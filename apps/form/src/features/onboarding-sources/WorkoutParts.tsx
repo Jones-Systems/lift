@@ -6,7 +6,7 @@ import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepe
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { motionEasing } from '../shared/motion';
-import { countOf, DAY_NAMES, DAY_SHORT, loadText, type Move, type Part, type SetPlan } from './model';
+import { countOf, DAY_NAMES, DAY_SHORT, loadText, midName, type Move, type Part, type SetPlan } from './model';
 import { StopSigns } from './questions';
 import { FONT_SET, PAPER, R, S, SIZE, TIME, TYPE } from './tokens';
 import { Button, Label, Settle, SourceLink, Txt, UndoLine, useGrow, useLook } from './ui';
@@ -18,8 +18,6 @@ export type WorkRow = Readonly<{ name: string; unit: Move['unit']; load: Move['l
 
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 export const spokenClock = (seconds: number) => { const m = Math.floor(seconds / 60), r = seconds % 60; return [m ? countOf(m, 'minute') : '', r || !m ? countOf(r, 'second') : ''].filter(Boolean).join(' '); };
-/** A name in the middle of a sentence. Romanian keeps its capital. */
-export const midName = (name: string) => (name.startsWith('Romanian') ? name : name.charAt(0).toLowerCase() + name.slice(1));
 const circle = (x: number, y: number, r: number) => `M${(x - r).toFixed(1)} ${y.toFixed(1)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(r * 2).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-r * 2).toFixed(2)} 0`;
 const noise = (n: number) => { const x = Math.sin(n * 91.7 + 4.3) * 24634.6345; return x - Math.floor(x); };
 const between = (x: number) => Math.min(1, Math.max(0, x));
@@ -139,7 +137,7 @@ function SetCard({ move, focus, set, valueOf, isLogged, onFocus, onChange, onUnd
           {weighted ? (
             <View style={s.setNumbers}>
               <Key icon="minus" label={`Less weight in set ${set + 1}`} color={ink} ground={key} disabled={value.load === null} onPress={() => onChange(set, { ...value, load: value.load === null || value.load <= 5 ? null : value.load - 5 })} testID="sources-workout-load-less" />
-              <View style={s.fill}><Label role="strong" color={ink} style={s.center}>{loadText(move, value)}</Label>{value.load === null && !large && !tight ? <Label role="small" color={soft} style={s.center}>you could lift it about 12 times</Label> : null}</View>
+              <View style={s.fill}><Label role="strong" color={ink} style={s.center}>{loadText(move, value)}</Label>{value.load === null && !large && !tight && move.unit !== 'steps' ? <Label role="small" color={soft} style={s.center}>to begin with</Label> : null}</View>
               <Key icon="plus" label={`More weight in set ${set + 1}`} color={ink} ground={key} onPress={() => onChange(set, { ...value, load: (value.load ?? 0) + 5 })} testID="sources-workout-load-more" />
             </View>
           ) : <Label role="meta" color={soft} style={s.load}>{loadText(move, value)}</Label>}
@@ -168,12 +166,12 @@ export function PausePanel({ move, change, open, onOpen, onSwap, onSkip, onUndo,
       <View style={s.gap8}>
         <Fold title="Not feeling well" open={open === 'unwell'} onPress={() => flip('unwell')} testID="sources-workout-unwell">
           <StopSigns />
-          <Txt style={s.above}>If it is something smaller, sit down until it passes, or stop here for today. Both are fine.</Txt>
+          <Txt style={s.above}>If it is something smaller, sit down until it passes, or stop here for today. Do whichever feels right.</Txt>
           <Button label="End the workout" kind="solid" onPress={onStop} testID="sources-workout-stop" />
         </Fold>
         <Fold title="This movement isn’t working for me" open={open === 'swap'} onPress={() => flip('swap')} testID="sources-workout-swap">
           {change ? <Slide from="below"><UndoLine text={change} onUndo={onUndo} testID="sources-workout-swap-undo" /></Slide> : null}
-          <Txt>{move.swaps.length ? `Instead of ${midName(move.name)}, with the same muscles working:` : 'No other version suits what you told us. You can leave it out today, and the rest of the plan still works.'}</Txt>
+          <Txt>{move.swaps.length ? `Instead of ${midName(move.name)}, you could do:` : 'No other version suits what you told us. You can leave it out today, and the rest of the plan still works.'}</Txt>
           <View style={s.chips}>{move.swaps.map((name) => <Pill key={name} title={name} onPress={() => onSwap(name)} testID={`sources-workout-swap-${name}`} />)}<Pill title="Leave it out today" onPress={onSkip} testID="sources-workout-skip" /></View>
         </Fold>
         <Fold title="Ask the coach" open={open === 'coach'} onPress={() => flip('coach')} testID="sources-workout-coach"><Coach move={move} /></Fold>
@@ -214,12 +212,13 @@ const OPENERS = ['How far should I go?', 'How hard should this feel?', 'Where sh
 /** Works on the device only, and says so. What it can offer is what the plan already says. */
 function Coach({ move }: { move: Move }) {
   const { palette: c, scale } = useLook(), [text, setText] = useState(''), [sent, setSent] = useState<string | null>(null), k = Math.min(scale, W.inputCap);
-  const known = sent === OPENERS[0] ? 'Use the fullest range that feels comfortable, before you think about more weight.' : sent === OPENERS[1] ? 'Finish each set feeling you could do one or two more.' : sent === OPENERS[2] ? `${move.name} is there for: ${move.works.toLowerCase()}.` : `For ${midName(move.name)}: ${move.cues[1]}`;
+  const known = sent === OPENERS[0] ? 'Use the fullest range that feels comfortable, before you think about more weight.' : sent === OPENERS[1] ? 'Finish each set feeling you could do one or two more.' : sent === OPENERS[2] ? `Mostly here: ${move.works.toLowerCase()}. If you feel it somewhere that hurts, stop and choose another movement.` : 'This preview cannot answer your own question. If something hurts or you feel unwell, stop and open “Not feeling well” above.';
+  const own = sent !== null && !(OPENERS as readonly string[]).includes(sent);
   if (sent) {
     return (
       <Settle style={s.gap8}>
         <Txt role="metaStrong" tone="soft">You asked</Txt><Txt role="lead">{sent}</Txt>
-        <Txt role="metaStrong" tone="soft" style={s.above}>Your plan already says</Txt><Txt>{known}</Txt>
+        <Txt role="metaStrong" tone="soft" style={s.above}>{own ? 'What to do now' : 'Your plan already says'}</Txt><Txt>{known}</Txt>{own ? <StopSigns /> : null}
         {sent === OPENERS[0] ? <SourceLink id="alizadeh" /> : sent === OPENERS[1] ? <SourceLink id="refalo" testID="sources-coach-refalo" /> : null}
         <Txt role="meta" tone="soft" accessibilityLiveRegion="polite">This is a preview, so your question was not sent and no coach will see it.</Txt>
         <Button label="Ask something else" kind="soft" style={{ backgroundColor: c.pressed }} onPress={() => { setSent(null); setText(''); }} testID="sources-coach-again" />
@@ -283,7 +282,7 @@ export function HistoryEntry({ rows, seconds, date, next }: { rows: readonly Wor
       ))}</View>
       <View style={[s.entry, { backgroundColor: c.pick }]}>
         <Label role="metaStrong" color={c.onPickSoft}>{`${DAY_NAMES[day]}, ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`}</Label>
-        <Label role="heading" color={c.onPick}>Full body, first session</Label>
+        <Label role="heading" color={c.onPick}>Full body, first workout</Label>
         <Label role="meta" color={c.onPickSoft}>{`${countOf(sets, 'set')} in ${spokenClock(seconds)}`}</Label>
         <View style={s.entryRows}>{rows.map((r, i) => <View key={`${r.name}-${i}`}><Label role="strong" color={c.onPick}>{r.name}</Label><Label role="meta" color={c.onPickSoft}>{`${r.sets.map((x) => x.reps).join(', ')} ${r.unit} · ${[...new Set(r.sets.map((x) => loadText(r, x)))].join(' then ').toLowerCase()}`}</Label></View>)}</View>
       </View>

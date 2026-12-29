@@ -6,13 +6,13 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-
 import { Icon } from '../shared/icons';
 import { motionEasing } from '../shared/motion';
 import { sourceOf, type SourceId } from './evidence';
-import { countOf, planMoves, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
+import { countOf, lightText, midName, planMoves, restFor, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
 import { StopSigns, type StepProps } from './questions';
 import { Library, StudyPage } from './StudyPages';
 import { R, S, SIZE, TIME, TYPE } from './tokens';
 import { Button, Ground, Label, Light, Settle, SourceLink, SourceOpener, Txt, UndoLine, useLook } from './ui';
 import { PACE, W } from './workout.tokens';
-import { clock, HistoryEntry, midName, PausePanel, RisingLight, SetRow, Slide, spokenClock, Track, WorkDrawing, type Help, type Logged, type WorkRow } from './WorkoutParts';
+import { clock, HistoryEntry, PausePanel, RisingLight, SetRow, Slide, spokenClock, Track, WorkDrawing, type Help, type Logged, type WorkRow } from './WorkoutParts';
 
 type Phase = 'ready' | 'going' | 'paused' | 'done';
 type Rest = { left: number; total: number; part: Part; set: number; fact: SourceId };
@@ -22,7 +22,7 @@ type Change = { text: string; names: Partial<Record<Part, string>>; skipped: rea
 const FACTS: readonly SourceId[] = ['peterson', 'alizadeh', 'currier', 'marzuca', 'gjestvang', 'halonen', 'refalo', 'hubal'];
 const keyOf = (part: Part, set: number) => `${part}:${set}`;
 
-export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' | 'edits'> & { onClose: () => void; top: number; bottom: number }) {
+export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepProps, 'a' | 'edits'> & { onClose: () => void; /** Called when someone stops because they feel unwell, so the next workout waits. */ onUnwell: () => void; top: number; bottom: number }) {
   const { palette: c, calm, large, scale } = useLook(), [height, setHeight] = useState(0);
   const [phase, setPhase] = useState<Phase>('ready'), [reason, setReason] = useState<'all' | 'stopped' | 'unwell'>('all'), [seconds, setSeconds] = useState(0), [rest, setRest] = useState<Rest | null>(null), [atRest, setAtRest] = useState(false);
   const [index, setIndex] = useState(0), [focus, setFocus] = useState(0), [from, setFrom] = useState<'left' | 'right'>('right'), [logs, setLogs] = useState<Record<string, Logged>>({}), [drafts, setDrafts] = useState<Record<string, SetPlan>>({});
@@ -69,7 +69,7 @@ export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' 
     const taken = { ...logs, [keyOf(move.part, focus)]: { part: move.part, set: focus, name: move.name, load: move.load, unit: move.unit, value: valueOf(move, focus) } };
     setLogs(taken);
     if (!nextFrom(index, taken)) { finish('all'); return; }
-    setRest({ left: PACE.rest, total: PACE.rest, part: move.part, set: focus, fact: FACTS[sum % FACTS.length] }); setAtRest(true);
+    setRest({ left: restFor(a), total: restFor(a), part: move.part, set: focus, fact: FACTS[sum % FACTS.length] }); setAtRest(true);
   };
   const undo = (set: number) => { const key = keyOf(move.part, set), kept = logs[key]; setLogs(({ [key]: _, ...others }) => others); if (kept) setDrafts((x) => ({ ...x, [key]: kept.value })); setFocus(set); setRest(null); setAtRest(false); };
   const finish = (why: typeof reason) => { setRest(null); setAtRest(false); setReason(why); setPhase('done'); };
@@ -104,7 +104,7 @@ export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' 
 
   const inline = large || short, roomy = !large && height >= W.tall, done = phase === 'done', resting = rest && atRest && running, ready = resting && rest.left === 0, upNext = target ? moves[target.index] : null, restScale = Math.min(scale, W.restCap);
   const weighted = move.load === 'weight' || move.load === 'machine';
-  const effort = <View><Txt role="meta" tone="soft">{`Stop while you could still do one or two more.${(inline || scale > 1) && weighted ? ' Light means a weight you could lift about twelve times.' : ''}`}</Txt><SourceLink id="refalo" /></View>;
+  const effort = <View><Txt role="meta" tone="soft">{phase === 'ready' ? 'Warm up first, for about five minutes. Walk around the room, then try this movement a few times with no weight.' : `Stop while you could still do one or two more.${weighted ? ` ${lightText(move)}` : ''}`}</Txt>{phase === 'ready' ? null : <SourceLink id="refalo" />}</View>;
   const nextUp = upNext && target ? <View><Txt role="metaStrong" tone="mark">Next</Txt><Txt role="heading">{target.index === index ? `Set ${target.set + 1} of ${midName(upNext.name)}` : upNext.name}</Txt><Txt>{upNext.cues[0]}</Txt></View> : null;
   const footer = done ? (
     <View style={s.footer}>
@@ -148,7 +148,7 @@ export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' 
             {done || phase === 'paused' ? null : <Track moves={moves} index={index} isLogged={isLogged} skipped={skipped} onGo={(i) => go(i)} />}
             <ScrollView ref={page} key={done ? 'done' : phase === 'paused' ? 'paused' : 'work'} style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               {done ? <Finish reason={reason} rows={rows} seconds={seconds} />
-                : phase === 'paused' ? <PausePanel move={move} open={help} onOpen={setHelp} change={change?.text ?? null} onSwap={(name) => alter(`Changed to ${midName(name)}.`, { names: { ...names, [move.part]: name } })} onSkip={() => alter(`${move.name} is left out today.`, { skipped: [...skipped.filter((x) => x !== move.part), move.part] })} onUndo={restore} onStop={() => finish('unwell')} />
+                : phase === 'paused' ? <PausePanel move={move} open={help} onOpen={setHelp} change={change?.text ?? null} onSwap={(name) => alter(`Changed to ${midName(name)}.`, { names: { ...names, [move.part]: name } })} onSkip={() => alter(`${move.name} is left out today.`, { skipped: [...skipped.filter((x) => x !== move.part), move.part] })} onUndo={restore} onStop={() => { onUnwell(); finish('unwell'); }} />
                   : (
                     <>
                       {resting ? (
@@ -197,17 +197,17 @@ function Fact({ id }: { id: SourceId }) {
 
 function Finish({ reason, rows, seconds }: { reason: 'all' | 'stopped' | 'unwell'; rows: readonly WorkRow[]; seconds: number }) {
   const sets = rows.reduce((n, r) => n + r.sets.length, 0), steps = rows.some((r) => r.unit === 'steps'), did = `${countOf(sets, 'set')} of ${countOf(rows.length, 'movement')} in ${spokenClock(seconds)}.`;
-  const title = reason === 'unwell' ? 'Look after yourself first' : !sets ? 'Another day, then' : reason === 'all' ? 'First workout, done' : 'What you did today counts';
+  const title = reason === 'unwell' ? 'Look after yourself first' : !sets ? 'Nothing logged today' : reason === 'all' ? 'First workout, done' : 'What you did today counts';
   return (
     <View style={s.finish}>
       <View style={s.how}>
         <Txt role="hero" accessibilityRole="header">{title}</Txt>
-        {reason === 'unwell' ? <Txt role="lead" tone="soft">Rest today. Come back when you feel well, and ask a clinician if you are unsure.</Txt> : null}
-        {sets ? <Txt role="lead" tone={reason === 'unwell' ? 'ink' : 'soft'}>{reason === 'all' ? did : `${did} The rest of the plan will be there next time.`}</Txt> : reason === 'unwell' ? null : <Txt role="lead" tone="soft">Nothing was logged and nothing is lost. Your plan is just as you left it.</Txt>}
+        {reason === 'unwell' ? <Txt role="lead" tone="soft">If you had any of the signs below, get help now, and speak to a doctor before you train again. If it was something smaller, rest today.</Txt> : null}
+        {sets ? <Txt role="lead" tone={reason === 'unwell' ? 'ink' : 'soft'}>{reason === 'all' ? did : `${did} The rest of the plan will be there next time.`}</Txt> : reason === 'unwell' ? null : <Txt role="lead" tone="soft">Your plan is just as you left it, for whenever you are ready.</Txt>}
       </View>
       {reason === 'unwell' ? <StopSigns /> : null}
       {sets ? <View style={s.how}><WorkDrawing rows={rows} /><Txt role="meta" tone="soft">{steps ? 'One mark for every rep and every step you did.' : 'One mark for every rep you did.'}</Txt></View> : null}
-      {sets ? <View><Txt>Some soreness for a day or two is common. Across 378 trials, exercise programs did not raise the risk of serious harm.</Txt><SourceLink id="niemeijer" /></View> : null}
+      {sets && reason !== 'unwell' ? <View><Txt>Some soreness for a day or two is common. Across 378 trials, exercise programs made minor complaints somewhat more common and did not raise the risk of serious harm.</Txt><SourceLink id="niemeijer" /></View> : null}
     </View>
   );
 }

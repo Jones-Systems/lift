@@ -56,9 +56,10 @@ export function OnboardingSources({ initialState }: { initialState?: string }) {
 function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: Answers['look']) => void }) {
   const start = useMemo(() => parseState(initialState), [initialState]), { calm } = useLook(), insets = useSafeAreaInsets();
   const [a, setA] = useState<Answers>(STEP_IDS.indexOf(start.step) > 2 || start.under ? SAMPLE : INITIAL), [edits, setEdits] = useState<Edits>({}), [step, setStep] = useState<StepId>(start.step), [turn, setTurn] = useState<Turn | null>(null), [height, setHeight] = useState(0);
-  const [under, setUnder] = useState<Under | null>(start.under), [shown, setShown] = useState<Under | null>(start.under), [agreed, setAgreed] = useState(start.confirm || start.workout), [cleared, setCleared] = useState(false), [confirm, setConfirm] = useState(start.confirm), [workout, setWorkout] = useState(start.workout), [returnTo, setReturnTo] = useState<StepId | null>(null), [sheet, setSheet] = useState<'keep' | 'sign-in' | null>(null), [kept, setKept] = useState<string | null>(null);
+  const [under, setUnder] = useState<Under | null>(start.under), [shown, setShown] = useState<Under | null>(start.under), [agreed, setAgreed] = useState(start.confirm || start.workout), [cleared, setCleared] = useState(false), [unwell, setUnwell] = useState(false), [confirm, setConfirm] = useState(start.confirm), [workout, setWorkout] = useState(start.workout), [returnTo, setReturnTo] = useState<StepId | null>(null), [sheet, setSheet] = useState<'keep' | 'sign-in' | null>(null), [kept, setKept] = useState<string | null>(null);
   const firstDay = upcoming(a, new Date(), 1)[0]?.label.split(',')[0] ?? 'later';
-  const set = useCallback((patch: Partial<Answers>) => setA((x) => ({ ...x, ...patch })), []);
+  // A doctor's yes covers the answers it was given for. If one of those changes, the question is asked again.
+  const set = useCallback((patch: Partial<Answers>) => { if ('symptoms' in patch || 'condition' in patch || 'care' in patch || 'changing' in patch) setCleared(false); setA((x) => ({ ...x, ...patch })); }, []);
   useEffect(() => onLook(a.look), [a.look, onLook]);
 
   const screen = workout ? 'First workout' : sheet ? (sheet === 'keep' ? 'Keep your plan' : 'Sign in') : confirm ? 'Open the first workout' : under ? (under.kind === 'study' ? `Study: ${SOURCES.find((x) => x.id === under.id)?.name}` : under.kind === 'library' ? 'All sources' : 'Your answers') : stepOf(step).label;
@@ -110,11 +111,11 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
 
   const props: StepProps = { a, set, edits, setEdits, onAnswers: () => openUnder({ kind: 'answers' }) }, peekId = peekFor?.(a) ?? null;
   const page = (id: StepId) => (
-    <Page id={id} a={a} set={set} onBack={back} onNext={next} peek={peeks && Boolean(PEEKS[id])} returning={returnTo !== null} waiting={holdFirst(a) && !cleared ? (agreed ? 'Tick the box above once a clinician has said you can start.' : 'Tick both boxes above to go on.') : 'Tick the box above to go on.'}
-      onLibrary={() => openUnder({ kind: 'library' })} onAnswers={() => openUnder({ kind: 'answers' })} canStart={agreed && (!holdFirst(a) || cleared)} onStart={() => setConfirm(true)} onKeep={() => setSheet('keep')} keepLabel={kept ? null : `Keep it for ${firstDay}`} height={height}>
+    <Page id={id} a={a} set={set} onBack={back} onNext={next} peek={peeks && Boolean(PEEKS[id])} returning={returnTo !== null} waiting={(holdFirst(a) || unwell) && !cleared ? (agreed ? 'Check the box above once a doctor has said you can start.' : 'Check both boxes above to go on.') : 'Check the box above to go on.'}
+      onLibrary={() => openUnder({ kind: 'library' })} onAnswers={() => openUnder({ kind: 'answers' })} canStart={agreed && (!(holdFirst(a) || unwell) || cleared)} onStart={() => setConfirm(true)} onKeep={() => setSheet('keep')} keepLabel={kept ? null : `Keep it for ${firstDay}`} height={height}>
       {id === 'welcome' ? <Welcome height={height} onAccount={() => setSheet('sign-in')} /> : id === 'reading' ? <Reading {...props} /> : id === 'goal' ? <GoalStep {...props} /> : id === 'start' ? <StartStep {...props} /> : id === 'ahead' ? <Ahead />
         : id === 'week' ? <WeekStep {...props} /> : id === 'place' ? <PlaceStep {...props} /> : id === 'method' ? <Method {...props} /> : id === 'care' ? <CareStep {...props} /> : id === 'safety' ? <SafetyStep {...props} />
-          : id === 'missed' ? <MissedStep {...props} /> : id === 'age' ? <AgeStep {...props} /> : id === 'plan' ? <PlanStep {...props} view={start.view} /> : <BeginStep {...props} onSafety={() => visit('safety')} agreed={agreed} setAgreed={setAgreed} cleared={cleared} setCleared={setCleared} kept={kept} onUnkeep={() => setKept(null)} />}
+          : id === 'missed' ? <MissedStep {...props} /> : id === 'age' ? <AgeStep {...props} /> : id === 'plan' ? <PlanStep {...props} view={start.view} /> : <BeginStep {...props} onSafety={() => visit('safety')} onCare={() => visit('care')} unwell={unwell} agreed={agreed} setAgreed={setAgreed} cleared={cleared} setCleared={setCleared} kept={kept} onUnkeep={() => setKept(null)} />}
     </Page>
   );
   const covered = Boolean(under || confirm || workout || sheet), under0 = useInert(!under), page0 = useInert(covered);
@@ -138,7 +139,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
         {peek ? <Reanimated.View style={[s.peek, { height: peek, paddingBottom: insets.bottom }, teaser]} pointerEvents={hidden || turn ? 'none' : 'auto'} aria-hidden={hidden}>{turn || hidden && !under ? null : <Peek key={peekId ?? 'none'} id={peekId} onPress={openSource} off={hidden} />}</Reanimated.View> : null}
         {confirm ? <Ground ground="paper" look={a.look}><Rise onClose={() => setConfirm(false)} height={height}><ConfirmStart a={a} edits={edits} bottom={insets.bottom} onClose={() => setConfirm(false)} onStart={() => { setConfirm(false); setWorkout(true); }} /></Rise></Ground> : null}
         {sheet ? <Ground ground="paper" look={a.look}><Rise onClose={() => setSheet(null)} height={height}><KeepSheet mode={sheet} day={firstDay} bottom={insets.bottom} onClose={() => setSheet(null)} onKeep={() => { setKept(firstDay); setSheet(null); }} /></Rise></Ground> : null}
-        {workout ? <Ground ground="deep" look={a.look}><View style={StyleSheet.absoluteFill}><Light at={1} /><Workout a={a} edits={edits} onClose={() => setWorkout(false)} top={insets.top + S.s8} bottom={insets.bottom} /></View></Ground> : null}
+        {workout ? <Ground ground="deep" look={a.look}><View style={StyleSheet.absoluteFill}><Light at={1} /><Workout a={a} edits={edits} onUnwell={() => { setUnwell(true); setCleared(false); }} onClose={() => setWorkout(false)} top={insets.top + S.s8} bottom={insets.bottom} /></View></Ground> : null}
       </View>
     </SourceOpener>
   );

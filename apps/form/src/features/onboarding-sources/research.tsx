@@ -56,7 +56,7 @@ export function Welcome({ height, onAccount }: { height: number; onAccount: () =
       <Pressable testID="sources-welcome-field" accessibilityRole="button" accessibilityLabel="The first study, on top of the 137 reviews it covers. Open it" onPress={() => open('currier')} style={({ pressed }) => [s.stackHold, pressed && s.pressed]}>{height && !large ? <Stack room={room} /> : null}</Pressable>
       {large ? null : link}
       <Settle order={1}><Txt role="hero" accessibilityRole="header">Strength training that shows its sources</Txt></Settle>
-      <Settle order={2}><Txt role="lead" tone="soft">For adults 35 to 75. A few questions, then a plan for your week, with the study behind each choice one tap away.</Txt></Settle>
+      <Settle order={2}><Txt role="lead" tone="soft">For adults 35 to 75. A few questions, then a weekly plan you can check against the research.</Txt></Settle>
       {large ? link : null}
       <Pressable testID="sources-have-account" accessibilityRole="button" onPress={onAccount} style={s.fieldLink}><Label role="metaStrong" color={c.ink} style={s.underline}>I already have an account</Label></Pressable>
     </View>
@@ -65,8 +65,8 @@ export function Welcome({ height, onAccount }: { height: number; onAccount: () =
 
 type Stage = 'first' | 'months' | 'year';
 const STAGES: Record<Stage, { title: string; life: string; honest: string; source: SourceId }> = {
-  first: { title: 'You learn the movements, and they feel light.', life: 'You practice things you already do, such as rising from a chair without using your hands.', honest: 'Expect some soreness for a day or two. Across 378 trials, exercise programs made minor complaints somewhat more common and did not raise the risk of serious harm.', source: 'niemeijer' },
-  months: { title: 'It begins to feel like part of your week.', life: 'Stairs, shopping bags and the walk home are good places to notice a change. We cannot tell you which week.', honest: 'New habits took about two months to settle in studies, and anywhere from 18 to 254 days.', source: 'habit' },
+  first: { title: 'You learn the movements, and they should feel light.', life: 'You practice things you already do, such as rising from a chair without using your hands.', honest: 'Expect some soreness for a day or two. Across 378 trials, exercise programs made minor complaints somewhat more common and did not raise the risk of serious harm.', source: 'niemeijer' },
+  months: { title: 'It may begin to feel like part of your week.', life: 'Stairs, grocery bags and the walk home are good places to notice a change. We cannot tell you which week.', honest: 'New habits took about two months to settle in studies, and anywhere from 18 to 254 days.', source: 'habit' },
   year: { title: 'Strength can keep building.', life: 'Jobs you used to hand over, such as moving a table or lifting a suitcase, may be worth trying again.', honest: 'In gym records, people built roughly 30 to 50% more strength in their first year. Yours will be your own.', source: 'steele' },
 };
 export function Ahead() {
@@ -91,10 +91,10 @@ export function Method({ a }: StepProps) {
   const [example, setExample] = useState<Example>('days'), [limits, setLimits] = useState(false), { palette: c } = useLook();
   const n = a.days.length, list = fullDays(a.days), named = list.charAt(0).toUpperCase() + list.slice(1);
   const EXAMPLES: Record<Example, { id: SourceId; rule: string; plan: string }> = {
-    days: n === 1 ? { id: 'arem', rule: 'A smaller week is worth planning well, so one day gets a full session.', plan: `${named}, for ${a.minutes} minutes. It is below the guideline, and it still counts.` }
-      : { id: 'who', rule: 'Every session trains legs, hips, chest and back, so every chosen day counts toward this.', plan: `${named}, a full session each time.${n > 4 ? ' Two would already meet the guideline.' : ''}` },
+    days: n === 1 ? { id: 'arem', rule: 'A smaller week is worth planning well, so one day gets a full workout.', plan: `${named}, for ${a.minutes} minutes. It is below the guideline, and it still counts.` }
+      : { id: 'who', rule: 'Every workout trains legs, hips, chest and back, so every chosen day counts toward this.', plan: `${named}, a full workout each time.${n > 4 ? ' Two would already meet the guideline.' : ''}` },
     effort: { id: 'refalo', rule: 'A set ends with one or two good reps still in you.', plan: 'You stop before the movement turns into a strain.' },
-    swap: { id: 'gjestvang', rule: 'If you dislike a movement, it changes. The muscles it trains do not.', plan: 'Every movement in your plan has an alternative one tap away.' },
+    swap: { id: 'gjestvang', rule: 'If you dislike a movement, you can change it for another that trains the same area.', plan: 'Most movements have an alternative one tap away, and any of them can be left out.' },
   };
   const x = EXAMPLES[example];
   return (
@@ -126,7 +126,7 @@ function Trace({ rows }: { rows: readonly { head: string; text: string; source?:
 
 type Missed = 'day' | 'break' | 'others';
 const MISSED: Record<Missed, { title: string; text: string; id: SourceId }> = {
-  day: { title: 'The plan moves with you', text: 'Missing one day did not set people back. A missed week is fine too: nothing resets, and there is no streak to lose.', id: 'habit' },
+  day: { title: 'The plan moves with you', text: 'In studies, missing one day did not set people back. Form keeps no streak, so a missed week resets nothing.', id: 'habit' },
   break: { title: 'You start a little lighter', text: 'After ten weeks off, people regained strength quickly. We bring you back in with easier sets.', id: 'halonen' },
   others: { title: 'You follow your own log', text: 'On one identical program, some people changed very little and others a great deal. So we never compare you with anyone.', id: 'hubal' },
 };
@@ -146,7 +146,7 @@ export function MissedStep({ a }: StepProps) {
   );
 }
 
-/** Their own week. Tap a session to miss it, and it slides to the next free day. */
+/** Their own week. Tap a workout to miss it, and it slides to the next free day. */
 function WeekMover({ days }: { days: readonly Day[] }) {
   const { palette: c } = useLook(), first = [...days].sort((x, y) => x - y), [at, setAt] = useState<(Day | null)[]>(first), [last, setLast] = useState<{ text: string; before: (Day | null)[] } | null>(null), [width, setWidth] = useState(0), cell = width / 7;
   const miss = (i: number) => {
@@ -160,7 +160,7 @@ function WeekMover({ days }: { days: readonly Day[] }) {
       <Txt role="metaStrong">{first.length ? 'Your week. Tap a session to miss it.' : 'Your week'}</Txt>
       <View style={s.mover} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {DAY_SHORT.map((d) => <View key={d} style={s.moverDay}><View style={[s.moverSlot, { backgroundColor: c.raised }]} /><Txt role="small" tone="soft">{d}</Txt></View>)}
-        {width ? at.map((d, i) => <Session key={i} day={d} cell={cell} onPress={() => miss(i)} label={d === null ? '' : `${DAY_NAMES[d]} session. Miss it`} id={i} />) : null}
+        {width ? at.map((d, i) => <Session key={i} day={d} cell={cell} onPress={() => miss(i)} label={d === null ? '' : `${DAY_NAMES[d]} workout. Miss it`} id={i} />) : null}
       </View>
       {last ? <UndoLine text={last.text} onUndo={() => { setAt(last.before); setLast(null); }} testID="sources-mover-undo" /> : null}
     </View>

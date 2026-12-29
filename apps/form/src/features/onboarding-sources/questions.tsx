@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-
 import { RangeBand } from './charts';
 import type { SourceId } from './evidence';
 import {
-  AGES, CARE, DAY_NAMES, DAY_SHORT, GEAR, GOALS, holdFirst, PLACES, planMoves, spokenDays, STARTS, STOP_SIGNS, toggle, weekMinutes, weekNote,
+  AGES, CARE, DAY_NAMES, DAY_SHORT, GEAR, GOALS, holdFirst, leftOut, PLACES, planMoves, spokenDays, STARTS, STOP_SIGNS, toggle, weekMinutes, weekNote,
   type Answers, type Changing, type Day, type Edits, type Minutes, type Place,
 } from './model';
 import { FONT_SET, R, S, SIZE, TYPE } from './tokens';
@@ -42,7 +42,7 @@ export function Reading({ a, set }: StepProps) {
 export function GoalStep({ a, set }: StepProps) {
   return (
     <>
-      <Heading title="What would you like strength for?" why="It decides which movement comes first and how many sets you do. You can change it later." />
+      <Heading title="What would you like strength for?" why="It shapes your plan, and the reasons and studies we show you. You can change it later." />
       <View style={s.list} accessibilityRole="radiogroup">{GOALS.map((g) => <Answer key={g.id} {...g} on={a.goal === g.id} onPress={() => set({ goal: g.id })} testID={`sources-goal-${g.id}`} />)}</View>
     </>
   );
@@ -71,10 +71,10 @@ export function WeekStep({ a, set }: StepProps) {
   const { palette: c, large } = useLook(), note = weekNote(a), total = weekMinutes(a);
   return (
     <>
-      <Heading title="Which days could work?" why="Days between sessions give your muscles time to recover. Choose what fits your life; you can move a session at any time." />
+      <Heading title="Which days could work?" why="Days between workouts give your muscles time to recover. Choose what fits your life; you can move a workout at any time." />
       {large ? <View style={s.chips}>{DAY_NAMES.map((name, i) => <Chip key={name} title={name} on={a.days.includes(i as Day)} onPress={() => set({ days: toggle(a.days, i as Day) })} testID={`sources-day-${i}`} />)}</View>
         : <View style={s.days}>{DAY_NAMES.map((_, i) => <DayBar key={i} day={i as Day} on={a.days.includes(i as Day)} onPress={() => set({ days: toggle(a.days, i as Day) })} />)}</View>}
-      <Tabs label="Minutes a session" testID="sources-minutes" value={String(a.minutes) as '20'} options={[{ id: '20', title: '20 min' }, { id: '30', title: '30 min' }, { id: '45', title: '45 min' }]} onChange={(m) => set({ minutes: Number(m) as Minutes })} />
+      <Tabs label="Minutes a workout" testID="sources-minutes" value={String(a.minutes) as '20'} options={[{ id: '20', title: '20 min' }, { id: '30', title: '30 min' }, { id: '45', title: '45 min' }]} onChange={(m) => set({ minutes: Number(m) as Minutes })} />
       <View style={s.weekChart} accessibilityLiveRegion="polite">
         <View style={s.total}><Txt role="figureSmall">{total}</Txt><Txt role="strong">minutes a week</Txt></View>
         <Txt role="meta" tone="soft">The band marks the 30 to 60 minutes linked to a lower risk of early death.</Txt>
@@ -82,8 +82,8 @@ export function WeekStep({ a, set }: StepProps) {
       </View>
       {a.days.length ? <View><Txt>{note.text}</Txt><SourceLink id={note.source} /></View> : null}
       <View style={[s.snack, { backgroundColor: c.raised }]}>
-        <View style={s.snackRow}><View style={s.fill}><Txt role="strong">Add five-minute breaks</Txt><Txt role="meta" tone="soft">On other days. A brisk walk, or the stairs.</Txt></View>
-          <Switch testID="sources-snacks" accessibilityLabel="Five-minute breaks on other days" value={a.snacks} onValueChange={(snacks) => set({ snacks })} trackColor={{ true: c.mark, false: c.ring }} thumbColor={c.page} /></View>
+        <View style={s.snackRow}><View style={s.fill}><Txt role="strong">Five minutes on other days</Txt><Txt role="meta" tone="soft">A brisk walk, or the stairs.</Txt></View>
+          <Switch testID="sources-snacks" accessibilityLabel="Five minutes on other days" value={a.snacks} onValueChange={(snacks) => set({ snacks })} trackColor={{ true: c.mark, false: c.ring }} thumbColor={c.page} /></View>
         <Open open={a.snacks}><Txt role="meta">In studies they improved fitness in inactive adults. They did not make legs stronger, so they add to your strength days.</Txt><SourceLink id="snacks" /></Open>
       </View>
     </>
@@ -114,17 +114,17 @@ export function PlaceStep({ a, set, edits }: StepProps) {
       <Open open={a.place !== 'gym'}>
         <View style={s.gear}><Txt role="metaStrong" tone="soft">At home I have</Txt><View style={s.chips}>{GEAR.map((g) => <Chip key={g.id} title={g.title} on={a.gear.includes(g.id)} onPress={() => set({ gear: toggle(a.gear, g.id) })} testID={`sources-gear-${g.id}`} />)}</View>{a.gear.length === 0 ? <Txt role="meta" tone="soft">Nothing selected is fine. Your own weight is enough to begin.</Txt> : null}</View>
       </Open>
-      <View style={s.block}><Txt role="metaStrong" tone="soft">Your first session</Txt><SessionList a={a} edits={edits} />{a.place === 'both' ? <Txt role="meta" tone="soft">Planned with what you have at home, so it works on any day. Machines are offered as swaps.</Txt> : null}</View>
-      <View><Txt>Every session covers all the major muscle groups, whatever you have.</Txt><SourceLink id="who" /></View>
+      <View style={s.block}><Txt role="metaStrong" tone="soft">Your first workout</Txt><SessionList a={a} edits={edits} />{a.place === 'both' ? <Txt role="meta" tone="soft">Planned with what you have at home, so it works on any day. Machines are offered as swaps.</Txt> : null}</View>
+      <View><Txt>Every workout covers legs, hips, chest and back, whatever you have.</Txt><SourceLink id="who" /></View>
     </>
   );
 }
 
 export function CareStep({ a, set, edits }: StepProps) {
-  const { palette: c } = useLook(), changes = planMoves(a, edits).filter((m) => m.care), joints = a.care.includes('knees') || a.care.includes('hips'), pause = a.changing === 'yes' || a.changing === 'unsure';
+  const { palette: c } = useLook(), changes = planMoves(a, edits).filter((m) => m.care), joints = a.care.includes('knees') || a.care.includes('hips'), left = leftOut(a), pause = a.changing === 'yes' || a.changing === 'unsure';
   return (
     <>
-      <Heading title="Anything we should be careful with?" why="We use this only to choose kinder movements. It stays with your plan, and you can skip it or change it later." />
+      <Heading title="Anything we should be careful with?" why="We use this to choose kinder movements, and to hold your first workout if something is new or getting worse. You can skip it or change it later." />
       <View style={s.chips}>
         {CARE.map((x) => <Chip key={x.id} title={x.title} on={a.care.includes(x.id)} onPress={() => { const care = toggle(a.care, x.id); set({ care, careNone: false, changing: care.length ? a.changing : null }); }} testID={`sources-care-${x.id}`} />)}
         <Chip title="Nothing right now" on={a.careNone} onPress={() => set({ careNone: !a.careNone, care: [], changing: null })} testID="sources-care-none" />
@@ -135,14 +135,14 @@ export function CareStep({ a, set, edits }: StepProps) {
           <Tabs<Changing | 'unset'> label="Is it new, severe or getting worse?" testID="sources-changing" value={a.changing ?? 'unset'} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' }]} onChange={(x) => x !== 'unset' && set({ changing: x })} />
         </View>
       </Open>
-      {pause ? <Notice text="Please have it checked by a clinician before you train that area. We will keep your plan ready, and your first workout will wait for you." /> : null}
+      {pause ? <Notice text="Please have it checked by a doctor before you train that area. We will keep your plan ready, and your first workout will wait for you." /> : null}
       {a.care.length > 0 ? (
         <View style={s.block} accessibilityLiveRegion="polite">
           <Txt role="metaStrong" tone="soft">What changes</Txt>
-          {changes.length ? changes.map((m) => <View key={m.part} style={s.change}><Icon name="check" size="inline" color={c.mark} /><View style={s.fill}><Txt role="strong">{m.name}</Txt><Txt role="meta" tone="soft">{m.care}</Txt></View></View>) : <Txt>The movements chosen for you already suit this. We will also keep the range comfortable.</Txt>}
+          {changes.length ? changes.map((m) => <View key={m.part} style={s.change}><Icon name="check" size="inline" color={c.mark} /><View style={s.fill}><Txt role="strong">{m.name}</Txt><Txt role="meta" tone="soft">{m.care}</Txt></View></View>) : left ? null : <Txt>We did not need to change a movement. Keep to a range that feels comfortable, and swap or leave out any that does not.</Txt>}{left ? <Txt>{left}</Txt> : null}
         </View>
       ) : null}
-      {joints ? <View><Txt>Exercise is named as core care for knee and hip osteoarthritis. We adjust the movement and keep you moving.</Txt><SourceLink id="arthritis" /></View> : null}
+      {joints ? <View><Txt>If yours is osteoarthritis, guidelines name exercise as core care. We adjust the movement and keep you moving.</Txt><SourceLink id="arthritis" /></View> : null}
       {a.careNone ? <Txt>Good. You can add something at any time from your plan.</Txt> : null}
     </>
   );
@@ -159,11 +159,11 @@ export function SafetyStep({ a, set }: StepProps) {
   const [signs, setSigns] = useState(false), done = a.symptoms !== null && a.condition !== null, hold = holdFirst(a);
   return (
     <>
-      <Heading title="Two questions before you begin" why="Sports-medicine guidance uses these to decide who should speak to a clinician first. You can skip them. Form cannot assess symptoms." />
-      <View style={s.ask}><Txt role="lead">Do you get chest pain, faint, or feel unusually short of breath with effort?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Symptoms with effort" testID="sources-symptoms" value={yes(a.symptoms)} options={YESNO} onChange={(x) => set({ symptoms: x === yes(a.symptoms) ? null : x === 'yes' })} /></View>
+      <Heading title="Two questions before you begin" why="Sports-medicine guidance uses these to decide who should speak to a doctor first. You can skip them. Form cannot assess symptoms." />
+      <View style={s.ask}><Txt role="lead">Do you get chest pain, fainting, dizziness or unusual shortness of breath, at rest or with effort?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Symptoms with effort" testID="sources-symptoms" value={yes(a.symptoms)} options={YESNO} onChange={(x) => set({ symptoms: x === yes(a.symptoms) ? null : x === 'yes' })} /></View>
       <View style={s.ask}><Txt role="lead">Have you been told you have heart disease, diabetes or another metabolic disease, or kidney disease?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Known conditions" testID="sources-condition" value={yes(a.condition)} options={YESNO} onChange={(x) => set({ condition: x === yes(a.condition) ? null : x === 'yes' })} /></View>
-      {done ? (a.symptoms || a.condition ? <Notice text="Please talk to a clinician before your first workout. You can finish your plan now, and it will wait until you are ready." />
-        : <Txt>{hold ? 'Thank you. Because of your earlier answer, your first workout will still wait until you have had that checked.' : 'Thank you. Guidance says people who answer this way can usually start gently. If you are unsure, ask a clinician.'}</Txt>) : null}
+      {a.symptoms || a.condition ? <Notice text="Please talk to a doctor before your first workout. You can finish your plan now, and it will wait until you are ready." />
+        : done ? <Txt>{hold ? 'Thank you. Because of your earlier answer, your first workout will still wait until you have had that checked.' : 'Thank you. Guidance says people who answer this way can usually start gently. If you are unsure, ask a doctor.'}</Txt> : null}
       <SourceLink id="riebe" />
       <Pressable testID="sources-signs" accessibilityRole="button" aria-expanded={signs} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={useLook().palette.ink} /></Pressable>
       <Open open={signs}><StopSigns /></Open>
@@ -172,7 +172,7 @@ export function SafetyStep({ a, set }: StepProps) {
 }
 export function StopSigns() {
   const { palette: c } = useLook();
-  return <View style={s.signs}><Txt>Stop, and call your local emergency number for any of these:</Txt>{STOP_SIGNS.map((x) => <View key={x} style={s.sign}><View style={[s.signDot, { backgroundColor: c.ink }]} /><Txt style={s.fill}>{x}</Txt></View>)}</View>;
+  return <View style={s.signs}>{STOP_SIGNS.map((group) => <View key={group.text} style={s.signGroup}><Txt role="strong">{group.text}</Txt>{group.signs.map((x) => <View key={x} style={s.sign}><View style={[s.signDot, { backgroundColor: c.ink }]} /><Txt style={s.fill}>{x}</Txt></View>)}</View>)}</View>;
 }
 
 export function AgeStep({ a, set }: StepProps) {
@@ -204,6 +204,6 @@ const s = StyleSheet.create({
   weekChart: { gap: S.s4 }, total: { flexDirection: 'row', alignItems: 'baseline', gap: S.s8 }, snack: { borderRadius: R.block, paddingHorizontal: S.s20, paddingVertical: S.s12 }, snackRow: { flexDirection: 'row', alignItems: 'center', gap: S.s12 },
   session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: S.s8, paddingVertical: S.s4 }, sessionName: { flexGrow: 1 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, right: -S.s12 }, sessionSweep: { flex: 1, borderRadius: S.s14 },
   change: { flexDirection: 'row', gap: S.s12, paddingVertical: S.s6 }, notice: { borderRadius: R.block, padding: S.s16, flexDirection: 'row', gap: S.s12 }, ask: { gap: S.s12 },
-  disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signs: { gap: S.s10, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },
+  disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signGroup: { gap: S.s6 }, signs: { gap: S.s16, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },
   soFar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 }, soFarText: { flexShrink: 1 }, soFarLine: { height: SIZE.stroke, borderRadius: R.full, marginTop: S.s2 },
 });

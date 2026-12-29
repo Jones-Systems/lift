@@ -161,7 +161,7 @@ export function ChartView({ chart, run }: { chart: Chart; run?: unknown }) {
     case 'break': return <BreakLine caption={chart.caption} />;
     case 'reps': return <Reps total={chart.total} spare={chart.spare} caption={chart.caption} />;
     case 'panel': return <View style={s.panel}>{chart.items.map((item) => <View key={item.name} style={s.check}><PageMark color={c.mark} size={S.s28} /><View style={s.flex}><Txt role="strong">{item.name}</Txt><Txt role="meta" tone="soft">{item.says}</Txt></View></View>)}</View>;
-    case 'checks': return <View style={s.panel}><Txt role="metaStrong" tone="mark">The guidance asks three things</Txt>{chart.items.map((item, i) => <View key={item} style={s.asked}><Txt role="figureSmall" style={s.askedNumber}>{i + 1}</Txt><Txt role="lead" style={s.flex}>{item}</Txt></View>)}<Txt role="heading" style={s.result}>{chart.result}</Txt></View>;
+    case 'checks': return <View style={s.panel}><Txt role="metaStrong" tone="mark">Some of what the guidance looks at</Txt>{chart.items.map((item, i) => <View key={item} style={s.asked}><Txt role="figureSmall" style={s.askedNumber}>{i + 1}</Txt><Txt role="lead" style={s.flex}>{item}</Txt></View>)}<Txt role="heading" style={s.result}>{chart.result}</Txt></View>;
   }
 }
 

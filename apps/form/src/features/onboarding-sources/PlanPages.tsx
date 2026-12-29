@@ -1,7 +1,7 @@
 // The plan, and the only way into the first workout: a page that names it, lists it and waits to be confirmed.
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { countOf, doseText, goalLine, holdFirst, loadText, planMoves, planRules, spokenDays, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
+import { careNames, countOf, doseText, goalLine, holdFirst, lightText, loadText, midName, planMoves, planRules, spokenDays, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
 import { Notice, StopSigns, type StepProps } from './questions';
 import { R, S, SIZE } from './tokens';
 import { Button, Chip, Heading, Icon, Open, Settle, SourceLink, Tabs, Txt, UndoLine, useLook } from './ui';
@@ -23,15 +23,15 @@ export function PlanStep({ a, edits, setEdits, onAnswers, view: first = 'moves' 
         <Txt role="metaStrong" style={s.factsText}>{`${spokenDays(a.days)} · ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt><Icon name="pencil" size="inline" color={c.mark} />
       </Pressable>
       <Tabs label="Part of the plan" testID="sources-plan" value={view} options={[{ id: 'moves', title: 'Movements' }, { id: 'rules', title: 'Reasons' }, { id: 'ahead', title: 'Next up' }]} onChange={setView} />
-      {view === 'moves' ? <View>{moves.map((m) => <MoveRow key={m.part} move={m} open={open === m.part} onToggle={() => setOpen((x) => (x === m.part ? null : m.part))} change={change?.part === m.part ? change : null} onUndo={undo} onEdit={(at, text, patch) => edit(m.part, at, text, patch)} onRestore={edits[m.part] ? () => restore(m.part) : null} />)}</View> : null}
-      {view === 'rules' ? <View style={s.rules}>{planRules(a).map((rule, i) => (
+      {view === 'moves' ? <View><View style={s.warm}><Txt role="heading">Warm up</Txt><Txt role="meta" tone="soft">About five minutes. Walk around the room, then try your first movement a few times with no weight.</Txt></View>{moves.map((m) => <MoveRow key={m.part} move={m} open={open === m.part} onToggle={() => setOpen((x) => (x === m.part ? null : m.part))} change={change?.part === m.part ? change : null} onUndo={undo} onEdit={(at, text, patch) => edit(m.part, at, text, patch)} onRestore={edits[m.part] ? () => restore(m.part) : null} />)}</View> : null}
+      {view === 'rules' ? <View style={s.rules}><Txt tone="soft">A rep is one full movement. A set is a group of reps, followed by a rest.</Txt>{planRules(a).map((rule, i) => (
         <Settle key={rule.id} order={i}><View style={s.ruleHead}><Txt role="figureSmall">{rule.value}</Txt><Txt tone="soft" style={s.ruleTitle}>{rule.title}</Txt></View><Txt>{rule.why}</Txt>{rule.source ? <SourceLink id={rule.source} testID={`sources-rule-${rule.id}`} /> : <View style={s.own}><Txt role="metaStrong" tone="soft">Our judgment, no study</Txt></View>}</Settle>
       ))}</View> : null}
       {view === 'ahead' ? (
         <View style={s.ahead}>
-          {next.map((n, i) => <Settle key={n.label} order={i} style={s.session}><Txt role="heading">{n.label}</Txt><Txt tone="soft">{`Full body · ${a.minutes} minutes · ${i === 0 ? 'learn the movements' : i === 1 ? 'the same, a little steadier' : 'add a rep where it felt easy'}`}</Txt></Settle>)}
-          {a.snacks ? <View><Txt role="strong">Between sessions: five minutes, if you like</Txt><SourceLink id="snacks" /></View> : null}
-          <View><Txt role="strong">On the days between</Txt><Txt>An easy walk, if you feel like one. In adults with sore leg joints, about an hour of moderate activity a week was linked to keeping mobility.</Txt><SourceLink id="dunlop" /></View>
+          {next.map((n, i) => <Settle key={n.label} order={i} style={s.session}><Txt role="heading">{n.label}</Txt><Txt tone="soft">{`Full body · about ${a.minutes} minutes · ${i === 0 ? 'learn the movements' : i === 1 ? 'the same, a little steadier' : 'add a rep where it felt easy'}`}</Txt></Settle>)}
+          {a.snacks ? <View><Txt role="strong">On other days: five minutes, if you like</Txt><SourceLink id="snacks" /></View> : null}
+          {a.days.length < 7 ? <View><Txt role="strong">On the days between</Txt><Txt>A walk, brisk if that is comfortable. In adults with symptoms in their leg joints, about an hour of moderate activity a week was linked to keeping mobility over four years.</Txt><SourceLink id="dunlop" /></View> : null}
           <View><Txt role="strong">If a day does not work out</Txt><Txt>Move it. Missing one did not set people back.</Txt><SourceLink id="habit" /></View>
         </View>
       ) : null}
@@ -52,7 +52,7 @@ function MoveRow({ move, open, onToggle, change, onUndo, onEdit, onRestore }: { 
       {change && !open ? <View style={s.moveChange}>{undoAt(change.at)}</View> : null}
       <Open open={open}>
         <View style={s.moveBody}>
-          <View style={s.gap4}><Txt role="metaStrong" tone="soft">Why it is here</Txt><Txt>{move.life} {move.why}</Txt>{move.care ? <Txt>{move.care}</Txt> : null}<SourceLink id={move.source} testID={`sources-why-${move.part}`} /></View>
+          <View style={s.gap4}><Txt role="metaStrong" tone="soft">Why it is here</Txt><Txt>{move.life} {move.why}</Txt>{move.care ? <Txt>{move.care}</Txt> : null}{move.source ? <SourceLink id={move.source} testID={`sources-why-${move.part}`} /> : <Txt role="metaStrong" tone="soft">Our judgment, no study</Txt>}</View>
           <View style={s.gap4}><Txt role="metaStrong" tone="soft">How to do it</Txt>{move.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="accent" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>)}{move.note ? <Txt role="meta" tone="soft">{move.note}</Txt> : null}</View>
           <View style={s.gap4}>
             <Txt role="metaStrong" tone="soft">Sets</Txt>
@@ -66,10 +66,10 @@ function MoveRow({ move, open, onToggle, change, onUndo, onEdit, onRestore }: { 
               ))}
             </ScrollView>
             {undoAt('sets')}
-            {move.load === 'weight' || move.load === 'machine' ? <Txt role="meta" tone="soft">Light means a weight you could lift about twelve times. The first session finds yours.</Txt> : null}
+            {move.load === 'weight' || move.load === 'machine' ? <Txt role="meta" tone="soft">{lightText(move)}</Txt> : null}
           </View>
           {undoAt('swap')}
-          {move.swaps.length ? <View style={s.gap4}><Txt role="metaStrong" tone="soft">Prefer something else?</Txt><View style={s.swaps}>{move.swaps.map((name) => <Chip key={name} title={name} role="radio" raised on={false} onPress={() => onEdit('swap', `Changed to ${name.toLowerCase()}.`, { name })} testID={`sources-swap-${move.part}-${name}`} />)}</View><SourceLink id="gjestvang" testID={`sources-enjoy-${move.part}`} /></View> : null}
+          {move.swaps.length ? <View style={s.gap4}><Txt role="metaStrong" tone="soft">Prefer something else?</Txt><View style={s.swaps}>{move.swaps.map((name) => <Chip key={name} title={name} role="radio" raised on={false} onPress={() => onEdit('swap', `Changed to ${midName(name)}.`, { name })} testID={`sources-swap-${move.part}-${name}`} />)}</View><SourceLink id="gjestvang" testID={`sources-enjoy-${move.part}`} /></View> : null}
           {onRestore ? <Button label="Back to our suggestion" kind="plain" onPress={onRestore} testID={`sources-restore-${move.part}`} /> : null}
         </View>
       </Open>
@@ -105,15 +105,16 @@ function Stepper({ label, value, unit, onLess, onMore, testID }: { label: string
   );
 }
 
-export function BeginStep({ a, set, edits, onAnswers, onSafety, agreed, setAgreed, cleared, setCleared, kept, onUnkeep }: StepProps & { onSafety: () => void; agreed: boolean; setAgreed: (x: boolean) => void; cleared: boolean; setCleared: (x: boolean) => void; kept: string | null; onUnkeep: () => void }) {
-  const { palette: c } = useLook(), [signs, setSigns] = useState(false), hold = holdFirst(a), unasked = !hold && (a.symptoms === null || a.condition === null), moves = planMoves(a, edits), first = upcoming(a, new Date(), 1)[0];
+export function BeginStep({ a, set, edits, onAnswers, onSafety, onCare, unwell, agreed, setAgreed, cleared, setCleared, kept, onUnkeep }: StepProps & { onSafety: () => void; onCare: () => void; /** They stopped a workout because they felt unwell. */ unwell: boolean; agreed: boolean; setAgreed: (x: boolean) => void; cleared: boolean; setCleared: (x: boolean) => void; kept: string | null; onUnkeep: () => void }) {
+  const { palette: c } = useLook(), [signs, setSigns] = useState(false), hold = holdFirst(a) || unwell, open = !hold && (a.symptoms === null || a.condition === null), unsaid = !hold && a.care.length > 0 && a.changing === null, moves = planMoves(a, edits), first = upcoming(a, new Date(), 1)[0];
   return (
     <>
-      <Heading title={hold ? 'Check first, then begin' : 'Your first workout is ready'} lead={hold ? 'Speak to a clinician before you start. Everything you chose is kept.' : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
-      <View style={[s.card, { backgroundColor: c.wash }]}><Txt role="heading">Full body, first session</Txt><Txt tone="soft">{`About ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt><Txt style={s.names}>{moves.map((m) => m.name).join(', ')}</Txt><Button label="Change an answer" kind="plain" icon="pencil" onPress={() => onAnswers?.()} testID="sources-begin-answers" style={s.cardButton} /></View>
+      <Heading title={hold ? 'Check first, then begin' : 'Your first workout is ready'} lead={hold ? 'Speak to a doctor before you start. Everything you chose is kept.' : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
+      <View style={[s.card, { backgroundColor: c.wash }]}><Txt role="heading">Full body, first workout</Txt><Txt tone="soft">{`About ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt><Txt style={s.names}>{moves.map((m) => m.name).join(', ')}</Txt><Button label="Change an answer" kind="plain" icon="pencil" onPress={() => onAnswers?.()} testID="sources-begin-answers" style={s.cardButton} /></View>
       {kept ? <UndoLine text={`Kept on this phone for ${kept}.`} onUndo={onUnkeep} testID="sources-unkeep" /> : null}
-      {hold ? <><Notice text="One of your answers suggests getting advice before you begin. Form cannot assess it." /><Check on={cleared} onPress={() => setCleared(!cleared)} text="A clinician has told me I can start" testID="sources-cleared" /></> : null}
-      {unasked ? <View style={[s.unasked, { backgroundColor: c.raised }]}><Txt role="strong">You skipped two safety questions</Txt><Txt>They help decide whether to speak to a clinician first. Your workout does not depend on answering.</Txt><Button label="Answer them now" kind="soft" onPress={onSafety} testID="sources-answer-safety" style={s.unaskedButton} /></View> : null}
+      {hold ? <><Notice text={unwell ? 'You stopped because you did not feel well. Please get advice before you train again. Form cannot assess it.' : 'One of your answers suggests getting advice before you begin. Form cannot assess it.'} /><Check on={cleared} onPress={() => setCleared(!cleared)} text="A doctor has told me I can start" testID="sources-cleared" /></> : null}
+      {unsaid ? <View style={[s.unasked, { backgroundColor: c.raised }]}><Txt role="strong">One thing you did not say</Txt><Txt>{`Is the trouble with your ${careNames(a)} new, severe or getting worse? If it is, speak to a doctor first.`}</Txt><Button label="Answer it now" kind="soft" onPress={onCare} testID="sources-answer-care" style={s.unaskedButton} /></View> : null}
+      {open ? <View style={[s.unasked, { backgroundColor: c.raised }]}><Txt role="strong">You have not answered both safety questions</Txt><Txt>They help decide whether to speak to a doctor first. Your workout does not depend on answering.</Txt><Button label="Answer them now" kind="soft" onPress={onSafety} testID="sources-answer-safety" style={s.unaskedButton} /></View> : null}
       <Check on={agreed} onPress={() => setAgreed(!agreed)} text="I understand that Form gives general exercise guidance, not medical care" testID="sources-agree" />
       <Pressable testID="sources-begin-signs" accessibilityRole="button" aria-expanded={signs} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={c.ink} /></Pressable>
       <Open open={signs}><StopSigns /></Open>
@@ -146,7 +147,7 @@ export function ConfirmStart({ a, edits, onStart, onClose, bottom }: Pick<StepPr
 const s = StyleSheet.create({
   fill: { flex: 1 }, gap4: { gap: S.s4 }, gap8: { gap: S.s8 },
   rules: { gap: S.s20 }, ruleHead: { flexDirection: 'row', alignItems: 'baseline', gap: S.s8, flexWrap: 'wrap' }, ruleTitle: { flexShrink: 1 }, own: { minHeight: SIZE.target, justifyContent: 'center' },
-  ahead: { gap: S.s20 }, session: { gap: S.s2 },
+  warm: { minHeight: SIZE.day, paddingBottom: S.s8 }, ahead: { gap: S.s20 }, session: { gap: S.s2 },
   move: { marginHorizontal: -S.s16, paddingHorizontal: S.s16, borderRadius: R.block }, moveHead: { minHeight: SIZE.day, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s12 }, moveChange: { paddingBottom: S.s8 }, moveBody: { gap: S.s20, paddingTop: S.s8, paddingBottom: S.s12 },
   cue: { flexDirection: 'row', gap: S.s12 }, cueNumber: { width: S.s16 }, setsBleed: { marginHorizontal: -S.s16 }, setsInset: { paddingHorizontal: S.s16 }, sets: { gap: S.s8 }, set: { width: SIZE.setCard, borderRadius: R.field, padding: S.s12, gap: S.s8 }, stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, step: { width: SIZE.target, height: SIZE.target, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' }, stepValue: { flex: 1 },
   swaps: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, card: { borderRadius: R.block, padding: S.s20, gap: S.s4 }, names: { marginTop: S.s8 }, cardButton: { alignSelf: 'flex-start', marginLeft: -S.s20, marginBottom: -S.s12 }, unasked: { borderRadius: R.block, padding: S.s20, gap: S.s6 }, unaskedButton: { alignSelf: 'flex-start', marginTop: S.s6, borderWidth: S.hair }, check: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s14 }, box: { width: S.s28, height: S.s28, borderRadius: S.s8, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' },

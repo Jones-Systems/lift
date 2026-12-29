@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingSources } from '../../src/features/onboarding-sources/OnboardingSources';
 import { SOURCES, sourceOf } from '../../src/features/onboarding-sources/evidence';
-import { AGES, GOALS, holdFirst, INITIAL, planMoves, planRules, ready, SAMPLE, STARTS, upcoming, weekNote, type Answers } from '../../src/features/onboarding-sources/model';
+import { AGES, CARE, GOALS, holdFirst, INITIAL, planMoves, planRules, ready, restFor, SAMPLE, STARTS, upcoming, weekNote, type Answers } from '../../src/features/onboarding-sources/model';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 
 const reactNative = require('react-native') as typeof import('react-native');
@@ -30,7 +30,7 @@ describe('the published work', () => {
 describe('the plan', () => {
   test('uses only what someone has, and changes for the areas they named', () => {
     const names = (patch: Partial<Answers>) => planMoves(answers(patch)).map((m) => m.name);
-    expect(names({ gear: [], care: [], place: 'home' })).toEqual(['Sit to stand', 'Hip bridge', 'Counter push-up', 'Backpack row', 'Calf raise']);
+    expect(names({ gear: [], care: [], place: 'home' })).toEqual(['Sit to stand', 'Hip bridge', 'Counter push-up', 'Backpack row', 'Calf raise', 'Dead bug']);
     expect(names({ gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
     expect(names({ gear: ['dumbbells'], care: ['knees'] })[0]).toBe('Sit to stand');
     expect(planMoves(answers({ care: ['knees'] }))[0].care).toMatch(/careful with your knees/);
@@ -39,15 +39,35 @@ describe('the plan', () => {
     const later = planMoves(answers({ care: ['knees'] }), { legs: { name: 'Goblet squat' } })[0];
     expect([later.name, later.care]).toEqual(['Sit to stand', expect.stringMatching(/set aside/)]);
     expect(names({ place: 'both', gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
-    expect(names({ goal: 'steady', minutes: 20 })[0]).toBe('Calf raise');
+    expect(names({ goal: 'steady', minutes: 20 })[0]).toBe('Heel-to-toe walk');
     expect(planMoves(answers({ goal: 'muscle' }))[0].sets).toHaveLength(3);
     expect(names({ minutes: 20 })).toHaveLength(4);
     expect(names({ minutes: 45 })).toHaveLength(7);
   });
 
+  test('holds for every combination of answers: nothing ruled out, nothing they do not own, the main areas covered, and the time it says', () => {
+    const goals = ['everyday', 'steady', 'joints', 'muscle', 'return'] as const, starts = ['none', 'some', 'regular'] as const, places = ['home', 'gym', 'both'] as const, areas = CARE.map((c) => c.id);
+    const gears: Answers['gear'][] = [[], ['dumbbells'], ['bands'], ['kettlebell'], ['dumbbells', 'bands', 'kettlebell']];
+    const handsFull = /Goblet|Romanian|Farmer|Two-bag/, bent = /Goblet|Romanian|Supported row|Backpack row|Hip hinge|carry/, seconds: number[] = [];
+    for (const goal of goals) for (const start of starts) for (const place of places) for (const gear of gears) for (const minutes of [20, 30, 45] as const) for (let mask = 0; mask < 2 ** areas.length; mask += 1) {
+      const a = answers({ goal, start, place, gear, minutes, care: areas.filter((_, i) => mask & (1 << i)) }), moves = planMoves(a), list = moves.map((m) => m.name).join('|'), all = [list, ...moves.flatMap((m) => m.swaps)].join('|');
+      const parts = moves.map((m) => m.part);
+      if (!(['legs', 'hips', 'push', 'pull'] as const).every((part) => parts.includes(part))) throw new Error(`missing an area: ${list}`);
+      if (new Set(parts).size !== parts.length || (goal === 'steady') !== (parts[0] === 'steady')) throw new Error(`order: ${list}`);
+      if (a.care.includes('wrists') && handsFull.test(all)) throw new Error(`hands: ${all}`);
+      if (a.care.includes('back') && bent.test(all)) throw new Error(`back: ${all}`);
+      if (a.care.includes('balance') && /Step-up|Standing march|carry/.test(all)) throw new Error(`balance: ${all}`);
+      if (place === 'home' && /machine|Leg press|cable/i.test(all)) throw new Error(`equipment: ${all}`);
+      if (mask === 0) seconds.push((5 * 60 + moves.reduce((n, m) => n + 45 + m.sets.reduce((k, x) => k + x.reps * (m.unit === 'steps' ? 1 : 4) + restFor(a), 0), 0) - restFor(a)) / 60 / minutes);
+    }
+    // Warm-up, sets, rests and moving between movements come to about the time the plan states.
+    expect(Math.min(...seconds)).toBeGreaterThan(0.85);
+    expect(Math.max(...seconds)).toBeLessThan(1.2);
+  });
+
   test('names a source for each choice, or says it is a judgment', () => {
     const rules = planRules(SAMPLE);
-    expect(rules.filter((r) => r.source === null).map((r) => r.id)).toEqual(['reps']);
+    expect(rules.filter((r) => r.source === null).map((r) => r.id)).toEqual(['reps', 'rest']);
     expect(rules.find((r) => r.id === 'reps')?.why).toMatch(/own starting judgment/);
     expect(weekNote(answers({ days: [0] })).source).toBe('arem');
     expect(weekNote(answers({ days: [0, 3] })).source).toBe('who');
@@ -101,12 +121,12 @@ describe('the flow', () => {
     expect(screen.getByTestId('sources-symptoms-no').props.accessibilityState).toMatchObject({ checked: true });
     for (const id of ['condition-no', 'condition-yes']) expect(screen.getByTestId(`sources-${id}`).props.accessibilityState).toMatchObject({ checked: false });
     for (const id of ['sources-skip', 'sources-continue', 'sources-continue', 'sources-continue']) await fireEvent.press(screen.getByTestId(id));
-    expect(screen.getByText('You skipped two safety questions')).toBeTruthy();
+    expect(screen.getByText('You have not answered both safety questions')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('sources-answer-safety'));
     await fireEvent.press(screen.getByTestId('sources-condition-no'));
     await fireEvent.press(screen.getByTestId('sources-continue'));
     expect(screen.getByTestId('sources-step-begin')).toBeTruthy();
-    expect(screen.queryByText('You skipped two safety questions')).toBeNull();
+    expect(screen.queryByText('You have not answered both safety questions')).toBeNull();
   });
 
   test('the first workout waits for consent and a confirmation that lists it', async () => {
@@ -128,6 +148,31 @@ describe('the flow', () => {
     expect(screen.getByLabelText(/^Hip bridge\. /)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('sources-undo-hips'));
     expect(screen.getByLabelText(/^Romanian deadlift\. /)).toBeTruthy();
+  });
+
+  test('a doctor’s yes covers only the answers it was given for, and stopping unwell holds the next workout', async () => {
+    await open('begin');
+    await fireEvent.press(screen.getByTestId('sources-agree'));
+    await fireEvent.press(screen.getByTestId('sources-begin-answers'));
+    await fireEvent.press(screen.getByTestId('sources-answer-care'));
+    await fireEvent.press(screen.getByTestId('sources-changing-yes'));
+    await fireEvent.press(screen.getByTestId('sources-continue'));
+    await fireEvent.press(screen.getByTestId('sources-cleared'));
+    expect(screen.getByTestId('sources-first-workout').props.accessibilityState).toMatchObject({ disabled: false });
+    await fireEvent.press(screen.getByTestId('sources-begin-answers'));
+    await fireEvent.press(screen.getByTestId('sources-answer-safety'));
+    await fireEvent.press(screen.getByTestId('sources-symptoms-yes'));
+    await fireEvent.press(screen.getByTestId('sources-continue'));
+    expect(screen.getByTestId('sources-first-workout').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByTestId('sources-cleared'));
+    await fireEvent.press(screen.getByTestId('sources-first-workout'));
+    await fireEvent.press(screen.getByTestId('sources-confirm-start'));
+    await fireEvent.press(screen.getByTestId('sources-workout-start'));
+    await fireEvent.press(screen.getByTestId('sources-workout-pause'));
+    await fireEvent.press(screen.getByTestId('sources-workout-unwell'));
+    await fireEvent.press(screen.getByTestId('sources-workout-stop', { includeHiddenElements: true }));
+    await fireEvent.press(screen.getByTestId('sources-workout-done'));
+    expect(screen.getByTestId('sources-first-workout').props.accessibilityState).toMatchObject({ disabled: true });
   });
 
   test('on a full-size phone the edge of the study shows under the question, and changes with the answer', async () => {
