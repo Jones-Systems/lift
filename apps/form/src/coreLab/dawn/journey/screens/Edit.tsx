@@ -64,13 +64,13 @@ export function Edit() {
           {whole && <WayBack text={whole.text} undo={edits.back} />}
           <MoveList edits={edits} slot={slot} place="edit" editing />
           <Slab still={edits.still} style={s.elsewhere}>
-            {edited(slot) && <Button kind="soft" icon="rotate-ccw" label="Reset this workout" onPress={reset} style={s.reset} />}
             <Txt role="small" tone="muted">Equipment and comfort are in Settings. Your training days are in Schedule.</Txt>
             <View style={s.links}>
               <Button kind="plain" label="Settings" onPress={go.settings} style={s.link} />
               <Button kind="plain" label="Schedule" onPress={go.schedule} style={s.link} />
             </View>
           </Slab>
+          {edited(slot) && <Button kind="soft" icon="rotate-ccw" label="Reset this workout" onPress={reset} style={s.reset} />}
           {crowded && actions}
         </Leaf>
       </DawnScroll>
@@ -86,7 +86,7 @@ const s = StyleSheet.create({
   top: { gap: d.gap.xs, paddingTop: d.gap.xs, paddingBottom: d.gap.xl },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
   elsewhere: { paddingTop: d.gap.xxl, gap: d.gap.xs },
-  reset: { marginBottom: d.gap.lg },
+  reset: { marginTop: d.gap.md },
   links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xl },
   link: { paddingHorizontal: 0 },
   dock: { flexDirection: 'row', gap: d.gap.sm, paddingVertical: d.gap.sm, borderRadius: 0 },

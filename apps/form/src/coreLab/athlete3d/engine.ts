@@ -36,8 +36,6 @@ export class AthleteEngine {
     const hit = this.moves.get(id); if (hit) return hit;
     const made = createMovement(this.body, id); this.moves.set(id, made); return made;
   }
-  /** Works a movement out and dresses its person ahead of time, so changing to it is instant. */
-  prepare(id: MoveId): void { this.movement(id); this.renderer.prepare(personFor(id)); }
   /** Whether this exercise can be drawn. If not, it does the next part of the work, so a tap or a fade never waits for all of it. */
   private getReady(id: MoveId): boolean {
     const person = personFor(id), solved = this.moves.has(id); if (solved && this.renderer.dressed(person)) return true;

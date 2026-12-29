@@ -52,43 +52,48 @@ export function MoveRow({ move, unit, open, toggle, change, swap, editing, note,
     <Steps cues={move.cues ?? [move.cue]} />
   </>;
   return (
-    <Slab still={open || still} style={how === 'moved' && s.over}>
-      <Fold fold={place}><Mark on={at}>
-        <View ref={box} collapsable={false}>
-          <View style={s.top}>
-            <Tap accessibilityLabel={`${move.name}. ${label}`} accessibilityHint={open ? 'Closes this exercise' : 'Shows every set and how to do it'}
-              accessibilityState={{ expanded: open }} {...webChoice('button', { expanded: open })}
-              onPress={() => { haptic('selection'); toggle(); }} style={[s.name, !!editing && s.close]}>
-              {!(large && narrow) && <Still move={move} size={picture} />}
-              <View style={s.words}>
-                <View style={s.title}><Txt role="strong">{move.name}</Txt>{editing && <Chevron open={open} />}</View>
-                {editing ? <>
-                  <Txt role="small" tone="muted">{`${sets} · ${reps}`}</Txt>
-                  <Txt role="small" tone="muted">{load}</Txt>
-                </> : <Txt role="small" tone="muted">{label}</Txt>}
-              </View>
-              {!editing && <Chevron open={open} />}
-            </Tap>
-            {editing && (
-              <View style={[s.order, large && s.stack]}>
-                <Shift way="up" name={move.name} press={editing.up} />
-                <Shift way="down" name={move.name} press={editing.down} />
-              </View>
-            )}
-          </View>
-          {note}
-          <Fold fold={inside}><View style={[s.open, { borderColor: ground.line }]}>
-            {!editing && show}
-            <Sets move={move} unit={unit} change={change} />
-            <View style={s.pair}>
-              <Button kind="soft" icon="repeat" label="Swap exercise" onPress={swap} style={s.action} />
-              {editing?.remove && <Button kind="soft" icon="trash-2" label={`Remove ${move.name}`} text="Remove" onPress={editing.remove} style={s.action} />}
+    <>
+      <Slab still={open || still} style={how === 'moved' && s.over}>
+        <Fold fold={place}><Mark on={at}>
+          <View ref={box} collapsable={false}>
+            <View style={s.top}>
+              <Tap accessibilityLabel={`${move.name}. ${label}`} accessibilityHint={open ? 'Closes this exercise' : 'Shows every set and how to do it'}
+                accessibilityState={{ expanded: open }} {...webChoice('button', { expanded: open })}
+                onPress={() => { haptic('selection'); toggle(); }} style={[s.name, !!editing && s.close]}>
+                {!(large && narrow) && <Still move={move} size={picture} />}
+                <View style={s.words}>
+                  <View style={s.title}><Txt role="strong">{move.name}</Txt>{editing && <Chevron open={open} />}</View>
+                  {editing ? <>
+                    <Txt role="small" tone="muted">{`${sets} · ${reps}`}</Txt>
+                    <Txt role="small" tone="muted">{load}</Txt>
+                  </> : <Txt role="small" tone="muted">{label}</Txt>}
+                </View>
+                {!editing && <Chevron open={open} />}
+              </Tap>
+              {editing && (
+                <View style={[s.order, large && s.stack]}>
+                  <Shift way="up" name={move.name} press={editing.up} />
+                  <Shift way="down" name={move.name} press={editing.down} />
+                </View>
+              )}
             </View>
-            {editing && show}
-          </View></Fold>
-        </View>
-      </Mark></Fold>
-    </Slab>
+            <Fold fold={inside}><View style={[s.open, { borderColor: ground.line }]}>
+              {!editing && show}
+              <Sets move={move} unit={unit} change={change} />
+              {/* Below the steppers, so nothing moves under a finger that is still pressing them. */}
+              {open && note}
+              <View style={s.pair}>
+                <Button kind="soft" icon="repeat" label="Swap exercise" onPress={swap} style={s.action} />
+                {editing?.remove && <Button kind="soft" icon="trash-2" label={`Remove ${move.name}`} text="Remove" onPress={editing.remove} style={s.action} />}
+              </View>
+              {editing && show}
+            </View></Fold>
+          </View>
+        </Mark></Fold>
+      </Slab>
+      {/* Outside the row, so a row that changes places keeps its size on the way. */}
+      {!open && note}
+    </>
   );
 }
 /** Moves an exercise one place. At the end of the list it stays, switched off, so the others keep still. */

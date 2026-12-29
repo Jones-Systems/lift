@@ -36,7 +36,7 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
   const grown = useRef(false);
   const put = (index: number, next: Partial<Target>) => {
     const after = targets.map((target, i) => i === index ? { ...target, ...next } : target);
-    change(after, `set ${index + 1} is ${countOf(after[index].reps, 'rep')}, ${loadText(after[index].kg, unit)}.`);
+    change(after, `Set ${index + 1} is ${countOf(after[index].reps, 'rep')}, ${loadText(after[index].kg, unit)}.`);
   };
   const add = () => {
     haptic('selection');
@@ -76,7 +76,7 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
         <Editor number={shown + 1} target={targets[shown]} weighted={move.weighted} unit={unit} put={next => put(shown, next)}
           same={differ ? () => {
             haptic('light');
-            change(targets.map(() => ({ ...targets[shown] })), `every set is ${countOf(targets[shown].reps, 'rep')}, ${loadText(targets[shown].kg, unit)}.`);
+            change(targets.map(() => ({ ...targets[shown] })), `Every set is ${countOf(targets[shown].reps, 'rep')}, ${loadText(targets[shown].kg, unit)}.`);
           } : undefined}
           remove={targets.length > sets.least ? () => {
             haptic('light');

@@ -93,7 +93,7 @@ void main(){
     base=mix(base,uWarm,warm*.55);
     if(head>.5){
       float under=hairAt(p,uRecede), side=smoothstep(.055,.07,q.x), hair=smoothstep(.006+.004*side,-.007-.013*side,under+.009*(n3(p*vec3(300.,110.,300.))-.5));
-      vec3 lock=mix(uHair,uTemple,smoothstep(1.635,1.57,p.y+.016*n3(p*90.)))*(.8+.36*n3(p*vec3(420.,110.,420.)));
+      vec3 lock=mix(uHair,uTemple,smoothstep(1.665,1.55,p.y+.022*n3(p*70.)))*(.8+.36*n3(p*vec3(420.,110.,420.)));
       base=mix(base,lock,hair*.96); flesh=1.-hair; gloss=mix(gloss,.05,hair); cloth=hair*.7;
       FACE
     }

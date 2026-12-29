@@ -95,7 +95,7 @@ export function MoveList({ edits, slot, place, editing }: { edits: Edits; slot: 
               fresh={fresh?.id === move.id ? fresh : undefined} leaving={move === gone?.move} covered={!!picking} still={still}
               note={where && 'id' in where && where.id === move.id ? way : undefined}
               swap={() => pick({ slot, index: i, place })}
-              change={(targets, text) => adjust(slot, withTargets(move, targets), `${move.name}: ${text}`)}
+              change={(targets, text) => adjust(slot, withTargets(move, targets), text)}
               editing={editing ? {
                 up: i > 0 ? () => shift(slot, i, i - 1) : undefined,
                 down: i >= 0 && i < end ? () => shift(slot, i, i + 1) : undefined,
