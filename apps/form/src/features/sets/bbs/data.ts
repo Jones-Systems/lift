@@ -21,9 +21,12 @@ const squat = (n: number) => ({
   pose: { knee: [4, 114 + n * 2], pelvis: [4, 50 - n * 5], lumbar: [2, 16], neck: [-4, -34], retract: 2 },
 });
 const press = (n: number) => ({ ...file('overhead-press'), id: `press-${n}`, hands: { ...(file('overhead-press').hands as object), grip: 1.4 + n * 0.1 } });
+/** Where the feet and arms are in the two photos. Widths are in hip widths, the rest in degrees. */
+const feet = (width: number, toeOut: number) => ({ width, toeOut });
+const arms = (elevation: number, plane: number, bend: number, pronation: number) => ({ mode: 'free', elevation, plane, bend, pronation });
 export const LIFT_FILES: Readonly<Record<LiftId, unknown>> = {
-  front: { ...still, id: 'front', name: 'Front photo', feet: { width: 1, toeOut: 6 }, hands: { mode: 'free', elevation: 89, plane: 4, bend: 4, pronation: 95 } },
-  side: { ...still, id: 'side', name: 'Side photo', feet: { width: 0.8, toeOut: 4 }, hands: { mode: 'free', elevation: 8, plane: 20, bend: 12, pronation: 80 } },
+  front: { ...still, id: 'front', name: 'Front photo', feet: feet(1, 6), hands: arms(89, 4, 4, 95) },
+  side: { ...still, id: 'side', name: 'Side photo', feet: feet(0.8, 4), hands: arms(8, 20, 12, 80) },
   'squat-1': squat(1), 'squat-2': squat(2), 'squat-3': squat(3), 'squat-4': squat(4), 'squat-5': squat(5),
   'press-1': press(1), 'press-2': press(2), 'press-3': press(3), 'press-4': press(4), 'press-5': press(5),
 };
