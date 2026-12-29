@@ -12,7 +12,7 @@ import { useFlowEnv } from '../kit';
 import { Figure } from './figure/Figure';
 import type { FigureView, LiveSource } from './figure/types';
 import { MID_FOOT, SIDE } from './figure/views';
-import { threadPath } from './motion';
+import { threadPath } from './thread';
 import { review } from './review.tokens';
 import {
   barPath, CM_PER_UNIT, frameAt, hipAgainstKnee, inStep, paceSteps, repMoment, repSeconds, REVIEW_FLOOR_Y, REVIEW_LINE_X, type Lens, type Point, type RepPart, type RepReview, type ReviewFrame,

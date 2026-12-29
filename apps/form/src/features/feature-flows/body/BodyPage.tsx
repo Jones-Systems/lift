@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
 import { CameraGlyph } from './BodyIcons';
-import { useSeenSource } from './motion';
 import { tone } from './tone.tokens';
 import { Ground, RoundButton, W } from './ui';
 
@@ -43,34 +42,23 @@ export function BodyPage({ top, children, overlay, testID, scrollRef, light, flu
 }) {
   const insets = useSafeAreaInsets();
   const { gutter } = useFlowEnv();
-  const { value, report, Provider } = useSeenSource();
   return (
     <View testID={testID} style={s.screen}>
       <Ground {...light} />
-      <Provider value={value}>
-        <ScrollView ref={scrollRef} testID={`${testID}-scroll`} style={s.fill} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} showsVerticalScrollIndicator={false}
-          onLayout={(event) => report(0, event.nativeEvent.layout.height)}
-          onScroll={(event) => report(event.nativeEvent.contentOffset.y, event.nativeEvent.layoutMeasurement.height)}
-          contentContainerStyle={[s.content, flush ? null : { paddingBottom: G.s32 + insets.bottom }]}>
-          {top ? <View style={{ paddingHorizontal: gutter }}>{top}</View> : null}
-          {children}
-        </ScrollView>
-      </Provider>
+      <ScrollView ref={scrollRef} testID={`${testID}-scroll`} style={s.fill} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+        contentContainerStyle={[s.content, flush ? null : { paddingBottom: G.s32 + insets.bottom }]}>
+        {top ? <View style={{ paddingHorizontal: gutter }}>{top}</View> : null}
+        {children}
+      </ScrollView>
       {overlay ?? null}
     </View>
   );
-}
-
-/** Page content with the column's side margins. Anything that runs edge to edge goes straight into `BodyPage` instead. */
-export function Gutter({ children, gap = 'normal', testID }: { children: ReactNode; gap?: 'normal' | 'tight' | 'none'; testID?: string }) {
-  const { gutter } = useFlowEnv();
-  return <View testID={testID} style={[{ paddingHorizontal: gutter }, gap === 'normal' ? s.gap : gap === 'tight' ? s.gapTight : null]}>{children}</View>;
 }
 
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tone.color.mid, overflow: 'hidden' }, fill: { flex: 1 }, pressed: { opacity: tone.opacityPressed },
   // The words of the first view start on the page's own margin, so the pill reaches a little past it.
   views: { flex: 1, minWidth: 0, flexDirection: 'row', marginLeft: -G.s12 }, view: { minHeight: tone.target, paddingHorizontal: G.s14, borderRadius: tone.radius.pill, justifyContent: 'center' }, viewOn: { backgroundColor: tone.color.raised },
-  content: { flexGrow: 1, paddingTop: G.s8 }, gap: { gap: G.s20 }, gapTight: { gap: G.s12 },
+  content: { flexGrow: 1, paddingTop: G.s8 },
   tabs: { flexDirection: 'row', alignItems: 'center', gap: G.s12 },
 });

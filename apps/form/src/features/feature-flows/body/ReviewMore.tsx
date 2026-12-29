@@ -6,7 +6,7 @@ import Svg, { Line, Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
-import { threadPath, type Pt } from './motion';
+import { threadPath, type Pt } from './thread';
 import { review } from './review.tokens';
 import {
   CM_PER_UNIT, DEPTH_WORDS, partStart, repMoment, repReadout, repSeconds, reviewFrame, steadiestRep, type RepReview,

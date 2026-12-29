@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
-import { threadPath, type Pt } from './motion';
+import { threadPath, type Pt } from './thread';
 import { review } from './review.tokens';
 import { repMoment, repSeconds, type RepReview } from './reviewModel';
 import { usePlayer, type Player } from './reviewPlayer';
