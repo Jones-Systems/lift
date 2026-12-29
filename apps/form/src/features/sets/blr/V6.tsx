@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Name, other, type Side } from './model';
 import { Btn, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, useGlide, useLook, useRoomy, useStage } from './kit';
+import { sp } from './tokens';
 
 type Why = 'operation' | 'injury' | 'sore';
 const whys: [Why, string, string][] = [['operation', 'An operation', 'after an operation'], ['injury', 'An injury', 'after an injury'], ['sore', 'It’s just sore', 'because it’s sore']];
@@ -88,4 +89,4 @@ export function V6({ state }: { state: string }) {
 }
 const plural = (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`;
 
-const st = StyleSheet.create({ page: { gap: 22, paddingTop: 12 }, halfPick: { flex: 1, borderRadius: 28, alignItems: 'center' }, halves: { gap: 6, marginHorizontal: -12 }, half: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 14, gap: 6 } });
+const st = StyleSheet.create({ page: { gap: sp[22], paddingTop: sp[12] }, halfPick: { flex: 1, borderRadius: sp[28], alignItems: 'center' }, halves: { gap: sp[6], marginHorizontal: -sp[12] }, half: { borderRadius: sp[24], paddingHorizontal: sp[12], paddingVertical: sp[14], gap: sp[6] } });

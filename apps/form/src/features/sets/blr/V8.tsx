@@ -3,9 +3,10 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
-import { behind, gap, last, looksSwapped, lunges, months, readSides, rows, sayGap, swap, swapDay, TODAY, type Day, type Pair, type Side } from './model';
+import { behind, gap, last, looksSwapped, lunges, months, readSides, rows, sayGap, swap, swapDay, TODAY, lr, type Day, type Pair, type Side } from './model';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Sudden, T, useRoomy, useStage } from './kit';
 import { Icon } from '../../shared/icons';
+import { sp } from './tokens';
 
 const LOW = 4, HIGH = 14, KEYS = ['1', '2', '3', '4', '5', 'back', '6', '7', '8', '9', '0', '/'] as const, SETS = 3;
 const better = (a: Pair, b: Pair): Pair => ({ left: Math.max(a.left ?? 0, b.left ?? 0) || null, right: Math.max(a.right ?? 0, b.right ?? 0) || null });
@@ -28,7 +29,7 @@ function Lines({ days, w, h, pick }: { days: readonly Day[]; w: number; h: numbe
 }
 
 export function V8({ state }: { state: string }) {
-  const [page, setPage] = useState(['open', 'split', 'query', 'mixed', 'logged', 'rule', 'lower'].includes(state)), [log, setLog] = useState<readonly Day[]>(lunges), [sets, setSets] = useState<Pair[]>(state === 'lower' ? [{ left: 6, right: 12 }] : state === 'logged' || state === 'done' ? [{ left: 10, right: 12 }, { left: 10, right: 11 }, ...(state === 'done' ? [{ left: 9, right: 10 }] : [])] : []);
+  const [page, setPage] = useState(['open', 'split', 'query', 'mixed', 'logged', 'rule', 'lower'].includes(state)), [log, setLog] = useState<readonly Day[]>(lunges), [sets, setSets] = useState<Pair[]>(state === 'lower' ? [lr(6, 12)] : state === 'logged' || state === 'done' ? [lr(10, 12), lr(10, 11), ...(state === 'done' ? [lr(9, 10)] : [])] : []);
   const [text, setText] = useState(state === 'split' ? '10/12' : state === 'query' ? '12/9' : ''), [picked, setPicked] = useState<string | null>(state === 'mixed' ? 'Nov24' : null), [least, setLeast] = useState(2), [rule, setRule] = useState(state === 'rule'), [nextWeek, setNextWeek] = useState(false);
   const { look, width, height, short } = useStage(), roomy = useRoomy();
   const days = useMemo<readonly Day[]>(() => (sets.length ? [...log, { id: 'today', date: 'Today', month: 'Dec', ...sets.reduce(better) }] : log), [log, sets]);
@@ -103,7 +104,7 @@ export function V8({ state }: { state: string }) {
 }
 
 const st = StyleSheet.create({
-  keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, key: { borderRadius: 14, alignItems: 'center', minWidth: 0 }, rule: { minHeight: 44 }, end: { position: 'absolute', right: 0, width: 74 },
-  touch: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' }, column: { flex: 1, minWidth: 0, alignSelf: 'stretch' }, months: { height: 20 }, month: { position: 'absolute', top: 0 }, arrow: { alignItems: 'center' },
-  move: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 72 }, plain: { minHeight: 64, justifyContent: 'center' },
+  keys: { flexDirection: 'row', flexWrap: 'wrap', gap: sp[6] }, key: { borderRadius: sp[14], alignItems: 'center', minWidth: 0 }, rule: { minHeight: sp[44] }, end: { position: 'absolute', right: 0, width: sp[74] },
+  touch: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' }, column: { flex: 1, minWidth: 0, alignSelf: 'stretch' }, months: { height: sp[20] }, month: { position: 'absolute', top: 0 }, arrow: { alignItems: 'center' },
+  move: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[16], minHeight: sp[72] }, plain: { minHeight: sp[64], justifyContent: 'center' },
 });

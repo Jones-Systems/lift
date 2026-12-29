@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { last, Name, other, SIDES, tests, TODAY, type Side } from './model';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Sudden, T, useClock, useGlide, useLook, useRoomy, useStage } from './kit';
+import { sp, tint } from './tokens';
 
 const TURNS = 3, TALL = 92, FORGOT = 90, lastTime = last(tests.carry.done);
 type Times = Record<Side, number[]>;
@@ -48,7 +49,7 @@ export function V2({ state }: { state: string }) {
           <Press label={`Start. Last time, left ${before.left} seconds, right ${before.right}`} onPress={() => { setTimes(none); setAt('carry'); }} testID="small-halves" style={[st.small, { height: short ? 150 : 230 }]}>
             {SIDES.map((side) => (
               <View key={side} style={[st.half, side === 'left' ? st.leftHalf : st.rightHalf, { backgroundColor: look.quiet }]}>
-                <View style={[st.level, { height: `${(before[side] / TALL) * 100}%`, backgroundColor: '#d3dfe1' }]} />
+                <View style={[st.level, { height: `${(before[side] / TALL) * 100}%`, backgroundColor: tint.level }]} />
                 <View style={st.smallWords}><T r="head">{Name[side]}</T><T>{`${before[side]} last time`}</T></View>
               </View>
             ))}
@@ -70,7 +71,7 @@ export function V2({ state }: { state: string }) {
   return (
     <View style={[s.fill, { backgroundColor: look.paper }]}>
       <Page name={done ? 'Carries, both sides done' : turn ? `Carry, ${turn} hand` : 'Carry'} still plain onBack={() => { clock.clear(); setTurn(null); setNext(null); setAt('today'); }} backLabel="Today" head={(
-        <Row style={[s.between, { paddingHorizontal: look.gutter, paddingBottom: 12 }]}><T r="strong">One-hand carry, 25 lb</T><T r="small" color={look.soft}>{done ? 'All turns done' : `Turn ${Math.min(TURNS, Math.min(times.left.length, times.right.length) + 1)} of ${TURNS}`}</T></Row>
+        <Row style={[s.between, { paddingHorizontal: look.gutter, paddingBottom: sp[12] }]}><T r="strong">One-hand carry, 25 lb</T><T r="small" color={look.soft}>{done ? 'All turns done' : `Turn ${Math.min(TURNS, Math.min(times.left.length, times.right.length) + 1)} of ${TURNS}`}</T></Row>
       )}>
         <View style={st.halves} testID="halves">
           {SIDES.map((side) => {
@@ -90,7 +91,7 @@ export function V2({ state }: { state: string }) {
             );
           })}
         </View>
-        <View style={{ paddingHorizontal: look.gutter, paddingBottom: bottom + 8, paddingTop: 10, gap: 6, minHeight: height < 700 ? 120 : 136 }}>
+        <View style={{ paddingHorizontal: look.gutter, paddingBottom: bottom + 8, paddingTop: sp[10], gap: sp[6], minHeight: height < 700 ? 120 : 136 }}>
           {swapped ? <T r="small" live testID="swapped">Every turn moved to the other hand.</T> : null}
           <Row style={st.tools}>
             <Go label="Undo" icon="undo-2" onPress={undo} testID="undo" />
@@ -104,6 +105,6 @@ export function V2({ state }: { state: string }) {
 }
 
 const st = StyleSheet.create({
-  block: { gap: 14, marginTop: 24 }, small: { flexDirection: 'row', gap: 4, marginHorizontal: -24 }, smallWords: { flex: 1, alignItems: 'center', paddingTop: 20, gap: 2 }, halves: { flex: 1, flexDirection: 'row', gap: 4 }, half: { flex: 1, overflow: 'hidden', justifyContent: 'space-between', alignItems: 'stretch' }, leftHalf: { borderTopRightRadius: 28, borderBottomRightRadius: 28 }, rightHalf: { borderTopLeftRadius: 28, borderBottomLeftRadius: 28 },
-  level: { position: 'absolute', left: 0, right: 0, bottom: 0 }, lastLine: { position: 'absolute', left: 24, right: 24, borderTopWidth: 2, borderStyle: 'dashed' }, halfWords: { flex: 1, alignItems: 'center', paddingTop: 34, paddingHorizontal: 14, gap: 10 }, halfShort: { paddingTop: 18, gap: 4 }, past: { paddingBottom: 18 }, white: { backgroundColor: '#ffffff' }, tools: { justifyContent: 'space-between' },
+  block: { gap: sp[14], marginTop: sp[24] }, small: { flexDirection: 'row', gap: sp[4], marginHorizontal: -sp[24] }, smallWords: { flex: 1, alignItems: 'center', paddingTop: sp[20], gap: sp[2] }, halves: { flex: 1, flexDirection: 'row', gap: sp[4] }, half: { flex: 1, overflow: 'hidden', justifyContent: 'space-between', alignItems: 'stretch' }, leftHalf: { borderTopRightRadius: sp[28], borderBottomRightRadius: sp[28] }, rightHalf: { borderTopLeftRadius: sp[28], borderBottomLeftRadius: sp[28] },
+  level: { position: 'absolute', left: 0, right: 0, bottom: 0 }, lastLine: { position: 'absolute', left: sp[24], right: sp[24], borderTopWidth: sp[2], borderStyle: 'dashed' }, halfWords: { flex: 1, alignItems: 'center', paddingTop: sp[34], paddingHorizontal: sp[14], gap: sp[10] }, halfShort: { paddingTop: sp[18], gap: sp[4] }, past: { paddingBottom: sp[18] }, white: { backgroundColor: tint.white }, tools: { justifyContent: 'space-between' },
 });

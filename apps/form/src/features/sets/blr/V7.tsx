@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { about, behind, change, gap, last, lastIn, leader, LEAST_REPS, looksSwapped, lunges, monthName, rows, sudden, swapDay, tests, type Day, type Month } from './model';
 import { Chip, Enter, Go, Page, Press, Row, s, Say, Sudden, T, Two, useLook, useStage } from './kit';
+import { sp } from './tokens';
 
 type What = 'lunges' | 'rows' | 'stand' | 'carry' | 'sit';
 const names: Record<What, string> = { lunges: 'lunges', rows: 'rows', stand: 'one leg', carry: 'carries', sit: 'getting up' };
@@ -53,4 +54,4 @@ export function V7({ state }: { state: string }) {
   );
 }
 
-const st = StyleSheet.create({ page: { gap: 20, paddingTop: 12 }, word: { textDecorationLine: 'underline' }, pairs: { alignItems: 'flex-start', rowGap: 16 }, none: { gap: 4, flexShrink: 1, minWidth: 130, maxWidth: 150 }, odd: { padding: 18, paddingBottom: 6, gap: 4 }, dayRow: { minHeight: 36 }, date: { width: 84 } });
+const st = StyleSheet.create({ page: { gap: sp[20], paddingTop: sp[12] }, word: { textDecorationLine: 'underline' }, pairs: { alignItems: 'flex-start', rowGap: sp[16] }, none: { gap: sp[4], flexShrink: 1, minWidth: sp[130], maxWidth: sp[150] }, odd: { padding: sp[18], paddingBottom: sp[6], gap: sp[4] }, dayRow: { minHeight: sp[36] }, date: { width: sp[84] } });

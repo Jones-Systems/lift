@@ -2,9 +2,10 @@
 // itself. Months without a check are simply short notes, and a month where nothing moved says so and asks for nothing.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { last, Name, other, plural, swap, testIds, tests, TODAY, type Pair, type Side, type TestId } from './model';
+import { last, Name, other, plural, swap, testIds, tests, TODAY, lr, type Pair, type Side, type TestId } from './model';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, Tick, useClock, useLook, useStage } from './kit';
 import { Figure } from './Figure';
+import { sp } from './tokens';
 
 type Results = Partial<Record<TestId, Pair>>;
 type NoteId = 'October' | 'November' | 'December' | 'Today';
@@ -25,7 +26,7 @@ const lower = (id: TestId, now: Pair, then: Pair) => (['left', 'right'] as const
 export function V5({ state }: { state: string }) {
   const [at, setAt] = useState<'today' | 'note' | 'ready' | 'check' | 'often'>(state === 'note' || state === 'missed' || state === 'quiet' ? 'note' : state === 'ready' ? 'ready' : state === 'check' ? 'check' : 'today');
   const [which, setWhich] = useState<NoteId>(state === 'missed' ? 'November' : state === 'quiet' ? 'Today' : 'December'), [pace, setPace] = useState(0), [list, setList] = useState<TestId[]>([...testIds]), [step, setStep] = useState(0);
-  const [results, setResults] = useState<Results>(state === 'quiet' ? { stand: { left: 24, right: 32 }, carry: { left: 37, right: 43 }, sit: { left: 5, right: 6 } } : {});
+  const [results, setResults] = useState<Results>(state === 'quiet' ? { stand: lr(24, 32), carry: lr(37, 43), sit: lr(5, 6) } : {});
   const look = useLook(), fresh = Object.keys(results).length > 0;
   const finish = (all: Results) => { setResults(all); setWhich(Object.keys(all).length ? 'Today' : 'December'); setAt('note'); };
 
@@ -119,4 +120,4 @@ function Check({ id, of, onDone, onBack }: { id: TestId; of: string; onDone: (pa
   );
 }
 
-const st = StyleSheet.create({ page: { gap: 24, paddingTop: 12 }, letter: { padding: 24, gap: 10, justifyContent: 'flex-start' }, months: { marginLeft: -7 }, month: { paddingHorizontal: 7 }, under: { textDecorationLine: 'underline' }, note: { gap: 18, paddingTop: 18 }, foot: { marginTop: 18 }, wide: { minHeight: 56, borderRadius: 28 }, check: { gap: 12, paddingTop: 4 }, clock: { alignItems: 'center', paddingVertical: 28 } });
+const st = StyleSheet.create({ page: { gap: sp[24], paddingTop: sp[12] }, letter: { padding: sp[24], gap: sp[10], justifyContent: 'flex-start' }, months: { marginLeft: -sp[7] }, month: { paddingHorizontal: sp[7] }, under: { textDecorationLine: 'underline' }, note: { gap: sp[18], paddingTop: sp[18] }, foot: { marginTop: sp[18] }, wide: { minHeight: sp[56], borderRadius: sp[28] }, check: { gap: sp[12], paddingTop: sp[4] }, clock: { alignItems: 'center', paddingVertical: sp[28] } });

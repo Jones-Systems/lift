@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { behind, gap, last, leader, looksSwapped, lunges, rows, sayGap, sudden, swapDay, tests, type Day } from './model';
 import { Icon } from '../../shared/icons';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Say, Sudden, T, useLook, useStage } from './kit';
+import { sp } from './tokens';
 
 type Kind = 'lunges' | 'rows' | 'balance' | 'do' | 'wrong' | 'why' | 'sore' | 'lost';
 type Turn = { id: number; ask: string; kind: Kind };
@@ -85,4 +86,4 @@ export function V3({ state }: { state: string }) {
   );
 }
 
-const st = StyleSheet.create({ kept: { marginHorizontal: -8, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, gap: 8 }, starter: { paddingVertical: 8 }, asked: { alignSelf: 'flex-start', marginLeft: -8 }, dayRow: { minHeight: 32 }, date: { width: 76 }, next: { marginTop: 8 } });
+const st = StyleSheet.create({ kept: { marginHorizontal: -sp[8], paddingHorizontal: sp[18], paddingTop: sp[16], paddingBottom: sp[8], gap: sp[8] }, starter: { paddingVertical: sp[8] }, asked: { alignSelf: 'flex-start', marginLeft: -sp[8] }, dayRow: { minHeight: sp[32] }, date: { width: sp[76] }, next: { marginTop: sp[8] } });

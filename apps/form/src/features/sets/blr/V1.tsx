@@ -2,9 +2,10 @@
 // side sets the reps, and the other matches it. When the two come out level for a while, the app stops choosing.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { behind, last, lunges, Name, other, swap, TODAY, type Pair, type Side } from './model';
+import { behind, last, lunges, Name, other, swap, TODAY, lr, type Pair, type Side } from './model';
 import { Btn, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, useLook, useRoomy, useStage } from './kit';
 import { Figure } from './Figure';
+import { sp } from './tokens';
 
 const SETS = 3, WEIGHT = '15 lb in each hand', slower = behind(lunges)?.side ?? 'left', lastBest = Math.min(last(lunges).left ?? 9, last(lunges).right ?? 9) - 1;
 type Undo = { sets: Pair[]; half: number | null; first: Side; out: Side | null };
@@ -12,7 +13,7 @@ const list = (n: readonly number[]) => (n.length < 2 ? n.join('') : `${n.slice(0
 
 export function V1({ state }: { state: string }) {
   const [at, setAt] = useState<'today' | 'set' | 'finish' | 'later'>(state === 'later' ? 'later' : state === 'finish' ? 'finish' : ['set', 'right', 'out'].includes(state) ? 'set' : 'today');
-  const [usual, setUsual] = useState<Side>(slower), [first, setFirst] = useState<Side>(state === 'out' ? other(slower) : slower), [out, setOut] = useState<Side | null>(state === 'out' ? slower : null), [sets, setSets] = useState<Pair[]>(state === 'finish' ? [{ left: 9, right: 9 }, { left: 9, right: 9 }, { left: 8, right: 8 }] : []);
+  const [usual, setUsual] = useState<Side>(slower), [first, setFirst] = useState<Side>(state === 'out' ? other(slower) : slower), [out, setOut] = useState<Side | null>(state === 'out' ? slower : null), [sets, setSets] = useState<Pair[]>(state === 'finish' ? [lr(9, 9), lr(9, 9), lr(8, 8)] : []);
   const [half, setHalf] = useState<number | null>(state === 'right' ? 9 : null), [reps, setReps] = useState(lastBest), [why, setWhy] = useState(state === 'why'), [done, setDone] = useState(false), [always, setAlways] = useState(false);
   const [undo, setUndo] = useState<Undo | null>(null), [note, setNote] = useState(''), look = useLook(), { short } = useStage(), roomy = useRoomy();
   const side = half === null ? first : other(first);
@@ -102,6 +103,6 @@ export function V1({ state }: { state: string }) {
 }
 
 const st = StyleSheet.create({
-  moves: { marginTop: 22, gap: 18 }, lead: { marginHorizontal: -8, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, gap: 8 }, move: { gap: 2 },
-  setHead: { gap: 4 }, status: { minHeight: 48, justifyContent: 'center' }, finish: { gap: 20, paddingTop: 28 }, setRow: { minHeight: 48 }, setName: { width: 64 }, push: { marginLeft: 'auto' },
+  moves: { marginTop: sp[22], gap: sp[18] }, lead: { marginHorizontal: -sp[8], paddingHorizontal: sp[18], paddingTop: sp[16], paddingBottom: sp[8], gap: sp[8] }, move: { gap: sp[2] },
+  setHead: { gap: sp[4] }, status: { minHeight: sp[48], justifyContent: 'center' }, finish: { gap: sp[20], paddingTop: sp[28] }, setRow: { minHeight: sp[48] }, setName: { width: sp[64] }, push: { marginLeft: 'auto' },
 });

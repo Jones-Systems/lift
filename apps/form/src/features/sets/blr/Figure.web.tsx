@@ -15,10 +15,11 @@ import { FRIENDLY } from '../../../variants/d/body/surface';
 import type { FigureProps } from './figureProps';
 import { useStage } from './kit';
 import oneLegStand from './one-leg-stand.json';
+import { tint } from './tokens';
 
 const FILE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 const clothes = {
-  skin: '#c4977a', blush: '#c4977a', hair: '#463c36', face: '#2b2624', top: '#6b8a88', trim: '#638180', shorts: '#3b5054', sock: '#e4e7e4', shoe: '#5a686a', sole: '#d3d9d7',
+  skin: '#c4977a', blush: '#c4977a', hair: '#463c36', face: '#2b2624', top: tint.top, trim: '#638180', shorts: '#3b5054', sock: '#e4e7e4', shoe: '#5a686a', sole: '#d3d9d7',
   shadeTint: '#94908b', shadow: '#36524f', shade: 0.24, steel: '#ccd3d5', plate: '#465c61', plateInner: '#5b7175', bench: '#465c61',
   main: ['#8db3a8', '#4b9383', '#0b6957'], help: ['#afc5c4', '#8fb0b0', '#75a0a1'], halo: ['#4b9383', '#8fb0b0'],
 } as const;

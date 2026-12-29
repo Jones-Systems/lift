@@ -6,49 +6,12 @@ import { SimulatedChrome, TABS } from '../../../variants/a/frame';
 import type { ScreenId } from '../../../types';
 import { Icon, type IconName } from '../../shared/icons';
 import { Name, SIDES, type Pair, type Side } from './model';
+import { fade, looks, phone, sp, tint, type Look, type Role, type RoleStyle } from './tokens';
 
-export type LookName = 'standard' | 'refined' | 'clinical';
-type Role = 'title' | 'head' | 'body' | 'strong' | 'small' | 'smallStrong' | 'button' | 'label' | 'number';
-type RoleStyle = Readonly<{ fontFamily: string; fontSize: number; lineHeight: number; letterSpacing?: number }>;
-const A4 = 'AtkinsonNext400', A6 = 'AtkinsonNext600', A7 = 'AtkinsonNext700';
-const BR = 'Bricolage700', NR = 'BlrNewsreader500', NT = 'BlrNewsreader400', SG = 'SchibstedGrotesk_600SemiBold';
-
-export const looks = {
-  standard: {
-    paper: '#fcfbf7', card: '#ffffff', ink: '#193d38', soft: '#506d65', accent: '#0b6957', on: '#ffffff', quiet: '#e4ecee', wash: '#eef3f1', faint: '#d5e0dc', edge: '#759087',
-    gutter: 24, round: 22, button: 28,
-    type: {
-      title: { fontFamily: BR, fontSize: 34, lineHeight: 38, letterSpacing: -0.4 }, head: { fontFamily: BR, fontSize: 24, lineHeight: 29, letterSpacing: -0.2 },
-      body: { fontFamily: A4, fontSize: 17, lineHeight: 24 }, strong: { fontFamily: A6, fontSize: 17, lineHeight: 24 }, small: { fontFamily: A4, fontSize: 16, lineHeight: 22 },
-      smallStrong: { fontFamily: A6, fontSize: 16, lineHeight: 22 }, button: { fontFamily: A7, fontSize: 18, lineHeight: 24 }, label: { fontFamily: A6, fontSize: 14, lineHeight: 18 },
-      number: { fontFamily: BR, fontSize: 64, lineHeight: 68, letterSpacing: -1.4 },
-    },
-  },
-  refined: {
-    paper: '#faf7f0', card: '#fffdf8', ink: '#2b2f2d', soft: '#5f625c', accent: '#2d4a44', on: '#fffdf8', quiet: '#ede6d9', wash: '#f3eee3', faint: '#ddd3c2', edge: '#8c7f6f',
-    gutter: 28, round: 20, button: 28,
-    type: {
-      title: { fontFamily: NR, fontSize: 36, lineHeight: 42, letterSpacing: -0.4 }, head: { fontFamily: NR, fontSize: 25, lineHeight: 31, letterSpacing: -0.1 },
-      body: { fontFamily: A4, fontSize: 18, lineHeight: 27 }, strong: { fontFamily: A6, fontSize: 18, lineHeight: 27 }, small: { fontFamily: A4, fontSize: 17, lineHeight: 25 },
-      smallStrong: { fontFamily: A6, fontSize: 17, lineHeight: 25 }, button: { fontFamily: A6, fontSize: 18, lineHeight: 24 }, label: { fontFamily: A6, fontSize: 15, lineHeight: 20 },
-      number: { fontFamily: NT, fontSize: 64, lineHeight: 70, letterSpacing: -1 },
-    },
-  },
-  clinical: {
-    paper: '#f7f9fc', card: '#ffffff', ink: '#1d2d40', soft: '#53657a', accent: '#28638f', on: '#ffffff', quiet: '#e3ebf3', wash: '#edf2f7', faint: '#cbd8e4', edge: '#71869b',
-    gutter: 20, round: 18, button: 26,
-    type: {
-      title: { fontFamily: SG, fontSize: 28, lineHeight: 33, letterSpacing: -0.5 }, head: { fontFamily: SG, fontSize: 20, lineHeight: 26, letterSpacing: -0.2 },
-      body: { fontFamily: A4, fontSize: 16, lineHeight: 23 }, strong: { fontFamily: A6, fontSize: 16, lineHeight: 23 }, small: { fontFamily: A4, fontSize: 16, lineHeight: 22 },
-      smallStrong: { fontFamily: A6, fontSize: 16, lineHeight: 22 }, button: { fontFamily: A7, fontSize: 17, lineHeight: 23 }, label: { fontFamily: A6, fontSize: 14, lineHeight: 18 },
-      number: { fontFamily: SG, fontSize: 60, lineHeight: 64, letterSpacing: -2 },
-    },
-  },
-} as const satisfies Record<LookName, { type: Record<Role, RoleStyle> } & Record<string, unknown>>;
-export type Look = (typeof looks)[LookName];
+export { looks, type Look, type LookName } from './tokens';
 
 export type Stage = Readonly<{ look: Look; scale: number; calm: boolean; width: number; height: number; short: boolean; top: number; bottom: number; announce: (screen: string) => void; /** Opens the emergency page over the version. */ care: () => void }>;
-export const StageContext = createContext<Stage>({ look: looks.standard, scale: 1, calm: true, width: 402, height: 874, short: false, top: 62, bottom: 34, announce: () => undefined, care: () => undefined });
+export const StageContext = createContext<Stage>({ look: looks.standard, scale: 1, calm: true, ...phone, short: false, announce: () => undefined, care: () => undefined });
 export const useStage = () => useContext(StageContext);
 export const useLook = () => useContext(StageContext).look;
 /** From this text size up, things that sit side by side go under each other. */
@@ -139,7 +102,7 @@ export function Say({ placeholder, onSend, testID, value, onChange }: { placehol
   return (
     <View style={[s.say, { backgroundColor: look.card, borderColor: look.edge }]}>
       <TextInput testID={testID} accessibilityLabel={placeholder} value={text} onChangeText={set} onSubmitEditing={send} placeholder={placeholder} placeholderTextColor={look.soft} returnKeyType="send"
-        style={[s.input, { color: look.ink, fontFamily: A4, fontSize: 17 * Math.min(scale, 1.6) }]} />
+        style={[s.input, { color: look.ink, fontFamily: look.type.body.fontFamily, fontSize: 17 * Math.min(scale, 1.6) }]} />
       <Press label="Send" onPress={send} style={[s.send, { backgroundColor: look.quiet }]} testID={testID ? `${testID}-send` : undefined}><Icon name="send" size={20} color={look.ink} /></Press>
     </View>
   );
@@ -162,7 +125,7 @@ export function Page({ children, foot, tab, onTab, color, onBack, backLabel = 'B
       {onBack ? <View style={s.nav}><Press label={backLabel} onPress={onBack} testID="back" style={s.back}><Icon name="chevron-left" size={24} color={look.ink} /><T r="strong">{backLabel}</T></Press></View> : null}
       {head}
       {still ? <View style={s.fill}>{children}</View> : <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[plain ? null : { paddingHorizontal: look.gutter, paddingTop: onBack ? 4 : short ? 6 : 10, paddingBottom: foot || tab ? 28 : bottom + 28 }, fill && s.grow]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>}
-      {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: 10, paddingBottom: tab ? 10 : bottom + 8, gap: short ? 4 : 10 }}>{foot}</View> : null}
+      {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: sp[10], paddingBottom: tab ? 10 : bottom + 8, gap: short ? 4 : 10 }}>{foot}</View> : null}
       {tab ? <Tabs tab={tab} onTab={onTab} /> : null}
       {top > 40 && chrome ? <SimulatedChrome /> : null}
     </View>
@@ -290,18 +253,18 @@ export function useStory<S>(first: S) {
 
 export const s = StyleSheet.create({
   fill: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, struck: { textDecorationLine: 'line-through' }, centerText: { textAlign: 'center' },
-  target: { minHeight: 44, minWidth: 44, justifyContent: 'center' }, pressed: { opacity: 0.62 }, off: { opacity: 0.45 },
-  btn: { minHeight: 56, paddingHorizontal: 22, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, btnPlain: { backgroundColor: 'transparent' },
-  go: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 8, alignSelf: 'flex-start', paddingVertical: 8 }, goCenter: { alignSelf: 'center' },
-  chip: { maxWidth: '100%', minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 11 },
+  target: { minHeight: sp[44], minWidth: sp[44], justifyContent: 'center' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off },
+  btn: { minHeight: sp[56], paddingHorizontal: sp[22], paddingVertical: sp[14], flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp[10] }, btnPlain: { backgroundColor: tint.none },
+  go: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: sp[8], alignSelf: 'flex-start', paddingVertical: sp[8] }, goCenter: { alignSelf: 'center' },
+  chip: { maxWidth: '100%', minHeight: sp[48], borderRadius: sp[24], paddingHorizontal: sp[18], paddingVertical: sp[11] },
   row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' },
-  switchTarget: { width: 56, alignItems: 'flex-end' }, track: { width: 50, height: 30, borderRadius: 15, padding: 3 }, knob: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#ffffff' },
-  say: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 28, paddingLeft: 18, paddingRight: 6, minHeight: 56 },
-  input: { flex: 1, minWidth: 0, minHeight: 48, outlineStyle: 'none' } as unknown as TextStyle, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center' },
-  nav: { minHeight: 48, paddingHorizontal: 12, justifyContent: 'center' }, back: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 2, alignSelf: 'flex-start', paddingRight: 12 },
-  tabs: { flexDirection: 'row', paddingHorizontal: 6, paddingTop: 6 }, tab: { flex: 1, alignItems: 'center', gap: 2, minHeight: 52 }, tabPill: { height: 32, width: 54, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  start: { alignItems: 'flex-start' }, base: { alignItems: 'baseline' }, gap4: { gap: 4 }, gap8: { gap: 8 }, gap12: { gap: 12 }, gap16: { gap: 16 }, gap24: { gap: 24 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  tickRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 14, minHeight: 56 }, tick: { width: 28, height: 28, borderRadius: 9, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  step: { width: 56, height: 56, borderRadius: 28, alignItems: 'center' }, stepNum: { flex: 1, alignItems: 'center' }, end: { alignItems: 'flex-end' }, sudden: { paddingVertical: 8 }, under: { textDecorationLine: 'underline' },
-  care: { gap: 18, paddingTop: 24 }, careLines: { gap: 12 },
+  switchTarget: { width: sp[56], alignItems: 'flex-end' }, track: { width: sp[50], height: sp[30], borderRadius: sp[15], padding: sp[3] }, knob: { width: sp[24], height: sp[24], borderRadius: sp[12], backgroundColor: tint.white },
+  say: { flexDirection: 'row', alignItems: 'center', borderWidth: sp[1], borderRadius: sp[28], paddingLeft: sp[18], paddingRight: sp[6], minHeight: sp[56] },
+  input: { flex: 1, minWidth: 0, minHeight: sp[48], outlineStyle: 'none' } as unknown as TextStyle, send: { width: sp[44], height: sp[44], borderRadius: sp[22], alignItems: 'center' },
+  nav: { minHeight: sp[48], paddingHorizontal: sp[12], justifyContent: 'center' }, back: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: sp[2], alignSelf: 'flex-start', paddingRight: sp[12] },
+  tabs: { flexDirection: 'row', paddingHorizontal: sp[6], paddingTop: sp[6] }, tab: { flex: 1, alignItems: 'center', gap: sp[2], minHeight: sp[52] }, tabPill: { height: sp[32], width: sp[54], borderRadius: sp[16], alignItems: 'center', justifyContent: 'center' },
+  start: { alignItems: 'flex-start' }, base: { alignItems: 'baseline' }, gap4: { gap: sp[4] }, gap8: { gap: sp[8] }, gap12: { gap: sp[12] }, gap16: { gap: sp[16] }, gap24: { gap: sp[24] }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[12] },
+  tickRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: sp[14], minHeight: sp[56] }, tick: { width: sp[28], height: sp[28], borderRadius: sp[9], borderWidth: sp[2], alignItems: 'center', justifyContent: 'center' },
+  step: { width: sp[56], height: sp[56], borderRadius: sp[28], alignItems: 'center' }, stepNum: { flex: 1, alignItems: 'center' }, end: { alignItems: 'flex-end' }, sudden: { paddingVertical: sp[8] }, under: { textDecorationLine: 'underline' },
+  care: { gap: sp[18], paddingTop: sp[24] }, careLines: { gap: sp[12] },
 });

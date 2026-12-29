@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { other, TODAY, type Side } from './model';
 import { Btn, Enter, Go, Page, Press, Row, s, Sudden, T, useLook, useStage } from './kit';
 import { Figure } from './Figure';
+import { sp } from './tokens';
 
 type JobId = 'bag' | 'stairs' | 'counter' | 'chair';
 type Job = { id: JobId; when: string; what: (side: Side) => string; how: string; near: string };
@@ -28,7 +29,7 @@ export function V4({ state }: { state: string }) {
       <View style={[s.gap8, { paddingHorizontal: look.gutter }]}><T r="title" header>A job for the week</T><View style={st.lead}>{jobs[on].id === 'counter' ? <Sudden /> : <T>{`Something you do anyway, with the ${side} side for a change.`}</T>}</View></View>
       <ScrollView ref={rail} horizontal showsHorizontalScrollIndicator={false} snapToInterval={cell + 16} decelerationRate="fast" contentContainerStyle={[st.rail, { paddingHorizontal: look.gutter }]} onScroll={(e) => setOn(Math.max(0, Math.min(jobs.length - 1, Math.round(e.nativeEvent.contentOffset.x / (cell + 16)))))} scrollEventThrottle={32}>
         {jobs.map((x, i) => (
-          <Press key={x.id} testID={`job-${x.id}`} on={i === on} onPress={() => { setOn(i); rail.current?.scrollTo({ x: i * (cell + 16), animated: true }); }} style={[st.job, { width: cell, minHeight: short ? 250 : 340, backgroundColor: i === on ? look.quiet : look.wash, borderRadius: 28 }]}>
+          <Press key={x.id} testID={`job-${x.id}`} on={i === on} onPress={() => { setOn(i); rail.current?.scrollTo({ x: i * (cell + 16), animated: true }); }} style={[st.job, { width: cell, minHeight: short ? 250 : 340, backgroundColor: i === on ? look.quiet : look.wash, borderRadius: sp[28] }]}>
             <T r="small" color={look.soft}>{x.when}</T>
             <T r="title" size={x.id === 'counter' || short ? 30 : 38}>{x.what(side)}</T>
             {x.id === 'counter' && !short && i === on ? <Figure pose="stand" side={side} bg={look.quiet} label={`3D person standing on the ${side} leg`} style={st.person} /> : <View style={s.fill} />}
@@ -90,6 +91,6 @@ export function V4({ state }: { state: string }) {
 }
 
 const st = StyleSheet.create({
-  rail: { gap: 16, paddingTop: 22 }, job: { padding: 24, gap: 10, justifyContent: 'flex-start' }, person: { flex: 1, minHeight: 150 }, dots: { justifyContent: 'center' }, dotTarget: { alignItems: 'center', width: 44 }, dot: { width: 9, height: 9, borderRadius: 5 },
-  lead: { minHeight: 84 }, big: { gap: 20, paddingTop: 28 }, ask: { marginTop: 24, marginBottom: 14, marginHorizontal: -8, padding: 22, gap: 12, borderRadius: 28 }, top: { marginTop: 8 },
+  rail: { gap: sp[16], paddingTop: sp[22] }, job: { padding: sp[24], gap: sp[10], justifyContent: 'flex-start' }, person: { flex: 1, minHeight: sp[150] }, dots: { justifyContent: 'center' }, dotTarget: { alignItems: 'center', width: sp[44] }, dot: { width: sp[9], height: sp[9], borderRadius: sp[5] },
+  lead: { minHeight: sp[84] }, big: { gap: sp[20], paddingTop: sp[28] }, ask: { marginTop: sp[24], marginBottom: sp[14], marginHorizontal: -sp[8], padding: sp[22], gap: sp[12], borderRadius: sp[28] }, top: { marginTop: sp[8] },
 });

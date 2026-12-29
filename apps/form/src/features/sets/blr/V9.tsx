@@ -2,22 +2,23 @@
 // pick how long, and at the end get the two numbers it started and finished with. Doing nothing at the end changes it back.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { last, lunges, Name, SIDES, TODAY, type Pair, type Side } from './model';
+import { last, lunges, Name, SIDES, TODAY, lr, type Pair, type Side } from './model';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Sudden, T, useGlide, useLook, useRoomy, useStage } from './kit';
+import { sp } from './tokens';
 
 type Way = 'pace' | 'extra' | 'leave';
 type Plan = { name: string; line: string; sets: Record<Side, number>; reps: Record<Side, number>; more: string };
 const ways: Record<Way, Plan> = {
-  pace: { name: 'Left sets the reps', line: 'Both sides do what the left can do. The right does a little less for now.', sets: { left: 3, right: 3 }, reps: { left: 10, right: 10 }, more: 'No extra time' },
-  extra: { name: 'One more set, left', line: 'The left gets a fourth set after the others. The right stays as it is.', sets: { left: 4, right: 3 }, reps: { left: 10, right: 12 }, more: '3 minutes more each time' },
-  leave: { name: 'Leave it', line: 'Nothing changes. The left has been gaining on its own since October.', sets: { left: 3, right: 3 }, reps: { left: 10, right: 12 }, more: 'No extra time' },
+  pace: { name: 'Left sets the reps', line: 'Both sides do what the left can do. The right does a little less for now.', sets: lr(3, 3), reps: lr(10, 10), more: 'No extra time' },
+  extra: { name: 'One more set, left', line: 'The left gets a fourth set after the others. The right stays as it is.', sets: lr(4, 3), reps: lr(10, 12), more: '3 minutes more each time' },
+  leave: { name: 'Leave it', line: 'Nothing changes. The left has been gaining on its own since October.', sets: lr(3, 3), reps: lr(10, 12), more: 'No extra time' },
 };
 const lengths = [{ weeks: 2, end: 'January 14' }, { weeks: 4, end: 'January 28' }, { weeks: 6, end: 'February 11' }] as const;
 const start: Pair = last(lunges), order: Way[] = ['pace', 'extra', 'leave'];
 
 export function V9({ state }: { state: string }) {
   const [at, setAt] = useState<'plan' | 'choose' | 'on' | 'end'>(state === 'choose' ? 'choose' : state === 'on' || state === 'sore' ? 'on' : state === 'end' || state === 'flat' ? 'end' : 'plan'), [way, setWay] = useState<Way>('extra'), [len, setLen] = useState(1), [running, setRunning] = useState(state === 'on' || state === 'sore'), [stopped, setStopped] = useState(false), [paused, setPaused] = useState(state === 'sore'), [flat, setFlat] = useState(state === 'flat'), [finished, setFinished] = useState(false);
-  const look = useLook(), glide = useGlide(), roomy = useRoomy(), { short } = useStage(), plan = ways[way], length = lengths[len], endPair: Pair = flat ? { left: 10, right: 12 } : { left: 12, right: 12 };
+  const look = useLook(), glide = useGlide(), roomy = useRoomy(), { short } = useStage(), plan = ways[way], length = lengths[len], endPair: Pair = flat ? lr(10, 12) : lr(12, 12);
   const begin = () => { if (way === 'leave') { setRunning(false); setStopped(false); setAt('plan'); return; } setRunning(true); setStopped(false); setPaused(false); setAt('on'); };
 
   const Sets = ({ side, plan: p }: { side: Side; plan: Plan }) => (
@@ -89,4 +90,4 @@ export function V9({ state }: { state: string }) {
   );
 }
 
-const st = StyleSheet.create({ set: { flex: 1, height: 14, borderRadius: 7 }, week: { flex: 1, height: 8, borderRadius: 4 }, way: { borderRadius: 18, paddingHorizontal: 14, minHeight: 52, marginHorizontal: -8 }, dot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, dotIn: { width: 12, height: 12, borderRadius: 6 }, paused: { borderRadius: 22, padding: 18, paddingBottom: 6, gap: 6 }, change: { borderRadius: 24, padding: 20, gap: 8 }, top: { marginTop: 8 }, result: { alignItems: 'baseline' }, name: { width: 56 }, dayName: { width: 40 } });
+const st = StyleSheet.create({ set: { flex: 1, height: sp[14], borderRadius: sp[7] }, week: { flex: 1, height: sp[8], borderRadius: sp[4] }, way: { borderRadius: sp[18], paddingHorizontal: sp[14], minHeight: sp[52], marginHorizontal: -sp[8] }, dot: { width: sp[24], height: sp[24], borderRadius: sp[12], borderWidth: sp[2], alignItems: 'center', justifyContent: 'center' }, dotIn: { width: sp[12], height: sp[12], borderRadius: sp[6] }, paused: { borderRadius: sp[22], padding: sp[18], paddingBottom: sp[6], gap: sp[6] }, change: { borderRadius: sp[24], padding: sp[20], gap: sp[8] }, top: { marginTop: sp[8] }, result: { alignItems: 'baseline' }, name: { width: sp[56] }, dayName: { width: sp[40] } });

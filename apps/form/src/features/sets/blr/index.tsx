@@ -15,6 +15,7 @@ import { V7 } from './V7';
 import { V8 } from './V8';
 import { V9 } from './V9';
 import { V10 } from './V10';
+import { sp, tint } from './tokens';
 
 export const versions: readonly { title: string; look: LookName; View: ComponentType<{ state: string }> }[] = [
   { title: '1. Standard: start on the left today', look: 'standard', View: V1 },
@@ -60,4 +61,4 @@ export function SetBlrGallery() {
   );
 }
 
-const st = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, wide: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e9eceb' }, phone: { borderRadius: 44, overflow: 'hidden' } });
+const st = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, wide: { alignItems: 'center', justifyContent: 'center', backgroundColor: tint.desk }, phone: { borderRadius: sp[44], overflow: 'hidden' } });

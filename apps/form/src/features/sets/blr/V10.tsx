@@ -2,9 +2,10 @@
 // each side is read against its own usual range, the way a lab result is. Inside the range, nothing is said.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Name, SIDES, swap, tests, TODAY, usual, warmups, type Pair, type Side } from './model';
+import { Name, SIDES, swap, tests, TODAY, usual, warmups, lr, type Pair, type Side } from './model';
 import { Btn, Chip, Enter, Go, Page, Row, s, Sudden, Switch, T, useClock, useGlide, useLook, useStage } from './kit';
 import { Figure } from './Figure';
+import { sp } from './tokens';
 
 const TOP = 45, reasons = ['Tired', 'Different shoes', 'In a hurry'];
 const range = { left: usual(warmups.left)!, right: usual(warmups.right)! } as const;
@@ -12,7 +13,7 @@ type Where = 'in' | 'low' | 'high';
 const where = (side: Side, n: number): Where => (n < range[side].from ? 'low' : n > range[side].to ? 'high' : 'in');
 
 export function V10({ state }: { state: string }) {
-  const preset: Pair = state === 'low' ? { left: 9, right: 33 } : state === 'result' ? { left: 21, right: 32 } : { left: null, right: null };
+  const preset: Pair = state === 'low' ? lr(9, 33) : state === 'result' ? lr(21, 32) : { left: null, right: null };
   const [at, setAt] = useState<'today' | 'warm' | 'ranges' | 'later'>(state === 'later' ? 'later' : state === 'low' || state === 'result' || state === 'warm' ? 'warm' : state === 'ranges' || state === 'old' ? 'ranges' : 'today'), [pair, setPair] = useState<Pair>(preset), [side, setSide] = useState<Side>('left'), [why, setWhy] = useState<string | null>(null), [on, setOn] = useState(true), [kept, setKept] = useState<Pair | null>(null), [skipped, setSkipped] = useState(false), [quiet, setQuiet] = useState(false);
   const clock = useClock(), look = useLook(), { short } = useStage(), full = pair.left !== null && pair.right !== null, low = SIDES.filter((x) => pair[x] !== null && where(x, pair[x] as number) === 'low');
   const open = () => { setPair({ left: null, right: null }); setSide('left'); setWhy(null); setSkipped(false); setAt('warm'); };
@@ -108,4 +109,4 @@ function Range({ side, value, old }: { side: Side; value: number | null; old?: b
   );
 }
 
-const st = StyleSheet.create({ first: { marginVertical: -8 }, clock: { alignItems: 'center', paddingVertical: 40 }, panel: { borderRadius: 22, padding: 18, gap: 10 }, track: { height: 14, borderRadius: 7 }, band: { position: 'absolute', top: 0, bottom: 0, borderRadius: 7 }, mark: { position: 'absolute', top: -4, width: 22, height: 22, marginLeft: -11, borderRadius: 11, borderWidth: 3 } });
+const st = StyleSheet.create({ first: { marginVertical: -sp[8] }, clock: { alignItems: 'center', paddingVertical: sp[40] }, panel: { borderRadius: sp[22], padding: sp[18], gap: sp[10] }, track: { height: sp[14], borderRadius: sp[7] }, band: { position: 'absolute', top: 0, bottom: 0, borderRadius: sp[7] }, mark: { position: 'absolute', top: -sp[4], width: sp[22], height: sp[22], marginLeft: -sp[11], borderRadius: sp[11], borderWidth: sp[3] } });

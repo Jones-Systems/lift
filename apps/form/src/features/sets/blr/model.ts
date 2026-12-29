@@ -5,10 +5,13 @@
 export type Side = 'left' | 'right';
 export const SIDES: readonly Side[] = ['left', 'right'];
 export const other = (side: Side): Side => (side === 'left' ? 'right' : 'left');
-export const Name: Record<Side, string> = { left: 'Left', right: 'Right' };
+const LEFT = 'Left', RIGHT = 'Right';
+export const Name: Record<Side, string> = { left: LEFT, right: RIGHT };
 
 /** One number for each side. Null means that side was not done or not logged. */
 export type Pair = Readonly<{ left: number | null; right: number | null }>;
+/** Two values, left then right. */
+export const lr = <L, R>(left: L, right: R) => ({ left, right });
 export type Day = Pair & Readonly<{ id: string; date: string; month: Month }>;
 export const months = ['Sep', 'Oct', 'Nov', 'Dec'] as const;
 export type Month = (typeof months)[number];
