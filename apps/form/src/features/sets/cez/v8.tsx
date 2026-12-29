@@ -32,7 +32,7 @@ export function V8({ state }: { state: string | null }) {
     <Sight skin="clinical" look={USUAL}>
       <App nav={nav} corner={corner} onEasier={() => { nav.go('today'); setHint(true); }} set={{ middle: working ? board : undefined, notice: working ? note : null }}
         todayView={<TodayBoard corner={corner} note={note} onStart={nav.begin} going={nav.going}>{board}</TodayBoard>}>
-        {list ? <List picks={picks} w={w} onPick={pick} onNormal={() => { setPicks(USUAL_PICKS); setBefore(null); }} onClose={() => setList(false)} /> : null}
+        {list ? <List first={state === 'list' ? 'work' : when} picks={picks} w={w} onPick={pick} onNormal={() => { setPicks(USUAL_PICKS); setBefore(null); }} onClose={() => setList(false)} /> : null}
       </App>
     </Sight>
   );
@@ -69,8 +69,8 @@ function Board({ fields, now, move, onPick, crowded }: { move: MoveId; fields: r
     </View>
   );
 }
-function List({ picks, w, onPick, onNormal, onClose }: { picks: Picks; w: Work; onPick: (when: When, id: string) => void; onNormal: () => void; onClose: () => void }) {
-  const [when, setWhen] = useState<When>(w.phase === 'rest' ? 'rest' : 'work'), { height } = useSight(), changed = (Object.keys(picks) as When[]).some((x) => picks[x] !== USUAL_PICKS[x]);
+function List({ first, picks, w, onPick, onNormal, onClose }: { first: When; picks: Picks; w: Work; onPick: (when: When, id: string) => void; onNormal: () => void; onClose: () => void }) {
+  const [when, setWhen] = useState<When>(first), { height } = useSight(), changed = (Object.keys(picks) as When[]).some((x) => picks[x] !== USUAL_PICKS[x]);
   return (
     <Sheet testID="v8-list" high={Math.round(height * 0.86)} foot={<Btn label="Done" tone="main" onPress={onClose} testID="v8-done" />}>
       <Title size={25}>What gets the room</Title>

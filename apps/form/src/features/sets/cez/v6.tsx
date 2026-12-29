@@ -1,11 +1,11 @@
 // 6. One button, always in the same corner, makes everything larger at once. By morning Form is itself again.
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { midWork, SIZE_NAMES, sizeStep, stepForPhone, together, type Look, USUAL } from './model';
 import { App, useNav } from './screens';
 import { Sizer } from './kept';
 import { k, sp } from './tokens';
-import { Btn, Choice, Note, Sheet, Sight, Title, useSight, Words } from './ui';
+import { Btn, Choice, Note, RoomContext, Sheet, Sight, Title, useSight, Words } from './ui';
 
 type Until = 'workout' | 'morning' | 'always' | 'evenings';
 const UNTIL: Record<Until, { label: string; short: string; detail?: string }> = {
@@ -19,7 +19,9 @@ const at = (size: number): Look => ({ ...together(size), still: size >= 3, thing
 
 export function V6({ state }: { state: string | null }) {
   const set = state === 'set' || state === 'waiting', nav = useNav(set ? 'workout' : 'today', set ? midWork() : null);
-  const [on, setOn] = useState(set || state === 'on' || state === 'largest' || state === 'how-long'), [size, setSize] = useState(state === 'largest' ? 4 : 3), [until, setUntil] = useState<Until>('morning'), [told, setTold] = useState<Told>(state === 'on' || state === 'largest' || state === 'set' ? 'on' : state === 'waiting' ? 'waiting' : state === 'morning' ? 'morning' : state === 'habit' ? 'habit' : null), [sheet, setSheet] = useState(state === 'how-long');
+  const [on, setOn] = useState(set || state === 'on' || state === 'largest' || state === 'how-long'), [asked, setSize] = useState(state === 'largest' ? 4 : 3), [until, setUntil] = useState<Until>('morning'), [told, setTold] = useState<Told>(state === 'on' || state === 'largest' || state === 'set' ? 'on' : state === 'waiting' ? 'waiting' : state === 'morning' ? 'morning' : state === 'habit' ? 'habit' : null), [sheet, setSheet] = useState(state === 'how-long');
+  // On a phone whose words are already large, the button still goes one step further.
+  const size = Math.max(asked, sizeStep(stepForPhone(useContext(RoomContext).phone) + 1)), late = state === 'waiting';
   const working = nav.place === 'workout' && nav.going && nav.w.phase !== 'over';
   const flip = () => { setSheet(false); setOn(!on); setTold(on ? 'off' : 'on'); };
   const notice = told === 'on' && on ? <Note say={UNTIL[until].short} testID="v6-on"><Btn label="Change" tone="panel" onPress={() => setSheet(true)} testID="v6-change" /><Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v6-fine" /></Note>
@@ -28,7 +30,7 @@ export function V6({ state }: { state: string | null }) {
     : told === 'habit' ? <Note say="Larger three evenings in a row. Do that after 8 every evening?" testID="v6-habit"><Btn label="Yes" tone="panel" onPress={() => { setUntil('evenings'); setOn(true); setTold('on'); }} testID="v6-habit-yes" /><Btn label="No, just tonight" tone="plain" onPress={() => { setUntil('morning'); setOn(true); setTold('on'); }} testID="v6-habit-no" /></Note>
     : told === 'waiting' ? <Note say="It is morning, but you are mid-workout. Form stays larger until you finish." testID="v6-waiting"><Btn label="Fine" tone="plain" onPress={() => setTold(null)} testID="v6-waiting-ok" /></Note> : null;
   // A workout that ends takes "for this workout" with it.
-  const done = () => { if (on && (until === 'workout' || told === 'waiting')) { setOn(false); setTold('off'); } nav.go('today'); };
+  const done = () => { if (on && (until === 'workout' || late && until === 'morning')) { setOn(false); setTold('off'); } nav.go('today'); };
   return (
     <Sight skin="refined" look={on ? at(size) : USUAL}>
       <App nav={nav} notice={sheet ? null : notice} onEasier={() => { setOn(true); setTold('on'); }} set={{ onDone: done }} corner={<Btn label={on ? 'Usual' : 'Larger'} spoken={on ? 'Back to the usual size' : 'Make everything larger now'} size={17} grow="fixed" tall={k.stop} tone={on ? 'picked' : 'quiet'} onPress={flip} testID="cez-open" style={s.corner} />}>
@@ -38,7 +40,7 @@ export function V6({ state }: { state: string | null }) {
   );
 }
 function HowLong({ until, size, working, onUntil, onSize, onOff, onClose }: { until: Until; size: number; working: boolean; onUntil: (u: Until) => void; onSize: (by: 1 | -1) => void; onOff: () => void; onClose: () => void }) {
-  const { phone, height } = useSight(), least = Math.max(1, stepForPhone(phone)), order: readonly Until[] = working ? ['workout', 'morning', 'evenings', 'always'] : ['morning', 'evenings', 'always'];
+  const { phone, height } = useSight(), least = sizeStep(stepForPhone(phone) + 1), order: readonly Until[] = working ? ['workout', 'morning', 'evenings', 'always'] : ['morning', 'evenings', 'always'];
   return (
     <Sheet testID="v6-sheet" high={Math.round(height * 0.72)} foot={<Btn label="Done" tone="main" onPress={onClose} testID="v6-done" />}>
       <Title size={27}>Larger for how long?</Title>
