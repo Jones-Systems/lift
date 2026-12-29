@@ -42,7 +42,7 @@ export function V5({ at, seen }: VersionProps) {
   );
 
   if (screen === 'try' || screen === 'sit' || screen === 'sides') return (
-    <Screen on={`${screen}${id}${settled}`} top={<Bar icon="x" label="Leave, everything is kept" onBack={() => { const back = !!refit; setRefit(null); setSettled(false); go(back ? 'home2' : 'home'); }} onWrong={() => setWrong(true)} middle={refit ? null : <T size={16} tone="soft">{i + 1} of 5</T>} />}
+    <Screen on={`${screen}${id}${settled}`} top={<Bar icon="x" label="Leave, everything is kept" onBack={() => { const back = !!refit; setRefit(null); setSettled(false); go(back ? 'home2' : 'home'); }} onWrong={() => setWrong(true)} middle={refit ? null : <T size={16} tone="soft" cap={1.3} center>{i + 1} of 5</T>} />}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); if (place) setOut(loadedBy(place)); setRefit(null); w.quiet(); go('kept'); }} />}
       foot={screen === 'try' ? <Btn id="tsw-did" label="I’ve tried it" onPress={() => { setTold(null); setSettled(false); go('sit'); }} /> : settled ? <Btn id="tsw-next" label={refit || i === ORDER.length - 1 ? 'See my fitting' : `On to the ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={next} /> : null}>
       <Body motion={id} rep={5} playing={screen === 'try'} back={skin.paper} style={{ height: Math.round(h * (screen === 'try' ? (short ? 0.4 : 0.5) : short ? 0.22 : 0.32)), marginHorizontal: -24 }} />

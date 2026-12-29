@@ -57,7 +57,7 @@ export function V7({ at, seen }: VersionProps) {
 
   const asking = screen === 'after', away = screen === 'away';
   return (
-    <Screen pad={24} on={`${screen}`} top={<Bar onBack={() => { setTold(null); if (i > 0) setI(i - 1); else go(away ? 'home3' : asking ? 'thursday' : 'home'); }} onWrong={() => setWrong(true)} middle={<T size={16} tone="soft">{i + 1} of {list.length}</T>} />}
+    <Screen pad={24} on={`${screen}`} top={<Bar onBack={() => { setTold(null); if (i > 0) setI(i - 1); else go(away ? 'home3' : asking ? 'thursday' : 'home'); }} onWrong={() => setWrong(true)} middle={<T size={16} tone="soft" cap={1.3} center>{i + 1} of {list.length}</T>} />}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); setI(0); if (place) setOut(loadedBy(place)); go('home2'); }} />}
       foot={<View style={s.foot}>
         {told ? <Changed text={told} onUndo={undo} /> : null}

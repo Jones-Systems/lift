@@ -15,7 +15,7 @@ const DECEMBER = [2.4, 5.1, 8.0, 11.2, 14.3, 17.9, 21.4, 25.2, 29.0];
 const SAMPLE = [1.9, 3.9, 5.9, 7.8, 9.8, 11.8, 13.8, 15.8, 17.9, 19.9, 21.9, 23.9, 25.9, 27.8, 29.6];
 
 export function V9({ at, seen }: VersionProps) {
-  const { skin, calm } = useKit(), { short, h } = useWide();
+  const { skin, calm, scale } = useKit(), { short, h } = useWide(), grown = scale > 1.4;
   const later = at === 'later' || at === 'race' || at === 'compare', w = useWeights((): Weights => (at === 'down' ? { ...startLight(), row: { lb: 5, known: 'tried', why: 'Fell out of step after 4 with 8' } } : at === 'result' ? { ...startLight(), squat: { lb: 12, known: 'tried', why: '8 of 8 in step with 10' } } : later ? { ...startLight(), squat: { lb: 15, known: 'tried', why: '8 of 8 in step with 12' }, row: { lb: 10, known: 'tried', why: '8 of 8 in step with 8' }, hinge: { lb: 15, known: 'tried', why: '7 of 8 in step' } } : startLight()));
   const [screen, go] = useScreen<S>(at === 'pace' || at === 'unwell' ? 'pace' : at === 'result' || at === 'down' ? 'result' : at === 'race' ? 'race' : at === 'compare' ? 'raced' : 'home', seen);
   const [i, setI] = useState(at === 'down' ? 1 : 0), [kept, setKept] = useState(at === 'down' ? 4 : at === 'result' ? 8 : 0), [told, setTold] = useState<string | null>(at === 'down' ? 'Down from 8 to 5. You fell out of step after 4, so the next set is one lighter.' : at === 'result' ? 'Up from 10 to 12. You stayed in step for all 8.' : null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [run, setRun] = useState<number[]>(at === 'compare' ? SAMPLE : []), [steps, setSteps] = useState<Partial<Record<MoveId, number>>>(later ? { squat: 8, row: 8, hinge: 7 } : {}), [first, setFirst] = useState<number[] | null>(later ? DECEMBER : null);
@@ -38,7 +38,7 @@ export function V9({ at, seen }: VersionProps) {
         <View style={[ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : w.now.squat.known === 'guess' ? 'Light starts, not tried' : 'Not known yet'}</T></View>
         <View style={s.lines}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known === 'tried'; return (
           <Pressable key={x} testID={`tsw-move-${x}`} accessibilityRole="button" accessibilityLabel={`${move(x).name}, ${ok ? `${q.lb} pounds` : 'not known yet'}`} onPress={() => { setI(ORDER.indexOf(x)); go('ready'); }} style={({ pressed }) => [s.lineRow, pressed && ks.pressed]}>
-            <T size={17} lines={1} style={s.lineName}>{SHORT[x]}</T><View style={ks.fill}><Steps n={steps[x] ?? 0} thin /></View><T kind={ok ? 'title' : 'body'} size={ok ? 26 : 16} tone={ok ? 'ink' : 'soft'} lines={1} style={s.lineLb}>{q.known === 'open' ? 'to find' : q.lb}</T>
+            <T size={17} lines={1} cap={1.5} style={[s.lineName, grown && s.wideName]}>{SHORT[x]}</T><View style={ks.fill}><Steps n={steps[x] ?? 0} thin /></View><T kind={ok ? 'title' : 'body'} size={ok ? 26 : 16} tone={ok ? 'ink' : 'soft'} lines={1} cap={1.5} style={[s.lineLb, grown && s.wideLb]}>{q.known === 'open' ? 'to find' : q.lb}</T>
           </Pressable>
         ); })}</View>
         <Btn id="tsw-go" kind={first ? 'soft' : 'main'} label={tried === 0 ? 'Find them, about 10 minutes' : tried < 5 ? `Next: ${move(ORDER.find((x) => w.now[x].known !== 'tried' && !out.includes(x)) ?? 'squat').name.toLowerCase()}` : 'Find one again'} onPress={() => { const n = ORDER.findIndex((x) => w.now[x].known !== 'tried' && !out.includes(x)); setI(n < 0 ? 0 : n); go('ready'); }} />
@@ -55,7 +55,7 @@ export function V9({ at, seen }: VersionProps) {
   );
 
   if (screen === 'ready') return (
-    <Screen pad={20} top={<Bar onBack={() => go('home')} middle={<T size={16} tone="soft">{i + 1} of {ORDER.length}</T>} />} foot={<Btn id="tsw-start" label="Start the pace" onPress={() => go('pace')} />}>
+    <Screen pad={20} top={<Bar onBack={() => go('home')} middle={<T size={16} tone="soft" cap={1.3} center>{i + 1} of {ORDER.length}</T>} />} foot={<Btn id="tsw-start" label="Start the pace" onPress={() => go('pace')} />}>
       <Body motion={id} playing={false} back={skin.paper} style={{ height: Math.round(h * (short ? 0.32 : 0.4)), marginHorizontal: -20 }} />
       <T kind="title" size={30} header>{m.name}</T>
       <View style={[ks.row, ks.between, s.pick]}><View style={ks.base}><T kind="title" size={64}>{v.lb}</T><T tone="soft"> lb</T></View><Nudge name={m.name} onLess={() => { w.set(id, step(v.lb, -1), 'You chose this'); w.quiet(); }} onMore={() => { w.set(id, step(v.lb, 1), 'You chose this'); w.quiet(); }} /></View>
@@ -70,7 +70,7 @@ export function V9({ at, seen }: VersionProps) {
       <T kind="title" size={30} header style={s.date}>{m.name}</T>
       <View style={[ks.base, s.score]}><T kind="title" size={104}>{v.lb}</T><T size={20} tone="soft">pounds next</T></View>
       <Steps n={kept} /><T style={ks.gap}>In step for {kept} of {REPS}.</T>
-      {told ? <View style={ks.gapBig}><Changed text={told} onUndo={() => { w.undo(); setTold(null); }} /></View> : <T tone="soft" style={ks.gapBig}>Put back to {v.lb}.</T>}
+      {told ? <View style={ks.gapBig}><Changed text={told} onUndo={() => { w.undo(); setTold(null); setSteps((q) => ({ ...q, [id]: undefined })); }} /></View> : <T tone="soft" style={ks.gapBig}>Put back to {v.lb}.</T>}
       {w.changes[1] ? <T tone="soft" size={16} style={ks.gap}>{move(w.changes[1].id).name}: {w.changes[1].why.toLowerCase()}</T> : null}
       {m.sided ? <T tone="soft" size={16} style={ks.gap}>If one side fell out of step sooner, both use this weight.</T> : null}
     </Screen>
@@ -109,7 +109,7 @@ function Pace({ id, lb, calm, paused, onBack, onWrong, over, done }: { id: MoveI
   const n = Math.max(0, Math.floor(t / REP)), down = t >= 0 && t % REP < REP * 0.6;
   useEffect(() => { if (n >= REPS) end.current(REPS); }, [n]);
   return (
-    <Screen pad={20} top={<Bar icon="x" label="Leave this one" onBack={onBack} onWrong={onWrong} middle={<T size={16} tone="soft">{move(id).name}, {lb} lb</T>} />} over={over} foot={fell === null ? <Btn id="tsw-behind" kind="soft" label="I’ve fallen out of step" onPress={() => (t < 0 ? onBack() : setFell(n))} style={s.behind} /> : (
+    <Screen pad={20} top={<Bar icon="x" label="Leave this one" onBack={onBack} onWrong={onWrong} middle={<T size={16} tone="soft" cap={1.3} center>{move(id).name}, {lb} lb</T>} />} over={over} foot={fell === null ? <Btn id="tsw-behind" kind="soft" label="I’ve fallen out of step" onPress={() => (t < 0 ? onBack() : setFell(n))} style={s.behind} /> : (
       <Arrive on="fell" style={[s.fell, { backgroundColor: skin.wash }]}>
         <View style={ks.row}><View style={ks.fill}><T kind="title" size={24}>In step for {fell}</T><T size={16} tone="soft">Hands were full? Take one off.</T></View><Nudge name="In step" onLess={() => setFell(Math.max(0, fell - 1))} onMore={() => setFell(Math.min(REPS, fell + 1))} back={skin.paper} /></View>
         <Btn id="tsw-fell" label="That’s right" onPress={() => done(fell)} />
@@ -147,6 +147,6 @@ function Race({ ghost, paused, onBack, onWrong, over, done }: { ghost: number[] 
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 10 }, block: { marginTop: 18 }, lines: { marginTop: 6, marginBottom: 10 }, lineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 }, lineName: { width: 84 }, lineLb: { width: 54, textAlign: 'right' }, thin: { marginTop: 0, gap: 4 }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
+  date: { marginTop: 10 }, block: { marginTop: 18 }, lines: { marginTop: 6, marginBottom: 10 }, lineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 }, lineName: { width: 84 }, wideName: { width: 118 }, wideLb: { width: 78 }, lineLb: { width: 54, textAlign: 'right' }, thin: { marginTop: 0, gap: 4 }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
   steps: { flexDirection: 'row', gap: 6, marginTop: 8 }, step: { flex: 1, height: 14, borderRadius: 7 }, behind: { minHeight: 76, borderRadius: 38 }, fell: { borderRadius: 28, padding: 18, gap: 14 }, track: { marginVertical: 12, justifyContent: 'center' }, run: { position: 'absolute', left: 0, right: 0, borderRadius: 24 }, tick: { position: 'absolute', width: 9, height: 28, borderRadius: 5 }, legend: { marginBottom: 12 }, tap: { flexGrow: 1, minHeight: 280, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
 });

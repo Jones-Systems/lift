@@ -78,7 +78,7 @@ export function V2({ at, seen }: VersionProps) {
           <View style={s.ladder}>
             {[1, 2, 3].map((n) => { const here = n === set, past = n < set; return (
               <Arrive key={n} on={`${n}${here}${n === 1 ? first?.lb : now.lb}`} style={[s.rung, { backgroundColor: here ? skin.wash2 : 'transparent', minHeight: here ? (short ? 96 : 132) : short ? 48 : 60 }]}>
-                <T tone="soft" size={16} style={s.rungName}>Set {n}</T>
+                <T tone="soft" size={16} lines={1} cap={1.4} style={s.rungName}>Set {n}</T>
                 <T kind="title" size={here ? (short ? 60 : 84) : 28} tone={here ? 'ink' : 'soft'} lines={1}>{n === 1 ? first?.lb ?? now.lb : now.lb}</T>
                 <T size={16} tone="soft" style={ks.fill}>{n === 1 ? `pounds, ${first?.reps ?? WANT} reps` : past ? `pounds, ${WANT} reps` : here ? 'pounds' : 'the same'}</T>
               </Arrive>
@@ -101,11 +101,11 @@ export function V2({ at, seen }: VersionProps) {
 }
 function Dial({ label, value, onLess, onMore, id }: { label: string; value: number; onLess: () => void; onMore: () => void; id: string }) {
   const { skin } = useKit();
-  return <View style={s.dial}><Round id={`${id}-less`} icon="minus" label={`${label}: one less`} onPress={onLess} back={skin.paper} /><View style={s.value}><T kind="title" size={34} center tab lines={1}>{value}</T><T size={16} tone="soft" center lines={1}>{label}</T></View><Round id={`${id}-more`} icon="plus" label={`${label}: one more`} onPress={onMore} back={skin.paper} /></View>;
+  return <View style={s.dial}><Round id={`${id}-less`} icon="minus" label={`${label}: one less`} onPress={onLess} back={skin.paper} /><View style={s.value}><T kind="title" size={34} center tab lines={1}>{value}</T><T size={16} tone="soft" center lines={1} cap={1.35}>{label}</T></View><Round id={`${id}-more`} icon="plus" label={`${label}: one more`} onPress={onMore} back={skin.paper} /></View>;
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 6 }, list: { marginTop: 24, gap: 14 }, item: { gap: 12 }, flat: { paddingHorizontal: 0, marginTop: 10 }, sets: { flexDirection: 'row', gap: 6 }, dot: { height: 14, borderRadius: 7 },
-  head: { marginTop: 8, gap: 4 }, ask: { marginTop: 18 }, ladder: { marginTop: 14, marginHorizontal: -8, gap: 6 }, rung: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 32, paddingHorizontal: 20 }, rungName: { width: 46 }, cue: { marginTop: 10, paddingHorizontal: 8 }, then: { marginTop: 4 }, wheel: { marginHorizontal: -24, marginTop: 8, flexGrow: 0 }, wheelIn: { paddingHorizontal: 24, gap: 8, alignItems: 'center', height: 128 }, weight: { width: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  head: { marginTop: 8, gap: 4 }, ask: { marginTop: 18 }, ladder: { marginTop: 14, marginHorizontal: -8, gap: 6 }, rung: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 32, paddingHorizontal: 20 }, rungName: { minWidth: 46 }, cue: { marginTop: 10, paddingHorizontal: 8 }, then: { marginTop: 4 }, wheel: { marginHorizontal: -24, marginTop: 8, flexGrow: 0 }, wheelIn: { paddingHorizontal: 24, gap: 8, alignItems: 'center', height: 128 }, weight: { width: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   dock: { borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 18, gap: 10 }, said: { justifyContent: 'center' }, controls: { flexDirection: 'row', gap: 12 }, dial: { flex: 1, flexDirection: 'row', alignItems: 'center' }, value: { flex: 1 },
   found: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 24 }, bubble: { borderRadius: 28, paddingHorizontal: 20, paddingVertical: 14, minWidth: 108 },
 });

@@ -30,9 +30,9 @@ export function useScreen<S extends string>(first: S, seen: () => void): [S, (ne
 }
 
 /* ---------------- type ---------------- */
-type TProps = { children: ReactNode; size?: number; lead?: number; kind?: 'body' | 'strong' | 'title'; tone?: 'ink' | 'soft' | 'accent' | (string & {}); style?: StyleProp<TextStyle>; center?: boolean; header?: boolean; tab?: boolean; lines?: number; live?: boolean; label?: string };
-export function T({ children, size, lead, kind = 'body', tone = 'ink', style, center, header, tab, lines, live, label }: TProps) {
-  const { skin, scale } = useKit(), base = size ?? (kind === 'title' ? skin.head : skin.read), grown = base * (base > 40 ? Math.min(scale, 1.1) : base > 24 ? Math.min(scale, 1.35) : scale);
+type TProps = { children: ReactNode; size?: number; lead?: number; kind?: 'body' | 'strong' | 'title'; tone?: 'ink' | 'soft' | 'accent' | (string & {}); style?: StyleProp<TextStyle>; center?: boolean; header?: boolean; tab?: boolean; lines?: number; live?: boolean; label?: string; /** Largest text setting this word can follow where there is truly no more room. */ cap?: number };
+export function T({ children, size, cap, lead, kind = 'body', tone = 'ink', style, center, header, tab, lines, live, label }: TProps) {
+  const { skin, scale: asked } = useKit(), scale = cap ? Math.min(asked, cap) : asked, base = size ?? (kind === 'title' ? skin.head : skin.read), grown = base * (base > 40 ? Math.min(scale, 1.1) : base > 24 ? Math.min(scale, 1.35) : scale);
   const colour = tone === 'ink' ? skin.ink : tone === 'soft' ? skin.soft : tone === 'accent' ? skin.accent : tone;
   return (
     <Text numberOfLines={lines} accessibilityRole={header ? 'header' : undefined} accessibilityLabel={label} accessibilityLiveRegion={live ? 'polite' : undefined}
@@ -119,7 +119,7 @@ export function Bar({ onBack, onWrong, icon = 'chevron-left', label = 'Back', mi
       <View style={ks.mid}>{middle}</View>
       {onWrong ? (
         <Pressable testID="tsw-wrong" accessibilityRole="button" accessibilityLabel="Something feels wrong" onPress={onWrong} style={({ pressed }) => [ks.wrong, { backgroundColor: back ?? skin.wash }, pressed && ks.pressed]}>
-          <T kind="strong" size={16}>Feeling unwell</T>
+          <T kind="strong" size={16} cap={1.4} lines={1}>Feeling unwell</T>
         </Pressable>
       ) : null}
     </View>

@@ -78,13 +78,13 @@ export function V10({ at, seen }: VersionProps) {
 }
 function read(kind: Kind, v: Side): string { return v === null ? 'not known yet' : kind === 'lb' ? `${v} lb` : kind === 'hold' ? (v >= SIDE_CAP ? `${SIDE_CAP}+ s` : `${v} s`) : v === 1 ? 'Free' : 'Holding on'; }
 function Wing({ kind, max, v, was, left }: { kind: Kind; max: number; v: Side; was: Side; left?: boolean }) {
-  const { skin } = useKit(), full = (x: number) => (kind === 'yes' ? (x === 1 ? 92 : 62) : 44 + (Math.min(x, max) / max) * 52), size = useGlide(v === null ? 44 : full(v)), side = left ? { right: 0 } : { left: 0 };
+  const { skin } = useKit(), full = (x: number) => (kind === 'yes' ? (x === 1 ? 94 : 72) : 44 + (Math.min(x, max) / max) * 52), size = useGlide(v === null ? 44 : full(v)), side = left ? { right: 0 } : { left: 0 };
   const shape = left ? s.wingL : s.wingR;
   return (
     <View style={s.half}>
       <Animated.View style={[s.wing, shape, side, { backgroundColor: v === null ? skin.wash : skin.wash2, width: size.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] }) }]} />
       {was !== null ? <View style={[s.wing, shape, side, { width: `${full(was)}%`, borderWidth: 2, borderColor: skin.wash3 }]} /> : null}
-      <View style={[s.value, left ? { right: 14 } : { left: 14 }]}><T kind={v === null ? 'body' : 'title'} size={v === null ? 16 : kind === 'yes' ? 18 : 24} tone={v === null ? 'soft' : 'ink'} lines={1}>{v === null ? 'to find' : read(kind, v)}</T></View>
+      <View style={[s.value, left ? { right: 14 } : { left: 14 }]}><T kind={v === null ? 'body' : 'title'} cap={1.4} size={v === null ? 16 : kind === 'yes' ? 18 : 24} tone={v === null ? 'soft' : 'ink'} lines={1}>{v === null ? 'to find' : read(kind, v)}</T></View>
     </View>
   );
 }

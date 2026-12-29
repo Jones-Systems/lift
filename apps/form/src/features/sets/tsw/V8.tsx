@@ -83,7 +83,7 @@ export function V8({ at, seen }: VersionProps) {
 
 /** Two dates and a line for each movement. The names keep a readable distance, so read the numbers, not the exact slope. */
 function Slope({ ids, left, right, names, height, on, pick }: { ids: readonly MoveId[]; left: Record<MoveId, number> | null; right: Record<MoveId, number>; names: readonly [string, string]; height: number; on: MoveId | null; pick: (id: MoveId) => void }) {
-  const { skin } = useKit(), { w: wide } = useWide(), W = wide - 40, L = 132, R = 74, top = 34, H = height - top, gap = Math.min(46, H / 6.9), max = Math.max(...ids.map((x) => Math.max(left?.[x] ?? 0, right[x])), 20) * 1.02;
+  const { skin, scale } = useKit(), { w: wide } = useWide(), W = wide - 40, L = scale > 1.4 ? 176 : 132, R = 74, top = 34, H = height - top, gap = Math.min(46, H / 6.9), max = Math.max(...ids.map((x) => Math.max(left?.[x] ?? 0, right[x])), 20) * 1.02;
   // One order for both ends, so no two lines ever cross.
   const lead = left ?? right, order = [...ids].sort((a, b) => lead[b] - lead[a] || right[b] - right[a] || ids.indexOf(a) - ids.indexOf(b));
   const place = (v: Record<MoveId, number>): Record<MoveId, number> => {
@@ -99,8 +99,8 @@ function Slope({ ids, left, right, names, height, on, pick }: { ids: readonly Mo
       <Svg width={W} height={H} style={{ position: 'absolute', top, left: 0 }}>{ids.map((x) => { const x0 = left ? L + 4 : L + 4, x1 = W - R - 4, mid = (x0 + x1) / 2; return <Path key={x} d={`M${x0} ${a[x]} C${mid} ${a[x]} ${mid} ${b[x]} ${x1} ${b[x]}`} stroke={on === x ? skin.accent : skin.wash3} strokeWidth={on === x ? 5 : 3.5} fill="none" strokeLinecap="round" opacity={left ? 1 : 0.35} />; })}</Svg>
       {ids.map((x) => (
         <Pressable key={x} testID={`tsw-line-${x}`} accessibilityRole="button" accessibilityState={{ selected: on === x }} accessibilityLabel={`${move(x).name}, ${left ? `${names[0]} ${left[x]}, ` : ''}${names[1]} ${right[x]} pounds`} onPress={() => pick(x)} style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          <View style={[s.end, { top: top + a[x] - gap / 2, left: 0, width: L, height: gap }]}><T size={16} lines={1} style={ks.fill}>{SHORT[x]}</T>{left ? <T kind="title" size={20} tone="soft" lines={1}>{left[x]}</T> : null}</View>
-          <View style={[s.end, s.now, { top: top + b[x] - gap / 2 + 1, right: 0, width: R, height: gap - 2, backgroundColor: on === x ? skin.wash3 : skin.wash }]}><T kind="title" size={24} lines={1}>{right[x]}</T></View>
+          <View style={[s.end, { top: top + a[x] - gap / 2, left: 0, width: L, height: gap }]}><T size={16} lines={1} cap={1.5} style={ks.fill}>{SHORT[x]}</T>{left ? <T kind="title" size={20} tone="soft" lines={1} cap={1.35}>{left[x]}</T> : null}</View>
+          <View style={[s.end, s.now, { top: top + b[x] - gap / 2 + 1, right: 0, width: R, height: gap - 2, backgroundColor: on === x ? skin.wash3 : skin.wash }]}><T kind="title" size={24} lines={1} cap={1.35}>{right[x]}</T></View>
         </Pressable>
       ))}
     </View>

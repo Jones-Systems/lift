@@ -101,5 +101,5 @@ export function V3({ at, seen }: VersionProps) {
 }
 const s = StyleSheet.create({
   date: { marginTop: 14, marginBottom: 10 }, flat: { paddingHorizontal: 0, marginTop: 6 }, title: { marginTop: 12 }, sub: { marginTop: 6 }, cloud: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 16, marginHorizontal: -12, rowGap: 4 },
-  thing: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 6, minHeight: 46, justifyContent: 'center' }, head: { paddingHorizontal: 24, paddingTop: 12 }, pages: { paddingHorizontal: 24, paddingTop: 26, gap: 24 }, page: { width: 290 }, num: { gap: 10, marginTop: 8 }, why: { marginTop: 24, marginBottom: 10 }, foot: { gap: 10 },
+  thing: { borderRadius: 24, paddingHorizontal: 12, paddingVertical: 6, minHeight: 46, justifyContent: 'center', maxWidth: '100%' }, head: { paddingHorizontal: 24, paddingTop: 12 }, pages: { paddingHorizontal: 24, paddingTop: 26, gap: 24 }, page: { width: 290 }, num: { gap: 10, marginTop: 8 }, why: { marginTop: 24, marginBottom: 10 }, foot: { gap: 10 },
 });

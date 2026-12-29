@@ -61,7 +61,7 @@ export function V1({ at, seen }: VersionProps) {
   );
 
   if (screen === 'pair') return (
-    <Screen pad={16} top={<Bar onBack={leave} label="Save and leave" icon="x" onWrong={() => setWrong(true)} middle={<T size={16} tone="soft">{i + 1} of 5</T>} />} on={`${id}${pair.lo}`}
+    <Screen pad={16} top={<Bar onBack={leave} label="Save and leave" icon="x" onWrong={() => setWrong(true)} middle={<T size={16} tone="soft" cap={1.3} center>{i + 1} of 5</T>} />} on={`${id}${pair.lo}`}
       over={<Wrong open={wrong} onClose={() => setWrong(false)} onStop={(_, place) => { setWrong(false); if (place) setOut(MOVES.filter((x) => x.loads.includes(place)).map((x) => x.id)); go('home'); }} />}
       foot={picked ? <><Btn id="tsw-next" label={i === 4 ? 'See my weights' : `Next: ${move(ORDER[i + 1]).name.toLowerCase()}`} onPress={onward} /><Btn kind="plain" id="tsw-change" label="Change my answer" onPress={() => { w.undo(); setPicked(null); }} /></> : (
         <View style={s.under}><Btn kind="soft" id="tsw-same" label="No difference" onPress={() => pick('same')} style={ks.fill} /><Btn kind="soft" id="tsw-heavy" label="Both too heavy" onPress={() => pick('heavy')} style={ks.fill} /></View>

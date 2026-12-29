@@ -63,7 +63,7 @@ export function V4({ at, seen }: VersionProps) {
   const tight = short && !!note && !!on && !ask;
   const surely = on && !ask ? <Chip id="tsw-sure" radio={false} back={skin.paper} label={sure.includes(on) ? (tight ? 'Sure' : 'Sure, it stays put') : tight ? 'I’m sure' : 'I’m sure of this one'} on={sure.includes(on)} onPress={() => { setSure(sure.includes(on) ? sure.filter((x) => x !== on) : [...sure, on]); setNote(null); }} /> : null;
   return (
-    <Screen top={<Bar onBack={() => go(later ? 'plan2' : 'plan')} middle={<T size={16} tone="soft">{sure.length ? `${sure.length} sure, ${6 - sure.length} guessed` : 'All guessed'}</T>} />} foot={<View style={s.foot}>
+    <Screen top={<Bar onBack={() => go(later ? 'plan2' : 'plan')} middle={<T size={16} tone="soft" cap={1.3} center>{sure.length ? `${sure.length} sure, ${6 - sure.length} guessed` : 'All guessed'}</T>} />} foot={<View style={s.foot}>
       {note ? <Changed text={note} onUndo={past.length ? undo : undefined} /> : null}
       {on ? (
         <Arrive on={on} style={[s.panel, { backgroundColor: skin.wash }]}>
