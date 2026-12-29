@@ -1,7 +1,7 @@
 // 5. Refined: start from the real movement, slide through it, and mark the moment where it gets hard. Only that part is
 // practiced, and the mark travels toward the end.
 import { useState } from 'react';
-import { amount, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
+import { amount, goodDays, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, Stage, T, Tap, Title, Undo, useEnv, useRoomy, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, keptLine, Practice, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
@@ -32,7 +32,7 @@ export default function V5({ start }: VersionProps) {
   if (s.view === 'pick') return (
     <Stage onBack={() => keep.set({ view: 'home', tab: 'today' })} back="Today"><Title>I want to be able to</Title>
       <Box mt={10}>{MOVE_IDS.map((id) => (
-        <Tap key={id} label={MOVEMENTS[id].name} onPress={() => keep.set({ move: id, view: 'check', why: 0 })}><Box row al="center" g={16} min={short ? 88 : 112}><Box flex={1}><T s={24} f="display">{MOVEMENTS[id].can.replace(/your/g, 'my')}</T></Box><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 62 : 96} /></Box></Tap>
+        <Tap key={id} label={MOVEMENTS[id].name} onPress={() => keep.set({ move: id, view: 'check', why: 0, days: goodDays(id) })}><Box row al="center" g={16} min={short ? 88 : 112}><Box flex={1}><T s={24} f="display">{MOVEMENTS[id].can.replace(/your/g, 'my')}</T></Box><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 62 : 96} /></Box></Tap>
       ))}</Box></Stage>
   );
   if (s.view === 'check' && m) return (
@@ -49,7 +49,7 @@ export default function V5({ start }: VersionProps) {
       <Stage scroll={false} onBack={() => (was === null ? keep.set({ view: 'check' }) : home())} foot={<Box g={4}><Btn label="It gets hard here" onPress={put} /><Btn kind="text" label="None of it is hard" onPress={() => keep.set({ view: 'real' })} /></Box>}>
         <Box flex={1} ju="space-between">
           <Box g={6}><Title>{was === null ? 'Where does it get hard?' : 'And where is it hard now?'}</Title><Soft>Slide through it and stop where you’d want your hands, or a rest.</Soft></Box>
-          <Person pose={m.real} at={slide} height={roomy ? (short ? 150 : 200) : short ? 200 : 330} label={`${m.name}: ${name}`} />
+          <Person pose={m.real} at={slide} height={roomy ? (short ? 120 : 150) : short ? 200 : 330} label={`${m.name}: ${name}`} />
           <Box g={2}><T s={22} f="display" center live>{name}</T><Scrub value={slide} onChange={setSlide} label="Through the movement" words={name} marks={was === null ? [] : [was]} /><Box row ju="space-between"><Soft s={16}>Start</Soft><Soft s={16}>{s.move === 'floor' ? 'Standing' : 'All the way'}</Soft></Box></Box>
         </Box>
       </Stage>

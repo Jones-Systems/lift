@@ -2,7 +2,7 @@
 // whether it is closer and decides. In this sample the 3D person stands in for the clip; nothing is filmed.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { amount, easierStep, MOVEMENTS, nextStep, type MoveId } from './data';
+import { amount, easierStep, goodDays, MOVEMENTS, nextStep, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnv, useTall, useRoomy, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, Practice, useKeep, Why } from './parts';
 import { Person } from './person/Person';
@@ -36,11 +36,11 @@ export default function V4({ start }: VersionProps) {
   const [far, setFar] = useState(0.74), [rolling, setRolling] = useState(false), [why, setWhy] = useState<string | null>(null), go = (tab: TabId) => keep.set({ tab, view: 'home' });
   if (s.view === 'pick') return (
     <Stage onBack={() => keep.set({ view: 'home' })} back="Progress"><Title>What do you want to see change?</Title>
-      <Box mt={14}><FourMoves at={null} onPick={(move) => keep.set({ move, looks: [], view: 'setup' })} size={short ? 90 : 118} /></Box>
+      <Box mt={14}><FourMoves at={null} onPick={(move) => keep.set({ move, looks: [], days: goodDays(move), view: 'setup' })} size={short ? 90 : 118} /></Box>
       <Box mt={12}><Soft>First you take one honest look at today. In two weeks you take another.</Soft></Box></Stage>
   );
   if (!m || !s.move) return s.tab !== 'progress' ? <Elsewhere tab={s.tab} onGo={go} /> : (
-    <Elsewhere tab="progress" onGo={go} entry={<Box g={10}><T s={20} f="strong">See yourself get there</T><T>Choose something you can’t do yet, take a look at it today, and compare in two weeks. Only you ever see it.</T><Btn small label="Choose a movement" onPress={() => keep.set({ view: 'pick' })} /></Box>} />
+    <Elsewhere tab="progress" onGo={go} entry={<Box g={10}><T s={20} f="strong">Compare then and now</T><T>Choose something you can’t do yet, take a look at it today, and compare in two weeks. Only you ever see it.</T><Btn small label="Choose a movement" onPress={() => keep.set({ view: 'pick' })} /></Box>} />
   );
   const x = m.steps[s.step], move = s.move, last = s.looks[s.looks.length - 1];
   if (s.view === 'setup') return (

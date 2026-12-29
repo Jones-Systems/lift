@@ -2,7 +2,7 @@
 // that isn't there yet is what gets practiced, and any of them can be checked again at any time.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { amount, MOVEMENTS, type MoveId } from './data';
+import { amount, goodDays, MOVEMENTS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, Soft, Stage, T, Tabs, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
 import { BeforeStart, CanDo, Days, dayWords, keptLine, needsPlace, Practice, RealTry, useKeep, Why } from './parts';
 import { Person } from './person/Person';
@@ -14,11 +14,11 @@ type Need = Readonly<{ name: string; ask: string; step: number; /** Where it sit
 const NEEDS: Readonly<Record<MoveId, readonly [Need, Need, Need, Need]>> = {
   floor: [
     { name: 'Legs that stand you up', ask: 'Can you stand up from a dining chair three times without hands?', step: 0, at: [0.6, 0.7] }, { name: 'A front leg that pushes', ask: 'From one knee, can you stand with only a light hand on a seat?', step: 1, at: [0.45, 0.88] },
-    { name: 'Balance on one knee', ask: 'Can you stay on one knee for twenty seconds, each side?', step: 2, at: [0.72, 0.56] }, { name: 'Hips that roll forward', ask: 'From sitting, can you roll up onto one knee with a light hand on the floor?', step: 3, at: [0.78, 0.79] },
+    { name: 'Balance on one knee', ask: 'Can you stay on one knee for twenty seconds, each side?', step: 2, at: [0.69, 0.57] }, { name: 'Hips that roll forward', ask: 'From sitting, can you roll up onto one knee with a light hand on the floor?', step: 3, at: [0.78, 0.79] },
   ],
   squat: [
     { name: 'Control on the way down', ask: 'Can you lower to a dining chair without dropping the last bit?', step: 0, at: [0.42, 0.7] }, { name: 'Legs that hold low down', ask: 'Can you stop just above a low stool and wait five seconds?', step: 1, at: [0.57, 0.7] },
-    { name: 'Hips that fold', ask: 'Holding on to a counter, can you sink all the way down?', step: 2, at: [0.72, 0.75] }, { name: 'Ankles that bend', ask: 'All the way down, do your heels stay on the floor?', step: 3, at: [0.56, 0.91] },
+    { name: 'Hips that fold', ask: 'Holding on to a counter, can you sink all the way down?', step: 2, at: [0.72, 0.75] }, { name: 'Ankles that bend', ask: 'All the way down, do your heels stay on the floor?', step: 3, at: [0.57, 0.885] },
   ],
   push: [
     { name: 'Arms that press', ask: 'Can you do eight push-ups on a counter?', step: 0, at: [0.39, 0.62] }, { name: 'A body in one line', ask: 'On a bench, do your hips stay level for six push-ups?', step: 1, at: [0.56, 0.54] },
@@ -26,7 +26,7 @@ const NEEDS: Readonly<Record<MoveId, readonly [Need, Need, Need, Need]>> = {
   ],
   hang: [
     { name: 'Hands that hold', ask: 'Feet flat on the step, can you hold the bar for twenty seconds?', step: 0, at: [0.39, 0.15] }, { name: 'Shoulders that reach', ask: 'Are your arms comfortable straight overhead?', step: 0, at: [0.42, 0.35] },
-    { name: 'Arms that take weight', ask: 'With bent knees, can you hold for twenty seconds?', step: 1, at: [0.66, 0.25] }, { name: 'Trust without your feet', ask: 'Toes only, can you hold for fifteen seconds?', step: 2, at: [0.64, 0.7] },
+    { name: 'Arms that take weight', ask: 'With bent knees, can you hold for twenty seconds?', step: 1, at: [0.62, 0.25] }, { name: 'Trust without your feet', ask: 'Toes only, can you hold for fifteen seconds?', step: 2, at: [0.64, 0.7] },
   ],
 };
 /** The first thing that isn't fully there, in the order they build on each other. Null when all four are. */
@@ -59,7 +59,7 @@ function Numbered({ move, have, now, height, onPick }: { move: MoveId; have: rea
 export default function V10({ start }: VersionProps) {
   const { look, short } = useEnv(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = s.move ? MOVEMENTS[s.move] : null, go = (tab: TabId) => keep.set({ tab, view: 'home' }), [why, setWhy] = useState<string | null>(null), [placed, setPlaced] = useState(false);
   const mark = (i: number, h: Have) => s.have.map((was, j) => (j === i ? h : was));
-  if (s.view === 'pick') return <Stage onBack={() => keep.set({ view: 'home' })} back="Progress"><Title>Pick a movement and see what it needs</Title><Box mt={14}><FourMoves at={null} onPick={(move) => keep.set({ move, view: 'ask', asking: 0, have: ['no', 'no', 'no', 'no'] })} size={short ? 92 : 120} /></Box></Stage>;
+  if (s.view === 'pick') return <Stage onBack={() => keep.set({ view: 'home' })} back="Progress"><Title>Pick a movement and see what it needs</Title><Box mt={14}><FourMoves at={null} onPick={(move) => keep.set({ move, view: 'ask', days: goodDays(move), asking: 0, have: ['no', 'no', 'no', 'no'] })} size={short ? 92 : 120} /></Box></Stage>;
   if (s.view === 'ask' && s.move && m) {
     if (needsPlace(s.move) && !placed) return <BeforeStart move={s.move} name="Four short questions, tried out" back="Movements" onReady={() => setPlaced(true)} onNot={() => keep.set({ view: 'home', tab: 'progress' })} />;
     const n = NEEDS[s.move][s.asking], x = m.steps[n.step], on = (h: Have) => { const have = mark(s.asking, h); if (s.asking === 3 || h === 'no') keep.set({ have, view: 'home', tab: 'progress' }); else keep.set({ have, asking: s.asking + 1 }); };

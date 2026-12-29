@@ -27,7 +27,7 @@ const STARTS: Record<string, Partial<S>> = {
 
 /** Every try on one small chart: when along the bottom, how far up the side. Words name each height. */
 function Tries({ move, tries }: { move: MoveId; tries: readonly Try[] }) {
-  const { look, scale } = useEnv(), rows = FAR[move], high = scale > 1.4 ? 56 : 40, show = tries.slice(-6);
+  const { look, scale } = useEnv(), rows = FAR[move], high = scale > 1.4 ? 56 : 40, show = tries.slice(scale > 1.4 ? -4 : -6);
   return (
     <View accessible accessibilityLabel={`Your tries. ${show.map((t) => `${t.on}: ${rows[t.far][1]}`).join('. ')}`}>
       {[3, 2, 1, 0].map((r) => (
@@ -39,7 +39,7 @@ function Tries({ move, tries }: { move: MoveId; tries: readonly Try[] }) {
           </View>
         </View>
       ))}
-      <View style={{ flexDirection: 'row', paddingLeft: scale > 1.4 ? 150 : 104 }}>{show.map((t, i) => <View key={t.on + i} style={{ flex: 1 }}><T s={16} c={look.soft} center lh={1.15}>{t.on.replace('Dec ', '')}</T></View>)}</View>
+      <View style={{ flexDirection: 'row', paddingLeft: scale > 1.4 ? 150 : 104 }}>{show.map((t, i) => <View key={t.on + i} style={{ flex: 1, marginHorizontal: -12 }}><T s={16} c={look.soft} center lh={1.15} lines={1}>{t.on.replace('Dec ', '')}</T></View>)}</View>
     </View>
   );
 }

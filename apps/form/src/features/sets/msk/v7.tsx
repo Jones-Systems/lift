@@ -2,7 +2,7 @@
 // back is turning the help up, which people do anyway, so there is nothing to fail.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { amount, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
+import { amount, goodDays, MOVEMENTS, MOVE_IDS, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, I, More, Review, Rise, Soft, st, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, keptLine, Practice, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
@@ -33,7 +33,7 @@ export default function V7({ start }: VersionProps) {
   const home = (p: Partial<S> = {}) => keep.set({ view: 'home', tab: null, ...p });
   if (s.view === 'pick') return (
     <Stage onBack={() => keep.set({ view: 'home', tab: 'today' })} back="Today"><Title>What would you like to do one day without help?</Title>
-      <Box mt={8}>{MOVE_IDS.map((id) => <Tap key={id} label={MOVEMENTS[id].name} onPress={() => { setAsked(true); keep.set({ move: id, view: 'check' }); }}><Box row g={16} al="center" min={short ? 84 : 106}><Box flex={1}><T s={22} f="display">{MOVEMENTS[id].short}</T><Soft s={16}>{MOVEMENTS[id].whys[0]}</Soft></Box><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 60 : 92} /></Box></Tap>)}</Box></Stage>
+      <Box mt={8}>{MOVE_IDS.map((id) => <Tap key={id} label={MOVEMENTS[id].name} onPress={() => { setAsked(true); keep.set({ move: id, days: goodDays(id), view: 'check' }); }}><Box row g={16} al="center" min={short ? 84 : 106}><Box flex={1}><T s={22} f="display">{MOVEMENTS[id].short}</T><Soft s={16}>{MOVEMENTS[id].whys[0]}</Soft></Box><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 60 : 92} /></Box></Tap>)}</Box></Stage>
   );
   if (s.view === 'check' && m) return (
     <Stage onBack={() => keep.set({ view: 'pick' })}><Title>{m.check.ask}</Title><Box mt={8}><T>{m.check.how}</T></Box><Person pose={m.check.pose} height={short ? 170 : 250} label={m.check.ask} />

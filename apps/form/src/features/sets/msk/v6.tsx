@@ -2,7 +2,7 @@
 // it. Moving on is agreed between the two of you; a week with nothing in it simply gets a shorter page.
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
-import { amount, easierStep, MOVEMENTS, MOVE_IDS, nextStep, type MoveId } from './data';
+import { amount, easierStep, goodDays, MOVEMENTS, MOVE_IDS, nextStep, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, Field, I, More, Review, Rise, Soft, Stage, T, Tap, Title, Undo, useEnv, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, keptLine, Practice, RealTry, useKeep } from './parts';
 import { Person } from './person/Person';
@@ -54,7 +54,7 @@ export default function V6({ start }: VersionProps) {
   );
   if (s.view === 'what') return (
     <Stage onBack={() => keep.set({ view: 'coach', tab: 'coach' })} back="Coach"><Title>Which one shall we write about?</Title>
-      <Box mt={10}>{MOVE_IDS.map((id) => <Tap key={id} label={MOVEMENTS[id].name} onPress={() => keep.set({ move: id, view: 'why' })}><Box row g={16} al="center" min={short ? 84 : 108}><Box w={96} al="center"><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 58 : 94} /></Box><Box flex={1}><T s={21} f="display">{MOVEMENTS[id].name}</T></Box></Box></Tap>)}</Box></Stage>
+      <Box mt={10}>{MOVE_IDS.map((id) => <Tap key={id} label={MOVEMENTS[id].name} onPress={() => keep.set({ move: id, days: goodDays(id), view: 'why' })}><Box row g={16} al="center" min={short ? 84 : 108}><Box w={96} al="center"><Still pose={MOVEMENTS[id].real} at={id === 'floor' ? 0 : 1} height={id === 'push' ? 58 : 94} /></Box><Box flex={1}><T s={21} f="display">{MOVEMENTS[id].name}</T></Box></Box></Tap>)}</Box></Stage>
   );
   if (s.view === 'why') return (
     <Stage onBack={() => keep.set({ view: 'what' })} foot={<Field value={typed} onChange={setTyped} label="Or in your own words" onSend={() => { if (typed.trim()) { keep.set({ why: typed.trim(), view: 'check' }); setTyped(''); } }} />}>

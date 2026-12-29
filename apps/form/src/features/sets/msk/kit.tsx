@@ -43,7 +43,7 @@ export function Btn({ label, onPress, kind = 'main', icon, grow, disabled, small
   const { look, short } = useEnv(), ink = c ?? (kind === 'main' ? look.onAccent : kind === 'quiet' ? look.ink : look.accent);
   return (
     <Tap label={label} onPress={onPress} disabled={disabled} style={[st.btn, { minHeight: small || short || kind === 'text' ? frame.target : frame.control, backgroundColor: kind === 'main' ? look.accent : kind === 'quiet' ? look.quiet : undefined, paddingHorizontal: left ? 0 : kind === 'text' ? 4 : small ? 16 : 20 }, left && st.start, kind === 'main' && look.lip !== look.accent && { borderBottomWidth: frame.lip, borderBottomColor: look.lip }, grow && st.fill]}>
-      {icon ? <I name={icon} size={20} c={ink} /> : null}<T s={small ? 16 : 17} f="strong" c={ink} center lh={1.25} style={st.shrink}>{label}</T>
+      {icon ? <I name={icon} size={20} c={ink} /> : null}<T s={small ? 16 : 17} f="strong" c={ink} center={!left} lh={1.25} style={st.shrink}>{label}</T>
     </Tap>
   );
 }

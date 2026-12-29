@@ -2,7 +2,7 @@
 // with where they stand now. The person can overrule them in either direction.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { amount, easierStep, MOVEMENTS, nextStep, type Feel, type MoveId } from './data';
+import { amount, easierStep, goodDays, MOVEMENTS, nextStep, type Feel, type MoveId } from './data';
 import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useTall, useSeconds, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, keptLine, RealTry, useKeep, Why } from './parts';
 import { Person } from './person/Person';
@@ -67,7 +67,7 @@ function Hold({ move, step, share, onDown, onLeave }: { move: MoveId; step: numb
 
 export default function V8({ start }: VersionProps) {
   const { look, short } = useEnv(), keep = useKeep<S>({ ...base, ...STARTS[start] }), s = keep.now, m = s.move ? MOVEMENTS[s.move] : null, go = (tab: TabId) => keep.set({ tab, view: 'home' }), [got, setGot] = useState(15), [why, setWhy] = useState<string | null>(null), [feel, setFeel] = useState<Feel | null>(null), [pain, setPain] = useState<'no' | 'yes' | null>(null);
-  if (s.view === 'pick') return <Stage onBack={() => keep.set({ view: 'home' })} back="Progress"><Title>Pick a movement to work toward</Title><Box mt={14}><FourMoves at={null} onPick={(move) => keep.set({ move, view: 'check', log: [] })} size={short ? 92 : 120} /></Box></Stage>;
+  if (s.view === 'pick') return <Stage onBack={() => keep.set({ view: 'home' })} back="Progress"><Title>Pick a movement to work toward</Title><Box mt={14}><FourMoves at={null} onPick={(move) => keep.set({ move, view: 'check', days: goodDays(move), log: [] })} size={short ? 92 : 120} /></Box></Stage>;
   if (s.view === 'check' && m) return (
     <Stage onBack={() => keep.set({ view: 'pick' })}><Title>{m.check.ask}</Title><Box mt={6}><Soft>{m.check.how}</Soft></Box><Person pose={m.check.pose} height={short ? 190 : 310} label={m.check.ask} />
       <Box mt={10} g={6}><Choices of={m.check.answers.map(([l], i) => [i, l] as const)} at={null} onPick={(i) => keep.set(i === 2 ? { view: 'home', move: null } : { view: 'home', tab: 'progress', step: m.check.answers[i][1], log: [] })} /><Review move={m.id} /></Box></Stage>
@@ -92,7 +92,7 @@ export default function V8({ start }: VersionProps) {
     );
   }
   if (s.view === 'real' && m) return <RealTry move={m.id} back="Progress" onDid={() => keep.set({ view: 'can' })} onNearly={() => keep.change({ view: 'home', step: 3 }, 'Noted as practice for the step before it')} onNot={() => keep.set({ view: 'home' })} />;
-  if (s.view === 'can' && m) return <CanDo move={m.id} onPick={(kept) => keep.set({ kept, view: 'home', tab: 'progress' })}><Soft>24 days and 11 practices, from both feet flat on the step.</Soft></CanDo>;
+  if (s.view === 'can' && m) return <CanDo move={m.id} onPick={(kept) => keep.set({ kept, view: 'home', tab: 'progress' })}>{m.id === 'hang' ? <Soft>24 days and 11 practices, from both feet flat on the step.</Soft> : null}</CanDo>;
   if (s.tab !== 'progress') return <Elsewhere tab={s.tab} onGo={go} entry={m && s.tab === 'today' && !s.kept ? <Tap label={`${m.short}. Open`} onPress={() => go('progress')}><Box row ju="space-between" al="center" p={14} bg={look.quiet} r={look.radius}><Box><T f="strong">{m.steps[s.step].name}</T><Soft>{`Aim ${amount(m.steps[s.step])}, ${dayWords(s.days)}`}</Soft></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : undefined} />;
   if (!m || !s.move || s.kept) return (
     <Elsewhere tab="progress" onGo={go} entry={s.kept && m ? <Box g={6}><T s={20} f="strong">{`You can ${m.can}`}</T><Soft>{`Since December 30. ${keptLine(s.kept)}`}</Soft><Bars move={m.id} log={SINCE} /><Btn kind="text" left label="Pick another movement" onPress={() => keep.set({ view: 'pick', kept: null, move: null })} /></Box>
@@ -100,7 +100,7 @@ export default function V8({ start }: VersionProps) {
   );
   const x = m.steps[s.step], list = signs(s.move, s.step, s.gap ? [] : s.log), last = s.log[s.log.length - 1], all = list.every((q) => q.met), stopped = !!last?.pain && !last.seen, left = goesLeft(s.move, s.step, s.gap ? [] : s.log), next = s.step < 4 ? `“${m.steps[nextStep(s.step)].short.toLowerCase()}”` : 'all of it';
   return (
-    <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={stopped ? <Btn kind="quiet" label="Someone has had a look, go on" onPress={() => keep.change({ log: s.log.map((l) => (l.pain ? { ...l, seen: true } : l)), days: [3, 6] }, 'Planned again, same step')} /> : <Btn label={s.gap ? `Start at half, ${amount(x, 0.5)}` : `Start, ${amount(x)}`} onPress={() => keep.set({ view: s.move === 'floor' || s.move === 'hang' ? 'place' : 'hold' })} />}>
+    <Stage id="home" tabs={<Tabs at="progress" onGo={go} />} foot={stopped ? <Btn kind="quiet" label="Someone has had a look, go on" onPress={() => keep.change({ log: s.log.map((l) => (l.pain ? { ...l, seen: true } : l)), days: goodDays(m.id) }, 'Planned again, same step')} /> : <Btn label={s.gap ? `Start at half, ${amount(x, 0.5)}` : `Start, ${amount(x)}`} onPress={() => keep.set({ view: s.move === 'floor' || s.move === 'hang' ? 'place' : 'hold' })} />}>
       <Box row ju="space-between" al="center" g={8}><Box flex={1} g={4}><Soft>{`${m.short}: ${x.short.toLowerCase()}`}</Soft><T s={short ? 26 : 29} f="display" head>{stopped ? 'Nothing planned until someone has had a look' : left ? `${left === 1 ? 'One more steady practice' : 'Two steady practices in a row'}, then ${next}` : `Ready for ${next}`}</T></Box><Still pose={x.pose} height={s.move === 'push' ? 76 : 128} /></Box>
       <Undo said={keep.said} onUndo={keep.undo} />
       {s.gap ? <Rise><Box my={8} p={12} r={look.radius} bg={look.wash}><T lh={1.35}>Nine days since the last one. The signs start again from today, at half the amount.</T></Box></Rise> : null}
