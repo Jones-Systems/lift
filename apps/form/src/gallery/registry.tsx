@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { Onboarding12 } from '../features/onboarding-on12/Shell';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
@@ -26,6 +27,10 @@ function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
 }
 
+function Onboarding12Page({ state }: GalleryPageProps) {
+  return <Onboarding12 initial={state} />;
+}
+
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-on12',
+    title: 'Onboarding 12: The next twelve weeks',
+    description: 'One path of twelve weeks stays on screen, and every answer redraws it. Honest ranges, missed weeks and open sources.',
+    Component: Onboarding12Page,
   },
   {
     id: 'workout-controls',

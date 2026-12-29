@@ -1,0 +1,90 @@
+{
+  "id": "lateral-raise",
+  "version": 2,
+  "name": "Lateral raise",
+  "group": "Shoulders",
+  "root": {
+    "mode": "stand",
+    "over": 0
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      12,
+      88
+    ],
+    "plane": [
+      10,
+      22
+    ],
+    "bend": 36,
+    "rotation": [
+      -10,
+      0
+    ],
+    "pronation": [
+      85,
+      100
+    ]
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.1
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.3,
+    "out": 1.2,
+    "end": 0.2,
+    "back": 1.9
+  },
+  "feet": {
+    "width": 1.1,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": 10,
+    "pelvis": 3,
+    "lumbar": -1,
+    "neck": 4,
+    "retract": 4
+  },
+  "muscles": {
+    "primary": [
+      "deltSide"
+    ],
+    "secondary": [
+      "deltFront",
+      "trapUpper",
+      "serratus",
+      "cuff"
+    ],
+    "stabilizer": [
+      "trapLower",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Raise a little in front of the body, not straight out",
+    "Stop at shoulder height",
+    "Shoulders stay away from the ears"
+  ],
+  "targets": {
+    "shoulder": {
+      "range": [
+        80,
+        95
+      ],
+      "basis": "estimate"
+    },
+    "elbow": {
+      "range": [
+        20,
+        45
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}
