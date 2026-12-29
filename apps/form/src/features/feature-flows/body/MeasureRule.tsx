@@ -4,7 +4,7 @@
 // adjustable control. The last saved number is marked on it.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
-import Reanimated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { cancelAnimation, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
@@ -13,6 +13,7 @@ import { useDialReady, useDialValue, type Dial } from './measureDial';
 import { formatDay, formatValue, stepBy, unitName, UNIT_RANGE, type LengthUnit } from './measureModel';
 import { measure } from './measure.tokens';
 import { Num } from './MeasureNumber';
+import { tone } from './tone.tokens';
 import { W } from './ui';
 
 const R = measure.rule, C = measure.color, S = measure.steps, M = measure.motion;
@@ -81,7 +82,8 @@ export function MeasureRule({ dial, label, unit, prior, saved, rollKey, onTouch,
   useEffect(() => {
     if (lastRoll.current === rollKey) return undefined;
     lastRoll.current = rollKey; stop();
-    const to = tenths(dial.value()), from = place.current;
+    // From far away it only comes in over the last stretch.
+    const to = tenths(dial.value()), from = Math.min(to + measure.rollFrom, Math.max(to - measure.rollFrom, place.current));
     if (reduce) { at.value = to; show(to); return undefined; }
     glide(from, M.rollMs);
     return () => cancelAnimationFrame(frame.current);
@@ -175,7 +177,8 @@ const Printed = memo(function Printed({ whole, first, last }: { whole: number; f
 });
 /** The number under a whole tick. It is there while it fits whole beside the buttons, and never half faded. */
 const Whole = memo(function Whole({ whole, at, room }: { whole: number; at: SharedValue<number>; room: SharedValue<number> }) {
-  const fits = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (room.value - R.numberIn - Math.abs(whole * PER_UNIT - at.value) * R.step) / measure.space.s6 + 1)) }));
+  const inside = useDerivedValue(() => (room.value - R.numberIn >= Math.abs(whole * PER_UNIT - at.value) * R.step ? 1 : 0)), reduce = useReduceMotion();
+  const fits = useAnimatedStyle(() => ({ opacity: reduce ? inside.value : withTiming(inside.value, { duration: tone.motion.quickMs }) }));
   return <Reanimated.View style={[s.whole, { left: whole * PER_UNIT * R.step - R.numberBox / 2 }, fits]}><Num kind="label" ink="cream" cap={R.numberCap} center value={String(whole)} /></Reanimated.View>;
 });
 

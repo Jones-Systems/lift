@@ -51,42 +51,42 @@ export function MeasurementsScreen({ tabs, start, testID, onView, memory }: {
 
   // The numbers the person has set, in centimetres, so that looking at another part never loses what was set on this one.
   const drafts = useRef<Drafts>({ ...kept?.drafts });
-  const dial = useMemo(() => { const first = opensOn(kept?.kind ?? 'waist', kept?.drafts ?? {}, kept?.entries ?? (firstTime ? [] : SAMPLE_HISTORY)); return createDial(fromCm(first.cm, kept?.unit ?? 'cm'), first.ready); }, [firstTime, kept]);
-  /** The number as it was before the unit was changed. */ const turned = useRef<{ cm: number; unit: LengthUnit; value: number } | null>(null);
+  const first = useRef(opensOn(kind, drafts.current, entries)).current;
+  const dial = useMemo(() => createDial(fromCm(first.cm, kept?.unit ?? 'cm'), first.ready), [first, kept]);
+  /** The exact centimetres behind the number the dial was last put on, so that inches and back never round it twice. */ const exact = useRef<{ cm: number; unit: LengthUnit; value: number }>({ cm: first.cm, unit, value: dial.value() });
+  const put = useCallback((cm: number, inUnit: LengthUnit, ready: boolean) => { exact.current = { cm, unit: inUnit, value: fromCm(cm, inUnit) }; dial.put(exact.current.value, ready); }, [dial]);
+  const cmNow = useCallback(() => (exact.current.unit === unit && exact.current.value === dial.value() ? exact.current.cm : toCm(dial.value(), unit)), [dial, unit]);
   const saves = useRef(SAMPLE_HISTORY.length + entries.length);
-  const setHere = useCallback((): Drafts => (dial.ready() ? { ...drafts.current, [kind]: toCm(dial.value(), unit) } : drafts.current), [dial, kind, unit]);
+  const setHere = useCallback((): Drafts => (dial.ready() ? { ...drafts.current, [kind]: cmNow() } : drafts.current), [cmNow, dial, kind]);
   const keepAll = useRef(() => {}); keepAll.current = () => { if (memory) memory.current = { entries, unit, savingOn, kind, view, drafts: setHere() }; };
   useEffect(() => { keepAll.current(); });
   useEffect(() => () => keepAll.current(), []);
 
   const go = useCallback((next: 'entry' | 'trend') => {
     // The last number may have been deleted on the trend: a part that is not set yet opens on the one that is last now.
-    const at = opensOn(kind, setHere(), entries); if (!dial.ready()) dial.put(fromCm(at.cm, unit), at.ready);
+    const at = opensOn(kind, setHere(), entries); if (!dial.ready()) put(at.cm, unit, at.ready);
     setNotice(null); setGone([]); setView(next); onView?.(next === 'trend' ? 'trend' : entries.length ? 'measure' : 'first-entry');
-  }, [dial, entries, kind, onView, setHere, unit]);
+  }, [dial, entries, kind, onView, put, setHere, unit]);
   const changeKind = useCallback((next: MeasureKind) => {
     if (next === kind) return;
     drafts.current = setHere();
     const at = opensOn(next, drafts.current, entries);
-    setKind(next); setSelectedId(null); setNotice(null); dial.put(fromCm(at.cm, unit), at.ready);
-  }, [dial, entries, kind, setHere, unit]);
+    setKind(next); setSelectedId(null); setNotice(null); put(at.cm, unit, at.ready);
+  }, [entries, kind, put, setHere, unit]);
   const changeUnit = useCallback((next: LengthUnit) => {
     if (next === unit) return;
-    // Going to the other unit and back gives the same number again: it is not rounded twice.
-    const now = dial.value(), was = turned.current, cm = !dial.ready() ? opensOn(kind, {}, entries).cm : was && was.unit === unit && was.value === now ? was.cm : toCm(now, unit);
-    turned.current = { cm, unit: next, value: fromCm(cm, next) };
-    setUnit(next); dial.put(fromCm(cm, next), dial.ready());
-  }, [dial, entries, kind, unit]);
+    setUnit(next); put(cmNow(), next, dial.ready());
+  }, [cmNow, dial, put, unit]);
 
   const save = useCallback(() => {
-    const keep = dial.value(), cm = toCm(keep, unit), earlier = entries.find((entry) => entry.kind === kind && entry.day === SAMPLE_TODAY);
+    const keep = dial.value(), cm = cmNow(), earlier = entries.find((entry) => entry.kind === kind && entry.day === SAMPLE_TODAY);
     saves.current += 1;
     const entry: SavedEntry = { id: `m-${saves.current}-${kind}`, kind, cm, day: SAMPLE_TODAY };
     haptic('success');
     drafts.current = { ...drafts.current, [kind]: cm };
     setEntries(byDay(withEntry(entries, entry))); setSelectedId(null); onView?.('measure');
     setNotice({ entry, before: entries, text: `${kindLabel(kind)} ${formatValue(keep)}\u00a0${unit} saved${earlier ? `, in place of ${formatValue(fromCm(earlier.cm, unit))}` : ''}` });
-  }, [dial, entries, kind, onView, unit]);
+  }, [cmNow, dial, entries, kind, onView, unit]);
   const remove = useCallback((id: string) => {
     const entry = entries.find((other) => other.id === id); setConfirmId(null); if (!entry) return;
     setEntries(entries.filter((other) => other.id !== id)); setGone((all) => [...all, entry]);

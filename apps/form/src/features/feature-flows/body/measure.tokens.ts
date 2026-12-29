@@ -8,7 +8,7 @@ export const measure = {
     clear: C.clear, cream: C.cream, soft: C.soft, faint: C.faint, brass: C.brass, low: C.low, mid: C.mid, sage: C.sage,
     raised: C.raised, raisedPressed: C.raisedPressed, inkSoft: C.inkSoft, inkLine: C.inkLine, pine: C.pine, sheetLow: C.sheetLow, onPine: C.cream,
     /** The tape on a picture, as the light falls on the live one. */ tape: '#e4b35c',
-    /** The chart's level lines. */ grid: '#8b9c90',
+    /** The chart's level lines. */ grid: '#a7b4a9',
     /** The ground's own colour where the picture of the body ends. */ seam: '#21332b',
   },
   space: { ...tone.space, s0: 0 },
@@ -33,10 +33,10 @@ export const measure = {
   rule: {
     middle: '50%',
     step: 7, height: 80, tickTop: 23, minor: 12, half: 18, major: 27, tickWidth: 1.25, majorWidth: 1.75, numberTop: 54, numberBox: 64, numberCap: 1.12,
-    ahead: 5, /** The ends of the rule fade over this share of it. */ fade: 12, /** A number is shown only where it fits whole. */ numberIn: 13, needle: 3, needleTop: 19, needleLength: 34,
+    ahead: 5, /** The ends of the rule fade over this share of it. */ fade: 12, /** A number is shown only where it fits whole. */ numberIn: 9, needle: 3, needleTop: 19, needleLength: 34,
     /** A saved number: its day above, and a stronger tick. */ mark: 2.5, markBox: 80, markLength: 27,
   },
-  /** How far off its number the rule starts when the screen opens. */ openSteps: 9,
+  /** How far off its number the rule starts when the screen opens. */ openSteps: 9, /** The most ticks it glides over to another number. */ rollFrom: 36,
   /** Holding a step button: ticks a second at first, how much faster every second, and the most. */ steps: { size: 52, repeatDelay: 380, repeatEvery: 80, hapticRepeats: 6, rate: 10, faster: 16, most: 90 },
   slot: { height: 56 },
   /** `roomyFrom`: the screen height from which what saving means is always in view. */

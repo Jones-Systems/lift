@@ -38,9 +38,9 @@ export function MeasureTrend({ testID, tabs, kind, onKind, unit, onUnit, entries
       {selected ? (
         <View testID="measure-trend-card">
           <View style={[s.reading, { paddingHorizontal: gutter }]}>
-            <View testID="measure-selected" accessible accessibilityLiveRegion="polite" accessibilityLabel={`${name}, ${formatDay(selected.day)}, ${formatValue(fromCm(selected.cm, unit))} ${unitName(unit)}`} style={s.figures}>
+            <View testID="measure-selected" accessible accessibilityLiveRegion="polite" accessibilityLabel={`${name}, ${formatDay(selected.day)}, ${formatValue(fromCm(selected.cm, unit))} ${unitName(unit)}`} style={[s.figures, compact && s.figuresTight]}>
               <Num kind="huge" cap={compact ? 1 : 1.15} value={formatValue(fromCm(selected.cm, unit))} />
-              <W kind="heading" ink="soft" cap={1.4} testID="measure-trend-title">{formatDay(selected.day)}</W>
+              <W kind={compact && !large ? 'strong' : 'heading'} ink="soft" cap={1.4} testID="measure-trend-title">{formatDay(selected.day)}</W>
             </View>
             <UnitToggle atEnd unit={unit} onChange={onUnit} testID="measure-trend-unit" />
           </View>
@@ -84,6 +84,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, page: { flexGrow: 1, paddingTop: measure.space.s8 }, grow: { flexGrow: 1, marginTop: measure.space.s20 },
   reading: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: measure.space.s12, marginTop: measure.space.s8 },
   figures: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: measure.space.s12, flexShrink: 1 },
+  /** On a small screen the longest date still fits beside the number, so that choosing a point moves nothing. */ figuresTight: { columnGap: measure.space.s6 },
   ranges: { columnGap: measure.space.s28 }, saying: { gap: measure.space.s6, marginTop: measure.space.s8 },
   empty: { flexGrow: 1 }, how: { paddingTop: measure.space.s12 }, add: { marginTop: measure.space.s16 },
   list: { flexGrow: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, gap: measure.space.s8 },

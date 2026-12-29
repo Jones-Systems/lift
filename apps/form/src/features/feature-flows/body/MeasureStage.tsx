@@ -74,7 +74,7 @@ export function MeasureStage({ kind, dial, unit, onUnit, lastDay, settle, link, 
         <>
           {large && !typing ? null : typing ? <W kind="small" ink="soft" cap={measure.typing.note}>{`${name} in ${unit}`}</W> : <Title dial={dial} name={name} lastDay={lastDay} />}
           {typing ? <TypedNumber box={box} hint={lastDay && !dial.ready() ? formatValue(dial.value()) : ''} text={text} onText={(next) => { setText(next); setOut(false); }} onDone={done} onCancel={() => onTyping(false)} label={`${name} in ${unitName(unit)}`} room={room} />
-            : <Settling playKey={settle} delay={M.leaderMs * 0.6}><BigNumber dial={dial} unit={unit} name={name} room={room} known={!!lastDay} onPress={open} /></Settling>}
+            : <Settling column playKey={settle} delay={M.leaderMs * 0.6}><BigNumber dial={dial} unit={unit} name={name} room={room} known={!!lastDay} onPress={open} /></Settling>}
         </>
       )}
       below={(height) => (typing ? <TypingEnd out={out} low={low} high={high} unit={unit} onDone={done} onCancel={() => onTyping(false)} /> : (
@@ -115,7 +115,7 @@ function TypingEnd({ out, low, high, unit, onDone, onCancel }: { out: boolean; l
         <Button small label="Done" testID="measure-type-done" onPress={onDone} />
         {compact ? <RoundButton icon="x" label="Cancel" testID="measure-type-cancel" onPress={onCancel} /> : <Button small kind="word" label="Cancel" testID="measure-type-cancel" onPress={onCancel} />}
       </View>
-      <View accessibilityLiveRegion="polite"><W kind="small" ink={out ? 'cream' : 'soft'} cap={measure.typing.note} testID="measure-type-note">{out ? `A tape reads ${low} to ${high} ${unit}. Please check it.` : `From ${low} to ${high} ${unit}`}</W></View>
+      <View accessibilityLiveRegion="polite"><W kind="small" ink={out ? 'cream' : 'soft'} cap={measure.typing.note} testID="measure-type-note">{compact ? `${out ? 'Use ' : ''}${low} to ${high}` : out ? `A tape reads ${low} to ${high} ${unit}. Please check it.` : `From ${low} to ${high} ${unit}`}</W></View>
     </View>
   );
 }
@@ -169,7 +169,7 @@ function BigNumber({ dial, unit, name, room, known, onPress }: { dial: Dial; uni
 }
 
 /** The number comes down onto its line once when it is saved. */
-function Settling({ playKey, delay, children }: { playKey: string | null; delay: number; children: ReactNode }) {
+function Settling({ playKey, delay, column, children }: { playKey: string | null; delay: number; column?: boolean; children: ReactNode }) {
   const reduce = useReduceMotion(), size = useSharedValue(1);
   useEffect(() => {
     if (reduce || !playKey) return undefined;
@@ -177,7 +177,7 @@ function Settling({ playKey, delay, children }: { playKey: string | null; delay:
     return () => { cancelAnimation(size); size.value = 1; };
   }, [delay, playKey, reduce, size]);
   const land = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
-  return <Reanimated.View style={[s.settling, land]}>{children}</Reanimated.View>;
+  return <Reanimated.View style={[s.settling, column && s.column, land]}>{children}</Reanimated.View>;
 }
 
 /** The line from the tape to the number. It is drawn once the camera has come to rest on the part, and once more when the number is saved. */
@@ -260,7 +260,7 @@ const s = StyleSheet.create({
   typing: { gap: measure.space.s6, paddingTop: measure.space.s10 }, typingEnd: { flexDirection: 'row', alignItems: 'center', gap: measure.space.s8 },
   kindOfNumber: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, pencil: { width: measure.target, height: measure.target, alignItems: 'center', justifyContent: 'center', marginRight: -measure.space.s14 },
   link: { position: 'absolute', top: S.linkTop },
-  words: { ...StyleSheet.absoluteFill, pointerEvents: 'box-none' } as ViewStyle, settling: { transformOrigin: 'left bottom' },
+  words: { ...StyleSheet.absoluteFill, pointerEvents: 'box-none' } as ViewStyle, /** The whole column beside the body is the number's own tap area, also while it is only a dash. */ column: { alignSelf: 'stretch' }, settling: { transformOrigin: 'left bottom' },
   guide: { gap: measure.space.s2 }, place: { fontFamily: tone.font.strong },
   leader: { position: 'absolute', height: S.dot * 2, pointerEvents: 'none' } as ViewStyle,
   line: { position: 'absolute', left: S.dot, right: 0, top: S.dot - S.line / 2, height: S.line, backgroundColor: C.brass, transformOrigin: 'left' }, lineTyping: { height: S.lineTyping, top: S.dot - S.lineTyping / 2 },
