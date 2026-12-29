@@ -6,7 +6,8 @@ import { View } from 'react-native';
 import anatomy from '../../../../../assets/figure/anatomy.json';
 import header from '../../../../../assets/figure/figure.json';
 import { createBody, type AnatomyHeader } from '../../../shared/figure3d/body';
-import { MotionPlayer } from '../../../shared/figure3d/player';
+import { MotionPlayer, type PlayerFrame } from '../../../shared/figure3d/player';
+import { STRIDE, type Track } from '../../../shared/figure3d/track';
 import { readFigure, type Figure as Mesh, type FigureHeader } from '../../../../variants/d/body/asset';
 import { HEAD_SCALE, type Look } from '../../../../variants/d/body/looks';
 import { FormRenderer } from '../../../../variants/d/body/renderer';
@@ -25,6 +26,17 @@ function naturalHead(node: HTMLCanvasElement): boolean {
   const send = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => send(shader, text.replaceAll(`*${HEAD_SCALE.toFixed(3)},aExtra.w`, '*1.000,aExtra.w'));
   return true;
 }
+/** A goblet squat holds one dumbbell between both palms, upright. The engine knows one per hand, so the two become one here. */
+const single = new WeakMap<Track, Track>();
+function oneBell(f: PlayerFrame): PlayerFrame {
+  const t = f.track; if (!t || t.id !== FIGURE_MOVES.squat.id) return f;
+  let track = single.get(t); if (!track) { track = { ...t, bells: 1 }; single.set(t, track); }
+  const row = new Float32Array(f.row), at = t.bones * STRIDE + 3, way = at + 6, mid = (o: number, k: number) => (f.row[o + k] + f.row[o + 3 + k]) / 2;
+  // The two palms point opposite ways along the handle, so the left one alone says how far it leans.
+  const y = Math.abs(f.row[way + 1]), z = -Math.abs(f.row[way + 2]), long = Math.hypot(y, z) || 1;
+  row.set([0, mid(at, 1), mid(at, 2)], at); row.set([0, y / long, z / long], way);
+  return { ...f, track, row };
+}
 /** An easy pace to follow. */
 const SPEED = 0.62;
 
@@ -42,7 +54,7 @@ export function Figure({ move, playing, ground, mat, height, label }: FigureProp
       (box.current as unknown as HTMLElement).append(node);
       const tick = (now: number) => {
         raf = 0; if (gone || document.hidden) return;
-        const moved = player.advance(now), f = player.frame, w = node.clientWidth, h = node.clientHeight;
+        const moved = player.advance(now), f = oneBell(player.frame), w = node.clientWidth, h = node.clientHeight;
         if (f.track && w > 2 && h > 2) {
           const [yaw, pitch, zoom] = VIEW[want.current.move], base = { x: 0, y: 0, w, h, yaw, pitch, zoom };
           renderer.look = lookFor(want.current.ground, want.current.mat); renderer.follow(f); renderer.level.fill(-1); renderer.render(f, [{ ...base, distance: renderer.fit(base) }]);

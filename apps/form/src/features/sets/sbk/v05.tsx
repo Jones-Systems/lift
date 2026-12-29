@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Appear, Bar, Box, Button, Choices, Field, Page, Stepper, Tabs, Tap, Txt, Undo, useScreen, useUI, useUndo, Word, type Tab, type VersionProps } from './kit';
 import { kilos, lift, minutes, moveOf, movesOn, setsIn, thisWeek, WEEKS_DONE, type Move } from './model';
+import { Figure } from './figure/Figure';
 import { Answer, Care, CareLink, Elsewhere, Held, Session } from './parts';
 
 type Screen = 'before' | 'write' | 'when' | 'away' | 'date' | 'return' | 'other' | 'today' | 'session' | 'done' | 'care' | 'held';
@@ -18,7 +19,7 @@ const STARTERS = ['What was going well: ', 'What I’d like to start with: ', 'S
 const WHEN = ['15 December', '22 December', '29 December', '5 January', '12 January', '19 January', '26 January', '2 February'];
 
 export function NoteFromYou({ start }: VersionProps) {
-  const { skin, short } = useUI(), [tab, setTab] = useState<Tab>('today'), open: Screen = start === 'before' || start === 'away' || start === 'date' || start === 'care' ? start : 'return';
+  const { skin, short, roomy, h } = useUI(), [tab, setTab] = useState<Tab>('today'), open: Screen = start === 'before' || start === 'away' || start === 'date' || start === 'care' ? start : 'return';
   const [screen, setScreen] = useState<Screen>(open), [text, setText] = useState(start === 'before' || start === 'none' ? '' : NOTE), [first, setFirst] = useState<First>('ten'), when = useUndo(4), [reply, setReply] = useState(''), [kept, setKept] = useState(false), [moves, setMoves] = useState<Move[]>(FIRST.ten.moves);
   useScreen(`${tab}-${screen}`);
   const leaving = screen === 'before' || screen === 'write' || screen === 'when' || screen === 'away' || screen === 'date', written = text.trim().length > 0;
@@ -86,6 +87,7 @@ export function NoteFromYou({ start }: VersionProps) {
       <Appear from={10}><Txt role="read" size={written ? (text.length > 110 ? 26 : 30) : 26} header>{written ? text : `Goblet squat ${kilos(20)}, three sets of eight. Dumbbell row ${kilos(16)}. Shoulder press ${kilos(10)}.`}</Txt></Appear>
       <Txt>{written ? `The note asked for ${first === 'ten' ? 'ten minutes with a light squat' : first === 'short' ? 'one short workout' : 'nothing else'}. Your plan and ${WEEKS_DONE} weeks are as they were.` : 'You left without a note, so this is simply what you did last. It’s a record, not a target for today.'}</Txt>
       <CareLink onPress={() => setScreen('care')} />
+      {short || roomy || !pick.moves.length ? null : <Figure move="squat" playing={false} ground={skin.field} mat={skin.tint} height={Math.round(h * 0.25)} label="A goblet squat, half way down" />}
     </Page>
   );
 }

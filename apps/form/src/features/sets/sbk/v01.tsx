@@ -9,7 +9,7 @@ type Screen = 'today' | 'session' | 'done' | 'care' | 'held';
 const ENDS = ['today', '19 January', '26 January', '2 February', '9 February'];
 
 export function AlreadyEdited({ start }: VersionProps) {
-  const { skin, short } = useUI(), gap: Gap = isGap(start) ? start : 'five-weeks', g = GAPS[gap], quiet = start === 'nothing', again = start === 'again';
+  const { skin, short, roomy } = useUI(), gap: Gap = isGap(start) ? start : 'five-weeks', g = GAPS[gap], quiet = start === 'nothing', again = start === 'again';
   const suggest = (day: DayId, share: number, sets: number) => liftsOn(day).map((l) => moveOf(l, share, sets));
   const [tab, setTab] = useState<Tab>('today'), [screen, setScreen] = useState<Screen>(start === 'care' ? 'care' : 'today'), [open, setOpen] = useState<LiftId | null>(null), [day, setDay] = useState<DayId>(again ? 'thu' : 'tue');
   const plan = useUndo<{ moves: Move[]; weeks: number }>({ moves: quiet ? suggest('tue', 1, 9) : suggest(again ? 'thu' : 'tue', g.share, g.sets), weeks: quiet ? 0 : gap === 'ten-days' ? 1 : gap === 'five-weeks' ? 2 : 4 }), { moves, weeks } = plan.now;
@@ -70,7 +70,7 @@ export function AlreadyEdited({ start }: VersionProps) {
       {weeks ? (
         <Box gap={6}>
           <Txt soft>{`You last trained on ${g.since.replace(/^\w+ /, '')}. A lighter weight is only a suggestion: how it feels today decides.`}</Txt>
-          <Box row between gap={10}><Txt flex>{`Lighter until ${ENDS[weeks]}`}</Txt><Box w={172}><Stepper wide testID="sbk-weeks" label="Lighter weeks" unit={weeks === 1 ? 'week' : 'weeks'} value={String(weeks)} onLess={() => setWeeks(weeks - 1)} onMore={() => setWeeks(weeks + 1)} more={weeks >= 4} /></Box></Box>
+          <Box row between gap={10}><Txt flex>{`Lighter until ${ENDS[weeks]}`}</Txt><Box w={roomy ? 210 : 172}><Stepper wide testID="sbk-weeks" label="Lighter weeks" unit={weeks === 1 ? 'week' : 'weeks'} value={String(weeks)} onLess={() => setWeeks(weeks - 1)} onMore={() => setWeeks(weeks + 1)} more={weeks >= 4} /></Box></Box>
           {plan.where === 'weeks' ? <Undo what={plan.what} onUndo={plan.undo} /> : null}
         </Box>
       ) : null}

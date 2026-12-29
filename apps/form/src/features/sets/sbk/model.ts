@@ -1,6 +1,7 @@
 // One person, one plan and one break, shared by all ten versions. Everything here is made up. Nothing is sent or kept.
 // The words matter as much as the logic: Form never scolds, never asks for a reason it doesn't need, and calls every lighter
 // weight a suggestion.
+import type { FigureMove } from './figure/moves';
 
 export type LiftId = 'squat' | 'row' | 'press' | 'hinge' | 'bench' | 'lunge' | 'deadlift' | 'pushup' | 'curl';
 export type DayId = 'tue' | 'thu' | 'sat';
@@ -59,7 +60,7 @@ export const named = (m: { name: string; kg: number | null }): string => (m.kg =
 /** A few minutes to warm up, then lifting and rest, to the nearest five. */
 export const minutes = (sets: number): number => Math.max(5, Math.round((6 + sets * 3.2) / 5) * 5);
 
-export type Move = { id: LiftId; name: string; kg: number | null; step: number; sets: number; reps: number; cue: string };
+export type Move = { id: LiftId; name: string; kg: number | null; step: number; sets: number; reps: number; cue: string; /** What the body shows, where it isn't the lift's own movement. Null shows nothing. */ shows?: FigureMove | null };
 export const moveOf = (l: Lift, share = 1, sets = l.sets): Move => ({ id: l.id, name: l.name, kg: lighter(l, share), step: l.step || 1, sets: Math.min(sets, l.sets), reps: l.reps, cue: l.cue });
 export const movesOn = (day: DayId, share = 1, sets = 9): Move[] => liftsOn(day).map((l) => moveOf(l, share, sets));
 export const setsIn = (moves: readonly Move[]): number => moves.reduce((n, m) => n + m.sets, 0);

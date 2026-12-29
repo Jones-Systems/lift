@@ -2,7 +2,7 @@
 // every underlined part of that sentence can be changed. Forget it, and Form forgets.
 import { useState } from 'react';
 import { Appear, Box, Button, Choices, Field, Page, Tabs, Txt, Undo, useScreen, useType, useUI, useUndo, Word, type Tab, type VersionProps } from './kit';
-import { lift, moveOf, movesOn, needsCare, placeMoves, thisWeek, type Move, type Place } from './model';
+import { movesOn, named, needsCare, placeMoves, thisWeek, type Move, type Place } from './model';
 import { Answer, Care, Elsewhere, Held, Session } from './parts';
 import { layout } from './tokens';
 
@@ -15,19 +15,20 @@ const DAYS: Record<DayPick, string> = { one: 'just today', two: 'today and Satur
 const HOW: Record<How, string> = { lighter: 'lighter than before', same: 'with December’s weights', none: 'with no weight at all' };
 const START: Week = { days: 'two', mins: '20', place: 'gym', how: 'lighter' };
 const FLOOR: Move[] = [
-  { id: 'squat', name: 'Squat to a chair', kg: null, step: 1, sets: 2, reps: 8, cue: 'Touch the chair lightly, then stand tall.' },
-  { id: 'pushup', name: 'Push-up at a counter', kg: null, step: 1, sets: 2, reps: 6, cue: 'Hands on the counter, one long line.' },
-  { id: 'lunge', name: 'Calf raise', kg: null, step: 1, sets: 1, reps: 10, cue: 'Rise, pause, lower slowly.' },
+  { id: 'squat', shows: 'air', name: 'Squat to a chair', kg: null, step: 1, sets: 2, reps: 8, cue: 'Touch the chair lightly, then stand tall.' },
+  { id: 'pushup', shows: null, name: 'Push-up at a counter', kg: null, step: 1, sets: 2, reps: 6, cue: 'Hands on the counter, one long line.' },
+  { id: 'lunge', shows: 'calf', name: 'Calf raise', kg: null, step: 1, sets: 1, reps: 10, cue: 'Rise, pause, lower slowly.' },
 ];
 const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 function movesFor(w: Week): Move[] {
-  if (w.place === 'none' || w.how === 'none') return FLOOR;
-  const share = w.how === 'same' ? 1 : 0.7, list = w.mins === '10' ? [moveOf(lift('squat'), share, 2)] : movesOn('tue', share, w.mins === '40' ? 3 : 2);
-  return list.map((m) => (w.place === 'home' && m.id === 'press' ? { ...m, name: 'Floor press', cue: 'Lie on your back, lower slowly, press evenly.' } : m));
+  const most = w.mins === '10' ? 1 : w.mins === '20' ? 2 : 3;
+  if (w.place === 'none' || w.how === 'none') return FLOOR.slice(0, most);
+  const share = w.how === 'same' ? 1 : 0.7, list = movesOn('tue', share, w.mins === '40' ? 3 : 2).slice(0, most);
+  return list.map((m) => (w.place === 'home' && m.id === 'press' ? { ...m, shows: null, name: 'Floor press', cue: 'Lie on your back, lower slowly, press evenly.' } : m));
 }
 
 export function WhatsDifferent({ start }: VersionProps) {
-  const { skin, short } = useUI(), type = useType(), again = start === 'again';
+  const { skin, short, roomy } = useUI(), type = useType(), again = start === 'again';
   const [tab, setTab] = useState<Tab>('coach'), [screen, setScreen] = useState<Screen>(start === 'care' ? 'care' : start === 'week' ? 'week' : 'ask'), week = useUndo<Week>(START), [part, setPart] = useState<keyof Week | null>(null), [said, setSaid] = useState<string | null>(null), [draft, setDraft] = useState(''), [forgot, setForgot] = useState(false);
   useScreen(`${tab}-${screen}`);
   const w = week.now, moves = movesFor(w), how: How = w.place === 'none' ? 'none' : w.how;
@@ -87,11 +88,17 @@ export function WhatsDifferent({ start }: VersionProps) {
         </Box></Appear>
       ) : <Txt soft>Tap anything underlined to change it. Lighter is a suggestion, not a rule.</Txt>}
       <Undo what={week.what} onUndo={week.undo} />
+      {part && short ? null : (
+        <Box gap={short ? 8 : 14}>
+          <Box gap={2}><Txt strong>Today</Txt><Txt>{`${moves.map(named).join(', ')}.`}</Txt></Box>
+          <Box gap={2}><Txt strong>{w.days === 'one' ? 'After that' : w.days === 'two' ? 'Saturday' : 'Thursday and Saturday'}</Txt><Txt>{w.days === 'one' ? 'Nothing is planned until you say so.' : 'The same length. If you’re away again, it waits.'}</Txt></Box>
+        </Box>
+      )}
       <Box row wrap gap={22} gy={0}><Word testID="sbk-reask" label="Something else is different" onPress={() => setScreen('ask')} /><Word testID="sbk-forget" label="Forget what I told you" onPress={forget} /></Box>
     </Page>
   );
   return (
-    <Page tabs={tabs} gap={short ? 10 : 14} foot={<Field testID="sbk-ask" value={draft} onChange={setDraft} onSend={send} label="Tell Coach in your own words" placeholder="Or in your own words" />}>
+    <Page tabs={tabs} gap={short ? 10 : 14} foot={<Field testID="sbk-ask" value={draft} onChange={setDraft} onSend={send} label="Tell Coach in your own words" placeholder={roomy ? 'Your words' : 'Or in your own words'} />}>
       <Txt role="title" header>{again ? 'Same as last time, or different?' : 'Is anything different now?'}</Txt>
       <Txt soft>{forgot ? 'Forgotten. Nothing you told Coach was kept.' : again ? 'You were away again after two days. Coach only asks so the week fits.' : 'You don’t have to say why you were away. This is only so the week fits.'}</Txt>
       <Box gap={short ? 2 : 6} t={4}>

@@ -8,10 +8,10 @@ import { kilos, movesOn, thisWeek } from './model';
 import { Care, CareLink, Elsewhere, Held, Session } from './parts';
 
 type Screen = 'day' | 'go' | 'after' | 'session' | 'care' | 'held';
-const MOVES: readonly { id: FigureMove; name: string; many: string; how: string; reps: number }[] = [
-  { id: 'squat', name: 'Squat', many: 'slow squats', how: 'Arms out in front. Sit down as far as feels easy, then stand tall.', reps: 8 },
-  { id: 'calf', name: 'Calf raise', many: 'calf raises', how: 'Rest a hand on a wall. Rise onto your toes, pause, and lower slowly.', reps: 10 },
-  { id: 'pushup', name: 'Push-up', many: 'push-ups', how: 'On the floor, or with your hands on a kitchen counter. Keep one long line.', reps: 5 },
+const MOVES: readonly { id: string; move: FigureMove; name: string; many: string; how: string; reps: number }[] = [
+  { id: 'squat', move: 'air', name: 'Squat', many: 'slow squats', how: 'Arms out in front. Sit down as far as feels easy, then stand tall.', reps: 8 },
+  { id: 'calf', move: 'calf', name: 'Calf raise', many: 'calf raises', how: 'Rest a hand on a wall. Rise onto your toes, pause, and lower slowly.', reps: 10 },
+  { id: 'pushup', move: 'pushup', name: 'Push-up', many: 'push-ups', how: 'On the floor, or with your hands on a kitchen counter. Keep one long line.', reps: 5 },
 ];
 const SIZE = ['', 'One movement', 'Two movements', 'Three movements', 'Your plan, lighter'], ROUNDS = 5, MINUTE = 60;
 
@@ -41,7 +41,7 @@ export function FiveMinutes({ start }: VersionProps) {
         <Box row between wrap><Word testID="sbk-hurt" label="Something hurts" onPress={() => setScreen('care')} /><Word testID="sbk-enough" label="That’s enough today" onPress={() => { setRound(left < MINUTE - 15 ? round + 1 : round); setScreen('after'); }} /></Box>
       </Box>
     )}>
-      <Figure move={m.id} playing={!paused && !calm} ground={skin.paper} mat={skin.quiet} height={stage} label={`${m.name}. ${m.how}`} />
+      <Figure move={m.move} playing={!paused && !calm} ground={skin.paper} mat={skin.quiet} height={stage} label={`${m.name}. ${m.how}`} />
       <Box row gap={6}>{Array.from({ length: ROUNDS }, (_, i) => <Box key={i} flex h={6} round={3} bg={i < round ? skin.accent : i === round ? skin.mat : skin.quiet} />)}</Box>
       <Box row between gap={10}><Txt role="title" header>{`Minute ${round + 1} of ${ROUNDS}`}</Txt><Txt role="number" soft>{`0:${String(Math.max(0, Math.min(MINUTE - 1, left))).padStart(2, '0')}`}</Txt></Box>
       <Txt role="read">{`${m.reps} ${m.many}, then rest until the minute is up.`}</Txt>
@@ -68,7 +68,7 @@ export function FiveMinutes({ start }: VersionProps) {
   const whole = day > 0 && size.now === 4;
   return (
     <Page tabs={tabs} gap={short ? 6 : 12} foot={<Button testID="sbk-begin" label={whole ? 'Start, about 25 min' : `Begin ${count * 5} minutes`} onPress={begin} />}>
-      {whole ? null : <Figure move={m.id} playing={playing} ground={skin.paper} mat={skin.quiet} height={stage} label={`${m.name}. ${m.how}`} />}
+      {whole ? null : <Figure move={m.move} playing={playing} ground={skin.paper} mat={skin.quiet} height={stage} label={`${m.name}. ${m.how}`} />}
       <Box row between gap={10}><Txt role="small" soft flex>{day ? 'Thursday 14 January' : again ? 'Sunday 24 January' : 'Tuesday 12 January'}</Txt>{whole ? null : <Word testID="sbk-watch" label={playing ? 'Pause' : 'Watch it'} onPress={() => setPlaying(!playing)} />}</Box>
       <Txt role="title" header>{whole ? 'Your plan, lighter' : again ? 'Still five minutes' : day && count > 1 ? `${SIZE[count]}, ${count * 5} minutes` : `${day ? 'Thursday' : 'Today'} is five minutes`}</Txt>
       <Txt>{whole ? `${plan.map((x) => `${x.name} ${kilos(x.kg)}`).join(', ')}. The weights are a suggestion.` : again ? 'You were away again, and the day didn’t grow. One movement, whenever you like.' : count > 1 ? `${MOVES.slice(0, count).map((x, i) => (i ? x.name.toLowerCase() : x.name)).join(', ')}. Nothing to lift.` : `${m.name}s, with nothing to lift. That’s the whole ${day ? 'day' : 'first day'}.`}</Txt>
