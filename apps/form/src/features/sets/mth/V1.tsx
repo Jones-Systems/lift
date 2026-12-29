@@ -67,7 +67,7 @@ export function V1({ start }: { start?: string }) {
                 </Enter>
               ) : null}
               {nav.at === 'set' ? <Chip fill={skin.raised} role="button" icon="user-round" label="Not sure? Ask a person" onPress={() => nav.go('ask')} id="ask" /> : null}
-              {nav.at === 'used' ? <Chip fill={skin.raised} role="button" label={`Ask ${person.name} again, free`} onPress={() => nav.go('unhappy')} id="again" /> : null}
+              {nav.at === 'used' ? <Chip fill={skin.raised} role="button" label={roomy && !tall ? 'Ask again, free' : `Ask ${person.name} again, free`} onPress={() => nav.go('unhappy')} id="again" /> : null}
             </View>
           </>
         ) : null}
