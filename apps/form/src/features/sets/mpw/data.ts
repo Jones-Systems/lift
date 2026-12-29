@@ -18,7 +18,6 @@ export const shortDate = (d: Date): string => `${MONTHS[d.getMonth()]} ${d.getDa
 export const fullDate = (d: Date): string => `${weekday(d)}, ${shortDate(d)}`;
 export const yearDate = (d: Date): string => `${shortDate(d)}, ${d.getFullYear()}`;
 export const FIRST_CHARGE = addDays(TODAY, TRIAL_DAYS);
-export const LAST_FREE_DAY = addDays(TODAY, TRIAL_DAYS - 1);
 export const reminderDate = (daysBefore: number): Date => addDays(FIRST_CHARGE, -daysBefore);
 export const NEXT_YEAR = new Date(FIRST_CHARGE.getFullYear() + 1, FIRST_CHARGE.getMonth(), FIRST_CHARGE.getDate());
 export const NEXT_MONTH = new Date(FIRST_CHARGE.getFullYear(), FIRST_CHARGE.getMonth() + 1, FIRST_CHARGE.getDate());

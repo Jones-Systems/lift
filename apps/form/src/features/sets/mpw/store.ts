@@ -52,7 +52,6 @@ export function reducer(s: State, a: Action): State {
 }
 
 /** The main moments that open from the address with `&state=`. Versions add their own names on top of these. */
-export const STATES = ['home', 'ask', 'confirm', 'failed', 'pending', 'none', 'already', 'yes', 'stopped', 'no'] as const;
 export function preset(name: string | null): State {
   const ask: State = { ...START, view: 'ask' };
   switch (name) {

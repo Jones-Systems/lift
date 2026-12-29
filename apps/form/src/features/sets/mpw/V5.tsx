@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { chargeLine, COUNT, FIRST_CHARGE, money, MONTHS, offerLine, PRICE, season, shortDate, type Billing } from './data';
+import { chargeLine, COUNT, FIRST_CHARGE, money, MONTHS, offerLine, PRICE, season, type Billing } from './data';
 import { Answer, Appear, Button, Head, Legal, Link, Page, Panel, s as k, Standing, Switch, T, Tap, useGlide, useSet } from './kit';
 import { isMember, outcome } from './store';
 import { HAIR, LIFT, ROUND, u } from './tokens';

@@ -5,7 +5,7 @@ import { Icon } from '../../shared/icons';
 import { chargeLine, INFO, offerLine, type InfoId } from './data';
 import { Appear, Close, s as k, T, Tap, useSet } from './kit';
 import { firstCharge, type PayWith } from './store';
-import { appleSheet as A, HAIR, layer, MAX_WIDTH, RING, ROUND, SCRIM, TARGET, u } from './tokens';
+import { appleSheet as A, HAIR, layer, MAX_WIDTH, ROUND, SCRIM, TARGET, u } from './tokens';
 
 function Sheet({ label, onClose, children, bg, corner }: { label: string; onClose: () => void; children: ReactNode; bg: string; corner: number }) {
   const { bottom, size } = useSet();
@@ -74,5 +74,5 @@ export function InfoSheet({ id, onClose }: { id: InfoId; onClose: () => void }) 
 const s = StyleSheet.create({
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: layer.sheet, justifyContent: 'flex-end', alignItems: 'center' }, wide: { width: '100%', maxWidth: MAX_WIDTH }, sheet: { overflow: 'hidden' },
   apple: { padding: u * 5, gap: u * 3 }, card: { borderRadius: A.corner, padding: u * 4, gap: u }, tightCard: { paddingVertical: u, gap: 0 }, way: { flexDirection: 'row', alignItems: 'center', gap: u * 3, paddingVertical: u * 2.5 },
-  confirm: { minHeight: u * 13, borderRadius: ROUND, alignItems: 'center' }, cancel: { minHeight: TARGET, alignItems: 'center' }, info: { paddingTop: u * 5, paddingBottom: u * 4, gap: u * 4 }, part: { gap: u * 0.5 }, mark: { borderWidth: RING },
+  confirm: { minHeight: u * 13, borderRadius: ROUND, alignItems: 'center' }, cancel: { minHeight: TARGET, alignItems: 'center' }, info: { paddingTop: u * 5, paddingBottom: u * 4, gap: u * 4 }, part: { gap: u * 0.5 },
 });

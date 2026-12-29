@@ -83,7 +83,7 @@ function Week() {
           const d = addDays(TODAY, i);
           return (
             <Tap key={i} role="radio" on={i === day} testID={`mpw-day-${i}`} label={`${fullDate(d)}${i === reminder ? ', reminder' : i === TRIAL_DAYS ? ', first charge' : ''}`} onPress={() => setDay(i)} style={s.stop}>
-              <T r="small" c={i === day ? 'ink' : 'soft'} style={k.centre}>{weekday(d).slice(0, big ? 1 : 2)}</T><T r="strong" size={16} style={k.centre}>{d.getDate()}</T>
+              <T r="small" c={i === day ? 'ink' : 'soft'} style={s.label}>{weekday(d).slice(0, big ? 1 : 2)}</T><T r="strong" size={16} style={s.label}>{d.getDate()}</T>
               <View style={[s.pip, { backgroundColor: i === reminder ? look.accent : i === TRIAL_DAYS ? look.ink : 'transparent' }]} />
             </Tap>
           );
@@ -110,5 +110,6 @@ const s = StyleSheet.create({
   dots: { flexDirection: 'row', gap: u * 1.5 }, dot: { flex: 1, height: u * 3.5, borderRadius: ROUND },
   stage: { padding: u * 5, gap: u * 2, marginTop: u * 2 }, words: { minHeight: u * 23, gap: u * 1.5 }, sums: { flexDirection: 'row', gap: u * 4, alignItems: 'flex-start' },
   track: { flexDirection: 'row', marginTop: u * 3, marginHorizontal: -u * 3 }, thumb: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: u * 4 }, stop: { flex: 1, minWidth: 0, minHeight: u * 16, alignItems: 'center', gap: u * 0.25 },
+  /* Selecting the words with a mouse would end the drag. */ label: { textAlign: 'center', userSelect: 'none' },
   pip: { width: u * 2, height: u * 2, borderRadius: ROUND }, key: { columnGap: u * 5, marginTop: u }, keyItem: { flexDirection: 'row', alignItems: 'center', gap: u * 1.5 }, remind: { flexDirection: 'row', alignItems: 'center', gap: u * 2, marginTop: u * 3 },
 });
