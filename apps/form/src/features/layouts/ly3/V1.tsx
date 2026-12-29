@@ -2,7 +2,7 @@
 // shows the three small exercises, and later you beside yourself.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { usePath, useSmall } from './flow';
+import { useLater, usePath, useSmall } from './flow';
 import { answered, CARE, changeLine, CHECKS, COMMON, describe, describeMove, figureSide, findings, focusIn, FOCUS_NAME, HURTS, minutes, mirrored, MOVES, optionOf, picksIn, PLACES, postureOf, TODAY_SHORT, UNSURE, weekOf, WEEKS, type CheckId, type FocusId } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
@@ -18,10 +18,11 @@ export function V1() {
   const [care, setCare] = useState(false), [areas, setAreas] = useState(false), [look, setLook] = useState<MoveId | null>(null), [plays, setPlays] = useState(0);
   const small = useSmall(state, act, () => go('saved')), focus = focusIn(state), picks = picksIn(state), seen = findings(state.answers), week = weekOf(state.weeks);
   const at = CHECKS.findIndex((c) => c.id === step), pad = { paddingHorizontal: 22 }, foot = { paddingBottom: bottom }, open = look && picks.includes(look) ? look : picks[0];
-  const answer = (value: string) => { if (!check) return; act({ type: 'answer', id: check.id, value }); const next = CHECKS.slice(at + 1).find((c) => !state.answers[c.id] || state.before); setTimeout(() => go(next ? next.id : state.before ? 'again' : 'you'), still ? 0 : 380); };
+  const { later, stop } = useLater(still), back = () => { stop(); path.back(); };
+  const answer = (value: string) => { if (!check) return; act({ type: 'answer', id: check.id, value }); const next = CHECKS.slice(at + 1).find((c) => !state.answers[c.id] || state.before); later(() => go(next ? next.id : state.before ? 'again' : 'you')); };
   const head = (title: string, line?: string) => (
     <View style={[pad, { paddingTop: top }]}>
-      <View style={s.between}>{path.canBack ? <Link testID="v1-back" icon="chevron-left" label="Back" onPress={path.back} style={v.back} /> : <View style={s.link} />}{check ? <T as="label" soft>{check.name}, {at + 1} of {CHECKS.length}</T> : null}</View>
+      <View style={s.between}>{path.canBack ? <Link testID="v1-back" icon="chevron-left" label="Back" onPress={back} style={v.back} /> : <View style={s.link} />}{check ? <T as="label" soft>{check.name}, {at + 1} of {CHECKS.length}</T> : null}</View>
       <Arrive on={title}><T as="title" heading>{title}</T>{line ? <T style={v.line}>{line}</T> : null}</Arrive>
     </View>);
 
@@ -58,19 +59,19 @@ export function V1() {
 
   if (step === 'doing') { const m = small.move ?? picks[0]; return (
     <View style={[s.fill, { backgroundColor: TONES.mist.bg }]} testID="v1-doing"><Tint tone="mist">
-      <View style={[pad, s.between, { paddingTop: top }]}><Link testID="v1-back" icon="chevron-left" label="Back" onPress={path.back} style={v.back} /><T as="label" soft>{Math.min(small.at + 1, picks.length)} of {picks.length}</T></View>
+      <View style={[pad, s.between, { paddingTop: top }]}><Link testID="v1-back" icon="chevron-left" label="Back" onPress={back} style={v.back} /><T as="label" soft>{Math.min(small.at + 1, picks.length)} of {picks.length}</T></View>
       <View style={v.solo}><Person scene={{ move: m, side: figureSide(focus) }} camera={{ ...cameraFor(m), tall: m === 'chin-back' || m === 'blades' ? 1.05 : 2.02 }} look="mist" play={small.play} label={describeMove(m)} still={still} style={s.fill} /></View>
       <Tint tone="paper"><Page fit style={[pad, v.panel, foot, { backgroundColor: TONES.paper.bg }]}>
         <Undo at="sore" /><Arrive on={m} from="right"><View style={s.between}><T as="small" heading style={s.shrink}>{MOVES[m].name}</T><Link testID="v1-show" icon="play" label="Show again" onPress={small.show} /></View><T as="strong">{MOVES[m].dose}</T><T>{MOVES[m].cue} {MOVES[m].feel}</T></Arrive>
         <View style={s.fill} /><Main testID="v1-done" label={small.left.length > 1 ? `Done, next is ${MOVES[small.left[1]].name.toLowerCase()}` : 'Done'} onPress={small.done} />
-        <View style={s.between}><Link testID="v1-skip" label="Skip this one" onPress={small.skip} /><Link testID="v1-hurts" label="This hurts" onPress={small.sore} end /></View>
+        <View style={s.links}><Link testID="v1-skip" label="Skip this one" onPress={small.skip} /><Link testID="v1-hurts" label="This hurts" onPress={small.sore} end /></View>
       </Page></Tint></Tint>
     </View>); }
 
-  const two = step === 'again', title = two ? 'You, then and now' : step === 'you' ? 'How you stand today' : step === 'why' ? focus.title : state.place === 'warmup' ? 'In Thursday’s warm-up' : state.place === 'kettle' ? 'While the kettle boils' : `${state.done.length || picks.length} small ones done`;
+  const two = step === 'again', title = two ? 'You, then and now' : step === 'you' ? 'How you stand today' : step === 'why' ? focus.title : state.place === 'warmup' ? 'Added to Thursday' : state.place === 'kettle' ? 'While the kettle boils' : `${state.done.length || picks.length} small ones done`;
   return (
     <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} testID={`v1-${step}`}>
-      {head(title, step === 'you' ? COMMON : two ? changeLine(state) : undefined)}
+      {head(title, step === 'you' ? (short ? undefined : COMMON) : two ? changeLine(state) : undefined)}
       <View style={[v.stage, short && v.stageShort, v.stageAll, v.stageOne, two && v.pair]}>
         {(two ? [state.before!.answers, state.answers] : [state.answers]).map((a, i) => (
           <View key={i} style={s.fill}><Person scene={step === 'why' ? { posture: { marks: focus.marks, markSide: focus.side ? figureSide(focus) : null } } : { posture: mirrored(postureOf(a)) }} camera={step === 'why' ? focus.id === 'hip' ? VIEW.hips : focus.id === 'back' ? VIEW.upperBack : { ...VIEW.legs, yaw: Math.PI - 0.5 } : VIEW.front} look="mist" guide={step === 'why' ? 'none' : 'level'} label={describe(a)} still={still} style={s.fill} />

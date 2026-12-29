@@ -8,9 +8,9 @@ import type { PersonProps } from './props';
 const FIGURE = Asset.fromModule(require('../../../../../assets/figure/figure.bin')).uri;
 const FILL = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' } as const;
 
-export function Person({ scene, camera, look, label, guide = 'none', line = '#0b6957', marks = true, play = 0, still, stops, onStop, onPoints, onStopped, style, testID }: PersonProps) {
+export function Person({ scene, camera, look, label, guide = 'none', line = '#0b6957', marks = true, play = 0, still, stops, onStop, onPoints, onStopped, onMissing, style, testID }: PersonProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null), host = useRef<Host | null>(null), shop = useRef<Studio | null>(null), [ready, setReady] = useState(false), [none, setNone] = useState(false);
-  const calls = useRef({ onStop, onPoints, onStopped }); calls.current = { onStop, onPoints, onStopped };
+  const calls = useRef({ onStop, onPoints, onStopped, onMissing }); calls.current = { onStop, onPoints, onStopped, onMissing };
   const key = JSON.stringify(scene), latest = useRef({ scene, camera, look, guide, line, marks, still, key }); latest.current = { scene, camera, look, guide, line, marks, still, key };
   const turnable = !!stops, played = useRef(0);
   useEffect(() => {
@@ -19,7 +19,7 @@ export function Person({ scene, camera, look, label, guide = 'none', line = '#0b
       if (gone || !el) return; const p = latest.current, c = p.camera; shop.current = s;
       const h: Host = host.current = { canvas: el, scene: p.scene, key: p.key, look: p.look, camera: c, guide: p.guide, line: p.line, calm: p.still, marks: p.marks, onPoints: (q) => calls.current.onPoints?.(q), onStopped: () => calls.current.onStopped?.(), row: null, from: null, blend: 1, t: 0, reps: 0, cam: { yaw: c.yaw, pitch: c.pitch ?? 0.03, y: c.y, tall: c.tall, x: c.x ?? 0 }, last: 0, dirty: true, dragging: false, told: '' };
       s.add(h); if (stops) end = s.drag(h, stops, (i) => calls.current.onStop?.(i)); watch = new ResizeObserver(() => s.wake(h)); watch.observe(el); setReady(true);
-    }).catch(() => { if (!gone) setNone(true); });
+    }).catch(() => { if (!gone) { setNone(true); calls.current.onMissing?.(); } });
     return () => { gone = true; end?.(); watch?.disconnect(); if (host.current) shop.current?.remove(host.current); host.current = null; };
   // The person is made once; everything else reaches it below.
   // eslint-disable-next-line react-hooks/exhaustive-deps

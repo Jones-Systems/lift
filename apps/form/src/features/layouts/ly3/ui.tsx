@@ -89,6 +89,8 @@ export const canCopy = Platform.OS === 'web';
 export const s = StyleSheet.create({
   fill: { flex: 1 }, fit: { flexGrow: 0, flexShrink: 1 }, over: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, center: { textAlign: 'center' }, right: { textAlign: 'right' }, shrink: { flexShrink: 1 }, under: { textDecorationLine: 'underline' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, col: { gap: 12 }, mid: { alignItems: 'center', justifyContent: 'center' }, spread: { justifyContent: 'space-between', alignItems: 'center' },
+  /** Quiet ways on, side by side; at large text they take a second row. */
+  links: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 },
   page: { flexGrow: 1 }, main: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' }, lip: { minHeight: 60, borderRadius: 30, borderBottomWidth: 4 }, soft: { paddingHorizontal: 20 },
   link: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 4 }, linkEnd: { justifyContent: 'flex-end' }, choice: { minHeight: 52, borderRadius: 26, paddingHorizontal: 18, paddingVertical: 12, justifyContent: 'center', alignItems: 'center' },
   round: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' }, off: { opacity: 0.3 }, dim: { opacity: 0.6 },

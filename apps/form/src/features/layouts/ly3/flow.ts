@@ -37,3 +37,10 @@ export function useSeconds(running: boolean, from = 0): number {
   useEffect(() => { if (!running) return undefined; setN(from); const t0 = Date.now(), id = setInterval(() => setN(from + Math.floor((Date.now() - t0) / 1000)), 200); return () => clearInterval(id); }, [running, from]);
   return n;
 }
+
+/** Moves on by itself a moment after an answer, so the answer is seen first. Going anywhere else by hand cancels it. */
+export function useLater(still: boolean, wait = 420) {
+  const id = useRef<ReturnType<typeof setTimeout> | null>(null), stop = useCallback(() => { if (id.current) clearTimeout(id.current); id.current = null; }, []);
+  useEffect(() => stop, [stop]);
+  return { stop, later: useCallback((next: () => void) => { stop(); id.current = setTimeout(next, still ? 0 : wait); }, [stop, still, wait]) };
+}

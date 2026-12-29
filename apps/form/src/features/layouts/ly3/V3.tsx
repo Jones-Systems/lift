@@ -3,7 +3,7 @@
 // writes a note to take along, for a doctor, a physical therapist or a class.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import { usePath, useSmall } from './flow';
+import { useLater, usePath, useSmall } from './flow';
 import { CARE, changeLine, checkOf, compare, describe, describeMove, figureSide, focusIn, FOCUS_NAME, HURTS, minutes, mirrored, MOVES, note, optionOf, picksIn, PLACES, postureOf, TODAY_SHORT, UNSURE, weekOf, WEEKS, type CheckId, type FocusId } from './model';
 import { Person } from './person/Person';
 import type { LookId } from './person/looks';
@@ -28,13 +28,14 @@ export function V3() {
   const { s: state, act, from, still, top, bottom, short, big, h } = useRoom(), path = usePath<Fold>(FIRST[from]), { step: open, go } = path;
   const [ask, setAsk] = useState<CheckId>('shoulders'), [part, setPart] = useState<'why' | 'list' | 'doing'>(from === 'small' ? 'list' : from === 'doing' ? 'doing' : 'why'), [pick, setPick] = useState<MoveId | null>(null), [plays, setPlays] = useState(0), [care, setCare] = useState(false), [paper, setPaper] = useState(false), [copied, setCopied] = useState(false);
   const small = useSmall(state, act, () => { setPart('why'); go('later'); }), focus = focusIn(state), picks = picksIn(state), week = weekOf(state.weeks), lead = Math.max(0, top - 6), line = big ? 76 : short ? 56 : 64, tall = h - lead - line * 3 - bottom, later = !!state.before && !!optionOf('head', state.answers);
-  const turn = (f: Fold) => { setCare(false); setPaper(false); setPick(null); go(f); };
+  const { later: soon, stop } = useLater(still);
+  const turn = (f: Fold) => { stop(); setCare(false); setPaper(false); setPick(null); go(f); };
   const front = FRONT.flatMap((id) => { const o = optionOf(id, state.answers); return o && !o.even ? [SEEN[id][o.id]] : []; }), any = FRONT.some((id) => state.answers[id]);
   const kept: Record<Fold, string> = {
     front: front.length ? front.length === 1 ? front[0].replace(/^./, (x) => x.toUpperCase()) : `${front.length === 2 ? 'Two' : 'Three'} things noticed` : any ? 'Nothing stood out' : 'Shoulders, feet, knees', side: optionOf('head', state.answers)?.label ?? (state.answers.head ? 'You couldn’t tell' : 'Your head'),
     help: any || state.answers.head ? focus.title : 'Three small exercises', later: state.place || state.done.length ? week.day : 'In a few weeks',
   };
-  const answer = (id: CheckId, value: string) => { act({ type: 'answer', id, value }); const next = FRONT[FRONT.indexOf(id) + 1]; setTimeout(() => { if (id === 'head') turn(state.before ? 'later' : 'help'); else if (next) setAsk(next); else turn('side'); }, still ? 0 : 420); };
+  const answer = (id: CheckId, value: string) => { act({ type: 'answer', id, value }); const next = FRONT[FRONT.indexOf(id) + 1]; soon(() => { if (id === 'head') turn(state.before ? 'later' : 'help'); else if (next) setAsk(next); else turn('side'); }); };
 
   /** One question beside the person who stands the way you say. */
   const question = (id: CheckId, look: LookId) => { const c = checkOf(id), then = state.before && optionOf(id, state.before.answers), p = postureOf(state.answers, id === 'head' ? 'head' : undefined); return (
@@ -50,7 +51,7 @@ export function V3() {
 
   const doing = part === 'doing' ? small.move ?? picks[0] : null, showing = doing ?? (part === 'list' ? pick : null), title = open === 'help' ? doing ? MOVES[doing].name : part === 'list' ? 'Three small ones' : focus.title : open === 'later' ? later ? 'Then and now' : state.place === 'snack' ? 'Done for today' : 'Look again' : SHEET[open].title;
   const inside: Record<Fold, () => ReactNode> = {
-    front: () => <>{question(ask, 'paper')}<View style={v.trail}>{FRONT.map((id) => ask === id ? <View key={id} style={s.link}><T as="label">{checkOf(id).name}</T></View> : <Link key={id} testID={`v3-ask-${id}`} label={checkOf(id).name} onPress={() => setAsk(id)} />)}</View></>,
+    front: () => <>{question(ask, 'paper')}<View style={v.trail}>{FRONT.map((id) => ask === id ? <View key={id} style={s.link}><T as="label">{checkOf(id).name}</T></View> : <Link key={id} testID={`v3-ask-${id}`} label={checkOf(id).name} onPress={() => { stop(); setAsk(id); }} />)}</View></>,
     side: () => question('head', 'white'),
     help: () => <>
       <View style={[s.fill, v.split]}>
@@ -61,8 +62,8 @@ export function V3() {
             : <><T>{focus.why}</T><Undo at="focus" style={v.stacked} />{short ? null : (['hip', 'back', 'feet'] as FocusId[]).filter((f) => f !== focus.id).map((f) => <Link key={f} testID={`v3-focus-${f}`} label={FOCUS_NAME[f]} onPress={() => act({ type: 'focus', id: f })} />)}</>}
         </Arrive></Page>
       </View>
-      {care ? null : <View style={v.foot}>{doing ? <><Main testID="v3-done" label="Done" onPress={small.done} /><View style={s.between}><Link testID="v3-skip" label="Skip this one" onPress={small.skip} /><Link testID="v3-hurts" label="This hurts" onPress={small.sore} end /></View></>
-        : part === 'list' ? <><Main testID="v3-start" label={`Do them now, ${minutes(picks)} minutes`} onPress={() => { act({ type: 'place', place: 'snack' }); setPick(null); setPart('doing'); }} /><View style={s.between}><Link testID="v3-why" label="Why these" onPress={() => setPart('why')} /><Link testID="v3-plan" label="Add to Thursday" onPress={() => { act({ type: 'place', place: 'warmup' }); turn('later'); }} end /></View></>
+      {care ? null : <View style={v.foot}>{doing ? <><Main testID="v3-done" label="Done" onPress={small.done} /><View style={s.links}><Link testID="v3-skip" label="Skip this one" onPress={small.skip} /><Link testID="v3-hurts" label="This hurts" onPress={small.sore} end /></View></>
+        : part === 'list' ? <><Main testID="v3-start" label={`Do them now, ${minutes(picks)} minutes`} onPress={() => { act({ type: 'place', place: 'snack' }); setPick(null); setPart('doing'); }} /><View style={s.links}><Link testID="v3-why" label="Why these" onPress={() => setPart('why')} /><Link testID="v3-plan" label="Add to Thursday" onPress={() => { act({ type: 'place', place: 'warmup' }); turn('later'); }} end /></View></>
         : <><Main testID="v3-next" label="Small exercises for this" onPress={() => setPart('list')} /><Link testID="v3-care" label={CARE.title} onPress={() => setCare(true)} style={v.middle} /></>}</View>}</>,
     later: () => <>
       <Page style={v.last}><Arrive on={`${paper}${care}${later}`} style={v.gap}>
@@ -71,7 +72,7 @@ export function V3() {
           : <><T as="read">{state.sore.length ? HURTS : state.place === 'snack' ? 'That was enough. The same four folds ask you again on' : `${PLACES[state.place ?? 'warmup'].line}. The same four folds ask you again on`}</T><T as="read" style={v.day}>{week.day}</T><View style={s.wrap}>{WEEKS.map((x) => <Choice key={x.weeks} testID={`v3-weeks-${x.weeks}`} label={`${x.weeks} weeks`} chosen={x.weeks === state.weeks} onPress={() => act({ type: 'weeks', weeks: x.weeks })} />)}</View><Undo at={['weeks', 'place']} /></>}
       </Arrive></Page>
       {care ? null : <View style={v.foot}>{paper ? <><Main testID="v3-copy" icon={copied ? 'check' : 'copy'} label={copied ? 'Copied' : 'Copy the note'} onPress={() => { if (canCopy) void navigator.clipboard?.writeText(note(state)).catch(() => undefined); setCopied(true); }} /><Link testID="v3-note-close" label="Close the note" onPress={() => setPaper(false)} style={v.middle} /></>
-        : <><Main testID="v3-again" label={later ? 'Keep the same three' : 'Check again now'} onPress={() => { if (later) { act({ type: 'place', place: 'warmup' }); setPart('list'); turn('help'); } else { act({ type: 'again' }); setAsk('shoulders'); setPart('why'); turn('front'); } }} /><View style={s.between}><Link testID="v3-note-open" label="A note to take along" onPress={() => { setCopied(false); setPaper(true); }} /><Link testID="v3-care" label="See someone?" hint={CARE.title} onPress={() => setCare(true)} end /></View></>}</View>}</>,
+        : <><Main testID="v3-again" label={later ? 'Keep the same three' : 'Check again now'} onPress={() => { if (later) { act({ type: 'place', place: 'warmup' }); setPart('list'); turn('help'); } else { act({ type: 'again' }); setAsk('shoulders'); setPart('why'); turn('front'); } }} /><View style={s.links}><Link testID="v3-note-open" label="A note to take along" onPress={() => { setCopied(false); setPaper(true); }} /><Link testID="v3-care" label="See someone?" hint={CARE.title} onPress={() => setCare(true)} end /></View></>}</View>}</>,
   };
 
   return (

@@ -3,7 +3,7 @@
 // you balance. Later the line moves over and the side that needs more gets more room.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
-import { usePath, useSeconds, useSmall } from './flow';
+import { useLater, usePath, useSeconds, useSmall } from './flow';
 import { cap, CARE, changeLine, CHECKS, describe, describeMove, focusIn, HURTS, minutes, mirrored, MOVES, optionOf, other, picksIn, PLACES, postureOf, TODAY_SHORT, UNSURE, weekOf, WEEKS, type CheckId, type PlaceId, type Side } from './model';
 import { Person } from './person/Person';
 import type { MoveId } from './person/poses';
@@ -14,6 +14,7 @@ import { cameraFor } from './V1';
 export type HalfStep = 'hold' | CheckId | 'noticed' | 'why' | 'small' | 'doing' | 'saved' | 'again';
 export const HALF_FIRST: Record<string, HalfStep> = { check: 'hold', noticed: 'noticed', why: 'why', small: 'small', doing: 'doing', saved: 'saved', again: 'again' };
 const SIDES: readonly Side[] = ['left', 'right'];
+const FACT: Record<CheckId, string> = { shoulders: 'Shoulder a little higher', weight: 'Carries more weight', knees: 'Knee drifts in', head: '' };
 const ORDER: readonly HalfStep[] = ['hold', 'knees', 'weight', 'shoulders'];
 
 /** One balance timer per side: three counts to get ready, then seconds until the next tap. */
@@ -25,15 +26,16 @@ export function useHold(onHeld: (side: Side, seconds: number) => void) {
 }
 
 export function V4() {
-  const { s: state, act, from, still, top, bottom, short, w } = useRoom(), path = usePath<HalfStep>(HALF_FIRST[from]), { step, go } = path;
-  const [care, setCare] = useState(false), [counts, setCounts] = useState({ left: 0, right: 0 }), focus = focusIn(state), picks = picksIn(state), small = useSmall(state, act, () => go('saved')), week = weekOf(state.weeks);
+  const { s: state, act, from, still, top, bottom, short, w, big } = useRoom(), path = usePath<HalfStep>(HALF_FIRST[from]), { step, go } = path;
+  const [words, setWords] = useState(0), clear = Math.max(top + (short ? 146 : 168), words + 8), [care, setCare] = useState(false), [counts, setCounts] = useState({ left: 0, right: 0 }), focus = focusIn(state), picks = picksIn(state), small = useSmall(state, act, () => go('saved')), week = weekOf(state.weeks);
   const hold = useHold((side, seconds) => act({ type: 'hold', side, seconds })), check = CHECKS.find((c) => c.id === step), weak = focus.side ?? 'right', m = small.move ?? picks[0], both = state.hold.left !== null && state.hold.right !== null;
   // How much of the screen the left half has.
   const share = step === 'why' ? (weak === 'right' ? 0.16 : 0.84) : 0.5, split = useRef(new Animated.Value(share)).current;
   useEffect(() => { if (still) split.setValue(share); else Animated.timing(split, { toValue: share, duration: 420, useNativeDriver: false }).start(); }, [share, still, split]);
   useEffect(() => setCounts({ left: 0, right: 0 }), [m]);
   const forward = () => { const i = ORDER.indexOf(step); go(ORDER[i + 1] ?? (state.before ? 'again' : 'noticed')); };
-  const say = (value: string) => { if (!check) return; act({ type: 'answer', id: check.id, value }); setTimeout(forward, still ? 0 : 420); };
+  const { later, stop } = useLater(still);
+  const say = (value: string) => { if (!check) return; act({ type: 'answer', id: check.id, value }); later(forward); };
   const reps = m === 'one-leg' ? 20 : m === 'side-leg' ? 8 : null;
 
   const title = step === 'hold' ? (hold.on ? hold.on.ready ? 'Tap when your foot comes down' : `Lift your ${other(hold.on.side)} foot` : both ? 'Try again, or go on' : 'Stand on one leg') : check ? check.ask : step === 'noticed' ? 'Your two sides today' : step === 'small' ? 'Three for both sides' : step === 'doing' ? MOVES[m].name : step === 'again' ? 'Both sides, three weeks on' : step === 'saved' ? (state.place === 'snack' ? 'Both sides done' : cap(PLACES[state.place ?? 'warmup'].name)) : '';
@@ -44,27 +46,27 @@ export function V4() {
     const body = step === 'hold' ? <>
         <T as="hero" testID={`v4-count-${side}`}>{running ? hold.count : value ?? 0}</T><T as="label" soft>{running ? (hold.on!.ready ? 'seconds' : 'get ready') : value !== null ? 'seconds' : `Tap to start`}</T></>
       : check ? <T as="strong" center>{option?.label}</T>
-      : step === 'noticed' || step === 'again' ? <><T as="hero">{state.hold[side] ?? '–'}</T><T as="label" soft center>{step === 'again' && state.before ? `seconds, ${state.before.hold[side] ?? 0} on ${TODAY_SHORT}` : 'seconds'}</T></>
+      : step === 'noticed' || step === 'again' ? <><T as="hero">{state.hold[side] ?? '–'}</T><T as="label" soft center>{step === 'again' && state.before ? `seconds, ${state.before.hold[side] ?? 0} on ${TODAY_SHORT}` : 'seconds'}</T>{big ? CHECKS.map((c) => (optionOf(c.id, state.answers)?.side === side ? <T key={c.id} as="note" center>{FACT[c.id]}</T> : null)) : null}</>
       : step === 'doing' && reps ? <><T as="hero">{counts[side] || reps}</T><T as="label" soft>{counts[side] ? 'Done' : m === 'one-leg' ? 'seconds, tap when done' : 'times, tap when done'}</T></> : null;
     const box = [s.fill, v.half, { backgroundColor: step === 'doing' && counts[side] ? TONES.sage.bg : TONES[tone].bg }];
     return <Tint tone={step === 'doing' && counts[side] ? 'sage' : tone}>{act1 ? <Pressable testID={`v4-half-${side}`} accessibilityRole="button" accessibilityLabel={`${cap(side)}: ${step === 'hold' ? (running ? 'stop' : value !== null ? `${value} seconds, start again` : 'start') : step === 'doing' ? 'done' : option?.label}`} accessibilityState={{ selected: !!chosen }} onPress={act1} style={box}><Inside side={side}>{body}</Inside></Pressable> : <View style={box}><Inside side={side}>{body}</Inside></View>}</Tint>;
   };
-  function Inside({ side, children }: { side: Side; children: React.ReactNode }) { return <View style={[s.fill, { paddingTop: top + (short ? 146 : 168) }]} pointerEvents="none"><T as="small" center>{cap(side)}</T><View style={[s.fill, v.inside, !check && v.high]}>{children}</View></View>; }
+  function Inside({ side, children }: { side: Side; children: React.ReactNode }) { return <View style={[s.fill, { paddingTop: clear }]} pointerEvents="none"><T as="small" center>{cap(side)}</T><View style={[s.fill, v.inside, !check && v.high]}>{children}</View></View>; }
 
   const look = (side: Side) => hold.on?.side === side || (check && state.answers[check.id] === side), splitLook = look('left') ? 'splitLeft' as const : look('right') ? 'splitRight' as const : 'split' as const;
   const middle = step === 'hold' ? <Person scene={hold.on ? { move: 'one-leg', side: hold.on.side === 'left' ? 'R' : 'L', at: 1 } : { posture: {} }} camera={{ ...VIEW.front, tall: 2.1 }} look={splitLook} label={hold.on ? `3D person standing on the ${hold.on.side} leg` : '3D person standing on both legs'} still={still} style={s.fill} />
-    : step === 'noticed' || step === 'again' ? <Person scene={{ posture: mirrored(postureOf(state.answers)) }} camera={{ ...VIEW.front, tall: 2.1 }} look="split" label={describe(state.answers)} still={still} style={s.fill} /> : check ? <Person scene={{ posture: mirrored(postureOf(state.answers, check.id)) }} camera={check.id === 'shoulders' ? { yaw: 0, y: 1.2, tall: 1.3 } : check.id === 'knees' ? { yaw: 0, y: 0.72, tall: 1.75 } : VIEW.front} look={splitLook} guide="level" label={describe(state.answers)} still={still} style={s.fill} /> : null;
+    : step === 'noticed' || step === 'again' ? big ? null : <Person scene={{ posture: mirrored(postureOf(state.answers)) }} camera={{ ...VIEW.front, tall: 2.1 }} look="split" label={describe(state.answers)} still={still} style={s.fill} /> : check ? <Person scene={{ posture: mirrored(postureOf(state.answers, check.id)) }} camera={check.id === 'shoulders' ? { yaw: 0, y: 1.2, tall: 1.3 } : check.id === 'knees' ? { yaw: 0, y: 0.72, tall: 1.75 } : VIEW.front} look={splitLook} guide="level" label={describe(state.answers)} still={still} style={s.fill} /> : null;
   const wide = step === 'why' || step === 'small' || step === 'saved';
   return (
     <View style={[s.fill, { backgroundColor: TONES.mist.bg }]} testID={`v4-${step}`}>
       <View style={[s.over, v.halves]}><Animated.View style={{ width: split.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }}>{step === 'why' && weak === 'right' ? <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} /> : wide ? <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} /> : half('left')}</Animated.View><View style={s.fill}>{wide ? <View style={[s.fill, { backgroundColor: TONES.mist.bg }]} /> : half('right')}</View></View>
-      {middle ? <View style={[v.person, check ? { width: Math.min(178, w * 0.44), left: (w - Math.min(178, w * 0.44)) / 2 } : { left: 0, width: w }, { top: top + (check ? (short ? 150 : 206) : short ? 276 : 330), bottom: bottom + (check ? 96 : step === 'hold' ? 78 : 122) }]} pointerEvents="none">{middle}{step === 'noticed' || step === 'again' ? CHECKS.map((c) => { const side = optionOf(c.id, state.answers)?.side; return side ? <View key={c.id} style={[v.fact, side === 'right' ? v.factRight : v.factLeft, { top: { shoulders: '12%', weight: '44%', knees: '66%', head: '0%' }[c.id] as `${number}%` }]}><T as="note" style={side === 'right' ? s.right : undefined}>{{ shoulders: 'Shoulder a little higher', weight: 'Carries more weight', knees: 'Knee drifts in', head: '' }[c.id]}</T></View> : null; }) : null}</View> : null}
+      {middle ? <View style={[v.person, check ? { width: Math.min(178, w * 0.44), left: (w - Math.min(178, w * 0.44)) / 2 } : { left: 0, width: w }, { top: check ? Math.max(top + (short ? 150 : 206), words + 60) : clear + (short ? 130 : 162) + (big ? 56 : 0), bottom: bottom + (check ? 96 : step === 'hold' ? 78 : 122) }]} pointerEvents="none">{middle}{step === 'noticed' || step === 'again' ? CHECKS.map((c) => { const side = optionOf(c.id, state.answers)?.side; return side ? <View key={c.id} style={[v.fact, side === 'right' ? v.factRight : v.factLeft, { top: { shoulders: '12%', weight: '44%', knees: '66%', head: '0%' }[c.id] as `${number}%` }]}><T as="note" style={side === 'right' ? s.right : undefined}>{FACT[c.id]}</T></View> : null; }) : null}</View> : null}
 
-      <View style={[v.top, { paddingTop: top }]} pointerEvents="box-none"><View style={s.between}>{path.canBack ? <Link testID="v4-back" icon="chevron-left" label="Back" onPress={() => { hold.stop(); path.back(); }} style={v.back} /> : <View style={s.link} />}{step === 'hold' && both && !hold.on ? <Link testID="v4-clear" label="Clear" onPress={() => { act({ type: 'hold', side: 'left', seconds: null }); act({ type: 'hold', side: 'right', seconds: null }); }} end /> : null}</View>
+      <View style={[v.top, { paddingTop: top }]} pointerEvents="box-none" onLayout={(e) => setWords(Math.round(e.nativeEvent.layout.height))}><View style={s.between}>{path.canBack ? <Link testID="v4-back" icon="chevron-left" label="Back" onPress={() => { stop(); hold.stop(); path.back(); }} style={v.back} /> : <View style={s.link} />}{step === 'hold' && both && !hold.on ? <Link testID="v4-clear" label="Clear" onPress={() => { act({ type: 'hold', side: 'left', seconds: null }); act({ type: 'hold', side: 'right', seconds: null }); }} end /> : null}</View>
         {title ? <Arrive on={title} style={v.words}><View style={v.plate}><T as="title" heading center live>{title}</T>{line ? <T center soft>{line}</T> : null}</View></Arrive> : null}</View>
 
       {step === 'why' ? <Arrive on="why" from={weak === 'right' ? 'right' : 'left'} style={s.fill}><Page style={[v.wide, weak === 'right' ? { paddingLeft: w * 0.16 + 20 } : { paddingRight: w * 0.16 + 20 }, { paddingTop: 6, paddingBottom: bottom }]}>
-        <T as="title" heading>{focus.title}</T><View style={[v.picture, short && v.pictureShort]}><Person scene={{ posture: { marks: focus.marks, markSide: focus.side === 'left' ? 'L' : focus.side ? 'R' : null } }} camera={focus.id === 'back' ? VIEW.upperBack : { ...VIEW.hips, tall: 1.2 }} look="mist" label={`The place: ${focus.title.toLowerCase()}`} still={still} style={s.fill} /></View>
+        <T as="title" heading>{focus.title}</T><View style={[v.picture, short && v.pictureShort]}><Person scene={{ posture: { marks: focus.marks, markSide: focus.side === 'left' ? 'L' : focus.side ? 'R' : null } }} camera={focus.id === 'back' ? VIEW.upperBack : { ...VIEW.hips, y: 1.12, tall: 1.55 }} look="mist" label={`The place: ${focus.title.toLowerCase()}`} still={still} style={s.fill} /></View>
         {care ? <Care /> : <><T>{focus.why}</T><T as="note" soft>{focus.because}</T></>}<View style={s.fill} /><Main testID="v4-next" label="Even it out a little" onPress={() => { setCare(false); go('small'); }} /><Link testID="v4-care" label={care ? 'Close' : CARE.title} onPress={() => setCare(!care)} style={v.middle} />
       </Page></Arrive> : step === 'small' ? <Page style={[v.wide, { paddingTop: 12, paddingBottom: bottom }]}>
         {picks.map((p) => <View key={p} style={v.move}><View style={[v.thumb, short && v.thumbShort]}><Thumb m={p} still={still} side={weak} /></View><View style={v.moveWords}><T as="strong">{MOVES[p].name}</T><T soft>{MOVES[p].dose}</T><Link testID={`v4-swap-${p}`} label="Swap" onPress={() => act({ type: 'swap', move: p })} /></View></View>)}
@@ -76,7 +78,7 @@ export function V4() {
           {step === 'hold' ? (hold.on ? <View style={v.quiet} /> : both ? <Main testID="v4-next" label="Go on" onPress={forward} /> : <Link testID="v4-next" label="I’d rather not balance today" onPress={forward} style={v.middle} />)
             : check ? <View style={v.gap}><Undo at={check.id} /><View style={[s.wrap, s.mid]}><Choice testID={`v4-${check.id}-even`} label={check.options.find((o) => o.even)!.label} chosen={state.answers[check.id] === 'even'} onPress={() => say('even')} style={v.onTop} /><Choice testID={`v4-${check.id}-unsure`} label="I can’t tell" chosen={state.answers[check.id] === UNSURE} onPress={() => say(UNSURE)} style={v.onTop} /></View></View>
             : step === 'noticed' ? <><Main testID="v4-next" label={focus.side ? `Look at the ${weak} side` : 'What could help'} onPress={() => go('why')} /><Link testID="v4-redo" label="Time my legs again" onPress={() => go('hold')} style={v.middle} /></>
-            : step === 'doing' ? <><Undo at="sore" /><Main testID="v4-done" label="Next" onPress={small.done} /><View style={s.between}><Link testID="v4-skip" label="Skip this one" onPress={small.skip} /><Link testID="v4-hurts" label="This hurts" onPress={small.sore} end /></View></>
+            : step === 'doing' ? <><Undo at="sore" /><Main testID="v4-done" label="Next" onPress={small.done} /><View style={s.links}><Link testID="v4-skip" label="Skip this one" onPress={small.skip} /><Link testID="v4-hurts" label="This hurts" onPress={small.sore} end /></View></>
             : <><Main testID="v4-keep" label="Keep going" onPress={() => { act({ type: 'place', place: 'warmup' }); go('saved'); }} /><Link testID="v4-care" label={CARE.title} onPress={() => { setCare(true); go('why'); }} style={v.middle} /></>}
         </View></View>}
     </View>);

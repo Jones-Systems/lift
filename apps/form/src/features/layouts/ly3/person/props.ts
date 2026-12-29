@@ -10,7 +10,7 @@ export type PersonProps = {
   scene: Scene; camera: Camera; look: LookId; label: string; guide?: Guide; line?: string; marks?: boolean;
   /** Goes up by one each time the movement should be shown. */ play?: number; still: boolean;
   /** Views the body settles on when a finger turns it. */ stops?: readonly number[]; onStop?: (index: number) => void;
-  onPoints?: (points: Points) => void; onStopped?: () => void; style?: StyleProp<ViewStyle>; testID?: string;
+  onPoints?: (points: Points) => void; onStopped?: () => void; /** There is no 3D here, so whatever leans on the picture has to stand on its own. */ onMissing?: () => void; style?: StyleProp<ViewStyle>; testID?: string;
 };
 const Q = Math.PI / 2;
 /** The person's right side faces the viewer, so they look to the right of the picture. */

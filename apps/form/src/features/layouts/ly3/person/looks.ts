@@ -7,7 +7,7 @@ type Room = { sky: readonly [string, string]; shadow: string; shade: number; tin
 const ROOMS: Record<LookId, Room> = {
   paper: { sky: ['#fcfbf7', '#fcfbf7'], shadow: '#6d7f7f', shade: 0.3, tint: '#96898a', mark: '#12a07f', rim: '#f4f3ee' },
   mist: { sky: ['#e4ecee', '#e4ecee'], shadow: '#5b7377', shade: 0.34, tint: '#8d8287', mark: '#0d9a79', rim: '#eef3f4' },
-  white: { sky: ['#f1f5f5', '#f1f5f5'], shadow: '#5b7377', shade: 0.32, tint: '#8d8287', mark: '#0d9a79', rim: '#ffffff' },
+  white: { sky: ['#f1f5f5', '#f1f5f5'], shadow: '#5b7377', shade: 0.16, tint: '#8d8287', mark: '#0d9a79', rim: '#ffffff' },
   sage: { sky: ['#cfe1da', '#cfe1da'], shadow: '#466a60', shade: 0.36, tint: '#84807f', mark: '#0b8a6c', rim: '#eef5f1' },
   /** Two colours that meet under the middle of the person; `sky` is the left one, then the right one. */
   split: { sky: ['#fcfbf7', '#e4ecee'], shadow: '#5b7377', shade: 0.32, tint: '#8d8287', mark: '#0d9a79', rim: '#f4f3ee' },
