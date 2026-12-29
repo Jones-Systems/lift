@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Page, PresentationProps } from '../model';
@@ -7,17 +7,21 @@ import { GuidePage } from './GuidePage';
 import { History } from './History';
 import { Pull } from './motion';
 import { Plan } from './Plan';
+import type { PreviewScreen } from './preview';
 import { Progress } from './Progress';
 import { Receipt } from './Receipt';
 import { FocusRing } from './FocusRing';
+import { Ground, Tone, type ToneName } from './Ground';
 import { useScreenName } from './report';
 import { Settings } from './Settings';
 import { FinishReview, SetsPage } from './Sets';
 import { SetupScreen, type SetupState } from './Setup';
-import { SnackSheet } from './Snack';
+import { SnackScreens, type SnackPath, type SnackView } from './Snack';
+import { SnackCredits } from './SnackCredits';
+import { k } from './snack.tokens';
 import { Stage, type StageApi } from './stage';
 import { StartSheet } from './Start';
-import { ExtrasProvider, type Topic } from './store';
+import { exampleSnack, ExtrasProvider, type Topic } from './store';
 import { Today } from './Today';
 import { measures, s } from './tokens';
 import { Layout, Tabs } from './ui';
@@ -25,13 +29,21 @@ import { WeekPage } from './WeekPage';
 import { Workout } from './Workout';
 
 const initial: SetupState = { step: 'schedule' };
+/** Snack screens a review link can open directly. */
+const direct: Partial<Record<PreviewScreen, SnackView>> = {
+  snack: { at: 'play' }, snacks: { at: 'choose' }, snackdone: { at: 'done', snack: exampleSnack }, notice: { at: 'notice' }, reminders: { at: 'reminders' },
+};
 const order: Page[] = ['today', 'plan', 'progress', 'coach'];
 
 export function Tempo({ j, opening, temporary = false, children }: PresentationProps) {
   const [setup, setSetup] = useState(initial);
   const [width, measure] = useState(measures.phone);
   const [starting, setStarting] = useState(false);
-  const [snacking, setSnacking] = useState(false);
+  const [over, setOver] = useState<SnackView[]>(() => opening && direct[opening] ? [direct[opening]] : []);
+  const path = useMemo<SnackPath>(() => ({
+    go: view => setOver(all => [...all, view]), swap: view => setOver([view]),
+    back: () => setOver(all => all.slice(0, -1)), close: () => setOver([]),
+  }), []);
   const [topic, setTopic] = useState<Topic>(null);
   const [focus, setFocus] = useState<string>();
   const [editing, setEditing] = useState(false);
@@ -62,7 +74,6 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
     if (opening === 'edit') { setEditing(true); j.select('plan'); }
     if (opening === 'history' || opening === 'settings') j.go(opening);
     if (opening === 'start') setStarting(true);
-    if (opening === 'snack') setSnacking(true);
   }, [opening, j]);
   useScreenName(page === 'receipt' ? 'finish' : page === 'finish' ? 'review' : page === 'plan' && editing ? 'edit' : page);
 
@@ -73,7 +84,8 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
   };
   const stage: StageApi = {
     opening, temporary, direction: trail.current.direction, topic, focus, editing,
-    start: () => setStarting(true), snack: () => setSnacking(true),
+    start: () => setStarting(true), snack: () => path.go({ at: 'choose' }), play: plan => path.go({ at: 'play', plan }),
+    reminders: () => path.go({ at: 'reminders' }), notice: () => path.go({ at: 'notice' }),
     coach(next = null) { setTopic(next); if (j.data.active) j.go('coach'); else j.select('coach'); },
     clearTopic: () => setTopic(null),
     history(id) { setFocus(id); j.go('history'); },
@@ -93,16 +105,27 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
                     : page === 'settings' ? <Settings j={j} />
                       : page === 'week' || page === 'reschedule' || page === 'shorten' ? <WeekPage j={j}>{children}</WeekPage>
                         : page === 'guide' || page === 'cues' ? <GuidePage j={j}>{children}</GuidePage> : children;
+  // Deep while you move, light while you plan or read.
+  const tone: ToneName = page === 'today' || page === 'workout' || page === 'receipt' ? 'deep' : 'light';
+  // A snack covers the page and its tabs, and gives them back as they were. A workout always comes first.
+  const top = j.data.active ? undefined : over[over.length - 1];
+  const above: ToneName = top?.at === 'reminders' ? 'light' : 'deep';
   return <Layout.Provider value={layout}>
-    <ExtrasProvider data={j.data} memory={temporary}>
+    <ExtrasProvider data={j.data} memory={temporary} ended={temporary && opening === 'snackdone'}>
       <Stage.Provider value={stage}>
         <View style={[s.root, { paddingLeft: left, paddingRight: right }]}
           onLayout={event => measure(event.nativeEvent.layout.width)}>
           <FocusRing />
-          <Pull key={page + (j.route.date ?? '')} direction={trail.current.direction} style={s.fill}>{body}</Pull>
-          {tabs && !j.data.active && <Tabs j={j} />}
+          <Ground tone={top ? above : tone} />
+          <Tone.Provider value={tone}>
+            <View style={[s.fill, top && k.under]} accessibilityElementsHidden={!!top} importantForAccessibility={top ? 'no-hide-descendants' : 'auto'}>
+              <Pull key={page + (j.route.date ?? '')} direction={trail.current.direction} style={s.fill}>{body}</Pull>
+              {tabs && !j.data.active && <Tabs j={j} />}
+            </View>
+          </Tone.Provider>
+          {top && <Tone.Provider value={above}><Pull key={over.length + top.at} direction={1} style={s.fill}><SnackScreens j={j} view={top} path={path} /></Pull></Tone.Provider>}
+          <SnackCredits j={j} />
           <StartSheet j={j} open={starting} onClose={() => setStarting(false)} />
-          <SnackSheet j={j} open={snacking} onClose={() => setSnacking(false)} />
         </View>
       </Stage.Provider>
     </ExtrasProvider>

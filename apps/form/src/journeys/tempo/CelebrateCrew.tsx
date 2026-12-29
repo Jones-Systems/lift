@@ -19,13 +19,11 @@ function Runner({ member, count, place, seen, tall }: { member: Member; count: n
   useEffect(() => { at.value = quiet ? place * tall : withSpring(place * tall, spring.stretch); }, [at, place, quiet, tall]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] }));
   return <Animated.View style={[r.member, member.you && { zIndex: 1 }, moving]} accessible accessibilityLabel={`${member.name}, ${count} of ${member.target} workouts`}>
-    <View style={[r.lane, { minHeight: tall - 8 }]}>
-      <Fill value={part(member)} seen={seen} style={[r.laneFill, member.you && r.laneYou]} />
-      <View style={r.laneText}>
-        <T kind="label" numberOfLines={1} style={s.shrink}>{member.name}</T>
-        <Pop mark={member.done}><T kind="small">{`${member.done} of ${member.target}`}</T></Pop>
-      </View>
+    <View style={r.memberText}>
+      <T kind={member.you ? 'label' : 'body'} numberOfLines={1} style={s.shrink}>{member.name}</T>
+      <Pop mark={member.done}><T kind="small" style={!member.you && s.muted}>{`${member.done} of ${member.target}`}</T></Pop>
     </View>
+    <View style={r.lane}><Fill value={part(member)} seen={seen} style={[r.laneFill, member.you && r.laneYou]} /></View>
   </Animated.View>;
 }
 

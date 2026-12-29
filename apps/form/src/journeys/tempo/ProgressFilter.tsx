@@ -28,7 +28,7 @@ function Row({ item, y, held, drag, favourite, on, arranging, first, last, measu
   // While it is held the row follows the finger; when it is let go it springs into its new place.
   const place = useAnimatedStyle(() => {
     if (held) at.value = drag.value;
-    return { zIndex: held ? 2 : 0, transform: [{ translateY: at.value }, { scale: 1 + lift.value * 0.03 }, { skewX: `${lift.value * -3}deg` }] };
+    return { zIndex: held ? 2 : 0, transform: [{ translateY: at.value }, { scale: 1 + lift.value * 0.03 }] };
   }, [held]);
   return <Animated.View style={[p.rosterRow, place]}>
     <View onLayout={event => measured(event.nativeEvent.layout.height)} style={p.rosterSlot}>

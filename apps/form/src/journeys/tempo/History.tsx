@@ -27,7 +27,7 @@ function Beat({ month, items }: { month: string; items: Item[] }) {
   const seen = useSeen(ref);
   const at = useSharedValue(quiet ? 1 : 0);
   useEffect(() => { if (quiet) at.value = 1; else if (seen) at.value = withSpring(1, spring.stretch); }, [at, quiet, seen]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }, { skewX: `${(1 - at.value) * -16}deg` }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }] }));
   const days: string[] = [];
   for (let day = month + '-01'; day.startsWith(month); day = shift(day, 1)) days.push(day);
   const worked = new Set(items.filter(item => item.row).map(item => item.day)), snacked = new Set(items.filter(item => item.snack).map(item => item.day));
@@ -101,7 +101,7 @@ export function History({ j }: { j: Journey }) {
         </View>
         <Beat month={month} items={items} />
         {items.map((item, i) => <View key={item.id} onLayout={event => { if (item.id === focus) { places.current.entry = event.nativeEvent.layout.y; reach(); } }}>
-          <Arrive index={i % 4} from={item.snack ? 'left' : 'right'}>
+          <Arrive index={i % 4} from="below">
             {item.row ? <HistoryEntry row={item.row} unit={unit} named={names.size > 1} most={most} bests={bests.get(item.id)} open={open === item.id} feel={feel[item.id]} welcome={item.id === focus}
               toggle={() => setOpen(open === item.id ? undefined : item.id)} /> : item.snack && <SnackEntry snack={item.snack} />}
           </Arrive>

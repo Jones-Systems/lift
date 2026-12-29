@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { elapsed } from '../dates';
 import type { Journey, Training } from '../model';
@@ -9,9 +9,9 @@ import { count } from '../progress/records';
 import { entryText } from '../shared/Workout';
 import { Icon } from './Icon';
 import { useShort } from './Movement';
-import { Burst, Pop, Squeeze } from './motion';
-import { loadText, targetsFor, useExtras } from './store';
-import { color, s, spring } from './tokens';
+import { Pop, Squeeze } from './motion';
+import { loadText } from './store';
+import { color, deep, s, spring } from './tokens';
 import { T, useLayout } from './ui';
 import { beat, sizes, w } from './workout.tokens';
 
@@ -56,113 +56,110 @@ function Nudge({ mark, children, style }: { mark: string; children: ReactNode; s
   useEffect(() => {
     if (last.current === mark) return;
     last.current = mark;
-    if (!quiet) at.value = withSequence(withTiming(1.05, { duration: 80 }), withSpring(1, spring.snap));
+    if (!quiet) at.value = withSequence(withTiming(1.03, { duration: 80 }), withSpring(1, spring.snap));
   }, [at, mark, quiet]);
   const moving = useAnimatedStyle(() => ({ transform: [{ scaleX: at.value }, { scaleY: 2 - at.value }] }));
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
 }
 
-/** One set on the track. A set that has just landed is pulled tall and thin, then snaps back. */
-function Step({ done, now, tight, fresh, onPlace }: { done: boolean; now: boolean; tight: boolean; fresh: boolean; onPlace(x: number): void }) {
+/** One set on the way to the next exercise. It fills from its start when the set is logged. */
+function Step({ done, now, tight, fresh }: { done: boolean; now: boolean; tight: boolean; fresh: boolean }) {
   const quiet = useReduceMotion();
-  const at = useSharedValue(1);
+  const at = useSharedValue(done ? 1 : 0);
   useEffect(() => {
-    if (fresh && !quiet) at.value = withSequence(withTiming(2.1, { duration: 90 }), withSpring(1, spring.snap));
-  }, [at, fresh, quiet]);
-  const snap = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }, { scaleX: 1 / Math.sqrt(Math.max(0.4, at.value)) }] }));
-  return <Animated.View style={!quiet && snap} onLayout={({ nativeEvent: { layout } }) => onPlace(layout.x + layout.width / 2)}>
-    <View style={[w.step, { width: tight ? sizes.stepTight : sizes.step, height: tight ? sizes.tileTight * 0.6 : sizes.tile * 0.6 },
-      now && w.stepNow, done && w.stepDone]} />
-  </Animated.View>;
+    if (fresh && done && !quiet) { at.value = 0; at.value = withTiming(1, { duration: beat.lower, easing: Easing.out(Easing.cubic) }); }
+    else at.value = done ? 1 : 0;
+  }, [at, done, fresh, quiet]);
+  const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: at.value }] }));
+  return <View style={[w.step, { width: tight ? sizes.stepTight : sizes.step, height: sizes.stepTall }, now && w.stepNow]}>
+    <Animated.View style={[w.stepFill, fill]} />
+  </View>;
 }
 
 /**
- * The whole workout in one line: a slanted mark for each exercise with its sets as small steps after it.
- * `landed` names the set that was just logged, so its step can react.
+ * The whole workout in one line: a mark for each exercise, with its sets as small steps after it.
+ * `landed` names the set that was just logged, so its step can fill.
  */
 export function Track({ run, index, landed, onPick }: {
   run: Training; /** The exercise being looked at. */ index: number; landed: string | null; onPick(index: number): void;
 }) {
   const { session, editing, needsSet } = run;
   const { moves } = session.routine;
-  const { width, scale } = useLayout();
+  const { width } = useLayout();
   const short = useShort();
   const scroll = useRef<ScrollView>(null);
-  const along = useRef(0);
-  const spots = useRef<Record<string, number>>({});
-  const place = (key: string) => (x: number) => { spots.current[key] = x; };
   const total = moves.reduce((n, move) => n + move.sets, 0);
-  const need = sizes.tileNow + (moves.length - 1) * sizes.tile + total * (sizes.step + sizes.gap) + moves.length * sizes.gap;
-  const tight = need > width - 48;
-  const start = index * (sizes.tileTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + move.sets, 0) * (sizes.stepTight + sizes.gapTight);
+  const need = sizes.markNow + (moves.length - 1) * sizes.mark + total * (sizes.step + sizes.gap) + moves.length * sizes.gap;
+  const tight = need > width - 44;
+  const start = index * (sizes.markTight + sizes.gapTight) + moves.slice(0, index).reduce((n, move) => n + move.sets, 0) * (sizes.stepTight + sizes.gapTight);
   useEffect(() => { if (tight) scroll.current?.scrollTo({ x: Math.max(0, start - width / 3), animated: true }); }, [start, tight, width]);
-  const side = tight ? sizes.tileTight : sizes.tile, sideNow = tight ? sizes.tileNowTight : sizes.tileNow;
-  const at = session.sets.find(set => set.id === landed);
-  const from = at ? moves.findIndex(move => move.key === at.key) : -1;
-  const group = spots.current[from], inside = at && from >= 0 ? spots.current[from + '/' + setsOf(session, moves[from]).indexOf(at)] : undefined;
-  const spot = group === undefined || inside === undefined ? undefined : group + inside;
+  const side = tight ? sizes.markTight : sizes.mark, sideNow = tight ? sizes.markNowTight : sizes.markNow;
   return <View style={w.track} accessibilityRole="tablist" accessibilityLabel="Exercises in this workout">
-    <ScrollView ref={scroll} scrollEventThrottle={32} onScroll={({ nativeEvent }) => { along.current = nativeEvent.contentOffset.x; }} horizontal showsHorizontalScrollIndicator={false} style={s.fit} keyboardShouldPersistTaps="handled"
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.fit} keyboardShouldPersistTaps="handled"
       contentContainerStyle={[w.trackRow, short && w.trackRowShort, tight && w.trackRowTight]}>
       {moves.map((move, i) => {
         const sets = setsOf(session, move), now = i === index && (needsSet || !!editing);
         const done = sets.length >= move.sets;
         const grow = now ? sideNow : side;
-        const height = (now ? sizes.tall + 4 : sizes.tall - 4) * (tight ? 0.84 : 1);
-        return <View key={move.key} onLayout={({ nativeEvent: { layout } }) => place(String(i))(layout.x)}>
-          <Squeeze accessibilityRole="tab" accessibilityState={{ selected: now }} aria-selected={now} hitSlop={sizes.reach}
-            accessibilityLabel={`${move.name}, ${sets.length} of ${count(move.sets, 'set')} done`}
-            accessibilityHint={done ? 'Opens its last set.' : 'Moves to this exercise.'}
-            onPress={() => onPick(i)} style={[w.tile, tight && w.tileTight]}>
-            <Pop mark={done + '/' + now}>
-              <View style={[w.slab, { width: grow, height }, done ? w.slabDone : now && w.slabNow, done && now && w.slabDoneNow]}>
-                <View style={w.upright}>
-                  {done ? <Icon name="check" size={now ? 24 : 20} /> : <T kind={now ? 'sub' : 'label'} maxFontSizeMultiplier={1.2}
-                    style={now ? s.white : s.accent}>{i + 1}</T>}
-                </View>
-              </View>
-            </Pop>
-            {Array.from({ length: move.sets }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
-              now={now && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} onPlace={place(i + '/' + n)} />)}
-          </Squeeze>
-        </View>;
+        return <Squeeze key={move.key} accessibilityRole="tab" accessibilityState={{ selected: now }} aria-selected={now} hitSlop={sizes.reach}
+          accessibilityLabel={`${move.name}, ${sets.length} of ${count(move.sets, 'set')} done`}
+          accessibilityHint={done ? 'Opens its last set.' : 'Moves to this exercise.'}
+          onPress={() => onPick(i)} style={[w.tile, tight && w.tileTight]}>
+          <Pop mark={done + '/' + now}>
+            <View style={[w.mark, { width: grow, height: grow }, done ? w.markDone : now && w.markNow, done && now && w.markDoneNow]}>
+              {done ? <Icon name="check" size={now ? 24 : 20} /> : <T kind="digit" maxFontSizeMultiplier={1.2} style={{ color: now ? color.ink : deep.ink }}>{i + 1}</T>}
+            </View>
+          </Pop>
+          {Array.from({ length: move.sets }, (_, n) => <Step key={n} tight={tight} done={n < sets.length}
+            now={now && !editing && n === sets.length} fresh={!!landed && sets[n]?.id === landed} />)}
+        </Squeeze>;
       })}
     </ScrollView>
-    {spot !== undefined && <Burst mark={landed} count={7} reach={scale > 1 ? 84 : 72} style={[w.landing, { left: spot - along.current }]} />}
   </View>;
 }
 
-/** Sets sit side by side: done, the one being worked on, and what is still planned. */
-export function SetChips({ j, run, numbers }: { j: Journey; run: Training; numbers: Pick<Draft, 'reps' | 'kg' | 'reported'> }) {
-  const { move, session, editing, needsSet } = run;
+type Shown = Pick<Draft, 'reps' | 'kg' | 'reported'>;
+/** Sets sit side by side, each with its own weight and reps. Tap a logged one to correct it, or a coming one to plan it. */
+export function SetChips({ j, session, move, now, planned, onLogged, onPlanned, onAll }: {
+  j: Journey; session: Session; move: Move;
+  /** The set being worked on, by place, and its numbers. */ now?: { place: number; numbers: Shown; editing?: boolean };
+  planned(place: number): Shown;
+  onLogged(entry: Entry): void; onPlanned?(place: number): void; onAll?(): void;
+}) {
   const { unit } = j.data.prefs;
-  const targets = targetsFor(move, useExtras());
   const sets = setsOf(session, move);
   const source = move.kind.startsWith('source-');
   const short = useShort();
   const chip = [w.chip, short && w.chipShort];
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={w.chips} contentContainerStyle={[w.chipRow, short && w.chipRowShort]} keyboardShouldPersistTaps="handled">
-    {Array.from({ length: Math.max(move.sets, sets.length) }, (_, i) => {
+  const scroll = useRef<ScrollView>(null);
+  const places = Math.max(move.sets, sets.length);
+  const at = now?.place ?? 0;
+  useEffect(() => { if (places > 3) scroll.current?.scrollTo({ x: Math.max(0, at - 1) * (w.chip.minWidth + w.chipRow.gap), animated: true }); }, [at, places]);
+  return <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={w.chips} contentContainerStyle={w.chipRow} keyboardShouldPersistTaps="handled">
+    {Array.from({ length: places }, (_, i) => {
       const entry = sets[i];
-      const now = editing ? entry?.id === editing.id : needsSet && i === sets.length;
-      const line = now ? shortLine(numbers, move, unit) : entry ? shortLine(entry, move, unit)
-        : source ? 'Planned' : shortLine({ reps: targets[i].reps, kg: targets[i].kg }, move, unit);
-      const head = <View style={w.chipHead}>
-        {entry && <Icon name="check" size={14} />}
-        <T kind="small" style={now ? s.accent : entry ? undefined : s.muted}>{now && editing ? 'Editing' : 'Set ' + (i + 1)}</T>
-      </View>;
-      const body = <T kind="label" numberOfLines={1} style={[s.tabular, !now && !entry && s.muted]}>{line}</T>;
-      if (!entry || now) return <Nudge key={i + (now ? 'now' : '')} mark={line} style={[chip, now && w.chipNow]}>
-        <View accessible accessibilityLabel={`Set ${i + 1}, ${now ? 'now' : 'planned'}, ${line}`}>{head}{body}</View>
+      const here = now?.place === i;
+      const line = here ? shortLine(now.numbers, move, unit) : entry ? shortLine(entry, move, unit) : source ? 'Planned' : shortLine(planned(i), move, unit);
+      const tint = here ? w.onNow : undefined;
+      const body = <>
+        <View style={w.chipHead}>
+          {entry && <Icon name="check" size={14} tint={here ? color.surface : color.ink} />}
+          <T kind="caption" style={here ? w.onNowSoft : entry ? undefined : s.muted}>{here && now.editing ? 'Set ' + (i + 1) + ', editing' : 'Set ' + (i + 1)}</T>
+        </View>
+        <T kind="label" numberOfLines={1} style={[s.tabular, tint, !here && !entry && s.muted]}>{line}</T>
+      </>;
+      const look = [chip, entry && w.chipDone, here && w.chipNow];
+      if (here) return <Nudge key={'now' + i} mark={line} style={look}>
+        <View accessible accessibilityLabel={`Set ${i + 1}, ${now.editing ? 'editing' : 'now'}, ${line}`}>{body}</View>
       </Nudge>;
-      return <Squeeze key={entry.id} accessibilityRole="button" accessibilityHint="Change this set."
-        accessibilityLabel={`Set ${i + 1}, logged ${setLine(entry, move, unit)}`} onPress={() => run.edit(entry)} style={[chip, w.chipDone]}>
-        {head}{body}
-      </Squeeze>;
+      if (!entry && (!onPlanned || source)) return <View key={i} accessible accessibilityLabel={`Set ${i + 1}, planned, ${line}`} style={look}>{body}</View>;
+      return <Squeeze key={entry?.id ?? i} accessibilityRole="button" accessibilityHint="Change this set."
+        accessibilityLabel={entry ? `Set ${i + 1}, logged ${setLine(entry, move, unit)}` : `Set ${i + 1}, planned, ${line}`}
+        onPress={() => { if (entry) onLogged(entry); else onPlanned?.(i); }} style={look}>{body}</Squeeze>;
     })}
-    <Pressable accessibilityRole="button" accessibilityLabel="Sets" accessibilityHint="View and edit all sets." testID="set"
-      onPress={() => j.go('sets')} style={({ pressed }) => [chip, w.chipAll, pressed && s.pressed]}>
-      <Icon name="sliders" size={18} tint={color.action} /><T kind="small" style={s.accent}>Sets</T>
-    </Pressable>
+    {onAll && <Pressable accessibilityRole="button" accessibilityLabel="Sets" accessibilityHint="View and edit all sets." testID="set"
+      onPress={onAll} style={({ pressed }) => [chip, w.chipAll, pressed && s.pressed]}>
+      <Icon name="sliders" size={20} tint={color.action} /><T kind="caption" style={s.accent}>Sets</T>
+    </Pressable>}
   </ScrollView>;
 }

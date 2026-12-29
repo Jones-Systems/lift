@@ -40,7 +40,7 @@ export function useSeen(ref: React.RefObject<View | null>) {
 
 type ArriveProps = { children?: ReactNode; index?: number; from?: 'right' | 'left' | 'below'; style?: StyleProp<ViewStyle>; testID?: string };
 /**
- * A row lets go like a pulled band: it leans, overshoots a little and settles.
+ * A row travels a short way along the page and arrives without bouncing.
  * Always fully visible and tappable while it moves; still under reduced motion.
  */
 export function Arrive({ children, index = 0, from = 'right', style, testID }: ArriveProps) {
@@ -54,9 +54,9 @@ export function Arrive({ children, index = 0, from = 'right', style, testID }: A
   }, [at, index, quiet, seen]);
   const moving = useAnimatedStyle(() => {
     const away = 1 - at.value;
-    if (from === 'below') return { transform: [{ translateY: away * pull.row }, { scaleY: 1 + away * 0.08 }] };
+    if (from === 'below') return { transform: [{ translateY: away * pull.row }] };
     const side = from === 'left' ? -1 : 1;
-    return { transform: [{ translateX: away * pull.row * side }, { skewX: `${away * pull.lean * side}deg` }] };
+    return { transform: [{ translateX: away * pull.row * side }] };
   });
   return <Animated.View ref={ref as never} testID={testID} style={[style, !quiet && moving]}>{children}</Animated.View>;
 }
@@ -71,7 +71,6 @@ export function Pull({ children, direction, style }: { children: ReactNode; dire
 }
 
 const Touch = Animated.createAnimatedComponent(Pressable);
-/** A press squeezes at once and springs back. The tap itself is never delayed. */
 /** Browsers give only buttons the space bar; radios, checkboxes and tabs get it here. */
 export function spaceBar({ accessibilityRole, onPress }: { accessibilityRole?: string; onPress?: unknown }) {
   if (Platform.OS !== 'web' || typeof onPress !== 'function' || !accessibilityRole || !['radio', 'checkbox', 'tab'].includes(accessibilityRole)) return null;
@@ -82,6 +81,7 @@ export function spaceBar({ accessibilityRole, onPress }: { accessibilityRole?: s
   } };
 }
 
+/** A press answers at once by giving a little. The tap itself is never delayed. */
 export function Squeeze({ style, children, ...props }: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(0);
@@ -100,7 +100,7 @@ export function Pop({ mark, children, style }: { mark: string | number | boolean
   useEffect(() => {
     if (first.current === mark) return;
     first.current = mark;
-    if (!quiet) at.value = withSequence(withTiming(1.45, { duration: 90 }), withSpring(1, spring.snap));
+    if (!quiet) at.value = withSequence(withTiming(1.14, { duration: 110 }), withSpring(1, spring.snap));
   }, [at, mark, quiet]);
   const moving = useAnimatedStyle(() => ({ transform: [{ scale: at.value }] }));
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
@@ -133,7 +133,7 @@ export function useCount(value: number, seen = true) {
  * One chart column. The bar stretches up from its base and its number rides on top.
  * `rest` draws a second portion (for example snacks) at the bottom of the same bar.
  */
-export function Bar({ height, label, index = 0, seen, width = 32, tint = color.plan, rest = 0, restTint = color.peach }: {
+export function Bar({ height, label, index = 0, seen, width = 32, tint = color.plan, rest = 0, restTint = color.done }: {
   height: number; label?: ReactNode; index?: number; seen: boolean; width?: number; tint?: string; rest?: number; restTint?: string;
 }) {
   const quiet = useReduceMotion();
@@ -151,7 +151,7 @@ export function Bar({ height, label, index = 0, seen, width = 32, tint = color.p
   </View>;
 }
 
-/** A track that fills like a band being pulled across, 0 to 1. */
+/** A track that fills from its start, 0 to 1. */
 export function Fill({ value, seen = true, index = 0, style, children }: {
   value: number; seen?: boolean; index?: number; style?: StyleProp<ViewStyle>; children?: ReactNode;
 }) {
@@ -163,36 +163,4 @@ export function Fill({ value, seen = true, index = 0, style, children }: {
   }, [at, index, quiet, seen, value]);
   const wide = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, at.value)) * 100}%` }));
   return <Animated.View style={[style, wide]}>{children}</Animated.View>;
-}
-
-const tints = [color.done, color.blue, color.plan];
-function Shard({ index, total, reach, at }: { index: number; total: number; reach: number; at: { value: number } }) {
-  const angle = (index / total) * Math.PI * 2 + (index % 3) * 0.21;
-  const far = reach * (0.62 + ((index * 37) % 40) / 100);
-  const size = 7 + (index % 3) * 3;
-  const moving = useAnimatedStyle(() => ({
-    opacity: interpolate(at.value, [0, 0.05, 0.6, 1], [0, 1, 1, 0]),
-    transform: [
-      { translateX: Math.cos(angle) * far * (1 - (1 - at.value) ** 3) },
-      { translateY: Math.sin(angle) * far * (1 - (1 - at.value) ** 3) + at.value * at.value * reach * 0.55 },
-      { rotate: `${at.value * (index % 2 ? 40 : -40)}deg` }, { skewX: '-20deg' },
-    ],
-  }));
-  return <Animated.View style={[kit.shard, { width: size, height: size * 2.2, backgroundColor: tints[index % tints.length] }, moving]} />;
-}
-/** A handful of Form's slanted marks fly out when `mark` changes to a truthy value. Decoration only; absent under reduced motion. */
-export function Burst({ mark, count = 14, reach = 110, style }: { mark: string | number | null | undefined; count?: number; reach?: number; style?: StyleProp<ViewStyle> }) {
-  const quiet = useReduceMotion();
-  const at = useSharedValue(1);
-  const last = useRef<typeof mark>(undefined);
-  useEffect(() => {
-    if (quiet || !mark || last.current === mark) { last.current = mark; return; }
-    last.current = mark;
-    at.value = 0;
-    at.value = withTiming(1, { duration: pull.burst });
-  }, [at, mark, quiet]);
-  if (quiet) return null;
-  return <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[kit.burst, style]}>
-    {Array.from({ length: count }, (_, i) => <Shard key={i} index={i} total={count} reach={reach} at={at} />)}
-  </View>;
 }

@@ -25,7 +25,7 @@ function Lane({ j, exercise, share, index, open, toggle, starred }: {
   const unit = j.data.prefs.unit;
   const { move, story, lifted, reps, times, best } = exercise;
   const total = lifted ? `${weightText(lifted)} ${unit}` : count(reps, 'rep');
-  return <Arrive index={index} from={index % 2 ? 'left' : 'right'}>
+  return <Arrive index={index} from="below">
     <View ref={ref}>
       <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}${starred ? ', favorite' : ''}, ${total} in all, done ${count(times, 'time')}${best ? ', best set ' + said(best) : ''}. ${story.line}`}
         accessibilityState={{ expanded: open }} aria-expanded={open} onPress={toggle} style={p.lane}>

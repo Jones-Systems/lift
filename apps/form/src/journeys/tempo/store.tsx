@@ -3,13 +3,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Movement } from '../athlete/contract';
 import { civil, monday, shift } from '../dates';
 import type { Journey } from '../model';
-import type { JourneyPort, Move, Unit } from '../port';
+import type { Draft, JourneyPort, Move, Unit } from '../port';
 import { shownLoad } from '../weight';
 import { displayNumber } from '../wheel/model';
+import { calmReminders, needsWeight, pace, snackMenu, type Reminders } from './SnackModel';
+export { snackMenu } from './SnackModel';
 
 export type SetTarget = { reps: number; kg: number | null };
-/** A short burst of movement outside a workout. */
-export type Snack = { id: string; day: string; minutes: number; name: string; movement: Movement };
+/** One set inside a snack. Reps are empty when the person followed the time; weight is empty for bodyweight. */
+export type SnackSet = { movement: Movement; number: number; reps: number | null; kg: number | null; seconds: number | null };
+/** A short burst of movement outside a workout. Snacks saved before sets existed have none. */
+export type Snack = { id: string; day: string; minutes: number; name: string; movement: Movement; sets?: SnackSet[] };
+/** A snack that counts toward the workout planned on `day`. `session` is the workout its sets were written into, once. */
+export type Credit = { day: string; session?: string };
 export type Message = { id: string; from: 'you' | 'coach'; text: string; actions?: CoachAction[] };
 export type CoachAction = 'swap' | 'lighter' | 'shorter' | 'move-day' | 'rest-day' | 'guide' | 'resume' | 'progress';
 export type Topic = 'unwell' | 'not-working' | null;
@@ -21,21 +27,25 @@ type Extras = {
   favourites: string[];
   /** How Progress was last left: period, measure and hidden exercises. */
   views: Record<string, unknown>;
+  /** Snacks that count toward a workout, by snack id. */
+  credits: Record<string, Credit>;
+  /** Snack sets still being written into a workout that has just opened. */
+  owed: { session: string; rows: Draft[] } | null;
+  reminders: Reminders;
 };
 type Store = Extras & {
   setTargets(move: Move, targets: SetTarget[]): void;
-  addSnack(snack: Omit<Snack, 'id'>): void; removeSnack(id: string): void;
+  /** Returns the new snack's id. Removing a snack also takes back what it counted toward. */
+  addSnack(snack: Omit<Snack, 'id'>): string; changeSnack(id: string, patch: Partial<Omit<Snack, 'id'>>): void; removeSnack(id: string): void;
+  /** Counts a snack toward one day's workout, or stops counting it. A credit already in a workout stays there. */
+  credit(snack: string, day: string | null): void;
+  /** Hands these snacks to a workout once; `rows` are the sets it still has to write. */
+  spend(snacks: string[], session: string, rows: Draft[]): void; paid(): void;
+  remind(patch: Partial<Reminders>): void;
   setFeel(session: string, feel: string): void; cheer(member: string): void;
   say(...messages: Omit<Message, 'id'>[]): void; clear(): void;
   star(id: string): void; orderFavourites(ids: string[]): void; setView(name: string, value: unknown): void;
 };
-
-export const snackMenu: { name: string; movement: Movement; minutes: number; line: string }[] = [
-  { name: 'Calf raises', movement: 'calf-raise', minutes: 2, line: 'Rise onto your toes, lower slowly. Hold a counter if you like.' },
-  { name: 'Wall push-ups', movement: 'wall-push-up', minutes: 3, line: 'Hands on the wall, a few easy presses.' },
-  { name: 'Chair stands', movement: 'bodyweight-squat', minutes: 2, line: 'Sit down and stand up, at your own pace.' },
-  { name: 'Floor bridges', movement: 'glute-bridge', minutes: 4, line: 'Lie on your back, lift your hips, breathe out.' },
-];
 
 function sampleSnacks(today: string): Snack[] {
   const base = monday(today);
@@ -53,16 +63,22 @@ const sampleFeel = ['right', '', 'hard', 'right', 'easy', '', 'rough', 'right', 
 const feltBefore = (data: JourneyPort, today: string) => Object.fromEntries(data.history
   .filter(session => session.startedAt.slice(0, 10) < today)
   .map((session, i) => [session.id, sampleFeel[i % sampleFeel.length]]).filter(([, feel]) => feel)) as Record<string, string>;
-const blank: Extras = { targets: {}, snacks: [], feel: {}, cheers: {}, chat: [], favourites: [], views: {} };
+const blank: Extras = { targets: {}, snacks: [], feel: {}, cheers: {}, chat: [], favourites: [], views: {},
+  credits: {}, owed: null, reminders: calmReminders };
 /** Only the sample week carries a name, and only it gets example snacks and an example crew. */
 export const isWeekSample = (data: JourneyPort) => !!data.sample && !!data.name;
 const Context = createContext<Store | null>(null);
 
-export function ExtrasProvider({ data, memory, children }: { data: JourneyPort; memory: boolean; children: ReactNode }) {
+/** A finished snack for a review page that opens straight on the end of one. */
+export const exampleSnack = 'snack-example';
+const finished = (day: string): Snack => ({ id: exampleSnack, day, minutes: 5, name: snackMenu[1].name, movement: snackMenu[1].movement,
+  sets: snackMenu[1].moves.flatMap(movement => [1, 2, 3].map(number => ({ movement, number, reps: null, kg: needsWeight(movement) ? 4.5359237 : null, seconds: pace.work }))) });
+
+export function ExtrasProvider({ data, memory, ended, children }: { data: JourneyPort; memory: boolean; /** Starts with one snack done today. */ ended?: boolean; children: ReactNode }) {
   const week = isWeekSample(data);
   const key = data.sample ? 'form.tempo.extras.1.' + (week ? 'week' : 'fresh') : null;
   const today = data.schedule?.value?.today ?? civil();
-  const start = (): Extras => ({ ...blank, snacks: week ? sampleSnacks(today) : [], feel: week ? feltBefore(data, today) : {} });
+  const start = (): Extras => ({ ...blank, snacks: [...week ? sampleSnacks(today) : [], ...ended ? [finished(today)] : []], feel: week ? feltBefore(data, today) : {} });
   const [value, setValue] = useState<Extras>(start);
   const latest = useRef(value);
   useEffect(() => {
@@ -85,8 +101,24 @@ export function ExtrasProvider({ data, memory, children }: { data: JourneyPort; 
     const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     return { ...value,
       setTargets: (move, targets) => put({ targets: { ...latest.current.targets, [slot(move)]: targets } }),
-      addSnack: snack => put({ snacks: [...latest.current.snacks, { ...snack, id: 'snack-' + id() }] }),
-      removeSnack: gone => put({ snacks: latest.current.snacks.filter(row => row.id !== gone) }),
+      addSnack: snack => {
+        const made = { ...snack, id: 'snack-' + id() };
+        put({ snacks: [...latest.current.snacks, made] });
+        return made.id;
+      },
+      changeSnack: (changed, patch) => put({ snacks: latest.current.snacks.map(row => row.id === changed ? { ...row, ...patch } : row) }),
+      removeSnack: gone => {
+        const { [gone]: _credit, ...credits } = latest.current.credits;
+        put({ snacks: latest.current.snacks.filter(row => row.id !== gone), credits });
+      },
+      credit: (snack, day) => {
+        const { [snack]: now, ...credits } = latest.current.credits;
+        if (!now?.session) put({ credits: day ? { ...credits, [snack]: { day } } : credits });
+      },
+      spend: (snacks, session, rows) => put({ owed: rows.length ? { session, rows } : null, credits: { ...latest.current.credits,
+        ...Object.fromEntries(snacks.map(snack => [snack, { ...latest.current.credits[snack], session }])) } }),
+      paid: () => put({ owed: null }),
+      remind: patch => put({ reminders: { ...latest.current.reminders, ...patch } }),
       setFeel: (session, feel) => put({ feel: { ...latest.current.feel, [session]: feel } }),
       cheer: member => put({ cheers: { ...latest.current.cheers, [member]: (latest.current.cheers[member] ?? 0) + 1 } }),
       say: (...messages) => put({ chat: [...latest.current.chat, ...messages.map(row => ({ ...row, id: id() }))].slice(-40) }),

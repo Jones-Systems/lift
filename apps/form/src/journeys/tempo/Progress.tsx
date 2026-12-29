@@ -4,7 +4,7 @@ import type { Journey } from '../model';
 import type { Session } from '../port';
 import { count } from '../progress/records';
 import { Body } from './Body';
-import { Slant } from './ChartBars';
+import { Bar } from './ChartBars';
 import { Icon } from './Icon';
 import { Squeeze, useSeen } from './motion';
 import { chart, inks, p, waiting } from './progress.tokens';
@@ -22,13 +22,13 @@ import { Action, Page, T } from './ui';
 function Waiting({ j }: { j: Journey }) {
   const ref = useRef<View>(null);
   const seen = useSeen(ref);
-  return <Field tint="deep">
+  return <Field>
     <View ref={ref} style={p.empty} aria-hidden>
-      {waiting.map((height, i) => <Slant key={height} height={height} index={i} seen={seen} width={chart.slimBar}
+      {waiting.map((height, i) => <Bar key={height} height={height} index={i} seen={seen} width={chart.slimBar}
         tint={i === waiting.length - 1 ? inks.field.main : inks.field.base} />)}
     </View>
-    <T kind="title" style={p.white}>Your first bar goes here.</T>
-    <T style={p.ice}>Finish a workout, long or short, and watch this fill up.</T>
+    <T kind="title" style={p.white}>Your first workout goes here.</T>
+    <T style={p.ice}>Finish a workout, long or short, and it shows up on this chart.</T>
     <Action kind="lime" label="See today’s plan" style={s.top16} onPress={() => j.select('today')} />
   </Field>;
 }

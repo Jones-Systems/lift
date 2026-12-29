@@ -5,7 +5,6 @@ import type { Setup } from '../port';
 import { count } from '../progress/records';
 import { aims } from '../sample/routine';
 import { reasonFor } from '../shared/reasons';
-import { Bands } from './Bands';
 import { Icon } from './Icon';
 import { shownLoad } from '../weight';
 import { Squeeze } from './motion';
@@ -74,7 +73,6 @@ function Schedule({ j }: { j: Journey }) {
       <T testID="heading" accessibilityRole="header" kind="page">{first ? 'Glad you’re here.' : 'What fits your week?'}</T>
       <T style={s.muted}>{first ? setup.minutes === 5 ? 'Short on time? Your next block starts with the exercises you’ve done least this week.' : 'Even a few minutes is a good place to start.' : 'Choose the days and time that work for you.'}</T>
     </View>
-    <View style={[t.hero, (large || height < shortScreen) && look.artShort]} testID="bands"><Bands days={days.length} quiet={j.quiet} /></View>
     <View testID="preview" style={t.schedule} accessibilityLiveRegion="polite">
       <T kind="sub" style={s.centered}>{days.length ? `${preview.name} on ${dayList(days)}` : 'Pick your first day'}</T>
       <T kind="detail" style={[s.centered, s.muted]}>{count(preview.moves.length, 'exercise')} per workout · {setup.minutes * days.length} min a week</T>

@@ -1,20 +1,27 @@
 import React from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
-import { Athlete } from '../athlete/Athlete';
+import { Image, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { Movement } from '../athlete/contract';
 import { useReduceMotion } from '../../features/shared/motionProvider';
+import { Live } from './body/Live';
+import { shown } from './body/shown';
+import { pictures } from './pictures';
 import { kit } from './tokens';
 
+/** Whether the 3D person can show this movement. Where not, a page uses the written steps alone. */
+export const hasFigure = (movement?: Movement | null): movement is Movement => !!movement && shown.includes(movement);
+
 /**
- * The moving figure. Drag sideways (or use the arrow keys) to turn it; it settles like a band and stays
- * where you leave it. Vertical drags still scroll the page. Reduced motion shows one still pose (`phase`).
+ * The 3D person showing one movement. Drag sideways (or use the arrow keys) to turn them; they stay where you leave them,
+ * and dragging up or down still scrolls the page. `phase` holds one moment (0.5 is the far end of the rep), `breathe` lets
+ * them stand at ease. Reduced motion shows one still pose.
  */
-export function Figure({ movement, name, playing = true, phase, turn = true, enter = turn, style }: {
-  movement: Movement; name: string; playing?: boolean; phase?: number; turn?: boolean; enter?: boolean; style?: StyleProp<ViewStyle>;
+export function Figure({ movement, name, playing = true, phase, breathe = false, turn = true, enter = turn, style }: {
+  movement: Movement; name: string; playing?: boolean; phase?: number; breathe?: boolean; turn?: boolean; enter?: boolean; style?: StyleProp<ViewStyle>;
 }) {
   const quiet = useReduceMotion();
+  if (!hasFigure(movement)) return null;
   return <View style={[kit.figure, style]}>
-    <Athlete movement={movement} variant="tempo" playing={playing && !quiet} phase={phase ?? (quiet ? 0.5 : undefined)}
-      turnable={turn} enter={enter} label={turn ? name + ' figure. Drag sideways to turn it.' : name + ' demonstration'} />
+    <Live movement={movement} name={name} playing={playing} phase={phase ?? (quiet && !breathe ? 0.5 : undefined)} breathe={breathe} turnable={turn} enter={enter} calm={quiet}
+      still={<Image source={pictures[movement]} resizeMode="contain" accessible={false} style={kit.figureStill} />} />
   </View>;
 }

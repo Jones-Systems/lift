@@ -80,7 +80,7 @@ export function HistoryEntry({ row, unit, named, most, bests, open, toggle, feel
       </View>
       <Pop mark={open}><Icon name={open ? 'up' : 'down'} size={20} /></Pop>
     </Squeeze>
-    {welcome && <Arrive from="below" style={p.welcome}><Icon name="check" size={18} /><T kind="label" style={s.shrink}>Saved to your history. Nicely done.</T></Arrive>}
+    {welcome && <Arrive from="below" style={p.welcome}><Icon name="check" size={18} /><T kind="label" style={s.shrink}>Saved to your history</T></Arrive>}
     {open && <View style={p.unfolded}>
       <T kind="detail" style={s.muted}>{`${name} · ${sets}`}</T>
       <EverySet row={row} unit={unit} bests={bests} />
@@ -92,9 +92,9 @@ export function HistoryEntry({ row, unit, named, most, bests, open, toggle, feel
 export function SnackEntry({ snack }: { snack: Snack }) {
   return <View style={p.snackRow} accessible accessibilityLabel={`Exercise snack, ${snack.name}, ${dayText(snack.day)}, ${count(snack.minutes, 'minute')}`}>
     <View style={p.snackDay}>
-      <View style={p.snackMark} />
       <T kind="caption" style={s.muted}>{dayText(snack.day, { weekday: 'short' }) + ' ' + Number(snack.day.slice(-2))}</T>
     </View>
+    <View style={p.snackMark} />
     <T kind="detail" style={p.entryText}>{snack.name}<T kind="detail" style={s.muted}>{` · ${snack.minutes} min`}</T></T>
   </View>;
 }

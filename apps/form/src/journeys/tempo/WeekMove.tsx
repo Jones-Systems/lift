@@ -1,54 +1,34 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Image, View } from 'react-native';
-import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import Svg from 'react-native-svg';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import type { ScheduleConflictChoice, ScheduleTime } from '../../api/domain';
-import { useReduceMotion } from '../../features/shared/motionProvider';
-import type { Movement } from '../athlete/contract';
 import { atOf, civil, dayText, makeWeek, minuteOf, monday, shift, timeText } from '../dates';
 import type { Day, Journey } from '../model';
 import type { Calendar } from '../port';
-import { portraits } from '../portraits';
 import { count } from '../progress/records';
 import { Icon, type SymbolName } from './Icon';
 import { Arrive, Pull, Squeeze } from './motion';
-import { color, s, spring } from './tokens';
+import { color, s } from './tokens';
 import { weekKit as k, weekMove as m } from './today.tokens';
-import { chosenState, Strand } from './todayBand';
+import { chosenState } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, T } from './ui';
-import { dayNumber, useColumns, WeekBand, weekTitle, WeekTurner } from './WeekBand';
+import { dayNumber, WeekLine, weekTitle, WeekTurner } from './WeekBand';
 
 const horizon = 28;
 
-/** The workout hangs from its old day on a strand, and swings over to the new one. The further it is pulled, the thinner it gets. */
-function Tether({ from, to, movement }: { from: number; to: number; movement?: Movement }) {
-  const quiet = useReduceMotion();
-  const { width } = useColumns();
-  const x = useSharedValue(quiet ? to : from), down = useSharedValue(quiet ? 1 : 0.4);
-  const hanging = useRef(false);
-  useEffect(() => {
-    if (quiet) { x.value = to; down.value = 1; return; }
-    // It is seen on its old day first. After that it follows each choice at once.
-    const wait = hanging.current ? 0 : m.wait;
-    hanging.current = true;
-    x.value = withDelay(wait, withSpring(to, spring.settle));
-    down.value = withDelay(wait, withSpring(1, spring.stretch));
-  }, [down, quiet, to, x]);
-  const middle = m.lane - m.bead / 2 + 22;
-  const strand = useAnimatedProps(() => {
-    const end = middle * down.value, away = Math.abs(x.value - from);
-    return { d: `M${from} ${m.start}C${from} ${end + m.sag} ${((from + x.value) / 2).toFixed(1)} ${(end + m.sag).toFixed(1)} ${x.value.toFixed(1)} ${end.toFixed(1)}`,
-      strokeWidth: Math.max(m.thin, m.thick - away / m.thinning) };
-  }, [from, middle]);
-  const hung = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: middle * (down.value - 1) }] }), [middle]);
-  return <View pointerEvents="none" style={k.lane} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-    <Svg width={width} height={m.lane + m.sag} style={{ position: 'absolute' }}>
-      <Strand animatedProps={strand} stroke={color.done} strokeLinecap="round" fill="none" />
-    </Svg>
-    <Animated.View style={[k.hung, hung]}>
-      {movement ? <Image accessible={false} source={portraits[movement]} resizeMode="contain" style={k.hungPicture} /> : <Icon name="bell" size={24} />}
-    </Animated.View>
+/** Where the workout is now and where it goes, in the same words as the week above. */
+function Route({ from, to }: { from: string; to: string }) {
+  const parts = { weekday: 'short', month: 'short', day: 'numeric' } as const;
+  return <View style={k.route} accessible accessibilityLiveRegion="polite" accessibilityLabel={`From ${dayText(from)} to ${dayText(to)}`}>
+    <View>
+      <T kind="small" style={s.muted}>From</T>
+      <T kind="value" style={s.muted}>{dayText(from, parts)}</T>
+    </View>
+    <Icon name="next" size={24} tint={color.muted} />
+    <Arrive key={to} from="left">
+      <T kind="small" style={s.muted}>To</T>
+      <T kind="value">{dayText(to, parts)}</T>
+    </Arrive>
   </View>;
 }
 
@@ -109,10 +89,17 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const [time, setTime] = useState<ScheduleTime>(() => schedule?.days.find(row => row.date === from)?.time ?? { kind: 'any' });
   const [submitted, sent] = useState<{ date: string; time: ScheduleTime }>();
   const [turned, turning] = useState(0);
-  const { at, width } = useColumns();
+  // The selection is seen on the old day first, then travels to the new one.
+  const [left, leave] = useState(j.quiet);
+  useEffect(() => {
+    if (left) return;
+    const timer = setTimeout(() => leave(true), m.wait);
+    return () => clearTimeout(timer);
+  }, [left]);
   const week = makeWeek(data, dest);
   const first = week.days[0].iso, anchor = monday(today);
-  const held = week.days.findIndex(day => day.iso === dest);
+  const old = week.days.findIndex(day => day.iso === from);
+  const held = !left && old >= 0 ? old : week.days.findIndex(day => day.iso === dest);
   const row = schedule?.days.find(item => item.date === dest);
   const occupied = row?.status === 'planned', shifting = occupied && choice === 'shift';
   const following = schedule?.days.filter(item => item.status === 'planned' && item.date >= dest && item.date !== from).slice(0, 2) ?? [];
@@ -134,7 +121,6 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
   };
   const blocked = calendar.busy || dest === from || dest < today || row?.status === 'done' || occupied && !choice;
   const reason = calendar.busy || !blocked ? undefined : occupied ? 'Choose what happens to the workout already there.' : 'Choose a day from today on.';
-  const start = from < first ? -m.edge : from > shift(first, 6) ? width + m.edge : at(week.days.findIndex(day => day.iso === from));
   return <Page id="tempo-reschedule" flush footer={<>
     <Action label={calendar.busy ? 'Moving…' : shifting ? 'Move and shift future workouts' : 'Move workout'} reason={reason} onPress={() => {
       if (blocked) return;
@@ -149,21 +135,17 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
     </View>
     <WeekTurner title={weekTitle(first, today)} label={week.label} earlier={first > anchor} later={first < shift(anchor, horizon)} turn={turn} />
     <Pull key={first} direction={turned}>
-      <WeekBand endless days={week.days} today={today} held={held} select={index => pick(week.days[index].iso)} blocked={closed} origin={from} />
+      <WeekLine days={week.days} today={today} held={held} select={index => pick(week.days[index].iso)} blocked={closed} origin={from} />
     </Pull>
-    <Tether key={start} from={start} to={at(held)} movement={data.plan?.moves[0]?.movement ?? undefined} />
     <View style={k.body}>
-      <View style={[k.panel, k.panelUnder, k.plan]}>
-        <T kind="value" accessibilityLiveRegion="polite" style={s.top8}>{dayText(dest, { weekday: 'long', month: 'short', day: 'numeric' })}</T>
-        {occupied && <View style={k.options}>
-          <T>{row.planName} is already planned here.</T>
-          <Option label="Swap the two days" detail={`${dayNumber(from)} and ${dayNumber(dest)} trade places.`} on={choice === 'swap'} onPress={() => choose('swap')} />
-          <Option label="Shift this and all later workouts" detail={following.map(item => `${dayNumber(item.date)} to ${dayNumber(shift(item.date, 1))}`).join(', ') + ', and so on.'} on={choice === 'shift'} onPress={() => choose('shift')} />
-        </View>}
-        {!occupied && <T>{moving} moves here from {dayText(from, { weekday: 'long' })}.</T>}
-      </View>
+      <Route from={from} to={dest} />
+      {occupied ? <View style={k.options}>
+        <T>{row.planName} is already planned on that day.</T>
+        <Option label="Swap the two days" detail={`${dayNumber(from)} and ${dayNumber(dest)} trade places.`} on={choice === 'swap'} onPress={() => choose('swap')} />
+        <Option label="Shift this and all later workouts" detail={following.map(item => `${dayNumber(item.date)} to ${dayNumber(shift(item.date, 1))}`).join(', ') + ', and so on.'} on={choice === 'shift'} onPress={() => choose('shift')} />
+      </View> : <T style={s.top8}>{moving} moves to {dayText(dest, { weekday: 'long' })}. Your other days stay as they are.</T>}
       {calendar.times && <TimeOfDay time={time} setTime={setTime} />}
-      {kept > 0 && <View style={k.kept}><Icon name="check" size={20} tint={color.limeInk} />
+      {kept > 0 && <View style={k.kept}><Icon name="check" size={20} tint={color.action} />
         <T style={s.shrink}>Your {count(kept, 'logged set')} {kept === 1 ? 'stays' : 'stay'} saved. Resume from Today whenever you’re ready.</T></View>}
     </View>
   </Page>;

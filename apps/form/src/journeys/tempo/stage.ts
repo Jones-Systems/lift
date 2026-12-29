@@ -5,7 +5,13 @@ import type { Topic } from './store';
 /** Tempo-wide requests. Nothing here starts a workout by itself: `start` opens the confirmation. */
 export type StageApi = {
   opening?: PreviewScreen; temporary: boolean;
-  start(): void; snack(): void;
+  start(): void;
+  /** Opens the choice of five-minute snacks. */
+  snack(): void;
+  /** Starts one snack at once, by its id. */
+  play(snack: string): void;
+  /** How a reminder is set up, and what one looks like. */
+  reminders(): void; notice(): void;
   /** Opens Coach, with help for a paused workout when a topic is given. */
   coach(topic?: Topic): void; topic: Topic; clearTopic(): void;
   /** Opens History with one workout already unfolded. */

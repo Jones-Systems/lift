@@ -40,7 +40,7 @@ export function ChartLine({ label, points, layers, dots, low, high, inks, seen, 
     if (quiet) at.value = 1;
     else if (seen) at.value = withDelay(chart.step, withSpring(1, spring.stretch));
   }, [at, quiet, seen]);
-  const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }, { skewX: `${(1 - at.value) * chart.recoil}deg` }] }));
+  const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }] }));
   const last = points.length - 1, inset = chart.halo;
   const spot = (value: number, i: number): Spot => ({
     x: last ? inset + (width - inset * 2) * i / last : width / 2,

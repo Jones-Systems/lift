@@ -5,10 +5,9 @@ import { useReduceMotion } from '../../features/shared/motionProvider';
 import { dayText } from '../dates';
 import type { Journey } from '../model';
 import type { Routine } from '../port';
-import { Bands } from './Bands';
-import { coachMotion, coachStyle as c, ideaTints } from './coach.tokens';
+import { coachMotion, coachStyle as c } from './coach.tokens';
 import { asksToStop } from './CoachSafety';
-import { Beats, Bow, Fling, Lean, Offer, PluckedBand, Release } from './CoachMotion';
+import { Beats, Fling, Offer, Release } from './CoachMotion';
 import { Icon, type SymbolName } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { Toss } from './PlanMotion';
@@ -54,7 +53,7 @@ function useButtons(j: Journey, made: (undo: () => void) => void) {
 
 function Said({ message, fresh, buttons, place }: { message: Message; fresh: boolean; buttons: Button[]; place?: React.Ref<View> }) {
   if (message.from === 'you') return <Fling fresh={fresh} style={c.you}>
-    <Lean style={[c.back, c.youBack]} />
+    <View style={[c.back, c.youBack]} />
     <View style={c.words} accessible accessibilityLabel={'You said, ' + message.text}><T style={s.white}>{message.text}</T></View>
   </Fling>;
   return <View ref={place} collapsable={false}>
@@ -67,18 +66,12 @@ function Said({ message, fresh, buttons, place }: { message: Message; fresh: boo
   </View>;
 }
 
-function Ideas({ ideas, ask, deep }: { ideas: string[]; ask(text: string): void; deep: boolean }) {
-  const rows = deep ? [ideas.filter((_, i) => i % 2 === 0), ideas.filter((_, i) => i % 2)] : [ideas];
+function Ideas({ ideas, ask }: { ideas: string[]; ask(text: string): void }) {
   return <ScrollView horizontal style={s.fit} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" testID="ideas"
-    contentContainerStyle={[c.ideas, deep && c.ideasDeep]} accessibilityLabel="Ideas to ask">
-    {rows.map((row, r) => <View key={r} style={[c.ideaRow, r > 0 && c.ideaShift]}>
-      {row.map((idea, i) => <Toss key={idea} index={i + r}>
-        <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={c.idea}>
-          <View style={[c.ideaBack, { backgroundColor: ideaTints[(i + r * 2) % ideaTints.length] }]} />
-          <T kind="label">{idea}</T>
-        </Squeeze>
-      </Toss>)}
-    </View>)}
+    contentContainerStyle={c.ideas} accessibilityLabel="Ideas to ask">
+    {ideas.map((idea, i) => <Toss key={idea} index={i}>
+      <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={c.idea}><T kind="label">{idea}</T></Squeeze>
+    </Toss>)}
   </ScrollView>;
 }
 
@@ -101,14 +94,14 @@ function Write({ send }: { send(text: string): void }) {
   </View>;
 }
 
-/** The bands keep whatever room the conversation leaves, and bow out when it needs it all. */
-function Art({ j }: { j: Journey }) {
-  const [room, measure] = useState(0);
-  const fits = room > coachMotion.artRoom;
-  const [size, keep] = useState(0);
-  useEffect(() => { if (fits) keep(room); }, [fits, room]);
-  return <View style={c.art} onLayout={event => measure(event.nativeEvent.layout.height)}>
-    {(fits || size > 0) && <Bow gone={!fits} size={fits ? undefined : size} done={() => keep(0)}><Bands days={Math.max(1, j.week.target)} quiet={j.quiet} /></Bow>}
+/** What people often ask, as plain rows to tap. */
+function Openers({ ideas, ask }: { ideas: string[]; ask(text: string): void }) {
+  return <View style={c.openers} testID="openers">
+    {ideas.map((idea, i) => <Arrive key={idea} index={i}>
+      <Squeeze accessibilityRole="button" accessibilityLabel={idea} onPress={() => ask(idea)} style={[c.opener, i > 0 && c.openerLine]}>
+        <T kind="label" style={s.fill}>{idea}</T><Icon name="next" size={18} tint={color.muted} />
+      </Squeeze>
+    </Arrive>)}
   </View>;
 }
 
@@ -186,8 +179,7 @@ export function CoachPage({ j }: { j: Journey }) {
 
   return <KeyboardAvoidingView style={c.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <Page id="tempo-coach" tab={!active} scrollRef={scroll} footer={<View ref={dock} collapsable={false} style={c.dock}>
-      <PluckedBand mark={last?.id} waiting={waiting} />
-      <Ideas key={ideas[0]} ideas={ideas} ask={ask} deep={empty} />
+      {!empty && <Ideas key={ideas[0]} ideas={ideas} ask={ask} />}
       <Write send={ask} />
       {active ? <Action kind="lime" icon="back" label="Back to workout" onPress={() => j.go('workout')} style={c.return} /> : <View style={c.dockEnd} />}
     </View>}>
@@ -198,12 +190,12 @@ export function CoachPage({ j }: { j: Journey }) {
         </View>
         <T kind="small" style={s.muted}>A sample coach, on this device only</T>
         <Hello j={j} big={empty} plan={paused?.routine ?? plan} />
-        <Art j={j} />
+        {empty && <Openers ideas={ideas} ask={ask} />}
         {!empty && <View style={c.thread}>
           {chat.map(message => <Said key={message.id} message={message} fresh={!opened.current.has(message.id)} place={message === last ? reply : undefined}
             buttons={message === last && !waiting ? [...buttons(message), ...put] : []} />)}
           {waiting && <View style={c.coach} accessible accessibilityLiveRegion="polite" accessibilityLabel="Coach is writing">
-            <Lean style={[c.back, c.coachBack]} />
+            <View style={[c.back, c.coachBack]} />
             <View style={c.thinking}><Beats /></View>
           </View>}
         </View>}

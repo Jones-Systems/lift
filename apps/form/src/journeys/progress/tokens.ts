@@ -24,11 +24,11 @@ export const art = {
 const colors = {
   harbor: { canvas: '#FFFEFA', ink: '#123D35', muted: '#49665E', action: '#075A47', rule: '#D9E3DD',
     tint: '#E6F2ED', soft: '#F5F6EF', accent: '#FFAB69', glow: '#FFE7C9', line: '#075A47', area: '#659082' },
-  tempo: { canvas: '#FFFEFA', ink: '#153B34', muted: '#4A655D', action: '#0B6957', rule: '#D6E2DB',
-    tint: '#E3F0EA', soft: '#EDF4EE', accent: '#FFC75F', glow: '#E3F0EA', line: '#0F7D66', area: '#8FC7B4' },
+  tempo: { canvas: '#F1F0EA', ink: '#1C2B2A', muted: '#4D5E5A', action: '#1D5650', rule: '#CFD6CE',
+    tint: '#DAE4DE', soft: '#E6E9E2', accent: '#E3B062', glow: '#DAE4DE', line: '#2F6A64', area: '#8CB0A7' },
 };
 const serif = Platform.OS === 'android' ? 'serif' : 'Georgia';
-const casual = 'Bricolage700';
+const grotesk = 'SchibstedGrotesk_700Bold';
 const font = (fontFamily: string, fontSize: number, lineHeight: number, letterSpacing: number) =>
   ({ fontFamily, fontSize, lineHeight, letterSpacing });
 
@@ -36,10 +36,10 @@ function theme(variant: Direction, large: boolean) {
   const c = colors[variant];
   const harbor = variant === 'harbor';
   const edge = harbor ? 24 : 22;
-  const display = harbor ? serif : casual;
-  const regular = 'AtkinsonNext400';
-  const strong = 'AtkinsonNext700';
-  const label = 'AtkinsonNext600';
+  const display = harbor ? serif : grotesk;
+  const regular = harbor ? 'AtkinsonNext400' : 'SchibstedGrotesk_400Regular';
+  const strong = harbor ? 'AtkinsonNext700' : 'SchibstedGrotesk_700Bold';
+  const label = harbor ? 'AtkinsonNext600' : 'SchibstedGrotesk_600SemiBold';
   const styles = StyleSheet.create({
     page: { flex: 1, backgroundColor: c.canvas },
     content: { alignSelf: 'center', width: '100%', maxWidth: 600, paddingHorizontal: edge,

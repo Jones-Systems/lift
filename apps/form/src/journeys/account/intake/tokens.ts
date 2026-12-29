@@ -15,7 +15,7 @@ export const palettes = {
     ...palette('harbor'), edge: '#70867E', distant: '#9EC6B3', near: '#659082', sea: '#D4E9E2',
   },
   tempo: {
-    ...palette('tempo'), edge: '#6F867D', near: '#0F7D66', sea: '#D5ECEA',
+    ...palette('tempo'), edge: '#6F867D', near: '#2F6A64', sea: '#DAE4DE',
   },
 };
 export const white = shared.harbor.white;

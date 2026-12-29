@@ -4,15 +4,15 @@ import { civil, dayText } from '../dates';
 import type { Journey } from '../model';
 import type { JourneyPort } from '../port';
 import { count, duration, recap, setText, weightText, type Workout } from '../progress/records';
-import { Celebrate, CelebrateRibbon } from './Celebrate';
+import { Celebrate, CelebrateLine } from './Celebrate';
 import { CelebrateCrew } from './CelebrateCrew';
 import { CelebrateFeel } from './CelebrateFeel';
-import { CelebrateWeek } from './CelebrateWeek';
+import { CelebrateNext, CelebrateWeek } from './CelebrateWeek';
+import { OnDeep, OnLight } from './Ground';
 import { EverySet } from './HistoryEntry';
 import { Icon } from './Icon';
-import { Pop, Squeeze, useCount } from './motion';
+import { Arrive, Pop, Squeeze, useCount } from './motion';
 import { bigNumber } from './progress.tokens';
-import { BestMarks, Field } from './ProgressParts';
 import { r, show } from './receipt.tokens';
 import { useStage } from './stage';
 import { bestsBySession, minutesOf, useRows } from './stats';
@@ -26,44 +26,38 @@ function Lifted({ value, unit }: { value: number; unit: string }) {
   const shown = useCount(value);
   const text = weightText(value);
   return <View testID="recap-lifted" accessible accessibilityLabel={`${text} ${unit}`} style={r.lifted}>
-    <T kind="giant" style={[r.white, bigNumber(text, width - 64, scale)]}>{shown === value ? text : weightText(Math.round(shown))}</T>
-    <T kind="label" style={r.ice}>{unit}</T>
+    <T kind="giant" style={[s.tabular, bigNumber(text, width - 64, scale)]}>{shown === value ? text : weightText(Math.round(shown))}</T>
+    <T kind="sub">{unit}</T>
   </View>;
 }
 
-/** The first screen after finishing: what was done lands on the band, over the total and anything worth being proud of. */
+/** The first screen after finishing: the light comes up once, the total arrives, and the week shows this one done. */
 function Celebration({ j, receipt }: { j: Journey; receipt: Finished }) {
   const { row, unit, records, top, first } = recap(j.data, receipt);
   const { rows } = useRows(j);
   const { height } = useWindowDimensions();
-  const { large } = useLayout();
   const earlier = rows.filter(item => item.session.id !== receipt.id);
   const biggest = earlier.length > 0 && row.lifted > Math.max(...earlier.map(item => item.lifted));
-  const done = receipt.routine.moves.map(move => ({ move, sets: receipt.sets.filter(set => set.key === move.key).length }));
-  const full = done.every(({ move, sets }) => sets >= move.sets);
+  const full = receipt.routine.moves.every(move => receipt.sets.filter(set => set.key === move.key).length >= move.sets);
   const minutes = minutesOf(row), time = minutes === null ? null : count(minutes, 'minute');
   const before = earlier.filter(item => item.session.routine.id === receipt.routine.id)
     .reduce<(typeof rows)[number] | null>((last, item) => last && last.session.startedAt > item.session.startedAt ? last : item, null);
   const more = before && row.lifted > before.lifted ? Math.round(row.lifted) - Math.round(before.lifted) : 0;
   const facts = [row.lifted > 0 && count(receipt.sets.length, 'set'), time].filter(Boolean).join(' · ');
-  const roomy = height >= show.short || large;
-  return <Field tint="deep" style={r.hero}>
-    <Celebrate done={done.filter(item => item.sets > 0)} low={!roomy} />
-    <T kind="page" testID="heading" accessibilityRole="header" style={r.headline}>{full ? `${receipt.routine.name}, done.` : 'Every set counts.'}</T>
+  const lines: { key: string; text: string; better?: boolean; label?: string }[] = [
+    ...records.slice(0, 3).map(mark => ({ key: mark.name + mark.basis, label: `Personal record, ${mark.name}, ${setText(mark)}`, better: true, text: `New best: ${mark.name}, ${setText(mark)}` })),
+    ...(!records.length && biggest ? [{ key: 'biggest', better: true, text: 'The most you have lifted in one workout' }] : []),
+    ...(more > 0 ? [{ key: 'more', better: true, text: `${weightText(more)} ${unit} more than last time` }] : []),
+    ...(!records.length && top ? [{ key: 'top', text: first ? `First saved workout · ${top.name} · ${setText(top)}` : `Best set: ${top.name}, ${setText(top)}` }] : []),
+  ].slice(0, 3);
+  return <View style={r.hero}>
+    <Celebrate />
+    <T kind="title" testID="heading" accessibilityRole="header">{full ? `${receipt.routine.name} is done` : 'Your workout is saved'}</T>
     <Lifted value={row.lifted > 0 ? row.lifted : receipt.sets.length} unit={row.lifted > 0 ? unit + ' lifted' : receipt.sets.length === 1 ? 'set done' : 'sets done'} />
-    <T kind="label" style={r.headline}>{facts}</T>
-    {more > 0 && roomy && <T kind="detail" style={[r.headline, r.ice]}>{`${weightText(more)} ${unit} more than last time`}</T>}
-    <View style={r.ribbons}>
-      {records.slice(0, 3).map((mark, i) => <CelebrateRibbon key={mark.name + mark.basis} index={i} label={`Personal record, ${mark.name}, ${setText(mark)}`}>
-        <BestMarks /><T kind="label" style={s.shrink}>{`New best · ${mark.name} · ${setText(mark)}`}</T>
-      </CelebrateRibbon>)}
-      {!records.length && biggest && <CelebrateRibbon index={0}>
-        <BestMarks /><T kind="label" style={s.shrink}>Your biggest workout yet</T>
-      </CelebrateRibbon>}
-      {!records.length && top && (first ? <CelebrateRibbon index={0}><T kind="label" style={s.shrink}>{`First saved workout · ${top.name} · ${setText(top)}`}</T></CelebrateRibbon>
-        : <T kind="detail" style={r.headline}>{`Heaviest set · ${top.name} · ${setText(top)}`}</T>)}
-    </View>
-  </Field>;
+    <T kind="label" style={s.soft}>{facts}</T>
+    {lines.length > 0 && <View style={[r.lines, height < show.short && r.linesShort]}>{lines.map(({ key, text, ...line }, i) => <CelebrateLine key={key} index={i} {...line}>{text}</CelebrateLine>)}</View>}
+    <CelebrateWeek j={j} />
+  </View>;
 }
 
 /** What was done, set by set, and its pace beside the last time. Quiet detail for people who want it. */
@@ -105,23 +99,25 @@ export function Receipt({ j }: { j: Journey }) {
   const day = civil(receipt.completedAt, calendar?.zone);
   // A second workout on the same day adds minutes, not another day for the crew.
   const counted = (j.week.days.find(item => item.iso === day)?.sessions.length ?? 1) < 2;
-  return <Page id="tempo-receipt" flush footer={<View style={r.foot}>
+  return <OnLight><Page id="tempo-receipt" flush footer={<View style={r.foot}>
     {j.data.sample ? <Action testID="primary" icon="history" label="See it in History" onPress={() => stage.history(receipt.id)} />
       : <Action testID="primary" label="View workout" onPress={() => j.go('detail', { session: receipt })} />}
     <Action kind="link" label="Done" onPress={j.home} />
   </View>}>
-    <View style={r.top}>
-      <T kind="label" style={s.shrink}>{dayText(day)}</T>
-      <CircleButton label="Return to Today" icon="close" onPress={j.home} />
-    </View>
-    <Celebration j={j} receipt={receipt} />
-    <View style={r.body}>
+    <OnDeep>
+      <View style={r.top}>
+        <T kind="label" style={[s.shrink, s.soft]}>{dayText(day)}</T>
+        <CircleButton label="Return to Today" icon="close" onPress={j.home} />
+      </View>
+      <Celebration j={j} receipt={receipt} />
+    </OnDeep>
+    <Arrive from="below" style={r.panel}>
       {j.data.sample ? <CelebrateFeel session={receipt.id} />
-        : receipt.sets.length > 0 && <Action label="How did it feel?" kind="secondary" style={s.top16} onPress={() => j.go('reflection', { session: receipt })} />}
-      <CelebrateWeek j={j} />
+        : receipt.sets.length > 0 && <Action label="How did it feel?" kind="secondary" onPress={() => j.go('reflection', { session: receipt })} />}
       <CelebrateCrew j={j} counted={counted} />
+      <CelebrateNext j={j} />
       <Details j={j} receipt={receipt} />
       {j.data.moreHistory && <Action label="Load earlier workouts" kind="link" style={r.earlier} onPress={j.data.moreHistory} />}
-    </View>
-  </Page>;
+    </Arrive>
+  </Page></OnLight>;
 }

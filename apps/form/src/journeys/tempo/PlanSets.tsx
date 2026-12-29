@@ -54,7 +54,7 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
       <T kind="label">Sets</T>
       <T kind="small" style={[s.muted, s.shrink]}>{fixed ?? (target ? 'Changing set ' + (chosen! + 1) : 'Tap a set to change it')}</T>
     </View>
-    <ScrollView horizontal style={[p.bleed, s.fit]} contentContainerStyle={p.sideways} showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal style={[p.bleedIn, s.fit]} contentContainerStyle={p.sideways} showsHorizontalScrollIndicator={false}>
       {targets.map((plan, i) => {
         const done = logged.find(entry => entry.number === i + 1);
         const set = done ? { reps: done.reps ?? 0, kg: move.kg === null ? null : done.kg } : plan;

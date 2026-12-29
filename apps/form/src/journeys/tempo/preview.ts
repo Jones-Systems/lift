@@ -3,7 +3,7 @@ import { routineFor } from '../sample/routine';
 import type { Session } from '../port';
 
 /** Screens a review page can open directly with `&screen=`. Each uses its own temporary sample and saves nothing. */
-export const screens = ['today', 'start', 'snack', 'plan', 'exercise', 'edit', 'workout', 'rest', 'pause', 'finish', 'progress', 'history', 'coach', 'settings'] as const;
+export const screens = ['today', 'start', 'snack', 'snacks', 'snackdone', 'notice', 'reminders', 'plan', 'exercise', 'edit', 'workout', 'rest', 'pause', 'finish', 'progress', 'history', 'coach', 'settings'] as const;
 export type PreviewScreen = (typeof screens)[number];
 export type Seed = { journal: Journal; show?: boolean; receipt?: Session };
 export const asScreen = (value: string | null | undefined) => screens.find(name => name === value);

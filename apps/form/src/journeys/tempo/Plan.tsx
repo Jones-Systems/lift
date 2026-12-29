@@ -7,6 +7,7 @@ import type { Journey } from '../model';
 import type { Entry, Routine } from '../port';
 import { count } from '../progress/records';
 import { aims, routineFor } from '../sample/routine';
+import { Credit } from './Credit';
 import { Icon } from './Icon';
 import { Arrive, Squeeze } from './motion';
 import { planMotion, planStyle as p, step } from './plan.tokens';
@@ -19,7 +20,7 @@ import { useScreenName } from './report';
 import { useStage } from './stage';
 import { targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
-import { Action, CircleButton, Page, pending, Slashes, T, useLayout } from './ui';
+import { Action, CircleButton, Page, pending, T, useLayout } from './ui';
 
 const sets = (plan: Routine) => plan.moves.reduce((n, move) => n + move.sets, 0);
 
@@ -27,7 +28,7 @@ function Facts({ plan }: { plan: Routine }) {
   return <View style={p.facts} accessible accessibilityLabel={`${plan.minutes} minutes, ${count(plan.moves.length, 'exercise')}, ${count(sets(plan), 'set')}`}>
     <View style={p.fact}><Icon name="clock" size={18} /><T kind="label">{plan.minutes} min</T></View>
     <View style={p.fact}><Icon name="bell" size={18} /><T kind="label">{count(plan.moves.length, 'exercise')}</T></View>
-    <View style={p.fact}><Slashes size={14} /><T kind="label">{count(sets(plan), 'set')}</T></View>
+    <View style={p.fact}><Icon name="check" size={18} tint={color.action} /><T kind="label">{count(sets(plan), 'set')}</T></View>
   </View>;
 }
 
@@ -35,7 +36,7 @@ function when(day: PlanDay, logged: number | null) {
   const date = dayText(day.date, { weekday: 'long', month: 'short', day: 'numeric' }) + (day.time ? ' · ' + day.time : '');
   if (!day.today) return date + (day.from ? ' · moved from ' + dayText(day.from, { weekday: 'short' }) : '');
   if (logged !== null) return `In progress · ${count(logged, 'set')} logged`;
-  return day.done ? 'You trained today. Nice work.' : day.planned ? date : date + ' · rest day';
+  return day.done ? 'You trained today' : day.planned ? date : date + ' · rest day';
 }
 
 export function Plan({ j }: { j: Journey }) {
@@ -177,7 +178,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         <View style={p.links}>
           <Action kind="chip" icon="edit" label="Edit weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first.' : undefined} />
           {day.today && !paused && plan.minutes > 5 && <Action kind="chip" icon="short" label="Shorten to 5 min" onPress={() => j.go('shorten')} />}
-          <Action kind="chip" icon="bell" label="Movement library" onPress={() => j.go('library')} />
+          <Action kind="chip" icon="play" label="Movement library" onPress={() => j.go('library')} />
           <Action kind="chip" icon={why ? 'up' : 'info'} label="Why this plan?" onPress={() => setWhy(value => !value)} />
         </View>
         {why && <Unroll style={p.why}>
@@ -185,6 +186,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
           <Action kind="link" icon="next" label="Read the research" onPress={() => j.go('evidence')} style={s.start} />
         </Unroll>}
       </Glide>}
+      <Credit />
     </View>
   </Page>;
 }

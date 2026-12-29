@@ -7,7 +7,9 @@ import { chart, p, type Inks } from './progress.tokens';
 import { chosenState } from './todayBand';
 import { useExtras } from './store';
 import { color, s, spring } from './tokens';
-import { Slashes, T, useLayout } from './ui';
+import { Light } from './Ground';
+import { Icon } from './Icon';
+import { T, useLayout } from './ui';
 
 /** Like useState, but the choice is still there after a visit to another page or a reload. */
 export function useKept<V>(name: string, initial: V) {
@@ -16,9 +18,9 @@ export function useKept<V>(name: string, initial: V) {
   return [name in views ? views[name] as V : initial, change] as const;
 }
 
-/** The slanted marks of a new best. A star only ever means a favorite. */
+/** The mark of a new best. A star only ever means a favorite. */
 export function BestMarks({ tint = color.ink }: { tint?: string }) {
-  return <Slashes size={chart.bestMark} tints={[tint, tint, tint]} />;
+  return <Icon name="up" size={chart.bestMark + 4} tint={tint} />;
 }
 /** What the two colours of a chart stand for, each with its amount where that helps. */
 export function Legend({ inks, main, snack }: { inks: Inks; main: string; snack: string }) {
@@ -42,10 +44,10 @@ export function Grip() {
   </Svg>;
 }
 
-/** A band of colour with slanted edges that runs from one side of the screen to the other. */
-export function Field({ tint, style, children }: { tint: 'deep' | 'sun'; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+/** The deep panel the main chart stands on, lit like the screens you move on. */
+export function Field({ style, children }: { style?: StyleProp<ViewStyle>; children: ReactNode }) {
   return <View style={[p.field, style]}>
-    <View aria-hidden style={[p.slab, tint === 'deep' ? p.slabDeep : p.slabSun]} />
+    <View aria-hidden style={p.slab}><Light tone="deep" /></View>
     {children}
   </View>;
 }

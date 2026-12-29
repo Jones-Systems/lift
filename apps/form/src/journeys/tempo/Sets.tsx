@@ -5,6 +5,7 @@ import type { Session } from '../port';
 import { count, weightText, workout } from '../progress/records';
 import { targetText } from '../shared/Workout';
 import { Icon } from './Icon';
+import { useSoft } from './Movement';
 import { Arrive, Squeeze, useCount } from './motion';
 import { Picture } from './Rest';
 import { planText, targetsFor, useExtras } from './store';
@@ -23,29 +24,23 @@ function Top({ j, title }: { j: Journey; title: string }) {
   </View>;
 }
 
-/** Sets, time and weight in one breath, with the slanted marks between them. */
-export function Tally({ j, session, light }: { j: Journey; session: Session; light?: boolean }) {
+/** Sets, time and weight, side by side in the number face. */
+export function Tally({ j, session }: { j: Journey; session: Session }) {
   const { unit } = j.data.prefs;
   const { large } = useLayout();
   const { lifted } = workout(session, unit, j.data.schedule?.value?.zone);
   const sets = useCount(session.sets.length), weight = useCount(lifted);
-  const soft = light ? undefined : s.muted;
-  // The marks only sit between things on one line.
-  const slash = !large && <View style={[w.tallySlash, light && w.tallySlashDark]} />;
+  const soft = useSoft();
   return <View style={[w.tally, large && s.wrap]}>
     <View style={w.tallyItem} accessible accessibilityLabel={`${session.sets.length} of ${count(totalOf(session), 'set')} logged`}>
       <T kind="value" style={s.tabular}>{Math.round(sets)}<T kind="label" style={soft}> of {totalOf(session)}</T></T>
-      <T kind="small" style={soft}>Sets logged</T>
+      <T kind="small" style={soft}>sets logged</T>
     </View>
-    {slash}
-    <View style={w.tallyItem}><WorkoutClock session={session} kind="value" /><T kind="small" style={soft}>So far</T></View>
-    {lifted > 0 && <>
-      {slash}
-      <View style={w.tallyItem} accessible accessibilityLabel={`${weightText(lifted)} ${unit} lifted`}>
-        <T kind="value" style={s.tabular} numberOfLines={1}>{weightText(Math.round(weight))}</T>
-        <T kind="small" style={soft}>{unit} lifted</T>
-      </View>
-    </>}
+    <View style={w.tallyItem}><WorkoutClock session={session} kind="value" /><T kind="small" style={soft}>so far</T></View>
+    {lifted > 0 && <View style={w.tallyItem} accessible accessibilityLabel={`${weightText(lifted)} ${unit} lifted`}>
+      <T kind="value" style={s.tabular} numberOfLines={1}>{weightText(Math.round(weight))}</T>
+      <T kind="small" style={soft}>{unit} lifted</T>
+    </View>}
   </View>;
 }
 
@@ -65,9 +60,9 @@ export function FinishReview({ j }: { j: Journey }) {
   </View>}>
     <Top j={j} title={routine.name} />
     <T kind="page" testID="heading" accessibilityRole="header" style={s.top8}>
-      {!sets.length ? 'Take a break?' : short ? 'Finish here?' : 'Ready to finish?'}</T>
-    <T style={[s.muted, s.top8]}>{!sets.length ? 'Your workout can wait right here. Log a set before marking it complete.'
-      : short ? 'Every set you did counts. We’ll save those and call it a good day.' : 'You did every set. Take a last look, then celebrate.'}</T>
+      {!sets.length ? 'Nothing logged yet' : short ? 'Finish here?' : 'Ready to finish?'}</T>
+    <T style={[s.muted, s.top8]}>{!sets.length ? 'Your workout keeps its place. Log at least one set before you finish it.'
+      : short ? 'The sets you logged are saved. The others stay in your plan for another day.' : 'Every set is logged. Check them here, then save.'}</T>
     <Tally j={j} session={run.session} />
     <View style={w.review}>
       {routine.moves.map((move, i) => {
@@ -77,10 +72,8 @@ export function FinishReview({ j }: { j: Journey }) {
           <View style={s.fill} accessible accessibilityLabel={`${move.name}, ${done ? done + ' of ' + count(move.sets, 'set') : 'no sets logged'}`}>
             <T kind="label">{move.name}</T>
             <View style={w.marks}>
-              {Array.from({ length: move.sets }, (_, n) => <View key={n} style={[w.mark, n < done && w.markDone]}>
-                {n < done && <View style={w.upright}><Icon name="check" size={14} /></View>}
-              </View>)}
-              <T kind="small" style={s.muted}>{done >= move.sets ? 'All done' : done ? `${done} of ${move.sets} sets` : 'Saved for next time'}</T>
+              {Array.from({ length: move.sets }, (_, n) => <View key={n} style={[w.markSmall, n < done && w.markSmallDone]} />)}
+              <T kind="small" style={[s.muted, w.marksText]}>{done >= move.sets ? 'All sets done' : done ? `${done} of ${move.sets} sets` : 'Not started'}</T>
             </View>
           </View>
         </Arrive>;
@@ -121,7 +114,7 @@ export function SetsPage({ j }: { j: Journey }) {
           <Picture move={move} />
           <View style={s.fill}><T kind="label">{move.name}</T><T kind="detail" style={s.muted}>{plan}</T></View>
           {ready ? <View style={w.goMark}><T kind="small" style={s.accent}>{i === run.index ? 'Now' : 'Go'}</T><Icon name="next" size={16} tint={color.action} /></View>
-            : <View style={[w.mark, w.markDone, w.markBig]}><View style={w.upright}><Icon name="check" size={18} /></View></View>}
+            : <View style={[w.mark, w.markSmallDone, w.tickBig]}><Icon name="check" size={18} /></View>}
         </>;
         return <Arrive key={move.key} index={i} style={s.gap8}>
           {ready ? <Squeeze accessibilityRole="button" accessibilityLabel={`${move.name}, ${rows.length} of ${count(move.sets, 'set')} done`}
@@ -131,7 +124,7 @@ export function SetsPage({ j }: { j: Journey }) {
             {rows.map((entry, n) => <View key={entry.id} style={w.loggedSet}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Set ${n + 1}, ${setLine(entry, move, unit)}`} accessibilityHint="Change this set."
                 accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked} onPress={() => act(() => { run.edit(entry); close(); })}
-                style={({ pressed }) => [w.loggedText, pressed && s.pressed]}>
+                style={({ pressed }) => [w.loggedSetText, pressed && s.pressed]}>
                 <T kind="small">Set {n + 1}</T><T kind="label" style={s.tabular}>{shortLine(entry, move, unit)}</T>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel={'Remove ' + move.name + ' set ' + (n + 1)} accessibilityState={{ disabled: data.locked }} aria-disabled={data.locked}

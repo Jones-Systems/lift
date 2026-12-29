@@ -43,10 +43,7 @@ function Cues({ j, guide }: { j: Journey; guide: Guide }) {
 
 function Safety({ guide }: { guide: Guide }) {
   if (!guide.constraints.length) return null;
-  return <View style={w.safety}>
-    <View style={[w.choiceMark, w.safetyMark]}><View style={w.upright}><Icon name="heart" size={20} tint={color.peachInk} /></View></View>
-    <View style={s.fill}>{guide.constraints.map(text => <T key={text}>{text}</T>)}</View>
-  </View>;
+  return <View style={w.safety}>{guide.constraints.map(text => <T key={text}>{text}</T>)}</View>;
 }
 
 function GuideView({ j, guide }: { j: Journey; guide: Guide }) {

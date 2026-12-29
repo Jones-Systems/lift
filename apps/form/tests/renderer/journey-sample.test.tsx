@@ -379,11 +379,11 @@ test('harbor demo transport slows, steps key poses and replays, and the cue card
   expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();
 });
 
-test('tempo keeps the turning figure in view, pauses it, has no speed control, and the cue marks and changes the active cue', async () => {
+test('tempo keeps the figure in view, pauses it, has no speed control, and the cue marks and changes the active cue', async () => {
   await render(<MotionProvider reduceMotion={false}><Journeys launch={{ variant: 'tempo', scenario: 'fresh', local: true }} /></MotionProvider>);
   await press('Quick plan');
   await press('Start now');
-  expect(await screen.findByLabelText(/^Goblet squat figure\. Drag sideways to turn it/)).toBeTruthy();
+  expect(await screen.findByLabelText('Goblet squat demonstration')).toBeTruthy();
   expect(screen.queryByLabelText(/speed/i)).toBeNull();
   await press('Pause movement');
   expect(await screen.findByLabelText('Play movement')).toBeTruthy();

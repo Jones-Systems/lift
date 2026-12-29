@@ -1,69 +1,52 @@
 import { StyleSheet } from 'react-native';
-import { color } from './tokens';
+import { color, deep } from './tokens';
 
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
 const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
+const soft = { borderCurve: 'continuous' } as const;
 const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
-/** The show: everything done is set down on a band, which gives once under the weight and carries it back up. About a second. */
-export const show = {
-  lower: 260, apart: 45, dip: 27, sink: 430, rise: 620, rest: 5, thick: 13, over: 20,
-  /** Room above the band for the exercises on it, and below it so the dip never reaches the headline. */
-  room: 128, lowRoom: 104, below: 38, mark: 80, smallest: 46, between: 10, most: 6, portrait: 0.82, tickRoom: 16,
-  ribbon: 620, ribbonStep: 110, climb: 480, short: 700,
-} as const;
-/** Where a few marks stop beside the exercises: across from the middle on a 390-point screen, and up from the band as a share of its room. */
-export const still = [
-  { x: -181, y: -0.82, tall: 22, tint: color.done }, { x: -158, y: -0.98, tall: 13, tint: color.plan },
-  { x: 151, y: -0.99, tall: 15, tint: color.ice }, { x: 174, y: -0.8, tall: 24, tint: color.done },
-];
+/** The deep screen brightens once and keeps a little of that light. Today fills as the total arrives. */
+export const show = { rise: 620, fall: 1100, hold: 0.55, today: 700, day: 70, fill: 520, climb: 480, short: 700 } as const;
+/** The light itself: warm, brightest behind the total, gone before the edges. */
+export const dawn = { tint: color.limeSoft, core: 0.5, mid: 0.2, cx: '34%', cy: '36%', r: '72%' } as const;
 
 export const r = StyleSheet.create({
-  top: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 52, paddingHorizontal: 22, paddingTop: 4 },
-  hero: { paddingTop: 30, paddingBottom: 40, alignItems: 'center' },
-  headline: { color: color.surface, textAlign: 'center' },
-  scene: { alignSelf: 'stretch', marginHorizontal: -22, marginTop: 4 },
-  cover, sky: { position: 'absolute', left: '50%', width: 0, height: 0 },
-  rising: { position: 'absolute', borderRadius: 3 },
-  weight: { position: 'absolute', top: 0, left: 0, alignItems: 'center', justifyContent: 'flex-end' },
-  plate: { ...round, ...center, backgroundColor: color.surface },
-  more: { backgroundColor: color.pressed },
-  ticks: { ...row, justifyContent: 'center', gap: 3, height: 13, marginBottom: 3 },
-  tick: { width: 5, height: 12, borderRadius: 2, backgroundColor: color.done, transform: [{ skewX: '-16deg' }] },
-  lifted: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: 8, marginTop: 2 },
-  white: { color: color.surface }, ice: { color: color.ice },
-  ribbons: { alignItems: 'center', gap: 8, marginTop: 14 },
-  ribbon: { ...center, minHeight: 40, paddingHorizontal: 20, paddingVertical: 7, maxWidth: '100%' },
-  ribbonText: { ...row, gap: 8, zIndex: 1, maxWidth: '100%' },
-  ribbonBack: { ...cover, borderRadius: 13, borderCurve: 'continuous', backgroundColor: color.done },
+  top: { ...row, justifyContent: 'space-between', gap: 8, minHeight: 56, paddingHorizontal: 22, paddingTop: 4 },
+  hero: { paddingHorizontal: 22, paddingBottom: 26 },
+  dawn: { ...cover, top: -60, bottom: -40 },
+  lifted: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 },
+  lines: { marginTop: 14, gap: 4 },
+  linesShort: { marginTop: 6, gap: 0 },
+  line: { ...row, gap: 8, minHeight: 28 },
+  week: { marginTop: 22 },
+  weekHead: { ...row, justifyContent: 'space-between', gap: 12 },
+  days: { flexDirection: 'row', gap: 7, marginTop: 10 },
+  day: { flex: 1, alignItems: 'center', gap: 5 },
+  dayMark: { ...soft, alignSelf: 'stretch', height: 46, borderRadius: 18, overflow: 'hidden', ...center, backgroundColor: deep.cardStrong },
+  dayMarkShort: { height: 38, borderRadius: 16 },
+  dayPlanned: { borderWidth: 1.5, borderColor: deep.soft, backgroundColor: 'transparent' },
+  dayFill: { ...cover, backgroundColor: deep.honey, transformOrigin: 'bottom' },
+  panel: { flexGrow: 1, marginBottom: -16, paddingHorizontal: 22, paddingTop: 24, paddingBottom: 44, backgroundColor: color.ground,
+    borderTopLeftRadius: 32, borderTopRightRadius: 32, borderCurve: 'continuous' },
   foot: { gap: 2 },
-  body: { paddingHorizontal: 22 },
-  block: { marginTop: 32 },
-  feel: { marginTop: 14 },
-  faces: { flexDirection: 'row', gap: 4, marginTop: 10, marginBottom: 6 },
-  face: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: 76, alignItems: 'center', gap: 4, paddingVertical: 6 },
-  effort: { ...row, ...center, gap: 5, height: 46, width: 62, borderRadius: 18, borderCurve: 'continuous', backgroundColor: color.tint },
-  effortOn: { backgroundColor: color.done },
-  effortMark: { width: 6, height: 14, borderRadius: 2.5, backgroundColor: color.blue, transform: [{ skewX: '-16deg' }] },
-  effortMarkOn: { backgroundColor: color.ink },
-  effortOpen: { backgroundColor: 'transparent', borderWidth: 2, borderColor: color.blue }, effortOpenOn: { borderColor: color.ink },
-  faceWide: { flexBasis: '45%' },
-  weekHead: { ...row, gap: 12 },
-  bands: { width: 128, height: 104 },
-  chart: { marginTop: 10 },
-  legend: { ...row, flexWrap: 'wrap', columnGap: 18, rowGap: 4, marginTop: 6 },
+  block: { marginTop: 34 },
+  feelings: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  feeling: { ...row, ...center, ...round, flexGrow: 1, flexBasis: '46%', minHeight: 52, gap: 8, paddingHorizontal: 14, backgroundColor: color.surface },
+  feelingOn: { backgroundColor: color.action },
+  reply: { marginTop: 10 },
   crew: { marginTop: 12 },
-  member: { position: 'absolute', left: 0, right: 0, justifyContent: 'center' },
-  lane: { ...round, minHeight: 46, backgroundColor: color.neutral, overflow: 'hidden', justifyContent: 'center' },
-  laneFill: { position: 'absolute', left: 0, top: 0, bottom: 0, ...round, backgroundColor: color.ice },
+  member: { position: 'absolute', left: 0, right: 0, gap: 6 },
+  memberText: { ...row, justifyContent: 'space-between', gap: 8 },
+  lane: { height: 8, ...round, backgroundColor: color.neutral, overflow: 'hidden' },
+  laneFill: { height: '100%', ...round, backgroundColor: color.plan },
   laneYou: { backgroundColor: color.done },
-  laneText: { ...row, justifyContent: 'space-between', paddingHorizontal: 18, gap: 8 },
-  next: { ...row, gap: 10, marginTop: 14 },
-  fold: { ...row, justifyContent: 'space-between', gap: 10, minHeight: 56, paddingHorizontal: 18, paddingVertical: 10, marginTop: 10, ...round, backgroundColor: color.tint },
-  sets: { marginTop: 8, borderRadius: 26, borderCurve: 'continuous', backgroundColor: color.neutral, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
+  next: { ...row, gap: 12, marginTop: 30 },
+  fold: { ...row, justifyContent: 'space-between', gap: 10, minHeight: 56, paddingHorizontal: 18, paddingVertical: 10, marginTop: 12, ...round, backgroundColor: color.surface },
+  sets: { marginTop: 8, borderRadius: 26, borderCurve: 'continuous', backgroundColor: color.surface, paddingHorizontal: 14, paddingTop: 6, paddingBottom: 14 },
   numbers: { marginTop: 14, gap: 2 },
   earlier: { marginTop: 14 },
 });
-/** Height of one crew row with the space below it. */
-export const crewRow = 54;
+/** Height of one row of the group with the space below it. */
+export const crewRow = 56;

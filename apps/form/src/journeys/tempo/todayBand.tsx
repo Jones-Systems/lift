@@ -4,7 +4,7 @@ import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay
 import { Path } from 'react-native-svg';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { spring } from './tokens';
-import { todayKit, weekBand } from './today.tokens';
+import { line, todayKit, weekBand } from './today.tokens';
 
 const unfoldFallback = 200;
 export const Strand = Animated.createAnimatedComponent(Path);
@@ -92,4 +92,13 @@ export function Unfold({ children, style }: { children: ReactNode; style?: Style
   return <Animated.View style={[style, !free && todayKit.unfold, !free && moving]}>
     <View onLayout={event => { if (!quiet) tall.value = withSpring(event.nativeEvent.layout.height, spring.settle); }}>{children}</View>
   </Animated.View>;
+}
+
+/** A mark travels a short way along the week's line and settles on its own day. It is always there to see. */
+export function Along({ index = 0, children, style }: { index?: number; children?: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const quiet = useReduceMotion();
+  const at = useSharedValue(quiet ? 1 : 0);
+  useEffect(() => { at.value = quiet ? 1 : withDelay(index * line.step, withSpring(1, spring.stretch)); }, [at, index, quiet]);
+  const moving = useAnimatedStyle(() => ({ opacity: 0.35 + 0.65 * at.value, transform: [{ translateX: (at.value - 1) * line.travel }] }));
+  return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
 }

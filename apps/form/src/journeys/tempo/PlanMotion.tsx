@@ -38,7 +38,7 @@ export function Glide({ children, style, still }: { children: ReactNode; style?:
     onLayout={event => { if (Platform.OS !== 'web') moved(event.nativeEvent.layout.y); }}>{children}</Animated.View>;
 }
 
-/** Opens like a band pulled down by its lower edge. The content is there from the first frame. */
+/** Opens downward from its upper edge. The content is there from the first frame. */
 export function Unroll({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(quiet ? 1 : 0);
@@ -47,24 +47,13 @@ export function Unroll({ children, style }: { children: ReactNode; style?: Style
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
 }
 
-/** Things in a sideways row are tossed in one after another, including the one still half off the edge. */
+/** Things in a sideways row glide in one after another, including the one still half off the edge. */
 export function Toss({ children, index = 0, style }: { children: ReactNode; index?: number; style?: StyleProp<ViewStyle> }) {
   const quiet = useReduceMotion();
   const at = useSharedValue(quiet ? 1 : 0);
   useEffect(() => { at.value = quiet ? 1 : withDelay(Math.min(index, 5) * pull.stagger, withSpring(1, spring.settle)); }, [at, index, quiet]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - at.value) * pull.row }, { skewX: `${(1 - at.value) * pull.lean}deg` }] }));
+  const moving = useAnimatedStyle(() => ({ transform: [{ translateX: (1 - at.value) * pull.row }] }));
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
-}
-
-/** A day's band: pulled taller when it is chosen, slack when it is not. */
-export function Pulled({ on, children, style }: { on: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const quiet = useReduceMotion();
-  const at = useSharedValue(on ? 1 : 0);
-  useEffect(() => { at.value = quiet ? Number(on) : withSpring(Number(on), spring.snap); }, [at, on, quiet]);
-  const moving = useAnimatedStyle(() => ({ transform: [
-    { scaleY: interpolate(at.value, [0, 1], [planMotion.slack, planMotion.tall]) },
-    { scaleX: interpolate(at.value, [0, 1], [planMotion.slack, planMotion.thin]) }] }));
-  return <Animated.View style={[style, moving]}>{children}</Animated.View>;
 }
 
 function Leaving({ children, done, style }: { children: ReactNode; done(): void; style?: StyleProp<ViewStyle> }) {
@@ -77,8 +66,7 @@ function Leaving({ children, done, style }: { children: ReactNode; done(): void;
     return () => clearTimeout(gone);
   }, [at]);
   const moving = useAnimatedStyle(() => ({ opacity: interpolate(at.value, [0, 0.3, 0.8], [1, 0.8, 0], 'clamp'), transform: [
-    { translateX: -planMotion.away * at.value }, { skewX: `${-planMotion.tilt * at.value}deg` },
-    { scaleX: 1 + 0.25 * at.value }] }));
+    { translateX: -planMotion.away * at.value }] }));
   return <Animated.View pointerEvents="none" aria-hidden style={[style, StyleSheet.absoluteFill, moving]}>{children}</Animated.View>;
 }
 
@@ -98,7 +86,7 @@ export function Exchange({ mark, children, style, ghost = true }: { mark: string
   });
   const moving = useAnimatedStyle(() => {
     const away = 1 - at.value;
-    return { transform: [{ translateX: away * planMotion.away }, { skewX: `${away * planMotion.tilt}deg` }, { scaleX: 1 + Math.abs(away) * 0.12 }] };
+    return { transform: [{ translateX: away * planMotion.away }] };
   });
   return <View style={style}>
     {old && <Leaving key={old.mark} style={style} done={() => leave(null)}>{old.children}</Leaving>}

@@ -80,7 +80,7 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
     },
     onPanResponderTerminate: () => { tug.value = withSpring(0, spring.settle); },
   })).current;
-  const pulled = useAnimatedStyle(() => ({ transform: [{ translateX: tug.value }, { skewX: `${-tug.value / chart.reach * chart.recoil}deg` }] }));
+  const pulled = useAnimatedStyle(() => ({ transform: [{ translateX: tug.value }] }));
 
   const running = useMemo(() => {
     const sum = { main: 0, snack: 0 };
@@ -95,7 +95,7 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
   const row = open < 0 ? undefined : span.buckets[open];
   const value = row ? whole(sizes[open]) : whole(total);
   const versus = compared(name, acts, today, back, metric, unit);
-  const note = row ? readout(row) : lifetime ? `Everything since ${span.title.slice(6)}. It all adds up.` : versus.text;
+  const note = row ? readout(row) : lifetime ? `Everything since ${span.title.slice(6)}.` : versus.text;
   function readout(item: Bucket) {
     if (!item.acts.length) return planned.has(item.key) && name === 'Week' ? 'A workout is planned here.' : item.ahead ? 'Still to come.' : 'Rest. That’s when your body gets stronger.';
     if (lifetime) return `Brought you to ${amountText(whole(running[open]), metric, unit)} in all.`;
@@ -113,7 +113,7 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
   const sized = (size: number) => digits(size, metric) + (metric === 'minutes' ? ' min' : '');
   const change = (next: SpanName) => { choose(next); setBack(0); pick(undefined); };
 
-  return <Field tint="deep">
+  return <Field>
     <Switch options={spans} value={name} onChange={change} field />
     <View style={p.period}>
       <View style={p.periodName} accessibilityLiveRegion="polite">
