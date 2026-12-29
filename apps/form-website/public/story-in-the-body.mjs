@@ -75,6 +75,7 @@ export const scenes = [
     id: 3, len: 1.4, rest: .3, tone: {top: '#d6e1db', bottom: '#b6c8c0', sat: .9}, apart: true,
     title: 'Then <em>life happens.</em>', copy: {x: 0, y: .30, tall: 'top', tallShow: [.05, .09, .936, .986]},
     alt: 'Ordinary setbacks. The player sits on the floor beside his ball, both hands around one leg below the knee, an ice pack strapped to the other ankle. The dancer stands in a long coat on the phone, beside a stopped car with its hazard lights on. The hiker sits at a desk late, her head in her hand in front of a laptop. Single lights, at his ankle, at the dancer’s neck, at the hiker’s hips and neck, have gone dim.',
+    right: {tall: 6.2}, // clear of the desk
     wide: [[0, 0, .10, .46, .965], [.17, 0, .045, .445, .97], [.6, 4.9, .5, .42, .98], [1, 7.95, .62, .44, .97]],
     tall: [[.05, -.58, .5, .37, .93], [.19, -.36, .5, .37, .93], [.46, 2.6, .5, .36, .96], [.87, 5.35, .5, .345, .93]],
     items: [
@@ -130,12 +131,12 @@ export const scenes = [
     // While the last one is still rising the view moves in on the couple, and stays there in the gold.
     wide: [[0, 1.46, .5, .345, .985, 4.95], [.44, 1.48, .5, .345, .985, 4.95], [.61, 1.63, .5, .35, .985, 5.2], [.705, 1.74, .5, .43, 1.08], [.805, -.60, .06, .61, 1.45], [1, -.27, .06, .64, 1.485]], bright: q => smooth(q, .72, .82),
     // On a phone the camera walks along them the other way round: each one rises as they cross the middle, and the hiker comes last.
-    tall: [[.05, .08, .5, .262, .955], [.19, .1, .5, .262, .955], [.25, .24, .5, .27, .955], [.325, 1.12, .5, .302, .965], [.37, 1.32, .5, .302, .965], [.445, 2.10, .5, .29, .965], [.49, 2.30, .5, .29, .965], [.567, 3.26, .5, .30, .965], [.65, 3.36, .5, .315, .965], [.81, 2.95, .5, .405, 1.02], [.985, 3.02, .5, .425, 1.04]],
+    tall: [[.05, .08, .5, .262, .955], [.19, .1, .5, .262, .955], [.25, .24, .5, .27, .955], [.325, 1.12, .5, .302, .965], [.37, 1.32, .5, .302, .965], [.445, 2.10, .5, .29, .965], [.49, 2.30, .5, .29, .965], [.567, 3.26, .5, .30, .965], [.65, 3.36, .5, .315, .965], [.81, 3.05, .5, .405, 1.02], [.985, 3.11, .5, .42, 1.035]],
     items: TURN.flatMap(([who, dark], index) => {
       const start = turnAt(index), swap = start + .105, flare = q => smooth(q, swap - .03, swap - .004) * (1 - smooth(q, swap + .006, swap + .05));
       const lights = rises(start, .16, dark), hurt = returns(start, dark), x = who === 'dancer' ? q => 2.95 + .4 * smooth(q, start + .02, start + RISING * .8) : index, tx = [3.35, 2.13, 1.22, 0][index], ahead = start - turnAt(TURN.length - 1 - index);
       // In the gold the couple stand closer on a phone, so both faces are in the picture.
-      const beside = who === 'partner' ? q => tx + .50 * smooth(q - ahead, .66, .80) : tx, near = who === 'player' ? .95 : who === 'hiker' ? 1.005 : 1, risen = start + RISING;
+      const beside = who === 'partner' ? q => tx + .56 * smooth(q - ahead, .66, .80) : tx, near = who === 'player' ? .95 : who === 'hiker' ? 1.005 : 1, risen = start + RISING;
       return [
         // With frames the body itself rises; two stills change over inside the light instead.
         {id: `${who}-turn`, x, tx: beside, ahead, near, lit: lights, hurt, flare, alpha: q => 1 - smooth(q, swap - .004, swap + .006), still: false,

@@ -110,7 +110,7 @@ ${scenes.map(scene => section(scene, figures)).join('\n')}
 </div></div>
 <section class="itb-form" id="form" aria-labelledby="form-title" tabindex="-1">
 <div class="itb-form-words"><h2 id="form-title">What form <em>does</em></h2>
-<ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and you can always undo it.</li></ul>
+<ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does. You can undo a change.</li></ul>
 <p><a class="itb-button" href="../daily/#demo">See a sample session</a></p>
 <p class="itb-note">form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not form results.</p></div>
 ${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, bending at the hips to lift two small weights.">${picture(portraitBody, {tall: (portraitBody.left - portraitBody.right) / 2})}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
