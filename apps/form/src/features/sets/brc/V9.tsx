@@ -37,16 +37,8 @@ export function V9({ state }: { state: string }) {
   if (view === 'back' && hold) return <GatePage hold={hold} onClear={() => setHold(null)} onWait={() => setView('paused')} />;
   if (view === 'back') return <Back onCare={setCare} onSerious={() => setHold('doctor')} onBack={() => setView('paused')} />;
 
-  return (
-    <Page name={set ? `Budget: ${today} sets today` : free ? `Budget: ${free} sets freed` : 'The week in sets'} tab="plan" foot={set ? <Row><Btn kind="quiet" label="Undo" icon="undo-2" onPress={story.undo} style={s.fill} testID="undo" />{today ? <Btn label={`Start ${today * MINUTES_PER_SET} min`} onPress={() => begin({ moves: kept.filter((m) => m.sets), onCare: setCare })} style={s.fill} testID="start" /> : null}</Row> : free ? <Btn label={today ? `Set today to ${today} sets` : 'Make today a rest day'} onPress={() => story.change({ set: true })} testID="save" /> : <Btn label={`Start ${FULL * MINUTES_PER_SET} min`} onPress={() => begin({ moves: fullBody, onCare: setCare })} testID="start" />}>
-      <View style={s.between}><T r="title" header live testID="total">{`${total} sets this week`}</T>{free ? <T struck color={look.soft}>{String(WEEK)}</T> : null}</View>
-      <T color={look.soft}>{`Your last four full weeks: ${recentSets.join(', ')}.`}</T>
-      <View style={st.days}>
-        <Envelope label="Mon" note="done" n={MON} of={MON} tone="done" />
-        <Envelope label="Today" note={today ? `${today * MINUTES_PER_SET} min` : 'rest'} n={today} of={FULL} tone="now" />
-        <Envelope label="Sat" note={`${sat * MINUTES_PER_SET} min`} n={sat} of={SAT} tone="next" />
-      </View>
-
+  // At large text the control comes first, so taking sets off never needs a scroll.
+  const control = (
       <View style={[st.control, { backgroundColor: look.quiet }]}>
         <T r="strong">How much feels right today?</T>
         <View style={[s.between, st.stepper]}>
@@ -55,6 +47,19 @@ export function V9({ state }: { state: string }) {
           <Press label="Two sets more" onPress={() => to(today + 2)} disabled={today === FULL} testID="more" style={[st.step, { backgroundColor: look.card }]}><Icon name="plus" size={26} color={look.ink} /></Press>
         </View>
       </View>
+  );
+  return (
+    <Page name={set ? `Budget: ${today} sets today` : free ? `Budget: ${free} sets freed` : 'The week in sets'} tab="plan" foot={set ? <Row><Btn kind="quiet" label="Undo" icon="undo-2" onPress={story.undo} style={s.fill} testID="undo" />{today ? <Btn label={`Start ${today * MINUTES_PER_SET} min`} onPress={() => begin({ moves: kept.filter((m) => m.sets), onCare: setCare })} style={s.fill} testID="start" /> : null}</Row> : free ? <Btn label={today ? `Set today to ${today} sets` : 'Make today a rest day'} onPress={() => story.change({ set: true })} testID="save" /> : <Btn label={`Start ${FULL * MINUTES_PER_SET} min`} onPress={() => begin({ moves: fullBody, onCare: setCare })} testID="start" />}>
+      <View style={s.between}><T r="title" header live testID="total">{`${total} sets this week`}</T>{free ? <T struck color={look.soft}>{String(WEEK)}</T> : null}</View>
+      {roomy ? control : null}
+      <T color={look.soft} style={roomy ? st.lead : null}>{`Your last four full weeks: ${recentSets.join(', ')}.`}</T>
+      <View style={st.days}>
+        <Envelope label="Mon" note="done" n={MON} of={MON} tone="done" />
+        <Envelope label="Today" note={today ? `${today * MINUTES_PER_SET} min` : 'rest'} n={today} of={FULL} tone="now" />
+        <Envelope label="Sat" note={`${sat * MINUTES_PER_SET} min`} n={sat} of={SAT} tone="next" />
+      </View>
+
+      {roomy ? null : control}
 
       {free ? (
         <Enter key="free" style={st.free}>

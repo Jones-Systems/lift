@@ -38,7 +38,7 @@ export function V10({ state }: { state: string }) {
   );
   if (view === 'steps') return (
     <Page name={over ? 'Back to your usual' : done[done.length - 1] === 'much' ? `Step ${at + 1}, once more` : `The way back: step ${shown + 1}`} tab="plan" foot={over ? <Btn kind="quiet" label="Undo" icon="undo-2" onPress={story.undo} testID="undo" /> : <Row>{done.length ? <Btn kind="quiet" label="Undo" icon="undo-2" onPress={() => { setPicked(null); story.undo(); }} style={s.fill} testID="undo" /> : null}<Btn label={shown === at ? `Start step ${at + 1}` : `Go to step ${at + 1}`} onPress={() => (shown === at ? begin({ moves: base[at].moves, onCare: setCare, onDone: () => setView('rate') }) : setPicked(null))} style={s.fill} testID="begin-step" /></Row>}>
-      <T r="title" header live>{over ? 'Back to your usual' : done[done.length - 1] === 'much' ? `Step ${at + 1}, once more` : pace === 'original' ? 'Your original plan' : `${base.length} steps back to 16 kg`}</T>
+      <T r="title" header live>{over ? 'Back to your usual' : done[done.length - 1] === 'much' ? `Step ${at + 1}, once more` : pace === 'original' ? 'Your original plan' : `${base.length} steps back to 16\u00a0kg`}</T>
       <Chart steps={base} at={over ? base.length : at} shown={Math.min(shown, base.length - 1)} onPick={setPicked} skipped={skipped} label={`${because[why]}, ${days} days`} />
       {over ? <T style={st.lead}>Your plan runs as it did before. The time off stays in your history with its name.</T> : (
         <Enter key={`${shown}${pace}`} style={st.detail}>

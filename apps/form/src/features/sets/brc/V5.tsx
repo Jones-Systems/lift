@@ -34,7 +34,7 @@ export function V5({ state }: { state: string }) {
     </Page>
   );
   if (scene === 'check') return <Page name="Ill: a quick check" onBack={() => setScene('write')}><View style={s.gap24}><T r="title" header>Before you rest</T><SignCheck onDone={setCare} onNone={() => setScene('away')} /></View></Page>;
-  if (scene === 'away') return <Away u={u} r={r} done={done} onBack={() => setScene('return')} onUndo={hold ? undefined : () => setScene('today')} onPiece={(i) => { setPart(i); setScene('piece'); }} />;
+  if (scene === 'away') return <Away u={u} r={r} ill={w === 'ill'} done={done} onBack={() => setScene('return')} onUndo={hold ? undefined : () => setScene('today')} onPiece={(i) => { setPart(i); setScene('piece'); }} />;
   if (scene === 'piece') return <Piece index={part} at={done[part]} onAt={(n) => setDone(done.map((x, i) => (i === part ? n : x)))} onLeave={() => setScene('away')} />;
   if ((scene === 'return' || scene === 'way') && hold) return <GatePage hold={hold} onClear={() => { setHold(null); setW('ill'); setScene('way'); }} onWait={() => setScene('away')} />;
   if (scene === 'return') return (
@@ -77,7 +77,7 @@ function Option({ label, on, onPress, testID }: { label: string; on?: boolean; o
 }
 
 const pieces = [{ name: 'Legs', steps: ['Sit to stand', 'Calf raise', 'Slow squat', 'Step back'] }, { name: 'Back and arms', steps: ['Wall push-up', 'Band row', 'Wall push-up', 'Band row'] }, { name: 'Loosen up', steps: ['Cat and cow', 'Hip stretch', 'Upper-back rotation', 'Slow breathing'] }] as const;
-function Away({ u, r, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; done: readonly number[]; onBack: () => void; onUndo?: () => void; onPiece: (i: number) => void }) {
+function Away({ u, r, ill, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; ill: boolean; done: readonly number[]; onBack: () => void; onUndo?: () => void; onPiece: (i: number) => void }) {
   const look = useLook(), small = r === 'pieces';
   return (
     <Page name={small ? 'Away, with small pieces' : 'Away: everything rests'} color={look.quiet} fill foot={<><Btn label="I’m coming back" onPress={onBack} testID="coming-back" />{onUndo ? <Go center label="Undo, keep my plan" icon="undo-2" onPress={onUndo} testID="undo" /> : null}</>}>
@@ -88,7 +88,7 @@ function Away({ u, r, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; done
           <Press key={p.name} onPress={() => onPiece(i)} testID={`piece-${i}`} style={[st.piece, { backgroundColor: look.card }]}>
             <T r="head">{p.name}</T><T r="small" color={look.soft}>{done[i] === 0 ? '8 minutes' : done[i] >= 4 ? 'Done. Again whenever you like' : `${(4 - done[i]) * 2} minutes left, from ${p.steps[done[i]].toLowerCase()}`}</T>
           </Press>
-        ))}</View> : <><Month until={u === 'monday' ? 17 : 31} />{onUndo ? <Go label="Loosen up for eight minutes, if you like" onPress={() => onPiece(2)} testID="loosen" /> : null}</>}
+        ))}</View> : <><Month until={u === 'monday' ? 17 : 31} />{ill ? null : <Go label="Loosen up for eight minutes, if you like" onPress={() => onPiece(2)} testID="loosen" />}</>}
       </Enter>
     </Page>
   );
