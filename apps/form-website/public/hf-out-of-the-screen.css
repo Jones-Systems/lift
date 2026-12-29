@@ -159,7 +159,7 @@
   .is-ready [data-where=in] .os-more{visibility:hidden}
   .os-person .os-phone .hf-phone{transform-origin:50% 30%;transition:transform .72s cubic-bezier(.32,.02,.18,1)}
   .os-person .os-phone .a>*{transition:opacity .3s,visibility 0s}
-  .os-person:is([data-where=leaving],[data-where=out]) .os-phone .hf-phone{transform:scale(.84)}
+  .os-person:is([data-where=leaving],[data-where=out]) .os-phone .hf-phone{transform:scale(.75)}
   .os-person:is([data-where=leaving],[data-where=out]) .os-phone .a>*{opacity:0;visibility:hidden;transition:opacity .3s,visibility 0s .3s}
   /* Its lower half fades into the ground. The padding leaves room for the shadow inside the fade. */
   :is(.os-person,.os-coach) .os-phone{box-sizing:content-box;margin:12px -40px -60px;padding:0 40px 60px;--cut:140%;-webkit-mask-image:linear-gradient(#000 calc(var(--cut) - var(--soften)),transparent var(--cut));mask-image:linear-gradient(#000 calc(var(--cut) - var(--soften)),transparent var(--cut));transition:--cut .5s ease}

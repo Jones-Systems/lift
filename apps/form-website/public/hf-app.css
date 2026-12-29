@@ -102,7 +102,9 @@
 .a-step span{font-size:calc(var(--u)*14*var(--t));color:var(--soft)}
 .a-step .a-icon{background:rgba(25,61,56,.07);color:var(--ink)}
 .a[data-phase=rest]{--paper:#12332f;--ink:#fbf8ee;--soft:#c2d3cc;--warm:rgba(255,255,255,.1);background:#12332f}
-.a[data-phase=rest]::before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 14%,rgba(255,234,196,.34) 38%,rgba(255,234,196,.52) 60%,rgba(255,234,196,.12) 72%,transparent 80%),#24604f;opacity:var(--light);transition:opacity .3s linear}
+.a[data-phase=rest]::before{content:"";position:absolute;inset:0;background:#24604f;opacity:var(--light);transition:opacity .3s linear}
+/* The light stands behind the person and ends above the words, so white text always lies on deep green. */
+.a-rest .a-fig::before{content:"";position:absolute;inset:0 0 calc(var(--u)*-2);background:linear-gradient(transparent,rgba(255,234,196,.36) 40%,rgba(255,234,196,.52) 74%,rgba(255,234,196,.16) 92%,transparent);opacity:var(--light);transition:opacity .3s linear}
 .a[data-phase=rest] .a-foot,.a[data-phase=rest] .a-tabs{background:none}
 .a[data-phase=rest] .a-tabs{color:#fff}
 .a[data-phase=rest] .a-tabs button{color:#fbf8ee}
