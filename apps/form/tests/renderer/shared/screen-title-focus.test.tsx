@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-
 import { ActivityFrame } from '../../../src/activity/presentation/ActivityScreens';
 import { CheckIn } from '../../../src/features/adaptive/CheckIn';
 import * as ui from '../../../src/features/shared/ui';
+import { MotionProvider } from '../../../src/features/shared/motionProvider';
 
 const { PlainAction, Screen, Sheet, Title } = ui;
 const HiddenScreens = ui.HiddenScreens ?? (({ children }: { children: React.ReactNode }) => <>{children}</>);
@@ -51,12 +52,53 @@ test('a title that appears inside the page, without the page itself updating, is
   expect(moves).toEqual([['focus', 'Ready']]);
 });
 
-test('opening and closing a sheet leaves VoiceOver alone', async () => {
-  const page = (open: boolean) => <><Screen testID="page"><Title text="Page" /></Screen>
-    <Sheet visible={open} title="Sheet" onClose={() => {}}>{null}</Sheet></>;
+// The native modal unmounts immediately in the renderer. Keep the callbacks so
+// the test can deliver the presentation and dismissal events at native times.
+function modalFor(title: string) {
+  for (let node = screen.getByText(title).parent; node; node = node.parent) {
+    if (node.props.onShow && node.props.onDismiss) return node;
+  }
+  throw new Error('Sheet must have a native modal');
+}
+
+test('only the presented sheet takes focus, then its page gets it back after dismissal', async () => {
+  const page = (open: boolean) => <ui.SheetHost><Screen testID="page"><Title text="Page" /></Screen>
+    <Sheet visible={open} title="Sheet" onClose={() => {}}>{null}</Sheet></ui.SheetHost>;
   const view = await render(page(false)); await wait();
-  for (const open of [true, false]) { await view.rerender(page(open)); await wait(); }
+  await view.rerender(page(true)); await wait();
   expect(moves).toEqual([['focus', 'Page']]);
+  const modal = modalFor('Sheet');
+  const dismiss = modal.props.onDismiss;
+  await fireEvent(modal, 'show');
+  expect(moves).toEqual([['focus', 'Page'], ['focus', 'Sheet']]);
+  await view.rerender(page(false)); await wait();
+  expect(moves).toHaveLength(2);
+  await act(async () => { dismiss(); });
+  expect(moves.at(-1)).toEqual(['focus', 'Page']);
+});
+
+test('a sheet opened during page arrival takes priority and cannot focus a hidden page on close', async () => {
+  const page = (hidden: boolean) => <HiddenScreens hidden={hidden}>
+    <Screen testID="page"><Title text="Page" /></Screen>
+    <Sheet visible title="Details" onClose={() => {}}>{null}</Sheet>
+  </HiddenScreens>;
+  const view = await render(page(false));
+  await fireEvent(modalFor('Details'), 'show');
+  await wait();
+  expect(moves).toEqual([['focus', 'Details']]);
+  await view.rerender(page(true));
+  await fireEvent(modalFor('Details'), 'dismiss');
+  expect(moves).toHaveLength(1);
+});
+
+test('a sheet drops its slide when Reduce Motion changes', async () => {
+  const sheet = (reduced: boolean) => <MotionProvider reduceMotion={reduced}>
+    <Sheet visible title="Details" onClose={() => {}}>{null}</Sheet>
+  </MotionProvider>;
+  const view = await render(sheet(false));
+  expect(modalFor('Details').props.animationType).toBe('slide');
+  await view.rerender(sheet(true));
+  expect(modalFor('Details').props.animationType).toBe('none');
 });
 
 test('a page kept behind another takes no focus until it is shown again', async () => {
@@ -66,6 +108,15 @@ test('a page kept behind another takes no focus until it is shown again', async 
   expect(moves).toEqual([]);
   await view.rerender(both(false, 'Workout')); await wait();
   expect(moves).toEqual([['focus', 'Workout']]);
+});
+
+test('covering a page before its title arrives cancels the pending move', async () => {
+  const page = (hidden: boolean) => <HiddenScreens hidden={hidden}><Screen><Title text="Covered" /></Screen></HiddenScreens>;
+  const view = await render(page(false));
+  await view.rerender(page(true)); await wait();
+  expect(moves).toEqual([]);
+  await view.rerender(page(false)); await wait();
+  expect(moves).toEqual([['focus', 'Covered']]);
 });
 
 test('leaving before the move happens cancels it', async () => {

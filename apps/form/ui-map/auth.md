@@ -87,5 +87,6 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Sign-in screen, the agreement sentence; Settings > Privacy & data > Policies and help
 - Reachable: Shipped
 - Source: [features/shared/policyLinks.tsx](../src/features/shared/policyLinks.tsx)
+- States: separate Terms and Privacy Policy links; link failed, try again
 - Test ids: `a-signin-consent` `a-policy-error` `a-row-privacy-policy` `a-row-terms` `a-row-support` `a-signin-terms` `a-signin-privacy`
 - Note: Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Each link opens the website outside the app.

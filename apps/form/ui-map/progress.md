@@ -12,7 +12,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Tab Progress
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx), [features/training/ReportBlock.tsx](../src/features/training/ReportBlock.tsx)
-- States: loading; error; empty; populated; stale; advanced; ordered or hidden sections; weekly, monthly or rolling 90-day reports; personal records report asks for an update when newer records could affect the total
+- States: loading; error; empty; populated; stale; advanced; ordered or hidden sections; weekly, monthly or rolling 90-day reports; personal records report asks for an update when newer records could affect the total; failed refresh with no cached totals
 - Test ids: `screen-stats` `a-progress-heading` `a-progress-empty` `a-progress-primary` `a-progress-stat` `a-history-all` `a-progress-trends`
 - Note: Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures. The 90-day report asks for older history before calculating totals when more pages exist. On Today and Progress, Estimated strength names the movement and uses up to its 12 most recent sessions.
 
@@ -32,7 +32,7 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Progress > See all workouts; Today > Recent workouts > See all workouts in a saved layout
 - Reachable: Shipped
 - Source: [features/training/screens.tsx](../src/features/training/screens.tsx)
-- States: loading; error; empty; list; paging; end of list
+- States: loading; error; empty; list; paging; end of list; refresh failed, with cached rows and a retry
 - Test ids: `screen-history` `a-history-title` `a-history-end` `a-history-more` `a-history-*` `a-back`
 
 ## Session detail (read-only)

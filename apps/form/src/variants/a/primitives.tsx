@@ -1,11 +1,12 @@
 // Open Mat primitives: text roles, CMP-A02 PageHeader, CMP-A04 PrimaryAction,
 // CMP-A05 PlainAction, CMP-A12 Notice, CMP-A15 PromptChoice and the metadata line.
 // Every visual value comes from the generated tokens (./tokens.ts via ./theme).
-import { useEffect, useState, type ReactNode, type Ref } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useState, type ReactNode, type Ref } from 'react';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { formalFonts } from '../../features/shared/customization/tokens';
 import { useUiCustomization } from '../../features/shared/customization/provider';
+import { useAnnounce } from '../../features/shared/announce';
 import { useScreenTitle } from '../../features/shared/screenFocus';
 import { Icon } from './art';
 import type { IconName } from './assets/generatedicons';
@@ -140,13 +141,14 @@ export type PlainProps = {
   tone?: 'action' | 'ink';
   disabled?: boolean;
   expanded?: boolean;
+  selected?: boolean;
   forcedPressed?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 };
 
 /** Action-green text action, min 44, optional 16 pt chevron; pressed fills selection. */
-export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, forcedPressed, accessibilityLabel, style }: PlainProps) {
+export function PlainAction({ label, captureId, onPress, chevron = 'chevron-right', lead, placement = 'leading', tone = 'action', disabled, expanded, selected, forcedPressed, accessibilityLabel, style }: PlainProps) {
   const ref = useCapture(captureId);
   const { theme } = useUiCustomization();
   const color = disabled ? theme?.secondary ?? t.color.secondary : tone === 'ink' ? theme?.ink ?? t.color.ink : theme?.actionText ?? t.color.action;
@@ -156,7 +158,7 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
       testID={captureId}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled: !!disabled, expanded }}
+      accessibilityState={{ disabled: !!disabled, expanded, selected }}
       disabled={disabled}
       onPress={disabled ? undefined : onPress}
       style={({ pressed }) => [
@@ -168,7 +170,7 @@ export function PlainAction({ label, captureId, onPress, chevron = 'chevron-righ
       ]}
     >
       {lead ? <Icon name={lead} size={L.icon.inline} color={color} /> : null}
-      <Txt role="bodyStrong" style={{ color }}>{label}</Txt>
+      <Txt role="bodyStrong" style={{ color, flexShrink: 1 }}>{label}</Txt>
       {chevron ? <Icon name={chevron} size={L.icon.inline} color={color} /> : null}
     </Pressable>
   );
@@ -211,9 +213,7 @@ export function Notice({ kind, text, action, captureId = 'a-notice', announce = 
   const id = captureId ?? undefined;
   const ref = useCapture(id);
   const title = useScreenTitle();
-  useEffect(() => {
-    if (announce) AccessibilityInfo.announceForAccessibility(text);
-  }, [announce, text]);
+  useAnnounce(announce ? text : null);
   return (
     <View ref={ref} testID={id} accessibilityLiveRegion="polite" style={[s.notice, { backgroundColor: spec.bg }, style]}>
       <View style={s.noticeIcon}><Icon name={spec.icon} size={L.icon.notice} color={spec.fg} /></View>
@@ -270,10 +270,11 @@ const s = StyleSheet.create({
   },
   plain: {
     flexDirection: 'row', alignItems: 'center', gap: L.plainAction.iconGap, minHeight: L.plainAction.minHeight,
+    minWidth: L.frame.minimumTarget, maxWidth: '100%',
     paddingTop: L.plainAction.paddingY, paddingBottom: L.plainAction.paddingY, paddingRight: L.plainAction.paddingX,
     paddingLeft: t.space.s0, alignSelf: 'flex-start', borderRadius: t.radius.small, borderCurve: 'continuous',
   },
-  plainTrailing: { alignSelf: 'auto', paddingLeft: L.plainAction.paddingX, paddingRight: t.space.s0 },
+  plainTrailing: { flexShrink: 1, alignSelf: 'auto', paddingLeft: L.plainAction.paddingX, paddingRight: t.space.s0 },
   plainCentered: { alignSelf: 'center', paddingLeft: L.plainAction.paddingX },
   plainPressed: { backgroundColor: t.color.selection },
   meta: { flexDirection: 'row', flexWrap: 'wrap', columnGap: t.space.s16 },

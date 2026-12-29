@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { AccessibilityInfo, Platform, useWindowDimensions, type TextStyle, type ViewStyle } from 'react-native';
 import { Easing } from 'react-native-reanimated';
+import { useReduceMotion } from '../../features/shared/motionProvider';
 import { tokens } from './tokens';
 
 export const t = tokens;
@@ -62,19 +63,18 @@ export type Prefs = { reduceMotion: boolean; reduceTransparency: boolean; increa
 
 /** Reduce Motion, Reduce Transparency and Increase Contrast (iOS darker system colors), read from the OS and kept live. */
 export function useAccessibilityPrefs(): Prefs {
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReduceMotion();
   const [reduceTransparency, setReduceTransparency] = useState(false);
   const [increaseContrast, setIncreaseContrast] = useState(false);
   useEffect(() => {
+    if (Platform.OS !== 'ios') return;
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => { if (active) setReduceMotion(value); });
-    const subscriptions = [AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion)];
-    if (Platform.OS === 'ios') {
-      void AccessibilityInfo.isReduceTransparencyEnabled().then((value) => { if (active) setReduceTransparency(value); });
-      void AccessibilityInfo.isDarkerSystemColorsEnabled().then((value) => { if (active) setIncreaseContrast(value); });
-      subscriptions.push(AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduceTransparency));
-      subscriptions.push(AccessibilityInfo.addEventListener('darkerSystemColorsChanged', setIncreaseContrast));
-    }
+    void AccessibilityInfo.isReduceTransparencyEnabled().then((value) => { if (active) setReduceTransparency(value); });
+    void AccessibilityInfo.isDarkerSystemColorsEnabled().then((value) => { if (active) setIncreaseContrast(value); });
+    const subscriptions = [
+      AccessibilityInfo.addEventListener('reduceTransparencyChanged', setReduceTransparency),
+      AccessibilityInfo.addEventListener('darkerSystemColorsChanged', setIncreaseContrast),
+    ];
     return () => {
       active = false;
       for (const subscription of subscriptions) subscription.remove();

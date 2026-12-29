@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { buildConfig } from '../../src/api/client';
 import { FormTransport } from '../../src/api/transport';
@@ -58,7 +58,12 @@ test('sign-in claims no agreement when there is no address to open', async () =>
 test('both names in the sign-in sentence open their page, and a failure is shown until the next try', async () => {
   extra.siteUrl = site;
   await signIn();
-  expect(screen.getByText('By continuing you agree to the Terms and Privacy Policy.')).toBeTruthy();
+  expect(screen.getByTestId('a-signin-consent')).toHaveTextContent(/^By continuing you agree to the\s*Terms\s*and\s*Privacy Policy\.$/);
+  for (const name of ['Terms', 'Privacy Policy']) {
+    const link = screen.getByRole('link', { name });
+    expect(StyleSheet.flatten(link.props.style).minHeight).toBeGreaterThanOrEqual(44);
+    expect(StyleSheet.flatten(link.props.style).minWidth).toBeGreaterThanOrEqual(44);
+  }
   await fireEvent.press(screen.getByRole('link', { name: 'Terms' }));
   expect(openURL).toHaveBeenLastCalledWith(`${site}/terms/`);
   openURL.mockRejectedValueOnce(new Error('synthetic'));

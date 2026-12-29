@@ -5,6 +5,7 @@ import { AccessibilityInfo } from 'react-native';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import type { Exercise, PerformedSet, PlanItem, WorkoutSession } from '../../../src/api/domain';
 import type { FormResources } from '../../../src/api/resources';
+import { HiddenScreens } from '../../../src/features/shared/ui';
 import { TC } from '../../../src/features/training/copy';
 import { SetLogRow, TargetTable } from '../../../src/features/training/parts';
 import { WorkoutScreen } from '../../../src/features/training/WorkoutScreen';
@@ -94,6 +95,17 @@ test('a set is announced once it is saved, with how many are done, and never for
   expect(said).toHaveLength(1);
 });
 
+test('a hidden workout stays quiet and does not replay a save when it returns', async () => {
+  const workout = (hidden: boolean, sets: PerformedSet[]) =>
+    <HiddenScreens hidden={hidden}>{screenFor(sets, { notice: sets.length ? { kind: 'info', text: 'Saved.' } : null })}</HiddenScreens>;
+  const view = await render(workout(true, []));
+  await view.rerender(workout(true, [set(1)]));
+  await view.rerender(workout(false, [set(1)]));
+  expect(said).toEqual([]);
+  await view.rerender(workout(false, [set(1), set(2)]));
+  expect(said).toEqual(['Set 2 saved. 2 of 2 sets done.']);
+});
+
 test('a changed or removed set is announced, and so is one saved for another movement', async () => {
   // The first movement is done, so the screen opens on the second.
   const view = await open([set(1), set(2)]);
@@ -126,6 +138,30 @@ test('a correction that waits for an earlier set is still said to wait as a chan
   const view = await open([set(1)]);
   await view.show([set(1)], { commands: [change] });
   expect(said).toEqual(['Change to set 1 waiting to save.']);
+});
+
+test('the list identifies the current movement and both entries describe progress', async () => {
+  await open([set(1)]);
+  await fireEvent.press(screen.getByTestId('a-all-movements'));
+  expect(screen.getByRole('button', { name: 'Dumbbell row, 1 of 2 sets done', selected: true })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Goblet squat, 0 of 2 sets done', selected: false })).toBeTruthy();
+});
+
+test('the Advanced table disables editing while a set is saving', async () => {
+  const edit = jest.fn();
+  await render(<TargetTable target={target('a', 'row')} loadLabel="kg" unit="kg" onPress={edit}
+    rows={[{ n: 1, set: set(1), status: 'pending', current: false }]} />);
+  const row = screen.getByRole('button', { name: /^Set 1\. Target/ });
+  expect(row).toBeDisabled();
+  await fireEvent.press(row);
+  expect(edit).not.toHaveBeenCalled();
+});
+
+test('the next set in the Advanced table is identified without its highlight', async () => {
+  await render(<TargetTable target={target('a', 'row')} loadLabel="kg" unit="kg"
+    rows={[{ n: 2, set: null, status: 'saved', current: true }]} />);
+  expect(screen.getByLabelText(/^Current set 2\. Target/)).toBeTruthy();
+  expect(screen.getByText('Current')).toBeTruthy();
 });
 
 test('moving to the next movement is announced', async () => {
