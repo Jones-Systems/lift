@@ -39,13 +39,13 @@ export function Day({ s, act, still, top, bottom }: Props) {
 }
 
 function Row({ s, slot, act, still }: { s: State; slot: Slot; act: Props['act']; still: boolean }) {
-  const here = s.change?.where === slot.key ? s.change : null, skipped = slot.state === 'skipped', total = minutesOf(slot);
-  const line = skipped ? here?.text ?? 'Not today' : slot.state === 'done' ? `${minutes(slot.done)} done` : slot.done ? `${slot.done} of ${minutes(total)} done` : here ? here.text : `${minutes(total)}, around ${clock(slot.at)}`;
+  const here = s.change?.where === slot.key ? s.change : null, skipped = slot.state === 'skipped', total = minutesOf(slot), waiting = s.session?.key === slot.key ? s.session : null;
+  const line = waiting ? `Paused in minute ${waiting.index + 1} of ${total}` : skipped ? here?.text ?? 'Not today' : slot.state === 'done' ? `${minutes(slot.done)} done` : slot.done ? `${slot.done} of ${minutes(total)} done` : here ? here.text : `${minutes(total)}, around ${clock(slot.at)}`;
   return (
     <View style={[st.gutter, st.rowLine]}>
       <Pressable testID={`sn2-row-${slot.key}`} accessibilityRole="button" accessibilityLabel={`${slot.name}. ${line}`} accessibilityHint={skipped ? 'Brings it back' : 'Opens it'} onPress={() => act(skipped ? { type: 'bring-back', key: slot.key } : { type: 'open', key: slot.key })}
         style={({ pressed }) => [st.row, pressed && st.pressed]}>
-        <View style={st.units}><Minutes total={skipped ? 1 : total} done={slot.done} still rest={skipped ? c.mist : c.mistDeep} /></View>
+        <View style={st.units}><Minutes total={skipped ? 1 : total} done={waiting?.finished ?? slot.done} still rest={skipped ? c.mist : c.mistDeep} /></View>
         <View style={st.fill}><T kind="strong" color={slot.state === 'open' ? c.ink : c.soft}>{slot.name}</T><T kind="small" color={c.soft}>{line}</T></View>
       </Pressable>
       {here ? <Arrive still={still}><Button look="text" label="Undo" testID="sn2-undo" onPress={() => act({ type: 'undo' })} /></Arrive> : slot.state === 'open' ? <View style={st.more} pointerEvents="none" /> : null}
@@ -155,6 +155,17 @@ function Later({ s, slot, act, still }: { s: State; slot: Slot; act: Props['act'
 
 function Feel({ s, slot, act, still }: { s: State; slot: Slot; act: Props['act']; still: boolean }) {
   const own = s.moments.find((m) => m.id === slot.moment), felt = s.panel?.kind === 'felt' ? s.panel.feel : null;
+  if (s.panel?.kind === 'feel' && !own) {
+    return (
+      <View style={st.kit}>
+        <T color={c.onDeep}>Is this usually a good time?</T>
+        <View style={st.wrap}>
+          <Choice deep role="button" on={false} label="Yes, every day" testID="sn2-keep-time" onPress={() => act({ type: 'keep-time', key: slot.key })} />
+          <Choice deep role="button" on={false} label="Just today" testID="sn2-just-today" onPress={() => act({ type: 'feel', feel: 'right' })} />
+        </View>
+      </View>
+    );
+  }
   if (s.panel?.kind === 'feel') {
     return (
       <View style={st.kit}>
@@ -167,7 +178,7 @@ function Feel({ s, slot, act, still }: { s: State; slot: Slot; act: Props['act']
       </View>
     );
   }
-  const said = felt && s.change ? s.change.text : !felt || !own ? 'That’s in your day.' : felt === 'right' ? 'Same again next time.' : felt === 'more' ? 'Six minutes is the longest here. Add another moment if you like.' : 'One minute is still worth having.';
+  const said = felt && s.change ? s.change.text : !felt || !own ? 'That’s in your day.' : felt === 'right' ? 'Same again next time.' : felt === 'more' ? 'Five minutes is the longest here. Add another moment if you like.' : 'One minute is still worth having.';
   return (
     <Arrive still={still} style={st.kit}>
       <T color={c.onDeep} accessibilityLiveRegion="polite">{said}</T>

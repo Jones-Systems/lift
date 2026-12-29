@@ -24,7 +24,7 @@ export type State = {
 
 /** The sample day: Thursday, a little after noon. */
 export const TODAY = 3, NOW = 12 * 60 + 20;
-export const READY_SECONDS = 8, WORK_SECONDS = 60, MOST_MINUTES = 6;
+export const READY_SECONDS = 8, WORK_SECONDS = 60, MOST_MINUTES = 5;
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
 
 export type MoveInfo = { id: MoveId; name: string; needs: Kit | null; /** What to do before the minute starts. */ ready: string; /** What to do in the minute. */ dose: string; cues: readonly [string, string]; load: 'Bodyweight' | 'Light dumbbells' };
@@ -114,7 +114,7 @@ export type Action =
   | { type: 'later'; key: string; name: string; at: number } | { type: 'tomorrow'; key: string } | { type: 'skip'; key: string } | { type: 'enough'; key: string } | { type: 'did-it'; key: string } | { type: 'take-back'; key: string } | { type: 'bring-back'; key: string }
   | { type: 'now' } | { type: 'drop-now' }
   | { type: 'start'; key: string } | { type: 'tick'; seconds: number } | { type: 'next' } | { type: 'pause' } | { type: 'resume' } | { type: 'leave' } | { type: 'stop' }
-  | { type: 'feel'; feel: Feel } | { type: 'pick-day'; day: number } | { type: 'drop-moment'; id: string } | { type: 'shorten-moment'; id: string } | { type: 'undo' };
+  | { type: 'feel'; feel: Feel } | { type: 'keep-time'; key: string } | { type: 'pick-day'; day: number } | { type: 'drop-moment'; id: string } | { type: 'shorten-moment'; id: string } | { type: 'undo' };
 
 const change = (s: State, where: string, text: string): Change => ({ where, text, back: { moments: s.moments, week: s.week, open: s.open } });
 const edit = (s: State, key: string, f: (x: Slot) => Slot): State['week'] => s.week.map((d) => (d.some((x) => x.key === key) ? d.map((x) => (x.key === key ? f(x) : x)).sort(byTime) : d));
@@ -131,6 +131,8 @@ function finish(s: State, count: number): State {
   const week = edit(s, x.key, (y) => ({ ...y, name: x.key.startsWith('now') ? 'A spare few minutes' : y.name, done: total, state: whole ? 'done' : 'open' }));
   return { ...s, week, session: null, screen: 'day', day: TODAY, open: x.key, panel: whole ? { kind: 'feel' } : null, change: change(s, x.key, `${minutes(total - slot.done)} added`) };
 }
+/** Puts a waiting snack's minutes in the day before something else needs its place. */
+const settle = (s: State): State => (s.session ? { ...finish(s, keepNow(s.session)), screen: s.screen, panel: null, change: null } : s);
 function advance(s: State): State {
   const x = s.session, slot = x && slotAt(s, x.key); if (!x || !slot) return s;
   if (x.phase === 'ready') return { ...s, session: { ...x, phase: 'work', left: WORK_SECONDS, paused: false } };
@@ -138,7 +140,8 @@ function advance(s: State): State {
   return finished >= minutesOf(slot) ? finish(s, finished) : { ...s, session: { ...x, finished, index: finished, phase: 'ready', left: READY_SECONDS, paused: false } };
 }
 
-export function reducer(s: State, a: Action): State {
+export function reducer(now: State, a: Action): State {
+  const s = a.type === 'edit' || a.type === 'drop-moment' || a.type === 'shorten-moment' || (a.type === 'start' && now.session?.key !== a.key) ? settle(now) : now;
   switch (a.type) {
     case 'toggle-moment': {
       const on = s.moments.some((m) => m.id === a.id), idea = s.before?.find((m) => m.id === a.id) ?? IDEAS.find((m) => m.id === a.id);
@@ -196,6 +199,13 @@ export function reducer(s: State, a: Action): State {
       if (!x || !m || a.feel === 'right') return { ...s, panel: { kind: 'felt', feel: a.feel }, change: null };
       const length = Math.min(MOST_MINUTES, Math.max(1, m.minutes + (a.feel === 'more' ? 1 : -1))), moments = s.moments.map((y) => (y.id === m.id ? { ...y, minutes: length } : y));
       return { ...s, moments, week: replan(s.week, s.moments, moments), panel: { kind: 'felt', feel: a.feel }, change: length === m.minutes ? null : change(s, x.key, `${x.name} is ${minutes(length)} from tomorrow.`) };
+    }
+    // A spare few minutes that worked becomes one of the day's own moments.
+    case 'keep-time': {
+      const x = slotAt(s, a.key); if (!x || x.moment) return s;
+      const own: Moment = { id: `own${s.extras}`, name: 'A few minutes at midday', at: x.at, minutes: minutesOf(x), kit: x.kit, days: 'every' }, moments = [...s.moments, own].sort((p, q) => p.at - q.at);
+      const week = replan(edit(s, a.key, (y) => ({ ...y, moment: own.id, name: own.name })), s.moments, moments);
+      return { ...s, extras: s.extras + 1, moments, week, panel: { kind: 'felt', feel: 'right' }, change: change(s, a.key, 'It’s in your day from tomorrow.') };
     }
     case 'pick-day': return { ...s, day: a.day, change: null };
     case 'drop-moment': { const moments = s.moments.filter((m) => m.id !== a.id); return afterMoments(s, moments, `${s.moments.find((m) => m.id === a.id)?.name} is out of your day.`); }

@@ -46,6 +46,19 @@ describe('fit it into the day', () => {
     expect(run(s, { type: 'start', key: LUNCH })).toMatchObject({ screen: 'snack', session: { left: 60, paused: false } });
   });
 
+  test('a waiting snack keeps its minutes when another starts or the day changes', () => {
+    const waiting = run(launch('day'), { type: 'start', key: LUNCH }, { type: 'next' }, { type: 'next' }, { type: 'leave' });
+    for (const a of [{ type: 'start', key: `dinner-${TODAY}` }, { type: 'edit' }, { type: 'drop-moment', id: 'lunch' }] as Action[]) expect(doneOn(reducer(waiting, a).week[TODAY])).toBe(6);
+  });
+
+  test('a spare few minutes counts, and can become a moment from tomorrow', () => {
+    const open = run(launch('day'), { type: 'now' }), key = open.open as string;
+    const s = run(open, { type: 'start', key }, ...Array.from({ length: 4 }, (): Action => ({ type: 'next' })), { type: 'keep-time', key });
+    expect(doneOn(s.week[TODAY])).toBe(7);
+    expect(s.week.map((d) => d.filter((x) => x.name === 'A few minutes at midday').length)).toEqual([0, 0, 0, 1, 1, 1, 1]);
+    expect(reducer(s, { type: 'undo' }).moments).toHaveLength(4);
+  });
+
   test('moving, skipping and dropping can each be undone exactly', () => {
     const s = launch('day');
     for (const a of [{ type: 'later', key: LUNCH, name: 'This evening', at: 1200 }, { type: 'tomorrow', key: LUNCH }, { type: 'skip', key: LUNCH }, { type: 'did-it', key: LUNCH }, { type: 'drop-moment', id: 'dinner' }] as Action[]) {

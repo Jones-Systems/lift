@@ -2,13 +2,13 @@
   "code": "SN2",
   "new": true,
   "title": "Fit a few minutes into the day",
-  "state": "draft",
+  "state": "ready",
   "summary": "You pick gaps your day already has, say what is within reach, and one block fills for every minute you do, in the day and across the week.",
   "changes": [
     "Tap Counter, Dumbbells or Clear floor on the open moment: the moves change at once, one move for each minute.",
     "Start before lunch, pause, and stop early: the minutes you finished stay in your day and you can do the rest later.",
     "Tap Not now to move a moment to later, to tomorrow, skip it, or say you already did it, each with Undo beside it.",
-    "I have a few minutes now starts something that was never planned.",
+    "I have a few minutes now starts something unplanned, and can make that time one of your regular moments.",
     "Tap This week to see which moments work, change a day ahead, or shorten the one that never happens."
   ],
   "build": {

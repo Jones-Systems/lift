@@ -8,6 +8,7 @@ One flow for short sessions placed around a real day. Open it at `?gallery=1&pag
 | To hand | What is within reach at each one, and how long it lasts. The moves follow from that |
 | Day | Start the next moment, make it shorter, change a move, do it later, or use a spare few minutes now |
 | Snack | One move a minute. Pause, finish a minute early, or stop and keep the minutes done |
+| A spare few minutes | Start something unplanned, then say whether that time should become a regular moment |
 | Week | Which moments work, which never happen, and what to do about those |
 
 One block is one minute everywhere: in a moment, in the snack and in the week. That is how the minutes add up.

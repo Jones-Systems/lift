@@ -2,7 +2,7 @@
 // taken out. Below it, the one moment that is not working, with something to do about it.
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { c, size } from './look';
-import { DAY_NAMES, doneInWeek, doneOn, lower, minutes, minutesOf, plannedOn, record, TODAY, type Action, type Slot, type State } from './model';
+import { DAY_NAMES, doneInWeek, doneOn, minutes, minutesOf, plannedOn, record, TODAY, type Action, type Slot, type State } from './model';
 import { Arrive, Button, Minutes, T, useRoomy } from './ui';
 
 export function Week({ s, act, still, top, bottom }: { s: State; act: (a: Action) => void; still: boolean; top: number; bottom: number }) {
@@ -32,7 +32,7 @@ export function Week({ s, act, still, top, bottom }: { s: State; act: (a: Action
       <View style={st.found}>
         {note ? <View style={st.row}><T kind="strong" style={st.shrink}>{note.text}</T><Button look="text" label="Undo" testID="sn2-undo" onPress={() => act({ type: 'undo' })} /></View> : never ? (
           <>
-            <T kind="strong">{never.moment.name} hasn’t happened yet this week.</T>
+            <T kind="strong">“{never.moment.name}” hasn’t happened yet this week.</T>
             <T color={c.soft} style={st.gap}>It may be the wrong moment. A shorter one, or a different one, might fit better.</T>
             <View style={st.wrap}>
               <Button look="outline" label="Make it 1 minute" testID="sn2-shorten" onPress={() => act({ type: 'shorten-moment', id: never.moment.id })} />
@@ -40,7 +40,7 @@ export function Week({ s, act, still, top, bottom }: { s: State; act: (a: Action
             </View>
           </>
         ) : null}
-        {steady && !note ? <T color={c.soft} style={never ? st.after : undefined}>You haven’t missed one {lower(steady.moment.name)}.</T> : null}
+        {steady && !note ? <T color={c.soft} style={never ? st.after : undefined}>“{steady.moment.name}” has worked every day so far.</T> : null}
       </View>
     </ScrollView>
   );

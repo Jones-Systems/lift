@@ -2,8 +2,9 @@
 // only their words change when it is paused.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
+import { selectionHaptic } from '../../shared/ui';
 import { c, size } from './look';
-import { keepNow, minutes, minutesOf, MOVES, READY_SECONDS, slotAt, WORK_SECONDS, type Action, type State } from './model';
+import { keepNow, minutesOf, MOVES, READY_SECONDS, slotAt, WORK_SECONDS, type Action, type State } from './model';
 import { Person } from './Person';
 import { Button, T, useRoomy } from './ui';
 
@@ -19,6 +20,8 @@ export function Snack({ s, act, still, top, bottom }: { s: State; act: (a: Actio
     const timer = setInterval(() => { const now = Date.now(); act({ type: 'tick', seconds: (now - last.current) / 1000 }); last.current = now; }, TICK_MS);
     return () => clearInterval(timer);
   }, [running, act]);
+  // A light tap on the phone when a minute starts or ends, for anyone not looking at it.
+  const beat = x ? `${x.index}-${x.phase}` : '', felt = useRef(beat); useEffect(() => { if (beat && beat !== felt.current) selectionHaptic(); felt.current = beat; }, [beat]);
   // A call, a locked phone, another app: the minute waits.
   useEffect(() => { const sub = AppState.addEventListener('change', (state) => { if (state !== 'active') act({ type: 'pause' }); }); return () => sub.remove(); }, [act]);
   if (!x || !slot) return null;
@@ -45,7 +48,7 @@ export function Snack({ s, act, still, top, bottom }: { s: State; act: (a: Actio
         <T kind="strong" color={c.onDeep}>{ready ? move.ready : `${move.dose}, then rest until time’s up`}</T>
         <View style={st.cue}>{(ready ? [`${move.dose}. ${move.load}.`] : roomy ? move.cues : move.cues.slice(0, 1)).map((cue) => <T key={cue} color={c.onDeepSoft}>{cue}</T>)}</View>
         <View style={st.actions}>
-          <Button look="outlineDeep" grow label={x.paused ? (keep ? `Stop, keep ${minutes(keep)}` : 'Stop here') : 'Pause'} testID={x.paused ? 'sn2-stop' : 'sn2-pause'} onPress={() => act({ type: x.paused ? 'stop' : 'pause' })} />
+          <Button look="outlineDeep" grow label={x.paused ? (keep ? `Stop, keep ${keep}` : 'Stop here') : 'Pause'} testID={x.paused ? 'sn2-stop' : 'sn2-pause'} onPress={() => act({ type: x.paused ? 'stop' : 'pause' })} />
           <Button look="light" grow label={x.paused ? 'Carry on' : ready ? 'Start now' : x.index + 1 < total ? 'Done, next' : 'Done'} testID="sn2-next" onPress={() => act({ type: x.paused ? 'resume' : 'next' })} />
         </View>
       </View>

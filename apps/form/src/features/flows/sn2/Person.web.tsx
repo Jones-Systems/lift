@@ -49,7 +49,7 @@ class Studio {
     if (!was || was.light !== next.light) { this.from = this.sky(); this.to = tone[next.light]; this.blend = was && !next.reduceMotion ? 0 : 1; }
     if (was?.move !== next.move || was.again !== next.again) {
       if (was?.move !== next.move) { this.player.load(SHOWN[next.move]); this.yaw = 0; }
-      if (next.reduceMotion && was?.again === next.again) { this.player.pause(); this.player.seek(VIEW[next.move].still); } else { this.player.seek(0); this.stopAt = this.player.frame.rep + (was && was.move === next.move ? 1 : REPS); this.player.play(); }
+      if (next.reduceMotion && was?.move !== next.move) { this.player.pause(); this.player.seek(VIEW[next.move].still); } else { this.player.seek(0); this.stopAt = this.player.frame.rep + (was && was.move === next.move ? 1 : REPS); this.player.play(); }
     }
     if (next.light === 'rest') this.player.pause(); else if (was?.light === 'rest' && !next.reduceMotion && this.player.frame.rep < this.stopAt) this.player.play();
     this.wake();
