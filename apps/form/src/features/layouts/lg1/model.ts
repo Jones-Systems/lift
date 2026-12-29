@@ -129,5 +129,7 @@ export function openAt(name: string | null, now: number): State {
   else if (name === 'rest-end') { go('start', 'begin', 'log', 'next', 'log'); s = { ...s, startedAt: now - 640e3, restAt: now - 112e3 }; }
   else if (name === 'next-move') { go('start', 'begin', 'log', 'next', 'log', 'next', 'log'); s = { ...s, startedAt: now - 760e3, restAt: now - 41e3 }; }
   else if (name === 'done') { go('start', 'begin'); for (let i = 0; i < 20 && s.phase !== 'done'; i += 1) go('log', 'next', 'begin'); s = { ...s, startedAt: now - 1624e3, finishedAt: now }; }
-  return s;
+  // Earlier sets come with their answers, so that a design that asks for them can show what they look like.
+  const felt = [2, 1, 1, 2, 0, 3, 2];
+  return { ...s, logged: s.logged.map((l, i) => i < s.logged.length - 1 || s.phase === 'done' || s.phase === 'work' ? { ...l, left: felt[i] ?? null } : l) };
 }

@@ -21,7 +21,7 @@ export function ToneOnTone({ x }: { x: Session }) {
         <Top x={x} tone={tone} bg={next} />
         {going ? (
           <>
-            <B row g={14} mt={short ? 2 : 12} ai="flex-start"><Dial x={x} field="reps" ink={tone.ink} soft={tone.soft} s={short ? 96 : 138} /><Dial x={x} field="weight" ink={tone.ink} soft={tone.soft} s={short ? 96 : 138} /></B>
+            <B row g={14} mt={short ? 2 : 12} ai="flex-start"><Dial x={x} field="reps" ink={tone.ink} soft={tone.soft} bg={next} s={short ? 96 : 138} /><Dial x={x} field="weight" ink={tone.ink} soft={tone.soft} bg={next} s={short ? 96 : 138} /></B>
             <B f={1} style={s.phase === 'rest' ? undefined : boxStyle({ mb: -22 })}>
               {s.phase === 'rest' ? (
                 <Enter calm={x.calm} style={[full, boxStyle({ jc: 'center', g: short ? 4 : 12, pb: 14 })]}>
@@ -30,7 +30,7 @@ export function ToneOnTone({ x }: { x: Session }) {
                 </Enter>
               ) : big ? <T s={20} f="strong" c={tone.ink}>{m.cue}</T> : (
                 <>
-                  <Person x={x} tone={tone} quiet={short} view={SIDE[m.id]} mode={s.phase === 'ready' ? 'show' : 'hold'} style={boxStyle({ at: { l: 60, r: -30, t: 0, b: 0 } })} />
+                  <Person x={x} tone={tone} quiet={short} view={SIDE[m.id]} mode={s.phase === 'ready' ? 'show' : 'hold'} left={132} right={8} top={6} bottom={96} style={boxStyle({ at: { l: -22, r: -22, t: 0, b: -96 } })} />
                   <T s={18} f="strong" c={tone.ink} style={boxStyle({ mw: 118, mt: 8 })}>{s.phase === 'ready' ? `${platesText(s.weight)} each side` : m.cue}</T>
                 </>
               )}
@@ -38,7 +38,7 @@ export function ToneOnTone({ x }: { x: Session }) {
           </>
         ) : (
           <B f={1} jc="space-between" pb={24} pt={short ? 4 : 20}>
-            <B><T s={short ? 130 : 210} f="narrow" c={tone.mark} tight={-0.02} line={0.92} id="number">{s.phase === 'done' ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{s.phase === 'done' ? `lb lifted. ${against(s)}.` : 'minutes'}</T></B>
+            <B><T s={s.phase === 'done' ? (short ? 118 : 152) : short ? 130 : 210} f="narrow" c={tone.mark} tight={-0.02} line={0.92} id="number">{s.phase === 'done' ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{s.phase === 'done' ? `lb lifted. ${against(s)}.` : 'minutes'}</T></B>
             <B g={12}><MoveLines s={s} tone={tone} g={16} size={20} />{s.phase === 'done' ? <Undo x={x} tone={tone} /> : null}</B>
           </B>
         )}
@@ -47,14 +47,17 @@ export function ToneOnTone({ x }: { x: Session }) {
     </Wash>
   );
 }
-/** A number you change where it stands: more above it, less below it. */
-function Dial({ x, field, ink, soft, s }: { x: Session; field: 'reps' | 'weight'; ink: string; soft: string; s: number }) {
-  const unit = field === 'reps' ? 'reps' : 'lb', what = field === 'reps' ? 'rep' : '5 pounds', button = boxStyle({ min: 48, ai: 'flex-start', jc: 'center', w: '100%' });
+/** A number you change where it stands. */
+function Dial({ x, field, ink, soft, bg: key, s }: { x: Session; field: 'reps' | 'weight'; ink: string; soft: string; bg: string; s: number }) {
+  const unit = field === 'reps' ? 'reps' : 'lb', what = field === 'reps' ? 'rep' : '5 pounds', button = boxStyle({ w: 48, h: 48, r: 24, ai: 'center', jc: 'center', bg: key });
   return (
-    <B f={field === 'reps' ? 4 : 5} id={`step-${field}`}>
-      <Press onPress={() => x.act({ type: 'step', field, by: 1 })} id={`${field}-more`} label={`One ${what} more`} style={button}><Icon name="plus" size={28} color={ink} /></Press>
-      <B row ai="baseline" g={6}><Num value={String(x.s[field])} calm={x.calm} s={s} f="narrow" c={ink} tight={-0.02} line={0.88} label={`${x.s[field]} ${unit}`} /><T s={18} c={soft}>{unit}</T></B>
-      <Press onPress={() => x.act({ type: 'step', field, by: -1 })} id={`${field}-less`} label={`One ${what} less`} style={button}><Icon name="minus" size={28} color={ink} /></Press>
+    <B f={field === 'reps' ? 5 : 6} id={`step-${field}`} g={2}>
+      <Num value={String(x.s[field])} calm={x.calm} s={s} f="narrow" c={ink} tight={-0.02} line={0.9} label={`${x.s[field]} ${unit}`} />
+      <B row ai="center" g={10}>
+        <Press onPress={() => x.act({ type: 'step', field, by: -1 })} id={`${field}-less`} label={`One ${what} less`} style={button}><Icon name="minus" size={24} color={ink} /></Press>
+        <T s={18} f="strong" c={soft}>{unit}</T>
+        <Press onPress={() => x.act({ type: 'step', field, by: 1 })} id={`${field}-more`} label={`One ${what} more`} style={button}><Icon name="plus" size={24} color={ink} /></Press>
+      </B>
     </B>
   );
 }

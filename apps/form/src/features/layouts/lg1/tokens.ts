@@ -47,7 +47,7 @@ export const level: Record<'steel' | 'pale', Record<Phase, Pair>> = {
 /** The three movements as layers, first to last. */
 export const layers = { steel: ['#DCE8F0', '#C3D7E4', '#A9C6D9'], pale: ['#EEF3F6', '#E4EDF3', '#D8E5ED'] } as const;
 /** How much was left in a set, from none to three or more: the fewer reps left, the deeper the band (version 7). */
-export const effort = { steel: ['#8FB3CA', '#AAC6D8', '#C6DAE6', '#E1EBF2'], pale: ['#C9DCE8', '#DAE7EF', '#E8F0F5', '#F4F8FA'] } as const;
+export const effort = { steel: ['#7BA3BE', '#94B7CE', '#BCD3E1', '#DCE8F0'], pale: ['#B7D0DF', '#CFDFEA', '#E1EBF2', '#F1F6F9'] } as const;
 
 /** Frosted glass: a sheet over the screen, and the controls on it (version 9). Plain CSS where the browser can blur. */
 export const glass = { sheet: { backgroundColor: '#FFFFFF8C', backdropFilter: 'blur(7px)', WebkitBackdropFilter: 'blur(7px)' }, control: '#FFFFFFA6' } as const;

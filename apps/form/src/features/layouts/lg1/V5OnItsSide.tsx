@@ -1,5 +1,5 @@
 // 5. On its side. Added idea: a view for across the room. The phone lies on its long side against a wall or a bench, the person
-// stands at one end, and the number runs along the rest of the screen. The colour is the signal: dark means work, and the
+// stands at one end, and the number runs along the rest of the screen. The colour is the signal: deeper means work, and the
 // screen grows light as the rest runs out. “Upright” turns it back.
 import { useState } from 'react';
 import { ScrollView, useWindowDimensions } from 'react-native';

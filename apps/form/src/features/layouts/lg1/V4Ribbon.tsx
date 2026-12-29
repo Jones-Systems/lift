@@ -22,6 +22,7 @@ export function Ribbon({ x }: { x: Session }) {
         <B px={22} row ai="center" jc="space-between" min={48} mt={short ? 0 : 6}>
           <T s={17} f="strong" c={page.ink} id="ends">{s.phase === 'done' ? `Finished at ${ends}` : `Ends at ${ends}`}</T>
           {looking !== here && going ? <Press onPress={() => scroller.current?.scrollTo({ x: here * (wide + gap), animated: !x.calm })} id="back-to-now" label="Back to now" style={link}><T s={17} f="strong" c={page.mark}>Back to now</T></Press>
+            : s.back && (s.undo === 'Rests 30 s shorter' || s.undo === 'Last set left out') ? <Press onPress={() => x.act({ type: 'undo' })} id="undo-sooner" label={`Undo. ${s.undo}`} style={link}><T s={17} f="strong" c={page.mark}>{`${s.undo}. Undo`}</T></Press>
             : s.phase !== 'done' ? <Press onPress={() => setOpen(!open)} expanded={open} id="sooner" label="Finish sooner" style={link}><T s={17} f="strong" c={page.mark}>{open ? 'Close' : 'Finish sooner'}</T></Press> : null}
         </B>
         {open ? (

@@ -171,7 +171,7 @@ export function Person({ x, tone, children, style, mode = 'show', id = 'person',
     <View style={style} testID={id}>
       <Body move={move} mode={again ? 'show' : mode} again={again || reps} mat={tone.mat} shade={tone.shade} {...body} calm={x.calm && !again} />
       {children}
-      {quiet ? null : <Press onPress={() => setAgain((n) => n + 1)} id="see-again" label={`Show the ${name.toLowerCase()} once more`} style={[st.again, body.right !== undefined ? st.edge : null]}><B w={44} h={44} r={22} bg={tone.panel} ai="center" jc="center"><Icon name="play" size={17} color={tone.ink} /></B></Press>}
+      {quiet ? null : <Press onPress={() => setAgain((n) => n + 1)} id="see-again" label={`Show the ${name.toLowerCase()} once more`} style={[st.again, body.right !== undefined ? st.edge : null, { bottom: (body.bottom ?? 0) > 64 ? (body.bottom ?? 0) + 4 : 0 }]}><B w={44} h={44} r={22} bg={tone.panel} ai="center" jc="center"><Icon name="play" size={17} color={tone.ink} /></B></Press>}
     </View>
   );
 }
