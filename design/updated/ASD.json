@@ -1,0 +1,65 @@
+{
+  "code": "ASD",
+  "new": true,
+  "title": "Settings, your data, and deleting the account: ten takes",
+  "state": "ready",
+  "summary": "Ten ways to change one thing quickly, see what Form keeps and where, take a copy that opens, and delete the account from start to finish.",
+  "changes": [
+    "1. Standard: There is no Settings screen: press Adjust and every word in the app that can be changed or removed opens right there.",
+    "2. Standard: You say what you want in your own words, and Coach answers with the changed control and an Undo, or asks which of two things you meant.",
+    "3. Standard: A live piece of your own app fills the screen: try a setting, a removal or leaving on it, compare it with now, and nothing is real until you keep it.",
+    "4. Standard: You name the situation, such as lending your phone or being away, and several settings change together until a day you pick, then go back by themselves.",
+    "5. Refined: Everything Form knows is one page of plain sentences, and you change it or make Form forget it by tapping the words.",
+    "6. Refined: Your data is a diary you turn day by day; what you cross out is gone from Form, and the copy you take is the same diary.",
+    "7. Refined: Form asks one small question at a time about what looks old or unused, and nothing changes until you have seen every answer on one page.",
+    "8. Clinical: A dated record of what you, Coach and Form changed, where any line can be put back and any day can be looked at again.",
+    "9. Clinical: Everything Form keeps sits on one line of time; you say how long each kind may stay, older things then leave by themselves, and the last step is keeping nothing.",
+    "10. Clinical: One search over settings and your own records: type a word, then change, copy or delete exactly what came up, from one line to the whole account."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. Standard: change it where you see it",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: say it to coach",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: see it before you keep it",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: what’s going on",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: a letter about you",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: your training diary",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: a short look through",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: every change, with a way back",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: how far back form goes",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: search everything",
+      "path": "?gallery=1&page=set-asd&chrome=0&v=10"
+    }
+  ]
+}
