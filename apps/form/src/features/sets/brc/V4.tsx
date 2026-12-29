@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { careFor, fullBody, minutesAt, movesAt, planFor, plannedWeek, putAway, saidFor, understand, wayBack, weekOf, whyFor, wordFor, type Hold, type Plan, type Reason, type Sign } from './data';
-import { Btn, CarePage, Chip, Enter, Page, Press, Row, s, Say, T, useLook, useStage } from './kit';
+import { Btn, CarePage, Chip, Enter, Page, Press, Row, s, Say, T, useLook, useRoomy, useStage } from './kit';
 
 type Line = { from: 'me' | 'coach' | 'day'; text: string; undo?: boolean };
 type Ask = 'open' | 'signs' | 'next' | 'argue' | 'size' | 'still' | 'serious' | 'fever' | 'back' | 'done' | 'waiting';
@@ -20,6 +20,7 @@ const chipsFor: Record<Ask, string[]> = {
 };
 
 export function V4({ state }: { state: string }) {
+  const roomy = useRoomy();
   const [chat, setChat] = useState<Chat>(() => seed(state)), [past, setPast] = useState<Chat[]>([]), [care, setCare] = useState<Sign[]>(state === 'care' ? ['fever'] : []), [today, setToday] = useState(state === 'today');
   const look = useLook(), scroll = useRef<ScrollView>(null);
   useEffect(() => { const id = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 60); return () => clearTimeout(id); }, [chat]);
@@ -58,7 +59,7 @@ export function V4({ state }: { state: string }) {
   return (
     <Page name={chat.ask === 'still' ? 'Coach, on Saturday' : chat.reason ? 'Coach changed the plan' : 'Coach'} tab="coach" onTab={(id) => id === 'today' && setToday(true)} still
       head={<Pinned plan={chat.plan} onOpen={() => setToday(true)} />}
-      foot={<View style={s.gap8}>{chat.ask === 'open' ? <Row wrap gap={8}>{chipsFor.open.map((c) => <Chip key={c} label={c} onPress={() => hear(c)} testID={`c-${c.toLowerCase().replace(/[^a-z]+/g, '-')}`} />)}</Row> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips} style={st.chipRow}>{chipsFor[chat.ask].map((c) => <Chip key={c} label={c} onPress={() => hear(c)} testID={`c-${c.toLowerCase().replace(/[^a-z]+/g, '-')}`} />)}</ScrollView>}<Say placeholder="Tell Coach how you are" onSend={hear} testID="typed" /></View>}>
+      foot={<View style={s.gap8}>{chat.ask === 'open' ? <Row wrap gap={8}>{chipsFor.open.map((c) => <Chip key={c} label={c} onPress={() => hear(c)} testID={`c-${c.toLowerCase().replace(/[^a-z]+/g, '-')}`} />)}</Row> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips} style={st.chipRow}>{chipsFor[chat.ask].map((c) => <Chip key={c} label={c} onPress={() => hear(c)} testID={`c-${c.toLowerCase().replace(/[^a-z]+/g, '-')}`} />)}</ScrollView>}<Say placeholder={roomy ? 'Tell Coach' : 'Tell Coach how you are'} onSend={hear} testID="typed" /></View>}>
       <ScrollView ref={scroll} contentContainerStyle={st.talk} style={s.fill}>
         {chat.lines.map((line, i) => line.from === 'day' ? <T key={i} r="smallStrong" color={look.soft} center style={st.date}>{line.text}</T> : (
           <Enter key={i} style={[st.bubble, line.from === 'me' ? [st.mine, { backgroundColor: look.accent }] : [st.coach, { backgroundColor: look.quiet }]]}>

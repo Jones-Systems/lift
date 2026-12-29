@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { dose, fullBody, goodWeeks, load, hm, pastWeeks, planFor, wayBack, weekOf, type Hold, type Reason, type Sign, type WeekWord } from './data';
-import { Btn, CarePage, Enter, GatePage, Go, Page, Press, Row, s, Say, SignCheck, T, useLook, useStage, useStory } from './kit';
+import { Btn, CarePage, Enter, GatePage, Go, Page, Pair, Press, Row, s, Say, SignCheck, T, useLook, useRoomy, useStage, useStory } from './kit';
 
 type After = 'easier' | 'plan' | 'wait';
 type Story = { word: WeekWord | null; name: string | null; next: 'plan' | 'good'; hold: Hold | null; after: After | null };
@@ -21,7 +21,7 @@ const weekName = (word: WeekWord) => (word === 'Ill' ? 'An ill week' : word === 
 export function V6({ state }: { state: string }) {
   const story = useStory<Story>(state === 'hard' ? { ...START, word: 'Hard' } : state === 'ill' ? { ...START, word: 'Ill', name: 'The second cold' } : state === 'back' ? { ...START, word: 'Ill' } : START);
   const [view, setView] = useState<'weeks' | 'today' | 'check' | 'good' | 'sunday'>(({ good: 'good', check: 'check', back: 'sunday' } as const)[state as 'good'] ?? (state ? 'weeks' : 'today')), [naming, setNaming] = useState(state === 'name'), [open, setOpen] = useState<string | null>(null), [care, setCare] = useState<Sign[]>(state === 'care' ? ['fever'] : []);
-  const look = useLook(), { begin } = useStage(), { word, name, next, hold, after } = story.now, about = words.find((x) => x.word === word);
+  const look = useLook(), roomy = useRoomy(), { begin } = useStage(), { word, name, next, hold, after } = story.now, about = words.find((x) => x.word === word);
   const choose = (w: WeekWord) => { setNaming(false); if (w === 'Ill') setView('check'); else story.change({ word: w, name: null, after: null }); };
 
   if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={(kind) => { setCare([]); story.set({ ...START, word: 'Ill', hold: kind }); setView('weeks'); }} />;
@@ -29,12 +29,13 @@ export function V6({ state }: { state: string }) {
   if (view === 'good') return <Good used={next === 'good'} onUse={() => story.change({ next: 'good' })} onUndo={story.undo} onBack={() => setView('weeks')} />;
   if (view === 'sunday' && hold) return <GatePage hold={hold} onBack={() => setView('weeks')} backLabel="Weeks" onClear={() => story.set({ ...story.now, hold: null })} onWait={() => setView('weeks')} />;
   if (view === 'sunday') return <NextWeek word={word ?? 'Ill'} pick={after} onPick={(x) => story.change({ after: x })} onUndo={story.undo} onCare={setCare} onSerious={() => story.change({ hold: 'doctor' })} onBack={() => setView('weeks')} />;
-  if (view === 'today') { const off = !!word && word !== 'Good' && word !== 'Ordinary'; return (
+  if (view === 'today') { const off = !!word && word !== 'Good' && word !== 'Ordinary', card = <Press onPress={() => { setNaming(!word); setView('weeks'); }} testID="to-weeks" style={[st.now, { backgroundColor: off ? look.card : look.quiet }]}><T r="small" color={look.soft}>This week, 11 to 17 January</T><T r="head">{word ? name ?? weekName(word) : 'What sort of week is it?'}</T>{word ? null : <T>One word, and the rest of the week follows it.</T>}</Press>; return (
     <Page name={off ? 'Today, after naming the week' : 'Today'} tab="today" onTab={(id) => id === 'progress' && setView('weeks')} color={off ? look.quiet : undefined} foot={off ? undefined : <Btn label="Start" onPress={() => begin({ moves: fullBody, onCare: setCare })} testID="start" />}>
       <T r="small" color={look.soft}>Thursday 14 January</T><T r="title" header>{off ? 'Nothing today' : 'Full-body strength'}</T>
       <T style={st.minutes}>{off ? 'There’s nothing to make up.' : '42 minutes'}</T>
-      {off ? null : <View style={st.moves}>{fullBody.map((m) => <View key={m.id} style={s.between}><T r="strong" style={s.shrink}>{m.name}</T><T color={look.soft}>{`${dose(m)}, ${load(m)}`}</T></View>)}</View>}
-      <Press onPress={() => { setNaming(!word); setView('weeks'); }} testID="to-weeks" style={[st.now, { backgroundColor: off ? look.card : look.quiet }]}><T r="small" color={look.soft}>This week, 11 to 17 January</T><T r="head">{word ? name ?? weekName(word) : 'What sort of week is it?'}</T>{word ? null : <T>One word, and the rest of the week follows it.</T>}</Press>
+      {roomy ? card : null}
+      {off ? null : <View style={st.moves}>{fullBody.map((m) => <Pair key={m.id}><T r="strong" style={s.shrink}>{m.name}</T><T color={look.soft}>{`${dose(m)}, ${load(m)}`}</T></Pair>)}</View>}
+      {roomy ? null : card}
     </Page>
   ); }
 

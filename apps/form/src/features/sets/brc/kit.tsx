@@ -109,7 +109,7 @@ export function Go({ label, onPress, icon, testID, style, center }: { label: str
   return (
     <Press testID={testID} onPress={onPress} style={[s.go, center && s.goCenter, style]}>
       {icon ? <Icon name={icon} size={18} color={look.accent} /> : null}
-      <T r="strong" color={look.accent} style={s.shrink}>{label}</T>
+      <T r="strong" color={look.accent} center={center} style={s.shrink}>{label}</T>
     </Press>
   );
 }
@@ -123,6 +123,10 @@ export function Chip({ label, on, onPress, role = 'button', testID, style }: { l
 }
 export function Row({ children, style, wrap, gap = 10 }: { children: ReactNode; style?: StyleProp<ViewStyle>; wrap?: boolean; gap?: number }) {
   return <View style={[s.row, { gap }, wrap && s.wrap, style]}>{children}</View>;
+}
+/** Two things on one line, or one above the other once text is large. */
+export function Pair({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[useRoomy() ? s.gap4 : s.between, style]}>{children}</View>;
 }
 export function Switch({ on, onPress, label, testID }: { on: boolean; onPress: () => void; label: string; testID?: string }) {
   const look = useLook(), glide = useGlide();

@@ -49,7 +49,7 @@ export function minutesAt(level: Level, moves: readonly Move[] = fullBody): numb
   return level === 'rest' ? 0 : level === 'easy' ? EASY_MINUTES : minutesOf(movesAt(level, moves));
 }
 export const dose = (m: Move) => `${m.sets} × ${m.reps}`;
-export const load = (m: Move) => (m.kg === null ? 'body weight' : `${m.kg} kg`);
+export const load = (m: Move) => (m.kg === null ? 'body\u00a0weight' : `${m.kg}\u00a0kg`);
 export const levelName: Record<Level, string> = { planned: 'As planned', lighter: 'Lighter', easy: 'Ten easy minutes', rest: 'Rest' };
 
 /* ---------------- the week ---------------- */

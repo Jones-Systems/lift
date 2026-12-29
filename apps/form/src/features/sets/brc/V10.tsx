@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullBody, load, dose, wayBack, type Hold, type Pace, type Sign, type Step } from './data';
-import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Pair, Press, Row, s, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
 import { Icon } from '../../shared/icons';
 
 type Because = 'ill' | 'away' | 'busy';
@@ -42,8 +42,8 @@ export function V10({ state }: { state: string }) {
       <Chart steps={base} at={over ? base.length : at} shown={Math.min(shown, base.length - 1)} onPick={setPicked} skipped={skipped} label={`${because[why]}, ${days} days`} />
       {over ? <T style={st.lead}>Your plan runs as it did before. The time off stays in your history with its name.</T> : (
         <Enter key={`${shown}${pace}`} style={st.detail}>
-          <View style={s.between}><T r="head">{`Step ${shown + 1}, ${step.day}`}</T><T>{`${step.minutes} min, ${step.sets} sets`}</T></View>
-          {step.moves.map((m) => { const was = fullBody.find((x) => x.id === m.id)!; return <View key={m.id} style={[s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><Row gap={8}>{was.kg !== m.kg ? <T struck color={look.soft}>{String(was.kg)}</T> : null}<T>{`${load(m)}, ${dose(m)}`}</T></Row></View>; })}
+          <Pair><T r="head">{`Step ${shown + 1}, ${step.day}`}</T><T>{`${step.minutes} min, ${step.sets} sets`}</T></Pair>
+          {step.moves.map((m) => { const was = fullBody.find((x) => x.id === m.id)!; return <Pair key={m.id} style={st.move}><T r="strong" style={s.shrink}>{m.name}</T><Row gap={8}>{was.kg !== m.kg ? <T struck color={look.soft}>{String(was.kg)}</T> : null}<T>{`${load(m)}, ${dose(m)}`}</T></Row></Pair>; })}
           {shown === at ? <Go label="I’ve already done it" onPress={() => setView('rate')} testID="finish" /> : null}
         </Enter>
       )}

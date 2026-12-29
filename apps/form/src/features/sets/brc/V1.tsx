@@ -18,6 +18,7 @@ function first(state: string): Story {
 }
 
 export function V1({ state }: { state: string }) {
+  const roomy = useRoomy();
   const story = useStory(first(state)), look = useLook(), [open, setOpen] = useState(state === 'open'), [checking, setChecking] = useState(state === 'check'), [lost, setLost] = useState('');
   const { begin } = useStage(), { reason, plan, care, hold, view } = story.now, level = plan.today;
   const say = (word: Reason) => { setLost(''); if (word === 'ill') { setChecking(true); return; } setOpen(false); story.change({ reason: word, plan: planFor(word) }); };
@@ -30,6 +31,12 @@ export function V1({ state }: { state: string }) {
 
   const week = weekOf(plan), later = week.find((d) => d.key === 'Sat');
   const resting = level === 'rest';
+  const list = level === 'planned' || level === 'lighter' ? <Moves level={level} /> : level === 'easy' ? <Easy /> : (
+    <View style={st.block}>
+      <T r="head">Nothing to make up</T>
+      <T>{hold || reason === 'ill' ? 'Both workouts are let go, not saved up. Reminders and targets are off too.' : 'This one is let go or moved, never added on top.'}</T>
+    </View>
+  );
   return (
     <Page name={resting ? 'Today: resting' : reason ? 'Today, changed' : 'Today'} tab="today" color={resting ? look.quiet : undefined}
       foot={resting ? <Btn kind="quiet" label={hold ? 'When I’m better' : 'See Monday'} onPress={() => story.change({ view: 'monday' })} style={st.onQuiet} testID="see-monday" /> : checking ? undefined : <Btn label={level === 'easy' ? 'Start the ten minutes' : 'Start'} onPress={() => begin({ moves: level === 'easy' ? 'easy' : movesAt(level), onCare: (found) => story.change({ care: found }) })} testID="start" />}>
@@ -51,12 +58,7 @@ export function V1({ state }: { state: string }) {
         </Enter>
       ) : null}
 
-      {level === 'planned' || level === 'lighter' ? <Moves level={level} /> : level === 'easy' ? <Easy /> : (
-        <View style={st.block}>
-          <T r="head">Nothing to make up</T>
-          <T>{hold || reason === 'ill' ? 'Both workouts are let go, not saved up. Reminders and targets are off too.' : 'This one is let go or moved, never added on top.'}</T>
-        </View>
-      )}
+      {roomy && !reason ? null : list}
 
       {hold ? null : reason ? (
         <View style={st.block}>
@@ -80,6 +82,7 @@ export function V1({ state }: { state: string }) {
           {checking ? <Enter><SignCheck title={`${wordFor.ill}. Any of these too?`} onDone={(found) => { setChecking(false); story.change({ care: found }); }} onNone={() => { setChecking(false); setOpen(false); story.change({ reason: 'ill', plan: planFor('ill') }); }} /></Enter> : null}
         </View>
       )}
+      {roomy && !reason ? list : null}
     </Page>
   );
 }

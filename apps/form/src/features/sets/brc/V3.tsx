@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { fullBody, hm, lastNight, load, dose, movesAt, usualSleep, wayBack, type Hold, type Sign } from './data';
-import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useLook, useStage } from './kit';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
 
 type Scene = 'lock' | 'app' | 'asking' | 'check' | 'monday' | 'back';
 type Answer = null | 'lighter' | 'fine';
@@ -15,6 +15,7 @@ const often: Record<Often, { label: string; line: string }> = {
 };
 
 export function V3({ state }: { state: string }) {
+  const roomy = useRoomy();
   const [scene, setScene] = useState<Scene>(state === 'app' ? 'app' : state === 'asking' ? 'asking' : state === 'check' ? 'check' : state === 'back' ? 'monday' : 'lock');
   const [answer, setAnswer] = useState<Answer>(state === 'yes' || state === 'app' ? 'lighter' : state === 'fine' ? 'fine' : null);
   const [ask, setAsk] = useState<Often>('one'), [care, setCare] = useState<Sign[]>(state === 'care' ? ['chest'] : []), [watch, setWatch] = useState(state !== 'nowatch'), [until, setUntil] = useState<'day' | 'say' | null>(null), [hold, setHold] = useState<Hold | null>(null);
@@ -34,8 +35,8 @@ export function V3({ state }: { state: string }) {
       <Note key={String(answer)} title={answer === 'lighter' ? 'Today is lighter now' : answer === 'fine' ? 'Today stays as it is' : watch ? 'A short night?' : 'Everything all right?'} onOpen={() => setScene('app')}>
         {answer === 'lighter' ? <><T testID="note">24 minutes instead of 42. Saturday hasn’t changed.</T><Row wrap><Chip label="Undo" onPress={() => setAnswer(null)} testID="undo" /><Chip label="Open Form" onPress={() => setScene('app')} testID="open-app" /></Row></>
           : answer === 'fine' ? <><T testID="note">42 minutes, whenever you like.</T><T>You were fine last time too. Ask less often?</T><Row wrap><Chip label="Only after three" onPress={() => { setAsk('three'); setScene('asking'); }} testID="less" /><Chip label="Keep asking" onPress={() => setScene('app')} /></Row></>
-            : <><T testID="note">{watch ? `Apple Health has ${hm(lastNight)} asleep. You usually get about ${Math.round(usualSleep / 60)} hours. Make today lighter?` : 'Two workouts went by. Shall this week be lighter? No reason needed.'}</T>
-              <View style={s.gap8}><Btn label="Yes, make it lighter" onPress={() => setAnswer('lighter')} testID="yes" /><Row><Chip label="No, I’m fine" onPress={() => setAnswer('fine')} testID="fine" style={st.half} /><Chip label="I’m ill" onPress={() => setScene('check')} testID="ill" style={st.half} /></Row></View></>}
+            : <><T testID="note">{roomy && watch ? `${hm(lastNight)} asleep. Make today lighter?` : watch ? `Apple Health has ${hm(lastNight)} asleep. You usually get about ${Math.round(usualSleep / 60)} hours. Make today lighter?` : 'Two workouts went by. Shall this week be lighter? No reason needed.'}</T>
+              <View style={s.gap8}><Btn label="Yes, make it lighter" onPress={() => setAnswer('lighter')} testID="yes" /><Row wrap={roomy}><Chip label="No, I’m fine" onPress={() => setAnswer('fine')} testID="fine" style={roomy ? null : st.half} /><Chip label="I’m ill" onPress={() => setScene('check')} testID="ill" style={roomy ? null : st.half} /></Row></View></>}
       </Note>
     </Lock>
   );
@@ -67,7 +68,7 @@ function Note({ title, children, onOpen }: { title: string; children: React.Reac
 
 /** What the answer did, inside the app: one line above the workout, with the fact it came from. */
 function App({ answer, onAnswer, onAsking, onLock, onCare, watch }: { answer: Answer; onCare: (signs: Sign[]) => void; onAnswer: (a: Answer) => void; onAsking: () => void; onLock: () => void; watch: boolean }) {
-  const look = useLook(), { begin } = useStage(), light = answer === 'lighter', moves = movesAt(light ? 'lighter' : 'planned');
+  const look = useLook(), roomy = useRoomy(), { begin } = useStage(), light = answer === 'lighter', moves = movesAt(light ? 'lighter' : 'planned');
   return (
     <Page name={light ? 'Today, made lighter' : 'Today'} tab="today" foot={<Btn label="Start" onPress={() => begin({ moves, onCare })} testID="start" />}>
       <T r="small" color={look.soft}>Thursday 14 January</T>
@@ -77,7 +78,7 @@ function App({ answer, onAnswer, onAsking, onLock, onCare, watch }: { answer: An
         <T>{light ? `Lighter, because you said yes at 7:10.${watch ? ` ${hm(lastNight)} asleep.` : ''}` : answer === 'fine' ? 'You said you’re fine, so nothing changed.' : watch ? `${hm(lastNight)} asleep. Nothing changes unless you say so.` : 'No watch needed. Nothing changes unless you say so.'}</T>
         <Row wrap gap={18}>{light ? <Go label="Put it back" icon="undo-2" onPress={() => onAnswer('fine')} testID="put-back" /> : <Go label="Make it lighter" onPress={() => onAnswer('lighter')} testID="make-lighter" />}<Go label="When Form asks" onPress={onAsking} testID="asking" /></Row>
       </Enter>
-      <View style={st.moves}>{moves.map((m) => <View key={m.id} style={[s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><T r="small" color={look.soft}>{`${dose(m)} · ${load(m)}`}</T></View>)}</View>
+      <View style={st.moves}>{moves.map((m) => <View key={m.id} style={[roomy ? s.gap4 : s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><T r="small" color={look.soft}>{`${dose(m)} · ${load(m)}`}</T></View>)}</View>
       {moves.length < fullBody.length ? <T color={look.soft}>Calf raise is left out today.</T> : null}
       <Go label="Back to the lock screen" icon="lock" onPress={onLock} />
     </Page>
@@ -120,12 +121,12 @@ function Monday({ saidSo, onReady }: { saidSo: boolean; onReady: () => void }) {
   );
 }
 function Back({ onSerious, onAsk, onCare }: { onCare: (signs: Sign[]) => void; onSerious: () => void; onAsk: () => void }) {
-  const look = useLook(), { begin } = useStage(), step = wayBack(5)[0], [full, setFull] = useState(false), moves = full ? fullBody : step.moves;
+  const roomy = useRoomy(), look = useLook(), { begin } = useStage(), step = wayBack(5)[0], [full, setFull] = useState(false), moves = full ? fullBody : step.moves;
   return (
     <Page name="Monday: an easier first one" tab="today" foot={<Btn label="Start" onPress={() => begin({ moves, onCare })} testID="start-back" />}>
       <T r="small" color={look.soft}>Monday 18 January</T><T r="title" header>{full ? 'Your plan as it was' : 'An easier first one'}</T>
       <T style={st.meta}>{full ? '42 minutes, 14 sets' : `${step.minutes} minutes, ${step.sets} sets`}</T>
-      <Enter key={String(full)} style={st.moves}>{moves.map((m) => <View key={m.id} style={[s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><T r="small" color={look.soft}>{`${dose(m)} · ${load(m)}`}</T></View>)}</Enter>
+      <Enter key={String(full)} style={st.moves}>{moves.map((m) => <View key={m.id} style={[roomy ? s.gap4 : s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><T r="small" color={look.soft}>{`${dose(m)} · ${load(m)}`}</T></View>)}</Enter>
       <Go label={full ? 'Easier first one' : 'Use my original plan'} onPress={() => setFull(!full)} testID="original" />
       <Go label="It was a serious illness" onPress={onSerious} testID="serious" /><Go label="When Form asks" onPress={onAsk} />
     </Page>

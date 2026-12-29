@@ -87,14 +87,14 @@ function Pips({ n, of }: { n: number; of: number }) {
 }
 function Bar({ label, n, note }: { label: string; n: number | null; note?: string }) {
   const look = useLook();
-  return <Row gap={12}><T r="small" style={st.barLabel} most={1.3}>{label}</T><View style={s.fill}><View style={[st.bar, { width: n === null ? '100%' : `${(n / 37) * 100}%`, backgroundColor: n === null ? look.quiet : look.accent }]}><T r="smallStrong" most={1.3} color={n === null ? look.ink : look.on}>{n === null ? note! : `${n} sets`}</T></View></View>{n !== null && note ? <T r="small" color={look.soft} most={1.3}>{note}</T> : null}</Row>;
+  return <Row gap={12}><T r="small" style={st.barLabel} most={1.15}>{label}</T><View style={s.fill}><View style={[st.bar, { width: n === null ? '100%' : `${(n / 37) * 100}%`, backgroundColor: n === null ? look.quiet : look.accent }]}><T r="smallStrong" most={1.3} color={n === null ? look.ink : look.on}>{n === null ? note! : `${n} sets`}</T></View></View>{n !== null && note ? <T r="small" color={look.soft} most={1.3}>{note}</T> : null}</Row>;
 }
 function Back({ onSerious, onBack, onCare }: { onCare: (signs: Sign[]) => void; onSerious: () => void; onBack: () => void }) {
   const look = useLook(), { begin } = useStage(), steps = wayBack(6), [own, setOwn] = useState(false), [open, setOpen] = useState(false), days = own ? [MON, FULL, SAT] : steps.slice(0, 3).map((x) => x.sets), sum = days.reduce((a, b) => a + b, 0), names = ['Mon 18', 'Thu 21', 'Sat 23'];
   return (
     <Page name={own ? 'First week back: original plan' : 'First week back: a smaller budget'} onBack={open ? undefined : onBack} backLabel="Stay paused" foot={open ? <Row><Btn kind="quiet" label="Undo" icon="undo-2" onPress={() => setOpen(false)} style={s.fill} testID="undo-open" /><Btn label={`Start ${days[0] * MINUTES_PER_SET} min`} onPress={() => begin({ moves: own ? fullBody : steps[0].moves, onCare })} style={s.fill} testID="start-back" /></Row> : <Btn label={own ? 'Use my original plan' : `Open with ${sum} sets`} onPress={() => setOpen(true)} testID="open-budget" />}>
       <T r="title" header live>{open ? `Open again, ${sum} sets` : `${sum} sets for your first week`}</T>
-      <T style={st.lead}>{open ? 'The first one waits until you start it. Nothing is counted against you if it moves.' : own ? 'The full number, with the weights you left with. After being ill, the smaller one is the better first try.' : `Not ${WEEK}. Weights start lighter too: squat with ${steps[0].moves[0].kg} kg, not 16.`}</T>
+      <T style={st.lead}>{open ? 'The first one waits until you start it. Nothing is counted against you if it moves.' : own ? 'The full number, with the weights you left with. After being ill, the smaller one is the better first try.' : `Not ${WEEK}. Weights start lighter too: squat with ${steps[0].moves[0].kg}\u00a0kg, not 16.`}</T>
       <View style={st.days}>{days.map((n, i) => <Envelope key={names[i]} label={names[i]} note={`${n * MINUTES_PER_SET} min`} n={n} of={[MON, FULL, SAT][i]} tone="now" />)}</View>
       {open ? null : <><Go label={own ? 'Smaller first week' : `My original plan, ${WEEK} sets`} onPress={() => setOwn(!own)} testID="original" /><Go label="It was a serious illness" onPress={onSerious} testID="serious" /></>}
     </Page>
@@ -105,5 +105,5 @@ const st = StyleSheet.create({
   lead: { marginTop: 8 }, days: { flexDirection: 'row', gap: 18, marginTop: 18 }, day: { flex: 1, gap: 2 }, marks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: '4.9%', rowGap: 5, height: 64, alignContent: 'flex-end', marginBottom: 8 }, mark: { width: '16%', aspectRatio: 1, borderRadius: 6 },
   control: { borderRadius: 24, padding: 18, marginTop: 18, gap: 4 }, stepper: { gap: 8 }, step: { width: 60, height: 60, borderRadius: 30, alignItems: 'center' }, count: { flex: 1 },
   free: { marginTop: 20, gap: 12 }, choice: { borderRadius: 18, paddingHorizontal: 18, paddingVertical: 12, minHeight: 50 }, sub: { marginTop: 6 }, move: { minHeight: 34 }, pip: { width: 22, height: 12, borderRadius: 6 },
-  history: { gap: 8, marginVertical: 24 }, barLabel: { width: 58 }, bar: { minHeight: 44, minWidth: 84, borderRadius: 14, paddingHorizontal: 12, justifyContent: 'center' },
+  history: { gap: 8, marginVertical: 24 }, barLabel: { width: 60 }, bar: { minHeight: 44, minWidth: 92, borderRadius: 14, paddingHorizontal: 12, justifyContent: 'center' },
 });

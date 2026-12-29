@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fullBody, load, dose, wayBack, type Hold, type Pace, type Sign } from './data';
-import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Pair, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
 
 type Until = 'say' | 'monday' | 'month';
 type Rest = 'all' | 'pieces';
@@ -18,7 +18,7 @@ export function V5({ state }: { state: string }) {
   const [scene, setScene] = useState<Scene>(({ write: 'write', away: 'away', pieces: 'away', check: 'check', back: 'return', way: 'way' } as Record<string, Scene>)[state] ?? 'today');
   const [u, setU] = useState<Until>('say'), [r, setR] = useState<Rest>(state === 'pieces' ? 'pieces' : 'all'), [w, setW] = useState<Why>(state === 'pieces' ? 'nights' : 'own'), [slot, setSlot] = useState<Slot | null>(null);
   const [care, setCare] = useState<Sign[]>(state === 'care' ? ['faint'] : []), [part, setPart] = useState(0), [done, setDone] = useState<number[]>([0, state === 'pieces' ? 2 : 0, 0]);
-  const look = useLook(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(null);
+  const look = useLook(), roomy = useRoomy(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(null);
 
   if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={(next) => { setCare([]); setHold(next); setW('ill'); setU('say'); setR('all'); setScene('away'); }} />;
   if (scene === 'write') return (
@@ -51,12 +51,14 @@ export function V5({ state }: { state: string }) {
       </View>
     </Page>
   );
+  const door = <View style={[st.door, { borderTopColor: look.faint }]}><T>Not a good time?</T><Go label="Take some time away" onPress={() => setScene('write')} testID="take-time" /></View>;
   if (scene === 'way') return <Way ill={w === 'ill'} onBack={() => setScene('return')} onCare={setCare} />;
   return (
     <Page name="Today" tab="today" foot={<Btn label="Start" onPress={() => begin({ moves: fullBody, onCare: setCare })} testID="start" />}>
       <T r="small" color={look.soft}>Thursday 14 January</T><T r="title" header>Full-body strength</T><T style={st.under}>42 minutes</T>
-      <View style={st.moves}>{fullBody.map((m) => <View key={m.id} style={st.move}><T r="strong">{m.name}</T><T r="small" color={look.soft}>{`${dose(m)}, ${load(m)}`}</T></View>)}</View>
-      <View style={[st.door, { borderTopColor: look.faint }]}><T>Not a good time?</T><Go label="Take some time away" onPress={() => setScene('write')} testID="take-time" /></View>
+      {roomy ? door : null}
+      <View style={st.moves}>{fullBody.map((m) => <Pair key={m.id}><T r="strong" style={s.shrink}>{m.name}</T><T color={look.soft}>{`${dose(m)}, ${load(m)}`}</T></Pair>)}</View>
+      {roomy ? null : door}
     </Page>
   );
 }
@@ -130,7 +132,7 @@ function Way({ ill, onBack, onCare }: { ill: boolean; onBack: () => void; onCare
 
 const st = StyleSheet.create({
   options: { marginTop: 20, gap: 10 }, option: { borderRadius: 24, minHeight: 58, paddingHorizontal: 22, paddingVertical: 14 }, under: { marginTop: 14 },
-  moves: { marginTop: 20, gap: 12 }, move: { gap: 0 }, door: { marginTop: 24, paddingTop: 14, borderTopWidth: 1 },
+  moves: { marginTop: 20, gap: 14 }, door: { marginTop: 24, paddingTop: 14, borderTopWidth: 1 },
   away: { paddingTop: 20, gap: 14 }, pieces: { gap: 10, marginTop: 8 }, piece: { borderRadius: 24, paddingHorizontal: 22, paddingVertical: 16, gap: 2 },
   month: { marginTop: 16, gap: 6 }, monthName: { marginTop: 6 }, weekRow: { flexDirection: 'row' }, dayCell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' }, capLeft: { borderTopLeftRadius: 22, borderBottomLeftRadius: 22 }, capRight: { borderTopRightRadius: 22, borderBottomRightRadius: 22 }, trained: { textDecorationLine: 'underline' },
   step: { paddingTop: 80, gap: 12 }, prose: { marginTop: 24, gap: 18 },

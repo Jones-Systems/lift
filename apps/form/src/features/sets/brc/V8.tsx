@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { decide, hm, lastNight, lastRate, minutesAt, movesAt, nights, rateBand, restingRates, setsOf, sleepBand, wayBack, weekOf, wordFor, whyFor, fullBody, dose, load, type Hold, type Level, type Reason, type Sign } from './data';
-import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, Switch, T, useLook, useRoomy, useStage, useStory } from './kit';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Pair, Press, Row, s, SignCheck, Switch, T, useLook, useRoomy, useStage, useStory } from './kit';
 
 type Story = { word: Reason | null; level: Level | null; sleep: boolean; rate: boolean; wrong: boolean };
 const START: Story = { word: null, level: null, sleep: true, rate: true, wrong: false };
@@ -13,31 +13,31 @@ const chip: Record<string, string> = { sleep: 'Slept badly', worn: 'Worn out', i
 export function V8({ state }: { state: string }) {
   const story = useStory<Story>(state === 'word' ? { ...START, word: 'worn' } : state === 'fine' ? { ...START, word: 'fine' } : state === 'wrong' ? { ...START, wrong: true } : START);
   const [connected, setConnected] = useState(state !== 'none'), [view, setView] = useState<'today' | 'facts' | 'check' | 'back'>(({ '': 'today', start: 'today', check: 'check', back: 'back' } as const)[state as 'start'] ?? 'facts'), [care, setCare] = useState<Sign[]>(state === 'care' ? ['breath'] : []);
-  const look = useLook(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(null), now = story.now, sleep = connected && now.sleep && !now.wrong ? lastNight : null, rate = connected && now.rate ? lastRate : null;
+  const look = useLook(), roomy = useRoomy(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(null), now = story.now, sleep = connected && now.sleep && !now.wrong ? lastNight : null, rate = connected && now.rate ? lastRate : null;
   const made = decide({ word: now.word, sleep, rate }), level = now.level ?? made.plan.today, plan = { ...made.plan, today: level }, sets = level === 'planned' || level === 'lighter' ? setsOf(movesAt(level)) : 0;
   const say = (w: Reason) => { if (hold) { setView('back'); return; } if (w === 'ill' && now.word !== 'ill') setView('check'); else story.change({ word: now.word === w ? null : w, level: null }); };
   const saturday = weekOf(plan)[5];
 
   if (care.length) return <CarePage reported={care} onMistake={() => { setCare([]); setView('facts'); }} onDone={(next) => { setCare([]); setHold(next); story.set({ ...now, word: 'ill', level: null }); setView('facts'); }} />;
-  if (view === 'check') return <Page name="Ill: a quick check" onBack={() => setView('facts')} backLabel="What today is based on"><View style={s.gap16}><T r="title" header>You said ill</T><SignCheck onDone={setCare} onNone={() => { story.change({ word: 'ill', level: null }); setView('facts'); }} /></View></Page>;
+  if (view === 'check') return <Page name="Ill: a quick check" onBack={() => setView('facts')} backLabel="Facts"><View style={s.gap16}><T r="title" header>You said ill</T><SignCheck onDone={setCare} onNone={() => { story.change({ word: 'ill', level: null }); setView('facts'); }} /></View></Page>;
   if (view === 'back' && hold) return <GatePage hold={hold} onBack={() => setView('facts')} backLabel="Facts" onClear={() => setHold(null)} onWait={() => setView('facts')} />;
   if (view === 'back') return <Back connected={connected} onCare={setCare} onSerious={() => setHold('doctor')} onBack={() => setView('facts')} />;
   if (view === 'today') return (
     <Page name="Today" tab="today" foot={level === 'rest' ? undefined : <Btn label="Start" onPress={() => begin({ moves: level === 'easy' ? 'easy' : movesAt(level), onCare: setCare })} testID="start" />}>
-      <Row style={s.between}><T r="head" header>{level === 'easy' ? 'Easy movement' : level === 'rest' ? 'Rest' : 'Full-body strength'}</T><T r="small" color={look.soft}>Thu 14 Jan</T></Row>
+      <Pair><T r="head" header>{level === 'easy' ? 'Easy movement' : level === 'rest' ? 'Rest' : 'Full-body strength'}</T><T r="small" color={look.soft}>Thu 14 Jan</T></Pair>
       <Big level={level} sets={sets} />
       <Press onPress={() => setView('facts')} testID="based-on" style={[st.based, { backgroundColor: look.quiet }]}>
         <T r="strong">What today is based on</T>
         <T color={look.soft}>{`${now.word ? wordFor[now.word] : 'You haven’t said how you are'}${connected ? `. ${hm(lastNight)} asleep, resting heart rate ${lastRate}` : ''}`}</T>
       </Press>
-      <View style={st.moves}>{(level === 'rest' || level === 'easy' ? [] : movesAt(level)).map((m) => <View key={m.id} style={[s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><T>{`${dose(m)}  ${load(m)}`}</T></View>)}</View>
+      <View style={st.moves}>{(level === 'rest' || level === 'easy' ? [] : movesAt(level)).map((m) => <Pair key={m.id} style={st.move}><T r="strong" style={s.shrink}>{m.name}</T><T>{`${dose(m)}  ${load(m)}`}</T></Pair>)}</View>
       {level === 'rest' ? <T>Nothing to make up. Progress keeps everything you’ve done.</T> : null}
     </Page>
   );
 
   return (
     <Page name={now.word ? `Facts: your word decides` : 'Facts behind today'} onBack={() => setView('today')} backLabel="Today"
-      head={<View style={[st.result, { backgroundColor: look.quiet }]}><View style={s.fill}><Row gap={8} wrap><T r="title" live testID="result">{level === 'rest' ? 'Rest' : `${minutesAt(level)} min`}</T>{level !== 'planned' ? <T struck color={look.soft}>42 min</T> : null}</Row><T r="small">{now.level ? 'You picked this' : made.from === 'word' ? 'Set by your word' : made.suggestion ? 'As planned. The numbers suggest 24.' : 'As planned, nothing changed'}</T></View>{made.suggestion && !now.level ? <Chip on label="Use 24 min" onPress={() => story.change({ level: 'lighter' })} testID="use" /> : story.canUndo ? <Go label="Undo" icon="undo-2" onPress={story.undo} testID="undo" /> : null}</View>}>
+      head={<View style={[st.result, roomy && st.resultTall, { backgroundColor: look.quiet }]}><View style={roomy ? null : s.fill}><Row gap={8} wrap><T r="title" live testID="result">{level === 'rest' ? 'Rest' : `${minutesAt(level)} min`}</T>{level !== 'planned' ? <T struck color={look.soft}>42 min</T> : null}</Row><T r="small">{now.level ? 'You picked this' : made.from === 'word' ? 'Set by your word' : made.suggestion ? 'As planned. The numbers suggest 24.' : 'As planned, nothing changed'}</T></View>{made.suggestion && !now.level ? <Chip on label="Use 24 min" onPress={() => story.change({ level: 'lighter' })} testID="use" /> : story.canUndo ? <Go label="Undo" icon="undo-2" onPress={story.undo} testID="undo" /> : null}</View>}>
       <View style={s.gap8}>
         <T r="head" header>Your word</T>
         <Row wrap gap={8}>{words.map((w) => <Chip key={w} role="radio" label={chip[w]} on={now.word === w} onPress={() => say(w)} testID={`word-${w}`} />)}</Row>
@@ -86,7 +86,7 @@ function Back({ connected, onSerious, onBack, onCare }: { connected: boolean; on
     <Page name={plan ? 'First one back' : 'Coming back: your word first'} onBack={onBack} backLabel="Facts" foot={plan ? <Btn label="Start" onPress={() => begin({ moves, onCare })} testID="start-back" /> : undefined}>
       <T r="title" header>{plan ? 'First one back' : 'Six days off, ill'}</T>
       <View style={st.log}>{log.map((x) => <View key={x.d} style={[st.logItem, { flexGrow: x.k === 'ill' ? 3 : 1, backgroundColor: x.k === 'ill' ? look.quiet : look.accent }]}><T r="label" most={1.1} color={x.k === 'ill' ? look.ink : look.on}>{x.k === 'ill' ? 'Ill, 14 to 19 Jan' : x.d}</T></View>)}</View>
-      {plan ? <Enter key={plan}><Big level={plan === 'original' ? 'planned' : 'lighter'} sets={setsOf(moves)} />{moves.map((m) => { const was = fullBody.find((x) => x.id === m.id)!; return <View key={m.id} style={[s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><Row gap={8}>{was.kg !== m.kg ? <T struck color={look.soft}>{`${was.kg} kg`}</T> : null}<T>{`${dose(m)}  ${load(m)}`}</T></Row></View>; })}<Go label="Undo" icon="undo-2" onPress={() => setPlan(null)} testID="undo-back" /></Enter> : (
+      {plan ? <Enter key={plan}><Big level={plan === 'original' ? 'planned' : 'lighter'} sets={setsOf(moves)} />{moves.map((m) => { const was = fullBody.find((x) => x.id === m.id)!; return <Pair key={m.id} style={st.move}><T r="strong" style={s.shrink}>{m.name}</T><Row gap={8}>{was.kg !== m.kg ? <T struck color={look.soft}>{`${was.kg} kg`}</T> : null}<T>{`${dose(m)}  ${load(m)}`}</T></Row></Pair>; })}<Go label="Undo" icon="undo-2" onPress={() => setPlan(null)} testID="undo-back" /></Enter> : (
         <View style={st.ask}><T>{connected ? 'Your resting heart rate is back in its usual range. That doesn’t mean you’re well. Are you?' : 'Only you can say whether you’re well again. Are you?'}</T><Btn label="I’m better, start easier" onPress={() => setPlan('easier')} testID="better" /><Btn kind="quiet" label="I’m better, my original plan" onPress={() => setPlan('original')} testID="original" /><Btn kind="quiet" label="Not yet" onPress={onBack} testID="not-yet" /><Go center label="It was a serious illness" onPress={onSerious} testID="serious" /></View>
       )}
     </Page>
@@ -95,6 +95,7 @@ function Back({ connected, onSerious, onBack, onCare }: { connected: boolean; on
 
 const st = StyleSheet.create({
   big: { marginTop: 10 }, base: { alignItems: 'flex-end' }, unit: { paddingBottom: 8 }, based: { borderRadius: 20, paddingHorizontal: 18, paddingVertical: 14, marginTop: 14, gap: 2 }, moves: { marginTop: 14 }, move: { minHeight: 44 },
+  resultTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 10 },
   result: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 12, marginBottom: 8 },
   fact: { marginTop: 24, gap: 6 }, factRow: { alignItems: 'flex-end' }, value: { minWidth: 96 }, chart: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 4 }, band: { position: 'absolute', left: -4, right: -4, borderRadius: 6 }, col: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' }, dot: { width: 7, height: 7, borderRadius: 4 }, dotNow: { width: 11, height: 11, borderRadius: 6 },
   end: { marginTop: 24 }, log: { flexDirection: 'row', gap: 5, marginTop: 16 }, logItem: { minHeight: 44, borderRadius: 14, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8, flexBasis: 0 }, ask: { marginTop: 20, gap: 10 },
