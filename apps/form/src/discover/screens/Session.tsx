@@ -12,7 +12,7 @@ import { useHost, useNav } from '../nav';
 import { Changed, useChange } from '../paper/Changed';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Icon, type Glyph } from '../paper/Icon';
-import { Tap } from '../paper/motion';
+import { Roll, Tap } from '../paper/motion';
 import { Person } from '../paper/Person';
 import { useCalm, useSkin, Words } from '../theme';
 import { nextLoad } from './addWeight';
@@ -48,13 +48,14 @@ export function Session({ id }: { id: string }) {
   const [draft, setDraft] = useState<PlannedSet | null>(null);
   const [ended, end] = useState<{ sum: Finished; sets: number } | null>(null);
   const said = useChange();
+  const [cue, setCue] = useState(0);
   const now = useNow(!ended);
   const left = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
   useEffect(() => { if (until !== null && now >= until) setUntil(null); }, [now, until]);
 
   const at = Math.min(live.at, plan.moves.length - 1);
   const move = plan.moves[at];
-  const go = (to: number) => { host.setLive({ ...live, at: to }); setDraft(null); setUntil(null); };
+  const go = (to: number) => { host.setLive({ ...live, at: to }); setDraft(null); setUntil(null); setCue(0); };
   const frame = (children: React.ReactNode, foot: React.ReactNode) => <View style={[n.page, { paddingTop: Math.max(top, 12), paddingBottom: Math.max(bottom, 16) }]}>
     <ScrollView style={n.list} contentContainerStyle={n.scroll} showsVerticalScrollIndicator={false}>{children}</ScrollView><View style={n.foot}>{foot}</View></View>;
 
@@ -116,7 +117,9 @@ export function Session({ id }: { id: string }) {
   return frame(<>{head}
     <View style={n.words}>
       <View style={h.line}><Words as="title">{item.name}</Words><Ask topic="weight" /></View>
-      <Words>{item.cues[0]}</Words>
+      <Tap label={`${item.cues[cue % item.cues.length]} Show another cue`} onPress={() => setCue(c => c + 1)} lift={0.3}>
+        <View style={n.cue}><View style={n.fill}><Roll value={cue}><Words>{item.cues[cue % item.cues.length]}</Words></Roll></View>{item.cues.length > 1 && <Icon name="next" color={skin.soft} size={20} />}</View>
+      </Tap>
     </View>
     <View style={n.person}><Mover hero item={item} playing={!calm} label={item.name} /></View>
     {full ? <Words center soft style={{ marginBottom: 14 }}>All {move.sets.length} sets done. The last was {amount(set)}, {load(set)}.</Words> : <View style={n.tune}>

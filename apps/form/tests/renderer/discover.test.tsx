@@ -114,6 +114,40 @@ describe('the rest of the app', () => {
     expect(screen.getByLabelText('Find a movement')).toBeTruthy();
   });
 });
+describe('a workout under way', () => {
+  it('logs a set, takes it back, and keeps the place when someone leaves', async () => {
+    await open('screen=start');
+    await fireEvent.press(screen.getByLabelText('Yes, start'));
+    await fireEvent.press(screen.getByLabelText('Set 1 of 3 is done'));
+    expect(screen.getByLabelText('Go to Goblet squat, 1 of 3 sets done')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Undo'));
+    expect(screen.getByLabelText('Set 1 of 3 is done')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Set 1 of 3 is done'));
+    await fireEvent.press(screen.getByLabelText('Leave, and carry on later'));
+    expect(screen.getByLabelText('Carry on')).toBeTruthy();
+  });
+  it('saves a finished workout, and Undo opens it again', async () => {
+    await open('screen=session&id=w1');
+    for (let set = 0; set < 10; set++) {
+      await fireEvent.press(screen.getByLabelText(/^Set \d of \d is done$/));
+      if (set < 9) await fireEvent.press(screen.getByLabelText('Ready for the next set'));
+    }
+    expect(screen.getByText('Full body is done')).toBeTruthy();
+    // 10 × 15, 8 × 20 twice, then three rows of 8 × 20.
+    expect(screen.getByText('950')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Undo'));
+    expect(screen.queryByText('Full body is done')).toBeNull();
+  });
+  it('changes one set of the plan and puts it back', async () => {
+    await open('screen=workout');
+    await fireEvent.press(screen.getByLabelText(/^Goblet squat\./));
+    await fireEvent.press(screen.getByLabelText('Set 1: 10 reps, 15\u00a0lb. Change it'));
+    await fireEvent.press(screen.getByLabelText('More, reps'));
+    expect(screen.getByLabelText('Set 1: 11 reps, 15\u00a0lb. Change it')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Undo'));
+    expect(screen.getByLabelText('Set 1: 10 reps, 15\u00a0lb. Change it')).toBeTruthy();
+  });
+});
 describe('addresses', () => {
   it('names the page and keeps the look someone chose', () => {
     const search = '?design=lb1&screen=learn&id=quick&skin=harbor&note=plan';

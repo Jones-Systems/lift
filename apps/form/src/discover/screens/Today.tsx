@@ -68,9 +68,11 @@ function Day({ day, plan, done }: { day: string; plan?: PlannedWorkout; done?: F
   const lead = movementById[now?.id ?? done?.moves[0] ?? plan?.moves[0]?.id ?? 'standing-march'];
   const set = now && going ? Math.min((going.done[now.key]?.length ?? 0) + 1, now.sets.length) : 0;
   const title = going ? lead.name : done?.name ?? (plan?.moves.length ? plan.name : 'A free day');
+  // At the largest text there is room beside a short name, not beside sentences.
+  const beside = !big || (!going && !!plan?.moves.length && title.length < 13);
   return <>
-    {!big && <View style={h.heroPerson}><Mover hero item={lead} playing={!calm} label={lead.name} /></View>}
-    <View style={[h.heroWords, big && { width: '100%' }]}>
+    {beside && <View style={h.heroPerson}><Mover hero item={lead} playing={!calm} label={lead.name} /></View>}
+    <View style={[h.heroWords, !beside && { width: '100%' }]}>
       {going ? <Words bold as="small" color={skin.sun}>{plan?.name}, under way</Words> : day !== today && <Words bold as="small" color={skin.sun}>{dayText(day, { weekday: 'long' })}</Words>}
       <Words as="display">{title}</Words>
       {going && now && plan ? <>

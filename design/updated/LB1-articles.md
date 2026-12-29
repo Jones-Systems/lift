@@ -22,12 +22,12 @@ of the exact text, so an article that changes after its review no longer counts 
 
 | Shared, from the article file | Only in the app | Only on the website |
 | --- | --- | --- |
-| Title, summary and every paragraph | Cover picture and shelf order | Web address and page description |
+| Title, summary and every paragraph | Topic and shelf order | Web address and page description |
 | Checklists | A short label for tight places | The seven reader collections |
 | Sources, author and review | Which movements suit the page | Its own look, until it takes this one |
 
 The app's part is in `src/discover/data/shelf.ts`. A new article needs nothing there. It appears at the
-end of the shelf with a plain cover until someone draws one.
+end of the shelf. There are no covers to draw.
 
 What a person has read, where they stopped and what they ticked belong to that person. They stay
 with the app and never go into the article files.
