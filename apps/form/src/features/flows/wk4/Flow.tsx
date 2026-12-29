@@ -16,7 +16,7 @@ import { Action as Do, Button, T, useScaled } from './ui';
 
 type Act = (a: Action) => void;
 type Part = { state: State; act: Act; reduceMotion: boolean };
-const READY_MS = 900;
+const READY_MS = 1500;
 
 export function Flow({ start, reduceMotion, onScreen }: { start?: string | null; reduceMotion: boolean; onScreen?: (name: string) => void }) {
   const [state, act] = useReducer(reducer, start, (name) => openAt(name, Date.now())), insets = useSafeAreaInsets(), frame = useSafeAreaFrame();
@@ -27,7 +27,9 @@ export function Flow({ start, reduceMotion, onScreen }: { start?: string | null;
     if (!rest || rest.over) return undefined;
     const id = setTimeout(() => { haptic('success'); act({ type: 'rest-over' }); }, Math.max(0, rest.ends - Date.now())); return () => clearTimeout(id);
   }, [rest]);
-  useEffect(() => { const id = setTimeout(readyFigure, READY_MS); return () => clearTimeout(id); }, []);
+  // Someone who knows the movement may never open the 3D person, so it gets ready during a rest, never while a set is being written.
+  const { id: move } = MOVEMENTS[state.at], idle = state.page === 'log' && !!rest && !rest.over;
+  useEffect(() => { if (!idle) return undefined; const id = setTimeout(() => readyFigure(move), READY_MS); return () => clearTimeout(id); }, [idle, move]);
   // Phones this short have no island or home bar to keep clear of.
   const short = size.height < k.tall, top = short ? k.topPhone : insets.top, bottom = short ? k.footPhone : insets.bottom, part = { state, act, reduceMotion };
   return (
@@ -50,7 +52,7 @@ function LogPage({ state, act, reduceMotion, width, tall }: Part & { width: numb
         <Pressable accessibilityRole="button" accessibilityLabel="Back to the workout. Everything you wrote stays." onPress={() => act({ type: 'home' })} testID="wk4-home" style={({ pressed }) => [s.back, pressed && s.pressed]}>
           <Icon name="chevron-left" size={k.icon} color={c.green} /><T as="labelStrong" tone="green">Workout</T>
         </Pressable>
-        {state.rest && zone !== 'rest' ? (state.rest.over ? <T as="labelStrong">Rest is over</T> : <RestClock rest={state.rest} as="labelStrong" lead="Rest " />) : <T as="label" tone="soft">{`${state.at + 1} of ${MOVEMENTS.length}`}</T>}
+        {state.rest && (roomy || zone !== 'rest') ? (state.rest.over ? <T as="labelStrong">Rest is over</T> : <RestClock rest={state.rest} as="labelStrong" lead="Rest " />) : <T as="label" tone="soft">{`${state.at + 1} of ${MOVEMENTS.length}`}</T>}
       </View>
       <View style={s.gutter}><T as="title" accessibilityRole="header" testID="wk4-title">{m.name}</T></View>
     </>
@@ -58,9 +60,11 @@ function LogPage({ state, act, reduceMotion, width, tall }: Part & { width: numb
   const above = <><CueLine m={m} open={state.how} act={act} /><Above state={state} act={act} reduceMotion={reduceMotion} m={m} l={l} tall={tall} roomy={roomy} /></>;
   const strip = <SetStrip state={state} act={act} width={width} reduceMotion={reduceMotion} />;
   const over = isDone(l) && !state.edit, middle = over ? <MovementDone state={state} m={m} l={l} tall={tall} /> : <Lines state={state} act={act} reduceMotion={reduceMotion} m={m} tall={tall} roomy={roomy} />;
+  const page = useRef<ScrollView | null>(null), below = roomy && (zone === 'how' || zone === 'ask' || zone === 'noting' || zone === 'undo');
+  useEffect(() => { if (!below) return undefined; const id = setTimeout(() => page.current?.scrollToEnd({ animated: !reduceMotion }), 0); return () => clearTimeout(id); }, [below, zone, reduceMotion]);
   const foot = <View style={s.foot}><LogButton state={state} act={act} m={m} over={over} resting={resting} /></View>;
   // Large text scrolls, with the log button still at hand. What opens then opens below the numbers, so they stay put.
-  if (roomy) return <><ScrollView style={s.flex} keyboardShouldPersistTaps="handled">{head}{strip}<View style={s.gap14} />{middle}{above}</ScrollView>{foot}</>;
+  if (roomy) return <><ScrollView ref={page} style={s.flex} keyboardShouldPersistTaps="handled">{head}{strip}<View style={s.gap14} />{middle}{above}</ScrollView>{foot}</>;
   return <>{head}{above}{strip}<View style={tall ? s.gap20 : s.gap8} />{middle}<View style={tall ? s.gap14 : s.gap4} />{foot}</>;
 }
 
@@ -121,18 +125,18 @@ function How({ m, reduceMotion, tall, roomy }: AboveProps) {
   const [draws, setDraws] = useState(canDrawFigure), none = useCallback(() => setDraws(false), []);
   return (
     <View style={[s.how, roomy && s.howRoomy]} testID="wk4-zone-how">
-      {draws ? <View style={s.figure}><Figure move={m.id} name={m.name} reduceMotion={reduceMotion} onNone={none} /></View> : null}
-      <View style={[s.cues, !tall && s.cuesClose, !draws && s.cuesAlone]}>{m.cues.map((cue) => <T key={cue} as={tall || roomy ? 'body' : 'label'}>{cue}</T>)}</View>
+      {draws ? <View style={[s.figure, roomy && s.figureRoomy]}><Figure move={m.id} name={m.name} reduceMotion={reduceMotion} onNone={none} /></View> : null}
+      <View style={[s.cues, !tall && s.cuesClose, !draws && s.cuesAlone, roomy && s.cuesRoomy]}>{m.cues.map((cue) => <T key={cue} as={tall || roomy ? 'body' : 'label'}>{cue}</T>)}{draws ? <T as="small" tone="soft">Tap the figure to replay</T> : null}</View>
     </View>
   );
 }
 
 function Lines({ state, act, reduceMotion, m, tall, roomy }: Part & { m: Movement; tall: boolean; roomy: boolean }) {
   const { kg, reps } = numbers(state), last = lastFor(m, state.edit?.set ?? nowLog(state).done.length), body = m.bar === null;
-  const shared = { tall: tall && !roomy, reduceMotion };
+  const shared = { tall: tall || roomy, reduceMotion };
   return (
     <View testID="wk4-lines">
-      <View style={[s.gutter, s.lineHead]}><T as="labelStrong">{body ? 'Weight' : 'Weight in kg'}</T><T as="label" tone="soft" style={[tabular, s.shrink]} testID="wk4-plates">{state.handled ? platesText(m, kg) : 'Tap a number, or drag'}</T></View>
+      <View style={[s.gutter, s.lineHead]}><T as="labelStrong" style={s.keep}>{body ? 'Weight' : 'Weight in kg'}</T><T as="label" tone="soft" style={[tabular, s.shrink]} testID="wk4-plates">{state.handled ? platesText(m, kg) : 'Tap a number, or drag'}</T></View>
       <NumberLine {...shared} name="Weight" value={kg} step={KG_STEP} min={0} max={KG_MAX} text={(v) => (body ? (v ? `+${v}` : 'Bodyweight') : String(v))} spoken={(v) => weightText(m, v)} word={body} last={last?.kg ?? null} onChange={(value) => act({ type: 'number', field: 'kg', value })} testID="wk4-kg" />
       <View style={tall ? s.gap14 : s.gap4} />
       <View style={[s.gutter, s.lineHead]}><T as="labelStrong">Reps</T><T as="label" tone="soft" style={tabular}>{`aim for ${m.plan.reps}`}</T></View>
@@ -170,7 +174,7 @@ const doneText = (m: Movement, l: MoveLog) => l.done.map((e) => shortText(m, e))
 function Overview({ state, act }: Part) {
   const { page, started, at, log } = state, m = MOVEMENTS[at], n = setsWritten(state), before = page === 'start' && !started, going = page === 'start' && started, saved = page === 'saved', all = log.every(isDone);
   const title = before ? WORKOUT : going ? 'Where you were' : saved ? 'Saved' : 'Look it over';
-  const sub = before ? `${setsText(MOVEMENTS.reduce((t, x) => t + x.sets, 0))}. Last done ${LAST_DAY}.` : going ? `${n} of ${setsText(log.reduce((t, l) => t + l.planned, 0))} written. Tap a movement to go to it.` : saved ? `${WORKOUT}, ${setsText(n)}, under today.` : `${setsText(n)} written. Tap a movement to change it.`;
+  const sub = before ? `${setsText(MOVEMENTS.reduce((t, x) => t + x.sets, 0))}. Last done ${LAST_DAY}.` : going ? `${n} of ${setsText(log.reduce((t, l) => t + l.planned, 0))} written. Tap one to go to it.` : saved ? `${WORKOUT}, ${setsText(n)}, under today.` : `${setsText(n)} written. Tap one to change it.`;
   const lead = useRef(before).current, goTo = isDone(log[at]) ? nextMove(state) ?? at : at;
   return (
     <>
@@ -183,7 +187,7 @@ function Overview({ state, act }: Part) {
           {MOVEMENTS.map((x, i) => {
             const l = log[i], chosen = page === 'start' && i === at, last = `Last time ${x.bar === null ? 'bodyweight' : weightText(x, x.last[0].kg)} × ${x.last.map((e) => e.reps).join(', ')}`;
             const lines = before ? [`${setsText(x.sets)} of ${x.plan.reps}${x.bar === null ? ', bodyweight' : ` at ${weightText(x, x.plan.kg)}`}`, last] : l.done.length ? [doneText(x, l), going && !isDone(l) ? `${setsText(l.planned - l.done.length)} to go` : compared(x, l.done)] : [going && l.planned ? `${setsText(l.planned)} to go` : 'Left out', ...(going && l.planned ? [last] : [])];
-            const body = <View style={s.chosen}><View style={s.shrink}><T as="heading" tone={before || chosen || l.done.length ? 'ink' : 'soft'}>{x.name}</T>{lines.map((t, j) => <T key={t} as="body" tone={j || before ? 'soft' : 'ink'} style={tabular}>{t}</T>)}</View>{before && chosen ? <T as="labelStrong" tone="green">First</T> : null}{!before && l.done.length > 0 && isDone(l) ? <Icon name="check" size={k.icon} color={c.green} /> : null}</View>;
+            const body = <View style={s.chosen}><View style={s.shrink}><View style={[s.chosen, s.nameDone]}><T as="heading" tone={before || chosen || l.done.length ? 'ink' : 'soft'} style={s.shrink}>{x.name}</T>{!before && l.done.length > 0 && isDone(l) ? <Icon name="check" size={k.icon} color={c.green} /> : null}</View>{lines.map((t, j) => <T key={t} as="body" tone={j || before ? 'soft' : 'ink'} style={tabular}>{t}</T>)}</View>{before && chosen ? <T as="labelStrong" tone="green">First</T> : null}</View>;
             return saved ? <View key={x.id} style={s.rowItem}>{body}</View> : (
               <Pressable key={x.id} accessibilityRole={before ? 'radio' : 'button'} accessibilityState={before ? { checked: chosen } : undefined} accessibilityLabel={`${x.name}. ${lines.join('. ')}`} onPress={() => act(before ? { type: 'pick', move: i } : { type: 'go', move: i })} testID={`wk4-move-${x.id}`} style={({ pressed }) => [s.rowItem, pressed && s.pressed]}>{body}</Pressable>
             );

@@ -2,8 +2,9 @@
 // needs WebGL and is not drawn here; the cues stand alone, as on a phone build.
 import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { Flow } from '../../src/features/flows/wk4/Flow';
+import { carry, stepsAt } from '../../src/features/flows/wk4/line';
 import { compared, fresh, isDone, MOVEMENTS, numbers, openAt, reducer, screenOf, setsWritten, STATES, type Action, type State } from '../../src/features/flows/wk4/model';
 
 afterEach(async () => { await cleanup(); jest.useRealTimers(); });
@@ -17,7 +18,7 @@ describe('the log leads', () => {
     expect(screen.getByText('Full-body strength')).toBeTruthy();
     expect(screen.queryByTestId('wk4-log')).toBeNull();
     await fireEvent.press(screen.getByTestId('wk4-start'));
-    await fireEvent.press(screen.getByTestId('wk4-reps-9'));
+    await fireEvent(screen.getByTestId('wk4-reps'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     expect(screen.getByTestId('wk4-log').props.accessibilityLabel).toBe('Log set 1: 60 kilograms, 9 reps');
     await fireEvent.press(screen.getByTestId('wk4-log'));
     expect(screen.getByTestId('wk4-set-1').props.accessibilityLabel).toMatch(/^Set 1, written: 60 kilograms, 9 reps/);
@@ -31,8 +32,15 @@ describe('the log leads', () => {
     jest.useFakeTimers({ now: T0 });
     await render(<Flow start="rest" reduceMotion />);
     await act(async () => { jest.advanceTimersByTime(MOVEMENTS[0].restSeconds * 1000); });
-    expect(screen.getByText('Rest is over')).toBeTruthy();
+    expect(within(screen.getByTestId('wk4-zone-rest')).getByText('Rest is over')).toBeTruthy();
     expect(screen.getByTestId('wk4-set-2').props.accessibilityLabel).toMatch(/^Set 2, next/);
+  });
+
+  test('a tap takes the number under it, and only a moving finger carries on', () => {
+    expect([-170, -100, -20, 20, 100, 170].map((x) => stepsAt(x, 102, 172))).toEqual([-2, -1, 0, 0, 1, 2]);
+    expect(carry(-1, 10, 100)).toBeCloseTo(1.5);
+    expect(carry(-1, 200, 100)).toBe(0);
+    expect(carry(-40, 10, 100)).toBe(5);
   });
 
   test('a second tap straight after a log is a slip', () => {

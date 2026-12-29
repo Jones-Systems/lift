@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, ScrollView, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { isDone, lastFor, MOVEMENTS, nowLog, numbers, shortText, spokenEntry, type Action, type State } from './model';
-import { c, k, motion, s, tabular } from './tokens';
+import { useTextScale } from '../../../variants/a/theme';
+import { c, k, motion, s, tabular, type } from './tokens';
 import { T } from './ui';
 
 const easing = Easing.bezier(...motion.out);
@@ -12,10 +13,11 @@ const easing = Easing.bezier(...motion.out);
 export function SetStrip({ state, act, width, reduceMotion }: { state: State; act: (a: Action) => void; width: number; reduceMotion: boolean }) {
   const m = MOVEMENTS[state.at], l = nowLog(state), at = state.edit?.set ?? l.done.length, shown = at < l.planned;
   const [view, setView] = useState(width), scroll = useRef<ScrollView | null>(null);
-  const slot = Math.max(k.slotMin, (view - 2 * (k.gutter - k.slotPad) - k.target) / Math.max(3, l.planned)), x = useRef(new Animated.Value(at * slot)).current;
+  const { fontScale } = useTextScale(), slot = Math.max(k.slotMin * Math.max(1, Math.min(fontScale, type.small.cap)), (view - 2 * (k.gutter - k.slotPad) - k.target) / Math.max(3, l.planned)), x = useRef(new Animated.Value(at * slot)).current;
   useEffect(() => {
     if (reduceMotion) x.setValue(at * slot); else Animated.timing(x, { toValue: at * slot, duration: motion.settle, easing, useNativeDriver: false }).start();
-    scroll.current?.scrollTo({ x: Math.max(0, (at + 1.6) * slot - view), animated: !reduceMotion });
+    // Keeps the next set and a glimpse of the one after in view, and leaves the row alone when they already are.
+    const over = (at + 1.6) * slot - view; scroll.current?.scrollTo({ x: over > slot / 2 ? over : 0, animated: !reduceMotion });
   }, [at, slot, view, x, reduceMotion]);
   const { undo } = state;
   return (

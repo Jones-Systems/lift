@@ -32,7 +32,7 @@ export const k = {
 export const line = {
   tall: { row: 74, size: 60, beside: 28, near: 102, far: 172 }, close: { row: 56, size: 48, beside: 25, near: 88, far: 156 },
   /** A word in the middle ("Bodyweight") needs more room than a number. */ word: { size: 34, near: 142, far: 206 },
-  nearFade: 0.86, farFade: 0.62, target: 56, flingMs: 150, stillMs: 60, flingMost: 5, settleMs: 240, tapMs: 170, moved: 4, afterDrag: 260, window: 8,
+  nearFade: 0.86, farFade: 0.62, give: 0.35, flingMs: 150, stillMs: 60, flingMost: 5, settleMs: 240, tapMs: 170, moved: 4, window: 8,
 } as const;
 export const motion = { settle: 240, fill: 420, out: [0.16, 1, 0.3, 1] } as const;
 
@@ -46,7 +46,7 @@ export const look = {
 
 export const dragCss = { touchAction: 'pan-y', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle;
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
-export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab' } as const;
+export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', transition: 'opacity 260ms ease-out' } as const;
 export const stage = { speed: 0.75, reps: 2, turn: 0.011, zoom: 1.02, /** Squats are watched from further round, where the depth shows and the bar stays in the picture. */ yaw: { 'back-squat': 0.98 } as Readonly<Record<string, number>> } as const;
 
 export const s = StyleSheet.create({
@@ -61,7 +61,7 @@ export const s = StyleSheet.create({
   cueLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: k.target },
   zone: { flex: 1, justifyContent: 'center', minHeight: 72 }, zoneRoomy: { paddingVertical: 16, minHeight: 72 },
   zoneTop: { justifyContent: 'flex-start', paddingTop: 14 },
-  how: { flex: 1, flexDirection: 'row', backgroundColor: c.quiet, minHeight: 116 }, howRoomy: { minHeight: 260, flex: 0 },
+  how: { flex: 1, flexDirection: 'row', backgroundColor: c.quiet, minHeight: 116 }, howRoomy: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', flexDirection: 'column', marginTop: 8 }, figureRoomy: { width: '100%', height: 260 }, cuesRoomy: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', paddingLeft: k.gutter, paddingRight: k.gutter, paddingTop: 0, paddingBottom: 20 }, keep: { flexShrink: 0 },
   figure: { width: '46%', overflow: 'hidden' },
   cues: { flex: 1, justifyContent: 'center', gap: 10, paddingRight: k.gutter, paddingLeft: 10, paddingVertical: 8 }, cuesClose: { gap: 4 }, cuesAlone: { paddingLeft: k.gutter },
   row: { flexDirection: 'row', alignItems: 'center' }, between: { justifyContent: 'space-between' }, wrap: { flexWrap: 'wrap' },
@@ -73,15 +73,14 @@ export const s = StyleSheet.create({
   slot: { alignItems: 'flex-start' }, slotTop: { justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: k.slotPad, minHeight: 56, alignSelf: 'stretch' },
   slotFoot: { height: 40, justifyContent: 'center', paddingHorizontal: k.slotPad, alignSelf: 'stretch' },
   add: { width: k.target, alignItems: 'center', justifyContent: 'center' }, addTop: { width: k.target, height: 56, alignItems: 'center', justifyContent: 'center' },
-  lineHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
-  item: { position: 'absolute', left: '50%', top: 0, alignItems: 'center' }, beside: { width: '100%', height: '100%', alignItems: 'center' }, number: { width: 280 },
-  tagSpot: { position: 'absolute', top: '100%', left: -20, right: -20, alignItems: 'center' },
+  lineHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12, flexWrap: 'wrap' },
+  item: { position: 'absolute', left: '50%', top: 0, width: 280, marginLeft: -140 }, tagSpot: { position: 'absolute', top: '100%', left: 0, right: 0, alignItems: 'center' },
   button: { minHeight: k.button, borderRadius: 18, backgroundColor: c.green, borderWidth: 2, borderColor: c.green, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 8 },
   buttonDown: { backgroundColor: c.greenDown, borderColor: c.greenDown }, buttonQuiet: { backgroundColor: c.paper }, buttonQuietDown: { backgroundColor: c.deep },
   center: { textAlign: 'center' },
   setName: { flexDirection: 'row', alignItems: 'center', gap: 3 }, under: { textDecorationLine: 'underline' }, howWord: { flexDirection: 'row', alignItems: 'center', gap: 4 }, restDo: { gap: 24 },
   noteEdit: { flexDirection: 'row', alignItems: 'center', gap: 16 }, rowItem: { minHeight: 76, paddingVertical: 14, justifyContent: 'center' }, doneTall: { minHeight: 240 }, doneClose: { minHeight: 194 },
-  list: { gap: 4, paddingTop: 16 }, chosen: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  list: { gap: 4, paddingTop: 16 }, chosen: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, nameDone: { justifyContent: 'flex-start', gap: 8 },
   foot: { paddingHorizontal: k.gutter, paddingTop: 8, gap: 4 }, footLinks: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' },
   gap4: { height: 4 }, gap8: { height: 8 }, gap14: { height: 14 }, gap20: { height: 20 },
   done: { justifyContent: 'center', gap: 6 },

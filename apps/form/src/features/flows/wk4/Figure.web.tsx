@@ -39,10 +39,11 @@ class Person {
     this.canvas.addEventListener('pointerup', () => { if (this.from !== null && !this.dragged) this.again(); this.from = null; });
     this.canvas.addEventListener('pointercancel', () => { this.from = null; });
   }
-  /** Works a movement out ahead of time. */
+  /** Works a movement out ahead of time, and the shape of the body. */
   ready(move: MoveId): void { this.player.preload(EXERCISE_FILES[move]); }
+  shape(): void { this.renderer.prepare(FRIENDLY); }
   show(box: HTMLElement, move: MoveId, calm: boolean): void {
-    box.append(this.canvas); this.calm = calm; this.move = move; this.player.load(EXERCISE_FILES[move]); [this.yaw, this.pitch] = moveInfo(move).view; this.yaw = stage.yaw[move] ?? this.yaw; this.player.seek(0); this.player.frame.rep = 0;
+    this.canvas.style.opacity = '0'; box.append(this.canvas); this.calm = calm; this.move = move; this.player.load(EXERCISE_FILES[move]); [this.yaw, this.pitch] = moveInfo(move).view; this.yaw = stage.yaw[move] ?? this.yaw; this.player.seek(0); this.player.frame.rep = 0;
     if (calm) { this.bottom = false; this.again(); } else { this.player.play(); this.wake(); }
   }
   hide(): void { this.canvas.remove(); this.player.pause(); this.player.suspend(); cancelAnimationFrame(this.raf); this.raf = 0; }
@@ -61,7 +62,7 @@ class Person {
   private draw(): void {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w < 2 || h < 2 || !this.renderer.ready) return;
     const camera: Camera = { x: 0, y: 0, w, h, yaw: this.yaw, pitch: this.pitch, zoom: stage.zoom };
-    this.renderer.follow(this.player.frame); this.renderer.render(this.player.frame, [camera]);
+    this.renderer.follow(this.player.frame); this.renderer.render(this.player.frame, [camera]); this.canvas.style.opacity = '1';
   }
 }
 
@@ -76,17 +77,21 @@ function thePerson(): Promise<Person> {
 }
 let able: boolean | null = null;
 export const canDrawFigure = (): boolean => (able ??= !!document.createElement('canvas').getContext('webgl2'));
-/** Fetches and builds the person while nobody is waiting for it. */
-export function readyFigure(): void {
+/** Runs when the browser has nothing better to do, or soon in one that cannot say. */
+const idle = () => new Promise<void>((done) => { if (window.requestIdleCallback) window.requestIdleCallback(() => done(), { timeout: 3000 }); else window.setTimeout(done, 200); });
+/** Gets the person ready for this movement, a piece at a time, while nobody is waiting for it. */
+export function readyFigure(move: MoveId): void {
   if (!canDrawFigure()) return;
-  void thePerson().then((p) => MOVEMENTS.forEach((m, i) => window.setTimeout(() => p.ready(m.id), 300 * (i + 1)))).catch(() => {});
+  void (async () => { const p = await thePerson(); await idle(); p.shape(); await idle(); p.ready(move); })().catch(() => {});
 }
 
 export function Figure({ move, name, reduceMotion, onNone }: FigureProps) {
   const box = useRef<View | null>(null), shown = useRef<Person | null>(null);
   useEffect(() => {
     let gone = false, watch: ResizeObserver | null = null;
-    thePerson().then((p) => {
+    // The cues are words and show at once. The person draws after them.
+    thePerson().then(async (p) => {
+      await new Promise((after) => { window.setTimeout(after, 40); });
       const el = box.current as unknown as HTMLElement | null; if (gone || !el) return;
       shown.current = p; p.show(el, move, reduceMotion); watch = new ResizeObserver(() => p.resize()); watch.observe(el);
     }).catch(() => { if (!gone) onNone(); });
