@@ -330,15 +330,15 @@ body p.k-phone-note{max-width:36ch;margin:14px auto 0;font-size:13px;line-height
 .chooser-plate i:nth-child(odd){background:#15171a}.chooser-plate i:nth-child(even){background:#676d75}.chooser-plate i:first-child,.chooser-plate i:nth-child(6){background:#b9beb4}.chooser-plate i:nth-child(5){background:#e3a03a}
 .chooser-plate div+div i:nth-child(5){background:#b9beb4}
 .chooser-plate u,.chooser-ribbon u{background:repeating-linear-gradient(135deg,#fbeed6 0 5px,#8a5300 5px 6px)}
-.chooser-second-wind .chooser-specimen{background:#fbf5ea}
-.chooser-second-wind .chooser-specimen-line{font-family:'Young Serif',Georgia,serif;font-weight:400;letter-spacing:-.02em;color:#4a1f3f}
+.chooser-second-wind .chooser-specimen{background:linear-gradient(100deg,#eceeee,#f7eadb)}
+.chooser-second-wind .chooser-specimen-line{font-family:'Young Serif',Georgia,serif;font-weight:400;letter-spacing:-.02em;color:#2a2321}
 .chooser-ribbon{display:grid;gap:10px}
 .chooser-ribbon div{height:16px;border-radius:5px}
-.chooser-ribbon i{box-shadow:inset -2px 0 0 #fbf5ea}
-.chooser-ribbon i:nth-child(1),.chooser-ribbon i:nth-child(5){background:#cdbfae}.chooser-ribbon i:nth-child(2){background:#4a1f3f}.chooser-ribbon i:nth-child(3){background:#7a4069}.chooser-ribbon i:nth-child(4){background:#3f6256}
-.chooser-ribbon u{background:repeating-linear-gradient(135deg,#f8e7c4 0 5px,#b9781a 5px 6px)}
+.chooser-ribbon i{box-shadow:inset -2px 0 0 #faf7f2}
+.chooser-ribbon i:nth-child(1),.chooser-ribbon i:nth-child(5){background:#fff}.chooser-ribbon i:nth-child(2){background:#7c4133}.chooser-ribbon i:nth-child(3),.chooser-ribbon i:nth-child(4){background:#dcc1ac}
+.chooser-ribbon u{background:repeating-linear-gradient(135deg,#faf7f2 0 5px,#7c4133 5px 6px)}
 .chooser-ribbon p{display:flex;gap:6px;margin:0}
-.chooser-ribbon p span{padding:2px 9px;border-radius:999px;background:#fffdf8;font-size:11px;color:#4a1f3f}
+.chooser-ribbon p span{padding:2px 9px;border-radius:999px;background:#fff;font-size:11px;color:#2a2321}
 .chooser-still .chooser-specimen{background:radial-gradient(circle at 78% 68%,#fbfaf2 0,#e6ece7 46%,#dde5df 100%)}
 .chooser-still .chooser-specimen-line{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(32px,3vw,42px);letter-spacing:-.01em;color:#22382f}
 .chooser-orb{position:relative;display:flex;align-items:flex-end;justify-content:space-between;height:44%}
