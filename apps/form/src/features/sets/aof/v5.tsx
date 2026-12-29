@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { changeSet, done, inWords, liftOf, LIGHTER, logSet, PLAN, removeSet, type SetRecord, upper } from './model';
-import { Btn, Later, Page, Rise, Step, T, Undo, useSet, useStart, type VersionProps } from './ui';
+import { Btn, Ico, Later, Page, Rise, Step, T, Undo, useSet, useStart, type VersionProps } from './ui';
 
 type Scene = 'died' | 'place' | 'set' | 'later' | 'ahead' | 'end' | 'weeks' | 'first';
 type S = { scene: Scene; sets: readonly SetRecord[]; /** Where the phone is opened next. */ next: Scene; ahead: boolean; undo: { text: string; sets: readonly SetRecord[]; scene: Scene } | null; light: boolean; /** Where "Not now" goes when nothing is logged yet. */ from: Scene };
@@ -82,12 +82,17 @@ function Place({ now, put }: Part) {
 }
 
 function OneSet({ now, put }: Part) {
-  const slot = PLAN[now.sets.length], lift = liftOf(slot.lift), from = now.light ? LIGHTER[slot.lift] : slot.weight, [weight, setWeight] = useState(from), [reps, setReps] = useState(slot.reps);
+  const { k } = useSet(), slot = PLAN[now.sets.length], lift = liftOf(slot.lift), from = now.light ? LIGHTER[slot.lift] : slot.weight, [weight, setWeight] = useState(from), [reps, setReps] = useState(slot.reps);
   return (
     <Page name="set" foot={<View style={st.gap}><View style={st.two}><Step label="Weight" unit="pounds" value={weight} by={5} onChange={setWeight} style={st.grow} /><Step label="Reps" unit="times" value={reps} least={1} onChange={setReps} style={st.grow} /></View><Btn label="Log this set" onPress={() => put({ scene: 'place', sets: logSet(now.sets, slot, { weight, reps }, false) })} /></View>}>
       <Btn kind="link" icon="bookmark" label={now.sets.length ? 'Back to your place' : 'Not now'} onPress={() => put({ scene: now.sets.length ? 'place' : now.from })} style={st.start} />
       <T v="title" style={st.sub}>{upper(nth[slot.n - 1])} {lift.name.toLowerCase()}</T>
       <T v="lead" style={st.para}>{lift.cue}</T>
+      <View style={st.edges} accessible accessibilityLabel={`${now.sets.length} of nine sets done`}>
+        {PLAN.map((p, i) => { const x = now.sets[i], on = i === now.sets.length; return (
+          <View key={p.id} style={[st.edge, i % 3 === 0 && i > 0 && st.edgeNew, { backgroundColor: x ? k.quiet : on ? k.raised : 'transparent', borderColor: on ? k.main : x ? 'transparent' : k.line }, on && st.edgeOn]}>{on ? <Ico name="bookmark" size={18} tone="main" /> : x ? <T v="smallStrong" most={1.1}>{x.reps}</T> : null}</View>); })}
+      </View>
+      <T v="small" tone="soft">{now.sets.length ? `${upper(inWords(now.sets.length))} done, ${inWords(9 - now.sets.length)} to go.` : 'Nine pages, all blank.'}</T>
     </Page>
   );
 }
@@ -110,5 +115,6 @@ const st = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 }, gap: { gap: 12 }, gapS: { gap: 6 }, sub: { marginTop: 4 }, para: { marginTop: 14, marginBottom: 10 }, middle: { flex: 1, justifyContent: 'center' }, start: { alignSelf: 'flex-start', marginLeft: -10 }, two: { flexDirection: 'row', gap: 10 }, pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4 },
   quietBox: { borderRadius: 24, padding: 20, marginTop: 14, gap: 4 },
   pagesOut: { marginHorizontal: -24, marginTop: 18, marginBottom: 12, flexGrow: 0 }, pages: { paddingLeft: 24, paddingRight: 48, gap: 12 }, leaf: { minHeight: 270, borderRadius: 28, borderWidth: 1.5, padding: 24, justifyContent: 'space-between', gap: 10 }, leafLow: { minHeight: 200, padding: 18 },
+  edges: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, marginTop: 18, marginBottom: 10, height: 104 }, edge: { flex: 1, height: 76, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' }, edgeNew: { marginLeft: 8 }, edgeOn: { height: 104 },
   places: { marginTop: 14, gap: 12 }, spot: { borderRadius: 24, padding: 20, marginRight: 36, gap: 2 }, spotOn: { marginRight: 0, marginLeft: 36, borderWidth: 1.5 },
 });

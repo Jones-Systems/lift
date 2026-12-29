@@ -43,7 +43,7 @@ function Home({ now, put }: Part) {
       {old ? (
         <View style={[st.panel, { backgroundColor: k.raised }]}>
           <T v="head">{now.old === 'ask' ? 'Your watch sent 3 sets from 9 November' : now.old === 'added' ? '9 November now has 9 sets' : '9 November stays at 6 sets'}</T>
-          {now.old === 'ask' ? <><T tone="soft">It hadn’t been near this phone since. That workout has 6 sets in your account, all rows and squats. These are presses, at 45 lb.</T><View style={st.two}><Btn label="Add them" style={st.grow} onPress={() => put({ old: 'added' })} /><Btn kind="plain" label="Leave them out" style={st.grow} onPress={() => put({ old: 'out' })} /></View></>
+          {now.old === 'ask' ? <><T tone="soft">It hadn’t been near this phone since. That workout has 6 sets in your account, all rows and squats. These are presses, at 45 lb.</T><View style={st.two}><Btn label="Add them" style={st.grow} onPress={() => put({ old: 'added' })} /><Btn kind="plain" label="Leave out" style={st.grow} onPress={() => put({ old: 'out' })} /></View></>
             : <Undo text={now.old === 'added' ? 'Three presses added.' : 'They stay on the watch.'} onUndo={() => put({ old: 'ask' })} />}
         </View>
       ) : (
@@ -63,9 +63,9 @@ function Mini({ now }: { now: S }) {
 
 const PX = 21, WIDE = 41 * PX;
 function Record({ now, put }: Part) {
-  const { k, low, calm } = useSet(), sets = recordOf(now), open = now.watch === 'both' && now.answer === null, line = useRef<ScrollView | null>(null), [rules, setRules] = useState(false), [asking, setAsking] = useState(false);
+  const { k, low, calm, text } = useSet(), names = { height: 26 * Math.min(text, 1.6) }, sets = recordOf(now), open = now.watch === 'both' && now.answer === null, line = useRef<ScrollView | null>(null), [rules, setRules] = useState(false), [asking, setAsking] = useState(false);
   const at = PLAN.findIndex((x) => x.id === now.picked), alone = now.watch === 'none';
-  useEffect(() => { line.current?.scrollTo({ x: Math.max(0, minute(['6:32', '6:36', '6:40', '6:46', '6:50', '6:54', '7:00', '7:04', '7:08'][at]) * PX - 150), animated: !calm }); }, [at, calm]);
+  useEffect(() => { line.current?.scrollTo({ x: Math.max(0, minute(['6:32', '6:36', '6:40', '6:46', '6:50', '6:54', '7:00', '7:04', '7:08'][at]) * PX - 236), animated: !calm }); }, [at, calm]);
   useAfter(asking, 1200, () => { setAsking(false); put({ watch: 'both', picked: THIRD }); });
   const lane = low ? 50 : 58;
   return (
@@ -74,12 +74,12 @@ function Record({ now, put }: Part) {
       <View style={st.count}><T v="number">{sets.length}</T><View style={st.grow}><T v="head">{alone ? (sets.length === 1 ? 'set so far today' : 'sets so far today') : 'sets on Tuesday'}</T><T v="small" tone="soft">{alone ? 'From this phone. A watch or tablet gets its own lane here.' : now.watch === 'late' ? 'From this phone. The watch last reported at 6:40.' : `7 the same on both, ${now.taken ? 'none' : '1'} only on the watch${open ? ', 1 to settle' : ', 1 you settled'}`}</T></View></View>
       <ScrollView ref={line} horizontal showsHorizontalScrollIndicator={false} style={st.clockOut} contentContainerStyle={st.clockIn}>
         <View style={{ width: WIDE }}>
-          <View style={st.lifts}>{LIFTS.slice(0, alone ? Math.ceil(sets.length / 3) : 3).map((l, i) => <T key={l.id} v="smallStrong" style={[st.liftName, { left: minute(['6:32', '6:46', '7:00'][i]) * PX - 22 }]}>{l.short}, {l.weight} lb</T>)}</View>
+          <View style={[st.lifts, names]}>{LIFTS.slice(0, alone ? Math.ceil(sets.length / 3) : 3).map((l, i) => <T key={l.id} v="smallStrong" most={1.6} style={[st.liftName, { left: minute(['6:32', '6:46', '7:00'][i]) * PX - 22 }]}>{l.short}, {l.weight} lb</T>)}</View>
           <View style={[st.lanes, { height: alone ? lane : lane * 3 }]}>
             {alone ? null : <View style={[st.away, { left: minute('6:41') * PX + 14, width: 28 * PX - 20, backgroundColor: k.quiet }]} />}
             {sets.map((x) => <Joined key={x.id} set={x} now={now} lane={lane} onPress={() => put({ picked: x.id })} mine={!alone && phone.some((p) => p.id === x.id)} theirs={now.watch === 'both'} solo={alone} />)}
           </View>
-          <View style={st.lifts}>{['6:30', '6:40', '6:50', '7:00', '7:10'].map((x) => <T key={x} v="small" tone="soft" style={[st.liftName, { left: minute(x) * PX - 14 }]}>{x}</T>)}</View>
+          <View style={[st.lifts, names]}>{['6:30', '6:40', '6:50', '7:00', '7:10'].map((x) => <T key={x} v="small" tone="soft" most={1.6} style={[st.liftName, { left: minute(x) * PX - 14 }]}>{x}</T>)}</View>
         </View>
       </ScrollView>
       <View style={st.legend}><T v="small" tone="soft">{alone ? 'Your record' : 'Top: phone. Middle: your record. Bottom: watch.'}</T>{alone ? null : <View style={st.legendOne}><View style={[st.swatch, { backgroundColor: k.quietDown }]} /><T v="small" tone="soft">no signal, 6:41 to 7:09</T></View>}</View>
@@ -110,7 +110,7 @@ function Detail({ now, put, sets }: Part & { sets: readonly SetRecord[] }) {
     <View style={[st.detail, { backgroundColor: k.raised }]}>
       {asks ? (other === null ? <>
         <T v="head">{title}: which is right?</T>
-        <View style={st.two}><Choice n={clash.mine.reps} from="Phone" how="you tapped it in" onPress={() => put({ answer: 8 })} /><Choice n={clash.theirs.reps} from="Watch" how="counted at the wrist" onPress={() => put({ answer: 9 })} /></View>
+        <View style={st.two}><Choice n={clash.mine.reps} from="Phone" how="tapped in" onPress={() => put({ answer: 8 })} /><Choice n={clash.theirs.reps} from="Watch" how="counted" onPress={() => put({ answer: 9 })} /></View>
         <Btn kind="link" label="Neither, I’ll enter it" onPress={() => setOther(8)} style={st.start} /></>
         : <><T v="head">{title}</T><Step label="Reps" unit="reps" value={other} least={1} onChange={setOther} /><View style={st.two}><Btn label={`Use ${other}`} style={st.grow} onPress={() => { put({ answer: other }); setOther(null); }} /><Btn kind="plain" label="Back" style={st.grow} onPress={() => setOther(null)} /></View></>)
         : now.picked === LAST && now.watch === 'both' ? (
@@ -132,8 +132,8 @@ function Live({ now, put, slot, last }: Part & { slot?: (typeof PLAN)[number]; l
   );
 }
 function Choice({ n, from, how, onPress }: { n: number; from: string; how: string; onPress: () => void }) {
-  const { k } = useSet();
-  return <Tap label={`Use ${n}, from the ${from.toLowerCase()}, ${how}`} onPress={onPress} style={[st.choice, { backgroundColor: k.tint }]} down={{ backgroundColor: k.quietDown }}><T v="value">{n}</T><View style={st.grow}><T v="strong">{from}</T><T v="small" tone="soft">{how}</T></View></Tap>;
+  const { k, big } = useSet();
+  return <Tap label={`Use ${n}, from the ${from.toLowerCase()}, ${how}`} onPress={onPress} style={[st.choice, { backgroundColor: k.tint }]} down={{ backgroundColor: k.quietDown }}><T v="value">{n}</T><View style={st.grow}><T v="strong">{from}</T>{big ? null : <T v="small" tone="soft">{how}</T>}</View></Tap>;
 }
 
 const st = StyleSheet.create({

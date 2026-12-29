@@ -40,18 +40,18 @@ function Scale({ range, tries, full }: { range: Range; tries: readonly Try[]; fu
       <View style={[st.track, { backgroundColor: k.quiet }]} />
       <Animated.View style={[st.range, { backgroundColor: k.main, transform: [{ translateX: left }], width: size }]} />
       {tries.map((t, i) => <View key={i} style={[st.tick, { left: x(t.weight) - 9, backgroundColor: k.raised, borderColor: k.ink }]} />)}
-      <Animated.View style={[st.end, { transform: [{ translateX: left }] }]}><T v="smallStrong" style={[st.endText, { width: 60 * Math.min(text, 1.5) }]}>{range.low}</T></Animated.View>
-      <Animated.View style={[st.end, { transform: [{ translateX: Animated.add(left, size) }] }]}><T v="smallStrong" style={[st.endText, st.endRight, { width: 60 * Math.min(text, 1.5), marginLeft: -60 * Math.min(text, 1.5) }]}>{range.high}</T></Animated.View>
+      <Animated.View style={[st.end, { transform: [{ translateX: left }] }]}><T v="smallStrong" most={1.5} style={[st.endRight, { width: 60 * Math.min(text, 1.5), marginLeft: 9 - 60 * Math.min(text, 1.5) }]}>{range.low}</T></Animated.View>
+      <Animated.View style={[st.end, { transform: [{ translateX: Animated.add(left, size) }] }]}><T v="smallStrong" most={1.5} style={{ width: 60 * Math.min(text, 1.5), marginLeft: -9 }}>{range.high}</T></Animated.View>
     </View>
   );
 }
 
 function One({ now, put }: Part) {
-  const { k, low } = useSet(), lift = LIFTS.find((l) => l.id === now.at)!, mine = now.lifts[now.at], range = rangeOf(mine), shut = closed(range), [edit, setEdit] = useState<number | null>(null), [own, setOwn] = useState<number | null>(null), [was, setWas] = useState<Lift10 | null>(null);
+  const { k, low } = useSet(), lift = LIFTS.find((l) => l.id === now.at)!, mine = now.lifts[now.at], range = rangeOf(mine), shut = closed(range), [edit, setEdit] = useState<number | null>(null), [own, setOwn] = useState<number | null>(null), [was, setWas] = useState<{ lift: Lift10; here: number } | null>(null);
   // Coming back: the old narrow range is shown first, then it opens while the person looks.
   const [opened, setOpened] = useState(!now.opening); useAfter(!opened, 900, () => setOpened(true));
   const shown = opened ? range : mine.base, tryAt = nextTry(range), last = mine.tries[mine.tries.length - 1], away = mine.weeks > 0;
-  const keep = (next: Lift10, count = 0) => { setWas(mine); put({ lifts: { ...now.lifts, [now.at]: next }, here: Math.max(0, now.here + count) }); };
+  const keep = (next: Lift10, count = 0) => { setWas({ lift: mine, here: now.here }); put({ lifts: { ...now.lifts, [now.at]: next }, here: Math.max(0, now.here + count) }); };
   const others = LIFTS.filter((l) => !closed(rangeOf(now.lifts[l.id]))), next = others.find((l) => l.id !== now.at);
   const why = !opened ? 'Your range on 9 November.' : away && !mine.tries.length ? 'Seven weeks away opens the low end. One set closes it again.' : !mine.tries.length ? 'Form hasn’t seen you lift, so its guess is wide. Two or three sets close it.' : last.feel === 'hard' ? 'The range moved down. Nothing to push through.' : shut ? `From ${plural(mine.tries.length, 'set')}. Close enough to train with.` : 'Closer. One more should do it.';
   return (
@@ -70,7 +70,7 @@ function One({ now, put }: Part) {
       <T style={st.why} accessibilityLiveRegion="polite">{why}</T>
       {now.tablet === 'ask' && now.at === 'bent-over-row' ? (
         <Rise style={[st.panel, { backgroundColor: k.tint }]}><T v="strong">Your tablet has one more row</T><T tone="soft">75 lb yesterday, marked “About right”. Use it here?</T><View style={st.two}><Btn label="Use it" style={st.grow} onPress={() => { keep({ ...mine, tries: [...mine.tries, { weight: 75, feel: 'right', from: 'tablet' }] }); put({ tablet: 'used' }); }} /><Btn kind="raised" label="Leave it out" style={st.grow} onPress={() => put({ tablet: 'left' })} /></View></Rise>) : null}
-      {was && edit === null ? <Undo key={mine.tries.length} text={mine.tries.length > was.tries.length ? `${last.weight} lb, ${FEEL[last.feel].toLowerCase()}.` : 'Changed.'} onUndo={() => { put({ lifts: { ...now.lifts, [now.at]: was }, here: Math.max(0, now.here - 1), ...(last?.from ? { tablet: 'ask' as const } : null) }); setWas(null); }} /> : null}
+      {was && edit === null ? <Undo key={mine.tries.length} text={mine.tries.length > was.lift.tries.length ? `${last.weight} lb, ${FEEL[last.feel].toLowerCase()}.` : 'Changed.'} onUndo={() => { put({ lifts: { ...now.lifts, [now.at]: was.lift }, here: was.here, ...(last?.from ? { tablet: 'ask' as const } : null) }); setWas(null); }} /> : null}
       {mine.tries.length ? (
         <View style={st.based}><T v="small" tone="soft">Based on. Tap one to change it.</T>
           <View style={st.tries}>{mine.tries.map((t, i) => <Tap key={i} label={`${t.weight} pounds, ${FEEL[t.feel]}${t.from ? ', from your tablet' : ''}. Change`} selected={edit === i} onPress={() => setEdit(edit === i ? null : i)} style={[st.try, { backgroundColor: edit === i ? k.quietDown : k.quiet }]}><T v="smallStrong">{t.weight} lb</T><T v="small" tone="soft">{FEEL[t.feel].toLowerCase()}</T></Tap>)}</View>
@@ -101,7 +101,7 @@ const st = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, gap: { gap: 12 }, two: { flexDirection: 'row', gap: 10 }, start: { alignSelf: 'flex-start', marginLeft: -10 }, sub: { marginTop: 4 },
   tabs: { flexDirection: 'row', gap: 4, marginHorizontal: -8 }, tab: { flex: 1, borderRadius: 20, minHeight: 60, alignItems: 'center', justifyContent: 'center', paddingVertical: 8 },
   main: { marginTop: 26, marginBottom: 10 }, mainLow: { marginTop: 12, marginBottom: 2 }, numberRow: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 10 }, numeral: { fontSize: 76, lineHeight: 82 },
-  scale: { height: 74, marginTop: 6 }, track: { position: 'absolute', left: 0, right: 0, top: 10, height: 26, borderRadius: 13 }, range: { position: 'absolute', left: 0, top: 10, height: 26, borderRadius: 13 }, tick: { position: 'absolute', top: 14, width: 18, height: 18, borderRadius: 9, borderWidth: 2 }, end: { position: 'absolute', left: 0, top: 42 }, endText: { marginLeft: 0 }, endRight: { textAlign: 'right' },
+  scale: { height: 74, marginTop: 6 }, track: { position: 'absolute', left: 0, right: 0, top: 10, height: 26, borderRadius: 13 }, range: { position: 'absolute', left: 0, top: 10, height: 26, borderRadius: 13 }, tick: { position: 'absolute', top: 14, width: 18, height: 18, borderRadius: 9, borderWidth: 2 }, end: { position: 'absolute', left: 0, top: 42 }, endRight: { textAlign: 'right' },
   why: { minHeight: 46 }, panel: { borderRadius: 24, padding: 18, gap: 8, marginTop: 8 }, feels: { flexDirection: 'row', gap: 8 }, feel: { flex: 1, minHeight: 64, borderRadius: 24, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   based: { gap: 8, marginTop: 6 }, tries: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, try: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }, here: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14 },
   readyList: { marginTop: 18, gap: 8 }, ready: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 24, paddingHorizontal: 20, minHeight: 80, paddingVertical: 12 }, more: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 14 },

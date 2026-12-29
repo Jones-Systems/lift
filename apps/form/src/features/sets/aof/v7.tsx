@@ -53,13 +53,13 @@ function Chart({ points, example, gap }: { points: readonly Point[]; example?: b
         {gap ? <Line x1={x(n - 1) + 10} x2={x(n)} y1={y(last.weight)} y2={y(last.weight)} stroke={k.line} strokeWidth={3} strokeLinecap="round" /> : null}
         {points.map((p, i) => <Circle key={i} cx={x(i)} cy={y(p.weight)} r={example ? 5 : 7} fill={p.kind === 'memory' || example ? k.paper : k.main} stroke={tone} strokeWidth={3} />)}
       </Svg>
-      <View style={st.ends}><T v="small" tone="soft">{example ? 'Week 1: 50 lb' : n > 1 ? `${first.when}: ${first.weight} lb` : ''}</T><T v="small" tone="soft">{example ? 'Week 7: 70 lb' : `${last.when}: ${last.weight} lb`}</T></View>
+      <View style={st.ends}><T v="small" tone="soft">{example ? 'Week 1: 50 lb' : `${first.when}: ${first.weight} lb`}</T>{example || n > 1 ? <T v="small" tone="soft">{example ? 'Week 7: 70 lb' : `${last.when}: ${last.weight} lb`}</T> : null}</View>
     </View>
   );
 }
 
 function Progress({ now, put, real }: Part) {
-  const { k } = useSet(), [adding, setAdding] = useState(false), [weight, setWeight] = useState(60), [when, setWhen] = useState('Last year'), [trying, setTrying] = useState(false), has = now.mine.length > 0;
+  const { k, big } = useSet(), [adding, setAdding] = useState(false), [weight, setWeight] = useState(60), [when, setWhen] = useState('Last year'), [trying, setTrying] = useState(false), has = now.mine.length > 0;
   useAfter(trying, 1000, () => { setTrying(false); put({ copy: 'now' }); });
   if (now.copy === 'none') return (
     <View><T v="title">Progress didn’t open</T><T v="lead" style={st.para}>Form couldn’t reach your account, and this phone has no copy of this page. Your sets aren’t affected.</T><Btn label={trying ? 'Trying again' : 'Try again'} disabled={trying} onPress={() => setTrying(true)} /><Btn kind="link" label="Go to today’s workout" onPress={() => put({ tab: 'today' })} /></View>);
@@ -72,7 +72,7 @@ function Progress({ now, put, real }: Part) {
         <View style={st.part}>
           <View style={st.partTop}><T v="head" style={st.grow}>One lift over time</T>{has ? null : <Example />}</View>
           <Chart key={has ? 'mine' : 'example'} points={has ? now.mine : EXAMPLE.map((w, i) => ({ weight: w, when: `Week ${i + 1}`, kind: 'done' as const }))} example={!has} gap={now.gap} />
-          {has && now.mine[0].kind === 'memory' && !now.undo ? <View style={st.rowWrap}><T v="small" tone="soft" style={st.grow}>The open point is from memory, so it isn’t part of the line.</T><Btn kind="link" label="Remove it" onPress={() => put({ mine: now.mine.slice(1), undo: 'The point from memory is gone.', before: now.mine })} /></View> : null}
+          {has && now.mine[0].kind === 'memory' && !now.undo ? <View style={big ? null : st.rowWrap}><T v="small" tone="soft" style={big ? null : st.grow}>The open point is from memory, so it isn’t part of the line.</T><Btn kind="link" label="Remove it" onPress={() => put({ mine: now.mine.slice(1), undo: 'The point from memory is gone.', before: now.mine })} /></View> : null}
         </View>) : <Absent title="One lift over time" words="Appears after your first squat." />}
       {now.undo ? <Undo text={now.undo} onUndo={() => put({ mine: now.before ?? now.mine, examples: true })} /> : null}
       {!has ? (adding ? (

@@ -1,6 +1,6 @@
 // 2. Standard: every set shows where it is. There is no connection sign anywhere. Each set carries one small mark that is
 // open while the set is on this phone and full once it is in the account. The same mark speaks on Today, Progress and Coach.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { arrive, changeSet, done, LIFTS, liftOf, logSet, PLAN, removeSet, setWords, type SetRecord, waiting, whereWords } from './model';
 import { Ask, Btn, Chips, Ico, Later, Page, Rise, Step, T, Tabs, Tap, Undo, useAfter, useGlide, useSet, useStart, type TabId, type VersionProps } from './ui';
@@ -56,18 +56,23 @@ function Mark({ kept, size = 18 }: { kept: Kept; size?: number }) {
     </View>
   );
 }
+/** One lift: its name and its three places. At large text the name stands above them. */
+function BoardRow({ name, quiet, children }: { name: string; quiet?: boolean; children: ReactNode }) {
+  const { text } = useSet(), over = text > 1.2;
+  return <View style={[st.boardRow, over && st.boardOver]}><T v="smallStrong" tone={quiet ? 'soft' : 'ink'} style={over ? null : st.boardName}>{name}</T><View style={[st.boardSets, over && st.boardSetsOver]}>{children}</View></View>;
+}
 function SetTile({ now, index, current, picked, onPress, wide }: { now: S; index: number; current?: boolean; picked: boolean; onPress: () => void; wide?: boolean }) {
-  const { k } = useSet(), slot = PLAN[index], set = now.sets.find((x) => x.id === slot.id), kept = keptOf(now, set), v = set ?? slot;
+  const { k, low } = useSet(), slot = PLAN[index], set = now.sets.find((x) => x.id === slot.id), kept = keptOf(now, set), v = set ?? slot;
   return (
     <Tap label={`${liftOf(slot.lift).name}, set ${slot.n}: ${v.weight} pounds, ${v.reps} reps, ${KEPT[kept]}`} selected={picked} onPress={onPress} disabled={!set}
-      style={[st.tile, wide && st.tileWide, { backgroundColor: current ? k.raised : set ? k.quiet : 'transparent', borderColor: picked || current ? k.main : set ? 'transparent' : k.line }]}>
-      <T v="strong" tone={set || current ? 'ink' : 'soft'}>{v.weight} lb</T><T v="small" tone="soft">{`× ${v.reps}`}</T><View style={st.tileMark}><Mark kept={kept} /></View>
+      style={[st.tile, wide && st.tileWide, wide && low && st.tileLow, { backgroundColor: current ? k.raised : set ? k.quiet : 'transparent', borderColor: picked || current ? k.main : set ? 'transparent' : k.line }]}>
+      <T v="strong" tone={set || current ? 'ink' : 'soft'}>{v.weight} lb</T><T v="small" tone="soft">{`× ${v.reps}`}</T><View style={[st.tileMark, low && st.tileMarkLow]}><Mark kept={kept} /></View>
     </Tap>
   );
 }
 
 function Train({ now, put }: Part) {
-  const { k, low, text } = useSet(), at = Math.min(now.sets.length, 8), full = now.sets.length === 9, slot = PLAN[at], [picked, setPicked] = useState<string | null>(null), [edit, setEdit] = useState<string | null>(null), [gone, setGone] = useState<SetRecord | null>(null);
+  const { low, text } = useSet(), at = Math.min(now.sets.length, 8), full = now.sets.length === 9, slot = PLAN[at], [picked, setPicked] = useState<string | null>(null), [edit, setEdit] = useState<string | null>(null), [gone, setGone] = useState<SetRecord | null>(null);
   const [draft, setDraft] = useState({ key: slot.id, weight: slot.weight, reps: slot.reps }), focus = edit ?? slot.id, base = now.sets.find((x) => x.id === focus) ?? slot, mine = draft.key === focus ? draft : { key: focus, weight: base.weight, reps: base.reps };
   const lift = liftOf(PLAN.find((x) => x.id === focus)!.lift), seen = now.sets.find((x) => x.id === picked), line = useRef<ScrollView | null>(null);
   useEffect(() => { line.current?.scrollTo({ x: Math.max(0, at * 88 * Math.min(text, 1.5) - 120), animated: true }); }, [at, text]);
@@ -78,25 +83,27 @@ function Train({ now, put }: Part) {
     put({ sets: logSet(now.sets, slot, mine, false) }); setPicked(null);
   };
   return (
-    <Page name="train" scroller={!low || text > 1} head={<View style={st.bar}><Btn kind="link" icon="chevron-left" label="Today" onPress={() => put({ scene: 'today' })} style={st.flushL} /></View>}
+    <Page name="train" head={<View style={st.bar}><Btn kind="link" icon="chevron-left" label="Today" onPress={() => put({ scene: 'today' })} style={st.flushL} /></View>}
       foot={<View style={st.gap}><View style={st.two}><Step label="Weight" unit="lb" value={mine.weight} by={5} style={st.grow} onChange={(weight) => setDraft({ ...mine, weight })} /><Step label="Reps" unit="reps" value={mine.reps} least={1} style={st.grow} onChange={(reps) => setDraft({ ...mine, reps })} /></View>
         <Btn label={edit ? 'Keep the change' : full ? 'Finish' : `Log set ${slot.n}`} onPress={log} /></View>}>
       <T v="title">{lift.name}</T>
-      <T v="lead" tone="soft" style={st.sub}>{lift.cue}</T>
-      <ScrollView ref={line} horizontal showsHorizontalScrollIndicator={false} style={st.lineOut} contentContainerStyle={st.line}>
+      {low ? null : <T v="lead" tone="soft" style={st.sub}>{lift.cue}</T>}
+      {text > 1.2 ? <ScrollView ref={line} horizontal showsHorizontalScrollIndicator={false} style={st.lineOut} contentContainerStyle={st.line}>
         {LIFTS.map((l, g) => (
           <View key={l.id}><T v="small" tone={l.id === lift.id ? 'ink' : 'soft'} style={st.group}>{l.short}</T>
             <View style={st.tiles}>{[0, 1, 2].map((i) => { const index = g * 3 + i, id = PLAN[index].id; return <SetTile key={id} now={now} index={index} current={(edit ?? (full ? null : slot.id)) === id} picked={picked === id} onPress={() => { setPicked(picked === id ? null : id); setEdit(null); }} />; })}</View>
           </View>))}
-      </ScrollView>
-      <View style={st.detail}>
+      </ScrollView> : (
+        <View style={[st.board, low && st.boardLow]}>
+          {LIFTS.map((l, g) => <BoardRow key={l.id} name={l.short} quiet={l.id !== lift.id}>{[0, 1, 2].map((i) => { const index = g * 3 + i, id = PLAN[index].id; return <SetTile key={id} wide now={now} index={index} current={(edit ?? (full ? null : slot.id)) === id} picked={picked === id} onPress={() => { setPicked(picked === id ? null : id); setEdit(null); }} />; })}</BoardRow>)}
+        </View>)}
+      <View style={[st.detail, low && st.detailLow]}>
         {gone ? <Undo text={`Set ${gone.n} removed.`} onUndo={() => { put({ sets: [...now.sets, gone].sort((a, b) => PLAN.findIndex((p) => p.id === a.id) - PLAN.findIndex((p) => p.id === b.id)) }); setGone(null); }} />
           : seen ? (
             <Rise key={seen.id}><T>{seen.where === 'account' ? `Set ${seen.n} is in your account.` : `Set ${seen.n} is on this phone since ${seen.at}. It goes to your account when there is signal.`}</T>
               <View style={st.pair}><Btn kind="link" label="Change it" onPress={() => setEdit(seen.id)} />{seen.id === now.sets[now.sets.length - 1].id ? <Btn kind="link" label="Remove it" onPress={() => { setGone(seen); setPicked(null); put({ sets: removeSet(now.sets, seen.id) }); }} /> : null}</View></Rise>)
             : <View style={st.key}><View style={st.keyOne}><Mark kept="phone" size={16} /><T v="small" tone="soft">on this phone</T></View><View style={st.keyOne}><Mark kept="account" size={16} /><T v="small" tone="soft">in your account</T></View></View>}
       </View>
-      <View style={[st.next, { backgroundColor: k.paper }]} />
     </Page>
   );
 }
@@ -121,10 +128,10 @@ function Today({ now, put }: Part) {
   return (
     <Page name={`today-${now.day}-${now.watch}`} foot={first || back || part ? <Btn label={first ? 'Start your first workout' : part ? 'Go on with the workout' : 'Start today’s workout'} onPress={() => put(part ? { scene: 'train' } : { ...start, sets: [], signal: true })} /> : (now.watch === 'mine' || now.watch === 'theirs') && !here ? <Btn kind="plain" label="Close Form" onPress={() => put({ scene: 'later' })} /> : null}>
       <T v="small" tone="soft">{back ? 'Tuesday, 28 December' : 'Tuesday'}</T>
-      <T v="title">{first ? 'Nine places for today’s sets' : back ? 'Good to see you again' : part ? 'Partway through' : 'Squat, row and press, done'}</T>
+      <T v="title">{first ? 'Nine places for today’s sets' : back ? 'Good to see you again' : part ? 'Partway through' : 'All nine sets done'}</T>
       <T v="lead" tone="soft" style={st.sub}>{first ? 'Each one fills as you do it. You choose the weights as you go.' : back ? (here ? 'Two sets from 9 November never left this phone. They are going to your account now.' : 'All nine sets from 9 November are in your account.') : whereWords(now.sets)}</T>
       <View style={st.board}>
-        {LIFTS.map((l, g) => <View key={l.id} style={st.boardRow}><T v="smallStrong" style={st.boardName}>{l.short}</T><View style={st.boardSets}>{[0, 1, 2].map((i) => { const id = PLAN[g * 3 + i].id; return <SetTile key={id} wide now={now} index={g * 3 + i} picked={open === id} onPress={() => setPicked(picked === id ? null : id)} />; })}</View></View>)}
+        {LIFTS.map((l, g) => <BoardRow key={l.id} name={l.short}>{[0, 1, 2].map((i) => { const id = PLAN[g * 3 + i].id; return <SetTile key={id} wide now={now} index={g * 3 + i} picked={open === id} onPress={() => setPicked(picked === id ? null : id)} />; })}</BoardRow>)}
       </View>
       {first ? <T tone="soft" style={st.answer}>Weights shown are examples until you set your own.</T> : <View style={[st.box, { backgroundColor: k.tint }]}>{answer()}</View>}
     </Page>
@@ -161,7 +168,7 @@ function Coach({ now, put }: Part) {
       {now.asked ? (
         <View style={st.talk}>
           <Rise style={[st.said, { backgroundColor: k.quiet }]}><T>{now.asked}</T></Rise>
-          <View style={st.saidMark}><Mark kept={sent ? 'account' : 'phone'} size={16} /><T v="small" tone="soft">{came ? 'with Coach' : sent ? 'with Coach. No answer yet, you can leave' : 'on this phone. Coach gets it when there is signal'}</T></View>
+          <View style={st.saidMark}><Mark kept={sent ? 'account' : 'phone'} size={16} /><T v="small" tone="soft">{came ? 'With Coach' : sent ? 'With Coach. No answer yet, you can leave' : 'On this phone until there is signal'}</T></View>
           {came ? <Rise style={st.reply}><T v="lead">{first ? 'Then we start light. Do the first set, tell Form how it felt, and the next weight comes from that.' : now.asked === QUESTIONS[1] ? 'Stay at 65 lb on Thursday and rest a little longer. If your back or anything else hurts, stop and see someone about it.' : 'You got all three sets of 8. Try 100 lb for the first set, and go back to 95 if it feels rough.'}</T></Rise>
             : <Btn kind="link" label="Take it back" onPress={() => put({ asked: null })} style={st.right} />}
         </View>
@@ -174,9 +181,9 @@ const st = StyleSheet.create({
   fill: { flex: 1 }, grow: { flex: 1, minWidth: 0 }, gap: { gap: 12 }, sub: { marginTop: 6 }, bar: { flexDirection: 'row' }, flushL: { marginLeft: -12 }, two: { flexDirection: 'row', gap: 10 }, pair: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -10 },
   mark: { borderWidth: 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, full: { position: 'absolute', top: -2, right: -2, bottom: -2, left: -2, alignItems: 'center', justifyContent: 'center' }, half: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '50%' },
   lineOut: { marginHorizontal: -24, marginTop: 18, flexGrow: 0 }, line: { paddingHorizontal: 24, gap: 18 }, group: { marginBottom: 6, marginLeft: 4 }, tiles: { flexDirection: 'row', gap: 6 },
-  tile: { minWidth: 78, minHeight: 100, paddingHorizontal: 8, paddingVertical: 10, borderRadius: 20, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, tileWide: { flex: 1, minHeight: 92 }, tileMark: { marginTop: 8 },
-  detail: { minHeight: 100, marginTop: 14, justifyContent: 'center' }, key: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, justifyContent: 'center' }, keyOne: { flexDirection: 'row', alignItems: 'center', gap: 8 }, next: { height: 0 },
-  board: { marginTop: 18, gap: 8 }, boardRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, boardName: { width: 56 }, boardSets: { flex: 1, flexDirection: 'row', gap: 8 }, box: { marginTop: 14, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 }, answer: { gap: 8, paddingVertical: 4 },
+  tile: { minWidth: 78, minHeight: 100, paddingHorizontal: 8, paddingVertical: 10, borderRadius: 20, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, tileWide: { flex: 1, minHeight: 92 }, tileLow: { minHeight: 80, paddingVertical: 5 }, tileMark: { marginTop: 8 }, tileMarkLow: { marginTop: 4 },
+  detail: { minHeight: 100, marginTop: 14, justifyContent: 'center' }, key: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, justifyContent: 'center' }, keyOne: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  detailLow: { minHeight: 72, marginTop: 6 }, board: { marginTop: 18, gap: 8 }, boardLow: { marginTop: 10, gap: 6 }, boardRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, boardOver: { flexDirection: 'column', alignItems: 'stretch', gap: 4, marginBottom: 8 }, boardName: { width: 56 }, boardSets: { flex: 1, flexDirection: 'row', gap: 8 }, boardSetsOver: { flex: 0, flexGrow: 0, flexBasis: 'auto' }, box: { marginTop: 14, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 12 }, answer: { gap: 8, paddingVertical: 4 },
   days: { marginTop: 14, marginHorizontal: -12, gap: 4 }, day: { padding: 12, borderRadius: 20, gap: 10 }, dayTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 }, dayMarks: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   talk: { marginTop: 18 }, said: { alignSelf: 'flex-end', maxWidth: '88%', borderRadius: 24, paddingHorizontal: 18, paddingVertical: 12 }, saidMark: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 8 }, reply: { marginTop: 18 }, right: { alignSelf: 'flex-end' },
 });

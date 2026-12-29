@@ -127,7 +127,8 @@ function Today({ now, put }: Part) {
       <View>
         <T v="title">{in3 ? 'That’s your first workout' : 'Start now, sign up later'}</T>
         <T v="lead" tone="soft" style={st.sub}>{now.account && !now.going ? 'It is in your account, on every device you use.' : in3 ? 'It is on this phone. Make an account when you want it kept somewhere safer.' : 'Three sets of squats with no weight. About five minutes. No account needed.'}</T>
-        {in3 ? null : <Quick now={now} put={put} total={3} title="Back squat, no weight" words="Sit between your heels. Keep the whole foot down." />}
+        {in3 ? <View style={[st.card, { backgroundColor: k.tint }]}><T v="head">Next: Thursday, or any day you like</T><T tone="soft">The same squats and a row. About ten minutes.</T><Btn kind="link" label="Ask Coach what to expect" icon="message-square" onPress={() => put({ tab: 'coach', note: null })} style={st.start} /></View>
+          : <Quick now={now} put={put} total={3} title="Back squat, no weight" words="Sit between your heels. Keep the whole foot down." />}
       </View>);
   }
   if (now.day === 'back') return (

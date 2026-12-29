@@ -32,8 +32,10 @@ export function V6({ state }: VersionProps) {
 }
 type Part = { now: S; put: (next: Partial<S>) => void };
 
+/** 8, 8 and 8 */
+const listed = (reps: readonly number[]) => (reps.length < 2 ? reps.join('') : `${reps.slice(0, -1).join(', ')} and ${reps[reps.length - 1]}`);
 function Train({ now, put }: Part) {
-  const at = Math.min(now.sets.length, 8), slot = PLAN[at], lift = liftOf(slot.lift), [weight, setWeight] = useState(now.light ? LIGHTER[slot.lift] : slot.weight), [reps, setReps] = useState(slot.reps), left = 9 - now.sets.length;
+  const { k } = useSet(), at = Math.min(now.sets.length, 8), slot = PLAN[at], lift = liftOf(slot.lift), [weight, setWeight] = useState(now.light ? LIGHTER[slot.lift] : slot.weight), [reps, setReps] = useState(slot.reps), left = 9 - now.sets.length;
   const finish = (sets: readonly SetRecord[]) => put({ scene: 'read', sets, asks: now.light || sets.length < 3 ? [] : sets.length === 8 ? ['watch', 'gap'] : ['watch'] });
   return (
     <Page name={`train-${at}`} foot={<View style={st.gap}><View style={st.two}><Step label="Weight" unit="pounds" value={weight} by={5} onChange={setWeight} style={st.grow} /><Step label="Reps" unit="times" value={reps} least={1} onChange={setReps} style={st.grow} /></View>
@@ -41,7 +43,10 @@ function Train({ now, put }: Part) {
       <T tone="soft">{left === 1 ? 'The last set today' : `${upper(inWords(left))} sets left`}</T>
       <T v="title" style={st.sub}>{lift.name}, the {nth[slot.n - 1]} of three</T>
       <T v="lead" style={st.para}>{lift.cue}</T>
-      {now.sets.length ? <T tone="soft">Last set: {now.sets[now.sets.length - 1].reps} times at {now.sets[now.sets.length - 1].weight} pounds.</T> : null}
+      {now.sets.length ? (
+        <View style={[st.soFar, { borderColor: k.line }]}><T v="small" tone="soft">Written down so far</T>
+          {LIFTS.map((l) => { const mine = now.sets.filter((x) => x.lift === l.id); return mine.length ? <T key={l.id} v="lead">{l.short}, {mine[mine.length - 1].weight} pounds: {listed(mine.map((x) => x.reps))}{mine.length === 3 ? '.' : ' …'}</T> : null; })}
+        </View>) : null}
     </Page>
   );
 }
@@ -67,7 +72,7 @@ function ReadBack({ now, put }: Part) {
           const mine = now.sets.filter((x) => x.lift === l.id);
           return (
             <View key={l.id}>
-              <View style={st.sentence}><T v="lead">{l.name}, {first ? 'no weight' : `${mine[0].weight} pounds`}:</T>
+              <View style={st.sentence}><T v="lead" style={st.about}>{l.short}, {first ? 'no weight' : `${mine[0].weight} pounds`}:</T>
                 {mine.map((x) => <Tap key={x.id} label={`${nth[x.n - 1]} set, ${x.reps} times. Change`} selected={open === x.id} onPress={() => setOpen(open === x.id ? null : x.id)} style={[st.word, { backgroundColor: open === x.id ? k.main : ask && x.id === PLAN[asked].id ? k.quietDown : k.tint }]}><T v="lead" tone={open === x.id ? 'onMain' : 'ink'}>{x.reps}</T></Tap>)}
                 {l.id === 'overhead-press' && ask === 'gap' ? <View style={[st.word, st.gapWord, { borderColor: k.soft }]}><T v="lead" tone="soft">?</T></View> : null}
               </View>
@@ -119,6 +124,6 @@ function Back({ put }: Pick<Part, 'put'>) {
 
 const st = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 }, gap: { gap: 12 }, gapS: { gap: 6 }, sub: { marginTop: 4 }, para: { marginTop: 14, marginBottom: 12 }, middle: { flex: 1, justifyContent: 'center' }, start: { alignSelf: 'flex-start', marginLeft: -10 }, two: { flexDirection: 'row', gap: 10 },
-  ask: { borderRadius: 28, padding: 20, gap: 8, marginHorizontal: -8 }, prose: { marginTop: 18, marginBottom: 10, gap: 14 }, sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, word: { minWidth: 48, minHeight: 44, borderRadius: 22, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' }, gapWord: { borderWidth: 1.5 }, fix: { marginTop: 10 },
+  ask: { borderRadius: 28, padding: 20, gap: 8, marginHorizontal: -8 }, prose: { marginTop: 18, marginBottom: 10, gap: 14 }, sentence: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }, about: { minWidth: 158 }, soFar: { borderTopWidth: 1, marginTop: 14, paddingTop: 16, gap: 4 }, word: { minWidth: 46, minHeight: 44, borderRadius: 22, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' }, gapWord: { borderWidth: 1.5 }, fix: { marginTop: 10 },
   next: { borderRadius: 24, padding: 20, gap: 4, marginTop: 10 }, more: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8 },
 });

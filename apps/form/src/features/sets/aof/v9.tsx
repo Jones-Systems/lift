@@ -102,7 +102,7 @@ function First({ now, put, ask }: Part) {
 const st = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 }, gap: { gap: 12 }, sub: { marginTop: 4 }, start: { alignSelf: 'flex-start', marginLeft: -10 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }, below: { marginTop: 12 },
   earlier: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 14, marginTop: 14 },
-  list: { marginTop: 16, gap: 6 }, q: { minHeight: 62, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 12 }, qAsk: { flexShrink: 1 }, qGlance: { textAlign: 'right' },
+  list: { marginTop: 16, gap: 6 }, q: { minHeight: 62, borderRadius: 20, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: 12 }, qAsk: { flexShrink: 1 }, qGlance: { textAlign: 'right' },
   panel: { borderRadius: 24, padding: 18, gap: 10, marginTop: 12 }, big: { fontSize: 42, lineHeight: 48 }, person: { borderRadius: 18, overflow: 'hidden' }, agrees: { flexDirection: 'row', alignItems: 'center', gap: 8 }, told: { flexShrink: 1, paddingHorizontal: 8 },
-  firstAsk: { marginTop: 16, gap: 12 }, soon: { marginTop: 24, marginBottom: 4 }, later: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, minHeight: 44 },
+  firstAsk: { marginTop: 16, gap: 12 }, soon: { marginTop: 24, marginBottom: 4 }, later: { flexDirection: 'row', alignItems: 'center', alignContent: 'center', flexWrap: 'wrap', gap: 10, minHeight: 44 },
 });

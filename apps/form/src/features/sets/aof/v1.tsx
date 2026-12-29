@@ -117,8 +117,8 @@ function NoSignal({ now, put }: Part) {
 }
 
 function Train({ now, put }: Part) {
-  const { k, low } = useSet(), at = Math.min(now.sets.length, 8), plan = PLAN[at], slot = now.day === 'back' ? { ...plan, weight: LIGHTER[plan.lift] } : plan, lift = liftOf(slot.lift), last = now.sets[now.sets.length - 1];
-  const [draft, setDraft] = useState({ weight: slot.weight, reps: slot.reps, at }), [swap, setSwap] = useState(false), [name, setName] = useState<string | null>(null);
+  const { k, low, big } = useSet(), at = Math.min(now.sets.length, 8), plan = PLAN[at], slot = now.day === 'back' ? { ...plan, weight: LIGHTER[plan.lift] } : plan, lift = liftOf(slot.lift), last = now.sets[now.sets.length - 1];
+  const [draft, setDraft] = useState({ weight: slot.weight, reps: slot.reps, at }), [swap, setSwap] = useState(false), [name, setName] = useState<string | null>(null), [since, setSince] = useState(-1);
   const mine = draft.at === at ? draft : { weight: slot.weight, reps: slot.reps, at };
   const log = () => { const sets = logSet(now.sets, slot, mine, false); put(sets.length === 9 ? { sets, scene: 'end' } : { sets }); if (slot.n === 3) setName(null); };
   return (
@@ -127,14 +127,15 @@ function Train({ now, put }: Part) {
       over={swap ? (
         <Sheet title={`Instead of the ${lift.short.toLowerCase()}`} onClose={() => setSwap(false)}>
           <T v="small" tone="soft" style={st.sheetLine}>With you now</T>
-          {SWAPS[slot.lift].map((x) => <Tap key={x} label={x} onPress={() => { setName(x); setSwap(false); }} style={st.line}><T v="strong" style={st.grow}>{x}</T><Ico name="chevron-right" /></Tap>)}
+          {SWAPS[slot.lift].map((x) => <Tap key={x} label={x} onPress={() => { setName(x); setSince(at); setSwap(false); }} style={st.line}><T v="strong" style={st.grow}>{x}</T><Ico name="chevron-right" /></Tap>)}
           <T v="small" tone="soft" style={st.sheetLine}>Other movements appear here when you have signal.</T>
           <Btn kind="plain" label={`Stay with the ${lift.short.toLowerCase()}`} onPress={() => { setName(null); setSwap(false); }} />
         </Sheet>) : null}>
       <T tone="soft">{`Set ${slot.n} of 3`}</T>
       <T v="title">{name ?? lift.name}</T>
       <T v="lead" style={st.sub}>{name ? 'Same sets and reps. Pick a weight that leaves two reps in you.' : lift.cue}</T>
-      {name ? <Undo text={`Swapped from ${lift.name.toLowerCase()}.`} onUndo={() => setName(null)} /> : null}
+      {name ? <Undo text={`Swapped from ${lift.name.toLowerCase()}.`} onUndo={since === at ? () => setName(null) : undefined} /> : null}
+      {name || big ? null : <View style={st.stage}><Person move={slot.lift} tone={k.wash} label={`A person doing a ${lift.name.toLowerCase()}`} /></View>}
       {last ? <View style={[st.last, low && st.lastLow]}><Undo key={last.id} text={`Set ${last.n} logged: ${last.weight} lb, ${last.reps} reps.`} onUndo={() => put({ sets: now.sets.slice(0, -1) })} /></View> : null}
       {now.other && !last ? <T v="small" tone="soft" style={st.sub}>Using Thursday’s workout, which is on this phone.</T> : null}
     </Page>
@@ -176,6 +177,6 @@ const st = StyleSheet.create({
   items: { marginTop: 4 }, item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46 }, dot: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   under: { paddingLeft: 36, paddingBottom: 8, gap: 2 }, pair: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -10 }, person: { borderRadius: 20, overflow: 'hidden' }, auto: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, stay: { marginTop: 14 },
   ways: { gap: 12, marginVertical: 24 }, way: { borderRadius: 28, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  bar: { flexDirection: 'row', justifyContent: 'space-between' }, flushL: { marginLeft: -12 }, two: { flexDirection: 'row', gap: 10 }, last: { marginTop: 'auto', paddingTop: 16 }, lastLow: { paddingTop: 6 },
+  bar: { flexDirection: 'row', justifyContent: 'space-between' }, flushL: { marginLeft: -12 }, two: { flexDirection: 'row', gap: 10 }, stage: { flex: 1, minHeight: 150, marginTop: 8, marginHorizontal: -24 }, last: { marginTop: 'auto', paddingTop: 10 }, lastLow: { paddingTop: 2 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }, sheetLine: { paddingVertical: 8 }, middle: { flex: 1, justifyContent: 'center' }, set: { paddingVertical: 4 },
 });
