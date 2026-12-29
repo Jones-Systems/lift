@@ -44,7 +44,7 @@ export function Help({ item, done, fits, onSwap, onLighter, onFinish, onLeave, o
           )}
         </View>
       ))}
-      <View style={s.on}><Button label="Carry on" onPress={onClose} testID="why-help-close" /></View>
+      <View style={s.on}><Button kind={part === 'unwell' ? 'second' : 'main'} label="Carry on" onPress={onClose} testID="why-help-close" /></View>
     </View>
   );
 }

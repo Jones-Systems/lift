@@ -5,17 +5,18 @@ import { ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type
 import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
+import { factOf } from './facts';
 import { buildPlan, CARE, daysPhrase, GEAR, GOALS, loadOf, variant, type Answers, type PatternId, type PlanItem, type ScreenId } from './model';
 import { Compare } from './plan-compare';
 import { EditWorkout } from './plan-edit';
-import { applyEdits, dayName, listed, orderedItems, tidyEdits, toolsOf, twoWeeks, unitOf, waitingLine, type Edit, type Edits } from './plan-logic';
+import { applyEdits, dayName, doseLine, listed, orderedItems, tidyEdits, toolsOf, twoWeeks, waitingLine, type Edit, type Edits } from './plan-logic';
 import { useArrived } from './plan-figure';
 import { Grow, Roll } from './plan-parts';
 import { P } from './plan-tokens';
 import { ExerciseRow } from './plan-row';
 import { TwoWeeks } from './plan-weeks';
 import { size as Z, space as S } from './tokens';
-import { Button, Changed, T, Title, useUi } from './ui';
+import { Button, Changed, FactBody, T, Title, useUi } from './ui';
 
 export { applyEdits, fitsFor, type Edit, type Edits } from './plan-logic';
 
@@ -24,7 +25,7 @@ type Change = { say: string; before: Edits; /** The row it happened in, or the l
 export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, saved, initial }: {
   answers: Answers; edits: Edits; setEdits: (next: Edits) => void; onGo: (screen: ScreenId) => void; onBegin: () => void; onSave: () => void; saved: boolean; initial?: string;
 }) {
-  const { c, calm, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null);
+  const { c, calm, scale, openSheet, closeSheet } = useUi(), insets = useSafeAreaInsets(), { height } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null);
   const base = useMemo(() => buildPlan(answers), [answers]), plan = useMemo(() => applyEdits(base, edits), [base, edits]), rows = useMemo(() => orderedItems(base, edits), [base, edits]);
   const [open, setOpen] = useState<PatternId | null>(initial === 'open' ? base.items[0]?.pattern ?? null : null), [view, setView] = useState<'plan' | 'edit' | 'compare'>(initial === 'compare' ? 'compare' : initial === 'edit' ? 'edit' : 'plan');
   const [change, setChange] = useState<Change | null>(null), [kept, setKept] = useState(false), [hint, setHint] = useState<PatternId | null>(initial === 'open' ? base.items[0]?.pattern ?? null : null);
@@ -48,13 +49,13 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
 
   const start = () => openSheet({
     title: 'Your first workout', testID: 'why-start',
-    body: <StartWords plan={plan} />,
+    body: <StartWords plan={plan} place={answers.place} />,
     foot: <><Button label="Start now" testID="why-start-now" onPress={() => { closeSheet(); onBegin(); }} /><Button kind="plain" label="Not now, keep the plan" testID="why-start-later" onPress={() => { setKept(true); closeSheet(); scroll.current?.scrollTo({ y: 0, animated: true }); }} /></>,
   });
   const once = useRef(false);
   useEffect(() => { if (initial === 'start' && !once.current) { once.current = true; start(); } }, []);
 
-  const over = answers.minutes ? plan.minutes - answers.minutes : 0, swapped = (i: PlanItem) => !!edits[i.pattern]?.variant && edits[i.pattern]?.variant !== base.items.find((x) => x.pattern === i.pattern)?.variant;
+  const when = `${daysPhrase(plan.days)}, about ${plan.minutes} minutes`, over = answers.minutes ? plan.minutes - answers.minutes : 0, swapped = (i: PlanItem) => !!edits[i.pattern]?.variant && edits[i.pattern]?.variant !== base.items.find((x) => x.pattern === i.pattern)?.variant;
   const lead = rows.find((r) => !r.out)?.pattern, left = rows.filter((r) => r.out);
   const change$ = () => openSheet({ title: 'Change your answers', testID: 'why-change', body: <ChangeAnswers answers={answers} onGo={(x) => { closeSheet(); onGo(x); }} /> });
 
@@ -67,11 +68,11 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
             <View style={s.top}>
               <Title>{plan.name}</Title>
               <View style={s.line}>
-                <Roll value={plan.minutes} text={`${daysPhrase(plan.days)}, about ${plan.minutes} minutes`} role="body" style={s.shrink} />
+                {scale > 1.1 ? <T style={s.shrink}>{when}</T> : <Roll value={plan.minutes} text={when} role="body" style={s.shrink} />}
                 {view === 'plan' ? <Link label="Change" onPress={change$} testID="why-plan-change" /> : null}
               </View>
               {over >= 5 ? <T role="small" tone="light">{`About ${over} minutes over the ${answers.minutes} you chose.`}</T> : null}
-              {kept ? <T role="small" tone="light" accessibilityLiveRegion="polite">{`Your first workout is on ${dayName(first.date)}. Start sooner if you like.`}</T> : null}
+              {kept ? <T role="small" tone="light" accessibilityLiveRegion="polite">{first.date.toDateString() === today.toDateString() ? 'Your first workout is today, whenever suits you.' : `Your first workout is on ${dayName(first.date)}. Start sooner if you like.`}</T> : null}
             </View>
             {view === 'edit' ? <EditWorkout items={rows} edits={edits} onEdits={(next, say) => apply(next, say, 'list')} changed={change?.at === 'list' ? change.say : null} onUndo={undo} /> : (
               <>
@@ -135,24 +136,29 @@ function ChangeAnswers({ answers: a, onGo }: { answers: Answers; onGo: (screen: 
   );
 }
 
-function StartWords({ plan }: { plan: ReturnType<typeof applyEdits> }) {
-  const tools = toolsOf(plan.items);
+function StartWords({ plan, place }: { plan: ReturnType<typeof applyEdits>; place: Answers['place'] }) {
+  const tools = toolsOf(plan.items, place), [study, setStudy] = useState(false);
   return (
     <>
       <View style={s.tight}><T role="strong">{`${plan.name}, about ${plan.minutes} minutes`}</T>{tools.length ? <T tone="soft">{`Have ready: ${listed(tools)}.`}</T> : null}</View>
       <View style={s.list}>
         {plan.items.map((i) => (
-          <View key={i.pattern} style={s.item}><T role="strong">{variant(i.variant).name}</T><T role="small" tone="soft">{i.sets.map((x) => `${x.reps}${unitOf(i.variant) === 'seconds' ? ' sec' : ''}${x.load ? ` × ${loadOf(x)}` : ''}`).join(', then ')}{i.sets[0].load ? '' : `, ${loadOf(i.sets[0])}`}</T></View>
+          <View key={i.pattern} style={s.item}><T role="strong">{variant(i.variant).name}</T><T role="small" tone="soft">{i.sets[0].load ? i.sets.map((x) => `${x.reps} at ${loadOf(x)}`).join(', then ') : doseLine(i)}</T></View>
         ))}
       </View>
       <View style={s.tight}><T role="heading">What it will feel like</T><T>Light, and a little awkward while the movements are new. Some soreness for a day or two is common.</T><T>Stop if you have chest pain, feel faint or get a sharp new pain.</T></View>
+      <View style={s.tight}>
+        <T>People differ a lot. On one shared 12-week program, strength gains ran from 0% to 250%.</T>
+        <Link label={study ? 'Close the study' : factOf('spread').kind} onPress={() => setStudy(!study)} testID="why-start-study" />
+        <Grow open={study}><FactBody id="spread" /></Grow>
+      </View>
     </>
   );
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flex: 1 }, whole: { flexGrow: 1 }, body: { paddingBottom: S.xl, gap: S.m },
-  top: { paddingHorizontal: Z.gutter }, line: { flexDirection: 'row', alignItems: 'center' }, link: { minHeight: Z.target, justifyContent: 'center' }, underline: { textDecorationLine: 'underline' }, pressed: { opacity: P.dim },
+  top: { paddingHorizontal: Z.gutter }, line: { flexDirection: 'row', alignItems: 'center', gap: S.m }, link: { minHeight: Z.target, justifyContent: 'center' }, underline: { textDecorationLine: 'underline' }, pressed: { opacity: P.dim },
   waiting: { paddingHorizontal: Z.gutter }, gone: { paddingHorizontal: Z.gutter, minHeight: Z.target, justifyContent: 'center' }, links: { paddingHorizontal: Z.gutter, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: S.l }, keep: { paddingHorizontal: Z.gutter }, saved: { flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: Z.target },
   foot: { paddingHorizontal: Z.gutter, paddingTop: S.m }, answers: { marginTop: S.m, marginHorizontal: -S.m }, answer: { minHeight: Z.button, flexDirection: 'row', alignItems: 'center', gap: S.m, paddingHorizontal: S.m, paddingVertical: S.s, borderRadius: Z.radius },
   tight: { gap: S.xs }, list: { gap: S.m }, item: { gap: 0 },

@@ -11,6 +11,7 @@ export function useArrived(): boolean {
   useEffect(() => { const id = setTimeout(() => setThere(true), TIME.arrive); return () => clearTimeout(id); }, []);
   return there;
 }
+/** Each movement gets its own figure: until the live body is ready for it, the picture of that movement stands there, never the last one. */
 export function LateFigure({ live, ...props }: FigureProps & { live: boolean }) {
-  return live ? <Figure {...props} /> : <Still {...props} />;
+  return live ? <Figure key={props.move} {...props} /> : <Still {...props} />;
 }

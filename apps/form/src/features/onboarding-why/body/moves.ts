@@ -6,9 +6,10 @@ import chairSquat from './exercises/chair-squat.json';
 import counterPushUp from './exercises/counter-push-up.json';
 import dumbbellDeadlift from './exercises/dumbbell-deadlift.json';
 import dumbbellRow from './exercises/dumbbell-row.json';
+import gobletSquat from './exercises/goblet-squat.json';
 import hipHinge from './exercises/hip-hinge.json';
 
-export type FigureMoveId = 'chair-squat' | 'dumbbell-deadlift' | 'dumbbell-row' | 'counter-push-up' | 'hip-hinge' | 'push-up' | 'calf-raise' | 'reverse-lunge'
+export type FigureMoveId = 'chair-squat' | 'dumbbell-deadlift' | 'dumbbell-row' | 'counter-push-up' | 'goblet-squat' | 'hip-hinge' | 'push-up' | 'calf-raise' | 'reverse-lunge'
   | 'lateral-raise' | 'overhead-press' | 'biceps-curl' | 'bench-press' | 'bent-over-row' | 'romanian-deadlift' | 'back-squat' | 'deadlift';
 
 export type MoveInfo = {
@@ -26,6 +27,7 @@ const INFO: Record<FigureMoveId, MoveInfo> = {
   'dumbbell-deadlift': { name: 'Dumbbell deadlift', main: ['hams', 'gluteMax'], view: [0.95, 0.12, 1], far: 0.52 },
   'dumbbell-row': { name: 'Dumbbell row', main: ['lats', 'trapMid'], view: [0.95, 0.12, 1], far: 0.46 },
   'counter-push-up': { name: 'Counter push-up', main: ['pecs', 'triceps'], view: [0.95, 0.1, 1], far: 0.56, around: { counter: { edge: 0.973, height: 0.9 } } },
+  'goblet-squat': { name: 'Goblet squat', main: ['quads', 'gluteMax'], view: [0.75, 0.12, 1], far: 0.52 },
   'hip-hinge': { name: 'Hip hinge', main: ['hams', 'gluteMax'], view: [0.95, 0.12, 1], far: 0.52 },
   'push-up': { name: 'Push-up', main: ['pecs', 'triceps'], view: [0.95, 0.16, 1], far: 0.56 },
   'calf-raise': { name: 'Calf raise', main: ['calves'], view: [0.8, 0.1, 1], far: 0.42 },
@@ -39,7 +41,7 @@ const INFO: Record<FigureMoveId, MoveInfo> = {
   'back-squat': { name: 'Back squat', main: ['quads', 'gluteMax'], view: [0.7, 0.12, 1], far: 0.56 },
   deadlift: { name: 'Deadlift', main: ['gluteMax', 'hams'], view: [0.95, 0.14, 1], far: 0.6 },
 };
-const HOME: Partial<Record<FigureMoveId, unknown>> = { 'chair-squat': chairSquat, 'counter-push-up': counterPushUp, 'dumbbell-deadlift': dumbbellDeadlift, 'dumbbell-row': dumbbellRow, 'hip-hinge': hipHinge };
+const HOME: Partial<Record<FigureMoveId, unknown>> = { 'chair-squat': chairSquat, 'counter-push-up': counterPushUp, 'dumbbell-deadlift': dumbbellDeadlift, 'dumbbell-row': dumbbellRow, 'goblet-squat': gobletSquat, 'hip-hinge': hipHinge };
 
 export const FIGURE_MOVES: readonly FigureMoveId[] = Object.keys(INFO) as FigureMoveId[];
 export const moveInfo = (id: FigureMoveId): MoveInfo => INFO[id];

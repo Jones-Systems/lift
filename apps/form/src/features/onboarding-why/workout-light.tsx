@@ -9,7 +9,8 @@ import { useUi } from './ui';
 
 /** Whether this is the breath in. Stops while the workout is paused. */
 export function useBreath(on: boolean): boolean {
-  const [inward, setIn] = useState(true);
+  const [inward, setIn] = useState(true), [was, setWas] = useState(on);
+  if (was !== on) { setWas(on); if (on) setIn(true); }
   useEffect(() => { if (!on) return undefined; const id = setTimeout(() => setIn((x) => !x), inward ? TIME.breathIn : TIME.breathOut); return () => clearTimeout(id); }, [on, inward]);
   return inward;
 }

@@ -25,7 +25,7 @@ export function Figure({ move, mode, at = null, calm, label, focus = false, styl
     let off = false; setState('loading'); setGone(false);
     bodyEngine(FIGURE).then((body) => {
       const el = box.current as unknown as HTMLElement | null; if (off || !el) return;
-      engine.current = body; host.current = newHost(el, latest.current, () => { if (!off) setState('live'); }); body.attach(host.current);
+      engine.current = body; host.current = newHost(el, latest.current, (live) => { if (off) return; setGone(false); setState(live ? 'live' : 'loading'); }); body.attach(host.current);
     }).catch(() => { if (!off) setState('none'); });
     return () => { off = true; if (host.current) engine.current?.detach(host.current); host.current = null; };
   }, []);

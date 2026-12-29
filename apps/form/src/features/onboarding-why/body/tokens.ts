@@ -14,7 +14,7 @@ export const stage = {
   /** From one movement to the next, out and in. */ changeMs: 380,
   /** The picture gives way to the live body. */ arriveMs: 260,
   /** Calm changes of position glide this fast instead of jumping. */ settleMs: 420,
+  /** A frame later than this is late. Above 33 ms, so a phone that saves power at 30 frames a second stays sharp. */ lateMs: 40,
   turnPerPixel: 0.011, tiltPerPixel: 0.005, tilt: [0.02, 0.6] as const,
-  layerCss: { position: 'absolute', inset: '0', overflow: 'hidden' },
   canvasCss: { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', background: 'transparent' },
 } as const;

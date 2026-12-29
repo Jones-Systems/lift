@@ -38,11 +38,25 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   const [answers, setAnswers] = useState<Answers>(() => (fresh ? EMPTY : SAMPLE)), [past, setPast] = useState<readonly Answers[]>([]);
   const [edits, setEdits] = useState<Edits>({}), [saved, setSaved] = useState(false), [detail, setDetail] = useState(start.detail);
   const scroll = useRef<ScrollView | null>(null), index = at === 'workout' ? SCREENS.length : SCREENS.indexOf(at);
-  useEffect(() => { tell(at); }, [at]);
+  const arrived = useRef(false), page = useRef<View | null>(null);
+  useEffect(() => {
+    tell(at);
+    // A reader and a keyboard start each new screen at its heading.
+    if (arrived.current && Platform.OS === 'web') {
+      const el = (page.current as unknown as HTMLElement | null)?.querySelector?.<HTMLElement>('[role="heading"]');
+      if (el) { el.tabIndex = -1; el.focus({ preventScroll: true }); }
+    }
+    arrived.current = true;
+  }, [at]);
 
-  const go = useCallback((next: ScreenId | 'workout') => { setAt(next); setPast([]); setDetail(undefined); scroll.current?.scrollTo({ y: 0, animated: false }); }, []);
+  // A second tap that lands on the next screen's button belongs to the first one.
+  const turned = useRef(0);
+  const go = useCallback((next: ScreenId | 'workout') => { if (Date.now() - turned.current < M.swap) return; turned.current = Date.now(); setAt(next); setPast([]); setDetail(undefined); scroll.current?.scrollTo({ y: 0, animated: false }); }, []);
   const reveal = useCallback((y: number) => { if (height < 760) scroll.current?.scrollTo({ y: Math.max(0, y - Z.target), animated: !calm }); }, [height, calm]);
-  const set = (patch: Partial<Answers>) => { setPast((p) => [...p, answers].slice(-20)); setAnswers({ ...answers, ...patch }); };
+  const set = (patch: Partial<Answers>) => {
+    const next = { ...answers, ...patch }; if (JSON.stringify(next) === JSON.stringify(answers)) return;
+    setPast((p) => [...p, answers].slice(-20)); setAnswers(next);
+  };
   const undo = () => { const last = past[past.length - 1]; if (!last) return; setAnswers(last); setPast(past.slice(0, -1)); };
   const missing = at === 'workout' ? null : ready(at, answers), props: ScreenProps = { a: answers, set, undo, canUndo: past.length > 0, go };
 
@@ -53,11 +67,11 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
 
   if (at === 'workout') {
     const plan = applyEdits(buildPlan(answers), edits);
-    return <View testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} fits={fitsFor(answers)} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
+    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} fits={fitsFor(answers)} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
   }
   if (at === 'plan' && !buildPlan(answers).items.length) {
     return (
-      <View testID="onboarding-why" style={s.fill}><Field /><OnField>
+      <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField>
         <Header at={at} index={index} onBack={() => go('honest')} />
         <View style={[s.fill, s.wait]} testID="why-plan-wait"><T role="title" accessibilityRole="header">Let’s get that checked first.</T><T>What you told us touches every movement we’d choose. New, severe or worsening pain should be checked by a clinician before you train it.</T><T>Your answers are kept. Come back when you’ve been seen, and your plan starts from here.</T></View>
         <View style={[s.foot, { paddingBottom: Math.max(insets.bottom, S.l) }]}><Button label="Change my answer" onPress={() => go('care')} testID="why-plan-wait-change" /></View>
@@ -67,7 +81,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
   const header = <Header at={at} index={index} onBack={() => go(SCREENS[index - 1])} />;
   if (at === 'plan') {
     return (
-      <View testID="onboarding-why" style={s.fill}>
+      <View ref={page} testID="onboarding-why" style={s.fill}>
         <Field />
         <OnField>{header}<PlanScreen answers={answers} edits={edits} setEdits={setEdits} onGo={go} onBegin={() => go('workout')} saved={saved} initial={detail}
           onSave={() => openSheet({ title: 'Keep this plan', testID: 'why-save', body: <><T>An account keeps your plan and answers when you change phones. Until then, everything stays on this one.</T><T tone="soft">This is a preview, so no account is made and nothing is sent.</T></>, foot: <SaveChoices onSave={() => setSaved(true)} /> })} /></OnField>
@@ -76,7 +90,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
     );
   }
   return (
-    <View testID="onboarding-why" style={s.fill}>
+    <View ref={page} testID="onboarding-why" style={s.fill}>
       <Field /><View style={{ backgroundColor: c.paper }}>{header}</View>
       <Reveal.Provider value={reveal}><ScrollView key={at} ref={scroll} testID="why-scroll" style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false}>
         {at === 'welcome' ? <Welcome /> : null}
@@ -117,7 +131,7 @@ function Header({ at, index, onBack }: { at: ScreenId; index: number; onBack: ()
         </View>
       )}
       {at === 'welcome' ? <Button kind="plain" testID="why-have-account" label="Sign in" onPress={() => openSheet({ title: 'Sign in', body: 'Sign-in opens here in the app. This is a preview, so there is no account to open.' })} /> : null}
-      <Button kind="plain" label="Aa" testID="why-look-toggle" onPress={() => setLook(look === 'easier' ? 'standard' : 'easier')} />
+      <Button kind="plain" label="Aa" say="Easier to see" on={look === 'easier'} testID="why-look-toggle" onPress={() => setLook(look === 'easier' ? 'standard' : 'easier')} />
     </View>
   );
 }

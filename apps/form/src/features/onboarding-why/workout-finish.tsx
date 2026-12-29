@@ -9,6 +9,7 @@ import { useCount } from './plan-parts';
 import { TIME, W } from './plan-tokens';
 import { size as Z, space as S } from './tokens';
 import { EASE, T, Title, useUi } from './ui';
+import { BreathingLight } from './workout-light';
 import { loadWords, minutesText, setWords, type DoneItem, type WorkoutSummary } from './workout-logic';
 
 const comma = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
@@ -54,20 +55,23 @@ export function Finish({ summary }: { summary: WorkoutSummary }) {
   const most = Math.max(10, ...summary.items.flatMap((x) => (unitOf(x.variant) === 'seconds' ? [] : x.sets.map((y) => y.reps)))), pitch = Math.max(W.strokeThin + 2, Math.min(W.unitMax, Math.max(W.unitMin, (height - 470) / 30)) * 10 / most), [run, setRun] = useState(calm), pounds = useCount(summary.pounds || summary.reps, run), minutes = useCount(Math.max(1, Math.round(summary.seconds / 60)), run), sets = useCount(summary.sets, run);
   useEffect(() => { const id = setTimeout(() => setRun(true), calm ? 0 : TIME.settle); return () => clearTimeout(id); }, [calm]);
   const hard = summary.items.some((x) => x.sets.some((y) => y.feel === 'hard')), short = summary.sets < summary.planned;
+  // The light of the rests rises once more, over the finished work, and settles.
+  const [rising, setRising] = useState(true);
+  useEffect(() => { const id = setTimeout(() => setRising(false), TIME.breathIn); return () => clearTimeout(id); }, []);
   let n = 0;
   return (
-    <ScrollView style={s.fill} contentContainerStyle={s.body} testID="why-finish" showsVerticalScrollIndicator={false}>
-      <Title>{short ? 'A shorter one, and it counts' : 'Your first workout is done'}</Title>
+    <><BreathingLight on inward={rising} full={false} /><ScrollView style={s.fill} contentContainerStyle={[s.body, height < 700 && s.tight]} testID="why-finish" showsVerticalScrollIndicator={false}>
+      <Title>{short ? 'A shorter one, and it counts' : 'First workout done'}</Title>
       <View accessible accessibilityLabel={`${summary.pounds ? `${comma(summary.pounds)} pounds lifted` : `${summary.reps} reps`}, ${summary.sets} sets, ${minutesText(summary.seconds)}`} style={s.say}>
-        <T role="title" tone="light">{summary.pounds ? `${comma(pounds)} lb` : `${pounds} reps`}</T>
-        <T role="title">{summary.pounds ? 'lifted in' : 'in'}</T><T role="title" tone="light">{`${minutes} ${minutes === 1 ? 'minute' : 'minutes'},`}</T><T role="title">over</T><T role="title" tone="light">{`${sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T>
+        <T role="title"><T role="title" tone="light">{summary.pounds ? `${comma(pounds)} lb` : `${pounds} reps`}</T>{summary.pounds ? ' lifted' : ' done'}</T>
+        <T role="title">in <T role="title" tone="light">{`${minutes} ${summary.seconds < 90 ? 'minute' : 'minutes'}`}</T> and <T role="title" tone="light">{`${sets} ${summary.sets === 1 ? 'set' : 'sets'}`}</T></T>
       </View>
       <View style={s.chart}>
         {summary.items.map((item, i) => { const start = n; n += item.sets.length; return <Group key={item.pattern} item={item} start={start} pitch={pitch} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.huge * 3} />; })}
       </View>
       <T tone="soft" role="small">{`Each line is one rep.${summary.pounds ? ' The thicker ones carried weight.' : ''}`}</T>
       <T>{hard ? 'You said when it was hard. That is what makes the next one fit.' : short ? 'Some of a workout is still a workout. The rest is there next time.' : 'The next one starts from how today felt.'}</T>
-    </ScrollView>
+    </ScrollView></>
   );
 }
 
@@ -95,7 +99,7 @@ export function History({ summary }: { summary: WorkoutSummary }) {
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, body: { paddingHorizontal: Z.gutter, paddingTop: S.l, paddingBottom: S.xl, gap: S.l }, center: { textAlign: 'center' },
-  say: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.s }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
-  column: { flex: 1, maxWidth: W.columnMax, transformOrigin: 'left' }, bar: { overflow: 'hidden' }, lines: { justifyContent: 'space-between', paddingTop: S.hair }, name: { paddingTop: S.s },
+  say: { gap: 0 }, chart: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.l, rowGap: S.xl, paddingTop: S.s }, columns: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s },
+  tight: { paddingTop: 0, gap: S.m }, column: { flex: 1, maxWidth: W.columnMax, transformOrigin: 'left' }, bar: { overflow: 'hidden' }, lines: { justifyContent: 'space-between', paddingTop: S.hair }, name: { paddingTop: S.s },
   entries: { gap: S.l, paddingTop: S.s }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair },
 });

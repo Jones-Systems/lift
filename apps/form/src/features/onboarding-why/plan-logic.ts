@@ -1,7 +1,7 @@
 // What a person can change in the plan, and the words that go with it. Pure: nothing here is saved or sent.
 import {
-  BEFORE, CARE, DAYS, daysPhrase, doneBy, FIXED_PLAN, gentler, GOALS, loadOf, minutesFor, onHold, pickVariant, SWAPS, variant,
-  type Answers, type CareId, type DayKey, type PatternId, type Plan, type PlanItem, type PlanSet, type VariantId,
+  BEFORE, CARE, DAYS, daysPhrase, doneBy, FIXED_PLAN, gentler, GOALS, loadOf, minutesFor, onHold, pickVariant, SWAPS, toolOf, variant, VARIANTS,
+  type Answers, type CareId, type DayKey, type PlaceId, type PatternId, type Plan, type PlanItem, type PlanSet, type VariantId,
 } from './model';
 
 export type Edit = { variant?: VariantId; sets?: readonly PlanSet[]; out?: boolean };
@@ -37,16 +37,19 @@ export function hasGear(id: VariantId, a: Answers): boolean {
 }
 /** Movements that ask more of a part. Not a medical judgment, only where the load goes. */
 const ASKS_MORE: Record<CareId, readonly VariantId[]> = {
-  knees: ['goblet-squat', 'back-squat', 'reverse-lunge'], back: ['dumbbell-deadlift', 'romanian-deadlift', 'deadlift', 'dumbbell-row', 'bent-over-row', 'back-squat'],
-  shoulders: ['push-up', 'bench-press', 'lateral-raise', 'overhead-press'], wrists: ['push-up'], hips: ['goblet-squat', 'back-squat', 'deadlift', 'reverse-lunge'], balance: ['low-step', 'reverse-lunge', 'calf-raise'],
+  knees: ['goblet-squat', 'back-squat', 'reverse-lunge'], back: ['goblet-squat', 'back-squat', 'dumbbell-deadlift', 'romanian-deadlift', 'deadlift', 'dumbbell-row', 'bent-over-row', 'overhead-press', 'reverse-lunge'],
+  shoulders: ['push-up', 'bench-press', 'lateral-raise', 'overhead-press'], wrists: ['push-up', ...(Object.keys(VARIANTS) as VariantId[]).filter((id) => /dumbbell|barbell/.test(variant(id).tool))], hips: ['goblet-squat', 'back-squat', 'dumbbell-deadlift', 'romanian-deadlift', 'deadlift', 'reverse-lunge'], balance: ['low-step', 'reverse-lunge', 'calf-raise'],
 };
 export const cautionFor = (id: VariantId, a: Answers): string | null => {
-  const care = a.care.find((x) => ASKS_MORE[x].includes(id));
+  // It marks what asks more than the version Form chose, so the chosen one is never marked.
+  const pattern = (Object.keys(SWAPS) as PatternId[]).find((p) => SWAPS[p].includes(id))!, care = pickVariant(pattern, a).id === id ? undefined : a.care.find((x) => ASKS_MORE[x].includes(id));
   return care ? `Asks more of your ${CARE.find((x) => x.id === care)!.noun}` : null;
 };
-/** Whether a version may be offered: the equipment is there, and it doesn't load an area that is waiting for a clinician. */
-export const fitsFor = (a: Answers) => (id: VariantId): boolean => hasGear(id, a) && !(onHold(a) && cautionFor(id, a));
-export const choicesFor = (pattern: PatternId, a: Answers): VariantId[] => (pickVariant(pattern, a).out ? [] : SWAPS[pattern].filter(fitsFor(a)));
+/** What may be offered during a workout: the equipment is there, and it asks no more of an area to be careful with. */
+export const fitsFor = (a: Answers) => (id: VariantId): boolean => hasGear(id, a) && !cautionFor(id, a);
+/** In the plan there is time to read, so a version that asks more is offered and marked, unless the area waits for a clinician. */
+const mayChoose = (id: VariantId, a: Answers): boolean => hasGear(id, a) && !(onHold(a) && cautionFor(id, a));
+export const choicesFor = (pattern: PatternId, a: Answers): VariantId[] => (pickVariant(pattern, a).out ? [] : SWAPS[pattern].filter((id) => mayChoose(id, a)));
 /** The movements that wait, and why. One calm line on the plan. */
 export function waitingLine(a: Answers): string | null {
   const names = (Object.keys(SWAPS) as PatternId[]).map((p) => pickVariant(p, a)).filter((x) => x.out).map((x) => variant(x.id).name.toLowerCase());
@@ -59,14 +62,14 @@ export function tidyEdits(edits: Edits, a: Answers): Edits {
   let next = edits;
   for (const p of Object.keys(SWAPS) as PatternId[]) {
     const id = edits[p]?.variant;
-    if (id && !fitsFor(a)(id)) { const { [p]: _, ...rest } = next; next = rest; }
+    if (id && !mayChoose(id, a)) { const { [p]: _, ...rest } = next; next = rest; }
   }
   return next;
 }
 
 /** What to have ready, once each, from the exercises themselves. */
-export function toolsOf(items: readonly PlanItem[]): string[] {
-  const names = items.map((i) => variant(i.variant).tool).filter((x) => x !== 'bodyweight').map((x) => (x === 'barbell' ? 'a barbell' : x === 'a dumbbell and a chair' ? 'a sturdy chair' : x));
+export function toolsOf(items: readonly PlanItem[], place: PlaceId | null): string[] {
+  const names = items.map((i) => toolOf(i.variant, place)).filter((x) => x !== 'bodyweight').map((x) => (x === 'barbell' ? 'a barbell' : x === 'a dumbbell and a chair' ? (place === 'gym' ? 'a bench or box' : 'a sturdy chair') : x));
   const bells = items.some((i) => variant(i.variant).tool === 'two dumbbells') ? 'two dumbbells' : items.some((i) => variant(i.variant).tool.includes('dumbbell')) ? 'a dumbbell' : null;
   return [...new Set([...(bells ? [bells] : []), ...names.filter((x) => !/^(one|two) dumbbells?$/.test(x))])];
 }
@@ -76,7 +79,7 @@ export const listed = (words: readonly string[]): string => (words.length < 2 ? 
 
 const unit = (id: VariantId) => (id === 'one-leg-stand' ? 'seconds' : 'reps');
 export const unitOf = unit;
-export const loadUnit = (id: VariantId): string => (variant(id).tool === 'two dumbbells' ? 'lb each hand' : variant(id).tool === 'barbell' ? 'lb on the bar' : 'lb');
+export const loadUnit = (id: VariantId): string => (variant(id).tool === 'two dumbbells' ? 'lb each hand' : variant(id).tool === 'barbell' ? 'lb with the bar' : 'lb');
 /** "2 × 10, bodyweight", or every set when they differ. */
 export function doseLine(item: Pick<PlanItem, 'variant' | 'sets'>): string {
   const { sets } = item, sec = item.variant === 'one-leg-stand' ? ' sec' : '', then = (words: readonly (number | string)[]) => words.join(', ').replace(/, (\S+)$/, ' then $1');
@@ -89,18 +92,19 @@ export function doseLine(item: Pick<PlanItem, 'variant' | 'sets'>): string {
 export function reasonOf(item: PlanItem, a: Answers, swapped: boolean): string {
   if (swapped) return cautionFor(item.variant, a) ? `Your choice. ${cautionFor(item.variant, a)}.` : `Your choice. ${variant(item.variant).trains}.`;
   if (item.eased) { const noun = CARE.find((x) => x.id === item.eased)!.noun; return `For your ${noun}. ${gentler(item.variant, item.eased)}`; }
-  const goal = a.goals.map((g) => GOALS.find((x) => x.id === g)!).find((g) => g.lead === item.pattern);
+  const goal = a.goals.map((g) => GOALS.find((x) => x.id === g)!).find((g) => g.lead === item.pattern || g.second === item.pattern);
   if (goal) return item.why;
   const twice = a.days.length > 1 ? `Every part gets ${a.days.length === 2 ? 'two' : a.days.length === 3 ? 'three' : 'several'} turns a week.` : 'One session a week covers every part.';
+  const gym = a.place === 'gym';
   switch (item.variant) {
-    case 'counter-push-up': return a.start === 'regular' ? 'Easy to make harder: use a lower surface.' : 'On a counter, so the first ones are manageable.';
+    case 'counter-push-up': return a.start === 'regular' ? 'Easy to make harder: use a lower surface.' : 'On a raised edge, so the first ones are manageable.';
     case 'push-up': return 'You train most weeks, so from the floor.';
-    case 'dumbbell-row': case 'supported-row': return 'With your dumbbells. It balances the pushing.';
+    case 'dumbbell-row': case 'supported-row': return gym ? 'Pulling, to balance the pushing.' : 'With your dumbbells. It balances the pushing.';
     case 'band-row': return 'With your band. It balances the pushing.';
     case 'towel-row': return 'A pull that needs no equipment.';
-    case 'dumbbell-deadlift': return 'Lifting from the floor, with what you have.';
+    case 'dumbbell-deadlift': return gym ? 'Lifting from the floor, with light weights first.' : 'Lifting from the floor, with what you have.';
     case 'hip-hinge': return 'How to bend and lift, before any weight.';
-    case 'low-step': return 'One leg at a time, on the bottom stair.';
+    case 'low-step': return 'One leg at a time, on a low step.';
     case 'reverse-lunge': return 'One leg at a time, the way walking is.';
     case 'lateral-raise': case 'biceps-curl': case 'band-press': return 'The one to skip on a short day.';
     case 'calf-raise': case 'held-calf-raise': return a.minutes === 60 ? 'Fits because you chose 60 minutes.' : 'Small, and useful every time you walk.';
@@ -121,27 +125,30 @@ export function differenceOf(item: PlanItem, a: Answers): string {
 
 /** "Stairs, getting up" inside a sentence. */
 const goalWords = (id: Answers['goals'][number]): string => GOALS.find((g) => g.id === id)!.label.toLowerCase().replace(/, ([^,]+)$/, ' and $1');
+/** Which of the person's goals an exercise serves. */
+const goalOf = (pattern: PatternId, a: Answers): Answers['goals'][number] | null => a.goals.find((id) => { const g = GOALS.find((x) => x.id === id)!; return g.lead === pattern || g.second === pattern; }) ?? null;
+const plain = (id: VariantId): string => variant(id).name.split(',')[0];
 export type CompareRow = { id: string; about: string; fixed: string; form: string };
 const NUMBER = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
 export const spelled = (n: number): string => NUMBER[n] ?? String(n);
 /** One line each side for every answer that was given. */
 export function compareRows(plan: Plan, a: Answers, edits: Edits): CompareRow[] {
   const rows: CompareRow[] = [], before = BEFORE.find((b) => b.id === a.before), first = plan.items[0];
-  if (before) rows.push({ id: 'before', about: before.id === 'first' ? 'Your first time' : 'What went wrong before', fixed: before.fixed, form: before.form });
-  if (a.goals.length && first) rows.push({ id: 'goals', about: 'What it’s for', fixed: `${FIXED_PLAN.items[0].name} first, for everyone.`, form: `${variant(first.variant).name} first, for ${goalWords(a.goals[0])}.` });
+  if (before) rows.push({ id: 'before', about: before.id === 'first' ? 'Your first time' : 'Last time', fixed: before.fixed, form: before.form });
+  if (a.goals.length && first) rows.push({ id: 'goals', about: 'What it’s for', fixed: `${FIXED_PLAN.items[0].name} first, for everyone.`, form: goalOf(first.pattern, a) ? `${plain(first.variant)} first, for ${goalWords(goalOf(first.pattern, a)!)}.` : pickVariant(GOALS.find((g) => g.id === a.goals[0])!.lead, a).out ? `${plain(first.variant)} first. The part you came for waits until a clinician has had a look.` : `${plain(first.variant)} first, the way you set it.` });
   if (a.start && first) rows.push({ id: 'start', about: 'Where you start', fixed: `${FIXED_PLAN.sets} sets of ${FIXED_PLAN.reps} at the printed weight.`, form: `${spelled(first.sets.length).replace(/^./, (x) => x.toUpperCase())} ${first.sets.length === 1 ? 'set' : 'sets'}, starting light, then by how they feel.` });
   if (a.days.length) rows.push({ id: 'days', about: 'Your days', fixed: `${daysPhrase(FIXED_PLAN.days)}, missed or not.`, form: `${daysPhrase(a.days)}. Miss one and it moves forward.` });
   if (a.minutes) {
     const done = doneBy(FIXED_PLAN.items.map(() => ({ minutes: FIXED_PLAN.perItem })), a.minutes), lost = FIXED_PLAN.items.length - done;
     rows.push({ id: 'minutes', about: 'Your time', fixed: lost ? `${FIXED_PLAN.minutes} minutes. Stop at ${a.minutes} and you miss ${spelled(lost)}.` : `${FIXED_PLAN.minutes} minutes, whatever you have.`, form: `About ${plan.minutes} minutes, all ${spelled(plan.items.length)} exercises.` });
   }
-  if (a.place) { const tools = toolsOf(plan.items); rows.push({ id: 'place', about: 'Your equipment', fixed: 'Needs a barbell, a bench and a rack.', form: tools.length ? `Needs ${listed(tools)}.` : 'Needs nothing but floor.' }); }
+  if (a.place) { const tools = toolsOf(plan.items, a.place); rows.push({ id: 'place', about: 'Your equipment', fixed: 'Needs a barbell, a bench and a rack.', form: tools.length ? `Needs ${listed(tools)}.` : 'Needs nothing but floor.' }); }
   for (const care of a.care) {
     const item = plan.items.find((i) => i.eased === care), fixed = item && FIXED_PLAN.items.find((f) => f.pattern === item.pattern), noun = CARE.find((x) => x.id === care)!.noun;
     if (item) rows.push({ id: `care-${care}`, about: `Your ${noun}`, fixed: fixed ? `The same ${fixed.name.toLowerCase()}.` : 'It can’t ask.', form: `${variant(item.variant).name} instead.` });
   }
   const mine = [...plan.items.filter((i) => edits[i.pattern]?.variant), ...plan.items.filter((i) => !edits[i.pattern]?.variant && edits[i.pattern]?.sets)];
-  if (mine.length) rows.push({ id: 'mine', about: 'What you changed', fixed: 'The page stays as printed.', form: `${listed(mine.map((i) => variant(i.variant).name)).replace(/^./, (x) => x.toUpperCase())}.` });
+  if (mine.length) rows.push({ id: 'mine', about: 'What you changed', fixed: 'The plan stays as printed.', form: `${listed(mine.map((i) => variant(i.variant).name)).replace(/^./, (x) => x.toUpperCase())}.` });
   return rows;
 }
 

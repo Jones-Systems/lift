@@ -1,8 +1,8 @@
-import { describe, expect, test } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { FACTS } from '../../src/features/onboarding-why/facts';
 import {
-  buildPlan, CARE, doneBy, EMPTY, FIXED_PLAN, fixedWeeks, formWeeks, nextSet, pickVariant, SAMPLE, SCREENS, toggleGear, toggleGoal, variant, type Answers,
+  buildPlan, CARE, doneBy, EMPTY, FIXED_PLAN, fixedWeeks, formWeeks, LOADS, nextSet, pickVariant, SAMPLE, SCREENS, toggleGear, toggleGoal, variant, type Answers,
 } from '../../src/features/onboarding-why/model';
 import { OnboardingWhy } from '../../src/features/onboarding-why/OnboardingWhy';
 
@@ -39,6 +39,21 @@ describe('ON19 model', () => {
     expect(buildPlan(a({ care: CARE.map((c) => c.id), careState: 'open', worsening: 'yes', gear: ['none'] })).items).toHaveLength(0);
   });
 
+  test('every area, in every place: nothing that loads it stays while it waits, and nothing heavy loads it otherwise', () => {
+    const heavy: Record<string, RegExp> = { knees: /barbell squat|goblet|lunge/i, hips: /barbell squat|goblet|deadlift|lunge/i, back: /barbell|deadlift$|overhead|goblet/i, shoulders: /bench|overhead|lateral|^push-up/i, wrists: /barbell|bench|overhead|deadlift$|^push-up/i, balance: /lunge|step-up/i };
+    for (const place of ['home', 'gym'] as const) for (const start of ['new', 'returning', 'regular'] as const) for (const gear of ['none', 'dumbbells', 'bands'] as const) for (const { id } of CARE) {
+      const base = a({ place, start, gear: [gear], care: [id], careState: 'open', minutes: 60 });
+      for (const worsening of ['yes', 'unsure'] as const) expect(buildPlan({ ...base, worsening }).items.filter((i) => LOADS[id].includes(i.pattern))).toEqual([]);
+      for (const name of names({ ...base, worsening: 'no' })) if (!(id === 'wrists' && name === 'Dumbbell deadlift')) expect(name).not.toMatch(heavy[id]);
+    }
+  });
+
+  test('the first set is the lightest, and rather not say starts like someone new', () => {
+    const gym = a({ place: 'gym', start: 'regular', minutes: 60 });
+    for (const i of buildPlan(gym).items) for (const x of i.sets) { expect(x.load ?? 0).toBeGreaterThanOrEqual(i.sets[0].load ?? 0); expect(x.load ?? 0).toBeLessThanOrEqual(65); }
+    expect(buildPlan({ ...gym, careState: 'skipped' }).items.map((i) => i.sets)).toEqual(buildPlan({ ...gym, start: 'new' }).items.map((i) => i.sets));
+  });
+
   test('a hard set never leads to a heavier one', () => {
     expect(nextSet(15, 'hard')).toMatchObject({ load: 10, reps: 8 });
     expect(nextSet(5, 'hard').load).toBe(5);
@@ -55,6 +70,11 @@ describe('ON19 model', () => {
 });
 
 describe('ON19 flow', () => {
+  // A second tap within a moment of a screen change is ignored, so each press here comes a second after the last.
+  let clock = 0;
+  beforeEach(() => { clock = 1_800_000_000_000; jest.spyOn(Date, 'now').mockImplementation(() => (clock += 1000)); });
+  afterEach(() => { jest.restoreAllMocks(); });
+
   test('Continue waits for an answer, Undo takes it back, and Back keeps it', async () => {
     await render(<OnboardingWhy />);
     await fireEvent.press(screen.getByTestId('why-continue'));

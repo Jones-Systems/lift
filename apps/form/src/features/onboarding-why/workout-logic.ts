@@ -41,8 +41,8 @@ export function answerSet(work: readonly WorkItem[], at: Spot, feel: Feel): { wo
   return { work: setAt(told, to, { reps, load: loaded ? idea.load : next.load }), change: { at: to, before: { reps: next.reps, load: next.load }, say } };
 }
 /** Another version of the exercise for the sets that are left. What is done stays as it was. */
-export function swapFrom(work: readonly WorkItem[], i: number, id: VariantId): WorkItem[] {
-  return work.map((x, n) => (n === i ? { ...x, variant: id, sets: x.sets.map((y, s) => (y.done ? y : { ...setsFor(id, x.sets.length, null as StartId | null)[s], done: false, feel: null })) } : x));
+export function swapFrom(work: readonly WorkItem[], i: number, id: VariantId, start: StartId | null): WorkItem[] {
+  return work.map((x, n) => (n === i ? { ...x, variant: id, sets: x.sets.map((y, s) => (y.done ? y : { ...setsFor(id, x.sets.length, start)[s], done: false, feel: null })) } : x));
 }
 export function lighter(work: readonly WorkItem[], at: Spot): WorkItem[] {
   return work.map((x, i) => (i === at.i ? { ...x, sets: x.sets.map((y) => (y.done ? y : y.load ? { ...y, load: Math.max(5, y.load - 5) } : { ...y, reps: Math.max(3, y.reps - 3) })) } : x));

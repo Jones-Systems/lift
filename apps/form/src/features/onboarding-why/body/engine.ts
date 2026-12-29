@@ -14,11 +14,14 @@ import { look, stage as G } from './tokens';
 
 export type Options = { move: FigureMoveId; mode: 'play' | 'still'; at: number | null; calm: boolean; focus: boolean };
 type Camera = { yaw: number; pitch: number; spin: number };
-export type Host = { el: HTMLElement; options: Options; camera: Camera; onLive?: () => void };
+/** `onLive` is told when the body is on screen, and again if a phone takes the drawing away and later gives it back. */
+export type Host = { el: HTMLElement; options: Options; camera: Camera; live: boolean; onLive: (live: boolean) => void };
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const home = (id: FigureMoveId): Camera => { const [yaw, pitch] = moveInfo(id).view; return { yaw, pitch, spin: 0 }; };
-export const newHost = (el: HTMLElement, options: Options, onLive?: () => void): Host => ({ el, options, onLive, camera: home(options.move) });
+export const newHost = (el: HTMLElement, options: Options, onLive: (live: boolean) => void): Host => ({ el, options, onLive, live: false, camera: home(options.move) });
 
+/** This Figure no longer has the live body, so it shows its picture again. */
+const left = (h: Host): void => { if (h.live) { h.live = false; h.onLive(false); } };
 const rest: Rest = () => new Promise((done) => { setTimeout(done, 0); });
 
 async function download(url: string): Promise<Figure> {
@@ -36,6 +39,7 @@ export class BodyEngine {
   constructor(figure: Figure, dressed: Dressed) {
     this.body = createBody(anatomy as unknown as AnatomyHeader); Object.assign(this.canvas.style, G.canvasCss); this.canvas.setAttribute('aria-hidden', 'true');
     this.renderer = new FormRenderer(this.canvas, figure, dressed, this.body, look); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); this.renderer.onRestored = () => { this.shown = null; this.wake(); };
+    this.renderer.onLost = () => { this.canvas.style.opacity = '0'; this.hosts.forEach(left); };
     new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; this.wake(); }).observe(this.canvas); new ResizeObserver(() => this.wake()).observe(this.canvas);
     document.addEventListener('visibilitychange', () => this.wake()); this.gestures();
   }
@@ -47,7 +51,7 @@ export class BodyEngine {
     return null;
   }
 
-  attach(host: Host): void { this.hosts = [...this.hosts.filter((h) => h !== host), host]; this.settle(); }
+  attach(host: Host): void { if (this.host && this.host !== host) left(this.host); this.hosts = [...this.hosts.filter((h) => h !== host), host]; this.settle(); }
   detach(host: Host): void { const top = this.host === host; this.hosts = this.hosts.filter((h) => h !== host); if (!top) return; this.canvas.remove(); this.touch.clear(); if (this.host) this.settle(); else { cancelAnimationFrame(this.raf); this.raf = 0; } }
   private settle(): void { const h = this.host!; this.canvas.style.opacity = '0'; h.el.append(this.canvas); this.seen = true; this.arrived = true; this.apply(h); }
   update(host: Host, options: Options): void { const moved = host.options.move !== options.move; host.options = options; if (moved) host.camera = home(options.move); if (host === this.host) this.apply(host); }
@@ -70,10 +74,10 @@ export class BodyEngine {
     if (more || this.dirty) {
       this.dirty = false; this.paint(h); this.canvas.style.opacity = String(f.opacity);
       // Sharpness gives way before smoothness: a phone that cannot keep up draws fewer pixels, not fewer frames.
-      this.stats.frames += 1; this.stats.worst = Math.max(this.stats.worst, dt); if (dt > 26) { this.slow += 1; this.stats.slow += 1; } else this.slow = Math.max(0, this.slow - 0.25);
+      this.stats.frames += 1; this.stats.worst = Math.max(this.stats.worst, dt); if (dt > G.lateMs) { this.slow += 1; this.stats.slow += 1; } else this.slow = Math.max(0, this.slow - 0.25);
       if (this.slow > 14 && r.scale > 1) { r.scale = Math.max(1, r.scale - 0.25); this.slow = 0; }
     }
-    if (h.onLive) { h.onLive(); h.onLive = undefined; }
+    if (!h.live) { h.live = true; h.onLive(true); }
     // A body that stands still costs nothing: the clock runs again when something changes.
     if (more || this.dirty) this.raf = requestAnimationFrame(this.tick);
   };

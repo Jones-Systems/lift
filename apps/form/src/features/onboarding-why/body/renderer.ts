@@ -37,12 +37,12 @@ export class FormRenderer {
   private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 }; private shown: Track | null = null; private around: Surroundings = {}; private lost = false;
   /** Canvas pixels for each point. */ scale = 1; /** 0 to 1: how much of the focus tone lies on the main muscles. */ focus = 0;
-  onRestored?: () => void;
+  onRestored?: () => void; onLost?: () => void;
 
   constructor(readonly canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly dressed: Dressed, private readonly body: Body, readonly look: Look) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
     this.palette = new Float32Array(body.names.length * 16); this.tint = new Float32Array(dressed.count);
-    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.onLost?.(); });
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.shown = null; this.onRestored?.(); });
     this.build();
   }
@@ -124,8 +124,9 @@ export class FormRenderer {
   }
   /** The width of a picture for each point of its height at which the person fills both. */
   aspect(v: Pick<View, 'yaw' | 'pitch'>): number { const { wide, tall } = this.extent(v); return wide / tall; }
+  /** The person keeps one size for a given width or height, so a saved picture and the live body lie exactly on each other. */
   private camera(v: View): { vp: M4; eye: number[] } {
-    const b = this.bounds, aspect = v.w / v.h, { wide, tall, back } = this.extent(v), dist = (Math.max(tall, wide / aspect) / Math.tan(FOV / 2) * MARGIN + back * 0.6) / v.zoom;
+    const b = this.bounds, aspect = v.w / v.h, { wide, tall, back } = this.extent(v), dist = Math.max(tall, wide / aspect) * (MARGIN / Math.tan(FOV / 2) + back * 0.6 / tall) / v.zoom;
     const c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], cp = Math.cos(v.pitch), eye = [c[0] + Math.sin(v.yaw) * cp * dist, c[1] + Math.sin(v.pitch) * dist, c[2] + Math.cos(v.yaw) * cp * dist];
     return { vp: mulM(perspective(FOV, aspect, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };
   }

@@ -1,7 +1,7 @@
 // Where you are: a larger mark for each exercise, small steps for its sets. Tap one to go there, back or forward.
 import { Pressable, StyleSheet, View } from 'react-native';
 import { variant } from './model';
-import { W } from './plan-tokens';
+import { P, W } from './plan-tokens';
 import { size as Z, space as S } from './tokens';
 import { useUi } from './ui';
 import type { Spot, WorkItem } from './workout-logic';
@@ -23,6 +23,6 @@ export function Marks({ work, at, onGo }: { work: readonly WorkItem[]; at: Spot;
   );
 }
 const s = StyleSheet.create({
-  row: { flexDirection: 'row', paddingHorizontal: Z.gutter - S.xs, height: W.marks, alignItems: 'center' }, item: { flex: 1, minHeight: W.marks, flexDirection: 'row', alignItems: 'center', gap: S.xs + S.hair, paddingLeft: S.xs }, pressed: { opacity: 0.6 },
+  row: { flexDirection: 'row', paddingHorizontal: Z.gutter - S.xs, height: W.marks, alignItems: 'center' }, item: { flex: 1, minHeight: W.marks, flexDirection: 'row', alignItems: 'center', gap: S.xs + S.hair, paddingLeft: S.xs }, pressed: { opacity: P.dim },
   big: { width: W.markBig, height: W.markBig, borderRadius: W.markBig / 2, borderWidth: Z.stroke }, here: { transform: [{ scale: 1.25 }] }, small: { width: W.markSmall, height: W.markSmall, borderRadius: W.markSmall / 2 },
 });

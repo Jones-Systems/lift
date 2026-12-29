@@ -1,0 +1,15 @@
+{
+  "id": "goblet-squat", "version": 2, "name": "Goblet squat", "group": "Squat",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 34, "plane": 70, "bend": 128, "pronation": 90, "rotation": 0 },
+  "cup": { "up": 0.13, "out": 0.1 },
+  "load": { "kind": "dumbbells", "share": 0.2 },
+  "tempo": { "first": "lower", "start": 0.5, "out": 2.3, "end": 0.25, "back": 1.9 },
+  "feet": { "width": 1.7, "toeOut": 16 },
+  "pose": { "knee": [6, 112], "pelvis": [[0, 4], [1, 20]], "lumbar": [0, 12], "neck": [-4, -20], "retract": -4 },
+  "elbows": [[0.3, -1, 0.1], [0.3, -1, 0.1]],
+  "muscles": { "primary": ["quads", "gluteMax"], "secondary": ["adductors", "erectors"], "stabilizer": ["abs", "hams", "calves", "gluteMed", "biceps"] },
+  "cues": ["Hold the weight close to the chest", "Sit down between the feet", "Knees travel in line with the toes"],
+  "targets": { "knee": { "range": [100, 125], "basis": "estimate" }, "trunk": { "range": [15, 45], "basis": "estimate" } },
+  "sources": []
+}

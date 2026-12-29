@@ -24,6 +24,7 @@ export function Compare({ plan, answers, edits }: { plan: Plan; answers: Answers
   const fixedHead = <View style={s.headLine}><T role="smallStrong" tone="soft">A fixed plan</T><FixedInfo /></View>, formHead = <View style={s.headLine}><T role="heading" tone="light">form</T></View>;
   return (
     <View style={s.fill} testID="why-compare">
+      {stacked ? <View style={[s.stackedCell, paper]}><OnPaper>{fixedHead}</OnPaper></View> : null}
       {stacked ? rows.map((r) => (
         <View key={r.id}><View style={[s.stackedCell, paper]}><OnPaper><T role="smallStrong" tone="soft">{r.about}</T><T>{r.fixed}</T></OnPaper></View><View style={s.stackedCell}><T role="smallStrong" tone="light">form</T><T>{r.form}</T></View></View>
       )) : (

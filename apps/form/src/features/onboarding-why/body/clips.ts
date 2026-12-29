@@ -10,16 +10,18 @@ import { compileTrack, type Track } from '../../shared/figure3d/track';
 
 /** `pull`: how far two hanging weights travel up, back toward the hips and in toward the ribs, in metres. */
 type Pull = { up: number; back: number; in: number };
-type Home = Exercise & { pull?: Pull; worktop?: { height: number } };
+/** `cup`: one weight held upright at the chest, this far up the ribs from the waist and off the skin, in metres. */
+type Cup = { up: number; out: number };
+type Home = Exercise & { pull?: Pull; cup?: Cup; worktop?: { height: number } };
 const DIGITS = [['thA', 'thB', 'thC'], ...['i', 'm', 'r', 'l'].map((f) => [1, 2, 3].map((n) => f + n))];
 
 /** Hands that hold nothing are open, with the easy curl of a hand at rest, instead of closed round air. */
-function openHands(body: Body, clip: Clip): Clip {
+function openHands(body: Body, clip: Clip, curl = 0.26, thumb = 0.12): Clip {
   const grasp = createGrasp(body, 'grip');
   return { ...clip, pose: (t) => {
     const p = clip.pose(t);
     for (const S of SIDES) grasp(p.bones, S, rotate(p.bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0])));
-    for (const S of SIDES) for (const digit of DIGITS) { let parent = 'hand' + S; for (const d of digit) { const n = d + S; p.bones[n] = { r: slerp(p.bones['hand' + S].r, p.bones[n].r, d[0] === 't' ? 0.12 : 0.26), p: at(body, p.bones, parent, body.rest[n]) }; parent = n; } }
+    for (const S of SIDES) for (const digit of DIGITS) { let parent = 'hand' + S; for (const d of digit) { const n = d + S; p.bones[n] = { r: slerp(p.bones['hand' + S].r, p.bones[n].r, d[0] === 't' ? thumb : curl), p: at(body, p.bones, parent, body.rest[n]) }; parent = n; } }
     return p;
   } };
 }
@@ -36,6 +38,18 @@ function pulled(body: Body, e: Exercise, clip: Clip, pull: Pull): Clip {
       const dir = unit(rotate(bones['hand' + S].r, rotate(body.arm[S].hand, [1, 0, 0]))); grasp(bones, S, dir); return { at: at(body, bones, 'hand' + S, body.arm[S].grip), dir };
     });
     return finish(body, p, p.props.bells.map((b) => ({ at: b.at, share: load })));
+  } };
+}
+
+/** One dumbbell held upright at the chest, a palm on each side of its upper end and the elbows hanging below it. */
+function cupped(body: Body, e: Exercise, clip: Clip, cup: Cup): Clip {
+  return { ...clip, pose: (t) => {
+    const p = clip.pose(t), d = p.depth, { bones } = p, y = body.rest.thorax[1] + cup.up, bell = at(body, bones, 'thorax', [0, y, body.front(y) + cup.out]);
+    for (const S of SIDES) {
+      const k = S === 'L' ? 1 : -1, v = mix(e.elbows![0], e.elbows![1], d);
+      solveArm(body, bones, S, { at: [k * 0.054, bell[1] + 0.085, bell[2]], bar: [0, 0, k], wristExtension: 0, hold: 'palm', flat: unit([k * 0.3, -1, -0.3]) }, { retract: read(e.pose.retract, d, 4), elevate: read(e.pose.elevate, d), pole: rotate(bones.thorax.r, [k * v[0], v[1], v[2]]) });
+    }
+    p.props.bells = [{ at: bell, dir: [0, 1, 0] }]; return finish(body, p, [{ at: bell, share: e.load.share }]);
   } };
 }
 function finish(body: Body, p: Pose, loads: { at: Vec; share: number }[]): Pose { solveHelpers(body, p.bones); return { ...p, angles: { L: measure(body, p.bones, 'L'), R: measure(body, p.bones, 'R') }, com: centreOfMass(body, p.bones, loads) }; }
@@ -77,7 +91,8 @@ const TOP_LEAN = 27;
 export function exerciseOf(file: unknown): Exercise { const p = parseExercise(file); if (!p.ok) throw new Error(p.errors.join('; ')); return p.exercise; }
 export function clipOf(body: Body, exercise: Exercise): Clip {
   const e = exercise as Home; if (e.worktop) return worktopClip(body, e, e.worktop.height);
-  const clip = createClip(body, e); return e.pull ? pulled(body, e, clip, e.pull) : e.hands.mode === 'free' && e.load.kind === 'none' ? openHands(body, clip) : clip;
+  const clip = createClip(body, e); if (e.cup) return openHands(body, cupped(body, e, clip, e.cup), 0.3, 0.1);
+  return e.pull ? pulled(body, e, clip, e.pull) : e.hands.mode === 'free' && e.load.kind === 'none' ? openHands(body, clip) : clip;
 }
 export const trackOf = (body: Body, file: unknown): Track => { const e = exerciseOf(file); return compileTrack(body, e, clipOf(body, e)); };
 
