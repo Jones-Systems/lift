@@ -160,6 +160,13 @@ test('a free release uses email and keeps only the permission copy for available
     'NSCameraUsageDescription', 'NSMicrophoneUsageDescription', 'NSPhotoLibraryUsageDescription', 'NSSpeechRecognitionUsageDescription',
   ]);
   assert.doesNotMatch(plist.NSCameraUsageDescription, /photos|scan/i);
+
+  // Expo can apply entitlement mods even for plugins omitted from app.json.
+  const generated = JSON.parse(node([require.resolve('expo/bin/cli'), 'config', '--type', 'introspect', '--json'],
+    { ...free, EXPO_OFFLINE: '1', EXPO_NO_TELEMETRY: '1' }))._internal.modResults.ios;
+  assert.deepEqual(generated.entitlements, {});
+  const prompts = info => Object.keys(info).filter(key => key.endsWith('UsageDescription')).sort();
+  assert.deepEqual(prompts(generated.infoPlist), prompts(plist));
 });
 
 test('free release needs matching preflight evidence and rejects paid or hidden features', () => {

@@ -412,7 +412,7 @@ async function createServerCandidate(config: ServerConfig): Promise<FormServer> 
     if (config.freeRelease) {
       // Older clients can still have these destinations saved. Keep lifecycle cleanup and Form Check independent.
       const hidden = /^\/v1\/(?:me\/plus-preview|promo-redemptions|purchases|body\/scans|coach|coaching|adaptive|transcriptions|community|activity|health)(?:\/|$)/;
-      app.use('/v1/*', (c, next) => hidden.test(c.req.path) ? c.notFound() : next());
+      app.use('/v1/*', async (c, next) => hidden.test(c.req.path) ? c.notFound() : next());
     }
     app.get('/health', c => c.json({ status: 'ok', service: 'form-api', release: config.release ?? 'unknown', schemaVersion: (db.prepare('SELECT MAX(version) AS version FROM form_migrations').get() as { version: number }).version }));
     mountLibraryRoutes(app, library);

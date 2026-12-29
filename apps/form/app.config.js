@@ -85,6 +85,7 @@ function formAppConfig(base, env = process.env) {
       './modules/form-facebook-sign-in/app.plugin.js', './plugins/withIOSWebRTC',
     ].includes(plugin)).map(plugin => plugin === 'expo-secure-store'
       ? [plugin, { faceIDPermission: false }] : plugin);
+    config.plugins.unshift('./plugins/withFreeRelease.js');
     config.ios.infoPlist.NSCameraUsageDescription =
       'Form uses the camera when you choose to check a movement. Analysis stays on this device.';
     const manifest = config.ios.privacyManifests;
