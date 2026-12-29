@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { CoachButton, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, muscles, PauseButton, Round, s0, Sets, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
+import { useLarge, CoachButton, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, muscles, PauseButton, Round, s0, Sets, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { clock, minutesLeft, target, TITLE, totalSets } from './model';
 import { steel, useTheme, type Theme } from './theme';
 
@@ -23,7 +23,7 @@ function Scale({ field, high, side }: { field: 'reps' | 'kg'; high: number; side
       <Round icon="plus" size={48} color={th.accent} label={field === 'reps' ? 'More reps' : 'More weight'} testID={`lw1-${field}-more`} onPress={() => act({ type: field, by: 1 })} />
       <GestureDetector gesture={slide}><View style={[st.ticks, { height: high - 112, alignItems: align }]} accessibilityRole="adjustable" accessibilityLabel={field === 'reps' ? 'Reps' : 'Weight in kilos'} accessibilityValue={{ text: String(value) }}>
         <View style={{ alignItems: align }}>{Array.from({ length: half }, (_, i) => half - i).map((k) => <View key={k} style={st.tick}><View style={{ width: Math.round((value + k * step) / step) % 5 === 0 ? 22 : 12, height: 2, borderRadius: 1, backgroundColor: th.ink, opacity: 0.36 * (1 - k / (half + 1)) + 0.06 }} /></View>)}</View>
-        <View style={[st.value, side === 'right' && st.valueRight]}><View style={[st.pointer, { backgroundColor: th.accent }]} /><View><T size={48} kind="number" testID={`lw1-${field}`} style={side === 'right' && st.end}>{value}</T><T size={16} color={th.soft} style={[st.unit, side === 'right' && st.end]}>{field === 'reps' ? 'reps' : it.each ? 'kg each' : 'kg'}</T></View></View>
+        <View style={[st.value, side === 'right' && st.valueRight]}><View style={[st.pointer, { backgroundColor: th.accent }]} /><View style={st.plate}><T size={48} kind="number" testID={`lw1-${field}`} style={side === 'right' && st.end}>{value}</T><T size={16} color={th.soft} style={[st.unit, side === 'right' && st.end]}>{field === 'reps' ? 'reps' : it.each ? 'kg each' : 'kg'}</T></View></View>
         <View style={{ alignItems: align }}>{Array.from({ length: half }, (_, i) => i + 1).map((k) => <View key={k} style={st.tick}><View style={{ width: Math.round((value - k * step) / step) % 5 === 0 ? 22 : 12, height: 2, borderRadius: 1, backgroundColor: th.ink, opacity: value - k * step < floor ? 0 : 0.36 * (1 - k / (half + 1)) + 0.06 }} /></View>)}</View>
       </View></GestureDetector>
       <Round icon="minus" size={48} color={th.accent} label={field === 'reps' ? 'Fewer reps' : 'Less weight'} testID={`lw1-${field}-less`} onPress={() => act({ type: field, by: -1 })} />
@@ -32,19 +32,19 @@ function Scale({ field, high, side }: { field: 'reps' | 'kg'; high: number; side
 }
 
 export function V10() {
-  const { s, act, top, bottom, height } = useApi(), th = useTheme(), { it, cues, main, resting, left } = useFlow(), [cue, setCue] = useState(0), small = height < 720, n = cue % cues.length;
+  const { s, act, top, bottom, height } = useApi(), th = useTheme(), { it, cues, main, resting, left } = useFlow(), [cue, setCue] = useState(0), large = useLarge(), small = height < 720 || large, n = cue % cues.length;
   if (s.phase === 'done' || s.phase === 'saved') return <View style={[s0.fill, st.pad, { paddingTop: top, paddingBottom: bottom }]}><Finish /></View>;
   if (s.phase === 'start') return (
     <View style={s0.fill}>
-      <Movement style={StyleSheet.absoluteFill} controls="none" top={top + 60} bottom={height * 0.56} />
+      <Movement style={StyleSheet.absoluteFill} controls="none" top={top + 60} bottom={height * (small ? 0.63 : 0.56)} />
       <View style={[st.title, { top: top + 6 }]}><T size={40} kind="title" accessibilityRole="header">{TITLE}</T><T size={17} color={th.soft} style={s0.tab}>{`${totalSets(s)} sets   ${minutesLeft(s)} min`}</T></View>
-      <View style={[st.low, st.frost, { bottom, height: height * 0.55 - bottom }]}><ScrollView style={s0.fill} showsVerticalScrollIndicator={false}>{s.items.map((x, i) => <Line key={x.id} i={i} />)}</ScrollView><Main label="Start workout" testID="lw1-start" onPress={() => act({ type: 'start', now: Date.now() })} /></View>
+      <View style={[st.low, st.frost, { bottom, height: height * (small ? 0.62 : 0.55) - bottom }]}><ScrollView style={s0.fill} showsVerticalScrollIndicator={false}>{s.items.map((x, i) => <Line key={x.id} i={i} />)}</ScrollView><Main label="Start workout" testID="lw1-start" onPress={() => act({ type: 'start', now: Date.now() })} /></View>
     </View>
   );
-  const foot = small ? 236 : 262, head = top + (small ? 56 : 118), high = height - head - foot - bottom - 6;
+  const foot = large ? 312 : small ? 236 : 262, head = top + (small ? 56 : 118), high = height - head - foot - bottom - 6;
   return (
     <View style={s0.fill}>
-      <Movement style={StyleSheet.absoluteFill} controls="none" top={head} bottom={foot + bottom + 4} />
+      <Movement style={StyleSheet.absoluteFill} controls="none" top={head} bottom={foot + bottom + 4} near={0.6} />
       <View style={[st.bar, { top }]}><PauseButton /><View style={s0.row8}><ListButton /><SwapButton /><CoachButton /></View></View>
       {small ? null : <View style={[st.title, { top: top + 54 }]} pointerEvents="none"><T size={30} kind="title">{it.name}</T><T size={16} color={th.soft} numberOfLines={1}>{muscles(it)}</T></View>}
       <View style={[st.scales, { top: head, height: high }]} pointerEvents="box-none"><Scale field="reps" high={high} side="left" /><Scale field="kg" high={high} side="right" /></View>
@@ -60,5 +60,5 @@ export function V10() {
 const st = StyleSheet.create({
   pad: { paddingHorizontal: 20 }, bar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }, title: { position: 'absolute', left: 20, right: 20 }, low: { position: 'absolute', left: 12, right: 12, borderRadius: 34, padding: 16, gap: 8, justifyContent: 'space-between' },
   frost: { backgroundColor: 'rgba(255,255,255,0.84)', boxShadow: '0 10px 34px rgba(28,45,59,0.12)' }, say: { minHeight: 56, justifyContent: 'center' }, cue: { justifyContent: 'center' }, scales: { position: 'absolute', left: 14, right: 14, flexDirection: 'row', justifyContent: 'space-between' },
-  scale: { justifyContent: 'space-between' }, ticks: { justifyContent: 'center', overflow: 'hidden', minWidth: 96 }, tick: { height: TICK, justifyContent: 'center' }, value: { flexDirection: 'row', alignItems: 'center', gap: 8 }, valueRight: { flexDirection: 'row-reverse' }, pointer: { width: 28, height: 4, borderRadius: 2 }, unit: { marginTop: -4 }, end: { textAlign: 'right' },
+  scale: { justifyContent: 'space-between' }, ticks: { justifyContent: 'center', overflow: 'hidden', minWidth: 96 }, tick: { height: TICK, justifyContent: 'center' }, value: { flexDirection: 'row', alignItems: 'center', gap: 8 }, valueRight: { flexDirection: 'row-reverse' }, pointer: { width: 22, height: 4, borderRadius: 2 }, plate: { backgroundColor: 'rgba(255,255,255,0.82)', borderRadius: 20, paddingHorizontal: 12, paddingTop: 2, paddingBottom: 6 }, unit: { marginTop: -4 }, end: { textAlign: 'right' },
 });

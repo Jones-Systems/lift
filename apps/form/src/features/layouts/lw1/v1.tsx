@@ -2,7 +2,7 @@
 // movement that opens over the cue. Also brings: which plates to load on each side of the bar.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { CoachButton, Effort, EditSet, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, Round, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow, Icon } from './kit';
+import { useLarge, CoachButton, Effort, EditSet, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, Round, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow, Icon } from './kit';
 import { minutesLeft, plates, target, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
 
@@ -20,7 +20,7 @@ export function Plates() {
 
 export function V1() {
   const { s, act, top, bottom, height } = useApi(), th = useTheme(), { it, cues, main, resting } = useFlow(), [cue, setCue] = useState(0), [show, setShow] = useState(false), [fix, setFix] = useState<number | null>(null);
-  const page = [st.page, { paddingTop: top, paddingBottom: bottom }], small = height < 720;
+  const page = [st.page, { paddingTop: top, paddingBottom: bottom }], small = height < 720, large = useLarge();
   if (s.phase === 'done' || s.phase === 'saved') return <View style={page}><Finish /></View>;
   if (s.phase === 'start') return (
     <View style={page}>
@@ -34,13 +34,13 @@ export function V1() {
   return (
     <View style={page}>
       <View style={s0.between}><PauseButton /><View style={s0.row8}><ListButton /><SwapButton /><CoachButton /></View></View>
-      <View><T size={30} kind="title" accessibilityRole="header">{it.name}</T><T size={16} color={th.soft} style={s0.tab}>{`${target(it)}${it.last[0] ? `  ·  last time ${it.last.map((l) => l.reps).join(' ')}${it.last[0].kg ? ` at ${it.last[0].kg}` : ''}` : ''}`}</T></View>
-      {fix ? <EditSet item={s.at} set={fix} onClose={() => setFix(null)} /> : <Sets onPick={setFix} />}
+      <View><T size={30} kind="title" accessibilityRole="header">{it.name}</T><T size={16} color={th.soft} style={s0.tab}>{`${target(it)}${it.last[0] && !large ? `  ·  last time ${it.last.map((l) => l.reps).join(' ')}${it.last[0].kg ? ` at ${it.last[0].kg}` : ''}` : ''}`}</T></View>
+      {fix ? <EditSet item={s.at} set={fix} onClose={() => setFix(null)} /> : <Sets compact={large && small} onPick={setFix} />}
       <View style={[st.middle, { backgroundColor: resting ? th.tint : th.surface, borderRadius: th.radius, boxShadow: resting ? undefined : th.shadow }]}>
         {resting ? <Enter key="rest" style={st.rest}><View style={s0.between}><RestClock size={small ? 44 : 60} /><MoreRest fill={th.surface} /></View>{small ? null : <Effort fill={th.surface} />}</Enter>
           : show ? <><Movement style={StyleSheet.absoluteFill} /><View style={st.shut}><Round icon="minus" label="Make the movement small" onPress={() => setShow(false)} testID="lw1-shrink" size={44} /></View></>
-          : <Enter key={it.id} style={st.cueRow}><Tap label={`Cue ${n + 1} of ${cues.length}: ${cues[n]}. Tap for the next`} onPress={() => setCue(n + 1)} testID="lw1-cue" style={st.cue}><T size={small ? 19 : 24} kind="strong">{cues[n]}</T><T size={16} color={th.soft} style={s0.tab}>{`Cue ${n + 1} of ${cues.length}`}</T></Tap>
-            <Tap label="Show the movement" onPress={() => setShow(true)} testID="lw1-grow" style={st.pip}><View style={s0.fill} pointerEvents="none"><Movement controls="none" auto={false} style={s0.fill} /></View><View style={[st.grow, { backgroundColor: th.surface }]}><Icon name="plus" size={16} color={th.ink} /></View></Tap></Enter>}
+          : <Enter key={it.id} style={st.cueRow}><Tap label={`Cue ${n + 1} of ${cues.length}: ${cues[n]}. Tap for the next`} onPress={() => setCue(n + 1)} testID="lw1-cue" style={st.cue}><T size={large && small ? 16 : small ? 19 : 28} kind="strong">{cues[n]}</T><T size={16} color={th.soft} style={s0.tab}>{`Cue ${n + 1} of ${cues.length}`}</T></Tap>
+            <Tap label="Show the movement" onPress={() => setShow(true)} testID="lw1-grow" style={[st.pip, !small && st.pipWide, large && small && st.pipSlim]}><View style={s0.fill} pointerEvents="none"><Movement controls="none" auto={false} style={s0.fill} /></View><View style={[st.grow, { backgroundColor: th.surface }]}><Icon name="plus" size={16} color={th.ink} /></View></Tap></Enter>}
       </View>
       <View style={st.numbers}><Stepper field="reps" size={small ? 68 : 92} stacked /><Stepper field="kg" size={small ? 68 : 92} stacked /></View>
       <Undo quiet={<Plates />} />
@@ -51,6 +51,6 @@ export function V1() {
 const st = StyleSheet.create({
   page: { flex: 1, paddingHorizontal: 20, gap: 10 }, startHead: { gap: 4, paddingTop: 12 }, big: { flexDirection: 'row', gap: 44, marginVertical: 8 },
   middle: { flex: 1, minHeight: 100, overflow: 'hidden' }, rest: { flex: 1, padding: 18, justifyContent: 'space-between' }, cueRow: { flex: 1, flexDirection: 'row' }, cue: { flex: 1, padding: 18, justifyContent: 'space-between', gap: 6 },
-  pip: { width: 128, overflow: 'hidden' }, grow: { position: 'absolute', right: 10, top: 10, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: 10, top: 10 },
+  pip: { width: 128, overflow: 'hidden' }, pipWide: { width: 164 }, pipSlim: { width: 92 }, grow: { position: 'absolute', right: 10, top: 10, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: 10, top: 10 },
   numbers: { flexDirection: 'row', gap: 12 }, bar: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 42 }, rod: { width: 26, height: 4, borderRadius: 2 }, end: { width: 8, height: 6, borderRadius: 3 },
 });

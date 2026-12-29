@@ -8,9 +8,9 @@ import { useTheme } from './theme';
 
 const BAR = 44, GAP = 6, GROUP = 26;
 function Chart({ high, onPick, picked }: { high: number; onPick: (item: number, set: number) => void; picked: { item: number; set: number } | null }) {
-  const { s, width, calm } = useApi(), th = useTheme(), roll = useRef<ScrollView | null>(null), top = Math.max(...s.items.map((it) => it.kg ?? 0), s.kg ?? 0, 1), room = high - 62, size = (kg: number | null) => (kg === null ? 0.34 : 0.3 + 0.7 * kg / top) * room;
+  const { s, width, calm } = useApi(), th = useTheme(), roll = useRef<ScrollView | null>(null), top = Math.max(...s.items.map((it) => it.kg ?? 0), s.kg ?? 0, 1), room = high - 68, size = (kg: number | null) => (kg === null ? 0.34 : 0.3 + 0.7 * kg / top) * room;
   const left = s.items.slice(0, s.at).reduce((n, it) => n + it.sets * (BAR + GAP) + GROUP, 0) + (s.set - 1) * (BAR + GAP);
-  useEffect(() => { const id = setTimeout(() => roll.current?.scrollTo({ x: Math.max(0, left - width * 0.34), animated: !calm }), 60); return () => clearTimeout(id); }, [left, width, calm]);
+  useEffect(() => { const id = setTimeout(() => roll.current?.scrollTo({ x: s.phase === 'done' || s.phase === 'saved' ? 0 : Math.max(0, left - width * 0.34), animated: !calm }), 60); return () => clearTimeout(id); }, [left, width, calm, s.phase]);
   return (
     <ScrollView ref={roll} horizontal showsHorizontalScrollIndicator={false} style={{ height: high, flexGrow: 0, marginHorizontal: -20 }} contentContainerStyle={st.chart} testID="lw1-chart">
       {s.items.map((it, i) => (
@@ -20,7 +20,7 @@ function Chart({ high, onPick, picked }: { high: number; onPick: (item: number, 
             return (
               <Tap key={n} testID={`lw1-bar-${i}-${n}`} label={`${it.name}, set ${n}. ${log ? `${log.reps} reps at ${kgText(log.kg)} logged` : `${it.reps} reps at ${kgText(kg)} ${now ? 'now' : 'planned'}`}${last ? `. Last time ${last.reps} at ${kgText(last.kg)}` : ''}`} onPress={() => onPick(i, n)} style={[st.slot, { height: room }]}>
                 <View style={[st.bar, { height: size(kg), backgroundColor: log ? th.accent : now ? th.surface : th.tint, borderColor: now || chosen ? th.accent : 'transparent' }, chosen && log ? { backgroundColor: th.ink } : null]}><T size={17} kind="strong" color={log ? th.onAccent : now ? th.accent : th.soft} center style={s0.tab}>{log ? log.reps : now ? s.reps : it.reps}</T></View>
-                {last ? <View style={[st.last, { bottom: size(last.kg) - 2, backgroundColor: log ? th.surface : th.soft }]} /> : null}
+                {last ? <View style={[st.last, { bottom: size(last.kg) - 2, backgroundColor: log ? '#9dc0d9' : th.soft }]} /> : null}
               </Tap>
             );
           })}</View>
@@ -62,8 +62,8 @@ export function V5() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 20, gap: 10 }, head: { paddingTop: 12, gap: 4 }, mid: { flex: 1, justifyContent: 'center', gap: 10 }, chart: { paddingHorizontal: 20 }, group: { width: undefined, paddingRight: GROUP - GAP }, bars: { flexDirection: 'row', gap: GAP, alignItems: 'flex-end', marginBottom: 6 },
+  page: { flex: 1, paddingHorizontal: 20, gap: 10 }, head: { paddingTop: 12, gap: 4 }, mid: { flex: 1, justifyContent: 'center', gap: 10 }, chart: { paddingHorizontal: 20, paddingTop: 6 }, group: { width: undefined, paddingRight: GROUP - GAP }, bars: { flexDirection: 'row', gap: GAP, alignItems: 'flex-end', marginBottom: 6 },
   slot: { width: BAR, justifyContent: 'flex-end' }, bar: { borderRadius: 16, borderWidth: 2, justifyContent: 'flex-end', paddingBottom: 8 }, last: { position: 'absolute', left: 7, right: 7, height: 4, borderRadius: 2 }, key: { minHeight: 26 }, keyBar: { width: 14, height: 14, borderRadius: 5 }, keyMark: { width: 20, height: 4, borderRadius: 2, marginLeft: 10 },
   panel: { flex: 1, minHeight: 104, overflow: 'hidden' }, now: { flex: 1, flexDirection: 'row' }, words: { flex: 1, padding: 16, gap: 6, justifyContent: 'center' }, pip: { width: 124 }, grow: { position: 'absolute', right: 10, top: 10, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' }, shut: { position: 'absolute', right: 10, top: 10 },
-  rest: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 18 }, steps: { flexDirection: 'row', gap: 14 },
+  rest: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'space-between', alignItems: 'center', padding: 18 }, steps: { flexDirection: 'row', gap: 14 },
 });

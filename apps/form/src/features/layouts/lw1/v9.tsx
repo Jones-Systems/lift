@@ -2,7 +2,7 @@
 // page. When the set is logged the whole screen eases to one calm steel tone for the rest, and back again for the next set.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
-import { CoachButton, Effort, Enter, Finish, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
+import { useLarge, CoachButton, Effort, Enter, Finish, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { kgText, minutesLeft, TITLE, totalSets } from './model';
 import { steel, ThemeContext, useTheme, type Theme } from './theme';
 
@@ -15,7 +15,7 @@ export const slate: Theme = {
 const field: Theme = { ...slate, page: slate.rest, surface: '#d3e1ec', sunken: '#c5d7e4', tint: '#d9e6ef', soft: '#2c4356', line: '#8fabbf' };
 
 export function V9() {
-  const { s, act, top, bottom, height, width, calm } = useApi(), { it, cues, main, resting } = useFlow(), [cue, setCue] = useState(0), small = height < 720, th = resting ? field : slate, tone = useRef(new Animated.Value(resting ? 1 : 0)).current, n = cue % cues.length;
+  const { s, act, top, bottom, height, width, calm } = useApi(), { it, cues, main, resting } = useFlow(), [cue, setCue] = useState(0), large = useLarge(), small = height < 720 || large, th = resting ? field : slate, tone = useRef(new Animated.Value(resting ? 1 : 0)).current, n = cue % cues.length;
   useEffect(() => { if (calm) tone.setValue(resting ? 1 : 0); else Animated.timing(tone, { toValue: resting ? 1 : 0, duration: 520, easing: Easing.inOut(Easing.ease), useNativeDriver: false }).start(); }, [resting, calm, tone]);
   useEffect(() => setCue(s.set - 1), [s.at, s.set]);
   const page = [st.page, { paddingTop: top, paddingBottom: bottom }];
@@ -34,12 +34,12 @@ export function V9() {
         <View style={s0.between}><PauseButton /><View style={s0.row8}><ListButton /><SwapButton /><CoachButton /></View></View>
         <T size={18} kind="strong" color={th.soft} accessibilityRole="header">{resting ? `Next: ${it.name.toLowerCase()}, set ${s.set} of ${it.sets}` : `${it.name}, set ${s.set} of ${it.sets}`}</T>
         <View style={st.top}>
-          {resting ? <Enter key="rest" style={st.rest}><RestClock size={small ? 88 : 128} label="Breathe easy" /><Effort /><View style={s0.row8}><MoreRest /></View></Enter> : (
+          {resting ? <Enter key="rest" style={st.rest}><RestClock size={small ? 88 : 128} label="Breathe easy" />{large ? null : <Effort />}<View style={s0.row8}><MoreRest /></View></Enter> : (
             <Enter key={`${it.id}${n}`} side from={24} style={s0.fill}>
               <Tap label={`Cue ${n + 1} of ${cues.length}: ${cues[n]}. Tap for the next`} testID="lw1-cue" onPress={() => setCue(n + 1)} style={st.cue}><T size={small ? 32 : 44} kind="number" style={{ maxWidth: width - 40 }}>{cues[n]}</T></Tap>
             </Enter>
           )}
-          {resting ? null : <View style={[st.figure, small && st.figureSmall]}><Movement controls="none" auto style={s0.fill} /></View>}
+          {resting || (large && height < 720) ? null : <View style={[st.figure, small && st.figureSmall]}><Movement controls="none" auto style={s0.fill} /></View>}
           {resting ? null : <View style={st.dots}>{cues.map((c, i) => <Tap key={c} label={`Cue ${i + 1}`} on={i === n} onPress={() => setCue(i)} style={st.dotTap}><T size={22} kind="number" color={i === n ? th.accent : th.line}>{i + 1}</T></Tap>)}</View>}
         </View>
         <Sets compact />
@@ -52,5 +52,5 @@ export function V9() {
 }
 const st = StyleSheet.create({
   page: { flex: 1, paddingHorizontal: 20, gap: 10 }, head: { paddingTop: 16, gap: 8 }, names: { gap: 16, paddingVertical: 16 }, top: { flex: 1, minHeight: 190 }, cue: { alignSelf: 'stretch' }, rest: { flex: 1, justifyContent: 'center', gap: 22 },
-  figure: { position: 'absolute', right: -20, bottom: 0, width: '62%', height: '58%' }, figureSmall: { width: '52%', height: '50%' }, dots: { position: 'absolute', left: -8, bottom: 0, flexDirection: 'row' }, dotTap: { alignItems: 'center', justifyContent: 'center' }, steps: { flexDirection: 'row', gap: 14 },
+  figure: { position: 'absolute', right: -20, bottom: 0, width: '80%', height: '66%' }, figureSmall: { width: '52%', height: '50%' }, dots: { position: 'absolute', left: -8, bottom: 0, flexDirection: 'row' }, dotTap: { alignItems: 'center', justifyContent: 'center' }, steps: { flexDirection: 'row', gap: 14 },
 });

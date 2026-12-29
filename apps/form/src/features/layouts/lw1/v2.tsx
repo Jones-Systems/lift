@@ -1,13 +1,13 @@
 // 2. Two lifts take turns. The screen holds two exercises, one above the other. The one being done is open and the other waits
 // as a short row; logging a set hands over to it. Brings: pairing, which shortens the workout by using one lift's rest for the other.
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { CoachButton, Enter, Finish, ListButton, Main, MoreRest, Movement, PauseButton, Quiet, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
+import { useLarge, CoachButton, Enter, Finish, ListButton, Main, MoreRest, Movement, PauseButton, Quiet, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { itemDone, kgText, minutesLeft, partner, setsDone, TITLE, totalSets, type Item } from './model';
 import { useTheme } from './theme';
 
 const plan = (it: Item) => `${it.sets} × ${it.reps} · ${kgText(it.kg, it.each)}`;
 export function V2() {
-  const { s, act, top, bottom, height } = useApi(), th = useTheme(), { cues, main, resting, it } = useFlow(), small = height < 720, page = [st.page, { paddingTop: top, paddingBottom: bottom }];
+  const { s, act, top, bottom, height } = useApi(), th = useTheme(), { cues, main, resting, it } = useFlow(), small = height < 720, large = useLarge(), page = [st.page, { paddingTop: top, paddingBottom: bottom }];
   if (s.phase === 'done' || s.phase === 'saved') return <View style={page}><Finish /></View>;
   if (s.phase === 'start') {
     const letters = [...new Set(s.items.map((x) => x.pair ?? x.id))], groups = s.paired ? letters.map((l) => s.items.filter((x) => (x.pair ?? x.id) === l)) : s.items.map((x) => [x]);
@@ -36,9 +36,9 @@ export function V2() {
         return (
           <View key={i} style={[st.open, { backgroundColor: resting ? th.tint : th.surface, borderRadius: th.radius, boxShadow: th.shadow }]}>
             <View style={st.split}>
-              <Movement style={st.stage} controls="play" />
-              <Enter key={`${x.id}${resting}`} side style={st.words}><T size={small ? 22 : 26} kind="title" accessibilityRole="header">{x.name}</T>
-                {resting ? <><RestClock size={small ? 40 : 52} label="until this set" /><MoreRest fill={th.surface} /></> : (small ? cues.slice(0, 2) : cues).map((c, k) => <T key={c} size={k ? 16 : 18} kind={k ? 'body' : 'strong'} color={k ? th.soft : th.ink}>{c}</T>)}</Enter>
+              {large && small ? null : <Movement style={st.stage} controls="play" />}
+              <Enter key={`${x.id}${resting}`} side style={st.words}><T size={small || large ? 21 : 26} kind="title" accessibilityRole="header">{x.name}</T>
+                {resting ? <><RestClock size={small ? 40 : 52} label="until this set" />{large && small ? null : <MoreRest fill={th.surface} />}</> : (large ? cues.slice(0, 1) : small ? cues.slice(0, 2) : cues).map((c, k) => <T key={c} size={k ? 16 : 18} kind={k ? 'body' : 'strong'} color={k ? th.soft : th.ink}>{c}</T>)}</Enter>
             </View>
             <Sets compact />
           </View>

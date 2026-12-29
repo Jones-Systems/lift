@@ -80,13 +80,13 @@ class Rig {
   };
   private paint(h: Host): void {
     const r = this.renderer, f = this.player.frame, W = this.canvas.clientWidth, H = this.canvas.clientHeight; if (!f.track || W < 2 || H < 2) return;
-    const { top = 0, bottom = 0, look, marks } = h.props, room = Math.max(60, H - top - bottom), middle = top + room / 2, [, pitch, zoom] = moveInfo(f.track.id as MoveId).view;
+    const { top = 0, bottom = 0, near = 1, look, marks } = h.props, room = Math.max(60, H - top - bottom), middle = top + room / 2, [, pitch, zoom] = moveInfo(f.track.id as MoveId).view;
     r.look = dress(look); r.scene = 0; r.disc = [0.5, 0, 0]; r.ground = 1; r.follow(f);
     const timing = TIMINGS[f.track.id];
     if (f.track !== this.timed) { this.timed = f.track; this.levels = timing ? levelsOf(f.track.exercise, timing) : null; }
     const L = this.levels; r.level.fill(-1);
     if (L && marks) this.labels.forEach((l, i) => { const own = L.muscles.indexOf(l.group), row = own < 0 && l.over ? L.muscles.indexOf(l.over) : own; if (row >= 0 && !(timing?.side && l.side !== timing.side)) r.level[i] = readAt(L.level[row], f.t); });
-    const base: Shot = { x: 0, y: 0, w: W, h: room, yaw: this.yaw, pitch, zoom };
+    const base: Shot = { x: 0, y: 0, w: W, h: room, yaw: this.yaw, pitch, zoom: zoom * near };
     r.render(f, [{ ...base, h: H, distance: r.fit(base) * H / room, rise: 0.5 - middle / H }]);
   }
 }

@@ -3,19 +3,19 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { CoachButton, Effort, Enter, Finish, Icon, Line, ListButton, Main, MoreRest, Movement, PauseButton, Round, s0, Sets, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
+import { useLarge, CoachButton, Effort, Enter, Finish, Icon, Line, ListButton, Main, MoreRest, Movement, PauseButton, Round, s0, Sets, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { clock, minutesLeft, TITLE, totalSets } from './model';
 import { useTheme } from './theme';
 
 const CELL = 58;
 /** Five neighbouring numbers. Tap one or slide the row; the chosen number always stands in the middle. */
 function Strip({ field }: { field: 'reps' | 'kg' }) {
-  const { s, act } = useApi(), th = useTheme(), it = s.items[s.at], value = field === 'reps' ? s.reps : s.kg, step = field === 'reps' ? 1 : it.step, floor = field === 'reps' ? 0 : it.bar ? 20 : 0;
+  const { s, act } = useApi(), th = useTheme(), large = useLarge(), it = s.items[s.at], value = field === 'reps' ? s.reps : s.kg, step = field === 'reps' ? 1 : it.step, floor = field === 'reps' ? 0 : it.bar ? 20 : 0;
   const slide = useMemo(() => { let from = 0; return Gesture.Pan().runOnJS(true).activeOffsetX([-10, 10]).failOffsetY([-14, 14]).onBegin(() => { from = 0; }).onUpdate((e) => { const n = Math.round(-e.translationX / CELL); if (n !== from) { act({ type: field, by: n - from }); from = n; } }); }, [act, field]);
   if (value === null) return <View style={[st.strip, st.none]}><T size={20} kind="strong">Bodyweight</T></View>;
   return (
     <GestureDetector gesture={slide}><View style={st.strip} accessibilityRole="adjustable" accessibilityLabel={field === 'reps' ? 'Reps' : 'Weight in kilos'} accessibilityValue={{ text: String(value) }}>
-      {[-2, -1, 0, 1, 2].map((by) => { const n = value + by * step, off = n < floor; return <Tap key={by} label={by === 0 ? `${n} ${field === 'reps' ? 'reps' : 'kilos'}, chosen` : `Change to ${n}`} disabled={off || by === 0} plain onPress={() => act({ type: field, by })} testID={`lw1-${field}-${by}`} style={[st.cell, { opacity: off ? 0 : 1 }, Math.abs(by) === 2 && st.edge]}><T size={by === 0 ? 34 : 19} kind={by === 0 ? 'number' : 'body'} color={by === 0 ? th.ink : th.soft} center numberOfLines={1} style={s0.tab} testID={by === 0 ? `lw1-${field}` : undefined}>{n}</T></Tap>; })}
+      {(large ? [-1, 0, 1] : [-2, -1, 0, 1, 2]).map((by) => { const n = value + by * step, off = n < floor; return <Tap key={by} label={by === 0 ? `${n} ${field === 'reps' ? 'reps' : 'kilos'}, chosen` : `Change to ${n}`} disabled={off || by === 0} plain onPress={() => act({ type: field, by })} testID={`lw1-${field}-${by}`} style={[st.cell, { opacity: off ? 0 : 1 }, Math.abs(by) === 2 && st.edge, large && st.cellLarge]}><T size={by === 0 ? 34 : 19} kind={by === 0 ? 'number' : 'body'} color={by === 0 ? th.ink : th.soft} center numberOfLines={1} style={s0.tab} testID={by === 0 ? `lw1-${field}` : undefined}>{n}</T></Tap>; })}
     </View></GestureDetector>
   );
 }
@@ -61,6 +61,6 @@ export function V7() {
 const st = StyleSheet.create({
   pad: { paddingHorizontal: 20 }, sheet: { borderTopLeftRadius: 34, borderTopRightRadius: 34, marginTop: -28, paddingHorizontal: 20, paddingTop: 16, gap: 8 }, bar: { position: 'absolute', left: 18, right: 18, flexDirection: 'row', justifyContent: 'space-between' }, over: { position: 'absolute', left: 18, right: 68, bottom: 40 },
   glass: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.88)', borderRadius: 24, paddingHorizontal: 18, paddingVertical: 12 }, restGlass: { flexDirection: 'row', alignItems: 'center', gap: 16 }, link: { justifyContent: 'center', paddingHorizontal: 6 }, long: { flexDirection: 'row', gap: 16 },
-  thumb: { flexDirection: 'row', alignItems: 'center', gap: 14 }, left: { flexDirection: 'row-reverse' }, strip: { flexDirection: 'row', height: 48, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }, none: { justifyContent: 'center' }, cell: { width: CELL, minWidth: 0, justifyContent: 'center', flexShrink: 1 }, edge: { opacity: 0.7 },
+  thumb: { flexDirection: 'row', alignItems: 'center', gap: 14 }, left: { flexDirection: 'row-reverse' }, strip: { flexDirection: 'row', height: 48, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }, none: { justifyContent: 'center' }, cellLarge: { width: 82 }, cell: { width: CELL, minWidth: 0, justifyContent: 'center', flexShrink: 1 }, edge: { opacity: 0.7 },
   go: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' }, goBox: { alignItems: 'center', gap: 8 },
 });

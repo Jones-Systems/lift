@@ -1,4 +1,7 @@
 // The ten clinical workout layouts: the shared workout rules, and that every version starts only when asked, logs, and undoes.
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { describe, expect, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Lw1App, VERSIONS } from '../../src/features/layouts/lw1';
 import { launch, minutesLeft, plates, readSet, reduce, totalSets, type State } from '../../src/features/layouts/lw1/model';

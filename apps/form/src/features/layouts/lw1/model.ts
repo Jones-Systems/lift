@@ -52,7 +52,7 @@ const WORK = 45;
 export const secondsLeft = (s: State) => s.items.reduce((n, it, i) => n + (it.skipped ? 0 : Math.max(0, it.sets - setsDone(s, i)) * (WORK + it.rest * (s.paired ? 0.7 : 1))), 0);
 export const minutesLeft = (s: State) => Math.round(secondsLeft(s) / 60);
 export const kgText = (kg: number | null, each?: boolean) => (kg === null ? 'bodyweight' : `${kg} kg${each ? ' each' : ''}`);
-export const target = (it: Item) => `${it.reps} × ${kgText(it.kg, it.each)}`;
+export const target = (it: Item) => (it.kg === null ? `${it.reps} reps, bodyweight` : `${it.reps} × ${kgText(it.kg, it.each)}`);
 export const elapsed = (s: State, now: number) => (s.startedAt ? Math.max(0, Math.floor(((s.pausedAt ?? now) - s.startedAt) / 1000)) : 0);
 export const restLeft = (s: State, now: number) => (s.phase === 'rest' ? Math.max(0, Math.ceil(s.restFor - ((s.pausedAt ?? now) - s.restFrom) / 1000)) : 0);
 export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -96,7 +96,7 @@ export function reduce(s: State, a: Action): State {
     case 'values': return { ...s, reps: Math.min(50, Math.max(0, a.reps)), kg: s.kg === null || a.kg == null ? s.kg : Math.min(300, Math.max(0, a.kg)) };
     case 'log': {
       if (s.phase !== 'set' || logOf(s, s.at, s.set)) return s;
-      const logged = { ...s, log: [...s.log, { item: s.at, set: s.set, reps: s.reps, kg: s.kg }] }, next = after(logged), note = `${s.reps} × ${kgText(s.kg, it.each)} logged`;
+      const logged = { ...s, log: [...s.log, { item: s.at, set: s.set, reps: s.reps, kg: s.kg }] }, next = after(logged), note = s.kg === null ? `${s.reps} reps logged` : `${s.reps} × ${kgText(s.kg, it.each)} logged`;
       return change(s, next ? { ...aim(logged, next.at, next.set), phase: 'rest', restFrom: a.now, restFor: s.paired && next.at !== s.at ? 45 : it.rest } : { ...logged, phase: 'done' }, note);
     }
     case 'go': return s.phase === 'rest' ? { ...s, phase: 'set', note: null, before: null } : s;

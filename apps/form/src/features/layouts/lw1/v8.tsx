@@ -2,7 +2,7 @@
 // standing beside the numbers for as long as the set lasts. Buttons are long capsules pressed into the page.
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { CoachButton, Effort, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
+import { useLarge, CoachButton, Effort, Enter, Finish, Line, ListButton, Main, MoreRest, Movement, PauseButton, RestClock, s0, Sets, Stepper, SwapButton, T, Tap, Undo, useApi, useFlow } from './kit';
 import { minutesLeft, target, TITLE, totalSets } from './model';
 import { steel, useTheme, type Theme } from './theme';
 import { Plates } from './v1';
@@ -15,7 +15,7 @@ export const porcelain: Theme = {
 };
 
 export function V8() {
-  const { s, act, top, bottom, height } = useApi(), th = useTheme(), { it, cues, main, resting } = useFlow(), [cue, setCue] = useState(0), small = height < 720, page = [st.page, { paddingTop: top, paddingBottom: bottom }], n = cue % cues.length;
+  const { s, act, top, bottom, height } = useApi(), th = useTheme(), { it, cues, main, resting } = useFlow(), [cue, setCue] = useState(0), tight = useLarge(), small = height < 720 || tight, page = [st.page, { paddingTop: top, paddingBottom: bottom }], n = cue % cues.length;
   if (s.phase === 'done' || s.phase === 'saved') return <View style={page}><Finish /></View>;
   if (s.phase === 'start') return (
     <View style={page}>
@@ -27,12 +27,12 @@ export function V8() {
   return (
     <View style={page}>
       <View style={s0.between}><PauseButton fill={th.sunken} /><View style={s0.row8}><ListButton fill={th.sunken} /><SwapButton fill={th.sunken} /><CoachButton fill={th.sunken} /></View></View>
-      <View><T size={30} kind="title" accessibilityRole="header">{it.name}</T><T size={16} color={th.soft} style={s0.tab}>{`Set ${s.set} of ${it.sets} · ${target(it)}`}</T></View>
+      <View><T size={30} kind="title" accessibilityRole="header">{it.name}</T>{tight && height < 720 ? null : <T size={16} color={th.soft} style={s0.tab}>{`Set ${s.set} of ${it.sets} · ${target(it)}`}</T>}</View>
       <View style={st.body}>
         <Movement controls="foot" marks={false} style={st.half} bottom={small ? 44 : 50} />
-        <View style={st.numbers}><Stepper field="reps" size={small ? 76 : 104} stacked /><Stepper field="kg" size={small ? 64 : 84} stacked /></View>
+        <View style={st.numbers}><Stepper field="reps" size={tight && height < 720 ? 46 : small ? 60 : 88} stacked /><Stepper field="kg" size={tight && height < 720 ? 46 : small ? 52 : 76} stacked /></View>
       </View>
-      <View style={[st.words, small && st.wordsSmall, { backgroundColor: th.surface, borderRadius: th.radius, boxShadow: th.shadow }]}>
+      <View style={[st.words, small && st.wordsSmall, tight && (height < 720 ? st.wordsShort : st.wordsLarge), { backgroundColor: th.surface, borderRadius: th.radius, boxShadow: th.shadow }]}>
         {resting ? <Enter key="rest" style={st.rest}><RestClock size={small ? 40 : 52} /><MoreRest /></Enter>
           : <Tap label={`Cue ${n + 1}: ${cues[n]}. Tap for the next`} onPress={() => setCue(n + 1)} testID="lw1-cue" style={st.cue}><T size={small ? 19 : 22} kind="title" style={s0.fill}>{cues[n]}</T><View style={s0.row4}>{cues.map((c, i) => <View key={c} style={[st.dot, { backgroundColor: i === n ? th.accent : th.line }]} />)}</View></Tap>}
       </View>
@@ -43,6 +43,6 @@ export function V8() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 22, gap: 10 }, hero: { height: 300 }, heroSmall: { height: 210 }, half: { flex: 1, alignSelf: 'stretch', marginLeft: -14 }, body: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 200 }, numbers: { width: 158, justifyContent: 'space-evenly', gap: 8 },
-  fixed: { height: 76, justifyContent: 'center' }, words: { height: 92 }, wordsSmall: { height: 78 }, rest: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, paddingVertical: 8 }, cue: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 22, paddingVertical: 12 }, dot: { width: 8, height: 8, borderRadius: 4 },
+  page: { flex: 1, paddingHorizontal: 22, gap: 10 }, hero: { height: 300 }, heroSmall: { height: 210 }, half: { flex: 1, alignSelf: 'stretch', marginLeft: -14 }, body: { flex: 1, flexDirection: 'row', gap: 6, minHeight: 200 }, numbers: { width: 158, justifyContent: 'space-evenly', gap: 2 },
+  fixed: { height: 76, justifyContent: 'center' }, words: { height: 92 }, wordsSmall: { height: 78 }, wordsShort: { height: 108 }, wordsLarge: { height: 128 }, rest: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 22, paddingVertical: 8 }, cue: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 22, paddingVertical: 12 }, dot: { width: 8, height: 8, borderRadius: 4 },
 });

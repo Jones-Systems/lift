@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { cuesOf, moveInfo, musclesOf } from '../../../variants/d/moves';
+import figureHeader from '../../../../assets/figure/figure.json';
 import { Icon, type IconName } from '../../shared/icons';
 import { Body } from './Body';
 import type { BodyHandle } from './bodyProps';
@@ -78,7 +79,7 @@ export function Stepper({ field, size = 34, style, stacked }: { field: 'reps' | 
   const button = (by: 1 | -1) => <Round icon={by < 0 ? 'minus' : 'plus'} size={48} disabled={none || off} fill={capsule ? 'transparent' : th.sunken} color={th.accent} label={`${by < 0 ? 'Less' : 'More'} ${field === 'reps' ? 'reps' : 'weight'}`} testID={`lw1-${field}-${by < 0 ? 'less' : 'more'}`} onPress={() => act({ type: field, by })} />;
   const middle = none ? <T size={16} kind="strong" center>Bodyweight</T> : <><T size={size} kind="number" center testID={`lw1-${field}`}>{digits(value)}</T><T size={16} color={th.soft} center>{unit}</T></>;
   const box = capsule && { backgroundColor: th.sunken, borderRadius: 40 };
-  if (stacked) return <View style={[s0.stack, style]} accessible={false}><View style={s0.stackNumber} accessibilityLiveRegion="polite">{middle}</View><View style={[s0.stackButtons, box]}>{button(-1)}{button(1)}</View></View>;
+  if (stacked) return <View style={[s0.stack, style]} accessible={false}><View style={[s0.stackNumber, none && { height: Math.round(size * 1.02) + 21, justifyContent: 'center' }]} accessibilityLiveRegion="polite">{middle}</View><View style={[s0.stackButtons, box]}>{button(-1)}{button(1)}</View></View>;
   return <View style={[s0.stepper, box, style]}>{button(-1)}<View style={s0.stepMiddle} accessibilityLiveRegion="polite">{middle}</View>{button(1)}</View>;
 }
 
@@ -94,19 +95,20 @@ export function Undo({ style, quiet }: { style?: StyleProp<ViewStyle>; /** Said 
 }
 
 /** Sets of one exercise, side by side. A logged set can be tapped to correct it. */
-export function Sets({ item, style, onPick, picked, compact }: { item?: number; style?: StyleProp<ViewStyle>; onPick?: (set: number) => void; picked?: number | null; compact?: boolean }) {
-  const { s } = useApi(), th = useTheme(), i = item ?? s.at, it = s.items[i], large = useLarge();
+export function Sets({ item, style, onPick, picked, compact, tight }: { item?: number; style?: StyleProp<ViewStyle>; onPick?: (set: number) => void; picked?: number | null; compact?: boolean; /** Leaves out the word reps where there is no room for it. */ tight?: boolean }) {
+  const { s, width } = useApi(), th = useTheme(), i = item ?? s.at, it = s.items[i], large = useLarge(), roll = useRef<ScrollView | null>(null), at = i === s.at ? s.set : 1;
+  useEffect(() => { const id = setTimeout(() => roll.current?.scrollTo({ x: Math.max(0, (at - 1) * 128 - 64), animated: false }), 0); return () => clearTimeout(id); }, [at, large]);
   const row = Array.from({ length: it.sets }, (_, k) => {
-    const n = k + 1, log = logOf(s, i, n), now = i === s.at && n === s.set && s.phase !== 'done', words = log ? `${log.reps}${log.kg === null ? '' : ` × ${log.kg}`}` : now ? `${it.reps} reps` : `${it.reps}`;
+    const n = k + 1, log = logOf(s, i, n), now = i === s.at && n === s.set && s.phase !== 'done', words = log ? `${log.reps}${log.kg === null ? '' : ` × ${log.kg}`}` : now && !tight ? `${it.reps} reps` : `${it.reps}`;
     return (
       <Tap key={n} label={`Set ${n}. ${log ? `${log.reps} reps logged` : now ? 'Now' : `${it.reps} reps planned`}`} disabled={!log || !onPick} plain onPress={() => onPick?.(n)} testID={`lw1-set-${n}`} on={now}
         style={[s0.set, large && s0.setLarge, compact && s0.setCompact, { backgroundColor: log ? th.tint : now ? th.surface : 'transparent', borderColor: picked === n || now ? th.accent : log ? th.tint : th.line }]}>
-        <View style={s0.row4}>{log && !compact ? <Icon name="check" size={16} color={th.accent} /> : null}<T size={16} numberOfLines={1} kind={now || log ? 'strong' : 'body'} color={log || now ? th.ink : th.soft} style={s0.tab}>{compact ? words : `Set ${n}`}</T></View>
+        <View style={s0.row4}>{log && !compact && width >= 390 ? <Icon name="check" size={16} color={th.accent} /> : null}<T size={16} numberOfLines={1} kind={now || log ? 'strong' : 'body'} color={log || now ? th.ink : th.soft} style={s0.tab}>{compact ? words : `Set ${n}`}</T></View>
         {compact ? null : <T size={16} color={th.soft} style={s0.tab} numberOfLines={1}>{words}</T>}
       </Tap>
     );
   });
-  return large ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={s0.sets}>{row}</ScrollView> : <View style={[s0.sets, style]}>{row}</View>;
+  return large ? <ScrollView ref={roll} horizontal showsHorizontalScrollIndicator={false} style={[s0.setsRoll, style]} contentContainerStyle={s0.sets}>{row}</ScrollView> : <View style={[s0.sets, style]}>{row}</View>;
 }
 /** Corrects a set that is already logged, right where it is. */
 export function EditSet({ item, set, onClose }: { item: number; set: number; onClose: () => void }) {
@@ -119,7 +121,7 @@ export function EditSet({ item, set, onClose }: { item: number; set: number; onC
 
 const describe = (it: Item) => `3D figure doing a ${it.name.toLowerCase()}. Working: ${musclesOf(it.id).main.join(', ')}.`;
 /** The movement. It shows two reps, then holds still until someone asks for it again. */
-export function Movement({ item, style, controls = 'side', marks = true, top, bottom, auto = true, children }: { item?: Item; style?: StyleProp<ViewStyle>; controls?: 'side' | 'foot' | 'play' | 'none'; marks?: boolean; top?: number; bottom?: number; auto?: boolean; children?: ReactNode }) {
+export function Movement({ item, style, controls = 'side', marks = true, top, bottom, near, auto = true, children }: { item?: Item; style?: StyleProp<ViewStyle>; controls?: 'side' | 'foot' | 'play' | 'none'; marks?: boolean; top?: number; bottom?: number; near?: number; auto?: boolean; children?: ReactNode }) {
   const { s, calm } = useApi(), th = useTheme(), it = item ?? s.items[s.at], [playing, setPlaying] = useState(auto && !calm && !s.pausedAt), [live, setLive] = useState(false), handle = useRef<BodyHandle | null>(null);
   const stopped = useCallback(() => setPlaying(false), []), onLive = useCallback((v: boolean) => setLive(v), []);
   useEffect(() => { setPlaying(auto && !calm); }, [it.id, auto, calm]);
@@ -127,7 +129,7 @@ export function Movement({ item, style, controls = 'side', marks = true, top, bo
   const glass = 'rgba(255,255,255,0.86)';
   return (
     <View style={[{ overflow: 'hidden', backgroundColor: th.look.sky[1] }, style]}>
-      <Body move={it.id} look={th.look} playing={playing && !s.pausedAt} marks={marks} top={top} bottom={bottom} label={describe(it)} onStopped={stopped} onLive={onLive} handle={handle} />
+      <Body move={it.id} look={th.look} playing={playing && !s.pausedAt} marks={marks} top={top} bottom={bottom} near={near} label={describe(it)} onStopped={stopped} onLive={onLive} handle={handle} />
       {live && controls !== 'none' ? (
         <View pointerEvents="box-none" style={[controls === 'foot' ? s0.moveFoot : s0.moveSide, { bottom: 10 + (bottom ?? 0) }]}>
           <Round icon={playing ? 'pause' : 'play'} label={playing ? 'Hold the figure still' : 'Show the movement'} fill={glass} size={44} testID="lw1-play" onPress={() => setPlaying(!playing)} />
@@ -172,7 +174,7 @@ export function Finish({ children }: { children?: ReactNode }) {
   const { s, act, now } = useApi(), th = useTheme(), { main } = useFlow(), saved = s.phase === 'saved', mins = Math.max(1, Math.round(elapsed(s, now) / 60));
   return (
     <View style={s0.finish} testID={saved ? 'lw1-saved' : 'lw1-done'}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s0.finishIn}>
+      <ScrollView showsVerticalScrollIndicator={false} style={s0.finishRoll} contentContainerStyle={s0.finishIn}>
         <Enter><T size={32} kind="title" accessibilityRole="header">{saved ? 'Saved' : `${TITLE}, done`}</T><T size={17} color={th.soft}>{saved ? 'Next time starts from these numbers.' : 'Check the numbers, then save.'}</T></Enter>
         <View style={s0.stats}>{[[String(s.log.length), s.log.length === 1 ? 'set' : 'sets'], [String(mins), 'min'], [Math.round(volume(s)).toLocaleString('en-US'), 'kg lifted']].map(([n, u]) => <View key={u}><T size={36} kind="number">{n}</T><T size={16} color={th.soft}>{u}</T></View>)}</View>
         {children ?? <View style={[s0.card, { backgroundColor: th.surface, borderRadius: th.radius, boxShadow: th.shadow }]}>{s.items.map((it, i) => {
@@ -205,7 +207,7 @@ export function CoachPanel({ close }: { close: () => void }) {
 function SwapPanel({ close }: { close: () => void }) {
   const { act } = useApi(), th = useTheme(), { it } = useFlow();
   return <View style={s0.gap}><T size={17} color={th.soft}>{`Instead of ${it.name.toLowerCase()}, for the sets that are left.`}</T>{swapsFor(it).map((w) => (
-    <Tap key={w.id} label={`Swap for ${w.name}`} testID={`lw1-to-${w.id}`} onPress={() => { act({ type: 'swap', to: w.id }); close(); }} style={[s0.option, { backgroundColor: th.sunken }]}><View style={s0.fill}><T size={18} kind="strong">{w.name}</T><T size={16} color={th.soft}>{w.why}</T></View><T size={16} kind="strong" color={th.accent}>{`${w.reps} × ${w.kg === null ? 'bodyweight' : `${w.kg} kg`}`}</T></Tap>))}
+    <Tap key={w.id} label={`Swap for ${w.name}`} testID={`lw1-to-${w.id}`} onPress={() => { act({ type: 'swap', to: w.id }); close(); }} style={[s0.option, { backgroundColor: th.sunken }]}><View style={s0.fill}><T size={18} kind="strong">{w.name}</T><T size={16} color={th.soft}>{w.why}</T></View><T size={16} kind="strong" color={th.accent}>{`${w.reps} × ${kgText(w.kg, w.each)}`}</T></Tap>))}
     <Quiet label="Skip it today" icon="skip-forward" onPress={() => { act({ type: 'skip', now: Date.now() }); close(); }} testID="lw1-skip" fill="transparent" /></View>;
 }
 function ListPanel({ close }: { close: () => void }) {
@@ -215,8 +217,10 @@ function ListPanel({ close }: { close: () => void }) {
 function PausePanel({ close }: { close: () => void }) {
   const { act, open } = useApi(), th = useTheme(), { time, minutes, done, total } = useFlow();
   return <View style={s0.gap}><T size={17} color={th.soft}>{`${time} in, ${done} of ${total} sets done, about ${minutes} min to go. Every clock is stopped.`}</T><Main label="Carry on" icon="play" testID="lw1-resume" onPress={close} />
-    <View style={s0.wrap}><Quiet label="Lighter" icon="trending-down" onPress={() => { act({ type: 'lighter' }); close(); }} testID="lw1-lighter" /><Quiet label="Swap" icon="repeat" onPress={() => open('swap')} /><Quiet label="Workout" icon="list" onPress={() => open('list')} /><Quiet label="Finish here" icon="flag" testID="lw1-finish" onPress={() => { act({ type: 'finish' }); close(); }} /></View></View>;
+    <View style={s0.wrap}><Quiet label="Lighter" icon="trending-down" onPress={() => { act({ type: 'lighter' }); close(); }} testID="lw1-lighter" /><Quiet label="Swap" icon="repeat" onPress={() => open('swap')} /><Quiet label="Workout" icon="list" onPress={() => open('list')} /><Quiet label="Finish here" icon="flag" testID="lw1-finish" onPress={() => { act({ type: 'finish' }); close(); }} /></View><T size={16} color={th.soft}>{CREDIT}</T></View>;
 }
+/** The licence of the body asks for this wherever it is shown. */
+const CREDIT = `3D body: ${figureHeader.attribution}`;
 const NAMES = { list: 'The workout', swap: 'Swap', coach: 'Coach', pause: 'Paused' } as const;
 export function Panels({ panel }: { panel: Exclude<Panel, null> }) {
   const { open, act, bottom, height, calm } = useApi(), th = useTheme(), v = useRef(new Animated.Value(calm ? 1 : 0)).current;
@@ -244,12 +248,12 @@ export const s0 = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepMiddle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 52 },
   stack: { flex: 1, gap: 8 }, stackNumber: { alignItems: 'center' }, stackButtons: { flexDirection: 'row', justifyContent: 'center', gap: 14 },
   undo: { minHeight: 44, justifyContent: 'center' }, undoIn: { flexDirection: 'row', alignItems: 'center', gap: 8 }, undoTap: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, marginLeft: 'auto' },
-  sets: { flexDirection: 'row', gap: 8 }, set: { flex: 1, minHeight: 60, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 7, justifyContent: 'center' }, setLarge: { flex: 0, minWidth: 120 }, setCompact: { minHeight: 44, borderRadius: 22, alignItems: 'center', paddingHorizontal: 6 },
+  setsRoll: { flexGrow: 0, flexShrink: 0 }, sets: { flexDirection: 'row', gap: 8 }, set: { flex: 1, minHeight: 60, borderRadius: 18, borderWidth: 1.5, paddingHorizontal: 10, paddingVertical: 7, justifyContent: 'center' }, setLarge: { flex: 0, minWidth: 120 }, setCompact: { minHeight: 44, borderRadius: 22, alignItems: 'center', paddingHorizontal: 2 },
   edit: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 26, paddingLeft: 16, paddingRight: 6, paddingVertical: 6 },
   moveSide: { position: 'absolute', right: 10, gap: 8 }, moveFoot: { position: 'absolute', left: 10, flexDirection: 'row', gap: 8 },
   effort: { gap: 8 }, effortPick: { minWidth: 48, paddingHorizontal: 12 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 7 }, mark: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  finish: { flex: 1, gap: 10 }, finishIn: { gap: 22, paddingTop: 12, paddingBottom: 8 }, stats: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }, card: { paddingHorizontal: 20, paddingVertical: 10 }, result: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  finish: { flex: 1, gap: 10 }, finishRoll: { flex: 1, marginHorizontal: -20 }, finishIn: { gap: 22, paddingTop: 12, paddingBottom: 30, paddingHorizontal: 20 }, stats: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }, card: { paddingHorizontal: 20, paddingVertical: 10 }, result: { minHeight: 48, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 6 },
   option: { minHeight: 68, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   box: { flexDirection: 'row', alignItems: 'center', borderRadius: 29, paddingLeft: 18, paddingRight: 6, minHeight: 58 }, input: { flex: 1, minWidth: 0, minHeight: 46, outlineWidth: 0 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 22, paddingTop: 16 }, sheetHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },

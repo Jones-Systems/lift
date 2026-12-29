@@ -14,7 +14,7 @@ export function V6() {
   const page = [st.page, { paddingTop: top, paddingBottom: bottom }];
   if (s.phase === 'saved') return <View style={page}><Finish /></View>;
   const say = (said: string, reply?: string) => act({ type: 'say', text: said, reply });
-  const log = (reps: number, kg: number | null, said: string) => { act({ type: 'values', reps, kg }); say(said, `Got it: ${reps} × ${kgText(s.kg === null ? null : kg ?? s.kg, it.each)}.`); act({ type: 'log', now: Date.now() }); setTopic(''); };
+  const log = (reps: number, kg: number | null, said: string) => { act({ type: 'values', reps, kg }); say(said, s.kg === null ? `Got it: ${reps} reps.` : `Got it: ${reps} × ${kgText(kg ?? s.kg, it.each)}.`); act({ type: 'log', now: Date.now() }); setTopic(''); };
   const send = () => {
     const words = text.trim(); if (!words) return; setText(''); const set = readSet(words);
     if (set && s.phase === 'set') { log(set.reps, set.kg ?? s.kg, words); return; }
@@ -30,13 +30,13 @@ export function V6() {
   return (
     <View style={page}>
       <View style={s0.between}>{s.phase === 'start' ? <T size={26} kind="title" accessibilityRole="header" style={st.coachHead}>Coach</T> : <PauseButton />}{s.phase === 'start' ? null : <><T size={16} color={th.soft} style={s0.tab}>{`${s.log.length} of ${totalSets(s)} sets`}</T><View style={s0.row8}><ListButton /><SwapButton /></View></>}</View>
-      <ScrollView ref={roll} style={s0.fill} contentContainerStyle={st.talk} onContentSizeChange={down} showsVerticalScrollIndicator={false} testID="lw1-talk">
+      <ScrollView ref={roll} style={[s0.fill, st.talkBox]} contentContainerStyle={st.talk} onContentSizeChange={down} showsVerticalScrollIndicator={false} testID="lw1-talk">
         {s.chat.length === 0 && s.log.length ? <View style={[st.you, { backgroundColor: th.tint }]}><T size={17}>{`${s.log[s.log.length - 1].reps}${s.log[s.log.length - 1].kg === null ? ' reps' : ` at ${s.log[s.log.length - 1].kg} kg`}`}</T></View> : null}
         {s.chat.slice(-8).map((c, i) => (c.who === 'you' ? <View key={`${s.chat.length}${i}`} style={[st.you, { backgroundColor: th.tint }]}><T size={17}>{c.text}</T></View> : <T key={`${s.chat.length}${i}`} size={17} color={th.soft} style={st.coach}>{c.text}</T>))}
         <Enter key={`${s.phase}${s.at}${s.set}`} style={[st.card, { backgroundColor: th.surface, borderRadius: th.radius, boxShadow: th.shadow }]}>
           {s.phase === 'start' ? <><T size={30} kind="title">{TITLE}</T><T size={17} style={s0.tab}>{`${totalSets(s)} sets, about ${minutesLeft(s)} minutes. Here’s the plan.`}</T><View style={st.plan}>{s.items.map((x) => <View key={x.id} style={s0.between}><T size={17} kind="strong" style={s0.shrink}>{x.name}</T><T size={16} color={th.soft} style={s0.tab}>{`${x.sets} × ${x.reps} · ${kgText(x.kg, x.each)}`}</T></View>)}</View><T size={17} color={th.soft}>Ready to start?</T></>
             : s.phase === 'done' ? <><T size={26} kind="title">That’s the workout</T><T size={17}>{`${s.log.length} sets are in. Shall I save it?`}</T></>
-            : resting ? <><T size={small ? 52 : 68} kind="number" testID="lw1-rest">{left ? clock(left) : 'Ready'}</T><T size={17} color={th.soft}>{`Then ${it.name.toLowerCase()}, set ${s.set} of ${it.sets}: ${s.reps} × ${kgText(s.kg, it.each)}.`}</T></>
+            : resting ? <><T size={small ? 52 : 68} kind="number" testID="lw1-rest">{left ? clock(left) : 'Ready'}</T><T size={17} color={th.soft}>{`Then ${it.name.toLowerCase()}, set ${s.set} of ${it.sets}: ${s.kg === null ? `${s.reps} reps` : `${s.reps} × ${kgText(s.kg, it.each)}`}.`}</T></>
             : <><T size={17} color={th.soft}>{`${it.name}, set ${s.set} of ${it.sets}`}</T><T size={small ? 34 : 44} kind="number">{s.kg === null ? `${s.reps} reps` : `${s.reps} × ${s.kg} kg`}</T><T size={20} kind="strong">{`${cues[(s.set - 1) % cues.length]}.`}</T>
               {show ? <Enter><Movement style={st.stage} /></Enter> : <Quiet label="Show me" icon="play" onPress={() => { setShow(true); setTimeout(down, 60); }} testID="lw1-grow" style={st.show} />}</>}
         </Enter>
@@ -49,6 +49,6 @@ export function V6() {
   );
 }
 const st = StyleSheet.create({
-  page: { flex: 1, paddingHorizontal: 18, gap: 8 }, coachHead: { minHeight: 46, paddingTop: 12 }, talk: { flexGrow: 1, justifyContent: 'flex-end', gap: 12, paddingVertical: 8 }, you: { alignSelf: 'flex-end', maxWidth: '82%', borderRadius: 22, borderBottomRightRadius: 8, paddingHorizontal: 16, paddingVertical: 11 }, coach: { maxWidth: '86%', paddingHorizontal: 4 },
+  page: { flex: 1, paddingHorizontal: 18, gap: 8 }, coachHead: { minHeight: 46, paddingTop: 12 }, talk: { flexGrow: 1, justifyContent: 'flex-end', gap: 12, paddingTop: 8, paddingBottom: 18, paddingHorizontal: 18 }, talkBox: { marginHorizontal: -18, marginBottom: -12 }, you: { alignSelf: 'flex-end', maxWidth: '82%', borderRadius: 22, borderBottomRightRadius: 8, paddingHorizontal: 16, paddingVertical: 11 }, coach: { maxWidth: '86%', paddingHorizontal: 4 },
   card: { padding: 20, gap: 10, borderBottomLeftRadius: 8 }, plan: { gap: 10, paddingVertical: 4 }, stage: { height: 220, borderRadius: 20 }, show: { alignSelf: 'flex-start' }, picks: { flexGrow: 0, marginHorizontal: -18 }, picksIn: { gap: 8, paddingHorizontal: 18 }, input: { marginLeft: 10 },
 });
