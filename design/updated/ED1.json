@@ -1,0 +1,76 @@
+{
+  "code": "ED1",
+  "new": true,
+  "title": "Swap this exercise",
+  "state": "ready",
+  "summary": "From the exercise, one tap says why it won't work today, the same person shows each replacement, and one more tap swaps it for today or from now on.",
+  "changes": [
+    "Tap Swap, then The rack is taken: up to three replacements appear at once, and tapping one shows its movement and what changes.",
+    "The screen turns deep green while you are only trying a movement, and pale again once it is in your workout.",
+    "Orange on the body marks the muscles both exercises work.",
+    "Just today and From now on are both one tap, with Undo where the change happened. You can still change your mind about how long.",
+    "Log a set first, then swap: that set stays as it was, and only the sets left change."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "The exercise",
+      "path": "?gallery=1&page=flow-ed1&chrome=0"
+    },
+    {
+      "title": "Why swap it",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=why"
+    },
+    {
+      "title": "Replacements when the rack is taken",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=choose"
+    },
+    {
+      "title": "Replacements for a sore knee",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=sore"
+    },
+    {
+      "title": "Only dumbbells",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=dumbbells"
+    },
+    {
+      "title": "Don't like it",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=dislike"
+    },
+    {
+      "title": "Only one close match",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=one-match"
+    },
+    {
+      "title": "Nothing close fits",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=none"
+    },
+    {
+      "title": "Swapped for today",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=swapped"
+    },
+    {
+      "title": "Swapped from now on",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=always"
+    },
+    {
+      "title": "Swapped after one set",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=midway"
+    },
+    {
+      "title": "Skipped today",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=skipped"
+    },
+    {
+      "title": "The whole workout",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=list"
+    },
+    {
+      "title": "Workout done",
+      "path": "?gallery=1&page=flow-ed1&chrome=0&state=finished"
+    }
+  ]
+}
