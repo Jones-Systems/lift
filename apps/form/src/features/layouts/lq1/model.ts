@@ -120,7 +120,8 @@ const turnTo = (s: Core, id: MoveId): Core => {
 };
 const firstOpen = (s: Core): MoveId | null => s.slots.find((x) => !isDone(s, x.id))?.id ?? null;
 function core(s: State): Core { const { undo: _, ...rest } = s; return rest; }
-const changed = (s: State, next: Core, say: string, where: Where): State => ({ ...next, undo: { say, where, before: core(s) } });
+/** Undo goes back to the page, never to the open sheet the change was made in. */
+const changed = (s: State, next: Core, say: string, where: Where): State => ({ ...next, undo: { say, where, before: { ...core(s), panel: null } } });
 
 export function reduce(s: State, a: Action): State {
   switch (a.type) {

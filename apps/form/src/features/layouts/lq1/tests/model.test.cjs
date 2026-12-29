@@ -40,7 +40,8 @@ test('a cue that did not hold comes again in other words, one that did makes roo
 });
 
 test('changing the plan before starting starts from its first exercise, and undo brings the old plan back', () => {
-  const s = run(START, { type: 'plan', plan: 'upper' });
+  const s = run(START, { type: 'panel', panel: 'change' }, { type: 'plan', plan: 'upper' });
+  assert.equal(run(s, 'undo').panel, null);
   assert.equal(s.at, 'bench-press');
   assert.equal(s.draft.load, moveOf('bench-press').load);
   assert.ok(minutesOf(s.slots) < minutesOf(START.slots));
