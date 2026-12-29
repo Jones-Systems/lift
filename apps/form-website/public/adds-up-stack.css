@@ -1,6 +1,7 @@
 /* UP1, Stack it: a warm quiet floor, green pieces, one amber first piece. */
 .au-stack{--au-ground:#ece3d0;--au-text:#193d38;--st-stage:0px;overflow-x:clip}
 .st-lay{position:relative}
+.au-stack .au-header{width:min(100% - 2.5rem,40rem)}
 .st-top{width:min(100% - 2.5rem,40rem);margin-inline:auto;padding-bottom:.2rem}
 .st-top h1{font-size:clamp(2rem,1.25rem + 2.9vw,3.6rem)}
 .st-stage{z-index:2;padding-bottom:.9rem}
@@ -64,7 +65,7 @@
 @media (max-width:26rem){.st-tabs button{min-height:4.9rem}}
 @media (max-width:22rem){.st-ask p{grid-template-columns:1fr}.st-tabs button{min-height:6.1rem}}
 @media (max-width:17rem){.st-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.st-tabs button{min-height:3.9rem}.st-ask .au-step,.st-one .au-step{grid-template-columns:3.25rem 3.25rem;justify-content:space-between}.au-stack .au-step output{grid-area:1/1/2/3;text-align:left}}
-@media (min-width:44rem) and (max-width:59.99rem){.au-stack .au-header{width:min(100% - 2.5rem,40rem)}.st-ask p{grid-template-columns:8rem 22rem}}
+@media (min-width:44rem) and (max-width:59.99rem){.st-ask p{grid-template-columns:8rem 22rem}}
 @media (scripting:none){.st-ask .au-step,.st-one .au-step{display:block}.st-tabs [aria-pressed=true]{background:none;color:inherit}.st-tabs button{cursor:default}.ph-act{display:none!important}.st-back{display:none}}
 
 @media (min-width:60rem),(min-width:44rem) and (max-height:32rem){

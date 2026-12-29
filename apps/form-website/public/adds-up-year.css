@@ -4,22 +4,24 @@
 .au-year .au-header{height:3.75rem;padding-block:.5rem 0;box-sizing:border-box}
 .au-year button{-webkit-tap-highlight-color:transparent}
 
-/* The light. Four whole-screen tones lie over winter, and only their opacity changes with the date. */
+/* The light. Spring, summer, autumn and a second winter lie over winter; only their opacity changes with the date. */
 .yr-light{position:fixed;inset:0;height:100lvh;z-index:-1;background:radial-gradient(130% 95% at 88% 0,#1a5360,#0e3540 72%)}
-.yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity}
+.yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity;transition:opacity .65s cubic-bezier(.4,0,.4,1)}
 .yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#1c6240,#0f432c 78%)}
-.yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#6d5300,#5a4200 82%)}
+.yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#74480f,#553409 82%)}
 .yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#81391a,#571f10 78%)}
-.yr-light i:nth-child(4){background:radial-gradient(130% 100% at 16% 0,#552b3c,#321d2b 78%)}
-.yr-light i:nth-child(5){background:radial-gradient(130% 95% at 10% 0,#1c4c60,#112e3d 72%)}
+.yr-light i:nth-child(4){background:radial-gradient(130% 95% at 10% 0,#1c4c60,#112e3d 72%)}
 
 /* The scene is one screen tall plus the heading. It holds still once the heading has gone by. */
-.yr{--head:8.2rem;--tall:max(100vh,38rem);--gone:calc(100vh - var(--tall) - var(--head))}
+.yr{--head:9.6rem;--tall:max(100vh,38rem);--gone:calc(100vh - var(--tall) - var(--head))}
 @supports (height:100svh){.yr{--tall:max(100svh,38rem);--gone:calc(100svh - var(--tall) - var(--head))}}
 .yr-scene{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;height:calc(var(--tall) + var(--head));padding-bottom:.6rem}
 .yr-open{height:var(--head);padding-top:.35rem;overflow:clip}
 .yr-open h1{font-size:2.25rem;line-height:1.05;max-width:10em}
-.yr-open p{margin-top:.55rem;font-size:1rem;line-height:1.3;text-wrap:balance}
+.yr-open p{margin-top:.15rem;font-size:1rem;line-height:1.3;text-wrap:balance}
+.yr-open h1+p{margin-top:.55rem}
+.yr-live span{white-space:nowrap}
+.yr-fill{display:none}
 
 /* The plan, said as a sentence. */
 .yr-plan{padding-top:.5rem}
@@ -35,32 +37,38 @@
 .yr-undo .au-change{min-height:0;font-size:1rem}
 .yr-undo .au-undo{position:absolute;right:0;bottom:-.1rem;border-color:#fcfbf7b3;padding:0 1rem 0 .75rem}
 .yr-undo .au-undo:not([hidden]){animation:yr-in .3s var(--ease)}
+/* While a week's own panel offers Undo, this one steps back; with nothing left to undo its words are only spoken. */
+.has-panel-undo .yr-undo .au-undo{visibility:hidden}
+.yr:not(.has-change) .yr-undo [data-change]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:71.99rem){.has-change .yr-rest{display:none}}
 
 /* The year. */
-.yr-page{position:relative;display:grid;min-height:0;margin-top:.35rem;--foot:4.8px;--w:clamp(3.4px,.95vw,7px)}
+.yr-page{position:relative;display:grid;min-height:0;margin-top:.85rem;--foot:4.8px;--w:clamp(3.4px,.95vw,7px)}
 .yr-lines{display:grid;grid-template-columns:2.4rem minmax(0,1fr) minmax(4.6rem,auto);grid-template-rows:repeat(12,minmax(0,1fr));min-height:0}
+/* What the figures at the line ends are, just above the first of them. */
+.yr-key{position:absolute;right:0;bottom:calc(100% - 100%/12 + var(--foot) + var(--key,1.15em));font-size:1rem;line-height:1;white-space:nowrap;color:var(--soft)}
 .yr-line{display:grid;grid-template-columns:2.5rem minmax(0,1fr) 5.1rem;min-height:0}
 @supports (grid-template-columns:subgrid){.yr .yr-line{grid-column:1/-1;grid-template-columns:subgrid}}
 .yr-line>button,.yr-total{align-self:stretch;display:flex;align-items:flex-end;padding:0;line-height:1;font-size:1rem;margin-bottom:calc(var(--foot) - .17em);color:var(--soft);transition:color .5s}
 .yr-total i{font-style:normal;white-space:pre}
+.yr-month:focus-visible{outline:none}
+.yr-month:focus-visible span{outline:3px solid var(--au-focus);outline-offset:4px;border-radius:6px}
 .yr-line>button{border:0;background:none;text-align:left}
 .yr-total{justify-content:flex-end;padding-left:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .yr-line.is-done>*,.yr-line.is-now>button{color:var(--paper)}
 .yr-line.is-done .yr-total{font-weight:600}
 .yr-long{display:none}
-.yr-days{position:relative;cursor:pointer;min-height:0}
+.yr-days{position:relative;cursor:pointer;min-height:0;-webkit-tap-highlight-color:transparent}
 .yr-days svg,.yr-app svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .yr-days path,.yr-app path{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-width:var(--w)}
-.yr-days .p-ahead{stroke:#fcfbf72e}
+.yr-days .p-ahead{stroke:#fcfbf773}
 .yr-days .p-warm-1{stroke:#b3904f}
 .yr-days .p-warm-2{stroke:#d3b077}
 .yr-days .p-warm-3{stroke:#eecf98}
 .yr-days .p-done{stroke:var(--glow)}
-.yr-days .p-dots{stroke:#fcfbf759;stroke-width:2px}
-.yr-days .p-passed{stroke:#fcfbf7c7;stroke-width:2.2px}
+.yr-days .p-dots{stroke:#fcfbf740;stroke-width:1.5px}
+.yr-days .p-passed{stroke:#fcfbf766;stroke-width:1.6px}
 .yr-days .p-mark{stroke:var(--glow);stroke-width:3px}
-.yr-offs b,.app-offs b{font-weight:400}
 .yr-offs span,.app-offs span{position:absolute;bottom:calc(var(--foot,.55rem) - .17em);transform:translateX(-50%);font-size:1rem;line-height:1;white-space:nowrap;animation:yr-in .35s var(--ease)}
 @keyframes yr-in{from{opacity:0}}
 
@@ -97,7 +105,9 @@
 .yr-close>:not(h2){max-width:33rem}
 .yr-close h2{font-size:clamp(2rem,1.4rem + 2.2vw,3.1rem)}
 .yr-hand{display:grid;font-size:1.25rem;line-height:1.6;margin-top:.6rem;color:var(--glow);font-variant-numeric:tabular-nums}
-.yr-visits:empty{display:none}
+.yr-compare,.yr-missed{display:grid;gap:1rem}
+.yr-compare[hidden]{display:none}
+.yr-missed,.yr-phone{scroll-margin-top:1.5rem}
 .yr-close h3{margin-top:1.9rem;font-size:1.5rem}
 .yr-close .au-fact>p:first-child{font-size:1.125rem}
 .yr-phone h2{font-size:clamp(1.6rem,1.3rem + 1vw,2.1rem)}
@@ -111,25 +121,28 @@
 .app-head p{display:flex;flex-wrap:wrap;gap:0 .6rem;margin-top:.2rem}
 .app-head strong{font-weight:600}
 .app-big{--w:5px;position:relative;height:6.6rem;margin-top:.2rem}
-.yr-app .p-ahead{stroke:#193d3830}
+.yr-app .p-ahead{stroke:#193d3866}
 .yr-app .p-done{stroke:var(--green)}
-.yr-app .p-dots{stroke:#193d3859;stroke-width:2px}
-.yr-app .p-passed{stroke:#193d38b3;stroke-width:2.2px}
+.yr-app .p-dots{stroke:#193d3840;stroke-width:1.5px}
+.yr-app .p-passed{stroke:#193d3866;stroke-width:1.6px}
 .app-ends,.app-year{display:flex;justify-content:space-between;align-items:baseline}
 .app-ends{color:var(--soft)}
 .app-year{margin-top:1.35rem}
 .app-year h3{font-size:1.25rem}
+.app-year>*{white-space:nowrap}
 .app-lines{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(6,auto);grid-auto-flow:column;gap:.1rem .5rem;margin:.4rem -.55rem 0}
 .app-lines button{position:relative;display:flex;justify-content:space-between;align-items:flex-start;width:100%;height:3.45rem;padding:.4rem .55rem;border:0;border-radius:.95rem;background:none;line-height:1;transition:background-color .2s}
 .app-lines button[aria-pressed=true]{background:#ddf3f5}
 .app-name{font-weight:600}
 .app-lines svg{inset:auto .55rem .3rem!important;width:calc(100% - 1.1rem)!important;height:1.55rem!important}
 .app-lines .p-dots,.app-lines .p-passed{stroke-width:1.2px}
+@media (max-width:22.4rem){.app-lines{column-gap:0;margin-inline:-.85rem}.app-lines button{padding-inline:.5rem .45rem}.app-own{letter-spacing:-.03em}}
 
 /* Tall phones and tablets. */
 @media (min-width:40rem) and (max-width:71.99rem){
   .au-year{--rail:3rem}
-  .yr{--head:6.6rem}
+  .yr{--head:8.2rem}
+  .yr-key{--key:1.4em}
   .yr-open h1{max-width:none;font-size:2.9rem}
   .yr-open p{font-size:1.125rem}
   .yr-say{grid-template-columns:auto auto;justify-content:start;column-gap:1.4rem;font-size:1.25rem}
@@ -153,29 +166,24 @@
   .yr-say{row-gap:0}
   .yr-result strong{font-size:1.8rem}
   .yr-sum{line-height:1.3}
-  .yr-move{padding-top:0}
+  .yr-move{padding-top:.4rem}
 }
+@media (min-width:24.21rem){.d-tiny{display:none}}
 @media (max-width:24.2rem){
-  .yr{--head:9.4rem}
+  .yr{--head:10.2rem}
+  .yr-taller,.yr-a-week,.d-wide{display:none}
   .yr-say{font-size:1rem;column-gap:.1rem}
-  .yr-say .au-step output{min-width:7.95rem}
-  .off-wide{display:none}
+  .yr-say .au-step output{min-width:8.3rem;font-size:1.0625rem}
 }
-@media (min-width:24.21rem){.off-tiny{display:none}}
-/* With six or more days a week in use, the gap on a phone only holds the shorter word. */
-.is-dense .yr-offs span{margin-left:.15rem}
-@media (max-width:26rem){.is-dense .yr-offs .off-wide{display:none}.is-dense .yr-offs .off-tiny{display:inline}}
-@media (min-width:22.41rem){.yr-tiny{display:none}}
 @media (max-width:22.4rem){
   .yr-wide{display:none}
-
   .yr-say{font-size:1rem;column-gap:.1rem}
   .yr-say .au-step{gap:0}
-  .yr-say .au-step output{min-width:7.1rem;font-size:1rem}
+  .yr-say .au-step output{min-width:8rem;font-size:1rem}
+  .yr-page{margin-top:1.3rem;--key:1.55em}
   .yr-lines{grid-template-columns:2.1rem minmax(0,1fr) minmax(3.6rem,auto)}
   .yr-line{grid-template-columns:2.1rem minmax(0,1fr) 4.6rem}
   .yr-total{padding-left:.5rem}
-  .yr-offs span{letter-spacing:-.04em}
   .yr-total i{display:none}
   .yr-result strong{font-size:1.75rem}
   .yr-undo .au-change{letter-spacing:-.02em}
@@ -186,6 +194,44 @@
   .yr-move .yr-quiet{font-size:1rem}
   .yr-move{grid-template-columns:minmax(0,1fr) auto 9.2rem;column-gap:.6rem}
 }
+/* A phone held sideways, or a laptop zoomed in: the plan and the date stand beside the year. */
+@media (min-width:40rem) and (max-width:71.99rem) and (max-height:34rem){
+  .au-year{--rail:1.5rem}
+  .yr{--head:7.4rem;--tall:max(100vh,19.5rem)}
+  .yr-scene{grid-template-columns:20rem minmax(0,1fr);grid-template-rows:var(--head) auto minmax(0,1fr);column-gap:1.6rem;padding-bottom:.5rem}
+  .yr-open{grid-column:1/-1}
+  .yr-open h1{font-size:2.25rem}
+  .yr-open p{font-size:1rem}
+  .yr-plan{grid-row:2;padding-top:.5rem}
+  .yr-say{display:grid;grid-template-columns:minmax(0,1fr) auto;justify-content:normal;gap:.15rem .4rem;font-size:1rem}
+  .yr-say>span:nth-of-type(3){margin-left:0}
+  .yr-say .au-step output{min-width:8.2rem;font-size:1.0625rem}
+  .yr-a-week{display:none}
+  .yr-sum{padding-top:.2rem}
+  .yr-result strong{font-size:1.9rem}
+  .yr-undo .au-undo{left:auto;right:0}
+  .yr-page{grid-column:2;grid-row:2/4;margin-top:.6rem}
+  .yr-key{--key:1.15em}
+  .yr-lines{grid-template-columns:2.4rem minmax(0,1fr) minmax(4.6rem,auto)}
+  .yr-line{grid-template-columns:2.4rem minmax(0,1fr) 5.1rem}
+  .yr-line>button,.yr-total,.yr-offs span{font-size:1rem}
+  .yr-total{padding-left:.6rem}
+  .yr-long{display:none}.yr-short{display:inline}
+  .yr-move{grid-row:3;align-self:end;grid-template-columns:minmax(0,1fr) auto 9.4rem;padding-top:0;column-gap:.6rem}
+  .yr-when{font-size:1rem}
+  .yr-when [data-date]{font-size:1.25rem}
+  .yr-move .yr-quiet{font-size:1rem;min-height:2.75rem}
+  .yr-slider{height:2.75rem}
+  .d-wide{display:none}.d-tiny{display:inline}
+}
+@media (min-width:40rem) and (max-width:46.99rem) and (max-height:34rem){
+  .au-year{--rail:1rem}
+  .yr-scene{grid-template-columns:19.2rem minmax(0,1fr);column-gap:1rem}
+  .yr-say .au-step output{min-width:7.6rem;font-size:1rem}
+  .yr-lines{grid-template-columns:2.2rem minmax(0,1fr) minmax(4.6rem,auto)}
+  .yr-offs span{letter-spacing:-.04em}
+}
+@supports (height:100svh){@media (min-width:40rem) and (max-width:71.99rem) and (max-height:34rem){.yr{--tall:max(100svh,19.5rem)}}}
 /* Wide screens: the plan stands beside the year, and the whole year is there from the start. */
 @media (min-width:72rem){
   .au-year{--rail:4rem}
@@ -194,13 +240,16 @@
   .yr-scene{grid-template-columns:minmax(20rem,26.5rem) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:clamp(3rem,6vw,6.5rem);padding-block:1.6rem 1.8rem}
   .yr-open{height:auto;padding-top:clamp(3.4rem,9vh,6rem);overflow:visible}
   .yr-open p{font-size:1.0625rem}
+  .yr-key{font-size:1.0625rem;--key:1.35em}
+  .yr-days .p-dots{stroke-width:1.9px}
+  .yr-days .p-passed{stroke-width:2px}
   .yr-open h1{font-size:clamp(2.5rem,1.2rem + 2.1vw,3.2rem)}
   .yr-plan{padding-top:clamp(.7rem,2.9vh,2.2rem)}
   .yr-say{font-size:1.25rem;gap:.5rem .6rem}
   .yr-say .au-step output{min-width:9.9rem;font-size:1.25rem}
   .yr-sum{padding-top:clamp(.7rem,2.4vh,1.8rem);font-size:1.125rem;line-height:1.5}
   .yr-result{font:500 1.6rem/1.2 Bricolage,sans-serif;letter-spacing:-.01em;margin-bottom:.5rem}
-  .yr-result strong{display:block;font-size:clamp(3.2rem,9.6vh,5.6rem);line-height:.98;letter-spacing:-.04em;margin-left:-.03em}
+  .yr-result strong{display:block;font-size:clamp(3.2rem,9.2vh,5.6rem);line-height:.98;letter-spacing:-.04em;margin-left:-.03em}
   .yr-undo .au-change{min-height:3rem;margin-top:.35rem;font-size:1.125rem}
   .yr-undo .au-undo{position:static}
   .yr-page{grid-column:2;grid-row:1/-1;margin:0;--foot:7.6px}
@@ -215,17 +264,32 @@
   .yr-end{column-gap:4rem;grid-template-columns:minmax(0,46rem) 23rem;justify-content:space-between;align-items:start;padding-block:8rem 3rem}
 }
 
+@media (min-width:72rem) and (max-height:48rem){
+  .yr-open{padding-top:2.9rem}
+  .yr-plan{padding-top:.5rem}
+  .yr-say{row-gap:.2rem}
+  .yr-sum{line-height:1.4}
+  .yr-result{margin-bottom:.2rem}
+  .yr-undo .au-change{margin-top:.1rem}
+}
+/* If the script never arrives, controls that cannot work leave after six seconds; the live page brings them back. */
+@media (scripting:enabled){
+  .yr:not(.is-live) :is(.au-step button,.yr-slider,.yr-quiet,.yr-live){animation:yr-gone .01s linear 6s forwards!important}
+  .yr:not(.is-live) :is(.yr-days,.yr-month,.app-lines button){cursor:default}
+  @keyframes yr-gone{from,to{visibility:hidden}}
+}
 /* With the script, scrolling writes the year. */
 @media (prefers-reduced-motion:no-preference){
   .yr.is-live .yr-track{height:calc(var(--tall) + 330vh)}
   .yr.is-live .yr-scene{position:sticky;top:var(--gone)}
+  .yr.is-live .yr-fill{display:inline}
 }
 @media (prefers-reduced-motion:no-preference) and (scripting:enabled){
   .yr:not(.is-live) .yr-days .p-done{animation:yr-wait 2.5s step-end}
   @keyframes yr-wait{from{opacity:0}}
 }
 @media (scripting:none){
-  .yr-say .au-step button,.yr-slider,.yr-move .yr-quiet,.yr-phone>p{display:none}
+  .yr-say .au-step button,.yr-slider,.yr-move .yr-quiet,.yr-live{display:none}
   .yr-phone h2{margin-bottom:1.8rem}
   .yr-say{grid-template-columns:auto minmax(0,1fr)}
   .yr-say .au-step output{min-width:0;text-align:left}

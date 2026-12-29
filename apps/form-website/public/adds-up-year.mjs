@@ -7,7 +7,7 @@ import {bindControls, reducedMotion} from './adds-up-controls.mjs';
  * One stroke is one session, and its height is the minutes, counted from zero.
  */
 export const EXAMPLE = {often: 2, minutes: 30, away: [10, 31]};
-const REASONS = {10: 'Unwell', 31: 'Away'};
+const REASONS = {10: 'Sick', 31: 'Away'};
 /** "August 6 to 12", or "Jul 30 to Aug 5" when a week crosses into the next month. */
 export function weekName(week, brief = false) {
   const a = dateOf(week * 7), b = dateOf(week * 7 + 6), name = month => brief || a.month !== b.month ? MONTHS[month].slice(0, 3) : MONTHS[month];
@@ -28,10 +28,13 @@ const placeOf = day => {
   return date - .5 + GAP * Math.floor((firstDayOf(month) % 7 + date - 1) / 7);
 };
 const PLACES = Array.from({length: LAST}, (_, day) => placeOf(day));
+/* How many pixels taller the shortest strokes are drawn. */
+const SHORT = 4.5;
 const near = value => Math.round(value * 100) / 100;
 
-/** One line's paths. `tall(day, slot)` is the minutes to draw; `lit(day)` how much of it is done, 0 to 1. */
-export function linePaths(month, {tall, lit, open, heat = () => 1, half = 3, split = .25}) {
+/** One line's paths. `tall(day, slot)` is the minutes to draw; `lit(day)` how much of it is done, 0 to 1.
+ *  `lift` raises sessions under 25 minutes a little, less the longer they are, so a short one is never mistaken for a rest day. */
+export function linePaths(month, {tall, lit, open, heat = () => 1, half = 3, split = .25, lift = 0}) {
   const first = firstDayOf(month);
   let ahead = '', done = '', dots = '', passed = '';
   const warm = ['', '', ''], least = Math.min(half, 2.4);
@@ -39,8 +42,9 @@ export function linePaths(month, {tall, lit, open, heat = () => 1, half = 3, spl
     const x = PLACES[day], part = lit(day);
     if (!open(day) && tall(day, 0) < least) { const dot = `M${near(x)} ${BASE - 1.5}h.01`; if (part > .5) passed += dot; else dots += dot; }
     for (const slot of [0, 1]) {
-      const height = tall(day, slot);
-      if (height < least) continue;
+      const real = tall(day, slot);
+      if (real < least) continue;
+      const height = real + lift * Math.min(1, real / 5) * Math.max(0, 1 - real / 25);
       const at = near(x + (slot ? split : -split)), foot = BASE - Math.min(half, height / 2);
       if (part < .995) ahead += `M${at} ${near(foot)}V${near(Math.min(foot - .01, BASE - height + half))}`;
       if (part <= .02) continue;
@@ -64,10 +68,10 @@ export function offLabels(month, away) {
   return away.flatMap(week => {
     const inside = [0, 1, 2, 3, 4, 5, 6].map(add => week * 7 + add).filter(day => dateOf(day).month === month);
     if (inside.length < 4) return [];
-    return [{week, text: REASONS[week] ?? 'Off', tiny: week === 10 ? 'Sick' : '', x: near(((PLACES[inside[0]] + PLACES[inside.at(-1)]) / 2 - .4) / SPAN * 100)}];
+    return [{week, text: REASONS[week] ?? 'Off', x: near(((PLACES[inside[0]] + PLACES[inside.at(-1)]) / 2 - .5) / SPAN * 100)}];
   });
 }
-export const offHtml = (month, away) => offLabels(month, away).map(({text, tiny, x}) => `<span style="left:${x}%">${tiny ? `<b class="off-wide">${text}</b><b class="off-tiny">${tiny}</b>` : text}</span>`).join('');
+export const offHtml = (month, away) => offLabels(month, away).map(({text, x}) => `<span style="left:${x}%">${text}</span>`).join('');
 
 /** "4 h" or "4 h 20 m": short enough for the end of a line on a phone. */
 export function lineTotal(minutes) {
@@ -95,16 +99,18 @@ export function wordsFor(state) {
   return {
     result: hoursText(year.minutes - (year.minutes > 60 ? year.minutes % 60 : 0)),
     resultRest: `${year.minutes > 60 && year.minutes % 60 ? `${hoursText(year.minutes % 60)} ` : ''}a year`,
-    sum: `${often}<span class="yr-wide"> a week</span> × ${year.kept} weeks × ${minutes} minutes`,
+    sum: `${often}<span class="yr-a-week"> a week</span> × ${year.kept} weeks × ${minutes} minutes`,
     rest: missed ? `${capital(weeksOff(missed))}. With none: ${hoursText(full.minutes)}.` : `${sessionsText(year.sessions)}, with no weeks off.`,
     end: `${capital(oftenText(often))} for ${minutes}\u00a0minutes comes to ${hoursText(year.minutes).replace(/ (?=hour|minute)/g, '\u00a0')} in a year.`,
     endSessions: sum.sessions, endHours: sum.year,
     endRest: missed
       ? `Missed weeks are normal, and the total keeps growing after them. This year already leaves out ${small[missed] ?? missed} ${missed === 1 ? 'week' : 'weeks'}. All 52 weeks would be ${hoursText(full.minutes)}.`
       : `Missed weeks are normal, and the total keeps growing after them. With two weeks off this year would still be ${hoursText(total({often, minutes, missed: 2}).minutes)}.`,
-    visits: visits > 1 ? `Your year is about the same time as ${count(visits)} one-hour appointments. This compares time only, not care.` : '',
+    visits: visits > 1 && visits <= 100 ? `Your year is about the same time as ${count(visits)} one-hour appointments. This compares time only, not care.` : '',
   };
 }
+/** "September 24", or "Sep 24" where there is little room. */
+export const dateHtml = day => { const {month, date} = dateOf(day), name = MONTHS[month]; return `<span class="d-wide">${name}</span><span class="d-tiny">${name.slice(0, 3)}</span> ${date}`; };
 /** The year in words, month by month, for anyone who cannot see the lines. */
 export function monthWords(state, days = yearDays(state)) {
   return MONTHS.map((name, month) => {
@@ -122,15 +128,14 @@ export function appMonth(state, month, days = yearDays(state)) {
     total: hoursText((ahead ? planned : sessions) * state.minutes),
     note: `${sessionsText(ahead ? planned : sessions)}${ahead ? ' planned' : now ? ' so far' : ''}`};
 }
-export function appPaths(state, month, {half, year = yearOf(state)}) {
-  return linePaths(month, {...year, half, lit: day => day < APP_DAY ? 1 : 0});
+export function appPaths(state, month, {half, lift = 0, year = yearOf(state)}) {
+  return linePaths(month, {...year, half, lift, lit: day => day < APP_DAY ? 1 : 0});
 }
 
 /* ---- In the browser ---- */
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 const ease = t => 1 - (1 - t) ** 3;
-const smooth = (value, from, to) => { const t = clamp((value - from) / (to - from), 0, 1); return t * t * (3 - 2 * t); };
 
 function start(root) {
   const $ = selector => root.querySelector(selector), $$ = selector => [...root.querySelectorAll(selector)];
@@ -149,21 +154,22 @@ function start(root) {
   const goal = (day, slot) => year.tall(day, slot);
   for (let day = 0; day < LAST; day++) for (const slot of [0, 1]) now[day * 2 + slot] = goal(day, slot);
 
-  let target = still ? LAST : FIRST, shown = target, position = 0, fill = 1, half = 3, frame = 0, before = 0;
+  let target = still ? LAST : FIRST, shown = target, position = 0, fill = 1, half = 3, frame = 0, before = 0, lift = 0;
   let changed = false, open = null, arrived = false, hovered = null;
 
   const measure = () => {
     const box = lines[0].svg.getBoundingClientRect();
     if (!box.width) return;
     const day = box.width / SPAN, minute = box.height / TALL, twice = store.state.often === 14;
-    const wide = Math.min(twice ? clamp(day * .27, 2, 5) : clamp(day * .36, 3.4, 6.5), Math.max(2, store.state.minutes * minute));
+    const wide = Math.min(twice ? clamp(day * .27, 2, 5) : clamp(day * .36, 3.4, 6.5), Math.max(3.4, store.state.minutes * minute));
     half = wide / 2 / minute;
+    lift = SHORT / minute;
     page.style.setProperty('--foot', `${near((TALL - BASE) * minute)}px`);
     page.style.setProperty('--w', `${near(wide)}px`);
     fill = Math.max(1, track.getBoundingClientRect().bottom + scrollY - innerHeight * 1.45);
   };
   const paintLine = month => {
-    const at = lines[month], d = linePaths(month, {tall: (day, slot) => now[day * 2 + slot], lit: day => lit[day], heat: day => heat[day], open: year.open, half, split});
+    const at = lines[month], d = linePaths(month, {tall: (day, slot) => now[day * 2 + slot], lit: day => lit[day], heat: day => heat[day], open: year.open, half, lift, split});
     at.warm.forEach((path, step) => path.setAttribute('d', d.warm[step]));
     for (const name of ['ahead', 'done', 'dots', 'passed']) at[name].setAttribute('d', d[name]);
   };
@@ -174,11 +180,11 @@ function start(root) {
     const pos = Math.floor(shown + .02);
     if (pos === position) return;
     position = pos;
-    dateText.textContent = dateOf(pos - 1).text;
-    soFar.innerHTML = soFarText(runningAt(year.days, pos)) + (pos === FIRST && !still ? '<span class="yr-long">. Scroll to go on.</span>' : '');
+    dateText.innerHTML = dateHtml(pos - 1);
+    soFar.innerHTML = soFarText(runningAt(year.days, pos));
     lines.forEach(({line}, month) => { line.classList.toggle('is-done', pos >= monthEnd(month)); line.classList.toggle('is-now', pos > firstDayOf(month) && pos < monthEnd(month)); });
     whole.textContent = pos >= LAST ? 'Back to January' : 'Show the whole year';
-    slider.setAttribute('aria-valuetext', `${dateText.textContent}, ${hoursText(runningAt(year.days, pos))} so far`);
+    slider.setAttribute('aria-valuetext', `${dateOf(pos - 1).text}, ${hoursText(runningAt(year.days, pos))} so far`);
     paintWeekButton();
   };
   const currentWeek = () => Math.min(WEEKS - 1, Math.floor((position - 1) / 7));
@@ -191,7 +197,8 @@ function start(root) {
   };
   const paintLight = () => {
     if (still) return;
-    [[45, 100], [138, 186], [238, 284], [290, 322], [326, 356]].forEach(([from, to], season) => { lights[season].style.opacity = smooth(shown, from, to); });
+    /* Each season starts with its month and fades in by the clock, so a page at rest never shows a color between two others. */
+    [2, 5, 8, 11].forEach((month, season) => { lights[season].style.opacity = shown > firstDayOf(month) ? 1 : 0; });
   };
 
   let moving = false;
@@ -207,6 +214,7 @@ function start(root) {
     before = time;
     let busy = false;
     const dirty = new Set();
+    if (still && shown !== target) shown = target;
     if (shown !== target) {
       shown += (target - shown) * (1 - Math.exp(-passed / 85));
       if (Math.abs(target - shown) < .03) shown = target; else busy = true;
@@ -286,17 +294,18 @@ function start(root) {
   };
   const openWeek = (week, month) => {
     open = week; arrived = false; changed = false;
+    root.classList.remove('has-panel-undo');
     markWeek(week); fillPanel();
     panel.hidden = false;
     const home = page.getBoundingClientRect(), line = lines[month].svg.getBoundingClientRect(), box = panel.getBoundingClientRect();
     const middle = line.left - home.left + PLACES[Math.min(LAST - 1, week * 7 + 3)] / SPAN * line.width;
     panel.style.left = `${clamp(middle - box.width / 2, 0, home.width - box.width)}px`;
     /* Later months open the panel above their line, held by its foot so the line itself stays in view. */
-    const above = month > 6;
+    const above = month > 6 || line.bottom + 8 + box.height > Math.max(home.bottom, innerHeight);
     panel.style.top = above ? 'auto' : `${line.bottom - home.top + 8}px`;
     panel.style.bottom = above ? `${home.bottom - line.top + 6}px` : 'auto';
   };
-  function closeWeek() { if (open === null) return; const inside = panel.contains(document.activeElement); open = null; panel.hidden = true; markWeek(null); if (inside) slider.focus({preventScroll: true}); }
+  function closeWeek() { if (open === null) return; const inside = panel.contains(document.activeElement); open = null; changed = false; panel.hidden = true; root.classList.remove('has-panel-undo'); markWeek(null); if (inside) slider.focus({preventScroll: true}); }
   const toggleWeek = week => {
     const {away} = store.state;
     store.set({away: away.includes(week) ? away.filter(item => item !== week) : [...away, week].sort((a, b) => a - b)});
@@ -346,10 +355,10 @@ function start(root) {
     app.querySelector('[data-app-note]').textContent = note;
     app.querySelector('[data-app-last]').textContent = `${title.slice(0, 3)} ${days}`;
     app.querySelector('[data-app-first]').textContent = `${title.slice(0, 3)} 1`;
-    app.querySelector('[data-app-year]').textContent = `${hoursText(runningAt(year.days, APP_DAY))} so far`;
+    app.querySelector('[data-app-year]').textContent = soFarText(runningAt(year.days, APP_DAY)).replace(/<[^>]+>/g, '');
     const draw = (svg, month, pxDay, pxMinute, most) => {
       const twice = store.state.often === 14, wide = Math.min(clamp(pxDay * (twice ? .33 : .5), 1.2, most), Math.max(1.2, store.state.minutes * pxMinute));
-      const d = appPaths(store.state, month, {half: wide / 2 / pxMinute, year});
+      const d = appPaths(store.state, month, {half: wide / 2 / pxMinute, lift: Math.min(SHORT, most) / pxMinute, year});
       svg.style.setProperty('--w', `${near(wide)}px`);
       for (const name of ['ahead', 'done', 'dots', 'passed']) svg.querySelector(`.p-${name}`).setAttribute('d', d[name]);
     };
@@ -367,13 +376,17 @@ function start(root) {
   app.addEventListener('click', event => {
     const button = event.target.closest('[data-app-month]');
     if (!button) return;
+    /* Only a tap here is spoken from here; a change of plan is already spoken beside the total. */
+    const head = app.querySelector('.app-head');
+    head.setAttribute('aria-live', 'polite');
     picked = Number(button.dataset.appMonth); paintApp();
+    setTimeout(() => head.removeAttribute('aria-live'), 1500);
   });
 
   const paintWords = () => {
-    root.classList.toggle('is-dense', store.state.often > 5);
     const words = wordsFor(store.state);
     for (const place of $$('[data-out]')) place.innerHTML = words[place.dataset.out];
+    $('.yr-compare').hidden = !words.visits;
     lines.forEach((at, month) => {
       const sum = runningAt(year.days, monthEnd(month));
       at.total.innerHTML = totalHtml(sum);
@@ -398,7 +411,8 @@ function start(root) {
     change = performance.now();
     /* A new plan runs down the page like a line being read; a single week simply changes. */
     wave = state.away.length === was.away.length ? .75 : 0;
-    root.classList.add('has-change');
+    root.classList.toggle('has-change', store.canUndo);
+    root.classList.toggle('has-panel-undo', changed);
     measure(); paintWords(); paintWeekButton(); paintApp();
     if (open !== null) fillPanel();
     wake();
@@ -415,6 +429,9 @@ function start(root) {
   shown = target;
   for (let day = 0; day < LAST; day++) lit[day] = still && day < LAST ? 1 : 0;
   paintLight(); paintWords(); settle(); tellPosition();
+  /* The page has just grown taller, so an address that names a part below is followed again. */
+  const part = /^#[\w-]+$/.test(location.hash) && document.getElementById(location.hash.slice(1));
+  if (part && root.contains(part)) part.scrollIntoView();
   addEventListener('scroll', () => { readScroll(); wake(); }, {passive: true});
   new ResizeObserver(settle).observe(page);
   addEventListener('resize', settle);
