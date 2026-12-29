@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { behind, last, lunges, Name, other, swap, TODAY, type Pair, type Side } from './model';
-import { Btn, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, useLook, useStage } from './kit';
+import { Btn, Enter, Go, Page, Press, Row, s, Stepper, Sudden, T, useLook, useRoomy, useStage } from './kit';
 import { Figure } from './Figure';
 
 const SETS = 3, WEIGHT = '15 lb in each hand', slower = behind(lunges)?.side ?? 'left', lastBest = Math.min(last(lunges).left ?? 9, last(lunges).right ?? 9) - 1;
@@ -11,10 +11,10 @@ type Undo = { sets: Pair[]; half: number | null; first: Side; out: Side | null }
 const list = (n: readonly number[]) => (n.length < 2 ? n.join('') : `${n.slice(0, -1).join(', ')} and ${last(n)}`);
 
 export function V1({ state }: { state: string }) {
-  const [at, setAt] = useState<'today' | 'set' | 'finish' | 'later'>(state === 'later' ? 'later' : state === 'finish' ? 'finish' : state === 'set' || state === 'right' ? 'set' : 'today');
-  const [usual, setUsual] = useState<Side>(slower), [first, setFirst] = useState<Side>(slower), [out, setOut] = useState<Side | null>(null), [sets, setSets] = useState<Pair[]>(state === 'finish' ? [{ left: 9, right: 9 }, { left: 9, right: 9 }, { left: 8, right: 8 }] : []);
+  const [at, setAt] = useState<'today' | 'set' | 'finish' | 'later'>(state === 'later' ? 'later' : state === 'finish' ? 'finish' : ['set', 'right', 'out'].includes(state) ? 'set' : 'today');
+  const [usual, setUsual] = useState<Side>(slower), [first, setFirst] = useState<Side>(state === 'out' ? other(slower) : slower), [out, setOut] = useState<Side | null>(state === 'out' ? slower : null), [sets, setSets] = useState<Pair[]>(state === 'finish' ? [{ left: 9, right: 9 }, { left: 9, right: 9 }, { left: 8, right: 8 }] : []);
   const [half, setHalf] = useState<number | null>(state === 'right' ? 9 : null), [reps, setReps] = useState(lastBest), [why, setWhy] = useState(state === 'why'), [done, setDone] = useState(false), [always, setAlways] = useState(false);
-  const [undo, setUndo] = useState<Undo | null>(null), [note, setNote] = useState(''), look = useLook(), { short } = useStage();
+  const [undo, setUndo] = useState<Undo | null>(null), [note, setNote] = useState(''), look = useLook(), { short } = useStage(), roomy = useRoomy();
   const side = half === null ? first : other(first);
   const keep = () => setUndo({ sets, half, first, out });
   const finishSet = (pair: Pair, words: string) => { const next = [...sets, pair]; setSets(next); setHalf(null); setFirst(out ? other(out) : usual); setNote(words); const best = pair[first]; if (best) setReps(best); if (next.length >= SETS) setAt('finish'); };
@@ -50,7 +50,6 @@ export function V1({ state }: { state: string }) {
           </View>
           {[['One-arm row', '3 sets, either side first'], ['Calf raise', '2 sets of 12'], ['Push-up', '2 sets of 10']].map(([name, how]) => <View key={name} style={st.move}><T r="strong">{name}</T><T r="small" color={look.soft}>{how}</T></View>)}
         </View>
-        <Sudden style={st.warn} />
       </Page>
     );
   }
@@ -61,6 +60,7 @@ export function V1({ state }: { state: string }) {
       <Page name="Lunges done" foot={<Btn label="Done" onPress={() => { setDone(true); setAt('today'); }} testID="done" />}>
         <View style={st.finish}>
           <T r="title" header>{level ? 'Both sides did the same' : 'Lunges done'}</T>
+          {full.length === sets.length ? null : <Sudden />}
           <T>{level ? `The ${usual} set the reps, and the ${other(usual)} matched them. Next lunge day starts on the ${usual} again, with the same weight.` : full.length === sets.length ? `Next lunge day starts on the ${usual} again.` : `Next lunge day starts on the ${usual} again. A side you leave out is never made up later. If it hurts and doesn’t settle in a few days, see someone about it.`}</T>
           <View style={s.gap4}>
             {sets.map((x, i) => (
@@ -78,7 +78,7 @@ export function V1({ state }: { state: string }) {
 
   const match = half !== null;
   return (
-    <Page name={`Lunges, ${side} leg`} still onBack={() => setAt('today')} backLabel="Today" foot={(
+    <Page name={`Lunges, ${side} leg`} still={!roomy} plain onBack={() => setAt('today')} backLabel="Today" foot={(
       <>
         <Stepper value={reps} onChange={setReps} unit={match ? `to match the ${first}` : 'reps'} testID="reps" size={short ? 52 : 64} />
         <Btn label={`${Name[side]} done: ${reps}`} onPress={log} testID="log" />
@@ -88,9 +88,10 @@ export function V1({ state }: { state: string }) {
       <View style={[st.setHead, { paddingHorizontal: look.gutter }]}>
         <Row style={s.between}><T r="small" color={look.soft} style={s.shrink}>{`Reverse lunge, set ${sets.length + 1} of ${SETS}. ${WEIGHT}.`}</T></Row>
         <Enter key={`${sets.length}${side}`}><T r="title" header live testID="side">{out ? `${Name[side]} leg only` : match ? `Now the ${side}` : `${Name[side]} leg first`}</T></Enter>
+        {out ? <Sudden /> : null}
         <T>{out ? `If the ${out} hurts and doesn’t settle in a few days, see someone about it.` : match ? `Stop at ${half}, even with more in it.` : `As many as you can do well. The ${side} sets the reps.`}</T>
       </View>
-      <Figure pose="lunge" side={side} playing bg={look.paper} label={`3D person doing a reverse lunge on the ${side} leg`} style={s.fill} />
+      {roomy ? null : <Figure pose="lunge" side={side} playing bg={look.paper} label={`3D person doing a reverse lunge on the ${side} leg`} style={s.fill} />}
       <View style={[st.status, { paddingHorizontal: look.gutter }]}>
         {note ? <Row style={s.between}><T r="strong" live testID="note" style={s.shrink}>{note}</T><Press label="Undo" onPress={back} testID="undo"><T r="strong" color={look.accent}>Undo</T></Press></Row>
           : null}
@@ -102,5 +103,5 @@ export function V1({ state }: { state: string }) {
 
 const st = StyleSheet.create({
   moves: { marginTop: 22, gap: 18 }, lead: { marginHorizontal: -8, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, gap: 8 }, move: { gap: 2 },
-  setHead: { gap: 4 }, status: { minHeight: 48, justifyContent: 'center' }, finish: { gap: 20, paddingTop: 28 }, setRow: { minHeight: 48 }, setName: { width: 64 }, push: { marginLeft: 'auto' }, warn: { marginTop: 18 },
+  setHead: { gap: 4 }, status: { minHeight: 48, justifyContent: 'center' }, finish: { gap: 20, paddingTop: 28 }, setRow: { minHeight: 48 }, setName: { width: 64 }, push: { marginLeft: 'auto' },
 });

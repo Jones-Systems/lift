@@ -223,14 +223,14 @@ export function useClock() {
   return { secs, running, start, stop, set: (n: number) => { base.current = n; setSecs(n); }, clear: () => { setRunning(false); base.current = 0; setSecs(0); } };
 }
 /** Left and right as two numbers side by side, always left first, the way your own hands are. */
-export function Two({ pair, unit, size = 40, quiet, struck, testID }: { pair: Pair; unit?: string; size?: number; quiet?: Side | null; struck?: boolean; testID?: string }) {
+export function Two({ pair, size = 40, past, testID }: { pair: Pair; size?: number; /** Numbers from back then, a shade quieter than today's. */ past?: boolean; testID?: string }) {
   const look = useLook();
   return (
-    <Row gap={28} style={s.start}>
+    <Row gap={22} style={s.start}>
       {SIDES.map((side) => (
         <View key={side} testID={testID ? `${testID}-${side}` : undefined}>
           <T r="small" color={look.soft}>{Name[side]}</T>
-          <Row gap={6} style={s.base}><T r="number" size={size} struck={struck} color={quiet === side || pair[side] === null ? look.soft : look.ink}>{pair[side] ?? '–'}</T>{unit ? <T r="small" color={look.soft}>{unit}</T> : null}</Row>
+          <T r="number" size={size} color={past || pair[side] === null ? look.soft : look.ink}>{pair[side] ?? '–'}</T>
         </View>
       ))}
     </Row>

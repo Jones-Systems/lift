@@ -1,5 +1,5 @@
 // 8. Clinical: the exercise's own page. Two lines over the months, and one keypad underneath where "10" means both sides and
-// "10/8" means left and right. A set that looks the wrong way round is queried on the spot, the way a bank queries a payment.
+// "10/8" means left and right. A set that looks the wrong way around is queried on the spot, the way a bank queries a payment.
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
@@ -28,11 +28,13 @@ function Lines({ days, w, h, pick }: { days: readonly Day[]; w: number; h: numbe
 }
 
 export function V8({ state }: { state: string }) {
-  const [page, setPage] = useState(['open', 'split', 'query', 'mixed', 'logged', 'rule'].includes(state)), [log, setLog] = useState<readonly Day[]>(lunges), [sets, setSets] = useState<Pair[]>(state === 'logged' || state === 'done' ? [{ left: 10, right: 12 }, { left: 10, right: 11 }, ...(state === 'done' ? [{ left: 9, right: 10 }] : [])] : []);
+  const [page, setPage] = useState(['open', 'split', 'query', 'mixed', 'logged', 'rule', 'lower'].includes(state)), [log, setLog] = useState<readonly Day[]>(lunges), [sets, setSets] = useState<Pair[]>(state === 'lower' ? [{ left: 6, right: 12 }] : state === 'logged' || state === 'done' ? [{ left: 10, right: 12 }, { left: 10, right: 11 }, ...(state === 'done' ? [{ left: 9, right: 10 }] : [])] : []);
   const [text, setText] = useState(state === 'split' ? '10/12' : state === 'query' ? '12/9' : ''), [picked, setPicked] = useState<string | null>(state === 'mixed' ? 'Nov24' : null), [least, setLeast] = useState(2), [rule, setRule] = useState(state === 'rule'), [nextWeek, setNextWeek] = useState(false);
   const { look, width, height, short } = useStage(), roomy = useRoomy();
   const days = useMemo<readonly Day[]>(() => (sets.length ? [...log, { id: 'today', date: 'Today', month: 'Dec', ...sets.reduce(better) }] : log), [log, sets]);
   const day = days.find((d) => d.id === picked) ?? last(days), i = days.findIndex((d) => d.id === day.id), now = behind(days, least), typed = readSides(text), half = typed !== null && (typed.left === null || typed.right === null), done = sets.length >= SETS;
+  // A logged set three or more below last time is the moment to say what matters, before anything about the difference.
+  const latest: Pair | undefined = sets[sets.length - 1], before = last(log), dropped = latest ? (['left', 'right'] as const).find((x) => latest[x] !== null && (before[x] ?? 0) - (latest[x] as number) >= 3) : undefined, low = !!dropped && !rule;
   const asks = !!typed && !half && (gap(typed) ?? 0) <= -2 && !!behind(log, 2);
   const key = (k: string) => setText(k === 'back' ? '' : k === '/' ? (text && !text.includes('/') ? `${text}/` : text) : (text.split('/').pop() ?? '').length < 2 ? text + k : text);
   const save = (pair: Pair) => { setSets([...sets, pair]); setText(''); setPicked(null); };
@@ -51,18 +53,17 @@ export function V8({ state }: { state: string }) {
           <View style={st.plain}><T r="head">Calf raise</T><T color={look.soft}>Both legs together</T></View>
         </View>
         <T color={look.soft}>10/12 means 10 on the left and 12 on the right. One number means both.</T>
-        <Sudden />
       </View>
     </Page>
   );
 
-  const endRoom = 74, cw = w - endRoom, h = rule ? 120 : short ? 112 : Math.max(150, Math.min(300, height - 584)), endY = (side: Side) => h - 8 - (((end[side] ?? LOW) - LOW) / (HIGH - LOW)) * (h - 16) - 11 + (end.left === end.right ? (side === 'left' ? 10 : -10) : 0);
+  const endRoom = 82, cw = w - endRoom, h = (short ? Math.max(112, height - 490) : Math.max(150, Math.min(300, height - 598))) - (low ? 48 : 0), endY = (side: Side) => h - 8 - (((end[side] ?? LOW) - LOW) / (HIGH - LOW)) * (h - 16) - 11 + (end.left === end.right ? (side === 'left' ? 10 : -10) : 0);
   return (
-    <Page name={sets.length ? `Reverse lunge, ${sets.length} logged` : 'Reverse lunge'} still onBack={() => setPage(false)} backLabel="Workout" foot={(
+    <Page name={sets.length ? `Reverse lunge, ${sets.length} logged` : 'Reverse lunge'} still={!roomy} plain onBack={() => setPage(false)} backLabel="Workout" foot={(
       <View style={s.gap8}>
         <Row style={s.between}>
           <View style={s.shrink}>
-            <T r="head" live testID="entry">{asks ? 'Right way round?' : typed ? (half ? `Left ${typed.left}, right …` : typed.left === typed.right ? `${typed.left} on both sides` : `Left ${typed.left}, right ${typed.right}`) : done ? 'All three sets logged' : `Set ${sets.length + 1}, 15 lb`}</T>
+            <T r="head" live testID="entry">{asks ? 'Sides mixed up?' : typed ? (half ? `Left ${typed.left}, right …` : typed.left === typed.right ? `${typed.left} on both sides` : `Left ${typed.left}, right ${typed.right}`) : done ? 'All three sets logged' : `Set ${sets.length + 1}, 15 lb`}</T>
             <T r="small" color={look.soft}>{asks ? 'Your right usually does more.' : typed ? (half ? 'Now the right side' : text.includes('/') ? 'Left, then right' : 'Tap / if the right differs') : sets.length ? sets.map(short2).join('   ') : '10 is both sides, 10/8 is each'}</T>
           </View>
           {!text && sets.length ? <Go label="Undo" icon="undo-2" onPress={() => setSets(sets.slice(0, -1))} testID="undo" /> : <T r="number" size={30} color={text ? look.ink : look.faint} testID="typed">{text || '0'}</T>}
@@ -75,11 +76,11 @@ export function V8({ state }: { state: string }) {
       <View style={{ paddingHorizontal: look.gutter, gap: short ? 4 : 12, flex: 1 }}>
         <View>
           <T r="title" header size={short ? 24 : 28}>Reverse lunge</T>
-          <T testID="gap">{now ? <><T r="strong">{`${now.by} more on the ${now.side === 'left' ? 'right' : 'left'}`}</T>. It was 5 in early October.</> : `No steady difference of ${least} or more.`}</T>
-          <Go label={rule ? 'Close' : `Mentioned from ${least} reps`} icon={rule ? 'chevron-up' : 'chevron-down'} onPress={() => setRule(!rule)} testID="rule" style={st.rule} />
+          {low && latest && dropped ? <><T r="strong" testID="low">{`${dropped === 'left' ? 'Left' : 'Right'} ${latest[dropped]}, below last time’s ${before[dropped]}`}</T><Sudden /></> : <><T testID="gap">{now ? <><T r="strong">{`${now.by} more on the ${now.side === 'left' ? 'right' : 'left'}`}</T>. It was 5 in early October.</> : `No steady difference of ${least} or more.`}</T>
+          <Go label={rule ? 'Close' : 'What this means'} icon={rule ? 'chevron-up' : 'chevron-down'} onPress={() => setRule(!rule)} testID="rule" style={st.rule} /></>}
         </View>
-        {rule ? <Enter style={s.gap8}><T r="small">Say so when one side is behind by this many, three days running</T><Row gap={8}>{[2, 3, 4].map((n) => <Chip key={n} role="radio" label={`${n}`} on={least === n} onPress={() => setLeast(n)} testID={`least-${n}`} />)}</Row></Enter> : null}
-        {rule && short ? null : (
+        {rule ? <Enter style={s.gap8}><T>Everyone has a stronger side. Form mentions it from this many reps, three days in a row:</T><Row gap={8}>{[2, 3, 4].map((n) => <Chip key={n} role="radio" label={`${n}`} on={least === n} onPress={() => setLeast(n)} testID={`least-${n}`} />)}</Row><Sudden /></Enter> : null}
+        {rule ? null : (
           <View>
             <View style={{ height: h, width: w }} accessible accessibilityRole="image" accessibilityLabel={`Best set each day. Left went from ${days[0].left} to ${end.left}, right from ${days[0].right} to ${end.right}.`}>
               <Lines days={days} w={cw} h={h} pick={i} />
@@ -92,7 +93,7 @@ export function V8({ state }: { state: string }) {
         )}
         <Row gap={2} style={roomy ? s.wrap : null}>
           <Press label="Earlier day" disabled={i === 0} onPress={() => step(-1)} testID="earlier" style={st.arrow}><Icon name="chevron-left" size={24} color={look.accent} /></Press>
-          <View style={s.fill}><T r="strong" testID="day">{`${day.date}: left ${day.left}, right ${day.right}`}</T><T r="small" color={look.soft}>{odd ? 'Mixed up? Other days lean right.' : sayGap(day)}</T></View>
+          <View style={s.fill}><T r="strong" testID="day">{`${day.date}: left ${day.left}, right ${day.right}`}</T><T r="small" color={look.soft}>{odd ? 'Other days lean right' : sayGap(day)}</T></View>
           {odd ? <Go label="Swap" onPress={() => setLog(swapDay(log, day.id))} testID="swap" /> : day.id === 'Nov24' && log !== lunges ? <Go label="Undo" onPress={() => setLog(lunges)} testID="undo-swap" /> : null}
           <Press label="Later day" disabled={i === days.length - 1} onPress={() => step(1)} testID="later" style={st.arrow}><Icon name="chevron-right" size={24} color={look.accent} /></Press>
         </Row>
@@ -102,7 +103,7 @@ export function V8({ state }: { state: string }) {
 }
 
 const st = StyleSheet.create({
-  keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, key: { borderRadius: 14, alignItems: 'center', minWidth: 0 }, rule: { minHeight: 44 }, end: { position: 'absolute', right: 0, width: 66 },
+  keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, key: { borderRadius: 14, alignItems: 'center', minWidth: 0 }, rule: { minHeight: 44 }, end: { position: 'absolute', right: 0, width: 74 },
   touch: { position: 'absolute', top: 0, left: 0, flexDirection: 'row' }, column: { flex: 1, minWidth: 0, alignSelf: 'stretch' }, months: { height: 20 }, month: { position: 'absolute', top: 0 }, arrow: { alignItems: 'center' },
   move: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 72 }, plain: { minHeight: 64, justifyContent: 'center' },
 });

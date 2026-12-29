@@ -19,6 +19,8 @@ function line(id: TestId, side: Side, now: number, then: number | null): string 
   return Math.abs(now - then) < tests[id].least ? `${lead}, about where it was.` : `${lead}, ${now > then ? 'up' : 'down'} from ${then}.`;
 }
 const moved = (id: TestId, now: Pair, then: Pair) => (['left', 'right'] as const).some((x) => now[x] !== null && then[x] !== null && Math.abs((now[x] as number) - (then[x] as number)) >= tests[id].least);
+/** A side that came out lower than last time by more than a day's ordinary wobble. */
+const lower = (id: TestId, now: Pair, then: Pair) => (['left', 'right'] as const).some((x) => now[x] !== null && then[x] !== null && (now[x] as number) <= (then[x] as number) - tests[id].least);
 
 export function V5({ state }: { state: string }) {
   const [at, setAt] = useState<'today' | 'note' | 'ready' | 'check' | 'often'>(state === 'note' || state === 'missed' || state === 'quiet' ? 'note' : state === 'ready' ? 'ready' : state === 'check' ? 'check' : 'today');
@@ -51,17 +53,17 @@ export function V5({ state }: { state: string }) {
       <View style={st.page}>
         <Sudden />
         <T r="title" header>Four minutes, beside a counter or a wall</T>
-        <T>Shoes off or on, as long as it’s the same each month. Leave out anything you don’t fancy today.</T>
+        <T>Shoes off or on, as long as it’s the same each month. Leave out anything you’d rather not do today.</T>
         <View>{testIds.map((id) => <Tick key={id} label={tests[id].name} on={list.includes(id)} onPress={() => setList(testIds.filter((x) => (x === id ? !list.includes(id) : list.includes(x))))} testID={`pick-${id}`} />)}</View>
       </View>
     </Page>
   );
   if (at === 'check') return <Check key={list[step]} id={list[step] ?? 'stand'} of={`${step + 1} of ${list.length}`} onBack={() => setAt('ready')} onDone={(pair) => { const all = pair ? { ...results, [list[step]]: pair } : results; if (step + 1 < list.length) { setResults(all); setStep(step + 1); } else finish(all); }} />;
 
-  const ids = testIds.filter((id) => results[id]), quiet = ids.every((id) => !moved(id, results[id] as Pair, last(tests[id].done)));
+  const ids = testIds.filter((id) => results[id]), quiet = ids.every((id) => !moved(id, results[id] as Pair, last(tests[id].done))), down = ids.some((id) => lower(id, results[id] as Pair, last(tests[id].done)));
   return (
     <Page name={`${which === 'Today' ? 'Today' : which}’s note`} onBack={() => setAt('today')} backLabel="Today" foot={which === 'Today' ? <Btn kind="quiet" label="Close the note" onPress={() => setAt('today')} testID="close" /> : <Btn label={which === 'December' && !fresh ? 'Do January’s check early' : 'Do a check now'} onPress={() => { setResults({}); setAt('ready'); }} testID="check" />}>
-      <Row wrap gap={0} style={st.months}>{(['October', 'November', 'December', ...(fresh ? ['Today' as const] : [])] as NoteId[]).map((m) => <Press key={m} role="tab" on={m === which} onPress={() => setWhich(m)} testID={`month-${m}`} style={st.month}><T r={m === which ? 'strong' : 'body'} color={m === which ? look.accent : look.soft} style={m === which ? st.under : null}>{m}</T></Press>)}</Row>
+      <Row wrap gap={0} style={st.months}>{(['October', 'November', 'December', ...(fresh ? ['Today' as const] : [])] as NoteId[]).map((m) => <Press key={m} role="tab" label={m} on={m === which} onPress={() => setWhich(m)} testID={`month-${m}`} style={st.month}><T r={m === which ? 'strong' : 'body'} color={m === which ? look.accent : look.soft} style={m === which ? st.under : null}>{fresh && m !== 'Today' ? m.slice(0, 3) : m}</T></Press>)}</Row>
       <Enter key={which} style={st.note}>
         {which === 'December' ? (
           <>
@@ -76,9 +78,10 @@ export function V5({ state }: { state: string }) {
         ) : (
           <>
             <T r="title" header testID="note-title">{quiet ? 'A quiet month' : 'A little has moved'}</T>
+            {down ? <Sudden /> : null}
             {quiet ? <T>Everything is about where it was earlier in December. A few seconds either way comes and goes.</T> : null}
             {quiet ? ids.map((id) => <T key={id}><T r="strong">{`${tests[id].name}. `}</T>{`Left ${results[id]?.left}, right ${results[id]?.right} ${tests[id].unit}.`}</T>) : ids.map((id) => <T key={id}>{(['left', 'right'] as const).filter((x) => results[id]?.[x] !== null).map((x) => line(id, x, results[id]?.[x] as number, last(tests[id].done)[x])).join(' ')}</T>)}
-            <T>{quiet ? 'Nothing needs doing until the end of January.' : 'One check is only one day. January’s will say whether it stays.'}</T>
+            <T>{quiet ? 'Nothing needs doing until the end of January.' : `One check is only one day. January’s will say whether it stays.${down ? ' If a side feels different, ask a doctor.' : ''}`}</T>
             {ids.length < 3 ? <T color={look.soft}>{`Left out today: ${testIds.filter((x) => !results[x]).map((x) => tests[x].name.toLowerCase()).join(', ')}.`}</T> : null}
           </>
         )}
@@ -95,7 +98,7 @@ function Check({ id, of, onDone, onBack }: { id: TestId; of: string; onDone: (pa
   const full = pair.left !== null && pair.right !== null, timed = id !== 'sit', body = id === 'carry' ? 'hand' : 'leg';
   const put = (n: number) => { const next = { ...pair, [side]: n }; clock.clear(); setPair(next); if (next[other(side)] === null) setSide(other(side)); };
   return (
-    <Page name={`${test.name}, ${of}`} onBack={onBack} backLabel="Before you start" foot={full ? <><Btn label="Keep these" onPress={() => onDone(pair)} testID="keep" /><Row style={s.between}><Go label={`I mixed up my ${body}s`} onPress={() => setPair(swap(pair))} testID="mixed" /><Go label="Again" icon="repeat" onPress={() => { setPair({ left: null, right: null }); setSide('left'); }} testID="again" /></Row></> : (
+    <Page name={`${test.name}, ${of}`} onBack={onBack} backLabel="Before you start" foot={full ? <><Btn label="Keep these" onPress={() => onDone(pair)} testID="keep" /><Row wrap style={s.between}><Go label={`I mixed up my ${body}s`} onPress={() => setPair(swap(pair))} testID="mixed" /><Go label="Again" icon="repeat" onPress={() => { setPair({ left: null, right: null }); setSide('left'); }} testID="again" /></Row></> : (
       <>
         {timed ? <Btn label={clock.running ? 'Stop' : `Start, ${side} ${body}`} onPress={() => (clock.running ? put(Math.min(test.stop, clock.stop())) : clock.start())} testID="clock" /> : <Btn label={`${Name[side]} leg: ${count}`} onPress={() => put(count)} testID="clock" />}
         <Go center label="Leave this one out" onPress={() => onDone(null)} testID="skip" />
@@ -103,7 +106,7 @@ function Check({ id, of, onDone, onBack }: { id: TestId; of: string; onDone: (pa
     )}>
       <View style={st.check}>
         <T color={look.soft}>{of}</T><T r="title" header>{test.name}</T><T r="strong">{test.safe}</T>
-        {full ? <Enter style={s.gap12}><T testID="result">{line(id, 'left', pair.left as number, last(test.done).left)}</T><T>{line(id, 'right', pair.right as number, last(test.done).right)}</T></Enter> : (
+        {full ? <Enter style={s.gap12}>{lower(id, pair, last(test.done)) ? <Sudden /> : null}<T testID="result">{line(id, 'left', pair.left as number, last(test.done).left)}</T><T>{line(id, 'right', pair.right as number, last(test.done).right)}</T></Enter> : (
           <>
             <T>{test.how}</T>
             {id === 'stand' && !clock.running ? <Figure pose="stand" side={side} bg={look.paper} label={`3D person standing on the ${side} leg`} style={{ height: short ? 170 : 270 }} /> : null}

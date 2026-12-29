@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { last, Name, other, SIDES, tests, TODAY, type Side } from './model';
-import { Btn, Chip, Enter, Go, Page, Press, Row, s, Sudden, T, useClock, useGlide, useLook, useStage } from './kit';
+import { Btn, Chip, Enter, Go, Page, Press, Row, s, Sudden, T, useClock, useGlide, useLook, useRoomy, useStage } from './kit';
 
 const TURNS = 3, TALL = 92, FORGOT = 90, lastTime = last(tests.carry.done);
 type Times = Record<Side, number[]>;
@@ -12,10 +12,10 @@ const none: Times = { left: [], right: [] }, sample: Times = { left: [38, 34, 31
 const best = (n: readonly number[]) => (n.length ? Math.max(...n) : 0);
 
 export function V2({ state }: { state: string }) {
-  const [at, setAt] = useState<'today' | 'carry'>(state && state !== 'saved' && state !== 'later' ? 'carry' : 'today'), [times, setTimes] = useState<Times>(state === 'done' || state === 'saved' ? sample : state === 'right' ? { left: [38], right: [] } : none);
-  const [turn, setTurn] = useState<Side | null>(null), [next, setNext] = useState<Side | null>(state === 'right' ? 'right' : null), [saved, setSaved] = useState(state === 'saved'), [swapped, setSwapped] = useState(false), [later, setLater] = useState(state === 'later'), [before, setBefore] = useState<Record<Side, number>>({ left: lastTime.left ?? 0, right: lastTime.right ?? 0 });
-  const clock = useClock(), look = useLook(), glide = useGlide(), { height, short, bottom } = useStage();
-  const total = times.left.length + times.right.length, done = times.left.length >= TURNS && times.right.length >= TURNS, forgot = turn !== null && clock.secs >= FORGOT, missed = SIDES.find((x) => !times[x].length) ?? null;
+  const [at, setAt] = useState<'today' | 'carry'>(state && !['saved', 'lower', 'later'].includes(state) ? 'carry' : 'today'), [times, setTimes] = useState<Times>(state === 'done' || state === 'saved' ? sample : state === 'lower' ? { left: [26, 24, 21], right: sample.right } : state === 'right' ? { left: [38], right: [] } : none);
+  const [turn, setTurn] = useState<Side | null>(null), [next, setNext] = useState<Side | null>(state === 'right' ? 'right' : null), [saved, setSaved] = useState(state === 'saved' || state === 'lower'), [swapped, setSwapped] = useState(false), [later, setLater] = useState(state === 'later'), [before, setBefore] = useState<Record<Side, number>>(state === 'later' ? { left: best(sample.left), right: best(sample.right) } : { left: lastTime.left ?? 0, right: lastTime.right ?? 0 });
+  const clock = useClock(), look = useLook(), glide = useGlide(), roomy = useRoomy(), { height, short, bottom } = useStage();
+  const total = times.left.length + times.right.length, done = times.left.length >= TURNS && times.right.length >= TURNS, forgot = turn !== null && clock.secs >= FORGOT, missed = SIDES.find((x) => !times[x].length) ?? null, lower = SIDES.some((x) => times[x].length > 0 && best(times[x]) <= before[x] - tests.carry.least);
 
   // After one side stops there is a moment to change hands, then the other side's clock runs.
   useEffect(() => { if (!next) return undefined; const id = setTimeout(() => begin(next), 2400); return () => clearTimeout(id); });
@@ -37,9 +37,11 @@ export function V2({ state }: { state: string }) {
       <View style={s.gap4}><T r="small" color={look.soft}>{later ? 'Thursday, January 7' : TODAY}</T><T r="title" header>{saved ? 'Carries done' : 'One-hand carry'}</T><T r="strong">{saved ? 'Full body, 20 minutes left' : 'First of four today'}</T></View>
       {saved ? (
         <Enter style={st.block}>
+          {lower ? <Sudden /> : null}
           <T testID="summary">{missed ? `Your ${other(missed)} held for ${best(times[other(missed)])} seconds. The ${missed} had no turn, so there’s nothing to compare today.` : `Your left held for ${best(times.left)} seconds and your right for ${best(times.right)}. Last time it was ${before.left} and ${before.right}.`}</T>
-          <T>{missed ? 'A turn you miss is never made up later.' : best(times.left) >= before.left + tests.carry.least ? 'The left is holding on longer than it did.' : 'A few seconds either way comes and goes, so the plan stays as it is.'} Next time the left goes first again.</T>
+          <T>{missed ? 'A turn you miss is never made up later.' : lower ? 'One shorter day isn’t a change. If it goes on, or a hand feels different, ask a doctor.' : best(times.left) >= before.left + tests.carry.least ? 'The left is holding on longer than it did.' : 'A few seconds either way comes and goes, so the plan stays as it is.'} Next time the left goes first again.</T>
           <Go label="Change something" onPress={() => { setSaved(false); setAt('carry'); }} testID="change" />
+          {lower ? null : <Sudden />}
         </Enter>
       ) : (
         <View style={st.block}>
@@ -51,9 +53,8 @@ export function V2({ state }: { state: string }) {
               </View>
             ))}
           </Press>
-          {later ? <T testID="last-time">The left goes first again. A line on each half shows where last time ended.</T> : <T>Three turns with each hand, 25 lb. Tap the left half when your left hand stops, and the right hand’s turn begins.</T>}
+          {later ? <T testID="last-time">{roomy ? 'The left goes first again.' : 'The left goes first again. A line on each half shows where last time ended.'}</T> : <T>Three turns with each hand, 25 lb. Tap the left half when your left hand stops, and the right hand’s turn begins.</T>}
           <T color={look.soft}>Clear the floor, and keep a wall within reach.</T>
-          <Sudden />
         </View>
       )}
     </Page>
@@ -73,11 +74,11 @@ export function V2({ state }: { state: string }) {
       )}>
         <View style={st.halves} testID="halves">
           {SIDES.map((side) => {
-            const mine = turn === side || next === side, [number, line] = words(side), level = done ? best(times[side]) : turn === side ? clock.secs : last(times[side]) ?? 0;
+            const mine = turn === side || next === side || (!turn && !next && !total && side === 'left'), [number, line] = words(side), level = done ? best(times[side]) : turn === side ? clock.secs : last(times[side]) ?? 0;
             return (
               <Press key={side} testID={`half-${side}`} label={`${Name[side]} hand. ${number ? `${number} seconds. ` : ''}${line}`} onPress={() => tap(side)} style={[st.half, side === 'left' ? st.leftHalf : st.rightHalf, { backgroundColor: mine ? '#dcebe5' : look.quiet }, glide('background-color', 260)]}>
                 <View pointerEvents="none" style={[st.level, { height: `${Math.min(1, level / TALL) * 100}%`, backgroundColor: mine || done ? '#b9d6cb' : '#d3dfe1' }, turn === side ? null : glide('height', 420)]} />
-                <View pointerEvents="none" style={[st.lastLine, { bottom: `${Math.min(1, before[side] / TALL) * 100}%`, borderColor: look.edge }]} />
+                {roomy ? null : <View pointerEvents="none" style={[st.lastLine, { bottom: `${Math.min(1, before[side] / TALL) * 100}%`, borderColor: look.edge }]} />}
                 <View style={[st.halfWords, short && st.halfShort]}>
                   <T r="head">{Name[side]}</T>
                   <T r="number" size={short ? 64 : 80} live={false} testID={`secs-${side}`}>{number || ' '}</T>

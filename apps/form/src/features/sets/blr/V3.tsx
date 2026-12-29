@@ -6,17 +6,18 @@ import { behind, gap, last, leader, looksSwapped, lunges, rows, sayGap, sudden, 
 import { Icon } from '../../shared/icons';
 import { Btn, Chip, Enter, Go, Page, Press, Row, s, Say, Sudden, T, useLook, useStage } from './kit';
 
-type Kind = 'lunges' | 'rows' | 'balance' | 'do' | 'wrong' | 'why' | 'lost';
+type Kind = 'lunges' | 'rows' | 'balance' | 'do' | 'wrong' | 'why' | 'sore' | 'lost';
 type Turn = { id: number; ask: string; kind: Kind };
 const QUESTION = 'Is my left catching up?';
-const starters: [string, Kind][] = [[QUESTION, 'lunges'], ['What about rows?', 'rows'], ['How’s my balance?', 'balance']];
+const starters: [string, Kind][] = [[QUESTION, 'lunges'], ['What about rows?', 'rows'], ['How’s my balance?', 'balance'], ['One side is sore', 'sore']];
 function understand(text: string): Kind {
   const t = text.toLowerCase();
+  if (/\bsore|hurt|pain|\bach(e|es|ing|y)\b|swoll|\bweak\b|\bnumb|tingl|stiff|injur/.test(t)) return 'sore';
   return /\brow/.test(t) ? 'rows' : /balanc|one leg|stand/.test(t) ? 'balance' : /what (should|can|do)|fix|help|do about/.test(t) ? 'do' : /wrong|mistake|mixed|swap/.test(t) ? 'wrong' : /why/.test(t) ? 'why' : /left|right|side|lunge|leg|catch|even/.test(t) ? 'lunges' : 'lost';
 }
 
 export function V3({ state }: { state: string }) {
-  const [days, setDays] = useState<readonly Day[]>(lunges), [turns, setTurns] = useState<Turn[]>(state === 'answer' || state === 'days' ? [{ id: 1, ask: QUESTION, kind: 'lunges' }] : state === 'wrong' ? [{ id: 1, ask: 'That doesn’t look right', kind: 'wrong' }] : state === 'rows' ? [{ id: 1, ask: 'What about rows?', kind: 'rows' }] : state === 'balance' ? [{ id: 1, ask: 'How’s my balance?', kind: 'balance' }] : []);
+  const [days, setDays] = useState<readonly Day[]>(lunges), [turns, setTurns] = useState<Turn[]>(state === 'answer' || state === 'days' ? [{ id: 1, ask: QUESTION, kind: 'lunges' }] : state === 'wrong' ? [{ id: 1, ask: 'That doesn’t look right', kind: 'wrong' }] : state === 'rows' ? [{ id: 1, ask: 'What about rows?', kind: 'rows' }] : state === 'balance' ? [{ id: 1, ask: 'How’s my balance?', kind: 'balance' }] : state === 'sore' ? [{ id: 1, ask: 'One side is sore', kind: 'sore' }] : []);
   const [open, setOpen] = useState(state === 'days'), [kept, setKept] = useState(state === 'kept' || state === 'later'), [later, setLater] = useState(state === 'later'), [plan, setPlan] = useState(false), [draft, setDraft] = useState('');
   const look = useLook(), { care } = useStage(), fixed = days !== lunges;
   const ask = (text: string, kind: Kind) => { setOpen(false); setTurns([{ id: (turns[0]?.id ?? 0) + 1, ask: text, kind }]); };
@@ -33,7 +34,8 @@ export function V3({ state }: { state: string }) {
     balance: () => ({ title: 'Better on both, last I saw.', body: <><T>{`On December 6 you stood ${tests.stand.done[1].left} seconds on the left and ${tests.stand.done[1].right} on the right. In October it was ${tests.stand.done[0].left} and ${tests.stand.done[0].right}.`}</T><T color={look.soft}>There’s nothing from November. If you try again, stand beside a counter.</T></>, next: [[QUESTION, 'lunges'], ['Why is one side stronger?', 'why']] }),
     do: () => ({ title: 'Start lunges on the left.', body: <T>Let the left set the reps and have the right match it. It’s one small change, and you can leave things as they are.</T>, next: [['Why is one side stronger?', 'why'], ['What about rows?', 'rows']] }),
     why: () => ({ title: 'Everyone has one.', body: <T>You’re right-handed, and you told me about a left ankle sprain in 2019. Either could be part of it, or neither. I only know what you log.</T>, next: [['What should I do?', 'do'], [QUESTION, 'lunges']] }),
-    wrong: () => ({ title: fixed ? 'That’s put right.' : 'Was it November 24?', body: fixed ? <T testID="fixed">November 24 now says left 8, right 11, like the days around it.</T> : <T>It says left 11, right 8. Every other day it’s the other way round.</T>, next: fixed ? [[QUESTION, 'lunges']] : [['It was another day', 'lost'], ['No, it’s right', 'lunges']] }),
+    wrong: () => ({ title: fixed ? 'That’s put right.' : 'Was it November 24?', body: fixed ? <T testID="fixed">November 24 now says left 8, right 11, like the days around it.</T> : <T>It says left 11, right 8. All the other days lean the other way.</T>, next: fixed ? [[QUESTION, 'lunges']] : [['It was another day', 'lost'], ['No, it’s right', 'lunges']] }),
+    sore: () => ({ title: 'Leave that side out for now.', body: <><Sudden /><T>The other side can carry on, and nothing is made up later. If it feels weak or numb, or it’s swollen, very painful or still sore in a few days, see a doctor.</T></>, next: [['Why is one side stronger?', 'why']] }),
     lost: () => ({ title: 'I’m not sure what you mean.', body: <T>I can talk about lunges, rows, carries and standing on one leg, on each side.</T>, next: starters.slice(0, 2) }),
   };
   const answer = now ? answers[now.kind]() : null;
@@ -55,7 +57,6 @@ export function V3({ state }: { state: string }) {
             {starters.filter(([q]) => !(kept && q === QUESTION)).map(([q, kind]) => <Press key={q} onPress={() => ask(q, kind)} testID={`ask-${kind}`} style={st.starter}><T r="head" color={look.accent}>{q}</T></Press>)}
           </View>
           <T color={look.soft}>Form won’t bring this up by itself. Ask whenever you like.</T>
-          <Sudden />
         </View>
       ) : answer ? (
         <Enter key={now.id} style={s.gap16}>
@@ -68,7 +69,7 @@ export function V3({ state }: { state: string }) {
                 <Go label={open ? 'Hide the days' : `The ${days.length} days`} icon={open ? 'chevron-up' : 'chevron-down'} onPress={() => setOpen(!open)} testID="days" />
                 <Go label={kept ? 'Kept' : 'Keep this question'} icon={kept ? 'check' : 'bookmark'} onPress={() => setKept(!kept)} testID="keep" />
               </Row>
-              {open ? <Enter style={s.gap4}>{[...days].reverse().slice(0, 6).map((d) => <Row key={d.id} style={st.dayRow}><T r="strong" style={st.date}>{d.date}</T><T style={s.shrink} color={looksSwapped(days, d.id) ? look.accent : look.ink}>{`${d.left} left, ${d.right} right${gap(d) ? '' : ', the same'}`}</T></Row>)}<T r="small" color={look.soft}>{`Best set each day. Latest: ${sayGap(end)}.`}</T></Enter> : null}
+              {open ? <Enter style={s.gap4}>{[...days].reverse().map((d) => <Row key={d.id} style={st.dayRow}><T r="strong" style={st.date}>{d.date}</T><T style={s.shrink} color={looksSwapped(days, d.id) ? look.accent : look.ink}>{`${d.left} left, ${d.right} right${gap(d) ? '' : ', the same'}`}</T></Row>)}<T r="small" color={look.soft}>{`Best set each day. Latest: ${sayGap(end)}.`}</T></Enter> : null}
               {kept && !open ? <T color={look.soft} live testID="kept-note">Kept. I’ll answer again only when there’s something new.</T> : null}
             </>
           ) : null}
@@ -77,6 +78,7 @@ export function V3({ state }: { state: string }) {
             : <Btn label="Start lunges on the left" onPress={() => setPlan(true)} testID="set-plan" />) : null}
           {now.kind === 'wrong' ? (fixed ? <Go label="Undo" icon="undo-2" onPress={() => setDays(lunges)} testID="undo-swap" /> : <Btn label="Yes, swap its sides" onPress={() => setDays(swapDay(days, 'Nov24'))} testID="swap" />) : null}
           <Row wrap gap={8} style={st.next}>{answer.next.map(([q, kind]) => <Chip key={q} label={q} onPress={() => ask(q, kind)} testID={`next-${kind}`} />)}</Row>
+          {now.kind === 'lunges' || now.kind === 'why' || now.kind === 'balance' ? <Sudden /> : null}
         </Enter>
       ) : null}
     </Page>

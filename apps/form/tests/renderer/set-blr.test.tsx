@@ -56,10 +56,20 @@ describe('left and right, over time', () => {
     for (const text of ['is my left leg weaker?', 'how is my balance', 'my left feels heavy on lunges']) expect(sudden(text)).toBe(false);
   });
 
+  test('the emergency line stays off calm first screens and is there once something is reported', async () => {
+    const show = async (n: number, state: string) => { const { View } = versions[n - 1]; await cleanup(); await render(<StageContext.Provider value={STAGE}><View state={state} /></StageContext.Provider>); return screen.queryAllByTestId('sudden').length; };
+    for (const [n, state] of [[1, ''], [1, 'later'], [2, ''], [2, 'later'], [3, ''], [3, 'later'], [4, ''], [4, 'week'], [8, ''], [8, 'done'], [9, ''], [10, '']] as const) expect([n, state, await show(n, state)]).toEqual([n, state, 0]);
+    for (const [n, state] of [[1, 'out'], [2, 'saved'], [2, 'lower'], [3, 'answer'], [3, 'sore'], [4, 'sore'], [4, 'counter'], [5, 'ready'], [6, 'which'], [8, 'rule'], [8, 'lower'], [9, 'sore'], [10, 'warm'], [10, 'low'], [10, 'later']] as const) expect([n, state, await show(n, state)]).toEqual([n, state, 1]);
+  });
+
   test('the workout opens on the left, and a sudden sign typed to Coach goes straight to emergency help', async () => {
     await render(<SetBlrGallery />);
     await fireEvent.press(screen.getByTestId('start'));
     expect(screen.getByTestId('side')).toHaveTextContent('Left leg first');
+    // Leaving a side out means the rest of the sets never ask for it.
+    await fireEvent.press(screen.getByTestId('leave'));
+    await fireEvent.press(screen.getByTestId('log'));
+    expect(screen.getByTestId('side')).toHaveTextContent('Right leg only');
     await cleanup();
     const Ask = versions[2].View, care = jest.fn();
     await render(<StageContext.Provider value={{ ...STAGE, care }}><Ask state="" /></StageContext.Provider>);

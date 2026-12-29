@@ -28,8 +28,8 @@ export function V7({ state }: { state: string }) {
         {open === 'then' ? <Enter><Row wrap gap={18}>{thens.map((m) => <Press key={m} role="radio" on={m === then} onPress={() => { setThen(m); setOpen(null); }} testID={`then-${m}`}><T r={m === then ? 'strong' : 'body'} color={m === then ? look.accent : look.ink}>{monthName[m]}</T></Press>)}</Row></Enter> : null}
 
         {open ? null : (
-          <Row wrap style={st.pairs} gap={36}>
-            {was ? <View style={s.gap4}><T r="strong">{was.date}</T><Two pair={was} testID="was" /></View> : <View style={st.none}><T r="strong">{monthName[then]}</T><T testID="none">{`Nothing logged. The nearest is ${log.filter((d) => d.month !== 'Dec').slice(-1)[0]?.date ?? now.date}.`}</T></View>}
+          <Row wrap style={st.pairs} gap={52}>
+            {was ? <View style={s.gap4}><T r="strong">{was.date}</T><Two pair={was} past testID="was" /></View> : <View style={st.none}><T r="strong">{monthName[then]}</T><T testID="none">{`Nothing logged. The nearest is ${log.filter((d) => d.month !== 'Dec').slice(-1)[0]?.date ?? now.date}.`}</T></View>}
             <View style={s.gap4}><T r="strong">{now.date}</T><Two pair={now} testID="now" /></View>
           </Row>
         )}
@@ -53,4 +53,4 @@ export function V7({ state }: { state: string }) {
   );
 }
 
-const st = StyleSheet.create({ page: { gap: 20, paddingTop: 12 }, word: { textDecorationLine: 'underline' }, pairs: { alignItems: 'flex-start', rowGap: 16 }, none: { gap: 4, flexShrink: 1, minWidth: 130, maxWidth: 160 }, odd: { padding: 18, paddingBottom: 6, gap: 4 }, dayRow: { minHeight: 36 }, date: { width: 84 } });
+const st = StyleSheet.create({ page: { gap: 20, paddingTop: 12 }, word: { textDecorationLine: 'underline' }, pairs: { alignItems: 'flex-start', rowGap: 16 }, none: { gap: 4, flexShrink: 1, minWidth: 130, maxWidth: 150 }, odd: { padding: 18, paddingBottom: 6, gap: 4 }, dayRow: { minHeight: 36 }, date: { width: 84 } });

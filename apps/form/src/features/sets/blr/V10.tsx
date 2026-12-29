@@ -25,7 +25,7 @@ export function V10({ state }: { state: string }) {
         <Sudden />
         {quiet ? <Row style={s.between}><T style={s.shrink} live testID="quieted">Left out of the warm-up for two weeks.</T><Go label="Undo" icon="undo-2" onPress={() => setQuiet(false)} testID="undo-quiet" /></Row> : (
           <View style={[st.panel, { backgroundColor: look.quiet }]} testID="mention">
-            <T r="head">Your left leg has stood for less, three times running</T>
+            <T r="head">Your left leg has stood for less, three times in a row</T>
             <T><T r="strong">14, 13 and 15 seconds.</T> Its usual is 17 to 22. Your right hasn’t moved.</T>
             <T>A cold, poor sleep or new shoes can do that. If it goes on, or the leg feels different, ask a doctor.</T>
             <Row wrap gap={18}><Go label="Leave it out for two weeks" onPress={() => setQuiet(true)} testID="quiet" /><Go label="Usual ranges" onPress={() => setAt('ranges')} testID="to-ranges" /></Row>
@@ -36,27 +36,27 @@ export function V10({ state }: { state: string }) {
   );
   if (at === 'warm') return (
     <Page name={full ? (low.length ? 'Below the usual range' : 'Inside the usual range') : `Warm-up, ${side} leg`} onBack={() => { clock.clear(); setAt('today'); }} backLabel="Today" foot={full ? (
-      <><Btn label="Next: Hip circles" onPress={() => { setKept(pair); setAt('today'); }} testID="next" /><Row style={s.between}><Go label="Wrong way round" icon="repeat" onPress={() => setPair(swap(pair))} testID="swap" /><Go label="Again" onPress={open} testID="again" /></Row></>
+      <><Btn label="Next: Hip circles" onPress={() => { setKept(pair); setAt('today'); }} testID="next" /><Row wrap style={s.between}><Go label="Mixed up my legs" icon="repeat" onPress={() => setPair(swap(pair))} testID="swap" /><Go label="Again" onPress={open} testID="again" /></Row></>
     ) : (
       <><Btn label={clock.running ? 'Stop' : `Start, ${side} leg`} onPress={() => (clock.running ? stop() : clock.start())} testID="clock" /><Go center label="Skip it today" onPress={() => { clock.clear(); setSkipped(true); setAt('today'); }} testID="skip" /></>
     )}>
       <View style={s.gap16}>
         <View style={s.gap4}><T r="small" color={look.soft}>Warm-up, 2 of 4</T><T r="title" header>Stand on one leg</T>{full ? null : <T r="strong">{tests.stand.safe}</T>}</View>
+        {full || clock.running ? null : <Sudden style={st.first} />}
         {full ? (
           <Enter style={s.gap24}>
             {SIDES.map((x) => <Range key={x} side={x} value={pair[x] as number} />)}
             {low.length ? (
               <View style={[st.panel, { backgroundColor: look.quiet }]}>
-                <T r="strong" live testID="verdict">{`${low.map((x) => Name[x]).join(' and ')} below usual today`}</T><T>One low day isn’t a change. Form brings it up only after three in a row.</T>
+                <T r="strong" live testID="verdict">{`${low.map((x) => Name[x]).join(' and ')} below usual today`}</T><Sudden /><T>One low day isn’t a change. Form brings it up only after three in a row.</T>
                 <Row wrap gap={8}>{reasons.map((r) => <Chip key={r} label={r} on={why === r} onPress={() => setWhy(why === r ? null : r)} testID={`why-${r}`} style={why === r ? null : { backgroundColor: look.card }} />)}</Row>
                 {why ? <T r="small" live>{`Noted: ${why.toLowerCase()}. This one won’t count toward your range.`}</T> : null}
-                <Sudden />
               </View>
             ) : <T r="strong" live testID="verdict">Both inside your usual range. Nothing to mention.</T>}
           </Enter>
         ) : (
           <>
-            {clock.running ? null : <Figure pose="stand" side={side} bg={look.paper} label={`3D person standing on the ${side} leg`} style={{ height: short ? 190 : 320 }} />}
+            {clock.running ? null : <Figure pose="stand" side={side} bg={look.paper} label={`3D person standing on the ${side} leg`} style={{ height: short ? 150 : 270 }} />}
             {clock.running ? <View style={st.clock}><T r="number" size={96} testID="secs">{clock.secs}</T><T color={look.soft}>{`seconds, ${side} leg`}</T></View> : pair.left !== null && side === 'right' ? <Row style={s.between}><T live testID="half">{`Left: ${pair.left} seconds. Now the right.`}</T><Go label="Undo" icon="undo-2" onPress={() => { setPair({ left: null, right: null }); setSide('left'); }} testID="undo-left" /></Row> : <T>{tests.stand.how}</T>}
           </>
         )}
@@ -81,13 +81,14 @@ export function V10({ state }: { state: string }) {
         <View style={s.gap12}>
           <T r="head">Warm-up, 5 minutes</T>
           {['March on the spot', 'Stand on one leg', 'Hip circles', 'Easy lunges'].map((name, n) => (
-            <Row key={name} style={s.between}><T r={n === 1 ? 'strong' : 'body'}>{name}</T>{n === 1 ? <T r="small" color={look.soft} testID="warm-line">{kept ? `${kept.left} left, ${kept.right} right` : skipped ? 'Skipped today' : 'Timed, each side'}</T> : null}</Row>
+            <View key={name} style={s.gap8}>
+              <Row style={s.between}><T r={n === 1 ? 'strong' : 'body'}>{name}</T>{n === 1 ? <T r="small" color={look.soft} testID="warm-line">{kept ? `${kept.left} left, ${kept.right} right` : skipped ? 'Skipped today' : 'Timed, each side'}</T> : null}</Row>
+              {n === 1 ? SIDES.map((x) => <Range key={x} side={x} value={kept?.[x] ?? null} />) : null}
+            </View>
           ))}
-          <View style={[s.gap8, st.inline]}>{SIDES.map((x) => <Range key={x} side={x} value={kept?.[x] ?? null} />)}</View>
           {skipped ? <Go label="Do it after all" icon="undo-2" onPress={open} testID="undo-skip" /> : null}
         </View>
         <View style={s.gap4}><T>{kept ? 'Saved. You’ll hear about it only if a side stays outside its usual range.' : 'The bands are your usual range on each leg. Nothing is said while you’re inside them.'}</T><Go label="Your usual ranges" icon="chevron-right" onPress={() => setAt('ranges')} testID="ranges" /></View>
-        <Sudden />
       </View>
     </Page>
   );
@@ -107,4 +108,4 @@ function Range({ side, value, old }: { side: Side; value: number | null; old?: b
   );
 }
 
-const st = StyleSheet.create({ clock: { alignItems: 'center', paddingVertical: 40 }, inline: { marginTop: 4 }, panel: { borderRadius: 22, padding: 18, gap: 10 }, track: { height: 14, borderRadius: 7 }, band: { position: 'absolute', top: 0, bottom: 0, borderRadius: 7 }, mark: { position: 'absolute', top: -4, width: 22, height: 22, marginLeft: -11, borderRadius: 11, borderWidth: 3 } });
+const st = StyleSheet.create({ first: { marginVertical: -8 }, clock: { alignItems: 'center', paddingVertical: 40 }, panel: { borderRadius: 22, padding: 18, gap: 10 }, track: { height: 14, borderRadius: 7 }, band: { position: 'absolute', top: 0, bottom: 0, borderRadius: 7 }, mark: { position: 'absolute', top: -4, width: 22, height: 22, marginLeft: -11, borderRadius: 11, borderWidth: 3 } });
