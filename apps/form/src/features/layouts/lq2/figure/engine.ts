@@ -75,7 +75,7 @@ export class FigureEngine {
       if (c.part) {
         // First the whole movement, then the picture comes close to the part the cue is about.
         const near = h.ms && h.to >= 1 ? Math.min(1, Math.max(0, (h.t - h.from - 0.55) / 0.45)) : 1, k = near * near * (3 - 2 * near), part = this.middleOf(PART[c.part], f.row), all = r.middle;
-        view.focus = all.map((x, i) => x + (part[i] - x) * k); view.zoom = zoom * 0.96 + ((c.zoom ?? zoom) - zoom * 0.96) * k;
+        view.focus = all.map((x, i) => x + (part[i] - x) * k); view.zoom = zoom * 0.96 + ((c.zoom ?? zoom) - zoom * 0.96) * k; view.rise = (c.rise ?? 0) * k; view.shift = (c.shift ?? 0) * k;
       }
       this.lastView = view; r.render(f, [view]);
     };
