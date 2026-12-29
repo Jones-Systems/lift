@@ -83,7 +83,7 @@ export function OnboardingPurpose({ initialStep }: { initialStep?: string }) {
       <View style={[o.root, { backgroundColor: skin.g.base }]} testID="onboarding-purpose">
         <LightField step={step} shift={shift} />
         <View style={[s.grow, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
-          {workout ? <Workout a={a} name={workoutName(a, 'A')} plan={buildWorkout(a)} onLeave={(done, sets) => { setWorkout(false); setSession(done || sets ? { done, sets } : null); }} />
+          {workout ? <Workout a={a} name={workoutName(a, 'A')} plan={buildWorkout(a)} onLeave={(done, sets, hurt) => { setWorkout(false); setSession(done || sets || hurt ? { done, sets, hurt } : null); }} />
             : step === 'welcome' ? <Welcome p={p} onAccount={() => setPanel({ kind: 'account' })} /> : (
               <>
                 <Header step={step} lead={a.moments[0] ? (skin.large || (skin.narrow && a.moments[0] === 'locker') ? inWords(a.moments[0]) : momentOf(a.moments[0]).short) : null} onBack={() => go(STEP_IDS[at - 1])} onAnswers={() => setPanel({ kind: 'answers' })} onSkip={SKIPPABLE.includes(step) ? skip : undefined} />

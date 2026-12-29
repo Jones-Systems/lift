@@ -97,22 +97,23 @@ function Row({ x, also, p, which, open, onOpen }: { x: Planned; also: string | n
 
 const REMIND: readonly { id: Reminder; label: string }[] = [{ id: 'morning', label: 'Morning' }, { id: 'evening', label: 'Evening' }, { id: 'none', label: 'None' }];
 /** What happened in the first workout, if it was opened. */
-export type Session = Readonly<{ done: boolean; sets: number }> | null;
+export type Session = Readonly<{ done: boolean; sets: number; hurt: boolean }> | null;
 export function Start({ p, saved, session, onSave, onAccount, onConfirm, onDone, onResume }: { p: StepProps; session: Session; onResume: () => void; onDone: () => void; saved: boolean; onSave: (saved: boolean) => void; onAccount: () => void; onConfirm: () => void }) {
-  const { a } = p, done = !!session?.done, turn = done && !sameWorkouts(a) ? 'B' : 'A', plan = buildWorkout(a, turn), next = upcoming(a, new Date(), 1)[0], groups = groupsOf(a, plan), part = !!session && !done;
+  const { a } = p, done = !!session?.done, turn = done && !sameWorkouts(a) ? 'B' : 'A', plan = buildWorkout(a, turn), next = upcoming(a, new Date(), 1)[0], groups = groupsOf(a, plan), part = !!session && !done && session.sets > 0, hurt = !!session?.hurt;
   if (!plan.length) return <Head title="Your first workout" sub="It will be here when your plan has a movement in it. Go back to change your plan." />;
   return (
     <>
-      <View style={l.gap8}>{part ? <><Txt tone="soft">Your first workout</Txt><Txt as="display" header testID="purpose-title">{session.sets} {session.sets === 1 ? 'set' : 'sets'} done so far</Txt><Txt tone="soft">They are kept while form is open.</Txt></>
-        : <><Txt tone="soft">{done ? 'Your first workout is done. Next:' : saved ? 'Planned for' : 'Your first workout'}</Txt><Txt as="display" header testID="purpose-title">{next ? longDate(next.date) : 'When you are ready'}</Txt><Txt tone="soft">{workoutName(a, turn)}, {a.minutes} minutes</Txt></>}</View>
+      <View style={l.gap8}>{part ? <><Txt tone="soft">Your first workout</Txt><Txt as="display" header testID="purpose-title">{session.sets} {session.sets === 1 ? 'set' : 'sets'} done so far</Txt><Txt tone="soft">{session.sets === 1 ? 'It is' : 'They are'} kept while form is open.</Txt></>
+        : <><Txt tone="soft">{hurt ? 'Only if it feels right again' : done ? 'Your first workout is done. Next:' : saved ? 'Planned for' : 'Your first workout'}</Txt><Txt as="display" header testID="purpose-title">{next ? longDate(next.date) : 'When you are ready'}</Txt><Txt tone="soft">{workoutName(a, turn)}, {a.minutes} minutes</Txt></>}</View>
       <View style={l.lines}>{groups.map((x, i) => <Settle key={x.title} order={i}><Txt as="smallStrong" tone="accent">{x.title}</Txt>{x.items.map((m) => { const more = m.reason.moments.filter((id) => x.stray.includes(id)); return <View key={m.pattern.id}><Txt as="strong">{m.version.name}</Txt>{more.length ? <Txt as="small" tone="soft">Also for {list(more.map((id) => momentOf(id).short))}</Txt> : null}</View>; })}</Settle>)}</View>
-      {part ? <Button label="Carry on with your workout" onPress={onResume} testID="purpose-resume" /> : done ? <><Button label="Done" onPress={onDone} testID="purpose-done" /><Button quiet label="Create an account" onPress={onAccount} testID="purpose-create" /></> : saved ? (
+      {hurt ? <Thread id="hurt" testID="purpose-hurt"><Txt>There is no hurry. If the pain is new, severe or getting worse, see a clinician before you train again. Going back lets you change what Form should be careful with.</Txt></Thread> : null}
+      {part ? <Button label="Carry on with your workout" onPress={onResume} testID="purpose-resume" /> : done || hurt ? <><Button label="Done" onPress={onDone} testID="purpose-done" /><Button quiet label="Create an account" onPress={onAccount} testID="purpose-create" /></> : saved ? (
         <Thread id="saved" testID="purpose-saved"><Txt as="heading">{next ? `Your first workout is planned for ${dayName(next.date)}.` : 'Your plan is kept.'}</Txt>
           <View style={[s.between, s.wrap]}><TextButton label="Undo" onPress={() => onSave(false)} testID="purpose-undo-save" /><TextButton label="Create an account" onPress={onAccount} testID="purpose-create" /></View></Thread>
       ) : null}
       {session ? null : saved ? <Button label="Done" onPress={onDone} testID="purpose-done" /> : <Button label={next ? `Plan it for ${dayName(next.date)}` : 'Keep this plan'} onPress={() => onSave(true)} testID="purpose-keep" />}
       {session ? null : <Button quiet label="Start today instead" onPress={onConfirm} testID="purpose-open-first" hint="Asks first, and lists what is in the workout." />}
-      <Txt tone="soft">{done ? 'You may be sore for a day or two. If the week gets away from you, the next one waits.' : 'It will feel slower than you expect. You may be sore for a day or two, and if the week gets away from you, the workout waits.'}</Txt>
+      {hurt ? null : <Txt tone="soft">{done ? 'You may be sore for a day or two. If the week gets away from you, the next one waits.' : 'It will feel slower than you expect. You may be sore for a day or two, and if the week gets away from you, the workout waits.'}</Txt>}
       <View style={l.gap8}><Txt as="strong">A reminder on workout days?</Txt><Segments label="Reminder" testID="purpose-reminder" options={REMIND} value={a.reminder} onChange={(reminder) => p.change({ reminder })} />
         {a.reminder ? <Txt as="small" tone="soft">{a.reminder === 'none' ? 'No reminders. Your plan is on Today when you open form.' : `At ${a.reminder === 'morning' ? '8:00 AM' : '5:30 PM'} on ${list(sortDays(a.days).map((d) => DAY_NAMES[d]))}. Your phone asks for permission first.`}</Txt> : null}</View>
     </>

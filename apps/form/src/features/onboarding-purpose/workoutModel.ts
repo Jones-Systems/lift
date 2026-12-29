@@ -8,17 +8,19 @@ export type Progress = Readonly<{
   /** The open movement, as a place in the plan. */ at: number; /** The open set in it. */ sel: number;
   /** By place in the plan. A set that is not done yet is null. */ logs: readonly (readonly (SetLog | null)[])[];
   /** What the next set begins from, by place in the plan. */ drafts: readonly SetLog[]; skipped: readonly number[];
+  /** The warm-up is behind them, done or passed over. */ warmed: boolean; /** Something hurt in this workout. It then ends without a test to try. */ hurt: boolean;
 }>;
 
 const first = (reps: string): number => { const n = parseInt(reps, 10); return Number.isFinite(n) ? n : 8; };
-/** What is being counted, in the words of the plan: "6–10 each side", "30 steps". */
+/** What is being counted, in the words of the plan: "6–10 each side", "30 steps", "5 slow holds". */
 export function counted(reps: string): { unit: string; one: string; step: number } {
   if (/steps/.test(reps)) return { unit: 'steps', one: 'steps', step: 5 };
-  if (/each side/.test(reps)) return { unit: 'each side', one: 'on each side', step: 1 };
+  if (/holds/.test(reps)) return { unit: 'slow holds', one: 'slow holds', step: 1 };
+  if (/each side/.test(reps)) return { unit: 'reps each side', one: 'repetitions on each side', step: 1 };
   return { unit: 'reps', one: 'repetitions', step: 1 };
 }
 export const begin = (plan: readonly Planned[]): Progress => ({
-  at: 0, sel: 0, logs: plan.map((x) => Array.from({ length: x.sets }, () => null)), drafts: plan.map((x) => ({ reps: first(x.version.reps), weight: null })), skipped: [],
+  at: 0, sel: 0, logs: plan.map((x) => Array.from({ length: x.sets }, () => null)), drafts: plan.map((x) => ({ reps: first(x.version.reps), weight: null })), skipped: [], warmed: false, hurt: false,
 });
 
 const swapIn = <T>(items: readonly T[], i: number, item: T): T[] => items.map((x, j) => (j === i ? item : x));
@@ -37,7 +39,7 @@ export function nextOpen(p: Progress, from = p.at): { at: number; sel: number } 
 export const open = (p: Progress, at: number, sel?: number): Progress => ({ ...p, at, sel: sel ?? openSet(p, at) });
 export const setDraft = (p: Progress, draft: SetLog): Progress => ({ ...p, drafts: swapIn(p.drafts, p.at, draft) });
 export const record = (p: Progress, at: number, sel: number, log: SetLog | null): Progress => ({ ...p, logs: swapIn(p.logs, at, swapIn(p.logs[at], sel, log)) });
-export const skip = (p: Progress, at: number): Progress => ({ ...p, skipped: [...p.skipped.filter((x) => x !== at), at] });
+export const skip = (p: Progress, at: number): Progress => ({ ...p, skipped: [...p.skipped.filter((x) => x !== at), at], hurt: true });
 export const putBack = (p: Progress, at: number): Progress => ({ ...p, skipped: p.skipped.filter((x) => x !== at) });
 
 /* ---------------- numbers ---------------- */
@@ -60,29 +62,35 @@ export const moreReps = (reps: number, step: number, by: 1 | -1): number => Math
 /** Rest between sets, in seconds: shorter in a ten-minute workout, longer after a weight. */
 export const restFor = (x: Planned, minutes: number): number => (minutes === 10 ? 45 : x.version.needs === 'none' ? 60 : 90);
 export const clock = (seconds: number): string => `${Math.floor(Math.max(0, seconds) / 60)}:${String(Math.max(0, seconds) % 60).padStart(2, '0')}`;
-export const sinceStart = (ms: number): string => { const m = Math.floor(ms / 60000); return m < 1 ? 'Just begun' : m === 1 ? '1 minute in' : `${m} minutes in`; };
 export const minutesOf = (ms: number): number => Math.max(1, Math.round(ms / 60000));
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-export const usesWeight = (x: Planned): boolean => x.version.needs === 'dumbbells';
-/** One set in the smallest clear words. `tight` leaves the unit out where a long weight would not fit the row of sets. */
-export function setWords(log: SetLog, x: Planned, unit: WeightUnit, tight = false): string {
-  const steps = counted(x.version.reps).unit === 'steps';
-  if (usesWeight(x)) {
-    const count = steps && !tight ? `${log.reps} steps` : String(log.reps), pair = steps ? `${count}, ${log.weight}` : `${count} × ${log.weight}`;
-    return log.weight === null ? `${count}, light` : tight && pair.length > 7 ? pair : `${pair} ${unit}`;
-  }
-  const c = counted(x.version.reps); return `${log.reps} ${c.unit}`;
+/** Dumbbells and machines have a number to note; anything else is said in words. */
+export const usesWeight = (x: Planned): boolean => x.version.needs === 'dumbbells' || x.version.needs === 'gym';
+/** "12 lb each" for a pair of dumbbells, "40 lb" for a machine. */
+export const weightUnit = (x: Planned, unit: WeightUnit): string => (x.version.needs === 'dumbbells' ? `${unit} each` : unit);
+const howMany = (reps: number, x: Planned): string => { const c = counted(x.version.reps); return `${reps} ${c.unit === 'reps each side' ? 'each side' : c.unit}`; };
+/** A set in the row of sets: what was counted, and what with. */
+export function setLines(log: SetLog, x: Planned, unit: WeightUnit): readonly [string, string | null] {
+  return [howMany(log.reps, x), usesWeight(x) ? (log.weight === null ? 'light' : `${log.weight} ${unit}`) : null];
+}
+/** One set in the smallest clear words. */
+export function setWords(log: SetLog, x: Planned, unit: WeightUnit): string {
+  if (!usesWeight(x) || log.weight === null) return `${howMany(log.reps, x)}${usesWeight(x) ? ', light' : ''}`;
+  return counted(x.version.reps).unit === 'reps' ? `${log.reps} × ${log.weight} ${unit}` : `${howMany(log.reps, x)}, ${log.weight} ${unit}`;
 }
 /** The same set for a screen reader. */
 export function setSpoken(log: SetLog, x: Planned, unit: WeightUnit): string {
-  return `${log.reps} ${counted(x.version.reps).one}, ${usesWeight(x) ? (log.weight === null ? 'a light weight' : `${log.weight} ${unit === 'lb' ? 'pounds' : 'kilograms'} each`) : x.version.load}`;
+  return `${log.reps} ${counted(x.version.reps).one}, ${usesWeight(x) ? (log.weight === null ? 'a light weight' : `${log.weight} ${unit === 'lb' ? 'pounds' : 'kilograms'}${x.version.needs === 'dumbbells' ? ' each' : ''}`) : x.version.load}`;
 }
+/** "8–12 reps" while a set is still open. */
+export const planWords = (x: Planned): string => (counted(x.version.reps).unit === 'reps' ? `${x.version.reps} reps` : x.version.reps);
 
 /* ---------------- kept while the app is open ---------------- */
 
 export type Kept = Readonly<{ key: string; progress: Progress; /** Time spent so far, in milliseconds. */ spent: number }>;
 export const keyOf = (name: string, plan: readonly Planned[]): string => [name, ...plan.map((x) => `${x.version.id}${x.sets}`)].join('|');
 let kept: Kept | null = null;
-export const keep = (next: Kept | null): void => { kept = next; };
+/** A workout is worth keeping once there is something in it. */
+export const keep = (next: Kept | null): void => { kept = next && (next.progress.warmed || setsDone(next.progress) > 0) ? next : null; };
 export const keptFor = (key: string): Kept | null => (kept?.key === key ? kept : null);

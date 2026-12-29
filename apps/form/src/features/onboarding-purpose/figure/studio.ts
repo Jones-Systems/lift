@@ -136,7 +136,7 @@ class Studio {
   }
   /** Shows what was drawn: the 3D canvas itself, or a copy of it when another figure needs that canvas too. */
   private present(f: Shown, alone: boolean): void {
-    const live = this.renderer.canvas, out = f.before ? 1 - smooth(0, 0.55, f.fade) : 0, on = f.before ? smooth(0.35, 1, f.fade) : 1;
+    const live = this.renderer.canvas, out = f.before ? 1 - smooth(0, 0.45, f.fade) : 0, on = f.before ? smooth(0.45, 1, f.fade) : 1;
     if (alone) { if (live.parentNode !== f.pad) { Object.assign(live.style, FILL); f.pad.append(live); } live.style.opacity = String(on); f.picture.style.opacity = String(out); } else {
       if (live.parentNode) live.remove(); f.picture.style.opacity = '1'; const { width: w, height: h } = live;
       if (f.before) { if (f.picture.width !== w || f.picture.height !== h) { f.picture.width = w; f.picture.height = h; } else f.ink.clearRect(0, 0, w, h); f.ink.globalAlpha = out; f.ink.drawImage(f.before, 0, 0, w, h); this.copy(f, on, false); } else this.copy(f, 1, true);
