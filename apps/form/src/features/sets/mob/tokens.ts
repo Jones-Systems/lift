@@ -93,9 +93,9 @@ export function wordStyle(w: WordProps, style: StyleName, scale: number): TextSt
   if (w.airy) s.lineHeight = role.line * by + REACH * 2;
   return s;
 }
-export const fieldStyle = (style: StyleName, scale: number, tall: boolean, grow: boolean): TextStyle => {
+export const fieldStyle = (style: StyleName, scale: number, tall: boolean, grow: boolean, digits = false): TextStyle => {
   const c = colors[style], role = type[style].body, by = Math.min(scale, role.most);
-  return { minHeight: tall ? 148 : 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: 14, paddingVertical: tall ? 12 : 10, color: c.ink, fontFamily: role.face, fontSize: role.size * by, lineHeight: role.line * by, textAlignVertical: tall ? 'top' : 'center', flexShrink: grow ? 1 : 0, flexGrow: grow ? 1 : 0 };
+  return { minHeight: tall ? 148 : 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: digits ? 4 : 14, paddingVertical: tall ? 12 : 10, textAlign: digits ? 'center' : 'auto', color: c.ink, fontFamily: digits ? STRONG : role.face, fontSize: role.size * by, lineHeight: role.line * by, textAlignVertical: tall ? 'top' : 'center', flexShrink: grow ? 1 : 0, flexGrow: grow ? 1 : 0 };
 };
 export const layout = { widest: 480, safeTop: 14, safeBottom: 12, target: 48, side: 20, scrim: '#14202a73', short: 720 } as const;
 export const ms = { rise: 260, tone: 480, person: 420, mark: 1400, word: 62 } as const;

@@ -41,8 +41,10 @@ export function said(a: Answers, topic: Topic): string | null {
 
 /* ---------------- the plan ---------------- */
 export type Slot = 'sit' | 'push' | 'hinge' | 'pull' | 'step' | 'heel' | 'trunk' | 'carry';
-export type Move = { slot: Slot; name: string; sets: number; reps: number; unit?: string; cue: string; /** Which answer put it here. */ from: Topic; why: string; guess: boolean; file?: MoveFile };
-type Pick = Pick3 & { from: Topic };
+export type Move = { slot: Slot; name: string; sets: number; reps: number; unit?: string; cue: string; /** Which answer put it here. */ from: Topic; why: string; guess: boolean; file?: MoveFile; /** Pounds, when the person already told us. */ lb?: number | null };
+/** Whether a set of this is done with a weight someone chooses. */
+export const weighed = (m: Move) => !!m.lb || /squat|press|deadlift|\brow\b|lunge|carry/i.test(m.name) && !/^bag/i.test(m.name);
+type Pick =Pick3 & { from: Topic };
 type Pick3 = { name: string; cue: string; why: string; reps?: number; unit?: string; file?: MoveFile };
 const at = (from: Topic, name: string, cue: string, why: string, more: { reps?: number; unit?: string; file?: MoveFile } = {}): Pick => ({ from, name, cue, why, ...more });
 

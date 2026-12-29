@@ -4,7 +4,7 @@ import { createContext, useContext, useMemo, useState, type ReactNode } from 're
 import type { IconName } from '../../shared/icons';
 import {
   lower,
-  AREAS, DAYS, dose, FREE_KEEPS, LEVELS, listed, MINUTES, movesOf, movesToDo, others, PLACES, PRICE, priceOf, renews, said, settle, SIGN_WORDS, SIGNS, SLOT_WORDS, TODAY, TRIAL, WEEK,
+  AREAS, DAYS, dose, FREE_KEEPS, LEVELS, listed, MINUTES, movesOf, movesToDo, others, PLACES, PRICE, priceOf, renews, said, settle, SIGN_WORDS, SIGNS, SLOT_WORDS, TODAY, TRIAL, warns, WEEK, weighed,
   type Answers, type Area, type Flow, type Member, type Move, type Tab, type Term, type Topic,
 } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, Sheet, T, Tap, Tick, useRoomy, useTheme } from './kit';
@@ -225,7 +225,7 @@ export function PlanLine({ f, m, open, onOpen, bare }: { f: Any; m: Move; open: 
 
 function reply(q: string, f: Any): string {
   const t = q.toLowerCase(), s = settle(f.s.a);
-  if (/hurt|pain|dizz|chest|faint/.test(t)) return 'If it is new, severe or getting worse, or you feel faint or have chest pain, stop and see someone before you train again. For an old ache, open the movement in Plan and leave it out.';
+  if (warns(q) !== null || /hurt|pain|\bache|\bsore\b/.test(t)) return 'If it is new, severe or getting worse, or you feel faint or have chest pain, stop and see someone before you train again. For an old ache, open the movement in Plan and leave it out.';
   if (/time|minute|short|busy/.test(t)) return `Do the first two: ${listed(kept(f).slice(0, 2).map((m, i) => (i ? lower(m.name) : m.name)))}. That is about ten minutes, and the rest keeps until next time.`;
   if (/why/.test(t)) return `${kept(f)[0].name} comes first because it helps with getting up, stairs and lifting. The rest follows from ${s.minutes} minutes and where you train.`;
   if (/heavy|weight|start/.test(t)) return 'Start with something you could lift about twelve times and do eight. If the last two feel easy, go up a little next time.';
@@ -259,11 +259,12 @@ function ProgressTab({ f }: { f: Any }) {
 
 /** One person's part of a shared workout. */
 export type Turn = { name: string; moves: readonly Move[] };
-/** One set at a time. The set, the reps and the button to log never move. Two people take turns, so one rests while the other works. */
+/** One set at a time. The set, the weight, the reps and the button to log never move. The weight is the person's own to fill in. Two people take turns, so one rests while the other works. */
 function Workout({ f, turns }: { f: Any; turns?: readonly Turn[] }) {
   const people = useMemo<readonly Turn[]>(() => turns ?? [{ name: '', moves: kept(f) }], [f, turns]);
   const steps = useMemo(() => people[0].moves.flatMap((_, i) => Array.from({ length: Math.max(...people.map((p) => p.moves[i].sets)) }, (__, n) => people.filter((p) => n < p.moves[i].sets).map((p) => ({ who: p.name, m: p.moves[i], i, set: n + 1 }))).flat()), [people]);
   const [at, setAt] = useState(0), [reps, setReps] = useState<Record<string, number>>({}), [over, setOver] = useState(false), { who, m, i, set } = steps[Math.min(at, steps.length - 1)], own = `${who}${m.name}`, now = reps[own] ?? m.reps, last = at >= steps.length - 1, next = steps[at + 1];
+  const [lbs, setLbs] = useState<Record<string, string>>({}), lb = lbs[own] ?? (m.lb ? String(m.lb) : ''), load = (text: string) => setLbs({ ...lbs, [own]: text }), pale: 'card' | 'tint' = m.file ? 'card' : 'tint';
   const count = (n: number) => setReps({ ...reps, [own]: n }), leave = (done: boolean) => f.put({ working: false, done: f.s.done + (done ? 1 : 0), tab: 'today' });
   if (over) return <Screen bg="calm"><Box fill={1} /><Box px={20} g={8}><T kind="hero" accessibilityRole="header">{f.s.done ? 'Done for today.' : 'First one done.'}</T><T>{`${people[0].moves.length} movements, ${steps.length} sets${turns ? ' between you' : ''}. Feeling it tomorrow is common. If something really hurts, see someone before the next one.`}</T></Box><Box fill={1} /><Foot><Button id="workout-done" bare label="Back to today" onPress={() => leave(true)} /></Foot></Screen>;
   return (
@@ -272,7 +273,9 @@ function Workout({ f, turns }: { f: Any; turns?: readonly Turn[] }) {
       <Box px={20} g={2}>{who ? <T strong ink="accent">{`${who}’s turn`}</T> : null}<T kind="title" accessibilityRole="header">{m.name}</T><T kind="head">{m.cue}.</T></Box>
       {m.file ? <Figure key={m.file} move={m.file} name={m.name} on="calm" fill={1} /> : <Box fill={1} px={20} pt={12}>{turns ? null : <T ink="soft">{m.why}</T>}</Box>}
       <Foot>
-        <Box row ends mb={8}><Box row g={8}>{Array.from({ length: m.sets }, (_, n) => <Box key={n} mid wide={44} tall={44} r={14} bg={n + 1 < set ? 'accent' : m.file ? 'card' : 'tint'} ring={n + 1 === set ? 'accent' : m.file ? 'card' : 'tint'}>{n + 1 < set ? <Glyph name="check" ink="onAccent" small /> : <T strong tab>{n + 1}</T>}</Box>)}</Box>
+        {weighed(m) ? <Box row ends g={8} mb={8}><Box shrink><T strong>Weight, lb</T>{m.lb ? null : <T kind="small" ink="soft">Start light</T>}</Box>
+          <Box row g={6}><Tap id="lighter" label="5 pounds lighter" off={!Number(lb)} dim={Number(lb) ? undefined : 0.45} onPress={() => load(String(Math.max(0, Number(lb) - 5) || ''))} mid wide={48} r={24} bg={pale}><Glyph name="minus" /></Tap><Box wide={76}><Field digits id="weight" label="Weight in pounds" hint="lb" value={lb} onChange={(text) => load(text.replace(/[^\d.]/g, ''))} /></Box><Tap id="heavier" label="5 pounds heavier" onPress={() => load(String((Number(lb) || 0) + 5))} mid wide={48} r={24} bg={pale}><Glyph name="plus" /></Tap></Box></Box> : null}
+        <Box row ends g={8} mb={10}><Box shrink g={8}><T kind="head" tab>{`Set ${set} of ${m.sets}`}</T><Box row g={4} wide={96}>{Array.from({ length: m.sets }, (_, n) => <Box key={n} fill={1} tall={6} r={3} bg={n < set ? 'accent' : 'line'} dim={n + 1 === set ? 0.5 : undefined} />)}</Box></Box>
           <Box row g={6}><Tap id="less" label="Fewer" onPress={() => count(Math.max(1, now - 1))} mid wide={48} r={24} bg={m.file ? 'card' : 'tint'}><Glyph name="minus" /></Tap><Box wide={76} items="center" label={`${now} ${m.unit ?? 'reps'}`}><T kind="head" tab>{now}</T><T kind="small" ink="soft">{m.unit ?? 'reps'}</T></Box><Tap id="more" label="More" onPress={() => count(now + 1)} mid wide={48} r={24} bg={m.file ? 'card' : 'tint'}><Glyph name="plus" /></Tap></Box></Box>
         <Button id="log" label={last ? 'Log the last set' : next.who !== who ? `Log set ${set}, then ${next.who}` : `Log set ${set}`} onPress={() => (last ? setOver(true) : setAt(at + 1))} />
       </Foot>

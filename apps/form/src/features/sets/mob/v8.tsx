@@ -38,7 +38,7 @@ const sized = (l: { sets: number; reps: number; lb?: number | null }) => (l.sets
 
 export function V8({ state }: VersionProps) {
   const raw = useFlow<X>(8, 'bring', X0, NAMED, state), { x, a } = raw.s, lines = useMemo(() => readRoutine(x.text, x.fixed), [x.text, x.fixed]), offers = useMemo(() => additions(lines, a), [lines, a]);
-  const own: Move[] = [...lines.filter((l) => l.kind !== 'life' && l.sets).map((l) => ({ slot: `${l.slot ?? 'sit'}-${l.id}` as Slot, name: l.name, sets: l.sets, reps: l.reps, cue: 'The way you always do it', from: 'level' as const, why: l.lb ? `${l.lb} lb, from your routine.` : 'From your routine.', guess: false })), ...offers.filter((m) => x.yes.includes(m.slot))];
+  const own: Move[] = [...lines.filter((l) => l.kind !== 'life' && l.sets).map((l) => ({ slot: `${l.slot ?? 'sit'}-${l.id}` as Slot, name: l.name, sets: l.sets, reps: l.reps, cue: 'The way you always do it', from: 'level' as const, why: l.lb ? `${l.lb} lb, from your routine.` : 'From your routine.', guess: false, lb: l.lb })), ...offers.filter((m) => x.yes.includes(m.slot))];
   const f: Flow<X> = { ...raw, s: { ...raw.s, own: own.length ? own : null } }, { s } = f;
   if (s.closed) return <Closed f={f} />;
   switch (s.at) {

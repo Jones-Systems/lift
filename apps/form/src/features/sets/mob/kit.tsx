@@ -66,9 +66,9 @@ export function Changed({ text, onUndo, id = 'undo', ink = 'ink' }: { text: stri
     <Rise key={text}><Box row ends g={12} live><Box shrink fill={1}><T kind="small" ink={ink}>{text}</T></Box>{onUndo ? <Say id={id} label="Undo" icon="undo-2" onPress={onUndo} spoken={`Undo. ${text}`} /> : null}</Box></Rise>
   );
 }
-export function Field({ value, onChange, hint, label, id, tall, grow, onDone }: { value: string; onChange: (text: string) => void; hint: string; label: string; id?: string; tall?: boolean; /** Beside a button in a row. */ grow?: boolean; onDone?: () => void }) {
+export function Field({ value, onChange, hint, label, id, tall, grow, digits, onDone }: { value: string; onChange: (text: string) => void; hint: string; label: string; id?: string; tall?: boolean; /** Beside a button in a row. */ grow?: boolean; /** A number, with the number keys. */ digits?: boolean; onDone?: () => void }) {
   const { name, scale, c } = useTheme();
-  return <TextInput testID={id} value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={c.soft} accessibilityLabel={label} multiline={tall} onSubmitEditing={onDone} returnKeyType="done" style={fieldStyle(name, scale, !!tall, !!grow)} />;
+  return <TextInput testID={id} value={value} onChangeText={onChange} placeholder={hint} placeholderTextColor={c.soft} accessibilityLabel={label} multiline={tall} onSubmitEditing={onDone} returnKeyType="done" keyboardType={digits ? 'decimal-pad' : 'default'} maxLength={digits ? 5 : undefined} style={fieldStyle(name, scale, !!tall, !!grow, digits)} />;
 }
 
 /** The whole screen, with one calm color behind it. The color changes softly between parts of a story, then stays. */

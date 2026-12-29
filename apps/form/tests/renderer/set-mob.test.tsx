@@ -63,6 +63,15 @@ describe('onboarding into membership', () => {
     expect(screen.getByText('Talk to someone first.')).toBeTruthy();
   });
 
+  test('a workout starts from the weight in the routine, and the person changes it', async () => {
+    await show(8, 'today');
+    await press('start-workout');
+    expect(screen.getByTestId('weight').props.value).toBe('185');
+    await press('heavier', 'log');
+    expect(screen.getByTestId('weight').props.value).toBe('190');
+    expect(screen.getByText('Set 2 of 3')).toBeTruthy();
+  });
+
   test('words, a routine, minutes and a time are read the way they were meant', () => {
     const words = understand('My knees grumble. Two mornings a week would suit me, at home.');
     expect(answersFrom(words, [])).toMatchObject({ days: 2, place: 'home', care: ['knees'], minutes: null });
