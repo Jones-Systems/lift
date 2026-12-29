@@ -1,14 +1,22 @@
-import React, { createContext, useContext, type ReactNode } from 'react';
+import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
-import { skins, textScale, type, type Skin } from './theme.tokens';
+import { skins, textScale, type, type Look as Pair, type Skin, type Tone } from './theme.tokens';
 
 type Look = { skin: Skin; textSize: 0 | 1 | 2; calm: boolean };
-const Context = createContext<Look>({ skin: skins.paper, textSize: 0, calm: false });
+const Context = createContext<Look>({ skin: skins.paper.light, textSize: 0, calm: false });
 export const LookProvider = Context.Provider;
 export const useSkin = () => useContext(Context).skin;
 /** True when the person or the device asks for less movement. */
 export const useCalm = () => useContext(Context).calm;
 export const useTextScale = () => textScale[useContext(Context).textSize];
+
+/** Everything inside uses the light or the deep colours. */
+export function Toned({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const look = useContext(Context);
+  const skin: Skin = skins[look.skin.name as Pair][tone];
+  const value = useMemo(() => ({ ...look, skin }), [look, skin]);
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
 
 /** Every word goes through here, so the text setting always works. */
 export function Words({ as = 'body', color, soft, bold, center, lines, live, style, children }: {

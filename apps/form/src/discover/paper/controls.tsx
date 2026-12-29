@@ -1,12 +1,9 @@
 import React, { type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSkin, Words } from '../theme';
-import { Cutout } from './Cutout';
 import { Icon, type Glyph } from './Icon';
 import { Tap } from './motion';
 import { p } from './paper.tokens';
-import { c } from './controls.tokens';
-import type { Shape } from './shapes';
 
 export function Button({ label, icon, onPress, quiet, disabled, style, hint, testID }: {
   label: string; icon?: Glyph; onPress(): void; quiet?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; hint?: string; testID?: string;
@@ -21,15 +18,15 @@ export function Button({ label, icon, onPress, quiet, disabled, style, hint, tes
   </Tap>;
 }
 
-/** A round control drawn on a small paper dot. */
-export function Round({ label, icon, onPress, color, ink, fill, selected, shape = 'dot', size = 24, style, hint, disabled }: {
-  label: string; icon: Glyph; onPress(): void; color?: string; ink?: string; fill?: boolean; selected?: boolean; shape?: Shape; size?: number;
+/** A round control. */
+export function Round({ label, icon, onPress, color, ink, fill, selected, size = 24, style, hint, disabled }: {
+  label: string; icon: Glyph; onPress(): void; color?: string; ink?: string; fill?: boolean; selected?: boolean; size?: number;
   style?: StyleProp<ViewStyle>; hint?: string; disabled?: boolean;
 }) {
   const skin = useSkin();
   return <Tap label={label} hint={hint} onPress={onPress} state={selected === undefined ? undefined : { selected }} style={style} disabled={disabled}>
     <View style={p.round}>
-      <Cutout flat shape={shape} color={color ?? skin.quiet} style={c.fill} />
+      <View style={[p.roundFill, { backgroundColor: color ?? skin.quiet }]} />
       <Icon name={icon} color={ink ?? skin.ink} size={size} fill={fill} />
     </View>
   </Tap>;

@@ -49,7 +49,7 @@ function Lead({ item, kicker, height, size, site }: { item: Shelved; kicker: str
   const art = arts[item.art];
   const ink = skin[art.onBase];
   const { ref, leave } = useCover(item.slug);
-  return <Pinned tilt={2} style={site ? undefined : k.lead}>
+  return <Pinned style={site ? undefined : k.lead}>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={`${kicker}. ${linkLabel(item, reading[item.slug]?.done)}`} testID="lead">
       <View ref={ref}>
         <View style={[k.slip]}><Sheet shape="strip" color={skin.action} /><Words as="small" bold color={skin.onAction}>{kicker}</Words></View>
@@ -73,7 +73,7 @@ export function Cover({ item, tilt = 3, delay = 0, size = 'small' }: { item: She
   const { reading } = useHost();
   const done = reading[item.slug]?.done;
   const { ref, leave } = useCover(item.slug);
-  return <Pinned tilt={tilt} delay={delay}>
+  return <Pinned delay={delay}>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={linkLabel(item, done)} testID={'cover-' + item.slug}>
       <View ref={ref} style={k.cover}>
         <Picture name={item.art} sheet style={k.picture} />
@@ -91,7 +91,7 @@ export function Band({ item, flip, size = 'cover' }: { item: Shelved; flip?: boo
   const art = arts[item.art], ink = skin[art.onSheet];
   const { ref, leave } = useCover(item.slug);
   const picture = <Picture name={item.art} style={k.bandArt} />;
-  return <Pinned tilt={flip ? -1.6 : 1.6}>
+  return <Pinned>
     <PaperLink to={{ screen: 'article', id: item.slug }} before={leave} label={linkLabel(item, done)} testID={'cover-' + item.slug}>
       <View ref={ref} style={k.band}>
         <Sheet shape="band" color={toneOf(skin, art.sheet)} />

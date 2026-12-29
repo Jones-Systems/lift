@@ -83,7 +83,7 @@ export function WorkoutScreen() {
     {workouts.map((plan, i) => {
       const on = plan.id === chosen;
       const paper = skin.papers[families[[0, 3, 4][i % 3]]];
-      return <Pinned key={plan.id} tilt={i % 2 ? -3 : 3} delay={i * 70} style={on ? h.plan : h.closed}>
+      return <Pinned key={plan.id} delay={i * 70} style={on ? h.plan : h.closed}>
         {on && <Torn edge={i % 2 ? 'b' : 'a'} color={paper.pale} style={h.planPaper} />}
         <Tap label={`${plan.day}, ${plan.name}, ${plan.minutes} minutes, ${plan.moves.length} movements`} state={{ expanded: on }} onPress={() => { choose(on ? '' : plan.id); setOpen(null); }} lift={0.4}>
           <View style={g.between}>

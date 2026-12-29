@@ -1,34 +1,32 @@
-import React, { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, type ReactNode } from 'react';
 import {
   Animated, Easing, Platform, Pressable, View, type AccessibilityRole, type AccessibilityState, type Insets, type StyleProp, type ViewStyle,
 } from 'react-native';
 import { haptic } from '../../features/shared/motion';
-import { useCalm, useSkin } from '../theme';
+import Svg, { Path } from 'react-native-svg';
+import { useCalm } from '../theme';
 import { p } from './paper.tokens';
 import { useSeen } from './seen';
 
 export const native = Platform.OS !== 'web';
+/** This design's one curve: quick to leave, long and soft to arrive. */
+export const glide = Easing.bezier(0.2, 0.75, 0.2, 1);
 
-/** Pinned: a piece swings to rest from a pin at its top edge when it first comes into view. Always visible. */
-export function Pinned({ children, tilt = 3, delay = 0, style }: {
-  children: ReactNode; /** Degrees it hangs at before settling. */ tilt?: number; delay?: number; style?: StyleProp<ViewStyle>;
+/** A piece glides the last few points into place when it first comes into view. Always visible. */
+export function Pinned({ children, delay = 0, from = 18, style }: {
+  children: ReactNode; delay?: number; /** How far it travels, in points. */ from?: number; style?: StyleProp<ViewStyle>;
 }) {
   const calm = useCalm();
   const { ref, seen } = useSeen(calm);
-  const swing = useRef(new Animated.Value(calm ? 0 : 1)).current;
+  const way = useRef(new Animated.Value(calm ? 0 : 1)).current;
   useEffect(() => {
-    if (calm) { swing.setValue(0); return; }
+    if (calm) { way.setValue(0); return; }
     if (!seen) return;
-    const settle = Animated.spring(swing, {
-      toValue: 0, delay, stiffness: 130, damping: 16, mass: 0.9, useNativeDriver: native, isInteraction: false,
-    });
+    const settle = Animated.timing(way, { toValue: 0, delay, duration: 520, easing: glide, useNativeDriver: native, isInteraction: false });
     settle.start();
     return () => settle.stop();
-  }, [seen, calm, swing, delay]);
-  return <Animated.View ref={ref} style={[style, p.pin, {
-    transform: [{ translateY: swing.interpolate({ inputRange: [0, 1], outputRange: [0, 12] }) },
-      { rotate: swing.interpolate({ inputRange: [-1, 0, 1], outputRange: [-tilt / 2 + 'deg', '0deg', tilt / 2 + 'deg'] }) }],
-  }]}>{children}</Animated.View>;
+  }, [seen, calm, way, delay]);
+  return <Animated.View ref={ref} style={[style, { transform: [{ translateY: way.interpolate({ inputRange: [0, 1], outputRange: [0, from] }) }] }]}>{children}</Animated.View>;
 }
 
 /** The web build reads only the aria names, and each kind of control may carry only its own. */
@@ -39,7 +37,7 @@ const said = (role: AccessibilityRole, state?: AccessibilityState) => ({
   'aria-pressed': role === 'button' && state?.selected !== undefined ? state.selected : undefined,
   'aria-expanded': state?.expanded,
 });
-/** Everything tappable presses flat against the page, and springs back up. The tap itself is immediate. */
+/** Everything tappable gives a little under the finger. The tap itself is immediate. */
 export function Tap({ children, onPress, label, hint, role = 'button', state, disabled, style, hitSlop, testID, lift = 1 }: {
   children: ReactNode; onPress(): void; label: string; hint?: string; role?: AccessibilityRole; state?: AccessibilityState;
   disabled?: boolean; style?: StyleProp<ViewStyle>; hitSlop?: number | Insets; testID?: string; /** 0 keeps it still. */ lift?: number;
@@ -54,14 +52,13 @@ export function Tap({ children, onPress, label, hint, role = 'button', state, di
     accessibilityState={{ disabled: !!disabled, ...state }} {...said(role, state)} disabled={disabled} hitSlop={hitSlop} onPress={onPress}
     onPressIn={() => move(1)} onPressOut={() => move(0)} style={[style, disabled && p.dim]}>
     <Animated.View style={[p.tapInner, { transform: [
-      { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - 0.045 * lift] }) },
-      { rotate: press.interpolate({ inputRange: [0, 1], outputRange: ['0deg', -0.4 * lift + 'deg'] }) }] }]}>
+      { scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, 1 - 0.03 * lift] }) }] }]}>
       {children}
     </Animated.View>
   </Pressable>;
 }
 
-/** Unfold: opens along a fold at one edge, the way a paper card does. */
+/** Opens a sheet or a note: 0 away, 1 in place. */
 export function useUnfold(open: boolean, onClosed?: () => void) {
   const calm = useCalm();
   const value = useRef(new Animated.Value(0)).current;
@@ -69,44 +66,59 @@ export function useUnfold(open: boolean, onClosed?: () => void) {
   closed.current = onClosed;
   useEffect(() => {
     if (calm) { value.setValue(open ? 1 : 0); if (!open) closed.current?.(); return; }
-    const animation = open
-      ? Animated.spring(value, { toValue: 1, stiffness: 210, damping: 24, mass: 0.9, useNativeDriver: native, isInteraction: false })
-      : Animated.timing(value, { toValue: 0, duration: 170, easing: Easing.in(Easing.quad), useNativeDriver: native, isInteraction: false });
+    const animation = Animated.timing(value, { toValue: open ? 1 : 0, duration: open ? 380 : 150, easing: open ? glide : Easing.in(Easing.quad), useNativeDriver: native, isInteraction: false });
     animation.start(({ finished }) => { if (finished && !open) closed.current?.(); });
     return () => animation.stop();
   }, [open, calm, value]);
   return value;
 }
-/** Transform for one panel of an unfolding sheet. `from` and `to` stagger the panels. */
-export function fold(value: Animated.Value, hinge: 'top' | 'bottom', from = 0, to = 1) {
-  const part = value.interpolate({ inputRange: [from, to], outputRange: [0, 1], extrapolateLeft: 'clamp' });
-  return {
-    transformOrigin: hinge,
-    transform: [{ perspective: 900 }, { rotateX: part.interpolate({ inputRange: [0, 1, 1.2], outputRange: [hinge === 'top' ? '-78deg' : '78deg', '0deg', hinge === 'top' ? '9deg' : '-9deg'] }) }],
-  };
+/** Glides in from the edge it belongs to. `from` and `to` stagger parts of one sheet. */
+export function fold(value: Animated.Value, hinge: 'top' | 'bottom', from = 0, to = 1, reach = 64) {
+  return { transform: [{ translateY: value.interpolate({ inputRange: [from, to], outputRange: [hinge === 'top' ? -reach : reach, 0], extrapolate: 'clamp' }) }] };
 }
 
-/** Snip: one thin cut opens outward and is gone, each time `count` rises. A quiet yes. */
-export function Snip({ count }: { count: number }) {
+/** A check mark that writes itself when something is saved. */
+export function Tick({ color, size = 24, on = true }: { color: string; size?: number; on?: boolean }) {
   const calm = useCalm();
-  const skin = useSkin();
-  const first = useRef(count);
-  const [burst, setBurst] = useState(0);
-  const fly = useRef(new Animated.Value(0)).current;
+  const draw = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const was = useRef(on);
   useEffect(() => {
-    if (count <= first.current) { first.current = count; return; }
-    first.current = count;
+    if (was.current === on) return;
+    was.current = on;
+    if (!on || calm) { draw.setValue(on ? 1 : 0); return; }
     haptic('light');
-    if (calm) return;
-    setBurst(count);
-    fly.setValue(0);
-    const animation = Animated.timing(fly, { toValue: 1, duration: 460, easing: Easing.out(Easing.cubic), useNativeDriver: native, isInteraction: false });
-    animation.start(({ finished }) => { if (finished) setBurst(0); });
+    const animation = Animated.timing(draw, { toValue: 1, duration: 320, easing: glide, useNativeDriver: false, isInteraction: false });
+    animation.start();
     return () => animation.stop();
-  }, [count, calm, fly]);
-  if (!burst) return null;
-  return <View pointerEvents="none" style={p.snip}>
-    <Animated.View style={[p.ring, { borderColor: skin.action, opacity: fly.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.9, 0.7, 0] }),
-      transform: [{ scale: fly.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.5] }) }] }]} />
-  </View>;
+  }, [on, calm, draw]);
+  return <Svg width={size} height={size} viewBox="0 0 24 24" style={{ position: 'relative' }}>
+    <Line d="m4.5 12.5 5 5L19.5 7" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" fill="none" strokeDasharray="22"
+      strokeDashoffset={draw.interpolate({ inputRange: [0, 1], outputRange: [22, 0] })} opacity={draw.interpolate({ inputRange: [0, 0.01], outputRange: [0, 1], extrapolate: 'clamp' })} />
+  </Svg>;
+}
+const Line = Animated.createAnimatedComponent(Path);
+
+/** A number that rolls up or down to its new value when it changes. */
+export function Roll({ value, children }: { value: number; children: ReactNode }) {
+  const calm = useCalm();
+  const last = useRef(value);
+  const move = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const up = value > last.current;
+    if (value === last.current) return;
+    last.current = value;
+    if (calm) return;
+    move.setValue(up ? 10 : -10);
+    const animation = Animated.timing(move, { toValue: 0, duration: 260, easing: glide, useNativeDriver: native, isInteraction: false });
+    animation.start();
+    return () => animation.stop();
+  }, [value, calm, move]);
+  return <Animated.View style={{ transform: [{ translateY: move }] }}>{children}</Animated.View>;
+}
+
+/** A light tap under the finger each time `count` rises. */
+export function Snip({ count }: { count: number }) {
+  const first = useRef(count);
+  useEffect(() => { if (count > first.current) haptic('light'); first.current = count; }, [count]);
+  return null;
 }

@@ -75,7 +75,7 @@ export function PointToMuscle({ start, see, close }: { start: Group | null; see(
         </Pressable>
       </View>
       {groupNames.map((name, i) => <View key={name} style={[l.pointName, spots[name]]}>
-        <Pinned tilt={i % 2 ? 2 : -2} delay={i * 35}><Tap label={name} state={{ selected: name === group }} onPress={() => choose(name)} testID={'muscle-' + name}>
+        <Pinned delay={i * 35}><Tap label={name} state={{ selected: name === group }} onPress={() => choose(name)} testID={'muscle-' + name}>
           <View style={l.scrap}><Strip shadow flip={i % 2 === 0} color={name === group ? skin.action : skin.page} />
             <Words as="label" color={name === group ? skin.onAction : skin.ink}>{name}</Words></View>
         </Tap></Pinned>

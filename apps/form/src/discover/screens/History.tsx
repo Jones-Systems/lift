@@ -62,7 +62,7 @@ function WeekCard({ week, first }: { week: Week; first: boolean }) {
         </View>
       </Tap>;
     })}</View>
-    {chosen && <Pinned key={chosen.id} tilt={weekday(chosen.date) > 4 ? -2 : 2} style={h.dayCard}>
+    {chosen && <Pinned key={chosen.id} style={h.dayCard}>
       <Cutout flat shape="page" color={skin.papers[movementById[chosen.moves[0]].family].pale} style={g.paper} />
       <Words as="label">{chosen.name}</Words>
       <Words soft>{dayText(chosen.date, { weekday: 'long', month: 'long', day: 'numeric' })}. {chosen.minutes} min, {chosen.weight ? weigh(chosen.weight, prefs.unit) : 'bodyweight'}.</Words>

@@ -36,7 +36,7 @@ function startFrom(query: URLSearchParams): Start {
 
 /** The preview page. A host app mounts DiscoverProvider and the screens it wants instead. */
 export function DiscoverRoot({ query }: { query: URLSearchParams }) {
-  const [fonts] = useFonts({ Bricolage700: require('../../assets/fonts/Bricolage700.ttf') });
+  const [fonts] = useFonts({ Literata400: require('../../assets/fonts/Literata400.ttf'), Literata500: require('../../assets/fonts/Literata500.ttf') });
   const [start] = useState(() => startFrom(query));
   const [place, setPlace] = useState<Place>(() => savedPlace() ?? ({ stack: [start.route], overlay: start.overlay }));
   const { stack, overlay } = place;
@@ -48,7 +48,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     ...(['1', '2'].includes(query.get('text') ?? '') && { textSize: Number(query.get('text')) as 1 | 2 }),
   }, query.get('keep') !== '0');
   const system = useReduceMotion();
-  const skin: Skin = skins[query.get('skin') as keyof typeof skins] ?? skins.paper;
+  const skin: Skin = (skins[query.get('skin') as keyof typeof skins] ?? skins.paper).light;
   const look = useMemo(() => ({ skin, textSize: host.prefs.textSize, calm: host.prefs.calm || system }), [skin, host.prefs.textSize, host.prefs.calm, system]);
 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

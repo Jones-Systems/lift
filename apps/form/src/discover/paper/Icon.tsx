@@ -1,7 +1,7 @@
 import React from 'react';
 import Svg, { Path } from 'react-native-svg';
 
-// Thick, round and a little hand-cut. "solid" shapes are filled, the rest are strokes.
+// Even, open strokes. "solid" shapes are filled, the rest are strokes.
 const icons = {
   back: 'M15 5 8 12l7 7', next: 'm9 5 7 7-7 7', down: 'm5 9 7 7 7-7', up: 'm5 15 7-7 7 7',
   close: 'M6 6l12 12M18 6 6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', check: 'm4.5 12.5 5 5L19.5 7',
@@ -10,7 +10,7 @@ const icons = {
   turn: 'M4 12c0-3 3.6-5 8-5s8 2 8 5-3 4.6-7 5m3-3-3 3 3 3',
   play: 'M8 5v14l11-7Z', pause: 'M8 5v14M16 5v14', stop: 'M7 7h10v10H7Z',
   sound: 'M4 9.5h3.5L12 6v12l-4.5-3.5H4ZM16 9a4.5 4.5 0 0 1 0 6M18.6 6.4a8.4 8.4 0 0 1 0 11.2',
-  today: 'M12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9ZM12 2.8v1.4M12 19.8v1.4M4 12H2.8M21.2 12H20M6.3 6.3l-.9-.9M18.6 18.6l-.9-.9M17.7 6.3l.9-.9M5.4 18.6l.9-.9',
+  today: 'M6.5 5h11A2.500 2.500 0 0 1 20 7.500v10a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 17.500v-10A2.500 2.500 0 0 1 6.500 5ZM8 3v4M16 3v4M4 10.500h16M12 14.500v2.200h2',
   workout: 'M3 9.5v5M6 6.5v11M18 6.5v11M21 9.5v5M6 12h12',
   progress: 'M4.5 20v-5M10 20v-9M15.5 20v-7M20.5 20V5',
   library: 'M12.5 6.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM5 10.5l5-1.5 4.5 4.5 4.5-1M10 9l-1 6.5L5 21M9 15.5l5 1.5 1 5',
@@ -31,10 +31,10 @@ const icons = {
 export type Glyph = keyof typeof icons;
 const solid = new Set<Glyph>(['play', 'stop', 'sparkle']);
 
-export function Icon({ name, color, size = 24, fill, weight = 2.3 }: { name: Glyph; color: string; size?: number; fill?: boolean; weight?: number }) {
+export function Icon({ name, color, size = 24, fill, weight = 1.9 }: { name: Glyph; color: string; size?: number; fill?: boolean; weight?: number }) {
   // Positioned, so it paints above the paper behind it on the web.
   return <Svg style={{ position: 'relative' }} width={size} height={size} viewBox="0 0 24 24">
     <Path d={icons[name]} stroke={color} fill={fill || solid.has(name) ? color : 'none'}
-      strokeWidth={name === 'pause' ? 4 : weight} strokeLinecap="round" strokeLinejoin="round" />
+      strokeWidth={name === 'pause' ? 3.4 : weight} strokeLinecap="round" strokeLinejoin="round" />
   </Svg>;
 }

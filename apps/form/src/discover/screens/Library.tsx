@@ -189,7 +189,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
 function Nothing({ query, favourites, narrowed, tight, clear, point }: { query: string; favourites: boolean; narrowed: boolean; /** A short phone: keep the way on in sight. */ tight: boolean; clear(): void; point(): void }) {
   const skin = useSkin();
   return <View style={l.empty}>
-    <Pinned tilt={2}><View style={[l.emptyStage, tight && l.emptyTight]}>
+    <Pinned><View style={[l.emptyStage, tight && l.emptyTight]}>
       <Cutout shape="leaf" color={skin.papers.middle.sheet} turn={70} style={l.emptyShape} />
       <Mover item={movementById['side-leg-lift']} playing={false} phase={0.5} label="" />
     </View></Pinned>

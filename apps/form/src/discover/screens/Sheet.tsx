@@ -21,7 +21,7 @@ export function Sheet({ title, children, foot, onClose }: { title: string; child
   return <View ref={root} style={h.cover} accessibilityViewIsModal>
     <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={[h.behind, { backgroundColor: skin.veil }]} />
     <View pointerEvents="box-none" style={h.dock}>
-      <Animated.View style={[h.sheet, { backgroundColor: skin.page }, fold(value, 'bottom')]}>
+      <Animated.View style={[h.sheet, { backgroundColor: skin.page }, fold(value, 'bottom', 0, 1, 90)]}>
         <View style={[h.sheetBody, g.between]}>
           <Words as="title" style={h.shrink}>{title}</Words>
           <Round label="Close" icon="close" size={21} onPress={close} />

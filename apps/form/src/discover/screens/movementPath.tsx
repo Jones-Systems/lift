@@ -90,7 +90,7 @@ export function Staircase({ path, here, w, playing, go }: { path: MovementItem[]
         <Words as="label" center>{whole(item.name)}</Words>
       </View>
     </>;
-    return <Pinned key={item.id} delay={i * 70} tilt={i % 2 ? 2 : -2} style={{ width: wide }}>
+    return <Pinned key={item.id} delay={i * 70} style={{ width: wide }}>
       {now ? <View accessible accessibilityLabel={`You’re here: ${item.name}`}>{step}</View>
         : <Tap label={`${i < at ? 'Easier' : 'Harder'}: ${item.name}`} onPress={() => go(item, spots.current[item.id])} testID={'stair-' + item.id}>{step}</Tap>}
     </Pinned>;

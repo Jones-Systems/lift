@@ -57,6 +57,6 @@ export const Tile = memo(function Tile({ spot, order, playing, fresh, open, hear
     <Heart item={item} style={l.heart} onChange={on => heart(spot, on)} />
   </>;
   return <Animated.View style={[l.tile, { left: x, top: y, width: w, transform: [{ translateX: gap.x }, { translateY: gap.y }] }]}>
-    {swing ? <Pinned tilt={order % 2 ? 2.5 : -2.5} delay={(order % 6) * 45}>{face}</Pinned> : face}
+    {swing ? <Pinned delay={(order % 6) * 45}>{face}</Pinned> : face}
   </Animated.View>;
 });

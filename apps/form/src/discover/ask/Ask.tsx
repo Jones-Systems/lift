@@ -4,7 +4,6 @@ import Svg, { Path } from 'react-native-svg';
 import { notes, type Note, type Topic } from '../data/notes';
 import { useNav } from '../nav';
 import { TextLink } from '../paper/controls';
-import { Cutout } from '../paper/Cutout';
 import { Icon } from '../paper/Icon';
 import { useSheetFocus } from '../paper/sheetFocus';
 import { fold, Tap, useUnfold } from '../paper/motion';
@@ -51,11 +50,10 @@ export function Ask({ topic }: { topic: Topic }) {
   const on = open === topic;
   return <Tap label={notes[topic].title} hint="Opens a short explanation" onPress={press} state={{ expanded: on }} style={a.target} testID={'ask-' + topic}>
     <View ref={ref} collapsable={false} style={a.targetInner}>
-      <View style={a.mark}>
-        <Cutout flat shape="tab" color={on ? skin.ink : skin.action} style={a.paper} />
+      <View style={[a.mark, { backgroundColor: on ? skin.ink : skin.action }]}>
         <Svg style={{ position: 'relative' }} width={14} height={16} viewBox="0 0 14 16">
-          <Path d="M2.500 5C2.500 2.400 4.400 1.300 7 1.300s4.500 1.300 4.500 3.500C11.500 7.600 7.200 7.500 7.200 10.200" stroke={skin.onAction} strokeWidth={2.600} fill="none" strokeLinecap="round" />
-          <Path d="M7.200 14.200h.01" stroke={skin.onAction} strokeWidth={3.200} strokeLinecap="round" />
+          <Path d="M2.500 5C2.500 2.400 4.400 1.300 7 1.300s4.500 1.300 4.500 3.500C11.500 7.600 7.200 7.500 7.200 10.200" stroke={on ? skin.page : skin.onAction} strokeWidth={2} fill="none" strokeLinecap="round" />
+          <Path d="M7.200 14.200h.01" stroke={on ? skin.page : skin.onAction} strokeWidth={2.600} strokeLinecap="round" />
         </Svg>
       </View>
     </View>
@@ -67,26 +65,22 @@ function Card({ note, spot, box, done }: { note: Note; spot: Spot; box: { w: num
   const skin = useSkin();
   const [open, setOpen] = useState(true);
   const value = useUnfold(open, done);
-  const middle = spot.x + spot.w / 2;
   // Unfold away from the nearest edge, so the words being explained stay readable.
   const below = spot.y + spot.h / 2 < box.h * 0.56;
-  const place = below ? { top: spot.y + spot.h / 2 + size.mark / 2 + size.tail } : { bottom: box.h - (spot.y + spot.h / 2) + size.mark / 2 + size.tail };
+  const place = below ? { top: spot.y + spot.h / 2 + size.mark / 2 + size.away } : { bottom: box.h - (spot.y + spot.h / 2) + size.mark / 2 + size.away };
   const leave = () => setOpen(false);
   const root = useRef<View>(null);
   useSheetFocus(root, leave);
   return <View ref={root} style={a.cover}>
     <Pressable accessibilityLabel="Close this note" accessibilityRole="button" onPress={leave} style={a.behind} />
-    <Animated.View accessibilityViewIsModal style={[a.card, place, fold(value, below ? 'top' : 'bottom')]}>
-      <View style={[a.tail, { left: Math.max(18, Math.min(box.w - 76, middle - size.edge - 13)) }, below ? { top: -size.tail + 1 } : { bottom: -size.tail + 1 }]}>
-        <Svg width="100%" height="100%" viewBox="0 0 26 14"><Path d={below ? 'M0 14 C8 13 10 2 14 0 C16 4 18 13 26 14Z' : 'M0 0 C8 1 10 12 14 14 C16 10 18 1 26 0Z'} fill={skin.sun} /></Svg>
-      </View>
-      <View style={[a.sheet, { backgroundColor: skin.sun }]}>
+    <Animated.View accessibilityViewIsModal style={[a.card, place, fold(value, below ? 'top' : 'bottom', 0, 1, 14)]}>
+      <View style={[a.sheet, { backgroundColor: skin.surface, shadowColor: skin.veil }]}>
         <View style={a.head}>
-          <Words as="heading" color={skin.ink} style={a.fill}>{note.title}</Words>
+          <Words as="heading" style={a.fill}>{note.title}</Words>
           <Tap label="Close" onPress={leave} style={a.close}><View style={a.targetInner}><Icon name="close" color={skin.ink} size={20} /></View></Tap>
         </View>
-        <Words color={skin.ink} style={a.text}>{note.text}</Words>
-        {note.link && <TextLink label={note.link.label} icon={note.link.route.screen === 'movement' ? 'library' : 'learn'} color={skin.ink}
+        <Words style={a.text}>{note.text}</Words>
+        {note.link && <TextLink label={note.link.label} icon={note.link.route.screen === 'movement' ? 'library' : 'learn'} 
           onPress={() => { const route = note.link?.route; done(); if (route) nav.go(route); }} />}
       </View>
     </Animated.View>

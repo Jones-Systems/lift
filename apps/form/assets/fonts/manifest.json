@@ -238,5 +238,27 @@
     "pre_native_identity_sha256": "d3c38e55c78f5b0f28009fddba4834ec503278936a5986032424c9bd2d23aa46",
     "native_postscript_name": "Form2IBMPlexMono600SemiBold",
     "native_identity_transform": "Unique Form2 family/full/PostScript names; all glyph, metrics, hinting, and layout tables byte-unchanged."
+  },
+  {
+    "alias": "Literata400",
+    "file": "Literata400.ttf",
+    "source": "npm:@expo-google-fonts/literata@0.4.3/400Regular/Literata_400Regular.ttf",
+    "source_sha256": "7a3127b8aee7ac1f50419a45fd6c9dd19071060a7a6b31194a6b72446ff253b1",
+    "sha256": "a69477259eb4e9d906bf3c28c34c59392c9be83d4602303f3eab08934fc5167b",
+    "license": "literata-OFL.txt",
+    "pre_native_identity_sha256": "7a3127b8aee7ac1f50419a45fd6c9dd19071060a7a6b31194a6b72446ff253b1",
+    "native_postscript_name": "Form2Literata400",
+    "native_identity_transform": "Unique Form2 family/full/PostScript names; all glyph, metrics, hinting, and layout tables byte-unchanged."
+  },
+  {
+    "alias": "Literata500",
+    "file": "Literata500.ttf",
+    "source": "npm:@expo-google-fonts/literata@0.4.3/500Medium/Literata_500Medium.ttf",
+    "source_sha256": "83cbae9d86654fd53f3f7e5991fd0b32a9b63a99e0a3932813afee2de2496079",
+    "sha256": "2d0df6bad351eeab4adabb8c7f254b3c18dc4d98ed5c97475d883538d27f366d",
+    "license": "literata-OFL.txt",
+    "pre_native_identity_sha256": "83cbae9d86654fd53f3f7e5991fd0b32a9b63a99e0a3932813afee2de2496079",
+    "native_postscript_name": "Form2Literata500",
+    "native_identity_transform": "Unique Form2 family/full/PostScript names; all glyph, metrics, hinting, and layout tables byte-unchanged."
   }
 ]

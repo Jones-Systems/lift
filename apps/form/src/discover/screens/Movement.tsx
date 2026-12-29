@@ -143,7 +143,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
 
       <View style={m.block}>
         <Words as="title">How to do it</Words>
-        {item.steps.map((step, i) => <Pinned key={i} tilt={i % 2 ? 2 : -2}><View style={[m.how, i % 2 === 1 && m.howRight]}>
+        {item.steps.map((step, i) => <Pinned key={i}><View style={[m.how, i % 2 === 1 && m.howRight]}>
           <View style={m.howArt}>
             <Cutout shape={familyShape[item.family]} color={paper.pale} turn={i * 25} style={m.fit} />
             <Mover item={item} playing={false} phase={pictures[i % 3]} label="" />
@@ -165,7 +165,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
       </View>
       <View style={m.block}>
         <Words as="heading">Something to read</Words>
-        <View style={m.reads}>{reading.map((a, i) => <Pinned key={a.slug} tilt={i % 2 ? 2 : -2}><Tap role="link" label={`Read: ${a.title}`} onPress={() => nav.go({ screen: 'article', id: a.slug })}>
+        <View style={m.reads}>{reading.map((a, i) => <Pinned key={a.slug}><Tap role="link" label={`Read: ${a.title}`} onPress={() => nav.go({ screen: 'article', id: a.slug })}>
           <View style={m.read}><Strip shadow flip={i % 2 === 1} color={i % 2 ? skin.papers.hips.pale : skin.papers.back.pale} /><Icon name="learn" color={skin.ink} size={size.icon} />
             <View style={m.fill}><Words as="label">{a.title}</Words><Words as="small" soft>{a.minutes} minute read</Words></View><Icon name="next" color={skin.ink} size={size.small} /></View>
         </Tap></Pinned>)}</View>

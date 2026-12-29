@@ -241,7 +241,7 @@ function Opening({ slug, width, children }: { slug: string; width: number; child
 function Return({ heading, go, close }: { heading: string; go(): void; close(): void }) {
   const skin = useSkin();
   const { bottom } = useSafeAreaInsets();
-  return <View style={[r.tab, { bottom: Math.max(bottom, 10) + 4 }]}><Pinned tilt={2}>
+  return <View style={[r.tab, { bottom: Math.max(bottom, 10) + 4 }]}><Pinned>
     <View style={r.tabInner} testID="return">
       <Sheet shape="strip" color={skin.sun} />
       <Tap label={`Carry on from ${heading}`} onPress={go} style={k.shrink}><View><Words as="small" color={skin.ink}>Carry on from</Words><Words as="label" color={skin.ink}>{heading}</Words></View></Tap>
