@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scenes, lengths, movements, threeWindowsPages} from '../src/story-three-windows.mjs';
+import {scenes, realPeople, lengths, movements, threeWindowsPages} from '../src/story-three-windows.mjs';
 
 const [record] = threeWindowsPages();
 const html = record.html;
@@ -11,8 +11,8 @@ test('the page is one static record with relative links only, so it works from a
   assert.match(html, /^<!doctype html>/i);
   const links = [...html.matchAll(/(?:href|src|data-clip)="([^"]*)"/g)].map(match => match[1]);
   assert.ok(links.length > 10);
-  const {findings, note} = scenes.find(scene => scene.id === 's8');
-  const sources = new Set([...findings, ...note].flatMap(item => item.href ?? []));
+  const {findings} = scenes.find(scene => scene.id === 's8');
+  const sources = new Set([...findings, ...realPeople.results].flatMap(item => item.href ?? []));
   for (const source of sources) assert.match(source, /^https:\/\//);
   for (const link of links) assert.ok(/^(?:#|\.\.\/\.\.\/)/.test(link) || sources.has(link), link);
   for (const [, set] of html.matchAll(/srcset="([^"]*)"/g)) for (const part of set.split(', ')) assert.match(part, /^\.\.\/\.\.\/assets\//);
@@ -39,7 +39,13 @@ test('the words stay calm and each finding carries its own source', () => {
     assert.match(item.source, /et al\., \d{4}$/);
   }
   assert.ok(text.includes('Supervised studies, not results from form.'));
-  assert.ok(text.includes('None of them is pictured here or connected with form.'));
+  // Real people stay out of the story, away from its fictional pictures: each result is a link in the footer.
+  const [before, foot] = html.split('<footer');
+  for (const {text: result, href} of realPeople.results) {
+    assert.ok(!before.includes(result));
+    assert.ok(foot.includes(`<a href="${href}">${result}</a>`));
+  }
+  assert.ok(foot.includes('None of them is pictured here or connected with form.'));
 });
 
 test('each sample session adds up to the time it promises', () => {
@@ -48,7 +54,7 @@ test('each sample session adds up to the time it promises', () => {
     for (const {id, plan} of movements) assert.equal(plan[length][0] > 0, plan[length][1] > 0, `${id} ${length}`);
   }
   assert.ok(movements.every(move => move.swaps.length));
-  // Every set says how much: an amount of its own, or the minutes of a single set.
+  // Every movement says how much: an amount for each set, or done once for about its minutes.
   for (const move of movements) assert.ok(move.each || Object.values(move.plan).every(([, sets]) => sets < 2), move.id);
 });
 

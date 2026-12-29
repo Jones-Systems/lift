@@ -39,14 +39,9 @@ export const scenes = [
   findings: [
    {age: '40'},
    {age: '60', text: 'Adults 50 and over got 24 to 33% stronger with resistance training.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
-   {age: '80', text: 'People averaging 87 more than doubled their strength in 10 weeks of training.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'}],
-  studies: 'Supervised studies, not results from form.',
-  // One line about public achievements, each with its own link.
-  note: [{text: 'Jo Pavey won a European 10,000 m title at 40.', href: 'https://www.skysports.com/more-sports/news/12993/9419150/european-championships-jo-pavey-strikes-gold-in-10-000-metres'},
-   {text: 'Tommy Hughes ran a 2:30:02 marathon in the over-60 class.', href: 'https://www.athleticsireland.ie/tommy-hughes-sets-new-marathon-record/'},
-   {text: 'Natalie Grabow finished the Ironman World Championship at 80.', href: 'https://www.npr.org/2025/10/16/nx-s1-5575128/ironman-oldest-female-finisher-natalie-grabow'},
-   {text: 'None of them is pictured here or connected with form.'}]},
- {id: 's9', words: 'Nothing extreme.', more: 'Keep mobile, move well, lift something.', alt: [
+   {age: '80', text: 'Nursing-home residents averaging 87 more than doubled their muscle strength in 10 weeks of training.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'}],
+  studies: 'Supervised studies, not results from form.'},
+ {id: 's9', words: 'Nothing extreme.', more: 'Keep mobile, lift a little.', alt: [
   'The hiker, grey-haired, steps up onto a low wooden step at home with a small weight in one hand.',
   'The player, grey-haired, squats in his living room holding one dumbbell close to his chest.',
   'The dancer, silver-haired, kneels on a mat at home and reaches one arm overhead.']},
@@ -56,27 +51,37 @@ export const scenes = [
   'The dancer, silver-haired, opens her arms in the same studio, full of light.']},
 ];
 
+// Public achievements, told at the very end, away from the pictures. Each one links to a report of it.
+export const realPeople = {
+ lead: 'Real people at those ages:',
+ results: [
+  {text: 'Jo Pavey won a European 10,000 m title at 40', href: 'https://www.skysports.com/more-sports/news/12993/9419150/european-championships-jo-pavey-strikes-gold-in-10-000-metres'},
+  {text: 'Tommy Hughes ran a 2:30:02 marathon in the over-60 class', href: 'https://www.athleticsireland.ie/tommy-hughes-sets-new-marathon-record/'},
+  {text: 'Natalie Grabow finished the Ironman World Championship at 80', href: 'https://www.npr.org/2025/10/16/nx-s1-5575128/ironman-oldest-female-finisher-natalie-grabow'}],
+ close: 'None of them is pictured here or connected with form.',
+};
+
 // The working sample. `plan` holds [minutes, sets] for each length; minutes add up to that length and
-// sets of 0 means left out. `each` is the amount for one set; without it the whole time is one set.
+// sets of 0 means left out. `each` is the amount for one set; without it the movement is done once, for about its minutes.
 export const lengths = [20, 35, 45];
 export const movements = [
  {id: 'warm', name: 'Easy warm-up', how: 'March on the spot and roll your shoulders.', plan: {20: [3, 1], 35: [4, 1], 45: [5, 1]}, swaps: [
   {kind: 'Easier', name: 'Seated warm-up', how: 'The same, sitting on a firm chair.'}]},
- {id: 'sit', each: '8 to 10', name: 'Sit to stand', how: 'Stand up from a chair, then sit back down slowly.', plan: {20: [5, 2], 35: [7, 3], 45: [7, 3]}, swaps: [
+ {id: 'sit', each: '8 to 10 times', name: 'Sit to stand', how: 'Stand up from a chair, then sit back down slowly.', plan: {20: [5, 2], 35: [7, 3], 45: [7, 3]}, swaps: [
   {kind: 'Easier', name: 'High sit to stand', how: 'Use a higher seat, and your hands if you like.'},
   {kind: 'With a weight', name: 'Goblet squat', how: 'Hold one weight at your chest and sit back into a squat.'}]},
- {id: 'push', each: '8 to 10', name: 'Counter push-up', how: 'Hands on a solid counter. Lower, then press away.', plan: {20: [5, 2], 35: [7, 3], 45: [7, 3]}, swaps: [
+ {id: 'push', each: '8 to 10 times', name: 'Counter push-up', how: 'Hands on a solid counter. Lower, then press away.', plan: {20: [5, 2], 35: [7, 3], 45: [7, 3]}, swaps: [
   {kind: 'Easier', name: 'Wall push-up', how: 'Hands on a wall, feet a step back.'},
   {kind: 'With a weight', name: 'Floor press', how: 'Lie down and press two weights up from your chest.'}]},
- {id: 'row', each: '8 to 10 each side', name: 'Dumbbell row', how: 'One hand on a chair. Draw the weight to your hip.', plan: {20: [5, 2], 35: [7, 3], 45: [7, 3]}, swaps: [
-  {kind: 'Easier', name: 'Seated band row', each: '10 to 12', how: 'Sit tall and draw a light band toward you.'},
-  {kind: 'No equipment', name: 'Towel row', each: '8 to 10', how: 'Loop a towel round a solid post, lean back and pull in.'}]},
- {id: 'step', each: '8 each side', name: 'Step-up', how: 'Step onto a low, solid step, then down with control.', plan: {20: [0, 0], 35: [0, 0], 45: [6, 3]}, swaps: [
-  {kind: 'Easier', name: 'Heel raise', each: '10 to 12', how: 'Hold a counter and rise onto your toes.'}]},
- {id: 'carry', each: '1 minute', timed: true, name: 'Suitcase carry', how: 'Hold one weight at your side and walk tall.', plan: {20: [0, 0], 35: [4, 2], 45: [5, 2]}, swaps: [
+ {id: 'row', each: '8 to 10 times each side', name: 'Dumbbell row', how: 'One hand on a chair. Draw the weight to your hip.', plan: {20: [5, 2], 35: [7, 3], 45: [7, 3]}, swaps: [
+  {kind: 'Easier', name: 'Seated band row', each: '10 to 12 times', how: 'Sit tall and draw a light band toward you.'},
+  {kind: 'No equipment', name: 'Towel row', each: '8 to 10 times', how: 'Loop a towel round a solid post, lean back and pull in.'}]},
+ {id: 'step', each: '8 times each side', name: 'Step-up', how: 'Step onto a low, solid step near a wall or rail, then down with control.', plan: {20: [0, 0], 35: [0, 0], 45: [6, 3]}, swaps: [
+  {kind: 'Easier', name: 'Heel raise', each: '10 to 12 times', how: 'Hold a counter and rise onto your toes.'}]},
+ {id: 'carry', each: '1 minute, change hands halfway', timed: true, name: 'Suitcase carry', how: 'Hold one weight at your side and walk tall.', plan: {20: [0, 0], 35: [4, 2], 45: [5, 2]}, swaps: [
   {kind: 'Easier', name: 'Light carry', how: 'The same walk with a lighter weight.'},
   {kind: 'No equipment', name: 'Shopping bag carry', how: 'Use a sturdy bag with a few books in it.'}]},
- {id: 'balance', each: '30 seconds each side', timed: true, name: 'One-leg balance', how: 'Stand on one leg near a counter, then change sides.', plan: {20: [0, 0], 35: [3, 2], 45: [4, 2]}, swaps: [
+ {id: 'balance', each: '30 seconds each side', timed: true, name: 'One-leg balance', how: 'Stand on one leg, then change sides. Keep a hand on the counter if you like.', plan: {20: [0, 0], 35: [3, 2], 45: [4, 2]}, swaps: [
   {kind: 'Easier', name: 'Heel-to-toe stand', how: 'One foot in front of the other, fingertips on a counter.'}]},
  {id: 'stretch', name: 'Slow stretch', how: 'Hips, chest and calves, without forcing anything.', plan: {20: [2, 1], 35: [3, 1], 45: [4, 1]}, swaps: [
   {kind: 'Easier', name: 'Seated stretch', how: 'The same stretches from a firm chair.'}]},
@@ -111,8 +116,8 @@ function turnPicture(have, alt) {
 
 function chapter(scene, index, have) {
  const tag = index === 0 ? 'h1' : 'h2';
- const note = (scene.studies ? `<p class="studies">${e(scene.studies)}</p>` : '') + (scene.note?.length ? `<p class="note">${scene.note.map(part => part.href ? `<a href="${e(part.href)}">${e(part.text)}</a>` : `<span>${e(part.text)}</span>`).join(' ')}</p>` : '');
- const words = `<div class="words"><${tag}>${e(scene.words)}</${tag}>${scene.more ? `<p class="more">${e(scene.more)}</p>` : ''}${note}</div>`;
+ const studies = scene.studies ? `<p class="studies">${e(scene.studies)}</p>` : '';
+ const words = `<div class="words"><${tag}>${e(scene.words)}</${tag}>${scene.more ? `<p class="more">${e(scene.more)}</p>` : ''}${studies}</div>`;
  let figures = '';
  if (scene.id === 'turn') figures = `<figure class="window turn-window" data-focus="${scene.focus.join(' ')}">${turnPicture(have, scene.alt[0])}</figure>`;
  else if (scene.alt) figures = (scene.who ?? people).map((who, k) => {
@@ -124,15 +129,20 @@ function chapter(scene, index, have) {
 }
 
 const count = sets => `${sets} ${sets === 1 ? 'set' : 'sets'}`;
-const dose = (m, [minutes, sets]) => !sets ? 'Left out today' : m.each ? `${count(sets)} of ${m.each}, ${minutes} min` : `${minutes} minutes`;
+const dose = (m, [minutes, sets]) => !sets ? 'Left out today' : m.each ? `${count(sets)} of ${m.each}, ${minutes}\u00a0min` : `About ${minutes} minutes`;
 function sample() {
  const start = 35, used = movements.filter(m => m.plan[start][1]).length;
  const rows = movements.map(m => `<li class="move${m.plan[start][1] ? '' : ' is-out'}" data-id="${m.id}" data-move="${e(JSON.stringify(m))}"><div class="move-line"><span class="move-name">${e(m.name)}</span><span class="move-dose">${e(dose(m, m.plan[start]))}</span></div></li>`).join('');
  return `<div class="sample" id="sample" data-lengths="${lengths.join(' ')}" data-start="${start}"><div class="plan"><div class="plan-choose"><h2 id="sample-title" tabindex="-1">Start where you are.</h2><p class="plan-lead">form is a strength and movement app, in development.</p><div class="plan-time"></div><p class="plan-change"><span class="plan-said">${start} minutes, ${used} movements.</span></p><div class="plan-go"></div><p class="small">Example session. Nothing is saved or sent.</p></div><ul class="moves" aria-label="Movements in this session">${rows}</ul></div><div class="run" hidden></div><p class="unseen" aria-live="polite"></p></div>`;
 }
 
+function real() {
+ const links = realPeople.results.map(({text, href}, k, all) => `<span>${k === all.length - 1 ? 'and ' : ''}<a href="${e(href)}">${e(text)}</a>${k === all.length - 1 ? '.' : ','}</span>`);
+ return `<p class="ages">${e(realPeople.lead)} ${links.join(' ')} <span>${e(realPeople.close)}</span></p>`;
+}
+
 export function threeWindowsPages() {
  const have = landed();
- const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fcfbf7"><meta name="description" content="Three lives, side by side, and the way back to what you love. form is a friendly strength and movement app in development."><title>Three windows · form</title><link rel="preload" href="${at}Bricolage700.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="${at}story-three-windows.css"><script type="module" src="${at}story-three-windows.mjs" blocking="render"></script></head><body><a class="skip" href="#what">Skip the story</a><header class="top"><a class="wordmark" href="#story" aria-label="form, back to the start">form</a><a class="top-link" href="#what">How form works</a></header><main><section class="story" id="story" aria-label="Three people, one story"><div class="stage">${scenes.map((scene, index) => chapter(scene, index, have)).join('')}</div></section><section class="what" id="what" tabindex="-1" aria-labelledby="sample-title"><div id="end">${sample()}</div></section></main><footer class="foot"><p>form is in development. The people in this story are fictional and digitally made.</p><nav aria-label="More"><a href="${up}privacy/">Privacy</a><a href="${up}journal/">Journal</a><a href="${up}variations/">Other designs</a></nav></footer></body></html>`;
+ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fcfbf7"><meta name="description" content="Three lives, side by side, and the way back to what you love. form is a friendly strength and movement app in development."><title>Three windows · form</title><link rel="preload" href="${at}Bricolage700.ttf" as="font" type="font/ttf" crossorigin><link rel="stylesheet" href="${at}story-three-windows.css"><script type="module" src="${at}story-three-windows.mjs" blocking="render"></script></head><body><a class="skip" href="#what">Skip the story</a><header class="top"><a class="wordmark" href="#story" aria-label="form, back to the start">form</a><a class="top-link" href="#what">How form works</a></header><main><section class="story" id="story" aria-label="Three people, one story"><div class="stage">${scenes.map((scene, index) => chapter(scene, index, have)).join('')}</div></section><section class="what" id="what" tabindex="-1" aria-labelledby="sample-title"><div id="end">${sample()}</div></section></main><footer class="foot">${real()}<p>form is in development. The people in this story are fictional and digitally made.</p><nav aria-label="More"><a href="${up}privacy/">Privacy</a><a href="${up}journal/">Journal</a><a href="${up}variations/">Other designs</a></nav></footer></body></html>`;
  return [{path: 'variations/three-windows/index.html', html}];
 }

@@ -30,12 +30,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .chapter h1,.chapter h2{max-width:9.6em}
 .words .more{margin-top:.8em;font-size:clamp(1.25rem,2vw,1.875rem);line-height:1.3;max-width:24ch}
 .words .studies{margin-top:1.2em;font-size:clamp(1rem,1.2vw,1.25rem);line-height:1.4;color:var(--ink-soft)}
-/* Each link is 44 pixels tall to tap, on a line of its own height, so its focus ring stays clear of other words. */
-.words .note{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;margin-top:4px;font-size:1rem;line-height:1.3;color:var(--ink-soft)}
-.note a{text-wrap:balance;display:inline-flex;align-items:center;min-height:44px;text-decoration-thickness:1px;text-decoration-color:rgb(44 79 73/.5);text-underline-offset:.26em}
-.note a:hover{color:var(--ink);text-decoration-color:currentColor}
-.note a:focus-visible,.source:focus-visible{outline-offset:-3px;border-radius:12px}
-.note a,.source{padding-inline:8px;margin-inline:-8px}
+.source:focus-visible{outline-offset:-3px;border-radius:12px}
+.source{padding-inline:8px;margin-inline:-8px}
 .pane{position:relative;overflow:hidden;border-radius:clamp(24px,2.6vw,40px);background:#dfe5dc}
 .film,.push,.push picture,.push img,.push video{display:block;width:100%;height:100%}
 .push img,.push video{object-fit:cover}
@@ -112,7 +108,11 @@ figcaption{margin-top:20px;font-size:1.0625rem;line-height:1.42}
  html:not(.is-live) .chapter[data-scene=s5] [data-k="1"] .pane{border-radius:28px 0 0 28px}
  html:not(.is-live) [data-scene=s5]{padding-bottom:88px}
  html:not(.is-live) [data-scene=s8]{padding-bottom:56px}
- html:not(.is-live) [data-scene=s8] .window+.window{margin-top:44px}
+ html:not(.is-live) .chapter[data-scene=s8]{display:flex;flex-direction:column}
+ html:not(.is-live) [data-scene=s8] .words{display:contents}
+ html:not(.is-live) [data-scene=s8] h2{margin-bottom:32px}
+ html:not(.is-live) [data-scene=s8] .studies{order:1;margin:44px 0 -20px}
+ html:not(.is-live) [data-scene=s8] .window+.window{order:2;margin-top:44px}
  html:not(.is-live) [data-scene=s8] figcaption{padding-inline:var(--side)}
  html:not(.is-live) [data-scene=s8] [data-k="0"] figcaption{padding-left:0}
 }
@@ -121,7 +121,6 @@ html:not(.is-live) [data-scene=turn] .words{position:absolute;z-index:1;left:var
 html:not(.is-live) [data-scene=turn] .window{margin:0!important}
 html:not(.is-live) [data-scene=turn] .pane{border-radius:0;aspect-ratio:auto;height:100vh;height:100svh}
 html:not(.is-live) .chapter[data-scene=s7]{display:flex;align-items:center;min-height:86vh;min-height:86svh}
-html:not(.is-live) .note{row-gap:8px}
 html:not(.is-live) [data-scene=s5] [data-k="0"] img{transform:scale(1.18);transform-origin:0 100%}
 html:not(.is-live) [data-scene=s7] .words{font-size:clamp(2.25rem,5vw,4.75rem)}
 html:not(.is-live) [data-scene=s7] h2{max-width:13em}
@@ -145,6 +144,8 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
 .is-live .on .push{animation-play-state:running}
 .is-live .film video{position:absolute;inset:0;opacity:0;transition:opacity .6s}
 .is-live .film video.playing{opacity:1}
+/* The light that the openings pass through at the turn. */
+.is-live :is([data-scene=s5],[data-scene=turn]) .pane{background:#fff4da}
 .is-live .film[data-once] video{transition-duration:.2s}
 .is-live .chapter[data-scene=s3] .film{background:#e3dacb}
 .is-live .chapter[data-scene=s4] .film{background:#ddd3c3}
@@ -155,7 +156,6 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
 @keyframes breathe{from{transform:scale(1)}to{transform:scale(1.04)}}
 .is-live .words{position:absolute;z-index:3;left:var(--side);bottom:clamp(16px,3svh,34px);max-width:none;opacity:0;visibility:visible;pointer-events:none;will-change:transform,opacity}
 .is-live .words.shown a{pointer-events:auto}
-.is-live .words .note.off a{pointer-events:none}
 .is-live .words h1,.is-live .words h2{white-space:nowrap;max-width:none}
 .is-live [data-scene=s1] .words,.is-live [data-scene=s3] .words{font-size:min(8vw,14.5svh)}
 .is-live [data-scene=s2] .words{font-size:min(7.8vw,14svh)}
@@ -167,14 +167,15 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
 .is-live [data-scene=s4] [data-k="0"] :is(img,video){object-position:60% 34%}
 .is-live [data-scene=s4] [data-k="1"] :is(img,video){object-position:96% 34%}
 .is-live [data-scene=s4] [data-k="2"] :is(img,video){object-position:12% 34%}
+.is-live [data-scene=s10] [data-k="1"] :is(img,video){object-position:6% 100%}
+.is-live [data-scene=s8] [data-k="0"] :is(img,video){object-position:42% 34%}
 .is-live [data-scene=s4] .words{max-width:7.2em}
 .is-live [data-scene=turn] .words{top:clamp(58px,7.4svh,88px);bottom:auto;font-size:min(8vw,10.4svh)}
 .is-live [data-scene=turn] .words h2{white-space:normal;max-width:9.4em}
 .is-live [data-scene=s7] .words{top:0;bottom:0;height:100vh;height:100svh;display:flex;align-items:center;font-size:min(5.4vw,9.6svh)}
 .is-live [data-scene=s7] .words h2{white-space:normal;text-wrap:balance;max-width:13em;line-height:1}
-.is-live [data-scene=s8] .words{right:var(--side);display:grid;grid-template-columns:auto 1fr;align-items:last baseline;column-gap:clamp(24px,3vw,56px);font-size:min(5.2vw,10svh);bottom:clamp(8px,1.6svh,20px)}
+.is-live [data-scene=s8] .words{right:var(--side);display:grid;grid-template-columns:auto 1fr;align-items:last baseline;column-gap:clamp(24px,3vw,56px);font-size:min(5.8vw,11svh)}
 .is-live [data-scene=s8] .studies{margin:0}
-.is-live [data-scene=s8] .note{grid-column:1/-1;margin:clamp(4px,1svh,12px) 0 0;font-size:clamp(.875rem,1.05vw,1.125rem)}
 .is-live [data-scene=s9] .words{font-size:min(7.2vw,13svh);display:flex;align-items:last baseline;gap:.5em;right:var(--side)}
 .is-live [data-scene=s9] .more{margin:0;font-size:clamp(1.125rem,1.72vw,2rem);line-height:1.2;max-width:none;white-space:nowrap}
 .is-live [data-scene=s10] .words{font-size:min(5vw,11svh)}
@@ -191,15 +192,12 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
  .is-live [data-scene=s8] .push :is(img,video){object-position:50% 46%}
  .is-live [data-scene=s8] .words{display:block;font-size:min(7.2vw,5svh);bottom:clamp(16px,3svh,34px)}
  .is-live [data-scene=s8] .studies{margin-top:8px;font-size:clamp(1rem,2.2vw,1.375rem)}
- .is-live [data-scene=s8] .note{position:absolute;left:0;right:0;bottom:calc(100% + 12px);height:var(--room);margin:0;flex-flow:column;align-items:flex-start;justify-content:center;gap:6px;font-size:clamp(1.25rem,5.6vw,2.25rem);line-height:1.25;color:var(--ink)}
- .is-live [data-scene=s8] .note a{padding-block:8px;text-wrap:balance}
- .is-live [data-scene=s8] .note span{margin-top:8px;font-size:clamp(1rem,2.4vw,1.375rem);line-height:1.4;color:var(--ink-soft)}
  .is-live [data-scene=s8] .source{margin-block:-8px -10px}
  .is-live .age{align-self:start}
  .is-live [data-scene=s9] .words{font-size:min(11.6vw,8svh);display:block}
  .is-live [data-scene=s9] .more{margin-top:.5em;font-size:clamp(1.0625rem,4.7vw,2rem);white-space:normal;text-wrap:balance}
  .is-live [data-scene=s10] .words{font-size:min(8.8vw,7svh);max-width:11.4em}
- .is-live figcaption{left:0;top:calc(100% + 14px);bottom:auto;width:100%;display:grid;grid-template-columns:auto 1fr;column-gap:14px;font-size:clamp(.9375rem,4vw,1.25rem);line-height:1.34}
+ .is-live figcaption{left:0;top:calc(100% + 14px);bottom:auto;width:calc(100% + 24px);display:grid;grid-template-columns:auto 1fr;column-gap:14px;font-size:clamp(.9375rem,4vw,1.25rem);line-height:1.34}
  .is-live .age{font-size:clamp(3.75rem,20vw,9rem);grid-row:span 2;margin:0}
  .is-live .source{justify-self:start;font-size:.875rem;padding-inline:16px;margin-inline:-16px}
  .is-live .source:focus-visible{outline-offset:-10px}
@@ -234,7 +232,7 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
 button.move-line{width:calc(100% + 36px);margin:0 -18px;padding:9px 18px;border-radius:24px;transition:background .2s}
 button.move-line:hover{background:#fbe8bd}
 .move-name{font:700 clamp(1.5rem,2.1vw,1.9375rem)/1.05 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.03em}
-.move-dose{grid-row:2;color:var(--ink-soft);font-size:1.0625rem;line-height:1.3}
+.move-dose{grid-row:2;text-wrap:balance;color:var(--ink-soft);font-size:1.0625rem;line-height:1.3}
 .move-more{grid-area:1/2/3/3;display:flex;align-items:center;gap:9px;font-weight:600;color:var(--green)}
 .move-more::after{content:"";width:9px;height:9px;margin-top:-5px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
 [aria-expanded=true] .move-more::after{margin-top:5px;transform:rotate(225deg)}
@@ -260,8 +258,14 @@ button.move-line:focus-visible,.swap:focus-visible{outline-offset:-3px;border-ra
 .back{min-height:44px;margin-top:8px;font-weight:600;color:var(--ink-soft);text-decoration:underline;text-underline-offset:.24em}
 .foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 40px;padding:36px var(--side) 48px;font-size:1rem;color:var(--ink-soft)}
 .foot p{max-width:46ch}
+.foot .ages{flex-basis:100%;max-width:92ch;margin-bottom:8px;line-height:1.8}
+.foot .ages a{display:inline;min-height:0;text-decoration-thickness:1px;text-decoration-color:rgb(44 79 73/.5)}
+.foot .ages a:focus-visible{outline-width:2px;outline-offset:1px}
+.foot .ages a:hover{color:var(--ink);text-decoration-color:currentColor}
 .foot nav{display:flex;flex-wrap:wrap;gap:0 24px}
 .foot a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:.24em}
 @media (max-width:899px){.plan{grid-template-columns:minmax(0,1fr);gap:22px}}
 @media (max-width:759px){.top{height:56px}.wordmark{font-size:1.75rem}.what{padding-top:44px}.sample{scroll-margin-top:44px}.plan-lead{margin-top:.8em;line-height:1.4}.plan-time{margin-top:18px}.plan-change{margin-top:12px}.plan-go{margin-top:12px}.small{margin-top:10px}.move-line{min-height:60px;padding-block:7px}}
+/* For fingers each result has a line of its own and 44 pixels to tap. */
+@media (pointer:coarse),(max-width:759px){.foot .ages{line-height:1.5}.foot .ages span{display:block;margin-top:21px;text-wrap:balance}.foot .ages a{padding-block:12px}.foot .ages a:focus-visible{outline-offset:0}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.move.changed::before{opacity:1}}

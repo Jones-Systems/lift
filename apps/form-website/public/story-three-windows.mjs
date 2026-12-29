@@ -15,7 +15,7 @@ const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 function createStory(story) {
  const stage = $('.stage', story), header = $('.top');
  const chapters = $$('.chapter', stage).map(el => ({
-  id: el.dataset.scene, el, words: $('.words', el), note: $('.note', el),
+  id: el.dataset.scene, el, words: $('.words', el), studies: $('.studies', el),
   windows: $$('.window', el).map(figure => ({figure, pane: $('.pane', figure), film: $('.film', figure), img: $('img', figure), caption: $('figcaption', figure), once: 'once' in $('.film', figure).dataset, on: false})),
  }));
  const byId = Object.fromEntries(chapters.map(c => [c.id, c]));
@@ -67,12 +67,12 @@ function createStory(story) {
    homes.t1 = [0, 1, 2].map(k => ({x: cuts[k] - past, y: -past, w: cuts[k + 1] - cuts[k] + past * 2, h: L + past * 2}));
    homes.s7 = homes.t1;
    const f8 = floor('s8'), col = (W - side * 2) / 3;
-   homes.s8 = [0, 1, 2].map(k => ({x: side + col * k, y: mix(top, f8, [.03, 0, .06][k]), w: col * .52, h: (f8 - top) * [.97, .97, .94][k]}));
-   stage.style.setProperty('--cap', `${Math.max(120, col * .48 - clamp(W * .017, 16, 28) - 24)}px`);
+   homes.s8 = [0, 1, 2].map(k => ({x: side + col * k, y: mix(top, f8, [.03, 0, .06][k]), w: col * .56, h: (f8 - top) * [.97, .97, .94][k]}));
+   stage.style.setProperty('--cap', `${Math.max(120, col * .44 - clamp(W * .017, 16, 28) - 14)}px`);
    stage.style.setProperty('--caph', `${Math.max(...byId.s8.windows.map(win => win.caption.offsetHeight))}px`);
    homes.s9 = row([.34, .32, .34], [.03, 0, .05], [1, .97, 1], top, floor('s9'));
    homes.s10 = row([.32, .36, .32], [0, .04, 0], [1, 1, 1], top, floor('s10'));
-   const T = [['s1', .42, .45], ['s2', .45, .45], ['s3', .45, .45], ['s4', .45, .45], ['s5', .55, .32], ['t0', 0, .62], ['t1', .55, .42], ['s7', .42, .4], ['s8', .62, .45], ['s9', .42, .45], ['s10', .28, 0]];
+   const T = [['s1', .42, .45], ['s2', .45, .45], ['s3', .45, .45], ['s4', .45, .45], ['s5', .6, .2], ['t0', 0, .62], ['t1', .55, .42], ['s7', .42, .4], ['s8', .62, .45], ['s9', .42, .45], ['s10', .28, 0]];
    timeline(T.map(([id, hold, move]) => ({id, hold, move, rects: homes[id], tone: rgb(tones[id])})));
   } else {
    const shape = {s1: [.84, 1, 12, 0], s2: [.84, 1, 14, 0], s3: [.75, .94, 26, .5], s4: [[.8, .68, .64], [.72, .84, .84], 34, 1], s5: [.52, .7, 54, 1], s8: [.84, 1, 40, 0], s9: [.84, 1, 12, 0], s10: [.86, 1, 12, 0]};
@@ -83,7 +83,7 @@ function createStory(story) {
     if (id === 'turn') {
      // The openings on screen turn to the shared picture where they are, then the last one opens.
      const {cam} = list.at(-1), rects = homes.s5.map(r => ({...r, x: r.x - cam})).slice(1), full = {x: -10, y: -10, w: W + 20, h: L + 20};
-     list.at(-1).hold = .42; list.at(-1).move = .3;
+     list.at(-1).hold = .46; list.at(-1).move = .2;
      list.push({id: 't0', cam, hold: 0, move: .5, rects}, {id: 't1', cam, hold: .5, move: .36, rects: [full, full]}, {id: 's7', cam, hold: .34, move: .32, rects: [full, full]});
      x = cam + W * 1.15;
      continue;
@@ -101,15 +101,9 @@ function createStory(story) {
      const rect = {x, y, w, h: Math.min(h, bottom - y)};
      const cam = x - mix(16, (W - w) / 2, middle);
      x += w + gap;
-     list.push({id, k, cam, hold: id === 's8' && k ? .26 : .2, move: .22});
+     list.push({id, k, cam, hold: id === 's8' && k ? .3 : .2, move: .22});
      return rect;
     });
-    if (id === 's8') {
-     // The line about the three athletes has a quiet screen of its own.
-     byId.s8.note.style.setProperty('--room', `${bottom - top}px`);
-     list.push({id, note: true, cam: x, hold: .28, move: .24});
-     x += W;
-    }
    }
    list.at(-1).move = 0; list.at(-1).hold = .22;
    timeline(list.map(stop => ({...stop, tone: rgb(tones[stop.id])})));
@@ -138,12 +132,14 @@ function createStory(story) {
   if (win.once) { win.wide = (Math.min(b, W) - Math.max(a, 0)) / r.w; if (!win.rolling) play(win); }
  }
 
+ // Lets the picture go toward the plain pale light behind it, or come back from it.
+ function lit(win, v) { if (win.lit !== v) { win.lit = v; win.film.style.opacity = v === 1 ? '' : v.toFixed(3); } }
  function see(win, alpha) { if (win.alpha !== alpha) { win.alpha = alpha; win.figure.style.opacity = alpha === 1 ? '' : alpha.toFixed(3); } }
 
  // The shared picture stays still behind however many openings there are.
- function openings(rects, scale, alpha = 1, down = 0) {
+ function openings(rects, scale, alpha = 1, light = 1) {
   if (alpha < .01) return;
-  see(turn, alpha);
+  see(turn, alpha); lit(turn, light);
   const d = [];
   for (const {x, y, w, h, r} of rects) {
    if (w < .5) continue;
@@ -154,7 +150,7 @@ function createStory(story) {
   const whole = rects.every(r => r.whole);
   turn.figure.style.transform = 'none';
   turn.pane.style.clipPath = whole ? 'none' : `path("${d.join('')}")`;
-  turn.film.style.transform = `translate3d(0,${down.toFixed(1)}px,0) scale(${scale.toFixed(4)})`;
+  turn.film.style.transform = `scale(${scale.toFixed(4)})`;
   show(turn);
  }
 
@@ -172,26 +168,28 @@ function createStory(story) {
   while (i > 0 && t < stops[i].from) i--;
   const A = stops[i], B = stops[i + 1] ?? A, q = B === A ? 0 : clamp((t - A.to) / (B.from - A.to || 1));
   drawn = new Set();
+  // The things put away brighten to pale warm light, then the shared picture comes out of it. Never both at once.
+  const change = B.id === 't0' ? clamp((q - .22) / .56) * 2 : 0, field = soft(clamp(change - 1));
   const R = radius(), fromTurn = A.id === 't0' || A.id === 't1';
   if (fromTurn) {
-   // The edges open together until nothing is left between them; afterwards the whole field slips away.
+   // The edges open together until nothing is left between them; afterwards the whole field fades where it is.
    if (A.id === 't0') {
     const holes = A.rects.map((a, k) => {
      const p = narrow ? ease(q) : stagger(q, [1, 0, 1][k], .05), r = lerp(a, B.rects[k], narrow && !k ? 0 : p);
      return {...r, r: R * (1 - clamp((p - .6) / .4)), whole: p === 1};
     });
     openings(holes, mix(1.05, 1.015, soft(q)));
-   } else openings(B.rects.map(r => ({...r, r: 0, whole: true})), mix(1.015, 1.06, q), 1 - soft(clamp(q / .8)), q * H * .12);
+   } else openings(B.rects.map(r => ({...r, r: 0, whole: true})), 1.015, 1 - soft(clamp(q / .8)));
   } else if (!narrow) {
    for (let k = 0; k < 3; k++) {
     const a = A.rects[k], b = B.rects[k], here = byId[A.id].windows[k];
     if (A.id === 's7') {
-     const p = soft(clamp((q - .2 - k * .06) / .5)), w = b.w * mix(.72, 1, p), r = {...b, w, x: b.x + (b.w - w) / 2};
+     const p = soft(clamp((q - .28 - k * .06) / .5)), w = b.w * mix(.72, 1, p), r = {...b, w, x: b.x + (b.w - w) / 2};
      if (!p) continue;
      place(byId.s8.windows[k], r, r.x, r.x + r.w, 0, 1, p);
      caption(byId.s8.windows[k], clamp((p - .5) / .5));
     } else if (B.id === 't0') {
-     place(here, a, a.x, a.x + a.w, 0);
+     if (change < 1) { place(here, a, a.x, a.x + a.w, 0); lit(here, 1 - soft(change)); }
     } else {
      // The openings change shape together; the film inside them moves one after another.
      const p = q === 0 ? 0 : stagger(q, k, .12), r = lerp(a, b, soft(q)), cut = p * (r.w + 14), from = r.x + r.w + 14 - cut;
@@ -201,37 +199,41 @@ function createStory(story) {
     }
    }
    // All three turn to the shared picture at the same moment.
-   if (B.id === 't0') openings(B.rects.map(r => ({...r, r: R})), 1.05, soft(q));
+   if (change >= 1) openings(B.rects.map(r => ({...r, r: R})), 1.05, 1, field);
   } else {
    const cam = mix(A.cam, B.cam, mix(q, soft(q), .8)), late = i > stops.findIndex(stop => stop.id === 't0');
    for (const c of chapters) for (const win of c.windows) {
-    if (win === turn || late !== chapters.indexOf(c) > chapters.indexOf(byId.turn)) continue;
+    if (win === turn || late !== chapters.indexOf(c) > chapters.indexOf(byId.turn) || change >= 1) continue;
     const x = win.home.x - cam;
     if (x > W || x + win.home.w < 0) continue;
     const off = clamp((x + win.home.w / 2 - W / 2) / W, -1, 1);
     place(win, {...win.home, x}, x, x + win.home.w, -off * win.home.w * .05, 1.1);
+    if (B.id === 't0') lit(win, 1 - soft(change));
     if (win.caption) caption(win, clamp(1.15 - Math.abs(x - 16) / W * 1.6));
    }
-   if (B.id === 't0') openings(B.rects.map(r => ({...r, r: R})), 1.05, soft(q));
+   if (change >= 1) openings(B.rects.map(r => ({...r, r: R})), 1.05, 1, field);
   }
   for (const win of used) if (!drawn.has(win)) hide(win);
   used = drawn;
 
-  // Words stay until the next ones start to arrive.
+  // Words stay until just before the next ones arrive; two headlines are never on screen together.
   const wordsOf = stop => byId[{t0: 's5', t1: 'turn'}[stop.id] ?? stop.id];
-  const wa = wordsOf(A), wb = wordsOf(B), [gone, come] = {t0: [[0, 0], [.06, .38]], t1: [[.3, .5], [.5, .84]], s7: narrow ? [[.12, .46], [.42, .7]] : [[.06, .34], [.28, .58]]}[A.id] ?? [[.36, .54], [.46, .7]];
+  const wa = wordsOf(A), wb = wordsOf(B), [gone, come] = {t0: [[0, 0], [0, .3]], t1: [[.24, .42], [.5, .82]], s7: narrow ? [[.1, .4], [.5, .78]] : [[.04, .28], [.36, .62]]}[A.id] ?? (narrow ? [[.24, .44], [.54, .8]] : [[.32, .48], [.54, .76]]);
   const part = ([a, b]) => clamp((q - a) / (b - a || 1));
   for (const c of chapters) {
    let v = 0, dx = 0;
-   if (c === wa && B.id === 't0') v = 1 - clamp((q - .6) / .4);
+   if (c === wa && B.id === 't0') v = 1 - clamp(q / .2);
    else if (c === wa && A.id !== 't0' && (wa === wb || q === 0)) v = 1;
    else if (c === wa && A.id !== 't0') { const o = part(gone); v = 1 - o; dx = -W * .04 * o * o; }
    else if (c === wb) { const o = soft(part(come)); v = o; dx = W * .05 * (1 - o); }
    if (c.shown !== v) { c.words.style.opacity = v.toFixed(3); c.words.classList.toggle('shown', v > .5); c.shown = v; }
    if (v > 0) c.words.style.transform = `translate3d(${dx.toFixed(1)}px,0,0)`;
   }
-  const note = !narrow ? 1 : A.note ? 1 - clamp(q / .4) : B.note ? soft(clamp((q - .45) / .55)) : 0;
-  if (byId.s8.note.seen !== note) { byId.s8.note.seen = note; byId.s8.note.style.opacity = note.toFixed(3); byId.s8.note.classList.toggle('off', note < .5); }
+  // On a phone the line about the studies belongs to the two ages that have one.
+  if (byId.s8.studies) {
+   const told = stop => !narrow || stop.id !== 's7' && !(stop.id === 's8' && !stop.k), v = mix(told(A), told(B), soft(clamp((q - .3) / .5)));
+   if (byId.s8.told !== v) { byId.s8.told = v; byId.s8.studies.style.opacity = v.toFixed(3); }
+  }
 
   const m = soft(clamp((q - .2) / .6)), tone = A.tone.map((v, j) => Math.round(mix(v, B.tone[j], m)));
   story.style.backgroundColor = `rgb(${tone})`;
@@ -244,7 +246,7 @@ function createStory(story) {
   win.seen = v; win.caption.style.opacity = v.toFixed(3);
  }
  function hide(win) {
-  win.on = false; win.figure.classList.remove('on'); win.figure.style.transform = ''; see(win, 1);
+  win.on = false; win.figure.classList.remove('on'); win.figure.style.transform = ''; see(win, 1); lit(win, 1);
   if (win.caption) caption(win, 0);
   rest(win);
  }
@@ -274,15 +276,16 @@ function createStory(story) {
  }
  function clip(win) {
   const {clip: wide, clipTall: tall} = win.film.dataset, src = tall && matchMedia('(max-aspect-ratio: 1/1)').matches ? tall : wide;
-  if (!src || win.video || navigator.connection?.saveData) return;
+  if (!src || win.video || win.broken || navigator.connection?.saveData) return;
   const video = document.createElement('video');
   Object.assign(video, {muted: true, loop: !win.once, playsInline: true, preload: 'auto', src, tabIndex: -1});
   video.setAttribute('aria-hidden', 'true');
   const shown = () => video.classList.add('playing');
   if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown); else video.addEventListener('playing', shown);
   // Its first frame is the still picture, so it can lie over it before it starts to move.
-  if (win.once) video.addEventListener('loadeddata', shown);
-  video.addEventListener('error', () => video.remove());
+  video.addEventListener('loadeddata', shown);
+  // The still picture is always behind it: a clip that cannot be loaded or played is taken away for good.
+  video.addEventListener('error', () => { video.remove(); if (win.video === video) win.video = null; win.broken = true; });
   $('.push', win.film).append(video); win.video = video;
   play(win);
  }
@@ -322,8 +325,7 @@ function createStory(story) {
   const c = chapters.find(item => item.el.contains(event.target));
   if (!live || !c) return;
   const k = c.windows.findIndex(win => win.figure.contains(event.target));
-  const noted = c.note?.contains(event.target);
-  const stop = stops.find(s => s.id === c.id && (noted && narrow ? s.note : s.k === undefined || k < 0 || s.k === k)) ?? stops.find(s => s.id === 't1');
+  const stop = stops.find(s => s.id === c.id && (s.k === undefined || k < 0 || s.k === k)) ?? stops.find(s => s.id === 't1');
   if (Math.abs(target() - (stop.from + stop.to) / 2) > .3) scrollTo({top: scrollY + story.getBoundingClientRect().top + (stop.from + stop.to) / 2 * H, behavior: 'instant'});
  }
  const visible = () => { for (const win of used) if (document.hidden) win.video?.pause(); else play(win); };
@@ -365,9 +367,9 @@ function createStory(story) {
    story.removeAttribute('style'); stage.removeAttribute('style'); header.removeAttribute('style');
    for (const c of chapters) {
     away = false;
-    c.words.removeAttribute('style'); c.note?.removeAttribute('style'); c.shown = undefined;
+    c.words.removeAttribute('style'); c.studies?.removeAttribute('style'); c.shown = c.told = undefined;
     for (const win of c.windows) {
-     win.video?.remove(); win.video = null; win.on = false; win.asked = win.rolling = false; win.seen = win.alpha = undefined;
+     win.video?.remove(); win.video = null; win.on = false; win.asked = win.rolling = false; win.seen = win.alpha = win.lit = undefined;
      win.figure.classList.remove('on');
      for (const el of [win.figure, win.pane, win.film, win.caption]) el?.removeAttribute('style');
     }
@@ -411,7 +413,7 @@ function createSample(sample) {
   const [minutes, n] = dose(row), done = finished(row);
   if (!n) return 'Left out today';
   if (done) return done < n ? `${done} of ${n} sets done` : 'Done';
-  return each(row) ? `${sets(n)} of ${each(row)}, ${minutes} min` : `${minutes} minutes`;
+  return each(row) ? `${sets(n)} of ${each(row)}, ${minutes}\u00a0min` : `About ${minutes} minutes`;
  }
  function mark(row) {
   // The mark is taken away when its highlight ends, so it never plays again later.
@@ -474,7 +476,7 @@ function createSample(sample) {
  const step = () => used().find(row => finished(row) < dose(row)[1]);
  const next = make('button', {type: 'button', className: 'button', onclick: () => {
   const row = step();
-  if (!row) { log = []; leave(); return; }
+  if (!row) { log = []; before = null; said.textContent = total(); $('.undo', change)?.remove(); leave(); return; }
   log.push(row.move.id); drawRun(); announce();
  }});
  const undo = make('button', {type: 'button', className: 'undo', onclick: () => {
@@ -487,21 +489,22 @@ function createSample(sample) {
  function drawRun() {
   const row = step(), all = used();
   undo.hidden = !all.some(finished);
-  set.hidden = much.hidden = after.hidden = back.hidden = !row;
+  set.hidden = after.hidden = back.hidden = !row; much.hidden = !row || !each(row);
   if (!row) {
    where.textContent = 'Finished'; name.textContent = 'That was your session.';
-   how.textContent = `${all.length} movements and ${all.reduce((sum, r) => sum + dose(r)[1], 0)} sets, in about ${length} minutes. Next time can be shorter, longer or different.`;
+   how.textContent = `${all.length} movements and ${all.reduce((sum, r) => sum + (each(r) ? dose(r)[1] : 0), 0)} sets, in about ${length} minutes. Next time can be shorter, longer or different.`;
    next.textContent = 'Done';
    return;
   }
   const at = all.indexOf(row), following = all[at + 1], [minutes, n] = dose(row);
   where.textContent = `Movement ${at + 1} of ${all.length}`;
   name.textContent = version(row).name; how.textContent = version(row).how;
-  set.textContent = `Set ${finished(row) + 1} of ${n}`; next.textContent = 'Set done';
-  much.textContent = !each(row) ? `${minutes} minutes, at your own pace` : row.move.timed ? cap(each(row)) : `${each(row)}, at your own pace`;
+  // What is done once has no sets to count, only its time.
+  set.textContent = each(row) ? `Set ${finished(row) + 1} of ${n}` : `About ${minutes} minutes`; next.textContent = each(row) ? 'Set done' : 'Done';
+  much.textContent = !each(row) ? '' : row.move.timed ? cap(each(row)) : `${each(row)}, at your own pace`;
   after.textContent = following ? `Next: ${low(version(following).name)}` : 'This is the last movement.';
  }
- function announce(lead = '') { say(lead + (set.hidden ? `${name.textContent} ${how.textContent}` : `${name.textContent}. ${set.textContent}. ${much.textContent}.`)); }
+ function announce(lead = '') { say(lead + (set.hidden ? `${name.textContent} ${how.textContent}` : `${name.textContent}. ${set.textContent}.${much.hidden ? '' : ` ${much.textContent}.`}`)); }
  function into(el) {
   scrollTo({top: scrollY + sample.getBoundingClientRect().top - parseFloat(getComputedStyle(sample).scrollMarginTop), behavior: 'instant'});
   el.focus({preventScroll: true});
