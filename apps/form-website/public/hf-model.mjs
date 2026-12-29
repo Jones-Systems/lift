@@ -55,8 +55,8 @@ export function buildPlan({minutes, place, sore}) {
 export function compare(before, after) {
   const was = Object.fromEntries(before.items.map(x => [x.id, x])), stands = STANDS_IN[`${after.place}>${after.sore}`] ?? {}, rows = {};
   for (const x of after.items) {
-    if (!was[x.id]) rows[x.id] = stands[x.id] && was[stands[x.id]] ? `In for ${MOVE[stands[x.id]].name.toLowerCase()}` : 'New today';
-    else if (stands[x.id] && was[stands[x.id]] && !after.items.some(y => y.id === stands[x.id])) rows[x.id] = `In for ${MOVE[stands[x.id]].name.toLowerCase()}`;
+    if (!was[x.id]) rows[x.id] = stands[x.id] && was[stands[x.id]] ? `In for ${lower(MOVE[stands[x.id]].name)}` : 'New today';
+    else if (stands[x.id] && was[stands[x.id]] && !after.items.some(y => y.id === stands[x.id])) rows[x.id] = `In for ${lower(MOVE[stands[x.id]].name)}`;
     else if (was[x.id].sets !== x.sets) rows[x.id] = `${setWord(x.sets)}, was ${was[x.id].sets}`;
     else if (was[x.id].lb !== x.lb) rows[x.id] = x.lb ? 'With weights again' : 'Body weight today';
   }
@@ -83,6 +83,8 @@ export function reasonFor(kind, plan, before) {
 
 /* Words and numbers */
 export const KG = 0.45359237;
+/** A name inside a sentence, with its capital kept where it is one. */
+export const lower = name => name.toLowerCase().replace('romanian', 'Romanian');
 export const setWord = n => `${n} ${n === 1 ? 'set' : 'sets'}`;
 export const clock = s => { const n = Math.max(0, Math.ceil(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 export const amount = (lb, units) => Math.round(units === 'kg' ? lb * KG : lb).toLocaleString('en-US');
@@ -153,7 +155,7 @@ function timeIn(t) {
 /** What a sentence asks for. Anything that sounds serious comes before everything else. */
 export function understand(text) {
   const t = text.toLowerCase().replace(/’/g, "'"), hurts = /sore|ach(e|es|y|ing)\b|hurt|pain|stiff|tight|tweak|strain|sprain|spasm|\bbad\b|bother|twinge|swollen|injur/.test(t);
-  if (/chest(?! (press|day|exercise|workout|movement))|breath(?!e out|e in|ing out|ing in)|faint|dizz|light.?headed|numb|palpitation|heart (is )?(rac|pound|hurt|pain|attack|flutter)|collaps|pass(ed|ing) out/.test(t)) return 'stop';
+  if (/chest(?! (press|day|exercise|workout|movement))|breath(?!e out|e in|ing out|ing in)|faint|dizz|light.?headed|\bnumb(ness)?\b|palpitation|heart (is )?(rac|pound|hurt|pain|attack|flutter)|collaps|pass(ed|ing) out/.test(t)) return 'stop';
   if (/undo|put it back|as it was|change it back|never ?mind/.test(t)) return 'undo';
   if (!/\bnot (any )?(better|good|fine|ok)|isn't (better|good|fine)|\bno better/.test(t) && /\b(better|healed|recovered)\b|(is|are|feels?|'s) (all )?(fine|good|great|ok|okay|gone)\b|no longer|not sore|n't (hurt|sore)|no (more )?pain|pain.?free|(nothing|none).*(sore|hurt)/.test(t)) return 'better';
   if (/knee/.test(t)) return 'knee'; if (/shoulder/.test(t)) return 'shoulder'; if (/\bback\b|spine/.test(t) && hurts) return 'back';
@@ -173,7 +175,7 @@ function reply(id, plan, before) {
   if (id === 'shoulder') return 'Then nothing goes overhead and nothing is pressed today.';
   if (id === 'back') return 'Then nothing today bends you forward with a weight.';
   if (id === 'better') return 'Good to hear. We no longer work around it.';
-  if (id === 'hotel') return 'Your body weight is enough while you are away.';
+  if (id === 'hotel') return 'Then today needs no equipment at all.';
   if (id === 'home') return 'A pair of dumbbells covers it.';
   if (id === 'gym') return 'Good, the bar is back in.';
   if (plan.sets < before.sets) return `${id === 'tired' ? 'Then a shorter day is enough.' : `${inWords(plan.asked)} minutes still counts.`} ${plan.items.length < before.items.length ? `I kept the ${COUNT[plan.items.length]} that matter most.` : 'Same movements, fewer sets.'}`;

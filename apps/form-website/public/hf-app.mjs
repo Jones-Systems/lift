@@ -45,20 +45,20 @@ export function stand(host, extra = {}) {
 export const holdPerson = on => { if (person) on ? person.pause() : person.resume(); };
 
 /* ---------- The app ---------- */
-const THINKING = 950, BEAT = 0.25;
+const THINKING = 950, BEAT = 0.25, SETTLE = 280;
 /**
  * Makes one phone work. `onUse` hears about every real tap or key by the visitor before it takes effect.
  * `onChange(state, action)` hears about every change. `figure` holds extra choices for the 3D person, such as its look.
  */
 export function createApp(glass, {state = initial(), onUse, onChange, figure = {}} = {}) {
-  let s = state, live = false, thinking = 0, beat = 0, scripted = false; const listeners = new Set(onChange ? [onChange] : []);
+  let s = state, live = false, thinking = 0, settling = 0, beat = 0, scripted = false; const listeners = new Set(onChange ? [onChange] : []);
   const body = glass.querySelector('.a') ? glass : (glass.innerHTML = screen(s), glass);
   const view = () => body.querySelector('[data-scroll]');
   const showPerson = () => { if (!live) return; const host = body.querySelector('[data-fig]'); if (host) stand(host, {...figure}); };
-  /** Scrolls just far enough that what was chosen, the reason and every changed row are in view together. */
+  /** Scrolls just far enough that what was chosen, the reason and the first changed row are in view together. */
   function follow(v) {
     const top = v.getBoundingClientRect().top, k = v.getBoundingClientRect().height / v.offsetHeight || 1, y = n => (n.getBoundingClientRect().top - top) / k + v.scrollTop;
-    const from = y(v.querySelector('.a-say')) - 46, last = [...v.querySelectorAll('.a-panel, .a-changed, .a-row.is-changed')].at(-1); if (!last) return;
+    const say = v.querySelector('.a-say'); if (!say) return; const from = y(say) - 46, last = v.querySelector('.a-panel') ?? v.querySelector('.a-row.is-changed') ?? v.querySelector('.a-changed'); if (!last) return;
     const need = y(last) + last.offsetHeight + v.querySelector('.a-foot').offsetHeight - v.clientHeight;
     v.scrollTo({top: Math.max(0, Math.min(from, Math.max(need, Math.min(v.scrollTop, from)))), behavior: calm.matches ? 'auto' : 'smooth'});
   }
@@ -67,7 +67,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
     morph(body, screen(s)); const v = view();
     if (had && !had.isConnected) (body.querySelector('.a-foot .a-main') ?? body.querySelector('.a-view button'))?.focus({preventScroll: true});
     if (v && s.screen === 'coach' && s.chat.length) v.scrollTo({top: v.scrollHeight, behavior: calm.matches || !action ? 'auto' : 'smooth'});
-    if (v && s.screen === 'today' && ['minutes', 'place', 'sore', 'undo', 'panel'].includes(action?.act)) follow(v);
+    if (v && s.screen === 'today' && ['minutes', 'place', 'sore', 'undo', 'panel'].includes(action?.act)) { clearTimeout(settling); if (action.act === 'panel' || calm.matches) follow(v); else settling = setTimeout(() => v.isConnected && follow(v), SETTLE); }
     if (action?.act === 'turn') person?.turn?.(Number(action.v)); else showPerson();
   }
   function dispatch(action) {
@@ -94,7 +94,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
   const app = {
     glass, get state() { return s; }, get scripted() { return scripted; }, set scripted(on) { scripted = on; if (on) glass.classList.add('is-shown'); }, dispatch, showPerson,
     /** Puts the app in a whole new state at once. Whatever was going on before is over. */
-    set(next) { clearTimeout(thinking); s = next; draw(); if (view() && s.screen !== 'coach') view().scrollTop = 0; listeners.forEach(f => f(s, null)); },
+    set(next) { clearTimeout(thinking); clearTimeout(settling); s = next; draw(); if (view() && s.screen !== 'coach') view().scrollTop = 0; listeners.forEach(f => f(s, null)); },
     listen(f) { listeners.add(f); return () => listeners.delete(f); },
     /** Only the phone in view has the 3D person and running clocks. */
     get live() { return live; }, set live(on) { if (live === on) return; live = on; pulse(); showPerson(); },

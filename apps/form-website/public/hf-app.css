@@ -54,6 +54,9 @@
 .a-say [aria-expanded=true] svg{transform:rotate(180deg)}
 .a-say [aria-expanded=true] span,.a-say button:hover span{border-color:var(--green)}
 .a-say .is-changed span{border-color:#d9a441;font-weight:600}
+/* On a short screen a change needs the room: the title steps aside, the whole person stays, only smaller. */
+.a-hero h2{max-height:3.4em;transition:max-height .26s ease-out,opacity .16s}
+@container (min-aspect-ratio:56/100){.a-hero.is-brief{min-height:0}.a-hero.is-brief h2{max-height:0;overflow:hidden;opacity:0}.a-hero.is-brief .a-say{margin-top:0}.a-hero.is-brief .a-fig{top:auto;height:calc(var(--u)*158)}}
 .a-slot{flex:none}
 .a-panel{padding:calc(var(--u)*8) 0 calc(var(--u)*6);animation:a-rise .24s ease-out}
 .a-panel p{margin-bottom:calc(var(--u)*8);font-weight:600}

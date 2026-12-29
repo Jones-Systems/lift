@@ -1,6 +1,6 @@
 // The app's screens as pure templates: state in, HTML out. The same functions draw the live app, the still pictures for people
 // who prefer less motion, and the picture that remains when scripts do not run.
-import {MOVE, MOVE_IDS, TIMES, PLACES, SORE, MEASURES, GROWN, SECTIONS, ASKS, PER_WEEK, amount, load, setWord, clock, current, weeksOf, suggestions, lifted, minutesFor} from './hf-model.mjs';
+import {MOVE, MOVE_IDS, TIMES, PLACES, SORE, MEASURES, GROWN, SECTIONS, ASKS, PER_WEEK, amount, load, lower, setWord, clock, current, weeksOf, suggestions, lifted, minutesFor} from './hf-model.mjs';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"${extra}><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
@@ -25,19 +25,19 @@ const PANEL = {
 };
 const panel = s => { const [title, options] = PANEL[s.panel]; return `<div class="a-panel" data-key="panel-${s.panel}" role="group" aria-label="${title}"><p>${title}</p><div class="a-chips">${options(s).map(([v, label, on]) => btn(s.panel, v, esc(label), `class="a-chip" aria-pressed="${on}"`)).join('')}</div></div>`; };
 const changed = s => `<div class="a-changed" data-key="changed-${s.change.kind}-${s.past.length}"><p>${esc(s.change.text)}</p>${s.change.kind === 'undo' ? '' : undoButton()}</div>`;
-const row = (s, x, i) => { const on = s.picked === i, change = s.change?.rows[x.id], sets = isDone(s) ? s.session.logged.filter(y => y.id === x.id).length : 0; return `<li data-key="row-${x.id}" class="a-row${change ? ' is-changed' : ''}${on ? ' is-on' : ''}">${btn('pick', i, `<span class="a-row-name">${esc(x.name)}</span><span class="a-row-sets">${esc(amountLine(x, s))}</span>${change ? `<span class="a-row-change">${esc(change)}</span>` : sets ? `<span class="a-row-done">${setWord(sets)} done</span>` : ''}`, `class="a-row-main" aria-pressed="${on}"`)}${btn('open-move', x.id, icon.right, `class="a-icon" aria-label="See ${esc(x.name.toLowerCase())} up close"`)}</li>`; };
+const row = (s, x, i) => { const on = s.picked === i, change = s.change?.rows[x.id], sets = isDone(s) ? s.session.logged.filter(y => y.id === x.id).length : 0; return `<li data-key="row-${x.id}" class="a-row${change ? ' is-changed' : ''}${on ? ' is-on' : ''}">${btn('pick', i, `<span class="a-row-name">${esc(x.name)}</span><span class="a-row-sets">${esc(amountLine(x, s))}</span>${change ? `<span class="a-row-change">${esc(change)}</span>` : sets ? `<span class="a-row-done">${setWord(sets)} done</span>` : ''}`, `class="a-row-main" aria-pressed="${on}"`)}${btn('open-move', x.id, icon.right, `class="a-icon" aria-label="See ${esc(lower(x.name))} up close"`)}</li>`; };
 /** A workout that was finished with something in it. */
 const isDone = s => s.session.phase === 'done' && s.session.logged.length > 0;
 const finished = s => `<div class="a-changed is-finished" data-key="finished"><p><b>Done today.</b> ${setWord(s.session.logged.length)}, about ${minutesFor(s.session.logged.length)} minutes.</p></div>`;
 const SECTION = {
-  list: s => `<ul class="a-list">${s.plan.items.map((x, i) => row(s, x, i)).join('')}</ul>${s.change?.out.length ? `<p class="a-out" data-key="out">Not today: ${esc(s.change.out.join(', ').toLowerCase())}.</p>` : ''}`,
+  list: s => `<ul class="a-list">${s.plan.items.map((x, i) => row(s, x, i)).join('')}</ul>${s.change?.out.length ? `<p class="a-out" data-key="out">Not today: ${esc(s.change.out.map(lower).join(', '))}.</p>` : ''}`,
   week: s => { const n = weeksOf(s).at(-1).workouts, today = isDone(s); return s.look === 'full' ? `<p class="a-line"><b>This week</b> ${n} of ${PER_WEEK} workouts done, next Thursday</p>` : `<p class="a-line"><b>This week</b> ${today ? 'Sunday and today are done. Thursday is next.' : 'Sunday is done. After today, Thursday is next.'}</p>`; },
   coach: () => btn('go', 'coach', `<b>Something different today?</b> <span class="a-nowrap">Tell your coach${icon.right}</span>`, 'class="a-line a-line-link"'),
 };
 function today(s) {
   const at = s.plan.items[Math.min(s.picked, s.plan.items.length - 1)], going = s.session.on && s.session.phase !== 'done', done = isDone(s);
-  return `<div class="a-hero" data-key="hero">
-    ${figure({move: at.id, mode: 'play', reps: 1, turnable: false, bare: s.ask.place === 'hotel'}, `A person doing a ${at.name.toLowerCase()}`)}
+  return `<div class="a-hero${s.change ? ' is-brief' : ''}" data-key="hero">
+    ${figure({move: at.id, mode: 'play', reps: 1, turnable: false, bare: s.ask.place === 'hotel'}, `A person doing a ${lower(at.name)}`)}
     <h2 data-key="title">${esc(s.plan.title)}</h2>
     <div class="a-say" data-key="say">${Object.keys(SAY).map(k => btn('panel', k, `<span>${esc(SAY[k](s))}</span>${icon.down}`, `aria-expanded="${s.panel === k}" class="${s.change?.kind === k ? 'is-changed' : ''}"`)).join('')}</div>
   </div>
@@ -52,7 +52,7 @@ export const setLine = (x, units) => `${x.reps} ${x.reps === 1 ? 'rep' : 'reps'}
 const saved = s => { const last = s.session.logged.at(-1); return last ? `<div class="a-saved" data-key="saved-${s.session.logged.length}" role="status"><p><b>${esc(last.name)}, set ${last.set}</b> ${esc(setLine(last, s.units))}</p>${undoButton('undo-log')}</div>` : ''; };
 /** How far the light has come up: nothing at the start of a rest, all of it when you are ready. */
 export const lightOf = n => Math.min(1, Math.max(0, 1 - n.left / Math.max(n.total, 1)));
-const toCome = s => { const n = s.session, item = current(s); if (n.set < item.sets) return {title: `Set ${n.set + 1} of ${item.sets}`, line: setLine({...item, reps: n.reps, lb: n.lb}, s.units), button: `Start set ${n.set + 1}`}; const next = s.plan.items[n.move + 1]; return {title: next.name, line: `${setWord(next.sets)}, ${setLine(next, s.units)}`, button: `Start ${next.name.toLowerCase()}`}; };
+const toCome = s => { const n = s.session, item = current(s); if (n.set < item.sets) return {title: `Set ${n.set + 1} of ${item.sets}`, line: setLine({...item, reps: n.reps, lb: n.lb}, s.units), button: `Start set ${n.set + 1}`}; const next = s.plan.items[n.move + 1]; return {title: next.name, line: `${setWord(next.sets)}, ${setLine(next, s.units)}`, button: `Start ${lower(next.name)}`}; };
 function workout(s) {
   const n = s.session, item = current(s);
   if (n.phase === 'done') {
@@ -67,7 +67,7 @@ function workout(s) {
       <div class="a-foot a-foot-two" data-key="foot">${btn('more-rest', 15, '15 seconds more', 'class="a-quiet"')}${btn('next', undefined, esc(next.button), 'class="a-main"')}</div></div>`;
   }
   return `<div class="a-work" data-key="work"><div class="a-work-top"><p class="a-count">Set ${n.set} of ${item.sets}</p><h2>${esc(item.name)}</h2><p class="a-cue">${esc(item.cue)}</p></div>
-    ${figure({move: item.id, mode: 'play', muscles: n.muscles, turnable: true, bare: s.ask.place === 'hotel'}, `A person doing a ${item.name.toLowerCase()}`)}
+    ${figure({move: item.id, mode: 'play', muscles: n.muscles, turnable: true, bare: s.ask.place === 'hotel'}, `A person doing a ${lower(item.name)}`)}
     ${btn('muscles', undefined, n.muscles ? 'Hide muscles' : 'Show muscles', `class="a-toggle" aria-pressed="${n.muscles}"`)}
     ${n.muscles ? `<p class="a-legend" data-key="legend"><span class="is-main">${esc(item.main.join(', '))}</span>${item.help.length ? `<span class="is-help">${esc(item.help.join(', '))}</span>` : ''}</p>` : ''}
     <div class="a-steps" data-key="steps">${stepper(s, 'reps', 'Reps', n.reps, 'reps', 1)}${item.lb ? stepper(s, 'lb', 'Weight', amount(n.lb, s.units), `${s.units}${item.each ? ' each' : ''}`, item.each ? 2.5 : 5) : ''}</div>
@@ -76,7 +76,7 @@ function workout(s) {
 
 /* ---------- Coach ---------- */
 /** Only what changed is listed; what stays is one line. */
-export const changeCard = (s, c, i) => { const {after, rows, out, depth, why} = c.card, same = after.items.filter(x => !rows[x.id]).map(x => x.name.toLowerCase()); return `<div class="a-card${c.undone ? ' is-undone' : ''}" data-key="card-${i}"><ul>${out.map(name => `<li class="is-out"><span>${esc(name)}</span><em>Not today</em></li>`).join('')}${after.items.filter(x => rows[x.id]).map(x => `<li class="is-in"><span>${esc(x.name)}</span><em>${esc(rows[x.id])}</em></li>`).join('')}</ul>
+export const changeCard = (s, c, i) => { const {after, rows, out, depth, why} = c.card, same = after.items.filter(x => !rows[x.id]).map(x => lower(x.name)); return `<div class="a-card${c.undone ? ' is-undone' : ''}" data-key="card-${i}"><ul>${out.map(name => `<li class="is-out"><span>${esc(name)}</span><em>Not today</em></li>`).join('')}${after.items.filter(x => rows[x.id]).map(x => `<li class="is-in"><span>${esc(x.name)}</span><em>${esc(rows[x.id])}</em></li>`).join('')}</ul>
   ${same.length ? `<p class="a-same">Stays: ${esc(same.join(', '))}. About ${after.minutes} minutes in all.</p>` : `<p class="a-same">About ${after.minutes} minutes in all.</p>`}
   ${c.why ? `<p class="a-why" data-key="why">${esc(why)}</p>` : ''}
   <div class="a-card-foot">${c.undone ? '<p>Undone. Today is as it was.</p>' : depth === s.past.length ? undoButton('undo-card', i) : '<p>Changed again since.</p>'}${btn('why-card', i, c.why ? 'Hide why' : 'Why', `class="a-text" aria-expanded="${!!c.why}"`)}${btn('go', 'today', 'See today', 'class="a-text"')}</div></div>`; };
@@ -88,7 +88,7 @@ const coach = s => `<div class="a-chat" data-key="chat"><h2>Your coach</h2><div 
 
 /* ---------- Moves: the person you can turn ---------- */
 export const muscleList = s => { const m = MOVE[s.move], word = (x, cls) => btn('focus', x, esc(x), `class="a-muscle ${cls}" aria-pressed="${s.focus === x}"`); return `<div class="a-muscles" data-key="muscles"><p><span>Does most of the work</span>${m.main.map(x => word(x, 'is-main')).join('')}</p>${m.help.length ? `<p><span>Helps</span>${m.help.map(x => word(x, 'is-help')).join('')}</p>` : ''}</div>`; };
-export const movesFigure = (s, opts = {}) => figure({move: s.move, mode: 'play', muscles: true, focus: s.focus, turnable: true, ...opts}, `A person doing a ${MOVE[s.move].name.toLowerCase()}, with the working muscles colored. Drag, or use the turn buttons, to look from another side.`);
+export const movesFigure = (s, opts = {}) => figure({move: s.move, mode: 'play', muscles: true, focus: s.focus, turnable: true, ...opts}, `A person doing a ${lower(MOVE[s.move].name)}, with the working muscles colored. Drag, or use the turn buttons, to look from another side.`);
 const moves = s => `<div class="a-moves" data-key="moves"><h2>${esc(MOVE[s.move].name)}</h2><p class="a-cue">${esc(MOVE[s.move].cue)}</p>${movesFigure(s)}
     <div class="a-turn" data-key="turn">${btn('turn', -0.7, icon.turnL, 'class="a-icon" aria-label="Turn left"')}<p>Drag to turn</p>${btn('turn', 0.7, icon.turnR, 'class="a-icon" aria-label="Turn right"')}</div>${muscleList(s)}
     <div class="a-pick" data-key="pick" role="group" aria-label="Choose a movement">${MOVE_IDS.map(id => btn('open-move', id, esc(MOVE[id].name), `class="a-chip" aria-pressed="${s.move === id}" data-key="m-${id}"`)).join('')}</div></div>`;
