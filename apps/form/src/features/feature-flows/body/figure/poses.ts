@@ -8,7 +8,7 @@ import { createBody, type AnatomyHeader, type Body } from '../../../shared/figur
 import type { Exercise } from '../../../shared/figure3d/exercise';
 import { add, IDENTITY, inv, mul, rotate, slerp, sub } from '../../../shared/figure3d/math';
 import squatFile from '../../../shared/figure3d/exercises/back-squat.json';
-import { createClip, type Pose } from '../../../shared/figure3d/motion';
+import { createClip, travel, type Pose } from '../../../shared/figure3d/motion';
 import { STANCE } from './look.tokens';
 import { barBend, blendRows, BODY_KG, EXTRA, STRIDE } from '../../../shared/figure3d/track';
 
@@ -40,27 +40,31 @@ function side(p: Pose, bar = true): SidePose {
 
 export type RepNumbers = Readonly<{ seconds: Readonly<{ down: number; pause: number; up: number }>; /** Knee bend at the bottom, in degrees. */ knee: number; /** Metres the bar gets ahead of the middle of the foot, half way up. */ ahead: number }>;
 
+/** Where a heavy bar slows on the way up, and by how much. */
+const STICK: [number, number] = [0.45, 0.25];
+/** The moment between `from` and `to` when a depth that only grows reaches `goal`. No pose has to be solved to find it. */
+function when(depth: (at: number) => number, goal: number, from: number, to: number): number {
+  let lo = from, hi = to; for (let i = 0; i < 22; i += 1) { const m = (lo + hi) / 2; if (depth(m) < goal) lo = m; else hi = m; } return (lo + hi) / 2;
+}
 /** How many degrees the back tips for every metre the bar gets ahead. */
 const TIP = 190;
 /** One rep as a function of time, 0 to 1. */
 export function repPoses(rep: RepNumbers): (t: number) => SidePose {
   const body = theBody(), { down, pause, up } = rep.seconds, [tilt0, tilt1] = SQUAT.pose.pelvis as [number, number];
-  const exercise: Exercise = { ...SQUAT, tempo: { first: 'lower', start: 0, out: down, end: pause, back: up, stick: [0.45, 0.25] }, pose: { ...SQUAT.pose, knee: [6, rep.knee] } };
+  const exercise: Exercise = { ...SQUAT, tempo: { first: 'lower', start: 0, out: down, end: pause, back: up, stick: STICK }, pose: { ...SQUAT.pose, knee: [6, rep.knee] } };
   const lower = createClip(body, exercise), turn = (down + pause) / (down + pause + up);
   const levels = [0, 0.12, 0.25, 0.38, 0.5, 0.62, 0.75, 0.88, 1], push = (d: number) => Math.sin(Math.PI * d) ** 2;
   // The way up again, with the chest tipped where the bar gets ahead, and the hips placed so that the bar is where the rep says.
   const leaning: Exercise = { ...exercise, pose: { ...exercise.pose, pelvis: levels.map((d): [number, number] => [d, tilt0 + (tilt1 - tilt0) * d + TIP * rep.ahead * push(d)]) } };
   const probe = createClip(body, { ...leaning, tempo: { first: 'lower', start: 0, out: 1, end: 0, back: 1 } });
   const places = levels.map((d): [number, number] => {
-    let lo = 0, hi = 0.5; for (let i = 0; i < 18; i += 1) { const m = (lo + hi) / 2; if (probe.pose(m).depth < d) lo = m; else hi = m; }
-    const p = probe.pose((lo + hi) / 2); return [d, p.bones.pelvis.p[2] - (p.midfoot[2] - 0.045) + rep.ahead * push(d)];
+    const p = probe.pose(when((m) => travel(m * 2, false), d, 0, 0.5)); return [d, p.bones.pelvis.p[2] - (p.midfoot[2] - 0.045) + rep.ahead * push(d)];
   });
   let lift = createClip(body, { ...leaning, root: { mode: 'stand', over: places } });
   // Gripping the bar can pull it in by a few millimetres. One look at where it came out puts that right.
   const within = down + pause, total = within + up;
   const fixed = places.map(([d, z]): [number, number] => {
-    let lo = turn, hi = 0.99999; for (let i = 0; i < 16; i += 1) { const m = (lo + hi) / 2; if (lift.pose(m).depth > d) lo = m; else hi = m; }
-    const p = lift.pose(Math.min((lo + hi) / 2, (total - 0.0001) / total)); return [d, z + rep.ahead * push(d) - ((p.props.bar?.[2] ?? 0) - p.midfoot[2])];
+    const p = lift.pose(Math.min(when((m) => travel((m * total - within) / up, true, STICK), 1 - d, turn, 1), (total - 0.0001) / total)); return [d, z + rep.ahead * push(d) - ((p.props.bar?.[2] ?? 0) - p.midfoot[2])];
   });
   lift = createClip(body, { ...leaning, root: { mode: 'stand', over: fixed } });
   return (t) => { const at = Math.min(0.99999, Math.max(0, t)); return side((at < turn ? lower : lift).pose(at)); };

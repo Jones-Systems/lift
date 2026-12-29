@@ -7,7 +7,7 @@ import { ScanDone } from './ScanDone';
 import { ScanFrame } from './ScanFrame';
 import { ScanGuide } from './ScanGuide';
 import { ScanLive } from './ScanLive';
-import { quietFor, REPS, SAY, solveSome } from './scanModel';
+import { inLines, quietFor, REPS, SAY, solveSome } from './scanModel';
 import { StageBody, StageProvider, useMemoStage } from './ScanParts';
 import { useScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
@@ -33,7 +33,7 @@ export function ScanFlow({ step, onStep, onClose, onReview, onFilmed, kept }: {
   const voice = useScanVoice();
   const { hush } = voice;
   useEffect(() => { if (step === 'guide' || step === 'done') hush(); }, [hush, step]);
-  const cue = useMemo(() => (kept ? [`${kept.words}.`] : SAY.cue), [kept]);
+  const cue = useMemo(() => (kept ? inLines(`${kept.words}.`) : SAY.cue), [kept]);
 
   // The reps are worked out while someone reads the tips, a little at a time, so that filming never waits for them.
   const early = step === 'guide' || step === 'frame';
@@ -56,7 +56,7 @@ export function ScanFlow({ step, onStep, onClose, onReview, onFilmed, kept }: {
 
   return (
     <View testID="body-scan" style={s.screen}>
-      <Ground />
+      <Ground {...scan.light} />
       <StageBody stage={stage} />
       <StageProvider value={stage}>
         <View style={s.column}>

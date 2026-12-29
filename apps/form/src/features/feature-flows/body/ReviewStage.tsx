@@ -291,7 +291,7 @@ function Caption({ player, lens, place, dragged }: { player: Player; lens: Lens;
 
 const s = StyleSheet.create({
   shade: { position: 'absolute', pointerEvents: 'none' },
-  tabular: { fontVariant: ['tabular-nums'] }, plain: { fontFamily: tone.font.body, textAlign: 'center' },
+  tabular: { fontFamily: tone.font.heading }, plain: { fontFamily: tone.font.body, textAlign: 'center' },
   reading: { position: 'absolute', justifyContent: 'center', pointerEvents: 'none' }, pace: { position: 'absolute', alignItems: 'center', pointerEvents: 'none' },
   corner: { position: 'absolute', top: 0, pointerEvents: 'none' }, end: { flexDirection: 'row', alignItems: 'baseline', columnGap: tone.space.s6 },
   caption: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'flex-end' },

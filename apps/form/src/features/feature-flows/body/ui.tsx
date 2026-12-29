@@ -2,10 +2,12 @@
 // sheet, and a line that says what changed with Undo beside it.
 import { useEffect, useId, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
+import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { tone, type Kind } from './tone.tokens';
 
@@ -111,12 +113,15 @@ export function Sheet({ children, style, testID }: { children: ReactNode; style?
 
 /** A question or a short list that comes up over the screen. Tapping beside it closes it. */
 export function Over({ children, onClose, closeLabel, title, testID }: { children: ReactNode; onClose: () => void; closeLabel: string; title: string; testID?: string }) {
-  const { bottom } = useSafeAreaInsets();
+  const { bottom } = useSafeAreaInsets(), calm = useReduceMotion(), up = useSharedValue(calm ? 1 : 0);
+  // It rises the last stretch into place. It can be read and tapped from its first frame.
+  useEffect(() => { if (!calm) up.value = withTiming(1, { duration: tone.motion.moveMs, easing: Easing.out(Easing.cubic) }); return () => cancelAnimation(up); }, [calm, up]);
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * tone.motion.rise }] }));
   return (
     <View style={StyleSheet.absoluteFill} accessibilityViewIsModal {...(Platform.OS === 'web' ? { role: 'dialog' as const, 'aria-modal': true, 'aria-label': title } : null)}>
       <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={[StyleSheet.absoluteFill, s.scrim]} />
       <View pointerEvents="box-none" style={s.overHost}>
-        <Sheet testID={testID} style={[s.over, { paddingBottom: G.s20 + bottom }]}>{children}</Sheet>
+        <Reanimated.View style={rise}><Sheet testID={testID} style={[s.over, { paddingBottom: G.s20 + bottom }]}>{children}</Sheet></Reanimated.View>
       </View>
     </View>
   );

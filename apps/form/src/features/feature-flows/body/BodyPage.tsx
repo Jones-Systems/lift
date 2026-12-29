@@ -1,13 +1,14 @@
 // The page every Body screen sits on: the deep ground with its window light, a slim row at the top (the two views, and a way
 // to film), and one scrolling column. The ground stays still while the column moves over it.
 import { type ReactNode, type RefObject } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
 import { CameraGlyph } from './BodyIcons';
 import { useSeenSource } from './motion';
 import { tone } from './tone.tokens';
-import { Choices, Ground, RoundButton } from './ui';
+import { Ground, RoundButton, W } from './ui';
 
 const G = tone.space;
 export type BodyTab = 'review' | 'measure';
@@ -18,8 +19,17 @@ export function BodyTabs({ value, onChange, onFilm }: { value: BodyTab; onChange
   const short = compact || large;
   return (
     <View style={s.tabs}>
-      <Choices label="Body view" testID="body-tabs" value={value} onChange={onChange} style={s.grow}
-        items={[{ value: 'review', label: short ? 'Review' : 'Form review', spoken: 'Form review' }, { value: 'measure', label: short ? 'Measure' : 'Measurements', spoken: 'Measurements' }]} />
+      <View testID="body-tabs" accessibilityRole="radiogroup" accessibilityLabel="Body view" style={s.views}>
+        {([['review', 'Form review', 'Review'], ['measure', 'Measurements', 'Measure']] as const).map(([view, name, brief]) => {
+          const on = view === value;
+          return (
+            <Pressable key={view} testID={`body-tabs-${view}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={name}
+              onPress={() => { haptic('selection'); onChange(view); }} style={({ pressed }) => [s.view, on && s.viewOn, pressed && s.pressed]}>
+              <W kind="strong" cap={1.35} ink={on ? 'cream' : 'soft'} numberOfLines={1}>{short ? brief : name}</W>
+            </Pressable>
+          );
+        })}
+      </View>
       {onFilm ? <RoundButton testID="body-film" label="Film a set" hint="Opens the filming guide. The camera stays off until you turn it on." onPress={onFilm} glyph={<CameraGlyph color={tone.color.cream} />} /> : null}
     </View>
   );
@@ -58,7 +68,9 @@ export function Gutter({ children, gap = 'normal', testID }: { children: ReactNo
 }
 
 const s = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: tone.color.mid, overflow: 'hidden' }, fill: { flex: 1 }, grow: { flex: 1, minWidth: 0 },
+  screen: { flex: 1, backgroundColor: tone.color.mid, overflow: 'hidden' }, fill: { flex: 1 }, pressed: { opacity: tone.opacityPressed },
+  // The words of the first view start on the page's own margin, so the pill reaches a little past it.
+  views: { flex: 1, minWidth: 0, flexDirection: 'row', marginLeft: -G.s12 }, view: { minHeight: tone.target, paddingHorizontal: G.s14, borderRadius: tone.radius.pill, justifyContent: 'center' }, viewOn: { backgroundColor: tone.color.raised },
   content: { flexGrow: 1, paddingTop: G.s8 }, gap: { gap: G.s20 }, gapTight: { gap: G.s12 },
   tabs: { flexDirection: 'row', alignItems: 'center', gap: G.s12 },
 });

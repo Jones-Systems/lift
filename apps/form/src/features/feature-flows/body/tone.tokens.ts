@@ -5,7 +5,7 @@ export const tone = {
   color: {
     top: '#43564a', mid: '#38493f', low: '#2a3932',
     /** The light behind the body. */ light: '#c3b68f', lightEdge: '#6d7f69',
-    cream: '#f7f0e3', soft: '#d3d9ca', line: '#7b8d80', faint: '#5d7466',
+    cream: '#f7f0e3', soft: '#dde3d5', line: '#7b8d80', faint: '#5d7466',
     brass: '#ecbd7f', sage: '#aed0b6',
     raised: '#476153', raisedPressed: '#53705f',
     /** The sheet, and words on it. */
@@ -25,6 +25,6 @@ export const tone = {
   radius: { sheet: 28, soft: 20, pill: 999 },
   target: 48, button: 56, round: 48, hair: 1, edge: 1.5, opacityPressed: 0.72, opacityOff: 0.5,
   shadow: { button: '0 6px 18px rgba(8, 16, 13, 0.28)', sheet: '0 -2px 30px rgba(8, 16, 13, 0.22)' },
-  motion: { quickMs: 180, moveMs: 360, lightMs: 900, undoMs: 6000 },
+  motion: { quickMs: 180, moveMs: 360, lightMs: 900, undoMs: 6000, rise: 64 },
 } as const;
 export type Kind = keyof typeof tone.type;

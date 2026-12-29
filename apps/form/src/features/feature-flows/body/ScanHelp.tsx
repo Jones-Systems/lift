@@ -73,7 +73,7 @@ export function ScanHelp({ view, reps, voice, onView, onCarryOn, onDismiss, onLe
       footer={footer[view] ?? undefined}>
       {view === 'menu' ? (
         <>
-          <W ink="inkSoft">{`${filmedText(reps)} Nothing is being filmed right now.`}</W>
+          <W ink="inkSoft" cap={scan.sheet.leadCap}>{`${filmedText(reps)} Nothing is being filmed right now.`}</W>
           <View style={s.choices}>
             <SheetChoice icon="heart" label="I’m not feeling well" onPress={() => onView('unwell')} testID="scan-help-unwell-open" />
             <SheetChoice icon="circle-question-mark" label="This isn’t working for me" onPress={() => onView('change')} testID="scan-help-filming-open" />
@@ -158,7 +158,7 @@ function Coach({ back, onDismiss }: { back: ReactNode; onDismiss: () => void }) 
     <ScanSheet title="Ask the coach" closeLabel="Close this and stay paused" onClose={onDismiss} testID="scan-help-coach" footer={field} follow={lines.length * 2 + (waiting ? 1 : 0)}>
       {openers.length && !waiting ? (
         <>
-          {lines.length ? null : <W ink="inkSoft">Pick a question, or write your own.</W>}
+          {lines.length ? null : <W ink="inkSoft" cap={scan.sheet.leadCap}>Pick a question, or write your own.</W>}
           <View style={s.openers}>
             {openers.map((item) => (
               <Pressable key={item.ask} accessibilityRole="button" onPress={() => ask(item.ask)} style={({ pressed }) => [s.opener, pressed && s.openerPressed]} testID="scan-coach-opener">

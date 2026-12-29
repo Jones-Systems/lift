@@ -5,7 +5,7 @@ const C = tone.color;
 
 export const measure = {
   color: {
-    clear: C.clear, cream: C.cream, soft: C.soft, faint: C.faint, line: C.line, brass: C.brass, low: C.low, mid: C.mid, sage: C.sage,
+    clear: C.clear, cream: C.cream, soft: C.soft, faint: C.faint, brass: C.brass, low: C.low, mid: C.mid, sage: C.sage,
     raised: C.raised, raisedPressed: C.raisedPressed, inkSoft: C.inkSoft, inkLine: C.inkLine, pine: C.pine, sheetLow: C.sheetLow, onPine: C.cream,
     /** The ground's own colour where the picture of the body ends, above and below. */ seamTop: '#2f463c', seam: '#21332b',
   },
@@ -29,7 +29,7 @@ export const measure = {
     middle: '50%',
     step: 7, height: 80, tickTop: 23, minor: 12, half: 18, major: 27, tickWidth: 1.25, majorWidth: 1.75, tickOpacity: 0.72, numberTop: 54, numberBox: 64, numberCap: 1.12,
     ahead: 4, fade: 26, needle: 3, needleTop: 19, needleLength: 34,
-    /** A saved number: its day above, and a stronger tick. */ mark: 2.5, markBox: 80, markLength: 21,
+    /** A saved number: its day above, and a stronger tick. */ mark: 2.5, markBox: 80, markLength: 27,
   },
   /** How far off its number the rule starts when the screen opens. */ openSteps: 9,
   steps: { size: 52, repeatDelay: 380, repeatEvery: 90, hapticRepeats: 6 },

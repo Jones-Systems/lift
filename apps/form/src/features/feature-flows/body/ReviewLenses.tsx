@@ -39,6 +39,6 @@ export function LensRow({ rep, lens, onLens, player }: { rep: RepReview; lens: L
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', columnGap: G.s8 }, wrap: { flexWrap: 'wrap', rowGap: G.s4 }, half: { flexBasis: '46%' },
-  item: { minHeight: tone.target, minWidth: tone.target, justifyContent: 'center' }, pressed: { opacity: tone.opacityPressed }, plain: { fontFamily: tone.font.body }, value: { fontFamily: tone.font.strong, fontVariant: ['tabular-nums'] },
+  item: { minHeight: tone.target, minWidth: tone.target, justifyContent: 'center' }, pressed: { opacity: tone.opacityPressed }, plain: { fontFamily: tone.font.body }, value: { fontFamily: tone.font.heading },
   under: { height: G.s2, borderRadius: G.s2, marginTop: G.s2, backgroundColor: tone.color.clear }, underOn: { backgroundColor: tone.color.brass },
 });

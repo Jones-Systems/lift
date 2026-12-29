@@ -24,6 +24,14 @@ export const CHECKS = [
 export type Lines = readonly string[];
 export const spoken = (lines: Lines) => lines.join(' ');
 
+/** A sentence as one or two lines, broken at the space nearest its middle. */
+export function inLines(words: string): Lines {
+  const middle = words.length / 2, spaces = [...words].flatMap((letter, i) => (letter === ' ' ? [i] : []));
+  if (words.length <= 10 || !spaces.length) return [words];
+  const at = spaces.reduce((best, i) => (Math.abs(i - middle) < Math.abs(best - middle) ? i : best));
+  return [words.slice(0, at), words.slice(at + 1)];
+}
+
 export const SAY = {
   walk: ['Walk to', 'your spot.'],
   closer: ['One more', 'step back.'],

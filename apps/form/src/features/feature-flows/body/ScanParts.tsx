@@ -107,7 +107,7 @@ export function Checks({ passed }: { passed: number }) {
   return (
     <View style={s.checks} accessible accessibilityLiveRegion="polite" testID="scan-checks" accessibilityLabel={`The phone looks for: head to feet, side-on, and the bar. ${passed} of ${CHECKS.length} in view.`}>
       {CHECKS.map((check, index) => (
-        <View key={check.short} style={s.check}><Tick done={index < passed} /><W kind="strong" cap={scan.check.cap} ink={index < passed ? 'cream' : 'soft'} style={s.fill}>{check.short}</W></View>
+        <View key={check.short} style={s.check}><Tick done={index < passed} /><W kind="strong" cap={scan.check.cap} style={s.fill}>{check.short}</W></View>
       ))}
     </View>
   );
@@ -225,7 +225,7 @@ export function SheetChoice({ icon, label, onPress, testID }: { icon?: IconName;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => [s.choice, pressed && s.pressed]}>
       {icon ? <Icon name={icon} size={scan.sheet.icon} color={C.pine} /> : null}
-      <W kind="strong" ink="ink" style={s.fill}>{label}</W><Icon name="chevron-right" size={G.s20} color={C.inkSoft} />
+      <W kind="strong" ink="ink" cap={scan.sheet.choiceCap} style={s.fill}>{label}</W><Icon name="chevron-right" size={G.s20} color={C.inkSoft} />
     </Pressable>
   );
 }

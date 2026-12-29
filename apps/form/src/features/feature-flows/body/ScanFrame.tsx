@@ -109,7 +109,7 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
               : run === 'unchecked' ? null : (
                 <>
                   <Checks passed={passed} />
-                  {checked && phase !== 'clear' ? <Button kind="word" small label="Skip the checks" accessibilityHint="Goes straight to the count once you have walked to your spot" onPress={() => start('unchecked')} testID="scan-start-unchecked" style={s.skip} /> : null}
+                  {checked && phase !== 'clear' ? <Button kind="word" small label="Skip checks" accessibilityHint="Goes straight to the count once you have walked to your spot" onPress={() => start('unchecked')} testID="scan-start-unchecked" style={s.skip} /> : null}
                 </>
               )}
           </View>
