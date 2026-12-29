@@ -64,7 +64,7 @@ export const bandNames = input => {
   const moved = parts.find(part => part.change === 'moved');
   const shown = parts.filter(part => ORDER[session.mode].includes(part.id));
   return [...shown.map(part => ({...part, name: part.name.replace(/^(Warm|Cool)\u2011/, '$1 '), note: pieceNote(part)})), {id: 'back', minutes: back, name: 'minutes back to your day', note: moved ? `The ${moved.name.toLowerCase()} waits for Friday.` : ''}, {id: 'free', minutes: scale - session.minutes - back, name: ''}]
-    .map(part => `<li data-band="${part.id}"${part.minutes && part.name ? '' : ' aria-hidden="true"'} style="flex-grow:${part.minutes}">${part.minutes && part.name ? `<b>${part.minutes}</b><strong>${esc(part.name)}</strong><span>${esc(part.note)}</span>` : ''}</li>`).join('');
+    .map(part => `<li data-band="${part.id}"${part.note && part.note === part.detail ? ' data-same' : ''}${part.minutes && part.name ? '' : ' aria-hidden="true"'} style="flex-grow:${part.minutes}">${part.minutes && part.name ? `<b>${part.minutes}</b><strong>${esc(part.name)}</strong><span>${esc(part.note)}</span>` : ''}</li>`).join('');
 };
 
 /* The set log. */

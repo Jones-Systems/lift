@@ -26,14 +26,14 @@ const reasons = `<section class="sw-reasons" aria-labelledby="sw-reasons-title">
     <div class="sw-reasons-controls">${kit.equipment({legend: 'What you have to hand'})}${kit.minutes({legend: 'Time today'})}</div></header>
   <div class="sw-reasons-now"><p class="k-status" data-status>Today’s example is 35 minutes with dumbbells. Nothing you change is saved.</p><div>${kit.undo({label: 'Undo the last change'})}${kit.reset({label: 'Reset the example'}).replace('data-reset', 'data-reset aria-disabled="true"')}</div></div>
 </div>
-<div class="sw-hour">${kit.timeline({both: true})}<ol class="sw-hour-names" data-bands aria-label="The session, part by part, in minutes">${bandNames(BASE)}</ol></div>
+<div class="sw-hour">${kit.timeline({both: true})}<ol class="sw-hour-names" data-bands aria-label="The session, part by part, in minutes">${bandNames(BASE)}</ol><p class="sw-key" aria-hidden="true"><span>Warm-up, cool-down</span><span>Main lifts</span><span>Carry</span></p></div>
 <div class="v-container sw-ledger">${column('why', 'Why')}<details><summary>Everything that was kept and changed</summary><div>${column('kept', 'Kept')}${column('trimmed', today.label, ' data-view="trimmed-label"')}</div></details></div>
 </section>`;
 
 // Midday: recording a set, with the thumb-sized controls the app is built around.
 const stepper = (kind, label, value, unit, less, more) => `<div class="sw-step" data-step="${kind}"><p id="sw-step-${kind}">${label}</p><div role="group" aria-labelledby="sw-step-${kind}"><button type="button" data-step-by="-1" aria-label="${less}">−</button><output><b>${value}</b>${unit ? `<small>${unit}</small>` : ''}</output><button type="button" data-step-by="1" aria-label="${more}">+</button></div></div>`;
 const log = `<section class="sw-log" aria-labelledby="sw-log-title" data-log><div class="v-container sw-log-grid">
-  <div class="sw-log-copy"><header class="sw-head"><h2 id="sw-log-title">Write down what you did, not what you were supposed to do.</h2><p>If eight became six, log six. Choose a movement and try it.</p></header>
+  <div class="sw-log-copy"><header class="sw-head"><h2 id="sw-log-title">Write down what you did, not what you were supposed to do.</h2><p>If eight became six, log six.<span class="sw-live"> Choose a movement and try it.</span></p></header>
     <ul class="sw-lifts" data-lifts>${liftList()}</ul></div>
   <div class="sw-card sw-log-card" aria-label="Log a set">
     <div class="sw-log-top"><h3 data-log-name>${first.name}</h3><p data-log-turn>Set 1 of ${first.sets}</p></div>

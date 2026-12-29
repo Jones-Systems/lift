@@ -26,6 +26,9 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
   const draw = () => {
     // The shared reasons call the finisher a carry. Without weights it is something else, so name its place instead.
     for (const reason of scope.querySelectorAll('[data-view="why"] li')) if (reason.textContent.startsWith('The carry is') && scope.dataset.equipment === 'bodyweight') reason.textContent = reason.textContent.replace('The carry', 'The finisher');
+    // The shared list names a swap only for the full session. Say it for the shorter and longer ones too.
+    const listed = scope.querySelector('[data-view="trimmed"]'), swapped = {gym: 'gym', bodyweight: 'bodyweight'}[scope.dataset.equipment];
+    if (listed && swapped && scope.dataset.mode === 'strength' && !/^Dumbbell movements/m.test(listed.textContent) && !listed.querySelector('[data-swap]')) { const line = document.createElement('li'); line.dataset.swap = ''; line.textContent = `Dumbbell movements, for ${swapped} versions of the same patterns`; listed.append(line); }
     const state = normalize(scope.dataset), key = JSON.stringify(state);
     if (key === shown) return;
     const live = shown !== null; shown = key;
@@ -49,8 +52,12 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
       const old = [...bands.children];
       if (old.length !== next.children.length || old.some((node, index) => node.dataset.band !== next.children[index].dataset.band)) bands.replaceChildren(...next.children);
       else old.forEach((node, index) => {
-        const to = next.children[index]; node.style.flexGrow = to.style.flexGrow; node.ariaHidden = to.ariaHidden;
-        if (node.innerHTML !== to.innerHTML) { node.innerHTML = to.innerHTML; if (live) restart(node, 'sw-new'); }
+        const to = next.children[index], was = node.ariaHidden, grows = was === 'true' && to.ariaHidden !== 'true';
+        node.style.flexGrow = to.style.flexGrow; node.ariaHidden = to.ariaHidden; node.toggleAttribute('data-same', to.hasAttribute('data-same'));
+        // A part that leaves keeps its words while it closes. A part that arrives shows them once there is room.
+        if (live && to.ariaHidden === 'true') { if (was !== 'true') { node.classList.remove('sw-new', 'sw-late'); node.classList.add('sw-gone'); } return; }
+        node.classList.remove('sw-gone');
+        if (grows || node.innerHTML !== to.innerHTML) { node.innerHTML = to.innerHTML; node.classList.remove('sw-new', 'sw-late'); if (live) restart(node, grows ? 'sw-late' : 'sw-new'); }
       });
     }
   };
@@ -79,7 +86,10 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
     if (line && button.matches('[data-set-equipment][aria-disabled="true"]')) { line.textContent = 'Mobility needs no equipment, so this session stays the same.'; restart(line, 'sw-new'); }
     // On a phone the plan starts under the words. A change made up there brings the plan into view.
     const plan = scope.querySelector('.sw-plan');
-    if (area.matches('.sw-swap') && plan.getBoundingClientRect().top > area.getBoundingClientRect().bottom) plan.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
+    if (area.matches('.sw-swap') && plan.getBoundingClientRect().top > area.getBoundingClientRect().bottom) {
+      if (held) plan.querySelector('[data-set-minutes][aria-pressed="true"]').focus({preventScroll: true});
+      plan.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
+    }
   });
 }
 
@@ -167,7 +177,7 @@ if (week) {
     const pick = event.target.closest('[data-day]'), ask = event.target.closest('[data-ask]');
     if (pick) { day = pick.dataset.day; draw(); }
     else if (ask) { past.push([plan, day]); plan = plan === ask.dataset.ask ? 'plan' : ask.dataset.ask; day = 'wed'; draw(); }
-    else if (event.target.closest('[data-week-undo]') && past.length) { [plan, day] = past.pop(); draw(); if (undo.hidden) week.querySelector('[data-ask]').focus(); }
+    else if (event.target.closest('[data-week-undo]') && past.length) { [plan, day] = past.pop(); draw(); if (undo.hidden) week.querySelector('[data-day][aria-pressed="true"]').focus({preventScroll: true}); }
   });
 }
 

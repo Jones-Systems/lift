@@ -1,14 +1,14 @@
 {
   "code": "S5",
   "title": "Second Wind",
-  "state": "draft",
+  "state": "ready",
   "summary": "A calm, adult website for people coming back to strength, where the plan works in the first screen and the light changes as you scroll.",
   "changes": [
     "All the drawings are gone: no curtains, washing line, lanterns, sun, cottage or cartoon people. The page is now type, deep warm color and working parts of the app.",
     "The first screen holds a real working plan. Say you have 20 minutes and it gets shorter in front of you, with the reason and Undo beside it.",
-    "Each part of the plan is as tall as its minutes, so you can see what was kept, what was trimmed and what moved.",
-    "You can log sets with large buttons, change the reps and weight, and undo the last one.",
-    "The example week shows what happens to the other days when Wednesday changes.",
+    "A wide timeline shows the whole hour. Each part is as wide as its minutes and says what changed, and the time you get back is shown in place.",
+    "You can log sets with large buttons, change the reps and weight, and undo. On a phone the result shows without scrolling.",
+    "The example week shows what happens to the other days when Wednesday changes, with Undo beside it.",
     "The journal, use cases and every other page were redone in the same calm style, with larger, easier text."
   ],
   "build": "cd apps/form-website && node build.mjs build/s5 (output folder: apps/form-website/build/s5)",
