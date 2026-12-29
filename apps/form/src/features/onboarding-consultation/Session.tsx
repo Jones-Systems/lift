@@ -7,7 +7,7 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSe
 import { Icon } from '../shared/icons';
 import { hasFigure, MovementFigure } from './figure';
 import { useFlow } from './flow';
-import { stepWeight, type SetPlan } from './model';
+import { personFor, stepWeight, type SetPlan } from './model';
 import {
   BigStepper, Changed, Choice, createClock, FeelRow, Finish, Flight, HEAD, History, LampLight, LightLevel, Rail, RAIL, railPlan, SHEET_TITLE, SheetBody, useSeconds, Warmup, WarmupPanel,
   type Act, type Clock, type Rect4, type SheetId,
@@ -158,7 +158,7 @@ export function Session({ initial: asked }: { initial?: Stage }) {
           <>
             {header(false)}
             <View style={[st.fill, { marginBottom: Math.max(0, panel - 2) }]}>
-              {face.stage === 'warmup' ? <Warmup steps={steps} clock={warmClock.current} running={running && stage === 'warmup'} started={started} /> : (
+              {face.stage === 'warmup' ? <Warmup steps={steps} clock={warmClock.current} running={running && stage === 'warmup'} started={started} look={personFor(a)} /> : (
                 <Working item={item} k={k} set={set} count={count} whole={whole} editing={editing !== null} covered={covered} room={box.h - panel - HEAD - f.top} onChange={change} onEdit={(j) => { setNote(null); setEditing(j); }}
                   note={note?.where === 'set' ? <Changed testID="session-changed" text={note.text} onUndo={note.before ? undo : undefined} /> : null} onHurts={() => open('hurts')} onSwap={() => open('swap')} />
               )}
@@ -290,7 +290,7 @@ function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; o
 function Working({ item, k, set, count, whole, editing, covered, room, onChange, onEdit, note, onHurts, onSwap }: {
   item: Item; k: number; set: SetPlan; count: number; whole: boolean; editing: boolean; covered: boolean; /** Height between the header and the deep side. */ room: number; onChange: (next: SetPlan) => void; onEdit: (k: number) => void; note: ReactNode; onHurts: () => void; onSwap: () => void;
 }) {
-  const f = useFlow(), { unit, age } = f.a, { reduce, large, width, scale } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
+  const f = useFlow(), { unit } = f.a, { reduce, large, width, scale } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
   const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1, hand = move.tool === 'dumbbells' ? ' each hand' : '';
   // With little height the links stand beside the figure, so the numbers keep their place above the deep side.
   const beside = figure && !large && room < 420, tall = Math.max(beside ? 96 : 130, Math.min(420, room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 60 : LINKS + 14)));
@@ -308,7 +308,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
     </View>
   );
   const picture = figure ? (
-    <MovementFigure key={move.id} testID="session-figure" move={move.id} height={tall} look={age === '75s' ? 'c' : age === '65s' ? 'b' : 'a'} tone="light" playing={!stopped && !covered} onTap={() => setStopped(!stopped)} reduceMotion={reduce} onUnavailable={() => setNone(true)} accessibilityLabel={`${move.name}, shown by a person. Drag to turn, press to pause.`} />
+    <MovementFigure key={move.id} testID="session-figure" move={move.id} height={tall} bodyweight={move.tool === 'none'} look={personFor(f.a)} tone="light" playing={!stopped && !covered} onTap={() => setStopped(!stopped)} reduceMotion={reduce} onUnavailable={() => setNone(true)} accessibilityLabel={`${move.name}, shown by a person. Drag to turn, press to pause.`} />
   ) : <View style={[st.steps, room < 520 && st.stepsClose]}>{move.cues.map((cue, i) => <View key={cue} style={st.stepLine}><T role="heading" tone="green" style={large ? undefined : st.stepNumber}>{i + 1}</T><T role={room < 520 ? 'body' : 'voice'} style={st.fill}>{cue}</T></View>)}</View>;
   return (
     <ScrollView testID="session-scroll" style={st.fill} contentContainerStyle={st.work} showsVerticalScrollIndicator={false}>

@@ -8,7 +8,7 @@ import { Icon, type IconName } from '../shared/icons';
 import { useFlow } from './flow';
 import { AREAS, buildSession, signOf, wantOf, weightWords, type Area, type Unit } from './model';
 import { brief, clockWords, COACH, FEELS, isDone, lowerName, planned, some, swapsFor, thousands, totals, type Feel, type Item, type Run, type WarmStep } from './sessionModel';
-import { hasFigure, MovementFigure } from './figure';
+import { FIGURE_CREDIT, hasFigure, MovementFigure } from './figure';
 import { longDate } from './Record';
 import { gutter, useLook } from './theme';
 import { Button, Laid, Pick, rise, settle, Spoken, T, TextLink, useDeep } from './ui';
@@ -345,6 +345,7 @@ function List({ act }: { act: Act }) {
           </View>
         );
       })}
+      <T role="detail" tone="soft" style={p.credit}>{`The figure: ${FIGURE_CREDIT}`}</T>
     </View>
   );
 }
@@ -355,7 +356,7 @@ const startsAt = (steps: readonly WarmStep[], i: number) => steps.slice(0, i).re
 const whole = (steps: readonly WarmStep[]) => startsAt(steps, steps.length);
 const stepAt = (steps: readonly WarmStep[], now: number) => { let i = 0; while (i < steps.length - 1 && now >= startsAt(steps, i + 1)) i += 1; return i; };
 
-export function Warmup({ steps, clock, running, started }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean }) {
+export function Warmup({ steps, clock, running, started, look }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean; look: 'a' | 'b' | 'c' }) {
   const { c, reduce, height, large, width } = useLook(), [, redraw] = useState(0), now = useSeconds(clock, running), at = stepAt(steps, now), total = whole(steps), left = Math.max(0, total - now);
   useEffect(() => { if (running && left > 0) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, left, running]);
   return (
@@ -372,7 +373,7 @@ export function Warmup({ steps, clock, running, started }: { steps: readonly War
               <View style={p.warmLine}><T role={here ? 'heading' : 'voice'} tone={here ? 'ink' : 'soft'} style={p.fill}>{x.name}</T>{share >= 1 ? <Icon name="check" size="inline" color={c.green} /> : <T role="label" tone="soft" style={p.tabular}>{clockWords(x.seconds - Math.max(0, Math.min(x.seconds, now - from)))}</T>}</View>
               <View style={[p.track, { backgroundColor: c.faint }]}><Filling share={share} smooth={running && here} /></View>
               {here ? <T role={height >= 700 && !large && !x.figure ? 'voice' : 'body'} tone="soft">{x.text}</T> : null}
-              {here && x.figure && hasFigure(x.figure) ? <MovementFigure move={x.figure} height={height < 620 ? 130 : height < 700 ? 170 : 220} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /> : null}
+              {here && x.figure && hasFigure(x.figure) ? <MovementFigure move={x.figure} bodyweight look={look} height={height < 620 ? 130 : height < 700 ? 170 : 220} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /> : null}
             </Pressable>
           );
         })}
@@ -498,7 +499,7 @@ const p = StyleSheet.create({
   rail: { height: RAIL }, step: { position: 'absolute', left: 0, top: RAIL / 2 - 3, height: 6, borderRadius: 3 }, mark: { position: 'absolute', left: 0, alignItems: 'center', justifyContent: 'center' }, go: { position: 'absolute', top: 0, height: RAIL },
   level: { position: 'absolute', left: 0, right: 0, top: 0 }, horizon: { position: 'absolute', left: 0, right: 0 },
   flight: { position: 'absolute', left: 0, top: 0 },
-  bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: 66, alignItems: 'center' },
+  credit: { marginTop: 16 }, bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: 66, alignItems: 'center' },
   changed: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 22, paddingLeft: 16, paddingRight: 4, paddingVertical: 2, minHeight: 48 }, undo: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
   feelSmall: { flex: 1, borderWidth: 1, borderRadius: 27, minHeight: 48, justifyContent: 'center', paddingHorizontal: 6 }, feelRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14 }, feelBack: { borderRadius: 27, borderWidth: 1 }, feelRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, feelDot: { width: 12, height: 12, borderRadius: 6 },
   choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },

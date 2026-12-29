@@ -6,7 +6,7 @@ import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT, MovementFigure, hasFigure } from './figure';
 import { useFlow } from './flow';
 import {
-  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, MISSED, sessionLine, setsLine, minutesFor, shouldCheckFirst, signOf, toldToCheck, stepWeight, upcoming, wantOf,
+  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, MISSED, sessionLine, setsLine, minutesFor, personFor, shouldCheckFirst, signOf, toldToCheck, stepWeight, upcoming, wantOf,
   type Answers, type PlanRow, type ScreenId, type SetPlan, type Unit,
 } from './model';
 import { WeekPicker } from './Questions';
@@ -161,7 +161,7 @@ function DateTab({ on, top, date, label, onPress, testID, order }: { on: boolean
 }
 
 function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: boolean; onToggle: () => void; onChanged: () => void; order: number }) {
-  const f = useFlow(), { a } = f, { c, reduce } = useLook(), [swapping, setSwapping] = useState(false);
+  const f = useFlow(), { a } = f, { c, reduce } = useLook(), [swapping, setSwapping] = useState(false), [flat, setFlat] = useState(false);
   useEffect(() => { if (!open) setSwapping(false); }, [open]);
   const grow = useSharedValue(reduce ? 1 : 0);
   useEffect(() => { grow.value = reduce ? 1 : withDelay(order * 60, withTiming(1, { duration: 420, easing: rise })); }, [grow, order, reduce, row.move.id]);
@@ -181,8 +181,8 @@ function Row({ row, open, onToggle, onChanged, order }: { row: PlanRow; open: bo
       <Undo where={row.key} />
       {open ? (
         <View style={r.detail} testID={`plan-detail-${row.slot}`}>
-          {hasFigure(move.id) ? <View style={r.figure}><MovementFigure move={move.id} height={250} look={f.a.age === '75s' ? 'c' : f.a.age === '65s' ? 'b' : 'a'} tone="light" reduceMotion={reduce} accessibilityLabel={`${move.name}, shown by a person. Drag to turn.`} /><T role="detail" tone="soft" style={r.center}>Drag to turn</T></View>
-            : <T role="detail" tone="soft">There’s no moving figure for this one yet, so the steps are written out.</T>}
+          {hasFigure(move.id) && !flat ? <View style={r.figure}><MovementFigure move={move.id} height={250} bodyweight={move.tool === 'none'} look={personFor(a)} tone="light" onUnavailable={() => setFlat(true)} reduceMotion={reduce} accessibilityLabel={`${move.name}, shown by a person. Drag to turn.`} /><T role="detail" tone="soft" style={r.center}>Drag to turn</T></View>
+            : null}
           <View style={r.cues}>{move.cues.map((cue, i) => <View key={cue} style={r.cue}><T role="heading" tone="green" style={r.cueNumber}>{i + 1}</T><T role="body" style={r.fill}>{cue}</T></View>)}</View>
           {row.source ? <TextLink testID={`plan-source-${row.slot}`} label="Why this is in your plan" onPress={() => f.cite([row.source as SourceId], row.reason)} /> : null}
           <View style={r.sets}>

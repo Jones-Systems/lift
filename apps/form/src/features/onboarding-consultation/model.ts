@@ -218,6 +218,8 @@ export const soreNouns = (a: Answers) => listOf(AREAS.filter((x) => x.id !== 'ba
 export const daysPhrase = (days: readonly number[]) => listOf([...days].sort((x, y) => x - y).map((d) => DAY_LONG[d]));
 export const older = (a: Answers) => a.age === '65s' || a.age === '75s';
 
+/** The person who shows the movements is nearer the reader’s own age. */
+export const personFor = (a: Answers): 'a' | 'b' | 'c' => (a.age === '75s' ? 'c' : a.age === '65s' ? 'b' : 'a');
 export function gearPhrase(a: Answers): string {
   const names = GEAR[a.place ?? 'home'].filter((g) => a.gear.includes(g.id) && g.id !== 'none').map((g) => (g.id === 'bench' ? 'a bench' : g.label.toLowerCase()));
   const where = a.place === 'gym' ? 'at a gym' : 'at home';
