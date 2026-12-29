@@ -117,12 +117,15 @@ test('the chooser offers all six directions and the original website', () => {
   assert.ok(!/<script/i.test(html));
 });
 
-test('every direction page can step to its neighbours and back to the gallery', () => {
+test('every direction page can step to its neighbours, except Second Wind, which stands alone, and all link back to the gallery', () => {
+  assert.deepEqual(variations.filter(variant => variant.standalone).map(variant => variant.id), ['second-wind']);
   for (const [index, variant] of variations.entries()) {
     const html = variationPage(variant, variant.name, '<p>Body</p>');
     const previous = variations[(index + 5) % 6], next = variations[(index + 1) % 6];
-    assert.ok(html.includes(`href="/variations/${previous.id}/" aria-label="Previous direction: ${previous.name}"`), variant.id);
-    assert.ok(html.includes(`href="/variations/${next.id}/" aria-label="Next direction: ${next.name}"`), variant.id);
+    const steps = variant.id !== 'second-wind';
+    assert.equal(html.includes(`href="/variations/${previous.id}/" aria-label="Previous direction: ${previous.name}"`), steps, variant.id);
+    assert.equal(html.includes(`href="/variations/${next.id}/" aria-label="Next direction: ${next.name}"`), steps, variant.id);
+    assert.equal(html.includes('class="v-switch"'), steps, variant.id);
     assert.ok(html.includes('href="/variations/"'));
     assert.ok(html.includes(`/assets/variant-${variant.id}.css`));
     assert.ok(html.includes(`<body class="variant-${variant.id}">`));
