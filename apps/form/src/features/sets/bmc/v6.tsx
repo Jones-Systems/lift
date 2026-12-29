@@ -76,7 +76,7 @@ function Trail({ onBack, onDone }: { onBack: () => void; onDone: () => void }) {
 }
 
 const CSS = `
-.bmc .v6set{padding-top:max(38px,env(safe-area-inset-top))}.bmc .v6guide{flex:1;min-height:170px;margin:4px calc(var(--g)*-1)}.bmc .v6num{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.bmc .v6num b{font:500 calc(34px*var(--fs))/1 Newsreader,serif}
+.bmc .v6set{padding-top:max(38px,env(safe-area-inset-top))}.bmc .v6guide{flex:1;min-height:170px;margin:4px calc(var(--g)*-1)}.bmc .v6num{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}.bmc .v6num p{white-space:nowrap}.bmc .v6num b{font:500 min(44px,calc(34px*var(--fs)))/1 Newsreader,serif}
 .bmc .v6wait{display:flex;align-items:center;gap:12px;min-height:64px;margin-top:10px;color:var(--ink)}.bmc .v6wait>span{flex:1}.bmc .v6go span span,.bmc .v6go b{display:block}
 .bmc .v6page{padding-top:max(44px,env(safe-area-inset-top));gap:12px}.bmc .v6date{padding-top:2px}.bmc .v6page .h1{font-size:calc(38px*var(--fs));line-height:1.08}.bmc.big .v6page .h1{font-size:calc(25px*var(--fs))}
 .bmc .v6fig{flex:1 0 210px;margin:0 -10px}.bmc .v6next{display:flex;flex-direction:column;gap:2px;margin:2px 0}.bmc .v6next .h2{font-weight:500}.bmc .v6two{display:flex;justify-content:space-between}.bmc .v6clip{display:flex;align-items:center;gap:12px;margin:-6px 0}.bmc .v6clip>span{flex:1}

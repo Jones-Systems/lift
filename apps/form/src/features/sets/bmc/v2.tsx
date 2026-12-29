@@ -123,9 +123,9 @@ function Shown({ clip, at, dark, onClose, children }: { clip: Clip; at: number; 
 
 const CSS = `
 .bmc .v2stage{flex:0 0 42%}.bmc .v2set{padding-top:2px;gap:2px}.bmc .v2cue{color:var(--accent)}
-.bmc .v2steps{display:flex;gap:18px;margin:10px 0 14px}.bmc .v2steps>div{flex:1;display:flex;align-items:center;justify-content:space-between}.bmc .v2steps p{text-align:center;line-height:1.1}.bmc .v2steps p b{display:block;font:700 calc(30px*var(--fs))/1 Bricolage700}
+.bmc .v2steps{display:flex;gap:10px;margin:10px 0 14px}.bmc .v2steps>div{flex:1;display:flex;align-items:center;justify-content:space-between}.bmc .v2steps p{text-align:center;line-height:1.1}.bmc .v2steps p b{display:block;font:700 28px/1.07 Bricolage700;letter-spacing:-.02em}
 .bmc .v2under{justify-content:center;margin-top:4px}.bmc .v2last{margin-top:10px}
-.bmc .v2x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v2off{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#fffffff0;border-radius:24px;padding:6px 18px;white-space:nowrap}
+.bmc .v2x{position:absolute;right:14px;top:max(26px,env(safe-area-inset-top))}.bmc .v2off{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:#fffffff0;border-radius:24px;padding:6px 18px;white-space:nowrap}.bmc.big .v2off{width:calc(100% - 28px);white-space:normal;text-align:center}
 .bmc .v2filmfoot{align-items:center;gap:6px}.bmc .v2big{font:700 72px/1 Bricolage700}
 .bmc .v2clip{flex:0 0 44%}.bmc .v2guess,.bmc .v2shown{padding-top:10px;gap:8px}.bmc .v2answers{display:grid;grid-template-columns:1fr 1fr}.bmc .v2answers .choice{min-height:60px;text-align:center;padding:10px}
 @media (max-height:720px){.bmc .v2clip{flex-basis:36%}.bmc .v2stage{flex-basis:34%}}

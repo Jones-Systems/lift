@@ -2,12 +2,14 @@
 // page changes color each time their hips reach it, large enough to see from across the room. A tone can be turned on too.
 // Walking out ends it. The camera can go off at any rep without losing the count.
 // Pattern: a parking sensor. One distance, one signal, and no opinion about how you drive.
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { keyMoment, peakOf, repWords, SAMPLE } from './data';
 import { Btn, Changed, Icon, Link, Pain, Person, Round, Sample, Tabs, Top, useFilm, useFlow, useMoment, useReads } from './kit';
 import { KNEE, pictureHeight } from './person';
 import { ink } from './tokens';
 
+/** How wide a number is, in ems, so 102.5 still fits its card at any text size. */
+const wide = (n: number) => ({ '--n': String(n).replace('.', '').length * 0.62 + (n % 1 ? 0.3 : 0) }) as CSSProperties;
 const STATES = ['set', 'line', 'live', 'reps', 'refused', 'touch', 'pain', 'later'] as const;
 const CLIP = SAMPLE.backSet, { peakFrom, peakTo } = peakOf('back-squat');
 /** How far the seat is below the hip joint at the lowest point, in centimetres, on the person in the sample clips. */
@@ -23,7 +25,7 @@ export function V8() {
         <>
           <div className="scroll v8set">
             <div className="row v8head"><h1 className="h1 grow">Back squat</h1><span className="soft num">Set {set} of 3</span></div>
-            <div className="v8figs"><div><b className="num">{count}</b><span>reps</span><p><Round icon="minus" label="One rep fewer" onClick={() => setCount(Math.max(0, count - 1))} /><Round icon="plus" label="One rep more" onClick={() => setCount(count + 1)} /></p></div><div><b className="num">{kg}</b><span>kg</span><p><Round icon="minus" label="Less weight" onClick={() => setKg(Math.max(0, kg - 2.5))} /><Round icon="plus" label="More weight" onClick={() => setKg(kg + 2.5)} /></p></div></div>
+            <div className="v8figs"><div style={wide(count)}><b className="num">{count}</b><span>reps</span><p><Round icon="minus" label="One rep fewer" onClick={() => setCount(Math.max(0, count - 1))} /><Round icon="plus" label="One rep more" onClick={() => setCount(count + 1)} /></p></div><div style={wide(kg)}><b className="num">{kg}</b><span>kg</span><p><Round icon="minus" label="Less weight" onClick={() => setKg(Math.max(0, kg - 2.5))} /><Round icon="plus" label="More weight" onClick={() => setKg(kg + 2.5)} /></p></div></div>
             <Btn icon="check" disabled={done} onClick={() => setLogged(logged + 1)}>{done ? 'All three logged' : 'Log set'}</Btn>
             {logged ? <Changed onUndo={() => setLogged(logged - 1)}>Set {first + logged - 1} logged</Changed> : null}
             <button type="button" className="v8entry" onClick={() => go(opened === 'later' || asked ? 'line' : 'refused')}>
@@ -113,7 +115,7 @@ function Reps({ line, reads, reached, onKeep, onMove, onPain, onClose }: { line:
 }
 
 const CSS = `
-.bmc .v8set{padding-top:max(38px,env(safe-area-inset-top));gap:14px}.bmc .v8head{align-items:baseline}.bmc .v8figs{display:flex;gap:12px}.bmc .v8figs>div{flex:1;padding:16px 16px 14px;border-radius:var(--r);background:var(--panel);text-align:center}.bmc .v8figs b{font:400 calc(58px*var(--fs))/1 AtkinsonNext700;letter-spacing:-.02em}.bmc .v8figs span{margin-left:6px;color:var(--soft)}.bmc .v8figs p{display:flex;justify-content:center;gap:16px;margin-top:10px}
+.bmc .v8set{padding-top:max(38px,env(safe-area-inset-top));gap:14px}.bmc .v8head{align-items:baseline}.bmc .v8figs{display:flex;gap:12px}.bmc .v8figs>div{flex:1;min-width:0;container-type:inline-size;padding:16px 8px 14px;border-radius:var(--r);background:var(--panel);text-align:center}.bmc .v8figs b{font:400 min(58px,calc((100cqi - 30px)/var(--n)))/58px AtkinsonNext700;letter-spacing:-.02em}.bmc.big .v8figs b{display:block;font-size:min(64px,calc(100cqi/var(--n)));line-height:64px}.bmc.big .v8figs span{margin-left:0}.bmc .v8figs span{margin-left:6px;color:var(--soft)}.bmc .v8figs p{display:flex;justify-content:center;gap:16px;margin-top:10px}
 .bmc .v8entry{flex:1 0 210px;max-height:380px;display:flex;flex-direction:column;margin-top:4px;border-radius:var(--r);overflow:hidden;background:var(--tint)}.bmc .v8mini{flex:1;min-height:110px}.bmc .v8go{display:flex;align-items:center;gap:12px;padding:12px 16px 14px}.bmc .v8go>span{flex:1}.bmc .v8go>span>*{display:block}
 .bmc .v8no{gap:12px;padding-top:10px}.bmc .v8no>svg{color:var(--accent)}.bmc .v8no .fill{min-height:180px}
 .bmc .v8cam{padding:4px 16px 0;display:flex}.bmc .v8box{position:relative;flex:1;touch-action:none}.bmc .v8full{position:absolute;inset:0}.bmc .v8grip{position:absolute;right:12px;top:-24px;display:flex;align-items:center;gap:6px;height:48px;padding:0 16px 0 12px;border-radius:24px;background:var(--accent);color:#fff;font-family:AtkinsonNext700;cursor:ns-resize;touch-action:none}.bmc .v8tip{min-height:48px}
