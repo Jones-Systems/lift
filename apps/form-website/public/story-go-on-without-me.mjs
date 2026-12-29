@@ -214,7 +214,8 @@ function startStory(root) {
     return item.together ? Math.min(gap(item.look), gap(item.together)) : gap(item.look);
   }
 
-  // Pictures load and decode one at a time, the nearest first, and show once they are ready to draw.
+  // Everyone in view loads first and at once; everything further ahead follows one at a time.
+  // Each picture shows once it is ready to draw.
   // Before the first scroll only the first two looks load.
   function load() {
     if (busy) return;
@@ -226,12 +227,13 @@ function startStory(root) {
     }
     if (!next.length) return;
     next.sort((a, b) => a[0] - b[0]);
-    const [away, item] = next[0], image = node => { const found = node.querySelector('img'); found.loading = 'eager'; found.decoding = 'sync'; return found; };
-    const done = () => { item.shown = true; item.node.classList.add('ready'); busy = false; load(); wake(); };
+    const image = node => { const found = node.querySelector('img'); found.loading = 'eager'; found.decoding = 'sync'; return found; };
+    const show = item => { item.shown = true; item.node.classList.add('ready'); wake(); };
+    const inView = next.filter(([away]) => away < 1), batch = inView.length ? inView : next.slice(0, 1);
     busy = true;
-    image(item.node).decode().then(done, done);
+    Promise.all(batch.map(([, item]) => image(item.node).decode().then(() => show(item), () => show(item)))).then(() => { busy = false; load(); });
     // Once everything in view is there, the next files may already travel.
-    if (away >= 1) for (const [, later] of next.slice(1, 3)) image(later.node);
+    if (!inView.length) for (const [, later] of next.slice(1, 3)) image(later.node);
   }
 
   // Nobody speaks before they can be seen, unless their picture takes too long.
