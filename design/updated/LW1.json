@@ -1,0 +1,62 @@
+{
+  "code": "LW1",
+  "new": true,
+  "title": "Workout, clinical: ten versions",
+  "state": "draft",
+  "summary": "Ten working arrangements of the workout screen in one cool steel-blue style, on the same sample workout.",
+  "changes": [
+    "1: reps and weight are the biggest things on screen; also shows the plates for each side of the bar.",
+    "2: two exercises share the screen and alternate, so one rests while the other works.",
+    "3: one cue fills the top and slides sideways; keep a favorite cue, and see your own note from last time.",
+    "4: the whole workout runs down a rail of minutes and opens in place; fit it into 30 or 20 minutes.",
+    "5: every set is a bar in one sideways chart, with last time marked on each bar.",
+    "6: the workout is a conversation; log with one tap or by typing 5 at 70.",
+    "7: the movement fills the screen and a thumb sheet does the logging, for either hand.",
+    "8: design version of the numbers layout: white on white, slim lettering, a pale figure beside the numbers.",
+    "9: design version of the cue layout: heavy lettering, and one calm steel tone fills the screen for each rest.",
+    "10: design version of the stage: fine scales up both edges, frosted panel, working muscles in the accent."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist  (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Numbers lead, one set at a time",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=1"
+    },
+    {
+      "title": "2. Two lifts take turns",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=2"
+    },
+    {
+      "title": "3. Cues lead, log below",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=3"
+    },
+    {
+      "title": "4. The whole workout on a time rail",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=4"
+    },
+    {
+      "title": "5. Every set in one chart",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=5"
+    },
+    {
+      "title": "6. Log by talking with Coach",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=6"
+    },
+    {
+      "title": "7. Movement stage, one-handed log",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=7"
+    },
+    {
+      "title": "8. Porcelain: numbers in white light",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=8"
+    },
+    {
+      "title": "9. Steel field: cues in full color",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=9"
+    },
+    {
+      "title": "10. Instrument: fine scales over the movement",
+      "path": "?gallery=1&page=layouts-lw1&chrome=0&v=10"
+    }
+  ]
+}
