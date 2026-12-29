@@ -1,7 +1,7 @@
 // Second Wind in the browser. The shared script owns the session and its undo; this one redraws the plan in place,
 // and runs the set log and the week. Every page reads complete without it. Nothing is stored or sent.
 import {normalize, buildSession} from './session-model.mjs';
-import {LIFTS, TOTAL_SETS, WEEK, amount, backLine, bandNames, changeLine, dayFacts, planParts, plannedSets, undoButton} from './second-wind-plan.mjs';
+import {LIFTS, TOTAL_SETS, WEEK, amount, backLine, bandNames, changeLine, dayFacts, planParts, plannedSets} from './second-wind-plan.mjs';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const restart = (element, name) => { element.classList.remove(name); void element.offsetWidth; element.classList.add(name); };
@@ -55,15 +55,29 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
   draw();
   new MutationObserver(draw).observe(scope, {attributes: true, attributeFilter: ['data-minutes', 'data-mode', 'data-equipment']});
 
-  // The two ways of asking share one place, so nothing beside them moves and the keyboard stays there.
-  const swap = scope.querySelector('.sw-swap');
-  swap?.addEventListener('click', event => { const focused = event.target.closest('button'); requestAnimationFrame(() => { if (focused) [...swap.children].find(button => button !== focused).focus({preventScroll: true}); }); });
-
-  // On a phone the plan starts under the words. A change made up there brings the plan into view.
-  scope.querySelector('[data-shortcut]')?.addEventListener('click', () => requestAnimationFrame(() => {
-    const plan = scope.querySelector('.sw-plan');
-    if (plan.getBoundingClientRect().top > innerHeight * .45) plan.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
-  }));
+  // A press may redraw or hide its own button and resize the plan above it. The page and the keyboard stay with the press.
+  let pressed = null;
+  scope.addEventListener('click', event => {
+    const button = event.target.closest('button'); if (!button) return;
+    const area = button.closest('.sw-plan, .sw-reasons, .sw-swap');
+    pressed = {button, area, top: button.getBoundingClientRect().top, held: document.activeElement === button};
+    if (!button.closest('.sw-plan, .sw-swap')) scope.classList.add('sw-still');
+  }, true);
+  addEventListener('click', event => {
+    if (!pressed) return;
+    const {button, area, top, held} = pressed; pressed = null; draw();
+    const gone = !button.isConnected || button.hidden || (button.matches('[data-undo]') && button.getAttribute('aria-disabled') === 'true') || (area.matches('.sw-swap') && getComputedStyle(button).visibility === 'hidden');
+    const next = !gone ? button : area.matches('.sw-swap') ? [...area.children].find(other => other !== button) : area.querySelector('[data-set-minutes][aria-pressed="true"]');
+    if (gone && held) next.focus({preventScroll: true});
+    if (scope.classList.contains('sw-still')) {
+      const moved = (button.isConnected ? button : next).getBoundingClientRect().top - top;
+      if (Math.abs(moved) > 1) scrollBy({top: moved, behavior: 'instant'});
+      requestAnimationFrame(() => requestAnimationFrame(() => scope.classList.remove('sw-still')));
+    }
+    if (line && button.matches('[data-set-equipment][aria-disabled="true"]')) { line.textContent = 'Mobility needs no equipment, so this session stays the same.'; restart(line, 'sw-new'); }
+    // On a phone the plan starts under the words. A change made up there brings the plan into view.
+    if (area.matches('.sw-swap') && matchMedia('(max-width:1020px)').matches) scope.querySelector('.sw-plan').scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
+  });
 }
 
 // The shorter day can be asked for from the end of the page too.
@@ -72,7 +86,7 @@ document.querySelector('.sw-dusk a[href="#plan"]')?.addEventListener('click', ()
 const log = document.querySelector('[data-log]');
 if (log) {
   const find = name => log.querySelector(`[data-log-${name}]`), sets = log.querySelector('[data-sets]'), add = find('add'), tally = log.querySelector('[data-tally]');
-  const logged = []; let at = LIFTS[0].id, entry = {count: LIFTS[0].count, kg: LIFTS[0].kg};
+  const LIMITS = {count: [1, 30], kg: [0, 60]}, logged = []; let at = LIFTS[0].id, entry = {count: LIFTS[0].count, kg: LIFTS[0].kg};
   const lift = () => LIFTS.find(item => item.id === at), done = (id = at) => logged.filter(set => set.id === id);
   const openLift = () => { const from = LIFTS.findIndex(item => item.id === at); return [...LIFTS.slice(from + 1), ...LIFTS.slice(0, from + 1)].find(item => done(item.id).length < item.sets); };
   const choose = id => { at = id; const last = done().at(-1); entry = {count: last?.count ?? lift().count, kg: last?.kg ?? lift().kg}; };
@@ -85,13 +99,15 @@ if (log) {
     const steps = {count: log.querySelector('[data-step="count"]'), kg: log.querySelector('[data-step="kg"]')};
     steps.count.querySelector('p').textContent = now.unit === 'reps' ? 'Reps' : 'Lengths';
     for (const [kind, step] of Object.entries(steps)) {
-      step.querySelector('b').textContent = entry[kind];
+      const number = step.querySelector('b'), [least, most] = LIMITS[kind];
+      if (number.textContent !== String(entry[kind])) number.textContent = entry[kind];
+      for (const button of step.querySelectorAll('[data-step-by]')) button.setAttribute('aria-disabled', String(entry[kind] === (button.dataset.stepBy === '1' ? most : least)));
     }
     add.textContent = full ? (next ? `Next: ${next.name}` : 'Session complete') : `Log set ${mine.length + 1}`;
     add.toggleAttribute('disabled', full && !next);
     sets.replaceChildren(...mine.map((set, index) => {
       const row = document.createElement('li'), last = set === logged.at(-1);
-      row.innerHTML = `<span>Set ${index + 1}</span><strong>${amount(set.count, now.unit)}</strong><span>${set.kg} kg</span>${last ? undoButton('data-log-undo') : ''}`;
+      row.innerHTML = `<span>Set ${index + 1}</span><strong>${amount(set.count, now.unit)}</strong><span>${set.kg} kg</span>`;
       if (fresh && last) row.className = 'sw-new';
       return row;
     }));
@@ -103,6 +119,7 @@ if (log) {
       [...marks.children].forEach((mark, index) => { mark.dataset.on = String(index < number); });
     }
     const status = find('status').querySelector('b'); if (status.textContent !== String(logged.length)) status.textContent = String(logged.length);
+    log.querySelector('[data-log-undo]').setAttribute('aria-disabled', String(!logged.length));
     tally.style.transform = `scaleX(${logged.length / TOTAL_SETS})`;
   }
   log.addEventListener('click', event => {
@@ -110,10 +127,10 @@ if (log) {
     if (pick) { choose(pick.dataset.lift); return draw(); }
     if (by) {
       const kind = by.closest('[data-step]').dataset.step;
-      entry[kind] = Math.min(kind === 'kg' ? 60 : 30, Math.max(kind === 'kg' ? 0 : 1, entry[kind] + Number(by.dataset.stepBy)));
+      entry[kind] = Math.min(LIMITS[kind][1], Math.max(LIMITS[kind][0], entry[kind] + Number(by.dataset.stepBy)));
       return draw();
     }
-    if (event.target.closest('[data-log-undo]')) { const gone = logged.pop(); at = gone.id; entry = {count: gone.count, kg: gone.kg}; draw(); return add.focus({preventScroll: true}); }
+    if (event.target.closest('[data-log-undo]')) { const gone = logged.pop(); if (!gone) return; at = gone.id; entry = {count: gone.count, kg: gone.kg}; draw(); if (!logged.length) add.focus({preventScroll: true}); return; }
     if (event.target.closest('[data-log-add]')) {
       if (done().length >= lift().sets) { choose(openLift().id); return draw(); }
       logged.push({id: at, ...entry}); draw(true);
@@ -146,7 +163,7 @@ if (week) {
     const pick = event.target.closest('[data-day]'), ask = event.target.closest('[data-ask]');
     if (pick) { day = pick.dataset.day; draw(); }
     else if (ask) { past.push([plan, day]); plan = plan === ask.dataset.ask ? 'plan' : ask.dataset.ask; day = 'wed'; draw(); }
-    else if (event.target.closest('[data-week-undo]') && past.length) { [plan, day] = past.pop(); draw(); if (undo.hidden) week.querySelector('[data-ask]').focus({preventScroll: true}); }
+    else if (event.target.closest('[data-week-undo]') && past.length) { [plan, day] = past.pop(); draw(); if (undo.hidden) week.querySelector('[data-ask]').focus(); }
   });
 }
 

@@ -1,12 +1,12 @@
 import {escapeHtml, safeHref} from '../shell.mjs';
 import {kit} from '../variation-kit.mjs';
-import {BASE} from '../../public/session-model.mjs';
+import {BASE, buildSession, views} from '../../public/session-model.mjs';
 import {LIFTS, TOTAL_SETS, bandNames, liftList, plannedSets, undoButton, weekDays, WEEK, dayFacts} from '../../public/second-wind-plan.mjs';
 import {planPanel} from './second-wind/panel.mjs';
 import {plainSample, summaryOf} from './second-wind/summaries.mjs';
 
 const base = '/variations/second-wind/';
-const first = LIFTS[0];
+const first = LIFTS[0], today = buildSession(BASE);
 
 // Before dawn: the promise on one side, a plan that already works on the other.
 const opening = `<section class="sw-dawn" aria-labelledby="sw-title"><div class="v-container sw-dawn-grid">
@@ -23,9 +23,9 @@ const opening = `<section class="sw-dawn" aria-labelledby="sw-title"><div class=
 const reasons = `<section class="sw-reasons" aria-labelledby="sw-reasons-title"><div class="v-container">
   <header class="sw-head sw-reasons-head"><h2 id="sw-reasons-title">When the day changes, you see what happened to the plan.</h2>
     <div class="sw-reasons-controls">${kit.equipment({legend: 'What you have to hand'})}${kit.minutes({legend: 'Time today'})}</div></header>
-  <div class="sw-reasons-now">${kit.status('Today’s example is 35 minutes with dumbbells. Nothing you change is saved.')}<div>${kit.undo({label: 'Undo the last change'})}${kit.reset({label: 'Back to 35 minutes'})}</div></div>
+  <div class="sw-reasons-now"><p class="k-status" data-status>Today’s example is 35 minutes with dumbbells. Nothing you change is saved.</p><div>${kit.undo({label: 'Undo the last change'})}${kit.reset({label: 'Back to 35 minutes'})}</div></div>
   <div class="sw-hour"><div class="sw-hour-names" data-bands aria-hidden="true">${bandNames(BASE)}</div>${kit.timeline({both: true})}<p class="sw-key" aria-hidden="true"><span>Warm-up and cool-down</span><span>Main lifts</span><span>Carry</span></p></div>
-  <div class="sw-ledger">${kit.ledger({level: 3})}</div>
+  <div class="sw-ledger"><div class="k-ledger">${[['why', 'Why', ''], ['kept', 'Kept', ''], ['trimmed', today.label, ' data-view="trimmed-label"']].map(([key, label, attribute]) => `<section class="k-col k-${key}"><h3><span${attribute}>${label}</span></h3><ul data-view="${key}">${views.list(today[key])}</ul></section>`).join('')}</div></div>
 </div></section>`;
 
 // Midday: recording a set, with the thumb-sized controls the app is built around.
@@ -39,7 +39,7 @@ const log = `<section class="sw-log" aria-labelledby="sw-log-title" data-log><di
     <div class="sw-steps">${stepper('count', 'Reps', first.count, '', 'One less', 'One more')}${stepper('kg', 'Weight', first.kg, 'kg', 'Lighter', 'Heavier')}</div>
     <button type="button" class="sw-main-button" data-log-add>Log set 1</button>
     <ol class="sw-sets" data-sets aria-label="Sets">${plannedSets(first)}</ol>
-    <div class="sw-tally"><p role="status" aria-live="polite" data-log-status><b>0</b> of ${TOTAL_SETS} sets logged</p><i aria-hidden="true"><i data-tally></i></i></div>
+    <div class="sw-tally"><div><p role="status" aria-live="polite" data-log-status><b>0</b> of ${TOTAL_SETS} sets logged</p>${undoButton('data-log-undo aria-disabled="true" aria-label="Undo the last set"')}</div><i aria-hidden="true"><i data-tally></i></i></div>
     <p class="sw-fine">A fictional session. Nothing is saved or sent.</p>
   </div>
 </div></section>`;
