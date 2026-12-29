@@ -139,15 +139,15 @@ const TABS: readonly { id: TabId; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Today', icon: 'house' }, { id: 'plan', label: 'Plan', icon: 'calendar-days' }, { id: 'workout', label: 'Workout', icon: 'dumbbell' }, { id: 'coach', label: 'Coach', icon: 'message-circle' }, { id: 'progress', label: 'Progress', icon: 'chart-no-axes-combined' },
 ];
 export function TabBar({ tab, onTab }: { tab: TabId; onTab: (t: TabId) => void }) {
-  const look = useLook(), words = look.id === 'refined';
+  const look = useLook();
   return (
     <View accessibilityRole="tablist" style={[{ flexDirection: 'row', backgroundColor: look.id === 'clinical' ? look.panel : look.paper, minHeight: k.tabs }, box({ px: 6, pt: 6, pb: 10 }), Platform.OS === 'web' ? ({ boxShadow: k.shadowUp } as object) : null]}>
       {TABS.map((t) => {
         const on = t.id === tab;
         return (
           <Tap key={t.id} role="tab" on={on} label={t.label} onPress={() => onTab(t.id)} flex center g={3} testID={`sgl-tab-${t.id}`}>
-            {words ? null : <Col center w={k.blobW} h={k.blobH} r={k.blobH} bg={on ? look.tint : undefined}><Pic name={t.icon} c={on ? look.accent : look.mute} size={k.icon} /></Col>}
-            <T v="tag" c={on ? 'accent' : 'mute'} lines={1} under={words && on}>{t.label}</T>
+            <Col center w={k.blobW} h={k.blobH} r={k.blobH} bg={on ? look.tint : undefined}><Pic name={t.icon} c={on ? look.accent : look.mute} size={k.icon} /></Col>
+            <T v="tag" c={on ? 'accent' : 'mute'} lines={1}>{t.label}</T>
           </Tap>
         );
       })}
