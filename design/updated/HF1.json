@@ -3,7 +3,7 @@
   "new": true,
   "device": "web",
   "title": "One phone, many moments",
-  "state": "draft",
+  "state": "ready",
   "summary": "The widest look at the app: six features, each played inside one working phone when you point at, tap or swipe to its note.",
   "changes": [
     "The phone is a working app, not a video. Each note plays a feature by tapping the app’s own buttons, and you can take over at any moment.",
