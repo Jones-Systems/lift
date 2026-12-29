@@ -19,7 +19,7 @@ import V10 from './v10';
 
 const VERSIONS: readonly { title: string; skin: SkinId; Take: ComponentType<{ state: string }> }[] = [
   { title: '1. Standard: one sentence', skin: 'standard', Take: V1 },
-  { title: '2. Standard: two taps', skin: 'standard', Take: V2 },
+  { title: '2. Standard: two taps, before or after', skin: 'standard', Take: V2 },
   { title: '3. Standard: Coach asks before the workout', skin: 'standard', Take: V3 },
   { title: '4. Standard: a place on the week', skin: 'standard', Take: V4 },
   { title: '5. Refined: point at your body', skin: 'refined', Take: V5 },

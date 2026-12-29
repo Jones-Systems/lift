@@ -14,13 +14,13 @@ import { MUSCLES } from '../../shared/figure3d/exercise';
 import { MotionPlayer } from '../../shared/figure3d/player';
 import type { Body3dProps } from './body3dProps';
 import { PARTS, type Part } from './core';
-import { canvasCss, person } from './tokens';
+import { armsOut, canvasCss, person, stance } from './tokens';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** Standing at ease with empty hands. Every muscle may be marked, so any of them can be pointed at. */
 const STANDING = {
-  id: 'standing', version: 2, name: 'Standing', group: 'Body', root: { mode: 'stand', over: 'balance' }, hands: { mode: 'free', elevation: 13, plane: 80, rotation: 0, bend: 14, pronation: 30 }, load: { kind: 'none', share: 0 },
-  tempo: { first: 'lift', start: 1, out: 1, end: 1, back: 1 }, feet: { width: 1.5, toeOut: 8 }, pose: { knee: 3, pelvis: 3, lumbar: 0, neck: -3, retract: 4 }, muscles: { primary: [...MUSCLES], secondary: [], stabilizer: [] }, cues: ['Stand at ease'], targets: {}, sources: [],
+  id: 'standing', version: 2, name: 'Standing', group: 'Body', root: { mode: 'stand', over: 'balance' }, hands: { mode: 'free', elevation: armsOut, plane: 80, rotation: 0, bend: 14, pronation: 30 }, load: { kind: 'none', share: 0 },
+  tempo: { first: 'lift', start: 1, out: 1, end: 1, back: 1 }, feet: { width: stance, toeOut: 8 }, pose: { knee: 3, pelvis: 3, lumbar: 0, neck: -3, retract: 4 }, muscles: { primary: [...MUSCLES], secondary: [], stabilizer: [] }, cues: ['Stand at ease'], targets: {}, sources: [],
 };
 const partOf = (group: string): Part | null => PARTS.find((p) => p.groups.includes(group))?.id ?? null;
 const query = (name: string) => { try { return new URLSearchParams(window.location.search).get(name); } catch { return null; } };
@@ -33,7 +33,8 @@ class PointAt {
     const body = createBody(anatomy as unknown as AnatomyHeader); Object.assign(this.canvas.style, canvasCss);
     // The renderer draws a slightly enlarged head for a livelier page. Here the head keeps the size the body was measured with.
     const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
-    if (gl) { const source = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => source(shader, text.replaceAll(`*${HEAD_SCALE.toFixed(3)}`, '*1.000')); }
+    // The page itself is the floor: no mat, and only a short soft shadow under the feet.
+    if (gl) { const source = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => source(shader, text.replaceAll(`*${HEAD_SCALE.toFixed(3)}`, '*1.000').replace('vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=', 'discard; vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=').replace('*step(0.,past)*.5*uShade', '*0.').replace('smoothstep(1.1,2.6,r)', 'smoothstep(.1,.62,r)')); }
     this.draw = new FormRenderer(this.canvas, figure, body, person as unknown as Look, FRIENDLY); this.draw.scale = Math.min(2, window.devicePixelRatio || 1); this.draw.disc = [0, 0, 0];
     this.draw.show = { id: 'marks', name: 'Marks', solid: 0.62 }; this.draw.onRestored = () => this.wake();
     this.player = new MotionPlayer(body, { cache: 1, changeMs: 0 }); this.player.load(STANDING); this.player.pause(); this.player.seek(0);

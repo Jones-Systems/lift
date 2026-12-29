@@ -4,8 +4,8 @@
 export type Part = 'legs' | 'calves' | 'hips' | 'back' | 'upper' | 'shoulders' | 'chest' | 'arms' | 'core' | 'hands';
 export type Effort = 'easy' | 'medium' | 'hard';
 /** Who a detail came from. `guess` is Form's own and always says so. */
-export type Source = 'you' | 'health' | 'guess' | 'none';
-export type Kind = { id: string; name: string; /** After "you": "played tennis". */ did: string; words: RegExp; minutes: number; parts: Part[]; health?: 'walk' | 'tennis' | 'yoga'; tag: string };
+export type Source = 'you' | 'health' | 'timed' | 'guess' | 'none';
+export type Kind = { id: string; name: string; /** After "you": "played tennis". */ did: string; /** At the start of a sentence, where the name alone reads oddly. */ as?: string; words: RegExp; minutes: number; parts: Part[]; health?: 'walk' | 'tennis' | 'yoga'; tag: string };
 export type Entry = {
   id: string; kind: string | null; name: string; did: string; day: number; minutes: number | null; effort: Effort | null; parts: Part[];
   src: { minutes: Source; effort: Source; parts: Source }; pain: boolean; painAt: Part[]; note: string; weekly: boolean; /** Start of the day in hours, when known. */ at: number | null; health: string | null;
@@ -31,17 +31,17 @@ export const PARTS: readonly { id: Part; name: string; groups: readonly string[]
   { id: 'shoulders', name: 'shoulders', groups: ['deltFront', 'deltSide', 'deltRear', 'trapUpper', 'cuff'] },
   { id: 'chest', name: 'chest', groups: ['pecs', 'serratus'] },
   { id: 'arms', name: 'arms', groups: ['biceps', 'triceps'] },
-  { id: 'core', name: 'middle', groups: ['abs', 'obliques'] },
-  { id: 'hands', name: 'hands', groups: ['forearm'] },
+  { id: 'core', name: 'core', groups: ['abs', 'obliques'] },
+  { id: 'hands', name: 'forearms', groups: ['forearm'] },
 ];
 export const partName = (p: Part): string => PARTS.find((x) => x.id === p)!.name;
 export const KINDS: readonly Kind[] = [
   { id: 'boxes', name: 'Moving boxes', did: 'moved boxes', words: /\b(mov\w+|carr\w+|lift\w+|haul\w+|pack\w+)( \w+){0,3} (box\w*|furniture|house|home|flat)\b|\bbox(es)?\b/i, minutes: 240, parts: ['legs', 'back', 'hands'], tag: 'Around the house' },
-  { id: 'walk', name: 'Long walk', did: 'went for a long walk', words: /\b(walk\w*|hik\w+|strolled|stroll)\b/i, minutes: 90, parts: ['legs', 'calves'], health: 'walk', tag: 'Out and about' },
+  { id: 'walk', name: 'Long walk', as: 'The long walk', did: 'went for a long walk', words: /\b(walk\w*|hik\w+|strolled|stroll)\b/i, minutes: 90, parts: ['legs', 'calves'], health: 'walk', tag: 'Out and about' },
   { id: 'tennis', name: 'Tennis', did: 'played tennis', words: /\btennis\b/i, minutes: 75, parts: ['legs', 'shoulders', 'arms'], health: 'tennis', tag: 'Sport' },
-  { id: 'yoga', name: 'Yoga class', did: 'went to a yoga class', words: /\byoga\b/i, minutes: 60, parts: ['hips', 'core', 'shoulders'], health: 'yoga', tag: 'Sport' },
+  { id: 'yoga', name: 'Yoga class', as: 'The yoga class', did: 'went to a yoga class', words: /\byoga\b/i, minutes: 60, parts: ['hips', 'core', 'shoulders'], health: 'yoga', tag: 'Sport' },
   { id: 'garden', name: 'Gardening', did: 'worked in the garden', words: /\b(garden\w*|digging|dug|raking|raked|weeding|mow\w*|hedge)\b/i, minutes: 120, parts: ['legs', 'back', 'hands'], tag: 'Around the house' },
-  { id: 'physio', name: 'Physio exercises', did: 'did your physio exercises', words: /\b(physio\w*|rehab\w*)\b/i, minutes: 15, parts: ['hips', 'core'], tag: 'Care' },
+  { id: 'physio', name: 'Physio exercises', as: 'Your physio exercises', did: 'did your physio exercises', words: /\b(physio\w*|rehab\w*)\b/i, minutes: 15, parts: ['hips', 'core'], tag: 'Care' },
   { id: 'child', name: 'Looking after a small child', did: 'looked after a small child', words: /\b(grand\w+|toddler|baby|small child|kids?)\b/i, minutes: 180, parts: ['back', 'arms'], tag: 'Care' },
   { id: 'clean', name: 'Cleaning the house', did: 'cleaned the house', words: /\b(clean\w*|hoover\w*|vacuum\w*|scrub\w*|housework)\b/i, minutes: 90, parts: ['shoulders', 'arms', 'back'], tag: 'Around the house' },
   { id: 'swim', name: 'Swimming', did: 'went swimming', words: /\b(swim\w*|swam)\b/i, minutes: 45, parts: ['shoulders', 'upper', 'arms'], tag: 'Sport' },
@@ -103,10 +103,10 @@ export const clock = (at: number): string => `${Math.floor(at)}:${String(Math.ro
 
 /** One honest line about where the details came from. */
 export function sources(e: Entry): string {
-  const words = { minutes: 'how long', effort: 'how hard', parts: 'which parts' } as const;
+  const words = { minutes: 'how long', effort: 'how hard', parts: 'the parts of the body' } as const;
   const who = (x: Source) => (['minutes', 'effort', 'parts'] as const).filter((k) => e.src[k] === x).map((k) => words[k]);
-  const health = who('health'), guess = e.parts.length ? who('guess') : [];
-  return [`You said ${list(['what', ...who('you')])}.`, health.length ? `Apple Health gave ${list(health)}.` : '', guess.length ? `${cap(list(guess))} ${guess.length > 1 || guess[0] === words.parts ? 'are' : 'is'} Form’s guess.` : ''].filter(Boolean).join(' ');
+  const health = who('health'), timed = who('timed'), guess = e.parts.length && !e.pain ? who('guess') : [];
+  return [`You said ${list(['what it was', ...who('you')])}.`, health.length ? `Apple Health gave ${list(health)}.` : '', timed.length ? `Form timed ${list(timed)}.` : '', guess.length ? `${cap(list(guess))} ${guess.length > 1 || guess[0] === words.parts ? 'are' : 'is'} Form’s guess.` : ''].filter(Boolean).join(' ');
 }
 
 /* ---- reading a sentence ---- */
@@ -159,7 +159,7 @@ export type Suggestion = { kind: 'change'; workout: PlannedWorkout; sets: number
 export type Answer = Suggestion | { kind: 'none'; why: string } | { kind: 'pain'; why: string };
 export const PAIN_LINE = 'Form won’t plan around pain. Please have a doctor or physiotherapist look at it before you train that part.';
 /** What an entry means for the coming days. Only the next workout within two days is looked at, and only for shared parts. */
-export function answer(s: State, e: Pick<Entry, 'day' | 'effort' | 'parts' | 'minutes' | 'pain' | 'name'>): Answer {
+export function answer(s: State, e: Pick<Entry, 'day' | 'effort' | 'parts' | 'minutes' | 'pain' | 'name' | 'kind'>): Answer {
   if (e.pain) return { kind: 'pain', why: PAIN_LINE };
   const plain = { ...s, changes: {} as State['changes'] }, plan = planNow(plain);
   const next = plan.find((w) => !w.done && w.day > e.day && w.day >= s.today && w.day - e.day <= 2);
@@ -172,8 +172,8 @@ export function answer(s: State, e: Pick<Entry, 'day' | 'effort' | 'parts' | 'mi
   if (e.effort === 'medium' && (e.minutes ?? 60) < 45) return { kind: 'none', why: `It was short, so ${whose} workout stays as planned.` };
   const big = e.effort === 'hard' && (e.minutes ?? 0) >= 180, sets = next.moves.map((m, i) => Math.max(1, m.sets - (uses[i] ? (big ? 2 : 1) : 0)));
   const shared = PARTS.filter((p) => e.parts.includes(p.id) && next.moves.some((m) => m.parts.includes(p.id))).map((p) => p.id);
-  const busy = plan.some((w) => w.day === next.day + 1);
-  return { kind: 'change', workout: next, sets, from: total(next), to: sets.reduce((a, b) => a + b, 0), laterDay: busy ? null : next.day + 1, shared, why: `${e.name} worked your ${partList(shared)} ${when(e.day, s.today)}, and ${whose} workout uses the same.` };
+  const busy = plan.some((w) => weekdayOf(w.day) === weekdayOf(next.day + 1)), ahead = e.day > s.today;
+  return { kind: 'change', workout: next, sets, from: total(next), to: sets.reduce((a, b) => a + b, 0), laterDay: busy ? null : next.day + 1, shared, why: `${kindOf(e.kind)?.as ?? e.name} ${ahead ? `on ${dayName(e.day)} works` : 'worked'} your ${partList(shared)}${ahead ? '' : ` ${when(e.day, s.today)}`}, and ${whose} workout uses the same.` };
 }
 
 /** What an accepted change did, in a few words. */

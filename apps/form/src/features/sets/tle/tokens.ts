@@ -26,7 +26,13 @@ export const enterMs = 200;
 export const person = {
   main: ['#4f8478', '#3d7568', '#2c6456'], help: ['#a9c4ba', '#9dbbb0', '#90b1a5'], halo: ['#3d7568', '#3d7568'],
   skin: '#c2937a', blush: '#b98772', hair: '#4a4543', face: '#3a3432', top: '#b9c3c0', trim: '#b9c3c0', shorts: '#5d6f70', sock: '#e3e4df', shoe: '#e9e7e0', sole: '#cfcdc4',
-  shadeTint: '#9a9490', shadow: '#24332f', shade: 0.26, steel: '#d5dcda', plate: '#5d7672', plateInner: '#718a86', bench: '#5d7672',
-  sky: ['#f3efe5', '#f3efe5'], disc: '#f3efe5', mat: '#ebe6da', matEdge: '#ebe6da',
+  shadeTint: '#9a9490', shadow: '#24332f', shade: 0.16, steel: '#d5dcda', plate: '#5d7672', plateInner: '#718a86', bench: '#5d7672',
+  sky: ['#faf7f0', '#faf7f0'], disc: '#faf7f0', mat: '#faf7f0', matEdge: '#faf7f0',
 } as const;
+/** How far the arms hang from the body, in degrees. */
+export const armsOut = 13;
+/** How far apart the feet stand, in shares of the hips. */
+export const stance = 1.5;
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'pointer' } as const;
+/** Sizes the screens use, by value: `s` in points, `p` as a share. */
+export const z = { p86: '86%', s0_8: 0.8, s1: 1, s1_5: 1.5, s2: 2, s4: 4, s5: 5, s6: 6, s7: 7, s8: 8, s9: 9, s10: 10, s11: 11, s13: 13, s14: 14, s15: 15, s16: 16, s20: 20, s22: 22, s24: 24, s26: 26, s30: 30, s34: 34, s38: 38, s44: 44, s48: 48, s52: 52, s62: 62, s70: 70, s210: 210, s236: 236 } as const;

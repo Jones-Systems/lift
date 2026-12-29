@@ -3,10 +3,10 @@
   "new": true,
   "title": "Log something you did elsewhere: ten takes",
   "state": "draft",
-  "summary": "Ten different ways to add a walk, a class or a day of moving boxes, and to let the next workout take it into account.",
+  "summary": "Ten different ways to add a walk, a class or a day of moving boxes, and to let the next workout take it into account. Second pass: not yet seen on screen.",
   "changes": [
     "1, standard: write what you did in one line. Form reads it back as a sentence, and you tap any word to correct it.",
-    "2, standard: tap plus, tap the thing. It is in at once with your usual length, and the plan adjusts itself with Undo.",
+    "2, standard: tap plus, tap the thing. Say it as you leave and Form keeps the time, or say it later. The plan adjusts itself, with Undo.",
     "3, standard: no logging screen. Coach asks one question just before a workout, and the sets below change as you answer.",
     "4, standard: tap or draw it on the day where it happened. Doubles show because they sit in the same place.",
     "5, refined: point at the parts of a 3D person that worked. Form suggests what it may have been.",
@@ -23,7 +23,7 @@
       "path": "?gallery=1&page=set-tle&chrome=0&v=1"
     },
     {
-      "title": "2. Standard: two taps",
+      "title": "2. Standard: two taps, before or after",
       "path": "?gallery=1&page=set-tle&chrome=0&v=2"
     },
     {

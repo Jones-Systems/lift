@@ -63,3 +63,10 @@ test('a weekly game gets a day of space from the workouts that share its parts',
   assert.ok(Math.abs(days.wed - 3) > 1, 'leg day is not next to tennis');
   assert.equal(new Set(Object.values(days)).size, 4);
 });
+
+test('something still to come is spoken of as still to come, and a taken day is not offered', () => {
+  const e = c.entryFrom({ kind: 'tennis', name: 'Tennis', day: 4, minutes: 90, effort: 'hard' }, 'x', 0);
+  const a = c.answer(c.START, e);
+  assert.match(a.why, /^Tennis on Saturday works your legs/);
+  assert.equal(a.laterDay, null, 'Monday already has its own workout');
+});

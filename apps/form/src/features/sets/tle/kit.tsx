@@ -6,7 +6,7 @@ import { useTextScale, useTypeStyle } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
 import type { State } from './core';
-import { enterMs, fade, gutter, large, palette, radius, target, type, type Role, type SkinId } from './tokens';
+import { enterMs, fade, gutter, large, palette, radius, target, type, type Role, type SkinId, z } from './tokens';
 
 export const WEB = Platform.OS === 'web' && typeof window !== 'undefined';
 export const Skin = createContext<{ id: SkinId; title: string }>({ id: 'standard', title: '' });
@@ -27,7 +27,7 @@ export function useLog(start: State) {
 export type Act = ReturnType<typeof useLog>['act'];
 
 /* ---- small layout helpers, so a screen reads as a layout ---- */
-export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center' };
+export const row: ViewStyle = { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start' };
 export const wrap: ViewStyle = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' };
 export const between: ViewStyle = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' };
 export const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' };
@@ -46,6 +46,8 @@ export const back = (color: string): ViewStyle => ({ backgroundColor: color });
 export const edge = (color: string, n = 1.5): ViewStyle => ({ borderWidth: n, borderColor: color });
 export const at = (p: { t?: number; r?: number; b?: number; l?: number }): ViewStyle => ({ position: 'absolute', top: p.t, right: p.r, bottom: p.b, left: p.l });
 export const cover = StyleSheet.absoluteFill;
+/** A finger that pulls sideways draws; up and down still scrolls. Without this a browser starts selecting words instead. */
+export const drawable = WEB ? ({ touchAction: 'pan-y', userSelect: 'none', cursor: 'pointer' } as object) : null;
 
 export function useScale(): { scale: number; own: boolean; big: boolean } {
   const { fontScale } = useTextScale(), { noNativeScaling: own } = useTypeStyle('body');
@@ -167,11 +169,11 @@ export function Tabs({ now, onTab, add }: { now: TabId; onTab?: Partial<Record<T
   const tab = (t: (typeof TABS)[number]) => (
     <Press key={t.id} role="tab" on={t.id === now} label={t.id} onPress={() => { if (t.id === now) return; const go = onTab?.[t.id]; if (go) go(); else say(`${t.id} isn’t part of this preview.`); }} style={[center, fill, gap(2), high(54)]}>
       <Icon name={t.icon} size={23} color={t.id === now ? c.accent : c.soft} />
-      <Text allowFontScaling={false} style={[{ color: t.id === now ? c.accent : c.soft, fontFamily: type.standard.smallStrong.fontFamily, fontSize: 13 * (own ? Math.min(scale, 1.15) : 1) }]}>{t.id}</Text>
+      <Text allowFontScaling={false} style={[{ color: t.id === now ? c.accent : c.soft, fontFamily: type.standard.smallStrong.fontFamily, fontSize: z.s13 * (own ? Math.min(scale, 1.15) : 1) }]}>{t.id}</Text>
     </Press>
   );
   return (
-    <View style={[back(c.paper), { borderTopWidth: 1, borderTopColor: c.line }]}>
+    <View style={[back(c.paper), { borderTopWidth: z.s1, borderTopColor: c.line }]}>
       {said ? <View style={[center, pad(8, gutter), back(c.quiet)]}><T as="small" live>{said}</T></View> : null}
       <View accessibilityRole="tablist" style={[row, pad(4, 10)]}>
         {TABS.slice(0, 2).map(tab)}
@@ -196,5 +198,5 @@ export function SeeSomeone({ where, style }: { where: string; style?: StyleProp<
   );
 }
 const k = StyleSheet.create({
-  press: { minHeight: 44, justifyContent: 'center' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off }, end: { justifyContent: 'flex-end' }, tall: { maxHeight: '86%' },
+  press: { minHeight: z.s44, justifyContent: 'center' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off }, end: { justifyContent: 'flex-end' }, tall: { maxHeight: z.p86 },
 });
