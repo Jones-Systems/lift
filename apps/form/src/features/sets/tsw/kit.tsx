@@ -125,16 +125,17 @@ export function Bar({ onBack, onWrong, icon = 'chevron-left', label = 'Back', mi
     </View>
   );
 }
-const TABS = [['today', 'Today'], ['plan', 'Plan'], ['coach', 'Coach'], ['progress', 'Progress']] as const;
-/** Where in Form this is. The tabs mark the place; `go` is there when a version uses more than one of them. */
-export function Tabs({ on, go }: { on: (typeof TABS)[number][0]; go?: Partial<Record<(typeof TABS)[number][0], () => void>> }) {
+const TABS: readonly (readonly [id: 'today' | 'plan' | 'workout' | 'coach' | 'progress', label: string, icon: IconName])[] = [['today', 'Today', 'house'], ['plan', 'Plan', 'calendar-days'], ['workout', 'Workout', 'dumbbell'], ['coach', 'Coach', 'message-circle'], ['progress', 'Progress', 'chart-no-axes-combined']];
+/** Where in Form this is: the app's own five tabs. They mark the place; the preview has nowhere else to go. */
+export function Tabs({ on }: { on: 'today' | 'plan' | 'coach' | 'progress' }) {
   const { skin } = useKit();
   return (
     <View style={[ks.tabs, { backgroundColor: skin.paper }]} accessibilityRole="tablist">
-      {TABS.map(([id, label]) => (
-        <Pressable key={id} testID={`tsw-tab-${id}`} disabled={!go?.[id]} onPress={go?.[id]} accessibilityRole="tab" accessibilityState={{ selected: id === on }} accessibilityLabel={label} style={[ks.tabItem, id === on && { backgroundColor: skin.wash }]}>
-          <T kind="strong" size={16} tone={id === on ? skin.accent : skin.soft} center lines={1}>{label}</T>
-        </Pressable>
+      {TABS.map(([id, label, icon]) => (
+        <View key={id} accessible accessibilityRole="tab" accessibilityState={{ selected: id === on }} accessibilityLabel={label} style={ks.tabItem}>
+          <View style={[ks.tabSpot, id === on && { backgroundColor: skin.wash2 }]}><Icon name={icon} size={23} color={id === on ? skin.accent : skin.soft} /></View>
+          <Text numberOfLines={1} style={[ks.tabText, { fontFamily: skin.strong, color: id === on ? skin.accent : skin.soft }]}>{label}</Text>
+        </View>
       ))}
     </View>
   );
@@ -209,7 +210,7 @@ export const ks = StyleSheet.create({
   btn: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' }, plain: { minHeight: 48 }, left: { justifyContent: 'flex-start' },
   pressed: { opacity: 0.72, transform: [{ scale: 0.985 }] }, off: { opacity: 0.4 }, nudge: { flexDirection: 'row', gap: 12 },
   bar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 8 }, mid: { flex: 1, alignItems: 'center' }, wrong: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, justifyContent: 'center' },
-  tabs: { flexDirection: 'row', paddingHorizontal: 10, paddingTop: 6, paddingBottom: 14 }, tabItem: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  tabs: { flexDirection: 'row', paddingHorizontal: 8, paddingTop: 4, paddingBottom: 10 }, tabItem: { flex: 1, minHeight: 54, alignItems: 'center', justifyContent: 'center', gap: 2 }, tabSpot: { width: 52, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, tabText: { fontSize: 13, lineHeight: 16 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '88%', borderTopLeftRadius: 32, borderTopRightRadius: 32 }, sheetIn: { padding: 24, paddingBottom: 28, gap: 8 },
   stack: { gap: 10, marginTop: 12 }, gap: { marginTop: 14 }, gapBig: { marginTop: 28 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }, chip: { minHeight: 46, borderRadius: 23, paddingHorizontal: 18, justifyContent: 'center' },
   changed: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 24, paddingLeft: 18, paddingRight: 6, paddingVertical: 8 }, undo: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' }, line: { textDecorationLine: 'underline' },

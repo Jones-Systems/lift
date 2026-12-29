@@ -57,7 +57,7 @@ export function V4({ at, seen }: VersionProps) {
     </View>}>
       <T kind="title" size={short ? 28 : 36} header style={s.title}>One easy set, then the rest follow</T>
       <View style={[ks.base, s.one]}><T kind="title" size={short ? 76 : 110}>{all[test].lb}</T><T tone="soft">pounds</T></View>
-      <T kind="title" size={24}>{move(test).name}</T><T style={s.sub}>{move(test).how} Eight of them{move(test).sided ? ' on each side' : ''}, stopping while you still have a few good ones left.</T>
+      <T kind="title" size={24}>{move(test).name}</T><T style={s.sub}>{move(test).how} Eight of them, stopping while you still have a few good ones left.</T>
       <T tone="soft" style={ks.gap}>{later ? 'Same weight as in December.' : 'A light guess to begin with. Swap it for less if it looks heavy.'}</T>
     </Screen>
   );

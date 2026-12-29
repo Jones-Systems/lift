@@ -10,8 +10,8 @@ import { Arrive, Bar, Btn, Changed, ks, Nudge, Screen, Sheet, T, Tabs, useKit, u
 type S = 'home' | 'try' | 'sit' | 'sides' | 'kept' | 'home2';
 type Sits = 'loose' | 'well' | 'snug';
 const SITS: Record<Sits, string> = { loose: 'Loose. I hardly noticed it', well: 'Just right. I noticed it by the end', snug: 'Snug. I had to work for the last ones' };
-const ORDER: readonly MoveId[] = ['squat', 'row', 'press', 'overhead', 'raise'];
-const fitted = (): Weights => ({ ...startLight(), squat: { lb: 15, known: 'tried', why: 'Sat well' }, row: { lb: 10, known: 'tried', why: 'Sat well, left side goes first' }, press: { lb: 8, known: 'tried', why: 'Sat well' }, overhead: { lb: 3, known: 'tried', why: '5 was snug, so one lighter' }, raise: { lb: 3, known: 'tried', why: 'Sat well' }, hinge: { lb: 12, known: 'guess', why: 'Follows your squat, not tried yet' } });
+const ORDER: readonly MoveId[] = ['squat', 'row', 'hinge', 'overhead', 'raise'];
+const fitted = (): Weights => ({ ...startLight(), squat: { lb: 15, known: 'tried', why: 'Sat well' }, row: { lb: 10, known: 'tried', why: 'Sat well, left side goes first' }, hinge: { lb: 15, known: 'tried', why: 'Sat well' }, overhead: { lb: 3, known: 'tried', why: '5 was snug, so one lighter' }, raise: { lb: 3, known: 'tried', why: 'Sat well' }, press: { lb: 5, known: 'guess', why: 'Follows your overhead press, not tried yet' } });
 
 export function V5({ at, seen }: VersionProps) {
   const { skin } = useKit(), { short, h } = useWide(), done = at === 'result' || at === 'later' || at === 'loose', w = useWeights(done ? fitted : undefined);
@@ -50,7 +50,7 @@ export function V5({ at, seen }: VersionProps) {
         <Arrive on={`${id}${v.lb}`}>
           {told ? <T tone="accent" kind="strong" live style={s.told}>{told}</T> : null}
           <T kind="title" size={short ? 31 : 36} header>{m.name}, {v.lb} pounds</T>
-          <T style={s.sub}>{m.how} Five slow ones{m.sided ? ' on each side' : ''}.{m.small ? ' A small muscle, so this is very light.' : ''}</T>
+          <T style={s.sub}>{m.how} Five slow ones.{m.small ? ' A small muscle, so this is very light.' : ''}</T>
         </Arrive>
       </> : screen === 'sides' ? <Arrive on="sides" style={s.ask}>
         <T kind="title" size={36} header>Did both sides feel the same?</T>

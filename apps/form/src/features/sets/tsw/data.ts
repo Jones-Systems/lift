@@ -4,7 +4,7 @@
 
 export type MoveId = 'squat' | 'hinge' | 'row' | 'press' | 'overhead' | 'raise';
 export type Move = Readonly<{
-  id: MoveId; name: string; how: string; cue: string; hold: string; small?: boolean; sided?: boolean;
+  id: MoveId; name: string; how: string; cue: string; hold: string; small?: boolean; /** Each side carries its own weight, so one can feel different from the other. */ sided?: boolean;
   /** Movements close enough that one weight says something about the other. */ kin: readonly MoveId[];
   /** A light first dumbbell, in pounds. */ light: number; loads: readonly Place[];
 }>;
@@ -13,7 +13,7 @@ export const PLACES: readonly Place[] = ['Shoulder', 'Back', 'Hip', 'Knee', 'Som
 
 export const MOVES: readonly Move[] = [
   { id: 'squat', name: 'Squat', hold: 'One weight, held at your chest', how: 'Sit back toward a chair, then stand.', cue: 'Whole foot on the floor.', kin: ['hinge'], light: 10, loads: ['Knee', 'Hip', 'Back'] },
-  { id: 'row', name: 'One-arm row', hold: 'One side at a time', how: 'One hand on a bench. Pull toward your hip.', cue: 'Let the elbow lead.', kin: [], sided: true, light: 8, loads: ['Shoulder', 'Back'] },
+  { id: 'row', name: 'Row', hold: 'One in each hand', how: 'Lean forward from your hips, then pull both elbows back.', cue: 'Let the elbow lead.', kin: [], sided: true, light: 8, loads: ['Shoulder', 'Back'] },
   { id: 'press', name: 'Chest press', hold: 'One in each hand, lying down', how: 'Press up, lower slowly.', cue: 'Shoulders stay down.', kin: ['overhead'], light: 8, loads: ['Shoulder'] },
   { id: 'hinge', name: 'Hip hinge', hold: 'One in each hand', how: 'Send your hips back, then stand tall.', cue: 'Weights close to your legs.', kin: ['squat'], light: 10, loads: ['Back', 'Hip'] },
   { id: 'overhead', name: 'Overhead press', hold: 'One in each hand', how: 'Press up, a little in front of your face.', cue: 'Ribs down, legs still.', kin: ['press'], light: 5, loads: ['Shoulder'] },

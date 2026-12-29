@@ -8,20 +8,21 @@ import { CHAIR_SECONDS, compare, loadedBy, MOVES, move, startLight, step, VERDIC
 import { Arrive, Bar, Btn, Changed, ks, Nudge, Screen, T, Tabs, useKit, useScreen, useWeights, useWide, Wrong, type VersionProps } from './kit';
 
 type S = 'home' | 'ready' | 'pace' | 'result' | 'chair' | 'race' | 'raced';
-const REPS = 8, REP = 4, ORDER: readonly MoveId[] = ['squat', 'row', 'press', 'overhead', 'raise'];
+const SHORT: Record<MoveId, string> = { squat: 'Squat', row: 'Row', press: 'Press', overhead: 'Overhead', raise: 'Side raise', hinge: 'Hinge' };
+const REPS = 8, REP = 4, ORDER: readonly MoveId[] = ['squat', 'row', 'hinge', 'overhead', 'raise'];
 /** When each stand happened in December, in seconds. */
 const DECEMBER = [2.4, 5.1, 8.0, 11.2, 14.3, 17.9, 21.4, 25.2, 29.0];
 const SAMPLE = [1.9, 3.9, 5.9, 7.8, 9.8, 11.8, 13.8, 15.8, 17.9, 19.9, 21.9, 23.9, 25.9, 27.8, 29.6];
 
 export function V9({ at, seen }: VersionProps) {
   const { skin, calm } = useKit(), { short, h } = useWide();
-  const later = at === 'later' || at === 'race' || at === 'compare', w = useWeights((): Weights => (later ? { ...startLight(), squat: { lb: 15, known: 'tried', why: '8 of 8 in step with 12' }, row: { lb: 10, known: 'tried', why: '8 of 8 in step with 8' }, press: { lb: 8, known: 'tried', why: '7 of 8 in step' } } : startLight()));
+  const later = at === 'later' || at === 'race' || at === 'compare', w = useWeights((): Weights => (at === 'down' ? { ...startLight(), row: { lb: 5, known: 'tried', why: 'Fell out of step after 4 with 8' } } : at === 'result' ? { ...startLight(), squat: { lb: 12, known: 'tried', why: '8 of 8 in step with 10' } } : later ? { ...startLight(), squat: { lb: 15, known: 'tried', why: '8 of 8 in step with 12' }, row: { lb: 10, known: 'tried', why: '8 of 8 in step with 8' }, hinge: { lb: 15, known: 'tried', why: '7 of 8 in step' } } : startLight()));
   const [screen, go] = useScreen<S>(at === 'pace' || at === 'unwell' ? 'pace' : at === 'result' || at === 'down' ? 'result' : at === 'race' ? 'race' : at === 'compare' ? 'raced' : 'home', seen);
-  const [i, setI] = useState(at === 'down' ? 1 : 0), [kept, setKept] = useState(at === 'down' ? 4 : at === 'result' ? 8 : 0), [told, setTold] = useState<string | null>(at === 'down' ? 'Down from 8 to 5. You fell out of step after 4, so the next set is one lighter.' : null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [run, setRun] = useState<number[]>(at === 'compare' ? SAMPLE : []), [first, setFirst] = useState<number[] | null>(later ? DECEMBER : null);
+  const [i, setI] = useState(at === 'down' ? 1 : 0), [kept, setKept] = useState(at === 'down' ? 4 : at === 'result' ? 8 : 0), [told, setTold] = useState<string | null>(at === 'down' ? 'Down from 8 to 5. You fell out of step after 4, so the next set is one lighter.' : at === 'result' ? 'Up from 10 to 12. You stayed in step for all 8.' : null), [wrong, setWrong] = useState(at === 'unwell'), [out, setOut] = useState<readonly MoveId[]>([]), [run, setRun] = useState<number[]>(at === 'compare' ? SAMPLE : []), [steps, setSteps] = useState<Partial<Record<MoveId, number>>>(later ? { squat: 8, row: 8, hinge: 7 } : {}), [first, setFirst] = useState<number[] | null>(later ? DECEMBER : null);
   const id = ORDER[i], m = move(id), v = w.now[id], tried = ORDER.filter((x) => w.now[x].known === 'tried').length;
 
   const finish = (n: number) => {
-    setKept(n); const lb = v.lb;
+    setKept(n); setSteps({ ...steps, [id]: n }); const lb = v.lb;
     if (n >= REPS) { w.feel(id, 'light', `8 of 8 in step with ${lb}`); setTold(`Up from ${lb} to ${step(lb, 1)}. You stayed in step for all ${REPS}.`); }
     else if (n >= 6) { w.set(id, lb, `${n} of ${REPS} in step`, 'tried'); setTold(`Stay with ${lb}. In step for ${n}, which is a good place to start.`); }
     else { w.feel(id, 'heavy', `Fell out of step after ${n} with ${lb}`); setTold(`Down from ${lb} to ${step(lb, -1)}. You fell out of step after ${n}, so the next set is one lighter.`); }
@@ -35,9 +36,9 @@ export function V9({ at, seen }: VersionProps) {
       <T kind="title" size={30} header style={s.date}>{first ? 'Your strength, 9 February' : 'Your strength'}</T>
       <Arrive style={s.block}>
         <View style={[ks.row, ks.between]}><T kind="title" size={22}>Weights</T><T size={16} tone="soft">{tried ? `${tried} of 5 found` : w.now.squat.known === 'guess' ? 'Light starts, not tried' : 'Not known yet'}</T></View>
-        <View style={s.weights}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known !== 'open', soft = q.known === 'guess'; return (
-          <Pressable key={x} testID={`tsw-move-${x}`} accessibilityRole="button" accessibilityLabel={`${move(x).name}, ${ok ? `${q.lb} pounds` : 'not known yet'}`} onPress={() => { setI(ORDER.indexOf(x)); go('ready'); }} style={({ pressed }) => [s.weight, { backgroundColor: ok ? skin.wash2 : skin.wash }, pressed && ks.pressed]}>
-            <T kind="title" size={ok ? 36 : 24} tone={ok && !soft ? 'ink' : 'soft'} lines={1}>{ok ? q.lb : 'open'}</T><T size={16} lines={1}>{{ squat: 'Squat', row: 'Row', press: 'Press', overhead: 'Overhead', raise: 'Side raise', hinge: 'Hinge' }[x]}</T>
+        <View style={s.lines}>{ORDER.filter((x) => !out.includes(x)).map((x) => { const q = w.now[x], ok = q.known === 'tried'; return (
+          <Pressable key={x} testID={`tsw-move-${x}`} accessibilityRole="button" accessibilityLabel={`${move(x).name}, ${ok ? `${q.lb} pounds` : 'not known yet'}`} onPress={() => { setI(ORDER.indexOf(x)); go('ready'); }} style={({ pressed }) => [s.lineRow, pressed && ks.pressed]}>
+            <T size={17} lines={1} style={s.lineName}>{SHORT[x]}</T><View style={ks.fill}><Steps n={steps[x] ?? 0} thin /></View><T kind={ok ? 'title' : 'body'} size={ok ? 26 : 16} tone={ok ? 'ink' : 'soft'} lines={1} style={s.lineLb}>{q.known === 'open' ? 'open' : q.lb}</T>
           </Pressable>
         ); })}</View>
         <Btn id="tsw-go" kind={first ? 'soft' : 'main'} label={tried === 0 ? 'Find them, about 10 minutes' : tried < 5 ? `Next: ${move(ORDER.find((x) => w.now[x].known !== 'tried' && !out.includes(x)) ?? 'squat').name.toLowerCase()}` : 'Find one again'} onPress={() => { const n = ORDER.findIndex((x) => w.now[x].known !== 'tried' && !out.includes(x)); setI(n < 0 ? 0 : n); go('ready'); }} />
@@ -58,7 +59,7 @@ export function V9({ at, seen }: VersionProps) {
       <Body motion={id} playing={false} back={skin.paper} style={{ height: Math.round(h * (short ? 0.32 : 0.4)), marginHorizontal: -20 }} />
       <T kind="title" size={30} header>{m.name}</T>
       <View style={[ks.row, ks.between, s.pick]}><View style={ks.base}><T kind="title" size={64}>{v.lb}</T><T tone="soft"> lb</T></View><Nudge name={m.name} onLess={() => { w.set(id, step(v.lb, -1), 'You chose this'); w.quiet(); }} onMore={() => { w.set(id, step(v.lb, 1), 'You chose this'); w.quiet(); }} /></View>
-      <T>Move with the person for up to {REPS}{m.sided ? ', one side, then the other' : ''}. Tap once when you can’t keep the pace smoothly. That’s all we need.</T>
+      <T>Move with the person for up to {REPS}. Tap once when you can’t keep the pace smoothly. That’s all we need.</T>
     </Screen>
   );
 
@@ -67,7 +68,7 @@ export function V9({ at, seen }: VersionProps) {
   if (screen === 'result') return (
     <Screen pad={20} top={<Bar onBack={() => { w.undo(); setTold(null); go('ready'); }} label="Do it again" />} foot={<Btn id="tsw-next" label={i + 1 < ORDER.length ? `Next: ${move(ORDER[i + 1]).name.toLowerCase()}` : 'Finish'} onPress={onward} />}>
       <T kind="title" size={30} header style={s.date}>{m.name}</T>
-      <View style={[ks.base, s.score]}><T kind="title" size={104}>{at === 'down' && told?.startsWith('Down from 8') ? 5 : v.lb}</T><T size={20} tone="soft">pounds next</T></View>
+      <View style={[ks.base, s.score]}><T kind="title" size={104}>{v.lb}</T><T size={20} tone="soft">pounds next</T></View>
       <Steps n={kept} /><T style={ks.gap}>In step for {kept} of {REPS}.</T>
       {told ? <View style={ks.gapBig}><Changed text={told} onUndo={() => { w.undo(); setTold(null); }} /></View> : <T tone="soft" style={ks.gapBig}>Put back to {v.lb}.</T>}
       {w.changes[1] ? <T tone="soft" size={16} style={ks.gap}>{move(w.changes[1].id).name}: {w.changes[1].why.toLowerCase()}</T> : null}
@@ -98,9 +99,9 @@ export function V9({ at, seen }: VersionProps) {
   );
 }
 
-function Steps({ n, live }: { n: number; live?: boolean }) {
+function Steps({ n, live, thin }: { n: number; live?: boolean; thin?: boolean }) {
   const { skin } = useKit();
-  return <View style={s.steps} accessible accessibilityLabel={`${n} of ${REPS} in step`}>{Array.from({ length: REPS }, (_, k) => <View key={k} style={[s.step, { backgroundColor: k < n ? skin.accent : live && k === n ? skin.wash3 : skin.wash2 }]} />)}</View>;
+  return <View style={[s.steps, thin && s.thin]} accessible accessibilityLabel={`${n} of ${REPS} in step`}>{Array.from({ length: REPS }, (_, k) => <View key={k} style={[s.step, { backgroundColor: k < n ? skin.accent : live && k === n ? skin.wash3 : skin.wash2 }]} />)}</View>;
 }
 function Pace({ id, lb, calm, paused, onBack, onWrong, over, done }: { id: MoveId; lb: number; calm: boolean; paused: boolean; onBack: () => void; onWrong: () => void; over: ReactNode; done: (n: number) => void }) {
   const { skin } = useKit(), { short, h } = useWide(), [t, setT] = useState(-3), end = useRef(done); end.current = done;
@@ -110,7 +111,7 @@ function Pace({ id, lb, calm, paused, onBack, onWrong, over, done }: { id: MoveI
   return (
     <Screen pad={20} top={<Bar icon="x" label="Leave this one" onBack={onBack} onWrong={onWrong} middle={<T size={16} tone="soft">{move(id).name}, {lb} lb</T>} />} over={over} foot={<Btn id="tsw-behind" kind="soft" label="I’ve fallen out of step" onPress={() => done(n)} style={s.behind} />}>
       <Body motion={id} playing={t >= 0 && !paused} rep={REP} back={skin.paper} style={{ height: Math.round(h * (short ? 0.42 : 0.52)), marginHorizontal: -20 }} />
-      <View style={[ks.row, ks.between]}><T kind="title" size={72} tab>{t < 0 ? Math.ceil(-t) : Math.min(REPS, n + 1)}</T><T kind="title" size={26} tone="soft" live={calm}>{t < 0 ? 'Get ready' : id === 'squat' ? (down ? 'Down slowly' : 'Up') : down ? 'Out' : 'Back slowly'}</T></View>
+      <View style={[ks.row, ks.between]}><T kind="title" size={72} tab>{t < 0 ? Math.ceil(-t) : Math.min(REPS, n + 1)}</T><T kind="title" size={26} tone="soft" live={calm}>{t < 0 ? 'Get ready' : id === 'squat' || id === 'hinge' ? (down ? 'Down slowly' : 'Up') : down ? 'Out' : 'Back slowly'}</T></View>
       <Steps n={n} live />
     </Screen>
   );
@@ -141,6 +142,6 @@ function Race({ ghost, paused, onBack, onWrong, over, done }: { ghost: number[] 
   );
 }
 const s = StyleSheet.create({
-  date: { marginTop: 12 }, block: { marginTop: 22 }, weights: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 14 }, weight: { flexGrow: 1, minWidth: 104, height: 88, borderRadius: 28, paddingHorizontal: 16, justifyContent: 'center' }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
+  date: { marginTop: 10 }, block: { marginTop: 18 }, lines: { marginTop: 6, marginBottom: 10 }, lineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 }, lineName: { width: 84 }, lineLb: { width: 44, textAlign: 'right' }, thin: { marginTop: 0, gap: 4 }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
   steps: { flexDirection: 'row', gap: 6, marginTop: 8 }, step: { flex: 1, height: 14, borderRadius: 7 }, behind: { minHeight: 76, borderRadius: 38 }, track: { marginVertical: 12, justifyContent: 'center' }, run: { position: 'absolute', left: 0, right: 0, borderRadius: 24 }, tick: { position: 'absolute', width: 9, height: 28, borderRadius: 5 }, legend: { marginBottom: 12 }, tap: { flexGrow: 1, minHeight: 280, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
 });
