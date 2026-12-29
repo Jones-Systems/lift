@@ -1,8 +1,7 @@
 // What the person can do and what it changes. Every change to the week can be undone, one step at a time.
 import type { MoveId } from '../../../variants/d/moves';
-import { bestDay, capital, dayWord, moveNote, moveTo, SAMPLE_WEEK, TODAY, WORKOUTS, workoutOf, type Item, type Week, type WorkoutId } from './plan';
+import { bestDay, capital, dayWord, moveNote, moveTo, SAMPLE_WEEK, TODAY, WORKOUTS, workoutOf, type Item, type LoggedSet, type Week, type WorkoutId } from './plan';
 
-export type LoggedSet = { line: number; reps: number; kg: number | null };
 export type Session = { id: string; line: number; set: number; reps: number; kg: number | null; logged: readonly LoggedSet[]; /** Asking whether to end early. */ ending: boolean };
 export type Note = { text: string; /** Workouts that changed place, marked in the week. */ changed: readonly string[] };
 type Snapshot = { week: Week; note: Note | null; selected: number; session: Session | null };
@@ -55,9 +54,9 @@ export function reducer(s: State, a: Action): State {
       return change(s, outcome.week, { text: moveNote(s.week, a.id, a.to, outcome), changed: [a.id, ...outcome.shifts.map((x) => x.id)] }, { selected: a.to, focus: a.id });
     }
     case 'fit-in': { const day = bestDay(s.week, a.id); return day === null ? s : reducer(s, { type: 'move', id: a.id, to: day }); }
-    case 'leave-out': return change(s, patch(s.week, a.id, { day: null }), { text: `${capital(workoutOf(itemOf(s, a.id)).inline)} is out of this week. The rest stays as it is.`, changed: [] });
+    case 'leave-out': return change(s, patch(s.week, a.id, { day: null, wanted: null }), { text: `${capital(workoutOf(itemOf(s, a.id)).inline)} is out of this week. The rest stays as it is.`, changed: [] });
     case 'mark-done': return change(s, patch(s.week, a.id, { done: true }), { text: `${capital(workoutOf(itemOf(s, a.id)).inline)} is marked as done.`, changed: [a.id] });
-    case 'mark-not-done': return change(s, patch(s.week, a.id, { done: false, sets: undefined }), { text: `${capital(workoutOf(itemOf(s, a.id)).inline)} is no longer marked as done.`, changed: [a.id] });
+    case 'mark-not-done': return change(s, patch(s.week, a.id, { done: false, log: undefined }), { text: `${capital(workoutOf(itemOf(s, a.id)).inline)} is no longer marked as done.`, changed: [a.id] });
     case 'add': {
       const id = `added-${s.added + 1}`, item: Item = { id, workout: a.workout, day: a.day, home: a.day, done: a.day < TODAY };
       return change(s, { items: [...s.week.items, item], free: s.week.free.filter((d) => d !== a.day) },
@@ -104,7 +103,7 @@ function inSession(s: State, session: Session, a: Action): State {
     case 'keep-going': return to({ ...session, ending: false });
     case 'finish': {
       const n = session.logged.length; if (!n) return reducer(s, { type: 'discard' });
-      return change(s, patch(s.week, session.id, { done: true, sets: n }), { text: `${workoutOf(item).name} is done, with ${setWord(n)} logged.`, changed: [session.id] }, { session: null, inWorkout: false, selected: item.day ?? TODAY });
+      return change(s, patch(s.week, session.id, { done: true, log: session.logged }), { text: `${workoutOf(item).name} is done, with ${setWord(n)} logged.`, changed: [session.id] }, { session: null, inWorkout: false, selected: item.day ?? TODAY });
     }
     case 'discard': return { ...s, session: null, inWorkout: false };
     default: return s;

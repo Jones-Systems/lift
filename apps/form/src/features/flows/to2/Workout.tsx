@@ -13,7 +13,9 @@ import { C, S, s } from './tokens';
 export function Workout() {
   const { state, act, insets, reduceMotion } = useFlow(), session = state.session!, workout = workoutOf(itemOf(state, session.id));
   const line = workout.moves[session.line], logged = setsIn(session, session.line), whole = allLogged(state), full = logged.length >= line.sets;
-  const [asked, setAsked] = useState(0), [live, setLive] = useState(true), last = workout.moves.length - 1;
+  // Asking to see one movement again says nothing about the next one.
+  const [asked, setAsked] = useState({ line: 0, times: 0 }), times = asked.line === session.line ? asked.times : 0;
+  const [live, setLive] = useState(true), last = workout.moves.length - 1;
   const value = (kg: number | null) => (kg === null ? 'Bodyweight' : `${kg} kg`);
   return (
     <View testID="to2-workout" style={[s.workout, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -30,13 +32,13 @@ export function Workout() {
         <Turn label="Next movement" icon="chevron-right" off={session.line === last} onPress={() => act({ type: 'go-to-line', line: session.line + 1 })} />
       </View>
       <View style={s.figure}>
-        {live ? <Person move={line.move} tone="deep" turnsAsked={asked} reduceMotion={reduceMotion} onLive={setLive} label={`A person doing a ${line.name.toLowerCase()}`} /> : null}
+        {live ? <Person move={line.move} next={workout.moves[session.line + 1]?.move} tone="deep" turnsAsked={times} reduceMotion={reduceMotion} onLive={setLive} label={`A person doing a ${line.name.toLowerCase()}`} /> : null}
       </View>
       {live ? <Credit color={C.softOnDark} style={s.credit} /> : null}
       <View style={s.work}>
         <View style={s.underPerson}>
           <T role="lead" color={C.onDark} style={s.fill}>{moveInfo(line.move).cue}</T>
-          {live ? <Pressable testID="to2-again" accessibilityRole="button" onPress={() => setAsked((n) => n + 1)} style={s.barButton}><T role="strong" color={C.softOnDark}>Show again</T></Pressable> : null}
+          {live ? <Pressable testID="to2-again" accessibilityRole="button" onPress={() => setAsked({ line: session.line, times: times + 1 })} style={s.barButton}><T role="strong" color={C.softOnDark}>Show again</T></Pressable> : null}
         </View>
         <View style={s.sets}>
           {Array.from({ length: line.sets }, (_, i) => {

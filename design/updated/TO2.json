@@ -2,12 +2,12 @@
   "code": "TO2",
   "new": true,
   "title": "Your week, then today",
-  "state": "draft",
+  "state": "ready",
   "summary": "The week is the control: tap a day to see it below, slide a workout to another day, and the rest of the week makes room.",
   "changes": [
     "Slide today's Lower along the week. The other days make room while you hold it, and the line above says what would change.",
     "Or tap Move. Each day says what it would do to the rest of the week before you choose it.",
-    "Undo sits beside what just changed, and takes you back one change at a time.",
+    "Undo sits beside what just changed, and takes you back one change at a time. Move something back, and what made room for it goes back too.",
     "Tap Monday, which was missed. Leave it alone, add it back where it fits, or say you did it.",
     "Tap Thursday to keep it free or add something. Start today's workout, stop half way, and the week keeps your place."
   ],

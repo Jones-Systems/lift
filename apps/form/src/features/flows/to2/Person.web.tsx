@@ -38,10 +38,13 @@ function studio(): Promise<Studio> {
   return made;
 }
 
-export function Person({ move, tone, turnsAsked, reduceMotion, label, onLive }: PersonProps) {
+/** A new movement takes up to a third of a second to work out. The tap that asked for it is answered on screen first. */
+const AFTER_TAP_MS = 32;
+
+export function Person({ move, next, tone, turnsAsked, reduceMotion, label, onLive }: PersonProps) {
   const box = useRef<View | null>(null), here = useRef<Studio | null>(null), yaw = useRef(0), until = useRef(REPS), raf = useRef(0);
   const [live, setLive] = useState(false);
-  const calm = useRef(reduceMotion); calm.current = reduceMotion;
+  const calm = useRef(reduceMotion); calm.current = reduceMotion; const ahead = useRef(next); ahead.current = next;
 
   const wake = useRef(() => {});
   wake.current = () => {
@@ -58,6 +61,8 @@ export function Person({ move, tone, turnsAsked, reduceMotion, label, onLive }: 
         renderer.render(f, [shot]);
       }
       if (moved || player.playing || f.opacity < 1) raf.current = requestAnimationFrame(tick);
+      // Standing still is the moment to work out the next movement: nothing on screen can stutter.
+      else if (ahead.current) { player.preload(EXERCISE_FILES[ahead.current]); ahead.current = undefined; }
     };
     raf.current = requestAnimationFrame(tick);
   };
@@ -85,12 +90,16 @@ export function Person({ move, tone, turnsAsked, reduceMotion, label, onLive }: 
   }, []);
 
   useEffect(() => {
-    const it = here.current; if (!live || !it) return;
-    it.renderer.look = personLook[tone]; yaw.current = 0;
-    it.player.load(EXERCISE_FILES[move]); it.player.setSpeed(SPEED);
-    // With reduced motion the person holds the far end of the movement until someone asks to see it move.
-    if (calm.current && turnsAsked === 0) { it.player.pause(); it.player.seek(moveInfo(move).stills[1]); } else { until.current = REPS; if (it.player.chosen === it.player.frame.track) it.player.frame.rep = 0; it.player.play(); }
-    wake.current();
+    const it = here.current; if (!live || !it) return undefined;
+    const id = setTimeout(() => {
+      const { player, renderer } = it; renderer.look = personLook[tone]; yaw.current = 0;
+      player.load(EXERCISE_FILES[move]); player.setSpeed(SPEED);
+      // With reduced motion the person holds the far end of the movement until someone asks to see it move.
+      if (calm.current && turnsAsked === 0) { player.pause(); player.seek(moveInfo(move).stills[1]); }
+      else { until.current = REPS; if (player.chosen === player.frame.track) player.frame.rep = 0; player.play(); }
+      wake.current();
+    }, AFTER_TAP_MS);
+    return () => clearTimeout(id);
   }, [move, tone, live, turnsAsked]);
 
   return <View ref={box} accessible accessibilityRole="image" accessibilityLabel={label} style={StyleSheet.absoluteFill} />;

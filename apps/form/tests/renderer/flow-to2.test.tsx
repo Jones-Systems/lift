@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { FlowTo2 } from '../../src/features/flows/to2';
 import { launch, reducer, START, type Action, type State } from '../../src/features/flows/to2/model';
-import { moveTo, optionsFor, SAMPLE_WEEK, TODAY, workoutOf, type Week } from '../../src/features/flows/to2/plan';
+import { doneDetail, moveTo, optionsFor, SAMPLE_WEEK, TODAY, workoutOf, type Week } from '../../src/features/flows/to2/plan';
 
 afterEach(async () => { await cleanup(); });
 const run = (s: State, ...actions: Action[]) => actions.reduce(reducer, s);
@@ -50,6 +50,29 @@ describe('the rest of the week', () => {
     const tight = run(START, { type: 'keep-free', day: 3 }, { type: 'keep-free', day: 5 }, { type: 'keep-free', day: 6 }, { type: 'move', id: 'legs', to: 4 });
     expect(days(tight.week)).toMatchObject({ legs: 4, full: null, 'walk-2': 5 });
     expect(tight.note?.text).toBe('Lower body moved to Friday. No room for full body, so left out.');
+  });
+
+  test('a change of mind: what only made room goes back, and what the person placed or left out stays', () => {
+    const there = run(START, { type: 'move', id: 'legs', to: 4 }), back = run(there, { type: 'move', id: 'legs', to: TODAY });
+    expect(days(there.week).full).toBe(6);
+    expect(days(back.week)).toEqual(days(SAMPLE_WEEK));
+    expect(back.note?.text).toBe('Lower body moved to today. Full body back to Friday.');
+    const chosen = run(START, { type: 'move', id: 'full', to: 6 }, { type: 'move', id: 'legs', to: 3 }, { type: 'move', id: 'legs', to: TODAY });
+    expect(days(chosen.week).full).toBe(6);
+    const left = run(START, { type: 'leave-out', id: 'full' }, { type: 'move', id: 'legs', to: 3 });
+    expect(days(left.week).full).toBeNull();
+  });
+
+  test('a workout with no room comes back when there is room again', () => {
+    const tight = run(START, { type: 'keep-free', day: 3 }, { type: 'keep-free', day: 5 }, { type: 'keep-free', day: 6 }, { type: 'move', id: 'legs', to: 4 });
+    expect(days(tight.week).full).toBeNull();
+    expect(days(run(tight, { type: 'move', id: 'legs', to: TODAY }).week)).toEqual(days(SAMPLE_WEEK));
+  });
+
+  test('a done day shows what was logged, not what was planned', () => {
+    const s = run(launch('workout'), { type: 'log-set' }, { type: 'log-set' }, { type: 'step', field: 'reps', by: -1 }, { type: 'step', field: 'kg', by: 1 }, { type: 'log-set' }, { type: 'finish' }), { log } = s.week.items.find((i) => i.id === 'legs')!;
+    expect(doneDetail(0, log!)).toBe('8 and 8 reps, 40 kg, then 7 reps, 42.5 kg');
+    expect(doneDetail(1, log!)).toBe('Not this time');
   });
 
   test('a missed workout can be left alone, added back, or marked as done', () => {

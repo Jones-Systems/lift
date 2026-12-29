@@ -12,7 +12,8 @@ import { useTextScale } from '../../../variants/a/theme';
 import { C, S, s, TYPE } from './tokens';
 
 const EASE = Easing.bezier(0.2, 0.8, 0.2, 1);
-type Drag = { id: string; over: number | null };
+/** `stays` is a workout that cannot move: it is done, or under way. The words above say so while it is held. */
+type Drag = { id: string; over: number | null; stays?: boolean };
 type Box = { left: number; top: number; width: number; height: number };
 
 /** Where a workout stands. Taller means longer; two on one day share its height. */
@@ -32,14 +33,15 @@ const spoken = (week: Week, day: number): string => {
 export function WeekHead() {
   const { state, act, insets } = useFlow(), [drag, setDrag] = useState<Drag | null>(null), { week, note, past } = state;
   const trial = useMemo<Outcome | null>(() => {
-    if (!drag || drag.over === null || drag.over < TODAY || drag.over === itemOf(state, drag.id).day) return null;
+    if (!drag || drag.stays || drag.over === null || drag.over < TODAY || drag.over === itemOf(state, drag.id).day) return null;
     return moveTo(state.week, drag.id, drag.over);
   }, [drag, state]);
 
   let line = note?.text ?? weekLine(week);
   if (drag) {
     const { day } = itemOf(state, drag.id), name = workoutOf(itemOf(state, drag.id)).inline;
-    if (trial) line = `${capital(dayWord(drag.over!))}: ${consequence(week, drag.over!, trial).text}.`;
+    if (drag.stays) line = `${capital(name)} is ${itemOf(state, drag.id).done ? 'done, so it stays' : 'under way. End it before you move it'}.`;
+    else if (trial) line = `${capital(dayWord(drag.over!))}: ${consequence(week, drag.over!, trial).text}.`;
     else line = drag.over !== null && drag.over < TODAY && drag.over !== day ? `${DAY_NAMES[drag.over]} has passed.` : `Slide ${name} to another day.`;
   }
   return (
@@ -88,17 +90,17 @@ function Strip({ drag, trial, onDrag }: { drag: Drag | null; trial: Outcome | nu
       // Where the finger came down. By the time the drag starts, a quick one is already over the next day.
       .onBegin((e) => { touched.x = e.x; touched.y = e.y; })
       .onStart((e) => {
-        const now = live.current.state, day = dayAt(touched.x), here = onDay(now.week, day).filter((i) => !i.done && now.session?.id !== i.id);
+        const now = live.current.state, day = dayAt(touched.x), here = onDay(now.week, day);
         const hit = here.length > 1 && touched.y < S.dayHigh + S.tokenRoom - S.shareMain ? here[1] : here[0]; if (!hit) return;
-        x.value = e.x - touched.x; y.value = e.y - touched.y; onDrag({ id: hit.id, over: day });
+        x.value = e.x - touched.x; y.value = e.y - touched.y; onDrag({ id: hit.id, over: day, stays: hit.done || now.session?.id === hit.id });
       })
       .onUpdate((e) => {
-        const held = live.current.drag; if (!held) return;
+        const held = live.current.drag; if (!held || held.stays) return;
         x.value = e.x - touched.x; y.value = e.y - touched.y; const over = dayAt(e.x); if (over !== held.over) onDrag({ ...held, over });
       })
       .onFinalize((_, ok) => {
         const held = live.current.drag; if (!held) return; justDragged.current = Date.now(); onDrag(null);
-        if (ok && held.over !== null) act({ type: 'move', id: held.id, to: held.over });
+        if (ok && !held.stays && held.over !== null) act({ type: 'move', id: held.id, to: held.over });
       });
   }, [act, onDrag, x, y]);
 
@@ -123,7 +125,7 @@ function Strip({ drag, trial, onDrag }: { drag: Drag | null; trial: Outcome | nu
           {drag ? null : week.items.filter((i) => i.day !== null && note?.changed.includes(i.id)).map((i) => <View key={`changed-${i.id}`} style={[s.changed, { left: S.stripPad + (i.day! + 0.5) * column, top: S.dayHigh + S.tokenRoom + S.tokenGap }]} />)}
           {target !== null && drag ? <Target item={itemOf({ week: shown }, drag.id)} week={shown} column={column} /> : null}
           {shown.items.filter((i) => i.day !== null).map((item) => {
-            const held = drag?.id === item.id, now = held ? itemOf(state, item.id) : item;
+            const held = drag?.id === item.id && !drag.stays, now = held ? itemOf(state, item.id) : item;
             return <Token key={item.id} item={now} box={boxOf(held ? week : shown, now, column)} held={held} x={x} y={y} waiting={moving === item.id} />;
           })}
         </View>

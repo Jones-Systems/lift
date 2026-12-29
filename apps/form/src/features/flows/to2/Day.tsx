@@ -4,11 +4,11 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import type { MoveId } from '../../../variants/d/moves';
 import { cuesOf, moveInfo } from '../../../variants/d/moves';
-import { itemOf } from './model';
+import { itemOf, setsIn } from './model';
 import { Button, Foot, T, TextButton, useFlow } from './parts';
 import { Credit } from './Credit';
 import { Person } from './Person';
-import { bestDay, capital, consequence, DAY_NAMES, dayWord, isMissed, lineDetail, movedFrom, moveTo, onDay, optionsFor, TODAY, workoutOf, type Item, type MoveLine } from './plan';
+import { bestDay, capital, consequence, DAY_NAMES, dayWord, doneDetail, isMissed, lineDetail, movedFrom, moveTo, onDay, optionsFor, TODAY, workoutOf, type Item, type MoveLine } from './plan';
 import { C, S, s } from './tokens';
 
 export function DayPanel() {
@@ -45,17 +45,17 @@ function WorkoutDay({ item, others }: { item: Item; others: readonly Item[] }) {
           </View>
         ) : null}
         <T testID="to2-title" role="title" accessibilityRole="header">{workout.name}</T>
-        <T color={C.soft} style={s.sub}>{next ? `Under way. Next is ${next.name.toLowerCase()}, set ${Math.min(session!.set, next.sets)} of ${next.sets}.` : subtitle(item, item.sets)}</T>
+        <T color={C.soft} style={s.sub}>{next ? `Under way. Next is ${next.name.toLowerCase()}, set ${Math.min(session!.set, next.sets)} of ${next.sets}.` : subtitle(item, item.log?.length)}</T>
         {missed ? (
           <T style={s.para}>
             {best === null ? 'There is nothing to catch up on. Every day left this week is kept free, so it stays out.'
               : `There is nothing to catch up on. If you would like it back, ${DAY_NAMES[best]} has room${sameDay!.quiet ? ' and nothing else has to change' : ''}.`}
           </T>
         ) : null}
-        {workout.about && !missed ? <T style={s.para}>{workout.about}</T> : null}
+        {workout.about && !missed && !item.done ? <T style={s.para}>{workout.about}</T> : null}
         {workout.moves.length && !missed ? (
           <View style={s.moves} onLayout={(e) => { listTop.current = e.nativeEvent.layout.y; }}>
-            {workout.moves.map((line) => <MoveRow key={line.move} line={line} open={openMove === line.move} onOpened={showWhole} />)}
+            {workout.moves.map((line, i) => <MoveRow key={line.move} line={line} detail={going ? `${setsIn(session, i).length} of ${line.sets} sets done` : item.log ? doneDetail(i, item.log) : lineDetail(line)} open={openMove === line.move} onOpened={showWhole} />)}
           </View>
         ) : null}
       </ScrollView>
@@ -85,14 +85,14 @@ function DayFoot({ item, going, best }: { item: Item; going: boolean; best: numb
   );
 }
 
-function MoveRow({ line, open, onOpened }: { line: MoveLine; open: boolean; onOpened: (y: number, high: number) => void }) {
+function MoveRow({ line, detail, open, onOpened }: { line: MoveLine; /** What is planned, or what was done. */ detail: string; open: boolean; onOpened: (y: number, high: number) => void }) {
   const { act } = useFlow(), box = useRef({ y: 0, height: 0 }), opened = useRef(onOpened); opened.current = onOpened;
   // Waits until this row has grown and any other has closed.
   useEffect(() => { if (!open) return undefined; const id = setTimeout(() => opened.current(box.current.y, box.current.height), 60); return () => clearTimeout(id); }, [open]);
   return (
     <View onLayout={(e) => { box.current = e.nativeEvent.layout; }}>
-      <Pressable testID={`to2-open-${line.move}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${line.name}, ${lineDetail(line)}`} onPress={() => act({ type: 'open-move', move: line.move })} style={({ pressed }) => [s.move, pressed && s.pressed]}>
-        <View style={s.moveWords}><T role="lead">{line.name}</T><T role="small" color={C.soft}>{lineDetail(line)}</T></View>
+      <Pressable testID={`to2-open-${line.move}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${line.name}, ${detail}`} onPress={() => act({ type: 'open-move', move: line.move })} style={({ pressed }) => [s.move, pressed && s.pressed]}>
+        <View style={s.moveWords}><T role="lead">{line.name}</T><T role="small" color={C.soft}>{detail}</T></View>
         <View style={open && s.turned}><Icon name="chevron-down" size={S.icon} color={C.soft} /></View>
       </Pressable>
       {open ? <MoveDetail move={line.move} name={line.name} /> : null}

@@ -14,7 +14,7 @@ const clothes = {
   steel: '#b9c4c5', plate: '#3f5753', plateInner: '#5a736e', bench: '#4c6661', shade: 0.24,
 } as const;
 export const personLook: Record<'paper' | 'deep', Look> = {
-  paper: { ...clothes, sky: [C.paper, C.paper], disc: '#ffffff', mat: '#e7e6e1', matEdge: '#e7e6e1', top: '#5d7f85', trim: '#5d7f85', shorts: '#34504f', shoe: '#5b6b69', shadow: '#1d3d3a' },
+  paper: { ...clothes, sky: [C.paper, C.paper], disc: '#ffffff', mat: '#ebeae5', matEdge: '#ebeae5', top: '#5d7f85', trim: '#5d7f85', shorts: '#34504f', shoe: '#5b6b69', shadow: '#1d3d3a' },
   deep: { ...clothes, sky: [C.ink, C.ink], disc: '#dfe9e6', mat: C.ink, matEdge: C.ink, top: '#a9c0c0', trim: '#a9c0c0', shorts: '#6b8a8a', shoe: '#7f9693', shadow: '#06140f', plate: '#7d9792', plateInner: '#a3b7b3', bench: '#7d9792' },
 };
 export const personCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab' } as const;
