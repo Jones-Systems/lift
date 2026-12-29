@@ -4,9 +4,9 @@ import {escapeHtml as e} from '../shell.mjs';
 import {phone} from '../../public/hf-screens.mjs';
 
 export const demos = [
-  {id: 'hero-one-phone', name: 'One phone, many moments', file: 'hf-one-phone'},
-  {id: 'hero-one-day', name: 'One day with form', file: 'hf-one-day'},
-  {id: 'hero-out-of-the-screen', name: 'Out of the screen', file: 'hf-out-of-the-screen'},
+  {id: 'hero-one-phone', name: 'One phone, many moments', file: 'hf-one-phone', look: 'stone'},
+  {id: 'hero-one-day', name: 'One day with form', file: 'hf-one-day', look: 'ink'},
+  {id: 'hero-out-of-the-screen', name: 'Out of the screen', file: 'hf-out-of-the-screen', look: 'clay'},
 ];
 const icons = {
   pause: '<path d="M8 6v12M16 6v12"/>', play: '<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>', again: '<path d="M18 8.5A7 7 0 1 0 19 13M18.5 4.5v4.3h-4.3"/>', back: '<path d="M4 9V4h5M20 15v5h-5M4.5 4.5 10 10M19.5 19.5 14 14"/>',
@@ -25,5 +25,5 @@ export function heroPage(id, {title, description, tone = '#eef3ef', body, ending
 <header class="hf-top"><a class="hf-word" href="./" aria-label="form, home">form</a><nav aria-label="Page">${ending ? '<a href="#more">About form</a>' : ''}</nav></header>
 <main id="main">${body}</main>
 <footer class="hf-end" id="more">${ending}<p class="hf-small">form is in development. The phone shows a made-up example: nobody’s real plan, weights or weeks. Nothing you tap or write is saved or sent. It is not medical advice.</p></footer>
-<link rel="stylesheet" href="${assets}hf-figure-stills.css"></body></html>`;
+<link rel="stylesheet" href="${assets}hf-figure-stills-${demo.look}.css"></body></html>`;
 }

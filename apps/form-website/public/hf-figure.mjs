@@ -149,10 +149,10 @@ const FS_NONE = `${HEAD}out vec4 col; void main(){ col=vec4(0.); }`;
 const VS_PART = `${HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos, vOwn; out vec4 vShadow;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; vOwn=aPos; mat3 m=mat3(uM); vNor=m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))); vShadow=uSVP*p; gl_Position=uVP*p; }`;
 const FS_PART = `${HEAD}in vec3 vNor, vPos, vOwn; in vec4 vShadow; uniform vec3 uColor; uniform vec4 uMetal; uniform vec2 uSize; uniform sampler2D uSM; out vec4 col;${LIGHT}${LIT}
-void main(){ if(uMetal.w>1.5&&abs(vOwn.x)>.97) discard; vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(dot(N,V)<0.) N=-N; vec3 q=vShadow.xyz*.5+.5; q.z-=.002; float s=(lit(q)+lit(q+vec3(.0016,.0016,0.))+lit(q-vec3(.0016,.0016,0.)))/3., nl=max(dot(N,uL),0.), nh=max(dot(N,normalize(uL+V)),0.), f=pow(1.-max(dot(N,V),0.),4.);
+void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(uMetal.w>1.5&&(abs(vOwn.x)>.97||dot(N,V)<0.)) discard; if(dot(N,V)<0.) N=-N; vec3 q=vShadow.xyz*.5+.5; q.z-=.002; float s=(lit(q)+lit(q+vec3(.0016,.0016,0.))+lit(q-vec3(.0016,.0016,0.)))/3., nl=max(dot(N,uL),0.), nh=max(dot(N,normalize(uL+V)),0.), f=pow(1.-max(dot(N,V),0.),4.);
   // A made-up studio for the metal to mirror: bright above and to the side, dark below.
   vec3 R=reflect(-V,N); float room=smoothstep(-.2,.9,R.y)*.55+.75*smoothstep(.75,.97,dot(R,uL))*s+.12; vec3 c=uColor*(SUN*nl*s+sky(N))*(1.-uMetal.x)+uColor*room*2.*uMetal.x+vec3(uMetal.y*pow(nh,uMetal.z)*s+f*.10)*SUN*.6;
-  float e=smoothstep(0.,uSize.x*.07,min(gl_FragCoord.x,uSize.x-gl_FragCoord.x))*uMetal.w; col=vec4(shown(c)*e,e); }`;
+  float e=smoothstep(0.,uSize.x*.07,min(gl_FragCoord.x,uSize.x-gl_FragCoord.x))*min(uMetal.w,1.); col=vec4(shown(c)*e,e); }`;
 const VS_FLOOR = `${HEAD}layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*3.,0.,aPos.z*3.)+uC; vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 const FS_FLOOR = `${HEAD}in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk; uniform float uDark, uReach; uniform vec4 uFeet[4]; uniform vec2 uSize; out vec4 col;${LIT}
 void main(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.001; float s=0., n=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++){ float w=exp(-float(x*x+y*y)*.18); s+=lit(q+vec3(vec2(x,y)*.0062,0.))*w; n+=w; } float a=(1.-s/n)*.62; float r=length(vP); a*=1.-smoothstep(uReach*.45,uReach,r);

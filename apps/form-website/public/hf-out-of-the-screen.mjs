@@ -4,7 +4,7 @@ import {createApp, createPlayer, calm, figureReady, loadPerson, stand, strip, mo
 import {MOVE, ASKS, initial, run, current, clock, suggestions} from './hf-model.mjs';
 import {movesFigure, muscleList, changeCard, chart, measures, headline, lightOf, setLine, icon, esc} from './hf-screens.mjs';
 
-const LOOK = {look: 'clay'}, FLIGHT = 720;
+const LOOK = {look: 'clay'}, FLIGHT = 720, wide = matchMedia('(min-width:1040px)');
 const button = (act, v, label, attrs = '') => `<button type="button" data-act="${act}"${v === undefined ? '' : ` data-v="${esc(v)}"`} ${attrs}>${label}</button>`;
 const large = inside => `<div class="a os-a" data-key="a">${inside}</div>`;
 const tap = (act, v) => ({tap: {act, v}}), wait = ms => ({wait: ms}), lift = {call: 'lift'};
@@ -33,7 +33,7 @@ const SCENES = {
     ]},
   },
   rest: {
-    screen: 'workout', fit: 'width', has: () => true, part: restPart,
+    screen: 'workout', fit: 'text', has: () => true, part: restPart,
     from: g => g.querySelector('.a-rest .a-clock, .a-work h2, .a-done h2'), anchor: p => p.querySelector('.os-clock'), ready: resting,
     seq: {id: 'os-rest', start: resting, steps: [
       wait(400), {...lift, still: 'The rest starts by itself.'}, wait(FLIGHT + 500), {pass: 40, over: 3000}, tap('more-rest', 15), {still: 'Need longer? Add fifteen seconds.', wait: 500}, {pass: 65, over: 4400}, {still: 'Full light: ready when you are.', wait: 400},
@@ -59,9 +59,9 @@ const SCENES = {
   },
 };
 /** Where something in the phone will be once the phone stands at its own size again. */
-function still(r, frame) {
+function still(r, frame, up = 0) {
   const now = frame.getBoundingClientRect(), box = frame.offsetParent.getBoundingClientRect(), k = now.width / frame.offsetWidth || 1;
-  return {left: box.left + frame.offsetLeft + (r.left - now.left) / k, top: box.top + frame.offsetTop + (r.top - now.top) / k, width: r.width / k, height: r.height / k};
+  return {left: box.left + frame.offsetLeft + (r.left - now.left) / k, top: box.top + frame.offsetTop + up + (r.top - now.top) / k, width: r.width / k, height: r.height / k};
 }
 const among = (box, {act, v}) => [...box.querySelectorAll(`[data-act="${act}"]`)].find(b => v === undefined || b.dataset.v === String(v));
 
@@ -96,19 +96,26 @@ function createScene(root) {
   /** One person, not two: the pose and the side you turned them to go along from one place to the other. */
   function carry(move) { const f = figureReady(), was = f?.host, {t, yaw} = was ?? {}; move(); if (was && f.host && f.host !== was && f.host.o.move === was.o.move && f.host.o.mode === was.o.mode) { f.host.t = t; f.host.yaw = yaw; f.paint?.(); } }
 
-  /** Where the large part would have to be, and how small, to sit exactly on its place in the phone, once the phone has come forward again. */
+  /** On a narrow screen the rest and the chart have the phone below them. It stands higher while it is whole. */
+  const sinks = () => !wide.matches && (id === 'rest' || id === 'chart');
+  function room() {
+    if (!sinks()) return; const phone = q('.os-phone'), row = q('.os-bar'), up = phone.offsetTop - slot.offsetTop;
+    root.style.setProperty('--rise', up); root.style.setProperty('--drop', slot.offsetTop + phone.offsetHeight + 12 - row.offsetTop);
+  }
+  /** Where the large part would have to be, and how small, to sit exactly on its place in the phone, once the phone stands in its own place again. */
   function home() {
-    const r = still((is.from(app.glass) ?? app.glass).getBoundingClientRect(), q('.hf-phone')), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
+    const from = is.from(app.glass) ?? app.glass, words = document.createRange(); words.selectNodeContents(from);
+    const r = still((is.fit === 'text' ? words : from).getBoundingClientRect(), q('.hf-phone'), sinks() ? slot.offsetTop - q('.os-phone').offsetTop : 0), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
     let x = 0, y = 0; for (let n = a; n && n !== part; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
     const w = a.offsetWidth, h = a.offsetHeight, feet = is.fit === 'feet', k = feet ? Math.min(r.width / w, r.height / h) : r.width / w;
-    const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - k * (y + h) : r.top - k * y;
+    const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - k * (y + h) : is.fit === 'text' ? r.top + r.height / 2 - k * (y + h / 2) : r.top - k * y;
     return `translate(${(left - base.left).toFixed(1)}px,${(top - base.top).toFixed(1)}px) scale(${k.toFixed(4)})`;
   }
   const at = to => { where = to; root.dataset.where = to; slot.inert = to === 'in'; };
   const atHome = () => { if (app.state.screen !== is.screen) app.dispatch({act: 'go', v: is.screen}); };
   function liftOut(now = calm.matches) {
     if (outside() || !is.has(app.state)) return; clearTimeout(landing);
-    if (where === 'in') { atHome(); part.style.transition = 'none'; part.style.transform = home(); part.getBoundingClientRect(); part.style.transition = ''; }
+    if (where === 'in') { atHome(); room(); part.style.transition = 'none'; part.style.transform = home(); part.getBoundingClientRect(); part.style.transition = ''; }
     at(now ? 'out' : 'leaving'); if (is.person) { app.live = false; figureOut(); }
     part.style.transform = now ? '' : 'translate(0px,0px) scale(1)';
     if (!now) landing = setTimeout(() => { at('out'); part.style.transform = ''; }, FLIGHT + 40);
@@ -145,7 +152,7 @@ function createScene(root) {
     if (what === 'toggle' && player.status === 'playing') player.pause(); else if (what === 'toggle' && player.status === 'paused') player.resume(); else { mine = false; kept = false; player.play(is.seq); }
   });
 
-  app.listen(show); show(app.state, null); words('idle'); bar.hidden = false; slot.inert = true;
+  app.listen(show); show(app.state, null); room(); addEventListener('resize', room); document.fonts?.ready.then(room); words('idle'); bar.hidden = false; slot.inert = true;
   if (calm.matches) { bar.hidden = true; app.set((is.ready ?? is.seq.start)()); liftOut(true); if (id === 'coach') app.dispatch({act: 'go', v: 'today'}); const pictures = q('[data-strip]'); pictures.hidden = false; strip(pictures, is.seq, {look: LOOK}); }
   return {
     root, stage, id, app, get where() { return where; },

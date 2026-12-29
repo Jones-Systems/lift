@@ -64,7 +64,7 @@
 .is-pinned:not(.is-theirs) .od-phone .a-view{overflow:hidden}
 
 /* Phones: words above, the app as large as it can be */
-@media(max-width:699px){
+@media(max-width:699px) and (min-height:501px),(max-width:500px){
   .hf-one-day.is-pinned-page .hf-top{display:none}
   .is-pinned{--step:86svh;--said:228px;--ph:calc(100svh - var(--said) - 10px);--pw:min(calc(100vw - 20px),440px)}
   .is-pinned .od-phone{left:50%;top:var(--said);margin-left:calc(var(--pw)/-2)}
@@ -96,7 +96,7 @@
   .od-half{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 /* A phone with its address bar showing: only the time and the headline above, and the app a little smaller so its screens stay whole */
-@media(max-width:699px) and (max-height:750px){
+@media(max-width:699px) and (min-height:501px) and (max-height:750px),(max-width:500px) and (max-height:750px){
   .is-pinned{--said:172px}
   .is-pinned .od-line{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .is-pinned .od-words h2{font-size:min(5.9vw,24px)}
@@ -112,17 +112,17 @@
   .is-pinned .od-phone .a-chart{min-height:calc(var(--u)*130)}
 }
 /* Middle sizes: words on one side, the phone on the other */
-@media(min-width:700px){
-  .is-pinned{--ph:min(84svh,820px);--pw:clamp(330px,calc(var(--ph)/1.96),418px)}
+@media(min-width:700px) and (min-height:501px){
+  .is-pinned{--ph:min(84svh,1080px);--pw:clamp(330px,calc(var(--ph)/1.96),550px)}
   .is-pinned .od-bar{left:var(--gut);bottom:12px;margin-left:-14px}
   .is-pinned .hf-controls{right:var(--gut);bottom:12px;margin-right:-14px}
   .is-pinned .od-phone{top:max(16px,calc((100svh - 60px - var(--ph))/2 + 6px))}
   .is-pinned .od-words{transform:translateY(calc(var(--drift,0)*-15svh))}
   .is-pinned .od-words h2{margin-top:14px}
 }
-@media(min-width:700px) and (max-width:1099px){
-  .is-pinned{--col:calc(100vw - var(--pw) - var(--gut)*2 - 32px)}
-  .is-pinned .od-phone{right:var(--gut)}
+@media(min-width:700px) and (max-width:1099px) and (min-height:501px){
+  .is-pinned{--ph:min(calc(100svh - 142px),820px);--pw:clamp(330px,calc(var(--ph)/1.9),430px);--col:calc(100vw - var(--pw) - var(--gut)*2 - 32px)}
+  .is-pinned .od-phone{right:var(--gut);top:calc(72px + (100svh - 142px - var(--ph))/2)}
   .is-pinned .od-intro{position:absolute;left:var(--gut);top:104px;width:var(--col)}
   .is-pinned .od-intro h1{font-size:clamp(38px,5.4vw,58px)}
   .is-pinned .od-moment{left:var(--gut);width:var(--col);bottom:18svh}
@@ -132,22 +132,22 @@
 }
 @media(min-width:700px) and (max-width:899px){.od-half{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.od-index button{padding:0 12px}}
 /* Large: the phone moves across the middle as the day goes on, and the words take the room it leaves */
-@media(min-width:1100px){
+@media(min-width:1100px) and (min-height:501px){
   .is-pinned{--away:18.5vw;--side:calc((100vw - var(--pw))/2 - var(--gut) - clamp(36px,4.6vw,84px));--room:calc((100vw - var(--pw))/2 + var(--away) - var(--gut) - clamp(40px,5vw,96px))}
   .is-pinned .od-phone{left:50%;margin-left:calc(var(--pw)/-2);transition:transform .8s cubic-bezier(.4,0,.15,1)}
   .is-pinned .od-moment.is-now{transition:opacity .45s .34s}
   .is-pinned:is([data-now="1"],[data-now="4"]) .od-phone{transform:translateX(var(--away))}
   .is-pinned[data-now="2"] .od-phone{transform:translateX(calc(var(--away)*-1))}
   .is-pinned .od-intro{position:absolute;left:var(--gut);top:17svh;width:var(--side)}
-  .is-pinned .od-intro h1{font-size:clamp(46px,5.3vw,84px)}
+  .is-pinned .od-intro h1{font-size:clamp(46px,5.3vw,128px)}
   .is-pinned .od-moment{width:var(--room)}
-  .is-pinned .od-clock b{font-size:min(15.4vw,32svh,270px);line-height:.86}
+  .is-pinned .od-clock b{font-size:min(15.4vw,32svh,400px);line-height:.86}
   .is-pinned .od-clock i{font-size:24px}
-  .is-pinned .od-words h2{margin-top:3svh;font-size:clamp(34px,3.7vw,62px);line-height:1.04}
-  .is-pinned .od-line{margin-top:16px;font-size:clamp(18px,1.55vw,23px)}
+  .is-pinned .od-words h2{margin-top:3svh;font-size:clamp(34px,3.7vw,90px);line-height:1.04}
+  .is-pinned .od-line{margin-top:16px;font-size:clamp(18px,1.55vw,32px)}
   .is-pinned :is(.od-morning,.od-rest){width:var(--side)}
-  .is-pinned :is(.od-morning,.od-rest) .od-clock b{font-size:min(9.6vw,150px)}
-  .is-pinned .od-morning .od-words h2,.is-pinned .od-rest .od-words h2{font-size:clamp(28px,2.9vw,46px)}
+  .is-pinned :is(.od-morning,.od-rest) .od-clock b{font-size:min(9.6vw,240px)}
+  .is-pinned .od-morning .od-words h2,.is-pinned .od-rest .od-words h2{font-size:clamp(28px,2.9vw,70px)}
   .is-pinned .od-morning{right:var(--gut);bottom:19svh}
   .is-pinned .od-coach{left:var(--gut);bottom:21svh}
   .is-pinned .od-set{right:var(--gut);top:17svh}
@@ -157,7 +157,37 @@
   .is-pinned .od-rest .od-words{height:100%}
   .is-pinned .od-rest .od-time{position:absolute;left:0;top:26svh}
   .is-pinned .od-rest .od-words h2{position:absolute;right:0;top:47svh;width:var(--side);margin:0}
-  .is-pinned .od-rest .od-line{position:absolute;right:0;top:calc(47svh + clamp(28px,2.9vw,46px)*2.08 + 4px);width:var(--side)}
+  .is-pinned .od-rest .od-line{position:absolute;right:0;top:calc(47svh + clamp(28px,2.9vw,70px)*2.08 + 4px);width:var(--side)}
+}
+/* A phone on its side: everything in two columns, the app as tall as the screen */
+@media(min-width:501px) and (max-height:500px){
+  .hf-one-day.is-pinned-page .hf-top{display:none}
+  .is-pinned{--step:100svh;--ph:calc(100svh - 14px);--pw:min(350px,47vw);--col:calc(100vw - var(--pw) - var(--gut)*2 - 18px)}
+  .is-pinned .od-phone{right:var(--gut);top:7px}
+  .is-pinned .hf-phone{padding:4px;border-radius:26px}
+  .is-pinned .hf-glass{border-radius:22px}
+  .is-pinned .od-phone .a{--u:calc(100cqw/400)}
+  .is-pinned .od-phone .a-tabs{padding-bottom:0}
+  .is-pinned .od-phone .a-tabs span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .is-pinned .od-phone .a .a-clock{font-size:calc(var(--u)*50)}
+  .is-pinned .od-phone .a-rest .a-fig{min-height:calc(var(--u)*90)}
+  .is-pinned .od-phone .a-next{display:none}
+  .is-pinned .od-phone .a-work .a-fig{min-height:calc(var(--u)*110)}
+  .is-pinned .od-phone .a-chart{min-height:calc(var(--u)*110)}
+  .is-pinned .od-intro{position:absolute;left:var(--gut);top:12px;width:var(--col)}
+  .is-pinned .od-intro h1{font-size:min(4.4vw,32px)}
+  .is-pinned .od-intro p{display:none}
+  .is-pinned .od-moment{left:var(--gut);width:var(--col);bottom:66px}
+  .is-pinned .od-clock b{font-size:min(17svh,72px);line-height:1}
+  .is-pinned .od-words h2{margin-top:6px;font-size:min(3.4vw,28px)}
+  .is-pinned .od-line{margin-top:6px;font-size:17px;line-height:1.3}
+  .is-pinned .od-bar{left:var(--gut);bottom:8px;margin-left:-10px}
+  .is-pinned .hf-controls{left:calc(var(--gut) + 274px);bottom:8px;gap:0;flex-wrap:nowrap}
+  .is-pinned .hf-controls button{width:44px;justify-content:center;padding:0;gap:0;font-size:0}
+  .is-pinned .hf-controls span{gap:0}
+  .od-index{gap:0}
+  .od-index button{padding:0 1px;font-size:16px}
+  .od-half{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 
 /* Later: the evening goes on */

@@ -1,7 +1,7 @@
 // Bakes the 3D person of the Form app into one small text file for the website: public/hf-figure-data.txt.
 //
 //   node scripts/hero-figure-bake.mjs <app folder> <tools folder> [output file]
-//   node scripts/hero-figure-bake.mjs --stills     draws public/hf-figure-stills.css with the website's own figure; needs Playwright
+//   node scripts/hero-figure-bake.mjs --stills     draws public/hf-figure-stills-<look>.css with the website's own figure; needs Playwright
 //
 // <app folder>   apps/form of the branch that holds src/features/shared/figure3d and assets/figure (figure.bin, figure.json, anatomy.json).
 // <tools folder> a folder whose node_modules holds esbuild and meshoptimizer. Neither is needed by the website itself.
@@ -212,10 +212,14 @@ async function stills() {
   const { chromium } = createRequire(import.meta.url)('playwright'), http = await import('node:http'), dir = fileURLToPath(new URL('../public/', import.meta.url)), AT = { 'back-squat': 0.42, 'bent-over-row': 0.42, 'bench-press': 0.3, 'push-up': 0.36, 'romanian-deadlift': 0.42, 'reverse-lunge': 0.5, 'overhead-press': 0.42, 'lateral-raise': 0.38, 'biceps-curl': 0.36, 'calf-raise': 0.38, standing: 0 };
   const server = http.createServer((q, a) => { const f = path.join(dir, path.basename(q.url)); if (q.url === '/') { a.setHeader('content-type', 'text/html'); a.end('<!doctype html>'); } else if (fs.existsSync(f)) { a.setHeader('content-type', f.endsWith('.mjs') ? 'text/javascript' : 'text/plain'); a.end(fs.readFileSync(f)); } else { a.statusCode = 404; a.end(); } }); await new Promise((r) => { server.listen(0, '127.0.0.1', r); });
   const browser = await chromium.launch(), page = await browser.newPage(); await page.goto(`http://127.0.0.1:${server.address().port}/`);
-  const made = await page.evaluate(async (AT) => {
-    const { loadFigure } = await import('/hf-figure.mjs'), figure = await loadFigure(); if (!figure) throw new Error('No figure');
-    return Object.entries(AT).map(([id, at]) => { const o = id === 'standing' ? { mode: 'rest' } : { move: id, mode: 'still', at }, [w, h] = figure.shape(o, 440); let q = 0.82, url; do { url = figure.snapshot({ ...o, look: 'stone' }, w, h, 1).toDataURL('image/webp', q); q -= 0.06; } while (url.length > 15800 && q > 0.4); return [id, w, h, url]; });
-  }, AT); await browser.close(); server.close();
-  const css = ['/* Still pictures of the 3D person, drawn by hf-figure.mjs. Made by scripts/hero-figure-bake.mjs --stills. Credits: see hf-figure.mjs. */', '.hf-poster { background-position: 50% 74%; background-repeat: no-repeat; background-size: contain; }', ...made.map(([id, , , url]) => `.hf-poster-${id} { background-image: url("${url}"); }`), '']; fs.writeFileSync(path.join(dir, 'hf-figure-stills.css'), css.join('\n'));
-  for (const [id, w, h, url] of made) console.log(id.padEnd(18), `${w} x ${h}`, `${Math.round((url.length - 23) * 0.75 / 102.4) / 10} KB`); console.log('hf-figure-stills.css', fs.statSync(path.join(dir, 'hf-figure-stills.css')).size, 'bytes');
+  for (const look of ['stone', 'ink', 'clay']) {
+    const made = await page.evaluate(async ([AT, look]) => {
+      const { loadFigure } = await import('/hf-figure.mjs'), figure = await loadFigure(); if (!figure) throw new Error('No figure'); const list = [...Object.entries(AT), ['reverse-lunge-bare', 0.5], ['calf-raise-bare', 0.38]], out = [];
+      for (const [id, at] of list) { const bare = id.endsWith('-bare'), move = id.replace('-bare', ''), o = { look, bare, ...(id === 'standing' ? { mode: 'rest' } : { move, mode: 'still', at }) }, large = look === 'clay' && id === 'back-squat', [w, h] = figure.shape(o, large ? 860 : id === 'bench-press' ? 360 : 440), most = large ? 40000 : 14600; let q = 0.82, url; do { url = figure.snapshot(o, w, h, 1).toDataURL('image/webp', q); q -= 0.06; } while (url.length > most && q > 0.3); out.push([id, w, h, url]); }
+      return out;
+    }, [AT, look]), name = `hf-figure-stills-${look}.css`;
+    fs.writeFileSync(path.join(dir, name), ['/* Still pictures of the 3D person, drawn by hf-figure.mjs. Made by scripts/hero-figure-bake.mjs --stills. Credits: see hf-figure.mjs. */', '.hf-poster { background-position: 50% 74%; background-repeat: no-repeat; background-size: contain; }', ...made.map(([id, , , url]) => `.hf-poster-${id} { background-image: url("${url}"); }`), ''].join('\n'));
+    console.log(name, fs.statSync(path.join(dir, name)).size, 'bytes:', made.map(([id, w, h, url]) => `${id} ${w}x${h} ${Math.round((url.length - 23) * 0.75 / 102.4) / 10} KB`).join(', '));
+  }
+  await browser.close(); server.close();
 }

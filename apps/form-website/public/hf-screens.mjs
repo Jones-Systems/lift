@@ -12,7 +12,7 @@ export const icon = {
 };
 const btn = (act, v, label, attrs = '') => `<button type="button" data-act="${act}"${v === undefined ? '' : ` data-v="${esc(v)}"`}${attrs ? ` ${attrs}` : ''}>${label}</button>`;
 /** The place where the shared 3D person stands. A drawn-ahead picture shows until the live one arrives, or if it cannot. */
-export const figure = (options, label, {cls = '', key = 'fig'} = {}) => `<div class="a-fig ${cls}" data-key="${key}" role="img" aria-label="${esc(label)}" data-fig="${esc(JSON.stringify(options))}"><div class="hf-poster hf-poster-${options.mode === 'rest' ? 'standing' : options.move}" data-key="poster"></div></div>`;
+export const figure = (options, label, {cls = '', key = 'fig'} = {}) => `<div class="a-fig ${cls}" data-key="${key}" role="img" aria-label="${esc(label)}" data-fig="${esc(JSON.stringify(options))}"><div class="hf-poster hf-poster-${options.mode === 'rest' ? 'standing' : `${options.move}${options.bare ? ` hf-poster-${options.move}-bare` : ''}`}" data-key="poster"></div></div>`;
 const undoButton = (act = 'undo', v) => btn(act, v, `${icon.undo}<span>Undo</span>`, 'class="a-undo"');
 const amountLine = (x, s) => s.look === 'full' ? `${x.sets} × ${x.reps}, ${load(x, s.units)}, rest 90 s` : `${setWord(x.sets)} of ${x.reps}, ${load(x, s.units)}`;
 

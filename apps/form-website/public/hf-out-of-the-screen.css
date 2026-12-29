@@ -65,7 +65,7 @@
 /* 2. The rest */
 .os-rest .os-a{--ink:#fbf8ee;--soft:#c2d3cc}
 .a .os-clock{width:max-content;margin-left:-.03em;font:700 var(--clock)/.92 var(--head);letter-spacing:-.045em;font-variant-numeric:tabular-nums}
-.a .os-clock.is-word{width:auto;font-size:calc(var(--clock)*.42);line-height:1;letter-spacing:-.03em;text-wrap:balance;padding:.12em 0 .2em}
+.a .os-clock.is-word{width:fit-content;font-size:calc(var(--clock)*.42);line-height:1;letter-spacing:-.03em;text-wrap:balance;padding:.12em 0 .2em}
 .os-next{font-size:clamp(18px,1.5vw,22px);line-height:1.35}
 .os-two{display:flex;flex-wrap:wrap;gap:12px;margin-top:clamp(14px,2.4svh,24px)}
 .os-two button.a-main,.os-two button.a-quiet{flex:0 1 auto;width:auto;min-height:60px;padding:10px 30px;border-radius:30px;font-size:19px}
@@ -136,9 +136,13 @@
   .os-stage{--pw:min(300px,78vw);display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;padding:60px var(--gut) 20px}
   .os-words{width:100%}
   .os-words p{margin-top:8px;font-size:17px;line-height:1.36}
-  .os-bar{justify-content:center;margin-top:6px;transition:opacity .2s}
-  /* The part crosses this row on its way, so the row waits until it has passed. */
+  .os-bar{justify-content:center;margin-top:6px}
+  /* While its part is inside, the phone stands right under the words. It sinks below as the part comes out, and the buttons wait until both have passed. */
+  .is-ready :is(.os-rest,.os-chart) .hf-phone{transition:transform .72s cubic-bezier(.32,.02,.18,1)}
+  .is-ready :is(.os-rest,.os-chart):is([data-where=in],[data-where=returning]) .hf-phone{transform:translateY(calc(var(--rise,0)*-1px))}
   :is(.os-rest,.os-chart):is([data-where=leaving],[data-where=returning]) .os-bar{opacity:0}
+  :is(.os-rest,.os-chart) .os-bar{transition:opacity .25s}
+  .is-ready :is(.os-rest,.os-chart)[data-where=in] .os-bar{transform:translateY(calc(var(--drop,0)*1px))}
   .os-bar .hf-controls p{flex-basis:100%;margin:0;text-align:center}
   .os-bar .hf-controls button{padding:0 10px}
 
@@ -149,9 +153,9 @@
   .os-person .os-slot{grid-area:3/1/4/2;width:100vw;height:max(380px,57svh)}
   .os-person .os-more{grid-area:4/1/5/2;z-index:2;width:100%}
   .os-person .os-bar{grid-row:5}
-  .os-person .os-more{transition:opacity .3s ease .42s}
-  .os-person:is([data-where=in],[data-where=returning]) .os-more{opacity:0;transition:opacity .16s}
-  .os-person[data-where=in] .os-more{visibility:hidden}
+  .os-more{transition:opacity .3s ease .42s}
+  .os-scene:is([data-where=in],[data-where=returning]) .os-more{opacity:0;transition:opacity .16s}
+  .is-ready [data-where=in] .os-more{visibility:hidden}
   .os-person .os-phone .hf-phone{transform-origin:50% 30%;transition:transform .72s cubic-bezier(.32,.02,.18,1)}
   .os-person .os-phone .a>*{transition:opacity .3s,visibility 0s}
   .os-person:is([data-where=leaving],[data-where=out]) .os-phone .hf-phone{transform:scale(.84)}
@@ -174,7 +178,6 @@
   .os-coach .os-part .a-coach>p{padding-inline:clamp(0px,var(--gut) - 10px,10px)}
   .os-coach .os-more{grid-area:4/1/5/2;z-index:2;width:100%;margin-top:12px}
   .os-coach .os-bar{grid-row:5}
-  .os-coach[data-where=in] .os-more{visibility:hidden}
   .os-coach .os-phone{--soften:38px}
   .os-coach:is([data-where=leaving],[data-where=out]) .os-phone{--cut:var(--room)}
   .os-coach:is([data-where=leaving],[data-where=out]) .os-phone :is(.a-foot,.a-tabs,.a-row:nth-child(n+2),.a-section:nth-of-type(n+2)){visibility:hidden}
