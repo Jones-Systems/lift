@@ -32,6 +32,7 @@ export const k = {
 export const line = {
   tall: { row: 74, size: 60, beside: 28, near: 102, far: 172 }, close: { row: 56, size: 48, beside: 25, near: 88, far: 156 },
   /** A word in the middle ("Bodyweight") needs more room than a number. */ word: { size: 34, near: 142, far: 206 },
+  /** Weights run to five characters, so their line is a little wider, and the longest are set smaller in the middle. */ weightTall: { near: 110, far: 176 }, weightClose: { near: 96, far: 162 }, long: 5, longShare: 0.74,
   nearFade: 0.86, farFade: 0.62, give: 0.35, flingMs: 150, stillMs: 60, flingMost: 5, settleMs: 240, tapMs: 170, moved: 4, window: 8,
 } as const;
 export const motion = { settle: 240, fill: 420, out: [0.16, 1, 0.3, 1] } as const;
@@ -44,10 +45,12 @@ export const look = {
   shadeTint: '#a9b3b2', shadow: '#193d38', shade: 0.2, steel: '#aeb9bb', plate: '#47605f', plateInner: '#5c7674', bench: '#5c7674',
 } as const;
 
+/** The field has its own green edge, so the browser's outline is not added to it. */
+export const plainFocus = { outlineStyle: 'none' } as unknown as TextStyle;
 export const dragCss = { touchAction: 'pan-y', userSelect: 'none', cursor: 'grab' } as unknown as ViewStyle;
 export const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', transition: 'opacity 260ms ease-out' } as const;
-export const stage = { speed: 0.75, reps: 2, turn: 0.011, zoom: 1.02, /** Squats are watched from further round, where the depth shows and the bar stays in the picture. */ yaw: { 'back-squat': 0.98 } as Readonly<Record<string, number>> } as const;
+export const stage = { speed: 0.75, reps: 2, turn: 0.011, zoom: { 'bench-press': 0.93 } as Readonly<Record<string, number>>, /** Squats are watched from further round, where the depth shows and the bar stays in the picture. */ yaw: { 'back-squat': 0.98 } as Readonly<Record<string, number>> } as const;
 
 export const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: c.paper, overflow: 'hidden' },
@@ -60,18 +63,18 @@ export const s = StyleSheet.create({
   pressed: { opacity: k.pressed },
   cueLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: k.target },
   zone: { flex: 1, justifyContent: 'center', minHeight: 72 }, zoneRoomy: { paddingVertical: 16, minHeight: 72 },
-  zoneTop: { justifyContent: 'flex-start', paddingTop: 14 },
   how: { flex: 1, flexDirection: 'row', backgroundColor: c.quiet, minHeight: 116 }, howRoomy: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', flexDirection: 'column', marginTop: 8 }, figureRoomy: { width: '100%', height: 260 }, cuesRoomy: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', paddingLeft: k.gutter, paddingRight: k.gutter, paddingTop: 0, paddingBottom: 20 }, keep: { flexShrink: 0 },
   figure: { width: '46%', overflow: 'hidden' },
   cues: { flex: 1, justifyContent: 'center', gap: 10, paddingRight: k.gutter, paddingLeft: 10, paddingVertical: 8 }, cuesClose: { gap: 4 }, cuesAlone: { paddingLeft: k.gutter },
   row: { flexDirection: 'row', alignItems: 'center' }, between: { justifyContent: 'space-between' }, wrap: { flexWrap: 'wrap' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 24, flexWrap: 'wrap' },
   text: { minHeight: k.target, justifyContent: 'center' },
-  input: { minHeight: 56, borderRadius: 14, borderWidth: 1.5, borderColor: c.green, backgroundColor: c.white, paddingHorizontal: 14, paddingVertical: 12, color: c.ink },
+  lineBox: { overflow: 'hidden' },
+  input: { height: 78, borderRadius: 14, borderWidth: 1.5, borderColor: c.green, backgroundColor: c.white, paddingHorizontal: 14, paddingVertical: 12, color: c.ink },
   strip: { flexGrow: 0 }, stripIn: { paddingHorizontal: k.gutter - k.slotPad, flexGrow: 1 },
   marker: { position: 'absolute', left: 0, bottom: 0, height: k.marker, borderRadius: 2, backgroundColor: c.green },
   slot: { alignItems: 'flex-start' }, slotTop: { justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: k.slotPad, minHeight: 56, alignSelf: 'stretch' },
-  slotFoot: { height: 40, justifyContent: 'center', paddingHorizontal: k.slotPad, alignSelf: 'stretch' },
+  slotFoot: { height: 44, justifyContent: 'center', paddingHorizontal: k.slotPad, alignSelf: 'stretch' },
   add: { width: k.target, alignItems: 'center', justifyContent: 'center' }, addTop: { width: k.target, height: 56, alignItems: 'center', justifyContent: 'center' },
   lineHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', columnGap: 12, flexWrap: 'wrap' },
   item: { position: 'absolute', left: '50%', top: 0, width: 280, marginLeft: -140 }, tagSpot: { position: 'absolute', top: '100%', left: 0, right: 0, alignItems: 'center' },

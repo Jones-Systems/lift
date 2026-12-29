@@ -61,7 +61,7 @@ class Person {
   };
   private draw(): void {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w < 2 || h < 2 || !this.renderer.ready) return;
-    const camera: Camera = { x: 0, y: 0, w, h, yaw: this.yaw, pitch: this.pitch, zoom: stage.zoom };
+    const camera: Camera = { x: 0, y: 0, w, h, yaw: this.yaw, pitch: this.pitch, zoom: stage.zoom[this.move] ?? 1.02 };
     this.renderer.follow(this.player.frame); this.renderer.render(this.player.frame, [camera]); this.canvas.style.opacity = '1';
   }
 }

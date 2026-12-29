@@ -20,11 +20,11 @@ export const MORE_REST = 30;
 const sets = (kg: number, ...reps: number[]): Entry[] => reps.map((r) => ({ kg, reps: r }));
 export const MOVEMENTS: readonly Movement[] = [
   { id: 'back-squat', name: 'Back squat', cue: 'Sit down between your feet', sets: 3, plan: { kg: 60, reps: 8 }, bar: 20, restSeconds: 120, last: sets(57.5, 8, 8, 8),
-    cues: ['Whole foot stays flat', 'Knees follow your toes', 'Bar stays over the middle of your feet'], note: 'Safety bars at hole 9. Slower on the way down.' },
+    cues: ['Whole foot stays flat', 'Knees follow your toes', 'Bar over mid-foot'], note: 'Safety bars at hole 9. Slower on the way down.' },
   { id: 'bench-press', name: 'Bench press', cue: 'Bar down to your lower chest', sets: 3, plan: { kg: 42.5, reps: 8 }, bar: 20, restSeconds: 120, last: sets(42.5, 8, 8, 6),
-    cues: ['Shoulder blades back and down', 'Forearms upright under the bar', 'Elbows halfway out from your sides'], note: 'Hooks at hole 4.' },
+    cues: ['Shoulder blades back', 'Forearms upright', 'Elbows halfway out'], note: 'Hooks at hole 4.' },
   { id: 'push-up', name: 'Push-up', cue: 'Stay in one long line', sets: 3, plan: { kg: 0, reps: 10 }, bar: null, restSeconds: 90, last: sets(0, 10, 9, 8),
-    cues: ['Head, hips and heels move together', 'Elbows angle back', 'Hands under your shoulders'], note: '' },
+    cues: ['Hands stay flat', 'Elbows angle back', 'Hips level with heels'], note: '' },
 ];
 
 export type MoveLog = Readonly<{ done: readonly Entry[]; planned: number; draft: Entry; note: string }>;

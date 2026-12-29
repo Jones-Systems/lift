@@ -11,7 +11,7 @@ import { NumberLine } from './NumberLine';
 import { RestClock, RestLight } from './Rest';
 import { SetStrip } from './SetStrip';
 import { compared, entryText, isDone, KG_MAX, KG_STEP, LAST_DAY, lastFor, MORE_REST, MOVEMENTS, nextMove, nowLog, numbers, openAt, platesText, reducer, REPS_MAX, screenOf, setsText, setsWritten, shortText, spokenEntry, weightText, WORKOUT, zoneOf, type Action, type Movement, type MoveLog, type State } from './model';
-import { c, k, s, tabular } from './tokens';
+import { c, k, plainFocus, s, tabular } from './tokens';
 import { Action as Do, Button, T, useScaled } from './ui';
 
 type Act = (a: Action) => void;
@@ -90,7 +90,7 @@ function Above(p: AboveProps) {
   } else if (zone === 'ask' && state.ask !== null) {
     const set = state.ask, rest = l.planned - set, all = l.done.length === 0 && set === 0;
     const label = all ? `Skip ${m.name.toLowerCase()} today` : set === l.done.length ? `Stop after ${setsText(l.done.length)}` : rest === 1 ? `Leave out set ${set + 1}` : `Leave out sets ${set + 1} to ${l.planned}`;
-    body = <><T as="heading">{set === l.done.length ? `Set ${set + 1} is next` : `Set ${set + 1} is still to come`}</T><View style={s.actions}><Do label={label} onPress={() => act({ type: 'stop-before', set })} testID="wk4-stop" /><Do label="Keep it" onPress={() => act({ type: 'keep' })} testID="wk4-keep" /></View></>;
+    body = <><T as="heading">{set === l.done.length ? `Set ${set + 1} is next` : `Set ${set + 1} is still to come`}</T><View style={s.actions}><Do label={label} onPress={() => act({ type: 'stop-before', set })} testID="wk4-stop" /><Do label={set === l.done.length ? 'Keep going' : 'Keep it'} onPress={() => act({ type: 'keep' })} testID="wk4-keep" /></View></>;
   } else if (zone === 'undo' && state.undo) {
     body = <View style={[s.actions, s.between]}><T as="heading" style={s.shrink}>{state.undo.kind === 'removed' ? `Set ${state.undo.set + 1} removed` : `${setsText(l.planned)} today`}</T><Do label="Undo" onPress={() => act({ type: 'undo' })} testID="wk4-undo-zone" /></View>;
   } else if (zone === 'rest' && state.rest) {
@@ -109,8 +109,8 @@ function Note({ l, noting, act, tall }: { l: MoveLog; noting: boolean; act: Act;
   const type = useScaled('body');
   if (noting) return (
     <View style={s.noteEdit}>
-      <TextInput autoFocus value={l.note} onChangeText={(text) => act({ type: 'note', text })} onSubmitEditing={() => act({ type: 'noting', on: false })} maxLength={k.noteMax} allowFontScaling={false} returnKeyType="done"
-        accessibilityLabel="Your note for this movement" placeholder="Bar height, grip, how it felt" placeholderTextColor={c.soft} style={[type, s.input, s.flex]} testID="wk4-note-input" />
+      <TextInput autoFocus multiline submitBehavior="blurAndSubmit" value={l.note} onChangeText={(text) => act({ type: 'note', text })} onSubmitEditing={() => act({ type: 'noting', on: false })} maxLength={k.noteMax} allowFontScaling={false} returnKeyType="done"
+        accessibilityLabel="Your note for this movement" placeholder="Bar height, grip, how it felt" placeholderTextColor={c.soft} style={[type, s.input, s.flex, plainFocus]} testID="wk4-note-input" />
       <Do label="Done" onPress={() => act({ type: 'noting', on: false })} testID="wk4-note-done" />
     </View>
   );
@@ -137,7 +137,7 @@ function Lines({ state, act, reduceMotion, m, tall, roomy }: Part & { m: Movemen
   return (
     <View testID="wk4-lines">
       <View style={[s.gutter, s.lineHead]}><T as="labelStrong" style={s.keep}>{body ? 'Weight' : 'Weight in kg'}</T><T as="label" tone="soft" style={[tabular, s.shrink]} testID="wk4-plates">{state.handled ? platesText(m, kg) : 'Tap a number, or drag'}</T></View>
-      <NumberLine {...shared} name="Weight" value={kg} step={KG_STEP} min={0} max={KG_MAX} text={(v) => (body ? (v ? `+${v}` : 'Bodyweight') : String(v))} spoken={(v) => weightText(m, v)} word={body} last={last?.kg ?? null} onChange={(value) => act({ type: 'number', field: 'kg', value })} testID="wk4-kg" />
+      <NumberLine {...shared} weight name="Weight" value={kg} step={KG_STEP} min={0} max={KG_MAX} text={(v) => (body ? (v ? `+${v}` : 'Bodyweight') : String(v))} spoken={(v) => weightText(m, v)} word={body} last={last?.kg ?? null} onChange={(value) => act({ type: 'number', field: 'kg', value })} testID="wk4-kg" />
       <View style={tall ? s.gap14 : s.gap4} />
       <View style={[s.gutter, s.lineHead]}><T as="labelStrong">Reps</T><T as="label" tone="soft" style={tabular}>{`aim for ${m.plan.reps}`}</T></View>
       <NumberLine {...shared} name="Reps" value={reps} step={1} min={1} max={REPS_MAX} text={String} spoken={(v) => `${v} reps`} last={last?.reps ?? null} onChange={(value) => act({ type: 'number', field: 'reps', value })} testID="wk4-reps" />

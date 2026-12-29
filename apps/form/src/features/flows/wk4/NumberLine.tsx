@@ -13,13 +13,13 @@ import { T } from './ui';
 type Props = {
   /** What the line sets, for a screen reader. */ name: string; value: number; step: number; min: number; max: number; tall: boolean;
   text: (value: number) => string; spoken: (value: number) => string; /** The value written last time, marked under its number. */ last: number | null;
-  /** The middle can hold a word instead of a number. */ word?: boolean; reduceMotion: boolean; onChange: (value: number) => void; testID: string;
+  /** Weights are longer than counts. */ weight?: boolean; /** The middle can hold a word instead of a number. */ word?: boolean; reduceMotion: boolean; onChange: (value: number) => void; testID: string;
 };
 const easing = Easing.bezier(...motion.out);
 const KEYS: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
 
-export function NumberLine({ name, value, step, min, max, tall, text, spoken, last, word = false, reduceMotion, onChange, testID }: Props) {
-  const size = word ? { ...line[tall ? 'tall' : 'close'], ...line.word } : line[tall ? 'tall' : 'close'], { near, far } = size;
+export function NumberLine({ name, value, step, min, max, tall, text, spoken, last, weight = false, word = false, reduceMotion, onChange, testID }: Props) {
+  const size = { ...line[tall ? 'tall' : 'close'], ...(word ? line.word : weight ? line[tall ? 'weightTall' : 'weightClose'] : null) }, { near, far } = size;
   const indexOf = (v: number) => Math.round((v - min) / step), top = indexOf(max), at = indexOf(value);
   const pos = useRef(new Animated.Value(at)).current, live = useRef({ goal: at, sent: at, base: at, here: at, width: 0, downAt: 0, dragging: false, movedAt: 0 }).current;
   const props = useRef({ onChange, reduceMotion, top, near, far, step, min }); props.current = { onChange, reduceMotion, top, near, far, step, min };
@@ -57,18 +57,18 @@ export function NumberLine({ name, value, step, min, max, tall, text, spoken, la
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const keys = Platform.OS === 'web' ? { tabIndex: 0 as const, onKeyDown: (e: { key: string; preventDefault: () => void }) => { const by = KEYS[e.key]; if (by) { e.preventDefault(); nudge(by); } } } : {};
-  const from = Math.max(0, at - line.window), items = Array.from({ length: Math.min(top, at + line.window) - from + 1 }, (_, n) => from + n), small = size.beside / size.size;
+  const from = Math.max(0, at - line.window), items = Array.from({ length: Math.min(top, at + line.window) - from + 1 }, (_, n) => from + n);
   return (
-    <View testID={testID} {...pan.panHandlers} {...keys} onLayout={(e) => { live.width = e.nativeEvent.layout.width; }} style={[{ height: size.row + type.tag.line }, dragCss]}
+    <View testID={testID} {...pan.panHandlers} {...keys} onLayout={(e) => { live.width = e.nativeEvent.layout.width; }} style={[s.lineBox, { height: size.row + type.tag.line }, dragCss]}
       accessible accessibilityRole="adjustable" accessibilityLabel={name} accessibilityValue={{ min, max, now: value, text: spoken(value) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => nudge(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
       {items.map((i) => {
-        const v = min + i * step, range = [i - 2, i - 1, i, i + 1, i + 2];
+        const v = min + i * step, shown = text(v), fontSize = !word && shown.length >= line.long ? size.size * line.longShare : size.size, small = size.beside / fontSize, range = [i - 2, i - 1, i, i + 1, i + 2];
         const x = pos.interpolate({ inputRange: range, outputRange: [far, near, 0, -near, -far] }), scale = pos.interpolate({ inputRange: [i - 1, i, i + 1], outputRange: [small, 1, small], extrapolate: 'clamp' });
         const opacity = pos.interpolate({ inputRange: range, outputRange: [line.farFade, line.nearFade, 1, line.nearFade, line.farFade], extrapolate: 'clamp' });
         return (
           <Animated.View key={i} pointerEvents="none" style={[s.item, { height: size.row, transform: [{ translateX: x }] }]}>
-            <Animated.View style={{ opacity, transform: [{ scale }] }}><T as="clock" style={[tabular, s.center, { fontSize: size.size, lineHeight: size.row }]}>{text(v)}</T></Animated.View>
+            <Animated.View style={{ opacity, transform: [{ scale }] }}><T as="clock" style={[tabular, s.center, { fontSize, lineHeight: size.row }]}>{shown}</T></Animated.View>
             {last !== null && indexOf(last) === i ? <View style={s.tagSpot}><T as="tag" tone="green" numberOfLines={1}>last time</T></View> : null}
           </Animated.View>
         );
