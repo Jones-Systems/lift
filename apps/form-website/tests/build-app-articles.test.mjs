@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { collect, places, run } from './build-articles.mjs';
+import { collect, places, run } from '../scripts/build-app-articles.mjs';
 
 const names = (await readdir(places.from)).filter(name => name.endsWith('.json')).sort();
 const source = await Promise.all(names.map(async name => JSON.parse(await readFile(join(places.from, name), 'utf8'))));

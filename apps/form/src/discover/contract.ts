@@ -40,7 +40,7 @@ export type MovementItem = {
 
 export type ArticleSection = { heading: string; paragraphs: string[]; checklist?: string[] };
 export type ArticleSource = { title: string; publisher: string; url: string };
-/** Generated from the website's article files by scripts/build-articles.mjs. Never edited by hand. */
+/** Generated from the website's article files by apps/form-website/scripts/build-app-articles.mjs. Never edited by hand. */
 export type Article = {
   slug: string; title: string; summary: string; published: string; minutes: number;
   sections: ArticleSection[]; sources: ArticleSource[];

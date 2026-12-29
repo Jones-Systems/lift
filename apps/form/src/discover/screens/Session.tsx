@@ -54,7 +54,7 @@ export function Session({ id }: { id: string }) {
   const said = useChange();
   const [cue, setCue] = useState(0);
   const now = useNow(!ended);
-  const left = until === null ? 0 : Math.max(0, Math.ceil((until - now) / 1000));
+  const left = until === null ? 0 : Math.max(0, Math.round((until - now) / 1000));
   useEffect(() => { if (until !== null && now >= until) setUntil(null); }, [now, until]);
 
   const spot = Math.min(live.at, plan.moves.length - 1), current = plan.moves[spot];

@@ -158,9 +158,9 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
 
       <View style={m.block}>
         <Words as="title">What it works</Words>
-        <View style={[m.muscles, large && m.musclesLarge]}>
-          <View style={[m.muscleArt, large && m.muscleArtLarge, panel, low && { height: size.stepWide + size.tools }]}><Mover item={item} playing={false} turn={low ? undefined : best} warm={1} label={`${item.name}, with the working muscles marked`} /></View>
-          <View style={[m.muscleWords, large && m.muscleWordsLarge]}><Working item={item} />
+        <View style={large ? m.musclesLarge : m.muscles}>
+          <View style={[m.muscleArt, !large && m.fill, panel, low && { height: size.stepWide + size.tools }]}><Mover item={item} playing={false} turn={low ? undefined : best} warm={1} label={`${item.name}, with the working muscles marked`} /></View>
+          <View style={[m.muscleWords, !large && m.fill]}><Working item={item} />
             <TextLink label={`More for ${familyName[item.family].toLowerCase()}`} onPress={() => nav.go({ screen: 'library', family: item.family })} /></View>
         </View>
       </View>

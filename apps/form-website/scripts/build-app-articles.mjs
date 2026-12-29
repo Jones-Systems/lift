@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 // Copies the website's approved articles into the app, word for word.
 //
-// The website's files are the one source: apps/form-website/content/articles/*.json. Whether an
+// These files are the one source: content/articles/*.json. Whether an
 // article may be shown is decided by the website's own rule (approved, and unchanged since its
 // review), so the app can never show words the website would hold back.
 //
-// Usage: node scripts/build-articles.mjs [--check]
+// Usage: node scripts/build-app-articles.mjs [--check]
 // --check writes nothing and fails when the app's copy is out of date.
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { publicationStatus, readLocalJson, validateArticle } from '../../form-website/src/editorial.mjs';
+import { publicationStatus, readLocalJson, validateArticle } from '../src/editorial.mjs';
 
-const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const website = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const places = {
-  from: resolve(app, '../form-website/content/articles'),
-  to: join(app, 'src/discover/data/articles.generated.ts'),
+  from: join(website, 'content/articles'),
+  to: resolve(website, '../form/src/discover/data/articles.generated.ts'),
 };
 /** An unhurried reading pace. */
 const wordsAMinute = 180;
@@ -51,7 +51,7 @@ export async function collect(from = places.from) {
 
 export function render(ready) {
   const show = value => JSON.stringify(value, null, 2);
-  return `// Made by scripts/build-articles.mjs from the website's approved articles. Edit those, then run it again.
+  return `// Made by apps/form-website/scripts/build-app-articles.mjs from the website's approved articles. Edit those, then run it again.
 import type { Article } from '../contract';
 
 export const articles: Article[] = ${show(ready.map(r => r.article))};
@@ -67,7 +67,7 @@ export async function run({ check = false, from = places.from, to = places.to } 
   const wanted = render(ready);
   const current = await readFile(to, 'utf8').catch(error => { if (error.code === 'ENOENT') return ''; throw error; });
   if (check && current !== wanted) {
-    throw new Error('The app’s articles do not match the website’s. Run: node scripts/build-articles.mjs');
+    throw new Error('The app’s articles do not match the website’s. Run: node scripts/build-app-articles.mjs');
   }
   if (!check && current !== wanted) await writeFile(to, wanted);
   return { count: ready.length, held, changed: current !== wanted };
@@ -75,7 +75,7 @@ export async function run({ check = false, from = places.from, to = places.to } 
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.some(arg => arg !== '--check')) { console.error('Usage: node scripts/build-articles.mjs [--check]'); process.exit(2); }
+  if (args.some(arg => arg !== '--check')) { console.error('Usage: node scripts/build-app-articles.mjs [--check]'); process.exit(2); }
   run({ check: args.includes('--check') }).then(({ count, held, changed }) => {
     console.log(`${count} approved articles ${changed ? 'written for' : 'already match in'} the app.`);
     for (const { slug, reason } of held) console.log(`Held back: ${slug} (${reason})`);

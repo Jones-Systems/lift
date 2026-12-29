@@ -1,4 +1,4 @@
-// Made by scripts/build-articles.mjs from the website's approved articles. Edit those, then run it again.
+// Made by apps/form-website/scripts/build-app-articles.mjs from the website's approved articles. Edit those, then run it again.
 import type { Article } from '../contract';
 
 export const articles: Article[] = [

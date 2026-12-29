@@ -239,7 +239,7 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
       const p = [X(v) * m - SHOULDER[0], Y(v) - SHOULDER[1], Z(v) - SHOULDER[2]], t = p[0] * U[0] + p[1] * U[1] + p[2] * U[2];
       const q = p.map((c, k) => c - U[k] * t);
       return [q[0] * U[1] - q[1] * U[0], q[2]];
-    }, 0.12, sleeveEnd, wear.sleeve > 0.7 ? 0.055 : 0.01, 0.1, t => wear.sleeve > 0.7 ? 0.05 - 0.012 * ease(0.5, 0.95, t) : 0.0515), v => ease(0.12, 0.3, along[v]));
+    }, 0.12, sleeveEnd, wear.sleeve > 0.7 ? 0.055 : 0.01, 0.1, t => wear.sleeve > 0.7 ? 0.05 - 0.012 * ease(0.5, 0.95, t) : 0.0475), v => ease(0.12, 0.3, along[v]));
     // The leg runs from hip to ankle, a little outward and back.
     const mid = (y: number): [number, number] => y > 0.457 ? [0.1375 - 0.0515 * (y - 0.457) / 0.405, -0.02 + 0.038 * (y - 0.457) / 0.405] : [0.1743 - 0.0368 * (y - 0.076) / 0.381, -0.05 + 0.03 * (y - 0.076) / 0.381];
     const long = wear.hem < 0.3;

@@ -224,7 +224,6 @@
       "placement": "breadth",
       "reason": "Public app CJS contracts retain the transport compile seam and embedded transport suite once.",
       "files": [
-        "apps/form/scripts/build-articles.test.mjs",
         "apps/form/scripts/run-app-tests.test.cjs",
         "apps/form/src/account-lifecycle/__tests__/native-custody.test.cjs",
         "apps/form/src/activity/drafts/tests/activity.test.cjs",
@@ -372,6 +371,7 @@
         "apps/form-website/tests/application-ui.test.mjs",
         "apps/form-website/tests/body.test.mjs",
         "apps/form-website/tests/browser-session.test.mjs",
+        "apps/form-website/tests/build-app-articles.test.mjs",
         "apps/form-website/tests/build.test.mjs",
         "apps/form-website/tests/campaigns.test.mjs",
         "apps/form-website/tests/checkout-test-site.test.mjs",

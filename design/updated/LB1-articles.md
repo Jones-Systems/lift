@@ -14,9 +14,9 @@ of the exact text, so an article that changes after its review no longer counts 
 
 1. Someone writes or edits an article and it goes through the website's existing review steps.
 2. The website builds its own pages from the file, as it does now.
-3. `node scripts/build-articles.mjs`, run in `apps/form`, copies the approved articles into the app.
+3. `node scripts/build-app-articles.mjs`, run in `apps/form-website`, copies the approved articles into the app.
    It asks the website's own rule whether each one may be shown, so the two can never disagree.
-4. `node scripts/build-articles.mjs --check` fails when the app's copy no longer matches.
+4. `node scripts/build-app-articles.mjs --check` fails when the app's copy no longer matches.
 
 ## What stays separate
 
