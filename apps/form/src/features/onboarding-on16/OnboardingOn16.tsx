@@ -170,7 +170,7 @@ function Header() {
         <Txt role="smallStrong" cap soft align="center" numberOfLines={1} style={s.fill}>{SCREENS[index].part}</Txt>
         <LookButton />
       </View>
-      <View style={[s.progress, { backgroundColor: tone.faint, height: look === 'easy' ? 4 : 3 }]} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${index} of ${SCREENS.length - 1}`} accessibilityValue={{ min: 0, max: SCREENS.length - 1, now: index }}>
+      <View style={[s.progress, { backgroundColor: tone.faint, height: look === 'easy' ? 4 : 3 }]} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${index} of ${SCREENS.length - 1}`} aria-valuemin={0} aria-valuemax={SCREENS.length - 1} aria-valuenow={index}>
         <Reanimated.View style={[s.progressRun, { backgroundColor: tone.mark }, run]}><View style={[s.progressMark, { backgroundColor: tone.mark }]} /></Reanimated.View>
       </View>
     </View>
@@ -181,7 +181,7 @@ const LOOKS: readonly { id: LookId; title: string }[] = [{ id: 'standard', title
 function LookButton() {
   const { answers, update } = useFlow(), { tone } = useEnv(), easy = answers.look === 'easy';
   return (
-    <Pressable testID="on16-look" accessibilityRole="switch" accessibilityState={{ checked: easy }} accessibilityLabel="Easier to see: larger letters and stronger contrast" onPress={() => update({ look: easy ? 'standard' : 'easy' })}
+    <Pressable testID="on16-look" accessibilityRole="switch" aria-checked={easy} accessibilityLabel="Easier to see: larger letters and stronger contrast" onPress={() => update({ look: easy ? 'standard' : 'easy' })}
       style={({ pressed }) => [s.look, { backgroundColor: easy || pressed ? tone.liftOn : tone.lift }]}><Text allowFontScaling={false} style={{ fontFamily: face.strong, fontSize: dim.shell.inline.fontSize, lineHeight: dim.shell.inline.lineHeight, color: tone.ink }}>Aa</Text></Pressable>
   );
 }

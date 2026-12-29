@@ -23,7 +23,7 @@ export function Track({ labels, value, onChange, testID, label }: { labels: read
       <View style={[s.base, { left: step / 2, right: step / 2, backgroundColor: tone.line }]} /><Reanimated.View style={[s.run, { left: step / 2, backgroundColor: tone.mark }, run]} />
       <Reanimated.View pointerEvents="none" style={[s.mark, { backgroundColor: tone.mark }, mark]}><View style={[s.pip, { backgroundColor: tone.room }]} /></Reanimated.View>
       <View style={s.places}>{labels.map((name, i) => (
-        <Pressable key={name} testID={`${testID}-${i}`} accessibilityRole="radio" accessibilityState={{ checked: i === value }} accessibilityLabel={name} onPress={() => onChange(i)} style={s.place}>
+        <Pressable key={name} testID={`${testID}-${i}`} accessibilityRole="radio" aria-checked={i === value} accessibilityLabel={name} onPress={() => onChange(i)} style={s.place}>
           {big ? <View style={[s.dot, { backgroundColor: i === value ? 'transparent' : tone.mark }]} /> : <Txt role={i === value ? 'smallStrong' : 'small'} soft={i !== value} align="center">{name}</Txt>}
         </Pressable>
       ))}</View>

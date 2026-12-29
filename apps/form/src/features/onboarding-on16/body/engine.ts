@@ -7,8 +7,9 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { STRIDE } from '../../shared/figure3d/track';
 import { readFigure, type Figure, type FigureHeader } from './asset';
 import type { PersonProps } from './contract';
+import { loaded } from './load';
 import { ADULTS, ROOMS, type AdultId } from './looks';
-import { boundsOf, loaded, moveOf, placeAt, Rig, secondsOf, timeOf, writeRow, type Move } from './moves';
+import { boundsOf, moveOf, placeAt, Rig, secondsOf, timeOf, writeRow, type Move } from './moves';
 import { PersonRenderer, type Bounds } from './renderer';
 import { narrowAnatomy } from './surface';
 

@@ -98,7 +98,7 @@ function SetTabs({ session, send }: { session: Session; send: (c: Change) => voi
 
 function Controls({ only, part, index, row, send, small, onBack, onNext, onTime, held }: { /** One half of the controls, where the other half stands elsewhere. */ only?: 'numbers' | 'actions'; held: boolean; part: Part; index: number; row: SetRow; send: (c: Change) => void; small: boolean; onBack: (() => void) | null; onNext: () => void; onTime: () => void }) {
   const { answers } = useFlow(), { tone } = useEnv(), { move } = part, unit = answers.unit, timed = row.plan.unit === 'sec', rule = weightRule(move, answers), hands = rule === 'open', by = timed && row.amount >= 20 ? 5 : 1, load = heldText(row.load, move, unit), [number, ...rest] = load.split(' '), log = `Log set ${index + 1}`;
-  const main = row.done ? <Button fill label="Go on" onPress={onNext} testID="on16-set-next" /> : timed && !held ? <Button fill icon="play" label="Start the timer" onPress={onTime} testID="on16-timer-start" /> : <Button fill label={log} onPress={() => send({ type: 'log' })} testID="on16-log" />;
+  const main = row.done ? <Button fill label="Go on" onPress={onNext} testID="on16-set-next" /> : timed && !held ? <Button fill icon={only ? undefined : 'play'} label={only ? 'Start' : 'Start the timer'} a11y="Start the timer" onPress={onTime} testID="on16-timer-start" /> : <Button fill label={log} onPress={() => send({ type: 'log' })} testID="on16-log" />;
   return (
     <View style={{ gap: small ? gap.s8 : gap.s12 }}>
       {only === 'actions' ? null : <View style={{ gap: small ? 0 : gap.s4 }}>
@@ -111,7 +111,7 @@ function Controls({ only, part, index, row, send, small, onBack, onNext, onTime,
         {onBack ? <Pressable testID="on16-step-back" accessibilityRole="button" accessibilityLabel="Back one step" onPress={onBack} style={({ pressed }) => [s.back, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="arrow-left" size={24} color={tone.ink} /></Pressable> : null}
         {main}
       </View>}
-      {timed && !row.done && only !== 'numbers' ? held ? <Button kind="plain" label="Time it again" onPress={onTime} testID="on16-timer-start" style={s.under} /> : <Button kind="plain" label={`${log} without it`} onPress={() => send({ type: 'log' })} testID="on16-log" style={s.under} /> : null}
+      {timed && !row.done && only !== 'actions' ? held ? <Button kind="plain" label="Time it again" onPress={onTime} testID="on16-timer-start" style={s.under} /> : <Button kind="plain" label={`${log} without it`} onPress={() => send({ type: 'log' })} testID="on16-log" style={s.under} /> : null}
     </View>
   );
 }
@@ -160,6 +160,6 @@ const s = StyleSheet.create({
   how: { gap: dim.workoutSet.how.gap, paddingTop: gap.s4, minHeight: size.target }, howHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, howPerson: { height: dim.workoutSet.howPerson.height, marginHorizontal: -size.gutter }, cue: { flexDirection: 'row', gap: gap.s16, alignItems: 'baseline' }, cueNumber: { minWidth: dim.workoutSet.cueNumber.minWidth },
   note: { position: 'absolute', left: 0, right: 0, bottom: gap.s4, alignItems: 'center' }, noteLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, borderRadius: size.round, paddingLeft: gap.s16, paddingRight: gap.s4, maxWidth: '100%' }, notePlain: { justifyContent: 'space-between', paddingLeft: 0, paddingRight: 0, marginVertical: -gap.s8 }, hint: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', left: -size.gutter, right: -size.gutter, top: 0, bottom: 0 },
   tabsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }, tabs: { flexDirection: 'row', gap: gap.s24 }, tab: { flexDirection: 'row', alignItems: 'center', gap: dim.workoutSet.tab.gap, minHeight: size.target, minWidth: size.target }, tabLine: { position: 'absolute', left: 0, bottom: dim.workoutSet.tabLine.bottom, height: dim.workoutSet.tabLine.height, borderRadius: dim.workoutSet.tabLine.borderRadius },
-  noWeight: { paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12 }, back: { width: size.button, minHeight: size.button, borderRadius: size.button / 2, alignItems: 'center', justifyContent: 'center' }, under: { marginTop: -gap.s4 },
+  noWeight: { paddingVertical: gap.s8 }, actions: { flexDirection: 'row', gap: gap.s12 }, back: { width: size.button, height: size.button, alignSelf: 'center', borderRadius: size.button / 2, alignItems: 'center', justifyContent: 'center' }, under: { marginTop: -gap.s4 },
   timer: { gap: 0 }, timeLine: { height: dim.workoutSet.timeLine.height, borderRadius: dim.workoutSet.timeLine.borderRadius, marginHorizontal: -size.gutter }, timeRun: { height: dim.workoutSet.timeRun.height, borderRadius: dim.workoutSet.timeRun.borderRadius, marginTop: dim.workoutSet.timeRun.marginTop }, timeMark: { position: 'absolute', right: dim.workoutSet.timeMark.right, top: dim.workoutSet.timeMark.top, width: dim.workoutSet.timeMark.width, height: dim.workoutSet.timeMark.height, borderRadius: dim.workoutSet.timeMark.borderRadius },
 });

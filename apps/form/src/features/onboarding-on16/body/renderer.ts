@@ -116,8 +116,8 @@ void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); int k=int(vMat.x+.5
   if(k==0){ float g=noise(vec2(vRest.x*90.+vRest.z*90.,vRest.y*7.))*.6+noise(vec2(vRest.x*260.+vRest.z*260.,vRest.y*16.))*.4; base*=.9+.18*g; }
   if(k==1||k==7||k==9) base*=.95+.09*noise(vRest.xz*700.+vRest.y*500.);
   if(k==2) base*=.965+.05*noise(vRest.xz*60.)+.02*noise(vRest.zx*400.);
-  float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:k==6?.42:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
-  c+=(k==2?.1:k==0?.05:k==4||k==5?.12:k==6?.04:k==8?.05:.0)*pow(max(dot(N,H),0.),k==8?14.:k>=4?30.:50.)*sh; if(k==6) c=mix(c,base*(.35+.65*sh)*vMat.y,.62); float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); a*=smoothstep(uRun.y,uRun.x,vRest.z); col=vec4(shown(c)*a,a); }`;
+  float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:k==6?.34:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
+  c+=(k==2?.1:k==0?.05:k==4||k==5?.12:k==6?.04:k==8?.05:.0)*pow(max(dot(N,H),0.),k==8?14.:k>=4?30.:50.)*sh; if(k==6) c=mix(c,base*(.4+.6*sh)*(.4+.6*vMat.y),.74); float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); a*=smoothstep(uRun.y,uRun.x,vRest.z); col=vec4(shown(c)*a,a); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow, vClip; void main(){ vec3 p=vec3(aPos.x*3.5+uC.x,0.,aPos.z*3.5+uC.z); vP=p.xz; vShadow=uSVP*vec4(p,1.); vClip=uVP*vec4(p,1.); gl_Position=vClip; }`;
 /** What is left on the floor of a person: a soft shadow, and a closer, darker one where something touches it. */
@@ -262,7 +262,8 @@ export class PersonRenderer {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.scissor(0, 0, SHADOW, SHADOW); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
     const cast = this.program('depth', VS, FS_FLAT); gl.useProgram(cast.p); gl.uniform1f(cast.u('uBreath'), 0); gl.uniform3f(cast.u('uEye'), c[0] + L[0] * 40, c[1] + L[1] * 40, c[2] + L[2] * 40); this.draw(cast, body, svp, svp);
-    if (s.furniture || s.bells.length) { const p = this.program('prop-depth', VS_PROP, FS_FLAT); gl.useProgram(p.p); this.props(p, s, svp, svp); }
+    // A wall takes shade but gives none: only a part of it is shown, and the edge of its shade would tell.
+    const solid = s.furniture?.startsWith('wall') ? { ...s, furniture: null } : s; if (solid.furniture || s.bells.length) { const p = this.program('prop-depth', VS_PROP, FS_FLAT); gl.useProgram(p.p); this.props(p, solid, svp, svp); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
     return svp;
   }

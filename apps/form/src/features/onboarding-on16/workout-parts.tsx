@@ -60,7 +60,7 @@ export function Rail({ session, onGo }: { session: Session; onGo: (to: Spot) => 
   return (
     <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.railScroll} contentContainerStyle={s.rail} testID="on16-rail">
       {session.parts.map((p, i) => (
-        <Pressable key={p.key} testID={`on16-rail-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === here }} onPress={() => { const open = p.sets.findIndex((x) => !x.done); onGo({ part: i, set: open < 0 ? p.sets.length - 1 : open }); }}
+        <Pressable key={p.key} testID={`on16-rail-${i}`} accessibilityRole="button" aria-selected={i === here} onPress={() => { const open = p.sets.findIndex((x) => !x.done); onGo({ part: i, set: open < 0 ? p.sets.length - 1 : open }); }}
           accessibilityLabel={`${p.move.name}, ${p.skipped ? 'left out' : `${doneIn(p)} of ${p.sets.length} sets done`}${i === here ? ', open now' : ''}`} style={[s.railPart, { width: each }, dense && s.railDense]}>
           <View style={dense && s.knobDense}><Knob part={p} here={i === here} /></View>
           {p.sets.map((x, j) => <Step key={j} done={x.done} next={session.at.part === i && session.at.set === j} out={p.skipped} dense={dense} />)}
@@ -109,7 +109,7 @@ export function StepButton({ icon, label, onStep, disabled, testID, small }: { i
   const stop = () => { if (again.current) clearInterval(again.current); again.current = null; }; useEffect(() => stop, []);
   const wide = small ? 50 : 56;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onStep} delayLongPress={380} onLongPress={() => { stop(); again.current = setInterval(() => latest.current(), 110); }} onPressOut={stop}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} aria-disabled={!!disabled} disabled={disabled} onPress={onStep} delayLongPress={380} onLongPress={() => { stop(); again.current = setInterval(() => latest.current(), 110); }} onPressOut={stop}
       style={({ pressed }) => [s.stepButton, { width: wide, height: wide, borderRadius: wide / 2, backgroundColor: pressed ? tone.liftOn : tone.lift, opacity: disabled ? 0.35 : 1 }]}><Icon name={icon} size={24} color={tone.ink} /></Pressable>
   );
 }

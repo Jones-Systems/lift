@@ -80,7 +80,7 @@ function MoveRow({ move, open, onOpen, onSwap, onAmount, undo }: { move: Move; o
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
   return (
     <View ref={row} style={[s.move, { backgroundColor: open ? tone.lift : 'transparent' }, open && s.moveOpen]}>
-      <Pressable testID={`on16-move-${move.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${moveText(move, answers.unit)}. ${move.from}.`} onPress={() => { onOpen(); if (!open) bringUp(row.current); }} style={s.moveHead}>
+      <Pressable testID={`on16-move-${move.id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${move.name}. ${moveText(move, answers.unit)}. ${move.from}.`} onPress={() => { onOpen(); if (!open) bringUp(row.current); }} style={s.moveHead}>
         <View style={s.fill}><Txt role="heading">{move.name}</Txt><Txt role="small">{moveText(move, answers.unit)}</Txt><Txt role="small" soft>{gentle ? move.why : `${move.from}.`}</Txt></View>
         <Reanimated.View style={arrow}><Icon name="chevron-down" size={24} color={tone.soft} /></Reanimated.View>
       </Pressable>
@@ -123,7 +123,7 @@ export function Keep() {
 }
 function Check({ on, onPress, text, testID }: { on: boolean; onPress: () => void; text: string; testID: string }) {
   const { tone } = useEnv();
-  return <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={text} onPress={onPress} style={s.check}><View style={[s.checkBox, { borderColor: on ? tone.action : tone.line, backgroundColor: on ? tone.action : tone.room }]}>{on ? <Icon name="check" size={20} color={tone.onAction} /> : null}</View><Txt role="small" style={s.fill}>{text}</Txt></Pressable>;
+  return <Pressable testID={testID} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={text} onPress={onPress} style={s.check}><View style={[s.checkBox, { borderColor: on ? tone.action : tone.line, backgroundColor: on ? tone.action : tone.room }]}>{on ? <Icon name="check" size={20} color={tone.onAction} /> : null}</View><Txt role="small" style={s.fill}>{text}</Txt></Pressable>;
 }
 
 /* ---------------- the first workout ---------------- */

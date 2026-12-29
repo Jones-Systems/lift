@@ -243,8 +243,6 @@ function stand(rig: Rig, sway: Sway, held: boolean, on: Support): Posed {
 }
 
 const deg = Math.PI / 180;
-/** Movements that are shown with dumbbells unless the page says otherwise. */
-export const loaded = (id: PersonMove, load?: boolean): boolean => load ?? (id === 'row' || id === 'carry' || id === 'curl');
 /** A movement as it looks here: its version, and what the answers say is in the room. */
 export function moveOf(id: PersonMove, easier: boolean, load: boolean, scene: Scene = {}): Move {
   const on: Support = scene.support ?? 'counter', low = !!scene.low, chair: SeatId = scene.seat ?? 'chair', seat: SeatId = !easier ? chair : chair === 'chair' ? 'chairArms' : chair === 'cushion' ? 'cushionArms' : chair;

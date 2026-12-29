@@ -69,7 +69,7 @@ function SetLine({ part, order, tight }: { part: Part; order: number; tight: boo
   const run = useAnimatedStyle(() => ({ width: `${Math.max(0, k.value) * last * 100}%` }));
   return (
     <View accessible accessibilityLabel={`${part.move.name}, ${done} of ${n} sets. ${detail}`} style={{ gap: tight ? 0 : dim.workoutEnd.inline.gap }}>
-      <View style={[s.lineHead, big && s.lineHeadBig]}><Txt role={tight ? 'smallStrong' : 'strong'} numberOfLines={big ? undefined : 1} style={big ? null : s.fill}>{part.move.name}</Txt><Txt role="small" soft>{detail}</Txt></View>
+      <View style={[s.lineHead, big && s.lineHeadBig]}><Txt role={tight ? 'smallStrong' : 'strong'} style={big ? null : s.fill}>{part.move.name}</Txt><Txt role="small" soft>{detail}</Txt></View>
       <View style={s.line}>
         <View style={[s.lineBase, { backgroundColor: tone.line }]} /><Reanimated.View style={[s.lineRun, { backgroundColor: tone.mark }, run]} />
         {part.sets.map((r, i) => <View key={i} pointerEvents="none" style={[s.markRoom, { left: `${((i + 1) / n) * 100}%` }]}>{r.done ? <Mark k={k} at={(i + 1) / n / last} color={tone.mark} /> : <View style={[s.markBase, { backgroundColor: tone.line }]} />}</View>)}

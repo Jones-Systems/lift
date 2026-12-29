@@ -77,7 +77,7 @@ export function Button({ label, onPress, kind = 'main', icon, disabled, note, te
   const { tone } = useEnv(), main = kind === 'main';
   const fg = disabled ? tone.soft : main ? tone.onAction : kind === 'plain' ? (tone.dark ? tone.ink : tone.action) : tone.ink;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={a11y ?? (disabled && note ? `${label}. ${note}` : label)} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={a11y ?? (disabled && note ? `${label}. ${note}` : label)} aria-disabled={!!disabled} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.button, kind === 'plain' && s.plain, fill && s.fill, { backgroundColor: disabled ? tone.lift : main ? (pressed ? tone.actionDown : tone.action) : kind === 'soft' ? (pressed ? tone.liftOn : tone.lift) : pressed ? tone.lift : 'transparent' }, style]}>
       {icon ? <Icon name={icon} size={20} color={fg} /> : null}
       <Txt role={kind === 'plain' ? 'smallStrong' : 'button'} color={fg} align="center" style={s.shrink}>{label}</Txt>
@@ -123,7 +123,7 @@ export function Stops<T extends string>({ options, value, onChange, label, testI
         const on = o.id === value;
         return (
           <View key={o.id} onLayout={(e: LayoutChangeEvent) => { const top = e.nativeEvent.layout.y + 13; setRows((r) => (r[o.id] === top ? r : { ...r, [o.id]: top })); }}>
-            <Pressable testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
+            <Pressable testID={`${testID}-${o.id}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
               style={({ pressed }) => [s.stop, { backgroundColor: pressed ? tone.lift : 'transparent' }]}>
               <View style={[s.dot, { borderColor: on ? 'transparent' : tone.line, backgroundColor: tone.room, borderWidth: thick }]} />
               <Txt role={on ? 'heading' : 'body'} style={s.fill}>{o.title}</Txt>
@@ -146,7 +146,7 @@ export function Chip({ title, on, onPress, testID, single, grow, a11y }: { title
   useEffect(() => { full.value = calm ? (on ? 1 : 0) : withTiming(on ? 1 : 0, { duration: 260, easing: Easing.out(Easing.cubic) }); }, [on, calm, full]);
   const fill = useAnimatedStyle(() => ({ opacity: full.value, transform: [{ scaleX: 0.86 + full.value * 0.14 }] }));
   return (
-    <Pressable testID={testID} accessibilityRole={single ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} accessibilityLabel={a11y ?? title} onPress={onPress}
+    <Pressable testID={testID} accessibilityRole={single ? 'radio' : 'checkbox'} aria-checked={on} accessibilityLabel={a11y ?? title} onPress={onPress}
       style={[s.chip, grow && s.chipGrow, { backgroundColor: tone.lift, borderColor: look === 'easy' ? tone.line : 'transparent' }]}>
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.chipFill, { backgroundColor: tone.action }, fill]} />
       <Txt role="smallStrong" align="center" color={on ? tone.onAction : tone.ink}>{title}</Txt>
@@ -253,7 +253,7 @@ export function Tabs({ options, value, onChange, testID, label }: { options: rea
   const mark = useAnimatedStyle(() => ({ width: Math.max(0, wide.value), transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={[s.tabs, wrap && { flexWrap: 'wrap', columnGap: gap.s24, justifyContent: 'flex-start' }]}>
-      {options.map((o) => <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}
+      {options.map((o) => <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="tab" aria-selected={o.id === value} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}
         onLayout={(e) => { const l = e.nativeEvent.layout; setSpots((old) => ({ ...old, [o.id]: [l.x, l.width, l.y + l.height - 5] })); }}><Txt role={o.id === value ? 'smallStrong' : 'small'} soft={o.id !== value}>{o.title}</Txt></Pressable>)}
       <Reanimated.View pointerEvents="none" style={[s.tabMark, { backgroundColor: tone.mark }, mark]} />
     </View>
@@ -270,7 +270,7 @@ export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; on
   if (!sheet) return null;
   return (
     <EnvContext.Provider value={light}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[StyleSheet.absoluteFill, s.sheetRoom]} accessibilityViewIsModal testID={sheet.testID ?? 'on16-sheet'}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[StyleSheet.absoluteFill, s.sheetRoom]} role="dialog" aria-modal accessibilityViewIsModal testID={sheet.testID ?? 'on16-sheet'}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: dim.ui.inline.backgroundColor }]} />
         <Reanimated.View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: light.tone.sheet, paddingBottom: insets.bottom + gap.s16 }, rise]}>
           <View style={s.sheetHead}><Txt role="heading" accessibilityRole="header" style={s.fill}>{sheet.title}</Txt><IconButton icon="x" label="Close" onPress={onClose} testID="on16-sheet-close" /></View>
