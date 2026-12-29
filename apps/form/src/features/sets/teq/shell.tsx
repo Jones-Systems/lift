@@ -1,13 +1,13 @@
 // Parts of the app around the feature: the workout screen with controls that never move, the tabs a version does not
 // change, and one way to say what a place has.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import {
-  dayDate, dayLong, dose, doseLoad, fit, FLOOR, gain, GYM, KIND_WORD, LEFT, load, MOVES, pairsText, placeOn, plannedText, RACK, THING_IDS, THINGS, tally, TODAY, weekTruth, workoutsIn,
+  date, dayDate, dayLong, dose, doseLoad, fit, FLOOR, gain, GYM, KIND_WORD, LEFT, load, MOVES, pairsText, placeOn, plannedText, RACK, THING_IDS, THINGS, tally, TODAY, weekTruth, workoutsIn,
   type Fit, type Kit, type Place, type Stay, type Thing,
 } from './data';
-import { Back, Btn, Choice, Field, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLarge, useLook, useScreen, Wrap, type TabId } from './look';
+import { Back, Btn, Choice, Field, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLarge, useLook, useScreen, useTell, Wrap, type TabId } from './look';
 
 /* ---------------- the workout ---------------- */
 
@@ -123,8 +123,10 @@ export function PairPicker({ kit, onChange, deep }: { kit: Kit; onChange: (kit: 
 
 /* ---------------- the tabs a version leaves as they are ---------------- */
 
-export function OtherTab({ tab, go, stay = null, places, day = TODAY, link, onLink, say }: { tab: TabId; go: (tab: TabId) => void; stay?: Stay | null; places: readonly Place[]; day?: number; /** How this version's feature is called, and the way to it. */ link: string; onLink: () => void; say: string }) {
-  const look = useLook(), [open, setOpen] = useState<number | null>(null), [text, setText] = useState(''), [talk, setTalk] = useState<readonly { mine: boolean; text: string }[]>([]);
+export type Work = { name: string; minutes: number; fits: readonly Fit[]; kit: Kit; at: string; away?: boolean };
+export function OtherTab({ tab, go, stay = null, places, day = TODAY, link, onLink, say, work }: { tab: TabId; /** Today's workout as this version has it now. Without it, the plan and the place decide. */ work?: Work; go: (tab: TabId) => void; stay?: Stay | null; places: readonly Place[]; day?: number; /** How this version's feature is called, and the way to it. */ link: string; onLink: () => void; say: string }) {
+  const look = useLook(), [open, setOpen] = useState<number | null>(null), [text, setText] = useState(''), [talk, setTalk] = useState<readonly { mine: boolean; text: string }[]>([]), [running, setRunning] = useState(false), tell = useTell();
+  useEffect(() => { setRunning(false); }, [tab]);
   const at = (id: string) => places.find((place) => place.id === id) ?? GYM, tabs = <Tabs at={tab} onGo={go} />;
   const LinkRow = <Tap label={link} onPress={onLink} style={[css.link, { backgroundColor: look.tint, borderRadius: look.round }]}><View style={css.line}><T v="strong" style={css.fill}>{link}</T><Icon name="chevron-right" size={20} color={look.accent} /></View></Tap>;
   if (tab === 'plan') {
@@ -141,9 +143,19 @@ export function OtherTab({ tab, go, stay = null, places, day = TODAY, link, onLi
       </Page>
     );
   }
-  if (tab === 'you') {
+  if (tab === 'workout') {
+    const next = workoutsIn(day, day + 6)[0], place = at(placeOn(next.day, stay)), here: Work = work ?? { name: next.workout.name, minutes: next.workout.minutes, fits: fit(next.workout, place.kit), kit: place.kit, at: place.at, away: place.id !== 'home' && place.id !== 'gym' };
+    if (running) return <Run name={here.name} fits={here.fits} kit={here.kit} where={here.at} away={here.away} onClose={() => setRunning(false)} onScreen={tell} closeLabel="Workout" />;
     return (
-      <Page id="you" tabs={tabs}><Gap h={10} /><T v="display" header>You</T><Gap h={14} />{LinkRow}<Gap h={20} />
+      <Page id="workout" tabs={tabs} dock={<Btn label="Start" onPress={() => setRunning(true)} testID="tab-start" />}><Gap h={10} />
+        <T c={look.soft}>{`${dayLong(next.day)} ${date(next.day)} January`}</T><Gap h={4} /><T v="display" header>{here.name}</T><Gap h={6} /><T c={look.soft}>{`${here.minutes} minutes, ${here.at}`}</T><Gap h={14} />
+        <MoveList fits={here.fits} /><Gap h={14} />{LinkRow}
+      </Page>
+    );
+  }
+  if (tab === 'progress') {
+    return (
+      <Page id="progress" tabs={tabs}><Gap h={10} /><T v="display" header>Progress</T><Gap h={14} />{LinkRow}<Gap h={20} />
         <T v="title">Weights you use at home</T><Gap h={6} />
         {LEFT.map((one) => <View key={one.move} style={css.line}><T style={css.fill}>{MOVES[one.move].name}</T><T c={look.soft}>{`${dose({ sets: 3, reps: one.reps, move: MOVES[one.move] })}, ${one.lb} lb`}</T></View>)}
         <Gap h={12} /><T v="small" c={look.soft}>Only you can see this. Sets done away are kept apart and don’t change these.</T>
@@ -155,7 +167,7 @@ export function OtherTab({ tab, go, stay = null, places, day = TODAY, link, onLi
     setTalk([...talk, { mine: true, text: mine }, { mine: false, text: reply }]); setText('');
   };
   return (
-    <Page id="coach" tabs={tabs} dock={<><Wrap>{['I’m somewhere else next week', 'Is a lighter week okay?'].map((one) => <Choice key={one} role="radio" on={false} label={one} onPress={() => answer(one)} />)}</Wrap><Gap h={4} /><View style={css.line}><View style={css.fill}><Field label="Write to Coach" placeholder="Write to Coach" value={text} onChange={setText} onDone={() => text.trim() && answer(text.trim())} /></View><Tap label="Send" off={!text.trim()} onPress={() => answer(text.trim())} style={[css.send, { backgroundColor: look.accent }]}><Icon name="send" size={20} color={look.onAccent} /></Tap></View></>}>
+    <Page id="coach" tabs={tabs} end={talk.length || undefined} dock={<><Wrap>{['I’m somewhere else next week', 'Is a lighter week okay?'].map((one) => <Choice key={one} role="radio" on={false} label={one} onPress={() => answer(one)} />)}</Wrap><Gap h={4} /><View style={css.line}><View style={css.fill}><Field label="Write to Coach" placeholder="Write to Coach" value={text} onChange={setText} onDone={() => text.trim() && answer(text.trim())} /></View><Tap label="Send" off={!text.trim()} onPress={() => answer(text.trim())} style={[css.send, { backgroundColor: look.accent }]}><Icon name="send" size={20} color={look.onAccent} /></Tap></View></>}>
       <Gap h={10} /><T v="display" header>Coach</T><Gap h={14} /><T>What you have and where you are change the plan. Ask, or tell me.</T><Gap />
       {talk.map((one, i) => <Reveal key={i} style={[css.talk, one.mine ? { alignSelf: 'flex-end', backgroundColor: look.tint, borderRadius: look.round, paddingHorizontal: 16, paddingVertical: 10 } : null]}><T>{one.text}</T></Reveal>)}
       {talk.length ? LinkRow : null}

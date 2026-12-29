@@ -34,7 +34,7 @@ export function V9({ state, onScreen }: VersionProps) {
   useScreen(`${s.step}-${tab}`, onScreen);
   const seen: Kit = { has: { ...(s.said.dumbbells ? { dumbbells: s.said.dumbbells === 'yes' && s.top !== null } : {}), ...(s.said.bench ? { bench: s.said.bench === 'yes' } : {}), ...(s.said.machine ? { cable: s.said.machine === 'yes' } : {}) }, pairs: s.said.dumbbells === 'yes' && s.top ? RACK.filter((lb) => lb <= s.top!) : [] };
   const kit = s.step === 'read' ? seen : s.kit, fits = fit(LEGS, kit), count = tally(fits), settled = GUESSES.filter((one) => s.said[one.id] !== null).length, go = (next: TabId) => { setTab(next); if (next === 'today') set({ step: 'today' }); };
-  if (tab !== 'today') return <OtherTab tab={tab} go={go} day={8} places={[HOME, GYM]} link="Show me a new place" onLink={() => { setTab('today'); set({ step: 'camera' }); }} say="When you get there, take one picture of the room. I’ll say what I think I see, and you tell me what’s right." />;
+  if (tab !== 'today') return <OtherTab tab={tab} go={go} day={8} work={{ name: LEGS.name, minutes: LEGS.minutes, fits, kit, at: Object.keys(kit.has).length ? 'with what you confirmed' : 'on a floor and a wall, until you show the room', away: true }} places={[HOME, GYM]} link="Show me a new place" onLink={() => { setTab('today'); set({ step: 'camera' }); }} say="When you get there, take one picture of the room. I’ll say what I think I see, and you tell me what’s right." />;
   if (s.step === 'run') return <Run name={LEGS.name} fits={fits} kit={kit} where={s.saved?.toLowerCase() ?? 'new place'} away onClose={() => set({ step: 'today', back: s.saved !== null })} onScreen={onScreen} />;
 
   if (s.step === 'today') {

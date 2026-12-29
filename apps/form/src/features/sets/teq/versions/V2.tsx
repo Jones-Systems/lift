@@ -67,8 +67,8 @@ export function V2({ state, onScreen }: VersionProps) {
               );
             })}</View>
             <View style={css.row}>{runs.map((one) => (
-              <Tap key={`${one.id}-${one.from}`} label={`${place(one.id).name}, change what’s there`} onPress={() => set({ edit: one.id })} style={[css.run, { flex: one.n }]}>
-                <View style={[css.band, { backgroundColor: one.id === 'home' ? 'transparent' : one.id === 'gym' ? look.tint : look.tintDeep }]}><T v="small" lines={1} c={one.id === 'home' ? look.soft : look.ink} center={one.n === 1}>{one.n > 1 ? place(one.id).name : one.id === 'home' ? '' : large ? place(one.id).name.slice(0, 1) : place(one.id).name}</T></View>
+              <Tap key={`${one.id}-${one.from}`} label={`${place(one.id).name}, change what’s there`} onPress={() => set({ edit: one.id })} style={[css.run, { flex: one.n }, one.n === 1 && css.one]}>
+                <View style={[css.band, one.n === 1 && css.short, { backgroundColor: one.id === 'home' ? 'transparent' : one.id === 'gym' ? look.tint : look.tintDeep }]}><T v="small" lines={1} c={one.id === 'home' ? look.soft : look.ink} center={one.n === 1}>{one.n > 1 ? place(one.id).name : one.id === 'home' ? '' : large ? place(one.id).name.slice(0, 1) : place(one.id).name}</T></View>
               </Tap>
             ))}</View>
           </View>
@@ -100,5 +100,5 @@ export function V2({ state, onScreen }: VersionProps) {
 }
 const css = StyleSheet.create({
   week: { marginBottom: 6 }, row: { flexDirection: 'row' }, day: { flex: 1, minHeight: 62, alignItems: 'center', paddingVertical: 4 }, first: { borderTopLeftRadius: 16, borderBottomLeftRadius: 16 }, last: { borderTopRightRadius: 16, borderBottomRightRadius: 16 },
-  today: { textDecorationLine: 'underline' }, dot: { width: 6, height: 6, borderRadius: 3, marginTop: 2 }, run: { paddingHorizontal: 2 }, next: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }, when: { width: 58 }, fill: { flex: 1 }, band: { minHeight: 30, borderRadius: 15, paddingHorizontal: 8, justifyContent: 'center' },
+  today: { textDecorationLine: 'underline' }, dot: { width: 6, height: 6, borderRadius: 3, marginTop: 2 }, run: { paddingHorizontal: 2 }, one: { paddingHorizontal: 0 }, short: { paddingHorizontal: 0 }, next: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }, when: { width: 58 }, fill: { flex: 1 }, band: { minHeight: 30, borderRadius: 15, paddingHorizontal: 8, justifyContent: 'center' },
 });

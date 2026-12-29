@@ -19,12 +19,13 @@ export function V5({ state, onScreen }: VersionProps) {
   const kit = s.where === 'home' ? s.home : s.where === 'gym' ? GYM.kit : s.there, workout: Workout = s.day % 7 === 1 ? LEGS : s.day % 7 === 5 ? WHOLE : PRESS, fits = fit(workout, kit), back = s.day === 12 && s.where === 'home';
   const stay = s.where === 'hotel' ? { from: s.day, to: s.until, place: 'there' } : null;
   if (run) return <Run name={workout.name} fits={fits} kit={kit} where={PLACE[s.where]} away={s.where === 'hotel'} onClose={() => setRun(false)} onScreen={onScreen} />;
-  if (tab !== 'today') return <OtherTab tab={tab} go={setTab} day={s.day} stay={stay} places={[{ ...HOME, kit: s.home }, GYM, { id: 'there', name: 'Hotel room', at: PLACE.hotel, note: '', kit: s.there }]} link="Change where you train" onLink={() => { setTab('today'); setWord('where'); }} say="Touch the place in the sentence on Today, and choose until when. The sentence is all there is to set." />;
+  if (tab !== 'today') return <OtherTab tab={tab} go={setTab} day={s.day} stay={stay} places={[{ ...HOME, kit: s.home }, GYM, { id: 'there', name: 'Hotel room', at: PLACE.hotel, note: '', kit: s.there }]} work={{ name: workout.name, minutes: workout.minutes, fits, kit, at: PLACE[s.where], away: s.where === 'hotel' }} link="Change where you train" onLink={() => { setTab('today'); setWord('where'); }} say="Touch the place in the sentence on Today, and choose until when. The sentence is all there is to set." />;
 
   const things = [kit.has.band ? 'a band' : '', kit.has.bench ? 'a bench' : '', kit.has.dumbbells ? (kit.pairs.length > 3 ? `dumbbells ${pairsText(kit.pairs)}` : `${names(kit.pairs.map(String))} lb dumbbells`) : ''].filter(Boolean);
   const withText = s.where === 'gym' ? 'everything there' : things.length ? names(things) : 'a floor and a wall', untilText = s.until === s.day ? 'just today' : `until ${dayLong(s.until)}`;
+  // A link flows inside the sentence. A button would sit in it as one block and push its comma to the next line.
   const link = (id: Exclude<Word, null>, text: string) => (
-    <Text accessibilityRole="button" accessibilityLabel={`${text}. Change`} onPress={() => setWord(word === id ? null : id)} testID={`v5-${id}`} style={{ color: look.accent, textDecorationLine: 'underline', textDecorationStyle: word === id ? 'solid' : 'dotted', textDecorationColor: look.accent }}>{text}</Text>
+    <Text accessibilityRole="link" accessibilityLabel={`${text}. Change`} onPress={() => setWord(word === id ? null : id)} testID={`v5-${id}`} style={{ color: look.accent, textDecorationLine: 'underline', textDecorationStyle: word === id ? 'solid' : 'dotted', textDecorationColor: look.accent }}>{text}</Text>
   );
   const flip = (thing: 'band' | 'bench' | 'dumbbells') => { const on = s.there.has[thing] !== true; set({ there: { has: { ...s.there.has, [thing]: on }, pairs: thing === 'dumbbells' ? (on ? RACK.filter((lb) => lb <= 20) : []) : s.there.pairs } }, `Now ${on ? 'with' : 'without'} ${thing === 'dumbbells' ? 'dumbbells' : `a ${thing}`}`); };
   const top = s.there.pairs[s.there.pairs.length - 1] ?? 20;

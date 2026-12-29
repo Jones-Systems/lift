@@ -21,7 +21,7 @@ export function V4({ state, onScreen }: VersionProps) {
   const look = useLook(), { s, set, undo, last } = useUndo<S>({ ...START, ...(OPEN[state ?? ''] ?? {}) }), [tab, setTab] = useState<TabId>('today'), [rack, setRack] = useState(state === 'some'), [weigh, setWeigh] = useState(false);
   useScreen(`${s.step}-${tab}`, onScreen);
   const go = (next: TabId) => { setTab(next); if (next === 'today') set({ step: 'here' }); };
-  if (tab !== 'today') return <OtherTab tab={tab} go={go} places={[{ ...HOME, kit: s.home }, GYM]} link={tab === 'you' ? 'What would one new thing change?' : 'Use what’s here'} onLink={() => { setTab('today'); set({ step: tab === 'you' ? 'new' : 'here' }); }} say="Tap what you can see around you, and I’ll put the closest workouts first." />;
+  if (tab !== 'today') return <OtherTab tab={tab} go={go} work={{ name: PRESS.name, minutes: PRESS.minutes, fits: fit(PRESS, s.kit), kit: s.kit, at: s.kit === s.home ? 'at home' : 'with what’s here', away: s.kit !== s.home }} places={[{ ...HOME, kit: s.home }, GYM]} link={tab === 'progress' ? 'What would one new thing change?' : 'Use what’s here'} onLink={() => { setTab('today'); set({ step: tab === 'progress' ? 'new' : 'here' }); }} say="Tap what you can see around you, and I’ll put the closest workouts first." />;
   const workout = ALL.find((one) => one.id === s.pick) ?? PRESS, fits = fit(workout, s.kit), top = s.kit.pairs[s.kit.pairs.length - 1] ?? 20, atHome = s.kit === s.home;
   if (s.step === 'run') return <Run name={workout.name} fits={fits} kit={s.kit} where={atHome ? 'at home' : 'with what’s here'} away={!atHome} onClose={() => set({ step: 'here' })} onScreen={onScreen} />;
 
@@ -35,7 +35,7 @@ export function V4({ state, onScreen }: VersionProps) {
   if (s.step === 'new') {
     const list = WISH.map((one) => ({ ...one, ...gain(s.home, one.add) })).sort((a, b) => b.names.length - a.names.length);
     return (
-      <Page id="new" top={<Back label="You" onPress={() => { set({ step: 'here' }); setTab('you'); }} />}>
+      <Page id="new" top={<Back label="Progress" onPress={() => { set({ step: 'here' }); setTab('progress'); }} />}>
         <Gap h={8} /><T v="display" header>One new thing at home</T><Gap h={8} /><T c={look.soft}>Worked out from your own three workouts. Nothing is for sale here, and your plan works as it is.</T><Undo text={last} onUndo={() => undo({ step: 'new' })} /><Gap h={14} />
         {list.map((one, i) => {
           const have = one.add.pair ? s.home.pairs.includes(one.add.pair) : s.home.has[one.add.thing!] === true;
@@ -91,7 +91,7 @@ export function V4({ state, onScreen }: VersionProps) {
       {short ? <><Gap h={12} /><Tap label={`${THINGS[short.thing].name} would help. I see one`} onPress={() => flip(short.thing)}><View style={css.row}><View style={css.fill}><T v="strong">{`${short.thing === 'dumbbells' ? 'Are there' : 'Is there'} ${THINGS[short.thing].ask}?`}</T><T v="small" c={look.soft}>{`Today’s plan would get back ${names(short.names.map((x) => x.toLowerCase()))}.`}</T></View><Icon name="plus" size={22} color={look.accent} /></View></Tap></> : null}
       <Gap h={14} /><T v="title">Also possible</T>
       {rest.map((one) => <Tap key={one.id} label={`${one.name}, ${words(one)}`} onPress={() => set({ step: 'workout', pick: one.id })}><View style={css.row}><View style={css.fill}><T v="strong">{one.name}</T><T v="small" c={look.soft}>{words(one)}</T></View><Icon name="chevron-right" size={20} color={look.soft} /></View></Tap>)}
-      <Gap h={12} /><T v="small" c={look.soft}>{atHome ? 'Thinking of something new for home? You’ll find what it would change under You.' : 'This is for today only. Your plan stays as it is.'}</T>
+      <Gap h={12} /><T v="small" c={look.soft}>{atHome ? 'Thinking of something new for home? You’ll find what it would change under Progress.' : 'This is for today only. Your plan stays as it is.'}</T>
     </Page>
   );
 }

@@ -2,7 +2,7 @@
 import { useCallback, useMemo, type ComponentType } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import { MotionProvider } from '../../shared/motionProvider';
-import { LookProvider, LOOKS, useTeqFonts, type LookName, type VersionProps } from './look';
+import { LookProvider, LOOKS, TellContext, useTeqFonts, type LookName, type VersionProps } from './look';
 import { V1 } from './versions/V1';
 import { V2 } from './versions/V2';
 import { V3 } from './versions/V3';
@@ -20,7 +20,7 @@ export const VERSIONS: readonly { title: string; look: LookName; Component: Comp
   { title: '3. Standard: what goes in the bag', look: 'standard', Component: V3 },
   { title: '4. Standard: what you can make from what’s here', look: 'standard', Component: V4 },
   { title: '5. Refined: one sentence you can change', look: 'refined', Component: V5 },
-  { title: '6. Refined: one switch, away until', look: 'refined', Component: V6 },
+  { title: '6. Refined: hold the plan, or send it along', look: 'refined', Component: V6 },
   { title: '7. Refined: every workout in three arrangements', look: 'refined', Component: V7 },
   { title: '8. Clinical: your weights against the plan', look: 'clinical', Component: V8 },
   { title: '9. Clinical: a picture, read as guesses', look: 'clinical', Component: V9 },
@@ -44,7 +44,7 @@ export function TeqGallery() {
   return (
     <View style={[css.stage, { backgroundColor: look.bg }]}>
       <View style={css.phone}>
-        {ready ? <MotionProvider reduceMotion={still ? true : undefined}><LookProvider look={version.look} scale={scale}><Version state={state} onScreen={tell} /></LookProvider></MotionProvider> : null}
+        {ready ? <MotionProvider reduceMotion={still ? true : undefined}><LookProvider look={version.look} scale={scale}><TellContext.Provider value={tell}><Version state={state} onScreen={tell} /></TellContext.Provider></LookProvider></MotionProvider> : null}
       </View>
     </View>
   );

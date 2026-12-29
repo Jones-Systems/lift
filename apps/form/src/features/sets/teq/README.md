@@ -11,7 +11,7 @@ and `&motion=reduced` turns movement off.
 | 3 | Standard | What is worth packing, by what it brings back | Before leaving | The bag | `choose` `pack` `there` `home` |
 | 4 | Standard | Start from the things and see what they make possible | Never; you tell it | The things | `some` `empty` `workout` `new` |
 | 5 | Refined | One sentence with words you can change | Never | The sentence | `away` `band` `back` |
-| 6 | Refined | One switch, away until a day | Never | The switch | `set` `away` `found` `late` `home` |
+| 6 | Refined | Hold the plan, send it along smaller, or send one short session | Before leaving | The decision | `set` `held` `sent` `short` `found` `late` `home` |
 | 7 | Refined | Every workout already comes in arrangements | Never | One workout | `open` `home` `room` `edit` `run` `back` |
 | 8 | Clinical | Every load in the plan on one scale | Never | The weights | `try` `hotel` `empty` `back` |
 | 9 | Clinical | One picture, read as guesses to confirm | On arrival | The room | `camera` `read` `confirmed` `dark` `list` `back` |
@@ -20,13 +20,14 @@ and `&motion=reduced` turns movement off.
 ## Patterns learned from elsewhere
 
 Interviews that skip answered questions (1), booking calendars (2), packing lists (3), cook-with-what-you-have recipe
-finders (4), travel sites that ask in a sentence (5), a thermostat's holiday setting (6), sheet music arranged for other
+finders (4), travel sites that ask in a sentence (5), the vacation hold on a newspaper (6), sheet music arranged for other
 instruments (7), gear charts for bicycles (8), receipt scanners (9), tracked changes in documents (10).
 
 ## Useful things nobody asked for
 
 - The app asks only what changes the workout, the most useful question first (1).
 - A workout that needs the gym can move to before the trip (2).
+- A week off is offered as a real choice, and what is skipped is left out instead of piling up (6).
 - If something is taken, that movement goes last instead of being replaced (1).
 - You can go on in another arrangement halfway through, and logged sets stay (7).
 - The steps between weights are shown, not only the heaviest pair (8).

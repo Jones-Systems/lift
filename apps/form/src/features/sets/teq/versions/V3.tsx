@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
 import { dayDate, EMPTY_KIT, fit, fitSlot, GYM, HOME, MOVES, names, PRESS, tally, THINGS, TRIP, weekTruth, workoutsIn, type Kit, type Thing } from '../data';
-import { Back, Btn, Choice, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
+import { Back, Btn, Choice, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLarge, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
 import { MoveList, OtherTab, Run } from '../shell';
 
 type ItemId = 'band' | 'small' | 'big' | 'mat';
@@ -22,11 +22,11 @@ const kitOf = (bag: readonly ItemId[], told: S['told']): Kit => {
 };
 
 export function V3({ state, onScreen }: VersionProps) {
-  const look = useLook(), { s, set, undo, last } = useUndo<S>({ ...START, ...(OPEN[state ?? ''] ?? {}) }), [tab, setTab] = useState<TabId>('today'), [open, setOpen] = useState<ItemId | null>(null), [ran, setRan] = useState(0);
+  const look = useLook(), large = useLarge(), { s, set, undo, last } = useUndo<S>({ ...START, ...(OPEN[state ?? ''] ?? {}) }), [tab, setTab] = useState<TabId>('today'), [open, setOpen] = useState<ItemId | null>(null), [ran, setRan] = useState(0);
   useScreen(`${s.step}-${tab}`, onScreen);
   const trips = workoutsIn(s.from, s.to), slots = trips.flatMap(({ workout }) => workout.slots), kit = kitOf(s.bag.filter((id) => !s.lost.includes(id)), s.told);
   const close = (with_: Kit) => slots.filter((slot) => { const kind = fitSlot(slot, with_).kind; return kind === 'same' || kind === 'other'; });
-  const near = close(kit), left = s.bag.filter((id) => !s.ticked.includes(id));
+  const near = close(kit), none = close(EMPTY_KIT), withBag = s.bag.length ? near.length : close(kitOf(['band'], 'none')).length, left = s.bag.filter((id) => !s.ticked.includes(id));
   const adds = (id: ItemId) => { const without = s.bag.filter((x) => x !== id), before = close(kitOf(without, s.told)), after = close(kitOf([...without, id], s.told)); return after.filter((slot) => !before.includes(slot)).map((slot) => MOVES[slot.move].name); };
   // Said only about something that weighs almost nothing. Nobody should carry 50 lb of iron because an app said so.
   const best = IDS.find((id) => !ITEMS[id].pair && adds(id).length > 0) ?? null;
@@ -37,12 +37,18 @@ export function V3({ state, onScreen }: VersionProps) {
 
   if (s.step === 'today') {
     return (
-      <Page id="today" tabs={<Tabs at="today" onGo={go} />} dock={<Btn label="Start today’s workout" onPress={() => set({ step: 'run', today: true })} />}>
-        <Gap h={10} /><T c={look.soft}>Thursday 7 January, at home</T><Gap h={6} /><T v="display" header>Press and small muscles</T><Gap h={16} />
-        <Tap label={s.bag.length ? 'Your bag for next week' : 'Going away next week? Pack for it'} onPress={() => set({ step: s.bag.length ? 'pack' : 'choose' })} testID="v3-open" style={[css.trip, { backgroundColor: look.tint }]}>
-          <View style={css.row}><View style={css.fill}><T v="title">{s.bag.length ? 'Your bag for next week' : 'Going away next week?'}</T><Gap h={4} /><T c={look.soft}>{s.bag.length ? `${dayDate(s.from)} to ${dayDate(s.to)}, ${left.length ? `${left.length} still to pack` : 'packed'}` : `${near.length} of your ${slots.length} movements need nothing. A long band in the bag brings back ${adds('band').length} more.`}</T></View><Icon name="chevron-right" size={22} color={look.accent} /></View>
+      <Page id="today" tabs={<Tabs at="today" onGo={go} />} dock={s.bag.length ? <Btn label={left.length ? 'Go on packing' : 'Look in the bag'} onPress={() => set({ step: 'pack' })} testID="v3-open" /> : <><Btn label="Take the long band" onPress={() => set({ bag: ['band'], step: 'pack' }, 'Long band comes along')} testID="v3-take" /><Btn kind="soft" label="Choose what comes along" onPress={() => set({ step: 'choose' })} testID="v3-open" /></>}>
+        <Gap h={10} /><T c={look.soft}>Thursday 7 January, four days before you leave</T><Gap h={22} />
+        <T v="display" header>{s.bag.length ? (left.length ? `${left.length === 1 ? 'One thing' : `${left.length} things`} still to pack` : 'The bag is ready') : 'One thing is worth packing'}</T><Gap h={18} />
+        <View style={[css.sums, large && css.stack]}>
+          <View style={large ? undefined : css.fill}><T v="hero" c={look.soft}>{`${none.length} of ${slots.length}`}</T><T c={look.soft}>movements stay close to plan with an empty bag</T></View>
+          <View style={large ? undefined : css.fill}><T v="hero" c={look.accent}>{`${withBag} of ${slots.length}`}</T><T>{`with ${s.bag.length ? names(s.bag.map((id) => ITEMS[id].name.toLowerCase())) : 'a long band, which folds flat'}`}</T></View>
+        </View>
+        <Undo text={last} onUndo={() => undo()} /><Gap h={16} />
+        <Tap label={`Away ${dayDate(s.from)} to ${dayDate(s.to)}. Change the days`} onPress={() => set({ step: 'choose' })}><View style={css.row}><T style={css.fill}>{`Away ${dayDate(s.from)} to ${dayDate(s.to)}, ${trips.length} workouts`}</T><T v="strong" c={look.accent}>Change</T></View></Tap><Gap h={14} />
+        <Tap label="Start today’s workout, press and small muscles, at home" onPress={() => set({ step: 'run', today: true })} testID="v3-today" style={[css.trip, { backgroundColor: look.tint }]}>
+          <View style={css.row}><View style={css.fill}><T v="small" c={look.soft}>Today, at home</T><T v="strong">{PRESS.name}</T><T v="small" c={look.soft}>{`${PRESS.minutes} minutes, nothing changes`}</T></View><Icon name="play" size={22} color={look.accent} /></View>
         </Tap>
-        <Undo text={last} onUndo={() => undo()} /><Gap h={14} /><MoveList fits={fit(PRESS, HOME.kit)} />
       </Page>
     );
   }
@@ -75,7 +81,7 @@ export function V3({ state, onScreen }: VersionProps) {
   if (s.step === 'pack') {
     return (
       <Page id="pack" top={<Back label="Choose" onPress={() => set({ step: 'choose' })} />} dock={<Btn label={left.length ? 'Pack the rest later' : 'Done, have a good trip'} kind={left.length ? 'soft' : 'main'} onPress={() => set({ step: left.length ? 'today' : 'there' })} testID="v3-packed" />}>
-        <Gap h={8} /><T v="display" header>{left.length ? 'Put it by the door' : 'Packed'}</T><Gap h={6} /><T c={look.soft}>{`${dayDate(s.from)} to ${dayDate(s.to)}. ${trips.length} workouts: ${names(trips.map(({ day, workout }) => `${workout.name.toLowerCase()} on ${dayDate(day)}`))}.`}</T><Gap h={18} />
+        <Gap h={8} /><T v="display" header>{left.length ? 'Put it by the door' : 'Packed'}</T><Gap h={6} /><T c={look.soft}>{`${dayDate(s.from)} to ${dayDate(s.to)}. ${trips.length} workouts: ${names(trips.map(({ day, workout }) => `${workout.name.toLowerCase()} on ${dayDate(day)}`))}.`}</T><Undo text={last} onUndo={() => undo()} /><Gap h={18} />
         {s.bag.map((id) => { const on = s.ticked.includes(id); return (
           <Tap key={id} role="checkbox" on={on} label={`${ITEMS[id].name}, in the bag`} onPress={() => set({ ticked: on ? s.ticked.filter((x) => x !== id) : [...s.ticked, id] })} testID={`v3-tick-${id}`} style={css.big}>
             <View style={css.row}><View style={[css.tick, { borderColor: on ? look.accent : look.soft, backgroundColor: on ? look.accent : 'transparent' }]}>{on ? <Icon name="check" size={18} color={look.onAccent} /> : null}</View><T v="title" c={on ? look.soft : look.ink} style={css.fill}>{ITEMS[id].name}</T></View>
@@ -107,6 +113,6 @@ export function V3({ state, onScreen }: VersionProps) {
   );
 }
 const css = StyleSheet.create({
-  fill: { flex: 1 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 }, trip: { borderRadius: 26, paddingHorizontal: 22, paddingVertical: 18 }, item: { paddingVertical: 5 }, tick: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  fill: { flex: 1 }, row: { flexDirection: 'row', alignItems: 'center', gap: 14 }, trip: { borderRadius: 26, paddingHorizontal: 20, paddingVertical: 12 }, sums: { flexDirection: 'row', gap: 22 }, stack: { flexDirection: 'column', gap: 14 }, item: { paddingVertical: 5 }, tick: { width: 28, height: 28, borderRadius: 14, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   plus: { width: 52, alignItems: 'center' }, under: { paddingLeft: 42, paddingBottom: 6 }, big: { minHeight: 60 },
 });

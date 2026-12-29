@@ -76,7 +76,7 @@ export function V10({ state, onScreen }: VersionProps) {
   if (tab === 'coach') {
     const quick = s.talk.length === 1 ? ['I’m in a hotel next week', 'Nothing’s different'] : s.on ? ['The trip is off', 'I’m staying until Sunday'] : ['The hotel has a gym', 'The trip is off'];
     return (
-      <Page id="coach" pad={20} tabs={tabs} dock={<><Wrap>{quick.map((one) => <Choice key={one} label={one} on={false} onPress={() => say(one)} />)}</Wrap><Gap h={4} /><View style={css.row}><View style={css.fill}><Field label="Write to Coach" placeholder="Where, and until when?" value={text} onChange={setText} onDone={() => text.trim() && say(text.trim())} /></View><Tap label="Send" off={!text.trim()} onPress={() => say(text.trim())} style={[css.send, { backgroundColor: look.accent }]}><Icon name="send" size={20} color={look.onAccent} /></Tap></View></>}>
+      <Page id="coach" pad={20} tabs={tabs} end={s.talk.length > 1 ? s.talk.length : undefined} dock={<><Wrap>{quick.map((one) => <Choice key={one} label={one} on={false} onPress={() => say(one)} />)}</Wrap><Gap h={4} /><View style={css.row}><View style={css.fill}><Field label="Write to Coach" placeholder="Where, and until when?" value={text} onChange={setText} onDone={() => text.trim() && say(text.trim())} /></View><Tap label="Send" off={!text.trim()} onPress={() => say(text.trim())} style={[css.send, { backgroundColor: look.accent }]}><Icon name="send" size={20} color={look.onAccent} /></Tap></View></>}>
         <Gap h={6} /><T v="title" header>Coach</T><Gap h={16} />
         {s.talk.map((one, i) => (
           <Reveal key={i} style={[css.talk, one.mine ? { alignSelf: 'flex-end', maxWidth: '88%', backgroundColor: look.tint, borderRadius: look.round, paddingHorizontal: 16, paddingVertical: 10 } : null]}><T>{one.text}</T>
@@ -88,7 +88,7 @@ export function V10({ state, onScreen }: VersionProps) {
       </Page>
     );
   }
-  if (tab !== 'today') return <OtherTab tab={tab} go={setTab} day={s.day} stay={s.on ? { from: 7, to: s.to, place: 'trip' } : null} places={[HOME, GYM, { ...ROOM, id: 'trip', name: 'Trip', kit: s.kit }]} link={s.on ? `Trip: ${changed.length} changes, Mon 11 to ${dayDate(s.to)}` : 'Tell Coach about a trip'} onLink={() => { if (s.on) set({ screen: 'changes' }); else setTab('coach'); }} say="" />;
+  if (tab !== 'today') return <OtherTab tab={tab} go={setTab} day={s.day} work={{ name: today.name, minutes: today.minutes, fits: todays, kit: away ? s.kit : today.place === 'gym' ? GYM.kit : HOME.kit, at: away ? 'with the trip’s changes' : today.place === 'gym' ? 'at the gym' : 'at home', away }} stay={s.on ? { from: 7, to: s.to, place: 'trip' } : null} places={[HOME, GYM, { ...ROOM, id: 'trip', name: 'Trip', kit: s.kit }]} link={s.on ? `Trip: ${changed.length} changes, Mon 11 to ${dayDate(s.to)}` : 'Tell Coach about a trip'} onLink={() => { if (s.on) set({ screen: 'changes' }); else setTab('coach'); }} say="" />;
 
   const waited = s.day === 12 ? changed.filter((one) => one.kind === 'wait' || call(one) === 'skip') : [];
   return (

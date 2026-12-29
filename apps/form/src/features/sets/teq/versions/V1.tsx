@@ -20,16 +20,17 @@ export function V1({ state, onScreen }: VersionProps) {
   useScreen(`${s.step}-${tab}`, onScreen);
   const ask = nextQuestion(LEGS, s.kit), fits = fit(LEGS, s.kit), ordered = [...fits.filter((one) => !s.later.includes(one.slot.id)), ...fits.filter((one) => s.later.includes(one.slot.id))];
   const go = (next: TabId) => { setTab(next); set({ step: 'today' }); };
-  if (tab !== 'today') return <OtherTab tab={tab} go={go} day={8} places={[HOME, GYM]} link="Start somewhere new" onLink={() => { setTab('today'); set({ step: 'ask', kit: NONE, later: [] }); }} say="You don’t need to list anything. Start your workout where you are, and I’ll ask about two or three things as they come up." />;
+  if (tab !== 'today') return <OtherTab tab={tab} go={go} day={8} work={Object.keys(s.kit.has).length ? { name: LEGS.name, minutes: LEGS.minutes, fits: ordered, kit: s.kit, at: s.kit === GYM.kit ? 'at the gym' : s.saved ?? 'with what’s here', away: s.kit !== GYM.kit } : undefined} places={[HOME, GYM]} link="Start somewhere new" onLink={() => { setTab('today'); set({ step: 'ask', kit: NONE, later: [] }); }} say="You don’t need to list anything. Start your workout where you are, and I’ll ask about two or three things as they come up." />;
   if (s.step === 'run') return <Run name={LEGS.name} fits={ordered} kit={s.kit} where={s.saved ?? 'away'} away onClose={() => set({ step: 'today', back: s.saved !== null })} onScreen={onScreen} />;
 
   /* Today */
   if (s.step === 'today') {
     return (
       <Page id={`today-${s.back}`} tabs={<Tabs at="today" onGo={go} />} dock={s.back ? <><Btn label="Same as last time" onPress={() => set({ step: 'ready' })} testID="v1-same" /><Btn kind="plain" label="Something’s different" onPress={() => set({ step: 'ask', kit: NONE, later: [] })} /></> : <><Btn label="Yes, at the gym" onPress={() => set({ step: 'ready', kit: GYM.kit })} /><Btn kind="soft" label="No, somewhere else" onPress={() => set({ step: 'ask', kit: NONE, later: [] })} testID="v1-else" /></>}>
-        <Gap h={10} /><T c={look.soft}>{s.back ? 'Tuesday 19 January' : 'Tuesday 12 January'}</T><Gap h={6} /><T v="hero" header>Legs and back</T><Gap h={8} />
-        <T v="lead" c={look.soft}>{s.back ? `Are you at ${s.saved} again?` : 'Planned for the gym, as every Tuesday. Are you there?'}</T><Gap h={22} />
-        {(s.back ? fits : fit(LEGS, GYM.kit)).map((one) => <MoveLine key={one.slot.id} one={one} />)}
+        <Gap h={10} /><T c={look.soft}>{s.back ? 'Tuesday 19 January' : 'Tuesday 12 January'}</T><Gap h={26} /><T v="hero" header>{s.back ? `At ${s.saved} again?` : 'Are you at the gym?'}</T><Gap h={14} />
+        <T v="lead">{s.back ? 'Then today is ready, with what you found there last week.' : 'It’s Tuesday, so legs and back is planned for there.'}</T><Gap h={26} />
+        <T v="title">Legs and back</T><Gap h={6} /><T c={look.soft}>{`${LEGS.minutes} minutes. ${(s.back ? fits : fit(LEGS, GYM.kit)).map((one, i) => (i ? one.move!.name.toLowerCase() : one.move!.name)).join(', ')}.`}</T><Gap h={12} />
+        <T c={look.soft}>{s.back ? weekTruth(tally(fits), 'day') : 'Somewhere else? You’ll get two or three short questions, only about what this workout needs.'}</T>
       </Page>
     );
   }
@@ -57,7 +58,7 @@ export function V1({ state, onScreen }: VersionProps) {
         <Gap h={12} /><Undo text={last} onUndo={() => undo()} /><Gap h={10} />
         {LEGS.slots.map((slot) => {
           const one = fits.find((x) => x.slot.id === slot.id)!;
-          return settled.includes(slot) ? <Reveal key={`${slot.id}-${one.move?.id}-${one.lb}`}><MoveLine one={one} /></Reveal> : <View key={slot.id} style={css.open}><T c={look.onDeepSoft}>{slot === first || s.heaviest ? 'Being settled now' : 'Not settled yet'}</T></View>;
+          return settled.includes(slot) ? <Reveal key={`${slot.id}-${one.move?.id}-${one.lb}`}><MoveLine one={one} /></Reveal> : <View key={slot.id} style={css.open}><T v="strong" c={look.onDeepSoft} style={css.name}>{MOVES[slot.move].name}</T><T v="small" c={slot === first || s.heaviest ? look.accent : look.onDeepSoft}>{slot === first || s.heaviest ? 'This one' : 'Not asked yet'}</T></View>;
         })}
       </Page>
     );
@@ -78,4 +79,4 @@ export function V1({ state, onScreen }: VersionProps) {
     </Page>
   );
 }
-const css = StyleSheet.create({ two: { flexDirection: 'row', gap: 10, marginTop: 6 }, half: { flex: 1, paddingHorizontal: 10 }, open: { minHeight: 50, justifyContent: 'center' } });
+const css = StyleSheet.create({ two: { flexDirection: 'row', gap: 10, marginTop: 6 }, half: { flex: 1, paddingHorizontal: 10 }, open: { minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12 }, name: { flex: 1 } });

@@ -15,7 +15,7 @@ export type Look = {
 const TEXT = { text: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700' };
 export const LOOKS: Record<LookName, Look> = {
   standard: { name: 'standard', bg: '#fcfbf7', ink: '#193d38', soft: '#4a655f', accent: '#0b6957', onAccent: '#ffffff', tint: '#e4ecee', tintDeep: '#d2dfe2', line: '#d9dfdc', deep: '#e4ecee', onDeep: '#193d38', onDeepSoft: '#3f5b56', ...TEXT, display: 'Bricolage700', track: -0.4, round: 26, size: { hero: 38, display: 31, title: 22, lead: 19, body: 17, small: 16 }, wait: '#7a4b14' },
-  refined: { name: 'refined', bg: '#f7f3ec', ink: '#2c2522', soft: '#675a52', accent: '#6b3329', onAccent: '#fdf9f3', tint: '#ece4d8', tintDeep: '#dfd4c4', line: '#dcd1c2', deep: '#eee6da', onDeep: '#2c2522', onDeepSoft: '#5e5149', ...TEXT, display: 'TeqNewsreader400', displayItalic: 'TeqNewsreaderItalic400', track: -0.3, round: 14, size: { hero: 40, display: 34, title: 25, lead: 21, body: 18, small: 16 }, wait: '#7a4b14' },
+  refined: { name: 'refined', bg: '#fbfaf6', ink: '#1f322e', soft: '#50635d', accent: '#0b6957', onAccent: '#ffffff', tint: '#edede6', tintDeep: '#d9dbd2', line: '#dcddd5', deep: '#e8ece7', onDeep: '#1f322e', onDeepSoft: '#465a54', ...TEXT, display: 'TeqNewsreader400', displayItalic: 'TeqNewsreaderItalic400', track: -0.3, round: 14, size: { hero: 40, display: 34, title: 25, lead: 21, body: 18, small: 16 }, wait: '#7a4b14' },
   clinical: { name: 'clinical', bg: '#f8fafc', ink: '#1a2937', soft: '#4c6072', accent: '#1d5f94', onAccent: '#ffffff', tint: '#e6eef5', tintDeep: '#d3e0eb', line: '#d6dfe8', deep: '#e6eef5', onDeep: '#1a2937', onDeepSoft: '#455a6c', ...TEXT, display: 'AtkinsonNext600', track: -0.5, round: 16, size: { hero: 44, display: 28, title: 21, lead: 18, body: 16, small: 16 }, wait: '#80500f' },
 };
 
@@ -131,20 +131,21 @@ export function Reveal({ children, from = 8, side = 0, wait = 0, style }: { chil
 
 /* ---------------- screens ---------------- */
 
-export type TabId = 'today' | 'plan' | 'coach' | 'you';
+/** The app's own five tabs. Equipment lives inside them; it never adds a sixth. */
+export type TabId = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 const TABS: readonly { id: TabId; label: string; icon: IconName }[] = [
-  { id: 'today', label: 'Today', icon: 'house' }, { id: 'plan', label: 'Plan', icon: 'calendar-days' }, { id: 'coach', label: 'Coach', icon: 'message-circle' }, { id: 'you', label: 'You', icon: 'user-round' },
+  { id: 'today', label: 'Today', icon: 'house' }, { id: 'plan', label: 'Plan', icon: 'calendar-days' }, { id: 'workout', label: 'Workout', icon: 'dumbbell' }, { id: 'coach', label: 'Coach', icon: 'message-circle' }, { id: 'progress', label: 'Progress', icon: 'chart-no-axes-combined' },
 ];
 export function Tabs({ at, onGo, deep }: { at: TabId; onGo: (tab: TabId) => void; deep?: boolean }) {
-  const look = useLook(), large = useLarge();
+  const look = useLook();
   return (
     <View accessibilityRole="tablist" style={css.tabs}>
       {TABS.map((tab) => {
         const on = tab.id === at, color = deep ? (on ? look.onDeep : look.onDeepSoft) : on ? look.accent : look.soft;
         return (
           <Tap key={tab.id} role="tab" on={on} label={tab.label} onPress={() => onGo(tab.id)} style={css.tab}>
-            <Icon name={tab.icon} size={22} color={color} />
-            {large ? null : <T v="small" c={color} style={on ? { fontFamily: look.strong } : undefined}>{tab.label}</T>}
+            <View style={[css.pill, on && { backgroundColor: look.tint }]}><Icon name={tab.icon} size={22} color={color} /></View>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1} style={{ color, fontFamily: on ? look.strong : look.text, fontSize: 16, lineHeight: 21 }}>{tab.label}</Text>
           </Tap>
         );
       })}
@@ -152,14 +153,15 @@ export function Tabs({ at, onGo, deep }: { at: TabId; onGo: (tab: TabId) => void
   );
 }
 /** One screen: something that stays on top, a part that scrolls, and a dock that never moves. */
-export function Page({ id, top, children, dock, tabs, color, pad = 22 }: { id: string; top?: ReactNode; children: ReactNode; dock?: ReactNode; tabs?: ReactNode; color?: string; pad?: number }) {
+export function Page({ id, top, children, dock, tabs, color, pad = 22, end }: { /** Changes when something is added at the end, which is then brought into view. */ end?: number; id: string; top?: ReactNode; children: ReactNode; dock?: ReactNode; tabs?: ReactNode; color?: string; pad?: number }) {
   const look = useLook(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null);
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [id]);
+  useEffect(() => { if (end === undefined) return; const wait = setTimeout(() => scroll.current?.scrollToEnd({ animated: false }), 60); return () => clearTimeout(wait); }, [end]);
   return (
     <View testID={`teq-${id}`} style={[css.page, { backgroundColor: color ?? look.bg, paddingTop: Math.max(insets.top, 14), paddingBottom: tabs ? 0 : Math.max(insets.bottom, 12) }]}>
       {top ? <View style={{ paddingHorizontal: pad }}>{top}</View> : null}
       <ScrollView ref={scroll} style={css.fill} contentContainerStyle={{ paddingHorizontal: pad, paddingBottom: 28, flexGrow: 1 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-      {dock ? <View style={{ paddingHorizontal: pad, paddingTop: 10, paddingBottom: tabs ? 6 : 4, gap: 4 }}>{dock}</View> : null}
+      {dock ? <View style={{ paddingHorizontal: pad, paddingTop: 10, paddingBottom: tabs ? 6 : 4, gap: 8 }}>{dock}</View> : null}
       {tabs ? <View style={{ paddingBottom: Math.max(insets.bottom, 6) }}>{tabs}</View> : null}
     </View>
   );
@@ -187,12 +189,16 @@ export function useUndo<S extends object>(start: S) {
   return useMemo(() => ({ s: line.now, set, undo, settle, last: line.past[line.past.length - 1]?.text ?? null }), [line, set, undo, settle]);
 }
 
+/** For parts deep inside a version that open a screen of their own. */
+export const TellContext = createContext<() => void>(() => undefined);
+export const useTell = () => useContext(TellContext);
 /** What the gallery hands every version. */
 export type VersionProps = { state: string | null; onScreen: () => void };
 /** Tells the frame around the app that the screen changed. */
 export function useScreen(name: string, onScreen: () => void) { useEffect(() => { onScreen(); }, [name, onScreen]); }
 
 const css = StyleSheet.create({
+  pill: { width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, grow: { flex: 1 },
   tap: { minHeight: 44, justifyContent: 'center' }, pressed: { opacity: 0.62 }, off: { opacity: 0.42 },
   btn: { minHeight: 52, paddingHorizontal: 20, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 }, plain: { minHeight: 46, paddingVertical: 8, paddingHorizontal: 6 },
