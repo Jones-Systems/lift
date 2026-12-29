@@ -2665,6 +2665,10 @@
           "symbol": "function WorkoutSchedule"
         },
         {
+          "path": "apps/form/src/features/schedule/useWorkoutWeek.ts",
+          "symbol": "function workoutForWeek"
+        },
+        {
           "path": "apps/form/src/features/training/ReportBlock.tsx",
           "symbol": "function ReportBlock"
         }
@@ -2684,6 +2688,14 @@
         },
         {
           "testID": "a-today-primary",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-move",
+          "file": "apps/form/src/features/training/screens.tsx"
+        },
+        {
+          "testID": "a-today-week",
           "file": "apps/form/src/features/training/screens.tsx"
         },
         {
@@ -2729,6 +2741,8 @@
         "recent workouts and strength reports in a saved layout",
         "pinned Resume when the workout card is hidden",
         "week, month or upcoming schedule",
+        "next dated session with Move",
+        "schedule loading, unavailable or empty",
         "personal records report asks for an update when newer records could affect the total"
       ],
       "variants": {
@@ -6636,10 +6650,14 @@
         }
       ],
       "entryPoints": [
-        "Settings > Training > Your week"
+        "Settings > Training > Your week",
+        "Today > Move",
+        "Today or Calendar > Your week"
       ],
       "states": [
         "loading",
+        "the selected session changed before opening",
+        "last move available to undo after reopening",
         "this week and next",
         "six weeks",
         "unavailable",

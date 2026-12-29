@@ -156,10 +156,10 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 ## Your week
 
 - Map id: `week.main`
-- How you get there: Settings > Training > Your week
+- How you get there: Settings > Training > Your week; Today > Move; Today or Calendar > Your week
 - Reachable: Shipped
 - Source: [features/schedule/YourWeekScreen.tsx](../src/features/schedule/YourWeekScreen.tsx), [features/shell/FormAccountApp.tsx](../src/features/shell/FormAccountApp.tsx)
-- States: loading; this week and next; six weeks; unavailable; update needed; last loaded week; retry; undo latest change
+- States: loading; the selected session changed before opening; last move available to undo after reopening; this week and next; six weeks; unavailable; update needed; last loaded week; retry; undo latest change
 - Test ids: `screen-your-week` `a-week-title` `a-week-row-*` `a-week-later` `a-week-add` `a-week-range` `a-week-weekly` `a-week-unavailable` `a-week-newer` `a-week-newer-plans` `a-week-result` `a-week-undo` `a-week-unknown` `a-week-retry` `a-week-error` `a-week-reload` `a-week-failed`
 - Note: The week and its plans load together. Only a session that is still open can be edited. A retry repeats the unconfirmed request with the same key.
 

@@ -7,6 +7,7 @@ import type { FormResources } from '../../api/resources';
 import type { CustomScreen, UiBlock, SettingsFor } from '../../api/uiCustomization';
 import { defaultUiConfig } from '../shared/customization/defaults';
 import { ReportBlock, type ReportData } from './ReportBlock';
+import { short as shortDay, YW, type WeekTarget } from '../schedule/yourWeek';
 import { WorkoutSchedule } from './Schedule';
 import type { PlansUnread } from '../contract';
 import { EmptyBlock, LoadingSkeleton, SessionSummary, SummaryRow } from '../../variants/a/components';
@@ -137,8 +138,10 @@ function FirstWorkoutScan({ start, dismiss }: ScanOffer) {
   </Section>;
 }
 
-export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
+export function TodayScreen({ week, custom, sourceTraining, stats, onOpenTrends, name, appMode, activePlan, plansUnread, active, waiting = null, othersWaiting = [], onCheck, resumeFailed = null, trends, onRetryTrends, onSettings, onStart, onResume, onCreatePlan,
   entries, scan, exercises, short, onShorten, onRestore, newerPlans = 0, resources, reportData, onOpenSession, onOpenHistory, onCoach, onWorkout, onCalendar, onExercises }: {
+  week?: { status: 'loading' | 'failed' | 'empty' | 'missing' | 'ready'; upcoming?: string; target?: WeekTarget;
+    retry(): void; open(target?: WeekTarget): void };
   custom?: CustomScreen; sourceTraining?: boolean; stats?: Remote<Stats>; onOpenTrends?(): void;
   scan?: ScanCandidate;
   newerPlans?: number;
@@ -190,12 +193,14 @@ export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name,
       </>;
       case 'workout': {
         if (block.settings.viewMode !== 'today_card') return resources
-          ? <WorkoutSchedule resources={resources} settings={block.settings} onPlans={onCreatePlan} /> : null;
+          ? <WorkoutSchedule resources={resources} settings={block.settings} onPlans={onCreatePlan} onWeek={week && (() => week.open())} /> : null;
         // A legacy plan card would omit the source prescription. Open the full workout instead.
         if (sourceTraining && onWorkout) return <Section><PlainAction label="View workout" onPress={onWorkout} /></Section>;
         const primaryId = block === firstCard ? 'a-today-primary' : 'a-today-secondary';
         return (
           <Section>
+            {!active && week?.status === 'failed'
+              ? <Notice kind="info" text={YW.loadFailed} action={{ label: YW.tryAgain, onPress: week.retry }} /> : null}
             {active ? (
               <>
                 <SessionSummary eyebrow={`In progress · started ${startedAt(active.startedAt)}`} title={active.planSnapshot.name}
@@ -204,21 +209,33 @@ export function TodayScreen({ custom, sourceTraining, stats, onOpenTrends, name,
               </>
             ) : activePlan ? (
               <>
-                <SessionSummary title={activePlan.name} meta={short
+                <SessionSummary eyebrow={week?.status === 'failed' ? 'Available workout' : week?.upcoming ? `Next · ${shortDay(week.upcoming)}` : undefined}
+                  title={activePlan.name} meta={short
                   ? [TC.shortMinutes(short.minutes), TC.shortCount(short.items.length, activePlan.items.length)]
                   : [`${activePlan.minutes} minutes`, plural(activePlan.items.length, 'movement', 'movements')]} />
                 {newerPlans ? <Txt role="meta" tone="secondary">{TC.newerPlans(newerPlans)}</Txt> : null}
-                {block === firstCard
-                  ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
-                  : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
+                {week?.upcoming || week?.status === 'failed' ? <PrimaryAction label="View workout" captureId={primaryId} onPress={onStart} />
+                  : block === firstCard
+                    ? <PrimaryAction label="Start" captureId="a-today-primary" onPress={onStart} />
+                    : <PrimaryAction label="Start" captureId="a-today-secondary" onPress={onStart} />}
                 {short ? <ShortMovements short={short} exercises={exercises} onRestore={onRestore} captureId="a-today-restore" />
                   : onShorten ? <PlainAction label={TC.shortOffer} captureId="a-today-short" chevron={null} placement="centered" onPress={onShorten} /> : null}
               </>
-            ) : plansUnread ? <UnreadPlans {...plansUnread} /> : (
+            ) : plansUnread ? <UnreadPlans {...plansUnread} />
+              : week?.status === 'loading' ? <Spinner label="Loading schedule" />
+              : week ? <>
+                {week.status !== 'failed' ? <Txt tone="secondary">
+                  {week.status === 'empty' ? 'No upcoming workouts scheduled.' : 'The scheduled plan is unavailable.'}
+                </Txt> : null}
+                {onWorkout ? <PrimaryAction label="Choose a workout" captureId={primaryId} onPress={onWorkout} /> : null}
+              </> : (
               block === firstCard
                 ? <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-primary" onPress={onCreatePlan} />
                 : <PrimaryAction label="Create a plan" icon="plus" captureId="a-today-secondary" onPress={onCreatePlan} />
             )}
+            {week && block === firstCard && week.status !== 'loading' ? week.target && activePlan
+              ? <PlainAction label={`Move ${activePlan.name} from ${shortDay(week.target.date)}`} captureId="a-today-move" onPress={() => week.open(week.target)} />
+              : <PlainAction label={YW.title} captureId="a-today-week" onPress={() => week.open()} /> : null}
             {block === firstCard ? <WaitingNotices waiting={waiting} others={othersWaiting} onCheck={onCheck} /> : null}
           </Section>
         );
