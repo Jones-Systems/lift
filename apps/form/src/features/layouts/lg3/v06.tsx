@@ -58,14 +58,15 @@ export function V6() {
   return (
     <Ground color={bg} style={[v.page, { paddingTop: room.top, paddingBottom: room.bottom + 10 }]}>
       <View style={v.bar}><View style={v.fill}><T role="label" color={tone.soft}>{phaseWord(s)}</T></View><Daylight /><PauseButton /></View>
-      <View style={{ height: room.h * (room.text > 1.3 ? 0.14 : room.short ? 0.27 : 0.36) }}>
+      <View style={s.phase === 'done' && room.big ? null : { height: room.h * (room.big ? 0.14 : room.short ? 0.27 : 0.36) }}>
         {s.phase === 'rest' ? <View style={v.clock}><Big size={room.short ? 104 : 136} tight={1} accessibilityRole="timer">{clock(s.restLeft)}</Big></View>
-          : s.phase === 'done' ? <View style={v.clock}><DoneList /></View>
+          : s.phase === 'done' ? <View style={room.big ? null : v.clock}><DoneList /></View>
           : room.text > 1.3 ? null : <Person move={move.id} bg={bg} calm={room.calm} run={s.phase === 'work' ? 'hold' : 'once'} at={move.cues[s.set % move.cues.length].at} again={again} bottom={12} label={`3D person showing a ${move.name.toLowerCase()}`} />}
       </View>
       <ScrollView ref={roll} style={v.fill} contentContainerStyle={v.talk} onContentSizeChange={() => roll.current?.scrollToEnd({ animated: !room.calm })} showsVerticalScrollIndicator={false}>
         {lines.map((l, i) => l.who === 'you' ? <Rise key={l.id} style={[v.you, { backgroundColor: tone.lift }]}><T role="body">{l.say}</T></Rise>
           : <Rise key={l.id} style={i === last ? v.now : v.then}><T role={i === last ? 'head' : 'body'} size={i === last ? (room.short ? 23 : 29) : undefined} color={i === last ? tone.fg : tone.soft} accessibilityLiveRegion={i === last ? 'polite' : undefined}>{l.say}</T></Rise>)}
+        {s.before ? <Soft label="Undo" icon="undo-2" spoken={`Undo. ${s.note ?? ''}`} onPress={() => act({ type: 'undo' })} testID="lg3-undo" style={v.back} /> : null}
       </ScrollView>
       <View style={v.answers}>{answers.map((a, i) => <Rise key={`${step}${ask}${felt}${a.say}`} wait={i * 70} style={ask === 'fewer' || (s.phase === 'rest' && !felt) ? v.third : undefined}><Soft label={a.say} selected={i === 0 && answers.length !== 3 || (i === 0 && s.phase === 'ready')} onPress={() => answer(a)} testID={i === 0 ? 'lg3-main' : `lg3-answer-${i}`} style={v.answer} /></Rise>)}</View>
       <View style={[v.box, { backgroundColor: tone.lift }]}>
@@ -78,7 +79,7 @@ export function V6() {
 }
 const v = StyleSheet.create({
   page: { flex: 1, paddingHorizontal: 20, overflow: 'hidden' }, fill: { flex: 1 }, bar: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginRight: -10, gap: 4 }, clock: { flex: 1, justifyContent: 'center' }, talk: { flexGrow: 1, justifyContent: 'flex-end', gap: 12, paddingTop: 12, paddingBottom: 16 },
-  you: { alignSelf: 'flex-end', maxWidth: '80%', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 }, now: { paddingRight: 10 }, then: { paddingRight: 46 },
+  you: { alignSelf: 'flex-end', maxWidth: '80%', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 }, back: { alignSelf: 'flex-start' }, now: { paddingRight: 10 }, then: { paddingRight: 46 },
   answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, minHeight: 116, alignContent: 'flex-end', marginBottom: 12 }, answer: { minHeight: 53, borderRadius: 27, paddingHorizontal: 22 }, third: { flexGrow: 1 },
   box: { flexDirection: 'row', alignItems: 'center', borderRadius: 28, paddingLeft: 20, paddingRight: 4, minHeight: 56 }, input: { flex: 1, minHeight: 52, minWidth: 0 },
 });

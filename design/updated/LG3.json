@@ -2,28 +2,64 @@
   "code": "LG3",
   "new": true,
   "title": "Full-screen color, standard: ten versions",
-  "state": "draft",
-  "summary": "Seven working layouts of today, a set, rest and done, where a quiet full-screen color tells you whether to get ready, work, rest or stop.",
+  "state": "ready",
+  "summary": "Ten working ways through today, a set, rest and done, where one light, calm color tells you whether to get ready, work, rest or stop.",
   "changes": [
-    "1. One number fills the screen, readable from across the room. New: turn it sideways.",
-    "2. The color is an amount: it rises with each rep and sinks as rest runs out. New: tap anywhere to count.",
-    "3. The row you are doing opens to fill the screen, then folds back into the list. New: do another movement first.",
-    "4. The person stands in the color above, cues and log stay on paper below. New: tap a cue to see its moment.",
-    "5. Steps go sideways and the next one always shows at the right edge.",
-    "6. A conversation on color. New: say how a set felt and the next rest follows.",
-    "7. Color is only a rail under your thumb with every control on it. New: switch hands."
+    "1. One number fills the screen and can be read from across the room. New: turn it sideways.",
+    "2. The color is an amount: it rises with each rep and sinks as the rest runs out. New: tap anywhere to count.",
+    "3. The row you are doing opens to fill the screen, then folds back into the list. New: do another movement next.",
+    "4. The person stands in the color above; cues and the log stay on paper below. New: tap a cue to see its moment.",
+    "5. Steps go sideways and the next one always shows at the right edge. Swipe back to put an earlier set right.",
+    "6. A conversation: tap or type your answers. New: say how a set felt and the next rest follows.",
+    "7. Color is only a rail under your thumb, with every control on it. New: switch hands.",
+    "8. Design of 4: one tone from edge to edge, and the camera comes closer while you work.",
+    "9. Design of 1: the palest colors with a thin number. New: ask for a breathing pace in a rest.",
+    "10. Design of 5: white sheets with the color around them, and the movement as two still moments."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
     "output": "apps/form/dist"
   },
   "screens": [
-    { "title": "1. One number, read from across the room", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=1" },
-    { "title": "2. Color rises as you count", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=2" },
-    { "title": "3. The row you do fills the screen", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=3" },
-    { "title": "4. Person above, log on paper below", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=4" },
-    { "title": "5. The next step shows at the edge", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=5" },
-    { "title": "6. Ask and answer", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=6" },
-    { "title": "7. Everything under one thumb", "path": "?gallery=1&page=layouts-lg3&chrome=0&v=7" }
+    {
+      "title": "1. One number, read from across the room",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=1"
+    },
+    {
+      "title": "2. Color rises as you count",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=2"
+    },
+    {
+      "title": "3. The row you do fills the screen",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=3"
+    },
+    {
+      "title": "4. Person above, log on paper below",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=4"
+    },
+    {
+      "title": "5. The next step shows at the edge",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=5"
+    },
+    {
+      "title": "6. Ask and answer",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=6"
+    },
+    {
+      "title": "7. Everything under one thumb",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=7"
+    },
+    {
+      "title": "8. One calm tone, person up close",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=8"
+    },
+    {
+      "title": "9. Palest, with a light, thin number",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=9"
+    },
+    {
+      "title": "10. White sheets, two still moments",
+      "path": "?gallery=1&page=layouts-lg3&chrome=0&v=10"
+    }
   ]
 }

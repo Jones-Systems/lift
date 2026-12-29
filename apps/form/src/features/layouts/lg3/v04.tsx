@@ -14,7 +14,7 @@ export function V4() {
   const { s, act, tone, room } = useFlow(), next = nextOf(s), resting = s.phase === 'rest', subject = resting && next ? moveOf(s, next.m) : moveOf(s), live = s.phase !== 'today' && s.phase !== 'done';
   const [cue, setCue] = useState<number | null>(null), [person, setPerson] = useState(true), [again, setAgain] = useState(0);
   useEffect(() => setCue(null), [subject.id, s.phase === 'ready']);
-  const half = Math.round(room.h * (live ? (room.short ? 0.4 : 0.47) : s.phase === 'today' ? (room.short ? 0.3 : 0.43) : room.short ? 0.33 : 0.4)), at = cue === null ? null : subject.cues[cue], t = paperTone;
+  const half = Math.round(room.h * (live ? (room.short ? 0.4 : 0.47) : room.big ? 0.27 : s.phase === 'today' ? (room.short ? 0.3 : 0.43) : room.short ? 0.33 : 0.4)), at = cue === null ? null : subject.cues[cue], t = paperTone;
   return (
     <View style={v.page}>
       <Ground color={tone.bg} style={{ height: half }}>

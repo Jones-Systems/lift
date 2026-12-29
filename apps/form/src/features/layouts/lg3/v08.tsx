@@ -13,7 +13,7 @@ export function V8() {
   const [cue, setCue] = useState(0), [held, setHeld] = useState(false), [again, setAgain] = useState(0), marks = useMemo(() => subject.cues.map((c) => c.at), [subject]);
   useEffect(() => { setCue(0); setHeld(false); }, [subject.id, s.phase]);
   const pass = useCallback((i: number) => setCue(i), []), said = subject.cues[cue] ?? subject.cues[0];
-  const foot = room.bottom + 14 + 64 + (live ? 14 + 62 : 0), words = live ? (room.short ? 92 : 116) : room.h * (s.phase === 'today' ? (room.short ? 0.49 : 0.42) : room.short ? 0.52 : 0.5);
+  const foot = room.bottom + 14 + 64 + (live ? 14 + 62 : 0), words = live ? (room.short ? 92 : 116) * (room.big ? 1.6 : 1) : room.h * (room.big ? 1.32 : 1) * (s.phase === 'today' ? (room.short ? 0.49 : 0.42) : room.short ? 0.52 : 0.5);
   return (
     <Ground color={tone.bg} style={v.page}>
       <Person move={subject.id} bg={tone.bg} calm={room.calm} run={held ? 'hold' : 'once'} at={said.at} again={again} marks={marks} onMark={pass} top={room.top + (resting ? 110 : 34)} bottom={foot + words + 8} zoom={s.phase === 'work' ? (room.short ? 1.04 : 1.12) : resting ? 0.92 : 1} turn={s.phase === 'work' ? -0.12 : 0}
@@ -24,12 +24,12 @@ export function V8() {
         <View style={v.fill} pointerEvents="none" />
         {live ? (
           <View style={{ minHeight: words, gap: 4 }}>
-            <View style={v.name}><T role="title" size={room.short ? 27 : 32} accessibilityRole="header" style={v.fill}>{resting ? (next?.m === s.m ? `Next, set ${s.set + 2}` : `Next, ${subject.name.toLowerCase()}`) : subject.name}</T>{resting ? null : <SetMarks />}</View>
+            <View style={v.name}><T role="title" size={room.short || room.big ? 27 : 32} accessibilityRole="header" style={v.fill}>{resting ? (next?.m === s.m ? `Next, set ${s.set + 2}` : `Next, ${subject.name.toLowerCase()}`) : subject.name}</T>{resting ? null : <SetMarks />}</View>
             {resting && s.note ? <Undo /> : <Tap label={`${said.say}. ${said.more} Next cue`} onPress={() => { setHeld(true); setCue((i) => (i + 1) % subject.cues.length); }} testID="lg3-cue" style={v.cue}><Rise id={said.say}><T role="lead">{said.say}</T>{room.short ? null : <T role="small" color={tone.soft}>{said.more}</T>}</Rise></Tap>}
           </View>
         ) : (
           <ScrollView style={{ maxHeight: words }} contentContainerStyle={v.list} showsVerticalScrollIndicator={false}>
-            <View><T role="title" size={room.short ? 32 : 40} accessibilityRole="header">{s.phase === 'today' ? WORKOUT : s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={tone.soft}>{s.phase === 'today' ? planLine(s) : doneLine(s)}</T></View>
+            <View><T role="title" size={room.short || room.big ? 32 : 40} accessibilityRole="header">{s.phase === 'today' ? WORKOUT : s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={tone.soft}>{s.phase === 'today' ? planLine(s) : doneLine(s)}</T></View>
             {s.phase === 'today' ? <PlanList tight /> : <DoneList />}
             {s.phase === 'today' ? <ShortSwitch style={v.left} /> : <><Undo /><Credit far /></>}
           </ScrollView>

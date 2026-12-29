@@ -396,6 +396,7 @@
         "apps/form/tests/renderer/gallery-registry.test.tsx",
         "apps/form/tests/renderer/guided-photo.test.tsx",
         "apps/form/tests/renderer/inline.test.tsx",
+        "apps/form/tests/renderer/layouts-lg3.test.tsx",
         "apps/form/tests/renderer/light-contrast.test.tsx",
         "apps/form/tests/renderer/measurement-session.test.tsx",
         "apps/form/tests/renderer/membership-eligibility.test.tsx",

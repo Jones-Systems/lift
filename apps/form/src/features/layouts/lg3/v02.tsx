@@ -42,7 +42,7 @@ function Words({ tone, foot, copy, onList }: { tone: Tone; foot: number; copy?: 
   return (
     <View style={[v.words, { paddingTop: room.top, paddingBottom: foot + 10 }]}>
       <View style={v.state}><T role="label" color={tone.soft}>{phaseWord(s)}</T></View>
-      {s.phase === 'today' ? <View style={v.spread}><View><T role="title" size={room.short ? 34 : 42} color={tone.fg} accessibilityRole="header">{WORKOUT}</T><T color={tone.soft}>{planLine(s)}</T></View><View onLayout={(e) => onList?.(e.nativeEvent.layout.y + room.top + 48 - (room.short ? 14 : 24))}><PlanList tone={tone} /></View></View>
+      {s.phase === 'today' ? <View style={v.spread}><View><T role="title" size={room.short ? 34 : 42} color={tone.fg} accessibilityRole="header">{WORKOUT}</T><T color={tone.soft}>{planLine(s)}</T></View><View onLayout={(e) => onList?.(e.nativeEvent.layout.y + room.top + 48 - (room.short || room.big ? 12 : 24))}><PlanList tone={tone} /></View></View>
         : s.phase === 'done' ? <View style={v.spread}><View><T role="title" size={room.short ? 34 : 42} color={tone.fg} accessibilityRole="header">{s.log.length === totalSets(s) ? 'That’s all of it' : 'Saved so far'}</T><T color={tone.soft}>{doneLine(s)}</T></View><DoneList tone={tone} /></View>
         : <>
             <T role="head" color={tone.fg} accessibilityRole="header">{s.phase === 'rest' ? `Next, ${next?.m === s.m ? `set ${s.set + 2}` : up.name.toLowerCase()}` : move.name}</T>

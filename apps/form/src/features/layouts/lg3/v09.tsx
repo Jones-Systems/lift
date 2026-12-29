@@ -11,7 +11,7 @@ import { bright, calm, face, mix, type Phase } from './tokens';
 const BREATH_MS = 4000;
 export function V9() {
   // This version starts in the palest set; the same button takes it to the usual one.
-  const flow = useFlow(), own = useMemo(() => { const toneFor = (phase: Phase) => (flow.light ? calm : bright)[phase]; return { ...flow, toneFor, tone: toneFor(flow.s.phase) }; }, [flow]);
+  const flow = useFlow(), [light, setLight] = useState(true), own = useMemo(() => { const toneFor = (phase: Phase) => (light ? bright : calm)[phase]; return { ...flow, light, setLight, toneFor, tone: toneFor(flow.s.phase) }; }, [flow, light]);
   return <FlowContext.Provider value={own}><Tonal /></FlowContext.Provider>;
 }
 
@@ -19,7 +19,7 @@ function Tonal() {
   const { s, act, tone, room } = useFlow(), move = moveOf(s), resting = s.phase === 'rest', next = nextOf(s), up = next ? moveOf(s, next.m) : move, live = s.phase !== 'today' && s.phase !== 'done';
   const [breathe, setBreathe] = useState(false), [inward, setInward] = useState(true); useEffect(() => { if (!resting) setBreathe(false); }, [resting]);
   useEffect(() => { if (!breathe || s.paused) return undefined; setInward(true); const id = setInterval(() => setInward((x) => !x), BREATH_MS); return () => clearInterval(id); }, [breathe, s.paused]);
-  const number = String(s.phase === 'today' ? (s.short ? 9 : 18) : s.phase === 'done' ? s.log.length : resting ? s.restLeft : shown(s).reps), two = number.length > 1, tall = room.h * (live ? (room.short ? 0.38 : 0.45) : room.short ? 0.28 : 0.34), size = Math.min(two ? room.w * 0.8 : 400, (tall - 48) / 0.74);
+  const number = String(s.phase === 'today' ? (s.short ? 9 : 18) : s.phase === 'done' ? s.log.length : resting ? s.restLeft : shown(s).reps), two = number.length > 1, tall = room.h * (room.big ? 0.7 : 1) * (live ? (room.short ? 0.38 : 0.45) : room.short ? 0.28 : 0.34), size = Math.min(two ? room.w * 0.8 : 400, (tall - 48) / 0.74);
   const bg = breathe && inward && !room.calm ? mix(tone.bg, '#ffffff', 0.7) : tone.bg;
   return (
     <Ground color={bg} style={v.page} ms={breathe ? BREATH_MS : undefined}>
