@@ -70,7 +70,7 @@ export const scenes = [
     alt: 'A wide golden field in warm light. The hiker stands with her back to us and looks out over it, arms easy at her sides.'
   },
   {
-    tone: '#e0deda', ink: 'dark', veil: ['#ece8e0', .5], len: [1.3, 2.1], rest: [.4, .5], linger: [-1, .89],
+    tone: '#e1ded7', ink: 'dark', veil: ['#eeeae2', .5], len: [1.3, 2.1], rest: [.4, .5], linger: [-1, .89],
     x: [36, 6], y: [5, 7], w: [62, 88], size: [.58, .74],
     words: ['We were told getting older means doing less.', 'It isn’t the whole story.'],
     findings: true,
@@ -84,7 +84,7 @@ export const scenes = [
     alt: 'At home in the morning, a window of light on the wall. The basketball player curls light dumbbells, the hiker holds a split squat on a mat, and the dancer holds light dumbbells at her shoulders, ready to press.'
   },
   {
-    tone: '#e6d5c4', ink: 'dark', veil: ['#f1e6d6', .5], len: [1.3, 1.6], rest: [.75, .5], zoom: [.92, 1], about: 60, sit: [100, 50],
+    tone: '#e6d5c4', ink: 'dark', veil: ['#f1e6d6', .5], len: [1.3, 1.6], rest: [.75, .5], zoom: [.92, 1], about: 60,
     x: [6, 6], y: [6.5, 11], w: [80, 90], size: [.88, 1],
     words: ['Back in what you love,', 'in your own way.'],
     alt: 'A wide golden evening. The same people at about seventy: the couple on the trail, the basketball player finishing a shot, and the dancer balancing on one leg with her arms open.'
