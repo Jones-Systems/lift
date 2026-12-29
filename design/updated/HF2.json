@@ -7,9 +7,11 @@
   "summary": "The features in the order a real day needs them, so each one appears at the moment you would reach for it.",
   "changes": [
     "Scrolling carries one app from a morning in a hotel to the evening. What you change at breakfast is what you train, and what you log is there at night.",
+    "If you make your own plan, the story changes its words to fit it.",
     "The color of the whole screen follows the time of day, from a pale morning to a deep evening. It is only light, with nothing drawn in it.",
-    "Tap a time to jump to that moment. Pause, Replay or take over the phone whenever you like.",
-    "Training with a group is included as an idea and marked Coming later."
+    "The day follows a second person, an older woman, so the three pages do not all show the same body.",
+    "Tap a time to jump to that moment. Pause, replay or take over the phone whenever you like.",
+    "Training at the same hour as people you know is shown as an idea and marked Coming later."
   ],
   "build": "cd apps/form-website && node build.mjs build/HF2 (output folder: apps/form-website/build/HF2)",
   "screens": [
