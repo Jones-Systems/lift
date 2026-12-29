@@ -57,7 +57,7 @@ function Days({ plan, before, note }: { plan: Plan; before: Plan; note?: (day: n
 }
 
 export default function V1({ state }: { state: string | null }) {
-  const { look, size } = useFrame(), go = useTabs('today');
+  const { look, size, top, bottom } = useFrame(), go = useTabs('today');
   const [start] = useState(() => { if (state !== 'changed') return null; const f = fixesFor('late', PLAN)[0]; return { plan: apply(PLAN, f.changes), note: { text: f.done, ids: [], day: 3 } }; });
   const week = useWeek(start?.plan ?? PLAN, start?.note ?? null, start ? PLAN : undefined), { plan } = week;
   const [at, setAt] = useState<'home' | 'why' | 'weeks' | 'hurt'>(state === 'why' ? 'why' : ['choose', 'missed', 'squeeze', 'clash', 'every'].includes(state ?? '') ? 'weeks' : state === 'hurt' ? 'hurt' : 'home');
@@ -83,7 +83,6 @@ export default function V1({ state }: { state: string | null }) {
       <Box row spread mid mb={4}><T r="lead">Rest of the week</T><T r="small" c="soft">{f.workouts === 1 ? '1 workout' : `${f.workouts} workouts`}</T></Box>
       <Days plan={plan} before={week.steps ? PLAN : plan} note={(day) => (week.note && day === week.note.day ? <Box my={6}><Undo week={week} /></Box> : null)} />
       {week.note && (week.note.day ?? 0) >= WEEK * 2 ? <Box my={6}><Undo week={week} /></Box> : null}
-      {week.steps && !week.note ? null : null}
       {left ? <Box row wrap mid gap={6} mt={12}><T c="soft">Monday’s upper body wasn’t done.</T><Words label="Find it a place" testID="monday" onPress={() => open('missed')} /></Box> : null}
     </Page>
   );
@@ -99,7 +98,7 @@ export default function V1({ state }: { state: string | null }) {
   );
 
   const weeks = (
-    <Box f={1} bg={look.mist} pt={useFrame().top} testID="v1-weeks">
+    <Box f={1} bg={look.mist} pt={top} testID="v1-weeks">
       <TopBar onBack={() => setAt('why')} label={options.length ? `${Math.min(page, options.length - 1) + 1} of ${options.length}` : undefined} />
       <Box px={look.gutter} mb={10}><T r="title">{why === 'missed' ? 'A place for Monday' : 'Three ways round it'}</T></Box>
       <ScrollView ref={pager} horizontal showsHorizontalScrollIndicator={false} snapToInterval={step} decelerationRate="fast" contentOffset={{ x: page * step, y: 0 }} contentContainerStyle={[css.cards, { paddingHorizontal: look.gutter }]} style={{ flex: 1 }} scrollEventThrottle={32}
@@ -121,12 +120,12 @@ export default function V1({ state }: { state: string | null }) {
         })}
       </ScrollView>
       <Box row middle gap={2} py={2}>{options.map((o, n) => <Tap key={n} label={`Week ${n + 1}, ${o.name || 'choose a day'}`} on={n === page} onPress={() => turn(n)} mid middle><Box w={n === page ? 22 : 8} h={8} rad={4} bg={n === page ? look.ink : look.gone} /></Tap>)}</Box>
-      <Box px={look.gutter} pb={useFrame().bottom} gap={8}>
+      <Box px={look.gutter} pb={bottom} gap={8}>
         {repeats ? <Often every={every} onChange={setEvery} bg={look.faint} /> : <Box minH={52} middle><T r="small" c="soft" center>This one only happens once.</T></Box>}
         <Btn label="Use this week" testID="use" onPress={use} />
       </Box>
     </Box>
   );
   const hurt = <Page head={<TopBar onBack={() => setAt('why')} />} foot={<><Btn label="Leave today out" onPress={() => { const i = strengthOn(plan, TODAY); if (i) week.make([{ do: 'leave', id: i.id }], { text: `${title(i)} is left out today.`, ids: [i.id], day: TODAY }); setAt('home'); }} /><Btn tone="quiet" label="Back to my week" onPress={() => setAt('home')} /></>}><T r="title">Something hurts</T><Box mt={10}><T>{HURT}</T></Box></Page>;
-  return <Shell go={go} week={week} pages={{ today: home, plan: home }} onAsk={open} cover={at === 'why' ? whyPage : at === 'weeks' ? weeks : at === 'hurt' ? hurt : undefined} />;
+  return <Shell go={go} week={week} pages={{ today: home }} onAsk={open} cover={at === 'why' ? whyPage : at === 'weeks' ? weeks : at === 'hurt' ? hurt : undefined} />;
 }

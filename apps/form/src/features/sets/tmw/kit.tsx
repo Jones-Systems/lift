@@ -9,7 +9,7 @@ import { TABS } from '../../../variants/a/frame';
 import { useTextScale } from '../../../variants/a/theme';
 import type { ScreenId } from '../../../types';
 import { clear, LOOKS, S, TYPE, type Ink, type Look, type Role } from './tokens';
-import { apply, ahead, cap, clashText, count, dateText, dayName, hear, leftOutText, minutes, missed, onDay, onDayWord, setLine, strengthOn, THIS_WEEK, title, TODAY, when, isStrength, type Change, type Clash, type Heard, type Item, type Plan } from './week';
+import { apply, ahead, cap, clashText, count, dateText, dayName, hear, lastDay, leftOutText, minutes, missed, onDay, onDayWord, setLine, strengthOn, THIS_WEEK, title, TODAY, when, isStrength, type Change, type Clash, type Heard, type Item, type Plan } from './week';
 
 export type Frame = { look: Look; calm: boolean; size: { width: number; height: number }; top: number; bottom: number; small: boolean };
 export const FrameContext = createContext<Frame>({ look: LOOKS.standard, calm: false, size: { width: S.maxWidth, height: S.tall }, top: S.top, bottom: S.bottom, small: false });
@@ -169,7 +169,7 @@ export const useTabs = (start: ScreenId): Go => { const [tab, setTab] = useState
 export function Shell({ go, week, pages, cover, onAsk }: { go: Go; week: Week; pages: Partial<Record<ScreenId, ReactNode>>; /** A full screen over the tabs. */ cover?: ReactNode; /** Where the coach sends someone who wants to change the week. */ onAsk: (heard: Heard) => void }) {
   const { look, bottom, calm } = useFrame(), { tab, setTab } = go;
   if (cover) return <Reveal style={{ flex: 1 }}>{cover}</Reveal>;
-  const page = pages[tab] ?? { today: <TodayPage week={week} />, plan: null, workout: <WorkoutPage week={week} />, coach: <CoachPage week={week} onAsk={onAsk} />, progress: <ProgressPage week={week} /> }[tab];
+  const page = pages[tab] ?? { today: <TodayPage week={week} onAsk={onAsk} />, plan: <PlanPage week={week} onAsk={onAsk} />, workout: <WorkoutPage week={week} />, coach: <CoachPage week={week} onAsk={onAsk} />, progress: <ProgressPage week={week} /> }[tab];
   return (
     <InTabs.Provider value>
       <Box f={1}>
@@ -184,9 +184,19 @@ export function Shell({ go, week, pages, cover, onAsk }: { go: Go; week: Week; p
 
 export const TodayParts = ({ plan }: { plan: Plan }) => { const today = strengthOn(plan, TODAY); return today ? <PartList item={today} /> : null; };
 export const todayLine = (plan: Plan) => { const it = strengthOn(plan, TODAY); return it ? `${cap(when(TODAY))}, about ${minutes(it)} minutes` : plan.backOn !== null ? `Paused. Back ${onDayWord(plan.backOn)}` : `${cap(when(TODAY))}, nothing planned`; };
-function TodayPage({ week }: { week: Week }) {
+function TodayPage({ week, onAsk }: { week: Week; onAsk: (heard: Heard) => void }) {
   const it = strengthOn(week.plan, TODAY), next = ahead(week.plan)[0];
-  return <Page><T r="small" c="soft">{todayLine(week.plan)}</T><T r="title">{it ? title(it) : 'A free day'}</T><Box mt={14}>{it ? <PartList item={it} /> : next ? <T c="soft">{`Next is ${title(next)}, ${onDayWord(next.day!)}.`}</T> : null}</Box><Box mt={14}><Undo week={week} /></Box></Page>;
+  return <Page><T r="small" c="soft">{todayLine(week.plan)}</T><T r="title">{it ? title(it) : 'A free day'}</T><Box mt={14}>{it ? <PartList item={it} /> : next ? <T c="soft">{`Next is ${title(next)}, ${onDayWord(next.day!)}.`}</T> : null}</Box><Box mt={14} gap={8}>{it ? <Words testID="today-change" label="Can’t do this today" onPress={() => onAsk('late')} /> : null}<Undo week={week} /></Box></Page>;
+}
+function PlanPage({ week, onAsk }: { week: Week; onAsk: (heard: Heard) => void }) {
+  const { plan } = week, late = missed(plan);
+  return (
+    <Page><T r="title">Your plan</T><T c="soft">{`${count(ahead(plan).length, 'workout')} to go, the last on ${dateText(lastDay(plan))}.`}</T>
+      <Box mt={12}><Undo week={week} /></Box>
+      <Box mt={6}>{ahead(plan).slice(0, 7).map((i) => <Box key={i.id} row mid gap={14} minH={50}><Box w={92}><T r="strong" c={i.day === TODAY ? 'accent' : 'soft'}>{i.day === TODAY ? 'Today' : `${dayName(i.day!).slice(0, 3)}, ${dateText(i.day!)}`}</T></Box><T r="strong" flex>{title(i)}</T><T r="small" c="soft">{`${minutes(i)} min`}</T></Box>)}</Box>
+      <Box row wrap gap={16} mt={8}><Words testID="plan-change" label="Something came up" onPress={() => onAsk('late')} />{late ? <Words testID="plan-monday" c="soft" label="Sort out Monday" onPress={() => onAsk('missed')} /> : null}</Box>
+    </Page>
+  );
 }
 function WorkoutPage({ week }: { week: Week }) {
   const next = ahead(week.plan)[0];

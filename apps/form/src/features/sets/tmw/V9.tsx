@@ -85,7 +85,6 @@ export default function V9({ state }: { state: string | null }) {
       <T r="title">{plan.backOn ? `Paused until ${dateText(plan.backOn)}` : 'This week'}</T>
       <Box row gap={24} mt={8} mb={12}>{[[f.workouts, 'workouts left'], [f.minutes, 'minutes'], [f.sets, 'sets']].map(([n, word]) => <Box key={word}><T r="head" style={{ fontVariant: ['tabular-nums'] }}>{String(n)}</T><T r="small" c="soft">{word}</T></Box>)}</Box>
       {DAYS_LEFT.map(line)}
-      {plan.backOn && week.note ? null : null}
       {missed(plan) ? <Box row wrap mid gap={8} mt={8}><T r="small" c="soft">Monday’s upper body wasn’t done.</T><Words testID="v9-missed" label="Fit it in" onPress={() => start([missed(plan)!.id])} /><Words c="soft" testID="v9-let" label="Let it go" onPress={() => week.put(change(plan, { do: 'leave', id: missed(plan)!.id }), { text: 'Monday’s upper body is let go.', ids: [], day: TODAY })} /></Box> : null}
       {!plan.backOn && today ? <Box row wrap gap={8} mt={8}><Pick role="button" testID="v9-20" label="Only 20 minutes today" on={false} onPress={() => start([today.id], { mins: 20 })} />{plan.lighter.length ? null : <Pick role="button" testID="v9-lighter" label="Lighter week" on={false} onPress={() => week.make([{ do: 'lighter', week: 0 }], { text: 'One set less of each movement this week.', ids: [], day: TODAY })} />}<Pick role="button" testID="v9-pause" label="Pause a week" on={false} onPress={() => week.make([{ do: 'pause', weeks: 1 }], { text: `Nothing until ${when(WEEK)}.`, ids: [], day: TODAY })} /></Box> : null}
     </Page>

@@ -44,18 +44,18 @@ export default function V5({ state }: { state: string | null }) {
   const start = (more: Partial<Say>, at: Slot | null = null) => { const id = more.id ?? near[0]?.id, it = get(plan, id); const other = near.find((i) => i.id !== id) ?? near[0]; setSay({ ...base, id, other: other.id, day: it.status === 'missed' ? bestDay(plan, id) : it.day! + 1, ...more }); setSlot(at); setGiveRoom(false); };
   const set = (more: Partial<Say>) => { if (!say) return; const next = { ...say, ...more }; if (next.id === next.other) next.other = near.find((i) => i.id !== next.id)!.id; if (more.id && next.verb === 'move') next.day = get(plan, more.id).status === 'missed' ? bestDay(plan, more.id) : get(plan, more.id).day! + 1; if (more.verb === 'short') next.mins = 20; if (more.verb === 'join') next.mins = 45; setSay(next); setSlot(null); setGiveRoom(false); };
 
-  const Word = ({ at, children }: { at: Slot; children: string }) => <Text testID={`v5-${at}`} accessibilityRole="button" accessibilityLabel={`${children}. Change`} onPress={() => setSlot(slot === at ? null : at)} style={{ color: look.accent, textDecorationLine: 'underline', textDecorationStyle: slot === at ? 'solid' : 'dotted', textDecorationColor: slot === at ? look.accent : look.gone, backgroundColor: slot === at ? look.pale : undefined }}>{children}</Text>;
+  const word = (at: Slot, children: string) => <Text key={at} testID={`v5-${at}`} accessibilityRole="button" accessibilityLabel={`${children}. Change`} onPress={() => setSlot(slot === at ? null : at)} style={{ color: look.accent, textDecorationLine: 'underline', textDecorationStyle: slot === at ? 'solid' : 'dotted', textDecorationColor: slot === at ? look.accent : look.gone, backgroundColor: slot === at ? look.pale : undefined }}>{children}</Text>;
   const name = (id: string) => title(get(plan, id)).toLowerCase(), often = say?.every ? 'every week' : 'just this once';
   const sentence = say ? (
     <T r="say" testID="v5-sentence">
-      <Word at="verb">{VERBS.find((v) => v.id === say.verb)!.word}</Word>{' '}
-      {say.verb === 'move' ? <><Word at="id">{name(say.id)}</Word>{` from ${get(plan, say.id).status === 'missed' ? 'Monday' : when(get(plan, say.id).day!)} to `}<Word at="day">{when(say.day)}</Word></>
-        : say.verb === 'trade' ? <><Word at="id">{name(say.id)}</Word> with <Word at="other">{name(say.other)}</Word></>
-          : say.verb === 'join' ? <><Word at="id">{name(say.id)}</Word> and <Word at="other">{name(say.other)}</Word>{` ${onDayWord(get(plan, say.other).day!)}, in `}<Word at="mins">{`${say.mins} minutes`}</Word></>
-            : say.verb === 'short' ? <><Word at="id">{name(say.id)}</Word> to about <Word at="mins">{`${say.mins} minutes`}</Word></>
-              : say.verb === 'leave' ? <Word at="id">{name(say.id)}</Word>
-                : say.verb === 'lighter' ? 'this week lighter' : <>everything for <Word at="weeks">{say.weeks === 1 ? 'a week' : 'two weeks'}</Word></>}
-      {can ? <>, <Word at="every">{often}</Word>.</> : '.'}
+      {word('verb', VERBS.find((v) => v.id === say.verb)!.word)}{' '}
+      {say.verb === 'move' ? <>{word('id', name(say.id))}{` from ${get(plan, say.id).status === 'missed' ? 'Monday' : when(get(plan, say.id).day!)} to `}{word('day', when(say.day))}</>
+        : say.verb === 'trade' ? <>{word('id', name(say.id))} with {word('other', name(say.other))}</>
+          : say.verb === 'join' ? <>{word('id', name(say.id))} and {word('other', name(say.other))}{` ${onDayWord(get(plan, say.other).day!)}, in `}{word('mins', `${say.mins} minutes`)}</>
+            : say.verb === 'short' ? <>{word('id', name(say.id))} to about {word('mins', `${say.mins} minutes`)}</>
+              : say.verb === 'leave' ? word('id', name(say.id))
+                : say.verb === 'lighter' ? 'this week lighter' : <>everything for {word('weeks', say.weeks === 1 ? 'a week' : 'two weeks')}</>}
+      {can ? <>, {word('every', often)}.</> : '.'}
     </T>
   ) : null;
   const picks = !say || !slot ? null : slot === 'verb' ? VERBS.map((v) => <Pick key={v.id} testID={`v5-verb-${v.id}`} label={v.label} on={say.verb === v.id} onPress={() => set({ verb: v.id })} />)
