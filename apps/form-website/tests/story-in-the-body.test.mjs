@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {JOINTS, LENGTH, plan, scenes} from '../public/story-in-the-body.mjs';
+import {JOINTS, LENGTH, plan, scenes, tick} from '../public/story-in-the-body.mjs';
 import {storyInTheBodyPage, storyInTheBodyPages} from '../src/story-in-the-body.mjs';
 
 const joints = Object.fromEntries(JOINTS.map((name, i) => [name, [.5, .05 + i * .06]]));
@@ -49,4 +49,9 @@ test('the camera keeps the scenes apart and moves through them on wide and tall 
     for (let t = 0; t <= LENGTH; t += .05) for (const value of [route.x(t), route.zoom(t), route.foot(t)]) assert.ok(Number.isFinite(value));
     assert.ok(route.x(LENGTH) > route.x(0));
   }
+});
+
+test('time between two pictures is always a small step forward, even when the browser hands over an older time', () => {
+  for (const [now, last] of [[100, 3400], [500, 500], [516, 500], [9000, 10], [NaN, 0]]) { const step = tick(now, last); assert.ok(step > 0 && step <= .05); }
+  assert.equal(tick(516, 500), .016);
 });

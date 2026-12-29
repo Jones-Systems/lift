@@ -5,6 +5,8 @@
  * World units are metres. One camera travels along one floor, so everyone keeps one human
  * scale. `t` is time in screens of scrolling, `q` runs 0..1 inside a scene.
  */
+/** Seconds between two pictures. A browser may hand over a time from before our own clock was read, so never zero or less. */
+export const tick = (now, last) => Math.min(.05, Math.max(.001, (now - last) / 1000 || .016));
 export const JOINTS = ['head', 'neck', 'back', 'shL', 'shR', 'elL', 'elR', 'wrL', 'wrR', 'hipL', 'hipR', 'knL', 'knR', 'anL', 'anR'];
 const EYE = 1.15;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -467,13 +469,14 @@ function createStage(story, figures) {
    * much the finished still pictures take over at the same place.
    */
   const best = page.dataset.itbQuality === 'full'; // for making our own pictures
-  let levels = [1], level = -1, lowered = false, raised = false, eased = false, gaps = [], heavy = 0, fence = null, drawnAt = 0, drawnFor = -1, restUntil = 0, handedAt = 0, lastFrame = 0, drew = false, life = 0;
+  let levels = [1], level = -1, lowered = false, raised = false, eased = false, gaps = [], heavy = 0, fence = null, drawnAt = 0, drawnFor = -1, restUntil = 0, handedAt = 0, lastFrame = 0, drew = false, life = 0, blank = true;
   function resize() {
     const cap = Math.min(devicePixelRatio || 1, W < 760 ? 1.5 : 2);
     levels = [cap, ...[1.5, 1.25, 1, .75, .5].filter(step => step < cap)];
     if (level < 0) { level = 0; if (!able && !best) { slow = true; while (level < levels.length - 1 && levels[level] > .75) level++; } }
     level = Math.min(level, levels.length - 1); dpr = levels[level];
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); changed = true;
+    changed = true; const w = Math.round(W * dpr), h = Math.round(H * dpr); if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w; canvas.height = h; blank = true; // a new size empties the picture, so the next one may not wait
   }
   /** Takes in what one picture cost, in milliseconds, and settles how many we can afford. */
   function note(cost) {
@@ -502,10 +505,10 @@ function createStage(story, figures) {
     drew = false; lastFrame = now; read();
     const moved = Math.abs(target - drawnFor) > .0006, wanted = slow ? changed || moved || gaps.length < 3 : best || moved || changed || Math.abs(target - t) > .0015 || now - last > 29;
     const next = (slow || now - handedAt > 70) && items.filter(item => item.state === 'here').sort((a, b) => Math.abs(a.index - current) - Math.abs(b.index - current))[0];
-    if ((wanted || next) && (!slow || performance.now() >= restUntil)) {
+    if ((wanted || next) && (!slow || blank || performance.now() >= restUntil)) {
       drawnAt = performance.now();
       if (next) { hand(next); handedAt = now; }
-      if (!next || !slow) { changed = false; draw(now); drew = true; drawnFor = target; }
+      if (!next || !slow || blank) { changed = blank = false; draw(now); drew = true; drawnFor = target; }
       if (slow) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
     }
     if (wanted || next || !slow) raf ||= requestAnimationFrame(frame); // otherwise the next scroll wakes us
@@ -540,7 +543,7 @@ function createStage(story, figures) {
   }
 
   function draw(now) {
-    const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
+    const dt = tick(now, last); last = now;
     t = slow || Math.abs(target - t) > 2.2 || Math.abs(target - t) < .0004 ? target : t + (target - t) * (1 - Math.exp(-dt / .11));
     // At rest a movement settles on a real picture, never between two.
     const resting = Math.abs(target - t) < .0015; still = slow ? 1 : still + ((resting ? 1 : 0) - still) * (1 - Math.exp(-dt / (resting ? .22 : .07)));
