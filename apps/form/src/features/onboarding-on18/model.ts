@@ -148,8 +148,8 @@ export const MOVES: readonly Move[] = [
   { id: 'counter-push-up', slot: 'push', name: 'Counter push-up', pose: 'push-up', shot: { turn: 50, tilt: 10 }, gear: 'counter', needs: null, shown: 'exact', load: 'bodyweight', light: PUSH, at: 0.9, level: 1, cues: ['Hands on a counter that cannot move', 'One long line from head to heels', 'Lower slowly, press away'] },
   { id: 'push-up', slot: 'push', name: 'Push-up', pose: 'push-up', shot: { turn: 50, tilt: 10 }, needs: null, shown: 'exact', load: 'bodyweight', light: PUSH, at: 0.95, level: 3, cues: ['One long line from head to heels', 'Elbows angle back, not straight out', 'Lower slowly, press away'] },
   { id: 'bench-press', slot: 'push', name: 'Bench press', pose: 'bench-press', shot: { turn: 146, tilt: 28 }, needs: 'barbell', shown: 'exact', load: 'light', light: PUSH, at: 0.95, level: 3, cues: ['Shoulder blades back and down', 'Lower with control', 'Keep a spotter or safety bars close'] },
-  { id: 'band-row', slot: 'pull', name: 'Band row', pose: 'stand', shot: { turn: 164, close: 1.5, on: 'chest' }, needs: 'bands', shown: 'muscles', shownNote: 'The figure shows the muscles. This movement is not drawn yet.', load: 'band', light: PULL, at: 0, level: 1, cues: ['Fix the band at chest height to something solid', 'Pull your elbows back, close to your sides', 'Let it out slowly'] },
-  { id: 'towel-row', slot: 'pull', name: 'Towel row at a door', pose: 'stand', shot: { turn: 164, close: 1.5, on: 'chest' }, needs: null, shown: 'muscles', shownNote: 'The figure shows the muscles. This movement is not drawn yet.', load: 'bodyweight', light: PULL, at: 0, level: 1, cues: ['Loop a towel around both handles of a solid, open door', 'Lean back with straight arms, then pull your chest in', 'Step closer to make it easier'] },
+  { id: 'band-row', slot: 'pull', name: 'Band row', pose: 'standing-row', shot: { turn: 128 }, gear: 'band', needs: 'bands', shown: 'exact', load: 'band', light: PULL, at: 0.95, level: 1, cues: ['Fix the band at chest height to something solid', 'Pull your elbows back, close to your sides', 'Let it out slowly'] },
+  { id: 'towel-row', slot: 'pull', name: 'Towel row at a door', pose: 'standing-row', shot: { turn: 128 }, gear: 'band', needs: null, shown: 'near', shownNote: 'You lean back more than the figure does, and hold the towel around both door handles.', load: 'bodyweight', light: PULL, at: 0.95, level: 1, cues: ['Loop a towel around both handles of a solid, open door', 'Lean back with straight arms, then pull your chest in', 'Step closer to make it easier'] },
   { id: 'dumbbell-row', slot: 'pull', name: 'Dumbbell row', pose: 'bent-over-row', shot: { turn: 134 }, gear: 'dumbbells', needs: 'dumbbells', shown: 'near', shownNote: 'The figure pulls with both arms. You pull one side at a time, with the other hand on a chair.', load: 'light', light: PULL, at: 0.95, level: 1, sides: true, cues: ['One hand on a firm chair', 'Pull toward your hip', 'Lower until the arm is long'] },
   { id: 'bent-over-row', slot: 'pull', name: 'Bent-over row', pose: 'bent-over-row', shot: { turn: 134 }, needs: 'barbell', shown: 'exact', load: 'light', light: PULL, at: 0.95, level: 3, cues: ['Hips back, back long', 'Pull toward your belly', 'Lower with control'] },
   { id: 'dumbbell-press', slot: 'press', name: 'Dumbbell press', pose: 'overhead-press', shot: { turn: 32 }, gear: 'dumbbells', needs: 'dumbbells', shown: 'exact', load: 'light', light: PRESS, at: 0.95, level: 2, cues: ['Ribs down, legs still', 'Press up and slightly back', 'Lower to your shoulders'] },
@@ -263,7 +263,7 @@ function fitTime(parts: readonly Part[], a: Answers): readonly Part[] {
 /** Changes a movement by hand. Repetitions, weights and what was logged stay with their set; a weight only stays with the same equipment. */
 export const swapTo = (a: Answers, slot: SlotId, id: string): Partial<Answers> => { const was = versionOf(slot, a).move; return { swaps: { ...a.swaps, [slot]: id }, weights: was?.needs === moveOf(id).needs ? a.weights : Object.fromEntries(Object.entries(a.weights).filter(([k]) => !k.startsWith(`${slot}:`))) }; };
 export const REPS = 10;
-const PART_WORD: Record<SlotId, string> = { squat: 'legs', hinge: 'hips', push: 'push', pull: 'pull', press: 'reach', lunge: 'legs', calf: 'calves', core: 'core', raise: 'shoulders' };
+const PART_WORD: Record<SlotId, string> = { squat: 'legs', hinge: 'hips', push: 'pushing', pull: 'pulling', press: 'reaching', lunge: 'legs', calf: 'calves', core: 'core', raise: 'shoulders' };
 export const PART_NAME: Record<SlotId, string> = { squat: 'Squats', hinge: 'Hip hinges', push: 'Push-ups and presses', pull: 'Rows', press: 'Overhead work', lunge: 'Lunges', calf: 'Calf raises', core: 'Planks', raise: 'Side raises' };
 
 /** People who train often meet a second version of a movement in workout B, so two days in a row are not the same work. */
@@ -326,6 +326,12 @@ export function weekReply(a: Answers): string {
 }
 
 /** What a change did to the first week, in one sentence, or null when it did nothing. */
+/** The first movement of the plan that is another one now: the one the words name and the figure shows. */
+export const changedSlot = (before: Answers, after: Answers): SlotId | null => {
+  const moves = (a: Answers) => new Map([...workoutOf('A', a).parts, ...workoutOf('B', a).parts].map((p) => [p.slot, p.move.name])), was = moves(before);
+  for (const [slot, name] of moves(after)) if (was.has(slot) && was.get(slot) !== name) return slot;
+  return null;
+};
 export function planChange(before: Answers, after: Answers): string | null {
   const names = (a: Answers) => new Map([...workoutOf('A', a).parts, ...workoutOf('B', a).parts].map((p) => [p.slot, p.move.name]));
   const was = names(before), now = names(after);

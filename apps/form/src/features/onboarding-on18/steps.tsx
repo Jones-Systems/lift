@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'rea
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { InfoId } from './info';
 import {
-  AGES, AREAS, areasPhrase, DAY_NAMES, EXPERIENCES, goalOf, GOALS, LENGTHS, LESSONS, MAX_GOALS, minutesOf, MOMENTS, PERIODS, PLACES, planChange, swapsWithout, TOOLS, toggled, UNKNOWN, versionOf, weekReply, workoutOf, workoutOn,
+  AGES, AREAS, areasPhrase, changedSlot, DAY_NAMES, EXPERIENCES, goalOf, GOALS, LENGTHS, LESSONS, MAX_GOALS, minutesOf, MOMENTS, PERIODS, PLACES, planChange, swapsWithout, TOOLS, toggled, UNKNOWN, versionOf, weekReply, workoutOf, workoutOn,
   type Answers, type AreaId, type Day, type ScreenId, type SlotId, type Tool,
 } from './model';
 import type { FlowView } from './scene';
@@ -168,11 +168,10 @@ function Spread() {
   );
 }
 
-const SLOTS: readonly SlotId[] = ['squat', 'hinge', 'press', 'pull', 'lunge', 'raise', 'push', 'calf', 'core'];
 export function PlaceStep({ answers, answer, setView, undo, openInfo }: StepProps) {
   const { large } = useLook();
   const change = (patch: Partial<Answers>) => {
-    const after = { ...answers, ...patch }, said = planChange(answers, after), slot = SLOTS.find((x) => versionOf(x, answers).move?.id !== versionOf(x, after).move?.id && versionOf(x, after).move);
+    const after = { ...answers, ...patch }, said = planChange(answers, after), slot = changedSlot(answers, after);
     const added = (patch.tools?.length ?? 0) > answers.tools.length;
     if (slot) setView({ slot }); answer(patch, !answers.place ? null : said ?? (added && patch.tools ? 'Noted. Nothing has to change yet: the versions you have suit a first plan better. You can swap it in later.' : null));
   };

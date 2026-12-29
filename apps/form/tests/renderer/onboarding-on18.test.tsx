@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingOn18 } from '../../src/features/onboarding-on18/OnboardingOn18';
 import {
-  AREAS, coachOn, coverage, EMPTY, inUnits, keptEasy, LESSONS, minutesOf, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, swapsWithout, swapTo, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
+  AREAS, changedSlot, coachOn, coverage, EMPTY, inUnits, keptEasy, LESSONS, minutesOf, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, swapsWithout, swapTo, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
 } from '../../src/features/onboarding-on18/model';
 import { SOURCES } from '../../src/features/onboarding-on18/sources';
 import { sceneOf, startView } from '../../src/features/onboarding-on18/scene';
@@ -41,6 +41,14 @@ describe('ON18 plan rules', () => {
     }
     expect(planChange(answers({ tools: ['dumbbells'] }), answers({ tools: [] }))).toMatch(/becomes/);
     expect(planChange(answers({}), answers({}))).toBeNull();
+  });
+
+  test('the figure shows the movement that the words about a change name', () => {
+    const kits: Answers['tools'][] = [[], ['dumbbells'], ['bands'], ['barbell'], ['dumbbells', 'barbell']];
+    for (const from of kits) for (const to of kits) {
+      const a = answers({ tools: from }), b = answers({ tools: to }), slot = changedSlot(a, b); if (!slot) continue;
+      expect(planChange(a, b)!.toLowerCase()).toContain([...workoutOf('A', b).parts, ...workoutOf('B', b).parts].find((x) => x.slot === slot)!.move.name.toLowerCase());
+    }
   });
 
   test('workouts alternate, two days reach every major group, and rest is only claimed when it is there', () => {
@@ -153,7 +161,7 @@ describe('ON18 flow', () => {
     await render(<OnboardingOn18 initialScreen="start" />);
     await tap('on18-next');
     expect(screen.queryByTestId('on18-workout-screen')).toBeNull();
-    expect(screen.getByText('Workout A: legs, push and pull')).toBeTruthy();
+    expect(screen.getByText('Workout A: legs, pushing and pulling')).toBeTruthy();
     for (const part of workoutOf('A', SAMPLE).parts) expect(screen.getByText(part.move.name)).toBeTruthy();
     await tap('on18-not-now');
     expect(screen.queryByTestId('on18-workout-screen')).toBeNull();
