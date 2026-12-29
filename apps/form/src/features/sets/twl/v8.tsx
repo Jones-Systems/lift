@@ -16,7 +16,7 @@ function useDial(side: 'watch' | 'phone') {
 }
 const NAME: Record<Dial, string> = { reps: 'Reps', load: 'Weight', rest: 'Rest', last: 'Last set' };
 function Wrist() {
-  const { s, act, go, open } = useTwl(), look = useLook(), x = useSide('watch'), { t, row, last } = x, { dial: chosen, options, pick } = useDial('watch'), dial = open === 'fix' && x.resting && !s.note?.kind.includes('fix') ? 'last' : chosen;
+  const { s, act, go } = useTwl(), look = useLook(), x = useSide('watch'), { t, row, last } = x, { dial, options, pick } = useDial('watch');
   const press = t.phase === 'ready' ? () => act({ t: 'start' }) : t.phase === 'done' ? () => { act({ t: 'clear' }); go('form'); } : x.resting ? x.begin : () => x.log(), say = t.phase === 'ready' ? 'Start' : t.phase === 'done' ? 'Close' : x.resting ? `Start set ${row.n}` : 'Log set';
   const turn = (by: number) => { if (dial === 'rest') x.rest(by * 15); else if (dial === 'last') { if (last) x.fix(last.id, { ...last.did!, reps: last.did!.reps + by }); } else x.nudge(dial, by); };
   useHands(t.phase === 'ready' || t.phase === 'done' ? { pinch: press } : { pinch: press, crown: turn });
@@ -26,8 +26,8 @@ function Wrist() {
   return (
     <WristScreen title={alone ? 'Phone out of reach' : setText(row)} j="between" pad={10}>
       <Box row g={6}>{options.map((o) => <Tap key={o} id={`dial-${o}`} say={`Crown changes ${NAME[o].toLowerCase()}`} as="radio" picked={dial === o} on={() => pick(o)} f={1} minH={46} r={16} a="center" j="center" bg={dial === o ? look.glow : look.faceQuiet}><W s="cap1" strong c={dial === o ? look.onGlow : look.face} lines={1}>{NAME[o]}</W></Tap>)}</Box>
-      <Box row a="center" j="between" px={6}><W s={alone ? 'title2' : 'title3'} num lines={1}>{value}</W><Box row a="center"><I n="chevron-up" s={18} c={look.faceSoft} /><I n="chevron-down" s={18} c={look.faceSoft} /></Box></Box>
-      <WristButton say={say} on={press} main id="wrist-log" h={84} r={34}><Box a="center" g={2}><I n={x.resting ? 'play' : 'check'} s={26} c={look.onFill} /><W s="body" strong c={look.onFill}>{say}</W></Box></WristButton>
+      <Box row a="center" j="between">{([-1, 1] as const).map((by) => <Tap key={by} id={by < 0 ? 'step-less' : 'step-more'} say={`${by < 0 ? 'Less' : 'More'}, ${NAME[dial].toLowerCase()}`} on={() => turn(by)} w={48} h={44} a="center" j="center" style={{ order: by < 0 ? 0 : 2 } as object}><I n={by < 0 ? 'minus' : 'plus'} s={22} c={look.face} /></Tap>)}<Box f={1} style={{ order: 1 } as object}><W s={alone ? 'title2' : 'title3'} num lines={1} center>{value}</W></Box></Box>
+      <WristButton say={say} on={press} main id="wrist-log" h={78} r={34}><Box a="center" g={2}><I n={x.resting ? 'play' : 'check'} s={26} c={look.onFill} /><W s="body" strong c={look.onFill}>{say}</W></Box></WristButton>
     </WristScreen>
   );
 }

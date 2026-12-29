@@ -22,8 +22,9 @@ function Wrist() {
   if (s.clash) return <WristScreen title="In step again" j="between"><WristClash lead={`Set ${t.rows.find((r) => r.id === s.clash!.id)?.n}: two numbers`} /><WristButton say={`Start set ${row.n}`} on={x.begin} main /></WristScreen>;
   if (x.resting && !target) return (
     <WristScreen title={t.phase === 'over' ? 'Rest is over' : 'Rest'} j="between" pad={10}>
-      <Box px={6} row a="center" j="between"><W s="large" num>{clockText(t.left)}</W><W s="cap2" soft lines={2} end>{x.away ? 'Kept here' : row.n === 1 ? MOVES[row.move].short : last ? against(last) : ''}</W></Box>
-      <Box row g={6}>{mine.map((r) => <Tap key={r.id} id={`key-${r.id}`} say={r.did ? `Set ${r.n}, ${didText(r.did)}, ${against(r)}. Change it` : `Set ${r.n}, to come`} off={!r.did} on={() => setOpen(`key:${r.id}`)} f={1} minH={58} r={16} a="center" j="center" bg={r.did ? look.faceQuiet : undefined} b={r.did ? 'transparent' : look.faceQuiet} bw={2}><W s="title3" num c={r.did ? look.face : look.faceSoft}>{r.did ? (covered ? '•' : r.did.reps) : r.plan.reps}</W><W s="foot1" soft>Set {r.n}</W></Tap>)}</Box>
+      <Box pl={6} row a="center" j="between"><Box><W s="large" num>{clockText(t.left)}</W></Box><WristButton say="15 seconds more rest" id="rest-more" quiet w={58} h={44} on={() => x.rest(15)}><W s="cap1" strong num font={look.num}>+15</W></WristButton></Box>
+      {x.away ? <W s="foot1" c={look.glow} lines={1}>  Phone out of reach, kept here</W> : null}
+      <Box row g={6}>{mine.map((r) => <Tap key={r.id} id={`key-${r.id}`} say={r.did ? `Set ${r.n}, ${didText(r.did)}, ${against(r)}. Change it` : `Set ${r.n}, to come`} off={!r.did} on={() => setOpen(`key:${r.id}`)} f={1} minH={54} r={16} a="center" j="center" bg={r.did ? look.faceQuiet : undefined} b={r.did ? 'transparent' : look.faceQuiet} bw={2}><W s="title3" num c={r.did ? look.face : look.faceSoft}>{r.did ? (covered ? '•' : r.did.reps) : r.plan.reps}</W><W s="foot1" soft>Set {r.n}</W></Tap>)}</Box>
       <WristButton say={`Start set ${row.n}`} on={x.begin} main id="wrist-go"><W s="body" strong c={look.onFill} lines={1}>{row.plan.load && !covered ? `Start, ${t.draft.load} lb` : 'Start'}</W></WristButton>
     </WristScreen>
   );

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { didText, loadText, same, setText, MOVES, type Did } from './logic';
 import { Noted, useCovered, useDay, upper, wordFor } from './bits';
-import { Page, WristButton, WristScreen } from './shells';
+import { Page, WristButton, WristScreen, WristSteps } from './shells';
 import { useFix, useHands, useSide, useTwl, type Take } from './store';
 import { REFINED } from './tokens';
 import { Arrive, Box, Button, P, Tap, useLook, W } from './ui';
@@ -23,7 +23,7 @@ type PlainProps = { s: ReturnType<typeof useTwl>['s']; act: ReturnType<typeof us
 function Plain({ s, act, x, t, row, cue, setPref, go, setOpen, start, time }: PlainProps) {
   const covered = useCovered('wrist'), move = MOVES[row.move], back = () => { if (x.last) setOpen(`said:${x.last.id}`); };
   const main = t.phase === 'ready' ? start : t.phase === 'set' ? () => { setPref('cue', '0'); x.log(); } : t.phase === 'done' ? () => { act({ t: 'clear' }); go('form'); } : x.begin;
-  useHands({ pinch: main, crown: (by) => { if (t.phase === 'set') setPref('cue', String((cue + (by > 0 ? 1 : 2)) % 3)); else if (x.resting && by < 0) back(); } });
+  useHands({ pinch: main, crown: (by) => { if (t.phase === 'set') setPref('cue', String((cue + (by > 0 ? 1 : 2)) % 3)); else if (x.resting) { if (by < 0) back(); else x.rest(15); } } });
   if (s.clash) {
     const other = s.clash.kept === 'watch' ? 'phone' : 'watch';
     return <WristScreen title="" j="between"><Box px={6}><W s="title3" font={undefined}>Your {other} had {wordFor(s.clash[other].reps)}. I kept {wordFor(s.clash[s.clash.kept].reps)}.</W></Box><Box g={6}><WristButton say={`Use ${wordFor(s.clash[other].reps)}`} id="pick-other" quiet on={() => act({ t: 'pick', which: other })} /><WristButton say="That’s right" main on={() => act({ t: 'clear' })} /></Box></WristScreen>;
@@ -61,7 +61,7 @@ function Said() {
       </Box>
       <Box g={2}>
         {just && !changed ? <Box row g={8} px={6} a="center"><W s="cap2" c={look.glow}>Changed.</W><Tap id="undo" say="Undo" on={() => act({ t: 'undo' })} minH={34} j="center" slop={8}><W s="cap2" strong under>Undo</W></Tap></Box> : null}
-        <WristButton say={changed ? 'Keep it so' : 'Back to the rest'} id="fix-save" main quiet={!changed} on={changed ? keep : () => setOpen(null)} />
+        {word ? <WristSteps what={word === 'load' ? 'weight' : 'reps'} step={(n) => by(word, n)}><WristButton say={changed ? 'Keep' : 'Back'} id="fix-save" main quiet={!changed} on={changed ? keep : () => setOpen(`said:${id}`)} /></WristSteps> : <WristButton say="Back to the rest" main quiet on={() => setOpen(null)} />}
       </Box>
     </WristScreen>
   );

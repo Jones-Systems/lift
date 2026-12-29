@@ -18,7 +18,7 @@ function Wrist() {
     : t.phase === 'done' ? { ask: 'Are you finished?', about: `${upper(setsWord(t.rows.filter((r) => r.did).length))} kept`, yes: 'Yes', no: null, on: () => { act({ t: 'clear' }); go('form'); }, other: null }
     : t.phase === 'set' ? { ask: ask(t.draft.reps, t.draft.load), about: `${MOVES[row.move].short}, set ${wordFor(row.n)}`, yes: 'Yes', no: 'Not quite', on: () => x.log(), other: () => setOpen('how') }
     : { ask: t.phase === 'over' ? 'Are you ready?' : clockText(t.left), about: row.n === 1 ? `Next, ${MOVES[row.move].name.toLowerCase()}` : `Next, set ${wordFor(row.n)}`, yes: t.phase === 'over' ? 'Yes' : 'Ready now', no: t.phase === 'over' ? 'One more minute' : null, on: x.begin, other: () => x.rest(60) };
-  useHands(how ? { crown: (by) => setLow((n) => Math.max(-6, Math.min(plan.reps, n - by))), pinch: () => say(plan.reps - 1 - low) } : { pinch: q.on });
+  useHands(how ? { crown: (by) => setLow((n) => Math.max(-6, Math.min(plan.reps, n - by))), pinch: () => say(plan.reps - 1 - low) } : { pinch: q.on, crown: (by) => { if (x.resting) x.rest(by * 15); } });
   if (how) return (
     <WristScreen title="How many?" j="between">
       <Box g={6}>{[1, 2, 3].map((n) => { const reps = plan.reps - n - low; return reps < 0 ? null : <WristButton key={n} id={`how-${n}`} say={`${reps} reps`} on={() => say(reps)} main={n === 1} quiet h={54} r={20}><W s="title3" strong>{upper(wordFor(reps))}</W></WristButton>; })}</Box>
@@ -43,18 +43,24 @@ function Answers({ yes, no, on, other, dark, id }: { yes: string; no: string | n
   const look = useLook();
   return <Box row g={8}><Tap id={`${id}-yes`} say={yes} on={on} f={1} minH={48} px={10} r={24} a="center" j="center" bg={dark ? look.fill : look.action}><P s="body" strong tight c={look.onAction}>{yes}</P></Tap>{no ? <Tap id={`${id}-no`} say={no} on={other} f={1} minH={48} px={10} r={24} a="center" j="center" bg={dark ? look.faceQuiet : look.quiet}><P s="body" strong tight c={dark ? look.face : look.ink}>{no}</P></Tap> : null}</Box>;
 }
+/** The four likeliest lower numbers; a tap on one is the answer. */
+function Fewer({ dark, id }: { dark?: boolean; id: string }) {
+  const { setPref } = useTwl(), look = useLook(), x = useSide('phone'), { draft } = x.t;
+  return <Box row g={8}>{[4, 3, 2, 1].map((n) => draft.reps - n).filter((n) => n >= 0).map((n) => <Tap key={n} id={`${id}-${n}`} say={`${n} reps`} on={() => { x.log({ reps: n, load: draft.load }); setPref('how', ''); }} f={1} minH={52} r={26} a="center" j="center" bg={dark ? look.faceQuiet : look.quiet}><P s="lead" strong tight c={dark ? look.face : look.ink}>{n}</P></Tap>)}</Box>;
+}
 function Strip() {
   const { prefs, setPref } = useTwl(), look = useLook(), x = useSide('phone'), { t, row } = x, covered = useCovered('lock'), over = t.phase === 'over', how = prefs.how === `${t.at}` && t.phase === 'set';
   if (t.phase === 'done') return <P s="head" tight>Full body is done.</P>;
   if (t.phase === 'rest') return <Box row a="center" g={12}><Box f={1}><P s="head" tight>Resting</P><P s="small" soft tight>{x.away ? 'Your watch is out of reach' : `Next, ${row.n === 1 ? MOVES[row.move].name.toLowerCase() : `set ${wordFor(row.n)}`}`}</P></Box><P s="big" num tight>{clockText(t.left)}</P></Box>;
-  if (how) return <Box g={10}><P s="lead" tight font={look.title}>How many?</P><Box row g={8}>{[4, 3, 2, 1].map((n) => t.draft.reps - n).filter((n) => n >= 0).map((n) => <Tap key={n} id={`strip-how-${n}`} say={`${n} reps`} on={() => { x.log({ reps: n, load: t.draft.load }); setPref('how', ''); }} f={1} minH={52} r={26} a="center" j="center" bg={look.quiet}><P s="lead" strong tight>{n}</P></Tap>)}</Box></Box>;
+  if (how) return <Box g={10}><P s="lead" tight font={look.title}>How many?</P><Fewer id="strip-how" /></Box>;
   return <Box g={10}><Box><P s="head" tight lines={1}>{over ? 'Are you ready?' : covered ? 'Did it go as planned?' : ask(t.draft.reps, t.draft.load)}</P><P s="small" soft tight lines={1}>{MOVES[row.move].name}, set {wordFor(row.n)}</P></Box><Answers id="strip" yes="Yes" no={over ? 'One more minute' : 'Not quite'} on={() => (over ? x.begin() : x.log())} other={() => (over ? x.rest(60) : setPref('how', `${t.at}`))} /></Box>;
 }
 const Lead = () => { const look = useLook(), { resting } = useSide('phone'); return <P s="small" tight font={look.title} c={look.glow} lines={1}>{resting ? 'Rest' : 'Set'}</P>; };
 const Trail = () => { const look = useLook(), { t, row, resting } = useSide('phone'); return <P s="small" strong tight num font={look.strong} c={look.face} lines={1}>{resting ? (t.phase === 'over' ? 'Ready?' : clockText(t.left)) : wordFor(row.n)}</P>; };
 function Island() {
-  const look = useLook(), x = useSide('phone'), { t, row } = x, resting = t.phase === 'rest';
-  return <Box pt={42} px={20} pb={18} g={10}><P s="head" tight c={look.face} lines={1}>{resting ? `Resting, ${clockText(t.left)}` : t.phase === 'over' ? 'Are you ready?' : ask(t.draft.reps, t.draft.load)}</P><Answers dark id="island" yes={resting ? 'Ready now' : 'Yes'} no={resting ? null : t.phase === 'over' ? 'One more minute' : `Set ${row.n} of ${row.of}`} on={() => (x.resting ? x.begin() : x.log())} other={() => { if (t.phase === 'over') x.rest(60); }} /></Box>;
+  const { prefs, setPref } = useTwl(), look = useLook(), x = useSide('phone'), { t, row } = x, resting = t.phase === 'rest', how = prefs.how === `${t.at}` && t.phase === 'set';
+  if (how) return <Box pt={42} px={20} pb={18} g={10}><P s="head" tight c={look.face} lines={1}>How many?</P><Fewer id="island-how" dark /></Box>;
+  return <Box pt={42} px={20} pb={18} g={10}><P s="head" tight c={look.face} lines={1}>{resting ? `Resting, ${clockText(t.left)}` : t.phase === 'over' ? 'Are you ready?' : ask(t.draft.reps, t.draft.load)}</P><Answers dark id="island" yes={resting ? 'Ready now' : 'Yes'} no={resting ? null : t.phase === 'over' ? 'One more minute' : 'Not quite'} on={() => (x.resting ? x.begin() : x.log())} other={() => (t.phase === 'over' ? x.rest(60) : setPref('how', `${t.at}`))} /></Box>;
 }
 
 const OTHER = [['Friday', 'Fri'], ['Saturday', 'Sat'], ['Sunday', 'Sun']] as const;
@@ -83,4 +89,4 @@ function Form() {
     </Page>
   );
 }
-export const V7: Take = { n: 7, title: '7. Refined: one question, a yes ready', look: REFINED, lead: 'home', opens: { set: 'wrist', rest: 'wrist', over: 'wrist', fix: 'wrist', done: 'wrist' }, feels: { over: 'two taps, it has a question', log: 'one tap, answer kept' }, Wrist, Strip, Lead, Trail, Island, Widget, widget: 'medium', Form };
+export const V7: Take = { n: 7, title: '7. Refined: one question, a yes ready', look: REFINED, lead: 'home', first: 'day', opens: { set: 'wrist', rest: 'wrist', over: 'wrist', fix: 'wrist', done: 'wrist' }, feels: { over: 'two taps, it has a question', log: 'one tap, answer kept' }, Wrist, Strip, Lead, Trail, Island, Widget, widget: 'medium', Form };

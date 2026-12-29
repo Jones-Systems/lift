@@ -71,6 +71,14 @@ function WristView() {
   );
 }
 
+/** The top of the watch at true size, inside a page of Form. */
+export function WatchPeek({ children, h = 190 }: { children: ReactNode; h?: number }) {
+  return (
+    <Box h={h} hide a="center" pt={22}>
+      <Box w={CW} h={CH} r={S.watch.caseR} bg={metal.case} b={metal.caseEdge} bw={1.5} a="center" j="center"><Box w={WW} h={WH} r={S.watch.r} bg={metal.black} hide>{children}</Box></Box>
+    </Box>
+  );
+}
 function Case({ bands }: { bands: number }) {
   const { take, felt, lowered, lower, s } = useTwl(), ground = useGround(), calm = useCalm(), pulse = useRef(new Animated.Value(0)).current, key = felt?.at;
   useEffect(() => { if (!key || calm) return; pulse.setValue(0); Animated.sequence([0, 1].map(() => Animated.sequence([Animated.timing(pulse, { toValue: 1, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: false }), Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: false })]))).start(); }, [key, calm, pulse]);
@@ -139,6 +147,11 @@ export function WristButton({ say, children, on, main, id, quiet, h = 46, f, w, 
       {children ?? <>{icon ? <I n={icon} s={18} c={dim ? look.faceSoft : color} /> : null}<W s="body" strong c={dim ? look.faceSoft : color} center lines={BIG ? 2 : 1}>{say}</W></>}
     </Tap>
   );
+}
+/** Less and more on either side of the main button: what the crown does, for a finger. */
+export function WristSteps({ what, step, children }: { what: string; step: (by: number) => void; children: ReactNode }) {
+  const look = useLook(), key = (by: number) => <WristButton say={by < 0 ? `Less ${what}` : `More ${what}`} id={by < 0 ? 'step-less' : 'step-more'} quiet w={46} on={() => step(by)}><I n={by < 0 ? 'minus' : 'plus'} s={20} c={look.face} /></WristButton>;
+  return <Box row g={5}>{key(-1)}<Box f={1}>{children}</Box>{key(1)}</Box>;
 }
 /** An ordinary watch face, for when Form is not on the wrist. `children` is the Smart Stack under the time. */
 export function WatchFace({ children }: { children?: ReactNode }) {

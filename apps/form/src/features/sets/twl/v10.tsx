@@ -1,12 +1,13 @@
 // 10. The workout is one line, and the crown moves along it, as a finger does along a film. Back is what was done, and can be put right
 // there; ahead is what is coming. It returns to now by itself. The same line is on the lock screen, on the home screen and in Form.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { PanResponder, View } from 'react-native';
 import { clockText, didText, loadText, setText, MOVES, type Row } from './logic';
 import { Noted, Row1, setsWord, useCovered, useDay } from './bits';
-import { Page, WristButton, WristScreen } from './shells';
+import { Page, WristButton, WristScreen, WristSteps } from './shells';
 import { useFix, useHands, useSide, useTwl, type Take } from './store';
 import { CLINICAL } from './tokens';
-import { BIG, Box, Button, I, P, Tap, useLook, W } from './ui';
+import { BIG, Box, Button, I, P, Tap, useLook, W, web } from './ui';
 
 /** Where the person is looking on the line: now, unless they moved. */
 function useLooking(side: 'watch' | 'phone') {
@@ -35,7 +36,7 @@ function Wrist() {
           {clash ? <Tap id="pick-phone" say={`Use the ${clash.kept === 'watch' ? 'phone' : 'watch'} number`} on={() => act({ t: 'pick', which: clash.kept === 'watch' ? 'phone' : 'watch' })} minH={44} j="center"><W s="cap1" strong under>Use {clash.kept === 'watch' ? clash.phone.reps : clash.watch.reps}</W></Tap> : s.note?.kind === 'fix' && s.note.id === row.id && !editing ? <Tap id="undo" say="Undo" on={() => act({ t: 'undo' })} minH={40} j="center"><W s="cap1" strong under>Undo</W></Tap> : null}
         </Box>
       </Box>
-      <Box row g={6}>{away || editing ? <WristButton say="Now" quiet on={home} w={64} id="wrist-now" /> : null}<WristButton say={say} on={main} main quiet={away && !editing} id="wrist-log" f={1} /></Box>
+      {editing ? <WristSteps what="reps" step={(by) => fix.by('reps', by)}><WristButton say="Save" on={main} main id="wrist-log" /></WristSteps> : <Box row g={6}>{away ? <WristButton say="Now" quiet on={home} w={64} id="wrist-now" /> : t.phase === 'rest' ? <WristButton say="15 seconds more rest" id="rest-more" quiet w={64} on={() => x.rest(15)}><W s="cap1" strong num font={look.num}>+15</W></WristButton> : null}<WristButton say={say} on={main} main quiet={away} id="wrist-log" f={1} /></Box>}
     </WristScreen>
   );
 }
@@ -52,12 +53,27 @@ function Track({ rows, at, now }: { rows: readonly Row[]; at: number; now: numbe
     </Box>
   );
 }
-/** The same line lying down, in its four movements. `pick` makes each set a target of full height. */
+/** The same line lying down, in its four movements. With `pick` each movement is one wide button that steps back through its sets, since
+ * a lock screen has buttons and nothing to drag. */
 function Lying({ rows, at, now, pick, dark, tall = 44 }: { rows: readonly Row[]; at?: number; now?: number; pick?: (i: number) => void; dark?: boolean; tall?: number }) {
   const look = useLook(), on = dark ? look.glow : look.action, off = dark ? look.faceQuiet : look.line, dot = (r: Row, i: number) => <Box w={i === at ? 20 : 13} h={i === at ? 20 : 13} r={10} bg={r.did ? on : dark ? '#000000' : look.card} b={i === now ? (dark ? look.face : look.ink) : on} bw={r.did && i !== now ? 0 : 2} />;
   return (
-    <Box row g={8} a="center">{MOVES.map((m, k) => { const mine = rows.map((r, i) => [r, i] as const).filter(([r]) => r.move === k); return (
-      <Box key={m.name} f={mine.length} h={tall} j="center"><Box at={{ t: tall / 2 - 1, l: 8, r: 8 }} h={2} bg={off} /><Box row j="between" a="center">{mine.map(([r, i]) => <Box key={r.id} f={1} h={tall} a="center" j="center">{pick ? <Tap id={`line-${i}`} say={`${m.name}, set ${r.n}${r.did ? `, ${didText(r.did)}` : ''}`} on={() => pick(i)} h={tall} minW={24} a="center" j="center">{dot(r, i)}</Tap> : dot(r, i)}</Box>)}</Box></Box>); })}</Box>
+    <Box row g={8} a="center">{MOVES.map((m, k) => {
+      const mine = rows.map((r, i) => [r, i] as const).filter(([r]) => r.move === k), ids = mine.map(([, i]) => i), here = at === undefined ? -1 : ids.indexOf(at), last = mine.findLast(([r]) => r.did)?.[1] ?? ids[0], to = here < 0 ? last : ids[(here + ids.length - 1) % ids.length];
+      const line = <><Box at={{ t: tall / 2 - 1, l: 8, r: 8 }} h={2} bg={off} /><Box row j="between" a="center">{mine.map(([r, i]) => <Box key={r.id} f={1} h={tall} a="center" j="center">{dot(r, i)}</Box>)}</Box></>;
+      return pick ? <Tap key={m.name} id={`line-${k}`} say={`${m.name}, ${mine.filter(([r]) => r.did).length} of ${mine.length} done. Look at set ${rows[to].n}`} on={() => pick(to)} f={mine.length} h={tall} j="center">{line}</Tap> : <Box key={m.name} f={mine.length} h={tall} j="center">{line}</Box>;
+    })}</Box>
+  );
+}
+/** In Form the line can be dragged along, like a film. */
+function Scrub({ rows, at, now, to }: { rows: readonly Row[]; at: number; now?: number; to: (i: number) => void }) {
+  const wide = useRef(1), from = useRef(0), live = useRef(to); live.current = to;
+  const pick = (x: number) => { let left = 0, i = 0; const each = (wide.current - 24) / rows.length; for (const [k, r] of rows.entries()) { if (k && rows[k - 1].move !== r.move) left += 8; if (x >= left) i = k; left += each; } live.current(i); };
+  const pan = useRef(PanResponder.create({ onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false, onPanResponderGrant: (e) => { from.current = e.nativeEvent.locationX; pick(from.current); }, onPanResponderMove: (_, g) => pick(from.current + g.dx) })).current;
+  return (
+    <View {...pan.panHandlers} testID="scrub" onLayout={(e) => { wide.current = e.nativeEvent.layout.width; }} accessible accessibilityRole="adjustable" accessibilityLabel="The sets of this workout" accessibilityValue={{ text: `${MOVES[rows[at].move].name}, set ${rows[at].n}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => to(at + (e.nativeEvent.actionName === 'increment' ? 1 : -1))} style={web ? ({ cursor: 'ew-resize', touchAction: 'pan-y' } as object) : null}>
+      <View pointerEvents="none"><Lying rows={rows} at={at} now={now} tall={56} /></View>
+    </View>
   );
 }
 function Strip() {
@@ -97,11 +113,11 @@ function Form() {
   const { s, act, go } = useTwl(), look = useLook(), x = useSide('phone'), { t } = x, looking = useLooking('phone'), row = t.rows[looking.at], on = s.parts.watch, started = t.phase !== 'ready', from = (r: Row) => (r.by === 'phone' ? 'Logged on the phone' : 'Logged on the watch');
   const all = (v: boolean) => act({ t: 'parts', parts: { watch: v, lock: v, home: v }, text: v ? 'The line shows everywhere' : 'The line stays in Form' });
   return (
-    <Page title={t.phase === 'done' ? 'Full body, done' : started ? 'Full body, so far' : 'One line, everywhere'} lead={started ? 'Tap any set to see it or change it.' : 'Your workout as one line of sets. Turn the crown to look back or ahead, on your watch or here.'}
+    <Page title={t.phase === 'done' ? 'Full body, done' : started ? 'Full body, so far' : 'One line, everywhere'} lead={started ? 'Slide along the line to see a set or change it.' : 'Your workout as one line of sets. Turn the crown to look back or ahead, on your watch or here.'}
       foot={<>{on ? <Button say={x.busy ? 'Back to the watch' : t.phase === 'done' ? 'Start it again' : 'Start Full body'} id="form-start" quiet={t.phase === 'done'} on={() => { if (!x.busy) act({ t: 'start' }); looking.go(null); go('wrist'); }} /> : <Button say="Show it on my watch and lock screen" id="turn-on" on={() => all(true)} />}{on ? <Button say="Keep it in Form only" plain id="turn-off" on={() => all(false)} /> : null}</>}>
       <Noted kinds={['parts', 'fix', 'pick']} />
       <Box p={16} r={look.corner} bg={look.quiet} g={8}>
-        <Lying rows={t.rows} at={looking.at} now={started && t.phase !== 'done' ? t.at : undefined} pick={looking.go} tall={52} />
+        <Scrub rows={t.rows} at={looking.at} now={started && t.phase !== 'done' ? t.at : undefined} to={looking.go} />
         <Box row a="center" g={8}><Box f={1}><P s="lead" strong>{MOVES[row.move].name}, set {row.n}</P><P s="body" soft>{didText(row.did ?? row.plan)}{row.did ? '' : ', planned'}</P>{row.did ? <P s="small" soft>{s.clash?.id === row.id ? `Your phone had ${s.clash.phone.reps}` : from(row)}</P> : null}</Box>
           {row.did ? ([-1, 1] as const).map((by) => <Tap key={by} id={`form-${by < 0 ? 'less' : 'more'}`} say={by < 0 ? 'One rep fewer' : 'One rep more'} on={() => x.fix(row.id, { ...row.did!, reps: row.did!.reps + by })} w={50} h={50} r={25} a="center" j="center" bg={look.card}><I n={by < 0 ? 'minus' : 'plus'} c={look.action} /></Tap>) : null}</Box>
       </Box>

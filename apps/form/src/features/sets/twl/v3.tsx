@@ -13,7 +13,7 @@ function Wrist() {
   const { s, act, prefs, setPref, go, lowered } = useTwl(), look = useLook(), x = useSide('watch'), { t, row, last } = x, cue = Number(prefs.cue ?? 0), marked = t.rows.filter((r) => r.mark).length;
   const next = () => { setPref('cue', '0'); if (t.phase === 'ready') act({ t: 'start' }); else if (x.resting) x.begin(); else x.log(); };
   const finish = () => { act({ t: 'clear' }); go('form'); };
-  useHands(t.phase === 'done' ? { pinch: finish } : { pinch: next, crown: (by) => { if (t.phase === 'set') setPref('cue', String((cue + by + 3) % 3)); } });
+  useHands(t.phase === 'done' ? { pinch: finish } : { pinch: next, crown: (by) => { if (t.phase === 'set') setPref('cue', String((cue + by + 3) % 3)); else x.rest(by * 15); } });
   if (t.phase === 'done') return (
     <Tap say="See it on the phone" on={finish} f={1}>
       <WristScreen title="Done" j="between"><Box px={6} pt={6} g={6}><W s="title2">Full body, done</W><W s="body" soft>{marked ? `${setsWord(marked)} to sort out on your phone, when it suits you` : 'Nothing left to sort out'}</W></Box></WristScreen>

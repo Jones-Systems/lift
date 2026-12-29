@@ -2,7 +2,7 @@
 // what comes next. The other device steps back and says where the workout is. “Bring it here” moves it, like music to a speaker.
 import { clockText, didText, setText, MOVES } from './logic';
 import { Noted, PhoneClash, setsWord, useCovered, useDay, WristClash } from './bits';
-import { Page, WristButton, WristScreen } from './shells';
+import { Page, WristButton, WristScreen, WristSteps } from './shells';
 import { useHands, useSide, useTwl, type Take } from './store';
 import { STANDARD } from './tokens';
 import { Arrive, BIG, Box, Button, I, P, Tap, useLook, W } from './ui';
@@ -39,8 +39,8 @@ function Wrist() {
   return (
     <WristScreen title={setText(row)} j="between">
       <Box px={6} g={2}><W s="title3" strong lines={2}>{MOVES[row.move].name}</W>{BIG ? null : <W s="cap1" soft lines={2}>{MOVES[row.move].cues[0]}</W>}</Box>
-      <Box row g={8}>{fields.map(([k, v, unit]) => { const on = (k === 'load') === load; return <Tap key={k} id={`crown-${k}`} say={`${v} ${unit}. Turn the crown to change`} picked={on} on={() => setOpen(k === 'load' ? 'load' : null)} f={1} px={6} minH={50} row a="baseline" g={4}><W s="title1" num c={on ? look.face : look.faceSoft}>{covered ? '–' : v}</W><W s="cap1" strong={on} c={on ? look.glow : look.faceSoft}>{unit}</W></Tap>; })}</Box>
-      <WristButton say="Done, rest" on={() => x.log()} main id="wrist-log" />
+      <Box row g={8}>{fields.map(([k, v, unit]) => { const on = (k === 'load') === load; return <Tap key={k} id={`crown-${k}`} say={`${v} ${unit}. Turn the crown to change`} picked={on} on={() => setOpen(open === k ? null : k)} f={1} px={6} minH={50} row a="baseline" g={4}><W s="title1" num c={on ? look.face : look.faceSoft}>{covered ? '–' : v}</W><W s="cap1" strong={on} c={on ? look.glow : look.faceSoft}>{unit}</W></Tap>; })}</Box>
+      {open === 'reps' || load ? <WristSteps what={load ? 'weight' : 'reps'} step={(by) => x.nudge(load ? 'load' : 'reps', by)}><WristButton say="Done" on={() => { setOpen(null); x.log(); }} main id="wrist-log" /></WristSteps> : <WristButton say="Done, rest" on={() => x.log()} main id="wrist-log" />}
     </WristScreen>
   );
 }

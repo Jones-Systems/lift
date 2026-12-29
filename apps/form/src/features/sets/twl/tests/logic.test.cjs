@@ -52,3 +52,11 @@ test('every named state opens', () => {
   assert.equal(openingState('again').clash.phone.reps, 9);
   assert.equal(openingState('done').watch.phase, 'done');
 });
+
+test('undoing a corrected set keeps the rest running where it is', () => {
+  const s = run(newState(), { t: 'start' }, { t: 'log', side: 'watch' }, { t: 'fix', side: 'watch', id: '0-1', did: { reps: 9, load: 50 } }, { t: 'tick' }, { t: 'tick' });
+  const back = act(s, { t: 'undo' });
+  assert.deepEqual(did(back.watch, '0-1'), { reps: 10, load: 50 });
+  assert.equal(back.watch.left, s.watch.left);
+  assert.equal(back.watch, back.phone);
+});

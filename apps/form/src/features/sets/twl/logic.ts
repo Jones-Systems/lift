@@ -89,6 +89,12 @@ const on = (s: State, side: Side, change: (t: Track) => Track): State => {
   const track = change(s[side]); return apart(s) ? { ...s, [side]: track } : { ...s, watch: track, phone: track };
 };
 
+/** Takes back the last change and nothing else: a rest that has run on meanwhile keeps its time. */
+function undo(s: State, { kind, back }: Note): State {
+  if (kind === 'log' || kind === 'end' || kind === 'meet') return { ...back, note: null };
+  const rows = (t: Track, b: Track): Track => ({ ...t, rows: b.rows, draft: b.draft }), watch = rows(s.watch, back.watch);
+  return { ...s, watch, phone: s.watch === s.phone ? watch : rows(s.phone, back.phone), clash: back.clash, parts: back.parts, next: back.next, note: null };
+}
 export function act(s: State, a: Action): State {
   switch (a.t) {
     case 'start': { const t: Track = { ...fresh(), phase: 'set' }; return { ...s, watch: t, phone: t, base: null, clash: null, joined: [], note: null, day: 'today' }; }
@@ -105,7 +111,7 @@ export function act(s: State, a: Action): State {
     case 'part': return apart(s) ? s : { ...s, base: s.watch.rows, clash: null, joined: [], note: null };
     case 'meet': { if (!s.base) return s; const { track, clash, joined } = agree(s.watch, s.phone, s.base); return { ...s, watch: track, phone: track, base: null, clash, joined, note: null }; }
     case 'pick': { const c = s.clash; if (!c || c.kept === a.which) return s; const did = c[a.which]; return { ...on(s, 'watch', (t) => fixOn(t, c.id, did)), clash: { ...c, kept: a.which }, note: { kind: 'pick', id: c.id, text: didText(did), back: s } }; }
-    case 'undo': return s.note ? { ...s.note.back, note: null } : s;
+    case 'undo': return s.note ? undo(s, s.note) : s;
     case 'clear': return { ...s, note: null, clash: null, joined: [] };
     case 'parts': return { ...s, parts: { ...s.parts, ...a.parts }, note: a.text ? { kind: 'parts', text: a.text, back: s } : s.note };
     case 'hide': return { ...s, hide: a.on };

@@ -23,7 +23,14 @@ the product. Turn the crown by dragging it, scrolling over it, tapping its upper
 | 9 Against the plan | three number keys | the Dynamic Island | the plan | one tap on the number | the next targets |
 | 10 One line | a place on a line | the wrist | where you are | move back along the line, change it there | two weeks on a line |
 
-Earlier sets can be put right on the wrist itself in 1, 5, 6, 7, 8, 9 and 10. In 3 and 4 that is done on the phone, on purpose.
+Putting an earlier set right on the wrist, which Apple's own strength view does not offer: any set in 1, 5 and 10, any set of the same
+movement in 9, the last set in 6, 7 and 8. In 2, 3 and 4 it is done on the phone, on purpose.
+
+## The look
+
+One light app in all ten. The page, the lock screen, the strip on it and the widgets are light and plain, with one accent each: Form's
+green in 1 to 4, a deep pine with a serif in 5 to 7, steel blue in 8 to 10. No person is shown: these surfaces are too small for one, and
+seeing a movement belongs to Form itself.
 
 ## Patterns learned from elsewhere
 

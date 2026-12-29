@@ -6,7 +6,7 @@ import type { Look } from './tokens';
 export type Place = 'wrist' | 'lock' | 'home' | 'form';
 /** One of the ten: its idea, its look and what it puts on each of Apple's surfaces. */
 export type Take = Readonly<{
-  n: number; title: string; look: Look; /** The surface that leads, and where each main state opens when that differs. */ lead: Place; opens?: Partial<Record<StateName, Place>>;
+  n: number; title: string; look: Look; /** The surface that leads, and where each main state opens when that differs. */ lead: Place; /** The moment it opens with, when that is not the middle of a set. */ first?: StateName; opens?: Partial<Record<StateName, Place>>;
   /** What the wrist feels. */ feels: Readonly<{ over: string; log: string }>;
   /** The Wrist view also shows the lock screen's strip, live, under the watch or above it. */ pair?: 'under' | 'over'; /** No watch app: the strip's own small card on the watch. */ stack?: boolean;
   Wrist: ComponentType; /** Inside the strip on the lock screen. */ Strip: ComponentType; Lead: ComponentType; Trail: ComponentType; Island: ComponentType;
@@ -31,10 +31,10 @@ const PLACE: Partial<Record<StateName, Place>> = { find: 'form', start: 'form', 
 const BEGAN = 10 * 3600 + 8 * 60;
 
 export function TwlRoot({ take, opening, children }: { take: Take; opening: StateName | null; children: ReactNode }) {
-  const [s, run] = useReducer(act, null, () => openingState(opening ?? 'set'));
+  const [s, run] = useReducer(act, null, () => openingState(opening ?? take.first ?? 'set'));
   const [place, setPlace] = useState<Place>(() => (opening ? take.opens?.[opening] ?? PLACE[opening] : undefined) ?? take.lead);
   const [open, setOpen] = useState<string | null>(opening === 'fix' ? 'fix' : null), [lowered, lower] = useState(false), [held, hold] = useState(!!take.islandLeads), [pinching, setPinching] = useState(false), [secs, setSecs] = useState(0);
-  const [prefs, setPrefs] = useState<Record<string, string>>({}), setPref = useCallback((key: string, to: string) => setPrefs((x) => ({ ...x, [key]: to })), []);
+  const [prefs, setPrefs] = useState<Record<string, string>>(opening === 'fix' ? { dial: 'last' } : {}), setPref = useCallback((key: string, to: string) => setPrefs((x) => ({ ...x, [key]: to })), []);
   const [felt, setFelt] = useState<Twl['felt']>(null), hands = useRef<Hands>({}), s1 = useRef(s); s1.current = s;
   useEffect(() => { const id = setInterval(() => { setSecs((x) => x + 1); run({ t: 'tick' }); }, 1000); return () => clearInterval(id); }, []);
   const feel = useCallback((text: string) => { if (s1.current.parts.watch || take.stack) setFelt({ text, at: Date.now() }); }, [take]);
