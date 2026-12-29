@@ -124,7 +124,7 @@ export function PauseSheet({ onClose, children }: { onClose: () => void; /** Wha
 /** What was done, movement by movement. */
 export function DidList() {
   const { flow } = useKit(), groups: { move: Move; reps: number[]; kg: number | null }[] = [];
-  for (const x of flow.saved) { const g = groups[groups.length - 1]; if (g?.move === x.move) g.reps.push(x.reps); else groups.push({ move: x.move, reps: [x.reps], kg: x.kg }); }
+  for (const x of flow.saved) { const g = groups.find((y) => y.move === x.move && y.kg === x.kg); if (g) g.reps.push(x.reps); else groups.push({ move: x.move, reps: [x.reps], kg: x.kg }); }
   return <View style={d.list}>{groups.map((g, i) => <Row key={`${g.move}${i}`} gap={4}><Pic move={g.move} width={px.thumbWide} height={px.thumb} /><Fill><T strong>{INFO[g.move].name}</T><T v="small" soft>{`${g.reps.join(', ')} reps · ${load(g.kg, INFO[g.move].each)}`}</T></Fill></Row>)}</View>;
 }
 /** Saved. Each version says in its own way what happens to the changes. */

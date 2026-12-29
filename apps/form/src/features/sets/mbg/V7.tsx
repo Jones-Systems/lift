@@ -23,7 +23,7 @@ export function V7() {
           <Row wrap><Chip label="Yes, bench next" onPress={benchNow} testID="mbg-bench-back" /><Chip label="Not yet" onPress={() => setAsked(flow.saved.length)} testID="mbg-not-free" /><Chip label="Do something else" onPress={() => { setAsked(flow.saved.length); setPage('swap'); }} testID="mbg-something-else" /></Row></Appear>
       ) : resting ? <Appear key={flow.saved.length}><Gap n={5} /><NextUp line={line} title="Next" /></Appear> : (
         <Appear key={line.slot + line.move}>
-          {roomy ? <Gap n={3} /> : <Pic move={line.move} width="100%" height={pic} label={INFO[line.move].name} />}
+          {roomy || (tight && flow.changes.length > 0) ? <Gap n={3} /> : <Pic move={line.move} width="100%" height={pic} label={INFO[line.move].name} />}
           <T soft>Now</T><T v="title" heading>{INFO[line.move].name}</T>{tight ? null : <T>{INFO[line.move].cue}</T>}
           {line.slot === 'bench-press' && line.move === 'bench-press' ? <Row wrap gap={5}><Link label="Bench is busy, set it aside" onPress={() => act({ type: 'change', kind: 'order', text: 'Bench press, a little later', to: refit(first(flow.choices, 'bent-over-row'), flow.saved) })} testID="mbg-aside" /></Row> : null}
           {line.move !== line.usual && swap ? <Changed change={swap} text={swapInfo(line.move)?.changes} /> : null}

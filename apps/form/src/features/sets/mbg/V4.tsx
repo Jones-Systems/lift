@@ -50,7 +50,7 @@ function Dots({ line, center }: { line: Line; center?: boolean }) {
 
 /** The turns before anyone agrees to them: who goes when, how long it takes, the room it needs and what waits. */
 function Plan({ from, close }: { from: 'busy' | 'time'; close: () => void }) {
-  const { flow, act, skin, state } = useKit(), roomy = useRoomy(), was = flow.choices, [busy, setBusy] = useState(from === 'busy' || !!was.swaps['bench-press']), [stand, setStand] = useState(false), [minutes, setMinutes] = useState(state === 'short' ? 5 : 12), [apart, setApart] = useState(false);
+  const { flow, act, skin, state } = useKit(), roomy = useRoomy(), tight = useTight(), was = flow.choices, [busy, setBusy] = useState(from === 'busy' || !!was.swaps['bench-press']), [stand, setStand] = useState(false), [minutes, setMinutes] = useState(state === 'short' ? 5 : 12), [apart, setApart] = useState(false);
   // Bench press and rows both need the bar, so they can only take turns once something else stands in for bench press.
   const move: Move = !busy ? 'bench-press' : stand ? 'lateral-raise' : 'push-up', base: Choices = { ...swapped(was, 'bench-press', move), pair: null, limit: null, rest: 90 }, single = fit(base, flow.saved, minutes, 'main'), paired = fit({ ...base, pair: PAIR }, flow.saved, minutes, 'main'), together = busy && !apart, next = together ? paired : single;
   const lines = linesOf(next, flow.saved), n = setsIn(lines), about = minutesOf(secondsFor(next, flow.saved)), otherN = setsIn(linesOf(together ? single : paired, flow.saved)), note = swapInfo(move);
@@ -67,7 +67,7 @@ function Plan({ from, close }: { from: 'busy' | 'time'; close: () => void }) {
       <Row wrap><Chip label="Bench is busy" icon={busy ? 'check' : undefined} on={busy} onPress={() => setBusy(!busy)} testID="mbg-busy" />{(state === 'short' ? [5, 8, 12] : [8, 12, 15]).map((m, i) => <Chip key={m} label={i === 2 ? `${m} min` : String(m)} on={minutes === m} onPress={() => setMinutes(m)} testID={`mbg-time-${m}`} />)}</Row><Gap n={3} />
       <Row gap={4} top>
         {([['bench-press', move], ['bent-over-row', 'bent-over-row']] as const).map(([slot, m]) => { const l = lines.find((x) => x.slot === slot)!; return (
-          <Fill key={slot}>{roomy ? null : <Appear key={m}><Pic move={m} width="100%" height={px.art - sp(2)} label={INFO[m].name} /></Appear>}<T strong>{INFO[m].name}</T><T v="small" soft>{l.todo ? `${setWord(l.todo)} of ${INFO[m].reps}, ${load(INFO[m].kg, INFO[m].each)}` : `waits for ${NEXT_DAY}`}</T></Fill>
+          <Fill key={slot}>{roomy || tight ? null : <Appear key={m}><Pic move={m} width="100%" height={px.art - sp(2)} label={INFO[m].name} /></Appear>}<T strong>{INFO[m].name}</T><T v="small" soft>{l.todo ? `${setWord(l.todo)} of ${INFO[m].reps}, ${load(INFO[m].kg, INFO[m].each)}` : `waits for ${NEXT_DAY}`}</T></Fill>
         ); })}
       </Row>
       <Gap n={3} /><Turns c={next} minutes={minutes} /><Gap n={2} />

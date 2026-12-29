@@ -11,7 +11,7 @@ type Step = 'next' | 'why' | 'time' | 'doing' | 'number';
 const words = (n: number) => Count(n);
 
 export function V5() {
-  const { flow, act, left, skin, state } = useKit(), roomy = useRoomy(), tight = useTight(), pic = useRoom(568 + Math.max(0, flow.changes.length - 1) * 48, 112, 340), line = current(flow), { phase } = flow;
+  const { flow, act, left, skin, state } = useKit(), roomy = useRoomy(), tight = useTight(), pic = useRoom(568 + Math.max(0, flow.changes.length - 1) * 48, 64, 340), line = current(flow), { phase } = flow;
   const [step, setStep] = useState<Step>(state === 'changed' || state === 'short' ? 'time' : phase === 'check' ? 'doing' : 'next'), [minutes, setMinutes] = useState(state === 'short' ? 3 : 12), [lost, setLost] = useState(false);
   if (phase === 'saved') return <SavedPage title="That’s today, done" note="You changed two things and kept going. Friday starts from your usual plan." />;
   if (phase === 'next') return <NextTime title="Back squats come first" note="Ten at 40 kilos, for two sets. Your usual plan is back, and bench press follows." list={false} start="I’m ready"><Pic move="back-squat" width="100%" height={300} label="Back squat" /></NextTime>;
@@ -73,7 +73,7 @@ export function V5() {
         <T>{isSwap && note ? `${note.keeps} ${note.changes}` : `${words(info.reps)} at a time, ${load(info.kg, info.each)}.`}</T><Gap n={2} />
         <T soft>{`You’ll need: ${info.gear.replace(/^./, (x) => x.toLowerCase())}. ${info.space}.`}</T><Gap n={1} />
         {isSwap && swap && !again ? cap(swap, 'In place of bench press') : null}
-        {time ? cap(time, outIn(lines) ? `${flow.choices.minutes} minutes. ${words(outIn(lines))} sets wait for ${NEXT_DAY}` : time.text) : null}
+        {time ? cap(time, outIn(lines) ? `${words(outIn(lines))} ${outIn(lines) === 1 ? 'set waits' : 'sets wait'} for ${NEXT_DAY}` : time.text) : null}
         {!time && !isSwap ? <T v="small" soft>{rest ? `${words(rest)} more sets after this, about ${minutesOf(secondsOf(lines, flow.choices.rest))} minutes in all.` : 'This is the last movement.'}</T> : null}
       </Appear>
     </Page>
