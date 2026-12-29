@@ -194,7 +194,7 @@ export function understand(text) {
   if (hurts && !sore.length) return 'elsewhere';
   const place = placeIn(t), minutes = timeIn(t); if (place === 'where') return 'where';
   const time = minutes !== null ? `time-${Math.min(60, Math.max(10, minutes))}` : /in a hurry|quick|short on time|shorter|less time|no time|not much time|busy|\brush/.test(t) ? 'short' : /more time|longer than|extra time/.test(t) ? 'long' : null;
-  const all = [sore[0] ?? better, time, place].filter(Boolean); if (all.length) return all.join('+');
+  const all = [sore[0] ?? better, time, place, hurts ? 'elsewhere' : null].filter(Boolean); if (all.length) return all.join('+');
   if (named) return `ask-${named}`;
   if (/tired|exhausted|slept (bad|poor|little)|bad(ly)? (night|slept)|no energy|worn out/.test(t)) return 'tired';
   if (/\bwhy\b|\border\b|reason/.test(t)) return 'why';
@@ -219,14 +219,15 @@ function reply(id, plan, before) {
 }
 const PIECE = {minutes: p => isFull(p) ? `about ${p.minutes} minutes` : `${p.asked} minutes`, place: p => PLACES[p.place].at, sore: p => p.sore === 'none' ? 'with nothing to work around' : `easy on your ${p.sore}`};
 export function answer(s, said) {
-  const say = (text, extra) => ({...s, ...extra, chat: [...s.chat, {who: 'coach', text}]});
+  const more = said.includes('+elsewhere') ? ' This example cannot count the other place that hurts, so leave out whatever bothers it.' : '';
+  const say = (text, extra) => ({...s, ...extra, chat: [...s.chat, {who: 'coach', text: text + more}]});
   const ids = said.split('+').map(id => id === `better-${s.ask.sore}` ? 'better' : id), id = ids[0];
   const turns = ids.map(x => x === 'better' && s.ask.sore === 'none' ? null : TURN[x] ?? (x === 'tired' ? ['minutes', s.ask.minutes > 25 ? 25 : 15] : /^time-\d+$/.test(x) ? ['minutes', Number(x.slice(5))] : null)).filter(Boolean);
   if (turns.length) {
     const kinds = turns.map(([kind]) => kind), next = replan(s, {...s.ask, ...Object.fromEntries(turns)}, kinds.join('+'));
     if (next.ask === s.ask) return say('Today is already set up that way.');
-    if (sameList(s.plan, next.plan)) return {...next, chat: [...s.chat, {who: 'coach', text: kinds.includes('minutes') ? `${next.change.text} No need to add more.` : 'Nothing has to change for that. Today already suits it.'}]};
-    const text = kinds.length > 1 ? `Then today is ${['minutes', 'place', 'sore'].filter(k => kinds.includes(k)).map(k => PIECE[k](next.plan)).join(', ')}.` : reply(turns[0] === TURN[id] || id === 'tired' ? id : 'time', next.plan, s.plan);
+    if (sameList(s.plan, next.plan)) return {...next, chat: [...s.chat, {who: 'coach', text: (kinds.includes('minutes') ? `${next.change.text} No need to add more.` : 'Nothing has to change for that. Today already suits it.') + more}]};
+    const text = (kinds.length > 1 ? `Then today is ${['minutes', 'place', 'sore'].filter(k => kinds.includes(k)).map(k => PIECE[k](next.plan)).join(', ')}.` : reply(turns[0] === TURN[id] || id === 'tired' ? id : 'time', next.plan, s.plan)) + more;
     return {...next, chat: [...s.chat, {who: 'coach', text, card: {after: next.plan, rows: next.change.rows, out: next.change.out, why: next.change.text, depth: next.past.length}}]};
   }
   if (id.startsWith('both-')) { const [, a, b] = id.split('-'), other = [a, b].find(x => x !== s.ask.sore); return say([a, b].includes(s.ask.sore) ? `Today looks after your ${s.ask.sore}. This example can only work around one spot at a time, so your ${other} is not counted. Say “my ${other} is sore” to switch.` : `This example can only work around one spot at a time. Which matters more today, your ${a} or your ${b}? Nothing has changed yet.`); }
