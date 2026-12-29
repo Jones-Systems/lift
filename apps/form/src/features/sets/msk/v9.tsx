@@ -39,7 +39,7 @@ function Tries({ move, tries }: { move: MoveId; tries: readonly Try[] }) {
           </View>
         </View>
       ))}
-      <View style={{ flexDirection: 'row', paddingLeft: scale > 1.4 ? 150 : 104 }}>{show.map((t, i) => <View key={t.on + i} style={{ flex: 1, marginHorizontal: -12 }}><T s={16} c={look.soft} center lh={1.15} lines={1}>{t.on.replace('Dec ', '')}</T></View>)}</View>
+      <View style={{ flexDirection: 'row', paddingLeft: scale > 1.4 ? 150 : 104 }}>{show.map((t, i) => <View key={t.on + i} style={{ flex: 1, marginHorizontal: -12 }}><T s={16} c={look.soft} center lh={1.15} lines={1}>{scale > 1.4 && t.on === 'Today' ? '30' : t.on.replace('Dec ', '')}</T></View>)}</View>
     </View>
   );
 }
