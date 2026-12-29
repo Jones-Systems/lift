@@ -9,9 +9,9 @@ import type { FigureProps } from './figureProps';
 const url = (): string => Asset.fromModule(require('../../../../../assets/figure/figure.bin')).uri;
 export const preloadFigure = (): void => { personEngine(url()).catch(() => undefined); };
 
-export function Figure({ move, free = false, tone, reps, take = 0, label, onRest, top = 0, bottom = 0, style }: FigureProps) {
+export function Figure({ move, free = false, tone, reps, take = 0, turn, label, onRest, top = 0, bottom = 0, style }: FigureProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<PersonEngine | null>(null);
-  const wish: Wish = { move, free, tone, reps, take, top, bottom, onRest }, latest = useRef(wish); latest.current = wish;
+  const wish: Wish = { move, free, tone, reps, take, turn, top, bottom, onRest }, latest = useRef(wish); latest.current = wish;
   useEffect(() => {
     let gone = false;
     personEngine(url()).then((e) => {
@@ -20,6 +20,6 @@ export function Figure({ move, free = false, tone, reps, take = 0, label, onRest
     }).catch(() => undefined);
     return () => { gone = true; if (host.current) engine.current?.detach(host.current); host.current = null; };
   }, []);
-  useEffect(() => { if (host.current) engine.current?.update(host.current, latest.current); }, [move, free, tone, reps, take, top, bottom]);
+  useEffect(() => { if (host.current) engine.current?.update(host.current, latest.current); }, [move, free, tone, reps, take, turn, top, bottom]);
   return <View ref={box} pointerEvents="none" accessible accessibilityRole="image" accessibilityLabel={label} style={[{ backgroundColor: tone.sky[1], overflow: 'hidden' }, style]} />;
 }

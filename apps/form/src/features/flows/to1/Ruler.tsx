@@ -13,7 +13,7 @@ function Piece({ width, color }: { width: number; color: string }) {
 }
 
 export function Ruler({ plan, time, open, onTime }: { plan: Plan; time: Minutes; open: RowId | null; onTime: (time: Minutes) => void }) {
-  const [wide, setWide] = useState(0), large = useBig(), room = useRoom(), narrow = room.width < d.narrow, sum = total(plan, time), scale = wide / Math.max(FULL, sum), x = (m: number) => m * scale;
+  const large = useBig(), room = useRoom(), [wide, setWide] = useState(room.width - 2 * d.gutter), narrow = room.width < d.narrow, sum = total(plan, time), scale = wide / Math.max(FULL, sum), x = (m: number) => m * scale;
   const latest = useRef({ scale, onTime }); latest.current = { scale, onTime };
   const from = useRef(0), start = useRef(time); start.current = time;
   const near = (px: number): Minutes => { const m = px / (latest.current.scale || 1); return TIMES.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a)); };

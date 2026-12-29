@@ -11,18 +11,23 @@ import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../../shared/figure3d/player';
 import { wear, type Tone } from '../tokens';
 
-export type Wish = { move: MoveId; free: boolean; tone: Tone; reps: number; take: number; top: number; bottom: number; onRest?: () => void };
+export type Wish = { move: MoveId; free: boolean; tone: Tone; reps: number; take: number; turn?: number; top: number; bottom: number; onRest?: () => void };
 export type Host = { el: HTMLElement; wish: Wish };
 
 const SPEED = 0.7;
+const PLAIN = [['dTop=trunk?tankAt(p):1., top=into(dTop)', 'dTop=tankAt(p), top=trunk?into(dTop):0.'], ['uTrim,shorts*', 'uTrim,0.*shorts*'], ['step(.5,fract(p.z*46.+.2))', '0.']] as const;
 const muscle = [wear.muscle, wear.muscle, wear.muscle] as const;
 const lookOf = (tone: Tone): Look => ({ ...wear, main: muscle, help: muscle, halo: [wear.muscle, wear.muscle], sky: tone.sky, disc: tone.sky[0], mat: tone.floor, matEdge: tone.floor, shadow: tone.shadow, shade: tone.shade });
 const fileOf = (move: MoveId, free: boolean): unknown => (free ? { ...(EXERCISE_FILES[move] as object), load: { kind: 'none', share: 0 } } : EXERCISE_FILES[move]);
 
-/** Two things the shared renderer always adds are left out here: a slightly larger head, and an exercise mat. */
+/**
+ * What the shared renderer always adds is left out here: the larger head, the exercise mat, and the stripes on the shoes
+ * and shorts. The top is also cut at the arm without the hairline its edge left there. If the shader's wording changes, a
+ * line below stops matching and that one detail comes back; nothing breaks.
+ */
 function plain(renderer: FormRenderer): void {
   const own = renderer as unknown as { program: (id: string, vs: string, fs: string) => unknown; matAt: () => void; matSize: () => [number, number] }, build = own.program.bind(renderer);
-  own.program = (id, vs, fs) => build(id, vs.replace(/\*1\.120,aExtra\.w/g, '*1.000,aExtra.w'), fs);
+  own.program = (id, vs, fs) => build(id, vs.replace(/\*1\.120,aExtra\.w/g, '*1.000,aExtra.w'), PLAIN.reduce((text, [from, to]) => text.replace(from, to), fs));
   own.matAt = () => undefined; own.matSize = () => [50, 50];
 }
 
@@ -63,7 +68,7 @@ export class PersonEngine {
   };
   private paint(h: Host): void {
     const r = this.renderer, f = this.player.frame, { top, bottom } = h.wish, w = this.canvas.clientWidth, H = this.canvas.clientHeight; if (w < 2 || H < 2) return;
-    r.follow(f); const [yaw, pitch, zoom] = moveInfo(f.track!.exercise.id as MoveId).view, room = Math.max(80, H - top - bottom), base: View = { x: 0, y: 0, w, h: room, yaw, pitch, zoom };
+    r.follow(f); const [yaw, pitch, zoom] = moveInfo(f.track!.exercise.id as MoveId).view, room = Math.max(80, H - top - bottom), base: View = { x: 0, y: 0, w, h: room, yaw: h.wish.turn ?? yaw, pitch, zoom };
     r.render(f, [{ ...base, h: H, distance: r.fit(base) * H / room, rise: 0.5 - (top + room / 2) / H }]);
   }
 }

@@ -13,7 +13,7 @@ export const useCalm = (): boolean => useContext(CalmContext);
 export const useBig = (): boolean => useTextScale().fontScale >= big;
 
 type Role = keyof typeof type;
-const FACE: Record<Role, string> = { title: font.title, titleSmall: font.title, lead: font.text, name: font.strong, body: font.text, small: font.text, stop: font.strong, button: font.strong, value: font.bold, credit: font.text };
+const FACE: Record<Role, string> = { title: font.title, titleSmall: font.title, lead: font.text, name: font.strong, body: font.text, small: font.text, stop: font.strong, button: font.strong, action: font.strong, value: font.bold, credit: font.text };
 export function Txt({ role = 'body', color = c.ink, strong, center, style, children, ...rest }: { role?: Role; color?: string; strong?: boolean; center?: boolean; style?: StyleProp<TextStyle>; children: ReactNode; testID?: string; accessibilityRole?: 'header'; accessibilityLiveRegion?: 'polite'; numberOfLines?: number }) {
   const { fontScale } = useTextScale(), narrow = useRoom().width < d.narrow, [size, line] = type[role === 'title' && narrow ? 'titleSmall' : role], k = Math.min(fontScale, (cap as Partial<Record<Role, number>>)[role] ?? fontScale);
   return <Text {...rest} allowFontScaling={false} style={[{ fontFamily: strong ? font.strong : FACE[role], fontSize: size * k, lineHeight: line * k, color }, center && s.center, style]}>{children}</Text>;
@@ -23,7 +23,7 @@ export function Button({ label, onPress, kind = 'main', testID, hint, end, style
   const look = { main: [c.green, c.onGreen], onDeep: [c.paper, c.ink], plain: [undefined, c.green], plainDeep: [undefined, c.onDeep], soft: [c.quiet, c.ink] }[kind] as [string | undefined, string], full = kind === 'main' || kind === 'onDeep';
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} onPress={onPress} style={({ pressed }) => [full ? s.full : s.plain, !!look[0] && { backgroundColor: look[0] }, kind === 'soft' && s.soft, end && s.end, pressed && s.pressed, style]}>
-      <Txt role={full ? 'button' : 'body'} strong color={look[1]} center>{label}</Txt>
+      <Txt role={full ? 'button' : 'action'} color={look[1]} center>{label}</Txt>
     </Pressable>
   );
 }

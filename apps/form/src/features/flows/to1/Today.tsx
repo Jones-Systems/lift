@@ -5,10 +5,10 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { cuesOf } from '../../../variants/d/moves';
 import { Figure, preloadFigure } from './figure/Figure';
 import {
-  clock, count, current, doneCount, FULL, kept, lineMinutes, listOf, minutesLeft, optionOf, OPTIONS, planOf, PLANNED, repWords, setWords, SWAP, totalOf, upper, warmUp, type Action, type Line, type State,
+  clock, count, current, doneCount, FULL, kept, lineMinutes, listOf, minutesLeft, minutesOver, optionOf, OPTIONS, planOf, PLANNED, repWords, setWords, SWAP, totalOf, upper, warmUp, type Action, type Line, type State,
 } from './model';
 import { Ruler } from './Ruler';
-import { c, d, ms, tones } from './tokens';
+import { c, d, tones } from './tokens';
 import { Button, Credit, Enter, Grow, Stepper, Txt, useBig, useCalm, useRoom } from './ui';
 
 type Props = { state: State; act: Dispatch<Action>; now: number };
@@ -17,15 +17,14 @@ const day = (now: number) => new Date(now).toLocaleDateString('en-US', { weekday
 export function Today(props: Props) { return props.state.session ? <Paused {...props} /> : <Choose {...props} />; }
 
 function Choose({ state, act, now }: Props) {
-  const room = useRoom(), large = useBig(), plan = planOf(state), sum = totalOf(state), over = sum - state.time, warm = warmUp(plan, state.time), n = kept(plan).length;
-  const scroller = useRef<ScrollView | null>(null), view = useRef({ y: 0, high: 0 }), places = useRef<Partial<Record<string, { y: number; high: number }>>>({});
+  const room = useRoom(), large = useBig(), plan = planOf(state), sum = totalOf(state), over = minutesOver(plan, state.time), warm = warmUp(plan, state.time), n = kept(plan).length;
+  const scroller = useRef<ScrollView | null>(null), view = useRef({ y: 0, high: 0, list: 0 });
   useEffect(() => { const id = setTimeout(preloadFigure, 700); return () => clearTimeout(id); }, []);
-  // An opened movement comes fully into view, moving the list no further than it has to.
-  useEffect(() => {
-    if (!state.open) return undefined;
-    const id = setTimeout(() => { const at = places.current[state.open!], v = view.current; if (!at) return; const end = at.y + at.high + d.x8; if (end > v.y + v.high || at.y < v.y) scroller.current?.scrollTo({ y: Math.max(0, Math.min(at.y, end - v.high)), animated: true }); }, ms.move + 60);
-    return () => clearTimeout(id);
-  }, [state.open]);
+  // An opened movement comes into view as it grows, moving the list no further than it has to.
+  const follow = (y: number, tall: number) => {
+    const at = y + view.current.list, end = at + tall + d.x8, v = view.current, to = end > v.y + v.high ? Math.min(at, end - v.high) : v.y;
+    if (to > v.y + 1) { v.y = to; scroller.current?.scrollTo({ y: to, animated: false }); }
+  };
   const high = Math.max(room.tall ? d.row : d.rowShort, Math.min(d.rowMost, (room.height - room.top - room.bottom - d.around - (warm ? d.warm : 0) - (plan.length - n) * d.rowOut) / Math.max(1, n)));
   const edited = !!state.note || state.last !== null, fitted = state.note?.kind === 'fit';
   const top = (
@@ -33,9 +32,9 @@ function Choose({ state, act, now }: Props) {
       <Txt color={c.soft}>{`${day(now)}, whole body strength`}</Txt>
       <Txt role="title" accessibilityRole="header" style={s.title}>How long have you got?</Txt>
       <Ruler plan={plan} time={state.time} open={state.open} onTime={(time) => act({ type: 'time', time })} />
-      <View style={s.status}>
-        <Txt testID="to1-status" accessibilityLiveRegion="polite" strong={over > 0} color={over > 0 ? c.accent : c.ink} style={s.fill}>
-          {fitted ? `Back to ${sum} minutes, done by ${clock(now + sum * 60_000)}.` : !n ? 'Nothing left in. Add a movement back.' : over > 0 ? `${sum} minutes. That’s ${over} over.` : `${sum < state.time ? `${sum} minutes, ` : ''}${sum < state.time ? count(n, 'movement') : upper(count(n, 'movement'))}. Done by about ${clock(now + sum * 60_000)}.`}
+      <View style={large ? s.statusBig : s.status}>
+        <Txt testID="to1-status" accessibilityLiveRegion="polite" strong={over > 0} color={over > 0 ? c.accent : c.ink} style={large ? null : s.fill}>
+          {fitted ? `Now ${sum} minutes, done by about ${clock(now + sum * 60_000)}.` : !n ? 'Nothing left in. Add a movement back.' : over > 0 ? `${sum} minutes. That’s ${over} over.` : `${sum !== state.time ? `${sum} minutes, ` : ''}${sum !== state.time ? count(n, 'movement') : upper(count(n, 'movement'))}. Done by about ${clock(now + sum * 60_000)}.`}
         </Txt>
         {over > 0 && n ? <Button kind="soft" label={`Fit to ${state.time}`} testID="to1-fit" onPress={() => act({ type: 'fit' })} />
           : fitted || state.note?.kind === 'reset' ? <Button end kind="plain" label="Undo" testID="to1-undo-fit" onPress={() => act({ type: 'undo' })} />
@@ -44,9 +43,9 @@ function Choose({ state, act, now }: Props) {
     </View>
   );
   const list = (
-    <View>
+    <View onLayout={(e) => { view.current.list = e.nativeEvent.layout.y; }}>
       {warm ? <View style={[s.warm, s.gutter]}><Txt color={c.soft}>{`Warm-up, ${warm} min`}</Txt></View> : null}
-      {plan.map((line) => <View key={line.row} onLayout={(e) => { places.current[line.row] = { y: e.nativeEvent.layout.y, high: e.nativeEvent.layout.height }; }}><Row line={line} state={state} act={act} high={high} /></View>)}
+      {plan.map((line) => <View key={line.row} onLayout={(e) => { if (line.row === state.open) follow(e.nativeEvent.layout.y, e.nativeEvent.layout.height); }}><Row line={line} state={state} act={act} high={high} /></View>)}
       {state.open ? <View style={s.gutter}><Credit /></View> : null}
     </View>
   );
@@ -133,6 +132,7 @@ export const leftOut = (state: State): string => listOf(planOf(state).filter((l)
 const s = StyleSheet.create({
   fill: { flex: 1 }, gutter: { paddingHorizontal: d.gutter }, title: { paddingTop: d.x4, paddingBottom: d.x16 }, lead: { paddingBottom: d.x12 },
   status: { minHeight: d.status, flexDirection: 'row', alignItems: 'center', gap: d.x12 },
+  statusBig: { alignItems: 'flex-start', gap: d.x8 },
   list: { paddingTop: d.x4, paddingBottom: d.x16 }, warm: { paddingVertical: d.x6 },
   row: { minHeight: d.row, flexDirection: 'row', alignItems: 'center', gap: d.x12 }, rowOut: { minHeight: d.rowOut }, rowText: { paddingVertical: d.x8 }, nameLine: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: d.x10 },
   struck: { textDecorationLine: 'line-through' }, mins: { minHeight: d.target, flexDirection: 'row', alignItems: 'center', gap: d.x10 },

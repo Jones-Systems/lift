@@ -40,6 +40,9 @@ export function warmUp(p: Plan, time: Minutes): number { return !kept(p).length 
 export const lineMinutes = (l: Line, done = 0): number => { const o = optionOf(l), left = l.sets - done; return left > 0 ? left * o.per + (done ? 0 : o.setup) : 0; };
 export const total = (p: Plan, time: Minutes): number => warmUp(p, time) + p.reduce((n, l) => n + lineMinutes(l), 0);
 
+/** Minutes past the time you have. One minute is within "about", and not worth losing a set for. */
+export const minutesOver = (p: Plan, time: Minutes): number => { const n = total(p, time) - time; return n > 1 ? n : 0; };
+
 export type Done = Partial<Record<RowId, number>>;
 export const workLeft = (p: Plan, done: Done = {}): number => p.reduce((n, l) => n + lineMinutes(l, done[l.row]), 0);
 /** Takes sets away until the work fits: first from whatever has most, the later movement before the earlier one. `keep` is touched last. */

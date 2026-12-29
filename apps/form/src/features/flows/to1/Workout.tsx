@@ -26,8 +26,9 @@ export function Workout({ state, act, now }: Props) {
   useEffect(() => { sets.current?.scrollTo({ x: Math.max(0, set - 3) * (d.chip + d.x8), animated: !calm }); }, [set, calm]);
   // The tone runs to the top of the screen, behind the two buttons.
   const under = room.top - d.x12 + d.target;
-  const resting = rest > 0, name = w.warmed ? o.name : 'Warm-up', mine = w.logged.filter((l) => l.row === line.row), lead = w.warmed && w.logged.length > 0;
-  const say = !w.warmed ? `${w.warm} minutes. Move until you feel warm.` : resting ? `Rest, ${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')} to go. Start sooner if you’re ready.` : moveInfo(o.move).cue;
+  const resting = rest > 0, name = w.warmed ? o.name : 'Warm-up', mine = w.logged.filter((l) => l.row === line.row), lead = !!w.before || (w.warmed && w.logged.length > 0);
+  const rested = `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, '0')}`;
+  const say = w.before ? `Shortened to ${left} minutes.${resting ? ` Rest, ${rested}.` : ''}` : !w.warmed ? `${w.warm} minutes. Move until you feel warm.` : resting ? `Rest, ${rested} to go. Start sooner if you’re ready.` : moveInfo(o.move).cue;
   const controls = w.warmed ? (
     <>
       <ScrollView ref={sets} horizontal showsHorizontalScrollIndicator={false} style={s.flat} contentContainerStyle={s.sets}>
@@ -47,7 +48,7 @@ export function Workout({ state, act, now }: Props) {
     </>
   ) : (
     <View style={s.warm}>
-      <View style={s.steps}>{['March on the spot', 'Circle your arms, both ways', usesBar(w.plan) ? 'A few easy squats with just the bar' : 'A few slow, shallow squats'].map((x) => <Txt key={x} role="lead" color={c.onDeep}>{x}</Txt>)}</View>
+      <View style={large ? s.stepsBig : s.steps}>{['March on the spot', 'Circle your arms, both ways', usesBar(w.plan) ? 'A few easy squats with just the bar' : 'A few slow, shallow squats'].map((x) => <Txt key={x} role="lead" color={c.onDeep}>{x}</Txt>)}</View>
       <Button kind="onDeep" label={`Start ${o.name.toLowerCase()}`} testID="to1-warmed" onPress={() => act({ type: 'warmed' })} />
       <Txt color={c.onDeepSoft} center style={s.next}>{`Then ${count(line.sets, 'set')}, ${repWords(o)}`}</Txt>
     </View>
@@ -60,11 +61,11 @@ export function Workout({ state, act, now }: Props) {
         <Button kind="plainDeep" label="Less time?" testID="to1-ask" hint="Shortens what is left of today" onPress={() => act({ type: 'ask' })} />
       </View>
       <View style={large ? s.stageBig : s.fill}>
-        <Figure move={w.warmed ? o.move : 'reverse-lunge'} free={!w.warmed || o.kg === null} tone={tones.deep} reps={calm && !take || !w.warmed ? 0 : 2} take={take} onRest={() => setStill(true)} label={w.warmed ? `${o.name}, shown by a 3D figure` : 'A 3D figure standing ready'} style={[StyleSheet.absoluteFill, !large && { top: -under }]} top={large ? 0 : under} bottom={d.x8} />
-        {still && w.warmed ? <View style={s.again}><Button kind="plainDeep" label="Show me again" testID="to1-again" onPress={() => { setStill(false); setTake((n) => n + 1); }} /></View> : null}
+        <Figure move={w.warmed ? o.move : 'reverse-lunge'} free={!w.warmed || o.kg === null} turn={w.warmed ? undefined : 0.45} tone={large ? tones.plain : tones.deep} reps={calm && !take || !w.warmed ? 0 : 2} take={take} onRest={() => setStill(true)} label={w.warmed ? `${o.name}, shown by a 3D figure` : 'A 3D figure standing ready'} style={[StyleSheet.absoluteFill, !large && { top: -under }]} top={large ? 0 : under} bottom={d.x8} />
+        {still && w.warmed ? <View style={s.again}><Button kind="plainDeep" label={take || !calm ? 'Show me again' : 'Show me'} testID="to1-again" onPress={() => { setStill(false); setTake((n) => n + 1); }} /></View> : null}
       </View>
-      <View style={[s.say, large && s.sayBig]}>
-        <View style={s.sayLine}><Txt role="title" color={c.onDeep} accessibilityRole="header" style={s.fill}>{name}</Txt>{lead ? <Button kind="plainDeep" label={w.before ? 'Undo shorter' : 'Undo set'} testID="to1-undo-set" onPress={() => act({ type: w.before ? 'undo-shorter' : 'undo-set' })} /> : null}</View>
+      <View style={large ? s.sayBig : s.say}>
+        <View style={s.sayLine}><Txt role="title" color={c.onDeep} accessibilityRole="header" style={s.fill}>{name}</Txt>{lead ? <Button end kind="plainDeep" label={w.before ? 'Undo' : 'Undo set'} testID="to1-undo-set" onPress={() => act({ type: w.before ? 'undo-shorter' : 'undo-set' })} /> : null}</View>
         <Txt testID="to1-say" role="body" color={c.onDeep} accessibilityLiveRegion={resting ? undefined : 'polite'}>{say}</Txt>
       </View>
     </>
@@ -84,7 +85,7 @@ function LessTime({ w, act, now }: { w: Session; act: Dispatch<Action>; now: num
   const words = to ? w.plan.map((l, i) => { const was = l.sets - (done[l.row] ?? 0), is = to[i].sets - (done[l.row] ?? 0), name = optionOf(l).name; return was <= 0 ? null : { row: l.row, name, gone: is <= 0, same: is === was, text: is <= 0 ? 'not today' : is === was ? `${count(is, 'more set', 'more sets')}, as planned` : `${count(is, 'more set', 'more sets')} instead of ${was}` }; }).filter((x) => x !== null) : [];
   return (
     <Enter style={[s.panel, { paddingTop: room.top - d.x12 }]}>
-      <ScrollView contentContainerStyle={s.panelIn}>
+      <ScrollView style={s.shrink} contentContainerStyle={s.panelIn}>
         <Txt role="title" accessibilityRole="header">How much time now?</Txt>
         <View style={s.choices} accessibilityRole="radiogroup">
           {choices.map((m) => <Button key={m} testID={`to1-try-${m}`} kind="soft" label={`${m} min`} style={[s.choice, w.trying === m && s.chosen]} onPress={() => act({ type: 'try', minutes: m })} />)}
@@ -109,7 +110,7 @@ export function Done({ state, act }: Props) {
         <Txt role="title" accessibilityRole="header">That’s today done</Txt>
         <Txt role="lead" style={s.doneLead}>{`${upper(count(minutes, 'minute'))}, ${count(w.logged.length, 'set')}. Saved.`}</Txt>
         {kept(w.plan).filter((l) => done[l.row]).map((l) => { const mine = w.logged.filter((x) => x.row === l.row), o = optionOf(l); return (
-          <View key={l.row} style={s.result1}><Txt role="name">{o.name}</Txt><Txt color={c.soft}>{mine.map((x) => `${x.reps}${x.kg === null ? '' : ` × ${x.kg} kg`}`).join(', ')}{o.kg === null ? ' reps, bodyweight' : ''}</Txt></View>
+          <View key={l.row} style={s.result1}><Txt role="name">{o.name}</Txt><Txt color={c.soft}>{mine.every((x) => x.kg === mine[0].kg) ? `${mine.map((x) => x.reps).join(', ')} reps${o.each ? ' a side' : ''}${mine[0].kg === null ? ', bodyweight' : ` at ${mine[0].kg} kg`}` : mine.map((x) => `${x.reps} at ${x.kg} kg`).join(', ')}</Txt></View>
         ); })}
         {skipped ? <Txt color={c.soft} style={s.doneLead}>{`You didn’t do ${skipped} today. Nothing to catch up on.`}</Txt> : null}
       </ScrollView>
@@ -119,13 +120,13 @@ export function Done({ state, act }: Props) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, deep: { backgroundColor: c.deep }, flat: { flexGrow: 0 },
+  fill: { flex: 1 }, shrink: { flexGrow: 0, flexShrink: 1 }, deep: { backgroundColor: c.deep }, flat: { flexGrow: 0 },
   bar: { zIndex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: d.gutter }, leftText: { flex: 1 }, stageBig: { height: d.stageBig },
-  again: { position: 'absolute', right: d.gutter, bottom: 0 }, say: { height: d.say, paddingHorizontal: d.gutter }, sayBig: { height: undefined, paddingBottom: d.x16 }, sayLine: { flexDirection: 'row', alignItems: 'center', minHeight: d.target },
+  again: { position: 'absolute', right: d.gutter, bottom: 0 }, say: { height: d.say, paddingHorizontal: d.gutter }, sayBig: { paddingHorizontal: d.gutter, paddingBottom: d.x16 }, sayLine: { flexDirection: 'row', alignItems: 'center', minHeight: d.target },
   controls: { paddingHorizontal: d.gutter, gap: d.x12 }, sets: { gap: d.x8 }, chip: { minWidth: d.chip, minHeight: d.chipHigh, borderRadius: d.x16, paddingHorizontal: d.x12, justifyContent: 'center', borderWidth: d.hair, borderColor: c.deepEdge }, chipDone: { backgroundColor: c.deepControl, borderColor: c.deepControl }, chipOn: { backgroundColor: c.paper, borderColor: c.paper },
   pair: { flexDirection: 'row', gap: d.x12 }, stack: { flexDirection: 'column' }, half: { flex: 1 }, body: { justifyContent: 'center', minHeight: d.stepper }, next: { minHeight: d.x24 },
-  warm: { gap: d.x12 }, steps: { height: d.chipHigh + d.stepper + d.x12, justifyContent: 'space-between' }, credit: { paddingHorizontal: d.gutter },
-  panel: { zIndex: 2, position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.paper, borderBottomLeftRadius: d.panelRadius, borderBottomRightRadius: d.panelRadius }, panelIn: { paddingHorizontal: d.gutter, paddingTop: d.x12 },
+  warm: { gap: d.x12 }, steps: { height: d.chipHigh + d.stepper + d.x12, justifyContent: 'space-between' }, stepsBig: { gap: d.x8, paddingBottom: d.x8 }, credit: { paddingHorizontal: d.gutter },
+  panel: { zIndex: 2, maxHeight: '100%', position: 'absolute', left: 0, right: 0, top: 0, backgroundColor: c.paper, borderBottomLeftRadius: d.panelRadius, borderBottomRightRadius: d.panelRadius }, panelIn: { paddingHorizontal: d.gutter, paddingTop: d.x12 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: d.x8, paddingVertical: d.x16 }, choice: { flexGrow: 1, paddingHorizontal: d.x8 }, chosen: { backgroundColor: c.quietDeep, borderWidth: d.bandGap, borderColor: c.green }, result: { gap: d.x6 }, panelFoot: { flexDirection: 'row', alignItems: 'center', gap: d.x16, paddingHorizontal: d.gutter, paddingVertical: d.x16 }, panelFootBig: { flexDirection: 'column', alignItems: 'stretch' },
   doneIn: { paddingHorizontal: d.gutter, paddingBottom: d.x16 }, doneLead: { paddingTop: d.x8, paddingBottom: d.x16 }, result1: { paddingVertical: d.x8 }, foot: { paddingHorizontal: d.gutter, paddingTop: d.x8, gap: d.x4 },
 });
