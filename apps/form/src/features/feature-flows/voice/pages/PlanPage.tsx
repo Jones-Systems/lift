@@ -1,10 +1,10 @@
 // The plan: this week told day by day, with next week under it. A workout that moves glides to its new day and the free
 // day takes its place. A workout opens where it stands, to its exercises, the moving figure and every set.
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useFlowEnv } from '../../kit';
-import { Target, type PageProps } from '../contract';
-import { targets, type IntentId, type PlanDay } from '../model';
+import { Target, useStage, type PageProps } from '../contract';
+import { targets, type DayId, type IntentId, type PlanDay } from '../model';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, MainAction, Say } from '../ui';
 import { plan } from './plan.tokens';
@@ -20,6 +20,17 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
   const view = usePlanView();
   const finished = app.workout.status === 'finished';
   useEffect(() => closePlan, []);
+  /* The free day someone asks about stays in view above the coach. */
+  const { reveal, covered } = useStage();
+  const show = useRef(reveal);
+  show.current = reveal;
+  const [asked, setAsked] = useState<DayId | null>(null);
+  useEffect(() => {
+    if (!asked) return undefined;
+    if (!covered) { setAsked(null); return undefined; }
+    const id = setTimeout(() => show.current(targets.day(asked)), plan.askSettle);
+    return () => clearTimeout(id);
+  }, [asked, covered]);
 
   const face = (entry: Entry) => {
     const list = listFor(app, entry, view);
@@ -34,7 +45,7 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
   const days = app.week.map((day, index): StackItem => {
     const { item } = day;
     const past = index < today;
-    const ask = () => askCoach(`${day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(busy ? [`move:${busy.id}>${day.id}` as IntentId] : [])]);
+    const ask = () => { setAsked(day.id); askCoach(`${day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(busy ? [`move:${busy.id}>${day.id}` as IntentId] : [])]); };
     const entry: Entry | null = item && { ...item, day: day.id, when: whenOf(day), today: day.today, done: day.done || (day.today && finished), minutes: day.today ? app.workout.minutes : item.minutes };
     return {
       id: item ? item.id : `free-${free++}`,

@@ -12,7 +12,7 @@ export const plan = {
 
   open: { radius: 30, fill: grounds.deep.raised, padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s8, settle: 420, closeSize: 48 },
   exercise: { minHeight: 72, openHeight: 60, art: 64, artLarge: 84, gap: t.space.s12, radius: 26, fill: grounds.deep.raised, pad: t.space.s8 },
-  stage: { height: 224, heightCompact: 208, radius: 26, floor: [[0, voice.color.lift, 0.7], [1, voice.color.lift, 0]] as const, top: 10, bottom: 8 },
+  stage: { height: 224, heightCompact: 208, radius: 26, floor: [[0, voice.color.lift, 0.7], [1, voice.color.lift, 0]] as const, top: 10, bottom: 8, hint: t.space.s12 },
   cue: { dot: 5, top: 9, gap: t.space.s8 },
   set: { width: 72, widthLarge: 132, height: 58, radius: 22, gap: t.space.s8, fill: grounds.deep.raised, on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', bleed: t.space.s2 },
   stepper: { height: 64, radius: 32, button: 48, pad: t.space.s8, unitTop: -t.space.s4, fill: grounds.deep.raised, press: grounds.deep.pressed },
@@ -21,5 +21,6 @@ export const plan = {
   next: { gap: t.space.s4 },
   /** How far a free day and a workout can be from their place before their words let go for a moment. */
   faint: { free: 12, workout: 90 },
+  askSettle: 320,
   off: voice.off,
 } as const;

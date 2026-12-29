@@ -125,7 +125,7 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
   const say = phase === 'thinking' ? `${reply?.lookingSay ?? 'Thinking it over'}…` : phase === 'doing' ? reply?.steps[Math.max(0, coach.step)]?.say ?? '' : phase === 'undone' ? reply?.undoneSay ?? 'Back to how it was.' : reply?.headline ?? '';
   const settled = phase === 'done' || phase === 'answer';
   // Once there are other good answers to offer, the reason steps aside for them.
-  const why = settled && !(phase === 'done' && reply?.instead?.length) ? reply?.why : null;
+  const why = settled && !(phase === 'done' && reply?.instead?.length) && !(tight && phase === 'answer' && !reply?.calm && reply?.offers) ? reply?.why : null;
   return (
     <View style={s.body}>
       <Turn face={say}>
@@ -214,7 +214,7 @@ function Choices({ coach, short }: { coach: Coach; short: boolean }) {
   const most = short || phase === 'listening' || phase === 'undone' || large ? voice.option.shownShort : voice.option.shown;
   const shown = more ? list : list.slice(0, settings ? 1 : most);
   const rest = list.length - shown.length;
-  const label = phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';
+  const label = large ? (phase === 'done' ? 'Or this' : 'Pick one') : phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';
   // On a short screen the actions matter more than the alternatives, which can still be asked for.
   const offer = shown.length > 0 && !(phase === 'done' && short && large);
   return (

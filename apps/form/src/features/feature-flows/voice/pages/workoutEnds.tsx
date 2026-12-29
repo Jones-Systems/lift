@@ -1,5 +1,5 @@
 // Either end of the workout. Before: what is in it, with the person showing whichever exercise is tapped, and nothing
-// starts by itself. After: what was done, exercise by exercise, each line filling in its turn, and the totals.
+// starts by itself. After: what was done, exercise by exercise, every set filling in its turn, and the total.
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -78,7 +78,7 @@ function Row({ block, on, onPress }: { block: Block; on: boolean; onPress: () =>
 
 /* ---------------- finished ---------------- */
 
-type Line = Readonly<{ id: string; name: string; value: number; words: string; share: number }>;
+type Line = Readonly<{ id: string; name: string; value: number; words: string; sets: readonly boolean[]; before: number }>;
 
 /** What was done in each exercise: weight lifted, or reps where there is no weight. */
 function linesOf(app: AppState): { lines: readonly Line[]; kg: number; reps: number } {
@@ -86,30 +86,36 @@ function linesOf(app: AppState): { lines: readonly Line[]; kg: number; reps: num
     const done = block.sets.filter((set) => set.done);
     const kg = done.reduce((sum, set) => sum + set.reps * (set.kg ?? 0), 0);
     const reps = done.reduce((sum, set) => sum + set.reps, 0);
-    return { id: block.id, name: MOVES[block.move].name, kg, reps, share: done.length / block.sets.length };
+    return { id: block.id, name: MOVES[block.move].name, kg, reps, sets: block.sets.map((set) => set.done) };
   });
   return {
     kg: rows.reduce((sum, row) => sum + row.kg, 0), reps: rows.reduce((sum, row) => sum + row.reps, 0),
-    lines: rows.map((row) => ({ id: row.id, name: row.name, value: row.kg || row.reps, words: !row.reps ? '' : row.kg ? 'kg' : 'reps', share: row.share })),
+    lines: rows.map((row, index) => ({ id: row.id, name: row.name, value: row.kg || row.reps, words: !row.reps ? '' : row.kg ? 'kg' : 'reps', sets: row.sets, before: rows.slice(0, index).reduce((sum, one) => sum + one.sets.length, 0) })),
   };
 }
 
-function DoneLine({ line, index }: { line: Line; index: number }) {
+/** One set of the line. It fills from its left end when its turn comes. */
+function Part({ done, turn }: { done: boolean; turn: number }) {
   const reduce = useReduceMotion();
   const f = w.finish;
   const [wide, setWide] = useState(0);
-  const p = useSharedValue(reduce ? 1 : f.barLeast);
-  useEffect(() => { p.value = reduce ? 1 : withDelay(f.after + index * f.step, withTiming(1, timingConfig(f.grow, false))); }, [index, reduce, p, f]);
-  const grown = useAnimatedStyle(() => ({ transform: [{ translateX: -wide * (1 - p.value * line.share) }] }));
+  const p = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { p.value = reduce ? 1 : withDelay(f.after + turn * f.step, withTiming(1, timingConfig(f.grow, false))); }, [turn, reduce, p, f]);
+  const grown = useAnimatedStyle(() => ({ transform: [{ translateX: -wide * (1 - p.value) }] }));
+  return <View style={s.part} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>{done ? <Animated.View style={[s.partFill, grown]} /> : null}</View>;
+}
+
+/** An exercise and its sets, filled one after another along the whole workout. */
+function DoneLine({ line }: { line: Line }) {
   const points = useTextPoints('bodyStrong');
   const ground = useGround();
   return (
     <View accessible accessibilityLabel={line.words ? `${line.name}, ${line.value} ${line.words}` : `${line.name}, not today`} style={s.line}>
       <View style={s.lineWords}>
         <Say role="bodyStrong" tone={line.words ? 'ink' : 'soft'} style={s.fill}>{line.name}</Say>
-        {!line.words ? <Say tone="soft">Not today</Say> : <AnimatedNumber value={line.value} from={0} durationMs={f.count} role="bodyStrong" format={(n) => `${thousands(n)} ${line.words}`} style={[points, { color: ground.ink }]} />}
+        {!line.words ? <Say tone="soft">Not today</Say> : <AnimatedNumber value={line.value} from={0} durationMs={w.finish.count} role="bodyStrong" format={(n) => `${thousands(n)} ${line.words}`} style={[points, { color: ground.ink }]} />}
       </View>
-      <View style={s.track} onLayout={(event) => setWide(event.nativeEvent.layout.width)}><Animated.View style={[s.trackFill, grown]} /></View>
+      <View style={s.parts}>{line.sets.map((done, index) => <Part key={index} done={done} turn={line.before + index} />)}</View>
     </View>
   );
 }
@@ -153,14 +159,14 @@ export function FinishedWorkout({ app, update }: PageProps) {
             <Say>{line}</Say>
             {done ? (
               <View accessible accessibilityLabel={kg ? `${kg} kilos lifted` : `${reps} reps`}>
-                <AnimatedNumber value={kg || reps} from={0} durationMs={f.count} role="stat" format={thousands} style={[points, lettering.display, { color: ground.ink }]} />
+                <AnimatedNumber value={kg || reps} from={0} durationMs={f.count} role="stat" format={thousands} style={[points, lettering.display, s.total, { color: ground.ink }]} />
                 <Say tone="soft">{kg ? 'kg lifted' : 'reps'}</Say>
               </View>
             ) : null}
           </View>
         </View>
       </Target>
-      {done ? <View style={s.linesAll}>{lines.map((item, index) => <DoneLine key={item.id} line={item} index={index} />)}</View> : null}
+      {done ? <View style={s.linesAll}>{lines.map((item) => <DoneLine key={item.id} line={item} />)}</View> : null}
       <View style={s.after}>
         {upcoming?.item ? <Say role="body" tone="soft" style={s.fill}>{`Next: ${upcoming.item.title}, ${upcoming.long}`}</Say> : null}
         {early || lastLogged ? (
@@ -181,6 +187,7 @@ const s = StyleSheet.create({
   gap: { gap: w.gap.page },
   hero: { justifyContent: 'center' },
   heroPerson: { position: 'absolute', top: 0, bottom: 0, right: 0 },
+  total: { fontVariant: ['proportional-nums'] },
   heroWords: { gap: w.gap.tight },
   row: { flexDirection: 'row', alignItems: 'center', gap: w.ready.gap, minHeight: w.ready.row, borderRadius: w.ready.radius, borderCurve: 'continuous', paddingHorizontal: w.ready.padX, marginHorizontal: -w.ready.padX, paddingRight: w.gap.page },
   pressed: { opacity: flow.opacity.pressed },
@@ -188,7 +195,8 @@ const s = StyleSheet.create({
   linesAll: { gap: w.gap.page },
   line: { gap: w.gap.tight },
   lineWords: { flexDirection: 'row', alignItems: 'baseline', gap: w.gap.page },
-  track: { height: w.finish.bar, borderRadius: w.capsule, overflow: 'hidden', backgroundColor: w.color.track },
-  trackFill: { ...StyleSheet.absoluteFill, borderRadius: w.capsule, backgroundColor: w.color.bar },
+  parts: { flexDirection: 'row', gap: w.gap.hair },
+  part: { flex: 1, height: w.finish.bar, borderRadius: w.capsule, overflow: 'hidden', backgroundColor: w.color.track },
+  partFill: { ...StyleSheet.absoluteFill, borderRadius: w.capsule, backgroundColor: w.color.bar },
   after: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: w.gap.page },
 });

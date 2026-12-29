@@ -139,7 +139,7 @@ function BarChart({ buckets, range, lift, picked, onPick }: { buckets: readonly 
   const planned = buckets.map((bucket) => (bucket.planned ? valueOf(bucket.planned, lift) : 0));
   const most = Math.max(1, ...buckets.map((bucket, index) => valueOf(bucket.sum, lift) + planned[index]));
   const column = across / buckets.length;
-  const words = range === 'month' ? 'Each bar is four weeks.' : planned.some(Boolean) ? 'The paler part is what your plan still holds.' : 'Each bar is a week, from Monday.';
+  const words = lift === 'push' ? 'Push-ups have no weight, so these are reps.' : range === 'month' ? 'Each bar is four weeks.' : planned.some(Boolean) ? 'The paler part is still planned.' : 'Each bar is a week, from Monday.';
   return (
     <View>
       <View style={{ height: head + plot + foot }}>
@@ -264,11 +264,15 @@ function ticksFor(most: number): number[] {
   return Array.from({ length: Math.floor(most / step) }, (_unused, index) => (index + 1) * step);
 }
 
-/** One wide target over a chart whose points stand close together: a tap or a slide picks the nearest. */
+/**
+ * One wide target over a chart whose points stand close together: a tap or a sideways slide picks the nearest. Moving
+ * up or down still scrolls the page and picks nothing.
+ */
 function Slide({ testID, count, from = 0, at, chosen, onPick, label, value }: {
   testID: string; count: number; from?: number; at: (x: number) => number; chosen: number | null; onPick: (index: number | null) => void; label: string; value: string;
 }) {
   const current = useRef(-1);
+  const start = useRef({ x: 0, y: 0, slid: false });
   const pick = (index: number, again = false) => {
     const next = Math.min(count - 1, Math.max(from, index));
     if (next === current.current) return;
@@ -280,8 +284,14 @@ function Slide({ testID, count, from = 0, at, chosen, onPick, label, value }: {
   return (
     <View testID={testID} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => pick((chosen ?? count - 1) + (event.nativeEvent.actionName === 'increment' ? 1 : -1))}
-      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(event) => { current.current = -1; pick(at(event.nativeEvent.locationX), true); }}
-      onResponderMove={(event) => pick(at(event.nativeEvent.locationX))} style={StyleSheet.absoluteFill} />
+      onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => !start.current.slid}
+      onResponderGrant={({ nativeEvent }) => { current.current = -1; start.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, slid: false }; }}
+      onResponderMove={({ nativeEvent }) => {
+        const [x, y] = [Math.abs(nativeEvent.pageX - start.current.x), Math.abs(nativeEvent.pageY - start.current.y)];
+        if (x > p.chart.slide && x > y) start.current.slid = true;
+        if (start.current.slid) pick(at(nativeEvent.locationX));
+      }}
+      onResponderRelease={({ nativeEvent }) => { if (!start.current.slid) pick(at(nativeEvent.locationX), true); }} style={StyleSheet.absoluteFill} />
   );
 }
 

@@ -2,7 +2,7 @@
 // it and every set side by side. Tap a set to change its reps or weight. An exercise can be swapped, added, removed or
 // moved up, and each of those can be put back right where it happened. One figure moves at a time; the rest are pictures.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
 import { haptic } from '../../../shared/motion';
 import { GradientFill, useFlowEnv, useGlyph } from '../../kit';
@@ -139,6 +139,8 @@ function Detail({ app, entry, item, list, update, note }: { app: AppState; entry
       <View style={[s.stage, compact && s.stageCompact]}>
         <GradientFill stops={plan.stage.floor} radius={plan.stage.radius} />
         <Person key="figure" move={item.move} mode="play" label={`${move.name}. ${move.cue} Drag to turn the figure.`} testID="plan-figure" top={plan.stage.top} bottom={plan.stage.bottom} />
+        {/* The picture on iPhone does not turn yet. */}
+        {Platform.OS === 'web' ? <View pointerEvents="none" style={s.hint} {...hidden}><Say role="meta" tone="soft">Drag to turn</Say></View> : null}
       </View>
       <Turn face={item.move}>
         <View style={s.cues}>
@@ -281,6 +283,7 @@ const s = StyleSheet.create({
   detail: { gap: plan.medium },
   stage: { height: plan.stage.height, borderRadius: plan.stage.radius, overflow: 'hidden' },
   stageCompact: { height: plan.stage.heightCompact },
+  hint: { position: 'absolute', left: plan.stage.hint, bottom: plan.stage.hint },
   cues: { gap: plan.tight },
   cue: { flexDirection: 'row', gap: plan.cue.gap },
   dot: { width: plan.cue.dot, height: plan.cue.dot, borderRadius: plan.cue.dot, backgroundColor: plan.set.on },

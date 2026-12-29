@@ -48,7 +48,7 @@ export function TodayPage({ app, go }: PageProps) {
         </View>
       ) },
       { id: 'exercises', before: section, node: (
-        <Pressable testID="today-exercises" accessibilityRole="button" accessibilityLabel={`${app.workout.blocks.length} exercises. See the workout`} onPress={openWorkout}>
+        <Pressable testID="today-exercises" accessibilityRole="button" accessibilityLabel={`${app.workout.blocks.length} exercises. See the workout`} onPress={openWorkout} style={({ pressed }) => (pressed ? s.dimmed : null)}>
           <Exercises blocks={app.workout.blocks} width={width} now={now ? { block: now.block.id, set: now.set.id } : null} finished={finished} />
         </Pressable>
       ) },
@@ -90,7 +90,7 @@ function Week({ week, finished, picked, onPick }: { week: readonly PlanDay[]; fi
 /** Another day of the week, in a line right under it. */
 function OtherDay({ day, onOpen }: { day: PlanDay; onOpen: () => void }) {
   return (
-    <Pressable testID="today-other-day" accessibilityRole="button" accessibilityLabel={dayWords(day)} accessibilityHint="Opens it in your plan" onPress={onOpen} style={({ pressed }) => [s.other, pressed && s.otherPressed]}>
+    <Pressable testID="today-other-day" accessibilityRole="button" accessibilityLabel={dayWords(day)} accessibilityHint="Opens it in your plan" onPress={onOpen} style={({ pressed }) => [s.other, pressed && s.dimmed]}>
       <View style={s.otherWords}>
         <Say role="bodyStrong">{day.item ? day.item.title : 'Nothing planned'}</Say>
         <Say role="meta" tone="soft">{day.item ? `${day.long}, ${day.item.minutes} minutes${day.done ? ', done' : ''}` : `${day.long} is a free day`}</Say>
@@ -115,7 +115,7 @@ function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
   const words = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}`
     : finished ? (done ? `${done} ${done === 1 ? 'set' : 'sets'}${lifted ? `, ${number(lifted)} kg lifted in all` : ' done'}` : 'It will be here when you want it') : '';
   return (
-    <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${lead}. ${title}. ${words || `${workout.minutes} minutes`}`} accessibilityHint="Shows everything in it before you start" onPress={onOpen}>
+    <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${lead}. ${title}. ${words || `${workout.minutes} minutes`}`} accessibilityHint="Shows everything in it before you start" onPress={onOpen} style={({ pressed }) => (pressed ? s.dimmed : null)}>
       <Turn face={lead}><Say role="body" tone="soft">{lead}</Say></Turn>
       <View style={s.hero}>
         <View style={s.heroWords}>
@@ -165,7 +165,7 @@ const s = StyleSheet.create({
   markNow: { backgroundColor: k.now },
   markOn: { backgroundColor: k.onInk },
   other: { minHeight: k.row.minHeight, borderRadius: k.row.radius, borderCurve: 'continuous', paddingLeft: k.row.paddingLeft, paddingRight: k.row.paddingRight, paddingVertical: k.row.paddingY, flexDirection: 'row', alignItems: 'center', gap: today.small, backgroundColor: k.pressed },
-  otherPressed: { opacity: today.row.dim },
+  dimmed: { opacity: today.row.dim },
   otherWords: { flex: 1, minWidth: 0 },
   hero: { flexDirection: 'row', alignItems: 'flex-end', gap: today.hero.column },
   heroWords: { flex: 1, minWidth: 0, gap: today.hero.gap },

@@ -13,14 +13,17 @@ export const STILLS: Readonly<Record<PersonMove | 'standing', ImageSourcePropTyp
   standing: require('./assets/standing.webp'),
 };
 
-/** Where each picture lies in the square the live person is framed in: left, top and width, as shares of it. */
-export const STILL_PLACES: Readonly<Record<PersonMove | 'standing', readonly [number, number, number]>> = {
-  'dumbbell-squat': [0.12, 0.267, 0.712],
-  'push-up': [0.158, 0.318, 0.621],
-  'romanian-deadlift': [0.206, 0.296, 0.645],
-  'bent-over-row': [0.138, 0.098, 0.83],
-  'hip-hinge': [0.152, 0.279, 0.687],
-  'calf-raise': [0.003, 0.02, 0.973],
-  'bodyweight-squat': [0.164, 0.284, 0.663],
-  standing: [0.018, 0.013, 0.98],
+/**
+ * Where each picture lies in the square the live person is framed in: left, top and width, as shares of it. The last number is
+ * how much larger that square is than the stage is high, for a lying body that the width of the stage would hold back.
+ */
+export const STILL_PLACES: Readonly<Record<PersonMove | 'standing', readonly [left: number, top: number, wide: number, grow: number]>> = {
+  'dumbbell-squat': [0.12, 0.267, 0.712, 1],
+  'push-up': [0.158, 0.318, 0.621, 1.6],
+  'romanian-deadlift': [0.206, 0.296, 0.645, 1],
+  'bent-over-row': [0.138, 0.098, 0.83, 1],
+  'hip-hinge': [0.152, 0.279, 0.687, 1],
+  'calf-raise': [0.003, 0.02, 0.973, 1],
+  'bodyweight-squat': [0.164, 0.284, 0.663, 1],
+  standing: [0.018, 0.013, 0.98, 1],
 };

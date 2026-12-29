@@ -44,6 +44,6 @@ export const workout = {
   ready: { hero: 250, heroShort: 176, heroWords: 0.54, row: 80, still: 64, radius: 24, padX: t.space.s8, gap: t.space.s12 },
 
   finish: {
-    stage: 250, stageShort: 180, bar: 10, barLeast: 0.06, count: 900, after: 250, step: 110, grow: 700, person: 0.62,
+    stage: 250, stageShort: 180, bar: 10, count: 1100, after: 250, step: 90, grow: 420, person: 0.62,
   },
 } as const;

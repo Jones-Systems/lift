@@ -5,10 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import type { PlanDay, SetItem } from '../model';
-import { hidden, MainAction } from '../ui';
+import { hidden } from '../ui';
 import { today } from './today.tokens';
-
-export const SeatAction = MainAction;
 
 /** The state of a day in words, for labels. */
 export const dayWords = (day: PlanDay, done = day.done) =>

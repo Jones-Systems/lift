@@ -219,6 +219,7 @@ export const LIFTS: readonly { id: LiftId; label: string; name: string }[] = [
   { id: 'push', label: 'Pushes', name: 'Pushes' }, { id: 'hinge', label: 'Hinges', name: 'Hinges and rows' },
 ];
 
+const FOUR = `4${NB}weeks`;
 const against = (now: number, before: number, lift: LiftId, than: string) => (now === before ? `The same as ${than}.` : `${amount(Math.abs(now - before), lift)} ${now > before ? 'more' : 'less'} than ${than}.`);
 
 /**
@@ -236,7 +237,7 @@ export function headlineOf(app: AppState, buckets: readonly Bucket[], range: Ran
   const done = `${plural(sum.workouts, 'workout')} over ${plural(sum.days, 'active day')}.`;
   if (range === 'lifetime') {
     const month = value - (earlier ?? 0);
-    return { title, value, unit, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${amount(month, lift)} of ${lift === 'push' ? 'them' : 'it'} in the ${picked === last ? 'last 4 weeks' : '4 weeks before'}.` };
+    return { title, value, unit, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${amount(month, lift)} of ${lift === 'push' ? 'them' : 'it'} in the ${picked === last ? `last ${FOUR}` : `${FOUR} before`}.` };
   }
   if (range === 'week' && picked === last) {
     const through = app.workout.status === 'finished' ? TODAY : TODAY - 1;
@@ -244,7 +245,7 @@ export function headlineOf(app: AppState, buckets: readonly Bucket[], range: Ran
     const toCome = planned?.workouts ?? 0;
     return { title, value, unit, fact: against(upTo(last), upTo(last - 1), lift, 'at this point last week'), more: toCome ? `${toCome === 1 ? 'One workout' : `${['', '', 'Two', 'Three', 'Four'][toCome] ?? toCome} workouts`} still to come.` : 'Every workout this week is done.' };
   }
-  const than = range === 'week' ? 'the week before' : 'the 4 weeks before';
+  const than = range === 'week' ? 'the week before' : `the ${FOUR} before`;
   const best = range === 'month' && picked === last && value >= Math.max(...buckets.map((bucket) => valueOf(bucket.sum, lift)));
   return { title, value, unit, fact: earlier === null ? done : against(value, earlier, lift, than), more: best ? `Your most so far, over ${plural(sum.days, 'active day')}.` : earlier === null ? '' : done };
 }
