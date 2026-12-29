@@ -1,10 +1,11 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
-import { Button, laneFor, p, Sheet, Txt, useLarge } from '../kit';
+import { p } from '../deep';
+import { Button, laneFor, Sheet, Txt, useLarge } from '../kit';
 import { plural, setWords, weightWord } from '../model';
-import { Tap, useBreath } from '../motion';
-import { Lap } from './Lap';
-import { lapHeight, Said } from './Rest';
+import { Stride, Tap } from '../motion';
+import { MovePicture } from '../readyLanes';
+import { Said } from './Rest';
 import { slotsOf, type Live } from './useSession';
 import { w } from './workout.tokens';
 
@@ -36,33 +37,70 @@ export function LoggedSets({ live, close }: { live: Live; close(): void }) {
   );
 }
 
-/**
- * The end of a workout, on the same page as the rests: what was just done, the lap with every set on it, and saving.
- * It looks the same when stopping early, which is always fine. Nothing saves until the person says so.
- */
-export function Review({ live, view, short, pick }: { live: Live; view: { width: number; height: number }; short: boolean; pick(): void }) {
+/** One exercise as it went: its picture, its name and every set. A logged set opens again with a tap. */
+function Done({ live, index }: { live: Live; index: number }) {
   const large = useLarge();
-  const breath = useBreath();
-  const { entries, plan, next, saveFailed, flourish } = live;
-  const count = entries.length;
-  const last = slotsOf(plan)[Math.max(0, count - 1)];
-  const width = Math.min(view.width - p.space.l * 2, 420);
-  const early = !count ? ['Nothing logged yet', 'That’s fine. Your workout will be here when you want it.'] : ['Finish here?', 'Save what you did, or keep going.'];
-  // Larger text needs more room than the lap has, so there it stands on the page.
-  const tally = (
-    <View accessible accessibilityLiveRegion="polite" accessibilityLabel={next ? `${count} of ${plan.total} sets done` : `That’s everything. All ${plan.total} sets done.`}>
-      <Txt role={next && !large ? 'display' : 'title'}>{next ? `${count} of ${plan.total}` : 'That’s everything'}</Txt>
-      <Txt role="detail">{next ? 'sets done' : `All ${plan.total} sets done`}</Txt>
-    </View>
+  const { entries, plan, unit } = live;
+  const move = plan.moves[index];
+  const lane = laneFor(move, p.color);
+  const own = slotsOf(plan).filter(slot => slot.index === index);
+  const count = own.filter(slot => slot.at < entries.length).length;
+  // Four sets stand two by two, and larger words never more than two beside each other.
+  const width = `${100 / Math.min(own.length, large || own.length === 4 ? 2 : w.review.across)}%` as const;
+  return (
+    <Stride index={index} from="right" far={18}>
+      <View style={s.move}>
+        {!large && <MovePicture move={move} size={w.review.mark} />}
+        <View style={s.about}>
+          <View style={s.moveHead}>
+            <Txt role="lead" header>{move.name}</Txt>
+            <Txt role="detail" color={p.theme.muted}>{count >= own.length ? plural(count, 'set') : `${count} of ${plural(own.length, 'set')}`}</Txt>
+          </View>
+          <View style={s.went}>
+            {own.map(({ at, number }) => {
+              const entry = entries[at];
+              return entry ? (
+                <Tap key={at} label={`${move.name}, set ${number}, ${setWords(entry, unit)}`} hint="Opens this set so you can change it" onPress={() => live.open(at)} testID={`review-set-${at + 1}`} style={[s.done, { width }]}>
+                  <View style={[s.line, { backgroundColor: lane.fill }]} />
+                  <Txt role="strong">{plural(entry.reps, 'rep')}</Txt>
+                  <Txt role="small" color={p.theme.muted}>{weightWord(entry.kg, unit)}</Txt>
+                </Tap>
+              ) : <View key={at} accessible accessibilityLabel={`Set ${number}, not done`} style={[s.done, { width }]}><View style={[s.line, s.open]} /></View>;
+            })}
+          </View>
+        </View>
+      </View>
+    </Stride>
   );
+}
+
+/**
+ * The end of a workout: every exercise as it went, each set a tap away, and saving. It looks the same when stopping early,
+ * which is always fine. Nothing saves until the person says so.
+ */
+export function Review({ live, short, pick }: { live: Live; short: boolean; pick(): void }) {
+  const large = useLarge();
+  const { entries, plan, next, saveFailed, flourish } = live;
+  const fresh = flourish && !next;
+  const count = entries.length;
+  const [title, detail] = !count ? ['Nothing logged yet', 'That’s fine. Your workout will be here when you want it.']
+    : next ? ['Finish here?', `${count} of ${plan.total} sets done. Save them, or keep going.`]
+      : ['That’s everything', `All ${plan.total} sets done.`];
+  // Exercises nobody has started yet stay out of the way.
+  const shown = plan.moves.map((move, index) => ({ move, index })).filter(({ move }) => entries.some(entry => entry.moveId === move.id));
+  const later = plan.moves.length - shown.length;
   return (
     <View style={s.page}>
       <ScrollView testID="workout-review" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
-        {next ? <View><Txt role={short || large ? 'title' : 'display'}>{early[0]}</Txt><Txt color={p.theme.muted}>{early[1]}</Txt></View> : <Said live={live} short={short} play={flourish} />}
-        {large && tally}
-        {!(large && short) && <Lap width={width} height={lapHeight(view, short, large, 470, w.lap.end)} lane={laneFor(last.move)} share={count / Math.max(1, plan.total)} breath={breath} short={short}>
-          {!large && tally}
-        </Lap>}
+        {fresh ? <Said live={live} short={short} /> : (
+          <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${title}. ${detail}`} style={s.head}>
+            <Txt role={short || large ? 'title' : 'display'}>{title}</Txt>
+            <Txt color={p.theme.muted}>{detail}</Txt>
+          </View>
+        )}
+        {shown.map(({ move, index }) => <Done key={move.id} live={live} index={index} />)}
+        {count > 0 && <Txt role="detail" color={p.theme.muted}>Tap a set to change it.</Txt>}
+        {count > 0 && later > 0 && <Txt role="detail" color={p.theme.muted}>{`Not started: ${plan.moves.slice(-later).map(move => move.name.toLowerCase()).join(', ')}.`}</Txt>}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
         {saveFailed && (
@@ -89,10 +127,19 @@ const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
   shrink: { flexShrink: 1 },
   keep: { flexShrink: 0 },
-  body: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.ml, justifyContent: 'space-evenly', paddingVertical: p.space.s },
-  bodyShort: { gap: p.space.sm, paddingVertical: p.space.xs },
+  body: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.xl, paddingTop: p.space.m, paddingBottom: p.space.s },
+  bodyShort: { gap: p.space.ml, paddingTop: p.space.xs },
+  head: { gap: p.space.xxs },
+  move: { flexDirection: 'row', gap: p.space.m },
+  about: { flex: 1, gap: p.space.xs },
+  moveHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: p.space.s },
+  // Each set brings its own space to the right, so the last one ends a little short of the edge.
+  went: { flexDirection: 'row', flexWrap: 'wrap', marginRight: -p.space.m },
+  done: { minHeight: w.review.set, paddingTop: p.space.xs, paddingRight: p.space.m },
+  line: { height: w.chip.line, borderRadius: w.chip.line, marginBottom: p.space.xs },
+  open: { backgroundColor: p.theme.line },
   group: { gap: p.space.s },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.ml, rowGap: p.space.s },
   set: { minHeight: p.size.button, justifyContent: 'center', borderRadius: p.radius.l, paddingHorizontal: p.space.ml, paddingVertical: p.space.s, backgroundColor: p.theme.soft },
   failed: { flexDirection: 'row', alignItems: 'center', gap: p.space.sm, paddingBottom: p.space.s },
   dock: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.s },

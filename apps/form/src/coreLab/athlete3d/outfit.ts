@@ -1,25 +1,25 @@
-// The turnable athlete wears the flat athlete's clothes: the same inks, read as light, base and fold.
-import { tokens as v3 } from '../../features/shared/editions.tokens';
-import type { Edition } from '../contract';
+// Who shows the movement, and what they wear. Three adults of different ages in plain, quiet clothes.
+import type { MoveId } from './moves';
+import type { Build } from './figure';
 
-type Tones = readonly [light: string, base: string, fold: string];
+type Tones = readonly [lit: string, own: string, shade: string];
+export type Person = 'a' | 'b' | 'c';
 export type Outfit = {
-  skin: Tones; top: Tones; tights: Tones; hair: Tones; trim: Tones; stripe: Tones; shoe: Tones; accent: Tones; edge: string; shadow: string;
-  /** Hair tied up at the back, or cropped. */ bun: boolean; /** A band round the hair. */ band: Tones | null; slim: number; /** The wall of a wall push-up. */ wall: Tones;
+  skin: Tones; top: Tones; trousers: Tones; hair: Tones; trim: Tones; shoe: Tones; sole: string; iris: string;
+  /** How much of the hair has turned grey. */ grey: number; build: Build; shadow: string; /** Light that wraps round from behind. */ rim: string; wall: Tones; /** Hair tied low at the back. */ tied?: boolean;
 };
-const { edge } = v3.color;
-/** A little of the cream cut edge in a colour gives the side that faces the light. */
-function lit(hex: string, share: number): string {
-  const part = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
-  return `#${[1, 3, 5].map(i => Math.round(part(hex, i) + (part(edge, i) - part(hex, i)) * share).toString(16).padStart(2, '0')).join('')}`;
-}
+const part = (h: string, i: number) => parseInt(h.slice(i, i + 2), 16);
+const mix = (a: string, b: string, k: number) => `#${[1, 3, 5].map(i => Math.round(part(a, i) + (part(b, i) - part(a, i)) * k).toString(16).padStart(2, '0')).join('')}`;
+/** One colour in light and shade. Shade leans to `into`, so nothing turns grey. */
+const tones = (own: string, into = '#1d2733', lit = 0.3, dark = 0.58): Tones => [mix(own, '#fff6e8', lit), own, mix(own, into, dark)];
 
-export function outfitFor(edition: Edition): Outfit {
-  const p = v3.athlete[edition], paper: Tones = [edge, edge, p.trim];
-  return {
-    skin: [lit(p.skin, 0.14), p.skin, p.shade], top: [p.light, p.top, p.fold], tights: [p.seam, p.tights, p.back], hair: [p.hairLight, p.ink, p.ink],
-    trim: [lit(p.trim, 0.3), p.trim, p.stripe], stripe: [p.stripe, p.stripe, p.top], shoe: [p.seam, p.ink, p.ink], accent: [p.light, p.top, p.fold], edge, shadow: p.back,
-    bun: edition !== 'pace', band: edition === 'grove' ? [lit(p.trim, 0.3), p.trim, p.stripe] : edition === 'pace' ? paper : null, slim: edition === 'pace' ? 0.25 : 1,
-    wall: edition === 'grove' ? [edge, v3.groveArt.path, v3.groveArt.pathEdge] : edition === 'dawn' ? [edge, v3.dawnArt.glow, v3.dawnArt.shade] : [edge, v3.paceArt.chalk, v3.paceArt.peach],
-  };
-}
+const common = { shoe: tones('#cfcac1', '#3a4046', 0.4, 0.5), sole: '#f3f0ea', shadow: '#101c26', rim: '#2c3032', wall: tones('#dcd9d0', '#6f7a80', 0.35, 0.35) };
+const people: Record<Person, Outfit> = {
+  a: { ...common, skin: tones('#c18a69', '#5a2c22', 0.3, 0.55), top: tones('#d9cfbf', '#5d5a58', 0.45, 0.5), trousers: tones('#5d7080'), hair: tones('#6d655e', '#24201f', 0.2), trim: tones('#b9ad9a'), iris: '#4b3626', grey: 0.75, build: { slim: 0, middle: 0.8, hair: 0.011 } },
+  b: { ...common, skin: tones('#dcae90', '#7a4032', 0.3, 0.5), top: tones('#6f9390', '#22393f', 0.3, 0.5), trousers: tones('#8b8175', '#33302f'), hair: tones('#4e3a2e', '#1c1412', 0.22), trim: tones('#587b79'), iris: '#3f5560', grey: 0.08, build: { slim: 1, middle: 0.3, hair: 0.016 }, tied: true },
+  c: { ...common, skin: tones('#85573f', '#2f1712', 0.26, 0.55), top: tones('#b98566', '#4c2c26', 0.3, 0.5), trousers: tones('#5b6a78'), hair: tones('#2f2a28', '#100d0d', 0.2), trim: tones('#9d6c50'), iris: '#2b1d16', grey: 0.35, build: { slim: 0.15, middle: 0.5, hair: 0.006 } },
+};
+const shows: Partial<Record<MoveId, Person>> = { squat: 'a', goblet: 'a', calf: 'a', push: 'a', plank: 'a', wallpush: 'b', bridge: 'b', deadbug: 'b', curl: 'b', split: 'b', press: 'c', row: 'c', hinge: 'c', overhead: 'c' };
+/** The same person always shows the same movement. */
+export const personFor = (move: MoveId): Person => shows[move] ?? 'a';
+export const outfitFor = (person: Person): Outfit => people[person];

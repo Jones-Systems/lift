@@ -1,12 +1,11 @@
-/** Measures for the first page: a sunrise over a rounded lap. */
+/** Measures for the first page: a headline, one person and the morning coming up. */
 export const w = {
-  hill: { curve: 1.12, lane: 0.05, gap: 0.24, lanes: 4 },
-  scene: { share: 0.59, small: 0.52, large: 0.36, topBar: 56, tuck: 34 },
-  athlete: { share: 0.62, small: 0.6 },
-  sun: { share: 0.46, x: 0.63, halo: 1.5 },
-  cloud: { height: 20 },
-  /** Milliseconds: how long the walk lasts, and one step cycle. */
-  walk: 9600, step: 1200,
-  narrow: 380,
-  type: { headline: [41, 45], narrow: [37, 41], small: [34, 38] },
+  /** The light before the morning. It lifts once, on arrival. */
+  before: ['#9fb4bf', '#bccbd0', '#d9d8d2'],
+  /** Milliseconds. */
+  morning: 2600, wait: 900,
+  /** The person stands a little right of the middle. */
+  person: { least: 260, most: 560, right: 48 },
+  type: { headline: [42, 47], small: [34, 39] },
+  short: 720, narrow: 350,
 } as const;

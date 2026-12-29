@@ -4,17 +4,17 @@ import { Icon } from '../../features/shared/icons';
 import { useAppActive } from '../../features/training/useAppActive';
 import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
-import { clock, minutesOf, moveWords, plural, type PacePlan } from './model';
+import { bars, clock, longMinutes, minutesOf, moveWords, plural, type PaceMove, type PacePlan } from './model';
 import { Counter, LapScroll, Stride, Tap, useStill } from './motion';
-import { CrewLane, LapStage, WeekBars, WeekPath } from './TodayArt';
+import { CrewLane, WeekBars, WeekPath } from './TodayArt';
 import { ExerciseRail } from './TodayRail';
 import { t } from './today.tokens';
-import { warm } from './TurnFigure';
+import { FigureCredit, TurnFigure, warm } from './TurnFigure';
 
 type Fact = { value: string; word: string };
 
 /**
- * The spot beside the athlete. It turns from one small fact to the next every few seconds and on tap.
+ * The spot beside the figure. It turns from one small fact to the next every few seconds and on tap.
  * During a workout the set number stays put. With Reduce Motion, or once someone taps, it also waits to be asked.
  */
 function Facts({ facts, turning }: { facts: Fact[]; turning: boolean }) {
@@ -29,17 +29,28 @@ function Facts({ facts, turning }: { facts: Fact[]; turning: boolean }) {
     return () => clearInterval(timer);
   }, [awake, facts.length, held, still, turning]);
   const { value, word } = facts[index];
-  // Longer facts, such as a time of day, use slightly smaller figures so the art keeps its place.
-  const size = value.length > 4 ? t.fact * 0.68 : value.length > 3 ? t.fact * 0.82 : t.fact;
   return (
     <Tap label={`${value} ${word}`} hint="Shows another fact about this workout" testID="today-facts" onPress={() => { hold(true); setAt(index + 1); }}
       style={s.facts}>
-      <View style={s.factValue}><Counter value={value} size={size} fresh /></View>
-      <Txt role="strong" color={p.theme.muted}>{word}</Txt>
-      <View style={s.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {facts.map((_, i) => <View key={i} style={[s.dot, i === index && s.dotOn]} />)}
+      <Counter value={value} size={value.length > 4 ? t.fact * 0.78 : t.fact} fresh />
+      <View style={s.inline}>
+        <Txt role="strong" color={p.theme.muted}>{word}</Txt>
+        <Icon name="chevron-right" size={16} color={p.theme.muted} />
       </View>
     </Tap>
+  );
+}
+
+/** The person showing the picked exercise twice, then resting. A finger turns them, and a tap on another exercise starts it. */
+function Show({ move, size }: { move: PaceMove; size: number }) {
+  const awake = useAppActive();
+  const [going, setGoing] = useState(true);
+  return (
+    <View style={{ height: size, marginTop: -t.reach }}>
+      <View style={s.figure}>
+        <TurnFigure move={move} size={size} playing={going} paused={!awake} rounds={2} onDone={() => setGoing(false)} label={`${move.name}, shown by a person you can turn`} testID="today-figure" />
+      </View>
+    </View>
   );
 }
 
@@ -47,9 +58,8 @@ function Rested() {
   const { go, profile } = usePace();
   return (
     <View style={s.rested}>
-      <LapStage height={t.art} lanes={[{ color: p.color.mint, bed: p.color.mintBed, share: 1 }, { color: p.color.sun, bed: p.color.sunBed, share: 1 }]} />
-      <Txt role="display" center>{profile.avoid === 'pause' ? 'Taking a break' : 'Nothing planned yet'}</Txt>
-      <Txt center color={p.theme.muted}>Come back whenever you feel ready. Your plan will be here.</Txt>
+      <Txt role="display">{profile.avoid === 'pause' ? 'Taking a break' : 'Nothing planned yet'}</Txt>
+      <Txt color={p.theme.muted}>Come back whenever you feel ready. Your plan will be here.</Txt>
       <Button label="Look at my plan" onPress={() => go('intake')} testID="pace-edit" />
     </View>
   );
@@ -90,7 +100,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
   ];
   const setNow = Math.min(doneOf(move.id) + 1, move.sets);
   const status = active ? (done < total ? `You’re on set ${Math.min(done + 1, total)} of ${total}` : 'Every set is done')
-    : saved ? (done < total ? 'A good start is saved' : 'Done for today, lovely work') : app.moved ? `Moved to ${app.moved}` : 'Ready when you are';
+    : saved ? (done < total ? 'A good start is saved' : 'Done for today') : app.moved ? `Moved to ${app.moved}` : 'Ready when you are';
   const start = active ? { label: done < total ? 'Keep going' : 'Finish up', go: app.start }
     : app.resumeSaved ? { label: 'Do a little more', go: app.resumeSaved }
       : saved ? { label: 'See how it went', go: () => app.openRecap(latest!.id) } : { label: 'Start workout', go: app.start };
@@ -119,9 +129,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
           <Facts key={active ? 'open' : saved ? 'saved' : 'plan'} facts={facts} turning={!active && !saved} />
           {!large && words}
         </View>
-        <View style={s.fill}>
-          <LapStage height={large ? t.artLarge : short ? t.artSmall : t.art} move={move} moves={moves} doneOf={session ? doneOf : undefined} picked={index} />
-        </View>
+        <View style={s.fill}><Show key={move.id} move={move} size={large ? t.stageLarge : short ? t.stageSmall : t.stage} /></View>
       </View>
       {/* With larger text the button comes first, so it stays on the first screen. */}
       {large && begin}
@@ -139,16 +147,17 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
 
 export function Today() {
   const app = usePace();
-  const { height, width } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   const large = useLarge();
   const hour = new Date(app.now).getHours();
   const hello = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const name = app.profile.name.trim();
   const short = height < 740;
   const next = (app.active?.plan as PacePlan | undefined)?.moves ?? app.plan.moves;
-  // The turnable athlete loads while nothing else happens, so the workout opens with it ready.
+  // The turnable figure loads while nothing else happens, so the workout opens with it ready.
   useEffect(() => { warm(next); }, [next]);
   const week = app.history.filter(item => !item.snack);
+  const minutes = bars(app.history, 'week', app.now).reduce((sum, day) => sum + day.minutes + day.snackMinutes, 0);
   const crew = (
     <Stride from="right">
       <Tap label={`${app.groupTitle}. ${app.groupNote}`} onPress={() => app.go('groups')} testID="pace-groups" give={0.98} style={[s.crew, large && s.stack]}>
@@ -169,24 +178,25 @@ export function Today() {
         </View>
         <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
       </View>
-      <WeekPath now={app.now} days={app.profile.days} saved={week} width={Math.min(width, 402) - p.space.l * 2} onPress={() => app.go('plan')} />
+      <WeekPath now={app.now} days={app.profile.days} saved={week} onPress={() => app.go('plan')} />
       {app.plan.total === 0 && !app.active && !app.latest ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
       <Stride>
-        <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
+        <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} hint={`${plural(minutes, 'minute')} so far. Opens your progress`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
           <WeekBars now={app.now} history={app.history} />
           <View style={s.words}>
-            <View style={s.inline}><Txt role="strong">{plural(app.week, 'workout')} this week</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
-            <Txt role="detail" color={p.theme.muted}>See your progress</Txt>
+            <View style={s.inline}><Txt role="strong">{longMinutes(minutes)} this week</Txt><Icon name="chevron-right" size={18} color={p.theme.muted} /></View>
+            <Txt role="detail" color={p.theme.muted}>{app.week ? plural(app.week, 'workout') : 'See your progress'}</Txt>
           </View>
         </Tap>
       </Stride>
+      <FigureCredit />
     </LapScroll>
   );
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  page: { flex: 1, backgroundColor: p.theme.paper },
+  page: { flex: 1 },
   content: { paddingHorizontal: p.space.l, paddingTop: p.space.xs, paddingBottom: p.space.ml, gap: p.space.s },
   contentShort: { gap: p.space.xs },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, minHeight: p.size.touch },
@@ -194,17 +204,15 @@ const s = StyleSheet.create({
   hello: { flexShrink: 1 },
   title: { gap: p.space.xxs },
   spread: { flexDirection: 'row', alignItems: 'center', marginRight: -p.space.l },
+  // The figure keeps its size and reaches a little behind the words, which stay on top.
+  figure: { position: 'absolute', right: -p.space.s, top: 0 },
   stack: { flexDirection: 'column', alignItems: 'stretch', marginRight: 0 },
-  side: { width: `${t.percent.side}%` as const, gap: p.space.m },
+  side: { width: `${t.percent.side}%` as const, gap: p.space.ml, zIndex: 1 },
   facts: { alignItems: 'flex-start', minHeight: p.size.touch, gap: p.space.xxs },
-  factValue: { justifyContent: 'flex-end' },
-  dots: { flexDirection: 'row', gap: p.space.xs + p.space.xxs, paddingTop: p.space.xs },
-  dot: { width: t.factDot, height: t.factDot, borderRadius: t.factDot, backgroundColor: p.theme.line },
-  dotOn: { backgroundColor: p.theme.action, width: t.factDot * 2.4 },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: p.space.xs },
   link: { paddingHorizontal: p.space.m },
-  crew: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.big },
+  crew: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.touch + p.space.xs },
   words: { flex: 1, flexBasis: 'auto' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
-  rested: { gap: p.space.m, paddingVertical: p.space.l },
+  rested: { gap: p.space.m, paddingVertical: p.space.huge },
 });

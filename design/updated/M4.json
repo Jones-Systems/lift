@@ -2,14 +2,14 @@
   "code": "M4",
   "title": "Pace",
   "state": "draft",
-  "summary": "Pace as a light, friendly morning lap: rounded lanes, softer words, and a home screen that still fits everything at a glance.",
+  "summary": "Pace restyled for adults: calm morning light, a real-looking person who shows each movement, and the same quick home screen.",
   "changes": [
-    "The heavy lettering and hard edges are gone. Pace now uses the warm cream, green and amber colors shared with Open Mat, Harbor, Dawn and Grove, with Open Mat's lettering and a small f in form.",
-    "The number on Today is smaller and turns gently between minutes, sets, exercises and finishing time, or when you tap it.",
-    "The Workout tab shows what is in today's workout and waits for you to start it.",
-    "In a workout, the movement stays in view while you log, rest is a slow lap with breathing, and pausing offers kind help.",
-    "Plan opens each exercise to show the movement, its cues and every set, and lets you swap or edit it.",
-    "Progress has real charts of weight lifted and time moving, with a separate History screen."
+    "All stripes, tracks, suns and drawn scenes are gone. One quiet full-screen light sits behind everything instead.",
+    "The light follows the workout: pale while you look around, deep blue during a set, warm dusk while you rest.",
+    "Three real-looking adults of different ages show the movements in plain clothes, and you can turn them with a finger.",
+    "The home screen keeps its economy: the turning fact, the plan, one button to start, and who in the crew has checked in.",
+    "Changes show where they happen, with Undo beside them.",
+    "Lettering is lighter and calmer, and the words are plain and warm."
   ],
   "build": {
     "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 node node_modules/expo/bin/cli export --platform web --output-dir dist",

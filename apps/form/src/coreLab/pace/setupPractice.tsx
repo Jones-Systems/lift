@@ -1,47 +1,85 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { PaperFigure } from '../../features/shared/illustration';
+import { useEffect, useState } from 'react';
+import { StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { Icon } from '../../features/shared/icons';
+import { haptic } from '../../features/shared/motion';
 import { countLabel } from '../intake/model';
-import { Button, laneOf, p, Txt, useLarge } from './kit';
+import { Button, laneOf, p, Round, Txt, useLarge } from './kit';
 import { buildMove } from './model';
-import { Counter, Lane, Stride } from './motion';
-import { CalmScene } from './recapCalm';
+import { Counter, run, Stride, useStill } from './motion';
 import { u } from './setup.tokens';
-import { Fold, Room } from './setupParts';
-import { Numbers } from './workout/Numbers';
-import { Stage } from './workout/Stage';
+import { Fold } from './setupParts';
+import { previewText } from './textSize';
+import { FigureCredit, TurnFigure } from './TurnFigure';
 
 const squat = buildMove('squat', 1, 8, 'lb');
-const tone = laneOf(0);
 
-/** One set on the same track and with the same buttons as a real workout. Logged, the lane fills and the athlete strolls along it. */
-export function PracticeLap({ reps, confirmed, change, type, undo }: { reps: number; confirmed: boolean; change(reps: number): void; type(): void; undo(): void }) {
-  const [width, setWidth] = useState<number>(u.practice.wide);
-  if (confirmed) return (
-    <>
-      <Room least={u.practice.least} most={u.practice.most}>{size => <CalmScene {...size} walk />}</Room>
-      <View style={s.logged}>
-        <View accessibilityLiveRegion="polite" aria-live="polite"><Txt role="title" center>Squat, {countLabel(reps, 'rep')}</Txt></View>
-        <Button compact kind="soft" icon="undo-2" label="Undo set" onPress={undo} testID="intake-undo-set" />
+/** Reps with less on one side and more on the other. The number itself can be typed over. */
+function Reps({ reps, change }: { reps: number; change(reps: number): void }) {
+  const [typed, setTyped] = useState<string>();
+  const size = u.practice.number * Math.min(1.3, previewText);
+  const move = (by: 1 | -1) => { haptic('selection'); setTyped(undefined); change(Math.max(1, Math.min(100, reps + by))); };
+  return (
+    <View style={s.reps}>
+      <Round icon="minus" label="Less reps" size={u.practice.step} fill={p.theme.card} disabled={reps <= 1} onPress={() => move(-1)} />
+      <View style={s.number}>
+        <TextInput value={typed ?? `${reps}`} keyboardType="number-pad" inputMode="numeric" selectTextOnFocus maxLength={3} accessibilityLabel="Reps" testID="intake-reps" maxFontSizeMultiplier={1.3}
+          onChangeText={text => {
+            const digits = text.replace(/\D/g, '');
+            setTyped(digits);
+            if (Number(digits) >= 1 && Number(digits) <= 100) change(Number(digits));
+          }}
+          onBlur={() => setTyped(undefined)} returnKeyType="done"
+          style={[s.input, { fontSize: size, height: size * 1.25 }]} />
+        <Txt role="detail" color={p.theme.muted} center>{reps === 1 ? 'rep' : 'reps'}</Txt>
       </View>
-    </>
+      <Round icon="plus" label="More reps" size={u.practice.step} fill={p.theme.card} disabled={reps >= 100} onPress={() => move(1)} />
+    </View>
   );
+}
+
+/** One set, logged the way it is in a workout, beside a person doing it. */
+export function PracticeSet({ reps, confirmed, change, undo }: { reps: number; confirmed: boolean; change(reps: number): void; undo(): void }) {
+  const screen = useWindowDimensions();
+  const [room, setRoom] = useState<number>(0);
+  const size = Math.min(u.practice.most, Math.max(u.practice.least, room || screen.height * 0.36));
   return (
     <>
-      <Room least={u.practice.least}>{({ height }) => <View style={[s.stage, { height }]}><Stage move={{ ...squat, targets: [{ reps, kg: 0 }] }} kg={0} done={0} min={u.practice.least} /></View>}</Room>
-      <View style={s.dial} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-        <Txt role="title" center>Squat</Txt>
-        <Numbers value={{ reps, kg: 0 }} weighted={false} unit="lb" lane={tone} short={false} width={width} update={next => { if (next.reps) change(next.reps); }} type={type} />
-        <Txt role="detail" color={p.theme.muted} center>No need to squat now. This one isn’t saved.</Txt>
+      <View style={s.room} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setRoom(Math.floor(layout.height)); }}>
+        <TurnFigure move={squat} size={size} playing={!confirmed} label="Squat, shown by a person. Drag to turn" />
+        <View style={s.credit} pointerEvents="none"><FigureCredit /></View>
       </View>
+      {confirmed ? (
+        <Stride from="below" far={14}>
+          <View style={s.logged}>
+            <View style={s.tick}><Icon name="check" size={p.size.iconS} color={p.theme.onAction} /></View>
+            <View style={s.fill} accessibilityLiveRegion="polite" aria-live="polite"><Txt role="title">Squat, {countLabel(reps, 'rep')}</Txt></View>
+            <Button compact kind="plain" icon="undo-2" label="Undo set" text="Undo" onPress={undo} testID="intake-undo-set" />
+          </View>
+        </Stride>
+      ) : (
+        <View style={s.dial}>
+          <Reps reps={reps} change={change} />
+          <Txt role="detail" color={p.theme.muted} center>No need to squat now. This one isn’t saved.</Txt>
+        </View>
+      )}
     </>
   );
 }
 
+/* ---------- two sets compared ---------- */
+
 const example = 6;
 
-/** Two sets running side by side round the same bend, with a footfall for every rep. */
+function Bar({ share, color, wait }: { share: number; color: string; wait: number }) {
+  const still = useStill();
+  const grown = useSharedValue(still ? share : 0);
+  useEffect(() => { grown.value = still ? share : withDelay(wait, withTiming(share, run(900))); }, [grown, share, still, wait]);
+  const width = useAnimatedStyle(() => ({ width: `${grown.value * 100}%` as const }));
+  return <View style={s.bed}><Animated.View style={[s.bar, { backgroundColor: color }, width]} /></View>;
+}
+
+/** Two sets of the same exercise as two bars that grow from the same start. */
 export function TwoSets({ reps }: { reps: number }) {
   const large = useLarge();
   const [open, setOpen] = useState(false);
@@ -50,59 +88,41 @@ export function TwoSets({ reps }: { reps: number }) {
   const sets = [{ title: 'Example set', short: 'Example', value: example, tone: laneOf(2) }, { title: 'Your practice set', short: 'Yours', value: reps, tone: laneOf(0) }];
   return (
     <>
-      <Room least={u.pair.least} most={u.pair.most}>
-        {({ width, height }) => {
-          // Both lanes leave one start line at the lower left and climb round the same bend.
-          const outer = Math.min(width * 0.84, height * 0.94);
-          return (
-            <>
-              <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
-                <Circle cx={width * 0.74} cy={height * 0.74} r={outer * 0.34} fill={p.color.sunBed} />
-                {sets.map(({ value, tone: lane }, i) => {
-                  const r = outer - u.pair.lane / 2 - (1 - i) * (u.pair.lane + 8);
-                  const [cx, cy] = [width + p.space.xs, height - 6];
-                  const a = (t: number) => ({ x: cx - Math.cos(t * Math.PI / 2) * r, y: cy - Math.sin(t * Math.PI / 2) * r });
-                  const [from, to] = [a(0), a(1)];
-                  const share = 0.9 * value / most;
-                  const steps = value > 24 ? '' : Array.from({ length: value }, (_, k) => { const at = a(share * (k + 0.5) / value); return `M${at.x} ${at.y}h0.01`; }).join('');
-                  return (
-                    <Svg key={i}>
-                      <Lane d={`M${from.x} ${from.y}A${r} ${r} 0 0 1 ${to.x} ${to.y}`} length={Math.PI / 2 * r} width={u.pair.lane} color={lane.fill} bed={lane.bed} share={share} delay={i * 260} duration={1000} cap="butt" />
-                      <Path d={steps} stroke={p.color.chalk} strokeWidth={u.pair.foot} strokeLinecap="round" />
-                    </Svg>
-                  );
-                })}
-              </Svg>
-              <View pointerEvents="none" style={[s.absolute, { left: width * 0.74 - outer * 0.31, top: height - outer * 0.6 }]}><PaperFigure decorative movement="squat" size={outer * 0.62} state="demo" /></View>
-            </>
-          );
-        }}
-      </Room>
-      <View style={[s.pair, large && s.stack]}>
-        {sets.map(({ title, short, value, tone: lane }, i) => (
-          <Stride key={title} index={i} from="below" style={!large && s.one}>
-            <View accessible accessibilityLabel={`${title}, ${countLabel(value, 'rep')}`} style={[s.score, { backgroundColor: lane.bed }]}>
-              <Counter value={`${value}`} size={u.pair.numeral} label=" " />
-              <View style={s.shrink}><Txt role="strong">{value === 1 ? 'rep' : 'reps'}</Txt><Txt role="small" color={lane.deep}>{short}</Txt></View>
+      <View style={s.pair}>
+        {sets.map(({ title, short, value, tone }, i) => (
+          <View key={title} accessible accessibilityLabel={`${title}, ${countLabel(value, 'rep')}`} style={s.set}>
+            <View style={[s.setWords, large && s.stack]}>
+              <Txt role="detail" color={p.theme.muted}>{short}</Txt>
+              <View style={s.count}><Counter value={`${value}`} size={u.counter.big} fresh label=" " maxScale={1.2} /><Txt>{value === 1 ? 'rep' : 'reps'}</Txt></View>
             </View>
-          </Stride>
+            <Bar share={value / most} color={tone.fill} wait={200 + i * 260} />
+          </View>
         ))}
       </View>
-      <Txt center>{gap === 0 ? 'Both sets have the same number of reps.' : `Your practice set has ${Math.abs(gap)} ${gap > 0 ? 'more' : 'fewer'} ${Math.abs(gap) === 1 ? 'rep' : 'reps'}.`}</Txt>
-      <Fold label="What goes in Progress?" open={open} toggle={() => setOpen(!open)} />
-      {open && <Stride from="below"><Txt role="detail" center>Once you save a workout, Progress compares sets of the same exercise at the same weight.</Txt></Stride>}
+      <Txt role="lead">{gap === 0 ? 'Both sets have the same number of reps.' : `Your practice set has ${Math.abs(gap)} ${gap > 0 ? 'more' : 'fewer'} ${Math.abs(gap) === 1 ? 'rep' : 'reps'}.`}</Txt>
+      <View>
+        <Fold label="What goes in Progress?" open={open} toggle={() => setOpen(!open)} />
+        {open && <Stride from="below" far={12}><Txt role="detail">Once you save a workout, Progress compares sets of the same exercise at the same weight.</Txt></Stride>}
+      </View>
     </>
   );
 }
 
 const s = StyleSheet.create({
-  absolute: { position: 'absolute' },
-  stage: { marginHorizontal: p.space.l },
-  logged: { alignItems: 'center', gap: p.space.m },
+  fill: { flex: 1, minWidth: 0 },
+  room: { flexGrow: 1, minHeight: u.practice.least, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  credit: { position: 'absolute', right: 0, bottom: 0 },
   dial: { gap: p.space.s },
-  pair: { flexDirection: 'row', gap: p.space.s },
-  stack: { flexDirection: 'column' },
-  one: { flexGrow: 1, flexBasis: 0 },
-  score: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: p.space.s, borderRadius: p.radius.pill, paddingHorizontal: p.space.m, paddingVertical: p.space.s },
-  shrink: { flexShrink: 1 },
+  reps: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  number: { alignItems: 'center', flexShrink: 1 },
+  input: { width: u.practice.number * 2.2, padding: 0, textAlign: 'center', color: p.theme.ink, fontFamily: p.font.figure, backgroundColor: p.color.clear, borderWidth: 0, outlineWidth: 0 },
+  logged: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.big },
+  tick: { width: p.size.avatar, height: p.size.avatar, borderRadius: p.size.avatar, backgroundColor: p.theme.action, alignItems: 'center', justifyContent: 'center' },
+  pair: { gap: p.space.xl, paddingTop: p.space.l },
+  set: { gap: p.space.s },
+  setWords: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  stack: { flexDirection: 'column', alignItems: 'flex-start' },
+  count: { flexDirection: 'row', alignItems: 'baseline', gap: p.space.xs },
+  bed: { height: u.pair.bar, borderRadius: p.radius.pill, backgroundColor: p.theme.soft, overflow: 'hidden' },
+  bar: { height: u.pair.bar, borderRadius: p.radius.pill },
 });

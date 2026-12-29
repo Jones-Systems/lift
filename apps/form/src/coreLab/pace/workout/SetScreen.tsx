@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { usePace } from '../app';
-import { Button, Choice, laneFor, p, Sheet, Txt, useLarge } from '../kit';
+import { p } from '../deep';
+import { Button, Choice, laneFor, Sheet, Txt, useLarge } from '../kit';
 import { setWords, weightWord, type PaceMove } from '../model';
 import { Tap, useStill } from '../motion';
 import { Numbers, type Field } from './Numbers';
@@ -14,7 +15,7 @@ const cuesOf = (move: PaceMove) => move.cues?.length ? move.cues : [move.cue];
 
 /** Every set of this exercise, side by side. Finished ones can be opened again. */
 function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove; first: number; at: number; value: { reps: number; kg: number } }) {
-  const lane = laneFor(move);
+  const lane = laneFor(move, p.color);
   const still = useStill();
   const scroll = useRef<ScrollView>(null);
   const places = useRef<Record<number, number>>({});
@@ -31,21 +32,22 @@ function SetChips({ live, move, first, at, value }: { live: Live; move: PaceMove
         const past = !!logged && !now;
         const reach = !!logged || slot === entries.length;
         const label = `Set ${i + 1}${logged ? ', done' : now ? ', now' : ', later'}. ${setWords(shown, unit)}`;
+        const line = past ? lane.fill : now ? p.theme.ink : p.theme.line;
         const content = (
           <>
+            <View style={[s.chipLine, { backgroundColor: line }]} />
             <View style={s.chipTop}>
-              {logged && <View style={s.keep}><Icon name="check" size={15} color={p.theme.ink} /></View>}
               <Txt role="strong" color={now || logged ? p.theme.ink : p.theme.muted}>{`${shown.reps} ${shown.reps === 1 ? 'rep' : 'reps'}`}</Txt>
+              {logged && <View style={s.keep}><Icon name="check" size={16} color={lane.deep} /></View>}
             </View>
-            <Txt role="small" color={now || logged ? p.theme.ink : p.theme.muted} center>{weightWord(shown.kg, unit)}</Txt>
+            <Txt role="small" color={now ? p.theme.ink : p.theme.muted}>{weightWord(shown.kg, unit)}</Txt>
           </>
         );
-        const look = [s.chip, { backgroundColor: past ? lane.bed : now ? p.theme.card : p.color.clear, borderColor: now ? lane.deep : past ? lane.bed : p.theme.line }];
         return (
           <View key={i} style={s.chipHold} onLayout={event => { places.current[i] = event.nativeEvent.layout.x; }}>
             {reach && !now
-              ? <Tap label={label} hint={logged ? 'Opens this set so you can change it' : 'Goes back to this set'} onPress={() => logged ? live.open(slot) : live.closeChange()} testID={`set-${i + 1}`} style={look}>{content}</Tap>
-              : <View accessible accessibilityLabel={label} style={look}>{content}</View>}
+              ? <Tap label={label} hint={logged ? 'Opens this set so you can change it' : 'Goes back to this set'} onPress={() => logged ? live.open(slot) : live.closeChange()} testID={`set-${i + 1}`} style={s.chip}>{content}</Tap>
+              : <View accessible accessibilityLabel={label} style={s.chip}>{content}</View>}
           </View>
         );
       })}
@@ -62,13 +64,13 @@ export function CueSheet({ live, close }: { live: Live; close(): void }) {
   return (
     <Sheet title="One thing to think about" detail="Pick what helps you today." onClose={close} testID="cue-picker">
       <View accessibilityRole="radiogroup" accessibilityLabel={`Reminders for ${move.name}`} style={s.cues}>
-        {cuesOf(move).map(cue => <Choice key={cue} label={cue} selected={cue === current} tone={p.color.sun} onPress={() => { app.pickCue(move.id, cue); close(); }} />)}
+        {cuesOf(move).map(cue => <Choice key={cue} label={cue} selected={cue === current} onPress={() => { app.pickCue(move.id, cue); close(); }} />)}
       </View>
     </Sheet>
   );
 }
 
-/** Doing and logging one set. The athlete, the reminder and the numbers share the screen. */
+/** Doing and logging one set. The person, the reminder and the numbers share the screen. */
 export function SetScreen({ live, view, short, open }: { live: Live; view: { width: number }; short: boolean; open(panel: Field | 'cue'): void }) {
   const app = usePace();
   const large = useLarge();
@@ -76,7 +78,7 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
   const { shown: slot, value } = live;
   if (!slot || !value) return null;
   const { move, number, at } = slot;
-  const lane = laneFor(move);
+  const lane = laneFor(move, p.color);
   const first = at - (number - 1);
   const cue = app.cues[move.id] ?? move.cue;
   const newest = changing?.at === entries.length - 1;
@@ -97,7 +99,7 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
           </View>
           {!large && reminder}
         </View>
-        <Stage key={move.id} move={move} kg={value.kg} done={Math.max(0, Math.min(move.targets.length, entries.length - first))} min={large ? w.stage.minLarge : w.stage.min} />
+        <Stage key={move.id} move={move} kg={value.kg} min={large ? w.stage.minLarge : w.stage.min} />
         {!large && chips}
         <Numbers value={value} weighted={move.weighted} unit={unit} lane={lane} short={short} width={view.width - p.space.l * 2} update={live.update} type={open} />
         {/* Larger text puts the numbers first, so they are in view without scrolling. */}
@@ -129,9 +131,10 @@ const s = StyleSheet.create({
   cueText: { flexShrink: 1 },
   keep: { flexShrink: 0 },
   chipScroll: { flexGrow: 0, flexShrink: 0, marginHorizontal: -p.space.l },
-  chips: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.s },
+  chips: { flexGrow: 1, paddingHorizontal: p.space.l, gap: p.space.ml },
   chipHold: { flexGrow: 1, minWidth: w.chip.wide },
-  chip: { minHeight: w.chip.high, paddingHorizontal: p.space.s, paddingVertical: p.space.xs, borderRadius: p.radius.xl, borderWidth: p.size.ring, alignItems: 'center', justifyContent: 'center' },
+  chip: { minHeight: w.chip.high },
+  chipLine: { height: w.chip.line, borderRadius: w.chip.line, marginBottom: p.space.xs },
   chipTop: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   cues: { gap: p.space.s },
   change: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },

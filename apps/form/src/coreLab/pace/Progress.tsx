@@ -1,20 +1,18 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { PaperFigure } from '../../features/shared/illustration';
+import { Icon } from '../../features/shared/icons';
 import { usePace } from './app';
-import { ChartHill } from './ChartHill';
-import { ChartLanes, Readout } from './ChartLanes';
 import { ChartMinutes } from './ChartMinutes';
+import { ChartWeight, Split } from './ChartWeight';
 import { Button, Head, p, Page, Txt } from './kit';
-import { longMinutes, plural, type Span } from './model';
-import { Counter, Lane } from './motion';
-import { AddSnack, ExerciseChips, SpanLane } from './progressControls';
-import { bare, before, climb, columnsOf, comparison, exercisesOf, spelled, steadyWeeks, stretchOf, strongestSet, type Column } from './progressData';
-import { MostDone, SteadyWeeks, StrongestSet } from './progressMoments';
-import { g } from './progress.tokens';
+import { dayName, longMinutes, minutesOf, plural, shortDate, type PaceSession, type Span } from './model';
+import { Counter, Tap } from './motion';
+import { AddSnack, ExerciseChips, SpanPicker } from './progressControls';
+import { bare, before, bestsOf, columnsOf, comparison, exercisesOf, liftedIn, needlesOf, spelled, stretchOf, weeksWith, type Column } from './progressData';
+import { BestSets } from './progressMoments';
+import { g, ink } from './progress.tokens';
 
-/** Total weight lifted first, then time, then a few looks back. */
+/** Total weight lifted first, then time, then the best sets. */
 export function Progress() {
   const { width } = useWindowDimensions();
   const { history, now, profile: { unit }, plan, go, addSnack, removeSnack } = usePace();
@@ -31,7 +29,8 @@ export function Progress() {
   const span = asked ?? (early ? 'lifetime' : 'month');
   const columns = useMemo(() => columnsOf(history, span, now, exercises, unit, reps, picked), [exercises, history, now, picked, reps, span, unit]);
   const time = useMemo(() => picked ? columnsOf(history, span, now, [], unit, false) : columns, [columns, history, now, picked, span, unit]);
-  const look = useMemo(() => ({ months: climb(history, now, unit), steady: steadyWeeks(history, now, g.weeks.most), best: strongestSet(history) }), [history, now, unit]);
+  const needles = useMemo(() => time.map(column => needlesOf(history, column, span)), [history, span, time]);
+  const look = useMemo(() => ({ bests: bestsOf(history, exercises, g.best.most), weeks: weeksWith(history, now, g.weeks) }), [exercises, history, now]);
   if (!history.length) return <Empty go={() => go('ready')} />;
 
   const total = columns.reduce((sum, column) => sum + column.amount, 0);
@@ -44,9 +43,6 @@ export function Progress() {
   const chosen = choice?.span === span && choice.index < columns.length ? choice.index : present;
   const choose = (index: number) => setChoice({ span, index });
   const bar = columns[chosen];
-  // Only exercises that can appear in the bars need a lane. A bodyweight one joins when it is chosen.
-  const lanes = exercises.filter(one => one.weighted || reps && (!picked || one.id === pickedId));
-  const shown = columns.map(column => ({ ...column, parts: column.parts.filter((_, i) => lanes.includes(exercises[i])) }));
   const detail = (column: Column) => {
     if (column.later) return 'Still ahead of you.';
     const facts = [
@@ -55,20 +51,16 @@ export function Progress() {
       !picked && column.minutes + column.snackMinutes ? longMinutes(column.minutes + column.snackMinutes) : '',
     ].filter(Boolean);
     if (facts.length) return facts.join(' · ');
-    return column.current ? 'Nothing here yet, and no rush.' : span === 'week' ? 'A rest day. Those help too.' : 'A quiet stretch.';
+    return column.current ? 'Nothing here yet, and no rush.' : span === 'week' ? 'A rest day.' : 'A quiet stretch.';
   };
-  const parts = !picked && bar ? lanes.map(one => [one, bar.parts[exercises.indexOf(one)]] as const).filter(([, part]) => part > 0) : [];
-  // The bar opens its latest workout, or a snack when that is all there was.
+  const parts = !picked && bar ? exercises.map((one, i) => ({ id: one.id, name: one.name, amount: bar.parts[i], color: one.fill })).filter(part => part.amount > 0) : [];
   const within = bar ? history.filter(item => item.savedAt >= bar.from && item.savedAt < bar.to && (!picked || item.entries.some(entry => entry.moveId === picked.id))) : [];
-  const inside = within.find(item => !item.snack) ?? within[0];
-  const top = [...exercises].sort((a, b) => b.sets - a.sets).slice(0, 3);
-  const climbed = !!look.months[look.months.length - 1]?.total;
 
   return (
-    <Page testID="pace-progress">
+    <Page testID="pace-progress" style={s.page}>
       <Head title="Progress"><Button compact kind="soft" icon="clock" label="History" onPress={() => go('history')} testID="open-history" /></Head>
-      <SpanLane span={span} onChange={setSpan} />
-      <View style={s.sum}>
+      <SpanPicker span={span} onChange={setSpan} />
+      <View>
         <View style={s.total}>
           <Counter value={bare(total)} size={width < g.narrow ? g.figureSmall : g.figure} label={`${spelled(total, reps, unit)}${picked ? ` of ${picked.name}` : reps ? '' : ' lifted'} ${stretch}`} testID="progress-total" />
           <Txt role="strong" style={s.unit}>{reps ? total === 1 ? 'rep' : 'reps' : unit}{picked || reps ? '' : ' lifted'} {stretch}</Txt>
@@ -78,41 +70,69 @@ export function Progress() {
         </Txt>
       </View>
       <ExerciseChips exercises={exercises} picked={picked?.id} onPick={setPicked} />
-      {/* A new span is a new set of lanes, so they start again from the line. A filter only moves them. */}
-      <ChartLanes key={span} columns={shown} exercises={lanes} chosen={chosen} onChoose={choose} say={bare} spoken={column => `${column.name}. ${detail(column)}`} />
-      {bar && <Readout title={bar.current && span === 'week' ? `${bar.name}, today` : bar.name}
-        detail={detail(bar)} parts={parts.map(([one, part]) => ({ name: one.name, amount: bare(part), color: one.fill }))}
-        onPress={inside ? () => go('history', inside.id) : undefined} hint="Opens this in your history" />}
+      {/* A new span is a new set of bars, so they grow again from the line. A filter only moves them. */}
+      <ChartWeight key={span} columns={columns} color={picked?.fill ?? ink.weight} chosen={chosen} onChoose={choose} say={bare} spoken={column => `${column.name}. ${detail(column)}`} />
+      {bar && (
+        <View style={s.period} testID="read-bar">
+          <View style={s.inside}>
+            <Txt role="lead" live>{bar.current && span === 'week' ? `${bar.name}, today` : bar.name}</Txt>
+            <Txt role="detail" color={p.theme.muted}>{detail(bar)}</Txt>
+          </View>
+          {parts.length > 1 && <View style={s.inside}><Split parts={parts} say={amount => spelled(amount, reps, unit)} /></View>}
+          <Within items={within} unit={unit} open={id => go('history', id)} />
+        </View>
+      )}
 
-      <View style={s.time}>
-        <ChartMinutes key={span} columns={time} chosen={chosen} onChoose={choose} each={({ week: 'day', month: 'week', lifetime: 'month' } as const)[span]} stretch={stretch} note={picked ? 'All exercises together.' : undefined}>
+      <View style={s.section}>
+        <ChartMinutes key={span} columns={time} needles={needles} chosen={chosen} onChoose={choose} span={span} stretch={stretch} note={picked ? 'All exercises together.' : undefined}>
           <AddSnack onAdd={addSnack} onUndo={removeSnack} />
         </ChartMinutes>
       </View>
 
-      {(climbed || look.steady.active > 0) && <View style={s.moment}>
-        {climbed && <ChartHill months={look.months} unit={unit} since={stretchOf(history, 'lifetime', now)} />}
-        {look.steady.active > 0 && <SteadyWeeks {...look.steady} now={now} />}
-      </View>}
-      {look.best && <View style={s.moment}><StrongestSet best={look.best} lane={exercises.find(one => one.id === look.best?.entry.moveId)} unit={unit} /></View>}
-      {top.length > 0 && <View style={s.moment}><MostDone top={top} /></View>}
+      {look.bests.length > 0 && (
+        <View style={[s.section, s.close]}>
+          <View>
+            <Txt role="title">Your best sets</Txt>
+            {look.weeks.of > 1 && <Txt role="detail" color={p.theme.muted}>{`You trained in ${look.weeks.done} of the last ${look.weeks.of} weeks.`}</Txt>}
+          </View>
+          <BestSets bests={look.bests} unit={unit} now={now} open={id => go('history', id)} />
+        </View>
+      )}
     </Page>
   );
 }
 
-/** Before the first workout: the start line, with the whole track still ahead. */
+/** The newest workouts of the chosen bar, each opening in History. Snacks show only when there was nothing else. */
+function Within({ items, unit, open }: { items: readonly PaceSession[]; unit: 'lb' | 'kg'; open(id: string): void }) {
+  const workouts = items.filter(item => !item.snack);
+  const all = workouts.length ? workouts : items;
+  const shown = all.slice(0, 3);
+  if (!shown.length) return null;
+  return (
+    <View>
+      {shown.map(item => {
+        const lifted = liftedIn(item, unit);
+        const day = `${dayName(item.savedAt)}, ${shortDate(item.savedAt)}`;
+        const facts = [`${minutesOf(item.seconds)} min`, item.snack ? 'snack' : lifted ? spelled(lifted, false, unit) : 'bodyweight'].join(' · ');
+        return (
+          <Tap key={item.id} label={`${day}. ${item.plan.name}. ${facts}`} hint="Opens this in your history" onPress={() => open(item.id)} style={s.workout} give={0.985} testID={`within-${item.id}`}>
+            <View style={s.words}>
+              <Txt role="detail">{item.plan.name}</Txt>
+              <Txt role="small" color={p.theme.muted}>{`${day} · ${facts}`}</Txt>
+            </View>
+            <Icon name="chevron-right" size={p.size.iconS} color={p.theme.muted} />
+          </Tap>
+        );
+      })}
+      {all.length > shown.length && <Button kind="plain" compact label={`See all ${all.length} in History`} onPress={() => open(all[0].id)} style={s.more} />}
+    </View>
+  );
+}
+
+/** Before the first workout. */
 function Empty({ go }: { go(): void }) {
   return (
-    <Page testID="pace-progress">
-      <Head title="Progress" />
-      <View style={s.start}>
-        <Svg width="100%" height={g.empty.high} viewBox="0 0 390 300" preserveAspectRatio="xMidYMid slice" style={StyleSheet.absoluteFill}>
-          <Circle cx={292} cy={92} r={46} fill={p.color.sun} />
-          {[0, 1, 2].map(i => <Lane key={i} d={`M58 ${196 + i * 36}H${262 + i * 14}C${330 + i * 14} ${196 + i * 36} ${356 + i * 14} ${152 + i * 36} ${430 + i * 14} ${96 + i * 36}`} length={420} width={30} color={p.color.sky} bed={p.color.skyBed} share={0.065} delay={300 + i * 130} duration={500} />)}
-          <Path d="M92 180V286" stroke={p.theme.ink} strokeWidth={4} strokeLinecap="round" />
-        </Svg>
-        <View style={s.starter}><PaperFigure decorative movement="stand" size={g.empty.figure} /></View>
-      </View>
+    <Page testID="pace-progress" style={s.start}>
       <Txt role="display">Your first workout will show up here</Txt>
       <Txt color={p.theme.muted}>The weight you lift and the minutes you move, week by week. It all starts with one set.</Txt>
       <Button label="See today’s workout" trail="arrow-right" onPress={go} testID="progress-start" />
@@ -121,11 +141,15 @@ function Empty({ go }: { go(): void }) {
 }
 
 const s = StyleSheet.create({
-  sum: { gap: p.space.xxs, zIndex: 1 },
-  total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: p.space.s },
-  unit: { paddingBottom: p.space.sm },
-  time: { paddingTop: p.space.s },
-  moment: { paddingTop: p.space.xl },
-  start: { height: g.empty.high, marginHorizontal: -p.space.l, overflow: 'hidden' },
-  starter: { position: 'absolute', left: p.space.l, bottom: p.space.l },
+  page: { gap: p.space.m },
+  total: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.s },
+  unit: { paddingBottom: p.space.xs },
+  period: { backgroundColor: p.theme.card, borderRadius: p.radius.xl, paddingTop: p.space.m, paddingBottom: p.space.s, gap: p.space.sm, marginTop: p.space.xs },
+  inside: { paddingHorizontal: p.space.ml },
+  workout: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.button, paddingVertical: p.space.xs, paddingHorizontal: p.space.ml },
+  words: { flex: 1 },
+  more: { alignSelf: 'flex-start' },
+  section: { paddingTop: p.space.xl },
+  close: { gap: p.space.m },
+  start: { gap: p.space.ml, paddingTop: p.space.huge },
 });

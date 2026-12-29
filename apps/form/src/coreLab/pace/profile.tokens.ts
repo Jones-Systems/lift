@@ -1,5 +1,2 @@
 // Sizes that belong to Profile.
-export const f = {
-  badge: { high: 240, figure: 168 },
-  bead: 40, row: 66, lane: 56, nameRight: 236,
-} as const;
+export const f = { row: 62, icon: 24, mark: 4, markWide: 20 } as const;

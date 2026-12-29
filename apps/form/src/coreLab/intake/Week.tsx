@@ -6,7 +6,7 @@ import { Icon } from '../../features/shared/icons';
 import { haptic } from '../../features/shared/motion';
 import type { Plan, Profile, Theme } from '../contract';
 import { Type } from '../kit';
-import { WeekLap } from '../pace/setupWeek';
+import { WeekList } from '../pace/setupWeek';
 import { useStudioFontScale } from '../typeScale';
 import { LinkRow } from './Choices';
 import { comingWeek, countLabel, dayNames, workoutSize } from './model';
@@ -82,9 +82,11 @@ export function Week({ theme, profile, plan, today, change, edit }: WeekProps) {
   const fontScale = useStudioFontScale();
   const [origin, setOrigin] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
+  const [before, setBefore] = useState<number[]>();
 
   function pick(day: number) {
     let message: string;
+    setBefore(origin !== null && !days.includes(day) ? days : undefined);
     if (day === origin) {
       setOrigin(null);
       message = `Kept ${WEEKDAY_LONG[day]}.`;
@@ -103,7 +105,8 @@ export function Week({ theme, profile, plan, today, change, edit }: WeekProps) {
     if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message);
   }
 
-  if (theme.id === 'pace') return <WeekLap profile={profile} today={today} origin={origin} notice={notice} pick={pick} edit={edit} />;
+  if (theme.id === 'pace') return <WeekList profile={profile} today={today} origin={origin} notice={notice} pick={pick} edit={edit}
+    undo={before && (() => { change(before); setBefore(undefined); setNotice('Back to how it was.'); haptic('selection'); })} />;
 
   return (
     <View style={s.week}>

@@ -1,4 +1,4 @@
-// Loads the 3D body file and shapes it into the studio athlete: a slimmer build in a loose tee, tights and trainers.
+// Loads the 3D body file and dresses it: a loose tee, loose trousers and plain shoes on an adult body.
 // The loader and the shoe smoothing are adapted from design/form-figure-engine/view; only what a dressed figure needs is kept.
 export type FigureHeader = { schema: string; lo: number[]; hi: number[]; count: number; bones: string[]; bind: number[][]; views: Record<string, [number, number, string]>; bytes: number; adler: number };
 export type Figure = { count: number; joints: string[]; /** Where each joint sits in the sculpted pose, then the turn from the solver's rest pose to it (xyzw). */ bind: number[][]; base: Float32Array; indices: Uint32Array; bones: Uint8Array; weights: Uint8Array; ao: Float32Array };
@@ -37,10 +37,14 @@ const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.m
 const bump = (x: number, at: number, wide: number) => Math.exp(-(((x - at) / wide) ** 2));
 
 /** Lines the clothes follow on the body standing still, in metres. The shader paints with the same numbers. */
-export const cut = { waist: 0.965, sleeve: 0.5, shoe: 0.09, sock: 0.15, ankle: 0.175 } as const;
-/** Below 0 inside the hair. */
-export const hairAt = (x: number, y: number, z: number): number => 1.5 + 0.118 * step(-0.05, 0.06, z) + 2.4 * x * x * step(0.02, 0.07, z) - y;
-export const hairGLSL = 'float hairAt(vec3 p){ return 1.5+.118*smoothstep(-.05,.06,p.z)+2.4*p.x*p.x*smoothstep(.02,.07,p.z)-p.y; }';
+export const cut = { waist: 0.905, sleeve: 0.62, shoe: 0.09, sock: 0.12, ankle: 0.112 } as const;
+/** Below 0 inside the hair: low at the nape, up over the ear, a short sideburn, then a hairline that gives way a little at the temples. */
+export const hairAt = (x: number, y: number, z: number): number => {
+  const ax = Math.abs(x);
+  return 1.505 + 0.097 * step(-0.05, -0.012, z) - 0.03 * bump(z, 0.03, 0.012) + 0.046 * step(0.04, 0.078, z) + 0.013 * bump(ax, 0.047, 0.016) * step(0.05, 0.08, z) - y;
+};
+export const hairGLSL = `float hairAt(vec3 p){ float ax=abs(p.x), s=(p.z-.03)/.012, t=(ax-.047)/.016;
+  return 1.505+.097*smoothstep(-.05,-.012,p.z)-.03*exp(-s*s)+.046*smoothstep(.04,.078,p.z)+.013*exp(-t*t)*smoothstep(.05,.08,p.z)-p.y; }`;
 
 /** Rounds the feet into trainers: the toes melt together, then the whole foot grows a little. */
 function trainers(fig: Figure, pos: Float32Array): void {
@@ -68,7 +72,7 @@ function relax(pos: Float32Array, f: Uint32Array, share: Float32Array, rounds: n
   }
 }
 
-export type Build = { /** 0 is the scanned man, 1 the slimmer athlete of Dawn and Grove. */ slim: number };
+export type Build = { /** 0 is the scanned adult, 1 a slimmer one. */ slim: number; /** Softer around the middle, from 0 to 1. */ middle: number; /** How long the hair is, in metres. */ hair: number };
 
 export function buildSurface(fig: Figure, build: Build): Surface {
   const { count, base, joints } = fig, extra = new Float32Array(count * 3), raise = new Float32Array(count), soft = new Float32Array(count), pos = base.slice(), k = build.slim;
@@ -81,16 +85,19 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     const trunk = 1 - Math.max(arm, head), sleeve = arm * (1 - step(cut.sleeve - 0.02, cut.sleeve + 0.02, down)), tee = Math.max(trunk * step(cut.waist - 0.004, cut.waist + 0.004, y), sleeve) * (1 - step(1.43, 1.46, y));
     const tights = (1 - arm) * (1 - step(cut.waist - 0.004, cut.waist + 0.004, y)) * step(cut.ankle - 0.01, cut.ankle + 0.01, y);
     const hair = head > 0.5 ? step(0, 0.02, -hairAt(ax, y, z)) : 0;
-    let r = tights * 0.002 + hair * 0.02;
+    // Loose trousers, widest at the calf, and a short head of hair.
+    let r = tights * (0.007 + 0.011 * step(0.6, 0.3, y) + 0.004 * step(0.3, 0.14, y)) + hair * build.hair;
+    if (z > 0) r += build.middle * trunk * 0.026 * bump(y, 1.03, 0.1) * step(0.17, 0.05, ax);
+    r += build.middle * trunk * 0.008 * bump(y, 1.0, 0.12);
     // The build: lighter arms, neck and waist, a little more at the hips and chest.
     r += k * (-0.006 * arm * (1 - hand) - 0.0025 * hand - 0.008 * bump(y, 1.45, 0.05) * (1 - head) * (1 - arm) - 0.02 * trunk * bump(y, 1.09, 0.075) + 0.012 * trunk * bump(y, 0.87, 0.07) - 0.004 * tights * bump(y, 0.62, 0.16) - 0.004 * tights * bump(y, 0.32, 0.1) - 0.0035 * head * bump(y, 1.52, 0.03));
     if (z > 0) r += trunk * (k * 0.017 * Math.exp(-(((ax - 0.062) / 0.075) ** 2) - ((y - 1.222) / 0.062) ** 2) - 0.02 * Math.exp(-((ax / 0.04) ** 2) - ((y - 0.8) / 0.05) ** 2));
     // The tee hangs loose at the waist and opens at the sleeve.
-    r += tee * (0.004 + 0.011 * trunk * step(1.16, 0.97, y) + 0.009 * sleeve * step(0.1, cut.sleeve, down));
-    raise[v] = r; soft[v] = Math.max(tee, tights * 0.85, (1 - hand) * arm * 0.7, head > 0.5 ? hair * 0.8 : 0);
+    r += tee * (0.007 + 0.013 * trunk * step(1.16, 0.95, y) + 0.009 * sleeve * step(0.1, cut.sleeve, down));
+    raise[v] = r; soft[v] = Math.max(tee, tights, (1 - hand) * arm * 0.7, head > 0.5 ? hair * 0.8 : 0);
     extra.set([fig.ao[v], arm, head], v * 3);
   }
-  relax(pos, fig.indices, soft, 14);
+  relax(pos, fig.indices, soft, 26);
   const up = normals(pos, fig.indices);
   for (let o = 0; o < pos.length; o += 1) pos[o] += up[o] * raise[(o / 3) | 0];
   trainers(fig, pos);

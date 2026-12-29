@@ -1,70 +1,64 @@
-import { useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg from 'react-native-svg';
+import { useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../features/shared/icons';
 import { PaperFigure } from '../../features/shared/illustration';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import type { Move, Profile } from '../contract';
 import { laneFor, p, Txt, useLarge } from './kit';
 import { moveWords, plural, setWords, weightWord, type PaceMove } from './model';
-import { Lane, Stride, Tap } from './motion';
+import { run, Stride, Tap, useStill } from './motion';
 import { r } from './ready.tokens';
+import { MoveThumb } from './Still';
 
 /** Figures that lie down fill only the lower part of their square. */
 export const lying = (move: Pick<Move, 'movement'>) => ['deadbug', 'bridge', 'press', 'push', 'plank'].includes(move.movement);
 
-/** An exercise as the athlete in a round of its own colour. */
-export function MoveDisc({ move, size, on, demo }: { move: PaceMove; size: number; on?: boolean; demo?: boolean }) {
-  const tone = laneFor(move);
+/** A picture of one exercise, with a weight in the hands only when `kg` asks for one. `demo` shows both ends of the movement in turn. */
+export function MovePicture({ move, kg = Math.max(...move.targets.map(set => set.kg)), size, demo }: { move: PaceMove; kg?: number; size: number; on?: boolean; demo?: boolean }) {
+  // Someone lying down is drawn at the foot of the square, and comes up to stand level with the words beside them.
+  if (!demo) return <View style={lying(move) && { transform: [{ translateY: -size * 0.18 }] }}><MoveThumb movement={move.movement} goblet={move.id === 'goblet' && kg > 0} empty={kg <= 0} size={size} /></View>;
+  return <PlannedGrip move={move}><PaperFigure decorative movement={move.movement} size={size} state="demo" /></PlannedGrip>;
+}
+
+/** Grows to the height of what is inside it, and shrinks back. What is inside can be pressed at once. */
+function Unfold({ open, children }: { open: boolean; children: ReactNode }) {
+  const still = useStill();
+  const [tall, setTall] = useState(0);
+  const [kept, setKept] = useState(open);
+  if (open && !kept) setKept(true);
+  const at = useSharedValue(open ? 1 : 0);
+  useEffect(() => {
+    at.value = withTiming(open ? 1 : 0, run(still ? 0 : r.open));
+    const timer = open ? undefined : setTimeout(() => setKept(false), still ? 0 : r.open + 40);
+    return () => { cancelAnimation(at); clearTimeout(timer); };
+  }, [at, open, still]);
+  const motion = useAnimatedStyle(() => ({ height: at.value * tall }));
+  if (!kept) return null;
   return (
-    <View style={[s.disc, { width: size, height: size, borderRadius: size, backgroundColor: on ? tone.fill : tone.bed }]}>
-      <PlannedGrip move={move}>
-        <PaperFigure decorative movement={move.movement} size={size * 0.94} state={demo ? 'demo' : 'still'} style={lying(move) ? { marginTop: -size * 0.24 } : undefined} />
-      </PlannedGrip>
-    </View>
+    // Until it has been measured it simply takes its own height.
+    <Animated.View style={[s.fold, tall > 0 && motion]}>
+      <View style={tall > 0 ? s.inside : undefined} onLayout={event => setTall(Math.ceil(event.nativeEvent.layout.height))}>{children}</View>
+    </Animated.View>
   );
 }
 
-/** One exercise on the lane: its picture, its name and how many sets. */
-function Stop({ move, size, on, done, started, unit, choose }: {
-  move: PaceMove; size: number; on: boolean; done: number; started: boolean; unit: Profile['unit']; choose(): void;
-}) {
-  const sets = move.targets.length;
-  const all = done >= sets;
-  return (
-    <Tap role="radio" state={{ checked: on }} feel="selection" give={0.97} onPress={choose} testID={`ready-stop-${move.id}`} style={s.stop}
-      label={`${move.name}, ${moveWords(move, unit)}${done ? `, ${plural(done, 'set')} done` : ''}`}>
-      <View style={[s.ring, on && s.chosen]}>
-        <MoveDisc move={move} size={size} on={on} />
-        {all && <View style={s.tick}><Icon name="check" size={p.size.iconS} color={p.theme.onAction} /></View>}
-      </View>
-      <View>
-        <Txt role="strong" center>{move.name}</Txt>
-        <Txt role="small" color={p.theme.muted} center>{all ? 'Done' : started && done ? `${done} of ${plural(sets, 'set')}` : plural(sets, 'set')}</Txt>
-      </View>
-    </Tap>
-  );
-}
-
-/** The stop that is open: how the exercise goes, what to think about, and every set. */
-function Open({ move, unit, done }: { move: PaceMove; unit: Profile['unit']; done: number }) {
+/** What opens under an exercise: the movement, what to think about, and every set. */
+function Inside({ move, unit, done }: { move: PaceMove; unit: Profile['unit']; done: number }) {
   const large = useLarge();
+  const { fill } = laneFor(move);
   return (
-    <View accessibilityLiveRegion="polite" aria-live="polite" style={s.open}>
-      <Stride key={move.id} from="right" far={18}>
-        <View style={[s.about, large && s.stacked]}>
-          <MoveDisc move={move} size={r.lane.stage} demo />
-          <View style={large ? undefined : s.words}>
-            <Txt role="title">{move.name}</Txt>
-            <Txt>{move.cue}</Txt>
-          </View>
-        </View>
-      </Stride>
+    <View style={s.open}>
+      <View style={[s.about, large && s.stacked]}>
+        <View style={[s.show, lying(move) && s.low]}><MovePicture move={move} size={r.row.show} demo /></View>
+        <Txt style={!large && s.words}>{move.cue}</Txt>
+      </View>
       <View style={s.sets}>
         {move.targets.map((set, i) => (
-          <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${setWords(set, unit)}${i < done ? ', done' : ''}`} style={[s.set, i < done && { backgroundColor: laneFor(move).fill }]}>
-            <Txt role="strong" center>{plural(set.reps, 'rep')}</Txt>
-            <Txt role="small" center>{weightWord(set.kg, unit)}</Txt>
+          <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${setWords(set, unit)}${i < done ? ', done' : ''}`} style={s.set}>
+            <View style={[s.line, { backgroundColor: i < done ? fill : p.theme.line }]} />
+            <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
+            <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>
           </View>
         ))}
       </View>
@@ -72,79 +66,54 @@ function Open({ move, unit, done }: { move: PaceMove; unit: Profile['unit']; don
   );
 }
 
-/**
- * The workout as one plain lane with a stop for each exercise. A longer workout runs off the page and comes back on
- * the next line, like reading. Choosing a stop shows it moving, with its cue and every set.
- */
-export function ExerciseLane({ moves, unit, started = false, done }: { moves: readonly PaceMove[]; unit: Profile['unit']; started?: boolean; done(id: string): number }) {
+/** The exercises of a workout, one under another. Tapping one opens its cue and every set in place, and closes the one before. */
+export function ExerciseList({ moves, unit, started = false, done }: { moves: readonly PaceMove[]; unit: Profile['unit']; started?: boolean; done(id: string): number }) {
   const large = useLarge();
-  const { width: screen } = useWindowDimensions();
-  const [width, setWidth] = useState(Math.min(screen, 440) - p.space.l * 2);
-  const left = moves.findIndex(move => done(move.id) < move.targets.length);
-  const next = left < 0 ? moves.length : left;
-  // Larger words fill the page with the list itself, so nothing is open until someone chooses it.
-  const [chosen, choose] = useState(large ? undefined : moves[started ? Math.min(next, moves.length - 1) : 0]?.id);
-  const across = Math.min(moves.length, large ? 2 : moves.length === 4 ? 4 : 3);
-  const column = width / Math.max(1, across);
-  const size = Math.min(large ? r.lane.disc : across > 3 ? r.lane.small : r.lane.disc, column - p.space.s);
-  const middle = size / 2 + r.lane.ring;
-  const long = width + p.space.l * 2;
-  const rows = Array.from({ length: Math.ceil(moves.length / Math.max(1, across)) }, (_, i) => moves.slice(i * across, (i + 1) * across));
-  const open = moves.find(move => move.id === chosen) ?? (large ? undefined : moves[0]);
-  const detail = open && <Open move={open} unit={unit} done={done(open.id)} />;
+  // In an open workout the exercise that is on shows itself. Before one, everything fits on the page and nothing is open.
+  const [chosen, choose] = useState(() => started && !large ? moves.find(move => done(move.id) < move.targets.length)?.id : undefined);
   return (
-    <View style={s.lane}>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Exercises" style={s.rows} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-        {rows.map((row, line) => {
-          // Filled up to the exercise that is next.
-          const reached = next - line * across;
-          const share = !started || reached < 0 ? 0 : reached >= row.length ? 1 : (p.space.l + column * (reached + 0.5)) / long;
-          return (
-            <View key={line} style={s.rows}>
-              <View style={s.row}>
-                <View pointerEvents="none" style={[s.track, { top: middle - r.lane.width / 2 }]}>
-                  <Svg width={long} height={r.lane.width}>
-                    <Lane d={`M0 ${r.lane.width / 2}H${long}`} length={long} width={r.lane.width} color={started ? r.color.done : r.color.lane} bed={started ? r.color.lane : undefined}
-                      share={started ? share : 1} delay={line * r.lane.duration / 3} duration={r.lane.duration} cap="butt" />
-                  </Svg>
-                </View>
-                {row.map(move => (
-                  <View key={move.id} style={{ width: column }}>
-                    <Stop move={move} size={size} on={move === open} started={started} done={done(move.id)} unit={unit} choose={() => choose(move.id)} />
-                  </View>
-                ))}
+    <View style={s.list} accessibilityLabel="Exercises">
+      {moves.map((move, i) => {
+        const count = done(move.id);
+        const open = move.id === chosen;
+        const all = count >= move.targets.length;
+        return (
+          <Stride key={move.id} index={i} from="right" far={16}>
+            <Tap label={`${move.name}, ${moveWords(move, unit)}${count ? `, ${plural(count, 'set')} done` : ''}`} hint={open ? 'Closes it' : 'Shows how it goes and every set'} state={{ expanded: open }}
+              feel="selection" give={0.985} onPress={() => choose(open ? undefined : move.id)} testID={`ready-stop-${move.id}`} style={s.row}>
+              {!large && <MovePicture move={move} size={r.row.thumb} />}
+              <View style={s.words}>
+                <Txt role="lead">{move.name}</Txt>
+                <Txt role="detail" color={p.theme.muted}>{started && count ? all ? `${plural(count, 'set')} done` : `${count} of ${plural(move.targets.length, 'set')} done` : moveWords(move, unit)}</Txt>
               </View>
-              {/* Beside larger words it opens under its own row, where the finger is. */}
-              {large && open && row.includes(open) && detail}
-            </View>
-          );
-        })}
-      </View>
-      {!large && detail}
+              {all && <View style={s.tick}><Icon name="check" size={p.size.iconS - 4} color={p.theme.onAction} /></View>}
+              <View style={open && s.turned}><Icon name="chevron-down" size={p.size.iconS + 2} color={p.theme.muted} /></View>
+            </Tap>
+            <Unfold open={open}><Inside move={move} unit={unit} done={count} /></Unfold>
+          </Stride>
+        );
+      })}
     </View>
   );
 }
 
+export { ExerciseList as ExerciseLane, MovePicture as MoveDisc };
+
 const s = StyleSheet.create({
-  lane: { gap: p.space.ml },
-  rows: { gap: p.space.m },
-  row: { flexDirection: 'row' },
-  track: { position: 'absolute', left: -p.space.l },
-  stop: { alignItems: 'center', gap: p.space.xs, paddingHorizontal: p.space.xxs },
-  ring: { borderRadius: p.radius.pill, borderWidth: r.lane.ring, borderColor: p.theme.paper },
-  chosen: { borderColor: p.theme.action },
-  disc: { overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  tick: {
-    position: 'absolute', right: -p.space.xs, bottom: -p.space.xs, width: r.lane.tick, height: r.lane.tick, borderRadius: r.lane.tick, backgroundColor: p.theme.action,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  open: { gap: p.space.m },
-  about: { flexDirection: 'row', alignItems: 'center', gap: p.space.ml },
+  list: { marginHorizontal: -p.space.s },
+  row: { minHeight: r.row.high, flexDirection: 'row', alignItems: 'center', gap: p.space.sm, paddingHorizontal: p.space.s, paddingVertical: p.space.xs },
+  words: { flex: 1 },
+  turned: { transform: [{ rotate: '180deg' }] },
+  tick: { width: r.row.mark, height: r.row.mark, borderRadius: r.row.mark, backgroundColor: p.theme.action, alignItems: 'center', justifyContent: 'center' },
+  fold: { overflow: 'hidden' },
+  inside: { position: 'absolute', left: 0, right: 0, top: 0 },
+  open: { gap: p.space.m, padding: p.space.ml, marginBottom: p.space.m, borderRadius: p.radius.xl, backgroundColor: p.theme.card },
+  about: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  words: { flex: 1, gap: p.space.xs },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
-  set: {
-    minWidth: r.lane.set, flexGrow: 1, borderRadius: p.radius.l, paddingHorizontal: p.space.sm, paddingVertical: p.space.s, backgroundColor: r.color.chip,
-    alignItems: 'center', justifyContent: 'center',
-  },
+  // The picture has air around the person. Less of it is kept here.
+  show: { width: r.row.show, height: r.row.show, margin: -p.space.m },
+  low: { height: r.row.show * 0.62, justifyContent: 'flex-end', marginTop: 0, marginRight: 0, overflow: 'hidden' },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.m, rowGap: p.space.s },
+  set: { flexGrow: 1, flexBasis: 0, minWidth: r.row.set },
+  line: { height: r.row.line, borderRadius: r.row.line, marginBottom: p.space.xs },
 });

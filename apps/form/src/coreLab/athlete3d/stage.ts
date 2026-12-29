@@ -1,4 +1,4 @@
-import type { Edition } from '../contract';
+import type { Person } from './outfit';
 import type { MoveId } from './moves';
 
 /** The flat athlete's box is `size` points square. These shares put the turnable one at the same height on the same floor. */
@@ -8,7 +8,9 @@ export const BODY_CREDIT = 'Body: BodyParts3D © DBCLS, CC BY 4.0';
 
 /** What the turnable athlete does now. Every screen that shows it also has a flat athlete to fall back on. */
 export type StageProps = {
-  move: MoveId; edition: Edition;
+  move: MoveId;
+  /** Draws no weights in the hands. */ empty?: boolean;
+  /** Who stands there. Each movement has its own person when left out. */ person?: Person;
   /** Repeats the movement. When false it rests where it is. */ playing: boolean;
   /** Stop after this many repeats and call `onDone`; 0 goes on for as long as it is on screen. */ rounds?: number;
   /** Reduced motion: no turning by itself, no glide after a drag. */ calm: boolean;

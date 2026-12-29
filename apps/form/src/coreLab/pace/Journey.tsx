@@ -7,8 +7,8 @@ import { Body } from '../body';
 import type { Direction, IntakeProps, Profile, Session } from '../contract';
 import { canResume, newWorkout, sameDay, saveRecord, starter, weeklyTotal } from '../demoStore';
 import { Groups } from '../groups';
+import { IllustrationProvider } from '../../features/shared/illustration';
 import { Intake } from '../intake';
-import { Notice } from '../kit';
 import type { Launch } from '../launch';
 import { Account } from '../Profile';
 import { scheduleLabel, unmoved, type Schedule } from '../Reschedule';
@@ -16,23 +16,24 @@ import { PaceProvider, useScreenName, type Crew, type PaceApp, type Route, type 
 import { Coach } from './Coach';
 import { EditWorkout } from './EditWorkout';
 import { History } from './History';
-import { Button, p, Txt } from './kit';
+import { Button, p, Round, Txt } from './kit';
 import { paceHistory, planFor, upcoming as comingUp, type PacePlan, type PaceSession } from './model';
 import { MoveWorkout } from './Move';
 import { Plan } from './Plan';
-import { theme } from './print';
 import { Profile as ProfilePage } from './Profile';
 import { Progress } from './Progress';
 import { Ready } from './Ready';
 import { Recap } from './Recap';
+import { Light, Skin } from './skin';
 import { Tabs, type Tab } from './Tabs';
+import { paceFigures } from './Still';
 import { Today } from './Today';
 import { Welcome } from './Welcome';
 import { Workout } from './workout';
 
 const morningCrew: Crew = {
   name: 'Morning Crew', note: '4 of 5 checked in',
-  members: [{ name: 'Acorn', done: true }, { name: 'Sunbeam', done: true }, { name: 'Red Kite', done: true }, { name: 'Otter', done: true }, { name: 'You', done: false, you: true }],
+  members: [{ name: 'Robin', done: true }, { name: 'Dana', done: true }, { name: 'Lee', done: true }, { name: 'Sam', done: true }, { name: 'You', done: false, you: true }],
 };
 
 /** Where a direct link starts. `at` opens a screen and `view` opens one part of it. */
@@ -89,7 +90,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
   const [cues, setCues] = useState<Record<string, string>>({});
   const [schedule, setSchedule] = useState<Schedule>(unmoved);
   const [rescheduling, setRescheduling] = useState(false);
-  const [notice, setNotice] = useState<{ route: Route; title: string; detail?: string }>();
+  const [notice, setNotice] = useState<{ route: Route; title: string; detail?: string; undo?: () => void }>();
   const saved = useRef<string | null>(null);
   // One rehearsed failure. The next attempt at the same action succeeds.
   const failing = useRef(launch.fault === 'save');
@@ -142,11 +143,13 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
   const reschedule = (next: Schedule) => {
     if (failing.current) { failing.current = false; return false; }
     const kept = active?.entries.length ?? 0;
+    const before = schedule;
     setSchedule(next);
     setRescheduling(false);
     setNotice({
       route, title: next.day === 0 && next.period === 'any' ? 'Back on today' : `Moved to ${scheduleLabel(next, Date.now())}`,
       detail: kept ? `${kept === 1 ? 'Your logged set is' : `Your ${kept} logged sets are`} still with this workout.` : undefined,
+      undo: () => { setSchedule(before); setNotice(undefined); haptic('selection'); },
     });
     haptic('success');
   };
@@ -193,10 +196,17 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
 
   return (
     <PaceProvider value={app}>
+      <IllustrationProvider renderers={paceFigures}>
+      <Light tone={route === 'workout' && active ? stage === 'rest' ? 'rest' : 'work' : 'day'} />
       <SafeAreaView style={s.page} testID="studio-pace">
         {notice?.route === route && (
-          <View style={s.notice}>
-            <Notice theme={theme} testID="studio-notice" title={notice.title} detail={notice.detail} onClose={() => setNotice(undefined)} />
+          <View style={s.notice} testID="studio-notice" accessibilityLiveRegion="polite">
+            <View style={s.told}>
+              <Txt role="strong">{notice.title}</Txt>
+              {!!notice.detail && <Txt role="detail" color={p.theme.muted}>{notice.detail}</Txt>}
+            </View>
+            {notice.undo && <Button kind="plain" label="Undo" onPress={notice.undo} testID="notice-undo" />}
+            <Round icon="x" label="Dismiss" onPress={() => setNotice(undefined)} />
           </View>
         )}
         {route === 'welcome' && <Welcome reduced={reduced} onSignIn={() => push('account')} onStart={() => setup('practice')} onQuick={() => setup('review')} />}
@@ -208,7 +218,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
         {route === 'ready' && <Ready />}
         {route === 'plan' && <Plan />}
         {route === 'edit' && <EditWorkout />}
-        {active && path.includes('workout') && <Layer visible={route === 'workout'}><Workout /></Layer>}
+        {active && path.includes('workout') && <Layer visible={route === 'workout'}><Skin><Workout /></Skin></Layer>}
         {route === 'recap' && record && <Recap key={record.id} />}
         {route === 'progress' && <Progress />}
         {route === 'history' && <History />}
@@ -238,6 +248,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
             logged={active?.entries.length ?? 0} save={reschedule} close={() => setRescheduling(false)} />
         )}
       </SafeAreaView>
+      </IllustrationProvider>
     </PaceProvider>
   );
 }
@@ -248,8 +259,9 @@ function Layer({ visible, children }: { visible: boolean; children: ReactNode })
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, width: '100%', backgroundColor: p.theme.paper },
+  page: { flex: 1, minHeight: 0, width: '100%' },
   hidden: { display: 'none' },
   dialog: { padding: p.space.xl, gap: p.space.ml, justifyContent: 'center', flex: 1 },
-  notice: { paddingHorizontal: p.space.ml, paddingTop: p.space.s },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, marginHorizontal: p.space.ml, marginTop: p.space.s, paddingLeft: p.space.ml, paddingRight: p.space.xs, paddingVertical: p.space.xs, borderRadius: p.radius.l, backgroundColor: p.theme.card },
+  told: { flex: 1 },
 });

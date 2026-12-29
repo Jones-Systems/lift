@@ -1,14 +1,13 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
 import { p } from './pace.tokens';
 
 export const theme: Theme = { id: 'pace', ...p.theme };
 
-// The signed-in edition draws its lanes with these names.
+// The signed-in edition reads its colours by these names.
 export const colors = { ...v3.paceArt, mustard: p.color.sun, tomato: p.color.coral, pool: p.color.sky, mint: p.color.mint, peach: p.color.lilac };
 export const figures = p.font.figure;
 export const gutter = v3.space.s20;
@@ -38,14 +37,10 @@ export function Page({ children, onLayout }: {
   );
 }
 
-/** Three lanes turning into an f, and the name written the casual way, with a small f. */
+/** The name, written the quiet way with a small f. */
 export function Masthead({ title }: { title: string }) {
   return (
     <View style={s.brand} accessible accessibilityRole="header" accessibilityLabel={title}>
-      <Svg width={38} height={32} viewBox="0 0 38 32" fill="none">
-        <Path d="M3 31 9 14Q13 3 24 3H38 M11 31l5-14q2.5-7 9-7h10 M19 31l4-11q1-3 4-3h5"
-          stroke={theme.action} strokeWidth={4.5} strokeLinecap="round" />
-      </Svg>
       <Text maxFontSizeMultiplier={1.5} style={s.brandText}>{title === 'Form' ? 'form' : title}</Text>
     </View>
   );

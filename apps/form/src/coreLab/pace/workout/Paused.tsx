@@ -1,48 +1,23 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Ellipse, G, Path, Rect } from 'react-native-svg';
 import { Icon, type IconName } from '../../../features/shared/icons';
-import { PaperFigure } from '../../../features/shared/illustration';
-import { AthleteMat } from '../../athlete/grip';
 import { usePace } from '../app';
-import { Button, laneFor, p, Sheet, Txt, useLarge } from '../kit';
-import { library, plural, swapsFor, type PacePlan } from '../model';
+import { p } from '../deep';
+import { Button, Sheet, Txt, useLarge } from '../kit';
+import { library, plural, setWords, swapsFor, type PacePlan } from '../model';
 import { Tap } from '../motion';
+import { MovePicture } from '../readyLanes';
+import { MoveThumb } from '../Still';
 import type { Live } from './useSession';
-import { KeyPose, lying } from './Track';
 import { w } from './workout.tokens';
 
 const t = w.pause;
 export type Help = 'unwell' | 'swap';
 
-/** The athlete having a lie-down on the infield, with a bottle of water in reach. */
-function Breather({ width, height }: { width: number; height: number }) {
-  const cx = width / 2;
-  const size = Math.min(width * 0.62, height * 1.55);
-  const ground = height - size * 0.16;
-  const r = Math.min(height * 0.86, ground - p.space.xs);
-  return (
-    <View style={{ height }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={width} height={height}>
-        <Path d={`M${cx - r} ${ground}A${r} ${r} 0 0 1 ${cx + r} ${ground}Z`} fill={p.color.sunBed} />
-        <Ellipse cx={cx} cy={ground} rx={size * 0.86} ry={size * 0.15} fill={p.color.mint} />
-        <G transform={`translate(${cx + size * 0.58} ${ground - size * 0.15}) scale(${size / 230})`}>
-          <Rect x={-8} y={0} width={17} height={36} rx={6} fill={p.color.sky} />
-          <Rect x={-8} y={14} width={17} height={9} fill={p.theme.card} />
-          <Rect x={-5} y={-8} width={11} height={9} rx={3} fill={p.theme.ink} />
-        </G>
-      </Svg>
-      <View style={[s.lying, { left: cx - size * 0.56, bottom: height - ground - size * 0.055 }]}>
-        <AthleteMat.Provider value={false}><PaperFigure decorative movement="bridge" size={size} /></AthleteMat.Provider>
-      </View>
-    </View>
-  );
-}
-
 /** One way to get help, as a plain row. */
 function Row({ icon, title, detail, short, onPress, testID }: { icon: IconName; title: string; detail: string; short: boolean; onPress(): void; testID: string }) {
   return (
     <Tap label={title} hint={detail} onPress={onPress} testID={testID} give={0.98} style={[s.row, short && s.rowShort]}>
-      <View style={s.keep}><Icon name={icon} size={t.icon} color={p.theme.action} /></View>
+      <View style={s.keep}><Icon name={icon} size={t.icon} color={p.theme.accent} /></View>
       <View style={s.words}><Txt role="strong">{title}</Txt><Txt role="detail" color={p.theme.muted}>{detail}</Txt></View>
       <View style={s.keep}><Icon name="chevron-right" size={p.size.iconS} color={p.theme.muted} /></View>
     </Tap>
@@ -83,9 +58,7 @@ export function NotWorking({ live, close }: { live: Live; close(): void }) {
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.swaps} contentContainerStyle={s.swapRow}>
             {swaps.map(drill => (
               <Tap key={drill.id} label={`Swap to ${drill.name}`} onPress={act(() => live.swap(drill.id, drill.name))} testID={`swap-${drill.id}`} style={s.swap}>
-                <View style={[s.swapMark, { backgroundColor: laneFor(drill).bed }]}>
-                  <View style={lying(drill) && { marginBottom: w.swap.mark * 0.2 }}><KeyPose movement={drill.movement} size={w.swap.mark * 0.9} /></View>
-                </View>
+                <View style={s.swapMark}><MoveThumb movement={drill.movement} goblet={drill.id === 'goblet'} empty={!drill.lb} size={w.swap.mark} /></View>
                 <Txt role="detail" center>{library[drill.id].name}</Txt>
               </Tap>
             ))}
@@ -103,22 +76,34 @@ export function NotWorking({ live, close }: { live: Live; close(): void }) {
   );
 }
 
-/** A pause is a kind place to be: everything is kept, and help is one tap away. */
-export function Paused({ live, view, short, open }: { live: Live; view: { width: number }; short: boolean; open(help: Help): void }) {
+/** A pause is a kind place to be: everything is kept, the next set waits, and help is one tap away. */
+export function Paused({ live, short, open }: { live: Live; short: boolean; open(help: Help): void }) {
   const large = useLarge();
   const count = live.entries.length;
+  const { next, unit } = live;
   return (
     <View style={s.page}>
       <ScrollView testID="workout-paused" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
-        {!large && <Breather width={view.width} height={short ? t.artShort : t.art} />}
         <View style={s.head}>
-          <Txt role={short || large ? 'title' : 'display'}>Take your time</Txt>
+          <Txt role={large ? 'title' : short ? 'display' : 'hero'}>Take your time</Txt>
           <Txt color={p.theme.muted}>{count ? `${plural(count, 'set')} done, and ${count === 1 ? 'it’s' : 'they’re'} safe here.` : 'Your workout will wait for you.'}</Txt>
         </View>
-        <View style={s.rows}>
-          <Row short={short} icon="heart" title="I’m not feeling well" detail="Let’s take care of you first" onPress={() => open('unwell')} testID="pause-unwell" />
-          {!!live.next && <Row short={short} icon="repeat" title="This isn’t working for me" detail="Swap it, ease it or skip it" onPress={() => open('swap')} testID="pause-swap" />}
-          <Row short={short} icon="message-circle" title="Ask the coach" detail="Talk it over, then come back" onPress={live.coach} testID="pause-coach" />
+        {next && (
+          <View style={s.waiting}>
+            {!large && <MovePicture move={next.move} kg={(live.draft ?? next.draft).kg} size={short ? t.markShort : t.mark} />}
+            <View style={s.words}>
+              <Txt role="strong">{`${next.move.name}, set ${next.number} of ${next.move.targets.length}`}</Txt>
+              <Txt role="detail" color={p.theme.muted}>{setWords(live.draft ?? next.draft, unit)}</Txt>
+            </View>
+          </View>
+        )}
+        <View style={s.help}>
+          <Txt role="strong" color={p.theme.muted} header style={s.helpTitle}>Would something help?</Txt>
+          <View style={s.rows}>
+            <Row short={short} icon="heart" title="I’m not feeling well" detail="Let’s take care of you first" onPress={() => open('unwell')} testID="pause-unwell" />
+            {!!next && <Row short={short} icon="repeat" title="This isn’t working for me" detail="Swap it, ease it or skip it" onPress={() => open('swap')} testID="pause-swap" />}
+            <Row short={short} icon="message-circle" title="Ask the coach" detail="Talk it over, then come back" onPress={live.coach} testID="pause-coach" />
+          </View>
         </View>
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
@@ -131,20 +116,23 @@ export function Paused({ live, view, short, open }: { live: Live; view: { width:
 
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
-  body: { flexGrow: 1, gap: p.space.l, justifyContent: 'space-evenly', paddingBottom: p.space.s },
-  bodyShort: { gap: p.space.sm },
-  lying: { position: 'absolute' },
+  body: { flexGrow: 1, gap: p.space.xl, paddingTop: p.space.xxl, paddingBottom: p.space.s },
+  bodyShort: { gap: p.space.m, paddingTop: p.space.s },
   keep: { flexShrink: 0 },
-  head: { paddingHorizontal: p.space.l, gap: p.space.xxs },
-  rows: { marginHorizontal: p.space.ml, borderRadius: p.radius.xl, backgroundColor: p.theme.soft, paddingVertical: p.space.s },
+  head: { paddingHorizontal: p.space.l, gap: p.space.xs },
+  waiting: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingHorizontal: p.space.l },
+  // The help stands low on the page, where a thumb already is.
+  help: { marginTop: 'auto', gap: p.space.s },
+  helpTitle: { paddingHorizontal: p.space.l },
+  rows: { marginHorizontal: p.space.ml, borderRadius: p.radius.xl, backgroundColor: p.theme.card, paddingVertical: p.space.s },
   row: { minHeight: t.row, flexDirection: 'row', alignItems: 'center', gap: p.space.ml, paddingHorizontal: p.space.l, paddingVertical: p.space.s },
   rowShort: { minHeight: t.rowShort, paddingVertical: p.space.xs },
   words: { flexShrink: 1, flexGrow: 1 },
   start: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   swaps: { flexGrow: 0, marginHorizontal: -p.space.l },
-  swapRow: { paddingHorizontal: p.space.l, gap: p.space.m },
+  swapRow: { paddingHorizontal: p.space.l, gap: p.space.s },
   swap: { width: w.swap.wide, alignItems: 'center', gap: p.space.xs },
-  swapMark: { width: w.swap.mark, height: w.swap.mark, borderRadius: w.swap.mark, overflow: 'hidden', alignItems: 'center', justifyContent: 'flex-end' },
+  swapMark: { alignSelf: 'stretch', alignItems: 'center', paddingVertical: p.space.s, borderRadius: p.radius.l, backgroundColor: p.theme.soft },
   easier: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   dock: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.s },
   dockShort: { paddingTop: p.space.xs, paddingBottom: p.space.xs },

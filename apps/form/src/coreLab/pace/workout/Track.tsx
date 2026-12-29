@@ -1,101 +1,87 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../../../features/shared/icons';
-import { PaperFigure } from '../../../features/shared/illustration';
-import { MotionProvider } from '../../../features/shared/motionProvider';
-import { PlannedGrip } from '../../athlete/PlannedGrip';
-import { laneFor, p } from '../kit';
+import { p } from '../deep';
+import { laneFor } from '../kit';
 import type { PaceMove, PacePlan } from '../model';
-import { Lane, run, useStill } from '../motion';
+import { run, useStill } from '../motion';
 import { w } from './workout.tokens';
 
 const t = w.track;
 /** Exercises done lying down draw only in the lower part of their square. */
 export const lying = (move: Pick<PaceMove, 'movement'>) => ['bridge', 'press', 'deadbug', 'push', 'plank'].includes(move.movement);
 
-/** The one pose that says what an exercise is. It holds still, so the moving athlete on the page keeps the eye. */
-export function KeyPose({ movement, size }: { movement: PaceMove['movement']; size: number }) {
-  return <MotionProvider reduceMotion><PaperFigure decorative movement={movement} size={size} state="demo" /></MotionProvider>;
-}
-
-/** An exercise as a round picture of its athlete. */
-export function MoveMark({ move, size }: { move: PaceMove; size: number }) {
+/** One set: a short thin line that fills from its start when the set is logged. The coming one is brighter than the rest. */
+function Step({ width, state, fill }: { width: number; state: 'done' | 'now' | 'later'; fill: string }) {
+  const still = useStill();
+  const goal = state === 'done' ? 1 : 0;
+  const filled = useSharedValue(goal);
+  useEffect(() => {
+    filled.value = withTiming(goal, run(still ? 0 : w.time.fill));
+    return () => cancelAnimation(filled);
+  }, [filled, goal, still]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateX: (filled.value - 1) * (width + 1) }] }));
   return (
-    <View style={[s.picture, { width: size, height: size, borderRadius: size / 2, backgroundColor: laneFor(move).bed }]}>
-      <PlannedGrip move={move}>
-        <View style={{ marginBottom: lying(move) ? size * 0.2 : size * 0.02 }}><KeyPose movement={move.movement} size={size * 0.92} /></View>
-      </PlannedGrip>
+    <View style={[s.step, { width, backgroundColor: state === 'now' ? p.theme.muted : p.theme.line }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, s.filled, { backgroundColor: fill }, motion]} />
     </View>
   );
 }
 
-/** An exercise on the lane: hollow until it starts, solid while it is on, and ticked when all its sets are done. */
-function Mark({ x, y, size, state, fill, deep }: { x: number; y: number; size: number; state: 'done' | 'now' | 'later'; fill: string; deep: string }) {
+/** One exercise: an open ring until it starts, a dot in the ring while it is on, and a tick when its sets are done. */
+function Mark({ size, state, fill }: { size: number; state: 'done' | 'now' | 'later'; fill: string }) {
   const still = useStill();
   const goal = state === 'done' ? 1 : 0;
   const tick = useSharedValue(goal);
   useEffect(() => {
-    // The tick waits for the lane to run through it.
-    tick.value = still ? goal : withDelay(goal ? 380 : 0, withTiming(goal, run(240)));
+    // The tick waits for the line before it to fill.
+    tick.value = still ? goal : withDelay(goal ? w.time.fill * 0.7 : 0, withTiming(goal, run(320)));
     return () => cancelAnimation(tick);
   }, [goal, still, tick]);
-  const motion = useAnimatedStyle(() => ({ opacity: tick.value }));
+  const motion = useAnimatedStyle(() => ({ opacity: tick.value, transform: [{ scale: 0.7 + 0.3 * tick.value }] }));
+  const round = { width: size, height: size, borderRadius: size / 2 };
   return (
-    <View style={[s.mark, { left: x - size / 2, top: y - size / 2, width: size, height: size, borderRadius: size / 2, borderColor: deep, backgroundColor: state === 'later' ? p.theme.paper : fill }]}>
-      <Animated.View style={motion}><Icon name="check" size={Math.round(size * 0.6)} color={p.theme.ink} /></Animated.View>
+    <View style={[s.mark, round, { borderColor: state === 'later' ? p.theme.line : fill }]}>
+      {state === 'now' && <View style={[s.dot, { width: size * 0.4, height: size * 0.4, backgroundColor: fill }]} />}
+      <Animated.View style={[s.tick, round, { backgroundColor: fill }, motion]}><Icon name="check" size={Math.round(size * 0.7)} color={p.theme.onAction} /></Animated.View>
     </View>
   );
 }
 
 /**
- * The whole workout as one smooth lane that fills: a large mark for each exercise and a small step for each of its
- * sets. It stays in place while the parts of the workout change below it, so a logged set is seen to move it on.
+ * The whole workout on one line: a mark for each exercise and a short step for each of its sets. It stays in place while
+ * the parts of the workout change below it, so a logged set is seen to move it on.
  */
 export function Track({ plan, done, width, short }: { plan: PacePlan; done: number; width: number; short: boolean }) {
-  const high = short ? t.low : t.high;
-  const y = high / 2;
-  const room = width - t.edge * 2;
   const { moves, total } = plan;
-  // Long workouts share the same width with slightly smaller marks.
-  const size = (room - moves.length * t.mark) / Math.max(1, total) < t.dot * 1.5 ? t.tightMark : t.mark;
-  const step = Math.max(3, (room - moves.length * size) / Math.max(1, total + 0.5));
-  const dot = Math.max(t.least, Math.min(t.dot, step * 0.66));
-  let x: number = t.edge; let slot = 0;
-  const stretch = moves.map(move => {
-    const from = x + size / 2;
-    const first = slot; const left = x + size;
-    const dots = move.targets.map((_, i) => ({ x: left + step * (i + 0.5), at: first + i }));
-    x = left + step * move.targets.length; slot += move.targets.length;
-    const count = Math.max(0, Math.min(move.targets.length, done - first));
-    const state: 'done' | 'now' | 'later' = count >= move.targets.length ? 'done' : done >= first ? 'now' : 'later';
-    return { move, from, dots, count, state, lane: laneFor(move) };
-  });
-  const end = width - t.edge;
+  const room = width - t.edge * 2;
+  const each = (mark: number, gap: number) => (room - moves.length * mark - gap * (total + moves.length - 1)) / Math.max(1, total);
+  // Long workouts share the same width with smaller marks.
+  const tight = each(t.mark, t.gap) < t.least;
+  const [mark, gap] = tight ? [t.tightMark, t.tightGap] : [t.mark, t.gap];
+  const step = Math.max(2, each(mark, gap));
+  let slot = 0;
   return (
     <View accessible accessibilityRole="progressbar" accessibilityLabel="Sets done" accessibilityValue={{ min: 0, now: done, max: total }}
-      aria-valuemin={0} aria-valuenow={done} aria-valuemax={total} style={{ width, height: high }} testID="workout-track">
-      <Svg width={width} height={high} style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Path d={`M${t.edge + size / 2} ${y}H${end - t.lane / 2}`} stroke={p.theme.line} strokeWidth={t.lane} strokeLinecap="round" />
-        {stretch.map(({ move, from, dots, count, state, lane }, i) => {
-          // Each stretch runs to the next exercise, and the last one to the end of the lane. The end that is still moving is round.
-          const next = stretch[i + 1];
-          const to = next?.from ?? end - t.lane / 2;
-          const share = count === 0 ? 0 : state === 'done' ? 1 : (dots[count - 1].x + dot * 0.4 - from) / (to - from);
-          return <Lane key={move.id} d={`M${from} ${y}H${to}`} length={to - from} width={t.lane} cap={next && state === 'done' ? 'butt' : 'round'} color={lane.fill} share={share} duration={560} />;
-        })}
-        {stretch.flatMap(({ move, dots, lane }) => dots.map(one => (
-          <Circle key={`${move.id}-${one.at}`} cx={one.x} cy={y} r={(dot - t.line) / 2} strokeWidth={t.line}
-            stroke={lane.deep} fill={one.at < done ? lane.deep : one.at === done ? lane.fill : p.theme.paper} />
-        )))}
-      </Svg>
-      {stretch.map(({ move, from, state, lane }) => <Mark key={move.id} x={from} y={y} size={size} state={state} fill={lane.fill} deep={lane.deep} />)}
+      aria-valuemin={0} aria-valuenow={done} aria-valuemax={total} style={[s.track, { height: short ? t.low : t.high, gap }]} testID="workout-track">
+      {moves.flatMap(move => {
+        const first = slot; slot += move.targets.length;
+        const { fill } = laneFor(move, p.color);
+        return [
+          <Mark key={move.id} size={mark} fill={fill} state={done >= slot ? 'done' : done >= first ? 'now' : 'later'} />,
+          ...move.targets.map((_, i) => <Step key={`${move.id}-${i}`} width={step} fill={fill} state={first + i < done ? 'done' : first + i === done ? 'now' : 'later'} />),
+        ];
+      })}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  picture: { flexShrink: 0, alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' },
-  mark: { position: 'absolute', alignItems: 'center', justifyContent: 'center', borderWidth: t.line },
+  track: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: t.edge },
+  step: { height: t.line, borderRadius: t.line, overflow: 'hidden' },
+  filled: { borderRadius: t.line },
+  mark: { alignItems: 'center', justifyContent: 'center', borderWidth: t.ring },
+  dot: { borderRadius: p.radius.pill },
+  tick: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
 });

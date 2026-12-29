@@ -6,7 +6,7 @@ import { createBody, type AnatomyHeader, type Body } from '../../features/shared
 import { sampleTrack, STRIDE } from '../../features/shared/figure3d/track';
 import { readFigure, type Figure, type FigureHeader } from './figure';
 import { createMovement, type MoveId, type Movement } from './moves';
-import { outfitFor } from './outfit';
+import { outfitFor, personFor } from './outfit';
 import { AthleteRenderer } from './renderer';
 import type { StageProps } from './stage';
 
@@ -17,7 +17,7 @@ type Ready = Movement & { middle: number; wide: number };
 const HELD = 0.6;
 const TURN_PER_PIXEL = 0.0125, PITCH = 0.12, ARRIVE = 0.55, DEG = Math.PI / 180;
 /** The side of the athlete each movement shows first, in degrees: -90 is the flat figure's own side view. */
-const FACING: Partial<Record<MoveId, number>> = { wallpush: -104, press: -72, bridge: -72, deadbug: -74, push: -72, calf: -112, breathe: -34, cheer: -18 };
+const FACING: Partial<Record<MoveId, number>> = { wallpush: -104, press: -72, bridge: -72, deadbug: -74, push: -72, calf: -112, breathe: -34, cheer: -18, overhead: -34, split: -72, plank: -72, curl: -48 };
 const facing = (id: MoveId) => (FACING[id] ?? -60) * DEG;
 
 export class AthleteEngine {
@@ -86,7 +86,7 @@ export class AthleteEngine {
     const o = h.options, H = this.canvas.clientHeight, W = this.canvas.clientWidth; if (W < 2 || H < 2) return;
     if (this.row.length !== m.track.row) this.row = new Float32Array(m.track.row);
     sampleTrack(m.track, this.t, this.row);
-    this.renderer.render(this.row, m, outfitFor(o.edition), { yaw: this.yaw - this.arrive, pitch: PITCH, floor: H - o.lift, metre: Math.min(o.metre, W * 0.97 / m.wide), middle: m.middle });
+    this.renderer.render(this.row, o.empty && m.track.bells ? { ...m, track: { ...m.track, bells: 0 } } : m, outfitFor(o.person ?? personFor(o.move)), { yaw: this.yaw - this.arrive, pitch: PITCH, floor: H - o.lift, metre: Math.min(o.metre * (o.move === 'overhead' ? 0.82 : 1), W * 0.97 / m.wide), middle: m.middle });
   }
 
   /** One finger turns the figure sideways; up and down still scrolls the page. */

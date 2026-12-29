@@ -3,12 +3,14 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import type { Session } from '../../contract';
 import { usePace, type Stage } from '../app';
-import { Button, Page, Head, p, Round, Txt } from '../kit';
+import { p } from '../deep';
+import { Button, Page, Head, Round, Txt } from '../kit';
 import { clock } from '../model';
-import { Counter, Tap } from '../motion';
+import { Tap, useBreath } from '../motion';
+import { Clock } from './Clock';
 import { TypeNumber, type Field } from './Numbers';
 import { NotWorking, Paused, Unwell, type Help } from './Paused';
-import { Rest } from './Rest';
+import { Rest, Swell } from './Rest';
 import { LoggedSets, Review } from './Review';
 import { CueSheet, SetScreen } from './SetScreen';
 import { Track } from './Track';
@@ -27,7 +29,7 @@ function Timer({ live }: { live: Live }) {
     return () => clearInterval(timer);
   }, [elapsed, running]);
   const time = clock(seconds);
-  const figures = <Counter value={time} size={p.type.lead[0]} label={`${time} in this workout`} color={running ? p.theme.ink : p.theme.muted} />;
+  const figures = <Clock time={time} size={p.type.lead[0]} label={`${time} in this workout`} color={running ? p.theme.ink : p.theme.muted} />;
   if (!running) return <View style={s.timer}>{figures}</View>;
   return (
     <Tap onPress={pause} label="Pause workout" hint={`${time} so far`} testID="workout-pause" style={[s.timer, s.running]}>
@@ -42,6 +44,8 @@ function Open({ session }: { session: Session }) {
   const [view, setView] = useState({ width: Math.min(window.width, 440), height: window.height });
   const short = view.height < 720;
   const { stage } = live;
+  // One slow breath for the light, the words and the person between sets.
+  const breath = useBreath(stage === 'rest');
   // Sheets open over the whole workout, and close with the part they belong to.
   const [opened, setOpened] = useState<{ panel: Panel; on: Stage } | null>(null);
   const panel = opened?.on === stage ? opened.panel : null;
@@ -51,6 +55,7 @@ function Open({ session }: { session: Session }) {
     <View testID="workout" style={s.page} onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width && layout.height && (layout.width !== view.width || layout.height !== view.height)) setView({ width: layout.width, height: layout.height });
     }}>
+      <Swell on={stage === 'rest'} breath={breath} />
       <View style={s.bar}>
         <View style={s.side}><Round icon="chevron-left" label={stage === 'review' && live.next ? 'Back' : 'Leave for now'} hint={stage === 'review' && live.next ? undefined : 'Your workout stays open'} onPress={stage === 'review' ? live.cancelReview : live.leave} /></View>
         <Timer live={live} />
@@ -60,9 +65,9 @@ function Open({ session }: { session: Session }) {
       </View>
       <Track plan={live.plan} done={live.entries.length} width={view.width} short={short} />
       {stage === 'set' && <SetScreen key={live.changing ? `again-${live.changing.at}` : `set-${live.entries.length}`} live={live} view={view} short={short} open={open} />}
-      {stage === 'rest' && <Rest key={live.entries.length} live={live} view={view} short={short} />}
-      {stage === 'paused' && <Paused live={live} view={view} short={short} open={open} />}
-      {stage === 'review' && <Review live={live} view={view} short={short} pick={() => open('sets')} />}
+      {stage === 'rest' && <Rest key={live.entries.length} live={live} view={view} short={short} breath={breath} />}
+      {stage === 'paused' && <Paused live={live} short={short} open={open} />}
+      {stage === 'review' && <Review live={live} short={short} pick={() => open('sets')} />}
       {(panel === 'reps' || panel === 'kg') && live.value && (
         <TypeNumber field={panel} value={live.value} unit={live.unit} setUnit={live.setUnit} done={live.update} close={close} />
       )}
@@ -90,7 +95,7 @@ export function Workout() {
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, backgroundColor: p.theme.paper },
+  page: { flex: 1, minHeight: 0 },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: p.space.ml, paddingTop: p.space.s },
   side: { minWidth: p.space.huge * 2 },
   end: { alignItems: 'flex-end' },

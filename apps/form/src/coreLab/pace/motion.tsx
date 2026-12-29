@@ -14,17 +14,17 @@ import { haptic, type HapticIntent } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { webChoice } from '../../features/shared/webChoice';
 import { p } from './pace.tokens';
+import { useSkin } from './skin';
 import { previewText, useTextScale } from './textSize';
 
 /*
- * How Pace moves. Everything belongs to a lap: lanes draw themselves from their start line, marks hop
- * like footfalls, blocks stride in from the side and settle, and numbers turn over like a lap counter.
- * Nothing starts invisible, so content is readable and pressable from its first frame. With Reduce
- * Motion every piece is simply in its final place.
+ * How Pace moves: calm and steady. Bars and lines draw from their start, blocks slide a short way and settle without a
+ * bounce, and numbers roll over. Nothing starts invisible, so content is readable and pressable from its first frame.
+ * With Reduce Motion every piece is simply in its final place.
  */
 
 /** One light settle shared by every stride and hop. */
-export const stride = { stiffness: 210, damping: 23, mass: 0.9, reduceMotion: ReduceMotion.Never } as const;
+export const stride = { stiffness: 170, damping: 26, mass: 1, reduceMotion: ReduceMotion.Never } as const;
 /** A calmer settle for large surfaces such as sheets. */
 export const settle = { stiffness: 240, damping: 27, mass: 1, reduceMotion: ReduceMotion.Never } as const;
 export const run = (duration: number, easing = Easing.out(Easing.cubic)) =>
@@ -102,6 +102,15 @@ export function Stride({ children, index = 0, from = 'left', far = 26, play = tr
     return { transform: [{ translateX: x }, { translateY: from === 'below' ? far * away.value : 0 }] };
   });
   return <View ref={ref} collapsable={false} style={style} testID={testID}><Animated.View style={motion}>{children}</Animated.View></View>;
+}
+
+/** A bar that grows up from its foot when it is reached. */
+export function Rise({ height, index = 0, play = true, style }: { height: number; index?: number; play?: boolean; style?: StyleProp<ViewStyle> }) {
+  const still = useStill();
+  const up = useSharedValue(still ? height : 0);
+  useEffect(() => { if (still) up.value = height; else if (play) up.value = withDelay(index * 60, withTiming(height, run(700))); }, [height, index, play, still, up]);
+  const grow = useAnimatedStyle(() => ({ height: up.value }));
+  return <Animated.View style={[style, grow]} />;
 }
 
 /** Hops once every time `beat` changes, like a foot leaving the ground. It never plays on mount. */
@@ -198,17 +207,18 @@ function Cell({ mark, style, high, wide, index, fresh, limit }: {
  * A number that turns over like a lap counter: only the figures that changed roll. Figures sit in equal
  * cells that widen for a wider typeface, so a running clock never jitters. Screen readers get `label`, or the plain text.
  */
-export function Counter({ value, size, color = p.theme.ink, label, fresh = false, align = 'left', maxScale = 1.4, testID }: {
+export function Counter({ value, size, color, label, fresh = false, align = 'left', maxScale = 1.4, testID }: {
   value: string; size: number; color?: string; label?: string;
   /** Roll into place on mount. */
   fresh?: boolean; align?: 'left' | 'center' | 'right'; maxScale?: number; testID?: string;
 }) {
+  const { theme } = useSkin();
   const scale = Math.min(maxScale, Math.max(1, useTextScale()));
   const high = Math.ceil(size * scale * 1.22);
   // On a phone the system scales the drawn text itself, up to the same limit as the cells.
   const drawn = size * (previewText > 1 ? scale : 1);
   const style = {
-    fontFamily: p.font.figure, fontSize: drawn, lineHeight: Math.ceil(drawn * 1.22), color, textAlign: 'center' as const, fontVariant: ['tabular-nums' as const],
+    fontFamily: p.font.figure, fontSize: drawn, lineHeight: Math.ceil(drawn * 1.22), color: color ?? theme.ink, letterSpacing: -drawn * 0.02, textAlign: 'center' as const,
   };
   return (
     <View accessible accessibilityLabel={label ?? value} testID={testID}
@@ -216,7 +226,7 @@ export function Counter({ value, size, color = p.theme.ink, label, fresh = false
       {[...value].map((mark, i) => (
         // Count places from the right, so 9 becoming 10 rolls the units and adds a ten.
         <Cell key={value.length - i} mark={mark} limit={maxScale} index={i} fresh={fresh} high={high} style={style}
-          wide={/\d/.test(mark) ? Math.ceil(size * scale * 0.64) : undefined} />
+          wide={/\d/.test(mark) ? Math.ceil(size * scale * 0.6) : undefined} />
       ))}
     </View>
   );

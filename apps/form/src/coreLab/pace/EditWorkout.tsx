@@ -2,14 +2,22 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View, type ScrollView } from 'react-native';
 import { haptic } from '../../features/shared/motion';
 import { usePace } from './app';
+import { e } from './edit.tokens';
+import { EditRow, Mover } from './editMove';
 import { Button, p, Round, Sheet, Txt, useLarge } from './kit';
-import { edit, plural, type PacePlan, type Target } from './model';
+import { edit, plural, type PaceMove, type PacePlan, type Target } from './model';
 import { Counter, LapScroll, useStill } from './motion';
-import { EditLane, Mover } from './editMove';
-import { g } from './plan.tokens';
+import { dropSet, putBack, restore, setTargets } from './planChange';
+import { Changed } from './planMove';
 import { SwapSheet } from './Swap';
 
 const adding = 'add';
+/** Everything taken out or traded since the page opened, so each can be undone where it happened. */
+type Changes = {
+  gone: { move: PaceMove; at: number }[]; swapped: Record<string, PaceMove>;
+  /** The last change to the sets of one exercise. */ sets?: { id: string; text: string; before: Target[]; chosen: number };
+};
+const nothing: Changes = { gone: [], swapped: {} };
 
 /** Changes this workout and nothing else. Everything happens on a copy until "Save changes". */
 export function EditWorkout() {
@@ -23,42 +31,69 @@ export function EditWorkout() {
   const [chosen, setChosen] = useState(0);
   const [choosing, setChoosing] = useState('');
   const [leaving, setLeaving] = useState(false);
-  const [note, setNote] = useState<{ text: string; back?: PacePlan }>();
+  const [changes, setChanges] = useState<Changes>(nothing);
   const [jump, setJump] = useState<{ beat: number; by: Record<string, number> }>({ beat: 0, by: {} });
   const heights = useRef(new Map<string, number>());
   const scroll = useRef<ScrollView>(null);
   const dirty = JSON.stringify(draft.moves) !== JSON.stringify(original.moves);
   const unit = profile.unit;
+  const has = (id: string) => draft.moves.some(move => move.id === id);
 
-  const apply = (next: PacePlan, say?: { text: string; back?: PacePlan }) => { setDraft(next); setNote(say); };
   const show = (id: string) => { setOpen(id); setChosen(0); };
+  /** Any other change to the same sets makes the last offer to undo them out of date. */
+  const settled = () => setChanges(old => old.sets ? { ...old, sets: undefined } : old);
   const shift = (id: string, by: -1 | 1) => {
     const from = draft.moves.findIndex(move => move.id === id);
     const other = draft.moves[from + by];
     if (!other) return;
     // Both rows start where they were and glide to their new places.
     const mine = heights.current.get(id) ?? 0; const theirs = heights.current.get(other.id) ?? 0;
-    setJump(old => ({ beat: old.beat + 1, by: { [id]: -by * (theirs + g.lane.gap), [other.id]: by * (mine + g.lane.gap) } }));
-    apply(edit.move(draft, id, by));
+    setJump(old => ({ beat: old.beat + 1, by: { [id]: -by * (theirs + e.row.gap), [other.id]: by * (mine + e.row.gap) } }));
+    setDraft(edit.move(draft, id, by));
     haptic('selection');
   };
-  const everySet = (id: string, target: Target) => apply(draft.moves.find(move => move.id === id)!.targets.reduce((plan, _set, i) => edit.set(plan, id, i, target), draft));
   const pick = (next: string) => {
+    const was = draft.moves.find(move => move.id === choosing);
     if (choosing === adding) {
-      apply(edit.add(draft, next, unit));
+      setDraft(edit.add(draft, next, unit));
       // The new exercise is at the end.
-      setTimeout(() => scroll.current?.scrollToEnd({ animated: !still }), 320);
-    } else apply(edit.swap(draft, choosing, next, unit));
+      setTimeout(() => scroll.current?.scrollToEnd({ animated: !still }), 340);
+    } else setDraft(edit.swap(draft, choosing, next, unit));
+    setChanges(old => {
+      const { [choosing]: first, ...swapped } = old.swapped;
+      // An exercise that is back in the workout by another way has nothing left to undo.
+      return { gone: old.gone.filter(item => item.move.id !== next), swapped: was ? { ...swapped, [next]: first ?? was } : swapped };
+    });
     show(next);
     setChoosing('');
   };
   const remove = (id: string) => {
     const at = draft.moves.findIndex(move => move.id === id);
-    apply(edit.remove(draft, id), { text: `${draft.moves[at].name} removed`, back: draft });
+    const move = draft.moves[at];
+    setDraft(edit.remove(draft, id));
+    setChanges(old => ({ ...old, sets: undefined, gone: [...old.gone.filter(item => item.move.id !== id), { move, at }] }));
     setOpen('');
+  };
+  const back = (item: Changes['gone'][number]) => {
+    setDraft(restore(draft, item.move, Math.min(item.at, draft.moves.length)));
+    setChanges(old => ({ ...old, gone: old.gone.filter(other => other !== item) }));
   };
   const save = () => { if (dirty) { app.setPlan(draft); haptic('success'); } app.back(); };
   const leave = () => { if (dirty) setLeaving(true); else app.back(); };
+  const undoSwap = (id: string) => {
+    const old = changes.swapped[id];
+    setDraft(putBack(draft, id, old));
+    setChanges(({ swapped: { [id]: _gone, ...swapped }, ...rest }) => ({ ...rest, swapped }));
+    if (open === id) show(old.id);
+  };
+  const sets = (move: PaceMove, next: PacePlan, text: string, to: number) => {
+    setDraft(next);
+    setChanges(old => ({ ...old, sets: { id: move.id, text, before: move.targets, chosen } }));
+    setChosen(to);
+  };
+  const inset = e.row.thumb + p.space.m;
+  const removed = (at: number) => changes.gone.filter(item => Math.min(item.at, draft.moves.length) === at && !has(item.move.id))
+    .map(item => <Changed key={item.move.id} inset={inset} testID={`edit-gone-${item.move.id}`} text={`${item.move.name} removed`} undo={() => back(item)} />);
 
   return (
     <View style={s.page} testID="edit-workout">
@@ -70,42 +105,46 @@ export function EditWorkout() {
         </View>
       </View>
       <LapScroll scrollRef={scroll} contentContainerStyle={s.content}>
-        <Txt role="detail" color={p.theme.muted}>
-          {active ? 'You have a workout open, so these changes are for the next one.' : 'Tap an exercise to change it.'}
-        </Txt>
-        <View style={s.lanes}>
-          {draft.moves.map((move, i) => (
-            <View key={move.id} onLayout={event => { heights.current.set(move.id, event.nativeEvent.layout.height); }}>
-              <Mover beat={jump.beat} by={jump.by[move.id] ?? 0}>
-                <EditLane move={move} index={i} last={i === draft.moves.length - 1} only={draft.moves.length === 1} unit={unit}
-                  open={open === move.id} toggle={() => { if (open === move.id) setOpen(''); else show(move.id); }}
-                  chosen={chosen} choose={setChosen}
-                  change={change => apply(edit.set(draft, move.id, Math.min(chosen, move.targets.length - 1), change))}
-                  everySet={() => everySet(move.id, move.targets[Math.min(chosen, move.targets.length - 1)])}
-                  addSet={() => { apply(edit.addSet(draft, move.id)); setChosen(move.targets.length); }}
-                  dropSet={() => { apply(edit.removeSet(draft, move.id)); setChosen(old => Math.min(old, move.targets.length - 2)); }}
-                  shift={by => shift(move.id, by)} swap={() => setChoosing(move.id)} remove={() => remove(move.id)} />
-              </Mover>
-            </View>
-          ))}
+        {active && <Txt role="detail" color={p.theme.muted}>You have a workout open, so these changes are for the next one.</Txt>}
+        <View style={s.rows}>
+          {draft.moves.map((move, i) => {
+            const at = Math.min(chosen, move.targets.length - 1);
+            const was = changes.swapped[move.id];
+            const mine = changes.sets?.id === move.id ? changes.sets : undefined;
+            return (
+              <View key={move.id}>
+                {removed(i)}
+                <View onLayout={event => { heights.current.set(move.id, event.nativeEvent.layout.height); }}>
+                  <Mover beat={jump.beat} by={jump.by[move.id] ?? 0}>
+                    <EditRow move={move} index={i} last={i === draft.moves.length - 1} only={draft.moves.length === 1} unit={unit}
+                      open={open === move.id} toggle={() => { if (open === move.id) setOpen(''); else show(move.id); }}
+                      chosen={chosen} choose={setChosen}
+                      change={change => { setDraft(edit.set(draft, move.id, at, change)); settled(); }}
+                      everySet={() => sets(move, setTargets(draft, move.id, move.targets.map(() => move.targets[at])), `Every set is now like set ${at + 1}`, at)}
+                      addSet={() => sets(move, edit.addSet(draft, move.id), `Set ${move.targets.length + 1} added`, move.targets.length)}
+                      dropSet={() => sets(move, dropSet(draft, move.id, at), `Set ${at + 1} removed`, Math.max(0, Math.min(at, move.targets.length - 2)))}
+                      shift={by => shift(move.id, by)} swap={() => setChoosing(move.id)} remove={() => remove(move.id)}
+                      note={was && !has(was.id) ? <Changed inset={inset} testID="edit-swapped" text={`Instead of ${was.name.toLowerCase()}`} undo={() => undoSwap(move.id)} /> : undefined}
+                      setNote={mine && <Changed inset={p.space.xs} testID="edit-sets-changed" text={mine.text} undo={() => {
+                        setDraft(setTargets(draft, move.id, mine.before));
+                        setChosen(mine.chosen);
+                        settled();
+                      }} />} />
+                  </Mover>
+                </View>
+              </View>
+            );
+          })}
+          {removed(draft.moves.length)}
         </View>
         {draft.moves.length < 6
           ? <Button kind="soft" compact icon="plus" label="Add an exercise" onPress={() => setChoosing(adding)} testID="edit-add" />
           : <Txt role="detail" color={p.theme.muted} center>Six exercises is the most for one workout.</Txt>}
       </LapScroll>
       <View style={s.foot}>
-        {note && (
-          <View style={s.note}>
-            <Txt live style={s.fill}>{note.text}</Txt>
-            {note.back && <Button kind="plain" compact label="Put it back" onPress={() => { if (note.back) apply(note.back); }} />}
-          </View>
-        )}
-        <View style={s.actions}>
-          {/* In larger text the note above already offers the last step back, so the exercises keep more room. */}
-          {dirty && !(large && note?.back) && <Button kind="plain" compact label="Undo my changes" testID="edit-undo" style={s.undo}
-            onPress={() => { apply(original); show(original.moves[0]?.id ?? ''); }} />}
-          <Button testID="edit-save" kind={dirty ? 'primary' : 'soft'} label={dirty ? 'Save changes' : 'Done'} onPress={save} style={s.save} />
-        </View>
+        {dirty && <Button kind="plain" compact label="Undo all" testID="edit-undo" style={s.undo}
+          onPress={() => { setDraft(original); setChanges(nothing); show(original.moves[0]?.id ?? ''); }} />}
+        <Button testID="edit-save" kind={dirty ? 'primary' : 'soft'} label={dirty ? 'Save changes' : 'Done'} onPress={save} style={s.save} />
       </View>
       {!!choosing && <SwapSheet plan={draft} id={choosing === adding ? undefined : choosing} profile={profile} pick={pick} onClose={() => setChoosing('')} />}
       {leaving && (
@@ -123,28 +162,24 @@ export function EditWorkout() {
 
 /** How long the workout is now. The figures turn over as it changes. */
 function Length({ minutes, sets }: { minutes: number; sets: number }) {
-  const role = useLarge() ? 'strong' : 'lead';
-  const size = p.type[role][0];
+  const size = p.type.body[0];
   return (
     <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`About ${minutes} minutes, ${plural(sets, 'set')}`} style={s.length}>
-      <View style={s.figure}><Counter value={String(minutes)} size={size} maxScale={3} /><Txt role={role} style={s.figures}>min,</Txt></View>
-      <View style={s.figure}><Counter value={String(sets)} size={size} maxScale={3} /><Txt role={role} style={s.figures}>{sets === 1 ? 'set' : 'sets'}</Txt></View>
+      <View style={s.figure}><Counter value={String(minutes)} size={size} maxScale={3} color={p.theme.muted} /><Txt color={p.theme.muted}>min ·</Txt></View>
+      <View style={s.figure}><Counter value={String(sets)} size={size} maxScale={3} color={p.theme.muted} /><Txt color={p.theme.muted}>{sets === 1 ? 'set' : 'sets'}</Txt></View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, backgroundColor: p.theme.paper },
+  page: { flex: 1, minHeight: 0 },
   fill: { flex: 1 },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: p.space.m, paddingHorizontal: p.space.l, paddingVertical: p.space.s },
+  head: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingHorizontal: p.space.l, paddingVertical: p.space.s },
   length: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs },
-  figures: { fontFamily: p.font.figure },
   figure: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
-  content: { paddingHorizontal: p.space.l, paddingBottom: p.space.xl, gap: p.space.ml },
-  lanes: { gap: g.lane.gap },
-  foot: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m, gap: p.space.xs },
-  note: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.s },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
-  undo: { paddingHorizontal: p.space.xs, flexGrow: 1 },
-  save: { flexGrow: 2, paddingHorizontal: p.space.m },
+  content: { paddingHorizontal: p.space.l + p.space.s, paddingTop: p.space.s, paddingBottom: p.space.xl, gap: p.space.l },
+  rows: { gap: e.row.gap },
+  foot: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s, paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },
+  undo: { flexGrow: 1 },
+  save: { flexGrow: 3, paddingHorizontal: p.space.m },
 });

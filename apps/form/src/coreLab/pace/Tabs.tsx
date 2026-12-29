@@ -12,7 +12,7 @@ const tabs: [Tab, IconName, string][] = [
   ['coach', 'message-circle', 'Coach'], ['progress', 'chart-no-axes-combined', 'Progress'],
 ];
 
-/** The tab bar. A short lane slides under the tab in use, along the same track for all five. */
+/** The tab bar. A short line slides to the tab in use. */
 export function Tabs({ current, select }: { current: Tab; select(tab: Tab): void }) {
   const still = useStill();
   const [width, setWidth] = useState(0);
@@ -42,7 +42,7 @@ export function Tabs({ current, select }: { current: Tab; select(tab: Tab): void
 }
 
 const s = StyleSheet.create({
-  bar: { flexDirection: 'row', backgroundColor: p.theme.card, paddingHorizontal: p.space.s, paddingTop: p.space.s, paddingBottom: p.space.xs, borderTopLeftRadius: p.radius.l, borderTopRightRadius: p.radius.l },
+  bar: { flexDirection: 'row', backgroundColor: p.theme.soft, borderTopWidth: p.size.hair, borderColor: p.theme.line, paddingHorizontal: p.space.s, paddingTop: p.space.s, paddingBottom: p.space.xs },
   tab: { flex: 1, minHeight: p.size.button - p.space.xs, alignItems: 'center', justifyContent: 'center', gap: p.space.xxs },
   label: { fontFamily: p.theme.body, color: p.theme.muted, textAlign: 'center', marginHorizontal: -p.space.s },
   on: { fontFamily: p.theme.bold, color: p.theme.action },

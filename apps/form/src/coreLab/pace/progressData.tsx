@@ -108,7 +108,7 @@ export function comparison(span: Span, columns: readonly Column[], earlier: numb
   const total = columns.reduce((sum, column) => sum + column.amount, 0);
   if (span === 'lifetime') {
     const best = columns.reduce((top, column) => column.amount > top.amount ? column : top, columns[0]);
-    if (!best?.amount) return 'It all adds up from here.';
+    if (!best?.amount) return 'It adds up from here.';
     const month = monthName(best.from, now);
     return best.current && columns.length > 1 ? `${month} is your biggest month so far.` : `Your biggest month was ${month}, with ${spelled(best.amount, reps, unit)}.`;
   }
@@ -119,42 +119,51 @@ export function comparison(span: Span, columns: readonly Column[], earlier: numb
   return total === earlier ? `The same as ${then}. Nice and steady.` : `A lighter ${span} so far, and that’s fine.`;
 }
 
-/** Weeks with a workout, month by month (a week belongs to the month that has most of it), and how long the run of them is. A week still under way doesn't end the run. */
-export function steadyWeeks(history: readonly PaceSession[], now: number, most: number) {
-  const starts = history.filter(item => !item.snack).map(item => weekStart(item.savedAt));
-  const did = new Set(starts);
-  const step = (ago: number) => dayStart(weekStart(now), -7 * ago);
-  const from = did.has(step(0)) ? 0 : 1;
-  let row = 0;
-  while (did.has(step(from + row))) row++;
-  const first = starts.length ? Math.min(...starts) : weekStart(now);
-  const months: { name: string; label: string; weeks: { from: number; done: boolean }[] }[] = [];
-  for (let week = first; week <= now; week = dayStart(week, 7)) {
-    const middle = dayStart(week, 3);
-    const name = new Date(middle).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    if (months[months.length - 1]?.name !== name) months.push({ name, label: new Date(middle).toLocaleDateString('en-US', { month: 'short' }), weeks: [] });
-    months[months.length - 1].weeks.push({ from: week, done: did.has(week) });
-  }
-  const shown = months.slice(-most);
-  const weeks = shown.flatMap(month => month.weeks);
-  const began = step(from + Math.max(0, row - 1));
-  const since = Math.min(now, ...history.filter(item => !item.snack && item.savedAt >= began).map(item => item.savedAt));
-  return { row, since, open: from === 1, months: shown, active: weeks.filter(week => week.done).length, of: weeks.length };
+/** The best set of one exercise: the heaviest, then the one with the most reps. The latest wins a tie. */
+const better = (a: PaceSession['entries'][number], b?: PaceSession['entries'][number]) => !b || a.kg > b.kg || (a.kg === b.kg && a.reps > b.reps);
+export type Best = {
+  one: Exercise; entry: PaceSession['entries'][number]; /** The workout it happened in. */ item: PaceSession;
+  /** The best set of the first month, when it was lower. */ first?: { entry: PaceSession['entries'][number]; at: number };
+  /** The best set of each month it was done in, from 0 to 1, oldest first. */ line: number[];
+};
+export function bestsOf(history: readonly PaceSession[], exercises: readonly Exercise[], most: number): Best[] {
+  return [...exercises].sort((a, b) => Number(b.weighted) - Number(a.weighted) || b.sets - a.sets).slice(0, most).flatMap(one => {
+    const months = new Map<string, { entry: PaceSession['entries'][number]; item: PaceSession }>();
+    for (const item of history) for (const entry of item.snack ? [] : item.entries) {
+      if (entry.moveId !== one.id) continue;
+      const month = new Date(item.savedAt).toISOString().slice(0, 7);
+      if (better(entry, months.get(month)?.entry)) months.set(month, { entry, item });
+    }
+    const list = [...months].sort(([a], [b]) => a < b ? -1 : 1).map(([, best]) => best);
+    if (!list.length) return [];
+    const top = list.reduce((best, month) => better(best.entry, month.entry) ? best : month);
+    // Weight counts first and reps move the line a little within it.
+    const size = (entry: PaceSession['entries'][number]) => one.weighted ? entry.kg * (1 + entry.reps / 30) : entry.reps;
+    const sizes = list.map(month => size(month.entry));
+    const [low, high] = [Math.min(...sizes), Math.max(...sizes)];
+    return [{ one, ...top, first: better(top.entry, list[0].entry) ? { entry: list[0].entry, at: list[0].item.savedAt } : undefined,
+      line: sizes.map(value => high === low ? 0.5 : (value - low) / (high - low)) }];
+  });
 }
 
-/** The heaviest set, then the one with the most reps. The latest wins a tie. */
-export function strongestSet(history: readonly PaceSession[]) {
-  let best: { entry: PaceSession['entries'][number]; item: PaceSession } | undefined;
-  for (const item of history) for (const entry of item.snack ? [] : item.entries) {
-    if (!best || entry.kg > best.entry.kg || (entry.kg === best.entry.kg && entry.reps > best.entry.reps)) best = { entry, item };
-  }
-  return best && { ...best, move: best.item.plan.moves.find(move => move.id === best.entry.moveId) };
+/** How many of the last weeks had a workout in them. Weeks before the first one don't count. */
+export function weeksWith(history: readonly PaceSession[], now: number, most: number) {
+  const did = new Set(history.filter(item => !item.snack).map(item => weekStart(item.savedAt)));
+  const first = Math.min(weekStart(now), ...did);
+  const weeks = Array.from({ length: most }, (_, ago) => dayStart(weekStart(now), -7 * ago)).filter(week => week >= first);
+  return { done: weeks.filter(week => did.has(week)).length, of: weeks.length };
 }
 
-/** Running total at the end of each month, for the hill. */
-export function climb(history: readonly PaceSession[], now: number, unit: Unit) {
-  let sum = 0;
-  return columnsOf(history, 'lifetime', now, [], unit, false).map(month => ({ label: month.label, name: month.name, total: sum += month.amount }));
+export type Needle = { from: number; work: number; snack: number };
+/** The time inside one column in finer steps: every day of a week, or about every week of a month. */
+export function needlesOf(history: readonly PaceSession[], column: Column, span: Span): Needle[] {
+  const edges: number[] = [column.from];
+  if (span === 'month') for (let at = dayStart(column.from, 1); at < column.to; at = dayStart(at, 1)) edges.push(at);
+  if (span === 'lifetime') for (const week of [7, 14, 21]) edges.push(dayStart(column.from, week));
+  return edges.map((from, i) => {
+    const inside = history.filter(item => item.savedAt >= from && item.savedAt < (edges[i + 1] ?? column.to));
+    return { from, work: minutesIn(inside.filter(item => !item.snack)), snack: minutesIn(inside.filter(item => item.snack)) };
+  });
 }
 
 export const totals = (history: readonly PaceSession[], unit: Unit) => ({

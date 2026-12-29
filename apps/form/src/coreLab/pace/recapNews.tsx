@@ -11,7 +11,7 @@ export function goodNews(record: PaceSession, history: readonly PaceSession[], p
   const { aim, unit } = profile;
   if (aim && record.savedAt >= aim.from) return insightFor(record, workouts, profile);
   const earlier = workouts.filter(item => item.id !== record.id && item.savedAt < record.savedAt);
-  if (!earlier.length) return 'Your very first one. What a lovely start.';
+  if (!earlier.length) return 'Your first workout is in the book. A good start.';
   // More reps with the same weight than last time, for the exercise that grew the most.
   const grown = record.plan.moves.flatMap(move => {
     const sets = record.entries.filter(entry => entry.moveId === move.id);

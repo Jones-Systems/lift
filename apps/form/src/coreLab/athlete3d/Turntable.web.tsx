@@ -29,7 +29,7 @@ export function Turntable(props: StageProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<AthleteEngine | null>(null);
   const [live, setLive] = useState(false);
   const latest = useRef(props); latest.current = props;
-  const { move, edition, playing, rounds, calm, metre, lift, turnable, facing, label, testID, handle } = props;
+  const { move, person, empty, playing, rounds, calm, metre, lift, turnable, facing, label, testID, handle } = props;
   useEffect(() => {
     let gone = false;
     if (refused()) { latest.current.onLive?.(false); return undefined; }
@@ -43,7 +43,7 @@ export function Turntable(props: StageProps) {
   }, []);
   useEffect(() => {
     if (host.current) engine.current?.update(host.current, { ...latest.current, onDone: () => latest.current.onDone?.(), onTurn: () => latest.current.onTurn?.() });
-  }, [move, edition, playing, rounds, calm, metre, lift, turnable, facing]);
+  }, [move, person, empty, playing, rounds, calm, metre, lift, turnable, facing]);
   useEffect(() => {
     if (!handle) return undefined;
     handle.current = { turn: () => { if (host.current) engine.current?.turn(host.current); } };

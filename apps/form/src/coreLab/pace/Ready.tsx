@@ -1,25 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { usePace } from './app';
-import { Button, Page, Txt, useLarge, useTextScale } from './kit';
+import { Button, Page, Txt, useLarge } from './kit';
 import { minutesOf, plural, type PacePlan } from './model';
 import { p } from './pace.tokens';
-import { r } from './ready.tokens';
-import { ExerciseLane } from './readyLanes';
+import { ExerciseList } from './readyLanes';
 import { Snacks } from './readySnacks';
-import { CalmScene } from './recapCalm';
-
-/** The athlete on a finished lane, or on their way to it, across the whole page. */
-function Scene({ share }: { share: number }) {
-  const { width: screen, height: tall } = useWindowDimensions();
-  const [width, setWidth] = useState(Math.min(screen, 440));
-  const height = Math.min(r.scene.most, Math.max(r.scene.least, tall * r.scene.share)) / Math.min(1.3, useTextScale());
-  return (
-    <View style={s.scene} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
-      <CalmScene width={width} height={height} share={share} />
-    </View>
-  );
-}
+import { SetList } from './recapSets';
 
 /** The Workout tab: today's workout and what is in it. Opening it starts nothing. */
 export function Ready() {
@@ -39,14 +26,14 @@ export function Ready() {
           {!large && again}
         </View>
       )}>
-        <Scene share={share} />
-        <View style={s.happy}>
-          <Txt role="display" center>{unwell ? 'Take it easy today' : share >= 1 ? 'All done for today' : 'You moved today'}</Txt>
-          <Txt center color={p.theme.muted}>
+        <View style={s.words}>
+          <Txt role="hero" header>{unwell ? 'Take it easy today' : share >= 1 ? 'All done for today' : 'You moved today'}</Txt>
+          <Txt color={p.theme.muted}>
             {`${latest.plan.name}, ${plural(latest.entries.length, 'set')} in ${plural(minutesOf(latest.seconds), 'minute')}.${unwell ? '' : ' Enjoy the rest of your day.'}`}
           </Txt>
-          {resumeSaved && !unwell && <Button compact kind="soft" icon="plus" label="Do a little more" onPress={resumeSaved} testID="ready-more" />}
+          {resumeSaved && !unwell && <Button compact kind="soft" icon="plus" label="Do a little more" onPress={resumeSaved} testID="ready-more" style={s.more} />}
         </View>
+        {!unwell && <SetList moves={(latest.plan as PacePlan).moves} entries={latest.entries} unit={profile.unit} />}
         {large && again}
         {!unwell && <Snacks />}
       </Page>
@@ -55,10 +42,9 @@ export function Ready() {
   if (!plan.total) {
     return (
       <Page testID="ready-paused" foot={<Button label="Choose what suits me" onPress={() => go('intake')} testID="ready-intake" />}>
-        <Scene share={0} />
-        <View style={s.happy}>
-          <Txt role="display" center>Taking it easy</Txt>
-          <Txt center color={p.theme.muted}>Your workouts are on pause, and that is fine. Come back whenever it feels right, and tell us what suits you.</Txt>
+        <View style={s.words}>
+          <Txt role="hero" header>Taking it easy</Txt>
+          <Txt color={p.theme.muted}>Your workouts are on pause, and that is fine. Come back whenever it feels right, and tell us what suits you.</Txt>
         </View>
       </Page>
     );
@@ -85,7 +71,7 @@ export function Ready() {
         </Txt>
         {!active && !!moved && <Txt role="detail" color={p.theme.muted}>{`Moved to ${moved}. You can still do it now.`}</Txt>}
       </View>
-      <ExerciseLane started={!!active} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
+      <ExerciseList started={!!active} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
       {!active && large && change}
       {!active && <Snacks />}
     </Page>
@@ -96,7 +82,7 @@ const s = StyleSheet.create({
   pair: { flexDirection: 'row', gap: p.space.s, alignItems: 'center' },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   strong: { fontFamily: p.theme.bold },
-  happy: { alignItems: 'center', gap: p.space.s },
-  scene: { marginHorizontal: -p.space.l },
+  words: { gap: p.space.xs, paddingTop: p.space.m },
+  more: { alignSelf: 'flex-start', marginTop: p.space.s },
   start: { paddingHorizontal: p.space.m },
 });
