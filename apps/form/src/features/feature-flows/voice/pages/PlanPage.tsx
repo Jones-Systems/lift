@@ -85,7 +85,7 @@ export function PlanSeat({ app, go }: PageProps) {
   const { status } = app.workout;
   const open = () => go('workout');
   const full = status === 'active' ? 'Back to workout' : status === 'finished' ? 'See how it went' : 'See today’s workout';
-  const label = status === 'ready' ? 'See workout' : !large ? full : status === 'active' ? 'Continue' : 'How it went';
+  const label = status === 'ready' ? large ? 'See today' : 'Today’s workout' : !large ? full : status === 'active' ? 'Continue' : 'How it went';
   return <MainAction testID="plan-seat" label={label} full={full} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={open} />;
 }
 

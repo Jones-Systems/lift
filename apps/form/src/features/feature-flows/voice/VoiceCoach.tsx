@@ -121,6 +121,15 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const measured = useCallback((height: number) => { sheet.current = height; setSheetHeight(height); }, []);
   const register = useCallback((id: TargetId, node: View | null) => { if (node) nodes.current.set(id, node); else nodes.current.delete(id); }, []);
 
+  /* On a keyboard, Escape does what the cross does. */
+  const { dismiss } = coach;
+  useEffect(() => {
+    if (!isOpen || Platform.OS !== 'web' || typeof window === 'undefined' || !window.addEventListener) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, dismiss]);
+
   /* History opens, and closes, at its top. */
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [history]);
 

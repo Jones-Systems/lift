@@ -45,7 +45,7 @@ const same = (move: MoveId, count: number, reps: number, kg: number | null): Log
 const strength = (at: number, minutes: number, squat: readonly [number, number, number], push: readonly [number, number] | null, hinge: readonly [number, number, number], rows = 0): Entry => ({
   id: `s${at}`, at, minutes, kind: 'strength', title: push ? 'Full-body strength' : 'Legs and back',
   moves: [
-    same('dumbbell-squat', ...squat), ...(push ? [same('push-up', push[0], push[1], null)] : []), same('romanian-deadlift', ...hinge),
+    same('dumbbell-squat', ...squat), ...(push ? [same('push-up', push[0], push[1], null)] : []), same('romanian-deadlift', ...hinge), ...(push ? [] : [same('hip-hinge', 2, 12, null)]),
     ...(rows ? [same('bent-over-row', rows, 10, 20)] : []),
   ],
 });
