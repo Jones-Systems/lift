@@ -11,12 +11,12 @@ import { movesOf, titleOf, useToday } from './state';
 
 /** Pages side by side that follow, and report, which one is on. */
 export function Pages({ at, count, onAt, render, width }: { at: number; count: number; onAt: (i: number) => void; render: (i: number) => React.ReactNode; width: number }) {
-  const { calm } = useEnv(), ref = useRef<ScrollView | null>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null), seen = useRef(-1);
+  const { calm } = useEnv(), ref = useRef<ScrollView | null>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null), seen = useRef(-1), [high, setHigh] = useState(0);
   useEffect(() => { if (seen.current === at) return; const animated = seen.current !== -1 && !calm; seen.current = at; ref.current?.scrollTo({ x: at * width, animated }); }, [at, width, calm]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  return <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={k.fill} contentContainerStyle={{ width: width * count }} onLayout={() => ref.current?.scrollTo({ x: at * width, animated: false })}
+  return <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={k.fill} contentContainerStyle={{ width: width * count, height: high || undefined }} onLayout={(e) => { setHigh(e.nativeEvent.layout.height); ref.current?.scrollTo({ x: at * width, animated: false }); }}
     onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / width); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { if (i !== seen.current && i >= 0 && i < count) { seen.current = i; onAt(i); } }, 140); }}>
-    {Array.from({ length: count }, (_, i) => <View key={i} style={{ width }} aria-hidden={i !== at} pointerEvents={i === at ? 'auto' : 'none'}>{Math.abs(i - at) < 2 ? render(i) : null}</View>)}
+    {Array.from({ length: count }, (_, i) => <View key={i} style={{ width, height: high || undefined }} aria-hidden={i !== at} pointerEvents={i === at ? 'auto' : 'none'}>{Math.abs(i - at) < 2 ? render(i) : null}</View>)}
   </ScrollView>;
 }
 export const usePageWidth = () => Math.min(440, useWindowDimensions().width);
@@ -30,7 +30,7 @@ function Days() {
       <Row style={{ paddingHorizontal: gutter, justifyContent: 'space-between' }}><T strong v="lead">{`${dayName(date)}, ${date} October`}</T><IconBtn testID="lt3-month" tone="clear" icon={month ? 'x' : 'calendar-days'} label={month ? 'Close the month' : 'Open the month'} onPress={() => setMonth(!month)} /></Row>
       {month ? <Enter y={-10} style={{ paddingHorizontal: 12 }}><Month high={46} onPick={(d) => { act({ type: 'select', date: d }); setMonth(false); }} /></Enter> : <WeekRow style={{ paddingHorizontal: 12 }} />}
       {inWeek < 0 ? <DayPage date={date} /> : <Pages at={inWeek} count={7} width={width} onAt={(i) => act({ type: 'select', date: WEEK[i] })} render={(i) => <DayPage date={WEEK[i]} />} />}
-      <View style={{ paddingHorizontal: gutter, paddingVertical: 8, minHeight: 72 }}>{lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : <Btn testID="lt3-snack" tone="quiet" onPress={() => act({ type: 'snack' })}>Take a 4-minute snack</Btn>}</View>
+      <View style={{ paddingHorizontal: gutter, paddingVertical: 8, minHeight: 72 }}>{lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : <Btn testID="lt3-snack" tone="quiet" onPress={() => act({ type: 'snack' })}>4-minute snack</Btn>}</View>
     </Screen>
   );
 }
@@ -43,7 +43,7 @@ function DayPage({ date }: { date: number }) {
       <T v="title" display header>{lead.title}</T><T soft>{lead.line}</T><Note at={['day', 'time', 'length', 'body']} />
       {list ? <><View style={{ gap: 2, paddingVertical: 4 }}>{moves.map((m) => <MoveLine key={m.id} m={m} length={d.length} />)}</View>{lead.kind !== 'open' ? <LengthChips /> : null}</>
         : <Figure move={SNACK[0].id} style={{ flex: 1, minHeight: 190 }} />}
-      <Row gap={4} wrap>{lead.others.map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}{day.date === TODAY && lead.kind === 'workout' ? <Btn testID="lt3-snack" tone="text" onPress={snack}>4-minute snack instead</Btn> : null}</Row>
+      <Row gap={22} wrap>{lead.others.map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}{day.date === TODAY && lead.kind === 'workout' ? <Btn testID="lt3-snack" tone="text" onPress={snack}>4-minute snack instead</Btn> : null}</Row>
     </Scroll>
   );
 }

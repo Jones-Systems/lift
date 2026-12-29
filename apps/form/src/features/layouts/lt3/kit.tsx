@@ -11,9 +11,9 @@ export type Env = { scale: number; calm: boolean; top: number; bottom: number; /
 export const EnvContext = createContext<Env>({ scale: 1, calm: false, top: 20, bottom: 12, short: false });
 export const useEnv = () => useContext(EnvContext);
 
-const SIZE = { hero: [64, 66], title: [34, 38], head: [26, 31], lead: [20, 26], body: [17, 24], small: [16, 21] } as const;
+const SIZE = { giant: [128, 118], hero: [64, 66], title: [34, 38], head: [26, 31], lead: [20, 26], body: [17, 24], small: [16, 21] } as const;
 /** Large text grows less the bigger it already is, so a title never pushes out what it names. */
-const CAP = { hero: 1.15, title: 1.3, head: 1.4, lead: 1.6, body: 2.4, small: 2.4 } as const;
+const CAP = { giant: 1, hero: 1.15, title: 1.3, head: 1.4, lead: 1.6, body: 2.4, small: 2.4 } as const;
 export type TProps = { v?: keyof typeof SIZE; strong?: boolean; display?: boolean; soft?: boolean; color?: string; center?: boolean; header?: boolean; lines?: number; live?: boolean; style?: StyleProp<TextStyle>; children: ReactNode; testID?: string };
 export function T({ v = 'body', strong, display, soft, color, center, header, lines, live, style, children, testID }: TProps) {
   const { scale } = useEnv(), k = Math.min(scale, CAP[v]), [size, line] = SIZE[v];
@@ -57,7 +57,7 @@ export function useEased(to: number, ms = 320): Animated.Value {
 export function Note({ at, keep, style, color }: { at: Place | readonly Place[]; keep?: boolean; style?: StyleProp<ViewStyle>; color?: string }) {
   const { s, act } = useToday(), n = s.note, here = n && (Array.isArray(at) ? at.includes(n.place) : at === n.place);
   if (!here) return keep ? <View style={[k.note, style]} /> : null;
-  return <View style={[k.note, style]} testID="lt3-note"><Icon name="check" size={18} color={c.green} /><T v="small" live color={color} style={k.shrink}>{n.text}</T><Pressable testID="lt3-undo" accessibilityRole="button" accessibilityLabel={`Undo: ${n.text}`} onPress={() => act({ type: 'undo' })} style={k.undo}><T v="small" strong color={c.green} style={k.under}>Undo</T></Pressable></View>;
+  return <View style={[k.note, style]} testID="lt3-note"><View style={{ flexShrink: 0 }}><Icon name="check" size={18} color={c.green} /></View><T v="small" live color={color} style={k.shrink}>{n.text}</T><Pressable testID="lt3-undo" accessibilityRole="button" accessibilityLabel={`Undo: ${n.text}`} onPress={() => act({ type: 'undo' })} style={k.undo}><T v="small" strong color={c.green} style={k.under}>Undo</T></Pressable></View>;
 }
 
 /* ---- days ---- */
@@ -94,9 +94,10 @@ export function Month({ onPick, high = 48, from = 1, style }: { onPick: (date: n
     </View>
   );
 }
-export function LengthChips({ style, grow }: { style?: StyleProp<ViewStyle>; grow?: boolean }) {
+/** `on` a panel the idle lengths are paper, so they never fade into it. `grow` shares the width and shortens the words. */
+export function LengthChips({ style, grow, panel }: { style?: StyleProp<ViewStyle>; grow?: boolean; panel?: boolean }) {
   const { act, day } = useToday();
-  return <Row gap={8} style={style}>{([10, 20, 35] as Length[]).map((n) => <Chip key={n} testID={`lt3-length-${n}`} on={day.length === n} label={`${n} minutes`} onPress={() => act({ type: 'length', length: n })} style={grow && k.fill}>{`${n} min`}</Chip>)}</Row>;
+  return <Row gap={8} style={style}>{([10, 20, 35] as Length[]).map((n) => <Chip key={n} testID={`lt3-length-${n}`} on={day.length === n} label={`${n} minutes`} onPress={() => act({ type: 'length', length: n })} style={[panel && day.length !== n && { backgroundColor: c.paper }, grow && k.fill, grow && { paddingHorizontal: 4 }]}>{`${n} min`}</Chip>)}</Row>;
 }
 
 /* ---- the workout ---- */
@@ -121,10 +122,10 @@ export function LogSteps({ tall, only }: { tall?: boolean; only?: 'reps' | 'kg' 
 }
 export const LogBtn = ({ style }: { style?: StyleProp<ViewStyle> }) => { const w = useWork(); return w ? <Btn testID="lt3-log" onPress={w.main.run} style={style}>{w.main.label}</Btn> : null; };
 /** The sets of one movement, side by side: what was done, what is next. */
-export function SetsAcross({ style, high = 56 }: { style?: StyleProp<ViewStyle>; high?: number }) {
+export function SetsAcross({ style, high = 56, panel }: { style?: StyleProp<ViewStyle>; high?: number; /** On a grey panel the set under way is paper. */ panel?: boolean }) {
   const w = useWork(); if (!w) return null;
   return <View style={[k.sets, style]}>{w.marks.map((l, i) => { const now = !l && !w.done && i + 1 === w.x.set; return (
-    <View key={i} accessible accessibilityLabel={`Set ${i + 1}: ${l ? `${l.reps} reps, ${weight(l.kg)}` : now ? 'now' : 'to come'}`} style={[k.set, { minHeight: high, backgroundColor: l ? c.mint : now ? c.quiet : 'transparent' }, !l && !now && k.setOpen]}>
+    <View key={i} accessible accessibilityLabel={`Set ${i + 1}: ${l ? `${l.reps} reps, ${weight(l.kg)}` : now ? 'now' : 'to come'}`} style={[k.set, { minHeight: high, backgroundColor: l ? c.mint : now ? (panel ? c.paper : c.quiet) : 'transparent' }, !l && !now && k.setOpen, !l && !now && panel && { borderColor: c.quietDown }]}>
       <T v="small" soft={!now} strong={now} center lines={1}>{`Set ${i + 1}`}</T><T v="body" strong center lines={1}>{l ? `${l.reps} × ${l.kg || 'body'}` : now ? 'Now' : '–'}</T>
     </View>); })}</View>;
 }
@@ -152,7 +153,7 @@ export { dayName, gutter, wordOf };
 
 export const k = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, off: { opacity: 0.45 },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: r.full, paddingHorizontal: 22, paddingVertical: 8 }, btnText: { paddingHorizontal: 8, minHeight: 44 },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: r.full, paddingHorizontal: 22, paddingVertical: 8 }, btnText: { paddingHorizontal: 0, minHeight: 44 },
   round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }, chip: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
   note: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
   week: { flexDirection: 'row' }, weekDay: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: r.mid, gap: 2, minHeight: 76 },

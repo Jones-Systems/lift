@@ -19,13 +19,13 @@ export function MoveLine({ m, length, v = 'body' }: { m: PlanMove; length: Lengt
   return <Row gap={10} style={{ justifyContent: 'space-between', minHeight: 34 }}><T v={v} strong style={k.shrink}>{m.name}</T><T soft v="small">{setsLine(m, length)}</T></Row>;
 }
 /** The figure in calm clothes with nothing round it. Leaves its room empty on a phone that cannot draw it. */
-export function Figure({ move, ground = c.paper, mat, zoom, style }: { move: PlanMove['id']; ground?: string; mat?: string; zoom?: number; style?: StyleProp<ViewStyle> }) { const { calm } = useEnv(); return <Body3D move={move} ground={ground} mat={mat} calm={calm} zoom={zoom} style={style} />; }
+export function Figure({ move, ground = c.paper, to, above, mat, zoom, style }: { move: PlanMove['id']; ground?: string; to?: string; above?: number; mat?: string; zoom?: number; style?: StyleProp<ViewStyle> }) { const { calm } = useEnv(); return <Body3D move={move} ground={ground} to={to} above={above} mat={mat} calm={calm} zoom={zoom} style={style} />; }
 
 const FELT = [['Easy', 'Next time adds one rep to each set'], ['About right', 'Next time stays as it is'], ['Hard', 'Next time is a little lighter']] as const;
 /** One question after a workout. The answer changes the next one, and says so where it was asked. */
-export function Felt({ style }: { style?: StyleProp<ViewStyle> }) {
-  const [felt, setFelt] = useState<number | null>(null), { scale } = useEnv();
-  return <View style={[{ gap: 8 }, style]}><T strong>How was it?</T><Row gap={8} wrap={scale > 1.2}>{FELT.map(([name], i) => <Chip key={name} testID={`lt3-felt-${i}`} on={felt === i} onPress={() => setFelt(felt === i ? null : i)}>{name}</Chip>)}</Row><T soft v="small" live style={{ minHeight: 21 }}>{felt === null ? '' : FELT[felt][1]}</T></View>;
+export function Felt({ style, panel }: { style?: StyleProp<ViewStyle>; panel?: boolean }) {
+  const [felt, setFelt] = useState<number | null>(null);
+  return <View style={[{ gap: 8 }, style]}><T strong>How was it?</T><Row gap={8} wrap>{FELT.map(([name], i) => <Chip key={name} testID={`lt3-felt-${i}`} on={felt === i} onPress={() => setFelt(felt === i ? null : i)} style={panel && felt !== i && { backgroundColor: c.paper }}>{name}</Chip>)}</Row><T soft v="small" live style={{ minHeight: 21 }}>{felt === null ? '' : FELT[felt][1]}</T></View>;
 }
 export function useFinish() { const { s, act } = useToday(), next = nextWorkout(s, TODAY + 1); return { ...(s.finished ?? { title: 'Saved', line: '', sets: 0 }), next: next ? `Next: ${next.date === TODAY + 1 ? 'tomorrow' : fullName(next.date)}, ${next.length} minutes` : '', close: () => act({ type: 'close-finish' }) }; }
 

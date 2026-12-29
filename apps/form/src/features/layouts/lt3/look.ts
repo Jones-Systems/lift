@@ -11,7 +11,7 @@ export const r = { full: 999, big: 28, mid: 20, small: 14 } as const;
 export const gutter = 22;
 
 /** Muted sage top, slate bottoms, quiet shoes. The renderer needs a full look; its other parts are the app's own. */
-export const calmClothes = (ground: string, mat: string): Look => ({
-  ...bodyPalette, sky: [ground, ground], disc: ground, mat, matEdge: '#b9c8c6', skin: '#c99677', blush: '#c58c72', hair: '#4a4543', top: '#8fa9a2', trim: '#8fa9a2', shorts: '#3f5560',
+export const calmClothes = (ground: string, mat: string, to = ground): Look => ({
+  ...bodyPalette, sky: [ground, to], disc: ground, mat, matEdge: '#b9c8c6', skin: '#c99677', blush: '#c58c72', hair: '#4a4543', top: '#8fa9a2', trim: '#8fa9a2', shorts: '#3f5560',
   sock: '#d9dedb', shoe: '#5d6d70', sole: '#e9ece9', shadow: '#22403f', shadeTint: '#9c8f8b', plate: '#3f5560', plateInner: '#7f9399', bench: '#53686f',
 });

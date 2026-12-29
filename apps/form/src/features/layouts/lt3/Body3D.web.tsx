@@ -18,7 +18,9 @@ import { calmClothes } from './look';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 const SPEED = 0.6, REPS = 2;
-type Host = { el: HTMLElement; move: MoveId; ground: string; mat: string; calm: boolean; zoom: number; live: () => void };
+/** Width over height at which a whole movement fits. */
+const WHOLE = 0.95;
+type Host = { el: HTMLElement; move: MoveId; ground: string; to: string; above: number; mat: string; calm: boolean; zoom: number; live: () => void };
 
 class Shared {
   private readonly canvas = document.createElement('canvas'); private readonly player: MotionPlayer; private readonly renderer: FormRenderer;
@@ -33,7 +35,7 @@ class Shared {
   show(host: Host): void { this.host = host; host.el.append(this.canvas); this.set(host); }
   set(host: Host): void {
     if (this.host !== host) return; const changed = this.player.chosen?.id !== host.move;
-    this.renderer.look = calmClothes(host.ground, host.mat); this.player.load(EXERCISE_FILES[host.move]); if (changed) this.replay(); else this.wake();
+    this.renderer.look = calmClothes(host.ground, host.mat, host.to); this.player.load(EXERCISE_FILES[host.move]); if (changed) this.replay(); else this.wake();
   }
   leave(host: Host): void { if (this.host !== host) return; this.host = null; this.canvas.remove(); this.player.suspend(); }
   replay(): void { this.reps = 0; this.last = 0; if (this.host?.calm) { this.player.pause(); this.player.seek(moveInfo(this.host.move).stills[1]); } else { this.player.seek(0); this.player.play(); } this.wake(); }
@@ -47,8 +49,11 @@ class Shared {
   };
   private paint(h: Host): void {
     const r = this.renderer, f = this.player.frame, W = this.canvas.clientWidth, H = this.canvas.clientHeight; if (!f.track || W < 2 || H < 2) return;
-    r.scene = 0; r.disc = [0.5, 0.5, 0.01]; r.follow(f); r.level.fill(-1);
-    const [yaw, pitch, zoom] = moveInfo(f.track.id as MoveId).view; r.render(f, [{ x: 0, y: 0, w: W, h: H, yaw, pitch, zoom: zoom * h.zoom }]);
+    r.scene = 0; r.disc = [-1, -1, 0.001]; r.follow(f); r.level.fill(-1);
+    const [yaw, pitch, zoom] = moveInfo(f.track.id as MoveId).view, room = Math.max(80, H - h.above), narrow = Math.min(1, W / room / WHOLE);
+    // A narrow place steps back, so a bar or a dumbbell is never cut off at the side.
+    const base = { x: 0, y: 0, w: W, h: room, yaw, pitch, zoom: zoom * h.zoom * (0.55 + 0.45 * narrow) };
+    r.render(f, [{ ...base, h: H, distance: r.fit(base) * H / room, rise: 0.5 - (h.above + room / 2) / H }]);
   }
 }
 
@@ -61,16 +66,16 @@ function shared(): Promise<Shared> {
   made.catch(() => { made = null; }); return made;
 }
 
-export function Body3D({ move, ground, mat = '#dfe8e6', calm, zoom = 1, style, onAbsent }: Body3DProps) {
+export function Body3D({ move, ground, to = ground, above = 0, mat = '#dfe8e6', calm, zoom = 1, style, onAbsent }: Body3DProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), body = useRef<Shared | null>(null), [live, setLive] = useState(false), absent = useRef(onAbsent); absent.current = onAbsent;
-  const latest = { move, ground, mat, calm, zoom }, first = useRef(latest); first.current = latest;
+  const latest = { move, ground, to, above, mat, calm, zoom }, first = useRef(latest); first.current = latest;
   useEffect(() => {
     let gone = false;
     shared().then((made3d) => { if (gone || !box.current) return; body.current = made3d; host.current = { el: box.current as unknown as HTMLElement, ...first.current, live: () => { if (!gone) setLive(true); } }; made3d.show(host.current); })
       .catch(() => { if (!gone) absent.current?.(); });
     return () => { gone = true; if (host.current) body.current?.leave(host.current); host.current = null; };
   }, []);
-  useEffect(() => { if (!host.current) return; Object.assign(host.current, { move, ground, mat, calm, zoom }); body.current?.set(host.current); }, [move, ground, mat, calm, zoom]);
+  useEffect(() => { if (!host.current) return; Object.assign(host.current, { move, ground, to, above, mat, calm, zoom }); body.current?.set(host.current); }, [move, ground, to, above, mat, calm, zoom]);
   const name = moveInfo(move).name.toLowerCase();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`3D figure showing a ${name}. Tap to show it again`} onPress={() => body.current?.replay()} style={[{ backgroundColor: ground, overflow: 'hidden' }, style]}>

@@ -28,10 +28,11 @@ function Halves() {
             : <Scroll inside={{ padding: 20, gap: 6 }}>
               <Row style={{ alignItems: 'flex-start' }}><T v="title" display header style={k.fill}>{lead.title}</T>{grown ? <IconBtn testID="lt3-shrink" tone="white" icon="chevron-up" label="Show both halves" onPress={close} style={{ marginTop: -6, marginRight: -6 }} /> : null}</Row>
               <T soft>{lead.line}</T><Note at={['day', 'time', 'length', 'body']} />
-              {grown === 'workout' ? <Enter style={{ gap: 14, paddingTop: 6 }}><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View><LengthChips style={{ backgroundColor: c.white, borderRadius: r.full, alignSelf: 'flex-start' }} /><Row wrap gap={4}>{lead.others.map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}</Row></Enter> : null}
+              {grown === 'workout' ? <Enter style={{ gap: 14, paddingTop: 6 }}><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View><LengthChips panel /><Row wrap gap={22}>{lead.others.map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}</Row></Enter> : null}
+              {!grown && workout && !short ? <View style={{ paddingTop: 10, gap: 5 }}>{moves.map((m) => <T key={m.id} v="lead" lines={1}>{m.name}</T>)}</View> : null}
               <Fill />
               {grown === 'workout' ? (lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : null)
-                : <Row gap={6} wrap>{workout ? <Btn testID="lt3-open" onPress={() => setGrown('workout')} style={k.fill}>See the workout</Btn> : lead.main && lead.main.id !== 'snack' ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : null}{!workout ? lead.others.filter((o) => o.id !== 'snack').map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>) : null}</Row>}
+                : <Row gap={18} wrap>{workout ? <Btn testID="lt3-open" onPress={() => setGrown('workout')} style={k.fill}>See the workout</Btn> : lead.main && lead.main.id !== 'snack' ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : null}{!workout ? lead.others.filter((o) => o.id !== 'snack').map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>) : null}</Row>}
             </Scroll>}
         </Animated.View>
         <Animated.View style={{ flexGrow: lower, flexShrink: 1, flexBasis: grown === 'workout' ? 60 : 0, minHeight: 60, backgroundColor: c.mint, borderRadius: r.big, overflow: 'hidden' }}>

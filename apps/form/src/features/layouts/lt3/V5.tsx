@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { clock, dayName, fullName, TODAY } from './data';
-import { Btn, Chip, Enter, Fill, IconBtn, k, Leave, LengthChips, LogBtn, LogSteps, Month, Note, Row, T, useEnv, useSnack, useWork, WeekRow } from './kit';
-import { useLead } from './lead';
+import { Btn, Chip, Enter, Fill, IconBtn, k, Leave, LengthChips, LogBtn, LogSteps, Month, Note, Row, SetsAcross, T, useEnv, useSnack, useWork, WeekRow } from './kit';
+import { list, useLead } from './lead';
 import { c, gutter, r } from './look';
 import { Felt, Figure, MoveLine, Screen, Scroll, useFinish } from './parts';
 import { useToday } from './state';
@@ -24,9 +24,10 @@ function Cal() {
         <Scroll inside={{ padding: 20, paddingBottom: 8, gap: 6 }}>
           <Row style={{ alignItems: 'flex-start' }}><View style={k.fill}><T soft v="small">{day.date === TODAY || day.date === TODAY + 1 || day.date === TODAY - 1 ? dayName(day.date) : `${fullName(day.date)} ${day.date}`}</T><T v={open || !short ? 'title' : 'head'} display header>{lead.title}</T></View>{open ? <IconBtn testID="lt3-shrink" tone="white" icon="chevron-down" label="Show the month" onPress={() => act({ type: 'back' })} /> : null}</Row>
           <T soft>{lead.line}</T><Note at={['day', 'time', 'length', 'body']} />
-          {open && workout ? <View style={{ gap: 14, paddingTop: 6 }}><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View><LengthChips style={{ backgroundColor: c.paper, borderRadius: r.full, alignSelf: 'flex-start' }} /></View> : null}
+          {open && workout ? <View style={{ gap: 14, paddingTop: 6 }}><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View><LengthChips panel /></View> : null}
+          {workout && !open && !short ? <T>{list(moves)}</T> : null}
           {workout && !moving ? <Row gap={8} wrap style={{ paddingTop: 4 }}><Chip testID="lt3-move" onPress={() => { act({ type: 'back' }); setMoving(true); }} style={{ backgroundColor: c.paper }}>Move it</Chip><Chip testID="lt3-away" on={day.away} label="I’m away: use no equipment" onPress={() => act({ type: 'away' })} style={day.away ? undefined : { backgroundColor: c.paper }}>I’m away</Chip>{scale < 1.3 || open ? <Chip testID="lt3-rest" onPress={() => act({ type: 'rest-day' })} style={{ backgroundColor: c.paper }}>Rest</Chip> : null}</Row> : null}
-          {!workout ? <Row wrap gap={4}>{lead.others.filter((o) => o.id !== 'snack').map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}</Row> : null}
+          {!workout ? <Row wrap gap={22}>{lead.others.filter((o) => o.id !== 'snack').map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}</Row> : null}
         </Scroll>
         <Row gap={8} style={{ paddingHorizontal: 16, paddingBottom: 10 }}>{lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run} style={k.fill}>{lead.main.label}</Btn> : null}{day.date === TODAY && lead.main?.id !== 'snack' ? <Btn testID="lt3-snack" tone="white" label="Start a 4-minute snack" onPress={() => act({ type: 'snack' })} style={lead.main ? undefined : k.fill}>{lead.main ? 'Snack' : '4-minute snack'}</Btn> : null}</Row>
       </Enter>
@@ -34,16 +35,16 @@ function Cal() {
   );
 }
 function Work() {
-  const w = useWork(), { top, bottom } = useEnv(), [list, setList] = useState(false); if (!w) return null; const { x, m, act } = w;
+  const w = useWork(), { top, bottom, short } = useEnv(), [all, setAll] = useState(false); if (!w) return null; const { x, m, act } = w;
   return (
     <Screen flush style={{ paddingBottom: 0 }}>
       <View style={{ flex: 1, paddingTop: top }}>
         <Row style={{ paddingHorizontal: 14 }} gap={8}><Leave /><Fill><T soft center>{clock(x.seconds)}</T></Fill><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>
-        {list ? <Scroll inside={{ paddingHorizontal: gutter }}>{x.moves.map((o, i) => <Btn key={o.id} testID={`lt3-go-${o.id}`} tone="text" onPress={() => { act({ type: 'go', move: i }); setList(false); }} style={{ justifyContent: 'flex-start' }}>{`${o.name}, ${x.logged.filter((l) => l.move === i).length} of ${o.sets[x.length]}`}</Btn>)}</Scroll>
-          : <><View style={{ paddingHorizontal: gutter }}><T v="title" display header center>{m.name}</T><T v="lead" center>{m.cue}</T></View><Figure move={m.id} style={k.fill} /></>}
+        {all ? <Scroll inside={{ paddingHorizontal: gutter }}>{x.moves.map((o, i) => <Btn key={o.id} testID={`lt3-go-${o.id}`} tone="text" onPress={() => { act({ type: 'go', move: i }); setAll(false); }} style={{ justifyContent: 'flex-start' }}>{`${o.name}, ${x.logged.filter((l) => l.move === i).length} of ${o.sets[x.length]}`}</Btn>)}</Scroll>
+          : <><View style={{ paddingHorizontal: gutter }}><T v="title" display header center>{m.name}</T><T v="lead" center>{m.cue}</T><T soft center>{w.aim}</T></View><Figure move={m.id} style={k.fill} /></>}
       </View>
       <View style={{ ...drawer, flex: undefined, padding: 18, paddingTop: 10, paddingBottom: bottom, gap: 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live style={k.shrink}>{w.line}</T><Btn testID="lt3-list" tone="text" onPress={() => setList(!list)}>{list ? 'Hide the list' : `${x.move + 1} of ${x.moves.length}`}</Btn></Row><Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="reps" /></Row><Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="kg" /></Row><LogBtn /><Note at="set" keep />
+        <Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live style={k.shrink}>{w.line}</T><Btn testID="lt3-list" tone="text" onPress={() => setAll(!all)}>{all ? 'Hide the list' : `Movement ${x.move + 1} of ${x.moves.length}`}</Btn></Row>{short ? null : <SetsAcross panel />}<Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="reps" /></Row><Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="kg" /></Row><LogBtn /><Note at="set" keep />
       </View>
     </Screen>
   );
@@ -55,5 +56,5 @@ function Snack() {
 }
 function Finish() {
   const f = useFinish(), { bottom, short } = useEnv();
-  return <Screen style={{ paddingBottom: 0 }}><Month from={short ? 5 : 1} high={short ? 42 : 52} onPick={f.close} style={{ paddingHorizontal: 10, paddingVertical: 10 }} /><Enter y={80} style={drawer}><Scroll inside={{ padding: 20, gap: 8 }}><T v="title" display header>{f.title}</T><T v="lead">{f.line}</T>{f.sets ? <Felt /> : null}<T soft>{f.next}</T></Scroll><View style={{ paddingHorizontal: 16, paddingBottom: bottom }}><Btn testID="lt3-close" onPress={f.close}>Back to today</Btn></View></Enter></Screen>;
+  return <Screen style={{ paddingBottom: 0 }}><Month from={short ? 5 : 1} high={short ? 42 : 52} onPick={f.close} style={{ paddingHorizontal: 10, paddingVertical: 10 }} /><Enter y={80} style={drawer}><Scroll inside={{ padding: 20, gap: 8 }}><T v="title" display header>{f.title}</T><T v="lead">{f.line}</T>{f.sets ? <Felt panel /> : null}<T soft>{f.next}</T></Scroll><View style={{ paddingHorizontal: 16, paddingBottom: bottom }}><Btn testID="lt3-close" onPress={f.close}>Back to today</Btn></View></Enter></Screen>;
 }

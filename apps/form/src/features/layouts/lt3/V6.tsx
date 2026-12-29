@@ -40,7 +40,7 @@ function Talk() {
       <Row style={{ paddingHorizontal: gutter, justifyContent: 'space-between' }}><T strong v="lead">{day.date === TODAY ? 'Today' : fullName(day.date)}</T><IconBtn testID="lt3-month" tone="clear" icon={month ? 'x' : 'calendar-days'} label={month ? 'Close the month' : 'Open the month'} onPress={() => setMonth(!month)} /></Row>
       {month ? <Enter y={-10} style={{ paddingHorizontal: 12 }}><Month high={44} onPick={(d) => { act({ type: 'select', date: d }); setMonth(false); }} /></Enter> : <WeekRow style={{ paddingHorizontal: 12 }} />}
       <ScrollView ref={end} style={k.fill} contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 14, paddingBottom: 14, gap: 14, flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <T v={said.length ? 'lead' : 'head'} display={!said.length} header>{first && lead.kind === 'workout' ? 'Good morning. Nothing is recorded yet, so here is a gentle first workout.' : opening(lead.kind, lead.title)}</T>
+        <T v={said.length ? 'lead' : 'head'} display={!said.length} header>{first && !s.session && lead.kind === 'workout' ? 'Good morning. Nothing is recorded yet, so here is a gentle first workout.' : opening(lead.kind, lead.title)}</T>
         {said.map((m, i) => <Bubble key={i} who={m.who}>{m.text}</Bubble>)}
         {plan ? <Enter key={`${day.length}-${s.sore}-${day.date}`} style={{ gap: 6, backgroundColor: c.mint, borderRadius: r.big, borderTopLeftRadius: 8, padding: 18 }}><T v="lead" strong>{lead.title}</T><T soft>{lead.line}</T><Note at={['day', 'length', 'body', 'time']} /><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View>{lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run} style={{ marginTop: 6 }}>{lead.main.label}</Btn> : null}</Enter>
           : <Enter style={{ gap: 4 }}><T>{lead.line}</T><Note at={['day', 'length', 'body', 'time']} />{lead.kind === 'rest' || lead.kind === 'done' ? <Figure move={SNACK[0].id} style={{ height: 230 }} /> : null}</Enter>}
@@ -58,11 +58,11 @@ function Work() {
       <Row style={{ paddingHorizontal: 14 }} gap={8}><Leave /><Fill><T soft center>{`${x.move + 1} of ${x.moves.length}, ${clock(x.seconds)}`}</T></Fill><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         <ScrollView ref={end} style={{ flex: 3 }} contentContainerStyle={{ paddingLeft: gutter, paddingVertical: 10, gap: 12, flexGrow: 1, justifyContent: 'flex-end' }} showsVerticalScrollIndicator={false}>
-          {x.logged.map((l, i) => <Bubble key={i} who="you">{`${x.moves[l.move].name}: ${l.reps}, ${weight(l.kg)}`}</Bubble>)}
+          {x.logged.slice(0, s.note?.place === 'set' ? -1 : undefined).map((l, i) => <Bubble key={i} who="you">{`${l.move === x.move ? `Set ${l.set}` : `${x.moves[l.move].name} ${l.set}`}: ${l.reps}, ${weight(l.kg)}`}</Bubble>)}
           {s.note?.place === 'set' ? <Note at="set" /> : null}
           <Enter key={`${x.move}-${w.resting}`} y={8} style={{ gap: 4 }}><T v="head" display header>{m.name}</T><T v="lead">{m.cue}</T><T soft>{m.more}</T></Enter>
         </ScrollView>
-        <Figure move={m.id} style={{ flex: 2 }} />
+        <Figure move={m.id} style={{ flex: 3 }} />
       </View>
       <View style={{ paddingHorizontal: gutter, gap: short ? 6 : 10 }}>
         <View style={{ minHeight: 92, justifyContent: 'flex-end', gap: 6 }}>{w.resting && last && asked !== x.logged.length && x.move === last.move ? <><T>How was that set?</T><Row gap={8}>{([['Easy', 1], ['Right', 0], ['Hard', -1]] as const).map(([label, by]) => <Btn key={label} testID={`lt3-felt-${label.toLowerCase()}`} small tone="quiet" onPress={() => felt(by)} style={{ flex: 1, paddingHorizontal: 6 }}>{label}</Btn>)}</Row></> : <T soft>{w.resting && asked === x.logged.length ? `Noted. ${x.reps} reps, ${weight(x.kg)} next.` : w.aim}</T>}</View>
