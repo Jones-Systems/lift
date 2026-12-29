@@ -2,7 +2,7 @@
 // on they read your week and write to you every Sunday. No chat to keep up with. Changes sit inside the note, where they are said.
 // Learned from a teacher's written comments on homework: regular, considered, and in the place they are about.
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { example, planNow, SHARES, trainerOf, useAsk, WAYS, type Ask, type Piece, type Share, type Trainer } from './data';
 import { Btn, By, Checks, Chip, Disc, Enter, Field, Fold, H, Hurts, Later, Line, Lnk, Screen, Sheet, Switch, T, Tag, Top, Undo, useNav, V } from './kit';
@@ -31,7 +31,7 @@ export function V5({ start }: { start?: string }) {
   const answer = (id: Blank, x: string) => { const next = { ...said, [id]: x }; setSaid(next); const left = (Object.keys(BLANKS) as Blank[]).find((k) => !next[k]); setOpen(left ?? null); if (id === 'back') act({ type: 'set', patch: { who: FIT[x] } }); };
 
   const lead = { fontFamily: skin.display, fontSize: skin.type.lead[0] * Math.min(fontScale, px.big), lineHeight: skin.type.lead[1] * 1.3 * Math.min(fontScale, px.big), color: skin.ink };
-  const blank = (id: Blank) => <Text testID={`blank-${id}`} accessibilityRole="button" onPress={() => setOpen(id)} style={[{ color: skin.go, textDecorationLine: 'underline' }, open === id && { backgroundColor: skin.person }]}>{said[id] ?? '\u00a0'.repeat(14)}</Text>;
+  const blank = (id: Blank) => <Text testID={`blank-${id}`} accessibilityRole="button" accessibilityLabel={said[id] ?? `Blank. ${BLANKS[id].ask}`} onPress={() => setOpen(id)} style={[{ color: said[id] ? skin.go : skin.soft, textDecorationLine: said[id] ? 'underline' : 'none' }, open === id && { backgroundColor: skin.person }]}>{said[id] ?? '_'.repeat(9)}</Text>;
   /** A change the trainer proposes, inside the sentence that explains it. */
   const offer = (id: Piece, words: string) => {
     const on = a.kept.includes(id), left = a.left.includes(id);

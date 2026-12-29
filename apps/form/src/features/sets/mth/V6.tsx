@@ -4,7 +4,7 @@
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { example, MOVE, trainerOf, useAsk, WAYS, wayOf, type Ask, type Trainer } from './data';
-import { Btn, By, Checks, Disc, Enter, Field, Fold, Grow, H, Hurts, IconBtn, Later, Line, Lnk, Screen, Shares, T, Tag, Top, Undo, useNav, usePhone, useRoomy, V } from './kit';
+import { Btn, By, Checks, Disc, Enter, Field, Fold, Grow, H, Hurts, Later, Line, Lnk, Screen, Shares, T, Tag, Top, Undo, useNav, usePhone, useRoomy, V } from './kit';
 import { Person } from './Person';
 import { useSkin } from './skin';
 import { px, sp } from './tokens';
@@ -29,7 +29,7 @@ export function V6({ start }: { start?: string }) {
 
   switch (nav.at) {
     case 'move': case 'kept': return (
-      <Screen name={nav.at} pad={false} crown={skin.quiet} tabs="workout" foot={nav.at === 'move' && !kept ? <Btn label="Read how three trainers explain it" onPress={() => nav.go('question')} id="read-three" /> : undefined}>
+      <Screen name={nav.at} pad={false} crown={skin.quiet} tabs="workout" foot={nav.at === 'move' && !kept ? <Btn label="Read three explanations" onPress={() => nav.go('question')} id="read-three" /> : undefined}>
         <Person room={skin.quiet} label="A 3D person at the low point of a Romanian deadlift" at={0.45} style={[s.hero, { height: tall && !roomy ? px.clip : px.stageLeast }]} />
         <V g={4} style={[s.under, { paddingHorizontal: skin.gutter }]}>
           <V g={1}><T k="title" head>{MOVE.name}</T><T c="soft">{MOVE.plain}.</T></V>
@@ -65,13 +65,14 @@ export function V6({ start }: { start?: string }) {
       <Screen name="none" top={<Top onBack={nav.back ?? (() => nav.land('read'))} />}>
         <V g={5}><T k="title" head>None of them said it your way.</T><T>Tell us what is still unclear. All three will see it, and whoever can explain it writes back.</T>
           {mine ? <V g={4}><T k="lead">{`“${mine}”`}</T><T c="soft">Sent. This costs nothing, and you’ll find new answers here in a day or two.</T><H g={5} wrap><Lnk label="Take it back" onPress={() => setMine(null)} id="take-back" /><Lnk label="Back to the movement" onPress={() => nav.land('move')} id="to-move" /></H></V>
-            : <V g={3}><Field placeholder="What I still don’t get is…" onSend={setMine} /><V g={2} style={s.start}><Lnk label="I need to see it, not read it" onPress={() => { act({ type: 'set', patch: { way: 'call', who: 'b' } }); nav.go('agree'); }} id="see-it" /><Lnk label="Go through it with Form’s coach, the app" onPress={() => nav.land('move')} id="to-app" /></V></V>}</V>
+            : <V g={3}><Field placeholder="What I still don’t get is…" onSend={setMine} /><V g={2} style={s.start}><Lnk label="I need to see it, not read it" onPress={() => { act({ type: 'set', patch: { way: 'call', who: 'b' } }); nav.go('agree'); }} id="see-it" /><Fold label="Go through it with Form’s coach, the app" id="to-app"><V g={3}><By who="app" note="The app, not a person. Free" size={px.discSmall} /><T>Stand a hand’s width from a wall, facing away. Reach back with your hips until they touch it. That is the whole bend.</T><Lnk label="Back to the movement" onPress={() => nav.land('move')} id="app-done" /></V></Fold></V></V>}</V>
       </Screen>
     );
     case 'who': return (
       <Screen name="who" top={<Top onBack={nav.back ?? (() => nav.land('read'))} />} foot={kept ? undefined : <Btn label="Keep these words as my cue" onPress={() => { act({ type: 'keep', id: 'cue' }); nav.land('kept'); }} id="keep" />}>
         <V g={5}>
           <Enter><V g={3}><H between><Disc who={chosen.who} size={px.discBig} /><Tag>Sample trainer</Tag></H><T k="title" head>{`${who.name} wrote that.`}</T><T>{`Mostly teaches ${who.works.toLowerCase()}. ${who.style}.`}</T></V></Enter>
+          {a.status === 'cancelled' ? <Undo api={api} onUndo={() => nav.land('waiting')} /> : null}
           <T c="soft">Keeping their words is free. If you’d like more of their time, choose how.</T>
           <V>{WAYS.map((w) => <Line key={w.id} title={w.name} detail={`${w.what}. ${w.when}`} right={<T k="small">{example(w.price)}</T>} onPress={() => { act({ type: 'set', patch: { way: w.id } }); nav.go('agree'); }} id={`way-${w.id}`} />)}</V>
           <Fold label="How answers and trainers are checked"><Checks version={6} /></Fold>

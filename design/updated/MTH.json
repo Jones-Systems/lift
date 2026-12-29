@@ -7,11 +7,11 @@
   "changes": [
     "1. Standard: ask in the middle of a set; the first free trainer answers while your workout goes on around the wait.",
     "2. Standard: film one set after training, mark the moment you are unsure about, and get notes on that moment.",
-    "3. Standard: a trainer joins a workout already in your plan; you pick the time first, then who is free.",
+    "3. Standard: a trainer joins a workout already in your plan; the call happens on the set screen and what they say is also written.",
     "4. Standard: Coach says what an app can't do, writes a handover note you can edit, and steps out.",
     "5. Refined: finish one sentence about yourself and one trainer reads your week and writes every Sunday.",
     "6. Refined: read three trainers' explanations without names, keep the one that makes sense, then see who wrote it.",
-    "7. Refined: the app notices a movement you leave out and suggests one visit in person, planned and kept on one page.",
+    "7. Refined: a trainer is at your gym for one hour a week; hold ten minutes of it, and your workout is put in an order that fits.",
     "8. Clinical: flag sets with one touch while you train, then accept or decline a trainer's changes one by one.",
     "9. Clinical: learn the lift in four steps, paid one at a time, with checks a person signs off.",
     "10. Clinical: bring the trainer you already know with a guest pass; see what they see and what they opened."
@@ -24,7 +24,7 @@
     { "title": "4. Standard: Coach hands over to a person", "path": "?gallery=1&page=set-mth&chrome=0&v=4" },
     { "title": "5. Refined: one person writes every Sunday", "path": "?gallery=1&page=set-mth&chrome=0&v=5" },
     { "title": "6. Refined: choose the answer, then the person", "path": "?gallery=1&page=set-mth&chrome=0&v=6" },
-    { "title": "7. Refined: meet once, on one page", "path": "?gallery=1&page=set-mth&chrome=0&v=7" },
+    { "title": "7. Refined: walk up while a trainer is there", "path": "?gallery=1&page=set-mth&chrome=0&v=7" },
     { "title": "8. Clinical: flag sets now, review tonight", "path": "?gallery=1&page=set-mth&chrome=0&v=8" },
     { "title": "9. Clinical: learn the lift in four steps", "path": "?gallery=1&page=set-mth&chrome=0&v=9" },
     { "title": "10. Clinical: bring your own trainer", "path": "?gallery=1&page=set-mth&chrome=0&v=10" }

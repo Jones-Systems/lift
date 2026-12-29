@@ -3,7 +3,7 @@
 // Learned from a shift change in a ward: a short written handover, so nobody has to tell their story twice.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ADVICE, change, example, MOVE, trainerOf, useAsk, wayOf, WAYS, type Ask, type Piece, type Trainer } from './data';
+import { ADVICE, change, example, trainerOf, useAsk, wayOf, WAYS, type Ask, type Piece, type Trainer } from './data';
 import { AppMark, Btn, By, Checks, Chip, Disc, Enter, Field, Fold, H, Hurts, Icon, Later, Line, Lnk, Screen, T, Top, Undo, useNav, V } from './kit';
 import { useSkin } from './skin';
 import { px, sp } from './tokens';
@@ -19,10 +19,13 @@ const begin = (at?: string): Partial<Ask> => ({ need: 'back', who: 'a', ...(at =
 
 export function V4({ start }: { start?: string }) {
   const nav = useNav<At>('chat', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin();
-  const [talk, setTalk] = useState<readonly Talk[]>(nav.at === 'chat' ? FIRST : STUCK), [off, setOff] = useState<readonly string[]>([]), [mine, setMine] = useState<readonly string[]>([]), [asked, setAsked] = useState<readonly string[]>([]);
+  const [talk, setTalk] = useState<readonly Talk[]>(nav.at === 'chat' ? FIRST : STUCK), [off, setOff] = useState<readonly string[]>([]), [mine, setMine] = useState<readonly string[]>([]), [asked, setAsked] = useState<readonly string[]>([]), [ready, setReady] = useState(false);
   const who = trainerOf(a.who), way = wayOf(a.way), advice = ADVICE.back, human = ['person', 'reply', 'late', 'unfit'].includes(nav.at);
   const say = (text: string) => { if (talk.length <= 1) setTalk(EXPLAINED); else { setTalk([...talk, { from: 'you', text }, STUCK[STUCK.length - 1]]); nav.go('offer'); } };
 
+  /** Back with the app: the cue and weight as they are now, and whose they are. */
+  const settled = (): Talk => { const c = a.kept.includes('cue') ? `Your cue is “${change(a, 'cue').after.replace(/\.$/, '')}”, from ${who.name}` : `Your cue is “${change(a, 'cue').before.replace(/\.$/, '')}”, from me`; return { from: 'app', text: `${c}, at ${a.kept.includes('kg') ? change(a, 'kg').after : change(a, 'kg').before}. I’ll remind you while you train.` }; };
+  const ask = (text: string) => { setReady(true); setTalk([...(ready ? talk : [settled()]), { from: 'you', text }, { from: 'app', text: 'I can go through the cue with you. If you want eyes on your movement, a person is better.' }]); nav.land('chat'); };
   const bubble = (m: Talk, i: number) => {
     const you = m.from === 'you', person = m.from !== 'you' && m.from !== 'app';
     return (
@@ -69,12 +72,13 @@ export function V4({ start }: { start?: string }) {
 
   const pieces: readonly Piece[] = ['cue', 'kg', 'pace'];
   return (
-    <Screen name={nav.at === 'chat' || nav.at === 'offer' ? 'talk' : nav.at} tabs="coach"
+    <Screen name={nav.at === 'chat' || nav.at === 'offer' ? 'talk' : nav.at} tabs="coach" end={nav.at === 'chat' || nav.at === 'offer'}
       top={<View style={[s.head, { paddingHorizontal: skin.gutter }]}><By who="app" /></View>}
-      foot={nav.at === 'chat' ? <><H g={2} wrap>{talk.length <= 1 ? <Chip role="button" label="I don’t get how to bend" onPress={() => setTalk(EXPLAINED)} id="say-1" /> : <><Chip role="button" label="My back goes round" onPress={() => say('I tried. My back goes round.')} id="say-2" /><Chip role="button" label="Got it" onPress={() => setTalk([...talk, { from: 'you', text: 'Got it.' }, { from: 'app', text: 'Good. The cue is on your set screen.' }])} id="got-it" /></>}</H><Field placeholder="Ask about this workout" onSend={say} /></>
+      foot={nav.at === 'chat' && ready ? <><H g={2} wrap><Chip role="button" label={`Read ${who.name} again`} onPress={() => nav.go('reply')} id="read-again" /><Chip role="button" label="I’m still unsure" onPress={() => { setReady(false); setTalk([...talk, { from: 'you', text: 'I’m still unsure.' }, STUCK[STUCK.length - 1]]); nav.go('offer'); }} id="still-unsure" /></H><Field placeholder="Ask about this workout" onSend={ask} /></>
+        : nav.at === 'chat' ? <><H g={2} wrap>{talk.length <= 1 ? <Chip role="button" label="I don’t get how to bend" onPress={() => setTalk(EXPLAINED)} id="say-1" /> : <><Chip role="button" label="My back goes round" onPress={() => say('I tried. My back goes round.')} id="say-2" /><Chip role="button" label="Got it" onPress={() => setTalk([...talk, { from: 'you', text: 'Got it.' }, { from: 'app', text: 'Good. The cue is on your set screen.' }])} id="got-it" /></>}</H><Field placeholder="Ask about this workout" onSend={say} /></>
         : nav.at === 'offer' ? <><H g={2} wrap><Chip role="button" label="Bring in a person" onPress={() => nav.go('note')} id="bring" /><Chip role="button" label="Explain it once more" onPress={() => setTalk([...talk, { from: 'you', text: 'Explain it once more.' }, { from: 'app', text: 'Stand a hand’s width from a wall, facing away. Reach back with your hips until they touch it. That is the whole movement.' }])} id="once-more" /><Chip role="button" label="It hurts" onPress={() => nav.go('hurts')} id="hurts-chip" /></H><Field placeholder="Or tell me more" onSend={(x) => setTalk([...talk, { from: 'you', text: x }, { from: 'app', text: 'I’ve added that to the note for the trainer.' }])} /></>
         : nav.at === 'note' ? <Btn label="This is right" onPress={() => nav.go('how')} id="note-ok" /> : nav.at === 'agree' ? <Btn label={`Bring in ${who.name} for ${example(way.price)}`} onPress={() => { act({ type: 'agree' }); act({ type: 'book' }); nav.land('person'); }} id="book" />
-        : nav.at === 'back' ? <Field placeholder="Ask about this workout" onSend={() => undefined} /> : undefined}>
+        : nav.at === 'back' ? <Field placeholder="Ask about this workout" onSend={ask} /> : undefined}>
       <V g={3} style={s.gap}>
         {nav.at === 'chat' || nav.at === 'offer' ? <>{talk.map(bubble)}{a.undo && a.status === 'cancelled' ? <Undo api={api} onUndo={() => nav.land('person')} /> : null}</> : null}
         {nav.at === 'note' ? (
@@ -107,7 +111,7 @@ export function V4({ start }: { start?: string }) {
           <V g={3}>
             {bubble({ from: 'app', text: `I’m back. ${who.name} has left, and I’ll use their words from now on. This is what changed:` }, 0)}
             <V>{pieces.map((id) => { const c = change(a, id), on = a.kept.includes(id); return <Line key={id} title={on ? c.after : c.before} detail={`${c.name} · ${on ? `from ${who.name}` : 'as before'}`} right={<Lnk label={on ? 'Undo' : 'Use it'} onPress={() => act({ type: on ? 'leave' : 'keep', id })} id={`toggle-${id}`} />} />; })}</V>
-            <Btn kind="quiet" label={`Go to the ${MOVE.name}`} onPress={() => { setTalk(FIRST); nav.land('chat'); }} id="to-move" />
+            <Btn kind="quiet" label="Use these today" onPress={() => { setReady(true); setTalk([settled()]); nav.land('chat'); }} id="to-move" />
             <Pressable testID="reread" accessibilityRole="button" onPress={() => nav.go('reply')} style={s.note}><Disc who={who.id} size={px.discSmall} /><T k="strong" c="go" style={s.grow}>{`Read ${who.name}’s messages again`}</T><Icon name="chevron-right" size={px.iconSmall} color={skin.go} /></Pressable>
           </V>
         ) : null}

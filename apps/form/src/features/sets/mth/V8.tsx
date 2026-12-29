@@ -28,7 +28,7 @@ export function V8({ start }: { start?: string }) {
   /** One logged set: numbers first, and a flag at the end of the line. */
   const setLine = (r: SetRow, edit: boolean) => (
     <View key={r.n}>
-      <H g={3} style={[s.set, r.flag ? { backgroundColor: skin.person, borderRadius: skin.radius } : null]}>
+      <H g={roomy ? 1.5 : 3} style={[s.set, r.flag ? { backgroundColor: skin.person, borderRadius: skin.radius } : null]}>
         <T k="small" c="soft" style={s.no}>{String(r.n)}</T><T k="number" style={s.num}>{String(r.reps)}</T><T k="small" c="soft">reps</T><T k="number" style={s.num}>{String(r.kg)}</T><T k="small" c="soft" style={s.grow}>kg</T>
         {r.flag ? <T k="tag">{r.flag}</T> : null}
         {edit ? <IconBtn icon="flag" quiet={!!r.flag} label={r.flag ? `Set ${r.n}: remove the flag` : `Set ${r.n}: flag for a trainer`} onPress={() => { if (r.flag) { flag(r.n, null); setAsking(null); } else { flag(r.n, 'Unsure'); setAsking(r.n); } }} id={`flag-${r.n}`} /> : null}
@@ -51,22 +51,23 @@ export function V8({ start }: { start?: string }) {
       </Screen>
     );
     case 'hurts': return <Screen name="hurts" top={<Top onBack={nav.back} />}><Hurts onBack={() => { setRows(rows.map((r) => (r.flag === 'Unsure' ? { ...r, flag: null } : r))); setAsking(null); (nav.back ?? (() => nav.land('sets')))(); }} /></Screen>;
-    case 'finish': case 'empty': return (
-      <Screen name={nav.at} tabs="progress" foot={flags.length ? <Btn label={`Send ${flags.length === 1 ? '1 flag' : `${flags.length} flags`} to a trainer`} onPress={() => nav.go('send')} id="to-send" /> : <Btn label="Done" kind="quiet" onPress={() => nav.land('sets')} id="done" />}>
+    case 'finish': case 'empty': { const alone = nav.at === 'empty' || !flags.length; return (
+      <Screen name={nav.at} tabs="progress" foot={flags.length ? <Btn kind={alone ? 'quiet' : 'go'} label={`Send ${flags.length === 1 ? '1 flag' : `${flags.length} flags`} to a trainer`} onPress={() => nav.go('send')} id="to-send" /> : <Btn label="Done" kind="quiet" onPress={() => nav.land('sets')} id="done" />}>
         <V g={5} style={s.first}>
           <V g={1}><T k="title" head>Full-body strength</T><T k="small" c="soft">Wednesday, 37 min</T></V>
           <H g={6} wrap><View><T k="huge">11</T><T k="small" c="soft">sets</T></View><View><T k="huge">3,312</T><T k="small" c="soft">kg lifted</T></View></H>
           <V g={2}><H between><T k="head" head>{MOVE.name}</T><T k="small" c="soft">{flags.length ? `${flags.length} flagged` : 'No flags'}</T></H>{rows.map((r) => setLine(r, true))}</V>
-          {flags.length ? <Lnk label="Ask the app’s coach instead" onPress={() => nav.go('empty')} id="ask-app" /> : <V g={2}><By who="app" note="The app. Free, straight away" size={px.discSmall} /><T>{rows.some((r) => r.flag) ? '' : 'Nothing flagged. Your last set was two reps short of the first, which is normal for a new movement.'}</T><T k="small" c="soft">Flag any set above if you’d like a person to look at it.</T></V>}
+          {a.status === 'cancelled' ? <Undo api={api} onUndo={() => nav.land('sent')} /> : null}
+          {!alone ? <Lnk label="Ask the app’s coach instead" onPress={() => nav.go('empty')} id="ask-app" /> : <V g={2}><By who="app" note="The app. Free, straight away" size={px.discSmall} /><T>{flags.length ? 'You did two reps fewer in the last set. Stay at 30 kg and stop when two are left. I’m an app and can’t see your back, so for that a person is better.' : 'Nothing flagged. Your last set was two reps short of the first, which is normal for a new movement.'}</T>{flags.length ? null : <T k="small" c="soft">Flag any set above if you’d like a person to look at it.</T>}</V>}
         </V>
       </Screen>
-    );
+    ); }
     case 'send': return (
       <Screen name="send" top={<Top onBack={nav.back ?? (() => nav.land('finish'))} title="Send for review" />} foot={<Btn label={`Send for ${example(price)}`} onPress={() => { act({ type: 'agree', price }); act({ type: 'book' }); nav.land('sent'); }} id="send" />}>
         <V g={5}>
           <V g={1}>{flags.map((r) => setLine(r, false))}</V>
           <V g={2}><T k="head" head>Who</T><H g={2} style={s.start}>{TRAINERS.filter((x) => x.id !== 'c').map((x) => { const on = a.who === x.id; return <Pressable key={x.id} testID={`who-${x.id}`} accessibilityRole="radio" accessibilityLabel={x.name} accessibilityState={{ checked: on }} onPress={() => act({ type: 'set', patch: { who: x.id as Trainer } })} style={[s.who, { backgroundColor: on ? skin.person : 'transparent', borderRadius: skin.radius }]}><Disc who={x.id} /><T k="tag" center>{x.name}</T></Pressable>; })}</H><T k="small" c="soft">{`${who.works}. ${who.style}. Sample trainer.`}</T></V>
-          <V g={2}><T k="head" head>Back by</T><H g={2} wrap>{SPEEDS.map((x) => <Chip key={x.id} label={`${x.when} · $${x.price}`} on={a.way === 'message' && speed === x.id} onPress={() => { setSpeed(x.id); act({ type: 'set', patch: { way: 'message' } }); }} id={`speed-${x.id}`} />)}</H>
+          <V g={2}><H between><T k="head" head>Back by</T><T k="small" c="soft">Example prices</T></H><H g={2} wrap>{SPEEDS.map((x) => <Chip key={x.id} label={`${x.when} · $${x.price}`} on={a.way === 'message' && speed === x.id} onPress={() => { setSpeed(x.id); act({ type: 'set', patch: { way: 'message' } }); }} id={`speed-${x.id}`} />)}</H>
             <Lnk label={a.way === 'message' ? 'Video, call or in person' : `${way.name}, ${way.when}`} onPress={() => setWays(true)} id="ways" /></V>
           <V><T k="head" head>{`${who.name} can see`}</T>{(['sets', 'plan', 'history'] as const).map((id: Share) => <Switch key={id} id={`share-${id}`} label={id === 'sets' ? 'Flagged sets: reps, kg, reps left' : id === 'plan' ? 'Next week’s plan' : 'Last 4 weeks of this lift'} on={a.shares.includes(id)} onPress={() => act({ type: 'share', id })} />)}</V>
           <Fold label="How reviewers are checked"><Checks version={8} /></Fold>

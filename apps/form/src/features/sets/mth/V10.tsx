@@ -3,8 +3,8 @@
 // Learned from guest keys for a building: narrow, dated, logged, and easy to take back.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { change, example, MOVE, planNow, SHARES, useAsk, WAYS, wayOf, type Ask, type Piece, type Share } from './data';
-import { Btn, By, Checks, Chip, Disc, Enter, Field, Fold, H, Hurts, Icon, Later, Line, Lnk, Screen, Sheet, T, Tag, Top, Undo, useNav, V } from './kit';
+import { change, example, MOVE, planNow, SHARES, useAsk, WAYS, wayOf, type Ask, type Piece, type Share, type Way } from './data';
+import { Btn, By, Checks, Chip, Disc, Enter, Field, Fold, H, Hurts, Icon, Later, Line, Lnk, Pair, Screen, Sheet, T, Tag, Top, Undo, useNav, V } from './kit';
 import { useSkin } from './skin';
 import { Thumb } from './Still';
 import { px, sp } from './tokens';
@@ -17,7 +17,7 @@ const begin = (at?: string): Partial<Ask> => ({ need: 'depth', who: 'd', way: 'v
 
 export function V10({ start }: { start?: string }) {
   const nav = useNav<At>('move', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin();
-  const [days, setDays] = useState<number>(7), [price, setPrice] = useState<string>('20'), [copied, setCopied] = useState(false), [sheet, setSheet] = useState<'end' | 'edit' | null>(null), [unfit, setUnfit] = useState(false), [both, setBoth] = useState(false);
+  const [days, setDays] = useState<number>(7), [price, setPrice] = useState<string>('20'), [copied, setCopied] = useState(false), [sheet, setSheet] = useState<'end' | 'edit' | null>(null), [unfit, setUnfit] = useState(false), [both, setBoth] = useState(false), [ask, setAsk] = useState<Way | null>(null), [asked, setAsked] = useState(false), [last, setLast] = useState(false);
   const plan = planNow(a), way = wayOf(a.way), has = (id: Share) => a.shares.includes(id), cost = price === 'free' ? 'Nothing' : `$${price}`;
 
   /** The trainer's side of the pass, drawn as they will see it. It changes as you switch things on and off. */
@@ -45,7 +45,7 @@ export function V10({ start }: { start?: string }) {
           <H g={3}><Thumb move="romanian-deadlift" /><View style={s.grow}><T k="title" head>{MOVE.name}</T><T k="small" c="soft">3 × 10 · 30 kg · new this week</T></View></H>
           <V g={1}><T k="small" c="soft">Cue from the app</T><T k="head">{MOVE.appCue}</T></V>
           <V g={2}><T k="head" head>Get help with it</T>
-            <Line title="Ask the app’s coach" detail="Explains it now. An app, not a person" left={<Icon name="message-circle" size={px.icon} color={skin.ink} />} onPress={() => nav.go('none')} id="app-coach" />
+            <Line title="Ask the app’s coach" detail="Explains it now. An app, not a person" left={<Icon name="message-circle" size={px.icon} color={skin.ink} />} onPress={() => { setAsk(null); nav.go('none'); }} id="app-coach" />
             <Line title="Bring your own trainer" detail="Someone at your gym, or a friend who teaches" left={<Icon name="key-round" size={px.icon} color={skin.ink} />} onPress={() => nav.go('pass')} id="own" />
             <Line title="I don’t know a trainer" detail="See who works with Form" left={<Icon name="users-round" size={px.icon} color={skin.ink} />} onPress={() => nav.go('none')} id="no-trainer" />
             <Line title="Something hurts" left={<Icon name="circle-alert" size={px.icon} color={skin.ink} />} onPress={() => nav.go('hurts')} /></V>
@@ -55,9 +55,10 @@ export function V10({ start }: { start?: string }) {
     );
     case 'hurts': return <Screen name="hurts" top={<Top onBack={nav.back} />}><Hurts onBack={() => (nav.back ?? (() => nav.land('move')))()} /></Screen>;
     case 'none': return (
-      <Screen name="none" top={<Top onBack={nav.back ?? (() => nav.land('move'))} title="Without a trainer of your own" />}>
+      <Screen name="none" top={<Top onBack={nav.back ?? (() => nav.land('move'))} title="Without your own trainer" />} foot={ask && !asked ? <Btn label={`Ask Trainer A for ${example(wayOf(ask).price)}`} onPress={() => setAsked(true)} id="ask-form" /> : undefined}>
         <V g={5}><V g={2}><By who="app" note="The app. Free, now" /><T>Stand a hand’s width from a wall, facing away. Reach back with your hips until they touch it. That is the bend this lift needs.</T></V>
-          <V g={1}><T k="head" head>Or a trainer who works with Form</T>{WAYS.map((w) => <Line key={w.id} title={w.name} detail={w.what} right={<T k="small">{example(w.price)}</T>} />)}<T k="small" c="soft">Form would check these trainers. The other versions of this feature show how that could work.</T></V></V>
+          <V g={1}><T k="head" head>Or a trainer who works with Form</T>{asked && ask ? <Enter><V g={2}><By who="a" note={`A person. ${wayOf(ask).when}`} right={<Lnk label="Undo" onPress={() => setAsked(false)} id="undo-ask" />} /><T>{`They have your question. ${example(wayOf(ask).price)}, paid once they have helped.`}</T></V></Enter>
+            : WAYS.map((w) => <Line key={w.id} title={w.name} detail={w.what} right={<T k="small">{example(w.price)}</T>} on={ask === w.id} onPress={() => setAsk(w.id)} id={`form-${w.id}`} />)}<T k="small" c="soft">Form has seen their ID and teaching certificate. A sample: how trainers are checked is not decided yet.</T></V></V>
       </Screen>
     );
     case 'pass': return (
@@ -80,7 +81,7 @@ export function V10({ start }: { start?: string }) {
         <V g={5}><V g={1}><T k="title" head>Show or send them this code</T><T k="small" c="soft">It works once, on one phone, for the next hour.</T></V>
           <T k="huge" testID="code" style={s.code}>HNG 482</T>
           <H g={2} wrap><Btn small kind="go" icon="copy" label={copied ? 'Copied' : 'Copy'} onPress={() => setCopied(true)} id="copy" /><Btn small kind="plain" label="Cancel the pass" onPress={() => { act({ type: 'cancel' }); nav.land('move'); }} id="cancel" /></H>
-          <V g={2}><Line title={way.name} detail={`${a.slot === 'thu' ? 'Thursday, 6:10 pm' : a.slot === 'fri' ? 'Friday, 7:30 am' : 'Saturday, 10:00 am'} · ${cost}`} /><Line title={`Ends after ${days} days`} detail={a.shares.length ? `They see ${a.shares.length} ${a.shares.length === 1 ? 'thing' : 'things'} you turned on` : 'They see only the movement'} right={<Lnk label="Edit" onPress={() => nav.land('pass')} id="edit" />} /></V></V>
+          <V g={2}><Line title={way.name} detail={`${a.slot === 'thu' ? 'Thursday, 6:10 pm' : a.slot === 'fri' ? 'Friday, 7:30 am' : 'Saturday, 10:00 am'} · ${price === 'free' ? cost : `${cost} (example)`}`} /><Line title={`Ends after ${days} days`} detail={a.shares.length ? `They see ${a.shares.length} ${a.shares.length === 1 ? 'thing' : 'things'} you turned on` : 'They see only the movement'} right={<Lnk label="Edit" onPress={() => nav.land('pass')} id="edit" />} /></V></V>
       </Screen>
     );
     case 'active': {
@@ -88,7 +89,7 @@ export function V10({ start }: { start?: string }) {
       return (
         <Screen name="active" tabs="workout" foot={<Btn kind="quiet" label="End the pass" onPress={() => setSheet('end')} id="end" />}>
           <V g={5} style={s.first}>
-            <H g={5}><View><T k="huge">{String(both ? days + 7 : days - 2)}</T><T k="small" c="soft">days left</T></View><View style={s.grow}><By who="d" note="A person, your guest. Not checked by Form" /></View></H>
+            <Pair g={5}><View><T k="huge">{String(both ? days + 7 : days - 2)}</T><T k="small" c="soft">days left</T></View><View style={s.grow}><By who="d" note="A person, your guest. Not checked by Form" /></View></Pair>
             <V g={3}><H between><T k="head" head>They left two notes</T><Tag>Sample</Tag></H>
               {pieces.map((id) => { const c = change(a, id), on = a.kept.includes(id); return <V key={id} g={1}><T k="small" c="soft">{c.name}</T><H g={2.5} wrap><T k="strong" c="soft">{c.before}</T><Icon name="arrow-right" size={px.iconSmall} color={skin.soft} /><T k="strong">{c.after}</T></H><H g={3}>{on ? <><T k="strong" c="go">In your plan</T><Lnk label="Undo" onPress={() => act({ type: 'leave', id })} id={`undo-${id}`} /></> : <Lnk label="Use it" onPress={() => act({ type: 'keep', id })} id={`use-${id}`} />}</H></V>; })}</V>
             <V g={1}><T k="head" head>What they opened</T>{[['Sat, 10:04 am', 'Your last sets'], ['Sat, 10:06 am', 'Your note'], ['Sat, 10:41 am', 'Wrote a cue']].map(([t, x]) => <H key={t} g={3} style={s.log}><T k="small" c="soft" style={s.when}>{t}</T><T k="small" style={s.grow}>{x}</T></H>)}</V>
@@ -101,7 +102,7 @@ export function V10({ start }: { start?: string }) {
     }
     case 'strange': return (
       <Screen name="strange" top={<Top onBack={nav.back ?? (() => nav.land('active'))} />} foot={<Btn label="No, end the pass" onPress={() => { act({ type: 'clear-undo' }); nav.land('ended'); }} id="not-them" />}>
-        <V g={5}><T k="title" head>Your pass was opened on a second phone</T><T>Today at 2:15 pm. We’ve closed it on both until you say who it was.</T><Line title="They could see" detail={a.shares.length ? a.shares.map((x) => SHARES[x].label.toLowerCase()).join(', ') : 'only the movement'} /><Btn kind="quiet" label="Yes, that was my trainer" onPress={() => nav.land('active')} id="was-them" /></V>
+        <V g={5}><T k="title" head>Your pass was opened on a second phone</T><T>Today at 2:15 pm. We’ve closed it on both until you say who it was.</T><Line title="They could see" detail={a.shares.length ? a.shares.map((x, i) => (i ? SHARES[x].label.toLowerCase() : SHARES[x].label)).join(', ') : 'Only the movement'} /><Btn kind="quiet" label="Yes, that was my trainer" onPress={() => nav.land('active')} id="was-them" /></V>
       </Screen>
     );
     case 'ended': return (
@@ -112,7 +113,7 @@ export function V10({ start }: { start?: string }) {
           <H g={3}><Disc who="d" size={px.discSmall} /><T k="small" c="soft" style={s.grow}>{unfit ? 'Pass ended and their changes taken out. They aren’t told why.' : 'Pass ended. They can’t see anything any more.'}</T></H>
           <T>{plan.from.cue ? 'The app’s coach keeps using their cue until you change it.' : 'The app’s coach is back to its own cue.'}</T>
           {plan.from.cue ? <Lnk label="Go back to the app’s cue" onPress={() => act({ type: 'leave', id: 'cue' })} id="app-cue" /> : null}<Undo api={api} />
-          <Fold label="Ask your guest a last question"><Field placeholder="They get it by email, without your plan" onSend={() => undefined} /></Fold>
+          {last ? <Enter><H g={2}><Icon name="circle-check" size={px.icon} color={skin.go} /><T style={s.grow}>Sent by email, without anything from your plan.</T></H></Enter> : <Fold label="Ask your guest a last question"><Field placeholder="They get it by email" onSend={() => setLast(true)} /></Fold>}
         </V>
       </Screen>
     );

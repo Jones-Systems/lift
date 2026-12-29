@@ -40,7 +40,7 @@ export function useNav<S extends string>(first: S, all: readonly S[], start?: st
 type Tone = 'ink' | 'soft' | 'go' | 'on';
 const DISPLAY: readonly Role[] = ['huge', 'title', 'number'];
 export function T({ k = 'body', c = 'ink', children, style, center, lines, head, testID, live }: { k?: Role; c?: Tone; children: ReactNode; style?: StyleProp<TextStyle>; center?: boolean; lines?: number; head?: boolean; testID?: string; live?: boolean }) {
-  const skin = useSkin(), { fontScale } = useTextScale(), [size, line] = skin.type[k], most = DISPLAY.includes(k) ? px.roomy : k === 'tab' || k === 'tag' ? px.big : fontScale, by = Math.min(fontScale, most);
+  const skin = useSkin(), { fontScale } = useTextScale(), [size, line] = skin.type[k], most = DISPLAY.includes(k) ? px.roomy : k === 'tab' ? px.tabText : k === 'tag' ? px.big : fontScale, by = Math.min(fontScale, most);
   const family = DISPLAY.includes(k) || (skin.id === 'refined' && (k === 'head' || k === 'lead')) ? skin.display : k === 'head' ? skin.bold : k === 'strong' || k === 'tag' || k === 'tab' ? skin.semi : skin.text;
   return (
     <Text testID={testID} allowFontScaling={false} numberOfLines={lines} accessibilityRole={head ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined}
@@ -66,14 +66,14 @@ export function Enter({ children, style, by = px.enterBy }: { children: ReactNod
 /* ---------------- a screen ---------------- */
 
 /** One screen: a fixed top, a part that scrolls, a fixed foot, and the app's tabs where someone would see them. */
-export function Screen({ name, top, foot, tabs, onTab, room, crown, pad = true, children, still }: { /** The colour behind the status bar, when a stage reaches up into it. */ crown?: string; name: string; top?: ReactNode; foot?: ReactNode; tabs?: ScreenId; onTab?: (id: ScreenId) => void; /** One calm colour behind everything, for a single moment. */ room?: string; pad?: boolean; children?: ReactNode; /** Does not scroll. */ still?: boolean }) {
-  const skin = useSkin(), { tall } = usePhone(), back = room ?? skin.paper, inside = pad ? { paddingHorizontal: skin.gutter } : null;
+export function Screen({ name, top, foot, tabs, onTab, room, crown, pad = true, children, still, end }: { /** Opens at the newest line, as a conversation does. */ end?: boolean; /** The colour behind the status bar, when a stage reaches up into it. */ crown?: string; name: string; top?: ReactNode; foot?: ReactNode; tabs?: ScreenId; onTab?: (id: ScreenId) => void; /** One calm colour behind everything, for a single moment. */ room?: string; pad?: boolean; children?: ReactNode; /** Does not scroll. */ still?: boolean }) {
+  const skin = useSkin(), { tall } = usePhone(), roll = useRef<ScrollView | null>(null), back = room ?? skin.paper, inside = pad ? { paddingHorizontal: skin.gutter } : null;
   return (
     <View testID={`screen-${name}`} style={[s.fill, { backgroundColor: back }]}>
       <StatusRow fill={crown} />
       {top}
       {still ? <Enter key={name} style={[s.grow, inside]}>{children}</Enter>
-        : <ScrollView key={name} style={s.grow} contentContainerStyle={[inside, s.scroll]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"><Enter>{children}</Enter></ScrollView>}
+        : <ScrollView key={name} ref={roll} onContentSizeChange={() => { if (end) roll.current?.scrollToEnd({ animated: false }); }} style={s.grow} contentContainerStyle={[inside, s.scroll]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"><Enter>{children}</Enter></ScrollView>}
       {foot ? <View style={[s.foot, { paddingHorizontal: skin.gutter, backgroundColor: back }]}>{foot}</View> : null}
       {tabs ? <Tabs at={tabs} onTab={onTab} /> : null}
       <View style={{ height: tall ? px.homeHigh : px.homeLow, backgroundColor: tabs ? skin.paper : back }}>{tall ? <View style={[s.homeBar, { backgroundColor: skin.ink }]} /> : null}</View>
@@ -169,11 +169,11 @@ export function Chip({ label, on, onPress, id, icon, role = 'radio', fill }: { l
 }
 /** A line you can tap: words on the left, anything on the right. No box. */
 export function Line({ title, detail, right, left, onPress, on, id, chevron = true }: { title: string; detail?: string; right?: ReactNode; left?: ReactNode; onPress?: () => void; on?: boolean; id?: string; chevron?: boolean }) {
-  const skin = useSkin(), inside = (
+  const skin = useSkin(), roomy = useRoomy(), inside = (
     <>
       {left}
-      <View style={s.grow}><T k="strong">{title}</T>{detail ? <T k="small" c="soft">{detail}</T> : null}</View>
-      {right}
+      <View style={s.grow}><T k="strong">{title}</T>{detail ? <T k="small" c="soft">{detail}</T> : null}{roomy && right ? <View style={s.under}>{right}</View> : null}</View>
+      {roomy ? null : right}
       {onPress && chevron ? <Icon name={on ? 'check' : 'chevron-right'} size={px.iconSmall} color={on ? skin.go : skin.soft} /> : null}
     </>
   );
@@ -225,12 +225,12 @@ export function AppMark({ size = px.disc }: { size?: number }) {
 }
 /** Says who is answering, in words as well as by shape. */
 export function By({ who, note, size, right }: { who: Trainer | 'app'; note?: string; size?: number; right?: ReactNode }) {
-  const app = who === 'app';
+  const app = who === 'app', roomy = useRoomy();
   return (
     <H g={3} style={s.by}>
       {app ? <AppMark size={size} /> : <Disc who={who} size={size} />}
-      <View style={s.grow}><T k="strong">{app ? 'Form’s coach' : trainerOf(who).name}</T><T k="small" c="soft">{note ?? (app ? 'The app, not a person' : 'A person, not the app')}</T></View>
-      {right}
+      <View style={s.grow}><T k="strong">{app ? 'Form’s coach' : trainerOf(who).name}</T><T k="small" c="soft">{note ?? (app ? 'The app, not a person' : 'A person, not the app')}</T>{roomy && right ? <View style={s.under}>{right}</View> : null}</View>
+      {roomy ? null : right}
     </H>
   );
 }
@@ -265,15 +265,16 @@ export function Checks({ version }: { version: number }) {
   const skin = useSkin();
   return <V g={2}>{CHECKS[version].map((x) => <H key={x} g={2.5} top><View style={s.checkIcon}><Icon name="check" size={px.iconSmall} color={skin.go} /></View><T k="small" style={s.grow}>{x}</T></H>)}<T k="tag" c="soft">Sample checks. How trainers are checked is not decided yet.</T></V>;
 }
-/** Pain is never a question for a trainer. */
+/** Pain is never a question for a trainer. What is urgent comes first, and there is always a way on. */
 export function Hurts({ onBack, back = 'It doesn’t hurt, I’m only unsure' }: { onBack: () => void; back?: string }) {
-  const skin = useSkin();
+  const skin = useSkin(), [out, setOut] = useState(false);
   return (
     <V g={3} style={[s.hurts, { backgroundColor: skin.warn, borderRadius: skin.radius }]} testID="hurts">
-      <T k="head" head>Stop this movement for today</T>
-      <T>A trainer teaches movement and can’t tell you why something hurts. A doctor or physiotherapist can.</T>
+      <T k="head" head live>{out ? 'Left out for today' : 'Stop this movement for today'}</T>
       <T>Get help right away for chest pain, trouble breathing, fainting, or sudden weakness or numbness.</T>
-      <Lnk label={back} onPress={onBack} id="not-hurt" />
+      <T>{out ? 'The rest of your workout stays. If it hurts again, see a doctor or physiotherapist before you try this one.' : 'A trainer teaches movement and can’t tell you why something hurts. A doctor or physiotherapist can.'}</T>
+      {out ? <Lnk label="Undo" onPress={() => setOut(false)} id="undo-out" /> : <Btn small kind="go" label="Leave it out today" onPress={() => setOut(true)} id="leave-out" />}
+      {out ? null : <Lnk label={back} onPress={onBack} id="not-hurt" />}
     </V>
   );
 }
@@ -310,6 +311,7 @@ export const useOnce = <X,>(make: () => X): X => useMemo(make, []); // eslint-di
 /** The browser's own ring would double the field's border; the field itself shows where you are. */
 const NO_OUTLINE = { outlineStyle: 'none' } as unknown as TextStyle;
 const s = StyleSheet.create({
+  under: { alignItems: 'flex-start', paddingTop: sp(1) },
   fill: { flex: 1 }, fillAbs: StyleSheet.absoluteFill, grow: { flex: 1 }, shrink: { flexShrink: 1 }, row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, between: { justifyContent: 'space-between' }, alignTop: { alignItems: 'flex-start' },
   textCenter: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, faded: { opacity: px.faded }, pressed: { opacity: px.pressed }, hug: { alignSelf: 'flex-start' }, selfCenter: { alignSelf: 'center' },
   scroll: { paddingBottom: sp(6) }, foot: { paddingTop: sp(2), paddingBottom: sp(2), gap: sp(2) },

@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { example, MOVE, TRAINERS, trainerOf, useAsk, wayOf, type Ask, type Trainer, type Way } from './data';
-import { AppMark, Btn, By, Checks, Chip, Disc, Enter, Fold, H, Hurts, Icon, Later, Line, Lnk, Screen, Shares, Sheet, T, Tag, Top, Undo, useNav, usePhone, V } from './kit';
+import { AppMark, Btn, By, Checks, Disc, Enter, Fold, H, Hurts, Icon, Later, Line, Lnk, Screen, Shares, Sheet, T, Tag, Top, Undo, useNav, usePhone, useRoomy, V } from './kit';
 import { Person } from './Person';
 import { useSkin } from './skin';
 import { Thumb } from './Still';
@@ -23,7 +23,7 @@ const total = STEPS.reduce((n, x) => n + wayOf(x.way).price, 0);
 const begin = (at?: string): Partial<Ask> => ({ need: 'start', way: 'video', shares: ['sets', 'camera'], ...(at && !['lifts', 'course', 'trainer', 'hurts'].includes(at) ? { who: 'b' as const } : {}), ...(at && ['booked', 'step', 'result', 'repeat', 'learned'].includes(at) ? { agreed: 12, status: 'booked' as const } : {}) });
 
 export function V9({ start }: { start?: string }) {
-  const nav = useNav<At>('lifts', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin(), { calm, tall } = usePhone();
+  const nav = useNav<At>('lifts', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin(), { calm, tall } = usePhone(), roomy = useRoomy();
   const [at, setAt] = useState(nav.at === 'learned' ? 4 : nav.at === 'step' || nav.at === 'result' || nav.at === 'repeat' ? 1 : 0), [see, setSee] = useState(Math.min(at, 3)), [sheet, setSheet] = useState<'stop' | 'way' | null>(null), [own, setOwn] = useState<Partial<Record<number, Way>>>({}), [going, setGoing] = useState(nav.at !== 'lifts');
   const who = trainerOf(a.who), step = STEPS[Math.min(at, 3)], shown = STEPS[see], wayAt = (i: number): Way => own[i] ?? STEPS[i].way, way = wayOf(wayAt(Math.min(at, 3)));
   const book = () => { act({ type: 'set', patch: { way: wayAt(at) } }); act({ type: 'agree', price: way.price }); act({ type: 'book' }); setGoing(true); nav.land('booked'); };
@@ -80,7 +80,7 @@ export function V9({ start }: { start?: string }) {
     );
     case 'trainer': return (
       <Screen name="trainer" pad={false} top={<Top onBack={nav.back ?? (() => nav.land('course'))} title="Compare trainers" />} foot={<Btn disabled={!a.who} label={a.who ? `Go on with ${who.name}` : 'Choose one'} onPress={() => nav.go('agree')} id="to-agree" />}>
-        <View style={s.table}>
+        {roomy ? <View style={{ paddingHorizontal: skin.gutter }}>{TRAINERS.map((x) => <Line key={x.id} left={<Disc who={x.id} />} title={x.name} detail={`${x.works}. ${x.style}. Next free: ${x.free.toLowerCase()}`} on={a.who === x.id} onPress={() => act({ type: 'set', patch: { who: x.id } })} id={`who-${x.id}`} />)}</View> : <View style={s.table}>
           <View style={[s.heads, { paddingLeft: skin.gutter }]}><View style={s.headTop} />{['Teaches', 'Style', 'Next free'].map((x) => <View key={x} style={s.cell}><T k="tag" c="soft">{x}</T></View>)}</View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingRight: skin.gutter }}>
             {TRAINERS.map((x) => { const on = a.who === x.id; return (
@@ -88,8 +88,8 @@ export function V9({ start }: { start?: string }) {
                 <View style={s.headTop}><Disc who={x.id} /><T k="strong">{x.name}</T></View><View style={s.cell}><T k="small">{x.works}</T></View><View style={s.cell}><T k="small">{x.style}</T></View><View style={s.cell}><T k="small">{x.free}</T></View>
               </Pressable>); })}
           </ScrollView>
-        </View>
-        <V g={2} style={{ paddingHorizontal: skin.gutter, paddingTop: sp(4) }}><H g={2}><Tag>Sample trainers</Tag><T k="small" c="soft" style={s.grow}>Listed in no order. Nobody pays to be first.</T></H><Fold label="How trainers are checked"><Checks version={9} /></Fold></V>
+        </View>}
+        <V g={2} style={{ paddingHorizontal: skin.gutter, paddingTop: sp(4) }}><H g={2} wrap={roomy}><Tag>Sample trainers</Tag><T k="small" c="soft" style={s.grow}>Listed in no order. Nobody pays to be first.</T></H><Fold label="How trainers are checked"><Checks version={9} /></Fold></V>
       </Screen>
     );
     case 'agree': return (
@@ -100,7 +100,7 @@ export function V9({ start }: { start?: string }) {
       </Screen>
     );
     case 'booked': return (
-      <Screen name="booked" tabs="plan" foot={<Later label={wayAt(at) === 'video' ? 'you filmed it and it was checked' : 'it is time'} onPress={() => { if (wayAt(at) === 'video' && at === 0) { setAt(1); setSee(1); nav.land('course'); } else nav.go(at === 1 ? 'step' : 'result'); }} />}>
+      <Screen name="booked" tabs="plan" foot={<Later label={wayAt(at) === 'video' ? 'filmed and checked' : 'it is time'} onPress={() => { if (wayAt(at) === 'call') nav.go('step'); else { act({ type: 'answer' }); nav.land('result'); } }} />}>
         <V g={5} style={s.first}><V g={1}><T k="title" head>{`Step ${at + 1} is in your plan`}</T><T k="small" c="soft">{`${way.when} · ${way.name.toLowerCase()} with ${who.name}`}</T></V>
           <By who={who.id} note="A person. Teaches all four steps" /><T k="lead">{step.goal}</T>
           <V g={1}><By who="app" note="The app. Shows the cue and counts" size={px.discSmall} /><T>{step.cue}</T></V>
@@ -111,17 +111,17 @@ export function V9({ start }: { start?: string }) {
     case 'step': return (
       <Screen name="step" pad={false} foot={<Later label="the call ends" onPress={() => { act({ type: 'answer' }); nav.land('result'); }} />}>
         <View style={{ paddingHorizontal: skin.gutter }}><By who={who.id} note="A person, on a live call. 15 min" right={<Tag>Sample</Tag>} /></View>
-        <Person room={skin.quiet} label="What step two looks like" playing={!calm} at={0.45} style={[s.stage, { height: tall ? px.clip : px.stageLeast }]} />
-        <V g={4} style={{ paddingHorizontal: skin.gutter }}><V g={1}><T k="title" head>{STEPS[1].goal}</T><T>{STEPS[1].cue}</T></V>{checks(STEPS[1], [true, false, true])}<Lnk label="Something hurts" onPress={() => nav.go('hurts')} /></V>
+        <Person room={skin.quiet} label="What this step looks like" playing={!calm} at={0.45} style={[s.stage, { height: tall ? px.clip : px.stageLeast }]} />
+        <V g={4} style={{ paddingHorizontal: skin.gutter }}><V g={1}><T k="title" head>{step.goal}</T><T>{step.cue}</T></V>{checks(step, step.checks.map((_, i) => i !== 1))}<Lnk label="Something hurts" onPress={() => nav.go('hurts')} /></V>
       </Screen>
     );
     case 'result': case 'repeat': {
       const again = nav.at === 'repeat';
       return (
-        <Screen name={nav.at} top={<Top onBack={again ? nav.back ?? (() => nav.land('result')) : undefined} title={`Step ${Math.min(at, 3) + 1} of 4`} />} foot={again ? <Btn label={`Do it again for ${example(9)}`} onPress={() => { act({ type: 'agree', price: 9 }); act({ type: 'book' }); nav.land('booked'); }} id="repeat-pay" /> : <Btn label={at >= 3 ? 'Finish' : 'Go on to the next step'} onPress={() => { const next = at + 1; setAt(next); setSee(Math.min(next, 3)); if (next > 3) nav.land('learned'); else { act({ type: 'reset', to: { ...a, status: 'draft', agreed: null, undo: null } }); nav.land('course'); } }} id="next-step" />}>
+        <Screen name={nav.at} top={<Top onBack={again ? nav.back ?? (() => nav.land('result')) : undefined} title={`Step ${Math.min(at, 3) + 1} of 4`} />} foot={again ? <Btn label={`Do it again for ${example(way.price / 2)}`} onPress={() => { act({ type: 'agree', price: way.price / 2 }); act({ type: 'book' }); nav.land('booked'); }} id="repeat-pay" /> : <Btn label={at >= 3 ? 'Finish' : 'Go on to the next step'} onPress={() => { const next = at + 1; setAt(next); setSee(Math.min(next, 3)); if (next > 3) nav.land('learned'); else { act({ type: 'reset', to: { ...a, status: 'draft', agreed: null, undo: null } }); nav.land('course'); } }} id="next-step" />}>
           <V g={5}>
             <By who={who.id} note="A person. Checked this step" right={<Tag>Sample</Tag>} />
-            {again ? <><T k="title" head>One check is still open</T><T>“Your lowest point moved from rep to rep. Stay at 20 kg for another week and touch the same spot on your shins each time.”</T>{checks(step, [true, false, true])}<V><Line title="Go on anyway" detail="Your choice. The open check moves to the next step" onPress={() => { setAt(2); setSee(2); act({ type: 'reset', to: { ...a, status: 'draft', agreed: null, undo: null } }); nav.land('course'); }} id="anyway" /><Line title="Practise with the app only" detail="Free. Form’s coach shows the same cue" onPress={() => nav.land('lifts')} id="app-only" /></V></>
+            {again ? <><T k="title" head>One check is still open</T><T>{at === 1 ? '“Your lowest point moved from rep to rep. Stay at 20 kg for another week and stop at the same spot each time.”' : '“Nearly there. Give the open one another week, then show me again.”'}</T>{checks(step, step.checks.map((_, i) => i !== 1))}<V><Line title="Go on anyway" detail="Your choice. The open check moves to the next step" onPress={() => { setAt(Math.min(at + 1, 3)); setSee(Math.min(at + 1, 3)); act({ type: 'reset', to: { ...a, status: 'draft', agreed: null, undo: null } }); nav.land('course'); }} id="anyway" /><Line title="Practise with the app only" detail="Free. Form’s coach shows the same cue" onPress={() => nav.land('lifts')} id="app-only" /></V></>
               : <><T k="title" head>{`${step.name}: done`}</T>{checks(step, step.checks.map(() => true))}<V g={1} style={[s.panel, { backgroundColor: skin.person, borderRadius: skin.radius }]}><T k="small" c="soft">New on your set screen</T><T k="head">{step.cue}</T><T k="small" c="soft">{`From ${who.name}. The app’s coach uses it from now on.`}</T></V>
                 <V><Lnk label="If a check isn’t met" onPress={() => nav.go('repeat')} id="to-repeat" /><Lnk label="Stop, or change trainer" onPress={() => setSheet('stop')} id="stop" /></V></>}
           </V>

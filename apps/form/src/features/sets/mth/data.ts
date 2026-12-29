@@ -59,7 +59,7 @@ export const CHECKS: Record<number, readonly string[]> = {
   4: ['They work for Form, on the same team that writes the app’s cues', 'Form has seen their ID and teaching certificate', 'They can correct what the app’s coach told you'],
   5: ['Form has seen their ID, certificate and two references', 'Each follows a limited number of people', 'Form asks you after a month whether it is working'],
   6: ['Form has seen their ID and teaching certificate', 'A second trainer reads every answer before you can', 'Nobody pays to be shown first'],
-  7: ['Form has seen their ID, certificate and insurance', 'They hold a current first-aid certificate', 'First visits happen where other people are around'],
+  7: ['Form has seen their ID, certificate and insurance', 'They hold a current first-aid certificate', 'The gym knows them, and other people are around'],
   8: ['Form has seen their ID and strength-coaching certificate', 'They did three test reviews before their first real one', 'They earn nothing from selling you anything else'],
   9: ['Form has seen their ID and teaching certificate', 'They showed Form how they teach this lift', 'All four steps follow one outline, so you can change trainer'],
   10: ['You know this person. Form has not checked them', 'They see only what you turn on', 'You can end their pass at any moment'],

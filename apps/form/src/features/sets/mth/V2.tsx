@@ -12,12 +12,13 @@ import { camera, px, sp } from './tokens';
 export const states = ['move', 'film', 'mark', 'who', 'sent', 'unclear', 'notes', 'kept', 'hurts'] as const;
 type At = (typeof states)[number];
 type Mark = { at: number; need: Need };
-const TICKS = [0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, 0.56, 0.64, 0.72, 0.8, 0.88];
+/** Seven moments, so each is wide enough for a finger. */
+const TICKS = [0, 0.16, 0.28, 0.4, 0.56, 0.72, 0.88];
 const WORDS: readonly { need: Need; label: string }[] = [{ need: 'back', label: 'My back?' }, { need: 'depth', label: 'Low enough?' }, { need: 'feel', label: 'I don’t feel it here' }];
 const begin = (at?: string): Partial<Ask> => ({ way: 'video', shares: ['camera', 'note'], ...(at && !['move', 'film', 'mark', 'hurts'].includes(at) ? { need: 'back' as const, who: 'b' as const } : {}), ...(at === 'notes' ? { agreed: 12, status: 'answered' as const } : at === 'kept' ? { agreed: 12, status: 'answered' as const, kept: ['cue', 'pace'] as const } : at === 'sent' || at === 'unclear' ? { agreed: 12, status: 'booked' as const } : {}) });
 
 export function V2({ start }: { start?: string }) {
-  const nav = useNav<At>('move', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin(), { calm, tall } = usePhone(), high = useStage(tall ? 0.46 : 0.42);
+  const nav = useNav<At>('move', states, start), api = useAsk(begin(start)), [a, act] = api, skin = useSkin(), { calm, tall } = usePhone(), high = useStage(tall ? 0.46 : 0.36);
   const later = !!start && !['move', 'film', 'mark', 'hurts'].includes(start);
   const [at, setAt] = useState(later ? 0.4 : 0), [marks, setMarks] = useState<readonly Mark[]>(later ? [{ at: 0.4, need: 'back' }] : []), [face, setFace] = useState(true), [sound, setSound] = useState(true), [count, setCount] = useState(0), [ways, setWays] = useState(false), [note, setNote] = useState(0);
   const filming = nav.at === 'film' && count > 0 && count < 5;
@@ -70,7 +71,7 @@ export function V2({ start }: { start?: string }) {
                 <T k="small" c="soft">These show on your set screen. The app’s own cues are still below.</T>
                 <H wrap g={4}><Lnk label="Watch the notes again" onPress={() => nav.go('notes')} /><Lnk label="Film another set" onPress={() => nav.go('film')} /></H>
               </V>
-            ) : <T k="small" c="soft">New to you. You logged your first sets today.</T>}
+            ) : a.status === 'cancelled' && a.undo ? <Undo api={api} onUndo={() => nav.land('sent')} /> : <T k="small" c="soft">New to you. You logged your first sets today.</T>}
             <By who="app" note="The app. General cues for everyone" size={px.discSmall} />
             <V g={1}><T>{MOVE.appCue}</T><T>Keep the bar close to your legs.</T><T>Stand up by pushing the floor away.</T></V>
           </V>
@@ -104,12 +105,12 @@ export function V2({ start }: { start?: string }) {
       </Screen>
     );
     case 'who': return (
-      <Screen name="who" pad={false} top={<Top onBack={nav.back} title="Who looks at it" />} foot={<><H between><T k="strong">{`${wayOf(a.way).name} · ${example(wayOf(a.way).price)}`}</T><T k="small" c="soft">{wayOf(a.way).when}</T></H><Btn label={`Send for ${example(wayOf(a.way).price)}`} onPress={() => { act({ type: 'agree' }); act({ type: 'book' }); nav.land('sent'); }} id="send" /></>}>
+      <Screen name="who" pad={false} top={<Top onBack={nav.back} title="Who looks at it" />} foot={<><H between><T k="strong">{wayOf(a.way).name}</T><T k="small" c="soft">{wayOf(a.way).when}</T></H><Btn label={`Send for ${example(wayOf(a.way).price)}`} onPress={() => { act({ type: 'agree' }); act({ type: 'book' }); nav.land('sent'); }} id="send" /></>}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: skin.gutter, gap: sp(5) }} style={s.people}>
           {(['b', 'a', 'c'] as const).map((id) => {
             const x = trainerOf(id), on = a.who === x.id;
             return (
-              <Pressable key={x.id} testID={`who-${x.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => act({ type: 'set', patch: { who: id } })} style={[s.who, { backgroundColor: on ? skin.person : skin.paper, borderRadius: skin.radius }]}>
+              <Pressable key={x.id} testID={`who-${x.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => act({ type: 'set', patch: { who: id } })} style={[s.who, { backgroundColor: on ? skin.person : skin.paper, borderRadius: skin.radius, minHeight: tall ? px.clip * 0.8 : px.stageLeast }]}>
                 <H between><Disc who={x.id} size={px.discBig} />{on ? <Icon name="circle-check" size={px.icon} color={skin.go} /> : null}</H>
                 <T k="head">{x.name}</T><T>{x.works}</T><T k="small" c="soft">{x.style}</T><Grow /><View style={s.left}><Tag fill={on ? skin.raised : undefined}>Sample trainer</Tag></View>
               </Pressable>
@@ -165,5 +166,5 @@ const s = StyleSheet.create({
   track: { flexDirection: 'row', height: px.target + sp(1), alignItems: 'center' }, rail: { position: 'absolute', height: px.track, borderRadius: px.track }, tick: { flex: 1, height: px.target, alignItems: 'center', justifyContent: 'center' }, dot: { width: px.bar, height: px.bar, borderRadius: px.bar }, now: { width: px.playhead * 2, height: px.icon, borderRadius: px.playhead },
   pin: { width: px.discSmall, height: px.discSmall, borderRadius: px.discSmall, borderWidth: px.ring, alignItems: 'center', justifyContent: 'center' },
   corner: { position: 'absolute', width: px.corner, height: px.corner }, tl: { left: sp(8), top: sp(4), borderLeftWidth: px.ringOut, borderTopWidth: px.ringOut, borderTopLeftRadius: sp(2) }, tr: { right: sp(8), top: sp(4), borderRightWidth: px.ringOut, borderTopWidth: px.ringOut, borderTopRightRadius: sp(2) }, bl: { left: sp(8), bottom: sp(4), borderLeftWidth: px.ringOut, borderBottomWidth: px.ringOut, borderBottomLeftRadius: sp(2) }, br: { right: sp(8), bottom: sp(4), borderRightWidth: px.ringOut, borderBottomWidth: px.ringOut, borderBottomRightRadius: sp(2) },
-  people: { flexGrow: 0 }, who: { width: px.clip * 0.8, minHeight: px.clip * 0.8, padding: sp(5), gap: sp(2), alignItems: 'stretch' }, calm: { paddingTop: sp(16), alignItems: 'flex-start' },
+  people: { flexGrow: 0 }, who: { width: px.clip * 0.8, padding: sp(5), gap: sp(2), alignItems: 'stretch' }, calm: { paddingTop: sp(16), alignItems: 'flex-start' },
 });

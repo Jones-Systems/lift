@@ -27,7 +27,7 @@ export const versions: readonly Version[] = [
   { title: '4. Standard: Coach hands over to a person', skin: 'standard', Component: V4, states: s4 },
   { title: '5. Refined: one person writes every Sunday', skin: 'refined', Component: V5, states: s5 },
   { title: '6. Refined: choose the answer, then the person', skin: 'refined', Component: V6, states: s6 },
-  { title: '7. Refined: meet once, on one page', skin: 'refined', Component: V7, states: s7 },
+  { title: '7. Refined: walk up while a trainer is there', skin: 'refined', Component: V7, states: s7 },
   { title: '8. Clinical: flag sets now, review tonight', skin: 'clinical', Component: V8, states: s8 },
   { title: '9. Clinical: learn the lift in four steps', skin: 'clinical', Component: V9, states: s9 },
   { title: '10. Clinical: bring your own trainer', skin: 'clinical', Component: V10, states: s10 },
