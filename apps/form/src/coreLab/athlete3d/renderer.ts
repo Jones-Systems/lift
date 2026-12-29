@@ -31,8 +31,13 @@ void skin(){
     vec3 side=vec3(aPos.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(aPos-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
       vec3 c=E+A*clamp(t,0.,1.); int s=aPos.x>0.?0:2; pos=mix(pos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,aPos-c),k); nor=normalize(mix(nor,rot(q,aNor),k)); } }
+  // Longer hair falls where down is, and lies against the head or the floor on its way.
+  if(aExtra.w>3.5){
+    vec4 q=turn(aJi.x); vec3 g=rot(vec4(-q.xyz,q.w),vec3(0,-1,0)); g.y=min(g.y,-.45); g=normalize(g); vec3 p=aPos+(g+vec3(0,1,0))*aExtra.y*aExtra.y/(aExtra.y+.035), c=vec3(0,1.585,.045), r=vec3(.095,.125,.112), d=(p-c)/r; float l=length(d), k=clamp(aExtra.y*30.,0.,1.);
+    if(l<1.) p=mix(p,c+d/max(l,.01)*r,k); pos=vec4(p,1.)*m; pos.y=max(pos.y,.006);
+  }
   // Loose cloth hangs down from a body that lies or leans.
-  if(aExtra.w>.5) pos.y-=(.011+(aExtra.w<1.5?.01*smoothstep(1.02,.89,aRest.y)*step(0.,nor.y):0.))*nor.y*nor.y*smoothstep(1.3,1.18,aRest.y)*step(.03,pos.y);
+  if(aExtra.w>.5&&aExtra.w<3.5) pos.y-=(.011+(aExtra.w<1.5?.01*smoothstep(1.02,.89,aRest.y)*step(0.,nor.y):0.))*nor.y*nor.y*smoothstep(1.3,1.18,aRest.y)*step(.03,pos.y);
 }`;
 const VS_BODY = `#version 300 es
 precision highp float;${SKIN}
@@ -78,9 +83,13 @@ float h3(vec3 p){ p=fract(p*vec3(.1031,.1103,.0973)); p+=dot(p,p.yxz+33.33); ret
 float n3(vec3 x){ vec3 p=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(p),h3(p+vec3(1,0,0)),f.x),mix(h3(p+vec3(0,1,0)),h3(p+vec3(1,1,0)),f.x),f.y),mix(mix(h3(p+vec3(0,0,1)),h3(p+vec3(1,0,1)),f.x),mix(h3(p+vec3(0,1,1)),h3(p+1.),f.x),f.y),f.z); }
 float spot(vec3 p, vec3 c, vec3 r){ vec3 d=(p-c)/r; return exp(-dot(d,d)); }
 void main(){
-  vec3 p=vRest, q=vec3(abs(p.x),p.yz), V=normalize(uEye-vPos), N=normalize(vNor); bool inner=!gl_FrontFacing&&(dot(N,V)<-.12||(vExtra.w>.5&&vExtra.w<1.5&&vExtra.z<.07)); if(inner) N=-N;
+  vec3 p=vRest, q=vec3(abs(p.x),p.yz), V=normalize(uEye-vPos), N=normalize(vNor); bool inner=!gl_FrontFacing&&(dot(N,V)<-.12||(vExtra.w>.5&&vExtra.w<1.5&&vExtra.z<.07)||vExtra.w>3.5); if(inner) N=-N;
   float made=vExtra.w, head=made<.5?smoothstep(.4,.6,vExtra.z):0., arm=vExtra.y, flesh=0., cloth=1., gloss=0.; vec3 base;
-  if(made>2.5){
+  if(made>3.5){
+    // Fine strands from the crown to the tips, in a few close shades.
+    vec2 on=normalize(p.xz); float fine=mix(.5,n3(vec3(on*95.,p.y*5.)),clamp(1.4-length(fwidth(on))*70.,0.,1.)), wide=n3(vec3(on*17.,p.y*2.+5.));
+    base=mix(uHair,uTemple,smoothstep(.25,.8,wide*.7+fine*.3))*(.92+.12*fine)*(1.-.14*smoothstep(.75,1.,p.y)); cloth=.7; gloss=.05+.08*fine; }
+  else if(made>2.5){
     // One closed shoe: a pale sole, a seam above it, a tongue with laces.
     float s=vExtra.y, c=abs(vExtra.z), w=fwidth(c)+.01, sole=1.-smoothstep(.0185,.0205,p.y), throat=smoothstep(.72,.7,s)*smoothstep(.28,.3,s)*(1.-smoothstep(.46-w,.46+w,c+.35*smoothstep(.5,.72,s)))*step(.03,p.y);
     base=uShoe*(1.-.22*throat); float lace=throat*smoothstep(.34,.36,s)*(1.-smoothstep(.36-w,.36+w,c))*smoothstep(.25,.35,abs(fract(s*17.)-.5)); base=mix(base,uSole*.85,lace*.8);

@@ -1,6 +1,6 @@
 import { displayLoad, kgFromDisplay } from '../../../../features/training/model';
 import type { Entry, Move, Plan, Profile, Session } from '../../../contract';
-import { withMoves, type Target } from '../model';
+import { nextLoad, withMoves, type Target } from '../model';
 
 // Changes to the workout that is under way. Logged sets are never touched: a movement that already has
 // some keeps exactly those, and only the sets still to come change. That keeps the order that saving checks.
@@ -29,8 +29,6 @@ export function setsOf(move: Move, entries: readonly Entry[], draft?: Entry): Mo
 const leftOut = (plan: Plan) => plan.skipped ?? [];
 export const skippedOf = (plan: Plan, moveId: string) =>
   leftOut(plan).reduce((sum, item) => sum + (item.id === moveId ? item.sets : 0), 0);
-/** Every set this workout set out with, so the sun keeps one ray for each. */
-export const raysOf = (plan: Plan) => leftOut(plan).reduce((sum, item) => sum + item.sets, plan.total);
 /** `Squat can wait for another day.`, or nothing when every set is in. */
 export function waiting(plan: Plan) {
   const names = [...new Set(leftOut(plan).map(item => item.name))];
@@ -68,9 +66,9 @@ export function retarget(session: Session, moveId: string, draft: Entry, ease: (
   return rebuild(session, moveId, move => [{ ...move, targets: targets(move) }]);
 }
 
-/** One dumbbell size down: 5 lb, or 2 kg. */
+/** One dumbbell size down: 5 lb, or 2.5 kg. */
 export function lighter(target: Target, unit: Profile['unit']): Target {
-  const less = Math.max(0, displayLoad(target.kg, unit) - (unit === 'lb' ? 5 : 2));
+  const less = nextLoad(displayLoad(target.kg, unit), unit, -1);
   return { ...target, kg: kgFromDisplay(less, unit) };
 }
 export const fewer = (target: Target): Target => ({ ...target, reps: Math.max(1, target.reps - 2) });

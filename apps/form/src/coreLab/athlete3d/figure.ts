@@ -2,13 +2,14 @@
 // hang over the body (cloth.ts). The loader and the shoe smoothing are adapted from design/form-figure-engine/view.
 import { bump, cutShell, drape, even, noise, normals, relax, setWeights, smooth, type Shell } from './cloth';
 import type { Build } from './people';
+import { growBob } from './bob';
 import { loftShoe } from './shoe';
 
 export type FigureHeader = { schema: string; lo: number[]; hi: number[]; count: number; bones: string[]; bind: number[][]; views: Record<string, [number, number, string]>; bytes: number; adler: number };
 export type Figure = { count: number; joints: string[]; /** Where each joint sits in the sculpted pose, then the turn from the solver's rest pose to it (xyzw). */ bind: number[][]; base: Float32Array; indices: Uint32Array; bones: Uint8Array; weights: Uint8Array; ao: Float32Array };
 /** `extra` is contact shade, share of arm, share of head and what the point is made of (see MADE). On clothes the third is metres to the hem, on shoes the middle two are the way from heel to toe and from side to side. */
 export type Surface = { pos: Float32Array; nor: Float32Array; rest: Float32Array; extra: Float32Array; bones: Uint8Array; weights: Uint8Array; indices: Uint32Array };
-export const MADE = { skin: 0, tee: 1, trousers: 2, shoe: 3 } as const;
+export const MADE = { skin: 0, tee: 1, trousers: 2, shoe: 3, hair: 4 } as const;
 /** The middle and size of the left eyeball. */
 export const EYE = [0.0329, 1.578, 0.1218], EYE_R = 0.0144;
 
@@ -53,19 +54,32 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   const down = (v: number) => ((Math.abs(base[v * 3]) - shoulder[0]) * axis[0] + (base[v * 3 + 1] - shoulder[1]) * axis[1] + (base[v * 3 + 2] - shoulder[2]) * axis[2]) / long / long;
 
   // The body itself. Leaner arms and neck, or a softer middle, on the same skeleton.
-  const raise = new Float32Array(count), soft = new Float32Array(count), { lean, belly, chest } = build;
+  const raise = new Float32Array(count), soft = new Float32Array(count), { lean, belly, chest, fine, broad } = build;
   for (let v = 0; v < count; v += 1) {
     const x = base[v * 3], ax = Math.abs(x), y = base[v * 3 + 1], z = base[v * 3 + 2], trunk = 1 - Math.max(arm[v], head[v]), jaw = head[v] * bump(y, 1.51, 0.032) * smooth(0.028, 0.05, ax);
     const hair = head[v] > 0.5 ? smooth(-0.002, 0.027, -hairAt(ax, y, z, build.recede)) * (0.4 + 0.6 * smooth(1.59, 1.66, y)) : 0;
     let r = hair * (build.hair + 0.0022 * noise(x * 70, y * 70, z * 70));
     r += -lean * (0.0065 * arm[v] * (1 - hand[v]) + 0.0018 * hand[v] + 0.008 * bump(y, 1.45, 0.05) * (1 - head[v]) * (1 - arm[v]) + 0.012 * trunk * bump(y, 1.09, 0.09) + 0.004 * jaw);
     r += belly * trunk * (0.034 * bump(y, 1.04, 0.1) * smooth(-0.05, 0.1, z) + 0.012 * bump(y, 1.03, 0.12)) + belly * 0.0035 * jaw;
+    r -= fine * ((0.003 + 0.005 * smooth(0.6, 0.2, down(v))) * arm[v] * (1 - hand[v]) + 0.0012 * hand[v] + 0.005 * bump(y, 1.435, 0.035) * (1 - arm[v]));
     if (z > 0) r += chest * trunk * 0.02 * Math.exp(-(((ax - 0.07) / 0.075) ** 2) - ((y - 1.215) / 0.065) ** 2);
     raise[v] = r; soft[v] = Math.max((1 - hand[v]) * arm[v] * 0.8, hair * 0.85, y > 0.2 && y < 1.46 ? trunk * 0.5 : 0);
   }
   relax(pos, 3, indices, 12, soft);
   const up = normals(pos, indices);
   for (let o = 0; o < pos.length; o += 1) pos[o] += up[o] * raise[(o / 3) | 0];
+  // Another frame and another face on the same skeleton: every step is a smooth push, small enough that no joint notices.
+  if (fine || broad) for (let v = 0; v < count; v += 1) {
+    const o = v * 3, ax = Math.abs(base[o]), y = base[o + 1], z = base[o + 2], s = Math.sign(base[o]), trunk = 1 - Math.max(arm[v], head[v]);
+    pos[o] -= s * fine * 0.019 * smooth(0.07, 0.17, ax) * (arm[v] > 0.02 ? 1 - smooth(0.15, 0.85, down(v)) : smooth(1.22, 1.36, y)) * smooth(1.2, 1.3, y);
+    pos[o] += s * fine * trunk * smooth(0.04, 0.13, ax) * (0.011 * bump(y, 0.9, 0.075) + 0.006 * bump(y, 0.78, 0.07) - 0.006 * bump(y, 1.12, 0.06));
+    pos[o + 1] -= fine * 0.013 * smooth(0.05, 0.19, ax) * smooth(1.2, 1.38, y) * (arm[v] > 0.02 ? 1 - smooth(0.1, 0.6, down(v)) : 1);
+    if (y < 1.4 || arm[v] > 0.1) continue;
+    const front = smooth(0.09, 0.125, z), mid = Math.exp(-((ax / 0.015) ** 2)), jaw = smooth(1.565, 1.5, y) * smooth(1.42, 1.46, y);
+    pos[o] *= 1 + jaw * (broad * 0.05 - fine * 0.085) - fine * (0.03 * bump(y, 1.6, 0.05) + 0.09 * bump(y, 1.507, 0.016) * smooth(0.1, 0.12, z) * smooth(0.05, 0.03, ax)) + (ax < 0.024 ? (broad * 0.12 - fine * 0.13) * bump(y, 1.537, 0.011) * smooth(0.13, 0.142, z) : 0);
+    pos[o + 1] += fine * (0.004 * smooth(1.49, 1.458, y) * smooth(0.06, 0.1, z) + 0.0026 * bump(y, 1.508, 0.015) * front * smooth(0.045, 0.02, ax) + 0.0022 * bump(ax, 0.021, 0.011) * bump(y, 1.591, 0.0075) * front);
+    pos[o + 2] += fine * (-0.0035 * bump(y, 1.516, 0.018) * front * smooth(0.036, 0.01, ax) - 0.0055 * mid * bump(y, 1.542, 0.013) * front - 0.0036 * bump(y, 1.606, 0.011) * front * smooth(0.055, 0.04, ax) + 0.0015 * bump(y, 1.632, 0.014) * front - 0.0035 * bump(y, 1.47, 0.014) * front - 0.004 * bump(y, 1.432, 0.02) * mid * smooth(0.05, 0.07, z) + 0.0018 * bump(y, 1.545, 0.018) * bump(ax, 0.043, 0.014));
+  }
   // The sculpt's lips stand a little open. Here they rest closed.
   for (let v = 0; v < count; v += 1) { const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] > 0.1 && x < 0.034 && y > 1.48 && y < 1.53) pos[v * 3 + 1] += (y > 1.5066 ? -1 : 1) * 0.0023 * Math.exp(-(((y - 1.5066) / 0.008) ** 2)) * (1 - smooth(0.02, 0.031, x)); }
   // A trace of ease: the corners of the mouth lie a little higher, and the brow does not press down.
@@ -153,8 +167,11 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   const hidden = (v: number) => tee[v] > 0.03 || (arm[v] < 0.5 && base[v * 3 + 1] < HEM + 0.03);
   const keep: number[] = []; for (let i = 0; i < indices.length; i += 3) if (!(hidden(indices[i]) && hidden(indices[i + 1]) && hidden(indices[i + 2]))) keep.push(indices[i], indices[i + 1], indices[i + 2]);
   const nor = normals(pos, indices), slot = new Map<number, number>(), order: number[] = [], skinIndex = keep.map(v => { let i = slot.get(v); if (i === undefined) { i = order.length; order.push(v); slot.set(v, i); } return i; });
-  const total = order.length + top.pos.length / 3 + pants.pos.length / 3 + feet.reduce((m, f) => m + f.toe.length, 0);
-  const out: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), rest: new Float32Array(total * 3), extra: new Float32Array(total * 4), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), indices: new Uint32Array(skinIndex.length + top.indices.length + pants.indices.length + feet.reduce((m, f) => m + f.indices.length, 0)) };
+  const skull: number[][] = []; if (build.bob) for (let v = 0; v < count; v += 1) if (head[v] > 0.6 && base[v * 3 + 1] > 1.5) skull.push([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]);
+  yield;
+  const bob = build.bob ? growBob(skull, a => hairAt(0.1 * Math.sin(a), 0, 0.02 + 0.1 * Math.cos(a), build.recede)) : null;
+  const total = order.length + top.pos.length / 3 + pants.pos.length / 3 + feet.reduce((m, f) => m + f.toe.length, 0) + (bob ? bob.pos.length / 3 : 0);
+  const out: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), rest: new Float32Array(total * 3), extra: new Float32Array(total * 4), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), indices: new Uint32Array(skinIndex.length + top.indices.length + pants.indices.length + feet.reduce((m, f) => m + f.indices.length, 0) + (bob?.indices.length ?? 0)) };
   order.forEach((v, i) => {
     for (let k = 0; k < 3; k += 1) { out.pos[i * 3 + k] = pos[v * 3 + k]; out.nor[i * 3 + k] = nor[v * 3 + k]; out.rest[i * 3 + k] = base[v * 3 + k]; }
     // Skin turns darker where it goes in under a collar or a sleeve.
@@ -176,6 +193,11 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
     for (let v = 0; v < s.toe.length; v += 1) { const w = Math.round(s.toe[v] * 255); out.extra.set([0.75 + 0.25 * smooth(0.12, 0.05, s.pos[v * 3 + 1]), s.shape[v * 2], s.shape[v * 2 + 1], MADE.shoe], (at + v) * 4); out.bones.set([s.foot, s.front, 0, 0], (at + v) * 4); out.weights.set([255 - w, w, 0, 0], (at + v) * 4); }
     for (let i = 0; i < s.indices.length; i += 1) out.indices[ix + i] = s.indices[i] + at;
     at += s.toe.length; ix += s.indices.length;
+  }
+  if (bob) {
+    out.pos.set(bob.pos, at * 3); out.nor.set(bob.nor, at * 3); out.rest.set(bob.strand, at * 3); const h = joints.indexOf('head');
+    for (let v = 0; v < bob.pos.length / 3; v += 1) { out.extra.set([1, bob.swing[v * 2], bob.swing[v * 2 + 1], MADE.hair], (at + v) * 4); out.bones[(at + v) * 4] = h; out.weights[(at + v) * 4] = 255; }
+    for (let i = 0; i < bob.indices.length; i += 1) out.indices[ix + i] = bob.indices[i] + at;
   }
   return out;
 }

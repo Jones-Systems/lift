@@ -3,10 +3,10 @@ import { StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { tokens as v3 } from '../../../../features/shared/editions.tokens';
 import { Icon } from '../../../../features/shared/icons';
 import { haptic } from '../../../../features/shared/motion';
-import { displayLoad, formatNumber, kgFromDisplay, loadStep } from '../../../../features/training/model';
+import { displayLoad, formatNumber, kgFromDisplay } from '../../../../features/training/model';
 import { maxLoadDisplay, parseLoadEntry, parseRepsEntry } from '../../../../features/training/workoutView';
 import type { Entry, Profile } from '../../../contract';
-import { countOf } from '../model';
+import { countOf, nextLoad } from '../model';
 import { Tap } from '../motion';
 import { face } from '../tokens';
 import { Button, On, Sheet, Txt, useGround, useLarge } from '../ui';
@@ -54,8 +54,8 @@ export function SetControls({ draft, weighted, unit, update, setUnit, openReps, 
   const load = displayLoad(draft.kg, unit);
   const other = unit === 'lb' ? 'kg' : 'lb';
   const reps = (by: number) => { update({ ...draft, reps: Math.max(1, Math.min(100, draft.reps + by)) }); haptic('selection'); };
-  const weight = (by: number) => {
-    update({ ...draft, kg: Math.max(0, Math.min(500, kgFromDisplay(load + by * loadStep(unit), unit))) });
+  const weight = (by: 1 | -1) => {
+    update({ ...draft, kg: Math.max(0, Math.min(500, kgFromDisplay(nextLoad(load, unit, by), unit))) });
     haptic('selection');
   };
   return (

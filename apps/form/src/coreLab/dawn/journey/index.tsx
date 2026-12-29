@@ -6,14 +6,14 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { dawn as studio } from '..';
 import { Body } from '../../body';
 import type { IntakeProps, Plan, Profile, Session } from '../../contract';
-import { canResume, example, newWorkout, sameDay, sampleHistory, saveRecord, starter } from '../../demoStore';
+import { canResume, example, newWorkout, sameDay, saveRecord, starter } from '../../demoStore';
 import { Groups } from '../../groups';
 import { Intake } from '../../intake';
 import type { Launch } from '../../launch';
 import { Account } from '../../Profile';
 import { scheduleLabel, unmoved, type Schedule as Moved } from '../../Reschedule';
 import type { Tab } from '../../Tabs';
-import { ahead, planFor, sampleSnacks, weekMarks, type Slot } from './model';
+import { ahead, planFor, sampleSnacks, sampleWorkouts, weekMarks, type Slot } from './model';
 import { PageRise } from './motion';
 import { Coach } from './screens/Coach';
 import { Edit } from './screens/Edit';
@@ -52,7 +52,7 @@ function entry(name: string) {
   const { screen, inside } = opening(name);
   const fresh = screen === 'welcome' || screen === 'intake';
   const profile: Profile = fresh ? starter : { ...starter, name: 'Alex' };
-  const history = fresh ? [] : sampleHistory(now);
+  const history = fresh ? [] : sampleWorkouts(now, profile);
   if (screen === 'finish') history.unshift(example(profile, now, name === 'partial'));
   const path: Screen[] = screen === 'welcome' || screen === 'today' ? [screen] : screen === 'intake' ? ['welcome', screen] : ['today', screen];
   return {
@@ -180,7 +180,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     go: {
       back, today: () => root('today'), plan: () => root('plan'), progress: () => root('progress'), settings: () => push('settings'),
       schedule: () => push('schedule'), snack: () => push('snack'), account: () => push('account'), body: () => push('body'),
-      setup: () => setup('practice'), ready: () => root('ready'), start,
+      setup: () => setup('profile'), ready: () => root('ready'), start,
       groups: id => { setOpened(true); share(id); push('groups'); },
       edit: (which = 'a') => { setEditing(which); push('edit'); },
       coach: (next = 'open') => { setTopic(next); push('coach'); },
@@ -204,7 +204,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     body: <Paper><Body {...shared} done={back} /></Paper>,
     account: <Paper><Account {...shared} signIn={leave} visit={path.includes('welcome') && !path.includes('intake') ? () => {
       setProfile({ ...starter, name: 'Alex' });
-      setHistory(sampleHistory(Date.now()));
+      setHistory(sampleWorkouts(Date.now(), { ...starter, name: 'Alex' }));
       setSnacks(sampleSnacks(Date.now()));
       setFresh(false);
       setGroup({ title: 'Morning Crew', update: '4 of 5 group check-ins' });

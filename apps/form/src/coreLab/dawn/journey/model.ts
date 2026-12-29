@@ -11,38 +11,36 @@ export type Slot = string;
 export type Ahead = { key: string; date: Date; slot: Slot; plan: Plan; /** Today's workout, moved to this day. */ moved?: boolean };
 /** A short burst of movement outside a workout. It counts toward minutes, never toward weight. */
 export type Snack = { id: string; at: number; seconds: number; name: string; movement: FigureMovement };
-export type SnackIdea = { id: string; name: string; movement: FigureMovement; seconds: number; cue: string; rounds: string };
+export type SnackIdea = { id: string; name: string; movement: FigureMovement; seconds: number; cue: string; /** What to do, in order, for as long as it lasts. */ steps: readonly string[]; rounds: string };
 
 const extra = {
   split: ['split', 'Split squat', 'Lower your back knee straight down.'],
   overhead: ['overhead', 'Overhead press', 'Press up without arching your back.', { kg: 2.5, lb: 10 }],
-  plank: ['plank', 'Plank', 'Press the floor away and keep breathing.'],
 } satisfies Record<string, Drill>;
 const catalog = { ...library, ...extra };
 export type MoveId = keyof typeof catalog;
 const extraCues: Record<keyof typeof extra, readonly string[]> = {
   split: ['Keep your front foot flat.', 'Hold a chair or wall if you like.'],
   overhead: ['Squeeze your seat for a steady base.', 'Bring the weights down to your shoulders.'],
-  plank: ['Make one long line from head to heels.', 'Drop to your knees whenever you like.'],
 };
 const areas: Record<MoveId, string> = {
   squat: 'Legs', goblet: 'Legs', split: 'Legs', bridge: 'Hips', hinge: 'Hips', calf: 'Calves',
   push: 'Chest and arms', press: 'Chest and arms', floor: 'Chest and arms', overhead: 'Shoulders',
-  row: 'Back', curl: 'Arms', core: 'Middle', plank: 'Middle',
+  row: 'Back', curl: 'Arms', core: 'Middle',
 };
 const alike: Record<MoveId, readonly MoveId[]> = {
   squat: ['goblet', 'split', 'bridge', 'calf'], goblet: ['squat', 'split', 'bridge', 'hinge'], split: ['squat', 'bridge', 'goblet', 'calf'],
   bridge: ['hinge', 'squat', 'core', 'split'], hinge: ['bridge', 'squat', 'row', 'split'], calf: ['squat', 'split', 'bridge'],
-  push: ['press', 'floor', 'overhead', 'curl'], press: ['push', 'floor', 'overhead', 'curl'], floor: ['push', 'press', 'plank', 'overhead'],
+  push: ['press', 'floor', 'overhead', 'curl'], press: ['push', 'floor', 'overhead', 'curl'], floor: ['push', 'press', 'overhead'],
   overhead: ['press', 'push', 'curl', 'row'], row: ['curl', 'push', 'hinge', 'press'], curl: ['row', 'press', 'overhead', 'push'],
-  core: ['plank', 'bridge', 'calf'], plank: ['core', 'bridge', 'push'],
+  core: ['bridge', 'calf'],
 };
 const isMove = (id: string): id is MoveId => id in catalog;
 export const areaOf = (move: Pick<Move, 'id'>) => isMove(move.id) ? areas[move.id] : 'Whole body';
 
 function allowed(id: MoveId, profile: Profile) {
   if (profile.avoid === 'pause' || (catalog[id] as Drill)[3] && (profile.equipment === 'bodyweight' || profile.experience === 'new')) return false;
-  const away: readonly string[] = profile.avoid === 'none' ? [] : [...skip[profile.avoid], ...(profile.avoid === 'knees' ? ['split'] : profile.avoid === 'shoulders' ? ['overhead', 'plank'] : [])];
+  const away: readonly string[] = profile.avoid === 'none' ? [] : [...skip[profile.avoid], ...(profile.avoid === 'knees' ? ['split'] : profile.avoid === 'shoulders' ? ['overhead'] : [])];
   return !away.includes(id);
 }
 
@@ -68,6 +66,13 @@ export const targetsOf = (move: Move): Target[] =>
 /** The dumbbells people own step by 5 lb or 2.5 kg, so planned weights do too. */
 export const dumbbellStep = (unit: Profile['unit']) => unit === 'lb' ? 5 : 2.5;
 
+/** The next dumbbell up (1) or down (-1) from a load, whatever the load was. */
+export function nextLoad(load: number, unit: Profile['unit'], by: 1 | -1) {
+  const step = dumbbellStep(unit);
+  const at = load / step;
+  return Math.max(0, (by > 0 ? Math.floor(at + 1e-6) + 1 : Math.ceil(at - 1e-6) - 1) * step);
+}
+
 /** Writes a movement's sets. The headline numbers follow the first set. */
 export function withTargets(move: Move, targets: readonly Target[]): Move {
   return { ...move, targets, sets: targets.length, reps: targets[0].reps, kg: targets[0].kg };
@@ -82,7 +87,7 @@ export function withMoves(plan: Plan, moves: Move[]): Plan {
 
 const themed: Record<Exclude<Kind, 'a'>, { name: string; reason: string; ids: readonly MoveId[] }> = {
   b: { name: 'Legs and balance', reason: 'Steady legs, easy hips.', ids: ['split', 'hinge', 'calf', 'bridge', 'squat', 'core'] },
-  c: { name: 'Back, arms and middle', reason: 'A tall back and a strong middle.', ids: ['row', 'press', 'plank', 'curl', 'push', 'core', 'bridge'] },
+  c: { name: 'Back, arms and middle', reason: 'A tall back and a strong middle.', ids: ['row', 'press', 'core', 'curl', 'push', 'bridge'] },
 };
 
 export function planFor(slot: Kind, profile: Profile): Plan {
@@ -118,7 +123,7 @@ export function ahead(profile: Profile, edits: Readonly<Record<Slot, Plan>>, now
     .sort((a, b) => a.date.getTime() - b.date.getTime() || Number(!!b.moved) - Number(!!a.moved));
 }
 
-export type DayMark = { date: Date; today: boolean; done: boolean; planned: boolean; snack: boolean };
+export type DayMark = { date: Date; today: boolean; done: boolean; planned: boolean; snack: boolean; /** Today’s workout has been moved to this day. */ moved?: boolean };
 /** This calendar week, Monday first. */
 export function weekMarks(profile: Profile, history: readonly Session[], snacks: readonly Snack[], now: number, moved = 0): DayMark[] {
   const today = new Date(now);
@@ -126,11 +131,12 @@ export function weekMarks(profile: Profile, history: readonly Session[], snacks:
     const date = dayFrom(now, i - weekday(today));
     const at = date.getTime();
     const isToday = sameDay(at, now);
+    const movedHere = !!moved && sameDay(at, dayFrom(now, moved).getTime());
     return {
-      date, today: isToday,
+      date, today: isToday, moved: movedHere,
       done: history.some(item => item.savedAt && sameDay(item.savedAt, at)),
       snack: snacks.some(item => sameDay(item.at, at)),
-      planned: profile.avoid !== 'pause' && (isToday ? !moved : at > now && (profile.days.includes(i) || (!!moved && sameDay(at, dayFrom(now, moved).getTime())))),
+      planned: profile.avoid !== 'pause' && (isToday ? !moved : at > now && (profile.days.includes(i) || movedHere)),
     };
   });
 }
@@ -163,10 +169,14 @@ export function standing(session: Session) {
 }
 
 export const snackIdeas: readonly SnackIdea[] = [
-  { id: 'rise', name: 'Heel raises', movement: 'calf', seconds: 60, cue: 'Rise slowly while the kettle boils.', rounds: 'One easy minute' },
-  { id: 'wall', name: 'Wall push-ups', movement: 'wallpush', seconds: 60, cue: 'Lean in, then press the wall away.', rounds: 'One easy minute' },
-  { id: 'sit', name: 'Sit to stand', movement: 'squat', seconds: 120, cue: 'Use a chair. Stand tall each time.', rounds: 'Two gentle minutes' },
-  { id: 'hips', name: 'Hip lifts', movement: 'bridge', seconds: 120, cue: 'Lift, breathe out, lower slowly.', rounds: 'Two gentle minutes' },
+  { id: 'rise', name: 'Calf raise', movement: 'calf', seconds: 60, cue: 'Lift your heels, pause, and lower slowly.', rounds: 'One easy minute',
+    steps: ['Hold a counter or the back of a chair.', 'Lift your heels, pause, and lower slowly.'] },
+  { id: 'wall', name: 'Wall push-up', movement: 'wallpush', seconds: 60, cue: 'Lean in slowly, then press away.', rounds: 'One easy minute',
+    steps: ['Stand an arm’s length from the wall.', 'Lean in slowly, then press away.'] },
+  { id: 'sit', name: 'Sit to stand', movement: 'squat', seconds: 120, cue: 'Sit down slowly, then stand tall.', rounds: 'Two gentle minutes',
+    steps: ['Use a steady chair, with its back against a wall.', 'Sit down slowly, then stand tall.', 'Rest whenever you like.'] },
+  { id: 'hips', name: 'Glute bridge', movement: 'bridge', seconds: 120, cue: 'Lift your hips, breathe out, and lower slowly.', rounds: 'Two gentle minutes',
+    steps: ['Lie on your back with your knees bent.', 'Lift your hips, breathe out, and lower slowly.', 'Rest whenever you like.'] },
 ];
 
 /** Snacks that respect what this person goes easy on. */
@@ -181,6 +191,47 @@ export function sampleSnacks(now: number): Snack[] {
     const idea = snackIdeas[i % snackIdeas.length];
     const date = dayFrom(now, -days);
     date.setHours(i % 2 ? 15 : 11, 10 + i, 0, 0);
-    return { id: `snack-${i}`, at: date.getTime(), seconds: idea.seconds * (1 + i % 3), name: idea.name, movement: idea.movement };
+    return { id: `snack-${i}`, at: date.getTime(), seconds: idea.seconds, name: idea.name, movement: idea.movement };
   });
+}
+
+/** What the sample person managed in each set of an exercise lately. Anything else is close to the plan. */
+const sampleReps: Partial<Record<string, readonly number[]>> = {
+  squat: [7, 7, 6], row: [7, 6], bridge: [8, 8], split: [6, 6, 5], hinge: [8, 7], calf: [8, 8], press: [7, 6], curl: [8, 6], core: [6, 6],
+};
+/** Training days the sample person missed, counted back from the latest. */
+const missed = [4, 9, 10, 14, 17, 18, 21];
+
+/** Eight weeks of sample workouts on the days this person trains, in the order the plan gives them. A first run has none. */
+export function sampleWorkouts(now: number, profile: Profile): Session[] {
+  // Today's workout is `a`, so the latest one before it was `c`.
+  const order: Kind[] = ['c', 'b', 'a'];
+  const found: Session[] = [];
+  let slot = 0;
+  for (let day = 1; day <= 56; day++) {
+    const date = dayFrom(now, -day);
+    if (!profile.days.includes(weekday(date))) continue;
+    const turn = slot++;
+    if (missed.includes(turn)) continue;
+    const i = found.length;
+    const plan = planFor(order[i % order.length], { ...profile, minutes: i % 4 === 1 ? 35 : 20 });
+    date.setHours(9, 15, 0, 0);
+    const partial = i === 5;
+    // Earlier weeks had fewer reps, and before that one dumbbell size less.
+    const eased = Math.floor(i / 5);
+    const entries = plan.moves.flatMap(move => Array.from({ length: move.sets }, (_, set) => {
+      const reps = sampleReps[move.id];
+      const step = dumbbellStep(profile.unit);
+      return {
+        moveId: move.id, reps: Math.max(3, (reps ? reps[Math.min(set, reps.length - 1)] : move.reps - 1) - eased),
+        kg: move.kg && i >= 8 ? kgFromDisplay(displayLoad(move.kg, profile.unit) - step, profile.unit) : move.kg,
+      };
+    }));
+    const seconds = partial ? 248 : plan.minutes * 60 - 26 - (i * 37) % 190;
+    found.push({
+      id: `sample-${i}`, plan, startedAt: date.getTime() - seconds * 1000, savedAt: date.getTime(), seconds,
+      entries: partial ? entries.slice(0, 2) : entries,
+    });
+  }
+  return found;
 }
