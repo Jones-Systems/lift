@@ -30,11 +30,12 @@ export type Answers = Readonly<{
   unit: 'lb' | 'kg';
   /** Weeks tapped as missed on the path. */ missed: readonly number[];
   /** Movement swapped by hand, by slot. */ swaps: Readonly<Record<string, string>>;
+  /** Weights someone who trains already named themselves, by movement, in kilograms. */ firsts: Readonly<Record<string, number>>;
 }>;
 
 export const START: Answers = {
   look: 'standard', goal: null, experience: null, days: [0, 3], minutes: 30, place: null, kit: [], areas: [], areasDone: null, worse: null,
-  condition: null, age: null, bodyKg: null, unit: 'lb', missed: [], swaps: {},
+  condition: null, age: null, bodyKg: null, unit: 'lb', missed: [], swaps: {}, firsts: {},
 };
 
 export const DAY_LETTER = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
@@ -57,7 +58,7 @@ export const GOAL_WHY: Record<Goal, string> = {
   floor: 'Getting up takes your legs, then your arms. Your sessions start with both, from a height that suits you.',
   stairs: 'Stairs ask a lot of your legs. They come first in every session, while you are fresh.',
   carry: 'You learn to lift with your hips. It is the movement behind shopping bags, luggage and flower pots, so it opens every session.',
-  steady: 'Balance was one of the things strength training improved in published reviews. Your sessions start with standing up and sitting down, slowly.',
+  steady: 'Balance was one of the things strength training improved in published reviews. Your sessions start with your legs, standing up and lowering with control.',
   family: 'Long days ask for legs and a back that tire later. Both come early in every session.',
   muscle: 'Each session gives the large muscles a turn, and form logs every set, so you can see what you are asking of them.',
 };
@@ -65,35 +66,44 @@ export const GOAL_WHY: Record<Goal, string> = {
 /** What someone may notice in ordinary life, for each stretch of the path. Possible, never promised. */
 export const GOAL_LIFE: Record<Goal, readonly [string, string, string]> = {
   floor: [
-    'Sitting down and standing up is the first thing you practice. Notice how often a day asks for it.',
-    'The movement should feel like your own by now. Notice it when you reach a low shelf, or tie a shoe.',
-    'A fair test: down to the floor and back up, and whether one hand is enough where it took two.',
+    'Sitting down and standing up is something you do all day. Now it is also practice, so notice how often a day asks for it.',
+    'The movement should feel like your own by now. You may catch yourself doing it at a low shelf, or to tie a shoe.',
+    'It could mean sitting on the floor to sort a drawer without planning how to get up. Try it with a chair beside you.',
   ],
   stairs: [
     'Legs can feel heavy on the stairs the day after a session. At the start that is the work, not a setback.',
     'Notice whether you still reach for the rail out of need, or out of habit.',
-    'A fair test: a flight you know well, and how you feel at the top.',
+    'It could mean keeping a conversation going on the stairs.',
   ],
   carry: [
-    'Notice how you pick things up. That is the learning, before any strength.',
-    'Bags close to the body, hips first. Notice whether you do it without telling yourself to.',
-    'A fair test: the same shopping in from the car, or the same suitcase onto the shelf.',
+    'You begin to notice how you pick things up. That is the learning, before any strength.',
+    'Bags close to the body, hips first. After a while you may do it without telling yourself to.',
+    'It could mean one trip in from the car instead of two.',
   ],
   steady: [
     'Notice how often you reach for a wall or a table without thinking. That is where you begin, not a fault.',
-    'Notice how you put on a shoe: sitting, leaning or standing. Keep a wall within reach.',
-    'A fair test: grass, gravel, or a curb in the evening, and how much you think about it.',
+    'Putting on a shoe is a good moment to look: sitting, leaning or standing. Keep a wall within reach.',
+    'It could mean a gravel path where you look at the view, not at your feet. Try it by day, with something to hold.',
   ],
   family: [
     'You may be more tired in the evening after the first sessions, not less.',
-    'Notice whether a session has become an ordinary part of the day rather than an event.',
-    'A fair test: a long day out, how you feel on the way home, and the morning after.',
+    'By now a session may have become an ordinary part of the day rather than an event.',
+    'It could mean a long day out, with something left for the evening.',
   ],
   muscle: [
-    'Nothing to see yet. Muscles can feel tight and worked for a day or two.',
-    'Notice the log, not the mirror: more repetitions, then another set.',
-    'Muscle has been measured after 12 weeks in studies. For you it may show clearly, or barely.',
+    'There is nothing to see yet, and that is as it should be.',
+    'Look at the log, not the mirror: more repetitions, then more weight.',
+    'It could mean heavier weights in your log, and perhaps a shirt that sits differently. For some it shows clearly, for others barely.',
   ],
+};
+/** What it is for, said on the way into the first session, and where to look for it later on. */
+export const GOAL_FOR: Record<Goal, { reason: string; look: string }> = {
+  floor: { reason: 'What it is for: the rug, the garden bed, the back of a low cupboard, and getting up again after.', look: 'Look for it in small things, like tying a shoe on one knee.' },
+  stairs: { reason: 'What it is for: the view at the top of the hill, without planning a stop on the way.', look: 'Look for it in small things, like taking the stairs without deciding to.' },
+  carry: { reason: 'What it is for: your own suitcase, up onto the rack.', look: 'Look for it in small things, like the heavy pan or a bag of soil.' },
+  steady: { reason: 'What it is for: stepping off a curb with your mind on where you are going.', look: 'Look for it in small things, like putting on trousers without leaning on the bed.' },
+  family: { reason: 'What it is for: a museum, a market or a long walk, and still being good company at dinner.', look: 'Look for it in small things, like saying yes to the long way home.' },
+  muscle: { reason: 'What it is for: opening the log and finding heavier weights than the week you began.', look: 'Look for it in small things, like your first weight becoming your warm-up.' },
 };
 
 export const STRETCHES = [
@@ -105,7 +115,7 @@ export const STRETCHES = [
 export const EXPERIENCES: readonly { id: Experience; title: string; sub: string; why: string }[] = [
   { id: 'new', title: 'It is new to me', sub: 'Three weeks for learning', why: 'You are not behind. About one in four US adults meets both the aerobic and the strength guidelines. Your first three weeks are for learning the movements.' },
   { id: 'returning', title: 'I have done some, not lately', sub: 'Two lighter weeks to come back', why: 'After a 10-week break, people in one trial regained strength quickly. That was weeks away, not years, so your first two weeks stay lighter than you remember.' },
-  { id: 'regular', title: 'I train most weeks', sub: 'One week to find your weights', why: 'One week to find your weights, then the plan starts adding. You will reach the harder sessions sooner.' },
+  { id: 'regular', title: 'I train most weeks', sub: 'One week to find your weights', why: 'You know the movements, so the plan starts adding from week 2 and reaches the harder sessions sooner.' },
 ];
 
 export const PLACES: readonly { id: Place; title: string }[] = [{ id: 'home', title: 'At home' }, { id: 'gym', title: 'At a gym' }, { id: 'both', title: 'Both' }];
@@ -278,13 +288,17 @@ function pick(a: Answers, slot: Slot): Option | null {
 }
 
 const KG = 0.45359237;
+/** Where the body weight control starts, and what is assumed for someone who trains and names their own weights anyway. */
+export const TYPICAL_KG = 75;
 /** Lightest sensible first weight, rounded down to something found on a rack. form's own rule: start low, adjust after one set. */
-export function firstKg(a: Answers, o: { loaded: Move['loaded']; share: number }): number | null {
+export function firstKg(a: Answers, o: { id?: string; loaded: Move['loaded']; share: number }): number | null {
   if (o.loaded === 'none' || o.loaded === 'band' || !has(a, o.loaded === 'pair' ? 'dumbbells' : 'barbell')) return null;
-  if (o.loaded === 'bar') return Math.max(20, a.bodyKg ? Math.floor(a.bodyKg * o.share * (a.experience === 'regular' ? 1.4 : 1) / 2.5) * 2.5 : 20);
-  if (a.bodyKg === null) return 2;
-  const kg = a.bodyKg * o.share * (a.experience === 'regular' ? 1.6 : a.experience === 'returning' ? 1.15 : 0.9);
-  return Math.max(1, Math.floor(kg));
+  if (o.id && a.firsts[o.id]) return a.firsts[o.id];
+  const trains = a.experience === 'regular', body = a.bodyKg ?? (trains ? TYPICAL_KG : null);
+  if (o.loaded === 'bar') return Math.max(20, body ? Math.floor(body * o.share * (trains ? 1.4 : 1) / 2.5) * 2.5 : 20);
+  if (body === null) return 2;
+  const kg = body * o.share * (trains ? 1.8 : a.experience === 'returning' ? 1.15 : 0.9);
+  return trains ? Math.max(o.share < 0.03 ? 5 * KG : 10 * KG, kg) : Math.max(1, Math.floor(kg));
 }
 const RACK_LB = [2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50], RACK_KG = [1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20];
 const down = (rack: readonly number[], x: number): number => [...rack].reverse().find((v) => v <= x + 0.05) ?? rack[0];
@@ -315,7 +329,7 @@ function whyOf(a: Answers, slot: Slot, o: Option): { why: string; source: Source
       if (o.id === 'chair-squat' && near('balance')) return { why: 'You asked for care with your balance. There is always a seat behind you to sit back on.', source: null };
       if (sore || near('balance')) return { why: `You chose this one. Go only as deep as feels comfortable for your ${sore ?? 'balance'}.`, source: null };
       if (o.id === 'reverse-lunge') return { why: 'One leg takes most of your weight, much as it does on a stair.', source: null };
-      return { why: `Standing up under your own weight. ${a.goal ? LEG_WHY[a.goal] : 'Most of what a day asks of your legs.'}`, source: 'stand' };
+      return { why: `${o.id === 'back-squat' ? 'Standing up with weight on your back.' : o.id === 'dumbbell-squat' ? 'Standing up with weight in your hands.' : 'Standing up under your own weight.'} ${a.goal ? LEG_WHY[a.goal] : 'Most of what a day asks of your legs.'}`, source: 'stand' };
     case 'push':
       if (o.id === 'raised-push-up') return { why: near('shoulder') || near('wrist') || near('neck') ? 'Hands on something high take load off the place you asked us to mind.' : a.goal === 'floor' ? 'Your arms help you off the floor. The higher your hands, the lighter it is, and you lower them over the weeks.' : 'The higher your hands, the lighter it is. You lower them over the weeks instead of adding weight.', source: null };
       return { why: 'One pushing movement covers chest, shoulders and the back of the arms.', source: null };
@@ -338,7 +352,7 @@ export function firstSession(a: Answers): Session {
   const moves = chosen.map(({ slot, o }): Move => {
     const kg = firstKg(a, o), top = slot === 'legs' || slot === 'hinge' ? 8 : 10;
     // The first set is a rehearsal: lighter, and a little longer.
-    const sets = Array.from({ length: count }, (_, i): SetPlan => ({ reps: i === 0 ? top + 2 : top, kg: kg === null ? null : i === 0 && o.loaded === 'pair' ? Math.max(1, Math.floor(kg * 0.75)) : kg }));
+    const sets = Array.from({ length: count }, (_, i): SetPlan => ({ reps: i === 0 ? top + 2 : top, kg: kg === null ? null : i === 0 && o.loaded === 'pair' ? Math.max(1, kg * 0.75) : kg }));
     return { slot, id: o.id, name: o.name, figure: o.figure, cues: o.cues, sets, loaded: kg === null && o.loaded !== 'band' ? 'none' : o.loaded, ...whyOf(a, slot, o) };
   });
   // form's own estimate: getting ready, about 1.7 minutes a set with its rest, and time to watch each movement when they are new.
@@ -364,7 +378,7 @@ export function choicesOf(a: Answers): { source: SourceId; choice: string }[] {
   const d = a.days.length, pulls = a.place === null || !firstSession(a).gaps.length;
   return [
     d >= 2 ? { source: 'who', choice: `Your week has ${d} strength days. ${pulls ? 'Every session covers the whole body.' : 'Each covers your legs, hips and pushing. A band would add pulling.'}` }
-      : { source: 'once', choice: 'One day is where you start. form keeps a second day in view for when it suits you.' },
+      : { source: 'once', choice: 'One day is your plan. You can add a second whenever you like.' },
     { source: 'failure', choice: 'Each set ends while you could still do one or two more. You never have to go until you can’t.' },
     { source: 'layoff', choice: 'A missed week leaves a gap, not a penalty. The next one repeats what you last did.' },
   ];

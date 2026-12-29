@@ -6,27 +6,36 @@ import { firstSession, stepKg, weightText, type Answers, type Move, type SetPlan
 export type Left = 0 | 1 | 2;
 export type SetLog = Readonly<{ reps: number; kg: number | null; left: Left | null }>;
 export type Workout = Readonly<{
-  /** The session it belongs to; a changed plan begins a new one. */ of: string;
-  move: number; logs: readonly (readonly SetLog[])[]; next: SetPlan; since: number | null; said: string | null; before: Workout | null;
+  /** The session it belongs to, and its movements in order. */ of: string; ids: readonly string[];
+  move: number; logs: readonly (readonly SetLog[])[]; next: SetPlan; since: number | null; /** When the last set was logged. */ rest: number | null; said: string | null; before: Workout | null;
   /** Finished by hand, once every set is logged. */ closed: boolean;
 }>;
 
-const nameOf = (a: Answers): string => `${a.unit} ${firstSession(a).moves.map((m) => `${m.id}:${m.sets.map((s) => `${s.reps}/${s.kg}`).join()}`).join(' ')}`;
-export function begin(a: Answers): Workout { const { moves } = firstSession(a); return { of: nameOf(a), move: 0, logs: moves.map(() => []), next: moves[0].sets[0], since: null, said: null, before: null, closed: false }; }
-export const current = (a: Answers, w: Workout | null): Workout => (w && w.of === nameOf(a) ? w : begin(a));
+const nameOf = (moves: readonly Move[]): string => moves.map((m) => `${m.id}:${m.sets.map((x) => `${x.reps}/${x.kg}`).join()}`).join(' ');
+export function begin(a: Answers): Workout {
+  const { moves } = firstSession(a);
+  return { of: nameOf(moves), ids: moves.map((m) => m.id), move: 0, logs: moves.map(() => []), next: moves[0].sets[0], since: null, rest: null, said: null, before: null, closed: false };
+}
+/** The session as it stands. When the plan has changed, every movement that is still in it keeps what was logged. */
+export function current(a: Answers, w: Workout | null): Workout {
+  const { moves } = firstSession(a); if (!w) return begin(a); if (w.of === nameOf(moves)) return w;
+  const logs = moves.map((m) => { const i = w.ids.indexOf(m.id); return i < 0 ? [] : w.logs[i].slice(0, m.sets.length); }), fresh: Workout = { ...begin(a), logs };
+  return allDone(moves, fresh) ? { ...fresh, move: moves.length - 1, closed: w.closed } : onward(moves, fresh);
+}
+export const setsLogged = (w: Workout): number => w.logs.reduce((n, l) => n + l.length, 0);
 export const anyLogged = (w: Workout): boolean => w.logs.some((l) => l.length > 0);
 export const moveDone = (m: Move, logs: readonly SetLog[]): boolean => logs.length >= m.sets.length;
 export const allDone = (moves: readonly Move[], w: Workout): boolean => moves.every((m, i) => moveDone(m, w.logs[i]));
 
-export const start = (w: Workout, now: number): Workout => ({ ...w, since: now, said: null });
+export const start = (w: Workout, now: number): Workout => ({ ...w, since: now, rest: null, said: null });
 export const adjust = (w: Workout, next: Partial<SetPlan>): Workout => ({ ...w, next: { ...w.next, ...next } });
 
 /** The next set before anyone has said how the last one felt: as planned, or at the weight they chose themselves. */
 const following = (m: Move, i: number, done: SetPlan): SetPlan => { const planned = m.sets[Math.min(i + 1, m.sets.length - 1)]; return { reps: planned.reps, kg: done.kg === m.sets[i].kg ? planned.kg : done.kg }; };
 
-export function log(moves: readonly Move[], w: Workout): Workout {
+export function log(moves: readonly Move[], w: Workout, now: number): Workout {
   const m = moves[w.move], i = w.logs[w.move].length, entry: SetLog = { ...w.next, left: null };
-  return { ...w, logs: w.logs.map((l, k) => (k === w.move ? [...l, entry] : l)), next: following(m, i, w.next), since: null, said: null, before: w };
+  return { ...w, logs: w.logs.map((l, k) => (k === w.move ? [...l, entry] : l)), next: following(m, i, w.next), since: null, rest: now, said: null, before: w };
 }
 
 export function answer(a: Answers, moves: readonly Move[], w: Workout, left: Left): Workout {
@@ -46,5 +55,5 @@ export function answer(a: Answers, moves: readonly Move[], w: Workout, left: Lef
 export const undo = (w: Workout): Workout => (w.before ? { ...w.before, since: null } : w);
 export function onward(moves: readonly Move[], w: Workout): Workout {
   const move = moves.findIndex((m, i) => !moveDone(m, w.logs[i]));
-  return move < 0 ? w : { ...w, move, next: moves[move].sets[w.logs[move].length], since: null, said: null };
+  return move < 0 ? w : { ...w, move, next: moves[move].sets[w.logs[move].length], since: null, rest: null, said: null };
 }

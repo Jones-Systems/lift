@@ -62,24 +62,24 @@ export function Unfold({ children, still }: { children: ReactNode; still: boolea
   );
 }
 
-export function Chip({ title, on, onPress, testID, multi = true }: { title: string; on: boolean; onPress: () => void; testID: string; multi?: boolean }) {
+export function Chip({ title, on, onPress, testID, multi = true, onWhite }: { title: string; on: boolean; onPress: () => void; testID: string; multi?: boolean; /** Standing on something white already. */ onWhite?: boolean }) {
   const { tone: c } = useSetting();
   return (
     <Pressable testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} aria-checked={on} accessibilityLabel={title} onPress={onPress}
-      style={({ pressed }) => [st.chip, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest, borderColor: c.line }]}>
+      style={({ pressed }) => [st.chip, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : onWhite ? c.chosenSoft : c.rest, borderColor: c.line }]}>
       <Txt role="strong" color={on ? c.onChosen : c.ink}>{title}</Txt>
     </Pressable>
   );
 }
 
-export function Segments<V extends string | number>({ options, value, onChange, testID, label }: { options: readonly { id: V; title: string }[]; value: V | null; onChange: (v: V) => void; testID: string; label: string }) {
+export function Segments<V extends string | number>({ options, value, onChange, testID, label }: { options: readonly { id: V; title: string; /** Said in full by a screen reader. */ say?: string }[]; value: V | null; onChange: (v: V) => void; testID: string; label: string }) {
   const { tone: c, large, narrow, clear } = useSetting(), tight = options.length > 2 && (narrow || clear);
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={large ? st.stack4 : [st.seg, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
       {options.map((o) => {
         const on = o.id === value;
         return (
-          <Pressable key={String(o.id)} testID={`${testID}-${o.id}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={o.title} onPress={() => onChange(o.id)}
+          <Pressable key={String(o.id)} testID={`${testID}-${o.id}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={o.say ?? o.title} onPress={() => onChange(o.id)}
             style={({ pressed }) => [large ? st.chip : st.segItem, large && st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : large ? c.rest : undefined, borderColor: c.line }]}>
             <Txt role={tight ? 'small' : 'strong'} strong color={on ? c.onChosen : c.ink} center>{o.title}</Txt>
           </Pressable>
@@ -159,10 +159,10 @@ export function SourceRow({ id, open, onToggle, lead, sheet }: { id: SourceId; o
   return (
     <View style={[st.move, st.edged, { backgroundColor: sheet ? c.chosenSoft : c.rest, borderColor: c.line }]}>
       <Pressable testID={`on12-source-${id}`} accessibilityRole="button" aria-expanded={open} accessibilityLabel={`${s.title}. ${lead ?? s.finding}`} onPress={onToggle} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
-        <View style={st.fill}><Txt role="small" tone="soft">{s.title}</Txt><Txt>{lead ?? s.finding}</Txt></View>
+        {lead && open ? <Txt role="strong" style={st.fill}>{s.title}</Txt> : <View style={st.fill}><Txt role="small" tone="soft">{s.title}</Txt><Txt>{lead ?? s.finding}</Txt></View>}
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />
       </Pressable>
-      {open ? <Unfold still={still}><View style={st.moveOpen}><SourceDetail id={id} withFinding={Boolean(lead)} /></View></Unfold> : null}
+      {open ? <Unfold still={still}><View style={st.moveOpen}>{lead ? <><Txt role="lead">{s.finding}</Txt><View style={st.tight}><Txt role="small" tone="soft">So in your plan</Txt><Txt role="strong">{lead}</Txt></View></> : null}<SourceDetail id={id} /></View></Unfold> : null}
     </View>
   );
 }

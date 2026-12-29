@@ -1,5 +1,5 @@
 // The content under the path, one screen at a time, and the way forward from each.
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import { Icon } from '../shared/icons';
 import { Figure } from './body/Figure';
@@ -7,17 +7,18 @@ import { Still } from './body/Still';
 import { hasFigure, personFor } from './figures';
 import type { ScreenName } from './flow';
 import {
-  AGES, AREAS, areaWords, choicesOf, listOf, sessionLine, shortOf, stepKg, whatChanged, DAY_LETTER, DAY_NAME, EXPERIENCES, firstSession, GOAL_LIFE, GOAL_WHY, GOALS, hasWeights, kgOf, KITS, MAX_DAYS, needsCheck,
+  AGES, AREAS, areaWords, choicesOf, listOf, sessionLine, shortOf, stepKg, whatChanged, DAY_LETTER, DAY_NAME, EXPERIENCES, firstSession, GOAL_FOR, GOAL_LIFE, GOAL_WHY, GOALS, hasWeights, kgOf, KITS, MAX_DAYS, needsCheck,
   optionsFor, PLACES, poundsOf, STRETCHES, studiesFor, toggle, weightText, type Answers, type Day, type Move, type Week,
 } from './model';
-import { allDone, anyLogged, adjust, answer, log, moveDone, onward, start, undo, type Left, type Workout } from './workout';
+import { Span } from './Path';
+import { allDone, anyLogged, adjust, answer, log, moveDone, onward, setsLogged, start, undo, type Left, type Workout } from './workout';
 import type { Change, Note } from './Shell';
 import type { DrawerId } from './sheets';
 import { NOT_KNOWN, SOURCES, type SourceId } from './sources';
-import { K, st } from './tokens';
-import { Button, Chip, Choice, Help, Notice, Segments, SourceRow, Title, Txt, Unfold, useArrowKeys, useSetting } from './ui';
+import { CLEAR_SCALE, CLEAR_TONES, K, st, TONES } from './tokens';
+import { Button, Chip, Choice, Help, Notice, Segments, SettingContext, SourceRow, Title, Txt, Unfold, useArrowKeys, useSetting } from './ui';
 
-export type Local = { stretch: number; moment: number; tab: 'first' | 'weeks'; missedTab: 'week' | 'habit'; stage: readonly [number, number] | null };
+export type Local = { stretch: number; moment: number; tab: 'first' | 'weeks'; missedTab: 'week' | 'habit'; stage: readonly [number, number] | null; /** Someone who trains asked for weights from their body weight. */ byBody: boolean };
 export type ScreenProps = {
   answers: Answers; change: Change; local: Local; setLocal: Dispatch<SetStateAction<Local>>; open: (id: DrawerId) => void; go: (s: ScreenName) => void; next: () => void;
   weeks: readonly Week[]; selected: number | null; setSelected: (n: number | null) => void; toggleMissed: (n: number) => void; setNote: (n: Note | null) => void;
@@ -56,22 +57,26 @@ export function FootOf({ screen, ready, answers, local, setLocal, open, go, next
     case 'notice': return local.stretch < 2 ? button(`Next: ${STRETCHES[local.stretch + 1].title.toLowerCase()}`, () => { setSelected(null); setLocal((l) => ({ ...l, stretch: l.stretch + 1 })); }) : button('Continue', next);
     case 'session': return local.moment < MOMENTS.length - 1 ? button(`Next: ${MOMENTS[local.moment + 1].title.toLowerCase()}`, () => setLocal((l) => ({ ...l, moment: l.moment + 1 }))) : button('Continue', next);
     case 'care': return !ready && answers.areas.length ? button(answers.worse === null ? 'Two short questions first' : 'One more question', () => reach(answers.worse === null ? 'worse' : 'condition')) : button('Continue', next, !ready);
-    case 'weights': return button(answers.bodyKg === null ? 'Start with the lightest' : 'Use these weights', next);
-    case 'plan': return button('Keep this plan', next);
+    case 'weights': return button(answers.bodyKg === null && answers.experience !== 'regular' ? 'Start with the lightest' : 'Use these weights', next);
+    case 'plan': return finished ? button('Done', () => go('ready')) : button('Keep this plan', next);
     case 'save': return null;
     case 'ready': return finished ? button('See your plan', () => go('plan')) : button(anyLogged(workout) ? 'Go on with the first session' : 'See the first session', () => open('start'));
-    case 'workout': return <WorkoutFoot answers={answers} workout={workout} setWorkout={setWorkout} finished={finished} go={go} />;
+    case 'workout': return <WorkoutFoot answers={answers} workout={workout} setWorkout={setWorkout} finished={finished} go={go} reach={reach} />;
     default: return button('Continue', next, !ready);
   }
 }
 /** The quieter way on. It stands under the button, or at the end of the page where the screen is small or the words are large. */
-export function AsideOf({ screen, answers, change, open, go, next, finished, workout, setWorkout }: ScreenProps & { screen: ScreenName }) {
+export function AsideOf({ screen, answers, change, local, setLocal, open, go, next, finished, workout, setWorkout }: ScreenProps & { screen: ScreenName }) {
   const link = (testID: string, label: string, onPress: () => void) => <Button quiet testID={testID} label={label} onPress={onPress} />;
   switch (screen) {
     case 'welcome': return link('on12-sources', 'Read the research behind it', () => open('sources'));
-    case 'care': return link('on12-skip', 'Skip this', () => { change({ areas: [], areasDone: 'skipped', worse: null, condition: 'skipped' }); next(); });
+    // Skipping what is left never takes back an area already chosen.
+    case 'care': return answers.condition && answers.condition !== 'skipped' && (answers.areasDone || answers.worse) ? null
+      : answers.areas.length ? link('on12-skip', answers.worse === null ? 'Skip these questions' : 'Skip this question', () => { change({ condition: answers.condition ?? 'skipped' }); next(); })
+        : link('on12-skip', 'Skip this', () => { change({ areasDone: 'skipped', worse: null, condition: answers.condition ?? 'skipped' }); next(); });
     case 'research': return answers.age ? null : link('on12-skip', 'Rather not say', () => change({ age: 'skip' }));
-    case 'weights': return answers.bodyKg === null ? null : link('on12-skip', 'Clear it, start with the lightest', () => change({ bodyKg: null }));
+    case 'weights': if (answers.experience === 'regular') return link('on12-by-body', local.byBody ? 'Set them myself' : 'Suggest them from my body weight', () => setLocal((l) => ({ ...l, byBody: !l.byBody })));
+      return answers.bodyKg === null ? null : link('on12-skip', 'Clear it, start with the lightest', () => change({ bodyKg: null }));
     case 'ready': return finished ? null : link('on12-plan', 'Back to the whole plan', () => go('plan'));
     case 'workout': return finished ? link('on12-reopen', 'Back to the last set', () => setWorkout({ ...workout, closed: false })) : link('on12-leave', 'Leave, and keep what is logged', () => go('ready'));
     default: return null;
@@ -83,9 +88,9 @@ export function AsideOf({ screen, answers, change, open, go, next, finished, wor
 function Welcome({ open }: ScreenProps) {
   return (
     <View style={st.stack12}>
-      <Txt role="display" header>What the next twelve weeks are really like</Txt>
-      <Txt role="lead" tone="soft">Some of it comes soon, some takes longer, and some stays hard. A few short answers redraw this path around you.</Txt>
-      <View style={[st.row, st.stack4]}><Txt role="small" tone="soft" style={st.fill}>Why it fans out: in one 12-week program, people gained anywhere from 0% to 250% in strength.</Txt><Help testID="on12-help-spread" label="Where these numbers come from" onPress={() => open('source-spread')} /></View>
+      <Txt role="display" header>What twelve weeks of strength training are really like</Txt>
+      <Txt role="lead" tone="soft">form builds you a plan for home or the gym. Some of it comes soon, some takes longer, and some stays hard. A few short answers make this path yours.</Txt>
+      <View style={[st.row, st.stack4]}><Txt role="small" tone="soft" style={st.fill}>In one 12-week program, people gained anywhere from 0% to 250% in strength.</Txt><Help testID="on12-help-spread" label="Where these numbers come from" onPress={() => open('source-spread')} /></View>
     </View>
   );
 }
@@ -94,21 +99,38 @@ function LookScreen({ answers, change }: ScreenProps) {
   return (
     <View style={st.stack16}>
       <Title sub="You can switch at any time with Aa, at the top right.">Which is more comfortable to read?</Title>
-      <View accessibilityRole="radiogroup" style={st.stack8}>
-        <Choice testID="on12-look-standard" title="Standard" sub="Softer color, and more on one screen" on={answers.look === 'standard'} onPress={() => change({ look: 'standard' })} />
-        <Choice testID="on12-look-clear" title="Easier to see" sub="Larger words, stronger contrast, outlined buttons" on={answers.look === 'clear'} onPress={() => change({ look: 'clear' })} />
+      <View accessibilityRole="radiogroup" style={st.stack12}>
+        <Sample look="standard" title="Standard" on={answers.look === 'standard'} onPress={() => change({ look: 'standard' })} />
+        <Sample look="clear" title="Easier to see" on={answers.look === 'clear'} onPress={() => change({ look: 'clear' })} />
       </View>
     </View>
   );
 }
+/** Each look is shown in itself: the same few lines, drawn the way the rest of the app would draw them. */
+function Sample({ look, title, on, onPress }: { look: Answers['look']; title: string; on: boolean; onPress: () => void }) {
+  const now = useSetting(), clear = look === 'clear', tone = (clear ? CLEAR_TONES : TONES).light, base = now.clear ? now.scale / CLEAR_SCALE : now.scale;
+  const own = useMemo(() => ({ ...now, clear, tone, scale: base * (clear ? CLEAR_SCALE : 1) }), [now, clear, tone, base]);
+  return (
+    <SettingContext.Provider value={own}>
+      <Pressable testID={`on12-look-${look}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={`${title}. ${clear ? 'Larger words, stronger contrast, outlined buttons' : 'Softer color, and more on one screen'}`} onPress={onPress}
+        style={({ pressed }) => [st.sample, { backgroundColor: pressed ? tone.press : tone.rest, borderColor: on ? tone.action : clear ? tone.line : tone.rest }]}>
+        <View style={[st.between, st.sampleMark]}><Txt role="title">{title}</Txt>{on ? <Icon name="check" color={tone.action} /> : null}</View>
+        <View style={[st.row, st.stack12]}>
+          {now.large ? null : <View style={st.thumb}><Still move="chair-squat" middle age="older" label="" /></View>}
+          <View style={st.fill}><Txt role="strong">Sit to stand</Txt><Txt tone="soft">Lean forward, then stand.</Txt></View>
+        </View>
+      </Pressable>
+    </SettingContext.Provider>
+  );
+}
 function Why({ children }: { children: string }) { const { tone: c } = useSetting(); return <View style={st.why}><Txt color={c.onChosen}>{children}</Txt></View>; }
 
-function GoalScreen({ answers, change, open }: ScreenProps) {
+function GoalScreen({ answers, change, open, mark, reach }: ScreenProps) {
   return (
     <View style={st.stack12}>
       <Title help={<Help label="Why we ask this" onPress={() => open('why-goal')} />}>What would you like to come more easily?</Title>
       <View accessibilityRole="radiogroup" style={st.stack8}>
-        {GOALS.map((g) => <Choice key={g.id} testID={`on12-goal-${g.id}`} title={g.title} on={answers.goal === g.id} onPress={() => { if (answers.goal !== g.id) change({ goal: g.id }, `Toward ${g.short}, ${firstSession({ ...answers, goal: g.id }).moves[0].slot === 'hinge' ? 'hips' : 'legs'} first in every session.`); }}><Why>{GOAL_WHY[g.id]}</Why></Choice>)}
+        {GOALS.map((g) => <View key={g.id} ref={mark(g.id)}><Choice testID={`on12-goal-${g.id}`} title={g.title} on={answers.goal === g.id} onPress={() => { if (answers.goal !== g.id) change({ goal: g.id }, `Toward ${g.short}, ${firstSession({ ...answers, goal: g.id }).moves[0].slot === 'hinge' ? 'hips' : 'legs'} first in every session.`); reach(g.id, g.id, true); }}><Why>{GOAL_WHY[g.id]}</Why></Choice></View>)}
       </View>
     </View>
   );
@@ -117,7 +139,7 @@ function GoalScreen({ answers, change, open }: ScreenProps) {
 /* ---------------- what to notice ---------------- */
 
 const HONEST: readonly { text: string; source: SourceId | null }[] = [
-  { text: 'Some soreness for a day or two is common at first. It is too early to look for strength.', source: null },
+  { text: 'It is too early to look for strength. A clumsy first week says nothing about the twelfth.', source: null },
   { text: 'Habits took people about two months to settle, anywhere from 18 to 254 days.', source: 'habit' },
   { text: 'After twelve weeks on one program, people had gained from 0% to 250% in strength. That is from a study, not a promise from form.', source: 'spread' },
 ];
@@ -143,21 +165,21 @@ function Slide({ children }: { children: React.ReactNode }) { return <View style
 
 /* ---------------- experience and week ---------------- */
 
-function ExperienceScreen({ answers, change, open }: ScreenProps) {
-  const said = { new: 'The first three weeks are now for learning.', returning: 'The first two weeks now stay light.', regular: 'One week to find your weights, then the work grows.' };
+function ExperienceScreen({ answers, change, open, mark, reach }: ScreenProps) {
+  const said = { new: 'The first three weeks are now for learning.', returning: 'The first two weeks now stay light.', regular: 'The first week stays light, then the work grows.' };
   return (
     <View style={st.stack12}>
       <Title help={<Help label="Why we ask this" onPress={() => open('why-experience')} />}>How familiar is strength training?</Title>
       <View accessibilityRole="radiogroup" style={st.stack8}>
-        {EXPERIENCES.map((e) => <Choice key={e.id} testID={`on12-experience-${e.id}`} title={e.title} sub={e.sub} on={answers.experience === e.id} onPress={() => { if (answers.experience !== e.id) change({ experience: e.id }, said[e.id]); }}><Why>{e.why}</Why></Choice>)}
+        {EXPERIENCES.map((e) => <View key={e.id} ref={mark(e.id)}><Choice testID={`on12-experience-${e.id}`} title={e.title} sub={e.sub} on={answers.experience === e.id} onPress={() => { if (answers.experience !== e.id) change({ experience: e.id, firsts: {} }, said[e.id]); reach(e.id, 'aside', true); }}><Why>{e.why}</Why></Choice></View>)}
       </View>
-      {answers.experience === 'new' ? <Sourced text="One in four comes from a national survey, in which people reported their own activity." source="survey" open={open} /> : answers.experience === 'returning' ? <Sourced text="The people in that trial were around 32. Older men were studied separately." source="layoff" open={open} /> : null}
+      <View ref={mark('aside')}>{answers.experience === 'new' ? <Sourced text="One in four comes from a national survey, in which people reported their own activity." source="survey" open={open} /> : answers.experience === 'returning' ? <Sourced text="The people in that trial were around 32. In a separate study, older men were back at peak strength in under eight weeks." source="layoff" open={open} /> : null}</View>
     </View>
   );
 }
 
 function WeekScreen({ answers, change, open, setNote }: ScreenProps) {
-  const { tone: c } = useSetting(), n = answers.days.length;
+  const { tone: c, narrow, large } = useSetting(), n = answers.days.length, wrap = narrow || large;
   const flip = (d: Day) => {
     if (n >= MAX_DAYS && !answers.days.includes(d)) { setNote({ text: 'Four days is the most form starts with. Take one off to move it.', before: null }); return; }
     const days = toggle(answers.days, d).sort((a, b) => a - b); change({ days }, days.length ? `${DAY_NAME[d]} ${days.length > n ? 'added to' : 'taken out of'} all twelve weeks.` : 'No days left. Choose at least one.');
@@ -165,12 +187,12 @@ function WeekScreen({ answers, change, open, setNote }: ScreenProps) {
   return (
     <View style={st.stack20}>
       <Title help={<Help label="Why days and minutes" onPress={() => open('why-week')} />}>Which days could you give it?</Title>
-      <View style={st.days}>
+      <View style={[st.days, wrap && st.daysWrap]}>
         {DAY_LETTER.map((letter, i) => {
           const on = answers.days.includes(i as Day);
           return (
-            <Pressable key={DAY_NAME[i]} testID={`on12-day-${i}`} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={DAY_NAME[i]} onPress={() => flip(i as Day)} style={({ pressed }) => [st.day, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest, borderColor: c.line }]}>
-              <Txt role="strong" color={on ? c.onChosen : c.ink}>{letter}</Txt>
+            <Pressable key={DAY_NAME[i]} testID={`on12-day-${i}`} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={DAY_NAME[i]} onPress={() => flip(i as Day)} style={({ pressed }) => [st.day, wrap && st.dayWide, st.edged, { backgroundColor: on ? c.chosen : pressed ? c.press : c.rest, borderColor: c.line }]}>
+              <Txt role="strong" color={on ? c.onChosen : c.ink}>{wrap ? DAY_NAME[i].slice(0, 3) : letter}</Txt>
             </Pressable>
           );
         })}
@@ -289,6 +311,7 @@ function CareScreen({ answers, change, open, mark, reach }: ScreenProps) {
 
 /* ---------------- the first session, ahead of time ---------------- */
 
+const EMPTY_HANDS = 'You watch the movement once, then try it with nothing in your hands. Nothing starts until you say so.';
 const MOMENTS: readonly { title: string; text: string; honest: string; source: SourceId | null }[] = [
   { title: 'Before', text: 'You watch the movement once and pick up something light. Nothing starts until you say so.', honest: 'Feeling clumsy is part of a first time. It is not a sign that this is not for you.', source: null },
   { title: 'First set', text: 'It should feel almost too easy. Afterward, form asks how many more you could have done.', honest: 'If the answer is three or more, the next set goes up a little.', source: null },
@@ -296,26 +319,26 @@ const MOMENTS: readonly { title: string; text: string; honest: string; source: S
   { title: 'Next day', text: 'Getting out of a chair may remind you of yesterday. Some soreness for a day or two is common with new movements.', honest: 'Minor complaints are somewhat more common when people exercise. Sharp or worsening pain is a reason to stop.', source: 'safety' },
 ];
 function SessionScreen({ answers, local, setLocal, open }: ScreenProps) {
-  const { still, large, short } = useSetting(), m = MOMENTS[local.moment], first = firstSession(answers).moves.find((x) => hasFigure(x.figure));
+  const { still, large, short } = useSetting(), m = MOMENTS[local.moment], moves = firstSession(answers).moves, first = moves.find((x) => hasFigure(x.figure)), bare = moves[0].loaded === 'none';
   return (
     <View style={st.stack12}>
       <Title>What the first session feels like</Title>
       <Segments testID="on12-moment" label="Moment" value={local.moment} onChange={(moment) => setLocal((l) => ({ ...l, moment }))} options={MOMENTS.map((x, i) => ({ id: i, title: x.title }))} />
       <Slide key={local.moment}>
-        <Txt role="lead">{m.text}</Txt>
+        <Txt role="lead">{local.moment === 0 && bare ? EMPTY_HANDS : m.text}</Txt>
         {m.source ? <Sourced text={m.honest} source={m.source} open={open} /> : <Txt tone="soft">{m.honest}</Txt>}
       </Slide>
-      {first && hasFigure(first.figure) && !large ? <Person id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} slot={first.slot} /> : null}
+      {first && hasFigure(first.figure) && !large ? <Person named id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} slot={first.slot} /> : null}
     </View>
   );
 }
-function Person({ id, name, playing, low, tall, tiny, still, open, slot }: { id: string; name: string; playing: boolean; low?: boolean; tall?: boolean; tiny?: boolean; still: boolean; open: (id: DrawerId) => void; slot: Move['slot'] }) {
+function Person({ id, name, named, playing, low, tall, tiny, still, open, slot }: { id: string; name: string; /** Say its name under it, where no heading does. */ named?: boolean; playing: boolean; low?: boolean; tall?: boolean; tiny?: boolean; still: boolean; open: (id: DrawerId) => void; slot: Move['slot'] }) {
   const { ground } = useSetting(), [live, setLive] = useState(false);
   if (!hasFigure(id)) return null;
   return (
     <View style={st.tight}>
       <View style={[tiny ? st.figureShort : low ? st.figureLow : tall ? st.figureTall : st.figure, st.figureBox]}><Figure move={id} playing={playing} ground={ground} age={personFor(slot)} reduceMotion={still} label={`A person doing the ${name.toLowerCase()}`} onLive={setLive} testID="on12-figure" /></View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Credit for the figure" onPress={() => open('credit')} style={st.creditHit}><Txt role="tiny" tone="soft" center>{live ? `${name}. Drag to turn. Figure credit` : `${name}. Figure credit`}</Txt></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Credit for the figure" onPress={() => open('credit')} style={st.creditHit}><Txt role="tiny" tone="soft" center>{`${named ? `${name}. ` : ''}${live ? 'Drag to turn. ' : ''}Figure credit`}</Txt></Pressable>
     </View>
   );
 }
@@ -334,10 +357,10 @@ function ResearchScreen({ answers, change, open, mark, reach }: ScreenProps) {
 }
 
 function ChoicesScreen({ answers }: ScreenProps) {
-  const [at, setAt] = useState<SourceId | 'limits' | null>(null), { tone: c, still } = useSetting(), flip = (id: SourceId | 'limits') => setAt(at === id ? null : id);
+  const [at, setAt] = useState<SourceId | 'limits' | null>(() => choicesOf(answers)[0]?.source ?? null), { tone: c, still } = useSetting(), flip = (id: SourceId | 'limits') => setAt(at === id ? null : id);
   return (
     <View style={st.stack12}>
-      <Title sub="Open one to see the study it comes from.">How a study becomes a choice in your plan</Title>
+      <Title>How a study becomes a choice in your plan</Title>
       <View style={st.stack8}>
         {choicesOf(answers).map((x) => <SourceRow key={x.source} id={x.source} lead={x.choice} open={at === x.source} onToggle={() => flip(x.source)} />)}
         <View style={[st.move, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
@@ -354,46 +377,69 @@ function ChoicesScreen({ answers }: ScreenProps) {
 /* ---------------- first weights ---------------- */
 
 const LIGHTEST = 40, HEAVIEST = 160, USUAL = 75;
-function WeightsScreen({ answers, change, open }: ScreenProps) {
+function WeightsScreen({ answers, change, local, open }: ScreenProps) {
   const { tone: c } = useSetting(), kg = answers.bodyKg ?? USUAL, metric = answers.unit === 'kg', shown = metric ? Math.round(kg) : poundsOf(kg), [wide, setWide] = useState(1), [left, setLeft] = useState(0);
-  const box = useRef<View | null>(null), put = (n: number) => change({ bodyKg: Math.min(HEAVIEST, Math.max(LIGHTEST, metric ? n : kgOf(n))) });
+  const box = useRef<View | null>(null), put = (n: number) => change({ firsts: {}, bodyKg: Math.min(HEAVIEST, Math.max(LIGHTEST, metric ? n : kgOf(n))) });
   const slide = (e: GestureResponderEvent) => put(Math.round((LIGHTEST + (HEAVIEST - LIGHTEST) * Math.min(1, Math.max(0, (e.nativeEvent.pageX - left) / wide))) / (metric ? 1 : kgOf(1))));
   const share = `${((kg - LIGHTEST) / (HEAVIEST - LIGHTEST)) * 100}%` as const, live = { ...answers, bodyKg: answers.bodyKg }, moves = firstSession(live).moves.filter((m) => m.loaded === 'pair' || m.loaded === 'bar');
   const nudge = (by: number) => put(answers.bodyKg === null ? shown : shown + by), step = (by: number) => <Pressable testID={`on12-weight-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`One ${metric ? 'kilogram' : 'pound'} ${by > 0 ? 'more' : 'less'}`} onPress={() => nudge(by)} style={({ pressed }) => [st.stepBtn, st.edged, { backgroundColor: pressed ? c.press : c.rest, borderColor: c.line }]}><Icon name={by > 0 ? 'plus' : 'minus'} color={c.ink} /></Pressable>;
   useArrowKeys(box, nudge);
+  if (answers.experience === 'regular' && !local.byBody) return <OwnWeights answers={answers} change={change} moves={moves} open={open} />;
   return (
     <View style={st.stack16}>
-      <Title help={<Help label="Why we ask your body weight" onPress={() => open('why-weight')} />} sub="Drag, or tap plus and minus. It only suggests first weights, and you can skip it.">About how much do you weigh?</Title>
-      <View style={st.between}>
-        {step(-1)}
-        <View style={[st.center, st.fill]}><Txt role="display" testID="on12-weight">{answers.bodyKg === null ? 'Not set' : `${shown} ${answers.unit}`}</Txt></View>
-        {step(1)}
+      <Title help={<Help label="Why we ask your body weight" onPress={() => open('why-weight')} />} sub="It only suggests first weights, and you can skip it.">About how much do you weigh?</Title>
+      <View style={st.stack4}>
+        <View style={st.between}>
+          {step(-1)}
+          <View style={[st.center, st.fill]}><Txt role="display" testID="on12-weight">{answers.bodyKg === null ? 'Not set' : `${shown} ${answers.unit}`}</Txt></View>
+          {step(1)}
+        </View>
+        <View testID="on12-weight-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Body weight" focusable aria-valuemin={metric ? LIGHTEST : poundsOf(LIGHTEST)} aria-valuemax={metric ? HEAVIEST : poundsOf(HEAVIEST)} aria-valuenow={shown} aria-valuetext={answers.bodyKg === null ? 'Not set' : `${shown} ${answers.unit}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => nudge(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
+          onLayout={(e) => setWide(e.nativeEvent.layout.width)} ref={(v) => { box.current = v; v?.measure?.((_x, _y, _w, _h, x) => { if (x !== undefined && Math.abs(x - left) > 1) setLeft(x); }); }}
+          onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={slide} onResponderMove={slide} style={st.sliderHit}>
+          <View style={[st.sliderTrack, { backgroundColor: c.help }]} pointerEvents="none">{answers.bodyKg === null ? null : <View style={[st.sliderFill, { width: share, backgroundColor: c.action }]} />}</View>
+          <View pointerEvents="none" style={[st.sliderThumb, { left: share, backgroundColor: c.action }, answers.bodyKg === null && [st.sliderHollow, { backgroundColor: c.rest, borderColor: c.action }]]} />
+        </View>
       </View>
-      <View testID="on12-weight-slider" accessible accessibilityRole="adjustable" accessibilityLabel="Body weight" focusable aria-valuemin={metric ? LIGHTEST : poundsOf(LIGHTEST)} aria-valuemax={metric ? HEAVIEST : poundsOf(HEAVIEST)} aria-valuenow={shown} aria-valuetext={answers.bodyKg === null ? 'Not set' : `${shown} ${answers.unit}`} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => nudge(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
-        onLayout={(e) => setWide(e.nativeEvent.layout.width)} ref={(v) => { box.current = v; v?.measure?.((_x, _y, _w, _h, x) => { if (x !== undefined && Math.abs(x - left) > 1) setLeft(x); }); }}
-        onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={slide} onResponderMove={slide} style={st.sliderHit}>
-        <View style={[st.sliderTrack, { backgroundColor: c.help }]} pointerEvents="none">{answers.bodyKg === null ? null : <View style={[st.sliderFill, { width: share, backgroundColor: c.action }]} />}</View>
-        {answers.bodyKg === null ? null : <View pointerEvents="none" style={[st.sliderThumb, { left: share, backgroundColor: c.action }]} />}
-      </View>
-      <Segments testID="on12-unit" label="Unit" value={answers.unit} onChange={(unit) => change({ unit })} options={[{ id: 'lb', title: 'Pounds' }, { id: 'kg', title: 'Kilograms' }]} />
       <View style={st.stack8}>
-        <Txt role="strong">{answers.bodyKg === null ? 'First weights, the lightest' : 'First weights'}</Txt>
+        <UnitRow title={answers.bodyKg === null ? 'The lightest first weights' : 'First weights'} answers={answers} change={change} />
         {moves.map((m) => <View key={m.id} style={st.between}><Txt style={st.fill}>{m.name}</Txt><Txt strong>{`${weightText(live, m.sets[m.sets.length - 1].kg, m.loaded)}${m.loaded === 'pair' ? ' each' : ''}`}</Txt></View>)}
       </View>
     </View>
   );
 }
+function UnitRow({ title, answers, change }: Pick<ScreenProps, 'answers' | 'change'> & { title: string }) {
+  const { large } = useSetting();
+  return <View style={large ? st.stack8 : st.between}><Txt role="strong" style={large ? undefined : st.fill}>{title}</Txt><View style={large ? undefined : st.unit}><Segments testID="on12-unit" label="Unit" value={answers.unit} onChange={(unit) => change({ unit })} options={[{ id: 'lb', title: 'lb', say: 'Pounds' }, { id: 'kg', title: 'kg', say: 'Kilograms' }]} /></View></View>;
+}
+/** Someone who trains already knows their weights, so they name them instead of being weighed. */
+function OwnWeights({ answers, change, moves, open }: Pick<ScreenProps, 'answers' | 'change' | 'open'> & { moves: readonly Move[] }) {
+  return (
+    <View style={st.stack12}>
+      <Title help={<Help label="Where these weights come from" onPress={() => open('why-own')} />} sub="These are only a place to begin. Set the weight you would use for 8 to 10 comfortable repetitions.">What do you usually lift?</Title>
+      <UnitRow title="Your first weights" answers={answers} change={change} />
+      {moves.map((m) => { const kg = m.sets[m.sets.length - 1].kg ?? 0, by = (d: 1 | -1) => change({ firsts: { ...answers.firsts, [m.id]: stepKg(answers, kg, m.loaded, d) } });
+        return <View key={m.id} style={st.between}><View style={st.fill}><Txt role="strong">{m.name}</Txt>{m.loaded === 'pair' ? <Txt role="small" tone="soft">in each hand</Txt> : null}</View><Counter id={`first-${m.id}`} text={weightText(answers, kg, m.loaded)} less={`${m.name}, lighter`} more={`${m.name}, heavier`} by={by} /></View>; })}
+    </View>
+  );
+}
+/** Minus, a value on one line, plus. */
+function Counter({ id, text, less, more, by }: { id: string; text: string; less: string; more: string; by: (d: 1 | -1) => void }) {
+  const { tone: c } = useSetting(), step = (d: 1 | -1) => <Pressable testID={`on12-${id}-${d > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={d > 0 ? more : less} onPress={() => by(d)} style={({ pressed }) => [st.stepBtn, st.edged, { backgroundColor: pressed ? c.press : c.rest, borderColor: c.line }]}><Icon name={d > 0 ? 'plus' : 'minus'} size="inline" color={c.ink} /></Pressable>;
+  return <View style={st.row}>{step(-1)}<Txt strong lines={1} testID={`on12-${id}`} style={st.value}>{text}</Txt>{step(1)}</View>;
+}
 
 /* ---------------- the plan ---------------- */
 
 function PlanScreen(p: ScreenProps) {
-  const { answers, local, setLocal, setSelected, mark, reach } = p, short_ = shortOf(answers), session = firstSession(answers), [openMove, setOpenMove] = useState<string | null>(null);
+  const { answers, local, setLocal, setSelected, mark, reach } = p, short_ = shortOf(answers), session = firstSession(answers), [openMove, setOpenMove] = useState<string | null>(null), { tone: c } = useSetting();
   return (
     <View style={st.stack12}>
       <Title>Your plan, and why</Title>
-      <Segments testID="on12-plan-tab" label="Part of the plan" value={local.tab} onChange={(tab) => { setSelected(null); setLocal((l) => ({ ...l, tab, stage: null })); }} options={[{ id: 'first', title: 'First session' }, { id: 'weeks', title: 'Twelve weeks' }]} />
+      <Segments testID="on12-plan-tab" label="Part of the plan" value={local.tab} onChange={(tab) => { setSelected(null); setLocal((l) => ({ ...l, tab, stage: tab === 'weeks' ? firstStage(p.weeks) : null })); }} options={[{ id: 'first', title: 'First session' }, { id: 'weeks', title: 'Twelve weeks' }]} />
       {local.tab === 'first' ? (
         <View style={st.stack8}>
+          {p.finished ? <View style={[st.row, st.stack8]}><Icon name="check" size="inline" color={c.action} /><Txt role="strong">First session done</Txt></View> : null}
           <Txt tone="soft">{`${sessionLine(session)}${short_ ? ` ${session.moves[0].name} comes first, for ${short_}.` : ''}`}</Txt>
           {session.moves.map((m) => <View key={m.slot} ref={mark(`row-${m.slot}`)}><MoveRow m={m} on={openMove === m.slot} flip={() => { setOpenMove(openMove === m.slot ? null : m.slot); if (openMove !== m.slot) reach(`row-${m.slot}`, `row-${m.slot}`, true); }} {...p} /></View>)}
           {session.gaps.map((g) => <Txt key={g} tone="soft">{g}</Txt>)}
@@ -424,7 +470,7 @@ function MoveRow({ m, on, flip, answers, change, open }: ScreenProps & { m: Move
             </ScrollView>
             {others.length > 1 ? (
               <View style={st.stack8}><Txt role="small" tone="soft">Choose another movement</Txt>
-                <View style={st.wrap}>{others.map((o) => <Chip key={o.id} multi={false} testID={`on12-swap-${o.id}`} title={o.name} on={o.id === m.id} onPress={() => { if (o.id !== m.id) change({ swaps: { ...answers.swaps, [m.slot]: o.id } }, `${o.name} instead of ${m.name.toLowerCase()}.`); }} />)}</View></View>
+                <View style={st.wrap}>{others.map((o) => <Chip key={o.id} onWhite multi={false} testID={`on12-swap-${o.id}`} title={o.name} on={o.id === m.id} onPress={() => { if (o.id !== m.id) change({ swaps: { ...answers.swaps, [m.slot]: o.id } }, `${o.name} instead of ${m.name.toLowerCase()}.`); }} />)}</View></View>
             ) : null}
           </View>
         </Unfold>
@@ -442,24 +488,30 @@ const STAGE_TEXT: Record<string, { title: string; text: (a: Answers) => string; 
   missed: { title: 'Missed', text: () => 'A gap, not a penalty. The next week repeats the last one you did.', source: 'layoff' },
 };
 function Stages({ weeks, answers, local, setLocal, setSelected, open }: ScreenProps) {
-  const { tone: c } = useSetting(), stages = weeks.reduce<Stage[]>((list, w) => {
+  const { tone: c, still } = useSetting(), stages = weeks.reduce<Stage[]>((list, w) => {
     const last = list[list.length - 1]; if (last?.kind === w.kind) { last.to = w.n; return list; }
     const t = STAGE_TEXT[w.kind]; return [...list, { kind: w.kind, title: t.title, text: t.text(answers), source: t.source, from: w.n, to: w.n }];
   }, []);
   return (
-    <View style={st.stack8}>
+    <View style={[st.move, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
       {stages.map((s) => {
         const on = local.stage?.[0] === s.from;
         return (
-          <Pressable key={s.from} testID={`on12-stage-${s.from}`} accessibilityRole="button" aria-selected={on} onPress={() => { setSelected(null); setLocal((l) => ({ ...l, stage: on ? null : [s.from, s.to] })); }} style={({ pressed }) => [st.move, st.moveHead, st.edged, { backgroundColor: on ? c.chosenSoft : pressed ? c.press : c.rest, borderColor: c.line }]}>
-            <View style={st.fill}><Txt role="strong">{`${s.title}, ${s.from === s.to ? `week ${s.from}` : `weeks ${s.from} to ${s.to}`}`}</Txt><Txt role="small" tone="soft">{s.text}</Txt></View>
-            {s.source ? <Help label={`About ${s.title.toLowerCase()}`} onPress={() => { if (s.source) open(`source-${s.source}`); }} /> : null}
-          </Pressable>
+          <View key={s.from} style={on ? { backgroundColor: c.chosenSoft } : undefined}>
+            <Pressable testID={`on12-stage-${s.from}`} accessibilityRole="button" aria-expanded={on} onPress={() => { setSelected(null); setLocal((l) => ({ ...l, stage: on ? null : [s.from, s.to] })); }} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
+              <Span weeks={weeks} from={s.from} to={s.to} />
+              <View style={[st.fill, st.wrapRow]}><Txt role="strong">{s.title}</Txt><Txt tone="soft">{s.from === s.to ? `Week ${s.from}` : `Weeks ${s.from} to ${s.to}`}</Txt></View>
+              <Icon name={on ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />
+            </Pressable>
+            {on ? <Unfold still={still}><View style={st.moveOpen}><Sourced text={s.text} source={s.source} open={open} />{s.kind === 'build' && s.to === weeks.length && answers.goal ? <Txt>{GOAL_LIFE[answers.goal][2]}</Txt> : null}</View></Unfold> : null}
+          </View>
         );
       })}
     </View>
   );
 }
+/** The first run of weeks of one kind, open when the page is first shown. */
+const firstStage = (weeks: readonly Week[]): readonly [number, number] => { const next = weeks.findIndex((w) => w.kind !== weeks[0].kind); return [1, next < 0 ? weeks.length : next]; };
 
 /* ---------------- keeping it, and starting ---------------- */
 
@@ -477,7 +529,7 @@ function SaveScreen({ answers, next }: ScreenProps) {
       <View style={st.stack8}>
         <Button testID="on12-apple" label="Continue with Apple" onPress={() => setSaid('Sign in with Apple would open here. This is a preview, so nothing is created.')} />
         <Button testID="on12-email" label="Continue with email" onPress={() => setSaid('Email sign-up would open here. This is a preview, so nothing is created.')} />
-        <Button quiet testID="on12-next" label={said ? 'Continue' : 'Not now, continue without an account'} onPress={next} />
+        <Button quiet testID="on12-next" label={said ? 'Continue' : 'Not now'} onPress={next} />
       </View>
       {said ? <Txt tone="soft" live>{said}</Txt> : null}
       <Txt role="small" tone="soft">form gives general guidance for adults. It does not diagnose, treat or replace a clinician.</Txt>
@@ -485,20 +537,19 @@ function SaveScreen({ answers, next }: ScreenProps) {
   );
 }
 
-function ReadyScreen({ answers, open, finished }: ScreenProps) {
-  const first = answers.days[0], second = answers.days[1] ?? first, check = needsCheck(answers), life = GOAL_LIFE[answers.goal ?? 'floor'];
-  if (finished) return (
-    <View style={st.stack12}>
-      <Txt role="display" header>Week 1 has begun</Txt>
-      <Txt role="lead" tone="soft">{`One session done.${second === undefined ? '' : ` ${DAY_NAME[second]} is next on your plan.`} Some soreness until then is common.`}</Txt>
-      <Txt tone="soft">{life[0]}</Txt>
-    </View>
-  );
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'] as const;
+const count = (n: number) => COUNT[n] ?? String(n);
+function ReadyScreen({ answers, finished, workout }: ScreenProps) {
+  const first = answers.days[0], second = answers.days[1] ?? first, check = needsCheck(answers), aim = GOAL_FOR[answers.goal ?? 'floor'], sets = setsLogged(workout);
+  const [title, lead, more] = finished ? ['Week 1 has begun', `One session done.${second === undefined ? '' : ` ${DAY_NAME[second]} is next on your plan.`}`, aim.look]
+    : check ? ['Your plan will wait', 'Speak with your clinician first. The path begins on the day you do, not before.', null]
+      : sets ? [`You are ${count(sets)} ${sets === 1 ? 'set' : 'sets'} in`, 'Everything you logged is kept. Pick up where you left off, whenever you like.', aim.reason]
+        : ['Week 1 starts when you do', `Today, or ${first === undefined ? 'on a day you choose' : `on ${DAY_NAME[first]}`}. The first session is light, and it is mostly learning.`, aim.reason];
   return (
     <View style={st.stack12}>
-      <Txt role="display" header>{check ? 'Your plan is kept until you are cleared' : 'Week 1 starts when you do'}</Txt>
-      <Txt role="lead" tone="soft">{check ? 'Speak with a clinician first. The path begins on the day you do, not before.' : `Today, or ${first === undefined ? 'on a day you choose' : `on ${DAY_NAME[first]}`}. The first session is light, and it is mostly learning.`}</Txt>
-      <Sourced text={`Around week 12. ${life[2]}`} source="spread" open={open} />
+      <Txt role="display" header>{title ?? ''}</Txt>
+      <Txt role="lead" tone="soft">{lead ?? ''}</Txt>
+      {more ? <Txt>{more}</Txt> : null}
     </View>
   );
 }
@@ -507,54 +558,56 @@ const LEFT: readonly { id: Left; title: string }[] = [{ id: 0, title: 'None' }, 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 /** One movement at a time: how it looks, the set at hand, and after it one question that moves the next one. */
-function WorkoutScreen({ answers, open, workout: w, setWorkout, finished }: ScreenProps) {
-  const { tone: c, still, short, large } = useSetting(), { height } = useWindowDimensions(), { moves } = firstSession(answers), [now, setNow] = useState(0);
-  useEffect(() => { if (w.since === null) return undefined; const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, [w.since]);
-  if (finished) return <Finished answers={answers} open={open} workout={w} />;
-  const m = moves[w.move], logs = w.logs[w.move], over = moveDone(m, logs), last = logs[logs.length - 1], resting = w.since === null && last !== undefined, asking = resting && last.left === null;
-  const count = (kind: 'reps' | 'kg', text: string, by: (d: 1 | -1) => void) => (
-    <View style={st.counter}>
-      <Pressable testID={`on12-${kind}-less`} accessibilityRole="button" accessibilityLabel={kind === 'reps' ? 'One repetition fewer' : 'Lighter'} onPress={() => by(-1)} style={({ pressed }) => [st.stepBtn, st.edged, { backgroundColor: pressed ? c.press : c.rest, borderColor: c.line }]}><Icon name="minus" size="inline" color={c.ink} /></Pressable>
-      <Txt strong testID={`on12-${kind}`}>{text}</Txt>
-      <Pressable testID={`on12-${kind}-more`} accessibilityRole="button" accessibilityLabel={kind === 'reps' ? 'One repetition more' : 'Heavier'} onPress={() => by(1)} style={({ pressed }) => [st.stepBtn, st.edged, { backgroundColor: pressed ? c.press : c.rest, borderColor: c.line }]}><Icon name="plus" size="inline" color={c.ink} /></Pressable>
-    </View>
-  );
+function WorkoutScreen({ answers, open, workout: w, setWorkout, finished, weeks, mark }: ScreenProps) {
+  const { tone: c, still, short, large, narrow } = useSetting(), { height } = useWindowDimensions(), { moves } = firstSession(answers), [now, setNow] = useState(() => Date.now()), from = w.since ?? w.rest;
+  useEffect(() => { if (from === null || finished) return undefined; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, [from, finished]);
+  if (finished) return <Finished answers={answers} open={open} workout={w} total={weeks.reduce((n, x) => n + x.sessions, 0)} />;
+  const m = moves[w.move], logs = w.logs[w.move], over = moveDone(m, logs), last = logs[logs.length - 1], resting = w.since === null && last !== undefined, time = from === null ? '' : clock(Math.max(0, Math.floor((now - from) / 1000)));
   return (
     <View style={st.stack12}>
-      <View style={st.wrapRow}><Txt role="small" tone="soft">{`Movement ${w.move + 1} of ${moves.length}`}</Txt><Txt role="strong" testID="on12-clock">{w.since === null ? (logs.length ? 'Resting' : 'Not started') : clock(Math.max(0, Math.floor((now - w.since) / 1000)))}</Txt></View>
-      <Txt role="title" header>{m.name}</Txt>
-      {hasFigure(m.figure) ? <Person id={m.figure} name={m.name} playing tiny={short} tall={height >= K.roomyFrom && !large} still={still} open={open} slot={m.slot} /> : null}
-      <Txt>{m.cues.join(' ')}</Txt>
-      <View style={st.wrap}>{m.sets.map((x, i) => { const l = logs[i], at = i === logs.length; return <View key={i} style={[st.setPill, { backgroundColor: l ? c.chosen : c.chosenSoft }]}><Txt role="small" strong color={l ? c.onChosen : c.ink}>{l ? `${l.reps} × ${weightText(answers, l.kg, m.loaded)}` : `Set ${i + 1}: ${at ? w.next.reps : x.reps}`}</Txt></View>; })}
-        {resting && w.before ? <Pressable testID="on12-unlog" accessibilityRole="button" accessibilityLabel="Undo the last set" onPress={() => setWorkout(undo(w))} style={({ pressed }) => [st.undo, { backgroundColor: pressed ? c.press : c.help }]}><Icon name="undo-2" size="status" color={c.onHelp} /><Txt role="small" strong color={c.onHelp}>Undo</Txt></Pressable> : null}
+      <View style={st.between}>
+        <Txt role="small" tone="soft" style={st.fill}>{`Movement ${w.move + 1} of ${moves.length}`}</Txt>
+        <View style={[st.row, st.stack8]}>
+          <Txt role="strong" testID="on12-clock">{w.since !== null ? time : resting ? `Resting ${time}`.trim() : 'Not started'}</Txt>
+          {resting && w.before ? <Pressable testID="on12-unlog" accessibilityRole="button" accessibilityLabel="Undo the last set" onPress={() => setWorkout(undo(w))} style={({ pressed }) => [st.undo, { backgroundColor: pressed ? c.press : c.help }]}><Icon name="undo-2" size="status" color={c.onHelp} /><Txt role="small" strong color={c.onHelp}>Undo</Txt></Pressable> : null}
+        </View>
       </View>
-      {asking ? (
-        <View style={st.stack8}><Txt role="strong">How many more could you have done?</Txt><Segments testID="on12-left" label="Repetitions left" value={last.left} onChange={(left) => setWorkout(answer(answers, moves, w, left))} options={LEFT} /></View>
-      ) : (
-        <>
+      <Txt role="title" header>{m.name}</Txt>
+      {hasFigure(m.figure) ? <Person id={m.figure} name={m.name} playing tiny={short} tall={height >= K.roomyFrom && !large && !resting} low={resting} still={still} open={open} slot={m.slot} /> : null}
+      {resting ? (
+        <View style={st.stack8} ref={mark('ask')}>
+          <Txt role="strong">How many more could you have done?</Txt>
+          <Segments testID="on12-left" label="Repetitions left" value={last.left} onChange={(left) => setWorkout(answer(answers, moves, w, left))} options={LEFT} />
           {w.said ? <Txt live testID="on12-said">{w.said}</Txt> : null}
-          {over ? null : <View style={st.counters}>
-            {count('reps', `${w.next.reps} reps`, (d) => setWorkout(adjust(w, { reps: Math.max(1, w.next.reps + d) })))}
-            {w.next.kg === null ? null : count('kg', weightText(answers, w.next.kg, m.loaded), (d) => setWorkout(adjust(w, { kg: stepKg(answers, w.next.kg ?? 0, m.loaded, d) })))}
-          </View>}
-        </>
-      )}
+          {w.said && w.move === 0 && !over ? <Txt tone="soft">Rest until your breath settles, about one to two minutes. That is form’s own suggestion.</Txt> : null}
+        </View>
+      ) : null}
+      <Txt>{m.cues.join(' ')}</Txt>
+      <View style={st.wrap}>{m.sets.map((x, i) => { const l = logs[i], at = i === logs.length; return <View key={i} style={[st.setPill, { backgroundColor: l ? c.chosen : c.chosenSoft }]}><Txt role="small" strong color={l ? c.onChosen : c.ink}>{l ? `${l.reps} × ${weightText(answers, l.kg, m.loaded)}` : `Set ${i + 1}: ${at ? w.next.reps : x.reps}`}</Txt></View>; })}</View>
+      {over ? null : <View style={narrow || large ? st.stack8 : st.countersWide}>
+        <Counter id="reps" text={`${w.next.reps} reps`} less="One repetition fewer" more="One repetition more" by={(d) => setWorkout(adjust(w, { reps: Math.max(1, w.next.reps + d) }))} />
+        {w.next.kg === null ? null : <Counter id="kg" text={weightText(answers, w.next.kg, m.loaded)} less="Lighter" more="Heavier" by={(d) => setWorkout(adjust(w, { kg: stepKg(answers, w.next.kg ?? 0, m.loaded, d) }))} />}
+      </View>}
     </View>
   );
 }
-function WorkoutFoot({ answers, workout: w, setWorkout, finished, go }: Pick<ScreenProps, 'answers' | 'workout' | 'setWorkout' | 'finished' | 'go'>) {
+function WorkoutFoot({ answers, workout: w, setWorkout, finished, go, reach }: Pick<ScreenProps, 'answers' | 'workout' | 'setWorkout' | 'finished' | 'go' | 'reach'>) {
   if (finished) return <Button testID="on12-next" label="See week 1 on your path" onPress={() => go('ready')} />;
   const { moves } = firstSession(answers), m = moves[w.move], done = w.logs[w.move].length;
   if (allDone(moves, w)) return <Button testID="on12-set" label="Finish the session" onPress={() => setWorkout({ ...w, closed: true })} />;
   if (moveDone(m, w.logs[w.move])) { const to = onward(moves, w); return <Button testID="on12-set" label={`Next: ${moves[to.move].name.toLowerCase()}`} onPress={() => setWorkout(to)} />; }
-  return <Button testID="on12-set" label={w.since === null ? `Start set ${done + 1}` : `Log ${w.next.reps} reps, ${weightText(answers, w.next.kg, m.loaded)}`} onPress={() => setWorkout(w.since === null ? start(w, Date.now()) : log(moves, w))} />;
+  return <Button testID="on12-set" label={w.since === null ? `Start set ${done + 1}` : `Log ${w.next.reps} reps, ${weightText(answers, w.next.kg, m.loaded)}`} onPress={() => { if (w.since === null) setWorkout(start(w, Date.now())); else { setWorkout(log(moves, w, Date.now())); reach('ask'); } }} />;
 }
 const FELT = [{ id: 'fine', title: 'No different' }, { id: 'sore', title: 'A little sore' }, { id: 'worse', title: 'Worse' }] as const;
-function Finished({ answers, open, workout }: { answers: Answers; open: (id: DrawerId) => void; workout: Workout }) {
-  const [felt, setFelt] = useState<(typeof FELT)[number]['id'] | null>(null), words = areaWords(answers.areas), { moves } = firstSession(answers), sets = workout.logs.reduce((n, l) => n + l.length, 0);
+/** What was done, read as it would be said: 9, then 6. */
+const done = (a: Answers, m: Move, logs: Workout['logs'][number]) => { const kgs = logs.map((l) => l.kg ?? 0), most = Math.max(...kgs), least = Math.min(...kgs), reps = logs.map((l) => l.reps), end = reps.length > 1 ? `, then ${reps[reps.length - 1]}` : ''; return `${(end ? reps.slice(0, -1) : reps).join(', ')}${end}${m.loaded === 'none' ? '' : `, ${most !== least ? 'up to' : 'with'} ${weightText(a, most, m.loaded)}`}`; };
+function Finished({ answers, open, workout, total }: { answers: Answers; open: (id: DrawerId) => void; workout: Workout; total: number }) {
+  const [felt, setFelt] = useState<(typeof FELT)[number]['id'] | null>(null), words = areaWords(answers.areas), { moves } = firstSession(answers), sets = setsLogged(workout);
   return (
     <View style={st.stack16}>
-      <Title sub={`${sets} sets logged. Some soreness over the next day or two is common.`}>Your first session is done</Title>
+      <Title>Your first session is done</Title>
+      <Txt role="lead">{`${sets} sets logged, and the first of ${total} sessions is behind you. The next one will already feel more familiar.`}</Txt>
+      <Txt tone="soft">Some soreness for a day or two is common.</Txt>
       {words ? (
         <View style={st.stack8}>
           <Txt role="strong">{`How did your ${words} feel?`}</Txt>
@@ -564,7 +617,7 @@ function Finished({ answers, open, workout }: { answers: Answers; open: (id: Dra
         </View>
       ) : null}
       <View style={st.stack12}>
-        {moves.map((m, i) => <View key={m.id} style={st.between}><Txt strong style={st.fill}>{m.name}</Txt><Txt tone="soft">{`${workout.logs[i].map((l) => l.reps).join(', ')} × ${weightText(answers, workout.logs[i][workout.logs[i].length - 1]?.kg ?? null, m.loaded)}`}</Txt></View>)}
+        {moves.map((m, i) => <View key={m.id} style={st.between}><Txt strong style={st.fill}>{m.name}</Txt><Txt tone="soft">{done(answers, m, workout.logs[i])}</Txt></View>)}
       </View>
     </View>
   );

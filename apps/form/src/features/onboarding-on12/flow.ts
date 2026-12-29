@@ -3,29 +3,29 @@ import { START, suggestsWeights, type Answers } from './model';
 import type { GroundId } from './tokens';
 import type { PathView } from './Path';
 
-export const SCREENS = ['welcome', 'look', 'goal', 'notice', 'experience', 'week', 'missed', 'place', 'choices', 'care', 'session', 'research', 'weights', 'plan', 'save', 'ready', 'workout'] as const;
+export const SCREENS = ['welcome', 'look', 'goal', 'experience', 'notice', 'week', 'missed', 'research', 'place', 'choices', 'care', 'session', 'weights', 'plan', 'save', 'ready', 'workout'] as const;
 export type ScreenName = (typeof SCREENS)[number];
 export const isScreen = (x: unknown): x is ScreenName => typeof x === 'string' && (SCREENS as readonly string[]).includes(x);
 
-type Spec = { ground: GroundId; path: 'tall' | 'mid' | 'low' | 'none'; view: PathView; question?: true };
+type Spec = { ground: GroundId; path: 'tall' | 'mid' | 'low' | 'slim' | 'none'; view: PathView; question?: true };
 /** Questions are asked by day. Looking ahead, the lights go down and the path takes more of the screen. */
 export const SPEC: Record<ScreenName, Spec> = {
   welcome: { ground: 'deep', path: 'tall', view: 'spread' },
-  look: { ground: 'light', path: 'low', view: 'plan', question: true },
+  look: { ground: 'light', path: 'slim', view: 'plain', question: true },
   goal: { ground: 'light', path: 'low', view: 'plan', question: true },
   notice: { ground: 'deep', path: 'tall', view: 'spread' },
   experience: { ground: 'light', path: 'low', view: 'plan', question: true },
   week: { ground: 'light', path: 'low', view: 'plan', question: true },
-  missed: { ground: 'deep', path: 'tall', view: 'spread' },
+  missed: { ground: 'deep', path: 'mid', view: 'plan' },
   place: { ground: 'light', path: 'low', view: 'plan', question: true },
   care: { ground: 'light', path: 'low', view: 'plan', question: true },
   session: { ground: 'deep', path: 'low', view: 'plan' },
-  research: { ground: 'light', path: 'low', view: 'plan', question: true },
+  research: { ground: 'light', path: 'slim', view: 'plain', question: true },
   choices: { ground: 'deep', path: 'low', view: 'plan' },
-  weights: { ground: 'light', path: 'low', view: 'plan', question: true },
+  weights: { ground: 'light', path: 'slim', view: 'plain', question: true },
   plan: { ground: 'light', path: 'low', view: 'plan' },
-  save: { ground: 'light', path: 'low', view: 'plan' },
-  ready: { ground: 'deep', path: 'tall', view: 'spread' },
+  save: { ground: 'light', path: 'slim', view: 'plain' },
+  ready: { ground: 'deep', path: 'mid', view: 'plan' },
   workout: { ground: 'light', path: 'none', view: 'plain' },
 };
 
@@ -39,7 +39,7 @@ export function readyFor(screen: ScreenName, a: Answers): boolean {
     case 'experience': return a.experience !== null;
     case 'week': return a.days.length > 0;
     case 'place': return a.place !== null;
-    case 'care': return (a.areasDone !== null || (a.areas.length > 0 && a.worse !== null)) && a.condition !== null;
+    case 'care': return (a.areasDone !== null || (a.areas.length > 0 && (a.worse !== null || a.condition === 'skipped'))) && a.condition !== null;
     case 'research': return a.age !== null;
     default: return true;
   }

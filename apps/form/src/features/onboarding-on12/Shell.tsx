@@ -26,14 +26,17 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const first: ScreenName = isScreen(initial) ? initial : 'welcome';
   const [answers, setAnswers] = useState<Answers>(() => ({ ...sampleFor(first), look: asked('look') === 'clear' ? 'clear' : 'standard' }));
   const [screen, setScreen] = useState<ScreenName>(first), [note, setNote] = useState<Note | null>(null), [selected, setSelected] = useState<number | null>(first === 'session' ? 1 : null);
-  const [drawer, setDrawer] = useState<DrawerId | null>(null), [local, setLocal] = useState<Local>({ stretch: 0, moment: 0, tab: 'first', missedTab: 'week', stage: null }), [kept, setWorkout] = useState<Workout | null>(null);
+  const [drawer, setDrawer] = useState<DrawerId | null>(null), [local, setLocal] = useState<Local>({ stretch: 0, moment: 0, tab: 'first', missedTab: 'week', stage: null, byBody: false }), [kept, setWorkout] = useState<Workout | null>(null);
   const { width, height } = useWindowDimensions(), insets = useSafeAreaInsets(), previewScale = usePreviewTextScale();
   const systemStill = useReduceMotion(), previewStill = usePreviewReducedMotion(), still = systemStill || previewStill;
   const spec = SPEC[screen], clear = answers.look === 'clear', scale = (previewScale ?? 1) * (clear ? CLEAR_SCALE : 1), large = scale > 1.5;
   const [face] = useState(faceOf);
   const tall = Math.min(height, K.phoneHigh), short = tall < 700;
   const narrow = Math.min(width, K.phone) < K.narrow;
-  const setting = useMemo<Setting>(() => ({ narrow, tone: (clear ? CLEAR_TONES : TONES)[spec.ground], ground: spec.ground, face: FACES[face], scale, large, still, clear, short }), [narrow, clear, spec.ground, face, scale, large, still, short]);
+  // The words change colour halfway through the change of light, so they are never pale on pale.
+  const [lit, setLit] = useState<GroundId>(spec.ground), ground = still ? spec.ground : lit;
+  useEffect(() => { const id = setTimeout(() => setLit(spec.ground), T.lights * 0.35); return () => clearTimeout(id); }, [spec.ground]);
+  const setting = useMemo<Setting>(() => ({ narrow, tone: (clear ? CLEAR_TONES : TONES)[ground], ground, face: FACES[face], scale, large, still, clear, short }), [narrow, clear, ground, face, scale, large, still, short]);
 
   const route = routeFor(answers), index = route.indexOf(screen), questions = questionsFor(answers), asking = questions.indexOf(screen);
   const weeks = useMemo(() => buildWeeks(answers), [answers]);
@@ -62,15 +65,17 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const undo = () => { if (note?.before) { const { before } = note; setAnswers(before); setNote({ text: 'Put back as it was.', before: null }); } };
   const chooseWeek = (n: number) => { setNote(null); setSelected(n); if (screen === 'notice') setLocal((l) => ({ ...l, stretch: STRETCHES.findIndex((s) => n >= s.weeks[0] && n <= s.weeks[1]) })); };
 
-  const pathHeight = spec.path === 'none' ? 0 : large || (short && spec.path === 'low') ? K.path.least : short ? K.path[screen === 'welcome' ? 'low' : spec.path === 'tall' ? 'mid' : 'low'] : K.path[spec.path] + (tall > 800 ? K.path.roomy[spec.path] : 0);
-  const view: PathView = screen === 'missed' && local.missedTab === 'habit' ? 'habit' : large && spec.path === 'low' ? 'plain' : spec.view;
-  const stretch = screen === 'notice' && selected === null ? STRETCHES[local.stretch].weeks : screen === 'plan' && local.tab === 'weeks' && selected === null ? local.stage : null;
-  const workout = current(answers, kept), finished = workout.closed, short_ = shortOf(answers);
+  const workout = current(answers, kept), finished = workout.closed, short_ = shortOf(answers), closing = finished && screen === 'workout';
+  const size = closing ? 'mid' : spec.path;
+  const pathHeight = size === 'none' ? 0 : size === 'slim' ? K.path.slim : large || (short && size === 'low') ? K.path.least
+    : !short ? K.path[size] + (tall > 800 ? K.path.roomy[size] : 0) : K.path[size === 'low' || tall < K.veryShort || closing ? 'low' : 'mid'];
+  const view: PathView = closing ? 'plan' : screen === 'missed' && local.missedTab === 'habit' ? 'habit' : large && (size === 'low' || spec.view === 'spread') ? 'plain' : spec.view;
+  const stretch = screen === 'notice' && selected === null ? STRETCHES[local.stretch].weeks : screen === 'plan' && local.tab === 'weeks' && selected === null ? local.stage : screen === 'ready' || closing ? WEEK_ONE : null;
 
-  const words = selected && screen !== 'session' ? describeWeek(answers, weeks, selected) : screen === 'notice' ? STRETCH_WORDS[local.stretch] : null;
-  const caption = note ? { text: note.text } : words ?? { text: large ? '' : finished && screen === 'ready' ? 'The gold mark is the session you just did.' : restingCaption(screen, answers, totalSessions(weeks)) };
+  const words = selected && screen !== 'session' ? describeWeek(answers, weeks, selected) : screen === 'notice' ? (local.stretch === 0 && answers.experience === 'regular' ? FINDING : STRETCH_WORDS[local.stretch]) : null;
+  const caption = note ? { text: note.text } : words ?? { text: large ? '' : closing || (finished && screen === 'ready') ? 'The gold mark is the session you just did.' : screen === 'missed' && local.missedTab === 'habit' ? 'Where a habit settled for people in studies.' : restingCaption(screen, answers, totalSessions(weeks)) };
   const captionBlock = caption.text || words ? (
-    <View style={[st.page, st.caption, spec.path === 'low' && !words && st.captionLow]}>
+    <View style={[st.page, st.caption, size === 'low' && !words && st.captionLow]}>
       <View style={st.fill} accessibilityLiveRegion="polite">
         {words && !note ? <Txt role="small" strong testID="on12-week-title">{words.title}</Txt> : null}
         <Txt role="small" tone={note ? 'ink' : 'soft'} testID="on12-caption">{caption.text}</Txt>
@@ -96,7 +101,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
 
   const path = pathHeight ? (
     <>
-      <TwelveWeeks weeks={weeks} height={pathHeight} view={view} selected={selected} onSelect={chooseWeek} stretch={stretch} end={screen === 'welcome' ? null : short_ ? `Toward ${short_}` : null} ends={screen === 'welcome' || (screen === 'notice' && local.stretch === 2)} done={finished ? 1 : 0}
+      <TwelveWeeks weeks={weeks} height={pathHeight} view={view} selected={selected} onSelect={chooseWeek} stretch={stretch} end={screen === 'welcome' || size === 'slim' ? null : short_ ? `Toward ${short_}` : null} ends={screen === 'welcome' || (screen === 'notice' && local.stretch === 2)} done={finished ? 1 : 0}
         label={`Your next twelve weeks: ${totalSessions(weeks)} sessions${answers.missed.length ? `, ${answers.missed.length} missed` : ''}. Drag to choose a week.`} />
       {captionBlock}
     </>
@@ -144,22 +149,21 @@ const STRETCH_WORDS = [
   { title: 'Strength may begin to show', text: 'The last sets stay hard, because the work grows with you.' },
 ] as const;
 
+const FINDING = { title: 'Finding your weights', text: 'The first week stays light while you settle on them.' } as const;
+const WEEK_ONE = [1, 1] as const;
+
 /** What the path says while nothing has just changed. */
 function restingCaption(screen: ScreenName, a: Answers, sessions: number): string {
   switch (screen) {
     case 'welcome': return 'Each mark is one session. Drag along the weeks to look closer.';
-    case 'look': return 'These are your next twelve weeks. One mark is one session.';
     case 'goal': return a.goal ? 'Your sessions open with what this asks for.' : 'Your answer decides what each session opens with.';
     case 'experience': return 'Your answer sets how long the first, lighter weeks last.';
     case 'week': return a.days.length ? `${sessions} sessions in all. A few missed ones are normal.` : 'Choose at least one day.';
     case 'missed': return 'Choose a week, then see what happens if you miss it.';
     case 'place': return a.place === null ? 'Your answer decides whether you add weight or repetitions.' : hasWeights(a) ? 'The marks grow bolder as the weights go up.' : 'The marks grow longer: you add repetitions, not weight.';
     case 'care': return a.areas.length ? 'The dots are short check-ins on how it felt, for the first four weeks.' : 'Your answer can lengthen the first weeks and add check-ins.';
-    case 'research': return 'Studies of about this length are why the path is twelve weeks.';
     case 'choices': return '';
-    case 'weights': return 'First weights are light, so the path starts low on purpose.';
     case 'plan': return `${sessions} sessions planned. Choose a week to read it.`;
-    case 'save': return `${sessions} session${sessions === 1 ? '' : 's'}, ready when you are.`;
     case 'ready': return 'It will be redrawn as you go, by what you actually do.';
     default: return '';
   }

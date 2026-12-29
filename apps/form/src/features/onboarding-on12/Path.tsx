@@ -7,7 +7,7 @@ import { View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-
 import Svg, { Defs, G, Line, LinearGradient, Path as SvgPath, Rect, Stop, Text as SvgText } from 'react-native-svg';
 import { WEEKS, type Week } from './model';
 import { blend, useTween } from './motion';
-import { K, T, st, TONES, CLEAR_TONES } from './tokens';
+import { K, T, sp, st, TONES, CLEAR_TONES } from './tokens';
 import { useArrowKeys, useSetting } from './ui';
 
 /** What the upper half of the path is about on this screen. */
@@ -37,11 +37,12 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
   const [dark] = useTween([ground === 'deep' ? 1 : 0], { ms: T.lights, still });
   const all = useTween([view === 'spread' ? 1 : 0, view === 'habit' ? 1 : 0, height, view === 'plan' ? 1 : 0], { ms: T.ground, still, from: [0, 0, height, view === 'plan' ? 1 : 0] });
   const learning = weeks.reduce((n, w) => (w.kind === 'learn' ? w.n : n), 0), [learned] = useTween([learning], { ms: T.wave, still });
+  const [gilded] = useTween([done ? 1 : 0], { ms: T.wave, delay: () => T.fan, still, from: [0] });
   const at = useTween([selected ?? 0, selected === null ? 0 : 1], { ms: T.slide, still });
 
   const [spread, habit, tall, plan] = all, c = (k: keyof typeof day) => blend(day[k], deep[k], dark);
   const pad = K.pathPad, usable = Math.max(1, wide - pad * 2), col = usable / WEEKS, label12 = K.weekLabel * (large ? 1.35 : Math.min(scale, 1.17));
-  const floor = tall - label12, top = 12, line = 14 * Math.min(scale, 1.17), room4 = Math.max(26, floor - top - line - 12), marks = Math.max(26, floor * K.marksShare) * (1 - plan) + room4 * plan, base = floor - Math.max(26, floor * K.marksShare) - 10;
+  const floor = tall - label12, top = 12, line = 15 * Math.min(scale, 1.17), room4 = Math.max(26, floor - top - line - 12), marks = Math.max(26, floor * K.marksShare) * (1 - plan) + room4 * plan, base = floor - Math.max(26, floor * K.marksShare) - 10;
   const cx = (n: number) => pad + (n - 0.5) * col;
 
   const pick = (e: GestureResponderEvent) => { const n = Math.ceil((e.nativeEvent.pageX - left.current - pad) / col); onSelect(Math.min(WEEKS, Math.max(1, n))); };
@@ -89,32 +90,44 @@ export function TwelveWeeks({ weeks, height, view, selected, onSelect, stretch =
               <Rect x={dayX(FROM_DAY)} width={(wide - dayX(FROM_DAY)) * habit} y={habitY - 2} height={4} rx={2} fill="url(#on12habit)" />
               <Line x1={dayX(FROM_DAY)} x2={dayX(FROM_DAY)} y1={habitY - 9} y2={habitY + 9} stroke={c('markStrong')} strokeWidth={2.5} strokeLinecap="round" />
               <Line x1={dayX(ABOUT_DAY)} x2={dayX(ABOUT_DAY)} y1={habitY - 13} y2={habitY + 13} stroke={c('markStrong')} strokeWidth={4} strokeLinecap="round" />
-              {([[dayX(FROM_DAY), 'start', '18 days'], [dayX(ABOUT_DAY), 'middle', 'about 2 months'], [wide - pad, 'end', '254 days']] as const).map(([x, anchor, text], i) => (
-                <SvgText key={text} x={x} y={i === 2 ? habitY + 28 : habitY - 20} fill={c('ink')} fontSize={14 * Math.min(scale, 1.17)} fontFamily={face.strong} textAnchor={anchor}>{text}</SvgText>
+              {([[dayX(FROM_DAY), 'start', '18 days'], [dayX(ABOUT_DAY), 'middle', 'about 2 months'], [wide - pad - 14, 'end', 'to 254 days, far past this path']] as const).map(([x, anchor, text], i) => (
+                <SvgText key={text} x={x} y={i === 2 ? habitY + 28 : habitY - 20} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor={anchor}>{text}</SvgText>
               ))}
+              <SvgPath d={`M${wide - pad - 5} ${habitY + 18}l5 5l-5 5`} fill="none" stroke={c('ink')} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
             </G>
           ) : null}
-          <Line x1={pad} x2={wide} y1={base} y2={base} stroke={c('level')} strokeOpacity={(0.45 + spread * 0.2) * (1 - plan)} strokeWidth={1} strokeDasharray="1 5" strokeLinecap="round" />
+          <Line x1={pad} x2={wide} y1={base} y2={base} stroke={c('level')} strokeOpacity={0.65 * Math.max(spread, habit * 0.7)} strokeWidth={1} strokeDasharray="1 5" strokeLinecap="round" />
           {weeks.map((w, i) => {
             const [n, size, load, missed, check, near] = v.slice(i * PER, i * PER + PER), room = col * 0.78, thick = Math.min(K.markWideMost, room / Math.max(1, n) - K.markGap, K.markWide + load * (K.markWideMost - K.markWide)), long = Math.max(0, marks * Math.min(1, size));
             const x0 = cx(w.n) - room / 2, tint = blend(c('mark'), c('markStrong'), Math.min(1, near * (0.35 + load * 0.65))), strong = selected === w.n;
             return (
               <G key={w.n}>
-                {Array.from({ length: MOST }, (_, s) => { const shown = Math.min(1, Math.max(0, n - s)); return shown <= 0.01 ? null : <Rect key={s} x={x0 + ((s + 0.5) / Math.max(1, n)) * room - thick / 2} width={Math.max(1.5, thick)} y={floor - long} height={Math.max(0.01, long)} rx={thick / 2} fill={(w.n - 1) * w.sessions + s < done ? c('gold') : tint} opacity={shown * (0.62 + near * 0.38) * (1 - missed)} />; })}
+                {Array.from({ length: MOST }, (_, s) => { const shown = Math.min(1, Math.max(0, n - s)); return shown <= 0.01 ? null : <Rect key={s} x={x0 + ((s + 0.5) / Math.max(1, n)) * room - thick / 2} width={Math.max(1.5, thick)} y={floor - long} height={Math.max(0.01, long)} rx={thick / 2} fill={(w.n - 1) * w.sessions + s < done ? blend(tint, c('gold'), gilded) : tint} opacity={shown * (0.62 + near * 0.38) * (1 - missed)} />; })}
                 {missed > 0.01 ? <Line x1={cx(w.n) - room * 0.36} x2={cx(w.n) + room * 0.36} y1={floor - 2} y2={floor - 2} stroke={c('soft')} strokeWidth={2.5} strokeLinecap="round" opacity={missed} /> : null}
                 {check > 0.01 ? <Rect x={cx(w.n) - 2.5} y={floor - long - 9} width={5} height={5} rx={2.5} fill={c('thread')} opacity={check * (1 - missed)} /> : null}
-                {large && w.n % 2 === 0 && !strong && w.n !== WEEKS ? null : <SvgText x={cx(w.n)} y={floor + label12 * 0.68} fill={strong ? c('ink') : c('soft')} fontSize={(strong ? 16 : 14) * (large ? 1.3 : Math.min(scale, 1.1))} fontFamily={strong ? face.strong : face.body} textAnchor="middle">{String(w.n)}</SvgText>}
+                {large && w.n % 2 === 0 && !strong && w.n !== WEEKS ? null : <SvgText x={cx(w.n)} y={floor + label12 * 0.68} fill={strong ? c('ink') : c('soft')} fontSize={(strong ? 16 : 15) * (large ? 1.3 : Math.min(scale, 1.1))} fontFamily={strong ? face.strong : face.body} textAnchor="middle">{String(w.n)}</SvgText>}
               </G>
             );
           })}
           {end && !large && habit < 0.5 && height ? <SvgText x={plan > 0.5 ? wide - pad : pad} y={top + line - 2} fill={c('ink')} opacity={Math.abs(plan - 0.5) * 2} fontSize={line} fontFamily={face.strong} textAnchor={plan > 0.5 ? 'end' : 'start'}>{end}</SvgText> : null}
           {plan > 0.5 && learning && !large && !(end && narrow && clear) ? <SvgText x={pad} y={top + line - 2} fill={c('soft')} opacity={(plan - 0.5) * 2} fontSize={line} fontFamily={face.body}>Learning</SvgText> : null}
           {ends && spread > 0.5 && !large && base - top > K.endsFrom ? <G opacity={(spread - 0.5) * 2}>
-            <SvgText x={wide - 8} y={top + (base - top) * 0.3} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">250%</SvgText>
-            <SvgText x={wide - 8} y={base - 8} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">0%</SvgText>
+            <SvgText x={wide - 8} y={top + (base - top) * 0.3} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">Highest: 250%</SvgText>
+            <SvgText x={wide - 8} y={base - 8} fill={c('ink')} fontSize={line} fontFamily={face.strong} textAnchor="end">Lowest: 0%</SvgText>
+            <SvgText x={pad} y={top + line - 2 + (end ? line + 6 : 0)} fill={c('soft')} fontSize={line} fontFamily={face.body}>Strength gained by 585 people</SvgText>
           </G> : null}
         </Svg>
       ) : null}
     </View>
+  );
+}
+
+/** The same twelve weeks in the space of a word, with one part of them brought forward. */
+export function Span({ weeks, from, to }: { weeks: readonly Week[]; from: number; to: number }) {
+  const { tone: c } = useSetting(), col = K.spanW / WEEKS, thick = col - sp.n2;
+  return (
+    <Svg width={K.spanW} height={K.spanH} pointerEvents="none">
+      {weeks.map((w) => { const missed = w.kind === 'missed', long = missed ? 2 : Math.max(5, w.size * K.spanH); return <Rect key={w.n} x={(w.n - 1) * col + 1} width={thick} y={K.spanH - long} height={long} rx={thick / 2} fill={w.n >= from && w.n <= to ? c.markStrong : c.edge} />; })}
+    </Svg>
   );
 }

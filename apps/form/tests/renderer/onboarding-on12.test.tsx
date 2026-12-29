@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { questionsFor, readyFor, routeFor, sampleFor, SCREENS } from '../../src/features/onboarding-on12/flow';
-import { answer, begin, log, start, undo } from '../../src/features/onboarding-on12/workout';
+import { answer, begin, current, log, start, undo } from '../../src/features/onboarding-on12/workout';
 import { buildWeeks, choicesOf, describeWeek, firstSession, GOALS, missNote, needsCheck, optionsFor, START, totalSessions, weightText, whatChanged, type Answers } from '../../src/features/onboarding-on12/model';
 import { Onboarding12 } from '../../src/features/onboarding-on12/Shell';
 import { NOT_KNOWN, SOURCES } from '../../src/features/onboarding-on12/sources';
@@ -66,12 +66,26 @@ describe('the next twelve weeks: rules', () => {
 
   test('after a set the next one follows what was left, and can be taken back', () => {
     const a = answers({}), { moves } = firstSession(a), i = moves.findIndex((m) => m.loaded === 'pair'), at = { ...begin(a), move: i, next: moves[i].sets[0] };
-    const done = log(moves, start(at, 1)), more = answer(a, moves, done, 2), less = answer(a, moves, done, 0);
+    const done = log(moves, start(at, 1), 2), more = answer(a, moves, done, 2), less = answer(a, moves, done, 0);
     expect(done.since).toBeNull();
     expect(more.next.kg!).toBeGreaterThan(done.next.kg!);
     expect(less.next.kg! <= done.next.kg!).toBe(true);
     expect(more.said).toMatch(/goes up to/);
     expect(undo(more).logs[i]).toHaveLength(0);
+  });
+
+  test('a changed plan keeps every logged set of the movements that are still in it', () => {
+    const a = answers({}), { moves } = firstSession(a), one = log(moves, start(begin(a), 1), 2), pull = optionsFor(a, 'pull'), other = pull.find((o) => o.id !== moves.find((m) => m.slot === 'pull')?.id);
+    expect(current({ ...a, unit: 'kg' }, one).logs[0]).toHaveLength(1);
+    if (other) expect(current({ ...a, swaps: { pull: other.id } }, one).logs[0]).toHaveLength(1);
+    expect(current({ ...a, minutes: 20 }, one).logs[0]).toHaveLength(1);
+    expect(current({ ...a, place: 'gym', experience: 'regular' }, one).logs[0]).toHaveLength(0);
+  });
+
+  test('someone who trains names their own first weights, and they reach the session', () => {
+    const a = answers({ place: 'gym', experience: 'regular' }), m = firstSession(a).moves.find((x) => x.loaded === 'bar' || x.loaded === 'pair')!;
+    const own = firstSession({ ...a, firsts: { [m.id]: 40 } }).moves.find((x) => x.id === m.id)!;
+    expect(own.sets[own.sets.length - 1].kg).toBe(40);
   });
 
   test('new or worsening pain, or a condition, puts a clinician before the first session', () => {
@@ -110,6 +124,15 @@ describe('the next twelve weeks: screens', () => {
     await fireEvent.press(screen.getByTestId('on12-next'));
     await fireEvent.press(screen.getByTestId('on12-back'));
     expect(screen.getByTestId('on12-goal-stairs').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('skipping the health question keeps the area already chosen', async () => {
+    await render(<Onboarding12 initial="care" />);
+    await fireEvent.press(screen.getByTestId('on12-area-knee'));
+    await fireEvent.press(screen.getByTestId('on12-worse-no'));
+    await fireEvent.press(screen.getByTestId('on12-skip'));
+    await fireEvent.press(screen.getByTestId('on12-back'));
+    expect(screen.getByTestId('on12-area-knee').props.accessibilityState).toMatchObject({ checked: true });
   });
 
   test('the first session is named and listed before it opens, and no clock runs by itself', async () => {

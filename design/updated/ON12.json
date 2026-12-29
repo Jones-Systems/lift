@@ -27,12 +27,12 @@
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=goal"
     },
     {
-      "title": "What to notice along the way",
-      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=notice"
-    },
-    {
       "title": "Experience",
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=experience"
+    },
+    {
+      "title": "What to notice along the way",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=notice"
     },
     {
       "title": "Days and minutes",
@@ -41,6 +41,10 @@
     {
       "title": "Missed weeks and habit",
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=missed"
+    },
+    {
+      "title": "Age, and the studies closest to it",
+      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=research"
     },
     {
       "title": "Place and equipment",
@@ -57,10 +61,6 @@
     {
       "title": "What the first session feels like",
       "path": "?gallery=1&page=onboarding-on12&chrome=0&state=session"
-    },
-    {
-      "title": "Age, and the studies closest to it",
-      "path": "?gallery=1&page=onboarding-on12&chrome=0&state=research"
     },
     {
       "title": "First weights",
