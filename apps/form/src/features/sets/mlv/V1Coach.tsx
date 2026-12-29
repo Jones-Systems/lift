@@ -13,6 +13,8 @@ type Reply = { say: string; go: string };
 type Plan = { squat: MoveId; short: boolean };
 
 const RACK = 'The squat rack is taken', SHORT = 'I only have 20 minutes';
+const OFFER: Reply[] = [{ say: 'Try Coach for two weeks', go: 'terms-trial' }, { say: 'I’ll change things myself', go: 'self' }];
+const BY_HAND = 'Making changes for you is part of membership now. Doing it yourself is quick, though. Pick one and it goes in:';
 const STAYS = 'Your plan, your history, every movement and all safety guidance stay with you.';
 
 /** What Coach opens with when there is something to say. */
@@ -49,15 +51,14 @@ function Coach({ life, send, opens, onBack, plan, setPlan }: VersionProps & { on
   const skin = useSkin(), insets = useSafeAreaInsets(), room = useRoom(), scroll = useRef<ScrollView>(null), member = hasMembership(life);
   const [asked, setAsked] = useKept('coach-asked', 0), [notes, setNotes] = useKept('coach-notes', false);
   const [about, setAbout] = useState(opens === 'membership'), counter = useRef(1);
-  const [talk, setTalk] = useState<Msg[]>(() => { const o = opening(life, opens); return o ? [{ id: 0, text: o.text }] : [{ id: 0, text: member ? 'What’s different today?' : 'What’s different today? The first change is on me. After that, Coach is membership, and changing things yourself stays free.' }]; });
-  const [replies, setReplies] = useState<Reply[]>(() => opening(life, opens)?.replies ?? [{ say: RACK, go: 'rack' }, { say: SHORT, go: 'short' }]);
+  const [talk, setTalk] = useState<Msg[]>(() => { if (opens === 'limit') return [{ id: -2, me: true, text: RACK }, { id: -1, text: BY_HAND, pick: true }]; const o = opening(life, opens); return o ? [{ id: 0, text: o.text }] : [{ id: 0, text: member ? 'What’s different today?' : 'What’s different today? The first change is on me. After that, Coach is membership, and changing things yourself stays free.' }]; });
+  const [replies, setReplies] = useState<Reply[]>(() => opens === 'limit' ? OFFER : opening(life, opens)?.replies ?? [{ say: RACK, go: 'rack' }, { say: SHORT, go: 'short' }]);
   const [undo, setUndo] = useState<{ text: string; back: Plan } | null>(null);
   useScreen(about ? 'About Coach' : 'Coach');
   const say = (mine: string | null, text: string, next: Reply[], more: Partial<Msg> = {}) => { setTalk((m) => [...m, ...(mine ? [{ id: counter.current++, me: true, text: mine }] : []), { id: counter.current++, text, ...more }]); setReplies(next); };
-  const OFFER: Reply[] = [{ say: 'Try Coach for two weeks', go: 'terms-trial' }, { say: 'I’ll change things myself', go: 'self' }];
 
   const change = (mine: string, next: Plan, did: string) => {
-    if (!member && asked > 0) { setUndo(null); say(mine, 'Making changes for you is part of membership now. Doing it yourself is quick, though. Pick one and it goes in:', OFFER, { pick: true }); return; }
+    if (!member && asked > 0) { setUndo(null); say(mine, BY_HAND, OFFER, { pick: true }); return; }
     setUndo({ text: did, back: plan }); setPlan(next); setAsked((n) => n + 1);
     say(mine, member ? 'Done. The rest of today stays as it was.' : 'Done, and today is ready to go. From the next change on, Coach is membership. You can always change things yourself, free.', member ? [{ say: 'Back to today', go: 'back' }, { say: SHORT, go: 'short' }] : OFFER);
   };
@@ -96,7 +97,7 @@ function Coach({ life, send, opens, onBack, plan, setPlan }: VersionProps & { on
     send({ do: 'heard' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [life.said]);
-  const under = !member ? 'Not a member' : life.stage === 'trial' ? `Day ${trialDay(life)} of ${TRIAL_DAYS}, free` : life.stage === 'problem' ? `Here until ${date(life.until!)}, payment needed` : life.stage === 'ending' ? `Here until ${date(life.until!)}` : `Member, next payment ${date(life.next!)}`;
+  const under = !member ? (asked ? 'You use Form free' : 'The first change is free') : life.stage === 'trial' ? `Day ${trialDay(life)} of ${TRIAL_DAYS}, free` : life.stage === 'problem' ? `Here until ${date(life.until!)}, payment needed` : life.stage === 'ending' ? `Here until ${date(life.until!)}` : `Member, next payment ${date(life.next!)}`;
   return (
     <View testID="v1-coach" style={[k.fill, { backgroundColor: skin.paper, paddingTop: Math.min(insets.top, room.top) }]}>
       <View style={[s.head, { borderColor: skin.line }]}>
@@ -117,9 +118,9 @@ function Coach({ life, send, opens, onBack, plan, setPlan }: VersionProps & { on
               </Arrive>
             ))}
             {undo ? <Changed key={undo.text} text={undo.text} id="v1-undo" onUndo={() => { setPlan(undo.back); setUndo(null); }} /> : null}
+            <Arrive key={`r${talk.length}`} style={s.replies}>{replies.map((r) => <Tap key={r.say} id={`v1-reply-${r.go}`} onPress={() => act(r.go, r.say)} style={[s.reply, { backgroundColor: skin.tint }]}><T k="strong" tone="action">{r.say}</T></Tap>)}</Arrive>
           </ScrollView>
           <View style={[s.dock, { paddingBottom: Math.min(insets.bottom, room.bottom) }]}>
-            <View style={k.wrap}>{replies.map((r) => <Tap key={r.say} id={`v1-reply-${r.go}`} onPress={() => act(r.go, r.say)} style={[s.reply, { backgroundColor: skin.tint }]}><T k="strong" tone="action">{r.say}</T></Tap>)}</View>
             <Say id="v1-say" hint="Write to Coach" onSend={hear} />
           </View>
         </>
@@ -207,7 +208,7 @@ function Screen(props: VersionProps) {
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: u[1], paddingRight: u[14] }, headBack: { width: u[48], height: u[64], alignItems: 'center' }, headName: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: u[64], gap: u[8] },
-  talk: { padding: u[22], gap: u[18], flexGrow: 1, justifyContent: 'flex-end' }, mine: { alignItems: 'flex-end' }, coach: { gap: u[12], paddingRight: u[24] }, bubble: { borderRadius: u[20], paddingHorizontal: u[16], paddingVertical: u[10], maxWidth: share.most },
+  talk: { padding: u[22], gap: u[18] }, replies: { gap: u[8], alignItems: 'flex-start' }, mine: { alignItems: 'flex-end' }, coach: { gap: u[12], paddingRight: u[24] }, bubble: { borderRadius: u[20], paddingHorizontal: u[16], paddingVertical: u[10], maxWidth: share.most },
   dock: { paddingHorizontal: u[16], paddingTop: u[8], gap: u[10] }, reply: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] },
   pick: { flexDirection: 'row', gap: u[8] }, pickOne: { flex: 1, gap: u[4], justifyContent: 'flex-start' }, pickArt: { height: u[96] },
   notes: { borderWidth: u[1], borderRadius: u[20], padding: u[18], gap: u[8] }, about: { padding: u[22], gap: u[18] }, free: { borderRadius: u[20], padding: u[16], gap: u[4] },

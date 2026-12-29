@@ -37,13 +37,14 @@ what one tap does. This is a web set, shown through the gallery at `?gallery=1&p
 
 - History, logged sets, how to do a movement and when to stop are free in every take. Nothing is deleted when someone leaves.
 - Every price is a placeholder and says so. No countdowns, savings claims or second attempts to keep someone.
-- A reminder comes three days before the first charge. After a failed payment everything stays on for 16 days.
+- A reminder comes three days before the first charge; in 6 and 7 there is no charge at all without a separate yes. After a failed payment everything stays on for 16 days.
 - Paying, stopping and changing a card happen on Apple's page. A plain stand-in marks where it opens.
 - "Finish for today" goes to the next day that matters, so the whole relationship can be walked by tapping.
 - `&state=` opens a moment: free, limit, trial, reminder, membership, problem, leaving, left, back and, in 3, 5 and 9, gift.
 
 ## Assumptions to check before building
 
-- Letters, gifts, blocks and lists need matching App Store products. Taking a trial without payment details (7) is Form's own trial.
+- Letters, gifts, blocks and lists need matching App Store products. The trial without payment details
+  (6 and 7) is Form's own; it ends in nothing unless the person agrees to pay.
 - The 16 days after a failed payment are one of Apple's grace period lengths; the length is a choice in App Store Connect.
 - Stopping has to happen on Apple's page, so "off" in take 8 is a reminder and a link, not something Form can do alone.

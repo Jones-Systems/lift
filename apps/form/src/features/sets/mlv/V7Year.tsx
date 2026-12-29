@@ -11,8 +11,8 @@ type Where = 'today' | 'account' | 'trip';
 type Trip = { days: number; kit: 'none' | 'bands' | 'gym' };
 
 function Screen({ life, send, opens }: VersionProps) {
-  const [where, go] = useState<Where>(opens === 'limit' ? 'trip' : opens === 'home' || opens === 'back' ? 'today' : 'account'), [trips, setTrips] = useKept<Trip[]>('trips', opens === 'limit' ? [{ days: 7, kit: 'none' }] : []);
-  if (where === 'trip') return <TripPage life={life} send={send} trips={trips} setTrips={setTrips} onBack={() => go('today')} />;
+  const [where, go] = useState<Where>(opens === 'limit' ? 'trip' : opens === 'home' || opens === 'back' ? 'today' : 'account'), [trips, setTrips] = useKept<Trip[]>('trips', opens === 'limit' ? [{ days: 7, kit: 'none' }, { days: 10, kit: 'none' }] : []);
+  if (where === 'trip') return <TripPage life={life} send={send} trips={trips} setTrips={setTrips} onBack={() => go('today')} already={opens === 'limit'} />;
   if (where === 'account') return <Account life={life} send={send} onBack={() => go('today')} />;
   return <Today life={life} send={send} trips={trips} onTrip={() => go('trip')} onYear={() => go('account')} />;
 }
@@ -35,15 +35,15 @@ function Today({ life, send, trips, onTrip, onYear }: { life: Life; send: Versio
       <View style={k.tight}><T tone="soft">{longDate(life.day)}</T><T k="title" header>Legs and back</T><T k="lead">Back squat at 95 pounds, then Romanian deadlift, bent-over row and calf raise. About forty minutes.</T></View>
       {life.notice === 'back' ? <T k="lead">Welcome back. Your plan starts where you stopped, a little lighter for the first week. Your years here are kept.</T> : null}
       <Tap id="v7-trip" label="Plan around a trip" onPress={onTrip} style={s.row}><Icon name="calendar-days" size={u[24]} color={skin.action} /><View style={k.fill}><T k="strong">{last ? `Away for ${last.days} days` : 'Away soon?'}</T><T tone="soft">{last ? 'Your plan for the trip is in the week.' : 'Plan the days around a trip.'}</T></View><Go /></Tap>
-      <Tap id="v7-year" label={yearLine(life)} onPress={onYear} style={s.row}><Icon name="calendar-days" size={u[24]} color={life.stage === 'problem' ? skin.care : skin.action} /><View style={k.fill}><T k="strong" tone={life.stage === 'problem' ? 'care' : 'ink'}>{yearLine(life)}</T><T tone="soft">{hasMembership(life) ? 'See what it has been good for.' : 'What you did, and what you didn’t need.'}</T></View><Go /></Tap>
+      <Tap id="v7-year" label={yearLine(life)} onPress={onYear} style={s.row}><Icon name="chart-no-axes-combined" size={u[24]} color={life.stage === 'problem' ? skin.care : skin.action} /><View style={k.fill}><T k="strong" tone={life.stage === 'problem' ? 'care' : 'ink'}>{yearLine(life)}</T><T tone="soft">{hasMembership(life) ? 'See what it has been good for.' : 'What you did, and what you didn’t need.'}</T></View><Go /></Tap>
     </Page>
   );
 }
 
 const KIT = { none: 'No equipment', bands: 'Bands', gym: 'A hotel gym' } as const;
 /** One trip a year is free. A second one is still planned to the end, for its first week. */
-function TripPage({ life, send, trips, setTrips, onBack }: { life: Life; send: VersionProps['send']; trips: Trip[]; setTrips: (t: Trip[]) => void; onBack: () => void }) {
-  const skin = useSkin(), member = hasMembership(life), [days, setDays] = useState(10), [kit, setKit] = useState<Trip['kit']>('none'), [made, setMade] = useState(false), second = !member && trips.length > (made ? 1 : 0);
+function TripPage({ life, send, trips, setTrips, onBack, already }: { already: boolean; life: Life; send: VersionProps['send']; trips: Trip[]; setTrips: (t: Trip[]) => void; onBack: () => void }) {
+  const skin = useSkin(), member = hasMembership(life), [days, setDays] = useState(10), [kit, setKit] = useState<Trip['kit']>('none'), [made, setMade] = useState(already), second = !member && trips.length > (made ? 1 : 0);
   useScreen('A trip');
   return (
     <Page id="v7-trip-page" gap={u[24]} top={<Back label="Today" onPress={onBack} id="v7-back" />} foot={made ? <Btn id="v7-trip-done" label="Back to today" onPress={() => { send({ do: 'heard' }); onBack(); }} /> : <Btn id="v7-make" label="Make the plan" onPress={() => { setTrips([...trips, { days, kit }]); setMade(true); }} />}>
@@ -72,22 +72,22 @@ function Account({ life, send, onBack }: { life: Life; send: VersionProps['send'
   const number = close || (left && life.since) ? '118' : life.stage === 'trial' ? (trialEnd ? '5' : '1') : life.stage === 'member' || life.stage === 'problem' ? '5' : '34';
   const what = close || (left && life.since) ? 'workouts this year' : life.stage === 'free' || left ? 'workouts since October, all free' : 'workouts with membership so far';
   return (
-    <Page id="v7-account" gap={u[24]} top={<Back label="Today" onPress={onBack} id="v7-back" />}>
-      <View><T k="huge" header>{number}</T><T k="lead">{what}</T></View>
+    <Page id="v7-account" gap={u[24]} top={<Back label="Today" onPress={onBack} id="v7-back" />} foot={close ? (
+      <View style={s.gapSmall}>
+        {quiet ? <Changed text="Fine. It ends by itself and Form won’t bring it up." id="v7-quiet-undo" onUndo={() => setQuiet(false)} /> : <Btn id="v7-let" label="Let it end" onPress={() => setQuiet(true)} />}
+        <Btn id="v7-again" kind="soft" label={`Another year, ${money(life.cents.year)}`} onPress={() => send({ do: 'ask', ask: 'buy' })} />
+      </View>
+    ) : null}>
+      <View><T k="huge" header>{number}</T><T k="lead">{number === '1' ? 'workout with membership so far' : what}</T></View>
       {life.stage === 'problem' ? (
-        <View style={[s.box, { backgroundColor: skin.careTint, borderRadius: skin.radius }]}><T k="strong" tone="care">Apple couldn’t take the payment</T><T>{`Your year has begun anyway. There’s time until ${longDate(life.until!)} to put it right. Your trial isn’t used up and nothing is lost.`}</T><Btn id="v7-card" label="Put the card right" onPress={() => send({ do: 'ask', ask: 'card' })} /></View>
+        <View style={[s.box, { backgroundColor: skin.careTint, borderRadius: skin.radius }]}><T k="strong" tone="care">Apple couldn’t take the payment</T><T>{`Your year has begun anyway. There’s time until ${longDate(life.until!)} to put it right. Nothing is switched off before then.`}</T><Btn id="v7-card" label="Put the card right" onPress={() => send({ do: 'ask', ask: 'card' })} /></View>
       ) : null}
       {life.said ? <Changed text={life.said} /> : null}
       {close ? (
         <>
+          <View style={[s.box, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T k="head" header>Would Form pay again?</T><T k="lead">On this year, no. The free app does what you’ve been using. With trips coming up, yes.</T><T>{`It ends by itself on ${longDate(life.until!)}.`}</T></View>
           <View style={s.gap}><T k="head" header>What membership did</T><T k="lead">Coach changed your week 9 times, mostly in spring. You planned 2 trips. Since August you’ve used neither.</T></View>
           <View style={s.gap}><T k="head" header>What you did yourself</T><T k="lead">Everything else: 118 workouts, 1,240 logged sets and a squat that went from 95 to 120 pounds.</T></View>
-          <View style={[s.box, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T k="head" header>Would Form pay again?</T><T k="lead">{`On this year, no. The free app does what you’ve been using. If you have trips coming up, then yes.`}</T></View>
-          <T>{`Your year ends on ${longDate(life.until!)}. It ends by itself.`}</T>
-          <View style={s.gapSmall}>
-            {quiet ? <Changed text="Fine. It ends by itself and Form won’t bring it up." id="v7-quiet-undo" onUndo={() => setQuiet(false)} /> : <Btn id="v7-let" label="Let it end" onPress={() => setQuiet(true)} />}
-            <Btn id="v7-again" kind="soft" label={`Another year, ${money(life.cents.year)}`} onPress={() => send({ do: 'ask', ask: 'buy' })} />
-          </View>
         </>
       ) : life.stage === 'trial' ? (
         <>
@@ -129,4 +129,4 @@ const notice = (l: Life): Said | null => {
     default: return null;
   }
 };
-export const version = { title: '7. Refined: a year, honestly accounted for', skin: 'refined' as const, deal: { once: true, every: 'year' as const }, notice, Screen };
+export const version = { title: '7. Refined: a year, honestly accounted for', skin: 'refined' as const, deal: { once: true, ownTrial: true, every: 'year' as const }, notice, Screen };

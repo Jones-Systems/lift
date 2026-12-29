@@ -167,6 +167,7 @@ const WORDS = {
   keep: (l: Life) => ({ title: 'Keep membership?', lines: l.until ? [`Next payment ${longDate(l.until)}, ${money(l.cents[l.every])}.`] : ['It goes on as before.'], yes: 'Keep membership', no: 'Not now' }),
   card: (l: Life) => ({ title: 'Payment method', lines: [`${money(l.cents[l.once ? 'year' : l.every])} is waiting to be paid.`, 'Use another card, then pay.'], yes: 'Update and pay', no: 'Not now' }),
   restore: () => ({ title: 'Restore purchases', lines: ['Apple looks for a Form membership on this Apple Account.'], yes: 'Look for it', no: 'Not now' }),
+  agree: (l: Life) => ({ title: 'Your list', lines: [`${money(l.cents[l.every])} a ${l.every}, from ${longDate(l.firstCharge ?? l.day)}, until you cancel.`, 'Nothing is charged before that day.'], yes: 'Agree', no: 'Not now' }),
   refund: () => ({ title: 'Ask for a refund', lines: ['Apple reads the request and decides.'], yes: 'Send the request', no: 'Not now' }),
   give: () => ({ title: 'A gift', lines: ['Three months of membership, paid once.', 'It does not renew.'], yes: 'Pay', no: 'Not now' }),
 } as const;

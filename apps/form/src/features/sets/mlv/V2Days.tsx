@@ -1,6 +1,6 @@
 // 2. Today is always free and membership opens the days ahead. Trial days, the reminder and every payment are days in the
 // person's own calendar, and a payment is taken off the calendar like an appointment.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
@@ -10,7 +10,7 @@ import { u } from './tokens';
 
 type Wish = 'shorter' | 'no-bar' | 'rest';
 const WISH: Record<Wish, { ask: string; did: string }> = {
-  shorter: { ask: 'Make it shorter', did: 'Three movements, two sets each' }, 'no-bar': { ask: 'No barbell', did: 'Dumbbells and bodyweight only' }, rest: { ask: 'Take it off', did: 'A rest day' },
+  shorter: { ask: 'Make it shorter', did: 'Three movements, two sets each' }, 'no-bar': { ask: 'No barbell', did: 'Dumbbells and bodyweight only' }, rest: { ask: 'Skip this day', did: 'A rest day' },
 };
 const UPPER: readonly MoveId[] = ['push-up', 'bent-over-row', 'calf-raise'], BARLESS: readonly MoveId[] = ['reverse-lunge', 'push-up', 'calf-raise'];
 /** Training falls on Tuesday, Thursday and Saturday. */
@@ -33,7 +33,7 @@ function Screen({ life, send, opens }: VersionProps) {
   const days = useMemo(() => Array.from({ length: life.stage === 'member' || life.stage === 'ending' ? 34 : 18 }, (_, i) => plus(life.day, i - 2)), [life.day, life.stage]);
   const first = opens === 'limit' ? life.day.length && days.findIndex((d) => d > life.day && training(d)) : opens === 'reminder' || (opens === 'notice' && life.notice === 'reminder') ? days.indexOf(life.firstCharge ?? life.day) : opens === 'leaving' ? days.indexOf(life.next ?? life.day) : 2;
   const [at, setAt] = useState(Math.max(0, first || 2)), go = (i: number) => { setAt(i); scroll.current?.scrollTo({ x: i * step, animated: true }); };
-  const marks = days.map((d) => markOn(life, d)), nextMark = marks.findIndex((m, i) => m && i > at);
+  const marks = days.map((d) => markOn(life, d)), isOpen = (day: string) => member && day > life.day && (!life.until || day < life.until) && (life.stage !== 'trial' || day <= life.firstCharge!);
   useScreen(page === 'money' ? 'Money days' : weekday(days[at]));
   if (page === 'money') return <Money life={life} send={send} onBack={() => setPage('days')} onOpen={(day) => { setPage('days'); const i = days.indexOf(day); if (i >= 0) setAt(i); }} />;
   const line = life.stage === 'free' || life.stage === 'left' ? 'Today is free, every day' : life.stage === 'trial' ? `Days open until ${date(life.firstCharge!)}` : life.stage === 'member' ? 'All days open' : `Days open until ${date(life.until!)}`;
@@ -46,15 +46,33 @@ function Screen({ life, send, opens }: VersionProps) {
       <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} snapToInterval={step} decelerationRate="fast" contentOffset={{ x: at * step, y: 0 }} contentContainerStyle={s.days} style={k.fill}
         onLayout={() => scroll.current?.scrollTo({ x: at * step, animated: false })} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / step); if (i !== at && i >= 0 && i < days.length) setAt(i); }} scrollEventThrottle={u[32]}>
         {days.map((day, i) => (
-          <Day key={day} day={day} life={life} send={send} mark={marks[i]} width={card} near={Math.abs(i - at) < 2} open={member && (!life.until || day < life.until) && (life.stage !== 'trial' || day <= life.firstCharge!)}
+          <Day key={day} day={day} life={life} send={send} mark={marks[i]} width={card} near={Math.abs(i - at) < 2} open={isOpen(day)}
             wish={wishes[day]} setWish={(w) => setWishes((all) => { const next = { ...all }; if (w) next[day] = w; else delete next[day]; return next; })} />
         ))}
       </ScrollView>
       <View style={[s.strip, { paddingBottom: Math.min(insets.bottom, room.bottom) }]}>
-        {nextMark > 0 ? <Btn id="v2-next-mark" kind="bare" icon="calendar-days" label={{ remind: 'Reminder', first: 'First payment', pay: 'Next payment', failed: 'Payment that failed', ends: 'Last open day' }[marks[nextMark]!.kind] + `, ${date(days[nextMark])}`} onPress={() => go(nextMark)} />
-          : <T k="note" tone="soft" style={k.center}>{member ? 'Swipe to look ahead or back' : 'Swipe for the days around today'}</T>}
+        <Strip days={days} marks={marks} at={at} today={life.day} isOpen={isOpen} go={go} />
       </View>
     </View>
+  );
+}
+
+/** The days in a row. Open ones run on from today, and a day that costs something says so. */
+function Strip({ days, marks, at, today, isOpen, go }: { days: readonly string[]; marks: readonly (Mark | null)[]; at: number; today: string; isOpen: (d: string) => boolean; go: (i: number) => void }) {
+  const skin = useSkin(), scroll = useRef<ScrollView>(null);
+  useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, at - 2) * (u[52] + u[4]), animated: false }); }, [at]);
+  return (
+    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.stripRow}>
+      {days.map((d, i) => {
+        const m = marks[i]?.kind, pays = m === 'first' || m === 'pay' || m === 'failed', on = i === at, now = d === today;
+        return (
+          <Tap key={d} id={`v2-strip-${i}`} role="tab" on={on} label={`${longDate(d)}${now ? ', today' : ''}${pays ? ', a payment' : m === 'remind' ? ', a reminder' : ''}${isOpen(d) ? ', open' : ''}`} onPress={() => go(i)}
+            style={[s.cell, { backgroundColor: now ? skin.calm : isOpen(d) ? skin.quiet : skin.paper, borderColor: on ? skin.ink : now ? skin.calm : isOpen(d) ? skin.quiet : skin.line }]}>
+            <T k="note" tone={pays ? 'action' : 'soft'} style={k.center}>{pays ? 'Pay' : m === 'remind' ? 'Note' : weekday(d).slice(0, 2)}</T><T k="strong" style={k.center}>{String(Number(d.slice(8)))}</T>
+          </Tap>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -69,7 +87,7 @@ function Day({ day, life, send, mark, width, open, wish, setWish, near }: { day:
       <ScrollView contentContainerStyle={s.dayPage} showsVerticalScrollIndicator={false}>
         <View><T tone="soft">{today ? `Today, ${date(day)}` : when === 1 ? `Tomorrow, ${date(day)}` : date(day)}</T><T k="title" header>{today ? (plan && wish !== 'rest' ? plan.name : 'A rest day') : weekday(day)}</T></View>
         {mark ? <MoneyDay life={life} send={send} mark={mark} /> : null}
-        {rest && !mark ? <T k="lead">{today ? 'Nothing planned. Any walk or stretch you log is kept.' : wish === 'rest' ? 'You took this one off.' : 'Rest. Nothing planned.'}</T> : null}
+        {rest && !mark ? <T k="lead">{today ? 'Nothing planned. Any walk or stretch you log is kept.' : wish === 'rest' ? 'You’re skipping this one.' : 'Rest. Nothing planned.'}</T> : null}
         {showsPlan && !rest ? (
           <View style={k.tight}>
             {!today ? <T k="head">{plan.name}</T> : null}
@@ -78,7 +96,7 @@ function Day({ day, life, send, mark, width, open, wish, setWish, near }: { day:
           </View>
         ) : null}
         {plan && !today && !past && !open && !mark ? (
-          <View style={k.tight}><T k="head">{plan.name}</T><T>{`This day opens ${weekday(day)} morning, free. If you already know something about it, leave a note.`}</T></View>
+          <View style={k.tight}><T k="head">{plan.name}</T><T tone="soft">{`${plan.moves.map((x) => MOVES[x].name).join(', ')}.`}</T><T>{`This day opens on ${weekday(day)} morning, free. If you already know something about it, say so now:`}</T></View>
         ) : null}
         {plan && !past ? (wish ? (
           <View style={s.gap}>
@@ -95,12 +113,11 @@ function Day({ day, life, send, mark, width, open, wish, setWish, near }: { day:
             <Btn id="v2-no" kind="bare" label="My note is enough" onPress={() => setOffer(false)} /><Placeholder />
           </Arrive>
         ) : null}
-        {today ? <View style={s.dayEnd}><DayEnd send={send} start={plan && wish !== 'rest' ? 'Log today’s workout' : 'Log something'} />{life.said ? <Changed text={life.said} /> : null}{life.stage === 'left' && life.notice === 'ended' ? <T>The days ahead have closed. Today, your history and your notes are where they were.</T> : life.notice === 'back' ? <T>{Object.keys(wishes0(wish)).length ? 'Your note is here.' : 'Today is ready, as always. The days ahead open whenever you want them to.'}</T> : null}</View> : null}
+        {today ? <View style={s.dayEnd}>{life.said ? <Changed text={life.said} tone={skin.paper} /> : null}{life.stage === 'left' && life.notice === 'ended' ? <T>The days ahead have closed. Today, your history and your notes are where they were.</T> : life.notice === 'back' ? <T>Today is ready, as always. The days ahead open whenever you want them to.</T> : null}<DayEnd send={send} start={plan && wish !== 'rest' ? 'Log today’s workout' : 'Log a walk or a stretch'} /></View> : null}
       </ScrollView>
     </View>
   );
 }
-const wishes0 = (w?: Wish) => (w ? { w } : {});
 
 /** A payment is an appointment: it says what happens on this day, and it can be taken off. */
 function MoneyDay({ life, send, mark }: { life: Life; send: VersionProps['send']; mark: Mark }) {
@@ -149,7 +166,7 @@ function Money({ life, send, onBack, onOpen }: { life: Life; send: VersionProps[
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: u[22], minHeight: u[52] }, standing: { flexDirection: 'row', alignItems: 'center', gap: u[4], justifyContent: 'flex-start', flexShrink: 1 },
-  days: { paddingHorizontal: u[32], gap: u[10] }, day: { height: '100%', overflow: 'hidden' }, dayPage: { padding: u[22], gap: u[20], flexGrow: 1 }, strip: { minHeight: u[60], justifyContent: 'center', alignItems: 'center', paddingTop: u[6] },
+  days: { paddingHorizontal: u[32], gap: u[10] }, day: { height: '100%', overflow: 'hidden' }, dayPage: { padding: u[22], gap: u[20], flexGrow: 1 }, strip: { paddingTop: u[10] }, stripRow: { gap: u[4], paddingHorizontal: u[16] }, cell: { width: u[52], minHeight: u[56], borderRadius: u[16], borderWidth: u[2], justifyContent: 'center' },
   move: { paddingVertical: u[4] }, gap: { gap: u[12] }, chip: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] }, dayEnd: { flex: 1, justifyContent: 'flex-end', gap: u[12] }, pay: { borderRadius: u[18], padding: u[18], gap: u[4] }, big: { padding: u[20], gap: u[4] }, under: { paddingTop: u[8], paddingBottom: u[8] },
 });
 

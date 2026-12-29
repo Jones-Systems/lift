@@ -32,7 +32,7 @@ function Screen({ life, send, opens }: VersionProps) {
   const change = (next: Shelf, text: string) => { setUndo({ text, back: now }); setShelf(next); go({ at: 'home' }); };
   const props = { life, send, shelf: now, setShelf, member, go };
   if (where.at === 'program') return <ProgramPage {...props} id={where.id} change={change} asking={opens === 'limit'} />;
-  if (where.at === 'card') return <Card {...props} />;
+  if (where.at === 'card') return <Card {...props} opens={opens} />;
   if (where.at === 'gift') return <Gift {...props} />;
   return <Home {...props} undo={undo} takeBack={() => { if (undo) setShelf(undo.back); setUndo(null); }} />;
 }
@@ -48,7 +48,8 @@ function Home({ life, send, shelf, go, member, undo, takeBack }: Props & { undo:
         <Tap id="v3-card" label="Your places" onPress={() => go({ at: 'card' })} style={[s.places, { backgroundColor: life.stage === 'problem' ? skin.careTint : skin.quiet }]}><T k="strong" tone={life.stage === 'problem' ? 'care' : 'ink'}>{`${shelf.going.length} of ${places} ${places === 1 ? 'place' : 'places'}`}</T></Tap>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.going}>
-        {shelf.going.map((id) => <Going key={id} id={id} week={shelf.week[id] ?? 1} wide={shelf.going.length === 1} low={room.small} onOpen={() => go({ at: 'program', id })} />)}
+        {shelf.going.map((id) => <Going key={id} id={id} week={shelf.week[id] ?? 1} wide={shelf.going.length === 1 && !member} low={room.small} onOpen={() => go({ at: 'program', id })} />)}
+        {member && shelf.going.length < 3 ? <View style={[s.empty, { borderColor: skin.line, borderRadius: skin.radius }]}><T k="strong">{shelf.going.length === 1 ? 'Room for two more' : 'Room for one more'}</T><T tone="soft">{`Pick one below.${life.stage === 'trial' ? ` Free until ${date(life.firstCharge!)}.` : ''}`}</T></View> : null}
       </ScrollView>
       {undo ? <View style={k.gutter}><Changed text={undo.text} onUndo={takeBack} id="v3-undo" /></View> : null}
       {life.stage === 'left' && life.notice !== 'back' ? <View style={k.gutter}><T>{`${PROGRAMS[shelf.stays].name} stays on the go, free. The others rest below at the week you reached.`}</T></View> : null}
@@ -118,8 +119,8 @@ function ProgramPage({ id, life, send, shelf, setShelf, member, go, change, aski
 }
 
 /** Your places: the membership page. The two sizes are the plan; the date and price sit with the one you have. */
-function Card({ life, send, shelf, setShelf, member, go }: Props) {
-  const skin = useSkin(), extra = shelf.going.length > 1, end = ends(life), yearly = life.every === 'year', [leaving, setLeaving] = useState(false);
+function Card({ life, send, shelf, setShelf, member, go, opens }: Props & { opens: VersionProps['opens'] }) {
+  const skin = useSkin(), extra = shelf.going.length > 1, end = ends(life), yearly = life.every === 'year', [leaving, setLeaving] = useState(opens === 'leaving');
   useScreen('Your places');
   const state = life.stage === 'trial' ? `Free until ${longDate(life.firstCharge!)}. Then ${price(life)}.` : life.stage === 'member' ? `${price(life)}. Next payment ${longDate(life.next!)}.` : life.stage === 'problem' ? `${money(life.cents[life.every])} didn’t go through. All three stay open until ${longDate(life.until!)}.` : life.stage === 'ending' ? `Open until ${longDate(life.until!)}. No more payments.` : life.since ? `${price(life)}, from today.` : `Two weeks free, then ${price(life)}.`;
   const choosing = member && extra && (leaving || life.stage === 'trial' || life.stage === 'ending' || life.stage === 'problem');
@@ -176,7 +177,7 @@ function Gift({ life, send, go }: Props) {
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-end', gap: u[12] }, places: { borderRadius: u[22], paddingHorizontal: u[16] }, going: { paddingHorizontal: u[22], gap: u[12] },
   goingOne: { overflow: 'hidden', justifyContent: 'flex-start' }, wide: { width: u[320] + u[32] }, half: { width: u[280] - u[4] }, art: { height: u[200], borderRadius: 0 }, artLow: { height: u[120], borderRadius: 0 }, goingText: { paddingHorizontal: u[18], paddingBottom: u[16], paddingTop: u[4], gap: u[4] },
-  shelf: { gap: u[10] }, rest: { width: u[144], gap: u[2], justifyContent: 'flex-start' }, restArt: { height: u[104], marginBottom: u[4] }, restLow: { height: u[80] },
+  shelf: { gap: u[10] }, empty: { width: u[184], borderWidth: u[2], padding: u[18], gap: u[4], justifyContent: 'center' }, rest: { width: u[144], gap: u[2], justifyContent: 'flex-start' }, restArt: { height: u[104], marginBottom: u[4] }, restLow: { height: u[80] },
   programHead: { flexDirection: 'row', gap: u[16], alignItems: 'center' }, programArt: { width: u[120], height: u[120] }, choice: { gap: u[14] }, option: { padding: u[18], gap: u[4] }, gap: { gap: u[12] }, gapSmall: { gap: u[8] },
   dayRow: { flexDirection: 'row', gap: u[6] }, dayChip: { flex: 1, minHeight: u[48], borderRadius: u[16] }, mini: { width: u[72], height: u[64] },
   sizes: { flexDirection: 'row', gap: u[10] }, size: { flex: 1, padding: u[18], justifyContent: 'flex-start' }, stay: { flexDirection: 'row', alignItems: 'center', gap: u[8], borderRadius: u[18], paddingHorizontal: u[16], paddingVertical: u[10], justifyContent: 'flex-start' },

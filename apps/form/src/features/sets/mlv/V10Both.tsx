@@ -41,9 +41,9 @@ function Screen({ life, send, opens }: VersionProps) {
           <T k="note" tone={life.stage === 'problem' ? 'care' : 'soft'} style={k.fill}>{life.stage === 'trial' ? `Trying it until ${date(life.firstCharge!)}` : life.stage === 'problem' ? `Payment needed by ${date(life.until!)}` : life.stage === 'ending' ? `With membership until ${date(life.until!)}` : member ? `Next payment ${date(life.next!)}` : 'Free, for as long as you like'}</T><Icon name="info" size={u[22]} color={life.stage === 'problem' ? skin.care : skin.soft} />
         </Tap>
         <View style={s.tabs} accessibilityRole="tablist">{(Object.keys(TABS) as Tab[]).map((t) => <Tap key={t} id={`v10-tab-${t}`} role="tab" on={tab === t} label={TABS[t]} onPress={() => setTab(t)} style={[s.tab, { borderColor: tab === t ? skin.action : skin.line }]}><T k={tab === t ? 'title' : 'head'} tone={tab === t ? 'ink' : 'soft'}>{TABS[t]}</T></Tap>)}</View>
-        <T k="strong" tone="action" id="v10-differs">{differs ? `${differs} ${w ? 'things here come with membership' : 'things here are done by you instead'}` : 'The same, with or without'}</T>
+        {looking || w ? <T k="strong" tone="action" id="v10-differs">{!differs ? 'The same, with or without' : w ? `${differs} things here come with membership` : `${differs} things here you would do yourself`}</T> : null}
         {life.said ? <Changed text={life.said} /> : null}
-        {tab === 'today' ? <Today w={w} life={life} fit={fit} setFit={setFit} fitting={fitting} setFitting={setFitting} looking={looking} /> : tab === 'week' ? <Week w={w} /> : <History life={life} />}
+        {tab === 'today' ? <Today w={w} life={life} fit={fit} setFit={setFit} fitting={fitting} setFitting={setFitting} looking={looking} /> : tab === 'week' ? <Week w={w} looking={looking} /> : <History life={life} />}
         {tab === 'today' && !looking ? <DayEnd send={send} kind="soft" /> : null}
       </Page>
       <Sheet open={about} onClose={() => setAbout(false)} id="v10-about-sheet"><About life={life} send={send} close={() => setAbout(false)} look={() => { setView('without'); setAbout(false); }} /></Sheet>
@@ -52,16 +52,16 @@ function Screen({ life, send, opens }: VersionProps) {
 }
 
 /** A line that differs is tinted, in the place it differs. */
-function Differs({ on, children }: { on: boolean; children: ReactNode }) { const skin = useSkin(); return <Arrive style={[s.differs, { backgroundColor: on ? skin.tint : skin.quiet }]} from="none">{children}</Arrive>; }
+function Differs({ on, looking, children }: { on: boolean; looking: boolean; children: ReactNode }) { const skin = useSkin(); return <Arrive style={on || looking ? [s.differs, { backgroundColor: on ? skin.tint : skin.quiet }] : s.plain} from="none">{children}</Arrive>; }
 
 function Today({ w, life, fit, setFit, fitting, setFitting, looking }: { w: boolean; life: Life; fit: string[]; setFit: (f: string[]) => void; fitting: boolean; setFitting: (v: boolean) => void; looking: boolean }) {
   const skin = useSkin(), all = fit.length === FIT.length, moves = TODAY.filter((id: MoveId) => !(fit.includes(FIT[0]) && id === 'calf-raise')), sets = fit.includes(FIT[1]) ? 2 : 3;
   return (
     <View style={s.gap}>
-      {life.notice === 'back' ? <T>Welcome back. Tap With to see what it would add to where you are now.</T> : null}
-      <Differs key={`a${w}`} on={w}><T k="strong">{w ? 'Warm-up fitted to today, 4 minutes' : 'Warm-up: the standard one, 6 minutes'}</T></Differs>
+      {life.notice === 'back' ? <T>Welcome back. Everything is as you left it. With shows what membership would add today.</T> : null}
+      <Differs key={`a${w}`} on={w} looking={looking}><T k="strong">{w ? 'Warm-up fitted to today, 4 minutes' : 'Warm-up: the standard one, 6 minutes'}</T></Differs>
       <View style={s.lifts}>{moves.map((id) => <View key={id} style={s.lift}><T k="strong" style={k.fill}>{MOVES[id].name}</T><T>{`${sets} × ${MOVES[id].reps}`}</T><T k="head">{MOVES[id].lb ? `${MOVES[id].lb} lb` : 'Body'}</T></View>)}</View>
-      <Differs key={`b${w}`} on={w}><T k="strong">{w ? 'Squat: 95 today, 100 on Thursday' : 'Squat: last time 95. You pick today’s'}</T></Differs>
+      <Differs key={`b${w}`} on={w} looking={looking}><T k="strong">{w ? 'Squat: 95 today, 100 on Thursday' : 'Squat: last time 95. You pick today’s'}</T></Differs>
       {all ? <Changed text="Today is 25 minutes." id="v10-undo" onUndo={() => { setFit([]); setFitting(false); }} />
         : !fitting ? <Tap id="v10-fit" label="Fit today into 25 minutes" onPress={() => { if (w && !looking) setFit(FIT); else setFitting(true); }} style={[s.differs, { backgroundColor: w ? skin.tint : skin.quiet }]}><View style={k.side}><T k="strong" style={k.fill}>Only 25 minutes today</T><T k="note" tone="soft">{w ? 'One tap' : 'Three taps'}</T></View></Tap>
           : <Arrive style={[s.differs, s.gap, { backgroundColor: skin.quiet }]}>
@@ -74,12 +74,12 @@ function Today({ w, life, fit, setFit, fitting, setFitting, looking }: { w: bool
 }
 
 const WEEK: [string, string][] = [['Tuesday', 'Legs and back'], ['Thursday', 'Upper body'], ['Saturday', 'Whole body, short']];
-function Week({ w }: { w: boolean }) {
+function Week({ w, looking }: { w: boolean; looking: boolean }) {
   return (
     <View style={s.gap}>
       {WEEK.map(([d, n]) => <View key={d} style={s.lift}><T k="strong" style={k.fill}>{d}</T><T>{n}</T></View>)}
-      <Differs key={`c${w}`} on={w}><T k="strong">{w ? 'Miss a day and the week rearranges itself' : 'Miss a day and you move it: hold it and drag'}</T></Differs>
-      <Differs key={`d${w}`} on={w}><T k="strong">{w ? 'Coach answers questions about the week' : 'Notes on any day, for yourself'}</T></Differs>
+      <Differs key={`c${w}`} on={w} looking={looking}><T k="strong">{w ? 'Miss a day and the week rearranges itself' : 'Miss a day and you move it: hold it and drag'}</T></Differs>
+      <Differs key={`d${w}`} on={w} looking={looking}><T k="strong">{w ? 'Coach answers questions about the week' : 'Notes on any day, for yourself'}</T></Differs>
     </View>
   );
 }
@@ -115,7 +115,7 @@ function About({ life, send, close, look }: { life: Life; send: VersionProps['se
 const s = StyleSheet.create({
   foot: { gap: u[10] }, looking: { gap: u[8] }, switch: { flexDirection: 'row', padding: u[4], gap: u[4] }, half: { flex: 1, paddingVertical: u[6], minHeight: u[56] }, standing: { flexDirection: 'row', alignItems: 'center', gap: u[8], justifyContent: 'flex-start' },
   tabs: { flexDirection: 'row', alignItems: 'flex-end', gap: u[20] }, tab: { minHeight: u[48], justifyContent: 'flex-end' }, gap: { gap: u[12] }, differs: { borderRadius: u[16], paddingHorizontal: u[16], paddingVertical: u[14], minHeight: u[52], justifyContent: 'center' },
-  lifts: { gap: u[2] }, lift: { flexDirection: 'row', alignItems: 'center', gap: u[14], minHeight: u[40] }, step: { flexDirection: 'row', alignItems: 'center', gap: u[12], justifyContent: 'flex-start' }, box: { width: u[28], height: u[28], borderRadius: u[8], borderWidth: u[2], alignItems: 'center', justifyContent: 'center' }, x: { width: u[44], alignItems: 'center' },
+  plain: { minHeight: u[40], justifyContent: 'center' }, lifts: { gap: u[2] }, lift: { flexDirection: 'row', alignItems: 'center', gap: u[14], minHeight: u[40] }, step: { flexDirection: 'row', alignItems: 'center', gap: u[12], justifyContent: 'flex-start' }, box: { width: u[28], height: u[28], borderRadius: u[8], borderWidth: u[2], alignItems: 'center', justifyContent: 'center' }, x: { width: u[44], alignItems: 'center' },
 });
 
 const notice = (l: Life): Said | null => {

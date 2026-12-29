@@ -39,7 +39,7 @@ type Where = { at: 'week' } | { at: 'letter'; letter: Letter } | { at: 'all' } |
 
 function Screen({ life, send, opens }: VersionProps) {
   const [where, go] = useState<Where>(opens === 'limit' ? { at: 'write' } : opens === 'gift' ? { at: 'letter', letter: GIFT } : opens === 'membership' || opens === 'leaving' ? { at: 'terms' } : opens === 'home' ? { at: 'week' } : { at: 'letter', letter: current(life) });
-  const [asked, setAsked] = useKept<Question[]>('letters-asked', []);
+  const [asked, setAsked] = useKept<Question[]>('letters-asked', opens === 'limit' ? [{ day: life.day, text: 'My rows feel stuck at 55 pounds. What would you change?' }] : []);
   const [past, setPast] = useKept<Letter[]>('letters-past', [DECEMBER]), now = opens === 'gift' && life.stage === 'free' ? GIFT : current(life);
   const letters = [now, ...past.filter((l) => l.id !== now.id)].sort((a, b) => (a.day < b.day ? 1 : -1));
   const open = (letter: Letter) => { setPast((all) => (all.some((l) => l.id === letter.id) ? all : [letter, ...all])); go({ at: 'letter', letter }); };
@@ -50,7 +50,7 @@ function Screen({ life, send, opens }: VersionProps) {
   };
   // Apple's page came back: the next letter is the answer.
   if (where.at === 'letter') return <LetterPage key={`${where.letter.id}${life.stage}`} letter={life.said ? current(life) : where.letter} said={life.said} act={act} onBack={() => { send({ do: 'heard' }); go({ at: 'week' }); }} onWrite={(text) => { setAsked((q) => [...q, { day: life.day, text }]); }} life={life} />;
-  if (where.at === 'write') return <Write life={life} send={send} asked={asked} add={(text) => setAsked((q) => [...q, { day: life.day, text }])} drop={() => setAsked((q) => q.slice(0, -1))} onBack={() => go({ at: 'week' })} />;
+  if (where.at === 'write') return <Write life={life} send={send} asked={asked} add={(text) => setAsked((q) => [...q, { day: life.day, text }])} drop={() => setAsked((q) => q.slice(0, -1))} onBack={() => go({ at: 'week' })} already={opens === 'limit'} />;
   if (where.at === 'terms') return <Terms life={life} send={send} onBack={() => go({ at: 'week' })} />;
   if (where.at === 'all') return <All letters={letters} asked={asked} life={life} open={open} onBack={() => go({ at: 'week' })} onTerms={() => go({ at: 'terms' })} />;
   return <Week life={life} send={send} letter={now} open={() => open(now)} onAll={() => go({ at: 'all' })} />;
@@ -97,8 +97,8 @@ function LetterPage({ letter, act, onBack, onWrite, said, life }: { letter: Lett
 }
 
 /** Writing to Coach. The letter always gets finished and sent; only the day of the answer differs. */
-function Write({ life, send, asked, add, drop, onBack }: { life: Life; send: VersionProps['send']; asked: readonly Question[]; add: (text: string) => void; drop: () => void; onBack: () => void }) {
-  const skin = useSkin(), member = hasMembership(life), [sent, setSent] = useState(false), [hurt, setHurt] = useState(false), last = asked.at(-1);
+function Write({ life, send, asked, add, drop, onBack, already }: { already: boolean; life: Life; send: VersionProps['send']; asked: readonly Question[]; add: (text: string) => void; drop: () => void; onBack: () => void }) {
+  const skin = useSkin(), member = hasMembership(life), [sent, setSent] = useState(already), [hurt, setHurt] = useState(false), last = asked.at(-1);
   const write = (text: string) => { if (soundsHurt(text)) { setHurt(true); return; } add(text); setSent(true); };
   useScreen('Write to Coach');
   return (

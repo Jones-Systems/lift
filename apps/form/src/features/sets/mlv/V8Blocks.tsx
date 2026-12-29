@@ -15,9 +15,9 @@ type Block = { start: string } | null;
 const weekOf = (b: Block, day: string) => { if (!b) return null; const w = Math.floor(between(b.start, day) / 7) + 1; return w >= 1 && w <= WEEKS ? w : null; };
 
 function Screen({ life, send, opens }: VersionProps) {
-  const member = hasMembership(life), begun = life.stage === 'free' ? null : { start: life.since ?? life.day };
-  const [block, setBlock] = useKept<Block>('block', life.stage === 'trial' ? { start: plus(life.firstCharge!, -TRIAL_DAYS) } : begun && { start: life.stage === 'problem' ? plus(life.day, -31) : plus(life.day, -14) });
-  const [on, setOn] = useKept<string[]>('months', life.stage === 'free' ? [] : [keyOf(0), keyOf(1), keyOf(2)]);
+  const member = hasMembership(life);
+  const [block, setBlock] = useKept<Block>('block', life.stage === 'trial' ? { start: plus(life.firstCharge!, -TRIAL_DAYS) } : life.since ? { start: plus(life.since, -TRIAL_DAYS) } : null);
+  const [on, setOn] = useKept<string[]>('months', life.stage === 'free' ? [] : opens === 'leaving' ? [keyOf(0)] : [keyOf(0), keyOf(1), keyOf(2)]);
   const [where, go] = useState<'now' | 'year'>(opens === 'home' || opens === 'limit' || opens === 'trial' || opens === 'back' || opens === 'left' || (opens === 'notice' && (life.stage === 'left' || life.notice === 'paid')) ? 'now' : 'year');
   const props = { life, send, block, setBlock, on, setOn, member };
   // A block starts on the day Apple's page says yes.
@@ -35,7 +35,7 @@ function Now({ life, send, block, on, member, onYear, asking }: Props & { onYear
     <Page id="v8-now" gap={room.small ? u[14] : u[20]} foot={<DayEnd send={send} />}>
       <View style={s.head}>
         <View style={k.fill}><T tone="soft">{longDate(life.day)}</T>
-          <T k="huge" header>{coached ? `Week ${week}` : 'Own training'}</T>
+          <T k={coached ? 'huge' : 'title'} header>{coached ? `Week ${week}` : 'Own training'}</T>
           <T k="strong" tone={finishing ? 'action' : 'soft'}>{finishing ? `of ${WEEKS}. Coaching is off, this block finishes coached` : coached ? `of ${WEEKS}, strength block` : life.stage === 'left' ? `Coaching is off. ${monthOf(life.day)}, week by week` : 'No block running'}</T></View>
       </View>
       {coached ? <View style={s.weeks} accessibilityLabel={`Week ${week} of ${WEEKS}`}>{Array.from({ length: WEEKS }, (_, i) => <View key={i} style={[s.week, { backgroundColor: i < week! - 1 ? skin.action : i === week! - 1 ? skin.ink : skin.quiet }]} />)}</View> : null}
@@ -46,7 +46,7 @@ function Now({ life, send, block, on, member, onYear, asking }: Props & { onYear
             <Tap key={id} id={`v8-set-${id}`} label={`${m.name}, ${n} of ${m.sets} sets logged. Log one`} onPress={() => setDone({ ...done, [id]: n >= m.sets ? 0 : n + 1 })} style={s.lift}>
               <View style={k.fill}><T k="strong">{m.name}</T><T k="note" tone="soft">{shown ? (up ? `${m.lb + up} lb today, up 5` : `Stay at ${m.lb} lb`) : `Last time ${m.lb} lb`}</T></View>
               <T k="head">{`${m.lb + up} × ${m.reps}`}</T>
-              <View style={s.pips}>{Array.from({ length: m.sets }, (_, i) => <View key={i} style={[s.pip, { backgroundColor: i < n ? skin.action : skin.quiet }]} />)}</View>
+              <View style={[s.count, { backgroundColor: n >= m.sets ? skin.action : n ? skin.tint : skin.quiet }]}><T k="note" tone={n >= m.sets ? 'onAction' : 'ink'}>{`${n}/${m.sets}`}</T></View>
             </Tap>
           );
         })}
@@ -75,12 +75,13 @@ function Year({ life, send, block, on, setOn, member, onBack }: Props & { onBack
   useScreen('Your year');
   const flip = (i: number) => { const key = keyOf(i), has = on.includes(key), after = has ? on.filter((x) => x !== key) : [...on, key].sort(); setDid({ text: `${SHORT[i]} is ${has ? 'off' : 'on'}.`, back: on }); setOn(after); };
   const paidMonths = life.payments.filter((p) => p.ok).length;
-  const lines: string[] = [];
-  if (life.stage === 'trial') lines.push(`${date(reminderDay(life)!)}: Form reminds you.`, `${date(life.firstCharge!)}: first payment, ${money(life.cents.month)}.`);
-  if (life.stage === 'member' && next) lines.push(`${date(life.next!)}: ${offNext ? 'coaching goes off, once you confirm with Apple.' : `next payment, ${money(life.cents.month)}.`}`);
-  if (member && last && !offNext && life.stage !== 'ending') lines.push(`${date(plus(plusMonths(`${last}-12`, 1), -3))}: Form reminds you to switch off after ${SHORT[Number(last.slice(5)) - 1]}.`);
-  if (life.stage === 'ending') lines.push(`${date(life.until!)}: coaching goes off. No more payments.`);
-  if (block && week) lines.push(`${date(plus(block.start, WEEKS * 7 - 1))}: this block ends. It finishes coached, on or off.`);
+  const lines: { day: string; text: string }[] = [], line = (day: string, text: string) => lines.push({ day, text: `${date(day)}: ${text}` });
+  if (life.stage === 'trial') { if (life.day < reminderDay(life)!) line(reminderDay(life)!, 'Form reminds you.'); if (!offNext) line(life.firstCharge!, `first payment, ${money(life.cents.month)}.`); else line(life.firstCharge!, 'coaching goes off, once you confirm with Apple. Nothing is paid.'); }
+  if (life.stage === 'member' && next) line(life.next!, offNext ? 'coaching goes off, once you confirm with Apple.' : `next payment, ${money(life.cents.month)}.`);
+  if (member && last && !offNext && life.stage !== 'ending') line(plus(plusMonths(`${last}-12`, 1), -3), `Form reminds you to switch off after ${monthOf(`${last}-12`)}.`);
+  if (life.stage === 'ending') line(life.until!, 'coaching goes off. No more payments.');
+  if (block && week) line(plus(block.start, WEEKS * 7 - 1), 'this block ends. It finishes coached, on or off.');
+  lines.sort((a, b) => (a.day < b.day ? -1 : 1));
   return (
     <Page id="v8-plan-year" gap={u[18]} top={<Back label="Training" onPress={onBack} id="v8-back" />} foot={(
       <View style={s.gapSmall}>
@@ -98,7 +99,7 @@ function Year({ life, send, block, on, setOn, member, onBack }: Props & { onBack
           <Tap key={m} id={`v8-month-${m}`} role="switch" on={has} off={past} label={`${m}, coaching ${has ? 'on' : 'off'}`} onPress={() => flip(i)} style={[s.month, room.small && s.monthSmall, { backgroundColor: failed ? skin.careTint : has ? skin.action : skin.quiet, borderColor: key === now ? skin.ink : failed ? skin.careTint : has ? skin.action : skin.quiet }]}>
             <T k="strong" tone={failed ? 'care' : has ? 'onAction' : 'ink'} style={k.center}>{m}</T><T k="note" tone={failed ? 'care' : has ? 'onAction' : 'soft'} style={k.center}>{failed ? 'Unpaid' : has ? 'On' : 'Off'}</T></Tap>); })}
       </View>
-      {lines.length ? <View style={s.gapSmall}><T k="head" header>What happens when</T>{lines.map((l) => <T key={l}>{l}</T>)}</View> : null}
+      {lines.length ? <View style={s.gapSmall}><T k="head" header>What happens when</T>{lines.map((l) => <T key={l.text}>{l.text}</T>)}</View> : null}
       {paidMonths ? <T tone="soft">{`Paid so far: ${paidMonths} ${paidMonths === 1 ? 'month' : 'months'}, ${money(paidMonths * life.cents.month)}.`}</T> : null}
       <View>
         {on.length && member && !offNext && life.stage !== 'ending' ? <Btn id="v8-alloff" kind="bare" label="Switch off everything ahead" onPress={() => { setDid({ text: 'All months ahead are off.', back: on }); setOn(on.filter((m) => m < (next ?? now))); }} /> : null}
@@ -112,7 +113,7 @@ function Year({ life, send, block, on, setOn, member, onBack }: Props & { onBack
 
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-end', gap: u[12] }, right: { alignItems: 'flex-end', paddingBottom: u[4] }, weeks: { flexDirection: 'row', gap: u[4] }, week: { flex: 1, height: u[10], borderRadius: u[6] },
-  lifts: { gap: u[4] }, lift: { flexDirection: 'row', alignItems: 'center', gap: u[14], minHeight: u[56], justifyContent: 'flex-start' }, pips: { gap: u[4] }, pip: { width: u[22], height: u[10], borderRadius: u[6] }, gap: { gap: u[10] }, gapSmall: { gap: u[8] },
+  lifts: { gap: u[4] }, lift: { flexDirection: 'row', alignItems: 'center', gap: u[14], minHeight: u[56], justifyContent: 'flex-start' }, count: { minWidth: u[48], height: u[36], borderRadius: u[18], alignItems: 'center', justifyContent: 'center' }, gap: { gap: u[10] }, gapSmall: { gap: u[8] },
   track: { padding: u[16], gap: u[10] }, mini: { flexDirection: 'row', gap: u[4] }, bar: { flex: 1, height: u[24], borderRadius: u[8] },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: u[8] }, month: { flexBasis: '22%', flexGrow: 1, minHeight: u[72], borderRadius: u[18], borderWidth: u[2] }, monthSmall: { minHeight: u[56] },
 });

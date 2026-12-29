@@ -4,13 +4,14 @@
 export type Stage = 'free' | 'trial' | 'member' | 'gift' | 'problem' | 'ending' | 'left';
 export type Every = 'month' | 'year';
 /** Things only Apple's page can do. */
-export type Ask = 'start' | 'buy' | 'stop' | 'keep' | 'card' | 'restore' | 'give' | 'refund';
+export type Ask = 'start' | 'buy' | 'stop' | 'keep' | 'card' | 'restore' | 'give' | 'refund' | 'agree';
 export type Notice = 'reminder' | 'paid' | 'problem' | 'ended' | 'back' | 'gift-ends' | 'account' | null;
 export type Payment = { day: string; cents: number; ok: boolean };
 
 export type Life = {
   stage: Stage; day: string; every: Every; cents: { month: number; year: number };
   /** One payment for a set time, nothing renews (version 7). */ once: boolean;
+  /** Form's own trial: no card is asked for, so nothing can be charged when it ends (versions 6 and 7). */ ownTrial: boolean; /** The person has agreed a payment for after the trial. */ agreed: boolean;
   firstCharge: string | null; next: string | null; /** Everything stays on until this day. */ until: string | null;
   since: string | null; payments: Payment[]; hadProblem: boolean; giftFrom: string | null;
   /** Apple's page is open. */ apple: Ask | null; /** What Apple's page came back with. */ said: string | null;
@@ -49,7 +50,7 @@ export const reminderDay = (l: Life) => (l.firstCharge ? plus(l.firstCharge, -RE
 export const trialDay = (l: Life) => (l.firstCharge ? TRIAL_DAYS - between(l.day, l.firstCharge) + 1 : 0);
 
 export const newLife = (patch: Partial<Life> = {}): Life => ({
-  stage: 'free', day: START, every: 'month', cents: { month: 999, year: 7999 }, once: false, firstCharge: null, next: null, until: null, since: null,
+  stage: 'free', day: START, every: 'month', cents: { month: 999, year: 7999 }, once: false, ownTrial: false, agreed: false, firstCharge: null, next: null, until: null, since: null,
   payments: [], hadProblem: false, giftFrom: null, apple: null, said: null, locked: false, notice: null, away: 0, ...patch,
 });
 
@@ -80,7 +81,7 @@ export function later(l: Life): Life {
       const remind = reminderDay(l)!;
       if (l.day < remind) return go(remind, { notice: 'reminder' });
       const day = l.firstCharge!;
-      return l.once ? go(day, { stage: 'left', firstCharge: null, notice: 'ended' }) : go(day, { ...pay(l, day), notice: 'paid' });
+      return !l.agreed ? go(day, { stage: 'left', firstCharge: null, next: null, notice: 'ended' }) : go(day, { ...pay(l, day), notice: 'paid' });
     }
     case 'member': {
       if (!l.next) return l.day < plus(l.until!, -30) ? go(plus(l.until!, -30), { notice: 'account' }) : go(l.until!, { stage: 'left', until: null, notice: 'ended' });
@@ -109,7 +110,7 @@ function confirmed(l: Life): Life {
       // Apple gives one trial per person: someone who comes back pays from the first day.
       if (l.apple === 'buy' || l.since) return { ...pay(l, l.day), said: `Membership is on. Next payment ${date(l.every === 'year' ? plusMonths(l.day, 12) : plusMonths(l.day, 1))}.` };
       const firstCharge = plus(l.day, TRIAL_DAYS);
-      return { ...l, stage: 'trial', firstCharge, next: firstCharge, said: `Two weeks, free until ${date(firstCharge)}.` };
+      return { ...l, stage: 'trial', agreed: true, firstCharge, next: firstCharge, said: `Two weeks, free until ${date(firstCharge)}.` };
     }
     case 'stop': return { ...l, stage: 'ending', until: l.stage === 'problem' ? l.until : l.next ?? l.until, next: null, said: 'Stopped. No more payments.' };
     case 'keep': return l.firstCharge && l.day < l.firstCharge
@@ -120,6 +121,7 @@ function confirmed(l: Life): Life {
       ? { ...l, stage: 'member', next: null, until: plusMonths(l.since ?? l.day, 12), payments: [...l.payments, { day: l.day, cents: l.cents.year, ok: true }], said: 'Paid. Your year goes on.' }
       : { ...l, stage: 'member', until: null, next: plusMonths(l.payments.at(-1)?.day ?? l.day, l.every === 'year' ? 12 : 1), payments: [...l.payments, { day: l.day, cents: l.cents[l.every], ok: true }], said: 'Paid. Nothing was interrupted.' };
     case 'restore': return { ...l, said: hasMembership(l) ? 'This Apple Account’s membership is already on here.' : 'No membership was found on this Apple Account. Nothing was charged.' };
+    case 'agree': return { ...l, agreed: true, said: `Agreed. ${money(l.cents[l.every])} on ${date(l.firstCharge!)}, not before.` };
     case 'refund': return { ...l, said: 'Sent. Apple answers by email.' };
     case 'give': return { ...l, said: 'Paid. The gift is ready to send.' };
     default: return l;
@@ -136,7 +138,7 @@ export function reduce(l: Life, a: Action): Life {
     case 'every': return { ...l, every: a.every };
     case 'cents': return { ...l, cents: { month: a.month, year: a.year ?? l.cents.year } };
     case 'gift': return { ...l, stage: 'gift', giftFrom: a.from, since: l.since ?? l.day, until: plusMonths(l.day, a.months), next: null, firstCharge: null, said: null };
-    case 'try': return { ...l, stage: 'trial', firstCharge: plus(l.day, TRIAL_DAYS), next: l.once ? null : plus(l.day, TRIAL_DAYS), said: null };
+    case 'try': return { ...l, stage: 'trial', agreed: false, firstCharge: plus(l.day, TRIAL_DAYS), next: l.once ? null : plus(l.day, TRIAL_DAYS), said: null };
     case 'heard': return { ...l, said: null };
   }
 }
@@ -153,7 +155,7 @@ export function lifeAt(moment: Moment, base: Life = newLife()): Life {
   const settled = (l: Life): Life => ({ ...l, said: null });
   if (moment === 'free' || moment === 'limit') return base;
   if (moment === 'gift') return base;
-  const trial = base.once ? run(base, { do: 'try' }) : run(base, { do: 'ask', ask: 'start' }, { do: 'apple', yes: true });
+  const trial = base.ownTrial ? run(base, { do: 'try' }) : run(base, { do: 'ask', ask: 'start' }, { do: 'apple', yes: true });
   if (moment === 'trial') return settled(trial);
   const reminder = run(trial, on, open);
   if (moment === 'reminder') return settled(reminder);
@@ -167,7 +169,7 @@ export function lifeAt(moment: Moment, base: Life = newLife()): Life {
     const left = run(account, on, open);
     return settled(moment === 'left' ? left : run(left, on, open));
   }
-  const member = run(reminder, on, open);
+  const member = run(base.ownTrial ? run(reminder, { do: 'ask', ask: 'agree' }, { do: 'apple', yes: true }) : reminder, on, open);
   if (moment === 'membership' || moment === 'leaving') return settled(member);
   const problem = run(member, on, open);
   if (moment === 'problem') return settled(problem);

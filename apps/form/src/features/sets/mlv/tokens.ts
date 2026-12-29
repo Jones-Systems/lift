@@ -45,7 +45,7 @@ export const type: Record<SkinId, Record<Kind, readonly [number, number, number]
   clinical: { huge: [56, 58, 1.35], title: [28, 34, 1.5], head: [20, 26, 1.7], lead: [19, 26, 1.8], body: [17, 24, 2.1], strong: [17, 24, 2.1], note: [16, 22, 2.1], credit: [11, 14, 1.4] },
 };
 export const tight = { huge: -1.2, title: -0.5, none: 0 } as const;
-export const fade = { pressed: 0.68, scrim: '#10201d8c', off: 0.5, clear: '#ffffff00' } as const;
+export const fade = { pressed: 0.68, scrim: '#22303459', off: 0.5, clear: '#ffffff00' } as const;
 export const move = { arriveMs: 260, sheetMs: 240, rise: 14, sheetRise: 60 } as const;
 /** Apple's page is a plain stand-in and looks the same in every version, because it isn't ours. */
 export const apple = { sheet: '#ffffff', ink: '#1c1c1e', soft: '#55555b', line: '#d8d8dc', action: '#1c1c1e', onAction: '#ffffff', quiet: '#f1f1f4' } as const;

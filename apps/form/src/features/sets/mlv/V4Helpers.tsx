@@ -10,7 +10,7 @@ import { u } from './tokens';
 type HelperId = 'swap' | 'shorter' | 'lighter';
 const HELPERS: Record<HelperId, { name: string; icon: IconName; what: string; did: string; hand: string }> = {
   swap: { name: 'Swap this movement', icon: 'repeat', what: 'For one that trains the same muscles', did: 'swapped a movement', hand: 'Pick another movement yourself' },
-  shorter: { name: 'Make the rest shorter', icon: 'timer', what: 'Keeps what matters most', did: 'made it shorter', hand: 'Leave movements out yourself' },
+  shorter: { name: 'Make today shorter', icon: 'timer', what: 'Keeps what matters most', did: 'made it shorter', hand: 'Leave movements out yourself' },
   lighter: { name: 'Go lighter today', icon: 'minus', what: 'Lowers every weight to suit', did: 'went lighter', hand: 'Lower the weight yourself, below' },
 };
 type Use = { day: string; id: HelperId; borrowed?: boolean };
@@ -30,11 +30,11 @@ function Screen({ life, send, opens }: VersionProps) {
   const member = hasMembership(life), skin = useSkin(), room = useRoom();
   const [uses, setUses] = useKept<Use[]>('helper-uses', opens === 'limit' ? [...SEED, { day: '2026-12-22', id: 'lighter' }] : SEED), [session, setSession] = useKept<Session>(`session-${life.day}`, SESSION);
   const [where, go] = useState<'workout' | 'month' | 'done'>(opens === 'home' || opens === 'limit' || opens === 'trial' || opens === 'back' || opens === 'left' ? 'workout' : 'month'), [open, setOpen] = useState(opens === 'limit' || opens === 'trial');
-  const [did, setDid] = useState<{ text: string; back: Session; uses: Use[] } | null>(null), [hand, setHand] = useState<HelperId | null>(null), [picking, setPicking] = useState<HelperId | null>(null);
+  const [did, setDid] = useState<{ text: string; back: Session; uses: Use[] } | null>(null), [hand, setHand] = useState<HelperId | null>(opens === 'limit' ? 'swap' : null), [picking, setPicking] = useState<HelperId | null>(null);
   const count = leftIn(uses, life.day), month = monthOf(life.day), next = monthOf(plusMonths(life.day, 1));
   const id = session.moves[Math.min(session.at, session.moves.length - 1)], m = MOVES[id], lb = session.lb[id] ?? m.lb, reps = session.reps[id] ?? m.reps, logged = session.logged[id] ?? 0, over = session.moves.every((x) => (session.logged[x] ?? 0) >= MOVES[x].sets);
   useScreen(where === 'month' ? 'Your month' : over ? 'Workout done' : 'Workout');
-  if (where === 'month') return <Month life={life} send={send} uses={uses} onBack={() => go('workout')} />;
+  if (where === 'month') return <Month life={life} send={send} uses={uses} onBack={() => go('workout')} opens={opens} />;
 
   const help = (h: HelperId, borrowed = false) => {
     const after: Session = h === 'swap' ? { ...session, moves: session.moves.map((x) => (x === id ? (id === 'reverse-lunge' ? 'push-up' : 'reverse-lunge') : x)) }
@@ -91,7 +91,7 @@ function Screen({ life, send, opens }: VersionProps) {
           )}
           {did ? <Changed key={did.text} text={did.text} id="v4-undo" onUndo={() => { setSession(did.back); setUses(did.uses); setDid(null); }} /> : null}
           <View style={s.sets}>{Array.from({ length: m.sets }, (_, i) => <View key={i} style={[s.set, { backgroundColor: i < logged ? skin.tint : skin.quiet }]}><T k="strong">{i < logged ? 'Done' : `Set ${i + 1}`}</T><T k="note" tone="soft">{m.lb ? `${lb} lb × ${reps}` : `${reps} reps`}</T></View>)}</View>
-          <View style={s.under}><Btn id="v4-open" kind="bare" icon="pencil" label="Change this workout" onPress={() => { setOpen(true); setPicking(null); }} /><Btn id="v4-month" kind="bare" label={month} onPress={() => go('month')} /></View>
+          <View style={s.under}><Btn id="v4-open" kind="bare" icon="pencil" label="Change this workout" onPress={() => { setOpen(true); setPicking(null); }} /><Btn id="v4-month" kind="bare" label="Your month" onPress={() => go('month')} /></View>
           {life.notice === 'back' ? <T>Welcome back. Your last weights are filled in, and you have this month’s three helpers.</T> : null}
           <Credit />
         </>
@@ -128,14 +128,15 @@ function ByHand({ kind, session, done, close }: { kind: HelperId; session: Sessi
 
 const SPELL = ['none', 'one', 'two', 'three'];
 /** The month as a statement: what was used, on which day, and what membership is. */
-function Month({ life, send, uses, onBack }: { life: Life; send: VersionProps['send']; uses: readonly Use[]; onBack: () => void }) {
-  const member = hasMembership(life), skin = useSkin(), month = monthOf(life.day), count = leftIn(uses, life.day), mine = uses.filter((x) => x.day.slice(0, 7) === life.day.slice(0, 7)), yearly = life.every === 'year', [leaving, setLeaving] = useState(false);
+function Month({ life, send, uses, onBack, opens }: { life: Life; send: VersionProps['send']; uses: readonly Use[]; onBack: () => void; opens: VersionProps['opens'] }) {
+  const member = hasMembership(life), skin = useSkin(), month = monthOf(life.day), count = leftIn(uses, life.day), mine = uses.filter((x) => x.day.slice(0, 7) === life.day.slice(0, 7)), yearly = life.every === 'year', [leaving, setLeaving] = useState(opens === 'leaving'), [goesOn, setGoesOn] = useState(false), deciding = life.stage === 'trial' && life.notice === 'reminder' && !leaving;
   const head = life.stage === 'trial' ? `Not counted until ${date(life.firstCharge!)}` : life.stage === 'problem' ? 'The payment didn’t go through' : life.stage === 'ending' ? `Not counted until ${date(life.until!)}` : member ? 'Not counted' : count.left === EACH ? 'Three helpers left' : count.left ? `${SPELL[count.left][0].toUpperCase()}${SPELL[count.left].slice(1)} left in ${month}` : `${month}’s are used`;
   const lead = life.stage === 'trial' ? `Then ${price(life)}, unless you stop first. If you stop, you’re back to three a month.` : life.stage === 'problem' ? `${money(life.cents[life.every])} is waiting. Helpers stay uncounted until ${longDate(life.until!)}.` : life.stage === 'ending' ? 'After that, three a month again. No more payments.' : member ? `${price(life)}. The next payment is ${longDate(life.next!)}.` : 'Everyone gets three each month. Changing a workout yourself is never counted.';
   return (
     <Page id="v4-statement" top={<Back label="Workout" onPress={onBack} id="v4-back" />}>
       <View style={k.tight}><T tone="soft">{`Your ${month}`}</T><T k="title" header>{head}</T><T k="lead" tone={life.stage === 'problem' ? 'care' : 'ink'}>{lead}</T></View>
       {life.stage === 'problem' ? <Btn id="v4-card" label="Fix the card" onPress={() => send({ do: 'ask', ask: 'card' })} /> : null}
+      {deciding ? (goesOn ? <Changed text={`Good. ${money(life.cents[life.every])} on ${date(life.firstCharge!)}, and nothing to do until then.`} id="v4-undo" onUndo={() => setGoesOn(false)} /> : <View style={s.gap}><Btn id="v4-on" label="Let it go on" onPress={() => setGoesOn(true)} /><Btn id="v4-three" kind="soft" label="Back to three a month" onPress={() => setLeaving(true)} /></View>) : null}
       {mine.length ? <View style={s.gap}><T k="head" header>Used</T>{mine.map((x) => <View key={x.day + x.id} style={k.side}><Icon name={HELPERS[x.id].icon} size={u[22]} color={skin.soft} /><T style={k.fill}>{`${date(x.day)}, ${HELPERS[x.id].did}${x.borrowed ? ', borrowed' : ''}`}</T></View>)}</View>
         : <T>{member ? 'While you’re a member, Form doesn’t keep count.' : 'Nothing used yet this month.'}</T>}
       {!member ? (

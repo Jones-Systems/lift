@@ -25,7 +25,7 @@ const COUNT = ['Nothing', 'One thing', 'Two things', 'Three things', 'Four thing
 
 function Screen({ life, send, opens }: VersionProps) {
   const member = hasMembership(life), [list, setList] = useKept<HelpId[]>('list', life.stage === 'free' || life.stage === 'trial' ? ['weights'] : ['weights', 'warm', 'short']);
-  const [where, go] = useState<'today' | 'list'>(opens === 'home' || opens === 'limit' || opens === 'left' || opens === 'back' ? 'today' : 'list');
+  const [where, go] = useState<'today' | 'list'>(opens === 'home' || opens === 'limit' || opens === 'trial' || opens === 'left' || opens === 'back' ? 'today' : 'list');
   // Without membership the first line stays. The rest of the list is kept as it was written.
   const working = life.stage === 'trial' ? ALL : member ? list : list.slice(0, 1);
   if (where === 'list') return <List life={life} send={send} list={list} setList={setList} onBack={() => go('today')} />;
@@ -67,24 +67,24 @@ function Today({ life, send, list, setList, working, asking, onList }: { life: L
 
 /** The list is the membership page. Tapping writes a line or takes it off; the price at the foot follows. */
 function List({ life, send, list, setList, onBack }: { life: Life; send: VersionProps['send']; list: HelpId[]; setList: (l: HelpId[]) => void; onBack: () => void }) {
-  const skin = useSkin(), member = hasMembership(life), trial = life.stage === 'trial', [did, setDid] = useState<{ text: string; back: HelpId[] } | null>(null), cost = priceFor(list.length), off = ALL.filter((h) => !list.includes(h));
+  const skin = useSkin(), member = hasMembership(life), trial = life.stage === 'trial', [did, setDid] = useState<{ text: string; back: HelpId[] } | null>(null), cost = priceFor(list.length), off = ALL.filter((h) => !list.includes(h)).sort((a, b) => (trial ? HELPS[b].used - HELPS[a].used : 0));
   const paid = life.stage === 'member' || life.stage === 'problem' ? life.cents.month : 0, change = member && !trial && life.stage !== 'ending' && cost !== paid;
   useScreen('Your list');
   const put = (h: HelpId) => { setDid({ text: `On your list.`, back: list }); setList([...list, h]); };
   const take = (h: HelpId) => { if (list.length === 1) { setDid({ text: 'One thing always stays, free. Add another first to change it.', back: list }); return; } setDid({ text: `Off your list: ${HELPS[h].name.toLowerCase()}.`, back: list }); setList(list.filter((x) => x !== h)); };
-  const pay = () => { send({ do: 'cents', month: cost }); send({ do: 'ask', ask: life.since ? 'buy' : 'start' }); };
+  const pay = () => { send({ do: 'cents', month: cost }); if (life.since) send({ do: 'ask', ask: 'buy' }); else { send({ do: 'try' }); setDid(null); onBack(); } };
   const head = trial ? 'What was worth keeping?' : 'What helps you';
-  const lead = trial ? `Everything is on until ${longDate(life.firstCharge!)}. From then, only your list. ${cost ? `The first payment would be ${money(cost)}.` : 'One thing costs nothing.'}` : life.stage === 'problem' ? `${money(life.cents.month)} didn’t go through. Your whole list works until ${longDate(life.until!)}. After that the first line stays, free.` : life.stage === 'ending' ? `Your whole list works until ${longDate(life.until!)}. After that the first line stays, free.` : member ? `${say(list.length)[0].toUpperCase()}${say(list.length).slice(1)}. ${life.next ? `Next payment ${longDate(life.next)}.` : ''}` : 'The first is free for good. Change it whenever you like.';
+  const lead = trial ? `Everything is on until ${longDate(life.firstCharge!)}. From then, only your list. ${life.agreed ? `${money(life.cents.month)} is agreed for that day.` : 'Nothing is charged unless you agree to it here.'}` : life.stage === 'problem' ? `${money(life.cents.month)} didn’t go through. Your whole list works until ${longDate(life.until!)}. After that the first line stays, free.` : life.stage === 'ending' ? `Your whole list works until ${longDate(life.until!)}. After that the first line stays, free.` : member ? `${say(list.length)[0].toUpperCase()}${say(list.length).slice(1)}. ${life.next ? `Next payment ${longDate(life.next)}.` : ''}` : 'The first is free for good. Change it whenever you like.';
   return (
     <Page id="v6-list" gap={u[22]} top={<Back label="Today" onPress={onBack} id="v6-back" />} foot={(
       <View style={s.footer}>
         {did ? <Changed key={did.text} text={did.text} id="v6-undo" onUndo={() => { setList(did.back); setDid(null); }} /> : life.said ? <Changed text={life.said} /> : null}
         <View style={k.side}><T k="strong" style={k.fill}>{COUNT[list.length]}</T><T k="head">{cost ? `${money(cost)} a month` : 'Free'}</T></View>
         {life.stage === 'problem' ? <Btn id="v6-card" label="Fix the card" onPress={() => send({ do: 'ask', ask: 'card' })} />
-          : trial ? <Btn id="v6-confirm" label={cost ? `Keep these from ${date(life.firstCharge!)}` : 'Keep just this one, free'} onPress={() => { if (cost) { send({ do: 'cents', month: cost }); setDid({ text: `Kept. ${money(cost)} on ${date(life.firstCharge!)}, not before.`, back: list }); } else send({ do: 'ask', ask: 'stop' }); }} />
+          : trial ? <Btn id="v6-confirm" label={cost ? `Keep these from ${date(life.firstCharge!)}` : 'Keep just this one, free'} onPress={() => { if (cost) { setDid(null); send({ do: 'cents', month: cost }); send({ do: 'ask', ask: 'agree' }); } else { setDid(null); onBack(); } }} />
             : !member && cost ? <Btn id="v6-pay" label={life.since ? `Have these for ${money(cost)} a month` : 'Try everything free for two weeks'} onPress={pay} />
               : change ? <Btn id="v6-change" label={cost ? `Change to ${money(cost)} from ${date(life.next ?? life.until!)}` : `Go back to one thing, free, on ${date(life.next ?? life.until!)}`} onPress={() => { if (cost) { send({ do: 'cents', month: cost }); setDid({ text: `From ${date(life.next ?? life.until!)}, ${money(cost)} a month.`, back: list }); } else send({ do: 'ask', ask: 'stop' }); }} /> : null}
-        {!member && cost && !life.since ? <T k="note" tone="soft">{`Then ${money(cost)} a month from ${date(plus(life.day, TRIAL_DAYS))}. Form reminds you three days before.`}</T> : null}
+        {!member && cost && !life.since ? <T k="note" tone="soft">{`No card. On ${date(plus(life.day, TRIAL_DAYS))} you agree to ${money(cost)} a month, or go back to one thing, free.`}</T> : null}
       </View>
     )}>
       <View style={k.tight}><T k="title" header>{head}</T><T tone={life.stage === 'problem' ? 'care' : 'soft'}>{lead}</T></View>
@@ -105,7 +105,7 @@ function List({ life, send, list, setList, onBack }: { life: Life; send: Version
         {list.length > 1 ? <Btn id="v6-first" kind="bare" icon="chevron-up" label={`Make “${HELPS[list[1]].name.toLowerCase()}” the first`} onPress={() => { setDid({ text: 'Moved to the first line, the free one.', back: list }); setList([list[1], list[0], ...list.slice(2)]); }} /> : null}
         {life.stage === 'ending' ? <Btn id="v6-keep" kind="bare" icon="undo-2" label="Keep the whole list after all" onPress={() => send({ do: 'ask', ask: 'keep' })} /> : null}
         <Btn id="v6-restore" kind="bare" icon="refresh-cw" label="Restore a purchase" onPress={() => send({ do: 'ask', ask: 'restore' })} />
-        {member && life.stage !== 'ending' ? <Btn id="v6-stop" kind="bare" icon="external-link" label="Stop paying, with Apple" onPress={() => send({ do: 'ask', ask: 'stop' })} /> : null}
+        {member && life.stage !== 'ending' && (!trial || life.agreed) ? <Btn id="v6-stop" kind="bare" icon="external-link" label="Stop paying, with Apple" onPress={() => send({ do: 'ask', ask: 'stop' })} /> : null}
       </View>
       <T k="note" tone="soft">Your plan, logging, history, how to do each movement and when to stop aren’t on this list because they are always there. If something hurts, the app tells you what to do, free.</T><Placeholder />
     </Page>
@@ -122,9 +122,9 @@ const notice = (l: Life): Said | null => {
     case 'reminder': return { title: `Everything is on until ${date(l.firstCharge!)}`, body: 'Look at what you used and choose what stays. One thing is always free.' };
     case 'paid': return { title: 'Your list is paid', body: `${money(l.cents.month)} today. The next payment is ${longDate(l.next!)}.` };
     case 'problem': return { title: 'The payment didn’t go through', body: `Your whole list works until ${date(l.until!)}.` };
-    case 'ended': return { title: 'The first line of your list stays', body: 'It is free. The rest is still written down.' };
+    case 'ended': return { title: 'The first line of your list stays', body: 'It is free. Nothing was charged today, and the rest is still written down.' };
     case 'back': return { title: 'Your list is as you wrote it', body: 'The first line is on, free.' };
     default: return null;
   }
 };
-export const version = { title: '6. Refined: your own list', skin: 'refined' as const, deal: { cents: { month: 599, year: 5999 } }, notice, Screen };
+export const version = { title: '6. Refined: your own list', skin: 'refined' as const, deal: { ownTrial: true, cents: { month: 599, year: 5999 } }, notice, Screen };

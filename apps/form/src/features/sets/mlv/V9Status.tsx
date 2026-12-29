@@ -43,7 +43,7 @@ function Now({ life, send, onBoard, asking }: { life: Life; send: VersionProps['
     <Page id="v9-now" gap={u[18]} foot={<DayEnd send={send} />}>
       <View style={k.side}>
         <View style={k.fill}><T tone="soft">{longDate(life.day)}</T><T k="title" header>Legs and back</T></View>
-        <Tap id="v9-board" label={`Status: ${sum.word}. ${sum.more}`} onPress={onBoard} style={[s.status, { backgroundColor: life.stage === 'problem' ? skin.careTint : skin.quiet }]}><Dot tone={sum.tone} /><T k="strong">Status</T></Tap>
+        <Tap id="v9-board" label={`Status: ${sum.word}. ${sum.more}`} onPress={onBoard} style={[s.status, { backgroundColor: life.stage === 'problem' ? skin.careTint : skin.quiet }]}><Icon name={life.stage === 'problem' ? 'triangle-alert' : 'circle-check'} size={u[22]} color={skin[sum.tone]} /><T k="strong">Status</T></Tap>
       </View>
       <View style={s.tabs} accessibilityRole="tablist">{TODAY.map((id) => <Tap key={id} id={`v9-tab-${id}`} role="tab" on={at === id} label={MOVES[id].name} onPress={() => { setAt(id); setOpen(false); }} style={[s.tab, { backgroundColor: at === id ? skin.tint : skin.quiet }]}><T k="strong" style={k.center}>{MOVES[id].name}</T><T k="note" tone="soft" style={k.center}>{`${MOVES[id].sets} × ${MOVES[id].reps}`}</T></Tap>)}</View>
       <View style={[s.main, { backgroundColor: skin.sheet, borderRadius: skin.radius, borderColor: skin.line }]}>
@@ -59,7 +59,7 @@ function Now({ life, send, onBoard, asking }: { life: Life; send: VersionProps['
         {mine[at] !== undefined ? <Changed text={`${mine[at]} lb for ${m.name.toLowerCase()}.`} id="v9-undo" onUndo={() => { const next = { ...mine }; delete next[at]; setMine(next); }} /> : null}
         {!member && mine[at] !== undefined ? <Btn id="v9-run" kind="bare" label="Have this calculated instead" onPress={onBoard} /> : null}
       </View>
-      {life.notice === 'back' ? <T>Welcome back. Records kept running. Your last weights are filled in, a step lighter.</T> : null}
+      {life.notice === 'back' ? <T>Welcome back. Records kept running, and your last three sessions are here.</T> : null}
     </Page>
   );
 }
@@ -75,7 +75,7 @@ function entries(l: Life): Entry[] {
 }
 
 function Board({ life, send, people, onBack, onPeople, opens }: { life: Life; send: VersionProps['send']; people: readonly Person[]; onBack: () => void; onPeople: () => void; opens: VersionProps['opens'] }) {
-  const skin = useSkin(), member = hasMembership(life), sum = summary(life), [open, setOpen] = useState<string | null>(null), [leaving, setLeaving] = useState(opens === 'leaving'), yearly = life.every === 'year', log = entries(life), until = life.firstCharge ?? life.until;
+  const skin = useSkin(), member = hasMembership(life), sum = summary(life), [open, setOpen] = useState<string | null>(null), [leaving, setLeaving] = useState(opens === 'leaving'), [kept, setKept] = useState(false), yearly = life.every === 'year', log = entries(life), until = life.firstCharge ?? life.until;
   useScreen('Status');
   const Line = ({ id, name, state, tone, children }: { id: string; name: string; state: string; tone: 'action' | 'soft' | 'care'; children: string }) => (
     <View><Tap id={`v9-line-${id}`} label={`${name}: ${state}`} hint="Shows more" onPress={() => setOpen(open === id ? null : id)} style={s.line}><Dot tone={tone} /><T k="strong" style={k.fill}>{name}</T><T k="note" tone="soft">{state}</T></Tap>{open === id ? <Arrive style={s.more}><T>{children}</T></Arrive> : null}</View>
@@ -86,6 +86,7 @@ function Board({ life, send, people, onBack, onPeople, opens }: { life: Life; se
         <T k="title" header>{sum.word}</T><T>{`${sum.more}.`}</T>
         {life.stage === 'problem' ? <><T>{`${date(life.payments.at(-1)!.day)}: ${money(life.payments.at(-1)!.cents)} didn’t go through, often an expired card. Apple tries again by itself.`}</T><Btn id="v9-card" label="Fix the card" onPress={() => send({ do: 'ask', ask: 'card' })} /></> : null}
       </View>
+      {life.stage === 'trial' && life.notice === 'reminder' && !leaving ? (kept ? <Changed text="Everything keeps running. Nothing to do." id="v9-undo" onUndo={() => setKept(false)} /> : <View style={s.gap}><T k="lead">{`On ${longDate(life.firstCharge!)} Apple charges ${price(life)}, or calculations go to by hand.`}</T><View style={s.pair}><Btn id="v9-on" label="Keep running" style={k.fill} onPress={() => setKept(true)} /><Btn id="v9-hand" kind="soft" label="By hand" style={k.fill} onPress={() => setLeaving(true)} /></View></View>) : null}
       {life.said ? <Changed text={life.said} /> : null}
       {leaving && member && life.stage !== 'ending' ? (
         <Arrive style={s.gap}><T k="head" header>{`After ${date(life.next ?? life.until!)}`}</T><T>Stays on: logging, your plan, all history, how to do each movement and when to stop.</T><T>Goes to by hand: next weight, weekly balance, rest length, small muscles.</T>{people.length ? <T>{`${people.length} ${people.length === 1 ? 'person' : 'people'} you share with keep their own records too.`}</T> : null}<Btn id="v9-stop" kind="soft" label="Stop, with Apple" onPress={() => { setLeaving(false); send({ do: 'ask', ask: 'stop' }); }} /><Btn id="v9-stay" kind="bare" label="Leave everything running" onPress={() => setLeaving(false)} /></Arrive>
@@ -143,7 +144,7 @@ function People({ life, send, people, setPeople, onBack }: { life: Life; send: V
 
 const s = StyleSheet.create({
   status: { flexDirection: 'row', alignItems: 'center', gap: u[8], borderRadius: u[22], paddingHorizontal: u[14] }, tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: u[8] }, tab: { flexBasis: '46%', flexGrow: 1, borderRadius: u[16], paddingHorizontal: u[8], paddingVertical: u[8], minHeight: u[60] },
-  main: { borderWidth: u[1], padding: u[20], gap: u[12] }, gap: { gap: u[10] }, picks: { flexDirection: 'row', gap: u[8] }, pick: { flex: 1, borderRadius: u[16], paddingVertical: u[8] },
+  main: { borderWidth: u[1], padding: u[20], gap: u[12] }, gap: { gap: u[10] }, pair: { flexDirection: 'row', gap: u[10] }, picks: { flexDirection: 'row', gap: u[8] }, pick: { flex: 1, borderRadius: u[16], paddingVertical: u[8] },
   sum: { padding: u[20], gap: u[8] }, line: { flexDirection: 'row', alignItems: 'center', gap: u[12], minHeight: u[52], justifyContent: 'flex-start' }, more: { paddingLeft: u[36], paddingBottom: u[10] }, headRow: { flexDirection: 'row', alignItems: 'flex-end', gap: u[8], flexWrap: 'wrap' }, beside: { paddingBottom: u[8] },
   x: { width: u[44], alignItems: 'center' }, chip: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] },
 });
