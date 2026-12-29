@@ -1,10 +1,10 @@
 // 6. Thumb rail. The colour is one tall band down the side of the hand that holds the phone, and the whole band is the button.
-// Everything else stays white and still, with all the numbers in view at once. Added idea: choose the hand; the rail moves to it.
+// Everything else stays white and still, with all the numbers in view at once and the sets side by side. Added idea: choose the hand; the rail moves to it.
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { MOVES, SESSION, clock, estimate, minutes, moveAt, platesText, setAt, thousands, volume } from './model';
-import { against, did, goOn, nextLabel, planned, spokenClock, timer } from './parts';
+import { Undo, against, did, goOn, nextLabel, planned, spokenClock, timer } from './parts';
 import { accent, onAccent, pale, steel, type Tone } from './tokens';
 import { B, Daylight, Num, Person, Plates, Press, Round, Stepper, T, WORD, Wash, boxStyle, toneOf, type Session } from './ui';
 
@@ -33,15 +33,13 @@ export function ThumbRail({ x }: { x: Session }) {
                   <B row wrap g={16}>
                     <Fact tone={page} name="Last time" value={(m.last[set.n - 1] ?? m.last[0]).join(' × ')} /><Fact tone={page} name="Best est." value={`${best} lb`} />
                   </B>
-                  <B g={2}>{Array.from({ length: set.of }, (_, i) => {
-                    const l = done[i], fresh = i === done.length - 1 && s.phase === 'rest' && !!s.back;
-                    return (
-                      <B key={i} row ai="center" jc="space-between" min={fresh ? 48 : 30}><T s={17} f={l ? 'strong' : 'text'} c={l ? page.ink : page.soft}>{`Set ${i + 1}  ${l ? `${l.reps} × ${l.weight}` : i === set.n - 1 ? 'now' : 'to do'}`}</T>
-                        {fresh ? <Press onPress={() => x.act({ type: 'undo' })} id="undo" label={`Undo. ${s.undo ?? ''}`} style={boxStyle({ min: 48, px: 14, r: 24, bg: page.panel, jc: 'center' })}><T s={17} f="strong" c={page.ink}>Undo</T></Press> : null}</B>
-                    );
+                  <B row={!big} g={6}>{Array.from({ length: set.of }, (_, i) => {
+                    const l = done[i], now = i === set.n - 1;
+                    return <B key={i} f={big ? undefined : 1} min={58} r={20} bg={l ? (x.daylight ? pale.work.mat : steel.work.panel) : page.panel} ai="center" jc="center" py={6}><T s={18} f="strong" c={l || now ? page.ink : page.soft} lines={1}>{l ? String(l.reps) : `Set ${i + 1}`}</T><T s={16} c={l || now ? page.ink : page.soft} line={1.15} lines={1}>{l ? `${l.weight} lb` : now ? 'now' : 'later'}</T></B>;
                   })}</B>
+                  {s.phase === 'rest' ? <Undo x={x} tone={page} short /> : null}
                   {short ? null : <T s={18} f="strong" c={page.ink}>{s.phase === 'rest' ? `Then ${later ? MOVES[later.move].name.toLowerCase() : 'you are done'}` : m.cue}</T>}
-                  {short || big || s.phase === 'rest' ? null : <Person x={x} tone={page} mode={s.phase === 'ready' ? 'show' : 'hold'} left={4} right={4} top={2} bottom={6} style={boxStyle({ f: 1, min: 170 })} />}
+                  {short || big ? null : <Person x={x} tone={page} quiet={s.phase === 'rest'} mode={s.phase === 'ready' ? 'show' : s.phase === 'rest' ? 'stand' : 'hold'} left={4} right={4} top={2} bottom={6} style={boxStyle({ f: 1, min: 170 })} />}
                 </>
               )}
             </ScrollView>
