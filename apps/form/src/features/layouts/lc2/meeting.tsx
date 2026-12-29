@@ -20,5 +20,5 @@ export function HelloForm({ who, onSend }: { who: PersonId; onSend: (text: strin
   const p = person(who), [text, setText] = useState('');
   return <Box gap={14}><Ready id="opener" lines={p.openers} value={text} onPick={setText} />
     <Field id="hello-text" value={text} onChange={setText} hint="Or write it in your own words" high={96} />
-    <W k="small" soft>{p.name} sees your first name and this message. Nothing else.</W><Button id="send-hello" text={`Send to ${p.name}`} off={!text.trim()} onPress={() => onSend(text.trim())} /></Box>;
+    <W k="small" soft>{p.name} sees your first name, your age and this message. Nothing else.</W><Button id="send-hello" text={`Send to ${p.name}`} off={!text.trim()} onPress={() => onSend(text.trim())} /></Box>;
 }

@@ -1,42 +1,25 @@
-// 4. One conversation. There is one thread and nothing else: questions, answers and plans arrive in it, and you act on them in place.
-import { useEffect, useRef, useState } from 'react';
-import { ScrollView } from 'react-native';
-import { dayOf, group, person, questions, type PersonId } from './data';
-import { useJoin } from './company';
-import { CareSheet, LeftNote, PrivacySheet, Ready } from './shared';
-import { sampleAnswer, toggle, useAsk } from './state';
-import { Box, Button, Changed, Enter, Field, Letter, Plain, Round, Tabs, Tap, useFrame, useRoom, useScreen, useStoreNow, W } from './ui';
-import type { ReactNode } from 'react';
-import { size } from './tokens';
-
-function Said({ who, when, children, onCare }: { who: PersonId; when: string; children: ReactNode; onCare?: () => void }) {
-  return <Box row gap={12}><Letter who={who} s={40} /><Box f={1} gap={3}><Tap id={`about-${who}`} label={`${person(who).name}, ${when}. Report or stop seeing ${person(who).name}`} onPress={() => onCare?.()} row center gap={8} min={40}><W k="smallStrong">{person(who).name}</W><W k="small" soft>{when}</W></Tap>{children}</Box></Box>;
-}
-function Mine({ children }: { children: ReactNode }) { const { look } = useFrame(); return <Box ml={52} px={18} py={13} r={22} bg={look.tone} style={{ alignSelf: 'flex-end', borderBottomRightRadius: 6 }}><W>{children}</W></Box>; }
+// 4. Two of you, side by side. One person, one week: time runs down the middle, with your friend on the left and you on the right.
+// A standing pair: the same two people for four weeks, so that nobody has to start over every time.
+import { useState, type ReactNode } from 'react';
+import { DayMark, useJoin } from './company';
+import { dayOf, pairDays, pairWords, person } from './data';
+import { CareSheet } from './shared';
+import { useAsk } from './state';
+import { Box, Button, Changed, Enter, Field, Letter, Plain, Round, Screen, Tap, useFrame, useRoom, useStoreNow, W } from './ui';
 
 export function V4({ state }: { state: string }) {
-  const { look, calm } = useFrame(), s = useStoreNow(), ask = useAsk(s, 'asked'), join = useJoin(), { short } = useRoom(), [mode, setMode] = useState<'' | 'ask' | 'reply'>(state === 'ask' ? 'ask' : ''), [text, setText] = useState(''), [sheet, setSheet] = useState<PersonId | 'privacy' | 'group' | ''>(state === 'privacy' ? 'privacy' : state === 'report' ? 'walter' : ''), thread = useRef<ScrollView>(null);
-  useScreen(`thread-${mode}`);
-  const sat = dayOf('sat'), coming = s.together.includes('sat'), down = () => thread.current?.scrollToEnd({ animated: !calm });
-  useEffect(() => { const x = setTimeout(down, 60); return () => clearTimeout(x); }, [s.asked, s.answered, s.replied, mode]); // eslint-disable-line react-hooks/exhaustive-deps
-  const send = () => { const t = text.trim(); if (!t) return; if (mode === 'reply') s.set({ replied: t }, { where: 'replied', text: 'Walter can read your answer.' }); else ask(t); setText(''); setMode(''); };
-  return <Box f={1} pt={short ? size.topShort : size.topTall}>
-    <Box row center between px={24} gap={8}><Box f={1}><W k="heading">{group.name}</W><W k="small" soft>Ruth, Walter, Ines and you</W></Box><Round id="open-privacy" name="eye" label="What others see of you" onPress={() => setSheet('privacy')} /><Round id="group-care" name="ellipsis" label="Report something or leave the group" onPress={() => setSheet('group')} /></Box>
-    <ScrollView ref={thread} testID="thread" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 24, gap: 22 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-      {s.left ? <LeftNote /> : <>
-        {s.quiet.includes('ruth') ? null : <Said who="ruth" when="Monday" onCare={() => setSheet('ruth')}><W>Shall we walk on {sat.name}? {sat.line}</W>
-          <Box pt={6}>{coming ? <W k="strong" c={look.accent}>You are coming, at {sat.at}.</W> : <Box row><Button id="join-walk" slim quiet text="I will come along" onPress={() => join(sat)} /></Box>}<Changed where="day-sat" /></Box></Said>}
-        {s.quiet.includes('walter') ? null : <Said who="walter" when="This morning" onCare={() => setSheet('walter')}><W k="lead">{questions.open.text}</W></Said>}
-        {s.replied ? <Enter id="replied"><Box gap={4}><Mine>{s.replied}</Mine><Box end row><Changed where="replied" /></Box></Box></Enter> : null}
-        {s.asked ? <Enter id="asked"><Box gap={4}><Mine>{s.asked}</Mine>{s.answered ? null : <Box end row><Changed where="asked" /></Box>}</Box></Enter> : null}
-        {s.asked && s.answered ? <Enter id="answer"><Said who={sampleAnswer.from} when="Just now" onCare={() => setSheet(sampleAnswer.from)}><W>{sampleAnswer.text}</W><Box row center>{s.thanked.includes('answer') ? <Changed where="thanked" /> : <Plain id="thank" text={`Thank ${person(sampleAnswer.from).name} privately`} onPress={() => s.set({ thanked: toggle(s.thanked, 'answer') }, { where: 'thanked', text: 'Only Ines sees your thanks.' })} />}</Box></Said></Enter> : null}
-        <Changed where="care" /></>}
-    </ScrollView>
-    {s.left ? null : <Box px={24} pt={14} pb={14} gap={12} bg={look.panel} style={{ borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: look.shadow }}>
-      {mode ? <Enter id={mode}><Box gap={10}><Box row center between><W k="strong" f={1}>{mode === 'ask' ? 'What would you like to ask?' : 'How would you answer Walter?'}</W><Plain id="close-mode" text="Close" onPress={() => { setMode(''); setText(''); }} /></Box><Ready id="ready" lines={mode === 'ask' ? questions.yours : questions.replies} value={text} onPick={setText} /></Box></Enter>
-        : <Box row wrap gap={10}><Button id="ask" slim quiet text="Ask the group" onPress={() => setMode('ask')} />{s.replied || s.quiet.includes('walter') ? null : <Button id="reply" slim quiet text="Answer Walter" onPress={() => setMode('reply')} />}</Box>}
-      <Box row center gap={10}><Field id="message" f={1} value={text} onChange={setText} hint={mode === 'reply' ? 'Your answer' : 'Write to the group'} onSend={send} /><Round id="send" name="send" solid={!!text.trim()} label="Send" onPress={send} /></Box></Box>}
-    <Tabs />
-    {sheet === 'privacy' ? <PrivacySheet onClose={() => setSheet('')} /> : sheet ? <CareSheet about={sheet === 'group' ? undefined : sheet} onClose={() => setSheet('')} /> : null}
-  </Box>;
+  const { look } = useFrame(), s = useStoreNow(), join = useJoin(), say = useAsk(s, 'said', 'Ruth can read it.'), { big, tight, short } = useRoom(), [text, setText] = useState(''), [care, setCare] = useState(state === 'report'), ruth = person('ruth'), wed = dayOf('wed'), sat = dayOf('sat'), at = s.together.includes('wed'), walk = s.together.includes('sat');
+  const send = () => { if (text.trim()) { say(text.trim()); setText(''); } }, gone = s.quiet.includes('ruth') || s.left;
+  const half = (left: ReactNode, right: ReactNode) => <Box row={!big} gap={big ? 10 : 34}><Box f={big ? undefined : 1}>{left}</Box><Box f={big ? undefined : 1}>{right}</Box></Box>;
+  if (gone) return <Screen step="alone" tabs><Box f={1} middle gap={16}><W k="display">You are no longer a pair.</W><W k="lead">Nobody was told why. When you would like company again, we can introduce someone else.</W><Changed where="care" /><Changed where="left" /></Box></Screen>;
+  return <><Screen step="pair" tabs toEnd={!!s.asked && short} head={<Box row center gap={10} pb={tight ? 4 : 12}><Box f={1}><W k="title">You and Ruth</W><W k="small" soft>A standing pair, until 30 October</W></Box><Round id="pair-care" name="ellipsis" label="Report something or end the pair" onPress={() => setCare(true)} /></Box>}
+    foot={<Box row center gap={10}><Field id="message" f={1} value={text} onChange={setText} hint="Write to Ruth" onSend={send} /><Round id="send" name="send" solid={!!text.trim()} label="Send" onPress={send} /></Box>}>
+    <Box f={1} pt={6}>{big ? null : <Box at={{ t: 0, b: 0, l: 0, r: 0 }} center><Box w={1} f={1} bg={look.line} /></Box>}
+      {big ? null : half(<Box row center gap={10} mb={6}><Letter who="ruth" s={36} /><W k="strong">{ruth.name}</W></Box>, <Box row center gap={10} mb={6}><Letter who="you" on s={36} /><W k="strong">You</W></Box>)}
+      <Box f={1} between gap={tight ? 8 : 14}>{pairDays.map((d) => <Box key={d.id} gap={6}><DayMark name={d.name} now={d.id === 'wed'} />{half(<W>{big ? `Ruth: ${d.hers.toLowerCase()}` : d.hers}</W>, <W>{big ? `You: ${d.yours.toLowerCase()}` : d.yours}</W>)}
+        {d.id === 'wed' ? <Box gap={10} pt={6}>{at ? s.change?.where === 'day-wed' ? <Box bg={look.page}><Changed where="day-wed" mid /></Box> : <Box bg={look.page} center><Plain id="step-back" text="You begin together. Step back" onPress={() => join(wed)} /></Box> : <Button id="join" text="Begin together at nine" onPress={() => join(wed)} />}
+          {half(<Box p={14} r={20} bg={look.pale}><W>{pairWords.from}</W></Box>, s.asked ? <Enter id={s.asked}><Box p={14} r={20} bg={look.tone} mt={big ? 0 : 24}><W>{s.asked}</W></Box></Enter> : <Box gap={8}>{pairWords.replies.map((t, i) => <Tap key={t} id={`reply-${i}`} label={`Answer: ${t}`} onPress={() => say(t)} px={14} py={8} r={20} bg={look.panel} edge={look.accent}><W c={look.accent}>{t}</W></Tap>)}</Box>)}
+          {s.asked && !s.answered ? <Box bg={look.page}><Changed where="said" mid /></Box> : null}{s.answered ? half(<Enter id="later"><Box p={14} r={20} bg={look.pale}><W>{pairWords.later}</W></Box></Enter>, null) : null}</Box> : null}</Box>)}
+        <Box gap={6}><DayMark name="Saturday" /><Box bg={look.page} center py={2}><W mid>{walk ? 'You are both walking, at ten.' : 'A walk by the river, at ten. Ruth is going.'}</W>{walk && s.change?.where === 'day-sat' ? <Changed where="day-sat" mid /> : <Plain id="walk" text={walk ? 'I cannot come after all' : 'I will come along'} onPress={() => join(sat)} />}</Box></Box></Box></Box>
+  </Screen>{care ? <CareSheet about="ruth" onClose={() => setCare(false)} /> : null}</>;
 }

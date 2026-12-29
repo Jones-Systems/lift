@@ -27,9 +27,9 @@ function natural(canvas: HTMLCanvasElement): void {
   const send = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => send(shader, text.replaceAll(HEAD_SCALE.toFixed(3), '1.000'));
 }
 
-export function Figure({ move, plays, label, yaw, under = 0, onDone }: FigureProps) {
+export function Figure({ move, plays, label, yaw, under = 0, over = 0, onDone }: FigureProps) {
   const { look, calm } = useFrame(), box = useRef<View | null>(null), [failed, setFailed] = useState(false), live = useRef<{ play: () => void; load: (id: string) => void; aim: () => void } | null>(null);
-  const now = useRef({ move, yaw, under, onDone, calm, sky: look.figure.sky, mat: look.figure.mat }); now.current = { move, yaw, under, onDone, calm, sky: look.figure.sky, mat: look.figure.mat };
+  const now = useRef({ move, yaw, under, over, onDone, calm, sky: look.figure.sky, mat: look.figure.mat }); now.current = { move, yaw, under, over, onDone, calm, sky: look.figure.sky, mat: look.figure.mat };
   useEffect(() => {
     let gone = false, stop = () => {};
     loadMesh().then((figure) => {
@@ -41,8 +41,8 @@ export function Figure({ move, plays, label, yaw, under = 0, onDone }: FigurePro
       let raf = 0, last = 0, moving = false;
       const paint = () => {
         const w = canvas.clientWidth, h = canvas.clientHeight, o = now.current; if (!player.frame.track || w < 2 || h < 2) return;
-        const room = Math.max(80, h - o.under), low = player.frame.track.id === 'push-up', base: Camera = { x: 0, y: 0, w, h: room, yaw: o.yaw ?? (low ? 0.95 : 1.05), pitch: 0.14, zoom: low ? 1.02 : 1 };
-        r.look = dress(); r.follow(player.frame); r.render(player.frame, [{ ...base, h, distance: r.fit(base) * h / room, rise: 0.5 - room / 2 / h }]);
+        const room = Math.max(80, h - o.under - o.over), low = player.frame.track.id === 'push-up', base: Camera = { x: 0, y: 0, w, h: room, yaw: o.yaw ?? (low ? 0.95 : 1.05), pitch: 0.14, zoom: low ? 1.02 : 1 };
+        r.look = dress(); r.follow(player.frame); r.render(player.frame, [{ ...base, h, distance: r.fit(base) * h / room, rise: 0.5 - (o.over + room / 2) / h }]);
       };
       const tick = (time: number) => {
         raf = 0; if (gone) return; const before = player.frame.t, gap = last ? time - last : 16; last = time; player.advance(time); void gap;
@@ -60,7 +60,7 @@ export function Figure({ move, plays, label, yaw, under = 0, onDone }: FigurePro
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } live.current?.load(move); }, [move]);
   useEffect(() => { if (plays > 0) live.current?.play(); }, [plays]);
-  useEffect(() => { live.current?.aim(); }, [yaw, under, look]);
+  useEffect(() => { live.current?.aim(); }, [yaw, under, over, look]);
   if (failed) return <Box f={1} center middle p={24}><W soft mid>{label}</W></Box>;
   return <View ref={box} accessible accessibilityRole="image" accessibilityLabel={label} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: look.figure.sky ?? size.clear }} />;
 }

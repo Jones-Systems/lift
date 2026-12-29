@@ -42,3 +42,6 @@ export const clothes = {
   main: ['#8fb3a4', '#5f9682', '#3a7a66'], help: ['#b9ccc2', '#a5bdb1', '#94afa2'], halo: ['#5f9682', '#a5bdb1'],
   shadeTint: '#a08f84', shadow: '#4b5a50', shade: 0.24, steel: '#d8dcd8', plate: '#6d7873', plateInner: '#a5b0a9', bench: '#6d7873',
 } as const;
+/** Lettering used outside the text scale, and the small amounts of space and line the parts share. */
+export const face = { serif: 'LC2Serif', serifMedium: 'LC2SerifMedium', serifItalic: 'LC2SerifItalic', label: 'AtkinsonNext600' } as const;
+export const space = { s0_65: 0.65, s1: 1, s4: 4, s5: 5, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s17: 17, s18: 18, s22: 22, s24: 24, s28: 28, s32: 32 } as const;

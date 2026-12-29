@@ -19,13 +19,13 @@ import { V9 } from './V9';
 import { V10 } from './V10';
 
 export type Version = { title: string; look: Look; Page: ComponentType<{ state: string }>; states: readonly string[]; from?: Record<string, Partial<Facts>> };
-const LUNGE = 'How do you warm up your knees before lunges?', HELLO = { ruth: 'Good morning, Ruth. My knees are careful too. Which movements do you enjoy most?' };
+const ASKED = 'Do you train in shoes or without them?', HELLO = { ruth: 'Good morning, Ruth. My knees are careful too. Which movements do you enjoy most?' };
 export const versions: readonly Version[] = [
   { title: '1. One introduction at a time', look: paper, Page: V1, states: ['start', 'write', 'sent', 'privacy', 'report'], from: { sent: { said: HELLO } } },
   { title: '2. The week, page by page', look: paper, Page: V2, states: ['start', 'together', 'saturday', 'report'], from: { together: { together: ['wed'] } } },
   { title: '3. Movement above, notes below', look: paper, Page: V3, states: ['start', 'kept', 'workout', 'report'], from: { kept: { kept: ['ruth-lunge'] }, workout: { kept: ['ruth-lunge'] } } },
-  { title: '4. One conversation', look: paper, Page: V4, states: ['start', 'ask', 'answered', 'privacy', 'report'], from: { answered: { asked: LUNGE, answered: true } } },
-  { title: '5. A map of what you share', look: paper, Page: V5, states: ['start', 'person', 'sent', 'privacy'], from: { sent: { said: HELLO } } },
+  { title: '4. Two of you, side by side', look: paper, Page: V4, states: ['start', 'together', 'answered', 'report'], from: { together: { together: ['wed'] }, answered: { asked: 'Five minutes, slowly.', answered: true } } },
+  { title: '5. Ask, and answers gather above', look: paper, Page: V5, states: ['start', 'found', 'answered', 'help', 'privacy'], from: { answered: { asked: ASKED, answered: true } } },
   { title: '6. Everything on one page', look: paper, Page: V6, states: ['start', 'question', 'away', 'privacy'], from: { away: { away: 'One week' } } },
   { title: '7. A sentence you finish', look: paper, Page: V7, states: ['start', 'word', 'found', 'sent'], from: { sent: { said: HELLO } } },
   { title: '8. Introduction, on quiet green', look: sage, Page: V8, states: ['start', 'write', 'sent', 'privacy'], from: { sent: { said: HELLO } } },

@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { group, person, reasons, sees, type PersonId } from './data';
 import { toggle } from './state';
 import { Box, Button, Changed, Choice, Glyph, Pick, Plain, Sheet, useFrame, useStoreNow, W } from './ui';
+import { space } from './tokens';
 
 export function PrivacyChoices() {
   const s = useStoreNow();
   return <Box gap={10}>
     <W k="strong">Who may see me</W><Box gap={0}>{sees.who.map((t, i) => <Pick key={t} id={`who-${i}`} text={t} on={s.who === i} onPress={() => s.set({ who: i }, { where: 'privacy', text: i === 2 ? 'Nobody sees you now.' : `${t} may see you.` })} />)}</Box>
     {s.who === 2 ? null : <><W k="strong">What they may see</W><Box gap={0}>{sees.what.map((t, i) => <Pick key={t} id={`what-${i}`} text={t} on={s.what === i} onPress={() => s.set({ what: i }, { where: 'privacy', text: 'Changed.' })} />)}</Box></>}
-    <W k="small" soft>Your weights, your health answers and your exact age are never shown.</W><Changed where="privacy" />
+    <W k="small" soft>Your weights and your health answers are never shown.</W><Changed where="privacy" />
   </Box>;
 }
 export function PrivacySheet({ onClose }: { onClose: () => void }) { return <Sheet id="privacy" title="What others see of you" onClose={onClose}><PrivacyChoices /><Button id="done" text="Done" onPress={onClose} /></Sheet>; }
@@ -28,7 +29,7 @@ export function CareSheet({ about, onClose, onLeft, where = 'care' }: { about?: 
   if (step === 'leave') return <Sheet id="leave" title={`Leave ${group.name}?`} onClose={onClose}>
     <W>Your messages go with you, and the others see only that you have left. You can come back within thirty days.</W>
     <Button id="leave-yes" text="Leave the group" onPress={() => { s.set({ left: true }, { where: 'left', text: 'You have left the group.' }); onClose(); onLeft?.(); }} /><Button id="leave-no" quiet text="Stay" onPress={onClose} /></Sheet>;
-  const line = (id: string, icon: Parameters<typeof Glyph>[0]['name'], text: string, detail: string, go: () => void) => <Box key={id} row gap={14} py={4}><Box pt={12}><Glyph name={icon} c={look.accent} /></Box><Box f={1}><Plain id={id} text={text} onPress={go} /><W k="small" soft style={{ paddingLeft: 4 }}>{detail}</W></Box></Box>;
+  const line = (id: string, icon: Parameters<typeof Glyph>[0]['name'], text: string, detail: string, go: () => void) => <Box key={id} row gap={14} py={4}><Box pt={12}><Glyph name={icon} c={look.accent} /></Box><Box f={1}><Plain id={id} text={text} onPress={go} /><W k="small" soft style={{ paddingLeft: space.s4 }}>{detail}</W></Box></Box>;
   return <Sheet id="care" title={who ? `About ${who.name}` : 'About this group'} onClose={onClose}>
     {line('report', 'flag', 'Report something', 'A person on the Form team reads it.', () => setStep('report'))}
     {who ? line('mute', 'eye-off', `Stop seeing ${who.name}`, 'Nobody is told.', () => { s.set({ quiet: toggle(s.quiet, who.id) }, { where, text: `You no longer see ${who.name}.` }); onClose(); }) : null}

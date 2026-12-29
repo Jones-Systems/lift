@@ -1,1 +1,1 @@
-export type FigureProps = { move: 'reverse-lunge' | 'push-up'; /** Goes up to ask for one more repetition. */ plays: number; label: string; /** Turn of the body, in radians. */ yaw?: number; /** Covered points at the foot. */ under?: number; onDone?: () => void };
+export type FigureProps = { move: 'reverse-lunge' | 'push-up'; /** Goes up to ask for one more repetition. */ plays: number; label: string; /** Turn of the body, in radians. */ yaw?: number; /** Covered points at the foot. */ under?: number; /** Covered points at the top. */ over?: number; onDone?: () => void };

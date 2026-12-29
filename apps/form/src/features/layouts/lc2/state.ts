@@ -27,12 +27,12 @@ export function useStore(from: Partial<Facts> = {}): Store {
 }
 
 /** Asks a question. A sample answer comes a moment later, unless the question was taken back. */
-export function useAsk(store: Store, where: string): (text: string) => void {
+export function useAsk(store: Store, where: string, words = 'Your question is with the group.'): (text: string) => void {
   const latest = useRef(store); latest.current = store;
   return useCallback((text: string) => {
-    latest.current.set({ asked: text, answered: false }, { where, text: 'Your question is with the group.' });
+    latest.current.set({ asked: text, answered: false }, { where, text: words });
     setTimeout(() => { if (latest.current.asked === text) latest.current.set({ answered: true }); }, ANSWER_MS);
-  }, [where]);
+  }, [where, words]);
 }
 export const ANSWER_MS = 1800;
 export const sampleAnswer = questions.answer;

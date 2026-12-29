@@ -2,14 +2,14 @@
   "code": "LC2",
   "new": true,
   "title": "Community, refined: ten versions",
-  "state": "draft",
+  "state": "ready",
   "summary": "Ten working ways to meet a few people, share what worked and do something together, in one calm and refined look.",
   "changes": [
     "1. One person fills the screen and you answer at the thumb; then the next is introduced.",
     "2. Each day of the group is a wide page you move across; new feature, Keep company: begin at the same time, each at home.",
     "3. The 3D movement above, one person's note below; new feature, Kept notes: the note returns beside your log.",
-    "4. A single thread where questions, answers and the walk are handled in place, with everything at the bottom.",
-    "5. People stand nearer the more you share, and move when you say what matters to you.",
+    "4. One lasting pair: the week runs down the middle, your friend on the left and you on the right; new feature, A standing pair.",
+    "5. You write at the thumb and earlier answers gather above your words; new feature, Already answered.",
     "6. Seven full sentences that open where they stand; new feature, Away note: the group knows and nobody waits.",
     "7. You finish one large sentence about who you hope to meet and what they may see.",
     "8. Design of version 1: a full-screen quiet green with one white sheet in italics that you can draw aside.",
@@ -31,11 +31,11 @@
       "path": "?gallery=1&page=layouts-lc2&chrome=0&v=3"
     },
     {
-      "title": "4. One conversation",
+      "title": "4. Two of you, side by side",
       "path": "?gallery=1&page=layouts-lc2&chrome=0&v=4"
     },
     {
-      "title": "5. A map of what you share",
+      "title": "5. Ask, and answers gather above",
       "path": "?gallery=1&page=layouts-lc2&chrome=0&v=5"
     },
     {
