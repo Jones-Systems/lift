@@ -16,7 +16,7 @@ import { Arrive, Turn } from '../turn';
 import { ChangeLine, Glyph, heading, hidden, Pill, Say, stateOf, useGround } from '../ui';
 import { unlogSet } from './workoutActive';
 import { carryOn, useRun, workedMinutes } from './workoutRest';
-import { StageLight } from './workoutStage';
+import { Clip, StageLight } from './workoutStage';
 import { blockWords, thousands } from './workoutWords';
 import { workout as w } from './workout.tokens';
 
@@ -46,12 +46,14 @@ export function ReadyWorkout({ app }: PageProps) {
     <View testID="voice-ready-workout" style={s.gap}>
       <View style={[s.hero, large && s.heroStacked, { minHeight: high, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
         {/* Large words take the whole width, and the person stands under them. */}
-        <View style={large ? [s.heroUnder, { height: w.stage.heightLarge }] : [s.heroPerson, { width: width * w.stage.person }]}>
-          <StageLight breathing={false} />
-          <Person move={move.id} mode="play" label={`A person doing ${move.plural}. Drag to turn them.`} />
-        </View>
+        <Clip off={large} style={large ? s.heroUnder : null}>
+          <View style={large ? { height: w.stage.heightLarge } : [s.heroPerson, { width: width * w.stage.person }]}>
+            <StageLight breathing={false} />
+            <Person move={move.id} mode="play" label={`A person doing ${move.plural}. Drag to turn them.`} />
+          </View>
+        </Clip>
         <View style={[s.heroWords, large ? null : { width: `${r.heroWords * 100}%` }]}>
-          <Say role="bodyStrong" tone="soft">{`${moved ? `On ${moved.long}` : 'Today'}, ${minutes}\u00a0minutes`}</Say>
+          <Say role="bodyStrong" tone="soft">{`${moved ? moved.long : 'Today'}, ${minutes}\u00a0minutes`}</Say>
           <Say role={short ? 'exerciseTitle' : 'pageTitle'} {...heading(1)}>{title}</Say>
           {short || large ? null : <Turn face={move.id}><Say>{move.cue}</Say></Turn>}
         </View>
@@ -164,10 +166,12 @@ export function FinishedWorkout({ app, update }: PageProps) {
       <Target id={targets.finish}>
         <View style={[s.hero, { minHeight: short ? f.stageShort : f.stage, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
           {large ? null : (
-            <View style={[s.heroPerson, { width: width * f.person }]}>
-              <StageLight breathing />
-              <Person move="calf-raise" mode="rest" label="A person standing at ease" />
-            </View>
+            <Clip>
+              <View style={[s.heroPerson, { width: width * f.person }]}>
+                <StageLight breathing />
+                <Person move="calf-raise" mode="rest" label="A person standing at ease" />
+              </View>
+            </Clip>
           )}
           <View style={[s.heroWords, large ? null : { width: `${w.ready.heroWords * 100}%` }]}>
             <Say role={short ? 'sectionTitle' : 'exerciseTitle'} {...heading(1)}>{title}</Say>

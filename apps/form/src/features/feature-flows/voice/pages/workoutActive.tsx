@@ -120,8 +120,8 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
       </View>
       <SetRow key={row.id} block={row} currentId={viewed ? null : now.set.id} width={width} onEdit={edit}
         onNotDone={(id) => { update((state) => unlogSet(state, id)); if (run.rest?.after === id) endRest(); }} />
-      {/* With large words the sets come first and the cue follows them. */}
-      {large && !resting ? <Say>{MOVES[shown.move].cue}</Say> : null}
+      {/* With large words on a short screen the sets come first and the cue follows them. */}
+      {large && tall < w.shortBelow && !resting ? <Say>{MOVES[shown.move].cue}</Say> : null}
       <ChangeLine about={(target) => !viewed && target !== targets.rest} />
       <View style={large ? s.extrasLarge : s.extras}>
         <RestLength seconds={restSeconds} open={choosing} onOpen={setChoosing} onChange={(seconds) => update((state) => ({ ...state, workout: { ...state.workout, restSeconds: seconds } }))} />

@@ -1,13 +1,17 @@
 // Questions about what has been done, answered from the same training log the Progress page adds up, so the coach
 // and the charts can never say two different things. Everything else goes to `readRequest`.
+import { gymRequest } from './gym';
 import { readRequest, type AppState, type Intent, type IntentId, type PageId, type Reply } from './model';
 import { bucketsOf, entriesOf, grouped, headlineOf, valueOf, weekEntries, WEEKS, type Bucket } from './pages/progressModel';
+import { restingAfter } from './pages/workoutRest';
 
 const CARING: readonly IntentId[] = ['unwell', 'help', 'sore', 'health', 'family', 'hurt-elsewhere', 'pause', 'no-change'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const kilos = (bucket: Bucket) => `${grouped(valueOf(bucket.sum, 'all'))} kg`;
 const workouts = (bucket: Bucket) => `${bucket.sum.workouts} workout${bucket.sum.workouts === 1 ? '' : 's'}`;
 const said = (headline: string, why: string, offers: readonly IntentId[]): Reply => ({ looking: [], lookingSay: 'Looking at your training', steps: [], headline, why, offers });
+
+const ASKS = /^(what|when|why|how|which|who|where|should|is|are|am|does|did|will|have|has)\b/i;
 
 type Fact = (app: AppState) => Reply;
 const FACTS: readonly (readonly [RegExp, Fact])[] = [
@@ -60,6 +64,9 @@ function monthFact(words: string): Intent | null {
 export function understand(words: string, page: PageId, app: AppState, offered: readonly IntentId[]): Intent {
   const request = readRequest(words, page, app, offered);
   if (CARING.includes(request.id)) return request;
+  // A question is answered; anything else about the set in hand is done.
+  const gym = ASKS.test(words) ? null : gymRequest(words, app, app.workout.status === 'active' ? restingAfter() : null);
+  if (gym) return gym;
   const found = FACTS.find(([asks]) => asks.test(words));
   if (found) return { id: 'fact', page: null, say: '', opener: '', match: /$^/, reply: found[1] };
   return monthFact(words) ?? request;

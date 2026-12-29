@@ -11,7 +11,7 @@ import { currentSet, MOVES, setTotals, targets, type AppState, type Block, type 
 import { lettering } from '../tokens';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, hidden, MainAction, Pill, Say, useCapped } from '../ui';
-import { entryOf, listFor, nextWorkout, openPlanDay, pickDay, useOwnPlan, usePlanView, type Entry, type Update } from './planData';
+import { entryOf, keepNote, listFor, nextWorkout, openLabel, openPlanDay, pickDay, useOwnPlan, usePlanView, type Entry, type Update } from './planData';
 import { today } from './today.tokens';
 import { Group } from './todayGroup';
 import { Exercises } from './todayHand';
@@ -46,7 +46,8 @@ export function TodayPage({ app, update, go, askCoach }: PageProps) {
   const now = main && status === 'active' ? currentSet(app) : null;
   const held = status === 'active' && heldAt !== null;
   const open = () => { if (main) go('workout'); else { openPlanDay(day.id); go('plan'); } };
-  useEffect(() => () => pickDay(null), []);
+  /* Coming here leaves Plan behind, and its note with it. */
+  useEffect(() => { keepNote(); return () => pickDay(null); }, []);
   /* A finished workout's clock stands still here too. */
   useEffect(() => { if (status === 'finished') hold(); }, [status]);
   /* What the coach looks at or changes here belongs to today, so today is what is shown. */
@@ -211,7 +212,7 @@ export function TodaySeat({ app, update, go }: PageProps) {
   const open = () => go('workout');
   if (!main) {
     return entry?.kind === 'strength'
-      ? <MainAction testID="today-seat" label={`Open ${large ? day.label : day.long}`} full={`Open ${day.long}, ${entry.title}`} onPress={() => { openPlanDay(day.id); go('plan'); }} />
+      ? <MainAction testID="today-seat" label={openLabel(day, compact, large)} full={`Open ${day.long}, ${entry.title}`} onPress={() => { openPlanDay(day.id); go('plan'); }} />
       : <MainAction testID="today-seat" label={large ? 'Your week' : 'See your week'} full="See your week" onPress={() => go('plan')} />;
   }
   if (status === 'active') return <MainAction testID="today-seat" label={compact || large ? 'Continue' : 'Back to workout'} full="Back to workout" onPress={open} />;

@@ -17,18 +17,20 @@ import { plan } from './plan.tokens';
 import { partWords } from './planFaces';
 import { MoveName, Stack, useRevealOnce } from './todayParts';
 import {
-  addExercise, addSet, canAdd, changeList, changeSet, keepNote, moveUp, openEntry, openExercise, putBack, removeExercise, removeSet, setEditing, standIns, swapTo, usePlanView,
+  addExercise, addSet, canAdd, changeList, changeSet, keepNote, moveUp, openEntry, openExercise, putBackByHand, removeExercise, removeSet, setEditing, standIns, swapTo, usePlanView,
   type Entry, type Update,
 } from './planData';
 
 const o = plan.open;
 const lower = (move: MoveId) => MOVES[move].name.toLowerCase();
+/** Keeps a number and its unit on one line. */
+const SPACE = '\u00a0';
 const setsWord = (count: number) => `${count} ${count === 1 ? 'set' : 'sets'}`;
 const range = (values: readonly number[]) => { const [low, high] = [Math.min(...values), Math.max(...values)]; return low === high ? `${low}` : `${low} to ${high}`; };
 /** "3 sets, 16 to 18 kg" or "3 sets, bodyweight". */
 const amountOf = (item: Block) => {
   const kg = item.sets.map((one) => one.kg).filter((value): value is number => value !== null);
-  return `${setsWord(item.sets.length)}, ${kg.length ? `${range(kg)} kg` : loadWords(null).toLowerCase()}`;
+  return `${setsWord(item.sets.length)}, ${kg.length ? `${range(kg)}${SPACE}kg` : loadWords(null).toLowerCase()}`;
 };
 const setLabel = (one: SetItem) => `${one.reps} reps, ${one.kg === null ? loadWords(null).toLowerCase() : loadWords(one.kg)}${one.done ? ', done' : ''}`;
 
@@ -38,7 +40,7 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
   const root = useRef<View | null>(null);
   useRevealOnce(entry.day ? targets.day(entry.day) : `plan:${entry.id}`, root);
   const note = (exercise: string | null) => (view.note?.entry === entry.id && view.note.exercise === exercise
-    ? <Arrive key={view.note.run ?? view.note.words}><NoteLine words={view.note.words} seek={!view.note.run} onBack={() => putBack(app, entry, update)} /></Arrive> : null);
+    ? <Arrive key={view.note.run ?? view.note.words}><NoteLine words={view.note.words} settle={view.note.run ? plan.note.settle : 0} app={app} /></Arrive> : null);
   const started = (item: Block) => item.sets.some((one) => one.done);
   return (
     <Target id={`plan:${entry.id}`} radius={o.radius}>
@@ -62,7 +64,7 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
                 ? (
                   <>
                     <EditRow item={item} first={index === 0} last={list.length === 1} locked={started(item)}
-                      onUp={() => changeList(app, entry, update, moveUp(item.id), { words: `${MOVES[item.move].name} moved up`, exercise: item.id, run: `up:${item.id}` })}
+                      onUp={() => changeList(app, entry, update, moveUp(item.id), { words: 'Moved up', place: MOVES[item.move].name, exercise: item.id, run: `up:${item.id}` })}
                       onRemove={() => changeList(app, entry, update, removeExercise(item.id), { words: `${MOVES[item.move].name} is off` })} />
                     {note(item.id)}
                   </>
@@ -121,19 +123,25 @@ function Exercise({ open, ...rest }: Shown & { open: boolean }) {
 }
 
 function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
-  const { width, compact, large, fontScale } = useFlowEnv();
+  const { width, height, compact, large, fontScale } = useFlowEnv();
+  /* On a short screen the figure is lower, and on the shortest the words about it come after the sets, so the sets stay in reach. */
+  const short = height < plan.stage.shortBelow;
+  const brief = height < plan.stage.briefBelow;
   /* Room for two halves side by side, with short words. */
   const snug = width < plan.stepper.swapBelow && !large;
   const move = MOVES[item.move];
-  type Words = string | ((mine: Block) => string);
-  const edit = (change: (now: readonly Block[]) => readonly Block[], words: Words, run?: string) => changeList(app, entry, update, change, {
-    words: typeof words === 'string' ? words : (now) => words(now.find((one) => one.id === item.id) ?? item), exercise: item.id, run,
+  type Words = string | ((mine: Block, was: Block) => string);
+  const edit = (change: (now: readonly Block[]) => readonly Block[], words: Words, run?: string, place?: string) => changeList(app, entry, update, change, {
+    words: typeof words === 'string' ? words : (now, before) => words(now.find((one) => one.id === item.id) ?? item, before.find((one) => one.id === item.id) ?? item), exercise: item.id, run, place,
   });
-  const step = (setId: string, number: number, by: { reps?: number; kg?: number }) => edit(changeSet(item.id, setId, by), (mine) => {
-    const now = mine.sets.find((one) => one.id === setId);
-    return now ? `Set ${number}: ${now.reps} ${now.reps === 1 ? 'rep' : 'reps'}${now.kg === null ? '' : `, ${now.kg} kg`}` : '';
-  }, `set:${setId}`);
-  const count = (change: (now: readonly Block[]) => readonly Block[]) => edit(change, (mine) => `Now ${setsWord(mine.sets.length)}`, `sets:${item.id}`);
+  /* Only what has changed, in as few words as it takes. */
+  const step = (setId: string, number: number, by: { reps?: number; kg?: number }) => edit(changeSet(item.id, setId, by), (mine, before) => {
+    const [now, was] = [mine, before].map((one) => one.sets.find((set) => set.id === setId));
+    if (!now || !was) return '';
+    const reps = now.reps === was.reps ? '' : `${now.reps}${SPACE}${now.reps === 1 ? 'rep' : 'reps'}`;
+    return `Now ${[reps, now.kg === was.kg ? '' : `${now.kg}${SPACE}kg`].filter(Boolean).join(', ')}`;
+  }, `set:${setId}`, `${move.name}, set${SPACE}${number}`);
+  const count = (change: (now: readonly Block[]) => readonly Block[]) => edit(change, (mine) => `Now ${setsWord(mine.sets.length).replace(' ', SPACE)}`, `sets:${item.id}`, move.name);
   const root = useRef<View | null>(null);
   useRevealOnce(`plan:${item.id}`, root);
   const [picked, setPicked] = useState<string | null>(null);
@@ -151,20 +159,23 @@ function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
   const editable = !entry.done && !!chosen;
   const choices = standIns(item.move, list);
   const fixed = entry.done;
+  const cues = (
+    <Turn face={item.move}>
+      <View style={s.cues}>
+        <Say role="body">{move.cue}</Say>
+        {move.cues.map((cue) => <View key={cue} style={s.cue}><View style={[s.dot, { marginTop: plan.cue.top * fontScale }]} {...hidden} /><Say role="body" tone="soft" style={s.fill}>{cue}</Say></View>)}
+      </View>
+    </Turn>
+  );
   return (
     <View ref={root} collapsable={false} style={s.detail}>
-      <View style={[s.stage, compact && s.stageCompact]}>
+      <View style={[s.stage, compact && s.stageCompact, short && s.stageShort]}>
         <GradientFill stops={plan.stage.floor} radius={plan.stage.radius} />
         <Person key="figure" move={item.move} mode="play" label={`${move.name}. ${move.cue} Drag to turn the figure.`} testID="plan-figure" top={plan.stage.top} bottom={plan.stage.bottom} />
         {/* The picture on iPhone does not turn yet. */}
         {Platform.OS === 'web' ? <View pointerEvents="none" style={s.hint} {...hidden}><Say role="meta" tone="soft">Drag to turn</Say></View> : null}
       </View>
-      <Turn face={item.move}>
-        <View style={s.cues}>
-          <Say role="body">{move.cue}</Say>
-          {move.cues.map((cue) => <View key={cue} style={s.cue}><View style={[s.dot, { marginTop: plan.cue.top * fontScale }]} {...hidden} /><Say role="body" tone="soft" style={s.fill}>{cue}</Say></View>)}
-        </View>
-      </Turn>
+      {brief ? null : cues}
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.setsScroll} contentContainerStyle={s.sets}>
         {item.sets.map((one, index) => {
@@ -207,6 +218,7 @@ function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
           ))}
         </Target>
       ) : null}
+      {brief ? cues : null}
     </View>
   );
 }
@@ -229,12 +241,15 @@ function Choice({ move, from, verb, onPress, testID }: { move: MoveId; from?: Mo
 /** One exercise while the workout is being edited. One that has been started stays. */
 function EditRow({ item, first, last, locked, onUp, onRemove }: { item: Block; first: boolean; last: boolean; locked: boolean; onUp: () => void; onRemove: () => void }) {
   const name = MOVES[item.move].name;
-  const { large } = useFlowEnv();
+  const { compact, large } = useFlowEnv();
   return (
-    <View style={large ? s.rowLarge : s.row}>
-      <View style={large ? null : s.fill}>
-        <MoveName role="bodyStrong" name={name} />
-        <Say role="meta" tone="soft">{locked ? 'Started, so it stays' : amountOf(item)}</Say>
+    <View style={large ? s.rowLarge : [s.row, s.rowEdit]}>
+      <View style={[s.who, large ? null : s.fill]}>
+        {compact && large ? null : <PersonStill move={item.move} size={compact ? plan.exercise.artEditCompact : plan.exercise.artEdit} />}
+        <View style={s.fill}>
+          <MoveName role="bodyStrong" name={name} />
+          <Say role="meta" tone="soft">{locked ? 'Started, so it stays' : amountOf(item)}</Say>
+        </View>
       </View>
       <View style={s.moves}>
         <Round icon="arrow-left" style={s.up} label={`Move ${name} up`} testID={`plan-up-${item.id}`} disabled={first} onPress={onUp} />
@@ -272,17 +287,17 @@ function Stepper({ label, value, unit, what, stopLess, stopMore, onStep }: {
   );
 }
 
-/** What was changed by hand, with the way back beside it. `seek` brings it into view; while someone is still tapping, nothing scrolls. */
-function NoteLine({ words, seek, onBack }: { words: string; seek: boolean; onBack: () => void }) {
+/** What was changed by hand, with the way back beside it. It comes into view once, `settle` after the last tap, so nothing moves under a finger. Null: it stays where it is. */
+export function NoteLine({ words, settle, app }: { words: string; settle: number | null; app: AppState }) {
   const root = useRef<View | null>(null);
   const glyph = useGlyph('inline');
   const { compact, large } = useFlowEnv();
   return (
     <Target id="plan:note" radius={plan.note.radius}>
       <View ref={root} collapsable={false} style={[s.note, large && s.noteLarge]} testID="plan-note">
-        {seek ? <Seek id="plan:note" node={root} /> : null}
+        {settle === null ? null : <Seek id="plan:note" node={root} after={settle} words={words} />}
         <Say role="meta" style={large ? s.whole : s.fill}>{words}</Say>
-        <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); onBack(); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
+        <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); putBackByHand(app); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
           {compact && !large ? null : <Icon name="undo-2" size={glyph} color={voice.color.pine} />}
           <Say role="bodyStrong" style={s.onInk}>Put back</Say>
         </Pressable>
@@ -292,7 +307,16 @@ function NoteLine({ words, seek, onBack }: { words: string; seek: boolean; onBac
   );
 }
 
-function Seek({ id, node }: { id: string; node: RefObject<View | null> }) {
+function Seek({ id, node, after, words }: { id: string; node: RefObject<View | null>; after: number; words: string }) {
+  const [still, setStill] = useState(!after);
+  useEffect(() => {
+    if (still) return undefined;
+    const timer = setTimeout(() => setStill(true), after);
+    return () => clearTimeout(timer);
+  }, [words, still, after]);
+  return still ? <Found id={id} node={node} /> : null;
+}
+function Found({ id, node }: { id: string; node: RefObject<View | null> }) {
   useRevealOnce(id, node);
   return null;
 }
@@ -313,11 +337,14 @@ const s = StyleSheet.create({
   row: { minHeight: plan.exercise.minHeight, flexDirection: 'row', alignItems: 'center', gap: plan.exercise.gap, borderRadius: plan.exercise.radius, borderCurve: 'continuous' },
   /** Large words take the whole line, with the buttons under them. */
   rowLarge: { gap: plan.small, paddingVertical: plan.small },
-  moves: { flexDirection: 'row', gap: plan.exercise.gap },
+  who: { flexDirection: 'row', alignItems: 'center', gap: plan.small },
+  moves: { flexDirection: 'row', gap: plan.tight },
+  rowEdit: { gap: plan.small, paddingVertical: plan.tight },
   rowOpen: { minHeight: plan.exercise.openHeight },
   opened: { paddingBottom: plan.small },
   detail: { gap: plan.medium },
   stage: { height: plan.stage.height, borderRadius: plan.stage.radius, overflow: 'hidden' },
+  stageShort: { height: plan.stage.heightShort },
   stageCompact: { height: plan.stage.heightCompact },
   hint: { position: 'absolute', left: plan.stage.hint, bottom: plan.stage.hint },
   cues: { gap: plan.tight },

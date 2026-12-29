@@ -450,6 +450,33 @@ describe('Voice coaching v3', () => {
     expect(understand('Take Friday off', 'plan', plan, []).reply(plan).offers).toContain('move:fri>sat');
   });
 
+  test('plain gym sentences do what a tap would do, and can be put back', async () => {
+    const app = sampleApp('workout', true);
+    const done = (words: string) => {
+      const reply = understand(words, 'workout', app, []).reply(app);
+      const next = reply.steps.reduce((now, step) => step.apply(now), app);
+      expect(reply.undo!(next, app)).toEqual(app);
+      return next.workout.blocks[0].sets;
+    };
+    expect(done('I only managed six')[2]).toMatchObject({ reps: 6, done: true });
+    expect(done('Add one more set')).toHaveLength(5);
+    expect(done('two more sets')).toHaveLength(6);
+    expect(done('one less set')).toHaveLength(3);
+    expect(done('make it 12 kilos').slice(2).map((set) => set.kg)).toEqual([12, 12]);
+    // A big jump is asked about, never made, and another day is never changed from here.
+    for (const words of ['make it 50 kg', 'add a set on Friday', 'start my workout', 'one set left?']) expect(understand(words, 'workout', app, []).reply(app).steps).toHaveLength(0);
+    for (const words of ['I can’t feel my left arm', 'I have chest pain']) expect(understand(words, 'today', app, []).reply(app).urgent).toBe(true);
+    // Saying a set is done starts its rest, just as tapping does.
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('I finished that set');
+    await settleChange(1);
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.getByTestId('voice-seat-ready')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-note-undo'));
+    expect(screen.getByTestId('voice-seat-log')).toBeTruthy();
+  });
+
   test('questions about training are answered with the numbers on Progress', () => {
     const app = sampleApp('progress', false);
     const said = (words: string) => understand(words, 'progress', app, []).reply(app).headline;

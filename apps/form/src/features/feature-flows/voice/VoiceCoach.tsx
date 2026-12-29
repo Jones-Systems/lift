@@ -174,6 +174,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
       scroller.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: !reduce });
     }));
   }, [insets.bottom, insets.top, isOpen, reduce]);
+  const toTop = useCallback(() => { home.current = null; scroller.current?.scrollTo({ y: 0, animated: !reduce }); }, [reduce]);
   useEffect(() => {
     if (!watched && !landed) return undefined;
     const look = () => {
@@ -199,16 +200,20 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const pinned = !!changed && (changed.page !== app.page || large);
   /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
   useEffect(() => {
-    if (isOpen) return;
+    if (isOpen) return undefined;
     // On a short screen, or with large words, the note would cover what has just changed, so there the change stays in view instead.
     if (home.current !== null && !((short || large) && changed)) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
     home.current = null;
+    if (!changed) return undefined;
+    // Then the note, with its way back, is brought clear of the bottom row if it is not already.
+    const id = setTimeout(() => reveal('note'), voice.pace.look[1]);
+    return () => clearTimeout(id);
     // Only closing the coach moves the page back; hiding the note later does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, reduce]);
   useEffect(() => { home.current = null; }, [app.page]);
 
-  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed: pinned ? null : changed, undo: coach.undo, keep: coach.hideNote, reveal, covered: isOpen }), [register, looking, working, changed, pinned, coach.undo, coach.hideNote, reveal, isOpen]);
+  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed: pinned ? null : changed, undo: coach.undo, keep: coach.hideNote, reveal, toTop, covered: isOpen }), [register, looking, working, changed, pinned, coach.undo, coach.hideNote, reveal, toTop, isOpen]);
 
   const { Page, Seat } = PAGES[app.page];
   const seatBottom = voice.bar.height + insets.bottom;

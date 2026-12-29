@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { haptic } from '../../../shared/motion';
 import { useFlowEnv } from '../../kit';
-import type { PageProps } from '../contract';
+import { useStage, type PageProps } from '../contract';
 import { currentSet, logSet, setTotals } from '../model';
 import { showHistory } from './progressModel';
 import { MainAction } from '../ui';
@@ -27,13 +27,17 @@ export function WorkoutPage(props: PageProps) {
     else if (over.current) carryOn();
     over.current = status === 'finished';
   }, [status]);
+  // Starting, finishing and going back to it each show another page, from its top.
+  const { toTop } = useStage();
+  const was = useRef(status);
+  useEffect(() => { if (was.current !== status) toTop(); was.current = status; }, [status, toTop]);
   if (status === 'ready') return <ReadyWorkout {...props} />;
   if (status === 'finished') return <FinishedWorkout {...props} />;
   return <ActiveWorkout {...props} />;
 }
 
 export function WorkoutSeat({ app, update, go }: PageProps) {
-  const { large, compact } = useFlowEnv();
+  const { large, compact, width } = useFlowEnv();
   const run = useRun();
   const { status, restSeconds } = app.workout;
   const now = currentSet(app);
@@ -45,7 +49,7 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
         press: () => { startRun(); update(startToday); },
       };
     }
-    if (status === 'finished' || !now) return { id: 'history', label: large ? 'History' : compact ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => { showHistory(); go('progress'); } };
+    if (status === 'finished' || !now) return { id: 'history', label: large ? 'History' : width < w.finish.roomyFrom ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => { showHistory(); go('progress'); } };
     if (run.heldAt !== null) return { id: 'resume', label: 'Resume', full: 'Resume your workout', press: carryOn };
     const number = now.setIndex + 1;
     if (run.viewing && run.viewing !== now.block.id) return { id: 'back', label: large && compact ? 'Back' : `Back to set ${number}`, full: `Back to set ${number}`, press: () => look(null) };

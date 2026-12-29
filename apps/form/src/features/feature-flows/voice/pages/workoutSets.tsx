@@ -20,22 +20,6 @@ const c = w.sets;
 const EDITOR = 'set-editor';
 
 type Lay = Readonly<{ widths: readonly number[]; lefts: readonly number[]; total: number; scrolls: boolean }>;
-/** Cards fill the row while they fit, and run sideways when they do not. */
-function lay(sets: readonly SetItem[], block: Block, currentId: string | null, width: number, fontScale: number): Lay {
-  const grow = 1 + Math.max(0, fontScale - 1) * c.growWithText;
-  // A swapped set needs room for its name, so the finished ones draw in and the whole exercise stays in view.
-  const swapped = sets.some((set) => set.move !== block.move);
-  // A name is never cut or squeezed against the edge: its longest word decides how wide its card is.
-  const named = (set: SetItem) => Math.max(c.swapped * grow, Math.max(...MOVES[set.move].name.split(' ').map((word) => word.length)) * c.letter * fontScale + c.nameRoom);
-  const natural = sets.map((set) => (set.move !== block.move ? named(set) / grow : swapped ? c.slim : set.id === currentId ? c.now : set.kg === null ? c.words : set.done ? c.done : c.next) * grow);
-  const gaps = c.gap * (sets.length - 1);
-  const fit = (width - gaps) / natural.reduce((sum, value) => sum + value, 0);
-  const scrolls = fit < c.minFit;
-  const widths = natural.map((value) => value * (scrolls ? 1 : fit));
-  const lefts = widths.map((_value, index) => widths.slice(0, index).reduce((sum, value) => sum + value + c.gap, 0));
-  return { widths, lefts, total: widths.reduce((sum, value) => sum + value, gaps), scrolls };
-}
-
 /** Glides a card to its new place when its neighbours change size. */
 function Place({ left, children, width }: { left: number; width: number; children: ReactNode }) {
   const placed = useGlide(left);
@@ -49,6 +33,38 @@ function wasOf(set: SetItem, block: Block): Was {
   const was = firstSeen(set);
   if (set.move !== was.move || set.move !== block.move) return { ...SAME, swapped: MOVES[set.move === was.move ? block.move : was.move].name };
   return was.kg === set.kg && was.reps === set.reps ? SAME : { swapped: null, kg: was.kg === set.kg ? null : loadWords(was.kg), reps: was.reps === set.reps ? null : was.reps };
+}
+
+/** The narrowest a card can be with every word of it clear of the edge. */
+function leastOf(set: SetItem, block: Block, now: boolean, fontScale: number) {
+  const { least } = c;
+  // A name is never cut or squeezed against the edge: its longest word decides.
+  if (set.move !== block.move) return Math.max(...MOVES[set.move].name.split(' ').map((word) => word.length)) * c.letter * fontScale + least.roomEdged;
+  const f = now ? least.now : least.card;
+  const was = wasOf(set, block);
+  const load = set.kg === null ? f.bodyweight : `${set.kg}`.length * f.kgDigit + f.kg;
+  return (now || was !== SAME ? least.roomEdged : least.room) + fontScale * Math.max(set.done ? f.done : f.head, `${set.reps}`.length * f.digit + f.reps, load, was.kg ? least.was : 0);
+}
+
+/** Cards fill the row. They draw in as far as their words allow, and only run sideways when that is not enough. */
+function lay(sets: readonly SetItem[], block: Block, currentId: string | null, width: number, fontScale: number): Lay {
+  const grow = 1 + Math.max(0, fontScale - 1) * c.growWithText;
+  // A swapped set needs room for its name, so the finished ones draw in and the whole exercise stays in view.
+  const swapped = sets.some((set) => set.move !== block.move);
+  const least = sets.map((set) => leastOf(set, block, set.id === currentId, fontScale));
+  const natural = sets.map((set, index) => {
+    const now = set.id === currentId;
+    if (set.move !== block.move) return Math.max(c.swapped * grow, least[index] - c.least.roomEdged + c.nameRoom);
+    return Math.max(least[index], (swapped ? c.slim : set.kg === null ? (now ? c.nowWords : c.words) : now ? c.now : c.next) * grow);
+  });
+  const sum = (list: readonly number[]) => list.reduce((total, value) => total + value, 0);
+  const gaps = c.gap * (sets.length - 1);
+  const room = width - gaps;
+  const [most, fewest] = [sum(natural), sum(least)];
+  const scrolls = fewest > room;
+  const widths = scrolls ? natural : most <= room ? natural.map((value) => value * (room / most)) : natural.map((value, index) => least[index] + (value - least[index]) * ((room - fewest) / (most - fewest)));
+  const lefts = widths.map((_value, index) => sum(widths.slice(0, index)) + c.gap * index);
+  return { widths, lefts, total: sum(widths) + gaps, scrolls };
 }
 
 /** The light a set gives off as it is logged: bright at once, then gone. */
@@ -146,7 +162,7 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
   const { fontScale, gutter, height: tall } = useFlowEnv();
   const scroller = useRef<ScrollView>(null);
   const reduce = useReduceMotion();
-  const { working, looking, covered, reveal } = useStage();
+  const { working, looking, covered, reveal, toTop } = useStage();
   const [editing, setEditing] = useState<string | null>(null);
   // The steps open under the sets, and the page moves up when they would land behind the bottom row.
   useEffect(() => {
@@ -154,6 +170,11 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
     const id = setTimeout(() => reveal(EDITOR), 60);
     return () => clearTimeout(id);
   }, [editing, reveal]);
+  // Once they are closed, the clock and the exercise come back into view.
+  const steps = editing !== null;
+  useEffect(() => (steps ? () => toTop() : undefined), [steps, toTop]);
+  // Logging a set, or taking one back, is done with changing it.
+  useEffect(() => { setEditing(null); }, [currentId]);
   const plan = lay(block.sets, block, currentId, width, fontScale);
   const height = tall < w.shortBelow ? c.heightShort : tall < w.tallFrom ? c.height : c.heightTall;
   const { scrolls } = plan;

@@ -143,6 +143,8 @@ export type Reply = Readonly<{
   lead?: IntentId;
   /** The person has since done the same by hand, so there is nothing left to put back. */
   moot?: (now: AppState) => boolean;
+  /** The set this logs, so its rest can start as it would after a tap. */
+  logs?: string;
   /** This cannot wait: the way to call for help comes before everything else. */
   urgent?: boolean;
   /** Someone may be unwell or in pain: the coach stops smiling, the advice is set larger, and a running clock waits. */
@@ -161,7 +163,7 @@ export type IntentId =
   | 'shorter' | 'why-today' | 'move-day' | 'add-walk' | 'just-squats' | 'my-month' | 'my-week'
   | 'how-to' | 'rest-length' | 'how-much-left' | 'stand-in' | 'skip' | 'heavier' | 'sit' | 'help' | 'open-history' | 'whats-next'
   | `hurt:${Part}` | `ease:${Part}` | `leave:${MoveId}` | `fewer:${MoveId}`
-  | 'rest-today' | 'hurt-elsewhere' | 'health' | 'family' | 'pause' | 'resume' | 'hello' | 'thanks' | 'fine' | 'drink' | 'open-plan' | 'fact' | `open:${DayId}`
+  | 'rest-today' | 'hurt-elsewhere' | 'health' | 'family' | 'pause' | 'resume' | 'hello' | 'thanks' | 'fine' | 'drink' | 'open-plan' | 'fact' | 'gym' | `open:${DayId}`
   | 'unknown' | 'unsure' | 'no-change' | `swap:${MoveId}` | `move:${DayId}>${DayId}` | `walk:${DayId}`;
 
 export type Intent = Readonly<{
@@ -539,7 +541,7 @@ export const INTENTS: readonly Intent[] = [
   },
   leaveOut(null),
   {
-    id: 'unwell', page: null, opener: 'I’m not feeling well', detail: 'We stop and look after you', say: 'I’m not feeling very well.', match: /(not|n.t) feel(ing)? (very |so |too |that |really )?(well|good|great|right|ok)|\bunwell\b|(feel|feeling|being|am|i.?m|getting|been) (a bit |a little |really |very |so |quite )?(sick(?! of)|ill\b|awful|terrible|funny|strange|weak|shaky|clammy)|nause|vomit|throw(ing)? up|dizz|light.?head|(bit|slightly) (breathless|out of breath)|\bnumb(ness)?\b/i,
+    id: 'unwell', page: null, opener: 'I’m not feeling well', detail: 'We stop and look after you', say: 'I’m not feeling very well.', match: /(not|n.t) feel(ing)? (very |so |too |that |really )?(well|good|great|right|ok)|\bunwell\b|(feel|feeling|being|am|i.?m|getting|been) (a bit |a little |really |very |so |quite )?(sick(?! of)|ill\b|awful|terrible|funny|strange|weak|shaky|clammy)|nause|vomit|throw(ing)? up|dizz|light.?head|breathless|(out|short) of breath|\bnumb(ness)?\b/i,
     reply: (app) => answer('Let’s stop and look after you.', 'Sit down and sip some water. If you have chest pain, feel faint or can’t catch your breath, get medical help now.', 'I’m with you',
       { calm: true, lead: 'help', offers: app.workout.status === 'active' ? ['sit', 'stop-here'] : app.workout.status === 'ready' ? ['sit', 'rest-today'] : ['sit'] }),
   },
@@ -550,11 +552,11 @@ export const INTENTS: readonly Intent[] = [
       : answer('Sit as long as you like.', 'There’s nothing you need to do right now.', 'I’m with you', { calm: true, lead: 'help', offers: [] })),
   },
   {
-    id: 'help', page: null, opener: 'I need help now', say: 'I need help now.', match: /need (some )?help now|emergency|ambulance|call (for help|a doctor|someone)|\bchest\b.*(pain|hurt|tight|pressure|heavy)|(pain|hurt|tight|pressure).*\bchest\b|palpitat|heart.*(rac|pound|flutter|skip|hurt)|racing heart|(can.?t|cannot|hard to|trouble|struggl\w+ to) (catch my breath|breathe?)|(arm|face|side|leg)s?\b.*\bnumb\b|\bnumb\b.*(arm|face|side|leg)|(going to|about to|might) (faint|pass out)|(have |just )?(fainted|passed out)|blurr\w* vision|slurr/i,
+    id: 'help', page: null, opener: 'I need help now', say: 'I need help now.', match: /need (some )?help now|emergency|ambulance|call (for help|a doctor|someone)|\bchest\b.*(pain|hurt|tight|pressure|heavy)|(pain|hurt|tight|pressure).*\bchest\b|palpitat|heart.*(rac|pound|flutter|skip|hurt)|racing heart|(can.?t|cannot|hard to|trouble|struggl\w+ to) (catch my breath|breathe?)|(arm|face|side|leg)s?\b.*\bnumb\b|\bnumb\b.*(arm|face|side|leg)|(can.?t|cannot) feel my (left |right )?(arm|leg|face|hand|side)|(arm|face|side|hand)s?\b.*(gone dead|tingl)|(going to|about to|might) (faint|pass out)|(have |just )?(fainted|passed out)|blurr\w* vision|slurr/i,
     reply: (app) => answer('Stop now and call your emergency number.', 'Sit or lie down where someone can find you. If anyone is near, ask them to stay with you.', 'I’m with you', { calm: true, urgent: true, offers: app.workout.status === 'active' ? ['stop-here'] : [] }),
   },
   {
-    id: 'sore', page: null, opener: 'Something hurts', detail: 'Knee, back, shoulder, hip', say: 'Something hurts.', match: /hurt|pain|\bsore\b|\baches?\b|aching|twinge|cramp|pulled|strain|sprain|tweak|\bstiff|^(ow+|ouch)\b/i,
+    id: 'sore', page: null, opener: 'Something hurts', detail: 'Knee, back, shoulder, hip', say: 'Something hurts.', match: /hurt|pain|\bsore\b|\baches?\b|aching|twinge|cramp|pulled|strain|sprain|tweak|\bstiff|\b(did|done) my \w+ in\b|^(ow+|ouch)\b/i,
     reply: (app) => answer('Where does it hurt?', 'If it’s sharp or came on suddenly, stop and see a doctor.', 'I’m with you',
       { calm: true, offers: ['hurt:knee', 'hurt:back', 'hurt:shoulder', 'hurt:hip', 'hurt-elsewhere', ...(app.workout.status === 'active' ? ['stop-here' as const] : [])] }),
   },
@@ -564,13 +566,13 @@ export const INTENTS: readonly Intent[] = [
       { calm: true, offers: app.workout.status === 'active' ? ['skip', 'stop-here'] : app.workout.status === 'ready' ? ['shorter', 'rest-today'] : ['whats-next'] }),
   },
   {
-    id: 'health', page: null, opener: 'A question about my health', say: '', match: /arthrit|osteopor|\btight(ness)?\b|swollen|swelling|\bfell\b|\bfallen\b|replacement|surger|operation|blood pressure|pregnan|tablets|medication|medicine|diabet|asthma|\bdoctor\b|\bphysio|injur|\bsafe\b|heart (condition|disease|problem)|\bi.?m \d\d\b|\b(ok|okay|alright|good idea) (to|for me to) (exercise|train|do|lift)/i,
+    id: 'health', page: null, opener: 'A question about my health', say: '', match: /arthrit|osteopor|\btight(ness)?\b|swollen|swelling|\bfell\b|\bfallen\b|replacement|surger|operation|blood pressure|pregnan|blood thin\w+|tablets|medication|medicine|diabet|asthma|\bdoctor\b|\bphysio|injur|\bsafe\b|heart (condition|disease|problem)|\bi.?m \d\d\b|\b(ok|okay|alright|good idea) (to|for me to) (exercise|train|do|lift)/i,
     reply: (app) => answer('Thank you for telling me.', 'I can’t judge that from here. Please check with your doctor what’s right for you. Until then I can keep today gentle.', 'I’m with you',
       { calm: true, offers: app.workout.status === 'active' ? ['lighter', 'longer-rest', 'stop-here'] : app.workout.status === 'ready' ? ['shorter', 'rest-today'] : ['whats-next'] }),
   },
   { ...moveDay(TODAY, 'thu', 'rest-today'), opener: 'Rest today', detail: 'Move it to another day', say: 'I’d rather rest today.' },
   {
-    id: 'tired', page: null, opener: 'I’m tired', detail: 'Make today easier', say: 'I’m really tired today.', match: /tired|exhaust|worn out|no energy|fatigue|not feeling it|low energy|sleepy|i.?m dying|knackered|shattered/i, ask: /tired|exhaust|no energy/i,
+    id: 'tired', page: null, opener: 'I’m tired', detail: 'Make today easier', say: 'I’m really tired today.', match: /tired|exhaust|worn out|no energy|fatigue|not feeling it|low energy|sleepy|i.?m dying|knackered|shattered|slept (badly|poorly|terribly)|(bad|poor|no|terrible) (night|sleep)|(didn.?t|not|hardly) (sleep|slept)/i, ask: /tired|exhaust|no energy/i,
     reply: (app) => answer('Then let’s make it easier.', 'A gentle workout still counts, and so does a rest. What sounds right?', 'I’m with you',
       { offers: app.workout.status === 'active' ? ['longer-rest', 'lighter', 'stop-here'] : app.workout.status === 'ready' ? ['shorter', 'rest-today', 'lighter'] : ['whats-next'] }),
   },
@@ -579,7 +581,7 @@ export const INTENTS: readonly Intent[] = [
     reply: () => answer('Thanks for telling me. What would help?', 'Pick one and I’ll change it now, or tell me in your own words.', 'Looking at your workout', { offers: ['swap-sets', 'lighter', 'longer-rest'] }),
   },
   {
-    id: 'stop-here', page: 'workout', opener: 'Stop here for today', detail: 'Save what you’ve done', say: 'I’d like to stop here for today.', match: /(stop|finish|end|wrap up).*(here|now|today|workout)|(like|want|need|have) to stop|^(please )?(can (i|we) )?(stop|finish)[.!?]?$|done for (today|the day)/i, near: /\bstop\b|\bfinish|\bi.?m done\b/i,
+    id: 'stop-here', page: 'workout', opener: 'Stop here for today', detail: 'Save what you’ve done', say: 'I’d like to stop here for today.', match: /(stop|finish|end|wrap up).*(here|now|today|workout)|(like|want|need|have) to stop|^(please )?(can (i|we) )?(stop|finish)[.!?]?$|done for (today|the day)/i, near: /\bstop\b|\bfinish|\bi.?m done\b|\benough\b/i,
     reply: (app) => {
       if (app.workout.status === 'finished') return answer(FINISHED, 'It’s saved in your history. Rest up.', 'Looking at your workout');
       if (app.workout.status === 'ready') return answer('You haven’t started yet, so there’s nothing to stop.', 'Your workout will be here when you’re ready.', 'Looking at your workout');

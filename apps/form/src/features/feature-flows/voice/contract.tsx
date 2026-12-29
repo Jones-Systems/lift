@@ -34,12 +34,14 @@ export type StageApi = Readonly<{
   keep: () => void;
   /** Scrolls a target into the part of the page that is free. */
   reveal: (id: TargetId) => void;
+  /** Brings the page back to its top. */
+  toTop: () => void;
   /** The coach is open over the page. */
   covered: boolean;
 }>;
 
 export const StageContext = createContext<StageApi>({
-  register: () => undefined, looking: [], working: null, changed: null, undo: () => undefined, keep: () => undefined, reveal: () => undefined, covered: false,
+  register: () => undefined, looking: [], working: null, changed: null, undo: () => undefined, keep: () => undefined, reveal: () => undefined, toTop: () => undefined, covered: false,
 });
 export const useStage = () => useContext(StageContext);
 

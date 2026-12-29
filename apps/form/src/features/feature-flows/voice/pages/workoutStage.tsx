@@ -1,8 +1,8 @@
 // The movement for the set in hand, with its name, amount and one cue beside it. The person never leaves: when the
 // movement changes they go into the new one, and in a rest they stand and breathe while the light behind them swells
 // and falls with the breath. Dragging turns them round. Pausing holds everything still, in place.
-import { useEffect, useId, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { haptic, motionEasing, timingConfig } from '../../../shared/motion';
@@ -12,7 +12,7 @@ import { Person } from '../body/Person';
 import { Target } from '../contract';
 import { clock, MOVES, targets, type Block, type MoveId, type SetItem } from '../model';
 import { voice } from '../tokens';
-import { Turn } from '../turn';
+import { Turn, useGlide } from '../turn';
 import { heading, hidden, Pill, Round, Say, Time } from '../ui';
 import { changeRest, restLeft, useNow, type Rest } from './workoutRest';
 import { amountWords } from './workoutWords';
@@ -44,6 +44,11 @@ export function StageLight({ breathing }: { breathing: boolean }) {
   );
 }
 
+/** Keeps the person and their light inside the column, so nothing on the page can slide sideways. The words are not in it. */
+export function Clip({ children, off, style }: { children: ReactNode; /** Its content has its own place in the page. */ off?: boolean; style?: StyleProp<ViewStyle> }) {
+  return <View pointerEvents="box-none" style={[off ? null : StyleSheet.absoluteFill, s.clip, style]}>{children}</View>;
+}
+
 /** The rest that is left, as a line that runs down with the clock. */
 function RestLine({ rest, heldAt }: { rest: Rest; heldAt: number | null }) {
   const [wide, setWide] = useState(0);
@@ -73,7 +78,7 @@ function RestWords({ rest, heldAt, then, doneNumber, onUndo }: { rest: Rest; hel
   const over = left <= 0;
   useEffect(() => { if (over) haptic('success'); }, [over]);
   const beat = Math.max(0, now - rest.startedAt) % (w.rest.breathIn + w.rest.breathOut);
-  const line = paused ? 'Paused' : over ? 'Ready when you are' : beat < w.rest.breathIn ? 'Breathe in' : 'Breathe out';
+  const line = paused ? 'Rest' : over ? 'Ready when you are' : beat < w.rest.breathIn ? 'Breathe in' : 'Breathe out';
   const time = clock(Math.ceil(left / 1000));
   return (
     <View style={s.lines}>
@@ -106,32 +111,42 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
   const amount = amountWords(peek ? `${block.sets.length} sets of ${set.reps}` : `${set.reps} reps`, set.kg);
   const above = peek === 'earlier' ? 'You’ve finished this' : peek === 'later' ? 'Coming up' : `Set ${setIndex + 1} of ${block.sets.length}`;
   const then = next.sameMove ? `Then set ${next.number}` : `Then ${MOVES[next.move].plural}`;
-  // Large words on a short screen: the card below says which set it is and how much, so it can come up into view.
-  const brief = large && short && !peek && !paused;
+  // With large words the card below says how much, and on a short screen also which set, so it can come up into view.
+  const brief = large && !peek;
   const high = large ? (short ? k.heightLargeShort : k.heightLarge) : short ? k.heightShort : tall >= w.tallFrom ? k.heightTall : k.height;
   const share = short || compact ? k.wordsShort : k.words;
   const words = rest ? <RestWords rest={rest} heldAt={heldAt} then={then} doneNumber={doneNumber} onUndo={onUndo} /> : (
     <View style={s.lines}>
-      {brief ? null : <Say role="bodyStrong" tone="soft">{paused ? 'Paused' : above}</Say>}
+      {brief && short ? null : <Say role="bodyStrong" tone="soft">{above}</Say>}
       <Say role={compact || short || move.name.length > 15 ? 'sectionTitle' : 'exerciseTitle'} {...heading(1)}>{move.name}</Say>
       {brief ? null : <Say role="bodyStrong">{amount}</Say>}
       {large ? null : <Say style={s.cue}>{move.cue}</Say>}
     </View>
   );
-  const face = rest ? `rest|${rest.after}` : `${moveId}|${block.id}|${setIndex}|${set.reps}|${set.kg}|${peek ?? ''}|${paused}`;
+  const face = rest ? `rest|${rest.after}` : `${moveId}|${block.id}|${setIndex}|${set.reps}|${set.kg}|${peek ?? ''}`;
   // While resting, these words are the rest the coach can change, so the coach always has one live thing to point at.
   const about = rest ? targets.rest : targets.block(block.id);
+  // Large words have the cue beside the person; in a rest, with no cue, the person stands in the middle.
+  const cued = large && !short && !rest;
+  const wide = width * (large ? (short ? 1 : k.personLarge) : short || compact ? k.personShort : k.person);
+  const left = large && !short && rest ? (width - wide) / 2 : width - wide;
+  const glide = useGlide(left);
   const person = (
-    <View style={[s.person, large ? StyleSheet.absoluteFill : { width: width * (short || compact ? k.personShort : k.person) }]}>
-      <StageLight breathing={rest !== null && !paused} />
-      <Person testID="voice-stage-figure" move={moveId} mode={rest ? 'rest' : 'play'} paused={paused} label={rest ? 'A person standing and breathing' : `A person doing ${move.plural}. Drag to turn them.`} />
-    </View>
+    <Clip>
+      <Animated.View style={[s.person, { left, width: wide }, glide]}>
+        <StageLight breathing={rest !== null && !paused} />
+        <Person testID="voice-stage-figure" move={moveId} mode={rest ? 'rest' : 'play'} paused={paused} label={rest ? 'A person standing and breathing' : `A person doing ${move.plural}. Drag to turn them.`} />
+      </Animated.View>
+    </Clip>
   );
   if (large) {
     return (
       <View style={s.lines}>
         <Target id={about}><Turn face={face}>{words}</Turn></Target>
-        <View style={{ height: high }}>{person}</View>
+        <View style={[s.stage, { minHeight: high, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
+          {person}
+          {cued ? <Turn face={moveId} style={{ width: `${k.cueLarge * 100}%` }}><Say>{move.cue}</Say></Turn> : null}
+        </View>
       </View>
     );
   }
@@ -145,7 +160,8 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
 
 const s = StyleSheet.create({
   stage: { justifyContent: 'center' },
-  person: { position: 'absolute', top: 0, bottom: 0, right: 0 },
+  clip: { overflow: 'hidden' },
+  person: { position: 'absolute', top: 0, bottom: 0 },
   lines: { gap: w.gap.hair },
   cue: { marginTop: k.cue },
   line: { height: w.rest.line, borderRadius: w.capsule, overflow: 'hidden', backgroundColor: w.color.track },

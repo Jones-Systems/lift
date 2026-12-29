@@ -8,9 +8,9 @@ import { targets, type DayId, type IntentId, type PlanDay } from '../model';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, MainAction, Say } from '../ui';
 import { plan } from './plan.tokens';
-import { closePlan, dayOpened, entryOf, listFor, minutesOf, NEXT_WEEK, nextWorkout, openEntry, openPlanDay, useOwnPlan, usePlanView, type Entry } from './planData';
+import { carryNote, closePlan, dayOpened, entryOf, forgetPassed, listFor, minutesOf, NEXT_WEEK, nextWorkout, openEntry, openLabel, openPlanDay, useOwnPlan, usePlanView, type Entry } from './planData';
 import { EntryFace, FreeFace } from './planFaces';
-import { OpenEntry } from './planOpen';
+import { NoteLine, OpenEntry } from './planOpen';
 import { Stack, type StackItem } from './todayParts';
 import { hold } from './workoutRest';
 
@@ -20,7 +20,9 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
   const { compact } = useFlowEnv();
   useOwnPlan(update);
   const view = usePlanView();
-  useEffect(() => closePlan, []);
+  useEffect(() => { carryNote(false); return closePlan; }, []);
+  /* A change made since then, by the coach or in the workout itself, is the last one now. */
+  useEffect(() => { forgetPassed(app); }, [app]);
   /* A finished workout's clock stands still here too. */
   const { status } = app.workout;
   useEffect(() => { if (status === 'finished') hold(); }, [status]);
@@ -51,9 +53,14 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
 
   const face = (entry: Entry) => {
     const list = listFor(app, entry, view);
-    return view.open === entry.id && entry.kind === 'strength'
-      ? <OpenEntry app={app} entry={entry} list={list} update={update} />
-      : <EntryFace entry={entry} list={list} onOpen={() => openEntry(entry.id)} />;
+    if (view.open === entry.id && entry.kind === 'strength') return <OpenEntry app={app} entry={entry} list={list} update={update} />;
+    const { note } = view;
+    return (
+      <>
+        <EntryFace entry={entry} list={list} onOpen={() => openEntry(entry.id)} />
+        {note?.entry === entry.id ? <View style={s.byHand}><NoteLine words={note.away} settle={null} app={app} /></View> : null}
+      </>
+    );
   };
   const today = app.week.findIndex((day) => day.today);
   const busy = nextWorkout(app);
@@ -106,12 +113,12 @@ export function PlanSeat({ app, update, go }: PageProps) {
   if (!here?.own) {
     const next = here?.kind === 'strength' ? day : nextWorkout(app);
     return next && view.open !== next.item?.id
-      ? <MainAction testID="plan-seat" label={`Open ${large ? next.label : next.long}`} full={`Open ${next.long}, ${next.item?.title}`} onPress={() => openPlanDay(next.id)} />
+      ? <MainAction testID="plan-seat" label={openLabel(next, compact, large)} full={`Open ${next.long}, ${next.item?.title}`} onPress={() => openPlanDay(next.id)} />
       : <MainAction testID="plan-seat" label="Back to today" onPress={() => go('today')} />;
   }
   const full = status === 'active' ? 'Back to workout' : status === 'finished' ? 'See how it went' : 'See today’s workout';
-  const label = status === 'ready' ? large ? 'See today' : 'Today’s workout' : status === 'active' ? (compact || large ? 'Continue' : full) : large ? 'How it went' : full;
-  return <MainAction testID="plan-seat" label={label} full={full} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={() => go('workout')} />;
+  const label = status === 'ready' ? compact || large ? 'See today' : 'Today’s workout' : status === 'active' ? (compact || large ? 'Continue' : full) : large ? 'How it went' : full;
+  return <MainAction testID="plan-seat" label={label} full={full} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={() => { carryNote(true); go('workout'); }} />;
 }
 
 const s = StyleSheet.create({
@@ -119,4 +126,5 @@ const s = StyleSheet.create({
   /** Words that stand on the page itself get a little room round them, for a press and for the coach's light. */
   words: { marginHorizontal: -plan.outset },
   change: { marginTop: plan.small },
+  byHand: { marginTop: plan.small },
 });

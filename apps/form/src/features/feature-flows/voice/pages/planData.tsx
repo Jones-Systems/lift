@@ -72,14 +72,14 @@ export const canAdd = (list: readonly Block[]) => (Object.keys(MOVES) as MoveId[
 
 /* ---------------- what is open, and what has been changed ---------------- */
 
-/** The last change made by hand, said where it happened, with the list as it was. */
-export type Note = Readonly<{ entry: string; exercise: string | null; words: string; before: readonly Block[]; run?: string }>;
-/** What to say about a change. Several taps on the same thing are one `run`: putting it back undoes all of them. */
-type Said = Readonly<{ words: string | ((list: readonly Block[]) => string); exercise?: string; run?: string }>;
+/** The last change made by hand, said where it happened, with the list and the workout's minutes as they were. `away` says it where the exercise is not in view. */
+export type Note = Readonly<{ entry: string; own: boolean; exercise: string | null; words: string; away: string; before: readonly Block[]; after: readonly Block[]; minutes: number; run?: string }>;
+/** What to say about a change. Several taps on the same thing are one `run`: putting it back undoes all of them. `place` is where it was, for when that is out of sight. */
+type Said = Readonly<{ words: string | ((list: readonly Block[], before: readonly Block[]) => string); exercise?: string; place?: string; run?: string }>;
 /** What today's own workout was before the first change by hand, so its minutes can always be worked out from there. */
 type Base = Readonly<{ minutes: number; sets: number }>;
-type PlanView = Readonly<{ owner: Update | null; wanted: DayId | null; open: string | null; at: string | null; editing: boolean; note: Note | null; lists: Readonly<Record<string, readonly Block[]>>; picked: DayId | null; base: Base | null }>;
-let view: PlanView = { owner: null, wanted: null, open: null, at: null, editing: false, note: null, lists: {}, picked: null, base: null };
+type PlanView = Readonly<{ owner: Update | null; wanted: DayId | null; open: string | null; at: string | null; editing: boolean; note: Note | null; carry: boolean; lists: Readonly<Record<string, readonly Block[]>>; picked: DayId | null; base: Base | null }>;
+let view: PlanView = { owner: null, wanted: null, open: null, at: null, editing: false, note: null, carry: false, lists: {}, picked: null, base: null };
 const listeners = new Set<() => void>();
 const set = (next: Partial<PlanView>) => { view = { ...view, ...next }; listeners.forEach((run) => run()); };
 const subscribe = (run: () => void) => { listeners.add(run); return () => { listeners.delete(run); }; };
@@ -90,14 +90,15 @@ export function useOwnPlan(update: Update) {
   if (view.owner !== update) view = { ...view, owner: update, note: null, lists: {}, picked: null, base: null };
 }
 export const usePlanView = () => useSyncExternalStore(subscribe, read, read);
-export const openEntry = (open: string | null) => set({ open, at: null, editing: false, note: null });
+export const openEntry = (open: string | null) => set({ open, at: null, editing: false });
 /** Opens a day on Plan and brings it into view, now or as soon as Plan is showing. */
 export function openPlanDay(id: DayId): void { set({ wanted: id }); }
 export const dayOpened = () => set({ wanted: null });
-export const openExercise = (at: string | null) => set({ at, note: view.note?.exercise && view.note.exercise !== at ? null : view.note });
-export const setEditing = (editing: boolean) => set({ editing, at: null, note: null });
-/** Closes everything. What has been changed stays changed. */
-export const closePlan = () => set({ open: null, at: null, editing: false, note: null });
+export const openExercise = (at: string | null) => set({ at });
+export const setEditing = (editing: boolean) => set({ editing, at: null });
+/** Closes everything. What has been changed stays changed; its note goes along to the workout and nowhere else. */
+export const closePlan = () => set({ open: null, at: null, editing: false, note: view.carry ? view.note : null });
+export const carryNote = (carry: boolean) => { if (view.carry !== carry) set({ carry }); };
 export const keepNote = () => set({ note: null });
 
 /** The day being looked at on Today. Null is today itself. */
@@ -125,6 +126,8 @@ export function entryOf(app: AppState, day: PlanDay, now: PlanView): Entry | nul
     minutes: !own ? minutesOf(item.id, item.minutes, now) : over ? workedMinutes() : app.workout.minutes,
   };
 }
+/** "Open Friday" for a main button. A narrow button or large words take the short name of a long day. */
+export const openLabel = (day: PlanDay, compact: boolean, large: boolean) => `Open ${day.today ? 'today' : large || (compact && day.long.length > 8) ? day.label : day.long}`;
 /** The next workout after today. */
 export const nextWorkout = (app: AppState) => app.week.slice(app.week.findIndex((day) => day.today) + 1).find((day) => day.item?.kind === 'strength') ?? null;
 
@@ -140,20 +143,39 @@ export function changeList(app: AppState, entry: Entry, update: Update, edit: (l
     update((now) => ({ ...now, workout: { ...now.workout, minutes: share(base, setsIn(next)), blocks: edit(now.workout.blocks) } }));
   } else set({ lists: { ...view.lists, [entry.id]: next } });
   if (!said) { set({ note: null }); return; }
-  const was = said.run && view.note?.run === said.run && view.note.entry === entry.id ? view.note.before : before;
+  const more = said.run && view.note?.run === said.run && view.note.entry === entry.id ? view.note : null;
+  const was = more ? more.before : before;
   // Back where it started by hand: nothing left to put back.
-  if (JSON.stringify(was) === JSON.stringify(next)) { set({ note: null }); return; }
-  set({ note: { entry: entry.id, exercise: said.exercise ?? null, words: typeof said.words === 'string' ? said.words : said.words(next), before: was, run: said.run } });
+  if (alike(was, next)) { set({ note: null }); return; }
+  const words = typeof said.words === 'string' ? said.words : said.words(next, was);
+  set({ note: {
+    entry: entry.id, own: entry.own, exercise: said.exercise ?? null, words, away: said.place ? `${said.place}: ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words,
+    before: was, after: next, minutes: more ? more.minutes : app.workout.minutes, run: said.run,
+  } });
 }
 
-/** Puts the list back as it was. A set done since then stays done. */
-export function putBack(app: AppState, entry: Entry, update: Update) {
-  const { note } = view;
-  if (!note) return;
-  changeList(app, entry, update, (now) => {
-    const done = new Map(now.flatMap((item) => item.sets).filter((item) => item.done).map((item) => [item.id, item]));
-    return note.before.map((item) => ({ ...item, sets: item.sets.map((one) => done.get(one.id) ?? one) }));
+/** The same exercises and sets, whatever has been done of them since. */
+const plain = (list: readonly Block[]) => JSON.stringify(list.map((item) => ({ ...item, sets: item.sets.map((one) => ({ ...one, done: false })) })));
+const alike = (a: readonly Block[], b: readonly Block[]) => plain(a) === plain(b);
+/** Something else has changed the workout since, or it is over: that change is the last one now. */
+const passed = ({ workout }: AppState, note: Note) => note.own && (workout.status === 'finished' || !alike(workout.blocks, note.after));
+export function forgetPassed(app: AppState) { if (view.note && passed(app, view.note)) set({ note: null }); }
+
+/**
+ * Takes back the last change made by hand on Plan, as its own Put back does, and says whether there was one to take back.
+ * A set done since then stays done. Given the app as it is now, it also checks that nothing else has changed since.
+ */
+export function putBackByHand(app?: AppState): boolean {
+  const { note, owner, lists } = view;
+  if (!note) return false;
+  const can = !note.own || (!!owner && !(app && passed(app, note)));
+  set({ note: null, ...(can && !note.own ? { lists: { ...lists, [note.entry]: note.before } } : null) });
+  if (can && note.own) owner?.((now) => {
+    if (passed(now, note)) return now;
+    const done = new Set(now.workout.blocks.flatMap((item) => item.sets).filter((item) => item.done).map((item) => item.id));
+    return { ...now, workout: { ...now.workout, minutes: note.minutes, blocks: note.before.map((item) => ({ ...item, sets: item.sets.map((one) => (done.has(one.id) ? { ...one, done: true } : one)) })) } };
   });
+  return can;
 }
 
 const on = (id: string, edit: (item: Block) => Block) => (list: readonly Block[]) => list.map((item) => (item.id === id ? edit(item) : item));

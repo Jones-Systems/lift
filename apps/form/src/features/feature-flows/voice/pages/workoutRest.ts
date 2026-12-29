@@ -86,6 +86,8 @@ export function changeRest(seconds: number) {
   const totalMs = Math.max(run.rest.totalMs + seconds * 1000, endsAt - (run.heldAt ?? Date.now()));
   set({ ...run, rest: { ...run.rest, endsAt, totalMs } });
 }
+/** The set logged just before the rest that is running now. */
+export const restingAfter = () => run.rest?.after ?? null;
 export const endRest = () => { if (run.rest) set({ ...run, rest: null }); };
 export const look = (blockId: string | null) => { if (run.viewing !== blockId) set({ ...run, viewing: blockId }); };
 

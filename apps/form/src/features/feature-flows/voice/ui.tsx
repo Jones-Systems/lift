@@ -1,6 +1,6 @@
 // Shared pieces every page of this design is made of: words that know what they stand on, the page's own light, the
 // main action beside the coach, round and quiet buttons, and the line that says what the coach changed.
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -214,7 +214,8 @@ export function Raised({ children, style, strong }: { children: ReactNode; style
  * has been put back, the same note says that instead.
  */
 export function ChangeLine({ about, style }: { about: (target: TargetId) => boolean; style?: StyleProp<ViewStyle> }) {
-  const { changed, undo, keep } = useStage();
+  const { changed, undo, keep, register } = useStage();
+  const attach = useCallback((node: View | null) => register('note', node), [register]);
   const glyph = useGlyph('inline');
   const { large, compact } = useFlowEnv();
   const reduce = useReduceMotion();
@@ -229,7 +230,7 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
   if (!here) return null;
   return (
     <Animated.View style={[s.changeFront, style, landing]} testID="voice-change">
-      <View style={[s.change, large && (changed.brief && !back ? s.changeBrief : s.changeLarge), back && s.changeDone, back && tall && !changed.brief ? { height: tall } : null]} testID={back ? 'voice-note-back' : 'voice-note'}
+      <View ref={attach} collapsable={false} style={[s.change, large && (changed.brief && !back ? s.changeBrief : s.changeLarge), back && s.changeDone, back && tall && !changed.brief ? { height: tall } : null]} testID={back ? 'voice-note-back' : 'voice-note'}
         onLayout={(event) => { if (!back) setTall(event.nativeEvent.layout.height); }}>
         {back ? <Glyph name="undo-2" size={glyph} tone="accent" /> : null}
         {changed.brief && !back ? null : <Turn face={changed.mark} style={large && !back ? s.changeLine : s.changeWords}><Say role="meta">{changed.mark}</Say></Turn>}

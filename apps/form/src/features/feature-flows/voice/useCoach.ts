@@ -9,9 +9,9 @@ import {
   greetingFor, intentById, openersFor, PAUSE_OPENERS, type AppState, type Intent, type IntentId, type PageId, type Part, type Reply,
 } from './model';
 import { understand } from './facts';
-import { openPlanDay } from './pages/planData';
+import { openPlanDay, putBackByHand } from './pages/planData';
 import { showHistory } from './pages/progressModel';
-import { carryOn, hold } from './pages/workoutRest';
+import { carryOn, endRest, hold, startRest } from './pages/workoutRest';
 import { hush, speak } from './speech';
 import { voice } from './tokens';
 
@@ -36,6 +36,7 @@ type Talk = Readonly<{
 
 const REST: Talk = { phase: 'rest', heard: 0, intent: null, asked: '', byVoice: true, reply: null, step: -1, landed: 0, line: null, openers: null };
 
+const PUT_BACK = /^undo\b|put (it|that|them|this|everything) back|change (it|that) back/i;
 export type Undoable = Readonly<{ reply: Reply; before: AppState; page: PageId }>;
 export type Coach = ReturnType<typeof useCoach>;
 /** The state a deep link opens on. It holds there, alive, until the person taps on. */
@@ -90,6 +91,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const putBack = useCallback(() => {
     if (!undoable) return;
     edit((now) => undoable.reply.undo?.(now, undoable.before) ?? now);
+    if (undoable.reply.logs) endRest();
     setChanges((all) => all.slice(0, -1));
   }, [edit, undoable]);
 
@@ -105,7 +107,9 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     reply.steps.forEach((step, index) => {
       const begin = () => setTalk((now) => ({ ...now, phase: 'doing', reply, step: index }));
       if (index === 0) begin(); else after(index * voice.pace.step, begin);
-      after(index * voice.pace.step + voice.pace.land, () => { haptic('light'); setApp(step.apply); setTalk((now) => ({ ...now, landed: index + 1 })); });
+      after(index * voice.pace.step + voice.pace.land, () => { haptic('light'); setApp(step.apply); setTalk((now) => ({ ...now, landed: index + 1 }));
+        if (reply.logs) startRest(reply.logs, latest.current.workout.restSeconds);
+      });
     });
     after((reply.steps.length - 1) * voice.pace.step + voice.pace.land + voice.pace.finish, () => { haptic('success'); setTalk((now) => ({ ...now, phase: 'done' })); });
   }, [after, clear, setApp]);
@@ -178,9 +182,11 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     if (live.current.phase !== 'doing') { close(); return; }
     clear();
     putBack();
+    // What was half done has gone back, and the page says so.
+    setBack(undoable);
     live.current = REST;
     close();
-  }, [clear, close, putBack]);
+  }, [clear, close, putBack, undoable]);
 
   const undo = useCallback(() => {
     if (!undoable) return;
@@ -209,7 +215,14 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const send = useCallback((text: string) => {
     const words = text.trim();
     if (!words) return;
-    if (/^undo\b|put (it|that|them) back/i.test(words) && undoable) { setDraft(''); undo(); return; }
+    if (PUT_BACK.test(words) && undoable) { setDraft(''); undo(); return; }
+    // Nothing of the coach's to put back: something changed by hand on Plan is what they mean.
+    if (PUT_BACK.test(words)) {
+      const done = latest.current.page === 'plan' && putBackByHand();
+      setDraft('');
+      setTalk({ ...REST, phase: 'answer', asked: words, byVoice: false, reply: { looking: [], lookingSay: '', steps: [], headline: done ? 'It’s back as it was.' : 'There’s nothing to put back.', why: done ? 'Everything else on your plan is the same.' : 'I haven’t changed anything since you last looked.', offers: [] } });
+      return;
+    }
     const { phase, reply } = live.current;
     const asks = understand(words, latest.current.page, latest.current, phase === 'answer' ? reply?.offers ?? [] : []);
     if (latest.current.workout.status === 'active') {
@@ -277,7 +290,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const openers = talk.reply?.offers ?? talk.openers ?? openersFor(app);
   return {
     ...talk, mic, sound, draft, setDraft, words, openers, undoable, isOpen: talk.phase !== 'rest', isHeld: held.current, focus, nudge, noteHidden,
-    greeting: talk.line ?? greetingFor(app), pausing: talk.phase === 'ready' && talk.openers === PAUSE_OPENERS, paused, back, goOn, tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
+    greeting: talk.line ?? greetingFor(app), pausing: talk.phase === 'ready' && talk.openers === PAUSE_OPENERS, paused: paused && app.workout.status === 'active', back, goOn, tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
     toggleSound: useCallback(() => setSound((on) => !on), []),
     hideNote: useCallback(() => setNoteHidden(true), []),
   };
