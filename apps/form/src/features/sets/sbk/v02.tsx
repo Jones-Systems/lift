@@ -56,9 +56,9 @@ export function FirstSet({ start }: VersionProps) {
       ) : (
         <Box gap={8}>
           <Txt role="read">{search.tries.length ? `Now try ${kilos(search.kg)}.` : l.cue}</Txt>
-          <Txt soft>{search.tries.length ? 'Same easy pace. Stop the set whenever you want.' : 'This one should feel light. It’s only here to be answered.'}</Txt>
+          {short && show ? null : <Txt soft>{search.tries.length ? 'Same easy pace. Stop the set whenever you want.' : 'This one should feel light. It’s only here to be answered.'}</Txt>}
           <Box row wrap gap={20} gy={0}>{roomy ? null : <Word testID="sbk-show" label={show ? 'Hold still' : 'Show me'} onPress={() => setShow(!show)} />}{past.length ? <Word testID="sbk-undo" label="Change my answer" icon="undo-2" onPress={back} /> : null}</Box>
-          {roomy || (short && !show) ? null : <Box mx={-skin.gutter}><Figure move={l.id} playing={show} ground={skin.paper} mat={skin.quiet} height={Math.round(h * (short ? 0.27 : 0.34))} label={`${l.name}. ${l.cue}`} /></Box>}
+          {roomy || (short && !show) ? null : <Box mx={-skin.gutter}><Figure move={l.id} playing={show} ground={skin.paper} mat={skin.quiet} height={Math.round(h * (short ? 0.2 : 0.34))} label={`${l.name}. ${l.cue}`} /></Box>}
         </Box>
       )}
     </Page>
