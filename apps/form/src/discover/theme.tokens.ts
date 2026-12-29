@@ -51,8 +51,8 @@ function harborSkins(): Record<Tone, Skin> {
   const theirs = { name: 'harbor' as const, display: 'Georgia', displaySpace: -0.7, read: 'Georgia',
     book: 'SchibstedGrotesk_400Regular', strong: 'SchibstedGrotesk_600SemiBold', bold: 'SchibstedGrotesk_700Bold' };
   return {
-    light: { ...light, ...theirs, page: '#FBFAF4', wash: '#E3EDE4', ink: '#123D35', soft: '#49665E', action: '#075A47', press: '#054335', quiet: '#E8EFE9', line: '#D3DFD8' },
-    deep: { ...deep, ...theirs, page: '#0E3B31', wash: '#1C5E4D', surface: '#194D41', quiet: '#22594B', line: '#356B5D', onAction: '#123D35',
+    light: { ...light, ...theirs, page: '#FBFAF4', wash: '#E3EDE4', ink: '#123D35', soft: '#49665E', action: '#075A47', press: '#054335', quiet: '#E8EFE9', line: '#D3DFD8', bar: '#1B7F63', barQuiet: '#A9CDBD' },
+    deep: { ...deep, ...theirs, page: '#0E3B31', wash: '#1C5E4D', surface: '#194D41', quiet: '#22594B', line: '#356B5D', onAction: '#123D35', bar: '#7FCDB0', barQuiet: '#3B7A66',
       papers: same({ sheet: '#256052', pale: '#194D41', deep: '#F7F3EA', ...clothes }) },
   };
 }
