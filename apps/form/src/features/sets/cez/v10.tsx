@@ -52,8 +52,10 @@ function Bench({ which, look, held, changed, onHold, onWhich, onLook, onDone }: 
 }
 /** Hold to see how it was; let go to see how it is. A quick tap leaves it showing until the next tap, for anyone who can't hold. */
 function Hold({ on, able, onHold }: { on: boolean; able: boolean; onHold: (on: boolean) => void }) {
-  const { skin, look } = useSight(), from = useRef({ at: 0, on: false });
-  const press = () => { from.current = { at: Date.now(), on }; onHold(true); }, release = () => { if (from.current.on || Date.now() - from.current.at > k.holdFor) onHold(false); };
-  return <Pressable accessibilityRole="button" accessibilityLabel={on ? 'Showing how it was. Tap to go back' : 'See how it was'} disabled={!able} accessibilityState={{ disabled: !able, selected: on }} onPressIn={press} onPressOut={release} testID="v10-hold" style={[s.hold, s.half, { minHeight: look.big ? k.touchBig : k.touch, borderRadius: skin.button, backgroundColor: on ? skin.picked : skin.mist, borderColor: on ? skin.accent : skin.edge }, !able && s.off]}><Words bold size={17} grow="control" lead={1.2} centre>{on ? 'As it was' : 'Hold to compare'}</Words></Pressable>;
+  const { skin, look } = useSight(), from = useRef({ at: 0, on: false, down: false });
+  const press = () => { from.current = { at: Date.now(), on, down: true }; onHold(true); }, release = () => { if (from.current.on || Date.now() - from.current.at > k.holdFor) onHold(false); };
+  // A screen reader sends only the tap, with no press before it.
+  const tap = () => { if (from.current.down) from.current.down = false; else onHold(!on); };
+  return <Pressable accessibilityRole="button" accessibilityLabel={on ? 'Showing how it was. Tap to go back' : 'See how it was'} disabled={!able} accessibilityState={{ disabled: !able, selected: on }} onPress={tap} onPressIn={press} onPressOut={release} testID="v10-hold" style={[s.hold, s.half, { minHeight: look.big ? k.touchBig : k.touch, borderRadius: skin.button, backgroundColor: on ? skin.picked : skin.mist, borderColor: on ? skin.accent : skin.edge }, !able && s.off]}><Words bold size={17} grow="control" lead={1.2} centre testID={on ? 'v10-as-it-was' : undefined}>{on ? 'As it was' : 'Hold to compare'}</Words></Pressable>;
 }
 const s = StyleSheet.create({ fill: { flex: 1 }, foot: { flexDirection: 'row', gap: sp[8] }, half: { flex: 1, minWidth: 0, paddingHorizontal: sp[8] }, tabs: { flexDirection: 'row', gap: sp[8] }, hold: { alignItems: 'center', justifyContent: 'center', borderWidth: k.edge }, off: { opacity: k.off }, start: { alignSelf: 'flex-start' } });

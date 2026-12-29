@@ -103,7 +103,10 @@ export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, 
   useEverySecond(w.phase === 'rest', () => act({ type: 'tick' }));
   if (w.phase === 'over') return <Over w={w} onDone={onDone} />;
   const few = look.things !== 'all';
-  const usual = w.phase === 'rest' ? (
+  // Where room is short the clock comes first, so nothing can push it under the controls.
+  const usual = w.phase === 'rest' ? short && scale > 1.4 ? (
+    <><Clock left={w.rest} /><Words size={18} soft>{`Then set ${w.set} of ${m.sets}`}</Words></>
+  ) : (
     <><Words size={18} soft>{`Rest. Set ${w.set} of ${m.sets} is next.`}</Words><Clock left={w.rest} /></>
   ) : w.phase === 'next' ? (
     <><Title size={30}>{`${m.name} done`}</Title><Words size={18} soft>{`${m.sets} sets. ${w.move + 1 < MOVES.length ? `${MOVES[w.move + 1].name} is next, whenever you are ready.` : 'That was the last one.'}`}</Words></>

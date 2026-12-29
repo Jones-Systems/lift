@@ -10,7 +10,7 @@ import { Btn, Choice, Note, RoomContext, Sheet, Sight, Title, useSight, Words } 
 type Until = 'workout' | 'morning' | 'always' | 'evenings';
 const UNTIL: Record<Until, { label: string; short: string; detail?: string }> = {
   workout: { label: 'For this workout', short: 'Larger for this workout.' },
-  morning: { label: 'Until tomorrow morning', short: 'Larger until tomorrow morning.', detail: 'It goes back by itself at 5.' },
+  morning: { label: 'Until tomorrow morning', short: 'Larger until morning.', detail: 'It goes back by itself at 5.' },
   evenings: { label: 'Every evening after 8', short: 'Larger every evening after 8.' },
   always: { label: 'Until I change it', short: 'Larger until you change it.' },
 };
@@ -33,7 +33,7 @@ export function V6({ state }: { state: string | null }) {
   const done = () => { if (on && (until === 'workout' || late && until === 'morning')) { setOn(false); setTold('off'); } nav.go('today'); };
   return (
     <Sight skin="refined" look={on ? at(size) : USUAL}>
-      <App nav={nav} notice={sheet ? null : notice} onEasier={() => { setOn(true); setTold('on'); }} set={{ onDone: done }} corner={<Btn label={on ? 'Usual' : 'Larger'} spoken={on ? 'Back to the usual size' : 'Make everything larger now'} size={17} grow="fixed" tall={k.stop} tone={on ? 'picked' : 'quiet'} onPress={flip} testID="cez-open" style={s.corner} />}>
+      <App nav={nav} notice={sheet ? null : notice} onEasier={() => { setOn(true); setTold('on'); }} set={{ onDone: done, onLog: () => setTold((t) => (t === 'on' ? null : t)) }} corner={<Btn label={on ? 'Usual' : 'Larger'} spoken={on ? 'Back to the usual size' : 'Make everything larger now'} size={17} grow="fixed" tall={k.stop} tone={on ? 'picked' : 'quiet'} onPress={flip} testID="cez-open" style={s.corner} />}>
         {sheet ? <HowLong until={until} size={size} working={working} onUntil={setUntil} onSize={(by) => setSize(sizeStep(size + by))} onOff={() => { setSheet(false); setOn(false); setTold('off'); }} onClose={() => { setSheet(false); setTold('on'); }} /> : null}
       </App>
     </Sight>
