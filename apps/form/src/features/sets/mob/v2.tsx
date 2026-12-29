@@ -2,7 +2,7 @@
 // demonstration. A question only becomes part of their plan when they say it was about them.
 import { useState, type ReactNode } from 'react';
 import { Closed, FREE_KEEPS, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, SeeSomeone, StartButton, TermPick, Ticks, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { dose, matters, movesOf, NOTHING, planOf, PRICE, said, settle, TRIAL, useFlow, type Answers, type Area, type Flow, type Topic, warns } from './flow';
+import { dose, matters, movesOf, NOTHING, planOf, PRICE, said, settle, TRIAL, useFlow, WEEK, type Answers, type Area, type Flow, type Topic, warns } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -95,7 +95,7 @@ const keptWords = (id: Id) => { const a = find(id).keep!.a; return (Object.keys(
 const ACHE = /hurt|pain|\bache|aching|click|numb|sore|swell|swollen|injur/i;
 /** A typed question goes to the closest answer Form has. With none, or when something hurts, it says so. */
 export function match(text: string): Id | null {
-  const t = text.toLowerCase(), on: readonly [RegExp, Id][] = [[/how much|price|cost|pay|free|cancel|subscri|money/, 'cost'], [/priva|data|see(s)? what|share|sell/, 'who'], [/miss|holiday|vacation|skip|away|sick/, 'miss'], [/minute|time|busy|long/, 'ten'], [/\bknees?\b/, 'knees'], [/squat|bench|gym|weight|barbell|plateau|train/, 'train'], [/what would|what do i|look like|show me|beginner|new to/, 'look']];
+  const t = text.toLowerCase(), on: readonly [RegExp, Id][] = [[/how much|price|cost|pay|free|cancel|subscri|money/, 'cost'], [/priva|data|see(s)? what|share|sell/, 'who'], [/miss|holiday|vacation|skip|away|sick/, 'miss'], [/minute|busy|(?:no|little|less|more|enough) time|how long (?:is|are|does|do|would) (?!it take to|i )/, 'ten'], [/\bknees?\b/, 'knees'], [/squat|bench|gym|weight|barbell|plateau|train/, 'train'], [/what would|what do i|look like|show me|beginner|new to/, 'look']];
   return ACHE.test(t) ? null : on.find(([find1]) => find1.test(t))?.[1] ?? null;
 }
 
@@ -191,7 +191,7 @@ function Today({ f }: { f: Flow<X> }) {
   return (
     <Box fill={1}>
       <Scroll>
-        <Box pt={8} mb={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.health === 'stop' ? 'What do I do now? Wait.' : f.s.done ? 'What now? Rest.' : 'What do I do today?'}</T><T>{f.s.done ? 'The next one is on Friday, or whenever suits you.' : `${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
+        <Box pt={8} mb={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.health === 'stop' ? 'What do I do now? Wait.' : f.s.done ? 'What now? Rest.' : 'What do I do today?'}</T><T>{f.s.done ? `The next one is on ${WEEK[a.days][1] ?? 'Tuesday'}, or whenever suits you.` : `${plan.length} movements, about ${a.minutes} minutes.`}</T></Box>
         {movesOf(f.s).map((m) => <PlanLine key={m.slot} f={f} m={m} open={open1 === m.slot} onOpen={() => setOpen(open1 === m.slot ? null : m.slot)} />)}
         <Box mt={16} g={8}><T strong>Ask, and it changes</T><Chips label="Ask, and it changes">{LATER.filter((q) => (q.id === 'home' ? a.place === 'gym' : q.id === 'less' ? a.minutes > 10 : a.level !== 'regular')).map((q) => <Chip key={q.id} id={`later-${q.id}`} label={q.ask} on={false} onPress={() => f.answer(q.a(f.s.a))} />)}<Chip id="later-more" label="Ask something else" on={false} onPress={() => f.go('ask')} /></Chips>{f.s.note ? <Changed text={f.s.note} onUndo={f.undo} /> : null}</Box>
       </Scroll>

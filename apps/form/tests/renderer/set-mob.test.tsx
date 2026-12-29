@@ -52,7 +52,7 @@ describe('onboarding into membership', () => {
     const later = { ...keepOne(NOTHING, [], 'knees').a, days: 3 as const };
     expect(dropOne(later, ['knees'], 'knees')).toEqual({ a: { ...NOTHING, days: 3 }, x: { mine: [] } });
     expect(keepOne(NOTHING, ['look'], 'train').x.mine).toEqual(['train']);
-    expect([match('How much is it?'), match('Why does my knee hurt?'), match('Do you like jazz?')]).toEqual(['cost', null, null]);
+    expect([match('How much is it?'), match('Why does my knee hurt?'), match('How long until I see results?')]).toEqual(['cost', null, null]);
   });
 
   test('a warning sign in someone’s own words comes before anything else in them', async () => {
