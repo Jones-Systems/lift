@@ -1,32 +1,52 @@
 // The research side between questions. Each page answers one thing a thoughtful person would ask, and each one is
 // worked by tapping, so there is always something to do rather than something to sit through.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { Icon } from '../shared/icons';
 import { motionEasing } from '../shared/motion';
+import Svg, { Path } from 'react-native-svg';
 import { ChartView, Field, RangeBand } from './charts';
 import { LIMITS, sourceOf, type SourceId } from './evidence';
-import { DAY_NAMES, DAY_SHORT, type Day } from './model';
+import { DAY_NAMES, DAY_SHORT, fullDays, type Day } from './model';
 import type { StepProps } from './questions';
-import { R, S, SIZE, TIME } from './tokens';
-import { Label, Open, PageMark, Settle, SourceLink, Tabs, Txt, UndoLine, useGrow, useLook, useOpenSource } from './ui';
+import { R, S, SIZE, TIME, TYPE } from './tokens';
+import { Icon, Label, Open, PageMark, Settle, SourceLink, Tabs, Txt, UndoLine, useGrow, useLook, useOpenSource } from './ui';
 
-/** The whole first screen: 137 pages, one for each review, with the light falling where the eye lands first. */
-export function PagesWall({ height }: { height: number }) {
-  const [width, setWidth] = useState(0);
-  return <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>{width && height ? <Field count={137} width={width} height={height} focus={WALL_FOCUS} reach={2.1} floor={0.045} edge={1} /> : null}</View>;
+/** The first study, lying on the reviews it was read from: 137 edges of paper, one for each, and the page on top. */
+function Stack({ room }: { room: number }) {
+  const { palette: c } = useLook(), [w, setW] = useState(0), t = useGrow(`stack${w > 0}`, 1500), small = room < 250;
+  const gap = small ? SIZE.stackGapSmall : SIZE.stackGap, laid = Math.round(REVIEWS * t), tall = REVIEWS * gap, leaf = Math.max(0, (room - tall) * PAGE_DEPTH), side = S.s14, k = small ? 0.8 : 1;
+  const edges = useMemo(() => {
+    const tones = ['', '', ''];
+    for (let i = 0; i < REVIEWS && w; i += 1) { const l = side + jitter(i) * 5, r = w - side - jitter(i + 400) * 5, y = room - 2 - i * gap; tones[i === REVIEWS - 1 ? 2 : i % 5 === 3 ? 1 : i % 2 ? 0 : 1] += i < laid ? `M${l.toFixed(1)} ${y.toFixed(2)}H${r.toFixed(1)}` : ''; }
+    return tones;
+  }, [w, laid, room, gap, side]);
+  return (
+    <View style={{ height: room }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {w ? <Svg width={w} height={room} style={StyleSheet.absoluteFill}>{edges.map((d, i) => (d ? <Path key={i} d={d} stroke={i === 0 ? c.markQuiet : c.ink} strokeOpacity={i === 0 ? 0.5 : 0.92} strokeWidth={gap * 0.72} /> : null))}</Svg> : null}
+      {w ? (
+        <View style={[s.leaf, { left: side, right: side, height: leaf, bottom: 1 + laid * gap, backgroundColor: c.ink, transform: [{ perspective: SIZE.perspective }, { rotateX: `${SIZE.pageTilt}deg` }] }]}>
+          <Label role="heading" color={c.page} style={{ fontSize: TYPE.title.size * k, lineHeight: TYPE.title.line * k }}>What strength training changed in healthy adults</Label>
+          <View style={[s.leafRule, { backgroundColor: c.page }]} />
+          {small ? null : <Label role="tick" color={c.page} style={{ fontSize: TYPE.lead.size, lineHeight: TYPE.lead.line }}>Strength, muscle size, power, balance and walking speed all improved.</Label>}
+        </View>
+      ) : null}
+    </View>
+  );
 }
-const WALL_FOCUS = [0.56, 0.2] as const;
+const REVIEWS = 137;
+/** The page is seen at a slant, so it is drawn longer than the room it takes. */
+const PAGE_DEPTH = 1.42;
+const jitter = (n: number) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
 
 export function Welcome({ height, onAccount }: { height: number; onAccount: () => void }) {
-  const { palette: c } = useLook(), open = useOpenSource();
+  const { palette: c, large } = useLook(), open = useOpenSource(), room = Math.round(Math.min(330, Math.max(150, height * (height < 640 ? 0.29 : 0.37))));
   return (
     <View style={s.welcome}>
-      <Pressable testID="sources-welcome-field" accessibilityRole="button" accessibilityLabel="137 pages, one for each research review behind the first study. Open it" onPress={() => open('currier')} style={{ minHeight: Math.max(120, height * 0.32), flexGrow: 1 }} />
-      <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>137 reviews, one page each</Label></Pressable>
+      <Pressable testID="sources-welcome-field" accessibilityRole="button" accessibilityLabel="The first study, on top of the 137 reviews it covers. Open it" onPress={() => open('currier')} style={({ pressed }) => [s.stackHold, pressed && s.pressed]}>{height && !large ? <Stack room={room} /> : null}</Pressable>
+      <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>137 reviews, one edge each. Open the first</Label></Pressable>
       <Settle order={1}><Txt role="hero" accessibilityRole="header">Strength training that shows its sources</Txt></Settle>
-      <Settle order={2}><Txt role="lead" tone="soft">A few questions, then a plan for your week. Any page you see can be opened, down to the study itself.</Txt></Settle>
+      <Settle order={2}><Txt role="lead" tone="soft">For adults 35 to 75. A few questions, then a plan for your week, with the study behind each choice one tap away.</Txt></Settle>
       <Pressable testID="sources-have-account" accessibilityRole="button" onPress={onAccount} style={s.fieldLink}><Label role="metaStrong" color={c.ink} style={s.underline}>I already have an account</Label></Pressable>
     </View>
   );
@@ -36,7 +56,7 @@ type Stage = 'first' | 'months' | 'year';
 const STAGES: Record<Stage, { title: string; life: string; honest: string; source: SourceId }> = {
   first: { title: 'You learn the movements, and they feel light.', life: 'You practice things you already do, such as rising from a chair without using your hands.', honest: 'Expect some soreness for a day or two. Across 378 trials, exercise programs made minor complaints somewhat more common and did not raise the risk of serious harm.', source: 'niemeijer' },
   months: { title: 'It begins to feel like part of your week.', life: 'Stairs, shopping bags and the walk home are good places to notice a change. We cannot tell you which week.', honest: 'New habits took about two months to settle in studies, and anywhere from 18 to 254 days.', source: 'habit' },
-  year: { title: 'Strength keeps building.', life: 'Jobs you used to hand over, such as moving a table or lifting a suitcase, may be worth trying again.', honest: 'In gym records, people built roughly 30 to 50% more strength in their first year. Yours will be your own.', source: 'steele' },
+  year: { title: 'Strength can keep building.', life: 'Jobs you used to hand over, such as moving a table or lifting a suitcase, may be worth trying again.', honest: 'In gym records, people built roughly 30 to 50% more strength in their first year. Yours will be your own.', source: 'steele' },
 };
 export function Ahead() {
   const [stage, setStage] = useState<Stage>('first'), { palette: c } = useLook(), x = STAGES[stage], chart = sourceOf(x.source).chart;
@@ -47,7 +67,7 @@ export function Ahead() {
       <View key={stage} style={s.stack}>
         <Settle><Txt role="heading">{x.title}</Txt></Settle>
         <Settle order={1}><Txt role="lead" tone="soft">{x.life}</Txt></Settle>
-        <View style={s.stageChart}>{chart.type === 'range' ? <><Txt role="figureSmall">{`${chart.from}–${chart.to}${chart.unit}`}</Txt><RangeBand from={chart.from} to={chart.to} max={chart.max} unit={chart.unit} ticks={chart.ticks} about={chart.about} run={stage} height={S.s32} /></> : chart.type === 'field' ? <Field count={chart.count} height={SIZE.climb} run={stage} /> : null}</View>
+        <View style={s.stageChart}>{chart.type === 'range' ? <><Txt role="figureSmall">{`${chart.from}–${chart.to}${chart.unit}`}</Txt><RangeBand from={chart.from} to={chart.to} max={chart.max} unit={chart.unit} ticks={chart.ticks} about={chart.about} run={stage} height={S.s32} /></> : chart.type === 'field' ? <View><Field count={chart.count} height={SIZE.climb} run={stage} /><Txt role="meta" tone="soft" style={s.fieldNote}>{`${chart.count} trials, one page each`}</Txt></View> : null}</View>
         <Settle order={2} style={[s.honest, { backgroundColor: c.raised }]}><Txt>{x.honest}</Txt><SourceLink id={x.source} /></Settle>
       </View>
       <Txt role="meta" tone="soft">These are findings from studies, not a promise from Form. People differ a lot.</Txt>
@@ -58,9 +78,10 @@ export function Ahead() {
 type Example = 'days' | 'effort' | 'swap';
 export function Method({ a }: StepProps) {
   const [example, setExample] = useState<Example>('days'), [limits, setLimits] = useState(false), { palette: c } = useLook();
-  const days = [...a.days].sort((x, y) => x - y).map((d) => DAY_NAMES[d]), list = days.length > 1 ? `${days.slice(0, -1).join(', ')} and ${days[days.length - 1]}` : days[0] ?? 'Your days';
+  const n = a.days.length, list = fullDays(a.days), named = list.charAt(0).toUpperCase() + list.slice(1);
   const EXAMPLES: Record<Example, { id: SourceId; rule: string; plan: string }> = {
-    days: { id: 'who', rule: 'Every session trains legs, hips, chest and back, so no muscle group waits a week.', plan: `${list}, the same full session each time.` },
+    days: n === 1 ? { id: 'arem', rule: 'A smaller week is worth planning well, so one day gets a full session.', plan: `${named}, for ${a.minutes} minutes. It is below the guideline, and it still counts.` }
+      : { id: 'who', rule: 'Every session trains legs, hips, chest and back, so every chosen day counts toward this.', plan: `${named}, a full session each time.${n > 4 ? ' Two would already meet the guideline.' : ''}` },
     effort: { id: 'refalo', rule: 'A set ends with one or two good reps still in you.', plan: 'You stop before the movement turns into a strain.' },
     swap: { id: 'gjestvang', rule: 'If you dislike a movement, it changes. The muscles it trains do not.', plan: 'Every movement in your plan has an alternative one tap away.' },
   };
@@ -70,7 +91,7 @@ export function Method({ a }: StepProps) {
       <Txt role="title" accessibilityRole="header">How a study becomes part of your plan</Txt>
       <Tabs label="Example" testID="sources-example" value={example} options={[{ id: 'days', title: 'Your days' }, { id: 'effort', title: 'Your effort' }, { id: 'swap', title: 'Your choices' }]} onChange={setExample} />
       <Trace key={example} rows={[{ head: 'What was published', text: sourceOf(x.id).finding, source: x.id }, { head: 'The rule we took from it', text: x.rule }, { head: 'What you will see', text: x.plan }]} />
-      <Pressable testID="sources-limits" accessibilityRole="button" accessibilityState={{ expanded: limits }} onPress={() => setLimits((v) => !v)} style={[s.limits, { backgroundColor: c.raised }]}>
+      <Pressable testID="sources-limits" accessibilityRole="button" aria-expanded={limits} onPress={() => setLimits((v) => !v)} style={[s.limits, { backgroundColor: c.raised }]}>
         <Txt role="strong" style={s.fill}>What Form does not know or do</Txt><Icon name={limits ? 'chevron-up' : 'chevron-down'} size="standard" color={c.ink} />
       </Pressable>
       <Open open={limits}><View style={s.limitList}>{LIMITS.map((line) => <View key={line} style={s.limit}><View style={[s.limitDot, { backgroundColor: c.mark }]} /><Txt style={s.fill}>{line}</Txt></View>)}</View></Open>
@@ -150,7 +171,8 @@ function Session({ day, cell, onPress, label, id }: { day: Day | null; cell: num
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, stack: { gap: S.s10 }, underline: { textDecorationLine: 'underline', flexShrink: 1 }, welcome: { gap: S.s10, flexGrow: 1 }, fieldLink: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
+  fill: { flex: 1 }, pressed: { opacity: SIZE.touched }, stackHold: { flexGrow: 1, justifyContent: 'flex-end' }, fieldNote: { marginTop: S.s6 },
+  leaf: { position: 'absolute', transformOrigin: 'bottom', borderTopLeftRadius: S.s6, borderTopRightRadius: S.s6, paddingHorizontal: S.s24, paddingTop: S.s24, gap: S.s14 }, leafRule: { height: SIZE.stroke, width: S.s48 }, stack: { gap: S.s10 }, underline: { textDecorationLine: 'underline', flexShrink: 1 }, welcome: { gap: S.s10, flexGrow: 1 }, fieldLink: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   honest: { borderRadius: R.block, paddingHorizontal: S.s20, paddingTop: S.s16, paddingBottom: S.s4, marginTop: S.s6 },
   stageChart: { marginTop: S.s4 }, mover: { flexDirection: 'row' }, moverDay: { flex: 1, alignItems: 'center', gap: S.s6, paddingHorizontal: S.s2 }, moverSlot: { alignSelf: 'stretch', height: SIZE.day, borderRadius: S.s14 },
   moverSession: { position: 'absolute', left: 0, top: 0, paddingHorizontal: S.s2 }, moverBlock: { height: SIZE.day, borderRadius: S.s14, alignItems: 'center', justifyContent: 'center' },

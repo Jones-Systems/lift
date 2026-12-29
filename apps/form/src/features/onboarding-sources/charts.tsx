@@ -6,7 +6,6 @@ import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import type { Chart } from './evidence';
 import { R, S, SIZE } from './tokens';
 import { PageMark, Txt, useGrow, useLook } from './ui';
-import { Icon } from '../shared/icons';
 
 const dot = (x: number, y: number, r: number) => `M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(r * 2).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-r * 2).toFixed(2)} 0`;
 /** A fixed, repeatable scatter: the same study always starts from the same place. */
@@ -19,9 +18,11 @@ const print = (x: number, y: number, w: number, h: number, seed: number) => {
   return Array.from({ length: lines }, (_, i) => `M${left.toFixed(1)} ${(y + h * (0.2 + (0.64 * i) / (lines - 1))).toFixed(1)}h${(wide * (i === 0 ? 0.72 : i === lines - 1 ? 0.35 + noise(seed + i) * 0.4 : 0.86 + noise(seed + i * 7) * 0.14)).toFixed(1)}`).join('');
 };
 const LEVELS = 8;
+/** Once the light has passed, every study carries the same weight: brightness is not a ranking. */
+const SETTLED = 0.86;
 
 /** One page for every study counted, or one mark for every person. Light falls across them from one side, and they come up with it. */
-export function Field({ count, height, width: fixed, people = false, run, focus = [0.3, 0.2], reach = 1.5, floor = 0.42, edge = 0 }: { count: number; height: number; width?: number; people?: boolean; run?: unknown; focus?: readonly [number, number]; reach?: number; floor?: number; edge?: number }) {
+export function Field({ count, height, width: fixed, people = false, run, focus = [0.3, 0.2], reach = 1.5, floor = 0.42 }: { count: number; height: number; width?: number; people?: boolean; run?: unknown; focus?: readonly [number, number]; reach?: number; floor?: number }) {
   const { palette: c } = useLook(), [measured, setWidth] = useState(0), width = fixed ?? measured, t = useGrow(`${count}:${run}:${width > 0}`, 1500);
   const levels = useMemo(() => {
     if (!width || !height) return [];
@@ -39,8 +40,8 @@ export function Field({ count, height, width: fixed, people = false, run, focus 
       {width ? (
         <Svg width={width} height={height}>
           {levels.map((level, i) => {
-            const far = i / (LEVELS - 1), lit = floor + (1 - floor) * (1 - far) ** (edge ? 1.7 : 1), arrive = Math.min(1, Math.max(0, t * 1.9 - far * 0.9));
-            return level.marks ? <G key={i} opacity={lit * arrive}><Path d={level.marks} fill={c.mark} />{level.lines ? <Path d={level.lines} stroke={c.page} strokeWidth={level.stroke} strokeLinecap="round" fill="none" /> : null}</G> : null;
+            const far = i / (LEVELS - 1), lit = floor + (1 - floor) * (1 - far), arrive = Math.min(1, Math.max(0, t * 1.9 - far * 0.9));
+            return level.marks ? <G key={i} opacity={arrive * (lit * (1 - t) + SETTLED * t)}><Path d={level.marks} fill={c.mark} />{level.lines ? <Path d={level.lines} stroke={c.page} strokeWidth={level.stroke} strokeLinecap="round" fill="none" /> : null}</G> : null;
           })}
         </Svg>
       ) : null}
@@ -53,7 +54,7 @@ export function RangeBand({ from, to, max, unit, ticks, you, youLabel, about, ru
   from: number; to: number; max: number; unit: string; ticks: readonly number[]; you?: number; youLabel?: string; about?: { at: number; label: string }; run?: unknown; height?: number;
 }) {
   const { palette: c, scale } = useLook(), [width, setWidth] = useState(0), t = useGrow(`${from}:${to}:${run}`, 1000), inset = S.s16, span = Math.max(0, width - inset * 2);
-  const at = (v: number) => inset + (Math.min(v, max) / max) * span, mid = (from + to) / 2, a = mid + (from - mid) * t, b = mid + (to - mid) * t, label = 26 * Math.min(scale, 1.6);
+  const past = you !== undefined && you > max, at = (v: number) => inset + (Math.min(v, max) / max) * span, mid = (from + to) / 2, a = mid + (from - mid) * t, b = mid + (to - mid) * t, label = 26 * Math.min(scale, 1.6);
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={`From ${from} to ${to}${unit}${you !== undefined ? `. Yours: ${you}${unit}` : ''}`}>
       {width ? (
@@ -63,13 +64,14 @@ export function RangeBand({ from, to, max, unit, ticks, you, youLabel, about, ru
               <Rect x={inset} y={height / 2 + S.s8 - 3} width={span} height={6} rx={3} fill={c.ghost} />
               <Rect x={at(a)} y={S.s8} width={Math.max(2, at(b) - at(a))} height={height} rx={Math.min(height / 2, 12)} fill={c.mark} opacity={0.92} />
               {about ? <Line x1={at(about.at)} x2={at(about.at)} y1={S.s8} y2={height + S.s8} stroke={c.page} strokeWidth={2.5} opacity={t} /> : null}
-              {you !== undefined ? <Circle cx={at(you)} cy={height / 2 + S.s8} r={13} fill={c.page} stroke={c.ink} strokeWidth={4} /> : null}
+              {past ? <Path d={`M${inset + span - 9} ${height / 2 + S.s8 - 10}l10 10l-10 10`} stroke={c.ink} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : you !== undefined ? <Circle cx={at(you)} cy={height / 2 + S.s8} r={13} fill={c.page} stroke={c.ink} strokeWidth={4} /> : null}
             </Svg>
           </View>
           <View style={{ height: label }}>
             {ticks.map((tick) => <View key={tick} style={[s.tick, { left: at(tick) }]}><Txt role="tick" tone="soft" center>{tick}</Txt></View>)}
           </View>
           {about ? <View style={{ paddingLeft: Math.max(0, at(about.at) - S.s20) }}><Txt role="metaStrong">{about.label}</Txt></View> : null}
+          {past ? <Txt role="metaStrong" style={s.past}>{`${you}${unit}, beyond this chart`}</Txt> : null}
           {you !== undefined && youLabel ? <Txt role="metaStrong" style={s.you}>{youLabel}</Txt> : null}
         </>
       ) : <View style={{ height: height + S.s16 + label }} />}
@@ -94,10 +96,11 @@ export function ShareBars({ items, run }: { items: readonly { label: string; val
 
 function Level({ a, b, result, weeks }: { a: string; b: string; result: string; weeks?: number }) {
   const { palette: c } = useLook(), t = useGrow(a, 1300), [w, setW] = useState(0);
-  const lane = (y: number, color: string) => <Path d={`M8 ${y + 46}C${w * 0.35} ${y + 44} ${w * 0.6} ${y + 8} ${w - 14} ${y}`} stroke={color} strokeWidth={9} strokeLinecap="round" fill="none" strokeDasharray={[w * 1.2, w * 1.2]} strokeDashoffset={w * 1.2 * (1 - t)} />;
+  // Both groups set out from one point and arrive at one point, because arriving together is the finding.
+  const lane = (sway: number, color: string) => <Path d={`M10 96C${w * 0.2} ${96 - sway} ${w * 0.32} ${76 - sway} ${w * 0.5} 58S${w * 0.8} ${36 + sway} ${w - 14} 18`} stroke={color} strokeWidth={8} strokeLinecap="round" fill="none" strokeDasharray={[w * 1.2, w * 1.2]} strokeDashoffset={w * 1.2 * (1 - t)} />;
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`${a} and ${b}. ${result}.`}>
-      {w ? <Svg width={w} height={SIZE.level}>{lane(12, c.mark)}{lane(44, c.markQuiet)}</Svg> : <View style={s.levelGap} />}
+      {w ? <Svg width={w} height={SIZE.level}>{lane(-26, c.markQuiet)}{lane(30, c.mark)}</Svg> : <View style={s.levelGap} />}
       <View style={s.legend}><Key color={c.mark} text={a} /><Key color={c.markQuiet} text={b} /></View>
       <Txt role="heading" style={s.result}>{result}</Txt>
       <Txt role="small" tone="soft">{weeks ? `Over ${weeks} weeks. ` : ''}A sketch of the finding, not measured values.</Txt>
@@ -114,10 +117,10 @@ function BreakLine({ caption }: { caption: string }) {
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityLabel={`One group trained without stopping. One took a 10-week break. ${caption}.`}>
       {w ? (
         <Svg width={w} height={SIZE.pause}>
-          {seg(`M${x(0)} 118C${x(0.3)} 92 ${x(0.6)} 44 ${x(1)} 26`, c.markQuiet, 0, 1)}
-          {seg(`M${x(0)} 136C${x(0.12)} 126 ${x(0.22)} 108 ${x(0.33)} 98`, c.mark, 0, 0.35)}
+          {seg(`M${x(0)} 134C${x(0.2)} 78 ${x(0.62)} 34 ${x(1)} 24`, c.markQuiet, 0, 1)}
+          {seg(`M${x(0)} 134C${x(0.1)} 122 ${x(0.22)} 106 ${x(0.33)} 98`, c.mark, 0, 0.35)}
           {t > 0.35 ? <Path d={`M${x(0.37)} 98C${x(0.45)} 104 ${x(0.55)} 112 ${x(0.63)} 114`} stroke={c.mark} strokeWidth={5} strokeLinecap="round" fill="none" strokeDasharray={[1, 11]} /> : null}
-          {seg(`M${x(0.67)} 114C${x(0.75)} 92 ${x(0.86)} 54 ${x(1)} 40`, c.mark, 0.62, 1)}
+          {seg(`M${x(0.67)} 114C${x(0.75)} 92 ${x(0.86)} 42 ${x(1)} 24`, c.mark, 0.62, 1)}
         </Svg>
       ) : <View style={s.breakGap} />}
       <View style={s.legend}><Key color={c.mark} text="Took 10 weeks off" /><Key color={c.markQuiet} text="Never stopped" /></View>
@@ -158,16 +161,16 @@ export function ChartView({ chart, run }: { chart: Chart; run?: unknown }) {
     case 'break': return <BreakLine caption={chart.caption} />;
     case 'reps': return <Reps total={chart.total} spare={chart.spare} caption={chart.caption} />;
     case 'panel': return <View style={s.panel}>{chart.items.map((item) => <View key={item.name} style={s.check}><PageMark color={c.mark} size={S.s28} /><View style={s.flex}><Txt role="strong">{item.name}</Txt><Txt role="meta" tone="soft">{item.says}</Txt></View></View>)}</View>;
-    case 'checks': return <View style={s.panel}>{chart.items.map((item) => <View key={item} style={s.check}><View style={[s.checkDot, { backgroundColor: c.mark }]}><Icon name="check" size="inline" color={c.page} /></View><Txt role="strong" style={s.flex}>{item}</Txt></View>)}<Txt role="heading" style={s.result}>{chart.result}</Txt></View>;
+    case 'checks': return <View style={s.panel}><Txt role="metaStrong" tone="mark">The guidance asks three things</Txt>{chart.items.map((item, i) => <View key={item} style={s.asked}><Txt role="figureSmall" style={s.askedNumber}>{i + 1}</Txt><Txt role="lead" style={s.flex}>{item}</Txt></View>)}<Txt role="heading" style={s.result}>{chart.result}</Txt></View>;
   }
 }
 
 const s = StyleSheet.create({
-  flex: { flex: 1 }, tick: { position: 'absolute', width: S.s56, marginLeft: -S.s28 }, you: { marginTop: S.s4 },
+  flex: { flex: 1 }, tick: { position: 'absolute', width: S.s56, marginLeft: -S.s28 }, you: { marginTop: S.s4 }, past: { textAlign: 'right' },
   bars: { gap: S.s20 }, bar: { gap: S.s6 }, track: { height: SIZE.bar, borderRadius: R.full, overflow: 'hidden' }, fillBar: { height: '100%', borderRadius: R.full }, of: { marginTop: S.s12 },
   levelGap: { height: SIZE.level }, breakGap: { height: SIZE.pause }, legend: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s16, rowGap: S.s4 }, key: { flexDirection: 'row', alignItems: 'center', gap: S.s8 }, keyDot: { width: SIZE.mark, height: SIZE.mark, borderRadius: R.full },
   result: { marginTop: S.s14, marginBottom: S.s4 }, count: { flexDirection: 'row', alignItems: 'baseline', gap: S.s10, marginTop: S.s12, flexWrap: 'wrap' }, countText: { flexShrink: 1 }, rangeCaption: { marginBottom: S.s8 },
   reps: { flexDirection: 'row', justifyContent: 'space-between' }, rep: { width: S.s24, height: S.s24, borderRadius: R.full, borderWidth: SIZE.stroke },
   week: { flexDirection: 'row', gap: S.s8 }, weekDay: { flex: 1, alignItems: 'center', gap: S.s6 }, weekBar: { alignSelf: 'stretch', height: SIZE.chartShort, borderRadius: S.s12, overflow: 'hidden', justifyContent: 'flex-end' }, weekFill: { borderRadius: S.s12 },
-  panel: { gap: S.s16 }, check: { flexDirection: 'row', alignItems: 'center', gap: S.s14 }, checkDot: { width: S.s32, height: S.s32, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' },
+  panel: { gap: S.s16 }, check: { flexDirection: 'row', alignItems: 'center', gap: S.s14 }, asked: { flexDirection: 'row', alignItems: 'baseline', gap: S.s14 }, askedNumber: { minWidth: S.s24 },
 });

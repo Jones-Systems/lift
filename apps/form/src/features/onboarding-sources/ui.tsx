@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Icon, type IconName } from '../shared/icons';
+import { Icon as SharedIcon, iconSize, type IconName, type IconSize } from '../shared/icons';
 import { motionEasing } from '../shared/motion';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
@@ -43,6 +43,12 @@ export type Tone = 'ink' | 'soft' | 'accent' | 'onAccent' | 'mark' | 'onPick' | 
 export function Txt({ role = 'body', tone = 'ink', style, center, ...props }: Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Tone; center?: boolean; style?: StyleProp<TextStyle> }) {
   const { palette, scale } = useLook(), spec = TYPE[role], k = Math.min(scale, spec.cap);
   return <Text {...props} style={[{ fontFamily: FONT_SET[spec.face], fontSize: spec.size * k, lineHeight: spec.line * k, letterSpacing: spec.track, color: palette[tone] }, center && s.center, style]} />;
+}
+
+/** An icon that grows with the words beside it. */
+export function Icon({ name, size = 'standard', color }: { name: IconName; size?: IconSize; color: string }) {
+  const { scale } = useLook();
+  return <SharedIcon name={name} size={Math.round(iconSize[size] * Math.min(scale, 1.5))} color={color} />;
 }
 
 /** A slow change of light across the whole page. No picture in it, only where the brightness falls. */
@@ -103,6 +109,8 @@ export function Open({ open, children }: { open: boolean; children: ReactNode })
     return () => clearTimeout(timer);
   }, [open, calm, p]);
   const style = useAnimatedStyle(() => (height === 0 ? { height: p.value === 1 ? undefined : 0, opacity: p.value } : { height: p.value === 1 ? undefined : height * p.value, opacity: p.value }), [height]);
+  // Under Reduce Motion a block is simply there or not, with nothing to wait for.
+  if (calm) return open ? <View>{children}</View> : null;
   if (!open && !kept) return null;
   return (
     <Reanimated.View style={[s.clip, style]}>
@@ -114,10 +122,10 @@ export function Open({ open, children }: { open: boolean; children: ReactNode })
 export function Button({ label, onPress, icon, kind = 'solid', disabled, testID, hint, style }: {
   label: string; onPress: () => void; icon?: IconName; kind?: 'solid' | 'soft' | 'plain'; disabled?: boolean; testID?: string; hint?: string; style?: StyleProp<ViewStyle>;
 }) {
-  const { palette: c } = useLook(), solid = kind === 'solid', color = solid ? c.onAccent : kind === 'soft' ? c.ink : c.ink;
+  const { palette: c } = useLook(), solid = kind === 'solid', off = Boolean(disabled), color = off ? c.soft : solid ? c.onAccent : c.ink;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [s.button, kind !== 'solid' && s.buttonLow, { backgroundColor: solid ? (pressed ? c.accentPressed : c.accent) : kind === 'soft' ? (pressed ? c.pressed : c.raised) : pressed ? c.raised : 'transparent' }, disabled && s.dimmed, style]}>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} onPress={onPress}
+      style={({ pressed }) => [s.button, kind !== 'solid' && s.buttonLow, { backgroundColor: off ? c.pressed : solid ? (pressed ? c.accentPressed : c.accent) : kind === 'soft' ? (pressed ? c.pressed : c.raised) : pressed ? c.raised : 'transparent' }, style]}>
       <Label role="strong" color={color}>{label}</Label>
       {icon ? <Icon name={icon} size="inline" color={color} /> : null}
     </Pressable>
@@ -158,7 +166,7 @@ export function useHelp(text: string): { button: ReactNode; answer: ReactNode } 
   const { palette: c } = useLook(), [open, setOpen] = useState(false);
   return {
     button: (
-      <Pressable testID="sources-why" accessibilityRole="button" accessibilityLabel="Why we ask" accessibilityState={{ expanded: open }} onPress={() => setOpen((x) => !x)} style={s.help}>
+      <Pressable testID="sources-why" accessibilityRole="button" accessibilityLabel="Why we ask" aria-expanded={open} onPress={() => setOpen((x) => !x)} style={s.help}>
         <View style={[s.helpDot, { backgroundColor: open ? c.ink : c.mark }]}><Label role="mark" color={c.page} style={s.helpMark}>{open ? '×' : '?'}</Label></View>
       </Pressable>
     ),
@@ -182,7 +190,7 @@ export function Answer({ title, detail, because, source, on, onPress, testID }: 
   const { palette: c } = useLook();
   return (
     <View style={[s.answer, { backgroundColor: on ? c.pick : 'transparent' }]}>
-      <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.answerRow, pressed && !on && { backgroundColor: c.pressed }]}>
+      <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.answerRow, pressed && !on && { backgroundColor: c.pressed }]}>
         <View style={[s.radio, { borderColor: on ? c.onPick : c.ring }]}>{on ? <View style={[s.radioDot, { backgroundColor: c.onPick }]} /> : null}</View>
         <View style={s.fill}><Label role="heading" color={on ? c.onPick : c.ink}>{title}</Label>{detail ? <Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label> : null}</View>
       </Pressable>
@@ -201,9 +209,9 @@ export function Answer({ title, detail, because, source, on, onPress, testID }: 
 export function Chip({ title, on, onPress, testID, role = 'checkbox', raised }: { title: string; on: boolean; onPress: () => void; testID?: string; role?: 'checkbox' | 'radio'; /** On a raised ground, the chip takes the page color. */ raised?: boolean }) {
   const { palette: c } = useLook();
   return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress}
-      style={({ pressed }) => [s.chip, { backgroundColor: on ? c.pick : pressed ? c.pressed : raised ? c.page : c.raised }]}>
-      {on ? <Icon name="check" size="inline" color={c.onPick} /> : null}
+    <Pressable testID={testID} accessibilityRole={role} aria-checked={on} accessibilityLabel={title} onPress={onPress}
+      style={({ pressed }) => [s.chip, { borderColor: on ? c.pick : c.ring, backgroundColor: on ? c.pick : pressed ? c.pressed : raised ? c.page : 'transparent' }]}>
+      {role === 'checkbox' ? <Icon name={on ? 'check' : 'plus'} size="inline" color={on ? c.onPick : c.soft} /> : null}
       <Label role="strong" color={on ? c.onPick : c.ink}>{title}</Label>
     </Pressable>
   );
@@ -221,7 +229,7 @@ export function Tabs<T extends string>({ options, value, onChange, label, testID
       <View style={s.fillRow} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {width && found >= 0 ? <Reanimated.View style={[s.tabGround, { width: cell, backgroundColor: c.pick }, slide]} /> : null}
         {options.map((o) => (
-          <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: o.id === value }} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}>
+          <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" aria-checked={o.id === value} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}>
             <Label role="metaStrong" color={o.id === value ? c.onPick : c.ink} style={s.center}>{o.title}</Label>
           </Pressable>
         ))}
@@ -253,7 +261,7 @@ const s = StyleSheet.create({
   answer: { borderRadius: R.block, overflow: 'hidden', marginHorizontal: -S.s16 }, answerRow: { minHeight: SIZE.day, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s16, paddingVertical: S.s14 },
   radio: { width: SIZE.radio, height: SIZE.radio, borderRadius: R.full, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: SIZE.radioDot, height: SIZE.radioDot, borderRadius: R.full },
   because: { paddingLeft: S.s16 + SIZE.radio + S.s14, paddingRight: S.s16, paddingBottom: S.s8, gap: S.s4 },
-  chip: { minHeight: SIZE.target, borderRadius: R.full, paddingHorizontal: S.s20, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
+  chip: { minHeight: SIZE.target, borderWidth: S.hair, borderRadius: R.full, paddingHorizontal: S.s16, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   tabs: { borderRadius: R.full, padding: S.s4 }, tabsTall: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, fillRow: { flexDirection: 'row' }, tab: { flex: 1, minHeight: SIZE.target, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.s4 },
   tabGround: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: R.full },
   undo: { borderRadius: R.field, paddingLeft: S.s16, flexDirection: 'row', alignItems: 'center', gap: S.s8 }, undoButton: { minHeight: SIZE.target, paddingHorizontal: S.s16, flexDirection: 'row', alignItems: 'center', gap: S.s6 },

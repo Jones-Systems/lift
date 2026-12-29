@@ -1,7 +1,6 @@
 // The reader's side: every question, on paper. An answer turns to the research color and opens to its reason.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
-import { Icon } from '../shared/icons';
 import { RangeBand } from './charts';
 import type { SourceId } from './evidence';
 import {
@@ -9,10 +8,10 @@ import {
   type Answers, type Changing, type Day, type Edits, type Minutes, type Place,
 } from './model';
 import { FONT_SET, R, S, SIZE, TYPE } from './tokens';
-import { Answer, Chip, Heading, Label, Open, SourceLink, Tabs, Txt, useGrow, useLook } from './ui';
+import { Answer, Chip, Heading, Icon, Label, Open, SourceLink, Tabs, Txt, useGrow, useLook } from './ui';
 import { Text } from 'react-native';
 
-export type StepProps = { a: Answers; set: (patch: Partial<Answers>) => void; edits: Edits; setEdits: (edits: Edits) => void };
+export type StepProps = { a: Answers; set: (patch: Partial<Answers>) => void; edits: Edits; setEdits: (edits: Edits) => void; /** Opens everything they have told us. */ onAnswers?: () => void };
 
 export function Reading({ a, set }: StepProps) {
   const { palette: c, large } = useLook();
@@ -29,7 +28,7 @@ export function Reading({ a, set }: StepProps) {
         {([['standard', 'Standard', 'Regular text, quieter tones'], ['easy', 'Easier to see', 'Larger text, stronger contrast']] as const).map(([id, title, detail]) => {
           const on = a.look === id;
           return (
-            <Pressable key={id} testID={`sources-look-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${title}. ${detail}`} onPress={() => set({ look: id })} style={[s.look, { backgroundColor: on ? c.pick : c.raised }]}>
+            <Pressable key={id} testID={`sources-look-${id}`} accessibilityRole="radio" aria-checked={on} accessibilityLabel={`${title}. ${detail}`} onPress={() => set({ look: id })} style={[s.look, { backgroundColor: on ? c.pick : c.raised }]}>
               <View style={s.lookHead}><View style={s.fill}><Label color={on ? c.onPick : c.ink}>{title}</Label><Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label></View>{on ? <Icon name="check" size="standard" color={c.onPick} /> : null}</View>
               <View style={[s.specimen, { backgroundColor: c.page }]}>{sample(id === 'easy')}</View>
             </Pressable>
@@ -61,8 +60,8 @@ export function StartStep({ a, set }: StepProps) {
 function DayBar({ day, on, onPress }: { day: Day; on: boolean; onPress: () => void }) {
   const { palette: c } = useLook(), t = useGrow(on, 420);
   return (
-    <Pressable testID={`sources-day-${day}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${DAY_NAMES[day]}: ${on ? 'strength' : 'rest or an easy walk'}`} onPress={onPress} style={s.day}>
-      <View style={[s.dayBar, { backgroundColor: c.raised }]}><View style={[s.dayFill, { backgroundColor: on ? c.pick : c.markQuiet, height: on ? `${40 + 60 * t}%` : `${22 - 6 * (1 - t)}%` }]} />{on ? <View style={s.dayCheck}><Icon name="check" size="inline" color={c.onPick} /></View> : null}</View>
+    <Pressable testID={`sources-day-${day}`} accessibilityRole="checkbox" aria-checked={on} accessibilityLabel={`${DAY_NAMES[day]}: ${on ? 'strength' : 'rest or an easy walk'}`} onPress={onPress} style={s.day}>
+      <View style={[s.dayBar, { backgroundColor: c.raised }]}>{on ? <View style={[s.dayFill, { backgroundColor: c.pick, height: `${100 * t}%` }]} /> : null}{on ? <View style={s.dayCheck}><Icon name="check" size="inline" color={c.onPick} /></View> : null}</View>
       <Txt role={on ? 'metaStrong' : 'meta'} tone={on ? 'ink' : 'soft'}>{DAY_SHORT[day]}</Txt>
     </Pressable>
   );
@@ -79,7 +78,7 @@ export function WeekStep({ a, set }: StepProps) {
       <View style={s.weekChart} accessibilityLiveRegion="polite">
         <View style={s.total}><Txt role="figureSmall">{total}</Txt><Txt role="strong">minutes a week</Txt></View>
         <Txt role="meta" tone="soft">The band marks the 30 to 60 minutes linked to a lower risk of early death.</Txt>
-        <RangeBand from={30} to={60} max={Math.max(120, total + 20)} unit=" min" ticks={[0, 30, 60, 90, 120]} you={total} height={S.s28} run="week" />
+        <RangeBand from={30} to={60} max={120} unit=" min" ticks={[0, 30, 60, 90, 120]} you={total} height={S.s28} run="week" />
       </View>
       {a.days.length ? <View><Txt>{note.text}</Txt><SourceLink id={note.source} /></View> : null}
       <View style={[s.snack, { backgroundColor: c.raised }]}>
@@ -98,10 +97,10 @@ export function SessionList({ a, edits }: { a: Answers; edits: Edits }) {
   return <View accessibilityLiveRegion="polite" testID="sources-session">{moves.map((m) => <SessionRow key={m.part} name={m.name} works={m.works} fresh={fresh.includes(m.name)} />)}</View>;
 }
 function SessionRow({ name, works, fresh }: { name: string; works: string; fresh: boolean }) {
-  const { palette: c } = useLook(), t = useGrow(name, 520);
+  const { palette: c, calm } = useLook(), t = useGrow(name, 1700), sweep = Math.min(1, t * 1.6), fade = calm ? 1 : 1 - Math.max(0, (t - 0.72) / 0.28);
   return (
     <View style={s.session}>
-      <View style={[s.sessionLight, { backgroundColor: c.wash, width: fresh ? `${t * 100}%` : 0 }]} />
+      {fresh ? <View style={s.sessionLight}><View style={[s.sessionSweep, { backgroundColor: c.wash, width: `${sweep * 100}%`, opacity: fade }]} /></View> : null}
       <Txt role="heading" style={s.sessionName}>{name}</Txt><Txt role="meta" tone="soft">{works}</Txt>
     </View>
   );
@@ -115,7 +114,7 @@ export function PlaceStep({ a, set, edits }: StepProps) {
       <Open open={a.place !== 'gym'}>
         <View style={s.gear}><Txt role="metaStrong" tone="soft">At home I have</Txt><View style={s.chips}>{GEAR.map((g) => <Chip key={g.id} title={g.title} on={a.gear.includes(g.id)} onPress={() => set({ gear: toggle(a.gear, g.id) })} testID={`sources-gear-${g.id}`} />)}</View>{a.gear.length === 0 ? <Txt role="meta" tone="soft">Nothing selected is fine. Your own weight is enough to begin.</Txt> : null}</View>
       </Open>
-      <View style={s.block}><Txt role="metaStrong" tone="soft">Your first session</Txt><SessionList a={a} edits={edits} /></View>
+      <View style={s.block}><Txt role="metaStrong" tone="soft">Your first session</Txt><SessionList a={a} edits={edits} />{a.place === 'both' ? <Txt role="meta" tone="soft">Planned with what you have at home, so it works on any day. Machines are offered as swaps.</Txt> : null}</View>
       <View><Txt>Every session covers all the major muscle groups, whatever you have.</Txt><SourceLink id="who" /></View>
     </>
   );
@@ -127,7 +126,7 @@ export function CareStep({ a, set, edits }: StepProps) {
     <>
       <Heading title="Anything we should be careful with?" why="We use this only to choose kinder movements. It stays with your plan, and you can skip it or change it later." />
       <View style={s.chips}>
-        {CARE.map((x) => <Chip key={x.id} title={x.title} on={a.care.includes(x.id)} onPress={() => set({ care: toggle(a.care, x.id), careNone: false, changing: null })} testID={`sources-care-${x.id}`} />)}
+        {CARE.map((x) => <Chip key={x.id} title={x.title} on={a.care.includes(x.id)} onPress={() => { const care = toggle(a.care, x.id); set({ care, careNone: false, changing: care.length ? a.changing : null }); }} testID={`sources-care-${x.id}`} />)}
         <Chip title="Nothing right now" on={a.careNone} onPress={() => set({ careNone: !a.careNone, care: [], changing: null })} testID="sources-care-none" />
       </View>
       <Open open={a.care.length > 0}>
@@ -161,12 +160,12 @@ export function SafetyStep({ a, set }: StepProps) {
   return (
     <>
       <Heading title="Two questions before you begin" why="Sports-medicine guidance uses these to decide who should speak to a clinician first. You can skip them. Form cannot assess symptoms." />
-      <View style={s.ask}><Txt role="lead">Do you get chest pain, faint, or feel unusually short of breath with effort?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Symptoms with effort" testID="sources-symptoms" value={yes(a.symptoms)} options={YESNO} onChange={(x) => set({ symptoms: x === 'yes' })} /></View>
-      <View style={s.ask}><Txt role="lead">Have you been told you have heart disease, diabetes or another metabolic disease, or kidney disease?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Known conditions" testID="sources-condition" value={yes(a.condition)} options={YESNO} onChange={(x) => set({ condition: x === 'yes' })} /></View>
+      <View style={s.ask}><Txt role="lead">Do you get chest pain, faint, or feel unusually short of breath with effort?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Symptoms with effort" testID="sources-symptoms" value={yes(a.symptoms)} options={YESNO} onChange={(x) => set({ symptoms: x === yes(a.symptoms) ? null : x === 'yes' })} /></View>
+      <View style={s.ask}><Txt role="lead">Have you been told you have heart disease, diabetes or another metabolic disease, or kidney disease?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Known conditions" testID="sources-condition" value={yes(a.condition)} options={YESNO} onChange={(x) => set({ condition: x === yes(a.condition) ? null : x === 'yes' })} /></View>
       {done ? (a.symptoms || a.condition ? <Notice text="Please talk to a clinician before your first workout. You can finish your plan now, and it will wait until you are ready." />
         : <Txt>{hold ? 'Thank you. Because of your earlier answer, your first workout will still wait until you have had that checked.' : 'Thank you. Guidance says people who answer this way can usually start gently. If you are unsure, ask a clinician.'}</Txt>) : null}
       <SourceLink id="riebe" />
-      <Pressable testID="sources-signs" accessibilityRole="button" accessibilityState={{ expanded: signs }} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={useLook().palette.ink} /></Pressable>
+      <Pressable testID="sources-signs" accessibilityRole="button" aria-expanded={signs} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={useLook().palette.ink} /></Pressable>
       <Open open={signs}><StopSigns /></Open>
     </>
   );
@@ -203,7 +202,7 @@ const s = StyleSheet.create({
   look: { borderRadius: R.block, padding: S.s12, gap: S.s12 }, lookHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s8, paddingTop: S.s4 }, specimen: { borderRadius: R.field, padding: S.s16 }, sample: { gap: S.s4 },
   days: { flexDirection: 'row', gap: S.s6 }, day: { flex: 1, alignItems: 'center', gap: S.s6 }, dayBar: { alignSelf: 'stretch', height: SIZE.dayBar, borderRadius: S.s14, overflow: 'hidden', justifyContent: 'flex-end' }, dayFill: { borderRadius: S.s14 }, dayCheck: { position: 'absolute', left: 0, right: 0, bottom: S.s12, alignItems: 'center' },
   weekChart: { gap: S.s4 }, total: { flexDirection: 'row', alignItems: 'baseline', gap: S.s8 }, snack: { borderRadius: R.block, paddingHorizontal: S.s20, paddingVertical: S.s12 }, snackRow: { flexDirection: 'row', alignItems: 'center', gap: S.s12 },
-  session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: S.s8, paddingVertical: S.s4 }, sessionName: { flexGrow: 1 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, borderRadius: S.s14 },
+  session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: S.s8, paddingVertical: S.s4 }, sessionName: { flexGrow: 1 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, right: -S.s12 }, sessionSweep: { flex: 1, borderRadius: S.s14 },
   change: { flexDirection: 'row', gap: S.s12, paddingVertical: S.s6 }, notice: { borderRadius: R.block, padding: S.s16, flexDirection: 'row', gap: S.s12 }, ask: { gap: S.s12 },
   disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signs: { gap: S.s10, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },
   soFar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 }, soFarText: { flexShrink: 1 }, soFarLine: { height: SIZE.stroke, borderRadius: R.full, marginTop: S.s2 },

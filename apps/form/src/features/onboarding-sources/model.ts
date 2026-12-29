@@ -1,6 +1,6 @@
 // The steps, the answers and the plan behind "Show your sources". Pure rules: every choice in the plan names the
 // published work it rests on, or says plainly that it is Form's own judgment. Nothing is saved or sent.
-import type { SourceId } from './evidence';
+import { sourceOf, type SourceId } from './evidence';
 
 export type Side = 'paper' | 'deep';
 export const STEPS = [
@@ -26,7 +26,7 @@ export type Look = 'standard' | 'easy';
 export type Goal = 'everyday' | 'steady' | 'joints' | 'muscle' | 'return';
 export type Start = 'none' | 'some' | 'regular';
 export type Place = 'home' | 'gym' | 'both';
-export type Gear = 'dumbbells' | 'bands' | 'kettlebell' | 'bench';
+export type Gear = 'dumbbells' | 'bands' | 'kettlebell';
 export type Care = 'knees' | 'hips' | 'back' | 'shoulders' | 'wrists' | 'balance';
 export type Changing = 'no' | 'yes' | 'unsure';
 export type Safety = 'clear' | 'check' | 'skipped';
@@ -66,7 +66,7 @@ export const STARTS: readonly Choice<Start>[] = [
 ];
 export const PLACES: readonly { id: Place; title: string }[] = [{ id: 'home', title: 'At home' }, { id: 'gym', title: 'At a gym' }, { id: 'both', title: 'Both' }];
 export const GEAR: readonly { id: Gear; title: string }[] = [
-  { id: 'dumbbells', title: 'Dumbbells' }, { id: 'bands', title: 'Resistance band' }, { id: 'kettlebell', title: 'Kettlebell' }, { id: 'bench', title: 'Bench' },
+  { id: 'dumbbells', title: 'Dumbbells' }, { id: 'bands', title: 'Resistance band' }, { id: 'kettlebell', title: 'Kettlebell' },
 ];
 export const CARE: readonly { id: Care; title: string }[] = [
   { id: 'knees', title: 'Knees' }, { id: 'hips', title: 'Hips' }, { id: 'back', title: 'Lower back' },
@@ -82,13 +82,14 @@ export const STOP_SIGNS: readonly string[] = ['Chest pain or pressure, severe or
 
 export const toggle = <T,>(list: readonly T[], item: T): T[] => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 export const weekMinutes = (a: Answers): number => a.days.length * a.minutes;
-export const spokenDays = (days: readonly Day[]): string => [...days].sort((x, y) => x - y).map((d) => DAY_SHORT[d]).join(', ');
+export const spokenDays = (days: readonly Day[]): string => (days.length === 7 ? 'Every day' : days.length > 3 ? `${days.length} days` : [...days].sort((x, y) => x - y).map((d) => DAY_SHORT[d]).join(', '));
+export const fullDays = (days: readonly Day[]): string => { if (days.length === 7) return 'every day'; const names = [...days].sort((x, y) => x - y).map((d) => DAY_NAMES[d]); return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? 'your days'; };
 export const countOf = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** One sentence about the chosen week, with the work it rests on. */
 export function weekNote(a: Answers): { text: string; source: SourceId } {
   const n = a.days.length;
-  if (n === 1) return { text: 'One day still counts. In studies, some activity was linked to better odds than none.', source: 'arem' };
+  if (n === 1) return { text: 'One day is below the guideline, and it still counts. Doing some activity was linked to a lower risk of death than doing none.', source: 'arem' };
   if (n >= 5) return { text: 'That is a lot to begin with. Two days meets the strength guideline, and you can add more once this feels settled.', source: 'who' };
   return { text: `${n === 2 ? 'Two' : n === 3 ? 'Three' : 'Four'} days meets the World Health Organization’s guideline for strength.`, source: 'who' };
 }
@@ -119,22 +120,22 @@ const PARTS: readonly PartSpec[] = [
   {
     part: 'legs', works: 'Thighs', life: 'Getting up from a low chair, or out of a car.', why: 'Legs are one of the major muscle groups the World Health Organization asks everyone to train.', source: 'who', from: 20, reps: [8, 10, 10], unit: 'reps',
     options: [
-      { name: 'Leg press', load: 'machine', needs: ['gym'], avoid: ['knees'], cues: ['Feet flat, a little wider than your hips.', 'Lower until your knees are comfortably bent.', 'Press through your whole foot.'] },
-      { name: 'Goblet squat', load: 'weight', needs: ['dumbbells', 'kettlebell'], avoid: ['knees', 'balance'], cues: ['Hold the weight close to your chest.', 'Sit down between your feet.', 'Stand tall, without locking your knees.'] },
-      { name: 'Sit to stand', load: 'body', cues: ['Sit near the front of a sturdy chair.', 'Lean forward, then press the floor away.', 'Sit back down slowly.'], note: 'A higher seat makes it kinder to knees.' },
+      { name: 'Leg press', load: 'machine', needs: ['gym'], avoid: ['knees', 'hips'], cues: ['Feet flat, a little wider than your hips.', 'Lower until your knees are comfortably bent.', 'Press through your whole foot.'] },
+      { name: 'Goblet squat', load: 'weight', needs: ['dumbbells', 'kettlebell'], avoid: ['knees', 'hips', 'balance'], cues: ['Hold the weight close to your chest.', 'Sit down between your feet.', 'Stand tall, without locking your knees.'] },
+      { name: 'Sit to stand', load: 'body', cues: ['Sit near the front of a sturdy chair.', 'Lean forward, then press the floor away.', 'Sit back down slowly.'], note: 'A higher seat makes it kinder to knees and hips.' },
       { name: 'Supported squat', load: 'body', avoid: ['knees'], cues: ['Hold a counter with both hands.', 'Sit back between your heels, as low as is comfortable.', 'Stand tall again.'] },
     ],
   },
   {
     part: 'hips', works: 'Hips and hamstrings', life: 'Lifting a laundry basket or a suitcase.', why: 'Hips do most of the lifting in daily life, and they are a major muscle group in the same guideline.', source: 'who', from: 20, reps: [8, 10, 10], unit: 'reps',
     options: [
-      { name: 'Romanian deadlift', load: 'weight', needs: ['dumbbells', 'kettlebell', 'gym'], avoid: ['back'], cues: ['Soften your knees a little.', 'Send your hips back, weights close to your legs.', 'Stop when your hamstrings feel long, then stand.'] },
+      { name: 'Romanian deadlift', load: 'weight', needs: ['dumbbells', 'kettlebell', 'gym'], avoid: ['back', 'hips'], cues: ['Soften your knees a little.', 'Send your hips back, weights close to your legs.', 'Stop when your hamstrings feel long, then stand.'] },
       { name: 'Hip bridge', load: 'body', cues: ['Lie on your back with your knees bent.', 'Press through your heels to lift your hips.', 'Pause, then lower slowly.'] },
       { name: 'Hip hinge to a wall', load: 'body', cues: ['Stand a step away from a wall, facing out.', 'Send your hips back until they touch it.', 'Keep your back long as you stand.'] },
     ],
   },
   {
-    part: 'push', works: 'Chest, shoulders and arms', life: 'Pushing a heavy door, or yourself up from the floor.', why: 'Your last one or two reps stay in reserve. In a small trial, that grew muscle about as much as going to the limit.', source: 'refalo', from: 20, reps: [8, 8, 8], unit: 'reps',
+    part: 'push', works: 'Chest, shoulders and arms', life: 'Pushing a heavy door, or yourself up from the floor.', why: 'Keep the last one or two reps in reserve. Among 18 people who already trained, that grew muscle about as much as going to the limit.', source: 'refalo', from: 20, reps: [8, 8, 8], unit: 'reps',
     options: [
       { name: 'Chest press machine', load: 'machine', needs: ['gym'], avoid: ['shoulders'], cues: ['Set the handles level with your chest.', 'Press without lifting your shoulders.', 'Come back slowly.'] },
       { name: 'Floor press', load: 'weight', needs: ['dumbbells'], cues: ['Lie down, knees bent, palms facing each other.', 'Keep your elbows close to your sides.', 'Press up, and let your arms touch down softly.'] },
@@ -155,7 +156,7 @@ const PARTS: readonly PartSpec[] = [
     part: 'calves', works: 'Calves and balance', life: 'Stairs, curbs, and standing on one leg to put on a shoe.', why: 'Reviews of healthy adults found that resistance training improved balance and walking speed.', source: 'currier', from: 30, reps: [10, 12, 12], unit: 'reps',
     options: [
       { name: 'Calf raise', load: 'body', cues: ['Rest your fingertips on a wall.', 'Rise onto the balls of your feet.', 'Pause, then lower slowly.'] },
-      { name: 'Step-up', load: 'body', avoid: ['knees', 'balance'], cues: ['Use a low, solid step with a rail nearby.', 'Place your whole foot on it.', 'Stand up, then step down slowly.'] },
+      { name: 'Step-up', load: 'body', avoid: ['knees', 'hips', 'balance'], cues: ['Use a low, solid step with a rail nearby.', 'Place your whole foot on it.', 'Stand up, then step down slowly.'] },
     ],
   },
   {
@@ -166,7 +167,7 @@ const PARTS: readonly PartSpec[] = [
     ],
   },
   {
-    part: 'trunk', works: 'Front of the trunk', life: 'Turning over in bed, or reaching a high shelf.', why: 'The trunk is a major muscle group too, and this version is done lying down.', source: 'who', from: 45, reps: [6, 6, 6], unit: 'each side',
+    part: 'trunk', works: 'Stomach and core', life: 'Turning over in bed, or reaching a high shelf.', why: 'Your core works in every session here, and this version is done lying down.', source: 'who', from: 45, reps: [6, 6, 6], unit: 'each side',
     options: [
       { name: 'Dead bug', load: 'body', cues: ['Lie on your back, knees over hips.', 'Reach one arm and the opposite leg away.', 'Keep your lower back quiet.'] },
       { name: 'Standing march', load: 'body', cues: ['Stand tall beside a counter.', 'Lift one knee slowly.', 'Set it down without a sound.'] },
@@ -178,6 +179,8 @@ export type Move = Readonly<{ part: Part; name: string; works: string; life: str
 export type Edits = Readonly<Partial<Record<Part, { name?: string; sets?: readonly SetPlan[] }>>>;
 
 const hasGear = (a: Answers, option: Option): boolean => !option.needs || option.needs.some((need) => (need === 'gym' ? a.place !== 'home' : a.gear.includes(need) || a.place === 'gym'));
+/** With both a home and a gym, the plan is built from what is at home, so it works on any day. Machines are swaps. */
+const worksAtHome = (a: Answers, option: Option): boolean => !option.needs || option.needs.some((need) => need !== 'gym' && a.gear.includes(need));
 const careLabel = (id: Care): string => CARE.find((c) => c.id === id)!.title.toLowerCase();
 /** A third set only where there is time for it, and only for people who are not just starting. */
 export const setCount = (a: Answers): number => (a.minutes >= 30 && (a.start === 'regular' || (a.goal === 'muscle' && a.start === 'some')) ? 3 : 2);
@@ -201,17 +204,18 @@ const partsFor = (a: Answers): readonly PartSpec[] => {
 export function planMoves(a: Answers, edits: Edits = {}): Move[] {
   return partsFor(a).map((spec) => {
     const available = spec.options.filter((o) => hasGear(a, o));
-    const kind = available.filter((o) => !o.avoid?.some((area) => a.care.includes(area)));
-    const chosen = kind[0] ?? available[0] ?? spec.options[spec.options.length - 1];
+    const clash = (o?: Option): Care | undefined => o?.avoid?.find((area) => a.care.includes(area));
+    const kind = available.filter((o) => !clash(o)), first = a.place === 'both' ? kind.find((o) => worksAtHome(a, o)) : undefined;
+    const chosen = first ?? kind[0] ?? available[0] ?? spec.options[spec.options.length - 1];
     const edit = edits[spec.part];
-    const option = available.find((o) => o.name === edit?.name) ?? chosen;
-    const passed = available.slice(0, available.indexOf(chosen)).find((o) => o.avoid?.some((area) => a.care.includes(area)));
-    const area = passed?.avoid?.find((x) => a.care.includes(x));
+    // A swap made earlier gives way when a later answer rules it out, and the plan says so.
+    const wanted = available.find((o) => o.name === edit?.name), setAside = clash(wanted), option = wanted && !setAside ? wanted : chosen;
+    const passed = available.slice(0, available.indexOf(chosen)).find((o) => clash(o) && (a.place !== 'both' || worksAtHome(a, o))), area = clash(passed);
     const sets = edit?.sets ?? spec.reps.slice(0, setCount(a)).map((reps): SetPlan => ({ reps, load: null }));
     return {
       part: spec.part, name: option.name, works: spec.works, life: spec.life, why: spec.why, source: spec.source, unit: spec.unit, load: option.load, cues: option.cues, note: option.note ?? null, sets,
-      care: area && option === chosen ? `Chosen over the ${passed!.name.toLowerCase()} because you asked us to be careful with your ${careLabel(area)}.` : null,
-      swaps: (kind.length > 1 ? kind : available).map((o) => o.name).filter((name) => name !== option.name),
+      care: setAside && wanted ? `Your earlier choice, the ${wanted.name.toLowerCase()}, is set aside because you asked us to be careful with your ${careLabel(setAside)}.` : area && option === chosen ? `Chosen over the ${passed!.name.toLowerCase()} because you asked us to be careful with your ${careLabel(area)}.` : null,
+      swaps: kind.map((o) => o.name).filter((name) => name !== option.name),
     };
   });
 }
@@ -225,19 +229,19 @@ export function doseText(move: Move): string {
   const reps = move.sets.map((s) => s.reps), same = reps.every((r) => r === reps[0]);
   const unit = move.unit === 'reps' ? ' reps' : move.unit === 'steps' ? ' steps' : ' each side';
   const loads = [...new Set(move.sets.map((s) => loadText(move, s)))];
-  return `${countOf(move.sets.length, 'set')} · ${same ? reps[0] : reps.join(' then ')}${unit} · ${loads.join(' then ').toLowerCase().replace(/ lb/g, ' lb')}`;
+  return `${countOf(move.sets.length, 'set')} · ${same ? reps[0] : reps.join(reps.length > 2 ? ', ' : ' then ')}${unit} · ${loads.join(' then ').toLowerCase().replace(/ lb/g, ' lb')}`;
 }
 
 /** The choices behind the whole plan. `source: null` marks Form's own judgment, and says so. */
 export type Rule = Readonly<{ id: string; value: string; title: string; why: string; source: SourceId | null }>;
 export function planRules(a: Answers): Rule[] {
-  const n = a.days.length, sets = setCount(a), total = weekMinutes(a);
+  const n = a.days.length, sets = setCount(a), total = weekMinutes(a), reps = planMoves(a).filter((m) => m.unit === 'reps').flatMap((m) => m.sets.map((x) => x.reps));
   return [
     { id: 'days', value: countOf(n, 'day'), title: 'a week', why: weekNote(a).text, source: weekNote(a).source },
     { id: 'minutes', value: `${total} min`, title: 'a week in all', why: total < 30 ? 'A little under the 30 to 60 minutes linked to a lower risk of early death, and still worth doing.' : total <= 60 ? 'Inside the 30 to 60 minutes a week that was linked to a lower risk of early death.' : 'Above the 30 to 60 minutes linked to a lower risk of early death. You do not need more to begin.', source: 'momma' },
-    { id: 'sets', value: countOf(sets, 'set'), title: 'of each movement', why: sets === 2 ? 'Gym records show strength building on single sets, so two is a sensible place to begin.' : 'You already train most weeks, so there is room for a third. Single sets built strength too, so drop one on a busy day.', source: 'steele' },
-    { id: 'effort', value: '1 to 2 reps', title: 'left at the end of each set', why: 'In a small trial, stopping a little short grew muscle about as much.', source: 'refalo' },
-    { id: 'reps', value: '8 to 12 reps', title: 'to begin with', why: 'This one is Form’s own starting judgment, not a study’s. After your first session, your log decides.', source: null },
+    { id: 'sets', value: countOf(sets, 'set'), title: 'of each movement', why: sets === 2 ? 'In gym records, people built strength on single sets, so two is a sensible place to begin.' : `${a.start === 'regular' ? 'You already train most weeks' : 'You want to build muscle, and you have trained before'}, so there is room for a third. People built strength on single sets too, so drop one on a busy day.`, source: 'steele' },
+    { id: 'effort', value: '1 to 2 reps', title: 'left at the end of each set', why: 'In a trial of 18 people who already trained, stopping a little short grew muscle about as much.', source: 'refalo' },
+    { id: 'reps', value: `${Math.min(...reps)} to ${Math.max(...reps)} reps`, title: 'for most movements', why: 'This one is Form’s own starting judgment, not a study’s. After your first session, your log decides.', source: null },
   ];
 }
 
@@ -250,4 +254,21 @@ export function upcoming(a: Answers, today: Date, count = 3): { date: Date; day:
     if (a.days.includes(day)) out.push({ date, day, label: `${DAY_NAMES[day]}, ${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}` });
   }
   return out;
+}
+
+/** "In your plan", written from this person's own answers wherever an answer decides it. */
+export function inYourPlan(id: SourceId, a: Answers): string {
+  const n = a.days.length, total = weekMinutes(a), named = a.care.filter((x) => x === 'knees' || x === 'hips').map(careLabel);
+  switch (id) {
+    case 'who': return n === 0 ? sourceOf(id).choice : n === 1 ? `You chose ${fullDays(a.days)}. That is below the guideline and it still counts, and the session covers legs, hips, chest and back.` : `You chose ${fullDays(a.days)}, which meets this. Every session covers legs, hips, chest and back.`;
+    case 'momma': return n === 0 ? sourceOf(id).choice : `Your week comes to ${total} minutes. ${total < 30 ? 'That is a little under this range, and still worth doing.' : total <= 60 ? 'That sits inside this range.' : 'That is already past this range, so there is no need to add more.'}`;
+    case 'arem': return n === 1 ? `You chose ${fullDays(a.days)}, so the plan is written for one good session.` : sourceOf(id).choice;
+    case 'steele': return `You begin with ${setCount(a) === 2 ? 'two sets' : 'three sets'} of each movement. ${setCount(a) === 2 ? 'There is no need to start with more.' : 'On a busy day, one is still worth doing.'}`;
+    case 'snacks': return a.snacks ? 'You added five-minute breaks. They appear between your sessions, and you can take them or leave them.' : sourceOf(id).choice;
+    case 'arthritis': return named.length ? `You asked us to be careful with your ${named.join(' and ')}, so we changed the movements that load them most and kept you moving.` : 'If a knee or hip needs care, tell us, and we change the movement and keep you moving.';
+    case 'riebe': return a.symptoms === null || a.condition === null ? 'You have not answered the two safety questions. You can do that before your first workout.' : a.symptoms || a.condition ? 'You answered yes to a safety question, so your first workout waits until a clinician has said you can start.' : 'You answered no to both safety questions. Your plan still starts gently.';
+    case 'refalo': return `Every set${a.goal === 'muscle' ? ', even when building muscle,' : ''} ends with one or two good reps still in you.`;
+    case 'currier': return a.goal === 'steady' ? 'You want to be steady on your feet, so the balance movement comes first.' : sourceOf(id).choice;
+    default: return sourceOf(id).choice;
+  }
 }

@@ -33,7 +33,7 @@ export type Topic = 'Getting stronger' | 'How much, how often' | 'Moving well' |
 export type Citation = Readonly<{ text: string; url: string; link: string }>;
 export type Source = Readonly<{
   id: SourceId; topic: Topic; kind: Kind; /** Shown on the small links: author and year. */ tag: string; /** Short name in the list. */ name: string; /** Replaces the usual link text where it would run long. */ link?: string;
-  finding: string; who: string; limit: string; choice: string; chart: Chart; cites: readonly Citation[];
+  finding: string; who: string; limit: string; choice: string; chart: Chart; /** The one thing to see at a glance, where only the edge of the study shows. */ glance?: readonly [string, string]; cites: readonly Citation[];
 }>;
 
 const doi = (text: string, id: string): Citation => ({ text, url: `https://doi.org/${id}`, link: `doi.org/${id}` });
@@ -45,6 +45,7 @@ export const SOURCES: readonly Source[] = [
     who: 'More than 30,000 people, all healthy adults.',
     limit: 'It covers healthy adults, so it says less about people living with a condition.',
     choice: 'Your plan is built around strength work, with one movement that trains balance.',
+    glance: ['137 reviews', 'more than 30,000 healthy adults'],
     chart: { type: 'field', count: 137, noun: 'systematic reviews' },
     cites: [doi('Currier BS et al. 2026. Medicine & Science in Sports & Exercise.', '10.1249/MSS.0000000000003897')],
   },
@@ -54,6 +55,7 @@ export const SOURCES: readonly Source[] = [
     who: 'Adults aged 50 and over.',
     limit: 'Most programs were supervised in person. This is not a result from Form.',
     choice: 'The plan asks for a little more over time instead of repeating the same easy session.',
+    glance: ['24–33%', 'stronger, at 50 and over'],
     chart: { type: 'range', from: 24, to: 33, max: 50, unit: '%', caption: 'Typical gain in strength', ticks: [0, 25, 50] },
     cites: [doi('Peterson MD et al. 2010. Ageing Research Reviews.', '10.1016/j.arr.2010.03.004')],
   },
@@ -63,6 +65,7 @@ export const SOURCES: readonly Source[] = [
     who: 'Two groups: adults aged 65 to 75, and adults over 85.',
     limit: 'Every session was supervised.',
     choice: 'Your age never lowers the ceiling of your plan. Your last session decides the next one.',
+    glance: ['Past 85', 'people still gained muscle'],
     chart: { type: 'level', a: 'Aged 65 to 75', b: 'Over 85', result: 'Both groups gained muscle and strength', weeks: 12 },
     cites: [doi('Marzuca-Nassr GN et al. 2023. International Journal of Sport Nutrition and Exercise Metabolism.', '10.1123/ijsnem.2023-0087')],
   },
@@ -81,6 +84,7 @@ export const SOURCES: readonly Source[] = [
     who: 'US adults, surveyed in 2020. At ages 50 to 64 it was 17.6% of women and 21.6% of men.',
     limit: 'People reported their own activity.',
     choice: 'The plan assumes you are starting from ordinary life, because most people are.',
+    glance: ['1 in 4', 'US adults meets both guidelines'],
     chart: { type: 'share', items: [{ label: 'Meet both guidelines', value: 25, display: 'About 1 in 4' }], of: 'US adults' },
     cites: [{ text: 'Elgaddal N et al. 2022. NCHS Data Brief 443.', url: 'https://www.cdc.gov/nchs/products/databriefs/db443.htm', link: 'cdc.gov, Data Brief 443' }],
   },
@@ -99,6 +103,7 @@ export const SOURCES: readonly Source[] = [
     who: '14,690 adults, 48 years old on average.',
     limit: 'These are gym records with no comparison group. They are not a promise, and not a result from Form.',
     choice: 'You begin with two sets of each movement. There is no need to start with more.',
+    glance: ['30–50%', 'more strength in a first year'],
     chart: { type: 'range', from: 30, to: 50, max: 60, unit: '%', caption: 'Gain in strength over the first year', ticks: [0, 20, 40, 60] },
     cites: [doi('Steele J et al. 2023. Research Quarterly for Exercise and Sport.', '10.1080/02701367.2022.2070592')],
   },
@@ -126,13 +131,14 @@ export const SOURCES: readonly Source[] = [
     who: '18 trained adults, over eight weeks.',
     limit: 'It was small, and everyone already trained. It does not mean hard sets are wrong.',
     choice: 'We ask you to finish each set feeling you could do one or two more.',
-    chart: { type: 'reps', total: 10, spare: 2, caption: 'Leave the last one or two for another day' },
+    glance: ['1–2 reps', 'in reserve worked about as well'],
+    chart: { type: 'reps', total: 10, spare: 2, caption: 'Stop with one or two still in you' },
     cites: [doi('Refalo MC et al. 2024. Journal of Sports Sciences.', '10.1080/02640414.2024.2321021')],
   },
   {
     id: 'alizadeh', topic: 'Moving well', kind: 'pooled', tag: 'Alizadeh 2023', name: 'Strength and flexibility',
     finding: 'Across 55 studies, resistance training improved range of motion about as much as stretching did.',
-    who: '55 studies.',
+    who: 'People in 55 separate studies.',
     limit: 'It held for weeks of loaded training through a full range. Lifting is not a replacement for stretching you enjoy.',
     choice: 'We ask for the fullest range that feels comfortable before we ask for more weight.',
     chart: { type: 'level', a: 'Resistance training', b: 'Stretching', result: 'Range of motion improved about as much' },
@@ -143,7 +149,7 @@ export const SOURCES: readonly Source[] = [
     finding: 'About an hour of moderate activity a week was linked to keeping mobility over four years.',
     who: 'Adults with symptoms in the joints of their legs.',
     limit: 'This is a link, and everyone in it had joint symptoms in their legs.',
-    choice: 'The days between your sessions suggest an easy walk.',
+    choice: 'Between sessions, your plan suggests an easy walk.',
     chart: { type: 'share', items: [{ label: 'Active about an hour a week', value: 3, display: '3% lost mobility' }, { label: 'Less active', value: 24, display: '24% lost mobility' }], of: 'people in each group' },
     cites: [doi('Dunlop DD et al. 2019. American Journal of Preventive Medicine.', '10.1016/j.amepre.2018.12.017')],
   },
@@ -153,6 +159,7 @@ export const SOURCES: readonly Source[] = [
     who: 'Written for people with knee or hip osteoarthritis.',
     limit: 'They recommend exercise in general. None of them endorses Form.',
     choice: 'When you tell us a knee or hip needs care, we change the movement and keep you moving.',
+    glance: ['3 guidelines', 'name exercise as core care'],
     chart: { type: 'panel', items: [
       { name: 'OARSI, 2019', says: 'Exercise and education are core care' },
       { name: 'American College of Rheumatology, 2020', says: 'Exercise and education are core care' },
@@ -170,7 +177,8 @@ export const SOURCES: readonly Source[] = [
     who: 'Sports-medicine guidance for adults who want to begin exercising.',
     limit: 'About half of adults over 40 would still be advised to check first. Form cannot assess you.',
     choice: 'Two safety questions come before your first workout, and your answer can hold it back.',
-    chart: { type: 'checks', items: ['No symptoms with effort', 'No known heart, metabolic or kidney disease', 'Starting gently'], result: 'Can usually begin' },
+    glance: ['3 questions', 'behind who should check first'],
+    chart: { type: 'checks', items: ['Do you have symptoms with effort?', 'Do you have a known heart, metabolic or kidney disease?', 'Will you start gently?'], result: 'No to the first two and yes to the third: most people can begin.' },
     cites: [doi('Riebe D et al. 2015. Medicine & Science in Sports & Exercise.', '10.1249/MSS.0000000000000664'), doi('Whitfield GP et al. 2017. Medicine & Science in Sports & Exercise.', '10.1249/MSS.0000000000001331')],
   },
   {
@@ -192,7 +200,7 @@ export const SOURCES: readonly Source[] = [
     cites: [{ text: 'Hubal MJ et al. 2005. Medicine & Science in Sports & Exercise.', url: 'https://pubmed.ncbi.nlm.nih.gov/15947721/', link: 'PubMed 15947721' }],
   },
   {
-    id: 'habit', topic: 'Staying with it', kind: 'cohort', tag: 'Lally 2010, Singh 2024', link: 'Two studies of habit', name: 'How long a habit takes',
+    id: 'habit', topic: 'Staying with it', kind: 'cohort', tag: 'Lally 2010, Singh 2024', link: 'Habit studies, 2010 and 2024', name: 'How long a habit takes',
     finding: 'New habits typically took about two months to settle, anywhere from 18 to 254 days.',
     who: 'One small follow-up study, and 20 studies combined.',
     limit: 'There is no fixed timeline. Missing one day did not set people back.',
@@ -206,6 +214,7 @@ export const SOURCES: readonly Source[] = [
     who: '55 adults, about 32 years old. In a separate study, older men regained their peak strength in under eight weeks.',
     limit: 'The breaks lasted weeks to months, not years.',
     choice: 'After time away, the plan starts you a little lighter and picks up from there.',
+    glance: ['10 weeks off', 'and strength came back quickly'],
     chart: { type: 'break', caption: 'Both groups finished level' },
     cites: [doi('Halonen EJ et al. 2024. Scandinavian Journal of Medicine & Science in Sports.', '10.1111/sms.14739'), doi('Blocquiaux S et al. 2020. Experimental Gerontology.', '10.1016/j.exger.2020.110860')],
   },
@@ -214,7 +223,7 @@ export const SOURCES: readonly Source[] = [
     finding: 'Over a year, enjoyment was the strongest predictor of who was still training.',
     who: '250 people who had just joined a gym.',
     limit: 'It followed new gym members, so people training at home may differ.',
-    choice: 'You can swap any movement you dislike, and the plan keeps the same muscles working.',
+    choice: 'You can swap any movement you dislike, and the same muscles keep working.',
     chart: { type: 'field', count: 250, noun: 'new gym members', people: true },
     cites: [doi('Gjestvang C et al. 2021. Frontiers in Psychology.', '10.3389/fpsyg.2021.638928')],
   },

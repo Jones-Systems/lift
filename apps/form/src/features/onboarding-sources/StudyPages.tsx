@@ -4,27 +4,27 @@ import { useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ChartView } from './charts';
 import { KINDS, SOURCES, sourceOf, TOPICS, type SourceId, type Topic } from './evidence';
+import { inYourPlan, type Answers } from './model';
 import { R, S, SIZE } from './tokens';
-import { Chip, Label, Open, PageMark, Settle, Txt, useLook } from './ui';
-import { Icon } from '../shared/icons';
+import { Chip, Icon, Label, Open, PageMark, Settle, Txt, useLook } from './ui';
 
 export type Under = { kind: 'study'; id: SourceId } | { kind: 'library' } | { kind: 'answers' };
 
-export function StudyPage({ id, onOpen, onLibrary, top, bottom }: { id: SourceId; onOpen: (id: SourceId) => void; onLibrary: () => void; top: number; bottom: number }) {
+export function StudyPage({ id, a, onOpen, onLibrary, top, bottom }: { id: SourceId; a?: Answers; onOpen: (id: SourceId) => void; onLibrary: () => void; top: number; bottom: number }) {
   const source = sourceOf(id), kind = KINDS[source.kind], { palette: c } = useLook(), [plain, setPlain] = useState(false), scroll = useRef<ScrollView | null>(null);
   const index = SOURCES.indexOf(source), next = SOURCES[(index + 1) % SOURCES.length];
   useEffect(() => { setPlain(false); scroll.current?.scrollTo({ y: 0, animated: false }); }, [id]);
   return (
     <ScrollView ref={scroll} testID={`sources-study-${id}`} style={s.fill} contentContainerStyle={[s.page, { paddingTop: top + S.s16, paddingBottom: bottom + S.s32 }]} showsVerticalScrollIndicator={false}>
       <View key={id} style={s.stack}>
-        <Pressable testID="sources-kind" accessibilityRole="button" accessibilityLabel={`${kind.name}. What does that mean?`} accessibilityState={{ expanded: plain }} onPress={() => setPlain((x) => !x)} style={s.kind}>
+        <Pressable testID="sources-kind" accessibilityRole="button" accessibilityLabel={`${kind.name}. What does that mean?`} aria-expanded={plain} onPress={() => setPlain((x) => !x)} style={s.kind}>
           <Label role="metaStrong" color={c.mark}>{kind.name}</Label>
           <View style={[s.helpDot, { backgroundColor: c.mark }]}><Label role="mark" color={c.page}>{plain ? '×' : '?'}</Label></View>
         </Pressable>
         <Open open={plain}><Txt role="meta" tone="soft" style={s.plain}>{kind.plain}</Txt></Open>
         <Settle><Txt role="title" accessibilityRole="header">{source.finding}</Txt></Settle>
         <View style={s.chart}><ChartView chart={source.chart} run={id} /></View>
-        <Settle order={2} style={[s.choice, { backgroundColor: c.wash }]}><Label role="metaStrong" color={c.mark}>In your plan</Label><Txt role="lead">{source.choice}</Txt></Settle>
+        <Settle order={2} style={[s.choice, { backgroundColor: c.wash }]}><Label role="metaStrong" color={c.mark}>In your plan</Label><Txt role="lead">{a ? inYourPlan(id, a) : source.choice}</Txt></Settle>
         <Settle order={3} style={s.note}><Label role="metaStrong" color={c.mark}>Who took part</Label><Txt>{source.who}</Txt></Settle>
         <Settle order={4} style={s.note}><Label role="metaStrong" color={c.mark}>What it cannot tell you</Label><Txt>{source.limit}</Txt></Settle>
         <View style={s.note}>

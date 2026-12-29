@@ -34,6 +34,11 @@ describe('the plan', () => {
     expect(names({ gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
     expect(names({ gear: ['dumbbells'], care: ['knees'] })[0]).toBe('Sit to stand');
     expect(planMoves(answers({ care: ['knees'] }))[0].care).toMatch(/careful with your knees/);
+    // A movement ruled out by a careful area is never offered as a swap, and an earlier swap gives way and says so.
+    expect(planMoves(answers({ care: ['knees'] }))[0].swaps).not.toContain('Supported squat');
+    const later = planMoves(answers({ care: ['knees'] }), { legs: { name: 'Goblet squat' } })[0];
+    expect([later.name, later.care]).toEqual(['Sit to stand', expect.stringMatching(/set aside/)]);
+    expect(names({ place: 'both', gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
     expect(names({ goal: 'steady', minutes: 20 })[0]).toBe('Calf raise');
     expect(planMoves(answers({ goal: 'muscle' }))[0].sets).toHaveLength(3);
     expect(names({ minutes: 20 })).toHaveLength(4);
@@ -86,12 +91,22 @@ describe('the flow', () => {
     expect(screen.getByTestId('sources-step-goal')).toBeTruthy();
   });
 
-  test('skipping the safety questions clears them, and neither answer looks chosen', async () => {
+  test('an answer can be taken back, skipping keeps the rest, and the skipped questions are named before the workout', async () => {
     await open('safety');
+    expect(screen.queryByTestId('sources-skip')).toBeNull();
+    await fireEvent.press(screen.getByTestId('sources-condition-no'));
     await fireEvent.press(screen.getByTestId('sources-skip'));
     expect(screen.getByTestId('sources-step-missed')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('sources-back'));
-    for (const id of ['symptoms-no', 'symptoms-yes', 'condition-no', 'condition-yes']) expect(screen.getByTestId(`sources-${id}`).props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByTestId('sources-symptoms-no').props.accessibilityState).toMatchObject({ checked: true });
+    for (const id of ['condition-no', 'condition-yes']) expect(screen.getByTestId(`sources-${id}`).props.accessibilityState).toMatchObject({ checked: false });
+    for (const id of ['sources-skip', 'sources-continue', 'sources-continue', 'sources-continue']) await fireEvent.press(screen.getByTestId(id));
+    expect(screen.getByText('You skipped two safety questions')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-answer-safety'));
+    await fireEvent.press(screen.getByTestId('sources-condition-no'));
+    await fireEvent.press(screen.getByTestId('sources-continue'));
+    expect(screen.getByTestId('sources-step-begin')).toBeTruthy();
+    expect(screen.queryByText('You skipped two safety questions')).toBeNull();
   });
 
   test('the first workout waits for consent and a confirmation that lists it', async () => {
@@ -107,10 +122,11 @@ describe('the flow', () => {
 
   test('a change in the plan shows where it happened, with Undo beside it', async () => {
     await open('plan');
-    await fireEvent.press(screen.getByTestId('sources-move-legs'));
-    await fireEvent.press(screen.getByTestId('sources-swap-legs-Supported squat', { includeHiddenElements: true }));
-    expect(screen.getByText('Supported squat')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('sources-undo-legs'));
-    expect(screen.getByText('Sit to stand')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-move-hips'));
+    await fireEvent.press(screen.getByTestId('sources-swap-hips-Hip bridge'));
+    expect(screen.queryByText('Romanian deadlift', { exact: true })).toBeTruthy();
+    expect(screen.getByLabelText(/^Hip bridge\. /)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-undo-hips'));
+    expect(screen.getByLabelText(/^Romanian deadlift\. /)).toBeTruthy();
   });
 });
