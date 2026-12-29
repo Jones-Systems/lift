@@ -31,9 +31,9 @@ export function Safety({ theme, room, messageId, replyId, done, back }: Omit<Roo
         <View style={p.fill}><T theme={theme} role="strong">{who}</T><T theme={theme}>{post.text ?? message.workout?.title ?? ''}</T></View>
       </Card>
       <View>
-        <T theme={theme} role="head">What is wrong with it?</T>
+        <T theme={theme} role="head">Why are you flagging it?</T>
         <T theme={theme} role="note" soft>Only if you’d like to say. {who} is not told.</T>
-        <View accessibilityRole="radiogroup" accessibilityLabel="What is wrong with it?" style={styles.reasons}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Why are you flagging it?" style={styles.reasons}>
           {reasons.map(item => (
             <PressFeedback key={item} kind="row" accessibilityRole="radio" accessibilityLabel={item} accessibilityState={{ checked: reason === item }} onPress={() => choose(reason === item ? undefined : item)} style={styles.reason}>
               <View style={[styles.ring, { borderColor: reason === item ? theme.action : theme.muted }]}>{reason === item && <View style={[styles.dot, { backgroundColor: theme.action }]} />}</View>

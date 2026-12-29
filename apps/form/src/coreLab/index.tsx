@@ -191,7 +191,10 @@ function Journey({ edition, at, fault, leave }: Launch & { leave?: () => void })
       {groupsOpened && <Layer visible={route === 'groups'}>
         <GroupPages {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing} visible={route === 'groups'}
           history={history} profile={profile}
-          onLogged={session => setHistory(old => saveRecord(old, session, session.startedAt + session.seconds * 1000))}
+          onLogged={session => {
+            setHistory(old => saveRecord(old, session, session.startedAt + session.seconds * 1000));
+            return () => setHistory(old => old.filter(item => item.id !== session.id));
+          }}
           onSummary={(name, note) => setGroup([name, note])} back={() => { share(undefined); back(); }} />
       </Layer>}
       {route === 'profile' && <ProfilePage {...shared} profile={profile} groups={() => groups()} account={openAccount}

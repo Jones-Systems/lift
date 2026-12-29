@@ -83,7 +83,9 @@ export type ProgressProps = ScreenProps & {
 export type GroupsProps = ScreenProps & {
   fresh?: boolean; shareId?: string; onSummary(title: string, update: string): void;
   /** For editions whose groups can show a saved workout. Nothing is shared without a choice made there. */
-  visible?: boolean; history?: Session[]; profile?: Profile; onLogged?(session: Session): void;
+  visible?: boolean; history?: Session[]; profile?: Profile; 
+  /** Saves a workout logged inside a group. What it returns takes that one back out again. */
+  onLogged?(session: Session): () => void;
 };
 export type BodyProps = ScreenProps & { done(): void };
 export type CoachProps = ScreenProps & {

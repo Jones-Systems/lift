@@ -68,7 +68,7 @@ export type Message = {
 export const feelings = ['Training today', 'Taking it easy', 'Rest day', 'A hard day'] as const;
 export type Feeling = typeof feelings[number];
 export type CheckIn = { id: string; author: Author; feeling: Feeling; note?: string; when: string; cheers: Identity[]; cheered?: boolean };
-export type News = { id: string; text: string; when: string; messageId?: string };
+export type News = { id: string; text: string; when: string };
 /** What reaches the person on their phone. */
 export const alerts = ['Everything', 'Replies to me', 'Nothing'] as const;
 export type Alerts = typeof alerts[number];
@@ -84,6 +84,8 @@ export type Room = {
   /** Just reading: nothing in the room asks for a message or a check-in. */
   quiet: boolean;
   roster: Identity[];
+  /** People here who keep their names off the list. They still read, so sharing counts them. */
+  unlisted: number;
   blocked: Identity[];
   /** Oldest first, the way a chat reads. */
   messages: Message[];
@@ -173,13 +175,11 @@ export function join(group: Listing, alias: Alias, options: { listed?: boolean; 
     return { day: date.toLocaleDateString('en-US', { weekday: 'short' }), long: date.toLocaleDateString('en-US', { weekday: 'long' }), count };
   });
   const roster = [...new Set([...messages.map(m => m.author), ...checkIns.map(c => c.author)])].filter(who => who !== 'me');
-  const shared = messages.find(m => m.workout);
   const news: News[] = creating ? [{ id: newId('news'), text: `You started ${group.title}.`, when: 'Today' }] : [
-    ...(shared ? [{ id: newId('news'), text: `${shared.author} shared a workout: ${shared.workout!.title}.`, when: shared.when, messageId: shared.id }] : []),
-    ...(group.id === 'early' ? [{ id: newId('news'), text: 'Marcus joined the group.', when: 'Monday' }] : [{ id: newId('news'), text: 'Someone new joined this week.', when: 'This week' }]),
+    group.id === 'early' ? { id: newId('news'), text: 'Marcus joined the group.', when: 'Monday' } : { id: newId('news'), text: 'Someone new joined the group.', when: 'This week' },
   ];
   return {
-    group, alias, listed, muted: false, alerts: 'Replies to me', quiet, roster, blocked: [], messages, checkIns, news, week,
+    group, alias, listed, muted: false, alerts: 'Replies to me', quiet, roster, unlisted: creating ? 0 : Math.max(0, group.people - roster.length), blocked: [], messages, checkIns, news, week,
     newFrom: known ? messages.find(m => !m.day)?.id : undefined, answered: known ? messages.find(m => m.author === 'me')?.id : undefined,
   };
 }
@@ -192,6 +192,8 @@ export const visibleMessages = (room: Room) => room.messages.filter(m => !m.flag
 export const visibleCheckIns = (room: Room) => room.checkIns.filter(c => allowed(room, c.author));
 export const myCheckIn = (room: Room) => room.checkIns.find(c => c.author === 'me');
 export const visibleRoster = (room: Room) => room.roster.filter(who => allowed(room, who));
+/** Everyone else who could read something shared here. */
+export const readers = (room: Room) => visibleRoster(room).length + room.unlisted;
 export const cheerNames = (room: Room, item: { cheers: Identity[]; cheered?: boolean }) =>
   [...item.cheers.filter(who => allowed(room, who)).map(String), ...(item.cheered ? ['you'] : [])];
 

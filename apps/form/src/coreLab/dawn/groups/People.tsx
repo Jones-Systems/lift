@@ -1,16 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
 import { look } from './look.tokens';
 import { lines, sampleGuest, visibleCheckIns, visibleRoster, type Room } from './model';
-import { Settle } from './motion';
-import { Button, Card, Initial, Section, styles as p, T, TextLink, Undo, useRoomy, type RoomProps } from './parts';
+import { Settle, Unfold } from './motion';
+import { Button, Card, Initial, Section, styles as p, T, TextLink, Undo, useReach, useRoomy, type RoomProps } from './parts';
 
 const { s, size, color: c } = look;
 
 export function People({ theme, room, change, hello }: RoomProps & { hello(who: string): void }) {
   const { inset } = useRoomy();
+  const scroll = useRef<ScrollView>(null);
+  const page = useRef<View>(null);
+  const reach = useReach(scroll, page);
   const [open, setOpen] = useState<string>();
   const [asking, ask] = useState(false);
   const [undo, setUndo] = useState<{ text: string; before: Room }>();
@@ -18,8 +21,8 @@ export function People({ theme, room, change, hello }: RoomProps & { hello(who: 
   const statuses = visibleCheckIns(room);
   const settle = (next: Room, text: string) => { setUndo({ text, before: room }); change(next); };
   return (
-    <ScrollView style={[p.fill, p.soft]} testID="people" keyboardShouldPersistTaps="handled">
-      <View style={[styles.page, { paddingHorizontal: inset }]}>
+    <ScrollView ref={scroll} style={[p.fill, p.soft]} testID="people" keyboardShouldPersistTaps="handled">
+      <View ref={page} collapsable={false} style={[styles.page, { paddingHorizontal: inset }]}>
         {undo && <Undo theme={theme} text={undo.text} undo={() => { change(undo.before); setUndo(undefined); }} close={() => setUndo(undefined)} />}
         <Section theme={theme} title="Who’s here" trailing={<TextLink theme={theme} icon={asking ? 'x' : 'user-round'} label={asking ? 'Close' : 'Invite'} onPress={() => ask(!asking)} />}>
           {asking && (
@@ -47,21 +50,19 @@ export function People({ theme, room, change, hello }: RoomProps & { hello(who: 
                     <View style={p.fill}><T theme={theme} role="strong">{who}</T><T theme={theme} role="note" soft>{lines[who] ?? 'New here'}</T></View>
                     <Icon name={shown ? 'chevron-up' : 'chevron-down'} size={20} color={theme.muted} />
                   </PressFeedback>
-                  {shown && (
-                    <Settle from={6} style={styles.detail}>
+                  <Unfold open={shown} after={reach} style={styles.detail}>
                       {status && <T theme={theme} role="note">Today: {status.feeling.toLowerCase()}</T>}
                       <View style={styles.acts}>
                         {!room.quiet && <TextLink theme={theme} icon="message-circle" label={`Write to ${who} in the chat`} text="Write in chat" onPress={() => hello(who)} />}
                         <TextLink theme={theme} icon="ban" label={`Block ${who}`} text="Block" color={c.heart} onPress={() => { setOpen(undefined); settle({ ...room, blocked: [...room.blocked, who] }, `${who} is blocked here.`); }} />
                       </View>
-                    </Settle>
-                  )}
+                  </Unfold>
                 </Settle>
               );
             })}
           </Card>
+          {room.unlisted > 0 && <T theme={theme} role="note" soft>And {room.unlisted} {room.unlisted === 1 ? 'other who keeps their name' : 'others who keep their names'} off this list.</T>}
         </Section>
-        <T theme={theme} role="note" soft>Everyone in this demo is fictional. {people.length ? 'To flag something a person wrote, open the three dots beside it in Chat.' : ''}</T>
       </View>
     </ScrollView>
   );

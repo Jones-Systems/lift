@@ -26,10 +26,10 @@ export function Manage({ theme, room, change, back, leave }: RoomProps & { back(
     ...m.replies.filter(item => item.flagged).map(item => ({ id: m.id, replyId: item.id as string | undefined, who: item.author, text: item.text })),
   ]);
   return (
-    <Page theme={theme} tone={tone} testID="manage" back={back} backLabel={room.group.title} title="Manage group">
+    <Page theme={theme} tone={tone} testID="manage" back={() => { rename(); back(); }} backLabel={room.group.title} title="Manage group">
       <View style={styles.close}>
         <View style={styles.name}>
-          <View style={p.fill}><Field theme={theme} visibleLabel="Your name here" label="Your name here" value={name} change={setName} max={24} submit={rename} /></View>
+          <View style={p.fill}><Field theme={theme} visibleLabel="Your name here" label="Your name here" value={name} change={setName} max={24} submit={rename} blur={() => typed ? rename() : setName(room.alias)} /></View>
           {!!typed && typed !== room.alias && <Button theme={theme} label="Use this name" text="Use" onPress={rename} />}
         </View>
         {line('name') || <T theme={theme} role="note" soft>A first name, an initial, or anything you like to be called.</T>}

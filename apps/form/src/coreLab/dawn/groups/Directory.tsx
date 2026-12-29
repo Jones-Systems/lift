@@ -6,12 +6,13 @@ import type { Theme } from '../../contract';
 import { look, tones } from './look.tokens';
 import { availableGroups, checkedIn, nameOf, together, visibleCheckIns, visibleMessages, visibleReplies, type Listing, type Room, type Time } from './model';
 import { Settle } from './motion';
-import { Backdrop, Button, Card, Choice, Deep, Initial, Initials, Page, Section, styles as p, T, TextLink, toneOf, Undo } from './parts';
+import { Backdrop, Button, Card, Choice, Deep, Initial, Initials, Page, Section, styles as p, T, TextLink, toneOf, Undo, useRoomy } from './parts';
 
 const { s, r, size, color: c } = look;
 
 function Yours({ theme, room, open, thread }: { theme: Theme; room: Room; open(tab: 'chat' | 'together'): void; thread(id: string): void }) {
   const tone = toneOf(room);
+  const { width } = useRoomy();
   const messages = visibleMessages(room);
   const last = messages.at(-1);
   const from = messages.findIndex(m => m.id === room.newFrom);
@@ -43,7 +44,7 @@ function Yours({ theme, room, open, thread }: { theme: Theme; room: Room; open(t
           </PressFeedback>
         )}
         <View style={p.pair}>
-          <Button theme={theme} fill label={`Open ${room.group.title}`} text="Open chat" onPress={() => open('chat')} />
+          <Button theme={theme} fill label={`Open ${room.group.title}`} text={width < 365 ? 'Chat' : 'Open chat'} onPress={() => open('chat')} />
           <Button theme={theme} fill kind="soft" label={`Together in ${room.group.title}`} text="Together" onPress={() => open('together')} />
         </View>
       </Deep>

@@ -13,7 +13,8 @@ import { WorkoutCard } from './WorkoutCard';
 const { s, r, size, color: c } = look;
 type Props = {
   theme: Theme; rooms: Room[]; from?: string; unit: Unit; sessions: Session[]; sessionId?: string; recap: boolean; done?: { rooms: string[]; receipt: string };
-  send(session: Session, choice: ShareChoice): void; undo(receipt: string): void;
+  send(session: Session, choice: ShareChoice): void; undo(receipt: string, only?: string): void;
+  /** The workout to open on, when it is not simply the newest one nobody has seen. */ first?: string;
   /** The rooms it was just taken back from, and the way to undo that. */
   taken?: string[]; putBack(): void; see(roomId: string): void; discover(): void; back(): void;
 };
@@ -24,10 +25,10 @@ const dayOf = (session: Session) => {
 };
 
 export function Share(props: Props) {
-  const { theme, sessions, sessionId, recap, back } = props;
+  const { theme, sessions, sessionId, first, rooms, recap, back } = props;
   const recent = useMemo(() => sessions.filter(session => session.entries.length)
     .sort((a, b) => (b.savedAt ?? b.startedAt) - (a.savedAt ?? a.startedAt)).slice(0, 8), [sessions]);
-  const [picked, pick] = useState<string>();
+  const [picked, pick] = useState(() => first ?? recent.find(item => !rooms.some(room => room.messages.some(m => m.author === 'me' && m.from === item.id)))?.id);
   const session = sessions.find(item => item.id === (sessionId ?? picked)) ?? (sessionId ? undefined : recent[0]);
   if (!session) return (
     <Page theme={theme} tone={tones.evergreen} testID="share" back={back} backLabel={recap ? 'Recap' : 'Back'} title="Nothing to show yet">
@@ -75,10 +76,10 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, done, 
   };
   return (
     <Page theme={theme} tone={tone} testID="share" back={back} backLabel={backLabel} title={everywhere ? 'Already shared' : 'Who gets to see it?'} dock={
-      <Button theme={theme} testID="share-confirm" icon={picks.length ? undefined : 'lock'} label={picks.length ? `Share with ${audienceName(rooms, picks)}` : posted.length ? 'Leave it as it is' : 'Keep it private'} onPress={confirm} />
+      <Button theme={theme} testID="share-confirm" icon={picks.length || posted.length ? undefined : 'lock'} label={picks.length ? `Share with ${audienceName(rooms, picks)}` : posted.length ? 'Done' : 'Keep it private'} onPress={confirm} />
     }>
       {!!taken?.length && <Undo theme={theme} text={`Taken back from ${audienceName(rooms, taken)}.`} label="Put it back" spoken={`Put it back in ${audienceName(rooms, taken)}`} undo={() => { if (guard.take()) putBack(); }} />}
-      {rooms.length > 0 ? <Audience theme={theme} rooms={rooms} from={from} chosen={picks} choose={choose} posted={posted} /> : (
+      {rooms.length > 0 ? <Audience theme={theme} rooms={rooms} from={from} chosen={picks} choose={choose} posted={posted} takeBack={id => undo(session.id, id)} /> : (
         <Card><T theme={theme}>It is only yours. Groups are there if you ever want to show one.</T><TextLink theme={theme} label="Find a group" onPress={discover} /></Card>
       )}
       {recent.length > 1 && (
@@ -87,17 +88,17 @@ function Choose({ theme, rooms, from, unit, session, recent, pick, recap, done, 
             {recent.map(item => {
               const on = item.id === session.id;
               return (
-                <PressFeedback key={item.id} accessibilityRole="radio" accessibilityLabel={`${dayOf(item)}, ${item.plan.name}`} accessibilityState={{ checked: on }} onPress={() => { if (!on) { setWeights(false); pick(item.id); } }}
+                <PressFeedback key={item.id} accessibilityRole="radio" accessibilityLabel={`${item.plan.name}, ${dayOf(item)}`} accessibilityState={{ checked: on }} onPress={() => { if (!on) { setWeights(false); pick(item.id); } }}
                   style={[styles.session, { backgroundColor: on ? theme.ink : c.card }, !on && { boxShadow: look.shadow }]}>
-                  <T theme={theme} role="strong" color={on ? c.onDeep : theme.ink}>{dayOf(item)}</T>
-                  <T theme={theme} role="note" color={on ? c.onDeepSoft : theme.muted}>{Math.max(1, Math.round(item.seconds / 60))} min · {setCount(fromSession(item, unit))} sets</T>
+                  <T theme={theme} role="strong" color={on ? c.onDeep : theme.ink}>{item.plan.name}</T>
+                  <T theme={theme} role="note" color={on ? c.onDeepSoft : theme.muted}>{dayOf(item)} · {setCount(fromSession(item, unit))} sets</T>
                 </PressFeedback>
               );
             })}
           </ScrollView>
         </Section>
       )}
-      <Section theme={theme} title="What they would see">
+      <Section theme={theme} title={everywhere ? 'What they see' : 'What they would see'}>
         <WorkoutCard key={session.id} theme={theme} tone={tone} workout={shown} own />
         {!everywhere && (
           <Card style={styles.toggles}>

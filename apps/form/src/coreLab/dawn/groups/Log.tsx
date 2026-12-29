@@ -21,7 +21,7 @@ function Stepper({ theme, name, value, less, more }: { theme: Theme; name: strin
   return (
     <View style={styles.stepper} accessibilityRole="adjustable" accessibilityLabel={name} accessibilityValue={{ text: value }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={event => event.nativeEvent.actionName === 'increment' ? more() : less?.()}>
-      <PressFeedback accessibilityLabel={`Less ${name}`} disabled={!less} onPress={less} style={[styles.step, { backgroundColor: theme.soft }, !less && p.faded]}><Icon name="minus" size={22} color={theme.ink} /></PressFeedback>
+      <PressFeedback accessibilityLabel={`${name === 'reps' ? 'Fewer' : 'Less'} ${name}`} disabled={!less} onPress={less} style={[styles.step, { backgroundColor: theme.soft }, !less && p.faded]}><Icon name="minus" size={22} color={theme.ink} /></PressFeedback>
       <View style={[p.fill, styles.value]}><Beat beat={value}><T theme={theme} role="strong" style={p.center}>{value}</T></Beat></View>
       <PressFeedback accessibilityLabel={`More ${name}`} onPress={more} style={[styles.step, { backgroundColor: theme.soft }]}><Icon name="plus" size={22} color={theme.ink} /></PressFeedback>
     </View>

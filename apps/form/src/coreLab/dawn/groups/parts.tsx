@@ -186,9 +186,9 @@ export function Undo({ theme, text, undo, label = 'Undo', spoken, close, testID,
   );
 }
 
-export function Field({ theme, label, value, change, placeholder, multiline, max = 200, submit, input, testID, visibleLabel }: {
+export function Field({ theme, label, value, change, placeholder, multiline, max = 200, submit, blur, input, testID, visibleLabel }: {
   theme: Theme; label: string; visibleLabel?: string; value: string; change(text: string): void; placeholder?: string; multiline?: boolean; max?: number;
-  submit?(): void; input?: RefObject<TextInput | null>; testID?: string;
+  submit?(): void; blur?(): void; input?: RefObject<TextInput | null>; testID?: string;
 }) {
   const deep = useDeep();
   const [focused, focus] = useState(false);
@@ -196,7 +196,7 @@ export function Field({ theme, label, value, change, placeholder, multiline, max
     <View style={styles.field}>
       {!!visibleLabel && <T theme={theme} role="strong">{visibleLabel}</T>}
       <TextInput ref={input} accessibilityLabel={label} aria-label={label} value={value} onChangeText={change} placeholder={placeholder} testID={testID}
-        placeholderTextColor={deep ? c.onDeepSoft : theme.muted} multiline={multiline} maxLength={max} onSubmitEditing={submit} onFocus={() => focus(true)} onBlur={() => focus(false)}
+        placeholderTextColor={deep ? c.onDeepSoft : theme.muted} multiline={multiline} maxLength={max} onSubmitEditing={submit} onFocus={() => focus(true)} onBlur={() => { focus(false); blur?.(); }}
         style={[styles.input, look.type.body, multiline && styles.lines, {
           fontFamily: theme.body, color: deep ? c.onDeep : theme.ink, backgroundColor: deep ? c.veil : c.card,
           borderColor: focused ? deep ? c.onDeep : theme.action : deep ? c.veilLine : theme.line,
@@ -205,7 +205,14 @@ export function Field({ theme, label, value, change, placeholder, multiline, max
   );
 }
 
-const Reach = createContext<(target: View) => void>(() => {});
+export const Reach = createContext<(target: View) => void>(() => {});
+/** Brings something that has just opened into sight, and moves nothing that is already there. */
+export function useReach(scroll: RefObject<ScrollView | null>, content: RefObject<View | null>) {
+  return useCallback((target: View) => {
+    if (Platform.OS === 'web') { if (target instanceof Element) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    else if (content.current) target.measureLayout(content.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - look.s.x72), animated: true }));
+  }, [scroll, content]);
+}
 /** A page with its way back at the top, and its main button always in reach at the bottom. */
 export function Page({ theme, tone, deep = false, back, backLabel, trailing, children, dock, testID, title, lead }: {
   theme: Theme; tone: Tone; deep?: boolean; back(): void; backLabel: string; trailing?: ReactNode; children: ReactNode; dock?: ReactNode; testID: string; title?: string; lead?: string;
@@ -213,10 +220,7 @@ export function Page({ theme, tone, deep = false, back, backLabel, trailing, chi
   const { inset } = useRoomy();
   const scroll = useRef<ScrollView>(null);
   const content = useRef<View>(null);
-  const reach = useCallback((target: View) => {
-    if (Platform.OS === 'web') { if (target instanceof Element) target.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
-    else if (content.current) target.measureLayout(content.current, (_x, y) => scroll.current?.scrollTo({ y: Math.max(0, y - s.x40), animated: true }));
-  }, []);
+  const reach = useReach(scroll, content);
   return (
     <Surface.Provider value={deep ? 'deep' : 'light'}>
       <View style={styles.fill} testID={testID}>

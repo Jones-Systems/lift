@@ -39,11 +39,12 @@ describe('Dawn groups', () => {
     await settle();
     await fireEvent.press(screen.getAllByRole('button', { name: 'More for your message' }).at(-1)!);
     await press('Edit your message');
-    await fireEvent.changeText(screen.getByLabelText('Edit your words'), 'See you at nine.');
-    await press('Save your words');
+    await fireEvent.changeText(screen.getByLabelText('Editing your message'), 'See you at nine.');
+    await press('Save your message');
     await settle();
     expect(screen.getByText('See you at nine.')).toBeTruthy();
     expect(screen.getByText('Just now · edited')).toBeTruthy();
+    await fireEvent.press(screen.getAllByRole('button', { name: 'More for your message' }).at(-1)!);
     await press('Take back your message');
     expect(screen.queryByText('See you at nine.')).toBeNull();
     await press('Undo');
@@ -136,6 +137,68 @@ describe('Dawn groups', () => {
     expect(screen.queryByRole('button', { name: 'Open Morning Crew' })).toBeNull();
     await press('Undo');
     expect(screen.getByRole('button', { name: 'Open Morning Crew' })).toBeTruthy();
+  });
+
+  test('sharing from a chat can be taken back, put back and followed into the chat', async () => {
+    await enter();
+    await press('Add an exercise or a workout');
+    await press(/^Share a workout/);
+    await settle();
+    await press('Morning Crew', 'checkbox');
+    await press('Share with Morning Crew');
+    await settle();
+    // Only one page is ever on screen.
+    expect(screen.getByTestId('shared')).toBeTruthy();
+    expect(screen.queryByTestId('share')).toBeNull();
+    await press('Take it back');
+    await settle();
+    expect(screen.queryByTestId('shared')).toBeNull();
+    await press(/^Put it back/);
+    await settle();
+    await press('See it in Morning Crew');
+    await settle();
+    expect(screen.queryByTestId('shared')).toBeNull();
+    expect(screen.getByTestId('chat')).toBeTruthy();
+  });
+
+  test('half-written words wait while someone looks at another page, and Manage returns to where it was opened', async () => {
+    await enter();
+    await fireEvent.changeText(screen.getByLabelText('Message Morning Crew'), 'I was going to say');
+    await press('Together', 'tab');
+    await press('Manage');
+    await press('Morning Crew');
+    expect(screen.getByRole('tab', { name: 'Together', selected: true })).toBeTruthy();
+    await press('Chat', 'tab');
+    expect(screen.getByLabelText('Message Morning Crew').props.value).toBe('I was going to say');
+    await press('Reply to Walter');
+    expect(screen.getByLabelText('Your reply to Walter').props.value).toBe('');
+    await press('Stop replying');
+    expect(screen.getByLabelText('Message Morning Crew').props.value).toBe('I was going to say');
+  });
+
+  test('a new name is kept without a separate button, and can be undone', async () => {
+    await enter();
+    await press('Manage');
+    const name = screen.getByLabelText('Your name here');
+    await fireEvent.changeText(name, 'Sam');
+    await fireEvent(name, 'blur');
+    expect(screen.getByText(/^You are Sam here now/)).toBeTruthy();
+    await press('Undo');
+    expect(screen.getByLabelText('Your name here').props.value).toBe('Alex');
+  });
+
+  test('an exercise saved privately can be taken back out of the history', async () => {
+    await enter();
+    await press('Add an exercise or a workout');
+    await press(/^Log an exercise/);
+    await settle();
+    await press('Save for myself');
+    await settle();
+    await press('Undo');
+    await press('Add an exercise or a workout');
+    await press(/^Share a workout/);
+    await settle();
+    expect(screen.queryByRole('radio', { name: /^Back squat/ })).toBeNull();
   });
 
   test('a new group takes the name it was given', async () => {

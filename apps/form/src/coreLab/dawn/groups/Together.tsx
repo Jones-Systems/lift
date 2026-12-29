@@ -1,36 +1,47 @@
 // How everyone is today, and what has changed here. Talking belongs in Chat.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { haptic } from '../../../features/shared/motion';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
+import type { Theme } from '../../contract';
 import { look } from './look.tokens';
-import { checkIn, feelings, myCheckIn, nameOf, undoCheckIn, visibleCheckIns, visibleMessages, type CheckIn, type Feeling } from './model';
-import { Beat, Grow, Settle } from './motion';
-import { Button, Choice, Field, Initial, Opened, Section, styles as p, T, TextLink, toneOf, useRoomy, type RoomProps } from './parts';
+import { checkIn, feelings, myCheckIn, nameOf, undoCheckIn, visibleCheckIns, type CheckIn, type Feeling } from './model';
+import { Beat, Grow, Spread, Unfold } from './motion';
+import { Button, Choice, Field, Initial, Section, styles as p, T, TextLink, useReach, useRoomy, type RoomProps } from './parts';
 
 const { s, r, size, color: c } = look;
 
-function Person({ theme, room, item, index, cheer, children }: Omit<RoomProps, 'change'> & { item: CheckIn; index: number; cheer?(): void; children?: React.ReactNode }) {
-  const own = item.author === 'me';
+/** The reader's own day. Blue, because it is theirs, and it opens out where the choice was made. */
+function Mine({ theme, name, item, undo }: { theme: Theme; name: string; item: CheckIn; undo(): void }) {
+  return (
+    <View style={styles.mine}>
+      <Spread color={c.own} radius={r.card} />
+      <Initial theme={theme} name={name} me edge={c.ownSoft} />
+      <View style={p.fill}>
+        <T theme={theme} role="strong">{item.feeling}</T>
+        {!!item.note && <T theme={theme}>{item.note}</T>}
+      </View>
+      <TextLink theme={theme} icon="undo-2" label="Undo your check-in" text="Undo" onPress={undo} />
+    </View>
+  );
+}
+
+/** Someone else's day, in their own words first. */
+function Person({ theme, room, item, first, cheer }: Omit<RoomProps, 'change'> & { item: CheckIn; first: boolean; cheer(): void }) {
   const who = nameOf(room, item.author);
   return (
-    <Settle index={index} from={14} side={own ? s.x16 : 0}>
-      <View style={[styles.person, own && { backgroundColor: c.own }]}>
-        <Initial theme={theme} name={who} me={own} edge={own ? c.ownSoft : undefined} />
-        <View style={p.fill}>
-          <T theme={theme} role="strong">{own ? 'You' : who}</T>
-          <T theme={theme} color={own ? c.ownInk : c.amber}>{item.feeling}</T>
-        </View>
-        {children ?? (
-          <PressFeedback accessibilityLabel={item.cheered ? `Take back your cheer for ${who}` : `Cheer ${who} on`} accessibilityState={{ selected: !!item.cheered }} onPress={cheer} style={[styles.cheer, item.cheered && styles.cheered]}>
-            <Beat beat={item.cheered}><Icon name="heart" size={19} color={item.cheered ? c.heart : c.onDeep} /></Beat>
-            <T theme={theme} role="strong" color={item.cheered ? theme.ink : c.onDeep}>{item.cheered ? 'Cheered' : 'Cheer'}</T>
-          </PressFeedback>
-        )}
-        {!!item.note && <T theme={theme} soft style={styles.note}>{item.note}</T>}
+    <View style={[styles.person, !first && styles.ruled]}>
+      <Initial theme={theme} name={who} />
+      <View style={p.fill}>
+        <View style={styles.byline}><T theme={theme} role="strong">{who}</T><T theme={theme} role="note" color={c.amber}>{item.feeling}</T></View>
+        {!!item.note && <T theme={theme}>{item.note}</T>}
       </View>
-    </Settle>
+      <PressFeedback accessibilityLabel={item.cheered ? `Take back your cheer for ${who}` : `Cheer ${who} on`} accessibilityState={{ selected: !!item.cheered }} onPress={cheer} style={[styles.cheer, item.cheered && styles.cheered]}>
+        <Beat beat={item.cheered}><Icon name="heart" size={21} color={item.cheered ? c.heart : c.onDeep} /></Beat>
+        {item.cheered && <T theme={theme} role="note" color={theme.ink}>Cheered</T>}
+      </PressFeedback>
+    </View>
   );
 }
 
@@ -57,9 +68,11 @@ function Week({ theme, room }: Omit<RoomProps, 'change'>) {
   );
 }
 
-export function Together({ theme, room, change, openMessage }: RoomProps & { openMessage(id: string): void }) {
+export function Together({ theme, room, change }: RoomProps) {
   const { inset } = useRoomy();
-  const tone = toneOf(room);
+  const scroll = useRef<ScrollView>(null);
+  const page = useRef<View>(null);
+  const reach = useReach(scroll, page);
   const mine = myCheckIn(room);
   const [feeling, feel] = useState<Feeling>();
   const [note, setNote] = useState('');
@@ -70,14 +83,12 @@ export function Together({ theme, room, change, openMessage }: RoomProps & { ope
   const post = () => { if (!feeling) return; haptic('success'); change(checkIn(room, feeling, note)); feel(undefined); setNote(''); setUndone(undefined); };
   const cheer = (id: string) => { haptic('selection'); change({ ...room, checkIns: room.checkIns.map(item => item.id === id ? { ...item, cheered: !item.cheered } : item) }); };
   return (
-    <ScrollView style={[p.fill, p.soft]} testID="together" keyboardShouldPersistTaps="handled">
-      <View style={[styles.page, { paddingHorizontal: inset }]}>
+    <ScrollView ref={scroll} style={[p.fill, p.soft]} testID="together" keyboardShouldPersistTaps="handled">
+      <View ref={page} collapsable={false} style={[styles.page, { paddingHorizontal: inset }]}>
         {mine ? (
           <View style={styles.block}>
             <T theme={theme} role="title">You’re checked in</T>
-            <Person theme={theme} room={room} item={mine} index={0}>
-              <TextLink theme={theme} icon="undo-2" label="Undo your check-in" text="Undo" onPress={() => { setUndone(mine); change(undoCheckIn(room)); }} />
-            </Person>
+            <Mine theme={theme} name={room.alias} item={mine} undo={() => { setUndone(mine); change(undoCheckIn(room)); }} />
           </View>
         ) : !room.quiet && (
           <View style={styles.block}>
@@ -85,31 +96,24 @@ export function Together({ theme, room, change, openMessage }: RoomProps & { ope
             <View style={styles.feelings} accessibilityRole="radiogroup" accessibilityLabel="How is today going?">
               {feelings.map(word => <Choice key={word} theme={theme} wide label={word} selected={feeling === word} onPress={() => feel(feeling === word ? undefined : word)} />)}
             </View>
-            {feeling ? (
-              <Opened>
-                <Settle from={10} style={styles.block}>
-                  <Field theme={theme} label="Add a few words, if you like" value={note} change={setNote} placeholder="Add a few words, if you like" max={120} submit={post} />
-                  <Button theme={theme} label="Check in" onPress={post} />
-                </Settle>
-              </Opened>
-            ) : <T theme={theme} role="note" soft>{undone ? 'Your check-in is gone. Nobody was told.' : 'Only if you want to. Nobody is told when you skip a day.'}</T>}
+            <View>
+              <Unfold open={!!feeling} after={reach} style={styles.block}>
+                <Field theme={theme} label="Add a few words, if you like" value={note} change={setNote} placeholder="Add a few words, if you like" max={120} submit={post} />
+                <Button theme={theme} label="Check in" onPress={post} />
+              </Unfold>
+              {!feeling && <T theme={theme} role="note" soft>{undone ? 'Check-in removed.' : 'Only if you want to. It shows here, not in Chat.'}</T>}
+            </View>
           </View>
         )}
         {others.length > 0 && (
           <Section theme={theme} title="Everyone else today">
-            <View style={styles.people}>{others.map((item, i) => <Person key={item.id} theme={theme} room={room} item={item} index={i} cheer={() => cheer(item.id)} />)}</View>
+            <View>{others.map((item, i) => <Person key={item.id} theme={theme} room={room} item={item} first={i === 0} cheer={() => cheer(item.id)} />)}</View>
           </Section>
         )}
         <Week theme={theme} room={room} />
         <Section theme={theme} title="Updates">
           <View>
-            {room.news.map(item => {
-              const link = item.messageId !== undefined && visibleMessages(room).some(m => m.id === item.messageId) ? item.messageId : undefined;
-              const words = <View style={p.fill}><T theme={theme}>{item.text}</T><T theme={theme} role="note" soft>{item.when}</T></View>;
-              return link ? (
-                <PressFeedback key={item.id} kind="row" accessibilityLabel={`${item.text} Open it in Chat`} onPress={() => openMessage(link)} style={styles.news}>{words}<Icon name="chevron-right" size={21} color={tone.soft} /></PressFeedback>
-              ) : <View key={item.id} style={styles.news}>{words}</View>;
-            })}
+            {room.news.map(item => <View key={item.id} style={styles.news}><T theme={theme} style={p.fill}>{item.text}</T><T theme={theme} role="note" soft>{item.when}</T></View>)}
           </View>
         </Section>
       </View>
@@ -118,16 +122,17 @@ export function Together({ theme, room, change, openMessage }: RoomProps & { ope
 }
 
 const styles = StyleSheet.create({
-  page: { paddingTop: s.x10, paddingBottom: s.x40, gap: s.x28 },
+  page: { paddingTop: s.x10, paddingBottom: s.x40, gap: s.x20 },
   block: { gap: s.x12 },
   feelings: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x8 },
-  people: { gap: s.x8 },
-  person: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.x12, borderRadius: r.card, backgroundColor: c.veil, paddingLeft: s.x14, paddingRight: s.x10, paddingVertical: s.x12 },
-  note: { width: '100%', paddingLeft: size.face + s.x12, marginTop: -s.x8 },
-  cheer: { minHeight: size.touch, borderRadius: r.full, flexDirection: 'row', alignItems: 'center', gap: s.x6, paddingHorizontal: s.x14, backgroundColor: c.veil },
+  mine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: s.x12, paddingLeft: s.x14, paddingRight: s.x10, paddingVertical: s.x14 },
+  person: { flexDirection: 'row', alignItems: 'center', gap: s.x12, paddingVertical: s.x10, minHeight: size.still },
+  ruled: { borderTopWidth: s.hair, borderTopColor: c.veil },
+  byline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: s.x8 },
+  cheer: { minHeight: size.touch, minWidth: size.touch, borderRadius: r.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: s.x6, paddingHorizontal: s.x10, backgroundColor: c.veil },
   cheered: { backgroundColor: c.onDeep },
   week: { flexDirection: 'row', alignItems: 'flex-end' },
   day: { flex: 1, alignItems: 'center', gap: s.x4 },
   dayName: { textAlign: 'center' },
-  news: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: s.x56, paddingVertical: s.x8 },
+  news: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: size.touch },
 });

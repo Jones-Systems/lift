@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { Icon, type IconName } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
@@ -22,30 +22,34 @@ function Offer({ theme, icon, title, detail, tone, onPress }: { theme: Theme; ic
   );
 }
 
-export function Composer({ theme, tone, group, writing, stop, send, log, share, adding = false, start = '', focus }: {
-  theme: Theme; tone: Tone; group: string; writing: Writing; stop(): void; send(text: string): void; log(): void; share(): void; adding?: boolean; start?: string;
+export function Composer({ theme, tone, group, writing, stop, send, log, share, adding = false, texts, focus }: {
+  theme: Theme; tone: Tone; group: string; writing: Writing; stop(): void; send(text: string): void; log(): void; share(): void; adding?: boolean;
+  /** Half-written words, by what they are for. They outlive this box. */
+  texts: Record<string, string>;
   /** Changes when the box should take the keyboard. */
   focus: number;
 }) {
   const { inset } = useRoomy();
   const input = useRef<TextInput>(null);
-  const [text, setText] = useState(start);
   const [tray, open] = useState(adding);
   const [typing, type] = useState(false);
   const subject = writing.kind === 'message' ? '' : writing.kind + writing.id;
-  const before = useRef(subject);
-  const kept = useRef('');
-  useEffect(() => {
-    if (before.current === subject) return;
-    // A half-written message waits while a reply or an edit is written, and comes back after it.
-    if (!before.current) kept.current = text;
-    before.current = subject;
-    setText(writing.kind === 'edit' ? writing.text : writing.kind === 'message' ? kept.current : '');
-  });
+  // Each thing being written keeps its own words, so a half-written message waits while a reply is sent.
+  const [, redraw] = useState(0);
+  const text = texts[subject] ?? (writing.kind === 'edit' ? writing.text : '');
+  const setText = (next: string) => { texts[subject] = next; redraw(count => count + 1); };
+  // A web text area keeps one height until it is told, so it is measured again with every change.
+  useLayoutEffect(() => {
+    const node: unknown = input.current;
+    if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;
+    node.style.setProperty('height', 'auto');
+    node.style.setProperty('height', `${node.scrollHeight}px`);
+  }, [text]);
   useEffect(() => { if (focus > 0) { open(false); input.current?.focus(); } }, [focus]);
   const ready = text.trim().length > 0;
-  const post = () => { if (!ready) return; send(text.trim()); setText(''); if (writing.kind === 'message') kept.current = ''; };
-  const label = writing.kind === 'reply' ? `Your reply to ${writing.who}` : writing.kind === 'edit' ? 'Edit your words' : `Message ${group}`;
+  const post = () => { if (!ready) return; const words = text.trim(); setText(''); send(words); };
+  const leave = () => { if (writing.kind === 'edit') delete texts[subject]; stop(); };
+  const label = writing.kind === 'reply' ? `Your reply to ${writing.who}` : writing.kind === 'edit' ? 'Editing your message' : `Message ${group}`;
   const key: object = Platform.OS === 'web' ? { onKeyPress: (event: { nativeEvent: { key: string; shiftKey?: boolean }; preventDefault(): void }) => {
     if (event.nativeEvent.key === 'Enter' && !event.nativeEvent.shiftKey) { event.preventDefault(); post(); }
   } } : {};
@@ -62,10 +66,10 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
         <Settle from={10} style={styles.about}>
           <View style={p.row}>
             <View style={p.fill}>
-              <T theme={theme} role="strong">{writing.kind === 'reply' ? `Replying to ${writing.who}` : 'Editing your words'}</T>
+              <T theme={theme} role="strong">{writing.kind === 'reply' ? `Replying to ${writing.who}` : 'Editing your message'}</T>
               {writing.kind === 'reply' && <T theme={theme} role="note" soft>Everyone in {group} can read it.</T>}
             </View>
-            <IconButton theme={theme} icon="x" label={writing.kind === 'reply' ? 'Stop replying' : 'Stop editing'} onPress={stop} />
+            <IconButton theme={theme} icon="x" label={writing.kind === 'reply' ? 'Stop replying' : 'Stop editing'} onPress={leave} />
           </View>
           {writing.kind === 'reply' && !ready && <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={styles.lane} contentContainerStyle={styles.openers}>{openers.map(word => <Choice key={word} theme={theme} role="button" label={word} selected={false} onPress={() => { setText(word); input.current?.focus(); }} />)}</ScrollView>}
         </Settle>
@@ -79,7 +83,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
             placeholder={writing.kind === 'reply' ? 'Write your reply' : writing.kind === 'edit' ? '' : 'Write a message'} placeholderTextColor={theme.muted}
             onFocus={() => { open(false); type(true); }} onBlur={() => type(false)} style={[styles.input, look.type.body, { fontFamily: theme.body, color: theme.ink }]} {...key} />
         </View>
-        <PressFeedback accessibilityLabel={writing.kind === 'reply' ? 'Send reply' : writing.kind === 'edit' ? 'Save your words' : `Send to ${group}`} disabled={!ready} onPress={post}
+        <PressFeedback accessibilityLabel={writing.kind === 'reply' ? 'Send reply' : writing.kind === 'edit' ? 'Save your message' : `Send to ${group}`} disabled={!ready} onPress={post}
           style={[styles.send, { backgroundColor: ready ? c.own : tone.pale }]}>
           <Icon name={writing.kind === 'edit' ? 'check' : 'send'} size={21} color={ready ? c.ownInk : theme.muted} />
         </PressFeedback>
@@ -92,7 +96,7 @@ const styles = StyleSheet.create({
   dock: { paddingTop: s.x8, paddingBottom: s.x12, gap: s.x8, borderTopLeftRadius: r.card, borderTopRightRadius: r.card, boxShadow: '0 -4px 18px #193d3812' },
   line: { flexDirection: 'row', alignItems: 'flex-end', gap: s.x8 },
   box: { flex: 1, minWidth: 0, borderRadius: r.card, borderWidth: s.line, backgroundColor: c.card },
-  input: { minHeight: size.touch, maxHeight: size.week * 1.4, paddingHorizontal: s.x14, paddingVertical: s.x10, outlineStyle: 'none' as 'solid', outlineWidth: 0 },
+  input: { minHeight: size.touch, maxHeight: size.noteMin * 1.5, paddingHorizontal: s.x14, paddingVertical: s.x10, outlineStyle: 'none' as 'solid', outlineWidth: 0 },
   send: { width: size.step, height: size.step, borderRadius: r.full, alignItems: 'center', justifyContent: 'center' },
   tray: { paddingHorizontal: s.x6 },
   offer: { flexDirection: 'row', alignItems: 'center', gap: s.x12, minHeight: s.x56, paddingVertical: s.x6 },

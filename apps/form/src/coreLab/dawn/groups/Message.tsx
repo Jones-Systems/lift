@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../../features/shared/icons';
 import { PressFeedback } from '../../../features/shared/motionPrimitives';
@@ -6,8 +6,8 @@ import { haptic } from '../../../features/shared/motion';
 import type { Theme } from '../../contract';
 import { look, type Tone } from './look.tokens';
 import { cheerNames, nameOf, together, visibleReplies, type Message as Post, type Reply, type Room, type SharedMove } from './model';
-import { Beat, Settle, Warmth } from './motion';
-import { Initial, styles as p, T, TextLink, Undo } from './parts';
+import { Beat, Settle, Unfold, Warmth } from './motion';
+import { Initial, Reach, styles as p, T, TextLink, Undo } from './parts';
 import { WorkoutCard } from './WorkoutCard';
 
 const { s, r, size, color: c } = look;
@@ -35,31 +35,32 @@ function Cheer({ theme, item, who, press, compact }: { theme: Theme; item: Post 
 }
 
 /** Opens under a message: who cheered, and the things a person does rarely. */
-function More({ theme, room, item, own, id, replyId, actions }: Omit<Shared, 'tone'> & { item: Post | Reply; own: boolean; id: string; replyId?: string }) {
+function More({ theme, room, item, own, id, replyId, actions, open, close }: Omit<Shared, 'tone'> & { item: Post | Reply; own: boolean; id: string; replyId?: string; open: boolean; close(): void }) {
+  const reach = useContext(Reach);
   const names = cheerNames(room, item);
   const who = nameOf(room, item.author);
   const kind = replyId ? 'reply' : 'message';
   return (
-    <Settle from={6} style={styles.more}>
+    <Unfold open={open} after={reach} style={styles.more}>
       {names.length > 0 && <T theme={theme} role="note" soft>Cheered by {together(names)}</T>}
       <View style={styles.moreActs}>
         {own ? <>
-          <TextLink theme={theme} icon="pencil" label={`Edit your ${kind}`} text="Edit" onPress={() => actions.edit(id, replyId)} />
+          <TextLink theme={theme} icon="pencil" label={`Edit your ${kind}`} text="Edit" onPress={() => { close(); actions.edit(id, replyId); }} />
           <TextLink theme={theme} icon="trash-2" label={`Take back your ${kind}`} text="Take back" onPress={() => actions.takeBack(id, replyId)} />
         </> : <TextLink theme={theme} icon="flag" label={`Flag or block ${who}`} text="Flag or block" onPress={() => actions.safety(id, replyId)} />}
       </View>
-    </Settle>
+    </Unfold>
   );
 }
 
 /** Every reply has the same shape and the same place, whoever wrote it. Only the color says which one is yours. */
-function ReplyRow({ theme, tone, room, message, reply, actions, warm, index }: Shared & { message: Post; reply: Reply; warm: boolean; index: number }) {
+function ReplyRow({ theme, tone, room, message, reply, actions, warm }: Shared & { message: Post; reply: Reply; warm: boolean }) {
   const [more, open] = useState(false);
   const own = reply.author === 'me';
   const who = nameOf(room, reply.author);
   const ink = own ? c.ownInk : theme.ink;
   return (
-    <Settle index={index} from={12} side={own ? s.x16 : 0} play={index > 0 || warm}>
+    <Settle from={s.x32} side={own ? s.x16 : 0} play={warm}>
       <View style={styles.reply}>
         <Initial theme={theme} name={who} me={own} size={size.faceSmall} />
         <View style={[styles.replyBubble, { backgroundColor: own ? c.own : tone.pale }]}>
@@ -74,22 +75,22 @@ function ReplyRow({ theme, tone, room, message, reply, actions, warm, index }: S
           <T theme={theme} color={ink}>{reply.text}</T>
         </View>
       </View>
-      {more && <View style={styles.replyMore}><More theme={theme} room={room} item={reply} own={own} id={message.id} replyId={reply.id} actions={actions} /></View>}
+      <View style={styles.replyMore}><More theme={theme} room={room} item={reply} own={own} id={message.id} replyId={reply.id} actions={actions} open={more} close={() => open(false)} /></View>
     </Settle>
   );
 }
 
-export function Message({ theme, tone, room, message, actions, expanded, expand, warm, openWorkout, replying, gone, arrived, onThread }: Shared & {
-  message: Post; expanded: boolean; expand(open: boolean): void; warm: boolean; openWorkout?: boolean; replying: boolean; gone?: Gone; arrived?: string; onThread?(y: number): void;
+export function Message({ theme, tone, room, message, actions, expanded, expand, warm, openWorkout, openedWorkout, still, replying, gone, arrived, onThread }: Shared & {
+  message: Post; expanded: boolean; expand(open: boolean): void; warm: boolean; openWorkout?: boolean; openedWorkout?(open: boolean): void; still?: boolean; replying: boolean; gone?: Gone; arrived?: string; onThread?(y: number): void;
 }) {
   const [more, open] = useState(false);
   const own = message.author === 'me';
   const who = nameOf(room, message.author);
   const replies = visibleReplies(room, message);
-  const shown = expanded ? replies : replies.slice(0, first);
   const rest = replies.length - first;
+  const row = (reply: Reply) => <ReplyRow key={reply.id} theme={theme} tone={tone} room={room} message={message} reply={reply} actions={actions} warm={arrived === reply.id} />;
   return (
-    <Settle side={own ? s.x20 : 0} play={warm}>
+    <Settle from={own ? s.x56 : s.x16} play={warm}>
       <View style={styles.row}>
         {!own && <Initial theme={theme} name={who} />}
         <View style={[p.fill, own && styles.own]}>
@@ -105,7 +106,7 @@ export function Message({ theme, tone, room, message, actions, expanded, expand,
           )}
           {message.workout && (
             <View style={[styles.workout, own && styles.wide]}>
-              <WorkoutCard theme={theme} tone={tone} workout={message.workout} own={own} open={openWorkout} logToo={own || room.quiet ? undefined : actions.logToo} />
+              <WorkoutCard theme={theme} tone={tone} workout={message.workout} own={own} open={openWorkout} opened={openedWorkout} still={still && !warm} logToo={own || room.quiet ? undefined : actions.logToo} />
             </View>
           )}
           <View style={[styles.acts, own && styles.ownActs]}>
@@ -120,12 +121,13 @@ export function Message({ theme, tone, room, message, actions, expanded, expand,
               <Icon name="ellipsis" size={20} color={theme.muted} />
             </PressFeedback>
           </View>
-          {more && <More theme={theme} room={room} item={message} own={own} id={message.id} actions={actions} />}
+          <More theme={theme} room={room} item={message} own={own} id={message.id} actions={actions} open={more} close={() => open(false)} />
         </View>
       </View>
       {(replies.length > 0 || gone?.replyId) && (
-        <View style={styles.replies} onLayout={event => onThread?.(event.nativeEvent.layout.y)}>
-          {shown.map((reply, i) => <ReplyRow key={reply.id} theme={theme} tone={tone} room={room} message={message} reply={reply} actions={actions} index={i < first ? 0 : i - first + 1} warm={arrived === reply.id} />)}
+        <View testID="thread" style={styles.replies} onLayout={event => onThread?.(event.nativeEvent.layout.y)}>
+          {replies.slice(0, first).map(row)}
+          <Unfold open={expanded && rest > 0} style={styles.others}>{replies.slice(first).map(row)}</Unfold>
           {gone?.replyId && <Undo theme={theme} text={gone.text} undo={actions.putBack} />}
           {rest > 0 && <TextLink theme={theme} style={styles.rest} label={expanded ? 'Show fewer replies' : `Show ${rest} more ${rest === 1 ? 'reply' : 'replies'}`} trail={expanded ? 'chevron-up' : 'chevron-down'} onPress={() => expand(!expanded)} />}
         </View>
@@ -151,6 +153,7 @@ const styles = StyleSheet.create({
   more: { gap: s.x2, paddingBottom: s.x8 },
   moreActs: { flexDirection: 'row', flexWrap: 'wrap', columnGap: s.x20 },
   replies: { marginLeft: size.face + s.x10, gap: s.x6 },
+  others: { gap: s.x6 },
   reply: { flexDirection: 'row', alignItems: 'flex-start', gap: s.x8 },
   replyBubble: { flex: 1, minWidth: 0, borderRadius: r.bubble, borderTopLeftRadius: r.tail, paddingLeft: s.x14, paddingRight: s.x12, paddingBottom: s.x10 },
   // The full targets reach over the words' padding, so a one-line reply stays low.
