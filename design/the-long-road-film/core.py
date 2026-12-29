@@ -142,9 +142,10 @@ def link(o):
     if o.name not in bpy.context.scene.collection.objects: bpy.context.scene.collection.objects.link(o)
     return o
 
+PEOPLE = []   # everyone in the current scene, so the film can let their clothes settle and find where they move
 class Person:
-    def __init__(self, who, age, outfit=None, dress=True, head=True, pack=False, detail=1):
-        self.who, self.age = who, age
+    def __init__(self, who, age, outfit=None, dress=True, head=True, pack=False, detail=1, tint=None):
+        self.who, self.age = who, age; PEOPLE.append(self)
         co, J, eyes, eye_scale = body_shape(who, age); self.J = J
         obs = _load(); sex = CAST[who]['sex']; n = 'GEO-body_%s_realistic' % ('female' if sex == 'F' else 'male')
         for k, o in obs.items():
@@ -163,7 +164,7 @@ class Person:
         self.rest_co = co
         if dress:
             try:
-                import wardrobe; made = wardrobe.dress(body, who, age, outfit)
+                import wardrobe; made = self._tinted(wardrobe, body, who, age, outfit, tint)
                 if pack: made += list(wardrobe.pack(body, who, age))
                 for o in made: link(o); self._skin(o); self.parts.append(o)
                 if 'covered' in body.vertex_groups:
@@ -176,6 +177,19 @@ class Person:
         self._skin(body)
         for o in on: link(o); self.stick(o, 'head'); self.parts.append(o)
         self.pose({})
+
+    def _tinted(self, w, body, who, age, outfit, tint):
+        """tint={'ochre': '#6f7f72'} gives this one person another cloth colour."""
+        if not tint: return w.dress(body, who, age, outfit)
+        M = bpy.data.materials; was = dict(w.COL); held = [m for m in M if m.name.startswith('wr_')]
+        for m in held: m.name = 'held_' + m.name
+        w.COL.update(tint)
+        try: made = w.dress(body, who, age, outfit)
+        finally:
+            w.COL.clear(); w.COL.update(was)
+            for m in [m for m in M if m.name.startswith('wr_')]: m.name = 'own_' + body.name + m.name
+            for m in held: m.name = m.name[5:]
+        return made
 
     def _skeleton(self):
         J = self.J; arm = bpy.data.armatures.new(self.body.name + '_rig'); rig = self.rig = link(bpy.data.objects.new(self.body.name + '_rig', arm)); rig.hide_render = True
@@ -315,7 +329,7 @@ class Person:
                 Rf = rz(yaw) @ rx(pitch) @ rz(-yaw0); ball = loc(t[:3]) + (0, 0, J['toe'+s][2]); A = ball + Rf @ (J['foot'+s] - J['toe'+s])
                 d = A - H['thigh'+s]; r = min(np.linalg.norm(d), (l1 + l2) * .9985); d = unit(d); x = (l1*l1 - l2*l2 + r*r) / (2*r); h = math.sqrt(max(l1*l1 - x*x, 0))
                 pole = rz(yaw * .75 + sd * float(q.get('knee'+s, 0))) @ np.array([0, -1., 0]); pole = pole if abs(d @ pole) < .97 else np.array([0, 0, 1.]); pp = unit(pole - (pole @ d) * d)
-                K = H['thigh'+s] + d * x + pp * h; u = unit(K - H['thigh'+s]); w = unit(H['thigh'+s] + d * r - K); n = np.cross(pp, d) * -1; n = unit(n - (n @ u) * u); v = np.cross(n, u)
+                K = H['thigh'+s] + d * x + pp * h; u = unit(K - H['thigh'+s]); w = unit(H['thigh'+s] + d * r - K); n = np.cross(pp, d); n = unit(n - (n @ u) * u); v = np.cross(n, u)
                 if t[2] < .03: toeflat = rz(yaw) @ rz(-yaw0)
             else:
                 a = get('leg'+s, 0); a = np.r_[a, np.zeros(5 - len(a))]; F, O = a[0] * D2R, a[1] * D2R; B = D['pelvis']; u = B @ np.array([sd * math.sin(O), -math.sin(F) * math.cos(O), -math.cos(F) * math.cos(O)]); v = B @ np.array([0, math.cos(F), -math.sin(F)]); v = unit(v - (v @ u) * u)
@@ -371,8 +385,9 @@ def track(keys, loop=None, soft=False):
 
 # ---------------------------------------------------------------- stage
 def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True; sc.cycles.denoiser = 'OPENIMAGEDENOISE'
+    PEOPLE.clear(); bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; r = sc.render; r.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True; sc.cycles.denoiser = 'OPENIMAGEDENOISE'
     sc.cycles.max_bounces = 5; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 2; sc.cycles.transmission_bounces = 3; sc.cycles.transparent_max_bounces = 6; sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False
+    sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = .03; sc.cycles.adaptive_min_samples = 4; sc.cycles.seed = 7
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'; sc.view_settings.exposure = .55; return sc
 
 def rgb(h):

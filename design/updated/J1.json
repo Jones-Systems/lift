@@ -9,7 +9,7 @@
     "The same four people are followed from their twenties to about seventy: a couple who hike, a basketball player and a ballet dancer.",
     "One open landscape runs through the whole story, and only the light changes.",
     "Each picture carries a few plain words; the turn in the middle is the largest moment on the page.",
-    "This is a first draft: the pictures are rough renders, the clothes still need work, and the moving versions come next."
+    "This is still a draft: some pictures are rough renders and the moving versions come next."
   ],
   "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
   "screens": [

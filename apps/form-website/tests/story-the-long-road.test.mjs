@@ -26,7 +26,7 @@ test('all ten scenes are in the document in order, with their words as text and 
 });
 
 test('every picture has its own description and is a plain image, whether or not the script runs', () => {
-  const images = [...full.matchAll(/<div class="lr-view"><img [^>]*alt="([^"]+)"/g)].map(match => match[1]);
+  const images = [...full.matchAll(/<div class="lr-plate"><img [^>]*alt="([^"]+)"/g)].map(match => match[1]);
   assert.equal(images.length, 10);
   assert.equal(new Set(images).size, 10);
   for (const alt of images) assert.ok(alt.length > 40 && alt.length < 260, alt);
@@ -52,13 +52,24 @@ test('the page works from any folder: no address starts at the site root and not
   assert.ok(!/\son[a-z]+=/i.test(full));
 });
 
-test('findings carry their sources and are kept apart from results of Form', () => {
+test('the three ages are real text that belongs to picture eight', () => {
+  const eight = full.slice(full.indexOf('id="scene-8"'), full.indexOf('id="scene-9"'));
+  assert.deepEqual([...eight.matchAll(/<p class="lr-age" style="left:\d+(?:\.\d+)?%;top:\d+(?:\.\d+)?%">([^<]+)<\/p>/g)].map(match => match[1]), ['At 40', 'At 60', 'At 80']);
+  assert.equal((full.match(/class="lr-age"/g) ?? []).length, 3);
+});
+
+test('findings carry their sources and are kept apart from results of Form', async () => {
+  const css = await readFile(join(root, 'public/story-the-long-road.css'), 'utf8');
   assert.ok(findings.length >= 1 && findings.length <= 2);
   for (const {text: line, source, href} of findings) {
     assert.match(href, /^https:\/\/doi\.org\/10\./);
     assert.ok(full.includes(`${line} <a href="${href}">${source}</a>`), href);
   }
   assert.ok(full.includes('From supervised studies, not Form results.'));
+  const hidden = (css.match(/li\+li\{display:none\}/g) ?? []).length;
+  assert.ok(hidden > 0);
+  assert.equal(hidden, (css.match(/\.lr-on \.lr-more\{display:block\}/g) ?? []).length, 'a finding left out of the picture is shown at the foot');
+  assert.ok(full.slice(full.indexOf('class="lr-more"')).includes(findings[1].href));
 });
 
 test('the words stay calm, make no medical claims and say what is real', () => {

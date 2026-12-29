@@ -212,3 +212,7 @@ def flat(h, *pads):
 def off(*pads):
     """Keeps grass off the pads, with a few blades leaning over the edge."""
     return lambda X, Y, r: np.logical_and.reduce([~((np.abs(X - cx) < w - .02) & (np.abs(Y - cy) < d - .02)) for cx, cy, w, d in pads])
+
+def top(o, x, y, r=.16):
+    """Height of an object's surface under a point, to stand someone on it."""
+    P = np.array([(o.matrix_basis @ v.co)[:] for v in o.data.vertices]); k = np.hypot(P[:, 0] - x, P[:, 1] - y) < r; return float(P[k, 2].max())

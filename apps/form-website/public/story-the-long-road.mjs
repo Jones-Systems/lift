@@ -5,10 +5,12 @@
 (() => {
   if (typeof document === 'undefined') return;
   const page = document.documentElement;
-  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // Very low windows, such as a page enlarged to 400%, read better as the still version.
+  const room = matchMedia('(min-height: 500px), (min-height: 300px) and (min-width: 641px)');
   const able = CSS.supports('width', '1cqw') && CSS.supports('height', '1lvh');
   const moving = () => page.classList.contains('lr-on');
-  const shape = () => page.classList.toggle('lr-on', able && !still.matches);
+  const shape = () => page.classList.toggle('lr-on', able && room.matches && !calm.matches);
   shape();
 
   const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
@@ -22,10 +24,10 @@
   addEventListener('DOMContentLoaded', () => {
     const road = document.querySelector('.lr-road'), stage = road.querySelector('.lr-stage');
     const track = road.querySelector('.lr-track'), sky = [...road.querySelectorAll('.lr-sky i')];
-    const cue = road.querySelector('.lr-cue'), button = road.querySelector('.lr-motion');
+    const dawn = road.querySelector('.lr-dawn'), cue = road.querySelector('.lr-cue'), button = road.querySelector('.lr-motion');
     const scenes = [...road.querySelectorAll('.lr-scene')].map(node => ({
-      node, frame: node.querySelector('.lr-frame'), view: node.querySelector('.lr-view'),
-      image: node.querySelector('img'), words: node.querySelector('.lr-words'), film: null, visible: null
+      node, frame: node.querySelector('.lr-frame'), frames: [...node.querySelectorAll('.lr-frame')], views: [...node.querySelectorAll('.lr-view')],
+      image: node.querySelector('img'), held: node.hasAttribute('data-hold'), words: node.querySelector('.lr-words'), film: null, visible: null
     }));
     const last = scenes.length - 1;
     const map = {top: 0, stops: [], wide: 0, high: 0, hold: false};
@@ -40,7 +42,7 @@
       scenes.forEach((scene, index) => {
         const style = getComputedStyle(scene.node), read = name => parseFloat(style.getPropertyValue(name));
         scene.left = scene.node.offsetLeft; scene.width = scene.node.offsetWidth;
-        scene.length = read('--len') * map.high;
+        scene.length = read('--len') * read('--pace') * map.high;
         scene.rest = scene.left + (scene.width - map.wide) * read('--rest');
         if (index) at += (scenes[index - 1].length + scene.length) / 2;
         scene.at = at;
@@ -68,26 +70,31 @@
     // Drawing --------------------------------------------------------------------------
     function draw(scroll, settled) {
       const spot = placeOf(scroll);
-      let x = travel(scroll);
-      if (settled) x = Math.round(x * devicePixelRatio) / devicePixelRatio;
+      const snap = value => settled ? Math.round(value * devicePixelRatio) / devicePixelRatio : value, x = snap(travel(scroll));
       track.style.transform = `translate3d(${-x}px,0,0)`;
       scenes.forEach((scene, index) => {
         const {left, width} = scene, away = spot - index;
         const seen = Math.min(left + width, x + map.wide) - Math.max(left, x), visible = seen > -80;
-        if (visible !== scene.visible) { scene.visible = visible; scene.frame.style.visibility = visible ? '' : 'hidden'; }
-        if (visible) scene.view.style.transform = `translate3d(${-PARALLAX * width * (1 - clamp((x - left + map.wide) / (width + map.wide)))}px,0,0)`;
+        if (visible !== scene.visible) { scene.visible = visible; for (const part of scene.frames) part.style.visibility = visible ? '' : 'hidden'; }
+        if (visible) for (const view of scene.views) view.style.transform = `translate3d(${-PARALLAX * width * (1 - clamp((x - left + map.wide) / (width + map.wide)))}px,0,0)`;
         scene.share = seen / map.wide;
-        const out = index === last ? 1 : 1 - (map.hold ? smooth(.34, .47, away) : smooth(.4, .66, away));
-        const into = index === 0 ? 1 : map.hold ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
-        const light = Math.min(out, into), stays = map.hold || (index === last && away > 0);
-        const offset = stays ? x - left - (map.hold ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * NEAR;
-        if (light > 0) scene.words.style.transform = `translate3d(${offset}px,0,0)`;
+        const still = map.hold || scene.held;
+        const out = index === last ? 1 : 1 - (still ? smooth(.34, .47, away) : smooth(.4, .66, away));
+        const into = index === 0 ? 1 : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
+        const light = Math.min(out, into);
+        const offset = still || (index === last && away > 0) ? x - left - (still ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * NEAR;
+        if (light > 0) scene.words.style.transform = `translate3d(${snap(offset)}px,0,0)`;
         if (light !== scene.light) { scene.light = light; scene.words.style.opacity = light; scene.words.style.pointerEvents = light > .5 ? '' : 'none'; }
       });
       sky.forEach((layer, index) => {
         const light = index ? smooth(index - .8, index - .2, spot) : 1, value = spot > index + 1 ? 0 : light;
         if (layer.light !== value) { layer.light = value; layer.style.opacity = value; }
       });
+      // The turn: the light comes up, holds for a breath, and clears on the open field.
+      const turn = scenes.findIndex(scene => scene.held);
+      const glow = turn < 1 ? 0 : .94 * smooth(turn - .72, turn - .46, spot) * (1 - smooth(turn - .3, turn - .02, spot));
+      if (glow !== dawn.light) { dawn.light = glow; dawn.style.opacity = glow; }
+      if (glow > 0) dawn.style.transform = `translate3d(${x}px,0,0)`;
       cue.style.opacity = 1 - smooth(.02, .16, spot);
       tend(spot);
     }
@@ -129,7 +136,7 @@
       for (const [src, type] of [[webm, 'video/webm'], [mp4, 'video/mp4']]) if (src) video.append(Object.assign(document.createElement('source'), {src, type}));
       video.addEventListener('playing', () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(() => video.classList.add('lr-live')) : video.classList.add('lr-live'));
       video.lastChild.addEventListener('error', () => video.remove());
-      scene.view.append(video);
+      scene.image.after(video);
       return scene.film = video;
     }
     function tend(spot) {
@@ -169,11 +176,12 @@
     addEventListener('scroll', wake, {passive: true});
     document.addEventListener('visibilitychange', () => { watched = ''; if (moving() && shown !== null) tend(placeOf(shown)); });
     new ResizeObserver(() => { if (moving() && (stage.clientWidth !== map.wide || stage.clientHeight !== map.high)) relayout(); }).observe(stage);
-    still.addEventListener('change', () => {
+    for (const query of [calm, room]) query.addEventListener('change', () => {
       const spot = Math.round(place), inStory = moving() ? inside() < map.stops[last + 1][0] : false;
-      shape();
+      if (moving() === shape()) return;
       if (moving()) { measure(); shown = null; wake(); return; }
-      for (const node of [track, ...scenes.flatMap(scene => [scene.frame, scene.view, scene.words])]) node.removeAttribute('style');
+      for (const node of [track, dawn, ...scenes.flatMap(scene => [...scene.frames, ...scene.views, scene.words])]) node.removeAttribute('style');
+      dawn.light = null;
       for (const scene of scenes) { scene.film?.remove(); scene.film = null; scene.visible = scene.light = null; }
       if (inStory) scenes[spot]?.node.scrollIntoView({behavior: 'instant'});
     });

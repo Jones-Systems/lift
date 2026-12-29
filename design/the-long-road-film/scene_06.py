@@ -40,4 +40,4 @@ def build():
     o = s.box((.035, 2, .01), (0, 0, 0), bars, 0); o.parent = hold; o2 = s.box((2, .035, .01), (0, 0, 0), bars, 0); o2.parent = hold
     for q in (o, o2): q.visible_camera = False
     def tick(t): v = s.wave(t, LOOP); l.data.energy = 62 * (1 + .10 * v); hold.location.z = z.z + (core.Vector((-.6, .6, 1.05)) - z).normalized().z * 1.5 + .012 * v; e.rotation_euler = (0, math.radians(1.6 * s.wave(t, LOOP, 1, .2)), math.radians(3 * v))
-    return dict(tick=tick, loop=LOOP, fps=6, still=1.)
+    return dict(tick=tick, loop=LOOP, fps=5, still=1., wind=True, cloth=False)

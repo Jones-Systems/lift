@@ -11,76 +11,79 @@ import {escapeHtml as e} from './shell.mjs';
  * Tuning a scene. Every pair is [wide screens, tall screens such as phones].
  *   x, y, w  left edge, top edge and widest line of the words, in % of the screen
  *   size     type size, 1 is the normal story size
- *   len      how much scrolling the scene gets, 1 is one screen height
+ *   len      how much scrolling the scene gets, 1 is one screen height (--pace in the
+ *            style sheet stretches the whole journey on low screens)
  *   rest     which part of the picture is centred when the scene is at rest,
  *            0 is its left end, 1 its right end
- *   focus    the part of the picture kept when the still version crops it, in %
+ *   marks    small labels that belong to the picture and travel with it:
+ *            [words, x, y] in % of the picture, x at the middle, y at the foot of the words
  *   hold     the words stay in place while the picture passes, on every screen
  *   ink      'dark' or 'light' words; veil is the soft local light behind them,
  *            [colour, strength 0 to 1]
  */
 export const scenes = [
   {
-    tone: '#d9d3c8', ink: 'dark', veil: ['#e6e0d6', .4], len: [.9, 1.3], rest: [0, 0], focus: 50,
+    tone: '#d9d3c8', ink: 'dark', veil: ['#e6e0d6', .4], len: [.9, 1.3], rest: [.45, 0],
     x: [34, 6], y: [9, 13], w: [52, 84], size: [1.3, 1.2],
     words: ['You could do anything.'],
-    alt: 'Early morning. Three people in their twenties: a woman hiking uphill with a pack, a man bouncing a basketball, and a dancer rising onto her toes.'
+    alt: 'Early morning. Four people in their twenties: a couple hiking uphill, a man bouncing a basketball, and a dancer rising onto her toes.'
   },
   {
-    tone: '#ccd3d3', ink: 'dark', veil: ['#d9dfde', .4], len: [.95, 1.15], rest: [.3, .5], focus: 50,
+    tone: '#ccd3d3', ink: 'dark', veil: ['#d9dfde', .4], len: [.95, 1.15], rest: [.5, .5],
     x: [6, 6], y: [4.5, 12], w: [60, 84], size: [1.06, 1.16],
     words: ['And you did.'],
-    alt: 'Clear daylight. The hikers stand on a summit, the basketball player rises into a jump shot, and the dancer is in the middle of a wide leap.'
+    alt: 'Clear daylight. The couple stand on a summit rock, the basketball player rises into a jump shot, and the dancer is in the middle of a wide leap.'
   },
   {
-    tone: '#748085', ink: 'light', veil: ['#535f66', .5], len: [1, 1.15], rest: [.5, .5], focus: 50,
+    tone: '#748085', ink: 'light', veil: ['#4c585f', .72], len: [1, 1.15], rest: [.5, .5],
     x: [6, 6], y: [12, 12], w: [60, 84], size: [1.06, 1.06],
     words: ['Then life happened.'],
-    alt: 'A quiet evening. The basketball player, now in his forties, sits with an ice pack on his knee. The dancer makes a phone call beside a stopped car. The hiker works late at a desk lamp.'
+    alt: 'A quiet evening. The hiker works late at a desk lamp. The basketball player, now in his forties, sits with an ice pack on his knee. The dancer makes a phone call beside a stopped car.'
   },
   {
-    tone: '#c7c8c6', ink: 'dark', veil: ['#d6d7d3', .4], len: [1, 1.15], rest: [.6, .74], focus: 50,
+    tone: '#c7c8c6', ink: 'dark', veil: ['#d6d7d3', .4], len: [1, 1.15], rest: [.6, .74],
     x: [6, 6], y: [20, 12], w: [50, 84], size: [1.06, 1],
     words: ['It got slower.', 'A little less fun.'],
     alt: 'A pale afternoon court. The basketball player rests with his hands on his knees while younger players carry on behind him.'
   },
   {
-    tone: '#c4c5c2', ink: 'dark', veil: ['#d6d6d2', .4], len: [1, 1.15], rest: [.5, .07], focus: 50,
+    tone: '#c4c5c2', ink: 'dark', veil: ['#d6d6d2', .4], len: [1, 1.15], rest: [.5, .07],
     x: [42, 6], y: [11, 11], w: [54, 86], size: [1, .94],
     words: ['Your back said no.', 'Your friends had to wait.'],
     alt: 'Flat afternoon light. The dancer holds the barre with one hand on her lower back. Further along, the hiker has stopped on the trail while the others wait ahead.'
   },
   {
-    tone: '#a8947a', ink: 'dark', veil: ['#dccab2', .55], len: [.7, .85], rest: [.5, .5], focus: 50,
+    tone: '#b5a188', ink: 'dark', veil: ['#dccab2', .55], len: [.7, .85], rest: [.5, .5],
     x: [6, 6], y: [10, 12], w: [70, 84], size: [1.06, 1],
     words: ['So you put it away.'],
     alt: 'Things left behind: a basketball on a garage shelf, ballet shoes on a hook, and walking boots by a door.'
   },
   {
-    tone: '#f4e6cb', ink: 'dark', veil: ['#f7f0e4', .4], len: [1.35, 1.4], rest: [.6, .8], focus: 50,
-    x: [6, 6], y: [9, 10], w: [84, 88], size: [1.66, 1.36],
+    tone: '#f1ddbf', ink: 'dark', veil: ['#f7f0e4', .4], len: [1.35, 1.4], rest: [.6, .8],
+    x: [6, 6], y: [7.5, 10], w: [58, 88], size: [1.76, 1.4],
     words: ['But it doesn’t have to be this way.'],
     hold: true,
-    alt: 'Warm light floods in through a door that has just been opened.'
+    alt: 'A wide golden field in warm light. The hiker stands with her back to us, her arms opening.'
   },
   {
-    tone: '#e2ddd2', ink: 'dark', veil: ['#ece8e0', .5], len: [1.3, 1.6], rest: [.4, .5], focus: 50,
-    x: [33, 6], y: [7, 9], w: [61, 88], size: [.8, .74],
+    tone: '#e2ddd2', ink: 'dark', veil: ['#ece8e0', .5], len: [1.3, 1.6], rest: [.4, .5],
+    x: [36, 6], y: [5, 6], w: [58, 88], size: [.72, .74],
     words: ['We were told getting older means doing less.', 'It isn’t the whole story.'],
     findings: true,
-    alt: 'Soft, bright light. People of about forty, sixty and eighty, each moving with ease and strength.'
+    marks: [['At 40', 23.5, 27.5], ['At 60', 51.9, 45], ['At 80', 81.9, 60]],
+    alt: 'Soft, bright light. A man of about forty does pull-ups, a man of about sixty lifts a barbell, and a woman of about eighty holds a deep squat behind a kettlebell.'
   },
   {
-    tone: '#dcd3c3', ink: 'dark', veil: ['#e1dbd0', .45], len: [1.05, 1.2], rest: [.5, .5], focus: 50,
+    tone: '#dcd3c3', ink: 'dark', veil: ['#e1dbd0', .45], len: [1.05, 1.2], rest: [.5, .5],
     x: [6, 6], y: [9, 10], w: [70, 88], size: [.96, .88],
     words: ['Nothing extreme.', 'Move well. Lift a little.', 'Keep going.'],
-    alt: 'At home in the morning. The three friends, older now, use ordinary weights and a mat in a warm room.'
+    alt: 'At home in the morning, a window of light on the wall. The basketball player curls light dumbbells, the hiker holds a split squat on a mat, and the dancer presses light dumbbells overhead.'
   },
   {
-    tone: '#ebd6b8', ink: 'dark', veil: ['#f1e6d6', .5], len: [1.3, 1.6], rest: [.3, .5], focus: 50,
-    x: [6, 6], y: [6.5, 11], w: [80, 90], size: [1.06, 1.02],
+    tone: '#ebd6b8', ink: 'dark', veil: ['#f1e6d6', .5], len: [1.3, 1.6], rest: [.3, .5],
+    x: [6, 6], y: [6.5, 11], w: [80, 90], size: [.95, 1.02],
     words: ['Back in what you love,', 'in your own way.'],
-    alt: 'A wide golden evening. The three friends at about seventy: the hiker on the trail beside her partner, the basketball player with the ball, and the dancer in a slow, open turn.'
+    alt: 'A wide golden evening. The same people at about seventy: the couple on the trail, the basketball player finishing a shot, and the dancer balancing on one leg with her arms open.'
   }
 ];
 
@@ -114,13 +117,14 @@ export function storyPage({names, assets = '../../assets/', site = '../../'} = {
   const picture = number => files[number]?.webp;
   const scene = (item, index) => {
     const number = index + 1, media = files[number] ?? {};
-    const next = scenes[index + 1]?.tone ?? '#fcfbf7';
-    const style = [`--i:${index}`, `--tone:${item.tone}`, `--next:${next}`, `--veil:${alpha(...item.veil)}`, `--veil-0:${item.veil[0]}00`, `--focus:${item.focus}%`,
+    const next = scenes[index + 1]?.tone ?? '#efd2a3';
+    const style = [`--i:${index}`, `--tone:${item.tone}`, `--next:${next}`, `--veil:${alpha(...item.veil)}`, `--veil-0:${item.veil[0]}00`,
       pair('x', item.x), pair('y', item.y), pair('m', item.w), pair('size', item.size), pair('len', item.len), pair('rest', item.rest)].join(';');
     const load = number === 1 ? 'fetchpriority="high"' : 'loading="lazy"';
     const film = ['webm', 'mp4'].filter(kind => media[kind]).map(kind => ` data-${kind}="${assets}${media[kind]}"`).join('');
+    const marks = item.marks ? `<div class="lr-frame lr-labels"><div class="lr-view"><div class="lr-plate">${item.marks.map(([words, x, y]) => `<p class="lr-age" style="left:${x}%;top:${y}%">${e(words)}</p>`).join('')}</div></div></div>` : '';
     const image = media.webp
-      ? `<div class="lr-frame"${film}><div class="lr-view"><img src="${assets}${media.webp}" width="2000" height="1000" alt="${e(item.alt)}" ${load} decoding="async"></div></div>`
+      ? `<div class="lr-frame"${film}><div class="lr-view"><div class="lr-plate"><img src="${assets}${media.webp}" width="2000" height="1000" alt="${e(item.alt)}" ${load} decoding="async"></div></div></div>${marks}`
       : `<div class="lr-frame lr-frame-empty"><div class="lr-view" role="img" aria-label="${e(item.alt)}"></div></div>`;
     const level = number === 1 ? 'h1' : 'h2';
     const proof = item.findings ? `<ul class="lr-findings">${findings.map(finding => `<li>${e(finding.text)} <a href="${finding.href}">${e(finding.source)}</a></li>`).join('')}</ul><p class="lr-note">From supervised studies, not Form results.</p>` : '';
@@ -131,9 +135,9 @@ export function storyPage({names, assets = '../../assets/', site = '../../'} = {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${scenes[0].tone}"><meta name="description" content="The long road: a life in ten pictures, and a way back to the things you love. Form is a strength and movement app in development."><title>The long road · Form</title><link rel="preload" href="${assets}Bricolage700.ttf" as="font" type="font/ttf" crossorigin>${picture(1) ? `<link rel="preload" href="${assets}${picture(1)}" as="image" fetchpriority="high">` : ''}<link rel="stylesheet" href="${assets}story-the-long-road.css"><script src="${assets}story-the-long-road.mjs"></script></head><body class="lr"><a class="lr-skip" href="#form">Skip the story</a><main>
 <div class="lr-road" style="${pair('total', [total(0), total(1)])}"><div class="lr-stage"><div class="lr-sky" aria-hidden="true">${sky}</div><div class="lr-track">
 ${scenes.map(scene).join('\n')}
-</div><div class="lr-dawn" aria-hidden="true"></div><p class="lr-cue" aria-hidden="true">Scroll</p><button class="lr-motion" type="button" hidden>Pause motion</button></div></div>
-<section class="lr-close" id="form" tabindex="-1" aria-labelledby="form-title">${closing}<div class="lr-close-words"><h2 id="form-title">Start with the week you have.</h2><p>Form plans strength and movement around your time, your body and the things you want to do again. It shows you each movement clearly, remembers what you did, and builds the next session from there.</p><p class="lr-go"><a class="lr-button" href="${site}variations/session/#demo">Try a sample session</a></p><p class="lr-small">Form is still being made. This is a preview with made-up data, and sign-up is not open yet.</p></div></section></main>
-<footer class="lr-foot"><p class="lr-mark">form</p><nav aria-label="Footer"><a href="${site}privacy/">Privacy</a><a href="${site}variations/">All designs</a></nav><div class="lr-foot-notes"><p>The people in this story are fictional. Form is a fitness app, not medical care.</p><p>Bodies: <a href="https://www.blender.org/download/demo-files/#assets">Human Base Meshes, Blender Studio</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Joint positions adapted from <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html">BodyParts3D</a>, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></div></footer></body></html>`;
+<div class="lr-dawn" aria-hidden="true"></div></div><p class="lr-cue" aria-hidden="true">Scroll</p><button class="lr-motion" type="button" hidden>Pause motion</button></div></div>
+<section class="lr-close" id="form" tabindex="-1" aria-labelledby="form-title"><div class="lr-close-words"><h2 id="form-title">Start with the week you have.</h2><p>Form plans strength and movement around your time, your body and the things you want to do again. It shows you each movement clearly, remembers what you did, and builds the next session from there.</p><p class="lr-go"><a class="lr-button" href="${site}variations/session/#demo">Try a sample session</a></p><p class="lr-small">Form is still being made. This is a preview with made-up data, and sign-up is not open yet.</p></div>${closing}</section></main>
+<footer class="lr-foot"><p class="lr-mark">form</p><nav aria-label="Footer"><a href="${site}privacy/">Privacy</a><a href="${site}variations/">All designs</a></nav><div class="lr-foot-notes"><p class="lr-more">${e(findings[1].text)} <a href="${findings[1].href}">${e(findings[1].source)}</a>. From supervised studies, not Form results.</p><p>The people in this story are fictional. Form is a fitness app, not medical care.</p><p>Bodies: <a href="https://www.blender.org/download/demo-files/#assets">Human Base Meshes, Blender Studio</a>, <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Joint positions adapted from <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/desc.html">BodyParts3D</a>, © The Database Center for Life Science, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p></div></footer></body></html>`;
 }
 
 export const storyPages = () => [{path: 'variations/the-long-road/index.html', html: storyPage()}];

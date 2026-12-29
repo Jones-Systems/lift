@@ -13,7 +13,7 @@ import math
 
 import bpy
 import numpy as np
-from mathutils import Matrix
+from mathutils import Vector
 from scipy.interpolate import RBFInterpolator
 from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
@@ -61,8 +61,8 @@ AGE = {'young': 0., 'mid': .5, 'older': 1.}
 CENTRE = np.array([0., -.045, 1.55])
 
 SKIN = {   # linear base colour, lip colour, warmth of the blush
-    'hiker': ((.500, .290, .180), (.400, .165, .120), .9),
-    'dancer': ((.610, .390, .275), (.480, .200, .160), 1.),
+    'hiker': ((.455, .268, .165), (.400, .165, .120), .9),
+    'dancer': ((.565, .355, .245), (.480, .200, .160), 1.),
     'partner': ((.270, .135, .075), (.215, .088, .060), .6),
     'player': ((.100, .046, .026), (.110, .044, .032), .45),
 }
@@ -266,9 +266,9 @@ class Head:
         k = np.minimum(np.arange(4)[None], lt[:, None] - 1)
         return v.reshape(-1, 3), vi[ls[:, None] + k]
 
-    def few(self, n, far, r, K, Kfar):
+    def few(self, n, far, r, K, Kfar, p=.72):
         """Strands, radius and points per strand: all of them near, fewer but thicker far away."""
-        return (n, r, K) if self.near else (far, r * (n / far) ** .72, Kfar)
+        return (n, r, K) if self.near else (far, r * (n / far) ** p, Kfar)
 
     def to_real(self, c):
         return self._to_real(np.asarray(c, float))
@@ -425,7 +425,7 @@ def _crop(H, who, age, mat):
         top, side, edge = .0125, .0062, .0030
     else:
         top, side, edge = .0055, .0032, .0016
-    n, r, K = H.few(34000, 9000, .00011 if who == 'partner' else .00010, 7, 5)
+    n, r, K = H.few(34000, 9000, .00011 if who == 'partner' else .00010, 7, 5, .55)
 
     def density(c):
         h = _hairline(c, kind, recede) + .0012 * _noise(c, 160, 3)
@@ -441,7 +441,7 @@ def _crop(H, who, age, mat):
 
     P, c = _short(H, density, n, length, .62, _crown_comb(H), coil=.0011 if who == 'partner' else .0007, turns=1.6, K=K, stray=.35)
     share = {'partner': (0, .30, .86), 'player': (0, .22, .82)}[who][round(a * 2)]
-    mel = _grey(H.rng, c, .93 if who == 'partner' else .97, .035, share)
+    mel = _grey(H.rng, c, .93 if who == 'partner' else .97, .035 if H.near else .075, share)
     return [_curves('hair_' + who, P, _taper(K, r), mel, mat)]
 
 
@@ -490,10 +490,10 @@ def _beard(H, who, age, mat):
         d[m] = np.stack([x[m] * .9, np.full(m.sum(), -.1), np.full(m.sum(), -.8)], 1)
         return d
 
-    n, r, K = H.few(15000, 4500, .00010, 7, 5) if who == 'partner' else H.few(5000, 1700, .00010, 7, 5)
+    n, r, K = H.few(15000, 5000, .00010, 7, 5, .55) if who == 'partner' else H.few(5000, 2000, .00010, 7, 5, .55)
     P, c = _short(H, density, n, length, .42, comb, coil=.0008 if who == 'partner' else .0006, turns=1.2, K=K, stray=.30)
     share = {'partner': (0, .38, .92), 'player': (0, .40, .92)}[who][round(a * 2)]
-    mel = _grey(H.rng, c, .92, .03, share, temple=0)
+    mel = _grey(H.rng, c, .92, .03 if H.near else .07, share, temple=0)
     # chin whitens first
     chin = np.exp(-.5 * (np.abs(c[:, 0]) / .016) ** 2) * (c[:, 2] < 1.455)
     mel = np.where((H.rng.random(len(mel)) < .5 * chin * (a > 0)), .03, mel)
@@ -730,7 +730,7 @@ def _mirror(c):
 def _brows(H, who, age, mat):
     a = AGE[age]
     thick = {'hiker': .0031, 'dancer': .0026, 'partner': .0039, 'player': .0037}[who]
-    n, r0, K = H.few({'hiker': 900, 'dancer': 800, 'partner': 1150, 'player': 1100}[who], 320, .000085, 5, 4)
+    n, r0, K = H.few({'hiker': 900, 'dancer': 800, 'partner': 1150, 'player': 1100}[who], 560, .000085, 5, 4, .5)
 
     def density(c):
         r, u, _, _ = _polyline(_mirror(c), BROW)
@@ -851,7 +851,7 @@ def _hair_material(who, age):
     a = T.attr('mel')
     T.link(a.outputs['Fac'], h.inputs['Melanin'])
     pig = T.new('ShaderNodeMapRange', interpolation_type='SMOOTHSTEP')
-    T.link(a.outputs['Fac'], pig.inputs[0]); pig.inputs[1].default_value = .06; pig.inputs[2].default_value = .40
+    T.link(a.outputs['Fac'], pig.inputs[0]); pig.inputs[1].default_value = .13; pig.inputs[2].default_value = .40
     T.link(T.mix(pig.outputs[0], (.70, .76, .83), (1., 1., 1.)), h.inputs['Tint'])
     red = {'hiker': .55, 'dancer': .30, 'partner': .35, 'player': .25}[who]
     T.link(T.math('MULTIPLY', pig.outputs[0], red), h.inputs['Melanin Redness'])
@@ -885,8 +885,8 @@ def _skin_masks(H, body, who, age):
         s = np.array([sx, sy or sx, sz or sx]); return np.exp(-.5 * (((m - np.array(p)) / s) ** 2).sum(1))
     up = 1.4752 - .0095 * (x / .0265) ** 1.7 - .0016 * np.exp(-.5 * (x / .0030) ** 2)
     lo = 1.4538 + .0110 * (x / .0265) ** 2
-    lips = _smooth(up - z, -.0012, .0016) * _smooth(z - lo, -.0014, .0018) * (x < .029) * (y < -.125) * _smooth(.0285 - x, 0, .003)
-    lips = np.where((x < .027) & (y > -.146) & (y < -.10) & (z > 1.455) & (z < 1.474), np.maximum(lips, .9 * (y < -.12)), lips)
+    lips = _smooth(up - z, -.0012, .0016) * _smooth(z - lo, -.0014, .0018) * (x < .029) * (y < -.125) * _smooth(.0262 - x, 0, .004)
+    lips = np.where((x < .027) & (y > -.146) & (y < -.10) & (z > 1.455) & (z < 1.474), np.maximum(lips, .9 * (y < -.12) * (x < .024)), lips)
     ear = np.zeros(n); ear[_idx(EAR_L)] = ear[_idx(EAR_R)] = 1
     blush = np.clip(.85 * g((.043, -.128, 1.500), .016, .020, .012) + .75 * g((0, -.166, 1.502), .013, .016, .010)
                     + .55 * ear + .30 * g((0, -.144, 1.437), .012) + .25 * g((.03, -.13, 1.545), .012, .02, .006), 0, 1)
@@ -904,6 +904,8 @@ def _skin_masks(H, body, who, age):
         beard = _smooth(t - z, 0, .008) * _smooth(z, 1.418, 1.434) * _smooth(-y, .054, .066) * (1 - lips) * head
         if who == 'player':
             beard = beard * np.where(AGE[age] == 0, .30, .45 + .55 * _smooth(.036 - x, 0, .010))
+    d, u, _, _ = _polyline(m, BROW)
+    beard = np.maximum(beard, .85 * np.exp(-.5 * (d / (.0030 - .0014 * u)) ** 2) * (1 - .5 * _smooth(u, .8, 1)) * head)
     # hands and feet are a little warmer at joints; nails lighter
     hand = _smooth(np.abs(base[:, 0]), .30, .36) * (base[:, 2] < 1.2)
     _set_attr(body.data, 'sk_hair', 'FLOAT_VECTOR', np.stack([scalp, beard, hand], 1))
@@ -948,7 +950,7 @@ def _skin_material(who, age):
     big = T.noise(rest, 14, 3); blot = T.noise(rest, 150, 4, .6); fine = T.noise(rest, 900, 3, .6)
     var = T.math('ADD', T.math('MULTIPLY', T.math('SUBTRACT', big, .5), .26), T.math('MULTIPLY', T.math('SUBTRACT', blot, .5), .22 + .14 * a))
     var = T.math('ADD', var, 1.)
-    col = T.mix(T.math('MULTIPLY', blush, .62 * warm), tuple(tone), tuple(tone * [1.10, .70, .62]))
+    col = T.mix(T.math('MULTIPLY', blush, .52 * warm), tuple(tone), tuple(tone * [1.10, .70, .62]))
     col = T.mix(T.math('MULTIPLY', hand, .35 * warm), col, tuple(tone * [1.04, .82, .76]))
     col = T.mix(T.math('MULTIPLY', T.math('SUBTRACT', blot, .52, clamp=True), 1.6 * warm), col, tuple(tone * [1.05, .74, .68]))
     col = T.mix(T.math('MULTIPLY', dark, .42 + .20 * a), col, tuple(tone * [.70, .58, .60]))
@@ -977,7 +979,7 @@ def _skin_material(who, age):
     h = T.math('ADD', h, T.math('MULTIPLY', blot, .00016 + .00010 * a))
     if a > 0:
         wob = T.noise(rest, 45, 2.); wob2 = T.noise(rest, 90, 1.)
-        s = .35 if a < 1 else 1.
+        s = .40 if a < 1 else 1.5
         fu, fm, ang = T.xyz(T.attr('sk_wr1').outputs['Vector'])
         cm, nu, nm = T.xyz(T.attr('sk_wr2').outputs['Vector'])
         ku, km, un = T.xyz(T.attr('sk_wr3').outputs['Vector'])
@@ -1036,9 +1038,18 @@ def _world(o):
     return _world(o.parent) @ o.matrix_parent_inverse @ m if o.parent else m
 
 
-def _finish_eyes(body, eyes, mat):
+def _finish_eyes(H, body, eyes, who, mat):
     inv = _world(body).inverted()
     for e in eyes:
+        # an eyeball that does not sit behind its lids is put back in place
+        W = _world(e)
+        now = np.array((inv @ W).translation)
+        k = 0 if now[0] > 0 else 1
+        want = .5 * (H.base[SIDE['eout'][k]] + H.base[SIDE['einn'][k]])
+        want = want + np.array([-.0009 * (1 - 2 * k), .0030 if who in ('hiker', 'dancer') else .0007, .0006]) * H.scale
+        if np.linalg.norm(now - want) > .003:
+            W.translation = _world(body) @ Vector(want)
+            e.matrix_world = W
         me = e.data
         v = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', v); v = v.reshape(-1, 3)
         M = np.array((inv @ _world(e)).to_3x3())
@@ -1064,7 +1075,7 @@ def finish(body, eyes, who, age, seed=0, lod='far'):
         me.materials[0] = mat
     else:
         me.materials.append(mat)
-    _finish_eyes(body, eyes, _eye_material(who, age))
+    _finish_eyes(H, body, eyes, who, _eye_material(who, age))
     hair = _hair_material(who, age)
     if who == 'hiker':
         objs = _bob(H, age, hair)
