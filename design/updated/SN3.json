@@ -1,0 +1,69 @@
+{
+  "code": "SN3",
+  "new": true,
+  "title": "Do today’s workout in parts, and see what is left",
+  "state": "ready",
+  "summary": "Today’s planned workout is one list of sets that you divide into parts, do one part at a time, and stop whenever you like; every finished set comes off one count.",
+  "changes": [
+    "Choose one go, 2, 3 or 6 parts and watch the same plan divide; the big number always says how many sets are left.",
+    "Start a part, log a set or two, then tap Stop here: there is no question to answer and what you did counts.",
+    "Back on Today, carry on, move the rest to another part, or leave it out, each with Undo beside it.",
+    "Open a movement to mark it done without the phone, or to move it to another part.",
+    "Tap That’s enough for today to put what is left on another day or leave it out."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=today"
+    },
+    {
+      "title": "In three parts",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=parts"
+    },
+    {
+      "title": "One movement opened",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=detail"
+    },
+    {
+      "title": "Doing a set",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=work"
+    },
+    {
+      "title": "Rest",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=rest"
+    },
+    {
+      "title": "Stopped half way",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=stopped"
+    },
+    {
+      "title": "The rest moved",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=moved"
+    },
+    {
+      "title": "A part done",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=part-done"
+    },
+    {
+      "title": "Today, one part done",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=halfway"
+    },
+    {
+      "title": "Enough for today",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=enough"
+    },
+    {
+      "title": "The rest set for tomorrow",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=closed"
+    },
+    {
+      "title": "All sets done",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=all-done"
+    },
+    {
+      "title": "Today, all done",
+      "path": "?gallery=1&page=flow-sn3&chrome=0&state=finished"
+    }
+  ]
+}

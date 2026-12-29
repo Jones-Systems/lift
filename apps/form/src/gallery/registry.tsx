@@ -8,6 +8,7 @@ import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { SnacksThatCount } from '../features/flows/sn3';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
@@ -39,6 +40,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'flow-sn3',
+    title: 'Snacks that count',
+    description: 'Today’s planned workout done in parts: divide it, do one now, stop part way, and see what is left. Sample workout.',
+    Component: SnacksThatCount,
   },
   {
     id: 'shell-schedule',
