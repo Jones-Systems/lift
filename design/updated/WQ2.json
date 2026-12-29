@@ -7,8 +7,9 @@
   "summary": "The question is a section you scroll to, nothing covers the page, and everything below it forms from your answer.",
   "changes": [
     "The question sits in the page after the first section. You can answer it or keep reading.",
-    "Your answer is confirmed right there, with Undo and \"Show the usual page\" beside it.",
-    "Each answer gives the page below its own quiet color, its own words, app screen and example, and its own order.",
+    "Beside the answers, a short list names what comes next. It changes the moment you choose.",
+    "Your answer is confirmed right there, with Undo and the usual page beside it.",
+    "Each answer gives the page below its own quiet color, words, app screen, example and order.",
     "If you go back up and choose something else, only the sections you have not seen yet change again.",
     "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
   ],

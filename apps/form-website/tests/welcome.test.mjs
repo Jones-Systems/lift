@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {ANSWERS, CONTENT, ORDERS, PROMISE, SECTIONS, answerIds} from '../public/welcome/content.mjs';
+import {ANSWERS, CONTENT, FIGURES, NOTES, ORDERS, PARTS, PROMISE, SECTIONS, answerIds, answerOf} from '../public/welcome/content.mjs';
 import {NORMAL, arrange, changed, fresh, moveDay, revive, see, sessionAt, shape, weekOf} from '../public/welcome/model.mjs';
-import {parts, sectionBody, startState} from '../public/welcome/views.mjs';
+import {fitLine, nextList, parts, sectionBody, startState} from '../public/welcome/views.mjs';
 import {welcomeAssets, welcomePages} from '../src/variations/welcome.mjs';
 import {root} from '../build.mjs';
 
@@ -86,6 +86,36 @@ test('each example session lasts exactly as long as it says, and the app shows a
     for (const minutes of [20, 45]) assert.ok(session.why[minutes].length > 20);
   }
   assert.match(parts.sessionRows(CONTENT.day.normal, 20), /Two sets of 8/);
+});
+
+test('the line about the answer stays true when the answer changes later, and always offers a way back', () => {
+  const plain = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const id of shaping) {
+    const same = fitLine(id), later = fitLine(id, null, true), other = fitLine(id, id === 'joint' ? 'move' : 'joint', true);
+    assert.ok(plain(same).startsWith(`From here on, this page is about ${answerOf(id).about}`), id);
+    assert.ok(same.includes('data-ask') && same.includes('data-usual') && !same.includes('data-line-undo'), id);
+    assert.match(plain(later), /^The parts after this one are the usual page again\./);
+    assert.ok(later.includes('data-line-undo') && !later.includes('data-usual'), id);
+    assert.match(plain(other), /^The parts after this one are now about /);
+  }
+  assert.ok(!fitLine('strong', null).includes('data-line-undo'), 'no Undo without anything to undo');
+});
+
+test('what comes next is listed by name, in the present order, with the present titles', () => {
+  const titleOf = id => CONTENT[id].years.title, list = nextList(ORDERS.years, titleOf);
+  assert.equal(list.length, 4);
+  list.forEach((item, at) => { const id = ORDERS.years[at + 1]; assert.ok(item.includes(`href="#${id}"`) && item.includes(PARTS[id]), id); });
+  for (const topic of SECTIONS) assert.ok(NOTES[topic], topic);
+});
+
+test('every movement on the app screen has a picture, words for it and a credit', () => {
+  for (const id of [NORMAL, ...shaping]) {
+    const {figure} = CONTENT.app[id];
+    assert.ok(FIGURES[figure], `${id} ${figure}`);
+    assert.ok(welcomeAssets.includes(`figure-${figure}.webp`), figure);
+    assert.ok(sectionBody('app', id).includes(`data-figure="${figure}"`), id);
+  }
+  for (const {html, path} of welcomePages()) assert.ok(html.includes('BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International'), path);
 });
 
 test('moving a day takes the next free one, and a full week stays put', () => {

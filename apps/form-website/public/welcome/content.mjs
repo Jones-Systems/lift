@@ -334,7 +334,7 @@ export const CONTENT = {
     years: {
       title: 'For the long run.',
       asks: [
-        ['Am I too late to start?', 'form starts from what you can do now, whatever that is. If you have a health condition or have not been active, ask your clinician before you begin.'],
+        ['Is it too late to start?', 'form starts from what you can do now, whatever that is. If you have a health condition or have not been active, ask your clinician before you begin.'],
         ['Does it include balance?', 'Yes. Step-ups, carrying on one side and standing on one leg can all be part of a week, with something steady close by.'],
         ['What if my needs change?', 'You can change your goals, days and equipment at any time. Your record stays.'],
         ['Can I get it today?', 'Not yet. form is still being made. This page shows how it is meant to work, with example numbers.']

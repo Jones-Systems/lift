@@ -41,7 +41,7 @@ export function mountDemos(root, variantOf, tell) {
     cancelAnimationFrame(playing);
     if (button.getAttribute('aria-pressed') === 'true') { rest(box, button); return; }
     button.setAttribute('aria-pressed', 'true'); button.textContent = 'Stop';
-    const from = performance.now(), one = 2100, rounds = 3, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const from = performance.now(), one = 1800, rounds = 3, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const turn = time => {
       if (!box.isConnected) return;
       const at = (time - from) / one;

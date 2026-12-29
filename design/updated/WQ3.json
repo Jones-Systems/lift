@@ -4,12 +4,13 @@
   "device": "web",
   "title": "The coach asks",
   "state": "draft",
-  "summary": "A coach in the corner asks one question, shapes the parts of the page ahead of you, and can be opened again at any time.",
+  "summary": "A coach in the margin says one quiet line beside each part, asks one question, and shapes the parts of the page ahead of you.",
   "changes": [
-    "After a few seconds of reading, the coach opens in the corner with one question and six answers to tap. It does not take over the keyboard.",
-    "After you answer, it says what changes and offers to take you there, undo it, or show the usual page.",
-    "The \"Ask the coach\" button stays in the corner, so you can open it again and change your answer.",
-    "Sections you have already seen never change. The ones ahead get other words, another app screen, another example and another order.",
+    "On a wide screen the coach has a margin of its own, so it covers nothing. Its line follows the part you are reading.",
+    "After a short while of reading, it asks one question with six answers to tap. It does not take over the keyboard.",
+    "On a phone it first shows one short question at the bottom, and opens the answers only if you want them.",
+    "After you answer, it says what changed and offers to take you there, undo it or change it.",
+    "The coach stays in reach, so you can open it again and change your answer.",
     "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
   ],
   "build": {

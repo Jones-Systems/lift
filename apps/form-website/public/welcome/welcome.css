@@ -26,7 +26,7 @@ html:not(.w-on) :is(.w-js,[data-do]){visibility:hidden}
 /* Without scripts, the controls that need them step aside and the words close the gap. */
 html:not(.w-try,.w-on) :is(.w-js:not(section),[data-do],.w-choice,.day-set,.week-set,.p-tabs,.p-act,.t-topics,.t-act,.talk>.w-label,.s-app .w-aside,.w-menu){display:none}
 html:not(.w-try,.w-on) .w-nav{display:flex;position:static;flex-wrap:wrap;padding:0;box-shadow:none}
-html:not(.w-try,.w-on) .w-nav nav{flex-flow:row wrap}
+html:not(.w-try,.w-on) .w-nav nav{flex-flow:row wrap;gap:0 1.4rem}
 html:not(.w-try,.w-on) .w-header{position:static;flex-wrap:wrap}
 html:not(.w-on) .s-question{display:none}
 .w-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -61,7 +61,17 @@ html:not(.w-on) .s-question{display:none}
 @media(hover:hover){.w-nav a:hover{background:rgb(25 61 56/.07)}.w-how:hover{color:var(--ink)}}
 
 /* Opening */
-.w-takeover .w-open{background:linear-gradient(172deg,var(--paper) 22%,#fbf0d8 78%,var(--paper) 100%)}
+/* WQ1 opens with a person and a soft change of light. */
+.w-takeover .w-open{background:linear-gradient(172deg,var(--paper) 18%,#fbeccb 100%);padding-bottom:0}
+.w-open-person{height:min(36rem,56vw);background:url(figure-open.webp) 50% 100%/contain no-repeat}
+@media(min-width:60.01rem){
+  .w-takeover .w-open{padding-top:clamp(2rem,4vw,3.5rem)}
+  .w-takeover .w-open-in{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:1fr auto;column-gap:2rem;align-items:end}
+  .w-takeover .w-open h1{font-size:clamp(3.8rem,7.3vw,6.4rem)}
+  .w-takeover .w-open-side{margin:clamp(1.6rem,3vw,2.6rem) 0 clamp(3rem,6vw,5rem)}
+  .w-takeover .w-open-person{grid-column:2;grid-row:1/span 2;height:min(40rem,calc(100svh - 8rem));margin-left:-3rem}
+}
+@media(max-width:60rem){.w-open-person{height:19rem;margin-top:1rem}}
 .w-open{padding:clamp(3.5rem,10vw,9rem) var(--gut) clamp(4rem,9vw,8rem)}
 .w-open-in{max-width:76rem;margin:auto}
 .w-open h1{font-size:clamp(2.9rem,8.6vw,7.4rem);line-height:.98;letter-spacing:-.038em;max-width:11.5ch}
@@ -87,6 +97,7 @@ html:not(.w-on) .s-question{display:none}
 .w-fit button{min-height:3rem;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1.5px;font-weight:600}
 
 /* Tones belong to the place on the page, not to the section, so a new order never recolors what is in view. */
+.w-takeover [data-slot="1"]{--pt:7}
 .w-takeover [data-slot="2"]{--bg:var(--sand);--panel:#fffaf0}
 .w-takeover [data-slot="4"]{--panel:#f1ebdd}
 .w-takeover [data-slot="4"]{padding-bottom:3rem}
@@ -150,7 +161,7 @@ html:not(.w-on) .s-question{display:none}
 .p-check{align-self:flex-start;min-height:3rem;margin-top:.2rem;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1.5px}
 .p-ask{margin-top:1.4rem;padding-top:0}.p-ask .w-btn{justify-content:flex-start;text-align:left}
 .p-title+.p-why{margin-top:1.2rem}
-.p-figure{position:relative;height:16.5rem;margin:.6rem 0 .2rem;border-radius:1.6rem;background:linear-gradient(180deg,#f3eee2,#e9e2d1)}
+.p-figure{position:relative;overflow:hidden;height:16.5rem;margin:.6rem 0 .2rem;border-radius:1.6rem;background:linear-gradient(180deg,#f3eee2,#e9e2d1)}
 .p-person{position:absolute;left:50%;bottom:.3rem;width:15.8rem;aspect-ratio:1;margin-left:-7.9rem;background:0 0/600% 400% no-repeat}
 .p-figure button{position:absolute;right:.6rem;bottom:.6rem;min-height:2.875rem;padding:0 1rem;border-radius:1.4rem;background:#fffdf8;font-size:1.0625rem;font-weight:600}
 .p-person[data-figure=chair]{background-image:url(figure-chair.webp);background-position:100% 66.667%}
@@ -431,7 +442,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .is-forming.is-seen [data-fitline],.is-forming.is-seen [data-body]{opacity:1;transform:none;transition:opacity .35s ease,transform .35s cubic-bezier(.2,.8,.3,1)}
 }
 /* Text set to twice its size in the browser: everything keeps its words and wraps. */
-@media(max-width:17rem){.w-header{position:static;flex-wrap:wrap}.w-chip{flex-basis:100%}.take-in{padding-top:4rem}.d-day{grid-template-columns:1fr!important}}
+
 @media print{.is-forming [data-fitline],.is-forming [data-body]{opacity:1!important;transform:none!important}.corner,.how-bar,.fitbar{display:none!important}}
 @media(forced-colors:active){
   button,.w-btn,.take,.corner-panel,.fitbar,.letter,.phone-screen,.day-plan,.d-day[data-on],.t-change,.how-bar{border:1px solid ButtonBorder}
@@ -516,4 +527,14 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .w-section .d-day,.w-coach .d-day{grid-template-columns:6.4rem minmax(0,1fr) auto;padding-left:1.1rem;gap:.6rem}
   .d-what{font-size:1.15rem}
   .w-btn{padding-inline:1.3rem}
+}
+/* Text set to twice its size in the browser: everything keeps its words and wraps. */
+@media(max-width:17rem){
+  .w-header{position:static;flex-wrap:wrap}.w-chip{flex-basis:100%}
+  .take-in{padding-top:1.6rem}.d-day{grid-template-columns:1fr!important}
+  .p-figure{height:auto;padding-bottom:.6rem}.p-person{position:static;width:100%;margin:0 auto}.p-figure button{position:static;display:block;margin:0 auto}
+  .r-words li{grid-template-columns:1fr}.r-value{overflow-wrap:anywhere}
+  .fitbar{flex-direction:column;align-items:stretch;border-radius:1.4rem;padding:.8rem}.fitbar-act{flex-wrap:wrap}
+  .s-question .q-pick{margin-inline:0;width:100%;padding-inline:.4rem}.q-next a{margin-inline:0;padding-inline:0}
+  .corner{left:.6rem;right:.6rem;width:auto}.corner-panel{min-width:0;overflow-wrap:anywhere;max-height:80dvh}
 }
