@@ -84,7 +84,7 @@ const s = StyleSheet.create({
   done: { backgroundColor: p.theme.action },
   crew: { flexDirection: 'row', gap: p.space.xs },
   member: { borderRadius: t.face, alignItems: 'center', justifyContent: 'center' },
-  here: { backgroundColor: p.color.teal },
+  here: { backgroundColor: p.color.tealDeep },
   open: { borderWidth: p.size.ring - 0.5, borderColor: p.theme.ink },
   bars: { width: t.bars, height: t.barHigh, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   slot: { justifyContent: 'flex-end' },

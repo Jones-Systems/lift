@@ -140,7 +140,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
     case 'curl': return { track: compileTrack(body, checked({ ...bicepsCurl, tempo: lift(0.4, 0.95, 0.3, 1.25) })), prop: null, supine: false };
     case 'push': return { track: compileTrack(body, checked({ ...pushUp, tempo: lower(0.35, 1.2, 0.15, 1) })), prop: null, supine: false };
     case 'calf': {
-      const rail: Prop = { kind: 'rail', y: 1, z: 0.36 };
+      const rail: Prop = { kind: 'rail', y: 0.98, z: 0.36 };
       const e = file(id, lift(0.4, 0.9, 0.6, 1.2), { feet: { ...stance(1.2, 6), heel: [0, 33] }, pose: { knee: 4, pelvis: 2, lumbar: 0, neck: -4, retract: 4 } });
       return restaged(e, bones => {
         for (const S of SIDES) reach(bones, S, { at: [side(S) * 0.2, rail.y, rail.z], bar: [1, 0, 0], wristExtension: 18, hold: 'grip' }, [side(S) * 0.5, -1, -0.35]);
@@ -269,7 +269,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
         legs(body, bones, feet, [0, 0, 0]);
         // Arms hanging easily, palms to the thighs.
         for (const S of SIDES) {
-          swing(bones, S, { elevation: 9 + air * 1.5, plane: 20, rotation: 24, elbow: 12 + air * 2, pronation: 118 });
+          swing(bones, S, { elevation: 5 + air, plane: 24, rotation: 34, elbow: 14 + air * 2, pronation: 165 });
         }
         return { bones };
       });

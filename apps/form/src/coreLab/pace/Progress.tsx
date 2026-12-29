@@ -49,7 +49,7 @@ export function Progress() {
     if (column.later) return 'Still ahead of you.';
     const facts = [
       column.amount ? spelled(column.amount, reps, unit) : '',
-      column.workouts ? plural(column.workouts, 'workout') : column.snacks ? plural(column.snacks, 'snack') : '',
+      column.workouts ? plural(column.workouts, 'workout') : column.snacks ? plural(column.snacks, 'short session') : '',
       !picked && column.minutes + column.snackMinutes ? longMinutes(column.minutes + column.snackMinutes) : '',
     ].filter(Boolean);
     if (facts.length) return facts.join(' · ');
@@ -115,7 +115,7 @@ function Within({ items, unit, open }: { items: readonly PaceSession[]; unit: 'l
       {shown.map(item => {
         const lifted = liftedIn(item, unit);
         const day = `${dayName(item.savedAt)}, ${shortDate(item.savedAt)}`;
-        const facts = [`${minutesOf(item.seconds)} min`, item.snack ? 'snack' : lifted ? spelled(lifted, false, unit) : 'bodyweight'].join(' · ');
+        const facts = [`${minutesOf(item.seconds)} min`, item.snack ? 'short session' : lifted ? spelled(lifted, false, unit) : 'bodyweight'].join(' · ');
         return (
           <Tap key={item.id} label={`${day}. ${item.plan.name}. ${facts}`} hint="Opens this in your history" onPress={() => open(item.id)} style={s.workout} give={0.985} testID={`within-${item.id}`}>
             <View style={s.words}>

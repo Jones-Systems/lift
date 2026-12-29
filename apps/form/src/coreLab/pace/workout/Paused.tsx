@@ -90,7 +90,7 @@ export function Paused({ live, short, open }: { live: Live; short: boolean; open
       <ScrollView testID="workout-paused" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
         <View style={s.head}>
           <Txt role={large ? 'title' : short ? 'display' : 'hero'}>Take your time</Txt>
-          {!(large && short) && <Txt color={p.theme.muted}>{count ? `${plural(count, 'set')} done, and ${count === 1 ? 'it’s' : 'they’re'} safe here.` : 'Your workout will wait for you.'}</Txt>}
+          {!(large && short) && <Txt color={p.theme.muted}>{count ? `${plural(count, 'set')} done and saved.` : 'Your workout will wait for you.'}</Txt>}
         </View>
         {next && !large && (
           <View style={s.waiting}>

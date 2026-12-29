@@ -35,7 +35,11 @@ export function KnownAs({ room, change }: { room: Room; change(): void }) {
   );
 }
 
-const firstCheckIns = (room: Room) => visibleCheckIns(room).slice(-goal).reverse();
+/** The first people to check in, in the order the crew is listed everywhere, with the person using the app last. */
+const firstCheckIns = (room: Room) => {
+  const place = (who: Identity | 'me') => who === 'me' ? room.roster.length : room.roster.indexOf(who);
+  return visibleCheckIns(room).slice(-goal).sort((a, b) => place(a.author) - place(b.author));
+};
 
 /** Who has checked in, by name, and the places still open. */
 export function CheckedIn({ room }: { room: Room }) {
@@ -95,7 +99,7 @@ export function CheckInBar({ room, compose }: { room: Room; compose(): void }) {
     <View style={s.joinIn}>
       <View style={s.words}>
         <Txt role="strong">{here.length ? `${here.length} of ${goal} checked in` : 'No one has checked in yet'}</Txt>
-        {(mine || others.length > 0) && <Txt role="detail" color={p.theme.muted}>{[...mine ? ['You'] : [], ...others].join(', ')}</Txt>}
+        {(mine || others.length > 0) && <Txt role="detail" color={p.theme.muted}>{[...others, ...mine ? ['You'] : []].join(', ')}</Txt>}
       </View>
       <Button compact kind={mine ? 'soft' : 'primary'} label="Check in" onPress={compose} testID="groups-compose" />
     </View>

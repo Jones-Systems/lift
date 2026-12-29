@@ -4,8 +4,8 @@ import Animated, { Easing, useAnimatedReaction, useAnimatedStyle, useSharedValue
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { FIGURE_FLOOR } from '../../athlete3d/stage';
 import { p } from '../deep';
-import { Button, laneFor, Round, Txt, useLarge } from '../kit';
-import { clock, plural, setWords } from '../model';
+import { Button, laneFor, Round, Txt, useLarge, useTextScale } from '../kit';
+import { clock, plural, setWords, type PaceMove } from '../model';
 import { Line, run, useStill } from '../motion';
 import { MovePicture } from '../readyMoves';
 import { FigureCredit } from '../TurnFigure';
@@ -87,6 +87,7 @@ export function Said({ live, short }: { live: Live; short: boolean }) {
  */
 function BreathWords({ breath }: { breath: SharedValue<number> }) {
   const still = useStill();
+  const scale = Math.max(1, useTextScale());
   const word = useSharedValue(0);
   const out = useSharedValue(0);
   useAnimatedReaction(() => breath.value, now => {
@@ -100,7 +101,7 @@ function BreathWords({ breath }: { breath: SharedValue<number> }) {
   const outward = useAnimatedStyle(() => ({ opacity: out.value, transform: [{ translateY: 4 * (1 - out.value) }] }));
   if (still) return <Txt role="lead">Breathe slow and easy</Txt>;
   return (
-    <View accessible accessibilityLabel="Breathe slowly, in and out" style={s.breathe} testID="rest-breathe">
+    <View accessible accessibilityLabel="Breathe slowly, in and out" style={[s.breathe, { columnGap: t.space * scale }]} testID="rest-breathe">
       <Txt role="lead">Breathe</Txt>
       <View>
         <Animated.View style={outward}><Txt role="lead">out</Txt></Animated.View>
@@ -111,7 +112,7 @@ function BreathWords({ breath }: { breath: SharedValue<number> }) {
 }
 
 /** The rest itself: the time that is left beside someone breathing. */
-function Breather({ live, breath, width, short }: { live: Live; breath: SharedValue<number>; width: number; short: boolean }) {
+function Breather({ live, move, breath, width, short }: { live: Live; /** What was just done. */ move: PaceMove; breath: SharedValue<number>; width: number; short: boolean }) {
   const { store } = live.rest;
   const large = useLarge();
   const [tall, setTall] = useState(0);
@@ -124,7 +125,7 @@ function Breather({ live, breath, width, short }: { live: Live; breath: SharedVa
   return (
     <View style={[s.scene, { minHeight: large ? undefined : short ? t.leastShort : t.least }]} onLayout={event => setTall(event.nativeEvent.layout.height)} testID="rest-scene">
       {person > 0 && (
-        <View style={[s.person, { width: person, height: person, left: width * t.stand - person / 2, bottom: p.credit.lineHeight - person * FIGURE_FLOOR * 0.4 }]}><Person size={person} label="Someone resting between sets" /></View>
+        <View style={[s.person, { width: person, height: person, left: width * t.stand - person / 2, bottom: p.credit.lineHeight - person * FIGURE_FLOOR * 0.4 }]}><Person size={person} move={move} label="Someone resting between sets" /></View>
       )}
       <View style={[s.words, !large && { maxWidth: width * t.words }]} pointerEvents="none">
         {over ? <View accessibilityLiveRegion="polite"><Txt role="display">Ready when you are</Txt></View> : (
@@ -167,11 +168,11 @@ export function Rest({ live, view, short, breath }: { live: Live; view: { width:
     <View style={s.page}>
       <ScrollView testID="workout-rest" style={s.page} contentContainerStyle={[s.body, short && s.bodyShort]} alwaysBounceVertical={false}>
         {live.changed ? <Changed live={live} /> : <Said live={live} short={short} />}
-        <Breather live={live} breath={breath} width={view.width - p.space.l * 2} short={short} />
+        <Breather live={live} move={last.move} breath={breath} width={view.width - p.space.l * 2} short={short} />
         <View style={s.controls}>
-          {!over && <Button compact kind="soft" label="15 seconds less" text="−15 sec" onPress={() => rest.adjust(-15)} testID="rest-less" style={s.glass} />}
-          {!over && <Button compact kind="soft" label={held ? 'Carry on resting' : 'Hold the rest'} text={held ? 'Carry on' : 'Hold'} onPress={() => held ? rest.resume() : rest.pause()} testID="rest-hold" style={[s.glass, s.hold]} />}
-          <Button compact kind="soft" label="15 seconds more" text="+15 sec" onPress={() => rest.adjust(15)} testID="rest-more" style={s.glass} />
+          {!over && <Button compact grow={large} kind="soft" label="15 seconds less" text={large ? '−15' : '−15 sec'} onPress={() => rest.adjust(-15)} testID="rest-less" style={[s.glass, large && s.third]} />}
+          {!over && <Button compact grow={large} kind="soft" label={held ? 'Carry on resting' : 'Hold the rest'} text={held ? large ? 'Go on' : 'Carry on' : 'Hold'} onPress={() => held ? rest.resume() : rest.pause()} testID="rest-hold" style={[s.glass, large ? s.third : s.hold]} />}
+          <Button compact grow={large} kind="soft" label="15 seconds more" text={large && !over ? '+15' : '+15 sec'} onPress={() => rest.adjust(15)} testID="rest-more" style={[s.glass, large && s.third]} />
           {!large && !short && <View style={s.credit}><FigureCredit /></View>}
         </View>
         {upNext}
@@ -199,10 +200,12 @@ const s = StyleSheet.create({
   scene: { flexGrow: 1, flexShrink: 1, justifyContent: 'center' },
   person: { position: 'absolute' },
   words: { gap: p.space.xxs },
-  breathe: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.xs + 1 },
+  breathe: { flexDirection: 'row', flexWrap: 'wrap' },
   // Darker than the light behind it, so words on it stay easy to read while the light swells.
   glass: { backgroundColor: w.dusk.soft },
   hold: { minWidth: t.hold },
+  // Larger words share the row in three equal parts.
+  third: { paddingHorizontal: 0 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.s },
   credit: { position: 'absolute', right: 0, top: -p.credit.lineHeight - p.space.s },
   next: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },

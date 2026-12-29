@@ -55,8 +55,8 @@ export function History() {
       {saved.length > 0 && <>
         <View style={s.filters} accessibilityRole="radiogroup" accessibilityLabel="Show">
           {(['all', 'workouts', 'snacks'] as const).map(key => (
-            <Choice key={key} label={{ all: 'All', workouts: `Workouts, ${sum.workouts}`, snacks: `Snacks, ${sum.snacks}` }[key]}
-              text={{ all: 'All', workouts: `${sum.workouts} workouts`, snacks: `${sum.snacks} snacks` }[key].replace(/^1 (\w+)s$/, '1 $1')}
+            <Choice key={key} label={{ all: 'All', workouts: `Workouts, ${sum.workouts}`, snacks: `Short sessions, ${sum.snacks}` }[key]}
+              text={{ all: 'All', workouts: `${sum.workouts} workouts`, snacks: `${sum.snacks} short` }[key].replace(/^1 (\w+)s$/, '1 $1')}
               selected={show === key} onPress={() => { setShow(key); setMore(0); }} testID={`show-${key}`} />
           ))}
         </View>
@@ -72,7 +72,7 @@ export function History() {
                     {out.includes(item.id)
                       ? <View style={s.gone}>
                           <When at={item.savedAt} shown={item.id === first} />
-                          <Changed testID={`removed-${item.id}`} text="Snack removed" undo={() => setOut(old => old.filter(id => id !== item.id))} />
+                          <Changed testID={`removed-${item.id}`} text="Short session removed" undo={() => setOut(old => old.filter(id => id !== item.id))} />
                         </View>
                       : <Entry item={item} dated={item.id === first} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} remove={remove} unit={unit} />}
                   </View>
@@ -82,15 +82,15 @@ export function History() {
           </View>
         ))}
         {!weeks.length && <View style={s.none}>
-          <Txt role="lead">{show === 'snacks' ? 'No snacks yet' : 'No workouts yet'}</Txt>
-          <Txt color={p.theme.muted}>{show === 'snacks' ? 'A snack is a few minutes of movement in your day. You can add one from Progress.' : 'Your first one will show up here.'}</Txt>
+          <Txt role="lead">{show === 'snacks' ? 'No short sessions yet' : 'No workouts yet'}</Txt>
+          <Txt color={p.theme.muted}>{show === 'snacks' ? 'A short session is a few minutes of movement in your day. You can add one from Progress.' : 'Your first one will show up here.'}</Txt>
         </View>}
         {left > 0 ? <Button compact kind="soft" label="Show earlier" trail="chevron-down" onPress={() => setMore(more + 1)} testID="history-earlier" />
           : weeks.length > 0 && <Txt role="detail" color={p.theme.muted} center>That’s where you started.</Txt>}
       </>}
       {!saved.length && <View style={s.none}>
         <Txt role="display">Your first workout will show up here</Txt>
-        <Txt color={p.theme.muted}>So will the snacks in between.</Txt>
+        <Txt color={p.theme.muted}>So will the short sessions in between.</Txt>
       </View>}
     </PaceScroll>
   );
@@ -155,7 +155,7 @@ const Entry = memo(function Entry({ item, dated, open, welcome, toggle, recap, r
   const sets = item.snack ? '' : item.entries.length < item.plan.total ? `${item.entries.length} of ${plural(item.plan.total, 'set')}` : plural(item.entries.length, 'set');
   const facts = [minutes, item.snack ? '' : lifted ? spelled(lifted, false, unit) : 'bodyweight', item.snack ? '' : plural(item.entries.length, 'set')].filter(Boolean).join(' · ');
   const time = new Date(item.savedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const label = `${day}, ${shortDate(item.savedAt)}. ${item.plan.name}. ${facts}${item.snack ? ' snack' : ''}.`;
+  const label = `${day}, ${shortDate(item.savedAt)}. ${item.plan.name}. ${facts}${item.snack ? ' short session' : ''}.`;
   const date = <When at={item.savedAt} shown={dated} />;
   if (item.snack) {
     const reps = item.entries.reduce((sum, entry) => sum + entry.reps, 0);

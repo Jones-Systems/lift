@@ -4,16 +4,17 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
 import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
-import type { PacePlan } from './model';
+import type { PacePlan, Sore } from './model';
 import { PaceScroll, Stride, Tap, useStill } from './motion';
 import { previewText } from './textSize';
 import { Writing } from './coachFace';
 import { Answer, Opener, Suggestion, Theirs, Yours, type Message, type When } from './coachTalk';
-import { answer, changeRest, gather, openers, type Around, type Offer } from './coachWords';
+import { changeRest, putBack, replan } from './coachSession';
+import { answer, gather, openers, type Around, type Guard, type Offer } from './coachWords';
 import { c } from './coach.tokens';
 
 /** The conversation outlives a visit to another tab. It starts afresh in a new walkthrough, and when asked from inside a workout. */
-const kept: { from: number; workout: boolean; messages: Message[] } = { from: 0, workout: false, messages: [] };
+const kept: { from: number; workout: boolean; messages: Message[]; /** What the person said is sore. It holds in and out of a workout. */ sore: readonly Sore[] } = { from: 0, workout: false, messages: [], sore: [] };
 
 /** Someone to talk to. The text box is always there, and suggestions follow the conversation. */
 export function Coach() {
@@ -24,12 +25,14 @@ export function Coach() {
   const { top } = useSafeAreaInsets();
   const inWorkout = focus === 'workout';
   const [messages, setMessages] = useState<Message[]>(() => kept.from === now && kept.workout === inWorkout ? kept.messages.map(message => ({ ...message, waiting: false })) : []);
+  const [sore, setSore] = useState<readonly Sore[]>(() => kept.from === now ? kept.sore : []);
   const scroll = useRef<ScrollView>(null);
   const newest = useRef({ id: -1, y: 0, high: 0 });
   const room = useRef(0);
-  useEffect(() => { kept.from = now; kept.workout = inWorkout; kept.messages = messages; }, [inWorkout, messages, now]);
+  useEffect(() => { kept.from = now; kept.workout = inWorkout; kept.messages = messages; kept.sore = sore; }, [inWorkout, messages, now, sore]);
 
-  const around: Around = { profile, plan, active, inWorkout, canMove: !!app.reschedule && !inWorkout, week: app.week };
+  const around: Around = { profile, plan, active, inWorkout, canMove: !!app.reschedule && !inWorkout, week: app.week, sore };
+  const guard: Guard = { profile, sore };
   const waiting = messages.some(message => message.waiting);
   const arrive = () => setMessages(old => old.map(message => message.waiting ? { ...message, waiting: false } : message));
   useEffect(() => {
@@ -43,23 +46,20 @@ export function Coach() {
     if (!words) return;
     haptic('selection');
     const id = messages.length;
-    setMessages(old => [...old.map(message => ({ ...message, waiting: false })), { id, you: { text: words } }, { id: id + 1, reply: answer(words, around), waiting: !still }]);
+    const reply = answer(words, around);
+    const { sore: area, eased } = reply;
+    if (area || eased) setSore(old => [...old.filter(item => item !== area && item !== eased), ...area ? [area] : []]);
+    setMessages(old => [...old.map(message => ({ ...message, waiting: false })), { id, you: { text: words } }, { id: id + 1, reply, waiting: !still }]);
   };
   const change = (id: number, used: NonNullable<Message['used']>) => setMessages(old => old.map(message => message.id === id ? { ...message, used: { ...message.used, ...used } } : message));
-  /** Puts a changed plan under the open workout. Its logged sets stay. */
-  const replan = (next: PacePlan) => {
-    if (!active) return;
-    const { pending: _pending, ...open } = active;
-    app.change({ ...open, plan: next });
-  };
   const use = (id: number, offer: Offer, when: When) => {
     if (when === 'now') {
       if (!active) return;
-      const after = changeRest(active, offer);
-      replan(after);
+      const after = changeRest(active, offer, guard);
+      app.change(replan(active, after, offer.words));
       change(id, { now: { before: active.plan as PacePlan, after, at: active.entries.length } });
     } else {
-      const after = offer.make(plan);
+      const after = offer.make(plan, guard);
       app.setPlan(after);
       change(id, { next: { before: plan, after } });
     }
@@ -68,9 +68,11 @@ export function Coach() {
   const undo = ({ id, used }: Message, when: When) => {
     const made = used?.[when];
     if (!made) return;
-    if (when === 'now') replan(made.before); else app.setPlan(made.before);
+    if (when === 'next') app.setPlan(made.before); else if (active) app.change(putBack(active, profile.unit));
     change(id, { [when]: { ...made, undone: true } });
+    haptic('selection');
   };
+  const startOver = () => { setMessages([]); setSore([]); };
   /** Follows the talk to its newest line. A new answer taller than the page is shown from its first line instead. */
   const follow = (animated: boolean) => requestAnimationFrame(() => {
     if (!messages.length) return;
@@ -94,8 +96,8 @@ export function Coach() {
           {inWorkout && <Round icon="chevron-left" label="Back to my workout" onPress={app.back} testID="coach-back" />}
           {messages.length ? <>
             <View style={s.titles}><Txt role="title">Coach</Txt></View>
-            {large ? <Round icon="refresh-ccw" label="Start over" onPress={() => setMessages([])} />
-              : <Button kind="plain" compact label="Start over" onPress={() => setMessages([])} style={s.over} />}
+            {large ? <Round icon="refresh-ccw" label="Start over" onPress={startOver} />
+              : <Button kind="plain" compact label="Start over" onPress={startOver} style={s.over} />}
           </> : <Txt role="strong" style={s.titles}>Your workout is waiting for you</Txt>}
         </View>
       )}
@@ -106,7 +108,7 @@ export function Coach() {
         {messages.map(message => message.you ? <Yours key={message.id} {...message.you} /> : message.waiting ? (
           <Tap key={`wait-${message.id}`} label="The coach is writing. Tap to skip ahead" onPress={arrive} give={1}><Theirs><Writing /></Theirs></Tap>
         ) : message.reply && (
-          <Answer key={message.id} reply={message.reply} used={message.used} playing={message.id === watching}
+          <Answer key={message.id} reply={message.reply} used={message.used} guard={guard} playing={message.id === watching}
             onPlace={message === last ? (y, high) => { newest.current = { id: message.id, y, high }; follow(!still); } : undefined}
             use={(offer, when) => use(message.id, offer, when)} undo={when => undo(message, when)} go={to => { if (to === 'move') app.reschedule?.(); else app.go(to); }} />
         ))}

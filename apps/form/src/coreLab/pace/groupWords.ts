@@ -4,6 +4,10 @@ const names: [string, string][] = [
   ['Bluebird', 'Jordan'], ['Firefly', 'Casey'], ['Pebble', 'Morgan'],
 ];
 const lines: [string, string][] = [
+  ['Local demo for adults only (18+)', 'A preview with sample people. For adults.'],
+  ['Preview · Open · Adults only (18+)', 'Open to anyone · For adults'],
+  ['Preview · Invite only · Adults only (18+)', 'By invitation · For adults'],
+  ['Adults only (18+)', 'For adults only'],
   ['Trade hellos, cheer someone on or start your own group. It’s fine to just read along.', 'See who has checked in, say hello, or start a group of your own. It’s fine to just read.'],
   ['For starting small, starting over and cheering every return.', 'For starting small, or starting again after time away.'],
   ['An evening hello for people who find a moment after dark.', 'For people who train once the day is done.'],
@@ -25,7 +29,10 @@ const lines: [string, string][] = [
   ['Your posts and replies always show your alias, even to members who join later.', 'Your posts and replies always show it.'],
   ['You can join just to read along. Joining never shares a workout or posts a message.', 'It’s fine to just read. Joining never posts or shares anything.'],
   ['You’ll preview a short note before you share. Your workout stays private.', 'You’ll see the note before you share it. Your workout and your own name stay private.'],
-  ['Local demo only.', 'Your own name stays private. Local demo only.'],
+  ['Local demo only.', 'Your own name stays private. This is a preview.'],
+  ['Local demo for adults. You', 'A preview for adults. You'],
+  ['· Local demo', '· Preview'],
+  ['in this local demo', 'in this preview'],
   ['Your alias is', 'Your group name is'],
   ['Changing your alias', 'Changing this name'],
   ['Members who opted in', 'Members'],

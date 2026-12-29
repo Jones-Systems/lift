@@ -61,6 +61,37 @@ function trainers(fig: Figure, pos: Float32Array): void {
   for (const v of own) { const toe = step(0.06, 0.13, base[v * 3 + 2]), k = step(cut.shoe, cut.shoe - 0.018, base[v * 3 + 1]) * (0.013 + 0.013 * toe) + 0.004; for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * k; }
 }
 
+/** Gives the trousers a straight leg: below the hip each leg follows one even tube, so cloth hangs from it instead of clinging. */
+function straightLegs(pos: Float32Array, share: Float32Array): void {
+  const bins = 24, top = 0.78, low = cut.ankle, sum = new Float32Array(bins * 2 * 3), at = (y: number) => Math.min(bins - 1, Math.max(0, (y - low) / (top - low) * bins - 0.5));
+  const legs = (each: (v: number, side: number, y: number) => void) => { for (let v = 0; v < share.length; v += 1) { const y = pos[v * 3 + 1]; if (share[v] > 0.05 && y < top + 0.06) each(v, pos[v * 3] > 0 ? 1 : 0, y); } };
+  legs((v, side, y) => { const o = (Math.round(at(y)) + side * bins) * 3; sum[o] += pos[v * 3]; sum[o + 1] += pos[v * 3 + 2]; sum[o + 2] += 1; });
+  const middle = (side: number, y: number) => { const b = at(y), i = Math.floor(b), j = Math.min(bins - 1, i + 1), k = b - i, o = (i + side * bins) * 3, q = (j + side * bins) * 3, c = (r: number) => sum[o + r] / (sum[o + 2] || 1) * (1 - k) + sum[q + r] / (sum[q + 2] || 1) * k; return [c(0), c(1)]; };
+  legs((v, side, y) => {
+    const [cx, cz] = middle(side, y), dx = pos[v * 3] - cx, dz = pos[v * 3 + 2] - cz, r = Math.hypot(dx, dz) || 1, wide = 0.067 + 0.024 * step(0.2, 0.72, y), k = share[v] * step(top, top - 0.16, y);
+    const to = r + (Math.max(r, wide) * 0.25 + wide * 0.75 - r) * k;
+    // The two legs of the cloth never cross the middle.
+    pos[v * 3] = cx + dx / r * to; pos[v * 3 + 2] = cz + dz / r * to; if (pos[v * 3] * (side ? 1 : -1) < 0.003) pos[v * 3] = (side ? 1 : -1) * 0.003;
+  });
+}
+
+/** The front of each shoe is one smooth cap over the toes. Returns the direction its surface faces, where there is one. */
+function toeCaps(fig: Figure, pos: Float32Array): (nor: Float32Array) => void {
+  const { base, count } = fig, from = 0.075, caps: [number, number, number, number, number][] = [];
+  for (const side of [-1, 1]) {
+    let n = 0, sx = 0, sz = 0, tip = 0; const own: number[] = [];
+    for (let v = 0; v < count; v += 1) if (base[v * 3] * side > 0 && base[v * 3 + 1] < cut.shoe && base[v * 3 + 2] > from) { own.push(v); n += 1; sx += pos[v * 3]; sz += pos[v * 3 + 2]; }
+    const cx = sx / n, mid = sz / n; let wide = 0; for (const v of own) { tip = Math.max(tip, pos[v * 3 + 2]); if (pos[v * 3 + 2] < mid) wide = Math.max(wide, Math.abs(pos[v * 3] - cx)); }
+    const long = tip - from + 0.004;
+    for (const v of own) {
+      const d = [(pos[v * 3] - cx) / wide, Math.max(0.02, pos[v * 3 + 1]) / 0.058, Math.max(0, pos[v * 3 + 2] - from) / long], r = Math.hypot(d[0], d[1], d[2]) || 1, k = step(0, 0.035, pos[v * 3 + 2] - from);
+      const to = [cx + d[0] / r * wide, d[1] / r * 0.058, from + d[2] / r * long]; for (let i = 0; i < 3; i += 1) pos[v * 3 + i] += (to[i] - pos[v * 3 + i]) * k;
+      const m = [d[0] / r / wide, d[1] / r / 0.058, d[2] / r / long], l = Math.hypot(m[0], m[1], m[2]); caps.push([v, m[0] / l, m[1] / l, m[2] / l, k]);
+    }
+  }
+  return nor => { for (const [v, x, y, z, k] of caps) { [x, y, z].forEach((c, i) => { nor[v * 3 + i] += (c - nor[v * 3 + i]) * k; }); } };
+}
+
 /** Evens out muscle detail so cloth reads as cloth, by letting each point drift to the middle of its neighbours. */
 function relax(pos: Float32Array, f: Uint32Array, share: Float32Array, rounds: number): void {
   const count = share.length, sum = new Float32Array(count * 3), n = new Float32Array(count);
@@ -75,7 +106,7 @@ function relax(pos: Float32Array, f: Uint32Array, share: Float32Array, rounds: n
 export type Build = { /** 0 is the scanned adult, 1 a slimmer one. */ slim: number; /** Softer around the middle, from 0 to 1. */ middle: number; /** How long the hair is, in metres. */ hair: number };
 
 export function buildSurface(fig: Figure, build: Build): Surface {
-  const { count, base, joints } = fig, extra = new Float32Array(count * 3), raise = new Float32Array(count), soft = new Float32Array(count), pos = base.slice(), k = build.slim;
+  const { count, base, joints } = fig, extra = new Float32Array(count * 3), raise = new Float32Array(count), soft = new Float32Array(count), leg = new Float32Array(count), pos = base.slice(), k = build.slim;
   const isArm = joints.map(n => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHand = joints.map(n => /^(hand|th[ABC]|[imrl]\d)/.test(n)), isHead = joints.map(n => n === 'head');
   const J = (n: string) => fig.bind[joints.indexOf(n)], shoulder = J('humL'), elbow = J('ulnaL'), axis = [0, 1, 2].map(i => elbow[i] - shoulder[i]), long = axis[0] ** 2 + axis[1] ** 2 + axis[2] ** 2;
   for (let v = 0; v < count; v += 1) {
@@ -90,17 +121,21 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     if (z > 0) r += build.middle * trunk * 0.026 * bump(y, 1.03, 0.1) * step(0.17, 0.05, ax);
     r += build.middle * trunk * 0.008 * bump(y, 1.0, 0.12);
     // The build: lighter arms, neck and waist, a little more at the hips and chest.
-    r += k * (-0.006 * arm * (1 - hand) - 0.0025 * hand - 0.008 * bump(y, 1.45, 0.05) * (1 - head) * (1 - arm) - 0.02 * trunk * bump(y, 1.09, 0.075) + 0.012 * trunk * bump(y, 0.87, 0.07) - 0.004 * tights * bump(y, 0.62, 0.16) - 0.004 * tights * bump(y, 0.32, 0.1) - 0.0035 * head * bump(y, 1.52, 0.03));
+    r += k * (-0.006 * arm * (1 - hand) - 0.0025 * hand - 0.008 * bump(y, 1.45, 0.05) * (1 - head) * (1 - arm) - 0.02 * trunk * bump(y, 1.09, 0.075) + 0.012 * trunk * bump(y, 0.87, 0.07) - 0.004 * tights * bump(y, 0.62, 0.16) - 0.004 * tights * bump(y, 0.32, 0.1) - 0.0035 * head * bump(y, 1.52, 0.03) * step(0.075, 0.05, z));
     if (z > 0) r += trunk * (k * 0.017 * Math.exp(-(((ax - 0.062) / 0.075) ** 2) - ((y - 1.222) / 0.062) ** 2) - 0.02 * Math.exp(-((ax / 0.04) ** 2) - ((y - 0.8) / 0.05) ** 2));
     // The tee hangs loose at the waist and opens at the sleeve.
     r += tee * (0.007 + 0.013 * trunk * step(1.16, 0.95, y) + 0.009 * sleeve * step(0.1, cut.sleeve, down));
-    raise[v] = r; soft[v] = Math.max(tee, tights, (1 - hand) * arm * 0.7, head > 0.5 ? hair * 0.8 : 0);
+    leg[v] = tights; raise[v] = r; soft[v] = Math.max(tee, tights, (1 - hand) * arm * 0.7, head > 0.5 ? hair * 0.8 : 0);
     extra.set([fig.ao[v], arm, head], v * 3);
   }
   relax(pos, fig.indices, soft, 26);
   const up = normals(pos, fig.indices);
   for (let o = 0; o < pos.length; o += 1) pos[o] += up[o] * raise[(o / 3) | 0];
+  straightLegs(pos, leg);
+  relax(pos, fig.indices, leg, 5);
   trainers(fig, pos);
+  const caps = toeCaps(fig, pos);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
-  return { pos, nor: normals(pos, fig.indices), extra };
+  const nor = normals(pos, fig.indices); caps(nor);
+  return { pos, nor, extra };
 }

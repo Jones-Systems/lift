@@ -37,8 +37,8 @@ function Stretch({ width, color, play, delay, duration }: { width: number; color
 }
 
 /** One exercise: its picture, what was done, and a line with a stretch for each set. All lines share one scale. */
-function Row({ move, mine, unit, most, after, fresh }: {
-  move: PaceMove; mine: readonly Entry[]; unit: Profile['unit']; most: number; /** Reps drawn before this exercise, so the lines follow one another. */ after: number; fresh: boolean;
+function Row({ move, mine, unit, most, after, roomy, fresh }: {
+  move: PaceMove; mine: readonly Entry[]; unit: Profile['unit']; most: number; /** Reps drawn before this exercise, so the lines follow one another. */ after: number; roomy: boolean; fresh: boolean;
 }) {
   const large = useLarge();
   const { ref, seen } = useSeen();
@@ -47,10 +47,10 @@ function Row({ move, mine, unit, most, after, fresh }: {
   let before = 0;
   return (
     <View ref={ref} collapsable={false} style={s.row}>
-      {!large && <MovePicture move={move} kg={Math.max(...mine.map(entry => entry.kg))} size={r.line.thumb} />}
+      {!large && <MovePicture move={move} kg={Math.max(...mine.map(entry => entry.kg))} size={roomy ? r.line.thumbRoomy : r.line.thumb} />}
       <View style={s.words}>
-        <Txt role="strong">{move.name}</Txt>
-        <Txt role="detail" color={p.theme.muted}>{doneWords(mine, unit)}</Txt>
+        <Txt role={roomy && !large ? 'title' : 'strong'} header={false}>{move.name}</Txt>
+        <Txt role={roomy && !large ? 'body' : 'detail'} color={p.theme.muted}>{doneWords(mine, unit)}</Txt>
         <View style={s.line} onLayout={event => setRoom(event.nativeEvent.layout.width)}>
           {room > 0 && (seen || !fresh) && mine.map((entry, i) => {
             const delay = r.line.wait + (after + before) * r.line.reps;
@@ -64,7 +64,7 @@ function Row({ move, mine, unit, most, after, fresh }: {
 }
 
 /** What was done, one exercise after another. */
-export function SetList({ moves, entries, unit, fresh = false }: { moves: readonly PaceMove[]; entries: readonly Entry[]; unit: Profile['unit']; /** The workout was finished just now, so the lines draw themselves. */ fresh?: boolean }) {
+export function SetList({ moves, entries, unit, roomy = false, fresh = false }: { moves: readonly PaceMove[]; entries: readonly Entry[]; unit: Profile['unit']; /** Few exercises, so each has more room. */ roomy?: boolean; /** The workout was finished just now, so the lines draw themselves. */ fresh?: boolean }) {
   const rows = moves.map(move => ({ move, mine: entries.filter(entry => entry.moveId === move.id) })).filter(row => row.mine.length)
     .map(row => ({ ...row, reps: row.mine.reduce((sum, entry) => sum + entry.reps, 0) }));
   const most = Math.max(1, ...rows.map(row => row.reps));
@@ -74,7 +74,7 @@ export function SetList({ moves, entries, unit, fresh = false }: { moves: readon
       {rows.map(({ move, mine, reps }) => {
         const before = after;
         after += reps;
-        return <Row key={move.id} move={move} mine={mine} unit={unit} most={most} after={before} fresh={fresh} />;
+        return <Row key={move.id} move={move} mine={mine} unit={unit} most={most} after={before} roomy={roomy} fresh={fresh} />;
       })}
     </View>
   );

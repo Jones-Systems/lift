@@ -52,7 +52,7 @@ export function Stage({ move, kg, min }: { move: PaceMove; kg: number; done?: nu
       {size.height > 0 && (
         <>
           <Pressable disabled={still} onPressIn={event => { from.current = event.nativeEvent.pageX; }} onPress={press} accessibilityRole={still ? undefined : 'button'} testID="workout-demo"
-            accessibilityLabel={still ? undefined : playing ? 'Pause the demonstration' : 'Play the demonstration'} accessibilityHint={still ? undefined : 'Drag sideways to see it from another side'}
+            accessibilityLabel={still ? undefined : playing ? 'Pause the demo' : 'Play the demo'} accessibilityHint={still ? undefined : 'Drag sideways to see it from another side'}
             style={[s.person, { left: (width - person) / 2 + width * t.aside, top: height - lift - person * (1 - FIGURE_FLOOR * 0.35) }]}>
             <TurnFigure move={{ ...move, kg }} size={person} playing={!still && playing} paused={!awake} label={`${move.name}, shown by the athlete`} testID="workout-figure" handle={turning} onTurnable={setTurns} />
           </Pressable>
@@ -63,7 +63,7 @@ export function Stage({ move, kg, min }: { move: PaceMove; kg: number; done?: nu
                 <TurnArrow color={theme.muted} />{!large && <Txt role="small" color={theme.muted}>Drag to turn</Txt>}
               </Tap>
             ) : <View />}
-            {!still && !large && <View style={s.hint} pointerEvents="none"><Txt role="small" color={theme.muted}>{playing ? 'Tap to stop' : 'Tap to start'}</Txt></View>}
+            {!still && !large && <View style={s.hint} pointerEvents="none"><Txt role="small" color={theme.muted}>{playing ? 'Pause the demo' : 'Play the demo'}</Txt></View>}
           </View>
         </>
       )}

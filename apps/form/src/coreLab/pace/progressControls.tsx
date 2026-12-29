@@ -74,7 +74,7 @@ export function AddSnack({ onAdd, onUndo }: { onAdd(name: string, minutes: numbe
           <Button compact kind="plain" label="Undo" onPress={() => { onUndo(added.id); setAdded(undefined); }} testID="snack-undo" />
         </View>
       ) : open ? (
-        <Txt role="detail">A snack is a few minutes of movement in your day. Did you do one of these?</Txt>
+        <Txt role="detail">A short session is a few minutes of movement in your day. Did you do one of these?</Txt>
       ) : null}
       {open && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bleed} contentContainerStyle={s.chips}>
@@ -87,9 +87,9 @@ export function AddSnack({ onAdd, onUndo }: { onAdd(name: string, minutes: numbe
           ))}
         </ScrollView>
       )}
-      <Tap label={open ? 'Close the snack ideas' : 'Add a snack'} state={{ expanded: open }} onPress={() => { setOpen(!open); setAdded(undefined); }} style={[s.chip, s.chipOn, s.start]} testID="add-snack">
+      <Tap label={open ? 'Close the short sessions' : 'Add a snack'} state={{ expanded: open }} onPress={() => { setOpen(!open); setAdded(undefined); }} style={[s.chip, s.chipOn, s.start]} testID="add-snack">
         <Icon name={open ? 'x' : 'plus'} size={p.size.iconS} color={p.theme.ink} />
-        <Txt role="strong">{open ? 'Close' : added ? 'Add another snack' : 'Add a snack'}</Txt>
+        <Txt role="strong">{open ? 'Close' : added ? 'Add another short session' : 'Add a short session'}</Txt>
       </Tap>
     </View>
   );

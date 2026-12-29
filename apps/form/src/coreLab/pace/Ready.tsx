@@ -59,7 +59,7 @@ export function Ready() {
       <View style={[s.pair, large && s.stacked]}>
         {active ? <Button grow={!large} icon="play" label="Pick up where you left off" onPress={start} testID="ready-resume" /> : (
           <>
-            <Button grow={!large} label="Start workout" onPress={start} testID="ready-start" style={s.start} />
+            <Button grow={!large} label="Start workout" text={large ? 'Start' : undefined} onPress={start} testID="ready-start" style={s.start} />
             {!large && change}
           </>
         )}

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
@@ -7,6 +7,7 @@ import { toneOf } from './model';
 import { p } from './pace.tokens';
 import { useSkin } from './skin';
 import { previewText, useTextScale } from './textSize';
+import { useSheetKeys } from './web';
 
 export { p } from './pace.tokens';
 export { useDeep, useSkin } from './skin';
@@ -116,12 +117,14 @@ export function Sheet({ title, detail, children, footer, onClose, testID }: {
 }) {
   const still = useStill();
   const { theme, color } = useSkin();
+  const layer = useRef<View>(null);
+  useSheetKeys(layer, onClose);
   const up = useSharedValue(still ? 1 : 0);
   useEffect(() => { up.value = still ? withTiming(1, run(120)) : withSpring(1, settle); }, [still, up]);
   const rise = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 220 }] }));
   const dim = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value) }));
   return (
-    <View style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+    <View ref={layer} style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Animated.View style={[StyleSheet.absoluteFill, dim]}>
         <Tap role="none" give={1} onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }]}><View /></Tap>
       </Animated.View>

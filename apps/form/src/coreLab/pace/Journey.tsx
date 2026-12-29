@@ -25,9 +25,11 @@ import { Progress } from './Progress';
 import { Ready } from './Ready';
 import { Recap } from './Recap';
 import { Light, Skin } from './skin';
+import { Settling } from './Settling';
 import { Tabs, type Tab } from './Tabs';
 import { paceFigures } from './Still';
 import { Today } from './Today';
+import { useBrowserBack } from './web';
 import { Welcome } from './Welcome';
 import { Workout } from './workout';
 
@@ -36,11 +38,17 @@ const morningCrew: Crew = {
   members: [{ name: 'Robin', done: true }, { name: 'Dana', done: true }, { name: 'Lee', done: true }, { name: 'Sam', done: true }, { name: 'You', done: false, you: true }],
 };
 
+/** The example person trains three days a week, and today is one of them. */
+const sample = (now: number): Profile => {
+  const today = (new Date(now).getDay() + 6) % 7;
+  return { ...starter, name: 'Alex', days: starter.days.includes(today) ? starter.days : [today, (today + 2) % 7, (today + 4) % 7].sort((a, b) => a - b) };
+};
+
 /** Where a direct link starts. `at` opens a screen and `view` opens one part of it. */
 function entry({ at, view }: Launch) {
   const now = Date.now();
   const fresh = at === 'welcome' || at === 'quick' || at === 'practice';
-  const profile: Profile = fresh ? starter : { ...starter, name: 'Alex' };
+  const profile: Profile = fresh ? starter : sample(now);
   const plan = planFor(profile);
   const history = fresh ? [] : paceHistory(now);
   const slots = plan.moves.flatMap(move => move.targets.map(target => ({ moveId: move.id, reps: target.reps, kg: target.kg, split: 74 })));
@@ -62,8 +70,14 @@ function entry({ at, view }: Launch) {
   return { fresh, profile, plan, history, active, path, stage, recap: at === 'recap' || at === 'partial' ? `example-${now}` : undefined };
 }
 
-/** Sharing a win counts as checking in with the crew. */
-const checkedIn = (crew: Crew): Crew => ({ ...crew, note: 'Everyone has checked in', members: crew.members.map(member => ({ ...member, done: true })) });
+/** The faces belong to this crew only. Another group, or none, shows its own words without them. */
+const crewFor = (title: string, note: string): Crew | null => {
+  if (title !== morningCrew.name) return null;
+  return note === 'Group check-in goal reached' ? { ...morningCrew, note: 'Everyone has checked in', members: morningCrew.members.map(member => ({ ...member, done: true })) } : morningCrew;
+};
+
+/** How long a new screen ignores presses, in milliseconds: only as long as the second half of a double tap. */
+const GUARD = 320;
 
 const tabFor: Partial<Record<Route, Tab>> = { today: 'today', plan: 'plan', ready: 'workout', coach: 'coach', progress: 'progress', history: 'progress' };
 
@@ -99,6 +113,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
   const route = path[path.length - 1];
   const push = (to: Route, on?: string) => { setFocus(on); navigate(old => old.at(-1) === to ? old : [...old, to]); };
   const back = () => { setFocus(undefined); navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']); };
+  useBrowserBack(path.length > 1, back);
   const update = (next: Profile) => {
     // A new length, kit or comfort choice rebuilds today's workout. A new unit rounds its weights again, unless
     // someone has edited them. Anything else leaves the workout alone.
@@ -156,10 +171,10 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     });
     haptic('success');
   };
-  const shared = group[1] === 'Your win is in Activity';
+  const crew = fresh ? null : crewFor(group[0], group[1]);
   const app: PaceApp = {
     now, profile, update, plan, setPlan, active, change: setActive, history, latest, week: weeklyTotal(history.filter(item => !item.snack), now), upcoming,
-    crew: fresh ? null : shared ? checkedIn(morningCrew) : morningCrew, groupTitle: group[0], groupNote: shared && !fresh ? checkedIn(morningCrew).note : group[1],
+    crew, groupTitle: group[0], groupNote: crew && crew !== morningCrew ? crew.note : group[1],
     moved: schedule.day !== 0 || schedule.period !== 'any' ? scheduleLabel(schedule, now) : undefined,
     reschedule: plan.total > 0 && profile.avoid !== 'pause' && !(latest && !active) ? () => setRescheduling(true) : undefined,
     start: () => start(), save, unwell, focus, back,
@@ -234,7 +249,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
         {route === 'profile' && <ProfilePage />}
         {route === 'body' && <Body {...common} done={back} />}
         {route === 'account' && <Account {...common} signIn={leave} visit={path.includes('welcome') && !path.includes('intake') ? () => {
-          setProfile({ ...starter, name: 'Alex' });
+          setProfile(sample(Date.now()));
           setHistory(paceHistory(Date.now()));
           setFresh(false);
           setGroup([morningCrew.name, morningCrew.note]);
@@ -247,6 +262,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
           <Button kind="plain" label="Go back" onPress={back} />
         </View>}
         {tab && !fromWorkout && <Tabs current={tab} select={to => app.go(to === 'workout' ? 'ready' : to)} />}
+        {route !== 'recap' && <Settling key={route} last={GUARD} />}
         {rescheduling && (
           <MoveWorkout now={now} name={(active?.plan ?? plan).name} current={schedule}
             logged={active?.entries.length ?? 0} save={reschedule} close={() => setRescheduling(false)} />

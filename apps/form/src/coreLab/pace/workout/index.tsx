@@ -7,6 +7,7 @@ import { p } from '../deep';
 import { Button, Page, Head, Round, Txt } from '../kit';
 import { clock } from '../model';
 import { Tap, useBreath } from '../motion';
+import { Settling } from '../Settling';
 import { Clock } from './Clock';
 import { TypeNumber, type Field } from './Numbers';
 import { NotWorking, Paused, Unwell, type Help } from './Paused';
@@ -75,6 +76,7 @@ function Open({ session }: { session: Session }) {
       {panel === 'cue' && <CueSheet live={live} close={close} />}
       {panel === 'unwell' && <Unwell live={live} close={close} />}
       {panel === 'swap' && <NotWorking live={live} close={close} />}
+      <Settling key={[stage, live.changing?.at, live.entries.length, panel].join()} />
     </View>
   );
 }

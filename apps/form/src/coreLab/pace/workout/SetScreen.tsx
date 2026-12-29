@@ -111,15 +111,16 @@ export function SetScreen({ live, view, short, open }: { live: Live; view: { wid
         {!changing && (!!live.lastTime || !move.weighted) && <Txt role="small" color={p.theme.muted} center>{live.lastTime ? `Last time ${live.lastTime}` : 'Bodyweight'}</Txt>}
         {changing && (
           <View style={s.change}>
-            <Txt role="detail" color={p.theme.muted} style={s.cueText}>{`Set ${number} is logged. Change it if you like.`}</Txt>
-            {newest && <Button kind="plain" label="Undo" hint="This set will be waiting for you again" onPress={live.undo} testID="set-undo" style={s.snug} />}
+            <Txt role="detail" color={p.theme.muted} style={s.cueText}>{live.was ? `Changed from ${live.was}.` : `Set ${number} is logged. Change it if you like.`}</Txt>
+            {/* Undo takes back the last thing that was done: a changed number first, then logging the newest set. */}
+            {(newest || !!live.was) && <Button kind="plain" label="Undo" hint={live.was ? `Puts back ${live.was}` : 'This set will be waiting for you again'} onPress={live.was ? live.undoChange : live.undo} testID="set-undo" style={s.snug} />}
           </View>
         )}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
         {changing
-          ? <Button label={`Keep set ${number} like this`} icon="check" onPress={live.keepChange} testID="set-keep" />
-          : <Button label="Log set" text={`Done, that’s set ${number}`} hint={`Logs ${setWords(value, unit)} of ${move.name}`} onPress={live.log} testID="set-done" />}
+          ? <Button label={`Keep set ${number} like this`} text={large ? `Keep set ${number}` : undefined} icon="check" onPress={live.keepChange} testID="set-keep" />
+          : <Button label="Log set" text={large ? `Set ${number} done` : `Done, that’s set ${number}`} hint={`Logs ${setWords(value, unit)} of ${move.name}`} onPress={live.log} testID="set-done" />}
       </View>
     </View>
   );

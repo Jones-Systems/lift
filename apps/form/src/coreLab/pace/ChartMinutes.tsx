@@ -45,12 +45,12 @@ export function ChartMinutes({ columns, needles, chosen, onChoose, span, stretch
   const [workouts, snacks] = [sum('minutes'), sum('snackMinutes')];
   const peak = Math.max(1, ...needles.flat().map(needle => needle.work + needle.snack));
   const words = (column: Column) => column.later ? 'Still ahead of you.' : column.minutes + column.snackMinutes === 0 ? 'No minutes here.'
-    : [column.minutes ? `${longMinutes(column.minutes)} of workouts` : '', column.snackMinutes ? `${longMinutes(column.snackMinutes)} of snacks` : ''].filter(Boolean).join(', ') + '.';
+    : [column.minutes ? `${longMinutes(column.minutes)} of workouts` : '', column.snackMinutes ? `${longMinutes(column.snackMinutes)} of short sessions` : ''].filter(Boolean).join(', ') + '.';
   const size = Math.min(p.type.small[0] * previewText, p.type.small[0] * 1.3);
-  const part = (label: string, minutes: number, color: string) => (
+  const part = (label: string, minutes: number, color: string, shown = label) => (
     <View style={s.part} accessible accessibilityLabel={`${label}, ${longMinutes(minutes)}`}>
       <View style={[s.key, { backgroundColor: color }]} />
-      <Txt role="detail">{longMinutes(minutes)} <Txt role="detail" color={p.theme.muted}>{label}</Txt></Txt>
+      <Txt role="detail">{longMinutes(minutes)} <Txt role="detail" color={p.theme.muted}>{shown}</Txt></Txt>
     </View>
   );
   let nth = 0;
@@ -80,7 +80,7 @@ export function ChartMinutes({ columns, needles, chosen, onChoose, span, stretch
           <Counter key={span} value={longMinutes(workouts + snacks)} size={t.total} label={`${longMinutes(workouts + snacks)} moving, ${stretch}`} testID="time-total" />
           <Txt role="strong" style={s.unit}>moving {stretch}</Txt>
         </View>
-        <View style={s.parts}>{part('workouts', workouts, timeInk.workouts)}{part('snacks', snacks, timeInk.snacks)}</View>
+        <View style={s.parts}>{part('workouts', workouts, timeInk.workouts)}{part('snacks', snacks, timeInk.snacks, 'short sessions')}</View>
         <Txt role="small" color={p.theme.muted}>{span === 'lifetime' ? 'Minutes. Each line is about a week.' : 'Minutes. Each line is a day.'}{note ? ` ${note}` : ''}</Txt>
       </View>
       <View ref={ref} collapsable={false} onLayout={event => setMeasured(event.nativeEvent.layout.width)}>

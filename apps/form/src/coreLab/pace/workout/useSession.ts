@@ -8,7 +8,7 @@ import type { Entry, Profile, Session } from '../../contract';
 import { isSavable } from '../../demoStore';
 import { usePressGuard } from '../../usePressGuard';
 import { usePace, type Stage } from '../app';
-import { draftFor, edit as planEdit, setWords, swapDuring, type PaceMove, type PacePlan } from '../model';
+import { draftFor, edit as planEdit, plural, setWords, swapDuring, weightWord, type PaceMove, type PacePlan } from '../model';
 
 export type Unit = Profile['unit'];
 type Value = Pick<Entry, 'reps' | 'kg'>;
@@ -17,8 +17,12 @@ export type Slot = { move: PaceMove; index: number; number: number; at: number }
 
 /** An exercise left out for today. `at` is the exercise it stood before. `part` means some of its sets were done, so it is still in the plan. */
 export type Skip = { id: string; name: string; at: number; part: boolean };
-/** What was changed since the last logged set, with everything needed to put it back. */
-type Change = { words: string; plan: PacePlan; skipped: readonly Skip[]; count: number; value?: Entry; /** Rest that was left, in seconds. */ rest: number };
+/** A change to the plan since the last logged set, with everything needed to put it back. */
+type Replan = { words: string; plan: PacePlan; skipped: readonly Skip[]; count: number; value?: Entry; /** Rest that was left, in seconds. */ rest: number };
+/** A changed number of a set that was already logged, and what it was before. */
+type Recount = { words: string; at: number; field: keyof Value; was: number };
+type Change = Replan | Recount;
+const recount = (one: Change | undefined): one is Recount => !!one && 'field' in one;
 /** The open workout also remembers what was skipped and changed, so leaving it and coming back keeps both. */
 type Held = Session & { skipped?: readonly Skip[]; changes?: readonly Change[] };
 
@@ -86,7 +90,7 @@ export function useSession(session: Session) {
     return pending && pending.count === entries.length && pending.value.moveId === next?.move.id ? pending.value : undefined;
   });
   /** A logged set opened again. It stays logged, and the rest timer keeps going, while it is changed. */
-  const [changing, setChanging] = useState<{ at: number; value: Value; from: 'work' | 'review' } | null>(null);
+  const [changing, setChanging] = useState<{ at: number; from: 'work' | 'review'; /** Changes made before it was opened. */ since: number } | null>(null);
   /** True from the moment the last planned set is logged, so the finish can celebrate it once. */
   const [flourish, setFlourish] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -128,13 +132,14 @@ export function useSession(session: Session) {
     restLeft.current = 0;
   });
 
-  const store = (updated: Entry[] = entries, on: PacePlan = plan) => {
+  const store = (updated: Entry[] = entries, made: readonly Change[] = changes) => {
     count.current = updated.length;
-    const { pending: _pending, changes: open, ...held } = session as Held;
-    // Logging a set settles whatever was changed before it.
-    const record: Held = open && updated.length <= entries.length ? { ...held, changes: open } : held;
-    const pending = updated === entries && on === plan && next && draft ? { count: updated.length, value: draft, unit } : undefined;
-    change({ ...record, plan: on, entries: updated, seconds: clock.read(), ...(pending ? { pending } : {}) });
+    const { pending: _pending, changes: _changes, ...held } = session as Held;
+    // Logging a set settles whatever was changed before it. A set that is taken back takes its own changes with it.
+    const open = updated.length > entries.length ? [] : made.filter(one => !recount(one) || one.at < updated.length);
+    const pending = updated.length === entries.length && next && draft ? { count: updated.length, value: draft, unit } : undefined;
+    const record: Held = { ...held, entries: updated, seconds: clock.read(), ...(open.length ? { changes: open } : {}), ...(pending ? { pending } : {}) };
+    change(record);
   };
   const hold = () => {
     clock.pause();
@@ -186,7 +191,7 @@ export function useSession(session: Session) {
     const entry = entries[at];
     // A second tap on “done” must not open the set it just logged.
     if (!entry || !takePress()) return;
-    setChanging({ at, value: { reps: entry.reps, kg: entry.kg }, from: screen === 'review' ? 'review' : 'work' });
+    setChanging({ at, from: screen === 'review' ? 'review' : 'work', since: changes.length });
     setFlourish(false);
     setScreen('work');
   };
@@ -194,15 +199,28 @@ export function useSession(session: Session) {
     if (changing?.from === 'review') setScreen('review');
     setChanging(null);
   };
+  /** The newest change, when it was made to the logged set that is open now. */
+  const mine = changing && changes.length > changing.since ? changes.at(-1) : undefined;
+  /** Every new number of a logged set is kept at once, so no way out of it can lose one. Presses on one number are one change. */
+  const changeSet = (value: Partial<Value>) => {
+    if (!changing) return;
+    const { at } = changing;
+    const old = entries[at];
+    const updated = entries.map((entry, i) => i === at ? { ...entry, ...value } : entry);
+    if (!sound(updated[at]) || !isSavable({ ...session, entries: updated })) return;
+    const field = value.reps === undefined ? 'kg' : 'reps';
+    const same = recount(mine) && mine.field === field;
+    const was = same ? mine.was : old[field];
+    const before = same ? changes.slice(0, -1) : changes;
+    const back = Math.abs(updated[at][field] - was) < 0.01;
+    store(updated, back ? before : [...before, { words: `Set ${slotsOf(plan)[at].number} changed`, at, field, was }]);
+  };
   const keepChange = () => {
-    if (!changing || !sound(changing.value)) return;
-    const updated = entries.map((entry, i) => i === changing.at ? { ...entry, ...changing.value } : entry);
     // The way back sits where this button appears, so a double tap there must not close the set again.
-    if (!isSavable({ ...session, entries: updated }) || !takePress()) return;
-    store(updated);
+    if (!changing || !takePress()) return;
     closeChange();
     haptic('success');
-    say('Set changed.');
+    say(mine ? 'Set changed.' : 'Set kept.');
   };
   /** Takes back the newest set. Its numbers stay in the editor. */
   const undo = () => {
@@ -242,7 +260,7 @@ export function useSession(session: Session) {
   /** Puts an edited plan under the open workout. Logged sets never change, and the change can be undone until the next one. */
   const replan = (edited: Session, words: string, out: readonly Skip[] = skipped) => {
     const on = { ...planOf(edited), minutes: plan.minutes };
-    const step: Change = { words, plan, skipped, count: entries.length, value: draft, rest: Math.ceil((rest.store.snapshot()?.remainingMs ?? 0) / 1000) };
+    const step: Replan = { words, plan, skipped, count: entries.length, value: draft, rest: Math.ceil((rest.store.snapshot()?.remainingMs ?? 0) / 1000) };
     setEdit(undefined);
     setChanging(null);
     count.current = entries.length;
@@ -256,11 +274,17 @@ export function useSession(session: Session) {
     resumeRest.current = false;
     setScreen('review');
   };
-  /** Puts the workout back as it was before the newest change: its sets, their numbers, and the rest that was left. */
+  /** Takes back the newest change: one number of a logged set, or the plan with its numbers and the rest that was left. */
   const undoChange = () => {
     const newest = changes.at(-1);
     if (!newest || exited.current || !takeUndo()) return;
     resetPress();
+    if (recount(newest)) {
+      store(entries.map((entry, i) => i === newest.at ? { ...entry, [newest.field]: newest.was } : entry), changes.slice(0, -1));
+      haptic('selection');
+      say(`Back to ${newest.field === 'reps' ? plural(newest.was, 'rep') : weightWord(newest.was, unit)}.`);
+      return;
+    }
     // A set taken back since then is open with its own numbers.
     const value = newest.count === entries.length ? newest.value : edit;
     setEdit(value);
@@ -336,13 +360,18 @@ export function useSession(session: Session) {
   const before = prior ? prior.entries.filter(entry => entry.moveId === shown!.move.id) : [];
   const lastTime = shown ? before[shown.number - 1] ?? before.at(-1) : undefined;
 
+  const newest = changes.at(-1);
+  const reset = recount(newest) ? newest : undefined;
   return {
-    plan, entries, skipped, changed: changes.at(-1)?.words, undoChange, next, last, draft, shown, value: changing?.value ?? draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,
+    plan, entries, skipped, changed: newest?.words, /** The logged set the newest change was made to. */ changedSet: reset?.at, undoChange,
+    /** What the number was before it was changed on the set that is open now. */
+    was: recount(mine) ? mine.field === 'reps' ? plural(mine.was, 'rep') : weightWord(mine.was, unit) : undefined,
+    next, last, draft, shown, value: changing ? entries[changing.at] : draft, unit, setUnit, rest, stage, screen, changing, flourish, saveFailed, canSave, elapsed: clock.read,
     running: screen === 'work' && !!next && changing?.from !== 'review',
     lastTime: lastTime && setWords(lastTime, unit),
     update: (value: Partial<Value>) => {
       // Changing a number is deliberate, so the next press counts at once.
-      if (changing) { resetPress(); setChanging({ ...changing, value: { ...changing.value, ...value } }); }
+      if (changing) { resetPress(); changeSet(value); }
       else if (draft) setEdit({ ...draft, ...value });
     },
     log, startNext, open, closeChange, keepChange, undo, finish: () => finish(), finishUnwell: () => finish('unwell'), review, resume, swap, lighter, fewer, skip, canSkip, canAdd, oneMore,

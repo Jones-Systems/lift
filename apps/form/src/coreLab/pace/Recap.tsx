@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { liftedKg } from '../demoStore';
 import { usePace } from './app';
@@ -8,18 +8,8 @@ import { p } from './pace.tokens';
 import { Figures, Rise } from './recapFinish';
 import { goodNews } from './recapNews';
 import { SetList } from './recapSets';
-import { r } from './recap.tokens';
+import { Settling } from './Settling';
 import { FigureCredit } from './TurnFigure';
-
-/** Lies over the page for its first moment, so the second tap of a double tap on "Save and finish" presses nothing here. */
-function Settling() {
-  const [over, setOver] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setOver(true), r.settle);
-    return () => clearTimeout(timer);
-  }, []);
-  return over ? null : <View collapsable={false} style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden />;
-}
 
 /** The end of a workout, and the same page at rest when it is opened again later. */
 export function Recap() {
@@ -58,6 +48,11 @@ export function Recap() {
   const reps = entries.reduce((sum, entry) => sum + entry.reps, 0);
   const lifted = wholeWeight(liftedKg(record), profile.unit);
   const kinds = new Set(entries.map(entry => entry.moveId)).size;
+  const last = plan.moves.find(move => move.id === entries.at(-1)?.moveId) ?? plan.moves[0];
+  // Too narrow for both buttons and their icons in one row.
+  const narrow = width < 340;
+  // One exercise leaves a tall phone half empty, so everything on the page grows into it.
+  const roomy = kinds === 1 && !large && tall >= 720;
   const numbers: [number, string][] = [
     [minutes, minutes === 1 ? 'minute' : 'minutes'], [reps, reps === 1 ? 'rep' : 'reps'],
     lifted ? [lifted, `${profile.unit} lifted`] : [kinds, kinds === 1 ? 'exercise' : 'exercises'],
@@ -68,7 +63,7 @@ export function Recap() {
   const leave = justFinished && <Button compact kind="plain" label="Done" onPress={() => go('today')} testID="recap-done" />;
   return (
     <>
-      {justFinished && <Rise quiet={!whole} />}
+      {justFinished && <Rise />}
       <Page testID="recap" style={s.content} foot={(
         <View style={s.pair}>
           <Button compact grow kind={justFinished ? 'primary' : 'soft'} label="See it in my history" onPress={() => go('history', record.id)} testID="recap-history" />
@@ -80,15 +75,15 @@ export function Recap() {
           {justFinished && <Txt role={large ? 'display' : 'hero'} header>{`Well done${name ? `, ${name}` : ''}`}</Txt>}
           <Txt color={p.theme.muted}>{justFinished ? done : day}</Txt>
         </View>
-        <Figures numbers={numbers} width={width} tall={tall} fresh={justFinished && whole} />
+        <Figures numbers={numbers} move={last} width={width} tall={tall} roomy={roomy} fresh={justFinished} />
         <View style={s.news}>
           <Txt role={whole ? 'title' : 'lead'} header={false}>{whole || !justFinished ? news : 'Every set counts, and these are yours to keep.'}</Txt>
           <View style={s.next}>
-            {resumeRecord && !whole && <Button compact kind="soft" icon="plus" label="Do a little more" onPress={resumeRecord} testID="recap-resume" style={s.snug} />}
-            <Button compact kind="soft" icon="users-round" label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" style={s.snug} />
+            {resumeRecord && !whole && <Button compact kind="soft" icon={narrow ? undefined : 'plus'} label="Do a little more" onPress={resumeRecord} testID="recap-resume" style={narrow ? s.plain : s.snug} />}
+            <Button compact kind="soft" icon={narrow ? undefined : 'users-round'} label="Tell the crew" onPress={() => share(record.id)} testID="recap-share" style={narrow ? s.plain : s.snug} />
           </View>
         </View>
-        <SetList moves={plan.moves} entries={entries} unit={profile.unit} fresh={justFinished && whole} />
+        <SetList moves={plan.moves} entries={entries} unit={profile.unit} roomy={roomy} fresh={justFinished} />
         {large && leave}
         <FigureCredit />
       </Page>
@@ -98,12 +93,13 @@ export function Recap() {
 }
 
 const s = StyleSheet.create({
-  content: { gap: p.space.ml, paddingTop: p.space.l, paddingBottom: p.space.s },
+  content: { flexGrow: 1, justifyContent: 'space-between', gap: p.space.ml, paddingTop: p.space.l, paddingBottom: p.space.s },
   quiet: { flexGrow: 1, justifyContent: 'center', gap: p.space.xl },
   words: { gap: p.space.xs },
   later: { paddingLeft: p.size.touch + p.space.m, marginTop: -p.space.ml },
   news: { alignItems: 'flex-start', gap: p.space.m },
   pair: { flexDirection: 'row', gap: p.space.s, alignItems: 'center' },
   next: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
-  snug: { paddingHorizontal: p.space.m },
+  plain: { paddingHorizontal: p.space.ml },
+  snug: { paddingHorizontal: p.space.sm },
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type ScrollView } from 'react-native';
 import { usePace } from './app';
 import { SetsDone } from './historySets';
@@ -7,7 +7,7 @@ import { bodyParts, dayName, dayStart, edit, longMinutes, minutesOf, plural, sho
 import { PaceScroll, Stride, useStill } from './motion';
 import { g } from './plan.tokens';
 import { Ahead, MoveList } from './planAhead';
-import { putBack } from './planChange';
+import { changeLine, changeWords, editBefore, forgetEdit, putBack, sameMoves } from './planChange';
 import { Changed, Facts, Group, MoveRow } from './planMove';
 import { movedPart, useDays, useMoved, Week, weekWords, type Day } from './planWeek';
 import { SwapSheet } from './Swap';
@@ -31,6 +31,10 @@ export function Plan() {
   /** Exercises swapped on this visit, each with the one it replaced. */
   const [swapped, setSwapped] = useState<Record<string, PaceMove>>({});
   const room = useRoom();
+  // Coming back from editing, the plan says what changed and can take it all back until something else changes it.
+  const [edited] = useState(() => { const before = editBefore(plan); return before && { before, after: plan }; });
+  useEffect(() => { if (edited) forgetEdit(edited.after); }, [edited]);
+  const changes = edited && sameMoves(plan, edited.after) ? changeWords(edited.before, plan, profile.unit) : [];
   // Once today is saved, the exercises that are finished carry a tick here too.
   const finished = (move: PaceMove) => !app.active && !!app.latest && app.latest.entries.filter(entry => entry.moveId === move.id).length >= move.sets;
   const day = days.find(one => one.at === chosen) ?? days[0];
@@ -67,7 +71,7 @@ export function Plan() {
             <Week days={days} chosen={chosen} choose={at => { choose(at); setOpen(''); }} />
           </View>
           {!plan.total ? <Resting /> : day.today ? away && !app.active ? <Stride key="away" from="below" far={10}><Free {...away} /></Stride> : <>
-            <Workout />
+            <Workout note={edited && changes.length > 0 && <Changed testID="plan-edited" text={changeLine(changes)} undo={() => app.setPlan(edited.before)} />} />
             <Group>
               {plan.moves.map((move, i) => (
                 <MoveRow key={i} move={move} unit={profile.unit} done={finished(move)} open={open === move.id && !swapping} toggle={() => toggle(move.id)}
@@ -88,7 +92,7 @@ export function Plan() {
 }
 
 /** What today holds, and the one big button that starts it. */
-function Workout() {
+function Workout({ note }: { note?: ReactNode }) {
   const app = usePace();
   const { plan, active, latest, moved, reschedule } = app;
   const done = !active && !!latest;
@@ -102,6 +106,7 @@ function Workout() {
         <Txt role="strong" color={p.theme.accent} live>{when}</Txt>
         <Txt role="display">{(active?.plan ?? plan).name}</Txt>
         <Facts role="detail" color={p.theme.ink} facts={factsOf((active?.plan as PacePlan | undefined) ?? plan)} />
+        {note}
       </View>
       {done && !app.resumeSaved
         ? <Button label="See how it went" trail="arrow-right" onPress={() => app.openRecap(latest.id)} />
@@ -141,6 +146,7 @@ function Other({ day }: { day: Day }) {
   const { profile: { unit }, reschedule, openRecap, go } = usePace();
   const date = `${dayName(day.at, 'long')}, ${shortDate(day.at)}`;
   const calm = !day.saved.length && !day.planned.length;
+  const short = day.snacks.length;
   return (
     <View style={s.day} testID="plan-day">
       {day.saved.map(item => <Saved key={item.id} item={item} date={date} open={() => openRecap(item.id)} history={() => go('history', item.id)} />)}
@@ -163,11 +169,12 @@ function Other({ day }: { day: Day }) {
       {calm && (
         <View>
           <Txt role="strong" color={p.theme.accent}>{date}</Txt>
-          <Txt role="display">{day.past ? 'No workout' : 'Rest day'}</Txt>
-          <Txt color={p.theme.muted}>{day.past ? 'Nothing was saved on this day. The week carries on from here.' : 'Nothing planned. Rest is part of getting stronger.'}</Txt>
+          <Txt role="display">{short > 1 ? `${short} short sessions` : short ? 'A short session' : day.past ? 'No workout' : 'Rest day'}</Txt>
+          {!short && <Txt color={p.theme.muted}>{day.past ? 'Nothing was saved on this day. The week carries on from here.' : 'Nothing planned. Rest is part of getting stronger.'}</Txt>}
+          {day.snacks.map(item => <Txt key={item.id}>{`${item.plan.name}, ${minutesOf(item.seconds)} min`}</Txt>)}
         </View>
       )}
-      {day.snacks.map(item => <Txt key={item.id} role="detail">{`${item.plan.name}, ${minutesOf(item.seconds)} min snack`}</Txt>)}
+      {!calm && day.snacks.map(item => <Txt key={item.id} role="detail">{`${item.plan.name}, a short session of ${minutesOf(item.seconds)} min`}</Txt>)}
       {calm && !day.past && reschedule && <Button kind="soft" compact icon="calendar-clock" label="Move today’s workout" onPress={reschedule} />}
     </View>
   );

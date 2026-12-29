@@ -4,7 +4,8 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay,
 import type { FigureMovement, FigureRendererProps, IllustrationRenderer } from '../../features/shared/illustration';
 import { AthleteGrip } from '../athlete/grip';
 import { moveFor, type MoveId } from '../athlete3d/moves';
-import { pictures, unloaded } from './people';
+import type { Person } from '../athlete3d/outfit';
+import { pictures, standing, unloaded } from './people';
 
 /** Pictures of the same person who demonstrates each movement in 3D. `far` is the heart of the movement. */
 export type Moment = 'start' | 'far';
@@ -15,6 +16,8 @@ const drawn = (shot: Shot, empty: boolean) => (empty && shot in unloaded ? unloa
 const weighted: readonly Shot[] = ['goblet', 'press', 'row', 'hinge', 'curl', 'overhead'];
 /** Framed like the turnable figure, so one can stand in for the other. */
 export const pictureOf = (shot: Shot, moment: Moment = 'far', empty = false): ImageSourcePropType => drawn(shot, empty)[moment];
+/** One of the three people standing easy. */
+export const standingOf = (person: Person, moment: Moment = 'start'): ImageSourcePropType => standing[person][moment];
 
 /** A small picture of one exercise, filling its square. */
 export function MoveThumb({ movement, goblet = false, empty = false, size }: { movement: FigureMovement; goblet?: boolean; empty?: boolean; size: number }) {

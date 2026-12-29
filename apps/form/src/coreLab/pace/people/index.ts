@@ -26,3 +26,10 @@ export const unloaded = {
   hinge: { start: require('./hinge-empty-start.webp'), far: require('./hinge-empty-far.webp'), small: require('./hinge-empty-small.webp') },
   overhead: { start: require('./overhead-empty-start.webp'), far: require('./overhead-empty-far.webp'), small: require('./overhead-empty-small.webp') },
 } as const;
+
+/** Each of the three standing easy, for moments without an exercise. */
+export const standing = {
+  a: { start: require('./stand-start.webp'), far: require('./stand-far.webp'), small: require('./stand-small.webp') },
+  b: { start: require('./stand-b-start.webp'), far: require('./stand-b-far.webp'), small: require('./stand-b-small.webp') },
+  c: { start: require('./stand-c-start.webp'), far: require('./stand-c-far.webp'), small: require('./stand-c-small.webp') },
+} as const;

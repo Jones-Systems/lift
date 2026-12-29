@@ -8,7 +8,7 @@ import { moveWords, plural, setWords, weightWord, type PaceMove, type Target } f
 import { run, Tap, useStill } from './motion';
 import { g } from './plan.tokens';
 import { Unroll } from './planUnroll';
-import { MoveThumb } from './Still';
+import { MoveThumb, shotFor } from './Still';
 import { TurnFigure } from './TurnFigure';
 
 type Unit = Profile['unit'];
@@ -60,21 +60,27 @@ function How({ move, unit }: { move: PaceMove; unit: Unit }) {
   const [inner, setInner] = useState(0);
   const [playing, setPlaying] = useState(!still);
   const [turns, setTurns] = useState(false);
-  const size = Math.round(Math.min(g.show.most, inner * (large ? 1 : g.show.share)));
   const scale = Math.max(1, useTextScale());
+  // Someone lying down needs a low stage. Every figure stands on the same floor, so only the empty space above goes.
+  const empty = (g.empty as Record<string, number>)[shotFor(move.movement, move.id === 'goblet' && move.kg > 0)] ?? 0;
+  const low = empty > 0.5;
+  const under = low || large;
+  const size = Math.round(low ? Math.min(g.show.lowMost, inner * g.show.low) : Math.min(g.show.most, inner * (large ? 1 : g.show.share)));
   return (
     <View style={s.how} onLayout={event => setInner(event.nativeEvent.layout.width)}>
-      <View style={[s.beside, large && s.stack]}>
+      <View style={[s.beside, under && s.stack]}>
         {inner > 0 && (
           <View>
-            <TurnFigure move={move} size={size} playing={playing} label={`${move.name}, shown by a moving figure`} onTurnable={setTurns} />
+            <View style={[s.stage, { height: Math.round(size * (1 - empty)) }]}>
+              <TurnFigure move={move} size={size} playing={playing} label={`${move.name}, shown by a moving figure`} onTurnable={setTurns} />
+            </View>
             <View style={s.figureFoot}>
               {!still && <Round icon={playing ? 'pause' : 'play'} label={playing ? 'Pause the figure' : 'Play the figure'} size={p.size.touch} fill={p.color.clear} ink={p.theme.muted} onPress={() => setPlaying(!playing)} />}
               {turns && <Txt role="small" color={p.theme.muted} style={s.fill}>Drag to turn</Txt>}
             </View>
           </View>
         )}
-        <View style={s.fill}><SetList sets={move.targets} unit={unit} across={large} /></View>
+        <View style={under ? s.under : s.fill}><SetList sets={move.targets} unit={unit} across={under} /></View>
       </View>
       <View style={s.cues}>
         {(move.cues ?? [move.cue]).slice(0, 3).map(cue => (
@@ -95,10 +101,10 @@ export function MoveRow({ move, unit, open, toggle, swap, rowRef, onTall, done, 
   const still = useStill();
   const top = useRef<number>(g.row.high);
   const away = useSharedValue(open ? 1 : 0);
-  useEffect(() => { away.value = still ? Number(open) : withTiming(Number(open), run(280)); }, [away, open, still]);
-  // The small picture makes way when the row opens and the moving figure takes over.
-  const picture = useAnimatedStyle(() => ({ opacity: 1 - away.value }));
-  const words = useAnimatedStyle(() => ({ transform: [{ translateX: -(g.row.thumb + p.space.s) * away.value }] }));
+  useEffect(() => { away.value = still ? Number(open) : withTiming(Number(open), run(320)); }, [away, open, still]);
+  // The small picture goes first, and only then does the name move into its place. Closing runs the other way round.
+  const picture = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, away.value / g.show.clear) }));
+  const words = useAnimatedStyle(() => ({ transform: [{ translateX: -(g.row.thumb + p.space.s) * Math.max(0, (away.value - g.show.clear) / (1 - g.show.clear)) }] }));
   const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${away.value * 180}deg` }] }));
   return (
     <View ref={rowRef} collapsable={false}>
@@ -134,9 +140,10 @@ export function MoveRow({ move, unit, open, toggle, swap, rowRef, onTall, done, 
 
 /** What just changed on this row, and Undo beside it. */
 export function Changed({ text, undo, testID, inset = 0 }: { text: string; undo(): void; testID?: string; inset?: number }) {
+  const large = useLarge();
   return (
-    <View style={[s.changed, { paddingLeft: inset }]} testID={testID}>
-      <Txt role="small" color={p.theme.ink} live>{text}</Txt>
+    <View style={[s.changed, large && s.wrap, { paddingLeft: inset }]} testID={testID}>
+      <Txt role="small" color={p.theme.ink} live style={s.told}>{text}</Txt>
       <Tap label={`Undo. ${text}`} onPress={undo} style={s.undo} testID="change-undo"><Icon name="undo-2" size={p.size.iconS} color={p.theme.accent} /><Txt role="strong" color={p.theme.accent}>Undo</Txt></Tap>
     </View>
   );
@@ -162,7 +169,9 @@ const s = StyleSheet.create({
   panel: { paddingBottom: p.space.m, gap: p.space.m },
   how: { gap: p.space.m },
   beside: { flexDirection: 'row', alignItems: 'center', gap: p.space.ml },
-  stack: { flexDirection: 'column', alignItems: 'stretch' },
+  stage: { overflow: 'hidden', justifyContent: 'flex-end' },
+  stack: { flexDirection: 'column', alignItems: 'stretch', gap: p.space.s },
+  under: { paddingHorizontal: p.space.xs },
   figureFoot: { flexDirection: 'row', alignItems: 'center', minHeight: p.space.xl },
   sets: { gap: p.space.m },
   across: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.l },
@@ -174,6 +183,8 @@ const s = StyleSheet.create({
     alignSelf: 'flex-start', marginHorizontal: p.space.xs, minHeight: p.size.touch, borderRadius: p.radius.xl, backgroundColor: p.color.chalk, paddingHorizontal: p.space.ml, paddingVertical: p.space.s,
     flexDirection: 'row', alignItems: 'center', gap: p.space.s,
   },
-  changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.s },
+  changed: { flexDirection: 'row', alignItems: 'center', columnGap: p.space.s },
+  wrap: { flexWrap: 'wrap' },
+  told: { flexShrink: 1 },
   undo: { minHeight: p.size.touch, flexDirection: 'row', alignItems: 'center', gap: p.space.xs, paddingHorizontal: p.space.xs },
 });

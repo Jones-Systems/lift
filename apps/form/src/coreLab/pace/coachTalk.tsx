@@ -1,11 +1,12 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { usePace } from './app';
-import { Button, laneFor, p, Txt, useLarge } from './kit';
+import { Button, Choice, laneFor, p, Txt, useLarge } from './kit';
 import { plural, type PacePlan } from './model';
 import { Stride, Tap } from './motion';
-import { changeRest, compare, pictureFor, type Offer, type Reply } from './coachWords';
+import { changeRest, leftOf } from './coachSession';
+import { compare, pictureFor, type Guard, type Offer, type Reply } from './coachWords';
 import { raised } from './setupMoves';
 import { Fact } from './setupParts';
 import { MoveThumb } from './Still';
@@ -41,15 +42,16 @@ export function Theirs({ children, live }: { children: ReactNode; live?: boolean
 }
 
 /** Everything that belongs to one answer: words, an exercise to watch, a change to try, a way onward. */
-export function Answer({ reply, used, playing, use, undo, go, onPlace }: {
-  onPlace?(y: number, high: number): void; reply: Reply; used?: Message['used']; playing: boolean; use(offer: Offer, when: When): void; undo(when: When): void; go(to: NonNullable<Reply['link']>['to']): void;
+export function Answer({ reply, used, guard, playing, use, undo, go, onPlace }: {
+  onPlace?(y: number, high: number): void; reply: Reply; used?: Message['used']; guard: Guard; playing: boolean; use(offer: Offer, when: When): void; undo(when: When): void; go(to: NonNullable<Reply['link']>['to']): void;
 }) {
-  const { offer, show, link } = reply;
+  const { offer, choices, show, link } = reply;
   return (
     <View style={s.answer} onLayout={event => onPlace?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)}>
       <Stride from="below" far={10}><Theirs live>{reply.lines.map(line => <Txt key={line}>{line}</Txt>)}</Theirs></Stride>
       {show && <Show move={show} playing={playing} />}
-      {offer && <Change offer={offer} used={used} use={when => use(offer, when)} undo={undo} />}
+      {offer && <Change offer={offer} used={used} guard={guard} use={when => use(offer, when)} undo={undo} />}
+      {choices && <Pick {...choices} used={used} guard={guard} use={use} undo={undo} />}
       {link && <Button kind="plain" compact icon={link.to === 'move' ? 'calendar-clock' : undefined} trail={link.to === 'move' ? undefined : 'arrow-right'} label={link.label} onPress={() => go(link.to)} style={s.link} />}
     </View>
   );
@@ -72,66 +74,100 @@ function Show({ move, playing }: { move: NonNullable<Reply['show']>; playing: bo
   );
 }
 
-/** Two numbers of the plan side by side: how it is, and how it would be. Left out when they stay the same. */
-function Totals({ before, after }: { before: PacePlan; after: PacePlan }) {
-  if (before.minutes === after.minutes && before.total === after.total) return null;
+/** Two numbers of the plan side by side: how it is, and how it would be. Left out when they stay the same. The rest of an open workout has only its sets. */
+function Totals({ before, after, sets }: { before: PacePlan; after: PacePlan; sets?: boolean }) {
+  if (before.total === after.total && (sets || before.minutes === after.minutes)) return null;
+  const time = (plan: PacePlan) => sets ? '' : `${plural(plan.minutes, 'minute')} and `;
   return (
-    <View style={s.totals} accessible accessibilityLabel={`From ${before.minutes} minutes and ${plural(before.total, 'set')} to ${after.minutes} minutes and ${plural(after.total, 'set')}`}>
-      <Txt color={p.theme.muted}>{`${before.minutes} min, ${plural(before.total, 'set')}`}</Txt>
+    <View style={s.totals} accessible accessibilityLabel={`From ${time(before)}${plural(before.total, 'set')} to ${time(after)}${plural(after.total, 'set')}`}>
+      <Txt color={p.theme.muted}>{`${sets ? '' : `${before.minutes} min, `}${plural(before.total, 'set')}`}</Txt>
       <Icon name="arrow-right" size={p.size.iconS} color={p.theme.muted} />
-      <View style={s.now}><Fact n={after.minutes} word="min" size={c.dot.size * 3} /><Fact n={after.total} word={after.total === 1 ? 'set' : 'sets'} size={c.dot.size * 3} /></View>
+      <View style={s.now}>
+        {!sets && <Fact n={after.minutes} word="min" size={c.dot.size * 3} />}
+        <Fact n={after.total} word={after.total === 1 ? 'set' : 'sets'} size={c.dot.size * 3} />
+      </View>
     </View>
   );
 }
 
-const sameMoves = (a: PacePlan, b: PacePlan) => JSON.stringify(a.moves) === JSON.stringify(b.moves);
+/** Several exercises to choose from, with what the chosen one would change under them. */
+function Pick({ label, offers, used, ...rest }: {
+  label: string; offers: Offer[]; used?: Message['used']; guard: Guard; use(offer: Offer, when: When): void; undo(when: When): void;
+}) {
+  const [at, setAt] = useState(0);
+  const offer = offers[at];
+  const done = [used?.now, used?.next].some(made => made && !made.undone);
+  return (
+    <Change {...rest} offer={offer} used={used} use={when => rest.use(offer, when)}>
+      {!done && <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.choices}>
+        <Txt role="strong">{label}</Txt>
+        <View style={s.picks}>{offers.map(({ name = '' }, i) => <Choice key={name} label={name} selected={i === at} onPress={() => setAt(i)} testID={`coach-choice-${i}`} />)}</View>
+      </View>}
+    </Change>
+  );
+}
 
 /** Shows exactly what would change, makes the change, and can take it back while nothing else has touched the plan. */
-function Change({ offer, used, use, undo }: { offer: Offer; used?: Message['used']; use(when: When): void; undo(when: When): void }) {
+function Change({ offer, used, guard, use, undo, children }: {
+  offer: Offer; used?: Message['used']; guard: Guard; use(when: When): void; undo(when: When): void; children?: ReactNode;
+}) {
   const { plan, active, profile } = usePace();
   const open = active?.plan as PacePlan | undefined;
-  const now = used?.now ?? (active && open && { before: open, after: changeRest(active, offer) });
-  const next = used?.next ?? { before: plan, after: offer.make(plan) };
-  const canNow = !!now && (!!used?.now || !sameMoves(now.before, now.after));
-  const canNext = !!used?.next || !sameMoves(next.before, next.after);
-  if (!canNow && !canNext) return <Txt role="detail" color={p.theme.muted}>Your workout is already like that.</Txt>;
+  // A choice that was undone gives way to a new one. The workout has an Undo of its own, so a change can also be taken back there.
+  const madeNow = used?.now && !used.now.undone && open !== used.now.before ? used.now : undefined;
+  const madeNext = used?.next && !used.next.undone ? used.next : undefined;
+  const at = madeNow?.at ?? active?.entries.length ?? 0;
+  const now = madeNow ?? (active && open && { before: open, after: changeRest(active, offer, guard) });
+  const next = madeNext ?? { before: plan, after: offer.make(plan, guard) };
+  const left = now && { before: leftOf(now.before, at), after: leftOf(now.after, at) };
+  const nowRows = left ? compare(left.before, left.after, profile.unit) : [];
+  const nextRows = compare(next.before, next.after, profile.unit);
+  const canNow = !!madeNow || nowRows.length > 0;
+  const canNext = !!madeNext || nextRows.length > 0;
+  const nothing = !canNow && !canNext;
   // The open workout comes first, unless only the next one was changed.
-  const onNow = canNow && !!now && !(used?.next && !used.next.undone && (!used.now || used.now.undone));
-  const { before, after } = onNow ? now : next;
-  const both = !!open || !!used?.now;
+  const onNow = canNow && !!left && !(madeNext && !madeNow);
+  const { before, after } = onNow ? left : next;
+  const both = !!open || !!madeNow;
+  const rows = onNow ? nowRows : nextRows;
+  const same = after.moves.some(move => !rows.some(row => row.id === move.id));
   return (
     <Stride from="below" index={1} far={14}>
       <View style={s.change}>
-        {both && <Txt role="strong">{onNow ? 'This workout' : 'Your next workout'}</Txt>}
-        <Totals before={before} after={after} />
-        <View style={s.rows}>
-          {compare(before, after, profile.unit).map((row, i) => (
+        {children}
+        {nothing && <Txt role="strong">{open ? 'Nothing would change, in this workout or the next.' : 'Nothing would change. Your workout is already like that.'}</Txt>}
+        {!nothing && both && !children && <Txt role="strong">{onNow ? 'The rest of this workout' : 'Your next workout'}</Txt>}
+        {!nothing && !!open && !canNow && <Txt role="detail" color={p.theme.muted}>Nothing left in this workout would change.</Txt>}
+        {!nothing && <Totals before={before} after={after} sets={onNow} />}
+        {!nothing && <View style={s.rows}>
+          {rows.map((row, i) => (
             <View key={row.id} style={s.row} accessible accessibilityLabel={`${row.name}, ${row.words}${row.was ? `, was ${row.was}` : ''}${row.fresh ? ', new' : ''}`}>
               <View style={[s.dot, { backgroundColor: row.out ? p.theme.line : laneFor(row.move).fill }]} />
               <Txt role="strong" color={row.out ? p.theme.muted : p.theme.ink} style={[s.fill, row.out && s.out]}>{row.name}</Txt>
               <Stride from="right" index={i} far={10}><View style={s.words}>
                 {row.was && <Txt role="detail" color={p.theme.muted}>{row.was}</Txt>}
                 {row.was && <Icon name="arrow-right" size={p.space.m} color={p.theme.muted} />}
-                <Txt role="detail" color={row.was || row.fresh ? p.theme.accent : p.theme.muted} style={(row.was || row.fresh) && s.strong}>{row.fresh ? `New, ${row.words}` : row.words}</Txt>
+                <Txt role="detail" color={row.out ? p.theme.muted : p.theme.accent} style={!row.out && s.strong}>{row.fresh ? `New, ${row.words}` : row.words}</Txt>
               </View></Stride>
             </View>
           ))}
-        </View>
-        {canNow && now && <Choose used={used?.now} label="Change the rest of this workout" done="The rest is changed." testID="coach-now"
-          canUse={open === now.before} canUndo={open === now.after && active?.entries.length === used?.now?.at} use={() => use('now')} undo={() => undo('now')} />}
-        {canNext && <Choose used={used?.next} label={both ? 'Use this for my next workout' : offer.button} done={both ? 'Saved for next time.' : offer.done} testID="coach"
-          second={canNow} canUse={plan === next.before} canUndo={plan === next.after} use={() => use('next')} undo={() => undo('next')} />}
+          {same && <Txt role="detail" color={p.theme.muted}>Everything else stays the same.</Txt>}
+        </View>}
+        {canNow && now && <Choose used={!!madeNow} undone={!!used?.now && !madeNow} label="Change the rest of this workout" done="The rest is changed." testID="coach-now"
+          canUndo={!!madeNow && open === madeNow.after && active?.entries.length === madeNow.at} use={() => use('now')} undo={() => undo('now')} />}
+        {canNext && <Choose used={!!madeNext} undone={!!used?.next?.undone} label={both ? 'Use this for my next workout' : offer.button} done={both ? 'Saved for next time.' : offer.done} testID="coach"
+          second={canNow} canUndo={plan === next.after} use={() => use('next')} undo={() => undo('next')} />}
       </View>
     </Stride>
   );
 }
 
 /** One way to use an offer: its button, and once it is used, what happened with Undo beside it. */
-function Choose({ used, label, done, second, canUse, canUndo, use, undo, testID }: {
-  used?: Used; label: string; done: string; second?: boolean; canUse: boolean; canUndo: boolean; use(): void; undo(): void; testID: string;
+function Choose({ used, undone, label, done, second, canUndo, use, undo, testID }: {
+  used: boolean; undone: boolean; label: string; done: string; second?: boolean; canUndo: boolean; use(): void; undo(): void; testID: string;
 }) {
   const large = useLarge();
-  if (used && !used.undone) return (
+  if (used) return (
     <View style={[s.done, large && s.stacked]}>
       <View style={s.tick}><Icon name="check" size={p.size.iconS} color={p.theme.onAction} /></View>
       <View style={!large && s.fill}><Txt role="strong" live>{done}</Txt></View>
@@ -139,8 +175,8 @@ function Choose({ used, label, done, second, canUse, canUndo, use, undo, testID 
     </View>
   );
   return <>
-    {used?.undone && <Txt role="detail" color={p.theme.muted} live>Back to how it was.</Txt>}
-    {canUse && <Button compact kind={second ? 'soft' : 'primary'} label={label} onPress={use} testID={`${testID}-apply`} style={s.use} />}
+    {undone && <Txt role="detail" color={p.theme.muted} live>Back to how it was.</Txt>}
+    <Button compact kind={second ? 'soft' : 'primary'} label={label} onPress={use} testID={`${testID}-apply`} style={s.use} />
   </>;
 }
 
@@ -177,6 +213,8 @@ const s = StyleSheet.create({
   change: { gap: p.space.m, padding: p.space.ml, backgroundColor: p.theme.card, borderRadius: p.radius.l },
   totals: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.s },
   now: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.s },
+  choices: { gap: p.space.s },
+  picks: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },
   rows: { gap: p.space.s },
   row: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.space.xl },
   words: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },

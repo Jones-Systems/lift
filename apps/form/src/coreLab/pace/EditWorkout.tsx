@@ -7,7 +7,7 @@ import { EditRow, Mover } from './editMove';
 import { Button, p, Round, Sheet, Txt, useLarge } from './kit';
 import { edit, plural, type PaceMove, type PacePlan, type Target } from './model';
 import { Counter, PaceScroll, useStill } from './motion';
-import { dropSet, putBack, restore, setTargets } from './planChange';
+import { dropSet, keepEdit, putBack, restore, setTargets } from './planChange';
 import { Changed } from './planMove';
 import { SwapSheet } from './Swap';
 import { FigureCredit } from './TurnFigure';
@@ -85,7 +85,7 @@ export function EditWorkout() {
     setDraft(restore(draft, item.move, Math.min(item.at, draft.moves.length)));
     setChanges(old => ({ ...old, gone: old.gone.filter(other => other !== item) }));
   };
-  const save = () => { if (dirty) { app.setPlan(draft); haptic('success'); } app.back(); };
+  const save = () => { if (dirty) { keepEdit(app.plan, draft); app.setPlan(draft); haptic('success'); } app.back(); };
   const leave = () => { if (dirty) setLeaving(true); else app.back(); };
   const undoSwap = (id: string) => {
     const old = changes.swapped[id];

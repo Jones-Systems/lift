@@ -56,7 +56,7 @@ void main(){ float wide=0., near=0., n=0.; for(int i=0;i<44;i++){ float r=sqrt((
 const TONES = `
 vec3 tone(mat3 m, float l){ l=clamp(l,0.,1.); return l<.55?mix(m[2],m[1],smoothstep(0.,1.,l/.55)):mix(m[1],m[0],smoothstep(0.,1.,(l-.55)/.45)); }`;
 const FS_BODY = `#version 300 es
-precision highp float; in vec3 vNor, vPos, vRest, vExtra; uniform vec3 uEye, uL, uShoulder, uElbow, uWrist, uSole, uIris, uRim; uniform mat3 uSkin, uTop, uTights, uHair, uTrim, uShoe; uniform float uGrey; uniform vec2 uLook; out vec4 col;
+precision highp float; in vec3 vNor, vPos, vRest, vExtra; uniform vec3 uEye, uL, uShoulder, uElbow, uWrist, uSole, uIris, uRim; uniform mat3 uSkin, uTop, uTights, uHair, uTrim, uShoe; uniform float uGrey, uAge; uniform vec2 uLook; out vec4 col;
 ${hairGLSL}${TONES}
 float px; float into(float d){ float w=px*.8+.0003; return 1.-smoothstep(-w,w,d); }
 float soft(float d, float w){ return 1.-smoothstep(-w,w,d); }
@@ -77,7 +77,7 @@ void main(){
     // The hem of the tee throws a little shade on the trousers.
     float hem=smoothstep(.03,0.,CUTWAIST-p.y)*below; m=over(m,mat3(uTights[2],uTights[2],uTights[2]),hem*.7);
   } else if(!trunk){ float on=into((upper-CUTSLEEVE)*.28); m=over(m,uTop,on); cloth=on; m=over(m,mat3(uSkin[1],mix(uSkin[1],uSkin[2],.6),uSkin[2]),(1.-on)*smoothstep(CUTSLEEVE+.08,CUTSLEEVE,upper)); }
-  float edge=hairAt(p), hair=head*soft(edge+.003*grain(p*2.),.0055), stubble=0.;
+  float edge=hairAt(p), calm=0., hair=head*soft(edge+.0035*grain(p*5.),.0085), stubble=0.;
   vec3 lipTone=mix(uSkin[1],vec3(.62,.27,.24),.32);
   if(head>.5&&p.z>.05){
     // The sculpt already has a brow, a nose and a mouth. Colour only says where the eyes, brows and lips are.
@@ -88,19 +88,33 @@ void main(){
     float iris=length(e-vec2(.0005+s*uLook.x,.0006+uLook.y))-.0046; m=over(m,flatly(uIris),soft(iris,.0007)*soft(lid*.01,.001)); m=over(m,flatly(vec3(.05)),soft(iris+.0026,.0006)*soft(lid*.01,.001));
     m=over(m,flatly(uIris*.55),soft(abs(lid*.0085)-.0011,.0008)*smoothstep(-.001,.003,e.y)*.9);
     float brow=max(abs(e.y-.0195+9.*(e.x-.002)*(e.x-.002))-.0026,abs(e.x-.002)-.0175); m=over(m,uHair,soft(brow,.0022)*.72);
-    float lips=length(vec2(p.x/.0235,(p.y-1.4993-2.5*p.x*p.x)/(p.y>1.4993+2.5*p.x*p.x?.0066:.0086)))-1.; m=over(m,mat3(lipTone*1.08,lipTone,lipTone*.68),soft(lips*.01,.0022)*.8);
-    m=over(m,flatly(lipTone*.45),soft(max(abs(p.y-1.4997-4.5*p.x*p.x)-.0006,abs(p.x)-.0215),.0008)*.75);
+    // The sculpted lips meet at this height.
+    float meet=p.y-1.5083-1.2*p.x*p.x;
+    float lips=length(vec2(p.x/.0268,meet/(meet>0.?.0064:.0086)))-1.; m=over(m,mat3(lipTone*1.08,lipTone,lipTone*.68),soft(lips*.01,.0024)*.75); calm=soft(length(vec2(p.x/.036,meet/.014))-1.,.3);
+    m=over(m,flatly(lipTone*.45),soft(max(abs(meet)-.0004,abs(p.x)-.0255),.0009)*.6);
   }
   // Grey comes in first at the sides.
   mat3 grey=mat3(vec3(.86,.85,.83),vec3(.66,.65,.63),vec3(.36,.35,.35)); float side=smoothstep(.05,.085,q.x)*smoothstep(1.66,1.58,p.y);
   m=over(m,over(uHair,grey,clamp(uGrey+side*uGrey*1.5,0.,1.)),hair);
-  float strand=hair*(.5+.5*sin(p.x*900.+p.z*520.+14.*grain(p*1.6)));
+  // Short hair: a fine, uneven grain instead of drawn strands.
+  vec3 g=p*vec3(1500.,620.,1100.); float strand=hair*(.5+.25*(sin(g.x+2.*sin(g.y))+sin(g.z+2.*sin(g.y*1.3)+g.x*.4)))*smoothstep(.0022,.0008,px);
   // Cloth folds: slow ripples that gather where the body bends.
   if(cloth>.0){ float f=.5+.5*smoothstep(.12,0.,min(abs(p.y-1.02),min(abs(p.y-.5),abs(p.y-.17)))); N=normalize(N+cloth*f*.1*vec3(sin(p.y*74.+p.x*38.+2.*sin(p.z*30.)),sin(p.y*52.+p.z*40.),sin(p.y*63.-p.x*33.))); }
+  // Years show as soft lines: across the brow, beside the eyes, under them, and from the nose to the mouth.
+  float years=0.;
+  if(head>.5&&p.z>.03&&uAge>0.){
+    float wave=.0012*sin(q.x*130.);
+    for(int i=0;i<3;i++){ float y=1.6145+.0105*float(i); years+=.5*exp(-pow((p.y-y-wave)/.0011,2.))*smoothstep(.042-.005*float(i),.02,q.x); }
+    years+=.55*exp(-pow((q.x-.0205-.45*(1.5265-p.y)-7.*pow(1.5265-p.y,2.))/.0022,2.))*smoothstep(1.499,1.509,p.y)*smoothstep(1.5285,1.519,p.y);
+    vec2 u=vec2(q.x,p.y)-EYE; years+=.6*exp(-pow((u.y+.0125-14.*u.x*u.x)/.0014,2.))*smoothstep(.018,.008,abs(u.x));
+    for(int i=0;i<3;i++){ float a=float(i-1); years+=.5*exp(-pow((u.y-.001-a*(.0035+.42*(u.x-.018)))/.0009,2.))*smoothstep(.018,.021,u.x)*smoothstep(.032,.024,u.x); }
+  }
+  // Around the mouth the light falls evenly, so small creases in the sculpt stay quiet.
+  if(calm>0.) N=normalize(mix(N,normalize(mix(N,V,.5)),calm*.6));
   float ao=smoothstep(.02,.75,vExtra.x), key=dot(N,uL)*.5+.5, fill=.5+.5*N.y, face=pow(1.-max(dot(N,V),0.),3.);
-  float l=.08+.78*key*key+.2*fill; l*=mix(mix(.56,.8,cloth),1.,ao); l-=strand*.1;
+  float l=.08+.78*key*key+.2*fill; l*=mix(mix(.56,.8,cloth),1.,ao); l-=strand*.13+years*uAge*.16;
   vec3 c=tone(m,l);
-  vec3 H=normalize(uL+V); float shine=pow(max(dot(N,H),0.),22.); c+=shine*mix(.075,.0,max(cloth,hair))*uSkin[0]; c+=uRim*face*(.35+.65*fill)*mix(.5,1.,cloth)*smoothstep(.1,.7,ao);
+  vec3 H=normalize(uL+V); float shine=pow(max(dot(N,H),0.),22.); c+=shine*mix(.075,.0,max(cloth,max(hair,calm)))*uSkin[0]; c+=uRim*face*(.35+.65*fill)*mix(.5,1.,cloth)*smoothstep(.1,.7,ao);
   col=vec4(c,1.);
 }`.replaceAll('CUTWAIST', cut.waist.toFixed(4)).replaceAll('CUTANKLE', cut.ankle.toFixed(4)).replaceAll('CUTSHOE', cut.shoe.toFixed(4)).replaceAll('CUTSLEEVE', cut.sleeve.toFixed(4)).replaceAll('EYE', `vec2(${EYE.map(x => x.toFixed(4))})`).replaceAll('uvec2', 'uEye');
 const VS_PROP = `#version 300 es
@@ -221,7 +235,7 @@ export class AthleteRenderer {
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
     const surf = this.program('body', VS_BODY, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L);
     for (const [n, tones] of [['uSkin', outfit.skin], ['uTop', outfit.top], ['uTights', outfit.trousers], ['uHair', outfit.hair], ['uTrim', outfit.trim], ['uShoe', outfit.shoe]] as const) gl.uniformMatrix3fv(surf.u(n), false, tones.flatMap(rgb));
-    gl.uniform3fv(surf.u('uSole'), rgb(outfit.sole)); gl.uniform3fv(surf.u('uIris'), rgb(outfit.iris)); gl.uniform3fv(surf.u('uRim'), rgb(outfit.rim)); gl.uniform1f(surf.u('uGrey'), outfit.grey); gl.uniform2fv(surf.u('uLook'), this.look(eye));
+    gl.uniform3fv(surf.u('uSole'), rgb(outfit.sole)); gl.uniform3fv(surf.u('uIris'), rgb(outfit.iris)); gl.uniform3fv(surf.u('uRim'), rgb(outfit.rim)); gl.uniform1f(surf.u('uGrey'), outfit.grey); gl.uniform1f(surf.u('uAge'), outfit.age); gl.uniform2fv(surf.u('uLook'), this.look(eye));
     gl.uniform3fv(surf.u('uShoulder'), this.joint('humL'));
     this.draw(surf, form, vp);
     const prop = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(prop.p); gl.uniformMatrix4fv(prop.u('uVP'), false, vp); gl.uniform3fv(prop.u('uL'), L);
@@ -254,9 +268,13 @@ export class AthleteRenderer {
       add(this.rod, along(at, d, [off, 0.0145, 0.0145]), steel);
       for (const s of [-1, 1]) { const on = (n: number) => at.map((v, k) => v + d[k] * s * n); add(this.rod, along(on(off), d, [0.032, r, r]), iron); add(this.rod, along(on(off + 0.034), d, [0.004, r * 0.86, r * 0.86]), iron); }
     }
+    // The back of a sturdy chair, its seat facing away.
     if (prop?.kind === 'rail') {
-      add(this.rod, along([0, prop.y, prop.z], [1, 0, 0], [0.36, 0.015, 0.015]), steel);
-      for (const s of [-1, 1]) { add(this.rod, along([s * 0.34, prop.y / 2, prop.z], [0, 1, 0], [prop.y / 2, 0.013, 0.013]), steel); add(this.box, along([s * 0.34, 0.012, prop.z], [1, 0, 0], [0.03, 0.012, 0.13]), iron); }
+      const wood = o.wood, seat = prop.z + 0.24;
+      add(this.box, along([0, prop.y - 0.03, prop.z], [1, 0, 0], [0.25, 0.035, 0.013]), wood);
+      add(this.box, along([0, prop.y - 0.25, prop.z], [1, 0, 0], [0.22, 0.025, 0.01]), wood);
+      add(this.box, along([0, 0.46, seat], [1, 0, 0], [0.24, 0.017, 0.23]), wood);
+      for (const s of [-1, 1]) { add(this.box, along([s * 0.225, prop.y / 2, prop.z], [0, 1, 0], [prop.y / 2, 0.016, 0.016]), wood); add(this.box, along([s * 0.215, 0.225, seat + 0.2], [0, 1, 0], [0.225, 0.016, 0.016]), wood); }
     }
     // A wall would hide the athlete from the front, so it clears as the camera comes round behind it.
     if (prop?.kind === 'wall') { const ahead = eye[2] / (Math.hypot(eye[0], eye[2]) || 1), t = Math.min(1, Math.max(0, (0.62 - ahead) / 0.3)); add(this.box, along([0, 0.93, prop.z + 0.036], [1, 0, 0], [0.62, 0.93, 0.03]), o.wall, t * t * (3 - 2 * t) * 0.999 + 0.001); }

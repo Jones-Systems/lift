@@ -100,21 +100,48 @@ export function planFor(profile: Profile): PacePlan {
   const base = makePlan(profile);
   const moves = base.moves.map(move => buildMove(library[move.id] ? move.id : 'squat', move.sets, move.reps, profile.unit));
   // The length the person asked for sets the pace, and every edit is timed the same way.
-  return finish({ ...base, moves, rate: moves.length ? base.minutes / workSeconds(moves) : undefined }, moves);
+  return easyOn(finish({ ...base, moves, rate: moves.length ? base.minutes / workSeconds(moves) : undefined }, moves), profile);
 }
 
-/** Other exercises for the same part of the body, then anything else that is not already in the plan. */
-export function swapsFor(plan: PacePlan, id: string, profile: Profile): Drill & { id: string } extends infer D ? D[] : never {
-  const here = plan.moves.find(move => move.id === id);
+/** An area someone can ask to go easy on. */
+export type Sore = Exclude<Profile['avoid'], 'none' | 'pause'>;
+/** The exercises that load each area. Plans, upcoming workouts, swaps and the coach all go by this one list. */
+const loads: Record<Sore, readonly string[]> = {
+  knees: ['squat', 'goblet', 'split'],
+  back: ['hinge', 'goblet', 'row', 'floor', 'bridge'],
+  shoulders: ['press', 'row', 'floor', 'push', 'core', 'curl', 'overhead', 'plank'],
+};
+/** What comes closest when nothing else is left for the same part of the body. */
+const closest: Record<Area, readonly string[]> = {
+  legs: ['hinge', 'bridge', 'core'], push: ['curl', 'plank', 'core'], pull: ['bridge', 'core', 'push'], middle: ['calf', 'hinge', 'squat'],
+};
+
+/** Whether an exercise leaves alone everything the person works around, and anything they said is sore. */
+export const suits = (id: string, { avoid }: Pick<Profile, 'avoid'>, sore: readonly Sore[] = []) =>
+  [avoid, ...sore].every(area => area === 'none' || area === 'pause' || !loads[area].includes(id));
+
+/** Other exercises for the same part of the body, then the closest ones, then anything else that is not already in the plan. */
+export function swapsFor(plan: PacePlan, id: string, profile: Profile, sore: readonly Sore[] = []): (Drill & { id: string })[] {
+  const area = plan.moves.find(move => move.id === id)?.area;
   const used = new Set(plan.moves.map(move => move.id));
-  const avoided: Record<Profile['avoid'], readonly string[]> = {
-    knees: ['squat', 'goblet', 'split'], back: ['hinge', 'goblet', 'row', 'floor', 'bridge'],
-    shoulders: ['press', 'row', 'floor', 'push', 'core', 'curl', 'overhead', 'plank'], none: [], pause: [],
+  const rank = (key: string) => {
+    if (!area || library[key].area === area) return 0;
+    const near = closest[area].indexOf(key);
+    return near < 0 ? closest[area].length + 1 : near + 1;
   };
   return Object.entries(library)
-    .filter(([key, drill]) => !used.has(key) && !avoided[profile.avoid].includes(key) && !(drill.lb && profile.equipment === 'bodyweight'))
-    .sort((a, b) => Number(b[1].area === here?.area) - Number(a[1].area === here?.area))
-    .map(([key, drill]) => ({ ...drill, id: key })) as never;
+    .filter(([key, drill]) => !used.has(key) && suits(key, profile, sore) && !(drill.lb && profile.equipment === 'bodyweight'))
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([key, drill]) => ({ ...drill, id: key }));
+}
+
+/** The same workout with every exercise that loads a tender area traded for the nearest one that does not. One with nothing to take its place is left out. */
+export function easyOn(plan: PacePlan, profile: Profile, sore: readonly Sore[] = [], taken: readonly string[] = []): PacePlan {
+  return plan.moves.reduce((next, { id }) => {
+    if (suits(id, profile, sore)) return next;
+    const other = swapsFor(next, id, profile, sore).find(drill => !taken.includes(drill.id));
+    return other ? edit.swap(next, id, other.id, profile.unit) : edit.remove(next, id);
+  }, plan);
 }
 
 export const edit = {
@@ -188,15 +215,17 @@ const others: [string, [string, number][]][] = [
 export function upcoming(profile: Profile, now: number, count = 4): Upcoming[] {
   if (profile.avoid === 'pause' || !profile.days.length) return [];
   const base = planFor(profile);
+  // A focus is left out when most of it loads an area the person works around.
+  const focus = others.filter(([, moves]) => moves.filter(([id]) => suits(id, profile)).length * 2 > moves.length);
   const found: Upcoming[] = [];
   for (let ahead = 1; found.length < count && ahead < 40; ahead++) {
     const at = dayStart(now, ahead);
     if (!profile.days.includes((new Date(at).getDay() + 6) % 7)) continue;
-    const pick = others[found.length % (others.length + 1)];
+    const pick = focus[found.length % (focus.length + 1)];
     if (!pick) { found.push({ at, plan: base }); continue; }
     const moves = pick[1].filter(([id]) => !(library[id].lb && profile.equipment === 'bodyweight'))
       .map(([id, sets]) => buildMove(id, sets, 8, profile.unit));
-    found.push({ at, plan: finish({ ...base, name: pick[0], reason: 'A change of focus between full-body days.' }, moves) });
+    found.push({ at, plan: easyOn(finish({ ...base, name: pick[0], reason: 'A change of focus between full-body days.' }, moves), profile) });
   }
   return found;
 }

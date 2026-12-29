@@ -68,7 +68,7 @@ export function useDays(): Day[] {
 
 /** What one day holds, in a few words. */
 export const dayWord = (day: Day) => day.saved.length ? 'Workout done' : day.planned.length ? day.planned[0].moved ? 'Your moved workout' : 'Workout planned'
-  : day.snacks.length ? plural(day.snacks.length, 'snack') : day.past ? 'No workout' : 'Rest day';
+  : day.snacks.length ? plural(day.snacks.length, 'short session') : day.past ? 'No workout' : 'Rest day';
 
 /** This week, one day to a column. Finished days are ticked and planned days carry a ring. Tapping a day shows it below. */
 export function Week({ days, chosen, choose }: { days: readonly Day[]; chosen: number; choose(at: number): void }) {
