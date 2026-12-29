@@ -26,7 +26,7 @@ function picture(body, {wide = 0, tall = 0, rise = 0} = {}, {eager = false} = {}
   const pale = item.id.startsWith('dancer') ? .7 : 1;
   const lights = joints ? JOINTS.map(name => {
     const ember = faded && item.hurt.at.includes(name), level = (levels ? levels(name) : 1) * (faded && !ember ? .34 : 1), [x, y] = spot(name);
-    return x === undefined || !WEIGHT[name] || onFace(x, y) ? '' : `<i style="left:${n(x * 100, 1)}%;top:${n(y * 100, 1)}%;opacity:${ember ? 1 : n((.3 + .7 * level) * pale, 2)}"${ember ? ' class="is-ember"' : level < .2 ? ' class="is-dim"' : WEIGHT[name] < .5 ? ' class="is-small"' : ''}></i>`;
+    return x === undefined || !WEIGHT[name] || item.mute?.includes(name) || onFace(x, y) ? '' : `<i style="left:${n(x * 100, 1)}%;top:${n(y * 100, 1)}%;opacity:${ember ? 1 : n((.3 + .7 * level) * pale, 2)}"${ember ? ' class="is-ember"' : level < .2 ? ' class="is-dim"' : WEIGHT[name] < .5 ? ' class="is-small"' : ''}></i>`;
   }).join('') : '';
   const lazy = eager ? 'fetchpriority="high"' : 'loading="lazy"';
   const image = frames
@@ -82,7 +82,7 @@ function section(scene, figures) {
   const source = line => `<a href="${esc(line.href)}" rel="noopener">${esc(line.source)}</a>`;
   const still = compose(scene, figures), widest = scene.facts ? Math.max(1, ...scene.items.filter(item => figures[item.id]).map(item => reach(item, figures).across)) : 0;
   const portrait = i => { const item = scene.items[i]; if (!figures[item.id]) return ''; const body = reach(item, figures), middle = (body.left - body.right) / 2; return `<span class="itb-portrait" aria-hidden="true">${picture(body, {wide: middle, tall: middle})}</span>`; };
-  const facts = scene.facts?.map((fact, i) => `<li class="itb-fact" style="--y:${fact.y}">${portrait(i)}<strong>${fact.age}</strong>${fact.text ? `<p>${esc(fact.text)}</p>${source(fact)}` : ''}</li>`).join('');
+  const facts = scene.facts?.map((fact, i) => `<li class="itb-fact" style="--y:${fact.y}">${portrait(i)}<strong>${fact.age}</strong><p>${esc(fact.text)}</p>${fact.href ? source(fact) : ''}</li>`).join('');
   const named = line => `<span>${esc(line.text)} ${source(line)}</span>`;
   const record = scene.record && `<div class="itb-record"><h3>${scene.record.title}</h3><p class="itb-record-source">${source(scene.record)}</p><p class="itb-record-also">${scene.record.also.map(named).join(' ')}</p><p class="itb-record-note">${esc(scene.record.note)}</p></div>`;
   return `<section class="itb-scene${deep ? ' is-deep' : ''}${still.group ? ' is-group' : ''}" id="scene-${scene.id}" style="${style}" aria-labelledby="scene-title-${scene.id}">
@@ -110,7 +110,7 @@ ${scenes.map(scene => section(scene, figures)).join('\n')}
 </div></div>
 <section class="itb-form" id="form" aria-labelledby="form-title" tabindex="-1">
 <div class="itb-form-words"><h2 id="form-title">What form <em>does</em></h2>
-<ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and keeps undo close by.</li></ul>
+<ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and you can always undo it.</li></ul>
 <p><a class="itb-button" href="../daily/#demo">See a sample session</a></p>
 <p class="itb-note">form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not form results.</p></div>
 ${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, bending at the hips to lift two small weights.">${picture(portraitBody, {tall: (portraitBody.left - portraitBody.right) / 2})}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
