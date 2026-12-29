@@ -106,7 +106,7 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
   const amount = amountWords(peek ? `${block.sets.length} sets of ${set.reps}` : `${set.reps} reps`, set.kg);
   const above = peek === 'earlier' ? 'You’ve finished this' : peek === 'later' ? 'Coming up' : `Set ${setIndex + 1} of ${block.sets.length}`;
   const then = next.sameMove ? `Then set ${next.number}` : `Then ${MOVES[next.move].plural}`;
-  const high = large ? k.heightLarge : short ? k.heightShort : k.height;
+  const high = large ? k.heightLarge : short ? k.heightShort : tall >= w.tallFrom ? k.heightTall : k.height;
   const share = short || compact ? k.wordsShort : k.words;
   const words = rest ? <RestWords rest={rest} heldAt={heldAt} then={then} doneNumber={doneNumber} onUndo={onUndo} /> : (
     <View style={s.lines}>

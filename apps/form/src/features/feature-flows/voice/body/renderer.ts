@@ -215,7 +215,7 @@ export class FormRenderer {
     for (let s = 0; s < track.samples; s += 6) for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
     // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
     b.y1 += 0.175; b.z0 -= 0.13; b.z1 += 0.14; b.r += 0.12;
-    if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.18); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.18); } b.y1 = Math.max(b.y1, top + 0.18); b.r = Math.max(b.r, 0.56); }
+    if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.18); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.18); } b.y1 = Math.max(b.y1, top + 0.18); b.r = Math.max(b.r, 0.62); }
     this.bounds = b;
   }
   /** Brings the framing in line with a frame. `render` does this too; call it first when cameras depend on `fit`. */
@@ -299,7 +299,7 @@ export class FormRenderer {
   }
   /** Draws the shadow map for one lamp, fitted round everything that can cast a shadow, the whole bar included. */
   private shadow(track: Track, row: Float32Array, body: WebGLVertexArrayObject, L: number[]): M4 {
-    const gl = this.gl, b = this.bounds, wide = Math.max(b.r, track.hasBar ? 0.95 : 0, track.hasFixedBar ? 0.78 : 0), c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], view = lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c);
+    const gl = this.gl, b = this.bounds, wide = Math.max(b.r, track.hasBar ? 0.8 : 0, track.hasFixedBar ? 0.78 : 0), c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], view = lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c);
     let X = 0, Y = 0; for (const x of [-wide, wide]) for (const y of [b.y0, b.y1]) for (const z of [b.z0, b.z1]) { X = Math.max(X, Math.abs(view[0] * x + view[4] * y + view[8] * z + view[12])); Y = Math.max(Y, Math.abs(view[1] * x + view[5] * y + view[9] * z + view[13])); }
     const svp = mulM(ortho(X * 1.03, Y * 1.03, 0.5, 8.5), view);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
@@ -329,15 +329,15 @@ export class FormRenderer {
       const [, y, z] = [0, row[x + 1], row[x + 2]];
       // The bar curves from the hands out; sleeves and plates tilt with it.
       const bend = row[x + 23], drop = (at: number) => { const k = Math.max(0, Math.abs(at) - 0.18) / 0.52; return bend * k * k * (1.5 - 0.5 * Math.min(k, 1)); };
-      const cuts = [-0.6, -0.46, -0.32, -0.18, 0.18, 0.32, 0.46, 0.6];
+      const cuts = [-0.55, -0.42, -0.3, -0.18, 0.18, 0.3, 0.42, 0.55];
       for (let i = 0; i + 1 < cuts.length; i += 1) { const [a, b] = [cuts[i], cuts[i + 1]], ya = y - drop(a), yb = y - drop(b), l = Math.hypot(b - a, yb - ya); put(this.cyl, placeAlong([(a + b) / 2, (ya + yb) / 2, z], [(b - a) / l, (yb - ya) / l, 0], [l / 2 + 0.001, 0.014, 0.014]), 'steel'); }
       // From the side a plate would hide the lift, so it thins to a rim exactly as the camera comes round.
       const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = depth ? 1 : 1 - 0.68 * smooth(0.88, 0.985, side), hub = depth ? 1 : 1 - smooth(0.86, 0.96, side);
       for (const s of [-1, 1]) {
-        const tilt = (drop(0.6) - drop(0.54)) / 0.06, N = norm3([s, -tilt, 0]), on = (at: number) => [s * at, y - drop(0.6) - tilt * (at - 0.6), z];
+        const tilt = (drop(0.55) - drop(0.49)) / 0.06, N = norm3([s, -tilt, 0]), on = (at: number) => [s * at, y - drop(0.55) - tilt * (at - 0.55), z];
         late.push(() => {
-          put(this.cyl, placeAlong(on(0.594), N, [0.01, 0.034, 0.034]), 'steel', a); put(this.cyl, placeAlong(on(0.63), N, [0.022, HOME_PLATE, HOME_PLATE]), 'plate', a); if (hub <= 0.01) return;
-          put(this.cyl, placeAlong(on(0.7), N, [0.1, 0.022, 0.022]), 'steel', hub); put(this.cyl, placeAlong(on(0.63), N, [0.024, 0.066, 0.066]), 'plateInner', hub); put(this.cyl, placeAlong(on(0.676), N, [0.018, 0.12, 0.12]), 'plate', hub); put(this.cyl, placeAlong(on(0.676), N, [0.02, 0.05, 0.05]), 'plateInner', hub);
+          put(this.cyl, placeAlong(on(0.544), N, [0.01, 0.034, 0.034]), 'steel', a); put(this.cyl, placeAlong(on(0.58), N, [0.022, HOME_PLATE, HOME_PLATE]), 'plate', a); if (hub <= 0.01) return;
+          put(this.cyl, placeAlong(on(0.635), N, [0.085, 0.022, 0.022]), 'steel', hub); put(this.cyl, placeAlong(on(0.58), N, [0.024, 0.066, 0.066]), 'plateInner', hub); put(this.cyl, placeAlong(on(0.626), N, [0.018, 0.12, 0.12]), 'plate', hub); put(this.cyl, placeAlong(on(0.626), N, [0.02, 0.05, 0.05]), 'plateInner', hub);
         });
       }
     }

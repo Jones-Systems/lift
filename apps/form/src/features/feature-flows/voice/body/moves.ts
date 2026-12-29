@@ -10,7 +10,8 @@ export const MOVE_VIEWS: Readonly<Record<PersonMove | 'standing', MoveView>> = {
   'dumbbell-squat': { view: [0.72, 0.12, 1.04], telling: 0.52 },
   'push-up': { view: [0.68, 0.22, 1.06], telling: 0.32 },
   'romanian-deadlift': { view: [0.95, 0.14, 1.02], telling: 0.52 },
-  'bent-over-row': { view: [0.9, 0.16, 1.02], telling: 0.48 },
+  // From further round, the far shoulder rises behind the head and reads as a lump.
+  'bent-over-row': { view: [0.55, 0.16, 1.02], telling: 0.48 },
   'hip-hinge': { view: [0.95, 0.12, 1.04], telling: 0.52 },
   'calf-raise': { view: [1.05, 0.1, 1.04], telling: 0.42 },
   'bodyweight-squat': { view: [0.8, 0.12, 1.04], telling: 0.52 },

@@ -212,7 +212,7 @@ function EditRow({ item, first, last, locked, onUp, onRemove }: { item: Block; f
         <Say role="bodyStrong">{name}</Say>
         <Say role="meta" tone="soft">{locked ? 'Started, so it stays' : amountOf(item)}</Say>
       </View>
-      <Round icon="chevron-up" label={`Move ${name} up`} testID={`plan-up-${item.id}`} disabled={first} onPress={onUp} />
+      <Round icon="arrow-left" style={s.up} label={`Move ${name} up`} testID={`plan-up-${item.id}`} disabled={first} onPress={onUp} />
       <Round icon="trash-2" label={`Remove ${name}`} testID={`plan-remove-${item.id}`} disabled={last || locked} onPress={onRemove} />
     </View>
   );
@@ -265,6 +265,8 @@ function NoteLine({ words, onBack }: { words: string; onBack: () => void }) {
 const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   start: { alignSelf: 'flex-start' },
+  /** The arrow for going back, turned to point up. */
+  up: { transform: [{ rotate: '90deg' }] },
   centre: { textAlign: 'center' },
   pressed: { backgroundColor: plan.pressed },
   onInk: { color: plan.set.onInk },

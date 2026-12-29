@@ -15,13 +15,13 @@ export const STILLS: Readonly<Record<PersonMove | 'standing', ImageSourcePropTyp
 
 /**
  * Where each picture lies in the square the live person is framed in: left, top and width, as shares of it. The last number is
- * how much larger that square is than the stage is high, for a lying body that the width of the stage would hold back.
+ * how much larger that square is than the stage is high, for a movement that is wider than it is high.
  */
 export const STILL_PLACES: Readonly<Record<PersonMove | 'standing', readonly [left: number, top: number, wide: number, grow: number]>> = {
-  'dumbbell-squat': [0.12, 0.267, 0.712, 1],
+  'dumbbell-squat': [0.12, 0.267, 0.713, 1],
   'push-up': [0.158, 0.318, 0.621, 1.6],
-  'romanian-deadlift': [0.206, 0.296, 0.645, 1],
-  'bent-over-row': [0.138, 0.098, 0.83, 1],
+  'romanian-deadlift': [0.207, 0.297, 0.638, 1],
+  'bent-over-row': [0.14, 0.113, 0.802, 1.014],
   'hip-hinge': [0.152, 0.279, 0.687, 1],
   'calf-raise': [0.003, 0.02, 0.973, 1],
   'bodyweight-squat': [0.164, 0.284, 0.663, 1],
