@@ -318,10 +318,10 @@ body p.k-phone-note{max-width:36ch;margin:14px auto 0;font-size:13px;line-height
 .chooser-wheel i{font-style:normal;font-size:13px;color:var(--v-secondary)}
 .chooser-wheel b{font-size:26px}
 .chooser-wheel small{font-family:var(--v-body);font-size:11px;color:var(--v-secondary)}
-.chooser-guided .chooser-specimen{align-items:center;text-align:center;background:#f2f2ee}
+.chooser-guided .chooser-specimen{align-items:center;text-align:center;background:#e6f0ef}
 .chooser-choices{display:grid;gap:5px;width:min(100%,250px)}
 .chooser-choices span{padding:6px 12px;border:1px solid #c8cbc4;border-radius:10px;background:#fff;font-size:12px;text-align:left}
-.chooser-choices span:first-child{border-color:#8a5300;background:#fff9ef;box-shadow:inset 3px 0 0 #e3a03a}
+.chooser-choices span:first-child{border-color:#1c5560;box-shadow:inset 3px 0 0 #1c5560}
 .chooser-guide .chooser-specimen{background:#fff;border-top:4px solid #e3a03a;border-bottom:1px solid var(--v-rule)}
 .chooser-plate{display:grid;gap:6px}
 .chooser-plate small{font-size:11px;color:var(--v-secondary)}
