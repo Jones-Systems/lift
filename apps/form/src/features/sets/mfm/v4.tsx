@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, OtherPhone, Page, Points, Private, Sample, SampleLink, Sum, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, OtherPhone, Page, Points, Private, Sample, SampleLink, Sum, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { addDays, CREDIT, day, EACH_GETS, INVITE_DAYS, money, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, useFamily, WHO_FOR, word, YOU, type Person } from './model';
 import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
 import { share, size, u } from './tokens';
@@ -16,7 +16,7 @@ type LinkState = { code: number; open: boolean; since: Date };
 function LinkCard({ link, setLink, full }: { link: LinkState; setLink: (l: LinkState) => void; full: boolean }) {
   const { s } = useFamily(), k = useSkin(), [copied, setCopied] = useState(false), until = addDays(link.since, INVITE_DAYS), late = s.now >= until, open = link.open && !full && !late;
   return (
-    <View testID="v4-link" style={[css.stack, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5) }]}>
+    <Tinted><View testID="v4-link" style={[css.stack, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5) }]}>
       <View style={css.close}>
         <View style={css.row}><T role="head" style={css.fill}>{open ? 'Your link is open' : 'Your link is closed'}</T><Icon name={open ? 'circle-check' : 'circle-minus'} size={size.icon} color={open ? k.accent : k.soft} /></View>
         <T selectable role="lead">{`form.example/${CODES[link.code % CODES.length]}`}</T>
@@ -24,7 +24,7 @@ function LinkCard({ link, setLink, full }: { link: LinkState; setLink: (l: LinkS
       </View>
       {open ? <><Btn testID="v4-share" label={copied ? 'Copied. Paste it in your chat' : 'Copy the message and link'} icon={copied ? 'check' : 'copy'} onPress={() => setCopied(true)} /><Link testID="v4-close" label="Close the link" onPress={() => setLink({ ...link, open: false })} style={css.self} /></>
         : full ? null : <Btn testID="v4-reopen" kind="quiet" label="Open a new link" onPress={() => { setLink({ code: link.code + 1, open: true, since: s.now }); setCopied(false); }} />}
-    </View>
+    </View></Tinted>
   );
 }
 /** Someone asking. Form shows only the name they typed, so you decide by knowing them. */
@@ -79,8 +79,8 @@ function Home({ go, link, setLink, stranger, setStranger, state }: { go: (to: st
         {s.undo && !inside.some((p) => p.id === s.undo?.at) && s.undo.at !== 'plan' ? <Changed at={s.undo.at} /> : null}
         <View style={css.tight}>
           {door.length || stranger ? <T role="head">Inside</T> : null}
-          <View style={[css.wrap, { rowGap: u(3) }]}>
-            <View style={[css.centre, css.close]}><Avatar name={YOU} mark="you" d={u(14)} /><T role="smallStrong">You</T><T role="small" tone="soft">Pay</T></View>
+          <View style={[css.wrap, { rowGap: u(3), alignItems: 'flex-start' }]}>
+            <View style={[css.centre, css.close]}><Avatar name={YOU} mark="you" d={u(14)} /><T role="strong" style={{ marginVertical: u(0.5) }}>You</T><T role="small" tone="soft">Pay</T></View>
             {inside.map((p) => <Enter key={p.id}><View style={[css.centre, css.close]}><Avatar name={p.name} mark={p.status === 'held' ? 'waiting' : 'in'} d={u(14)} selected={picked === p.id} /><Link testID={`v4-in-${p.id}`} tone="ink" label={p.name} onPress={() => setPicked(picked === p.id ? null : p.id)} style={{ marginVertical: -u(2.5) }} /><T role="small" tone="soft">{say(p)}</T></View></Enter>)}
           </View>
           {inside.length ? person ? null : <T role="small" tone="soft">Tap a name to change something.</T> : <T tone="soft">Only you, so far. Send the link and see who asks.</T>}

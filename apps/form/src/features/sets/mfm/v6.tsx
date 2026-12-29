@@ -3,27 +3,27 @@
 // (Pattern: a shared document, where the text is the interface.)
 import { Fragment, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { AppleBuy, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, Tinted, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { closes, counts, CREDIT, day, EACH_GETS, HOW, idOf, money, NOTICE_DAYS, PLACES, PRICE, REMINDERS, RENEWS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, WHO_FOR, word, YOU, YOU_KEEP, type How, type Person } from './model';
 import { Bubble, EndPlace, GetForm, OnYourOwn, WhenToStart } from './parts';
 import { serif, size, u } from './tokens';
 
-type Piece = string | { id: string; label: string };
+type Piece = string | { id: string; label: string; /** Punctuation that belongs to the word. */ after?: string };
 /** A sentence whose underlined words can be tapped. Each is a full-size target; the line spacing makes room for it. */
 function Prose({ pieces, open, onOpen, still }: { pieces: readonly Piece[]; open?: string | null; onOpen?: (id: string) => void; still?: boolean }) {
   const k = useSkin(), text = (x: string, key: string) => <T key={key} role="head" accessibilityRole="text" style={serif}>{x}</T>;
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: u(1.5) }}>
       {pieces.map((x, i) => (typeof x === 'string' ? <Fragment key={i}>{x.split(' ').filter(Boolean).map((w, n) => text(w, `${i}-${n}`))}</Fragment>
-        : still ? text(x.label, String(i)) : (
-          <Pressable key={i} testID={`v6-word-${x.id}`} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ expanded: open === x.id }} onPress={() => onOpen?.(x.id)} style={({ pressed }) => [{ minHeight: size.nav, justifyContent: 'center', marginVertical: -u(1.25) }, pressed && css.pressed]}>
-            <View style={{ borderBottomWidth: size.bold, borderColor: open === x.id ? k.accent : k.edge, marginBottom: -size.bold }}><T role="head" accessibilityRole="text" tone="accent">{x.label.replace(/[.,]$/, '')}</T></View>
-          </Pressable>)))}
+        : still ? text(x.label + (x.after ?? ''), String(i)) : (
+          <View key={i} style={{ flexDirection: 'row', alignItems: 'center' }}><Pressable testID={`v6-word-${x.id}`} accessibilityRole="button" accessibilityLabel={x.label} accessibilityState={{ expanded: open === x.id }} onPress={() => onOpen?.(x.id)} style={({ pressed }) => [{ minHeight: size.nav, justifyContent: 'center', marginVertical: -u(1.25) }, pressed && css.pressed]}>
+            <View style={{ borderBottomWidth: size.bold, borderColor: open === x.id ? k.accent : k.edge, marginBottom: -size.bold }}><T role="head" accessibilityRole="text" tone="accent">{x.label}</T></View>
+          </Pressable>{x.after ? text(x.after, 'after') : null}</View>)))}
     </View>
   );
 }
-const listOf = (people: readonly Person[]): Piece[] => people.flatMap((p, i): Piece[] => [...(i ? [i === people.length - 1 ? 'and' : ','] : []), { id: p.id, label: p.name }]);
-function Opened({ children }: { children: ReactNode }) { const k = useSkin(); return <Enter><View style={[css.stack, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5), marginTop: u(3) }]}>{children}</View></Enter>; }
+const listOf = (people: readonly Person[]): Piece[] => people.flatMap((p, i): Piece[] => [...(i && i === people.length - 1 ? ['and'] : []), { id: p.id, label: p.name, after: i < people.length - 2 ? ',' : undefined }]);
+function Opened({ children }: { children: ReactNode }) { const k = useSkin(); return <Tinted><Enter><View style={[css.stack, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(5), marginTop: u(3) }]}>{children}</View></Enter></Tinted>; }
 
 function AddName({ onDone }: { onDone: () => void }) {
   const { s, act } = useFamily(), [name, setName] = useState(''), [how, setHow] = useState<How>('text'), here = s.people.some((p) => p.id === idOf(name) && markOf(p) !== 'closed') || idOf(name) === idOf(YOU);
@@ -42,14 +42,14 @@ function TheFamilyPage({ reader, go, first, endOpen }: { reader: Person | null; 
   const { s, act } = useFamily(), k = useSkin(), mine = !reader, [open, setOpen] = useState<string | null>(first), c = counts(s), toggle = (id: string) => { setOpen(open === id ? null : id); };
   const inside = s.people.filter((p) => p.status === 'joined' || p.status === 'held' || p.status === 'ending'), kept = s.people.filter((p) => p.status === 'waiting'), closed = s.people.filter((p) => markOf(p) === 'closed'), about = s.people.find((p) => p.id === open), stopping = s.plan === 'stopping', payer = s.payer, handed = payer !== YOU;
   const can = (id: string) => mine || id === reader?.id || (id === 'date' && !mine);
-  const say = (pieces: readonly Piece[]) => <Prose pieces={pieces.map((x) => (typeof x === 'string' || can(x.id) ? x : x.label))} open={open} onOpen={toggle} />;
+  const say = (pieces: readonly Piece[]) => <Prose pieces={pieces.map((x) => (typeof x === 'string' || can(x.id) ? x : x.label + (x.after ?? '')))} open={open} onOpen={toggle} />;
   const heir = inside.find((p) => p.status === 'joined');
   return (
     <View style={css.loose}>
       <View style={css.close}><T role="title">The family page</T><T tone="soft">Everyone on the plan reads this same page.</T></View>
 
       <View>
-        {say([`${YOU} pays for this plan, ${money(PRICE.family)} a year.`, stopping ? 'It ends' : 'It runs to', { id: 'date', label: day(RENEWS) }, ...(stopping ? [] : [handed ? `, and from then ${payer} pays.` : ', and then renews.'])])}
+        {say([`${YOU} pays for this plan, ${money(PRICE.family)} a year.`, stopping ? 'It ends' : 'It runs to', { id: 'date', label: day(RENEWS), after: stopping ? '.' : ',' }, ...(stopping ? [] : [handed ? `and from then ${payer} pays.` : 'and then renews.'])])}
         <T role="small" tone="soft" style={{ marginTop: u(1) }}>Example price</T>
         {open === 'date' ? (
           <Opened>
@@ -74,7 +74,7 @@ function TheFamilyPage({ reader, go, first, endOpen }: { reader: Person | null; 
         {kept.map((p) => <Changed key={p.id} at={p.id} style={{ marginTop: u(2) }} />)}
         {about && kept.includes(about) && mine ? <Opened key={about.id}><T>{`${about.name} hasn’t answered. Nobody is reminded, and the place comes free by itself.`}</T><Link testID="v6-withdraw" label="Take it back" onPress={() => { act({ type: 'withdraw', id: about.id }); setOpen(null); }} style={css.start} /><Sample><SampleLink testID="v6-see" label={`See ${about.name}’s phone`} onPress={() => go(`guest/${about.id}`)} /><SampleLink testID="v6-skip" label="Two weeks, no answer" onPress={() => { act({ type: 'weeks' }); setOpen(null); }} /></Sample></Opened> : null}
         {closed.map((p) => <View key={p.id} style={[css.row, { marginTop: u(1) }]}><T style={css.fill}>{p.status === 'declined' ? `${p.name} said no, thank you.` : p.status === 'gone' ? `${p.name} gave their place back.` : `${p.name} didn’t answer, so that place is free again.`}</T>{mine ? <Link testID={`v6-ok-${p.id}`} label={p.status === 'expired' ? 'Ask again' : 'OK'} onPress={() => act({ type: p.status === 'expired' ? 'again' : 'clear', id: p.id })} /> : null}</View>)}
-        {say([{ id: 'free', label: c.free === 0 ? 'No places' : c.free === 1 ? 'One place' : `${word(c.free)} places` }, c.free === 1 ? 'is free.' : 'are free.'])}
+        <View style={kept.length || closed.length ? { marginTop: u(5) } : null}>{say([{ id: 'free', label: c.free === 0 ? 'No places' : c.free === 1 ? 'One place' : `${word(c.free)} places` }, c.free === 1 ? 'is free.' : 'are free.'])}</View>
         {s.undo && s.undo.at !== 'plan' && !s.people.some((p) => p.id === s.undo?.at) ? <Changed at={s.undo.at} style={{ marginTop: u(2) }} /> : null}
         {open === 'free' ? <Opened>{c.free ? <AddName onDone={() => setOpen(null)} /> : <T>{`All ${PLACES} are taken. One comes free when someone gives theirs back or you end it, with ${NOTICE_DAYS} days’ notice. ${THEY_KEEP}`}</T>}</Opened> : null}
       </View>

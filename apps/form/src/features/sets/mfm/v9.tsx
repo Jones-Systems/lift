@@ -1,141 +1,160 @@
-// 9. Clinical. For someone who wants it done in one go: put everyone in one box, Form sorts the lines into ready, needs a fix
-// and next in line, and one button sends them all. Afterwards four counts filter one list. (Pattern: adding people to a
-// team in work software.) Form never says whether an address already has an account: that is the other person's business.
-import { useMemo, useState } from 'react';
+// 9. Clinical. Sharing a plan is first a question of who sees what, so that table is the plan's page: one person at a time,
+// two columns, every row answered. Before you send, you see both sides; once they are in, they can always look at your exact
+// words about them. (Pattern: the access list in a clinic's patient portal.)
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Points, Private, Sample, SampleLink, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
-import { closes, counts, CREDIT, day, EACH_GETS, idOf, money, PLACES, PRICE, PRIVATE_BUYER, RENEWS, shortDay, SINGLE_ENDS, standing, THEIR_OWN_ENDS, useFamily, WHO_FOR, YOU, YOU_KEEP, type Person } from './model';
+import { AppleBuy, Avatar, Btn, Changed, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, Sum, T, useGuest, useRoomy, useScreens, useSkin, type VersionProps } from './kit';
+import { closes, counts, CREDIT, day, EACH_GETS, freeLine, HOW, idOf, INVITE_DAYS, money, NOTICE_DAYS, placesLine, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, standing, THEIR_OWN_ENDS, useFamily, YOU, YOU_KEEP, type How, type Person } from './model';
 import { Bubble, Ending, EndPlace, GetForm, GiveBack, OnYourOwn, StopPlan, WhenToStart } from './parts';
-import { size, tallyType, u } from './tokens';
+import { size, u } from './tokens';
 
-const SAMPLE = 'Ruth, ruth@example.com\nSam, sam@example.com\nTheo, theo@example\nNina, 555 0142\nIvo, ivo@example.com';
-type Entry = { key: string; name: string; to: string; problem: string | null };
-/** One person a line: a name, then an email address or a phone number, in either order. */
-export function readList(text: string, already: readonly string[]): Entry[] {
-  const seen = new Set(already);
-  return text.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean).map((line, i) => {
-    const parts = line.split(/[,\t]+/).map((x) => x.trim()).filter(Boolean), to = parts.find((x) => /@|\d{3}/.test(x)) ?? '', guess = to.includes('@') ? to.split('@')[0].replace(/[._-].*$/, '') : '';
-    const raw = parts.find((x) => x !== to) ?? guess, name = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '', id = idOf(name);
-    const mail = to.includes('@'), good = mail ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to) : to.replace(/\D/g, '').length >= 7;
-    const problem = !name ? 'Add a name' : seen.has(id) ? 'Already on your plan or in this list' : !to ? 'Add an email address or phone number' : !good ? (mail ? 'This address looks cut off' : 'This number looks too short') : null;
-    if (name && !problem) seen.add(id);
-    return { key: `${i}`, name, to, problem };
-  });
+/** `them` is the person with the place, `payer` the one who pays. */
+type Row = { id: string; label: string; them: boolean; payer: boolean; why: (whose: string, mine: boolean) => string };
+const ROWS: readonly Row[] = [
+  { id: 'name', label: 'Name and place', them: true, payer: true, why: (_, mine) => (mine ? `So ${YOU} knows which places are taken.` : 'So you know which places are taken.') },
+  { id: 'training', label: 'Training', them: true, payer: false, why: (whose) => `Workouts, plan and progress stay in ${whose} own account.` },
+  { id: 'body', label: 'Body and pain', them: true, payer: false, why: (whose) => `Measurements, photos and pain notes stay in ${whose} own account.` },
+  { id: 'food', label: 'Food', them: true, payer: false, why: (whose) => `Food notes stay in ${whose} own account.` },
+  { id: 'use', label: 'Whether they use it', them: true, payer: false, why: () => 'Not how often, not when, and not whether they stopped.' },
+  { id: 'price', label: 'What the plan costs', them: false, payer: true, why: (_, mine) => (mine ? `That’s between ${YOU} and Apple.` : 'That’s between you and Apple.') },
+];
+
+/** Two columns and a mark in each. A row opens to say why. */
+function WhoSees({ them, mine = false }: { them: string; /** On the invited person's own phone. */ mine?: boolean }) {
+  const k = useSkin(), roomy = useRoomy(), [open, setOpen] = useState<string | null>(null), left = mine ? 'You' : them, right = mine ? YOU : 'You', whose = mine ? 'your' : them === 'They' ? 'their' : `${them}’s`, column = { width: roomy ? u(20) : u(16) };
+  const mark = (yes: boolean) => <View style={[css.centre, column]}><View style={[css.centre, { width: u(8), height: u(8), borderRadius: u(4), backgroundColor: yes ? k.tint : 'transparent' }]}><Icon name={yes ? 'eye' : 'minus'} size={size.iconSmall} color={yes ? k.accent : k.edge} /></View></View>;
+  return (
+    <View testID="v9-table" style={{ backgroundColor: k.raised, borderRadius: k.radius, paddingLeft: u(4), paddingRight: u(1), paddingVertical: u(1) }}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[css.row, { gap: 0, minHeight: u(10) }]}><T role="small" tone="soft" style={css.fill}>Who sees it</T><T role="smallStrong" center numberOfLines={1} style={column}>{left}</T><T role="smallStrong" center numberOfLines={1} style={column}>{right}</T></View>
+      {ROWS.map((r) => { const label = r.id === 'use' && mine ? 'Whether you use it' : r.label, on = open === r.id; return (
+        <View key={r.id}>
+          <Line />
+          <Pressable testID={`v9-row-${r.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${label}. ${left}: ${r.them ? 'yes' : 'no'}. ${right}: ${r.payer ? 'yes' : 'no'}.`} onPress={() => setOpen(on ? null : r.id)} style={({ pressed }) => [css.row, { gap: 0, minHeight: size.target }, pressed && css.pressed]}>
+            <T role="strong" style={css.fill}>{label}</T>{mark(r.them)}{mark(r.payer)}
+          </Pressable>
+          {on ? <Enter><T role="small" tone="soft" style={{ paddingRight: u(3), paddingBottom: u(3) }}>{r.why(whose, mine)}</T></Enter> : null}
+        </View>); })}
+    </View>
+  );
+}
+/** What the buyer has about someone: one line. The same line is shown on the other person's phone. */
+function OneLine({ p }: { p: Person }) {
+  return <View style={css.row}><Avatar name={p.name} mark={markOf(p)} d={u(10)} /><View style={css.fill}><T role="strong">{p.name}</T><T role="small" tone="soft">{standing(p)}</T></View></View>;
+}
+function Mirror({ p, title = `What ${YOU} sees about you` }: { p: Person; title?: string }) {
+  const k = useSkin();
+  return (
+    <View testID="v9-mirror" style={[css.tight, { borderRadius: k.radius, borderWidth: size.line, borderColor: k.edge, padding: u(4) }]}>
+      <T role="smallStrong" tone="soft">{title}</T><OneLine p={p} /><T role="small" tone="soft">Word for word, and that’s all of it.</T>
+    </View>
+  );
 }
 
-function Group({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
-  if (!count) return null;
-  return <View style={css.close}><View style={[css.row, { alignItems: 'baseline' }]}><T role="head">{String(count)}</T><T role="smallStrong" tone="soft">{title}</T></View>{children}</View>;
-}
-function Add({ onSent, onBack, first }: { onSent: (waiting: readonly string[]) => void; onBack: () => void; first: string }) {
-  const { s, act } = useFamily(), k = useSkin(), single = s.plan === 'single', free = counts(s).free, [text, setText] = useState(first), [checked, setChecked] = useState(!!first), [apple, setApple] = useState(false), [no, setNo] = useState(false);
-  const entries = useMemo(() => readList(text, [idOf(YOU), ...s.people.filter((p) => markOf(p) !== 'closed').map((p) => p.id)]), [text, s.people]), good = entries.filter((e) => !e.problem), ready = good.slice(0, free), later = good.slice(free), broken = entries.filter((e) => e.problem);
-  const fix = (e: Entry, to: string) => setText(text.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean).map((line, i) => (String(i) === e.key ? `${e.name}, ${to}` : line)).join('\n'));
-  const send = () => { ready.forEach((e) => act({ type: 'invite', name: e.name, how: e.to.includes('@') ? 'email' : 'text', silent: true })); onSent(later.map((e) => e.name)); };
-  const row = (e: Entry, note?: string) => <View key={e.key} style={[css.between, { minHeight: u(9) }]}><T role="strong">{e.name || '?'}</T><T role="small" tone="soft" style={css.shrink}>{note ?? e.to}</T></View>;
+function Start({ onBuy, pay }: { onBuy: () => void; pay: boolean }) {
+  const [apple, setApple] = useState(false), [no, setNo] = useState(false);
   return (
     <>
-      <Page id={`v9-add-${checked}`} back={single ? 'Membership' : 'Places'} onBack={checked ? () => setChecked(false) : onBack} foot={checked
-        ? <><Btn testID="v9-send" label={ready.length ? `${single ? 'Change plan and send' : 'Send'} ${ready.length} ${ready.length === 1 ? 'invitation' : 'invitations'}` : 'Nothing to send yet'} disabled={!ready.length} onPress={() => (single ? setApple(true) : send())} />{no ? <T role="small" tone="soft" center>Nothing was paid or sent. Your list is kept.</T> : null}</>
-        : <Btn testID="v9-check" label="Check the list" disabled={!text.trim()} onPress={() => setChecked(true)} />}>
-        {checked ? (
-          <View style={css.stack}>
-            <T role="title">{`${entries.length} ${entries.length === 1 ? 'person' : 'people'}, checked`}</T>
-            <Group title={ready.length === 1 ? 'ready to send' : 'ready to send'} count={ready.length}>{ready.map((e) => row(e))}</Group>
-            <Group title={broken.length === 1 ? 'needs a fix' : 'need a fix'} count={broken.length}>{broken.map((e) => <Enter key={e.key}><View style={[css.tight, { backgroundColor: k.tint, borderRadius: k.radius, padding: u(4) }]}><View style={css.row}><Icon name="circle-alert" size={size.iconSmall} color={k.accent} /><T role="strong" style={css.fill}>{e.name || 'No name'}</T><Link testID={`v9-skip-${e.key}`} label="Leave out" onPress={() => setText(text.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean).filter((_, i) => String(i) !== e.key).join('\n'))} /></View><Fixer e={e} onFix={(to) => fix(e, to)} /></View></Enter>)}</Group>
-            <Group title="next in line" count={later.length}>{later.map((e) => row(e))}<T role="small" tone="soft">{`There ${free === 1 ? 'is one free place' : `are ${free} free places`}. If one opens, Form asks you before it asks them.`}</T></Group>
-            {single ? <T role="small">{`Family plan: ${money(PRICE.family)} a year, example price. Apple refunds about ${money(CREDIT)} of your single membership.`}</T> : null}
-            <Fold label="What they’ll read"><T>{`${YOU} has a place for you on Form, a strength and movement app for adults. It costs you nothing. Open it by ${day(new Date(s.now.getFullYear(), s.now.getMonth(), s.now.getDate() + 14))}, or let it go.`}</T></Fold>
-            <Private text={`Form doesn’t tell you whether someone already has an account. ${PRIVATE_BUYER}`} />
+      <Page id="v9-start" back="Privacy" foot={<><Btn testID="v9-change" label="Change to the family plan" onPress={() => setApple(true)} />{no ? <T role="small" tone="soft" center>Nothing changed. You’re still on single.</T> : null}</>}>
+        <View style={css.stack}>
+          <View style={css.close}><T role="title">Share the plan, keep the rest private</T><T tone="soft">Places for up to four other adults. They don’t have to live with you.</T></View>
+          <WhoSees them="They" />
+          <View style={css.between}><T role="head">{`${money(PRICE.family)} a year`}</T><T role="small" tone="soft">Example, for all</T></View>
+          <View>
+            <Fold label="What you pay today" open={pay}><Sum rows={[['Family plan', money(PRICE.family)], ['Refund for unused single', `−${money(CREDIT)}`]]} total={['First year, about', money(PRICE.family - CREDIT)]} /><T role="small" tone="soft">{`Apple sends the refund. Renews ${day(RENEWS)}.`}</T></Fold>
+            <Fold label="What each place includes"><Points items={EACH_GETS} /></Fold>
           </View>
-        ) : (
-          <View style={css.stack}>
-            <View style={css.close}><T role="title">Add everyone at once</T><T tone="soft">{`${single ? `The family plan has ${PLACES} places, one is yours. ` : `${free} free. `}${WHO_FOR}`}</T></View>
-            <Field label="One person per line: name, email or phone" placeholder={'Ruth, ruth@example.com\nNina, 555 0142'} value={text} onChange={setText} lines={6} testID="v9-list" />
-            <Sample><SampleLink testID="v9-paste" label="Paste a sample list of five" onPress={() => setText(SAMPLE)} /></Sample>
-            {single ? <><View style={css.between}><T role="head">{`${money(PRICE.family)} a year`}</T><T role="small" tone="soft">Example, for all five</T></View><T role="small" tone="soft">{`You’re on single, renewing ${day(SINGLE_ENDS)}. Nothing changes until you send.`}</T></> : null}
-            <Fold label="What each person gets"><Points items={EACH_GETS} /></Fold>
-            <Private text={PRIVATE_BUYER} />
-          </View>
-        )}
+          <Private text={PRIVATE_BUYER} />
+        </View>
       </Page>
-      {apple ? <AppleBuy onCancel={() => { setApple(false); setNo(true); }} onDone={() => { act({ type: 'family' }); setApple(false); send(); }} /> : null}
+      {apple ? <AppleBuy onCancel={() => { setApple(false); setNo(true); }} onDone={onBuy} /> : null}
     </>
   );
 }
-function Fixer({ e, onFix }: { e: Entry; onFix: (to: string) => void }) {
-  const [to, setTo] = useState(e.to);
-  return <View style={[css.row, { alignItems: 'flex-end' }]}><Field label={e.problem ?? ''} value={to} onChange={setTo} onSubmit={() => onFix(to)} testID={`v9-fix-${e.key}`} style={css.fill} /><Btn testID={`v9-fix-${e.key}-ok`} kind="quiet" label="Fix" onPress={() => onFix(to)} /></View>;
-}
 
-type Filter = 'in' | 'asked' | 'free' | 'line';
-function Home({ go, line, setLine, state }: { go: (to: string) => void; line: readonly string[]; setLine: (l: readonly string[]) => void; state: VersionProps['state'] }) {
-  const { s, act } = useFamily(), k = useSkin(), roomy = useRoomy(), c = counts(s), [filter, setFilter] = useState<Filter>(state === 'expired' ? 'free' : c.waiting && state !== 'remove' ? 'asked' : 'in'), [open, setOpen] = useState<string | null>(state === 'remove' ? 'sam' : null);
-  const inside = s.people.filter((p) => p.status === 'joined' || p.status === 'held' || p.status === 'ending'), asked = s.people.filter((p) => p.status === 'waiting'), closed = s.people.filter((p) => markOf(p) === 'closed');
-  const tiles: readonly (readonly [Filter, number, string])[] = [['in', c.taken, 'in'], ['asked', c.waiting, 'asked'], ['free', c.free, 'free'], ['line', line.length, 'in line']];
-  const row = (p: Person, right: string) => (
-    <View key={p.id}>
-      <Pressable testID={`v9-row-${p.id}`} accessibilityRole="button" accessibilityState={{ expanded: open === p.id }} accessibilityLabel={`${p.name}. ${standing(p)}`} onPress={() => setOpen(open === p.id ? null : p.id)} style={({ pressed }) => [css.between, { minHeight: u(13) }, pressed && css.pressed]}><T role="strong" style={css.fill}>{p.name}</T><T role="small" tone="soft">{right}</T><Icon name={open === p.id ? 'chevron-up' : 'chevron-down'} size={size.iconSmall} color={k.soft} /></Pressable>
-      <Changed at={p.id} />
-      {open === p.id ? <Enter style={{ paddingBottom: u(3) }}>
-        {p.status === 'waiting' ? <><T role="small">{standing(p)} No reminders are sent.</T><Link testID="v9-withdraw" label="Take the invitation back" onPress={() => act({ type: 'withdraw', id: p.id })} style={css.start} /></> : p.status === 'joined' ? <EndPlace p={p} open={state === 'remove'} /> : p.status === 'ending' ? <Btn kind="quiet" label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} /> : <T role="small">{standing(p)}</T>}
-        {p.status === 'waiting' || p.status === 'joined' ? <Sample><SampleLink testID="v9-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} />{p.status === 'waiting' ? <SampleLink testID="v9-skip" label="Two weeks, no answer" onPress={() => { act({ type: 'weeks' }); setFilter('free'); }} /> : null}</Sample> : null}
-      </Enter> : null}
-      <Line />
-    </View>
-  );
+const note = (name: string) => `Hi ${name}, I have a place for you on my Form plan. It costs you nothing. Your training, body, pain and food notes stay yours, and I can’t see them. ${YOU}`;
+/** Ask someone, with both sides in view first: the message they get, and the one line you get back. */
+function Ask({ go }: { go: (to: string) => void }) {
+  const { s, act } = useFamily(), k = useSkin(), [name, setName] = useState(''), [how, setHow] = useState<How>('text'), [side, setSide] = useState<'them' | 'you'>('them'), clean = name.trim(), who = clean || 'Ruth';
+  const here = !!clean && (idOf(clean) === idOf(YOU) || s.people.some((p) => p.id === idOf(clean) && markOf(p) !== 'closed'));
   return (
-    <Page id="v9-home" back="Settings" foot={<Btn testID="v9-add" label={c.free ? 'Add people' : 'All places are taken'} disabled={!c.free} onPress={() => go('add')} />}>
+    <Page id="v9-ask" back="Who sees what" onBack={() => go('home')} foot={<><Btn testID="v9-send" label={clean ? `Ask ${clean}` : 'Ask them'} disabled={!clean || here} onPress={() => { act({ type: 'invite', name: clean, how }); go(`home/${idOf(clean)}`); }} />{here ? <T role="small" tone="soft" center>{`${clean} is already on your plan.`}</T> : null}</>}>
       <View style={css.stack}>
-        <View style={css.close}><T role="title">Places</T><T tone="soft">{`${money(PRICE.family)} a year, example price. ${s.plan === 'stopping' ? 'Ends' : 'Renews'} ${day(RENEWS)}.`}</T></View>
-        <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: roomy ? 'wrap' : 'nowrap', gap: u(1), backgroundColor: k.wash, borderRadius: k.radius, padding: u(1) }}>
-          {tiles.map(([id, n, label]) => <Pressable key={id} testID={`v9-tile-${id}`} accessibilityRole="tab" accessibilityState={{ selected: filter === id }} accessibilityLabel={`${n} ${label}`} onPress={() => setFilter(id)} style={({ pressed }) => [css.fill, { minWidth: roomy ? '45%' : 0, paddingVertical: u(2.5), paddingHorizontal: u(3), borderRadius: u(4), backgroundColor: filter === id ? k.raised : 'transparent', borderWidth: size.hair, borderColor: filter === id ? k.line : 'transparent' }, pressed && css.pressed]}><T role="number" tone={filter === id ? 'accent' : 'ink'} style={tallyType}>{String(n)}</T><T role="small" tone="soft">{label}</T></Pressable>)}
-        </View>
-        {s.undo && s.undo.at !== 'plan' && !s.people.some((p) => p.id === s.undo?.at) ? <Changed at={s.undo.at} /> : null}
-        <Enter key={filter}>
-          {filter === 'in' ? <><View style={[css.between, { minHeight: u(13) }]}><T role="strong" style={css.fill}>You</T><T role="small" tone="soft">Pay for the plan</T></View><Line />{inside.map((p) => row(p, p.status === 'ending' ? `Until ${shortDay(p.until ?? s.now)}` : p.status === 'held' ? `From ${shortDay(p.from ?? s.now)}` : `Since ${shortDay(p.from ?? p.sent)}`))}</>
-            : filter === 'asked' ? asked.length ? asked.map((p) => row(p, `Open to ${shortDay(closes(p))}`)) : <T tone="soft">Nobody is waiting for an answer.</T>
-              : filter === 'free' ? <View style={css.tight}>{closed.map((p) => <View key={p.id} style={css.row}><T style={css.fill}>{`${p.name}. ${standing(p)}`}</T><Link testID={`v9-clear-${p.id}`} label={p.status === 'expired' ? 'Ask again' : 'OK'} onPress={() => act({ type: p.status === 'expired' ? 'again' : 'clear', id: p.id })} /></View>)}<T tone="soft">{c.free ? `${c.free} ${c.free === 1 ? 'place' : 'places'} you can give now. You pay the same either way.` : 'No free places. One opens when an invitation closes, someone leaves, or you end a place.'}</T></View>
-                : line.length ? line.map((name) => <View key={name} style={css.row}><T role="strong" style={css.fill}>{name}</T>{c.free ? <Link testID={`v9-next-${idOf(name)}`} label="Ask now" onPress={() => { act({ type: 'invite', name, how: 'email' }); setLine(line.filter((x) => x !== name)); setFilter('asked'); }} /> : <T role="small" tone="soft">When a place opens</T>}<Link label="Remove" tone="soft" onPress={() => setLine(line.filter((x) => x !== name))} /></View>) : <T tone="soft">Nobody in line. If you add more people than there are places, they wait here and hear nothing yet.</T>}
-        </Enter>
-        {line.length && c.free && filter !== 'line' ? <Enter><View style={[css.row, { backgroundColor: k.tint, borderRadius: k.radius, paddingLeft: u(4), paddingRight: u(3) }]}><T role="small" style={css.fill}>{`A place is free. ${line[0]} is next in line.`}</T><Link testID="v9-see-line" label="Look" onPress={() => setFilter('line')} /></View></Enter> : null}
-        <StopPlan open={state === 'stop'} />
-        <Private text={PRIVATE_BUYER} />
+        <T role="title">Give someone a place</T>
+        <Field label="Their first name" value={name} onChange={setName} testID="v9-name" />
+        <Pills testID="v9-how" label="How to ask" value={how} onChange={setHow} options={(['text', 'email', 'code'] as const).map((value) => ({ value, label: HOW[value] }))} />
+        <Line />
+        <T role="head">Look at both sides first</T>
+        <Pills testID="v9-side" label="Whose side to look at" value={side} onChange={setSide} options={[{ value: 'them', label: 'What they read' }, { value: 'you', label: 'What you’ll see' }]} />
+        {side === 'them' ? <Enter key="them"><View style={{ backgroundColor: k.tint, borderRadius: k.radius, borderBottomLeftRadius: u(1.5), padding: u(4) }}><T>{note(who)}</T></View></Enter>
+          : <Enter key="you" style={css.tight}><View style={{ borderRadius: k.radius, borderWidth: size.line, borderColor: k.edge, padding: u(4) }}><OneLine p={{ id: 'sample', name: who, before: 'new', how, status: 'joined', sent: s.now, from: s.now }} /></View><T role="small" tone="soft">Once they say yes, this line is all you have about them.</T></Enter>}
+        <T role="small" tone="soft">{`They have ${INVITE_DAYS} days to answer. If they don’t, the place is free again and nobody is reminded.`}</T>
       </View>
     </Page>
   );
 }
 
-/** The facts as a short table, for people who want the terms before the words. */
-function Guest({ id, go }: { id: string; go: (to: string) => void }) {
-  const { act, s } = useFamily(), k = useSkin(), roomy = useRoomy(), p = useGuest(id), [step, setStep] = useState<'message' | 'facts' | 'get'>(p?.before === 'new' ? 'message' : 'facts'), [when, setWhen] = useState<'later' | 'now'>('later');
-  if (!p) return null;
-  const asked = p.status === 'waiting' && step === 'facts', later = p.before === 'pays' && when === 'later', inside = p.status === 'joined' || p.status === 'held' || p.status === 'ending';
-  const facts: readonly (readonly [string, string])[] = [['Paid by', YOU], ['Cost to you', '$0, no card'], [asked ? 'Open until' : p.status === 'held' ? 'Starts' : p.status === 'ending' ? 'Ends' : 'Since', day(asked ? closes(p) : p.status === 'ending' ? p.until ?? s.now : p.from ?? s.now)], [`${YOU} sees`, 'Your name, and that you have a place'], [`${YOU} never sees`, 'Training, body, pain or food notes, or whether you use Form'], ['If it ends', '30 days’ notice. Your account and history stay yours']];
+function Home({ go, first, state }: { go: (to: string) => void; first: string | null; state: VersionProps['state'] }) {
+  const { s, act } = useFamily(), c = counts(s), [picked, setPicked] = useState<string | null>(first ?? s.people[0]?.id ?? null), p = s.people.find((x) => x.id === picked) ?? s.people[0], ending = state === 'remove';
   return (
-    <Page id={`v9-guest-${p.status}-${step}`} top={<OtherPhone name={p.name} onBack={() => go('home')} />}
-      foot={asked ? <><Btn testID="v9-accept" label={later ? `Accept from ${day(THEIR_OWN_ENDS)}` : 'Accept'} onPress={() => (p.before === 'new' ? setStep('get') : act({ type: 'join', id, later }))} /><Link testID="v9-decline" label="No, thank you" onPress={() => act({ type: 'decline', id })} style={css.self} /></> : undefined}>
-      {p.status === 'waiting' && step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={`${YOU} has a place for you on Form, a strength and movement app for adults. It costs you nothing. Open it by ${day(closes(p))}, or let it go.`} onOpen={() => setStep('facts')} /></View>
-        : p.status === 'waiting' && step === 'get' ? <GetForm onDone={() => act({ type: 'join', id })} />
-          : asked || inside ? (
+    <Page id="v9-home" back="Privacy" foot={<Btn testID="v9-add" label={c.free ? 'Give someone a place' : 'All five places are taken'} disabled={!c.free} onPress={() => go('ask')} />}>
+      <View style={css.stack}>
+        <View style={css.close}><T role="title">Who sees what</T><T tone="soft">{`${placesLine(s)}. ${freeLine(s)}.`}</T></View>
+        {s.undo && s.undo.at !== 'plan' && !s.people.some((x) => x.id === s.undo?.at) ? <Changed at={s.undo.at} /> : null}
+        {s.people.length ? <Pills testID="v9-who" label="Whose place" value={p?.id ?? null} onChange={setPicked} options={s.people.map((x) => ({ value: x.id, label: x.name }))} /> : <T>Only you, so far. This is how it will be for anyone you add.</T>}
+        {p ? (
+          <Enter key={p.id + p.status} style={css.stack}>
+            <OneLine p={p} /><Changed at={p.id} />
+            {markOf(p) === 'closed' ? <View style={css.wrap}>{p.status === 'expired' ? <Link testID="v9-again" label="Ask again" onPress={() => act({ type: 'again', id: p.id })} /> : null}<Link testID="v9-clear" label={`Clear ${p.name}’s name`} onPress={() => act({ type: 'clear', id: p.id })} /></View> : null}
+            {ending && p.status === 'joined' ? <EndPlace p={p} open /> : null}
+            {markOf(p) === 'closed' ? null : <WhoSees them={p.name} />}
+            {!ending && p.status === 'joined' ? <EndPlace p={p} /> : null}
+            {p.status === 'ending' ? <Btn kind="quiet" label={`Keep ${p.name}’s place`} onPress={() => act({ type: 'restore', id: p.id })} /> : null}
+            {p.status === 'waiting' ? <Link testID="v9-withdraw" label="Take the invitation back" onPress={() => act({ type: 'withdraw', id: p.id })} style={css.start} /> : null}
+          </Enter>
+        ) : <WhoSees them="They" />}
+        <Line />
+        <View><T tone="soft">{`${money(PRICE.family)} a year, example price. ${s.plan === 'stopping' ? 'Ends' : 'Renews'} ${day(RENEWS)}.`}</T><StopPlan open={state === 'stop'} /></View>
+        <Private text={PRIVATE_BUYER} />
+        {p && (p.status === 'waiting' || p.status === 'joined') ? <Sample><SampleLink testID="v9-see" label={`See ${p.name}’s phone`} onPress={() => go(`guest/${p.id}`)} />{p.status === 'waiting' ? <SampleLink testID="v9-skip" label="Two weeks, no answer" onPress={() => act({ type: 'weeks' })} /> : null}</Sample> : null}
+      </View>
+    </Page>
+  );
+}
+
+function Guest({ id, go }: { id: string; go: (to: string) => void }) {
+  const { act, s } = useFamily(), p = useGuest(id), [step, setStep] = useState<'message' | 'page' | 'get'>(p?.before === 'new' ? 'message' : 'page'), [when, setWhen] = useState<'later' | 'now'>('later');
+  if (!p) return null;
+  const asked = p.status === 'waiting', later = p.before === 'pays' && when === 'later', inside = p.status === 'joined' || p.status === 'held' || p.status === 'ending';
+  return (
+    <Page id={`v9-guest-${p.status}-${step}`} top={<OtherPhone name={p.name} onBack={() => go(`home/${id}`)} />}
+      foot={asked && step === 'page' ? <><Btn testID="v9-accept" label={later ? `Yes, from ${day(THEIR_OWN_ENDS)}` : 'Yes, take the place'} onPress={() => (p.before === 'new' ? setStep('get') : act({ type: 'join', id, later }))} /><Link testID="v9-decline" label="No, thank you" onPress={() => act({ type: 'decline', id })} style={css.self} /></> : undefined}>
+      {asked && step === 'message' ? <View style={css.stack}><T role="head">Messages</T><Bubble text={note(p.name)} onOpen={() => setStep('page')} /></View>
+        : asked && step === 'get' ? <GetForm onDone={() => act({ type: 'join', id })} />
+          : asked ? (
             <View style={css.stack}>
-              <View style={css.close}><T role="title">{asked ? `A Form place from ${YOU}` : p.status === 'held' ? 'Your place is kept' : 'Your place'}</T><T tone="soft">{asked ? 'Strength and movement training for adults.' : 'Your account is your own.'}</T></View>
-              {s.plan === 'stopping' ? <Ending /> : null}
-              {asked && p.before === 'pays' ? <WhenToStart value={when} onChange={setWhen} /> : null}
-              {p.status === 'held' ? <T>Turn off your own renewal with Apple before then, so you don’t pay twice.</T> : null}
-              <View style={{ backgroundColor: k.raised, borderRadius: k.radius, paddingHorizontal: u(4), paddingVertical: u(2) }}>{facts.map(([a, b], i) => <View key={a}>{i ? <Line /> : null}<View style={[roomy ? css.close : css.row, { alignItems: 'flex-start', paddingVertical: u(2.5) }]}><T role="small" tone="soft" style={roomy ? null : { width: u(30) }}>{a}</T><T role="smallStrong" style={roomy ? null : css.fill}>{b}</T></View></View>)}</View>
-              {asked ? <Fold label="What you get"><Points items={EACH_GETS} /></Fold> : <GiveBack p={p} />}
+              <View style={css.close}><T role="title">{`${YOU} has a place for you`}</T><T tone="soft">Form is strength and movement training for adults. The place costs you nothing.</T></View>
+              {p.before === 'pays' ? <WhenToStart value={when} onChange={setWhen} /> : null}
+              <WhoSees them={p.name} mine />
+              <T role="small" tone="soft">{`Open until ${day(closes(p))}. If you do nothing, it closes by itself.`}</T>
+              <Private text={PRIVATE_GUEST} />
             </View>
-          ) : <OnYourOwn title={p.status === 'gone' ? 'You gave it back' : p.status === 'expired' ? 'This invitation has closed' : 'That’s fine'} text={p.status === 'declined' ? `${YOU} sees “No, thank you” and nothing more.` : YOU_KEEP} />}
+          ) : inside ? (
+            <View style={css.stack}>
+              <View style={css.close}><T role="title">Your place</T><T tone="soft">{p.status === 'held' ? `It starts ${day(p.from ?? THEIR_OWN_ENDS)}, when your own membership runs out. Turn off your own renewal with Apple before then, so you don’t pay twice.` : `${YOU} pays. Your account is your own.`}</T></View>
+              {s.plan === 'stopping' ? <Ending /> : p.status === 'ending' ? <T>{`${YOU} is changing who’s on the plan, with ${NOTICE_DAYS} days’ notice. You have your place until ${day(p.until ?? s.now)}. ${YOU_KEEP}`}</T> : null}
+              <Mirror p={p} /><WhoSees them={p.name} mine /><GiveBack p={p} /><Private text={PRIVATE_GUEST} />
+            </View>
+          ) : <View style={css.loose}><OnYourOwn title={p.status === 'gone' ? 'You gave it back' : p.status === 'expired' ? 'This invitation has closed' : 'That’s fine'} />{p.status === 'expired' ? null : <Mirror p={p} title={`What ${YOU} sees now`} />}</View>}
     </Page>
   );
 }
 
 export default function V9({ state }: VersionProps) {
-  const { s } = useFamily(), [line, setLine] = useState<readonly string[]>(state === 'full' || state === 'expired' ? ['Ivo'] : []);
-  const [at, go] = useScreens<string>(state === 'invited' ? 'guest/ruth' : state === 'paying' || state === 'member' || state === 'told' ? 'guest/sam' : s.plan === 'single' || state === 'invite' ? 'add' : 'home');
-  if (at.startsWith('guest/')) return <Guest key={at} id={at.slice(6)} go={go} />;
-  if (at === 'add') return <Add first={state === 'move' || state === 'invite' ? SAMPLE : ''} onBack={() => go(s.plan === 'single' ? 'add' : 'home')} onSent={(waiting) => { setLine([...line, ...waiting]); go('home'); }} />;
-  return <Home go={go} line={line} setLine={setLine} state={state} />;
+  const { s, act } = useFamily();
+  const [at, go] = useScreens<string>(state === 'invited' ? 'guest/ruth' : state === 'paying' || state === 'member' || state === 'told' ? 'guest/sam' : state === 'invite' ? 'ask' : s.plan === 'single' ? 'start' : state === 'expired' ? 'home/ruth' : 'home');
+  const [kind, id] = at.split('/');
+  if (kind === 'guest') return <Guest key={at} id={id} go={go} />;
+  if (kind === 'ask') return <Ask go={go} />;
+  return kind === 'start' ? <Start pay={state === 'move'} onBuy={() => { act({ type: 'family' }); go('home'); }} /> : <Home key={at} go={go} first={id ?? null} state={state} />;
 }

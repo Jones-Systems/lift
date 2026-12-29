@@ -28,9 +28,9 @@ function Start({ onBuy, open }: { onBuy: () => void; open: boolean }) {
           <View style={css.tight}><View style={css.between}><T role="number">6</T><T role="small" tone="soft" style={css.fill}>people at most, you included. That’s Apple’s limit.</T></View><Six used={1} /></View>
           <View style={css.between}><T role="head">{`${money(PRICE.family)} a year`}</T><T role="small" tone="soft">Example price</T></View>
           <Line />
-          <Points items={['Everyone in your Apple family can switch it on.', 'Each has their own account.', 'Apple decides who’s in the family, and Form follows.']} />
+          <Points items={['Every adult in your Apple family can switch it on.', 'Each has their own account.', 'Apple decides who’s in the family, and Form follows.']} />
           <View><Fold label="What you pay today" open={open}><T>{`${money(PRICE.family)} today. Apple sends back about ${money(CREDIT)} for the unused part of your single membership, which ran to ${day(SINGLE_ENDS)}. It renews ${day(RENEWS)}.`}</T></Fold>
-            <Fold testID="v10-limits" label="What this can’t do"><Points icon="x" items={['Include a friend who isn’t in your Apple family.', 'Take one person off Form and leave them in the family.', 'Tell you who is in your Apple family. Apple keeps that list.']} /></Fold>
+            <Fold testID="v10-limits" label="What this can’t do"><Points icon="x" items={['Cover children in your family. Form is for adults.', 'Include a friend who isn’t in your Apple family.', 'Take one person off Form and leave them in the family.', 'Tell you who is in your Apple family. Apple keeps that list.']} /></Fold>
             <Fold label="What each person gets"><Points items={EACH_GETS} /></Fold></View>
           <Private text={SEES} />
         </View>
@@ -66,11 +66,11 @@ function Home({ go, told, setTold, unnamed, named, sharing, setSharing, state }:
           </Enter> : null}
           {told.map((x) => <View key={x.name} style={[css.wrap, css.centre, { justifyContent: 'space-between' }]}><T role="small" tone="soft">{`You told ${x.name} on ${day(x.on)}.`}</T></View>)}
           <Link testID="v10-missing" label="Someone doesn’t see it" expanded={missing} onPress={() => setMissing(!missing)} style={css.start} />
-          {missing ? <Enter style={css.tight}><T>Three things to check, in this order:</T><Points icon="arrow-right" items={['They’re in your Apple family: Settings, your name, Family.', 'Purchase Sharing is on there, for you.', 'On their phone, in Form: Membership, Look again.']} /><T role="small" tone="soft">Apple can take a while to pass it on. If they aren’t in your Apple family, they need a membership of their own.</T></Enter> : null}
+          {missing ? <Enter style={css.tight}><T>Three things to check, in this order:</T><Points icon="arrow-right" items={['They’re in your Apple family. Look in Settings, under Family.', 'Form is shared there, under Subscriptions.', 'On their phone, in Form: Membership, Look again.']} /><T role="small" tone="soft">Apple can take a while to pass it on. If they aren’t in your Apple family, they need a membership of their own.</T></Enter> : null}
           <Link testID="v10-off" label="Take someone off" expanded={off} onPress={() => setOff(!off)} style={css.start} />
           {off ? <Enter style={css.stack}>
             <T>Form can’t take off one person. You have two ways, and they do different things.</T>
-            <View style={css.close}><T role="strong">Stop sharing Form</T><T tone="soft">{`Everyone else loses the shared plan. Each keeps Form ${NOTICE_DAYS} more days. ${THEY_KEEP}`}</T>{sharing ? asking ? <View style={css.tight}><Btn testID="v10-share-off-yes" label="Stop sharing with everyone" onPress={() => { setSharing(false); setAsking(false); setOff(false); }} /><Link label="Keep sharing" onPress={() => setAsking(false)} style={css.self} /></View> : <Link testID="v10-share-off" label="Stop sharing Form" onPress={() => setAsking(true)} style={css.start} /> : null}</View>
+            <View style={css.close}><T role="strong">Stop sharing Form</T><T tone="soft">{`The switch is Apple’s, on your subscription. Everyone else loses the shared plan. Each keeps Form ${NOTICE_DAYS} more days. ${THEY_KEEP}`}</T>{sharing ? asking ? <View style={css.tight}><Btn testID="v10-share-off-yes" label="Stop sharing with everyone" onPress={() => { setSharing(false); setAsking(false); setOff(false); }} /><Link label="Keep sharing" onPress={() => setAsking(false)} style={css.self} /></View> : <Link testID="v10-share-off" label="Stop sharing Form" onPress={() => setAsking(true)} style={css.start} /> : null}</View>
             <View style={css.close}><T role="strong">Change your Apple family</T><T tone="soft">This also ends the photos, music and purchases you share with that person. It’s a bigger step than Form.</T><Link label="Open Apple’s family settings" icon="external-link" style={css.start} /></View>
           </Enter> : null}
           <Link testID="v10-stop" label={s.plan === 'stopping' ? `The plan ends ${day(RENEWS)}` : 'Stop the family plan'} expanded={stop} onPress={() => setStop(!stop)} style={css.start} />

@@ -12,17 +12,17 @@ const SPAN = daysBetween(TODAY, RENEWS), at = (d: Date) => Math.max(0, Math.min(
 type Bar = { from: Date; to: Date; kind: 'solid' | 'quiet' | 'open'; label?: string };
 type Lane = { id: string; name: string; lead: ReactNode; bars: readonly Bar[]; spoken: string; mark?: Date };
 
-/** The year from today to the renewal. Lanes share one scale; the thin line is today. */
+/** The year from today to the renewal. Lanes share one scale; the thin line is today, and passes behind what is in use. */
 function Year({ lanes, now, selected, onSelect, marks = [] }: { lanes: readonly Lane[]; now: Date; selected?: string | null; onSelect?: (id: string) => void; marks?: readonly Date[] }) {
   const k = useSkin();
   const track = (l: Lane) => (
-    <View style={[css.fill, { height: size.laneBar + u(2), justifyContent: 'center' }]}>
+    <View style={[css.fill, { height: size.target, justifyContent: 'center' }]}>
       <View style={{ position: 'absolute', left: 0, right: 0, height: size.laneBar, borderRadius: u(2), backgroundColor: k.wash }} />
+      {at(now) > 0 ? <View style={{ position: 'absolute', left: `${at(now)}%`, width: size.line, height: size.target, backgroundColor: k.ink }} /> : null}
       {l.bars.map((b, i) => { const wide = at(b.to) - at(b.from); return (
         <View key={i} style={{ position: 'absolute', left: `${at(b.from)}%`, width: `${wide}%`, height: size.laneBar, borderRadius: u(2), justifyContent: 'center', paddingHorizontal: u(2), backgroundColor: b.kind === 'solid' ? k.accent : b.kind === 'quiet' ? k.tintLip : 'transparent', borderWidth: b.kind === 'open' ? size.line : 0, borderColor: k.accent, borderStyle: 'dashed', overflow: 'hidden' }}>
           {b.label && wide > 24 ? <T role="tab" numberOfLines={1} tone={b.kind === 'solid' ? 'onAccent' : 'ink'} style={barType}>{b.label}</T> : null}
         </View>); })}
-      {at(now) > 0 ? <View style={{ position: 'absolute', left: `${at(now)}%`, width: size.line, height: size.laneBar + u(2), backgroundColor: k.ink }} /> : null}
     </View>
   );
   return (
@@ -81,13 +81,13 @@ function Home({ go, first, state }: { go: (to: string) => void; first: string | 
     ...s.people.slice(0, PLACES - 1).map((x): Lane => ({ id: x.id, name: x.name, lead: <Avatar name={x.name} mark={markOf(x)} d={u(8.5)} />, bars: bars(x), spoken: `${x.name}. ${standing(x)}` }))];
   while (lanes.length < PLACES) { const id = `free-${lanes.length}`; lanes.push({ id, name: 'Free', lead: <Avatar mark="free" d={u(8.5)} />, bars: adding && id === picked ? [{ from: s.now, to: until ?? RENEWS, kind: 'open', label: name.trim() || 'New place' }] : [], spoken: 'Free place' }); }
   return (
-    <Page id="v8-home" back="Settings">
+    <Page id="v8-home" back="Membership">
       <View style={css.stack}>
         <T role="title">Family plan</T>
         <Figures items={[[`${c.taken} of ${PLACES}`, c.waiting ? `taken, ${c.waiting} asked` : 'places taken'], [String(c.free), 'free'], [shortDay(RENEWS), s.plan === 'stopping' ? 'ends, 2028' : 'renews, 2028']]} />
         <Year lanes={lanes} now={s.now} selected={picked} onSelect={(id) => { setPicked(picked === id ? null : id); act({ type: 'settled' }); }} marks={s.plan === 'stopping' ? REMINDERS : []} />
         {s.undo && s.undo.at !== 'plan' && s.undo.at !== picked ? <Changed at={s.undo.at} /> : null}
-        {!picked ? <T role="small" tone="soft">Tap a line to change it, or an empty one to add someone.</T> : null}
+        {!picked ? <T role="small" tone="soft">{c.free ? 'Tap a line to change it, or an empty one to add someone.' : 'Tap a line to change it. All five are in use.'}</T> : null}
         {picked === 'you' ? <Enter><T>{`You pay ${money(PRICE.family)} a year, example price. Your own place runs as long as the plan does.`}</T></Enter> : null}
         {p ? (
           <Enter key={p.id + p.status} style={css.tight}>

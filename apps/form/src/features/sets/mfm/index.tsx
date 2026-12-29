@@ -20,7 +20,7 @@ export const VERSIONS: readonly { title: string; skin: SkinId; View: ComponentTy
   { title: '6. Refined: one page everyone sees alike', skin: 'refined', View: V6 },
   { title: '7. Refined: set up together, two phones', skin: 'refined', View: V7 },
   { title: '8. Clinical: everyone’s year on one line', skin: 'clinical', View: V8 },
-  { title: '9. Clinical: paste a list, Form sorts it', skin: 'clinical', View: V9 },
+  { title: '9. Clinical: who sees what, before you share', skin: 'clinical', View: V9 },
   { title: '10. Clinical: your Apple family, no invitations', skin: 'clinical', View: V10 },
 ];
 

@@ -55,4 +55,3 @@ export const serif = { fontFamily: 'Newsreader400' } as const;
 export const codeType = { letterSpacing: 3 } as const;
 export const axisType = { fontSize: 14, lineHeight: 19 } as const;
 export const barType = { fontSize: 15, lineHeight: 19 } as const;
-export const tallyType = { fontSize: 34, lineHeight: 40 } as const;

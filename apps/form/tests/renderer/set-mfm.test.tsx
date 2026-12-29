@@ -6,7 +6,6 @@ import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SetMfm, VERSIONS } from '../../src/features/sets/mfm';
 import { compare, counts, INVITE_DAYS, NOTICE_DAYS, addDays, PLACES, preset, reducer, STATES, type Action, type Store } from '../../src/features/sets/mfm/model';
-import { readList } from '../../src/features/sets/mfm/v9';
 
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 afterEach(async () => { await cleanup(); });
@@ -51,12 +50,6 @@ describe('the shared rules', () => {
     expect(compare(2).less).toBeCloseTo(9.99);
   });
 
-  test('a pasted list is sorted without saying who already has an account', () => {
-    const list = readList('Ruth, ruth@example.com\nTheo, theo@example\nNina, 555 0142\nruth@example.com\nIvo', ['alex']);
-    expect(list.map((e) => [e.name, e.problem])).toEqual([
-      ['Ruth', null], ['Theo', 'This address looks cut off'], ['Nina', null], ['Ruth', 'Already on your plan or in this list'], ['Ivo', 'Add an email address or phone number'],
-    ]);
-  });
 });
 
 describe('the ten versions', () => {
@@ -80,5 +73,15 @@ describe('the ten versions', () => {
     expect(screen.queryByTestId('v1-withdraw')).toBeNull();
     await fireEvent.press(screen.getByTestId('mfm-undo'));
     expect(screen.getByTestId('v1-withdraw')).toBeTruthy();
+  });
+
+  test('version 9: the table answers every row, and the other phone reads the same line', async () => {
+    await render(<SetMfm version={9} state="home" />);
+    expect(screen.getByLabelText('Training. Sam: yes. You: no.')).toBeTruthy();
+    expect(screen.getByText(/Has a place since/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('v9-see'));
+    expect(screen.getByTestId('v9-mirror')).toBeTruthy();
+    expect(screen.getByText(/Has a place since/)).toBeTruthy();
+    expect(screen.getByLabelText('Training. You: yes. Alex: no.')).toBeTruthy();
   });
 });

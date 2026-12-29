@@ -16,6 +16,10 @@ export const useSkin = () => useContext(SkinContext);
 export const CalmContext = createContext(false);
 /** Called on every change of screen, so a page that frames the preview knows which version shows. */
 export const AnnounceContext = createContext<() => void>(() => undefined);
+/** True inside a tinted panel, where a quiet control turns white so it still reads as one. */
+const TintedContext = createContext(false);
+export const Tinted = ({ children }: { children: ReactNode }) => <TintedContext.Provider value>{children}</TintedContext.Provider>;
+const useQuiet = () => { const k = useSkin(); return useContext(TintedContext) ? k.raised : k.tint; };
 export type VersionProps = { state: StateName | null };
 export const useRoomy = () => useTextScale().fontScale > ROOMY;
 
@@ -32,7 +36,7 @@ export type TProps = Omit<TextProps, 'role'> & { role?: Role; tone?: Tone; cente
 export function T({ role = 'body', tone = 'ink', center, style, ...rest }: TProps) {
   const k = useSkin(), { fontScale } = useTextScale(), spec = k.type[role], heading = HEADINGS.includes(role);
   const scale = role === 'tab' ? 1 : heading ? Math.min(fontScale, size.displayCap) : fontScale;
-  const base: TextStyle = { ...spec, fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: { ink: k.ink, soft: k.soft, accent: k.accent, onAccent: k.onAccent }[tone], textAlign: center ? 'center' : undefined, fontVariant: ['tabular-nums'] };
+  const base: TextStyle = { ...spec, fontSize: spec.fontSize * scale, lineHeight: spec.lineHeight * scale, color: { ink: k.ink, soft: k.soft, accent: k.accent, onAccent: k.onAccent }[tone], textAlign: center ? 'center' : undefined, fontVariant: heading && k.id === 'clinical' ? undefined : ['tabular-nums'] };
   return <Text allowFontScaling={false} accessibilityRole={role === 'title' || role === 'head' ? 'header' : undefined} {...rest} style={[base, style]} />;
 }
 
@@ -47,12 +51,12 @@ export function Enter({ children, order = 0, style, testID }: { children: ReactN
 /* ---------- buttons ---------- */
 export type BtnProps = { label: string; onPress?: () => void; kind?: 'main' | 'quiet'; icon?: IconName; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle> };
 export function Btn({ label, onPress, kind = 'main', icon, disabled, testID, style }: BtnProps) {
-  const k = useSkin(), main = kind === 'main', lip = k.lip;
+  const k = useSkin(), quiet = useQuiet(), main = kind === 'main', lip = k.lip;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress} style={style}>
       {({ pressed }) => (
-        <View style={{ borderRadius: k.button, paddingBottom: lip, backgroundColor: main ? k.accentLip : k.tintLip, opacity: disabled ? size.faded : pressed && !lip ? size.pressed : 1 }}>
-          <View style={[css.face, { borderRadius: k.button, backgroundColor: main ? k.accent : k.tint, transform: pressed && lip ? [{ translateY: lip - 1 }] : [] }]}>
+        <View style={{ borderRadius: k.button, paddingBottom: lip, backgroundColor: main ? k.accentLip : lip ? k.tintLip : quiet, opacity: disabled ? size.faded : pressed && !lip ? size.pressed : 1 }}>
+          <View style={[css.face, { borderRadius: k.button, backgroundColor: main ? k.accent : quiet, transform: pressed && lip ? [{ translateY: lip - 1 }] : [] }]}>
             {icon ? <Icon name={icon} size={size.iconSmall} color={main ? k.onAccent : k.ink} /> : null}
             <T role="button" tone={main ? 'onAccent' : 'ink'} center style={css.shrink}>{label}</T>
           </View>
@@ -86,12 +90,12 @@ export function Fold({ label, children, testID, open: first = false }: { label: 
 export type Option<V extends string> = { value: V; label: string; detail?: string; icon?: IconName };
 /** One of a few, side by side as pills. */
 export function Pills<V extends string>({ label, value, options, onChange, testID }: { label: string; value: V | null; options: readonly Option<V>[]; onChange: (v: V) => void; testID?: string }) {
-  const k = useSkin();
+  const k = useSkin(), quiet = useQuiet();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={css.pills}>
       {options.map((o) => { const on = o.value === value; return (
         <Pressable key={o.value} testID={testID ? `${testID}-${o.value}` : undefined} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onChange(o.value)}
-          style={({ pressed }) => [css.pill, { backgroundColor: on ? k.accent : k.tint, borderRadius: k.id === 'clinical' ? k.button : u(6) }, pressed && css.pressed]}>
+          style={({ pressed }) => [css.pill, { backgroundColor: on ? k.accent : quiet, borderRadius: k.id === 'clinical' ? k.button : u(6) }, pressed && css.pressed]}>
           {o.icon ? <Icon name={o.icon} size={size.iconSmall} color={on ? k.onAccent : k.ink} /> : null}
           <T role="smallStrong" tone={on ? 'onAccent' : 'ink'}>{o.label}</T>
         </Pressable>); })}
@@ -112,14 +116,16 @@ export function Choices<V extends string>({ label, value, options, onChange, tes
     </View>
   );
 }
+/** About how many lines these words need in a full-width box, so a longer or larger text never hides its last line. */
+export const linesOf = (words: string, scale: number) => words.split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length * scale / 31)), 0);
 export function Field({ label, value, onChange, placeholder, lines, hideLabel, onSubmit, testID, style }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; lines?: number; hideLabel?: boolean; onSubmit?: () => void; testID?: string; style?: StyleProp<ViewStyle> }) {
-  const k = useSkin(), { fontScale } = useTextScale(), [focus, setFocus] = useState(false), spec = k.type.body;
+  const k = useSkin(), { fontScale } = useTextScale(), [focus, setFocus] = useState(false), spec = k.type.body, tall = lines ? Math.max(lines, linesOf(value, fontScale)) : 0;
   return (
     <View style={style}>
       {hideLabel ? null : <T role="smallStrong" tone="soft" style={css.fieldLabel}>{label}</T>}
       <TextInput testID={testID} accessibilityLabel={label} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={k.edge} multiline={!!lines} onSubmitEditing={onSubmit}
         onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} allowFontScaling={false}
-        style={[css.input, { ...spec, fontSize: spec.fontSize * fontScale, lineHeight: spec.lineHeight * fontScale, color: k.ink, backgroundColor: k.raised, borderColor: focus ? k.accent : k.edge, borderRadius: Math.min(k.radius, u(5)), minHeight: lines ? lines * spec.lineHeight * fontScale + u(8) : size.field }, NO_OUTLINE]} />
+        style={[css.input, { ...spec, fontSize: spec.fontSize * fontScale, lineHeight: spec.lineHeight * fontScale, color: k.ink, backgroundColor: k.raised, borderColor: focus ? k.accent : k.edge, borderRadius: Math.min(k.radius, u(5)), minHeight: tall ? tall * spec.lineHeight * fontScale + u(8) : size.field }, NO_OUTLINE]} />
     </View>
   );
 }
@@ -152,13 +158,13 @@ export function Private({ text, style }: { text: string; style?: StyleProp<ViewS
   return <View testID="mfm-private" style={[css.private, { backgroundColor: k.wash, borderRadius: k.radius }, style]}><View style={css.pointIcon}><Icon name="lock" size={size.iconSmall} color={k.accent} /></View><T role="small" style={css.fill}>{text}</T></View>;
 }
 /** What just changed, beside where it changed, with its way back. */
-export function Changed({ at, style }: { at: string; style?: StyleProp<ViewStyle> }) {
-  const { s, act } = useFamily(), k = useSkin();
+export function Changed({ at, text, style }: { at: string; /** Other words for the same change. */ text?: string; style?: StyleProp<ViewStyle> }) {
+  const { s, act } = useFamily(), k = useSkin(), quiet = useQuiet();
   if (s.undo?.at !== at) return null;
   return (
     <Enter key={s.undo.text} style={style}>
-      <View accessibilityLiveRegion="polite" style={[css.changed, { backgroundColor: k.tint, borderRadius: k.radius }]}>
-        <T role="small" style={css.fill}>{s.undo.text}</T>
+      <View accessibilityLiveRegion="polite" style={[css.changed, { backgroundColor: quiet, borderRadius: k.radius }]}>
+        <T role="small" style={css.fill}>{text ?? s.undo.text}</T>
         <Link testID="mfm-undo" label="Undo" icon="undo-2" onPress={() => act({ type: 'undo' })} />
       </View>
     </Enter>

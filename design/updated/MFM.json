@@ -11,9 +11,9 @@
     "4. Standard: one link for the family chat; people ask for a place and you let them in",
     "5. Refined: a letter to one person; asking, answering, ending and leaving are one short correspondence",
     "6. Refined: one written page everyone reads alike, with tappable words, and paying can pass to someone else",
-    "7. Refined: set up together with both phones on one screen; you prepare it, they decide, Coach runs the rest",
+    "7. Refined: ask Coach, then set up together with both phones on one screen; you prepare it, they decide",
     "8. Clinical: the year as one line per person, with an end date you can agree on from the first day",
-    "9. Clinical: paste everyone at once; Form sorts ready, needs a fix and next in line",
+    "9. Clinical: who sees what, row by row; look at both sides before you ask, and they can always read your exact line about them",
     "10. Clinical: Apple's own Family Sharing, with no invitations and plain words about what Form then can't do"
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
@@ -26,7 +26,7 @@
     { "title": "6. Refined: one page everyone sees alike", "path": "?gallery=1&page=set-mfm&chrome=0&v=6" },
     { "title": "7. Refined: set up together, two phones", "path": "?gallery=1&page=set-mfm&chrome=0&v=7" },
     { "title": "8. Clinical: everyone’s year on one line", "path": "?gallery=1&page=set-mfm&chrome=0&v=8" },
-    { "title": "9. Clinical: paste a list, Form sorts it", "path": "?gallery=1&page=set-mfm&chrome=0&v=9" },
+    { "title": "9. Clinical: who sees what, before you share", "path": "?gallery=1&page=set-mfm&chrome=0&v=9" },
     { "title": "10. Clinical: your Apple family, no invitations", "path": "?gallery=1&page=set-mfm&chrome=0&v=10" }
   ],
   "states": "Add &state= start, move, invite, home, full, expired, invited, paying, member, remove, stop or told to open a main moment. Add &text=ax2 for large text and &motion=reduced for less motion."

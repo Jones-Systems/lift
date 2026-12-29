@@ -16,9 +16,9 @@ export const TODAY = new Date(2027, 0, 12);
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 export const daysBetween = (a: Date, b: Date) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86_400_000);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-/** "January 26", with the year once it isn't this year. */
-export const day = (d: Date) => `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === TODAY.getFullYear() ? '' : `, ${d.getFullYear()}`}`;
-export const shortDay = (d: Date) => `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}`;
+/** "January 26", with the year once it isn't this year. The spaces don't break, so a date stays on one line. */
+export const day = (d: Date) => `${MONTHS[d.getMonth()]}\u00a0${d.getDate()}${d.getFullYear() === TODAY.getFullYear() ? '' : `,\u00a0${d.getFullYear()}`}`;
+export const shortDay = (d: Date) => `${MONTHS[d.getMonth()].slice(0, 3)}\u00a0${d.getDate()}`;
 export const monthLetter = (month: number) => MONTHS[month % 12].slice(0, 1);
 /** The single membership Alex has now, and the day the one someone else pays for runs out. */
 export const SINGLE_PAID = new Date(2026, 9, 3), SINGLE_ENDS = new Date(2027, 9, 3), THEIR_OWN_ENDS = new Date(2027, 2, 3);

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
-import { AppleBuy, Avatar, Btn, Changed, Choices, css, Enter, Field, Fold, Line, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
+import { AppleBuy, Avatar, Btn, Changed, Choices, css, Enter, Field, Fold, Line, linesOf, Link, markOf, OtherPhone, Page, Pills, Points, Private, Sample, SampleLink, T, useGuest, useScreens, useSkin, type VersionProps } from './kit';
 import { addDays, closes, counts, day, EACH_GETS, freeLine, idOf, money, NOTICE_DAYS, PLACES, PRICE, PRIVATE_BUYER, PRIVATE_GUEST, RENEWS, SINGLE_ENDS, THEIR_OWN_ENDS, THEY_KEEP, useFamily, WHO_FOR, YOU, YOU_KEEP, type How, type Person } from './model';
 import { Ending, farewell, GetForm, OnYourOwn, StopPlan, WhenToStart } from './parts';
 import { serif, size, u } from './tokens';
@@ -24,7 +24,7 @@ function Sheetlet({ to, text, from, onChange }: { to: string; text: string; from
   return (
     <View style={[css.tight, { backgroundColor: k.raised, borderRadius: k.radius, borderWidth: size.hair, borderColor: k.line, padding: u(6) }]}>
       <T role="head">{`Dear ${to},`}</T>
-      {onChange ? <TextInput testID="v5-letter" accessibilityLabel={`Your letter to ${to}`} value={text} onChangeText={onChange} multiline allowFontScaling={false} style={{ ...spec, ...serif, fontSize: 20 * fontScale, lineHeight: line * 0.86 * fontScale, color: k.ink, minHeight: u(44) * fontScale, padding: 0 }} /> : <T role="lead" style={serif}>{text}</T>}
+      {onChange ? <TextInput testID="v5-letter" accessibilityLabel={`Your letter to ${to}`} value={text} onChangeText={onChange} multiline allowFontScaling={false} style={{ ...spec, ...serif, fontSize: 20 * fontScale, lineHeight: line * 0.86 * fontScale, color: k.ink, minHeight: Math.max(4, linesOf(text, fontScale)) * line * 0.86 * fontScale, padding: 0 }} /> : <T role="lead" style={serif}>{text}</T>}
       <T role="head">{from}</T>
     </View>
   );

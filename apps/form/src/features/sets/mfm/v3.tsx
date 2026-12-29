@@ -11,9 +11,10 @@ import { size, u } from './tokens';
 const CREW = 'Morning Crew', MATES = ['Sam', 'Theo', 'Nina', 'Ivo'] as const;
 
 /** Someone in the crew, or someone you added yourself. Only the right-hand word is about the plan, and only you see it. */
-function Mate({ name, p, wants, onPress }: { name: string; p?: Person; wants: boolean; onPress: () => void }) {
+function Mate({ name, p, wants, full, onPress }: { name: string; p?: Person; wants: boolean; full: boolean; onPress: () => void }) {
   const k = useSkin(), closed = !!p && markOf(p) === 'closed', word = wants ? 'Said yes' : !p || closed ? 'Offer a place' : p.status === 'waiting' ? 'Asked' : p.status === 'ending' ? `Until ${day(p.until ?? p.sent)}` : p.status === 'held' ? `From ${day(p.from ?? p.sent)}` : 'On your plan';
   const offer = !wants && (!p || closed);
+  if (offer && full) return <View style={[css.row, { minHeight: u(16) }]}><Avatar name={name} mark="in" /><T role="strong" style={css.fill}>{name}</T><T role="small" tone="soft">No free place</T></View>;
   return (
     <Pressable testID={`v3-mate-${idOf(name)}`} accessibilityRole="button" accessibilityLabel={`${name}. ${word}`} onPress={onPress} style={({ pressed }) => [css.row, { minHeight: u(16) }, pressed && css.pressed]}>
       <Avatar name={name} mark="in" /><T role="strong" style={css.fill}>{name}</T>
@@ -70,9 +71,9 @@ function CrewPage({ wants, setWants, go, state }: { wants: readonly string[]; se
           {quiet.map((p) => <View key={p.id} style={[css.row, { backgroundColor: k.wash, borderRadius: k.radius, paddingLeft: u(4), paddingRight: u(2) }]}><T role="small" style={css.fill}>{`${p.name}: ${standing(p).charAt(0).toLowerCase()}${standing(p).slice(1)}`}</T><Link label="OK" onPress={() => act({ type: 'clear', id: p.id })} testID={`v3-ok-${p.id}`} /></View>)}
           <View>
             {s.undo && s.undo.at !== 'plan' && !detail ? <Changed at={s.undo.at} /> : null}
-            {MATES.map((name) => <Mate key={name} name={name} p={s.people.find((p) => p.name === name)} wants={single && wants.includes(idOf(name))} onPress={() => open(name)} />)}
-            {outside.length ? <><T role="smallStrong" tone="soft" style={{ marginTop: u(4) }}>Not in the crew</T>{outside.map((p) => <Mate key={p.id} name={p.name} p={p} wants={single && wants.includes(p.id)} onPress={() => open(p.name)} />)}</> : null}
-            <Link testID="v3-outside" icon="plus" label="Someone outside the crew" onPress={() => setSheet('+')} style={css.start} />
+            {MATES.map((name) => <Mate key={name} name={name} p={s.people.find((p) => p.name === name)} full={!single && c.free === 0} wants={single && wants.includes(idOf(name))} onPress={() => open(name)} />)}
+            {outside.length ? <><T role="smallStrong" tone="soft" style={{ marginTop: u(4) }}>Not in the crew</T>{outside.map((p) => <Mate key={p.id} name={p.name} p={p} full={!single && c.free === 0} wants={single && wants.includes(p.id)} onPress={() => open(p.name)} />)}</> : null}
+            {!single && c.free === 0 ? null : <Link testID="v3-outside" icon="plus" label="Someone outside the crew" onPress={() => setSheet('+')} style={css.start} />}
           </View>
           <View style={css.row}><Icon name="eye-off" size={size.iconSmall} color={k.soft} /><T role="small" tone="soft" style={css.fill}>Only you see the words on the right. The crew never sees who you asked or who pays.</T></View>
           <Line />

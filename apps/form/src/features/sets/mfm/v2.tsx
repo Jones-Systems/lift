@@ -101,7 +101,7 @@ function PersonLine({ p, open, onToggle, go, endOpen }: { p: Person; open: boole
 function Home({ go, first, endOpen, stopOpen, onAdd }: { go: (to: string) => void; first: string | null; endOpen: boolean; stopOpen: boolean; onAdd: (d: Draft) => void }) {
   const { s, act } = useFamily(), [open, setOpen] = useState<string | null>(first), [name, setName] = useState(''), c = counts(s), sums = compare(c.taken), known = s.people.some((p) => p.id === idOf(name)) || idOf(name) === idOf(YOU);
   return (
-    <Page id="v2-home" back="Today">
+    <Page id="v2-home" back="You">
       <View style={css.stack}>
         <View style={css.close}><T role="title">People you pay for</T><T tone="soft">{`${placesLine(s)}. ${freeLine(s)}.`}</T></View>
         <Bars people={c.taken} />

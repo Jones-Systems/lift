@@ -117,7 +117,7 @@ function Home({ go, first, endOpen, stopOpen }: { go: (to: string) => void; firs
 function Guest({ id, go }: { id: string; go: (to: string) => void }) {
   const { act, s } = useFamily(), p = useGuest(id), [step, setStep] = useState<'message' | 'offer' | 'get'>(p?.before === 'new' ? 'message' : 'offer'), [when, setWhen] = useState<'later' | 'now'>('later');
   if (!p) return null;
-  const five = <View style={{ flexDirection: 'row', gap: u(2) }}>{Array.from({ length: PLACES }, (_, i) => <Avatar key={i} d={u(11)} name={i === 0 ? YOU : i === 1 ? p.name : undefined} mark={i === 0 ? 'you' : i === 1 ? (p.status === 'joined' ? 'in' : 'waiting') : 'free'} />)}</View>;
+  const five = <View style={{ flexDirection: 'row', gap: u(2) }}><Avatar d={u(11)} name={YOU} mark="you" /><Avatar d={u(11)} name={p.name} mark={p.status === 'joined' ? 'in' : 'waiting'} /></View>;
   const offer = p.status === 'waiting' && step === 'offer', later = p.before === 'pays' && when === 'later';
   return (
     <Page id={`v1-guest-${p.status}-${step}`} top={<OtherPhone name={p.name} onBack={() => go('home')} />}
