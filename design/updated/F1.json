@@ -1,15 +1,15 @@
 {
   "code": "F1",
   "title": "Body scan and form review",
-  "state": "draft",
+  "state": "ready",
   "summary": "Film a set, watch your own lift played back from the side by a lifelike figure, and leave with one clear thing to try next time.",
   "changes": [
     "The drawn paper people, sun and dunes are gone. A lifelike 3D adult in everyday clothes stands in soft light on one deep green ground.",
-    "The review fits one screen: the lift itself, bar path, depth, pace and angles one at a time, the five reps, and what the coach says about each.",
-    "You can drag across the lift to move through it, and lay your smoothest rep over it as a paler figure.",
-    "Each rep starts with what went well, then offers at most one thing to try. Keeping it for the next set shows Undo in the same place.",
-    "Filming shows where to put the phone in the room, waits for your tap before the camera and again before filming, and counts in large numbers.",
-    "Measuring shows where the tape goes on the body beside one large number, and the trend, saving choice and deleting are calmer and easier to read."
+    "The review fits one screen: the lift itself, one reading at a time, the five reps, and what went well before the one thing to try. Distances are whole centimetres and marked as estimates.",
+    "You can drag across the lift to move through it, and lay the smoothest rep over it at the moment the two differ most.",
+    "Filming shows where to put the phone in the room and counts in large numbers. Pausing offers help that takes effect: a lighter weight, a box, a set without filming, or stopping kindly.",
+    "Measuring shows where the tape goes and starts from your last saved number, or from none. You can slide, step or type it, and only a number you set can be saved.",
+    "Saving, keeping a cue and deleting each show what changed, with Undo beside it."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web",

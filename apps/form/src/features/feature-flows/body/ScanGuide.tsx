@@ -131,15 +131,16 @@ function Lines({ view, tip }: { view: Look; tip: number }) {
         ] : null}
       </Svg>
       {tip === 1 ? level.map((place, i) => <Arrives key={i} drawn={drawn} at={i ? 1 : scan.curve.before} style={s.layer}><Svg width="100%" height="100%">{end(place, 'end')}</Svg></Arrives>) : null}
+      {tip === 0 && !large ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.52), 'Beside you', 'over')] : null}
       {tip === 1 && on(level[1])[0] - on(level[0])[0] > scan.line.labelLeast ? label(middle(level[0], level[1], 0.5), 'Level with your hip', 'over') : null}
       {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], 0, live ? beyond : 0], String(n), live ? 'on' : 'under')) : null}
     </View>
   );
 }
 
-/** Where the body is a saved picture, the phone is drawn over it: from behind in the first tip, and side-on in the others. */
+/** Where the body is a saved picture, the phone is drawn over it. */
 function PhoneDrawn({ view, at: { away, high } }: { view: Look; at: PhoneAt }) {
-  const { rim, back, stand, lens } = scan.color, [lensX, lensY] = onScreen(view, [-away, high + 0.085, -0.03]), on = (y: number, z: number) => onScreen(view, [-away, y, z]), { tall, wide, foot } = PHONE;
+  const { rim, back, stand } = scan.color, on = (y: number, z: number) => onScreen(view, [-away, y, z]), { tall, wide, foot } = PHONE;
   return (
     <>
       <Path d={`${path([on(0, 0), on(high, 0)])}${path([on(0, -foot), on(0, foot)])}`} stroke={stand} strokeWidth={scan.line.tick / 2} strokeLinecap="round" />
