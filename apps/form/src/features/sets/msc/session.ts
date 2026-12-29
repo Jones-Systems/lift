@@ -11,7 +11,11 @@ export type Session = Readonly<{
 }>;
 type Options = { /** What a set reads. Left out, the cues that are on, round after round. Null reads nothing by itself. */ items?: ((s: State) => readonly Item[]) | null; /** False leaves the sample's headphones in. */ unplug?: boolean };
 
-export const from = (patch: Partial<State>): State => ({ ...START, ...patch });
+/** A sample moment. One that opens on a rest has a set behind it, and that set can be taken back like any other. */
+export const from = (patch: Partial<State>): State => {
+  const s = { ...START, ...patch }, last = s.log.at(-1);
+  return s.stage === 'rest' && last ? { ...s, logged: { ...s, ...last, log: s.log.slice(0, -1), stage: 'going' } } : s;
+};
 
 export function useSession(initial: State, { items, unplug = true }: Options = {}): Session {
   const [s, act] = useReducer(reduce, initial), r = useReader(spoken(s)), latest = useRef(s), make = useRef(items), last = useRef<Item | null>(null), [begun, setBegun] = useState(false);

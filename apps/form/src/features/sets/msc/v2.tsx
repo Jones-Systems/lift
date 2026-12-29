@@ -17,7 +17,7 @@ const NAME: Record<Key, string> = { speed: 'Speed', wait: 'Quiet', times: 'Each 
 
 const OPEN = {
   today: from({}), player: from({}), set: from({ stage: 'going', on: true }), out: from({ stage: 'going', on: true, set: 2, sound: 'out' }), silent: from({ stage: 'going', on: true, sound: 'screen' }),
-  rest: from({ stage: 'rest', on: true, set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } }), later: from({ on: true, all: { speed: 0.9, wait: 8, times: 2 }, own: { 'bench-press': { speed: 1.1, wait: 5, times: 1 } } }),
+  rest: from({ stage: 'rest', on: true, set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }] }), later: from({ on: true, all: { speed: 0.9, wait: 8, times: 2 }, own: { 'bench-press': { speed: 1.1, wait: 5, times: 1 } } }),
 } as const;
 
 export default function V2({ start }: VersionProps) {
@@ -61,11 +61,11 @@ export default function V2({ start }: VersionProps) {
 
 /** On every page: what would be read, or is being read, and one button. */
 function Mini({ x: y, play: tap, onOpen }: { x: Session; play: () => void; onOpen: () => void }) {
-  const look = useLook(), many = readable(y.s, y.id).length;
+  const look = useLook(), { large } = useEnv(), many = readable(y.s, y.id).length;
   return (
     <View style={[st.mini, { backgroundColor: look.quiet }]} testID="msc-mini">
       <Pressable testID="msc-open" accessibilityRole="button" accessibilityLabel="Open your cues" onPress={onOpen} style={({ pressed }) => [st.miniText, pressed && g.pressed]}>
-        <T r="strong" lines={1}>{y.r.running ? y.line?.text ?? '' : 'Your cues, read aloud'}</T><T r="small" soft lines={1}>{y.r.running ? doing(y) : y.s.on ? `On · ${moveOf(y.s).name} · ${y.pace.speed}×` : `Off · ${many} cues for ${moveOf(y.s).name.toLowerCase()}`}</T>
+        <T r="strong" lines={large ? 2 : 1}>{y.r.running ? y.line?.text ?? '' : large ? 'Your cues' : 'Your cues, read aloud'}</T><T r="small" soft lines={1}>{y.r.running ? doing(y) : y.s.on ? `On · ${moveOf(y.s).name} · ${y.pace.speed}×` : large ? `Off · ${many} cues` : `Off · ${many} cues for ${moveOf(y.s).name.toLowerCase()}`}</T>
       </Pressable>
       <IconBtn strong icon={y.r.running ? 'pause' : 'play'} label={y.r.running ? 'Pause' : 'Turn on and hear your cues'} onPress={tap} testID="msc-play" />
     </View>
@@ -94,7 +94,7 @@ function Value({ label, on, onPress, testID }: { label: string; on: boolean; onP
 
 /** The whole player: what is said now, the controls, the queue, and which exercise it is for. */
 function Player({ x, onClose, play, stop, onStop, inSet }: { x: Session; onClose: () => void; play: () => void; stop: Stop; onStop: (s: Stop) => void; inSet: boolean }) {
-  const { s, act, r } = x, look = useLook(), { short } = useEnv(), [move, setMove] = useState<MoveId>(x.id), own = !!s.own[move], items = rounds(readable(s, move), paceOf(s, move)), at = r.running ? r.now?.index ?? 0 : -1, name = MOVES.find((m) => m.id === move)!.name;
+  const { s, act, r } = x, look = useLook(), { short, large } = useEnv(), [move, setMove] = useState<MoveId>(x.id), own = !!s.own[move], items = rounds(readable(s, move), paceOf(s, move)), at = r.running ? r.now?.index ?? 0 : -1, name = MOVES.find((m) => m.id === move)!.name;
   return (
     <View style={[st.player, { backgroundColor: look.paper }]} testID="msc-player">
       <Status />
@@ -106,7 +106,7 @@ function Player({ x, onClose, play, stop, onStop, inSet }: { x: Session; onClose
         <SoundNote session={x} style={g.t4} />
         <View style={[g.wrap, g.t5]} accessibilityRole="radiogroup" accessibilityLabel="Which exercise">{MOVES.map((m) => <Chip key={m.id} choice label={m.name} selected={m.id === move} onPress={() => { setMove(m.id); if (!inSet) { r.stop(); act({ type: 'visit', move: m.id }); } }} testID={`msc-list-${m.id}`} />)}</View>
         <View style={g.t4}><Dials key={`${move}-${own}`} x={x} move={own ? move : null} /></View>
-        <View style={[g.between, g.t2]}><T r="small" soft style={g.shrink}>{own ? `Only for ${name.toLowerCase()}` : 'Same for every exercise'}</T><Link onPress={() => act(own ? { type: 'same', move, note: { at: 'dial', text: `${name} is read like the others.` } } : { type: 'pace', move, patch: {}, note: { at: 'dial', text: `${name} now has its own speed, quiet and repeats.` } })} label={own ? 'Make it the same' : 'Give it its own'} testID="msc-scope" /></View>
+        <View style={[large ? null : g.between, g.t2]}><T r="small" soft style={g.shrink}>{own ? `Only for ${name.toLowerCase()}` : 'Same for every exercise'}</T><Link onPress={() => act(own ? { type: 'same', move, note: { at: 'dial', text: `${name} is read like the others.` } } : { type: 'pace', move, patch: {}, note: { at: 'dial', text: `${name} now has its own speed, quiet and repeats.` } })} label={own ? 'Make it the same' : 'Give it its own'} testID="msc-scope" /></View>
         <T r="head" header style={g.t5}>In this order</T><CueList session={x} move={move} />
         <T r="head" header style={g.t5}>Stop after</T><View style={[g.wrap, g.t2]} accessibilityRole="radiogroup" accessibilityLabel="Stop after">{(Object.keys(STOP) as Stop[]).map((k) => <Chip key={k} choice label={STOP[k]} selected={stop === k} onPress={() => onStop(k)} testID={`msc-stop-${k}`} />)}</View>
         <View style={g.t4}><MusicRow session={x} /><OutputRow session={x} /></View>

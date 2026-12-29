@@ -33,17 +33,17 @@ export type State = Readonly<{
   on: boolean; all: Pace; own: Readonly<Partial<Record<MoveId, Pace>>>; cues: Readonly<Record<MoveId, readonly Cue[]>>; music: Music; sound: Sound;
   move: number; /** From 1. */ set: number; reps: number; kg: number; log: readonly Entry[];
   /** `ready` waits for a tap before the first set, `going` is a set, `rest` is after one, `over` is after the last. */ stage: 'ready' | 'going' | 'rest' | 'over';
-  note: Note | null; /** The state one change ago. */ before: State | null;
+  note: Note | null; /** The state one change ago. */ before: State | null; /** The set as it was before it was logged, kept until the next one starts. */ logged: State | null;
 }>;
 export type Action =
   | { type: 'on'; on: boolean } | { type: 'pace'; patch: Partial<Pace>; /** One exercise, or null for all. */ move: MoveId | null; note?: Note }
   | { type: 'same'; move: MoveId; note?: Note } | { type: 'spread'; move: MoveId; note?: Note }
   | { type: 'cue'; move: MoveId; id: string; patch: Partial<Cue>; note?: Note } | { type: 'shift'; move: MoveId; id: string; by: -1 | 1; note?: Note }
   | { type: 'order'; move: MoveId; ids: readonly string[]; note?: Note } | { type: 'add'; move: MoveId; text: string; note?: Note } | { type: 'drop'; move: MoveId; id: string; note?: Note }
-  | { type: 'cues'; move: MoveId; cues: readonly Cue[]; /** The app's own doing. Taking back a logged set still works, and takes this with it. */ quietly?: boolean; note?: Note } | { type: 'music'; music: Music } | { type: 'sound'; sound: Sound } | { type: 'step'; field: 'reps' | 'kg'; by: -1 | 1 }
-  | { type: 'go' } | { type: 'log' } | { type: 'undo' } | { type: 'hush' } | { type: 'visit'; move: MoveId } | { type: 'reps'; reps: number; note?: Note };
+  | { type: 'cues'; move: MoveId; cues: readonly Cue[]; /** The app's own doing. The version that does it says so and offers its own Undo. */ quietly?: boolean; note?: Note } | { type: 'music'; music: Music } | { type: 'sound'; sound: Sound } | { type: 'step'; field: 'reps' | 'kg'; by: -1 | 1 }
+  | { type: 'go' } | { type: 'log' } | { type: 'unlog' } | { type: 'undo' } | { type: 'hush' } | { type: 'visit'; move: MoveId };
 
-export const START: State = { on: false, all: USUAL, own: {}, cues: CUES, music: 'lower', sound: 'headphones', move: 0, set: 1, reps: MOVES[0].reps, kg: MOVES[0].kg, log: [], stage: 'ready', note: null, before: null };
+export const START: State = { on: false, all: USUAL, own: {}, cues: CUES, music: 'lower', sound: 'headphones', move: 0, set: 1, reps: MOVES[0].reps, kg: MOVES[0].kg, log: [], stage: 'ready', note: null, before: null, logged: null };
 
 const hold = (n: number, [least, most]: readonly [number, number]) => Math.min(most, Math.max(least, Math.round(n * 100) / 100));
 export const clean = (p: Pace): Pace => ({ speed: hold(p.speed, LIMIT.speed), wait: hold(p.wait, LIMIT.wait), times: hold(Math.round(p.times), LIMIT.times) });
@@ -54,7 +54,7 @@ export const readable = (s: State, move: MoveId): readonly Cue[] => s.cues[move]
 export const spoken = (s: State): boolean => s.sound === 'headphones' || s.sound === 'phone';
 
 export function reduce(s: State, a: Action): State {
-  /** Every change can be taken back, one step. */
+  /** Every change to the cues can be taken back, one step. Reps, weight and the log are not touched by that. */
   const to = (patch: Partial<State>, note?: Note): State => ({ ...s, ...patch, note: note ?? null, before: { ...s, before: null, note: null } });
   const list = (move: MoveId, next: readonly Cue[], note?: Note): State => to({ cues: { ...s.cues, [move]: next } }, note);
   switch (a.type) {
@@ -72,20 +72,21 @@ export function reduce(s: State, a: Action): State {
     case 'order': { const all = s.cues[a.move], first = a.ids.flatMap((id) => all.find((c) => c.id === id) ?? []); return list(a.move, [...first, ...all.filter((c) => !a.ids.includes(c.id))], a.note); }
     case 'add': { const text = a.text.trim().slice(0, CUE_MOST); return text ? list(a.move, [...s.cues[a.move], { id: `m${s.cues[a.move].length}-${text.length}`, text, mine: true, on: true }], a.note) : s; }
     case 'drop': return list(a.move, s.cues[a.move].filter((c) => c.id !== a.id), a.note);
-    case 'cues': return a.quietly ? { ...s, cues: { ...s.cues, [a.move]: a.cues } } : list(a.move, a.cues, a.note);
+    case 'cues': return a.quietly ? { ...s, cues: { ...s.cues, [a.move]: a.cues }, note: null, before: null } : list(a.move, a.cues, a.note);
     case 'music': return { ...s, music: a.music };
     // Plugging in or choosing the speaker is the person's own act, so it needs no undo.
     case 'sound': return { ...s, sound: a.sound };
     case 'step': return a.field === 'reps' ? { ...s, reps: Math.min(50, Math.max(0, s.reps + a.by)) } : { ...s, kg: Math.min(300, Math.max(0, s.kg + 2.5 * a.by)) };
-    case 'reps': return to({ reps: a.reps }, a.note);
-    case 'visit': { const move = MOVES.findIndex((m) => m.id === a.move); return { ...s, move, set: 1, reps: MOVES[move].reps, kg: MOVES[move].kg, stage: 'ready', note: null }; }
-    case 'go': return s.stage === 'over' ? { ...s, ...fresh(0), log: [], stage: 'ready' } : { ...s, stage: 'going', note: null };
+    case 'visit': { const move = MOVES.findIndex((m) => m.id === a.move); return { ...s, move, set: 1, reps: MOVES[move].reps, kg: MOVES[move].kg, stage: 'ready', note: null, logged: null }; }
+    case 'go': return s.stage === 'over' ? { ...s, ...fresh(0), log: [], stage: 'ready', note: null, logged: null } : { ...s, stage: 'going', note: null, logged: null };
     case 'log': {
-      const at = MOVES[s.move], log = [...s.log, { move: s.move, set: s.set, reps: s.reps, kg: s.kg }], logged = { ...to({ log }), note: { at: 'log', text: `Logged ${s.reps} × ${s.kg} kg` } };
+      const at = MOVES[s.move], log = [...s.log, { move: s.move, set: s.set, reps: s.reps, kg: s.kg }], logged: State = { ...s, log, note: null, before: null, logged: { ...s, note: null, before: null, logged: null } };
       if (s.set < at.sets) return { ...logged, set: s.set + 1, stage: 'rest' };
       return s.move + 1 < MOVES.length ? { ...logged, ...fresh(s.move + 1), stage: 'rest' } : { ...logged, stage: 'over' };
     }
-    case 'undo': return s.before ? { ...s.before, on: s.on, sound: s.sound } : s;
+    // The set comes back as it was. What was changed about the cues since then stays.
+    case 'unlog': return s.logged ? { ...s, move: s.logged.move, set: s.logged.set, reps: s.logged.reps, kg: s.logged.kg, log: s.logged.log, stage: s.logged.stage, note: null, logged: null } : s;
+    case 'undo': return s.before ? { ...s, all: s.before.all, own: s.before.own, cues: s.before.cues, note: null, before: null } : s;
     case 'hush': return s.note ? { ...s, note: null } : s;
   }
 }

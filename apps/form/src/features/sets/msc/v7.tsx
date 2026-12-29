@@ -17,6 +17,8 @@ const MOMENTS: readonly { id: Moment; name: string; says: string; short: string 
 type Plan = Readonly<Record<string, Moment>>;
 /** Where each sample cue starts out. A cue someone adds joins the ones for getting into place. */
 const PLAN: Plan = { s1: 'before', s2: 'before', s4: 'during', s3: 'last', b1: 'before', b3: 'before', b2: 'during', r2: 'before', r1: 'during', r3: 'last' };
+/** A breath after each line for getting into place, in milliseconds, before it waits for an answer. */
+const BREATH = 400;
 const momentOf = (plan: Plan, c: Cue): Moment => plan[c.id] ?? 'before';
 const cuesIn = (s: State, move: MoveId, plan: Plan, moment: Moment): readonly Cue[] => s.cues[move].filter((c) => c.on && momentOf(plan, c) === moment);
 /** What is said while lifting: the cues for that, then quiet until about two reps are left, then the last ones. */
@@ -29,7 +31,7 @@ function lifting(s: State, move: MoveId, plan: Plan, pace: Pace): Item[] {
 const GENTLE: Pace = { speed: 0.95, wait: 8, times: 2 };
 const base = from({ all: GENTLE });
 const OPEN = {
-  find: base, plan: from({ ...base, on: true }), set: from({ ...base, on: true, stage: 'going' }), rest: from({ ...base, on: true, stage: 'rest', set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } }),
+  find: base, plan: from({ ...base, on: true }), set: from({ ...base, on: true, stage: 'going' }), rest: from({ ...base, on: true, stage: 'rest', set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }] }),
   out: from({ ...base, on: true, stage: 'going', set: 2, sound: 'out' }), silent: from({ ...base, on: true, stage: 'going', sound: 'screen' }), later: from({ ...base, on: true, own: { 'back-squat': { speed: 0.8, wait: 12, times: 1 } } }),
 } as const;
 
@@ -41,7 +43,7 @@ export default function V7({ start }: VersionProps) {
   /** Reads one line for getting into place, or, when those are done, goes on with the lifting. */
   const say = (n: number) => {
     const move = moveOf(latest.current.s).id; setStep(n);
-    if (n < lines(move).length) r.start(() => { const c = lines(move)[n]; return c ? [itemOf(c, latest.current.pace.speed)] : []; }); else r.start(() => lift(move));
+    if (n < lines(move).length) r.start(() => { const c = lines(move)[n]; return c ? [itemOf(c, latest.current.pace.speed, BREATH)] : []; }); else r.start(() => lift(move));
   };
   const lastNow = () => { const at = lift(id).findIndex((it) => it.key.startsWith('last-')); if (at >= 0) r.start(() => lift(id), { at }); };
   const x: Session = {
@@ -83,7 +85,7 @@ function Going({ x, step, place, plan, onSay, onLast }: { x: Session; step: numb
       <View style={g.middle}>
         <T r="small" soft testID="msc-doing">{doing}</T>
         <Words now={now?.item.text === text ? now : null} text={text} style={g.t2} testID="msc-cue" />
-        {settling && place[at + 1] ? <T r="head" soft style={g.t4}>{`Then: ${place[at + 1].text}`}</T> : null}
+        {settling && s.sound !== 'out' && place[at + 1] ? <T r="head" soft style={g.t4}>{`Then: ${place[at + 1].text}`}</T> : null}
         <SoundNote session={x} style={g.t4} />
       </View>
       {!s.on || s.sound === 'out' ? null : !begun || over ? <Chip icon="play" label={over ? 'Read them again' : 'Read them now'} onPress={() => onSay(0)} style={[g.self, g.t3]} testID="msc-reread" />
@@ -146,5 +148,5 @@ function Voice({ x }: { x: Session }) {
 }
 const st = StyleSheet.create({
   steps: { flexDirection: 'row', gap: sp(2) }, bar: { height: z.quietLine, borderRadius: z.round }, moment: { borderLeftWidth: z.ring, paddingLeft: sp(4), marginBottom: sp(4) }, above: { marginBottom: sp(4) },
-  cue: { minHeight: z.target, flexDirection: 'row', alignItems: 'center', gap: sp(3) }, where: { flexDirection: 'row', flexWrap: 'wrap', gap: sp(2), paddingBottom: sp(3) },
+  cue: { minHeight: z.target, paddingVertical: sp(1.5), flexDirection: 'row', alignItems: 'center', gap: sp(3) }, where: { flexDirection: 'row', flexWrap: 'wrap', gap: sp(2), paddingBottom: sp(3) },
 });

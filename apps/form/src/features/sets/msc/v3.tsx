@@ -104,14 +104,14 @@ function RepStrip({ x, way, slots, half, onSlot }: { x: Session; way: Way; slots
 }
 
 function InSet({ x, way, slots, onWay, onSlot, onLeave, onTap }: Shared & { onLeave: () => void; onTap: () => void }) {
-  const { s, r } = x, look = useLook(), { short } = useEnv(), m = moveOf(s), now = way ?? STEADY, [taps, setTaps] = useState<number[]>([]), [tap, setTap] = useState(0), going = x.begun && s.stage === 'going' && s.on && s.sound !== 'out', [open, setOpen] = useState(false);
+  const { s, r } = x, look = useLook(), { short, large } = useEnv(), m = moveOf(s), now = way ?? STEADY, [taps, setTaps] = useState<number[]>([]), [tap, setTap] = useState(0), going = x.begun && s.stage === 'going' && s.on && s.sound !== 'out', [open, setOpen] = useState(false);
   const reps = useReps({ x, way: now, slots, going, reps: m.reps, tap }), cue = textOf(x, slots[reps.half]), shown = r.now?.item.text ?? cue?.text ?? '';
   // The sample's headphones come out part way through the second set.
   const dropped = useRef(false); useEffect(() => { if (going && s.set === 2 && reps.rep === 2 && s.sound === 'headphones' && !dropped.current) { dropped.current = true; r.stop(); x.act({ type: 'sound', sound: 'out' }); } }, [going, reps.rep, s.set, s.sound, r, x]);
   const hit = () => { const at = Date.now(), next = [...(taps.length && at - taps[taps.length - 1] > 9000 ? [] : taps), at].slice(-4), t = tapped(next); setTaps(next); setTap(tap + 1); if (t?.steady && Math.abs(t.seconds - now.rep) >= 0.2) onWay({ ...now, rep: t.seconds }); };
   return (
     <SetFrame session={x} top={<SetTop session={x} onLeave={onLeave}><VoiceButton session={x} /></SetTop>}>
-      <View style={[st.stage, { height: short ? z.stageSmall : z.pad, marginHorizontal: -look.gutter }]}><Person move={x.id} rep={now.rep} playing={going && !reps.over} bottom={tap} ground={look.quiet} label={`3D person doing a ${m.name.toLowerCase()} at your pace`} style={g.fill} /></View>
+      {s.sound === 'out' && (short || large) ? null : <View style={[st.stage, { height: short ? z.stageSmall : z.pad, marginHorizontal: -look.gutter }]}><Person move={x.id} rep={now.rep} playing={going && !reps.over} bottom={tap} ground={look.quiet} label={`3D person doing a ${m.name.toLowerCase()} at your pace`} style={g.fill} /></View>}
       {s.stage === 'going' ? (
         <>
           <Words now={r.now} text={shown || 'No cue in this half'} style={g.t4} testID="msc-cue" />

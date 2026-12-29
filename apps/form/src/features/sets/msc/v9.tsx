@@ -10,7 +10,7 @@ import { sp, z } from './tokens';
 type Key = keyof Pace;
 const DIAL: Record<Key, { name: string; by: number; says: (n: number) => string }> = { speed: { name: 'Speed', by: 0.05, says: (n) => `${n.toFixed(2)}×` }, wait: { name: 'Quiet between', by: 1, says: (n) => `${n} s` }, times: { name: 'Each cue', by: 1, says: (n) => `${n}×` } };
 const KEYS = Object.keys(DIAL) as Key[];
-const MINE: Pace = { speed: 0.95, wait: 3, times: 2 }, TUNED = { 'bench-press': { speed: 1.1, wait: 6, times: 1 } } as const, DONE = { log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } };
+const MINE: Pace = { speed: 0.95, wait: 3, times: 2 }, TUNED = { 'bench-press': { speed: 1.1, wait: 6, times: 1 } } as const, DONE = { log: [{ move: 0, set: 1, reps: 10, kg: 40 }] };
 const OPEN = {
   rest: from({ ...DONE, on: true, stage: 'rest', set: 2, all: MINE }), over: from({ ...DONE, on: true, stage: 'rest', set: 2, all: { speed: 0.8, wait: 5, times: 3 } }), find: from({ all: MINE }), set: from({ on: true, stage: 'going', all: MINE }),
   out: from({ on: true, stage: 'going', set: 2, sound: 'out', all: MINE }), silent: from({ on: true, stage: 'going', sound: 'screen', all: MINE }), later: from({ on: true, all: MINE, own: TUNED }),
@@ -45,19 +45,19 @@ export default function V9({ start }: VersionProps) {
 }
 /** A number that opens its slider. */
 function Figure({ name, value, on, onPress, testID }: { name: string; value: string; on: boolean; onPress: () => void; testID: string }) {
-  const look = useLook();
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${name}: ${value}. Change it`} onPress={onPress} style={({ pressed }) => [st.number, { backgroundColor: on ? look.wash : look.surface }, pressed && g.pressed]}><T r="num" centre>{value}</T><T r="small" soft centre>{name}</T></Pressable>;
+  const look = useLook(), { large } = useEnv();
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ expanded: on }} accessibilityLabel={`${name}: ${value}. Change it`} onPress={onPress} style={({ pressed }) => [st.number, { backgroundColor: on ? look.wash : look.surface }, pressed && g.pressed]}><T r={large ? 'strong' : 'num'} centre>{value}</T><T r="small" soft centre>{large ? name.split(' between')[0] : name}</T></Pressable>;
 }
 
 /** The set from left to right: a mark for each rep, and a block for each cue where it falls. */
 function Strip({ x, move, pace, at }: { x: Session; move: MoveId; pace: Pace; /** The cue being read. */ at: number }) {
-  const look = useLook(), { short } = useEnv(), [wide, setWide] = useState(0), reps = lastOf(x, move)?.reps ?? MOVES.find((y) => y.id === move)!.reps, end = reps * REP * 1000, items = place(rounds(readable(x.s, move), pace)), all = Math.max(end, items.at(-1)?.to ?? 0), share = (n: number) => (n / all) * Math.max(0, wide - sp(4)), marks = [1, Math.round(reps / 2), reps];
+  const look = useLook(), { short, scale } = useEnv(), [wide, setWide] = useState(0), reps = lastOf(x, move)?.reps ?? MOVES.find((y) => y.id === move)!.reps, end = reps * REP * 1000, items = place(rounds(readable(x.s, move), pace)), all = Math.max(end, items.at(-1)?.to ?? 0), share = (n: number) => (n / all) * Math.max(0, wide - sp(4)), marks = [1, Math.round(reps / 2), reps];
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={`${items.length} cues over ${Math.round(end / 1000)} seconds and ${reps} reps`} onLayout={(e: LayoutChangeEvent) => setWide(e.nativeEvent.layout.width)} testID="msc-strip">
       <View style={[st.strip, short && st.stripShort, { backgroundColor: look.surface }]}>
         {wide ? <><View style={[st.set, { width: share(end) + sp(all > end ? 2 : 4), backgroundColor: look.quiet }]} />{items.map((it, i) => <View key={it.key} style={[st.block, { left: sp(2) + share(it.from), width: Math.max(3, share(it.to - it.from)), backgroundColor: it.to > end ? look.alert : look.accent, opacity: i === at || at < 0 || it.to > end ? 1 : z.faded }]} />)}</> : null}
       </View>
-      <View style={st.marks}>{wide ? marks.map((n) => <View key={n} style={[st.mark, { left: sp(2) + share(((n - 0.5) / reps) * end) }]}><T r="small" soft centre>{n === 1 ? 'Rep 1' : String(n)}</T></View>) : null}</View>
+      <View style={{ minHeight: sp(6) * scale }}>{wide ? marks.map((n) => <View key={n} style={[st.mark, n === 1 ? st.first : { left: sp(2) + share(((n - 0.5) / reps) * end) }]}><T r="small" soft centre={n !== 1}>{n === 1 ? 'Rep 1' : String(n)}</T></View>) : null}</View>
     </View>
   );
 }
@@ -100,6 +100,6 @@ function Table({ x, chosen, onChoose }: { x: Session; chosen: MoveId; onChoose: 
 }
 const st = StyleSheet.create({
   three: { flexDirection: 'row', gap: sp(2) }, number: { flex: 1, minHeight: z.player, borderRadius: sp(4), alignItems: 'center', justifyContent: 'center', paddingVertical: sp(2) },
-  strip: { height: z.strip, borderRadius: sp(4), overflow: 'hidden' }, stripShort: { height: z.stripSmall }, set: { position: 'absolute', left: 0, top: 0, bottom: 0 }, block: { position: 'absolute', top: sp(3), bottom: sp(3), borderRadius: sp(1.5) }, marks: { minHeight: sp(6) }, mark: { position: 'absolute', top: sp(0.5), width: sp(14), marginLeft: -sp(7) },
+  strip: { height: z.strip, borderRadius: sp(4), overflow: 'hidden' }, stripShort: { height: z.stripSmall }, set: { position: 'absolute', left: 0, top: 0, bottom: 0 }, block: { position: 'absolute', top: sp(3), bottom: sp(3), borderRadius: sp(1.5) }, mark: { position: 'absolute', top: sp(0.5), width: sp(14), marginLeft: -sp(7) }, first: { left: sp(2), marginLeft: 0, width: 'auto' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: z.target, borderRadius: sp(4), paddingHorizontal: sp(3), marginHorizontal: -sp(3) }, cell: { width: sp(13), textAlign: 'right', fontVariant: ['tabular-nums'] },
 });

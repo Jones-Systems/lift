@@ -21,7 +21,7 @@ function answer(p: Pace, gripe: Gripe): { patch: Partial<Pace>; says: string } {
 
 const SLOWER: Pace = { speed: 0.85, wait: 8, times: 2 };
 const OPEN = {
-  set: from({ stage: 'going' }), reading: from({ stage: 'going', on: true }), rest: from({ stage: 'rest', on: true, set: 2, own: { 'back-squat': SLOWER }, log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } }),
+  set: from({ stage: 'going' }), reading: from({ stage: 'going', on: true }), rest: from({ stage: 'rest', on: true, set: 2, own: { 'back-squat': SLOWER }, log: [{ move: 0, set: 1, reps: 10, kg: 40 }] }),
   out: from({ stage: 'going', on: true, set: 2, sound: 'out' }), silent: from({ stage: 'going', on: true, sound: 'screen' }), later: from({ on: true, own: { 'back-squat': SLOWER } }),
 } as const;
 
@@ -32,21 +32,21 @@ export default function V1({ start }: VersionProps) {
 }
 
 function InSet({ x, onLeave }: { x: Session; onLeave: () => void }) {
-  const { s, act, r, id, pace, line } = x, { short, look } = useEnv(), resting = s.stage !== 'going';
+  const { s, act, r, id, pace, line } = x, { short, large, look } = useEnv(), resting = s.stage !== 'going';
   const say = (gripe: Gripe) => { const { patch, says } = answer(pace, gripe); act({ type: 'pace', move: id, patch, note: { at: 'gripe', text: says } }); if (!r.running) x.hear({ ...pace, ...patch }, 1); };
   return (
     <SetFrame session={x} top={<SetTop session={x} onLeave={onLeave}><VoiceButton session={x} /></SetTop>}>
       {resting ? <Resting x={x} /> : (
         <>
-          <View style={[st.stage, { marginHorizontal: -look.gutter, height: short ? z.stageSmall : z.stageLow }]}><Person move={id} rep={REP} playing ground={look.quiet} label={`3D person doing a ${moveOf(s).name.toLowerCase()}`} style={g.fill} /></View>
+          {s.sound === 'out' && (short || large) ? null : <View style={[st.stage, { marginHorizontal: -look.gutter, height: short ? z.stageSmall : z.stageLow }]}><Person move={id} rep={REP} playing ground={look.quiet} label={`3D person doing a ${moveOf(s).name.toLowerCase()}`} style={g.fill} /></View>}
           <Words now={r.now} text={line?.text ?? 'No cues to read'} style={g.t4} testID="msc-cue" />
           <Quiet now={r.now} style={g.t3} />
-          <T r="small" soft style={g.t2} testID="msc-doing">{s.on ? doing(x) : 'Shown here. Tap Read aloud to hear your cues while you lift.'}</T>
+          <T r="small" soft style={g.t2} testID="msc-doing">{s.on ? doing(x) : 'Shown here. Tap the speaker above to hear your cues while you lift.'}</T>
           {s.sound === 'out' ? <SoundNote session={x} style={g.t3} /> : s.on ? (
             <>
               <View style={[g.wrap, g.t3]}>
-                {GRIPES.map((c) => <Chip key={c.id} label={c.label} onPress={() => say(c.id)} testID={`msc-${c.id}`} />)}
-                {line ? <Chip label="Not this one" onPress={() => { act({ type: 'cue', move: id, id: line.id, patch: { on: false }, note: { at: 'gripe', text: `“${line.text}” is left out.` } }); if (r.running) r.skip(); }} testID="msc-not-this" /> : null}
+                {x.begun && GRIPES.map((c) => <Chip key={c.id} label={c.label} onPress={() => say(c.id)} testID={`msc-${c.id}`} />)}
+                {x.begun && line ? <Chip label="Not this one" onPress={() => { act({ type: 'cue', move: id, id: line.id, patch: { on: false }, note: { at: 'gripe', text: `“${line.text}” is left out.` } }); if (r.running) r.skip(); }} testID="msc-not-this" /> : null}
                 {!r.running ? <Chip label={x.begun ? 'Read them again' : 'Read them now'} icon="play" onPress={() => x.read()} testID="msc-reread" /> : null}
               </View>
               <Changed note={s.note} at="gripe" onUndo={() => act({ type: 'undo' })} style={g.t2} />

@@ -23,8 +23,8 @@ const IN_SET = ['set', 'out', 'silent', 'rest'];
 
 export default function V10({ start }: VersionProps) {
   const [ways, setWays] = useState<Ways>(START_WAYS), [counts, setCounts] = useState(false), [back, setBack] = useState<{ ways: Ways; note: Note } | null>(null), [page, setPage] = useState<'before' | 'set'>(IN_SET.includes(start) ? 'set' : 'before'), [open, setOpen] = useState<MoveId | null>(start === 'pads' ? 'back-squat' : null);
-  const x = useSession(from({ on: IN_SET.includes(start) || start === 'later', stage: start === 'rest' ? 'rest' : IN_SET.includes(start) ? 'going' : 'ready', set: start === 'out' || start === 'rest' ? 2 : 1, sound: start === 'out' ? 'out' : start === 'silent' ? 'screen' : 'headphones', ...(start === 'rest' ? { log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } } : null) }), { items: (s) => itemsFor(s, moveOf(s).id, ways[moveOf(s).id], counts) });
-  const { s, r, id } = x, undo = () => { if (back) { setWays(back.ways); setBack(null); } }, change = (move: MoveId, way: Way, text: string) => { setBack({ ways, note: { at: move, text } }); setWays({ ...ways, [move]: way }); };
+  const x = useSession(from({ on: IN_SET.includes(start) || start === 'later', stage: start === 'rest' ? 'rest' : IN_SET.includes(start) ? 'going' : 'ready', set: start === 'out' || start === 'rest' ? 2 : 1, sound: start === 'out' ? 'out' : start === 'silent' ? 'screen' : 'headphones', ...(start === 'rest' ? { log: [{ move: 0, set: 1, reps: 10, kg: 40 }] } : null) }), { items: (s) => itemsFor(s, moveOf(s).id, ways[moveOf(s).id], counts) });
+  const { short, large } = useEnv(), { s, r, id } = x, undo = () => { if (back) { setWays(back.ways); setBack(null); } }, change = (move: MoveId, way: Way, text: string) => { setBack({ ways, note: { at: move, text } }); setWays({ ...ways, [move]: way }); };
   const all = (move: MoveId) => {
     const way = ways[move], chosen = Object.values(way.plan).flat().sort((a, b) => a - b); setBack({ ways, note: { at: move, text: 'Every exercise has this pattern now.' } });
     setWays({ ...(Object.fromEntries(MOVES.map((m) => [m.id, way.pattern ? wayFor(m.id, readable(s, m.id), way.pattern, way.seconds) : { ...way, plan: deal(readable(s, m.id), chosen.filter((n) => n <= m.reps)) }])) as Record<MoveId, Way>), [move]: way });
@@ -49,8 +49,8 @@ export default function V10({ start }: VersionProps) {
           <View style={[g.middle, st.now]}><T r="small" soft testID="msc-doing">{!s.on ? 'Not read aloud' : s.sound === 'out' ? 'Waiting. Nothing is being read' : rep ? `Rep ${rep} of ${m.reps}${quiet ? (counts ? ' · counted' : ' · quiet') : ''}` : x.begun ? `That was ${m.reps} at ${ways[id].seconds} seconds a rep` : 'Ready when you are'}</T><Words now={quiet ? null : r.now} text={quiet && counts ? r.now?.item.text ?? '' : shown?.text ?? readable(s, id)[0]?.text ?? 'No cues to read'} style={g.t1} testID="msc-cue" /></View>
           <SoundNote session={x} />
           {s.on && s.sound !== 'out' && !r.running ? <Chip icon="play" label={x.begun ? 'Read them again' : 'Read them now'} onPress={() => x.read()} style={g.self} testID="msc-reread" /> : null}
-          <Grid x={x} move={id} way={ways[id]} live={rep} pick={null} counts={counts} onTap={tap} />
-          {back?.note.at === id ? <Changed note={back.note} onUndo={undo} /> : <T r="small" soft>Tap a rep to give it a cue, or to make it quiet.</T>}
+          {s.sound === 'out' && (short || large) ? null : <><Grid x={x} move={id} way={ways[id]} live={rep} pick={null} counts={counts} onTap={tap} />
+            {back?.note.at === id ? <Changed note={back.note} onUndo={undo} /> : <T r="small" soft>Tap a rep to give it a cue, or to make it quiet.</T>}</>}
         </View>
       )}
     </SetFrame>

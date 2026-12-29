@@ -48,8 +48,12 @@ test('logging keeps going through every set, and Undo brings the set back with i
   let s = run(START, 'go', { type: 'step', field: 'reps', by: -1 }, 'log');
   assert.equal(s.set, 2);
   assert.equal(s.log[0].reps, 9);
-  const back = run(s, 'undo');
-  assert.deepEqual([back.stage, back.set, back.reps, back.log.length], ['going', 1, 9, 0]);
+  const changed = run(s, { type: 'pace', move: null, patch: { speed: 0.8 } }, { type: 'step', field: 'kg', by: 1 }), back = run(changed, 'unlog');
+  assert.deepEqual([back.stage, back.set, back.reps, back.kg, back.log.length], ['going', 1, 9, 40, 0]);
+  assert.equal(back.all.speed, 0.8, 'taking a set back leaves the cues as they are now');
+  const kept = run(changed, 'undo');
+  assert.deepEqual([kept.all.speed, kept.kg, kept.log.length], [1, 42.5, 1], 'taking a cue change back leaves the set as it is');
+  assert.equal(run(s, 'go').logged, null);
   for (let i = 1; i < MOVES.reduce((n, m) => n + m.sets, 0); i += 1) s = run(s, 'go', 'log');
   assert.equal(s.stage, 'over');
 });

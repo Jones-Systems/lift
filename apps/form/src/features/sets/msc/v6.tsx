@@ -18,7 +18,7 @@ const EXCEPT = { 'bench-press': { speed: 1.15, wait: 4, times: 1 } } as const;
 const base = from({ all: NICE });
 const OPEN = {
   find: base, sentence: from({ ...base, on: true }), exception: from({ ...base, on: true, own: EXCEPT }), set: from({ ...base, on: true, stage: 'going' }), out: from({ ...base, on: true, stage: 'going', set: 2, sound: 'out' }), silent: from({ ...base, on: true, stage: 'going', sound: 'screen' }), later: from({ ...base, on: true, own: EXCEPT }),
-  rest: from({ ...base, on: true, stage: 'rest', set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } }),
+  rest: from({ ...base, on: true, stage: 'rest', set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }] }),
 } as const;
 const nameOf = (id: MoveId) => MOVES.find((m) => m.id === id)!.name;
 

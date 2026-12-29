@@ -16,7 +16,7 @@ const WAYS: readonly Way[] = [
 const [START_WAY, THEN_WAY] = WAYS;
 /** The named way a pace belongs to: the same repeats, and the nearest quiet. Changing the speed keeps the name. */
 const wayOf = (p: Pace): Way => (p.times > 1 ? WAYS[2] : p.wait <= 4 ? START_WAY : THEN_WAY);
-const DONE = { stage: 'rest', on: true, set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } } as const;
+const DONE = { stage: 'rest', on: true, set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }] } as const;
 const base = from({ all: THEN_WAY.pace });
 const OPEN = {
   find: base, choose: from({ ...base, on: true }), set: from({ ...base, on: true, stage: 'going' }), rest: from({ ...base, ...DONE }), out: from({ ...base, on: true, stage: 'going', set: 2, sound: 'out' }),
@@ -102,7 +102,7 @@ function Own({ x, move }: { x: Session; move: MoveId }) {
 
 /** The cue, the set as a line that fills, and the three names under it. */
 function InSet({ x, onLeave }: { x: Session; onLeave: () => void }) {
-  const { s, act, r, id, pace, line } = x, look = useLook(), { scale } = useEnv(), resting = s.stage !== 'going', now = wayOf(pace), name = moveOf(s).name.toLowerCase();
+  const { s, act, r, id, pace, line } = x, look = useLook(), { large } = useEnv(), resting = s.stage !== 'going', now = wayOf(pace), name = moveOf(s).name.toLowerCase();
   const pick = (w: Way) => { if (w.id === now.id) return; act({ type: 'pace', move: id, patch: w.pace, note: { at: 'in', text: `${w.name}, for ${name}.` } }); if (!r.running) x.hear(w.pace, 1); };
   return (
     <SetFrame session={x} top={<SetTop session={x} onLeave={onLeave}><VoiceButton session={x} /></SetTop>}>
@@ -118,7 +118,7 @@ function InSet({ x, onLeave }: { x: Session; onLeave: () => void }) {
           {s.on && s.sound !== 'out' ? (
             <View>
               <Changed note={s.note} at="in" onUndo={() => act({ type: 'undo' })} style={st.above} />
-              <View style={[st.three, { backgroundColor: look.quiet }, scale > 1.3 && st.stack]} accessibilityRole="radiogroup" accessibilityLabel="How much to hear">
+              <View style={[st.three, { backgroundColor: look.quiet }, large && st.stack]} accessibilityRole="radiogroup" accessibilityLabel="How much to hear">
                 {WAYS.map((w) => { const on = w.id === now.id; return <Pressable key={w.id} testID={`msc-in-${w.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} onPress={() => pick(w)} style={({ pressed }) => [st.third, on && { backgroundColor: look.accent }, pressed && g.pressed]}><T r="small" bold on={on} centre>{w.name}</T></Pressable>; })}
               </View>
             </View>
@@ -151,5 +151,5 @@ function Resting({ x }: { x: Session }) {
 const st = StyleSheet.create({
   ways: { gap: sp(2) }, way: { borderRadius: sp(6), borderWidth: z.ring, paddingHorizontal: sp(4), paddingVertical: sp(3), minHeight: z.button }, own: { paddingBottom: sp(3) },
   line: { height: sp(4), justifyContent: 'center' }, thin: { height: z.ring, borderRadius: z.round }, said: { position: 'absolute', height: sp(1.5), borderRadius: z.round }, now: { height: sp(3) },
-  three: { flexDirection: 'row', borderRadius: sp(7), padding: sp(1) }, stack: { flexDirection: 'column' }, third: { flex: 1, minHeight: z.target, borderRadius: sp(6), alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp(1) }, above: { marginBottom: sp(2) },
+  three: { flexDirection: 'row', borderRadius: sp(7), padding: sp(1) }, stack: { flexDirection: 'column' }, third: { flexGrow: 1, minHeight: z.target, borderRadius: sp(6), alignItems: 'center', justifyContent: 'center', paddingHorizontal: sp(1) }, above: { marginBottom: sp(2) },
 });

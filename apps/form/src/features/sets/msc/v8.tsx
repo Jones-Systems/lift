@@ -2,7 +2,7 @@
 // and after each set the next one is changed to match. Learned from flashcards, which bring back what you still need.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { AddCue, Before, Btn, Changed, Chip, doing, g, IconBtn, Line, MoveLine, MusicRow, OutputRow, Quiet, SetFrame, SetTop, SoundNote, Step, Switch, T, useLook, VoiceButton, Words, type VersionProps } from './kit';
+import { AddCue, Before, Btn, Changed, Chip, doing, g, IconBtn, Line, MoveLine, MusicRow, OutputRow, Quiet, SetFrame, SetTop, SoundNote, Step, Switch, T, useEnv, useLook, VoiceButton, Words, type VersionProps } from './kit';
 import { CUES, lasts, learn, moveOf, MOVES, paceOf, readable, rounds, samePace, SKIPS_TO_QUIET, type Cue, type Habit, type MoveId, type State } from './model';
 import { from, useSession, type Session } from './session';
 import { sp, z } from './tokens';
@@ -12,7 +12,7 @@ const NONE: Habit = { skipped: 0, again: 0 };
 const QUIETED = CUES['back-squat'].map((c) => (c.id === 's1' ? { ...c, on: false } : c));
 /** Seconds of speaking in one set, without the quiet. */
 const talk = (s: State, id = moveOf(s).id): number => Math.round(rounds(readable(s, id), { ...paceOf(s, id), wait: 0 }).reduce((n, it) => n + lasts([it]), 0) / 1000);
-const DONE = { log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } };
+const DONE = { log: [{ move: 0, set: 1, reps: 10, kg: 40 }] };
 const OPEN = {
   find: from({}), set: from({ on: true, stage: 'going' }), rest: from({ ...DONE, on: true, stage: 'rest', set: 2, cues: { ...CUES, 'back-squat': QUIETED } }), out: from({ on: true, stage: 'going', set: 2, sound: 'out' }), silent: from({ on: true, stage: 'going', sound: 'screen' }),
   empty: from({ ...DONE, on: true, stage: 'rest', set: 2, cues: { ...CUES, 'back-squat': CUES['back-squat'].map((c) => ({ ...c, on: false })) } }), later: from({ on: true, cues: { ...CUES, 'back-squat': QUIETED } }),
@@ -25,7 +25,7 @@ export default function V8({ start }: VersionProps) {
   const x = useSession(OPEN[start as keyof typeof OPEN] ?? OPEN.find), { s, act, r, id } = x, [page, setPage] = useState<'before' | 'set'>(['set', 'rest', 'out', 'silent', 'empty'].includes(start) ? 'set' : 'before'), [learns, setLearns] = useState(true), [habits, setHabits] = useState<Habits>({});
   const [told, setTold] = useState<Told | null>(start === 'rest' ? { text: '“Sit between your feet” is quiet now. You skipped it twice.', move: 'back-squat', cues: CUES['back-squat'] } : null), [seconds, setSeconds] = useState<readonly number[]>(start === 'rest' || start === 'empty' ? [all] : []);
   const mark = (cue: string, what: keyof Habit) => setHabits((h) => ({ ...h, [cue]: { ...(h[cue] ?? NONE), [what]: (h[cue] ?? NONE)[what] + 1 } })), pending = useRef(false), at = useRef(id);
-  const log = () => { at.current = id; pending.current = true; const spoken = talk(s); setSeconds((was) => (s.set === 1 ? [spoken] : [...was, spoken])); setTold(null); x.log(); };
+  const log = () => { at.current = id; pending.current = true; const spoken = talk(s); setSeconds((was) => [...was.slice(0, s.set - 1), spoken]); setTold(null); x.log(); };
   // What was skipped or asked for in the set just logged decides the next one.
   useEffect(() => {
     if (!pending.current || s.stage === 'going') return; pending.current = false; if (!learns || !s.on) return;
@@ -70,8 +70,8 @@ export default function V8({ start }: VersionProps) {
 }
 const state = (c: Cue, h: Habit): string => (!c.on ? 'Quiet' : h.again ? 'Asked again' : h.skipped ? `Skipped ${h.skipped} of ${SKIPS_TO_QUIET}` : 'Read');
 function Need({ c, h, live }: { c: Cue; h: Habit; live: boolean }) {
-  const look = useLook();
-  return <View style={[st.need, live && { backgroundColor: look.wash }]}><T r="small" soft={!live} style={g.fill} lines={1}>{c.text}</T><T r="small" soft={!h.again} accent={!!h.again}>{state(c, h)}</T></View>;
+  const look = useLook(), { large } = useEnv();
+  return <View style={[st.need, live && { backgroundColor: look.wash }]}><T r="small" soft={!live} style={g.fill} lines={large ? undefined : 1}>{c.text}</T><T r="small" soft={!h.again} accent={!!h.again}>{state(c, h)}</T></View>;
 }
 /** Between sets the same list can be changed by hand. */
 function Needs({ x, habits }: { x: Session; habits: Habits }) {
@@ -91,10 +91,10 @@ function Needs({ x, habits }: { x: Session; habits: Habits }) {
 }
 /** Seconds of talking in each set so far, and in the next one. */
 function Trend({ all: sets }: { all: readonly number[] }) {
-  const look = useLook(), most = Math.max(...sets, 1);
+  const look = useLook(), { scale } = useEnv(), most = Math.max(...sets, 1);
   return (
     <View style={[g.g2, g.t3]} accessible accessibilityLabel={`Seconds of talk: ${sets.slice(0, -1).join(', ') || 'none yet'}, next ${sets.at(-1)}`}>
-      {sets.map((n, i) => { const next = i === sets.length - 1; return <View key={i} style={g.row}><T r="small" soft={!next} style={st.set}>{next ? 'Next set' : `Set ${i + 1}`}</T><View style={g.fill}><View style={[st.bar, { width: `${Math.max(2, (n / most) * 100)}%`, backgroundColor: next ? look.accent : look.line }]} /></View><T r="small" style={st.secs}>{`${n} s`}</T></View>; })}
+      {sets.map((n, i) => { const next = i === sets.length - 1; return <View key={i} style={g.row}><T r="small" soft={!next} style={{ width: sp(17) * scale }}>{next ? 'Next set' : `Set ${i + 1}`}</T><View style={g.fill}><View style={[st.bar, { width: `${Math.max(2, (n / most) * 100)}%`, backgroundColor: next ? look.accent : look.line }]} /></View><T r="small" style={[st.secs, { width: sp(9) * scale }]}>{`${n} s`}</T></View>; })}
     </View>
   );
 }
@@ -117,4 +117,4 @@ function Settings({ x, learns, onLearns }: { x: Session; learns: boolean; onLear
     </View>
   );
 }
-const st = StyleSheet.create({ two: { flexDirection: 'row', gap: sp(3) }, each: { minHeight: z.button + sp(1), gap: sp(1) }, need: { flexDirection: 'row', alignItems: 'center', gap: sp(3), paddingHorizontal: sp(3), marginHorizontal: -sp(3), paddingVertical: sp(1.5), borderRadius: sp(3) }, small: { paddingHorizontal: sp(3.5) }, bar: { height: sp(3), borderRadius: z.round }, set: { width: sp(17) }, secs: { width: sp(9), textAlign: 'right' } });
+const st = StyleSheet.create({ two: { flexDirection: 'row', gap: sp(3) }, each: { minHeight: z.button + sp(1), gap: sp(1) }, need: { flexDirection: 'row', alignItems: 'center', gap: sp(3), paddingHorizontal: sp(3), marginHorizontal: -sp(3), paddingVertical: sp(1.5), borderRadius: sp(3) }, small: { paddingHorizontal: sp(3.5) }, bar: { height: sp(3), borderRadius: z.round }, secs: { textAlign: 'right' } });

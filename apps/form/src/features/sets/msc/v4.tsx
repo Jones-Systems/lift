@@ -10,7 +10,7 @@ import { sp, z } from './tokens';
 /** How much one tap brings: a single cue, two, or all of them. */
 type Much = 1 | 2 | 'all';
 const ASKED: Record<string, number> = { s1: 3, s3: 1 };
-const REST: Partial<State> = { stage: 'rest', on: true, set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }], note: { at: 'log', text: 'Logged 10 × 40 kg' } };
+const REST: Partial<State> = { stage: 'rest', on: true, set: 2, log: [{ move: 0, set: 1, reps: 10, kg: 40 }] };
 const OPEN = { off: from({ stage: 'going' }), set: from({ stage: 'going', on: true }), rest: from({ ...REST, cues: { ...from({}).cues, 'back-squat': [...from({}).cues['back-squat'].slice(1, 3), from({}).cues['back-squat'][0], from({}).cues['back-squat'][3]] } }), out: from({ stage: 'going', on: true, set: 2, sound: 'out' }), silent: from({ stage: 'going', on: true, sound: 'screen' }), find: from({}), later: from({ on: true, all: { speed: 0.85, wait: 5, times: 1 } }) } as const;
 
 export default function V4({ start }: VersionProps) {

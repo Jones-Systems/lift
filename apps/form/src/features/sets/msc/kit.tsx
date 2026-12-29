@@ -11,8 +11,8 @@ import { useSaid, type Now } from './reader';
 import type { Session } from './session';
 import { face, layer, LOOKS, ms, sp, z, type Look } from './tokens';
 
-export type EnvValue = Readonly<{ look: Look; /** Text size, 1 is ordinary. */ scale: number; calm: boolean; /** A short phone, where the cue comes before the picture. */ short: boolean; width: number; height: number }>;
-export const Env = createContext<EnvValue>({ look: LOOKS.standard, scale: 1, calm: false, short: false, width: z.phone, height: z.phoneHigh });
+export type EnvValue = Readonly<{ look: Look; /** Text size, 1 is ordinary. */ scale: number; calm: boolean; /** A short phone, where the cue comes before the picture. */ short: boolean; /** Text so large that side by side no longer fits. */ large: boolean; width: number; height: number }>;
+export const Env = createContext<EnvValue>({ look: LOOKS.standard, scale: 1, calm: false, short: false, large: false, width: z.phone, height: z.phoneHigh });
 export const useEnv = () => useContext(Env);
 export const useLook = () => useContext(Env).look;
 export type VersionProps = Readonly<{ /** The moment to open at. */ start: string }>;
@@ -275,15 +275,15 @@ export function useRest(x: State): number {
 export const clock = (n: number): string => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
 /** Set, reps, weight and log. In every version and every moment of a set they stand in the same place. */
 export function Dock({ session, onBegin }: { session: Session; onBegin?: () => void }) {
-  const { s: x, act, log, begin } = session, look = useLook(), { scale } = useEnv(), m = moveOf(x), left = useRest(x), logged = x.note?.at === 'log' ? x.note : null, resting = x.stage === 'rest';
+  const { s: x, act, log, begin } = session, look = useLook(), { large } = useEnv(), m = moveOf(x), left = useRest(x), logged = x.logged ? x.log.at(-1) : null, resting = x.stage === 'rest';
   const next = x.stage === 'over' ? 'Finish' : x.set === 1 ? `Start ${m.name.toLowerCase()}` : `Start set ${x.set}`;
   return (
     <View testID="msc-dock" style={[s.dock, { backgroundColor: look.paper, paddingHorizontal: look.gutter }]}>
       <View style={s.dockLine}>
-        {logged ? <><T r="small" live style={s.shrink} testID="msc-logged">{logged.text}</T><Link label="Undo" onPress={() => act({ type: 'undo' })} testID="msc-unlog" /></> : <T r="small" soft testID="msc-set-line">{x.stage === 'over' ? 'Every set logged' : `Set ${x.set} of ${m.sets} · aim for ${m.aim}`}</T>}
-        {resting ? <T r="small" style={s.rest} label={`Rest, ${left} seconds left`}>{`Rest ${clock(left)}`}</T> : null}
+        {logged ? <><T r="small" live style={s.shrink} label={`Logged ${logged.reps} × ${logged.kg} kg`} testID="msc-logged">{`${large ? '' : 'Logged '}${logged.reps} × ${logged.kg} kg`}</T><Link label="Undo" onPress={() => { session.r.stop(); act({ type: 'unlog' }); }} testID="msc-unlog" /></> : <T r="small" soft testID="msc-set-line">{x.stage === 'over' ? 'Every set logged' : `Set ${x.set} of ${m.sets} · aim for ${m.aim}`}</T>}
+        {resting ? <T r="small" style={s.rest} label={`Rest, ${left} seconds left`}>{`${large ? '' : 'Rest '}${clock(left)}`}</T> : null}
       </View>
-      <View style={[s.dockSteps, scale > 1.4 && s.dockStepsLarge]}>
+      <View style={[s.dockSteps, large && s.dockStepsLarge]}>
         <Step value={String(x.reps)} unit="reps" name={`${m.name} reps`} onStep={(by) => act({ type: 'step', field: 'reps', by })} testID="msc-reps" />
         <Step value={String(x.kg)} unit="kg" name={`${m.name} weight`} onStep={(by) => act({ type: 'step', field: 'kg', by })} testID="msc-kg" />
       </View>
@@ -309,10 +309,10 @@ export function SetTop({ session, onLeave, children }: { session: Session; onLea
 }
 /** On and off for the voice, one tap away during a set. */
 export function VoiceButton({ session, words, onTurn }: { session: Session; /** Says it in words as well. */ words?: boolean; onTurn?: (on: boolean) => void }) {
-  const look = useLook(), { s: x, turn } = session, set = () => (onTurn ?? turn)(!x.on);
+  const look = useLook(), { large } = useEnv(), { s: x, turn } = session, set = () => (onTurn ?? turn)(!x.on);
   return (
     <Pressable testID="msc-voice" accessibilityRole="switch" accessibilityLabel="Read cues aloud" accessibilityState={{ checked: x.on }} aria-checked={x.on} onPress={set} style={({ pressed }) => [s.voice, { backgroundColor: x.on ? look.accent : look.quiet }, pressed && s.pressed]}>
-      <Icon name={!x.on ? 'volume-x' : x.sound === 'screen' ? 'eye' : 'volume-2'} size={z.icon} color={x.on ? look.onAccent : look.ink} />{words === false ? null : <T r="label" on={x.on}>{!x.on ? 'Read aloud' : x.sound === 'screen' ? 'On screen' : 'Cues on'}</T>}
+      <Icon name={!x.on ? 'volume-x' : x.sound === 'screen' ? 'eye' : 'volume-2'} size={z.icon} color={x.on ? look.onAccent : look.ink} />{words === false || large ? null : <T r="label" on={x.on}>{!x.on ? 'Read aloud' : x.sound === 'screen' ? 'On screen' : 'Cues on'}</T>}
     </Pressable>
   );
 }

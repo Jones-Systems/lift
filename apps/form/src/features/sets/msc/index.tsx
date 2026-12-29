@@ -29,7 +29,7 @@ export function CuesAloudSet() {
   const [fonts] = useFonts({ Newsreader400: require('./assets/Newsreader400.ttf'), Newsreader500: require('./assets/Newsreader500.ttf') }), size = useWindowDimensions();
   const [query] = useState(() => new URLSearchParams(web ? window.location.search : '')), [calm, setCalm] = useState(query.get('motion') === 'reduced');
   const version = versions.find((v) => String(v.n) === query.get('v')) ?? versions[0], Screen = SCREENS[version.n - 1], asked = query.get('state') ?? '', look = LOOKS[version.look], scale = PREVIEW_TEXT_SCALE[(query.get('text') ?? 'standard') as PreviewText] ?? 1;
-  const width = Math.min(z.phone, size.width), height = Math.min(z.phoneHigh, size.height), env = useMemo(() => ({ look, scale, calm, short: height < z.short, width, height }), [look, scale, calm, width, height]);
+  const width = Math.min(z.phone, size.width), height = Math.min(z.phoneHigh, size.height), env = useMemo(() => ({ look, scale, calm, short: height < z.short, large: scale > z.largeFrom, width, height }), [look, scale, calm, width, height]);
   useEffect(() => {
     if (query.has('motion')) return undefined;
     void AccessibilityInfo.isReduceMotionEnabled().then(setCalm);

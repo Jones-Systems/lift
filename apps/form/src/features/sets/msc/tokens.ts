@@ -37,7 +37,7 @@ export const person = {
 } as const;
 
 export const z = {
-  phone: 402, phoneHigh: 874, short: 740, statusHigh: 50, statusSmall: 22, homeHigh: 26, homeSmall: 8, homeBar: 134, homeBarHigh: 5,
+  phone: 402, phoneHigh: 874, short: 740, largeFrom: 1.3, statusHigh: 50, statusSmall: 22, homeHigh: 26, homeSmall: 8, homeBar: 134, homeBarHigh: 5,
   target: 48, button: 56, step: 48, chip: 46, round: 999, hair: 1, ring: 2, pressed: 0.72, faded: 0.42, tabs: 58, tabPill: 52, tabPillHigh: 30,
   icon: 20, iconBig: 24, iconSmall: 17, track: 52, trackHigh: 32, knob: 26, knobGap: 3, slider: 8, thumb: 30, sliderHigh: 48,
   quietLine: 4, dot: 8, hill: 26, stage: 262, stageLow: 196, stageSmall: 116, stageWide: 330, tight: -0.4, pad: 210, padSmall: 150, strip: 74, stripSmall: 56, cell: 44, moreCells: 36, field: 52, player: 64, dim: 0.5, scrim: 'rgba(20,40,38,0.34)', clear: 'transparent',

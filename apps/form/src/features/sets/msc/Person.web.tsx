@@ -13,6 +13,7 @@ import { moveInfo } from '../../../variants/d/moves';
 import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../shared/figure3d/player';
+import { useEnv } from './kit';
 import type { PersonProps } from './personProps';
 import { person } from './tokens';
 
@@ -35,8 +36,9 @@ function stage(ground: string): Promise<Stage> {
 }
 
 export function Person({ move, rep, playing, bottom = 0, ground, label, style }: PersonProps) {
-  const box = useRef<View | null>(null), latest = useRef({ move, rep, playing, bottom, ground });
-  latest.current = { move, rep, playing, bottom, ground };
+  // With reduced motion the person holds still.
+  const { calm } = useEnv(), box = useRef<View | null>(null), now = { move, rep, playing: playing && !calm, bottom, ground }, latest = useRef(now);
+  latest.current = now;
   useEffect(() => {
     let frame = 0, gone = false, drawn = '', loaded = '', joined = latest.current.bottom;
     void stage(latest.current.ground).then(({ canvas, renderer, player }) => {
