@@ -21,11 +21,11 @@ const GOAL_TEXT: Record<Goal, string> = {
   everyday: 'everyday strength', joints: 'looking after your joints and back', independent: 'staying independent', muscle: 'building muscle', family: 'keeping up with family', comeback: 'coming back after a break',
 };
 const GOAL_WHY: Record<Goal, Note> = {
-  everyday: { label: 'Why form fits', text: 'Stairs, shopping, a heavy door, the floor and back up again. Your workouts are made of the movements behind those jobs.' },
-  joints: { label: 'Why form fits', text: 'Guidelines name exercise as core care for knee and hip osteoarthritis. So we adjust a movement around a sore joint before we take it away.', source: 'joints' },
-  independent: { label: 'Why form fits', text: 'Resistance training improved strength, power, balance and walking speed in healthy adults. Your plan trains all four.', source: 'review' },
-  muscle: { label: 'Why form fits', text: 'Muscle keeps responding. In a 12-week program, adults over 85 gained as well as people aged 65 to 75.', source: 'eighties' },
-  family: { label: 'Why form fits', text: 'Lifting, carrying and getting down to the floor are strength jobs, so your workouts train them directly.' },
+  everyday: { label: 'Why form fits', text: 'Stairs, shopping, a heavy door, the floor and back up again. Your workouts are made of the movements behind those jobs, and open with standing up from a seat or a squat.' },
+  joints: { label: 'Why form fits', text: 'Guidelines name exercise as core care for knee and hip osteoarthritis. So we adjust a movement around a sore joint before we take it away, and open each workout with your hips.', source: 'joints' },
+  independent: { label: 'Why form fits', text: 'Resistance training improved strength, power, balance and walking speed in healthy adults. Your workouts open with standing up and stepping, where those meet.', source: 'review' },
+  muscle: { label: 'Why form fits', text: 'Muscle keeps responding. In a 12-week program, adults over 85 gained as well as people aged 65 to 75. Your larger muscles come first, then shoulders and arms when there is time.', source: 'eighties' },
+  family: { label: 'Why form fits', text: 'Lifting, carrying and getting down to the floor are strength jobs, so your workouts open with picking things up.' },
   comeback: { label: 'Why form fits', text: 'After ten weeks off, people regained their strength quickly. That was weeks, not years, so we start you light and move up as you log.', source: 'break' },
 };
 /** An ordinary day some way into the plan. A picture of the aim, never a promise. */
@@ -69,7 +69,7 @@ export const daysText = (a: Answers) => list(DAYS.filter((d) => a.days.includes(
 
 /** What each tray asks. */
 export const ASK: Record<Question, { ask: string; hint?: string; need: string; why?: string }> = {
-  want: { ask: 'What is this plan for?', hint: 'Choose one or two.', need: 'Choose one to continue', why: 'Your first choice shapes the order of the movements and the words we use. A second one is welcome. You can change both later.' },
+  want: { ask: 'What is this plan for?', hint: 'Choose one or two.', need: 'Choose one to continue', why: 'Your first choice decides what each workout opens with, and what we keep when time is short. A second one is welcome. You can change both later.' },
   look: { ask: 'How should it read?', hint: 'It changes every screen from here on.', need: 'Choose one to continue' },
   start: { ask: 'How much have you trained?', need: 'Choose one to continue', why: 'This sets how light the first weights are, how many sets you do and how much we explain.' },
   week: { ask: 'Which days, and how long?', hint: 'Two or three days is a good beginning.', need: 'Choose your days and a length' },
@@ -77,7 +77,7 @@ export const ASK: Record<Question, { ask: string; hint?: string; need: string; w
   careful: { ask: 'Anything we should work around?', hint: 'Old injuries, sore spots or surgeries.', need: 'Choose an area, or none', why: 'We ask so the plan can change a movement before it bothers you. This isn’t a diagnosis. Your answer stays on this phone until you choose to save your plan, and you can skip it.' },
   change: { ask: 'Is any of it new, severe or getting worse?', need: 'Choose one to continue', why: 'If it is, we’ll suggest getting it checked first. Form can’t assess symptoms.' },
   health: { ask: 'Do you have either of these?', need: 'Choose one to continue', why: 'Sports-medicine guidance suggests that people with these speak with a clinician before starting. We don’t need to know which condition. It stays on this phone until you save, and you can skip it.' },
-  body: { ask: 'Two details, if you’d like', hint: 'Used for your warm-up and first dumbbells. Nothing else.', need: 'Add one, or skip', why: 'Your age sets the length of the warm-up. Your weight gives a cautious first guess for the dumbbells. We don’t ask for your height, because nothing in the plan uses it.' },
+  body: { ask: 'Two details, if you’d like', hint: 'Used for your warm-up and first dumbbells. Nothing else.', need: 'Add one, or skip', why: 'Your age sets the length of the warm-up. Your weight gives a cautious first guess for the dumbbells. We don’t ask for your height, because nothing in the plan uses it, and you can skip both of these.' },
 };
 
 export function sentence(q: Question, a: Answers): Seg[] {
@@ -161,7 +161,7 @@ export function reasons(q: Question, a: Answers): Note[] {
     case 'body': {
       const bell = firstDumbbell(a), out: Note[] = [];
       if (a.age && a.age !== 'private') out.push({ label: 'What your age changes', text: `Your warm-up takes ${warmUpMinutes(a)} minutes${a.age === '65' ? ' and includes standing balance' : ''}. That is our choice, not a finding. The weights still go up: adults 50 and over got 24 to 33% stronger in pooled trials.`, source: 'fifty' });
-      if (a.weight !== null) out.push({ label: 'What your weight changes', text: bell && a.kit.includes('dumbbells') ? `We suggest starting with dumbbells of about ${bell}. It is a careful guess, and your first set corrects it.` : 'It helps us suggest a first weight whenever you pick up dumbbells. Your first set corrects it.' });
+      if (a.weight !== null) out.push({ label: 'What your weight changes', text: bell && a.kit.includes('dumbbells') ? `We suggest starting with dumbbells of about ${bell} ${a.unit} each. It is a careful guess, and your first set corrects it.` : 'It helps us suggest a first weight whenever you pick up dumbbells. Your first set corrects it.' });
       return out;
     }
   }

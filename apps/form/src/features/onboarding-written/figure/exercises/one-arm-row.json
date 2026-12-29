@@ -1,0 +1,94 @@
+{
+  "id": "one-arm-row",
+  "version": 2,
+  "name": "One-arm row on a chair",
+  "group": "Pull",
+  "setting": {
+    "kind": "propped",
+    "chair": {
+      "seat": 0.45,
+      "at": [
+        -0.05,
+        0.42
+      ],
+      "turn": -90
+    },
+    "hand": [
+      0.17,
+      0.4
+    ],
+    "stagger": 0.3,
+    "swing": [
+      7,
+      86
+    ],
+    "out": 0.36
+  },
+  "root": {
+    "mode": "stand",
+    "over": 0
+  },
+  "hands": {
+    "mode": "sides"
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.16
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.4,
+    "out": 1.2,
+    "end": 0.35,
+    "back": 1.7
+  },
+  "feet": {
+    "width": 1.3,
+    "toeOut": 6
+  },
+  "pose": {
+    "knee": 34,
+    "pelvis": 68,
+    "lumbar": 6,
+    "neck": -34,
+    "retract": [
+      -8,
+      22
+    ],
+    "wrist": 8
+  },
+  "muscles": {
+    "primary": [
+      "lats",
+      "rhomboids",
+      "trapMid"
+    ],
+    "secondary": [
+      "deltRear",
+      "biceps",
+      "trapLower"
+    ],
+    "stabilizer": [
+      "erectors",
+      "abs",
+      "obliques",
+      "forearm",
+      "gluteMax"
+    ]
+  },
+  "cues": [
+    "Rest one hand on the seat of a sturdy chair",
+    "Pull the dumbbell toward your hip",
+    "Lower slowly, then change sides"
+  ],
+  "targets": {
+    "trunk": {
+      "range": [
+        50,
+        75
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

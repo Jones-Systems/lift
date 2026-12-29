@@ -8,7 +8,7 @@ import { GOAL_LIFE, reasons, sentence, STOPS, UNKNOWN, type Seg } from './copy';
 import { MovementPlate } from './figure/MovementPlate';
 import { FIGURE_CREDIT, hasFigure } from './figure/movements';
 import { css, useReading, Words } from './look';
-import { answered, choicesFor, dateText, DAY_NAME, doseText, firstWorkout, heldCount, needsClinician, QUESTIONS, setsPerMove, upcoming, warmUpMinutes, type Answers, type PlanRow, type Question, type Reminder } from './model';
+import { answered, choicesFor, dateText, DAY_NAME, doseText, firstWorkout, heldCount, needsClinician, QUESTIONS, loadStart, loadStep, setsPerMove, upcoming, warmUpMinutes, weighted, type Answers, type PlanRow, type Question, type Reminder } from './model';
 import { Choice, Forward, IconTap, Quiet, Sheet, SourceLink } from './parts';
 import { rememberTap, Sentence } from './Sentence';
 import { SOURCES, type SourceId } from './sources';
@@ -19,7 +19,7 @@ type Props = { a: Answers; setAnswers: (next: Answers) => void; undo: Undo; onUn
 
 export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onSource, onUrgent, onStart, onSave, onBack, done }: Props) {
   const { c } = useReading(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null), spots = useRef<Partial<Record<Question, View | null>>>({});
-  const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [swapUndo, setSwapUndo] = useState<{ slot: string; was: Answers['swaps'] } | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
+  const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [swapUndo, setSwapUndo] = useState<{ slot: string; was: Answers['swaps']; loads: Answers['loads'] } | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
   const minutes = a.minutes ?? 30, held = heldCount(rows);
 
   // The line being changed stays in sight above the answers.
@@ -72,9 +72,9 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
           <View>
             {rows.map((row) => (
               <Row key={row.slot} row={row} a={a} open={open === row.slot} onOpen={() => setOpen(open === row.slot ? null : row.slot)}
-                onReps={(i, reps) => setAnswers({ ...a, reps: { ...a.reps, [`${row.slot}:${i}`]: reps } })}
-                onSwap={(id) => { setSwapUndo({ slot: row.slot, was: a.swaps }); setAnswers({ ...a, swaps: { ...a.swaps, [row.slot]: id } }); }}
-                onUndo={swapUndo?.slot === row.slot ? () => { setAnswers({ ...a, swaps: swapUndo.was }); setSwapUndo(null); } : undefined} />
+                onReps={(i, reps) => setAnswers({ ...a, reps: { ...a.reps, [`${row.slot}:${i}`]: reps } })} onLoad={(i, load) => setAnswers({ ...a, loads: { ...a.loads, [`${row.slot}:${i}`]: load } })}
+                onSwap={(id) => { setSwapUndo({ slot: row.slot, was: a.swaps, loads: a.loads }); setAnswers({ ...a, swaps: { ...a.swaps, [row.slot]: id }, loads: Object.fromEntries(Object.entries(a.loads).filter(([k]) => !k.startsWith(`${row.slot}:`))) }); }}
+                onUndo={swapUndo?.slot === row.slot ? () => { setAnswers({ ...a, swaps: swapUndo.was, loads: swapUndo.loads }); setSwapUndo(null); } : undefined} />
             ))}
           </View>
           <View style={s.tight}>
@@ -157,7 +157,7 @@ function show(view: View | null): void {
   const el = view as unknown as HTMLElement | null; if (Platform.OS === 'web') setTimeout(() => el?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 30);
 }
 
-function Row({ row, a, open, onOpen, onSwap, onReps, onUndo }: { row: PlanRow; a: Answers; open: boolean; onOpen: () => void; onReps: (set: number, reps: number) => void; onSwap: (id: string) => void; onUndo?: () => void }) {
+function Row({ row, a, open, onOpen, onSwap, onReps, onLoad, onUndo }: { row: PlanRow; a: Answers; open: boolean; onOpen: () => void; onReps: (set: number, reps: number) => void; onLoad: (set: number, load: number) => void; onSwap: (id: string) => void; onUndo?: () => void }) {
   const { c, calm } = useReading(), { move, sets } = row, choices = choicesFor(a, row.slot), shown = move.figure && hasFigure(move.figure), [swapping, setSwapping] = useState(false), [at, setAt] = useState<number | null>(null);
   const dose: Seg[] = [{ t: row.held ? 'On hold until you’ve been checked' : doseText(sets) }];
   const self = useRef<View | null>(null);
@@ -174,26 +174,36 @@ function Row({ row, a, open, onOpen, onSwap, onReps, onUndo }: { row: PlanRow; a
           {shown ? <Words as="small" color={c.soft} style={[s.center, s.turn]}>Drag to turn</Words> : null}
           <View style={s.tight}>{move.cues.map((x) => <Words key={x} as="body">{x}</Words>)}</View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>
-            {sets.map((x, i) => <Pressable key={i} testID={`written-set-edit-${i}`} accessibilityRole="button" accessibilityState={{ expanded: at === i }} accessibilityLabel={`Set ${i + 1}, ${x.reps} reps, ${x.load}. Change the repetitions`} onPress={() => setAt(at === i ? null : i)} style={[s.set, { backgroundColor: c.mist, borderColor: at === i ? c.answer : c.mist }]}><Words as="small" color={c.mistInk}>{`Set ${i + 1}`}</Words><Words as="ui" strong color={c.mistInk}>{`${x.reps} reps`}</Words><Words as="small" color={c.mistInk}>{x.load}</Words></Pressable>)}
+            {sets.map((x, i) => <Pressable key={i} testID={`written-set-edit-${i}`} accessibilityRole="button" accessibilityState={{ expanded: at === i }} accessibilityLabel={`Set ${i + 1}, ${x.reps} reps, ${x.load}. Change it`} onPress={() => setAt(at === i ? null : i)} style={[s.set, { backgroundColor: c.mist, borderColor: at === i ? c.answer : c.mist }]}><Words as="small" color={c.mistInk}>{`Set ${i + 1}`}</Words><Words as="ui" strong color={c.mistInk}>{`${x.reps} reps`}</Words><Words as="small" color={c.mistInk}>{x.load}</Words></Pressable>)}
           </ScrollView>
           {at !== null && sets[at] ? (
-            <View style={s.adjust}>
-              <Words as="label" color={c.soft} style={s.grow}>{`Repetitions in set ${at + 1}`}</Words>
-              <IconTap icon="minus" label="One fewer" color={c.answer} onPress={() => onReps(at, Math.max(1, sets[at].reps - 1))} testID="written-reps-less" />
-              <Words as="heading" accessibilityLiveRegion="polite">{sets[at].reps}</Words>
-              <IconTap icon="plus" label="One more" color={c.answer} onPress={() => onReps(at, Math.min(30, sets[at].reps + 1))} testID="written-reps-more" />
+            <View>
+              <Adjust label={`Repetitions in set ${at + 1}`} value={`${sets[at].reps}`} onLess={() => onReps(at, Math.max(1, sets[at].reps - 1))} onMore={() => onReps(at, Math.min(30, sets[at].reps + 1))} testID="written-reps" />
+              {weighted(move) ? <Adjust label={`Weight in set ${at + 1}`} value={sets[at].weight === null ? 'Not set' : `${sets[at].weight} ${a.unit}`} onLess={() => onLoad(at, Math.max(loadStep(a, move), (sets[at].weight ?? loadStart(a, move) + loadStep(a, move)) - loadStep(a, move)))} onMore={() => onLoad(at, sets[at].weight === null ? loadStart(a, move) : Math.min(500, sets[at].weight! + loadStep(a, move)))} testID="written-load" /> : null}
             </View>
-          ) : <Words as="small" color={c.soft}>Tap a set to change its repetitions.</Words>}
+          ) : <Words as="small" color={c.soft}>{weighted(move) ? 'Tap a set to change its repetitions or weight.' : 'Tap a set to change its repetitions.'}</Words>}
           <View><Words as="label" strong color={c.soft}>Why it is here</Words><Words as="body">{row.why}</Words></View>
           {shown ? <Words as="small" color={c.soft}>{`Figure: ${FIGURE_CREDIT}`}</Words> : null}
           {choices.length > 1 ? (swapping ? (
-            <View style={s.tight}>
+            <View style={s.swap}>
               <Words as="label" color={c.soft}>Swap it for one that trains the same thing</Words>
-              <View style={s.stops}>{choices.filter((x) => x.id !== move.id).map((x) => <Pressable key={x.id} accessibilityRole="button" testID={`written-swap-${x.id}`} onPress={(e) => { rememberTap(e); setSwapping(false); onSwap(x.id); }} style={[s.stop, { backgroundColor: c.mist }]}><Words as="label" strong color={c.mistInk}>{x.name}</Words></Pressable>)}</View>
+              <View style={s.stops}>{choices.filter((x) => x.id !== move.id).map((x) => <Pressable key={x.id} accessibilityRole="button" testID={`written-swap-${x.id}`} onPress={(e) => { rememberTap(e); setSwapping(false); onSwap(x.id); show(self.current); }} style={[s.stop, { backgroundColor: c.mist }]}><Words as="label" strong color={c.mistInk}>{x.name}</Words></Pressable>)}</View>
             </View>
           ) : <Quiet label="Swap this movement" icon="repeat" onPress={() => setSwapping(true)} style={s.inlineAction} testID={`written-swap-open-${row.slot}`} />) : null}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function Adjust({ label, value, onLess, onMore, testID }: { label: string; value: string; onLess: () => void; onMore: () => void; testID: string }) {
+  const { c } = useReading();
+  return (
+    <View style={s.adjust}>
+      <Words as="label" color={c.soft} style={s.grow}>{label}</Words>
+      <IconTap icon="minus" label={`${label}, less`} color={c.answer} onPress={onLess} testID={`${testID}-less`} />
+      <Words as="heading" accessibilityLiveRegion="polite" style={s.amount} testID={`${testID}-value`}>{value}</Words>
+      <IconTap icon="plus" label={`${label}, more`} color={c.answer} onPress={onMore} testID={`${testID}-more`} />
     </View>
   );
 }
@@ -204,12 +214,12 @@ function Reminders({ a, setAnswers }: { a: Answers; setAnswers: (next: Answers) 
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1 }, grow: { flex: 1 }, pressed: { opacity: dim.pressed }, center: { textAlign: 'center' }, tight: { gap: sp.s4 },
+  root: { flex: 1 }, grow: { flex: 1 }, pressed: { opacity: dim.pressed }, center: { textAlign: 'center' }, tight: { gap: sp.s4 }, swap: { gap: sp.s12 },
   page: { gap: sp.s40, maxWidth: size.maxText, width: '100%', alignSelf: 'center' }, top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: sp.s12, paddingRight: size.margin, marginBottom: -sp.s32 },
   block: { paddingHorizontal: size.margin, gap: sp.s12 }, nameRow: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, input: { flex: 1, minHeight: size.button, fontSize: sp.s28, borderRadius: size.soft, borderWidth: size.edge, paddingHorizontal: sp.s16 },
   care: { marginHorizontal: sp.s16, borderRadius: size.sheet, paddingHorizontal: sp.s20, paddingVertical: sp.s16, gap: sp.s4 }, careIn: { marginHorizontal: 0 },
   row: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s10 }, rowName: { fontSize: sp.s20, lineHeight: sp.s28 },
-  detail: { gap: sp.s16, paddingBottom: sp.s24 }, plate: { height: size.plate, marginHorizontal: -size.margin }, turn: { marginTop: -sp.s14 }, sets: { gap: sp.s8 }, adjust: { flexDirection: 'row', alignItems: 'center', gap: sp.s4 }, set: { borderRadius: size.soft, borderWidth: size.edge, paddingHorizontal: sp.s16, paddingVertical: sp.s10, minWidth: sp.s96 },
+  detail: { gap: sp.s16, paddingBottom: sp.s24 }, plate: { height: size.plate, marginHorizontal: -size.margin }, turn: { marginTop: -sp.s14 }, sets: { gap: sp.s8 }, amount: { minWidth: sp.s64, textAlign: 'center' }, adjust: { flexDirection: 'row', alignItems: 'center', gap: sp.s4 }, set: { borderRadius: size.soft, borderWidth: size.edge, paddingHorizontal: sp.s16, paddingVertical: sp.s10, minWidth: sp.s96 },
   stops: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8 }, stop: { minHeight: size.target, borderRadius: size.pill, paddingHorizontal: sp.s16, justifyContent: 'center' },
   sourceRow: { minHeight: size.button, flexDirection: 'row', alignItems: 'center', gap: sp.s12, paddingVertical: sp.s8 }, inlineAction: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   foot: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, paddingHorizontal: size.trayMargin, paddingTop: sp.s16, gap: sp.s2 },

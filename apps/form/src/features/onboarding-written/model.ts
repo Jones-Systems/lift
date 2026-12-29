@@ -19,12 +19,12 @@ export type Answers = Readonly<{
   goals: readonly Goal[]; look: 'standard' | 'clear' | null; start: Start | null; days: readonly Day[]; minutes: Minutes | null;
   place: Place | null; kit: readonly Kit[]; /** `[]` with `areasSaid` true means nothing to work around. */ areas: readonly Area[]; areasSaid: boolean; areasPrivate: boolean;
   change: Change | null; health: Health | null; age: Age | null; /** Pounds. Null until given. */ weight: number | null; unit: Unit; reminder: Reminder; name: string;
-  /** Slot to the movement the person chose in its place. */ swaps: Readonly<Record<string, string>>; /** "slot:set" to the repetitions chosen for that set. */ reps: Readonly<Record<string, number>>;
+  /** Slot to the movement the person chose in its place. */ swaps: Readonly<Record<string, string>>; /** "slot:set" to the repetitions chosen for that set. */ reps: Readonly<Record<string, number>>; /** "slot:set" to the weight chosen for that set, in the unit in use. */ loads: Readonly<Record<string, number>>;
 }>;
 
 export const EMPTY: Answers = {
   goals: [], look: null, start: null, days: [], minutes: null, place: null, kit: [], areas: [], areasSaid: false, areasPrivate: false,
-  change: null, health: null, age: null, weight: null, unit: 'lb', reminder: 'none', name: '', swaps: {}, reps: {},
+  change: null, health: null, age: null, weight: null, unit: 'lb', reminder: 'none', name: '', swaps: {}, reps: {}, loads: {},
 };
 /** What a later screen shows when it is opened directly. */
 export const SAMPLE: Answers = {
@@ -121,10 +121,15 @@ export const MOVES: readonly Move[] = [
 export const moveOf = (id: string): Move => MOVES.find((x) => x.id === id) ?? MOVES[0];
 
 const JOB: Record<SlotId, string> = {
-  squat: 'Trains sitting down and standing up.', push: 'Trains pushing: doors, a car boot, getting up from the floor.', pull: 'Trains pulling, and the upper back that holds you tall.',
+  squat: 'Trains sitting down and standing up.', push: 'Trains pushing: heavy doors, a stuck drawer, getting up from the floor.', pull: 'Trains pulling, and the upper back that holds you tall.',
   hinge: 'Trains picking things up from the floor.', calf: 'Trains the push of each step and stair.', shoulder: 'Trains lifting your arms to a shelf.', curl: 'Trains holding and carrying.',
 };
-const ORDER: readonly SlotId[] = ['squat', 'pull', 'push', 'hinge', 'calf', 'shoulder', 'curl'];
+/** The first goal decides what each workout opens with, and what is kept when time is short. */
+const ORDER: Record<Goal, readonly SlotId[]> = {
+  everyday: ['squat', 'pull', 'push', 'hinge', 'calf', 'shoulder', 'curl'], comeback: ['squat', 'push', 'pull', 'hinge', 'calf', 'shoulder', 'curl'],
+  joints: ['hinge', 'squat', 'pull', 'push', 'calf', 'shoulder', 'curl'], family: ['hinge', 'squat', 'pull', 'push', 'curl', 'calf', 'shoulder'],
+  independent: ['squat', 'calf', 'pull', 'push', 'hinge', 'shoulder', 'curl'], muscle: ['squat', 'push', 'pull', 'hinge', 'shoulder', 'curl', 'calf'],
+};
 const COUNT: Record<Minutes, number> = { 20: 4, 30: 5, 45: 6, 60: 7 };
 /** Areas each slot loads. Pain that is new, severe or getting worse takes the movement out until it has been checked. */
 const LOADS: Record<SlotId, readonly Area[]> = {
@@ -132,7 +137,7 @@ const LOADS: Record<SlotId, readonly Area[]> = {
   calf: ['ankles'], shoulder: ['shoulders', 'neck'], curl: ['wrists'],
 };
 
-export type SetPlan = Readonly<{ reps: number; /** "10 lb each", "bodyweight". */ load: string }>;
+export type SetPlan = Readonly<{ reps: number; /** "10 lb each", "bodyweight". */ load: string; /** The number behind `load`, when there is one. */ weight: number | null }>;
 export type PlanRow = Readonly<{ slot: SlotId; move: Move; sets: readonly SetPlan[]; why: string; held: boolean; swapped: boolean }>;
 
 const has = (a: Answers, needs: readonly Kit[]) => needs.every((k) => a.kit.includes(k));
@@ -157,28 +162,38 @@ function preferred(a: Answers, slot: SlotId): string {
 const step = (lb: number, by: number) => Math.max(by, Math.round(lb / by) * by);
 export const weightText = (lb: number, unit: Unit) => (unit === 'lb' ? `${Math.round(lb)} lb` : `${Math.round(lb * 0.4536)} kg`);
 /** A cautious first guess for one dumbbell, as a share of bodyweight. Form's own rule, corrected by the first set. */
-export function firstDumbbell(a: Answers, load: 'heavy' | 'light' = 'heavy'): string | null {
+export function firstDumbbell(a: Answers, load: 'heavy' | 'light' = 'heavy'): number | null {
   if (a.weight === null || a.start === 'regular') return null;
   const lb = a.weight * (load === 'light' ? 0.025 : a.start === 'returning' ? 0.075 : 0.055);
-  if (a.unit === 'kg') return `${step(lb * 0.4536, load === 'light' ? 1 : 2)} kg each`;
-  return `${step(lb, load === 'light' ? 2 : 5)} lb each`;
+  if (a.unit === 'kg') return step(lb * 0.4536, load === 'light' ? 1 : 2);
+  return step(lb, load === 'light' ? 2 : 5);
 }
-function loadText(a: Answers, move: Move): string {
+const dumbbell = (move: Move): boolean => move.needs.includes('dumbbells');
+/** Whether a weight can be set for this movement at all. */
+export const weighted = (move: Move): boolean => move.load === 'heavy' || move.load === 'light' || move.load === 'machine';
+export const loadStep = (a: Answers, move: Move): number => (a.unit === 'kg' ? (move.load === 'light' ? 1 : 2) : move.load === 'light' ? 2 : 5);
+const guess = (a: Answers, move: Move): number | null => (dumbbell(move) ? firstDumbbell(a, move.load === 'light' ? 'light' : 'heavy') : null);
+/** Where the weight buttons begin when form has made no guess: an empty bar, or the lightest step. */
+export const loadStart = (a: Answers, move: Move): number => (move.needs.includes('barbell') ? (a.unit === 'kg' ? 20 : 45) : loadStep(a, move) * 2);
+function loadText(a: Answers, move: Move, weight: number | null): string {
+  if (weight !== null) return `${weight} ${a.unit}${dumbbell(move) && move.id !== 'one-arm-row' ? ' each' : ''}`;
   if (move.load === 'body') return 'bodyweight';
   if (move.load === 'band') return 'light band';
   if (a.start === 'regular') return 'your usual weight';
   if (move.load === 'machine' || move.needs.includes('barbell')) return 'light setting';
-  return firstDumbbell(a, move.load) ?? 'light dumbbells';
+  return 'light dumbbells';
 }
 
 export const setsPerMove = (a: Answers): number => (a.start === 'regular' ? 3 : a.minutes === 60 ? 3 : 2);
 
+function weightFor(a: Answers, slot: SlotId, move: Move, i: number): Pick<SetPlan, 'load' | 'weight'> { const weight = weighted(move) ? a.loads[`${slot}:${i}`] ?? guess(a, move) : null; return { weight, load: loadText(a, move, weight) }; }
+
 export function firstWorkout(a: Answers): PlanRow[] {
   const minutes = a.minutes ?? 30, unsure = a.change === 'yes' || a.change === 'unsure';
-  return ORDER.filter((slot) => choicesFor(a, slot).length > 0).slice(0, COUNT[minutes]).map((slot) => {
+  return ORDER[a.goals[0] ?? 'everyday'].filter((slot) => choicesFor(a, slot).length > 0).slice(0, COUNT[minutes]).map((slot) => {
     const choices = choicesFor(a, slot), asked = a.swaps[slot], move = choices.find((x) => x.id === asked) ?? choices[0];
-    const load = loadText(a, move), reps = move.load === 'body' || move.load === 'light' ? 10 : 8;
-    const sets = Array.from({ length: setsPerMove(a) }, (_, i): SetPlan => ({ reps: a.reps[`${slot}:${i}`] ?? (i === 0 ? reps : reps - (a.start === 'regular' ? i : 0)), load }));
+    const reps = move.load === 'body' || move.load === 'light' ? 10 : 8;
+    const sets = Array.from({ length: setsPerMove(a) }, (_, i): SetPlan => ({ reps: a.reps[`${slot}:${i}`] ?? (i === 0 ? reps : reps - (a.start === 'regular' ? i : 0)), ...weightFor(a, slot, move, i) }));
     return { slot, move, sets, held: unsure && LOADS[slot].some((x) => a.areas.includes(x)), swapped: move.id !== choices[0].id, why: whyOf(a, slot, move) };
   });
 }
@@ -200,8 +215,9 @@ export const needsClinician = (a: Answers): boolean => a.health === 'known' || a
 
 /** "2 sets of 8", or each number when they differ. */
 export function doseText(sets: readonly SetPlan[]): string {
-  const same = sets.every((x) => x.reps === sets[0].reps);
-  return `${sets.length} sets of ${same ? sets[0].reps : sets.map((x) => x.reps).join(', ').replace(/, (\d+)$/, ' and $1')}, ${sets[0].load}`;
+  const list = (all: readonly string[]) => (all.every((x) => x === all[0]) ? all[0] : all.join(', ').replace(/, ([^,]+)$/, ' and $1'));
+  const loads = sets.map((x) => x.load), numbers = loads.every((x) => /^\d/.test(x)) && new Set(loads).size > 1;
+  return `${sets.length} sets of ${list(sets.map((x) => `${x.reps}`))}, ${numbers ? `${list(sets.map((x) => `${x.weight}`))} ${loads[0].replace(/^\d+ /, '')}` : list(loads)}`;
 }
 
 /** The next three training days from today, with the first one never earlier than tomorrow. */

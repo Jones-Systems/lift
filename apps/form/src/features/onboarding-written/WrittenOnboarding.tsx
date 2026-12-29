@@ -17,7 +17,7 @@ import { rememberSentences, Sentence, useGlide } from './Sentence';
 import { SOURCES, type SourceId } from './sources';
 import { dim, ease, size, sp, time } from './tokens';
 
-export type Panel = { kind: 'source'; id: SourceId } | { kind: 'why'; q: Question } | { kind: 'urgent' } | { kind: 'sofar' } | { kind: 'account' } | null;
+export type Panel = { kind: 'source'; id: SourceId } | { kind: 'why'; q: Question } | { kind: 'urgent' } | { kind: 'sofar' } | { kind: 'account'; returning?: boolean } | null;
 export type Undo = Readonly<{ q: Question; was: Answers }> | null;
 
 /** Words soften at the edges of the page instead of being cut by a line. */
@@ -71,7 +71,7 @@ function Flow({ start, answers: a, setAnswers }: { start: Screen; answers: Answe
   const stops = STOPS[stop], rules = rulesFor(a), r = rules[rule];
 
   let page: ReactNode = null, tray: ReactNode = null;
-  if (screen === 'welcome') tray = <Welcome onBegin={() => go('want')} onAccount={() => setPanel({ kind: 'account' })} />;
+  if (screen === 'welcome') tray = <Welcome onBegin={() => go('want')} onAccount={() => setPanel({ kind: 'account', returning: true })} />;
   else if (screen === 'first') tray = <FirstWorkout a={a} onLeave={() => go('plan')} onDone={(sets) => { setDone({ sets, date: new Date() }); go('plan'); }} />;
   else if (screen === 'plan') {
     page = <PlanDocument a={a} setAnswers={setAnswers} undo={undo} onUndo={takeBack} editing={editing} onEdit={setEditing} onSource={openSource} onUrgent={() => setPanel({ kind: 'urgent' })} onStart={() => go('first')} onSave={() => setPanel({ kind: 'account' })} onBack={() => go(previousScreen('plan', a))} done={done} />;
@@ -282,12 +282,12 @@ function Panels({ panel, a, onClose, onAnswer }: { panel: NonNullable<Panel>; a:
     }
     case 'account':
       return (
-        <Sheet title="Save your plan" onClose={onClose} testID="written-account-sheet">
-          <Words as="body">Saving creates your account, so your plan and history follow you to a new phone. Until then your answers, including anything about your health, stay on this one.</Words>
+        <Sheet title={panel.returning ? 'Welcome back' : 'Save your plan'} onClose={onClose} testID="written-account-sheet">
+          <Words as="body">{panel.returning ? 'Sign in and your plan opens where you left it.' : 'Saving creates your account, so your plan and history follow you to a new phone. Until then your answers, including anything about your health, stay on this one.'}</Words>
           {said ? <Words as="label" strong color={c.answer} accessibilityLiveRegion="polite">{said}</Words> : null}
           <View style={s.accounts}>
             <Forward onPaper icon={null} label="Continue with Apple" onPress={() => setSaid('Apple sign-in opens here in the app. This is a preview, so nothing was created.')} testID="written-apple" />
-            <Forward onPaper icon={null} label="Continue with email" onPress={() => setSaid('Email sign-up opens here in the app. This is a preview, so nothing was created.')} testID="written-email" />
+            <Forward onPaper icon={null} label="Continue with email" onPress={() => setSaid('Email sign-in opens here in the app. This is a preview, so nothing was created.')} testID="written-email" />
             <Quiet label="Not now" onPress={onClose} testID="written-not-now" />
           </View>
         </Sheet>

@@ -8,5 +8,7 @@ export type MovementPlateProps = {
   /** The tone behind the figure, so it stands in the page and not in a box. */
   background: string;
   label: string;
+  /** Called once when no figure can stand here: no 3D on this device, a failed download, or a movement it cannot show. */
+  onUnavailable?: () => void;
   testID?: string;
 };

@@ -1,2 +1,2 @@
 export type { MovementPlateProps } from './plateProps';
-export { MovementPlate } from './MovementPlateStage';
+export { MovementPlate, preloadFigure } from './MovementPlateStage';

@@ -110,7 +110,7 @@ function Body({ a, change }: { a: Answers; change: Change }) {
             <Words as="heading" color={c.deepInk} style={s.value} accessibilityLiveRegion="polite" testID="written-weight">{weightText(a.weight, a.unit)}</Words>
             <IconTap icon="plus" label="More" color={c.deepInk} onPress={() => move(1)} testID="written-weight-more" />
           </View>
-          <Quiet label={a.unit === 'lb' ? 'Use kg' : 'Use lb'} color={c.deepInk} onPress={() => change({ unit: a.unit === 'lb' ? 'kg' : 'lb' })} testID="written-unit" />
+          <Quiet label={a.unit === 'lb' ? 'Use kg' : 'Use lb'} color={c.deepInk} onPress={() => change({ unit: a.unit === 'lb' ? 'kg' : 'lb', loads: {} })} testID="written-unit" />
           <IconTap icon="x" label="Remove my weight" color={c.deepSoft} onPress={() => change({ weight: null })} testID="written-weight-remove" />
         </View>
       )}

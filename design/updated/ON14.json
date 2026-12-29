@@ -9,7 +9,7 @@
     "Under each sentence stands what it changes in the plan and why, with the study one tap away.",
     "Two reading pages show what to expect over the first year and how a study becomes a line in the plan.",
     "Any green words can be tapped to change them, with Undo beside the line.",
-    "The finished plan opens each movement, lets you swap it and lists what form does not know.",
+    "The finished plan opens each movement to a figure you can turn, its points and every set, with reps and weight set by set and a swap.",
     "The first workout only starts after you have looked it over and confirmed."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output: apps/form/dist)",

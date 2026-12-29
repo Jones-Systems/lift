@@ -143,6 +143,6 @@ const s = StyleSheet.create({
   over: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', zIndex: 60, overflow: 'hidden' },
   sheet: { maxHeight: size.sheetMax, borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, overflow: 'hidden' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, paddingLeft: size.margin, paddingRight: sp.s12, paddingTop: sp.s20, paddingBottom: sp.s4 },
-  sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.margin, gap: sp.s16 }, sheetFoot: { paddingHorizontal: size.trayMargin, paddingTop: sp.s8, gap: sp.s4 },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetBody: { paddingHorizontal: size.margin, gap: sp.s16 }, sheetFoot: { paddingHorizontal: size.margin, paddingTop: sp.s8, gap: sp.s4 },
   fact: { gap: sp.s2 }, cites: { gap: sp.s8 }, cite: { minHeight: size.target, borderRadius: size.soft, paddingHorizontal: sp.s16, paddingVertical: sp.s10, flexDirection: 'row', alignItems: 'center', gap: sp.s12 },
 });
