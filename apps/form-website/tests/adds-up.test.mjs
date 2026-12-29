@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {MINUTES, MONTH_WEEKS, OFTEN, WEEKS, createStore, dateOf, hoursText, planText, sums, total, yearDays} from '../public/adds-up-model.mjs';
-import {EXAMPLE, lifted, missedWeeks, slabs, stackSvg, stackTotal, stacksFor, words} from '../public/adds-up-stack-model.mjs';
+import {EXAMPLE, firstMonth, lifted, missedWeeks, slabs, stackSvg, stackTotal, stacksFor, words} from '../public/adds-up-stack-model.mjs';
 import {addsUpPages} from '../src/adds-up/pages.mjs';
 import {root} from '../build.mjs';
 
@@ -29,12 +29,16 @@ test('the day-by-day year always ends on the same total as the simple sum', () =
 });
 
 test('the stacks hold exactly the sessions in the sum, for every plan and any missed weeks', () => {
-  for (const often of OFTEN) for (const minutes of MINUTES) for (const missed of [0, 1, 4, 5, 13, 16]) {
+  for (const often of OFTEN) for (const minutes of MINUTES) for (const missed of [0, 1, 2, 3, 4, 5, 9, 13, 16]) {
     const state = {...EXAMPLE, often, minutes, missed}, expected = total({often, minutes, missed}), say = words(state);
     assert.equal(new Set(missedWeeks(missed).filter(week => week >= 4 && week < 52)).size, missed);
     assert.equal(stackTotal(state, 'year').sessions, expected.sessions);
     assert.ok(slabs(state, 'year').slice(stacksFor(state)).every(amount => amount === 0));
     assert.ok(Math.max(...slabs(state, 'year')) <= 182, 'more slabs than one stack can draw');
+    const standing = slabs(state, 'year').slice(0, stacksFor(state));
+    if (!missed) assert.ok(Math.max(...standing) - Math.min(...standing) <= 1, `${often} ${minutes}: the stacks of a full year are not level`);
+    if (missed) { const fuller = slabs({...state, missed: missed - 1}, 'year'); assert.ok(slabs(state, 'year').every((amount, i) => amount <= fuller[i]), 'a missed week added to a stack'); }
+    assert.equal(slabs(state, 'month')[0], firstMonth(state));
     assert.equal((stackSvg(state, 'year').match(/<rect /g) ?? []).length, expected.sessions);
     assert.ok(say.sum.endsWith(`${hoursText(expected.minutes)}.`) && say.plan.includes(hoursText(expected.minutes)));
   }

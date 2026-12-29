@@ -45,7 +45,7 @@ a.au-mark{display:inline-flex;align-items:center;min-height:44px}
 /* Facts read as sentences, each with its source. */
 .au-fact{max-width:38rem}
 .au-fact>p:first-child{font-size:1.2rem;line-height:1.5}
-.au-source a{display:inline-block;padding-block:.35rem}
+.au-source a{display:inline-block;padding-block:.7rem;margin-block:-.3rem}
 .au-source{margin-top:.2rem;font-size:1rem;line-height:1.45}
 .au-hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Without scripts nothing that looks like a button is left without a use. */

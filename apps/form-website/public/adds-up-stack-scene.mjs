@@ -117,7 +117,7 @@ const times = (a, b) => { const out = new Float32Array(16); for (let c = 0; c < 
 const lookFrom = (right, up, back, eye) => new Float32Array([right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0, -dot(right, eye), -dot(up, eye), -dot(back, eye), 1]);
 const linear = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
 
-export function createScene(canvas, {tones, first, recent, key = [2.05, 1.88, 1.62], sky = [.5, .53, .53], ground = [.3, .27, .23], floor = [.09, .14, .12, .62], onDraw = () => {}, still = () => false}) {
+export function createScene(canvas, {tones, first, month, recent, key = [2.05, 1.88, 1.62], sky = [.5, .53, .53], ground = [.3, .27, .23], floor = [.09, .14, .12, .62], onDraw = () => {}, still = () => false}) {
   const gl = canvas.getContext('webgl2', {alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'low-power'});
   if (!gl) return null;
   const compile = (vertex, fragment) => {
@@ -158,11 +158,11 @@ export function createScene(canvas, {tones, first, recent, key = [2.05, 1.88, 1.
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadow, 0);
   gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const colors = tones.map(linear), firstColor = linear(first), newColor = linear(recent);
+  const colors = tones.map(linear), firstColor = linear(first), monthColor = linear(month), newColor = linear(recent);
   const sun = unit([-.62, 1.15, .72]);
   // Each slab remembers how far it has arrived (0 away, 1 at rest) and when it may start moving.
   const slab = STACKS.map(() => Array.from({length: MOST}, () => ({fresh: 0, p: 0, goal: 0, from: 0, start: 0, time: 1})));
-  let counts = [], thick = {now: 30, from: 30, to: 30, start: 0};
+  let counts = [], early = 0, piles = 0, fading = 0, thick = {now: 30, from: 30, to: 30, start: 0};
   const frame = {x: 0, w: 1.6, h: .7, apart: APART}; let camera = {from: frame, to: frame, now: frame, start: 0, time: 1};
   let area = {x: 0, y: 0, w: 1, h: 1}, wide = 1, high = 1, ticking = 0;
 
@@ -170,33 +170,36 @@ export function createScene(canvas, {tones, first, recent, key = [2.05, 1.88, 1.
 
   /**
    * Show `counts` slabs in `stacks` piles at `minutes` thickness, framed for `period`.
-   * `together` answers a changed plan: every pile moves at once, new slabs arrive in a paler
-   * tone, and `keep` (a height) stays inside the frame so the old size can still be compared.
+   * `together` answers a changed plan: every pile moves at once and `keep` (a height) stays
+   * inside the frame, so the old size can still be compared. With `gained`, new slabs arrive in
+   * a paler tone and then settle. The first `month` slabs keep a warm tone of their own.
    */
-  function show({counts: next, minutes, period, stacks, tallest, keep = 0}, {instant = false, together = false} = {}) {
+  function show({counts: next, minutes, period, stacks, tallest, month: start = 0, keep = 0}, {instant = false, together = false, gained = false} = {}) {
     const now = performance.now(), quick = instant || still();
     let arriving = 0, leaving = 0;
     each((s, t, i) => { const goal = i < next[t]; if (goal && !s.goal) arriving++; if (!goal && s.goal) leaving++; });
     const gapIn = Math.min(130, (together ? 800 : 1900) / Math.max(arriving, 1)), gapOut = Math.min(40, 450 / Math.max(leaving, 1));
+    const standing = piles; early = start; piles = stacks; clearTimeout(fading);
+    if (gained && !quick) fading = setTimeout(() => { each(s => { s.freshGoal = 0; }); wake(); }, 1900);
     let inOrder = 0, outOrder = 0;
     for (let t = 0; t < STACKS.length; t++) {
       if (together) { inOrder = t * 1.5; outOrder = leaving * .75 + t; }
       for (let i = 0; i < MOST; i++) {
         const s = slab[t][i], goal = i < next[t] ? 1 : 0;
-        s.freshGoal = together && goal && !s.goal ? 1 : 0;
+        s.freshGoal = gained && !quick && goal && (!s.goal || s.freshGoal) ? 1 : 0;
         if (quick) { Object.assign(s, {goal, p: goal, from: goal, start: 0, fresh: s.freshGoal}); continue; }
         if (goal === s.goal) continue;
         if (goal) s.fresh = s.freshGoal;
-        Object.assign(s, {goal, from: s.p, time: goal ? 520 : 300, start: goal ? now + (together ? 40 : 120) + gapIn * inOrder++ : now + gapOut * Math.max(0, leaving - 1 - outOrder++)});
+        Object.assign(s, {goal, from: s.p, time: goal ? 520 : 300, start: goal ? now + (together ? 40 : 120) + (together && t >= standing ? 380 : 0) + gapIn * inOrder++ : now + gapOut * Math.max(0, leaving - 1 - outOrder++)});
       }
     }
     counts = next;
     const pace = together ? 750 : 1500;
     thick = quick ? {now: minutes, from: minutes, to: minutes, start: 0} : {...thick, from: thick.now, to: minutes, start: now};
     const last = {one: 0, week: 0, month: 0, half: Math.max(0, stacks / 2 - 1), year: stacks - 1}[period], top = Math.max(tallest * minutes * PER_MINUTE, keep);
-    const room = {one: .5, week: .5, month: .95, half: 2.05, year: {1: 1.35, 2: 1.8, 4: 2.05, 12: 2.05}[stacks]}[period];
+    const room = {one: .5, week: .5, month: .95, half: 2.05, year: {1: 1.35, 2: 1.8, 4: 2.05, 6: 2.05, 12: 2.05}[stacks]}[period];
     // Tall stacks stand further apart, so each one stays easy to read as the camera moves back.
-    const apart = stacks > 4 ? APART : Math.max(APART, Math.min(3.6, top * .3)), right = STACKS[last].at * apart + .5;
+    const apart = stacks > 6 ? APART : stacks > 4 ? Math.max(APART, Math.min(2.4, top * .22)) : Math.max(APART, Math.min(3.6, top * .3)), right = STACKS[last].at * apart + .5;
     const to = {x: (right - .5) / 2, w: right + .5 + (last ? .2 : {one: .35, week: .35}[period] ?? .55), h: Math.max(room, top), apart};
     camera = quick ? {from: to, to, now: to, start: 0, time: 1} : {from: camera.now, to, now: camera.now, start: now, time: pace};
     wake();
@@ -222,9 +225,9 @@ export function createScene(canvas, {tones, first, recent, key = [2.05, 1.88, 1.
       let y = 0;
       for (let i = 0; i < slab[t].length; i++) {
         const s = slab[t][i]; if (s.p <= 0) continue;
-        const seed = t * 197 + i, grown = settle(clamp(s.p * 2.4)), h = thick.now * PER_MINUTE * grown, place = STACKS[t], firstOne = t === 0 && i === 0;
+        const seed = t * 197 + i, grown = settle(clamp(s.p * 2.4)), h = thick.now * PER_MINUTE * grown, place = STACKS[t], firstOne = t === 0 && i === 0, warm = t === 0 && i < early;
         const nx = (hash(seed) - .5) * .05, nz = (hash(seed + 41) - .5) * .045, c = Math.cos(place.turn), k = Math.sin(place.turn);
-        const next = slab[t][i + 1], own = firstOne ? firstColor : colors[Math.floor(hash(seed + 7) * colors.length)], tone = s.fresh > 0 && !firstOne ? own.map((c, k) => mix(c, newColor[k], s.fresh * .8)) : own, light = firstOne ? 1 : .94 + hash(seed + 3) * .12;
+        const next = slab[t][i + 1], own = firstOne ? firstColor : warm ? monthColor : colors[Math.floor(hash(seed + 7) * colors.length)], tone = s.fresh > 0 && !warm ? own.map((c, k) => mix(c, newColor[k], s.fresh * .8)) : own, light = firstOne ? 1 : (warm ? .9 : .94) + hash(seed + 3) * (warm ? .2 : .12);
         buffer.set([xs[t] + c * nx + k * nz, y + (1 - settle(s.p)) * (.16 + camera.now.h * .16), place.z - k * nx + c * nz, place.turn + (hash(seed + 19) - .5) * .085, Math.max(h, .0004), next ? settle(next.p) : 0, mix(.97, 1, grown), 0, tone[0] * light, tone[1] * light, tone[2] * light], amount++ * 11);
         y += h;
       }
@@ -274,7 +277,8 @@ export function createScene(canvas, {tones, first, recent, key = [2.05, 1.88, 1.
     const project = (x, y, z) => { const p = [x, y, z, 1], o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) o[r] += view[c * 4 + r] * p[c]; return {x: (o[0] / o[3] * .5 + .5) * wide, y: (.5 - o[1] / o[3] * .5) * high}; };
     onDraw({
       stacks: STACKS.map((s, i) => ({top: project(xs[i], heights[i], s.z - DEPTH / 2), foot: project(xs[i] + .02, 0, s.z + DEPTH / 2), height: heights[i], amount: counts[i] ?? 0, ready: counts[i] > 0 && slab[i][counts[i] - 1].p === 1})),
-      level: h => [project(xs[0] - .62, h, STACKS[0].z + DEPTH / 2), project(xs[0] + .62 + (f.w - 1.2), h, STACKS[0].z + DEPTH / 2)],
+      // Along the back edge of the tops, so the line and its words stay clear of every stack.
+      level: h => [project(xs[0] - .62, h, -DEPTH / 2 - .1), project(xs[0] + .62 + (f.w - 1.2), h, -DEPTH / 2 - .1)],
     });
   }
   function tick(now) { const busy = advance(now); draw(); ticking = busy ? requestAnimationFrame(tick) : 0; }

@@ -4,17 +4,28 @@
   "device": "web",
   "title": "A year in the window",
   "state": "draft",
-  "summary": "A whole year is written out in twelve lines and fills in day by day as you scroll, while the light behind it changes.",
+  "summary": "A whole year is written out in twelve lines and fills in day by day as you scroll, while the light behind it changes with the seasons.",
   "changes": [
     "Every session is a stroke on its own date, and its height is its minutes.",
-    "The example has a week of being unwell and a week away, and the total keeps growing after both.",
-    "Change your week and the whole year answers in place, with Undo beside it."
+    "The hours at the end of each line are the total so far, so the year adds up down the page.",
+    "The example has a week of being sick and a week away, and the total keeps growing after both.",
+    "Tap any week to see its dates and take it off, with Undo in the same place.",
+    "Change how often or how long at any point and the whole year answers in place.",
+    "The phone shows one month up close and the year under it."
   ],
   "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
   "screens": [
     {
       "title": "First screen",
       "path": "variations/adds-up-year/"
+    },
+    {
+      "title": "Missed weeks",
+      "path": "variations/adds-up-year/#missed-weeks"
+    },
+    {
+      "title": "In the app",
+      "path": "variations/adds-up-year/#phone"
     }
   ]
 }

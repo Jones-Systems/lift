@@ -100,7 +100,7 @@ export function yearDays({often, minutes, away = []}) {
 /** What one change did, in a few plain words. */
 export function difference(before, after) {
   const gap = after - before;
-  if (!gap) return 'The year comes to the same.';
+  if (!gap) return 'The year’s total stays the same.';
   return `${hoursText(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} in the year.`;
 }
 

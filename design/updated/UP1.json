@@ -7,8 +7,8 @@
   "summary": "One amber session is laid down first, and a week, a month, six months and a year stack up on top of it.",
   "changes": [
     "Set how often and how long, and the stack, the totals and the sum answer at once, with Undo beside the change.",
-    "Every slab is one session and its thickness is its minutes, so a small plan looks small and a bigger one looks bigger.",
-    "The first session stays at the bottom in amber, whichever length of time you look at.",
+    "Every slab is one session and its thickness is its minutes; the first one stays at the bottom in amber.",
+    "A small year stands as one stack and a very large one as twelve, and a dashed line keeps the height it had when it gets smaller.",
     "Take out missed weeks and see how many hours are still there.",
     "The same year is also counted in weight lifted, with every assumption written out.",
     "The phone shows the same stack on the Progress page, and adding a session works."
@@ -28,7 +28,7 @@
       "path": "variations/adds-up-stack/#weight"
     },
     {
-      "title": "Ten visits, or a year of sessions",
+      "title": "After the last visit",
       "path": "variations/adds-up-stack/#visits"
     },
     {

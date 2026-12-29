@@ -1,32 +1,29 @@
-import {MONTHS, MONTH_WEEKS, PERIODS, hoursText, hoursShort, sessionsText, planText, total, count, weeksText} from './adds-up-model.mjs';
+import {MONTHS, PERIODS, hoursText, hoursShort, sessionsText, planText, total, count, weeksText} from './adds-up-model.mjs';
 
 export const MISSED = Array.from({length: 17}, (_, i) => i);
 export const POUNDS = [2, 5, 8, 10, 12, 15, 20, 25, 30, 40, 50];
 export const LIFTS_IN_A_SET = 10;
 export const EXAMPLE = {often: 2, minutes: 30, missed: 0, pounds: 10, period: 'year'};
-const NAMES = {1: ['Jan to Dec'], 2: ['Jan to Jun', 'Jul to Dec'], 4: ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec'], 12: MONTHS};
+const NAMES = {1: ['Jan to Dec'], 2: ['Jan to Jun', 'Jul to Dec'], 4: ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec'], 6: ['Jan and Feb', 'Mar and Apr', 'May and Jun', 'Jul and Aug', 'Sep and Oct', 'Nov and Dec'], 12: MONTHS};
 export const stackNames = state => NAMES[stacksFor(state)];
 
-/** A small year stands as one or two piles, so it stays easy to see; a bigger one as four, a very big one by month. */
+/** A small year stands as one or two piles, so it stays easy to see; bigger ones as four, six or twelve, so more hours never look like less. */
 export function stacksFor({often, minutes}) {
   const hours = often * minutes * 52 / 60;
-  return hours <= 14 ? 1 : hours <= 28 ? 2 : hours <= 250 ? 4 : 12;
+  return hours <= 14 ? 1 : hours <= 28 ? 2 : hours <= 250 ? 4 : hours <= 450 ? 6 : 12;
 }
-/** Which pile a week belongs to. By month, the piles hold four, four and five weeks. */
-const pileOf = (week, piles) => {
-  if (piles < 12) return Math.floor(week * piles / 52);
-  let month = 0; for (let left = week; left >= MONTH_WEEKS[month]; month++) left -= MONTH_WEEKS[month];
-  return month;
-};
-/** Missed weeks fall evenly through the year, after the first month. */
-export const missedWeeks = missed => Array.from({length: missed}, (_, i) => 4 + Math.floor((i + .5) * 48 / missed));
+/** Missed weeks fall all through the year, after the first month. The order is fixed, so one more missed week only ever takes pieces away. */
+const AWAY = [30, 17, 43, 9, 36, 23, 49, 6, 13, 20, 26, 33, 40, 46, 11, 28];
+export const missedWeeks = missed => AWAY.slice(0, missed);
+/** The sessions of the first four weeks, which stay visible at the foot of the first stack. */
+export const firstMonth = state => state.often * 4;
 
 /** How many slabs stand in each stack for a period. */
 export function slabs(state, period) {
   const piles = stacksFor(state), counts = Array(Math.max(4, piles)).fill(0);
   if (period === 'one') { counts[0] = 1; return counts; }
   const weeks = PERIODS[period].weeks, away = new Set(missedWeeks(state.missed));
-  for (let week = 0; week < weeks; week++) if (!away.has(week)) counts[pileOf(week, piles)] += state.often;
+  for (let week = 0; week < weeks; week++) if (!away.has(week)) for (let i = 0; i < state.often; i++) counts[Math.floor((week + i / state.often) * piles / 52)]++;
   return counts;
 }
 /** Totals for the same slabs, so the picture and the words are one sum. */
@@ -44,13 +41,13 @@ export function lifted(state) {
 const hash = value => { const x = Math.sin(value * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const TONES = ['#23594d', '#2f6a5b', '#1c4b41', '#4a7c6c', '#386f61', '#19433a'];
 /** The same stacks as a still drawing: used without scripts and wherever WebGL is missing. */
-export function stackSvg(state, period, {first = '#d6943a'} = {}) {
+export function stackSvg(state, period, {first = '#b05b17', month = '#c08e45'} = {}) {
   const amounts = slabs(state, period), piles = stacksFor(state), shown = period === 'year' ? piles : period === 'half' ? Math.max(1, piles / 2) : 1;
   const wide = 100, gap = 34, thick = state.minutes * .27, tallest = Math.max(210, ...amounts.map(n => n * thick));
   const width = shown * wide + (shown - 1) * gap, bars = [];
   for (let q = 0; q < shown; q++) for (let i = 0; i < amounts[q]; i++) {
     const seed = q * 197 + i, x = q * (wide + gap) + (hash(seed) - .5) * 5, y = tallest - (i + 1) * thick, h = Math.max(thick - Math.min(1, thick * .2), .4);
-    bars.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${wide}" height="${h.toFixed(2)}" rx="${Math.min(3, h / 2).toFixed(2)}" fill="${q + i === 0 ? first : TONES[Math.floor(hash(seed + 7) * TONES.length)]}"/>`);
+    bars.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${wide}" height="${h.toFixed(2)}" rx="${Math.min(3, h / 2).toFixed(2)}" fill="${q + i === 0 ? first : q === 0 && i < firstMonth(state) ? month : TONES[Math.floor(hash(seed + 7) * TONES.length)]}"/>`);
   }
   return `<svg viewBox="-6 -6 ${width + 12} ${(tallest + 12).toFixed(0)}" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">${bars.join('')}</svg>`;
 }
@@ -66,7 +63,7 @@ export function words(state) {
     week: tab('week'), month: tab('month'), half: tab('half'), year: tab('year'),
     result: `${hoursText(year.minutes).replaceAll(' ', '\u00a0')} in a year`,
     sum: `${state.often} × ${weeksText(52 - state.missed)} = ${sessionsText(year.sessions)}. ${count(year.sessions)} × ${state.minutes} minutes = ${hoursText(year.minutes)}.`,
-    piece: `Your first session, ${state.minutes} minutes`,
+    minutes: `${state.minutes} minutes`,
     missed: state.missed
       ? `With ${weeksText(state.missed)} missed, ${hoursText(year.minutes)} are still in the stack. Without a gap it would be ${hoursText(full.minutes)}.`
       : `Nothing taken out yet: all 52 weeks, ${hoursText(full.minutes)}.`,
