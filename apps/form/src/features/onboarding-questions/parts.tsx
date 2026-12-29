@@ -1,11 +1,12 @@
 // The controls: words you can tap, a button, a question mark that explains, and a sheet. Selection is shown as light
 // falling across the words, plus a filled mark, so it never depends on colour alone.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { Icon, type IconName } from '../shared/icons';
+import { Icon, iconSize, type IconName, type IconSize } from '../shared/icons';
+import { useDialogFocus } from './keys';
 import { Arrive, LookProvider, Say, Set, useLook } from './look';
 import type { Option, Reply } from './model';
 import { SOURCES, type SourceId } from './sources';
@@ -15,20 +16,31 @@ export type OpenSource = (id: SourceId) => void;
 
 /* ---------------- buttons and marks ---------------- */
 
-export function Button({ label, onPress, kind = 'main', disabled, testID, icon, style }: {
-  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'soft'; disabled?: boolean; testID?: string; icon?: IconName; style?: StyleProp<ViewStyle>;
+/** An icon that keeps pace with the reading size. */
+export function Glyph({ name, size = 'inline', color: ink }: { name: IconName; size?: IconSize; color: string }) {
+  const { grow } = useLook();
+  return <Icon name={name} size={Math.round(iconSize[size] * grow)} color={ink} />;
+}
+
+export function Button({ label, onPress, kind = 'main', disabled, waiting, testID, icon, style }: {
+  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'soft'; disabled?: boolean; /** Outlined until the question has an answer. It can still be tapped, and says what is missing. */ waiting?: boolean;
+  testID?: string; icon?: IconName; style?: StyleProp<ViewStyle>;
 }) {
   const look = useLook();
   const main = kind === 'main';
-  const ink = main ? look.onFill : look.ink;
+  const ink = main && !waiting ? look.onFill : look.ink;
+  const full = useSharedValue(waiting ? 0 : 1);
+  useEffect(() => { full.value = withTiming(waiting ? 0 : 1, { duration: look.still ? 0 : motion.fill, easing: Easing.out(Easing.cubic) }); }, [waiting, look.still, full]);
+  const fill = useAnimatedStyle(() => ({ opacity: full.value }));
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.button, main ? s.buttonMain : kind === 'soft' ? s.buttonSoft : s.buttonQuiet,
-        main && { backgroundColor: pressed ? look.fillPressed : look.fill },
+        main && { borderColor: waiting ? look.line : look.fill },
         kind === 'soft' && { backgroundColor: look.wash, borderColor: look.line },
-        disabled && s.off, pressed && !main && s.pressed, style]}>
-      {icon ? <Icon name={icon} size="inline" color={ink} /> : null}
-      <Say role="strong" tone={main ? 'onFill' : 'ink'} style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
+        disabled && s.off, pressed && s.pressed, style]}>
+      {main ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.buttonFill, { backgroundColor: look.fill }, fill]} /> : null}
+      {icon ? <Glyph name={icon} size="inline" color={ink} /> : null}
+      <Say role="strong" tone={main && !waiting ? 'onFill' : 'ink'} style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
     </Pressable>
   );
 }
@@ -39,7 +51,7 @@ export function TextButton({ label, onPress, testID, icon, tone = 'accent', spok
   const look = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={spoken ?? label} onPress={onPress} style={({ pressed }) => [s.textButton, pressed && s.pressed]}>
-      {icon ? <Icon name={icon} size="inline" color={look[tone]} /> : null}
+      {icon ? <Glyph name={icon} size="inline" color={look[tone]} /> : null}
       <Say role="strong" tone={tone} style={s.underlined}>{label}</Say>
     </Pressable>
   );
@@ -50,18 +62,20 @@ export function Help({ label, onPress, testID }: { label: string; onPress: () =>
   const look = useLook();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={g.s4} style={({ pressed }) => [s.help, pressed && s.pressed]}>
-      <View style={[s.helpMark, { backgroundColor: look.accent }]}>
-        <Say role="small" style={[s.helpText, { color: look.deep ? color.ink : color.paper }]}>?</Say>
+      <View style={[s.helpMark, look.grow > 1 && round(g.helpMark * look.grow), { backgroundColor: look.accent }]}>
+        <Say role="small" style={[s.helpText, look.grow > 1 && { fontSize: g.s16 * look.grow, lineHeight: g.s20 * look.grow }, { color: look.deep ? color.ink : color.paper }]}>?</Say>
       </View>
     </Pressable>
   );
 }
 
+export const round = (size: number, square?: boolean) => ({ width: size, height: size, borderRadius: square ? g.s6 : size / 2 });
+
 function Mark({ on, square }: { on: boolean; square?: boolean }) {
   const look = useLook();
   return (
-    <View style={[square ? s.markSquare : s.mark, { borderColor: on ? look.accent : look.line, backgroundColor: on ? look.accent : undefined }]}>
-      {on ? <Icon name="check" size="inline" color={look.deep ? color.ink : color.paper} /> : null}
+    <View style={[square ? s.markSquare : s.mark, look.grow > 1 && round((square ? g.markSmall : g.mark) * look.grow, square), { borderColor: on ? look.accent : look.line, backgroundColor: on ? look.accent : undefined }]}>
+      {on ? <Glyph name="check" size="inline" color={look.deep ? color.ink : color.paper} /> : null}
     </View>
   );
 }
@@ -95,18 +109,19 @@ export function ReplyLine({ reply, onSource, testID }: { reply: Reply; onSource:
   const source = reply.source;
   return (
     <View style={s.reply} testID={testID} accessibilityLiveRegion="polite">
-      <Arrive key={reply.text} style={s.fill}><Say role="body">{reply.text}</Say></Arrive>
+      <Arrive soon key={reply.text} style={s.fill}><Say role="body">{reply.text}</Say></Arrive>
       {source ? <View style={s.replyHelp}><Help label={`Where this comes from: ${SOURCES[source].topic}`} onPress={() => onSource(source)} testID={`q-source-${source}`} /></View> : null}
     </View>
   );
 }
 
 /** One choice from several, set as lines of type. The chosen line answers back underneath itself. */
-export function Lines<T extends string>({ options, value, onChange, replies, onSource, name, onPlace }: {
-  options: readonly Option<T>[]; value: T | null; onChange: (id: T) => void; replies?: Partial<Record<T, Reply>>; onSource: OpenSource; name: string;
+export function Lines<T extends string>({ options, value, onChange, replies, onSource, name, onPlace, specimen }: {
+  options: readonly Option<T>[]; /** Sets one option in its own type, so it can be compared by eye. */ specimen?: Partial<Record<T, TextStyle>>; value: T | null; onChange: (id: T) => void; replies?: Partial<Record<T, Reply>>; onSource: OpenSource; name: string;
   /** Reports where the chosen line ends, so the page can keep its reply in view. */
   onPlace?: (top: number, bottom: number) => void;
 }) {
+  const look = useLook();
   const places = useRef<Partial<Record<T, { y: number; height: number }>>>({});
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={name}>
@@ -130,11 +145,11 @@ export function Lines<T extends string>({ options, value, onChange, replies, onS
                 onPress={() => onChange(option.id)} style={({ pressed }) => [s.line, !!reply && s.lineOpen, pressed && s.pressed]}>
                 <Mark on={on} />
                 <View style={s.fill}>
-                  <Say role="answer">{option.title}</Say>
+                  <Say role="answer" style={specimen?.[option.id]}>{option.title}</Say>
                   {reply ? null : <Say role="small" tone="soft">{option.detail}</Say>}
                 </View>
               </Pressable>
-              {reply ? <View style={s.lineReply}><ReplyLine reply={reply} onSource={onSource} testID="q-reply" /></View> : null}
+              {reply ? <View style={[s.lineReply, look.grow > 1 && { paddingLeft: g.mark * look.grow + g.s14 }]}><ReplyLine reply={reply} onSource={onSource} testID="q-reply" /></View> : null}
             </View>
           </Arrive>
         );
@@ -153,12 +168,12 @@ export function Words<T extends string>({ options, selected, onToggle, name, sin
       {options.map((option, i) => {
         const on = selected.includes(option.id);
         return (
-          <Arrive key={option.id} index={i}>
+          <Arrive key={option.id} index={i} style={s.wordHold}>
             <Pressable testID={`q-${option.id}`} accessibilityRole={single ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={option.title}
               onPress={() => onToggle(option.id)}
               style={({ pressed }) => [s.word, { backgroundColor: on ? look.fill : look.wash }, pressed && s.pressed]}>
-              {on ? <Icon name="check" size="inline" color={look.onFill} /> : null}
-              <Say role="strong" tone={on ? 'onFill' : 'ink'}>{option.title}</Say>
+              {on ? <Glyph name="check" size="inline" color={look.onFill} /> : null}
+              <Say role="strong" tone={on ? 'onFill' : 'ink'} style={s.shrink}>{option.title}</Say>
             </Pressable>
           </Arrive>
         );
@@ -187,12 +202,12 @@ export function Question({ text, note, help }: { text: string; note?: string; he
 export function Undo({ text, onUndo, onClose }: { text: string; onUndo: () => void; onClose?: () => void }) {
   const look = useLook();
   return (
-    <Arrive>
+    <Arrive soon>
       <View style={[s.undo, { backgroundColor: look.deep ? look.wash : color.undo }]} accessibilityLiveRegion="polite" testID="q-undo-line">
         <Say role="body" style={s.fill}>{text}</Say>
         <TextButton label="Undo" onPress={onUndo} testID="q-undo" />
         {onClose ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Keep this change" onPress={onClose} style={s.close}><Icon name="x" size="standard" color={look.ink} /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Keep this change" onPress={onClose} style={s.close}><Glyph name="x" size="standard" color={look.ink} /></Pressable>
         ) : null}
       </View>
     </Arrive>
@@ -225,17 +240,19 @@ function SheetBody({ title, onClose, children, testID }: { title: string; onClos
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, []);
+  const box = useRef<View>(null);
+  useDialogFocus(box);
   const back = useAnimatedStyle(() => ({ opacity: t.value * g.scrim }));
   const up = useAnimatedStyle(() => ({ opacity: look.still ? t.value : 1, transform: [{ translateY: look.still ? 0 : (1 - t.value) * 420 }] }));
   return (
     <View style={s.sheetRoot} testID={testID}>
       <Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: color.scrim }, back]} />
-      <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" accessibilityRole="button" onPress={close} />
-      <Reanimated.View style={[s.sheet, up]} accessibilityViewIsModal>
+      <Pressable style={StyleSheet.absoluteFill} accessible={false} tabIndex={-1} aria-hidden onPress={close} />
+      <Reanimated.View ref={box as never} role="dialog" aria-modal accessibilityLabel={title} style={[s.sheet, up]} accessibilityViewIsModal>
         <View style={[s.sheetHead, { paddingHorizontal: look.gutter }]}>
           <Say role="heading" header style={s.fill}>{title}</Say>
           <Pressable testID="q-sheet-close" accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={({ pressed }) => [s.close, pressed && s.pressed]}>
-            <Icon name="x" size="standard" color={look.ink} />
+            <Glyph name="x" size="standard" color={look.ink} />
           </Pressable>
         </View>
         <ScrollView contentContainerStyle={[s.sheetBody, { paddingHorizontal: look.gutter, paddingBottom: insets.bottom + g.s32 }]}>{children}</ScrollView>
@@ -268,23 +285,25 @@ export function Cite({ text, url }: { text: string; url: string }) {
   return (
     <Pressable accessibilityRole="link" accessibilityLabel={`Open the source: ${text}`} onPress={() => { void Linking.openURL(url); }} style={({ pressed }) => [s.cite, pressed && s.pressed]}>
       <Say role="body" tone="accent" style={[s.fill, s.underlined]}>{text}</Say>
-      <Icon name="arrow-right" size="inline" color={look.accent} />
+      <Glyph name="arrow-right" size="inline" color={look.accent} />
     </Pressable>
   );
 }
 
 export const s = StyleSheet.create({
   fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
   off: { opacity: g.off },
   pressed: { opacity: g.dim },
   underlined: { textDecorationLine: 'underline' },
   button: { minHeight: g.button, borderRadius: g.radius, paddingHorizontal: g.s24, paddingVertical: g.s12, flexDirection: 'row', gap: g.s8, alignItems: 'center', justifyContent: 'center' },
-  buttonMain: {},
+  buttonMain: { borderWidth: g.stroke },
+  buttonFill: { borderRadius: g.radius },
   buttonSoft: { borderWidth: g.stroke },
   buttonQuiet: { minHeight: g.target, paddingVertical: g.s8 },
   quietText: { textDecorationLine: 'underline' },
-  textButton: { minHeight: g.target, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
-  help: { width: g.s40, height: g.target, alignItems: 'center', justifyContent: 'center' },
+  textButton: { minHeight: g.target, minWidth: g.target, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  help: { width: g.target, height: g.target, alignItems: 'center', justifyContent: 'center' },
   helpMark: { width: g.helpMark, height: g.helpMark, borderRadius: g.s12, alignItems: 'center', justifyContent: 'center' },
   helpText: { fontFamily: markFace, fontSize: g.s16, lineHeight: g.s20 },
   mark: { width: g.mark, height: g.mark, borderRadius: g.mark / 2, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center', marginTop: g.s2 },
@@ -294,9 +313,10 @@ export const s = StyleSheet.create({
   lineOpen: { minHeight: g.target, paddingBottom: g.s2 },
   lineReply: { paddingLeft: g.s40, paddingBottom: g.s12 },
   reply: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
-  replyHelp: { marginTop: -g.s10, marginRight: -g.s8 },
+  replyHelp: { marginTop: -g.s10, marginRight: -g.s12 },
   words: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s10 },
-  word: { minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s16, paddingVertical: g.s10, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  word: { maxWidth: g.full, minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s16, paddingVertical: g.s10, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  wordHold: { maxWidth: g.full },
   question: { gap: g.s8 },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
   undo: { flexDirection: 'row', alignItems: 'center', gap: g.s8, borderRadius: g.s20, paddingHorizontal: g.s16, paddingVertical: g.s4 },

@@ -3,10 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { Icon } from '../shared/icons';
 import { Arrive, Say, Set, useLook } from './look';
-import { COUNT_WORD, DAY_NAMES, daysPhrase, FELT, isBodyweight, placePhrase, type Answers, type Felt, type Plan } from './model';
-import { Button, Help, TextButton, Undo, type OpenSource } from './parts';
+import {
+  COUNT_WORD, DAY_NAMES, daysPhrase, FELT, feltText, gearFor, isBodyweight, nextDay, placePhrase, usesBand, WATCH, type Answers, type Felt, type Goal, type Move, type Plan,
+} from './model';
+import { Button, Help, round, TextButton, Undo, type OpenSource, Glyph } from './parts';
 import type { ToneId } from './tokens';
 import { g, motion } from './tokens';
 
@@ -23,8 +24,8 @@ export function SavePage({ answers, keepHealth, onKeepHealth, notice }: { answer
         <Arrive index={2}>
           <Pressable testID="q-keep-health" accessibilityRole="checkbox" accessibilityState={{ checked: keepHealth }} aria-checked={keepHealth} onPress={() => onKeepHealth(!keepHealth)}
             accessibilityLabel="Also keep what I said about my health" style={({ pressed }) => [s.consent, { backgroundColor: look.wash }, pressed && s.pressed]}>
-            <View style={[s.box, { borderColor: keepHealth ? look.accent : look.line, backgroundColor: keepHealth ? look.accent : undefined }]}>
-              {keepHealth ? <Icon name="check" size="inline" color={look.onFill} /> : null}
+            <View style={[s.box, look.grow > 1 && round(g.mark * look.grow, true), { borderColor: keepHealth ? look.accent : look.line, backgroundColor: keepHealth ? look.accent : undefined }]}>
+              {keepHealth ? <Glyph name="check" size="inline" color={look.onFill} /> : null}
             </View>
             <View style={s.fill}>
               <Say role="strong">Also keep what I said about my health</Say>
@@ -40,39 +41,60 @@ export function SavePage({ answers, keepHealth, onKeepHealth, notice }: { answer
 
 /* ---------------- before it begins ---------------- */
 
-export function FirstPage({ answers, plan, onSource }: { answers: Answers; plan: Plan; onSource: OpenSource }) {
+const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
+
+export function FirstPage({ answers, plan, session, onSource }: { answers: Answers; plan: Plan; session: Session | null; onSource: OpenSource }) {
+  const open = session && !session.ended && session.log.length ? session : null;
+  if (open) {
+    return (
+      <>
+        <Arrive><Say role="body" tone="accent">Your workout, as you left it</Say></Arrive>
+        <Set role="hero" text="Pick up where you stopped." testID="q-title" />
+        <View style={s.list}>
+          {open.plan.moves.map((m, i) => {
+            const n = open.log.filter((l) => l.move === i).length;
+            return <Arrive key={m.slot} index={2 + i}><Say role="passage">{m.move.name}</Say><Say role="body" tone="soft">{n ? `${n} of ${m.sets.length} sets logged` : `${m.sets.length} sets to go`}</Say></Arrive>;
+          })}
+        </View>
+      </>
+    );
+  }
+  const body = plan.moves.filter((m) => isBodyweight(m.move.id)).length;
+  const gear = gearFor(plan.moves.map((m) => m.move));
+  const count = plan.moves.length;
   return (
     <>
-      <Arrive><Say role="body" tone="accent">{`Your first workout, ${placePhrase(answers)}`}</Say></Arrive>
-      <Set role="hero" text={answers.heart === 'yes' ? 'Ready, once you have asked.' : 'Whole body, unhurried.'} testID="q-title" />
-      <Arrive index={2}><Say role="body" tone="soft">{`${COUNT_WORD[plan.moves.length]} ${plan.moves.length === 1 ? 'movement' : 'movements'}, ${COUNT_WORD[plan.sets].toLowerCase()} sets of each, about ${plan.minutes} minutes.`}</Say></Arrive>
-      <View style={s.list}>
-        {plan.moves.map((m, i) => <Arrive key={m.slot} index={3 + i}><Say role="passage">{m.move.name}</Say></Arrive>)}
-      </View>
-      <Arrive index={8}><Say role="body">{weightsLine(plan)}</Say></Arrive>
-      <Arrive index={8} style={s.withHelp}>
-        <Say role="body" style={s.fill}>Go slower than you think you need to. Some soreness over the next day or two is ordinary. Sharp pain is not: stop if you feel it.</Say>
-        <View style={s.help}><Help label="How safe is this" onPress={() => onSource('harm')} /></View>
-      </Arrive>
+      <Arrive><Say role="body" tone="accent">{`Your ${session?.ended ? 'next' : 'first'} workout, ${placePhrase(answers)}`}</Say></Arrive>
+      <Set role="hero" text={count === 0 ? 'This one can wait.' : plan.wait || answers.heart === 'yes' ? 'Ready, once you have asked.' : count < 4 ? 'A short one, to begin.' : 'Whole body, unhurried.'} testID="q-title" />
+      {count === 0 ? (
+        <Arrive index={2}><Say role="passage">Every movement in this plan would load something you want looked at first. When you have been seen, change your answer and the plan fills in.</Say></Arrive>
+      ) : (
+        <>
+          <Arrive index={2}><Say role="body" tone="soft">{`${COUNT_WORD[count]} ${count === 1 ? 'movement' : 'movements'}, ${COUNT_WORD[plan.sets].toLowerCase()} sets of each, about ${plan.about} minutes.`}</Say></Arrive>
+          <View style={s.list}>
+            {plan.moves.map((m, i) => <Arrive key={m.slot} index={3 + i}><Say role="passage">{m.move.name}</Say></Arrive>)}
+          </View>
+          <Arrive index={8}>
+            <Say role="body">{`${gear.length ? `Have ready: ${gear.length > 1 ? `${gear.slice(0, -1).join(', ')} and ${gear[gear.length - 1]}` : gear[0]}.` : 'Everything you need is on the gym floor.'}${body === count ? ' All of it is bodyweight.' : ''}`}</Say>
+          </Arrive>
+          <Arrive index={8} style={s.withHelp}>
+            <Say role="body" style={s.fill}>Go slower than you think you need to. Some soreness over the next day or two is normal. Sharp pain is not: stop if you feel it.</Say>
+            <View style={s.help}><Help label="How safe is this" onPress={() => onSource('harm')} /></View>
+          </Arrive>
+        </>
+      )}
     </>
   );
 }
 
-/** Which movements need a weight, in one sentence. */
-function weightsLine(plan: Plan): string {
-  const body = plan.moves.filter((m) => isBodyweight(m.move.id)).length;
-  if (body === plan.moves.length) return 'All bodyweight. You need nothing but a little floor.';
-  if (body === 0) return 'Have one or two light weights beside you.';
-  return `Have a light weight beside you. ${COUNT_WORD[body]} ${body === 1 ? 'movement is' : 'movements are'} bodyweight.`;
-}
-
-export function LaterPage({ answers, saved }: { answers: Answers; saved: string | null }) {
-  const day = [...answers.days].sort((a, b) => a - b)[0];
+export function LaterPage({ answers, wait, finished }: { answers: Answers; wait: boolean; finished: boolean }) {
+  const next = nextDay(answers.days);
   return (
     <>
-      <Set role="hero" text="It will be here when you are." testID="q-title" />
-      <Arrive index={2}><Say role="passage">{`${answers.heart === 'yes' ? 'Speak with your clinician first. Your days are' : 'Your days are'} ${daysPhrase(answers.days)}${day === undefined ? '' : `, beginning with the next ${DAY_NAMES[day]}`}.`}</Say></Arrive>
-      <Arrive index={3}><Say role="body" tone="soft">{saved ?? 'Everything is kept on this phone.'} If that day goes by, nothing is lost.</Say></Arrive>
+      <Set role="hero" text={finished ? 'Rest well.' : 'It will be here when you are.'} testID="q-title" />
+      <Arrive index={2}><Say role="passage">{`${wait ? 'Speak with your clinician first. ' : ''}${next === null ? 'Choose your days whenever you like.' : `Your days are ${daysPhrase(answers.days)}. Next is ${DAY_NAMES[next]}.`}`}</Say></Arrive>
+      {answers.goal ? <Arrive index={3}><Say role="body">{WATCH[answers.goal]}</Say></Arrive> : null}
+      <Arrive index={4}><Say role="body" tone="soft">Everything is kept on this phone. If that day goes by, nothing is lost.</Say></Arrive>
     </>
   );
 }
@@ -80,86 +102,129 @@ export function LaterPage({ answers, saved }: { answers: Answers; saved: string 
 /* ---------------- the first workout ---------------- */
 
 type Logged = { move: number; set: number; amount: number; weight: number | null; felt: Felt | null };
+/** One workout, kept while someone steps away from it, and listed in the history once it is finished. */
+export type Session = Readonly<{ plan: Plan; log: readonly Logged[]; at: { move: number; set: number }; weight: Readonly<Record<number, number>>; spent: number; ended: boolean }>;
+type Phase = 'set' | 'rest' | 'done' | 'history';
+
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const firstNumber = (text: string) => Number(/\d+/.exec(text)?.[0] ?? 8);
+const BANDS = ['Light band', 'Medium band', 'Heavy band'] as const;
+const unitOf = (move: Move) => (move.unit === 'steps' ? 'steps' : move.unit === 'seconds' ? 'seconds a side' : move.unit === 'each side' ? 'repetitions each side' : 'repetitions');
+function spokenSet(move: Move, l: Pick<Logged, 'amount' | 'weight'>): string {
+  const amount = `${l.amount} ${move.unit === 'steps' ? 'steps' : move.unit === 'seconds' ? 'seconds' : move.unit === 'each side' ? 'a side' : l.amount === 1 ? 'repetition' : 'repetitions'}`;
+  if (isBodyweight(move.id)) return `${amount}, bodyweight`;
+  if (usesBand(move)) return `${amount}, ${BANDS[l.weight ?? 0].toLowerCase()}`;
+  return l.weight ? `${amount} at ${l.weight} lb` : `${amount}, no weight noted`;
+}
+function stopCue(move: Move): string {
+  if (move.id === 'carry') return 'Stop when you start to lean, or your grip tires.';
+  if (move.unit === 'steps' || move.unit === 'seconds') return 'Touch the wall or counter whenever you like.';
+  return 'Stop while you could still do one or two more.';
+}
+const minutesOf = (spent: number) => Math.max(1, Math.round(spent / 60000));
 
-export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; onTone: (tone: ToneId, breathing: boolean) => void; onLeave: (finished: boolean) => void; onScreen: (name: string) => void }) {
+export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone, onLeave, onScreen }: {
+  plan: Plan; session: Session | null; past: readonly Session[]; opens: 'set' | 'history'; goal: Goal | null;
+  onTone: (tone: ToneId, breathing: number) => void; onLeave: (session: Session) => void; onScreen: (name: string) => void;
+}) {
   const look = useLook();
-  const [at, setAt] = useState({ move: 0, set: 0 });
-  const [phase, setPhase] = useState<'set' | 'rest' | 'done' | 'history'>('set');
-  const [log, setLog] = useState<Logged[]>([]);
-  const [weight, setWeight] = useState<Record<number, number>>({});
+  // A workout someone stepped away from goes on with the plan it began with.
+  const kept = session && (!session.ended || opens === 'history') ? session : null;
+  const plan = kept?.plan ?? planned;
+  const [at, setAt] = useState(kept?.at ?? { move: 0, set: 0 });
+  const [phase, setPhase] = useState<Phase>(opens);
+  const [log, setLog] = useState<readonly Logged[]>(kept?.log ?? []);
+  const [weight, setWeight] = useState<Readonly<Record<number, number>>>(kept?.weight ?? {});
   const [amount, setAmount] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const begun = useRef(Date.now());
+  const begun = useRef(Date.now() - (kept?.spent ?? 0));
   const [restEnds, setRestEnds] = useState(0);
-  const [ended, setEnded] = useState<number | null>(null);
+  const [ended, setEnded] = useState<number | null>(kept?.ended ? Date.now() : null);
   const [asked, setAsked] = useState(false);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
-  useEffect(() => { onTone(phase === 'rest' ? 'rest' : phase === 'done' ? 'done' : phase === 'history' ? 'plan' : 'workout', phase === 'rest'); onScreen(phase === 'set' ? 'workout' : `workout-${phase}`); },
-    // Tone follows the phase only.
+  /** The words and the light change together, in one step. */
+  const turn = (to: Phase) => {
+    setPhase(to);
+    onTone(to === 'rest' ? 'rest' : to === 'done' ? 'done' : to === 'history' ? 'plan' : 'workout', to === 'rest' ? plan.restSeconds : 0);
+    onScreen(to === 'set' ? 'workout' : `workout-${to}`);
+  };
+  useEffect(() => { if (opens === 'history') turn('history');
+    // Only for a workout opened straight into its history.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phase]);
+  }, []);
 
   const item = plan.moves[at.move];
-  const planned = item.sets[at.set];
   const body = isBodyweight(item.move.id);
-  const unit = item.move.unit === 'steps' ? 'steps' : item.move.unit === 'seconds' ? 'seconds a side' : item.move.unit === 'each side' ? 'repetitions each side' : 'repetitions';
-  const count = amount ?? firstNumber(planned.amount);
+  const band = usesBand(item.move);
+  const unit = unitOf(item.move);
+  const before = log.find((l) => l.move === at.move && l.set === at.set);
+  const count = amount ?? before?.amount ?? firstNumber(item.sets[at.set].amount);
   const load = weight[at.move] ?? 0;
   const jump = item.move.unit === 'steps' || item.move.unit === 'seconds' ? 5 : 1;
   const next = at.set + 1 < item.sets.length ? { move: at.move, set: at.set + 1 } : at.move + 1 < plan.moves.length ? { move: at.move + 1, set: 0 } : null;
   const left = Math.max(0, Math.ceil((restEnds - now) / 1000));
   const lastLogged = log[log.length - 1];
 
+  const finish = () => { setAsked(false); setEnded(Date.now()); turn('done'); };
   const save = () => {
     setLog((all) => [...all.filter((l) => !(l.move === at.move && l.set === at.set)), { move: at.move, set: at.set, amount: count, weight: body ? null : load, felt: null }]);
-    setAmount(null);
-    if (next) { setRestEnds(Date.now() + plan.restSeconds * 1000); setPhase('rest'); } else { setEnded(Date.now()); setPhase('done'); }
+    setAmount(null); setNow(Date.now()); setAsked(false);
+    if (next) { setRestEnds(Date.now() + plan.restSeconds * 1000); turn('rest'); } else finish();
   };
-  const undo = () => { if (!lastLogged) return; setLog((all) => all.slice(0, -1)); setAt({ move: lastLogged.move, set: lastLogged.set }); setAmount(lastLogged.amount); setEnded(null); setPhase('set'); };
-  const go = (to: { move: number; set: number }) => { setAt(to); setAmount(null); setPhase('set'); };
+  const undo = () => { if (!lastLogged) return; setLog((all) => all.slice(0, -1)); setAt({ move: lastLogged.move, set: lastLogged.set }); setAmount(lastLogged.amount); setEnded(null); turn('set'); };
+  const go = (to: { move: number; set: number }) => { setAt(to); setAmount(null); setAsked(false); turn('set'); };
   const feel = (felt: Felt) => setLog((all) => all.map((l, i) => (i === all.length - 1 ? { ...l, felt } : l)));
+  const spent = (ended ?? now) - begun.current;
+  const leaveWith = (finished: boolean) => onLeave({ plan, log, at: phase === 'rest' && next ? next : at, weight, spent, ended: finished });
 
-  const lifted = log.reduce((sum, l) => sum + (l.weight ?? 0) * l.amount * (plan.moves[l.move].move.unit === 'steps' ? 0 : 1), 0);
-  const minutes = Math.max(1, Math.round(((ended ?? now) - begun.current) / 60000));
+  const minutes = minutesOf(spent);
+  const trained = new globalThis.Set(log.map((l) => l.move)).size;
   if (phase === 'done') {
     return (
       <View style={s.page}>
         <View style={s.grow} />
-        <Set role="hero" text="That is your first one done." testID="q-title" />
+        <View style={s.lit} aria-hidden>{log.map((l, i) => <Arrive key={`${l.move}-${l.set}`} index={4 + i * 2}><View style={[s.litMark, { backgroundColor: look.accent }]} /></Arrive>)}</View>
+        <Set role="hero" text={past.length ? 'Another one, done.' : 'Your first workout, done.'} testID="q-title" />
         <View style={s.figures}>
-          <Figure value={log.length} label={log.length === 1 ? 'set' : 'sets'} order={0} />
-          <Figure value={minutes} label={minutes === 1 ? 'minute' : 'minutes'} order={1} />
-          {lifted ? <Figure value={lifted} label="pounds lifted" order={2} /> : null}
+          <Figure value={log.length} label={log.length === 1 ? 'set' : 'sets'} />
+          <Figure value={trained} label={trained === 1 ? 'movement' : 'movements'} />
+          <Figure value={minutes} label={minutes === 1 ? 'minute' : 'minutes'} />
         </View>
-        <Arrive index={14}><Say role="body">You may feel it tomorrow. That is ordinary, and it usually passes in a day or two.</Say></Arrive>
+        <Arrive index={10}><Say role="body">You may feel it tomorrow. It usually passes in a day or two.</Say></Arrive>
+        {goal ? <Arrive index={14}><Say role="body" tone="soft">{WATCH[goal]}</Say></Arrive> : null}
         <View style={s.grow} />
         <View style={s.actions}>
-          <Button label="See it in your history" onPress={() => setPhase('history')} testID="q-history" />
-          <Button kind="quiet" label="Return to my plan" onPress={() => onLeave(true)} testID="q-done" />
-          <Button kind="quiet" label="Undo the last set" onPress={undo} testID="q-undo-last" />
+          <Button label="See it in your history" onPress={() => turn('history')} testID="q-history" />
+          <View style={[s.pair, s.centered]}>
+            <TextButton tone="ink" label="Return to my plan" onPress={() => leaveWith(true)} testID="q-done" />
+            <TextButton tone="ink" label="Undo the last set" onPress={undo} testID="q-undo-last" />
+          </View>
         </View>
       </View>
     );
   }
   if (phase === 'history') {
+    const now0: Session = { plan, log, at, weight, spent, ended: true };
     return (
       <View style={[s.page, s.history]}>
         <Set text="Your history." testID="q-title" />
-        <Arrive index={1}><Say role="body" tone="soft">{`Today. ${log.length} ${log.length === 1 ? 'set' : 'sets'} in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`}</Say></Arrive>
-        {plan.moves.map((m, i) => {
-          const mine = log.filter((l) => l.move === i);
-          return mine.length ? (
-            <Arrive key={m.slot} index={2 + i}>
-              <Say role="answer">{m.move.name}</Say>
-              <Say role="body" tone="soft">{mine.map((l) => `${l.amount}${l.weight ? ` at ${l.weight} lb` : isBodyweight(m.move.id) ? ' bodyweight' : ''}`).join(', ')}</Say>
-            </Arrive>
-          ) : null;
-        })}
-        <Arrive index={8}><Say role="body">Your next workout appears above this one. Nothing here is ever counted against you.</Say></Arrive>
+        {[now0, ...past].map((one, n) => (
+          <View key={n} style={s.entry}>
+            <Arrive index={1}><Say role="heading">{n === 0 ? 'Today' : 'Before that'}</Say><Say role="body" tone="soft">{`${many(one.log.length, 'set')} in ${many(minutesOf(one.spent), 'minute')}.`}</Say></Arrive>
+            {one.plan.moves.map((m, i) => {
+              const mine = one.log.filter((l) => l.move === i);
+              return mine.length ? (
+                <Arrive key={m.slot} index={2 + i}>
+                  <Say role="answer">{m.move.name}</Say>
+                  {mine.map((l) => <Say key={l.set} role="body" tone="soft">{`${spokenSet(m.move, l)}${l.felt ? `. ${FELT.find((f) => f.id === l.felt)?.title}` : ''}.`}</Say>)}
+                </Arrive>
+              ) : null;
+            })}
+          </View>
+        ))}
+        <Arrive index={8}><Say role="body">Your next workout will appear above this one.</Say></Arrive>
         <View style={s.grow} />
-        <View style={s.actions}><Button label="Return to my plan" onPress={() => onLeave(true)} testID="q-done" /></View>
+        <View style={s.actions}><Button label="Return to my plan" onPress={() => leaveWith(true)} testID="q-done" /></View>
       </View>
     );
   }
@@ -179,16 +244,20 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
   );
   const head = (
     <View style={s.head}>
-      <Pressable accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={() => setAsked(true)} testID="q-leave" style={({ pressed }) => [s.leave, pressed && s.pressed]}><Icon name="x" size="standard" color={look.ink} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={() => setAsked(true)} testID="q-leave" style={({ pressed }) => [s.leave, pressed && s.pressed]}><Glyph name="x" size="standard" color={look.ink} /></Pressable>
       <View style={s.fill}>{marks}</View>
-      <Say role="answer" label={`Time so far ${clock((now - begun.current) / 1000)}`} testID="q-clock">{clock((now - begun.current) / 1000)}</Say>
+      <Say role="answer" label={`Time so far ${clock(spent / 1000)}`} testID="q-clock">{clock(spent / 1000)}</Say>
     </View>
   );
   const leave = asked ? (
-    <View style={[s.asked, { backgroundColor: look.wash }]} testID="q-leave-ask">
-      <Say role="body">Leave this workout? The sets you logged are kept.</Say>
-      <View style={s.pair}><TextButton label="Leave" onPress={() => onLeave(false)} testID="q-leave-yes" /><TextButton label="Stay" onPress={() => setAsked(false)} testID="q-leave-no" /></View>
-    </View>
+    <Arrive soon><View style={[s.asked, { backgroundColor: look.wash }]} testID="q-leave-ask">
+      <Say role="body">{log.length ? `Stop for now? Your ${log.length === 1 ? 'set stays' : `${log.length} sets stay`} here for when you come back.` : 'Leave this workout? You have not logged a set yet.'}</Say>
+      <View style={s.pair}>
+        <TextButton label="Stay" onPress={() => setAsked(false)} testID="q-leave-no" />
+        <TextButton label="Leave for now" onPress={() => leaveWith(false)} testID="q-leave-yes" />
+        {log.length ? <TextButton label="Finish here" onPress={finish} testID="q-finish-early" /> : null}
+      </View>
+    </View></Arrive>
   ) : null;
 
   if (phase === 'rest' && next) {
@@ -196,11 +265,12 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
     return (
       <View style={s.page}>
         {head}{leave}
-        {lastLogged ? <Undo text={`Set logged: ${lastLogged.amount}${lastLogged.weight ? ` at ${lastLogged.weight} lb` : ''}.`} onUndo={undo} /> : null}
+        {lastLogged ? <Undo text={`Logged: ${spokenSet(plan.moves[lastLogged.move].move, lastLogged)}.`} onUndo={undo} /> : null}
         <View style={s.grow} />
         <View style={s.center}>
           <Say role="body" tone="soft" center>{left ? 'Rest. Let your breathing slow down.' : 'Whenever you are ready.'}</Say>
           <Say role="numeral" center testID="q-rest" label={`${left} seconds of rest left`}>{clock(left)}</Say>
+          <Say role="body" center testID="q-next-line">{`Next: ${next.move === at.move ? '' : `${upcoming.move.name.toLowerCase()}, `}set ${next.set + 1}, ${upcoming.sets[next.set].amount}`}</Say>
           <View style={s.pair}>
             <TextButton label="15 seconds less" onPress={() => setRestEnds((e) => Math.max(Date.now(), e - 15000))} tone="ink" />
             <TextButton label="15 more" onPress={() => setRestEnds((e) => Math.max(Date.now(), e) + 15000)} tone="ink" />
@@ -209,7 +279,7 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
         <View style={s.grow} />
         <View style={s.tight}>
           <Say role="heading" center>How did that feel?</Say>
-          <View style={[s.pair, s.centered]}>
+          <View style={[s.pair, s.centered, s.feltRow]} accessibilityRole="radiogroup" accessibilityLabel="How did that feel?">
             {FELT.map((f) => {
               const on = lastLogged?.felt === f.id;
               return (
@@ -218,10 +288,10 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
               );
             })}
           </View>
-          <Say role="body" tone="soft" center live>{FELT.find((f) => f.id === lastLogged?.felt)?.text ?? ' '}</Say>
+          <Say role="body" tone="soft" center live>{lastLogged?.felt ? feltText(lastLogged.felt, plan.moves[lastLogged.move].move) : ' '}</Say>
         </View>
         <View style={s.actions}>
-          <Button label={next.move === at.move ? `Begin set ${next.set + 1}` : `Next: ${upcoming.move.name}`} onPress={() => go(next)} testID="q-next" />
+          <Button label={next.move === at.move ? `Begin set ${next.set + 1}` : `Begin ${upcoming.move.name.toLowerCase()}`} onPress={() => go(next)} testID="q-next" />
         </View>
       </View>
     );
@@ -236,18 +306,18 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
       </View>
       <View style={s.grow} />
       <Say role="heading">{`Set ${at.set + 1} of ${item.sets.length}`}</Say>
-      <Stepper label={unit} value={String(count)} onLess={() => setAmount(Math.max(jump, count - jump))} onMore={() => setAmount(count + jump)} testID="q-amount" />
-      {body ? <Say role="body" tone="soft">Bodyweight. Stop while you could still do one or two more.</Say> : (
-        <>
-          <Stepper label={load ? 'pounds' : 'Choose a light weight'} value={load ? String(load) : '–'} onLess={() => setWeight({ ...weight, [at.move]: Math.max(0, load - 5) })} onMore={() => setWeight({ ...weight, [at.move]: load + 5 })} testID="q-weight" />
-          <Say role="body" tone="soft">Stop while you could still do one or two more.</Say>
-        </>
+      <Stepper label={unit} value={String(count)} less={`${jump} fewer`} more={`${jump} more`} onLess={() => setAmount(Math.max(jump, count - jump))} onMore={() => setAmount(count + jump)} testID="q-amount" />
+      {body ? null : band ? (
+        <Stepper label={BANDS[load]} value="" less="A lighter band" more="A heavier band" onLess={() => setWeight({ ...weight, [at.move]: Math.max(0, load - 1) })} onMore={() => setWeight({ ...weight, [at.move]: Math.min(BANDS.length - 1, load + 1) })} testID="q-weight" />
+      ) : (
+        <Stepper label={load ? 'pounds' : 'Add your weight'} value={load ? String(load) : ''} less="5 pounds less" more="5 pounds more" onLess={() => setWeight({ ...weight, [at.move]: Math.max(0, load - 5) })} onMore={() => setWeight({ ...weight, [at.move]: load + 5 })} testID="q-weight" />
       )}
+      <Say role="body" tone="soft">{`${body ? 'Bodyweight. ' : ''}${stopCue(item.move)}`}</Say>
       <View style={s.actions}>
-        <Button label={`Log set ${at.set + 1}`} onPress={save} testID="q-log" />
+        <Button label={before ? `Update set ${at.set + 1}` : `Log set ${at.set + 1}`} onPress={save} testID="q-log" />
         <View style={[s.pair, s.centered]}>
           {at.move + at.set > 0 ? <TextButton label="Previous set" tone="ink" onPress={() => go(at.set > 0 ? { move: at.move, set: at.set - 1 } : { move: at.move - 1, set: plan.moves[at.move - 1].sets.length - 1 })} testID="q-previous" /> : null}
-          {next ? <TextButton label="Skip this set" tone="ink" onPress={() => go(next)} testID="q-skip-set" /> : log.length ? <TextButton label="Finish here" tone="ink" onPress={() => { setEnded(Date.now()); setPhase('done'); }} testID="q-finish" /> : null}
+          {next ? <TextButton label="Skip this set" tone="ink" onPress={() => go(next)} testID="q-skip-set" /> : log.length ? <TextButton label="Finish here" tone="ink" onPress={finish} testID="q-finish" /> : null}
         </View>
       </View>
     </View>
@@ -267,38 +337,38 @@ function SetMark({ big, done, here }: { big: boolean; done: boolean; here: boole
   return <Reanimated.View style={[big ? s.markBig : s.markStep, { backgroundColor: done ? look.accent : here ? look.ink : look.line }, style]} />;
 }
 
-/** A finishing number that counts up to its value, one after another. */
-function Figure({ value, label, order }: { value: number; label: string; order: number }) {
+/** A finishing number that counts up to its value. All of them land together. */
+function Figure({ value, label }: { value: number; label: string }) {
   const { still } = useLook();
   const [shown, setShown] = useState(still ? value : 0);
   useEffect(() => {
     if (still) { setShown(value); return undefined; }
-    const from = Date.now() + 500 + order * 350;
+    const from = Date.now() + motion.countWait;
     const id = setInterval(() => {
-      const t = Math.min(1, Math.max(0, (Date.now() - from) / 900));
+      const t = Math.min(1, Math.max(0, (Date.now() - from) / motion.count));
       setShown(Math.round(value * (1 - (1 - t) ** 3)));
       if (t >= 1) clearInterval(id);
     }, 40);
     return () => clearInterval(id);
-  }, [value, order, still]);
+  }, [value, still]);
   return (
-    <View accessible accessibilityLabel={`${value.toLocaleString('en-US')} ${label}`}>
-      <Say role="numeralSmall">{shown.toLocaleString('en-US')}</Say>
+    <View accessible accessibilityLabel={`${value} ${label}`}>
+      <Say role="numeralSmall">{shown}</Say>
       <Say role="body" tone="soft">{label}</Say>
     </View>
   );
 }
 
-function Stepper({ label, value, onLess, onMore, testID }: { label: string; value: string; onLess: () => void; onMore: () => void; testID: string }) {
+function Stepper({ label, value, less, more, onLess, onMore, testID }: { label: string; value: string; less: string; more: string; onLess: () => void; onMore: () => void; testID: string }) {
   const look = useLook();
   const round = (icon: 'minus' | 'plus', onPress: () => void, spoken: string) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={spoken} onPress={onPress} testID={`${testID}-${icon}`} style={({ pressed }) => [s.round, { backgroundColor: look.wash }, pressed && s.pressed]}><Icon name={icon} size="standard" color={look.ink} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={spoken} onPress={onPress} testID={`${testID}-${icon}`} style={({ pressed }) => [s.round, { backgroundColor: look.wash }, pressed && s.pressed]}><Glyph name={icon} size="standard" color={look.ink} /></Pressable>
   );
   return (
     <View style={s.stepper}>
-      {round('minus', onLess, `Fewer ${label}`)}
-      <View style={s.stepperText} accessible accessibilityLabel={`${value} ${label}`} accessibilityLiveRegion="polite"><Say role="numeralSmall" testID={testID}>{value}</Say><Say role="body" tone="soft" style={s.fill}>{label}</Say></View>
-      {round('plus', onMore, `More ${label}`)}
+      {round('minus', onLess, less)}
+      <View style={[s.stepperText, look.reading > 1.5 && s.stepperTall]} accessible accessibilityLabel={`${value} ${label}`} accessibilityLiveRegion="polite">{value ? <Say role="numeralSmall" testID={testID}>{value}</Say> : null}<Say role="body" tone={value ? 'soft' : 'ink'} style={look.reading > 1.5 ? undefined : s.fill}>{label}</Say></View>
+      {round('plus', onMore, more)}
     </View>
   );
 }
@@ -313,7 +383,7 @@ const s = StyleSheet.create({
   list: { gap: g.s2 },
   withHelp: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
   history: { paddingTop: g.s40 },
-  help: { marginTop: -g.s10, marginRight: -g.s8 },
+  help: { marginTop: -g.s10, marginRight: -g.s12 },
   tight: { gap: g.s6 },
   figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: g.s28, rowGap: g.s8 },
   actions: { gap: g.s4, paddingTop: g.s8 },
@@ -324,12 +394,17 @@ const s = StyleSheet.create({
   markBig: { width: g.s14, height: g.s14, borderRadius: g.s8 },
   markStep: { width: g.s6, height: g.s6, borderRadius: g.s4 },
   asked: { borderRadius: g.washRadius, paddingHorizontal: g.s16, paddingTop: g.s12 },
+  entry: { gap: g.s12 },
+  feltRow: { gap: g.s6 },
+  lit: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s8 },
+  litMark: { width: g.s10, height: g.s10, borderRadius: g.s6 },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s16 },
   centered: { justifyContent: 'center', gap: g.s8 },
   center: { alignItems: 'center', gap: g.s4 },
-  felt: { minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s14, justifyContent: 'center' },
+  felt: { minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s12, justifyContent: 'center' },
   how: { gap: g.s10 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: g.s16 },
+  stepperTall: { flexDirection: 'column', alignItems: 'flex-start', gap: g.s0 },
   stepperText: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: g.s12 },
   round: { width: g.s56, height: g.s56, borderRadius: g.s28, alignItems: 'center', justifyContent: 'center' },
 });

@@ -38,7 +38,7 @@ export const tones = {
   dusk: { base: '#12332e', glow: '#5f8f78', strength: 0.62, deep: true, x: 0.92, y: 0.06 },
   read: { base: '#f3f3ec', glow: '#ffffff', strength: 0.9, deep: false, x: 0.2, y: 0.1 },
   want: { base: '#f7f0df', glow: '#fffdf6', strength: 0.95, deep: false, x: 0.85, y: 0.12 },
-  life: { base: '#1b3f36', glow: '#b79f62', strength: 0.5, deep: true, x: 0.1, y: 0.95 },
+  life: { base: '#1b3f36', glow: '#b79f62', strength: 0.32, deep: true, x: 0.1, y: 0.95 },
   experience: { base: '#e6efe9', glow: '#fcfbf7', strength: 0.95, deep: false, x: 0.1, y: 0.2 },
   days: { base: '#ddeef0', glow: '#fbfdfb', strength: 0.95, deep: false, x: 0.5, y: 0.35 },
   minutes: { base: '#e2ece6', glow: '#fff8e6', strength: 0.95, deep: false, x: 0.9, y: 0.3 },
@@ -50,10 +50,10 @@ export const tones = {
   honest: { base: '#163a34', glow: '#7fa28e', strength: 0.45, deep: true, x: 0.5, y: 0.5 },
   plan: { base: '#f8f3e6', glow: '#ffffff', strength: 0.95, deep: false, x: 0.75, y: 0.08 },
   save: { base: '#e3eff0', glow: '#fdfcf8', strength: 0.95, deep: false, x: 0.2, y: 0.2 },
-  first: { base: '#0f4a40', glow: '#8fb48f', strength: 0.5, deep: true, x: 0.95, y: 0.1 },
+  first: { base: '#0f4a40', glow: '#8fb48f', strength: 0.3, deep: true, x: 0.95, y: 0.1 },
   workout: { base: '#f3f3ec', glow: '#ffffff', strength: 0.95, deep: false, x: 0.5, y: 0.1 },
-  rest: { base: '#173f4a', glow: '#8fb9bd', strength: 0.55, deep: true, x: 0.5, y: 0.6 },
-  done: { base: '#174137', glow: '#d0b26c', strength: 0.6, deep: true, x: 0.5, y: 1 },
+  rest: { base: '#173f4a', glow: '#8fb9bd', strength: 0.36, deep: true, x: 0.5, y: 0.6 },
+  done: { base: '#174137', glow: '#d0b26c', strength: 0.36, deep: true, x: 0.5, y: 1 },
 } as const satisfies Record<string, Tone>;
 export type ToneId = keyof typeof tones;
 
@@ -92,6 +92,12 @@ export const g = {
   mark: 26,
   markSmall: 24,
   helpMark: 24,
+  /** Marks and icons stop growing here, so words keep the room. */
+  markGrow: 1.5,
+  /** From this reading size the buttons scroll with the words and never cover them. */
+  footScrollsFrom: 1.4,
+  /** The larger reading size, shown at its own size before it is chosen. */
+  specimen: 27,
   /** Extra air above a question on tall phones, as a share of the height beyond a small phone. */
   airShare: 0.24,
   airFrom: 660,
@@ -100,15 +106,20 @@ export const g = {
   dim: 0.62,
   off: 0.4,
   scrim: 0.44,
+  softEdge: 'linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 22px), transparent 100%)',
   hidden: 0,
   shown: 1,
   full: '100%',
+  half: '46%',
   sheetMax: '88%',
 } as const;
 
 export const motion = {
   /** The new tone crossing the screen, top to bottom going forward and bottom to top going back. */
-  wash: 1150,
+  wash: 1000,
+  washBack: 800,
+  washFrom: 0.22,
+  washFromBack: 0.36,
   /** How much of the wash is a soft edge, as a share of the screen height. */
   feather: 0.55,
   /** The glow finding its new place. */
@@ -120,7 +131,10 @@ export const motion = {
   answerDelay: 160,
   answerStep: 55,
   sweep: 620,
+  fill: 220,
   numeral: 460,
+  count: 700,
+  countWait: 250,
   reduced: 140,
   press: 90,
   sheet: 360,

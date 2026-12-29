@@ -17,7 +17,7 @@ export function Tabs<T extends string>({ options, value, onChange, name }: { opt
         const on = o.id === value;
         return (
           <Pressable key={o.id} testID={`q-tab-${o.id}`} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => onChange(o.id)}
-            style={({ pressed }) => [s.tab, { backgroundColor: on ? look.fill : look.wash }, pressed && s.pressed]}>
+            style={({ pressed }) => [s.tab, look.narrow && look.scale === 1 && s.tabNarrow, { backgroundColor: on ? look.fill : look.wash }, pressed && s.pressed]}>
             <Say role="strong" tone={on ? 'onFill' : 'ink'} center>{o.title}</Say>
           </Pressable>
         );
@@ -44,13 +44,13 @@ export function Life({ answers, onSource, onLean }: BetweenProps) {
 
 export function Study({ answers, onSource, onLean }: BetweenProps) {
   const list = traces(answers);
-  const [id, setId] = useState<TraceId>('days');
+  const [id, setId] = useState<TraceId>('limit');
   const trace = list.find((t) => t.id === id) ?? list[0];
   return (
     <View style={s.page}>
       <Set role="statement" text="The main rules in your plan come from published research." testID="q-title" />
       <Arrive index={2} style={s.block}>
-        <Tabs name="Choose a rule to follow" options={list} value={id} onChange={(next) => { setId(next); onLean(next === 'days' ? 0 : next === 'limit' ? -1 : -2); }} />
+        <Tabs name="Choose a rule to follow" options={list} value={id} onChange={(next) => { setId(next); onLean(next === 'limit' ? 0 : next === 'enjoy' ? -1 : -2); }} />
       </Arrive>
       <View style={s.trace} key={id}>
         <Arrive index={0} style={s.traceRow}>
@@ -86,7 +86,7 @@ export function Honest({ onSource, onLean }: BetweenProps) {
         <Say role="heading">So after each set, we ask how it felt.</Say>
         <Tabs name="How a set felt" options={FELT} value={felt} onChange={(id) => { setFelt(id); onLean(id === 'easy' ? -1 : id === 'hard' ? 1 : 0); }} />
         <View style={s.feltSpace} accessibilityLiveRegion="polite">
-          {answer ? <Set key={answer.id} role="heading" header={false} text={answer.text} testID="q-felt-text" /> : <Say role="body" tone="soft">Try one. This is how your plan will learn.</Say>}
+          {answer ? <Set key={answer.id} role="heading" header={false} text={answer.text} testID="q-felt-text" /> : <Say role="body" tone="soft">Try one, and see what changes.</Say>}
         </View>
         <Say role="small" tone="soft">Form cannot examine you, and it does not diagnose, treat or replace a clinician.</Say>
       </Arrive>
@@ -101,11 +101,12 @@ const s = StyleSheet.create({
   grow: { flexGrow: 1 },
   block: { gap: g.s14 },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s6 },
+  tabNarrow: { paddingHorizontal: g.s6 },
   tab: { flexGrow: 1, minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s10, paddingVertical: g.s10, justifyContent: 'center' },
   answerSpace: { minHeight: g.s64 + g.s56 },
   feltSpace: { minHeight: g.s56 },
-  help: { marginTop: -g.s10, marginRight: -g.s8 },
-  helpEdge: { marginRight: -g.s8 },
+  help: { marginTop: -g.s10, marginRight: -g.s12 },
+  helpEdge: { marginRight: -g.s12 },
   trace: { gap: g.s20 },
   traceRow: { gap: g.s4 },
   traceHead: { flexDirection: 'row', alignItems: 'center', marginVertical: -g.s10 },

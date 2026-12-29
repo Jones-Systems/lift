@@ -21,7 +21,7 @@ export const SOURCES: Record<SourceId, Source> = {
   position: {
     id: 'position', topic: 'What strength training does',
     finding: 'Across 137 systematic reviews and more than 30,000 people, resistance training improved strength, muscle size, power, balance and walking speed.',
-    kind: 'A position stand: experts summarising existing reviews.',
+    kind: 'A position stand: experts summarizing existing reviews.',
     limit: 'The people studied were healthy adults.',
     choice: 'Strength work is the center of your plan, and not an extra at the end.',
     cite: [{ text: 'Currier BS et al. 2026. Med Sci Sports Exerc.', url: doi('10.1249/MSS.0000000000003897') }],
@@ -134,7 +134,7 @@ export const SOURCES: Record<SourceId, Source> = {
     finding: 'Across 378 trials, exercise programs did not raise the risk of serious harm. Minor complaints were somewhat more common.',
     kind: 'A meta-analysis.',
     limit: 'Most programs were supervised. No exercise is free of risk.',
-    choice: 'You start light, and each movement has an easier version one tap away.',
+    choice: 'You start light, and you can swap or leave out any movement you like.',
     cite: [{ text: 'Niemeijer A et al. 2020. Br J Sports Med.', url: doi('10.1136/bjsports-2018-100461') }],
   },
   screening: {

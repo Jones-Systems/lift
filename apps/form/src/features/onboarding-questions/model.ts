@@ -5,7 +5,7 @@ import type { ToneId } from './tokens';
 
 /* ---------------- answers ---------------- */
 
-export type Goal = 'everyday' | 'people' | 'comfort' | 'muscle' | 'back';
+export type Goal = 'everyday' | 'people' | 'comfort' | 'muscle' | 'again';
 export type Experience = 'new' | 'returning' | 'regular';
 export type Minutes = 20 | 30 | 45;
 export type Place = 'home' | 'gym' | 'both';
@@ -28,20 +28,22 @@ export type Answers = Readonly<{
   areas: readonly Area[];
   /** True once "Nothing right now" is chosen, so an empty list is an answer and not a gap. */
   areasNone: boolean;
+  /** The question was passed over. It can be answered later, from Answers. */
+  areasSkipped: boolean;
   worsening: Worsening | null;
   heart: Heart | null;
   age: Age | null;
 }>;
 
 export const EMPTY: Answers = {
-  look: null, goal: null, experience: null, days: [0, 3], minutes: null, place: null, kit: [], areas: [], areasNone: false,
+  look: null, goal: null, experience: null, days: [0, 3], minutes: null, place: null, kit: [], areas: [], areasNone: false, areasSkipped: false,
   worsening: null, heart: null, age: null,
 };
 
 /** What a reviewer sees when a later screen is opened directly. */
 export const SAMPLE: Answers = {
   look: 'standard', goal: 'everyday', experience: 'returning', days: [0, 3], minutes: 30, place: 'home', kit: ['dumbbells'],
-  areas: ['knee'], areasNone: false, worsening: 'no', heart: 'no', age: '50s',
+  areas: ['knee'], areasNone: false, areasSkipped: false, worsening: 'no', heart: 'no', age: '50s',
 };
 
 /* ---------------- screens ---------------- */
@@ -99,12 +101,18 @@ export function missing(step: Step, a: Answers): string | null {
     case 'days': return a.days.length ? null : 'Choose at least one day.';
     case 'minutes': return a.minutes ? null : 'Choose a length.';
     case 'place': return !a.place ? 'Choose where you will train.' : a.kit.length ? null : 'Choose what you have, or “No equipment”.';
-    case 'careful': return a.areas.length || a.areasNone ? null : 'Choose an area, or “Nothing right now”.';
+    case 'careful': return a.areas.length || a.areasNone || a.areasSkipped ? null : 'Choose an area, or “Nothing right now”.';
     case 'check': return a.worsening ? null : 'Choose one, so we know how to begin.';
     case 'heart': return a.heart ? null : 'Choose one, or say you would rather not.';
     case 'age': return a.age ? null : 'Choose one, or say you would rather not.';
     default: return null;
   }
+}
+
+/** The first question before `target` that still needs an answer, so no plan is ever shown on a missing safety answer. */
+export function gapBefore(target: Step, a: Answers): Step | null {
+  for (let i = STEPS.indexOf('want'); i < STEPS.indexOf(target); i += 1) if (applies(STEPS[i], a) && missing(STEPS[i], a)) return STEPS[i];
+  return null;
 }
 
 /* ---------------- questions and replies ---------------- */
@@ -117,15 +125,15 @@ export const GOALS: readonly Option<Goal>[] = [
   { id: 'people', title: 'The people I love', detail: 'Lifting, carrying, lasting the day' },
   { id: 'comfort', title: 'Moving more comfortably', detail: 'Around sore knees, hips or a back' },
   { id: 'muscle', title: 'Muscle and strength', detail: 'Feeling solid, and lifting more' },
-  { id: 'back', title: 'Getting back to it', detail: 'After a break or some busy years' },
+  { id: 'again', title: 'Getting back to it', detail: 'After a break or some busy years' },
 ];
 
 export const GOAL_REPLY: Record<Goal, Reply> = {
-  everyday: { text: 'Then we train what a day asks of you: standing up, lifting, reaching, pulling and carrying.' },
-  people: { text: 'Then we train for being useful: up from the floor, arms full, and still fresh at the end of the day.' },
-  comfort: { text: 'Then we begin where it is comfortable. Major guidelines name exercise as core care for knee and hip osteoarthritis.', source: 'osteo' },
-  muscle: { text: 'Then we add work steadily. Across 137 research reviews of healthy adults, strength training improved strength and muscle size.', source: 'position' },
-  back: { text: 'Then we begin gently. In one trial of younger adults, a 10-week break was made up quickly. After years away, we allow longer.', source: 'break' },
+  everyday: { text: 'We train what a day asks of you: standing up, lifting, reaching, pulling and carrying.' },
+  people: { text: 'We train for a full day with them: up from the floor, arms full, and energy left at the end.' },
+  comfort: { text: 'We begin where it is comfortable. Major guidelines name exercise as core care for knee and hip osteoarthritis.', source: 'osteo' },
+  muscle: { text: 'We add work steadily. Across 137 research reviews of healthy adults, strength training improved strength and muscle size.', source: 'position' },
+  again: { text: 'We begin gently. In one trial of younger adults, a 10-week break was made up quickly. After years away, we allow longer.', source: 'break' },
 };
 
 export const EXPERIENCES: readonly Option<Experience>[] = [
@@ -137,7 +145,7 @@ export const EXPERIENCES: readonly Option<Experience>[] = [
 export const EXPERIENCE_REPLY: Record<Experience, Reply> = {
   new: { text: 'You are not behind. Only about one in four US adults meets the guidelines for both activity and strength.', source: 'behind' },
   returning: { text: 'The first week may feel too easy. That is on purpose. Expect some soreness for a day or two all the same.' },
-  regular: { text: 'Then we skip the basics. In a small trial of trained adults, stopping a repetition or two early built about as much muscle.', source: 'short' },
+  regular: { text: 'We start near your usual weights. In a small trial, stopping just short of the limit grew about as much thigh muscle.', source: 'short' },
 };
 
 export const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'] as const;
@@ -155,21 +163,42 @@ export function hasNeighbours(days: readonly DayIndex[]): boolean {
   return days.length > 1 && days.some((d) => days.includes(((d + 1) % 7) as DayIndex));
 }
 
+const same = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x) => b.includes(x));
+/** One day more or fewer. Days someone picked by hand stay where they put them. */
+export function stepDays(days: readonly DayIndex[], by: 1 | -1): readonly DayIndex[] {
+  const count = Math.min(MAX_DAYS, Math.max(1, days.length + by)) as 1 | 2 | 3 | 4 | 5;
+  if (!days.length || same(days, SPREAD[days.length as 1 | 2 | 3 | 4 | 5] ?? [])) return SPREAD[count];
+  const all: readonly DayIndex[] = [0, 1, 2, 3, 4, 5, 6];
+  const room = (d: DayIndex, among: readonly DayIndex[]) => Math.min(...among.filter((x) => x !== d).map((x) => Math.min((x - d + 7) % 7, (d - x + 7) % 7)), 7);
+  if (by === 1) {
+    const free = all.filter((d) => !days.includes(d)).sort((x, y) => room(y, days) - room(x, days));
+    return [...days, free[0]].sort((x, y) => x - y);
+  }
+  const tight = [...days].sort((x, y) => room(x, days) - room(y, days) || y - x)[0];
+  return days.filter((d) => d !== tight);
+}
+/** The chosen day that comes next, counted from tomorrow. */
+export function nextDay(days: readonly DayIndex[], today = new Date()): DayIndex | null {
+  const now = (today.getDay() + 6) % 7;
+  for (let i = 1; i <= 7; i += 1) { const d = ((now + i) % 7) as DayIndex; if (days.includes(d)) return d; }
+  return null;
+}
+
 export function daysReply(days: readonly DayIndex[]): Reply {
   switch (days.length) {
     case 0: return { text: 'Choose at least one day. One is a real beginning.' };
     case 1: return { text: 'One day is a real beginning. In gym records from 14,690 adults, one short session a week still built strength.', source: 'once' };
     case 2: return { text: 'Two is a whole plan. The World Health Organization recommends strength work on at least two days a week.', source: 'who' };
-    case 3: return { text: 'Three leaves a day to recover between each. If one slips, two is still a whole plan.', source: 'who' };
-    case 4: return { text: 'Four is generous. When two days touch, the second is lighter. Two would still be a whole plan.', source: 'who' };
-    default: return { text: 'Five is a lot to begin with. You can, and we would rather see three that last. Two is already a whole plan.', source: 'who' };
+    case 3: return { text: `${hasNeighbours(days) ? 'Three is a strong week.' : 'Three leaves a day to recover between each.'} If one slips, two still cover everything.`, source: 'who' };
+    case 4: return { text: 'Four is generous. Two would be enough.', source: 'who' };
+    default: return { text: 'Five is a lot to begin with. You can, and we would rather see three that last.', source: 'who' };
   }
 }
 
 export const MINUTE_CHOICES: readonly Minutes[] = [20, 30, 45];
-export function minutesReply(minutes: Minutes, days: number): Reply {
+export function minutesReply(minutes: Minutes, days: number, moves: number): Reply {
   const total = minutes * days;
-  const what = minutes === 20 ? 'Four movements, no rushing.' : minutes === 30 ? 'Five movements, with proper rests.' : 'Seven movements, with proper rests.';
+  const what = `${COUNT_WORD[moves]} ${moves === 1 ? 'movement' : 'movements'}, ${minutes === 20 ? 'no rushing' : 'with proper rests'}.`;
   const week = total < 30 ? `That is ${total} minutes a week, a good start toward the 30 to 60 studied most.`
     : total <= 60 ? `That is ${total} minutes a week. About 30 to 60 is linked to a lower risk of early death.`
       : `That is ${total} minutes a week. Even 30 to 60 is linked to a lower risk of early death.`;
@@ -188,8 +217,10 @@ export function toggleKit(kit: readonly Kit[], item: Kit): Kit[] {
   const rest = kit.filter((k) => k !== 'none');
   return rest.includes(item) ? rest.filter((k) => k !== item) : [...rest, item];
 }
-export function kitForPlace(place: Place, kit: readonly Kit[]): Kit[] {
-  if (place === 'home') { const kept = kit.filter((k) => k !== 'machines' && k !== 'barbell'); return kept; }
+export function kitForPlace(place: Place, kit: readonly Kit[], from: Place | null): readonly Kit[] {
+  if (place === from) return kit;
+  // What a gym usually has was ticked for them, so it does not follow them home.
+  if (place === 'home') return from && kit.length === 2 && kit.includes('machines') && kit.includes('dumbbells') ? [] : kit.filter((k) => k !== 'machines');
   return [...new Set<Kit>([...kit.filter((k) => k !== 'none'), 'dumbbells', 'machines'])];
 }
 
@@ -206,14 +237,14 @@ export function areasPhrase(areas: readonly Area[]): string {
 }
 
 export const CHECKS: readonly Option<Worsening>[] = [
-  { id: 'no', title: 'No, it has been like this a while', detail: 'We work around it from the first session' },
+  { id: 'no', title: 'No, nothing like that', detail: 'We work around it from the first session' },
   { id: 'yes', title: 'Yes', detail: 'We suggest having it looked at first' },
   { id: 'unsure', title: 'Not sure', detail: 'We treat this as a yes, to be careful' },
 ];
 export const CHECK_REPLY: Record<Worsening, Reply> = {
-  no: { text: 'Good to know. We change the movement around it before we remove anything.', source: 'harm' },
-  yes: { text: 'Then please have it looked at before you train it. The rest of you can still begin.' },
-  unsure: { text: 'Then we will be careful, and leave out what loads it until you have asked someone.' },
+  no: { text: 'Good to know. We change a movement before we take it away.' },
+  yes: { text: 'Please have it looked at before you train it. We leave out what loads it until then.' },
+  unsure: { text: 'We will be careful, and leave out what loads it until you have asked someone.' },
 };
 
 export const HEARTS: readonly Option<Heart>[] = [
@@ -222,7 +253,7 @@ export const HEARTS: readonly Option<Heart>[] = [
   { id: 'private', title: 'I would rather not say', detail: 'Your plan is written either way' },
 ];
 export const HEART_REPLY: Record<Heart, Reply> = {
-  no: { text: 'Then current sports-medicine guidance says you can start gently. If that ever changes, check first.', source: 'screening' },
+  no: { text: 'Current sports-medicine guidance says you can start gently. If that ever changes, check first.', source: 'screening' },
   yes: { text: 'Thank you for saying so. Your plan will be written and kept. Please check with your clinician before you begin.', source: 'screening' },
   private: { text: 'That is fine. If any of these apply to you, please check with your clinician before you begin.', source: 'screening' },
 };
@@ -234,15 +265,28 @@ export const AGES: readonly Option<Age>[] = [
   { id: 'over75', title: 'Over 75', detail: 'Two-minute rests, and balance work' },
   { id: 'private', title: 'I would rather not say', detail: 'Two-minute rests, to be generous' },
 ];
+/** What each age changes, said plainly under the reply. */
+export const AGE_CHANGES: Record<Age, string> = {
+  under50: '90-second rests.', '50s': '90-second rests.', '65s': 'Two-minute rests, and balance work.', over75: 'Two-minute rests, and balance work.', private: 'Two-minute rests.',
+};
 export const AGE_REPLY: Record<Age, Reply> = {
   under50: { text: 'A good time to build. In gym records from adults averaging 48, one session a week built strength through the first year.', source: 'once' },
-  '50s': { text: 'A good time to build. In pooled trials, adults 50 and over got 24 to 33 percent stronger. Most were supervised.', source: 'over50' },
-  '65s': { text: 'Strength still answers. In a supervised 12-week program, even adults over 85 gained as well as people your age.', source: 'over85' },
-  over75: { text: 'Strength still answers. In a supervised 12-week program, adults over 85 gained as well as 65 to 75-year-olds.', source: 'over85' },
+  '50s': { text: 'Strength still grows after 50. In pooled trials, adults 50 and over got 24 to 33 percent stronger. Most were supervised.', source: 'over50' },
+  '65s': { text: 'Strength still grows after 65. In a supervised 12-week program, even adults over 85 gained as well as people your age.', source: 'over85' },
+  over75: { text: 'Strength still grows after 75. In a supervised 12-week program, adults over 85 gained as well as 65 to 75-year-olds.', source: 'over85' },
   private: { text: 'That is fine. You get longer rests, and you can shorten them whenever you like.' },
 };
 
 /* ---------------- between the questions ---------------- */
+
+/** Said late in the flow: what to look out for, never when it will come. */
+export const WATCH: Record<Goal, string> = {
+  everyday: 'In the weeks ahead, watch for small things: a low chair, a heavy door, one trip from the car.',
+  people: 'In the weeks ahead, watch for small things: getting up from the floor, a longer walk, a sleeping child carried in.',
+  comfort: 'In the weeks ahead, watch for small things: the first step of the day, a low chair, a longer walk.',
+  muscle: 'In the weeks ahead, watch for small things: a full suitcase, a stiff lid, a weight that used to feel heavy.',
+  again: 'In the weeks ahead, watch for small things: a movement you remember, and a week with training in it.',
+};
 
 export type LifePart = 'weeks' | 'months' | 'later';
 export const LIFE_PARTS: readonly { id: LifePart; title: string }[] = [
@@ -253,25 +297,24 @@ export const LIFE_TITLE: Record<Goal, string> = {
   people: 'Still on your feet when everyone else sits down.',
   comfort: 'Out of a low chair, thinking of something else.',
   muscle: 'The heavy suitcase, up in one lift.',
-  back: 'The quiet satisfaction of being back at it.',
+  again: 'Monday comes, and you simply go.',
 };
 export const LIFE: Record<LifePart, Reply> = {
-  weeks: { text: 'You learn the movements. Muscles you had forgotten may ache for a day or two. That is ordinary, and it does not mean something is wrong.', source: 'harm' },
-  months: { text: 'It starts to feel like something you do. In studies this typically took about two months, anywhere from 18 to 254 days. One missed day did not matter.', source: 'habit' },
-  later: { text: 'This is where people notice it in ordinary things. How much varies widely: on one 12-week program, strength gains ran from 0 to 250 percent.', source: 'range' },
+  weeks: { text: 'You learn the movements. Muscles you have not used lately may ache for a day or two. That is normal, and it eases.', source: 'harm' },
+  months: { text: 'It starts to feel like part of your week. In studies, new habits typically took about two months, anywhere from 18 to 254 days.', source: 'habit' },
+  later: { text: 'The weights rise as you do. How far varies widely: on one 12-week program, strength gains ran from 0 to 250 percent.', source: 'range' },
 };
 
-export type TraceId = 'days' | 'limit' | 'time';
+export type TraceId = 'limit' | 'enjoy' | 'start';
 export function traces(a: Answers): readonly { id: TraceId; title: string; source: SourceId; study: string; doubt: string; plan: string }[] {
-  const n = a.days.length;
   return [
-    { id: 'days', title: 'How often', source: 'who', study: 'The World Health Organization recommends strength work for all major muscle groups, at least two days a week.',
-      doubt: 'It is written for everyone. It does not know your week.',
-      plan: n >= 2 ? `You train your whole body on each of your ${COUNT_WORD[n].toLowerCase()} days.` : 'You train your whole body on your one day, with room for a second.' },
     { id: 'limit', title: 'How hard', source: 'short', study: 'In an eight-week trial, stopping one or two repetitions short grew thigh muscle about as much as going to the limit.',
       doubt: 'It was a small trial: 18 adults who already trained.', plan: 'Each set ends while one or two good repetitions are still in you.' },
-    { id: 'time', title: 'How long', source: 'hour', study: 'About 30 to 60 minutes of strength work a week is linked to a 10 to 20 percent lower risk of early death.',
-      doubt: 'It is a link. It cannot prove the cause.', plan: `Your sessions stay at ${a.minutes ?? 30} minutes, so they fit the week you have.` },
+    { id: 'enjoy', title: 'What you like', source: 'enjoy', study: 'Among new gym members followed for a year, enjoyment was the best predictor of who kept training.',
+      doubt: 'It was one group of gym members, in their first year.', plan: 'You can change any movement you dislike, and keep the rest.' },
+    { id: 'start', title: 'How we start', source: 'harm', study: 'Across 378 trials, exercise programs did not raise the risk of serious harm. Small aches were somewhat more common.',
+      doubt: 'Most programs were supervised. No exercise is free of risk.',
+      plan: a.experience === 'regular' ? 'Your first set of each movement is lighter than usual, and you raise it from there.' : 'Your first sets are light, and you decide when to raise them.' },
   ];
 }
 
@@ -281,6 +324,16 @@ export const FELT: readonly { id: Felt; title: string; text: string }[] = [
   { id: 'right', title: 'About right', text: 'Next time: the same weight, one more repetition.' },
   { id: 'hard', title: 'Too hard', text: 'Next time: one set fewer, or an easier version.' },
 ];
+
+/** What changes next time, in words that fit the movement. */
+export function feltText(felt: Felt, move: Move): string {
+  if (felt === 'hard') return 'Next time: one set fewer, or an easier version.';
+  if (move.unit === 'seconds') return felt === 'easy' ? 'Next time: a few seconds longer.' : 'Next time: the same again.';
+  if (isBodyweight(move.id)) return `Next time: ${felt === 'easy' ? 'a few more' : move.unit === 'steps' ? 'a few more' : 'one more'} ${move.unit === 'steps' ? 'steps' : felt === 'easy' ? 'repetitions' : 'repetition'}.`;
+  if (usesBand(move)) return felt === 'easy' ? 'Next time: a slightly stronger band.' : 'Next time: the same band, one more repetition.';
+  if (move.unit === 'steps') return felt === 'easy' ? 'Next time: the same walk, a little heavier.' : 'Next time: the same weight, a few more steps.';
+  return FELT.find((f) => f.id === felt)!.text;
+}
 
 /* ---------------- the first plan ---------------- */
 
@@ -292,42 +345,67 @@ export type Move = Readonly<{
 
 const free: readonly Kit[] = ['dumbbells', 'kettlebell'];
 const MOVES: readonly Move[] = [
-  { id: 'barbell-squat', name: 'Barbell squat', pattern: 'legs', kit: ['barbell'], loads: ['knee', 'hip', 'lower-back', 'neck', 'shoulder'], how: ['Rest the bar across your upper back, feet shoulder-width.', 'Sit down between your feet as far as is comfortable.', 'Push the floor away to stand.'] },
-  { id: 'goblet-squat', name: 'Goblet squat', pattern: 'legs', kit: free, loads: ['knee', 'hip', 'elbow-wrist'], how: ['Hold one weight against your chest, feet shoulder-width.', 'Sit down slowly, as far as is comfortable.', 'Push the floor away to stand.'] },
-  { id: 'leg-press', name: 'Leg press', pattern: 'legs', kit: ['machines'], loads: ['knee', 'hip'], how: ['Set your feet hip-width in the middle of the plate.', 'Lower until your knees are at a comfortable bend.', 'Press away smoothly, and stop before your knees lock.'] },
-  { id: 'chair-squat', name: 'Squat to a chair', pattern: 'legs', kit: free, loads: ['knee', 'hip'], how: ['Stand in front of a firm chair, one weight at your chest.', 'Reach your hips back and lower until you touch the seat.', 'Stand up without dropping onto the chair.'] },
-  { id: 'chair-stand', name: 'Stand up from a chair', pattern: 'legs', kit: ['none', 'bands', ...free, 'machines', 'barbell'], loads: ['knee', 'hip'], how: ['Sit toward the front of a firm chair, feet under your knees.', 'Lean forward a little and stand up.', 'Sit back down slowly. Use your hands if you need them.'] },
-  { id: 'deadlift', name: 'Dumbbell deadlift', pattern: 'hinge', kit: free, loads: ['lower-back', 'hip', 'elbow-wrist'], how: ['Hold the weights in front of your thighs, knees soft.', 'Send your hips back and keep the weights close to your legs.', 'Stand tall by bringing your hips forward.'] },
-  { id: 'barbell-deadlift', name: 'Barbell deadlift', pattern: 'hinge', kit: ['barbell'], loads: ['lower-back', 'hip', 'elbow-wrist'], how: ['Stand with the bar over the middle of your feet.', 'Hold it with straight arms and a long back.', 'Push the floor away and stand tall.'] },
-  { id: 'band-pull', name: 'Band deadlift', pattern: 'hinge', kit: ['bands'], loads: ['lower-back', 'hip'], how: ['Stand on the band and hold both ends.', 'Send your hips back, with a long back.', 'Stand tall against the band.'] },
-  { id: 'bridge', name: 'Hip bridge', pattern: 'hinge', kit: ['none', 'bands', ...free, 'machines', 'barbell'], loads: [], how: ['Lie on your back, knees bent, feet flat.', 'Press your feet down and lift your hips.', 'Pause for a breath, then lower slowly.'] },
+  { id: 'barbell-squat', name: 'Barbell squat', pattern: 'legs', kit: ['barbell'], loads: ['knee', 'hip', 'ankle-foot', 'lower-back', 'neck', 'shoulder', 'upper-back'], how: ['Rest the bar across your upper back, feet shoulder-width.', 'Sit down between your feet as far as is comfortable.', 'Push the floor away to stand.'] },
+  { id: 'goblet-squat', name: 'Goblet squat', pattern: 'legs', kit: free, loads: ['knee', 'hip', 'ankle-foot', 'lower-back', 'elbow-wrist'], how: ['Hold one weight against your chest, feet shoulder-width.', 'Sit down slowly, as far as is comfortable.', 'Push the floor away to stand.'] },
+  { id: 'leg-press', name: 'Leg press', pattern: 'legs', kit: ['machines'], loads: ['knee', 'hip', 'ankle-foot'], how: ['Set your feet hip-width in the middle of the plate.', 'Lower until your knees are at a comfortable bend.', 'Press away smoothly, and stop before your knees lock.'] },
+  { id: 'chair-squat', name: 'Squat to a chair', pattern: 'legs', kit: free, loads: ['knee', 'hip', 'ankle-foot', 'lower-back'], how: ['Stand in front of a firm chair, one weight at your chest.', 'Reach your hips back and lower until you touch the seat.', 'Stand up without dropping onto the chair.'] },
+  { id: 'chair-stand', name: 'Stand up from a chair', pattern: 'legs', kit: ['none', 'bands', ...free, 'machines', 'barbell'], loads: ['knee', 'hip', 'ankle-foot'], how: ['Sit toward the front of a firm chair, feet under your knees.', 'Lean forward a little and stand up.', 'Sit back down slowly. Use your hands if you need them.'] },
+  { id: 'step-up', name: 'Low step-up', pattern: 'legs', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['knee', 'hip', 'ankle-foot'], how: ['Stand in front of a low, steady step, a rail or wall beside you.', 'Put your whole foot on it and stand up tall.', 'Step down slowly, and change legs.'] },
+  { id: 'deadlift', name: 'Deadlift', pattern: 'hinge', kit: free, loads: ['lower-back', 'hip', 'ankle-foot', 'elbow-wrist', 'upper-back'], how: ['Hold the weights in front of your thighs, knees soft.', 'Send your hips back and keep the weights close to your legs.', 'Stand tall by bringing your hips forward.'] },
+  { id: 'barbell-deadlift', name: 'Barbell deadlift', pattern: 'hinge', kit: ['barbell'], loads: ['lower-back', 'hip', 'ankle-foot', 'elbow-wrist', 'upper-back'], how: ['Stand with the bar over the middle of your feet.', 'Hold it with straight arms and a long back.', 'Push the floor away and stand tall.'] },
+  { id: 'band-pull', name: 'Band deadlift', pattern: 'hinge', kit: ['bands'], loads: ['lower-back', 'hip', 'ankle-foot'], how: ['Stand on the band and hold both ends.', 'Send your hips back, with a long back.', 'Stand tall against the band.'] },
+  { id: 'bridge', name: 'Hip bridge', pattern: 'hinge', kit: ['none', 'bands', ...free, 'machines', 'barbell'], loads: ['hip', 'knee', 'lower-back'], how: ['Lie on your back, knees bent, feet flat.', 'Press your feet down and lift your hips.', 'Pause for a breath, then lower slowly.'] },
+  { id: 'wall-hinge', name: 'Hip hinge at the wall', pattern: 'hinge', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['hip', 'lower-back', 'ankle-foot'], how: ['Stand a foot-length in front of a wall, facing away.', 'Soften your knees and reach your hips back to touch it.', 'Stand tall by bringing your hips forward.'] },
   { id: 'floor-press', name: 'Floor press', pattern: 'push', kit: ['dumbbells'], loads: ['shoulder', 'elbow-wrist'], how: ['Lie on your back, a weight in each hand above your chest.', 'Lower until your upper arms touch the floor.', 'Press up smoothly.'] },
   { id: 'chest-press', name: 'Chest press machine', pattern: 'push', kit: ['machines'], loads: ['shoulder', 'elbow-wrist'], how: ['Set the seat so the handles are level with your chest.', 'Press forward without shrugging.', 'Come back slowly.'] },
   { id: 'band-press', name: 'Band chest press', pattern: 'push', kit: ['bands'], loads: ['shoulder', 'elbow-wrist'], how: ['Pass the band behind your upper back, one end in each hand.', 'Press forward until your arms are nearly straight.', 'Come back slowly.'] },
-  { id: 'counter-press', name: 'Push-up on a counter', pattern: 'push', kit: ['none', ...free, 'bands', 'machines', 'barbell'], loads: ['shoulder', 'elbow-wrist'], how: ['Put your hands on a steady counter, body in one line.', 'Lower your chest toward the edge.', 'Press away until your arms are straight.'] },
-  { id: 'row', name: 'Supported row', pattern: 'pull', kit: free, loads: ['elbow-wrist', 'upper-back'], unit: 'each side', how: ['Put one hand on a chair, a weight in the other.', 'Pull your elbow back past your ribs.', 'Lower until your arm is long again.'] },
-  { id: 'cable-row', name: 'Seated row', pattern: 'pull', kit: ['machines'], loads: ['elbow-wrist', 'upper-back'], how: ['Sit tall with your feet set.', 'Pull the handle toward your lower ribs.', 'Let your arms lengthen slowly.'] },
-  { id: 'band-row', name: 'Band row', pattern: 'pull', kit: ['bands'], loads: ['elbow-wrist', 'upper-back'], how: ['Sit with the band around your feet, one end in each hand.', 'Pull your elbows back past your ribs.', 'Let your arms lengthen slowly.'] },
-  { id: 'towel-row', name: 'Seated towel row', pattern: 'pull', kit: ['none', ...free, 'machines', 'barbell'], loads: ['elbow-wrist', 'upper-back'], how: ['Sit on the floor or a chair, a towel around one foot.', 'Pull the towel toward your ribs as your leg resists.', 'Hold for a breath, then ease off slowly.'] },
-  { id: 'carry', name: 'Suitcase carry', pattern: 'carry', kit: free, loads: ['elbow-wrist', 'lower-back', 'neck'], unit: 'steps', how: ['Hold one weight at your side, like a suitcase.', 'Walk slowly without leaning toward it.', 'Change hands and walk back.'] },
-  { id: 'march', name: 'Slow march', pattern: 'carry', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: [], unit: 'steps', how: ['Stand tall beside a wall or counter.', 'Lift one knee, pause, and lower it slowly.', 'Change legs. Touch the wall whenever you like.'] },
-  { id: 'dead-bug', name: 'Dead bug', pattern: 'core', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['neck'], unit: 'each side', how: ['Lie on your back, arms up, knees above your hips.', 'Lower one arm and the opposite leg.', 'Come back, and change sides.'] },
+  { id: 'counter-press', name: 'Push-up on a counter', pattern: 'push', kit: ['none', ...free, 'bands', 'machines', 'barbell'], loads: ['shoulder', 'elbow-wrist', 'ankle-foot'], how: ['Put your hands on a steady counter, body in one line.', 'Lower your chest toward the edge.', 'Press away until your arms are straight.'] },
+  { id: 'wall-press', name: 'Push-up at the wall', pattern: 'push', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['shoulder', 'elbow-wrist'], how: ['Put your hands on the wall at chest height, feet a step back.', 'Bend your arms and bring your chest toward the wall.', 'Press away until your arms are straight.'] },
+  { id: 'row', name: 'Supported row', pattern: 'pull', kit: free, loads: ['elbow-wrist', 'upper-back', 'shoulder', 'lower-back'], unit: 'each side', how: ['Put one hand on a chair, a weight in the other.', 'Pull your elbow back past your ribs.', 'Lower until your arm is long again.'] },
+  { id: 'cable-row', name: 'Seated row', pattern: 'pull', kit: ['machines'], loads: ['elbow-wrist', 'upper-back', 'shoulder', 'lower-back'], how: ['Sit tall with your feet set.', 'Pull the handle toward your lower ribs.', 'Let your arms lengthen slowly.'] },
+  { id: 'band-row', name: 'Band row', pattern: 'pull', kit: ['bands'], loads: ['elbow-wrist', 'upper-back', 'shoulder', 'lower-back'], how: ['Sit with the band around your feet, one end in each hand.', 'Pull your elbows back past your ribs.', 'Let your arms lengthen slowly.'] },
+  { id: 'towel-row', name: 'Seated towel row', pattern: 'pull', kit: ['none', ...free, 'machines', 'barbell'], loads: ['elbow-wrist', 'upper-back', 'shoulder', 'lower-back'], how: ['Sit on the floor or a chair, a towel around one foot.', 'Pull the towel toward your ribs as your leg resists.', 'Hold for a breath, then ease off slowly.'] },
+  { id: 'arm-raise', name: 'Lying arm raise', pattern: 'pull', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['neck', 'shoulder', 'upper-back', 'lower-back'], how: ['Lie face down, forehead on a folded towel, arms out to the sides.', 'Lift your arms a little, thumbs up.', 'Hold for a breath, then lower slowly.'] },
+  { id: 'carry', name: 'Suitcase carry', pattern: 'carry', kit: free, loads: ['elbow-wrist', 'lower-back', 'neck', 'shoulder', 'hip', 'knee', 'ankle-foot'], unit: 'steps', how: ['Hold one weight at your side, like a suitcase.', 'Walk slowly without leaning toward it.', 'Change hands and walk back.'] },
+  { id: 'march', name: 'Slow march', pattern: 'carry', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['hip', 'knee', 'ankle-foot'], unit: 'steps', how: ['Stand tall beside a wall or counter.', 'Lift one knee, pause, and lower it slowly.', 'Change legs. Touch the wall whenever you like.'] },
+  { id: 'line-walk', name: 'Heel-to-toe walk', pattern: 'carry', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['hip', 'knee', 'ankle-foot'], unit: 'steps', how: ['Stand beside a counter with your fingertips on it.', 'Walk slowly, each heel just in front of the other toes.', 'Turn around and walk back.'] },
+  { id: 'dead-bug', name: 'Dead bug', pattern: 'core', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['neck', 'lower-back', 'shoulder', 'hip'], unit: 'each side', how: ['Lie on your back, arms up, knees above your hips.', 'Lower one arm and the opposite leg.', 'Come back, and change sides.'] },
+  { id: 'bird-dog', name: 'Bird dog', pattern: 'core', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['neck', 'shoulder', 'elbow-wrist', 'lower-back', 'hip', 'knee'], unit: 'each side', how: ['Start on your hands and knees, on something soft.', 'Reach one arm forward and the opposite leg back.', 'Come back, and change sides.'] },
   { id: 'calf', name: 'Calf raise at the wall', pattern: 'calf', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['ankle-foot'], how: ['Stand with one hand on the wall.', 'Rise onto the balls of your feet.', 'Lower slowly, for a count of three.'] },
-  { id: 'balance', name: 'Supported one-leg stand', pattern: 'balance', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['ankle-foot'], unit: 'seconds', how: ['Stand beside a counter with your fingertips on it.', 'Lift one foot just off the floor.', 'Hold, then change sides.'] },
+  { id: 'seated-calf', name: 'Seated heel raise', pattern: 'calf', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['ankle-foot'], how: ['Sit tall on a firm chair, feet flat.', 'Lift your heels as high as is comfortable.', 'Lower slowly, for a count of three.'] },
+  { id: 'balance', name: 'Supported one-leg stand', pattern: 'balance', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['ankle-foot', 'hip', 'knee'], unit: 'seconds', how: ['Stand beside a counter with your fingertips on it.', 'Lift one foot just off the floor.', 'Hold, then change sides.'] },
+  { id: 'line-stand', name: 'Heel-to-toe stand', pattern: 'balance', kit: ['none', 'bands', 'machines', 'barbell', ...free], loads: ['ankle-foot', 'hip', 'knee'], unit: 'seconds', how: ['Stand beside a counter with your fingertips on it.', 'Put one heel just in front of the other toes.', 'Hold, then change feet.'] },
 ];
 const BY_ID: Record<string, Move> = Object.fromEntries(MOVES.map((m) => [m.id, m]));
-const BODYWEIGHT = new Set(['chair-stand', 'bridge', 'counter-press', 'towel-row', 'march', 'dead-bug', 'calf', 'balance']);
+const BODYWEIGHT = new Set(['chair-stand', 'bridge', 'counter-press', 'towel-row', 'march', 'dead-bug', 'calf', 'balance', 'step-up', 'wall-hinge', 'wall-press', 'arm-raise', 'line-walk', 'bird-dog', 'seated-calf', 'line-stand']);
 export const isBodyweight = (id: string) => BODYWEIGHT.has(id);
+export const usesBand = (move: Move) => move.kit.includes('bands') && !isBodyweight(move.id);
+/** What to have ready for a workout, in plain words. */
+export function gearFor(moves: readonly Move[]): string[] {
+  const list: string[] = [];
+  const add = (x: string) => { if (!list.includes(x)) list.push(x); };
+  for (const m of moves) if (!isBodyweight(m.id) && m.kit.includes('dumbbells')) add('one or two light weights');
+  for (const m of moves) {
+    if (usesBand(m)) add('a light band');
+    if (m.kit[0] === 'barbell' && !isBodyweight(m.id)) add('a barbell');
+    if (['chair-stand', 'chair-squat', 'row', 'seated-calf'].includes(m.id)) add('a firm chair');
+    if (m.id === 'towel-row' || m.id === 'arm-raise') add('a towel');
+    if (m.id === 'step-up') add('a low, steady step');
+    if (['counter-press', 'march', 'calf', 'balance', 'wall-hinge', 'wall-press', 'line-walk', 'line-stand'].includes(m.id)) add('a wall or steady counter');
+    if (['bridge', 'floor-press', 'dead-bug', 'arm-raise', 'bird-dog'].includes(m.id)) add('a little floor');
+  }
+  return list;
+}
 
 const WHY: Record<Pattern, Record<Goal, string>> = {
-  legs: { everyday: 'For stairs, low chairs and the bottom shelf.', people: 'For getting down to the floor, and back up.', comfort: 'Works the muscles around your knees and hips.', muscle: 'Works your thighs and hips together.', back: 'A movement you know. We begin lighter than you remember.' },
-  hinge: { everyday: 'For lifting things from the ground with your hips.', people: 'For picking up a child, or the other end of a sofa.', comfort: 'Works your hips, so they share what your back does.', muscle: 'Works the whole back of your body.', back: 'Brings your hips and hamstrings back into use.' },
-  push: { everyday: 'For heavy doors, and pushing yourself up.', people: 'For pushing a swing, a stroller or a stuck car.', comfort: 'Works your chest and arms at a range you choose.', muscle: 'Works your chest, shoulders and arms.', back: 'Upper-body strength, at a gentle first weight.' },
-  pull: { everyday: 'For shopping bags, and anything you pull toward you.', people: 'For lifting someone small, and holding on.', comfort: 'Works your upper back while your other hand steadies you.', muscle: 'Works your upper back and arms.', back: 'Balances the pushing, and wakes up your upper back.' },
-  carry: { everyday: 'The shopping, from the car, in one trip.', people: 'Bags, coats, a tired five-year-old.', comfort: 'Steady walking work for your hips and trunk.', muscle: 'Works your grip and trunk while you walk.', back: 'Simple, whole-body and easy to judge.' },
-  calf: { everyday: 'For stairs, curbs and standing on tiptoe.', people: 'For long walks and uneven ground.', comfort: 'Works your ankles with a wall beside you.', muscle: 'Works your lower legs.', back: 'A small movement that eases you back in.' },
-  core: { everyday: 'For turning, reaching and carrying steadily.', people: 'For carrying someone who will not hold still.', comfort: 'Works your trunk while your back rests on the floor.', muscle: 'Works your trunk, slowly.', back: 'Trunk strength, lying down, at your pace.' },
-  balance: { everyday: 'For getting dressed without holding on.', people: 'For uneven paths and crowded rooms.', comfort: 'Works your balance with a counter beside you.', muscle: 'Steadier feet for everything else.', back: 'A minute of balance to finish.' },
+  legs: { everyday: 'For stairs, low chairs and the bottom shelf.', people: 'For getting down to the floor, and back up.', comfort: 'Works the muscles around your knees and hips.', muscle: 'Works your thighs and hips together.', again: 'A movement you know. We begin lighter than you remember.' },
+  hinge: { everyday: 'For lifting things from the ground with your hips.', people: 'For picking up a child, or the other end of a sofa.', comfort: 'Works your hips, so they share what your back does.', muscle: 'Works the whole back of your body.', again: 'Brings your hips and hamstrings back into use.' },
+  push: { everyday: 'For heavy doors, and pushing yourself up.', people: 'For pushing a swing, a stroller or a stuck car.', comfort: 'Works your chest and arms at a range you choose.', muscle: 'Works your chest, shoulders and arms.', again: 'Upper-body strength, at a gentle first weight.' },
+  pull: { everyday: 'For shopping bags, and anything you pull toward you.', people: 'For lifting someone small, and holding on.', comfort: 'Works your upper back while your other hand steadies you.', muscle: 'Works your upper back and arms.', again: 'Balances the pushing, and wakes up your upper back.' },
+  carry: { everyday: 'The shopping, from the car, in one trip.', people: 'Bags, coats, a tired five-year-old.', comfort: 'Steady walking work for your hips and trunk.', muscle: 'Works your grip and trunk while you walk.', again: 'Simple, whole-body and easy to judge.' },
+  calf: { everyday: 'For stairs, curbs and standing on tiptoe.', people: 'For long walks and uneven ground.', comfort: 'Works your ankles with a wall beside you.', muscle: 'Works your lower legs.', again: 'A small movement that eases you back in.' },
+  core: { everyday: 'For turning, reaching and carrying steadily.', people: 'For carrying someone who will not hold still.', comfort: 'Works your trunk while your back rests on the floor.', muscle: 'Works your trunk, slowly.', again: 'Trunk strength, lying down, at your pace.' },
+  balance: { everyday: 'For getting dressed without holding on.', people: 'For uneven paths and crowded rooms.', comfort: 'Works your balance with a counter beside you.', muscle: 'Steadier feet for everything else.', again: 'A minute of balance to finish.' },
 };
 /** One plain word for each part of a session. */
 export const PART: Record<Pattern, string> = { legs: 'legs', hinge: 'hips', push: 'chest', pull: 'back', carry: 'grip', calf: 'ankles', core: 'trunk', balance: 'balance' };
@@ -337,7 +415,7 @@ const COVERS: Record<Pattern, string> = {
 
 export type PlanSet = Readonly<{ amount: string; load: string }>;
 export type PlanMove = Readonly<{ slot: Pattern; move: Move; covers: string; why: string; changed: string | null; note: string | null; sets: readonly PlanSet[]; swaps: readonly Move[] }>;
-export type Plan = Readonly<{ moves: readonly PlanMove[]; leftOut: readonly { slot: Pattern; covers: string }[]; minutes: Minutes; sets: number; rest: string; restSeconds: number }>;
+export type Plan = Readonly<{ moves: readonly PlanMove[]; leftOut: readonly { slot: Pattern; covers: string }[]; minutes: Minutes; sets: number; rest: string; restSeconds: number; /** Minutes this many movements are likely to take. */ about: number; /** Do not start until someone has looked at it. */ wait: boolean }>;
 /** What the person changed on the plan itself. */
 export type Edits = Readonly<{ swap: Readonly<Partial<Record<Pattern, string>>>; removed: readonly Pattern[] }>;
 export const NO_EDITS: Edits = { swap: {}, removed: [] };
@@ -353,7 +431,7 @@ function slotsFor(a: Answers): Pattern[] {
 function setsOf(move: Move, count: number, a: Answers): PlanSet[] {
   const body = isBodyweight(move.id);
   const each = move.unit === 'each side' ? ' each side' : '';
-  const load = move.kit.includes('bands') && !body ? 'a light band' : 'a light weight';
+  const load = usesBand(move) ? 'a light band' : 'a light weight';
   return Array.from({ length: count }, (_, i) => {
     if (move.unit === 'steps') return { amount: i === 0 ? '20 steps' : '30 steps', load: body ? 'Bodyweight' : i === 0 ? 'A light weight' : 'The same, or a little more' };
     if (move.unit === 'seconds') return { amount: `${i === 0 ? 15 : 20} seconds a side`, load: 'Bodyweight' };
@@ -371,11 +449,11 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
   const kit: readonly Kit[] = a.kit.length ? a.kit : ['none'];
   const sets = a.experience === 'regular' && minutes > 20 ? 3 : 2;
   const longRest = a.age === '65s' || a.age === 'over75' || a.age === 'private' || a.age === null;
-  const careful = a.worsening === 'yes' || a.worsening === 'unsure';
-  const moves: PlanMove[] = [];
+  // Anything but a clear "no" counts as a yes, an unanswered question included.
+  const careful = a.areas.length > 0 && a.worsening !== 'no';
+  const all: PlanMove[] = [];
   const leftOut: { slot: Pattern; covers: string }[] = [];
   for (const slot of slotsFor(a)) {
-    if (edits.removed.includes(slot)) continue;
     const usable = MOVES.filter((m) => m.pattern === slot && m.kit.some((k) => kit.includes(k)))
       .filter((m) => a.experience !== 'new' || (m.id !== 'barbell-squat' && m.id !== 'barbell-deadlift'));
     const clash = (m: Move) => m.loads.filter((area) => a.areas.includes(area));
@@ -390,9 +468,14 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
     const changed = swapped && swapped !== chosen ? 'Your choice.'
       : move !== usual && about ? `Instead of ${usual.name.toLowerCase()}, because of your ${about}.`
         : clash(move).length && !careful ? `Only as far as your ${areasPhrase(clash(move))} is comfortable.` : null;
-    moves.push({ slot, move, covers: COVERS[slot], why: WHY[slot][goal], changed, note: swapped && swapped !== chosen ? 'Your choice.' : move !== usual && about ? `Chosen with your ${about} in mind.` : changed, sets: setsOf(move, sets, a), swaps: safe.filter((m) => m !== move) });
+    all.push({ slot, move, covers: COVERS[slot], why: WHY[slot][goal], changed, note: swapped && swapped !== chosen ? 'Your choice.' : move !== usual && about ? `Chosen with your ${about} in mind.` : changed, sets: setsOf(move, sets, a), swaps: safe.filter((m) => m !== move).slice(0, 4) });
   }
-  return { moves, leftOut, minutes, sets, rest: longRest ? 'two minutes' : '90 seconds', restSeconds: longRest ? 120 : 90 };
+  // A shorter session after removals never empties the plan: they come back when fewer than two movements would be left.
+  const kept = all.filter((m) => !edits.removed.includes(m.slot));
+  const moves = kept.length >= Math.min(2, all.length) ? kept : all;
+  const about = Math.max(5, Math.round((minutes * moves.length) / slotsFor(a).length / 5) * 5);
+  const wait = moves.length === 0 || (careful && a.areas.includes('other'));
+  return { moves, leftOut, about, wait, minutes, sets, rest: longRest ? 'two minutes' : '90 seconds', restSeconds: longRest ? 120 : 90 };
 }
 
 export function moveName(id: string): string {
@@ -415,7 +498,7 @@ export function answerWords(step: Step, a: Answers): string | null {
     case 'days': return a.days.length ? daysPhrase(a.days, true) : null;
     case 'minutes': return a.minutes ? `${a.minutes} minutes` : null;
     case 'place': return a.place ? `${PLACES.find((x) => x.id === a.place)?.title}${a.kit.length ? `, ${KIT.filter((k) => a.kit.includes(k.id)).map((k) => k.title.toLowerCase()).join(', ')}` : ''}` : null;
-    case 'careful': return a.areas.length ? AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.title).join(', ') : a.areasNone ? 'Nothing right now' : null;
+    case 'careful': return a.areas.length ? AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.title).join(', ') : a.areasNone ? 'Nothing right now' : a.areasSkipped ? 'Skipped' : null;
     case 'heart': return HEARTS.find((x) => x.id === a.heart)?.title ?? null;
     case 'age': return AGES.find((x) => x.id === a.age)?.title ?? null;
     default: return null;

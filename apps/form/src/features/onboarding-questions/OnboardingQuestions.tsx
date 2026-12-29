@@ -4,16 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '../shared/icons';
 import { Honest, Life, Study } from './Between';
-import { FirstPage, LaterPage, SavePage, WorkoutPage } from './First';
+import { FirstPage, LaterPage, SavePage, WorkoutPage, type Session } from './First';
+import { focusTitle, useChoiceKeys } from './keys';
 import { Light } from './light';
 import { Arrive, LookProvider, Say, Set, useLook } from './look';
 import {
-  after, answerWords, before, buildPlan, COUNT_WORD, daysPhrase, daysReply, EMPTY, MINUTE_CHOICES, minutesReply, missing, NO_EDITS, QUESTIONS, questionNumber,
+  after, answerWords, before, buildPlan, COUNT_WORD, daysPhrase, EMPTY, gapBefore, MINUTE_CHOICES, minutesReply, missing, NO_EDITS, QUESTIONS, questionNumber,
   RED_FLAGS, SAMPLE, STEP_TITLE, STEP_TONE, STEPS, type Answers, type Edits, type Step,
 } from './model';
-import { Button, Cite, ReplyLine, Sheet, SourceBody, TextButton, Undo } from './parts';
+import { Button, Cite, ReplyLine, Sheet, SourceBody, TextButton, Undo, Glyph } from './parts';
 import { PlanPage, type PlanDetail } from './Plan';
 import { QuestionBody } from './Questions';
 import { SOURCE_LIST, SOURCES, type SourceId } from './sources';
@@ -28,6 +28,11 @@ const fonts = {
 type SheetState =
   | { kind: 'source'; id: SourceId } | { kind: 'sources' } | { kind: 'words'; title: string; text: readonly string[] }
   | { kind: 'answers' } | { kind: 'urgent' } | { kind: 'detail'; detail: PlanDetail } | null;
+
+const isFollowUp = (step: Step) => step === 'check' || step === 'pause' || step === 'clinician';
+
+/** Where to go back to after changing one answer, and the answers as they were. */
+type Return = Readonly<{ step: Step; answers: Answers }>;
 
 const isStep = (value: string | undefined): value is Step => !!value && (STEPS as readonly string[]).includes(value);
 
@@ -51,31 +56,42 @@ function Flow({ initialStep }: { initialStep?: string }) {
   const [edits, setEdits] = useState<Edits>(NO_EDITS);
   const [lean, setLean] = useState(0);
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [override, setOverride] = useState<{ tone: ToneId; breathing: boolean } | null>(null);
+  const [override, setOverride] = useState<{ tone: ToneId; breathing: number } | null>(null);
   /** Set while someone is changing one answer from the answers list or the plan; Continue returns there. */
-  const [returnTo, setReturnTo] = useState<Step | null>(null);
+  const [returnTo, setReturnTo] = useState<Return | null>(null);
+  /** The furthest screen reached. Every question up to it can be opened again, answered or not. */
+  const [furthest, setFurthest] = useState(STEPS.indexOf(start));
+  const [keepHealth, setKeepHealth] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [past, setPast] = useState<readonly Session[]>([]);
+  const [opens, setOpens] = useState<'set' | 'history'>('set');
   const [restarted, setRestarted] = useState<{ answers: Answers; step: Step; edits: Edits } | null>(null);
   const clear = answers.look === 'clear';
   const tone: ToneId = override?.tone ?? STEP_TONE[step];
-  useEffect(() => { report(step); }, [step]);
-  const update = useCallback((patch: Partial<Answers>) => setAnswers((a) => ({ ...a, ...patch })), []);
+  const shown = useRef(step);
+  useChoiceKeys('[data-testid="onboarding-questions"]');
+  useEffect(() => { report(step); if (shown.current !== step) { shown.current = step; focusTitle(); } }, [step]);
+  const update = useCallback((patch: Partial<Answers>) => { setAnswers((a) => ({ ...a, ...patch })); setRestarted(null); }, []);
   const go = useCallback((next: Step, onward = true) => {
-    setForward(onward); setLean(0); setOverride(null); setStep(next);
+    setForward(onward); setLean(0); setOverride(null); setStep(next); setFurthest((n) => Math.max(n, STEPS.indexOf(next)));
   }, []);
-  const onTone = useCallback((next: ToneId, breathing: boolean) => { setForward(next !== 'workout'); setOverride({ tone: next, breathing }); }, []);
+  const onTone = useCallback((next: ToneId, breathing: number) => { setForward(next !== 'workout'); setOverride({ tone: next, breathing }); }, []);
 
   return (
     <LookProvider clear={clear} deep={tones[tone].deep}>
       <View style={[s.root, { backgroundColor: tones[tone].base }]} testID="onboarding-questions">
-        <LightBehind tone={tone} forward={forward} clear={clear} lean={lean} breathing={!!override?.breathing} />
+        <LightBehind tone={tone} forward={forward} clear={clear} lean={lean} breathing={override?.breathing ?? 0} />
         <Page key={step} step={step} answers={answers} update={update} edits={edits} setEdits={setEdits} go={go} setLean={setLean} setSheet={setSheet} onTone={onTone}
-          returnTo={returnTo} setReturnTo={setReturnTo} restarted={restarted}
+          returnTo={returnTo} setReturnTo={setReturnTo} restarted={restarted} restore={setAnswers} keepHealth={keepHealth} setKeepHealth={setKeepHealth}
+          session={session} past={past} opens={opens}
+          onWorkout={(how) => { if (how === 'set' && session?.ended) { setPast((all) => [session, ...all]); setSession(null); } setOpens(how); go('workout'); }}
+          onLeaveWorkout={(left) => { setSession(left); go(left.ended ? 'plan' : 'first', false); }}
           onUndoRestart={() => { if (restarted) { setAnswers(restarted.answers); setEdits(restarted.edits); go(restarted.step); setRestarted(null); } }}
           onSignIn={() => setSheet({ kind: 'words', title: 'Welcome back', text: ['Your account opens here, with your plan and history. This is a preview, so there is nothing to sign in to yet.'] })} />
         {sheet ? (
-          <SheetHost sheet={sheet} clear={clear} onClose={() => setSheet(null)} setSheet={setSheet} answers={answers} update={update} edits={edits}
-            onGo={(to) => { setSheet(null); setReturnTo(STEPS.indexOf(step) > STEPS.indexOf(to) ? (questionNumber(step) ? null : step) : null); go(to, STEPS.indexOf(to) > STEPS.indexOf(step)); }}
-            onRestart={() => { setRestarted({ answers, step, edits }); setSheet(null); setAnswers({ ...EMPTY, look: answers.look }); setEdits(NO_EDITS); setReturnTo(null); go('welcome', false); }} />
+          <SheetHost sheet={sheet} clear={clear} onClose={() => setSheet(null)} setSheet={setSheet} answers={answers} update={update} edits={edits} furthest={furthest}
+            onGo={(to) => { setSheet(null); setReturnTo(STEPS.indexOf(step) > STEPS.indexOf(to) ? { step: returnTo?.step ?? step, answers: returnTo?.answers ?? answers } : null); go(to, STEPS.indexOf(to) > STEPS.indexOf(step)); }}
+            onRestart={() => { setRestarted({ answers, step, edits }); setSheet(null); setAnswers({ ...EMPTY, look: answers.look }); setEdits(NO_EDITS); setReturnTo(null); setKeepHealth(false); go('welcome', false); setFurthest(0); }} />
         ) : null}
       </View>
     </LookProvider>
@@ -99,24 +115,28 @@ function sampleFor(step: Step): Answers {
   }
 }
 
-function LightBehind({ tone, forward, clear, lean, breathing }: { tone: ToneId; forward: boolean; clear: boolean; lean: number; breathing: boolean }) {
+/** Words soften at the top and bottom of the page instead of being cut by the header and buttons. */
+const softEdge = (Platform.OS === 'web' ? { maskImage: g.softEdge } : {}) as object;
+
+function LightBehind({ tone, forward, clear, lean, breathing }: { tone: ToneId; forward: boolean; clear: boolean; lean: number; breathing: number }) {
   const { still } = useLook();
   return <Light tone={tone} forward={forward} still={still} flat={clear} lean={lean} breathing={breathing} />;
 }
 
 type PageProps = {
   step: Step; answers: Answers; update: (patch: Partial<Answers>) => void; edits: Edits; setEdits: (e: Edits) => void; go: (to: Step, onward?: boolean) => void;
-  setLean: (n: number) => void; setSheet: (sheet: SheetState) => void; onTone: (tone: ToneId, breathing: boolean) => void;
-  returnTo: Step | null; setReturnTo: (step: Step | null) => void; restarted: { answers: Answers } | null; onUndoRestart: () => void; onSignIn: () => void;
+  setLean: (n: number) => void; setSheet: (sheet: SheetState) => void; onTone: (tone: ToneId, breathing: number) => void;
+  returnTo: Return | null; setReturnTo: (to: Return | null) => void; restore: (answers: Answers) => void; keepHealth: boolean; setKeepHealth: (on: boolean) => void;
+  session: Session | null; past: readonly Session[]; opens: 'set' | 'history'; onWorkout: (how: 'set' | 'history') => void; onLeaveWorkout: (session: Session) => void;
+ restarted: { answers: Answers } | null; onUndoRestart: () => void; onSignIn: () => void;
 };
 
 function Page(p: PageProps) {
-  const { step, answers, update, edits, setEdits, go, setLean, setSheet, returnTo, setReturnTo } = p;
+  const { step, answers, update, edits, setEdits, go, setLean, setSheet, returnTo, setReturnTo, session } = p;
   const look = useLook();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [nudge, setNudge] = useState(false);
-  const [keepHealth, setKeepHealth] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const scroll = useRef<ScrollView>(null);
   const view = useRef({ height: 0, top: 0, offset: 0 });
@@ -125,25 +145,38 @@ function Page(p: PageProps) {
   const number = questionNumber(step);
   const onSource = (id: SourceId) => setSheet({ kind: 'source', id });
   // Follow-ups (check, pause, clinician) still run while changing an answer; then the person returns where they were.
+  // Nothing past the questions opens while a question that shapes the plan is unanswered.
   const next = () => {
     if (need) { setNudge(true); return; }
     const to = after(step, answers);
-    const followUp = to === 'check' || to === 'pause' || to === 'clinician';
-    if (returnTo && !followUp) { const back = returnTo; setReturnTo(null); go(back); return; }
+    if (returnTo && !isFollowUp(to)) {
+      const gap = gapBefore(returnTo.step, answers);
+      if (gap) { go(gap); return; }
+      setReturnTo(null); go(returnTo.step); return;
+    }
+    const gap = questionNumber(to) ? null : gapBefore(to, answers);
+    if (gap) { setReturnTo({ step: to, answers }); go(gap, false); return; }
     go(to);
   };
   const back = before(step, answers);
-  const goBack = () => { if (returnTo) { const to = returnTo; setReturnTo(null); go(to); return; } if (back) go(back, false); };
+  // Back from a change returns to where it began. A change left half finished is put back as it was.
+  const goBack = () => {
+    if (returnTo && !isFollowUp(step)) {
+      if (gapBefore(returnTo.step, answers)) p.restore({ ...returnTo.answers, look: answers.look });
+      setReturnTo(null); go(gapBefore(returnTo.step, returnTo.answers) ? 'welcome' : returnTo.step); return;
+    }
+    if (back) go(back, false);
+  };
   /** Keeps a freshly opened reply above the buttons on short screens. */
   const onPlace = (_top: number, bottom: number) => {
     const end = view.current.top + bottom + g.s12;
     if (end > view.current.offset + view.current.height) scroll.current?.scrollTo({ y: end - view.current.height, animated: !look.still });
   };
-  const air = number && look.scale === 1 ? Math.max(0, height - g.airFrom) * g.airShare : 0;
-  const footInScroll = look.scale > 1.15 && height < 760;
+  const air = (number || step === 'read') && look.scale === 1 ? Math.max(0, height - g.airFrom) * g.airShare : 0;
+  const footInScroll = look.reading >= g.footScrollsFrom || (look.reading > 1.15 && height < 760);
 
   let content;
-  let actions = <Button label={returnTo ? 'Done' : 'Continue'} onPress={next} testID="q-continue" />;
+  let actions = <Button label={returnTo ? 'Done' : 'Continue'} onPress={next} waiting={!!need} testID="q-continue" />;
   switch (step) {
     case 'welcome':
       content = (
@@ -173,12 +206,13 @@ function Page(p: PageProps) {
       actions = <Button label="Show me my plan" onPress={next} testID="q-continue" />;
       break;
     case 'plan':
-      content = <PlanPage answers={answers} edits={edits} onEdits={setEdits} onDetail={(detail) => setSheet({ kind: 'detail', detail })} onSource={onSource} onSources={() => setSheet({ kind: 'sources' })} />;
-      actions = <Button label="This looks right" onPress={() => go('save')} testID="q-continue" />;
+      content = <PlanPage done={session?.ended ? `${session.log.length} ${session.log.length === 1 ? 'set' : 'sets'}, ${Math.max(1, Math.round(session.spent / 60000))} min` : null} onHistory={() => p.onWorkout('history')}
+        answers={answers} edits={edits} onEdits={setEdits} onDetail={(detail) => setSheet({ kind: 'detail', detail })} onSource={onSource} onSources={() => setSheet({ kind: 'sources' })} />;
+      actions = session?.ended ? <Button label="Done for today" onPress={() => go('later')} testID="q-continue" /> : <Button label="This looks right" onPress={() => go('save')} testID="q-continue" />;
       break;
     case 'save': {
       const say = (what: string) => setNotice(`${what} would open here. This is a preview, so nothing was created or sent.`);
-      content = <SavePage answers={answers} keepHealth={keepHealth} onKeepHealth={setKeepHealth} notice={notice} />;
+      content = <SavePage answers={answers} keepHealth={p.keepHealth} onKeepHealth={p.setKeepHealth} notice={notice} />;
       actions = notice ? (
         <>
           <Button label="Continue" onPress={() => go('first')} testID="q-continue" />
@@ -188,33 +222,44 @@ function Page(p: PageProps) {
         <>
           <Button label="Continue with Apple" onPress={() => say('Sign in with Apple')} testID="q-apple" />
           <Button kind="soft" label="Continue with email" onPress={() => say('Email sign-up')} testID="q-email" />
-          <Button kind="quiet" label="Not now" onPress={() => go('first')} testID="q-not-now" />
+          <Button kind="quiet" label="Keep it on this phone" onPress={() => go('first')} testID="q-not-now" />
         </>
       );
       break;
     }
-    case 'first':
-      content = <FirstPage answers={answers} plan={plan} onSource={onSource} />;
-      actions = answers.heart === 'yes' ? (
-        <>
-          <Button label="Keep it for after my check" onPress={() => go('later')} testID="q-later" />
-          <Button kind="quiet" label="I have been told I can start" onPress={() => go('workout')} testID="q-start" />
-        </>
-      ) : (
-        <>
-          <Button label="Start this workout" onPress={() => go('workout')} testID="q-start" />
-          <Button kind="quiet" label="Not today" onPress={() => go('later')} testID="q-later" />
-        </>
-      );
+    case 'first': {
+      const wait = plan.wait || answers.heart === 'yes';
+      const resume = !!session && !session.ended && session.log.length > 0;
+      const later = (label: string) => <Button kind="quiet" label={label} onPress={() => go('later')} testID="q-later" />;
+      content = <FirstPage answers={answers} plan={plan} session={session} onSource={onSource} />;
+      if (resume) actions = <><Button label="Continue this workout" onPress={() => p.onWorkout('set')} testID="q-start" />{later('Not today')}</>;
+      else if (!plan.moves.length) {
+        actions = (
+          <>
+            <Button label="Keep it for after my check" onPress={() => go('later')} testID="q-later" />
+            <Button kind="quiet" label="Change my answer" onPress={() => { setReturnTo({ step, answers }); go('careful', false); }} testID="q-change-careful" />
+          </>
+        );
+      } else if (wait) {
+        actions = (
+          <>
+            <Button label="Keep it for after my check" onPress={() => go('later')} testID="q-later" />
+            <Button kind="quiet" label="I have been told I can start" onPress={() => p.onWorkout('set')} testID="q-start" />
+          </>
+        );
+      } else actions = <><Button label="Start this workout" onPress={() => p.onWorkout('set')} testID="q-start" />{later('Not today')}</>;
       break;
+    }
     case 'later':
-      content = <LaterPage answers={answers} saved={null} />;
-      actions = <><Button label="Look at my plan" onPress={() => go('plan', false)} testID="q-to-plan" /><Button kind="quiet" label="Start after all" onPress={() => go('first', false)} testID="q-to-first" /></>;
+      content = <LaterPage answers={answers} wait={plan.wait || answers.heart === 'yes'} finished={!!session?.ended} />;
+      actions = <><Button label="Look at my plan" onPress={() => go('plan', false)} testID="q-to-plan" /><Button kind="quiet" label={session?.ended ? 'See my next workout' : 'Start after all'} onPress={() => go('first', false)} testID="q-to-first" /></>;
       break;
     case 'workout':
       return (
         <ScrollView style={s.fill} contentContainerStyle={[s.scroll, { paddingHorizontal: look.gutter, paddingTop: insets.top + g.s8, paddingBottom: insets.bottom + g.s16 }]} showsVerticalScrollIndicator={false}>
-          <WorkoutPage plan={plan} onTone={p.onTone} onScreen={report} onLeave={(finished) => go(finished ? 'plan' : 'first', false)} />
+          {plan.moves.length || session ? (
+            <WorkoutPage plan={plan} session={session} past={p.past} opens={session?.ended ? p.opens : 'set'} goal={answers.goal} onTone={p.onTone} onScreen={report} onLeave={p.onLeaveWorkout} />
+          ) : null}
         </ScrollView>
       );
     default:
@@ -226,7 +271,20 @@ function Page(p: PageProps) {
         actions = (
           <>
             {actions}
-            {need ? <Button kind="quiet" label="Skip this question" onPress={() => { update({ areas: [], areasNone: false, worsening: null }); go(returnTo ?? 'heart'); setReturnTo(null); }} testID="q-skip" /> : null}
+            {need || answers.areasSkipped ? (
+              <Button kind="quiet" label="Skip this question" testID="q-skip" onPress={() => {
+                update({ areas: [], areasNone: false, areasSkipped: true, worsening: null });
+                if (returnTo && !gapBefore(returnTo.step, { ...answers, areas: [], areasSkipped: true })) { go(returnTo.step); setReturnTo(null); } else go('heart');
+              }} />
+            ) : <Button kind="quiet" label="Clear my answer" onPress={() => update({ areas: [], areasNone: false, areasSkipped: false, worsening: null })} testID="q-clear" />}
+          </>
+        );
+      }
+      if (step === 'age') {
+        actions = (
+          <>
+            {actions}
+            <Button kind="quiet" label={answers.age === 'private' ? 'Not said, and that is fine' : 'I would rather not say'} onPress={() => { setNudge(false); update({ age: 'private' }); }} testID="q-private" />
           </>
         );
       }
@@ -240,20 +298,20 @@ function Page(p: PageProps) {
   return (
     <View style={s.fill} testID={`q-screen-${step}`}>
       {step === 'welcome' ? <View style={{ height: insets.top }} /> : (
-        <View style={[s.header, { paddingTop: insets.top, paddingHorizontal: look.gutter }]}>
+        <View style={[s.header, { paddingTop: insets.top, paddingHorizontal: look.gutter }, look.reading >= g.footScrollsFrom && s.headerTall]}>
           {back || returnTo ? (
-            <Pressable testID="q-back" accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={({ pressed }) => [s.back, pressed && s.pressed]}><Icon name="arrow-left" size="standard" color={look.ink} /></Pressable>
+            <Pressable testID="q-back" accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={({ pressed }) => [s.back, pressed && s.pressed]}><Glyph name="arrow-left" size="standard" color={look.ink} /></Pressable>
           ) : <View style={s.back} />}
           <View style={s.fill} accessible={!!number} accessibilityRole={number ? 'progressbar' : undefined} accessibilityValue={number ? { min: 1, max: QUESTIONS.length, now: number } : undefined}
             accessibilityLabel={number ? `Question ${number} of ${QUESTIONS.length}` : undefined}>
             {number ? <Progress number={number} /> : null}
           </View>
           <Pressable testID="q-answers" accessibilityRole="button" accessibilityLabel="Your answers and reading size" onPress={() => setSheet({ kind: 'answers' })} style={({ pressed }) => [s.answers, pressed && s.pressed]}>
-            <Say role="body" style={s.underlined}>Answers</Say>
+            <Say role="small" lines={1} style={[s.underlined, look.reading > g.markGrow && s.headText]}>Answers</Say>
           </Pressable>
         </View>
       )}
-      <ScrollView ref={scroll} style={s.fill} testID="q-scroll" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+      <ScrollView ref={scroll} style={[s.fill, softEdge]} testID="q-scroll" showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
         onLayout={(e) => { view.current.height = e.nativeEvent.layout.height; }} onScroll={(e) => { view.current.offset = e.nativeEvent.contentOffset.y; }}
         contentContainerStyle={[s.scroll, { paddingHorizontal: look.gutter, paddingTop: g.s8 + air }]}>
         <View style={s.content} onLayout={() => { view.current.top = look.scale > 1 ? 160 : 110; }}>{content}</View>
@@ -269,17 +327,17 @@ function Progress({ number }: { number: number }) {
   const look = useLook();
   return (
     <View style={s.progress}>
-      <Say role="small" center>{`${number} of ${QUESTIONS.length}`}</Say>
-      <View style={[s.track, { backgroundColor: look.line }]}><View style={[s.trackOn, { backgroundColor: look.accent, width: `${(number / QUESTIONS.length) * 100}%` }]} /></View>
+      <Say role="small" lines={1} style={look.reading > g.markGrow && s.headText} center>{`${number} of ${QUESTIONS.length}`}</Say>
+      <View style={[s.track, { backgroundColor: look.faint }]}><View style={[s.trackOn, { backgroundColor: look.accent, width: `${(number / QUESTIONS.length) * 100}%` }]} /></View>
     </View>
   );
 }
 
 /* ---------------- sheets ---------------- */
 
-function SheetHost({ sheet, clear, onClose, setSheet, answers, update, edits, onGo, onRestart }: {
+function SheetHost({ sheet, clear, onClose, setSheet, answers, update, edits, furthest, onGo, onRestart }: {
   sheet: NonNullable<SheetState>; clear: boolean; onClose: () => void; setSheet: (s: SheetState) => void; answers: Answers; update: (patch: Partial<Answers>) => void;
-  edits: Edits; onGo: (step: Step) => void; onRestart: () => void;
+  edits: Edits; furthest: number; onGo: (step: Step) => void; onRestart: () => void;
 }) {
   if (sheet.kind === 'source') return <Sheet key={sheet.id} clear={clear} title={SOURCES[sheet.id].topic} onClose={onClose} testID="q-sheet-source"><SourceBody id={sheet.id} /></Sheet>;
   if (sheet.kind === 'words') return <Sheet clear={clear} title={sheet.title} onClose={onClose} testID="q-sheet-words">{sheet.text.map((x) => <Say key={x} role="body">{x}</Say>)}</Sheet>;
@@ -300,7 +358,7 @@ function SheetHost({ sheet, clear, onClose, setSheet, answers, update, edits, on
           <View key={source.id} style={s.sourceItem}>
             <Pressable accessibilityRole="button" accessibilityLabel={`${source.topic}. Open`} onPress={() => setSheet({ kind: 'source', id: source.id })} style={({ pressed }) => [s.sourceRow, pressed && s.pressed]}>
               <View style={s.fill}><Say role="heading">{source.topic}</Say><Say role="body" tone="soft">{source.choice}</Say></View>
-              <Icon name="chevron-right" size="inline" color={tones.dusk.base} />
+              <Glyph name="chevron-right" size="inline" color={tones.dusk.base} />
             </Pressable>
           </View>
         ))}
@@ -317,12 +375,12 @@ function SheetHost({ sheet, clear, onClose, setSheet, answers, update, edits, on
       </View>
       {QUESTIONS.map((step) => {
         const words = answerWords(step, answers);
-        const seen = words !== null;
+        const seen = STEPS.indexOf(step) <= furthest;
         return (
           <Pressable key={step} testID={`q-jump-${step}`} accessibilityRole="button" accessibilityState={{ disabled: !seen }} disabled={!seen} onPress={() => onGo(step)}
-            accessibilityLabel={`${STEP_TITLE[step]}: ${words ?? 'not answered yet'}`} style={({ pressed }) => [s.answerRow, pressed && s.pressed]}>
-            <View style={s.fill}><Say role="small" tone="soft">{STEP_TITLE[step]}</Say><Say role="answer" tone={seen ? 'ink' : 'soft'}>{words ?? 'Not answered yet'}</Say></View>
-            {seen ? <Say role="strong" tone="accent" style={s.underlined}>Change</Say> : null}
+            accessibilityLabel={`${STEP_TITLE[step]}: ${seen ? words ?? 'not answered yet' : 'comes later'}`} style={({ pressed }) => [s.answerRow, pressed && s.pressed]}>
+            <View style={s.fill}><Say role="small" tone="soft">{STEP_TITLE[step]}</Say><Say role="answer" tone={seen && words ? 'ink' : 'soft'}>{seen ? words ?? 'Not answered yet' : 'Comes later'}</Say></View>
+            {seen ? <Say role="strong" tone="accent" style={s.underlined}>{words ? 'Change' : 'Answer'}</Say> : null}
           </Pressable>
         );
       })}
@@ -334,16 +392,18 @@ function SheetHost({ sheet, clear, onClose, setSheet, answers, update, edits, on
 const DETAIL: Record<PlanDetail, { title: string; text: string; source?: SourceId }> = {
   days: { title: 'Your days', text: 'Rest days sit between sessions wherever your week allows.', source: 'who' },
   minutes: { title: 'Your session length', text: 'Chosen by you. Changing it changes how many movements fit.', source: 'hour' },
-  sets: { title: 'How many sets', text: 'Two sets are enough to learn a movement well. More are added when you ask for them, or when two feel easy. This is our judgment as coaches of a first plan, and not a finding from one study.' },
+  sets: { title: 'How many sets', text: '' },
   limit: { title: 'Stopping early', text: 'End each set while one or two good repetitions are still in you. It is easier to do well, and easier to come back from.', source: 'short' },
-  rest: { title: 'Your rests', text: 'Longer rests make the next set steadier. From 65, or if you would rather not give your age, we begin with two minutes. This is our judgment, and not a finding from one study.' },
+  rest: { title: 'Your rests', text: 'Longer rests make the next set steadier. From 65, or if you would rather not give your age, we begin with two minutes. This is our own judgment, and not a finding from one study.' },
 };
+const setsText = (sets: number) => `${sets > 2 ? 'You train most weeks, so each movement gets three sets, and the first is lighter than usual.' : 'Two sets are enough to learn a movement well. A third comes when two feel easy.'} This is our own judgment for a first plan, not a finding from one study.`;
 
 function DetailSheet({ detail, clear, onClose, answers, update, edits, onGo }: {
   detail: PlanDetail; clear: boolean; onClose: () => void; answers: Answers; update: (patch: Partial<Answers>) => void; edits: Edits; onGo: (step: Step) => void;
 }) {
   const [was] = useState(answers.minutes);
   const d = DETAIL[detail];
+  const plan = buildPlan(answers, edits);
   const source = d.source ? SOURCES[d.source] : null;
   return (
     <Sheet clear={clear} title={d.title} onClose={onClose} testID={`q-sheet-${detail}`}>
@@ -352,17 +412,16 @@ function DetailSheet({ detail, clear, onClose, answers, update, edits, onGo }: {
           <View style={s.minutes}>
             {MINUTE_CHOICES.map((m) => <Button key={m} kind={answers.minutes === m ? 'main' : 'soft'} label={`${m}`} onPress={() => update({ minutes: m })} testID={`q-detail-${m}`} style={s.fill} />)}
           </View>
-          {answers.minutes !== was && was ? <Undo text={`${COUNT_WORD[buildPlan(answers, edits).moves.length]} movements now.`} onUndo={() => update({ minutes: was })} /> : null}
-          {answers.minutes ? <Say role="body">{minutesReply(answers.minutes, answers.days.length).text}</Say> : null}
+          {answers.minutes !== was && was ? <Undo text={`${COUNT_WORD[plan.moves.length]} movements now.`} onUndo={() => update({ minutes: was })} /> : null}
+          {answers.minutes ? <Say role="body">{minutesReply(answers.minutes, answers.days.length, plan.moves.length).text}</Say> : null}
         </>
       ) : detail === 'days' ? (
         <>
           <Say role="heading">{`${daysPhrase(answers.days)}.`}</Say>
-          <Say role="body">{daysReply(answers.days).text}</Say>
           <Button kind="soft" label="Change my days" onPress={() => onGo('days')} testID="q-detail-days" />
         </>
       ) : null}
-      <Say role="body">{d.text}</Say>
+      <Say role="body">{detail === 'sets' ? setsText(plan.sets) : d.text}</Say>
       {source ? (
         <View style={s.detailSource}>
           <Say role="small" tone="soft">The study behind it</Say>
@@ -382,6 +441,8 @@ const s = StyleSheet.create({
   pressed: { opacity: g.dim },
   underlined: { textDecorationLine: 'underline' },
   header: { flexDirection: 'row', alignItems: 'center', gap: g.s8, width: g.full, maxWidth: g.maxWidth, alignSelf: 'center', minHeight: g.s56 },
+  headText: { fontSize: g.s24, lineHeight: g.s32 },
+  headerTall: { paddingBottom: g.s12, gap: g.s16 },
   back: { width: g.s64, height: g.target, justifyContent: 'center' },
   answers: { minWidth: g.s64, minHeight: g.target, alignItems: 'flex-end', justifyContent: 'center' },
   progress: { gap: g.s4, alignItems: 'center' },

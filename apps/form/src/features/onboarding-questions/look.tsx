@@ -8,8 +8,8 @@ import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewE
 import { CLEAR_SCALE, color, DEFAULT_FACE, faces, g, motion, type, type Face, type TypeRole } from './tokens';
 
 export type LookValue = Readonly<{
-  face: Face; clear: boolean; deep: boolean; still: boolean; scale: number; narrow: boolean; squeeze: number; gutter: number;
-  ink: string; soft: string; accent: string; fill: string; fillPressed: string; onFill: string; wash: string; line: string;
+  face: Face; clear: boolean; deep: boolean; still: boolean; scale: number; /** Reading size with the phone's own text setting. */ reading: number; /** How far marks and icons grow with it. */ grow: number; narrow: boolean; squeeze: number; gutter: number;
+  ink: string; soft: string; accent: string; fill: string; fillPressed: string; onFill: string; wash: string; /** Edges of controls. */ line: string; /** Tracks that only support a number beside them. */ faint: string;
 }>;
 const LookContext = createContext<LookValue | null>(null);
 
@@ -23,10 +23,12 @@ export function LookProvider({ clear, deep, children }: { clear: boolean; deep: 
   const reduce = useReduceMotion();
   const previewReduce = usePreviewReducedMotion();
   const previewScale = usePreviewTextScale() ?? 1;
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const face = useMemo(chosenFace, []);
+  const scale = Math.max(previewScale, clear ? CLEAR_SCALE : 1) * (previewScale > 1 && clear ? 1.05 : 1);
+  const reading = scale * (fontScale || 1);
   const value = useMemo<LookValue>(() => ({
-    face, clear, deep, still: reduce || previewReduce, scale: Math.max(previewScale, clear ? CLEAR_SCALE : 1) * (previewScale > 1 && clear ? 1.05 : 1),
+    face, clear, deep, still: reduce || previewReduce, scale, reading, grow: Math.min(g.markGrow, Math.max(1, reading)),
     narrow: width < g.narrowBelow, squeeze: height < g.shortBelow || width < g.narrowBelow ? g.shortScale : 1, gutter: width < g.narrowBelow ? g.gutterNarrow : g.gutter,
     ink: deep ? color.onDeep : clear ? color.inkClear : color.ink,
     soft: deep ? (clear ? color.onDeep : color.onDeepSoft) : clear ? color.softClear : color.soft,
@@ -35,8 +37,9 @@ export function LookProvider({ clear, deep, children }: { clear: boolean; deep: 
     fillPressed: deep ? color.onDeepSoft : color.greenPressed,
     onFill: deep ? color.ink : color.paper,
     wash: deep ? 'rgba(252,251,247,0.16)' : 'rgba(255,255,255,0.86)',
-    line: deep ? 'rgba(252,251,247,0.34)' : clear ? 'rgba(10,33,30,0.6)' : 'rgba(25,61,56,0.34)',
-  }), [face, clear, deep, reduce, previewReduce, previewScale, width, height]);
+    line: deep ? 'rgba(252,251,247,0.5)' : clear ? 'rgba(10,33,30,0.7)' : 'rgba(25,61,56,0.58)',
+    faint: deep ? 'rgba(252,251,247,0.3)' : 'rgba(25,61,56,0.24)',
+  }), [face, clear, deep, reduce, previewReduce, scale, reading, width, height]);
   return <LookContext.Provider value={value}>{children}</LookContext.Provider>;
 }
 export function useLook(): LookValue {
@@ -44,6 +47,9 @@ export function useLook(): LookValue {
   if (!value) throw new Error('useLook needs LookProvider');
   return value;
 }
+
+/** Without this, an underline runs on under the space where a line wraps on the web. */
+const wrap = (Platform.OS === 'web' ? { whiteSpace: 'normal' } : {}) as object;
 
 const DISPLAY: readonly TypeRole[] = ['hero', 'question', 'statement', 'passage', 'numeral', 'numeralSmall'];
 
@@ -67,7 +73,7 @@ export function Say({ role = 'body', tone = 'ink', style, children, header, line
   return (
     <Text testID={testID} numberOfLines={lines} accessibilityLabel={label} accessibilityRole={header ? 'header' : undefined}
       accessibilityLiveRegion={live ? 'polite' : undefined} maxFontSizeMultiplier={type[role].cap}
-      style={[textStyle(look, role), { color: ink }, center && { textAlign: 'center' }, style]}>{children}</Text>
+      style={[textStyle(look, role), wrap, { color: ink }, center && { textAlign: 'center' }, style]}>{children}</Text>
   );
 }
 
@@ -108,16 +114,16 @@ function Word({ word, start, clock, role, tone, last }: { word: string; start: n
 }
 
 /** Content arriving under the question, in reading order. It can be tapped from the first frame. */
-export function Arrive({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Arrive({ index = 0, soon, children, style }: { index?: number; /** For a reply: begins at once. */ soon?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { still } = useLook();
   const t = useSharedValue(still ? 1 : 0);
   useEffect(() => {
     if (still) { t.value = 1; return; }
-    const wait = motion.answerDelay + index * motion.answerStep;
+    const wait = (soon ? 0 : motion.answerDelay) + index * motion.answerStep;
     t.value = 0;
     const id = setTimeout(() => { t.value = withTiming(1, { duration: motion.word, easing: Easing.out(Easing.cubic) }); }, wait);
     return () => clearTimeout(id);
-  }, [index, still, t]);
+  }, [index, soon, still, t]);
   const animated = useAnimatedStyle(() => ({ opacity: t.value, transform: [{ translateY: (1 - t.value) * motion.rise }] }));
   return <Reanimated.View style={[style, animated]}>{children}</Reanimated.View>;
 }
