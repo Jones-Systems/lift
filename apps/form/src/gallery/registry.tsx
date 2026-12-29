@@ -8,6 +8,7 @@ import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { SettingsDataGallery } from '../features/sets/asd';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
@@ -39,6 +40,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'set-asd',
+    title: 'Settings, your data, and leaving',
+    description: 'Ten takes on changing a setting, seeing what Form keeps, taking a copy and deleting the account, from sample data.',
+    Component: SettingsDataGallery,
   },
   {
     id: 'shell-schedule',
