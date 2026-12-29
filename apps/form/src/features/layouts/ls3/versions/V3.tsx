@@ -39,8 +39,8 @@ export function V3({ f }: { f: Flow }) {
       <View style={{ paddingHorizontal: 22 }}>
         {last ? <Row gap={2} style={{ minHeight: 56, flexWrap: scale > 1.3 ? 'wrap' : 'nowrap' }}>
           {nudge('One rep less', 'minus', () => change({ reps: Math.max(1, (last?.reps ?? 1) - 1) }))}<T kind="strong" style={{ minWidth: 58, textAlign: 'center' }}>{last?.reps ?? snack.reps} reps</T>{nudge('One rep more', 'plus', () => change({ reps: Math.min(60, (last?.reps ?? 1) + 1) }))}
-          <View style={{ flex: 1 }} />
-          {snack.canLoad ? <>{nudge('5 pounds less', 'minus', () => change({ weight: Math.max(0, (last?.weight ?? 0) - 5) }))}<T kind="smallStrong" style={{ width: 54, textAlign: 'center' }}>{last?.weight ? weightText(last.weight) : '0 lb'}</T>{nudge('5 pounds more', 'plus', () => change({ weight: (last?.weight ?? 0) + 5 }))}</> : <T>Bodyweight</T>}
+          <View style={{ flexGrow: 1 }} />
+          {snack.canLoad ? <Row gap={2}>{nudge('5 pounds less', 'minus', () => change({ weight: Math.max(0, (last?.weight ?? 0) - 5) }))}<T kind="smallStrong" style={{ minWidth: 54, textAlign: 'center' }}>{last?.weight ? weightText(last.weight) : '0 lb'}</T>{nudge('5 pounds more', 'plus', () => change({ weight: (last?.weight ?? 0) + 5 }))}</Row> : <T>Bodyweight</T>}
         </Row> : <View style={{ minHeight: 56, justifyContent: 'center' }}><T>Tap a number once that set is done. You can change it after.</T></View>}
         <Row gap={4} style={{ minHeight: 44 }}>{note ? <T kind="small" live>{note}</T> : page.back ? <><T kind="small" color={C.soft} live>{page.says}</T><Btn label="Undo" look="plain" tall={44} onPress={() => { if (page.back) setPage(page.back); }} /></> : <T kind="small" color={C.soft}>{moments(s).length ? `Reminders at ${moments(s).map(clock).join(' and ')}` : 'No more reminders today'}</T>}
           <View style={{ flex: 1 }} />{page.back || note ? null : <Btn label={moments(s).length ? 'Quiet today' : 'Ask me'} look="plain" tall={44} onPress={() => f.act({ type: 'remind', patch: { paused: moments(s).length ? 'today' : 'no' } })} />}</Row>

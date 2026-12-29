@@ -24,7 +24,7 @@ export function V1({ f }: { f: Flow }) {
       </View>
       <View style={{ flexGrow: 1, minHeight: 230 }}>
         <Figure move={move} bg={C.mist} mat="#cddbdc" cue={cue} hold={done || later ? 'start' : 'far'} label={`3D person doing ${snack.name.toLowerCase()}`} />
-        {done || doing || later ? null : <>
+        {done || doing || later || ways ? null : <>
           <IconBtn icon="chevron-left" label="Snack before this one" onPress={() => turn(-1)} style={{ position: 'absolute', left: 8, top: '42%' }} />
           <IconBtn icon="chevron-right" label="Next snack" onPress={() => turn(1)} style={{ position: 'absolute', right: 8, top: '42%' }} />
         </>}
@@ -46,7 +46,7 @@ export function V1({ f }: { f: Flow }) {
           <Enter style={{ gap: 4 }}>
             <Tap role="switch" chosen={s.counts} label="Take these off tonight’s workout" onPress={() => act({ type: 'set', patch: { counts: !s.counts }, says: s.counts ? 'Tonight is full length again' : 'Tonight is shorter' })} style={{ paddingVertical: 8 }}>
               <T kind="strong">{s.counts ? `Tonight is now ${left.minutes} minutes` : 'Tonight stays at 33 minutes'}</T>
-              <T kind="small" color={C.soft}>{s.counts ? `${left.off} of 11 sets are done. Tap to keep the full workout.` : 'Tap to take these sets off tonight.'}</T>
+              <T kind="small" color={C.soft}>{s.counts ? `${left.off} of 11 sets done. Tap to keep the full workout.` : 'Tap to take these sets off tonight.'}</T>
             </Tap>
           </Enter>
         ) : <><Amount f={f} />{snack.canLoad ? <Weight f={f} /> : <View style={{ minHeight: 48, justifyContent: 'center' }}><T kind="small" color={C.soft} style={{ textAlign: 'center' }}>Bodyweight</T></View>}</>}</>}

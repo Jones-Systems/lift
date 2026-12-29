@@ -26,7 +26,7 @@ export function V2({ f }: { f: Flow }) {
               <View style={{ paddingTop: 16 }}>{time(b.from)}</View>
               <View style={{ flex: 1, backgroundColor: done ? C.sage : doing ? C.paper : C.green, paddingHorizontal: 16, paddingVertical: doing ? 0 : 16, gap: short && doing ? 6 : 10, borderTopLeftRadius: here === AHEAD[0] && !doing ? 26 : 0, borderTopRightRadius: here === AHEAD[0] && !doing ? 26 : 0, overflow: 'hidden' }}>
                 {doing ? <>
-                  <Row style={{ justifyContent: 'space-between' }}><T kind="title" size={30} header>{snack.name}</T><Btn label="Stop here" look="plain" tall={44} onPress={() => act({ type: 'stop' })} /></Row>
+                  <Row gap={0} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}><T kind="title" size={30} header>{snack.name}</T><Btn label="Stop here" look="plain" tall={44} style={{ paddingHorizontal: 0 }} onPress={() => act({ type: 'stop' })} /></Row>
                   <View style={{ height: short ? 128 : 260, marginHorizontal: -16 }}>
                     {movesBody(s.snack) ? <Figure move={s.snack} bg={C.paper} mat={C.mist} cue={cue} label={`3D person doing ${snack.name.toLowerCase()}`} /> : null}
                     <Btn label="Show me" look="plain" icon="play" tall={44} fg={C.ink} style={{ position: 'absolute', right: 8, bottom: 0 }} onPress={show} />

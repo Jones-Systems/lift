@@ -42,6 +42,12 @@ export const galleryPages: readonly GalleryPage[] = [
     }),
   },
   {
+    id: 'layouts-ls3',
+    title: 'Exercise snacks, standard',
+    description: 'Ten working versions of five-minute exercise snacks, opened with &v=1 to &v=10, from one invented workday.',
+    Component: LS3Page,
+  },
+  {
     id: 'shell-schedule',
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
@@ -58,12 +64,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding v3',
     description: 'Walk v3 onboarding from Welcome to Ready with a synthetic account, at any text size, with or without Reduce Motion.',
     Component: OnboardingV3Gallery,
-  },
-  {
-    id: 'layouts-ls3',
-    title: 'Exercise snacks, standard',
-    description: 'Ten working versions of five-minute exercise snacks, opened with &v=1 to &v=10, from one invented workday.',
-    Component: LS3Page,
   },
   {
     id: 'body-assessment',

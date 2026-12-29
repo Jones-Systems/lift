@@ -18,7 +18,7 @@ export function V10({ f }: { f: Flow }) {
   );
   /** The snack as one sentence: done in green, now in ink, still to come in grey. */
   const sentence = <Text allowFontScaling={false} accessibilityRole="header" style={{ fontFamily: F.display, fontSize: size, lineHeight: size * 1.08, letterSpacing: -0.6, color: C.ink }}>
-    {(doing ? list : picked).map((m, i, all) => { const e = doing ? s.done[i] : undefined, now = doing && i === s.done.length, tint = e ? C.green : !doing || now ? C.ink : PALE; return <Text key={i} style={{ color: tint }}>{e ? entryText(e) : now ? (s.mode === 'time' ? secs : s.reps) : SNACKS[m].reps}{'\u00a0'}{now && s.mode === 'time' ? 'seconds of ' : ''}{SNACKS[m].unit.replace('-', '\u2011')}{i < all.length - 1 ? ', ' : '.'}</Text>; })}
+    {(doing ? list : picked).map((m, i, all) => { const e = doing ? s.done[i] : undefined, now = doing && i === s.done.length, tint = e ? C.green : !doing || now ? C.ink : PALE; return <Text key={i} style={{ color: tint }}>{e ? `${entryText(e)}\u00a0` : now ? (s.mode === 'time' ? `${secs} seconds of ` : `${s.reps}\u00a0`) : s.mode === 'time' ? '' : `${SNACKS[m].reps}\u00a0`}{(s.mode === 'time' && !doing && i === 0 ? SNACKS[m].name : SNACKS[m].unit).replace('-', '\u2011')}{i < all.length - 1 ? ', ' : '.'}</Text>; })}
     {!doing && !picked.length ? <Text style={{ color: PALE }}>Nothing yet.</Text> : null}
   </Text>;
   const link = (label: string, go: () => void, icon?: 'play') => <Btn key={label} label={label} look="plain" icon={icon} tall={48} start style={{ paddingHorizontal: 0, marginRight: 22, minWidth: 48, alignSelf: 'flex-start' }} onPress={go} />;
@@ -33,7 +33,7 @@ export function V10({ f }: { f: Flow }) {
         <Undo f={f} />
         {([['reps', s.mode === 'time' ? `${secs} seconds` : `${s.reps} reps`, s.mode === 'time' ? 'seconds' : 'reps', s.mode === 'time' ? 10 : 1], ['weight', SNACKS[move].canLoad ? weightText(s.weight) : 'Bodyweight', 'weight', 5]] as const).map(([k, text, field, by]) => (
           <Row key={k} gap={0} style={{ minHeight: 56 }}><T kind="strong" size={24} style={{ flex: 1 }} live>{text}</T>{k === 'weight' && !SNACKS[move].canLoad ? null : <>
-            {([['minus', -1, 'Less'], ['plus', 1, 'More']] as const).map(([icon, d, word]) => <Tap key={icon} label={`${word}: ${field}`} onPress={() => act({ type: 'step', field, by: d * by })} style={{ width: 64, minHeight: 56, alignItems: 'center', justifyContent: 'center' }}><Icon name={icon} size={30} color={C.ink} /></Tap>)}</>}</Row>
+            {([['minus', -1, 'Less'], ['plus', 1, 'More']] as const).map(([icon, d, word]) => <Tap key={icon} label={`${word}: ${field}`} onPress={() => act({ type: 'step', field, by: d * by })} style={{ width: 64, minHeight: 56, alignItems: 'center', justifyContent: 'center', opacity: f.running && field === 'seconds' ? 0.3 : 1 }}><Icon name={icon} size={30} color={C.ink} /></Tap>)}</>}</Row>
         ))}
       </View>
       {bar(main.label, main.go)}
@@ -43,7 +43,7 @@ export function V10({ f }: { f: Flow }) {
     <Page pad={0} style={{ paddingBottom: 0 }}>
       <View style={{ paddingHorizontal: 24 }}>
         <T kind="head" size={24} line={30} live>Tonight, {minutes} minutes</T>
-        <T color={C.soft}>{done ? (s.counts ? `${t.off} sets are already done.` : 'Full length, as planned.') : 'Tap a number to do that set now.'}</T>
+        <T color={C.soft}>{done ? (s.counts ? `${t.off} of 11 sets done.` : 'Full length, as planned.') : 'Tap a number to do that set now.'}</T>
         <View style={{ marginTop: short ? 6 : 16 }}>
           {PLAN.map((p) => (
             <Row key={p.move} gap={0} style={{ flexWrap: scale > 1.3 ? 'wrap' : 'nowrap', minHeight: short ? 48 : 60 }}>
@@ -62,7 +62,7 @@ export function V10({ f }: { f: Flow }) {
           <Undo f={f} />
           {link(s.counts ? 'Keep tonight full length' : 'Take these off tonight', () => act({ type: 'set', patch: { counts: !s.counts }, says: s.counts ? 'Tonight is full length' : 'Tonight is shorter' }))}
         </Enter> : <Enter on={picked.length} from={-20} style={{ gap: 6 }}>
-          <T kind="head" color={C.green}>{picked.length ? `Now, about ${snackMinutes(picked.length)} minutes` : 'Now'}</T>
+          <T kind="head" color={C.green}>{picked.length ? `Now, ${s.mode === 'time' ? 'by time' : `about ${snackMinutes(picked.length)} minutes`}` : 'Now'}</T>
           {sentence}
           <Row gap={0} style={{ flexWrap: 'wrap' }}>{picked.length ? link('Clear', () => setPicked([])) : null}{link(s.mode === 'time' ? 'Count reps instead' : 'Go by time instead', () => act({ type: 'set', patch: { mode: s.mode === 'time' ? 'reps' : 'time' } }))}</Row>
           <Undo f={f} height={0} />

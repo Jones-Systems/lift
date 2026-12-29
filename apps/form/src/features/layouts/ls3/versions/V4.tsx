@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { Animated, View } from 'react-native';
 import { Figure } from '../Figure';
-import { Amount, Btn, C, Enter, Icon, logButton, Page, Row, Sets, T, Tap, Undo, useCue, useGlide, useSettings, useTop, Weight } from '../kit';
-import { covered, cueNow, didText, PLAN, SNACKS, snackMinutes, TONIGHT, tonight, type Flow } from '../model';
+import { Amount, Btn, C, Enter, Icon, logButton, ModeSwitch, Page, Row, Sets, T, Tap, Undo, useCue, useGlide, useSettings, useTop, Weight } from '../kit';
+import { covered, cueNow, didText, lengthText, PLAN, SNACKS, snackMinutes, TONIGHT, tonight, type Flow } from '../model';
 import type { MoveId } from '../moves';
 
 const PALE = 'rgba(252,251,247,0.16)';
@@ -20,7 +20,7 @@ export function V4({ f }: { f: Flow }) {
           <T kind="strong" live>{minutes} minutes</T>
         </Row>
         {doing ? null : <Enter on={s.view}>
-          <T kind="small" color={C.soft} style={{ marginBottom: short ? 6 : 14 }}>{done ? `${TONIGHT.name}, ${TONIGHT.at}. ${s.counts ? `${left.off} sets already done.` : 'Full length.'}` : `${TONIGHT.at}. Tap a set to do it now instead.`}</T>
+          <T kind="small" color={C.soft} style={{ marginBottom: short ? 6 : 14 }}>{done ? `${TONIGHT.at}. ${s.counts ? `${left.off} of 11 sets done.` : 'Full length.'}` : `${TONIGHT.at}. Tap a set to do it now instead.`}</T>
           <View style={{ gap: short ? 4 : 10 }}>
             {PLAN.map((p) => (
               <Row key={p.move} gap={8} style={{ minHeight: 48, flexWrap: scale > 1.3 ? 'wrap' : 'nowrap' }}>
@@ -60,11 +60,11 @@ export function V4({ f }: { f: Flow }) {
         </Enter> : <>
           <Row style={{ justifyContent: 'space-between', alignItems: 'baseline' }}><T kind="head" color={C.onDark}>Now</T><T color={C.onDark} live>{picked.length ? `About ${snackMinutes(picked.length)} minutes` : 'Nothing yet'}</T></Row>
           <Row gap={8} style={{ flexWrap: 'wrap', alignItems: 'stretch' }}>
-            {picked.map((m, i) => <Enter key={`${m}${i}`} from={-24}><Tap label={`Put ${SNACKS[m].name.toLowerCase()} back in tonight`} onPress={() => setPicked(picked.filter((_x, at) => at !== i))} style={{ minHeight: 56, borderRadius: 28, paddingHorizontal: 18, flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: C.paper }}><T kind="strong">{SNACKS[m].reps} {SNACKS[m].unit}</T><Icon name="x" size={18} color={C.soft} /></Tap></Enter>)}
+            {picked.map((m, i) => <Enter key={`${m}${i}`} from={-24}><Tap label={`Put ${SNACKS[m].name.toLowerCase()} back in tonight`} onPress={() => setPicked(picked.filter((_x, at) => at !== i))} style={{ minHeight: 56, borderRadius: 28, paddingHorizontal: 18, flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: C.paper }}><T kind="strong">{s.mode === 'time' ? `${lengthText(SNACKS[m].seconds)} ${SNACKS[m].unit}` : `${SNACKS[m].reps} ${SNACKS[m].unit}`}</T><Icon name="x" size={18} color={C.soft} /></Tap></Enter>)}
           </Row>
           <View style={{ flexGrow: 1, minHeight: short ? 60 : 130 }}>
             {picked.length && !short ? <View style={{ position: 'absolute', left: -22, right: -22, top: 0, bottom: 0 }}><Figure move={picked[picked.length - 1]} bg={C.green} mat="#0a5f4f" light="night" side={0.56} label={`3D person doing ${SNACKS[picked[picked.length - 1]].name.toLowerCase()}`} /></View> : null}
-            <View style={{ flexGrow: 1, justifyContent: 'flex-end', width: short ? '100%' : '50%', paddingBottom: 8 }}><T color={C.onDark}>{picked.length > 3 ? 'That’s plenty for one go.' : 'You’re free until 11:00.'}</T><Undo f={f} color={C.onDark} link={C.onDark} height={0} /></View>
+            <View style={{ flexGrow: 1, justifyContent: 'flex-end', width: short ? '100%' : '50%', paddingBottom: 8, gap: 8 }}><Row gap={0}><ModeSwitch f={f} bg={PALE} on="rgba(252,251,247,0.24)" color={C.onDark} /></Row><T color={C.onDark}>{picked.length > 3 ? 'That’s plenty for one go.' : 'You’re free until 11:00.'}</T><Undo f={f} color={C.onDark} link={C.onDark} height={0} /></View>
           </View>
           <Btn label={picked.length === 1 ? 'Start this set' : `Start these ${picked.length} sets`} disabled={!picked.length} look="paper" tall={58} onPress={() => { act({ type: 'queue', moves: picked }); act({ type: 'start' }); auto(); setAsk(true); }} />
         </>}
