@@ -55,7 +55,7 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
 
   if (step === 'check') {
     const part = PARTS[at], a = answers[part.id], last = at === PARTS.length - 1, words = wordsOf(part.id, a);
-    const next = () => { if (back) { setBack(false); act({ type: 'go', step: 'noticed' }); } else act(last ? { type: 'go', step: 'noticed' } : { type: 'go', step: 'check', at: at + 1 }); };
+    const next = () => { if (back) { setBack(false); act({ type: 'go', step: 'noticed', at: Math.max(0, PARTS.filter((x) => isOff(answers[x.id])).findIndex((x) => x.id === part.id)), keep: true }); } else act(last ? { type: 'go', step: 'noticed' } : { type: 'go', step: 'check', at: at + 1 }); };
     return (
       <Standing id={part.id} big={big} over={`${at + 1} of ${PARTS.length}. ${part.how}`} title={part.ask}
         person={{ label: a ? words.said : `A person standing, seen from the ${part.view}`, stance: part.view === 'side' ? { head: a ? stance.head : 0.55 } : { shoulder: stance.shoulder, hips: stance.hips, weight: stance.weight }, turn: part.view === 'side' ? 90 : 0, guides: GUIDES[part.id], crop: close && !a ? part.crop : 'full', pose: part.id === 'balance' && (a === 'left' || a === 'right') ? 'hip' : 'stand', flip: part.id === 'balance' && a === 'right' }}
@@ -76,7 +76,7 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
     if (close && off.length > 1) {
       const part = off[Math.min(at, off.length - 1)], from = part.view === 'side';
       return (
-        <Standing id={`n-${part.id}`} big over="What you noticed" title={wordsOf(part.id, answers[part.id]).said} note={<T k="body" color={skin.soft}>{EVEN_NOTE} {WHY_SHORT}</T>}
+        <Standing id={`n-${part.id}`} big over="What you noticed" title={wordsOf(part.id, answers[part.id]).said} note={<View><T k="body" color={skin.soft}>{EVEN_NOTE} {WHY_SHORT}</T><Undo where="*" /></View>}
           person={{ label: wordsOf(part.id, answers[part.id]).said, stance: from ? { head: stance.head } : { shoulder: stance.shoulder, hips: stance.hips, weight: stance.weight }, turn: from ? 90 : part.id === 'balance' ? 24 : 0, guides: GUIDES[part.id], crop: part.id === 'balance' ? 'hips' : part.crop, pose: part.id === 'balance' ? 'hip' : 'stand', flip: part.id === 'balance' && answers.balance === 'right' }}
           ground={<Ground label="What you noticed" places={off.map((x, i) => ({ id: x.id, label: x.name, on: x.id === part.id, onPress: () => act({ type: 'go', step: 'noticed', at: i }) }))} />}
           foot={<><Main label={`See ${count(chosen.length, 'small exercise').toLowerCase()}`} onPress={() => act({ type: 'go', step: 'practice' })} /><View style={g.foot}><Quiet label="Change this" onPress={() => change(part.id)} testID={`ly2-change-${part.id}`} /><SeeLink /></View></>} />
@@ -86,7 +86,7 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
       <View>
         {off.map((x) => <Press key={x.id} onPress={() => change(x.id)} label={`${wordsOf(x.id, answers[x.id]).said} Change`} style={g.line} testID={`ly2-change-${x.id}`}><T k="lead" size={big ? 25 : 23}>{wordsOf(x.id, answers[x.id]).said}</T></Press>)}
         {rest.map((x) => <Press key={x.id} onPress={() => change(x.id)} label={`${wordsOf(x.id, answers[x.id]).said} Change`} style={g.line} testID={`ly2-change-${x.id}`}><T k="body" color={skin.soft}>{wordsOf(x.id, answers[x.id]).said}</T></Press>)}
-        <T k="small" color={skin.soft} style={{ marginTop: 6 }}>Tap a sentence to change it.</T>
+        <T k="small" color={skin.soft} style={{ marginTop: 6 }}>Tap a sentence to change it.</T><Undo where="*" />
       </View>
       <View style={g.why}><T k="body">{EVEN_NOTE} {WHY}</T><SeeLink /></View>
     </Reading>;

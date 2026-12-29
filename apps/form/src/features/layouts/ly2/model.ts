@@ -117,7 +117,7 @@ export type State = Kept & Readonly<{ step: string; /** Which one of several is 
 export type Action =
   | { type: 'answer'; part: PartId; answer: Answer; /** Changing an earlier answer offers Undo. */ change?: boolean }
   | { type: 'drop' | 'add'; move: MoveId } | { type: 'swap'; from: MoveId; to: MoveId } | { type: 'place'; place: Place } | { type: 'weeks'; weeks: number } | { type: 'extra'; on: boolean }
-  | { type: 'go'; step: string; at?: number } | { type: 'done'; move: MoveId } | { type: 'undo' } | { type: 'see'; open: boolean } | { type: 'ask' } | { type: 'again' };
+  | { type: 'go'; step: string; at?: number; /** Back from changing one thing, so its Undo comes along. */ keep?: boolean } | { type: 'done'; move: MoveId } | { type: 'undo' } | { type: 'see'; open: boolean } | { type: 'ask' } | { type: 'again' };
 
 export const EMPTY: State = { answers: {}, moves: null, place: null, weeks: 4, extra: true, step: 'start', at: 0, done: [], undo: null, seen: false, asks: 0 };
 const kept = (s: State): Kept => ({ answers: s.answers, moves: s.moves, place: s.place, weeks: s.weeks, extra: s.extra });
@@ -152,7 +152,7 @@ export function briefOf(part: PartId, a: Answer | undefined): string {
   const name = partOf(part).name, side = a === 'left' ? 'left' : 'right', one = a === 'left' || a === 'right';
   if (!a || a === 'unsure') return `${name}, hard to tell`;
   if (part === 'head') return a === 'over' ? 'Head rests easily' : a === 'front' ? 'Head a little in front' : 'Head in front';
-  if (part === 'feet') return one ? `More weight on the ${side}` : 'Weight on both feet';
+  if (part === 'feet') return one ? `Weight on the ${side}` : 'Weight on both feet';
   if (part === 'balance') return one ? `Steadier on the ${side}` : 'Steady on both legs';
   return one ? `${side[0].toUpperCase()}${side.slice(1)} ${part === 'hips' ? 'hip' : 'shoulder'} higher` : `${name} about even`;
 }
@@ -178,7 +178,7 @@ export function reduce(s: State, a: Action): State {
     case 'place': return { ...s, place: a.place, undo: s.place && s.place !== a.place ? remember('Moved', 'place') : s.undo };
     case 'weeks': return { ...s, weeks: a.weeks };
     case 'extra': return { ...s, extra: a.on, undo: remember(a.on ? 'One more hold added' : 'Both sides alike', 'hip') };
-    case 'go': return { ...s, step: a.step, at: a.at ?? 0, undo: a.step === s.step ? s.undo : null };
+    case 'go': return { ...s, step: a.step, at: a.at ?? 0, undo: a.step === s.step || a.keep ? s.undo : null };
     case 'done': return s.done.includes(a.move) ? s : { ...s, done: [...s.done, a.move] };
     case 'undo': return s.undo ? { ...s, ...s.undo.back, undo: null } : s;
     case 'see': return { ...s, seen: a.open };

@@ -8,6 +8,6 @@ export const VERSIONS = [
   { title: '6. Step back from the phone', how: 'You leave the phone on a shelf: very large words lead you through by themselves, and you write down what you noticed when you return.' },
   { title: '7. Stand the person like you', how: 'One person, one handle under your thumb: you move the person until they stand as you do, then they show you the muscles and the exercises.' },
   { title: '8. Head to feet, on mint', how: 'Version 4 with one calm color over the whole screen, a taller person, large italics, and each exercise as a double exposure.' },
-  { title: '9. The open book, in words only', how: 'Version 2 on plain white with no filled shapes: light, large lettering and a stroke under what you chose.' },
-  { title: '10. One question, close up', how: 'Version 1 on a calm cream screen, the question very large and the camera close to the part it asks about until you answer.' },
+  { title: '9. The open book, on white', how: 'Version 2 on plain white with no filled shapes: light, large lettering, big numerals and a stroke under what you chose.' },
+  { title: '10. One question, close up', how: 'Version 1 with very large light words and the camera close to one part at a time: calm cream for each question, then one finding and one exercise per screen.' },
 ] as const;

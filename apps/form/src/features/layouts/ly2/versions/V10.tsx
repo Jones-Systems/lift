@@ -1,5 +1,5 @@
-// 10. One question, close up. The first arrangement for one calm moment: the app's cream fills the screen, the question is set very
-// large, and the camera comes close to the part it asks about, then steps back once you have answered.
+// 10. One question, close up. The first arrangement with very large light words and the camera close to one part at a time. The app's
+// cream fills the screen for the questions; then each finding and each exercise has a screen and a close picture of its own.
 import { paper } from '../skin';
 import { Dress, useRoom, Wash } from '../ui';
 import { StyleSheet } from 'react-native';

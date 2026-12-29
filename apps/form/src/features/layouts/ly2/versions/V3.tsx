@@ -1,7 +1,7 @@
 // 3. A page you finish writing. There is no form: one page of prose about how you stand, and every underlined phrase opens.
 // The check, the exercises, the days and the date are all phrases on the same page. The person appears only while a phrase is open.
 // Something extra: take the page with you, to send or print for a physical therapist or trainer.
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { answered, BEFORE_DATE, doseOf, LATER, laterOf, minutesOf, MOVES, moveOf, movesOf, nextPart, partOf, PARTS, PLACES, placeOf, stanceOf, TODAY, wordsOf, type MoveId, type PartId } from '../model';
 import { Person } from '../person/Person';
@@ -17,15 +17,19 @@ const LOW: Record<MoveId, string> = { head: 'head back', blades: 'the wall slide
 
 export function V3() {
   const { state, act, skin, calm, small, top, bottom, scale, tall } = useRoom(), { answers, step } = state, page = useRef<ScrollView | null>(null);
-  const [open, setOpen] = useState<Open>(step === 'check' ? PARTS[Math.max(0, nextPart(state))].id : null), [kept, setKept] = useState(step === 'saved' || step === 'later'), [sent, setSent] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open>(step === 'check' ? PARTS[Math.max(0, nextPart(state))].id : step === 'practice' ? `move:${movesOf(state)[0]}` : step === 'plan' ? 'place' : null), [kept, setKept] = useState(step === 'saved' || step === 'later'), [sent, setSent] = useState<string | null>(null);
   const all = answered(state) === PARTS.length, chosen = movesOf(state), size = small ? 21 : 23;
   const show = (o: Open) => { setSent(null); setOpen(o); };
+  /** The end of the page is where the last thing was written, so it stays in view. */
+  const toEnd = (after: number) => { setTimeout(() => page.current?.scrollToEnd({ animated: !calm }), after); };
+  const late = step !== 'start' && step !== 'check' && step !== 'noticed';
+  useEffect(() => { if (!late) return undefined; const id = setTimeout(() => page.current?.scrollToEnd({ animated: false }), 60); return () => clearTimeout(id); }, [late]);
   const answer = (part: PartId, a: Parameters<typeof wordsOf>[1]) => {
     const first = !answers[part]; act({ type: 'answer', part, answer: a!, change: !first });
     if (!first) { setOpen(null); return; }
     const next = PARTS.find((x) => x.id !== part && !answers[x.id]);
     setOpen(next ? next.id : null);
-    if (!next) setTimeout(() => page.current?.scrollToEnd({ animated: !calm }), 450);
+    if (!next) toEnd(450);
   };
   const phrase = (id: Exclude<Open, null>, words: string, blank?: boolean) => (
     <T key={id} k="lead" size={size} color={open === id ? skin.onDeep : blank ? skin.soft : skin.link} onPress={() => show(id)} accessibilityRole="link" testID={`ly2-phrase-${id.replace(':', '-')}`} suppressHighlighting
@@ -68,7 +72,7 @@ export function V3() {
         : ['my physical therapist', 'my trainer', 'the printer'].map((x) => <Choice key={x} label={x[0].toUpperCase() + x.slice(1)} on={false} onPress={() => setSent(x)} />)}
       {sent ? <View style={w.two}><Quiet label="Someone else" onPress={() => setSent(null)} testID="ly2-back" /><Main label="Done" onPress={() => show(null)} style={w.grow} /></View> : close}
     </>;
-    if (open === 'place') return <><T k="head">When will you practice?</T>{PLACES.map((x) => <Choice key={x.id} label={x.name} more={x.when} on={state.place === x.id} onPress={() => { act({ type: 'place', place: x.id }); show(null); }} id={x.id} />)}{close}</>;
+    if (open === 'place') return <><T k="head">When will you practice?</T>{PLACES.map((x) => <Choice key={x.id} label={x.name} more={x.when} on={state.place === x.id} onPress={() => { act({ type: 'place', place: x.id }); show(null); toEnd(80); }} id={x.id} />)}{close}</>;
     if (open === 'weeks') return <><T k="head">When will you look again?</T>{LATER.map((x) => <Choice key={x.weeks} label={x.date} more={x.name} on={state.weeks === x.weeks} onPress={() => { act({ type: 'weeks', weeks: x.weeks }); show(null); }} id={String(x.weeks)} />)}{close}</>;
     if (open?.startsWith('move:')) {
       const id = open.slice(5) as MoveId, m = moveOf(id), spare = MOVES.filter((x) => !chosen.includes(x.id));

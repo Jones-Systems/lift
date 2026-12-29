@@ -18,7 +18,8 @@ export function V5() {
   useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
   /** The one touched comes forward for a moment before the next pair. */
   const then = (id: string, next: () => void) => { if (picked) return; if (calm) { next(); return; } setPicked(id); wait.current = setTimeout(() => { setPicked(null); next(); }, 720); };
-  const onward = (from: number) => act(from + 1 < LAST ? { type: 'go', step: 'check', at: from + 1 } : { type: 'go', step: 'noticed' });
+  /** On to the next pair, or straight back to the summary when only one answer was being changed. */
+  const onward = (from: number) => act(PARTS.every((x, i) => i === from || answers[x.id]) ? { type: 'go', step: 'noticed', keep: true } : { type: 'go', step: 'check', at: from + 1 });
 
   if (step === 'start') {
     return (
@@ -27,7 +28,7 @@ export function V5() {
     );
   }
   if (step === 'check') {
-    const part = PARTS[at], choose = (a: Answer) => { act({ type: 'answer', part: part.id, answer: a, change: false }); then(a, () => onward(at)); };
+    const part = PARTS[at], choose = (a: Answer) => { act({ type: 'answer', part: part.id, answer: a, change: !!answers[part.id] }); then(a, () => onward(at)); };
     return <Two id={part.id} pair={pairOf(part.id)} picked={picked} chosen={answers[part.id]} onPick={(id) => choose(id as Answer)}
       foot={<><Press onPress={() => choose(part.id === 'head' ? 'front' : 'even')} label={pairOf(part.id).middle} testID="ly2-middle" style={[d.middle, { backgroundColor: skin.page2 }]}><T k="label" center>{pairOf(part.id).middle}</T></Press>
         <View style={d.foot}><Quiet label="Back" testID="ly2-back" onPress={() => act(at ? { type: 'go', step: 'check', at: at - 1 } : { type: 'go', step: 'start' })} /><T k="small" color={skin.soft}>{at + 1} of {LAST}</T><Quiet label="I can’t tell" testID="ly2-unsure" onPress={() => { act({ type: 'answer', part: part.id, answer: 'unsure' }); onward(at); }} /></View></>} />;
@@ -43,6 +44,7 @@ export function V5() {
               {PARTS.filter((x) => (x.view === 'side' || x.id === 'balance') === (view === 'side')).map((x) => <Press key={x.id} label={`${wordsOf(x.id, answers[x.id]).said} Change`} onPress={() => act({ type: 'go', step: 'check', at: PARTS.indexOf(x) })} style={d.said} testID={`ly2-change-${x.id}`}><T k="lead" size={18} most={1.7} center>{briefOf(x.id, answers[x.id])}</T></Press>)}
             </View>
           ))}</View>
+          <Undo where="*" style={{ paddingHorizontal: 26 }} />
           <View style={{ paddingHorizontal: 26, gap: 4 }}><T k="body">{EVEN_NOTE} {WHY_SHORT}</T><SeeLink /></View>
         </Arrive></ScrollView>
         <View style={[d.base, { paddingBottom: bottom + 18 }]}><Main label="Now, which exercises?" onPress={() => act({ type: 'go', step: 'practice' })} /></View>
@@ -53,7 +55,7 @@ export function V5() {
     const i = Math.min(at, 1), [a, b] = DUOS[i].map(moveOf), now = state.moves ?? [], done = (some = true) => act(!i ? { type: 'go', step: 'practice', at: 1 } : some ? { type: 'go', step: 'plan' } : { type: 'go', step: 'saved' });
     /** Neither is an answer too, and it is kept as one. */
     const neither = () => { for (const m of MOVES) if (!state.moves || DUOS[i].includes(m.id)) act({ type: 'drop', move: m.id }); done(now.some((m) => !DUOS[i].includes(m))); };
-    const half = (m: typeof a): Half => ({ id: m.id, name: m.name, more: `${m.muscles}. ${m.short}`, person: { label: m.how, pose: m.pose, turn: m.turn > 90 ? 148 : m.turn, crop: m.crop === 'upper' ? 'upper' : 'full', marks: m.marks, reps: 2, ask: state.asks, flip: m.id === 'hip' && answers.balance === 'left' } });
+    const half = (m: typeof a): Half => ({ id: m.id, name: m.name, more: `${m.muscles}\n${m.short[0].toUpperCase()}${m.short.slice(1)}`, person: { label: m.how, pose: m.pose, turn: m.turn > 90 ? 148 : m.turn, crop: m.crop === 'upper' ? 'upper' : 'full', marks: m.marks, reps: 2, ask: state.asks, flip: m.id === 'hip' && answers.balance === 'left' } });
     return <Two id={`duo${i}`} pair={{ title: i ? 'For steadier standing' : 'For your neck and shoulders', note: 'Both do a similar job. Touch the one you would rather do.', left: half(a), right: half(b) }} picked={picked} chosen={now.find((m) => DUOS[i].includes(m))}
       onPick={(id) => then(id, () => { const other = DUOS[i].find((m) => m !== id)!, base = state.moves ?? []; if (base.includes(other)) act({ type: 'swap', from: other, to: id as MoveId }); else if (!state.moves) { for (const m of ['head', 'blades', 'hip', 'heels'] as const) if (m !== id) act({ type: 'drop', move: m }); act({ type: 'add', move: id as MoveId }); } else act({ type: 'add', move: id as MoveId }); done(); })}
       foot={<View style={d.foot}><Quiet label="Back" testID="ly2-back" onPress={() => act(i ? { type: 'go', step: 'practice', at: 0 } : { type: 'go', step: 'noticed' })} /><Quiet label="Show both again" testID="ly2-again" onPress={() => act({ type: 'ask' })} /><Quiet label="Neither" testID="ly2-neither" onPress={neither} /></View>} />;
@@ -62,8 +64,8 @@ export function V5() {
   if (step === 'plan') {
     const put = (id: Place) => then(id, () => { act({ type: 'place', place: id }); act({ type: 'go', step: 'saved' }); });
     return <Two id="plan" pair={{ title: 'And where in your week?', note: `${list(mine.map((m, i) => (i ? moveOf(m).name.toLowerCase() : moveOf(m).name)))}, a few minutes ${mine.length > 1 ? 'together' : 'at a time'}.`,
-      left: { id: 'warmup', name: 'With my workouts', more: 'Tuesdays and Fridays, as the warm-up', person: { label: 'The exercises before a workout', pose: moveOf(mine[0]).pose, turn: moveOf(mine[0]).turn, marks: moveOf(mine[0]).marks } },
-      right: { id: 'snack', name: 'On their own', more: 'Weekdays at 3:00, as a snack', person: { label: 'The exercises as a short snack', pose: moveOf(mine[mine.length - 1]).pose, turn: moveOf(mine[mine.length - 1]).turn, marks: moveOf(mine[mine.length - 1]).marks } } }}
+      left: { id: 'warmup', name: 'With my workouts', more: 'Tuesdays and Fridays', person: { label: 'The exercises before a workout', pose: moveOf(mine[0]).pose, turn: moveOf(mine[0]).turn, marks: moveOf(mine[0]).marks } },
+      right: { id: 'snack', name: 'On their own', more: 'Weekdays at 3:00', person: { label: 'The exercises as a short snack', pose: moveOf(mine[mine.length - 1]).pose, turn: moveOf(mine[mine.length - 1]).turn, marks: moveOf(mine[mine.length - 1]).marks } } }}
       picked={picked} chosen={state.place ?? undefined} onPick={(id) => put(id as Place)}
       foot={<><Press onPress={() => put('kettle')} label="While the kettle is on" testID="ly2-middle" style={[d.middle, { backgroundColor: skin.page2 }]}><T k="label" center>Or while the kettle is on</T></Press><View style={d.foot}><Quiet label="Back" testID="ly2-back" onPress={() => act({ type: 'go', step: 'practice', at: 1 })} /></View></>} />;
   }
@@ -106,7 +108,7 @@ function Two({ id, pair, foot, onPick, picked, chosen }: { id: string; pair: Pai
     const on = chosen === h.id || picked === h.id;
     return (
       <Animated.View style={{ flexBasis: 0, flexGrow: lean.interpolate({ inputRange: [-1, 0, 1], outputRange: right ? [0.62, 1, 1.4] : [1.4, 1, 0.62] }), backgroundColor: right ? skin.page2 : skin.page, overflow: 'hidden' }}>
-        <Press disabled={!onPick} role={onPick ? 'radio' : 'button'} on={on} label={h.name ? `${h.name}. ${h.more ?? ''}` : h.person.label} testID={`ly2-pick-${right ? 'right' : 'left'}`} onPress={() => onPick?.(h.id)} style={d.half}>
+        <Press disabled={!onPick} role={onPick ? 'radio' : 'button'} on={on} label={h.name ? `${h.name}. ${(h.more ?? '').replace('\n', ', ')}` : h.person.label} testID={`ly2-pick-${right ? 'right' : 'left'}`} onPress={() => onPick?.(h.id)} style={d.half}>
           <Person {...h.person} look={skin.look} calm={calm} style={d.fill} bottom={4} top={6} />
           {h.name ? <View style={[d.name, on && { backgroundColor: skin.deep }]}><T k="lead" center most={1.35} color={on ? skin.onDeep : skin.ink}>{h.name}</T>{h.more ? <T k="small" center most={1.35} color={on ? skin.onDeep : skin.soft}>{h.more}</T> : null}</View> : null}
         </Press>

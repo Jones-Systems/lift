@@ -13,8 +13,8 @@
     "6: you lean the phone on a shelf and very large words lead you through, read aloud if you like.",
     "7: one handle under your thumb moves the person until they stand like you, then takes them slowly through each exercise.",
     "8: version 4 on one calm mint color, with large italics and each exercise as a double exposure.",
-    "9: version 2 on plain white with no filled shapes, only words, large numerals and a stroke under what you chose.",
-    "10: version 1 on calm cream, with a very large question and the camera close to the part it asks about."
+    "9: version 2 on plain white with no filled shapes: light lettering, large numerals and a stroke under what you chose.",
+    "10: version 1 with very large light words and the camera close to one part at a time, for the questions, the findings and the exercises."
   ],
   "build": { "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist", "output": "apps/form/dist" },
   "screens": [
@@ -26,7 +26,7 @@
     { "title": "6. Step back from the phone", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=6" },
     { "title": "7. Stand the person like you", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=7" },
     { "title": "8. Head to feet, on mint", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=8" },
-    { "title": "9. The open book, in words only", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=9" },
+    { "title": "9. The open book, on white", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=9" },
     { "title": "10. One question, close up", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=10" }
   ]
 }

@@ -18,7 +18,7 @@ const CROPS: Record<Crop, readonly [middle: number, tall: number]> = {
 /** Where a close-up fades into the page instead of being cut off: at its top, at its foot. */
 const FADES: Record<Crop, readonly [top: number, foot: number]> = { full: [0, 0], tall: [0, 0], upper: [0, 16], head: [0, 16], hips: [16, 16], feet: [20, 0] };
 /** The least width in metres each picture needs, so an arm is never cut off at its side. */
-const wideOf = (w: Wish): number => (w.pose === 'blades' ? (w.crop === 'upper' ? 0.86 : 1.02) : w.crop === 'head' || (w.crop === 'upper' && (w.turn ?? 0) >= 60) ? 0.44 : 0.74);
+const wideOf = (w: Wish): number => (w.pose === 'blades' ? (w.crop === 'upper' ? 0.86 : 1.02) : w.crop === 'head' ? 0.44 : w.crop === 'upper' && (w.turn ?? 0) >= 60 ? 0.54 : 0.74);
 const FOV = 0.27, RAD = Math.PI / 180, SHOW: Show = { id: 'plain', name: 'Plain', solid: 1, flat: true }, SHAPE = { definition: 0.62, mass: 0 };
 /** The moment of each movement that shows it best when nothing plays. */
 const STILL: Record<PoseId, number> = { stand: 0, head: 0.45, blades: 0.42, hip: 0.5, heels: 0.42 };
