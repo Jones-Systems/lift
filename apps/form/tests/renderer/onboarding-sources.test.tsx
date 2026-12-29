@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { OnboardingSources } from '../../src/features/onboarding-sources/OnboardingSources';
+import { SOURCES, sourceOf } from '../../src/features/onboarding-sources/evidence';
+import { AGES, GOALS, holdFirst, INITIAL, planMoves, planRules, ready, SAMPLE, STARTS, upcoming, weekNote, type Answers } from '../../src/features/onboarding-sources/model';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
+
+const reactNative = require('react-native') as typeof import('react-native');
+beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+const answers = (patch: Partial<Answers>): Answers => ({ ...SAMPLE, ...patch });
+const open = (state?: string) => render(<MotionProvider reduceMotion><OnboardingSources initialState={state} /></MotionProvider>);
+
+describe('the published work', () => {
+  test('every source can be opened, names its limit, and says what it changes in a plan', () => {
+    expect(new Set(SOURCES.map((s) => s.id)).size).toBe(SOURCES.length);
+    for (const source of SOURCES) {
+      expect(source.cites.length).toBeGreaterThan(0);
+      for (const cite of source.cites) expect(cite.url).toMatch(/^https:\/\//);
+      for (const text of [source.finding, source.who, source.limit, source.choice]) expect(text.length).toBeGreaterThan(5);
+    }
+  });
+
+  test('the words stay inside what the studies can carry', () => {
+    const words = JSON.stringify([SOURCES, GOALS, STARTS, AGES, planRules(SAMPLE), planMoves(answers({ minutes: 45 }))]);
+    expect(words).not.toMatch(/!|adds years|21 days|66 days|risk-free|clinically proven|guarantee|no need to see a doctor|strong evidence/i);
+    for (const id of ['momma', 'arem', 'dunlop'] as const) { expect(sourceOf(id).finding).toMatch(/linked to/); expect(sourceOf(id).limit).toMatch(/link/); }
+  });
+});
+
+describe('the plan', () => {
+  test('uses only what someone has, and changes for the areas they named', () => {
+    const names = (patch: Partial<Answers>) => planMoves(answers(patch)).map((m) => m.name);
+    expect(names({ gear: [], care: [], place: 'home' })).toEqual(['Sit to stand', 'Hip bridge', 'Counter push-up', 'Backpack row', 'Calf raise']);
+    expect(names({ gear: ['dumbbells'], care: [] })[0]).toBe('Goblet squat');
+    expect(names({ gear: ['dumbbells'], care: ['knees'] })[0]).toBe('Sit to stand');
+    expect(planMoves(answers({ care: ['knees'] }))[0].care).toMatch(/careful with your knees/);
+    expect(names({ goal: 'steady', minutes: 20 })[0]).toBe('Calf raise');
+    expect(planMoves(answers({ goal: 'muscle' }))[0].sets).toHaveLength(3);
+    expect(names({ minutes: 20 })).toHaveLength(4);
+    expect(names({ minutes: 45 })).toHaveLength(7);
+  });
+
+  test('names a source for each choice, or says it is a judgment', () => {
+    const rules = planRules(SAMPLE);
+    expect(rules.filter((r) => r.source === null).map((r) => r.id)).toEqual(['reps']);
+    expect(rules.find((r) => r.id === 'reps')?.why).toMatch(/own starting judgment/);
+    expect(weekNote(answers({ days: [0] })).source).toBe('arem');
+    expect(weekNote(answers({ days: [0, 3] })).source).toBe('who');
+  });
+
+  test('holds the first workout back when an answer calls for advice', () => {
+    expect(holdFirst(SAMPLE)).toBe(false);
+    expect(holdFirst(answers({ symptoms: true }))).toBe(true);
+    expect(holdFirst(answers({ condition: true }))).toBe(true);
+    expect(holdFirst(answers({ care: ['back'], changing: 'unsure' }))).toBe(true);
+    expect(ready('safety', INITIAL)).toBe('Answer both, or skip.');
+  });
+
+  test('lists sessions on the chosen days, never today', () => {
+    const monday = new Date(2026, 0, 5), next = upcoming(answers({ days: [0, 3] }), monday);
+    expect(next.map((n) => n.label)).toEqual(['Thursday, January 8', 'Monday, January 12', 'Thursday, January 15']);
+  });
+});
+
+describe('the flow', () => {
+  test('opens at the welcome, asks before it moves on, and keeps answers going back', async () => {
+    await open();
+    expect(screen.getByTestId('sources-step-welcome')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-continue'));
+    await fireEvent.press(screen.getByTestId('sources-continue'));
+    expect(screen.getByTestId('sources-continue').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByTestId('sources-goal-steady'));
+    await fireEvent.press(screen.getByTestId('sources-continue'));
+    expect(screen.getByTestId('sources-step-start')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-back'));
+    expect(screen.getByTestId('sources-goal-steady').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('an answer opens the study behind it, and the page comes back', async () => {
+    await open('goal');
+    await fireEvent.press(screen.getByTestId('sources-goal-everyday'));
+    await fireEvent.press(screen.getByTestId('sources-open-peterson', { includeHiddenElements: true }));
+    expect(screen.getByTestId('sources-study-peterson')).toBeTruthy();
+    expect(screen.getAllByText(sourceOf('peterson').finding).length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId('sources-back-to-page'));
+    expect(screen.getByTestId('sources-step-goal')).toBeTruthy();
+  });
+
+  test('skipping the safety questions clears them, and neither answer looks chosen', async () => {
+    await open('safety');
+    await fireEvent.press(screen.getByTestId('sources-skip'));
+    expect(screen.getByTestId('sources-step-missed')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-back'));
+    for (const id of ['symptoms-no', 'symptoms-yes', 'condition-no', 'condition-yes']) expect(screen.getByTestId(`sources-${id}`).props.accessibilityState).toMatchObject({ checked: false });
+  });
+
+  test('the first workout waits for consent and a confirmation that lists it', async () => {
+    await open('begin');
+    expect(screen.getByTestId('sources-first-workout').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByTestId('sources-agree'));
+    await fireEvent.press(screen.getByTestId('sources-first-workout'));
+    expect(screen.getByTestId('sources-confirm')).toBeTruthy();
+    expect(screen.queryByTestId('sources-workout')).toBeNull();
+    await fireEvent.press(screen.getByTestId('sources-confirm-close'));
+    expect(screen.queryByTestId('sources-confirm')).toBeNull();
+  });
+
+  test('a change in the plan shows where it happened, with Undo beside it', async () => {
+    await open('plan');
+    await fireEvent.press(screen.getByTestId('sources-move-legs'));
+    await fireEvent.press(screen.getByTestId('sources-swap-legs-Supported squat', { includeHiddenElements: true }));
+    expect(screen.getByText('Supported squat')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-undo-legs'));
+    expect(screen.getByText('Sit to stand')).toBeTruthy();
+  });
+});

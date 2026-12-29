@@ -15,11 +15,11 @@ import { Text } from 'react-native';
 export type StepProps = { a: Answers; set: (patch: Partial<Answers>) => void; edits: Edits; setEdits: (edits: Edits) => void };
 
 export function Reading({ a, set }: StepProps) {
-  const { palette: c } = useLook();
-  const sample = (easy: boolean) => (
+  const { palette: c, large } = useLook();
+  const sample = (easy: boolean, k = (easy ? 1.25 : 1) * (large ? 1.5 : 1)) => (
     <View style={s.sample}>
-      <Text style={{ fontFamily: FONT_SET.display, fontSize: TYPE.heading.size * (easy ? 1.25 : 1), lineHeight: TYPE.heading.line * (easy ? 1.25 : 1), color: c.ink }}>Two days a week</Text>
-      <Text style={{ fontFamily: FONT_SET.text, fontSize: TYPE.meta.size * (easy ? 1.25 : 1), lineHeight: TYPE.meta.line * (easy ? 1.25 : 1), color: easy ? c.ink : c.soft }}>Legs, hips, chest and back, about thirty minutes each time.</Text>
+      <Text style={{ fontFamily: FONT_SET.display, fontSize: TYPE.heading.size * k, lineHeight: TYPE.heading.line * k, color: c.ink }}>Two days a week</Text>
+      <Text style={{ fontFamily: FONT_SET.text, fontSize: TYPE.meta.size * k, lineHeight: TYPE.meta.line * k, color: easy ? c.ink : c.soft }}>Legs, hips, chest and back, about thirty minutes each time.</Text>
     </View>
   );
   return (
@@ -43,7 +43,7 @@ export function Reading({ a, set }: StepProps) {
 export function GoalStep({ a, set }: StepProps) {
   return (
     <>
-      <Heading title="What would you like strength for?" why="It decides what we explain first and how we describe each movement. You can change it later." />
+      <Heading title="What would you like strength for?" why="It decides which movement comes first and how many sets you do. You can change it later." />
       <View style={s.list} accessibilityRole="radiogroup">{GOALS.map((g) => <Answer key={g.id} {...g} on={a.goal === g.id} onPress={() => set({ goal: g.id })} testID={`sources-goal-${g.id}`} />)}</View>
     </>
   );
@@ -188,10 +188,10 @@ export function AgeStep({ a, set }: StepProps) {
 
 /** What the answers have built so far. Whatever changed last is underlined as it arrives. */
 export function PlanLine({ a, onPress }: { a: Answers; onPress: () => void }) {
-  const { palette: c } = useLook(), text = [`${a.days.length ? spokenDays(a.days) : 'No days yet'}`, `${a.minutes} min`, `${planMoves(a).length} movements`].join('  ·  '), t = useGrow(`${text}${a.place}${a.gear.join()}${a.care.join()}`, 700);
+  const { palette: c } = useLook(), text = [`${a.days.length ? spokenDays(a.days) : 'No days yet'}`, `${a.minutes} min`, `${planMoves(a).length} movements`].join(' · '), t = useGrow(`${text}${a.place}${a.gear.join()}${a.care.join()}`, 700);
   return (
     <Pressable testID="sources-so-far" accessibilityRole="button" accessibilityLabel={`Your plan so far: ${text}. Review your answers`} onPress={onPress} style={s.soFar}>
-      <View><Txt role="metaStrong">{text}</Txt><View style={[s.soFarLine, { backgroundColor: c.mark, width: `${t * 100}%` }]} /></View>
+      <View style={s.soFarText}><Txt role="metaStrong" center>{text}</Txt><View style={[s.soFarLine, { backgroundColor: c.mark, width: `${t * 100}%` }]} /></View>
       <Icon name="chevron-up" size="status" color={c.ink} />
     </Pressable>
   );
@@ -206,5 +206,5 @@ const s = StyleSheet.create({
   session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: S.s8, paddingVertical: S.s4 }, sessionName: { flexGrow: 1 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, borderRadius: S.s14 },
   change: { flexDirection: 'row', gap: S.s12, paddingVertical: S.s6 }, notice: { borderRadius: R.block, padding: S.s16, flexDirection: 'row', gap: S.s12 }, ask: { gap: S.s12 },
   disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signs: { gap: S.s10, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },
-  soFar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 }, soFarLine: { height: SIZE.stroke, borderRadius: R.full, marginTop: S.s2 },
+  soFar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 }, soFarText: { flexShrink: 1 }, soFarLine: { height: SIZE.stroke, borderRadius: R.full, marginTop: S.s2 },
 });

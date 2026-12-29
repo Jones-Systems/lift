@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../shared/icons';
-import { countOf, doseText, holdFirst, loadText, planMoves, planRules, spokenDays, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
+import { countOf, doseText, goalLine, holdFirst, loadText, planMoves, planRules, spokenDays, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
 import { Notice, StopSigns, type StepProps } from './questions';
 import { R, S, SIZE } from './tokens';
 import { Button, Chip, Heading, Open, Settle, SourceLink, Tabs, Txt, UndoLine, useLook } from './ui';
@@ -17,7 +17,8 @@ export function PlanStep({ a, edits, setEdits, view: first = 'moves' }: PlanProp
   const undo = () => { if (change) setEdits(change.before); setChange(null); };
   return (
     <>
-      <Heading title="Your plan, with its reasons" lead={`${spokenDays(a.days)} · ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`} />
+      <Heading title="Your plan, with its reasons" lead={goalLine(a)} />
+      <Txt role="metaStrong">{`${spokenDays(a.days)} · ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt>
       <Tabs label="Part of the plan" testID="sources-plan" value={view} options={[{ id: 'moves', title: 'Movements' }, { id: 'rules', title: 'Reasons' }, { id: 'ahead', title: 'Next up' }]} onChange={setView} />
       {view === 'moves' ? <View>{moves.map((m) => <MoveRow key={m.part} move={m} open={open === m.part} onToggle={() => setOpen((x) => (x === m.part ? null : m.part))} change={change?.part === m.part ? change : null} onUndo={undo} onEdit={(text, patch) => edit(m.part, text, patch)} />)}</View> : null}
       {view === 'rules' ? <View style={s.rules}>{planRules(a).map((rule, i) => (

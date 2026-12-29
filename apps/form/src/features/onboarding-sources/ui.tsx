@@ -159,7 +159,7 @@ export function useHelp(text: string): { button: ReactNode; answer: ReactNode } 
   return {
     button: (
       <Pressable testID="sources-why" accessibilityRole="button" accessibilityLabel="Why we ask" accessibilityState={{ expanded: open }} onPress={() => setOpen((x) => !x)} style={s.help}>
-        <View style={[s.helpDot, { backgroundColor: open ? c.ink : c.mark }]}><Label role="metaStrong" color={c.page} style={s.helpMark}>{open ? '×' : '?'}</Label></View>
+        <View style={[s.helpDot, { backgroundColor: open ? c.ink : c.mark }]}><Label role="mark" color={c.page} style={s.helpMark}>{open ? '×' : '?'}</Label></View>
       </Pressable>
     ),
     answer: <Open open={open}><View style={[s.helpText, { backgroundColor: c.raised }]}><Txt role="meta" tone="ink">{text}</Txt></View></Open>,

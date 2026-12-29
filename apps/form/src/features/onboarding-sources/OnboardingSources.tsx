@@ -131,10 +131,10 @@ function Sheet({ role, turn, height, children }: { role: 'still' | 'in' | 'out';
 }
 
 function Strip({ onPress, label, top, on }: { onPress: () => void; label: string; top: number; on: boolean }) {
-  const { palette: c } = useLook();
+  const { palette: c, large } = useLook();
   return (
     <Pressable testID="sources-back-to-page" disabled={!on} accessibilityRole="button" accessibilityLabel={`Back to ${label}`} onPress={onPress} style={[s.stripButton, { backgroundColor: c.page, paddingTop: top }]}>
-      <Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.stripText}>{`Back to ${label}`}</Label>
+      <Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.stripText}>{large ? 'Back' : `Back to ${label}`}</Label>
     </Pressable>
   );
 }

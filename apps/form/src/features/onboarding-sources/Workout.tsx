@@ -98,7 +98,7 @@ export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' 
   const stripStyle = useAnimatedStyle(() => ({ opacity: lift.value }));
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (under) { lower(); return true; } return false; }); return () => sub.remove(); }, [under, lower]);
 
-  const inline = large || short, done = phase === 'done', resting = rest && atRest && running, ready = resting && rest.left === 0, upNext = target ? moves[target.index] : null, restScale = Math.min(scale, W.restCap);
+  const inline = large || short, roomy = !large && height >= W.tall, done = phase === 'done', resting = rest && atRest && running, ready = resting && rest.left === 0, upNext = target ? moves[target.index] : null, restScale = Math.min(scale, W.restCap);
   const effort = <View key="effort"><Txt role="meta" tone="soft">Stop while you could still do one or two more.</Txt><SourceLink id="refalo" /></View>;
   const footer = done ? (
     <View style={s.footer}>
@@ -154,11 +154,12 @@ export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' 
                           {upNext && target ? <View><Txt role="metaStrong" tone="soft">Next</Txt><Txt role="heading">{target.index === index ? `Set ${target.set + 1} of ${upNext.name.toLowerCase()}` : upNext.name}</Txt><Txt>{upNext.cues[0]}</Txt></View> : null}
                         </Slide>
                       ) : (
-                        <Slide key={`${move.part}-${move.name}`} from={from} style={s.how}>
+                        <Slide key={`${move.part}-${move.name}`} from={from} style={[s.how, roomy && s.gap10]}>
                           {rest && running ? <Pressable testID="sources-workout-back-to-rest" accessibilityRole="button" accessibilityLabel={`Back to rest, ${spokenClock(rest.left)} left`} onPress={() => { go(moves.findIndex((m) => m.part === rest.part), rest.set); setAtRest(true); }} style={s.restLine}><Icon name="timer" size="inline" color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.tabular}>{rest.left ? `Resting, ${clock(rest.left)} left` : 'Rest is over'}</Label></Pressable> : null}
                           <Txt role="title" accessibilityRole="header">{move.name}</Txt>
-                          {move.cues.map((cue, i) => <Settle key={cue} order={i + 1} style={s.cue}><Txt role="strong" tone="mark" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></Settle>)}
-                          {move.note && !short ? <Txt role="meta" tone="soft">{move.note}</Txt> : null}
+                          {roomy ? <Txt tone="soft" style={s.life}>{move.life}</Txt> : null}
+                          {move.cues.map((cue, i) => <Settle key={cue} order={i + 1} style={s.cue}><Txt role="strong" tone="mark" style={s.cueNumber}>{i + 1}</Txt><Txt role={roomy ? 'lead' : 'body'} style={s.fill}>{cue}</Txt></Settle>)}
+                          {move.note && roomy ? <Txt role="meta" tone="soft">{move.note}</Txt> : null}
                           {out ? <UndoLine text="Left out today." onUndo={() => { setSkipped(skipped.filter((x) => x !== move.part)); setChange(null); }} testID="sources-workout-unskip" /> : null}
                         </Slide>
                       )}
@@ -173,9 +174,9 @@ export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' 
             </ScrollView>
             {inline && (done || phase === 'paused' || (large && height < W.tall)) ? null : footer}
           </View>
-          <Reanimated.View style={[s.strip, { height: strip, backgroundColor: c.page }, stripStyle]} pointerEvents={under ? 'auto' : 'none'} aria-hidden={!under}>
-            <Pressable testID="sources-workout-back" disabled={!under} accessibilityRole="button" accessibilityLabel={done ? 'Back to your summary' : 'Back to the workout'} onPress={lower} style={[s.stripButton, { paddingBottom: bottom }]}><Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.shrink}>{done ? 'Back to your summary' : resting && rest.left ? `Back to rest, ${clock(rest.left)} left` : 'Back to the workout'}</Label></Pressable>
-          </Reanimated.View>
+          {under ? <Reanimated.View style={[s.strip, { height: strip, backgroundColor: c.page }, stripStyle]}>
+            <Pressable testID="sources-workout-back" accessibilityRole="button" accessibilityLabel={done ? 'Back to your summary' : 'Back to the workout'} onPress={lower} style={[s.stripButton, { paddingBottom: bottom }]}><Icon name="chevron-down" size="standard" color={c.ink} /><Label color={c.ink} lines={1} style={s.shrink}>{done ? 'Back to your summary' : resting && rest.left ? `Back to rest, ${clock(rest.left)} left` : 'Back to the workout'}</Label></Pressable>
+          </Reanimated.View> : null}
         </Reanimated.View>
       </View>
     </SourceOpener>
@@ -195,7 +196,7 @@ function Finish({ reason, rows, seconds }: { reason: 'all' | 'stopped' | 'unwell
       <View style={s.how}>
         <Txt role="hero" accessibilityRole="header">{title}</Txt>
         {reason === 'unwell' ? <Txt role="lead" tone="soft">Rest today. Come back when you feel well, and ask a clinician if you are unsure.</Txt> : null}
-        {sets ? <Txt role="lead" tone={reason === 'unwell' ? 'ink' : 'soft'}>{reason === 'all' ? `${did} You began from where you are, and that is the hard part.` : `${did} The rest of the plan will be there next time.`}</Txt> : reason === 'unwell' ? null : <Txt role="lead" tone="soft">Nothing was logged and nothing is lost. Your plan is just as you left it.</Txt>}
+        {sets ? <Txt role="lead" tone={reason === 'unwell' ? 'ink' : 'soft'}>{reason === 'all' ? `${did} Your next one starts from what you logged here.` : `${did} The rest of the plan will be there next time.`}</Txt> : reason === 'unwell' ? null : <Txt role="lead" tone="soft">Nothing was logged and nothing is lost. Your plan is just as you left it.</Txt>}
       </View>
       {reason === 'unwell' ? <StopSigns /> : null}
       {sets ? <View style={s.how}><WorkDrawing rows={rows} /><Txt role="meta" tone="soft">{steps ? 'One mark for every rep and every step you did.' : 'One mark for every rep you did.'}</Txt></View> : null}
@@ -209,7 +210,7 @@ const s = StyleSheet.create({
   page: { flex: 1, paddingHorizontal: S.s24 }, bar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s8 }, icon: { width: SIZE.target, height: SIZE.target, marginLeft: -S.s12, alignItems: 'center', justifyContent: 'center' }, time: { fontVariant: ['tabular-nums'], textAlign: 'center' },
   pause: { minHeight: SIZE.target, minWidth: SIZE.target, borderRadius: R.full, paddingHorizontal: S.s16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 },
   scroll: { flex: 1, marginHorizontal: -S.s24 }, body: { flexGrow: 1, justifyContent: 'space-between', gap: S.s16, paddingHorizontal: S.s24, paddingTop: S.s8, paddingBottom: S.s12 }, footer: { gap: S.s4, paddingTop: S.s4 },
-  how: { gap: S.s6 }, cue: { flexDirection: 'row', gap: S.s10 }, cueNumber: { width: S.s16 }, lower: { gap: S.s8 }, restLine: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s8, alignSelf: 'flex-start' },
+  how: { gap: S.s6 }, cue: { flexDirection: 'row', gap: S.s10 }, cueNumber: { width: S.s16, marginTop: S.s2 }, life: { marginBottom: S.s8 }, gap10: { gap: S.s10 }, lower: { gap: S.s8 }, restLine: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s8, alignSelf: 'flex-start' },
   restBlock: { gap: S.s16 }, restRow: { flexDirection: 'row', alignItems: 'flex-end', gap: S.s12 }, finish: { gap: S.s28, paddingBottom: S.s8 },
   strip: { position: 'absolute', left: 0, right: 0, bottom: 0 }, stripButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8, paddingHorizontal: S.s24 },
 });

@@ -24,7 +24,7 @@ export function Welcome({ height, onAccount }: { height: number; onAccount: () =
   return (
     <View style={s.welcome}>
       <Pressable testID="sources-welcome-field" accessibilityRole="button" accessibilityLabel="137 pages, one for each research review behind the first study. Open it" onPress={() => open('currier')} style={{ minHeight: Math.max(120, height * 0.32), flexGrow: 1 }} />
-      <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>137 research reviews, one page each</Label></Pressable>
+      <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>137 reviews, one page each</Label></Pressable>
       <Settle order={1}><Txt role="hero" accessibilityRole="header">Strength training that shows its sources</Txt></Settle>
       <Settle order={2}><Txt role="lead" tone="soft">A few questions, then a plan for your week. Any page you see can be opened, down to the study itself.</Txt></Settle>
       <Pressable testID="sources-have-account" accessibilityRole="button" onPress={onAccount} style={s.fieldLink}><Label role="metaStrong" color={c.ink} style={s.underline}>I already have an account</Label></Pressable>

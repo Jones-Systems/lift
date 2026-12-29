@@ -41,7 +41,7 @@ export const EASY: { paper: Partial<Palette>; deep: Partial<Palette> } = {
 };
 export const EASY_SCALE = 1.2;
 
-export type TypeRole = 'hero' | 'title' | 'heading' | 'lead' | 'body' | 'strong' | 'meta' | 'metaStrong' | 'small' | 'tick' | 'figure' | 'figureSmall';
+export type TypeRole = 'hero' | 'title' | 'heading' | 'lead' | 'body' | 'strong' | 'meta' | 'metaStrong' | 'small' | 'tick' | 'mark' | 'figure' | 'figureSmall';
 export const TYPE: Record<TypeRole, { size: number; line: number; face: keyof FontSet; track: number; cap: number }> = {
   hero: { size: 40, line: 43, face: 'display', track: -0.7, cap: 1.45 },
   title: { size: 31, line: 35, face: 'display', track: -0.4, cap: 1.5 },
@@ -53,6 +53,7 @@ export const TYPE: Record<TypeRole, { size: number; line: number; face: keyof Fo
   metaStrong: { size: 16, line: 22, face: 'strong', track: 0, cap: 2 },
   small: { size: 15, line: 20, face: 'text', track: 0, cap: 2 },
   tick: { size: 17, line: 20, face: 'displayText', track: 0, cap: 1.6 },
+  mark: { size: 16, line: 22, face: 'strong', track: 0, cap: 1 },
   figure: { size: 60, line: 62, face: 'display', track: -1.4, cap: 1.3 },
   figureSmall: { size: 34, line: 38, face: 'display', track: -0.6, cap: 1.4 },
 };

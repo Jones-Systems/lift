@@ -75,7 +75,7 @@ export const CARE: readonly { id: Care; title: string }[] = [
 export const AGES: readonly { id: AgeBand; title: string; because: string; source: SourceId }[] = [
   { id: '35', title: '35 to 44', because: 'One weekly session was enough to build strength in gym records of 14,690 adults, 48 years old on average.', source: 'steele' },
   { id: '45', title: '45 to 54', because: 'This sits close to the average age, 48, in records of 14,690 adults who built strength on one short session a week.', source: 'steele' },
-  { id: '55', title: '55 to 64', because: 'People your age are well studied. Pooled trials of adults 50 and over found gains of 24 to 33% in strength.', source: 'peterson' },
+  { id: '55', title: '55 to 64', because: 'People your age were included. Pooled trials of adults 50 and over found gains of 24 to 33% in strength.', source: 'peterson' },
   { id: '65', title: '65 to 75', because: 'In a 12-week supervised trial, people your age gained muscle and strength, and so did people past 85.', source: 'marzuca' },
 ];
 export const STOP_SIGNS: readonly string[] = ['Chest pain or pressure, severe or unusual shortness of breath, or fainting', 'Sudden weakness, numbness, or trouble speaking', 'Severe or unexpected pain'];
@@ -179,10 +179,27 @@ export type Edits = Readonly<Partial<Record<Part, { name?: string; sets?: readon
 
 const hasGear = (a: Answers, option: Option): boolean => !option.needs || option.needs.some((need) => (need === 'gym' ? a.place !== 'home' : a.gear.includes(need) || a.place === 'gym'));
 const careLabel = (id: Care): string => CARE.find((c) => c.id === id)!.title.toLowerCase();
-export const setCount = (a: Answers): number => (a.start === 'regular' && a.minutes >= 30 ? 3 : 2);
+/** A third set only where there is time for it, and only for people who are not just starting. */
+export const setCount = (a: Answers): number => (a.minutes >= 30 && (a.start === 'regular' || (a.goal === 'muscle' && a.start === 'some')) ? 3 : 2);
+
+/** What the goal changed, said at the top of the plan. */
+export const goalLine = (a: Answers): string => {
+  switch (a.goal) {
+    case 'steady': return 'Built around being steady on your feet, so the balance movement comes first.';
+    case 'joints': return 'Built to look after your joints and back. A comfortable range comes before more weight.';
+    case 'muscle': return setCount(a) === 3 ? 'Built to keep and build muscle, with a third set of each movement.' : 'Built to keep and build muscle. Two sets to begin, and a third once this feels settled.';
+    case 'return': return 'Built for coming back. The first sessions stay light, and we add from there.';
+    default: return 'Built for everyday strength. Each movement names the daily task it resembles.';
+  }
+};
+/** People who want to be steadier always get the balance movement, and get it while they are fresh. */
+const partsFor = (a: Answers): readonly PartSpec[] => {
+  const parts = PARTS.filter((spec) => spec.from <= a.minutes || (a.goal === 'steady' && spec.part === 'calves'));
+  return a.goal === 'steady' ? [...parts].sort((x, y) => Number(y.part === 'calves') - Number(x.part === 'calves')) : parts;
+};
 
 export function planMoves(a: Answers, edits: Edits = {}): Move[] {
-  return PARTS.filter((spec) => spec.from <= a.minutes).map((spec) => {
+  return partsFor(a).map((spec) => {
     const available = spec.options.filter((o) => hasGear(a, o));
     const kind = available.filter((o) => !o.avoid?.some((area) => a.care.includes(area)));
     const chosen = kind[0] ?? available[0] ?? spec.options[spec.options.length - 1];

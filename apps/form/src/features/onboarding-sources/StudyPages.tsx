@@ -19,7 +19,7 @@ export function StudyPage({ id, onOpen, onLibrary, top, bottom }: { id: SourceId
       <View key={id} style={s.stack}>
         <Pressable testID="sources-kind" accessibilityRole="button" accessibilityLabel={`${kind.name}. What does that mean?`} accessibilityState={{ expanded: plain }} onPress={() => setPlain((x) => !x)} style={s.kind}>
           <Label role="metaStrong" color={c.mark}>{kind.name}</Label>
-          <View style={[s.helpDot, { backgroundColor: c.mark }]}><Label role="small" color={c.page}>{plain ? '×' : '?'}</Label></View>
+          <View style={[s.helpDot, { backgroundColor: c.mark }]}><Label role="mark" color={c.page}>{plain ? '×' : '?'}</Label></View>
         </Pressable>
         <Open open={plain}><Txt role="meta" tone="soft" style={s.plain}>{kind.plain}</Txt></Open>
         <Settle><Txt role="title" accessibilityRole="header">{source.finding}</Txt></Settle>
