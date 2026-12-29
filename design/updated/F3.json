@@ -1,0 +1,96 @@
+{
+  "code": "F3",
+  "title": "Groups and chat, Dawn",
+  "state": "ready",
+  "summary": "Dawn's groups, rebuilt to look and feel adult: a real chat with typed replies, workouts you choose to share, and one calm place for how everyone is today.",
+  "changes": [
+    "All drawn scenery and cartoon faces are gone. Each group has one deep color of its own, and people are shown by their initial.",
+    "You type your own messages and replies, and can edit them, take them back, and undo that. A sent reply always comes into sight. Two replies show and one tap opens the rest. Only your own words are blue.",
+    "A shared workout is one plain card for everyone: a realistic 3D person where there is one for the exercise, and the reps in words. Open it to see every set and the movement, turn the person by dragging, and tap I did this too to log it.",
+    "Logging and sharing always start at Only me. You tick the groups each time and see exactly what they would see, weights included or private. The chat then shows it with Take it back beside it.",
+    "Chat is for talking. Together shows how everyone is today in their own words, and then asks about you, only if you want to. Its deep color fills the whole screen, so the two never look alike.",
+    "Undo puts back only the one thing and keeps everything done since. Half-written words, forms and your place in the chat wait for you. Just reading stays quiet until you choose to write."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Your groups",
+      "path": "?studio=dawn&at=groups&view=groups"
+    },
+    {
+      "title": "Morning Crew chat",
+      "path": "?studio=dawn&at=groups&view=chat"
+    },
+    {
+      "title": "All replies open",
+      "path": "?studio=dawn&at=groups&view=replies"
+    },
+    {
+      "title": "Typing a reply",
+      "path": "?studio=dawn&at=groups&view=reply"
+    },
+    {
+      "title": "A shared workout, every set",
+      "path": "?studio=dawn&at=groups&view=workout"
+    },
+    {
+      "title": "Add to the chat",
+      "path": "?studio=dawn&at=groups&view=add"
+    },
+    {
+      "title": "Log an exercise",
+      "path": "?studio=dawn&at=groups&view=log"
+    },
+    {
+      "title": "Choose who sees a workout",
+      "path": "?studio=dawn&at=groups&view=share"
+    },
+    {
+      "title": "Your workout in the chat",
+      "path": "?studio=dawn&at=groups&view=shared"
+    },
+    {
+      "title": "Together",
+      "path": "?studio=dawn&at=groups&view=together"
+    },
+    {
+      "title": "Together, checked in",
+      "path": "?studio=dawn&at=groups&view=checked-in"
+    },
+    {
+      "title": "People",
+      "path": "?studio=dawn&at=groups&view=people"
+    },
+    {
+      "title": "Just reading",
+      "path": "?studio=dawn&at=groups&view=quiet"
+    },
+    {
+      "title": "Look inside a group",
+      "path": "?studio=dawn&at=groups&view=preview"
+    },
+    {
+      "title": "A sample invite",
+      "path": "?studio=dawn&at=groups&view=invite"
+    },
+    {
+      "title": "Start a group",
+      "path": "?studio=dawn&at=groups&view=create"
+    },
+    {
+      "title": "Manage group",
+      "path": "?studio=dawn&at=groups&view=manage"
+    },
+    {
+      "title": "Hide or block",
+      "path": "?studio=dawn&at=groups&view=safety"
+    },
+    {
+      "title": "No groups yet",
+      "path": "?studio=dawn&at=groups&view=fresh"
+    }
+  ]
+}
