@@ -9,8 +9,8 @@
     "Each answer replies where you tapped it and says what it changes, with a small question mark that opens the study behind it.",
     "Three quiet screens between the questions show what life could look like, how a study becomes a rule, and what nobody can know.",
     "The first plan is a sentence. Tap its underlined words to see why, or to change them.",
-    "Movements can be opened, swapped or left out, with Undo beside the change.",
-    "The first workout is named and listed first, and only starts when you say so."
+    "Movements can be opened, swapped or left out, with Undo beside the change. Each has a version that needs no equipment.",
+    "The first workout is named and listed first, only starts when you say so, and keeps your sets if you step away."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [

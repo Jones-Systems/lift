@@ -118,6 +118,8 @@ export const motion = {
   /** The new tone crossing the screen, top to bottom going forward and bottom to top going back. */
   wash: 1000,
   washBack: 800,
+  veil: 0.72,
+  veilIn: 200,
   washFrom: 0.22,
   washFromBack: 0.36,
   /** How much of the wash is a soft edge, as a share of the screen height. */
