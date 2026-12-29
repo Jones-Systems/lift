@@ -56,7 +56,7 @@ export type Prefs = {
 };
 
 /** A workout under way: which movement, and the sets finished for each. */
-export type Live = { workoutId: string; at: number; /** Sets finished, by movement key. */ done: Record<string, PlannedSet[]>; startedAt: number };
+export type Live = { workoutId: string; at: number; /** Sets finished, by movement key. */ done: Record<string, PlannedSet[]>; startedAt: number; /** Set while someone has paused or stepped away, so the clock waits for them. */ pausedAt?: number };
 /** A finished session, as History and Progress read it. */
 export type Finished = { id: string; date: string; name: string; minutes: number; weight: number; moves: string[]; snack?: boolean };
 
@@ -65,7 +65,7 @@ export type Host = {
   /** Returns a function that undoes exactly this change. */
   add(workoutId: string, move: PlannedMove): () => void;
   remove(workoutId: string, key: string): () => void;
-  /** Trade one movement for another in the same place. */
+  /** Trade one movement for another in the same place. During a workout, sets already done stay with the movement they were done on. */
   swap(workoutId: string, key: string, move: PlannedMove): () => void;
   /** Put the movements in this order. */
   arrange(workoutId: string, keys: string[]): () => void;

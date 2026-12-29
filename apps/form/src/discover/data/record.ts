@@ -13,6 +13,9 @@ export function usePast(): Finished[] {
 }
 export const liveFor = (plan: PlannedWorkout): Live => ({ workoutId: plan.id, at: 0, done: {}, startedAt: Date.now() });
 export const setsDone = (live: Live) => Object.values(live.done).reduce((sum, sets) => sum + sets.length, 0);
+/** Time under way, without the pauses. */
+export const spent = (live: Live, now: number) => Math.max(0, (live.pausedAt ?? now) - live.startedAt);
+export const allDone = (plan: PlannedWorkout, live: Live) => plan.moves.every(move => (live.done[move.key]?.length ?? 0) >= move.sets.length);
 export const setsPlanned = (plan: PlannedWorkout) => plan.moves.reduce((sum, move) => sum + move.sets.length, 0);
 /** About how long a plan takes: four seconds a repeat, the rests, and half a minute to set up. */
 export function minutesFor(moves: PlannedMove[], rest: number) {
@@ -28,7 +31,7 @@ const lifted = (id: string, sets: PlannedSet[]) => {
 };
 /** What the finished sets add up to. Minutes are never less than one. */
 export function sumUp(plan: PlannedWorkout, live: Live, now = Date.now()): Finished {
-  const minutes = Math.max(1, Math.round((now - live.startedAt) / 60000));
+  const minutes = Math.max(1, Math.round(spent(live, now) / 60000));
   return { id: 'live-' + live.startedAt, date: civil(now), name: plan.name, minutes, weight: Math.round(plan.moves.reduce((sum, move) => sum + lifted(move.id, live.done[move.key] ?? []), 0)),
     moves: plan.moves.filter(move => live.done[move.key]?.length).map(move => move.id), snack: minutes < 10 };
 }

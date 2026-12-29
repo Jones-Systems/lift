@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Animated, ScrollView, View } from 'react-native';
-import type { PlannedMove, PlannedSet, PlannedWorkout } from '../contract';
+import type { Host, PlannedMove, PlannedSet, PlannedWorkout } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
 import { usePast } from '../data/record';
@@ -31,8 +31,14 @@ function Way({ label, name, icon, press }: { label: string; name: string; icon: 
   </Tap>;
 }
 
-/** One movement of the plan, opened: how it looks, its first cue, and every set. Press a set to change it. */
 type Say = (text: string, undo?: () => void, at?: number) => void;
+/** Sets already done today stay, so taking a movement out only takes what is left of it. */
+function takeOut(say: Say, host: Host, plan: PlannedWorkout, move: PlannedMove, index: number) {
+  const { name } = movementById[move.id], kept = host.live?.workoutId === plan.id ? host.live.done[move.key]?.length ?? 0 : 0;
+  if (kept >= move.sets.length) { say(`${name} stays, because you’ve done it`, undefined, index + 1); return; }
+  say(kept ? `The rest of ${name.toLowerCase()} is out` : `${name} is out`, host.remove(plan.id, move.key), kept ? index + 1 : index);
+}
+/** One movement of the plan, opened: how it looks, its first cue, and every set. Press a set to change it. */
 function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: PlannedMove; index: number; say: Say }) {
   const nav = useNav();
   const host = useHost();
@@ -77,7 +83,7 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
       {item.easier && <Way label="Easier" name={movementById[item.easier.id].name} icon="down" press={() => swap(item.easier!.id)} />}
       {item.harder && <Way label="Harder" name={movementById[item.harder.id].name} icon="up" press={() => swap(item.harder!.id)} />}
       <Way label="Something else" name="Choose from the library" icon="search" press={() => nav.go({ screen: 'library', swap: { workoutId: plan.id, key: move.key } })} />
-      <TextLink icon="close" label={`Take out ${item.name.toLowerCase()}`} onPress={() => say(`${item.name} is out`, host.remove(plan.id, move.key), index)} />
+      <TextLink icon="close" label={`Take out ${item.name.toLowerCase()}`} onPress={() => takeOut(say, host, plan, move, index)} />
     </View>
   </Animated.View>;
 }
@@ -100,7 +106,7 @@ function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; pla
     <View style={h.editRow}>
       {index > 0 && <Round label={`Move ${name} up`} icon="up" size={20} onPress={() => shiftBy(-1)} />}
       {index < plan.moves.length - 1 && <Round label={`Move ${name} down`} icon="down" size={20} onPress={() => shiftBy(1)} />}
-      <Round label={`Take out ${name}`} icon="close" size={20} onPress={() => say(`${item.name} is out`, host.remove(plan.id, move.key), index)} />
+      <Round label={`Take out ${name}`} icon="close" size={20} onPress={() => takeOut(say, host, plan, move, index)} />
     </View>
   </View>;
   return <View>

@@ -6,10 +6,10 @@ import { useCuePlayer } from '../../journeys/shared/speech';
 import type { Finished, Live, PlannedSet } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
-import { liveFor, setsDone, setsPlanned, sumUp } from '../data/record';
+import { allDone, liveFor, setsDone, spent, sumUp } from '../data/record';
 import { inUnit, weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
-import { useHost, useNav } from '../nav';
+import { useHost, useLatest, useNav } from '../nav';
 import { Credit } from '../paper/Credit';
 import { Changed, useChange } from '../paper/Changed';
 import { Button, Round, TextLink } from '../paper/controls';
@@ -55,10 +55,27 @@ export function Session({ id }: { id: string }) {
   const [cue, setCue] = useState(0);
   const now = useNow(!ended);
   const left = until === null ? 0 : Math.max(0, Math.round((until - now) / 1000));
-  useEffect(() => { if (until !== null && now >= until) setUntil(null); }, [now, until]);
+  useEffect(() => { if (until !== null && now >= until && nav.overlay === null) setUntil(null); }, [now, until, nav.overlay]);
 
   const spot = Math.min(live.at, plan.moves.length - 1), current = plan.moves[spot];
   const logged = current ? live.done[current.key]?.length ?? 0 : 0;
+  // Pausing, asking the coach or leaving stops the clock and the rest. Coming back carries both on.
+  const running = nav.route.screen === 'session' && nav.overlay === null && !ended;
+  const latest = useLatest(host);
+  useEffect(() => {
+    if (!running) return;
+    const was = latest.current.live;
+    if (was?.workoutId !== plan.id) latest.current.setLive({ ...blank, startedAt: Date.now() });
+    else if (was.pausedAt) {
+      const gap = Date.now() - was.pausedAt;
+      latest.current.setLive({ ...was, startedAt: was.startedAt + gap, pausedAt: undefined });
+      setUntil(u => u === null ? null : u + gap);
+    }
+    return () => {
+      const { live: open, setLive } = latest.current;
+      if (open && open.workoutId === plan.id && !open.pausedAt) setLive({ ...open, pausedAt: Date.now() });
+    };
+  }, [running, plan.id]);
   // With spoken cues on, each set opens with its number and one reminder. Resting, pausing or leaving is quiet.
   const { play, stop: hush } = useCuePlayer(0.95, nav.say);
   const speaks = host.prefs.spoken && !ended && until === null && nav.overlay === null && nav.route.screen === 'session' && !!current && logged < current.sets.length;
@@ -105,7 +122,7 @@ export function Session({ id }: { id: string }) {
     const before = live;
     const next: Live = { ...live, done: { ...live.done, [move.key]: [...done, planned] } };
     setDraft(null);
-    if (setsDone(next) >= setsPlanned(plan)) { finish(next); return; }
+    if (allDone(plan, next)) { finish(next); return; }
     if (done.length + 1 >= move.sets.length) {
       const open = plan.moves.findIndex((m, i) => i !== at && (next.done[m.key]?.length ?? 0) < m.sets.length && i > at);
       next.at = open >= 0 ? open : plan.moves.findIndex(m => (next.done[m.key]?.length ?? 0) < m.sets.length);
@@ -116,7 +133,7 @@ export function Session({ id }: { id: string }) {
   };
   const head = <><View style={n.head}>
     <Round label="Leave, and carry on later" icon="back" onPress={nav.back} />
-    <View style={n.fill}><Words as="label">{plan.name}</Words><Words as="small" soft style={n.clock}>{clockText(Math.max(0, Math.floor((now - live.startedAt) / 1000)))} so far</Words></View>
+    <View style={n.fill}><Words as="label">{plan.name}</Words><Words as="small" soft style={n.clock}>{clockText(Math.floor(spent(live, now) / 1000))} so far</Words></View>
     <Round label="Pause or get help" icon="pause" size={20} onPress={() => nav.open({ kind: 'pause' })} />
   </View><Steps plan={plan} live={live} go={go} /></>;
 

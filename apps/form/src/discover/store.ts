@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
-import type { Finished, Host, Live, PlannedWorkout, Prefs, Reading } from './contract';
+import type { Finished, Host, Live, PlannedSet, PlannedWorkout, Prefs, Reading } from './contract';
 import { sampleFavourites, samplePrefs, sampleWorkouts } from './data/sample';
 import { minutesFor } from './data/record';
 import { useLatest } from './nav';
@@ -32,8 +32,17 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
   useEffect(() => { if (keep && loaded) void AsyncStorage.setItem(place, JSON.stringify(state)).catch(() => undefined); }, [state, keep, loaded]);
 
   const actions = useMemo(() => {
-    const plan = (id: string, change: (w: PlannedWorkout) => PlannedWorkout) =>
-      setState(s => ({ ...s, workouts: s.workouts.map(w => w.id === id ? change(w) : w) }));
+    // A workout under way stays on the movement someone is doing, whatever moves around it. `onto` names another to go to.
+    const plan = (id: string, change: (w: PlannedWorkout) => PlannedWorkout, onto?: [from: string, to: string]) => setState(s => {
+      const workouts = s.workouts.map(w => w.id === id ? change(w) : w);
+      if (s.live?.workoutId !== id) return { ...s, workouts };
+      const before = s.workouts.find(w => w.id === id)?.moves ?? [], after = workouts.find(w => w.id === id)?.moves ?? [];
+      const here = before[s.live.at]?.key, key = onto && onto[0] === here ? onto[1] : here;
+      const at = after.findIndex(m => m.key === key);
+      return { ...s, workouts, live: { ...s.live, at: at >= 0 ? at : Math.max(0, Math.min(s.live.at, after.length - 1)) } };
+    });
+    /** Sets already done of a movement in the workout under way. */
+    const doneOf = (id: string, key: string) => latest.current.live?.workoutId === id ? latest.current.live.done[key] ?? [] : [];
     const drop = (id: string, key: string) => plan(id, w => ({ ...w, moves: w.moves.filter(m => m.key !== key) }));
     return {
       add(id: string, move: PlannedWorkout['moves'][number]) {
@@ -42,12 +51,25 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
       },
       remove(id: string, key: string) {
         const moves = latest.current.workouts.find(w => w.id === id)?.moves ?? [];
-        const index = moves.findIndex(m => m.key === key);
+        const index = moves.findIndex(m => m.key === key), done = doneOf(id, key);
+        if (index >= 0 && done.length) {
+          // What was done stays in the record. Only the rest of it goes.
+          const put = (sets: PlannedSet[]) => plan(id, w => ({ ...w, moves: w.moves.map(m => m.key === key ? { ...m, sets } : m) }));
+          put(moves[index].sets.slice(0, done.length));
+          return () => put(moves[index].sets);
+        }
         drop(id, key);
         return () => { if (index >= 0) plan(id, w => ({ ...w, moves: [...w.moves.slice(0, index), moves[index], ...w.moves.slice(index)] })); };
       },
       swap(id: string, key: string, move: PlannedWorkout['moves'][number]) {
         const old = latest.current.workouts.find(w => w.id === id)?.moves.find(m => m.key === key);
+        const done = doneOf(id, key).length;
+        if (old && done && old.id !== move.id) {
+          // The sets done stay with the old movement. The new one takes the sets that are left.
+          const next = { ...move, key: `${key}.${done}`, sets: move.sets.length > done ? move.sets.slice(done) : move.sets.slice(-1) };
+          plan(id, w => ({ ...w, moves: w.moves.flatMap(m => m.key === key ? [{ ...old, sets: old.sets.slice(0, done) }, next] : [m]) }), [key, next.key]);
+          return () => plan(id, w => ({ ...w, moves: w.moves.flatMap(m => m.key === next.key ? [] : [m.key === key ? old : m]) }), [next.key, key]);
+        }
         const put = (from: string, to: typeof move) => plan(id, w => ({ ...w, moves: w.moves.map(m => m.key === from ? to : m) }));
         put(key, move);
         return () => { if (old) put(move.key, old); };

@@ -1,6 +1,6 @@
 import type { Glyph } from '../paper/Icon';
 import type { Route } from '../contract';
-import { care, mentionsPain } from './care';
+import { care, isUrgent, mentionsPain } from './care';
 import { lookup, type Found } from './lookup';
 import { movementById, plain } from './movements';
 
@@ -44,6 +44,7 @@ const topics: [asks: RegExp, reply: Reply][] = [
 const small = new Set('a an the i im me my you your is are am was be do does did can could should would will what which who how when where why for to of in on at with and or but it its this that these those have has had got get want need like help please some any good best exercise exercises movement movements show find tell about there'.split(' '));
 
 export function answer(words: string): Reply {
+  if (isUrgent(words)) return { text: care(words) };
   if (mentionsPain(words)) return { text: care(words), ways: [injury] };
   const text = plain(words);
   const topic = topics.find(([asks]) => asks.test(text));

@@ -95,13 +95,16 @@ describe('the rest of the app', () => {
     expect(screen.getByLabelText(/^Wall push-up\. .*bodyweight$/)).toBeTruthy();
     expect(screen.queryByText(/\blb\b/)).toBeNull();
   });
-  it.each(['my back hurts', 'My knees hurt on the stairs', 'sore shoulder', 'I have chest pain'])('never answers pain with an exercise: %s', async words => {
+  it.each([['my back hurts', false], ['My knees hurt on the stairs', false], ['sore shoulder', false], ['I have chest pain', true], ['my chest feels tight', true],
+    ['I can’t catch my breath', true], ['my heart is racing', true], ['I nearly passed out', true], ['my left arm went numb', true], ['I want to die', true]])('never answers pain with an exercise: %s', async (words, emergency) => {
     expect(lookup(words).some(hit => hit.item)).toBe(false);
     await open('screen=coach');
     await fireEvent.changeText(screen.getByLabelText('Your message'), words);
     await fireEvent.press(screen.getByLabelText('Send'));
-    expect(screen.getByText(/care team|emergency number/)).toBeTruthy();
-    expect(screen.getByLabelText('Returning after an injury')).toBeTruthy();
+    expect(screen.getByText(emergency ? /emergency number/ : /care team/)).toBeTruthy();
+    // An emergency gets the number to call and nothing to read.
+    if (emergency) expect(screen.queryByLabelText('Returning after an injury')).toBeNull();
+    else expect(screen.getByLabelText('Returning after an injury')).toBeTruthy();
     for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
   it.each(['can I train with high blood pressure', 'is this safe after surgery'])('sends a health question to the care team, not to an exercise: %s', async words => {
@@ -155,6 +158,26 @@ describe('a workout under way', () => {
     expect(screen.getByLabelText('Set 1 of 3 is done')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Next movement'));
     expect(screen.getByText('Reps, each side')).toBeTruthy();
+  });
+  it('keeps the sets already done when a movement is swapped in the middle, and Undo joins them again', async () => {
+    await open('screen=session&id=w1');
+    await fireEvent.press(screen.getByLabelText('Set 1 of 3 is done'));
+    await fireEvent.press(screen.getByLabelText('Pause or get help'));
+    await fireEvent.press(screen.getByLabelText('This isn’t working for me'));
+    await fireEvent.press(screen.getByLabelText('Easier: Bodyweight squat'));
+    expect(screen.getByLabelText('Go to Goblet squat, 1 of 1 sets done')).toBeTruthy();
+    expect(screen.getByLabelText('Go to Bodyweight squat, 0 of 2 sets done').props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(screen.getAllByLabelText('Undo').pop()!);
+    expect(screen.getByLabelText('Go to Goblet squat, 1 of 3 sets done').props.accessibilityState.selected).toBe(true);
+  });
+  it('stays on the same movement when the plan is rearranged during a workout', async () => {
+    await open('screen=session&id=w1');
+    await fireEvent.press(screen.getByLabelText('Next movement'));
+    await fireEvent.press(screen.getByLabelText('Leave, and carry on later'));
+    await fireEvent.press(screen.getByLabelText('Edit'));
+    await fireEvent.press(screen.getByLabelText('Take out goblet squat'));
+    await fireEvent.press(screen.getByLabelText('Carry on'));
+    expect(screen.getByLabelText('Go to One-arm row, 0 of 3 sets done').props.accessibilityState.selected).toBe(true);
   });
   it('saves a finished workout, and Undo opens it again', async () => {
     await open('screen=session&id=w1');
