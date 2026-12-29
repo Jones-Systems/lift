@@ -301,7 +301,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const swap = <WorkLink testID="session-swap" icon="repeat" label="Swap" spoken={`Swap ${lowerName(move)}`} onPress={onSwap} />;
   const hurts = <WorkLink testID="session-hurts" label="Something hurts" onPress={onHurts} />;
   const steppers = whole ? null : (
-    <View style={[st.steppers, large && st.steppersLarge]} onLayout={(e) => setNumbers(e.nativeEvent.layout.height)}>
+    <View style={[st.steppers, width < 350 && { paddingHorizontal: 10 }, large && st.steppersLarge]} onLayout={(e) => setNumbers(e.nativeEvent.layout.height)}>
       {set.weight === null ? <View style={st.body}><T role="heading" style={large && { fontSize: 28, lineHeight: 34 }}>{move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T></View>
         : <BigStepper testID="session-weight" value={set.weight} unit={large && hand && width >= 350 ? `${unit} each` : unit} spoken={`${unit}${hand}`} what="weight" onStep={(by) => onChange({ ...set, weight: stepWeight(set.weight as number, unit, by) })} />}
       <BigStepper testID="session-reps" value={set.reps} unit={seconds ? 'seconds' : 'reps'} what={seconds ? 'seconds' : 'repetitions'} onStep={(by) => onChange({ ...set, reps: Math.max(step, set.reps + by * step) })} />

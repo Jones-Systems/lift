@@ -29,9 +29,9 @@ function Welcome() {
       </>
     )}>
       <T role="heading" style={[p.wordmark, { top: f.top + (height < 620 ? 16 : 30) }]}>form</T>
-      <View style={p.welcome}>
+      <View style={[p.welcome, height < 620 && p.welcomeShort]}>
         <Spoken><T role="display" accessibilityRole="header">Let’s start with a proper conversation.</T></Spoken>
-        <Spoken order={1}><T role="voice" tone="soft">A few good questions, about five minutes, and a written summary that becomes your plan.</T></Spoken>
+        <Spoken order={1}><T role={height < 620 ? 'note' : 'voice'} tone="soft">A few good questions, about five minutes, and a written summary that becomes your plan.</T></Spoken>
         <Spoken order={2}><T role="body" tone="soft">Form is an app for strength, made for ages 35 to 75. There’s no person at the other end, and it doesn’t replace your doctor.</T></Spoken>
       </View>
     </Page>
@@ -209,7 +209,7 @@ export { signOf };
 const p = StyleSheet.create({
   fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 18, paddingBottom: 24, gap: 18 }, low: { flexGrow: 1, justifyContent: 'flex-end' }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 8 },
   asking: { marginTop: 8 }, gutter: { paddingHorizontal: gutter, gap: 10 }, list: { paddingHorizontal: gutter - 14, gap: 4 }, scene: { gap: 14 },
-  wordmark: { position: 'absolute', left: gutter }, welcome: { paddingHorizontal: gutter, gap: 18, paddingTop: 90 },
+  wordmark: { position: 'absolute', left: gutter }, welcome: { paddingHorizontal: gutter, gap: 18, paddingTop: 90 }, welcomeShort: { gap: 10, paddingTop: 40 },
   stops: { flexDirection: 'row', marginHorizontal: gutter }, stopsWrap: { flexWrap: 'wrap', gap: 6 }, stop: { minHeight: 74, alignItems: 'center', gap: 4 }, stopWide: { width: '48%', minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
   stopLine: { position: 'absolute', left: '12.5%', right: '12.5%', top: 14, height: 2 }, stopLamp: { position: 'absolute', left: 0, top: 4, height: 22, alignItems: 'center' }, lamp: { width: 22, height: 22, borderRadius: 11 },
   dotSpace: { height: 30, justifyContent: 'center' }, dot: { width: 10, height: 10, borderRadius: 5 },
