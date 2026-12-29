@@ -9,21 +9,24 @@ export const undoButton = (attributes, label = 'Undo') => `<button type="button"
 /* The plan. Every part keeps its row, so a change can be seen where it happens. */
 const ORDER = {strength: ['warmup', 'squat', 'pull', 'push', 'single', 'carry', 'mobility', 'cooldown'], calm: ['settle', 'spine', 'hips', 'shoulders', 'rest']};
 const LONGEST = 8;
+// A stair walk is counted in flights. Names keep their hyphen on one line.
+const detailOf = block => block.name === 'Stair walk' ? block.detail.replace('lengths', 'flights') : block.detail;
+const whole = text => String(text).replace(/-/g, '\u2011');
 const plainBase = new Map(buildSession(BASE).blocks.map(block => [block.id, block]));
 
 function noteFor(block) {
   if (!block) return '';
   if (block.change === 'moved') return 'Friday';
   if (block.change === 'added') return 'Added';
-  if (block.change === 'shortened') return `was ${plainBase.get(block.id).minutes}`;
-  return '';
+  const before = plainBase.get(block.id)?.minutes;
+  return block.minutes < before ? `was ${before}` : '';
 }
 
 export function planParts(input) {
   const session = buildSession(input), byId = new Map(session.blocks.map(block => [block.id, block]));
   return [...ORDER.strength, ...ORDER.calm].map(id => {
     const block = byId.get(id);
-    return {id, on: Boolean(block), minutes: block?.minutes ?? 0, name: block?.name ?? '', detail: block?.detail ?? '', change: block?.change ?? 'absent', note: noteFor(block), share: (block?.minutes ?? 0) / LONGEST};
+    return {id, on: Boolean(block), minutes: block?.minutes ?? 0, name: whole(block?.name ?? ''), detail: block ? detailOf(block) : '', change: block?.change ?? 'absent', note: noteFor(block), share: (block?.minutes ?? 0) / LONGEST};
   });
 }
 
@@ -42,13 +45,26 @@ export function changeLine(input) {
 /** What a shorter day gives back. It stands in the room the plan no longer takes. */
 export const backLine = input => { const back = BASE.minutes - normalize(input).minutes; return back > 0 ? `${back} minutes back to your day` : ''; };
 
-/** The names above the wide timeline. They use the same widths as the shared bar under them. */
+/** What happened to one part of the day, said on the part itself. */
+function pieceNote(part) {
+  if (part.change === 'added') return `Added. ${part.detail}`;
+  const before = plainBase.get(part.id); if (!before) return part.detail;
+  const sets = [before.detail, part.detail].map(text => Number(/^(\d+) sets/.exec(text)?.[1]));
+  const said = [];
+  if (sets[1] < sets[0]) said.push(`${sets[1]} sets, not ${sets[0]}`);
+  else if (part.minutes !== before.minutes) said.push(`${Math.abs(part.minutes - before.minutes)} min ${part.minutes < before.minutes ? 'shorter' : 'longer'}`);
+  if (part.name !== whole(before.name)) said.push(`In place of the ${before.name.toLowerCase()}`);
+  return said.length ? whole(said.join('. ')) : part.detail;
+}
+
+/** The words on the wide timeline. They use the same widths as the shared bar under them. */
 export const bandNames = input => {
   const session = buildSession(input), parts = planParts(input), scale = session.mode === 'calm' ? 30 : 50;
   const back = session.mode === 'strength' ? Math.max(0, BASE.minutes - session.minutes) : 0;
+  const moved = parts.find(part => part.change === 'moved');
   const shown = parts.filter(part => ORDER[session.mode].includes(part.id));
-  return [...shown.map(part => ({id: part.id, minutes: part.minutes, name: part.name})), {id: 'back', minutes: back, name: 'Back to your day'}, {id: 'free', minutes: scale - session.minutes - back, name: ''}]
-    .map(part => `<span data-band="${part.id}" style="flex-grow:${part.minutes}">${part.minutes && part.name ? `<b>${part.minutes}</b><small>${esc(part.name.replace(/-/g, '\u2011'))}</small>` : ''}</span>`).join('');
+  return [...shown.map(part => ({...part, name: part.name.replace(/^(Warm|Cool)\u2011/, '$1 '), note: pieceNote(part)})), {id: 'back', minutes: back, name: 'minutes back to your day', note: moved ? `The ${moved.name.toLowerCase()} waits for Friday.` : ''}, {id: 'free', minutes: scale - session.minutes - back, name: ''}]
+    .map(part => `<li data-band="${part.id}"${part.minutes && part.name ? '' : ' aria-hidden="true"'} style="flex-grow:${part.minutes}">${part.minutes && part.name ? `<b>${part.minutes}</b><strong>${esc(part.name)}</strong><span>${esc(part.note)}</span>` : ''}</li>`).join('');
 };
 
 /* The set log. */
@@ -72,8 +88,8 @@ export const liftList = (logged = [], at = 'squat') => LIFTS.map(lift => {
 /* The week. */
 export const WEEK = {
   plan: {says: 'Three strength days, with a rest day between each.', days: {mon: ['done', 35], wed: ['strength', 35], fri: ['strength', 35]}},
-  short: {says: 'Wednesday keeps its three main lifts, in 20 minutes. The carry is the easiest piece to move, so it goes to Friday.', days: {mon: ['done', 35], wed: ['strength', 20], fri: ['strength', 35, 5]}},
-  calm: {says: 'Wednesday becomes 20 minutes of mobility and breath. Strength moves to Thursday and Friday’s session to Saturday, so there is still a rest day between them.', days: {mon: ['done', 35], wed: ['calm', 20], thu: ['strength', 35], sat: ['strength', 35]}}
+  short: {says: 'Wednesday keeps its three main lifts. The carry is the easiest piece to move, so it goes to Friday.', days: {mon: ['done', 35], wed: ['strength', 20], fri: ['strength', 35, 5]}},
+  calm: {says: 'Wednesday turns to mobility and breath. Strength moves to Thursday, and Friday’s session to Saturday, so a rest day still falls between them.', days: {mon: ['done', 35], wed: ['calm', 20], thu: ['strength', 35], sat: ['strength', 35]}}
 };
 export const DAYS = [['mon', 'Monday'], ['tue', 'Tuesday'], ['wed', 'Wednesday'], ['thu', 'Thursday'], ['fri', 'Friday'], ['sat', 'Saturday'], ['sun', 'Sunday']];
 export const dayFacts = (week, id) => {
@@ -81,13 +97,13 @@ export const dayFacts = (week, id) => {
   const kindName = {done: 'Done', strength: 'Strength', calm: 'Mobility', rest: 'Rest'}[kind];
   const name = DAYS.find(day => day[0] === id)[1];
   const text = {
-    done: `${name} is done: ${minutes} minutes of full-body strength.`,
+    done: `${name} is done: ${minutes} minutes of full\u2011body strength.`,
     rest: `${name} is a rest day${id === 'thu' && week === 'plan' ? ', with room if Wednesday needs it' : ''}.`,
     calm: `${name} is a calmer day: ${minutes} minutes of mobility and breath, in the same slot.`,
     strength: week === 'calm' && id === 'thu' ? 'Thursday now holds Wednesday’s strength session, all 35 minutes of it.'
-      : id === 'sat' ? 'Saturday now holds Friday’s session, 35 minutes of full-body strength.'
+      : id === 'sat' ? 'Saturday now holds Friday’s session, 35 minutes of full\u2011body strength.'
       : extra ? `Friday picks up the carry from Wednesday: ${minutes} minutes, and ${extra} more for the carry.`
-      : `${name} is ${minutes} minutes of full-body strength.`
+      : `${name} is ${minutes} minutes of full\u2011body strength.`
   }[kind];
   return {id, name, kind, kindName, minutes, extra, total: minutes + extra, text};
 };

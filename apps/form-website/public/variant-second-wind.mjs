@@ -1,6 +1,6 @@
 // Second Wind in the browser. The shared script owns the session and its undo; this one redraws the plan in place,
 // and runs the set log and the week. Every page reads complete without it. Nothing is stored or sent.
-import {normalize, buildSession} from './session-model.mjs';
+import {BASE, normalize, sameState} from './session-model.mjs';
 import {LIFTS, TOTAL_SETS, WEEK, amount, backLine, bandNames, changeLine, dayFacts, planParts, plannedSets} from './second-wind-plan.mjs';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,7 +21,7 @@ function count(element, to) {
 }
 
 for (const scope of document.querySelectorAll('[data-plan-scope]')) {
-  const rows = [...scope.querySelectorAll('[data-plan-rows] > li')], total = scope.querySelector('[data-plan-total]'), line = scope.querySelector('[data-plan-change]'), bands = scope.querySelector('[data-bands]'), back = scope.querySelector('[data-plan-back]');
+  const rows = [...scope.querySelectorAll('[data-plan-rows] > li')], total = scope.querySelector('[data-plan-total]'), line = scope.querySelector('[data-plan-change]'), bands = scope.querySelector('[data-bands]'), reset = scope.querySelector('[data-reset]'), back = scope.querySelector('[data-plan-back]');
   let shown = null;
   const draw = () => {
     // The shared reasons call the finisher a carry. Without weights it is something else, so name its place instead.
@@ -33,7 +33,6 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
     if (line) { line.textContent = changeLine(state); if (live) restart(line, 'sw-new'); }
     planParts(state).forEach((part, index) => {
       const row = rows[index]; if (!row) return;
-      const before = row.dataset.on + row.querySelector('b').textContent + row.querySelector('strong').textContent;
       row.dataset.on = String(part.on); row.dataset.change = part.change; row.style.setProperty('--share', part.share);
       if (part.on) {
         row.removeAttribute('aria-hidden');
@@ -41,15 +40,18 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
         row.querySelector('strong').textContent = part.name;
         row.querySelector('.sw-row-text > span').textContent = part.detail;
         row.querySelector('.sw-row-note').textContent = part.note;
-        if (live && before !== `true${part.minutes || '–'}${part.name}`) restart(row, 'sw-new');
       } else row.setAttribute('aria-hidden', 'true');
     });
+    if (reset) reset.setAttribute('aria-disabled', String(sameState(state, BASE)));
     if (back) back.textContent = backLine(state);
     if (bands) {
-      const next = document.createElement('div'); next.innerHTML = bandNames(state);
+      const next = document.createElement('ol'); next.innerHTML = bandNames(state);
       const old = [...bands.children];
       if (old.length !== next.children.length || old.some((node, index) => node.dataset.band !== next.children[index].dataset.band)) bands.replaceChildren(...next.children);
-      else old.forEach((node, index) => { node.style.flexGrow = next.children[index].style.flexGrow; node.innerHTML = next.children[index].innerHTML; });
+      else old.forEach((node, index) => {
+        const to = next.children[index]; node.style.flexGrow = to.style.flexGrow; node.ariaHidden = to.ariaHidden;
+        if (node.innerHTML !== to.innerHTML) { node.innerHTML = to.innerHTML; if (live) restart(node, 'sw-new'); }
+      });
     }
   };
   draw();
@@ -95,7 +97,8 @@ if (log) {
   function draw(fresh = false) {
     const now = lift(), mine = done(), full = mine.length >= now.sets, next = openLift();
     find('name').textContent = now.name;
-    find('turn').textContent = full ? 'All sets logged' : `Set ${mine.length + 1} of ${now.sets}`;
+    find('turn').textContent = full ? 'Done' : `Set ${mine.length + 1} of ${now.sets}`;
+    find('like').textContent = `${now.works}. ${now.like}.`;
     find('target').textContent = `Planned: ${amount(now.count, now.unit)} at ${now.kg} kg`;
     const steps = {count: log.querySelector('[data-step="count"]'), kg: log.querySelector('[data-step="kg"]')};
     steps.count.querySelector('p').textContent = now.unit === 'reps' ? 'Reps' : 'Lengths';
