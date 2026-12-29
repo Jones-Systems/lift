@@ -1,11 +1,11 @@
-// 6. Everything under your thumb. Nothing above the middle needs a touch: numbers slide sideways low down, and the log
+// 6. Everything under your thumb. Words and controls all stand low, and the movement has the top to itself: numbers slide sideways low down, and the log
 // button is tall and stands at the edge nearest your thumb. Something extra: it mirrors for the left hand.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { moveOf, WORKOUT } from './data';
 import { c, gutter, lift } from './look';
-import { b, Btn, ChangeLine, DoneActions, DoneList, Link, Movement, restWords, Rise, Sheet, T, Thumb, Tools, useDone, useMain } from './parts';
-import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, weightText } from './state';
+import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MoreRest, Movement, restWords, Rise, Sheet, T, Thumb, Tools, useDone, useMain } from './parts';
+import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, weightText, inText } from './state';
 
 export function V6() {
   const { s, act, now, top, bottom, width, height } = useApi(), [lefty, setLefty] = useState(false), item = current(s), done = useDone(), main = useMain(), left = restLeft(s, now), resting = s.phase === 'rest', small = height < 780, side = 108, wheel = width - 40 - side - 14;
@@ -20,16 +20,16 @@ export function V6() {
   if (s.phase === 'done') return <View style={b.fill}><View style={{ paddingHorizontal: gutter, paddingTop: top + 16 }}><T v="title" header>{done.title}</T><T color={c.soft}>{done.line}</T></View><ScrollView style={b.fill} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: gutter }}><DoneList /></ScrollView><DoneActions style={[p.dock, { paddingBottom: bottom + 8 }]} /></View>;
   return (
     <View style={b.fill}>
-      <View style={b.fill}>
-        <View style={{ paddingHorizontal: gutter, paddingTop: top + 10 }}>
-          {resting ? <Rise id="r" from="none"><T v="title" size={left > 0 ? 54 : 32} testID="lw3-rest">{restWords(left)}</T><T color={c.soft}>{setNumber(s) === 1 ? `Rest, then ${item.name.toLowerCase()}` : `Rest, then set ${setNumber(s)} of ${item.sets}`}</T></Rise> : <><T v="title" header>{item.name}</T><T color={c.soft}>{`Set ${setNumber(s)} of ${item.sets}`}</T></>}
+      <Movement tone={c.paper} control={false} style={{ flex: 1, marginTop: top - 4 }} zoom={1.04} />
+      <View style={[p.words, lefty && { flexDirection: 'row-reverse' }]}>
+        <View style={b.fill}>
+          {resting ? <Rise id="r" from="none"><View style={[b.clock, lefty && { justifyContent: 'flex-end' }]}><T v="title" size={left > 0 ? 46 : 26} testID="lw3-rest">{restWords(left)}</T><MoreRest /></View><T color={c.soft} style={lefty && p.end}>{setNumber(s) === 1 ? `Then ${inText(item.name)}` : `Then set ${setNumber(s)} of ${item.sets}`}</T></Rise>
+            : <><T v="title" size={29} header style={lefty && p.end}>{item.name}</T><Pressable testID="lw3-next-cue" accessibilityRole="button" accessibilityHint="Shows the next cue" onPress={() => act({ type: 'cue', to: s.cue + 1 })} style={p.cue}><T live style={lefty && p.end} testID="lw3-cue">{moveOf(item.move).cues[s.cue]}</T></Pressable></>}
         </View>
-        <Movement tone={c.paper} control={false} style={b.fill} />
-        <T v="strong" live style={[b.center, { paddingHorizontal: gutter, minHeight: 26 }]} testID="lw3-cue">{moveOf(item.move).cues[s.cue]}</T>
-        <View style={[p.tools, lefty && { flexDirection: 'row-reverse' }]}><Hand lefty={lefty} onPress={() => setLefty(!lefty)} /><Tools /></View>
+        <Tools />
       </View>
       <View style={[p.pad, { paddingBottom: bottom + 8 }]}>
-        <ChangeLine where={['log', 'weight', 'movement', 'order', 'time']}><View style={b.row}><Link label="Swap" testID="lw3-swap" onPress={() => act({ type: 'panel', to: 'swap', now })} /><Link label="Next cue" testID="lw3-next-cue" onPress={() => act({ type: 'cue', to: s.cue + 1 })} /><Link label={`${setsLeft(s)} left`} testID="lw3-left" onPress={() => act({ type: 'panel', to: 'left', now })} /></View></ChangeLine>
+        <ChangeLine where={['log', 'weight', 'movement', 'order', 'time']}><View style={b.row}><Link label="Swap" testID="lw3-swap" onPress={() => act({ type: 'panel', to: 'swap', now })} /><Hand lefty={lefty} onPress={() => setLefty(!lefty)} /><Link label={`${setsLeft(s)} left`} testID="lw3-left" onPress={() => act({ type: 'panel', to: 'left', now })} /></View></ChangeLine>
         <View style={{ flexDirection: lefty ? 'row-reverse' : 'row', gap: 14 }}>
           <View style={{ width: wheel, gap: 10 }}>
             <Wheel label="Reps" values={reps} value={s.draft.reps} width={wheel} say={(v) => `${v} reps`} onPick={(v) => act({ type: 'set-draft', draft: { reps: v } })} testID="lw3-reps-wheel" />
@@ -64,7 +64,7 @@ function Wheel({ label, values, value, width, say, onPick, testID }: { label: st
   );
 }
 const p = StyleSheet.create({
-  end: { textAlign: 'right' }, dock: { paddingHorizontal: gutter, gap: 4 }, tools: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 8 },
+  end: { textAlign: 'right' }, dock: { paddingHorizontal: gutter, gap: 4 }, words: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: gutter, paddingBottom: 12, minHeight: 100 }, cue: { minHeight: 48, justifyContent: 'center' },
   pad: { paddingHorizontal: 20, paddingTop: 6, gap: 6, backgroundColor: c.white, borderTopLeftRadius: 30, borderTopRightRadius: 30, boxShadow: lift }, tall: { borderRadius: 34, alignItems: 'center', justifyContent: 'center', padding: 10 },
   wheel: { overflow: 'hidden' }, mark: { position: 'absolute', top: 0, height: 56, width: CELL + 8, borderRadius: 22, backgroundColor: c.wash }, cell: { width: CELL, height: 56, alignItems: 'center', justifyContent: 'center' },
 });

@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { WORKOUT } from './data';
 import { c, gutter } from './look';
 import { b, Btn, ChangeLine, DoneActions, DoneList, IconBtn, Link, MainBtn, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
-import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi } from './state';
+import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, inText } from './state';
 import { moveOf } from './data';
 
 export function V1() {
@@ -34,8 +34,8 @@ export function V1() {
           <View style={b.fill}><Movement style={b.fill} tone={c.paper} corner="left" /><View style={p.caption}><T v="strong" style={b.center}>{cues[s.cue]}</T></View><IconBtn icon="x" label="Make the movement small" testID="lw3-shrink" tone={c.wash} onPress={() => setGrown(false)} style={p.shrink} /></View>
         ) : (
           <ScrollView contentContainerStyle={p.words}>
-            {resting ? <Rise id="rest"><T v="strong" color={c.soft}>Rest</T><T v="hero" size={left > 0 ? 84 : 44} testID="lw3-rest">{restWords(left)}</T><T style={{ marginTop: 8 }}>{setNumber(s) === 1 ? `Next is ${item.name.toLowerCase()}.` : `Then set ${setNumber(s)} of ${item.sets}.`}</T>{left > 0 ? <Link label="30 seconds more" icon="plus" onPress={() => act({ type: 'more-rest', now: Date.now() })} /> : null}</Rise>
-              : <Rise id={`${item.move}${s.cue}`} from="right"><T v="hero" size={small ? 40 : 60} live testID="lw3-cue">{cues[s.cue]}</T></Rise>}
+            {resting ? <Rise id="rest"><T v="strong" color={c.soft}>Rest</T><T v="hero" size={left > 0 ? 84 : 44} testID="lw3-rest">{restWords(left)}</T><T style={{ marginTop: 8 }}>{setNumber(s) === 1 ? `Next is ${inText(item.name)}.` : `Then set ${setNumber(s)} of ${item.sets}.`}</T>{left > 0 ? <Link label="30 seconds more" icon="plus" onPress={() => act({ type: 'more-rest', now: Date.now() })} /> : null}</Rise>
+              : <Rise id={`${item.move}${s.cue}`} from="right"><T v="hero" size={large ? 42 : small ? 40 : 60} live testID="lw3-cue">{cues[s.cue]}</T></Rise>}
           </ScrollView>
         )}
         {resting ? null : (
@@ -57,5 +57,5 @@ export function V1() {
 const p = StyleSheet.create({
   start: { paddingHorizontal: gutter, paddingBottom: 24 }, dock: { paddingHorizontal: gutter, paddingTop: 6, gap: 10 }, head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gutter },
   words: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: gutter, paddingVertical: 12 }, under: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: 56 }, turn: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  window: { width: 148, height: 148, borderRadius: 40, overflow: 'hidden' }, caption: { paddingHorizontal: gutter, paddingVertical: 8, alignItems: 'center' }, shrink: { position: 'absolute', top: 8, right: 20 }, pair: { flexDirection: 'row', gap: 26 },
+  window: { width: 148, height: 148, borderRadius: 40, overflow: 'hidden' }, caption: { paddingHorizontal: gutter, paddingVertical: 8, alignItems: 'center' }, shrink: { position: 'absolute', top: 8, right: 20 }, pair: { flexDirection: 'row', gap: 16 },
 });

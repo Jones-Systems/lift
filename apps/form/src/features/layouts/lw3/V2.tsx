@@ -2,12 +2,12 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { moveOf, WORKOUT } from './data';
 import { c, gutter } from './look';
-import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MainBtn, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
-import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi } from './state';
+import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MainBtn, MoreRest, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
+import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, inText } from './state';
 import { Still } from './Still';
 
 export function V2() {
-  const { s, act, now, top, bottom, width, height } = useApi(), item = current(s), done = useDone(), small = height < 780, left = restLeft(s, now), resting = s.phase === 'rest';
+  const { s, act, now, top, bottom, width, height, large } = useApi(), item = current(s), done = useDone(), small = height < 780, left = restLeft(s, now), resting = s.phase === 'rest';
   if (s.phase === 'start') { const card = width - 92; return (
     <View style={[b.fill, { backgroundColor: c.mist, paddingTop: top + 10 }]}>
       <View style={{ paddingHorizontal: gutter }}><T v="title" header>{WORKOUT.name}</T><T color={c.soft}>{s.away ? `${plural(setsLeft(s), 'set')} left, about ${minutesLeft(s)} minutes` : `${plural(s.items.length, 'movement')}, about ${minutesLeft(s)} minutes`}</T></View>
@@ -22,15 +22,15 @@ export function V2() {
   );
   return (
     <View style={[b.fill, { backgroundColor: c.mist }]}>
-      <View style={StyleSheet.absoluteFill}><Movement tone={c.mist} control={false} style={{ position: 'absolute', left: small ? 30 : 0, right: small ? 30 : 0, top: top + 62, bottom: bottom + (small ? 200 : 232) }} zoom={0.9} /></View>
+      <View style={StyleSheet.absoluteFill}><Movement tone={c.mist} control={false} style={{ position: 'absolute', left: small ? 30 : 0, right: small ? 30 : 0, top: top + 62, bottom: bottom + (large ? 284 : small ? 200 : 232) }} zoom={0.9} /></View>
       <View style={[p.head, { paddingTop: top + 6 }]} pointerEvents="box-none">
-        <View style={b.fill} pointerEvents="none">{resting ? <Rise id="r" from="none"><T v="strong" color={c.soft}>{setNumber(s) === 1 ? `Rest, then ${item.name.toLowerCase()}` : `Rest, then set ${setNumber(s)} of ${item.sets}`}</T><T v="title" size={left > 0 ? 46 : 28} testID="lw3-rest">{restWords(left)}</T></Rise> : <><T v="title" size={29} header>{item.name}</T><T color={c.soft}>{`Set ${setNumber(s)} of ${item.sets}`}</T></>}</View><Tools tone="#ffffffc7" />
+        <View style={b.fill} pointerEvents="none">{resting ? <Rise id="r" from="none"><T v="strong" color={c.soft}>{setNumber(s) === 1 ? `Rest, then ${inText(item.name)}` : `Rest, then set ${setNumber(s)} of ${item.sets}`}</T><View style={b.clock}><T v="title" size={left > 0 ? 46 : 28} testID="lw3-rest">{restWords(left)}</T><MoreRest tone="#ffffffc7" /></View></Rise> : <><T v="title" size={29} header>{item.name}</T><T color={c.soft}>{`Set ${setNumber(s)} of ${item.sets}`}</T></>}</View><Tools tone="#ffffffc7" />
       </View>
-      <View style={[p.rail, { left: 10, bottom: bottom + 196 }]}><Stepper what="reps" dir="col" tone={c.white} size={58} valueSize={34} /></View>
-      <View style={[p.rail, { right: 10, bottom: bottom + 196 }]}><Stepper what="weight" dir="col" tone={c.white} size={58} valueSize={34} /></View>
+      <View style={[p.rail, { left: 10, bottom: bottom + (large ? 248 : 196) }]}><Stepper what="reps" dir="col" tone={c.white} size={58} valueSize={34} /></View>
+      <View style={[p.rail, { right: 10, bottom: bottom + (large ? 248 : 196) }]}><Stepper what="weight" dir="col" tone={c.white} size={58} valueSize={34} /></View>
       <View style={b.fill} pointerEvents="none" />
       <View style={[p.dock, { paddingBottom: bottom + 8 }]}>
-        <T v="strong" live style={[b.center, { minHeight: 26 }]} testID="lw3-cue">{moveOf(item.move).cues[s.cue]}</T>
+        <T v="strong" cap={1.6} live style={[b.center, { minHeight: 26 }]} testID="lw3-cue">{moveOf(item.move).cues[s.cue]}</T>
         <ChangeLine where={['log', 'weight', 'movement', 'order', 'time']}><View style={b.row}><Link label="Swap" testID="lw3-swap" onPress={() => act({ type: 'panel', to: 'swap', now })} /><Link label="Next cue" testID="lw3-next-cue" onPress={() => act({ type: 'cue', to: s.cue + 1 })} /><Link label={`${plural(setsLeft(s), 'set')} left`} testID="lw3-left" onPress={() => act({ type: 'panel', to: 'left', now })} /></View></ChangeLine>
         <MainBtn />
       </View>

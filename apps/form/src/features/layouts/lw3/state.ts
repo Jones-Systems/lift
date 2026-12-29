@@ -42,6 +42,8 @@ export const restLeft = (s: State, now: number): number => (s.restEnds === null 
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 export const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** A movement's name inside a sentence; proper names keep their capital. */
+export const inText = (name: string): string => (name.startsWith('Romanian') ? name : name.toLowerCase());
 const kg = (w: number) => `${Number.isInteger(w) ? w : w.toFixed(1)} kg`;
 /** The weight in words. A movement without weight says so. */
 export const weightText = (item: Pick<Item, 'bodyweight' | 'each'>, w: number): string => (w <= 0 ? 'bodyweight' : item.bodyweight ? `bodyweight plus ${kg(w)}` : `${kg(w)}${item.each ? ' each' : ''}`);
@@ -58,7 +60,7 @@ function log(s: State, entry: Log, now: number): State {
   const n = setNumber(s), logs = { ...s.logs, [item.key]: [...logsOf(s, item), entry] };
   let next: State = { ...s, logs, draft: entry, phase: 'rest', restEnds: now + REST_SECONDS * 1000 };
   if (isDone(next, item)) { const after = following(next); next = after ? settle(next, next.items.indexOf(after)) : { ...next, phase: 'done', restEnds: null }; }
-  return change(s, next, 'log', `Set ${n} logged, ${logText(item, entry)}`);
+  return change(s, next, 'log', isDone(next, item) ? `${item.name} done, last set ${logText(item, entry)}` : `Set ${n} logged, ${logText(item, entry)}`);
 }
 
 export function reducer(s: State, a: Action): State {
@@ -82,7 +84,7 @@ export function reducer(s: State, a: Action): State {
       // Sets already done stay with the movement they were done with; the rest go to the new one.
       const had = logsOf(s, item).length, to = itemFrom(had ? `${item.key}${a.to}` : item.key, a.to, item.sets - had), items = [...s.items];
       if (had) items.splice(s.at, 1, { ...item, sets: had }, to); else items[s.at] = to;
-      return change(s, { ...settle({ ...s, items, panel: null }, had ? s.at + 1 : s.at) }, 'movement', `${moveOf(a.to).name} instead of ${item.name.toLowerCase()}`);
+      return change(s, { ...settle({ ...s, items, panel: null }, had ? s.at + 1 : s.at) }, 'movement', `${moveOf(a.to).name} instead of ${inText(item.name)}`);
     }
     case 'later': {
       if (!following(s)) return s;
@@ -91,7 +93,7 @@ export function reducer(s: State, a: Action): State {
     }
     case 'go-to': {
       const at = s.items.findIndex((i) => i.key === a.key); if (at < 0 || at === s.at || isDone(s, s.items[at])) return s;
-      return change(s, { ...settle(s, at), panel: null, phase: s.phase === 'start' ? 'start' : 'set', restEnds: null }, 'order', `Now ${s.items[at].name.toLowerCase()}`);
+      return change(s, { ...settle(s, at), panel: null, phase: s.phase === 'start' ? 'start' : 'set', restEnds: null }, 'order', `Now ${inText(s.items[at].name)}`);
     }
     case 'fit': {
       // Fewer sets, starting from the end of the list and never touching what is done.
@@ -120,7 +122,7 @@ export function launch(name: string | null, now: number): State {
   if (name === 'rest') run({ type: 'log', now });
   else if (name === 'swap' || name === 'help' || name === 'pause' || name === 'left') run({ type: 'panel', to: name, now });
   else if (name === 'last' || name === 'done') { while (setsLeft(s) > (name === 'done' ? 0 : 1)) run({ type: 'log', now }, { type: 'next' }); }
-  else if (name === 'bodyweight') run({ type: 'swap', to: 'reverse-lunge' });
+  else if (name === 'bodyweight') run({ type: 'go-to', key: 'b' }, { type: 'swap', to: 'push-up' });
   return s;
 }
 
@@ -141,7 +143,7 @@ export function answer(text: string, s: State): Answer {
   if (/heavy|hard|too much|tired/.test(q)) return s.draft.weight > 0 ? { text: `Take a little off and keep the same reps. ${weightText(item, clampWeight(s.draft.weight - 2 * item.step))} is a good next try.`, offers: ['lighter', 'more-rest'] } : { text: 'Do fewer reps this time, and rest as long as you need.', offers: ['more-rest', 'swap'] };
   if (/feel|where|muscle/.test(q)) return { text: m.feel, offers: ['cue', 'swap'] };
   if (/rack|bench|bar|busy|equipment|swap|instead/.test(q)) return { text: 'You can do something close to it instead.', offers: ['swap'] };
-  return { text: `For ${item.name.toLowerCase()}, start with this: ${m.cues[0].toLowerCase()}. Is it the weight, or how it feels?`, offers: ['lighter', 'swap'] };
+  return { text: `For ${inText(item.name)}, start with this: ${m.cues[0].toLowerCase()}. Is it the weight, or how it feels?`, offers: ['lighter', 'swap'] };
 }
 
 export type Api = { s: State; act: (a: Action) => void; now: number; calm: boolean; width: number; height: number; top: number; bottom: number; large: boolean };

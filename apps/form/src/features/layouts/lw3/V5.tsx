@@ -5,19 +5,19 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { moveOf, WORKOUT } from './data';
 import { c, gutter } from './look';
 import { Ask, b, Btn, Credit, DoneActions, DoneList, Link, Movement, Offers, Rise, Sheet, T, Tools, useDone } from './parts';
-import { answer, clock, current, logText, minutesLeft, parseSet, planText, plural, reducer, restLeft, setNumber, setsLeft, useApi, weightText, type Action, type Answer, type State } from './state';
+import { answer, clock, current, logText, minutesLeft, parseSet, planText, plural, reducer, restLeft, setNumber, setsLeft, useApi, weightText, type Action, type Answer, type State, inText } from './state';
 
 type Line = { id: number; me?: boolean; text: string; offers?: Answer['offers']; undo?: boolean; show?: boolean };
 /** What the coach says about where the workout is now. */
 function says(s: State): Omit<Line, 'id'> {
   const item = current(s), n = setNumber(s), m = moveOf(item.move);
   if (s.phase === 'done') return { text: 'That was the last set.' };
-  if (s.phase === 'rest') return { text: n === 1 ? `Next is ${item.name.toLowerCase()}, ${weightText(item, s.draft.weight)}. Rest first.` : `Rest, then set ${n} of ${item.sets}.` };
+  if (s.phase === 'rest') return { text: n === 1 ? `Next is ${inText(item.name)}, ${weightText(item, s.draft.weight)}. Rest first.` : `Rest, then set ${n} of ${item.sets}.` };
   return { text: n === 1 ? `${item.name}, ${item.reps} reps, ${weightText(item, s.draft.weight)}. ${m.cues[0]}.` : `Set ${n} of ${item.sets}. ${m.cues[(n - 1) % 3]}.`, show: n === 1 };
 }
 export function V5() {
-  const { s, act, now, top, bottom, height } = useApi(), done = useDone(), next = useRef(2), end = useRef<ScrollView | null>(null), item = current(s), left = restLeft(s, now), small = height < 780;
-  const [lines, setLines] = useState<Line[]>(() => [{ id: 0, ...says(s) }]);
+  const { s, act, now, top, bottom, height } = useApi(), done = useDone(), next = useRef(3), end = useRef<ScrollView | null>(null), item = current(s), left = restLeft(s, now), small = height < 780;
+  const [lines, setLines] = useState<Line[]>(() => [...(s.phase === 'rest' && s.change ? [{ id: 1, me: true, text: `Done, ${s.change.text.split(', ').slice(1).join(', ')}` }, { id: 2, text: `${s.change.text}.`, undo: true }] : []), { id: 0, ...says(s) }]);
   const add = (...more: Omit<Line, 'id'>[]) => setLines((was) => [...was.map((l) => ({ ...l, undo: false, offers: undefined })), ...more.map((l) => ({ ...l, id: next.current++ }))]);
   const did = (mine: string, a: Action) => { const after = reducer(s, a); act(a); add({ me: true, text: mine }, ...(after.change?.where === 'log' && a.type !== 'next' ? [{ text: `${after.change.text}.`, undo: true }] : []), says(after)); };
   // A swap, a finish or a lighter weight chosen in a panel is said here too.
@@ -31,8 +31,8 @@ export function V5() {
   };
   if (s.phase === 'start') return (
     <View style={b.fill}><ScrollView contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: top + 18, paddingBottom: 16, gap: small ? 12 : 18 }}>
-      <T v="title" header>{s.away ? 'Shall we carry on?' : `Ready for ${WORKOUT.name.toLowerCase()}?`}</T><T>{s.away ? `You have ${plural(setsLeft(s), 'set')} left, about ${minutesLeft(s)} minutes.` : `It takes about ${minutesLeft(s)} minutes. Here is what I have for you:`}</T>
-      {s.items.map((i, k) => <View key={i.key} style={{ paddingLeft: 2 }}><T v="strong">{`${k === 0 ? 'First, ' : k === s.items.length - 1 ? 'Last, ' : 'Then '}${i.name.toLowerCase()}`}</T><T color={c.soft}>{planText(i)}</T></View>)}
+      <T v="title" header>{s.away ? 'Shall we carry on?' : `Ready for ${inText(WORKOUT.name)}?`}</T><T>{s.away ? `You have ${plural(setsLeft(s), 'set')} left, about ${minutesLeft(s)} minutes.` : `It takes about ${minutesLeft(s)} minutes. Here is what I have for you:`}</T>
+      {s.items.map((i, k) => <View key={i.key} style={{ paddingLeft: 2 }}><T v="strong">{`${k === 0 ? 'First, ' : k === s.items.length - 1 ? 'Last, ' : 'Then '}${inText(i.name)}`}</T><T color={c.soft}>{planText(i)}</T></View>)}
       {s.change ? <View style={b.row}><T v="strong" live style={b.shrink}>{`${s.change.text}.`}</T><Link icon="undo-2" label="Undo" testID="lw3-undo" onPress={() => act({ type: 'undo' })} /></View> : null}
     </ScrollView>
     <View style={[p.dock, { paddingBottom: bottom + 8 }]}><Btn testID="lw3-start" label={s.away ? 'Yes, carry on' : 'Yes, start'} onPress={() => { const a: Action = { type: 'start', now: Date.now() }; act(a); setLines([{ id: next.current++, ...says(reducer(s, a)) }]); }} />{minutesLeft(s) > 20 ? <Btn kind="quiet" label="I only have 20 minutes" onPress={() => act({ type: 'fit', minutes: 20 })} /> : null}</View></View>
@@ -40,7 +40,7 @@ export function V5() {
   const resting = s.phase === 'rest', finished = s.phase === 'done', n = setNumber(s), last = lines.length - 1, shown = lines.map((l) => !!l.show).lastIndexOf(true);
   return (
     <View style={b.fill}>
-      <View style={[p.head, { paddingTop: top + 4 }]}><View style={b.fill}><T v="strong" header>{finished ? done.title : item.name}</T><T v="small" color={c.soft}>{finished ? done.line : `Set ${n} of ${item.sets}. ${plural(setsLeft(s), 'set')} left`}</T></View>{finished ? null : <Tools />}</View>
+      <View style={[p.head, { paddingTop: top + 4 }]}><View style={b.fill}><T v="strong" header>{finished ? done.title : item.name}</T><T v="small" cap={1.4} color={c.soft}>{finished ? done.line : `Set ${n} of ${item.sets}. ${plural(setsLeft(s), 'set')} left`}</T></View>{finished ? null : <Tools />}</View>
       <ScrollView ref={end} style={b.fill} contentContainerStyle={p.talk} keyboardShouldPersistTaps="handled" testID="lw3-talk">
         {lines.map((l, i) => l.me ? <Rise key={l.id} style={p.mine}><T>{l.text}</T></Rise> : (
           <Rise key={l.id} style={{ gap: 8 }}>
@@ -56,7 +56,7 @@ export function V5() {
       <View style={[p.dock, { paddingBottom: bottom + 8 }]}>
         {finished ? <DoneActions /> : <>
           <View style={p.replies}>
-            {resting ? <Btn testID="lw3-main" label={n === 1 ? `Start ${item.name.toLowerCase()}` : `Start set ${n}`} onPress={() => did('I’m ready', { type: 'next' })} style={b.fill} />
+            {resting ? <Btn testID="lw3-main" label={n === 1 ? `Start ${inText(item.name)}` : `Start set ${n}`} onPress={() => did('I’m ready', { type: 'next' })} style={b.fill} />
               : <Btn testID="lw3-main" label={`Done, ${logText(item, s.draft)}`} onPress={() => did(`Done, ${logText(item, s.draft)}`, { type: 'log', now: Date.now() })} style={b.fill} />}
           </View>
           <View style={[p.replies, { minHeight: 48 }]}>

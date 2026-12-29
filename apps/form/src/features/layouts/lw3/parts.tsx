@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../../shared/icons';
 import { MOVES, moveOf, SWAPS } from './data';
 import { Figure } from './Figure';
 import { c, font, gutter, lift, sheetLift } from './look';
-import { answer, clock, current, following, isDone, logsOf, logText, minutesLeft, planText, plural, QUESTIONS, setNumber, setsDone, setsLeft, useApi, weightText, type Answer, type Item, type Panel, type Where } from './state';
+import { answer, clock, current, following, isDone, logsOf, logText, minutesLeft, planText, plural, QUESTIONS, restLeft, setNumber, setsDone, setsLeft, useApi, weightText, type Answer, type Item, type Panel, type Where, inText } from './state';
 import { Still } from './Still';
 
 /* ---- words ---- */
@@ -55,18 +55,18 @@ export function Tools({ tone }: { tone?: string }) {
 
 /** The value someone changes before logging. The buttons never move: only the number between them changes. */
 export function Stepper({ what, dir = 'row', tone = c.wash, size = 52, valueSize = 30, style, bare }: { what: 'reps' | 'weight'; dir?: 'row' | 'col'; tone?: string; size?: number; valueSize?: number; style?: StyleProp<ViewStyle>; /** No name under the number. */ bare?: boolean }) {
-  const { s, act } = useApi(), item = current(s), none = what === 'weight' && s.draft.weight <= 0;
+  const { s, act, width } = useApi(), item = current(s), none = what === 'weight' && s.draft.weight <= 0;
   const value = what === 'reps' ? String(s.draft.reps) : none ? 'Body' : String(s.draft.weight), unit = what === 'reps' ? 'reps' : none ? 'weight' : item.bodyweight ? 'kg added' : item.each ? 'kg each' : 'kg';
   const step = (by: number) => act({ type: what, by }), name = what === 'reps' ? 'rep' : 'weight';
   const less = <IconBtn key="less" testID={`lw3-${what}-less`} tone={tone} size={size} icon="minus" label={`Less: ${name}`} onPress={() => step(-1)} />, more = <IconBtn key="more" testID={`lw3-${what}-more`} tone={tone} size={size} icon="plus" label={`More: ${name}`} onPress={() => step(1)} />;
-  const middle = <View key="value" style={b.value} accessible accessibilityLiveRegion="polite" accessibilityLabel={what === 'reps' ? `${value} reps` : weightText(item, s.draft.weight)}><T v="value" size={none ? Math.min(valueSize, 20) : valueSize} cap={1.25} lines={1} testID={`lw3-${what}`}>{value}</T>{bare ? null : <T v="small" cap={1.15} color={c.soft} lines={1}>{unit}</T>}</View>;
+  const middle = <View key="value" style={b.value} accessible accessibilityLiveRegion="polite" accessibilityLabel={what === 'reps' ? `${value} reps` : weightText(item, s.draft.weight)}><T v="value" size={none ? Math.min(valueSize, 20) : dir === 'row' && width < 390 && value.length > 3 ? 25 : valueSize} cap={1.25} lines={1} testID={`lw3-${what}`}>{value}</T>{bare ? null : <T v="small" cap={1.15} color={c.soft} lines={1}>{unit}</T>}</View>;
   return <View style={[dir === 'row' ? b.row : b.col, style]}>{dir === 'row' ? [less, middle, more] : [more, middle, less]}</View>;
 }
 
 /** What the main button does now. It stands in one place for the whole workout. */
 export function useMain(): { label: string; press: () => void } {
   const { s, act } = useApi(), item = current(s), n = setNumber(s);
-  if (s.phase === 'rest') return { label: n === 1 ? `Start ${item.name.toLowerCase()}` : `Start set ${n}`, press: () => act({ type: 'next' }) };
+  if (s.phase === 'rest') return { label: n === 1 ? `Start ${inText(item.name)}` : `Start set ${n}`, press: () => act({ type: 'next' }) };
   return { label: `Log set ${n}`, press: () => act({ type: 'log', now: Date.now() }) };
 }
 export function MainBtn({ style }: { style?: StyleProp<ViewStyle> }) { const { label, press } = useMain(); return <Btn testID="lw3-main" label={label} onPress={press} style={style} />; }
@@ -89,12 +89,12 @@ export function Movement({ tone = c.mist, zoom, style, corner = 'right', control
   useEffect(() => { if (s.panel === 'pause') setPlaying(false); }, [s.panel]);
   return (
     <View style={[b.stage, { backgroundColor: tone }, style]}>
-      <Figure move={move} tone={tone} zoom={zoom} playing={playing} onDone={() => setPlaying(false)} onTap={() => setPlaying((p) => !p)} label={`3D figure doing a ${name.toLowerCase()}`} />
+      <Figure move={move} tone={tone} zoom={zoom} playing={playing} onDone={() => setPlaying(false)} onTap={() => setPlaying((p) => !p)} label={`3D figure doing a ${inText(name)}`} />
       {control ? <IconBtn testID="lw3-play" tone="#ffffffd9" size={46} icon={playing ? 'pause' : 'play'} label={playing ? 'Stop the movement' : 'Show the movement'} onPress={() => setPlaying((p) => !p)} style={[b.play, corner === 'left' ? { left: 12 } : { right: 12 }]} /> : null}
     </View>
   );
 }
-export const Thumb = ({ move, size = 60, tone = c.mist }: { move: MoveId; size?: number; tone?: string }) => <View style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: tone, overflow: 'hidden', padding: 3 }}><Still move={move} style={b.fill} /></View>;
+export const Thumb = ({ move, size = 60, tone = c.mist }: { move: MoveId; size?: number; tone?: string }) => <View style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: tone, overflow: 'hidden', padding: 3 }}><Still move={move} moment={move === 'deadlift' ? 'start' : 'far'} style={b.fill} /></View>;
 
 /* ---- what panels say ---- */
 export function SwapBody() {
@@ -108,7 +108,7 @@ export function SwapBody() {
         </Pressable>
       ); })}
       {following(s) ? <Link icon="clock" label="Do this one later instead" onPress={() => act({ type: 'later' })} testID="lw3-later" /> : null}
-      <Link label={`Keep ${item.name.toLowerCase()}`} onPress={() => act({ type: 'panel', to: null, now })} />
+      <Link label={`Keep ${inText(item.name)}`} onPress={() => act({ type: 'panel', to: null, now })} />
     </View>
   );
 }
@@ -212,6 +212,8 @@ export function useDone() {
 }
 /** Who made the 3D body. Its licence asks for this where it is used. */
 export const Credit = () => <T v="small" size={13} color={c.soft} cap={1.2}>{`3D body: ${figureHeader.body}. Muscle map: ${figureHeader.attribution}, adapted.`}</T>;
+/** Thirty seconds more, beside the clock it changes. */
+export const MoreRest = ({ tone }: { tone?: string }) => { const { s, act, now } = useApi(); return restLeft(s, now) > 0 ? <Pressable testID="lw3-more-rest" accessibilityRole="button" accessibilityLabel="30 seconds more" onPress={() => act({ type: 'more-rest', now: Date.now() })} style={({ pressed }) => [b.more, { backgroundColor: tone ?? c.wash }, pressed && b.faded]}><T v="smallStrong" cap={1.3}>+30 sec</T></Pressable> : null; };
 export const restWords = (left: number): string => (left > 0 ? clock(left) : 'Ready when you are');
 export const hasMove = (id: MoveId): boolean => id in MOVES;
 
@@ -219,10 +221,11 @@ export const b = StyleSheet.create({
   btn: { minHeight: 58, borderRadius: 29, paddingHorizontal: 22, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' }, slim: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 8 }, line: { borderWidth: 1.5, borderColor: c.edge },
   center: { textAlign: 'center', flexShrink: 1 }, shrink: { flexShrink: 1 }, faded: { opacity: 0.6 }, fill: { flex: 1 }, mid: { alignSelf: 'center' },
   link: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8 }, round: { alignItems: 'center', justifyContent: 'center' }, tools: { flexDirection: 'row', gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, col: { alignItems: 'center', gap: 6 }, value: { alignItems: 'center', justifyContent: 'center', minWidth: 58 },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, col: { alignItems: 'center', gap: 6 }, value: { alignItems: 'center', justifyContent: 'center', minWidth: 50 },
   change: { justifyContent: 'center' }, changed: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, undo: { minHeight: 48, minWidth: 76, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'flex-end' },
   stage: { overflow: 'hidden' }, play: { position: 'absolute', bottom: 12 }, gap: { gap: 14 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, option: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 }, left: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 72, paddingVertical: 8 },
   ask: { flexDirection: 'row', gap: 8, alignItems: 'center' }, input: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: 26, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.white, paddingHorizontal: 18, color: c.ink, fontFamily: font.regular },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: sheetLift }, sheetTop: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: gutter, paddingRight: 16, paddingTop: 18, paddingBottom: 8 },
+  more: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, justifyContent: 'center' }, clock: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   card: { backgroundColor: c.white, borderRadius: 28, boxShadow: lift },
 });

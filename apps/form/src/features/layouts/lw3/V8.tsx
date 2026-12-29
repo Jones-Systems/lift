@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import { moveOf, WORKOUT } from './data';
 import { c, font, gutter } from './look';
-import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MainBtn, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
-import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi } from './state';
+import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MainBtn, MoreRest, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
+import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, inText } from './state';
 
 const light = { backgroundImage: `linear-gradient(180deg, ${c.paper} 0%, ${c.mist} 24%, ${c.mist} 100%)` } as unknown as ViewStyle;
 const frost = { backgroundColor: '#ffffffb3', backdropFilter: 'blur(22px)' } as unknown as ViewStyle;
@@ -29,7 +29,7 @@ export function V8() {
       <View style={b.fill}>
         <View style={{ position: 'absolute', left: wide ? 0 : 40, right: wide ? 0 : -60, bottom: 0, top: wide ? 0 : small ? 92 : 128 }}><Movement tone={tone} control={false} style={b.fill} zoom={wide ? 1 : 1.08} /></View>
         <View pointerEvents="box-none" style={{ paddingHorizontal: gutter, paddingTop: small ? 6 : 14 }}>
-          {resting ? <Rise id="r" from="none"><T v="title" size={left > 0 ? 88 : 42} cap={1} style={thin} testID="lw3-rest">{restWords(left)}</T><T v="strong">{setNumber(s) === 1 ? `Rest, then ${item.name.toLowerCase()}` : `Rest, then set ${setNumber(s)}`}</T></Rise>
+          {resting ? <Rise id="r" from="none"><View style={b.clock}><T v="title" size={left > 0 ? 88 : 42} cap={1} style={thin} testID="lw3-rest">{restWords(left)}</T><MoreRest tone="#ffffff9e" /></View><T v="strong">{setNumber(s) === 1 ? `Rest, then ${inText(item.name)}` : `Rest, then set ${setNumber(s)}`}</T></Rise>
             : <Pressable testID="lw3-next-cue" accessibilityRole="button" accessibilityHint="Shows the next cue" onPress={() => act({ type: 'cue', to: s.cue + 1 })}><Rise id={`${item.move}${s.cue}`} from="right"><T v="title" size={wide ? 24 : small ? 36 : 43} style={thin} live testID="lw3-cue">{cues[s.cue]}</T></Rise></Pressable>}
         </View>
       </View>
@@ -41,4 +41,4 @@ export function V8() {
     </View>
   );
 }
-const p = StyleSheet.create({ head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gutter }, dock: { paddingHorizontal: gutter, gap: 4 }, panel: { borderRadius: 30, padding: 24 }, log: { marginHorizontal: 10, borderRadius: 34, paddingHorizontal: 16, paddingBottom: 14, paddingTop: 4, gap: 10 }, pair: { flexDirection: 'row', gap: 22 } });
+const p = StyleSheet.create({ head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gutter }, dock: { paddingHorizontal: gutter, gap: 4 }, panel: { borderRadius: 30, padding: 24 }, log: { marginHorizontal: 10, borderRadius: 34, paddingHorizontal: 16, paddingBottom: 14, paddingTop: 4, gap: 10 }, pair: { flexDirection: 'row', gap: 16 } });
