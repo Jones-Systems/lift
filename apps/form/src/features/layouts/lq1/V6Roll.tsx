@@ -13,7 +13,7 @@ function Whole() {
   const before = s.slots.filter((x) => x.id !== s.at && isDone(s, x.id)), after = s.slots.filter((x) => x.id !== s.at && !isDone(s, x.id));
   const Line = ({ x }: { x: Slot }) => { const m = moveOf(x.id), over = isDone(s, x.id), did = logsOf(s, x.id); return (
     <View style={[row(10), least(short ? 44 : 50), pad(0, 16)]}>
-      <View style={[box(16), { alignItems: 'center' }]}>{over ? <Icon g="check" size={18} c="steel" /> : <View style={[box(7), rad(4), bg(skin.steel)]} />}</View>
+      <View style={[box(18), { alignItems: 'center', justifyContent: 'center' }]}>{over ? <Icon g="check" size={18} c="steel" /> : <View style={[box(7), rad(4), bg(skin.steel)]} />}</View>
       <View style={[flex(), large ? col(0) : row(10, { alignItems: 'baseline', justifyContent: 'space-between' })]}><T s={18} c={over ? 'soft' : 'ink'} lines={1} style={{ flexShrink: 0 }}>{m.name}</T><T s={16} w="num" c="soft" lines={1} style={{ flexShrink: 1 }}>{over ? didText(did) : planText(m, x.sets).replace(w < 390 ? ' each hand' : ' hand', '')}</T></View>
       {over ? null : <Round g="up" label={`Do ${m.name.toLowerCase()} now`} size={44} fill="none" c="steel" on={() => act({ type: 'first', move: x.id })} testID={`first-${x.id}`} />}
     </View>); };

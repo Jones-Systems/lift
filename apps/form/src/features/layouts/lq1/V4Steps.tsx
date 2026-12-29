@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { goOn, halfDone, headline, Icon, leftLine, Main, Nudge, Others, Person, Quiet, RestLine, Round, Stages, Swap, T, Tap, Undo, useCue, useFlow, useLog } from './kit';
 import { against, logsOf, moveOf, planText, platesText, PLANS, setText } from './model';
-import { at, bg, box, flex, glide, high, least, pad, rad, row, up, wide, Z } from './tokens';
+import { bg, box, flex, glide, high, least, pad, rad, row, up, wide, Z } from './tokens';
 
 export function Steps() { return <Stages open={<Climb />} work={<Climb />} />; }
 
@@ -25,11 +25,15 @@ function Climb() {
         {work ? <Round g="close" label="Stop for now" on={() => act({ type: 'leave' })} fill="none" testID="leave" /> : <Quiet say={change ? 'Keep this one' : half ? 'Other options' : 'Change'} icon={change ? 'check' : 'swap'} fill={false} tone="steel" on={() => act({ type: 'panel', panel: change ? null : 'change' })} testID="change" />}
       </View>
       <View style={[flex(), pad(0, Z.edge)]}>
-        {work && show ? <View style={[at({ left: 0, right: 0, top: 0, bottom: -tall * 0.35 })]}><Person run={run} /></View> : null}
-        {work ? (
+        {work && show ? (
+          <View style={[flex(), { paddingTop: short ? 4 : 18 }]}>
+            <View style={row(8, { alignItems: 'flex-start' })}><View style={flex()}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={28 * skin.hero} w="bold">{say}</T></View><Round g="close" label="Hide the movement" on={() => setShow(false)} testID="show" /></View>
+            <View style={[flex(), { marginHorizontal: -Z.edge }]}><Person run={run} /></View>
+          </View>
+        ) : work ? (
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: short ? 8 : 22 }}>
-            <Swap id={`${s.at}${say}`} style={wide(show ? '58%' : short ? '100%' : '92%')}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={(show ? 28 : short ? 32 : 46) * skin.hero} w="bold">{say}</T><T s={17} c="soft" style={[up(10), wide('86%')]}>{cue.more}</T></Swap>
-            <Quiet small say={show ? 'Hide the movement' : 'Show me'} icon={show ? 'close' : 'play'} fill={false} tone="steel" on={() => { setShow(!show); setRun((n) => n + 1); }} style={[{ alignSelf: 'flex-start' }, up(4)]} testID="show" />
+            <Swap id={`${s.at}${say}`} style={wide(short ? '100%' : '92%')}><T s={17} w="strong" c="liveInk">{cue.when}</T><T s={(short ? 32 : 46) * skin.hero} w="bold">{say}</T><T s={17} c="soft" style={[up(10), wide('86%')]}>{cue.more}</T></Swap>
+            <Quiet small say="Show me" icon="play" fill={false} tone="steel" on={() => { setShow(true); setRun((n) => n + 1); }} style={[{ alignSelf: 'flex-start' }, up(4)]} testID="show" />
             <Undo where="order" />
           </ScrollView>
         ) : (

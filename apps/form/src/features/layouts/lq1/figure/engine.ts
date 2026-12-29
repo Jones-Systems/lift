@@ -28,7 +28,7 @@ export class FigureEngine {
   readonly canvas = document.createElement('canvas'); readonly bones: readonly string[];
   private readonly player: MotionPlayer; private readonly renderer: FormRenderer; private readonly watch: ResizeObserver;
   private host: HTMLElement | null = null; private shown: FigureProps | null = null; private raf = 0;
-  private from = 0; private to = 0; private ms = 0; private began = 0; private whole = false; private turned = 0; private lined = 0;
+  private from = 0; private to = 0; private ms = 0; private began = 0; private whole = false; private turned = 0; private lined = 0; private asked = '';
   /** Where the camera looks and how close it is, on its way to where it should. */ private aim: number[] | null = null; private last = 0;
 
   constructor(bin: ArrayBuffer) {
@@ -48,6 +48,8 @@ export class FigureEngine {
   detach(host: HTMLElement): void { if (this.host !== host) return; this.host = null; this.shown = null; this.canvas.remove(); cancelAnimationFrame(this.raf); this.raf = 0; }
 
   show(next: FigureProps): void {
+    // The clock of a rest renders the page four times a second. A person who has not been asked for anything new is not drawn again.
+    const { onPlaces: _p, onMoment: _m, onEnd: _e, label: _l, look, ...rest } = next, asked = JSON.stringify(rest); if (this.shown && this.asked === asked && this.shown.look === look) { this.shown = next; return; } this.asked = asked;
     const was = this.shown, fresh = was?.move !== next.move, now = performance.now(); this.shown = next; if (next.look) this.renderer.look = next.look;
     if (fresh) {
       this.player.load(EXERCISE_FILES[next.move]); this.turned = 0; this.whole = false; this.aim = null;

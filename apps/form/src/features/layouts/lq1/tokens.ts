@@ -20,7 +20,7 @@ export const CLINIC: Skin = {
 };
 /** 8. White on white: no tinted panels, more air, larger lettering, steel as the only accent. */
 export const WHITE: Skin = {
-  ...CLINIC, paper: '#ffffff', tint: '#f0f5f8', line: '#d6e0e7', clear: '#ffffff00', lift: '#ffffff', live: '#24597a', liveInk: '#24597a', hero: 1.12,
+  ...CLINIC, paper: '#ffffff', tint: '#e8eff4', line: '#d6e0e7', clear: '#ffffff00', lift: '#ffffff', live: '#24597a', liveInk: '#24597a', hero: 1.12,
 };
 /** 9. Raised white sheets on a cool grey page. */
 export const SHEETS: Skin = { ...CLINIC, paper: '#e4ecf1', tint: '#d5e1e9', line: '#b4c6d2', clear: '#e4ecf100', lift: '#e4ecf1' };
