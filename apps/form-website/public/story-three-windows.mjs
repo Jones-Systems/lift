@@ -151,7 +151,10 @@ function createStory(story) {
   turn.figure.style.transform = 'none';
   turn.pane.style.clipPath = whole ? 'none' : `path("${d.join('')}")`;
   turn.film.style.transform = `scale(${scale.toFixed(4)})`;
+  // Everyone starts to walk once most of the field is open.
+  if (turn.once) turn.wide = whole ? 1 : rects.reduce((sum, r) => sum + r.w * r.h, 0) / (W * L);
   show(turn);
+  if (turn.once && !turn.rolling) play(turn);
  }
 
  let drawn = new Set();

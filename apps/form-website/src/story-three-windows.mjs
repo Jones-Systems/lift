@@ -94,7 +94,7 @@ function landed() {
 }
 
 // These clips play one time and rest on their last frame; every other clip loops.
-export const onceClips = ['s2-ball', 's10-ball'];
+export const onceClips = ['s2-ball', 's10-ball', 'turn'];
 
 // A picture that has not been made yet is a quiet plain tone with the same description.
 function picture(have, name, alt, eager) {
@@ -110,7 +110,7 @@ function turnPicture(have, alt) {
  if (!wide && !tall) return `<div class="pane"><div class="film" role="img" aria-label="${e(alt)}"></div></div>`;
  const main = wide ? 'turn-wide.webp' : 'turn-tall.webp';
  const source = wide && tall ? `<source media="(max-aspect-ratio: 1/1)" srcset="${src}turn-tall.webp" width="1080" height="2194">` : '';
- const clips = have.has('turn-wide.mp4') && have.has('turn-tall.mp4') ? ` data-clip="${src}turn-wide.mp4" data-clip-tall="${src}turn-tall.mp4"` : '';
+ const clips = have.has('turn-wide.mp4') && have.has('turn-tall.mp4') ? ` data-clip="${src}turn-wide.mp4" data-clip-tall="${src}turn-tall.mp4"${onceClips.includes('turn') ? ' data-once' : ''}` : '';
  return `<div class="pane"><div class="film"${clips}><div class="push"><picture>${source}<img src="${src}${main}" width="${wide ? 2400 : 1080}" height="${wide ? 1350 : 2194}" alt="${e(alt)}" decoding="async" loading="lazy"></picture></div></div></div>`;
 }
 
