@@ -26,6 +26,8 @@ const mix = (a: string, b: string, k: number) =>
 /** The shared renderer paints a toy's head and face and lays out a mat. This person keeps a natural head, quiet eyes and a bare floor. */
 const PLAIN: readonly (readonly [string, string])[] = [
   ['*1.120,aExtra.w)', '*1.0,aExtra.w)'], ['vec2(.0078,.0115)', 'vec2(.0066,.0050)'], ['base=mix(base,vec3(1.),into((length', 'base=mix(base,base,into((length'],
+  // The shirt ends on the arm without a seam: a jump in distance there drew a hairline round it.
+  ['dTop=trunk?tankAt(p):1.', 'dTop=max(tankAt(p),vArm>.5?1.2-p.y:-1.)'],
   ['into(smile)', '0.'], ['step(.5,fract(p.z*46.+.2))', '0.'], ['*step(0.,past)*.5*uShade', '*0.'],
 ];
 const plain = (source: string) => PLAIN.reduce((text, [from, to]) => text.replace(from, to), source);

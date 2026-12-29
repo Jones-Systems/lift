@@ -24,7 +24,7 @@ export function SetScreen({ st, act, now }: { st: State; act: (a: Action) => voi
         <Round icon="list" label="Whole workout" testID="wk2-list" onPress={() => act({ type: 'list' })} />
       </View>
       <Panel key={exercise.id} exercise={exercise} side={sideOf(st)} onTurn={turned} cue={target % exercise.cues.length} set={target + 1} resting={resting}
-        note={st.kept.includes(exercise.id) ? 'You left this on the cues last time' : undefined} />
+        note={st.kept.includes(exercise.id) && target === 0 ? 'You left this on the cues last time' : undefined} />
       <View style={s.status} testID="wk2-status">
         {editing !== null ? (
           <><T face="strong">{scale > 1 ? `Set ${editing + 1}` : `Changing set ${editing + 1}`}</T>
@@ -87,9 +87,10 @@ function Stepper({ name, unit, value, by, least, field, act }: { name: string; u
   const keep = () => { const n = Number(typing); if (typing !== null && typing.trim() !== '' && Number.isFinite(n)) act({ type: 'put', field, value: n }); setTyping(null); };
   return (
     <View style={[s.stepper, field === 'weight' && s.weight]} accessibilityLabel={name}>
-      <Round icon="minus" label={`Less: ${name.toLowerCase()}`} testID={`wk2-${field}-less`} disabled={value <= least} onPress={() => act({ type: 'step', field, by: -Math.min(by, value - least) })} />
+      {/* At bodyweight there is nothing to take off, so the word gets the room. */}
+      {body ? null : <Round icon="minus" label={`Less: ${name.toLowerCase()}`} testID={`wk2-${field}-less`} disabled={value <= least} onPress={() => act({ type: 'step', field, by: -Math.min(by, value - least) })} />}
       <View style={s.stepperMiddle}>
-        {body ? <Pressable accessibilityRole="button" accessibilityLabel="Bodyweight. Type a weight" onPress={() => setTyping('')} testID="wk2-bodyweight"><T role="small" face="strong">Bodyweight</T></Pressable> : (
+        {body ? <Pressable accessibilityRole="button" accessibilityLabel="Bodyweight. Type a weight" onPress={() => setTyping('')} testID="wk2-bodyweight" style={s.bodyweight}><T face="strong" numberOfLines={1}>Bodyweight</T></Pressable> : (
           <>
             <TextInput testID={`wk2-${field}`} accessibilityLabel={name} inputMode="numeric" selectTextOnFocus autoFocus={typing === ''} value={typing ?? String(value)} onFocus={() => setTyping((v) => v ?? String(value))} onChangeText={(v) => setTyping(v.replace(/[^0-9]/g, '').slice(0, 3))}
               onBlur={keep} onSubmitEditing={keep} allowFontScaling={false} style={[s.input, number, { fontFamily: font.strong }]} />

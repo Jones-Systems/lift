@@ -14,7 +14,7 @@ export const EXERCISES: readonly Exercise[] = [
     { say: 'Sit down between your feet', how: 'Hips and knees bend together, as if you were reaching for a low chair.' },
     { say: 'Knees point where your toes point', how: 'If they drift in on the way up, press them gently out.' },
     { say: 'Keep your whole foot down', how: 'Feel the heel, the big toe and the little toe, all the way up.' }] },
-  { id: 'push-up', name: 'Push-up', sets: 3, plan: { reps: 10, weight: 0 }, last: '10, 9, 8', view: [0.95, 0.2, 1.06], far: 0.56, cues: [
+  { id: 'push-up', name: 'Push-up', sets: 3, plan: { reps: 10, weight: 0 }, last: '10, 9, 8', view: [0.95, 0.2, 1.14], far: 0.56, cues: [
     { say: 'One long line, head to heels', how: 'When your hips start to sag, end the set there.' },
     { say: 'Elbows angle back', how: 'About halfway between your ribs and straight out.' },
     { say: 'Push the floor away', how: 'Finish with straight arms and your shoulder blades spread.' }] },

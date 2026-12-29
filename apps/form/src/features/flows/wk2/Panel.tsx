@@ -21,7 +21,7 @@ export function Panel({ exercise, side, onTurn, cue, set, resting, note }: {
   const angle = useRef(new Animated.Value(at(side))).current, base = useRef(at(side)), wide = useRef(1), dragged = useRef(0), shown = useRef(side);
   const [busy, setBusy] = useState(false), [tall, setTall] = useState(0);
   // The movement plays when this side comes into view, then stands still until it is asked again.
-  const [run, setRun] = useState(calm || resting || side === 'cues' ? 0 : 1), [playing, setPlaying] = useState(false), [quarter, setQuarter] = useState(0);
+  const [run, setRun] = useState(calm || resting || side === 'cues' ? 0 : 1), [playing, setPlaying] = useState(false), [quarter, setQuarter] = useState(0), [live, setLive] = useState(false);
   const restless = useRef(resting); restless.current = resting;
 
   const settle = useCallback((to: number, ms: number) => {
@@ -59,13 +59,14 @@ export function Panel({ exercise, side, onTurn, cue, set, resting, note }: {
   return (
     <View style={[s.panel, SIDEWAYS, { minHeight: Math.min(size.leastPanel, height * 0.5) }]} testID="wk2-panel" {...pan.panHandlers}
       onLayout={(e) => { wide.current = Math.max(1, e.nativeEvent.layout.width); setTall(e.nativeEvent.layout.height); }}>
-      <Animated.View style={[s.side, { backgroundColor: resting ? c.moveRest : c.move }, turned(0), away('move')]} {...facing('move')} testID="wk2-side-move">
+      <Animated.View style={[s.side, { backgroundColor: resting && live ? c.moveRest : c.move }, turned(0), away('move')]} {...facing('move')} testID="wk2-side-move">
         <Pressable style={s.stage} onPress={flip} accessible={false} focusable={false} testID="wk2-tap-move">
-          <Person exercise={exercise} run={run} quarter={quarter} resting={resting} reduceMotion={calm} label={`${exercise.name}, shown by a person`} onPlaying={setPlaying} />
-          <View style={s.stageButtons}>
+          <Person exercise={exercise} run={run} quarter={quarter} resting={resting} reduceMotion={calm} label={`${exercise.name}, shown by a person`} onPlaying={setPlaying} onLive={() => setLive(true)} />
+          {/* A still picture has nothing to play or turn. */}
+          {live ? <View style={s.stageButtons}>
             <Round icon={playing ? 'pause' : 'play'} label={playing ? 'Stop the movement' : 'Show the movement again'} testID="wk2-play" style={s.stageButton} onPress={() => setRun((n) => (playing ? 0 : Math.abs(n) + 1 + (n ? 0 : Date.now())))} />
             <Round icon="around" label="Look from another side" testID="wk2-around" style={s.stageButton} onPress={() => setQuarter((n) => n + 1)} />
-          </View>
+          </View> : null}
         </Pressable>
         <Strip side="cues" onPress={flip} label={`Turn over to the cues. For set ${set}: ${now.say}`} small={`Cue for set ${set}`} text={now.say} />
       </Animated.View>
@@ -73,7 +74,7 @@ export function Panel({ exercise, side, onTurn, cue, set, resting, note }: {
         <ScrollView style={[s.fill, s.deep, s.under]} contentContainerStyle={s.grow} showsVerticalScrollIndicator={false}>
           <Pressable style={[s.cues, tight && s.cuesTight]} onPress={flip} accessible={false} focusable={false} testID="wk2-tap-cues">
             <View style={s.cueNow}>
-              <T role="small" color={c.cuesSoft}>{note ?? `For set ${set}`}</T>
+              <T role="small" color={c.cuesSoft}>{note ?? `Cue for set ${set}`}</T>
               <T role={tight ? 'cueTight' : 'cue'} face="strong" color={c.cuesText} accessibilityRole="header" testID="wk2-cue-now">{now.say}</T>
               <T role={tight ? 'body' : 'lead'} color={c.cuesText}>{now.how}</T>
             </View>

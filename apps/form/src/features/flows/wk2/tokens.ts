@@ -23,7 +23,7 @@ export const turn = { ms: 440, backMs: 260, sure: 0.18, flick: 0.35, slop: 9, pe
 
 /** The person in plain training clothes, lit evenly. */
 export const person = {
-  skin: '#c69474', hair: '#3a3331', face: '#2c2725', top: '#5f7a83', shorts: '#2e4349', seam: '#4b636b', sock: '#c9d0cf', shoe: '#37494e', sole: '#7f8d90',
+  skin: '#c69474', hair: '#3a3331', face: '#2c2725', top: '#5f7a83', shorts: '#2e4349', seam: '#4b636b', sock: '#c9d0cf', shoe: '#37494e', sole: '#465a60',
   shade: '#a9a4a6', shadow: '#1d3a40', depth: 0.2, steel: '#c3cdd0', plate: '#33474d', plateInner: '#52686e', bench: '#3b5056', muscle: '#5f7a83',
 } as const;
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' } as const;

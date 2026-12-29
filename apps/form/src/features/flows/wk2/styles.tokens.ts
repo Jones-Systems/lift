@@ -24,7 +24,7 @@ export const s = StyleSheet.create({
   chipIn: { flexGrow: 1, justifyContent: 'center', paddingLeft: 12 }, chipNow: { backgroundColor: c.quiet }, chipEdit: { backgroundColor: c.ink },
   undo: { justifyContent: 'center', alignItems: 'center', minWidth: size.target },
   weight: { flex: 1.28 }, steppers: { flexDirection: 'row', gap: 20, marginBottom: 10 },
-  stepper: { flex: 1, minHeight: size.stepper, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepperMiddle: { flex: 1, alignItems: 'center' }, off: { opacity: 0.4 },
+  stepper: { flex: 1, minHeight: size.stepper, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepperMiddle: { flex: 1, alignItems: 'center' }, off: { opacity: 0.4 }, bodyweight: { minHeight: size.target, justifyContent: 'center' },
   input: { width: '100%', textAlign: 'center', color: c.ink, padding: 0, borderWidth: 0 },
   button: { minHeight: size.button, borderRadius: size.buttonRadius, backgroundColor: c.green, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   buttonDown: { backgroundColor: c.greenDown }, buttonLight: { backgroundColor: c.cuesText },
