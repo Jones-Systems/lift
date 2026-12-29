@@ -44,7 +44,7 @@ export const FLOWS: readonly FlowSpec[] = [
   {
     id: 'voice-coach-v3',
     title: 'Voice coaching v3',
-    summary: 'Ask the coach out loud or by typing. The action dock stays fixed and the answer comes before the question.',
+    summary: 'Ask the coach from any page, out loud or by typing, and watch the change happen, with undo.',
     icon: 'mic',
     screens: VOICE_STATES,
     render: (screen) => <VoiceCoach state={screen as VoiceState} />,

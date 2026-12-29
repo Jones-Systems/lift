@@ -1,498 +1,333 @@
-// Voice coaching v3. The dock is fixed at the bottom of the screen in every state: Type on the left, the
-// capture disc in the middle, one contextual control on the right. The disc is green and lit only while the
-// microphone is live; at rest it is a quiet white control. The coach's answer always sits above the words it
-// answers, and typing is one tap away from every state, including when the microphone or the network is not
-// available. At large text the dock stays one compact band: the disc steps down a size, captions follow the
-// dock's display cap, and the typed field sits beside one column of speak and send, two rows tall.
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { typeStyles } from '../../../variants/a/theme';
-import { Icon, semanticIcon, type IconName } from '../../shared/icons';
-import { BusyIndicator } from '../../shared/inline';
-import { haptic, motionEasing, timingConfig } from '../../shared/motion';
+// Voice coaching. The coach sits in one spot on every page: the right-hand end of the row above the tab bar.
+// Tap it and talk, or type; the page itself changes in front of you, and Put back stays beside the change. There is no
+// conversation screen: the coach's sheet rises over the bottom and the thing being changed is always in view.
+// `placement="bar"` is the alternative: the same coach standing in the middle of the tab bar.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../shared/motionProvider';
-import {
-  Card, Divider, FlowScreen, GradientFill, LinkAction, OverFill, Note, QuietButton, ScreenHeader, Stack, T, Tag, useEffectiveScale, useFlowEnv, useLineGlyph,
-  useTextCap, useTextPoints,
-} from '../kit';
-import { flow, t } from '../tokens';
+import { GradientFill, useFlowEnv } from '../kit';
+import { AppBar } from './AppBar';
+import { CoachButton } from './CoachButton';
+import { CoachSheet, OnSheet, TalkField } from './CoachPanel';
+import { StageContext, type Change, type PageProps, type StageApi } from './contract';
+import { clock, currentSet, PAUSE_LINE, PAUSE_OPENERS, sampleApp, setTotals, targets, type AppState, type PageId, type TargetId } from './model';
+import { PlanPage, PlanSeat } from './pages/PlanPage';
+import { useHistoryOpen } from './pages/progressModel';
+import { ProgressPage, ProgressSeat } from './pages/ProgressPage';
+import { TodayPage, TodaySeat } from './pages/TodayPage';
+import { WorkoutPage, WorkoutSeat } from './pages/WorkoutPage';
+import { hold } from './pages/workoutRest';
+import { Places } from './Places';
+import { voice } from './tokens';
+import { Backdrop, ChangeLine, Credit, Say } from './ui';
+import { useCoach, type Coach, type Opening, type Phase } from './useCoach';
 
 export const VOICE_STATES = [
-  { id: 'ready', label: 'Ready' },
+  { id: 'workout', label: 'Mid-workout' },
+  { id: 'watch', label: 'Watch it happen' },
   { id: 'listening', label: 'Listening' },
   { id: 'thinking', label: 'Thinking' },
-  { id: 'answer', label: 'Answer' },
-  { id: 'typed', label: 'Typed' },
+  { id: 'doing', label: 'Doing' },
+  { id: 'done', label: 'Done' },
+  { id: 'choices', label: 'A couple of choices' },
+  { id: 'today', label: 'Today' },
+  { id: 'plan', label: 'Plan' },
+  { id: 'progress', label: 'Progress' },
+  { id: 'pause', label: 'Pause and ask' },
+  { id: 'typed', label: 'Typing' },
   { id: 'denied', label: 'Mic off' },
   { id: 'offline', label: 'Offline' },
+  { id: 'places', label: 'Two places' },
+  { id: 'bar', label: 'In the tab bar' },
 ] as const;
-
 export type VoiceState = (typeof VOICE_STATES)[number]['id'];
-type Phase = 'ready' | 'listening' | 'thinking' | 'answer' | 'denied' | 'offline';
+export type Placement = 'corner' | 'bar';
 
-type Answer = Readonly<{ headline: string; points: readonly { icon: IconName; text: string }[]; basis: string }>;
-
-/** Sample exchanges. The workout and every number in it are invented. */
-const SAMPLES: readonly { question: string; answer: Answer }[] = [
-  {
-    question: 'Should I add weight for my last set?',
-    answer: {
-      headline: 'Stay at 60 kg for this set.',
-      points: [
-        { icon: 'gauge', text: 'Your last two reps slowed down in set 1.' },
-        { icon: 'trending-up', text: 'If all five feel steady today, add 2.5 kg next session.' },
-      ],
-      basis: 'From today’s workout: back squat, set 1 of 3 logged.',
-    },
-  },
-  {
-    question: 'How long should I rest before the next set?',
-    answer: {
-      headline: 'Rest about 2 minutes.',
-      points: [
-        { icon: 'timer', text: 'That matches the rest written in today’s plan.' },
-        { icon: 'activity', text: 'Start when your breathing is back to normal.' },
-      ],
-      basis: 'From today’s workout: back squat, 3 sets of 5.',
-    },
-  },
-  {
-    question: 'What can I do instead of back squats?',
-    answer: {
-      headline: 'Try goblet squats today.',
-      points: [
-        { icon: 'dumbbell', text: 'Same movement with one dumbbell, and no rack needed.' },
-        { icon: 'list-checks', text: 'Keep the 3 sets of 5 already in your plan.' },
-      ],
-      basis: 'From your plan: lower body, day 2.',
-    },
-  },
-];
-
-const OUT_OF_SCOPE: Answer = {
-  headline: 'I can help with today’s workout.',
-  points: [
-    { icon: 'dumbbell', text: 'Ask about the weight, your rest, or swapping an exercise.' },
-    { icon: 'message-circle', text: 'Say it in your own words. Short questions work best.' },
-  ],
-  basis: 'I answer from your plan and what you’ve logged today.',
+type Scene = Readonly<{ page: PageId; active: boolean; opening: Opening; placement?: Placement; paused?: boolean }>;
+const atRest: Opening = { phase: 'rest' };
+const scene = (page: PageId, opening: Opening = atRest, active = page === 'workout', placement: Placement = 'corner'): Scene => ({ page, active, opening, placement });
+const SCENES: Readonly<Record<Exclude<VoiceState, 'places'>, Scene>> = {
+  workout: scene('workout'),
+  watch: scene('workout', { phase: 'rest', plays: true }),
+  listening: scene('workout', { phase: 'listening', intent: 'swap-sets' }),
+  thinking: scene('workout', { phase: 'thinking', intent: 'swap-sets' }),
+  doing: scene('workout', { phase: 'doing', intent: 'swap-sets' }),
+  done: scene('workout', { phase: 'done', intent: 'swap-sets' }),
+  choices: scene('workout', { phase: 'answer', intent: 'tired' }),
+  today: scene('today'),
+  plan: scene('plan'),
+  progress: scene('progress'),
+  pause: { ...scene('workout', { phase: 'ready', line: PAUSE_LINE, openers: PAUSE_OPENERS }), paused: true },
+  typed: scene('today', { phase: 'ready', draft: 'I only have 20 minutes' }),
+  denied: scene('workout', { phase: 'ready', mic: 'off' }),
+  offline: scene('workout', { phase: 'offline', intent: 'swap-sets' }),
+  bar: scene('workout', atRest, true, 'bar'),
 };
 
-const answerFor = (question: string): Answer =>
-  SAMPLES.find((item) => item.question.toLowerCase() === question.trim().toLowerCase())?.answer ?? OUT_OF_SCOPE;
+const PAGES: Record<PageId, { Page: (props: PageProps) => React.ReactNode; Seat: (props: PageProps) => React.ReactNode }> = {
+  today: { Page: TodayPage, Seat: TodaySeat },
+  plan: { Page: PlanPage, Seat: PlanSeat },
+  workout: { Page: WorkoutPage, Seat: WorkoutSeat },
+  progress: { Page: ProgressPage, Seat: ProgressSeat },
+};
 
-const HEARD_SO_FAR = 'Should I add weight for';
+const PHASE_SCREEN: Partial<Record<Phase, string>> = {
+  ready: 'Ask', listening: 'Listening', thinking: 'Thinking', doing: 'Doing', done: 'Done', answer: 'Answer', undone: 'Put back', offline: 'Offline',
+};
+const PAGE_SCREEN: Record<PageId, string> = { workout: 'Mid-workout', today: 'Today', plan: 'Plan', progress: 'Progress' };
+
+/** Tells a surrounding preview frame which screen is showing. Does nothing outside a frame. */
+function useScreenReport(screen: string | null) {
+  useEffect(() => {
+    if (screen === null || Platform.OS !== 'web' || typeof window === 'undefined' || !window.parent || window.parent === window) return;
+    window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
+  }, [screen]);
+}
 
 export function VoiceCoach({ state }: { state: VoiceState }) {
-  const [phase, setPhase] = useState<Phase>(state === 'typed' ? 'ready' : state);
-  const [typing, setTyping] = useState(state === 'typed');
-  const [draft, setDraft] = useState(state === 'typed' ? SAMPLES[1].question : '');
-  const [question, setQuestion] = useState<string | null>(state === 'thinking' || state === 'answer' || state === 'offline' ? SAMPLES[0].question : null);
-  const [byVoice, setByVoice] = useState(true);
-  const [sound, setSound] = useState(true);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const clear = () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-  };
-  useEffect(() => clear, []);
-
-  /** A question was asked through this screen: think, then answer. Deep-linked states never advance alone. */
-  const ask = (text: string, voice: boolean) => {
-    clear();
-    setQuestion(text);
-    setByVoice(voice);
-    setTyping(false);
-    setDraft('');
-    setPhase('thinking');
-    timer.current = setTimeout(() => setPhase('answer'), flow.disc.answerMs);
-  };
-  const cancel = () => {
-    clear();
-    if (phase === 'thinking') setQuestion(null);
-    setPhase('ready');
-  };
-  const pressDisc = () => {
-    if (phase === 'listening') { haptic('success'); ask(SAMPLES[0].question, true); return; }
-    haptic('medium');
-    clear();
-    setTyping(false);
-    setPhase('listening');
-  };
-  const openTyping = (text?: string) => {
-    clear();
-    if (phase === 'listening' || phase === 'thinking') setPhase('ready');
-    if (text !== undefined) setDraft(text);
-    setTyping(true);
-  };
-
-  const answer = question ? answerFor(question) : null;
-  const micBlocked = phase === 'denied' || phase === 'offline' || phase === 'thinking';
-
-  return (
-    <FlowScreen testID="voice"
-      dock={typing ? (
-        <Composer draft={draft} onDraft={setDraft} onSend={() => ask(draft.trim(), false)}
-          onSpeak={() => { setTyping(false); if (phase !== 'denied' && phase !== 'offline') pressDisc(); }} micOff={phase === 'denied'} />
-      ) : (
-        <VoiceDock phase={phase} blocked={micBlocked} sound={sound} onDisc={pressDisc} onType={() => openTyping()} onCancel={cancel}
-          onSound={() => setSound((value) => !value)} />
-      )}>
-      <ScreenHeader eyebrow="Coach · Back squat, set 2 of 3" title="Ask your coach" testID="voice-title" />
-
-      {phase === 'denied' ? (
-        <Note tone="warning" icon="mic-off" testID="voice-denied" title="The microphone is off for Form"
-          text="Turn it on in Settings to ask out loud. You can type your question right now.">
-          <QuietButton size="compact" label="Open Settings" icon="settings" testID="voice-open-settings" />
-          <QuietButton size="compact" label="Retry" icon={semanticIcon.retry} testID="voice-denied-retry" onPress={pressDisc} />
-        </Note>
-      ) : null}
-
-      {phase === 'offline' ? (
-        <Note tone="warning" icon="wifi-off" testID="voice-offline" title="You’re offline"
-          text="Your coach needs a connection to answer. Your question is kept below, so you won’t need to say it again.">
-          <QuietButton size="compact" label="Retry" icon={semanticIcon.retry} testID="voice-offline-retry" onPress={() => question && ask(question, byVoice)} />
-          <QuietButton size="compact" label="Edit as text" icon="pencil" testID="voice-offline-edit" onPress={() => openTyping(question ?? '')} />
-        </Note>
-      ) : null}
-
-      {phase === 'listening' ? <Listening /> : null}
-
-      {phase === 'thinking' ? (
-        <Card level="e2" testID="voice-thinking">
-          <Tag label="Coach’s answer" icon="message-circle" />
-          <View style={s.busy} accessible accessibilityRole="progressbar" accessibilityState={{ busy: true }} accessibilityLabel="Working out an answer">
-            <BusyIndicator decorative color={t.color.secondary} />
-            <T tone="secondary" style={s.flex}>Working out an answer…</T>
-          </View>
-          <View style={s.skeleton} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {flow.answer.skeletonWidths.map((width) => <View key={width} style={[s.skeletonBar, { width }]} />)}
-          </View>
-        </Card>
-      ) : null}
-
-      {phase === 'answer' && answer ? (
-        <Card level="e3" testID="voice-answer">
-          <Tag label="Coach’s answer" icon="message-circle" />
-          <T role="sectionTitle" accessibilityRole="header" testID="voice-answer-headline">{answer.headline}</T>
-          <View style={s.points}>
-            {answer.points.map((point) => <AnswerPoint key={point.text} icon={point.icon} text={point.text} />)}
-          </View>
-          <Divider />
-          <T role="meta" tone="secondary">{answer.basis}</T>
-        </Card>
-      ) : null}
-
-      {question && phase !== 'listening' ? (
-        <Stack gap="tight" testID="voice-asked">
-          <View style={s.askedHead}>
-            <T role="caption" tone="secondary">What you asked</T>
-            {phase === 'offline' ? <Tag label="Not sent yet" icon="cloud-off" tone="saved" /> : null}
-          </View>
-          <View style={s.quote}>
-            <View style={s.quoteBar} />
-            <View style={s.quoteText}>
-              <T testID="voice-question">{`“${question}”`}</T>
-              <T role="meta" tone="secondary">{byVoice ? 'Heard by voice' : 'Typed'}</T>
-            </View>
-          </View>
-          {phase === 'answer' ? (
-            <LinkAction label="Not what you said? Edit as text" icon="pencil" testID="voice-edit" onPress={() => openTyping(question)} />
-          ) : null}
-        </Stack>
-      ) : null}
-
-      {phase === 'ready' || phase === 'denied' ? (
-        <Stack gap="tight" testID="voice-suggestions">
-          <T role="caption" tone="secondary">Try asking</T>
-          <Card style={s.suggestions}>
-            {SAMPLES.map((item, index) => (
-              <View key={item.question}>
-                {index > 0 ? <Divider /> : null}
-                <Pressable accessibilityRole="button" accessibilityLabel={`Ask: ${item.question}`} testID={`voice-suggestion-${index + 1}`}
-                  onPress={() => { haptic('selection'); ask(item.question, false); }}
-                  style={({ pressed }) => [s.suggestion, pressed && s.suggestionPressed]}>
-                  <T style={s.flex}>{item.question}</T>
-                  <Icon name="chevron-right" size="inline" color={t.color.secondary} />
-                </Pressable>
-              </View>
-            ))}
-          </Card>
-          {phase === 'ready' ? (
-            <View style={s.privacy} testID="voice-privacy">
-              <Icon name="mic" size="inline" color={t.color.secondary} />
-              <T role="meta" tone="secondary" style={s.flex}>Form listens only while the disc is green. Tap it again to stop.</T>
-            </View>
-          ) : null}
-        </Stack>
-      ) : null}
-    </FlowScreen>
-  );
+  const [tried, setTried] = useState<Placement | null>(null);
+  useScreenReport(state === 'places' && !tried ? 'Two places' : null);
+  if (state === 'places' && !tried) return <Places onTry={setTried} />;
+  const chosen = state === 'places' ? scene('workout', atRest, true, tried ?? 'corner') : SCENES[state];
+  return <CoachedApp key={`${state}:${tried ?? ''}`} scene={chosen} report />;
 }
 
-/* ---------------- listening ---------------- */
-
-/** One reason in the answer: its glyph grows with the text and stays centred on the first line. */
-function AnswerPoint({ icon, text }: { icon: IconName; text: string }) {
-  const glyph = useLineGlyph('notice');
-  return (
-    <View style={s.point}>
-      <View style={{ marginTop: glyph.top }}><Icon name={icon} size={glyph.size} color={t.color.action} /></View>
-      <T style={s.flex}>{text}</T>
-    </View>
-  );
-}
-
-function Listening() {
-  return (
-    <Card level="e2" testID="voice-listening">
-      <View style={s.listenHead}>
-        <T role="bodyStrong" accessibilityRole="header" accessibilityLiveRegion="polite">Listening</T>
-        <Meter />
-      </View>
-      <T role="sectionTitle" tone="secondary" testID="voice-partial">{`${HEARD_SO_FAR}…`}</T>
-      <T role="meta" tone="secondary">Tap the green disc when you’ve finished. Nothing is sent until then.</T>
-    </Card>
-  );
-}
-
-/** Level bars beside “Listening”. They move on a slow clock; under Reduce Motion they hold still. */
-function Meter() {
+/** The app with the coach on it. `still` draws it as a picture: no reports and no openings of its own. */
+export function CoachedApp({ scene: { page, active, opening, placement = 'corner', paused }, report }: { scene: Scene; report?: boolean }) {
+  const [app, setApp] = useState<AppState>(() => sampleApp(page, active));
+  const { gutter, height, compact, large } = useFlowEnv();
+  const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
-  const [tick, setTick] = useState(0);
+  const coach = useCoach(app, setApp, opening);
+  const { phase, isOpen } = coach;
+  const beat = phase === 'listening' ? coach.heard : 0;
+  const bar = placement === 'bar';
+  const short = height < voice.shortScreen;
+  const history = useHistoryOpen() && app.page === 'progress';
+  useScreenReport(report ? PHASE_SCREEN[phase] ?? (history ? 'History' : PAGE_SCREEN[app.page]) : null);
+
+  const update = useCallback((edit: (now: AppState) => AppState) => setApp(edit), []);
+  const go = useCallback((next: PageId) => { coach.close('stay'); setApp((now) => ({ ...now, page: next })); }, [coach]);
+  const props: PageProps = { app, update, go, askCoach: coach.open };
+
+  /* Where things are, so the page can be brought into view and a seed can be thrown at it. */
+  const root = useRef<View | null>(null);
+  const scroller = useRef<ScrollView | null>(null);
+  const offset = useRef(0);
+  const nodes = useRef(new Map<TargetId, View>());
+  const [sheetHeight, setSheetHeight] = useState(0);
+  const sheet = useRef(0);
+  const measured = useCallback((height: number) => { sheet.current = height; setSheetHeight(height); }, []);
+  const register = useCallback((id: TargetId, node: View | null) => { if (node) nodes.current.set(id, node); else nodes.current.delete(id); }, []);
+
+  /* On a keyboard, Escape does what the cross does. */
+  const { dismiss, back } = coach;
   useEffect(() => {
-    if (reduce) return undefined;
-    const id = setInterval(() => setTick((value) => value + 1), flow.disc.meterStepMs);
-    return () => clearInterval(id);
-  }, [reduce]);
-  const span = flow.disc.meterHeight;
-  return (
-    <View style={s.meter} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="voice-meter">
-      {Array.from({ length: flow.disc.meterBars }, (_unused, index) => {
-        const level = flow.disc.meterFloor + (1 - flow.disc.meterFloor) * Math.abs(Math.sin(index * 1.7 + tick * 0.9));
-        return <View key={index} style={[s.meterBar, { height: Math.round(span * level) }]} />;
-      })}
-    </View>
-  );
-}
+    if (!isOpen || Platform.OS !== 'web' || typeof window === 'undefined' || !window.addEventListener) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, dismiss]);
 
-/* ---------------- dock ---------------- */
-
-const DISC_WORDS: Record<Phase, { caption: string; label: string; icon: IconName }> = {
-  ready: { caption: 'Tap to ask', label: 'Ask out loud', icon: 'mic' },
-  answer: { caption: 'Ask again', label: 'Ask another question out loud', icon: 'mic' },
-  listening: { caption: 'Listening', label: 'Stop listening and send', icon: 'mic' },
-  thinking: { caption: 'Thinking', label: 'Ask out loud', icon: 'mic' },
-  denied: { caption: 'Mic is off', label: 'Ask out loud', icon: 'mic-off' },
-  offline: { caption: 'Offline', label: 'Ask out loud', icon: 'mic' },
-};
-
-const DISC_REASON: Partial<Record<Phase, string>> = {
-  thinking: 'Your coach is answering.',
-  denied: 'The microphone is off for Form. Type instead.',
-  offline: 'You’re offline. Retry when you’re connected.',
-};
-
-function VoiceDock({ phase, blocked, sound, onDisc, onType, onCancel, onSound }: {
-  phase: Phase; blocked: boolean; sound: boolean; onDisc: () => void; onType: () => void; onCancel: () => void; onSound: () => void;
-}) {
-  const { large } = useFlowEnv();
-  const live = phase === 'listening';
-  const words = DISC_WORDS[phase];
-  const busy = phase === 'listening' || phase === 'thinking';
-  const size = large ? flow.disc.sizeLarge : flow.disc.size;
-  const disc = { width: size, height: size };
-  return (
-    <View style={s.dockRow} testID={large ? 'voice-dock-compact' : undefined}>
-      <View style={s.slot}>
-        <SideControl icon="type" caption="Type" label="Type your question instead" testID="voice-type" onPress={onType} />
-      </View>
-      <View style={s.discSlot}>
-        <View style={[s.discWrap, disc]}>
-          {live ? <Halo /> : null}
-          <Pressable testID="voice-disc" accessibilityRole="button" accessibilityLabel={words.label} accessibilityHint={DISC_REASON[phase]}
-            accessibilityState={{ disabled: blocked, selected: live }} disabled={blocked} onPress={onDisc}
-            style={({ pressed }) => [s.disc, disc, live ? s.discLive : blocked ? s.discBlocked : s.discIdle, pressed && !live && s.discPressed]}>
-            {live ? <View testID="voice-disc-glow" style={s.discFill}><GradientFill stops={flow.gradient.action} radius={size} /></View> : null}
-            <OverFill><Icon name={words.icon} size={flow.disc.icon} color={live ? t.color.onAction : blocked ? t.color.secondary : t.color.ink} /></OverFill>
-          </Pressable>
-        </View>
-        <T role="caption" tone={live ? 'ink' : 'secondary'} style={s.centre} testID="voice-disc-caption">{words.caption}</T>
-      </View>
-      <View style={s.slot}>
-        {busy
-          ? <SideControl icon="x" caption="Cancel" label={live ? 'Cancel. Nothing is sent.' : 'Cancel this question'} testID="voice-cancel" onPress={onCancel} />
-          : <SideControl icon={sound ? 'volume-2' : 'volume-x'} caption={sound ? 'Sound on' : 'Sound off'} testID="voice-sound"
-              label={sound ? 'Answers are read aloud. Turn sound off.' : 'Answers are silent. Turn sound on.'} onPress={onSound} />}
-      </View>
-    </View>
-  );
-}
-
-function SideControl({ icon, caption, label, onPress, testID }: { icon: IconName; caption: string; label: string; onPress: () => void; testID: string }) {
-  const { large } = useFlowEnv();
-  const target = large ? flow.disc.sideTargetLarge : flow.disc.sideTarget;
-  return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptic('selection'); onPress(); }} style={s.side}>
-      {({ pressed }) => (
-        <>
-          <View style={[s.sideStage, { height: large ? flow.disc.sizeLarge : flow.disc.size }]}>
-            <View style={[s.sideDisc, { width: target, height: target }, pressed && s.sideDiscPressed]}>
-              <Icon name={icon} size={flow.disc.sideIcon} color={t.color.ink} />
-            </View>
-          </View>
-          <T role="caption" tone="secondary" style={s.centre}>{caption}</T>
-        </>
-      )}
-    </Pressable>
-  );
-}
-
-const HALO_MIN_SCALE = flow.disc.haloMinScale;
-const HALO_SCALE_SPAN = flow.disc.haloMaxScale - flow.disc.haloMinScale;
-const HALO_MIN_OPACITY = flow.disc.haloMinOpacity;
-const HALO_OPACITY_SPAN = flow.disc.haloMaxOpacity - flow.disc.haloMinOpacity;
-
-/** The lit ring around the disc while the microphone is live. It breathes; under Reduce Motion it holds. */
-function Halo() {
-  const reduce = useReduceMotion();
-  const pulse = useSharedValue(1);
+  /* A keyboard or a screen reader is never left nowhere: when the coach closes, it is back on the coach's button. */
+  const opened = useRef(isOpen);
   useEffect(() => {
-    if (reduce) {
-      cancelAnimation(pulse);
-      pulse.value = 1;
-      return undefined;
+    if ((opened.current || back) && !isOpen && Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="voice-disc"]')?.focus({ preventScroll: true });
+    opened.current = isOpen;
+  }, [isOpen, back]);
+
+  /* History opens, and closes, at its top. */
+  useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [history]);
+
+  const reply = coach.reply;
+  /* Pausing, or saying that something is wrong, stops the workout's clock until the person carries on. */
+  const running = app.page === 'workout' && app.workout.status === 'active';
+  const wait = paused || (!!reply?.calm && running);
+  useLayoutEffect(() => { if (wait) hold(); }, [wait]);
+  const looking = useMemo<readonly TargetId[]>(() => (phase === 'thinking' && reply ? reply.looking : []), [phase, reply]);
+  const working = phase === 'doing' && reply && coach.step >= 0 ? reply.steps[coach.step].target : null;
+  // Once it is done, the last thing it changed stays in view above the sheet.
+  const landed = (phase === 'done' || phase === 'undone') && reply ? reply.steps : null;
+  // On the workout, opening the coach keeps the set in hand in view: that is what most requests are about.
+  const asking = running && (phase === 'listening' || phase === 'ready' || phase === 'answer') ? currentSet(app)?.set.id : undefined;
+  const watched = working ?? looking[0] ?? (asking ? targets.set(asking) : null);
+
+  /** Scrolls the page so a target sits in the part the conversation, when open, leaves free. */
+  const home = useRef<number | null>(null);
+  const stayed = useRef<number | null>(null);
+  const openNow = useRef(isOpen);
+  openNow.current = isOpen;
+  const reveal = useCallback((target: TargetId) => {
+    const node = nodes.current.get(target);
+    const frame = root.current;
+    if (!node?.measureInWindow || !frame) return;
+    frame.measureInWindow((_fx, fy, _fw, fh) => node.measureInWindow((_x, y, _w, h) => {
+      // Measured for a sheet that has closed since: the page is already on its way back.
+      if (openNow.current !== isOpen) return;
+      const seat = voice.seat.height + voice.bar.height + insets.bottom;
+      const free = fh - seat - (isOpen ? sheet.current : 0) - voice.frame.top;
+      const top = y - fy;
+      // Moves only as far as it must, so the clock and the movement stay put whenever they can.
+      const head = insets.top + voice.frame.gap;
+      const over = top + h - free;
+      // When the sheet gets shorter the page comes back down with it, no further than where the person had it.
+      const back = isOpen && home.current !== null ? Math.min(0, Math.max(over, home.current - offset.current)) : 0;
+      const by = top < head ? top - head : over > 0 ? Math.min(over, top - head) : back;
+      if (!(h > 0) || Math.abs(by) < 1 || (top < head && offset.current + by < 0 && offset.current <= 0)) return;
+      if (isOpen && home.current === null) home.current = stayed.current ?? offset.current;
+      scroller.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: !reduce });
+    }));
+  }, [insets.bottom, insets.top, isOpen, reduce]);
+  const toTop = useCallback(() => { home.current = null; scroller.current?.scrollTo({ y: 0, animated: !reduce }); }, [reduce]);
+  useEffect(() => {
+    if (!watched && !landed) return undefined;
+    const look = () => {
+      // Something the coach left out has no place any more, so the last change that does is shown.
+      const target = watched ?? [...landed!].reverse().find((step) => nodes.current.has(step.target))?.target;
+      if (target) reveal(target);
+    };
+    // Once as the light reaches it, and once more when what has landed has taken its full height.
+    const ids = voice.pace.look.map((ms) => setTimeout(look, ms));
+    return () => ids.forEach(clearTimeout);
+  }, [watched, landed, coach.landed, sheetHeight, reveal]);
+
+  const { undoable } = coach;
+  // The finish page has its own way back, so the note stays off it.
+  const finished = app.page === 'workout' && app.workout.status === 'finished';
+  const changed = useMemo<Change | null>(() => {
+    if (isOpen || finished) return null;
+    const of = back ?? (coach.noteHidden || undoable?.reply.view ? null : undoable);
+    if (!of?.reply.mark || (!back && of.reply.moot?.(app))) return null;
+    return { mark: back ? of.reply.undoneSay ?? 'Back to how it was.' : of.reply.mark, page: of.page, targets: of.reply.steps.map((step) => step.target), back: !!back, brief: large && of.page === app.page };
+  }, [undoable, back, isOpen, coach.noteHidden, finished, app, large]);
+  // With large words the note stands over the main action, where the way back can always be reached.
+  const pinned = !!changed && (changed.page !== app.page || large);
+  /* Where the change was kept in view, the page goes back once its note has gone, or with the next set. */
+  const { done } = setTotals(app);
+  const noted = !!changed;
+  useEffect(() => {
+    if (stayed.current === null || isOpen) return;
+    scroller.current?.scrollTo({ y: stayed.current, animated: !reduce });
+    stayed.current = null;
+    // Only these two events bring it back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noted, done]);
+  /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
+  useEffect(() => {
+    if (isOpen) return undefined;
+    // On a short screen, or with large words, the note would cover what has just changed, so there the change stays in view instead.
+    const to = (short || large) && changed ? null : home.current;
+    if (to !== null) scroller.current?.scrollTo({ y: to, animated: !reduce });
+    stayed.current = to === null ? home.current : null;
+    home.current = null;
+    if (!changed) {
+      if (to === null) return undefined;
+      // A busy phone can drop a smooth scroll part-way. If the page has stopped short, it is simply put where it belongs.
+      let last = offset.current;
+      const ids = voice.pace.settled.map((ms) => setTimeout(() => {
+        if (offset.current === last && Math.abs(last - to) > 1) scroller.current?.scrollTo({ y: to, animated: false });
+        last = offset.current;
+      }, ms));
+      return () => ids.forEach(clearTimeout);
     }
-    pulse.value = 0;
-    pulse.value = withRepeat(withTiming(1, timingConfig(flow.disc.pulseMs, false, motionEasing.inOut)), -1, true);
-    return () => cancelAnimation(pulse);
-  }, [reduce, pulse]);
-  const breathing = useAnimatedStyle(() => ({
-    opacity: HALO_MIN_OPACITY + HALO_OPACITY_SPAN * pulse.value,
-    transform: [{ scale: HALO_MIN_SCALE + HALO_SCALE_SPAN * pulse.value }],
-  }));
-  const { large } = useFlowEnv();
-  const halo = large ? flow.disc.haloLarge : flow.disc.halo;
+    // Then the note, with its way back, is brought clear of the bottom row if it is not already.
+    const id = setTimeout(() => reveal('note'), voice.pace.look[1]);
+    return () => clearTimeout(id);
+    // Only closing the coach moves the page back; hiding the note later does not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, reduce]);
+  useEffect(() => { home.current = null; stayed.current = null; }, [app.page]);
+
+  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed: pinned ? null : changed, undo: coach.undo, keep: coach.hideNote, reveal, toTop, covered: isOpen }), [register, looking, working, changed, pinned, coach.undo, coach.hideNote, reveal, toTop, isOpen]);
+
+  const { Page, Seat } = PAGES[app.page];
+  const seatBottom = voice.bar.height + insets.bottom;
+  const [extra, setExtra] = useState(0);
+  const seatHeight = voice.seat.height + extra;
+
+  const button = (
+    <CoachButton phase={phase} mic={coach.mic} beat={beat} nudge={coach.nudge} calm={!!reply?.calm} sending={isOpen && !!coach.draft.trim()}
+      busy={phase === 'thinking' || phase === 'doing'} onPress={coach.tap} {...wordsFor(coach, compact, large)} />
+  );
+
   return (
-    <Animated.View testID="voice-disc-halo" style={[s.halo, { width: halo, height: halo }, breathing]}
-      accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+    <StageContext.Provider value={stage}>
+      <KeyboardAvoidingView behavior="padding" enabled={isOpen && Platform.OS === 'ios'} style={s.fill}>
+        <View ref={root} collapsable={false} testID="voice" style={s.screen}>
+          <Backdrop phase={phase} beat={beat} />
+          <ScrollView key={app.page} ref={scroller} testID="voice-scroll" style={s.fill} keyboardShouldPersistTaps="handled" scrollEventThrottle={16} showsVerticalScrollIndicator={false}
+            onTouchMove={() => { home.current = null; stayed.current = null; }} onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.y; }}
+            contentContainerStyle={[s.content, { paddingHorizontal: gutter, paddingTop: voice.frame.tight + insets.top, paddingBottom: isOpen ? sheetHeight + voice.frame.gap : voice.fade.edge }]}>
+            <View style={{ minHeight: height - insets.top - seatHeight - seatBottom - voice.frame.tight }}><Page {...props} /></View>
+            <Credit />
+          </ScrollView>
+          <View pointerEvents="none" style={[s.edge, { bottom: seatHeight + seatBottom }]}><GradientFill stops={voice.fade.stops} /></View>
+          <View pointerEvents="none" style={[s.ground, { height: seatHeight + seatBottom }]} />
+          {isOpen ? <CoachSheet coach={coach} short={short} foot={seatHeight} bottom={seatBottom} onHeight={measured} /> : null}
+
+          {/* A change made on another page has no place here to stand beside, so it waits just above the main action. */}
+          {pinned ? (
+            <StageContext.Provider value={{ ...stage, changed }}>
+              <View style={[s.away, { bottom: seatHeight + seatBottom, paddingHorizontal: gutter }]}><View style={s.awayNote}><ChangeLine about={() => true} /></View></View>
+            </StageContext.Provider>
+          ) : null}
+          {report ? <Status app={app} changed={changed} /> : null}
+
+          <View testID="voice-dock" style={{ paddingBottom: insets.bottom }}>
+            <View style={[s.seat, { height: seatHeight, paddingHorizontal: gutter }]}>
+              {isOpen ? <OnSheet><TalkField coach={coach} onGrow={setExtra} /></OnSheet> : <Seat {...props} />}
+              {bar ? null : button}
+            </View>
+            <View style={s.bar}>
+              <AppBar page={app.page} onGo={go} gap={bar} />
+              {bar ? <View pointerEvents="box-none" style={s.standing}>{button}</View> : null}
+            </View>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </StageContext.Provider>
   );
 }
 
-/* ---------------- typed composer ---------------- */
+/** Says out loud, for people who cannot see the page, what has just happened on it. Drawn for nobody. */
+function Status({ app, changed }: { app: AppState; changed: Change | null }) {
+  const { done, total } = setTotals(app);
+  const [said, setSaid] = useState('');
+  const was = useRef(done);
+  const note = changed ? (changed.back ? changed.mark : `${changed.mark}. You can put it back.`) : null;
+  useEffect(() => {
+    if (done > was.current) setSaid(done === total ? 'All sets done. Your workout is saved.' : `Set logged, ${done} of ${total}. Rest for ${clock(app.workout.restSeconds)}.`);
+    else if (done < was.current) setSaid('Set taken back.');
+    was.current = done;
+  }, [done, total, app.workout.restSeconds]);
+  useEffect(() => { if (note) setSaid(note); }, [note]);
+  return <View pointerEvents="none" style={s.unseen} testID="voice-status"><Say role="meta" fixed accessibilityLiveRegion="polite">{said}</Say></View>;
+}
 
-function Composer({ draft, onDraft, onSend, onSpeak, micOff }: {
-  draft: string; onDraft: (text: string) => void; onSend: () => void; onSpeak: () => void; micOff: boolean;
-}) {
-  const points = useTextPoints('body');
-  const { emulated, large } = useFlowEnv();
-  const cap = useTextCap();
-  const scale = useEffectiveScale('body');
-  const [focused, setFocused] = useState(false);
-  // Large text: the field is exactly two rows tall, beside a column of speak and send, and scrolls past that.
-  // The rows are reserved in points because a web textarea does not grow, and a native one would keep growing.
-  const rows = large ? flow.disc.composerRowsLarge : null;
-  const line = (typeStyles.body.lineHeight ?? 0) * scale;
-  const reserved = rows !== null ? { minHeight: rows * line, maxHeight: rows * line } : null;
-  const control = large ? flow.disc.composerControlLarge : flow.disc.send;
-  const round = { width: control, height: control };
-  const empty = draft.trim().length === 0;
-  const speak = (
-    <Pressable testID="voice-speak" accessibilityRole="button" accessibilityLabel={micOff ? 'Speak instead. The microphone is off for Form.' : 'Speak instead'}
-      onPress={() => { haptic('selection'); onSpeak(); }} style={({ pressed }) => [s.round, round, s.roundQuiet, pressed && s.sideDiscPressed]}>
-      <Icon name={micOff ? 'mic-off' : 'mic'} color={t.color.ink} />
-    </Pressable>
-  );
-  const field = (
-    <View style={[s.composerField, large && s.composerFieldLarge, focused && s.composerFieldFocused]}>
-      <TextInput testID="voice-input" value={draft} onChangeText={onDraft} placeholder="Type your question" placeholderTextColor={t.color.secondary}
-        accessibilityLabel="Your question" multiline numberOfLines={rows ?? undefined} scrollEnabled
-        allowFontScaling={!emulated} maxFontSizeMultiplier={cap} selectionColor={t.color.action} returnKeyType="send"
-        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onSubmitEditing={() => { if (!empty) onSend(); }}
-        style={[typeStyles.body, s.composerInput, points, reserved, rows !== null && s.composerInputTop]} />
-    </View>
-  );
-  const send = (
-    <Pressable testID="voice-send" accessibilityRole="button" accessibilityLabel="Send question" accessibilityHint={empty ? 'Type a question first.' : undefined}
-      accessibilityState={{ disabled: empty }} disabled={empty} onPress={() => { haptic('light'); onSend(); }}
-      style={({ pressed }) => [s.round, round, empty ? s.roundDisabled : pressed ? s.roundSendPressed : s.roundSend]}>
-      {({ pressed }) => (
-        <>
-          {empty ? null : <GradientFill stops={pressed ? flow.gradient.actionPressed : flow.gradient.action} radius={control} />}
-          <OverFill><Icon name="send" color={empty ? t.color.secondary : t.color.onAction} /></OverFill>
-        </>
-      )}
-    </Pressable>
-  );
-  // Large text: one compact row. The field keeps almost the full width; speak and send stack beside it, send
-  // at the bottom where the thumb rests. Otherwise speak, field and send share one row.
-  return large ? (
-    <View style={s.composer} testID="voice-composer">
-      {field}
-      <View style={s.composerColumn} testID="voice-composer-controls">{speak}{send}</View>
-    </View>
-  ) : (
-    <View style={s.composer} testID="voice-composer">{speak}{field}{send}</View>
-  );
+/** What the button is called, and the short word on it: always what a tap does next. */
+function wordsFor(coach: Coach, compact: boolean, large: boolean): { label: string; caption: string } {
+  if (coach.isOpen && coach.draft.trim()) return { label: 'Send to your coach', caption: 'Send' };
+  switch (coach.phase) {
+    case 'rest': return { label: 'Talk to your coach', caption: 'Coach' };
+    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: 'Send' };
+    case 'thinking': return { label: 'Your coach is thinking', caption: compact || large ? 'Wait' : 'Thinking' };
+    case 'doing': return { label: 'Your coach is making the change', caption: 'On it' };
+    case 'offline': return { label: 'You’re offline', caption: 'Offline' };
+    default: return coach.mic === 'off' ? { label: 'The microphone is off. Type to your coach.', caption: 'Type' } : { label: 'Talk to your coach', caption: 'Talk' };
+  }
 }
 
 const s = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  centre: { textAlign: 'center' },
-  busy: { flexDirection: 'row', alignItems: 'center', gap: flow.frame.tightGap },
-  skeleton: { gap: flow.answer.skeletonGap },
-  skeletonBar: { height: flow.answer.skeletonHeight, borderRadius: flow.answer.skeletonRadius, backgroundColor: flow.color.skeleton },
-  points: { gap: flow.answer.stepGap },
-  point: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.answer.pointGap },
-  askedHead: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: flow.frame.tightGap },
-  quote: { flexDirection: 'row', gap: flow.answer.quotePadding },
-  quoteBar: { width: flow.answer.quoteBar, borderRadius: t.radius.capsule, backgroundColor: flow.color.hairline },
-  quoteText: { flex: 1, minWidth: 0, gap: flow.frame.hairGap },
-  suggestions: { paddingVertical: flow.frame.hairGap },
-  suggestion: {
-    minHeight: flow.frame.target, flexDirection: 'row', alignItems: 'center', gap: flow.row.gap, paddingVertical: flow.answer.suggestionY,
-    borderRadius: t.radius.small,
-  },
-  suggestionPressed: { backgroundColor: t.color.selection },
-  privacy: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.tightGap },
-  listenHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: flow.frame.blockGap },
-  meter: { flexDirection: 'row', alignItems: 'center', gap: flow.disc.meterGap, height: flow.disc.meterHeight },
-  meterBar: { width: flow.disc.meterBar, borderRadius: flow.disc.meterRadius, backgroundColor: t.color.action },
-
-  dockRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: flow.dock.rowGap },
-  slot: { flex: 1, minWidth: 0, alignItems: 'center', paddingTop: flow.disc.slotGap },
-  sideStage: { justifyContent: 'center', marginBottom: flow.disc.haloClear },
-  discSlot: { alignItems: 'center', gap: flow.disc.labelGap },
-  discWrap: { alignItems: 'center', justifyContent: 'center', marginTop: flow.disc.slotGap, marginBottom: flow.disc.haloClear },
-  halo: { position: 'absolute', borderRadius: t.radius.capsule, backgroundColor: flow.color.discHalo },
-  disc: {
-    borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', borderWidth: flow.disc.borderWidth, overflow: 'hidden',
-  },
-  discFill: { ...StyleSheet.absoluteFill },
-  discIdle: { backgroundColor: flow.color.discIdle, borderColor: flow.color.discIdleBorder, boxShadow: flow.shadow.idleDisc },
-  discPressed: { backgroundColor: t.color.selection },
-  discBlocked: { backgroundColor: t.color.disabledSurface, borderColor: t.color.line },
-  discLive: { backgroundColor: t.color.action, borderColor: t.color.action, boxShadow: flow.shadow.disc },
-  side: { alignItems: 'center', gap: flow.disc.labelGap, minWidth: flow.disc.sideTarget },
-  sideDisc: { borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', backgroundColor: t.color.selection },
-  sideDiscPressed: { backgroundColor: t.color.line },
-
-  composer: { flexDirection: 'row', alignItems: 'flex-end', gap: flow.disc.composerGap },
-  composerColumn: { gap: flow.disc.composerGap, justifyContent: 'flex-end' },
-  composerFieldLarge: { justifyContent: 'flex-start', paddingVertical: flow.disc.composerPaddingYLarge },
-  composerField: {
-    flex: 1, minWidth: 0, minHeight: flow.disc.send, justifyContent: 'center', borderRadius: flow.disc.composerRadius, borderCurve: 'continuous',
-    borderWidth: flow.field.borderWidth, borderColor: t.color.controlBorder, backgroundColor: t.color.surface,
-    paddingHorizontal: flow.disc.composerPaddingX, paddingVertical: flow.disc.composerPaddingY,
-  },
-  composerFieldFocused: { borderColor: t.color.ink, boxShadow: `inset 0 0 0 ${t.stroke.control}px ${t.color.ink}` },
-  composerInput: { color: t.color.ink, paddingVertical: t.space.s0, minWidth: 0 },
-  composerInputTop: { textAlignVertical: 'top' },
-  round: { borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  roundQuiet: { backgroundColor: t.color.selection },
-  roundSend: { backgroundColor: t.color.action, boxShadow: flow.shadow.disc },
-  roundSendPressed: { backgroundColor: t.color.actionPressed, boxShadow: flow.shadow.discPressed },
-  roundDisabled: { backgroundColor: t.color.disabledSurface },
+  screen: { flex: 1, alignSelf: 'center', width: '100%', maxWidth: voice.columnMax, overflow: 'hidden', backgroundColor: voice.color.page },
+  fill: { flex: 1 },
+  content: { flexGrow: 1 },
+  edge: { position: 'absolute', left: 0, right: 0, height: voice.fade.edge },
+  ground: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.pageLow },
+  away: { position: 'absolute', left: 0, right: 0 },
+  awayNote: { borderRadius: voice.change.radius, borderCurve: 'continuous', backgroundColor: voice.color.lift, boxShadow: voice.shadow.main },
+  seat: { flexDirection: 'row', alignItems: 'flex-end', gap: voice.seat.gap, paddingBottom: (voice.seat.height - voice.seat.button) / 2 },
+  bar: { height: voice.bar.height },
+  unseen: { position: 'absolute', width: voice.status.size, height: voice.status.size, overflow: 'hidden', opacity: voice.none },
+  standing: { position: 'absolute', left: 0, right: 0, bottom: voice.centre.lift, alignItems: 'center' },
 });

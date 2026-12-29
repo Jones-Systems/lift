@@ -1,0 +1,84 @@
+{
+  "code": "F2",
+  "title": "Voice coaching",
+  "state": "ready",
+  "summary": "Talk or type to your coach from the same spot on every page, and watch your workout change in front of you with Put back beside it.",
+  "changes": [
+    "A calmer, grown-up look: one deep green page with soft light, clear type, and a realistic person who shows every movement and turns when you drag them.",
+    "The coach’s suggestions are now large buttons right under its words, so you see them at once, and you can still type or say something else.",
+    "Changes happen in place while you watch, with Put back right beside them. Putting something back happens in full view too.",
+    "The coach understands far more: what hurts, being tired, skipping or moving today, and questions about your training. Chest pain goes straight to calling for help.",
+    "Pausing offers help first, and you can always carry on with one tap.",
+    "Today, Plan, Progress and History are rebuilt in the same style: tap any day, correct any set, move a workout, and filter the charts."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Mid-workout",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=workout"
+    },
+    {
+      "title": "Watch it happen",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=watch"
+    },
+    {
+      "title": "Listening",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=listening"
+    },
+    {
+      "title": "Thinking",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=thinking"
+    },
+    {
+      "title": "Doing",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=doing"
+    },
+    {
+      "title": "Done, with Put back",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=done"
+    },
+    {
+      "title": "A couple of choices",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=choices"
+    },
+    {
+      "title": "Today",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=today"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=plan"
+    },
+    {
+      "title": "Progress",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=progress"
+    },
+    {
+      "title": "Pause and ask",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=pause"
+    },
+    {
+      "title": "Typing instead",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=typed"
+    },
+    {
+      "title": "Mic off",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=denied"
+    },
+    {
+      "title": "Offline",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=offline"
+    },
+    {
+      "title": "Two places for the coach",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=places"
+    },
+    {
+      "title": "Alternative: in the tab bar",
+      "path": "?gallery=1&page=feature-flows&flow=voice-coach-v3&chrome=0&state=bar"
+    }
+  ]
+}

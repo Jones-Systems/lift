@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
 import { StyleSheet } from 'react-native';
 import { findGalleryPage, galleryPages, GalleryPageView } from '../../src/gallery/registry';
@@ -19,6 +19,9 @@ import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
+import { INTENTS, intentById, logSet, readRequest, sampleApp, type IntentId } from '../../src/features/feature-flows/voice/model';
+import { understand } from '../../src/features/feature-flows/voice/facts';
+import { voice } from '../../src/features/feature-flows/voice/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
 import { typeStyles } from '../../src/variants/a/theme';
 
@@ -228,67 +231,320 @@ describe('Membership v2', () => {
 });
 
 describe('Voice coaching v3', () => {
-  test('the dock is fixed in every state, and the disc is green only while the microphone is live', async () => {
+  /** Runs a sample conversation forward: thinking, every step of the change, and its finish. */
+  const settleChange = async (steps: number) => {
+    await settle(voice.pace.think);
+    for (let step = 0; step < steps; step += 1) await settle(voice.pace.step);
+    await settle(voice.pace.land + voice.pace.finish);
+  };
+
+  test('the coach is on every page and in every state, green only while the microphone is live', async () => {
     for (const { id } of VOICE_STATES) {
+      if (id === 'places') continue;
       const view = await render(inColumn(<VoiceCoach state={id} />));
-      expect(screen.getByTestId('voice-dock')).toBeTruthy();
-      expect(screen.queryByTestId('voice-disc-glow') !== null).toBe(id === 'listening');
+      expect(within(screen.getByTestId('voice-dock')).getByTestId('voice-disc')).toBeTruthy();
+      expect(screen.queryByTestId('voice-disc-glow', { includeHiddenElements: true }) !== null).toBe(id === 'listening');
       expect(screen.queryByTestId('voice-disc-halo', { includeHiddenElements: true }) !== null).toBe(id === 'listening');
       await view.unmount();
     }
   });
 
-  test('asks by voice, thinks, then answers above the words it answers', async () => {
-    await render(inColumn(<VoiceCoach state="ready" />));
-    await fireEvent.press(screen.getByTestId('voice-disc'));
-    expect(screen.getByTestId('voice-meter', { includeHiddenElements: true })).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('voice-disc'));
-    expect(screen.getByTestId('voice-thinking')).toBeTruthy();
-    await settle(flow.disc.answerMs);
-
-    expect(screen.getByTestId('voice-answer')).toBeTruthy();
-    expect(screen.getByTestId('voice-asked')).toBeTruthy();
-    // Reading order is tree order: the answer comes before the words it answers.
-    const order = testIdsInOrder(screen.toJSON());
-    expect(order.indexOf('voice-answer')).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf('voice-answer')).toBeLessThan(order.indexOf('voice-asked'));
-    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/60 kg/);
+  test('typing is always offered while the coach is open', async () => {
+    for (const id of ['listening', 'thinking', 'doing', 'done', 'pause', 'typed', 'denied', 'offline'] as const) {
+      const view = await render(inColumn(<VoiceCoach state={id} />));
+      expect(screen.getByTestId('voice-input')).toBeTruthy();
+      await view.unmount();
+    }
   });
 
-  test('typing is one tap away, including when the microphone is off', async () => {
+  test('hears a request, thinks, changes the page in steps, then offers undo', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    expect(screen.getByTestId('voice-listening')).toBeTruthy();
+    await settle(voice.pace.firstWord + voice.pace.word * 3);
+    expect(screen.getByTestId('voice-partial')).toBeTruthy();
+    // A tap while listening means "I’m done".
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    expect(screen.getByTestId('voice-thinking')).toBeTruthy();
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-doing')).toBeTruthy();
+    await settleChange(2);
+    expect(screen.getByTestId('voice-done')).toBeTruthy();
+    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/hip hinges/);
+    await fireEvent.press(screen.getByTestId('voice-undo'));
+    expect(screen.getByTestId('voice-undone')).toBeTruthy();
+  });
+
+  test('undo is still there after the coach has closed', async () => {
+    await render(inColumn(<VoiceCoach state="done" />));
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.queryByTestId('voice-done')).toBeNull();
+    // The change goes back in full view: the coach does not rise over it, and the note says what is back.
+    await fireEvent.press(screen.getByTestId('voice-note-undo'));
+    expect(screen.queryByTestId('voice-close')).toBeNull();
+    expect(screen.queryByTestId('voice-note')).toBeNull();
+    expect(screen.getByTestId('voice-note-back')).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
+  });
+
+  const ask = async (words: string) => {
+    await fireEvent.changeText(screen.getByTestId('voice-input'), words);
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+  };
+
+  test('asking for something else part-way finishes the first change, and each one can still be undone', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('swap');
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-doing')).toBeTruthy();
+    await ask('longer rest');
+    expect(screen.getByLabelText(/^Set 3, Hip hinge/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 4, Hip hinge/)).toBeTruthy();
+    await settleChange(1);
+    await fireEvent.press(screen.getByTestId('voice-undo'));
+    expect(screen.getByLabelText(/^Set 4, Hip hinge/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-close'));
+    await fireEvent.press(screen.getByTestId('voice-note-undo'));
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 4, Dumbbell squat/)).toBeTruthy();
+  });
+
+  test('the cross part-way through a change stops it and puts everything back', async () => {
+    await render(inColumn(<VoiceCoach state="doing" />));
+    expect(screen.getByLabelText(/^Set 3, Hip hinge/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-close'));
+    expect(screen.queryByTestId('voice-close')).toBeNull();
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
+    expect(screen.queryByTestId('voice-note')).toBeNull();
+  });
+
+  test('a misheard request goes back into the text box, and what it changed goes back too', async () => {
+    await render(inColumn(<VoiceCoach state="done" />));
+    await fireEvent.press(screen.getByTestId('voice-question'));
+    expect(screen.getByTestId('voice-input').props.value).toMatch(/last two sets/);
+    expect(screen.getByLabelText(/^Set 4, Dumbbell squat/)).toBeTruthy();
+  });
+
+  test('a running workout is still there after asking about another page', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('Move Friday to Saturday');
+    await settleChange(1);
+    expect(screen.queryByTestId('voice-seat-log')).toBeNull();
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.getByTestId('voice-seat-log')).toBeTruthy();
+    expect(screen.getByTestId('voice-note')).toBeTruthy();
+  });
+
+  test('with the microphone off, typing still reaches the coach', async () => {
     await render(inColumn(<VoiceCoach state="denied" />));
     expect(screen.getByTestId('voice-denied')).toBeTruthy();
-    expect(disabled('voice-disc')).toBe(true);
-    await fireEvent.press(screen.getByTestId('voice-type'));
-    expect(screen.getByTestId('voice-composer')).toBeTruthy();
-    expect(disabled('voice-send')).toBe(true);
-    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Should I rest longer?');
-    expect(disabled('voice-send')).toBe(false);
-    await fireEvent.press(screen.getByTestId('voice-send'));
+    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Should I add weight?');
+    expect(screen.getByTestId('voice-disc').props.accessibilityLabel).toBe('Send to your coach');
+    await fireEvent.press(screen.getByTestId('voice-disc'));
     expect(screen.getByTestId('voice-thinking')).toBeTruthy();
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-answer')).toBeTruthy();
+    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/16 kg/);
   });
 
-  test('at large text the dock stays one compact band: a smaller disc, and a two-row field beside one column of speak and send', async () => {
-    const standard = await render(inColumn(<VoiceCoach state="ready" />, flow.textScale.standard));
-    expect(screen.queryByTestId('voice-dock-compact')).toBeNull();
-    await standard.unmount();
-
-    const large = await render(inColumn(<VoiceCoach state="ready" />, flow.textScale.ax2));
-    expect(screen.getByTestId('voice-dock-compact')).toBeTruthy();
-    const disc = StyleSheet.flatten(screen.getByTestId('voice-disc').props.style);
-    expect(disc.width).toBe(flow.disc.sizeLarge);
-    await large.unmount();
-
-    await render(inColumn(<VoiceCoach state="typed" />, flow.textScale.ax2));
-    expect(screen.getByTestId('voice-composer-controls')).toBeTruthy();
-    expect(screen.getByTestId('voice-input').props.numberOfLines).toBe(flow.disc.composerRowsLarge);
-    expect(flow.disc.composerRowsLarge).toBe(2);
+  test('a request for another page goes there first', async () => {
+    await render(inColumn(<VoiceCoach state="today" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Move Friday to Saturday');
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await settleChange(1);
+    expect(screen.getByTestId('voice-answer-headline').props.children).toMatch(/Saturday/);
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.getByTestId('voice-tab-plan').props.accessibilityState).toEqual({ selected: true });
   });
 
-  test('at the system size the typed composer is one row of speak, field and send', async () => {
-    await render(inColumn(<VoiceCoach state="typed" />, flow.textScale.standard));
-    expect(screen.getByTestId('voice-composer')).toBeTruthy();
-    expect(screen.queryByTestId('voice-composer-controls')).toBeNull();
+  test('each change can be undone, and a set logged since the change stays logged', () => {
+    const before = sampleApp('workout', true);
+    const reply = intentById('swap-sets').reply(before);
+    const swapped = reply.steps.reduce((app, step) => step.apply(app), before);
+    const moves = (app: typeof before) => app.workout.blocks[0].sets.map((item) => item.move);
+    expect(moves(swapped)).toEqual(['dumbbell-squat', 'dumbbell-squat', 'hip-hinge', 'hip-hinge']);
+    expect(swapped.workout.blocks[0].sets[2].kg).toBeNull();
+    const logged = logSet(swapped, swapped.workout.blocks[0].sets[2].id);
+    const undone = reply.undo!(logged, before);
+    expect(moves(undone)).toEqual(['dumbbell-squat', 'dumbbell-squat', 'hip-hinge', 'dumbbell-squat']);
+    expect(undone.workout.blocks[0].sets[2].done).toBe(true);
+
+    for (const { id, page } of INTENTS) {
+      const app = sampleApp(page ?? 'workout', page === 'workout' || page === null);
+      const made = intentById(id).reply(app);
+      if (made.steps.length) expect(made.undo!(made.steps.reduce((now, step) => step.apply(now), app), app)).toEqual(app);
+    }
+  });
+
+  test('reads requests in the person’s own words, and feeling unwell always comes first', () => {
+    expect(readRequest('can we swap these out', 'workout').id).toBe('swap-sets');
+    expect(readRequest('I’m not feeling well, swap this', 'workout').id).toBe('unwell');
+    expect(readRequest('I don’t really feel up to doing these last two sets', 'workout').id).toBe('swap-sets');
+    expect(readRequest('should I go heavier?', 'workout').id).toBe('add-weight');
+    expect(readRequest('my knee hurts, can we swap this', 'workout').id).toBe('sore');
+    expect(readRequest('my chest hurts', 'workout').id).toBe('help');
+    expect(readRequest('only 20 minutes today', 'today').id).toBe('shorter');
+    expect(readRequest('sing me a song', 'plan').id).toBe('unknown');
+  });
+
+  test('what hurts decides what changes, and advice comes before any change', () => {
+    const app = sampleApp('workout', true);
+    const said = readRequest('My back hurts', 'workout', app).reply(app);
+    expect(said.calm).toBe(true);
+    expect(said.steps).toHaveLength(0);
+    expect(said.offers).toEqual(['ease:back', 'stop-here']);
+    const eased = intentById('ease:back').reply(app).steps.reduce((now, step) => step.apply(now), app);
+    const todo = eased.workout.blocks.flatMap((block) => block.sets).filter((set) => !set.done).map((set) => set.move);
+    expect(todo.some((move) => ['hip-hinge', 'romanian-deadlift', 'bent-over-row', 'dumbbell-squat'].includes(move))).toBe(false);
+    expect(readRequest('something hurts', 'workout', app).reply(app).offers).toEqual(['hurt:knee', 'hurt:back', 'hurt:shoulder', 'hurt:hip', 'hurt-elsewhere', 'stop-here']);
+    for (const id of ['ease:knee', 'ease:back', 'ease:shoulder', 'skip', 'heavier', 'fewer:push-up', 'leave:bent-over-row'] as const) {
+      for (const active of [true, false]) {
+        const before = sampleApp('workout', active);
+        const reply = intentById(id).reply(before);
+        expect(reply.steps.length).toBeGreaterThan(0);
+        expect(reply.undo!(reply.steps.reduce((now, step) => step.apply(now), before), before)).toEqual(before);
+      }
+    }
+  });
+
+  test('common requests are understood, and nothing from another page is guessed mid-workout', () => {
+    const app = sampleApp('workout', true);
+    const read = (words: string) => readRequest(words, 'workout', app);
+    expect(read('Can I swap this for something easier on my knees').id).toBe('ease:knee');
+    expect(read('Skip this exercise').id).toBe('skip');
+    expect(read('Make it a bit harder').id).toBe('heavier');
+    expect(read('no rows today').id).toBe('leave:bent-over-row');
+    expect(read('Swap push-ups for something else').reply(app).offers).toEqual(['fewer:push-up', 'leave:push-up']);
+    expect(read('show me my last workout').id).toBe('open-history');
+    expect(readRequest('I’m away on Friday', 'plan').reply(app).offers).toContain('move:fri>sat');
+  });
+
+  test('chest pain goes straight to calling for help, and look-alike words never do', () => {
+    const app = sampleApp('workout', true);
+    const read = (words: string) => understand(words, 'workout', app, []);
+    for (const words of ['I have chest pain', 'I can’t breathe properly', 'My arm has gone numb']) expect(read(words).reply(app).urgent).toBe(true);
+    expect(read('I feel dizzy').reply(app).lead).toBe('help');
+    for (const words of ['Why did my numbers go down?', 'My husband is unwell so I need to cancel this week']) expect(read(words).reply(app).urgent ?? read(words).reply(app).lead).toBeUndefined();
+  });
+
+  test('everyday sentences reach the right day and the right answer', () => {
+    const ask = (words: string, page: 'today' | 'plan' | 'workout' | 'progress', offered: readonly IntentId[] = []) => understand(words, page, sampleApp(page, page === 'workout'), offered).id;
+    expect(ask('It’s my hip', 'workout', ['hurt:knee', 'hurt:back'])).toBe('sore');
+    expect(ask('My wrist', 'workout', ['hurt:knee', 'hurt:back'])).toBe('hurt-elsewhere');
+    for (const words of ['Is it ok to exercise with high blood pressure?', 'I fell over yesterday', 'My arthritis is playing up']) expect(ask(words, 'today')).toBe('health');
+    for (const words of ['Skip today', 'Cancel today’s workout', 'I’d rather rest today', 'I can’t make it today']) expect(ask(words, 'today')).toBe('rest-today');
+    expect(ask('Can I move this to tomorrow?', 'today')).toBe('move:wed>thu');
+    expect(ask('Do this on Saturday', 'today')).toBe('move:wed>sat');
+    expect(ask('No push-ups today', 'today')).toBe('leave:push-up');
+    expect(ask('Can’t face it', 'workout')).toBe('tired');
+    expect(ask('Pause', 'workout')).toBe('pause');
+    expect(ask('Thank you', 'plan')).toBe('thanks');
+    expect(ask('Yes please', 'today', ['shorter'])).toBe('shorter');
+    // Another day is never changed by changing today.
+    const plan = sampleApp('plan', false);
+    expect(understand('Make Friday shorter', 'plan', plan, []).reply(plan)).toMatchObject({ steps: [], offers: ['open:fri'] });
+    expect(understand('Give me an easier week', 'plan', plan, []).reply(plan).steps).toHaveLength(0);
+    expect(understand('Take Friday off', 'plan', plan, []).reply(plan).offers).toContain('move:fri>sat');
+  });
+
+  test('only today’s own workout can be brought back to today, so the Workout page is always true', () => {
+    const app = sampleApp('plan', false);
+    const freed = intentById('rest-today').reply(app).steps.reduce((now, step) => step.apply(now), app);
+    expect(intentById('move:fri>wed').reply(freed)).toMatchObject({ steps: [], offers: ['move:thu>wed'] });
+    const back = intentById('move:thu>wed').reply(freed);
+    expect(back.steps.reduce((now, step) => step.apply(now), freed)).toEqual(app);
+  });
+
+  test('plain gym sentences do what a tap would do, and can be put back', async () => {
+    const app = sampleApp('workout', true);
+    const done = (words: string) => {
+      const reply = understand(words, 'workout', app, []).reply(app);
+      const next = reply.steps.reduce((now, step) => step.apply(now), app);
+      expect(reply.undo!(next, app)).toEqual(app);
+      return next.workout.blocks[0].sets;
+    };
+    expect(done('I only managed six')[2]).toMatchObject({ reps: 6, done: true });
+    expect(done('Add one more set')).toHaveLength(5);
+    expect(done('two more sets')).toHaveLength(6);
+    expect(done('one less set')).toHaveLength(3);
+    expect(done('make it 12 kilos').slice(2).map((set) => set.kg)).toEqual([12, 12]);
+    // A big jump is asked about, never made, and another day is never changed from here.
+    for (const words of ['make it 50 kg', 'add a set on Friday', 'start my workout', 'one set left?']) expect(understand(words, 'workout', app, []).reply(app).steps).toHaveLength(0);
+    for (const words of ['I can’t feel my left arm', 'I have chest pain']) expect(understand(words, 'today', app, []).reply(app).urgent).toBe(true);
+    // Saying a set is done starts its rest, just as tapping does.
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('I finished that set');
+    await settleChange(1);
+    await fireEvent.press(screen.getByTestId('voice-keep'));
+    expect(screen.getByTestId('voice-seat-ready')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-note-undo'));
+    expect(screen.getByTestId('voice-seat-log')).toBeTruthy();
+  });
+
+  test('questions about training are answered with the numbers on Progress', () => {
+    const app = sampleApp('progress', false);
+    const said = (words: string) => understand(words, 'progress', app, []).reply(app).headline;
+    expect(said('How many workouts have I done this year?')).toBe('64 workouts and 38,072 kg so far.');
+    expect(said('What did I do last week?')).toBe('Last week: 3 workouts, 2,896 kg.');
+    expect(said('Am I getting stronger?')).toBe('Yes, you are.');
+    expect(said('Show me September')).toBe('September: 8,640 kg.');
+  });
+
+  test('today’s workout can move to another day and come back', () => {
+    const app = sampleApp('today', false);
+    for (const id of ['rest-today', 'move:wed>sat'] as const) {
+      const reply = intentById(id).reply(app);
+      const moved = reply.steps.reduce((now, step) => step.apply(now), app);
+      expect(moved.week.find((day) => day.today)!.item).toBeNull();
+      expect(reply.undo!(moved, app)).toEqual(app);
+    }
+  });
+
+  test('a tapped suggestion is never quoted back as something the person said', async () => {
+    await render(inColumn(<VoiceCoach state="pause" />));
+    expect(screen.getByTestId('voice-carry-on')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-suggestion-2'));
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-answer-headline').props.children).toBe('Where does it hurt?');
+    expect(screen.queryByTestId('voice-question')).toBeNull();
+  });
+
+  test('once something hurts, a plain swap keeps clear of it', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('My back hurts');
+    await settle(voice.pace.think);
+    await ask('swap');
+    await settle(voice.pace.think);
+    await settleChange(4);
+    expect(screen.getByLabelText(/^Set 3, Calf raise/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-undo'));
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
+  });
+
+  test('another look at the charts offers the way back, not Put back', async () => {
+    await render(inColumn(<VoiceCoach state="progress" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Just show my squats');
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await settle(voice.pace.think);
+    await settle(voice.pace.step + voice.pace.land + voice.pace.finish);
+    expect(screen.queryByTestId('voice-keep')).toBeNull();
+    expect(screen.getByText('Show everything again')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-close'));
+    expect(screen.queryByTestId('voice-note')).toBeNull();
+  });
+
+  test('shows both places for the coach, and opens the one that is tapped', async () => {
+    await render(inColumn(<VoiceCoach state="places" />));
+    expect(screen.getByTestId('voice-place-corner')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-place-bar'));
+    expect(screen.queryByTestId('voice-places')).toBeNull();
+    expect(screen.getByTestId('voice-dock')).toBeTruthy();
   });
 });
 
