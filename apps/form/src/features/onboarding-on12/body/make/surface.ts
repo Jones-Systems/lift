@@ -1,27 +1,24 @@
 // Turns the anatomical model into an ordinary adult in ordinary clothes: less muscle, a T-shirt that hangs from the chest,
 // straight trousers, plain shoes and short hair. Worked out once per person; the renderer then only moves the result.
+import { ALONG, ARM, CUFF, HAIR, hairAt, SHIRT_HEM, shirtAt, SHOULDER, SLEEVE, step01, trousersAt } from '../dress';
+import type { Age } from '../tokens';
+import { covered as under, fallingHair } from './hair';
 import type { Figure } from './asset';
-import type { Age } from './tokens';
 
-/** `definition`: how much of the modelled muscle shows on bare skin. `mass`: 0 is the scanned man, below 0 is slighter. `waist`: metres added round the middle. */
-export type Shape = { definition: number; mass: number; waist: number };
-export const SHAPES: Record<Age, Shape> = { younger: { definition: 0.3, mass: -0.75, waist: 0.006 }, older: { definition: 0.22, mass: -0.7, waist: 0.032 } };
+/**
+ * `definition`: how much of the modelled muscle shows on bare skin. `mass`: 0 is the scanned body, below 0 is slighter. `waist`: metres
+ * added round the middle. `narrow`: metres each shoulder moves in. `soft`: 1 for a gentler face, a slimmer neck and arms and fuller hips.
+ */
+export type Shape = { definition: number; mass: number; waist: number; narrow: number; soft: number; falling: boolean };
+export const SHAPES: Record<Age, Shape> = {
+  younger: { definition: 0.12, mass: -0.95, waist: 0.008, narrow: 0.02, soft: 1, falling: true },
+  older: { definition: 0.22, mass: -0.7, waist: 0.032, narrow: 0, soft: 0, falling: false },
+};
 export type Surface = {
   pos: Float32Array; nor: Float32Array; /** The bare body the clothes were cut on, with its points moved onto the hems. */ base: Float32Array;
   /** How open to the light, inside of a hem, share of arm, share of head. */ extra: Float32Array;
   bones: Uint8Array; weights: Uint8Array; indices: Uint32Array;
 };
-/** The left eyeball. */
-export const EYE = [0.0329, 1.5780, 0.1218];
-
-/** The upper trapezius between neck and shoulder swells when the shoulder rises: where, how wide, by what share of the rise, and from what rise on. In metres. */
-export const SWELL = { at: [0.138, 1.405, 0.0], size: [0.052, 0.06, 0.065], share: 0.26, from: 0.015 };
-/** Which way and how far it swells now. `row` holds a turn and a place for every bone. */
-export function swell(row: ArrayLike<number>, bind: readonly number[][], names: readonly string[], side: string): number[] {
-  const t = names.indexOf('thorax') * 7, c = names.indexOf('clav' + side), s = names.indexOf('scap' + side), [x, y, z, w] = [row[t], row[t + 1], row[t + 2], row[t + 3]];
-  const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * 7 + 4 + k] - row[c * 7 + 4 + k]), 0) - (bind[s][1] - bind[c][1]);
-  return up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from));
-}
 export function normals(p: Float32Array, f: Uint32Array): Float32Array {
   const n = new Float32Array(p.length);
   for (let i = 0; i < f.length; i += 3) {
@@ -66,34 +63,6 @@ function lift(fig: Figure, raise: Float32Array): Float32Array {
   }
   return pos;
 }
-
-const step01 = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-
-/** Clothes are placed on the bare body standing still. The shader paints with the same lines (see `dressGLSL`), so colour and cloth agree. */
-const SHIRT_HEM = 0.85, SLEEVE = 0.66, CUFF = 0.1, SHOULDER = [0.176, 1.338, -0.005], ELBOW = [0.292, 1.094, -0.003];
-const ARM = Math.hypot(ELBOW[0] - SHOULDER[0], ELBOW[1] - SHOULDER[1], ELBOW[2] - SHOULDER[2]), ALONG = [0, 1, 2].map((k) => (ELBOW[k] - SHOULDER[k]) / ARM);
-/** How far down the upper arm a point lies: 0 at the shoulder, 1 at the elbow. */
-const downArm = (x: number, y: number, z: number) => ((Math.abs(x) - SHOULDER[0]) * ALONG[0] + (y - SHOULDER[1]) * ALONG[1] + (z - SHOULDER[2]) * ALONG[2]) / ARM;
-/** Metres outside the crew-neck T-shirt; below 0 inside it. */
-export function shirtAt(x: number, y: number, z: number, arm: number): number {
-  const neck = y - (1.386 - 0.55 * (z - 0.05) + 2.5 * x * x + 1700 * x ** 4);
-  return Math.max(neck, SHIRT_HEM - y, arm > 0.5 ? (downArm(x, y, z) - SLEEVE) * ARM : -1);
-}
-/** The same for the trousers, which go on under the shirt. */
-export const trousersAt = (y: number, arm: number): number => Math.max(y - 0.94, CUFF - y, arm > 0.5 ? 1 : -1);
-/** The height of the hairline round the head, for each person: across the forehead, down the temple, over the ear and down to the nape. */
-const HAIR = { younger: { brow: 1.627, burn: 1.556, ear: 1.565, nape: 1.493, thick: 0.019 }, older: { brow: 1.634, burn: 1.566, ear: 1.58, nape: 1.504, thick: 0.013 } } as const;
-export function hairAt(age: Age, x: number, y: number, z: number): number {
-  const h = HAIR[age], side = h.nape + (h.ear - h.nape) * step01(-0.022, 0.016, z) + (h.burn - h.ear) * step01(0.05, 0.056, z);
-  return side + (h.brow + 2.2 * x * x - h.burn) * step01(0.062, 0.088, z) - y + 0.05 * step01(0.0785, 0.0805, Math.abs(x)) * step01(1.612, 1.6, y);
-}
-export const hairGLSL = (age: Age): string => { const h = HAIR[age], n = (x: number) => x.toFixed(4); return `
-float hairAt(vec3 p){ float side=${n(h.nape)}+${n(h.ear - h.nape)}*smoothstep(-.022,.016,p.z)+${n(h.burn - h.ear)}*smoothstep(.05,.056,p.z); return side+(${n(h.brow - h.burn)}+2.2*p.x*p.x)*smoothstep(.062,.088,p.z)-p.y+.05*smoothstep(.0785,.0805,abs(p.x))*smoothstep(1.612,1.6,p.y); }`; };
-export const dressGLSL = `
-float neckAt(vec3 p){ float x=p.x*p.x; return p.y-(1.386-.55*(p.z-.05)+2.5*x+1700.*x*x); }
-float shirtAt(vec3 p, float arm){ float neck=neckAt(p), t=dot(vec3(abs(p.x),p.yz)-vec3(${SHOULDER.map((v) => v.toFixed(4))}),vec3(${ALONG.map((v) => v.toFixed(5))})); return max(max(neck,${SHIRT_HEM.toFixed(3)}-p.y),arm>.5?t-${(SLEEVE * ARM).toFixed(5)}:-1.); }
-float trousersAt(vec3 p, float arm){ return max(max(p.y-.94,${CUFF.toFixed(3)}-p.y),arm>.5?1.:-1.); }
-float shoeAt(vec3 p){ return p.y-${CUFF.toFixed(3)}; }`;
 
 /** Moves the points nearest a hem onto it, so the edge of the cloth is a clean line and not a row of triangle corners. */
 function cut(base: Float32Array, pos: Float32Array, f: Uint32Array, at: (v: number) => number): void {
@@ -174,6 +143,7 @@ function shoes(fig: Figure, pos: Float32Array): void {
   for (const v of own) share[v] = Math.max(0.3, share[v]); iron(pos, f, share, 40);
   const up = normals(pos, indices);
   for (const v of own) for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * 0.006;
+  for (const v of own) share[v] = 0.8; iron(pos, f, share, 10);
 }
 
 /** The middle of the leg from the hip down: height, how far out, how far forward. */
@@ -203,6 +173,42 @@ function mouth(base: Float32Array, indices: Uint32Array, pos: Float32Array): voi
   iron(pos, f, share, 12);
 }
 
+/** Reshapes the sculpted body towards one with softer proportions. `base` tells where a point is, `pos` moves. */
+function soften(base: Float32Array, pos: Float32Array, by: number, arm: Float32Array, head: (v: number) => number): void {
+  const bump = (d: number, w: number) => Math.exp(-((d / w) ** 2));
+  for (let v = 0; v < arm.length; v += 1) {
+    const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], ax = Math.abs(x), side = Math.sign(x), h = head(v), body = 1 - Math.min(1, arm[v] * 1.6); let dx = 0, dy = 0, dz = 0;
+    // Trunk: a narrower rib cage and waist, a little more hip.
+    dx -= x * (0.07 * step01(1.02, 1.12, y) * step01(1.4, 1.3, y) + 0.07 * bump(y - 1.06, 0.07)) * body;
+    const hip = bump(y - 0.855, 0.085) * body; dx += side * 0.017 * hip * step01(0.04, 0.13, ax); dz -= 0.008 * hip * step01(0.02, -0.08, z);
+    dz += 0.014 * bump(ax - 0.075, 0.05) * bump(y - 1.215, 0.055) * step01(0.05, 0.11, z) * body;
+    // Neck: slimmer, with shoulders that slope from it more gently.
+    const neck = step01(1.375, 1.42, y) * (1 - h) * step01(0.13, 0.08, ax); dx -= x * 0.15 * neck; dz -= (z - 0.01) * 0.13 * neck; dy -= 0.007 * bump(ax - 0.1, 0.04) * step01(1.36, 1.4, y) * (1 - h) * body;
+    if (h > 0.02) {
+      const front = step01(0.02, 0.08, z);
+      // Jaw and chin: narrower and rounder. Brow: flatter. Nose: smaller. Lips and cheeks: a little fuller.
+      dx -= x * h * (0.1 * step01(1.55, 1.5, y) + 0.1 * step01(1.5, 1.468, y)); dy += h * 0.004 * step01(1.5, 1.468, y) * front;
+      dz -= h * 0.0035 * bump(y - 1.603, 0.011) * step01(0.055, 0.03, ax) * front; dx += side * h * 0.0018 * bump(y - 1.545, 0.014) * bump(ax - 0.05, 0.014) * front;
+      const nose = h * step01(0.02, 0.011, ax) * step01(1.522, 1.53, y) * step01(1.585, 1.56, y) * front; dx -= x * 0.24 * nose; dz -= Math.max(0, z - 0.142) * 0.28 * nose; dy += 0.0015 * nose * bump(y - 1.535, 0.012);
+      dz += h * 0.0014 * bump(ax, 0.017) * (bump(y - 1.509, 0.0045) + bump(y - 1.498, 0.005)) * front;
+      const eye = h * bump(Math.hypot(ax - 0.0329, y - 1.578), 0.02) * front; dx += side * (ax - 0.0329) * 0.07 * eye; dy += (y - 1.578) * 0.1 * eye;
+    }
+    pos[v * 3] += dx * by; pos[v * 3 + 1] += dy * by; pos[v * 3 + 2] += dz * by;
+  }
+}
+
+/** Lays falling hair over the head, and drops what nobody can see beneath it. */
+function wearHair(s: Surface, head: number): Surface {
+  const sheet = fallingHair(), n = s.pos.length / 3, more = sheet.open.length, kept: number[] = [];
+  for (let i = 0; i < s.indices.length; i += 3) { let all = true; for (let k = 0; k < 3; k += 1) { const v = s.indices[i + k]; if (s.extra[v * 4 + 3] < 0.6 || !under(s.base[v * 3], s.base[v * 3 + 1], s.base[v * 3 + 2])) all = false; } if (!all) kept.push(s.indices[i], s.indices[i + 1], s.indices[i + 2]); }
+  const f = Uint32Array.from(sheet.faces), pos = Float32Array.from(sheet.pos), nor = normals(pos, f), join = <T extends Float32Array | Uint8Array>(a: T, b: ArrayLike<number>): T => { const to = new (a.constructor as new (length: number) => T)(a.length + b.length); to.set(a); to.set(b, a.length); return to; };
+  // The parting is where the sheet meets itself, so both sides share one direction there.
+  return {
+    pos: join(s.pos, pos), nor: join(s.nor, nor), base: join(s.base, sheet.base), extra: join(s.extra, sheet.open.flatMap((o) => [o, 1, 0, 1])),
+    bones: join(s.bones, Array.from({ length: more * 4 }, (_, i) => (i % 4 ? 0 : head))), weights: join(s.weights, Array.from({ length: more * 4 }, (_, i) => (i % 4 ? 0 : 255))), indices: Uint32Array.from([...kept, ...f].map((v, i) => (i < kept.length ? v : v + n))),
+  };
+}
+
 export function buildSurface(fig: Figure, bones: readonly string[], age: Age): Surface {
   const shape = SHAPES[age], { count, height, indices } = fig, base = fig.base.slice(), raise = new Float32Array(count), extra = new Float32Array(count * 4), grow = growth(fig);
   const isArm = bones.map((n) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHead = bones.map((n) => n === 'head'), isShoulder = bones.map((n) => /^shoH/.test(n));
@@ -220,7 +226,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], age: Age): S
     extra.set([fig.ao[v], 0, arm[v], head], v * 4);
   }
   const pos = lift(fig, raise), f: number[] = [];
-  mouth(base, indices, pos);
+  mouth(base, indices, pos); if (shape.soft) soften(base, pos, shape.soft, limb, (v) => extra[v * 4 + 3]);
   cut(base, pos, indices, shirt); cut(base, pos, indices, (v) => (base[v * 3 + 1] < 0.5 ? legs(v) : -1)); wear();
   for (let v = 0; v < count; v += 1) if (cloth[v]) extra[v * 4] = 0.4 * fig.ao[v] + 0.6;
   for (let i = 0; i < indices.length; i += 3) if (cloth[indices[i]] || cloth[indices[i + 1]] || cloth[indices[i + 2]]) f.push(indices[i], indices[i + 1], indices[i + 2]);
@@ -241,19 +247,26 @@ export function buildSurface(fig: Figure, bones: readonly string[], age: Age): S
   for (const v of covered) pos[v * 3 + 1] -= 0.02 * step01(0.2, CUFF, base[v * 3 + 1]);
   for (const v of covered) { const [a, b] = crease(base[v * 3], base[v * 3 + 1], base[v * 3 + 2], arm[v]); pos[v * 3] += a * inside[v]; pos[v * 3 + 2] += b * inside[v]; }
   const up = normals(base, indices); for (const v of covered) for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * 0.0035;
-  shoes({ ...fig, base }, pos);
+  shoes({ ...fig, base }, pos); for (let v = 0; v < count; v += 1) if (base[v * 3 + 1] < CUFF) extra[v * 4] = 0.12 * extra[v * 4] + 0.88;
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
-  return hem(fig, { pos, base, extra }, (v) => (shirt(v) < 0.0004 ? 2 : cloth[v]));
+  const worn = hem(fig, { pos, base, extra }, (v) => (shirt(v) < 0.0004 ? 2 : cloth[v])); return shape.falling ? wearHair(worn, bones.indexOf('head')) : worn;
 }
 
 /** Parts the cloth from what lies under it: the edge of a hem gets points of its own for its inside, so it is sharp and dark within. */
 function hem(fig: Figure, made: Pick<Surface, 'pos' | 'base' | 'extra'>, layer: (v: number) => number): Surface {
-  const indices = fig.indices.slice(), twin = new Map<number, number>();
+  const indices = fig.indices.slice(), twin = new Map<number, number>(), close: number[] = [], near = (v: number) => made.base[v * 3 + 1] > 1.3 && made.extra[v * 4 + 2] < 0.5;
   for (let i = 0; i < indices.length; i += 3) {
     const own = [0, 1, 2].map((k) => layer(indices[i + k])), top = Math.max(...own); if (Math.min(...own) === top) continue;
+    // The edge of the collar has a thickness, so nobody looks in between cloth and neck.
+    for (let k = 0; k < 3; k += 1) { const a = fig.indices[i + k], b = fig.indices[i + (k + 1) % 3]; if (own[k] === top && own[(k + 1) % 3] === top && near(a) && near(b)) close.push(a, b); }
     for (let k = 0; k < 3; k += 1) if (own[k] === top) { const v = indices[i + k]; if (!twin.has(v)) twin.set(v, fig.count + twin.size); indices[i + k] = twin.get(v)!; }
   }
   const more = <T extends Float32Array | Uint8Array>(from: T, n: number): T => { const to = new (from.constructor as new (length: number) => T)(from.length + twin.size * n); to.set(from); for (const [v, w] of twin) for (let k = 0; k < n; k += 1) to[w * n + k] = from[v * n + k]; return to; };
-  const pos = more(made.pos, 3), extra = more(made.extra, 4); for (const w of twin.values()) extra[w * 4 + 1] = 1;
-  return { pos, base: more(made.base, 3), extra, bones: more(fig.bones, 4), weights: more(fig.weights, 4), indices, nor: normals(pos, indices) };
+  const pos = more(made.pos, 3), extra = more(made.extra, 4), up = normals(made.base, fig.indices);
+  for (const [v, w] of twin) {
+    // At the neck the cloth lies on the skin, so what is under it is skin again. A sleeve or a cuff hangs free and is dark inside.
+    extra[w * 4 + 1] = near(v) ? 0.4 : 1; if (near(v)) for (let k = 0; k < 3; k += 1) pos[w * 3 + k] -= up[v * 3 + k] * 0.004;
+  }
+  const strip: number[] = []; for (let i = 0; i < close.length; i += 2) { const [a, b] = [close[i], close[i + 1]], [c, d] = [twin.get(a)!, twin.get(b)!]; strip.push(a, b, c, b, d, c); }
+  return { pos, base: more(made.base, 3), extra, bones: more(fig.bones, 4), weights: more(fig.weights, 4), indices: Uint32Array.from([...indices, ...strip]), nor: normals(pos, indices) };
 }

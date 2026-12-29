@@ -21,6 +21,10 @@ borders to the body's own creases. The latissimus dorsi, rectus abdominis and
 some other borders are Form-authored and are not part of BodyParts3D. Any screen that shows the model must show the credit stored in
 `anatomy.json` and `figure.json`.
 
+The two people and the pictures in
+`apps/form/src/features/onboarding-on12/body/assets/` are made from that same body
+and carry the same notices. Their hair, clothes, chair and table are Form-authored.
+
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).
 Dependency licenses remain with their respective packages. Existing licenses
 apply to their covered portions; this snapshot adds no project-wide license.

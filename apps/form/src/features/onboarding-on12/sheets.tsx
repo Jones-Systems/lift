@@ -17,7 +17,7 @@ const WHY: Partial<Record<DrawerId, { title: string; text: readonly string[] }>>
   'why-week': { title: 'Why days and minutes', text: ['The World Health Organization recommends strength work on at least two days a week. If one day is what you have, one day is still a plan.', 'form starts nobody on more than four days, so that there is room to recover. That limit is our own choice.'] },
   'why-place': { title: 'Why we ask what you have', text: ['Only movements you can do with what is there will appear in your plan. If you train in both places, your first session is set up for home. Bodyweight sessions grow by repetitions, and sessions with weights grow by weight.'] },
   'why-care': { title: 'Why we ask about your body', text: ['To choose gentler versions, and to know when a clinician should look first. This is not a diagnosis.', 'You can skip these questions. Your answers are used for this plan and nothing else, and you can change or remove them later.'] },
-  'why-age': { title: 'Why we ask your age', text: ['It decides which studies you see here, and whether the person in the pictures is a little younger or older. It does not change your plan, and you do not have to say.'] },
+  'why-age': { title: 'Why we ask your age', text: ['It only decides which studies you see here. It does not change your plan, and you do not have to say.'] },
   'why-weight': { title: 'Why body weight', text: ['form takes a small share of it, rounds down to a weight that exists on a rack, and suggests that for your first set.', 'This is our own starting rule, not a finding from a study. After each set you say how many more you had left, and the next one moves with you. If you skip it, everything starts at the lightest weight.'] },
 };
 const RED_FLAGS = [

@@ -4,7 +4,7 @@ export type Ground = 'light' | 'deep';
 
 /** What a person wears and how they look. Two people, so an app for ages 35 to 75 never shows only one of them. */
 export const people = {
-  younger: { skin: '#c4957a', lip: '#a3675a', brow: '#40342e', hair: '#463a34', grey: '#9d948c', greyShare: 0.18, lines: 0.45, shirt: '#87968f', trousers: '#4d5a5f', shoe: '#cfc7b9', sole: '#efeae0' },
+  younger: { skin: '#c4957a', lip: '#a3675a', brow: '#54453c', hair: '#4e4038', grey: '#a89d93', greyShare: 0.42, lines: 0.5, shirt: '#87968f', trousers: '#4d5a5f', shoe: '#cfc7b9', sole: '#efeae0' },
   older: { skin: '#d0a78f', lip: '#ae7769', brow: '#857b72', hair: '#86807b', grey: '#cfcac4', greyShare: 0.55, lines: 1, shirt: '#cbbfab', trousers: '#5b6b71', shoe: '#6f7675', sole: '#e8e2d6' },
 } as const;
 

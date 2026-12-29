@@ -1,14 +1,15 @@
 // Draws one pose of the 3D person on one transparent canvas, so they stand straight on the page's own colour. WebGL2, web only.
 // Adapted from Form's figure engine study: skinning, shadow and equipment follow it; the clothes, face, hair and light are this design's.
-import type { Body } from '../../shared/figure3d/body';
-import type { PlayerFrame } from '../../shared/figure3d/player';
-import { PLATE, STRIDE, type Track } from '../../shared/figure3d/track';
-import type { Figure } from './asset';
+import { PLATE, STRIDE } from '../../shared/figure3d/track';
+import type { Clip } from './clip';
+import { dressGLSL, EYE, hairGLSL, SWELL, swell } from './dress';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './matrix';
-import { supportOf } from './moves';
-import { buildSurface, dressGLSL, EYE, hairGLSL, SWELL, swell } from './surface';
+import type { Support } from '../moves3d';
+import { POINT, type Person } from './person';
 import { gear, lights, people, type Age, type Ground } from './tokens';
 
+/** One pose of one movement. */
+export type Pose = { clip: Clip; row: Float32Array; support: Support | undefined };
 export type View = { w: number; h: number; yaw: number; pitch: number; zoom: number };
 type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
 /** A long lens: body proportions stay true and the near side does not loom. */
@@ -27,15 +28,15 @@ float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
 float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }`.replaceAll('SIDE', SHADOW.toFixed(1));
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
-layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=5) in vec4 aExtra; layout(location=4) in vec3 aBase;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2];
+layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec4 aNor4; layout(location=5) in vec2 aCloth; layout(location=6) in vec2 aPart; layout(location=4) in vec3 aBare;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2], uLo, uSpan;
 out vec3 vPos, vNor, vRest, vWorn; out float vAo, vIn, vArm, vHead; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
 void main(){
   mat3x4 m=bone(aJi.x)*aJw.x+bone(aJi.y)*aJw.y+bone(aJi.z)*aJw.z+bone(aJi.w)*aJw.w;
-  vec3 at=aPos;
+  vec3 at=uLo+aPos*uSpan, aNor=aNor4.xyz;
   vPos=vec4(at,1.)*m; vNor=normalize(vec4(aNor,0.)*m);
   // A risen shoulder squeezes the trapezius against the neck and the muscle swells. Bones alone would leave a dip there.
   { vec3 c=(vec3(abs(at.x),at.yz)-SWELL_AT)/SWELL_SIZE, push=uSwell[at.x>0.?0:1]; float g=exp(-dot(c,c)); vec3 slope=vec4(-2.*g*c/SWELL_SIZE*vec3(at.x>0.?1.:-1.,1.,1.),0.)*m;
@@ -43,16 +44,16 @@ void main(){
   // Averaging matrices flattens a twisted limb like a sweet wrapper. The forearm turns its palm by up to 160 degrees,
   // so there the rotations are averaged instead. Its core stays on the straight line from elbow to wrist (uFore): the two
   // forearm bones turn about different centres, and averaging where they put it would bow the arm outward.
-  if(aExtra.z>.5){
-    vec3 side=vec3(aPos.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
+  if(aPart.x>.5){
+    vec3 side=vec3(at.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
-      vec3 c=E+A*clamp(t,0.,1.); int s=aPos.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
+      vec3 c=E+A*clamp(t,0.,1.); int s=at.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
   // Skin that lies against skin at rest is open to the light once the bones that hold it turn apart, as in a lifted arm's pit.
   // Averaging turns that disagree shrinks the matrix, so its size tells how far apart they are.
   float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
-  vRest=aBase; vWorn=aPos; vAo=mix(aExtra.x,1.,smoothstep(.0,.35,1.-whole)); vIn=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
+  vRest=uLo+aBare*uSpan; vWorn=at; vAo=mix(aCloth.x,1.,smoothstep(.0,.35,1.-whole)); vIn=aCloth.y; vArm=aPart.x; vHead=aPart.y; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
 }`.replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
-// vRest is the bare body standing still, so clothes, hair and face stay put as it moves; vWorn is the same body dressed. aExtra: open to light, inside of a hem, arm, head.
+// vRest is the bare body standing still, so clothes, hair and face stay put as it moves; vWorn is the same body dressed. 
 const FS_BODY = (age: Age) => `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest, vWorn; in float vAo, vIn, vArm, vHead; in vec4 vShadow;
@@ -84,13 +85,14 @@ vec3 face(vec3 p, vec3 base){
   return base;
 }
 void main(){
-  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); bool head=vHead>.5; pixel=length(fwidth(p))*.7;
+  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); bool head=vHead>.5, loose=head&&vIn>.5; float within=head?0.:vIn; pixel=length(fwidth(p))*.7;
   float dShirt=shirtAt(p,vArm), shirt=into(dShirt-.0004), trousers=into(trousersAt(p,vArm)-.0004), shoe=into(shoeAt(p)), hair=0.;
+  if(loose){ shirt=0.; trousers=0.; shoe=0.; }
   vec3 base=uSkin; if(head&&p.z>.06) base=mix(uSkin,face(p,uSkin),smoothstep(.06,.08,p.z));
-  if(head){ float d=hairAt(p), fine=clamp(1.2-pixel*330.,0.,1.), strand=mix(.5,noise(vec3(p.x*620.,p.y*240.,p.z*90.)),fine); hair=1.-smoothstep(-.007,.003,d+(strand-.5)*.008); float tone=noise(vec3(p.x*260.,p.y*110.,p.z*42.)), old=clamp(uGreyShare+.35*smoothstep(1.62,1.55,p.y)+(tone-.5)*mix(.25,.7,fine),0.,1.); base=mix(base,mix(uHair,uGrey,old)*(.86+.2*strand),hair); }
-  base=mix(base,uTrousers,trousers); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*into(vWorn.y-.017)); base=mix(base,uShirt,shirt);
+  if(head){ float d=hairAt(p), fine=clamp(1.2-pixel*330.,0.,1.), strand=mix(.5,noise(vec3(p.x*620.,p.y*240.,p.z*90.)),fine); hair=loose?1.:1.-smoothstep(-.007,.003,d+(strand-.5)*.008); float tone=noise(vec3(p.x*260.,p.y*110.,p.z*42.)), old=clamp(uGreyShare+.35*smoothstep(1.62,1.55,p.y)+(tone-.5)*mix(.25,.7,fine),0.,1.); base=mix(base,mix(uHair,uGrey,old)*(.86+.2*strand),hair); }
+  base=mix(base,uTrousers,trousers); base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*soft(vWorn.y-.017,.0012)); base=mix(base,uShirt,shirt);
   // Inside a sleeve or a cuff it is dark; at the neck the cloth lies close.
-  float close=smoothstep(1.3,1.34,p.y); base*=1.-.5*vIn*(1.-close*.6); base=mix(base,(p.y>.5?uShirt:uTrousers)*mix(.5,.86,close),smoothstep(mix(.35,.8,close),1.,vIn));
+  float close=smoothstep(1.3,1.34,p.y); base*=1.-.5*within*(1.-close*.6); base=mix(base,(p.y>.5?uShirt:uTrousers)*mix(.5,.86,close),smoothstep(mix(.35,.8,close),1.,within));
   // The collar is a narrow band of the same cloth.
   base*=1.-.06*shirt*soft(-.014-neckAt(p),.0012);
   float skin=(1.-max(max(shirt,trousers),shoe))*(1.-hair), sh=mix(1.,shade(),smoothstep(0.,.35,dot(N,uL)));
@@ -119,34 +121,39 @@ void main(){ float a=0.; vec3 q=vShadow.xyz*.5+.5;
  col=vec4(uInk*a,a); }`;
 
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
-type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
-type Mesh = { vao: WebGLVertexArrayObject; count: number };
+type Prog = { p: WebGLProgram; parts: WebGLShader[]; checked: boolean; u: (n: string) => WebGLUniformLocation | null };
+type Mesh = { vao: WebGLVertexArrayObject; count: number; kind: number };
+/** Every shader, by name, so that they can all be made ready before the first picture. */
+const SHADERS = { older: [VS, FS_BODY('older')], younger: [VS, FS_BODY('younger')], depth: [VS, FS_FLAT], floor: [VS_FLOOR, FS_FLOOR], prop: [VS_PROP, FS_PROP], 'prop-depth': [VS_PROP, FS_FLAT] } as const;
+type Shader = keyof typeof SHADERS;
+
+const rest = (ms: number) => new Promise((go) => { setTimeout(go, ms); });
 
 export class FormRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl!: WebGL2RenderingContext;
-  private readonly figure: Figure;
-  private readonly body: Body;
-  private programs = new Map<string, Prog>();
-  private forms = new Map<Age, Mesh>();
+  private readonly names: readonly string[]; private readonly bind: readonly number[][];
+  private programs = new Map<Shader, Prog>();
+  private readonly persons = new Map<Age, Person>(); private forms = new Map<Age, Mesh>();
   private cyl!: Mesh; private box!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private palette: Float32Array;
   private bounds: Bounds = { y0: 0, y1: 1.75, z0: -0.4, z1: 0.4, r: 0.5 }; private plate = SMALL_PLATE;
   private lost = false; private age: Age = 'older'; private ground: Ground = 'light';
   /** Pixels of the canvas for every pixel of the page. */ scale = 1;
-  private shown: Track | null = null;
+  private shown: Clip | null = null;
   onRestored?: () => void;
 
-  constructor(canvas: HTMLCanvasElement, figure: Figure, body: Body) {
-    if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
-    this.canvas = canvas; this.figure = figure; this.body = body;
-    this.palette = new Float32Array(body.names.length * 16);
+  /** `names` and `bind`: the joints of the figure and where each sits in the pose it was sculpted in. */
+  constructor(canvas: HTMLCanvasElement, names: readonly string[], bind: readonly number[][]) {
+    this.canvas = canvas; this.names = names; this.bind = bind; this.palette = new Float32Array(names.length * 16);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.onRestored?.(); });
     this.build();
   }
   get ready(): boolean { return !this.lost; }
+  has(age: Age): boolean { return this.persons.has(age); }
+  add(age: Age, person: Person): void { this.persons.set(age, person); this.form(age); }
   /** Who is shown, and on which kind of page. */
   dress(age: Age, ground: Ground): void { this.age = age; this.ground = ground; }
 
@@ -155,43 +162,51 @@ export class FormRenderer {
     if (!gl) throw new Error('This device cannot draw 3D');
     this.gl = gl; this.programs.clear(); this.forms.clear();
     this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.quad = this.mesh(plane());
-    this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
+    this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.shadowFbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);
   }
-  /** One person's body and clothes. */
+  /** One person's body and clothes, copied to the graphics chip as they came. */
   private form(age: Age): Mesh {
-    const hit = this.forms.get(age); if (hit) return hit;
-    const gl = this.gl, f = buildSurface(this.figure, this.body.names, age), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
-    const fill = (target: number, data: ArrayBufferView) => { gl.bindBuffer(target, gl.createBuffer()); gl.bufferData(target, data as BufferSource, gl.STATIC_DRAW); };
-    for (const [at, n, data] of [[0, 3, f.pos], [3, 3, f.nor], [4, 3, f.base], [5, 4, f.extra]] as const) { fill(gl.ARRAY_BUFFER, data); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); }
-    fill(gl.ARRAY_BUFFER, f.bones); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
-    fill(gl.ARRAY_BUFFER, f.weights); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
-    fill(gl.ELEMENT_ARRAY_BUFFER, f.indices); gl.bindVertexArray(null);
-    const form = { vao, count: f.indices.length }; this.forms.set(age, form); return form;
+    const hit = this.forms.get(age), who = this.persons.get(age); if (hit) return hit; if (!who) throw new Error('Nobody to draw yet');
+    const gl = this.gl, vao = gl.createVertexArray()!; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, who.vertices, gl.STATIC_DRAW);
+    for (const [at, n, type, from] of [[0, 3, gl.UNSIGNED_SHORT, 0], [5, 2, gl.UNSIGNED_BYTE, 6], [4, 3, gl.UNSIGNED_SHORT, 8], [6, 2, gl.UNSIGNED_BYTE, 14], [3, 4, gl.INT_2_10_10_10_REV, 16], [2, 4, gl.UNSIGNED_BYTE, 24]]) { gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, type, true, POINT, from); }
+    gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, POINT, 20);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, who.indices, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    const form = { vao, count: who.corners, kind: who.indices.BYTES_PER_ELEMENT === 2 ? gl.UNSIGNED_SHORT : gl.UNSIGNED_INT }; this.forms.set(age, form); return form;
   }
   private mesh(m: { v: number[]; i: number[] }): Mesh {
     const gl = this.gl, vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.i), gl.STATIC_DRAW);
-    return { vao, count: m.i.length };
+    return { vao, count: m.i.length, kind: gl.UNSIGNED_SHORT };
   }
-  private program(id: string, vs: string, fs: string): Prog {
+  /** Hands a shader to the graphics chip without waiting for it. */
+  private compile(id: Shader): Prog {
     const hit = this.programs.get(id); if (hit) return hit;
-    const gl = this.gl, p = gl.createProgram()!;
-    for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) { const sh = gl.createShader(t)!; gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${id}: ${gl.getShaderInfoLog(sh)}`); gl.attachShader(p, sh); }
-    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${id}: ${gl.getProgramInfoLog(p)}`);
-    const cache = new Map<string, WebGLUniformLocation | null>();
-    const out: Prog = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)!; } };
+    const gl = this.gl, p = gl.createProgram()!, parts = SHADERS[id].map((s, i) => { const sh = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER)!; gl.shaderSource(sh, s); gl.compileShader(sh); gl.attachShader(p, sh); return sh; });
+    gl.linkProgram(p); const cache = new Map<string, WebGLUniformLocation | null>();
+    const out: Prog = { p, parts, checked: false, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)!; } };
     this.programs.set(id, out); return out;
+  }
+  private program(id: Shader): Prog {
+    const out = this.compile(id), gl = this.gl; if (out.checked) return out; out.checked = true;
+    if (!gl.getProgramParameter(out.p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${id}: ${gl.getProgramInfoLog(out.p)} ${out.parts.map((s) => gl.getShaderInfoLog(s)).join(' ')}`);
+    return out;
+  }
+  /** Gets every shader ready while the page stays free: asking for one before it is done would make the page wait for it. */
+  async prepare(age: Age): Promise<void> {
+    const gl = this.gl, done = gl.getExtension('KHR_parallel_shader_compile'), ids: Shader[] = [age, 'depth', 'floor', 'prop', 'prop-depth'];
+    for (const id of ids) { this.compile(id); await rest(0); }
+    for (const id of ids) { while (done && !this.lost && !gl.getProgramParameter(this.compile(id).p, done.COMPLETION_STATUS_KHR)) await rest(8); this.program(id); await rest(0); }
   }
 
   /** How the camera frames the whole repetition. Runs when the pose on screen changes exercise, never before. */
-  private setTrack(track: Track): void {
+  private setClip(track: Clip, s: Support | undefined): void {
     this.shown = track;
     const b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
     for (let s = 0; s < track.samples; s += 6) for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
@@ -204,7 +219,7 @@ export class FormRenderer {
       this.plate = low < PLATE + 0.03 ? PLATE : SMALL_PLATE; const room = this.plate + 0.02; b.y1 = Math.max(b.y1, top + room); b.z0 = Math.min(b.z0, z[0] - room); b.z1 = Math.max(b.z1, z[1] + room); b.r = Math.max(b.r, BAR_END);
     }
     if (track.hasFixedBar) b.r = Math.max(b.r, 0.6);
-    const s = supportOf(track.id); if (s) { b.z0 = Math.min(b.z0, s.from - 0.04); b.z1 = Math.max(b.z1, s.to + 0.04); b.r = Math.max(b.r, s.across / 2); b.y0 = s.kind === 'edge' ? -0.09 : -0.04; }
+    if (s) { b.z0 = Math.min(b.z0, s.from - 0.04); b.z1 = Math.max(b.z1, s.to + 0.04); b.r = Math.max(b.r, s.across / 2); b.y0 = s.kind === 'edge' ? -0.09 : -0.04; }
     this.bounds = b;
   }
 
@@ -212,10 +227,20 @@ export class FormRenderer {
   private readonly fore = new Float32Array(12);
   /** How far the trapezius swells on each side in the frame being drawn. */
   private readonly swell = new Float32Array(6);
+  /** The pose for this person: narrower shoulders carry the whole arm, and the weight in the hand, closer to the middle. */
+  private own = new Float32Array(0);
+  private fitted({ clip, row }: Pose): Float32Array {
+    const d = this.persons.get(this.age)?.narrow ?? 0; if (!d) return row; if (this.own.length !== row.length) this.own = new Float32Array(row.length); const out = this.own; out.set(row);
+    const t = this.names.indexOf('thorax') * STRIDE, [x, y, z, w] = [row[t], row[t + 1], row[t + 2], row[t + 3]], across = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)];
+    const move = (at: number, by: number) => { for (let k = 0; k < 3; k += 1) out[at + k] += across[k] * by; };
+    this.names.forEach((n, i) => { if (/^(scap|hum|ulna|rad|hand|th[ABC]|[imrl]\d|sho|elb)/.test(n)) move(i * STRIDE + 4, n.endsWith('L') ? -d : d); });
+    for (let i = 0; i < clip.bells; i += 1) { const at = clip.bones * STRIDE + 3 + i * 3; move(at, row[at] > 0 ? -d : d); }
+    return out;
+  }
   private writePose(row: Float32Array): void {
     // The body was sculpted with its arms a little out and its palms turned in, the middle of what joints do, so skin
     // stretches least. The engine counts from its own rest pose; `bind` is the step between the two.
-    const { names } = this.body, { bind } = this.figure, P = this.palette;
+    const { names, bind, palette: P } = this;
     for (let n = 0; n < names.length; n += 1) {
       const o = n * STRIDE, [ax, ay, az, aw] = [row[o], row[o + 1], row[o + 2], row[o + 3]], c = bind[n], [bx, by, bz, bw] = [-c[3], -c[4], -c[5], c[6]], q = n * 16;
       const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
@@ -242,55 +267,67 @@ export class FormRenderer {
     return { vp: mulM(perspective(FOV, v.w / v.h, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };
   }
 
-  render(frame: PlayerFrame, v: View): void {
-    const gl = this.gl, track = frame.track; if (this.lost || !track) return;
-    const w = Math.round(v.w * this.scale), h = Math.round(v.h * this.scale); if (w < 2 || h < 2) return;
-    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    if (track !== this.shown) this.setTrack(track);
-    this.writePose(frame.row);
+  /** Draws once where nobody looks. A graphics chip finishes its work on a shader at the first picture, and that wait must not fall on the page. */
+  async warm(age: Age, pose: Pose): Promise<void> {
+    const gl = this.gl, was = this.age, size = 64, out = gl.createFramebuffer(), parts = [[gl.COLOR_ATTACHMENT0, gl.RGBA8], [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24]].map(([at, format]) => ({ at, format, made: gl.createRenderbuffer() }));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out); for (const { at, format, made } of parts) { gl.bindRenderbuffer(gl.RENDERBUFFER, made); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, format, size, size); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, made); }
+    this.age = age; this.render(pose, { w: size, h: size, yaw: 0.9, pitch: 0.1, zoom: 1 }, out); this.age = was;
+    gl.deleteFramebuffer(out); for (const { made } of parts) gl.deleteRenderbuffer(made);
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (!done) return;
+    for (let tries = 0; tries < 250 && !this.lost && gl.getSyncParameter(done, gl.SYNC_STATUS) !== gl.SIGNALED; tries += 1) await rest(8);
+    gl.deleteSync(done);
+  }
+
+  render(pose: Pose, v: View, out: WebGLFramebuffer | null = null): void {
+    const gl = this.gl, track = pose.clip; if (this.lost || !this.has(this.age)) return;
+    const scale = out ? 1 : this.scale, w = Math.round(v.w * scale), h = Math.round(v.h * scale); if (w < 2 || h < 2) return;
+    if (!out && (this.canvas.width !== w || this.canvas.height !== h)) { this.canvas.width = w; this.canvas.height = h; }
+    if (track !== this.shown) this.setClip(track, pose.support);
+    const row = this.fitted(pose); this.writePose(row);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
     // The lamp stands to the left of the camera and goes round with it, as in a studio with the person on a turntable.
     // One lamp lights the body and casts the shadow, so the two always agree and the side you look at is always lit.
     const who = people[this.age], light = lights[this.ground], body = this.form(this.age), cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), L = norm3([-0.42 * cy + 0.5 * sy, 0.92, 0.42 * sy + 0.5 * cy]);
-    const svp = this.shadow(track, frame.row, body, L), { vp, eye } = this.camera(v);
-    gl.viewport(0, 0, w, h); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp);
-    const surf = this.program(`body ${this.age}`, VS, FS_BODY(this.age)); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
+    const svp = this.shadow({ ...pose, row }, body, L), { vp, eye } = this.camera(v);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out); gl.viewport(0, 0, w, h); gl.depthMask(true); gl.disable(gl.BLEND); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (v.pitch > -0.02) this.floor(row, vp, svp);
+    const surf = this.program(this.age); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
     for (const [n, c] of [['uSkin', who.skin], ['uLip', who.lip], ['uBrow', who.brow], ['uHair', who.hair], ['uGrey', who.grey], ['uShirt', who.shirt], ['uTrousers', who.trousers], ['uShoe', who.shoe], ['uSole', who.sole], ['uWhite', gear.eye], ['uIris', gear.iris], ['uDark', light.dark], ['uFlesh', light.flesh], ['uRim', light.rim]]) gl.uniform3fv(surf.u(n), rgb(c));
     gl.uniform1f(surf.u('uGreyShare'), who.greyShare); gl.uniform1f(surf.u('uLines'), who.lines); gl.uniform1f(surf.u('uRimShare'), light.rimShare);
     this.draw(surf, body, vp, svp);
-    this.props(track, frame.row, vp, svp, L, eye, true);
-    gl.bindVertexArray(null);
+    this.props({ ...pose, row }, vp, svp, L, eye, true);
+    gl.bindVertexArray(null); if (out) gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   /** Draws the shadow map for one lamp, fitted round everything that can cast a shadow, the whole bar included. */
-  private shadow(track: Track, row: Float32Array, body: Mesh, L: number[]): M4 {
-    const gl = this.gl, b = this.bounds, wide = Math.max(b.r, track.hasBar ? BAR_END + 0.06 : 0, track.hasFixedBar ? 0.78 : 0), c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], view = lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c);
+  private shadow(pose: Pose, body: Mesh, L: number[]): M4 {
+    const gl = this.gl, b = this.bounds, wide = Math.max(b.r, pose.clip.hasBar ? BAR_END + 0.06 : 0, pose.clip.hasFixedBar ? 0.78 : 0), c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], view = lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c);
     let X = 0, Y = 0; for (const x of [-wide, wide]) for (const y of [b.y0, b.y1]) for (const z of [b.z0, b.z1]) { X = Math.max(X, Math.abs(view[0] * x + view[4] * y + view[8] * z + view[12])); Y = Math.max(Y, Math.abs(view[1] * x + view[5] * y + view[9] * z + view[13])); }
     const svp = mulM(ortho(X * 1.03, Y * 1.03, 0.5, 8.5), view);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-    const cast = this.program('depth', VS, FS_FLAT); gl.useProgram(cast.p); this.draw(cast, body, svp, svp); this.props(track, row, svp, svp, L, [0, 0, 0], false);
+    const cast = this.program('depth'); gl.useProgram(cast.p); this.draw(cast, body, svp, svp); this.props(pose, svp, svp, L, [0, 0, 0], false);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
     return svp;
   }
-  private jointAt(name: string): number[] { return this.figure.bind[this.body.names.indexOf(name)].slice(0, 3); }
+  private jointAt(name: string): number[] { return this.bind[this.names.indexOf(name)].slice(0, 3); }
   private draw(p: Prog, body: Mesh, vp: M4, svp: M4): void {
     const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell);
-    gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, body.count, gl.UNSIGNED_INT, 0);
+    const who = this.persons.get(this.age); if (who) { gl.uniform3fv(p.u('uLo'), who.lo); gl.uniform3fv(p.u('uSpan'), who.span); }
+    gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, body.count, body.kind, 0);
   }
-  private floor(track: Track, row: Float32Array, vp: M4, svp: M4): void {
-    const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), b = this.bounds, c = (b.z0 + b.z1) / 2, light = lights[this.ground]; gl.useProgram(p.p);
+  private floor(row: Float32Array, vp: M4, svp: M4): void {
+    const gl = this.gl, p = this.program('floor'), b = this.bounds, c = (b.z0 + b.z1) / 2, light = lights[this.ground]; gl.useProgram(p.p);
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(light.shadow)); gl.uniform1f(p.u('uShade'), light.shade);
     gl.uniform2f(p.u('uReach'), Math.max(0.75, b.r + 0.25), (b.z1 - b.z0) / 2 + 0.35);
     // Where feet and hands touch the floor the shadow is a little darker, so nobody seems to float.
-    const touch = new Float32Array(16), at = (n: string) => this.body.names.indexOf(n) * STRIDE + 4;
+    const touch = new Float32Array(16), at = (n: string) => this.names.indexOf(n) * STRIDE + 4;
     ['foot', 'hand'].forEach((n, i) => ['L', 'R'].forEach((S, k) => { const o = at(n + S), t = at((n === 'foot' ? 'toe' : 'm1') + S); touch.set([(row[o] + row[t]) / 2, (row[o + 2] + row[t + 2]) / 2 - c, Math.max(0, 1 - Math.min(row[o + 1], row[t + 1]) * (n === 'foot' ? 7 : 12)) * 0.75, 130], (i * 2 + k) * 4); }));
     gl.uniform4fv(p.u('uTouch'), touch); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
   /** Weights and bench: dark, matte and plain. */
-  private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], seen: boolean): void {
+  private props({ clip: track, row, support: s }: Pose, vp: M4, svp: M4, L: number[], eye: number[], seen: boolean): void {
     // The shadow pass must not touch the shader that reads the shadow map it is writing.
-    const gl = this.gl, p = seen ? this.program('prop', VS_PROP, FS_PROP) : this.program('prop-depth', VS_PROP, FS_FLAT), x = track.bones * STRIDE; gl.useProgram(p.p);
+    const gl = this.gl, p = this.program(seen ? 'prop' : 'prop-depth'), x = track.bones * STRIDE; gl.useProgram(p.p);
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uShadow'), 1); const light = lights[this.ground]; gl.uniform3fv(p.u('uRim'), rgb(light.rim)); gl.uniform1f(p.u('uRimShare'), light.rimShare);
     const put = (m: Mesh, mat: M4, color: string) => { gl.uniform3fv(p.u('uColor'), rgb(color)); gl.uniformMatrix4fv(p.u('uM'), false, mat); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
     if (track.hasBar) {
@@ -304,7 +341,6 @@ export class FormRenderer {
       part(0, 0.07, 0.0145, gear.handle);
       for (const s of [-1, 1]) { part(s * 0.092, 0.024, 0.046, gear.iron); part(s * 0.092, 0.03, 0.038, gear.plate); }
     }
-    const s = supportOf(track.id);
     if (s) {
       // A plain wooden chair or table: a top, four legs, and for the chair a back.
       const block = (px: number, py: number, pz: number, w: number, h: number, l: number, color: string) => put(this.box, new Float32Array([w / 2, 0, 0, 0, 0, h / 2, 0, 0, 0, 0, l / 2, 0, px, py, pz, 1]), color), half = s.across / 2 - 0.03, tall = s.high - s.thick;

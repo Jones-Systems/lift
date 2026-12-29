@@ -47,12 +47,12 @@ export function Onboarding12({ initial }: { initial?: string }) {
   // An answer that opens something further down brings it into view. Positions are measured when they are needed.
   const marks = useRef<Record<string, View | null>>({}), frame = useRef<View | null>(null), offset = useRef(0);
   const mark = (id: string) => (el: View | null) => { marks.current[id] = el; };
-  const reach = (id: string, until = id) => { setTimeout(() => {
+  const reach = (id: string, until = id, opening = false) => { setTimeout(() => {
     const from = marks.current[id], end = marks.current[until] ?? from; if (!from || !end) return;
     frame.current?.measureInWindow((_x, top, _w, high) => from.measureInWindow((_a, y) => end.measureInWindow((_b, endY, _c, endHigh) => {
       if (y < top || endY + endHigh > top + high - K.reach) scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - top - sp.n14), animated: !still });
     })));
-  }, T.settle); };
+  }, opening ? T.slide + T.settle : T.settle); };
   const next = () => { if (index < route.length - 1) go(route[index + 1]); };
   const back = () => { if (index > 0) go(route[index - 1]); };
   const change = useCallback<Change>((patch, text) => {

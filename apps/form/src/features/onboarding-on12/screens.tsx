@@ -4,7 +4,7 @@ import { Pressable, ScrollView, useWindowDimensions, View, type GestureResponder
 import { Icon } from '../shared/icons';
 import { Figure } from './body/Figure';
 import { Still } from './body/Still';
-import { hasFigure } from './figures';
+import { hasFigure, personFor } from './figures';
 import type { ScreenName } from './flow';
 import {
   AGES, AREAS, areaWords, choicesOf, listOf, sessionLine, shortOf, stepKg, whatChanged, DAY_LETTER, DAY_NAME, EXPERIENCES, firstSession, GOAL_LIFE, GOAL_WHY, GOALS, hasWeights, kgOf, KITS, MAX_DAYS, needsCheck,
@@ -23,7 +23,7 @@ export type ScreenProps = {
   weeks: readonly Week[]; selected: number | null; setSelected: (n: number | null) => void; toggleMissed: (n: number) => void; setNote: (n: Note | null) => void;
   /** Names a part of the page, and brings it into view when an answer has just opened it. */
   workout: Workout; setWorkout: (w: Workout) => void; finished: boolean;
-  mark: (id: string) => (el: View | null) => void; reach: (id: string, until?: string) => void;
+  mark: (id: string) => (el: View | null) => void; reach: (id: string, until?: string, /** Waits until it has unfolded. */ opening?: boolean) => void;
 };
 
 export function ScreenOf({ screen, ...p }: ScreenProps & { screen: ScreenName }) {
@@ -237,7 +237,7 @@ function Strip({ answers }: { answers: Answers }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={st.bleed} contentContainerStyle={st.strip}>
       {firstSession(answers).moves.map((m) => (
         <View key={m.id} style={[st.stripItem, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
-          {hasFigure(m.figure) ? <View style={st.stripArt}><Still move={m.figure} middle age={answers.age === '35' ? 'younger' : 'older'} label="" /></View> : null}
+          {hasFigure(m.figure) ? <View style={st.stripArt}><Still move={m.figure} middle age={personFor(m.slot)} label="" /></View> : null}
           <Txt role="small" strong>{m.name}</Txt>
         </View>
       ))}
@@ -305,16 +305,16 @@ function SessionScreen({ answers, local, setLocal, open }: ScreenProps) {
         <Txt role="lead">{m.text}</Txt>
         {m.source ? <Sourced text={m.honest} source={m.source} open={open} /> : <Txt tone="soft">{m.honest}</Txt>}
       </Slide>
-      {first && hasFigure(first.figure) && !large ? <Person id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} age={answers.age} /> : null}
+      {first && hasFigure(first.figure) && !large ? <Person id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} slot={first.slot} /> : null}
     </View>
   );
 }
-function Person({ id, name, playing, low, tall, tiny, still, open, age }: { id: string; name: string; playing: boolean; low?: boolean; tall?: boolean; tiny?: boolean; still: boolean; open: (id: DrawerId) => void; age: Answers['age'] }) {
+function Person({ id, name, playing, low, tall, tiny, still, open, slot }: { id: string; name: string; playing: boolean; low?: boolean; tall?: boolean; tiny?: boolean; still: boolean; open: (id: DrawerId) => void; slot: Move['slot'] }) {
   const { ground } = useSetting(), [live, setLive] = useState(false);
   if (!hasFigure(id)) return null;
   return (
     <View style={st.tight}>
-      <View style={[tiny ? st.figureShort : low ? st.figureLow : tall ? st.figureTall : st.figure, st.figureBox]}><Figure move={id} playing={playing} ground={ground} age={age === '35' ? 'younger' : 'older'} reduceMotion={still} label={`A person doing the ${name.toLowerCase()}`} onLive={setLive} testID="on12-figure" /></View>
+      <View style={[tiny ? st.figureShort : low ? st.figureLow : tall ? st.figureTall : st.figure, st.figureBox]}><Figure move={id} playing={playing} ground={ground} age={personFor(slot)} reduceMotion={still} label={`A person doing the ${name.toLowerCase()}`} onLive={setLive} testID="on12-figure" /></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Credit for the figure" onPress={() => open('credit')} style={st.creditHit}><Txt role="tiny" tone="soft" center>{live ? `${name}. Drag to turn. Figure credit` : `${name}. Figure credit`}</Txt></Pressable>
     </View>
   );
@@ -395,7 +395,7 @@ function PlanScreen(p: ScreenProps) {
       {local.tab === 'first' ? (
         <View style={st.stack8}>
           <Txt tone="soft">{`${sessionLine(session)}${short_ ? ` ${session.moves[0].name} comes first, for ${short_}.` : ''}`}</Txt>
-          {session.moves.map((m) => <View key={m.slot} ref={mark(`row-${m.slot}`)}><MoveRow m={m} on={openMove === m.slot} flip={() => { setOpenMove(openMove === m.slot ? null : m.slot); if (openMove !== m.slot) reach(`row-${m.slot}`); }} {...p} /></View>)}
+          {session.moves.map((m) => <View key={m.slot} ref={mark(`row-${m.slot}`)}><MoveRow m={m} on={openMove === m.slot} flip={() => { setOpenMove(openMove === m.slot ? null : m.slot); if (openMove !== m.slot) reach(`row-${m.slot}`, `row-${m.slot}`, true); }} {...p} /></View>)}
           {session.gaps.map((g) => <Txt key={g} tone="soft">{g}</Txt>)}
         </View>
       ) : <Stages {...p} />}
@@ -409,7 +409,7 @@ function MoveRow({ m, on, flip, answers, change, open }: ScreenProps & { m: Move
   return (
     <View style={[st.move, st.edged, { backgroundColor: c.rest, borderColor: c.line }]}>
       <Pressable testID={`on12-move-${m.slot}`} accessibilityRole="button" aria-expanded={on} onPress={flip} style={({ pressed }) => [st.moveHead, pressed && { backgroundColor: c.press }]}>
-        {hasFigure(m.figure) && !large ? <View style={st.thumb}><Still move={m.figure} middle age={answers.age === '35' ? 'younger' : 'older'} label="" /></View> : null}
+        {hasFigure(m.figure) && !large ? <View style={st.thumb}><Still move={m.figure} middle age={personFor(m.slot)} label="" /></View> : null}
         <View style={st.fill}><Txt role="strong">{m.name}</Txt><Txt role="small" tone="soft">{`${m.sets.length} sets: ${m.sets.map((x) => x.reps).join(', ')}. ${sentence(weightText(answers, last.kg, m.loaded))}`}</Txt></View>
         <Icon name={on ? 'chevron-up' : 'chevron-down'} size="inline" color={c.soft} />
       </Pressable>
@@ -417,7 +417,7 @@ function MoveRow({ m, on, flip, answers, change, open }: ScreenProps & { m: Move
         <Unfold still={still}>
           <View style={st.moveOpen}>
             <Sourced text={m.source ? m.why : `${m.why} This is form’s own choice.`} source={m.source} open={open} />
-            {hasFigure(m.figure) ? <Person id={m.figure} name={m.name} playing low still={still} open={open} age={answers.age} /> : <Txt role="small" tone="soft">There is no moving figure for this one yet.</Txt>}
+            {hasFigure(m.figure) ? <Person id={m.figure} name={m.name} playing low still={still} open={open} slot={m.slot} /> : <Txt role="small" tone="soft">There is no moving figure for this one yet.</Txt>}
             <View style={st.stack4}>{m.cues.map((cue) => <Txt key={cue}>{cue}</Txt>)}</View>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.sideScroll}>
               {m.sets.map((x, i) => <View key={i} style={[st.setPill, { backgroundColor: c.chosenSoft }]}><Txt role="small" tone="soft">{`Set ${i + 1}`}</Txt><Txt role="small" strong>{`${x.reps} × ${weightText(answers, x.kg, m.loaded)}`}</Txt></View>)}
@@ -523,7 +523,7 @@ function WorkoutScreen({ answers, open, workout: w, setWorkout, finished }: Scre
     <View style={st.stack12}>
       <View style={st.wrapRow}><Txt role="small" tone="soft">{`Movement ${w.move + 1} of ${moves.length}`}</Txt><Txt role="strong" testID="on12-clock">{w.since === null ? (logs.length ? 'Resting' : 'Not started') : clock(Math.max(0, Math.floor((now - w.since) / 1000)))}</Txt></View>
       <Txt role="title" header>{m.name}</Txt>
-      {hasFigure(m.figure) ? <Person id={m.figure} name={m.name} playing tiny={short} tall={height >= K.roomyFrom && !large} still={still} open={open} age={answers.age} /> : null}
+      {hasFigure(m.figure) ? <Person id={m.figure} name={m.name} playing tiny={short} tall={height >= K.roomyFrom && !large} still={still} open={open} slot={m.slot} /> : null}
       <Txt>{m.cues.join(' ')}</Txt>
       <View style={st.wrap}>{m.sets.map((x, i) => { const l = logs[i], at = i === logs.length; return <View key={i} style={[st.setPill, { backgroundColor: l ? c.chosen : c.chosenSoft }]}><Txt role="small" strong color={l ? c.onChosen : c.ink}>{l ? `${l.reps} × ${weightText(answers, l.kg, m.loaded)}` : `Set ${i + 1}: ${at ? w.next.reps : x.reps}`}</Txt></View>; })}
         {resting && w.before ? <Pressable testID="on12-unlog" accessibilityRole="button" accessibilityLabel="Undo the last set" onPress={() => setWorkout(undo(w))} style={({ pressed }) => [st.undo, { backgroundColor: pressed ? c.press : c.help }]}><Icon name="undo-2" size="status" color={c.onHelp} /><Txt role="small" strong color={c.onHelp}>Undo</Txt></Pressable> : null}
