@@ -6,7 +6,7 @@ import { Icon } from '../../shared/icons';
 import { MOVES, SESSION, clock, estimate, minutes, moveAt, platesText, setAt, thousands, volume } from './model';
 import { Undo, against, did, goOn, nextLabel, planned, spokenClock, timer } from './parts';
 import { accent, onAccent, pale, steel, type Tone } from './tokens';
-import { B, Daylight, Num, Person, Plates, Press, Round, Stepper, T, WORD, Wash, boxStyle, toneOf, type Session } from './ui';
+import { B, Daylight, Num, Person, Plates, Press, Round, Soft, Stepper, T, WORD, Wash, boxStyle, toneOf, type Session } from './ui';
 
 const ICON = { today: 'play', ready: 'play', work: 'check', rest: 'skip-forward', done: 'house' } as const;
 const SHORT = { today: 'Start', ready: 'Start', work: 'Log set', rest: 'Next set', done: 'Today' } as const;
@@ -31,7 +31,7 @@ export function ThumbRail({ x }: { x: Session }) {
                 <>
                   <B row ai="center" g={12} wrap><Plates weight={s.weight} tone={page} h={short ? 44 : 58} /><T s={17} f="strong" c={page.ink}>{platesText(s.weight)}{'\n'}each side</T></B>
                   <B row wrap g={16}>
-                    <Fact tone={page} name="Last time" value={(m.last[set.n - 1] ?? m.last[0]).join(' × ')} /><Fact tone={page} name="Best est." value={`${best} lb`} />
+                    <Fact tone={page} name="Last time" value={(m.last[set.n - 1] ?? m.last[0]).join(' × ')} /><Fact tone={page} name="Est. max" value={`${best} lb`} />
                   </B>
                   <B row={!big} g={6}>{Array.from({ length: set.of }, (_, i) => {
                     const l = done[i], now = i === set.n - 1;
@@ -53,9 +53,9 @@ export function ThumbRail({ x }: { x: Session }) {
           </ScrollView>
         )}
         <B row g={8} style={left ? mirrored : undefined}>
-          <Round icon={left ? 'arrow-right' : 'arrow-left'} label={left ? 'Move the band to the right hand' : 'Move the band to the left hand'} onPress={() => setLeft(!left)} tone={page} id="hand" />
           <Daylight x={x} tone={page} />
           {going ? <>{short || big ? <Round icon="person-standing" on={show} label={show ? 'Back to the numbers' : 'Show the movement'} onPress={() => setShow(!show)} tone={page} bg={show ? page.ink : undefined} c={show ? page.bg : undefined} id="show" /> : null}<Round icon="flag" label="Finish now" onPress={() => x.act({ type: 'finish' })} tone={page} id="finish" /></> : null}
+          {short || big ? <Round icon={left ? 'arrow-right' : 'arrow-left'} label={left ? 'Move the band to the right hand' : 'Move the band to the left hand'} onPress={() => setLeft(!left)} tone={page} id="hand" /> : <Soft label={left ? 'Right hand' : 'Left hand'} onPress={() => setLeft(!left)} tone={page} px={16} id="hand" />}
         </B>
       </B>
       <B w={rail + 10} pt={short ? 8 : 12} pb={short ? 8 : 12} style={left ? boxStyle({ pl: 10 }) : boxStyle({ pr: 10 })}>

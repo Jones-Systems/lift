@@ -23,13 +23,13 @@ export function Lg1Gallery() {
     <PreviewPage id="layouts-lg1" title={version.title} subtitle="Today, a working set, rest and finishing · synthetic workout" params={params} captionLead="Full-screen color"
       limits="Invented workout and inert logging. This page doesn’t prove haptics, VoiceOver or native Dynamic Type."
       controls={<PreviewCommonChips params={params} onChange={setParams} testIDPrefix="layouts-lg1-gallery" />}>
-      <MotionProvider reduceMotion={previewReduceMotion(params.motion)}><Version title={version.title} Design={version.Design} /></MotionProvider>
+      <MotionProvider reduceMotion={previewReduceMotion(params.motion)}><Version {...version} /></MotionProvider>
     </PreviewPage>
   );
 }
 
-function Version({ title, Design }: { title: string; Design: ComponentType<{ x: Session }> }) {
-  const [opening] = useState(() => asked('state')), [light] = useState(() => asked('light') === '1'), x = useSession(opening, light), { phase, at } = x.s;
+function Version({ title, Design, sideways }: { title: string; Design: ComponentType<{ x: Session }>; sideways?: boolean }) {
+  const [opening] = useState(() => asked('state')), [light] = useState(() => asked('light') === '1'), x = useSession(opening, light, sideways), { phase, at } = x.s;
   // The gallery shell announces the page by its title as it mounts; the version's own title comes after it, and again on every change of screen.
   useEffect(() => { if (!web) return undefined; const id = window.setTimeout(() => window.parent?.postMessage({ type: 'form-preview:screen', screen: title }, '*'), 0); return () => window.clearTimeout(id); }, [title, phase, at]);
   return <B f={1} ai="center" bg={around}><B f={1} w="100%" mw={x.w} clip id="lg1"><Design x={x} /></B></B>;

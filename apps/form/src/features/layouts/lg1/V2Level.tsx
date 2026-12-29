@@ -58,12 +58,12 @@ function Layers({ x }: { x: Session }) {
   return (
     <Wash to={c.air} calm={x.calm} style={full}>
       <B f={1} pt={x.top} px={22}>
-        <B row ai="flex-start" g={8}><B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{done ? against(s) : SESSION.name}</T></B><Daylight x={x} tone={tone} /></B>
-        <B f={1} jc="center"><T s={done ? (short ? 88 : 112) : short ? 120 : 176} f="num" c={tone.mark} line={0.95} id="number">{done ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{done ? 'lb lifted' : 'minutes'}</T></B>
+        <B row ai="flex-start" g={8}><B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{done && !big ? against(s) : SESSION.name}</T></B><Daylight x={x} tone={tone} /></B>
+        <B f={1} jc="center"><T s={done ? (short || big ? 88 : 112) : big ? 108 : short ? 120 : 176} f="num" c={tone.mark} line={0.95} id="number">{done ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{done ? 'lb lifted' : 'minutes'}</T></B>
       </B>
       <B h={room}>
         {MOVES.map((m, i) => (
-          <Enter key={m.id} calm={x.calm} from={50} wait={(2 - i) * 70} style={[{ flexGrow: amounts[i] / sum, flexBasis: i === 2 ? (done ? 170 : 116) : 30 }, boxStyle({ min: 56, mt: i ? -30 : 0, px: 22, pt: 15, pb: 30, r: 30, bg: shades[i] })]}>
+          <Enter key={m.id} calm={x.calm} from={50} wait={(2 - i) * 70} style={[{ flexGrow: amounts[i] / sum, flexBasis: i === 2 ? (done ? (big ? 290 : 170) : big ? 190 : 116) : 30 }, boxStyle({ min: big ? 118 : 56, mt: i ? -30 : 0, px: 22, pt: 15, pb: 30, r: 30, bg: shades[i] })]}>
             <B row wrap jc="space-between" g={6}><T s={19} f="strong" c={tone.ink}>{m.name}</T><T s={19} c={tone.ink}>{done ? `${thousands(amounts[i])} lb` : `${m.sets} × ${m.reps} at ${s.weights[i]}`}</T></B>
           </Enter>
         ))}

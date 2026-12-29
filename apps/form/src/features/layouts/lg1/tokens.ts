@@ -70,7 +70,7 @@ export type Face = keyof typeof face;
 
 /** Milliseconds. Each one belongs to a change; nothing loops. */
 export const ms = { wash: 620, slide: 460, tick: 170, press: 90, calm: 160 } as const;
-export const size = { edge: 22, target: 48, button: 60, phone: 430, tall: 780, topTall: 52, topShort: 14, foot: 22, footShort: 12 } as const;
+export const size = { edge: 22, target: 48, button: 60, phone: 430, lying: 500, tall: 780, topTall: 52, topShort: 14, foot: 22, footShort: 12 } as const;
 export const fade = { pressed: 0.88, off: 0.4 } as const;
 /** The text box: always dark on white, and large enough that a phone does not zoom in on it. */
 export const input = { fontSize: 17, color: '#17303F', minHeight: 48, paddingVertical: 0 } as const;

@@ -1,6 +1,7 @@
 // 10. A design version of “Now over next”. Tone on tone: no white, no panels, only two neighbouring steps of one steel blue.
 // The lettering is tall and narrow, the big numbers are themselves the controls, and the person, seen exactly from the side,
 // stands on the colour that comes next.
+import { ScrollView } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { MOVES, SESSION, clock, minutes, moveAt, platesText, setAt, thousands, volume, type MoveId, type Phase } from './model';
 import { MoveLines, RestStep, Top, Undo, against, goOn, nextLabel, spokenClock, timer } from './parts';
@@ -37,10 +38,10 @@ export function ToneOnTone({ x }: { x: Session }) {
             </B>
           </>
         ) : (
-          <B f={1} jc="space-between" pb={24} pt={short ? 4 : 20}>
-            <B><T s={s.phase === 'done' ? (short ? 118 : 152) : short ? 130 : 210} f="narrow" c={tone.mark} tight={-0.02} line={s.phase === 'done' ? 1.02 : 0.92} id="number">{s.phase === 'done' ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{s.phase === 'done' ? `lb lifted. ${against(s)}.` : 'minutes'}</T></B>
+          <ScrollView style={full} contentContainerStyle={[apart, boxStyle({ pb: big ? 14 : 24, pt: short ? 4 : 20, g: 14 })]} showsVerticalScrollIndicator={false}>
+            <B><T s={s.phase === 'done' ? (short || big ? 118 : 152) : short || big ? 130 : 210} f="narrow" c={tone.mark} tight={-0.02} line={s.phase === 'done' ? 1.02 : 0.92} id="number">{s.phase === 'done' ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{s.phase === 'done' ? `lb lifted. ${against(s)}.` : 'minutes'}</T></B>
             <B g={12}><MoveLines s={s} tone={tone} g={16} size={20} />{s.phase === 'done' ? <Undo x={x} tone={tone} /> : null}</B>
-          </B>
+          </ScrollView>
         )}
       </Wash>
       <B f={1} px={22} pt={short ? 10 : 14} pb={x.foot} jc="space-between"><T s={18} f="strong" c={tone.ink} id="next">{`Next: ${coming}`}</T><Main label={nextLabel(s)} onPress={goOn(x)} /></B>
@@ -62,4 +63,4 @@ function Dial({ x, field, ink, soft, bg: key, s }: { x: Session; field: 'reps' |
     </B>
   );
 }
-const full = { flex: 1 } as const;
+const full = { flex: 1 } as const, apart = { flexGrow: 1, justifyContent: 'space-between' } as const;

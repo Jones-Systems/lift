@@ -20,7 +20,7 @@ export type Session = {
   daylight: boolean; setDaylight: (on: boolean) => void; calm: boolean;
   /** Room for the design: the window up to a large phone's width, and the space above and below that a phone keeps for itself. */ w: number; h: number; top: number; foot: number; short: boolean; /** Text is large enough that side-by-side things stack. */ big: boolean;
 };
-export function useSession(opening: string | null, daylightAtFirst: boolean): Session {
+export function useSession(opening: string | null, daylightAtFirst: boolean, /** The design has its own arrangement for a phone held sideways. */ sideways = false): Session {
   const [s, dispatch] = useReducer(reduce, null, () => openAt(opening, Date.now())), [now, setNow] = useState(() => Date.now()), [daylight, setDaylight] = useState(daylightAtFirst);
   const calm = useReduceMotion(), window = useWindowDimensions(), { fontScale } = useTextScale(), insets = useSafeAreaInsets();
   useEffect(() => { if (s.phase === 'done') return undefined; const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, [s.phase]);
@@ -28,7 +28,7 @@ export function useSession(opening: string | null, daylightAtFirst: boolean): Se
   useEffect(() => { if (s.phase === 'rest' && left <= 0) dispatch({ type: 'rest-over', now: Date.now() }); }, [s.phase, left]);
   const act = useMemo(() => (a: Plain<Action>) => { const at = Date.now(); setNow(at); dispatch({ ...a, now: at } as Action); }, []);
   const h = window.height, short = h < size.tall;
-  return { s, act, now, left, rested: s.phase === 'rest' ? 1 - left / s.restFor : 0, daylight, setDaylight, calm, w: Math.min(window.width, size.phone), h, short, top: short ? size.topShort : Math.min(insets.top, size.topTall), foot: short ? size.footShort : size.foot, big: fontScale > 1.3 };
+  return { s, act, now, left, rested: s.phase === 'rest' ? 1 - left / s.restFor : 0, daylight, setDaylight, calm, w: sideways && h < size.lying && window.width > h ? window.width : Math.min(window.width, size.phone), h, short, top: short ? size.topShort : Math.min(insets.top, size.topTall), foot: short ? size.footShort : size.foot, big: fontScale > 1.3 };
 }
 export const toneOf = (x: Session, theme: Theme = steel, light: Theme = pale): Tone => (x.daylight ? light : theme)[x.s.phase];
 

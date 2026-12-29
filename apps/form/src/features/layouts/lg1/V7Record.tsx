@@ -12,20 +12,21 @@ import { B, Enter, Main, Num, Person, Press, Soft, T, Wash, boxStyle, toneOf, ty
 const LEFT = ['none left', '1 left', '2 left', '3 or more left'], BRIEF = ['0 left', '1 left', '2 left', '3+ left'];
 
 export function Record({ x }: { x: Session }) {
-  const { s, act, short, big } = x, tone = toneOf(x), m = moveAt(s), set = setAt(s), going = s.phase !== 'today' && s.phase !== 'done', last = s.logged[s.logged.length - 1], hint = suggest(s), scroller = useRef<ScrollView>(null);
-  const [text, setText] = useState(''), [reply, setReply] = useState<string | null>(null), [asked, setAsked] = useState<boolean | null>(null);
-  useEffect(() => { setReply(null); setText(''); }, [s.phase, s.at]);
+  const { s, act, short, big } = x, tone = toneOf(x), m = moveAt(s), set = setAt(s), going = s.phase !== 'today' && s.phase !== 'done', last = s.logged[s.logged.length - 1], scroller = useRef<ScrollView>(null);
+  const [text, setText] = useState(''), [reply, setReply] = useState<string | null>(null), [settled, setSettled] = useState(false), hint = settled ? null : suggest(s), [asked, setAsked] = useState<boolean | null>(null);
+  useEffect(() => { setReply(null); setSettled(false); setText(''); }, [s.phase, s.at]);
   const send = () => {
     const read = readSet(text); if (!text.trim()) return; setText('');
     if (!read) { setReply('I can change reps and weight here. Try “5 at 150”.'); return; }
     if (read.reps !== undefined) act({ type: 'put', field: 'reps', value: read.reps }); if (read.weight !== undefined) act({ type: 'put', field: 'weight', value: read.weight });
-    setReply(`Changed to ${read.reps ?? s.reps} × ${read.weight ?? s.weight}.`);
+    // While resting the question itself says the next set once you have decided.
+    const answered = s.phase === 'rest' && last?.left !== null; setSettled(answered); setReply(answered ? null : `Changed to ${read.reps ?? s.reps} × ${read.weight ?? s.weight}.`);
   };
   const ask = s.phase === 'today' ? `Ready to begin ${SESSION.name}?` : s.phase === 'ready' ? `${m.name}, set ${set.n} of ${set.of}. Load ${platesText(s.weight)} each side. ${m.setup}.` : s.phase === 'work' ? `${s.reps} reps at ${s.weight} lb. ${m.cue}`
     : s.phase === 'rest' ? (last?.left === null ? 'How many more could you have done?' : hint !== null && hint !== s.weight && last ? `You had ${LEFT[last.left ?? 0]}. ${hint} lb for the next set?` : set.n === 1 ? `Next is ${m.name.toLowerCase()}: ${platesText(s.weight)} each side.` : `Set ${set.n} is ${s.reps} × ${s.weight}.`) : `${against(s)}. Next is ${SESSION.next} on ${SESSION.nextDay}.`;
   const change = (field: 'reps' | 'weight', by: 1 | -1, label: string) => <Soft key={label} tone={tone} label={label} onPress={() => act({ type: 'step', field, by })} id={`${field}${by > 0 ? '-more' : '-less'}`} />;
   const answers = s.phase === 'rest' ? (last?.left === null ? ['0', '1', '2', '3 or more'].map((word, value) => <Soft key={word} tone={tone} label={word} onPress={() => act({ type: 'left', value })} id={`left-${value}`} />)
-      : hint !== null && hint !== s.weight ? [<Soft key="use" tone={tone} label={`Use ${hint}`} onPress={() => act({ type: 'use', weight: hint })} id="use" />, <Soft key="stay" tone={tone} label={`Stay at ${s.weight}`} onPress={() => { setReply(`Staying at ${s.weight}.`); }} id="stay" />] : [change('weight', -1, '5 lb less'), change('weight', 1, '5 lb more')])
+      : hint !== null && hint !== s.weight ? [<Soft key="use" tone={tone} label={`Use ${hint}`} onPress={() => act({ type: 'use', weight: hint })} id="use" />, <Soft key="stay" tone={tone} label={`Stay at ${s.weight}`} onPress={() => setSettled(true)} id="stay" />] : [change('weight', -1, '5 lb less'), change('weight', 1, '5 lb more')])
     : s.phase === 'ready' ? [change('weight', -1, '5 lb less'), change('weight', 1, '5 lb more')] : s.phase === 'work' ? [change('reps', -1, 'One less'), change('reps', 1, 'One more')]
       : s.phase === 'today' ? [s.cut ? null : <Soft key="rests" tone={tone} label="Shorter rests" onPress={() => act({ type: 'shorten', how: 'rests' })} id="shorter" />, s.plan.length > 5 ? <Soft key="set" tone={tone} label="One set less" onPress={() => act({ type: 'shorten', how: 'set' })} id="fewer" /> : null, s.back ? <Soft key="undo" tone={tone} icon="undo-2" label="Undo" onPress={() => act({ type: 'undo' })} id="undo" /> : null]
       : s.back ? [<Soft key="undo" tone={tone} icon="undo-2" label={s.undo === 'Finished early' ? 'Keep going instead' : 'Undo the last set'} onPress={() => act({ type: 'undo' })} id="undo" />] : [];

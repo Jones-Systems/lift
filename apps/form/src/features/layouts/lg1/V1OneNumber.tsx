@@ -39,7 +39,7 @@ export function OneNumber({ x }: { x: Session }) {
             </Enter>
           ) : null}
           {!going ? (
-            <ScrollView style={fill} contentContainerStyle={foot} showsVerticalScrollIndicator={false}>
+            <ScrollView style={[fill, s.phase === 'today' ? boxStyle({ mb: 12 }) : null]} contentContainerStyle={foot} showsVerticalScrollIndicator={false}>
               {s.phase === 'done' ? <T s={19} f="strong" c={tone.ink}>{against(s)}</T> : null}
               <MoveLines s={s} tone={tone} />
               {s.phase === 'done' ? <T s={17} c={tone.soft}>{`Next: ${SESSION.next}, ${SESSION.nextDay}`}</T> : null}

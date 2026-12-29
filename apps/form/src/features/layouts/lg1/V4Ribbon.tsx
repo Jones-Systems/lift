@@ -95,14 +95,14 @@ function Before({ x, page }: { x: Session; page: Tone }) {
         style={[full, snap, boxStyle({ mt: 10, mb: 4 })]} contentContainerStyle={boxStyle({ row: true, g: 8, px: 26, h: '100%' })} testID="ribbon">
         {list.map(({ m, i, sets }) => (
           <Wash key={m.id} to={i === look ? t.work.bg : t.ready.bg} calm={x.calm} r={36} style={[boxStyle({ w: wide, p: short ? 18 : 24, clip: true, jc: 'space-between' }), center]}>
-            {i === look && !big ? <Person x={x} tone={t.work} move={m.id} mode="hold" quiet left={short ? wide * 0.42 : 20} right={short ? 10 : 20} top={short ? 30 : 176} bottom={short ? 14 : 70} style={boxStyle({ at: { l: 0, r: 0, t: 0, b: 0 } })} /> : null}
+            {i === look && !big ? <Person x={x} tone={t.work} move={m.id} mode="hold" quiet view={short ? TURNED[m.id] : undefined} left={short ? wide * 0.46 : 20} right={short ? 10 : 20} top={short ? 14 : 160} bottom={short ? 70 : 104} style={boxStyle({ at: { l: 0, r: 0, t: 0, b: 0 } })} /> : null}
             <B g={2} touch="none"><T s={22} f="bold" c={t.work.ink}>{m.name}</T><B row ai="baseline" g={6}><T s={short ? 76 : 104} f="num" c={t.work.mark} tight={-0.055} line={0.98}>{String(time(i))}</T><T s={19} f="strong" c={t.work.soft}>min</T></B></B>
             <B touch="none"><T s={19} f="strong" c={t.work.ink}>{`${sets} × ${m.reps} at ${s.weights[i]} lb`}</T><T s={17} c={t.work.soft}>{`Last time ${did(m.last.map(([reps, weight]) => ({ reps, weight })))}`}</T></B>
           </Wash>
         ))}
       </ScrollView>
       <B px={22} pt={short ? 8 : 12} g={short ? 8 : 12}>
-        <MoveLines s={s} tone={page} g={short ? 6 : 10} size={short ? 18 : 19} />
+        {big ? null : <MoveLines s={s} tone={page} g={short ? 6 : 10} size={short ? 18 : 19} />}
         <Main label={nextLabel(s)} onPress={goOn(x)} />
       </B>
     </>
@@ -111,11 +111,18 @@ function Before({ x, page }: { x: Session; page: Tone }) {
 
 /** After: all of it at once. Each movement is as wide as its time, and a set is as tall as what was lifted in it. */
 function After({ x, page }: { x: Session; page: Tone }) {
-  const { s, short } = x, t = x.daylight ? pale : steel, most = Math.max(1, ...s.logged.map((l) => l.reps * l.weight));
+  const { s, short, big } = x, t = x.daylight ? pale : steel, most = Math.max(1, ...s.logged.map((l) => l.reps * l.weight));
   const groups = MOVES.map((m, i) => ({ m, i, sets: s.plan.map((p, slot) => ({ p, slot })).filter(({ p }) => p.move === i) })).filter((g) => g.sets.length);
+  const words = (
+    <>
+      <B row wrap ai="baseline" g={8}><T s={short ? 50 : 64} f="num" c={page.mark} id="number">{thousands(volume(s.logged))}</T><T s={18} f="strong" c={page.soft}>lb lifted</T></B>
+      <MoveLines s={s} tone={page} g={short ? 6 : 10} size={short ? 18 : 19} />
+      <T s={17} c={page.soft}>{`${against(s)}. Next: ${SESSION.next}, ${SESSION.nextDay}`}</T>
+    </>
+  );
   return (
     <>
-      <B f={1} row g={6} px={14} mt={8} id="whole">
+      {big ? <ScrollView style={full} contentContainerStyle={boxStyle({ px: 22, g: 14 })} showsVerticalScrollIndicator={false}>{words}</ScrollView> : <B f={1} row g={6} px={14} mt={8} id="whole">
         {groups.map(({ m, i, sets }) => (
           <Enter key={m.id} calm={x.calm} from={24} wait={i * 70} style={[{ flexGrow: sets.length * (m.reps * 4 + 20 + m.rest), flexBasis: 0 }, boxStyle({ r: 30, bg: t.ready.bg, p: 12, g: 10 })]}>
             <B f={1} row g={7} ai="flex-end">
@@ -123,11 +130,9 @@ function After({ x, page }: { x: Session; page: Tone }) {
             </B>
           </Enter>
         ))}
-      </B>
+      </B>}
       <B px={22} pt={short ? 10 : 18} g={short ? 8 : 14}>
-        <B row wrap ai="baseline" g={8}><T s={short ? 50 : 64} f="num" c={page.mark} id="number">{thousands(volume(s.logged))}</T><T s={18} f="strong" c={page.soft}>lb lifted</T></B>
-        <MoveLines s={s} tone={page} g={short ? 6 : 10} size={short ? 18 : 19} />
-        <T s={17} c={page.soft}>{`${against(s)}. Next: ${SESSION.next}, ${SESSION.nextDay}`}</T>
+        {big ? null : words}
         <Undo x={x} tone={page} />
         <Main label={nextLabel(s)} onPress={goOn(x)} />
       </B>

@@ -1,5 +1,6 @@
 // 8. A design version of “One number”. The page stays white and the colour moves into one large window. The lettering is
 // light and open, the person is seen close up, cut off by the window's edge, and the rest passes from left to right.
+import { ScrollView } from 'react-native';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { SESSION, minutes, moveAt, platesText, setAt, thousands, volume, type MoveId } from './model';
 import { MoveLines, RestStep, Top, Undo, against, goOn, nextLabel, spokenClock, timer } from './parts';
@@ -7,7 +8,7 @@ import { pale, steel, white, type Tone } from './tokens';
 import { B, Enter, Main, Num, Person, Plates, Stepper, T, Wash, boxStyle, toneOf, useGlide, type Session } from './ui';
 
 /** Close enough to see the joints that do the work. */
-const CLOSE: Record<MoveId, readonly [number, number, number]> = { 'back-squat': [0.85, 0.12, 1.2], 'overhead-press': [0.6, 0.08, 1.2], 'bent-over-row': [2.2, 0.2, 1.2] };
+const CLOSE: Record<MoveId, readonly [number, number, number]> = { 'back-squat': [0.85, 0.12, 1.09], 'overhead-press': [0.6, 0.08, 1.09], 'bent-over-row': [2.2, 0.2, 1.09] };
 
 export function InsetWindow({ x }: { x: Session }) {
   const { s, w, short, big } = x, theme = x.daylight ? pale : steel, tone = toneOf(x), m = moveAt(s), set = setAt(s), last = m.last[set.n - 1], going = s.phase === 'ready' || s.phase === 'work' || s.phase === 'rest', page: Tone = { ...theme.done, bg: white, panel: '#EEF3F6' };
@@ -24,7 +25,7 @@ export function InsetWindow({ x }: { x: Session }) {
           <B f={1} px={22} pt={short ? 10 : 18} pb={18} touch="box-none">
             <B touch="none">
               <Num key={s.phase} value={text} calm={x.calm} s={px} f="slim" c={tone.mark} tight={-0.06} line={0.98} id="number" label={s.phase === 'rest' ? spokenClock(x.left) : text} />
-              <T s={19} f="strong" c={tone.soft}>{s.phase === 'today' ? 'minutes' : s.phase === 'ready' ? `lb: ${platesText(s.weight)} each side` : s.phase === 'work' ? `reps at ${s.weight} lb` : s.phase === 'rest' ? `then ${set.n === 1 ? m.name.toLowerCase() : `set ${set.n} of ${set.of}`}` : `lb lifted. ${against(s)}.`}</T>
+              <T s={19} f="strong" c={tone.soft}>{s.phase === 'today' ? 'minutes' : s.phase === 'ready' ? `lb: ${platesText(s.weight)} each side` : s.phase === 'work' ? `reps at ${s.weight} lb` : s.phase === 'rest' ? `then ${set.n === 1 ? m.name.toLowerCase() : `set ${set.n} of ${set.of}`}` : big ? 'lb lifted' : `lb lifted. ${against(s)}.`}</T>
             </B>
             {s.phase === 'rest' ? (
               <Enter calm={x.calm} style={[full, boxStyle({ mt: short ? 10 : 18, jc: 'space-between', g: 12 })]}>
@@ -36,7 +37,7 @@ export function InsetWindow({ x }: { x: Session }) {
                 </B>
               </Enter>
             ) : null}
-            {!going ? <B f={1} jc="flex-end" g={12}><MoveLines s={s} tone={tone} g={14} />{s.phase === 'done' ? <T s={17} c={tone.soft}>{`Next: ${SESSION.next}, ${SESSION.nextDay}`}</T> : null}</B> : null}
+            {!going ? <ScrollView style={full} contentContainerStyle={[atFoot, boxStyle({ g: 12, pt: 10 })]} showsVerticalScrollIndicator={false}><MoveLines s={s} tone={tone} g={14} />{s.phase === 'done' ? <T s={17} c={tone.soft}>{`Next: ${SESSION.next}, ${SESSION.nextDay}`}</T> : null}</ScrollView> : null}
           </B>
         </Wash>
       </B>
@@ -48,4 +49,4 @@ export function InsetWindow({ x }: { x: Session }) {
     </B>
   );
 }
-const full = { flex: 1 } as const;
+const full = { flex: 1 } as const, atFoot = { flexGrow: 1, justifyContent: 'flex-end' } as const;

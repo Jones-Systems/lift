@@ -12,12 +12,12 @@ import { InsetWindow } from './V8Window';
 import { Frost } from './V9Frost';
 import { ToneOnTone } from './V10ToneOnTone';
 
-export const VERSIONS: readonly { title: string; Design: ComponentType<{ x: Session }> }[] = [
+export const VERSIONS: readonly { title: string; Design: ComponentType<{ x: Session }>; /** Also laid out for a phone held sideways. */ sideways?: boolean }[] = [
   { title: '1. One number, whole screen', Design: OneNumber },
   { title: '2. A level that rises and falls', Design: Level },
   { title: '3. Now over next', Design: NowNext },
   { title: '4. The workout as a ribbon of time', Design: Ribbon },
-  { title: '5. On its side, across the room', Design: OnItsSide },
+  { title: '5. On its side, across the room', Design: OnItsSide, sideways: true },
   { title: '6. The color is under your thumb', Design: ThumbRail },
   { title: '7. A running record that asks', Design: Record },
   { title: '8. One number, in a window of color', Design: InsetWindow },

@@ -2,16 +2,16 @@
 // stands at one end, and the number runs along the rest of the screen. The colour is the signal: deeper means work, and the
 // screen grows light as the rest runs out. “Upright” turns it back.
 import { useState } from 'react';
-import { ScrollView, useWindowDimensions } from 'react-native';
+import { ScrollView } from 'react-native';
 import { SESSION, minutes, moveAt, platesText, setAt, thousands, volume } from './model';
 import { MoveLines, RestStep, Undo, against, goOn, nextLabel, spokenClock, timer } from './parts';
 import { pale, steel } from './tokens';
 import { B, Daylight, Enter, Main, Num, Person, Press, Round, Soft, Stepper, T, WORD, Wash, boxStyle, mix, toneOf, type Session } from './ui';
 
 export function OnItsSide({ x }: { x: Session }) {
-  const [side, setSide] = useState(true), { s, short, big } = x, tone = toneOf(x), window = useWindowDimensions(), going = s.phase === 'ready' || s.phase === 'work' || s.phase === 'rest';
+  const [side, setSide] = useState(true), { s, short, big } = x, tone = toneOf(x), going = s.phase === 'ready' || s.phase === 'work' || s.phase === 'rest';
   if (going) {
-    const flat = window.width > window.height, turned = side && !flat && !big, w = turned ? x.h : x.w, h = turned ? x.w : x.h;
+    const flat = x.w > x.h, turned = side && !flat && !big, w = turned ? x.h : x.w, h = turned ? x.w : x.h;
     return turned ? <B f={1} clip><B w={w} h={h} at={{ t: (x.h - h) / 2, l: (x.w - w) / 2 }} style={quarter}><Far x={x} w={w} h={h} wide onTurn={() => setSide(false)} /></B></B> : <Far x={x} w={w} h={h} wide={flat && !big} onTurn={() => setSide(true)} />;
   }
   const done = s.phase === 'done';
@@ -19,7 +19,7 @@ export function OnItsSide({ x }: { x: Session }) {
     <Wash to={tone.bg} calm={x.calm} style={full}>
       <B f={1} pt={x.top} pb={x.foot} px={22} g={14}>
         <B row g={8}><B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{done ? against(s) : `${SESSION.name}, ${minutes(s)} min`}</T></B><Daylight x={x} tone={tone} /></B>
-        {done ? <T s={short ? 100 : 124} f="num" c={tone.mark} tight={-0.055} id="number">{thousands(volume(s.logged))}</T> : (
+        {done ? <T s={short ? 100 : 124} f="num" c={tone.mark} tight={-0.055} id="number">{thousands(volume(s.logged))}</T> : big ? <B f={1}><T s={124} f="num" c={tone.mark} tight={-0.055} id="number">{String(minutes(s))}</T><T s={19} f="strong" c={tone.soft}>minutes</T></B> : (
           <B f={1} jc="center" ai="center">
             <Press onPress={() => setSide(!side)} id="turn" label={side ? 'On its side. Change to upright' : 'Upright. Change to on its side'} style={boxStyle({ ai: 'center', g: short ? 12 : 22 })}>
               <Phone side={side} tone={tone.ink} fill={steel.work.bg} calm={x.calm} k={short ? 0.9 : 1.35} />
@@ -58,8 +58,8 @@ function Far({ x, w, h, wide, onTurn }: { x: Session; w: number; h: number; wide
       {wide ? (
         <B f={1} px={small ? 24 : 34} pt={small ? 12 : 16} pb={small ? 14 : 18}>
           <Enter calm={x.calm} from={0} style={full}>{head}<B f={1} row g={10}>{person}{number}{beside}</B></Enter>
-          <B h={66} touch="none" />
-          <B at={{ l: small ? 24 : 34, r: small ? 24 : 34, b: small ? 14 : 18 }} row g={10}>{steppers}<Main label={nextLabel(s)} onPress={goOn(x)} style={boxStyle({ w: small ? 210 : 250 })} /></B>
+          <B h={72} touch="none" />
+          <B at={{ l: small ? 24 : 34, r: small ? 24 : 34, b: small ? 14 : 18 }} row g={10}>{steppers}<Main label={nextLabel(s)} onPress={goOn(x)} h={66} style={boxStyle({ w: small ? 210 : 250 })} /></B>
         </B>
       ) : (
         <B f={1} px={22} pt={x.top} pb={x.foot} g={10}>{head}{number}{person}{rest ? <><RestStep x={x} tone={tone} /><Undo x={x} tone={tone} /></> : null}<B row={!x.big} g={10}>{steppers}</B><Main label={nextLabel(s)} onPress={goOn(x)} /></B>
