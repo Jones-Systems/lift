@@ -9,6 +9,7 @@ import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
+import { LS3Page } from '../features/layouts/ls3';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
 
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'layouts-ls3',
+    title: 'Exercise snacks, standard',
+    description: 'Ten working versions of five-minute exercise snacks, opened with &v=1 to &v=10, from one invented workday.',
+    Component: LS3Page,
   },
 ];
 

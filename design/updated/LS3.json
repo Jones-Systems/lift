@@ -1,0 +1,50 @@
+{
+  "code": "LS3",
+  "new": true,
+  "title": "Exercise snacks, standard: ten versions",
+  "state": "draft",
+  "summary": "Ten working ways to be offered, do and record a five-minute exercise snack during a workday, with its sets counted toward tonight's workout.",
+  "changes": [
+    "1: The 3D person fills the screen and one deck at your thumb never moves; adds an easier or harder way.",
+    "2: The workday runs down the page and the snack opens inside a free gap; adds quiet movements for meetings you only listen to.",
+    "3: A conversation with Coach; adds logging in your own words.",
+    "4: Tonight above, now below; adds borrowing sets from tonight's workout.",
+    "5: Offered, logged and finished on the lock screen; adds reminder rules as one sentence you change by tapping.",
+    "6: One question or one number per screen; adds tap-anywhere rep counting.",
+    "7: A plan of your places, where the one you tap grows into the logger; adds snacks tied to a habit."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. Person on stage, controls at your thumb",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=1"
+    },
+    {
+      "title": "2. Your workday, with room in it",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=2"
+    },
+    {
+      "title": "3. A conversation with Coach",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=3"
+    },
+    {
+      "title": "4. Tonight above, now below",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=4"
+    },
+    {
+      "title": "5. All on the lock screen",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=5"
+    },
+    {
+      "title": "6. One question, then one number",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=6"
+    },
+    {
+      "title": "7. A plan of where you are",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=7"
+    }
+  ]
+}
