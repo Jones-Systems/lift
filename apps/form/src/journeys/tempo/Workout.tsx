@@ -281,10 +281,9 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
 }
 
 /** The coming set, open to a look and a change while rest keeps counting. */
-function AheadPanel({ j, run, rest, up, planned, change, skip, close }: {
-  j: Journey; run: Training; rest: Rest; close(): void; up: Up; planned: ReturnType<typeof usePlanned>['planned']; change(next: Ease): void; skip(): void;
+function AheadPanel({ j, run, rest, up, planned, change, skip, close, note, clear }: {
+  j: Journey; run: Training; rest: Rest; close(): void; up: Up; planned: ReturnType<typeof usePlanned>['planned']; change(next: Ease): void; skip(): void; note?: Note; clear(): void;
 }) {
-  const short = useShort();
   const { move, number, numbers } = up;
   const { unit } = j.data.prefs;
   const reason = usePending(j.data);
@@ -296,7 +295,7 @@ function AheadPanel({ j, run, rest, up, planned, change, skip, close }: {
       onLogged={entry => { if (!reason) run.edit(entry); }} />
     {!move.kind.startsWith('source-') && <Fields move={move} unit={unit} weight={load} reps={reps} reason={reason}
       changeLoad={next => change({ load: next, reps })} changeReps={next => change({ reps: next, ...(move.kind === 'weighted' && load !== null && { load }) })} />}
-    <View style={[w.last, w.lastWords, short && w.lastShort]}><T kind="detail" style={s.muted}>Your rest keeps counting.</T></View>
+    <Line note={note} last="Your rest keeps counting." clear={clear} />
   </Inside>;
 }
 
@@ -583,7 +582,7 @@ export function Workout({ j }: { j: Journey }) {
       <Panel on={!whole && !turning}>
         {mode === 'back' && behind && behindMove ? <BackPanel key={behind.id} j={j} run={run} entry={behind} move={behindMove} close={close} setNote={setNote}
           look={entry => setLook({ at: 'back', id: entry.id })} />
-          : mode === 'ahead' && rest ? <AheadPanel j={j} run={run} rest={rest} close={close} up={up} planned={planned} skip={skip} change={change => { ask(up.move, up.numbers.number, change); }} />
+          : mode === 'ahead' && rest ? <AheadPanel j={j} run={run} rest={rest} close={close} up={up} planned={planned} skip={skip} note={note} clear={() => setNote(undefined)} change={change => { setNote(undefined); ask(up.move, up.numbers.number, change); }} />
             : <LogPanel j={j} run={run} up={up} on={!whole && !turning} shown={shown} swapped={swapped.current} planned={planned} ask={ask}
               note={note} setNote={setNote} />}
       </Panel>

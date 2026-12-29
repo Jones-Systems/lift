@@ -19,7 +19,7 @@ const setText = (set: Workout['groups'][number]['results'][number], unit: Unit) 
   const { reps, kg, reported } = set.set;
   if (reported) return set.text;
   if (!kg && reps) return count(reps, 'rep');
-  return (set.heaviest ? `${weightText(set.heaviest.value)} ${unit}` : loadText(kg || null, unit)) + (reps ? ' × ' + reps : '');
+  return loadText(kg || null, unit) + (reps ? ' × ' + reps : '');
 };
 
 /** Every set of a workout, sideways, one line per exercise. */

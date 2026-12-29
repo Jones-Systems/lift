@@ -4,6 +4,7 @@ import type { Journey } from '../model';
 import type { Move, Unit } from '../port';
 import { completed, count, startOf, summarize, weightText, type MovementHistory, type Period, type Workout } from '../progress/records';
 import { shownLoad } from '../weight';
+import { loadOf } from './load';
 import type { Credit, Snack } from './store';
 
 export const metrics = ['lifted', 'minutes', 'sessions'] as const;
@@ -162,8 +163,6 @@ export type Exercise = {
   id: string; move: Move; times: number; lifted: number; reps: number; best: string; story: Story;
 };
 
-/** A stair needs no hundredths: 9.07 kg reads as 9.1. */
-const plain = (value: number) => weightText(Math.round(value * 10) / 10);
 /** Keeps the first moment and the latest few, so a long climb still fits. */
 const trimmed = (steps: Step[], keep: number) => steps.length <= keep ? steps : [steps[0], ...steps.slice(1 - keep)];
 export const stepLimit = 5;
@@ -174,11 +173,11 @@ function storyOf({ history, series }: MovementHistory, unit: Unit): Story {
   const loads = [...series.values()].filter(row => row.metric.key.endsWith('"heaviest"]')).sort((a, b) => b.points.length - a.points.length)[0];
   const raises: Step[] = [];
   for (const { row, value } of loads?.points ?? []) {
-    if (!raises.length || value > raises[raises.length - 1].value) raises.push({ day: row.day, value, text: plain(value) + ' ' + unit });
+    if (!raises.length || value > raises[raises.length - 1].value) raises.push({ day: row.day, value, text: loadOf(value, unit) + ' ' + unit });
   }
   if (raises.length > 1) {
     const top = raises[raises.length - 1];
-    return { kind: 'load', steps: trimmed(raises, stepLimit), headline: `${plain(raises[0].value)} → ${top.text}`,
+    return { kind: 'load', steps: trimmed(raises, stepLimit), headline: `${loadOf(raises[0].value, unit)} → ${top.text}`,
       line: `The weight went up ${raises.length === 2 ? 'once' : raises.length === 3 ? 'twice' : raises.length - 1 + ' times'} ${from}` };
   }
   const best: Step[] = [];
@@ -204,7 +203,7 @@ function storyOf({ history, series }: MovementHistory, unit: Unit): Story {
 }
 
 type Result = MovementHistory['history'][number]['sets'][number];
-const setText = ({ heaviest, set }: Result, unit: Unit) => heaviest ? `${plain(heaviest.value)} ${unit}` + (set.reps ? ` × ${set.reps}` : '') : set.reps ? count(set.reps, 'rep') : '';
+const setText = ({ heaviest, set }: Result, unit: Unit) => heaviest ? `${loadOf(heaviest.value, unit)} ${unit}` + (set.reps ? ` × ${set.reps}` : '') : set.reps ? count(set.reps, 'rep') : '';
 const beats = (a: Result, b: Result) => (a.heaviest?.value ?? 0) - (b.heaviest?.value ?? 0) || (a.set.reps ?? 0) - (b.set.reps ?? 0);
 
 /** Favorites first in the person's order, then whatever is done most often. */
