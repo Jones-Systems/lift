@@ -8,6 +8,8 @@ import { Box, Changed, P, Switch, Tap, useLook, W } from './ui';
 export const useCovered = (where: 'lock' | 'wrist') => { const { s, lowered } = useTwl(); return s.hide && (where === 'lock' || lowered); };
 export const wordFor = (n: number) => ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? String(n);
 export const upper = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+/** A movement's name inside a sentence. */
+export const midway = (name: string) => (name.startsWith('Romanian') ? name : name.toLowerCase());
 export const setsWord = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
 export const targetText = (r: Row) => (r.plan.load ? `${r.plan.reps} at ${loadText(r.plan.load)}` : `${r.plan.reps} reps`);
 

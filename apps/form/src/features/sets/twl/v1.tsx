@@ -5,7 +5,8 @@ import { Noted, PhoneClash, Places, setsWord, useAll, useCovered, useDay, WristC
 import { Page, WatchPeek, WristButton, WristScreen, WristSteps } from './shells';
 import { useFix, useHands, useSide, useTwl, type Take } from './store';
 import { STANDARD } from './tokens';
-import { Box, Button, I, P, Tap, useLook, W } from './ui';
+import { useWindowDimensions } from 'react-native';
+import { BIG, Box, Button, I, P, Tap, useLook, W } from './ui';
 
 function Wrist() {
   const { s, open, setOpen } = useTwl(), x = useSide('watch'), { t, row, last } = x;
@@ -47,7 +48,7 @@ function Rest({ back, joined, over, name, cue, last }: { back: () => void; joine
         <Box px={6}>{over ? <><W s="title2" lines={2}>{name}</W><W s="body" soft lines={2}>{cue}</W></> : <><W s="hero" num>{clockText(t.left)}</W><W s="cap1" soft lines={1}>Then {name.toLowerCase().startsWith('set') ? name.toLowerCase() : name}</W></>}</Box>)}
       {words ? <Box px={6}><W s="foot1" c={look.glow} lines={2}>{words}</W></Box> : null}
       <Box row g={6}>
-        {last && !over && !s.clash ? <Tap id="wrist-last" say={`Last set, ${didText(last.did!)}. Fix it`} on={back} f={1} minH={46} px={12} r={23} j="center" bg={look.faceQuiet}><Box row g={6} a="center" j="between"><W s="cap1" strong num font={look.strong} lines={1}>{covered ? 'Last set' : `${last.did!.reps} × ${last.did!.load || 'bw'}`}</W><I n="pencil" s={16} c={look.faceSoft} /></Box></Tap> : null}
+        {last && !over && !s.clash ? <Tap id="wrist-last" say={`Last set, ${didText(last.did!)}. Fix it`} on={back} f={1} minH={46} px={12} r={23} j="center" bg={look.faceQuiet}><Box row g={6} a="center" j="between"><W s="cap1" strong num font={look.strong} lines={1}>{covered ? 'Last set' : BIG ? `${last.did!.reps} reps` : `${last.did!.reps} × ${last.did!.load || 'bw'}`}</W><I n="pencil" s={16} c={look.faceSoft} /></Box></Tap> : null}
         <WristButton say={over ? 'Start set' : 'Go'} on={x.begin} main f={over || s.clash ? 1 : undefined} w={over || s.clash ? undefined : 68} id="wrist-go" />
       </Box>
     </WristScreen>
@@ -98,14 +99,14 @@ function Widget() {
 }
 
 function Form() {
-  const { s, act, go } = useTwl(), look = useLook(), { any, all, none } = useAll(), x = useSide('phone'), on = s.parts.watch;
+  const { s, act, go } = useTwl(), look = useLook(), { any, all, none } = useAll(), x = useSide('phone'), on = s.parts.watch, short = useWindowDimensions().height < 740;
   if (x.t.phase === 'done') return <Page title="Full body, done" lead={`${setsWord(x.t.rows.filter((r) => r.did).length)}. Everything your watch kept is here.`} foot={<Button say="Watch and widgets" quiet on={() => act({ t: 'start' })} />}><PhoneClash /><SetRows /></Page>;
   return (
     <Page title="Full body" lead="4 movements, about 36 minutes" foot={<>{on ? <Button say={x.busy ? 'Back to the watch' : 'Start on my watch'} icon="arrow-right" on={() => { if (!x.busy) act({ t: 'start' }); go('wrist'); }} id="form-start" /> : <Button say="Use my watch" on={all} id="turn-on" />}<Button say={on ? 'Use only the phone' : 'Start here on the phone'} plain on={() => { if (on) none(); else { act({ t: 'parts', parts: { lock: true } }); if (!x.busy) act({ t: 'start' }); go('lock'); } }} id="turn-off" /></>}>
       <Noted kinds={['parts']} />
       <PhoneClash />
       <Box r={look.corner} bg={look.quiet} hide>
-        {on ? null : <WatchPeek><Peek /></WatchPeek>}
+        {on ? null : <WatchPeek h={short ? 148 : 190}><Peek /></WatchPeek>}
         <Box p={20} g={8} bg={look.quiet}>
           <P s="head">{on ? 'Your watch is ready' : 'Leave the phone in your bag'}</P>
           <P s="body">{on ? 'Each set waits for you there. Nothing begins until you press Start.' : 'Your watch shows each set, takes the numbers and taps you when rest is over. Form works just as well without it.'}</P>
@@ -117,7 +118,7 @@ function Form() {
 }
 /** The first set, as the watch will show it. */
 function Peek() {
-  return <WristScreen title="Set 1 of 3"><Box px={6} pt={4} g={6}><W s="title3" strong lines={1}>Romanian deadlift</W><Box row g={10} a="end"><W s="hero" num>10</W><Box pb={8}><W s="body" soft>reps at</W><W s="title3" strong>50 lb</W></Box></Box></Box></WristScreen>;
+  return <WristScreen title="Set 1 of 3"><Box px={6} pt={4} g={6}><W s="title3" strong lines={1}>{BIG ? 'Deadlift' : 'Romanian deadlift'}</W><Box row g={10} a="end"><W s="hero" num>10</W><Box pb={8}><W s="body" soft>reps at</W><W s="title3" strong>50 lb</W></Box></Box></Box></WristScreen>;
 }
 /** What was done, movement by movement, with sets side by side. */
 export function SetRows({ on }: { on?: (id: string) => void }) {

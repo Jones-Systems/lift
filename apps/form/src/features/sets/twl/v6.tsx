@@ -40,7 +40,7 @@ function Screens({ hands, s, act, go, setOpen, look, calm, x, t, row, last, pace
   if (!running) return (
     <WristScreen title={setText(row)} j="between">
       <Box px={6} g={2}><W s="title3" font={undefined} strong lines={2}>{MOVES[row.move].name}</W><W s="cap1" soft lines={1}>{covered ? 'Your own count' : `${t.draft.reps} at ${loadText(t.draft.load)}`}</W></Box>
-      <Box row a="end" g={6} px={4}>{pace.parts.map((n, i) => <Box key={pace.words[i]} f={n} a="start" g={2}><W s="foot1" soft lines={1}>{pace.words[i]}</W><Box h={8} w="100%" r={4} bg={i ? look.faceQuiet : look.glow} /><W s="title3" num>{n}</W></Box>)}</Box>
+      <Box row a="end" g={6} px={4}>{pace.parts.map((n, i) => <Box key={pace.words[i]} f={Math.max(n, 1.7)} a="start" g={2}><W s="foot1" soft lines={1}>{pace.words[i]}</W><Box h={8} w="100%" r={4} bg={i ? look.faceQuiet : look.glow} /><W s="title3" num>{n}</W></Box>)}</Box>
       <WristButton say="Start the pace" on={begin} main id="wrist-pace" />
     </WristScreen>
   );
@@ -60,8 +60,8 @@ function Count() {
   const save = () => { if (fixing) x.fix(last!.id, { reps: n, load: last!.did!.load }); else x.log({ reps: n, load: t.draft.load }); setOpen(null); };
   useHands({ crown: (by) => setN((v) => Math.max(0, v + by)), pinch: save });
   return (
-    <WristScreen title={fixing ? `${setText(about)} was` : 'How many?'} j="between">
-      <Box row a="center" j="between">
+    <WristScreen title={fixing ? `Set ${about.n} was` : 'How many?'} j="between">
+      <Box row a="center" j="between" mt={14}>
         <WristButton say="One fewer" quiet w={52} h={64} r={20} on={() => setN((v) => Math.max(0, v - 1))}><I n="minus" s={22} c={look.face} /></WristButton><W s="hero" num>{n}</W><WristButton say="One more" quiet w={52} h={64} r={20} on={() => setN((v) => v + 1)}><I n="plus" s={22} c={look.face} /></WristButton>
       </Box>
       <Box px={6}><W s="cap2" soft center lines={2}>{fixing ? MOVES[about.move].name : `${about.plan.reps} planned, ${loadText(t.draft.load)}`}</W></Box>

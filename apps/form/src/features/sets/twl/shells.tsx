@@ -15,9 +15,9 @@ export const useWide = () => Math.min(S.phone.w, useWindowDimensions().width);
 
 /* ---------------- the stage ---------------- */
 
-const PLACES: readonly { id: Place; name: string }[] = [{ id: 'wrist', name: 'Wrist' }, { id: 'lock', name: 'Lock screen' }, { id: 'home', name: 'Home screen' }, { id: 'form', name: 'Form' }];
+const PLACES: readonly { id: Place; name: string; short: string }[] = [{ id: 'wrist', name: 'Wrist', short: 'Wrist' }, { id: 'lock', name: 'Lock screen', short: 'Lock' }, { id: 'home', name: 'Home screen', short: 'Home' }, { id: 'form', name: 'Form', short: 'Form' }];
 export function Stage() {
-  const { take, place, go } = useTwl(), look = useLook(), ground = useGround(), { height } = useWindowDimensions();
+  const { take, place, go } = useTwl(), look = useLook(), ground = useGround(), { height } = useWindowDimensions(), brief = BIG || useWide() < S.narrow;
   const bg = place === 'form' ? look.paper : place === 'wrist' ? ground.wrist : place === 'lock' ? ground.lock : ground.home;
   return (
     <Box f={1} a="center" bg={bg}>
@@ -27,7 +27,7 @@ export function Stage() {
         <Box row wrap j="center" g={2} px={8} pb={8} pt={4}>
           {PLACES.map((p) => {
             const picked = p.id === place;
-            return <Tap key={p.id} id={`place-${p.id}`} say={p.name} as="radio" picked={picked} on={() => go(p.id)} minH={44} px={12} j="center" a="center" r={22} bg={picked ? activity.pick : undefined} style={{ flexGrow: BIG ? 1 : 0 }}><P s="small" font={look.strong} c={picked ? look.ink : look.soft}>{p.name}</P></Tap>;
+            return <Tap key={p.id} id={`place-${p.id}`} say={p.name} as="radio" picked={picked} on={() => go(p.id)} minH={44} px={12} j="center" a="center" r={22} bg={picked ? activity.pick : undefined}><P s="small" font={look.strong} c={picked ? look.ink : look.soft}>{brief ? p.short : p.name}</P></Tap>;
           })}
         </Box>
       </Box>
@@ -60,7 +60,7 @@ function Rig() {
 
 const { w: WW, h: WH, rim } = S.watch, CW = WW + rim * 2, CH = WH + rim * 2;
 function WristView() {
-  const { take, felt, s } = useTwl(), look = useLook(), { height } = useWindowDimensions(), room = height - (BIG ? 230 : 166), pair = take.pair && s.parts.lock && room > CH + 180, bands = room - CH - (pair ? 190 : 40) > 70;
+  const { take, felt, s } = useTwl(), look = useLook(), { height } = useWindowDimensions(), room = height - 166, pair = take.pair && s.parts.lock && room > CH + 180, bands = room - CH - (pair ? 190 : 40) > 70;
   return (
     <Box f={1} a="center" j="center" g={pair ? 14 : 10}>
       {pair && take.pair === 'over' ? <Activity /> : null}

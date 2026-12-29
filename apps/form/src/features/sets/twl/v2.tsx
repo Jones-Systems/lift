@@ -1,7 +1,7 @@
 // 2. The lock screen leads, worked with one thumb like a music player: less, go, more, always in the same three places. There is no
 // watch app to install; the watch shows the same strip as a small card, with the one button in the middle.
 import { clockText, didText, loadText, setText, MOVES } from './logic';
-import { Noted, PhoneClash, Row1, useCovered, useDay, wordFor, upper } from './bits';
+import { Noted, PhoneClash, Row1, useCovered, useDay } from './bits';
 import { Activity, Page, WatchFace, WristButton } from './shells';
 import { useHands, useSide, useTwl, type Take } from './store';
 import { S, STANDARD } from './tokens';
@@ -18,7 +18,8 @@ function Strip() {
   return (
     <Box g={BIG ? 2 : 6}>
       <Box row a="center" g={10} minH={44}>
-        <Box f={1} minW={0}><P s="small" strong tight lines={1}>{row.n === 1 && x.resting ? `Next: ${MOVES[row.move].name}` : MOVES[row.move].name}</P>{BIG ? null : <P s="small" soft tight lines={1}>{x.away ? 'Watch out of reach' : setText(row)}</P>}</Box>
+        {noted ? <Tap id="undo" say={`Logged ${s.note!.text}. Undo`} on={() => act({ t: 'undo' })} f={1} minW={0} minH={44} j="center">{BIG ? null : <P s="small" strong tight lines={1}>{row.n === 1 ? `Next: ${MOVES[row.move].name}` : MOVES[row.move].name}</P>}<Box row g={6}><P s="small" soft tight lines={1}>{covered ? 'Logged' : s.note!.text}</P><P s="small" strong tight under c={look.action}>Undo</P></Box></Tap>
+        : <Box f={1} minW={0}><P s="small" strong tight lines={1}>{row.n === 1 && x.resting ? `Next: ${MOVES[row.move].name}` : MOVES[row.move].name}</P>{BIG ? null : <P s="small" soft tight lines={1}>{x.away ? 'Watch out of reach' : setText(row)}</P>}</Box>}
         {x.resting ? <><P s="big" num tight>{over ? 'Ready' : clockText(t.left)}</P></> : covered ? <P s="body" soft tight>Numbers covered</P> : <Box row g={12} a="center"><Value k="reps" text={`${t.draft.reps} reps`} />{row.plan.load ? <Value k="load" text={loadText(t.draft.load)} /> : null}</Box>}
       </Box>
       <Box h={4} r={2} bg={look.quiet} hide><Level share={x.resting ? x.share : t.rows.filter((r) => r.did).length / t.rows.length} bg={look.action} r={2} h={4} slow={x.resting && !over} /></Box>
@@ -27,7 +28,6 @@ function Strip() {
         <Tap id="strip-log" say={x.resting ? `Start ${setText(row).toLowerCase()}` : 'Log this set'} on={go} f={1} minH={50} r={25} row g={8} a="center" j="center" bg={look.action}><I n={x.resting ? 'play' : 'check'} s={20} c={look.onAction} /><P s="body" strong tight c={look.onAction}>{x.resting ? `Start set ${row.n}` : 'Set done'}</P></Tap>
         <Side id="more" say={x.resting ? '15 seconds more' : load ? '5 pounds more' : 'One rep more'} icon={x.resting ? undefined : 'plus'} text="+15" on={more} />
       </Box>
-      {noted && !BIG ? <Box at={{ t: 22, l: 0 }} bg={look.card} row a="center"><Tap id="undo" say={`Logged ${s.note!.text}. Undo`} on={() => act({ t: 'undo' })} minH={24} j="center" slop={12} row g={6}><P s="small" soft tight>{covered ? 'Logged' : s.note!.text}</P><P s="small" strong tight under c={look.action}>Undo</P></Tap></Box> : null}
     </Box>
   );
 }
@@ -66,13 +66,23 @@ function Widget() {
     </Box>
   );
 }
+/** The strip as it will look, before there is a workout to show. */
+function Still({ reps, load }: { reps: number; load: number }) {
+  const look = useLook(), end = (n: IconName) => <Box w={62} h={50} r={25} a="center" j="center" bg={look.quiet}><I n={n} s={24} c={look.ink} /></Box>;
+  return (
+    <Box mx={11} p={S.activity.pad} r={S.activity.r} bg={look.card} g={10} label="The strip: less, set done, more">
+      <Box row a="center" g={10}><Box f={1}><P s="small" strong tight lines={1}>{MOVES[0].name}</P><P s="small" soft tight>Set 1 of 3</P></Box><P s="lead" strong tight num>{reps} × {loadText(load)}</P></Box>
+      <Box row g={8}>{end('minus')}<Box f={1} h={50} r={25} row g={8} a="center" j="center" bg={look.action}><I n="check" s={20} c={look.onAction} /><P s="body" strong tight c={look.onAction}>Set done</P></Box>{end('plus')}</Box>
+    </Box>
+  );
+}
 function Form() {
   const { s, act, go } = useTwl(), look = useLook(), x = useSide('phone'), on = s.parts.lock, next = x.row;
   return (
     <Page title="When you lock the phone" lead="Your set stays on the lock screen, with less, done and more under your thumb." foot={<>{on ? <Button say={x.busy ? 'See it on the lock screen' : 'Start Full body'} on={() => { if (!x.busy) act({ t: 'start' }); go('lock'); }} id="form-start" /> : <Button say="Keep my set there" on={() => act({ t: 'parts', parts: { lock: true, home: true, watch: true } })} id="turn-on" />}</>}>
       <Noted kinds={['parts']} />
       <PhoneClash />
-      <Box mx={-11} py={16} bg={look.quiet} r={36} g={12}>{x.busy ? <Activity /> : <Box px={24} g={4}><P s="body" strong>{upper(wordFor(next.plan.reps))} reps of {MOVES[next.move].name.toLowerCase()}</P><P s="small" soft>This is where the strip will sit once a workout is under way.</P></Box>}</Box>
+      <Box mx={-11} py={16} bg={look.quiet} r={36} g={12}>{x.busy ? <Activity /> : <Still reps={next.plan.reps} load={next.plan.load} />}</Box>
       <Row1 id="part-lock" name="Strip on the lock screen" about={on ? 'It leaves when the workout ends' : 'iPhone asks once if this is all right'} on={on} change={(v) => act({ t: 'parts', parts: { lock: v }, text: v ? 'The strip is back' : 'The strip is off. Form itself is the same.' })} />
       <Row1 id="part-watch" name="Show it on my watch too" about="Nothing to install" on={s.parts.watch} change={(v) => act({ t: 'parts', parts: { watch: v } })} />
       <Row1 id="part-hide" name="Cover reps and weights" about="Until the phone is unlocked" on={s.hide} change={(v) => act({ t: 'hide', on: v })} />

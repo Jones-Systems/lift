@@ -61,15 +61,21 @@ const face = (look: Look, q: Words, titled: boolean) => q.font ?? (q.num ? look.
 function words(q: Words, size: number, high: number, font: string, color: string): StyleProp<TextStyle> {
   return [{ fontSize: size, lineHeight: high, fontFamily: font, color }, q.num ? { fontVariant: ['tabular-nums'] } : null, q.center ? { textAlign: 'center' } : q.end ? { textAlign: 'right' } : null, q.under ? { textDecorationLine: 'underline' } : null, q.f === undefined ? null : { flex: q.f }, size >= 30 ? { letterSpacing: -0.015 * size } : null, q.style];
 }
+/** Figures of one width keep a clock from jumping about; its colon keeps its own, narrower width. */
+const COLON: TextStyle = { fontVariant: ['proportional-nums'] };
+function told(q: Words): ReactNode {
+  const [before, after] = q.num && typeof q.children === 'string' ? q.children.split(':') : [];
+  return after === undefined ? q.children : <>{before}<Text style={COLON}>:</Text>{after}</>;
+}
 /** Text on the phone. `tight` marks text inside a Live Activity or widget, which Apple lets grow only a little. */
 export function P(q: Words & { s?: PhoneSize; soft?: boolean; strong?: boolean }) {
   const look = useLook(), size = q.s ?? 'body', [points, high] = PHONE_TEXT[size], grow = BIG ? (q.tight || points >= 40 ? PHONE_LARGER.tight : PHONE_LARGER.app) : 1, titled = points >= 23, font = q.strong && !q.font ? look.strong : face(look, q, titled);
-  return <Text testID={q.testID} accessibilityRole={q.head ? 'header' : undefined} accessibilityLiveRegion={q.live ? 'polite' : undefined} numberOfLines={q.lines} style={words(q, points * grow, high * grow, font, q.c ?? (q.soft ? look.soft : look.ink))}>{q.children}</Text>;
+  return <Text testID={q.testID} accessibilityRole={q.head ? 'header' : undefined} accessibilityLiveRegion={q.live ? 'polite' : undefined} numberOfLines={q.lines} style={words(q, points * grow, high * grow, font, q.c ?? (q.soft ? look.soft : look.ink))}>{told(q)}</Text>;
 }
 /** Text on the watch, in Apple's own sizes for a 46 mm screen. */
 export function W(q: Words & { s?: WatchSize; soft?: boolean; strong?: boolean }) {
   const look = useLook(), dim = useContext(DimContext), size = q.s ?? 'body', [points, high] = WATCH_TEXT[size][BIG ? 1 : 0], font = q.strong && !q.font ? look.strong : face(look, q, points >= 30);
-  return <Text testID={q.testID} accessibilityRole={q.head ? 'header' : undefined} accessibilityLiveRegion={q.live ? 'polite' : undefined} numberOfLines={q.lines} style={words(q, points, high, font, q.c && !(dim && q.c === look.onFill) ? q.c : q.soft || dim && q.c === look.onFill ? look.faceSoft : look.face)}>{q.children}</Text>;
+  return <Text testID={q.testID} accessibilityRole={q.head ? 'header' : undefined} accessibilityLiveRegion={q.live ? 'polite' : undefined} numberOfLines={q.lines} style={words(q, points, high, font, q.c && !(dim && q.c === look.onFill) ? q.c : q.soft || dim && q.c === look.onFill ? look.faceSoft : look.face)}>{told(q)}</Text>;
 }
 
 export function I({ n, s = 22, c }: { n: IconName; s?: number; c?: string }) { const look = useLook(); return <Icon name={n} size={BIG ? s * 1.12 : s} color={c ?? look.ink} />; }

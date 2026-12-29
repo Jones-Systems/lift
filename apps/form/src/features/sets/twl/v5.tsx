@@ -2,17 +2,17 @@
 // of day, not a countdown. Turning the crown with no word picked goes back to what earlier sets say.
 import { useState } from 'react';
 import { didText, loadText, same, setText, MOVES, type Did } from './logic';
-import { Noted, useCovered, useDay, upper, wordFor } from './bits';
+import { midway, Noted, useCovered, useDay, upper, wordFor } from './bits';
 import { Page, WristButton, WristScreen, WristSteps } from './shells';
 import { useFix, useHands, useSide, useTwl, type Take } from './store';
 import { REFINED, space } from './tokens';
-import { Arrive, Box, Button, P, Tap, useLook, W } from './ui';
+import { Arrive, BIG, Box, Button, P, Tap, useLook, W } from './ui';
 
 const plain = (d: Did) => (d.load ? `${wordFor(d.reps)} at ${d.load} pounds` : wordFor(d.reps));
 /** Words that can be changed are underlined; the one the crown holds is lit. */
 function Word({ text, on, picked, id, say }: { text: string; on: () => void; picked: boolean; id: string; say: string }) {
   const look = useLook();
-  return <Tap id={id} say={say} picked={picked} on={on} minH={44} px={8} mx={-2} r={14} j="center" bg={picked ? look.glow : undefined}><W s="title2" under={!picked} c={picked ? look.onGlow : look.glow}>{text}</W></Tap>;
+  return <Tap id={id} say={say} picked={picked} on={on} minH={44} px={6} r={14} j="center" bg={picked ? look.glow : undefined}><W s="title2" under={!picked} c={picked ? look.onGlow : look.glow}>{text}</W></Tap>;
 }
 function Wrist() {
   const { s, act, prefs, setPref, go, open, setOpen, time } = useTwl(), x = useSide('watch'), { t, row } = x, cue = Number(prefs.cue ?? 0), start = () => act({ t: 'start' });
@@ -32,7 +32,7 @@ function Plain({ s, act, x, t, row, cue, setPref, go, setOpen, start, time }: Pl
     <WristScreen title="" j="between">
       <Box px={6} g={6}>
         <W s="title2" lines={3}>Rest until {time(t.left)}.</W>
-        <W s="body" soft lines={3}>{x.away ? 'Your phone is out of reach. This is kept here.' : s.joined.length ? 'Your phone knows about this now.' : `${t.left > 75 ? 'A minute and a half' : t.left > 45 ? 'About a minute' : t.left > 12 ? 'Less than a minute' : 'Almost time'}, then ${row.n === 1 ? move.name.toLowerCase() : `set ${wordFor(row.n)}`}.`}</W>
+        <W s="body" soft lines={3}>{x.away ? 'Your phone is out of reach. This is kept here.' : s.joined.length ? 'Your phone knows about this now.' : `${t.left > 75 ? 'A minute and a half' : t.left > 45 ? 'About a minute' : t.left > 12 ? 'Less than a minute' : 'Almost time'}, then ${row.n === 1 ? midway(move.name) : `set ${wordFor(row.n)}`}.`}</W>
       </Box>
       <Box row g={6}><WristButton say="Look back" id="wrist-last" quiet on={back} f={1} /><WristButton say="Go" id="wrist-go" main on={x.begin} w={64} /></Box>
     </WristScreen>
@@ -54,10 +54,10 @@ function Said() {
   if (!row?.did) return null;
   const just = s.note?.kind === 'fix' && s.note.id === id;
   return (
-    <WristScreen title={<W s="cap2" soft lines={1}>{MOVES[row.move].short}, set {wordFor(row.n)}</W>} j="between" turns={word ? undefined : { at: i, of: done.length + 1 }}>
-      <Box px={4} row wrap a="center">
-        <W s="title2">You did </W><Word id="word-reps" text={wordFor(d.reps)} say={`${d.reps} reps. Tap, then turn the crown`} picked={word === 'reps'} on={() => pick('reps')} />
-        {row.plan.load ? <><W s="title2"> at </W><Word id="word-load" text={`${d.load}`} say={`${d.load} pounds. Tap, then turn the crown`} picked={word === 'load'} on={() => pick('load')} /><W s="title2"> pounds.</W></> : null}
+    <WristScreen title={<W s="cap2" soft lines={1}>{BIG ? `Set ${wordFor(row.n)}` : `${MOVES[row.move].short}, set ${wordFor(row.n)}`}</W>} j="between" turns={word ? undefined : { at: i, of: done.length + 1 }}>
+      <Box px={6} row wrap a="center" style={{ columnGap: space.s4 }}>
+        <W s="title2">You did</W><Word id="word-reps" text={wordFor(d.reps)} say={`${d.reps} reps. Tap, then turn the crown`} picked={word === 'reps'} on={() => pick('reps')} />
+        {row.plan.load ? <><W s="title2">at</W><Word id="word-load" text={`${d.load}`} say={`${d.load} pounds. Tap, then turn the crown`} picked={word === 'load'} on={() => pick('load')} /><W s="title2">pounds.</W></> : null}
       </Box>
       <Box g={2}>
         {just && !changed ? <Box row g={8} px={6} a="center"><W s="cap2" c={look.glow}>Changed.</W><Tap id="undo" say="Undo" on={() => act({ t: 'undo' })} minH={34} j="center" slop={8}><W s="cap2" strong under>Undo</W></Tap></Box> : null}
@@ -70,7 +70,7 @@ function Said() {
 function Strip() {
   const look = useLook(), { time } = useTwl(), x = useSide('phone'), { t, row } = x, covered = useCovered('lock'), move = MOVES[row.move];
   if (t.phase === 'done') return <P s="head" tight>That’s all of it, and it is all kept.</P>;
-  const words = t.phase === 'over' ? 'It’s time.' : x.resting ? `Rest until ${time(t.left)}.` : `${move.cues[0]}.`, about = x.away ? 'Your watch is out of reach, so this may be behind.' : t.phase === 'rest' ? `Then ${row.n === 1 ? move.name.toLowerCase() : `set ${wordFor(row.n)}`}.` : covered ? `${upper(wordFor(row.n))} of ${wordFor(row.of)}.` : `${upper(plain(t.draft))}.`;
+  const words = t.phase === 'over' ? 'It’s time.' : x.resting ? `Rest until ${time(t.left)}.` : `${move.cues[0]}.`, about = x.away ? 'Your watch is out of reach, so this may be behind.' : t.phase === 'rest' ? `Then ${row.n === 1 ? midway(move.name) : `set ${wordFor(row.n)}`}.` : covered ? `${upper(wordFor(row.n))} of ${wordFor(row.of)}.` : `${upper(plain(t.draft))}.`;
   return (
     <Box row a="center" g={14}>
       <Box f={1} g={2}><P s="head" tight lines={2}>{words}</P><P s="small" soft tight lines={2}>{about}</P></Box>
@@ -95,8 +95,8 @@ function Widget() {
   const turn = (what: 'day' | 'time') => { if (what === 'day') { const day = DAYS[(DAYS.indexOf(s.next.day as (typeof DAYS)[number]) + 1) % 3]; act({ t: 'next', next: { day, short: day.slice(0, 3) } }); } else act({ t: 'next', next: { time: TIMES[(TIMES.indexOf(s.next.time as (typeof TIMES)[number]) + 1) % 3] } }); };
   return (
     <Box f={1} j="center">
-      <P s="head" tight>{d.day === 'missed' ? 'Upper body is next.' : 'Nothing today.'}</P>
-      <Box row wrap a="center" style={{ columnGap: space.s8 }}>{said(d.day === 'missed' ? 'How about' : 'Upper body is')}{word(d.next.day, 'say-day', `${d.next.day}. Change the day`, () => turn('day'))}{said('at')}{word(d.next.time, 'say-time', `${d.next.time}. Change the time`, () => turn('time'))}</Box>
+      <P s="head" tight>{d.day === 'missed' ? 'Upper body is next. How about' : 'Nothing today. Upper body is'}</P>
+      <Box row wrap a="center" style={{ columnGap: space.s8 }}>{word(d.next.day, 'say-day', `${d.next.day}. Change the day`, () => turn('day'))}{said('at')}{word(d.next.time, 'say-time', `${d.next.time}. Change the time`, () => turn('time'))}{d.day === 'missed' ? said('?') : null}</Box>
     </Box>
   );
 }
