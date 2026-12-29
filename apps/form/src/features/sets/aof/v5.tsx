@@ -33,7 +33,7 @@ export function V5({ state }: VersionProps) {
     </Page>);
   if (now.scene === 'weeks') return (
     <Page name="weeks" foot={<View style={st.gap}><Btn label="Begin a little lighter" onPress={() => put({ scene: 'set', sets: [], light: true, ahead: false, from: 'weeks' })} /><Btn kind="plain" label="Use the same weights" onPress={() => put({ scene: 'set', sets: [], light: false, ahead: false, from: 'weeks' })} /></View>}>
-      <T tone="soft">You were here on 9 November</T><T v="title" style={st.sub}>The {last ? placeOf(last) : 'third press'}, 45 pounds, 8 times</T>
+      <T tone="soft">You were here on 9 November</T><T v="title" style={st.sub}>The {last ? `${placeOf(last)}, ${last.weight} pounds, ${last.reps} times` : 'third press, 45 pounds, 8 times'}</T>
       <T v="lead" style={st.para}>That is seven weeks ago. Everything before it is kept. Lighter today would be squat 65, row 45 and press 35.</T></Page>);
   if (now.scene === 'first') return (
     <Page name="first" foot={<Btn label="Begin with a squat" onPress={() => put({ scene: 'set', light: true })} />}>

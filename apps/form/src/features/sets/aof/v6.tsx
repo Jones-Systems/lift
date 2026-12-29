@@ -32,8 +32,10 @@ export function V6({ state }: VersionProps) {
 }
 type Part = { now: S; put: (next: Partial<S>) => void };
 
+/** A set done at another weight than the first says so. */
+const timesOf = (x: SetRecord, mine: readonly SetRecord[]) => (x.weight === mine[0].weight ? String(x.reps) : `${x.reps} at ${x.weight}`);
 /** 8, 8 and 8 */
-const listed = (reps: readonly number[]) => (reps.length < 2 ? reps.join('') : `${reps.slice(0, -1).join(', ')} and ${reps[reps.length - 1]}`);
+const listed = (reps: readonly string[]) => (reps.length < 2 ? reps.join('') : `${reps.slice(0, -1).join(', ')} and ${reps[reps.length - 1]}`);
 function Train({ now, put }: Part) {
   const { k } = useSet(), at = Math.min(now.sets.length, 8), slot = PLAN[at], lift = liftOf(slot.lift), [weight, setWeight] = useState(now.light ? LIGHTER[slot.lift] : slot.weight), [reps, setReps] = useState(slot.reps), left = 9 - now.sets.length;
   const finish = (sets: readonly SetRecord[]) => put({ scene: 'read', sets, asks: now.light || sets.length < 3 ? [] : sets.length === 8 ? ['watch', 'gap'] : ['watch'] });
@@ -45,7 +47,7 @@ function Train({ now, put }: Part) {
       <T v="lead" style={st.para}>{lift.cue}</T>
       {now.sets.length ? (
         <View style={[st.soFar, { borderColor: k.line }]}><T v="small" tone="soft">Written down so far</T>
-          {LIFTS.map((l) => { const mine = now.sets.filter((x) => x.lift === l.id); return mine.length ? <T key={l.id} v="lead">{l.short}, {mine[mine.length - 1].weight} pounds: {listed(mine.map((x) => x.reps))}{mine.length === 3 ? '.' : ' …'}</T> : null; })}
+          {LIFTS.map((l) => { const mine = now.sets.filter((x) => x.lift === l.id); return mine.length ? <T key={l.id} v="lead">{l.short}, {mine[0].weight} pounds: {listed(mine.map((x) => timesOf(x, mine)))}{mine.length === 3 ? '.' : ' …'}</T> : null; })}
         </View>) : null}
     </Page>
   );
@@ -73,7 +75,7 @@ function ReadBack({ now, put }: Part) {
           return (
             <View key={l.id}>
               <View style={st.sentence}><T v="lead" style={st.about}>{l.short}, {first ? 'no weight' : `${mine[0].weight} pounds`}:</T>
-                {mine.map((x) => <Tap key={x.id} label={`${nth[x.n - 1]} set, ${x.reps} times. Change`} selected={open === x.id} onPress={() => setOpen(open === x.id ? null : x.id)} style={[st.word, { backgroundColor: open === x.id ? k.main : ask && x.id === PLAN[asked].id ? k.quietDown : k.tint }]}><T v="lead" tone={open === x.id ? 'onMain' : 'ink'}>{x.reps}</T></Tap>)}
+                {mine.map((x) => <Tap key={x.id} label={`${nth[x.n - 1]} set, ${x.reps} times at ${x.weight} pounds. Change`} selected={open === x.id} onPress={() => setOpen(open === x.id ? null : x.id)} style={[st.word, { backgroundColor: open === x.id ? k.main : ask && x.id === PLAN[asked].id ? k.quietDown : k.tint }]}><T v="lead" tone={open === x.id ? 'onMain' : 'ink'}>{timesOf(x, mine)}</T></Tap>)}
                 {l.id === 'overhead-press' && ask === 'gap' ? <View style={[st.word, st.gapWord, { borderColor: k.soft }]}><T v="lead" tone="soft">?</T></View> : null}
               </View>
               {one && one.lift === l.id ? <Rise style={st.fix}><Step label={`Times, ${nth[one.n - 1]} set`} unit={`times, ${nth[one.n - 1]} set`} value={one.reps} least={1} onChange={(reps) => put({ sets: changeSet(now.sets, one.id, { reps }, false) })} /></Rise> : null}
