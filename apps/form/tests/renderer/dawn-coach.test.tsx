@@ -132,6 +132,14 @@ describe('Dawn Coach', () => {
     expect(answer(words, hurt).body).toBe('hurt');
   });
 
+  test.each(['my chest hurts', 'I fainted', 'I can’t breathe properly', 'my heart is racing'])('asks for a doctor’s word after “%s”', words => {
+    expect(answer(words, facts)).toMatchObject({ alert: true, grave: true });
+    const grave = { ...hurt, grave: true };
+    for (const fine of ['I feel fine now', 'the pain is gone', 'no pain now', 'it has passed']) expect(answer(fine, grave)).toMatchObject({ body: 'hurt', grave: true });
+    expect(answer('my doctor says I’m fine to exercise', grave).body).toBe('well');
+  });
+  test('sore knees do not need a doctor’s word', () => { expect(answer('my knee hurts', facts).grave).toBe(false); });
+
   test.each(['I want to stop', 'can I stop now?', 'I think I should stop', 'please can we stop', 'I need to finish early', 'stop', 'I’m done', 'end the workout'])('lets someone stop who says “%s”', words => {
     expect(answer(words, { ...facts, active: newWorkout(facts.plan, 0) })).toMatchObject({ text: 'Of course. You can stop here.', offer: { kind: 'stop' } });
     expect(answer(words, facts).offer).toEqual({ kind: 'stop' });

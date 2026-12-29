@@ -96,7 +96,7 @@ export function Finish() {
               <Stat value={String(sets)} label={sets === 1 ? 'set' : 'sets'} spoken={countOf(sets, 'set')} />
               <Stat value={String(reps)} label={reps === 1 ? 'rep' : 'reps'} spoken={countOf(reps, 'rep')} />
               {kg > 0 && <Stat value={`${formatNumber(lifted)} ${profile.unit}`} label="lifted" spoken={`${formatNumber(lifted)} ${profile.unit} lifted`} />}
-              <Stat value={formatRest(seconds * 1000)} label="active time" spoken={`${countOf(minutes, 'minute')} active time`} />
+              <Stat value={formatRest(seconds * 1000)} label="time" spoken={`${countOf(minutes, 'minute')} in all`} />
             </View>
             {!!lastTime && !partial && (
               <View style={s.before}><View style={[s.swatch, { backgroundColor: ground.ring }]} /><Txt role="small" tone="muted" style={s.flex}>{lastTime}</Txt></View>

@@ -56,9 +56,12 @@ export function Cues({ steps, moving, beat = 0, children }: {
   // By itself the step changes in place, with a short fade. Only a finger moves the words sideways.
   const seen = useSharedValue(1);
   const shown = useAnimatedStyle(() => ({ opacity: seen.value }));
+  const was = useRef(at);
   useEffect(() => {
     if (held.current) return;
-    if (reduced) { list.current?.scrollTo({ x: at * width, animated: false }); return; }
+    const same = was.current === at;
+    was.current = at;
+    if (reduced || same) { list.current?.scrollTo({ x: at * width, animated: false }); return; }
     seen.value = withSequence(withTiming(0, { duration: w.cue.fade }), withTiming(1, { duration: w.cue.fade * 1.5 }));
     const timer = setTimeout(() => { if (!held.current) list.current?.scrollTo({ x: at * width, animated: false }); }, w.cue.fade);
     return () => { clearTimeout(timer); cancelAnimation(seen); seen.value = 1; };

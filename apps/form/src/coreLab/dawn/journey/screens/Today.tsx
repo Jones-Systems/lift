@@ -86,7 +86,7 @@ export function Today() {
     <View style={s.actions}>
       {active ? <Button kind={stopping ? 'soft' : 'main'} label={at?.move ? 'Resume workout' : 'Review workout'} text={column < t.hero.least ? at?.move ? 'Resume' : 'Review' : undefined} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
         <>
-          <Button kind={stopping ? 'soft' : 'main'} label="Start workout" onPress={() => go.start()} testID="dawn-workout" style={s.tight} />
+          <Button kind={stopping ? 'soft' : 'main'} label="Start workout" onPress={stopping ? go.ready : () => go.start()} testID="dawn-workout" style={s.tight} />
           <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" style={s.second} />
         </>
       )}
@@ -254,7 +254,7 @@ function Did({ session }: { session: Session }) {
         );
       })}
       <Button kind="soft" label="Open in history" onPress={() => go.history(session.id)} style={s.open} />
-      {stopping && resumable(session) && <Button kind="plain" label="Resume workout" onPress={() => go.start(session)} style={s.link} />}
+      {stopping && resumable(session) && <Button kind="plain" label="Resume workout" onPress={go.ready} style={s.link} />}
     </View>
   );
 }

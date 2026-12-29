@@ -23,9 +23,10 @@ export type Answer = {
   text: string; more?: string; alert?: boolean; offer?: Offer; next?: readonly string[];
   /** Under the emergency line: what to do about anything else, and what happens to the workout. */ advice?: string; kept?: string;
   /** From `hurt` on, nothing here leads back into exercise until something says `well`. */ body?: 'hurt' | 'well';
+  /** A sign that needs a doctor. Feeling fine again does not end it, only having been checked. */ grave?: boolean;
 };
 /** `hurt` once a symptom has come up and nothing since has said it is over. */
-export type Facts = { profile: Profile; plan: Plan; active: Session | null; hurt?: boolean };
+export type Facts = { profile: Profile; plan: Plan; active: Session | null; hurt?: boolean; /** What came up needs a doctor before any more exercise. */ grave?: boolean };
 
 export const say = {
   time: 'My time changed', gear: 'Other equipment', hard: 'It felt too hard', unwell: 'I have pain or feel unwell',
@@ -100,9 +101,10 @@ const easier = (during: boolean, joint: Joint | undefined, joined: boolean): Ans
   next: joint || !joined || during ? [] : joints.map(area => `Go easy on my ${area}`),
 });
 
-export function stopNow(active: boolean): Answer {
+const alarming = /\b(chest|breath\w*|faint\w*|heart\w*|palpitation\w*|collaps\w*|stroke|numb\w*|emergency|severe)\b|\b(pass|passed|passing|black|blacked|blacking) out\b/;
+export function stopNow(active: boolean, grave = false): Answer {
   return {
-    alert: true, body: 'hurt', text: active ? 'Stop exercising now.' : 'Please don’t exercise right now.',
+    alert: true, body: 'hurt', grave, text: active ? 'Stop exercising now.' : 'Please don’t exercise right now.',
     more: 'Chest pain, trouble breathing, fainting or severe pain: call your local emergency number\u00a0now.',
     advice: 'For anything else, get medical advice before you exercise again.',
     kept: active ? 'Your workout is still open, and nothing you logged is lost.' : undefined,
@@ -110,10 +112,16 @@ export function stopNow(active: boolean): Answer {
   };
 }
 /** Everything that is asked after a symptom gets this, until the person says it is over. */
-export const leaveIt: Answer = {
+const leaveIt: Answer = {
   text: 'Let’s leave it there today.', more: 'Please get medical advice before you exercise again. If you’ve been cleared, or it has passed, tell me.',
   body: 'hurt', offer: { kind: 'rest' }, next: [say.fine],
 };
+/** After chest pain, fainting and the like, only a doctor’s word ends it. */
+const seeDoctor: Answer = {
+  text: 'Let’s leave it there today.', more: 'What you described needs a doctor’s advice before you exercise again, even if it has passed. Once you’ve been cleared, tell me.',
+  body: 'hurt', grave: true, offer: { kind: 'rest' }, next: [],
+};
+export const leave = (grave?: boolean) => grave ? seeDoctor : leaveIt;
 /** Says in so many words that they are fine again. */
 const recovered = (text: string) => text === say.fine
   || heard(text, /\b(i feel|i[’']m feeling|feeling|i[’']m|i am|all) (much |a lot |completely |totally |quite |absolutely |all )?(fine|better|good|great|ok|okay|well|normal|alright|ready)\b|\b(it|that)([’']s| is| has) (all )?(gone|passed|stopped|over|better)\b|^(much |a lot |all )?better now\b/)
@@ -166,16 +174,16 @@ const spelled = (text: string) => text.replace(/\b(don|doesn|didn|isn|haven|hasn
 
 export function answer(typed: string, facts: Facts): Answer {
   const text = spelled(typed);
-  const { profile, plan, active, hurt } = facts;
+  const { profile, plan, active, hurt, grave } = facts;
   const during = !!active;
   const joint = joints.find(area => heard(text, new RegExp(`\\b${area.replace(/s$/, '')}s?\\b`)) && !heard(text, /\b(come|came|go|going|get|getting|be|i’m|i'm|am|right) back\b/));
   const swap = text === say.change || heard(text, /\b(swap\w*|replace\w*|stop doing|instead|something else|(don[’']t|do not) (like|enjoy|want)|hate|(can[’']t|cannot|can not) do)\b/);
-  if (breathing(text)) return hurt ? leaveIt : { text: 'Breathe out as you push, lift or stand up, and in on the way back.', more: 'Try not to hold your breath. If breathing ever feels hard, stop and tell me.' };
-  if (heard(withoutDenials(withoutHistory(text)), symptoms) && text !== say.prefer) return stopNow(during);
-  if (withoutDenials(text) !== text && withoutDenials(text) !== text.toLowerCase()) return { text: 'I’m glad to hear that.', more: 'If anything changes, stop and tell me.', body: 'well', next: during ? openersDuring : [say.time, say.show, say.change] };
+  if (breathing(text)) return hurt ? leave(grave) : { text: 'Breathe out as you push, lift or stand up, and in on the way back.', more: 'Try not to hold your breath. If breathing ever feels hard, stop and tell me.' };
+  if (heard(withoutDenials(withoutHistory(text)), symptoms) && text !== say.prefer) return stopNow(during, heard(text, alarming));
+  if (!(hurt && grave) && withoutDenials(text) !== text && withoutDenials(text) !== text.toLowerCase()) return { text: 'I’m glad to hear that.', more: 'If anything changes, stop and tell me.', body: 'well', next: during ? openersDuring : [say.time, say.show, say.change] };
   if (cleared(text)) return { text: 'Good. Go by what they told you, above anything I suggest.', body: 'well', ...(profile.avoid === 'pause' ? { offer: { kind: 'resume' }, next: [] } : { next: during ? openersDuring : [say.lighter, say.shorter, say.show] }) };
-  if (hurt && profile.avoid !== 'pause') return recovered(text)
-    ? { text: 'I’m glad to hear that.', more: 'Go gently, and stop if it comes back.', body: 'well', next: during ? [say.lighter, say.show] : [say.lighter, say.shorter, say.show] } : leaveIt;
+  if (hurt && profile.avoid !== 'pause') return !grave && recovered(text)
+    ? { text: 'I’m glad to hear that.', more: 'Go gently, and stop if it comes back.', body: 'well', next: during ? [say.lighter, say.show] : [say.lighter, say.shorter, say.show] } : leave(grave);
   if (heard(text, medical) || withoutHistory(text) !== text.toLowerCase()) {
     return profile.avoid === 'pause' ? { text: 'Thank you for telling me. Please check with your doctor before you start again.', more: 'Training stays paused until you choose to resume it.', next: [] }
       : easier(during, joint, heard(text, new RegExp(`\\b(${body}|surger\\w*|operat\\w*|replace\\w*|arthrit\\w*|osteo\\w*)\\b`)));

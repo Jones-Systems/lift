@@ -4,7 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay,
 import { Icon } from '../../../../features/shared/icons';
 import { haptic } from '../../../../features/shared/motion';
 import type { Move, Profile, Session } from '../../../contract';
-import { answer, eased, leaveIt, lighter, openers, openersDuring, say, stopNow, type Answer, type Way } from '../coach/answers';
+import { answer, eased, leave, lighter, openers, openersDuring, say, stopNow, type Answer, type Way } from '../coach/answers';
 import { k } from '../coach/tokens';
 import { loadText } from '../model';
 import { lift, Tap } from '../motion';
@@ -16,7 +16,7 @@ import { swapMove } from '../workout/change';
 import { Button, Chip, d, Head, Leaf, On, Txt, useGround, useGutter, useLarge } from '../ui';
 
 /** The open workout in which a symptom came up, so closing this page does not lose it. */
-let hurtIn: string | undefined;
+let hurtIn: { id: string; grave: boolean } | undefined;
 
 type Line = { id: number; mine?: boolean; answer: Answer; settled?: string };
 
@@ -62,12 +62,14 @@ export function Coach() {
   const thread = useRef(0);
   const [lines, setLines] = useState<Line[]>(() => {
     if (topic === 'unwell') return [{ id: 0, answer: stopNow(!!active) }];
-    if (active && hurtIn === active.id) return [{ id: 0, answer: leaveIt }];
+    if (active && hurtIn?.id === active.id) return [{ id: 0, answer: leave(hurtIn.grave) }];
     if (topic === 'not-working') return [{ id: 0, answer: { text: 'What’s getting in the way?', next: [say.lighter, say.change, say.show, say.unwell] } }];
     return [];
   });
   const hurt = lines.filter(line => line.answer.body).at(-1)?.answer.body === 'hurt';
-  useEffect(() => { if (active && lines.length) hurtIn = hurt ? active.id : undefined; }, [active, hurt, lines.length]);
+  /** Said at any time since the last word that all is well. A smaller complaint afterwards does not take it back. */
+  const grave = hurt && lines.slice(lines.findLastIndex(line => line.answer.body === 'well') + 1).some(line => line.answer.grave);
+  useEffect(() => { if (active && lines.length) hurtIn = hurt ? { id: active.id, grave } : undefined; }, [active, grave, hurt, lines.length]);
   const last = lines.at(-1);
   /** While safety words are the newest thing said, nothing else on the page competes with them. */
   const alarm = !!last?.answer.alert;
@@ -78,7 +80,7 @@ export function Coach() {
     if (!words) return;
     haptic('selection');
     setDraft('');
-    add({ mine: true, answer: { text: words } }, { answer: answer(words, { profile, plan: today, active, hurt }) });
+    add({ mine: true, answer: { text: words } }, { answer: answer(words, { profile, plan: today, active, hurt, grave }) });
   };
   const settleOffer = (id: number, words: string, reply: Answer) => {
     haptic('success');
@@ -175,7 +177,7 @@ export function Coach() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.page}>
       <Head title="Coach" back={active || topic !== 'open' ? go.back : undefined} backLabel={active ? 'Close Coach' : 'Back'}>
-        {lines.length > 0 && topic === 'open' && <Button kind="plain" label="Start over" text={large ? 'Clear' : undefined} onPress={() => setLines(active && hurt ? [{ id: count.current++, answer: leaveIt }] : [])} style={s.edge} />}
+        {lines.length > 0 && topic === 'open' && <Button kind="plain" label="Start over" text={large ? 'Clear' : undefined} onPress={() => setLines(active && hurt ? [{ id: count.current++, answer: leave(grave) }] : [])} style={s.edge} />}
       </Head>
       <ScrollView ref={scroll} style={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.thread, { paddingHorizontal: gutter }]} onContentSizeChange={showLatest}>
