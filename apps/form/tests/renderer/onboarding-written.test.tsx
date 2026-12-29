@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { ASK, reasons, RED_FLAGS, rulesFor, sentence, STOPS } from '../../src/features/onboarding-written/copy';
 import { hasFigure, movement } from '../../src/features/onboarding-written/figure/movements';
 import {
-  choicesFor, doseText, EMPTY, firstWorkout, MOVES, needsClinician, nextScreen, pickArea, pickGoal, previousScreen, QUESTIONS, SAMPLE, upcoming, warmUp, warmUpMinutes, weightUsed, type Answers,
+  choicesFor, doseText, EMPTY, firstWorkout, gentler, heldCount, movedText, MOVES, needsClinician, nextScreen, pickArea, pickGoal, previousScreen, QUESTIONS, SAMPLE, sessionMinutes, upcoming, warmUp, warmUpMinutes, weightUsed, type Answers,
 } from '../../src/features/onboarding-written/model';
 import { SOURCES } from '../../src/features/onboarding-written/sources';
 import { WrittenOnboarding } from '../../src/features/onboarding-written/WrittenOnboarding';
@@ -89,6 +89,47 @@ describe('written onboarding rules', () => {
     for (const move of MOVES) if (move.figure && hasFigure(move.figure)) expect(move.figure).toBe(move.id);
   });
 
+  test('a newly named area opens the question about change again, and removing one keeps the answer', () => {
+    const known = answers({ areas: ['knees'], change: 'no' });
+    expect(pickArea(known, 'hips')).toMatchObject({ areas: ['knees', 'hips'], change: null });
+    expect(pickArea({ ...known, areas: ['knees', 'hips'] }, 'hips')).toMatchObject({ areas: ['knees'], change: 'no' });
+  });
+
+  test('only an area that was checked comes off hold', () => {
+    const a = answers({ areas: ['knees', 'hips'], change: 'yes' }), held = (x: Answers) => firstWorkout(x).filter((row) => row.held).map((row) => row.slot);
+    expect(held(a)).toEqual(['squat', 'hinge']);
+    expect(held({ ...a, cleared: ['hips'] })).toEqual(['squat']);
+    expect(needsClinician({ ...a, cleared: ['hips'] })).toBe(true);
+    expect(needsClinician({ ...a, cleared: ['hips', 'knees'] })).toBe(false);
+    expect(needsClinician(answers({ health: 'symptoms', cleared: ['knees'] }))).toBe(true);
+  });
+
+  test('when a movement hurts, only easier ones that respect the sore areas are offered', () => {
+    const all: Answers['kit'] = ['dumbbells', 'bands', 'chair', 'machines', 'barbell'], sore = answers({ kit: all, areas: ['knees'] });
+    const [squat] = firstWorkout(sore).filter((row) => row.slot === 'squat');
+    expect(gentler(sore, 'squat', squat.move)).toEqual([]);
+    const push = MOVES.find((x) => x.id === 'floor-press')!;
+    expect(gentler(sore, 'push', push).map((x) => x.id)).toEqual(['counter-push-up']);
+    expect(choicesFor(answers({ kit: all, areas: ['back'] }), 'hinge').map((x) => x.id)).not.toContain('dumbbell-rdl');
+  });
+
+  test('no combination of answers leaves a hole or a wrong count in a sentence', () => {
+    const wrong: string[] = [];
+    for (const start of ['new', 'returning', 'regular'] as Answers['start'][]) for (const minutes of [20, 30, 45, 60] as Answers['minutes'][]) for (const kit of [['none'], ['dumbbells', 'chair'], ['machines'], ['bands'], ['dumbbells', 'machines', 'barbell']] as Answers['kit'][])
+      for (const areas of [[], ['knees'], ['back', 'neck'], ['knees', 'back', 'hips', 'shoulders', 'neck', 'wrists', 'ankles', 'balance']] as Answers['areas'][]) for (const change of ['yes', 'no', 'unsure'] as Answers['change'][]) for (const age of ['35', '65', 'private'] as Answers['age'][]) {
+        const a = answers({ start, minutes, kit, areas, change: areas.length ? change : null, age });
+        const text = QUESTIONS.flatMap((q) => [...sentence(q, a).map((x) => x.t), ...reasons(q, a).map((x) => x.text)]).join(' | ');
+        if (/undefined|null|NaN| {2}|now \.|\b0 minutes|\b1 minutes|, and \./.test(text)) wrong.push(text.slice(0, 200));
+        if (heldCount(firstWorkout(a)) === firstWorkout(a).length && sessionMinutes(a) !== 0) wrong.push('time for nothing');
+      }
+    expect(wrong).toEqual([]);
+  });
+
+  test('a change on the plan says which movements it moved', () => {
+    expect(movedText(answers({ areas: [] }), answers({ areas: ['knees'] }))).toBe('Dumbbell squat becomes squat to a chair.');
+    expect(movedText(SAMPLE, SAMPLE)).toBeNull();
+  });
+
   test('a bodyweight movement is never shown with weights in its hands', () => {
     for (const move of MOVES.filter((x) => x.load === 'body' && x.figure)) {
       const { load } = movement(move.figure!)!.exercise as { load?: { kind: string } };
@@ -134,5 +175,33 @@ describe('written onboarding page', () => {
     await fireEvent.press(screen.getByTestId('written-felt-fine'));
     await fireEvent.press(screen.getByTestId('written-finish'));
     expect(screen.getByTestId('written-done').props.accessibilityLabel).toMatch(/1 set\. It felt fine\./);
+  });
+  test('leaving the workout keeps the logged sets, and a movement that hurt is marked in the plan', async () => {
+    await render(<WrittenOnboarding initialScreen="first" />);
+    await fireEvent.press(screen.getByTestId('written-warm-done'));
+    await fireEvent.press(screen.getByTestId('written-log'));
+    await fireEvent.press(screen.getByTestId('written-back'));
+    await fireEvent.press(screen.getByTestId('written-go-on'));
+    expect(screen.getByText(/1 of 10 sets/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('written-end'));
+    await fireEvent.press(screen.getByTestId('written-felt-hurt'));
+    await fireEvent.press(screen.getByTestId('written-hurt-was-squat'));
+    await fireEvent.press(screen.getByTestId('written-finish'));
+    expect(screen.getByLabelText(/Squat to a chair\. .*This one hurt/)).toBeTruthy();
+  });
+
+  test('a sore area added on the plan leads to the question about change', async () => {
+    await render(<WrittenOnboarding initialScreen="plan" />);
+    await fireEvent.press(screen.getByTestId('written-line-careful'));
+    await fireEvent.press(screen.getByTestId('written-area-hips'));
+    await fireEvent.press(screen.getByTestId('written-edit-done'));
+    await fireEvent.press(screen.getByTestId('written-change-yes'));
+    await fireEvent.press(screen.getByTestId('written-edit-done'));
+    expect(screen.getByTestId('written-care')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('written-checked'));
+    await fireEvent.press(screen.getByTestId('written-cleared-hips'));
+    await fireEvent.press(screen.getByTestId('written-cleared-knees'));
+    await fireEvent.press(screen.getByTestId('written-checked-done'));
+    expect(screen.queryByTestId('written-care')).toBeNull();
   });
 });

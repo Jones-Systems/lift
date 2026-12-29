@@ -5,12 +5,12 @@
   "state": "draft",
   "summary": "The plan is a well-set document that is written while the person answers, with the reason and the source for each part.",
   "changes": [
-    "Each answer becomes a sentence, and the words you tap travel into it.",
-    "Under each sentence stands what it changes in the plan and why, with the study one tap away.",
+    "Each answer becomes a sentence in the plan, and the words you tap travel into it.",
+    "Under each sentence stands what it changes and why, with the study one tap away.",
     "Two reading pages show what to expect over the first year and how a study becomes a line in the plan.",
-    "Any green words can be tapped to change them, with Undo beside the line.",
-    "The finished plan opens each movement to a figure you can turn, its points and every set, with reps and weight set by set and a swap.",
-    "The first workout only starts after you have looked it over and confirmed."
+    "Any green words can be changed later, with Undo and a line that says which movements moved.",
+    "The finished plan opens each movement to a lifelike figure you can turn, its points, every set, a swap and a way to leave it out.",
+    "The first workout starts only after you confirm it, begins with a warm-up, and offers easier movements when something hurts."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web (output: apps/form/dist)",
   "screens": [

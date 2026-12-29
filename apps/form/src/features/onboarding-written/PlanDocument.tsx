@@ -23,7 +23,7 @@ type Props = { a: Answers; setAnswers: (next: Answers) => void; undo: Undo; onUn
 export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onSource, onUrgent, onStart, going = 0, onFigure, onSave, onBack, done }: Props) {
   const { c, face, large } = useReading(), insets = useSafeAreaInsets(), scroll = useRef<ScrollView | null>(null), spots = useRef<Partial<Record<Question, View | null>>>({});
   const rows = useMemo(() => firstWorkout(a), [a]), next = useMemo(() => upcoming(a, new Date()), [a]), [confirm, setConfirm] = useState(false), [open, setOpen] = useState<string | null>(null), [naming, setNaming] = useState(false), [rowUndo, setRowUndo] = useState<RowUndo | null>(null), [stop, setStop] = useState(0), [allSources, setAllSources] = useState(false);
-  const minutes = sessionMinutes(a), held = heldCount(rows), left = rows.filter((r) => !r.held && !r.out), allHeld = held > 0 && !left.length, wait = needsClinician(a), first = healthWaits(a), warm = warmUp(a), [checking, setChecking] = useState(false);
+  const minutes = sessionMinutes(a), held = heldCount(rows), left = rows.filter((r) => !r.held && !r.out), allHeld = !left.length, wait = needsClinician(a), first = healthWaits(a), warm = warmUp(a), [checking, setChecking] = useState(false);
   const goal = left.length === rows.length ? 'Start the first workout' : left.length === 1 ? 'Start with the one that isn’t on hold' : 'Start with the ones not on hold';
   /** The first of several small changes to a movement is the one Undo goes back to. */
   const adjust = (slot: string, patch: Partial<Answers>) => { setRowUndo((u) => (u?.slot === slot && u.kind === 'sets' ? u : { slot, kind: 'sets', was: a })); setAnswers({ ...a, ...patch }); };
@@ -80,8 +80,8 @@ export function PlanDocument({ a, setAnswers, undo, onUndo, editing, onEdit, onS
           <View>
             <Words as="heading" header>Your first workout</Words>
             {done ? <Sentence id="done" as="body" segs={[{ t: 'You did it on' }, { t: `${dateText(done.date)}, ${done.sets} ${done.sets === 1 ? 'set' : 'sets'}.`, kind: 'answer' }, { t: FELT[done.felt ?? 'none'] }]} testID="written-done" /> : null}
-            {done?.felt === 'hurt' ? <><Words as="note" color={c.soft}>{`${done.hurt ? `The ${lower(done.hurt.name)} hurt.` : 'Something hurt.'} Open it below to swap it or leave it out. If`}{' '} it is new, severe or getting worse, have it checked before you train it again.</Words><Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} style={s.inlineAction} /></> : null}
-            {done ? null : <Words as="note" color={c.soft}>{allHeld ? 'It waits until you’ve been checked.' : `About ${minutes} minutes${next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}.`}</Words>}
+            {done?.felt === 'hurt' ? <><Words as="note" color={c.soft}>{`${done.hurt ? `The ${lower(done.hurt.name)} hurt.` : 'Something hurt.'} Open it below to swap it or leave it out. If`} it is new, severe or getting worse, have it checked before you train it again.</Words><Quiet label="When to get urgent care" icon="octagon-alert" onPress={onUrgent} style={s.inlineAction} /></> : null}
+            {done ? null : <Words as="note" color={c.soft}>{allHeld ? (held ? 'It waits until you’ve been checked.' : 'Every movement is left out. Put one back to begin.') : `About ${minutes} minutes${next[0] ? `. ${DAY_NAME[next[0].day]}, ${dateText(next[0].date)}` : ''}.`}</Words>}
           </View>
           <View>
             {warm.length ? (

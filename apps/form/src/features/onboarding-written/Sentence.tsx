@@ -89,12 +89,14 @@ export function Sentence({ id, segs, as: role = 'display', color, answerColor, s
     const pairs = match(old, now), same = lines && Object.keys(pairs).length < now.length * 0.6 ? {} as Record<number, number> : pairs, kept = new Set(Object.values(same)), spot = tapped && performance.now() - tapped.at < 500 ? tapped : null; let n = 0; tapped = null;
     old.forEach((o, i) => { if (!kept.has(i)) leave(root, o, flight.current); });
     const group = spot ? words.filter((w, i) => same[i] === undefined && w.dataset.w === 'answer').map((w) => w.getBoundingClientRect()) : [], left = Math.min(...group.map((r) => r.left)), top = Math.min(...group.map((r) => r.top));
+    // Where most of a line goes, the new words wait until the old ones have left.
+    const clear = kept.size < old.length * 0.6 ? time.ghost * 0.8 : 0;
     words.forEach((w, i) => {
       if (same[i] !== undefined) {
         const dx = old[same[i]].left - now[i].left, dy = old[same[i]].top - now[i].top;
         if (dx || dy) w.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: time.settle, easing: ease.settle });
       } else if (spot && w.dataset.w === 'answer') travel(w, spot, left, group.length > 3 ? top : null, n++, flight.current);
-      else settle(w, lines ? time.line * lines[i] : n++ * time.gap);
+      else settle(w, clear + (lines ? time.line * lines[i] : n++ * time.gap), clear > 0);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text, calm, id]);
@@ -158,8 +160,8 @@ function match(old: readonly Box[], now: readonly Box[]): Record<number, number>
   for (let i = 0, j = 0; i < L && j < M;) { if (bare(old[i].word) === bare(now[j].word)) { out[j] = i; i += 1; j += 1; } else if (t[i + 1][j] >= t[i][j + 1]) i += 1; else j += 1; }
   return out;
 }
-function settle(w: HTMLElement, delay: number): void {
-  w.animate([{ opacity: dim.faint, transform: `translateY(${size.rise}px)`, filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: time.settle, delay: Math.min(delay, time.latest), easing: ease.out, fill: 'backwards' });
+function settle(w: HTMLElement, delay: number, unseen = false): void {
+  w.animate([{ opacity: unseen ? 0 : dim.faint, transform: `translateY(${size.rise}px)`, filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'none' }], { duration: time.settle, delay: Math.min(delay, time.latest), easing: ease.out, fill: 'backwards' });
 }
 function leave(root: HTMLElement, o: Box, flying: Flight): void {
   const ghost = document.createElement('span'); ghost.textContent = o.word; ghost.setAttribute('aria-hidden', 'true');

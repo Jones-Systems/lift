@@ -30,7 +30,7 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
   useEffect(() => { if (rest === null) return undefined; const t = setInterval(() => setRest((x) => (x === null ? null : x + 1)), 1000); return () => clearInterval(t); }, [rest === null]);
   const row = rows[Math.min(at, rows.length - 1)], total = rows.reduce((n, r) => n + r.sets.length, 0), logged = rows.reduce((n, r) => n + (done[r.slot] ?? 0), 0);
 
-  if (!row && !skipped.length) return <View style={s.empty}><Words as="display" color={c.deepInk}>Every movement is on hold until you’ve been checked.</Words><Forward label="Back to the plan" icon={null} onPress={onLeave} /></View>;
+  if (!row && !skipped.length) return <View style={s.empty}><Words as="display" color={c.deepInk}>No movement is ready yet. Your plan shows why.</Words><Forward label="Back to the plan" icon={null} onPress={onLeave} /></View>;
   const next1 = upcoming(a, new Date(), 1)[0], tried = firstWorkout(a).filter((r) => done[r.slot] || skipped.includes(r.slot));
   if (!row || ended || (total > 0 && logged >= total)) {
     return (
@@ -100,7 +100,7 @@ export function FirstWorkout({ progress, setProgress, onFigure, a, setAnswers, o
       {top(`Movement ${here + 1} of ${rows.length}  ·  ${logged} of ${total} sets`)}
       <ScrollView style={s.root} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
         <View><Sentence id="first" as="title" color={c.deepInk} header segs={[{ t: row.move.name }]} style={large ? undefined : s.name} />{back}</View>
-        {shown ? <View style={[s.plate, compact && s.plateCompact]}><MovementPlate onUnavailable={() => setNoFigure(true)} move={row.move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.deep} label={`A person doing a ${row.move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
+        {shown ? <View style={[s.plate, (compact || large) && s.plateCompact]}><MovementPlate onUnavailable={() => setNoFigure(true)} move={row.move.figure!} mode={calm ? 'still' : 'play'} reduceMotion={calm} background={c.deep} label={`A person doing a ${row.move.name.toLowerCase()}. Drag to turn.`} /></View> : null}
         {large ? restLine : null}
         <View style={s.cues}>{row.move.cues.map((x) => <Words key={x} as="body" color={c.deepInk}>{x}</Words>)}</View>
         <View style={s.sets}>
