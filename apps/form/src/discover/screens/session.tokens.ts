@@ -12,6 +12,7 @@ export const n = StyleSheet.create({
   foot: { gap: 8 }, pair: { flexDirection: 'row', gap: 10 }, half: { flex: 1 },
   /* rest */
   middle: { flexGrow: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center' },
+  middleShort: { minHeight: 180 },
   breath: { position: 'absolute', width: 380, height: 380 },
   count: { fontSize: 76, lineHeight: 88, fontVariant: ['tabular-nums'] },
   big: { fontSize: 46, lineHeight: 54, fontVariant: ['tabular-nums'] },

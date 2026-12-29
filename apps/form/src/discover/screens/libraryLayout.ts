@@ -104,7 +104,9 @@ export const noFilters: Filters = { gear: [], level: null, muscles: [], saved: f
 export const gearName: Record<Have, string> = { none: 'Bodyweight', dumbbells: 'Dumbbells', bench: 'Bench', chair: 'Chair', wall: 'Wall', step: 'Step' };
 export const gearIcon = { dumbbells: 'workout', bench: 'bench', chair: 'chair', wall: 'wall', step: 'step' } as const;
 /** Everything it needs is among what someone picked, and it uses at least one of them. Bodyweight is a choice of its own. */
-export const usesOnly = (item: MovementItem, picked: Have[]) => !picked.length || (item.gear.length ? item.gear.every(g => picked.includes(g)) : picked.includes('none'));
+/** Done standing, with a chair or counter to hold. Someone who picks Chair can do these too. */
+const steadied = new Set(['calf-raise', 'side-leg-lift', 'standing-march', 'single-leg-calf-raise']);
+export const usesOnly = (item: MovementItem, picked: Have[]) => !picked.length || (picked.includes('chair') && steadied.has(item.id)) || (item.gear.length ? item.gear.every(g => picked.includes(g)) : picked.includes('none'));
 export const levelName = { 1: 'Gentle', 2: 'Steady', 3: 'Challenging' } as const;
 /** "Bodyweight", "Dumbbells" or "Dumbbells and bench". */
 export const needs = (item: MovementItem) => item.gear.length

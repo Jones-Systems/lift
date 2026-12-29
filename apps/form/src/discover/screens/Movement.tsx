@@ -6,7 +6,7 @@ import { Ask } from '../ask/Ask';
 import type { MovementItem, Route } from '../contract';
 import { articles } from '../data/articles.generated';
 import { movementById } from '../data/movements';
-import { swapMove } from '../data/swap';
+import { swapMove, swapped } from '../data/swap';
 import { stillPhase } from '../figure/clips';
 import { makeTurn } from '../figure/figure';
 import { Mover } from '../figure/Mover';
@@ -124,7 +124,7 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
     if (!swap || !old) return;
     if (old.id !== item.id) {
       const undo = swapMove(host, swap.workoutId, swap.key, item.id);
-      nav.say(`Swapped in ${item.name.toLowerCase()}`, undo);
+      nav.say(swapped(item.id, host.prefs.unit), undo);
     }
     // In the middle of that workout, go straight back to it.
     nav.go(host.live?.workoutId === swap.workoutId ? { screen: 'session', id: swap.workoutId } : { screen: 'workout' });

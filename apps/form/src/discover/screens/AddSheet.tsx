@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ask } from '../ask/Ask';
 import type { MovementItem, PlannedMove, PlannedSet } from '../contract';
 import { movementById } from '../data/movements';
+import { startLoad } from '../data/swap';
 import { setsLine } from '../data/sample';
 import { useHost, useNav } from '../nav';
 import { Changed, useChange } from '../paper/Changed';
@@ -43,7 +44,7 @@ function Sheet({ item }: { item: MovementItem }) {
   const [sets, setSets] = useState<PlannedSet[]>(() => {
     // Start from the last weight planned for this movement, if there is one.
     const known = host.workouts.flatMap(w => w.moves).find(m => m.id === item.id)?.sets[0]?.load;
-    const start = item.gear.includes('dumbbells') ? known ?? 10 : null;
+    const start = item.gear.includes('dumbbells') ? known ?? startLoad(item.id) : null;
     return Array.from({ length: item.start.sets }, () => ({ reps: item.start.reps ?? null, seconds: item.start.seconds ?? null, load: start }));
   });
   const [different, setDifferent] = useState(false);

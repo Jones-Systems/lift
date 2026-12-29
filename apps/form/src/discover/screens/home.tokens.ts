@@ -33,7 +33,7 @@ export const h = StyleSheet.create({
   cueUnder: { marginTop: -4 },
   stageWords: { position: 'absolute', left: 18, right: 18, bottom: 14 }, stagePerson: { height: 190 },
   sets: { gap: 8, paddingHorizontal: space.edge }, set: { minWidth: 88, minHeight: 64, borderRadius: round.control, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 8 },
-  tune: { flexDirection: 'row', gap: 10 }, tuneOne: { flex: 1, borderRadius: round.control, padding: 12, alignItems: 'center', gap: 6 }, tuneAsk: { position: 'absolute', right: 6, top: 22 }, tuneRow: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch' },
+  tune: { flexDirection: 'row', gap: 10 }, tuneOne: { flex: 1, borderRadius: round.control, padding: 12, alignItems: 'center', gap: 6 }, tuneAsk: { position: 'absolute', right: 6, top: 25 }, tuneRow: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch' },
   choice: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
   editRow: { flexDirection: 'row', gap: 4 }, upNext: { marginTop: 4, marginBottom: 6 },
   /* sheets */

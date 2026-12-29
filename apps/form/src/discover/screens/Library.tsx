@@ -24,6 +24,8 @@ import { leaveFrom, page } from './movementArrive';
 const nobody: Record<string, number> = {};
 /** What someone hears about an ordinary ache. Anything else from the same place is about stopping now. */
 const ache = care('sore');
+/** Words about how a place feels, not about which movement. */
+const easing = /\b(stiff\w*|tight\w*|stretch\w*|loosen\w*)\b/gi;
 type Asked = { area: Area; query: string; filters: Filters };
 
 /** Look through people moving. Everything that narrows the list stays where it was while a movement is open on top. */
@@ -66,8 +68,11 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
     // Someone in pain is never answered with an exercise.
     if (mentionsPain(text)) return [];
     const pool = (f.saved ? saved : movements).filter(item => item !== old && usesOnly(item, f.gear) && (!f.muscles.length || f.muscles.some(group => worksGroup(item, group))));
+    // "Stiff hips" is about the hips, gentlest first. "Stretch" on its own shows what is gentle.
+    const rest = text.replace(easing, ' ').trim(), eased = rest !== text.trim();
+    const hits = searchMovements(pool, { query: rest, level: f.level ?? (eased && !rest ? 1 : null) ?? undefined });
     // Search the whole body, then keep one area, so the areas always add up to All.
-    return searchMovements(pool, { query: text, level: f.level }).filter(item => within === 'all' || item.family === within);
+    return (eased ? [...hits].sort((a, b) => a.level - b.level) : hits).filter(item => within === 'all' || item.family === within);
   }, [saved, old]);
   const words = query.trim();
   const hurts = mentionsPain(words), urgent = hurts && care(words) !== ache;
@@ -142,7 +147,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   }, [active, panel]);
   const playing = active && !calm && !still && panel !== 'muscles' && nav.overlay === null;
   const none = filters.saved && !saved.length;
-  const title = urgent ? 'If you feel unwell' : hurts ? 'If something hurts' : none ? 'No favourites yet' : words ? n ? `${n} for “${words}”` : `Nothing for “${words}”`
+  const title = urgent ? 'If you feel unwell' : hurts ? 'If something hurts' : none ? 'No favourites yet' : words && n && !words.replace(easing, ' ').trim() ? `${n} gentle movements` : words ? n ? `${n} for “${words}”` : `Nothing for “${words}”`
     : !n ? 'Nothing matches' : filters.saved && extras.length === 1 && area === 'all' ? n === 1 ? '1 favourite' : `${n} favourites` : n === 1 ? '1 movement' : `${n} movements`;
   // Larger letters on a narrow phone: the title needs the whole line.
   const crowded = box.w / scale < size.crowded;

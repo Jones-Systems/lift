@@ -75,7 +75,7 @@ export function Hero({ item, w: wide, h, down, rail, crowded, turning, arrive, g
     </Animated.View>
     <View style={[m.tools, rail && [m.toolsRail, { bottom: 0 }]]}>
       {!calm ? <Tool label={playing ? 'Pause' : 'Play'} icon={playing ? 'pause' : 'play'} bare={rail} onPress={() => setPlaying(!playing)} testID="play" />
-        : rail ? <Tool label={phase === 0 ? 'Show halfway' : 'Show the start'} icon="next" bare onPress={() => setPhase(phase === 0 ? 0.5 : 0)} testID="phase" />
+        : rail ? <Tool label={phase === 0 ? 'Show halfway' : 'Show the start'} icon={phase === 0 ? 'down' : 'up'} bare onPress={() => setPhase(phase === 0 ? 0.5 : 0)} testID="phase" />
           : <Choice label="Which moment" value={phase === 0 ? 'start' : 'half'} onChange={next => setPhase(next === 'start' ? 0 : 0.5)} options={[{ id: 'start', label: 'Start' }, { id: 'half', label: 'Halfway' }]} />}
       <Tool label="Muscles" icon="body" bare={rail || calm} on={warm} onPress={() => setWarm(!warm)} hint="Shows what is working" testID="muscles" />
       <Tool label="Turn" icon="turn" bare={rail || calm || crowded} onPress={() => nudge()} hint="Shows the movement from another side" testID="turn" />

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { answer, openers, type Reply } from '../data/coach';
 import { movementById } from '../data/movements';
-import { swapMove } from '../data/swap';
+import { swapMove, swapped } from '../data/swap';
 import { useHost, useNav } from '../nav';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Icon } from '../paper/Icon';
@@ -29,7 +29,7 @@ export function CoachSheet({ about }: { about?: string }) {
   // Asked in the middle of a workout, the answer acts on that workout.
   const plan = nav.route.screen === 'session' ? host.workouts.find(w => w.id === (nav.route.id ?? 'w1')) : undefined;
   const move = plan?.moves[Math.min(host.live?.workoutId === plan.id ? host.live.at : 0, plan.moves.length - 1)];
-  const trade = (id: string) => { if (plan && move) { const undo = swapMove(host, plan.id, move.key, id); nav.close(); nav.say(`${movementById[id].name} is in instead`, undo); } };
+  const trade = (id: string) => { if (plan && move) { const undo = swapMove(host, plan.id, move.key, id); nav.close(); nav.say(swapped(id, host.prefs.unit), undo); } };
   const easier = move && movementById[move.id].easier;
   const act = plan && move ? asked?.reply.act : undefined;
   const ending = act === 'stop' || act === 'urgent';
@@ -43,7 +43,7 @@ export function CoachSheet({ about }: { about?: string }) {
       <TextLink label="Change the weight or the reps" icon="workout" onPress={nav.close} />
       <TextLink label="Choose something else" icon="search" onPress={() => nav.go({ screen: 'library', swap: { workoutId: plan!.id, key: move!.key } })} />
       {skip && <TextLink label="Go to the next movement" icon="next" onPress={skip} />}
-    </> : null;
+    </> : act === 'show' ? <TextLink label={`See ${movementById[move!.id].name.toLowerCase()} step by step`} icon="library" onPress={() => nav.go({ screen: 'movement', id: move!.id })} /> : null;
   const said = !asked ? '' : act === 'change' ? `We can change ${movementById[move!.id].name.toLowerCase()} right now.`
     : act === 'stop' ? `${asked.reply.during ?? asked.reply.text}${sets ? ' Your sets are kept.' : ''}` : asked.reply.text;
   const send = (words: string, reply = answer(words)) => { if (words.trim()) { ask({ words, reply }); setText(''); } };

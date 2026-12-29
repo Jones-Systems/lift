@@ -96,7 +96,8 @@ describe('the rest of the app', () => {
     expect(screen.queryByText(/\blb\b/)).toBeNull();
   });
   it.each([['my back hurts', false], ['My knees hurt on the stairs', false], ['sore shoulder', false], ['I have chest pain', true], ['my chest feels tight', true],
-    ['I can’t catch my breath', true], ['my heart is racing', true], ['I nearly passed out', true], ['my left arm went numb', true], ['I think I am having a heart attack', true], ['is this a stroke', true], ['pressure in my chest', true], ['I want to die', true]])('never answers pain with an exercise: %s', async (words, emergency) => {
+    ['I can’t catch my breath', true], ['my heart is racing', true], ['I nearly passed out', true], ['my left arm went numb', true], ['I think I am having a heart attack', true], ['is this a stroke', true], ['pressure in my chest', true], ['im having chest pains', true], ['my heart is beating really fast', true], ['i have a tight chest', true], ['call an ambulance', true],
+    ['I dont want to live anymore', true], ['no point in living', true], ['my left arm hurts and i feel sweaty', true], ['bad knees', false], ['my knees are bad', false], ['I keep falling', false], ['I want to die', true]])('never answers pain with an exercise: %s', async (words, emergency) => {
     expect(lookup(words).some(hit => hit.item)).toBe(false);
     await open('screen=coach');
     await fireEvent.changeText(screen.getByLabelText('Your message'), words);
@@ -114,7 +115,7 @@ describe('the rest of the app', () => {
     expect(screen.getByText(/doctor or care team/)).toBeTruthy();
     for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
-  it.each([['what is a set', /A set is a group/], ['I have no dumbbells', /don’t need any/], ['i want to talk to a person', /can’t put you through/], ['how do I change the text size', /in Settings/], ['purple monkey dishwasher', /don’t have a good answer/]])('answers in plain words: %s', async (words, reply) => {
+  it.each([['what is a set', /A set is a group/], ['I have no dumbbells', /don’t need any/], ['i want to talk to a person', /can’t put you through/], ['how do I change the text size', /in Settings/], ['where do I start', /today’s plan/], ['hello', /You can ask/], ['my hip is stiff', /gently/], ['purple monkey dishwasher', /don’t have a good answer/]])('answers in plain words: %s', async (words, reply) => {
     await open('screen=coach');
     await fireEvent.changeText(screen.getByLabelText('Your message'), words);
     await fireEvent.press(screen.getByLabelText('Send'));
@@ -204,7 +205,7 @@ describe('a workout under way', () => {
     expect(screen.getByLabelText('Leave it for today')).toBeTruthy();
     for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
-  it.each([['I’m not feeling well', 'Rest for 5 minutes'], ['i want to stop', 'Rest for 5 minutes'], ['too heavy', 'Easier: Bodyweight squat'], ['skip this', 'Go to the next movement']])('acts on the workout when someone types: %s', async (words, way) => {
+  it.each([['I’m not feeling well', 'Rest for 5 minutes'], ['i want to stop', 'Rest for 5 minutes'], ['I need a rest', 'Rest for 5 minutes'], ['something feels off in my head, help', 'Rest for 5 minutes'], ['too heavy', 'Easier: Bodyweight squat'], ['next exercise', 'Go to the next movement'], ['how do i do this', 'See goblet squat step by step'], ['skip this', 'Go to the next movement']])('acts on the workout when someone types: %s', async (words, way) => {
     await open('screen=pause');
     await fireEvent.press(screen.getByLabelText('Ask the coach'));
     await fireEvent.changeText(screen.getByLabelText('Your message'), words);
@@ -230,6 +231,43 @@ describe('a workout under way', () => {
     await fireEvent.press(screen.getByLabelText('Do the rest'));
     expect(screen.getByLabelText('I’ve done set 2 of 3')).toBeTruthy();
   });
+  it('never writes over a workout that is open when another is carried on', async () => {
+    await open('screen=session&id=w1');
+    const stop = async () => { await fireEvent.press(screen.getByLabelText('Pause or get help')); await fireEvent.press(screen.getByLabelText('Finish here')); };
+    await fireEvent.press(screen.getByLabelText('I’ve done set 1 of 3'));
+    await stop();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Workout' }));
+    await fireEvent.press(screen.getByLabelText(/^Thursday, Legs and balance|, Legs and balance,/));
+    await fireEvent.press(screen.getByLabelText('See it and start'));
+    await fireEvent.press(screen.getByLabelText('Yes, start'));
+    await fireEvent.press(screen.getByLabelText('I’ve done set 1 of 2'));
+    await fireEvent.press(screen.getByLabelText('Leave, and carry on later'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Today' }));
+    await fireEvent.press(screen.getByLabelText('Do the rest'));
+    expect(screen.getByText('What you did of Legs and balance is saved')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Leave, and carry on later'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Today' }));
+    expect(screen.getByLabelText('Legs and balance, 1 of 6 sets')).toBeTruthy();
+  });
+  it('keeps what was done when a stopped workout is changed and then carried on', async () => {
+    await open('screen=session&id=w1');
+    await fireEvent.press(screen.getByLabelText('I’ve done set 1 of 3'));
+    await fireEvent.press(screen.getByLabelText('Pause or get help'));
+    await fireEvent.press(screen.getByLabelText('Finish here'));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Workout' }));
+    await fireEvent.press(screen.getByLabelText(/^Goblet squat\./));
+    await fireEvent.press(screen.getByLabelText('Swap for easier: Bodyweight squat'));
+    await fireEvent.press(screen.getByLabelText('Do the rest'));
+    expect(screen.getByLabelText('Go to Goblet squat, 1 of 1 sets done')).toBeTruthy();
+    expect(screen.getByLabelText('Go to Bodyweight squat, 0 of 2 sets done').props.accessibilityState.selected).toBe(true);
+  });
+  it('never carries a heavy weight over to another movement', async () => {
+    await open('screen=workout');
+    await fireEvent.press(screen.getByLabelText(/^One-arm row/));
+    await fireEvent.press(screen.getByLabelText('Swap for harder: Bent-over row'));
+    expect(screen.getByText('Bent-over row is in instead, starting at 8\u00a0lb\u00a0each')).toBeTruthy();
+    expect(screen.getByLabelText(/^Bent-over row\. .*8\slb\seach$/)).toBeTruthy();
+  });
   it('keeps today’s plan when another workout is done today', async () => {
     await open('screen=session&id=w2');
     await fireEvent.press(screen.getByLabelText('I’ve done set 1 of 2'));
@@ -238,7 +276,7 @@ describe('a workout under way', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Today' }));
     expect(screen.getByText('Full body')).toBeTruthy();
     expect(screen.getByLabelText('See it and start')).toBeTruthy();
-    expect(screen.getByLabelText(/^Legs and balance, 1 min/)).toBeTruthy();
+    expect(screen.getByLabelText('Legs and balance, 1 of 6 sets')).toBeTruthy();
   });
   it('changes one set of the plan and puts it back', async () => {
     await open('screen=workout');

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import type { Finished, Host, Live, PlannedSet, PlannedWorkout, Prefs, Reading } from './contract';
 import { sampleFavourites, samplePrefs, sampleWorkouts } from './data/sample';
-import { minutesFor } from './data/record';
+import { doneIn, minutesFor, setsDone, sumUp } from './data/record';
 import { useLatest } from './nav';
 
 const place = 'form.discover.sample.v1';
@@ -41,8 +41,12 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
       const at = after.findIndex(m => m.key === key);
       return { ...s, workouts, live: { ...s.live, at: at >= 0 ? at : Math.max(0, Math.min(s.live.at, after.length - 1)) } };
     });
-    /** Sets already done of a movement in the workout under way. */
-    const doneOf = (id: string, key: string) => latest.current.live?.workoutId === id ? latest.current.live.done[key] ?? [] : [];
+    const doneOf = (id: string, key: string) => doneIn(latest.current, id, key);
+    /** Another workout still open is saved with what was done, never written over. */
+    const keepOpen = (s: Saved, next: string): Finished[] => {
+      const open = s.live && s.live.workoutId !== next && setsDone(s.live) ? s.workouts.find(w => w.id === s.live?.workoutId) : undefined;
+      return open && s.live ? [sumUp({ ...open, minutes: minutesFor(open.moves, s.prefs.rest) }, s.live), ...s.finished] : s.finished;
+    };
     const drop = (id: string, key: string) => plan(id, w => ({ ...w, moves: w.moves.filter(m => m.key !== key) }));
     return {
       add(id: string, move: PlannedWorkout['moves'][number]) {
@@ -84,11 +88,13 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
       finish(session: Finished) {
         const was = latest.current.live, live = was && { ...was, pausedAt: was.pausedAt ?? Date.now() };
         setState(s => ({ ...s, live: null, finished: [session, ...s.finished] }));
-        return () => setState(s => ({ ...s, live, finished: s.finished.filter(f => f.id !== session.id) }));
+        return () => setState(s => ({ ...s, live, finished: (live ? keepOpen(s, live.workoutId) : s.finished).filter(f => f.id !== session.id) }));
       },
       reopen: (id: string) => setState(s => {
         const left = s.finished.find(f => f.id === id)?.left;
-        return left ? { ...s, live: left, finished: s.finished.filter(f => f.id !== id) } : s;
+        if (!left) return s;
+        const at = (s.workouts.find(w => w.id === left.workoutId)?.moves ?? []).findIndex(m => (left.done[m.key]?.length ?? 0) < m.sets.length);
+        return { ...s, live: { ...left, at: Math.max(0, at) }, finished: keepOpen(s, left.workoutId).filter(f => f.id !== id) };
       }),
       favourite: (id: string) => setState(s => ({ ...s,
         favourites: s.favourites.includes(id) ? s.favourites.filter(x => x !== id) : [id, ...s.favourites] })),

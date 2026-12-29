@@ -22,6 +22,7 @@ import { Page } from './Page';
 import { g } from './page.tokens';
 import { h } from './home.tokens';
 import { Steps } from './sessionParts';
+import { useRest } from './sessionStop';
 
 const today = civil();
 const days = Array.from({ length: 7 }, (_, i) => shift(monday(today), i));
@@ -62,7 +63,8 @@ function WeekStrip({ day, onDay, past }: { day: string; onDay(day: string): void
 /** What the chosen day holds, with one clear thing to do. */
 function Day({ day, plan, done }: { day: string; plan?: PlannedWorkout; done?: Finished }) {
   const nav = useNav();
-  const { live, prefs, reopen } = useHost();
+  const { live, prefs } = useHost();
+  const carryOn = useRest();
   const skin = useSkin();
   const calm = useCalm();
   const big = useTextScale() > 1.2;
@@ -84,7 +86,7 @@ function Day({ day, plan, done }: { day: string; plan?: PlannedWorkout; done?: F
         <Words soft>{setsDone(going)} of {setsPlanned(plan)} sets done</Words>
         <View style={h.heroSteps}><Steps plan={plan} live={going} /></View>
       </> : early ? <><Words as="label">{early.sets} of {early.of} sets</Words><Words soft>{early.minutes} min so far</Words></>
-        : done ? <><Words as="label">{done.minutes} min</Words><Words soft>{done.weight ? `${weigh(done.weight, prefs.unit)} lifted` : 'Bodyweight'}</Words></>
+        : done ? <><Words as="label">{`${done.date === day ? 'Done' : 'Done on ' + dayText(done.date, { weekday: 'long' })}, ${done.minutes} min`}</Words><Words soft>{done.weight ? `${weigh(done.weight, prefs.unit)} lifted` : 'Bodyweight'}</Words></>
         : plan?.moves.length ? <>
           <View style={h.line}><Words as="label">{plan.minutes} min</Words><Ask topic="plan" /></View>
           <Words soft>{plan.moves.length} {plan.moves.length === 1 ? 'movement' : 'movements'}</Words></>
@@ -92,7 +94,7 @@ function Day({ day, plan, done }: { day: string; plan?: PlannedWorkout; done?: F
     </View>
     <View style={h.heroFoot}>
       {going && plan ? <Button label="Carry on" icon="play" onPress={() => nav.go({ screen: 'session', id: plan.id })} />
-        : early && plan ? <Button label="Do the rest" icon="play" onPress={() => { reopen(early.id); nav.go({ screen: 'session', id: plan.id }); }} />
+        : early && plan ? <Button label="Do the rest" icon="play" onPress={() => carryOn(early)} />
         : done ? <Button label="Open in History" icon="history" onPress={() => nav.go({ screen: 'history', day: done.date })} />
           : plan?.moves.length ? <Button label="See it and start" icon="play" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />
             : <Button label="Find a movement" icon="search" onPress={() => nav.go({ screen: 'library' })} />}
@@ -130,11 +132,11 @@ export function Today() {
   const done = mine ?? (plan?.moves.length ? undefined : rows[0]);
   const also = rows.filter(row => row !== done);
   const read = articles.find(a => a.slug === 'a-movement-week-that-fits') ?? articles[0];
-  const together = Math.min(12, sofar + (finished.length ? 1 : 0));
+  const together = Math.min(12, sofar + (finished.some(row => !row.left) ? 1 : 0));
   return <Page title="Today" right={<Words as="label" soft>{dayText(today, { month: 'long', day: 'numeric' })}</Words>}>
     <WeekStrip day={day} onDay={setDay} past={past} />
     <View style={h.hero}><Ground tone="deep"><Day key={day} day={day} plan={plan} done={done} /></Ground></View>
-    {also.map(row => <TextLink key={row.id} icon="check" label={`${row.name}, ${row.minutes} min, done`} onPress={() => nav.go({ screen: 'history', day: row.date })} />)}
+    {also.map(row => <TextLink key={row.id} icon="check" label={`${row.name}, ${row.left ? `${row.sets} of ${row.of} sets` : `${row.minutes} min, done`}`} onPress={() => nav.go({ screen: 'history', day: row.date })} />)}
     {!done && !!plan?.moves.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[g.bleed, h.piecesBox]} contentContainerStyle={h.pieces}>
       {plan.moves.map(move => {
         const item = movementById[move.id];

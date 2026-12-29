@@ -1,3 +1,4 @@
+import type { Finished } from '../contract';
 import { setsDone, sumUp } from '../data/record';
 import { useHost, useNav } from '../nav';
 
@@ -17,4 +18,15 @@ export function useStop() {
     nav.say(`Saved with ${sets} ${sets === 1 ? 'set' : 'sets'}`, () => { undo(); nav.go({ screen: 'session', id: plan.id }); });
   };
   return { stop, sets, saves: sets ? `Save the ${sets} ${sets === 1 ? 'set' : 'sets'} you did` : 'Nothing is logged yet' };
+}
+/** Carries on with a workout that stopped early. Another one still open is saved first, and that is said. */
+export function useRest() {
+  const nav = useNav();
+  const host = useHost();
+  return (session: Finished) => {
+    const { live } = host, other = live && live.workoutId !== session.workoutId && setsDone(live) ? host.workouts.find(w => w.id === live.workoutId) : undefined;
+    host.reopen(session.id);
+    nav.go({ screen: 'session', id: session.workoutId });
+    if (other) nav.say(`What you did of ${other.name} is saved`);
+  };
 }

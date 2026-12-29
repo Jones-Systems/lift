@@ -146,13 +146,13 @@ export function Session({ id }: { id: string }) {
   };
   const head = <><View style={n.head}>
     <Round label="Leave, and carry on later" icon="back" onPress={nav.back} />
-    <View style={n.fill}><Words as="label">{plan.name}</Words><Words as="small" soft style={n.clock}>{clockText(Math.floor(spent(live, now) / 1000))} so far</Words></View>
+    <View style={n.fill}><Words as="label">{plan.name}</Words><Words as="small" soft style={n.clock}>{clockText(Math.floor(spent(live, now) / 1000))} so far{big ? `, ${at + 1} of ${plan.moves.length}` : ''}</Words></View>
     <Round label="Pause or get help" icon="pause" size={20} onPress={() => nav.open({ kind: 'pause' })} />
   </View><Steps plan={plan} live={live} go={go} /></>;
 
   const news = nav.said ? <Changed change={nav.said} clear={nav.hush} /> : <Changed {...said} />;
   if (until !== null) return frame(<>{head}{news}
-    <View style={n.middle}><Breath onTurn={turn} />
+    <View style={[n.middle, passed > 0 && n.middleShort]}><Breath onTurn={turn} />
       <Words soft>{calm ? 'Rest' : inward ? 'Breathe in' : 'Breathe out'}</Words>
       <Words as="display" style={n.count}>{clockText(left)}</Words>
       <TextLink label="30 seconds more" icon="plus" onPress={() => setUntil(u => (u ?? Date.now()) + 30000)} />
@@ -165,7 +165,7 @@ export function Session({ id }: { id: string }) {
   return frame(<>{head}
     <View style={n.between}>
       <Round label="Previous movement" icon="back" onPress={() => go(at - 1)} disabled={at === 0} />
-      <View style={n.name}><Words as="title" center>{item.name}</Words><Words as="small" soft center>Movement {at + 1} of {plan.moves.length}</Words></View>
+      <View style={n.name}><Words as="title" center>{item.name}</Words>{!big && <Words as="small" soft center>Movement {at + 1} of {plan.moves.length}</Words>}</View>
       {at < plan.moves.length - 1 ? <Round label="Next movement" icon="next" onPress={() => go(at + 1)} /> : <TextLink label="Finish" onPress={() => nav.open({ kind: 'pause' })} />}
     </View>
     <Tap label={`${item.cues[cue % item.cues.length]} Show another cue`} onPress={() => setCue(c => c + 1)} lift={0.3}>

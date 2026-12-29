@@ -3,9 +3,9 @@ import { Animated, ScrollView, View } from 'react-native';
 import type { Host, PlannedMove, PlannedSet, PlannedWorkout } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
-import { sessionOf, usePast } from '../data/record';
+import { doneIn, sessionOf, usePast } from '../data/record';
 import { held, setsLine } from '../data/sample';
-import { swapMove } from '../data/swap';
+import { swapMove, swapped } from '../data/swap';
 import { weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
 import { useHost, useNav } from '../nav';
@@ -22,6 +22,7 @@ import { Page } from './Page';
 import { g } from './page.tokens';
 import { h } from './home.tokens';
 import { Tune } from './sessionParts';
+import { useRest } from './sessionStop';
 
 function Way({ label, name, press }: { label: string; name: string; press(): void }) {
   const skin = useSkin();
@@ -33,7 +34,7 @@ function Way({ label, name, press }: { label: string; name: string; press(): voi
 type Say = (text: string, undo?: () => void, at?: number) => void;
 /** Sets already done today stay, so taking a movement out only takes what is left of it. */
 function takeOut(say: Say, host: Host, plan: PlannedWorkout, move: PlannedMove, index: number) {
-  const { name } = movementById[move.id], kept = host.live?.workoutId === plan.id ? host.live.done[move.key]?.length ?? 0 : 0;
+  const { name } = movementById[move.id], kept = doneIn(host, plan.id, move.key).length;
   if (kept >= move.sets.length) { say(`${name} stays, because you’ve done it`, undefined, index + 1); return; }
   say(kept ? `The rest of ${name.toLowerCase()} is out` : `${name} is out`, host.remove(plan.id, move.key), kept ? index + 1 : index);
 }
@@ -50,7 +51,7 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
   const item = movementById[move.id];
   const set = picked === null ? undefined : move.sets[picked];
   const { unit } = host.prefs;
-  const swap = (id: string) => say(`${movementById[id].name} is in instead`, swapMove(host, plan.id, move.key, id), index + 1);
+  const swap = (id: string) => say(swapped(id, unit), swapMove(host, plan.id, move.key, id), index + 1);
   const save = (list: PlannedSet[], text: string) => sets.say(text, host.swap(plan.id, move.key, { ...move, sets: list }));
   const change = (patch: Partial<PlannedSet>) => save(move.sets.map((s, i) => i === picked ? { ...s, ...patch } : s), `Set ${(picked ?? 0) + 1} changed`);
   const side = item.perSide ? ', each side' : '';
@@ -122,7 +123,8 @@ function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; pla
 /** The Workout tab looks ahead. It never starts anything by itself. */
 export function WorkoutScreen() {
   const nav = useNav();
-  const { workouts, live, reopen } = useHost();
+  const { workouts, live } = useHost();
+  const carryOn = useRest();
   const skin = useSkin();
   const past = usePast();
   const doneOf = (plan: PlannedWorkout) => sessionOf(past, plan);
@@ -150,7 +152,7 @@ export function WorkoutScreen() {
         </Tap>
         {on && <>
           <View style={[h.actions, h.upNext, h.near]}>
-            {early ? <Button label="Do the rest" icon="play" style={h.grow} onPress={() => { reopen(early.id); nav.go({ screen: 'session', id: plan.id }); }} />
+            {early ? <Button label="Do the rest" icon="play" style={h.grow} onPress={() => carryOn(early)} />
               : done ? <Button label="Open in History" icon="history" style={h.grow} onPress={() => nav.go({ screen: 'history', day: done.date })} />
               : count ? <Button label={live?.workoutId === plan.id ? 'Carry on' : 'See it and start'} icon="play" style={h.grow} onPress={() => live?.workoutId === plan.id ? nav.go({ screen: 'session', id: plan.id }) : nav.open({ kind: 'start', workoutId: plan.id })} />
               : <Button label="Find a movement" icon="search" style={h.grow} onPress={() => nav.go({ screen: 'library' })} />}
