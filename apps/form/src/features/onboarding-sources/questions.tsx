@@ -1,0 +1,208 @@
+// The reader's side: every question, on paper. An answer turns to the research color and opens to its reason.
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Icon } from '../shared/icons';
+import { RangeBand } from './charts';
+import type { SourceId } from './evidence';
+import {
+  AGES, CARE, DAY_NAMES, DAY_SHORT, GEAR, GOALS, holdFirst, PLACES, planMoves, spokenDays, STARTS, STOP_SIGNS, toggle, weekMinutes, weekNote,
+  type Answers, type Changing, type Day, type Edits, type Minutes, type Place,
+} from './model';
+import { FONT_SET, R, S, SIZE, TYPE } from './tokens';
+import { Answer, Chip, Heading, Label, Open, SourceLink, Tabs, Txt, useGrow, useLook } from './ui';
+import { Text } from 'react-native';
+
+export type StepProps = { a: Answers; set: (patch: Partial<Answers>) => void; edits: Edits; setEdits: (edits: Edits) => void };
+
+export function Reading({ a, set }: StepProps) {
+  const { palette: c } = useLook();
+  const sample = (easy: boolean) => (
+    <View style={s.sample}>
+      <Text style={{ fontFamily: FONT_SET.display, fontSize: TYPE.heading.size * (easy ? 1.25 : 1), lineHeight: TYPE.heading.line * (easy ? 1.25 : 1), color: c.ink }}>Two days a week</Text>
+      <Text style={{ fontFamily: FONT_SET.text, fontSize: TYPE.meta.size * (easy ? 1.25 : 1), lineHeight: TYPE.meta.line * (easy ? 1.25 : 1), color: easy ? c.ink : c.soft }}>Legs, hips, chest and back, about thirty minutes each time.</Text>
+    </View>
+  );
+  return (
+    <>
+      <Heading title="First, make it easy to read" lead="Choose one and this page changes with you." why="Some of this is worth reading closely, so comfort comes first. You can change it at any time from the Aa button at the top." />
+      <View style={s.list} accessibilityRole="radiogroup">
+        {([['standard', 'Standard', 'Regular text, quieter tones'], ['easy', 'Easier to see', 'Larger text, stronger contrast']] as const).map(([id, title, detail]) => {
+          const on = a.look === id;
+          return (
+            <Pressable key={id} testID={`sources-look-${id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${title}. ${detail}`} onPress={() => set({ look: id })} style={[s.look, { backgroundColor: on ? c.pick : c.raised }]}>
+              <View style={s.lookHead}><View style={s.fill}><Label color={on ? c.onPick : c.ink}>{title}</Label><Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label></View>{on ? <Icon name="check" size="standard" color={c.onPick} /> : null}</View>
+              <View style={[s.specimen, { backgroundColor: c.page }]}>{sample(id === 'easy')}</View>
+            </Pressable>
+          );
+        })}
+      </View>
+    </>
+  );
+}
+
+export function GoalStep({ a, set }: StepProps) {
+  return (
+    <>
+      <Heading title="What would you like strength for?" why="It decides what we explain first and how we describe each movement. You can change it later." />
+      <View style={s.list} accessibilityRole="radiogroup">{GOALS.map((g) => <Answer key={g.id} {...g} on={a.goal === g.id} onPress={() => set({ goal: g.id })} testID={`sources-goal-${g.id}`} />)}</View>
+    </>
+  );
+}
+
+export function StartStep({ a, set }: StepProps) {
+  return (
+    <>
+      <Heading title="How much strength training do you do now?" why="It sets how many sets you begin with. Any strength work counts, including classes and exercises at home." />
+      <View style={s.list} accessibilityRole="radiogroup">{STARTS.map((g) => <Answer key={g.id} {...g} on={a.start === g.id} onPress={() => set({ start: g.id })} testID={`sources-start-${g.id}`} />)}</View>
+    </>
+  );
+}
+
+function DayBar({ day, on, onPress }: { day: Day; on: boolean; onPress: () => void }) {
+  const { palette: c } = useLook(), t = useGrow(on, 420);
+  return (
+    <Pressable testID={`sources-day-${day}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${DAY_NAMES[day]}: ${on ? 'strength' : 'rest or an easy walk'}`} onPress={onPress} style={s.day}>
+      <View style={[s.dayBar, { backgroundColor: c.raised }]}><View style={[s.dayFill, { backgroundColor: on ? c.pick : c.markQuiet, height: on ? `${40 + 60 * t}%` : `${22 - 6 * (1 - t)}%` }]} />{on ? <View style={s.dayCheck}><Icon name="check" size="inline" color={c.onPick} /></View> : null}</View>
+      <Txt role={on ? 'metaStrong' : 'meta'} tone={on ? 'ink' : 'soft'}>{DAY_SHORT[day]}</Txt>
+    </Pressable>
+  );
+}
+
+export function WeekStep({ a, set }: StepProps) {
+  const { palette: c, large } = useLook(), note = weekNote(a), total = weekMinutes(a);
+  return (
+    <>
+      <Heading title="Which days could work?" why="Days between sessions give your muscles time to recover. Choose what fits your life; you can move a session at any time." />
+      {large ? <View style={s.chips}>{DAY_NAMES.map((name, i) => <Chip key={name} title={name} on={a.days.includes(i as Day)} onPress={() => set({ days: toggle(a.days, i as Day) })} testID={`sources-day-${i}`} />)}</View>
+        : <View style={s.days}>{DAY_NAMES.map((_, i) => <DayBar key={i} day={i as Day} on={a.days.includes(i as Day)} onPress={() => set({ days: toggle(a.days, i as Day) })} />)}</View>}
+      <Tabs label="Minutes a session" testID="sources-minutes" value={String(a.minutes) as '20'} options={[{ id: '20', title: '20 min' }, { id: '30', title: '30 min' }, { id: '45', title: '45 min' }]} onChange={(m) => set({ minutes: Number(m) as Minutes })} />
+      <View style={s.weekChart} accessibilityLiveRegion="polite">
+        <View style={s.total}><Txt role="figureSmall">{total}</Txt><Txt role="body" tone="soft" style={s.fill}>minutes a week, beside the 30 to 60 most studied</Txt></View>
+        <RangeBand from={30} to={60} max={Math.max(120, total + 20)} unit=" min" ticks={[0, 30, 60, 90, 120]} you={total} height={S.s28} run="week" />
+      </View>
+      {a.days.length ? <View><Txt>{note.text}</Txt><SourceLink id={note.source} /></View> : null}
+      <View style={[s.snack, { backgroundColor: c.raised }]}>
+        <View style={s.fill}><Txt role="strong">Five-minute breaks on other days</Txt><Txt role="meta" tone="soft">Optional. A brisk walk or the stairs.</Txt><SourceLink id="snacks" /></View>
+        <Switch testID="sources-snacks" accessibilityLabel="Five-minute breaks on other days" value={a.snacks} onValueChange={(snacks) => set({ snacks })} trackColor={{ true: c.mark, false: c.ring }} thumbColor={c.page} />
+      </View>
+    </>
+  );
+}
+
+/** The first session, redrawn as answers change. Whatever just changed is lit for a moment. */
+export function SessionList({ a, edits }: { a: Answers; edits: Edits }) {
+  const moves = planMoves(a, edits), seen = useRef<string[]>(moves.map((m) => m.name)), [fresh, setFresh] = useState<string[]>([]), key = moves.map((m) => m.name).join('|');
+  useEffect(() => { const names = key.split('|'); setFresh(names.filter((n) => !seen.current.includes(n))); seen.current = names; }, [key]);
+  return <View accessibilityLiveRegion="polite" testID="sources-session">{moves.map((m) => <SessionRow key={m.part} name={m.name} works={m.works} fresh={fresh.includes(m.name)} />)}</View>;
+}
+function SessionRow({ name, works, fresh }: { name: string; works: string; fresh: boolean }) {
+  const { palette: c } = useLook(), t = useGrow(name, 520);
+  return (
+    <View style={s.session}>
+      <View style={[s.sessionLight, { backgroundColor: c.wash, width: fresh ? `${t * 100}%` : 0 }]} />
+      <View style={s.fill}><Txt role="heading">{name}</Txt></View><Txt role="meta" tone="soft">{works}</Txt>
+    </View>
+  );
+}
+
+export function PlaceStep({ a, set, edits }: StepProps) {
+  return (
+    <>
+      <Heading title="Where will you train?" why="We only choose movements you have the equipment for. A sturdy chair and a wall are enough to begin." />
+      <Tabs label="Place" testID="sources-place" value={a.place} options={PLACES} onChange={(place: Place) => set({ place })} />
+      <Open open={a.place !== 'gym'}>
+        <View style={s.gear}><Txt role="metaStrong" tone="soft">At home I have</Txt><View style={s.chips}>{GEAR.map((g) => <Chip key={g.id} title={g.title} on={a.gear.includes(g.id)} onPress={() => set({ gear: toggle(a.gear, g.id) })} testID={`sources-gear-${g.id}`} />)}</View>{a.gear.length === 0 ? <Txt role="meta" tone="soft">Nothing selected is fine. Your own weight is enough to begin.</Txt> : null}</View>
+      </Open>
+      <View style={s.block}><Txt role="metaStrong" tone="soft">Your first session</Txt><SessionList a={a} edits={edits} /></View>
+      <View><Txt>Every session covers all the major muscle groups, whatever you have.</Txt><SourceLink id="who" /></View>
+    </>
+  );
+}
+
+export function CareStep({ a, set, edits }: StepProps) {
+  const { palette: c } = useLook(), changes = planMoves(a, edits).filter((m) => m.care), joints = a.care.includes('knees') || a.care.includes('hips'), pause = a.changing === 'yes' || a.changing === 'unsure';
+  return (
+    <>
+      <Heading title="Anything we should be careful with?" why="We use this only to choose kinder movements. It stays with your plan, and you can skip it or change it later." />
+      <View style={s.chips}>
+        {CARE.map((x) => <Chip key={x.id} title={x.title} on={a.care.includes(x.id)} onPress={() => set({ care: toggle(a.care, x.id), careNone: false, changing: null })} testID={`sources-care-${x.id}`} />)}
+        <Chip title="Nothing right now" on={a.careNone} onPress={() => set({ careNone: !a.careNone, care: [], changing: null })} testID="sources-care-none" />
+      </View>
+      <Open open={a.care.length > 0}>
+        <View style={s.gear}>
+          <Txt role="strong">Is it new, severe or getting worse?</Txt>
+          <Tabs<Changing | 'unset'> label="Is it new, severe or getting worse?" testID="sources-changing" value={a.changing ?? 'unset'} options={[{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }, { id: 'unsure', title: 'Not sure' }]} onChange={(x) => x !== 'unset' && set({ changing: x })} />
+        </View>
+      </Open>
+      {pause ? <Notice text="Please have it checked by a clinician before you train that area. We will keep your plan ready, and your first workout will wait for you." /> : null}
+      {a.care.length > 0 ? (
+        <View style={s.block} accessibilityLiveRegion="polite">
+          <Txt role="metaStrong" tone="soft">What changes</Txt>
+          {changes.length ? changes.map((m) => <View key={m.part} style={s.change}><Icon name="check" size="inline" color={c.mark} /><View style={s.fill}><Txt role="strong">{m.name}</Txt><Txt role="meta" tone="soft">{m.care}</Txt></View></View>) : <Txt>The movements chosen for you already suit this. We will also keep the range comfortable.</Txt>}
+        </View>
+      ) : null}
+      {joints ? <View><Txt>Exercise is named as core care for knee and hip osteoarthritis. We adjust the movement and keep you moving.</Txt><SourceLink id="arthritis" /></View> : null}
+      {a.careNone ? <Txt>Good. You can add something at any time from your plan.</Txt> : null}
+    </>
+  );
+}
+
+export function Notice({ text }: { text: string }) {
+  const { palette: c } = useLook();
+  return <View style={[s.notice, { backgroundColor: c.notice }]} accessibilityLiveRegion="polite"><Icon name="info" size="standard" color={c.onNotice} /><Label role="body" color={c.onNotice} style={s.fill}>{text}</Label></View>;
+}
+
+const YESNO = [{ id: 'no', title: 'No' }, { id: 'yes', title: 'Yes' }] as const;
+const yes = (value: boolean | null): 'yes' | 'no' | 'unset' => (value === null ? 'unset' : value ? 'yes' : 'no');
+export function SafetyStep({ a, set }: StepProps) {
+  const [signs, setSigns] = useState(false), done = a.symptoms !== null && a.condition !== null, hold = holdFirst(a);
+  return (
+    <>
+      <Heading title="Two questions before you begin" why="Sports-medicine guidance uses these to decide who should speak to a clinician first. You can skip them. Form cannot assess symptoms." />
+      <View style={s.ask}><Txt role="lead">Do you get chest pain, faint, or feel unusually short of breath with effort?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Symptoms with effort" testID="sources-symptoms" value={yes(a.symptoms)} options={YESNO} onChange={(x) => set({ symptoms: x === 'yes' })} /></View>
+      <View style={s.ask}><Txt role="lead">Have you been told you have heart disease, diabetes or another metabolic disease, or kidney disease?</Txt><Tabs<'yes' | 'no' | 'unset'> label="Known conditions" testID="sources-condition" value={yes(a.condition)} options={YESNO} onChange={(x) => set({ condition: x === 'yes' })} /></View>
+      {done ? (a.symptoms || a.condition ? <Notice text="Please talk to a clinician before your first workout. You can finish your plan now, and it will wait until you are ready." />
+        : <Txt>{hold ? 'Thank you. Because of your earlier answer, your first workout will still wait until you have had that checked.' : 'Thank you. Guidance says people who answer this way can usually start gently. If you are unsure, ask a clinician.'}</Txt>) : null}
+      <SourceLink id="riebe" />
+      <Pressable testID="sources-signs" accessibilityRole="button" accessibilityState={{ expanded: signs }} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={useLook().palette.ink} /></Pressable>
+      <Open open={signs}><StopSigns /></Open>
+    </>
+  );
+}
+export function StopSigns() {
+  const { palette: c } = useLook();
+  return <View style={s.signs}><Txt>Stop, and call your local emergency number for any of these:</Txt>{STOP_SIGNS.map((x) => <View key={x} style={s.sign}><View style={[s.signDot, { backgroundColor: c.ink }]} /><Txt style={s.fill}>{x}</Txt></View>)}</View>;
+}
+
+export function AgeStep({ a, set }: StepProps) {
+  return (
+    <>
+      <Heading title="How old are you?" why="We use it only to show you studies of people close to your age. It does not limit your plan, and you can skip it." />
+      <View style={s.list} accessibilityRole="radiogroup">{AGES.map((x) => <Answer key={x.id} title={x.title} because={x.because} source={x.source} on={a.age === x.id} onPress={() => set({ age: x.id })} testID={`sources-age-${x.id}`} />)}</View>
+      <Txt role="meta" tone="soft">We have not asked for your height or weight, because this plan does not use them.</Txt>
+    </>
+  );
+}
+
+/** What the answers have built so far. Whatever changed last is underlined as it arrives. */
+export function PlanLine({ a, onPress }: { a: Answers; onPress: () => void }) {
+  const { palette: c } = useLook(), text = [`${a.days.length ? spokenDays(a.days) : 'No days yet'}`, `${a.minutes} min`, `${planMoves(a).length} movements`].join('  ·  '), t = useGrow(`${text}${a.place}${a.gear.join()}${a.care.join()}`, 700);
+  return (
+    <Pressable testID="sources-so-far" accessibilityRole="button" accessibilityLabel={`Your plan so far: ${text}. Review your answers`} onPress={onPress} style={s.soFar}>
+      <View><Txt role="metaStrong">{text}</Txt><View style={[s.soFarLine, { backgroundColor: c.mark, width: `${t * 100}%` }]} /></View>
+      <Icon name="chevron-up" size="status" color={c.ink} />
+    </Pressable>
+  );
+}
+
+export type { SourceId };
+const s = StyleSheet.create({
+  fill: { flex: 1 }, list: { gap: S.s8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, gear: { gap: S.s10, paddingTop: S.s16 }, block: { gap: S.s6 },
+  look: { borderRadius: R.block, padding: S.s12, gap: S.s12 }, lookHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s8, paddingTop: S.s4 }, specimen: { borderRadius: R.field, padding: S.s16 }, sample: { gap: S.s4 },
+  days: { flexDirection: 'row', gap: S.s6 }, day: { flex: 1, alignItems: 'center', gap: S.s6 }, dayBar: { alignSelf: 'stretch', height: SIZE.dayBar, borderRadius: S.s14, overflow: 'hidden', justifyContent: 'flex-end' }, dayFill: { borderRadius: S.s14 }, dayCheck: { position: 'absolute', left: 0, right: 0, bottom: S.s12, alignItems: 'center' },
+  weekChart: { gap: S.s4 }, total: { flexDirection: 'row', alignItems: 'center', gap: S.s10 }, snack: { borderRadius: R.block, paddingHorizontal: S.s20, paddingTop: S.s16, paddingBottom: S.s4, flexDirection: 'row', alignItems: 'center', gap: S.s12 },
+  session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.s8, paddingVertical: S.s4 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, borderRadius: S.s14 },
+  change: { flexDirection: 'row', gap: S.s12, paddingVertical: S.s6 }, notice: { borderRadius: R.block, padding: S.s16, flexDirection: 'row', gap: S.s12 }, ask: { gap: S.s12 },
+  disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signs: { gap: S.s10, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },
+  soFar: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8 }, soFarLine: { height: SIZE.stroke, borderRadius: R.full, marginTop: S.s2 },
+});
