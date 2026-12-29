@@ -12,7 +12,7 @@ export function OneNumber({ x }: { x: Session }) {
   const lit = Math.round(x.rested * 30) / 30;
   const tone = s.phase !== 'rest' ? base : { ...base, bg: x.daylight ? mix(pale.rest.bg, pale.ready.bg, lit) : mix(steel.rest.bg, steel.ready.bg, lit), panel: x.daylight ? base.panel : mix(steel.rest.panel, steel.ready.panel, lit) };
   const text = s.phase === 'today' ? String(minutes(s)) : s.phase === 'ready' ? String(s.weight) : s.phase === 'work' ? String(s.reps) : s.phase === 'rest' ? timer(x) : thousands(volume(s.logged));
-  const wide = s.phase === 'work' ? (text.length > 1 ? 0.5 : 0.62) : s.phase === 'today' ? 0.6 : s.phase === 'ready' ? 0.42 : s.phase === 'rest' ? 0.42 : 0.32, px = Math.round(Math.min(w * wide, short ? (s.phase === 'ready' ? 112 : 180) : 330));
+  const wide = s.phase === 'work' ? (text.length > 1 ? 0.5 : 0.62) : s.phase === 'today' ? 0.6 : s.phase === 'ready' ? 0.42 : s.phase === 'rest' ? (text.length > 4 ? 0.36 : 0.46) : 0.32, px = Math.round(Math.min(w * wide, short ? (s.phase === 'ready' ? 112 : 180) : 330));
   const unit = s.phase === 'today' ? 'minutes' : s.phase === 'ready' ? 'lb on the bar' : s.phase === 'work' ? `reps at ${s.weight} lb` : s.phase === 'rest' ? '' : 'lb lifted';
   const last = m.last[s.plan[s.at]?.set ?? 0];
   return (

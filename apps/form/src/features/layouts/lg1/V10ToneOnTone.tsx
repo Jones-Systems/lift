@@ -21,7 +21,7 @@ export function ToneOnTone({ x }: { x: Session }) {
         <Top x={x} tone={tone} bg={next} />
         {going ? (
           <>
-            <B row g={14} mt={short ? 2 : 12} ai="flex-start"><Dial x={x} field="reps" ink={tone.ink} soft={tone.soft} bg={next} s={short ? 96 : 138} /><Dial x={x} field="weight" ink={tone.ink} soft={tone.soft} bg={next} s={short ? 96 : 138} /></B>
+            <B row g={14} mt={short ? 2 : 12} ai="flex-start"><Dial x={x} field="reps" ink={tone.ink} soft={tone.soft} bg={next} s={short || big ? 96 : 138} /><Dial x={x} field="weight" ink={tone.ink} soft={tone.soft} bg={next} s={short || big ? 96 : 138} /></B>
             <B f={1} style={s.phase === 'rest' ? undefined : boxStyle({ mb: -22 })}>
               {s.phase === 'rest' ? (
                 <Enter calm={x.calm} style={[full, boxStyle({ jc: 'center', g: short ? 4 : 12, pb: 14 })]}>
@@ -53,9 +53,10 @@ function Dial({ x, field, ink, soft, bg: key, s }: { x: Session; field: 'reps' |
   return (
     <B f={field === 'reps' ? 5 : 6} id={`step-${field}`} g={2}>
       <Num value={String(x.s[field])} calm={x.calm} s={s} f="narrow" c={ink} tight={-0.02} line={0.9} label={`${x.s[field]} ${unit}`} />
+      {x.big ? <T s={18} f="strong" c={soft}>{unit}</T> : null}
       <B row ai="center" g={10}>
         <Press onPress={() => x.act({ type: 'step', field, by: -1 })} id={`${field}-less`} label={`One ${what} less`} style={button}><Icon name="minus" size={24} color={ink} /></Press>
-        <T s={18} f="strong" c={soft}>{unit}</T>
+        {x.big ? null : <T s={18} f="strong" c={soft}>{unit}</T>}
         <Press onPress={() => x.act({ type: 'step', field, by: 1 })} id={`${field}-more`} label={`One ${what} more`} style={button}><Icon name="plus" size={24} color={ink} /></Press>
       </B>
     </B>
