@@ -17,7 +17,7 @@ import {
   barPath, CM_PER_UNIT, frameAt, hipAgainstKnee, inStep, paceSteps, repMoment, repSeconds, REVIEW_FLOOR_Y, REVIEW_LINE_X, type Lens, type Point, type RepPart, type RepReview, type ReviewFrame,
 } from './reviewModel';
 import { scrubTo, usePlayer, type Player, type PlayerState } from './reviewPlayer';
-import { labelSize, stageLabels, stagePlace, toPicture, type Place, type StageLabel } from './stageLayout';
+import { labelSize, pastBody, stageLabels, stagePlace, toPicture, type Place, type StageLabel } from './stageLayout';
 import { tone } from './tone.tokens';
 import { W } from './ui';
 
@@ -58,10 +58,10 @@ export function stageView(place: Place): FigureView {
   return { yaw: SIDE, pitch: S.pitch, perMetre: place.perMetre, x: place.lineX, y: place.floorY, focus: [0, 0, MID_FOOT] };
 }
 
-export function ReviewStage({ player, lens, height, onTap, onScrub }: {
+export function ReviewStage({ player, lens, height, onTap, onScrub, onReady }: {
   player: Player; lens: Lens; height: number;
   /** A tap on the picture, and the first sideways move of a drag. A swipe up or down is the page's and does neither. */
-  onTap: () => void; onScrub: () => void;
+  onTap: () => void; onScrub: () => void; /** The body is on screen. */ onReady?: () => void;
 }) {
   const { width, compact, gutter } = useFlowEnv();
   const place = useMemo(() => stagePlace(width, height, compact, gutter), [width, height, compact, gutter]);
@@ -96,7 +96,7 @@ export function ReviewStage({ player, lens, height, onTap, onScrub }: {
     <View style={[{ width, height }, SIDEWAYS]} {...responder.panHandlers}>
       <View testID="review-stage" accessible accessibilityRole="image" accessibilityLabel={words} style={StyleSheet.absoluteFill}>
         <FootShade x={place.lineX} y={place.floorY} perMetre={place.perMetre} />
-        <Figure live={source} bar view={view} still="low" />
+        <Figure live={source} bar view={view} still="low" onReady={onReady} />
         <Marks player={player} lens={lens} place={place} />
       </View>
       <Readings player={player} lens={lens} place={place} />
@@ -149,7 +149,7 @@ function PathMarks({ player, place }: { player: Player; place: Place }) {
       <Path d={threadPath([...done, [barX, barY]])} fill="none" stroke={C.trail} strokeWidth={S.trail} strokeLinejoin="round" strokeLinecap="round" />
       {Math.abs(away) * 100 / place.perMetre >= S.driftFrom ? (
         <>
-          <Line x1={barX} x2={barX + S.clear.plate * place.perMetre - S.label.gap} y1={barY} y2={barY} stroke={C.trail} strokeWidth={S.lineWidth} />
+          <Line x1={barX} x2={pastBody(frame, place) - S.label.gap} y1={barY} y2={barY} stroke={C.trail} strokeWidth={S.lineWidth} />
           <Line x1={place.lineX} x2={barX} y1={barY} y2={barY} stroke={C.trail} strokeWidth={S.trail} />
           <Line x1={place.lineX} x2={place.lineX} y1={barY - S.tick} y2={barY + S.tick} stroke={C.trail} strokeWidth={S.trail} strokeLinecap="round" />
         </>

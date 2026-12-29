@@ -71,7 +71,7 @@ export function compareWithPrior(value: number, prior: SavedEntry, unit: LengthU
   const was = fromCm(prior.cm, unit);
   const change = toStep(value - was);
   if (change === 0) return `The same as ${formatDay(prior.day)}`;
-  return `${formatValue(Math.abs(change))} ${unit} ${change < 0 ? 'lower' : 'higher'} than ${formatDay(prior.day)}`;
+  return `${formatValue(Math.abs(change))} ${unit} ${change < 0 ? 'lower' : 'higher'} than ${formatDay(prior.day).replace(' ', '\u00a0')}`;
 }
 
 /** One sentence for the trend: first and last value, the span and the difference. Nothing about what it means. */
@@ -141,7 +141,7 @@ export function chartScale(values: readonly number[], unit: LengthUnit): ChartSc
   let low = Math.floor(toStep(least) / major);
   let high = Math.ceil(toStep(most) / major);
   // Widen evenly until the scale is at least the smallest span.
-  for (let up = true; (high - low) * major < LEAST_SPAN[unit]; up = !up) { if (up) high += 1; else low -= 1; }
+  for (let up = false; (high - low) * major < LEAST_SPAN[unit]; up = !up) { if (up) high += 1; else low -= 1; }
   return { low: toStep(low * major), high: toStep(high * major), major };
 }
 

@@ -1,7 +1,7 @@
 // The trend: one line from the first saved number shown to the last, on a plainly labelled scale. It draws itself in once,
 // each number standing up as the line reaches it. A tap or a finger run along the chart picks a point, and the mark rides
 // the line to it. When an entry goes or the range changes, the line moves over to its new shape.
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { PanResponder, Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, {
   cancelAnimation, Easing, useAnimatedProps, useAnimatedStyle, useDerivedValue, useSharedValue, withDelay, withSpring, withTiming, type SharedValue,
@@ -126,9 +126,9 @@ export const TrendChart = memo(function TrendChart({ entries, unit, selectedId, 
           <Svg width={width} height={height}><AnimatedPath animatedProps={line} fill="none" stroke={C.cream} strokeWidth={G.line} strokeLinecap="round" strokeLinejoin="round" /></Svg>
         </Reanimated.View>
       </View>
-      <Drop shape={shape} index={selected} floor={floor} front={front} span={(xs[selected] - left) / (width - left)} />
+      <Drop turn={turn} shape={shape} index={selected} floor={floor} front={front} span={(xs[selected] - left) / (width - left)} />
       {entries.map((entry, index) => <Dot key={entry.id} shape={shape} index={index} front={front} at={(xs[index] - left) / (width - left)} />)}
-      <Bead shape={shape} index={selected} front={front} at={(xs[selected] - left) / (width - left)} />
+      <Bead turn={turn} shape={shape} index={selected} front={front} at={(xs[selected] - left) / (width - left)} />
       {spots.map((spot) => (
         <Value key={entries[spot.index].id} shape={shape} index={spot.index} dx={spot.x - xs[spot.index]} dy={spot.y - ys[spot.index]} on={spot.index === selected} text={formatValue(fromCm(entries[spot.index].cm, unit))} front={front} at={(xs[spot.index] - left) / (width - left)} />
       ))}
@@ -190,20 +190,20 @@ const Dot = memo(function Dot({ shape, index, front, at }: Moving) {
   const land = useAnimatedStyle(() => ({ transform: [{ translateX: (shape.value.xs[index] ?? 0) - r }, { translateY: (shape.value.ys[index] ?? 0) - r }, { scale: Math.min(1, Math.max(0, (front.value - at + 0.02) / 0.06)) }] }));
   return <Reanimated.View {...hidden} style={[s.dot, land]} />;
 });
-/** The chosen point. It rides the line to the next choice and settles there. */
-function useRide(index: number) {
-  const reduce = useReduceMotion(), ride = useSharedValue(index);
-  useEffect(() => { ride.value = reduce ? index : withSpring(index, measure.spring.settle); }, [index, reduce, ride]);
+/** The chosen point rides the line to the next choice. When the line itself changes (`turn`) it is simply at its point. */
+function useRide(index: number, turn: number) {
+  const reduce = useReduceMotion(), ride = useSharedValue(index), last = useRef(turn);
+  useLayoutEffect(() => { const jumped = last.current !== turn; last.current = turn; ride.value = reduce || jumped ? index : withSpring(index, measure.spring.settle); }, [index, reduce, ride, turn]);
   return ride;
 }
-const Bead = memo(function Bead({ shape, index, front, at }: Moving) {
-  const ride = useRide(index), r = G.bead + G.beadRing;
+const Bead = memo(function Bead({ shape, index, front, at, turn }: Moving & { turn: number }) {
+  const ride = useRide(index, turn), r = G.bead + G.beadRing;
   const land = useAnimatedStyle(() => { const [x, y] = along(shape.value, ride.value); return { transform: [{ translateX: x - r }, { translateY: y - r }, { scale: Math.min(1, Math.max(0, (front.value - at + 0.02) / 0.08)) }] }; });
   return <Reanimated.View {...hidden} style={[s.bead, land]} />;
 });
 /** A thin line from the chosen point down to its date. */
-const Drop = memo(function Drop({ shape, index, floor, front, span }: Omit<Moving, 'at'> & { floor: number; span: number }) {
-  const ride = useRide(index);
+const Drop = memo(function Drop({ shape, index, floor, front, span, turn }: Omit<Moving, 'at'> & { floor: number; span: number; turn: number }) {
+  const ride = useRide(index, turn);
   const fall = useAnimatedStyle(() => { const [x, y] = along(shape.value, ride.value); return { height: Math.max(0, floor - y), opacity: front.value >= span ? 1 : 0, transform: [{ translateX: x - G.guide / 2 }, { translateY: y }] }; });
   return <Reanimated.View {...hidden} style={[s.drop, fall]} />;
 });

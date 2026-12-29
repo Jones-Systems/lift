@@ -64,7 +64,7 @@ function Review({ set, fresh, kept, onKeep, onTop }: {
   const tall = large ? Math.min(F.large, height * 0.5) : Math.max(F.least, Math.min(F.most, height - (compact ? F.restCompact : F.rest)));
   useEffect(() => solveAhead([reps[player.get().index], ...reps]), [reps, player]);
 
-  // The first replay plays by itself, once. The timer is dropped the moment anything on the replay is used.
+  // The first replay plays by itself, once, when the body is there to be seen. The timer is dropped the moment anything on the replay is used.
   const arrival = useRef<ReturnType<typeof setTimeout> | null>(null);
   const touched = useCallback(() => {
     const waiting = arrival.current !== null;
@@ -72,11 +72,12 @@ function Review({ set, fresh, kept, onKeep, onTop }: {
     arrival.current = null;
     return waiting;
   }, []);
+  const [seen, setSeen] = useState(false), ready = useCallback(() => setSeen(true), []);
   useEffect(() => {
-    if (reduce) return undefined;
+    if (reduce || !seen) return undefined;
     arrival.current = setTimeout(() => { arrival.current = null; player.replay(); }, fresh ? review.time.freshMs : review.time.arriveMs);
     return () => { touched(); };
-  }, [player, reduce, fresh, touched]);
+  }, [player, reduce, seen, fresh, touched]);
   // Pressed before the first replay has begun, play means play it now.
   const play = useCallback(() => { if (touched()) player.replay(); else player.toggle(); }, [player, touched]);
 
@@ -96,13 +97,14 @@ function Review({ set, fresh, kept, onKeep, onTop }: {
         </View>
         {compact || large ? null : <SetLine set={set} fresh={fresh} carried={carried} />}
       </View>
-      <ReviewStage player={player} lens={lens} height={tall} onTap={play} onScrub={touched} />
+      <ReviewStage player={player} lens={lens} height={tall} onTap={play} onScrub={touched} onReady={ready} />
       <View style={[s.controls, { paddingHorizontal: gutter }]}>
         <LensRow rep={rep} lens={lens} onLens={setLens} player={player} />
         <ReviewTransport player={player} width={inner} onPlay={play} onTouch={touched} />
         <RepMarks player={player} onPick={pick} />
       </View>
       <Sheet style={[s.sheet, { paddingHorizontal: gutter, paddingBottom: G.s16 + bottom }]}>
+        {(compact || large) && (carried || fresh) ? <SetLine set={set} fresh={fresh} carried={carried} onSheet /> : null}
         <CoachWords rep={rep} steadiest={steadiest} comparing={comparing} onCompare={compare}
           kept={keptHere === rep.id} keptOther={keptHere !== null && keptHere !== rep.id}
           onKeep={(keep) => onKeep(keep && rep.mark ? { set: set.set, rep: rep.id, words: rep.mark.words } : null)} nextSet={set.set < set.sets ? set.set + 1 : null} />
@@ -120,7 +122,7 @@ function Review({ set, fresh, kept, onKeep, onTop }: {
 }
 
 /** One warm line for the set. Straight from filming it says well done first, then becomes the line about the set. */
-function SetLine({ set, fresh, carried }: { set: ReviewSet; fresh: boolean; carried: KeptCue | null }) {
+function SetLine({ set, fresh, carried, onSheet }: { set: ReviewSet; fresh: boolean; carried: KeptCue | null; onSheet?: boolean }) {
   const [hello, setHello] = useState(fresh);
   useEffect(() => {
     if (!hello) return undefined;
@@ -131,8 +133,8 @@ function SetLine({ set, fresh, carried }: { set: ReviewSet; fresh: boolean; carr
   // The line that stays holds its own room from the start, so nothing under it moves when it takes over.
   return (
     <View>
-      <W kind="small" ink="soft" testID={hello ? undefined : 'review-set-line'} accessibilityLiveRegion="polite" accessible={!hello} aria-hidden={hello} style={hello ? s.waiting : null}>{words}</W>
-      {hello ? <W kind="small" testID="review-set-line" style={s.hello}>{`Set ${set.set} of ${set.sets} done. Good work.`}</W> : null}
+      <W kind="small" ink={onSheet ? 'inkSoft' : 'soft'} testID={hello ? undefined : 'review-set-line'} accessibilityLiveRegion="polite" accessible={!hello} aria-hidden={hello} style={hello ? s.waiting : null}>{words}</W>
+      {hello ? <W kind="small" ink={onSheet ? 'ink' : 'cream'} testID="review-set-line" style={s.hello}>{`Set ${set.set} of ${set.sets} done. Good work.`}</W> : null}
     </View>
   );
 }

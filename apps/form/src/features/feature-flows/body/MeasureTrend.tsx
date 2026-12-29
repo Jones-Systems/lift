@@ -6,7 +6,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { MeasureEntries } from './MeasureEntries';
 import {
-  chartScale, describeScale, describeTrend, formatDay, formatValue, fromCm, inRange, kindLabel, rangeWorthwhile, RECENT_WEEKS, unitName, weeksOf,
+  chartScale, describeScale, describeTrend, formatDay, formatValue, fromCm, inRange, kindLabel, PART_GUIDE, rangeWorthwhile, RECENT_WEEKS, unitName, weeksOf,
   type LengthUnit, type MeasureKind, type MeasureRange, type SavedEntry,
 } from './measureModel';
 import { measure } from './measure.tokens';
@@ -56,8 +56,13 @@ export function MeasureTrend({ testID, tabs, kind, onKind, unit, onUnit, entries
           </View>
         ) : (
           <View testID="measure-trend-empty" style={[s.empty, { paddingHorizontal: gutter }]}>
-            <W kind="title" accessibilityRole="header">{`Nothing saved for your ${name.toLowerCase()} yet`}</W>
-            <W kind="body" ink="soft">Your first number starts the line here. One measurement every week or two is enough to see a change.</W>
+            <W kind="title" accessibilityRole="header">Nothing saved yet</W>
+            <W kind="body" ink="soft">{`Your first number for your ${name.toLowerCase()} starts a line here, and each one after that adds a point.`}</W>
+            <View style={s.how}>
+              <W kind="small" ink="soft">Where the tape goes</W>
+              <W kind="heading">{PART_GUIDE[kind].place}</W>
+              <W kind="body">{PART_GUIDE[kind].hold}</W>
+            </View>
           </View>
         )}
         {entries.length || gone ? (
@@ -66,7 +71,8 @@ export function MeasureTrend({ testID, tabs, kind, onKind, unit, onUnit, entries
             if (!brought.current) { brought.current = true; scroller.current?.scrollTo({ y: Math.max(0, listTop.current - height * 0.2), animated: false }); }
           }}>
             <Sheet style={[s.list, { paddingHorizontal: gutter, paddingBottom: measure.dock.room + bottom }]}>
-              <W kind="heading" ink="ink" accessibilityRole="header">{entries.length === 1 ? 'Your entry' : `All ${entries.length} entries`}</W>
+              <W kind="heading" ink="ink" accessibilityRole="header">{entries.length === 1 ? 'Your entry' : entries.length ? `All ${entries.length} entries` : 'No entries'}</W>
+              {entries.length > 1 ? <W kind="small" ink="inkSoft">Each is compared with the one before.</W> : null}
               <MeasureEntries testID="measure-history" entries={entries} unit={unit} selectedId={selected?.id ?? null} gone={gone} onShow={showOnChart} onDelete={onDelete} onUndo={onUndo} />
             </Sheet>
           </View>
@@ -85,6 +91,7 @@ const s = StyleSheet.create({
   figures: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: measure.space.s12, flexShrink: 1 },
   ranges: { columnGap: measure.space.s28 }, saying: { gap: measure.space.s6, marginTop: measure.space.s8 },
   empty: { gap: measure.space.s12, paddingTop: measure.space.s48 },
+  how: { gap: measure.space.s4, marginTop: measure.space.s28 },
   list: { flexGrow: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, gap: measure.space.s8 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: measure.space.s14, backgroundColor: measure.color.low, boxShadow: measure.dock.shadow } as ViewStyle,
 });

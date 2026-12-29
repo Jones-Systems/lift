@@ -28,8 +28,8 @@ export function ScanDone({ reps, gone, onDelete, onReview, onAnother, onClose }:
     <Page testID="scan-done">
       <TopRow onClose={onClose} closeLabel="Close" />
       <View style={s.words} accessibilityLiveRegion="polite">
-        <W kind={size === 'tall' ? 'display' : 'title'} accessibilityRole="header" testID="scan-done-title">{title}</W>
-        <W ink="soft" cap={1.6} testID="scan-done-sub">{gone ? 'You still did the set, and it still counts.' : `${repsText(reps)} in ${liftingSeconds(reps)} seconds, ready to watch.`}</W>
+        <W kind={size === 'tall' ? 'display' : 'title'} cap={size === 'short' ? 1.1 : undefined} accessibilityRole="header" testID="scan-done-title">{title}</W>
+        <W ink="soft" cap={size === 'short' ? 1.35 : 1.6} testID="scan-done-sub">{gone ? 'You still did the set, and it still counts.' : `${repsText(reps)} in ${liftingSeconds(reps)} seconds, ready to watch.`}</W>
       </View>
       <View onLayout={onRoom} style={[s.room, { minHeight: scan.room.done[size] }]} />
       <SetLine reps={reps} gone={gone} />

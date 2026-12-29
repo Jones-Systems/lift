@@ -28,6 +28,12 @@ export function depthText(frame: ReviewFrame): string {
   return hip.side === 'level' ? 'Hip level' : `Hip ${hip.cm}${NBSP}cm ${hip.side}`;
 }
 
+/** The nearest open place in front of the bar: past the plate, and past the face when the chest comes forward. */
+export function pastBody(frame: ReviewFrame, place: Place): number {
+  const m = place.perMetre, C = S.clear;
+  return Math.max(toPicture(place, frame.bar)[0] + C.plate * m, toPicture(place, frame.shoulder)[0] + (Math.sin((frame.backLean * Math.PI) / 180) * C.neck + C.face) * m);
+}
+
 /** How big the words on the picture are. They grow with the text size up to a cap, because the body does not grow. */
 export const labelSize = (place: Place, fontScale: number) => (place.compact ? S.label.compact : S.label.size) * Math.min(fontScale, S.label.cap);
 
@@ -40,7 +46,7 @@ export function stageLabels(frame: ReviewFrame, lens: Lens, place: Place, fontSc
     const from = side === 'right' ? Math.min(x, place.width - place.gutter / 2 - w) : Math.max(x, place.gutter / 2 + w);
     return { key, text, spoken, side, x: from, box: { x: side === 'right' ? from : from - w, y: y - h / 2, w, h } };
   };
-  const cm = barOffset(frame), away = oneDecimal(Math.abs(cm)), [barX, barY] = at(frame.bar), beyondPlate = barX + C.plate * m;
+  const cm = barOffset(frame), away = oneDecimal(Math.abs(cm)), [, barY] = at(frame.bar),  beyondPlate = pastBody(frame, place);
   const under = S.corner * Math.min(fontScale, S.label.cap) + h / 2;
   if (lens === 'path') {
     if (Math.abs(cm) < S.driftFrom) return [];
@@ -56,12 +62,12 @@ export function stageLabels(frame: ReviewFrame, lens: Lens, place: Place, fontSc
     return [make('depth', text, words, 'right', place.width - place.gutter - w, at(frame.knee)[1] - h / 2 - S.label.gap)];
   }
   if (lens !== 'angles') return [];
-  const [kneeX, kneeY] = at(frame.knee), [hipX, hipY] = at(frame.hip), [shoulderX, shoulderY] = at(frame.shoulder), apart = h + S.label.gap;
+  const [kneeX, kneeY] = at(frame.knee), [hipX, hipY] = at(frame.hip), [shoulderX, shoulderY] = at(frame.shoulder), apart = h + S.label.gap, backX = (shoulderX + hipX) / 2 - C.back * m;
   const barTop = Math.max(barY, under), back = Math.max((shoulderY + hipY) / 2, under);
   const bar = away === oneDecimal(0) ? { label: 'Bar', value: 'On line' } : { label: cm >= 0 ? 'Bar ahead' : 'Bar behind', value: `${away} cm` };
   return [
     make('bar', `Bar ${bar.value}`.replace(' On', ' on').replaceAll(' ', NBSP), `${bar.label} ${bar.value}`, 'right', beyondPlate, barTop),
-    make('back', `${place.compact ? 'Back' : 'Back lean'} ${frame.backLean}°`, `Back lean ${frame.backLean}°`, 'left', (shoulderX + hipX) / 2 - C.back * m, back),
+    make('back', `${backX - `Back lean ${frame.backLean}°`.length * size * S.label.em < place.gutter / 2 ? 'Back' : 'Back lean'} ${frame.backLean}°`, `Back lean ${frame.backLean}°`, 'left', backX, back),
     make('hip', `Hip ${frame.hipAngle}°`, `Hip ${frame.hipAngle}°`, 'left', hipX - C.hip * m, Math.max(hipY, back + apart)),
     make('knee', `Knee ${frame.kneeAngle}°`, `Knee ${frame.kneeAngle}°`, 'right', kneeX + C.knee * m, Math.max(kneeY, barTop + apart)),
   ];

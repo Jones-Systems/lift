@@ -4,7 +4,7 @@
 // back to checks that are not ticked.
 import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import Svg from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
 import { readyPose } from './figure/poses';
@@ -30,12 +30,12 @@ const THERE: Shot = { near: 1, turn: 0, ms: M.turnMs };
 /** What happens when, from the press. Every message stays long enough to be read from across the room. */
 function plan(run: Run): { moments: readonly Moment[]; end: number } {
   const count = (from: number): Moment[] => Array.from({ length: COUNT }, (_, i) => ({ at: from + i * M.countMs, phase: 'count' as const, left: COUNT - i }));
-  if (run === 'unchecked') return { moments: [{ at: 0, phase: 'walk', shot: { near: 1.3, turn: TURN, ms: M.nearMs } }, { at: M.nearMs, shot: { ...THERE, ms: M.arriveMs } }, ...count(M.uncheckedMs)], end: M.uncheckedMs + COUNT * M.countMs };
+  if (run === 'unchecked') return { moments: [{ at: 0, phase: 'walk', shot: { near: 1.22, turn: TURN, ms: M.nearMs } }, { at: M.nearMs, shot: { ...THERE, ms: M.arriveMs } }, ...count(M.uncheckedMs)], end: M.uncheckedMs + COUNT * M.countMs };
   const first = run === 'first', gap = first ? M.checkMs : M.quickMs, feet = first ? M.walkMs + M.closerMs : M.nearMs + M.arriveMs, clear = feet + gap * 3, from = clear + M.holdMs;
   return {
     moments: [
-      { at: 0, phase: 'walk', shot: { near: 1.42, turn: TURN, ms: M.nearMs } },
-      { at: M.nearMs, shot: { near: first ? 1.16 : 1, turn: TURN, ms: M.arriveMs } },
+      { at: 0, phase: 'walk', shot: { near: 1.26, turn: TURN, ms: M.nearMs } },
+      { at: M.nearMs, shot: { near: first ? 1.12 : 1, turn: TURN, ms: M.arriveMs } },
       ...(first ? [{ at: M.walkMs, phase: 'closer' as const }, { at: M.walkMs + M.closerMs - M.backMs, shot: { near: 1, turn: TURN, ms: M.backMs } }] : []),
       { at: feet, phase: 'feet' }, { at: feet + gap - M.turnMs, shot: THERE },
       { at: feet + gap, phase: 'side' }, { at: feet + gap * 2, phase: 'bar' }, { at: clear, phase: 'clear' }, ...count(from),
@@ -55,7 +55,7 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
   goesOn: boolean;
   onStart: () => void; onClose: () => void;
 }) {
-  const { width, gutter, compact, large } = useFlowEnv(), size = useTall(), stage = useStage();
+  const { width, gutter } = useFlowEnv(), size = useTall(), stage = useStage();
   const [run, setRun] = useState<Run | null>(goesOn ? 'again' : null);
   const [phase, setPhase] = useState<Phase>('walk'), [left, setLeft] = useState(COUNT), [shot, setShot] = useState<Shot>(THERE);
   const [room, onRoom] = useRoom();
@@ -92,7 +92,7 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
     <Page testID="scan-frame">
       <TopRow onClose={onClose} />
       {run === null ? (
-        <View style={{ minHeight: scan.loud.most[size] * scan.loud.line * scan.loud.lines }}>
+        <View style={{ minHeight: scan.loud.most[size] * scan.loud.line * scan.loud.lines + G.s8 }}>
           <Loud kept={false} lines={['Step into view']} testID="scan-frame-title" />
           <W ink="soft" cap={1.5} testID="scan-frame-lead">{`${banked > 0 ? `${filmedText(banked)} ` : ''}Tap start, then walk to your spot. ${STOPS}`}</W>
         </View>
@@ -106,7 +106,12 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
           {passed === CHECKS.length && bar && !counting ? <BarRing at={bar} /> : null}
           <View style={[s.side, { left: layout.side.x, top: layout.side.y, width: layout.side.width, height: layout.side.height }]}>
             {counting ? <Count key="count" value={left} width={layout.side.width} brass label={`Filming in ${left}`} testID="scan-count" />
-              : run === 'unchecked' ? null : <Checks passed={passed} />}
+              : run === 'unchecked' ? null : (
+                <>
+                  <Checks passed={passed} />
+                  {checked && phase !== 'clear' ? <Button kind="word" small label="Skip the checks" accessibilityHint="Goes straight to the count once you have walked to your spot" onPress={() => start('unchecked')} testID="scan-start-unchecked" style={s.skip} /> : null}
+                </>
+              )}
           </View>
         </>
       ) : null}
@@ -120,12 +125,8 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
         ) : (
           <>
             {/* Nothing to press where Start was: a second tap in the same spot must not change anything. */}
-            <View style={s.row}>
-              <Button kind="quiet" label="Cancel" onPress={cancel} testID="scan-cancel-count" />
-              {run === 'unchecked' || phase === 'clear' || phase === 'count' ? null
-                : <Button kind="word" label={compact || large ? 'Skip the checks' : 'Start without the checks'} onPress={() => start('unchecked')} testID="scan-start-unchecked" style={s.shrink} />}
-            </View>
-            <View style={s.stops}><W kind="small" ink="soft" cap={1.5} center testID="scan-stops">{STOPS}</W></View>
+            <Button kind="quiet" label="Cancel" onPress={cancel} testID="scan-cancel-count" style={s.cancel} />
+            <View style={s.stops}><W kind="small" ink="soft" cap={1.5} testID="scan-stops">{STOPS}</W></View>
           </>
         )}
       </View>
@@ -138,13 +139,13 @@ function BarRing({ at: [cx, cy] }: { at: readonly [number, number] }) {
   const drawn = useDrawn({ ms: 500 }), r = scan.mark.ring;
   return (
     <Arrives drawn={drawn} at={0.1} style={s.layer}>
-      <Svg width="100%" height="100%"><Drawn drawn={drawn} d={`M${cx} ${cy - r} a${r} ${r} 0 1 1 -0.01 0`} length={2 * Math.PI * r} /><Circle cx={cx} cy={cy} r={0} /></Svg>
+      <Svg width="100%" height="100%"><Drawn drawn={drawn} d={`M${cx} ${cy - r} a${r} ${r} 0 1 1 -0.01 0`} length={2 * Math.PI * r} /></Svg>
     </Arrives>
   );
 }
 
 const s = StyleSheet.create({
-  layer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' }, room: { flex: 1, pointerEvents: 'none' }, side: { position: 'absolute', justifyContent: 'center', pointerEvents: 'none' },
-  bottom: { justifyContent: 'flex-end', gap: G.s10 }, row: { flexDirection: 'row', alignItems: 'center', gap: G.s8 }, shrink: { flexShrink: 1, paddingHorizontal: G.s8 },
+  layer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' }, room: { flex: 1, pointerEvents: 'none' }, side: { position: 'absolute', justifyContent: 'center', pointerEvents: 'box-none' },
+  bottom: { justifyContent: 'flex-end', gap: G.s10 }, cancel: { alignSelf: 'flex-start' }, skip: { alignSelf: 'flex-start', paddingHorizontal: 0, marginTop: G.s12 },
   stops: { minHeight: tone.button, justifyContent: 'center' },
 });

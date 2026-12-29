@@ -5,14 +5,14 @@ import { tone } from './tone.tokens';
 const C = tone.color;
 export const review = {
   /** How the first screen is shared out: the picture takes what the rest leaves, within these limits. */
-  first: { rest: 534, restCompact: 392, least: 236, most: 430, large: 300 },
+  first: { rest: 534, restCompact: 434, least: 206, most: 430, large: 300 },
   stage: {
     /** The mid-foot line stands here, as a share of the width. */ line: 0.46,
     /** Metres of height the picture must hold: a standing person and the plate. */ metres: 1.78, top: 6, foot: 34, footCompact: 28,
     pitch: 0.035,
     lineWidth: 1.5, dash: '2 7', dashKnee: '7 6', path: 2, trail: 3.5, dot: 5, ring: 9, dotEdge: 2.5, lead: 12, tick: 5,
     /** Metres from a joint to the edge of the clothed body, so that a reading starts clear of it. */
-    clear: { plate: 0.255, knee: 0.12, hip: 0.22, back: 0.3 },
+    clear: { plate: 0.255, knee: 0.12, hip: 0.22, back: 0.37, neck: 0.3, face: 0.17 },
     label: { size: 15, compact: 14, cap: 1.35, line: 1.35, em: 0.58, gap: 6 },
     corner: 28, driftFrom: 2,
     pace: { step: 0.2, dot: 2.6, on: 3.6, from: 0.66, apart: 0.17, lift: 34 },

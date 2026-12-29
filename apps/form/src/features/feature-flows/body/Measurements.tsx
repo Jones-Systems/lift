@@ -5,13 +5,15 @@
 // The words describe numbers only: no targets, no judgement, no colour for direction.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
+import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../shared/motion';
+import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { createDial, useDialValue, type Dial } from './measureDial';
 import { MeasureConsent, SaveButton } from './MeasureConsent';
 import { MeasureRule } from './MeasureRule';
-import { Guide, MeasureStage, PartChoices, SavedLink } from './MeasureStage';
+import { Guide, MeasureStage, PartChoices, SavedLink, useFollow } from './MeasureStage';
 import { MeasureTrend } from './MeasureTrend';
 import {
   compareWithPrior, formatDay, formatValue, fromCm, kindLabel, ofKind, PART_GUIDE, priorTo, SAMPLE_HISTORY, SAMPLE_START_CM, SAMPLE_TODAY, toCm, withEntry,
@@ -109,14 +111,16 @@ function Entry({ testID, tabs, kind, onKind, unit, onUnit, dial, entries, asking
 }) {
   const { height, large, gutter } = useFlowEnv(), { bottom } = useSafeAreaInsets(), name = kindLabel(kind), guide = PART_GUIDE[kind];
   const today = entries.find((entry) => entry.day === SAMPLE_TODAY) ?? null, prior = priorTo(entries, SAMPLE_TODAY);
+  // The first save takes the question away: the words and controls move to their new places instead of jumping there.
+  const reduce = useReduceMotion(), moves = !!notice && !notice.before.length && !reduce, [top, setTop] = useState<number | null>(null), follow = useFollow(top, moves);
   const priorMark = useMemo(() => (prior ? { value: fromCm(prior.cm, unit), day: prior.day } : null), [prior, unit]);
   return (
     <ScrollView testID={`${testID}-scroll`} style={s.fill} contentContainerStyle={[s.page, { minHeight: height }]} keyboardShouldPersistTaps="handled">
       <View style={{ paddingHorizontal: gutter }}>{tabs}</View>
       <PartChoices kind={kind} onKind={onKind} />
-      <MeasureStage kind={kind} dial={dial} unit={unit} onUnit={onUnit} settle={notice?.entry.id ?? null} least={large ? measure.stage.leastLarge : measure.stage.least}
-        link={entries.length ? <SavedLink count={entries.length} onPress={onTrend} testID="measure-open-trend" /> : null} />
-      <View style={[s.controls, { paddingHorizontal: gutter }]}>
+      <MeasureStage kind={kind} dial={dial} unit={unit} onUnit={onUnit} settle={notice?.entry.id ?? null} least={large ? measure.stage.leastLarge : measure.stage.least} moves={moves}
+        link={entries.length ? <SavedLink count={entries.length} settle={notice?.entry.id ?? null} onPress={onTrend} testID="measure-open-trend" /> : null} />
+      <Reanimated.View onLayout={(event) => setTop(event.nativeEvent.layout.y)} style={[s.controls, { paddingHorizontal: gutter }, follow]}>
         <MeasureRule testID="measure-tape" dial={dial} label={name} unit={unit} prior={priorMark} saved={today ? fromCm(today.cm, unit) : null} rollKey={`${kind}-${unit}`} />
         {asking ? null : (
           <>
@@ -124,11 +128,11 @@ function Entry({ testID, tabs, kind, onKind, unit, onUnit, dial, entries, asking
               {notice ? <Kept dial={dial} unit={unit} notice={notice} prior={prior} onUndo={onUndo} /> : <Compare dial={dial} prior={prior} unit={unit} name={name} />}
             </View>
             <Next dial={dial} unit={unit} today={today} onSave={onSave} onTrend={onTrend} />
-            <W kind="small" ink="soft" center style={{ paddingBottom: measure.space.s12 + bottom }} testID="measure-saving-on">Only you can see your measurements.</W>
+            <W kind="small" ink="soft" center cap={1.5} style={{ paddingBottom: measure.space.s12 + bottom }} testID="measure-saving-on">Only you can see your measurements.</W>
           </>
         )}
         {large && !asking ? <View style={s.guide}><Guide place={guide.place} hold={guide.hold} /></View> : null}
-      </View>
+      </Reanimated.View>
       {asking ? <MeasureConsent on={savingOn} onChange={onSavingOn} dial={dial} unit={unit} onSave={onSave} /> : null}
     </ScrollView>
   );
@@ -137,7 +141,7 @@ function Entry({ testID, tabs, kind, onKind, unit, onUnit, dial, entries, asking
 /** What the number is against the last one, or, for a part with nothing saved, that it is the first. */
 function Compare({ dial, prior, unit, name }: { dial: Dial; prior: SavedEntry | null; unit: LengthUnit; name: string }) {
   const value = useDialValue(dial);
-  return <W kind="body" ink="cream" cap={1.6} center style={s.compare} testID={prior ? 'measure-compare' : 'measure-prior'}>{prior ? compareWithPrior(value, prior, unit) : `Nothing saved yet for your ${name.toLowerCase()}`}</W>;
+  return <W kind="body" ink="cream" cap={1.3} center style={s.compare} testID={prior ? 'measure-compare' : 'measure-prior'}>{prior ? compareWithPrior(value, prior, unit) : `Nothing saved yet for your ${name.toLowerCase()}`}</W>;
 }
 
 /** That it was saved, for as long as the number on the rule is still the one that was saved. */
@@ -161,9 +165,9 @@ function DeleteQuestion({ entry, unit, onDelete, onKeep }: { entry: SavedEntry; 
       <W kind="title" ink="ink" accessibilityRole="header">Delete this entry?</W>
       <View style={s.what}>
         <Num kind="number" ink="ink" value={formatValue(fromCm(entry.cm, unit))} unit={unit} />
-        <W kind="body" ink="inkSoft">{`${kindLabel(entry.kind)}, ${formatDay(entry.day)}`}</W>
+        <W kind="body" ink="inkSoft" cap={1.4}>{`${kindLabel(entry.kind)}, ${formatDay(entry.day)}`}</W>
       </View>
-      <W kind="body" ink="ink">It goes from your list and from the trend. Your other entries stay as they are. You can undo this until you leave the page.</W>
+      <W kind="body" ink="ink" cap={1.4}>It will be removed from your list and from the trend. You can undo this until you leave the page.</W>
       <View style={s.answers}>
         <Button kind="danger" on="sheet" label="Delete entry" testID="measure-delete-confirm" onPress={onDelete} />
         <Button kind="quiet" on="sheet" label="Keep entry" testID="measure-delete-cancel" onPress={onKeep} />

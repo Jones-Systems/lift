@@ -1,6 +1,6 @@
 // No set yet. The body does one sample squat, so the screen already shows what a review is, and one button starts the
 // first film. Tap the body to see the squat again.
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../shared/motion';
@@ -24,16 +24,17 @@ export function EmptyReview({ onFilm }: { onFilm: () => void }) {
   const reduce = useReduceMotion(), player = useReviewPlayer(SAMPLE, AT_START), source = useLive(player, false);
   const tall = Math.max(review.first.least, Math.min(review.first.most, height * (large ? 0.4 : 0.52)));
   const view = useMemo(() => { const place = stagePlace(width, tall, compact, gutter); return { ...stageView(place), x: width * 0.5 }; }, [width, tall, compact, gutter]);
+  const [seen, setSeen] = useState(false), ready = useCallback(() => setSeen(true), []);
   useEffect(() => {
-    if (reduce) return undefined;
+    if (reduce || !seen) return undefined;
     const timer = setTimeout(() => player.play(), review.time.arriveMs);
     return () => clearTimeout(timer);
-  }, [player, reduce]);
+  }, [player, reduce, seen]);
   return (
     <View testID="review-empty" style={s.empty}>
       <Pressable testID="review-empty-figure" accessibilityRole="button" accessibilityLabel="Show the sample squat again" onPress={() => { haptic('selection'); player.toggle(); }} style={{ width, height: tall }}>
         <FootShade x={view.x} y={view.y} perMetre={view.perMetre} />
-        <Figure live={source} bar view={view} still="ready" />
+        <Figure live={source} bar view={view} still="ready" onReady={ready} />
       </Pressable>
       <View style={[s.words, { paddingHorizontal: gutter, paddingBottom: G.s20 + bottom }]}>
         <W kind="title" accessibilityRole="header">See your own lift from the side</W>

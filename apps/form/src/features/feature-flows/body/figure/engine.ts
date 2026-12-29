@@ -4,7 +4,7 @@ import figureHeader from '../../../../../assets/figure/figure.json';
 import { mixRows, theBody, type Row } from './poses';
 import { readFigure, type FigureHeader } from './asset';
 import { FormRenderer, type Shot } from './renderer';
-import { EVERYDAY } from './surface';
+import { EVERYDAY, readShape } from './surface';
 import type { Band, FigureView, LiveSource, Solid } from './types';
 
 export type Want = { pose: Row | null; live: LiveSource | null; bar: boolean; view: FigureView; band: Band | null; solids: readonly Solid[]; breathe: boolean; glideMs: number; calm: boolean };
@@ -27,9 +27,9 @@ export class FigureEngine {
   /** What is on screen, and where a glide set off from. */
   private now: Held | null = null; private from: Held | null = null; private at = 0; private unlisten: (() => void) | null = null; private leftAt = -1e9; private width = 0; private due = false;
 
-  constructor(figure: ReturnType<typeof readFigure>) {
+  constructor(figure: ReturnType<typeof readFigure>, shape: Float32Array | null) {
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', pointerEvents: 'none' });
-    this.renderer = new FormRenderer(this.canvas, figure, theBody(), EVERYDAY);
+    this.renderer = new FormRenderer(this.canvas, figure, theBody(), EVERYDAY, shape);
     this.renderer.scale = Math.min(2, window.devicePixelRatio || 1);
     this.renderer.onRestored = () => this.wake();
     new ResizeObserver(() => this.wake()).observe(this.canvas);
@@ -78,12 +78,13 @@ export class FigureEngine {
 
 let made: Promise<FigureEngine> | null = null;
 /** The shared body, made on first use. A failure is not kept, so the next screen may try again. */
-export function figureEngine(url: string): Promise<FigureEngine> {
+export function figureEngine(url: string, shapeUrl: string): Promise<FigureEngine> {
   made ??= (async () => {
     // Ask before downloading two megabytes for a browser that cannot draw them.
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('This browser cannot draw 3D');
-    const res = await fetch(url); if (!res.ok) throw new Error('The figure did not download');
-    return new FigureEngine(readFigure(figureHeader as unknown as FigureHeader, await res.arrayBuffer()));
+    const [res, dressed] = await Promise.all([fetch(url), fetch(shapeUrl).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]); if (!res.ok) throw new Error('The figure did not download');
+    const figure = readFigure(figureHeader as unknown as FigureHeader, await res.arrayBuffer());
+    return new FigureEngine(figure, dressed && readShape(dressed, figure));
   })();
   made.catch(() => { made = null; });
   return made;

@@ -7,8 +7,11 @@ import type { MeasureKind } from './measureModel';
 import { measure } from './measure.tokens';
 
 type Point = readonly [number, number, number];
-/** `reach`: where the right-hand end of the tape is, in metres from the point the camera looks at. `near`: how much closer than the whole body. */
-type Part = Readonly<{ band: Band; focus: Point; reach: number; near: number; crop: number }>;
+/**
+ * `end`: the right-hand end of the tape, in metres from the point the camera looks at. `hang`: how far the arm hangs out past
+ * it. `head`: whether the picture shows the head; if not it ends at the shoulders or below. `near`: a metre, as a share of the width.
+ */
+type Part = Readonly<{ band: Band; focus: Point; end: number; hang: number; head: boolean; near: number }>;
 
 const PITCH = 0.03;
 const STRIDE = 7;
@@ -25,11 +28,11 @@ function partsOf(): Record<MeasureKind, Part> {
   const long = Math.hypot(elbow[0] - shoulder[0], elbow[1] - shoulder[1], elbow[2] - shoulder[2]);
   const thigh = along(hip, knee, (hip[1] - BANDS.thigh.at) / (hip[1] - knee[1]));
   parts = {
-    waist: { band: BANDS.waist, focus: [0, BANDS.waist.at, trunk[2]], reach: 0.17, near: 1, crop: 0.95 },
-    hips: { band: BANDS.hips, focus: [0, BANDS.hips.at, trunk[2]], reach: 0.18, near: 1.3, crop: 1.12 },
-    chest: { band: BANDS.chest, focus: [0, BANDS.chest.at, trunk[2]], reach: 0.18, near: 1.34, crop: 1.12 },
-    thigh: { band: BANDS.thigh, focus: thigh, reach: 0.09, near: 1.5, crop: 1.3 },
-    upper_arm: { band: BANDS.arm, focus: along(shoulder, elbow, BANDS.arm.at / long), reach: 0.055, near: 1.7, crop: 1.4 },
+    waist: { band: BANDS.waist, focus: [0, BANDS.waist.at, trunk[2]], end: 0.165, hang: 0.135, head: true, near: 1.05 },
+    hips: { band: BANDS.hips, focus: [0, BANDS.hips.at, trunk[2]], end: 0.15, hang: 0.155, head: false, near: 1.24 },
+    chest: { band: BANDS.chest, focus: [0, BANDS.chest.at, trunk[2]], end: 0.205, hang: 0.1, head: true, near: 1.2 },
+    thigh: { band: BANDS.thigh, focus: thigh, end: 0.08, hang: 0.14, head: false, near: 1.3 },
+    upper_arm: { band: BANDS.arm, focus: along(shoulder, elbow, BANDS.arm.at / long), end: 0.045, hang: 0.075, head: true, near: 1.24 },
   };
   return parts;
 }
@@ -41,11 +44,11 @@ export type StageShape = Readonly<{ view: FigureView; band: Band; /** The tape's
 
 /** Shares a stage of `width` by `height` between the body and the number's column. */
 export function stageShape(kind: MeasureKind, width: number, height: number, compact: boolean, large: boolean): StageShape {
-  const S = measure.stage, part = partsOf()[kind], y = Math.round(height * S.tapeAt), column = Math.round(width * (large ? S.columnLarge : compact ? S.columnCompact : S.column));
-  // The whole head if the body is still large that way; otherwise closer, so that the picture ends at the shoulders.
-  const whole = (y - S.linkTop) / (HEAD - part.band.at), close = width * part.crop;
-  const head = part.near === 1 && whole >= width * S.wholeFrom, perMetre = head ? whole : Math.max(close, width);
-  // The tape's right-hand end stays the same distance from the column whichever part it lies on.
-  const end = column - S.before, x = end - part.reach * perMetre;
-  return { band: part.band, y, end, column, whole: head, view: { yaw: FRONT_TURNED, pitch: PITCH, perMetre, x, y, focus: part.focus } };
+  const S = measure.stage, part = partsOf()[kind], y = Math.round(height * (large ? S.tapeAtLarge : S.tapeAt)), column = Math.round(width * (large ? S.columnLarge : compact ? S.columnCompact : S.column));
+  // The whole head if the body is still large that way; otherwise closer, so that the picture ends below it.
+  const fits = Math.min(width * part.near, (y - S.linkTop * 2) / (HEAD - part.focus[1])), head = part.head && fits >= width * S.wholeFrom;
+  const perMetre = head ? fits : width * Math.max(part.near, S.cropFrom);
+  // The arm hangs just clear of the words beside it.
+  const end = column - part.hang * perMetre - measure.space.s8, x = end - part.end * perMetre;
+  return { band: part.band, y, end: end + measure.space.s4, column, whole: head, view: { yaw: FRONT_TURNED, pitch: PITCH, perMetre, x, y, focus: part.focus } };
 }

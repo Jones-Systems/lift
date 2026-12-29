@@ -61,6 +61,20 @@ export function MeasureRule({ dial, label, unit, prior, saved, rollKey, testID }
     });
   }, [at, show, slide]);
 
+  /** Glides to the number that is already set as the one to save; only the rule and the big number travel. */
+  const glide = useCallback((from: number, ms: number) => {
+    const to = tenths(dial.value());
+    let began: number | null = null;
+    frame.current = requestAnimationFrame(function tick(now: number) {
+      began ??= now;
+      const u = Math.min(1, (now - began) / ms), steps = u >= 1 ? to : from + (to - from) * (1 - (1 - u) ** 4);
+      at.value = steps; show(steps); dial.show(Math.round(steps) / PER_UNIT);
+      if (u < 1) frame.current = requestAnimationFrame(tick);
+    });
+  }, [at, dial, show]);
+  // It comes to rest under the mark when the screen opens, which shows that it slides.
+  useEffect(() => { if (!live.current.reduce) glide(tenths(dial.value()) - measure.openSteps, M.settleInMs); }, [dial, glide]);
+
   // Another part or unit: glide to its number. The value to save is already set; only the rule and the big number travel.
   const lastRoll = useRef(rollKey);
   useEffect(() => {
@@ -68,15 +82,9 @@ export function MeasureRule({ dial, label, unit, prior, saved, rollKey, testID }
     lastRoll.current = rollKey; stop();
     const to = tenths(dial.value()), from = place.current;
     if (reduce) { at.value = to; show(to); dial.show(dial.value()); return undefined; }
-    let began: number | null = null;
-    frame.current = requestAnimationFrame(function tick(now: number) {
-      began ??= now;
-      const u = Math.min(1, (now - began) / M.rollMs), steps = u >= 1 ? to : from + (to - from) * (1 - (1 - u) ** 4);
-      at.value = steps; show(steps); dial.show(Math.round(steps) / PER_UNIT);
-      if (u < 1) frame.current = requestAnimationFrame(tick);
-    });
+    glide(from, M.rollMs);
     return () => cancelAnimationFrame(frame.current);
-  }, [rollKey, reduce, at, dial, show, stop]);
+  }, [rollKey, reduce, at, dial, glide, show, stop]);
   useEffect(() => () => stop(), [stop]);
 
   const nudge = useCallback((steps: number, quiet?: boolean) => {

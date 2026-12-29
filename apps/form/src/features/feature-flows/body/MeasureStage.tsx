@@ -1,6 +1,6 @@
 // The body with a tape round the part being measured, and beside it, on the same line as the tape, the number. Choosing
 // another part moves the camera to it and lays the tape there; the words stay where they are.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../shared/icons';
@@ -25,34 +25,47 @@ const FADE = Platform.OS === 'web' ? {
   close: { maskImage: `linear-gradient(180deg, transparent 0%, #000 ${S.fadeTop * 200}%, #000 ${100 - S.fadeBottom * 100}%, transparent 100%)` } as unknown as ViewStyle,
 } : { whole: null, close: null };
 
-export function MeasureStage({ kind, dial, unit, onUnit, settle, link, least }: {
+export function MeasureStage({ kind, dial, unit, onUnit, settle, link, least, moves }: {
   kind: MeasureKind; dial: Dial; unit: LengthUnit; onUnit: (unit: LengthUnit) => void;
   /** Changes when a number has just been saved: the number settles into its place. */ settle: string | null;
-  /** The way to the trend, top right. */ link: ReactNode; least: number;
+  /** The way to the trend, top right. */ link: ReactNode; least: number; /** The stage is about to grow after a first save: the words move to their new place instead of jumping there. */ moves: boolean;
 }) {
   const { width, compact, large, gutter } = useFlowEnv();
   const [height, setHeight] = useState<number>(Math.max(least, S.guess));
   const shape = useMemo(() => stageShape(kind, width, height, compact, large), [kind, width, height, compact, large]);
   const pose = standPose().row, name = kindLabel(kind), guide = PART_GUIDE[kind];
-  const from = shape.end, to = width - gutter;
+  const from = shape.end, to = width - gutter, follow = useFollow(shape.y, moves);
   return (
     <View testID="measure-entry-card" style={[s.stage, { minHeight: least }]} onLayout={(event) => { const next = Math.round(event.nativeEvent.layout.height); if (next > 0 && next !== height) setHeight(next); }}>
       <View style={[StyleSheet.absoluteFill, shape.whole ? FADE.whole : FADE.close]}>
         <Figure testID="measure-figure" still="front" pose={pose} view={shape.view} band={shape.band} breathe glideMs={M.glideMs}
           label={`A person standing, with a tape round the ${name.toLowerCase()}.`} />
       </View>
-      <Leader key={kind} left={from} top={shape.y} width={to - from} />
-      <View style={[s.above, { left: shape.column, right: gutter, height: shape.y - N.lift }]}>
-        <W kind="small" ink="soft" cap={large ? 1.3 : undefined} accessibilityRole="header" testID="measure-title">{`${name} today`}</W>
-        <Settling playKey={settle}><BigNumber dial={dial} unit={unit} name={name} room={to - shape.column} /></Settling>
-      </View>
-      <View style={[s.below, { left: shape.column, right: gutter, top: shape.y }]}>
-        <UnitToggle unit={unit} onChange={onUnit} testID="measure-unit" />
-        {large ? null : <Guide place={guide.place} hold={height - shape.y > S.holdFrom ? guide.hold : null} />}
-      </View>
+      <Reanimated.View style={[s.words, follow]}>
+        <Leader key={kind} left={from} top={shape.y} width={to - from} again={settle} />
+        <View style={[s.above, { left: shape.column, right: gutter, height: shape.y - N.lift }]}>
+          {large ? null : <W kind="small" ink="soft" accessibilityRole="header" testID="measure-title">{`${name} today`}</W>}
+          <Settling playKey={settle} delay={M.leaderMs * 0.6}><BigNumber dial={dial} unit={unit} name={name} room={to - shape.column} /></Settling>
+        </View>
+        <View style={[s.below, { left: shape.column, right: gutter, top: shape.y }]}>
+          <UnitToggle unit={unit} onChange={onUnit} testID="measure-unit" />
+          {large ? null : <Guide place={guide.place} hold={height - shape.y > S.holdFrom ? guide.hold : null} />}
+        </View>
+      </Reanimated.View>
       <View style={[s.link, { right: gutter }]}>{link}</View>
     </View>
   );
+}
+
+/** Starts from where it was when its place changes, and moves over to the new one. `y` is that place, once it is known. */
+export function useFollow(y: number | null, on: boolean) {
+  const last = useRef(y), lift = useSharedValue(0);
+  useLayoutEffect(() => {
+    const was = last.current; last.current = y;
+    if (!on || was === null || y === null || was === y) return;
+    lift.value = was - y; lift.value = withTiming(0, { duration: M.glideMs, easing: Easing.inOut(Easing.cubic) });
+  }, [lift, on, y]);
+  return useAnimatedStyle(() => ({ transform: [{ translateY: lift.value }] }));
 }
 
 /** Where the tape goes and how to hold it. */
@@ -78,25 +91,26 @@ function BigNumber({ dial, unit, name, room }: { dial: Dial; unit: LengthUnit; n
 }
 
 /** The number comes down onto its line once when it is saved. */
-function Settling({ playKey, children }: { playKey: string | null; children: ReactNode }) {
+function Settling({ playKey, delay, children }: { playKey: string | null; delay: number; children: ReactNode }) {
   const reduce = useReduceMotion(), size = useSharedValue(1);
   useEffect(() => {
     if (reduce || !playKey) return undefined;
-    size.value = withSequence(withTiming(N.from, { duration: 130, easing: Easing.out(Easing.quad) }), withSpring(1, measure.spring.land));
+    size.value = withDelay(delay, withSequence(withTiming(N.from, { duration: M.liftMs, easing: Easing.out(Easing.quad) }), withSpring(1, measure.spring.land)));
     return () => { cancelAnimation(size); size.value = 1; };
-  }, [playKey, reduce, size]);
+  }, [delay, playKey, reduce, size]);
   const land = useAnimatedStyle(() => ({ transform: [{ scale: size.value }] }));
   return <Reanimated.View style={[s.settling, land]}>{children}</Reanimated.View>;
 }
 
-/** The line from the tape to the number. It is drawn once the camera has come to rest on the part. */
-function Leader({ left, top, width }: { left: number; top: number; width: number }) {
-  const reduce = useReduceMotion(), drawn = useSharedValue(reduce ? 1 : 0);
+/** The line from the tape to the number. It is drawn once the camera has come to rest on the part, and once more when the number is saved. */
+function Leader({ left, top, width, again }: { left: number; top: number; width: number; again: string | null }) {
+  const reduce = useReduceMotion(), drawn = useSharedValue(reduce ? 1 : 0), opened = useRef(false);
   useEffect(() => {
-    if (reduce) { drawn.value = 1; return undefined; }
-    drawn.value = withDelay(M.leaderWaitMs, withTiming(1, { duration: M.leaderMs, easing: Easing.out(Easing.cubic) }));
+    if (reduce || (opened.current && !again)) { drawn.value = 1; return undefined; }
+    const draw = withTiming(1, { duration: M.leaderMs, easing: Easing.out(Easing.cubic) });
+    drawn.value = 0; drawn.value = opened.current ? draw : withDelay(M.leaderWaitMs, draw); opened.current = true;
     return () => cancelAnimation(drawn);
-  }, [drawn, reduce]);
+  }, [again, drawn, reduce]);
   const draw = useAnimatedStyle(() => ({ transform: [{ scaleX: drawn.value }] }));
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: Math.min(1, drawn.value * 4) }] }));
   return (
@@ -135,11 +149,11 @@ export function UnitToggle({ unit, onChange, testID }: { unit: LengthUnit; onCha
 }
 
 /** The way to the trend: how many are saved, and an arrow. */
-export function SavedLink({ count, onPress, testID }: { count: number; onPress: () => void; testID: string }) {
+export function SavedLink({ count, settle, onPress, testID }: { count: number; settle: string | null; onPress: () => void; testID: string }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${count} saved. See the trend.`} onPress={() => { haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.saved, pressed && s.savedPressed]}>
-      <W kind="strong" ink="cream" cap={1.5}>{`${count} saved`}</W>
+      <Settling playKey={settle} delay={M.countMs}><W kind="strong" ink="cream" cap={1.5}>{`${count} saved`}</W></Settling>
       <Icon name="chevron-right" size={measure.space.s20} color={C.soft} />
     </Pressable>
   );
@@ -150,7 +164,7 @@ const s = StyleSheet.create({
   above: { position: 'absolute', top: 0, justifyContent: 'flex-end', pointerEvents: 'none' } as ViewStyle,
   below: { position: 'absolute' },
   link: { position: 'absolute', top: S.linkTop },
-  settling: { transformOrigin: 'left bottom', alignSelf: 'flex-start' },
+  words: { ...StyleSheet.absoluteFill, pointerEvents: 'box-none' } as ViewStyle, settling: { transformOrigin: 'left bottom' },
   guide: { gap: measure.space.s2 }, place: { fontFamily: tone.font.strong },
   leader: { position: 'absolute', height: S.dot * 2, pointerEvents: 'none' } as ViewStyle,
   line: { position: 'absolute', left: S.dot, right: 0, top: S.dot - S.line / 2, height: S.line, backgroundColor: C.brass, transformOrigin: 'left' },

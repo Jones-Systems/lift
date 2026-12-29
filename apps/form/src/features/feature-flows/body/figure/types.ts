@@ -23,5 +23,6 @@ export type FigureProps = {
   /** How long a change of pose, view or tape takes. */ glideMs?: number;
   /** The picture used where live 3D cannot run. */ still: StillId;
   /** One plain sentence for assistive tech. Leave it empty when the words beside it already say it. */ label?: string;
+  /** Called once, when the body (or the picture in its place) is on screen. */ onReady?: () => void;
   testID?: string; style?: StyleProp<ViewStyle>;
 };

@@ -130,7 +130,7 @@ export class FormRenderer {
   scale = 1;
   onRestored?: () => void;
 
-  constructor(canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly body: Body, private readonly shape: Shape) {
+  constructor(canvas: HTMLCanvasElement, private readonly figure: Figure, private readonly body: Body, private readonly shape: Shape, private readonly saved: Float32Array | null = null) {
     if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
     this.canvas = canvas; this.palette = new Float32Array(body.names.length * 16);
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
@@ -143,7 +143,7 @@ export class FormRenderer {
     const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This device cannot draw 3D');
     this.gl = gl; this.programs.clear();
-    const { figure } = this, f = buildSurface(figure, this.body.names, this.shape), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
+    const { figure } = this, f = buildSurface(figure, this.body.names, this.shape, this.saved), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const buffer = (data: BufferSource) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); };
     for (const [at, n, data] of [[0, 3, f.pos], [3, 3, f.nor], [5, 4, f.extra]] as const) { buffer(data as BufferSource); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); }
     buffer(figure.bones as BufferSource); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);

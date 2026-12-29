@@ -56,7 +56,7 @@ const standing = ({ away, high }: PhoneAt): readonly Place[] => [[-away - 0.1, 0
 export function guideView(box: Box, tip: number): FigureView {
   const phone = standing(PHONE_AT[tip]), middle: Place = [0, 0.9, 0];
   if (tip === 0) return fitView(box, -0.66, 0.52, [...BODY, ...phone, [0, 0, 1.12]], middle);
-  if (tip === 1) return fitView(box, 0.34, 0.03, [...BODY, ...phone], middle);
+  if (tip === 1) return fitView(box, 0.34, 0, [...BODY, ...phone], middle);
   return fitView(box, -1.02, 0.36, [...BODY, ...phone, [-AWAY - 0.1, 0, 0.2]], middle);
 }
 
@@ -71,21 +71,21 @@ export const GUIDE = {
 /* ---------------- the filming screens ---------------- */
 
 /** All that a body with a bar on its back takes up from the side, standing and at the bottom. */
-const LIFT: readonly Place[] = [[0, 0, -0.31], [0, 0, 0.36], [0, 1.76, 0]];
+const TOP = 1.76, LIFT: readonly Place[] = [[0, 0, -0.31], [0, 0, 0.36], [0, TOP, 0]];
 const HIPS: Place = [0, HIP, 0.025];
 
 /** How the filming screens share their middle: the checks or the count on the left, the body in its marks on the right. */
 export function setLayout(box: Box, gutter: number, width: number) {
   const { pad, landFrom } = scan.mark, air = pad + (box.height * (landFrom - 1)) / 2, most = width - gutter * 2 - scan.side.least - scan.side.gap - pad * 2;
   const place: Box = { x: width - gutter - pad - most, y: box.y + air, width: most, height: box.height - air * 2 };
-  const view = fitView(place, SIDE, 0.015, LIFT, HIPS), tall = 1.76 * view.perMetre + pad * 2, wide = 0.67 * view.perMetre + pad * 2;
+  const view = fitView(place, SIDE, 0.015, LIFT, HIPS), tall = TOP * view.perMetre + pad * 2, wide = 0.67 * view.perMetre + pad * 2;
   // The marks hug the body and stand at the right edge, so that the count has all the room that is left.
   const marks: Box = { x: width - gutter - wide, y: box.y + (box.height - tall) / 2, width: wide, height: tall };
   const body = fitView({ x: marks.x + pad, y: marks.y + pad, width: wide - pad * 2, height: tall - pad * 2 }, SIDE, 0.015, LIFT, HIPS);
   return { view: body, marks, side: { x: gutter, y: marks.y, width: marks.x - gutter - scan.side.gap, height: tall } };
 }
-/** The same place seen when someone stands nearer the phone, or is turned towards it. */
-export const shotOf = (view: FigureView, nearer: number, turn: number): FigureView => ({ ...view, perMetre: view.perMetre * nearer, yaw: SIDE + turn });
+/** The same place seen when someone stands nearer the phone, or is turned towards it. Nearer, it is the feet that leave the picture. */
+export const shotOf = (view: FigureView, nearer: number, turn: number): FigureView => ({ ...view, perMetre: view.perMetre * nearer, y: view.y + view.perMetre * (nearer - 1) * (TOP - HIP), yaw: SIDE + turn });
 
 /** Four corners, as in a camera. */
 export function cornerPath({ x, y, width: w, height: h }: Box): string {

@@ -110,8 +110,12 @@ function drape(fig: Figure, pos: Float32Array, loose: Float32Array, off: Float32
   for (const v of own) for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * off[v];
 }
 
-export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape): Surface {
-  const { count, base, height } = fig, raise = new Float32Array(count), loose = new Float32Array(count), cloth = new Float32Array(count), extra = new Float32Array(count * 4), grow = shape.mass ? growth(fig) : null;
+/**
+ * The clothed body, point by point. Working it out takes about a second, so the result is saved with the app
+ * (`assets/figure/everyday.bin`, see `saveShape`) and this runs only when that file is missing or does not match.
+ */
+export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape, saved: Float32Array | null = null): Surface {
+  const { count, base, height } = fig, raise = new Float32Array(count), loose = new Float32Array(count), cloth = new Float32Array(count), extra = new Float32Array(count * 4), grow = shape.mass && !saved ? growth(fig) : null;
   const isArm = bones.map((n) => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHead = bones.map((n) => n === 'head');
   for (let v = 0; v < count; v += 1) {
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
@@ -123,6 +127,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     raise[v] = height[v] * shape.definition * (1 - Math.max(legs, top) * 0.95) + (grow ? grow[v] * shape.mass : 0) + hair * 0.011;
     cloth[v] = hang; extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
   }
+  if (saved) return { pos: saved, nor: normals(saved, fig.indices), extra };
   const pos = lift(fig, raise);
   drape(fig, pos, loose, cloth);
   shoes(fig, pos);
@@ -132,3 +137,10 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
 
 /** A grown-up in ordinary shape, not an athlete. */
 export const EVERYDAY: Shape = { definition: 0.22, mass: -0.35 };
+
+/** The clothed body as a file: two bytes for each coordinate over this span, which is finer than a twentieth of a millimetre. */
+const SPAN = { from: [-0.5, 0, -0.2], size: [1, 1.8, 0.5] };
+export const saveShape = (pos: Float32Array): Uint16Array => Uint16Array.from(pos, (x, i) => Math.round(((x - SPAN.from[i % 3]) / SPAN.size[i % 3]) * 65535));
+export function readShape(bin: ArrayBuffer, fig: Figure): Float32Array | null {
+  return bin.byteLength === fig.count * 6 ? Float32Array.from(new Uint16Array(bin), (x, i) => SPAN.from[i % 3] + (x / 65535) * SPAN.size[i % 3]) : null;
+}

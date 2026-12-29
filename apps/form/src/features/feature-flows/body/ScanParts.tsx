@@ -61,7 +61,7 @@ export function Loud({ lines, testID, kept = true }: { lines: Lines; testID?: st
   const { width, gutter } = useFlowEnv(), size = useTall(), L = scan.loud;
   const longest = Math.max(...lines.map((line) => line.length)), points = Math.max(L.least, Math.min(L.most[size], (width - gutter * 2) / (longest * L.perLetter)));
   return (
-    <View style={kept ? { minHeight: L.most[size] * L.line * L.lines } : null}>
+    <View style={kept ? { minHeight: L.most[size] * L.line * L.lines + G.s8 } : null}>
       <W kind="display" cap={1} accessibilityRole="header" accessibilityLiveRegion="assertive" accessibilityLabel={spoken(lines)} testID={testID} style={[s.loud, { fontSize: points, lineHeight: points * L.line }]}>{lines.join('\n')}</W>
     </View>
   );

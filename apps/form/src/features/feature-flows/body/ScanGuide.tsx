@@ -100,16 +100,16 @@ const long = (spots: readonly Spot[]) => spots.reduce((sum, [x, y], i) => (i ? s
 
 /** The lines that explain a tip, drawn once the camera has arrived. */
 function Lines({ view, tip }: { view: FigureView; tip: number }) {
-  const { width } = useFlowEnv(), drawn = useDrawn({ wait: M.glideMs - 120 }), on = (place: Place) => onScreen(view, place), all = (places: readonly Place[]) => places.map(on);
+  const { width, large } = useFlowEnv(), drawn = useDrawn({ wait: M.glideMs - 120 }), on = (place: Place) => onScreen(view, place), all = (places: readonly Place[]) => places.map(on);
   const line = (places: readonly Place[], key: string, faint?: boolean) => {
     const spots = all(places); return <Drawn key={key} drawn={drawn} d={path(spots)} length={long(spots)} {...(faint ? { stroke: C.soft, strokeWidth: scan.line.faint, strokeOpacity: scan.opacity.faint } : null)} />;
   };
   const end = (place: Place, key: string) => { const [cx, cy] = on(place); return <Circle key={key} cx={cx} cy={cy} r={scan.line.dot} fill={C.brass} />; };
-  const label = (place: Place, words: string, where: 'over' | 'under' | 'on', ink: 'cream' | 'brass' = 'cream') => {
+  const label = (place: Place, words: string, where: 'over' | 'under' | 'on' | 'start', ink: 'cream' | 'brass' = 'cream') => {
     const [x, y] = on(place), { labelWidth: w, labelGap: gap, labelTall: h } = scan.line;
     return (
-      <Arrives key={words} drawn={drawn} at={0.8} style={[s.label, { left: Math.max(G.s8, Math.min(width - w - G.s8, x - w / 2)), width: w, top: where === 'over' ? y - gap - h : where === 'under' ? y + gap : y - h / 2 }]}>
-        <W kind="label" cap={1.25} ink={ink} center>{words}</W>
+      <Arrives key={words} drawn={drawn} at={0.8} style={[s.label, where === 'start' ? { left: x, top: y + gap } : { left: Math.max(G.s8, Math.min(width - w - G.s8, x - w / 2)), width: w, top: where === 'over' ? y - gap - h : where === 'under' ? y + gap : y - h / 2 }]}>
+        <W kind="label" cap={1.25} ink={ink} center={where !== 'start'}>{words}</W>
       </Arrives>
     );
   };
@@ -122,13 +122,14 @@ function Lines({ view, tip }: { view: FigureView; tip: number }) {
           line(beside, 'beside'), line(faces, 'faces', true),
           line([[faces[1][0] - 0.07, 0, faces[1][2] - 0.1], faces[1], [faces[1][0] + 0.07, 0, faces[1][2] - 0.1]], 'head', true),
         ] : null}
-        {tip === 1 ? [line(level, 'level'), end(level[0], 'a'), end(level[1], 'b')] : null}
+        {tip === 1 ? line(level, 'level') : null}
         {tip === 2 ? [
           line([sees[0], sees[1]], 'top', true), line([sees[0], sees[2]], 'foot', true), line([steps[0], steps[3]], 'way'),
           ...steps.map((p, i) => line([[p[0], 0, p[2] - across], [p[0], 0, p[2] + across]], `step${i}`)),
         ] : null}
       </Svg>
-      {tip === 0 ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.55), 'Beside you', 'under', 'brass')] : null}
+      {tip === 0 && !large ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.55), 'Beside you', 'start', 'brass')] : null}
+      {tip === 1 ? <Arrives drawn={drawn} at={0.15} style={s.layer}><Svg width="100%" height="100%">{end(level[0], 'a')}{end(level[1], 'b')}</Svg></Arrives> : null}
       {tip === 1 ? label(middle(level[0], level[1], 0.5), 'Level with your hip', 'over', 'brass') : null}
       {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], 0, beyond], String(n), 'on', 'brass')) : null}
     </View>

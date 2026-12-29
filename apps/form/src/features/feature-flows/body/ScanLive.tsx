@@ -61,7 +61,7 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
       <TopRow onClose={() => pause('leave')} closeLabel="Stop filming">
         <View style={s.timer} accessible accessibilityLabel={`${paused ? 'Paused' : 'Filming'}, ${seconds} seconds`} testID="scan-timer">
           <View style={[s.dot, paused && s.dotPaused]} />
-          <W kind="strong" cap={1.25} numberOfLines={1} style={s.tabular}>{`${paused ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</W>
+          <W kind="strong" cap={1.25} numberOfLines={1} style={s.tabular}>{compact && large ? clock(seconds * 1000) : `${paused ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</W>
         </View>
       </TopRow>
       <Loud lines={lines} testID="scan-words" />
