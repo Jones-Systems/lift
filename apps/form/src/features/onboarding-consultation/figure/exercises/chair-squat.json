@@ -1,0 +1,53 @@
+{
+ "id": "chair-squat",
+ "version": 2,
+ "name": "Sit to stand",
+ "group": "Squat",
+ "root": {
+  "mode": "stand",
+  "over": [[0, 0], [0.3, -0.085], [0.6, -0.21], [0.85, -0.33], [1, -0.375]]
+ },
+ "hands": {
+  "mode": "free",
+  "elevation": [[0, 17], [0.35, 48], [0.7, 62], [1, 50]],
+  "plane": [[0, 46], [0.35, 86], [1, 88]],
+  "bend": [[0, 12], [0.5, 22], [1, 30]],
+  "pronation": [[0, 88], [0.35, 120], [1, 128]],
+  "rotation": 0
+ },
+ "load": {
+  "kind": "none",
+  "share": 0
+ },
+ "tempo": {
+  "first": "lower",
+  "start": 0.6,
+  "out": 2.3,
+  "end": 0.7,
+  "back": 2.1
+ },
+ "feet": {
+  "width": 1.35,
+  "toeOut": 8
+ },
+ "pose": {
+  "knee": [[0, 6], [0.3, 42], [0.6, 68], [0.85, 80], [1, 84]],
+  "pelvis": [[0, 3], [0.3, 20], [0.6, 33], [0.82, 34], [1, 14]],
+  "lumbar": [[0, 0], [0.6, 6], [1, 2]],
+  "neck": [[0, -2], [0.6, -20], [1, -6]],
+  "retract": 2
+ },
+ "muscles": {
+  "primary": ["quads", "gluteMax"],
+  "secondary": ["hams", "adductors"],
+  "stabilizer": ["abs", "erectors", "calves"]
+ },
+ "cues": ["Lean forward from the hips, then sit back", "Touch the chair lightly", "Press through the whole foot to stand"],
+ "targets": {
+  "knee": {
+   "range": [78, 95],
+   "basis": "estimate"
+  }
+ },
+ "sources": []
+}

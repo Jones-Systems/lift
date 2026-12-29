@@ -1,0 +1,57 @@
+{
+ "id": "hip-hinge",
+ "version": 2,
+ "name": "Hip hinge",
+ "group": "Hinge",
+ "root": {
+  "mode": "stand",
+  "over": "balance"
+ },
+ "hands": {
+  "mode": "sides"
+ },
+ "load": {
+  "kind": "none",
+  "share": 0
+ },
+ "tempo": {
+  "first": "lower",
+  "start": 0.5,
+  "out": 2,
+  "end": 0.4,
+  "back": 1.9
+ },
+ "feet": {
+  "width": 1.15,
+  "toeOut": 7
+ },
+ "pose": {
+  "knee": [[0, 5], [0.4, 20], [1, 24]],
+  "pelvis": [[0, 3], [0.5, 26], [1, 52]],
+  "lumbar": [1, 4],
+  "neck": [-3, -13],
+  "retract": 2
+ },
+ "elbows": [[0.7, 0, -1], [0.7, 0, -1]],
+ "muscles": {
+  "primary": ["hams", "gluteMax"],
+  "secondary": ["erectors", "adductors"],
+  "stabilizer": ["abs", "quads"]
+ },
+ "cues": ["Push the hips back and keep the shins still", "Slide the hands down the thighs", "Back keeps one long shape"],
+ "targets": {
+  "hip": {
+   "range": [52, 80],
+   "basis": "estimate"
+  },
+  "knee": {
+   "range": [15, 34],
+   "basis": "estimate"
+  },
+  "trunk": {
+   "range": [45, 66],
+   "basis": "estimate"
+  }
+ },
+ "sources": []
+}

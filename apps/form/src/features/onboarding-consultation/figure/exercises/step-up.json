@@ -1,0 +1,67 @@
+{
+ "version": 2,
+ "targets": {},
+ "sources": [],
+ "id": "step-up",
+ "name": "Step-up",
+ "group": "Squat",
+ "root": {
+  "mode": "stand",
+  "over": "balance"
+ },
+ "hands": {
+  "mode": "sides"
+ },
+ "load": {
+  "kind": "none",
+  "share": 0
+ },
+ "tempo": {
+  "first": "lift",
+  "start": 0.5,
+  "out": 3.6,
+  "end": 0.6,
+  "back": 3.7
+ },
+ "feet": {
+  "width": 1.0,
+  "toeOut": 6,
+  "rear": {
+   "back": 0,
+   "lift": 0,
+   "heel": 0
+  }
+ },
+ "pose": {
+  "knee": 7,
+  "pelvis": [
+   [0, 3],
+   [0.22, 6],
+   [0.46, 22],
+   [0.62, 16],
+   [0.86, 4],
+   [1, 3]
+  ],
+  "lumbar": [
+   [0, 0],
+   [0.46, 3],
+   [0.9, 0]
+  ],
+  "neck": [
+   [0, -1],
+   [0.46, -10],
+   [0.9, -1]
+  ],
+  "retract": 4
+ },
+ "elbows": [
+  [0.5, -0.2, -1],
+  [0.5, -0.2, -1]
+ ],
+ "muscles": {
+  "primary": ["quads", "gluteMax"],
+  "secondary": ["hams", "calves", "adductors"],
+  "stabilizer": ["gluteMed", "abs"]
+ },
+ "cues": ["Put the whole foot on the step", "Lean a little forward and push through that foot", "Step down slowly, one foot at a time"]
+}

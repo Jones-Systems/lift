@@ -1,0 +1,122 @@
+{
+  "code": "ON11",
+  "new": true,
+  "title": "Onboarding: The first consultation",
+  "state": "ready",
+  "summary": "A first meeting with a calm, well-prepared trainer: one thoughtful question at a time, a short note of what was understood, and a written summary that becomes the plan.",
+  "changes": [
+    "The screen has two sides, like a table: you answer on the light side, and the trainer's deep green side rises when it is their turn to speak.",
+    "Every answer gets a short written note of what was understood or what will be done about it, and why it matters.",
+    "The plan really follows the answers: why you came, your equipment, sore areas, age and time each change the exercises, and every exercise says what it rests on.",
+    "The meeting ends in a written summary. Tap any underlined words to change them, with Undo beside the change.",
+    "The people who show the exercises are adults of different ages in 3D, and you can turn them with a finger.",
+    "The first session only starts when you agree to it. It can be paused and left, and the plan remembers where you were."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist  # output folder: apps/form/dist",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0"
+    },
+    {
+      "title": "Comfortable to read",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=reading"
+    },
+    {
+      "title": "What you want",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=want"
+    },
+    {
+      "title": "How you would know",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=sign"
+    },
+    {
+      "title": "Experience",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=experience"
+    },
+    {
+      "title": "Place and equipment",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=place"
+    },
+    {
+      "title": "What you can lift",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=lift"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=week"
+    },
+    {
+      "title": "What to expect",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=ahead"
+    },
+    {
+      "title": "A missed week",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=missed"
+    },
+    {
+      "title": "Careful with",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=careful"
+    },
+    {
+      "title": "New or worse",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=careful-check"
+    },
+    {
+      "title": "Have it checked",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=careful-pause"
+    },
+    {
+      "title": "Health",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=health"
+    },
+    {
+      "title": "Age group",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=age"
+    },
+    {
+      "title": "Your questions",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=questions"
+    },
+    {
+      "title": "Written summary",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=summary"
+    },
+    {
+      "title": "Plan",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=plan"
+    },
+    {
+      "title": "Plan: one exercise open",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=plan.open"
+    },
+    {
+      "title": "Plan, easier to see",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=plan.easier"
+    },
+    {
+      "title": "Keep the plan",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=keep"
+    },
+    {
+      "title": "First session: warm-up",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.warmup"
+    },
+    {
+      "title": "First session: a set",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.set"
+    },
+    {
+      "title": "First session: rest",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.rest"
+    },
+    {
+      "title": "First session: finished",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.finish"
+    },
+    {
+      "title": "First session: history",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.history"
+    }
+  ]
+}
