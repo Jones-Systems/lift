@@ -80,7 +80,8 @@ export function boxStyle(b: BoxProps, c: Colors): ViewStyle {
   if (b.dim !== undefined) s.opacity = b.dim;
   return s;
 }
-export type WordProps = { kind?: Kind; ink?: Ink; mid?: boolean; end?: boolean; tab?: boolean; strike?: boolean; under?: boolean; strong?: boolean; /** Words inside a paragraph that can be tapped: the fingertip area is taller than the line. */ reach?: boolean };
+export type WordProps = { kind?: Kind; ink?: Ink; mid?: boolean; end?: boolean; tab?: boolean; strike?: boolean; under?: boolean; strong?: boolean; /** Words inside a paragraph that can be tapped: the fingertip area is taller than the line. */ reach?: boolean; /** The paragraph those words sit in: every line as tall as the tappable ones. */ airy?: boolean };
+const REACH = 8;
 export function wordStyle(w: WordProps, style: StyleName, scale: number): TextStyle {
   const role = type[style][w.kind ?? 'body'], by = Math.min(scale, role.most), s: TextStyle = { fontSize: role.size * by, lineHeight: role.line * by, fontFamily: w.strong ? STRONG : role.face, color: colors[style][w.ink ?? 'ink'] };
   if (w.mid) s.textAlign = 'center';
@@ -88,7 +89,8 @@ export function wordStyle(w: WordProps, style: StyleName, scale: number): TextSt
   if (w.tab) s.fontVariant = ['tabular-nums'];
   if (w.strike) s.textDecorationLine = 'line-through';
   if (w.under) s.textDecorationLine = 'underline';
-  if (w.reach) s.paddingVertical = 8;
+  if (w.reach) s.paddingVertical = REACH;
+  if (w.airy) s.lineHeight = role.line * by + REACH * 2;
   return s;
 }
 export const fieldStyle = (style: StyleName, scale: number, tall: boolean, grow: boolean): TextStyle => {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, SeeSomeone, StartButton, TermPick, TopicChips, TOPIC_ASK, useSheet } from './common';
 import { lower, movesOf, NOTHING, said, settle, useFlow, type Answers, type Flow, type Minutes, type Place, type Topic } from './flow';
-import { Bar, Box, Button, Changed, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap, useTheme } from './kit';
+import { Bar, Box, Button, Changed, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, Side, T, Tap, Tick, useTheme } from './kit';
 import type { VersionProps } from './SetMob';
 
 /** The sample week starts on Tuesday 29 December 2026, a little after eight in the morning. */
@@ -90,7 +90,7 @@ function Held({ f }: { f: Flow<X> }) {
         <Box mt={8} g={2}><T ink="soft">{`You’ll start with ${lower(first.name)}`}</T>{first.file ? <Figure key={first.file} move={first.file} name={first.name} tall={210} /> : null}</Box>
       </Scroll>
       <Foot>
-        <Tap id="remind" role="checkbox" on={x.remind} label="Remind me ten minutes before" onPress={() => f.put({ x: { remind: !x.remind } })} row g={12}><Box mid wide={28} tall={28} r={9} bg={x.remind ? 'accent' : 'tint'}>{x.remind ? <Glyph name="check" ink="onAccent" small /> : null}</Box><Box shrink fill={1}><T>Remind me ten minutes before</T></Box></Tap>
+        <Tap id="remind" role="checkbox" on={x.remind} label="Remind me ten minutes before" onPress={() => f.put({ x: { remind: !x.remind } })} row g={12}><Tick on={x.remind} /><Box shrink fill={1}><T>Remind me ten minutes before</T></Box></Tap>
         <Button id="held-done" label="That’s all for now" onPress={() => f.go('home')} />
       </Foot>
     </Screen>

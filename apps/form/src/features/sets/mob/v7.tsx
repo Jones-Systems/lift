@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Closed, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TODAY, TopicChips, useSheet } from './common';
 import { lower, difference, listed, movesOf, NOTHING, ORDER, planOf, PRICE, settle, SLOT_WORDS, useFlow, WEEK, type Answers, type Core, type Flow, type Health, type Level, type Patch } from './flow';
-import { Bar, Box, Button, Field, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
+import { Bar, Box, Button, Field, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap, Tick } from './kit';
 import type { VersionProps } from './SetMob';
 
 type One = { name: string; a: Answers; health: Health; swap?: Core['swap']; left?: Core['left'] };
@@ -109,7 +109,7 @@ function Together({ f }: { f: Flow<X> }) {
         <Box row g={8} wrap>{([1, 2, 3] as const).map((n) => <Tap key={n} id={`days-${n}`} role="radio" on={a.days === n} onPress={() => setDays(n)} px={16} mid r={14} bg={a.days === n ? 'ink' : 'tint'}><T ink={a.days === n ? 'paper' : 'ink'}>{n === 1 ? 'Once a week' : n === 2 ? 'Twice' : 'Three times'}</T></Tap>)}</Box>
         <Box mt={18}>{ORDER[20].map((slot, i) => { const m = person && planOf(person.a).find((x) => x.slot === slot); return <Box key={slot} row g={14} tall={48}><T kind="head" ink="accent" tab>{i + 1}</T><Box shrink fill={1}><T kind="name">{SLOT_WORDS[slot]}</T></Box>{m ? <Rise key={m.name}><T ink="soft" end>{m.name}</T></Rise> : null}</Box>; })}</Box>
         <Box row wrap g={8}>{people.map((p, i) => <Tap key={p.name + i} id={`mine-${i}`} on={mine === i} onPress={() => f.put({ x: { mine: mine === i ? null : (i as 0 | 1) } })} row g={8} px={14} r={14} bg={mine === i ? 'calm' : undefined}><Glyph name={mine === i ? 'eye-off' : 'eye'} small ink="accent" /><T kind="name" ink="accent">{mine === i ? 'Hide mine' : `I’m ${p.name}, show mine`}</T></Tap>)}</Box>
-        <Tap id="tell" role="checkbox" on={tell} onPress={() => f.put({ x: { tell: !tell } })} row g={12} mt={10} tall={56}><Box mid wide={28} tall={28} r={9} bg={tell ? 'accent' : 'tint'}>{tell ? <Glyph name="check" ink="onAccent" small /> : null}</Box><Box shrink fill={1}><T>Tell each other when a workout is done</T><T kind="small" ink="soft">Only that it happened. Off unless you both want it.</T></Box></Tap>
+        <Tap id="tell" role="checkbox" on={tell} onPress={() => f.put({ x: { tell: !tell } })} row g={12} mt={10} tall={56}><Tick on={tell} /><Box shrink fill={1}><T>Tell each other when a workout is done</T><T kind="small" ink="soft">Only that it happened. Off unless you both want it.</T></Box></Tap>
       </Scroll>
       <Foot><Button id="together-next" label="These days suit us" onPress={() => f.go('member')} /></Foot>
     </Screen>

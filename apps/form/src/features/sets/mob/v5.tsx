@@ -109,7 +109,7 @@ function Understood({ f }: { f: Flow<X> }) {
       <Scroll>
         <Resumed f={f} text="These were your words." />
         <T ink="soft">{used.length ? 'The underlined words made your plan.' : 'Your words. Nothing in them changed the plan yet.'}</T>
-        <Box mt={10}><T kind="head">{pieces.map((p, i) => p.heard ? <T key={i} kind="head" under reach ink={dropped.includes(p.text) ? 'soft' : 'accent'} strike={dropped.includes(p.text)} onPress={() => f.put({ x: { look: look === p.text ? null : p.text } })} accessibilityRole="button" testID={`heard-${p.heard.area ?? p.heard.topic}`}>{p.text}</T> : <T key={i} kind="head">{p.text}</T>)}</T></Box>
+        <Box mt={2}><T kind="head" airy>{pieces.map((p, i) => p.heard ? <T key={i} kind="head" under reach ink={dropped.includes(p.text) ? 'soft' : 'accent'} strike={dropped.includes(p.text)} onPress={() => f.put({ x: { look: look === p.text ? null : p.text } })} accessibilityRole="button" testID={`heard-${p.heard.area ?? p.heard.topic}`}>{p.text}</T> : <T key={i} kind="head" airy>{p.text}</T>)}</T></Box>
         {seen ? <Rise key={seen.text}><Box bg="calm" r={18} p={16} mt={14} g={4}><T strong>{dropped.includes(seen.text) ? 'Not used.' : without(seen)}</T><T kind="small" ink="soft">{dropped.includes(seen.text) ? 'The words stay in your notes.' : `Because you said “${seen.text}”.`}</T><Box row wrap g={16}><Say id="not-meant" label={dropped.includes(seen.text) ? 'Use it after all' : 'That’s not what I meant'} onPress={() => drop(seen.text)} /></Box></Box></Rise> : (
           <Box row wrap g={16}><Say id="edit" label="Change the words" icon="pencil" onPress={() => setEditing(true)} /></Box>
         )}
@@ -142,7 +142,7 @@ function Today({ f }: { f: Flow<X> }) {
     <Box fill={1}>
       <Scroll>
         <Box pt={12} g={14}><T ink="soft">{TODAY}</T>
-          <T kind="title" accessibilityRole="header">{f.s.done ? `You did the first one. ${next ? `The next is on ${next}.` : ''}` : `Today is ${lower(plan[0].name)}, then ${listed([...plan.slice(1, plan.length > 4 ? 3 : 4).map((m) => lower(m.name)), ...(plan.length > 4 ? [`${plan.length - 3} more`] : [])])}.`}</T>
+          <T kind="title" accessibilityRole="header">{f.s.done ? `You did the first one. ${next ? `The next is on ${next}.` : ''}` : plan.length > 1 ? `Today is ${lower(plan[0].name)}, then ${plan.length - 1} more.` : `Today is ${lower(plan[0].name)}.`}</T>
           <T>{`About ${a.minutes} minutes. ${plan[0].cue}, and stop two or three before it gets hard.`}</T>
           {f.s.a.care?.length ? <T ink="soft">It still remembers what aches, and works around it.</T> : null}</Box>
         <Box mt={16}>{plan.map((m) => <PlanLine key={m.slot} f={f} m={m} open={open === m.slot} onOpen={() => setOpen(open === m.slot ? null : m.slot)} />)}</Box>

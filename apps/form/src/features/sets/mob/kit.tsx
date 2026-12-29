@@ -20,13 +20,15 @@ export const useRoomy = () => useTheme().scale > 1.3;
 export function Box({ children, testID, label, live, ...box }: BoxProps & { children?: ReactNode; testID?: string; label?: string; live?: boolean }) {
   return <View testID={testID} accessible={label ? true : undefined} accessibilityLabel={label} accessibilityLiveRegion={live ? 'polite' : undefined} style={boxStyle(box, useTheme().c)}>{children}</View>;
 }
-export function T({ kind, ink, mid, end, tab, strike, under, strong, reach, ...rest }: Omit<TextProps, 'style'> & WordProps) {
+export function T({ kind, ink, mid, end, tab, strike, under, strong, reach, airy, ...rest }: Omit<TextProps, 'style'> & WordProps) {
   const { name, scale } = useTheme();
-  return <Text {...rest} style={wordStyle({ kind, ink, mid, end, tab, strike, under, strong, reach }, name, scale)} />;
+  return <Text {...rest} style={wordStyle({ kind, ink, mid, end, tab, strike, under, strong, reach, airy }, name, scale)} />;
 }
 export const Glyph = ({ name, ink = 'ink', small, big }: { name: IconName; ink?: Ink; small?: boolean; big?: boolean }) => <Icon name={name} size={big ? icons.big : small ? icons.small : icons.size} color={useTheme().c[ink]} />;
+/** A box to check, outlined so it can be seen on every background. */
+export const Tick = ({ on }: { on: boolean }) => <Box mid wide={28} tall={28} r={9} bg={on ? 'accent' : 'card'} ring={on ? 'accent' : 'soft'}>{on ? <Glyph name="check" ink="onAccent" small /> : null}</Box>;
 
-type TapProps = BoxProps & { children?: ReactNode; onPress?: () => void; id?: string; label?: string; role?: 'button' | 'radio' | 'checkbox' | 'tab' | 'link'; on?: boolean; open?: boolean; down?: Ink; off?: boolean };
+type TapProps =BoxProps & { children?: ReactNode; onPress?: () => void; id?: string; label?: string; role?: 'button' | 'radio' | 'checkbox' | 'tab' | 'link'; on?: boolean; open?: boolean; down?: Ink; off?: boolean };
 /** Anything that can be tapped. Never smaller than a fingertip. */
 export function Tap({ children, onPress, id, label, role = 'button', on, open, down, off, tall = layout.target, ...box }: TapProps) {
   const { c } = useTheme();

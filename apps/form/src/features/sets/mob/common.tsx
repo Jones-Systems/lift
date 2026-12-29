@@ -7,7 +7,7 @@ import {
   AREAS, DAYS, dose, FREE_KEEPS, LEVELS, listed, MINUTES, movesOf, movesToDo, others, PLACES, PRICE, priceOf, renews, said, settle, SIGN_WORDS, SIGNS, SLOT_WORDS, TODAY, TRIAL, WEEK,
   type Answers, type Area, type Flow, type Member, type Move, type Tab, type Term, type Topic,
 } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, Sheet, T, Tap, useRoomy, useTheme } from './kit';
+import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, Sheet, T, Tap, Tick, useRoomy, useTheme } from './kit';
 
 type Any = Flow<any>;
 
@@ -54,7 +54,7 @@ export function HealthAsk({ f, onClear, onStop, title = 'Before you move', lead 
   );
 }
 export function SignRow({ text, on, onPress, id }: { text: string; on: boolean; onPress: () => void; id: string }) {
-  return <Tap id={id} role="checkbox" on={on} label={text} onPress={onPress} row g={12} tall={52} py={6} r={12}><Box mid wide={28} tall={28} r={9} bg={on ? 'accent' : 'tint'}>{on ? <Glyph name="check" ink="onAccent" small /> : null}</Box><Box shrink fill={1}><T strong={on}>{text}</T></Box></Tap>;
+  return <Tap id={id} role="checkbox" on={on} label={text} onPress={onPress} row g={12} tall={52} py={6} r={12}><Tick on={on} /><Box shrink fill={1}><T strong={on}>{text}</T></Box></Tap>;
 }
 /** A warning sign ends the setup here for now. Everything answered is kept, and nothing is suggested to treat it. */
 export function SeeSomeone({ f, onSeen, onLook }: { f: Any; onSeen: () => void; onLook: () => void }) {
