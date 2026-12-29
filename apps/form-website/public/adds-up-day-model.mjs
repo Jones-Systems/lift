@@ -48,7 +48,7 @@ export const minutesBy = (plan, week) => weekMinutes(plan) * keptByWeek(plan.mis
 export const dayMinutes = plan => sum(placedList(plan).map(one => one.minutes));
 
 export const momentSum = (one, missed) => `${one.minutes} minutes × ${one.days} ${one.days === 1 ? 'day' : 'days'} × ${WEEKS - missed} weeks = ${hoursText(momentYear(one, missed))}`;
-export const yearSum = plan => `${count(weekMinutes(plan))} minutes a week × ${WEEKS - plan.missed} weeks`;
+export const yearSum = plan => `${count(weekMinutes(plan))} minutes a week ×\u00a0${WEEKS - plan.missed}\u00a0weeks`;
 export const missedText = missed => missed === 0 ? 'none' : weeksText(missed);
 export const missedNote = missed => missed ? 'Missed weeks are normal. Each leaves a gap, and the year carries on.' : 'Missed weeks are normal. Add a few and the year still climbs.';
 
@@ -58,16 +58,22 @@ export function shareText(plan) {
   if (!minutes) return `A waking day here is ${DAY_HOURS} hours long.`;
   return `${hoursText(minutes)} is ${share < 0.95 ? 'less than 1' : `about ${Math.round(share)}`} percent of a ${DAY_HOURS}-hour waking day.`;
 }
-const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 /** The same amount of time in another everyday measure. Time only, nothing about results. */
 export function compareText(minutes) {
-  const hours = minutes / 60, halves = Math.round(hours / 20) / 2, whole = Math.floor(halves);
+  const hours = minutes / 60, near = Math.round(hours / 40), close = Math.abs(hours - near * 40) <= Math.max(4, hours * .04), weeks = close ? near : Math.floor(hours / 40);
   if (hours < 1.5) return '';
-  if (hours < 38) return `about the same time as ${Math.round(hours)} one-hour appointments`;
-  const number = whole > 10 ? count(Math.round(hours / 40)) : `${WORDS[whole]}${halves > whole ? ' and a half' : ''}`;
-  return `about as long as ${number} working ${halves === 1 ? 'week' : 'weeks'} of 40 hours`;
+  if (hours < 76) return `about the same time as ${Math.round(hours)} one-hour appointments`;
+  return `${close ? 'about as long as' : 'longer than'} ${WORDS[weeks] ?? count(weeks)} working weeks of 40 hours`;
 }
-export const endTitle = plan => yearMinutes(plan) ? `${hoursText(yearMinutes(plan))}, a few minutes at a time` : 'The day is still open';
+/** Says how the hours were reached, and only calls it a few minutes when that is so. */
+export function endTitle(plan) {
+  const list = placedList(plan), sizes = list.map(one => one.minutes), year = hoursText(yearMinutes(plan));
+  if (!list.length) return 'The day is still open';
+  if (Math.max(...sizes) <= 10) return `${year}, a\u00a0few minutes at a\u00a0time`;
+  if (new Set(sizes).size === 1) return `${year}, ${minutesText(sizes[0])} at a time`;
+  return `${year}, from ${WORDS[list.length]} moments in the day`;
+}
 export function endText(plan) {
   const year = yearMinutes(plan), compared = compareText(year);
   if (!year) return 'Nothing is placed yet. Add one short session to the day and what it comes to in a year shows here.';

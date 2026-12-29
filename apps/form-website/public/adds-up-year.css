@@ -7,7 +7,7 @@
 
 /* The light. Spring, summer, autumn and a second winter lie over winter; only their opacity changes with the date. */
 .yr-light{position:fixed;inset:0;height:100lvh;z-index:-1;background:radial-gradient(130% 95% at 88% 0,#fff,#e3edf0 72%)}
-.yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity;transition:opacity .65s cubic-bezier(.4,0,.4,1)}
+.yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity}
 .yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#fefffc,#e5f0e0 78%)}
 .yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#fffefa,#f8f0db 82%)}
 .yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#fffdfa,#f3e8da 78%)}
@@ -39,7 +39,7 @@
 .yr-undo .au-undo{position:absolute;right:0;bottom:-.1rem;border-color:#193d3880;padding:0 1rem 0 .75rem}
 .yr-undo .au-undo:not([hidden]){animation:yr-in .3s var(--ease)}
 /* While a week's own panel offers Undo, this one steps back; with nothing left to undo its words are only spoken. */
-.has-panel-undo .yr-undo .au-undo{visibility:hidden}
+.has-panel-undo .yr-undo .au-undo,.has-week-open [data-week-toggle]{visibility:hidden}
 .yr:not(.has-change) .yr-undo [data-change]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media (max-width:71.99rem){.has-change .yr-rest{display:none}}
 
@@ -153,7 +153,8 @@
   .yr-open p{font-size:1.125rem}
   .yr-say{grid-template-columns:auto auto;justify-content:start;column-gap:1.4rem;font-size:1.25rem}
   .yr-result strong{font-size:3rem}
-  .yr-undo .au-undo{right:auto;left:20rem}
+  .yr-sum{width:max-content;max-width:100%}
+  .yr-undo .au-undo{right:auto;left:calc(100% + 1.1rem)}
   .yr-lines{grid-template-columns:6.4rem minmax(0,1fr) minmax(5.6rem,auto)}
   .yr-line{grid-template-columns:6.4rem minmax(0,1fr) 6.2rem}
   .yr-total{padding-left:1rem}
@@ -172,12 +173,14 @@
   .yr-say{row-gap:0}
   .yr-result strong{font-size:1.8rem}
   .yr-sum{line-height:1.3}
+  .yr-undo .au-undo{bottom:-.3rem}
   .yr-move{padding-top:.4rem}
 }
 @media (min-width:24.21rem){.d-tiny{display:none}}
+@media (max-width:25.99rem){.yr-a-week{display:none}}
 @media (max-width:24.2rem){
   .yr{--head:10.2rem}
-  .yr-taller,.yr-a-week,.d-wide{display:none}
+  .yr-taller,.d-wide{display:none}
   .yr-say{font-size:1rem;column-gap:.1rem}
   .yr-say .au-step output{min-width:8.3rem;font-size:1.0625rem}
 }
@@ -192,13 +195,16 @@
   .yr-total{padding-left:.5rem}
   .yr-total i{display:none}
   .yr-result strong{font-size:1.75rem}
-  .yr-undo .au-change{letter-spacing:-.02em}
-  .yr-undo .au-undo{width:3rem;padding:0;justify-content:center}
-  .yr-undo .au-undo span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .yr-undo .au-change{letter-spacing:-.035em}
   .yr-when{font-size:1rem}
   .yr-when [data-date]{font-size:1.25rem}
   .yr-move .yr-quiet{font-size:1rem}
   .yr-move{grid-template-columns:minmax(0,1fr) auto 9.2rem;column-gap:.6rem}
+}
+/* Where the words need the room, Undo is its arrow alone. */
+@media (max-width:24.2rem),(min-width:40rem) and (max-width:71.99rem) and (max-height:34rem){
+  .yr-undo .au-undo{width:3rem;padding:0;justify-content:center}
+  .yr-undo .au-undo span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 /* A phone held sideways, or a laptop zoomed in: the plan and the date stand beside the year. */
 @media (min-width:40rem) and (max-width:71.99rem) and (max-height:34rem){
@@ -213,9 +219,9 @@
   .yr-say>span:nth-of-type(3){margin-left:0}
   .yr-say .au-step output{min-width:8.2rem;font-size:1.0625rem}
   .yr-a-week{display:none}
-  .yr-sum{padding-top:.2rem}
+  .yr-sum{width:auto;padding-top:.2rem}
   .yr-result strong{font-size:1.9rem}
-  .yr-undo .au-undo{left:auto;right:0}
+  .yr-undo .au-undo{left:auto;right:0;bottom:-.6rem}
   .yr-page{grid-column:2;grid-row:2/4;margin-top:.6rem}
   .yr-key{--key:1.15em}
   .yr-lines{grid-template-columns:2.4rem minmax(0,1fr) minmax(4.6rem,auto)}
@@ -223,6 +229,9 @@
   .yr-line>button,.yr-total,.yr-offs span{font-size:1rem}
   .yr-total{padding-left:.6rem}
   .yr-long{display:none}.yr-short{display:inline}
+  .yr-week{width:min(100%,21.5rem);padding:.75rem 1rem .6rem;line-height:1.35}
+  .yr-week>div{margin-top:.4rem}
+  .yr-week button{min-height:3rem}
   .yr-move{grid-row:3;align-self:end;grid-template-columns:minmax(0,1fr) auto 9.4rem;padding-top:0;column-gap:.6rem}
   .yr-when{font-size:1rem}
   .yr-when [data-date]{font-size:1.25rem}
@@ -272,16 +281,18 @@
 
 @media (min-width:72rem) and (max-height:48rem){
   .yr-open{padding-top:2.9rem}
-  .yr-plan{padding-top:.5rem}
+  .yr-plan{padding-top:1rem}
   .yr-say{row-gap:.2rem}
   .yr-sum{line-height:1.4}
   .yr-result{margin-bottom:.2rem}
   .yr-undo .au-change{margin-top:.1rem}
 }
+/* Month names stay as words when their buttons go. */
+.yr-month>*,.app-lines button>*{visibility:visible}
 /* If the script never arrives, controls that cannot work leave after six seconds; the live page brings them back. */
 @media (scripting:enabled){
-  .yr:not(.is-live) :is(.au-step button,.yr-slider,.yr-quiet,.yr-live){animation:yr-gone .01s linear 6s forwards!important}
-  .yr:not(.is-live) :is(.yr-days,.yr-month,.app-lines button){cursor:default}
+  .yr:not(.is-live) :is(.au-step button,.yr-slider,.yr-quiet,.yr-live,.yr-month,.app-lines button){animation:yr-gone .01s linear 6s forwards!important}
+  .yr:not(.is-live) .yr-days{cursor:default}
   @keyframes yr-gone{from,to{visibility:hidden}}
 }
 /* With the script, scrolling writes the year. */
@@ -299,5 +310,6 @@
   .yr-phone h2{margin-bottom:1.8rem}
   .yr-say{grid-template-columns:auto minmax(0,1fr)}
   .yr-say .au-step output{min-width:0;text-align:left}
-  .yr-days,.yr-line>button,.app-lines button{cursor:default}
+  .yr-days{cursor:default}
+  .yr-month,.app-lines button{visibility:hidden}
 }

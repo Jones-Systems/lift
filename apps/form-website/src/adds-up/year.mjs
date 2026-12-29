@@ -8,7 +8,7 @@ const out = (name, tag = 'span', attributes = '') => `<${tag}${attributes} data-
 const drawing = (paths, extra = '') => `<svg viewBox="0 0 ${SPAN} ${TALL}" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="p-dots" d="${paths.dots}"/><path class="p-passed" d="${paths.passed}"/><path class="p-ahead" d="${paths.ahead}"/><path class="p-done" d="${paths.done}"/>${extra}</svg>`;
 
 /* The finished example year stands in the page itself, so it is there without the script. */
-const line = (name, month) => `<li class="yr-line is-done"><button type="button" class="yr-month"><span class="yr-long">${name}</span><span class="yr-short">${name.slice(0, 3)}</span></button><div class="yr-days">${drawing(linePaths(month, {...year, lit: () => 1, half: 3.4}), '<path class="p-warm-1" d=""/><path class="p-warm-2" d=""/><path class="p-warm-3" d=""/><path class="p-mark" d=""/>')}<div class="yr-offs">${offHtml(month, state.away)}</div></div><p class="yr-total">${totalHtml(runningAt(days, monthEnd(month)))}</p></li>`;
+const line = (name, month) => `<li class="yr-line is-done"><button type="button" class="yr-month"><span class="yr-long">${name}</span><span class="yr-short">${name.slice(0, 3)}</span></button><div class="yr-days">${drawing(linePaths(month, {...year, lit: () => 1, half: 3.4, lift: 5}), '<path class="p-warm-1" d=""/><path class="p-warm-2" d=""/><path class="p-warm-3" d=""/><path class="p-mark" d=""/>')}<div class="yr-offs">${offHtml(month, state.away)}</div></div><p class="yr-total">${totalHtml(runningAt(days, monthEnd(month)))}</p></li>`;
 
 const appLine = month => {
   const own = appMonth(state, month, days), ahead = monthEnd(month) - MONTH_DAYS[month] >= APP_DAY;
@@ -24,7 +24,7 @@ const body = `<div class="yr"><div class="yr-light" aria-hidden="true"><i></i><i
 <div class="yr-say"><span>How often</span>${oftenStepper(state.often)}<span>How long</span>${minutesStepper(state.minutes)}</div>
 <div class="yr-sum"><p class="yr-result">${out('result', 'strong')} ${out('resultRest')}</p>${out('sum', 'p')}${out('rest', 'p', ' class="yr-rest"')}<div class="yr-undo">${changeLine()}</div></div>
 </div>
-<div class="yr-page"><p class="yr-key">Total so far</p><ol class="yr-lines">${MONTHS.map(line).join('')}</ol>
+<div class="yr-page"><p class="yr-key">Adds up to</p><ol class="yr-lines">${MONTHS.map(line).join('')}</ol>
 <div class="yr-week" role="group" aria-label="One week" hidden><p class="yr-week-name" data-week-name></p><p data-week-text></p><div><button type="button" class="yr-main" data-week-change>${icons.undo}<span data-week-label>Take this week off</span></button><button type="button" class="yr-quiet" data-week-close>Close</button></div></div></div>
 <div class="yr-move"><p class="yr-when"><span data-date>${dateHtml(LAST - 1)}</span><span data-sofar>${hoursText(runningAt(days, LAST))} so far</span></p><button type="button" class="yr-quiet" data-week-toggle>Take this week off</button><input class="yr-slider" type="range" min="${FIRST}" max="364" step="7" value="364" aria-label="Day of the year" aria-valuetext="December 31"><button type="button" class="yr-quiet" data-whole>Show the whole year</button></div>
 <div class="au-hide"><h2>The year in words</h2><ol class="yr-words">${monthWords(state, days).map(text => `<li>${text}</li>`).join('')}</ol></div>
