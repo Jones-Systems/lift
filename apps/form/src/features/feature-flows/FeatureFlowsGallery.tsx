@@ -1,5 +1,5 @@
 // Gallery page for the secondary signature flows (web: ?gallery=1&page=feature-flows). It lists four flows:
-// Body (form review and measurements), Voice coaching v3, Community v7, and Margin Note with Membership v2.
+// Body (form review and measurements), Voice coaching v3, Community v7, and Report a problem with Membership.
 // Each opens full height in its own phone column. A 44 pt bar above it names the flow and screen and opens
 // the choices (flow, screen, text size); `&chrome=0` hides the bar for clean captures. Sample data only.
 import { useCallback, useState, type ReactNode } from 'react';
@@ -13,8 +13,9 @@ import { Card, Chip, ChipRow, FlowColumn, FlowScreen, IconButton, LinkAction, Qu
 import {
   FLOW_IDS, LIST, mergeQuery, parseSelection, resolveState, SIZE_IDS, type FlowId, type Selection, type SizeId,
 } from './galleryModel';
-import { MARGIN_STATES, MarginNote, type MarginState } from './margin/MarginNote';
-import { MEMBERSHIP_STATES, Membership, type MembershipState } from './membership/Membership';
+import { MARGIN_STATES, type MarginState } from './margin/MarginNote';
+import { MEMBERSHIP_STATES, type MembershipState } from './membership/Membership';
+import { ReportAndMembership } from './ReportAndMembership';
 import { flow, t } from './tokens';
 import { VOICE_STATES, VoiceCoach, type VoiceState } from './voice/VoiceCoach';
 
@@ -59,16 +60,16 @@ export const FLOWS: readonly FlowSpec[] = [
   },
   {
     id: 'margin-note-membership',
-    title: 'Margin Note and Membership v2',
-    summary: 'Report a problem as a note on a sheet of paper. Then the member card, a clearly labelled plan preview, restore and redeem.',
+    title: 'Report a problem and Membership',
+    summary: 'Tap the part that went wrong, say what happened and send it. Then membership: what you have, and what form plus adds, with examples to try.',
     icon: 'pencil',
     screens: [
-      ...MARGIN_STATES.map((item) => ({ id: `${MARGIN_PREFIX}${item.id}`, label: item.label, group: 'Margin Note' })),
-      ...MEMBERSHIP_STATES.map((item) => ({ id: `${MEMBERSHIP_PREFIX}${item.id}`, label: item.label, group: 'Membership v2' })),
+      ...MARGIN_STATES.map((item) => ({ id: `${MARGIN_PREFIX}${item.id}`, label: item.label, group: 'Report a problem' })),
+      ...MEMBERSHIP_STATES.map((item) => ({ id: `${MEMBERSHIP_PREFIX}${item.id}`, label: item.label, group: 'Membership' })),
     ],
     render: (screen) => (screen.startsWith(MEMBERSHIP_PREFIX)
-      ? <Membership state={screen.slice(MEMBERSHIP_PREFIX.length) as MembershipState} />
-      : <MarginNote state={screen.slice(MARGIN_PREFIX.length) as MarginState} />),
+      ? <ReportAndMembership membership={screen.slice(MEMBERSHIP_PREFIX.length) as MembershipState} />
+      : <ReportAndMembership report={screen.slice(MARGIN_PREFIX.length) as MarginState} />),
   },
 ];
 

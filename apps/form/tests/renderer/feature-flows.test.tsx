@@ -16,8 +16,13 @@ import {
   FLOW_IDS, LIST, mergeQuery, parseSelection, resolveState, selectionQuery,
 } from '../../src/features/feature-flows/galleryModel';
 import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
+import { APP_NAME, PLUS_NAME } from '../../src/features/feature-flows/calm/names';
+import { calm, calmTextPairs } from '../../src/features/feature-flows/calm/tokens';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
+import { DETAILS, EMPTY_NOTE, noteReady, noteTitle } from '../../src/features/feature-flows/margin/noteModel';
+import { report } from '../../src/features/feature-flows/margin/report-tokens';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
+import { ReportAndMembership } from '../../src/features/feature-flows/ReportAndMembership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
 import { typeStyles } from '../../src/variants/a/theme';
@@ -49,7 +54,7 @@ describe('feature-flows gallery page', () => {
     expect(FLOWS.find((item) => item.id === 'voice-coach-v3')?.screens).toHaveLength(VOICE_STATES.length);
     expect(FLOWS.find((item) => item.id === 'community-v7')?.screens).toHaveLength(COMMUNITY_STATES.length);
     expect(FLOWS.find((item) => item.id === 'margin-note-membership')?.screens.map((item) => item.group))
-      .toEqual(expect.arrayContaining(['Margin Note', 'Membership v2']));
+      .toEqual(expect.arrayContaining(['Report a problem', 'Membership']));
 
     await render(<GalleryPageView id="feature-flows" onOpen={jest.fn()} />);
     expect(screen.getByTestId('feature-flows-list')).toBeTruthy();
@@ -74,17 +79,16 @@ describe('feature-flows gallery page', () => {
     expect(screen.getByTestId('feature-flows-list')).toBeTruthy();
   });
 
-  test('every screen of every flow renders without a bar, at the system and the largest emulated text size', async () => {
-    for (const item of FLOWS) {
-      for (const screenSpec of item.screens) {
-        for (const scale of [undefined, flow.textScale.large]) {
-          const view = await render(inColumn(item.render(screenSpec.id), scale));
-          expect(view.toJSON()).not.toBeNull();
-          await view.unmount();
-        }
+  // One test per screen, so a failure names its screen and a detailed scene never eats another screen's time.
+  test.each(FLOWS.flatMap((item) => item.screens.map((spec) => [item.id, spec.id] as const)))(
+    '%s %s renders without a bar, at the system and the largest emulated text size', async (flowId, screenId) => {
+      const item = FLOWS.find((entry) => entry.id === flowId)!;
+      for (const scale of [undefined, flow.textScale.large]) {
+        const view = await render(inColumn(item.render(screenId), scale));
+        expect(view.toJSON()).not.toBeNull();
+        await view.unmount();
       }
-    }
-  });
+    });
 
   test('selection round-trips through the query string and keeps unrelated keys', () => {
     const selection = parseSelection('?gallery=1&page=feature-flows&flow=Voice-Coach-V3&state=Listening&size=AX2&chrome=0');
@@ -103,7 +107,7 @@ describe('feature-flows gallery page', () => {
 
 describe('feature-flow tokens', () => {
   test('every added text pair meets WCAG AA over the surface it sits on', () => {
-    const failures = flowTextPairs
+    const failures = [...flowTextPairs, ...calmTextPairs]
       .map((pair) => ({ ...pair, ratio: contrastRatio(pair.text, pair.background, light.color.paper) }))
       .filter((pair) => pair.ratio < t.accessibility.minimumTextContrast)
       .map((pair) => `${pair.name}: ${pair.ratio.toFixed(2)}`);
@@ -111,119 +115,307 @@ describe('feature-flow tokens', () => {
   });
 });
 
-describe('Margin Note', () => {
+describe('Report a problem', () => {
   const type = async (id: string, text: string) => { await fireEvent.changeText(screen.getByTestId(id), text); };
+  const press = async (id: string) => { await settle(calm.doubleTapMs); await fireEvent.press(screen.getByTestId(id)); };
+  const sent = async () => { await settle(report.motion.holdMs); await settle(flow.margin.sendMs); };
 
-  test('writes a note, marks a spot, reads it back with details off, sends and receives', async () => {
+  test('one tap on a part asks about it; the report is read back with details off, sent, and received without a promise', async () => {
     await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
-    expect(screen.getByTestId('margin-privacy')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('margin-start'));
+    await press('margin-part-timer');
 
+    expect(screen.getByTestId('margin-screen-note')).toBeTruthy();
+    expect(screen.getByTestId('margin-privacy')).toBeTruthy();
     expect(disabled('margin-to-review')).toBe(true);
     expect(screen.getByTestId('margin-to-review-reason')).toBeTruthy();
-    await type('margin-title', 'Timer kept running');
-    await type('margin-words', 'It carried on after I finished.');
+    await press('margin-phrase-0');
     expect(disabled('margin-to-review')).toBe(false);
-    await fireEvent.press(screen.getByTestId('margin-place-top'));
-    expect(screen.getByTestId('margin-unpin')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('margin-to-review'));
+    await type('margin-words', 'It carried on after I finished.');
+    await press('margin-to-review');
 
-    expect(screen.getByTestId('margin-review-title').props.children).toBe('Timer kept running');
+    expect(screen.getByTestId('margin-review-title').props.children).toBe('Rest timer won’t stop');
     expect(screen.getByTestId('margin-review-words').props.children).toBe('It carried on after I finished.');
-    expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('Off');
-    await fireEvent.press(screen.getByTestId('margin-send'));
-    expect(screen.getByTestId('margin-sending-button')).toBeTruthy();
+    expect(screen.getByTestId('margin-details-state').props.children).toBe('Off. They stay on this phone.');
+    expect(screen.getByTestId('margin-details-switch').props.accessibilityState.checked).toBe(false);
+    await press('margin-send');
+    expect(screen.getByTestId('margin-screen-sending')).toBeTruthy();
+    await sent();
+    expect(screen.getByTestId('margin-sent')).toBeTruthy();
+    expect(screen.getByText(/Not every report leads to a fix/)).toBeTruthy();
+  });
+
+  test('a sent report can be taken back while it waits, and nothing goes', async () => {
+    await render(inColumn(<MarginNote state="review" />));
+    await press('margin-send');
+    await press('margin-undo-send');
+    expect(screen.getByTestId('margin-screen-review')).toBeTruthy();
+    expect(screen.getByTestId('margin-review-title').props.children).toBe('Rest timer won’t stop');
+    await sent();
+    expect(screen.queryByTestId('margin-sent')).toBeNull();
+  });
+
+  test('the wait can be ended early, and it is sent once', async () => {
+    await render(inColumn(<MarginNote state="review" />));
+    await press('margin-send');
+    await press('margin-send-now');
     await settle(flow.margin.sendMs);
     expect(screen.getByTestId('margin-sent')).toBeTruthy();
-    expect(screen.getByText(/doesn’t confirm a fix/)).toBeTruthy();
+    await press('margin-done');
+    await sent();
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
   });
 
-  test('technical details are off until the person turns them on, and read back as included', async () => {
-    await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
-    await fireEvent(screen.getByTestId('margin-details-toggle-switch'), 'valueChange', true);
-    expect(screen.getByTestId('margin-details-toggle-state').props.children).toBe('On');
-    await fireEvent.press(screen.getByTestId('margin-send'));
-    await settle(flow.margin.sendMs);
-    expect(screen.getByTestId('margin-details-state').props.children).toBe('Included with this note.');
+  test('the second half of a double tap on Send does nothing; a tap somewhere else works at once', async () => {
+    const tap = async (id: string, x: number, y: number) => { await fireEvent.press(screen.getByTestId(id), { nativeEvent: { pageX: x, pageY: y } }); };
+    await render(inColumn(<MarginNote state="review" />));
+    await tap('margin-send', 195, 800);
+    await tap('margin-send-now', 198, 803);
+    await tap('margin-undo-send', 198, 803);
+    expect(screen.getByTestId('margin-screen-sending')).toBeTruthy();
+    expect(screen.queryByTestId('margin-sending-button')).toBeNull();
+    await tap('margin-undo-send', 195, 740);
+    expect(screen.getByTestId('margin-screen-review')).toBeTruthy();
   });
 
-  test('technical details start open at the system size and closed at large text, and always say whether they go with the note', async () => {
-    const standard = await render(inColumn(<MarginNote state="review" />, flow.textScale.standard));
-    expect(screen.getByTestId('margin-details-body')).toBeTruthy();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included (4\u00a0items)');
-    await standard.unmount();
+  test('a report changed after a try that may have arrived no longer claims to be the same report', async () => {
+    await render(inColumn(<MarginNote state="notes" />));
+    await press('margin-notes-open-cut-off');
+    await press('margin-notes-edit-cut-off');
+    await press('margin-back');
+    expect(screen.queryByText('Changed, not sent again')).toBeNull();
+    await press('margin-notes-open-cut-off');
+    await press('margin-notes-edit-cut-off');
+    await type('margin-words', 'It stays at 60 whatever I tap.');
+    await press('margin-back');
+    expect(screen.getByText('Changed, not sent again')).toBeTruthy();
+    await press('margin-notes-open-cut-off');
+    await press('margin-notes-why-cut-off');
+    expect(screen.queryByText(/counted twice/)).toBeNull();
+    expect(screen.getByText(/You’ve changed it since the first try/)).toBeTruthy();
+  });
 
-    await render(inColumn(<MarginNote state="review" />, flow.textScale.ax2));
+  test('back in the workout the rest runs, starts again after Done, and Undo puts back both the set and the rest', async () => {
+    await render(inColumn(<MarginNote state="closed" />));
+    const rest = (text: string) => screen.queryByText(text, { includeHiddenElements: true });
+    expect(rest('1:24')).toBeTruthy();
+    await settle(4000);
+    expect(rest('1:20')).toBeTruthy();
+    await press('margin-workout-done');
+    expect(screen.getByText('Set 3 is done.')).toBeTruthy();
+    expect(rest('2:15')).toBeTruthy();
+    await press('margin-set-done-undo');
+    expect(screen.queryByText('Set 3 is done.')).toBeNull();
+    expect(rest('1:19') ?? rest('1:18')).toBeTruthy();
+    await press('margin-workout-done');
+    await press('margin-workout-done');
+    expect(screen.getByText('Back squat is done. Next: bench press.')).toBeTruthy();
+    expect(screen.queryByTestId('margin-workout-done')).toBeNull();
+  });
+
+  test('a report needs no typing and no part: words alone are enough, and going back keeps them', async () => {
+    await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
+    await press('margin-somewhere-else');
+    expect(disabled('margin-to-review')).toBe(true);
+    await type('margin-words', 'The app closed by itself.');
+    await press('margin-to-review');
+    expect(screen.getByTestId('margin-review-title').props.children).toBe('Something else in the app');
+    expect(screen.getByTestId('margin-review-words').props.children).toBe('The app closed by itself.');
+    await press('margin-edit');
+    expect(screen.getByTestId('margin-words').props.value).toBe('The app closed by itself.');
+  });
+
+  test('choosing another part takes off an answer that no longer fits, and Undo puts both back', async () => {
+    await render(inColumn(<MarginNote state="note" />));
+    await press('margin-back');
+    await press('margin-part-sets');
+    expect(screen.getByTestId('margin-phrase-0').props.accessibilityState.checked).toBe(false);
+    await press('margin-lost-undo');
+    await press('margin-to-review');
+    expect(screen.getByTestId('margin-review-title').props.children).toBe('Rest timer won’t stop');
+  });
+
+  test.each([flow.textScale.standard, flow.textScale.ax2])('app details open on demand, stay off until turned on, and always say whether they go (text scale %s)', async (scale) => {
+    await render(inColumn(<MarginNote state="review" />, scale));
     expect(screen.queryByTestId('margin-details-body')).toBeNull();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Not included (4\u00a0items)');
-    expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(false);
-
-    await fireEvent.press(screen.getByTestId('margin-details-summary'));
+    expect(screen.getByTestId('margin-details-state').props.children).toBe('Off. They stay on this phone.');
+    expect(screen.getByTestId('margin-details-switch').props.accessibilityState.checked).toBe(false);
+    await press('margin-details-summary');
     expect(screen.getByTestId('margin-details-summary').props.accessibilityState.expanded).toBe(true);
-    await fireEvent(screen.getByTestId('margin-details-toggle-switch'), 'valueChange', true);
-    // Closed again by the person, it stays closed and the summary still says what goes with the note.
-    await fireEvent.press(screen.getByTestId('margin-details-summary'));
+    expect(screen.getByTestId('margin-details-body')).toBeTruthy();
+    for (const row of DETAILS) expect(screen.getByText(row.label)).toBeTruthy();
+    await press('margin-details-switch');
+    await press('margin-details-summary');
     expect(screen.queryByTestId('margin-details-body')).toBeNull();
-    expect(screen.getByTestId('margin-details-summary-state').props.children).toBe('Included (4\u00a0items)');
+    expect(screen.getByTestId('margin-details-state').props.children).toBe('On. They go with this report.');
+    expect(screen.getByTestId('margin-details-switch').props.accessibilityState.checked).toBe(true);
   });
 
-  test('a send that could not be confirmed or an offline phone both recover in place and keep the note', async () => {
-    const view = await render(inColumn(<MarginNote state="failed" />));
+  test('a send that could not be confirmed or an offline phone both recover in place and keep the report', async () => {
+    const view = await render(inColumn(<MarginNote state="failed" />, flow.textScale.standard));
     expect(screen.getByTestId('margin-failed')).toBeTruthy();
-    expect(screen.getByTestId('margin-review-words')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('margin-retry'));
-    await settle(flow.margin.sendMs);
+    expect(screen.getByText(/I tried to go from 60/)).toBeTruthy();
+    await press('margin-retry');
+    await sent();
     expect(screen.getByTestId('margin-sent')).toBeTruthy();
 
-    await view.rerender(inColumn(<MarginNote key="offline" state="offline" />));
+    await view.rerender(inColumn(<MarginNote key="offline" state="offline" />, flow.textScale.standard));
     expect(screen.getByTestId('margin-offline')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('margin-offline-keep'));
-    expect(screen.getByTestId('margin-send')).toBeTruthy();
+    expect(screen.getByText(/I finished my last set/)).toBeTruthy();
+    await press('margin-offline-keep');
+    expect(screen.getByTestId('margin-screen-notes')).toBeTruthy();
+    await press('margin-notes-open-kept');
+    await press('margin-notes-edit-kept');
+    // Edit opens the words themselves, and Back returns to the list. Changing a kept report never takes it out; only sending it does.
+    expect(screen.getByTestId('margin-words').props.value).toMatch(/I finished my last set/);
+    await press('margin-back');
+    expect(screen.getByTestId('margin-screen-notes')).toBeTruthy();
+    expect(screen.getByTestId('margin-notes-item-kept')).toBeTruthy();
+  });
+
+  test('closing goes back to the workout, and a report that was started is kept there', async () => {
+    await render(inColumn(<MarginNote state="entry" />, flow.textScale.standard));
+    await press('margin-somewhere-else');
+    await type('margin-words', 'The app closed by itself.');
+    await press('margin-back');
+    await press('margin-close');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
+    expect(screen.getByText('Your report isn’t finished. It’s saved on this phone.')).toBeTruthy();
+    await press('margin-continue');
+    expect(screen.getByTestId('margin-words').props.value).toBe('The app closed by itself.');
+    await press('margin-back');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
+    await press('margin-closed-notes');
+    expect(screen.getByText('The app closed by itself')).toBeTruthy();
+    expect(screen.getByTestId('margin-notes-item-new-1')).toBeTruthy();
+    // Back goes to where the list was opened from.
+    await press('margin-notes-back');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
+  });
+
+  test('earlier reports open from the first screen; removing a kept one can be undone', async () => {
+    await render(inColumn(<MarginNote state="entry" />));
+    await press('margin-open-notes');
+    expect(screen.getByTestId('margin-screen-notes')).toBeTruthy();
+    await press('margin-notes-remove-cut-off');
+    expect(screen.queryByTestId('margin-notes-item-cut-off')).toBeNull();
+    await press('margin-removed-undo');
+    expect(screen.getByTestId('margin-notes-item-cut-off')).toBeTruthy();
+    await press('margin-notes-back');
+    expect(screen.getByTestId('margin-screen-entry')).toBeTruthy();
   });
 });
 
-describe('Membership v2', () => {
-  test('free members see the plans labelled Preview, with Subscribe unavailable and the reason beside it', async () => {
+describe('Membership', () => {
+  const press = async (id: string) => { await settle(calm.doubleTapMs); await fireEvent.press(screen.getByTestId(id)); };
+
+  test('what the person has comes first; plans are one tap away with none chosen, no price and nothing to buy', async () => {
     await render(inColumn(<Membership state="member" />));
-    expect(screen.getByTestId('membership-preview-tag')).toBeTruthy();
-    expect(screen.getByTestId('membership-preview-note')).toBeTruthy();
-    expect(screen.getAllByText('Price shown at checkout · preview')).toHaveLength(2);
+    expect(screen.getByTestId('membership-title').props.children).toBe(`You’re using ${APP_NAME}`);
+    expect(screen.queryByTestId('membership-subscribe')).toBeNull();
+    await press('membership-see-plans');
+    expect(screen.getByText(/nothing can be bought here/)).toBeTruthy();
+    for (const id of ['monthly', 'yearly']) expect(screen.getByTestId(`membership-plan-${id}`).props.accessibilityState.checked).toBe(false);
     expect(disabled('membership-subscribe')).toBe(true);
-    expect(screen.getByTestId('membership-subscribe-reason')).toBeTruthy();
-    expect(screen.getByTestId('membership-restore')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('membership-plan-monthly'));
+    await press('membership-plan-monthly');
     expect(screen.getByTestId('membership-plan-monthly').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('membership-subscribe-reason').props.children).toMatch(/Preview/);
+    await press('membership-subscribe');
+    expect(screen.getByTestId('membership-subscribe-reason').props.children).toMatch(/nothing was bought/);
+    await press('membership-stay');
+    expect(screen.queryByTestId('membership-subscribe')).toBeNull();
   });
 
-  test('an unconfirmed status hides plan choice, offers Retry, and recovers to the active card', async () => {
+  test('each extra is an example that works, with a way back beside every change', async () => {
+    await render(inColumn(<Membership state="member" />));
+    expect(screen.getByTestId('membership-review-slider').props.accessibilityValue.text).toBe('Hips above the knees');
+    expect(screen.getByTestId('membership-review-show')).toBeTruthy();
+    await press('membership-extra-coach');
+    await press('membership-ask-1');
+    expect(screen.getByText(/Leave the squats today/)).toBeTruthy();
+    await press('membership-extra-group');
+    expect(screen.getByTestId('membership-group-count').props.children).toBe('4 of 6 have trained this week');
+    await press('membership-group-check');
+    expect(screen.getByTestId('membership-group-count').props.children).toBe('5 of 6 have trained this week');
+    await press('membership-group-mine-undo');
+    expect(screen.getByTestId('membership-group-count').props.children).toBe('4 of 6 have trained this week');
+  });
+
+  test('an unconfirmed status hides the plans, offers a check, and recovers', async () => {
     await render(inColumn(<Membership state="unknown" />));
     expect(screen.getByTestId('membership-unknown')).toBeTruthy();
     expect(screen.getByTestId('membership-plans-hidden')).toBeTruthy();
-    expect(screen.queryByTestId('membership-plans')).toBeNull();
-    expect(screen.getByTestId('membership-status-tag')).toBeTruthy();
+    for (const id of ['membership-see-plans', 'membership-plan-monthly', 'membership-subscribe']) expect(screen.queryByTestId(id)).toBeNull();
 
-    await fireEvent.press(screen.getByTestId('membership-retry'));
-    expect(screen.getByTestId('membership-status-line').props.children).toBe('Checking your membership…');
+    await press('membership-retry');
+    expect(screen.getByTestId('membership-title').props.children).toBe('Checking your membership');
     await settle(flow.member.checkMs);
-    expect(screen.getByTestId('membership-active')).toBeTruthy();
-    expect(screen.getByTestId('membership-plan-name').props.children).toBe('Form Plus');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`${PLUS_NAME} is active`);
     expect(screen.queryByTestId('membership-unknown')).toBeNull();
   });
 
-  test('restore reports nothing found without a purchase, and a code needs six characters and redeems nothing in preview', async () => {
+  test('closing membership leads back to the workout, and both keep what was done in them', async () => {
+    await render(inColumn(<ReportAndMembership membership="unknown" />));
+    await press('membership-retry');
+    await settle(flow.member.checkMs);
+    await press('membership-close');
+    expect(screen.getByTestId('margin-closed')).toBeTruthy();
+    await press('margin-workout-done');
+    await press('margin-closed-membership');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`${PLUS_NAME} is active`);
+    await press('membership-close');
+    expect(screen.getByText('Set 3 is done.')).toBeTruthy();
+  });
+
+  test('looking for a purchase settles an unconfirmed membership the same way as checking again', async () => {
+    await render(inColumn(<Membership state="unknown" />));
+    await press('membership-unknown-restore');
+    await press('membership-restore');
+    await settle(flow.member.checkMs);
+    expect(screen.getByTestId('membership-restore-line').props.children).toBe(`${PLUS_NAME} is active on this account.`);
+    await press('membership-restore-done');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`${PLUS_NAME} is active`);
+    expect(screen.queryByTestId('membership-unknown')).toBeNull();
+  });
+
+  test('restore reports nothing found without a purchase; a code needs six characters, and only the sample code changes the preview', async () => {
     await render(inColumn(<Membership state="member" />));
-    await fireEvent.press(screen.getByTestId('membership-restore'));
+    await press('membership-already');
+    await press('membership-restore');
     await settle(flow.member.checkMs);
     expect(screen.getByTestId('membership-restore-none')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId('membership-restore-redeem'));
+    await press('membership-to-code');
     expect(disabled('membership-redeem-send')).toBe(true);
     await fireEvent.changeText(screen.getByTestId('membership-code'), 'form-12');
     expect(screen.getByTestId('membership-code').props.value).toBe('FORM-12');
     expect(disabled('membership-redeem-send')).toBe(false);
-    await fireEvent.press(screen.getByTestId('membership-redeem-send'));
-    expect(screen.getByTestId('membership-code-result')).toBeTruthy();
+    await press('membership-redeem-send');
+    expect(screen.getByTestId('membership-code-result').props.children).toMatch(/nothing was used/);
+    await fireEvent.changeText(screen.getByTestId('membership-code'), 'form-1234');
+    await press('membership-redeem-send');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`${PLUS_NAME} is active`);
+    await press('membership-sampled-undo');
+    expect(screen.getByTestId('membership-title').props.children).toBe(`You’re using ${APP_NAME}`);
     expect(MEMBERSHIP_STATES.map((item) => item.id)).toContain('redeem');
+  });
+});
+
+describe('The product name', () => {
+  const screens = FLOWS.find((item) => item.id === 'margin-note-membership')!;
+  test.each(screens.screens.map((item) => item.id))('is written casually, with a lowercase f, on %s', async (id) => {
+    const view = await render(inColumn(screens.render(id)));
+    expect(JSON.stringify(view.toJSON())).not.toMatch(/Form Plus|(?:build|with|to) Form\b/);
+    await view.unmount();
+  });
+});
+
+describe('Note model', () => {
+  test('the note is named from what the person picked, or from their own words', () => {
+    expect(noteTitle({ ...EMPTY_NOTE, part: 'timer', phrase: 'won’t stop' })).toBe('Rest timer won’t stop');
+    expect(noteTitle({ ...EMPTY_NOTE, words: 'It froze. Twice.' })).toBe('It froze');
+    expect(noteTitle({ ...EMPTY_NOTE, words: 'The timer kept going after I tapped Done and went on' })).toBe('The timer kept going after I tapped Done…');
+    expect(noteTitle({ ...EMPTY_NOTE, words: 'x'.repeat(60) })).toBe(`${'x'.repeat(42)}…`);
+    expect(noteReady(EMPTY_NOTE)).toBe(false);
   });
 });
 
