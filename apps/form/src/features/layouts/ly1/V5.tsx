@@ -32,8 +32,8 @@ export function V5() {
       <View style={k_.fill}>
         {page ? <View style={[p.stage, { height: f.small ? 236 : 400 }]}><Closeup m={page} /></View> : null}
         <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: at * wide, y: 0 }} scrollEventThrottle={32} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / wide); if (i !== at && i >= 0 && i < 5) setAt(i); }} style={k_.fill} testID="ly1-strip">
-          {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide }} data-side=""><View style={{ height: f.small ? 236 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
-          <View style={{ width: wide }} data-side=""><SetPage mine={mine} flip={flip} go={go} /></View>
+          {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide }}><View style={{ height: f.small ? 236 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
+          <View style={{ width: wide }}><SetPage mine={mine} flip={flip} go={go} /></View>
         </ScrollView>
       </View>
     </View>
