@@ -33,7 +33,7 @@ function find(text: string): string {
 }
 
 export function V3() {
-  const { state, send, look, start } = useSet(), member = isMember(state), asking = state.view === 'ask';
+  const { state, send, look, big, start } = useSet(), member = isMember(state), asking = state.view === 'ask';
   const [task, setTask] = useState<TaskId | null>(start === 'home' ? null : 'short'), [undone, setUndone] = useState(false), [turns, setTurns] = useState<readonly Turn[]>([]), [asked, setAsked] = useState<readonly QuestionId[]>([]);
   const [text, setText] = useState(''), scroll = useRef<ScrollView | null>(null), busy = !!outcome(state);
   useEffect(() => { if (!turns.length) return undefined; const id = setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 60); return () => clearTimeout(id); }, [turns.length]);
@@ -77,8 +77,8 @@ export function V3() {
         <View style={s.talk}>
           <Said me text={t.ask} />
           <Said text={t.says} />
-          <Appear style={[s.change, { backgroundColor: undone ? look.quiet : look.wash, borderRadius: look.corner.panel }]}>
-            <View style={k.fill}><T r="small" c="soft">{t.what}</T><T r="head" testID="mpw-change">{undone ? t.was : t.now}</T><T r="small" c="soft">{undone ? 'As it was before' : `Was ${t.was}`}</T></View>
+          <Appear style={[s.change, big && s.stack, { backgroundColor: undone ? look.quiet : look.wash, borderRadius: look.corner.panel }]}>
+            <View style={big ? null : k.fill}><T r="small" c="soft">{t.what}</T><T r="head" testID="mpw-change">{undone ? t.was : t.now}</T><T r="small" c="soft">{undone ? 'As it was before' : `Was ${t.was}`}</T></View>
             <Link label={undone ? 'Change it' : 'Undo'} icon={undone ? 'redo-2' : 'undo-2'} testID="mpw-undo" onPress={() => setUndone(!undone)} />
           </Appear>
           {asking ? (
@@ -101,6 +101,6 @@ function Said({ text, me }: { text: string; me?: boolean }) {
 
 const s = StyleSheet.create({
   open: { gap: u * 3, marginTop: u * 2 }, now: { marginTop: u * 6 }, talk: { gap: u * 3, marginTop: u * 2 }, mine: { alignSelf: 'flex-end', maxWidth: BUBBLE.mine, paddingHorizontal: u * 4, paddingVertical: u * 2.5 }, theirs: { maxWidth: BUBBLE.theirs },
-  change: { flexDirection: 'row', alignItems: 'center', gap: u * 2, padding: u * 4 }, offer: { gap: u * 1.5 }, legal: { justifyContent: 'flex-start' },
+  change: { flexDirection: 'row', alignItems: 'center', gap: u * 2, padding: u * 4 }, stack: { flexDirection: 'column', alignItems: 'flex-start' }, offer: { gap: u * 1.5 }, legal: { justifyContent: 'flex-start' },
   composer: { gap: u * 2.5 }, chips: { gap: u * 2 }, chip: { paddingHorizontal: u * 4, justifyContent: 'center' }, field: { flexDirection: 'row', alignItems: 'center', borderWidth: HAIR, borderRadius: u * 7, paddingLeft: u * 4.5, paddingRight: u }, input: { flex: 1, minWidth: 0, minHeight: u * 13 },
 });

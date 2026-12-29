@@ -27,11 +27,11 @@ export const VERSIONS: readonly Version[] = [
   { title: '2. Standard: the free week, day by day', style: 'standard', home: 'today', View: V2 },
   { title: '3. Standard: Coach does one real thing first', style: 'standard', home: 'coach', View: V3 },
   { title: '4. Standard: asked only when you reach for it', style: 'standard', home: 'workout', View: V4 },
-  { title: '5. Refined: a letter you answer', style: 'refined', home: 'today', View: V5 },
+  { title: '5. Refined: only the months you train', style: 'refined', home: 'plan', View: V5 },
   { title: '6. Refined: one sentence, one price', style: 'refined', home: 'workout', View: V6 },
   { title: '7. Refined: for people who dislike paywalls', style: 'refined', home: 'you', View: V7 },
   { title: '8. Clinical: does it fit how you train', style: 'clinical', home: 'progress', View: V8 },
-  { title: '9. Clinical: choose how you train next', style: 'clinical', home: 'plan', View: V9 },
+  { title: '9. Clinical: the next twelve weeks on one line', style: 'clinical', home: 'plan', View: V9 },
   { title: '10. Clinical: one lent workout, itemised', style: 'clinical', home: 'workout', View: V10 },
 ];
 
@@ -41,7 +41,7 @@ const SETTLE_MS = 1100, TALL = 780, ISLAND = 62, HOME_BAR = 30;
 
 export function SetMpwPage({ v, state }: { v?: number; state?: string }) {
   const index = Math.min(VERSIONS.length, Math.max(1, v ?? (Number(query('v')) || 1))) - 1;
-  const [fonts] = useFonts({ Newsreader500: require('./fonts/Newsreader500.ttf'), Newsreader400: require('./fonts/Newsreader400.ttf') });
+  const [fonts] = useFonts({ Newsreader500: require('./fonts/Newsreader500.ttf') });
   return fonts || Platform.OS !== 'web' ? <SetApp key={index} version={VERSIONS[index]} start={state ?? query('state') ?? 'home'} /> : <View style={s.root} />;
 }
 

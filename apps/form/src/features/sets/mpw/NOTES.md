@@ -1,8 +1,8 @@
 # Paywall, ten takes: notes
 
 Open `?gallery=1&page=set-mpw&chrome=0&v=1` to `v=10`. Add `&state=` for a moment: `home`, `ask`, `confirm`, `failed`,
-`pending`, `none` (nothing to restore), `already`, `yes`, `stopped`, `no`. Also `later` in 7, `free-fits` with 8 (then open the
-check) and `workout` in 10. `&text=ax2` and `&motion=reduced` work everywhere.
+`pending`, `none` (nothing to restore), `already`, `yes`, `stopped`, `no`. Also `few` in 5, `later` in 7, `free-fits` in 8 (then
+open the check) and `workout` in 10. `&text=ax2` and `&motion=reduced` work everywhere.
 
 ## Not decided
 
@@ -30,19 +30,27 @@ check) and `workout` in 10. `&text=ax2` and `&motion=reduced` work everywhere.
 
 - 2: the dated trial line some book-summary and meditation apps use, made something you can walk through.
 - 4: phones ask for the camera at the moment it is needed, not at the door.
+- 5: working out whether a season ticket pays, from the days you will really go.
 - 8: phone and energy tariff checkers that compare plans with your real use, and may say "stay".
-- 9: ski passes and gym blocks: paid for a season, over when it is over.
+- 9: the decision aids clinics use, where every choice, including doing nothing, is drawn on the same scale.
 - 10: an itemised bill, after the work is done.
 
 ## Useful things nobody asked for
 
 - 2: you place the reminder yourself, and can add it to your own calendar.
-- 5 and 7: you decide when, or whether, Form may bring this up again.
+- 5: it says so when paying makes no sense yet, and reminds you to stop before a break and to begin again after it.
+- 7: you decide when, or whether, Form may bring this up again.
 - 7: a week that closes by itself, and a plain account of what you used when it does.
 - 8: the check runs again before each renewal and says so if free would do.
 - 10: every change the lent workout made can be put back, one at a time.
 
+## Replaced after looking at all ten
+
+- 5 was a one-page letter: pleasant, but a page of words with two buttons. It became the months you train.
+- 9 was three cards side by side, which is every other paywall. It became one drawing of the next twelve weeks.
+
 ## Weak spots
 
 - Apple's sheet is a stand-in with three ways to pay, so that failing, waiting and success can all be reached by tapping.
+- In 5, Apple does not let an app stop a subscription for someone, so Form can only remind them. It says so.
 - The 3D person needs WebGL. Where there is none, 4 shows a calm empty panel and still works.

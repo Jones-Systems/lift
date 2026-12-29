@@ -48,8 +48,8 @@ export const person = {
   main: ['#8db3a8', '#4b9383', '#0b6957'], help: ['#afc5c4', '#8fb0b0', '#75a0a1'],
 } as const;
 
-/** Fonts and sizes that are the same in every look: button words, tab words, the wordmark and the written letter. */
-export const FONT = { button: 'AtkinsonNext700', tab: 'AtkinsonNext600', mark: 'Bricolage700', letter: 'Newsreader400', letterStrong: 'Newsreader500' } as const;
+/** Fonts and sizes that are the same in every look: button words, tab words and the wordmark. */
+export const FONT = { button: 'AtkinsonNext700', tab: 'AtkinsonNext600', mark: 'Bricolage700' } as const;
 export const MARK = { size: 25, tall: 30 } as const;
 export const BUBBLE = { mine: '84%', theirs: '96%' } as const;
 export const TARGET = 48;

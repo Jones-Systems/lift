@@ -9,11 +9,11 @@
     "2. Standard: the free week day by day, with what you have paid so far, what happens if you stop, and a reminder you place yourself.",
     "3. Standard: Coach does one real thing in your plan first, you keep it, and then you talk about the price.",
     "4. Standard: no paywall screen; reaching for “Film my set” opens it beside the 3D movement, with a free way to check yourself.",
-    "5. Refined: a one-page letter you answer yes, no, or say when to write again.",
+    "5. Refined: mark the months you will really train, and it works out whether yearly, monthly or nothing makes sense.",
     "6. Refined: one sentence with one price; tap to hear what else it does or to pay monthly.",
     "7. Refined: for people who dislike paywalls: what is yours, a week without payment details that closes by itself, and how often we may ask.",
     "8. Clinical: compares your last four weeks with what free covers, and can tell you that free is enough.",
-    "9. Clinical: choose how you train the next twelve weeks: on your own, with an adjusting plan, or one block paid once.",
+    "9. Clinical: three ways to train the next twelve weeks, drawn on one line with every refit and every charge; one is free.",
     "10. Clinical: one lent workout, then exactly what it did minute by minute, with each change kept or put back, and a cost graph."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
@@ -22,11 +22,11 @@
     { "title": "2. Standard: the free week, day by day", "path": "?gallery=1&page=set-mpw&chrome=0&v=2" },
     { "title": "3. Standard: Coach does one real thing first", "path": "?gallery=1&page=set-mpw&chrome=0&v=3" },
     { "title": "4. Standard: asked only when you reach for it", "path": "?gallery=1&page=set-mpw&chrome=0&v=4" },
-    { "title": "5. Refined: a letter you answer", "path": "?gallery=1&page=set-mpw&chrome=0&v=5" },
+    { "title": "5. Refined: only the months you train", "path": "?gallery=1&page=set-mpw&chrome=0&v=5" },
     { "title": "6. Refined: one sentence, one price", "path": "?gallery=1&page=set-mpw&chrome=0&v=6" },
     { "title": "7. Refined: for people who dislike paywalls", "path": "?gallery=1&page=set-mpw&chrome=0&v=7" },
     { "title": "8. Clinical: does it fit how you train", "path": "?gallery=1&page=set-mpw&chrome=0&v=8" },
-    { "title": "9. Clinical: choose how you train next", "path": "?gallery=1&page=set-mpw&chrome=0&v=9" },
+    { "title": "9. Clinical: the next twelve weeks on one line", "path": "?gallery=1&page=set-mpw&chrome=0&v=9" },
     { "title": "10. Clinical: one lent workout, itemised", "path": "?gallery=1&page=set-mpw&chrome=0&v=10" }
   ]
 }

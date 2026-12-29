@@ -12,7 +12,7 @@ export const FREE_QUESTIONS = 5;
 export const TODAY = new Date(2027, 0, 12);
 export const addDays = (from: Date, days: number): Date => new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const weekday = (d: Date): string => DAYS[d.getDay()];
 export const shortDate = (d: Date): string => `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 export const fullDate = (d: Date): string => `${weekday(d)}, ${shortDate(d)}`;
@@ -36,6 +36,14 @@ export const yearWinsFrom = (): number => { let m = 1; while (paidAfter('month',
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
 /** Yearly against monthly, with nothing rounded in anyone's favour. */
 export const yearlyTruth = (): string => `Monthly costs less if you stop within ${yearWinsFrom() - 1} months. From the ${ORDINAL[yearWinsFrom()]} month, yearly costs less.`;
+
+/** What a year costs when someone trains only in some months. `on` holds twelve months from January; a charge falls in each one that is on. */
+export type Season = { count: number; monthly: number; yearly: number; cheaper: 'year' | 'month'; less: number; first: number; /** The first stretch of months left out after training has begun, if there is one. */ away: { from: number; to: number } | null };
+export function season(on: readonly boolean[]): Season {
+  const count = on.filter(Boolean).length, monthly = paidAfter('month', count), yearly = PRICE.year, first = on.indexOf(true), out = first < 0 ? -1 : on.indexOf(false, first), back = out < 0 ? -1 : on.indexOf(true, out);
+  return { count, monthly, yearly, cheaper: monthly < yearly ? 'month' : 'year', less: Math.abs(cents(monthly) - cents(yearly)) / 100, first, away: out < 0 ? null : { from: out, to: back < 0 ? on.length - 1 : back - 1 } };
+}
+export const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'] as const;
 
 export const priceWords = (b: Billing): string => (b === 'year' ? `${money(PRICE.year)} a year` : b === 'month' ? `${money(PRICE.month)} a month` : `${money(PRICE.block)} once`);
 export const offerLine = (b: Billing): string => (b === 'block' ? `${money(PRICE.block)} once, for ${BLOCK_WEEKS} weeks` : `${TRIAL_DAYS} days free, then ${priceWords(b)}`);

@@ -17,18 +17,18 @@ const CHANGES: Record<ChangeId, { was: string; now: string; why: string }> = {
 const LIFTS: readonly { name: string; sets: string; change?: ChangeId }[] = [{ name: 'Goblet squat', sets: '3 sets, 12 kg', change: 'squat' }, { name: 'Floor press', sets: '3 sets, 8 kg each' }, { name: 'One-arm row', sets: '3 sets, 10 kg', change: 'row' }, { name: 'Romanian deadlift', sets: '2 sets, 14 kg each' }];
 
 export function V1() {
-  const { state, send, look, openInfo } = useSet(), member = isMember(state), asking = state.view === 'ask', open = asking || member;
+  const { state, send, look, big, openInfo } = useSet(), member = isMember(state), asking = state.view === 'ask', open = asking || member;
   const [back, setBack] = useState<readonly ChangeId[]>([]);
   const changed = (id: ChangeId) => open && !(member && back.includes(id));
   const toggle = (id: ChangeId) => setBack(back.includes(id) ? back.filter((x) => x !== id) : [...back, id]);
 
-  const Change = ({ id, name }: { id: ChangeId; name?: string }) => {
+  const change = (id: ChangeId, name?: string) => {
     const c = CHANGES[id], on = changed(id);
     return (
       <View>
-        <View style={s.line}>
-          {name ? <T r="strong" style={k.fill}>{name}</T> : null}
-          <T r={on ? 'strong' : 'body'} c={on ? 'accent' : 'soft'} size={16} style={name ? s.right : k.fill}>{on ? c.now : c.was}</T>
+        <View style={[s.line, big && s.stack]}>
+          {name ? <T r="strong" style={big ? null : k.fill}>{name}</T> : null}
+          <T r={on ? 'strong' : 'body'} c={on ? 'accent' : 'soft'} size={16} style={big ? null : name ? s.right : k.fill}>{on ? c.now : c.was}</T>
         </View>
         {on ? <Appear rise={0}><T r="small" c="soft">{`${name ? `Was ${c.was.split(', ')[id === 'row' ? 0 : 1]}. ` : `Was ${c.was.toLowerCase()}. `}${c.why}`}</T></Appear> : null}
         {member ? <Link label={on ? `Put back ${id === 'squat' ? '12 kg' : id === 'row' ? '3 sets' : id === 'thursday' ? '35 minutes' : 'just the walk'}` : 'Use the change again'} icon={on ? 'undo-2' : 'redo-2'} testID={`mpw-put-back-${id}`} onPress={() => toggle(id)} /> : null}
@@ -51,11 +51,11 @@ export function V1() {
       )}
       <Panel style={s.today}>
         <View style={k.between}><T r="head">Today</T><T r="small" c="soft">35 minutes</T></View>
-        {LIFTS.map((lift) => lift.change ? <Change key={lift.name} id={lift.change} name={lift.name} /> : <View key={lift.name} style={s.line}><T r="strong" style={k.fill}>{lift.name}</T><T r="small" c="soft" style={s.right}>{lift.sets}</T></View>)}
+        {LIFTS.map((lift) => lift.change ? <View key={lift.name}>{change(lift.change, lift.name)}</View> : <View key={lift.name} style={[s.line, big && s.stack]}><T r="strong" style={big ? null : k.fill}>{lift.name}</T><T r="small" c="soft" style={s.right}>{lift.sets}</T></View>)}
       </Panel>
-      <View style={s.two}>
-        <View style={[s.day, { backgroundColor: changed('thursday') ? look.wash : look.quiet, borderRadius: look.corner.panel }]}><T r="head">Thursday</T><T r="strong" size={16}>Lower body</T><Change id="thursday" /></View>
-        <View style={[s.day, { backgroundColor: changed('small') ? look.wash : look.quiet, borderRadius: look.corner.panel }]}><T r="head">Saturday</T><T r="strong" size={16}>Easy day</T><Change id="small" /></View>
+      <View style={[s.two, big && k.column]}>
+        <View style={[s.day, big && s.whole, { backgroundColor: changed('thursday') ? look.wash : look.quiet, borderRadius: look.corner.panel }]}><T r="head">Thursday</T><T r="strong" size={16}>Lower body</T>{change('thursday')}</View>
+        <View style={[s.day, big && s.whole, { backgroundColor: changed('small') ? look.wash : look.quiet, borderRadius: look.corner.panel }]}><T r="head">Saturday</T><T r="strong" size={16}>Easy day</T>{change('small')}</View>
       </View>
       {asking ? <View style={s.more}><T c="soft">{`Members also have Coach whenever they ask, and can play a filmed set beside the movement. If you stop before ${shortDate(FIRST_CHARGE)}, the week goes back to how it was.`}</T><Link label="All you get" testID="mpw-included" onPress={() => openInfo('included')} /></View>
         : <T c="soft" style={s.more}>{member ? `Next week is refitted after Saturday. ${EXTRAS[1].name} is open too.` : 'The other days are for rest.'}</T>}
@@ -65,5 +65,5 @@ export function V1() {
 
 const s = StyleSheet.create({
   title: { marginTop: u * 2, marginBottom: u * 4 }, gap: { marginBottom: u * 4 }, say: { marginTop: u * 3, marginBottom: u * 3 }, today: { gap: u * 3, boxShadow: LIFT },
-  line: { flexDirection: 'row', alignItems: 'baseline', gap: u * 3, flexWrap: 'wrap' }, right: { textAlign: 'right' }, two: { flexDirection: 'row', gap: u * 3, marginTop: u * 3 }, day: { flex: 1, minWidth: 0, padding: u * 4, gap: u }, more: { marginTop: u * 5 },
+  line: { flexDirection: 'row', alignItems: 'baseline', gap: u * 3, flexWrap: 'wrap' }, whole: { flex: 0 }, stack: { flexDirection: 'column', alignItems: 'flex-start', gap: 0 }, right: { textAlign: 'right' }, two: { flexDirection: 'row', gap: u * 3, marginTop: u * 3 }, day: { flex: 1, minWidth: 0, padding: u * 4, gap: u }, more: { marginTop: u * 5 },
 });

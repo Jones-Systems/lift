@@ -32,7 +32,7 @@ export function V2() {
       </Panel>
       {member ? (
         <View style={s.running}>
-          <Dots day={0} reminder={TRIAL_DAYS - state.remind} stopped={state.stopped} />
+          {state.access === 'trial' ? <Dots day={0} reminder={TRIAL_DAYS - state.remind} stopped={state.stopped} /> : null}
           <Standing tone="wash" />
         </View>
       ) : (
@@ -71,8 +71,8 @@ function Week() {
         <T r="strong" c="accent" testID="mpw-day">{day === 0 ? `Today, ${shortDate(date)}` : fullDate(date)}</T>
         <Appear key={`${day}:${reminder}`} rise={0} style={s.words}><T r="title" header>{now.title}</T><T>{now.text}</T></Appear>
         <View style={[s.sums, big && k.column]}>
-          <View style={k.fill}><T r="small" c="soft">Paid so far</T><T r="number" size={34} testID="mpw-paid">{money(paid)}</T></View>
-          <View style={k.fill}><T r="small" c="soft">If you stop now</T><T r="strong">{charge ? `It stays open until ${yearDate(next)}, then ends.` : `You pay nothing. It stays open until ${shortDate(FIRST_CHARGE)}.`}</T></View>
+          <View style={big ? null : k.fill}><T r="small" c="soft">Paid so far</T><T r="number" size={34} testID="mpw-paid">{money(paid)}</T></View>
+          <View style={big ? null : k.fill}><T r="small" c="soft">If you stop now</T><T r="strong">{charge ? `It stays open until ${yearDate(next)}, then ends.` : `You pay nothing. It stays open until ${shortDate(FIRST_CHARGE)}.`}</T></View>
         </View>
       </View>
       <View ref={box} style={s.track} accessibilityRole="radiogroup" accessibilityLabel="Day of the free week"

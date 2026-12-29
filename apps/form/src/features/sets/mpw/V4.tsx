@@ -33,7 +33,7 @@ export function V4() {
           <View style={[s.film, { borderRadius: look.corner.panel, backgroundColor: filmed ? look.wash : look.surface, borderColor: look.line }]}>
             <Icon name={filmed ? 'circle-check' : 'plus'} size={30} color={look.accent} />
             <T r="strong" style={k.centre}>{filmed ? 'Filmed, 8 reps' : 'Your set plays here'}</T>
-            <T r="small" c="soft" style={k.centre}>{filmed ? 'It stays on this phone.' : member ? 'Stand the phone at hip height, three steps away.' : 'Same speed, same moment.'}</T>
+            {big ? null : <T r="small" c="soft" style={k.centre}>{filmed ? 'It stays on this phone.' : member ? 'Stand the phone at hip height, three steps away.' : 'Same speed, same moment.'}</T>}
           </View>
         ) : null}
       </Animated.View>
@@ -60,7 +60,7 @@ export function V4() {
           {self ? (
             <Appear style={s.look}>
               <T r="head">Three things to look for</T>
-              {LOOK_FOR.map((x) => <View key={x.head} style={[s.point, big && k.column]}><T r="strong" style={s.pointHead}>{x.head}</T><T c="soft" style={k.fill}>{x.text}</T></View>)}
+              {LOOK_FOR.map((x) => <View key={x.head} style={[s.point, big && k.column]}><T r="strong" style={big ? null : s.pointHead}>{x.head}</T><T c="soft" style={big ? null : k.fill}>{x.text}</T></View>)}
               {hidden ? <View style={k.wrap}><T r="small" c="soft" style={k.lead}>Filming is put away. You can find it under your account.</T><Link label="Undo" icon="undo-2" testID="mpw-show-film" onPress={() => setHidden(false)} /></View>
                 : state.declined ? <Link soft label="Don’t offer filming here" testID="mpw-hide-film" onPress={() => setHidden(true)} /> : null}
             </Appear>
