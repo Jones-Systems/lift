@@ -52,7 +52,7 @@ export const WATCH_TEXT = {
 } as const;
 export type WatchSize = keyof typeof WATCH_TEXT;
 /** Text on the phone, in points. Nothing meant to be read is under 16. */
-export const PHONE_TEXT = { giant: [84, 84], hero: [56, 58], big: [40, 44], title: [30, 35], head: [23, 28], lead: [19, 26], body: [17, 24], small: [16, 21], clock: [92, 92] } as const;
+export const PHONE_TEXT = { board: [75, 75], giant: [84, 84], hero: [56, 58], big: [40, 44], title: [30, 35], head: [23, 28], lead: [19, 26], body: [17, 24], small: [16, 21], clock: [92, 92] } as const;
 export type PhoneSize = keyof typeof PHONE_TEXT;
 export const PHONE_LARGER = { app: 1.32, tight: 1.12 } as const;
 

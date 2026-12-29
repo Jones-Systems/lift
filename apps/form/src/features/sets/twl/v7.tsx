@@ -1,7 +1,7 @@
 // 7. One question at a time, everywhere, with a yes ready. The home screen leads: it asks about the next day, like a message from a good
 // receptionist. During a workout the wrist stays empty until it is raised, then asks “Ten at 50 lb?”. A double tap means yes.
 import { useState } from 'react';
-import { clockText, loadText, MOVES } from './logic';
+import { clockText, completion, loadText, MOVES } from './logic';
 import { midway, Noted, Row1, setsWord, upper, useCovered, useDay, wordFor, WristBack } from './bits';
 import { Page, WristButton, WristScreen } from './shells';
 import { useHands, useSide, useTwl, type Take } from './store';
@@ -79,9 +79,10 @@ function Widget() {
 /** The same manner in Form: one question, two answers, and a short list for anyone who wants it. */
 function Form() {
   const { s, act, go, prefs, setPref } = useTwl(), look = useLook(), x = useSide('phone'), any = s.parts.watch || s.parts.home, more = prefs.more === 'yes';
-  const [question, about, yes, no] = !any ? ['Shall Form ask you one thing a day?', 'It asks on your home screen, and on your watch during a workout. You answer with one tap, or not at all.', 'Yes, ask me', 'No, thank you'] : x.busy ? ['Carry on with Full body?', 'Your watch has the next question.', 'Carry on', 'Stop asking'] : ['Begin Full body?', 'Your watch asks after each set. A double tap means yes.', 'Begin', 'Stop asking'];
+  const done = completion(x.t);
+  const [question, about, yes, no] = !any ? ['Shall Form ask you one thing a day?', 'It asks on your home screen, and on your watch during a workout. You answer with one tap, or not at all.', 'Yes, ask me', 'No, thank you'] : done ? [done.title, done.summary, 'Back to Home', done.repeat] : x.busy ? ['Carry on with Full body?', 'Your watch has the next question.', 'Carry on', 'Stop asking'] : ['Begin Full body?', 'Your watch asks after each set. A double tap means yes.', 'Begin', 'Stop asking'];
   return (
-    <Page title={question} lead={about} foot={<Answers id="form" yes={yes} no={no} on={() => { if (!any) { act({ t: 'parts', parts: { watch: true, lock: true, home: true } }); go('home'); } else { if (!x.busy) act({ t: 'start' }); go('wrist'); } }} other={() => { if (any) act({ t: 'parts', parts: { watch: false, lock: false, home: false }, text: 'No more questions' }); else go('home'); }} />}>
+    <Page title={question} lead={about} foot={<Answers id="form" yes={yes} no={no} on={() => { if (!any) { act({ t: 'parts', parts: { watch: true, lock: true, home: true } }); go('home'); } else if (done) go('home'); else { if (!x.busy) act({ t: 'start' }); go('wrist'); } }} other={() => { if (done && any) { act({ t: 'start' }); go('wrist'); } else if (any) act({ t: 'parts', parts: { watch: false, lock: false, home: false }, text: 'No more questions' }); else go('home'); }} />}>
       <Noted kinds={['parts', 'plan', 'fix']} />
       <Box p={20} r={look.corner} bg={look.quiet} g={10}><P s="small" soft>{any ? 'What it asks next' : 'For example'}</P><P s="head">{any && x.busy ? ask(x.t.draft.reps, x.t.draft.load) : `Upper body on ${s.next.day}?`}</P></Box>
       <Tap id="more" say={more ? 'Fewer choices' : 'Choose where it asks'} on={() => setPref('more', more ? '' : 'yes')} minH={48} j="center"><P s="body" strong c={look.action}>{more ? 'Fewer choices' : 'Choose where it asks'}</P></Tap>

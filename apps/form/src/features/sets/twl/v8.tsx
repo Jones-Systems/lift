@@ -40,7 +40,7 @@ function Progress({ rows, at }: { rows: readonly Row[]; at: number }) {
 function Strip() {
   const { s } = useTwl(), look = useLook(), x = useSide('phone'), { t, row, last } = x, { dial } = useDial('phone'), covered = useCovered('lock'), over = t.phase === 'over', lit = (d: Dial) => (dial === d && !x.away ? look.action : look.ink);
   if (t.phase === 'done') return <Box g={10}><P s="head" strong tight>Full body, done</P><Progress rows={t.rows} at={t.at} /></Box>;
-  const name = x.away ? 'Remote out of reach' : MOVES[row.move].name, size = BIG ? 'big' : 'giant';
+  const name = x.away ? 'Remote out of reach' : MOVES[row.move].name, size = BIG ? 'board' : 'giant';
   return (
     <Box g={6}>
       <Box row j="between"><P s="body" strong tight lines={1}>{x.resting ? (over ? 'Rest is over' : 'Rest') : name}</P><P s="body" soft tight>{x.resting ? `Next: ${row.n === 1 ? MOVES[row.move].short : `set ${row.n}`}` : covered ? '' : `Set ${row.n} of ${row.of}`}</P></Box>

@@ -31,7 +31,7 @@ function Wrist() {
         <Track rows={t.rows} at={at} now={t.at} />
         <Box f={1} j="center" pb={6} g={1}>
           <W s="cap1" soft lines={1}>{MOVES[row.move].short}, set {row.n}</W>
-          <W s="title1" num lines={1} c={editing ? look.glow : look.face}>{big}</W>
+          <W s={BIG && big.endsWith(' reps') ? 'title2' : 'title1'} num lines={1} c={editing ? look.glow : look.face}>{big}</W>
           <W s="cap1" soft lines={2}>{editing ? 'Turn the crown' : clash ? `Your phone had ${clash.phone.reps}` : waiting ? 'Kept on the watch' : row.was ? `Changed from ${row.was.reps}` : !away && x.resting ? `Then ${t.draft.reps} at ${loadText(t.draft.load)}` : covered ? '' : row.did ? `at ${loadText(row.did.load)}` : `at ${loadText(away ? row.plan.load : t.draft.load)}`}</W>
           {clash ? <Tap id="pick-phone" say={`Use the ${clash.kept === 'watch' ? 'phone' : 'watch'} number`} on={() => act({ t: 'pick', which: clash.kept === 'watch' ? 'phone' : 'watch' })} minH={44} j="center"><W s="cap1" strong under>Use {clash.kept === 'watch' ? clash.phone.reps : clash.watch.reps}</W></Tap> : s.note?.kind === 'fix' && s.note.id === row.id && !editing ? <Tap id="undo" say="Undo" on={() => act({ t: 'undo' })} minH={40} j="center"><W s="cap1" strong under>Undo</W></Tap>
             : differs >= 0 ? <Tap id="see-clash" say={`Set ${t.rows[differs].n}: your phone had another number. Look at it`} on={() => move(differs - at)} minH={44} j="center"><W s="cap1" strong under c={look.glow} lines={1}>Set {t.rows[differs].n} differs</W></Tap> : null}

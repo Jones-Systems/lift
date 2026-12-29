@@ -1,6 +1,6 @@
 // 9. A set is logged against its plan with one tap on a number, the way a golf card is kept against par: 9, 10 or 11, no adjusting and
 // no confirming. The Dynamic Island leads, over whatever else is open. Every number already logged is itself the key that changes it.
-import { clockText, didText, loadText, setText, MOVES, type Row } from './logic';
+import { clockText, completion, didText, loadText, setText, MOVES, type Row } from './logic';
 import { Noted, PhoneClash, Row1, setsWord, useCovered, useDay, WristClash } from './bits';
 import { Page, WristButton, WristScreen } from './shells';
 import { useHands, useSide, useTwl, type Take } from './store';
@@ -67,6 +67,12 @@ function Island() {
 /** What the next card will ask for, one line per movement. */
 function Widget() {
   const d = useDay(), look = useLook(), { s, act, go, hold } = useTwl(), { t, row } = useSide('phone');
+  const finished = d.done && completion(t);
+  if (finished) return <Box f={1} j="center" g={4}>
+    <P s="head" tight>{finished.title}</P>
+    <P s="body" tight>{finished.summary}</P>
+    <P s="small" soft tight>Next: Upper body, {d.next.day}</P>
+  </Box>;
   if (d.busy) return <Box f={1} j="between"><P s="body" strong tight>{MOVES[row.move].name}</P><Box row g={8}>{t.rows.filter((r) => r.move === row.move).map((r) => <Box key={r.id} f={1} minH={60} r={18} a="center" j="center" bg={r.did ? look.quiet : undefined} b={r.did ? look.quiet : look.line} bw={2}><P s="head" num tight c={r.did ? look.ink : look.soft}>{s.hide ? '•' : r.did?.reps ?? r.plan.reps}</P></Box>)}</Box><P s="small" soft tight>Hold the island to log the next one</P></Box>;
   if (d.ready) return <Box f={1} row a="center" g={12}><Box f={1}><P s="head" tight>Full body</P><P s="small" soft tight>11 sets, one tap each</P></Box><Button say="Start" wide={false} on={() => { act({ t: 'start' }); hold(true); go('home'); }} /></Box>;
   const plan = [['Press', '3 × 8', '20 lb'], ['Push-up', '3 × 10', ''], ['Row', '3 × 10', '45 lb']] as const;
@@ -79,9 +85,9 @@ function Widget() {
   );
 }
 function Form() {
-  const { s, act, go, hold, prefs, setPref } = useTwl(), look = useLook(), x = useSide('phone'), on = s.parts.lock, three = prefs.keys === '3', rows = x.t.rows.filter((r) => r.did), done = x.t.phase === 'done';
+  const { s, act, go, hold, prefs, setPref } = useTwl(), look = useLook(), x = useSide('phone'), on = s.parts.lock, three = prefs.keys === '3', rows = x.t.rows.filter((r) => r.did), done = completion(x.t);
   if (done) return (
-    <Page title="Full body, done" lead={`${rows.filter((r) => r.did!.reps === r.plan.reps).length} of ${rows.length} sets as planned.`} foot={<Button say="Watch and widgets" quiet on={() => act({ t: 'start' })} />}>
+    <Page title={done.title} lead={`${rows.filter((r) => r.did!.reps === r.plan.reps).length} of ${rows.length} sets as planned.`} foot={<Button say={done.repeat} quiet on={() => act({ t: 'start' })} />}>
       <Noted kinds={['fix', 'mark', 'pick']} /><PhoneClash />
       {MOVES.map((m, i) => <Box key={m.name} g={8}><P s="body" strong>{m.name}</P><Box row g={8}>{rows.filter((r) => r.move === i).map((r) => <Box key={r.id} f={1} py={10} r={18} a="center" bg={look.quiet}><P s="head" num>{r.did!.reps}</P><P s="small" soft center>{against(r)}</P></Box>)}</Box></Box>)}
     </Page>

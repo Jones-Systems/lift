@@ -60,3 +60,18 @@ test('undoing a corrected set keeps the rest running where it is', () => {
   assert.equal(back.watch.left, s.watch.left);
   assert.equal(back.watch, back.phone);
 });
+
+test('confirming the last watch answer preserves completion and makes a repeat explicit', () => {
+  const s = act(openingState('done'), { t: 'clear' });
+  const result = mod.exports.completion(s.phone);
+  assert.equal(result.title, 'Full body, done');
+  assert.equal(result.repeat, 'Start again');
+  assert.equal(mod.exports.completion(act(s, { t: 'start' }).phone), null);
+});
+
+test('the phone shows the completed workout after the final Island log', () => {
+  let s = act(openingState('start'), { t: 'start' });
+  for (const row of s.phone.rows) s = act(s, { t: 'log', side: 'phone' });
+  assert.equal(mod.exports.completion(s.phone).summary, '11 sets kept');
+  assert.equal(mod.exports.completion(act(s, { t: 'undo' }).phone), null);
+});

@@ -26,6 +26,13 @@ export const MOVES: readonly Move[] = [
 ];
 const PLAN: readonly (readonly [move: number, sets: number, reps: number, load: number])[] = [[0, 3, 10, 50], [1, 3, 8, 20], [2, 3, 10, 45], [3, 2, 12, 0]];
 export const WORKOUT = { name: 'Full body', mins: 36 } as const;
+
+/** The completion belongs to the recorded sets, even after the last notice is dismissed. */
+export function completion(track: Track) {
+  if (track.phase !== 'done') return null;
+  const count = track.rows.filter((r) => r.did).length;
+  return { title: `${WORKOUT.name}, done`, summary: `${count} ${count === 1 ? 'set' : 'sets'} kept`, repeat: 'Start again' };
+}
 export const NEXT = { name: 'Upper body', mins: 32, first: 'Overhead press' } as const;
 /** Seconds: a rest, and what is left of one when the design is asked to end it. */
 export const REST = 90, ALMOST_OVER = 3, STEP = 5, MOST_REPS = 30, MOST_LOAD = 300;
