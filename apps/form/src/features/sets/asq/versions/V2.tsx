@@ -36,6 +36,8 @@ export default function V2({ start }: VersionProps) {
   const tell = (text: string) => {
     const x = text.trim(); if (!x) return; const h = hear(x); setDraft('');
     if (/\b(?:now|right now|at the moment)\b/i.test(x) && h.some((y) => y.id === 'chest' || y.id === 'faint')) { go('now'); return; }
+    // Once the questions are answered, anything else is a normal message. Coach never answers one about symptoms.
+    if (s.sent && !h.length) { setTurns((t) => [...(t.length ? t : greeting(s)), { from: 'me', text: x }, { from: 'coach', text: 'If that’s about how you feel, ask someone who can examine you. I can help with the plan, a movement, or anything that has changed in your health.' }]); return; }
     setWords(x); setFound(h); apply(act, x, h); setTurns((t) => [...t, { from: 'me', text: x }]); go('read');
   };
   const report = (w: Warning, when?: string) => { act({ type: 'report', warning: w, at: when }); go('stop'); };
