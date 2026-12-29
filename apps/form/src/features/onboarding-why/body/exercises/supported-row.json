@@ -1,0 +1,16 @@
+{
+  "id": "supported-row", "version": 2, "name": "Supported row", "group": "Pull",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "sides" },
+  "pull": { "up": 0.3, "back": 0.2, "in": 0.03 },
+  "prop": { "seat": 0.445, "x": -0.15, "z": 0.42 },
+  "load": { "kind": "dumbbells", "share": 0.12 },
+  "tempo": { "first": "lift", "start": 0.4, "out": 1.4, "end": 0.35, "back": 1.8 },
+  "feet": { "width": 1.2, "toeOut": 7 },
+  "pose": { "knee": 44, "pelvis": 67, "lumbar": 5, "neck": -34, "retract": [-6, 20], "elevate": [0, -3], "wrist": 12, "elbow": 12 },
+  "elbows": [[0.4, -0.6, -1], [0.4, -0.7, -1]],
+  "muscles": { "primary": ["lats", "trapMid", "rhomboids"], "secondary": ["deltRear", "biceps", "trapLower"], "stabilizer": ["hams", "gluteMax", "forearm", "abs", "obliques"] },
+  "cues": ["One hand on the chair takes the weight off your back", "Pull toward the hip", "Lower slowly"],
+  "targets": { "trunk": { "range": [52, 75], "basis": "estimate" }, "elbow": { "range": [70, 118], "basis": "estimate" }, "knee": { "range": [30, 55], "basis": "estimate" } },
+  "sources": []
+}

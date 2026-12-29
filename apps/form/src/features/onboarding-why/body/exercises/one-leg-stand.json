@@ -1,0 +1,16 @@
+{
+  "id": "one-leg-stand", "version": 2, "name": "One-leg stand at the counter", "group": "Balance",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 20, "plane": 80, "bend": 60, "pronation": 120 },
+  "touch": { "x": 0.17, "y": 0.9, "z": 0.5 },
+  "raise": { "up": [[0, 0], [0.3, 0], [0.65, 0.08], [1, 0.15]], "back": [[0, 0], [0.3, 0], [1, 0.17]], "heel": [[0, 0], [0.3, 16], [0.7, 26], [1, 22]], "shift": [[0, 0], [0.45, 0.052], [1, 0.062]] },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.6, "out": 2, "end": 2.6, "back": 1.8 },
+  "feet": { "width": 0.9, "toeOut": 5, "rear": { "back": 0, "lift": 0.17, "heel": 0 } },
+  "pose": { "knee": [6, 7], "pelvis": 3, "lumbar": 0, "neck": -5, "retract": 2 },
+  "elbows": [[0.35, -0.6, -1], [0.35, -0.6, -1]],
+  "muscles": { "primary": ["gluteMed"], "secondary": ["gluteMax", "quads"], "stabilizer": ["calves", "shin", "abs", "obliques"] },
+  "cues": ["Fingertips on the counter", "Stand tall on one leg", "Lower the foot slowly"],
+  "targets": { "knee": { "range": [2, 15], "basis": "estimate" }, "hip": { "range": [-8, 8], "basis": "estimate" } },
+  "sources": []
+}

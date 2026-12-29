@@ -1,0 +1,15 @@
+{
+  "id": "band-press", "version": 2, "name": "Band press", "group": "Press",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 60, "plane": 60, "bend": 100, "pronation": 100 },
+  "band": { "from": [0.29, 1.47, 0.23], "to": [0.27, 1.945, 0.24], "palms": "forward" },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.4, "out": 1.6, "end": 0.3, "back": 2 },
+  "feet": { "width": 1.5, "toeOut": 8 },
+  "pose": { "knee": 6, "pelvis": 2, "lumbar": 0, "neck": -4, "retract": [4, 2], "elevate": [0, 8], "wrist": 18 },
+  "elbows": [[0.7, -1, 0.25], [1, 0, 0.35]],
+  "muscles": { "primary": ["deltFront", "deltSide", "triceps"], "secondary": ["trapUpper", "serratus"], "stabilizer": ["abs", "gluteMax", "obliques", "forearm"] },
+  "cues": ["Stand on the band with both feet", "Press up without arching the back", "Lower slowly to the shoulders"],
+  "targets": { "elbow": { "range": [4, 25], "basis": "estimate" }, "shoulder": { "range": [140, 180], "basis": "estimate" } },
+  "sources": []
+}

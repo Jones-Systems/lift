@@ -58,6 +58,16 @@ export const PAGE_NOTES: Readonly<Record<string, DesignerNote>> = {
     ],
     tryThis: ['Equipment: choose “Just my body” and watch the peek.', 'Time: 20 minutes trims two movements.', 'Step 10: tap three reps.'],
   },
+  'onboarding-why': {
+    title: 'Onboarding: why this and not another',
+    intent: 'For adults who have tried plans before. The ordinary fixed plan stands still on paper; Form’s side opens in green and is the only side that moves.',
+    changed: [
+      'Tap a week to miss it, a day, a length, a piece of equipment: both plans answer side by side.',
+      'Findings name the kind of study and open their source and limit.',
+      'The first plan gives a reason for each part, and a workout never starts by itself.',
+    ],
+    tryThis: ['Welcome: tap week 3.', 'Week: choose 20 minutes.', 'Aa: switch to the look that is easier to see.'],
+  },
   'workout-controls': {
     title: 'Workout controls',
     intent: 'The shared precision controls, live, in the skin of the selected direction.',
