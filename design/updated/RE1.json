@@ -1,0 +1,30 @@
+{
+  "code": "RE1",
+  "new": true,
+  "title": "Between sets: rest gets you ready",
+  "state": "draft",
+  "summary": "Log a set and rest shows what to change on the bar, one cue to keep in mind, and the next set already laid out in the same place.",
+  "changes": [
+    "Tap Log set 1: the biggest words become the job to do, such as Add 2.5 kg to each side, and the clock stays small.",
+    "Change the next weight while you rest and the plates to add or take off follow at once.",
+    "Tap Correct, or any set in the row, to fix its numbers with the same controls while rest keeps running.",
+    "When rest ends the screen turns dark and the button becomes Log set. Weight, reps and the button never move.",
+    "Pause, cut or add time, start early, or go back to rest if you changed your mind."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "First set, ready to log", "path": "?gallery=1&page=flow-re1&chrome=0" },
+    { "title": "Rest: add plates", "path": "?gallery=1&page=flow-re1&chrome=0&state=rest" },
+    { "title": "Rest is over, set laid out", "path": "?gallery=1&page=flow-re1&chrome=0&state=time-up" },
+    { "title": "Correct the last set", "path": "?gallery=1&page=flow-re1&chrome=0&state=correct" },
+    { "title": "Rest: same weight again", "path": "?gallery=1&page=flow-re1&chrome=0&state=same" },
+    { "title": "Rest: next is the bench press", "path": "?gallery=1&page=flow-re1&chrome=0&state=bench" },
+    { "title": "Rest: next needs dumbbells", "path": "?gallery=1&page=flow-re1&chrome=0&state=dumbbells" },
+    { "title": "Rest: next is bodyweight", "path": "?gallery=1&page=flow-re1&chrome=0&state=floor" },
+    { "title": "Rest paused", "path": "?gallery=1&page=flow-re1&chrome=0&state=paused" },
+    { "title": "End early", "path": "?gallery=1&page=flow-re1&chrome=0&state=end" },
+    { "title": "Last set done", "path": "?gallery=1&page=flow-re1&chrome=0&state=finish" },
+    { "title": "Saved", "path": "?gallery=1&page=flow-re1&chrome=0&state=saved" },
+    { "title": "Before starting", "path": "?gallery=1&page=flow-re1&chrome=0&state=start" }
+  ]
+}
