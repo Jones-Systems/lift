@@ -170,7 +170,7 @@ export function reduce(s: State, a: Action): State {
     case 'answer': {
       const was = s.answers[a.part], answers = { ...s.answers, [a.part]: a.answer };
       if (was === a.answer) return s;
-      return { ...s, answers, undo: was && a.change ? remember(`${partOf(a.part).name} changed`, a.part) : s.undo?.where === a.part ? null : s.undo };
+      return { ...s, answers, undo: was && a.change ? remember(`${partOf(a.part).name} changed`, a.part) : null };
     }
     case 'drop': { const now = movesOf(s); return now.includes(a.move) ? { ...s, moves: now.filter((m) => m !== a.move), undo: remember(`${moveOf(a.move).name} left out`, a.move) } : s; }
     case 'add': { const now = movesOf(s); return now.includes(a.move) ? s : { ...s, moves: MOVES.map((m) => m.id).filter((m) => m === a.move || now.includes(m)), undo: remember(`${moveOf(a.move).name} added`, a.move) }; }

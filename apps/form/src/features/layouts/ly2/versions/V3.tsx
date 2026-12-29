@@ -39,7 +39,7 @@ export function V3() {
 
   return (
     <View style={w.fill}>
-      <ScrollView ref={page} style={w.fill} contentContainerStyle={{ paddingHorizontal: 28, paddingTop: top + (small ? 22 : 44), paddingBottom: 30, gap: small ? 16 : 22 }}>
+      <ScrollView ref={page} style={[w.fill, { marginTop: top }]} contentContainerStyle={{ paddingHorizontal: 28, paddingTop: small ? 22 : 44, paddingBottom: 30, gap: small ? 16 : 22 }}>
         <View style={{ gap: 4 }}><T k="italic" color={skin.soft}>{TODAY}</T><H k={small ? 'title' : 'huge'} size={small ? 33 : 42}>How I stand</H></View>
         {prose(PARTS.map((x, i) => { const [lead, blank] = LEAD[x.id], a = answers[x.id]; return [i ? ' ' : '', a === 'unsure' ? '' : lead, phrase(x.id, a ? (a === 'unsure' ? `I found it hard to judge my ${x.name.toLowerCase()}` : wordsOf(x.id, a).phrase) : blank, !a), a ? '.' : '']; }))}
         <Undo where={PARTS.map((x) => x.id)} />

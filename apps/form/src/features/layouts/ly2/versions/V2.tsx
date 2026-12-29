@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import {
-  count, holds, laterOf, LATER, minutesOf, MOVES, moveOf, movesOf, PLACES, placeOf, stanceOf, TODAY, WHY, wordsOf, EVEN_NOTE, type Answer, type MoveId, type PartId,
+  count, holds, list, laterOf, LATER, minutesOf, MOVES, moveOf, movesOf, PLACES, placeOf, stanceOf, TODAY, WHY, wordsOf, EVEN_NOTE, type Answer, type MoveId, type PartId,
 } from '../model';
 import { Person } from '../person/Person';
 import type { Points } from '../person/types';
@@ -55,7 +55,7 @@ export function V2() {
         <View style={b.fill}>
           {large ? null : <Person look={skin.look} calm={calm} label={side ? 'A person seen from the side' : 'A person seen in a mirror'} stance={side ? { head: head ? stance.head : 0.5 } : { ...stance, head: 0 }} turn={side ? 90 : 0} guides={side ? ['plumb'] : answers.shoulders && answers.shoulders !== 'even' ? ['shoulders'] : answers.hips && answers.hips !== 'even' ? ['hips'] : []} onPoints={setPoints} top={small ? 6 : 18} bottom={4} style={StyleSheet.absoluteFill} />}
           {side ? (
-            <View style={[b.fill, b.row, { paddingTop: small ? 20 : 46, justifyContent: 'space-between', paddingHorizontal: 14 }]}>
+            <View style={[b.fill, b.row, { paddingTop: large ? 20 : small ? 116 : 190, justifyContent: 'space-between', paddingHorizontal: 14 }]}>
               <View style={b.sideCol}>{([['over', 'It rests there easily']] as const).map(([id, words]) => <SideAnswer key={id} on={head === id} words={words} onPress={() => act({ type: 'answer', part: 'head', answer: id })} id={id} />)}</View>
               <View style={[b.sideCol, b.right]}>{([['front', 'Only if I try'], ['far', 'Not quite']] as const).map(([id, words]) => <SideAnswer key={id} right on={head === id} words={words} onPress={() => act({ type: 'answer', part: 'head', answer: id })} id={id} />)}</View>
             </View>
@@ -113,7 +113,7 @@ export function V2() {
           <View style={[StyleSheet.absoluteFill, b.row, b.between, { alignItems: 'center' }]} pointerEvents="box-none">{page(0)}{both ? cues : page(1)}</View>
         </View>
         <View style={{ paddingHorizontal: 26, gap: 6 }}><T k="body" center most={small ? 1.5 : 2.4}>{m.how}</T><Undo where="*" style={p2.center} />
-          <View style={[b.row, b.between]}><Quiet label="Leave it out" onPress={() => act({ type: 'drop', move: m.id })} testID="ly2-drop" />{spare.length && chosen.length < 3 ? <Quiet label={`Add ${spare[0].name.toLowerCase()}`} onPress={() => act({ type: 'add', move: spare[0].id })} testID="ly2-add" /> : <Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" />}</View>
+          <View style={[b.row, b.between, b.wraps]}><Quiet label="Leave it out" onPress={() => act({ type: 'drop', move: m.id })} testID="ly2-drop" />{spare.length && chosen.length < 3 ? <Quiet label={`Add ${spare[0].name.toLowerCase()}`} onPress={() => act({ type: 'add', move: spare[0].id })} testID="ly2-add" /> : <Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" />}</View>
         </View>
         <View style={[b.base, b.row, b.between, base]}><Quiet label="Back" onPress={() => act(at ? { type: 'go', step: 'practice', at: at - 1 } : { type: 'go', step: 'noticed' })} testID="ly2-back" /><Main label={at < chosen.length - 1 ? `Next, ${moveOf(chosen[at + 1]).name.toLowerCase()}` : 'Turn the page'} onPress={() => act(at < chosen.length - 1 ? { type: 'go', step: 'practice', at: at + 1 } : { type: 'go', step: 'plan' })} style={b.wide} /></View>
       </Pages>
@@ -138,12 +138,14 @@ export function V2() {
   // Kept: one page, nothing left to decide.
   return (
     <Pages plain>
-      <Person look={skin.look} calm={calm} label="A person standing at ease" turn={-20} marks={chosen.flatMap((id) => moveOf(id).marks)} style={{ height: tall * (small ? 0.4 : 0.48) }} top={top + 24} />
-      <Arrive id="kept" style={[b.fill, b.kept]}>
+      <ScrollView style={[b.fill, { marginTop: top }]} contentContainerStyle={{ flexGrow: 1 }}>
+      <Person look={skin.look} calm={calm} label="A person standing at ease" turn={-20} marks={chosen.flatMap((id) => moveOf(id).marks)} style={{ height: tall * (large ? 0.3 : small ? 0.38 : 0.44) }} top={24} />
+      <Arrive id="kept" style={b.kept}>
         <H center k={bare ? 'italic' : 'title'} size={bare ? 38 : 31}>It is in your plan</H>
-        <T k="lead" center>{chosen.map((id) => moveOf(id).name).join(', ')}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}. We look again on {laterOf(state.weeks).date}.</T>
+        <T k="lead" center>{list(chosen.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)))}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}. We look again on {laterOf(state.weeks).date}.</T>
         <SeeLink center />
       </Arrive>
+      </ScrollView>
       <View style={[b.base, b.row, b.between, base]}><Quiet label="Change it" onPress={() => act({ type: 'go', step: 'plan' })} testID="ly2-back" /><Main label="Close the book" onPress={() => act({ type: 'again' })} style={b.wide} testID="ly2-close" /></View>
     </Pages>
   );
@@ -161,10 +163,10 @@ function SideAnswer({ on, words, onPress, right, id }: { on: boolean; words: str
 export const BOOK_TODAY = TODAY;
 const p2 = StyleSheet.create({ center: { alignSelf: 'center' } });
 const b = StyleSheet.create({
-  fill: { flex: 1 }, row: { flexDirection: 'row' }, between: { justifyContent: 'space-between', alignItems: 'center', gap: 18 }, base: { paddingHorizontal: 22, paddingTop: 10 }, wide: { flex: 1 }, right: { alignItems: 'flex-end' },
+  fill: { flex: 1 }, row: { flexDirection: 'row' }, wraps: { flexWrap: 'wrap', rowGap: 0 }, between: { justifyContent: 'space-between', alignItems: 'center', gap: 18 }, base: { paddingHorizontal: 22, paddingTop: 10 }, wide: { flex: 1 }, right: { alignItems: 'flex-end' },
   line: { minHeight: 60, width: '34%', justifyContent: 'center' }, lineLarge: { width: '48%' }, pair: { flexDirection: 'row', justifyContent: 'space-between' }, stroke: { borderBottomWidth: 3 }, spine: { position: 'absolute', left: '50%', top: '18%', bottom: '18%', width: 1 }, tag: { paddingVertical: 5, paddingHorizontal: 13, borderRadius: 18 }, bare: { paddingHorizontal: 0 },
   sideCol: { width: '33%', gap: 12 }, sideAnswer: { minHeight: 56, paddingHorizontal: 12, marginHorizontal: -4 },
   half: { flex: 1, paddingLeft: 22, paddingRight: 14, gap: 12 }, halfRight: { paddingLeft: 18, paddingRight: 18 }, said: { minHeight: 48 }, why: { marginHorizontal: 16, padding: 20, gap: 4, marginBottom: 16 },
   count: { width: 92, alignItems: 'center', gap: 2 }, countRight: {}, cues: { alignItems: 'flex-end', gap: 14, width: 96, marginRight: 14 }, cue: { textAlign: 'right' }, steps: { gap: 10, marginTop: 8 }, step: { width: 52, height: 48, alignItems: 'center' }, picks: { gap: 8, marginHorizontal: -12 }, pick: { borderRadius: 18, paddingVertical: 12, paddingHorizontal: 12, minHeight: 72, gap: 2 },
-  kept: { paddingHorizontal: 30, gap: 16, justifyContent: 'center' },
+  kept: { paddingHorizontal: 30, paddingVertical: 24, gap: 16, flexGrow: 1, justifyContent: 'center' },
 });

@@ -83,7 +83,7 @@ export function SeeSomeone() {
   if (!state.seen) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: skin.page, zIndex: 20 }]} accessibilityViewIsModal testID="ly2-see-page">
-      <ScrollView contentContainerStyle={{ padding: 26, paddingTop: top + 28, gap: 18, paddingBottom: 24 }}>
+      <ScrollView style={{ marginTop: top }} contentContainerStyle={{ padding: 26, paddingTop: 28, gap: 18, paddingBottom: 24 }}>
         <Arrive id="see" style={p.gap}>
           <H>{SEE.title}</H>
           <T k="lead">{SEE.lead}</T>
@@ -100,6 +100,6 @@ export const p = StyleSheet.create({
   fill: { flex: 1 }, row: { flexDirection: 'row' }, mid: { alignItems: 'center', alignSelf: 'center' }, shrink: { flexShrink: 1 }, gap: { gap: 18 },
   press: { minHeight: 44, justifyContent: 'center' }, down: { opacity: 0.62 },
   lip: { borderRadius: 30, paddingBottom: 5 }, face: { minHeight: 56, borderRadius: 30, paddingHorizontal: 20, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' }, sunk: { transform: [{ translateY: 5 }] },
-  quiet: { minHeight: 48, minWidth: 48, paddingVertical: 8 },
+  quiet: { minHeight: 48, minWidth: 48, maxWidth: '100%', paddingVertical: 8 },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 14, flexWrap: 'wrap' }, points: { gap: 12 }, point: { paddingLeft: 18 },
 });

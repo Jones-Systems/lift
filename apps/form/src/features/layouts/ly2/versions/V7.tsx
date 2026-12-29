@@ -3,7 +3,7 @@
 // Something extra: the exercises move only as fast as your thumb, so you can see what goes where before you try it.
 import { useRef, useState } from 'react';
 import { PanResponder, ScrollView, StyleSheet, View } from 'react-native';
-import { count, EVEN_NOTE, laterOf, LATER, minutesOf, MOVES, moveOf, movesOf, PARTS, partOf, PLACES, placeOf, stanceOf, WHY, wordsOf, doseOf, type Answer, type MoveId, type PartId } from '../model';
+import { count, EVEN_NOTE, laterOf, LATER, minutesOf, MOVES, moveOf, movesOf, PARTS, partOf, PLACES, placeOf, stanceOf, WHY, WHY_SHORT, list, wordsOf, doseOf, type Answer, type MoveId, type PartId } from '../model';
 import { Person } from '../person/Person';
 import type { Points } from '../person/types';
 import { Arrive, H, Main, Press, Quiet, SeeLink, T, Undo, useRoom } from '../ui';
@@ -26,12 +26,15 @@ export function V7() {
   const place = PLACES.findIndex((x) => x.id === state.place), week = LATER.findIndex((x) => x.weeks === state.weeks);
 
   const title = mode === 'stand' ? (touched ? wordsOf(part, live === null ? a : meant(part, live)).said || `Now your ${partOf(part).name.toLowerCase()}` : 'Stand the person like you') : seeing ? (m ? m.name : 'These could use practice') : mode === 'plan' ? (state.place ? placeOf(state.place).name : 'Where in your week?') : 'In your plan';
-  const note = mode === 'stand' ? partOf(part).how : seeing ? (m ? m.how : `${EVEN_NOTE} Touch a name to see its exercise.`) : mode === 'plan' ? (state.place ? placeOf(state.place).more : `${count(chosen.length, 'exercise')}, about ${minutesOf(state)} minutes.`) : `${chosen.map((id) => moveOf(id).name).join(', ')}, ${placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}. We look again on ${laterOf(state.weeks).date}.`;
+  const note = mode === 'stand' ? partOf(part).how : seeing ? (m ? m.how : `${EVEN_NOTE} Touch a name to see its exercise.`) : mode === 'plan' ? (state.place ? placeOf(state.place).more : `${count(chosen.length, 'exercise')}, about ${minutesOf(state)} minutes.`) : `${list(chosen.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)))}, ${placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}. We look again on ${laterOf(state.weeks).date}.`;
   const labels = (['head', 'blades', 'hip', 'heels'] as const);
   return (
     <View style={s.fill}>
       <View style={{ paddingHorizontal: 26, paddingTop: top + (small ? 14 : 28), minHeight: large ? undefined : small ? 112 : 150 }}><Arrive id={`${mode}-${move}`} from={6} style={{ gap: 6 }}><H size={small ? 27 : 32}>{title}</H><T k="body" color={skin.soft} most={large ? 1.6 : undefined}>{note}</T></Arrive></View>
-      <View style={s.fill}>
+      {seeing && !m && large ? (
+        // With larger text the names need the width of the screen, so they stand as a list.
+        <ScrollView style={s.fill} contentContainerStyle={s.names}><T k="body">{WHY_SHORT}</T>{labels.map((id) => <Press key={id} onPress={() => { setHeld(0); setMove(id); }} label={`${moveOf(id).muscles}. ${chosen.includes(id) ? 'In your set' : 'Not in your set'}`} testID={`ly2-muscle-${id}`}><T k="label" color={chosen.includes(id) ? skin.link : skin.soft}>{moveOf(id).muscles}</T></Press>)}</ScrollView>
+      ) : <View style={s.fill}>
         <Person look={skin.look} calm={calm} style={StyleSheet.absoluteFill} top={6} bottom={6} label={m ? m.how : title} onPoints={setPoints}
           stance={mode === 'stand' ? stance : {}} turn={m ? m.turn : seeing ? 128 : mode === 'stand' && part === 'head' ? 90 : mode === 'stand' ? 0 : -24} pose={m ? m.pose : mode === 'stand' && part === 'balance' && at ? 'hip' : 'stand'} flip={mode === 'stand' && part === 'balance' && at > 0}
           crop={m ? m.crop : mode === 'stand' && (part === 'shoulders' || part === 'head') && live !== null ? 'full' : 'full'} held={m ? held : null} marks={mode === 'stand' ? undefined : m ? m.marks : labels.flatMap((id) => (chosen.includes(id) ? moveOf(id).marks : []))}
@@ -42,7 +45,7 @@ export function V7() {
             <Press onPress={() => { setHeld(0); setMove(id); }} label={`${moveOf(id).muscles}. ${on ? 'In your set' : 'Not in your set'}`} testID={`ly2-muscle-${id}`} style={[s.tag, right ? { right: 12 } : { left: 12 }]}><T k="label" size={17} most={1.35} color={on ? skin.link : skin.soft} style={{ textAlign: right ? 'left' : 'right' }}>{moveOf(id).muscles}</T></Press>
           </View>
         ); }) : null}
-      </View>
+      </View>}
       <View style={[s.dock, { backgroundColor: skin.page2, paddingBottom: bottom + (small ? 10 : 18) }]}>
         {mode === 'stand' ? <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.words}>{ORDER.map((id) => <Press key={id} role="tab" on={part === id} label={`${partOf(id).name}${answers[id] ? `, ${wordsOf(id, answers[id]).short}` : ''}`} testID={`ly2-part-${id}`} onPress={() => { setLive(null); setPart(id); }} style={s.word}><T k={part === id ? 'label' : 'body'} size={17} most={1.6} color={part === id ? skin.ink : answers[id] ? skin.link : skin.soft}>{partOf(id).name}</T><View style={[s.under, { backgroundColor: part === id ? skin.deep : 'transparent' }]} /></Press>)}</ScrollView>
@@ -56,7 +59,7 @@ export function V7() {
           <View style={s.two}><Quiet label="All the muscles" testID="ly2-back" onPress={() => setMove(null)} />{chosen.includes(m.id) ? <Quiet label="Leave it out" testID="ly2-drop" onPress={() => { act({ type: 'drop', move: m.id }); setMove(null); }} /> : null}</View>
         </> : <>
           <Undo where={MOVES.map((x) => x.id)} style={{ alignSelf: 'center' }} />
-          <T k="body" most={large ? 1.5 : undefined}>{WHY.split('. ').slice(0, 2).join('. ')}.</T>
+          {large ? null : <T k="body">{WHY.split('. ').slice(0, 2).join('. ')}.</T>}
           <Main label={chosen.length ? `Put ${count(chosen.length, 'exercise').toLowerCase()} in my plan` : 'Choose at least one'} disabled={!chosen.length} onPress={() => act({ type: 'go', step: 'plan' })} />
           <View style={s.two}><Quiet label="Back to how I stand" testID="ly2-back" onPress={() => act({ type: 'go', step: 'check' })} /></View>
         </>) : mode === 'plan' ? <>
@@ -100,8 +103,9 @@ function Rail({ value, onMove, onEnd, ends, middle, label, words, free, faint }:
 }
 export const PARTS_SHOWN = PARTS.length;
 const s = StyleSheet.create({
-  fill: { flex: 1 }, dock: { paddingHorizontal: 22, paddingTop: 10, gap: 8, borderTopLeftRadius: 30, borderTopRightRadius: 30 }, words: { gap: 4, flexGrow: 1, justifyContent: 'space-between' }, word: { minHeight: 46, paddingHorizontal: 7, alignItems: 'center' }, under: { height: 3, width: 22, borderRadius: 2, marginTop: 2 },
+  names: { paddingHorizontal: 26, paddingVertical: 10, gap: 6 },
+  fill: { flex: 1 }, dock: { paddingHorizontal: 22, paddingTop: 10, gap: 8, borderTopLeftRadius: 30, borderTopRightRadius: 30 }, words: { flexGrow: 1, justifyContent: 'space-between' }, word: { minHeight: 46, minWidth: 44, paddingHorizontal: 5, alignItems: 'center' }, under: { height: 3, width: 22, borderRadius: 2, marginTop: 2 },
   rail: { height: 60, justifyContent: 'center', cursor: 'pointer', touchAction: 'none' } as object, line: { position: 'absolute', left: 10, right: 10, height: 6, borderRadius: 3 }, home: { position: 'absolute', left: '50%', marginLeft: -3, width: 6, height: 20, borderRadius: 3 },
   knobRow: { flexDirection: 'row' }, knob: { width: 60, height: 52, borderRadius: 26, flexDirection: 'row', gap: 5, alignItems: 'center', justifyContent: 'center' }, grip: { width: 2, height: 16, borderRadius: 1, opacity: 0.7 }, ends: { flexDirection: 'row', justifyContent: 'space-between' }, end: { minWidth: 80 },
-  two: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, tagRow: { position: 'absolute', left: 0, right: 0, height: 52 }, tag: { position: 'absolute', top: 0, width: '33%', minHeight: 52 }, lead: { position: 'absolute', top: 25, height: 1.5 },
+  two: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', columnGap: 18 }, tagRow: { position: 'absolute', left: 0, right: 0, height: 52 }, tag: { position: 'absolute', top: 0, width: '33%', minHeight: 52 }, lead: { position: 'absolute', top: 25, height: 1.5 },
 });

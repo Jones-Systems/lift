@@ -36,7 +36,7 @@ export function V5() {
   if (step === 'noticed') {
     return (
       <View style={d.fill}>
-        <ScrollView contentContainerStyle={{ paddingBottom: 16, paddingTop: top + (small ? 14 : 28) }}><Arrive id="noticed" style={{ gap: small ? 10 : 16 }}>
+        <ScrollView style={{ marginTop: top }} contentContainerStyle={{ paddingBottom: 16, paddingTop: small ? 14 : 28 }}><Arrive id="noticed" style={{ gap: small ? 10 : 16 }}>
           <View style={{ paddingHorizontal: 26 }}><H size={small ? 28 : 34}>This is how you stand</H><T k="body" color={skin.soft} style={{ marginTop: 4 }}>Tap a line to see its pair again.</T></View>
           <View style={[d.sides, scale > 1.35 && { flexDirection: 'column' }]}>{(['front', 'side'] as const).map((view) => (
             <View key={view} style={[d.side, { backgroundColor: view === 'side' ? skin.page2 : skin.page }]}>
@@ -58,7 +58,7 @@ export function V5() {
     const half = (m: typeof a): Half => ({ id: m.id, name: m.name, more: `${m.muscles}\n${m.short[0].toUpperCase()}${m.short.slice(1)}`, person: { label: m.how, pose: m.pose, turn: m.turn > 90 ? 148 : m.turn, crop: m.crop === 'upper' ? 'upper' : 'full', marks: m.marks, reps: 2, ask: state.asks, flip: m.id === 'hip' && answers.balance === 'left' } });
     return <Two id={`duo${i}`} pair={{ title: i ? 'For steadier standing' : 'For your neck and shoulders', note: 'Both do a similar job. Touch the one you would rather do.', left: half(a), right: half(b) }} picked={picked} chosen={now.find((m) => DUOS[i].includes(m))}
       onPick={(id) => then(id, () => { const other = DUOS[i].find((m) => m !== id)!, base = state.moves ?? []; if (base.includes(other)) act({ type: 'swap', from: other, to: id as MoveId }); else if (!state.moves) { for (const m of ['head', 'blades', 'hip', 'heels'] as const) if (m !== id) act({ type: 'drop', move: m }); act({ type: 'add', move: id as MoveId }); } else act({ type: 'add', move: id as MoveId }); done(); })}
-      foot={<View style={d.foot}><Quiet label="Back" testID="ly2-back" onPress={() => act(i ? { type: 'go', step: 'practice', at: 0 } : { type: 'go', step: 'noticed' })} /><Quiet label="Show both again" testID="ly2-again" onPress={() => act({ type: 'ask' })} /><Quiet label="Neither" testID="ly2-neither" onPress={neither} /></View>} />;
+      foot={<View style={[d.foot, d.wrap]}><Quiet label="Back" testID="ly2-back" onPress={() => act(i ? { type: 'go', step: 'practice', at: 0 } : { type: 'go', step: 'noticed' })} /><Quiet label="Show both again" testID="ly2-again" onPress={() => act({ type: 'ask' })} /><Quiet label="Neither" testID="ly2-neither" onPress={neither} /></View>} />;
   }
   const mine: readonly MoveId[] = state.moves ?? ['head', 'hip'], shown = mine[mine.length - 1] ?? null;
   if (step === 'plan') {
@@ -125,5 +125,5 @@ function Two({ id, pair, foot, onPick, picked, chosen }: { id: string; pair: Pai
 }
 const d = StyleSheet.create({
   fill: { flex: 1 }, pair: { flex: 1, flexDirection: 'row' }, half: { flex: 1 }, name: { marginHorizontal: 10, marginBottom: 12, paddingVertical: 9, paddingHorizontal: 8, borderRadius: 18, minHeight: 48, justifyContent: 'center' },
-  base: { paddingHorizontal: 22, paddingTop: 10, gap: 4 }, middle: { minHeight: 56, borderRadius: 999, paddingHorizontal: 18 }, foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14, minHeight: 48 }, said: { minHeight: 44, paddingVertical: 3, paddingHorizontal: 8 }, sides: { flexDirection: 'row' }, side: { flex: 1, paddingBottom: 10 },
+  base: { paddingHorizontal: 22, paddingTop: 10, gap: 4 }, middle: { minHeight: 56, borderRadius: 999, paddingHorizontal: 18 }, wrap: { flexWrap: 'wrap', rowGap: 0 }, foot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 14, minHeight: 48 }, said: { minHeight: 44, paddingVertical: 3, paddingHorizontal: 8 }, sides: { flexDirection: 'row' }, side: { flex: 1, paddingBottom: 10 },
 });

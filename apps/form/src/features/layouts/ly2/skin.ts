@@ -18,7 +18,7 @@ export const paper: Skin = {
   title: 'Newsreader400', italic: 'NewsreaderItalic', read: 'NewsreaderText', text: 'AtkinsonNext400', strong: 'AtkinsonNext600', look: person,
 };
 /** One calm mint across the whole screen, white for what stands on it, and answers in italics. */
-export const mint: Skin = { ...paper, id: 'mint', page: '#d9ede5', page2: '#ffffff', lift: '#ffffff', soft: '#41605a', hair: '#a9cbbf', look: { ...person, top: '#f6f1e6', shorts: '#4f7482', shadowStrength: 0.24 } };
+export const mint: Skin = { ...paper, id: 'mint', page: '#d9ede5', page2: '#ffffff', lift: '#ffffff', soft: '#41605a', link: '#0a5f4c', hair: '#a9cbbf', look: { ...person, top: '#f6f1e6', shorts: '#4f7482', shadowStrength: 0.24 } };
 /** White paper and nothing on it but words: choices are marked by the accent and a line, never by a filled shape. */
 export const white: Skin = { ...paper, id: 'white', page: '#ffffff', page2: '#ffffff', lift: '#ffffff', hair: '#dbe5e1', title: 'Newsreader300', text: 'AtkinsonNext400', look: { ...person, top: '#dfe5e4', shorts: '#8096a0', shoe: '#9aa5a8', shade: '#a99a98', shadowStrength: 0.16 } };
 /** The app's cream over the whole screen for the moment of a question, the question itself very large. */

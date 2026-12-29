@@ -18,7 +18,7 @@ const CROPS: Record<Crop, readonly [middle: number, tall: number]> = {
 /** Where a close-up fades into the page instead of being cut off: at its top, at its foot. */
 const FADES: Record<Crop, readonly [top: number, foot: number]> = { full: [0, 0], tall: [0, 0], upper: [0, 16], head: [0, 16], hips: [16, 16], feet: [20, 0] };
 /** The least width in metres each picture needs, so an arm is never cut off at its side. */
-const wideOf = (w: Wish): number => (w.pose === 'blades' ? (w.crop === 'upper' ? 0.86 : 1.02) : w.crop === 'head' ? 0.44 : w.crop === 'upper' && (w.turn ?? 0) >= 60 ? 0.54 : 0.74);
+const wideOf = (w: Wish): number => (w.pose === 'blades' ? (w.crop === 'upper' ? 0.86 : 1.02) : w.crop === 'head' ? 0.44 : w.crop === 'upper' && (w.turn ?? 0) >= 60 ? 0.6 : 0.74);
 const FOV = 0.27, RAD = Math.PI / 180, SHOW: Show = { id: 'plain', name: 'Plain', solid: 1, flat: true }, SHAPE = { definition: 0.62, mass: 0 };
 /** The moment of each movement that shows it best when nothing plays. */
 const STILL: Record<PoseId, number> = { stand: 0, head: 0.45, blades: 0.42, hip: 0.5, heels: 0.42 };
@@ -51,6 +51,9 @@ const SWAPS: readonly (readonly [string, string])[] = [
   // A marked muscle is a wash over skin or cloth, not a patch of paint. On the neck only the two slim bands from ear to collarbone.
   ['base=paint(base,(1.-worn)*mix(.97,.86,cloth));', 'float throat=smoothstep(1.35,1.38,p.y)*step(-.03,p.z)*step(abs(p.x),.085)*(1.-cloth), rise=clamp((p.y-1.385)/.1,0.,1.), slim=(1.-smoothstep(.008,.017,abs(abs(p.x)-mix(.014,.05,rise))))*smoothstep(1.375,1.4,p.y)*(1.-smoothstep(1.47,1.5,p.y)); base=paint(base,(1.-worn)*mix(.74,.66,cloth)*mix(1.,slim,throat));'],
   ['(1.-smoothstep(.0,.12+fwidth(vEdge),vEdge))*.16', '(1.-smoothstep(.0,.12+fwidth(vEdge),vEdge))*.1*(1.-throat)'],
+  // Toes shadow each other in dark scribbles once the camera is near, and a thread of skin shows above the shoe.
+  ['vec3 c=base*mix(uShade,vec3(1.05,1.035,1.01),lit);', 'lit=mix(lit,max(lit,.58+.22*N.y),shoe); vec3 c=base*mix(uShade,vec3(1.05,1.035,1.01),lit);'],
+  ['*(1.-shoe);', ';'],
   // A shadow that stays by the feet.
   ['(1.-smoothstep(1.1,2.6,r))', '(1.-smoothstep(.1,.62,r))'],
 ];

@@ -16,7 +16,7 @@ function Ground({ places, label }: { places: readonly Place3[]; label: string })
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[g.ground, { backgroundColor: skin.page2, borderRadius: 34, flexDirection: down ? 'column' : 'row' }]}>
       {places.map((x) => (
-        <Press key={x.id} role="radio" on={x.on} label={x.label} onPress={x.onPress} testID={`ly2-place-${x.id}`} style={[g.place, down && g.placeDown, { borderRadius: 30, backgroundColor: x.on ? skin.deep : 'transparent' }]}>
+        <Press key={x.id} role="radio" on={x.on} label={x.label} onPress={x.onPress} testID={`ly2-place-${x.id}`} style={[g.place, places.length > 3 && g.many, down && g.placeDown, { borderRadius: 30, backgroundColor: x.on ? skin.deep : 'transparent' }]}>
           <T k="label" size={17} most={2} center color={x.on ? skin.onDeep : skin.ink}>{x.label}</T>
         </Press>
       ))}
@@ -36,7 +36,7 @@ export function Standing({ id, over, title, note, person, ground, foot, big }: {
   );
   return (
     <View style={g.fill}>
-      {large ? <ScrollView style={g.fill} contentContainerStyle={{ paddingTop: top + 16, paddingBottom: 12 }}>{words}<Person {...person} look={skin.look} calm={calm} style={g.short} /></ScrollView>
+      {large ? <ScrollView style={[g.fill, { marginTop: top }]} contentContainerStyle={{ paddingTop: 16, paddingBottom: 12 }}>{words}<Person {...person} look={skin.look} calm={calm} style={g.short} /></ScrollView>
         : <>{words}<Person {...person} look={skin.look} calm={calm} style={g.fill} /></>}
       <View style={[g.base, { paddingBottom: bottom + (small ? 10 : 20) }]}>{ground}{foot}</View>
     </View>
@@ -124,7 +124,7 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
     );
   }
   if (step === 'later') {
-    return <Standing id="later" big over="Saved" title={`See you on ${laterOf(state.weeks).date.split(', ')[1]}`} person={{ label: 'A person standing at ease', stance: {}, turn: -24, marks: chosen.flatMap((id) => moveOf(id).marks) }}
+    return <Standing id="later" big over="Saved" title={`See you on ${laterOf(state.weeks).date.split(', ')[1].replace(' ', '\u00a0')}`} person={{ label: 'A person standing at ease', stance: {}, turn: -24, marks: chosen.flatMap((id) => moveOf(id).marks) }}
       note={<><T k="body">{list(chosen.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)))}, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}. If one of them hurts, stop and leave it out.</T><SeeLink /></>}
       foot={<><Main label={`Try them now, ${minutesOf(state)} minutes`} onPress={() => act({ type: 'go', step: 'do' })} /><Quiet center label="Not now" onPress={() => act({ type: 'again' })} testID="ly2-close" /></>} />;
   }
@@ -132,16 +132,15 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
     const m = moveOf(chosen[safe]), last = safe === chosen.length - 1;
     const go = (done: boolean) => { if (done) act({ type: 'done', move: m.id }); act(last ? { type: 'go', step: 'finished' } : { type: 'go', step: 'do', at: safe + 1 }); };
     return (
-      <Standing id={`do-${m.id}`} big={big && !small} over={`${safe + 1} of ${chosen.length}. ${doseOf(state, m.id)}`} title={m.name} note={<T k="lead">{m.cues.join('. ')}.</T>}
+      <Standing id={`do-${m.id}`} big={big && !small} over={`${last ? 'Last' : ['First', 'Second', 'Third'][safe]}. ${doseOf(state, m.id)}`} title={m.name} note={<T k="lead">{m.cues.join('. ')}.</T>}
         person={{ label: `${m.name}. ${m.how}`, pose: m.pose, turn: m.turn, crop: close ? NEAR[m.id] : m.crop, marks: m.marks, reps: 3, ask: look, flip: m.sided && extraSide(state) === 'right' }}
         foot={<><Main label={last ? 'Done, that was the last one' : 'Done, next one'} onPress={() => go(true)} /><View style={g.foot}><Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" /><Quiet label="Skip this one" onPress={() => go(false)} testID="ly2-skip" /></View></>} />
     );
   }
   if (step === 'finished') {
-    return <Reading title="That is your practice for today" foot={<Main label="Close" onPress={() => act({ type: 'again' })} />}>
-      <T k="lead">{state.done.length ? `You did ${state.done.map((id: MoveId) => moveOf(id).name.toLowerCase()).join(', ')}.` : 'Nothing done today, and that is fine. They are still in your plan.'}</T>
-      <T k="body" color={skin.soft}>The next time is {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.</T>
-    </Reading>;
+    return <Standing id="finished" big title="That is your practice for today" person={{ label: 'A person standing at ease', stance: {}, turn: -24 }}
+      note={<T k="body">{state.done.length ? `You did ${list(state.done.map((id: MoveId) => moveOf(id).name.toLowerCase()))}.` : 'Nothing done today, and that is fine.'} They stay in your plan, {placeOf(state.place ?? 'warmup').said.replace('my ', 'your ')}.</T>}
+      foot={<Main label="Close" onPress={() => act({ type: 'again' })} />} />;
   }
   return (
     <Standing id="start" big over={TODAY} title="How do you stand?" note="Five things to look at, about three minutes. You need a mirror, a wall and a counter to hold."
@@ -156,7 +155,7 @@ function Reading({ title, children, foot }: { title: string; children: ReactNode
   const { top, bottom, small } = useRoom();
   return (
     <View style={g.fill}>
-      <ScrollView style={g.fill} contentContainerStyle={[g.reading, { paddingTop: top + (small ? 18 : 40), gap: small ? 14 : 24 }]}><Arrive id={title} style={{ gap: small ? 14 : 24 }}><H k={small ? 'title' : 'huge'}>{title}</H>{children}</Arrive></ScrollView>
+      <ScrollView style={[g.fill, { marginTop: top }]} contentContainerStyle={[g.reading, { paddingTop: small ? 18 : 40, gap: small ? 14 : 24 }]}><Arrive id={title} style={{ gap: small ? 14 : 24 }}><H k={small ? 'title' : 'huge'}>{title}</H>{children}</Arrive></ScrollView>
       <View style={[g.base, { paddingBottom: bottom + (small ? 10 : 20) }]}>{foot}</View>
     </View>
   );
@@ -165,7 +164,7 @@ export const SCENE_NAMES = SCENES;
 
 const g = StyleSheet.create({
   fill: { flex: 1 }, words: { paddingHorizontal: 26, gap: 8, zIndex: 2 }, short: { height: 300 }, base: { paddingHorizontal: 20, gap: 10, paddingTop: 6 },
-  ground: { padding: 5 }, place: { flex: 1, minHeight: 56, paddingHorizontal: 6, alignItems: 'center' }, placeDown: { flex: 0, flexBasis: 'auto', paddingVertical: 8 },
-  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 18, minHeight: 61, paddingHorizontal: 6 }, grow: { flex: 1 }, end: { alignSelf: 'auto' },
+  ground: { padding: 5 }, place: { flex: 1, minHeight: 56, paddingHorizontal: 6, alignItems: 'center' }, many: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: 9 }, placeDown: { flex: 0, flexBasis: 'auto', paddingVertical: 8 },
+  foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 18, minHeight: 61, paddingHorizontal: 6 }, grow: { flex: 1 }, end: { alignSelf: 'auto' },
   line: { minHeight: 46, paddingVertical: 5 }, why: { gap: 6 }, reading: { paddingHorizontal: 26, paddingBottom: 20 },
 });
