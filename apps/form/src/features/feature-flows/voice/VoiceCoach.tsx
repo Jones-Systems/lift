@@ -192,16 +192,16 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const changed = useMemo<Change | null>(() => {
     if (isOpen || finished) return null;
     const of = back ?? (coach.noteHidden || undoable?.reply.view ? null : undoable);
-    if (!of?.reply.mark) return null;
-    return { mark: back ? of.reply.undoneSay ?? 'Back to how it was.' : of.reply.mark, page: of.page, targets: of.reply.steps.map((step) => step.target), back: !!back };
-  }, [undoable, back, isOpen, coach.noteHidden, finished]);
+    if (!of?.reply.mark || (!back && of.reply.moot?.(app))) return null;
+    return { mark: back ? of.reply.undoneSay ?? 'Back to how it was.' : of.reply.mark, page: of.page, targets: of.reply.steps.map((step) => step.target), back: !!back, brief: large && of.page === app.page };
+  }, [undoable, back, isOpen, coach.noteHidden, finished, app, large]);
   // With large words the note stands over the main action, where the way back can always be reached.
   const pinned = !!changed && (changed.page !== app.page || large);
   /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
   useEffect(() => {
     if (isOpen) return;
-    // On a short screen the note would cover what has just changed, so there the change stays in view instead.
-    if (home.current !== null && !(short && changed)) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
+    // On a short screen, or with large words, the note would cover what has just changed, so there the change stays in view instead.
+    if (home.current !== null && !((short || large) && changed)) scroller.current?.scrollTo({ y: home.current, animated: !reduce });
     home.current = null;
     // Only closing the coach moves the page back; hiding the note later does not.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -264,12 +264,13 @@ function Status({ app, changed }: { app: AppState; changed: Change | null }) {
   const { done, total } = setTotals(app);
   const [said, setSaid] = useState('');
   const was = useRef(done);
+  const note = changed ? (changed.back ? changed.mark : `${changed.mark}. You can put it back.`) : null;
   useEffect(() => {
     if (done > was.current) setSaid(done === total ? 'All sets done. Your workout is saved.' : `Set logged, ${done} of ${total}. Rest for ${clock(app.workout.restSeconds)}.`);
     else if (done < was.current) setSaid('Set taken back.');
     was.current = done;
   }, [done, total, app.workout.restSeconds]);
-  useEffect(() => { if (changed && !changed.back) setSaid(`${changed.mark}. You can put it back.`); }, [changed]);
+  useEffect(() => { if (note) setSaid(note); }, [note]);
   return <View pointerEvents="none" style={s.unseen} testID="voice-status"><Say role="meta" fixed accessibilityLiveRegion="polite">{said}</Say></View>;
 }
 

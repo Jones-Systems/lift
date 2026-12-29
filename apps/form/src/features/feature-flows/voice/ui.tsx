@@ -228,11 +228,11 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
   const [tall, setTall] = useState(0);
   if (!here) return null;
   return (
-    <Animated.View style={[s.changeFront, style, landing]} accessibilityLiveRegion="polite">
-      <View style={[s.change, large && s.changeLarge, back && s.changeDone, back && tall ? { height: tall } : null]} testID={back ? 'voice-note-back' : 'voice-note'}
+    <Animated.View style={[s.changeFront, style, landing]} testID="voice-change">
+      <View style={[s.change, large && (changed.brief && !back ? s.changeBrief : s.changeLarge), back && s.changeDone, back && tall && !changed.brief ? { height: tall } : null]} testID={back ? 'voice-note-back' : 'voice-note'}
         onLayout={(event) => { if (!back) setTall(event.nativeEvent.layout.height); }}>
         {back ? <Glyph name="undo-2" size={glyph} tone="accent" /> : null}
-        <Turn face={changed.mark} style={large && !back ? s.changeLine : s.changeWords}><Say role="meta">{changed.mark}</Say></Turn>
+        {changed.brief && !back ? null : <Turn face={changed.mark} style={large && !back ? s.changeLine : s.changeWords}><Say role="meta">{changed.mark}</Say></Turn>}
         {back ? null : (
           <>
             <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
@@ -277,6 +277,8 @@ const s = StyleSheet.create({
   changeDone: { flexWrap: 'nowrap', gap: voice.frame.tight, paddingTop: voice.none, paddingRight: voice.change.paddingLeft },
   /** Large words take the whole first line; the two buttons follow under them. */
   changeLarge: { flexWrap: 'wrap', paddingTop: voice.frame.top },
+  /** Only the two buttons, so what has changed stays in view above them. */
+  changeBrief: { justifyContent: 'space-between', paddingLeft: voice.none },
   changeLine: { width: '100%' },
   changeWords: { flexGrow: 1, flexShrink: 1, flexBasis: voice.change.wordsLeast },
   changeBack: { minHeight: voice.change.button, borderRadius: voice.change.radius, paddingHorizontal: voice.change.buttonX, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, backgroundColor: voice.color.brass },

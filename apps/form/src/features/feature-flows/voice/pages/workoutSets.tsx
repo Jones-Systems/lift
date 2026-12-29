@@ -204,7 +204,7 @@ const s = StyleSheet.create({
   changed: { borderColor: w.color.changed },
   open: { borderColor: w.color.markSeen },
   pressed: { opacity: flow.opacity.pressed },
-  head: { flexDirection: 'row', alignItems: 'center', gap: w.gap.hair },
+  head: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tiny },
   what: { alignItems: 'center', gap: w.gap.tiny },
   centre: { textAlign: 'center' },
   name: { textAlign: 'center', ...lettering.strong },

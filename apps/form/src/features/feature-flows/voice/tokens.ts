@@ -110,7 +110,7 @@ export const voice = {
     step: 1350, land: 520, finish: 700,
   },
   motion: {
-    out: 110, inAfter: 70, inFrom: 0, swap: 130, travel: 16, arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
+    arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
     /** Everything settles softly: at most one small overshoot, then still. */
     soft: { stiffness: 210, damping: 26, mass: 1 },
     settle: { stiffness: 260, damping: 24, mass: 1 },

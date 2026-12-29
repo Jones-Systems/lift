@@ -33,7 +33,7 @@ export const workout = {
   },
 
   sets: {
-    gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, swapped: 96, letter: 8.7, nameRoom: 24, slim: 60, height: 118, heightTall: 132, heightShort: 96, radius: 24, padX: t.space.s4, padY: t.space.s12, padYShort: t.space.s8, edge: 2, still: 48, tick: 24,
+    gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, swapped: 96, letter: 8.7, nameRoom: 22, slim: 62, height: 118, heightTall: 132, heightShort: 96, radius: 24, padX: t.space.s4, padY: t.space.s12, padYShort: t.space.s8, edge: 2, still: 48, tick: 24,
     growWithText: 0.7, minFit: 0.94, room: 6, linger: 1100, loggedLight: 0.9, loggedMs: 1100,
   },
   after: { still: 60 },

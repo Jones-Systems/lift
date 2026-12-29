@@ -19,7 +19,7 @@ export type PageProps = Readonly<{
 }>;
 
 /** A change that can still be put back: what to call it, the page it is on and the things it touched. `back`: it has just been put back, and `mark` says so. */
-export type Change = Readonly<{ mark: string; page: PageId; targets: readonly TargetId[]; back?: boolean }>;
+export type Change = Readonly<{ mark: string; page: PageId; targets: readonly TargetId[]; back?: boolean; /** The change is right there on the page, so the way back needs no words of its own. */ brief?: boolean }>;
 
 export type StageApi = Readonly<{
   register: (id: TargetId, node: View | null) => void;

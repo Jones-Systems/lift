@@ -141,6 +141,8 @@ export type Reply = Readonly<{
   offers?: readonly IntentId[];
   /** The one thing to do first, as a solid button of its own. */
   lead?: IntentId;
+  /** The person has since done the same by hand, so there is nothing left to put back. */
+  moot?: (now: AppState) => boolean;
   /** This cannot wait: the way to call for help comes before everything else. */
   urgent?: boolean;
   /** Someone may be unwell or in pain: the coach stops smiling, the advice is set larger, and a running clock waits. */
@@ -272,6 +274,7 @@ function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): I
         }],
         headline: id === 'rest-today' ? 'Today is a rest day.' : `${item.title} is on ${there} now.`, why: id === 'rest-today' ? `${item.title} is on ${there} now. Rest well.` : now ? 'Today is a rest day instead.' : `${here} is a rest day instead.`,
         instead: id === 'rest-today' || now ? freeAfter(app).filter((day) => day !== to).slice(0, 2).map((day): IntentId => `move:${from}>${day}`) : undefined,
+        moot: (state) => dayOf(state, from).item?.id === item.id,
         undoneSay: `It’s back on ${now ? 'today' : here}.`, mark: now ? `Coach moved today’s workout` : `Coach moved ${here}’s workout`,
         undo: (now) => ({ ...now, week: now.week.map((day) => (day.id === from ? { ...day, item } : day.id === to && day.item?.id === item.id ? { ...day, item: null } : day)) }),
       };
