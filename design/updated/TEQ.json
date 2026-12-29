@@ -3,7 +3,7 @@
   "new": true,
   "title": "The equipment you have, and training while away: ten takes",
   "state": "draft",
-  "summary": "Ten ways to fit the plan to what is really there, from asking one question on arrival to a trip shown as marked changes. Draft: an earlier build was looked at in full at 402 by 874 and in part at 375 by 667, and nine of the ten were tapped through. Not seen on screen yet: the new version 6, the reworked versions 1, 3, 7 and 8, the green look of versions 5 to 7, the five-tab bottom bar, and large text anywhere. This code has not been type checked yet.",
+  "summary": "Ten ways to fit the plan to what is really there, from asking one question on arrival to a trip shown as marked changes. Draft. Nobody has seen the latest changes on screen in any version: 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10. Version 6 is a new idea; 1, 3, 7 and 8 were reworked; 5, 6 and 7 have new colors; 2, 4, 9 and 10 have small fixes; and all ten have the five-tab bottom bar. Large text and reduced motion have not been looked at in any version. The latest code has not been type checked or tested. An earlier build was looked at in all ten versions, and nine were tapped through to the end.",
   "changes": [
     "1. Standard: no equipment list. The app asks “Can you do this here?” about two or three movements and the workout fills in as you answer.",
     "2. Standard: the calendar is the main thing. Tap the first and last day away, pick the place, and see what changes on those days.",
