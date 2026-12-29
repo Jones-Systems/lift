@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import figure from '../../../../assets/figure/figure.json';
 import { Icon } from '../../shared/icons';
 import { TABS } from '../../../variants/a/frame';
-import { clock, freshWork, MOVES, planWords, sinceStart, totalSets, weightWords, work, WORKOUT, type Look, type Work, type WorkAct } from './model';
+import { clock, freshWork, MOVES, planWords, sinceStart, totalSets, weightWords, work, WORKOUT, type Look, type Work, type WorkAct, type MoveId } from './model';
 import { cast, k, sp } from './tokens';
 import { BandContext, Btn, fill, Glyph, Person, Round, Row, Settle, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words } from './ui';
 
@@ -42,18 +42,20 @@ export function Line({ say, onRead, lit, children, testID }: { say: string; onRe
 export const GrownContext = createContext<readonly string[] | null>(null);
 export const todayLines = () => ['Today is full body strength.', 'It takes about 42 minutes.', ...MOVES.map((m, i) => `${['First', 'Then', 'Last'][i]}, ${m.name.toLowerCase()}. ${planWords(m)}.`), 'Start when you are ready.'];
 
-type TodayProps = { corner?: ReactNode; notice?: ReactNode; under?: ReactNode; onRead?: Reader; lit?: string | null; onStart: () => void; /** Workout already done today. */ done?: Work | null; startLabel?: string };
-export function Today({ corner, notice, under, onRead, lit, onStart, done, startLabel }: TodayProps) {
+type TodayProps = { corner?: ReactNode; notice?: ReactNode; under?: ReactNode; onRead?: Reader; lit?: string | null; onStart: () => void; /** Workout already done today. */ done?: Work | null; startLabel?: string; /** Where the standard page keeps its picture: above everything, between the title and the list, or one beside each movement. */ art?: 'top' | 'middle' | 'rows' };
+/** One movement's own picture beside its words. It steps aside as soon as the words need the width. */
+function Beside({ move }: { move: MoveId }) { const { scale, short } = useSight(), wide = sp[40] * (short ? 2.6 : 3.2); return scale > 1.25 ? null : <Person move={move} pose={move === 'back-squat' ? 1 : 0} least={sp[40]} style={[s.beside, { width: wide, height: wide / k.art }]} />; }
+export function Today({ art = 'top', corner, notice, under, onRead, lit, onStart, done, startLabel }: TodayProps) {
   const { skin, look, scale, height, short, calm } = useSight(), inset = useInsets(), [open, setOpen] = useState(false), lines = todayLines();
   const shown = look.things === 'all' || open ? MOVES : MOVES.slice(0, 1), rest = MOVES.length - shown.length;
   // The picture gives its room to the words as they grow, and leaves before any word would.
-  const picture = Math.round(height * (short ? 0.24 : 0.3) * (notice ? 0.72 : 1) * Math.max(0, 1 - (scale - 1) * (short ? 1 : 0.62))), withPicture = skin.id === 'standard' && picture >= 96 && look.things === 'all' && !done;
+  const picture = Math.round(height * (short ? 0.24 : 0.3) * (notice ? 0.72 : 1) * Math.max(0, 1 - (scale - 1) * (short ? 1 : 0.62))), roomy = skin.id === 'standard' && picture >= 96 && look.things === 'all' && !done, withPicture = roomy && art === 'top', withRows = skin.id === 'standard' && art === 'rows' && !done;
   const list = shown.map((m, i) => (
     <Line key={m.id} say={lines[2 + MOVES.indexOf(m)]} onRead={onRead} lit={lit === lines[2 + MOVES.indexOf(m)]} testID={`cez-line-${m.id}`}>
       {skin.id === 'clinical' ? (
         <View style={s.numbers}><Words bold size={18} style={s.grow}>{m.name}</Words><Words size={18} bold color={skin.accent} style={s.tabular}>{`${m.sets} × ${m.reps}`}</Words><Words size={17} soft style={[s.tabular, s.kg]}>{weightWords(m.weight)}</Words></View>
       ) : (
-        <View style={s.move}><Words bold size={skin.id === 'refined' ? 19 : 18}>{m.name}</Words><Words size={17} soft>{planWords(m)}{i === 0 && skin.id === 'refined' ? '. Up a little from last time' : ''}</Words></View>
+        <View style={withRows && s.row}><View style={[s.move, withRows && s.rowWords]}><Words bold size={skin.id === 'refined' ? 19 : 18}>{m.name}</Words><Words size={17} soft>{planWords(m)}{i === 0 && skin.id === 'refined' ? '. Up a little from last time' : ''}</Words></View>{withRows ? <Beside move={m.id} /> : null}</View>
       )}
     </Line>
   ));
@@ -67,6 +69,7 @@ export function Today({ corner, notice, under, onRead, lit, onStart, done, start
       <ScrollView style={fill.fill} contentContainerStyle={[s.page, skin.id === 'refined' && s.pageCalm]} showsVerticalScrollIndicator={false} testID="cez-scroll">
         <Line say={lines[0]} onRead={onRead} lit={lit === lines[0]} testID="cez-line-title"><Title size={skin.id === 'refined' ? 36 : skin.id === 'clinical' ? 29 : 33}>{done ? 'Done for today' : WORKOUT.name}</Title></Line>
         {done ? <Words size={18} soft>{`${sinceStart(done)}. The rest of the day is yours.`}</Words> : <Line say={lines[1]} onRead={onRead} lit={lit === lines[1]} testID="cez-line-time"><Words size={skin.id === 'refined' ? 19 : 17} soft>{skin.id === 'clinical' ? `${WORKOUT.minutes} min, ${MOVES.length} movements, ${totalSets} sets` : `About ${WORKOUT.minutes} minutes, ${MOVES.length} movements.`}</Words></Line>}
+        {roomy && art === 'middle' ? <View style={[s.band, { height: picture, backgroundColor: skin.mist }]}><Person move="back-squat" live pair={calm} least={80} ground={skin.mist} testID="cez-today-person" /></View> : null}
         {done ? <Did w={done} /> : <View style={skin.id === 'clinical' ? s.listClose : s.list}>{list}</View>}
         {rest > 0 && !done ? <Btn label={`${rest} more after that`} glyph="down" tone="plain" onPress={() => setOpen(true)} testID="cez-more-moves" style={s.start} /> : null}
         {skin.id === 'clinical' && look.things === 'all' && !done ? <Words size={17} soft>{`Back squat last time: ${MOVES[0].last}. Next: Thursday, upper body.`}</Words> : null}
@@ -211,9 +214,9 @@ const s = StyleSheet.create({
   tabs: { flexDirection: 'row', paddingTop: sp[6], borderTopWidth: k.hair }, tab: { flex: 1, minHeight: k.tabs - sp[6], alignItems: 'center', justifyContent: 'center', gap: sp[2] }, tabIcon: { paddingHorizontal: sp[12], paddingVertical: sp[2], borderRadius: k.round },
   head: { minHeight: k.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[12], paddingHorizontal: k.gutter }, headLeft: { flexShrink: 1, alignItems: 'flex-start' }, notice: { paddingHorizontal: sp[12], paddingBottom: sp[8] },
   line: { marginHorizontal: -sp[8], paddingHorizontal: sp[8], paddingVertical: sp[4], minHeight: k.least, justifyContent: 'center' },
-  lineGrow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[8] }, shrink: { flexShrink: 1, minWidth: 0 },
+  lineGrow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[8] }, shrink: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   page: { flexGrow: 1, paddingHorizontal: k.gutter, paddingTop: sp[12], paddingBottom: sp[20], gap: sp[10] }, pageCalm: { gap: sp[16], paddingTop: sp[20] }, list: { gap: sp[16], paddingTop: sp[6] }, listClose: { gap: sp[12], paddingTop: sp[6] },
-  move: { gap: sp[2] }, todayArt: { marginTop: sp[8] }, numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[12], rowGap: sp[2] }, kg: { minWidth: sp[40] + sp[28], textAlign: 'right' },
+  move: { gap: sp[2] }, row: { flexDirection: 'row', alignItems: 'center', gap: sp[12] }, rowWords: { flex: 1, minWidth: 0 }, beside: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', marginVertical: -sp[6] }, band: { marginHorizontal: -k.gutter, marginVertical: sp[6] }, todayArt: { marginTop: sp[8] }, numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: sp[12], rowGap: sp[2] }, kg: { minWidth: sp[40] + sp[28], textAlign: 'right' },
   start: { alignSelf: 'flex-start' }, foot: { paddingHorizontal: k.gutter, paddingTop: sp[8], paddingBottom: sp[10] },
   controls: { paddingHorizontal: sp[12], paddingTop: sp[8] }, stepper: { height: k.row, alignItems: 'center', justifyContent: 'center' }, step: { position: 'absolute', top: 0, bottom: 0, width: k.row + sp[8], alignItems: 'center', justifyContent: 'center' }, stepLess: { left: 0 }, stepMore: { right: 0 }, stepRound: { alignItems: 'center', justifyContent: 'center', borderWidth: k.edge },
   value: { flexDirection: 'row', alignItems: 'baseline', gap: sp[8] }, log: { marginTop: sp[8], marginHorizontal: sp[4], height: k.log }, stop: { paddingHorizontal: sp[14] },

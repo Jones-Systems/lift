@@ -35,7 +35,7 @@ export function V3({ state }: { state: string | null }) {
     <RoomContext.Provider value={inner}>
       <Sight skin="standard" look={one.look}>
         <GrownContext.Provider value={grown}>
-          <App nav={nav} notice={notice} onEasier={() => setWhy(true)} corner={<Round spoken="Why Form looks like this" onPress={() => setWhy(true)} testID="cez-open"><Aa /></Round>} today={{ onRead: touch }}
+          <App nav={nav} notice={notice} onEasier={() => setWhy(true)} corner={<Round spoken="Why Form looks like this" onPress={() => setWhy(true)} testID="cez-open"><Aa /></Round>} today={{ onRead: touch, art: 'rows' }}
             set={{ onRead: touch, onLog: () => setGrown([]), cue: <View style={s.cue}><Line say={cue} onRead={touch} testID="cez-cue"><Words bold size={22} lead={1.22}>{m.cues[0]}</Words>{grown.includes(cue) ? <Words size={18} soft>{`${m.cues[1]}.`}</Words> : null}</Line>{told === 'offer' && working ? <Offer say="Twice now. Keep cues this large?" onYes={accept} onNo={() => { setRefused(true); setTold('no'); }} /> : null}</View> }}>
             {why ? <Why follow={follow} phone={phone} all={kept.look} sets={setLook.look} refused={refused} onFollow={() => setFollow(!follow)} onAll={(l) => kept.keep(l)} onSets={(l) => setLook.keep(l)} onAsk={() => { setRefused(false); setTimes(0); }} onClose={() => { setWhy(false); setTold(null); }} /> : null}
           </App>

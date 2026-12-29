@@ -8,7 +8,7 @@ opens a version on the moment that shows its idea, with Today one press away. Ad
 | | Style | The idea | Who starts it | What it changes | What gives way | States |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Standard | Tap the first line of today's workout that is easy to read | The person | Everything, everywhere, in one choice | The picture, then more scrolling | `choose` `try` `set` `later` `phone` `largest` |
-| 2 | Standard | Spread any screen, or pull the Aa down, and it stays that way | The person's hand | One screen at a time | More scrolling | `changed` `other` `set` `list` `largest` |
+| 2 | Standard | Spread any screen, pull the Aa down or tap one of five letters, and it stays that way | The person's hand | One screen at a time | More scrolling | `changed` `other` `set` `list` `largest` |
 | 3 | Standard | Form follows the phone, and offers once after two things were made larger by hand | Form, once, saying why | All of Form, or only sets | The second cue | `offer` `offer-set` `set` `kept` `refused` `why` `phone` `why-phone` |
 | 4 | Standard | A view for the phone on the floor | The person, in a workout | Only this workout | Everything but one thing | `set` `floor` `reps` `rest` `asleep` `about` `later` `after` |
 | 5 | Refined | Two real pieces of Form: this one or that one | Form, before the first workout | Words, ink, buttons and pictures separately | Whatever the person's touches say | `choose` `ink` `buttons` `pictures` `try` `mine` `before` `set` |
@@ -33,6 +33,7 @@ opens a version on the moment that shows its idea, with Today one press away. Ad
 - 3 can always say why Form looks the way it does, with a way back beside each reason.
 - 4 explains itself when a low battery rests the screen between sets.
 - 9 always names what it left out.
+- 4 and 8 have a way back to Today during a set. The workout waits, and Today says "Go on with your set".
 
 ## Rules that hold in all ten
 

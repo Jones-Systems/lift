@@ -113,14 +113,14 @@ const ART: Record<MoveId, readonly [number, number]> = {
   'push-up': [require('./assets/push-up-start.webp'), require('./assets/push-up-low.webp')],
 };
 /** The 3D person: one picture, the start and lowest point side by side, or `live`, which shows the movement twice and again when touched. It takes the room that is left and steps aside when that is too little. */
-export function Person({ move, pair, live, least = k.leastPicture, style, testID }: { move: MoveId; pair?: boolean; live?: boolean; least?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
+export function Person({ move, pair, live, pose, ground, least = k.leastPicture, style, testID }: { move: MoveId; pair?: boolean; live?: boolean; /** 0 the start, 1 the lowest point. */ pose?: 0 | 1; /** The color it stands on, when that isn't the page. */ ground?: string; least?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { skin } = useSight(), [high, setHigh] = useState<number | null>(null), [moving, setMoving] = useState(false), [run, setRun] = useState(0), show = high !== null && high >= least, plays = !!live && !pair;
   return (
     // The plain box is the one that is measured: on the web a changed role swaps the element, and its size would go unseen.
     <View testID={testID} onLayout={(e) => setHigh(e.nativeEvent.layout.height)} style={[s.person, style]}>
       {show ? <Pressable disabled={!plays || !moving} onPress={() => setRun((n) => n + 1)} accessibilityRole={plays ? 'button' : 'image'} accessibilityLabel={plays ? 'Show the movement again' : 'The movement'} style={s.personIn}>
-        {plays && moving ? null : (pair ? ART[move] : [ART[move][plays ? 0 : 1]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />)}
-        {plays ? <Live move={move} paper={skin.paper} run={run} onLive={setMoving} /> : null}
+        {plays && moving ? null : (pair ? ART[move] : [ART[move][pose ?? (plays ? 0 : 1)]]).map((art, i) => <Image key={i} source={art} resizeMode="contain" style={[s.art, pair && s.artHalf]} accessible={false} />)}
+        {plays ? <Live move={move} paper={ground ?? skin.paper} run={run} onLive={setMoving} /> : null}
       </Pressable> : null}
     </View>
   );
