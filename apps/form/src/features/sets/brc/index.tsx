@@ -5,6 +5,7 @@ import { AccessibilityInfo, Platform, StyleSheet, useWindowDimensions, View } fr
 import { useFonts } from 'expo-font';
 import { useEffect } from 'react';
 import { PREVIEW_TEXT_SCALE } from '../../../gallery/GalleryPreview';
+import { Going, type Session } from './Going';
 import { looks, StageContext, type LookName, type Stage } from './kit';
 import { V1 } from './V1';
 import { V2 } from './V2';
@@ -47,14 +48,19 @@ export function SetBrcGallery() {
   const [ready] = useFonts({ BrcNewsreader400: require('./assets/Newsreader_400Regular.ttf'), BrcNewsreader500: require('./assets/Newsreader_500Medium.ttf') });
   // The frame round the preview hears the version first, then each screen inside it.
   const announce = useCallback((screen: string) => { if (web && window.parent && window.parent !== window) setTimeout(() => window.parent.postMessage({ type: 'form-preview:screen', screen: version.title, detail: screen }, '*'), 0); }, [version]);
+  const [session, setSession] = useState<Session | null>(null), begin = useCallback((next: Session) => setSession(next), []);
   const wide = width > 520, w = wide ? 402 : width, h = wide ? Math.min(874, height) : height, short = h < 740;
-  const stage = useMemo<Stage>(() => ({ look: looks[version.look], scale, calm, width: w, height: h, short, top: short ? 14 : 62, bottom: short ? 8 : 34, announce }), [version, scale, calm, w, h, short, announce]);
+  const stage = useMemo<Stage>(() => ({ look: looks[version.look], scale, calm, width: w, height: h, short, top: short ? 14 : 62, bottom: short ? 8 : 34, announce, begin }), [version, scale, calm, w, h, short, announce, begin]);
   if (!ready) return <View style={st.fill} />;
   return (
     <View style={[st.fill, wide && st.wide]}>
-      <View testID="set-brc" style={[wide ? [st.phone, { width: w, height: h }] : st.fill]}><StageContext.Provider value={stage}><version.View state={state} /></StageContext.Provider></View>
+      <View testID="set-brc" style={[wide ? [st.phone, { width: w, height: h }] : st.fill]}><StageContext.Provider value={stage}>
+        {/* The version stays where it was underneath, out of reach, while a workout is open. */}
+        <View style={session ? st.away : st.fill}><version.View state={state} /></View>
+        {session ? <Going {...session} onClose={() => setSession(null)} /> : null}
+      </StageContext.Provider></View>
     </View>
   );
 }
 
-const st = StyleSheet.create({ fill: { flex: 1 }, wide: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e9eceb' }, phone: { borderRadius: 44, overflow: 'hidden' } });
+const st = StyleSheet.create({ fill: { flex: 1 }, away: { display: 'none' }, wide: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#e9eceb' }, phone: { borderRadius: 44, overflow: 'hidden' } });

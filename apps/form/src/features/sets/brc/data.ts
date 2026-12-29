@@ -58,7 +58,7 @@ export type Day = Readonly<{ key: string; day: string; long: string; date: numbe
 const WEEK = [['Mon', 'Monday', 11], ['Tue', 'Tuesday', 12], ['Wed', 'Wednesday', 13], ['Thu', 'Thursday', 14], ['Fri', 'Friday', 15], ['Sat', 'Saturday', 16], ['Sun', 'Sunday', 17]] as const;
 export const TODAY = 'Thursday 14 January';
 
-export type Plan = Readonly<{ today: Level; saturday: 'planned' | 'full' | 'lighter' | 'rest'; monday: 'planned' | 'lighter' }>;
+export type Plan = Readonly<{ today: Level; saturday: 'planned' | 'full' | 'lighter' | 'rest'; monday: 'planned' | 'lighter' | 'off' }>;
 export const plannedWeek: Plan = { today: 'planned', saturday: 'planned', monday: 'planned' };
 
 /** What each word does. The person can still pick another option, put it back, or undo. */
@@ -69,6 +69,8 @@ export function planFor(reason: Reason): Plan {
   if (reason === 'life' || reason === 'care') return { today: 'rest', saturday: 'lighter', monday: 'planned' };
   return plannedWeek;
 }
+/** After a warning sign nothing is planned at all, on any day, until the person has been cleared. */
+export const putAway: Plan = { today: 'rest', saturday: 'rest', monday: 'off' };
 /** The rest of the week once today is chosen without a reason. */
 export function planAt(today: Level): Plan {
   if (today === 'rest' || today === 'easy') return { today, saturday: 'full', monday: 'planned' };
@@ -100,7 +102,7 @@ export function whyFor(reason: Reason): string {
   if (reason === 'sleep') return 'Fewer sets and lighter weights today. Saturday stays as it was.';
   if (reason === 'worn') return 'Ten easy minutes, or nothing. Full-body strength moves to Saturday, and Saturday’s upper body is let go.';
   if (reason === 'ill') return 'No workouts today or Saturday. Monday starts lighter, if you say you’re better.';
-  if (reason === 'life' || reason === 'care') return 'Rest today. Saturday is short, and it can wait too.';
+  if (reason === 'life' || reason === 'care') return 'No workout today. Saturday is short, and it can wait too.';
   return 'Nothing changes.';
 }
 
@@ -113,7 +115,7 @@ export const sleepBand: readonly [number, number] = [395, 450];
 /** Resting heart rate for the same days. */
 export const restingRates: readonly number[] = [58, 59, 57, 60, 58, 58, 59, 61, 58, 57, 59, 60, 61, 64];
 export const rateBand: readonly [number, number] = [57, 61];
-export const hm = (minutes: number) => `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+export const hm = (minutes: number) => `${Math.floor(minutes / 60)}\u00a0h\u00a0${String(minutes % 60).padStart(2, '0')}`;
 export const lastNight = nights[nights.length - 1];
 export const lastRate = restingRates[restingRates.length - 1];
 export const outside = (value: number, [low, high]: readonly [number, number]) => value < low || value > high;
@@ -151,18 +153,20 @@ export const signName: Record<Sign, string> = {
   fever: 'A fever', chest: 'Chest pain or pressure', faint: 'Fainted, or nearly did', breath: 'Unusually short of breath',
 };
 export const signs = Object.keys(signName) as Sign[];
-export type Care = Readonly<{ urgent: boolean; title: string; lines: readonly string[]; back: string }>;
+/** What has to be true before a workout is offered again after a warning sign. */
+export type Hold = 'doctor' | 'fever';
+export type Care = Readonly<{ hold: Hold; title: string; lines: readonly string[]; back: string }>;
 /** Guidance to get care. Never a workout, never a fix. The strongest sign decides. */
 export function careFor(reported: readonly Sign[]): Care | null {
   if (!reported.length) return null;
   if (reported.some((s) => s !== 'fever')) {
     return {
-      urgent: true, title: 'Please get help now', lines: ['Don’t exercise.', 'Call your local emergency number now if you have it at this moment. Don’t drive yourself.', 'If it has passed, see a doctor today, even if you feel better.'],
+      hold: 'doctor', title: 'Please get help now', lines: ['Don’t exercise.', 'Call your local emergency number now if you have it at this moment. Don’t drive yourself.', 'If it has passed, see a doctor today, even if you feel better.'],
       back: 'Workouts are put away. Before you start again, ask a doctor whether you can exercise.',
     };
   }
   return {
-    urgent: false, title: 'No workout with a fever', lines: ['Rest today.', 'Call a doctor if the fever is high, lasts more than three days, or you feel worse.', 'For chest pain, fainting or trouble breathing, call your local emergency number.'],
+    hold: 'fever', title: 'No workout with a fever', lines: ['Rest today.', 'Call a doctor if the fever is high, lasts more than three days, or you feel worse.', 'For chest pain, fainting or trouble breathing, call your local emergency number.'],
     back: 'Workouts are put away. When the fever has been gone for a full day and you feel up to it, tell Form. The first one back is easier.',
   };
 }
@@ -181,7 +185,7 @@ export function understand(input: string): { signs: Sign[]; reason: Reason | nul
   if (has(text, /chest (pain|pressure|hurts|tight)|pain in my chest|tight chest/)) found.push('chest');
   if (has(text, /faint|pass(ed)? out|black(ed)? out/)) found.push('faint');
   if (has(text, /short of breath|breathless|can.?t breathe|trouble breathing/)) found.push('breath');
-  const reason: Reason | null = has(text, /\bcold\b|flu\b|\bill\b|\bsick\b|sore throat|cough|virus|stomach/) ? 'ill'
+  const reason: Reason | null = has(text, /\bcold\b|\bflu\b|\bill\b|\bsick\b|sore throat|cough|virus|stomach|under the weather|unwell|poorly|migraine|headache/) ? 'ill'
     : has(text, /\bbaby\b|caring|broken nights|up all night with|looking after/) ? 'care'
       : has(text, /slept|sleep|awake|insomnia|bad night/) ? 'sleep'
         : has(text, /grief|died|funeral|lost my|hard (week|time|day)|stress|work is/) ? 'life'

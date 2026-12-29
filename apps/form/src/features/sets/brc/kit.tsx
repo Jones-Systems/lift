@@ -5,7 +5,8 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, typ
 import { SimulatedChrome, TABS } from '../../../variants/a/frame';
 import type { ScreenId } from '../../../types';
 import { Icon, type IconName } from '../../shared/icons';
-import { careFor, signName, signs, type Sign } from './data';
+import { careFor, signName, signs, type Hold, type Sign } from './data';
+import type { Session } from './Going';
 
 export type LookName = 'standard' | 'refined' | 'clinical';
 type Role = 'title' | 'head' | 'body' | 'strong' | 'small' | 'smallStrong' | 'button' | 'label' | 'number';
@@ -47,8 +48,8 @@ export const looks = {
 } as const satisfies Record<LookName, { type: Record<Role, RoleStyle> } & Record<string, unknown>>;
 export type Look = (typeof looks)[LookName];
 
-export type Stage = Readonly<{ look: Look; scale: number; calm: boolean; width: number; height: number; short: boolean; top: number; bottom: number; announce: (screen: string) => void }>;
-export const StageContext = createContext<Stage>({ look: looks.standard, scale: 1, calm: true, width: 402, height: 874, short: false, top: 62, bottom: 34, announce: () => undefined });
+export type Stage = Readonly<{ look: Look; scale: number; calm: boolean; width: number; height: number; short: boolean; top: number; bottom: number; announce: (screen: string) => void; /** Opens the workout over the version and comes back to it. */ begin: (session: Session) => void }>;
+export const StageContext = createContext<Stage>({ look: looks.standard, scale: 1, calm: true, width: 402, height: 874, short: false, top: 62, bottom: 34, announce: () => undefined, begin: () => undefined });
 export const useStage = () => useContext(StageContext);
 export const useLook = () => useContext(StageContext).look;
 /** From this text size up, things that sit side by side go under each other. */
@@ -207,16 +208,31 @@ export function SignCheck({ onDone, onNone, title = 'Do you have any of these?' 
   );
 }
 /** What to do about a warning sign. It offers no workout and no way to start one. */
-export function CarePage({ reported, onDone, onMistake }: { reported: readonly Sign[]; onDone: () => void; onMistake: () => void }) {
+export function CarePage({ reported, onDone, onMistake }: { reported: readonly Sign[]; onDone: (hold: Hold) => void; onMistake: () => void }) {
   const care = careFor(reported), look = useLook();
   if (!care) return null;
   return (
-    <Page name="Get care first" foot={<><Btn label="Put workouts away" onPress={onDone} testID="care-done" /><Go center label="I tapped that by mistake" onPress={onMistake} testID="care-mistake" /></>}>
+    <Page name="Get care first" foot={<><Btn label="Put workouts away" onPress={() => onDone(care.hold)} testID="care-done" /><Go center label="I tapped that by mistake" onPress={onMistake} testID="care-mistake" /></>}>
       <View style={s.care} testID="care">
         <T r="title" header>{care.title}</T>
         <T color={look.soft}>{`You said: ${reported.map((x) => signName[x].toLowerCase()).join(', ')}.`}</T>
         <View style={s.careLines}>{care.lines.map((line) => <T key={line} r="strong">{line}</T>)}</View>
         <T>{care.back}</T>
+      </View>
+    </Page>
+  );
+}
+
+/** Stands between a warning sign, or a serious illness, and the next workout. Neither answer is pushed. */
+export function GatePage({ hold, onClear, onWait, onBack, backLabel }: { hold: Hold; onClear: () => void; onWait: () => void; onBack?: () => void; backLabel?: string }) {
+  const doctor = hold === 'doctor';
+  return (
+    <Page name={doctor ? 'Ask your doctor first' : 'Is the fever gone?'} onBack={onBack} backLabel={backLabel}
+      foot={<><Btn kind="quiet" label={doctor ? 'My doctor has agreed' : 'Yes, and I feel up to it'} onPress={onClear} testID="gate-clear" /><Btn kind="quiet" label="Not yet" onPress={onWait} testID="gate-wait" /></>}>
+      <View style={s.care} testID="gate">
+        <T r="title" header>{doctor ? 'Ask your doctor first' : 'Has the fever been gone for a full day?'}</T>
+        <T>{doctor ? 'After a serious illness, a hospital stay, chest pain, fainting or trouble breathing, a doctor can say when you may exercise and how to begin.' : 'And do you feel up to an ordinary day again? If not, give it longer.'}</T>
+        <T>{doctor ? 'Workouts stay put away until you say they’ve agreed. If their advice and Form’s plan differ, follow theirs.' : 'The first one back is easier, and it can wait.'}</T>
       </View>
     </Page>
   );

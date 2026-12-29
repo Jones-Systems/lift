@@ -2,8 +2,8 @@
 // whole app goes quiet: no tabs, targets or reminders. It comes back only when the person says so.
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { fullBody, load, dose, wayBack, type Pace, type Sign } from './data';
-import { Btn, CarePage, Chip, Enter, Go, Page, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
+import { fullBody, load, dose, wayBack, type Hold, type Pace, type Sign } from './data';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useLook, useRoomy, useStage } from './kit';
 
 type Until = 'say' | 'monday' | 'month';
 type Rest = 'all' | 'pieces';
@@ -12,15 +12,15 @@ type Slot = 'until' | 'rest' | 'why';
 const until: Record<Until, string> = { say: 'until I say so', monday: 'until Monday', month: 'until February' };
 const rest: Record<Rest, string> = { all: 'everything rest', pieces: 'only small pieces stay' };
 const why: Record<Why, string> = { own: 'my own reasons', ill: 'an illness', hard: 'a hard time', nights: 'someone who needs me at night' };
-type Scene = 'today' | 'write' | 'check' | 'away' | 'piece' | 'return' | 'doctor' | 'way';
+type Scene = 'today' | 'write' | 'check' | 'away' | 'piece' | 'return' | 'way';
 
 export function V5({ state }: { state: string }) {
   const [scene, setScene] = useState<Scene>(({ write: 'write', away: 'away', pieces: 'away', check: 'check', back: 'return', way: 'way' } as Record<string, Scene>)[state] ?? 'today');
   const [u, setU] = useState<Until>('say'), [r, setR] = useState<Rest>(state === 'pieces' ? 'pieces' : 'all'), [w, setW] = useState<Why>(state === 'pieces' ? 'nights' : 'own'), [slot, setSlot] = useState<Slot | null>(null);
   const [care, setCare] = useState<Sign[]>(state === 'care' ? ['faint'] : []), [part, setPart] = useState(0), [done, setDone] = useState<number[]>([0, state === 'pieces' ? 2 : 0, 0]);
-  const look = useLook();
+  const look = useLook(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(null);
 
-  if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={() => { setCare([]); setW('ill'); setU('say'); setR('all'); setScene('away'); }} />;
+  if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={(next) => { setCare([]); setHold(next); setW('ill'); setU('say'); setR('all'); setScene('away'); }} />;
   if (scene === 'write') return (
     <Page name="Time away: one sentence" onBack={() => setScene('today')} backLabel="Today" foot={<Btn label="Begin" onPress={() => setScene(w === 'ill' ? 'check' : 'away')} testID="begin" />}>
       <Sentence u={u} r={r} w={w} slot={slot} onSlot={(x) => setSlot(slot === x ? null : x)} />
@@ -34,8 +34,9 @@ export function V5({ state }: { state: string }) {
     </Page>
   );
   if (scene === 'check') return <Page name="Ill: a quick check" onBack={() => setScene('write')}><View style={s.gap24}><T r="title" header>Before you rest</T><SignCheck onDone={setCare} onNone={() => setScene('away')} /></View></Page>;
-  if (scene === 'away') return <Away u={u} r={r} done={done} onBack={() => setScene('return')} onUndo={() => setScene('today')} onPiece={(i) => { setPart(i); setScene('piece'); }} />;
+  if (scene === 'away') return <Away u={u} r={r} done={done} onBack={() => setScene('return')} onUndo={hold ? undefined : () => setScene('today')} onPiece={(i) => { setPart(i); setScene('piece'); }} />;
   if (scene === 'piece') return <Piece index={part} at={done[part]} onAt={(n) => setDone(done.map((x, i) => (i === part ? n : x)))} onLeave={() => setScene('away')} />;
+  if ((scene === 'return' || scene === 'way') && hold) return <GatePage hold={hold} onClear={() => { setHold(null); setW('ill'); setScene('way'); }} onWait={() => setScene('away')} />;
   if (scene === 'return') return (
     <Page name="Coming back" onBack={() => setScene('away')} backLabel="Stay away">
       <View style={s.gap16}>
@@ -44,20 +45,15 @@ export function V5({ state }: { state: string }) {
         <View style={st.options}>
           <Option label="I was ill, and I’m better" onPress={() => { setW('ill'); setScene('way'); }} testID="was-ill" />
           <Option label="I was away or busy" onPress={() => { setW('own'); setScene('way'); }} testID="was-away" />
-          <Option label="It was a serious illness" onPress={() => setScene('doctor')} testID="serious" />
+          <Option label="It was a serious illness" onPress={() => setHold('doctor')} testID="serious" />
           <Option label="I’m not ready yet" onPress={() => setScene('away')} />
         </View>
       </View>
     </Page>
   );
-  if (scene === 'doctor') return (
-    <Page name="Ask your doctor first" onBack={() => setScene('return')} foot={<><Btn kind="quiet" label="Stay away for now" onPress={() => setScene('away')} /><Go center label="My doctor has agreed" onPress={() => { setW('ill'); setScene('way'); }} testID="agreed" /></>}>
-      <View style={s.gap16}><T r="title" header>Please ask your doctor first</T><T>After a serious illness or a hospital stay, they can tell you when you may exercise, and how to begin.</T><T>Your plan will wait as long as it takes.</T></View>
-    </Page>
-  );
   if (scene === 'way') return <Way ill={w === 'ill'} onBack={() => setScene('return')} />;
   return (
-    <Page name="Today" tab="today" foot={<Btn label="Start" />}>
+    <Page name="Today" tab="today" foot={<Btn label="Start" onPress={() => begin({ moves: fullBody, onCare: setCare })} testID="start" />}>
       <T r="small" color={look.soft}>Thursday 14 January</T><T r="title" header>Full-body strength</T><T style={st.under}>42 minutes</T>
       <View style={st.moves}>{fullBody.map((m) => <View key={m.id} style={st.move}><T r="strong">{m.name}</T><T r="small" color={look.soft}>{`${dose(m)}, ${load(m)}`}</T></View>)}</View>
       <View style={[st.door, { borderTopColor: look.faint }]}><T>Not a good time?</T><Go label="Take some time away" onPress={() => setScene('write')} testID="take-time" /></View>
@@ -69,7 +65,7 @@ export function V5({ state }: { state: string }) {
 function Sentence({ u, r, w, slot, onSlot }: { u: Until; r: Rest; w: Why; slot: Slot | null; onSlot: (x: Slot) => void }) {
   const look = useLook(), { scale } = useStage(), size = 32 * Math.min(scale, 1.3), base = { fontFamily: look.type.title.fontFamily, fontSize: size, lineHeight: size * 1.5, color: look.ink };
   const part = (id: Slot, text: string) => (
-    <Text accessibilityRole="button" testID={`slot-${id}`} onPress={() => onSlot(id)} style={{ color: look.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid', backgroundColor: slot === id ? look.quiet : 'transparent' }}>{text}</Text>
+    <Text accessibilityRole="link" testID={`slot-${id}`} onPress={() => onSlot(id)} style={{ color: look.accent, textDecorationLine: 'underline', textDecorationStyle: 'solid', backgroundColor: slot === id ? look.quiet : 'transparent' }}>{text}</Text>
   );
   return <Text style={base} testID="sentence">I’m away {part('until', until[u])}. Please let {part('rest', rest[r])}. It’s for {part('why', why[w])}.</Text>;
 }
@@ -79,10 +75,10 @@ function Option({ label, on, onPress, testID }: { label: string; on?: boolean; o
 }
 
 const pieces = [{ name: 'Legs', steps: ['Sit to stand', 'Calf raise', 'Slow squat', 'Step back'] }, { name: 'Back and arms', steps: ['Wall push-up', 'Band row', 'Wall push-up', 'Band row'] }, { name: 'Loosen up', steps: ['Cat and cow', 'Hip stretch', 'Upper-back rotation', 'Slow breathing'] }] as const;
-function Away({ u, r, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; done: readonly number[]; onBack: () => void; onUndo: () => void; onPiece: (i: number) => void }) {
+function Away({ u, r, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; done: readonly number[]; onBack: () => void; onUndo?: () => void; onPiece: (i: number) => void }) {
   const look = useLook(), small = r === 'pieces';
   return (
-    <Page name={small ? 'Away, with small pieces' : 'Away: everything rests'} color={look.quiet} fill foot={<><Btn label="I’m coming back" onPress={onBack} testID="coming-back" /><Go center label="Undo, keep my plan" icon="undo-2" onPress={onUndo} testID="undo" /></>}>
+    <Page name={small ? 'Away, with small pieces' : 'Away: everything rests'} color={look.quiet} fill foot={<><Btn label="I’m coming back" onPress={onBack} testID="coming-back" />{onUndo ? <Go center label="Undo, keep my plan" icon="undo-2" onPress={onUndo} testID="undo" /> : null}</>}>
       <Enter style={st.away}>
         <T r="title" header>{small ? 'Whenever there’s a moment' : 'Away'}</T>
         <T>{small ? 'No days, no order. Stop halfway and it keeps your place.' : `Your plan is waiting where you left it, ${u === 'say' ? 'for as long as you like' : u === 'monday' ? 'at least until Monday. It won’t start by itself' : 'at least until February. It won’t start by itself'}.`}</T>
@@ -90,7 +86,7 @@ function Away({ u, r, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; done
           <Press key={p.name} onPress={() => onPiece(i)} testID={`piece-${i}`} style={[st.piece, { backgroundColor: look.card }]}>
             <T r="head">{p.name}</T><T r="small" color={look.soft}>{done[i] === 0 ? '8 minutes' : done[i] >= 4 ? 'Done. Again whenever you like' : `${(4 - done[i]) * 2} minutes left, from ${p.steps[done[i]].toLowerCase()}`}</T>
           </Press>
-        ))}</View> : <><Month /><Go label="Loosen up for eight minutes, if you like" onPress={() => onPiece(2)} testID="loosen" /></>}
+        ))}</View> : <><Month />{onUndo ? <Go label="Loosen up for eight minutes, if you like" onPress={() => onPiece(2)} testID="loosen" /> : null}</>}
       </Enter>
     </Page>
   );
@@ -121,8 +117,8 @@ function Way({ ill, onBack }: { ill: boolean; onBack: () => void }) {
   const look = useLook(), [pace, setPace] = useState<Pace | 'original'>('usual'), [set, setSet] = useState(false), steps = pace === 'original' ? [] : wayBack(8, pace, ill), full = ['Monday', 'Thursday', 'Saturday', 'the Monday after', 'the Thursday after', 'the Saturday after'];
   return (
     <Page name={set ? 'Your way back is set' : 'The way back'} onBack={set ? undefined : onBack} foot={set ? <Go center label="Undo" icon="undo-2" onPress={() => setSet(false)} testID="undo-way" /> : <Btn label={pace === 'original' ? 'Use my original plan' : 'Begin like this'} onPress={() => setSet(true)} testID="set-way" />}>
-      <T r="title" header>{set ? 'See you when you’re ready' : ill ? 'Easier at first' : 'Finding your place again'}</T>
-      <Row wrap style={st.under}>{([['slower', 'Gentler'], ['usual', 'As suggested'], ['original', 'My original plan']] as const).map(([id, label]) => <Chip key={id} role="radio" label={label} on={pace === id} onPress={() => setPace(id)} testID={`pace-${id}`} />)}</Row>
+      <T r="title" header>{set ? 'Your plan is open again' : pace === 'original' ? 'As you left it' : ill ? 'Easier at first' : 'An easy way in'}</T>
+      {set ? <T style={st.under}>Tabs, reminders and targets are back. The first workout waits until you start it.</T> : <Row wrap style={st.under}>{([['slower', 'Gentler'], ['usual', 'As suggested'], ['original', 'My original plan']] as const).map(([id, label]) => <Chip key={id} role="radio" label={label} on={pace === id} onPress={() => setPace(id)} testID={`pace-${id}`} />)}</Row>}
       <Enter key={pace} style={st.prose}>
         {steps.length ? steps.map((x, i) => <View key={x.day} style={s.gap4}><T r="head">{i === steps.length - 1 ? `By ${full[i]}, your usual` : `${full[i].replace(/^./, (c) => c.toUpperCase())}, ${x.minutes} minutes`}</T><T color={look.soft}>{i === steps.length - 1 ? 'The weights and sets you left with.' : `${x.sets} sets. Squat with ${x.moves[0].kg} kg, not 16.`}</T></View>)
           : <T>{ill ? 'The full 42 minutes from Monday, with the weights you left with. After an illness the easier start is the better first try. It’s your choice.' : 'The full 42 minutes from Monday, with the weights you left with.'}</T>}

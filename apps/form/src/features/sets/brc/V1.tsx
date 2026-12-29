@@ -2,13 +2,13 @@
 // itself changes where it stands: old numbers struck through, new ones beside them, Undo in the same place.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { fullBody, levelName, minutesAt, movesAt, planFor, saidFor, TODAY, wayBack, weekOf, whyFor, wordFor, easyTen, dose, load, understand, type Level, type Move, type Plan, type Reason, type Sign } from './data';
-import { Btn, CarePage, Chip, Enter, Go, Page, Row, s, Say, SignCheck, T, useGlide, useLook, useRoomy, useStory } from './kit';
+import { fullBody, levelName, minutesAt, movesAt, planFor, saidFor, TODAY, wayBack, weekOf, whyFor, wordFor, easyTen, dose, load, understand, type Level, type Move, type Plan, putAway, type Hold, type Reason, type Sign } from './data';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Row, s, Say, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
 
-type Story = { reason: Reason | null; plan: Plan; care: Sign[]; view: 'today' | 'monday' };
+type Story = { reason: Reason | null; plan: Plan; care: Sign[]; hold: Hold | null; view: 'today' | 'monday' };
 const words: Reason[] = ['sleep', 'ill', 'worn', 'life'];
 const short: Record<string, string> = { sleep: 'Slept badly', ill: 'A cold', worn: 'Worn out', life: 'Hard time' };
-const START: Story = { reason: null, plan: planFor('fine'), care: [], view: 'today' };
+const START: Story = { reason: null, plan: planFor('fine'), care: [], hold: null, view: 'today' };
 function first(state: string): Story {
   if (state === 'lighter') return { ...START, reason: 'sleep', plan: planFor('sleep') };
   if (state === 'easy') return { ...START, reason: 'worn', plan: planFor('worn') };
@@ -19,20 +19,20 @@ function first(state: string): Story {
 
 export function V1({ state }: { state: string }) {
   const story = useStory(first(state)), look = useLook(), [open, setOpen] = useState(state === 'open'), [checking, setChecking] = useState(state === 'check'), [lost, setLost] = useState('');
-  const { reason, plan, care, view } = story.now, level = plan.today;
+  const { begin } = useStage(), { reason, plan, care, hold, view } = story.now, level = plan.today;
   const say = (word: Reason) => { setLost(''); if (word === 'ill') { setChecking(true); return; } setOpen(false); story.change({ reason: word, plan: planFor(word) }); };
   const typed = (text: string) => { const heard = understand(text); if (heard.signs.length) story.change({ care: heard.signs }); else if (heard.reason) say(heard.reason); else setLost(text); };
   const pick = (next: Level) => story.change({ plan: { ...plan, today: next } });
   const undo = () => { story.undo(); setOpen(false); setChecking(false); };
 
-  if (care.length) return <CarePage reported={care} onMistake={() => story.undo()} onDone={() => story.set({ ...START, reason: 'ill', plan: planFor('ill') })} />;
-  if (view === 'monday') return <Monday onBack={() => story.change({ view: 'today' })} />;
+  if (care.length) return <CarePage reported={care} onMistake={() => story.undo()} onDone={(next) => story.set({ ...START, reason: 'ill', plan: putAway, hold: next })} />;
+  if (view === 'monday') return <Monday held={hold} onBack={() => story.change({ view: 'today' })} onCare={(found) => story.change({ care: found, view: 'today' })} />;
 
   const week = weekOf(plan), later = week.find((d) => d.key === 'Sat');
   const resting = level === 'rest';
   return (
     <Page name={resting ? 'Today: resting' : reason ? 'Today, changed' : 'Today'} tab="today" color={resting ? look.quiet : undefined}
-      foot={resting ? <Btn kind="quiet" label="See Monday" onPress={() => story.change({ view: 'monday' })} style={st.onQuiet} testID="see-monday" /> : <Btn label={level === 'easy' ? 'Start the ten minutes' : 'Start'} testID="start" />}>
+      foot={resting ? <Btn kind="quiet" label={hold ? 'When I’m better' : 'See Monday'} onPress={() => story.change({ view: 'monday' })} style={st.onQuiet} testID="see-monday" /> : checking ? undefined : <Btn label={level === 'easy' ? 'Start the ten minutes' : 'Start'} onPress={() => begin({ moves: level === 'easy' ? 'easy' : movesAt(level), onCare: (found) => story.change({ care: found }) })} testID="start" />}>
       <View style={s.gap4}>
         <T r="small" color={look.soft}>{TODAY}</T>
         <T r="title" header live>{resting ? 'Rest today' : level === 'easy' ? 'Ten easy minutes' : 'Full-body strength'}</T>
@@ -46,19 +46,19 @@ export function V1({ state }: { state: string }) {
 
       {reason ? (
         <Enter key={`${reason}${level}`} style={[st.why, { backgroundColor: resting ? look.card : look.wash, borderRadius: look.round }]}>
-          <T testID="why"><T r="strong">{`You said ${saidFor[reason]}. `}</T>{level === plan.today && level === planFor(reason).today ? whyFor(reason) : level === 'planned' ? 'You kept the full workout. That’s your call.' : 'You picked this one. The rest of the week stays as shown.'}</T>
-          <Go label="Undo" icon="undo-2" onPress={undo} testID="undo" />
+          <T testID="why"><T r="strong">{hold ? 'Workouts are put away. ' : `You said ${saidFor[reason]}. `}</T>{hold ? (hold === 'doctor' ? 'Please see a doctor before you start again.' : 'They wait until the fever has been gone for a full day.') : level === plan.today && level === planFor(reason).today ? whyFor(reason) : level === 'planned' ? 'You kept the full workout. That’s your call.' : 'You picked this one. The rest of the week stays as shown.'}</T>
+          {story.canUndo ? <Go label="Undo" icon="undo-2" onPress={undo} testID="undo" /> : <View style={st.pad} />}
         </Enter>
       ) : null}
 
       {level === 'planned' || level === 'lighter' ? <Moves level={level} /> : level === 'easy' ? <Easy /> : (
         <View style={st.block}>
           <T r="head">Nothing to make up</T>
-          <T>Both workouts are let go, not saved up. Your plan carries on from here when you do.</T>
+          <T>{hold || reason === 'ill' ? 'Both workouts are let go, not saved up. Reminders and targets are off too.' : 'This one is let go or moved, never added on top.'}</T>
         </View>
       )}
 
-      {reason ? (
+      {hold ? null : reason ? (
         <View style={st.block}>
           <T r="strong">Rather have</T>
           <Row wrap gap={8}>{(['planned', 'lighter', 'easy', 'rest'] as const).filter((x) => x !== level && !(reason === 'ill' && x === 'planned')).map((x) => <Chip key={x} label={x === 'easy' ? 'Ten easy' : levelName[x]} onPress={() => pick(x)} testID={`pick-${x}`} style={resting ? st.onQuiet : null} />)}</Row>
@@ -112,20 +112,21 @@ function Easy() {
 }
 
 /** Later: Monday, the first workout back, shown in the same way as any changed workout. */
-function Monday({ onBack }: { onBack: () => void }) {
-  const look = useLook(), step = wayBack(5)[0], [how, setHow] = useState<'ask' | 'better' | 'more' | 'doctor'>('ask');
+function Monday({ held, onBack, onCare }: { held: Hold | null; onBack: () => void; onCare: (signs: Sign[]) => void }) {
+  const look = useLook(), { begin } = useStage(), step = wayBack(5)[0], [how, setHow] = useState<'ask' | 'better' | 'more'>('ask'), [gate, setGate] = useState<Hold | null>(null);
+  if (gate) return <GatePage hold={gate} onBack={() => setGate(null)} onClear={() => { setGate(null); setHow('better'); }} onWait={() => { setGate(null); setHow('more'); }} />;
   return (
-    <Page name="Monday: first one back" onBack={onBack} backLabel="Today" foot={how === 'better' ? <Btn label="Start" /> : undefined}>
+    <Page name="Monday: first one back" onBack={onBack} backLabel="Today" foot={how === 'better' ? <><Btn label="Start" onPress={() => begin({ moves: step.moves, onCare })} testID="start-back" /><Go center label="Not today after all" onPress={() => setHow('more')} testID="not-today" /></> : undefined}>
       <View style={s.gap4}>
         <T r="small" color={look.soft}>Monday 18 January</T>
         <T r="title" header>{how === 'more' ? 'Take the time you need' : 'First one back'}</T>
       </View>
       {how === 'ask' ? (
         <Enter style={st.block}>
-          <T>You rested since Thursday with a cold. A date doesn’t decide this, you do. How is it now?</T>
-          <Btn label="I’m better" onPress={() => setHow('better')} testID="better" />
+          <T>You’ve rested since Thursday. A date doesn’t decide this, you do. How is it now?</T>
+          <Btn label="I’m better" onPress={() => (held ? setGate(held) : setHow('better'))} testID="better" />
           <Btn kind="quiet" label="Not yet" onPress={() => setHow('more')} testID="not-yet" />
-          <Go label="It turned into something serious" onPress={() => setHow('doctor')} testID="serious" />
+          <Go label="It turned into something serious" onPress={() => setGate('doctor')} testID="serious" />
         </Enter>
       ) : how === 'better' ? (
         <Enter style={st.block}>
@@ -133,10 +134,8 @@ function Monday({ onBack }: { onBack: () => void }) {
           <Moves level="lighter" next={step.moves} />
           <T color={look.soft}>Stop if you feel worse than when you began. Resting again is fine.</T>
         </Enter>
-      ) : how === 'more' ? (
-        <Enter style={st.block}><T>Workouts stay put away. No reminders. The line on Today will still be here.</T><Btn kind="quiet" label="Back to Today" onPress={onBack} /></Enter>
       ) : (
-        <Enter style={st.block}><T r="strong">Ask your doctor before you train again.</T><T>After a serious illness or a hospital stay, they can tell you when and how to start. Form keeps workouts away until you say they’ve agreed.</T><Btn kind="quiet" label="Back to Today" onPress={onBack} /></Enter>
+        <Enter style={st.block}><T>Workouts stay put away, with no reminders. Come back to this page when you’re ready.</T><Btn kind="quiet" label="I’m ready now" onPress={() => setHow('ask')} testID="ready-now" /></Enter>
       )}
     </Page>
   );
@@ -144,5 +143,5 @@ function Monday({ onBack }: { onBack: () => void }) {
 
 const st = StyleSheet.create({
   length: { minHeight: 28 }, why: { padding: 18, paddingBottom: 6, marginTop: 14, gap: 0 }, moves: { marginTop: 16, gap: 0 }, move: { minHeight: 44 }, right: { justifyContent: 'flex-end' },
-  block: { marginTop: 20, gap: 12 }, onQuiet: { backgroundColor: '#ffffff' },
+  pad: { height: 12 }, block: { marginTop: 20, gap: 12 }, onQuiet: { backgroundColor: '#ffffff' },
 });

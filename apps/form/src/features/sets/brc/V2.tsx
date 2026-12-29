@@ -2,8 +2,8 @@
 // maps app compares routes to the same place, and the week underneath rearranges as you move between them.
 import { useRef, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
-import { easyTen, fullBody, load, movesAt, minutesAt, planAt, setsOf, TODAY, wayBack, weekOf, type Day, type Level, type Sign } from './data';
-import { Btn, CarePage, Enter, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useStage } from './kit';
+import { easyTen, fullBody, load, movesAt, minutesAt, planAt, setsOf, TODAY, wayBack, weekOf, type Day, type Hold, type Level, type Sign } from './data';
+import { Btn, CarePage, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useStage } from './kit';
 
 const levels: Level[] = ['planned', 'lighter', 'easy', 'rest'];
 const tab: Record<Level, string> = { planned: 'Planned', lighter: 'Lighter', easy: 'Easy', rest: 'Rest' };
@@ -12,20 +12,21 @@ export function V2({ state }: { state: string }) {
   const [at, setAt] = useState<Level>(state === 'lighter' ? 'lighter' : state === 'easy' ? 'easy' : state === 'rest' || state === 'chosen' ? 'rest' : 'planned');
   const [chosen, setChosen] = useState<Level | null>(state === 'chosen' ? 'rest' : null);
   const [care, setCare] = useState<Sign[]>(state === 'care' ? ['breath'] : []), [view, setView] = useState<'today' | 'check' | 'away' | 'back'>(state === 'back' ? 'back' : state === 'away' ? 'away' : state === 'check' ? 'check' : 'today');
-  const look = useLook();
-  if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={() => { setCare([]); setView('away'); }} />;
+  const look = useLook(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(null), [away, setAway] = useState(false);
+  if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={(next) => { setCare([]); setHold(next); setAway(true); setView('away'); }} />;
   if (view === 'check') return (
     <Page name="A quick check" onBack={() => setView('today')} backLabel="Today">
       <View style={s.gap16}><T r="title" header>Before you choose</T><SignCheck onDone={setCare} onNone={() => { setAt('rest'); setView('away'); }} /></View>
     </Page>
   );
-  if (view === 'away') return <Away onBack={() => { setView('today'); setAt('planned'); setChosen(null); }} onReady={() => setView('back')} />;
-  if (view === 'back') return <Back onRest={() => setView('away')} />;
+  if (view === 'away') return <Away already={away} held={!!hold} onBack={() => { setAway(false); setHold(null); setView('today'); setAt('planned'); setChosen(null); }} onReady={() => setView('back')} />;
+  if (view === 'back' && hold) return <GatePage hold={hold} onClear={() => setHold(null)} onWait={() => { setAway(true); setView('away'); }} />;
+  if (view === 'back') return <Back onRest={() => { setAway(true); setView('away'); }} onSerious={() => setHold('doctor')} onCare={setCare} />;
 
   const plan = planAt(at), week = weekOf(plan), minutes = minutesAt(at), done = chosen === at;
   return (
     <Page name={done ? `Today: ${tab[at].toLowerCase()} chosen` : `Today: ${tab[at].toLowerCase()}`} tab="today" fill
-      foot={done ? (at === 'rest' ? <Btn kind="quiet" label="Undo" icon="undo-2" onPress={() => setChosen(null)} testID="undo" /> : <><Btn label={`Start ${minutes} minutes`} testID="start" /><Go center label="Undo" icon="undo-2" onPress={() => setChosen(null)} testID="undo" /></>)
+      foot={done ? (at === 'rest' ? <Btn kind="quiet" label="Undo" icon="undo-2" onPress={() => setChosen(null)} testID="undo" /> : <><Btn label={`Start ${minutes} minutes`} onPress={() => begin({ moves: at === 'easy' ? 'easy' : movesAt(at), onCare: setCare })} testID="start" /><Go center label="Undo" icon="undo-2" onPress={() => setChosen(null)} testID="undo" /></>)
         : <Btn label={at === 'rest' ? 'Choose rest' : at === 'planned' ? 'Keep the plan' : `Choose ${minutes} minutes`} onPress={() => setChosen(at)} testID="choose" />}>
       <T r="small" color={look.soft}>{TODAY}</T>
       <T r="title" header>{done ? (at === 'rest' ? 'A rest day, chosen' : at === 'planned' ? 'As planned' : `${minutes} minutes it is`) : 'Four ways through today'}</T>
@@ -34,7 +35,7 @@ export function V2({ state }: { state: string }) {
       <View style={st.spacer} />
       <Week days={week} />
       <T style={st.line} live>{at === 'planned' ? 'Three workouts this week.' : at === 'lighter' ? 'Saturday stays as it was.' : 'Full-body strength moves to Saturday. Upper body is let go, not owed.'}</T>
-      {done ? null : <Row wrap gap={18}><Go label="More than today" onPress={() => setView('away')} testID="more-days" /><Go label="I’m ill" onPress={() => setView('check')} testID="ill" /></Row>}
+      {done ? null : <Row wrap gap={18}><Go label="More than today" onPress={() => { setAway(false); setView('away'); }} testID="more-days" /><Go label="I’m ill" onPress={() => setView('check')} testID="ill" /></Row>}
     </Page>
   );
 }
@@ -87,11 +88,11 @@ function Week({ days }: { days: readonly Day[] }) {
 }
 
 const spans = [{ id: 'mon', label: 'Until Monday', line: 'Form asks once on Monday. It won’t restart by itself.' }, { id: 'say', label: 'Until I say', line: 'Nothing is asked and nothing is due. You start it again.' }] as const;
-function Away({ onBack, onReady }: { onBack: () => void; onReady: () => void }) {
-  const look = useLook(), [on, setOn] = useState<'mon' | 'say'>('say'), [set, setSet] = useState(false), line = spans.find((x) => x.id === on)!.line;
+function Away({ already, held, onBack, onReady }: { already: boolean; held: boolean; onBack: () => void; onReady: () => void }) {
+  const look = useLook(), [on, setOn] = useState<'mon' | 'say'>('say'), [set, setSet] = useState(already), line = spans.find((x) => x.id === on)!.line;
   return (
     <Page name={set ? 'Plan put away' : 'More than today'} color={set ? look.quiet : undefined} onBack={set ? undefined : onBack} backLabel="Today" fill
-      foot={set ? <><Btn label="I’m ready to come back" onPress={onReady} testID="ready" /><Go center label="Undo, keep my plan" icon="undo-2" onPress={onBack} testID="undo-away" /></> : <Btn label="Put the plan away" onPress={() => setSet(true)} testID="put-away" />}>
+      foot={set ? <><Btn label="I’m ready to come back" onPress={onReady} testID="ready" />{held ? null : <Go center label="Undo, keep my plan" icon="undo-2" onPress={onBack} testID="undo-away" />}</> : <Btn label="Put the plan away" onPress={() => setSet(true)} testID="put-away" />}>
       <Enter key={String(set)} style={st.away}>
         <T r="title" header>{set ? 'Your plan is put away' : 'How long?'}</T>
         {set ? <><T>{on === 'say' ? 'Until you say so.' : 'Until Monday, or longer if you want.'} Reminders and weekly targets are off too.</T><T color={look.soft}>Everything you’ve done so far is still in Progress.</T></>
@@ -102,23 +103,23 @@ function Away({ onBack, onReady }: { onBack: () => void; onReady: () => void }) 
 }
 
 /** Coming back uses the same side-by-side choice, with three ways in. */
-function Back({ onRest }: { onRest: () => void }) {
-  const look = useLook(), steps = wayBack(6), ways = [{ id: 'easier', label: 'Easier', big: String(steps[0].minutes), unit: 'minutes', text: 'Four movements at lighter weights. The usual ones return over about a week and a half.' }, { id: 'ten', label: 'Ten', big: '10', unit: 'minutes', text: 'No weights. See how moving feels, then decide.' }, { id: 'plan', label: 'Full plan', big: '42', unit: 'minutes', text: 'Your plan as you left it. Better after a holiday than after being ill.' }] as const;
-  const [at, setAt] = useState<string>('easier'), way = ways.find((w) => w.id === at)!, [serious, setSerious] = useState(false);
+function Back({ onRest, onSerious, onCare }: { onRest: () => void; onSerious: () => void; onCare: (signs: Sign[]) => void }) {
+  const look = useLook(), { begin } = useStage(), steps = wayBack(6), ways = [{ id: 'easier', label: 'Easier', big: String(steps[0].minutes), unit: 'minutes', text: 'Four movements at lighter weights. The usual ones return over about a week and a half.' }, { id: 'ten', label: 'Ten', big: '10', unit: 'minutes', text: 'No weights. See how moving feels, then decide.' }, { id: 'plan', label: 'Full plan', big: '42', unit: 'minutes', text: 'Your plan as you left it. Better after a holiday than after being ill.' }] as const;
+  const [at, setAt] = useState<string>('easier'), way = ways.find((w) => w.id === at)!, [set, setSet] = useState(false);
   return (
-    <Page name="Coming back: three ways in" fill foot={serious ? <Btn kind="quiet" label="Keep the plan put away" onPress={onRest} /> : <><Btn label={at === 'plan' ? 'Use the full plan' : `Choose ${way.big} minutes`} /><Go center label="One more day of rest" onPress={onRest} testID="more-rest" /></>}>
+    <Page name="Coming back: three ways in" fill foot={set ? <><Btn label={`Start ${way.big} minutes`} onPress={() => begin({ moves: at === 'ten' ? 'easy' : at === 'plan' ? fullBody : steps[0].moves, onCare })} testID="start-back" /><Go center label="Undo" icon="undo-2" onPress={() => setSet(false)} testID="undo-in" /></> : <><Btn label={at === 'plan' ? 'Use the full plan' : `Choose ${way.big} minutes`} onPress={() => setSet(true)} testID="choose-in" /><Go center label="More rest first" onPress={onRest} testID="more-rest" /></>}>
       <T r="small" color={look.soft}>Wednesday 20 January</T>
-      <T r="title" header>{serious ? 'Ask your doctor first' : 'Three ways back in'}</T>
-      {serious ? <Enter style={st.way}><T>After a serious illness or a hospital stay, a doctor can say when you may exercise and how to begin.</T><T>Your plan stays put away until you tell Form they’ve agreed.</T><Go label="My doctor has agreed" onPress={() => setSerious(false)} /></Enter> : <>
+      <T r="title" header>{set ? (at === 'plan' ? 'Your plan is back' : `${way.big} minutes to begin`) : 'Three ways back in'}</T>
+      <>
         <View style={[st.tabs, { backgroundColor: look.quiet }]}>
-          {ways.map((w) => <Press key={w.id} role="tab" on={w.id === at} onPress={() => setAt(w.id)} testID={`in-${w.id}`} style={[st.tab, st.tabOn, w.id === at && { backgroundColor: look.card }]}><T r={w.id === at ? 'smallStrong' : 'small'} most={1.2}>{w.label}</T></Press>)}
+          {ways.map((w) => <Press key={w.id} role="tab" on={w.id === at} onPress={() => { setAt(w.id); setSet(false); }} testID={`in-${w.id}`} style={[st.tab, st.tabOn, w.id === at && { backgroundColor: look.card }]}><T r={w.id === at ? 'smallStrong' : 'small'} most={1.2}>{w.label}</T></Press>)}
         </View>
         <Enter key={at} style={st.way}><Row gap={10} style={st.base}><T r="number">{way.big}</T><T r="head" color={look.soft} style={st.unit}>{way.unit}</T></Row><T>{way.text}</T></Enter>
         <View style={st.spacer} />
         <T r="strong">Since you were last here</T>
         <T color={look.soft}>Six quiet days. Nothing was missed, because nothing was due.</T>
-        <Go label="I was seriously ill" onPress={() => setSerious(true)} testID="serious" />
-      </>}
+        <Go label="I was seriously ill" onPress={onSerious} testID="serious" />
+      </>
     </Page>
   );
 }

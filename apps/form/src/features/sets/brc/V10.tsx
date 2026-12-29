@@ -2,8 +2,8 @@
 // medicine uses after an injury: one step at a time, and the person's answer after each decides hold, repeat or move on.
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { fullBody, load, dose, wayBack, type Pace, type Sign, type Step } from './data';
-import { Btn, CarePage, Chip, Enter, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useRoomy, useStory } from './kit';
+import { fullBody, load, dose, wayBack, type Hold, type Pace, type Sign, type Step } from './data';
+import { Btn, CarePage, Chip, Enter, GatePage, Go, Page, Press, Row, s, SignCheck, T, useGlide, useLook, useRoomy, useStage, useStory } from './kit';
 import { Icon } from '../../shared/icons';
 
 type Because = 'ill' | 'away' | 'busy';
@@ -14,18 +14,14 @@ const because: Record<Because, string> = { ill: 'Ill', away: 'Away', busy: 'Busy
 export function V10({ state }: { state: string }) {
   const story = useStory<Story>(state === 'repeat' ? { ...START, done: ['right', 'much'], repeat: 1 } : state === 'next' ? { ...START, done: ['right'] } : START);
   const [view, setView] = useState<'gap' | 'check' | 'steps' | 'doctor' | 'rate' | 'later'>(({ steps: 'steps', next: 'steps', repeat: 'steps', check: 'check', doctor: 'doctor', rate: 'rate', later: 'later' } as const)[state as 'steps'] ?? 'gap'), [picked, setPicked] = useState<number | null>(null), [care, setCare] = useState<Sign[]>(state === 'care' ? ['chest'] : []);
-  const look = useLook(), { days, because: why, pace, done, repeat } = story.now, ill = why === 'ill';
+  const look = useLook(), { begin } = useStage(), [hold, setHold] = useState<Hold | null>(state === 'doctor' ? 'doctor' : null), { days, because: why, pace, done, repeat } = story.now, ill = why === 'ill';
   const base: Step[] = pace === 'original' ? [{ day: 'Mon 18', share: 1, sets: 14, minutes: 42, moves: fullBody }] : wayBack(days, pace, ill), at = Math.min(done.length - repeat, base.length - 1), shown = picked ?? at, step = base[Math.min(shown, base.length - 1)], over = done.length - repeat >= base.length;
 
-  if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={() => { setCare([]); setView('later'); }} />;
-  if (view === 'check') return <Page name="Before you start again" onBack={() => setView('gap')}><View style={s.gap16}><T r="title" header>Before you start again</T><SignCheck title="Do you still have any of these?" onDone={setCare} onNone={() => setView('steps')} /><Go label="It was serious, or I was in hospital" onPress={() => setView('doctor')} testID="serious" /></View></Page>;
-  if (view === 'doctor') return (
-    <Page name="Ask your doctor first" onBack={() => setView('check')} foot={<><Btn kind="quiet" label="Keep workouts off" onPress={() => setView('later')} testID="keep-off" /><Go center label="My doctor has agreed" onPress={() => { story.change({ pace: 'slower' }); setView('steps'); }} testID="agreed" /></>}>
-      <View style={s.gap16}><T r="title" header>Ask your doctor first</T><T>After a serious illness or a hospital stay, a doctor can say when you may exercise and how to begin. Take their plan over this one if the two differ.</T><T>No step opens until you say they’ve agreed. Then Form begins with the gentler way back.</T></View>
-    </Page>
-  );
+  if (care.length) return <CarePage reported={care} onMistake={() => setCare([])} onDone={(next) => { setCare([]); setHold(next); setView('later'); }} />;
+  if (view === 'check') return <Page name="Before you start again" onBack={() => setView('gap')}><View style={s.gap16}><T r="title" header>Before you start again</T><SignCheck title="Do you still have any of these?" onDone={setCare} onNone={() => setView(hold ? 'doctor' : 'steps')} /><Go label="It was serious, or I was in hospital" onPress={() => { setHold('doctor'); setView('doctor'); }} testID="serious" /></View></Page>;
+  if (view === 'doctor' && hold) return <GatePage hold={hold} onBack={() => setView('gap')} onClear={() => { story.change({ pace: hold === 'doctor' ? 'slower' : 'usual' }); setHold(null); setView('steps'); }} onWait={() => setView('later')} />;
   if (view === 'later') return (
-    <Page name="Workouts stay off" tab="today" foot={<Btn kind="quiet" label="I’m ready to look again" onPress={() => setView('gap')} testID="ready" />}>
+    <Page name="Workouts stay off" tab="today" foot={<Btn kind="quiet" label="I’m ready to look again" onPress={() => setView(hold ? 'doctor' : 'gap')} testID="ready" />}>
       <T r="title" header>Workouts are off</T><T style={st.lead}>Until you say so. No date, no reminders and no targets. Your history stays in Progress.</T>
     </Page>
   );
@@ -41,13 +37,14 @@ export function V10({ state }: { state: string }) {
     </Page>
   );
   if (view === 'steps') return (
-    <Page name={over ? 'Back to your usual' : done[done.length - 1] === 'much' ? `Step ${at + 1}, once more` : `The way back: step ${shown + 1}`} tab="plan" foot={over ? undefined : <Row>{done.length ? <Btn kind="quiet" label="Undo" icon="undo-2" onPress={() => { setPicked(null); story.undo(); }} style={s.fill} testID="undo" /> : null}<Btn label={shown === at ? 'Mark as done' : `Go to step ${at + 1}`} onPress={() => (shown === at ? setView('rate') : setPicked(null))} style={s.fill} testID="finish" /></Row>}>
+    <Page name={over ? 'Back to your usual' : done[done.length - 1] === 'much' ? `Step ${at + 1}, once more` : `The way back: step ${shown + 1}`} tab="plan" foot={over ? undefined : <Row>{done.length ? <Btn kind="quiet" label="Undo" icon="undo-2" onPress={() => { setPicked(null); story.undo(); }} style={s.fill} testID="undo" /> : null}<Btn label={shown === at ? `Start step ${at + 1}` : `Go to step ${at + 1}`} onPress={() => (shown === at ? begin({ moves: base[at].moves, onCare: setCare, onDone: () => setView('rate') }) : setPicked(null))} style={s.fill} testID="begin-step" /></Row>}>
       <T r="title" header live>{over ? 'Back to your usual' : done[done.length - 1] === 'much' ? `Step ${at + 1}, once more` : pace === 'original' ? 'Your original plan' : `${base.length} steps back to 16 kg`}</T>
       <Chart steps={base} at={over ? base.length : at} shown={Math.min(shown, base.length - 1)} onPick={setPicked} label={`${because[why]}, ${days} days`} />
       {over ? <T style={st.lead}>Your plan runs as it did before. The time off stays in your history with its name.</T> : (
         <Enter key={`${shown}${pace}`} style={st.detail}>
           <View style={s.between}><T r="head">{`Step ${shown + 1}, ${step.day}`}</T><T>{`${step.minutes} min, ${step.sets} sets`}</T></View>
           {step.moves.map((m) => { const was = fullBody.find((x) => x.id === m.id)!; return <View key={m.id} style={[s.between, st.move]}><T r="strong" style={s.shrink}>{m.name}</T><Row gap={8}>{was.kg !== m.kg ? <T struck color={look.soft}>{String(was.kg)}</T> : null}<T>{`${load(m)}, ${dose(m)}`}</T></Row></View>; })}
+          {shown === at ? <Go label="I’ve already done it" onPress={() => setView('rate')} testID="finish" /> : null}
         </Enter>
       )}
       {over ? null : <><T r="strong" style={st.sub}>Pace</T><Row wrap gap={8}>{([['slower', 'Gentler'], ['usual', 'Usual'], ...(ill ? [] : [['quicker', 'Quicker']]), ['original', 'Original plan']] as [Pace | 'original', string][]).map(([id, label]) => <Chip key={id} role="radio" label={label} on={pace === id} onPress={() => { setPicked(null); story.change({ pace: id, done: [], repeat: 0 }); }} testID={`pace-${id}`} />)}</Row>
