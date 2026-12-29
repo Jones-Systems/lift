@@ -26,7 +26,7 @@ export const type = {
   poster: [52, 56, 1.15], title: [30, 36, 1.35], head: [24, 30, 1.45], lead: [20, 28, 1.7], name: [18, 24, 2], body: [17, 25, 2], small: [16, 22, 2], number: [28, 33, 1.4], sentence: [28, 46, 1.3],
 } as const;
 export type Size = keyof typeof type;
-export const size = { page: 440, target: 44, step: 48, icon: 22, edge: 72, scrollBy: 9, press: 0.65, off: 0.38, rise: 12, low: 740, big: 1.4 } as const;
+export const size = { programInset: 12, page: 440, target: 44, step: 48, icon: 22, edge: 72, scrollBy: 9, press: 0.65, off: 0.38, rise: 12, low: 740, big: 1.4 } as const;
 /** The fixed bits of style the controls are built from. */
 export const sheet = {
   page: { flex: 1, width: '100%', maxWidth: 440, overflow: 'hidden' }, fill: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, tight: { letterSpacing: -0.5 }, strike: { textDecorationLine: 'line-through' }, under: { textDecorationLine: 'underline' },

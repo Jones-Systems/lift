@@ -92,6 +92,7 @@ export function short(x: Item): string { const mv = moveOf(x.move); return `${x.
 export const say = (x: Item, open?: string): string => (moveOf(x.move).load === 'lb' ? `${short(x)} · ${weigh(x, open)}` : short(x));
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 export const inWords = (n: number): string => NUMBER[n] ?? String(n);
+export const movementCount = (n: number) => `${inWords(n)} ${n === 1 ? 'movement' : 'movements'}`;
 export const Cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 export const list = (words: readonly string[]): string => (words.length < 2 ? words[0] ?? '' : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);

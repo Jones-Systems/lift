@@ -265,6 +265,7 @@
         "apps/form/src/features/bug-intake/tests/controller.test.cjs",
         "apps/form/src/features/bug-intake/tests/flow.test.cjs",
         "apps/form/src/features/bug-intake/tests/outcome.test.cjs",
+        "apps/form/src/features/sets/tbw/tests/build.test.cjs",
         "apps/form/src/features/movements/__tests__/library.test.cjs",
         "apps/form/src/features/onboarding/__tests__/body-entry.test.cjs",
         "apps/form/src/features/onboarding/__tests__/choices.test.cjs",

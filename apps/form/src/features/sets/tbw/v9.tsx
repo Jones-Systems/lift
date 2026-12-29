@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { size } from './tokens';
 import { Dial } from './dial';
 import { Arrive, Bar, Box, Btn, Chip, Coach, Ico, IconBtn, Input, Link, Page, T, Tabs, Tap, useLook, useRoom, Week, st, useTell } from './kit';
 import { about, AREAS, dateIn, dayOf, gaps, GAPS, item, joined, join, list, moveOf, MOVES, plural, SAVED, setsBy, shift, tidy, type Day, type Item } from './model';
@@ -43,7 +44,7 @@ export function Take9({ state }: { state: string }) {
         {tracks.map((t) => <Box key={t.x.key} g={2}><Box row jc="space-between" g={8}><T b f>{moveOf(t.x.move).name}</T><T s="small" soft>{`${saying(t.first, t.x.move)} → ${saying(t.last, t.x.move)}`}</T></Box><Curve t={t} weeks={weeks} easy={easy} w={room.w - l.side * 2 - 36} h={26} seen={0} /></Box>)}
         <T s="small" soft>{easy.length ? `Week ${list(easy.map(String))} is lighter. Saved, and nothing starts until you press Start.` : 'Saved. Nothing starts until you press Start.'}</T><Box row wrap g={18}><Link testID="tbw-open" label="Open" onPress={() => go('ends')} /><Link testID="tbw-copy" label="Copy, and run it again" onPress={() => { change(tracks.map((t) => ({ ...t, first: t.last, last: { ...t.last, amount: t.last.amount + 1, load: t.last.load === null ? null : t.last.load + 5 } })), 'Starts where the first one ends'); setName(`${name}, again`); go('ends'); }} /></Box></Box></Arrive> : null}
       <Tap testID="tbw-new" label="New program" onPress={() => { setH({ t: [], was: null, note: null }); setName(''); setEasy([]); go('pick'); }} row g={14} bg={l.wash} r={l.round} px={18} py={14} minH={74} down={l.quietDown}><Ico name="plus" c={l.main} s={24} /><Box f><T s="name" c={l.main}>New program</T><T s="small" soft>Pick the movements, then the first and last week</T></Box></Tap>
-      <Box g={0}><T s="small" soft>Single workouts</T>{SAVED.map((w) => <Tap key={w.id} label={`Make a program from ${w.name}`} onPress={() => { setH({ t: w.moves.map((m, i) => track(m, null, `s${i}`)), was: null, note: null }); setName(w.name); go('ends'); }} row minH={60} g={10} down={l.quiet} r={l.small}><Box f><T s="name">{w.name}</T><T s="small" soft>{`${w.moves.length} movements`}</T></Box><T s="small" b c={l.main}>Make it a program</T></Tap>)}</Box>
+      <Box g={0}><T s="small" soft>Single workouts</T>{SAVED.map((w) => <Tap key={w.id} label={`Make a program from ${w.name}`} onPress={() => { setH({ t: w.moves.map((m, i) => track(m, null, `s${i}`)), was: null, note: null }); setName(w.name); go('ends'); }} row={!room.big} py={room.big ? size.programInset : undefined} minH={60} g={10} down={l.quiet} r={l.small}><Box f={!room.big}><T s="name">{w.name}</T><T s="small" soft>{`${w.moves.length} movements`}</T></Box><T s="small" b c={l.main}>Make it a program</T></Tap>)}</Box>
     </Page>
   );
   if (at === 'pick') return (

@@ -1,4 +1,4 @@
-// node --test apps/form/src/features/sets/tbw/tests/build.check.cjs
+// node --test apps/form/src/features/sets/tbw/tests/build.test.cjs
 // The promises the ten takes share: nothing unclear is guessed, pairs stay whole, and minutes add up.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -52,4 +52,9 @@ test('weeks grow from the first one and leave it as it was', () => {
   assert.ok(m.inWeek(x, 3, 'reps').amount > x.amount);
   assert.equal(m.inWeek(x, 3, 'same').load, 65);
   assert.equal(m.dateIn('Thu', 1), 'Jan 14'); assert.equal(m.dateIn('Thu', 4), 'Feb 4');
+});
+
+test('the saved summary names a single movement in the singular', () => {
+  assert.equal(m.movementCount(1), 'one movement');
+  assert.equal(m.movementCount(2), 'two movements');
 });

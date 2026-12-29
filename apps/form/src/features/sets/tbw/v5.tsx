@@ -3,7 +3,7 @@
 // fills in all the numbers. At the end it says what the workout reaches and what it does not.
 import { useState } from 'react';
 import { Arrive, Bar, Box, Btn, Changed, Chip, Coach, Ico, Input, Link, Numbers, Page, st, T, Tabs, Tap, useBuild, useItemRows, useLook, useRoom, useTell } from './kit';
-import { about, add, AREAS, Cap, dateIn, DAYS, dayOf, draft, inWeek, inWords, item, join, joined, list, moveOf, MOVES, plural, remove, SAVED, say, shift, type Area, type Day, type Draft, type Item, type Move } from './model';
+import { about, add, AREAS, Cap, dateIn, DAYS, dayOf, draft, inWeek, movementCount, item, join, joined, list, moveOf, MOVES, plural, remove, SAVED, say, shift, type Area, type Day, type Draft, type Item, type Move } from './model';
 import { Body } from './body';
 import { Figure } from './person/Figure';
 import { DAYLIGHT } from './person/person';
@@ -30,7 +30,7 @@ export function Take5({ state }: { state: string }) {
   if (at === 'plan') return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={22}>
       <T s="title" head>Your workouts</T>
-      <Box>{SAVED.map((w) => <Tap key={w.id} label={w.name} onPress={() => { b.change({ items: w.moves.map((id) => item(id)), name: `${w.name}, copy` }); setAreas([]); go('whole'); }} minH={76} row g={12} down={l.quiet}><Box f><T s="lead" face="title">{w.name}</T><T soft>{`${w.when}, ${inWords(w.moves.length)} movements`}</T></Box><Ico name="chevron-right" c={l.soft} /></Tap>)}</Box>
+      <Box>{SAVED.map((w) => <Tap key={w.id} label={w.name} onPress={() => { b.change({ items: w.moves.map((id) => item(id)), name: `${w.name}, copy` }); setAreas([]); go('whole'); }} minH={76} row g={12} down={l.quiet}><Box f><T s="lead" face="title">{w.name}</T><T soft>{`${w.when}, ${movementCount(w.moves.length)}`}</T></Box><Ico name="chevron-right" c={l.soft} /></Tap>)}</Box>
       <Tap testID="tbw-new" label="Make one for a part of the body" onPress={() => go('body')} bg={l.quiet} r={l.round} p={22} g={6} down={l.quietDown}><T s="head" head>Make a new one</T><T soft>Show me where you would like to work, and we choose the movements together.</T><Box row g={6} pt={6}><T b c={l.main}>Begin</T><Ico name="arrow-right" s={19} c={l.main} /></Box></Tap>
     </Page>
   );
@@ -69,7 +69,7 @@ export function Take5({ state }: { state: string }) {
   );
   if (at === 'saved') { const day = dayOf(b.d.day ?? 'Thu'); return (
     <Page tabs={<Tabs at="plan" />} head={<Box minH={48} jc="center"><T b>Plan</T></Box>} g={18}>
-      <Arrive><Box g={8}><T s="lead" face="italic" soft>{!b.d.day ? 'Not on a day yet' : b.d.weeks > 1 ? `${day.name}s from ${day.date}` : `${day.name}, ${day.date}`}</T><T s="title" head>{b.d.name}</T><T s="lead" soft>{`${Cap(inWords(items.length))} movements, ${about(items)}.`}</T></Box></Arrive>
+      <Arrive><Box g={8}><T s="lead" face="italic" soft>{!b.d.day ? 'Not on a day yet' : b.d.weeks > 1 ? `${day.name}s from ${day.date}` : `${day.name}, ${day.date}`}</T><T s="title" head>{b.d.name}</T><T s="lead" soft>{`${Cap(movementCount(items.length))}, ${about(items)}.`}</T></Box></Arrive>
       <Box>{items.map((x, i) => <Box key={x.key} py={10}><T s="lead" face="title">{moveOf(x.move).name}</T><T soft>{say(x)}</T></Box>)}</Box>
       <T soft>It is saved and waits for you. It starts when you press Start.</T>
       <Box row wrap g={20}><Link testID="tbw-open" label="Change something" onPress={() => go('whole')} /><Link label="Make another like it" onPress={() => { b.change({ name: `${b.d.name}, another` }); go('body'); }} /></Box>

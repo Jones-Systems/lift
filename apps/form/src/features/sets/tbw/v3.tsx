@@ -39,7 +39,7 @@ export function Take3({ state }: { state: string }) {
     <Page tabs={<Tabs at="coach" />} head={<Box minH={48} jc="center"><T b>Coach</T></Box>} g={20}>
       <T s="title" head>{'What do you\nhave in mind?'}</T>
       <T soft>Say it the way you would to a friend. I turn it into a sentence you can change, with the workout under it.</T>
-      <Typed place="Arms and hips, half an hour" onSend={wish} />
+      <Typed place="Arms and hips" onSend={wish} />
       <Box g={2}>{['Arms and hips, half an hour', 'Something short for my back and legs', 'Shoulders and hips, two at a time, 30 minutes'].map((s, i) => <Tap key={s} testID={`tbw-wish-${i + 1}`} label={s} onPress={() => wish(s)} row g={12} minH={58} down={l.quiet}><T s="name" f>{s}</T><Ico name="arrow-up-right" s={20} c={l.main} /></Tap>)}</Box>
     </Page>
   );
