@@ -30,8 +30,8 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .chapter h1,.chapter h2{max-width:9.6em}
 .words .more{margin-top:.8em;font-size:clamp(1.25rem,2vw,1.875rem);line-height:1.3;max-width:24ch}
 .words .note{margin-top:1.4em;font-size:1rem;line-height:1.5;max-width:62ch;color:#cfdfd6}
-.note a{text-decoration-thickness:1px;text-underline-offset:.22em}
-.note a:hover{color:#fff}
+.note a{text-decoration-thickness:1px;text-decoration-color:rgb(207 223 214/.42);text-underline-offset:.26em}
+.note a:hover{color:#fff;text-decoration-color:currentColor}
 .pane{position:relative;overflow:hidden;border-radius:clamp(24px,2.6vw,40px);background:#dfe5dc}
 .film,.push,.push picture,.push img,.push video{display:block;width:100%;height:100%}
 .push img,.push video{object-fit:cover}
@@ -105,8 +105,8 @@ figcaption{margin-top:20px;font-size:1.0625rem;line-height:1.42}
  html:not(.is-live) [data-scene=s5] .window{margin-inline:11vw}
  html:not(.is-live) [data-scene=s5] [data-k="1"]{margin-inline:24vw calc(var(--side)*-1)}
  html:not(.is-live) [data-scene=s5] [data-k="2"]{margin-inline:0 30vw}
- html:not(.is-live) [data-scene=s5] .pane{border-radius:28px}
- html:not(.is-live) [data-scene=s5] [data-k="1"] .pane{border-radius:28px 0 0 28px}
+ html:not(.is-live) .chapter[data-scene=s5] [data-k] .pane{border-radius:28px}
+ html:not(.is-live) .chapter[data-scene=s5] [data-k="1"] .pane{border-radius:28px 0 0 28px}
  html:not(.is-live) [data-scene=s5]{padding-bottom:88px}
  html:not(.is-live) [data-scene=s8]{padding-bottom:56px}
  html:not(.is-live) [data-scene=s8] .window+.window{margin-top:44px}
@@ -114,7 +114,7 @@ figcaption{margin-top:20px;font-size:1.0625rem;line-height:1.42}
  html:not(.is-live) [data-scene=s8] [data-k="0"] figcaption{padding-left:0}
 }
 html:not(.is-live) .chapter[data-scene=turn]{display:block;padding:0}
-html:not(.is-live) [data-scene=turn] .words{position:absolute;z-index:1;left:var(--side);right:var(--side);top:clamp(36px,5.4vw,88px)}
+html:not(.is-live) [data-scene=turn] .words{position:absolute;z-index:1;left:var(--side);right:var(--side);top:clamp(28px,6svh,72px);font-size:clamp(2.75rem,min(8vw,11svh),8rem)}
 html:not(.is-live) [data-scene=turn] .window{margin:0!important}
 html:not(.is-live) [data-scene=turn] .pane{border-radius:0;aspect-ratio:auto;height:100vh;height:100svh}
 html:not(.is-live) .chapter[data-scene=s7]{display:flex;align-items:center;min-height:86vh;min-height:86svh}
@@ -149,16 +149,19 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
 @keyframes breathe{from{transform:scale(1)}to{transform:scale(1.04)}}
 .is-live .words{position:absolute;z-index:3;left:var(--side);bottom:clamp(16px,3svh,34px);max-width:none;opacity:0;visibility:visible;pointer-events:none;will-change:transform,opacity}
 .is-live .words a{pointer-events:auto}
-.is-live .words h1,.is-live .words h2{white-space:nowrap;text-wrap:initial}
-.is-live .words br{display:none}
+.is-live .words h1,.is-live .words h2{white-space:nowrap;max-width:none}
 .is-live [data-scene=s1] .words,.is-live [data-scene=s3] .words{font-size:min(8vw,14.5svh)}
 .is-live [data-scene=s2] .words{font-size:min(7.8vw,14svh)}
 .is-live [data-scene=s4] .words{font-size:min(5.6vw,12svh)}
-.is-live [data-scene=s5] .words{font-size:min(6.6vw,14svh);left:18.5vw}
+.is-live [data-scene=s5] .words{font-size:min(6.4vw,14svh);left:20.5vw}
 .is-live [data-scene=s4] .words h2,.is-live [data-scene=s5] .words h2{white-space:normal;text-wrap:balance}
+.is-live .push :is(img,video){object-position:50% 34%}
+/* Where the person stands when a narrow window crops the picture. */
+.is-live [data-scene=s4] [data-k="0"] :is(img,video){object-position:0 34%}
+.is-live [data-scene=s4] [data-k="1"] :is(img,video){object-position:66% 34%}
 .is-live [data-scene=s4] .words{max-width:7.2em}
 .is-live [data-scene=s5] .words{max-width:6.2em}
-.is-live [data-scene=turn] .words{top:clamp(76px,11svh,112px);bottom:auto;font-size:min(8.4vw,12.4svh)}
+.is-live [data-scene=turn] .words{top:clamp(58px,7.4svh,88px);bottom:auto;font-size:min(8vw,10.4svh)}
 .is-live [data-scene=turn] .words h2{white-space:normal;max-width:9.4em}
 .is-live [data-scene=s7] .words{color:#fdf6e6;top:0;bottom:0;height:100vh;height:100svh;display:flex;align-items:center;font-size:min(8.2vw,15svh)}
 .is-live [data-scene=s7] .words h2{white-space:normal;text-wrap:balance;max-width:11.5em}
@@ -175,9 +178,10 @@ html:not(.is-live) .chapter[data-scene=s8]{padding-top:0}
  .is-live .chapter .words{left:var(--side);right:var(--side)}
  .is-live .chapter .words h1,.is-live .chapter .words h2{white-space:normal;text-wrap:balance;max-width:none}
  .is-live [data-scene=s1] .words,.is-live [data-scene=s2] .words,.is-live [data-scene=s3] .words,.is-live [data-scene=s4] .words,.is-live [data-scene=s5] .words{font-size:min(12.4vw,8.4svh);max-width:8em}
- .is-live [data-scene=turn] .words{font-size:min(14vw,8.4svh)}
+ .is-live [data-scene=turn] .words{top:clamp(68px,10svh,112px);font-size:min(14vw,8.4svh)}
  .is-live [data-scene=turn] .words h2{max-width:7.4em}
  .is-live [data-scene=s7] .words{font-size:min(15vw,10svh)}
+ .is-live [data-scene=s8] .push :is(img,video){object-position:50% 46%}
  .is-live [data-scene=s8] .words{display:block;font-size:min(7.2vw,5svh)}
  .is-live [data-scene=s8] .note{margin-top:10px;font-size:.875rem;line-height:1.38}
  .is-live [data-scene=s8] .source{margin-block:-8px -10px}
@@ -236,7 +240,7 @@ button.move-line:hover{background:#ece9de}
 .run-do .button{min-width:168px}
 .run-next{margin-top:22px;color:var(--ink-second)}
 .back{min-height:44px;margin-top:10px;font-weight:600;color:var(--ink-soft);text-decoration:underline;text-underline-offset:.24em}
-.close{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:82vh;min-height:82svh;padding:72px var(--side);background:#fff3d6}
+.close{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:calc(100vh - 130px);min-height:calc(100svh - 130px);padding:72px var(--side);background:#fff3d6}
 .close-line{font:700 clamp(2.75rem,7.6vw,7rem)/.95 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.035em;max-width:11em;text-wrap:balance}
 .close .button{margin-top:clamp(32px,4vw,56px)}
 .foot{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px 40px;padding:36px var(--side) 48px;font-size:1rem;color:var(--ink-soft)}

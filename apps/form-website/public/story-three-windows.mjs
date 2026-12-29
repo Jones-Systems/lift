@@ -58,13 +58,14 @@ function createStory(story) {
    homes.s1 = row([.31, .38, .31], [.07, 0, .03], [1, .955, 1], top, floor('s1'));
    homes.s2 = row([.35, .31, .34], [0, .03, 0], [1, 1, .97], top, floor('s2'));
    homes.s3 = loose([.14, .515, .86], [.235, .225, .235], [.02, .1, 0], [.93, .9, .97], top, floor('s3'));
-   homes.s4 = loose([.115, .6, .885], [.172, .165, .172], [.03, .2, .06], [.74, .76, .8], top, H - base);
-   homes.s5 = loose([.1, .635, .9], [.118, .112, .118], [.14, .34, .1], [.62, .56, .66], top, H - base);
+   homes.s4 = loose([.134, .6, .885], [.22, .165, .172], [.03, .2, .06], [.74, .76, .8], top, H - base);
+   homes.s5 = loose([.105, .635, .895], [.142, .136, .142], [.14, .34, .1], [.62, .56, .66], top, H - base);
    // The narrow windows settle over the three people already standing in the shared picture.
    const focus = turn.figure.dataset.focus.split(' ').map(Number), reach = turn.img ? Math.max(W, L * turn.img.width / turn.img.height) : W;
-   homes.t0 = focus.map((f, k) => ({x: W / 2 + (f - .5) * reach * 1.07 - W * .0675, y: H * [.27, .33, .24][k], w: W * .135, h: H * [.63, .58, .66][k]}));
-   const cuts = [0, W * .335, W * .665, W];
-   homes.t1 = [0, 1, 2].map(k => ({x: cuts[k], y: 0, w: cuts[k + 1] - cuts[k] + (k < 2 ? 1 : 0), h: L}));
+   homes.t0 = focus.map((f, k) => ({x: W / 2 + (f - .5) * reach * 1.07 - W * [.08, .07, .07][k], y: H * [.27, .24, .3][k], w: W * [.16, .14, .14][k], h: H * [.66, .7, .62][k]}));
+   // Each opening goes a little past its neighbour and the screen, so the edges meet while they still move.
+   const cuts = [0, W * .335, W * .665, W], past = W * .022;
+   homes.t1 = [0, 1, 2].map(k => ({x: cuts[k] - past, y: -past, w: cuts[k + 1] - cuts[k] + past * 2, h: L + past * 2}));
    homes.s7 = homes.t1.map((r, k) => ({x: r.x + r.w / 2, y: H * [.16, .24, .12][k], w: 0, h: H * [.7, .6, .72][k]}));
    const f8 = floor('s8'), col = (W - side * 2) / 3;
    homes.s8 = [0, 1, 2].map(k => ({x: side + col * k, y: mix(top, f8, [.03, 0, .06][k]), w: col * .52, h: (f8 - top) * [.97, .97, .94][k]}));
@@ -74,7 +75,7 @@ function createStory(story) {
    const T = [['s1', .3, .62], ['s2', .3, .62], ['s3', .3, .6], ['s4', .3, .56], ['s5', .2, .5], ['t0', .06, .78], ['t1', .62, .5], ['s7', .32, .5], ['s8', .55, .62], ['s9', .3, .62], ['s10', .28, 0]];
    timeline(T.map(([id, hold, move]) => ({id, hold, move, rects: homes[id], tone: rgb(tones[id])})));
   } else {
-   const shape = {s1: [.84, 1, 12, 0], s2: [.84, 1, 14, 0], s3: [.75, .94, 26, .5], s4: [.62, .84, 42, 1], s5: [.5, .7, 54, 1], s8: [.84, 1, 40, 0], s9: [.84, 1, 12, 0], s10: [.86, 1, 12, 0]};
+   const shape = {s1: [.84, 1, 12, 0], s2: [.84, 1, 14, 0], s3: [.75, .94, 26, .5], s4: [[.72, .6, .6], .84, 42, 1], s5: [.5, .7, 54, 1], s8: [.84, 1, 40, 0], s9: [.84, 1, 12, 0], s10: [.86, 1, 12, 0]};
    const lift = {s3: [0, .06, .02], s4: [.02, .14, .06], s5: [.06, .3, .14]};
    const list = [];
    let x = 0;
@@ -83,18 +84,19 @@ function createStory(story) {
      const s5 = homes.s5[1], strip = {x, y: s5.y, w: s5.w, h: s5.h};
      const cam = x - (W - s5.w) / 2, rest = {...strip, x: (W - s5.w) / 2};
      homes.strip = strip;
-     list.push({id: 't0', cam, hold: .05, move: .66, rects: [rest]}, {id: 't1', cam, hold: .6, move: .45, rects: [{x: 0, y: 0, w: W, h: L}]}, {id: 's7', cam, hold: .3, move: .34, rects: [{x: W / 2, y: H * .2, w: 0, h: H * .6}]});
+     list.push({id: 't0', cam, hold: .05, move: .66, rects: [rest]}, {id: 't1', cam, hold: .6, move: .45, rects: [{x: -10, y: -10, w: W + 20, h: L + 20}]}, {id: 's7', cam, hold: .3, move: .34, rects: [{x: W / 2, y: H * .2, w: 0, h: H * .6}]});
      x = cam + W * 1.15;
      continue;
     }
     if (id === 's7') continue;
-    const [share, tall, gap, middle] = shape[id], w = W * share, wide = byId[id];
+    const [share, tall, gap, middle] = shape[id], wide = byId[id];
     let bottom = floor(id);
     if (id === 's8') {
-     for (const win of wide.windows) win.figure.style.width = `${w}px`;
+     for (const win of wide.windows) win.figure.style.width = `${W * share}px`;
      bottom -= Math.max(...wide.windows.map(win => win.caption.offsetHeight)) + 16;
     }
     homes[id] = wide.windows.map((win, k) => {
+     const w = W * (share[k] ?? share);
      const h = (bottom - top) * tall, y = top + (bottom - top) * (lift[id]?.[k] ?? 0);
      const rect = {x, y, w, h: Math.min(h, bottom - y)};
      const cam = x - mix(16, (W - w) / 2, middle);

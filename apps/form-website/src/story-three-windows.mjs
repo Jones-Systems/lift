@@ -28,7 +28,7 @@ export const scenes = [
   'A worn basketball sits on a garage shelf among boxes and tins.',
   'A pair of ballet slippers hangs from a hook on the wall.']},
  // `focus` is where each person stands across the wide picture, 0 left to 1 right.
- {id: 'turn', words: 'But it doesn’t have to be this way.', focus: [.2, .5, .8], alt: [
+ {id: 'turn', words: 'But it doesn’t have to be this way.', focus: [.185, .515, .795], alt: [
   'All three, now about sixty, and the hiker’s partner walk toward us together across wide open grassland in morning light.']},
  {id: 's7', words: 'We were told that getting older means stiffer, and less.'},
  {id: 's8', words: 'That isn’t the whole story.', who: ['forty', 'sixty', 'eighty'], alt: [
@@ -46,7 +46,7 @@ export const scenes = [
    {text: 'Natalie Grabow finished the Ironman World Championship at 80.', href: 'https://www.npr.org/2025/10/16/nx-s1-5575128/ironman-oldest-female-finisher-natalie-grabow'},
    {text: 'None of them is pictured here or connected with form.'}]},
  {id: 's9', words: 'Nothing extreme.', more: 'Keep mobile, move well, lift something.', alt: [
-  'The hiker, grey-haired, does a simple leg exercise at home by a window.',
+  'The hiker, grey-haired, steps up onto a low wooden bench at home with a small weight in one hand.',
   'The player, grey-haired, squats in his living room holding one dumbbell close to his chest.',
   'The dancer, silver-haired, stretches slowly on a mat in window light.']},
  {id: 's10', words: 'Back to what you love, in your own way.', alt: [
