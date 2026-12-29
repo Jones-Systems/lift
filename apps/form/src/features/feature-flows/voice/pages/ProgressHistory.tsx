@@ -10,7 +10,7 @@ import { useEffectiveScale, useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { loadWords, MOVES } from '../model';
 import { Arrive, Turn } from '../turn';
-import { Glyph, hidden, Pill, Round, Say, useCapped, useGround } from '../ui';
+import { Glyph, heading, hidden, keysFor, Pill, Round, Say, stateOf, useCapped, useGround } from '../ui';
 import { grounds, lettering, progress as p, voice } from './progress.tokens';
 import {
   dayBrief, dayWords, entriesOf, grouped, hideHistory, hoursWords, liftedIn, NB, plural, WEEKS, weekEntries, weekWords, type Entry, type EntryKind, type LoggedMove,
@@ -46,9 +46,9 @@ export function Choice<Id extends string>({ items, value, onChange, label, testI
     if (!spot) return;
     // It is simply there at first; only a new choice makes it travel.
     const to = (at: number) => (placed.current && !reduce ? withSpring(at, voice.motion.soft) : withTiming(at, timingConfig(0, true)));
-    x.value = to(spot.x);
+    x.value = to(spot.x + p.words.reach);
     y.value = to(spot.y + spot.height - p.words.lineDrop);
-    wide.value = to(spot.width);
+    wide.value = to(spot.width - 2 * p.words.reach);
     placed.current = true;
   }, [spot, reduce, x, y, wide]);
   const line = useAnimatedStyle(() => ({ width: wide.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
@@ -56,10 +56,11 @@ export function Choice<Id extends string>({ items, value, onChange, label, testI
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.words, { columnGap: compact || large ? p.words.gapCompact : p.words.gap }]}>
       {items.map((item) => {
         const on = item.id === value;
+        const press = () => { haptic('selection'); onChange(item.id); };
         return (
-          <Pressable key={item.id} testID={`${testID}-${item.id}`} accessibilityRole="radio" accessibilityLabel={item.name ?? item.label} accessibilityState={{ checked: on }}
+          <Pressable key={item.id} testID={`${testID}-${item.id}`} accessibilityRole="radio" accessibilityLabel={item.name ?? item.label} {...stateOf({ checked: on })} {...keysFor(press)}
             onLayout={(event) => { const { layout } = event.nativeEvent; setSpots((now) => ({ ...now, [item.id]: layout })); }}
-            onPress={() => { haptic('selection'); onChange(item.id); }} style={s.word}>
+            onPress={press} style={s.word}>
             <Say role={big && !large ? 'sectionTitle' : 'bodyStrong'} tone={on ? 'ink' : 'soft'} fixed style={size}>{item.label}</Say>
           </Pressable>
         );
@@ -99,7 +100,7 @@ export function ProgressHistory({ app }: PageProps) {
       <View style={s.head}>
         <View style={s.titleRow}>
           <Round icon="arrow-left" label="Back to charts" testID="progress-history-back" onPress={hideHistory} />
-          <Say role="pageTitle" accessibilityRole="header">History</Say>
+          <Say role="pageTitle" {...heading(1)}>History</Say>
         </View>
         <Choice items={SHOWN} value={shown} onChange={setShown} label="What to list" testID="progress-history-show" />
       </View>
@@ -121,7 +122,7 @@ function Week({ week, entries, shown, most, open, onOpen, first }: {
   return (
     <View style={s.week}>
       <Arrive index={first} style={s.weekHead}>
-        <Say role="sectionTitle" accessibilityRole="header">{weekWords(week)}</Say>
+        <Say role="sectionTitle" {...heading()}>{weekWords(week)}</Say>
         <Say role="meta" tone="soft">{`${plural(count, NOUN[shown])}, ${kg ? `${grouped(kg)}${NB}kg in ` : ''}${minutes}`}</Say>
       </Arrive>
       {entries.map((entry, index) => (
@@ -147,7 +148,7 @@ function Row({ entry, order, most, open, onPress }: { entry: Entry; order: numbe
   const sets = open ? <View style={s.moves}>{entry.moves.map((item, index) => <Arrive key={index} index={index}><Sets item={item} /></Arrive>)}</View> : null;
   const raised = open || entry.fresh ? { backgroundColor: entry.fresh ? ground.raisedStrong : ground.raised } : null;
   const press = {
-    testID: `progress-entry-${entry.id}`, accessibilityRole: 'button' as const, accessibilityState: { expanded: open }, accessibilityHint: open ? 'Hides the sets' : 'Shows every set',
+    testID: `progress-entry-${entry.id}`, accessibilityRole: 'button' as const, ...stateOf({ expanded: open }), accessibilityHint: open ? 'Hides the sets' : 'Shows every set',
     accessibilityLabel: `${entry.title}. ${when}. ${total}.${entry.fresh ? ' Just finished.' : ''}`, onPress: () => { haptic('selection'); onPress(); },
   };
   if (entry.kind !== 'strength') {
@@ -228,7 +229,7 @@ function Sets({ item }: { item: LoggedMove }) {
 
 const s = StyleSheet.create({
   words: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' },
-  word: { minHeight: p.words.height, justifyContent: 'center' },
+  word: { minHeight: p.words.height, justifyContent: 'center', paddingHorizontal: p.words.reach, marginHorizontal: -p.words.reach },
   wordLine: { position: 'absolute', top: 0, left: 0, height: p.words.line, borderRadius: p.words.line },
 
   page: { gap: p.history.group },

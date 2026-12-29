@@ -10,11 +10,10 @@ import { fadeTiming, haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { intentById, type IntentId } from './model';
-import { carryOn } from './pages/workoutRest';
 import { canSpeak } from './speech';
 import { flow, grounds, lettering, t, voice } from './tokens';
 import { Arrive, Turn } from './turn';
-import { Glyph, On, Say, useCapped, type SayProps } from './ui';
+import { Glyph, keysFor, On, Say, stateOf, useCapped, type SayProps } from './ui';
 import type { Coach, Phase } from './useCoach';
 
 /** Text on the sheet: it grows with the text size up to the display cap, so the page stays in view. */
@@ -53,12 +52,19 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
     else tall.value = withSpring(height, voice.motion.sheet);
     first.current = false;
   };
+  /* On a keyboard the sheet starts at its top, and a button that has gone never leaves the person nowhere. */
+  const top = useRef<View | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const at = document.activeElement;
+    if (at === document.body || at?.getAttribute('data-testid') === 'voice-disc' && phase !== 'thinking') (top.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+  }, [phase, reply]);
   const risen = useAnimatedStyle(() => ({ height: tall.value + foot }));
   return (
     <On ground="paper">
       <Animated.View testID={SHEET_ID[phase]} accessibilityViewIsModal={false} style={[s.sheet, { bottom }, risen]}>
         <View style={[s.content, { paddingHorizontal: compact ? voice.sheet.paddingXCompact : voice.sheet.paddingX }]} onLayout={(event) => settle(event.nativeEvent.layout.height)}>
-          <View style={s.head}>
+          <View ref={top} tabIndex={-1} style={[s.head, s.quiet]}>
             {STATUS_ICON[status] ? <Glyph name={STATUS_ICON[status]!} size="notice" tone="good" /> : null}
             <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[status]}</Said>
             {canSpeak() ? <SoundButton coach={coach} /> : null}
@@ -77,7 +83,7 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
 /** Whether the coach reads its replies aloud as well as showing them. */
 function SoundButton({ coach }: { coach: Coach }) {
   return (
-    <Pressable testID="voice-sound" accessibilityRole="switch" accessibilityLabel="Read replies aloud" accessibilityState={{ checked: coach.sound }} onPress={() => { haptic('selection'); coach.toggleSound(); }}
+    <Pressable testID="voice-sound" accessibilityRole="switch" accessibilityLabel="Read replies aloud" {...stateOf({ checked: coach.sound })} {...keysFor(coach.toggleSound)} onPress={() => { haptic('selection'); coach.toggleSound(); }}
       style={({ pressed }) => [s.small, pressed && s.smallPressed]}>
       <Glyph name={coach.sound ? 'volume-2' : 'volume-x'} size="nav" tone={coach.sound ? 'ink' : 'soft'} />
     </Pressable>
@@ -127,7 +133,7 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
       </View>
     );
   }
-  const say = phase === 'thinking' ? `${reply?.lookingSay ?? 'Thinking it over'}…` : phase === 'doing' ? reply?.steps[Math.max(0, coach.step)]?.say ?? '' : phase === 'undone' ? reply?.undoneSay ?? 'Back to how it was.' : reply?.headline ?? '';
+  const say = phase === 'thinking' ? `${reply?.lookingSay ?? 'Thinking it over'}…` : phase === 'doing' ? stepWords(coach) : phase === 'undone' ? reply?.undoneSay ?? 'Back to how it was.' : reply?.headline ?? '';
   const settled = phase === 'done' || phase === 'answer';
   // Once there are other good answers to offer, the reason steps aside for them.
   const why = settled && !(phase === 'done' && reply?.instead?.length) && !(tight && phase === 'answer' && !reply?.calm && reply?.offers) ? reply?.why : null;
@@ -142,6 +148,9 @@ function Body({ coach, short }: { coach: Coach; short: boolean }) {
     </View>
   );
 }
+
+/** A step is said as done only once it is on the page. */
+const stepWords = ({ reply, step, landed }: Coach) => { const now = reply?.steps[Math.max(0, step)]; return (landed <= step ? now?.before : null) ?? now?.say ?? ''; };
 
 /** What the coach heard. A tap puts the words in the text box to be corrected, and takes back anything done about them. */
 function Quote({ coach, lines }: { coach: Coach; lines: number }) {
@@ -159,7 +168,7 @@ function Why({ text, folded }: { text: string; folded: boolean }) {
   const [open, setOpen] = useState(false);
   if (!folded || open) return <Said role="meta" tone="soft">{text}</Said>;
   return (
-    <Pressable testID="voice-why" accessibilityRole="button" accessibilityLabel="Why?" accessibilityState={{ expanded: false }} onPress={() => { haptic('selection'); setOpen(true); }} style={s.why}>
+    <Pressable testID="voice-why" accessibilityRole="button" accessibilityLabel="Why?" {...stateOf({ expanded: false })} onPress={() => { haptic('selection'); setOpen(true); }} style={s.why}>
       <Said role="bodyStrong" tone="action">Why?</Said>
     </Pressable>
   );
@@ -194,13 +203,26 @@ function Mark({ on }: { on: boolean }) {
 
 type Action = Readonly<{ id: string; label: string; icon?: IconName; kind: 'strong' | 'back' | 'quiet'; run: () => void }>;
 
+/** Opens the phone, ready to dial. Which number to call depends on where the person is, so they enter it. */
+const openPhone = () => { void Linking.openURL('tel:').catch(() => undefined); };
+
 /** The one or two things to do in this state. */
 function actionsFor(coach: Coach): readonly Action[] {
+  const { reply } = coach;
+  // Someone who paused can always go straight back, whatever they have asked since. Not while they are unwell.
+  const on: Action = { id: 'carry-on', label: 'Carry on', icon: 'play', kind: 'strong', run: coach.goOn };
   switch (coach.phase) {
-    case 'ready': return coach.pausing ? [{ id: 'carry-on', label: 'I’m fine, carry on', icon: 'play', kind: 'strong', run: () => { carryOn(); coach.close(); } }] : [];
+    case 'answer': {
+      if (reply?.urgent) return [{ id: 'call', label: 'Open the phone', kind: 'strong', run: openPhone }];
+      const { lead } = reply ?? {};
+      if (lead) return [{ id: 'lead', label: intentById(lead).opener, kind: 'strong', run: () => coach.choose(lead) }];
+      return coach.paused ? [{ ...on, kind: 'quiet' }] : [];
+    }
+    case 'undone': return coach.paused ? [on] : [];
+    case 'ready': return coach.pausing ? [{ id: 'carry-on', label: 'I’m fine, carry on', icon: 'play', kind: 'strong', run: coach.goOn }] : [];
     case 'thinking': return [{ id: 'cancel', label: 'Never mind', icon: 'x', kind: 'quiet', run: coach.close }];
     case 'doing': return [{ id: 'undo', label: 'Stop and put back', icon: 'undo-2', kind: 'back', run: coach.undo }];
-    case 'done': return coach.reply?.view ? [{ id: 'undo', label: coach.reply.view, icon: 'undo-2', kind: 'quiet', run: coach.undo }] : [{ id: 'undo', label: 'Put back', icon: 'undo-2', kind: 'back', run: coach.undo }, { id: 'keep', label: 'Keep it', icon: 'check', kind: 'strong', run: coach.close }];
+    case 'done': return coach.reply?.view ? [{ id: 'undo', label: coach.reply.view, icon: 'undo-2', kind: 'quiet', run: coach.undo }] : [{ id: 'undo', label: 'Put back', icon: 'undo-2', kind: 'back', run: coach.undo }, coach.paused ? on : { id: 'keep', label: 'Keep it', icon: 'check', kind: 'strong', run: coach.close }];
     case 'offline': return [{ id: 'keep', label: 'Later', kind: 'quiet', run: coach.close }, { id: 'retry', label: 'Try again', icon: 'rotate-cw', kind: 'strong', run: coach.retry }];
     default: return [];
   }
@@ -223,19 +245,21 @@ function Choices({ coach, short }: { coach: Coach; short: boolean }) {
   const most = caring ? voice.option.shown : short || phase === 'listening' || phase === 'undone' || large ? voice.option.shownShort : voice.option.shown;
   const shown = more ? list : list.slice(0, settings ? 1 : most);
   const rest = list.length - shown.length;
-  const label = large ? (phase === 'done' ? 'Or this' : 'Pick one') : phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';
+  const label = shown.length === 1 && !rest && !settings ? 'Tap it, or say it your way' : large ? (phase === 'done' ? 'Or this' : 'Pick one') : phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';
   // On a short screen the actions matter more than the alternatives, which can still be asked for.
   const offer = shown.length > 0 && !(phase === 'done' && short && large);
   const does = actions.length ? <View style={s.actions}>{actions.map((action) => <ActionButton key={action.id} action={action} />)}</View> : null;
+  // Carrying on is always there, but what they asked about comes first.
+  const last = phase === 'answer' && coach.paused && !reply?.lead && !reply?.urgent;
   return (
     <>
-      {does}
+      {last ? null : does}
       {offer ? (
         <View style={s.group}>
-          {short && phase === 'done' ? null : (
+          {short && large && phase === 'done' ? null : (
             <View style={s.label}>
               <Said style={s.flex}>{label}</Said>
-              {rest > 0 ? <Pressable testID="voice-more" accessibilityRole="button" accessibilityLabel="More ideas" hitSlop={voice.frame.top} onPress={() => { haptic('selection'); setMore(true); }}><Said role="bodyStrong" tone="action">More</Said></Pressable> : null}
+              {rest > 0 ? <Pressable testID="voice-more" accessibilityRole="button" accessibilityLabel="More ideas" style={s.more} onPress={() => { haptic('selection'); setMore(true); }}><Said role="bodyStrong" tone="action">More</Said></Pressable> : null}
             </View>
           )}
           <View testID="voice-suggestions" style={[s.options, single && phase !== 'done' ? s.stack : null]}>
@@ -249,6 +273,7 @@ function Choices({ coach, short }: { coach: Coach; short: boolean }) {
           </View>
         </View>
       ) : null}
+      {last ? does : null}
     </>
   );
 }
@@ -327,6 +352,8 @@ const s = StyleSheet.create({
   content: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: voice.sheet.paddingTop, paddingBottom: voice.sheet.bottom, gap: voice.sheet.gap },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.paper },
   head: { minHeight: voice.sheet.headHeight, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, marginBottom: -voice.sheet.gap },
+  /** The place the keyboard starts from, not something to press, so it shows no ring. */
+  quiet: { outlineStyle: 'none' } as object,
   small: { width: voice.sheet.headHeight, height: voice.sheet.headHeight, borderRadius: voice.sheet.headHeight, alignItems: 'center', justifyContent: 'center' },
   smallPressed: { backgroundColor: grounds.paper.pressed },
   closeEdge: { marginRight: -voice.frame.tight, marginLeft: -voice.frame.tight },
@@ -340,6 +367,7 @@ const s = StyleSheet.create({
 
   group: { gap: voice.frame.tight },
   label: { flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, marginTop: voice.frame.hair },
+  more: { minWidth: voice.round.size, minHeight: voice.round.size, marginVertical: -voice.frame.top, alignItems: 'flex-end', justifyContent: 'center' },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: voice.option.gap },
   stack: { flexDirection: 'column', flexWrap: 'nowrap' },
   optionHalf: { flexGrow: 1, flexBasis: '45%', minWidth: 0 },

@@ -9,16 +9,17 @@ import { useFlowEnv } from '../../kit';
 import { useStage } from '../contract';
 import type { PlanDay, SetItem, TargetId } from '../model';
 import { hidden, Say, useCapped, type SayProps } from '../ui';
+import type { Entry } from './planData';
 import { today } from './today.tokens';
 
 /** The state of a day in words, for labels. */
-export const dayWords = (day: PlanDay, done = day.done) =>
-  `${day.today ? 'Today, ' : ''}${day.long} ${day.date}: ${day.item ? `${day.item.title}, ${done ? 'done' : `${day.item.minutes} minutes`}` : 'free day'}`;
+export const dayWords = (day: PlanDay, entry: Entry | null) =>
+  `${day.today ? 'Today, ' : ''}${day.long} ${day.date}: ${entry ? `${entry.title}, ${entry.part ? `part done, ${entry.part.done} of ${entry.part.total} sets` : entry.done ? 'done' : `${entry.minutes} minutes`}` : 'free day'}`;
 
 /* ---------------- a page that glides ---------------- */
 
-/** A higher `level` travels over the others. A `faint` item that changes places with another lets go of its words while they cross. */
-export type StackItem = Readonly<{ id: string; before?: number; level?: 0 | 1 | 2; faint?: boolean; node: ReactNode }>;
+/** A higher `level` travels over the others. A `faint` item that changes places with another lets go of its words while they cross. One that `yields` lets go while it is being pushed down, so it never lies over what grew above it. */
+export type StackItem = Readonly<{ id: string; before?: number; level?: 0 | 1 | 2; faint?: boolean; yields?: boolean; node: ReactNode }>;
 
 /**
  * Lays its items one under another. When one of them grows, shrinks, joins, leaves or changes places, the others glide
@@ -38,14 +39,14 @@ export function Stack({ items }: { items: readonly StackItem[] }) {
   return (
     <View style={placed.current ? { height: y } : null}>
       {items.map((item, index) => (
-        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} order={index} placed={placed.current} level={item.level ?? 0} faint={!!item.faint} onMeasure={measure}>{item.node}</Slot>
+        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} order={index} placed={placed.current} level={item.level ?? 0} faint={!!item.faint} yields={!!item.yields} onMeasure={measure}>{item.node}</Slot>
       ))}
     </View>
   );
 }
 
-function Slot({ id, y, order, before, placed, level, faint, onMeasure, children }: {
-  id: string; y: number; order: number; before: number; placed: boolean; level: 0 | 1 | 2; faint: boolean; onMeasure: (id: string, height: number) => void; children: ReactNode;
+function Slot({ id, y, order, before, placed, level, faint, yields, onMeasure, children }: {
+  id: string; y: number; order: number; before: number; placed: boolean; level: 0 | 1 | 2; faint: boolean; yields: boolean; onMeasure: (id: string, height: number) => void; children: ReactNode;
 }) {
   const reduce = useReduceMotion();
   const at = useSharedValue(placed ? y : 0);
@@ -64,7 +65,7 @@ function Slot({ id, y, order, before, placed, level, faint, onMeasure, children 
     was.current = true;
   }, [y, order, placed, reduce, at, goal, crossing]);
   const moving = useAnimatedStyle(() => ({
-    opacity: faint ? 1 - crossing.value * Math.min(1, Math.max(0, Math.abs(goal.value - at.value) - today.motion.faintFrom) / today.motion.faintOver) : 1,
+    opacity: faint || yields ? 1 - (faint ? crossing.value : 1) * Math.min(1, Math.max(0, (faint ? Math.abs(goal.value - at.value) : goal.value - at.value) - today.motion.faintFrom) / today.motion.faintOver) : 1,
     transform: [{ translateY: at.value }],
   }));
   return (
@@ -132,6 +133,11 @@ export function MoveName({ name, role, tone, style, onEm }: { name: string; role
 
 /* ---------------- sets ---------------- */
 
+/** A workout that was started and stopped early: a mark filled as far as it got. */
+export const PartMark = ({ share, onLight }: { share: number; onLight?: boolean }) => (
+  <View style={[s.part, onLight && s.partLight]} {...hidden}><View style={[s.partFill, onLight && s.partFillLight, { width: `${Math.max(today.part.least, share) * 100}%` }]} /></View>
+);
+
 /** One bar a set: filled when it is done, warm for the one you are on. */
 export function SetBars({ sets, now, all }: { sets: readonly SetItem[]; now?: string | null; all?: boolean }) {
   return (
@@ -145,6 +151,10 @@ const s = StyleSheet.create({
   slot: { position: 'absolute', left: 0, right: 0, top: 0 },
   over: { zIndex: 1 },
   top: { zIndex: 2 },
+  part: { width: today.part.width, height: today.part.height, borderRadius: today.part.height, overflow: 'hidden', backgroundColor: today.part.track },
+  partLight: { backgroundColor: today.part.trackOnLight },
+  partFill: { height: '100%', borderRadius: today.part.height, backgroundColor: today.part.fill },
+  partFillLight: { backgroundColor: today.part.fillOnLight },
   ruler: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'hidden' },
   rulerRoom: { width: today.names.ruler },
   rulerWords: { alignSelf: 'flex-start' },

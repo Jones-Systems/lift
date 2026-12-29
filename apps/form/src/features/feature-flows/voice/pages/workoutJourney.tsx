@@ -13,7 +13,7 @@ import { Target, useLanding } from '../contract';
 import { MOVES, targets, type Block } from '../model';
 import { flow, voice } from '../tokens';
 import { useGlide } from '../turn';
-import { hidden } from '../ui';
+import { hidden, stateOf } from '../ui';
 import { workout as w } from './workout.tokens';
 
 const j = w.journey;
@@ -60,27 +60,28 @@ function Mark({ block, number, now, seen, size, onPress }: { block: Block; numbe
   const where = done ? 'finished' : now ? 'you are here' : 'coming up';
   return (
     <Pressable testID={`voice-mark-${block.id}`} accessibilityRole="button" accessibilityLabel={`Exercise ${number}, ${move.name}, ${block.sets.length} sets, ${where}`}
-      accessibilityHint={now ? undefined : 'Shows this exercise. Your workout stays where it is.'} accessibilityState={{ selected: seen }}
+      accessibilityHint={now ? undefined : 'Shows this exercise. Your workout stays where it is.'} {...stateOf({ pressed: seen })}
       onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => pressed && s.pressed}>
       <Animated.View style={[s.mark, { width: size, height: size }, now ? s.markNow : null, seen && !now ? s.markSeen : null, done && s.markDone, landing]}>
-        {done ? <Icon name="check" color={w.color.onDone} /> : <PersonStill move={block.move} size={size * j.figure} />}
+        {done ? <View {...hidden}><Icon name="check" color={w.color.onDone} /></View> : <PersonStill move={block.move} size={size * j.figure} />}
       </Animated.View>
     </Pressable>
   );
 }
 
 /** Where a mark stands. The coach can point at a later exercise here; the current one it points at on the stage. */
-function Spot({ left, about, children }: { left: number; about: string | null; children: ReactNode }) {
+function Spot({ left, top, about, children }: { left: number; top: number; about: string | null; children: ReactNode }) {
   const glide = useGlide(left);
-  return <Animated.View style={[s.at, { left, top: j.room }, glide]}>{about ? <Target id={about} radius={w.capsule}>{children}</Target> : children}</Animated.View>;
+  return <Animated.View style={[s.at, { left, top }, glide]}>{about ? <Target id={about} radius={w.capsule}>{children}</Target> : children}</Animated.View>;
 }
 
 export function Journey({ blocks, currentId, currentSetId, viewing, width, onLook }: {
   blocks: readonly Block[]; currentId: string; currentSetId: string; viewing: string | null; width: number; onLook: (id: string | null) => void;
 }) {
-  const { compact } = useFlowEnv();
+  const { compact, height: tall } = useFlowEnv();
+  const room = tall < w.shortBelow ? j.roomShort : j.room;
   const mark = compact ? j.markCompact : j.mark;
-  const height = mark + j.room * 2;
+  const height = mark + room * 2;
   const shape = blocks.map((block) => `${block.id}:${block.sets.length}`).join();
   // The layout depends only on which exercises there are and how many sets each has.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,7 +93,7 @@ export function Journey({ blocks, currentId, currentSetId, viewing, width, onLoo
         {sets.map((set, index) => <StepMark key={set.id} middle={height / 2} step={trail.steps[index]} done={set.done} here={set.id === currentSetId} />)}
       </View>
       {blocks.map((block, index) => (
-        <Spot key={block.id} left={trail.marks[index]} about={block.id === currentId ? null : targets.block(block.id)}>
+        <Spot key={block.id} left={trail.marks[index]} top={room} about={block.id === currentId ? null : targets.block(block.id)}>
           <Mark block={block} number={index + 1} now={block.id === currentId} seen={(viewing ?? currentId) === block.id} size={mark}
             onPress={() => onLook(block.id === currentId || block.id === viewing ? null : block.id)} />
         </Spot>

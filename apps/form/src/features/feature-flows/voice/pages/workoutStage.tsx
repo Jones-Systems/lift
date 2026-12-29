@@ -13,7 +13,7 @@ import { Target } from '../contract';
 import { clock, MOVES, targets, type Block, type MoveId, type SetItem } from '../model';
 import { voice } from '../tokens';
 import { Turn } from '../turn';
-import { hidden, Pill, Round, Say, Time } from '../ui';
+import { heading, hidden, Pill, Round, Say, Time } from '../ui';
 import { changeRest, restLeft, useNow, type Rest } from './workoutRest';
 import { amountWords } from './workoutWords';
 import { workout as w } from './workout.tokens';
@@ -106,14 +106,16 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
   const amount = amountWords(peek ? `${block.sets.length} sets of ${set.reps}` : `${set.reps} reps`, set.kg);
   const above = peek === 'earlier' ? 'You’ve finished this' : peek === 'later' ? 'Coming up' : `Set ${setIndex + 1} of ${block.sets.length}`;
   const then = next.sameMove ? `Then set ${next.number}` : `Then ${MOVES[next.move].plural}`;
-  const high = large ? k.heightLarge : short ? k.heightShort : tall >= w.tallFrom ? k.heightTall : k.height;
+  // Large words on a short screen: the card below says which set it is and how much, so it can come up into view.
+  const brief = large && short && !peek && !paused;
+  const high = large ? (short ? k.heightLargeShort : k.heightLarge) : short ? k.heightShort : tall >= w.tallFrom ? k.heightTall : k.height;
   const share = short || compact ? k.wordsShort : k.words;
   const words = rest ? <RestWords rest={rest} heldAt={heldAt} then={then} doneNumber={doneNumber} onUndo={onUndo} /> : (
     <View style={s.lines}>
-      <Say role="bodyStrong" tone="soft">{paused ? 'Paused' : above}</Say>
-      <Say role={compact || short || move.name.length > 15 ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{move.name}</Say>
-      <Say role="bodyStrong">{amount}</Say>
-      {short || large ? null : <Say style={s.cue}>{move.cue}</Say>}
+      {brief ? null : <Say role="bodyStrong" tone="soft">{paused ? 'Paused' : above}</Say>}
+      <Say role={compact || short || move.name.length > 15 ? 'sectionTitle' : 'exerciseTitle'} {...heading(1)}>{move.name}</Say>
+      {brief ? null : <Say role="bodyStrong">{amount}</Say>}
+      {large ? null : <Say style={s.cue}>{move.cue}</Say>}
     </View>
   );
   const face = rest ? `rest|${rest.after}` : `${moveId}|${block.id}|${setIndex}|${set.reps}|${set.kg}|${peek ?? ''}|${paused}`;

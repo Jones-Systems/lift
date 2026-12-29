@@ -1,7 +1,7 @@
 // Shared pieces every page of this design is made of: words that know what they stand on, the page's own light, the
 // main action beside the coach, round and quiet buttons, and the line that says what the coach changed.
-import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { DISPLAY_ROLES, typeStyles as typeOf, type TypeRole } from '../../../variants/a/theme';
@@ -12,10 +12,50 @@ import { T, useFlowEnv, useGlyph, type TProps } from '../kit';
 import { useStage } from './contract';
 import type { TargetId } from './model';
 import { grounds, lettering, t, voice } from './tokens';
-import { Arrive, Turn } from './turn';
+import { Turn } from './turn';
 import type { Phase } from './useCoach';
 
-export const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
+/* ---------------- what assistive technology and the keyboard are told ---------------- */
+
+/** Drawn only, never read out: on a phone and on web. */
+export const hidden: { accessibilityElementsHidden: true; importantForAccessibility: 'no-hide-descendants'; 'aria-hidden'?: true } = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants', 'aria-hidden': true };
+/** A heading. The page's title is level 1, a section's title level 2. */
+export const heading = (level: 1 | 2 | 3 = 2) => ({ accessibilityRole: 'header' as const, 'aria-level': level });
+
+/**
+ * What state a control is in, for spreading. Web leaves out `accessibilityState`, so the same is said twice.
+ * `selected` is for tabs, `checked` for radios and switches, `pressed` for a button that stays chosen.
+ */
+export function stateOf({ pressed, selected, ...state }: { selected?: boolean; pressed?: boolean; checked?: boolean; expanded?: boolean; busy?: boolean; disabled?: boolean }) {
+  return {
+    accessibilityState: { ...state, selected: selected ?? pressed },
+    'aria-selected': selected, 'aria-pressed': pressed, 'aria-checked': state.checked, 'aria-expanded': state.expanded, 'aria-busy': state.busy, 'aria-disabled': state.disabled,
+  };
+}
+
+type Key = Readonly<{ key?: string; repeat?: boolean; preventDefault?: () => void; currentTarget?: unknown }>;
+const STEP: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+/**
+ * The keys web leaves out for a tab, a radio and a switch, for spreading. Space does what a tap does. Inside a radio
+ * group or a row of tabs the arrows go to the next one and choose it. A button already has its keys.
+ */
+export function keysFor(onPress: () => void) {
+  if (Platform.OS !== 'web') return null;
+  return {
+    onKeyDown: (event: Key) => {
+      if (event.key === ' ') { event.preventDefault?.(); if (!event.repeat) onPress(); return; }
+      const step = STEP[event.key ?? ''];
+      const here = event.currentTarget as HTMLElement | undefined;
+      const group = step && here?.closest?.('[role="radiogroup"], [role="tablist"]');
+      if (!group || !here) return;
+      event.preventDefault?.();
+      const all = Array.from(group.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]'));
+      const next = all[(all.indexOf(here) + step + all.length) % all.length];
+      next?.focus();
+      next?.click();
+    },
+  };
+}
 
 /* ---------------- words ---------------- */
 
@@ -53,16 +93,18 @@ export function Time({ value, style, ...rest }: Omit<SayProps, 'children'> & { v
 export function Credit() {
   const [open, setOpen] = useState(false);
   return (
-    <Pressable testID="voice-credit" accessibilityRole="button" accessibilityLabel="About the 3D person" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.credit}>
+    <Pressable testID="voice-credit" accessibilityRole="button" accessibilityLabel="About the 3D person" {...stateOf({ expanded: open })} onPress={() => setOpen(!open)} style={s.credit}>
       <Say role="meta" tone="soft">{open ? `${credit.body}\n${credit.attribution}` : '3D person: Blender Studio and BodyParts3D'}</Say>
     </Pressable>
   );
 }
 
+/** An icon is only drawn: the words or the label beside it say the same. */
+const Drawn = (props: { name: IconName; size?: IconSize | number; color: string }) => <View {...hidden}><Icon {...props} /></View>;
 /** An icon in the colour of the words around it. */
 export function Glyph({ name, tone = 'ink', size = 'standard' }: { name: IconName; tone?: Tone; size?: IconSize | number }) {
   const ground = useGround();
-  return <Icon name={name} size={size} color={ground[tone]} />;
+  return <Drawn name={name} size={size} color={ground[tone]} />;
 }
 
 /* ---------------- the page's light ---------------- */
@@ -118,12 +160,13 @@ export function MainAction({ label, full = label, hint, icon, quiet, onPress, te
   const { large, compact } = useFlowEnv();
   const size = useCapped('button', compact ? 1.2 : 1.35);
   const color = quiet ? voice.color.chalk : voice.color.pine;
+  const drawn = large && compact ? undefined : icon;
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full} accessibilityHint={hint} onPress={() => { haptic('light'); onPress(); }}
       style={({ pressed }) => [s.main, quiet ? s.mainQuiet : s.mainStrong, pressed && (quiet ? s.mainQuietPressed : s.mainPressed)]}>
-      {icon && !(large && compact) ? <Icon name={icon} size="notice" color={color} /> : null}
+      {drawn ? <Drawn name={drawn} size="notice" color={color} /> : null}
       {/* The button never leaves: only what it says changes. */}
-      <Turn face={label} style={s.shrink}><T role="button" fixed numberOfLines={1} style={[faceOf('button'), size, { color }]}>{label}</T></Turn>
+      <Turn face={label} roll={drawn ? 'start' : 'center'} style={s.shrink}><T role="button" fixed numberOfLines={1} style={[faceOf('button'), size, { color }]}>{label}</T></Turn>
     </Pressable>
   );
 }
@@ -134,9 +177,9 @@ export function Round({ icon, label, onPress, testID, on, expanded, disabled, st
 }) {
   const ground = useGround();
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded, disabled }} disabled={disabled} onPress={() => { haptic('selection'); onPress(); }}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} {...stateOf({ expanded, disabled })} disabled={disabled} onPress={() => { haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.round, { backgroundColor: on ? voice.color.brass : pressed ? ground.pressed : ground.raised }, disabled && s.off, style]}>
-      <Icon name={icon} color={on ? voice.color.brassInk : ground.ink} />
+      <Drawn name={icon} color={on ? voice.color.brassInk : ground.ink} />
     </Pressable>
   );
 }
@@ -149,9 +192,9 @@ export function Pill({ label, full, icon, onPress, testID, strong, selected, gro
   const glyph = useGlyph('inline');
   const lit = strong || selected;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full ?? label} accessibilityState={selected === undefined ? undefined : { selected }} onPress={() => { haptic('selection'); onPress(); }}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={full ?? label} {...stateOf({ pressed: selected })} onPress={() => { haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.pill, grow && s.grow, { backgroundColor: lit ? voice.color.chalk : pressed ? ground.pressed : ground.raised }, style]}>
-      {icon ? <Icon name={icon} size={glyph} color={lit ? voice.color.pine : ground.ink} /> : null}
+      {icon ? <Drawn name={icon} size={glyph} color={lit ? voice.color.pine : ground.ink} /> : null}
       <Say role="bodyStrong" style={[s.shrink, lit ? s.onChalk : null]}>{label}</Say>
     </Pressable>
   );
@@ -167,24 +210,40 @@ export function Raised({ children, style, strong }: { children: ReactNode; style
 
 /**
  * Says what the coach changed, right beside the change, with Put back next to it. A page places one after everything
- * the coach can change there and names those things in `about`; it only appears for a change to one of them.
+ * the coach can change there and names those things in `about`; it only appears for a change to one of them. Once it
+ * has been put back, the same note says that instead.
  */
 export function ChangeLine({ about, style }: { about: (target: TargetId) => boolean; style?: StyleProp<ViewStyle> }) {
   const { changed, undo, keep } = useStage();
   const glyph = useGlyph('inline');
   const { large } = useFlowEnv();
-  if (!changed || !changed.targets.some(about)) return null;
+  const reduce = useReduceMotion();
+  const here = !!changed && changed.targets.some(about);
+  const back = !!changed?.back;
+  // It opens where it stands, on solid ground: what is below may still be moving out of its way.
+  const settled = useSharedValue(1);
+  useLayoutEffect(() => { if (here && !reduce) { settled.value = 0; settled.value = withSpring(1, voice.motion.settle); } }, [here, reduce, settled]);
+  const landing = useAnimatedStyle(() => ({ transform: [{ scale: 0.97 + settled.value * 0.03 }] }));
+  // The height it had with its buttons, so nothing jumps when they go.
+  const [tall, setTall] = useState(0);
+  if (!here) return null;
   return (
-    <Arrive style={style}>
-      <View style={[s.change, large && s.changeLarge]} testID="voice-note">
-        <Say role="meta" style={large ? s.changeLine : s.changeWords}>{changed.mark}</Say>
-        <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
-          <Icon name="undo-2" size={glyph} color={voice.color.brassInk} />
-          <Say role="bodyStrong" style={s.onBrass}>Put back</Say>
-        </Pressable>
-        <Pressable testID="voice-note-close" accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keep} style={s.changeClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
+    <Animated.View style={[s.changeFront, style, landing]} accessibilityLiveRegion="polite">
+      <View style={[s.change, large && s.changeLarge, back && s.changeDone, back && tall ? { height: tall } : null]} testID={back ? 'voice-note-back' : 'voice-note'}
+        onLayout={(event) => { if (!back) setTall(event.nativeEvent.layout.height); }}>
+        {back ? <Glyph name="undo-2" size={glyph} tone="accent" /> : null}
+        <Turn face={changed.mark} style={large && !back ? s.changeLine : s.changeWords}><Say role="meta">{changed.mark}</Say></Turn>
+        {back ? null : (
+          <>
+            <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
+              <Drawn name="undo-2" size={glyph} color={voice.color.brassInk} />
+              <Say role="bodyStrong" style={s.onBrass}>Put back</Say>
+            </Pressable>
+            <Pressable testID="voice-note-close" accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keep} style={s.changeClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
+          </>
+        )}
       </View>
-    </Arrive>
+    </Animated.View>
   );
 }
 
@@ -211,8 +270,11 @@ const s = StyleSheet.create({
   raised: { borderRadius: voice.card.radius, borderCurve: 'continuous', padding: voice.card.padding },
   change: {
     minHeight: voice.change.minHeight, borderRadius: voice.change.radius, flexDirection: 'row', alignItems: 'center', gap: voice.frame.hair,
-    paddingLeft: voice.change.paddingLeft, backgroundColor: grounds.deep.raisedStrong,
+    paddingLeft: voice.change.paddingLeft, backgroundColor: voice.color.lift,
   },
+  /** In front of the rows below while they glide away. */
+  changeFront: { zIndex: 1 },
+  changeDone: { flexWrap: 'nowrap', gap: voice.frame.tight, paddingTop: voice.none, paddingRight: voice.change.paddingLeft },
   /** Large words take the whole first line; the two buttons follow under them. */
   changeLarge: { flexWrap: 'wrap', paddingTop: voice.frame.top },
   changeLine: { width: '100%' },

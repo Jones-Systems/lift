@@ -16,16 +16,17 @@ const EACH = 3;
 const PEOPLE = [
   { id: 'marta', name: 'Marta', done: 3, news: 'All three done this week' },
   { id: 'edvin', name: 'Edvin', done: 2, news: 'Trained yesterday' },
-  { id: 'solveig', name: 'Solveig', done: 2, news: 'Trained on Tuesday' },
-  { id: 'anselm', name: 'Anselm', done: 0, news: 'Starts on Thursday' },
+  { id: 'solveig', name: 'Solveig', done: 2, news: 'Trained this morning' },
+  { id: 'anselm', name: 'Anselm', done: 0, news: 'Starts tomorrow' },
 ];
 
-/** One small mark for each workout of the week, filled when it is done. */
-const Marks = ({ done }: { done: number }) => (
-  <View style={s.marks} {...hidden}>{Array.from({ length: EACH }, (_unused, index) => <View key={index} style={[s.mark, index < done && s.markDone]} />)}</View>
+/** One small mark for each workout of the week, filled when it is done. `part` fills the next one as far as it got. */
+const Marks = ({ done, part = 0 }: { done: number; part?: number }) => (
+  <View style={s.marks} {...hidden}>{Array.from({ length: EACH }, (_unused, index) => <View key={index} style={[s.mark, index < done && s.markDone]}>{index === done && part ? <View style={[s.markPart, { width: `${part * 100}%` }]} /> : null}</View>)}</View>
 );
 
-export function Group({ you, next }: { you: number; next: string }) {
+/** `part`: how much of today's workout was done when it was stopped early. The group counts whole workouts, and says so. */
+export function Group({ you, part, next }: { you: number; part: number; next: string }) {
   const { large } = useFlowEnv();
   const [sent, setSent] = useState<readonly string[]>([]);
   const total = PEOPLE.reduce((sum, person) => sum + person.done, you);
@@ -45,7 +46,7 @@ export function Group({ you, next }: { you: number; next: string }) {
           return (
             <View key={person.id} style={[s.person, large && s.personLarge]}>
               <View style={large ? null : s.words}>
-                <View style={s.name} accessible accessibilityLabel={`${person.name}, ${person.done} of ${EACH} workouts`}><Say role="bodyStrong">{person.name}</Say><Marks done={person.done} /></View>
+                <View style={s.name} accessible accessibilityLabel={`${person.name}, ${person.done} of ${EACH} workouts`}><Say role="bodyStrong">{person.name}</Say><Marks done={person.done} part={person.id === 'you' ? part : 0} /></View>
                 <Turn face={`${thanked}`}><Say role="meta" tone="soft">{thanked ? 'You said “Well done”' : person.news}</Say></Turn>
               </View>
               {person.done && person.id !== 'you' ? (
@@ -96,7 +97,8 @@ const s = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   name: { flexDirection: 'row', alignItems: 'center', gap: g.row.gap },
   marks: { flexDirection: 'row', gap: g.mark.gap },
-  mark: { width: g.mark.width, height: g.mark.height, borderRadius: g.mark.radius, backgroundColor: g.bar.track },
+  mark: { width: g.mark.width, height: g.mark.height, borderRadius: g.mark.radius, overflow: 'hidden', backgroundColor: g.bar.track },
+  markPart: { height: '100%', borderRadius: g.mark.radius, backgroundColor: g.bar.fill },
   markDone: { backgroundColor: g.bar.fill },
   pill: { minHeight: g.sentHeight },
 });

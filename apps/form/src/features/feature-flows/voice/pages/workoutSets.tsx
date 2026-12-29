@@ -10,9 +10,9 @@ import { useFlowEnv } from '../../kit';
 import { PersonStill } from '../body/PersonStill';
 import { Target, useLanding, useStage } from '../contract';
 import { loadWords, MOVES, targets, type Block, type SetItem } from '../model';
-import { flow, voice } from '../tokens';
+import { flow, lettering, voice } from '../tokens';
 import { Arrive, Turn, useGlide } from '../turn';
-import { Glyph, On, Pill, Raised, Round, Say } from '../ui';
+import { Glyph, On, Pill, Raised, Round, Say, stateOf } from '../ui';
 import { firstSeen } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
@@ -61,16 +61,16 @@ function useLogged(done: boolean) {
   return useAnimatedStyle(() => ({ opacity: lit.value }));
 }
 
-function Card({ set, number, now, was, open, height, onPress }: { set: SetItem; number: number; now: boolean; was: Was; open: boolean; height: number; onPress: () => void }) {
+function Card({ set, number, now, was, open, height, tight, onPress }: { set: SetItem; number: number; now: boolean; was: Was; open: boolean; height: number; tight: boolean; onPress: () => void }) {
   const changed = was !== SAME;
   const move = MOVES[set.move];
   const tick = useLanding(set.done);
   const glow = useLogged(set.done);
   const label = `Set ${number}, ${move.name}${was.swapped ? ', swapped by your coach' : ''}, ${set.reps} reps${was.reps !== null ? ` instead of ${was.reps}` : ''}, ${loadWords(set.kg)}${was.kg ? ` instead of ${was.kg}` : ''}, ${set.done ? 'done' : now ? 'next to do' : 'to do'}`;
   return (
-    <Pressable testID={`voice-set-${number}`} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Lets you change the reps and the weight" accessibilityState={{ expanded: open }}
+    <Pressable testID={`voice-set-${number}`} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Lets you change the reps and the weight" {...stateOf({ expanded: open })}
       onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [s.card, { minHeight: height }, now ? s.now : null, changed && s.changed, open && !changed && s.open, pressed && s.pressed]}>
+      style={({ pressed }) => [s.card, { minHeight: height }, tight && s.cardTight, now ? s.now : null, changed && s.changed, open && !changed && s.open, pressed && s.pressed]}>
       <Animated.View pointerEvents="none" style={[s.logged, glow]} />
       <On ground={now ? 'paper' : 'deep'}>
         <View style={s.head}>
@@ -82,7 +82,7 @@ function Card({ set, number, now, was, open, height, onPress }: { set: SetItem; 
         {was.swapped ? (
           <>
             <PersonStill move={set.move} size={c.still} />
-            <Say role="bodyStrong" style={s.centre}>{move.name}</Say>
+            <Say role="meta" style={s.name}>{move.name}</Say>
             <Say role="meta" tone="soft" style={s.centre}>{`${set.reps} reps`}</Say>
           </>
         ) : (
@@ -171,7 +171,7 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
         <Arrive key={set.id} index={at}>
           <Place left={plan.lefts[at]} width={plan.widths[at]}>
             <Target id={targets.set(set.id)} radius={c.radius}>
-              <Card set={set} number={at + 1} now={set.id === currentId} was={wasOf(set, block)} open={editing === set.id} height={height} onPress={() => setEditing(editing === set.id ? null : set.id)} />
+              <Card set={set} number={at + 1} now={set.id === currentId} was={wasOf(set, block)} open={editing === set.id} height={height} tight={tall < w.shortBelow} onPress={() => setEditing(editing === set.id ? null : set.id)} />
             </Target>
           </Place>
         </Arrive>
@@ -196,6 +196,7 @@ const s = StyleSheet.create({
   all: { gap: w.gap.pageCompact },
   row: { flexDirection: 'row', alignItems: 'stretch', gap: c.gap },
   card: { alignItems: 'center', justifyContent: 'center', gap: w.gap.tiny, paddingHorizontal: c.padX, paddingVertical: c.padY, borderRadius: c.radius, borderCurve: 'continuous', borderWidth: c.edge, borderColor: w.color.clear, backgroundColor: w.color.card },
+  cardTight: { paddingVertical: c.padYShort },
   logged: { ...StyleSheet.absoluteFill, borderRadius: c.radius - c.edge, backgroundColor: w.color.done },
   now: { backgroundColor: w.color.cardNow, boxShadow: w.shadow.now },
   changed: { borderColor: w.color.changed },
@@ -204,6 +205,7 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: w.gap.hair },
   what: { alignItems: 'center', gap: w.gap.tiny },
   centre: { textAlign: 'center' },
+  name: { textAlign: 'center', ...lettering.strong },
   reps: { flexDirection: 'row', alignItems: 'baseline', gap: w.gap.hair },
   editor: { borderRadius: w.editor.radius, padding: w.editor.padding, gap: w.editor.gap },
   editorHead: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight },

@@ -117,8 +117,10 @@ export const targets = {
 
 export type Step = Readonly<{
   target: TargetId;
-  /** Said while this change happens. */
+  /** Said once this change is on the page, and on the way there when `before` is left out. */
   say: string;
+  /** Said while the light is on its way, for a line that is only true once the change has landed. */
+  before?: string;
   apply: (app: AppState) => AppState;
 }>;
 
@@ -137,6 +139,10 @@ export type Reply = Readonly<{
   instead?: readonly IntentId[];
   /** Follow-up requests offered as buttons under the answer. */
   offers?: readonly IntentId[];
+  /** The one thing to do first, as a solid button of its own. */
+  lead?: IntentId;
+  /** This cannot wait: the way to call for help comes before everything else. */
+  urgent?: boolean;
   /** Someone may be unwell or in pain: the coach stops smiling, the advice is set larger, and a running clock waits. */
   calm?: boolean;
   /** Only another look at the same numbers: nothing was changed, so this names the way back instead of Put back. */
@@ -146,13 +152,14 @@ export type Reply = Readonly<{
 }>;
 
 /** Where it hurts, as far as the coach can plan around it. */
-export type Part = 'knee' | 'back' | 'shoulder';
+export type Part = 'knee' | 'back' | 'shoulder' | 'hip';
 
 export type IntentId =
   | 'swap-sets' | 'lighter' | 'longer-rest' | 'shorter-rest' | 'add-weight' | 'unwell' | 'sore' | 'tired' | 'not-working' | 'stop-here'
   | 'shorter' | 'why-today' | 'move-day' | 'add-walk' | 'just-squats' | 'my-month' | 'my-week'
   | 'how-to' | 'rest-length' | 'how-much-left' | 'stand-in' | 'skip' | 'heavier' | 'sit' | 'help' | 'open-history' | 'whats-next'
   | `hurt:${Part}` | `ease:${Part}` | `leave:${MoveId}` | `fewer:${MoveId}`
+  | 'rest-today' | 'hurt-elsewhere' | 'health' | 'family' | 'pause' | 'resume' | 'hello' | 'thanks' | 'fine' | 'drink' | 'open-plan' | 'fact' | `open:${DayId}`
   | 'unknown' | 'unsure' | 'no-change' | `swap:${MoveId}` | `move:${DayId}>${DayId}` | `walk:${DayId}`;
 
 export type Intent = Readonly<{
@@ -164,7 +171,7 @@ export type Intent = Readonly<{
   /** Where it hurts, so a later swap keeps clear of it. */
   part?: Part;
   /** Opens the list of past workouts on Progress. */
-  open?: 'history';
+  open?: 'history' | DayId;
   /** What the person says out loud. */
   say: string;
   /** The same request as a short button. */
@@ -238,18 +245,24 @@ const minutesLeft = (app: AppState) => { const { done, total } = setTotals(app);
 const dayOf = (app: AppState, id: DayId) => app.week.find((day) => day.id === id)!;
 const nameOf = (id: DayId) => WEEK.find((day) => day.id === id)!.long;
 
+const TODAY = WEEK.find((day) => day.today)!.id;
+/** Days still to come this week with nothing on them. */
+const freeAfter = (app: AppState): DayId[] => app.week.filter((day, index) => !day.item && index > app.week.findIndex((one) => one.today)).map((day) => day.id);
+
 /** Moves one day's workout to another free day. */
 function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): Intent {
   const [here, there] = [nameOf(from), nameOf(to)];
+  const now = from === TODAY;
   return {
-    id, page: 'plan', opener: `Move ${here} to ${there}`, say: `Can we move ${here}’s workout to ${there}?`, match: /$^/,
+    id, page: 'plan', also: now ? 'today' : undefined, opener: now ? `Move it to ${there}` : `Move ${here} to ${there}`, say: now ? `Can we move today’s workout to ${there}?` : `Can we move ${here}’s workout to ${there}?`, match: /$^/,
     near: from === 'fri' ? /\bmove\b|resched|another day|friday|cancel|skip/i : undefined,
     reply: (app) => {
       const item = dayOf(app, from).item;
       if (!item) return answer(`${here} is already free.`, 'There’s no workout to move that day.', 'Looking at your week');
       if (dayOf(app, from).done) return answer(`${here}’s workout is already done.`, 'It’s saved in your history.', 'Looking at your week');
-      if (dayOf(app, from).today) return answer('I can’t move today’s workout yet.', 'I can make it shorter, though, or you can start it any time today.', 'Looking at your week', { offers: ['shorter'] });
-      if (dayOf(app, to).item) return answer(`${there} already has a workout.`, 'I’d rather not put two on one day. Is there a free day that suits you?', 'Looking at your week');
+      if (now && app.workout.status === 'finished') return answer(FINISHED, 'It’s saved in your history.', 'Looking at your week', { offers: ['whats-next'] });
+      if (now && app.workout.status === 'active') return answer('You’ve already started this one.', 'You can stop here. What you’ve done is saved.', 'Looking at your week', { offers: ['stop-here', 'shorter'] });
+      if (dayOf(app, to).item) return answer(`${there} already has a workout.`, 'I’d rather not put two on one day. Does a free day suit you?', 'Looking at your week', { offers: freeAfter(app).slice(0, 3).map((day): IntentId => `move:${from}>${day}`) });
       if (WEEK.findIndex((day) => day.id === to) < WEEK.findIndex((day) => day.today)) return answer(`${there} has already passed.`, 'Pick any free day from today on.', 'Looking at your week');
       return {
         looking: [targets.day(from), targets.day(to)], lookingSay: `Checking your ${there}`,
@@ -257,8 +270,9 @@ function moveDay(from: DayId, to: DayId, id: IntentId = `move:${from}>${to}`): I
           target: targets.day(to), say: `Moving it to ${there}`,
           apply: (now) => ({ ...now, week: now.week.map((day) => (day.id === from ? { ...day, item: null } : day.id === to ? { ...day, item } : day)) }),
         }],
-        headline: `${item.title} is on ${there} now.`, why: `${here} is a rest day instead.`,
-        undoneSay: `It’s back on ${here}.`, mark: `Coach moved ${here}’s workout`,
+        headline: id === 'rest-today' ? 'Today is a rest day.' : `${item.title} is on ${there} now.`, why: id === 'rest-today' ? `${item.title} is on ${there} now. Rest well.` : now ? 'Today is a rest day instead.' : `${here} is a rest day instead.`,
+        instead: id === 'rest-today' || now ? freeAfter(app).filter((day) => day !== to).slice(0, 2).map((day): IntentId => `move:${from}>${day}`) : undefined,
+        undoneSay: `It’s back on ${now ? 'today' : here}.`, mark: now ? `Coach moved today’s workout` : `Coach moved ${here}’s workout`,
         undo: (now) => ({ ...now, week: now.week.map((day) => (day.id === from ? { ...day, item } : day.id === to && day.item?.id === item.id ? { ...day, item: null } : day)) }),
       };
     },
@@ -292,6 +306,7 @@ const STRAINS: Readonly<Record<Part, Readonly<{ moves: readonly MoveId[]; standI
   knee: { moves: ['dumbbell-squat', 'bodyweight-squat'], standIn: 'calf-raise' },
   back: { moves: ['dumbbell-squat', 'romanian-deadlift', 'bent-over-row', 'hip-hinge'], standIn: 'calf-raise' },
   shoulder: { moves: ['push-up', 'bent-over-row', 'dumbbell-squat'], standIn: 'bodyweight-squat' },
+  hip: { moves: ['dumbbell-squat', 'bodyweight-squat', 'romanian-deadlift', 'hip-hinge', 'bent-over-row'], standIn: 'calf-raise' },
 };
 const todo = (block: Block) => block.sets.some((item) => !item.done);
 
@@ -323,8 +338,8 @@ function ease(part: Part): Intent {
       const mine = here?.sets.filter((item) => !item.done && moves.includes(item.move)) ?? [];
       const whole = here && mine.length === here.sets.length;
       const swapAll = (now: AppState): AppState => ({ ...now, workout: { ...now.workout, blocks: now.workout.blocks.map((block) => (block.id === here?.id ? { ...block, move: standIn, sets: block.sets.map((item) => ({ ...item, ...made })) } : block)) } });
-      const swaps: Step[] = !here ? [] : whole ? [{ target: targets.block(here.id), say: `${capital(to.plural)} instead`, apply: swapAll }]
-        : mine.map((item) => ({ target: targets.set(item.id), say: `Set ${setNumber(app, item.id)} is now ${to.plural}`, apply: (now) => editSet(now, item.id, (old) => ({ ...old, ...made })) }));
+      const swaps: Step[] = !here ? [] : whole ? [{ target: targets.block(here.id), before: `Changing to ${to.plural}`, say: `${capital(to.plural)} instead`, apply: swapAll }]
+        : mine.map((item) => ({ target: targets.set(item.id), before: `Changing set ${setNumber(app, item.id)}`, say: `Set ${setNumber(app, item.id)} is now ${to.plural}`, apply: (now) => editSet(now, item.id, (old) => ({ ...old, ...made })) }));
       const gone = eitherOf(later.map((block) => MOVES[block.move].plural));
       return {
         looking: [...(whole && here ? [targets.block(here.id)] : mine.map((item) => targets.set(item.id))), ...later.map((block) => targets.block(block.id))], lookingSay: `Checking what strains your ${part}`,
@@ -409,7 +424,7 @@ function swapTo(move: MoveId, id: IntentId = `swap:${move}`): Intent {
         looking: rest.map((item) => targets.set(item.id)),
         lookingSay: `Looking at your last ${rest.length === 1 ? 'set' : `${count(rest.length)} sets`}`,
         steps: rest.map((item) => ({
-          target: targets.set(item.id), say: `Set ${setNumber(app, item.id)} is now ${to.plural}`,
+          target: targets.set(item.id), before: `Changing set ${setNumber(app, item.id)}`, say: `Set ${setNumber(app, item.id)} is now ${to.plural}`,
           apply: (now) => editSet(now, item.id, (old) => ({ ...old, ...made })),
         })),
         headline: `${capital(count(rest.length))} easy ${setsWord(rest.length)} of ${to.plural}.`,
@@ -425,7 +440,7 @@ function swapTo(move: MoveId, id: IntentId = `swap:${move}`): Intent {
 export const INTENTS: readonly Intent[] = [
   swapTo('hip-hinge', 'swap-sets'),
   {
-    id: 'lighter', page: 'workout', opener: 'Make it lighter', detail: 'Less weight, same reps', say: 'This feels heavy. Can we go lighter?', match: /\blighter\b|(too|feels?|bit) heavy|less weight|(lower|drop|reduce) the weight|\beasier\b|too hard/i, near: /heavy|weight/i,
+    id: 'lighter', page: 'workout', opener: 'Make it lighter', detail: 'Less weight, same reps', say: 'This feels heavy. Can we go lighter?', match: /\blighter\b|(too|feels?|bit) heavy|less weight|(lower|drop|reduce) the weight|\beasier\b|too hard|too much/i, near: /heavy|weight/i,
     reply: (app) => {
       if (!left(app).length) return answer(FINISHED, 'There are no sets left to change today.', 'Looking at your weight');
       const rest = left(app).filter((item) => item.kg !== null);
@@ -479,7 +494,7 @@ export const INTENTS: readonly Intent[] = [
     },
   },
   {
-    id: 'how-much-left', page: null, opener: 'How much is left?', say: 'How much is left?', match: /$^/, ask: /when .*(finish|done|end|over)|how (much|many|long).*(left|to go|more|will|does|is)|(much|many) .*left/i,
+    id: 'how-much-left', page: null, opener: 'How much is left?', say: 'How much is left?', match: /$^/, ask: /when .*(finish|done|end|over)|how (much|many|long).*(left|to go|more|will (this|it|today)|does (this|it|today)|is (this|it|today))|(much|many) .*left/i,
     reply: (app) => {
       const { done, total } = setTotals(app);
       if (app.workout.status === 'finished') return answer(FINISHED, 'Nothing more to do. Rest up.', 'Looking at today');
@@ -492,7 +507,7 @@ export const INTENTS: readonly Intent[] = [
     reply: (app) => answer('Hip hinges are a good stand-in for squats.', 'They work the backs of your legs and hips, with less bend in your knees.', 'Thinking it over', app.workout.status === 'active' && left(app).some((item) => item.move !== 'hip-hinge') ? { offers: ['swap-sets'] } : undefined),
   },
   {
-    id: 'add-weight', page: 'workout', opener: 'Should I add weight?', say: 'Should I add weight for my next set?', match: /$^/, ask: /weight|heavier|go up|\bkg\b/i,
+    id: 'add-weight', page: 'workout', opener: 'Should I add weight?', say: 'Should I add weight for my next set?', match: /$^/, ask: /weight|heavier|how heavy|go up|\bkg\b/i,
     reply: (app) => {
       if (app.workout.status === 'finished') return answer(FINISHED, 'If today’s last reps felt steady, we’ll go up a little next time.', 'Looking at your sets');
       const now = currentSet(app);
@@ -521,32 +536,43 @@ export const INTENTS: readonly Intent[] = [
   },
   leaveOut(null),
   {
-    id: 'unwell', page: null, opener: 'I’m not feeling well', detail: 'We stop and look after you', say: 'I’m not feeling very well.', match: /(not|n.t) feel(ing)? (very |so |too |that |really )?(well|good|great|right|ok)|\bunwell\b|(feel|feeling|being|am|i.?m|getting|been) (a bit |a little |really |very |so |quite )?(sick(?! of)|ill\b|awful|terrible|funny|strange|weak|shaky|clammy)|nause|vomit|throw(ing)? up|dizz|light.?head|faint|\bchest\b|palpitat|heart.*(rac|pound|flutter|skip|fast|hurt)|racing heart|breathless|(catch|short of|out of) (my )?breath|(can.?t|hard to|trouble) breath|numb|blurr/i,
+    id: 'unwell', page: null, opener: 'I’m not feeling well', detail: 'We stop and look after you', say: 'I’m not feeling very well.', match: /(not|n.t) feel(ing)? (very |so |too |that |really )?(well|good|great|right|ok)|\bunwell\b|(feel|feeling|being|am|i.?m|getting|been) (a bit |a little |really |very |so |quite )?(sick(?! of)|ill\b|awful|terrible|funny|strange|weak|shaky|clammy)|nause|vomit|throw(ing)? up|dizz|light.?head|(bit|slightly) (breathless|out of breath)|\bnumb(ness)?\b/i,
     reply: (app) => answer('Let’s stop and look after you.', 'Sit down and sip some water. If you have chest pain, feel faint or can’t catch your breath, get medical help now.', 'I’m with you',
-      { calm: true, offers: app.workout.status === 'active' ? ['stop-here', 'sit', 'help'] : ['help'] }),
+      { calm: true, lead: 'help', offers: app.workout.status === 'active' ? ['sit', 'stop-here'] : app.workout.status === 'ready' ? ['sit', 'rest-today'] : ['sit'] }),
   },
   {
     id: 'sit', page: null, opener: 'Sit for a minute', say: 'I need to sit down for a minute.', match: /sit (down|for)|need a minute|give me a minute/i,
     reply: (app) => (app.workout.status === 'active'
-      ? answer('Sit as long as you like.', 'Your workout is paused. Carry on only when you feel right again.', 'I’m with you', { calm: true, offers: ['stop-here', 'help'] })
-      : answer('Sit as long as you like.', 'There’s nothing you need to do right now.', 'I’m with you', { calm: true, offers: ['help'] })),
+      ? answer('Sit as long as you like.', 'Your workout is paused. Carry on only when you feel right again.', 'I’m with you', { calm: true, lead: 'help', offers: ['stop-here'] })
+      : answer('Sit as long as you like.', 'There’s nothing you need to do right now.', 'I’m with you', { calm: true, lead: 'help', offers: [] })),
   },
   {
-    id: 'help', page: null, opener: 'I need help now', say: 'I need help now.', match: /need (some )?help now|emergency|ambulance|call (for help|a doctor|someone)/i,
-    reply: (app) => answer('Call your emergency number now.', 'Sit or lie down where someone can find you. If anyone is near, ask them to stay with you.', 'I’m with you', { calm: true, offers: app.workout.status === 'active' ? ['stop-here'] : [] }),
+    id: 'help', page: null, opener: 'I need help now', say: 'I need help now.', match: /need (some )?help now|emergency|ambulance|call (for help|a doctor|someone)|\bchest\b.*(pain|hurt|tight|pressure|heavy)|(pain|hurt|tight|pressure).*\bchest\b|palpitat|heart.*(rac|pound|flutter|skip|hurt)|racing heart|(can.?t|cannot|hard to|trouble|struggl\w+ to) (catch my breath|breathe?)|(arm|face|side|leg)s?\b.*\bnumb\b|\bnumb\b.*(arm|face|side|leg)|(going to|about to|might) (faint|pass out)|(have |just )?(fainted|passed out)|blurr\w* vision|slurr/i,
+    reply: (app) => answer('Stop now and call your emergency number.', 'Sit or lie down where someone can find you. If anyone is near, ask them to stay with you.', 'I’m with you', { calm: true, urgent: true, offers: app.workout.status === 'active' ? ['stop-here'] : [] }),
   },
   {
-    id: 'sore', page: null, opener: 'Something hurts', detail: 'Knee, back, shoulder', say: 'Something hurts.', match: /hurt|pain|\bsore\b|\baches?\b|aching|twinge|cramp|pulled|strain|sprain|tweak|\bstiff/i,
+    id: 'sore', page: null, opener: 'Something hurts', detail: 'Knee, back, shoulder, hip', say: 'Something hurts.', match: /hurt|pain|\bsore\b|\baches?\b|aching|twinge|cramp|pulled|strain|sprain|tweak|\bstiff|^(ow+|ouch)\b/i,
     reply: (app) => answer('Where does it hurt?', 'If it’s sharp or came on suddenly, stop and see a doctor.', 'I’m with you',
-      { calm: true, offers: ['hurt:knee', 'hurt:back', 'hurt:shoulder', ...(app.workout.status === 'active' ? ['stop-here' as const] : [])] }),
+      { calm: true, offers: ['hurt:knee', 'hurt:back', 'hurt:shoulder', 'hurt:hip', 'hurt-elsewhere', ...(app.workout.status === 'active' ? ['stop-here' as const] : [])] }),
   },
   {
-    id: 'tired', page: null, opener: 'I’m tired', detail: 'Make today easier', say: 'I’m really tired today.', match: /tired|exhaust|worn out|no energy|fatigue|not feeling it|low energy|sleepy/i, ask: /tired|exhaust|no energy/i,
+    id: 'hurt-elsewhere', page: null, opener: 'Somewhere else', say: 'It hurts somewhere else.', match: /$^/,
+    reply: (app) => answer('Leave out anything that hurts.', 'If it’s sharp, swollen or came on suddenly, stop and see a doctor.', 'I’m with you',
+      { calm: true, offers: app.workout.status === 'active' ? ['skip', 'stop-here'] : app.workout.status === 'ready' ? ['shorter', 'rest-today'] : ['whats-next'] }),
+  },
+  {
+    id: 'health', page: null, opener: 'A question about my health', say: '', match: /arthrit|osteopor|\btight(ness)?\b|swollen|swelling|\bfell\b|\bfallen\b|replacement|surger|operation|blood pressure|pregnan|tablets|medication|medicine|diabet|asthma|\bdoctor\b|\bphysio|injur|\bsafe\b|heart (condition|disease|problem)|\bi.?m \d\d\b|\b(ok|okay|alright|good idea) (to|for me to) (exercise|train|do|lift)/i,
+    reply: (app) => answer('Thank you for telling me.', 'I can’t judge that from here. Please check with your doctor what’s right for you. Until then I can keep today gentle.', 'I’m with you',
+      { calm: true, offers: app.workout.status === 'active' ? ['lighter', 'longer-rest', 'stop-here'] : app.workout.status === 'ready' ? ['shorter', 'rest-today'] : ['whats-next'] }),
+  },
+  { ...moveDay(TODAY, 'thu', 'rest-today'), opener: 'Rest today', detail: 'Move it to another day', say: 'I’d rather rest today.' },
+  {
+    id: 'tired', page: null, opener: 'I’m tired', detail: 'Make today easier', say: 'I’m really tired today.', match: /tired|exhaust|worn out|no energy|fatigue|not feeling it|low energy|sleepy|i.?m dying|knackered|shattered/i, ask: /tired|exhaust|no energy/i,
     reply: (app) => answer('Then let’s make it easier.', 'A gentle workout still counts, and so does a rest. What sounds right?', 'I’m with you',
-      { offers: app.workout.status === 'active' ? ['longer-rest', 'lighter', 'stop-here'] : app.workout.status === 'ready' ? ['shorter'] : undefined }),
+      { offers: app.workout.status === 'active' ? ['longer-rest', 'lighter', 'stop-here'] : app.workout.status === 'ready' ? ['shorter', 'rest-today', 'lighter'] : ['whats-next'] }),
   },
   {
-    id: 'not-working', page: 'workout', opener: 'This isn’t working for me', detail: 'Find something better', say: 'This isn’t working for me.', match: /isn.?t working|not working|don.?t like|boring/i,
+    id: 'not-working', page: 'workout', opener: 'This isn’t working for me', detail: 'Find something better', say: 'This isn’t working for me.', match: /isn.?t working|not working|don.?t like|boring|bored|\bi hate/i,
     reply: () => answer('Thanks for telling me. What would help?', 'Pick one and I’ll change it now, or tell me in your own words.', 'Looking at your workout', { offers: ['swap-sets', 'lighter', 'longer-rest'] }),
   },
   {
@@ -623,7 +649,7 @@ export const INTENTS: readonly Intent[] = [
     }),
   },
   {
-    id: 'my-week', page: 'progress', opener: 'How was my week?', say: 'How was my week?', match: /(show|open).*week/i, ask: /(how|what).*(lift|week)/i,
+    id: 'my-week', page: 'progress', opener: 'How was my week?', say: 'How was my week?', match: /(show|open).*week|show (me )?(everything|it all|all of it)|\ball (my )?(movements|exercises)/i, ask: /(how|what).*(lift|week)/i,
     reply: (app) => {
       const said = ['Here’s your week so far.', 'The weight you’ve lifted is on top, and your minutes are below.'] as const;
       if (app.progress.range === 'week' && app.progress.lift === 'all') return answer(said[0], said[1], 'Adding up your week');
@@ -647,7 +673,7 @@ export const INTENTS: readonly Intent[] = [
 
 const UNKNOWN: Intent = {
   id: 'unknown', page: null, say: '', opener: '', match: /$^/,
-  reply: (app) => answer('I can’t do that one yet.', 'Here’s what I can do for you here.', 'Thinking it over', { offers: openersFor(app) }),
+  reply: (app) => answer('I’m not sure what you mean.', 'Could you say it another way? Or pick one of these.', 'Thinking it over', { offers: openersFor(app) }),
 };
 
 /** Suggested ways to start, by page. The first is also what the sample voice says there. */
@@ -682,11 +708,12 @@ export const greetingFor = (app: AppState) => {
   return app.page === 'workout' && app.workout.status === 'ready' ? GREETING.today : GREETING[app.page];
 };
 
-const PARTS: readonly (readonly [Part, RegExp])[] = [['knee', /\bknees?\b/i], ['back', /\b(my|lower|upper|bad|sore|stiff) back\b|\bback (pain|hurt|ache|is)|backache/i], ['shoulder', /\bshoulders?\b/i]];
-const ELSEWHERE = /\b(neck|elbows?|wrists?|hips?|ankles?|foot|feet|hands?|arms?|legs?|calf|calves|thighs?|toes?|fingers?|ribs?)\b/i;
+const PARTS: readonly (readonly [Part, RegExp])[] = [['knee', /\bknees?\b/i], ['hip', /\bhips?\b/i], ['back', /\b(my|lower|upper|bad|sore|stiff) back\b|\bback (pain|hurt|ache|is)|backache/i], ['shoulder', /\bshoulders?\b/i]];
+const ELSEWHERE = /\b(neck|elbows?|wrists?|ankles?|heels?|shins?|head|stomach|foot|feet|hands?|arms?|legs?|calf|calves|thighs?|toes?|fingers?|ribs?)\b/i;
 const DAYS = WEEK.map((day) => day.id);
 export function intentById(id: IntentId): Intent {
   const [kind, days = ''] = id.split(':');
+  if (kind === 'open' && DAYS.includes(days as DayId)) return openDay(days as DayId);
   const [from, to] = days.split('>') as DayId[];
   if (kind === 'move' && DAYS.includes(from) && DAYS.includes(to)) return moveDay(from, to);
   if (kind === 'walk' && DAYS.includes(from)) return addWalk(from);
@@ -695,55 +722,120 @@ export function intentById(id: IntentId): Intent {
   if (kind === 'leave' && days in MOVES) return leaveOut(days as MoveId);
   if (kind === 'fewer' && days in MOVES) return fewer(days as MoveId);
   if (kind === 'swap' && days in MOVES) return swapTo(days as MoveId);
+  if (id === 'open-plan') return OPEN_PLAN;
   return INTENTS.find((item) => item.id === id) ?? UNKNOWN;
 }
+
+/** Goes to Plan and opens one day, where everything about it can be changed by hand. */
+function openDay(day: DayId): Intent {
+  const name = nameOf(day);
+  return { id: `open:${day}`, page: 'plan', open: day, opener: `Open ${name}`, say: `Open ${name}.`, match: /$^/, reply: () => answer(`Here’s ${name}.`, 'Tap an exercise to change its sets, its weight or the exercise itself.', `Opening ${name}`, { offers: [] }) };
+}
+const OPEN_PLAN: Intent = { id: 'open-plan', page: 'plan', opener: 'Open my plan', say: 'Open my plan.', match: /$^/, reply: () => answer('Here’s your plan.', 'Next week is under this one. Tap a workout to change it.', 'Opening your plan', { offers: [] }) };
 
 const plain = (id: IntentId, make: (app: AppState) => Reply): Intent => ({ id, page: null, say: '', opener: '', match: /$^/, reply: make });
 /** Nothing changes until the person picks one. */
 const unsure = (headline: string, offers: readonly IntentId[], why = 'I haven’t changed anything. Pick one, or say it another way.') => plain('unsure', () => answer(headline, why, 'Thinking it over', { offers }));
 
-const QUESTION = /^(so |and |but |ok(ay)? |hey |um )?(what|when|why|how|which|who|where|should|is|are|am|do|does|did|will|have|has)\b/i;
+const THEIRS = /\bmy (husband|wife|partner|mum|mom|dad|father|mother|son|daughter|friend|child|kids?|baby|grand\w+|brother|sister|dog|cat)\b/i;
+const REST_TODAY = /\b(skip|cancel|miss|drop) (the |my )?(today|(today.?s )?(whole )?(workout|session)( today)?)|^not today|rest (day )?today|today off|day off|(take|have|need) a (rest day|day off)|(can.?t|cannot) (face|make|train|work ?out|exercise|manage)( it| this)?( today)?$|not (training|working out|exercising) today|rather (rest|not)\b/i;
+/** The small things people say. They get a short answer, not a list of what the coach can do. */
+function smallTalk(words: string, status: AppState['workout']['status'], offered: readonly IntentId[]): Intent | null {
+  const said = words.replace(/[.!?,]+$/g, '').trim();
+  const active = status === 'active';
+  if (/^(please )?(pause|hold on|wait|one (second|moment|minute)|hang on)\b|(pause|stop) (the |this |my )?(timer|clock|workout for)|\bpause (it|this|the workout|my workout)\b/i.test(said)) return active ? plain('pause', () => answer(PAUSE_LINE, 'Everything waits until you carry on.', 'Pausing', { offers: PAUSE_OPENERS })) : plain('fine', () => answer('Nothing is running.', 'Start whenever you’re ready.', 'Looking at today', { offers: [] }));
+  if (/^(please )?(resume|carry on|continue|keep going|let.?s go|i.?m (ready|back|fine|ok|okay))$/i.test(said)) return plain('resume', () => answer(active ? 'Carry on whenever you like.' : 'Ready when you are.', active ? 'Your clock is running again.' : 'Your workout starts when you tap Start.', 'I’m with you', { offers: [] }));
+  if (/\b(drink|water|toilet|bathroom|loo)\b/i.test(said)) return plain(active ? 'pause' : 'drink', () => answer('Of course. Take your time.', active ? 'Your workout is paused until you carry on.' : 'Your workout will wait.', 'I’m with you', { offers: [] }));
+  if (/^(yes|yeah|yep|yes please|please do|sure|ok(ay)?|go ahead|sounds good|do it)$/i.test(said)) return offered.length === 1 ? intentById(offered[0]) : offered.length ? unsure('Which one would you like?', offered, 'Pick one, or say it your way.') : plain('fine', () => answer('Good. I’m here if you need me.', 'Ask me for anything you’d like to change.', 'I’m with you', { offers: [] }));
+  if (/^(no|nope|no thanks?( you)?|not now|never ?mind|nothing|leave it)$/i.test(said)) return plain('no-change', () => answer('Okay, nothing changes.', 'I’m here if you need me.', 'I’m with you', { offers: [] }));
+  if (/^(hi|hello|hey|good (morning|afternoon|evening))\b.{0,16}$/i.test(said)) return plain('hello', (app) => answer('Hello. Good to see you.', greetingFor(app), 'I’m with you', { offers: openersFor(app) }));
+  if (/^(many )?(thanks?|thank you|cheers|great|perfect|lovely|good|nice)( (you|that|so|very|much|a lot|coach|job|one|work|idea|for that|for your help))*$/i.test(said)) return plain('thanks', () => answer('You’re welcome.', 'I’m here if you need me.', 'I’m with you', { offers: [] }));
+  return null;
+}
+
+const QUESTION = /^(so |and |but |ok(ay)? |hey |um )?(what|when|why|how|which|who|where|should|is|are|am|do(?! (this|it|that|my|today))|does|did|will|have|has)\b/i;
 const HOLD_ON = /\b(don.?t|do not|never|not) (stop|finish|end|swap|change|move|add|make|cancel|touch)|\bnot yet\b/i;
 /** Exercises by the words people use, to notice when they mean another one than the coach would change. */
 const NAMED: readonly (readonly [RegExp, readonly MoveId[]])[] = [
   [/push.?ups?|press.?ups?/i, ['push-up']], [/deadlift|\brdls?\b/i, ['romanian-deadlift']], [/\brows?\b|rowing/i, ['bent-over-row']], [/squat/i, ['dumbbell-squat', 'bodyweight-squat']],
 ];
 
+/** The exercise someone names, if they name one. */
+const moveIn = (words: string): Move | null => {
+  const easy = Object.values(MOVES).find((move) => new RegExp(move.name.replace(/[- ]/g, '.?'), 'i').test(words));
+  const named = NAMED.find(([word]) => word.test(words))?.[1][0];
+  return easy ?? (named ? MOVES[named] : null);
+};
+
 /**
  * Reads a request in the person's own words. How they feel comes first. A question is answered, never acted on.
  * A clear request goes ahead; anything close but unclear is offered back as a choice, with nothing changed.
  */
-export function readRequest(text: string, page: PageId, app?: AppState): Intent {
+export function readRequest(text: string, page: PageId, app?: AppState, offered: readonly IntentId[] = []): Intent {
   const words = text.trim().replace(/[‘’]/g, '’');
   const exact = INTENTS.find((item) => item.say === words || item.opener === words);
   if (exact) return exact;
   const upTo = /feel up to/i.test(words);
   const part = PARTS.find(([, word]) => word.test(words))?.[0];
+  const status = app?.workout.status ?? 'ready';
+  // Someone else's troubles are a reason to change the week, never a reason to look after the wrong person.
+  if (THEIRS.test(words) && !/\b(i|i.?m|my (chest|knee|back|hip|shoulder|arm|head)s?)\b.*(hurt|sick|unwell|pain)/i.test(words)) {
+    return plain('family', () => answer('I’m sorry to hear that.', 'Look after them first. Your plan can wait.', 'I’m with you', { offers: status === 'ready' ? ['rest-today', 'move-day'] : status === 'active' ? ['stop-here'] : ['move-day'] }));
+  }
   if (!upTo) {
-    if (intentById('unwell').match.test(words)) return intentById('unwell');
     if (intentById('help').match.test(words)) return intentById('help');
+    if (intentById('unwell').match.test(words)) return intentById('unwell');
+    // "Where does it hurt?" is answered by any part of the body, or by anything that is not another request.
+    const where = offered.includes('hurt:knee');
+    const about = offered.find((id) => id.startsWith('ease:'))?.slice(5) as Part | undefined;
+    if (about && /\b(left|right|both)\b/i.test(words) && words.length < 24) return hurt(about, 'sore');
+    if (where && part) return hurt(part, 'sore');
+    if (where && (ELSEWHERE.test(words) || /\b(left|right|both|everywhere|all over)\b/i.test(words))) return intentById('hurt-elsewhere');
     if (intentById('sore').match.test(words)) {
       if (part) return hurt(part, 'sore');
-      if (ELSEWHERE.test(words)) return { ...plain('sore', (now) => answer('Leave out anything that hurts.', 'If it’s sharp, swollen or came on suddenly, stop and see a doctor.', 'I’m with you', { calm: true, offers: now.workout.status === 'active' ? ['skip', 'stop-here'] : now.workout.status === 'ready' ? ['shorter'] : ['whats-next'] })) };
+      if (ELSEWHERE.test(words)) return intentById('hurt-elsewhere');
       return intentById('sore');
+    }
+    if (intentById('health').match.test(words) && !/\btight (on|for) time/i.test(words)) {
+      if (part && !/replacement|surger|operation/i.test(words)) return hurt(part, 'sore');
+      const health = intentById('health');
+      const lead = /\bfell\b|\bfallen\b/i.test(words) ? 'I’m sorry you fell.' : QUESTION.test(words) || /\?$/.test(words) ? 'That’s one for your doctor.' : null;
+      return lead ? { ...health, reply: (now) => ({ ...health.reply(now), headline: lead }) } : health;
     }
   }
   if (HOLD_ON.test(words)) return plain('no-change', () => answer('Okay, nothing changes.', 'Carry on whenever you’re ready. I’m here if you need me.', 'I’m with you'));
 
+  const small = smallTalk(words, status, offered);
+  if (small) return small;
+
   // In the middle of a workout, another page's requests are never offered as a guess.
   const busy = page === 'workout' && app?.workout.status !== 'ready';
   const nearby = (list: readonly Intent[]) => list.filter((item) => !busy || !item.page || item.page === 'workout' || item.also === 'workout' || item.match.test(words)).sort((a, b) => Number(b.page === page) - Number(a.page === page));
+  if (/\bbreath(e|ing)\b/i.test(words)) return plain('fact', () => answer('Breathe out as you lift.', 'Breathe in as you lower. Never hold your breath through a whole rep.', 'Thinking it over', { offers: ['how-to'] }));
   if (QUESTION.test(words)) {
+    const about = intentById('how-to').ask!.test(words) ? moveIn(words) : null;
+    if (about) return plain('how-to', () => answer(`${about.name}: slow and steady.`, `${about.cues.join('. ')}. Good for: ${about.good.charAt(0).toLowerCase()}${about.good.slice(1)}.`, `Looking at ${about.plural}`, { offers: [] }));
     const answers = nearby(INTENTS.filter((item) => item.ask?.test(words)));
     if (answers.length) return answers[0];
     const close = nearby(INTENTS.filter((item) => item.match.test(words) || item.near?.test(words))).slice(0, 3);
     return close.length ? unsure(close.length === 1 ? 'Would this help?' : 'Would one of these help?', close.map((item) => item.id)) : UNKNOWN;
   }
 
-  const days = DAYS.map((id) => ({ id, at: words.search(new RegExp(`\\b${nameOf(id)}`, 'i')) })).filter((day) => day.at >= 0).sort((a, b) => a.at - b.at).map((day) => day.id);
-  if (/\b(move|push|shift|resched)/i.test(words) && /\btoday\b|\bmy workout\b|\btomorrow\b/i.test(words) && days.length < 2) return moveDay('wed', days[0] ?? 'thu');
-  if (/\b(move|shift|push|resched\w*|switch|swap)\b/i.test(words) && days.length === 2) return moveDay(days[0], days[1]);
-  if (/\b(cancel|skip|remove|delete|away|busy|travel\w*|holiday|can.?t|not free|move|change)\b/i.test(words) && days.length === 1) {
+  const tomorrow = DAYS[DAYS.indexOf(TODAY) + 1];
+  const days = DAYS.map((id) => ({ id, at: words.search(new RegExp(id === tomorrow ? `\\b(${nameOf(id)}|tomorrow)` : `\\b${nameOf(id)}`, 'i')) })).filter((day) => day.at >= 0).sort((a, b) => a.at - b.at).map((day) => day.id);
+  const [first] = days;
+  const elsewhere = first && first !== TODAY && days.length === 1;
+  // In the middle of a workout nothing is ended on a hint: the ways to make it easier come first.
+  if (REST_TODAY.test(words) && !elsewhere) return status === 'active' ? intentById('tired') : intentById('rest-today');
+  const shift = /\b(move|push(?!.?ups?\b)|shift|resched\w*|do|put|have|switch|swap|postpone|delay)\b/i.test(words);
+  if (shift && days.length === 2) return moveDay(days[0], days[1]);
+  if (shift && elsewhere && /\b(to|for|until|till) today\b/i.test(words)) return moveDay(first, TODAY);
+  if (/\b(move|push(?!.?ups?\b)|shift|resched\w*|postpone|delay|do)\b/i.test(words) && (elsewhere ? first === tomorrow || /\b(this|it|today|today.?s|my workout)\b/i.test(words) : /\btoday|\bmy workout\b|\bpostpone\b/i.test(words) && /\b(move|push(?!.?ups?\b)|shift|resched\w*|postpone|delay)\b/i.test(words))) return moveDay(TODAY, first && first !== TODAY ? first : tomorrow);
+  // What the coach changes is today's workout. Another day opens on Plan, and nothing here is touched by mistake.
+  const change = /\b(short\w*|light\w*|eas\w+|hard\w*|heav\w+|less|fewer|more|swap|replace)\b/i.test(words);
+  if (change && elsewhere) return unsure('I can only change today’s sets.', (app?.week ?? WEEK).find((day) => day.id === first)?.item ? [`open:${first}`] : ['open-plan'], `On Plan you can change ${nameOf(first)} yourself, set by set.`);
+  if ((change || /\b(change|cancel|skip)\b/i.test(words)) && /\b(next|this|the|whole|easier|lighter|easy|light|quieter) week\b/i.test(words)) return unsure('I can only change today and your days this week.', ['open-plan', ...(status === 'ready' ? ['rest-today' as const] : [])], 'On Plan you can change any workout yourself, set by set.');
+  if (/\b(cancel|skip|remove|delete|off|away|busy|travel\w*|holiday|can.?t|not free|move|change)\b/i.test(words) && days.length === 1) {
     const [day] = days;
     const free = WEEK.filter((item, index) => !item.item && index > WEEK.findIndex((one) => one.today));
     const item = (app?.week ?? WEEK).find((one) => one.id === day)?.item;

@@ -14,6 +14,7 @@ import { voice } from '../tokens';
 import { Arrive, Turn } from '../turn';
 import { Glyph, hidden, Pill, Round, Say } from '../ui';
 import { plan } from './plan.tokens';
+import { partWords } from './planFaces';
 import { MoveName, Stack, useRevealOnce } from './todayParts';
 import {
   addExercise, addSet, canAdd, changeList, changeSet, keepNote, moveUp, openEntry, openExercise, putBack, removeExercise, removeSet, setEditing, standIns, swapTo, usePlanView,
@@ -46,7 +47,7 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
           <View style={s.fill}>
             <Say role="meta" tone={entry.today ? 'accent' : 'soft'}>{`${entry.today ? 'Today, ' : ''}${entry.when}`}</Say>
             <MoveName role="sectionTitle" name={entry.title} />
-            <Say role="body" tone="soft">{`${entry.done ? 'Done, ' : ''}${entry.minutes} min`}</Say>
+            <Turn face={entry.minutes}><Say role="body" tone="soft">{`${entry.part ? `Part done: ${partWords(entry)}, ` : entry.done ? 'Done, ' : ''}${entry.minutes} min`}</Say></Turn>
           </View>
           <View style={s.close}><Glyph name="chevron-up" tone="soft" /></View>
         </Pressable>

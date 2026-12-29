@@ -18,8 +18,8 @@ export type PageProps = Readonly<{
   askCoach: (line?: string, openers?: readonly IntentId[]) => void;
 }>;
 
-/** A change that can still be put back: what to call it, the page it is on and the things it touched. */
-export type Change = Readonly<{ mark: string; page: PageId; targets: readonly TargetId[] }>;
+/** A change that can still be put back: what to call it, the page it is on and the things it touched. `back`: it has just been put back, and `mark` says so. */
+export type Change = Readonly<{ mark: string; page: PageId; targets: readonly TargetId[]; back?: boolean }>;
 
 export type StageApi = Readonly<{
   register: (id: TargetId, node: View | null) => void;
@@ -83,7 +83,7 @@ export function Target({ id, children, style, radius = v.radius }: { id: TargetI
     </View>
   );
 }
-const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, pointerEvents: 'none' as const };
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const, 'aria-hidden': true as const, pointerEvents: 'none' as const };
 
 /** A small settling press for something that has just landed: goes to 1 from a little below. */
 export function useLanding(on: boolean) {

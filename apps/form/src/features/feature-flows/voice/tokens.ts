@@ -69,6 +69,8 @@ export const voice = {
   card: { radius: 26, padding: t.space.s16, gap: t.space.s12 },
   mark: { high: 6, gap: t.space.s8 },
   none: t.space.s0,
+  /** Only heard, never seen. */
+  status: { size: 1 },
   wordGap: 6,
   /** Something that cannot be used right now. */
   off: 0.4,
@@ -98,7 +100,7 @@ export const voice = {
   },
 
   /** Conversation pace in milliseconds: how long a sample state lasts, not how long anything animates. */
-  pace: {
+  pace: { back: 5000, look: [60, 420],
     /** The self-playing screen waits this long before it taps the coach. */
     curtain: 1500,
     /** Long enough to read the suggestions and tap one before the sample voice speaks. */

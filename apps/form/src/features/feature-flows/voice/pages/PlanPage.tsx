@@ -8,11 +8,11 @@ import { targets, type DayId, type IntentId, type PlanDay } from '../model';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, MainAction, Say } from '../ui';
 import { plan } from './plan.tokens';
-import { closePlan, listFor, NEXT_WEEK, openEntry, useOwnPlan, usePlanView, type Entry } from './planData';
+import { closePlan, dayOpened, entryOf, listFor, minutesOf, NEXT_WEEK, nextWorkout, openEntry, openPlanDay, useOwnPlan, usePlanView, type Entry } from './planData';
 import { EntryFace, FreeFace } from './planFaces';
 import { OpenEntry } from './planOpen';
 import { Stack, type StackItem } from './todayParts';
-import { workedMinutes } from './workoutRest';
+import { hold } from './workoutRest';
 
 const whenOf = (day: PlanDay) => `${day.long} ${day.date}`;
 
@@ -20,8 +20,10 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
   const { compact } = useFlowEnv();
   useOwnPlan(update);
   const view = usePlanView();
-  const finished = app.workout.status === 'finished';
   useEffect(() => closePlan, []);
+  /* A finished workout's clock stands still here too. */
+  const { status } = app.workout;
+  useEffect(() => { if (status === 'finished') hold(); }, [status]);
   /* The free day someone asks about stays in view above the coach. */
   const { reveal, covered } = useStage();
   const show = useRef(reveal);
@@ -34,6 +36,19 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
     return () => clearTimeout(id);
   }, [asked, covered]);
 
+  /* A day someone asked to open: a workout opens in place and shows itself, anything else is only brought into view. */
+  const { wanted } = view;
+  const { week } = app;
+  useEffect(() => {
+    if (!wanted) return undefined;
+    const item = week.find((day) => day.id === wanted)?.item;
+    if (item?.kind === 'strength' && view.open !== item.id) openEntry(item.id);
+    const id = setTimeout(() => { show.current(targets.day(wanted)); dayOpened(); }, plan.askSettle);
+    return () => clearTimeout(id);
+    // Runs once for each day asked for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted]);
+
   const face = (entry: Entry) => {
     const list = listFor(app, entry, view);
     return view.open === entry.id && entry.kind === 'strength'
@@ -41,14 +56,14 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
       : <EntryFace entry={entry} list={list} onOpen={() => openEntry(entry.id)} />;
   };
   const today = app.week.findIndex((day) => day.today);
-  const busy = app.week.find((day, index) => index > today && day.item?.kind === 'strength');
+  const busy = nextWorkout(app);
   let free = 0;
   // A workout keeps its identity when it changes days, and so do the free days, so each one glides to where it now is.
   const days = app.week.map((day, index): StackItem => {
     const { item } = day;
     const past = index < today;
     const ask = () => { setAsked(day.id); askCoach(`${day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(busy ? [`move:${busy.id}>${day.id}` as IntentId] : [])]); };
-    const entry: Entry | null = item && { ...item, day: day.id, when: whenOf(day), today: day.today, done: day.done || (day.today && finished), minutes: day.today ? (finished ? workedMinutes() : app.workout.minutes) : item.minutes };
+    const entry = entryOf(app, day, view);
     return {
       id: item ? item.id : `free-${free++}`,
       before: plan.gap,
@@ -56,37 +71,47 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
       faint: !item,
       node: (
         <View>
-          <Target id={targets.day(day.id)} style={entry?.today && !entry.done || view.open === entry?.id ? null : s.words}>{entry ? face(entry) : <FreeFace when={whenOf(day)} day={day.id} past={past} onAsk={ask} />}</Target>
+          <Target id={targets.day(day.id)} style={entry?.today && !entry.done || view.open === entry?.id ? null : s.words}>{entry ? <Turn face={`${entry.id}|${entry.today}`}>{face(entry)}</Turn> : <FreeFace when={whenOf(day)} day={day.id} today={day.today} past={past} onAsk={ask} />}</Target>
           <ChangeLine about={(target) => target === targets.day(day.id)} style={s.change} />
         </View>
       ),
     };
   });
-  const workouts = app.week.filter((day) => day.item?.kind === 'strength');
-  const done = workouts.filter((day) => day.done || (day.today && finished)).length;
+  const workouts = app.week.map((day) => entryOf(app, day, view)).filter((entry) => entry?.kind === 'strength');
+  const done = workouts.filter((entry) => entry?.done && !entry.part).length;
+  const part = workouts.some((entry) => entry?.part);
   return (
     <Stack items={[
       { id: 'head', node: (
         <View style={s.head}>
           <Say role={compact ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">Your week</Say>
-          <Turn face={`${done}|${workouts.length}`}><Say role="body" tone="soft">{`${done} of ${workouts.length} workouts done`}</Say></Turn>
+          <Turn face={`${done}|${workouts.length}|${part}`}><Say role="body" tone="soft">{`${done} of ${workouts.length} workouts done${part ? ', one part done' : ''}`}</Say></Turn>
         </View>
       ) },
       ...days,
       { id: 'next', before: plan.section, node: <Say role="sectionTitle" accessibilityRole="header">Next week</Say> },
-      ...NEXT_WEEK.map((entry, index): StackItem => ({ id: entry.id, before: plan.gap, level: view.open === entry.id ? 2 : 0, node: <Arrive index={index} style={view.open === entry.id ? null : s.words}>{face(entry)}</Arrive> })),
+      ...NEXT_WEEK.map((entry, index): StackItem => ({ id: entry.id, before: plan.gap, level: view.open === entry.id ? 2 : 0, node: <Arrive index={index} style={view.open === entry.id ? null : s.words}>{face({ ...entry, minutes: minutesOf(entry.id, entry.minutes, view) })}</Arrive> })),
     ]} />
   );
 }
 
-/** Goes to today's workout, which lists itself before it starts. */
-export function PlanSeat({ app, go }: PageProps) {
-  const { large } = useFlowEnv();
+/** Goes to today's workout, which lists itself before it starts. On a rest day it opens the next one right here. */
+export function PlanSeat({ app, update, go }: PageProps) {
+  const { compact, large } = useFlowEnv();
+  useOwnPlan(update);
+  const view = usePlanView();
   const { status } = app.workout;
-  const open = () => go('workout');
+  const day = app.week.find((item) => item.today);
+  const here = day ? entryOf(app, day, view) : null;
+  if (!here?.own) {
+    const next = here?.kind === 'strength' ? day : nextWorkout(app);
+    return next && view.open !== next.item?.id
+      ? <MainAction testID="plan-seat" label={`Open ${large ? next.label : next.long}`} full={`Open ${next.long}, ${next.item?.title}`} onPress={() => openPlanDay(next.id)} />
+      : <MainAction testID="plan-seat" label="Back to today" onPress={() => go('today')} />;
+  }
   const full = status === 'active' ? 'Back to workout' : status === 'finished' ? 'See how it went' : 'See today’s workout';
-  const label = status === 'ready' ? large ? 'See today' : 'Today’s workout' : !large ? full : status === 'active' ? 'Continue' : 'How it went';
-  return <MainAction testID="plan-seat" label={label} full={full} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={open} />;
+  const label = status === 'ready' ? large ? 'See today' : 'Today’s workout' : status === 'active' ? (compact || large ? 'Continue' : full) : large ? 'How it went' : full;
+  return <MainAction testID="plan-seat" label={label} full={full} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={() => go('workout')} />;
 }
 
 const s = StyleSheet.create({

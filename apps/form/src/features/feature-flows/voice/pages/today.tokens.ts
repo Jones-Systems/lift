@@ -10,16 +10,26 @@ export const today = {
     height: 76, heightCompact: 72, radius: 24, gap: t.space.s2, pull: -t.space.s4, capLabel: 1.2, capDate: 1.25,
     mark: { width: 18, height: 4, radius: 2, box: 16, icon: 16 },
     on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', now: voice.color.brass, onNow: '#7a5012', planned: grounds.deep.soft, done: grounds.deep.good, pressed: grounds.deep.raised,
-    row: { radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s12, paddingY: t.space.s12, minHeight: 64 },
   },
+
+  /** How far a workout got that was stopped early. */
+  part: { least: 0.25, width: 24, height: 6, track: grounds.deep.pressed, fill: grounds.deep.good, trackOnLight: '#c9d3cd', fillOnLight: voice.color.pine },
+
+  /** Another day, or a day with nothing on it. */
+  day: { leadHeight: 48, add: t.space.s16, standing: { art: 164, compact: 144, left: 0.34, wide: 0.32 } },
 
   hero: { underAt: 2, underBelow: 375, gap: t.space.s4, number: { minWidth: 92, drop: -t.space.s8 }, changeGap: t.space.s12, column: t.space.s16 },
 
   /** Today's exercises side by side. The first is the largest, because it is the one that comes next. */
   row: {
-    gap: t.space.s12, leads: [1.42, 1.2, 1], art: 1.26, artMost: 176, artPull: 0.1, textGap: t.space.s4, under: t.space.s8, height: 192,
+    gap: t.space.s12, leads: [1.42, 1.2, 1], art: 1.26, artMost: 176, spill: 0.6, textGap: t.space.s4, under: t.space.s8, height: 192,
     pairGap: t.space.s8, pairArt: 60, artLeast: 44, pairHeight: 72, listArt: 84, listHeight: 96, listGap: t.space.s4,
     dim: 0.62,
+  },
+  /** Where each figure stands inside its picture, as shares of it: left, right, head and feet. */
+  body: {
+    'dumbbell-squat': [0.256, 0.746, 0.025, 0.979], 'push-up': [0.023, 0.979, 0.273, 0.731], 'romanian-deadlift': [0.131, 0.871, 0.025, 0.979], 'bent-over-row': [0.04, 0.963, 0.023, 0.979],
+    'hip-hinge': [0.198, 0.806, 0.023, 0.979], 'calf-raise': [0.4, 0.604, 0.023, 0.979], 'bodyweight-squat': [0.144, 0.858, 0.023, 0.979],
   },
   /** One small bar for each set. */
   sets: { height: 6, radius: 3, gap: 3, most: 24, wait: grounds.deep.pressed, done: voice.color.chalk, now: voice.color.brass, top: t.space.s8 },

@@ -19,7 +19,8 @@ import { Dock, FlowColumn, T } from '../../src/features/feature-flows/kit';
 import { MarginNote } from '../../src/features/feature-flows/margin/MarginNote';
 import { Membership, MEMBERSHIP_STATES } from '../../src/features/feature-flows/membership/Membership';
 import { flow, flowTextPairs, light, t } from '../../src/features/feature-flows/tokens';
-import { INTENTS, intentById, logSet, readRequest, sampleApp } from '../../src/features/feature-flows/voice/model';
+import { INTENTS, intentById, logSet, readRequest, sampleApp, type IntentId } from '../../src/features/feature-flows/voice/model';
+import { understand } from '../../src/features/feature-flows/voice/facts';
 import { voice } from '../../src/features/feature-flows/voice/tokens';
 import { VoiceCoach, VOICE_STATES } from '../../src/features/feature-flows/voice/VoiceCoach';
 import { typeStyles } from '../../src/variants/a/theme';
@@ -278,9 +279,12 @@ describe('Voice coaching v3', () => {
     await render(inColumn(<VoiceCoach state="done" />));
     await fireEvent.press(screen.getByTestId('voice-keep'));
     expect(screen.queryByTestId('voice-done')).toBeNull();
+    // The change goes back in full view: the coach does not rise over it, and the note says what is back.
     await fireEvent.press(screen.getByTestId('voice-note-undo'));
-    expect(screen.getByTestId('voice-undone')).toBeTruthy();
+    expect(screen.queryByTestId('voice-close')).toBeNull();
     expect(screen.queryByTestId('voice-note')).toBeNull();
+    expect(screen.getByTestId('voice-note-back')).toBeTruthy();
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
   });
 
   const ask = async (words: string) => {
@@ -381,7 +385,7 @@ describe('Voice coaching v3', () => {
     expect(readRequest('I don’t really feel up to doing these last two sets', 'workout').id).toBe('swap-sets');
     expect(readRequest('should I go heavier?', 'workout').id).toBe('add-weight');
     expect(readRequest('my knee hurts, can we swap this', 'workout').id).toBe('sore');
-    expect(readRequest('my chest hurts', 'workout').id).toBe('unwell');
+    expect(readRequest('my chest hurts', 'workout').id).toBe('help');
     expect(readRequest('only 20 minutes today', 'today').id).toBe('shorter');
     expect(readRequest('sing me a song', 'plan').id).toBe('unknown');
   });
@@ -395,7 +399,7 @@ describe('Voice coaching v3', () => {
     const eased = intentById('ease:back').reply(app).steps.reduce((now, step) => step.apply(now), app);
     const todo = eased.workout.blocks.flatMap((block) => block.sets).filter((set) => !set.done).map((set) => set.move);
     expect(todo.some((move) => ['hip-hinge', 'romanian-deadlift', 'bent-over-row', 'dumbbell-squat'].includes(move))).toBe(false);
-    expect(readRequest('something hurts', 'workout', app).reply(app).offers).toEqual(['hurt:knee', 'hurt:back', 'hurt:shoulder', 'stop-here']);
+    expect(readRequest('something hurts', 'workout', app).reply(app).offers).toEqual(['hurt:knee', 'hurt:back', 'hurt:shoulder', 'hurt:hip', 'hurt-elsewhere', 'stop-here']);
     for (const id of ['ease:knee', 'ease:back', 'ease:shoulder', 'skip', 'heavier', 'fewer:push-up', 'leave:bent-over-row'] as const) {
       for (const active of [true, false]) {
         const before = sampleApp('workout', active);
@@ -416,6 +420,53 @@ describe('Voice coaching v3', () => {
     expect(read('Swap push-ups for something else').reply(app).offers).toEqual(['fewer:push-up', 'leave:push-up']);
     expect(read('show me my last workout').id).toBe('open-history');
     expect(readRequest('I’m away on Friday', 'plan').reply(app).offers).toContain('move:fri>sat');
+  });
+
+  test('chest pain goes straight to calling for help, and look-alike words never do', () => {
+    const app = sampleApp('workout', true);
+    const read = (words: string) => understand(words, 'workout', app, []);
+    for (const words of ['I have chest pain', 'I can’t breathe properly', 'My arm has gone numb']) expect(read(words).reply(app).urgent).toBe(true);
+    expect(read('I feel dizzy').reply(app).lead).toBe('help');
+    for (const words of ['Why did my numbers go down?', 'My husband is unwell so I need to cancel this week']) expect(read(words).reply(app).urgent ?? read(words).reply(app).lead).toBeUndefined();
+  });
+
+  test('everyday sentences reach the right day and the right answer', () => {
+    const ask = (words: string, page: 'today' | 'plan' | 'workout' | 'progress', offered: readonly IntentId[] = []) => understand(words, page, sampleApp(page, page === 'workout'), offered).id;
+    expect(ask('It’s my hip', 'workout', ['hurt:knee', 'hurt:back'])).toBe('sore');
+    expect(ask('My wrist', 'workout', ['hurt:knee', 'hurt:back'])).toBe('hurt-elsewhere');
+    for (const words of ['Is it ok to exercise with high blood pressure?', 'I fell over yesterday', 'My arthritis is playing up']) expect(ask(words, 'today')).toBe('health');
+    for (const words of ['Skip today', 'Cancel today’s workout', 'I’d rather rest today', 'I can’t make it today']) expect(ask(words, 'today')).toBe('rest-today');
+    expect(ask('Can I move this to tomorrow?', 'today')).toBe('move:wed>thu');
+    expect(ask('Do this on Saturday', 'today')).toBe('move:wed>sat');
+    expect(ask('No push-ups today', 'today')).toBe('leave:push-up');
+    expect(ask('Can’t face it', 'workout')).toBe('tired');
+    expect(ask('Pause', 'workout')).toBe('pause');
+    expect(ask('Thank you', 'plan')).toBe('thanks');
+    expect(ask('Yes please', 'today', ['shorter'])).toBe('shorter');
+    // Another day is never changed by changing today.
+    const plan = sampleApp('plan', false);
+    expect(understand('Make Friday shorter', 'plan', plan, []).reply(plan)).toMatchObject({ steps: [], offers: ['open:fri'] });
+    expect(understand('Give me an easier week', 'plan', plan, []).reply(plan).steps).toHaveLength(0);
+    expect(understand('Take Friday off', 'plan', plan, []).reply(plan).offers).toContain('move:fri>sat');
+  });
+
+  test('questions about training are answered with the numbers on Progress', () => {
+    const app = sampleApp('progress', false);
+    const said = (words: string) => understand(words, 'progress', app, []).reply(app).headline;
+    expect(said('How many workouts have I done this year?')).toBe('64 workouts and 38,072 kg so far.');
+    expect(said('What did I do last week?')).toBe('Last week: 3 workouts, 2,896 kg.');
+    expect(said('Am I getting stronger?')).toBe('Yes, you are.');
+    expect(said('Show me September')).toBe('September: 8,640 kg.');
+  });
+
+  test('today’s workout can move to another day and come back', () => {
+    const app = sampleApp('today', false);
+    for (const id of ['rest-today', 'move:wed>sat'] as const) {
+      const reply = intentById(id).reply(app);
+      const moved = reply.steps.reduce((now, step) => step.apply(now), app);
+      expect(moved.week.find((day) => day.today)!.item).toBeNull();
+      expect(reply.undo!(moved, app)).toEqual(app);
+    }
   });
 
   test('a tapped suggestion is never quoted back as something the person said', async () => {

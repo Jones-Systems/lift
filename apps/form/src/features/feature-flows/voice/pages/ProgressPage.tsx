@@ -3,19 +3,17 @@
 // the same chart. Under it, minutes: workouts and walks with short exercise snacks on top. Recent workouts live on
 // History, one tap away.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type TextStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 import { fadeTiming, haptic, timingConfig } from '../../../shared/motion';
-import { AnimatedNumber } from '../../../shared/motionPrimitives';
 import { useReduceMotion } from '../../../shared/motionProvider';
-import type { TypeRole } from '../../../../variants/a/theme';
 import { GradientFill, useFlowEnv, useTextPoints } from '../../kit';
 import { Target, useStage, type PageProps } from '../contract';
 import { targets, type LiftId, type RangeId } from '../model';
 import { Turn } from '../turn';
-import { ChangeLine, faceOf, hidden, MainAction, Say, useCapped, useGround } from '../ui';
+import { ChangeLine, heading, hidden, keysFor, MainAction, Say, stateOf, useCapped, useGround } from '../ui';
 import { lettering, progress as p, t, voice } from './progress.tokens';
 import { Choice, ProgressHistory } from './ProgressHistory';
 import {
@@ -63,7 +61,7 @@ function Charts({ app, update }: PageProps) {
   // At large text some of the sentence goes under the chart, so the chart itself stays on the first screen.
   const { fact, more, ...words } = headlineOf(app, buckets, range, lift, focus);
   const under = !large ? '' : short ? `${fact} ${more}`.trim() : more;
-  const headline = <Headline {...words} fact={large && short ? '' : fact} more={large ? '' : more} face={`${range}-${lift}-${focus}`} of={`${range}-${words.unit}`} />;
+  const headline = <Headline {...words} fact={large && short ? '' : fact} more={large ? '' : more} face={`${range}-${lift}-${focus}`} />;
   const chart = range === 'lifetime' ? <LineChart buckets={buckets} lift={lift} picked={focus} onPick={choose} /> : <BarChart buckets={buckets} range={range} lift={lift} picked={picked} onPick={choose} />;
   return (
     <View style={s.page} testID="progress-page">
@@ -82,26 +80,17 @@ function Charts({ app, update }: PageProps) {
   );
 }
 
-/** A number that counts to its new value in place. */
-function Count({ value, format = grouped, role, strong, style, testID }: {
-  value: number; format?: (n: number) => string; role: TypeRole; strong?: boolean; style?: StyleProp<TextStyle>; testID?: string;
-}) {
-  const ground = useGround();
-  const points = useTextPoints(role);
-  return <AnimatedNumber value={value} format={format} role={role} durationMs={p.motion.number} testID={testID} style={[faceOf(role), points, strong && lettering.strong, { color: ground.ink }, style]} />;
-}
-
-function Headline({ title, value, unit, fact, more, face, of }: { title: string; value: number; unit: string; fact: string; more: string; face: string; of: string }) {
+function Headline({ title, value, unit, fact, more, face }: { title: string; value: number; unit: string; fact: string; more: string; face: string }) {
   const { compact, large } = useFlowEnv();
   const { fontSize, lineHeight } = useCapped('pageTitle');
   const total = large ? { fontSize, lineHeight } : compact ? s.totalCompact : s.total;
   return (
     <View style={s.headline}>
-      <Turn face={title}><Say role="bodyStrong" accessibilityRole="header">{title}</Say></Turn>
-      {/* It counts to a new amount within one range. Another range or unit is another thing, so that one takes its place. */}
-      <Turn face={of}>
+      <Turn face={title}><Say role="bodyStrong" {...heading(1)}>{title}</Say></Turn>
+      {/* Another period or movement is another total, so it takes the last one's place and never counts through numbers that mean nothing. */}
+      <Turn face={face}>
         <View style={s.number}>
-          <Count key={of} value={value} role="stat" testID="progress-total" style={[s.figures, total]} />
+          <Say role="stat" testID="progress-total" style={[s.figures, total]}>{grouped(value)}</Say>
           <Say role={large ? 'bodyStrong' : 'sectionTitle'} tone="soft">{unit}</Say>
         </View>
       </Turn>
@@ -120,9 +109,9 @@ function Lifts({ value, onChange, bucket }: { value: LiftId; onChange: (lift: Li
       {LIFTS.map((item) => {
         const on = item.id === value;
         const kg = valueOf(bucket.sum, item.id);
+        const press = () => { haptic('selection'); onChange(item.id); };
         return (
-          <Pressable key={item.id} testID={`progress-lift-${item.id}`} accessibilityRole="radio" accessibilityLabel={`${item.name}, ${amount(kg, item.id)}`} accessibilityState={{ checked: on }}
-            onPress={() => { haptic('selection'); onChange(item.id); }}
+          <Pressable key={item.id} testID={`progress-lift-${item.id}`} accessibilityRole="radio" accessibilityLabel={`${item.name}, ${amount(kg, item.id)}`} {...stateOf({ checked: on })} {...keysFor(press)} onPress={press}
             style={({ pressed }) => [s.lift, stacked && s.liftHalf, { backgroundColor: on ? voice.color.chalk : pressed ? ground.pressed : ground.raised }]}>
             <Say role="bodyStrong" style={on ? s.onChalk : null}>{item.label}</Say>
             <Turn face={kg}><Say role="meta" tone="soft" style={on ? s.onChalkSoft : null}>{amount(kg, item.id)}</Say></Turn>
@@ -192,7 +181,7 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
   // Fewer words, never smaller ones: large text names the ends and the one that is chosen.
   const named = large ? focus || index === 0 : true;
   return (
-    <Pressable testID={`progress-stack-${index}`} accessibilityRole="button" accessibilityState={{ selected: focus }} accessibilityLabel={`${bucket.words}, ${amount(value, lift)}`}
+    <Pressable testID={`progress-stack-${index}`} accessibilityRole="button" {...stateOf({ pressed: focus })} accessibilityLabel={`${bucket.words}, ${amount(value, lift)}`}
       accessibilityHint={chosen ? 'Goes back to the latest' : 'Shows this one above the chart'} onPress={() => { haptic('selection'); onPress(); }} style={[s.column, { left, width }]}>
       <View {...hidden} style={[s.clip, { bottom: foot, left: (width - wide) / 2, width: wide, height: plot }]}>
         {bucket.planned ? <Animated.View style={[s.bar, s.barPlanned, ahead]} /> : null}
@@ -302,7 +291,7 @@ function Slide({ testID, count, from = 0, at, chosen, onPick, label, value }: {
     },
   };
   return (
-    <View testID={testID} {...keys} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value }}
+    <View testID={testID} {...keys} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value }} aria-valuetext={value} aria-valuemin={from} aria-valuemax={count - 1} aria-valuenow={chosen ?? count - 1}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)}
       onStartShouldSetResponder={() => true} onResponderTerminationRequest={() => !start.current.slid}
       onResponderGrant={({ nativeEvent }) => { current.current = -1; start.current = { x: nativeEvent.pageX, y: nativeEvent.pageY, slid: false, moved: false }; }}
@@ -402,8 +391,8 @@ function Minutes({ total, hint, items, shared }: Stretches & { shared?: { picked
   return (
     <View ref={node} collapsable={false} style={s.minutes}>
       <View style={s.minutesHead}>
-        <Count value={long + snack} format={hoursWords} role="exerciseTitle" style={lettering.display} testID="progress-minutes" />
-        <Turn face={over} style={s.shrink}><Say role="body" tone="soft">{over}</Say></Turn>
+        <Turn face={`${over}|${long + snack}`}><Say role="exerciseTitle" style={s.plain} testID="progress-minutes">{hoursWords(long + snack)}</Say></Turn>
+        <Turn face={over} style={s.shrink}><Say role="body" tone="soft" {...heading()}>{over}</Say></Turn>
       </View>
       <View style={s.keys}>
         <Key color={p.color.long} words="Workouts and walks" minutes={long} />
@@ -433,7 +422,7 @@ function Key({ color, words, minutes }: { color: string; words: string; minutes:
       <View {...hidden} style={[s.keyMark, { backgroundColor: color }]} />
       <View style={s.keyWords}>
         <Say role="body" tone="soft">{words}</Say>
-        <Count value={minutes} format={hoursWords} role="body" strong />
+        <Turn face={minutes}><Say role="body" style={[lettering.strong, s.plain]}>{hoursWords(minutes)}</Say></Turn>
       </View>
     </View>
   );
@@ -478,7 +467,7 @@ function Stem({ item, index, width, plot, foot, most, seen, still, named, number
   );
   if (still) return <View {...hidden} style={{ width }}>{inside}</View>;
   return (
-    <Pressable testID={`progress-day-${index}`} accessibilityRole="button" accessibilityState={{ selected: chosen }} onPress={() => { haptic('selection'); onPress(); }}
+    <Pressable testID={`progress-day-${index}`} accessibilityRole="button" {...stateOf({ pressed: chosen })} onPress={() => { haptic('selection'); onPress(); }}
       accessibilityLabel={`${item.words}, ${total ? `${item.long} minutes of workouts and walks, ${item.snack} minutes of snacks` : 'rest day'}`} style={{ width }}>
       <View {...hidden} style={StyleSheet.absoluteFill}>{inside}</View>
     </Pressable>
@@ -497,6 +486,7 @@ const s = StyleSheet.create({
   headline: { gap: p.hair },
   fact: { minHeight: 2 * t.type.body.lineHeight },
   number: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: p.total.unitGap },
+  plain: { fontVariant: ['proportional-nums'] },
   figures: { letterSpacing: p.total.spacing, fontVariant: ['proportional-nums'] },
   total: { fontSize: p.total.size, lineHeight: p.total.line },
   totalCompact: { fontSize: p.total.compactSize, lineHeight: p.total.compactLine },

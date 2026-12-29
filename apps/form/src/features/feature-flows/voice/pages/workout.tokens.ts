@@ -22,18 +22,18 @@ export const workout = {
   top: { minHeight: 48 },
 
   /** One level line: a large mark for each exercise, and its sets as short steps on the way to the next. */
-  journey: { mark: 52, markCompact: 48, figure: 0.92, room: 6, clear: 6, step: 5, stepNow: 11, stepRadius: 6, stepGap: 4, stepMin: 4, stepMax: 20, edge: 2.5, from: 0.2 },
+  journey: { mark: 52, markCompact: 48, figure: 0.92, room: 6, roomShort: 2, clear: 6, step: 5, stepNow: 11, stepRadius: 6, stepGap: 4, stepMin: 4, stepMax: 20, edge: 2.5, from: 0.2 },
 
   /** The movement. The words stand on the left, the person fills the right and runs off the edge of the page. */
   stage: {
-    height: 262, heightTall: 302, heightShort: 190, heightLarge: 150, words: 0.47, wordsShort: 0.5, person: 0.64, personShort: 0.6, reach: 8, gap: t.space.s8, cue: t.space.s4,
+    height: 262, heightTall: 302, heightShort: 176, heightLarge: 150, heightLargeShort: 104, words: 0.47, wordsShort: 0.5, person: 0.64, personShort: 0.6, reach: 8, gap: t.space.s8, cue: t.space.s4,
     light: { cx: '50%', cy: '52%', rx: '50%', ry: '50%', stops: [[0, '#8fb7a2', 0.5], [0.6, '#8fb7a2', 0.16], [1, '#8fb7a2', 0]] as GradientStops },
     /** How strong the light behind the person is while they work, and at the ends of a breath. */
     lit: 0.55, breathLow: 0.35, breathHigh: 1, breathFrom: 0.92, breathTo: 1.08,
   },
 
   sets: {
-    gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, swapped: 98, slim: 66, height: 118, heightTall: 132, heightShort: 104, radius: 24, padX: t.space.s4, padY: t.space.s12, edge: 2, still: 48, tick: 24,
+    gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, swapped: 106, slim: 66, height: 118, heightTall: 132, heightShort: 96, radius: 24, padX: t.space.s4, padY: t.space.s12, padYShort: t.space.s8, edge: 2, still: 48, tick: 24,
     growWithText: 0.7, minFit: 0.94, room: 6, linger: 1100, loggedLight: 0.9, loggedMs: 1100,
   },
   after: { still: 60 },
@@ -44,6 +44,6 @@ export const workout = {
   ready: { hero: 250, heroShort: 176, heroWords: 0.54, row: 80, still: 64, radius: 24, padX: t.space.s8, gap: t.space.s12 },
 
   finish: {
-    stage: 250, stageShort: 180, bar: 10, count: 1100, after: 250, step: 90, grow: 420, person: 0.62,
+    stage: 250, stageShort: 180, bar: 10, count: 780, after: 100, spread: 320, grow: 360, person: 0.62,
   },
 } as const;

@@ -2,11 +2,15 @@
 // Changes to today's workout go into the app itself; every other workout keeps its own list here, so a change made on
 // Friday is still there after a look at another page, until the app itself starts afresh. All workouts here are invented sample content.
 import { useSyncExternalStore } from 'react';
-import { MOVES, type AppState, type Block, type DayId, type MoveId, type SetItem } from '../model';
+import { MOVES, setTotals, type AppState, type Block, type DayId, type MoveId, type PlanDay, type SetItem } from '../model';
+import { workedMinutes } from './workoutRest';
 
 export type Update = (edit: (app: AppState) => AppState) => void;
-/** One workout or walk on the plan. `day` is null for next week. */
-export type Entry = Readonly<{ id: string; day: DayId | null; when: string; title: string; minutes: number; kind: 'strength' | 'walk'; today: boolean; done: boolean }>;
+/**
+ * One workout or walk on the plan. `day` is null for next week. `own` is the workout the app itself runs, on whatever day
+ * it stands. `done` means it is over; `part` says how far it got when some sets were left.
+ */
+export type Entry = Readonly<{ own: boolean; part: Readonly<{ done: number; total: number }> | null; id: string; day: DayId | null; when: string; title: string; minutes: number; kind: 'strength' | 'walk'; today: boolean; done: boolean }>;
 
 const block = (id: string, move: MoveId, ...rows: readonly (readonly [number, number | null])[]): Block =>
   ({ id, move, sets: rows.map(([reps, kg], index) => ({ id: `${id}-${index + 1}`, move, reps, kg, done: false })) });
@@ -36,11 +40,12 @@ const SAMPLE: Readonly<Record<string, readonly Block[]>> = {
   'n-fri': legsAndBack('n-fri'),
 };
 
+const PLAIN = { own: false, part: null } as const;
 /** Next week, under this one. */
 export const NEXT_WEEK: readonly Entry[] = [
-  { id: 'n-mon', day: null, when: 'Monday 12', title: 'Full-body strength', minutes: 42, kind: 'strength', today: false, done: false },
-  { id: 'n-wed', day: null, when: 'Wednesday 14', title: 'Push and balance', minutes: 30, kind: 'strength', today: false, done: false },
-  { id: 'n-fri', day: null, when: 'Friday 16', title: 'Legs and back', minutes: 35, kind: 'strength', today: false, done: false },
+  { ...PLAIN, id: 'n-mon', day: null, when: 'Monday 12', title: 'Full-body strength', minutes: 42, kind: 'strength', today: false, done: false },
+  { ...PLAIN, id: 'n-wed', day: null, when: 'Wednesday 14', title: 'Push and balance', minutes: 30, kind: 'strength', today: false, done: false },
+  { ...PLAIN, id: 'n-fri', day: null, when: 'Friday 16', title: 'Legs and back', minutes: 35, kind: 'strength', today: false, done: false },
 ];
 
 /** The exercise that shows best what sets a workout apart from the ones around it. */
@@ -71,8 +76,10 @@ export const canAdd = (list: readonly Block[]) => (Object.keys(MOVES) as MoveId[
 export type Note = Readonly<{ entry: string; exercise: string | null; words: string; before: readonly Block[]; run?: string }>;
 /** What to say about a change. Several taps on the same thing are one `run`: putting it back undoes all of them. */
 type Said = Readonly<{ words: string | ((list: readonly Block[]) => string); exercise?: string; run?: string }>;
-type PlanView = Readonly<{ owner: Update | null; open: string | null; at: string | null; editing: boolean; note: Note | null; lists: Readonly<Record<string, readonly Block[]>> }>;
-let view: PlanView = { owner: null, open: null, at: null, editing: false, note: null, lists: {} };
+/** What today's own workout was before the first change by hand, so its minutes can always be worked out from there. */
+type Base = Readonly<{ minutes: number; sets: number }>;
+type PlanView = Readonly<{ owner: Update | null; wanted: DayId | null; open: string | null; at: string | null; editing: boolean; note: Note | null; lists: Readonly<Record<string, readonly Block[]>>; picked: DayId | null; base: Base | null }>;
+let view: PlanView = { owner: null, wanted: null, open: null, at: null, editing: false, note: null, lists: {}, picked: null, base: null };
 const listeners = new Set<() => void>();
 const set = (next: Partial<PlanView>) => { view = { ...view, ...next }; listeners.forEach((run) => run()); };
 const subscribe = (run: () => void) => { listeners.add(run); return () => { listeners.delete(run); }; };
@@ -80,24 +87,58 @@ const read = () => view;
 
 /** Changes made by hand belong to the running app they were made in. A new one starts from the plan as it was. */
 export function useOwnPlan(update: Update) {
-  if (view.owner !== update) view = { ...view, owner: update, note: null, lists: {} };
+  if (view.owner !== update) view = { ...view, owner: update, note: null, lists: {}, picked: null, base: null };
 }
 export const usePlanView = () => useSyncExternalStore(subscribe, read, read);
 export const openEntry = (open: string | null) => set({ open, at: null, editing: false, note: null });
+/** Opens a day on Plan and brings it into view, now or as soon as Plan is showing. */
+export function openPlanDay(id: DayId): void { set({ wanted: id }); }
+export const dayOpened = () => set({ wanted: null });
 export const openExercise = (at: string | null) => set({ at, note: view.note?.exercise && view.note.exercise !== at ? null : view.note });
 export const setEditing = (editing: boolean) => set({ editing, at: null, note: null });
 /** Closes everything. What has been changed stays changed. */
 export const closePlan = () => set({ open: null, at: null, editing: false, note: null });
 export const keepNote = () => set({ note: null });
 
-export const listFor = (app: AppState, entry: Entry, now: PlanView): readonly Block[] => (entry.today ? app.workout.blocks : now.lists[entry.id] ?? SAMPLE[entry.id] ?? []);
+/** The day being looked at on Today. Null is today itself. */
+export const pickDay = (picked: DayId | null) => { if (view.picked !== picked) set({ picked }); };
 
-/** Changes one workout's list. `note` says what happened when it is something worth putting back. */
+/** The workout the app itself runs. It keeps its exercises when it moves to another day. */
+const OWN = 'w-wed';
+export const listFor = (app: AppState, entry: Pick<Entry, 'id' | 'own'>, now: PlanView): readonly Block[] => (entry.own ? app.workout.blocks : now.lists[entry.id] ?? SAMPLE[entry.id] ?? []);
+
+const setsIn = (list: readonly Block[]) => list.reduce((sum, item) => sum + item.sets.length, 0);
+/** The one rule for time, the coach's too: a workout is as long as the share of its sets that is left. */
+const share = (base: Base, sets: number) => (base.sets ? Math.max(1, Math.round((base.minutes * sets) / base.sets)) : base.minutes);
+/** How long a workout other than the app's own is, with everything that has been changed in it. */
+export const minutesOf = (id: string, planned: number, now: PlanView) => (SAMPLE[id] && now.lists[id] ? share({ minutes: planned, sets: setsIn(SAMPLE[id]) }, setsIn(now.lists[id])) : planned);
+
+/** What stands on a day, as Today and Plan both show it. */
+export function entryOf(app: AppState, day: PlanDay, now: PlanView): Entry | null {
+  const { item } = day;
+  if (!item) return null;
+  const own = item.id === OWN;
+  const { done, total } = setTotals(app);
+  const over = own && app.workout.status === 'finished' && done > 0;
+  return {
+    ...item, own, day: day.id, when: `${day.long} ${day.date}`, today: day.today, done: day.done || over, part: over && done < total ? { done, total } : null,
+    minutes: !own ? minutesOf(item.id, item.minutes, now) : over ? workedMinutes() : app.workout.minutes,
+  };
+}
+/** The next workout after today. */
+export const nextWorkout = (app: AppState) => app.week.slice(app.week.findIndex((day) => day.today) + 1).find((day) => day.item?.kind === 'strength') ?? null;
+
+/** Changes one workout's list, and its minutes with it. `said` tells what happened when it is something worth putting back. */
 export function changeList(app: AppState, entry: Entry, update: Update, edit: (list: readonly Block[]) => readonly Block[], said?: Said) {
   const before = listFor(app, entry, view);
   const next = edit(before);
-  if (entry.today) update((now) => ({ ...now, workout: { ...now.workout, blocks: edit(now.workout.blocks) } }));
-  else set({ lists: { ...view.lists, [entry.id]: next } });
+  if (entry.own) {
+    const here = setsIn(before);
+    // The coach may have changed the workout since: then what it is now is the new start.
+    const base = view.base && share(view.base, here) === app.workout.minutes ? view.base : { minutes: app.workout.minutes, sets: here };
+    set({ base });
+    update((now) => ({ ...now, workout: { ...now.workout, minutes: share(base, setsIn(next)), blocks: edit(now.workout.blocks) } }));
+  } else set({ lists: { ...view.lists, [entry.id]: next } });
   if (!said) { set({ note: null }); return; }
   const was = said.run && view.note?.run === said.run && view.note.entry === entry.id ? view.note.before : before;
   // Back where it started by hand: nothing left to put back.

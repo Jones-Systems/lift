@@ -12,8 +12,8 @@ const moss = '#8db8a2';
 export const progress = {
   none: t.space.s0, hair: t.space.s2, tight: t.space.s4, small: t.space.s8, gap: t.space.s12, wide: t.space.s16, group: t.space.s24, section: t.space.s32,
 
-  /** Words used as a control: the chosen one is bright, with a short line under it that slides across. */
-  words: { height: 48, gap: t.space.s24, gapCompact: t.space.s20, line: 3, lineDrop: 6, textMax: 1.3 },
+  /** Words used as a control: the chosen one is bright, with a short line under it that slides across. `reach` makes the shortest word wide enough to tap. */
+  words: { height: 48, gap: t.space.s24, gapCompact: 22, reach: 11, line: 3, lineDrop: 6, textMax: 1.3 },
 
   /** The total. It is the largest thing on the page. */
   total: { size: 68, line: 72, compactSize: 56, compactLine: 60, unitGap: t.space.s8, spacing: -1.5 },
@@ -60,7 +60,7 @@ export const progress = {
 
   motion: {
     /** The chart is there at once, part grown. Bars rise one after another and their numbers ride up on them. */
-    from: 0.3, start: 60, stagger: 55, morphStagger: 30, rise: { stiffness: 120, damping: 19, mass: 1 }, number: 760, line: 900,
+    from: 0.3, start: 60, stagger: 55, morphStagger: 30, rise: { stiffness: 120, damping: 19, mass: 1 }, line: 900,
     stemStagger: 45, snackAfter: 180, seenEvery: 160,
   },
 } as const;

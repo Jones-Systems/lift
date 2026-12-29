@@ -11,7 +11,7 @@ import { AppBar } from './AppBar';
 import { CoachButton } from './CoachButton';
 import { CoachSheet, OnSheet, TalkField } from './CoachPanel';
 import { StageContext, type Change, type PageProps, type StageApi } from './contract';
-import { PAUSE_LINE, PAUSE_OPENERS, sampleApp, type AppState, type PageId, type TargetId } from './model';
+import { clock, currentSet, PAUSE_LINE, PAUSE_OPENERS, sampleApp, setTotals, targets, type AppState, type PageId, type TargetId } from './model';
 import { PlanPage, PlanSeat } from './pages/PlanPage';
 import { useHistoryOpen } from './pages/progressModel';
 import { ProgressPage, ProgressSeat } from './pages/ProgressPage';
@@ -20,7 +20,7 @@ import { WorkoutPage, WorkoutSeat } from './pages/WorkoutPage';
 import { hold } from './pages/workoutRest';
 import { Places } from './Places';
 import { voice } from './tokens';
-import { Backdrop, ChangeLine, Credit } from './ui';
+import { Backdrop, ChangeLine, Credit, Say } from './ui';
 import { useCoach, type Coach, type Opening, type Phase } from './useCoach';
 
 export const VOICE_STATES = [
@@ -130,6 +130,13 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen, dismiss]);
 
+  /* A keyboard or a screen reader is never left nowhere: when the coach closes, it is back on the coach's button. */
+  const opened = useRef(isOpen);
+  useEffect(() => {
+    if (opened.current && !isOpen && Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="voice-disc"]')?.focus({ preventScroll: true });
+    opened.current = isOpen;
+  }, [isOpen]);
+
   /* History opens, and closes, at its top. */
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [history]);
 
@@ -141,8 +148,10 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const looking = useMemo<readonly TargetId[]>(() => (phase === 'thinking' && reply ? reply.looking : []), [phase, reply]);
   const working = phase === 'doing' && reply && coach.step >= 0 ? reply.steps[coach.step].target : null;
   // Once it is done, the last thing it changed stays in view above the sheet.
-  const landed = phase === 'done' && reply ? reply.steps : null;
-  const watched = working ?? looking[0] ?? null;
+  const landed = (phase === 'done' || phase === 'undone') && reply ? reply.steps : null;
+  // On the workout, opening the coach keeps the set in hand in view: that is what most requests are about.
+  const asking = running && (phase === 'listening' || phase === 'ready' || phase === 'answer') ? currentSet(app)?.set.id : undefined;
+  const watched = working ?? looking[0] ?? (asking ? targets.set(asking) : null);
 
   /** Scrolls the page so a target sits in the part the conversation, when open, leaves free. */
   const home = useRef<number | null>(null);
@@ -167,19 +176,27 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   }, [insets.bottom, insets.top, isOpen, reduce]);
   useEffect(() => {
     if (!watched && !landed) return undefined;
-    const id = setTimeout(() => {
+    const look = () => {
       // Something the coach left out has no place any more, so the last change that does is shown.
       const target = watched ?? [...landed!].reverse().find((step) => nodes.current.has(step.target))?.target;
       if (target) reveal(target);
-    }, 60);
-    return () => clearTimeout(id);
-  }, [watched, landed, sheetHeight, reveal]);
+    };
+    // Once as the light reaches it, and once more when what has landed has taken its full height.
+    const ids = voice.pace.look.map((ms) => setTimeout(look, ms));
+    return () => ids.forEach(clearTimeout);
+  }, [watched, landed, coach.landed, sheetHeight, reveal]);
 
-  const { undoable } = coach;
+  const { undoable, back } = coach;
   // The finish page has its own way back, so the note stays off it.
   const finished = app.page === 'workout' && app.workout.status === 'finished';
-  const changed = useMemo<Change | null>(() => (undoable?.reply.mark && !undoable.reply.view && !isOpen && !coach.noteHidden && !finished
-    ? { mark: undoable.reply.mark, page: undoable.page, targets: undoable.reply.steps.map((step) => step.target) } : null), [undoable, isOpen, coach.noteHidden, finished, app.page]);
+  const changed = useMemo<Change | null>(() => {
+    if (isOpen || finished) return null;
+    const of = back ?? (coach.noteHidden || undoable?.reply.view ? null : undoable);
+    if (!of?.reply.mark) return null;
+    return { mark: back ? of.reply.undoneSay ?? 'Back to how it was.' : of.reply.mark, page: of.page, targets: of.reply.steps.map((step) => step.target), back: !!back };
+  }, [undoable, back, isOpen, coach.noteHidden, finished]);
+  // With large words the note stands over the main action, where the way back can always be reached.
+  const pinned = !!changed && (changed.page !== app.page || large);
   /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
   useEffect(() => {
     if (isOpen) return;
@@ -191,7 +208,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   }, [isOpen, reduce]);
   useEffect(() => { home.current = null; }, [app.page]);
 
-  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed, undo: coach.undo, keep: coach.hideNote, reveal, covered: isOpen }), [register, looking, working, changed, coach.undo, coach.hideNote, reveal, isOpen]);
+  const stage = useMemo<StageApi>(() => ({ register, looking, working, changed: pinned ? null : changed, undo: coach.undo, keep: coach.hideNote, reveal, covered: isOpen }), [register, looking, working, changed, pinned, coach.undo, coach.hideNote, reveal, isOpen]);
 
   const { Page, Seat } = PAGES[app.page];
   const seatBottom = voice.bar.height + insets.bottom;
@@ -219,7 +236,12 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
           {isOpen ? <CoachSheet coach={coach} short={short} foot={seatHeight} bottom={seatBottom} onHeight={measured} /> : null}
 
           {/* A change made on another page has no place here to stand beside, so it waits just above the main action. */}
-          {changed && changed.page !== app.page ? <View style={[s.away, { bottom: seatHeight + seatBottom, paddingHorizontal: gutter }]}><View style={s.awayNote}><ChangeLine about={() => true} /></View></View> : null}
+          {pinned ? (
+            <StageContext.Provider value={{ ...stage, changed }}>
+              <View style={[s.away, { bottom: seatHeight + seatBottom, paddingHorizontal: gutter }]}><View style={s.awayNote}><ChangeLine about={() => true} /></View></View>
+            </StageContext.Provider>
+          ) : null}
+          {report ? <Status app={app} changed={changed} /> : null}
 
           <View testID="voice-dock" style={{ paddingBottom: insets.bottom }}>
             <View style={[s.seat, { height: seatHeight, paddingHorizontal: gutter }]}>
@@ -237,12 +259,26 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   );
 }
 
+/** Says out loud, for people who cannot see the page, what has just happened on it. Drawn for nobody. */
+function Status({ app, changed }: { app: AppState; changed: Change | null }) {
+  const { done, total } = setTotals(app);
+  const [said, setSaid] = useState('');
+  const was = useRef(done);
+  useEffect(() => {
+    if (done > was.current) setSaid(done === total ? 'All sets done. Your workout is saved.' : `Set logged, ${done} of ${total}. Rest for ${clock(app.workout.restSeconds)}.`);
+    else if (done < was.current) setSaid('Set taken back.');
+    was.current = done;
+  }, [done, total, app.workout.restSeconds]);
+  useEffect(() => { if (changed && !changed.back) setSaid(`${changed.mark}. You can put it back.`); }, [changed]);
+  return <View pointerEvents="none" style={s.unseen} testID="voice-status"><Say role="meta" fixed accessibilityLiveRegion="polite">{said}</Say></View>;
+}
+
 /** What the button is called, and the short word on it: always what a tap does next. */
 function wordsFor(coach: Coach, compact: boolean, large: boolean): { label: string; caption: string } {
   if (coach.isOpen && coach.draft.trim()) return { label: 'Send to your coach', caption: 'Send' };
   switch (coach.phase) {
     case 'rest': return { label: 'Talk to your coach', caption: 'Coach' };
-    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: 'Done' };
+    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: 'Send' };
     case 'thinking': return { label: 'Your coach is thinking', caption: compact || large ? 'Wait' : 'Thinking' };
     case 'doing': return { label: 'Your coach is making the change', caption: 'On it' };
     case 'offline': return { label: 'You’re offline', caption: 'Offline' };
@@ -260,5 +296,6 @@ const s = StyleSheet.create({
   awayNote: { borderRadius: voice.change.radius, borderCurve: 'continuous', backgroundColor: voice.color.lift, boxShadow: voice.shadow.main },
   seat: { flexDirection: 'row', alignItems: 'flex-end', gap: voice.seat.gap, paddingBottom: (voice.seat.height - voice.seat.button) / 2 },
   bar: { height: voice.bar.height },
+  unseen: { position: 'absolute', width: voice.status.size, height: voice.status.size, overflow: 'hidden', opacity: voice.none },
   standing: { position: 'absolute', left: 0, right: 0, bottom: voice.centre.lift, alignItems: 'center' },
 });

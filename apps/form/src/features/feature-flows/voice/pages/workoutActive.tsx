@@ -8,7 +8,7 @@ import { PersonStill } from '../body/PersonStill';
 import { Target, useStage, type PageProps } from '../contract';
 import { clock, currentSet, editSet, MOVES, PAUSE_LINE, PAUSE_OPENERS, targets, type AppState, type SetItem } from '../model';
 import { Arrive, Turn } from '../turn';
-import { ChangeLine, Glyph, Raised, Round, Say, Time } from '../ui';
+import { ChangeLine, Glyph, Raised, Round, Say, stateOf, Time } from '../ui';
 import { Journey } from './workoutJourney';
 import { carryOn, changeRest, elapsedMs, endRest, hold, look, settle, useNow, useRun } from './workoutRest';
 import { SetRow } from './workoutSets';
@@ -56,7 +56,7 @@ function RestLength({ seconds, open, onOpen, onChange }: { seconds: number; open
       <Raised style={s.rest}>
         {open ? step(-e.step, 'minus', `${e.step} seconds less rest`) : null}
         <Pressable testID="voice-rest-length" accessibilityRole="button" accessibilityLabel={`Rest between sets, ${clock(seconds)}`} accessibilityHint={open ? 'Closes the choices' : 'Lets you make it shorter or longer'}
-          accessibilityState={{ expanded: open }} onPress={() => { haptic('selection'); onOpen(!open); }} style={[s.restLabel, open && s.restLabelOpen]}>
+          {...stateOf({ expanded: open })} onPress={() => { haptic('selection'); onOpen(!open); }} style={[s.restLabel, open && s.restLabelOpen]}>
           {open ? null : <Glyph name="timer" size={glyph} />}
           <Turn face={seconds}><Say role="bodyStrong">{`Rest ${clock(seconds)}`}</Say></Turn>
         </Pressable>

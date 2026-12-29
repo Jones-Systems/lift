@@ -13,7 +13,7 @@ import { Target, useStage, type PageProps } from '../contract';
 import { currentSet, MOVES, setTotals, targets, type AppState, type Block } from '../model';
 import { flow, lettering } from '../tokens';
 import { Arrive, Turn } from '../turn';
-import { ChangeLine, Glyph, hidden, Pill, Say, useGround } from '../ui';
+import { ChangeLine, Glyph, heading, hidden, Pill, Say, stateOf, useGround } from '../ui';
 import { unlogSet } from './workoutActive';
 import { carryOn, useRun, workedMinutes } from './workoutRest';
 import { StageLight } from './workoutStage';
@@ -21,6 +21,16 @@ import { blockWords, thousands } from './workoutWords';
 import { workout as w } from './workout.tokens';
 
 /* ---------------- ready ---------------- */
+
+/** The other day this workout was moved to before it was started, or nothing when it is still on today. */
+export const movedTo = (app: AppState) => (app.week.find((day) => day.today)?.item ? undefined : app.week.find((day) => !day.today && day.item?.id === TODAYS));
+const TODAYS = 'w-wed';
+/** Starts the workout. One that was moved comes back to today first, and the day it had been moved to is free again. */
+export const startToday = (app: AppState): AppState => {
+  const from = movedTo(app);
+  const week = !from ? app.week : app.week.map((day) => (day.today ? { ...day, item: from.item } : day === from ? { ...day, item: null } : day));
+  return { ...app, week, workout: { ...app.workout, status: 'active' } };
+};
 
 export function ReadyWorkout({ app }: PageProps) {
   const { width, gutter, height: tall, compact, large } = useFlowEnv();
@@ -31,6 +41,7 @@ export function ReadyWorkout({ app }: PageProps) {
   const move = MOVES[block?.move ?? 'dumbbell-squat'];
   const high = tall < w.shortBelow ? r.heroShort : r.hero;
   const short = compact || tall < w.shortBelow;
+  const moved = movedTo(app);
   return (
     <View testID="voice-ready-workout" style={s.gap}>
       <View style={[s.hero, large && s.heroStacked, { minHeight: high, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
@@ -40,8 +51,8 @@ export function ReadyWorkout({ app }: PageProps) {
           <Person move={move.id} mode="play" label={`A person doing ${move.plural}. Drag to turn them.`} />
         </View>
         <View style={[s.heroWords, large ? null : { width: `${r.heroWords * 100}%` }]}>
-          <Say role="bodyStrong" tone="soft">{`Today, ${minutes} minutes`}</Say>
-          <Say role={short ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</Say>
+          <Say role="bodyStrong" tone="soft">{`${moved ? `On ${moved.long}` : 'Today'}, ${minutes} minutes`}</Say>
+          <Say role={short ? 'exerciseTitle' : 'pageTitle'} {...heading(1)}>{title}</Say>
           {short || large ? null : <Turn face={move.id}><Say>{move.cue}</Say></Turn>}
         </View>
       </View>
@@ -65,14 +76,14 @@ function Row({ block, on, onPress }: { block: Block; on: boolean; onPress: () =>
   const ground = useGround();
   const move = MOVES[block.move];
   return (
-    <Pressable testID={`voice-ready-${block.id}`} accessibilityRole="button" accessibilityLabel={`${move.name}, ${blockWords(block)}`} accessibilityHint="Shows how to do it" accessibilityState={{ selected: on }}
+    <Pressable testID={`voice-ready-${block.id}`} accessibilityRole="button" accessibilityLabel={`${move.name}, ${blockWords(block)}`} accessibilityHint="Shows how to do it" {...stateOf({ pressed: on })}
       onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => [s.row, on && { backgroundColor: ground.raised }, pressed && s.pressed]}>
       <PersonStill move={block.move} size={r.still} />
       <View style={s.fill}>
         <Say role="bodyStrong">{move.name}</Say>
         <Say role="meta" tone="soft">{blockWords(block)}</Say>
       </View>
-      {on ? <View {...hidden}><Glyph name="play" size="inline" tone="soft" /></View> : null}
+      {on ? <Glyph name="play" size="inline" tone="soft" /> : null}
     </Pressable>
   );
 }
@@ -95,26 +106,26 @@ function linesOf(app: AppState): { lines: readonly Line[]; kg: number; reps: num
   };
 }
 
-/** One set of the line. It fills from its left end when its turn comes. */
+/** One set of the line. It fills from its left end; `turn` runs from 0 for the first set to 1 for the last. */
 function Part({ done, turn }: { done: boolean; turn: number }) {
   const reduce = useReduceMotion();
   const f = w.finish;
   const [wide, setWide] = useState(0);
   const p = useSharedValue(reduce ? 1 : 0);
-  useEffect(() => { p.value = reduce ? 1 : withDelay(f.after + turn * f.step, withTiming(1, timingConfig(f.grow, false))); }, [turn, reduce, p, f]);
+  useEffect(() => { p.value = reduce ? 1 : withDelay(f.after + turn * f.spread, withTiming(1, timingConfig(f.grow, false))); }, [turn, reduce, p, f]);
   const grown = useAnimatedStyle(() => ({ transform: [{ translateX: -wide * (1 - p.value) }] }));
   return <View style={s.part} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>{done ? <Animated.View style={[s.partFill, grown]} /> : null}</View>;
 }
 
-/** An exercise and its sets, filled one after another along the whole workout. */
-function DoneLine({ line }: { line: Line }) {
+/** An exercise and its sets. The fill runs along the whole workout like one wave, and is over in under a second. */
+function DoneLine({ line, total }: { line: Line; total: number }) {
   return (
     <View accessible accessibilityLabel={line.words ? `${line.name}, ${line.value} ${line.words}` : `${line.name}, not today`} style={s.line}>
       <View style={s.lineWords}>
         <Say role="bodyStrong" tone={line.words ? 'ink' : 'soft'} style={s.fill}>{line.name}</Say>
         {!line.words ? <Say tone="soft">Not today</Say> : <Say role="bodyStrong">{`${thousands(line.value)} ${line.words}`}</Say>}
       </View>
-      <View style={s.parts}>{line.sets.map((done, index) => <Part key={index} done={done} turn={line.before + index} />)}</View>
+      <View style={s.parts}>{line.sets.map((done, index) => <Part key={index} done={done} turn={(line.before + index) / Math.max(1, total - 1)} />)}</View>
     </View>
   );
 }
@@ -158,7 +169,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
             </View>
           )}
           <View style={[s.heroWords, large ? null : { width: `${w.ready.heroWords * 100}%` }]}>
-            <Say role={short ? 'sectionTitle' : 'exerciseTitle'} accessibilityRole="header">{title}</Say>
+            <Say role={short ? 'sectionTitle' : 'exerciseTitle'} {...heading(1)}>{title}</Say>
             <Say>{line}</Say>
             {done ? (
               <View accessible accessibilityLabel={kg ? `${kg} kilos lifted` : `${reps} reps`}>
@@ -169,7 +180,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
           </View>
         </View>
       </Target>
-      {done ? <View style={s.linesAll}>{lines.map((item) => <DoneLine key={item.id} line={item} />)}</View> : null}
+      {done ? <View style={s.linesAll}>{lines.map((item) => <DoneLine key={item.id} line={item} total={lines.reduce((sum, one) => sum + one.sets.length, 0)} />)}</View> : null}
       <View style={s.after}>
         {upcoming?.item ? <Say role="body" tone="soft" style={s.fill}>{`Next: ${upcoming.item.title}, ${upcoming.long}`}</Say> : null}
         {early || lastLogged ? (

@@ -6,9 +6,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { haptic } from '../../shared/motion';
 import {
-  greetingFor, intentById, openersFor, PAUSE_OPENERS, readRequest, type AppState, type Intent, type IntentId, type PageId, type Part, type Reply,
+  greetingFor, intentById, openersFor, PAUSE_OPENERS, type AppState, type Intent, type IntentId, type PageId, type Part, type Reply,
 } from './model';
+import { understand } from './facts';
+import { openPlanDay } from './pages/planData';
 import { showHistory } from './pages/progressModel';
+import { carryOn, hold } from './pages/workoutRest';
 import { hush, speak } from './speech';
 import { voice } from './tokens';
 
@@ -53,6 +56,10 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   /** Changes that can still be put back, newest last. */
   const [changes, setChanges] = useState<readonly Undoable[]>([]);
   const [noteHidden, setNoteHidden] = useState(false);
+  /** Said beside a change that was put back without opening the coach. */
+  const [back, setBack] = useState<Undoable | null>(null);
+  /** The workout is waiting for the person, whatever they go on to ask about. */
+  const [paused, setPaused] = useState(opening.openers === PAUSE_OPENERS);
   /** Goes up when the text box should take the cursor, and when a tap finds the coach busy. */
   const [focus, setFocus] = useState(0);
   const [nudge, setNudge] = useState(0);
@@ -89,6 +96,8 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   /** Makes each change on the page in turn, then says what is different and offers Undo. */
   const work = useCallback((reply: Reply) => {
     clear();
+    // Pain or illness stops the workout's clock, and it stays stopped until the person carries on.
+    if (reply.calm && latest.current.workout.status === 'active') setPaused(true);
     if (!reply.steps.length) { setTalk((now) => ({ ...now, phase: 'answer', reply })); return; }
     const before = latest.current;
     setChanges((all) => [...all, { reply, before, page: home.current ?? before.page }]);
@@ -115,7 +124,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
       if (here === 'workout' && workout.status === 'active') home.current = here;
       edit((now) => ({ ...now, page }));
     }
-    if (intent.open === 'history') showHistory();
+    if (intent.open === 'history') showHistory(); else if (intent.open) openPlanDay(intent.open);
     const reply = intent.reply(latest.current);
     setDraft('');
     setTalk({ ...REST, phase: 'thinking', intent, asked, byVoice, reply });
@@ -130,6 +139,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   }, [after]);
   const listen = useCallback((soon?: 'soon') => {
     clear();
+    setBack(null);
     if (mic === 'off') { setTalk({ ...REST, phase: 'ready' }); setFocus((n) => n + 1); return; }
     const intent = intentById(openersFor(latest.current)[0]);
     setTalk({ ...REST, phase: 'listening', intent });
@@ -160,6 +170,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     home.current = null;
     if (back && stay !== 'stay') edit((now) => ({ ...now, page: back }));
     setDraft('');
+    setPaused(false);
     setTalk(REST);
   }, [clear, edit, finish]);
   /** The cross. Part-way through a change it means stop, so the change goes back. */
@@ -173,9 +184,15 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
 
   const undo = useCallback(() => {
     if (!undoable) return;
-    clear();
     haptic('medium');
     const { reply } = undoable;
+    // From the note on the page the change simply goes back, in full view: the coach stays out of the way.
+    if (live.current.phase === 'rest') {
+      putBack();
+      setBack(undoable);
+      return;
+    }
+    clear();
     putBack();
     setTalk((now) => ({ ...REST, phase: 'undone', intent: now.intent, asked: now.asked, reply }));
   }, [clear, putBack, undoable]);
@@ -193,8 +210,16 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     const words = text.trim();
     if (!words) return;
     if (/^undo\b|put (it|that|them) back/i.test(words) && undoable) { setDraft(''); undo(); return; }
-    think(readRequest(words, latest.current.page, latest.current), words, false);
+    const { phase, reply } = live.current;
+    const asks = understand(words, latest.current.page, latest.current, phase === 'answer' ? reply?.offers ?? [] : []);
+    if (latest.current.workout.status === 'active') {
+      if (asks.id === 'pause') { hold(); setPaused(true); }
+      if (asks.id === 'resume') { carryOn(); setPaused(false); }
+    }
+    think(asks, words, false);
   }, [think, undo, undoable]);
+  /** Back to the workout, clock and all. A change just made is kept. */
+  const goOn = useCallback(() => { carryOn(); setPaused(false); close(); }, [close]);
   /** Another good answer to the same request: the last change goes back and this one is made in its place, straight away. */
   const instead = useCallback((id: IntentId) => {
     const intent = intentById(id);
@@ -210,6 +235,8 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     clear();
     finish();
     setTalk({ ...REST, phase: 'ready', line: line ?? null, openers: openers ?? null });
+    setPaused(openers === PAUSE_OPENERS);
+    setBack(null);
   }, [clear, finish]);
   /** Back from Settings with the microphone allowed. */
   const allowMic = useCallback(() => { setMic('on'); open('That’s better. Now I can hear you.'); }, [open]);
@@ -232,6 +259,13 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   }, [draft, listen, send, setApp, talk, think, work]);
   const retry = useCallback(() => { if (talk.intent) think(talk.intent, talk.asked, talk.byVoice); }, [talk, think]);
 
+  /* What was put back is said for a moment beside where it happened, then the note goes. */
+  useEffect(() => {
+    if (!back) return undefined;
+    const id = setTimeout(() => setBack(null), voice.pace.back);
+    return () => clearTimeout(id);
+  }, [back]);
+
   /* With reading aloud on, each answer is spoken once as it arrives; closing the coach or listening stops it. */
   const settled = talk.phase === 'done' || talk.phase === 'answer' ? talk.reply : null;
   useEffect(() => {
@@ -243,7 +277,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const openers = talk.reply?.offers ?? talk.openers ?? openersFor(app);
   return {
     ...talk, mic, sound, draft, setDraft, words, openers, undoable, isOpen: talk.phase !== 'rest', isHeld: held.current, focus, nudge, noteHidden,
-    greeting: talk.line ?? greetingFor(app), pausing: talk.phase === 'ready' && talk.openers === PAUSE_OPENERS, tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
+    greeting: talk.line ?? greetingFor(app), pausing: talk.phase === 'ready' && talk.openers === PAUSE_OPENERS, paused, back, goOn, tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
     toggleSound: useCallback(() => setSound((on) => !on), []),
     hideNote: useCallback(() => setNoteHidden(true), []),
   };

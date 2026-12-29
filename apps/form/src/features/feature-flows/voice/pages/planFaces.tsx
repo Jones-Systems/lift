@@ -8,13 +8,16 @@ import { Turn } from '../turn';
 import { Glyph, hidden, Say } from '../ui';
 import { plan } from './plan.tokens';
 import { pictureOf, type Entry } from './planData';
-import { MoveName } from './todayParts';
+import { MoveName, PartMark } from './todayParts';
 
 const amount = (entry: Entry, list: readonly Block[]) => `${entry.minutes} min${list.length ? `, ${list.length} ${list.length === 1 ? 'exercise' : 'exercises'}` : ''}`;
 
+/** What was really done of a workout that was stopped early. */
+export const partWords = ({ part }: Entry) => (part ? `${part.done} of ${part.total} sets` : '');
+
 export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonly Block[]; onOpen: () => void }) {
   const { compact, large } = useFlowEnv();
-  const label = `${entry.today ? 'Today, ' : ''}${entry.when}: ${entry.title}, ${entry.minutes} minutes${entry.done ? ', done' : ''}`;
+  const label = `${entry.today ? 'Today, ' : ''}${entry.when}: ${entry.title}, ${entry.minutes} minutes${entry.part ? `, part done, ${partWords(entry)}` : entry.done ? ', done' : ''}`;
   const id = `plan-day-${entry.day ?? entry.id}`;
   if (entry.kind === 'walk') {
     return (
@@ -35,13 +38,13 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
   if (entry.done) {
     return (
       <Pressable {...press} style={({ pressed }) => [s.line, pressed && s.pressed]}>
-        <Glyph name="check" tone="good" />
+        {entry.part ? <PartMark share={entry.part.done / entry.part.total} /> : <Glyph name="check" tone="good" />}
         <View style={s.fill}>
           <Say role="meta" tone="soft">{entry.today ? `Today, ${entry.when}` : entry.when}</Say>
           <MoveName role="bodyStrong" name={entry.title} />
-          {bare ? <Say role="body" tone="soft">{minutes}</Say> : null}
+          {entry.part ? <Say role="meta" tone="soft">{`Part done: ${partWords(entry)}, ${minutes}`}</Say> : bare ? <Say role="body" tone="soft">{minutes}</Say> : null}
         </View>
-        {bare ? null : <Say role="body" tone="soft">{large || compact ? minutes : `Done, ${minutes}`}</Say>}
+        {bare || entry.part ? null : <Say role="body" tone="soft">{large || compact ? minutes : `Done, ${minutes}`}</Say>}
       </Pressable>
     );
   }
@@ -60,11 +63,11 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
 }
 
 /** A day with nothing on it. From today on, a tap asks the coach what could go there. */
-export function FreeFace({ when, day, past, onAsk }: { when: string; day: string; past: boolean; onAsk: () => void }) {
-  const words = <Turn face={when} style={s.fill}><Say role="body" tone="soft">{`${when}, free`}</Say></Turn>;
+export function FreeFace({ when, day, today, past, onAsk }: { when: string; day: string; today: boolean; past: boolean; onAsk: () => void }) {
+  const words = <Turn face={when} style={s.fill}><Say role="body" tone="soft">{today ? <><Say role="body" tone="accent">{`Today, ${when.replace(' ', '\u00a0')}`}</Say>: rest day</> : `${when}, free`}</Say></Turn>;
   if (past) return <View accessible accessibilityLabel={`${when}: free day`} style={[s.free, s.past]}>{words}</View>;
   return (
-    <Pressable testID={`plan-day-${day}`} accessibilityRole="button" accessibilityLabel={`${when}: free day`} accessibilityHint="Asks your coach what could go here" onPress={onAsk} style={({ pressed }) => [s.free, pressed && s.pressed]}>
+    <Pressable testID={`plan-day-${day}`} accessibilityRole="button" accessibilityLabel={`${today ? 'Today, ' : ''}${when}: free day`} accessibilityHint="Asks your coach what could go here" onPress={onAsk} style={({ pressed }) => [s.free, pressed && s.pressed]}>
       {words}
       <Glyph name="plus" size="notice" tone="soft" />
     </Pressable>

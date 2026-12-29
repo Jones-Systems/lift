@@ -9,7 +9,7 @@ import { currentSet, logSet, setTotals } from '../model';
 import { showHistory } from './progressModel';
 import { MainAction } from '../ui';
 import { ActiveWorkout } from './workoutActive';
-import { FinishedWorkout, ReadyWorkout } from './workoutEnds';
+import { FinishedWorkout, movedTo, ReadyWorkout, startToday } from './workoutEnds';
 import { carryOn, endRest, hold, logged, look, openRun, rememberRun, startRest, startRun, useRun } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
@@ -39,7 +39,11 @@ export function WorkoutSeat({ app, update, go }: PageProps) {
   const now = currentSet(app);
   const seat = (() => {
     if (status === 'ready') {
-      return { id: 'start', label: large ? 'Start' : 'Start workout', full: `Start ${app.workout.title}`, press: () => { startRun(); update((state) => ({ ...state, workout: { ...state.workout, status: 'active' } })); } };
+      const moved = !!movedTo(app);
+      return {
+        id: 'start', label: large ? 'Start' : moved ? 'Start it today' : 'Start workout', full: `Start ${app.workout.title}${moved ? ' today' : ''}`,
+        press: () => { startRun(); update(startToday); },
+      };
     }
     if (status === 'finished' || !now) return { id: 'history', label: large ? 'History' : compact ? 'See your history' : 'See it in your history', full: 'See it in your history', press: () => { showHistory(); go('progress'); } };
     if (run.heldAt !== null) return { id: 'resume', label: 'Resume', full: 'Resume your workout', press: carryOn };

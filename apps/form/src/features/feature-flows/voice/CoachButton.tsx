@@ -13,7 +13,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv } from '../kit';
 import { voice } from './tokens';
 import { Turn } from './turn';
-import { faceOf, hidden, useCapped } from './ui';
+import { faceOf, hidden, stateOf, useCapped } from './ui';
 import type { Mic, Phase } from './useCoach';
 
 const c = voice.coach;
@@ -46,7 +46,7 @@ export function CoachButton({ phase, mic, beat, nudge, calm, sending, label, cap
   const body = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(green.value, [0, 1], [voice.color.brass, voice.color.live]), transform: [{ translateY: nod.value * 3 }] }));
   const mood: Mood = mic === 'off' && !sending ? 'asleep' : calm ? 'caring' : MOOD[phase];
   return (
-    <Pressable testID="voice-disc" accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy, selected: live }} onPress={onPress} style={{ width: compact ? c.widthCompact : c.width }}>
+    <Pressable testID="voice-disc" accessibilityRole="button" accessibilityLabel={label} {...stateOf({ busy, pressed: live })} onPress={onPress} style={[s.target, { width: compact ? c.widthCompact : c.width }]}>
       {({ pressed }) => (
         <>
           {live ? <Halo beat={beat} still={reduce} /> : null}
@@ -54,7 +54,7 @@ export function CoachButton({ phase, mic, beat, nudge, calm, sending, label, cap
             {sending ? <Icon name="send" size={c.icon} color={ink} />
                 : mic === 'off' && open ? <Icon name="mic-off" size={c.icon} color={ink} />
                   : <Voice mood={mood} beat={beat} color={ink} />}
-            <Turn face={caption}><T role="button" fixed numberOfLines={1} style={[faceOf('button'), size, { color: ink }]}>{caption}</T></Turn>
+            <Turn face={caption} roll="start"><T role="button" fixed numberOfLines={1} style={[faceOf('button'), size, { color: ink }]}>{caption}</T></Turn>
           </Animated.View>
         </>
       )}
@@ -109,6 +109,8 @@ function Bar({ index, mood, clock, word, beat, color }: { index: number; mood: M
 }
 
 const s = StyleSheet.create({
+  /** The keyboard's ring follows the shape of the button. */
+  target: { borderRadius: c.radius, borderCurve: 'continuous' },
   body: { height: c.height, borderRadius: c.radius, borderCurve: 'continuous', paddingHorizontal: c.paddingX, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: c.gap },
   raised: { boxShadow: voice.shadow.coach },
   pressed: { transform: [{ scale: c.press }] },
