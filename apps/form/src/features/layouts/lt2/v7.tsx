@@ -18,7 +18,7 @@ export function Today() {
   return (
     <View style={{ flex: 1, backgroundColor: look.page }}>
       <View style={{ flex: 1 }}><Page pad={18}>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 6, paddingTop: short ? 0 : 10, paddingBottom: short ? 4 : 14 }}><T r="hero" size={short ? 30 : 40}>{MONTH.name}</T><T soft>{done ? `${done} workouts recorded` : 'Nothing recorded yet'}</T></View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 6, paddingTop: short ? 0 : 10, paddingBottom: short ? 4 : 14 }}><T r="hero" size={short ? 30 : 40}>{MONTH.name}</T><T soft>{done ? `${done} workouts recorded` : 'Nothing recorded yet'}</T></View>
         <Month onPick={pick} under={under} cell={short ? 44 : Math.min(58, (H - 540) / 6)} />
       </Page></View>
       <Tabs />

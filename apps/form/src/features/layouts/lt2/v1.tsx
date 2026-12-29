@@ -10,8 +10,8 @@ export function lastLine(s: State): string {
   return `${last ? `Your last one was on ${weekday(last)}. ` : ''}${next ? `After this, the next is on ${weekday(next)}.` : ''}`;
 }
 export function Letter({ size, it, open, setOpen }: { size: number; it?: boolean; open: Phrase; setOpen: (p: Phrase) => void }) {
-  const { s, look } = useLt2(), tap = (p: Phrase, text: string) => <T r="hero" it={it} size={size} testID={`lt2-phrase-${p}`} accessibilityRole="button" onPress={() => setOpen(open === p ? null : p)} style={{ color: look.green, textDecorationLine: 'underline', textDecorationStyle: open === p ? 'solid' : 'dotted', textUnderlineOffset: 6, textDecorationThickness: 1.5 } as object}>{text}</T>;
-  const next = workoutDay(s), line = { lineHeight: Math.round(size * 1.42) };
+  const { s, look } = useLt2(), pretty = { textWrap: 'pretty' } as object, tap = (p: Phrase, text: string) => <T r="hero" it={it} size={size} testID={`lt2-phrase-${p}`} accessibilityRole="button" onPress={() => setOpen(open === p ? null : p)} style={{ color: look.green, textDecorationLine: 'underline', textDecorationStyle: open === p ? 'solid' : 'dotted', textUnderlineOffset: 6, textDecorationThickness: 1.5 } as object}>{text}</T>;
+  const next = workoutDay(s), { scale } = useLt2(), line = { lineHeight: Math.round(size * 1.42 * Math.min(scale, 1.25)), ...pretty };
   if (isOn(s)) return <T r="hero" it={it} size={size} style={line}>{hasRecords(s) ? 'Good morning, Alex. Today is ' : 'Welcome, Alex. Your first workout is '}{tap('name', `${NAME.toLowerCase()},`)}{' for '}{tap('length', `${s.minutes} minutes,`)}{' at '}{tap('time', clock(s.hour))}.</T>;
   if (s.days[s.today] === 'done') return <T r="hero" it={it} size={size} style={line}>{`Today is done, Alex. ${next ? `The next workout is on ${weekday(next)}.` : ''}`}</T>;
   if (s.days[s.today - 1] === 'missed') return <T r="hero" it={it} size={size} style={line}>{`Good morning, Alex. ${weekday(s.today - 1)}’s workout is still open. You could do it today, for `}{tap('length', `${s.minutes} minutes,`)}{` or leave it. The next is on ${next ? weekday(next) : 'another day'}.`}</T>;

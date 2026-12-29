@@ -62,7 +62,7 @@ class Engine {
     if (this.player.playing && f.t < before && (this.reps -= 1) <= 0) { this.player.pause(); this.player.seek(0); }
     const w = this.canvas.clientWidth, H = this.canvas.clientHeight; if (!f.track || w < 2 || H < 2) return;
     const [yaw, pitch, zoom] = moveInfo(f.track.id as FigureProps['move']).view, p = h.props;
-    this.renderer.follow(f); this.renderer.render(f, [{ x: 0, y: 0, w, h: H, yaw: yaw + (p.turn ?? 0) + h.turned, pitch, zoom: zoom * (p.zoom ?? 1), rise: p.rise ?? 0, shift: p.shift ?? 0 }]);
+    this.renderer.follow(f); this.renderer.render(f, [{ x: 0, y: 0, w, h: H, yaw: yaw + (p.turn ?? 0) + h.turned, pitch, zoom: zoom * 0.93 * (p.zoom ?? 1), rise: p.rise ?? 0.035, shift: p.shift ?? 0 }]);
     h.onLive(); if (this.player.playing || f.opacity < 1) this.raf = requestAnimationFrame(this.tick);
   };
 }

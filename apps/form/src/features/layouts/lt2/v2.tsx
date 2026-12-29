@@ -30,10 +30,10 @@ export function Today() {
   );
 }
 export function Workout() {
-  const { s, act, look, top, short } = useLt2(), { m, plan, set } = useCurrent();
+  const { s, act, look, top, short, big } = useLt2(), { m, plan, set } = useCurrent();
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: look.page }}>
-      <View style={{ width: 104, backgroundColor: look.sunk, marginTop: top, paddingTop: 8, paddingBottom: 20 }} accessibilityRole="tablist" accessibilityLabel="Movements">
+      <View style={{ width: big ? 124 : 104, backgroundColor: look.sunk, marginTop: top, paddingTop: 8, paddingBottom: 20 }} accessibilityRole="tablist" accessibilityLabel="Movements">
         {plan.map((p, i) => { const on = i === s.move, n = s.log[i].length; return (
           <Tap key={p.id} role="tab" on={on} testID={`lt2-move-${i}`} label={`${p.name}, ${n} of ${p.sets} sets recorded`} onPress={() => act({ type: 'move', index: i })} style={{ flex: 1, paddingLeft: 12, paddingRight: 4, backgroundColor: on ? look.page : 'transparent', borderTopLeftRadius: 24, borderBottomLeftRadius: 24, marginLeft: 6 }}>
             <T r="label" soft={!on}>{p.name}</T>
@@ -43,7 +43,7 @@ export function Workout() {
       <View style={{ flex: 1 }}><Page pad={20} foot={<Log stack />}>
         <WorkoutBar><T r="small" soft>{`Set ${set} of ${m.sets}`}</T></WorkoutBar><T r="title" size={short ? 27 : 31}>{m.name}</T>
         <Cue style={{ marginTop: 4, minHeight: 88 }} />
-        {short ? null : <Fig style={{ flex: 1, minHeight: 130, marginHorizontal: -20 }} />}
+        {big ? null : <Fig style={{ flex: 1, minHeight: short ? 90 : 130, marginHorizontal: -20 }} />}
       </Page></View>
     </View>
   );

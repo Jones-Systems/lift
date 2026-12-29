@@ -19,17 +19,17 @@ export function useColumn() {
 }
 const TONES = ['#d3dfd6', '#dee7df', '#e7ede6', '#eef1ea', '#f4f4ee'];
 export function Today() {
-  const { s, act, look, short, scale } = useLt2(), c = useColumn(), plan = planFor(c.shown), on = isOn(s) || isMissed(s), words = say(s);
+  const { s, act, look, short, scale, big } = useLt2(), c = useColumn(), plan = planFor(c.shown), on = isOn(s) || isMissed(s), words = say(s);
   return (
     <View style={{ flex: 1, backgroundColor: look.page }}>
       <View style={{ flex: 1 }}><Page scroll={false} foot={s.selected === s.today ? <StartButton /> : <Quiet label="Back to today" onPress={() => act({ type: 'home' })} />}>
         <Week style={{ marginHorizontal: -10 }} />
         {s.selected !== s.today ? <Ease on={s.selected} style={{ paddingTop: 24 }}><DayDetail day={s.selected} /></Ease> : <>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', marginTop: short ? 4 : 16 }}><View style={{ flex: 1 }}><T r="title" size={short ? 26 : 31}>{words.title}</T>{isOn(s) ? <T soft>{`${c.shown} minutes, ${setsIn(plan)} sets`}</T> : <T soft>{words.line}</T>}<Changed place="day" /></View></View>
-          {on ? <View onLayout={c.onLayout} style={{ flex: 1, minHeight: 220 * Math.min(scale, 1.8), marginTop: 12 }}>
+          {on ? <View onLayout={c.onLayout} style={{ flex: 1, minHeight: big ? 340 * scale : 220, marginTop: 12 }}>
             <View style={{ height: c.height || undefined, borderRadius: 26, overflow: 'hidden' }}>
               {plan.map((m, i) => <View key={m.id} style={{ flex: m.minutes, backgroundColor: TONES[i], paddingHorizontal: 20, justifyContent: 'center', overflow: 'hidden' }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}><T r={m.minutes > 5 ? 'head' : 'strong'} size={m.minutes > 5 ? (short ? 20 : 24) : 17} numberOfLines={1} style={{ flexShrink: 1 }}>{m.name}</T><T r="small" soft>{`${m.minutes} min`}</T></View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}><T r={m.minutes > 5 ? 'head' : 'strong'} size={m.minutes > 5 ? (short ? 20 : 24) : 17} style={{ flexShrink: 1 }} numberOfLines={1}>{m.name}</T><T r="label" size={16} soft>{`${m.minutes} min`}</T></View>
                 {m.minutes > 5 && !short ? <T soft numberOfLines={1}>{`${m.sets} sets of ${m.reps}`}</T> : null}
               </View>)}
             </View>
@@ -39,10 +39,10 @@ export function Today() {
               onAccessibilityAction={(e) => { const to = e.nativeEvent.actionName === 'increment' ? c.longer : c.shorter; if (to) act({ type: 'minutes', minutes: to }); }}
               style={[{ position: 'absolute', alignSelf: 'center', top: c.height - 24, width: 132, height: 48, alignItems: 'center', justifyContent: 'center' }, { cursor: 'ns-resize', touchAction: 'none', userSelect: 'none' } as object]}><View style={{ width: 64, height: 26, borderRadius: 13, backgroundColor: look.ink, alignItems: 'center', justifyContent: 'center' }}><View style={{ width: 24, height: 2, backgroundColor: '#fff', marginBottom: 4 }} /><View style={{ width: 24, height: 2, backgroundColor: '#fff' }} /></View></View>
           </View> : <DayBody style={{ marginTop: 16, flex: 1 }} />}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
-            {on ? <><Tap testID="lt2-shorter" disabled={!c.shorter} onPress={() => c.shorter && act({ type: 'minutes', minutes: c.shorter })} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: c.shorter ? 1 : 0.45 }}><Icon name="chevron-up" size={20} color={look.green} /><T r="strong" green>Shorter</T></Tap>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, justifyContent: 'space-between', alignItems: 'center', marginTop: 20 }}>
+            {on ? <><Tap testID="lt2-shorter" disabled={!c.shorter} onPress={() => c.shorter && act({ type: 'minutes', minutes: c.shorter })} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: c.shorter ? 1 : 0.45 }}><Icon name="chevron-up" size={20} color={look.green} /><T r="button" green>Shorter</T></Tap>
               {isMissed(s) ? <Quiet testID="lt2-let-go" label="Leave it out" onPress={() => act({ type: 'let-go' })} /> : <Quiet testID="lt2-snack" label="3-minute snack" onPress={() => act({ type: 'snack' })} />}
-              <Tap testID="lt2-longer" disabled={!c.longer} onPress={() => c.longer && act({ type: 'minutes', minutes: c.longer })} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: c.longer ? 1 : 0.45 }}><Icon name="chevron-down" size={20} color={look.green} /><T r="strong" green>Longer</T></Tap></> : <SnackLine />}
+              <Tap testID="lt2-longer" disabled={!c.longer} onPress={() => c.longer && act({ type: 'minutes', minutes: c.longer })} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: c.longer ? 1 : 0.45 }}><Icon name="chevron-down" size={20} color={look.green} /><T r="button" green>Longer</T></Tap></> : <SnackLine />}
           </View>
         </>}
       </Page></View>

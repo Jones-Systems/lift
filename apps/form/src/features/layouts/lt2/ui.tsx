@@ -20,13 +20,13 @@ export type Ctx = { s: State; act: (a: Action) => void; look: Look; calm: boolea
 export const Lt2Context = createContext<Ctx | null>(null);
 export const useLt2 = (): Ctx => { const c = useContext(Lt2Context); if (!c) throw new Error('Outside the page'); return c; };
 
-const ROLE = { hero: [40, 45, 1.25], title: [31, 36, 1.35], head: [24, 30, 1.45], lede: [21, 30, 1.6], body: [17, 25, 9], strong: [17, 25, 9], small: [16, 22, 9], label: [15, 20, 1.5], number: [34, 40, 1.4] } as const;
+const ROLE = { hero: [40, 45, 1.25], title: [31, 36, 1.35], head: [24, 30, 1.45], lede: [21, 30, 1.6], body: [17, 25, 9], strong: [17, 25, 9], small: [16, 22, 9], label: [15, 20, 1.5], number: [34, 40, 1.4], button: [17, 23, 1.45] } as const;
 export type Role = keyof typeof ROLE;
 const SERIF: readonly Role[] = ['hero', 'title', 'head', 'number'];
 export function T({ r = 'body', soft, green, center, it, size, style, ...rest }: TextProps & { r?: Role; soft?: boolean; green?: boolean; center?: boolean; it?: boolean; size?: number }) {
   const { look, scale } = useLt2(), [fs, lh, cap] = ROLE[r], k = Math.min(scale, cap) * (size ? size / fs : 1);
-  const family = it ? 'NewsreaderItalic400' : r === 'lede' ? 'Newsreader400' : SERIF.includes(r) ? look.title : r === 'strong' || r === 'label' ? 'AtkinsonNext600' : 'AtkinsonNext400';
-  const own: TextStyle = { fontFamily: family, fontSize: fs * k, lineHeight: Math.round(lh * k), color: green ? look.green : soft ? look.soft : look.ink, letterSpacing: r === 'hero' || r === 'title' ? -0.3 : 0, textAlign: center ? 'center' : undefined };
+  const family = it ? 'NewsreaderItalic400' : r === 'lede' ? 'Newsreader400' : SERIF.includes(r) ? look.title : r === 'strong' || r === 'button' || r === 'label' ? 'AtkinsonNext600' : 'AtkinsonNext400';
+  const own: TextStyle = { fontFamily: family, fontSize: fs * k, lineHeight: Math.round(lh * k), color: green ? look.green : soft ? look.soft : look.ink, letterSpacing: r === 'hero' || r === 'title' ? -0.3 : 0, textAlign: center ? 'center' : undefined, ...(SERIF.includes(r) || r === 'lede' ? { textWrap: r === 'lede' ? 'pretty' : 'balance' } as object : null) };
   return <Text accessibilityRole={r === 'hero' || r === 'title' ? 'header' : undefined} {...rest} style={[own, r === 'number' && { fontVariant: ['tabular-nums', 'lining-nums'] }, style]} />;
 }
 
@@ -43,11 +43,11 @@ export function Tap({ onPress, label, children, style, on, role = 'button', test
 }
 export function Main({ label, onPress, style, testID = 'lt2-main' }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { look } = useLt2();
-  return <Tap testID={testID} onPress={onPress} style={[{ minHeight: 56, borderRadius: look.pill, backgroundColor: look.green, paddingHorizontal: 22, paddingVertical: 10, alignItems: 'center' }, style]}><T r="strong" center size={18} style={{ color: look.onGreen }}>{label}</T></Tap>;
+  return <Tap testID={testID} onPress={onPress} style={[{ minHeight: 56, borderRadius: look.pill, backgroundColor: look.green, paddingHorizontal: 22, paddingVertical: 10, alignItems: 'center' }, style]}><T r="button" center size={18} style={{ color: look.onGreen }}>{label}</T></Tap>;
 }
 export function Quiet({ label, onPress, style, icon, testID, center }: { label: string; onPress: () => void; style?: StyleProp<ViewStyle>; icon?: IconName; testID?: string; center?: boolean }) {
   const { look } = useLt2();
-  return <Tap testID={testID} onPress={onPress} style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start', gap: 6 }, style]}><T r="strong" green style={{ flexShrink: 1 }}>{label}</T>{icon ? <Icon name={icon} size={18} color={look.green} /> : null}</Tap>;
+  return <Tap testID={testID} onPress={onPress} style={[{ flexDirection: 'row', alignItems: 'center', justifyContent: center ? 'center' : 'flex-start', gap: 6, flexShrink: 1 }, style]}><T r="button" green style={{ flexShrink: 1 }}>{label}</T>{icon ? <View style={{ flexShrink: 0 }}><Icon name={icon} size={18} color={look.green} /></View> : null}</Tap>;
 }
 export function IconTap({ icon, label, onPress, style, testID }: { icon: IconName; label: string; onPress: () => void; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { look } = useLt2();
@@ -56,7 +56,7 @@ export function IconTap({ icon, label, onPress, style, testID }: { icon: IconNam
 /** One of a few answers. */
 export function Choice({ label, on, onPress, style, testID }: { label: string; on?: boolean; onPress: () => void; style?: StyleProp<ViewStyle>; testID?: string }) {
   const { look } = useLt2();
-  return <Tap testID={testID} role={on === undefined ? 'button' : 'radio'} on={on} onPress={onPress} style={[{ minHeight: 46, borderRadius: 23, paddingHorizontal: 17, paddingVertical: 8, backgroundColor: on ? look.ink : look.tint }, style]}><T r="strong" center style={on ? { color: '#ffffff' } : null}>{label}</T></Tap>;
+  return <Tap testID={testID} role={on === undefined ? 'button' : 'radio'} on={on} onPress={onPress} style={[{ minHeight: 46, borderRadius: 23, paddingHorizontal: 17, paddingVertical: 8, backgroundColor: on ? look.ink : look.tint }, style]}><T r="button" center style={on ? { color: '#ffffff' } : null}>{label}</T></Tap>;
 }
 /** What just changed, where it changed, with Undo beside it. */
 export function Changed({ place, style }: { place: Place; style?: StyleProp<ViewStyle> }) {
@@ -86,6 +86,12 @@ export function Page({ children, tabs, foot, tone, scroll = true, pad = 24, topP
       {tabs ? <Tabs /> : null}
     </View>
   );
+}
+
+/** Fills the screen; with large text it scrolls instead, so nothing is cut off. */
+export function Fit({ children, style, tone }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: string }) {
+  const { big, look } = useLt2();
+  return big ? <ScrollView style={{ flex: 1, backgroundColor: tone ?? look.page }} contentContainerStyle={[style, { flexGrow: 1 }]}>{children}</ScrollView> : <View style={[{ flex: 1, backgroundColor: tone ?? look.page }, style]}>{children}</View>;
 }
 
 /** Seven days in a line. Tapping one shows it where the version says. */
@@ -163,7 +169,7 @@ export function StartButton({ style }: { style?: StyleProp<ViewStyle> }) {
 export function DayBody({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, short, big } = useLt2(); if (isOn(s)) return null;
   if (!isRest(s)) return <View style={style}><T r="label" soft style={{ marginBottom: 4 }}>{isMissed(s) ? 'What it holds' : 'What you did'}</T><Contents /></View>;
-  return <View style={[{ flex: 1 }, style]}>{short || big ? null : <Fig move="calf-raise" body style={{ flex: 1, minHeight: 200, marginHorizontal: -20 }} />}<T r="head">If you feel like moving</T><T soft>{`${SNACK.map((m) => m.name).join(', ').replace(/, ([^,]*)$/, ' and $1').toLowerCase().replace(/^./, (x) => x.toUpperCase())}. About three minutes, no equipment.`}</T></View>;
+  return <View style={[{ flex: 1 }, style]}>{big ? null : <Fig move="calf-raise" body turn={-1.9} style={{ flex: 1, minHeight: short ? 120 : 200, marginHorizontal: -20 }} />}<T r="head">If you feel like moving</T><T soft>{`${SNACK.map((m) => m.name).join(', ').replace(/, ([^,]*)$/, ' and $1').toLowerCase().replace(/^./, (x) => x.toUpperCase())}. About three minutes, no equipment.`}</T></View>;
 }
 
 /* ---------------- in a workout ---------------- */
