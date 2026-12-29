@@ -65,6 +65,8 @@ for (let i = 0; i < fig.count; i += 1) {
   let sum = 0; for (let k = 0; k < 4; k += 1) { skin.v[o + BO + fig.bones[i * 4 + k]] += fig.weights[i * 4 + k]; sum += fig.weights[i * 4 + k]; } for (let b = 0; b < B; b += 1) skin.v[o + BO + b] /= sum;
 }
 relax(skin, GR, GR + G, 26, 0.6); normals(skin);
+// A deeply bent elbow stays round when the bones share it more evenly.
+{ const E = head.bind[names.indexOf('ulnaL')], close = (i) => 0.6 * step(0.085, 0.04, Math.hypot(Math.abs(skin.v[i * W]) - E[0], skin.v[i * W + 1] - E[1], skin.v[i * W + 2] - E[2])); relax(skin, BO, BO + B, 14, close); }
 { const grow = { v: new Float32Array(fig.count * W), f: fig.indices }; for (let i = 0; i < fig.count; i += 1) grow.v[i * W] = (GROWTH[fig.labels[fig.label[i]].group] ?? 0) / 1000; relax(grow, 0, 1, 30, 1);
   for (let i = 0; i < fig.count; i += 1) { const o = i * W, v = skin.v, [x, y, z] = [v[o], v[o + 1], v[o + 2]], n = [v[o + 3], v[o + 4], v[o + 5]], trunk = 1 - armOf(v, o);
     const belly = Math.exp(-(((y - 1.0) / 0.085) ** 2)) * trunk * (0.017 * clamp(n[2]) + 0.011 * Math.abs(n[0])), by = fig.height[i] * DEFINITION + grow.v[o] * MASS + belly; for (let k = 0; k < 3; k += 1) v[o + k] += n[k] * by;
@@ -113,11 +115,14 @@ shirt = paint(normals(cut(shirt, (v, o) => armOf(v, o) > 0.5 ? CUT.sleeve - alon
 let shorts = garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.waist + spread - v[o + 1], v[o + 1] - CUT.knee + spread), 60, () => 0.008);
 { const v = shorts.v, id = Object.fromEntries(names.map((n, i) => [n, BO + i])), hips = hang((w, o) => armOf(w, o) < 0.3, trunkAxis, 0.7, 0.94, (y) => 0.007 - 0.004 * step(0.79, 0.83, y), 0.02), legs = [1, -1].map((S) => hang((w, o) => armOf(w, o) < 0.3 && w[o] * S > 0, legAxis(S), CUT.knee - spread, 0.78, (y) => 0.011 + 0.004 * step(0.72, 0.55, y), 0.1));
   for (let i = 0; i < count(shorts); i += 1) { const o = i * W, [x, y, z] = [v[o], v[o + 1], v[o + 2]], S = x > 0 ? 1 : -1, k = step(0.755, 0.7, y), under = step(-0.75, -0.35, v[o + 4]), put = (c, f) => { const now = Math.hypot(x - c.cx, z - c.cz) || 1, to = (c.r + f) / now; return [c.cx + (x - c.cx) * to, c.cz + (z - c.cz) * to]; };
-    const leg = legs[S > 0 ? 0 : 1](x, y, z), a = put(hips(x, y, z), 0), b = put(leg, 0.0028 * noise(leg.a * 13 + S, y * 4, 2) * step(0.74, 0.6, y)); b[0] = S * Math.max(0.003, b[0] * S); const w = Math.max(under, step(0.75, 0.72, y)); v[o] = mix(x, mix(a[0], b[0], k), w); v[o + 2] = mix(z, mix(a[1], b[1], k), w); v[o + 1] -= 0.034 * (1 - w); }
+    const leg = legs[S > 0 ? 0 : 1](x, y, z), a = put(hips(x, y, z), 0), b = put(leg, 0.0028 * noise(leg.a * 13 + S, y * 4, 2) * step(0.74, 0.6, y)); b[0] = S * Math.max(0.003, b[0] * S); const w = Math.max(under, step(0.75, 0.72, y)); v[o] = mix(x, mix(a[0], b[0], k), w); v[o + 2] = mix(z, mix(a[1], b[1], k), w); const mid = step(0.075, 0.02, Math.abs(x)) * (1 - w); v[o + 1] -= 0.034 * (1 - w) + 0.036 * mid;
+    // Between the legs the cloth hangs from both, so it stays flat when they part.
+    for (let b = 0; b < B; b += 1) v[o + BO + b] *= 1 - 0.85 * mid; for (const S of 'LR') v[o + id['fem' + S]] += 0.425 * mid; }
   relax(shorts, 0, 3, 30, 0.5); relax(shorts, BO, BO + B, 16, 0.5);
   // The legs of the shorts swing from the hip, so they do not fold in behind a bent knee.
   for (let i = 0; i < count(shorts); i += 1) for (const S of 'LR') for (const b of ['tib', 'pat', 'kneeH']) { v[i * W + id['fem' + S]] += v[i * W + id[b + S]]; v[i * W + id[b + S]] = 0; } }
 shorts = paint(normals(cut(shorts, (v, o) => Math.min(CUT.waist - v[o + 1], v[o + 1] - CUT.knee))), 3);
+for (let i = 0; i < count(shorts); i += 1) { const o = i * W, v = shorts.v; v[o + AO] = mix(v[o + AO], 1, 0.75) * (1 - 0.4 * step(0.05, 0.02, Math.abs(v[o])) * step(-0.3, -0.7, v[o + 4])); }
 // Muscle colours on the clothes keep clear of the groin and the front of the pelvis, and fade out softly at every border.
 for (const m of [shirt, shorts]) { const at = (n) => GR + groups.indexOf(n), v = m.v; for (let i = 0; i < count(m); i += 1) { const o = i * W, [x, y, z] = [Math.abs(v[o]), v[o + 1], v[o + 2]], inward = -v[o + 3] * Math.sign(v[o]), behind = step(0.035, -0.02, z); if (y > 1.05) continue;
     v[o + at('quads')] *= step(0.74, 0.62, y - 0.5 * (x - 0.13)) * step(0.75, 0.3, inward); v[o + at('adductors')] = step(0.45, 0.8, inward) * step(0.69, 0.62, y) * step(0.5, 0.56, y) * step(0.05, 0.025, Math.abs(z - 0.004)); v[o + at('gluteMax')] *= behind; v[o + at('gluteMed')] *= step(0.07, 0.125, x) * step(0.06, 0.02, z); v[o + at('hams')] *= step(0.76, 0.69, y) * step(0.02, -0.01, z); }

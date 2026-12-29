@@ -56,7 +56,7 @@
 .os-person .os-part .a-fig{flex:1;min-height:0;cursor:grab}
 .os-person .os-part .a-turn{justify-content:center;gap:10px;margin:0;font-size:16px;color:var(--soft)}
 .os-person .os-part .a-turn .a-icon{background:rgba(255,255,255,.7);color:#193d38}
-.os-more .a-muscles{display:grid;gap:8px}
+.os-more .a-muscles{gap:6px 26px}
 .os-more .a-muscles p>span{font-size:16px}
 .os-more .a-pick{flex-wrap:wrap;margin:12px 0 0;padding:0;overflow:visible}
 .os-more .a-chip{background:rgba(255,255,255,.62)}
@@ -126,7 +126,6 @@
   .os-person .os-words h1{font-size:clamp(33px,3.6vw,50px)}
   .os-words p{margin-top:10px;font-size:17px}
   .os-person .os-more{margin-top:16px}
-  .os-more .a-muscles{grid-template-columns:auto auto;justify-content:start;gap:0 20px}
   .os-more .a-chip{min-height:44px}
   .os-rest .os-stage{--clock:min(27vw,41svh)}
   .os-chart .os-slot{margin-top:12px}
@@ -163,7 +162,6 @@
   .os-person:is([data-where=leaving],[data-where=out]) .os-phone{--cut:68%}
   .os-person .os-part .a-turn{position:absolute;inset:auto 16px 8px;justify-content:space-between}
   .os-person .os-part .a-turn p{display:none}
-  .os-person .os-more .a-muscles{grid-template-columns:auto auto;justify-content:start;gap:0 18px}
   .os-more .a-pick.a-pick,.os-more .a-chips{flex-wrap:nowrap;margin:2px calc(var(--gut)*-1) 0;padding:4px var(--gut);overflow-x:auto;scrollbar-width:none}
   .os-more .a-chip{flex:none}
 
@@ -197,5 +195,5 @@
 }
 
 /* Without scripts there is nothing to take out, so the words and the phone stand side by side. */
-@media(scripting:none){.os-slot,.os-more,.os-bar{display:none}@media(min-width:1040px){.os-stage.os-stage{height:auto;grid-template:"words phone" auto/1fr auto;align-items:center}}@media(max-width:1039px){.os-stage.os-stage{grid-template-rows:auto auto}.os-stage .os-phone.os-phone{grid-area:auto}}}
+@media(scripting:none){.os-slot,.os-more,.os-bar{display:none}@media(min-width:1040px){.os-stage.os-stage{height:auto;grid-template:"words phone" auto/1fr 1fr;align-items:center}.os-stage .os-phone.os-phone{justify-self:center}}@media(max-width:1039px){.os-stage.os-stage{grid-template-rows:auto auto}.os-stage .os-phone.os-phone{grid-area:auto}}}
 @media(prefers-reduced-motion:reduce){.os-scene *,.os-scene{transition:none!important}.os-scene .hf-strip{position:relative;padding-top:24px}}

@@ -69,7 +69,7 @@ const among = (box, {act, v}) => [...box.querySelectorAll(`[data-act="${act}"]`)
 function createScene(root) {
   const id = root.dataset.scene, is = SCENES[id], q = x => root.querySelector(x), stage = q('[data-stage]'), slot = q('.os-slot'), part = q('[data-part]'), more = q('[data-more]'), bar = q('[data-controls]'), say = q('[data-say]'), liftButton = q('[data-lift]');
   let where = 'in', landing = 0, active = false, mine = false, kept = false;
-  const app = createApp(q('[data-app]'), {state: is.seq.start(), figure: LOOK, onUse: e => { if (e.type === 'wheel' || (e.type === 'pointerdown' && e.pointerType !== 'mouse')) return; take(); }});
+  const app = createApp(q('[data-app]'), {state: is.seq.start(), figure: LOOK, onUse: () => take()});
   const outside = () => where === 'leaving' || where === 'out';
 
   /** The demonstration taps whichever of the two is really there: the part outside if it is out, otherwise the phone. */
@@ -146,7 +146,7 @@ function createScene(root) {
   });
 
   app.listen(show); show(app.state, null); words('idle'); bar.hidden = false; slot.inert = true;
-  if (calm.matches) { bar.hidden = true; app.set((is.ready ?? is.seq.start)()); liftOut(true); const pictures = q('[data-strip]'); pictures.hidden = false; strip(pictures, is.seq, {look: LOOK}); }
+  if (calm.matches) { bar.hidden = true; app.set((is.ready ?? is.seq.start)()); liftOut(true); if (id === 'coach') app.dispatch({act: 'go', v: 'today'}); const pictures = q('[data-strip]'); pictures.hidden = false; strip(pictures, is.seq, {look: LOOK}); }
   return {
     root, stage, id, app, get where() { return where; },
     /** The scene is well in view: its part comes out, and shows itself once unless the visitor has already used it. */

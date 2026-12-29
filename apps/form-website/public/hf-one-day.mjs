@@ -40,11 +40,7 @@ const askFor = id => { let ask = HOTEL; for (const k of ORDER.slice(0, ORDER.ind
 const sequence = id => ({id, ...DAY[id](askFor(id))});
 
 /* ---------- The phone ---------- */
-const app = createApp($('[data-app]'), {state: initial(), figure: LOOK, onUse: e => {
-  // Scrolling the day with the pointer or a thumb on the phone is still scrolling the day. A tap, a click or a key is what takes over.
-  if (!used && (e.type === 'wheel' || (e.type === 'pointerdown' && e.pointerType !== 'mouse'))) return;
-  hold(true); tidy(); player.release();
-}});
+const app = createApp($('[data-app]'), {state: initial(), figure: LOOK, onUse: () => { hold(true); tidy(); player.release(); }});
 /** Once the phone is the visitor's, its screens scroll by themselves too. Until then every scroll belongs to the page. */
 function hold(on) { used = on; day.classList.toggle('is-theirs', on); }
 const field = () => app.glass.querySelector('[name=say]');
@@ -146,4 +142,4 @@ if (calm.matches) {
   if (ORDER.includes(wanted) || wanted === 'later') { history.scrollRestoration = 'manual'; if (wanted === 'later') show(ORDER.length - 1); jumpTo(wanted, false); } else follow();
   addEventListener('scroll', soon, {passive: true}); addEventListener('resize', () => { measure(); soon(); }); document.fonts?.ready.then(() => { measure(); soon(); });
 }
-(globalThis.requestIdleCallback ?? setTimeout)(() => loadPerson());
+requestAnimationFrame(() => setTimeout(() => loadPerson().then(f => document.body.classList.toggle('has-stills', !f))));
