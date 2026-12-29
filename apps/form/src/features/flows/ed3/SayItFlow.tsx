@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../shared/motionProvider';
+import { useTextScale } from '../../../variants/a/theme';
 import { CoachStrip } from './CoachStrip';
 import { changesIn, currentOf, FIRST, limits, linesOf, pendingKeys, reduce, sampleWords, screenOf, shownLines, stateFor, type State } from './flow';
 import { useGlide } from './glide';
@@ -82,10 +83,11 @@ export function SayItFlow({ initial }: { initial?: string }) {
   const worked = useRef(false);
   useEffect(() => { if (phase === 'doing') worked.current = true; else if (worked.current) { worked.current = false; scroll.current?.scrollTo({ y: 0, animated: !reduceMotion }); } }, [phase, reduceMotion]);
 
+  const large = useTextScale().fontScale > 1.3;
   const small = window_.height < s.statusSmallest, top = small ? s.s12 : insets.top, bottom = Math.max(s.s12, small ? s.s12 : insets.bottom);
   const strip = <CoachStrip state={state} act={act} raised={!state.started && (waiting > 0 || busy)} onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} />;
   const now = state.begun ? currentOf(state) : null;
-  if (state.started) return <View style={[st.room, visible !== null && { height: visible, flex: 0 }]}><WorkoutNow state={state} act={act} strip={strip} top={top} bottom={bottom} hideAction={cramped} reduceMotion={reduceMotion} /></View>;
+  if (state.started) return <View style={[st.room, visible !== null && { height: visible, flex: 0 }]}><WorkoutNow state={state} act={act} strip={strip} top={top} bottom={bottom} hideAction={cramped} reduceMotion={reduceMotion} picture={!(small && large)} /></View>;
 
   return (
     <View testID="ed3-screen" style={[st.room, (waiting > 0 || busy) && st.mist, visible !== null && { height: visible, flex: 0 }]}>
@@ -107,7 +109,7 @@ export function SayItFlow({ initial }: { initial?: string }) {
           {state.done.map((r) => <View key={`done-${r.key}`} style={st.finished}><T color={c.soft}>{`${moveOf(r.move).name}, ${setsWords(r.sets)} done`}</T></View>)}
           {lines.map((l) => (
             <View key={l.key} ref={row(l.key)}>
-              <WorkoutRow line={l} lines={lines} pending={pending.includes(l.key)} dim={pending.length > 0 && !pending.includes(l.key) && phase !== 'doing' && phase !== 'rest'} limits={limits(state)} compact={small} open={state.open === l.key} busy={busy} act={act} reduceMotion={reduceMotion}
+              <WorkoutRow line={l} lines={lines} pending={pending.includes(l.key)} soon={phase === 'rest' || phase === 'listening'} dim={pending.length > 0 && !pending.includes(l.key) && phase !== 'doing' && phase !== 'rest'} limits={limits(state)} compact={small} open={state.open === l.key} busy={busy} act={act} reduceMotion={reduceMotion}
                 status={now?.line.key === l.key && now.set > 1 ? `Set ${now.set} of ${now.row.sets} next` : undefined} />
             </View>
           ))}
@@ -117,7 +119,7 @@ export function SayItFlow({ initial }: { initial?: string }) {
           <View style={[st.actions, { paddingBottom: bottom }]}>
             {reviewing ? <>
               <Button testID="ed3-undo-all" tone="quiet" label="Undo all" onPress={() => act({ type: 'undo-all' })} disabled={busy} />
-              <Button testID="ed3-keep" label="Keep changes" onPress={() => act({ type: 'keep' })} disabled={busy} style={st.grow} />
+              <Button testID="ed3-keep" label={large ? 'Keep' : 'Keep changes'} onPress={() => act({ type: 'keep' })} disabled={busy} style={st.grow} />
             </> : <Button testID="ed3-start" label={state.begun ? 'Back to your set' : 'Start workout'} onPress={() => act({ type: 'start' })} disabled={busy || !rows.length || state.note.kind === 'care'} style={st.grow} />}
           </View>
         )}

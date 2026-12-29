@@ -71,6 +71,10 @@ describe('what a sentence changes', () => {
     s = run(s, say('dumbbells only'));
     expect(s.done.map((r) => r.move)).toEqual(['back-squat']);
     expect(names(s)[0]).toBe('Floor press');
+    const later = run(s, say('make this one lighter'));
+    expect(linesOf(later).filter((l, i) => nowOf(l)?.kg !== nowOf(linesOf(s)[i])?.kg).map((l) => l.key)).toEqual(['push']);
+    const sets = (x: State) => active(linesOf(x)).reduce((n, r) => n + r.sets, 0);
+    expect(sets(run(s, say('60 minutes')))).toBe(sets(s));
   });
 });
 

@@ -2,7 +2,7 @@
   "code": "ED3",
   "new": true,
   "title": "Say what to change, and watch the workout change",
-  "state": "draft",
+  "state": "ready",
   "summary": "You say or type what should be different in one sentence, and the workout on the screen changes row by row, with each change marked and undoable where it happened.",
   "changes": [
     "Tap the microphone, or type something like “dumbbells only, 20 minutes, go easy on my knee”, and watch each exercise change in place.",

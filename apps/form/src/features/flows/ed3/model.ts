@@ -18,17 +18,17 @@ export type Row = { key: string; move: string; sets: number; reps: number; kg: n
 const m = (move: Move): Move => move;
 export const MOVES: readonly Move[] = [
   m({ id: 'back-squat', name: 'Back squat', slot: 'legs', needs: ['barbell'], bothers: ['knee', 'back'], reps: 8, kg: 40, step: 2.5, rest: 80, cues: ['Sit between your feet, whole foot flat.', 'Knees point the same way as your toes.'] }),
-  m({ id: 'dumbbell-squat', name: 'Dumbbell squat', slot: 'legs', needs: ['dumbbells'], bothers: ['knee'], kinder: { back: 'Weights at your sides, not on your back' }, reps: 10, kg: 12, each: true, step: 1, rest: 80, cues: ['Let the weights hang straight down.', 'Sit between your feet, whole foot flat.'] }),
+  m({ id: 'dumbbell-squat', name: 'Dumbbell squat', slot: 'legs', needs: ['dumbbells'], bothers: ['knee'], kinder: { back: 'No bar on your back' }, reps: 10, kg: 12, each: true, step: 1, rest: 80, cues: ['Let the weights hang straight down.', 'Sit between your feet, whole foot flat.'] }),
   m({ id: 'dumbbell-rdl', name: 'Romanian deadlift', slot: 'legs', needs: ['dumbbells'], bothers: ['back'], kinder: { knee: 'Less bend at the knee' }, reps: 10, kg: 12, each: true, step: 1, rest: 80, cues: ['Push your hips back, shins still.', 'Stop when you feel the back of your thighs.'] }),
   m({ id: 'glute-bridge', name: 'Glute bridge', slot: 'legs', needs: [], bothers: [], kinder: { knee: 'Knees stay in one place', back: 'Lying down, back supported' }, reps: 12, kg: null, step: 0, rest: 60, cues: ['Press through your heels.', 'Pause at the top, then lower slowly.'] }),
   m({ id: 'bench-press', name: 'Bench press', slot: 'push', needs: ['barbell', 'bench'], bothers: ['shoulder'], reps: 8, kg: 30, step: 2.5, rest: 80, cues: ['Lower with control to mid chest.', 'Keep both feet on the floor.'] }),
   m({ id: 'dumbbell-bench', name: 'Dumbbell bench press', slot: 'push', needs: ['dumbbells', 'bench'], bothers: ['shoulder'], reps: 10, kg: 10, each: true, step: 1, rest: 80, cues: ['Lower until your elbows are level with the bench.', 'Press up and slightly in.'] }),
-  m({ id: 'floor-press', name: 'Floor press', slot: 'push', needs: ['dumbbells'], bothers: [], kinder: { shoulder: 'The floor stops your elbows early' }, reps: 10, kg: 10, each: true, step: 1, rest: 80, cues: ['Lie down, knees bent, weights over your chest.', 'Lower until your upper arms touch the floor.'] }),
+  m({ id: 'floor-press', name: 'Floor press', slot: 'push', needs: ['dumbbells'], bothers: [], kinder: { shoulder: 'Elbows stop at the floor' }, reps: 10, kg: 10, each: true, step: 1, rest: 80, cues: ['Lie down, knees bent, weights over your chest.', 'Lower until your upper arms touch the floor.'] }),
   m({ id: 'push-up', name: 'Push-up', slot: 'push', needs: [], bothers: ['shoulder'], reps: 8, kg: null, step: 0, rest: 70, cues: ['Keep one long line from head to heels.', 'Hands just wider than your shoulders.'] }),
   m({ id: 'wall-push-up', name: 'Wall push-up', slot: 'push', needs: [], bothers: [], kinder: { shoulder: 'Standing up, much less load' }, reps: 12, kg: null, step: 0, rest: 60, cues: ['Stand an arm’s length from the wall.', 'Bring your chest to the wall in one line.'] }),
   m({ id: 'barbell-row', name: 'Bent-over row', slot: 'pull', needs: ['barbell'], bothers: ['back'], reps: 10, kg: 30, step: 2.5, rest: 80, cues: ['Pull toward your belly.', 'Keep your back one shape.'] }),
   m({ id: 'dumbbell-row', name: 'Dumbbell row', slot: 'pull', needs: ['dumbbells'], bothers: ['back'], reps: 10, kg: 10, each: true, step: 1, rest: 80, cues: ['Lean forward, back one shape.', 'Draw your elbows past your ribs.'] }),
-  m({ id: 'supported-row', name: 'One-arm row', slot: 'pull', needs: ['dumbbells'], bothers: [], kinder: { back: 'One hand takes the weight off your back' }, reps: 10, side: true, kg: 10, step: 1, rest: 60, cues: ['Lean on the chair with your free hand.', 'Draw your elbow past your ribs.'] }),
+  m({ id: 'supported-row', name: 'One-arm row', slot: 'pull', needs: ['dumbbells'], bothers: [], kinder: { back: 'One hand supports you' }, reps: 10, side: true, kg: 10, step: 1, rest: 60, cues: ['Lean on the chair with your free hand.', 'Draw your elbow past your ribs.'] }),
   m({ id: 'floor-raise', name: 'Face-down arm raise', slot: 'pull', needs: [], bothers: [], kinder: { back: 'Lying down, small movement' }, reps: 10, kg: null, step: 0, rest: 60, cues: ['Lie face down, arms in a Y.', 'Lift your arms, thumbs up, and pause.'] }),
   m({ id: 'reverse-lunge', name: 'Reverse lunge', slot: 'single', needs: ['dumbbells'], bothers: ['knee'], reps: 8, side: true, kg: 8, each: true, step: 1, rest: 60, cues: ['Step back and drop straight down.', 'Push through the front foot.'] }),
   m({ id: 'one-leg-bridge', name: 'One-leg glute bridge', slot: 'single', needs: [], bothers: [], kinder: { knee: 'Knees stay in one place' }, reps: 8, side: true, kg: null, step: 0, rest: 50, cues: ['One foot on the floor, hips level.', 'Pause at the top, then lower slowly.'] }),
@@ -49,7 +49,7 @@ export const START: readonly Row[] = [fresh('legs', 'back-squat', 3), fresh('pus
 
 /* ---------------- words for a row ---------------- */
 export const setsWords = (n: number) => `${n} ${n === 1 ? 'set' : 'sets'}`;
-export function weightWords(row: Row): string { const x = moveOf(row.move); return row.kg === null ? 'bodyweight' : `${row.kg} kg${x.each ? ' each hand' : ''}`; }
+export function weightWords(row: Row): string { const x = moveOf(row.move); return row.kg === null ? 'bodyweight' : `${row.kg}\u00a0kg${x.each ? ' each hand' : ''}`; }
 export function repWords(row: Row): string { const x = moveOf(row.move); return `${row.reps}${x.unit ? ' seconds' : ''}${x.side ? ' a side' : ''}`; }
 export const rowWords = (row: Row) => `${setsWords(row.sets)} of ${repWords(row)} · ${weightWords(row)}`;
 
@@ -172,8 +172,9 @@ export function derive(base: readonly Row[], r: Request, warmUp: number = WARM_U
       // Cutting goes a whole exercise at a time, so there can be room left for a short version of one that was cut.
       for (const l of mainFirst) if (!l.to && !l.back && l.from && l.whys[0]?.startsWith('To fit')) { const was = kept.get(l.key); if (!was || was.sets < 2) continue; l.to = { ...was, sets: 2 }; if (over()) l.to = null; else l.whys = whysOf.get(l.key) ?? []; }
     }
-    // More time than the workout takes: another set, main exercises first, while it still fits.
-    else for (const l of mainFirst) if (!l.back && l.to && l.to.sets < 5) { const was: Row = l.to; l.to = { ...was, sets: was.sets + 1 }; if (over()) { l.to = was; break; } }
+    // More time than the workout takes: another set, main exercises first, while it still fits. Once it has begun a time is
+    // only ever a limit.
+    else if (warmUp > 0) for (const l of mainFirst) if (!l.back && l.to && l.to.sets < 5) { const was: Row = l.to; l.to = { ...was, sets: was.sets + 1 }; if (over()) { l.to = was; break; } }
     nudgeSets((id) => id > time.id);
   }
   for (const w of all('weight')) for (const l of lines) if (l.to && l.to.kg !== null && (!w.ask.key || w.ask.key === l.key)) {

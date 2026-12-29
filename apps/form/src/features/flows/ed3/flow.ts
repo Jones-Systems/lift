@@ -8,7 +8,7 @@ export type Phase = 'rest' | 'listening' | 'thinking' | 'doing';
 /** What Coach last had to say, when it is not simply reporting the changes. */
 export type Note =
   | { kind: 'hello' } | { kind: 'changes' } | { kind: 'vague'; way: 'easier' | 'harder' } | { kind: 'missed' } | { kind: 'fits' } | { kind: 'care' } | { kind: 'rest-day' }
-  | { kind: 'kept' } | { kind: 'undone' } | { kind: 'back'; name: string; again: boolean } | { kind: 'cut-off' } | { kind: 'waiting' } | { kind: 'stopped' } | { kind: 'going' } | { kind: 'logged'; set: number };
+  | { kind: 'kept' } | { kind: 'undone' } | { kind: 'back'; name: string; again: boolean } | { kind: 'cut-off' } | { kind: 'waiting' } | { kind: 'stopped' } | { kind: 'going' } | { kind: 'logged'; set: number } | { kind: 'unheard' };
 
 export type State = {
   /** The workout as it was last kept. */ base: readonly Row[]; request: Request; phase: Phase;
@@ -44,23 +44,30 @@ export function wouldChange(s: State, next: Request): string[] {
   const now = linesOf(s), then = linesOf(s, next), keys = [...new Set([...then.map((l) => l.key), ...now.map((l) => l.key)])];
   return keys.filter((k) => face(now.find((l) => l.key === k)) !== face(then.find((l) => l.key === k)));
 }
+/** During a workout, "this one" is the exercise that is on now. */
+function named(s: State, text: string): string { const now = s.begun ? currentOf(s) : null; return now ? text.replace(/\bthis( one| exercise)?\b/gi, nameInText(now.row)) : text; }
 /** What a sentence would ask for on top of what was asked already. */
 export function requestFor(s: State, text: string): Request {
-  const h = understand(text, linesOf(s), warm(s), limits(s)); return h.back.reduce(putBack, ask(s.request, h.asks));
+  const h = understand(named(s, text), linesOf(s), warm(s), limits(s)); return h.back.reduce(putBack, ask(s.request, h.asks));
 }
 
 const rest = (s: State, note: Note): State => ({ ...s, phase: 'rest', note, heard: '', before: [], order: [], step: 0 });
 const work = (s: State, next: Request, said: string): State => ({ ...s, phase: 'thinking', next, said, draft: '', heard: '', open: null, undone: null });
 
+/** Notes about the words in the field, not about the workout. */
+const PASSING: readonly Note['kind'][] = ['stopped', 'cut-off', 'missed', 'unheard'];
+const standingNote = (s: State): Note => (s.request.wishes.length ? { kind: 'changes' } : { kind: s.begun ? 'going' : 'hello' });
+
 export function reduce(s: State, a: Action): State {
   switch (a.type) {
-    case 'draft': return { ...s, draft: a.text };
+    // Once someone edits the words, what happened to them before is no longer news.
+    case 'draft': return { ...s, draft: a.text, note: PASSING.includes(s.note.kind) ? standingNote(s) : s.note };
     case 'listen': return s.phase === 'rest' ? { ...s, phase: 'listening', heard: '', draft: '', sample: false, open: null } : s;
     case 'words': return s.phase === 'listening' ? { ...s, heard: a.text, sample: a.sample ?? s.sample } : s;
     case 'edit-words': return s.phase === 'listening' ? { ...rest(s, a.cutOff ? { kind: 'cut-off' } : s.note), draft: s.heard } : s;
     case 'say': {
-      const text = a.text.trim(); if (!text) return rest(s, s.note);
-      const h = understand(text, linesOf(s), warm(s), limits(s)), clean = { ...s, draft: '' };
+      const text = a.text.trim(); if (!text) return rest(s, s.phase === 'listening' ? { kind: 'unheard' } : s.note);
+      const h = understand(named(s, text), linesOf(s), warm(s), limits(s)), clean = { ...s, draft: '' };
       if (h.care) return rest(clean, { kind: 'care' });
       if (h.command === 'undo-all') return reduce(clean, { type: 'undo-all' });
       if (h.command === 'keep') return reduce(clean, { type: 'keep' });
@@ -99,7 +106,7 @@ export function reduce(s: State, a: Action): State {
     case 'unkeep': return s.kept ? { ...rest(s, { kind: 'changes' }), base: s.kept.base, request: s.kept.request, standing: s.kept.standing, kept: null } : s;
     case 'open': return { ...s, open: s.open === a.key ? null : a.key };
     case 'rest-day': return rest(s, { kind: 'rest-day' });
-    case 'fine': return rest(s, s.request.wishes.length ? { kind: 'changes' } : { kind: s.begun ? 'going' : 'hello' });
+    case 'fine': return rest(s, standingNote(s));
     case 'start': return { ...rest(s, s.begun ? s.note : { kind: 'going' }), started: true, begun: true, open: null, kept: null };
     case 'leave': return { ...s, started: false };
     // Once the workout has begun a change counts straight away: there is nothing to keep, only something to undo.
@@ -146,12 +153,13 @@ export function message(s: State): string {
     if (!from) return `Adding ${nameInText(to)}`;
     return from.move === to.move ? `Adjusting the ${shortName(to)}` : `${moveOf(from.move).name} becomes ${nameInText(to)}`;
   }
-  if (s.phase === 'rest' && s.draft.trim()) {
-    const h = understand(s.draft, lines, warm(s), limits(s)), list = h.asks.map((x) => x.label.toLowerCase());
+  if (s.phase === 'rest' && s.draft.trim() && !PASSING.includes(s.note.kind)) {
+    const h = understand(named(s, s.draft), lines, warm(s), limits(s)), list = [...h.asks.map((x) => x.label.toLowerCase()), ...h.back.flatMap((key) => { const row = lines.find((l) => l.key === key)?.from; return row ? `${nameInText(row)} back` : []; })];
     if (list.length) return `Will change: ${list.join(', ')}`;
   }
   switch (s.note.kind) {
     case 'hello': return 'What should be different today?';
+    case 'unheard': return 'I didn’t hear anything. Try again, or tap one of these.';
     case 'logged': return `Set ${s.note.set} logged. How was it?`;
     case 'going': return 'Something not right? Say so.';
     case 'changes': return n ? (s.begun ? `Done. ${count(n)} to what’s left.${late}` : `${count(n)}, not kept yet.${late}`) : 'Everything is as it was.';
@@ -198,6 +206,8 @@ export function suggestions(s: State): Suggestion[] {
 
 /** What the sample voice says next, so a second try says something new. */
 export function sampleWords(s: State): string {
+  const now = s.begun ? currentOf(s) : null;
+  if (now) return moveOf(now.row.move).bothers.includes('knee') ? 'My knee is a bit sore' : now.row.kg === null ? 'One less set of this one' : 'Make this one a bit lighter';
   if (!s.request.wishes.length) return s.kept ? 'Make it a bit lighter and add something for my core' : 'Dumbbells only, twenty minutes, and go easy on my knee';
   const lunge = linesOf(s).find((l) => l.key === 'single' && isChanged(l));
   return lunge ? 'Put the lunges back and make everything lighter' : 'Add something for my core';
@@ -207,9 +217,9 @@ export function sampleWords(s: State): string {
 export function screenOf(s: State): string {
   if (s.started) return 'workout';
   if (s.phase !== 'rest') return s.phase;
-  if (s.draft.trim()) return 'typing';
+  if (s.draft.trim() && !PASSING.includes(s.note.kind)) return 'typing';
   if (s.open) return 'exercise';
-  return { hello: 'ready', changes: overBy(s) ? 'over-time' : 'done', vague: 'question', missed: 'not-understood', fits: 'already-fits', care: 'stop', 'rest-day': 'left-for-today', kept: 'kept', undone: 'undone-all', back: 'undone-one', 'cut-off': 'cut-off', waiting: 'waiting', stopped: 'stopped', going: 'ready', logged: 'ready' }[s.note.kind];
+  return { hello: 'ready', changes: overBy(s) ? 'over-time' : 'done', vague: 'question', missed: 'not-understood', fits: 'already-fits', care: 'stop', 'rest-day': 'left-for-today', kept: 'kept', undone: 'undone-all', back: 'undone-one', 'cut-off': 'cut-off', waiting: 'waiting', stopped: 'stopped', going: 'ready', logged: 'ready', unheard: 'not-heard' }[s.note.kind];
 }
 
 /** Opens one state directly, by walking there with the same taps a person would make. */

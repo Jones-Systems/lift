@@ -9,7 +9,7 @@ import { Button, Chip, RowAction, T } from './parts';
 import { c, look, s } from './tokens';
 import { changeWords } from './WorkoutRow';
 
-export function WorkoutNow({ state, act, strip, top, bottom, hideAction, reduceMotion }: { state: State; act: (a: Action) => void; strip: ReactNode; top: number; bottom: number; /** While the keyboard is up. */ hideAction: boolean; reduceMotion: boolean }) {
+export function WorkoutNow({ state, act, strip, top, bottom, hideAction, reduceMotion, picture }: { state: State; act: (a: Action) => void; strip: ReactNode; top: number; bottom: number; /** While the keyboard is up. */ hideAction: boolean; reduceMotion: boolean; /** False where large text on a short phone leaves no room for one. */ picture: boolean }) {
   const now = currentOf(state);
   if (!now) {
     return (
@@ -22,7 +22,7 @@ export function WorkoutNow({ state, act, strip, top, bottom, hideAction, reduceM
       </View>
     );
   }
-  const { line, row, set } = now, move = moveOf(row.move), pictured = hasFigure(move.id), marked = isChanged(line) || line.back, after = shownLines(state).filter((l) => l.key !== line.key && nowOf(l)).map((l) => moveOf(nowOf(l)!.move).name);
+  const { line, row, set } = now, move = moveOf(row.move), pictured = picture && hasFigure(move.id), marked = isChanged(line) || line.back, after = shownLines(state).filter((l) => l.key !== line.key && nowOf(l)).map((l) => moveOf(nowOf(l)!.move).name);
   return (
     <View testID="ed3-workout" style={st.column}>
       <View style={pictured ? st.stage : [st.bare, { paddingTop: top }]}>

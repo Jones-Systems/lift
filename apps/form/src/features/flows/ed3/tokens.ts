@@ -22,7 +22,7 @@ export const type = {
   title: { fontFamily: 'Bricolage700', fontSize: 30, lineHeight: 35, letterSpacing: -0.4 },
   name: { fontFamily: 'AtkinsonNext600', fontSize: 19, lineHeight: 24 },
   say: { fontFamily: 'AtkinsonNext600', fontSize: 18, lineHeight: 24 },
-  hear: { fontFamily: 'AtkinsonNext600', fontSize: 21, lineHeight: 28 },
+  hear: { fontFamily: 'AtkinsonNext600', fontSize: 19, lineHeight: 25 },
   body: { fontFamily: 'AtkinsonNext400', fontSize: 17, lineHeight: 23 },
   button: { fontFamily: 'AtkinsonNext600', fontSize: 18, lineHeight: 24 },
   chip: { fontFamily: 'AtkinsonNext600', fontSize: 16, lineHeight: 22 },

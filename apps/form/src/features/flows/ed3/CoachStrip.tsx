@@ -46,7 +46,7 @@ export function CoachStrip({ state, act, raised, onFocus, onBlur }: { state: Sta
       </ScrollView>
       <View style={[st.field, focused && st.focused]}>
         <TextInput ref={input} testID="ed3-field" accessibilityLabel="Tell Coach what to change" value={state.draft} onChangeText={(text) => act({ type: 'draft', text })} onSubmitEditing={send} onFocus={() => { setFocused(true); onFocus(); }} onBlur={() => { setFocused(false); onBlur(); }}
-          placeholder={state.request.wishes.length ? 'Say or type another change' : 'Say it or type it'} placeholderTextColor={c.soft} returnKeyType="send" enterKeyHint="send" allowFontScaling={false}
+          placeholder={state.request.wishes.length ? 'Anything else?' : 'Say it or type it'} placeholderTextColor={c.soft} returnKeyType="send" enterKeyHint="send" allowFontScaling={false}
           style={[st.input, type.body, { fontSize: type.body.fontSize * k, lineHeight: type.body.lineHeight * k }]} />
         {typed
           ? <IconButton testID="ed3-send" icon="arrow-right" label="Make this change" fill={c.green} color={c.onGreen} onPress={send} />
@@ -67,7 +67,7 @@ const st = StyleSheet.create({
   field: { marginHorizontal: s.s12, minHeight: s.field, borderRadius: s.stripRadius, backgroundColor: c.field, borderWidth: s.line, borderColor: c.fieldLine, flexDirection: 'row', alignItems: 'center', paddingRight: s.s2 },
   focused: { borderColor: c.green, borderWidth: s.s2 },
   // The field itself shows where the cursor is, so the browser's own box inside it is not needed.
-  input: { outlineWidth: 0, flex: 1, minWidth: 0, minHeight: s.target, paddingHorizontal: s.s16, color: c.ink },
+  input: { ...({ outlineStyle: 'none' } as object), flex: 1, minWidth: 0, minHeight: s.target, paddingHorizontal: s.s16, color: c.ink },
   controls: { minHeight: s.field, marginHorizontal: s.s12, flexDirection: 'row', alignItems: 'center', gap: s.s8 },
   short: { minHeight: s.field },
   grow: { flex: 1, minHeight: s.field },

@@ -15,11 +15,11 @@ export function changeWords(l: Line): string {
   return l.kind === 'swap' && l.why ? `${was}. ${l.why}` : was || l.why;
 }
 
-export function WorkoutRow({ line, pending, dim, open, busy, act, reduceMotion, lines, limits, compact, status }: {
-  line: Line; /** About to change. */ pending: boolean; /** Not touched by what is being said. */ dim: boolean; open: boolean; busy: boolean; act: (a: Action) => void; reduceMotion: boolean; lines: readonly Line[]; limits: Limits; /** A short phone: rows stand closer. */ compact: boolean; /** Where this exercise is in a workout that has begun. */ status?: string;
+export function WorkoutRow({ line, pending, dim, soon, open, busy, act, reduceMotion, lines, limits, compact, status }: {
+  line: Line; /** About to change. */ pending: boolean; /** Still only words: nothing is changing yet. */ soon: boolean; /** Not touched by what is being said. */ dim: boolean; open: boolean; busy: boolean; act: (a: Action) => void; reduceMotion: boolean; lines: readonly Line[]; limits: Limits; /** A short phone: rows stand closer. */ compact: boolean; /** Where this exercise is in a workout that has begun. */ status?: string;
 }) {
   const row = nowOf(line), was = line.from, name = moveOf((row ?? was ?? line.to)!.move).name, changed = isChanged(line), marked = changed || line.back;
-  const action: ReactNode = pending ? <View style={st.pending}><T as="chip" color={c.green}>Changing</T></View>
+  const action: ReactNode = pending ? <View style={st.pending}><T as="chip" color={c.green}>{soon ? 'Will change' : 'Changing'}</T></View>
     : marked && !busy ? <RowAction kind={line.back ? 'redo' : 'undo'} name={name} testID={`ed3-${line.back ? 'redo' : 'undo'}-${line.key}`} onPress={() => act({ type: line.back ? 'again' : 'back', key: line.key })} />
       : null;
   if (!row) {
