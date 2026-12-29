@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { Arrive, Back, Btn, Changed, DayEnd, k, Page, Placeholder, T, Tap, useKept, useScreen, useSkin, type Said, type VersionProps } from './kit';
+import { Arrive, Back, Btn, Changed, DayEnd, k, Page, Placeholder, T, Tap, useBig, useKept, useScreen, useSkin, type Said, type VersionProps } from './kit';
 import { date, hasMembership, longDate, money, MOVES, plus, price, reminderDay, TODAY, TRIAL_DAYS, type Life, type MoveId } from './model';
 import { u } from './tokens';
 
@@ -36,13 +36,13 @@ function summary(l: Life): { word: string; more: string; tone: 'action' | 'soft'
 const Dot = ({ tone }: { tone: 'action' | 'soft' | 'care' }) => { const skin = useSkin(); return <Icon name={tone === 'action' ? 'circle-check' : tone === 'care' ? 'triangle-alert' : 'pencil'} size={u[22]} color={skin[tone]} />; };
 
 function Now({ life, send, onBoard, asking }: { life: Life; send: VersionProps['send']; onBoard: () => void; asking: boolean }) {
-  const skin = useSkin(), member = hasMembership(life), sum = summary(life), [at, setAt] = useState<MoveId>('back-squat'), [open, setOpen] = useState(asking), [mine, setMine] = useKept<Partial<Record<MoveId, number>>>('by-hand', {});
+  const skin = useSkin(), big = useBig(), member = hasMembership(life), sum = summary(life), [at, setAt] = useState<MoveId>('back-squat'), [open, setOpen] = useState(asking), [mine, setMine] = useKept<Partial<Record<MoveId, number>>>('by-hand', {});
   const m = MOVES[at], last = [m.lb - 10, m.lb - 5, m.lb - 5].map((x) => Math.max(0, x)), calc = member ? m.lb : null, value = mine[at] ?? calc;
   useScreen('Today');
   return (
     <Page id="v9-now" gap={u[18]} foot={<DayEnd send={send} />}>
-      <View style={k.side}>
-        <View style={k.fill}><T tone="soft">{longDate(life.day)}</T><T k="title" header>Legs and back</T></View>
+      <View style={[k.side, big && k.stack]}>
+        <View style={big ? null : k.fill}><T tone="soft">{longDate(life.day)}</T><T k="title" header>Legs and back</T></View>
         <Tap id="v9-board" label={`Status: ${sum.word}. ${sum.more}`} onPress={onBoard} style={[s.status, { backgroundColor: life.stage === 'problem' ? skin.careTint : skin.quiet }]}><Icon name={life.stage === 'problem' ? 'triangle-alert' : 'circle-check'} size={u[22]} color={skin[sum.tone]} /><T k="strong">Status</T></Tap>
       </View>
       <View style={s.tabs} accessibilityRole="tablist">{TODAY.map((id) => <Tap key={id} id={`v9-tab-${id}`} role="tab" on={at === id} label={MOVES[id].name} onPress={() => { setAt(id); setOpen(false); }} style={[s.tab, { backgroundColor: at === id ? skin.tint : skin.quiet }]}><T k="strong" style={k.center}>{MOVES[id].name}</T><T k="note" tone="soft" style={k.center}>{`${MOVES[id].sets} × ${MOVES[id].reps}`}</T></Tap>)}</View>

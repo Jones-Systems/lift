@@ -170,7 +170,7 @@ function About({ life, send, act }: { life: Life; send: VersionProps['send']; ac
 
 function Screen(props: VersionProps) {
   const { life, send, opens } = props, member = hasMembership(life), skin = useSkin(), room = useRoom();
-  const [plan, setPlan] = useKept<Plan>('coach-plan', { squat: 'back-squat', short: false }), [kept, setKept] = useKept('coach-asked', opens === 'limit' ? 1 : 0);
+  const [plan, setPlan] = useKept<Plan>(`coach-plan-${life.day}`, { squat: 'back-squat', short: false }), [kept, setKept] = useKept('coach-asked', opens === 'limit' ? 1 : 0);
   const [at, setAt] = useState<'today' | 'coach'>(opens === 'home' && life.stage !== 'problem' ? 'today' : 'coach'), [own, setOwn] = useState<MoveId | null>(null);
   useEffect(() => { if (opens === 'limit' && !kept) setKept(1); }, [opens, kept, setKept]);
   useScreen(at === 'today' ? 'Today' : 'Coach');
@@ -210,7 +210,7 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: u[1], paddingRight: u[14] }, headBack: { width: u[48], height: u[64], alignItems: 'center' }, headName: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: u[64], gap: u[8] },
   talk: { padding: u[22], gap: u[18] }, replies: { gap: u[8], alignItems: 'flex-start' }, mine: { alignItems: 'flex-end' }, coach: { gap: u[12], paddingRight: u[24] }, bubble: { borderRadius: u[20], paddingHorizontal: u[16], paddingVertical: u[10], maxWidth: share.most },
   dock: { paddingHorizontal: u[16], paddingTop: u[8], gap: u[10] }, reply: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] },
-  pick: { flexDirection: 'row', gap: u[8] }, pickOne: { flex: 1, gap: u[4], justifyContent: 'flex-start' }, pickArt: { height: u[96] },
+  pick: { flexDirection: 'row', gap: u[4] }, pickOne: { flex: 1, gap: u[4], justifyContent: 'flex-start' }, pickArt: { height: u[96] },
   notes: { borderWidth: u[1], borderRadius: u[20], padding: u[18], gap: u[8] }, about: { padding: u[22], gap: u[18] }, free: { borderRadius: u[20], padding: u[16], gap: u[4] },
   ask: { flexDirection: 'row', alignItems: 'center', gap: u[10], borderWidth: u[1], borderRadius: u[28], paddingHorizontal: u[18], minHeight: u[54] }, list: { gap: u[8] }, listSmall: { gap: u[2] }, row: { flexDirection: 'row', alignItems: 'center', gap: u[14], paddingVertical: u[4], justifyContent: 'flex-start' }, thumb: { width: u[96], height: u[88] }, thumbSmall: { width: u[80], height: u[64] }, own: { gap: u[8], paddingVertical: u[8] },
 });

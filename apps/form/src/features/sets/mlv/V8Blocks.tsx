@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { Arrive, Back, Btn, Changed, DayEnd, k, Page, Placeholder, T, Tap, useKept, useRoom, useScreen, useSkin, type Said, type VersionProps } from './kit';
+import { Arrive, Back, Btn, Changed, DayEnd, k, Page, Placeholder, T, Tap, useBig, useKept, useRoom, useScreen, useSkin, type Said, type VersionProps } from './kit';
 import { between, date, hasMembership, longDate, money, monthOf, MOVES, plus, plusMonths, price, reminderDay, TODAY, TRIAL_DAYS, type Life } from './model';
 import { u } from './tokens';
 
@@ -36,7 +36,7 @@ function Now({ life, send, block, on, member, onYear, asking }: Props & { onYear
       <View style={s.head}>
         <View style={k.fill}><T tone="soft">{longDate(life.day)}</T>
           <T k={coached ? 'huge' : 'title'} header>{coached ? `Week ${week}` : 'Own training'}</T>
-          <T k="strong" tone={finishing ? 'action' : 'soft'}>{finishing ? `of ${WEEKS}. Coaching is off, this block finishes coached` : coached ? `of ${WEEKS}, strength block` : life.stage === 'left' ? `Coaching is off. ${monthOf(life.day)}, week by week` : 'No block running'}</T></View>
+          <T k="strong" tone={finishing ? 'action' : 'soft'}>{finishing ? `of ${WEEKS}. No more payments, and this block still finishes coached` : coached ? `of ${WEEKS}, strength block` : life.stage === 'left' ? `Coaching is off. ${monthOf(life.day)}, week by week` : 'No block running'}</T></View>
       </View>
       {coached ? <View style={s.weeks} accessibilityLabel={`Week ${week} of ${WEEKS}`}>{Array.from({ length: WEEKS }, (_, i) => <View key={i} style={[s.week, { backgroundColor: i < week! - 1 ? skin.action : i === week! - 1 ? skin.ink : skin.quiet }]} />)}</View> : null}
       <View style={s.lifts}>
@@ -70,7 +70,7 @@ function Now({ life, send, block, on, member, onYear, asking }: Props & { onYear
 
 /** The year is the membership page: which months, what they cost, and what happens on the days things change. */
 function Year({ life, send, block, on, setOn, member, onBack }: Props & { onBack: () => void }) {
-  const skin = useSkin(), room = useRoom(), [did, setDid] = useState<{ text: string; back: string[] } | null>(null), week = weekOf(block, life.day), now = life.day.slice(0, 7);
+  const skin = useSkin(), room = useRoom(), big = useBig(), [did, setDid] = useState<{ text: string; back: string[] } | null>(null), week = weekOf(block, life.day), now = life.day.slice(0, 7);
   const months = life.day < '2027' ? on : on.filter((m) => m >= now), total = on.length * life.cents.month, next = life.next?.slice(0, 7), offNext = !!next && member && !on.includes(next), last = months.at(-1);
   useScreen('Your year');
   const flip = (i: number) => { const key = keyOf(i), has = on.includes(key), after = has ? on.filter((x) => x !== key) : [...on, key].sort(); setDid({ text: `${SHORT[i]} is ${has ? 'off' : 'on'}.`, back: on }); setOn(after); };
@@ -92,7 +92,7 @@ function Year({ life, send, block, on, setOn, member, onBack }: Props & { onBack
               : life.stage === 'ending' ? <Btn id="v8-keep" kind="soft" icon="undo-2" label="Leave it on after all" onPress={() => send({ do: 'ask', ask: 'keep' })} /> : null}
       </View>
     )}>
-      <View style={s.head}><View style={k.fill}><T k="huge" header>{String(on.length)}</T><T k="strong">{on.length === 1 ? 'month on in 2027' : 'months on in 2027'}</T></View><View style={s.right}><T k="head">{money(total)}</T><T k="note" tone="soft">{`${money(life.cents.month)} each, placeholder`}</T></View></View>
+      <View style={[s.head, big && k.stack]}><View style={big ? null : k.fill}><T k="huge" header>{String(on.length)}</T><T k="strong">{on.length === 1 ? 'month on in 2027' : 'months on in 2027'}</T></View><View style={big ? null : s.right}><T k="head">{money(total)}</T><T k="note" tone="soft">{`${money(life.cents.month)} each`}</T></View></View>
       <T>{life.stage === 'problem' ? `${monthOf(life.payments.at(-1)!.day)}’s payment didn’t go through. Coaching stays on until ${longDate(life.until!)}.` : on.length ? 'Tap a month to switch coaching on or off. Off months keep all your logging, history and plan.' : 'Tap the months you’d like coaching. A block takes about two. The rest of the year stays free.'}</T>
       <View style={s.grid}>
         {SHORT.map((m, i) => { const key = keyOf(i), has = on.includes(key), past = key < now, failed = life.stage === 'problem' && key === life.payments.at(-1)!.day.slice(0, 7); return (

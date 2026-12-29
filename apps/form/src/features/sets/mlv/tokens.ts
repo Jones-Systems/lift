@@ -50,4 +50,4 @@ export const move = { arriveMs: 260, sheetMs: 240, rise: 14, sheetRise: 60 } as 
 /** Apple's page is a plain stand-in and looks the same in every version, because it isn't ours. */
 export const apple = { sheet: '#ffffff', ink: '#1c1c1e', soft: '#55555b', line: '#d8d8dc', action: '#1c1c1e', onAction: '#ffffff', quiet: '#f1f1f4' } as const;
 /** How much of the width or height something may take. */
-export const share = { most: '88%' } as const;
+export const share = { most: '88%', /** The squat picture, wide by high. */ squat: 400 / 464 } as const;

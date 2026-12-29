@@ -113,8 +113,8 @@ function Day({ day, life, send, mark, width, open, wish, setWish, near }: { day:
             <Btn id="v2-no" kind="bare" label="My note is enough" onPress={() => setOffer(false)} /><Placeholder />
           </Arrive>
         ) : null}
-        {today ? <View style={s.dayEnd}>{life.said ? <Changed text={life.said} tone={skin.paper} /> : null}{life.stage === 'left' && life.notice === 'ended' ? <T>The days ahead have closed. Today, your history and your notes are where they were.</T> : life.notice === 'back' ? <T>Today is ready, as always. The days ahead open whenever you want them to.</T> : null}<DayEnd send={send} start={plan && wish !== 'rest' ? 'Log today’s workout' : 'Log a walk or a stretch'} /></View> : null}
       </ScrollView>
+      {today ? <View style={s.dayEnd}>{life.said ? <Changed text={life.said} tone={skin.paper} /> : null}{life.stage === 'left' && life.notice === 'ended' ? <T>The days ahead have closed. Today, your history and your notes are where they were.</T> : life.notice === 'back' ? <T>Today is ready, as always. The days ahead open whenever you want them to.</T> : null}<DayEnd send={send} start={plan && wish !== 'rest' ? 'Log today’s workout' : 'Log a walk or a stretch'} /></View> : null}
     </View>
   );
 }
@@ -167,7 +167,7 @@ function Money({ life, send, onBack, onOpen }: { life: Life; send: VersionProps[
 const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: u[22], minHeight: u[52] }, standing: { flexDirection: 'row', alignItems: 'center', gap: u[4], justifyContent: 'flex-start', flexShrink: 1 },
   days: { paddingHorizontal: u[32], gap: u[10] }, day: { height: '100%', overflow: 'hidden' }, dayPage: { padding: u[22], gap: u[20], flexGrow: 1 }, strip: { paddingTop: u[10] }, stripRow: { gap: u[4], paddingHorizontal: u[16] }, cell: { width: u[52], minHeight: u[56], borderRadius: u[16], borderWidth: u[2], justifyContent: 'center' },
-  move: { paddingVertical: u[4] }, gap: { gap: u[12] }, chip: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] }, dayEnd: { flex: 1, justifyContent: 'flex-end', gap: u[12] }, pay: { borderRadius: u[18], padding: u[18], gap: u[4] }, big: { padding: u[20], gap: u[4] }, under: { paddingTop: u[8], paddingBottom: u[8] },
+  move: { paddingVertical: u[4] }, gap: { gap: u[12] }, chip: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] }, dayEnd: { paddingHorizontal: u[22], paddingTop: u[8], paddingBottom: u[18], gap: u[12] }, pay: { borderRadius: u[18], padding: u[18], gap: u[4] }, big: { padding: u[20], gap: u[4] }, under: { paddingTop: u[8], paddingBottom: u[8] },
 });
 
 const notice = (l: Life): Said | null => {

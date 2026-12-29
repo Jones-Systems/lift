@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useTextScale } from '../../../variants/a/theme';
-import { date, longDate, money, monthOf, price, TRIAL_DAYS, plus, weekday, type Action, type Life, type MoveId } from './model';
+import { date, longDate, money, price, TRIAL_DAYS, plus, weekday, type Action, type Life, type MoveId } from './model';
 import { apple, fade, move, share, skins, tight, type, u, type Kind, type Skin } from './tokens';
 
 /* ---------------- what every version gets ---------------- */
@@ -55,7 +55,7 @@ export function Btn({ id, label, onPress, kind = 'main', icon, style, onCalm, of
   const fill = kind === 'bare' ? null : { backgroundColor: kind === 'main' ? skin.action : onCalm ? skin.paper : skin.tint };
   return (
     <Tap id={id} label={label} onPress={onPress} off={off} style={[k.btn, { borderRadius: skin.button }, fill, kind === 'bare' && k.bare, style]}>
-      {icon ? <Icon name={icon} size={u[20]} color={skin[tone]} /> : null}
+      {icon ? <View style={k.still}><Icon name={icon} size={u[20]} color={skin[tone]} /></View> : null}
       <T k="strong" tone={tone} style={[k.shrink, kind !== 'bare' && k.center]}>{label}</T>
     </Tap>
   );
@@ -86,6 +86,8 @@ export function useRoom() {
   const small = high < 720;
   return { small, top: small ? u[22] : u[56], bottom: small ? u[12] : u[28] };
 }
+/** Very large text: what sits side by side goes under each other. */
+export const useBig = () => useTextScale().fontScale >= 1.4;
 export const Side = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[k.side, style]}>{children}</View>;
 
 /** Something that just came about: it moves once into place, then stands still. */
@@ -97,11 +99,11 @@ export function Arrive({ children, style, from = 'below' }: { children: ReactNod
 
 /** What just changed, in the place it changed, with Undo beside it. */
 export function Changed({ text, onUndo, id = 'undo', tone, undo = 'Undo' }: { text: string; onUndo?: () => void; id?: string; tone?: string; undo?: string }) {
-  const skin = useSkin();
+  const skin = useSkin(), big = useBig();
   return (
-    <Arrive style={[k.changed, { backgroundColor: tone ?? skin.tint, borderRadius: skin.radius }]}>
-      <View style={k.fill} accessibilityLiveRegion="polite"><T k="body">{text}</T></View>
-      {onUndo ? <Tap id={id} label={`Undo: ${text}`} onPress={onUndo} style={k.undo}><Icon name="undo-2" size={u[18]} color={skin.action} /><T k="strong" tone="action">{undo}</T></Tap> : null}
+    <Arrive style={[k.changed, big && k.stack, { backgroundColor: tone ?? skin.tint, borderRadius: skin.radius }]}>
+      <View style={big ? null : k.fill} accessibilityLiveRegion="polite"><T k="body">{text}</T></View>
+      {onUndo ? <Tap id={id} label={`Undo: ${text}`} onPress={onUndo} style={[k.undo, big && k.undoBig]}><View style={k.still}><Icon name="undo-2" size={u[18]} color={skin.action} /></View><T k="strong" tone="action">{undo}</T></Tap> : null}
     </Arrive>
   );
 }
@@ -141,7 +143,7 @@ const art: Record<MoveId, ImageSourcePropType> = {
 };
 /** A still of the 3D person doing the movement. It sits on the quiet tone it was drawn on. */
 export function Person({ move: id, style }: { move: MoveId; style?: StyleProp<ViewStyle> }) {
-  return <View style={[k.person, { backgroundColor: skins.standard.quiet }, style]}><Image source={art[id]} resizeMode="contain" style={k.art} accessible={false} /></View>;
+  return <View style={[k.person, { backgroundColor: skins.standard.quiet }, style]}><Image source={art[id]} resizeMode="contain" style={id === 'back-squat' ? k.artEdge : k.art} accessible={false} /></View>;
 }
 /** The body's licence asks for this wherever it shows. */
 export const Credit = () => <T k="credit" tone="soft">Body: BodyParts3D, © DBCLS, CC BY 4.0, adapted</T>;
@@ -176,7 +178,7 @@ const WORDS = {
 export function ApplePage({ life, send }: { life: Life; send: Send }) {
   const w = life.apple ? WORDS[life.apple](life) : null, no = () => send({ do: 'apple', yes: false });
   return (
-    <Sheet open={!!w} onClose={no} plain id="apple">
+    <SkinContext.Provider value={skins.standard}><Sheet open={!!w} onClose={no} plain id="apple">
       {w ? (
         <>
           <View style={[k.stand, { backgroundColor: apple.quiet }]}><T k="note" style={{ color: apple.soft }}>Apple’s page opens here. This sample stands in for it.</T></View>
@@ -189,7 +191,7 @@ export function ApplePage({ life, send }: { life: Life; send: Send }) {
           </View>
         </>
       ) : null}
-    </Sheet>
+    </Sheet></SkinContext.Provider>
   );
 }
 
@@ -207,7 +209,7 @@ export function Locked({ life, send, said }: { life: Life; send: Send; said: Sai
             <View style={k.side}><T k="note" tone="soft" style={k.fill}>Form</T><T k="note" tone="soft">8:00 AM</T></View>
             <T k="strong">{said.title}</T><T>{said.body}</T>
           </Tap>
-        ) : <T k="lead" tone="soft">{`Nothing from Form today. ${monthOf(life.day)} goes on.`}</T>}
+        ) : <T k="lead" tone="soft">Nothing from Form today.</T>}
         <View style={k.fill} />
         <Btn id="lock-open" label="Open Form" kind="soft" onCalm onPress={() => send({ do: 'open', notice: false })} />
       </Arrive>
@@ -227,7 +229,7 @@ export const k = StyleSheet.create({
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, scrim: { backgroundColor: fade.scrim }, sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: share.most }, sheetPage: { padding: u[22], gap: u[16] },
   say: { flexDirection: 'row', alignItems: 'center', borderWidth: u[1], paddingLeft: u[16], paddingRight: u[6], minHeight: u[56], gap: u[6] }, sayTall: { alignItems: 'flex-end', paddingVertical: u[6] },
   input: { flex: 1, minWidth: 0, minHeight: u[44], paddingVertical: u[8] }, inputTall: { minHeight: u[96], textAlignVertical: 'top' }, send: { width: u[44], height: u[44], borderRadius: u[22], alignItems: 'center', justifyContent: 'center' },
-  person: { overflow: 'hidden', borderRadius: u[18], alignItems: 'center', justifyContent: 'center' }, art: { width: '100%', height: '100%' }, dayEnd: { gap: u[8] },
+  person: { overflow: 'hidden', borderRadius: u[18], alignItems: 'center', justifyContent: 'center' }, art: { width: '100%', height: '100%' }, artEdge: { position: 'absolute', right: 0, top: 0, height: '100%', aspectRatio: share.squat }, still: { flexShrink: 0 }, stack: { flexDirection: 'column', alignItems: 'flex-start' }, undoBig: { paddingHorizontal: 0 }, dayEnd: { gap: u[8] },
   stand: { borderRadius: u[12], paddingHorizontal: u[14], paddingVertical: u[10] }, appleTitle: { color: apple.ink }, appleButtons: { gap: u[8], paddingTop: u[4] }, appleBtn: { minHeight: u[52], borderRadius: u[14], paddingHorizontal: u[16], paddingVertical: u[12] },
   lock: { flex: 1, gap: u[24] }, notice: { padding: u[16], gap: u[4] },
 });

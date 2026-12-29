@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { Arrive, Back, Btn, Changed, DayEnd, k, Page, Placeholder, T, Tap, useKept, useScreen, useSkin, type Said, type VersionProps } from './kit';
+import { Arrive, Back, Btn, Changed, DayEnd, k, Page, Placeholder, T, Tap, useBig, useKept, useScreen, useSkin, type Said, type VersionProps } from './kit';
 import { date, hasMembership, longDate, money, plus, TRIAL_DAYS, type Life } from './model';
 import { u } from './tokens';
 
@@ -67,7 +67,7 @@ function Today({ life, send, list, setList, working, asking, onList }: { life: L
 
 /** The list is the membership page. Tapping writes a line or takes it off; the price at the foot follows. */
 function List({ life, send, list, setList, onBack }: { life: Life; send: VersionProps['send']; list: HelpId[]; setList: (l: HelpId[]) => void; onBack: () => void }) {
-  const skin = useSkin(), member = hasMembership(life), trial = life.stage === 'trial', [did, setDid] = useState<{ text: string; back: HelpId[] } | null>(null), cost = priceFor(list.length), off = ALL.filter((h) => !list.includes(h)).sort((a, b) => (trial ? HELPS[b].used - HELPS[a].used : 0));
+  const skin = useSkin(), big = useBig(), member = hasMembership(life), trial = life.stage === 'trial', [did, setDid] = useState<{ text: string; back: HelpId[] } | null>(null), cost = priceFor(list.length), off = ALL.filter((h) => !list.includes(h)).sort((a, b) => (trial ? HELPS[b].used - HELPS[a].used : 0));
   const paid = life.stage === 'member' || life.stage === 'problem' ? life.cents.month : 0, change = member && !trial && life.stage !== 'ending' && cost !== paid;
   useScreen('Your list');
   const put = (h: HelpId) => { setDid({ text: `On your list.`, back: list }); setList([...list, h]); };
@@ -79,11 +79,11 @@ function List({ life, send, list, setList, onBack }: { life: Life; send: Version
     <Page id="v6-list" gap={u[22]} top={<Back label="Today" onPress={onBack} id="v6-back" />} foot={(
       <View style={s.footer}>
         {did ? <Changed key={did.text} text={did.text} id="v6-undo" onUndo={() => { setList(did.back); setDid(null); }} /> : life.said ? <Changed text={life.said} /> : null}
-        <View style={k.side}><T k="strong" style={k.fill}>{COUNT[list.length]}</T><T k="head">{cost ? `${money(cost)} a month` : 'Free'}</T></View>
+        <View style={[k.side, big && k.stack]}><T k="strong" style={big ? null : k.fill}>{COUNT[list.length]}</T><T k="head">{cost ? `${money(cost)} a month` : 'Free'}</T></View>
         {life.stage === 'problem' ? <Btn id="v6-card" label="Fix the card" onPress={() => send({ do: 'ask', ask: 'card' })} />
           : trial ? <Btn id="v6-confirm" label={cost ? `Keep these from ${date(life.firstCharge!)}` : 'Keep just this one, free'} onPress={() => { if (cost) { setDid(null); send({ do: 'cents', month: cost }); send({ do: 'ask', ask: 'agree' }); } else { setDid(null); onBack(); } }} />
             : !member && cost ? <Btn id="v6-pay" label={life.since ? `Have these for ${money(cost)} a month` : 'Try everything free for two weeks'} onPress={pay} />
-              : change ? <Btn id="v6-change" label={cost ? `Change to ${money(cost)} from ${date(life.next ?? life.until!)}` : `Go back to one thing, free, on ${date(life.next ?? life.until!)}`} onPress={() => { if (cost) { send({ do: 'cents', month: cost }); setDid({ text: `From ${date(life.next ?? life.until!)}, ${money(cost)} a month.`, back: list }); } else send({ do: 'ask', ask: 'stop' }); }} /> : null}
+              : change ? <Btn id="v6-change" label={cost ? `Change to ${money(cost)} from ${date(life.next ?? life.until!)}` : `Go back to one thing, free, on ${date(life.next ?? life.until!)}`} onPress={() => { if (cost) { send({ do: 'cents', month: cost }); setDid({ text: `From ${date(life.next ?? life.until!)}, ${money(cost)} a month.`, back: list }); } else send({ do: 'ask', ask: 'stop' }); }} /> : life.stage === 'member' ? <Btn id="v6-stop" kind="soft" label="Stop paying, with Apple" onPress={() => send({ do: 'ask', ask: 'stop' })} /> : null}
         {!member && cost && !life.since ? <T k="note" tone="soft">{`No card. On ${date(plus(life.day, TRIAL_DAYS))} you agree to ${money(cost)} a month, or go back to one thing, free.`}</T> : null}
       </View>
     )}>
@@ -105,7 +105,7 @@ function List({ life, send, list, setList, onBack }: { life: Life; send: Version
         {list.length > 1 ? <Btn id="v6-first" kind="bare" icon="chevron-up" label={`Make “${HELPS[list[1]].name.toLowerCase()}” the first`} onPress={() => { setDid({ text: 'Moved to the first line, the free one.', back: list }); setList([list[1], list[0], ...list.slice(2)]); }} /> : null}
         {life.stage === 'ending' ? <Btn id="v6-keep" kind="bare" icon="undo-2" label="Keep the whole list after all" onPress={() => send({ do: 'ask', ask: 'keep' })} /> : null}
         <Btn id="v6-restore" kind="bare" icon="refresh-cw" label="Restore a purchase" onPress={() => send({ do: 'ask', ask: 'restore' })} />
-        {member && life.stage !== 'ending' && (!trial || life.agreed) ? <Btn id="v6-stop" kind="bare" icon="external-link" label="Stop paying, with Apple" onPress={() => send({ do: 'ask', ask: 'stop' })} /> : null}
+        {life.stage === 'problem' || change || (trial && life.agreed) ? <Btn id="v6-stop" kind="bare" icon="external-link" label="Stop paying, with Apple" onPress={() => send({ do: 'ask', ask: 'stop' })} /> : null}
       </View>
       <T k="note" tone="soft">Your plan, logging, history, how to do each movement and when to stop aren’t on this list because they are always there. If something hurts, the app tells you what to do, free.</T><Placeholder />
     </Page>

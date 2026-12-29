@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { Arrive, Back, Btn, Changed, Credit, DayEnd, Go, k, Page, Person, Placeholder, Say, T, Tap, useKept, useRoom, useScreen, useSkin, type Said, type VersionProps } from './kit';
+import { Arrive, Back, Btn, Changed, Credit, DayEnd, Go, k, Page, Person, Placeholder, Say, T, Tap, useBig, useKept, useRoom, useScreen, useSkin, type Said, type VersionProps } from './kit';
 import { date, hasMembership, longDate, money, monthOf, MOVES, plus, plusMonths, price, setsOf, TRIAL_DAYS, type Life, type MoveId } from './model';
 import { u } from './tokens';
 
@@ -39,12 +39,12 @@ function Screen({ life, send, opens }: VersionProps) {
 type Props = { life: Life; send: VersionProps['send']; shelf: Shelf; setShelf: (s: Shelf) => void; member: boolean; go: (w: Where) => void };
 
 function Home({ life, send, shelf, go, member, undo, takeBack }: Props & { undo: { text: string } | null; takeBack: () => void }) {
-  const skin = useSkin(), room = useRoom(), resting = ALL.filter((id) => !shelf.going.includes(id)), places = member ? 3 : 1;
+  const skin = useSkin(), room = useRoom(), big = useBig(), resting = ALL.filter((id) => !shelf.going.includes(id)), places = member ? 3 : 1;
   useScreen('Your programs');
   return (
     <Page id="v3-home" pad={false} gap={u[18]} foot={<DayEnd send={send} />}>
-      <View style={[k.gutter, s.head]}>
-        <View style={k.fill}><T tone="soft">{longDate(life.day)}</T><T k="title" header>On the go</T></View>
+      <View style={[k.gutter, s.head, big && k.stack]}>
+        <View style={big ? null : k.fill}><T tone="soft">{longDate(life.day)}</T><T k="title" header>On the go</T></View>
         <Tap id="v3-card" label="Your places" onPress={() => go({ at: 'card' })} style={[s.places, { backgroundColor: life.stage === 'problem' ? skin.careTint : skin.quiet }]}><T k="strong" tone={life.stage === 'problem' ? 'care' : 'ink'}>{`${shelf.going.length} of ${places} ${places === 1 ? 'place' : 'places'}`}</T></Tap>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.going}>
