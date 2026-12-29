@@ -76,7 +76,8 @@ for (const scope of document.querySelectorAll('[data-plan-scope]')) {
     }
     if (line && button.matches('[data-set-equipment][aria-disabled="true"]')) { line.textContent = 'Mobility needs no equipment, so this session stays the same.'; restart(line, 'sw-new'); }
     // On a phone the plan starts under the words. A change made up there brings the plan into view.
-    if (area.matches('.sw-swap') && matchMedia('(max-width:1020px)').matches) scope.querySelector('.sw-plan').scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
+    const plan = scope.querySelector('.sw-plan');
+    if (area.matches('.sw-swap') && plan.getBoundingClientRect().top > area.getBoundingClientRect().bottom) plan.scrollIntoView({block: 'start', behavior: calm() ? 'auto' : 'smooth'});
   });
 }
 
