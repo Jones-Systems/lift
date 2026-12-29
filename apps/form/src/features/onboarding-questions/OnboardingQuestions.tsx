@@ -410,7 +410,7 @@ function DetailSheet({ detail, clear, onClose, answers, update, edits, onGo }: {
       {detail === 'minutes' ? (
         <>
           <View style={s.minutes}>
-            {MINUTE_CHOICES.map((m) => <Button key={m} kind={answers.minutes === m ? 'main' : 'soft'} label={`${m}`} onPress={() => update({ minutes: m })} testID={`q-detail-${m}`} style={s.fill} />)}
+            {MINUTE_CHOICES.map((m) => <Button key={m} figures kind={answers.minutes === m ? 'main' : 'soft'} label={`${m}`} onPress={() => update({ minutes: m })} testID={`q-detail-${m}`} style={s.fill} />)}
           </View>
           {answers.minutes !== was && was ? <Undo text={`${COUNT_WORD[plan.moves.length]} movements now.`} onUndo={() => update({ minutes: was })} /> : null}
           {answers.minutes ? <Say role="body">{minutesReply(answers.minutes, answers.days.length, plan.moves.length).text}</Say> : null}

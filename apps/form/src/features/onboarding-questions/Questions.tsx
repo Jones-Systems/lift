@@ -96,7 +96,7 @@ export function QuestionBody(p: QuestionProps) {
                 <Arrive key={x.id} index={i} style={look.reading > 1.5 ? s.ageWide : s.age}>
                   <Pressable testID={`q-${x.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`${x.title}. ${x.detail}`}
                     onPress={() => { update({ age: x.id }); onLean(i - 1); }} style={({ pressed }) => [s.ageTile, { backgroundColor: on ? look.fill : look.wash }, pressed && s.pressed]}>
-                    <Say role="passage" tone={on ? 'onFill' : 'ink'} center>{x.title}</Say>
+                    <Say role={look.reading > 1.5 ? 'answer' : 'passage'} tone={on ? 'onFill' : 'ink'} center>{x.title}</Say>
                   </Pressable>
                 </Arrive>
               );
@@ -142,9 +142,10 @@ function Days({ answers: a, update, onSource }: QuestionProps) {
       <Question text="How many days can you train?" />
       <Arrive index={1} style={s.count}>
         <Round icon="minus" label="One day fewer" disabled={n <= 1} onPress={() => step(-1)} testID="q-days-less" />
-        <View style={s.numeral} accessible accessibilityLabel={`${COUNT_WORD[n]} ${n === 1 ? 'day' : 'days'} a week`} accessibilityLiveRegion="polite"><Numeral value={String(n)} /><Say role="body" tone="soft" style={s.under}>{n === 1 ? 'day a week' : 'days a week'}</Say></View>
+        <View style={s.numeral} accessible accessibilityLabel={`${COUNT_WORD[n]} ${n === 1 ? 'day' : 'days'} a week`} accessibilityLiveRegion="polite"><Numeral value={String(n)} /></View>
         <Round icon="plus" label="One day more" disabled={n >= MAX_DAYS} onPress={() => step(1)} testID="q-days-more" />
       </Arrive>
+      <Arrive index={1} style={s.under}><Say role="body" tone="soft" center>{n === 1 ? 'day a week' : 'days a week'}</Say></Arrive>
       <Arrive index={2} style={s.week}>
         {DAY_LETTERS.map((letter, i) => {
           const day = i as DayIndex;
@@ -282,7 +283,7 @@ const s = StyleSheet.create({
   tight: { gap: g.s4 },
   count: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: g.s24 },
   numeral: { minWidth: g.s64 + g.s40, alignItems: 'center' },
-  under: { marginTop: -g.s8 },
+  under: { marginTop: -g.s28 },
   round: { width: g.s56, height: g.s56, borderRadius: g.s28, alignItems: 'center', justifyContent: 'center' },
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   day: { flex: 1, minHeight: g.target, alignItems: 'center', justifyContent: 'center' },

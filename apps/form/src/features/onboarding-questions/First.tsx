@@ -179,11 +179,30 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
 
   const minutes = minutesOf(spent);
   const trained = new globalThis.Set(log.map((l) => l.move)).size;
+  const marks = (
+    <View style={s.marks} accessible accessibilityLabel={`Movement ${at.move + 1} of ${plan.moves.length}, set ${at.set + 1} of ${item.sets.length}`}>
+      {plan.moves.map((m, i) => (
+        <View key={m.slot} style={s.markGroup}>
+          {m.sets.map((_, j) => {
+            const isDone = log.some((l) => l.move === i && l.set === j);
+            const here = i === at.move && j === at.set;
+            return <SetMark key={j} big={j === 0} done={isDone} here={here} />;
+          })}
+        </View>
+      ))}
+    </View>
+  );
   if (phase === 'done') {
     return (
       <View style={s.page}>
         <View style={s.grow} />
-        <View style={s.lit} aria-hidden>{log.map((l, i) => <Arrive key={`${l.move}-${l.set}`} index={4 + i * 2}><View style={[s.litMark, { backgroundColor: look.accent }]} /></Arrive>)}</View>
+        <View style={s.lit} aria-hidden>
+          {plan.moves.map((m, i) => (
+            <Arrive key={m.slot} index={4 + i * 3} style={s.markGroup}>
+              {m.sets.map((_, j) => <View key={j} style={[j === 0 ? s.markBig : s.markStep, { backgroundColor: log.some((l) => l.move === i && l.set === j) ? look.accent : look.faint }]} />)}
+            </Arrive>
+          ))}
+        </View>
         <Set role="hero" text={past.length ? 'Another one, done.' : 'Your first workout, done.'} testID="q-title" />
         <View style={s.figures}>
           <Figure value={log.length} label={log.length === 1 ? 'set' : 'sets'} />
@@ -229,19 +248,6 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
     );
   }
 
-  const marks = (
-    <View style={s.marks} accessible accessibilityLabel={`Movement ${at.move + 1} of ${plan.moves.length}, set ${at.set + 1} of ${item.sets.length}`}>
-      {plan.moves.map((m, i) => (
-        <View key={m.slot} style={s.markGroup}>
-          {m.sets.map((_, j) => {
-            const isDone = log.some((l) => l.move === i && l.set === j);
-            const here = i === at.move && j === at.set;
-            return <SetMark key={j} big={j === 0} done={isDone} here={here} />;
-          })}
-        </View>
-      ))}
-    </View>
-  );
   const head = (
     <View style={s.head}>
       <Pressable accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={() => setAsked(true)} testID="q-leave" style={({ pressed }) => [s.leave, pressed && s.pressed]}><Glyph name="x" size="standard" color={look.ink} /></Pressable>
@@ -298,10 +304,10 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
   }
 
   return (
-    <View style={s.page}>
+    <View style={[s.page, look.squeeze < 1 && s.pageShort]}>
       {head}{leave}
       <Set key={item.slot} text={item.move.name} testID="q-title" />
-      <View style={s.how}>
+      <View style={[s.how, look.squeeze < 1 && s.howShort]}>
         {item.move.how.map((h, i) => <Arrive key={h} index={i}><Say role="passage">{h}</Say></Arrive>)}
       </View>
       <View style={s.grow} />
@@ -377,6 +383,8 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   pressed: { opacity: g.dim },
   page: { flexGrow: 1, gap: g.s14 },
+  pageShort: { gap: g.s8 },
+  howShort: { gap: g.s4 },
   grow: { flexGrow: 1 },
   consent: { flexDirection: 'row', gap: g.s14, borderRadius: g.washRadius, padding: g.s16 },
   box: { width: g.mark, height: g.mark, borderRadius: g.s8, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center' },
@@ -395,11 +403,10 @@ const s = StyleSheet.create({
   markStep: { width: g.s6, height: g.s6, borderRadius: g.s4 },
   asked: { borderRadius: g.washRadius, paddingHorizontal: g.s16, paddingTop: g.s12 },
   entry: { gap: g.s12 },
-  feltRow: { gap: g.s6 },
-  lit: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s8 },
-  litMark: { width: g.s10, height: g.s10, borderRadius: g.s6 },
+  feltRow: { columnGap: g.s6, rowGap: g.s6 },
+  lit: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s10 },
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s16 },
-  centered: { justifyContent: 'center', gap: g.s8 },
+  centered: { justifyContent: 'center', columnGap: g.s24, rowGap: g.s0 },
   center: { alignItems: 'center', gap: g.s4 },
   felt: { minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s12, justifyContent: 'center' },
   how: { gap: g.s10 },

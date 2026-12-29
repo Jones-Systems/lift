@@ -99,7 +99,7 @@ export const g = {
   /** The larger reading size, shown at its own size before it is chosen. */
   specimen: 27,
   /** Extra air above a question on tall phones, as a share of the height beyond a small phone. */
-  airShare: 0.24,
+  airShare: 0.34,
   airFrom: 660,
   stroke: 1.5,
   underline: 1.5,

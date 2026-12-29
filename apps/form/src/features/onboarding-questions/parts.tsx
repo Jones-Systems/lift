@@ -22,8 +22,8 @@ export function Glyph({ name, size = 'inline', color: ink }: { name: IconName; s
   return <Icon name={name} size={Math.round(iconSize[size] * grow)} color={ink} />;
 }
 
-export function Button({ label, onPress, kind = 'main', disabled, waiting, testID, icon, style }: {
-  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'soft'; disabled?: boolean; /** Outlined until the question has an answer. It can still be tapped, and says what is missing. */ waiting?: boolean;
+export function Button({ label, onPress, kind = 'main', disabled, waiting, figures, testID, icon, style }: {
+  label: string; onPress: () => void; kind?: 'main' | 'quiet' | 'soft'; disabled?: boolean; /** Outlined until the question has an answer. It can still be tapped, and says what is missing. */ waiting?: boolean; /** The label is a number, set in the page's figures. */ figures?: boolean;
   testID?: string; icon?: IconName; style?: StyleProp<ViewStyle>;
 }) {
   const look = useLook();
@@ -38,9 +38,9 @@ export function Button({ label, onPress, kind = 'main', disabled, waiting, testI
         main && { borderColor: waiting ? look.line : look.fill },
         kind === 'soft' && { backgroundColor: look.wash, borderColor: look.line },
         disabled && s.off, pressed && s.pressed, style]}>
-      {main ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.buttonFill, { backgroundColor: look.fill }, fill]} /> : null}
+      {main ? <Reanimated.View pointerEvents="none" style={[s.buttonFill, { backgroundColor: look.fill }, fill]} /> : null}
       {icon ? <Glyph name={icon} size="inline" color={ink} /> : null}
-      <Say role="strong" tone={main && !waiting ? 'onFill' : 'ink'} style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
+      <Say role={figures ? 'answer' : 'strong'} tone={main && !waiting ? 'onFill' : 'ink'} style={kind === 'quiet' ? s.quietText : undefined} center>{label}</Say>
     </Pressable>
   );
 }
@@ -298,7 +298,7 @@ export const s = StyleSheet.create({
   underlined: { textDecorationLine: 'underline' },
   button: { minHeight: g.button, borderRadius: g.radius, paddingHorizontal: g.s24, paddingVertical: g.s12, flexDirection: 'row', gap: g.s8, alignItems: 'center', justifyContent: 'center' },
   buttonMain: { borderWidth: g.stroke },
-  buttonFill: { borderRadius: g.radius },
+  buttonFill: { position: 'absolute', top: -g.stroke, right: -g.stroke, bottom: -g.stroke, left: -g.stroke, borderRadius: g.radius },
   buttonSoft: { borderWidth: g.stroke },
   buttonQuiet: { minHeight: g.target, paddingVertical: g.s8 },
   quietText: { textDecorationLine: 'underline' },

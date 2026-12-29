@@ -308,11 +308,11 @@ export const LIFE: Record<LifePart, Reply> = {
 export type TraceId = 'limit' | 'enjoy' | 'start';
 export function traces(a: Answers): readonly { id: TraceId; title: string; source: SourceId; study: string; doubt: string; plan: string }[] {
   return [
-    { id: 'limit', title: 'How hard', source: 'short', study: 'In an eight-week trial, stopping one or two repetitions short grew thigh muscle about as much as going to the limit.',
+    { id: 'limit', title: 'Effort', source: 'short', study: 'In an eight-week trial, stopping one or two repetitions short grew thigh muscle about as much as going to the limit.',
       doubt: 'It was a small trial: 18 adults who already trained.', plan: 'Each set ends while one or two good repetitions are still in you.' },
-    { id: 'enjoy', title: 'What you like', source: 'enjoy', study: 'Among new gym members followed for a year, enjoyment was the best predictor of who kept training.',
+    { id: 'enjoy', title: 'Enjoyment', source: 'enjoy', study: 'Among new gym members followed for a year, enjoyment was the best predictor of who kept training.',
       doubt: 'It was one group of gym members, in their first year.', plan: 'You can change any movement you dislike, and keep the rest.' },
-    { id: 'start', title: 'How we start', source: 'harm', study: 'Across 378 trials, exercise programs did not raise the risk of serious harm. Small aches were somewhat more common.',
+    { id: 'start', title: 'Starting', source: 'harm', study: 'Across 378 trials, exercise programs did not raise the risk of serious harm. Small aches were somewhat more common.',
       doubt: 'Most programs were supervised. No exercise is free of risk.',
       plan: a.experience === 'regular' ? 'Your first set of each movement is lighter than usual, and you raise it from there.' : 'Your first sets are light, and you decide when to raise them.' },
   ];
@@ -472,7 +472,11 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
   }
   // A shorter session after removals never empties the plan: they come back when fewer than two movements would be left.
   const kept = all.filter((m) => !edits.removed.includes(m.slot));
-  const moves = kept.length >= Math.min(2, all.length) ? kept : all;
+  const whole = kept.length >= Math.min(2, all.length) ? kept : all;
+  // One movement left by care is not a workout: it waits with the rest until someone has looked.
+  const alone = careful && whole.length < 2;
+  if (alone) for (const m of whole) leftOut.push({ slot: m.slot, covers: m.covers });
+  const moves = alone ? [] : whole;
   const about = Math.max(5, Math.round((minutes * moves.length) / slotsFor(a).length / 5) * 5);
   const wait = moves.length === 0 || (careful && a.areas.includes('other'));
   return { moves, leftOut, about, wait, minutes, sets, rest: longRest ? 'two minutes' : '90 seconds', restSeconds: longRest ? 120 : 90 };
