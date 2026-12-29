@@ -30,7 +30,7 @@ export function V8({ state }: { state: string | null }) {
   const corner = <Round spoken="What has the room" onPress={() => setList(true)} testID="cez-open"><Aa /></Round>, board = <Board fields={fields} now={now} move={MOVES[working ? w.move : 0].id} onPick={(id) => pick(when, id)} crowded={state === 'crowded'} />;
   return (
     <Sight skin="clinical" look={USUAL}>
-      <App nav={nav} corner={corner} onEasier={() => { nav.go('today'); setHint(true); }} set={{ middle: working ? board : undefined, notice: working ? note : null }}
+      <App nav={nav} corner={corner} onEasier={() => { nav.go('today'); setHint(true); }} set={{ middle: working ? board : undefined, notice: working ? note : null, onHome: () => nav.go('today') }}
         todayView={<TodayBoard corner={corner} note={note} onStart={nav.begin} going={nav.going}>{board}</TodayBoard>}>
         {list ? <List first={state === 'list' ? 'work' : when} picks={picks} w={w} onPick={pick} onNormal={() => { setPicks(USUAL_PICKS); setBefore(null); }} onClose={() => setList(false)} /> : null}
       </App>

@@ -1,14 +1,15 @@
 # Easier to see: ten takes
 
 Someone can't read the screen well right now, and wants that fixed without being made to feel old. Ten different answers,
-each a small working flow. Open `?gallery=1&page=set-cez&chrome=0&v=1` to `v=10`. Add `&state=<name>` for a main state and
+each a small working flow. Open `?gallery=1&page=set-cez&chrome=0&v=1` to `v=10`. Each `path` in `design/updated/CEZ.json`
+opens a version on the moment that shows its idea, with Today one press away. Add `&state=<name>` for a main state and
 `&text=ax2` for a phone whose own words are already large.
 
 | | Style | The idea | Who starts it | What it changes | What gives way | States |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Standard | Tap the first line of today's workout that is easy to read | The person | Everything, everywhere, in one choice | The picture, then more scrolling | `choose` `try` `set` `later` `phone` `largest` |
 | 2 | Standard | Spread any screen, or pull the Aa down, and it stays that way | The person's hand | One screen at a time | More scrolling | `changed` `other` `set` `list` `largest` |
-| 3 | Standard | Form follows the phone, and offers once after two things were made larger by hand | Form, once, saying why | All of Form, or only sets | The second cue | `offer` `set` `kept` `refused` `why` `phone` `why-phone` |
+| 3 | Standard | Form follows the phone, and offers once after two things were made larger by hand | Form, once, saying why | All of Form, or only sets | The second cue | `offer` `offer-set` `set` `kept` `refused` `why` `phone` `why-phone` |
 | 4 | Standard | A view for the phone on the floor | The person, in a workout | Only this workout | Everything but one thing | `set` `floor` `reps` `rest` `asleep` `about` `later` `after` |
 | 5 | Refined | Two real pieces of Form: this one or that one | Form, before the first workout | Words, ink, buttons and pictures separately | Whatever the person's touches say | `choose` `ink` `buttons` `pictures` `try` `mine` `before` `set` |
 | 6 | Refined | One button in the same corner, and normal again by morning | The person | Everything, for a time | The picture and small extras | `on` `set` `how-long` `waiting` `morning` `habit` `largest` |

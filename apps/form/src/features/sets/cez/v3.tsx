@@ -2,7 +2,7 @@
 import { useContext, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { midWork, MOVES, SIZE_NAMES, stepForPhone, together, type Look, USUAL } from './model';
-import { App, GrownContext, Line, useNav } from './screens';
+import { App, GrownContext, Line, todayLines, useNav } from './screens';
 import { useLook } from './kept';
 import { sp } from './tokens';
 import { Aa, Btn, Note, RoomContext, Round, Row, Sheet, Sight, Title, Words } from './ui';
@@ -13,11 +13,11 @@ const CUES: Look = { ...together(3), things: 'few' };
 type Told = 'phone' | 'offer' | 'kept' | 'no' | 'usual' | null;
 
 export function V3({ state }: { state: string | null }) {
-  const room = useContext(RoomContext), phoneLarge = state === 'phone' || state === 'why-phone', inSet = state === 'set' || state === 'offer' || state === 'kept-set';
+  const room = useContext(RoomContext), phoneLarge = state === 'phone' || state === 'why-phone', inSet = state === 'set' || state === 'offer-set' || state === 'kept-set';
   const nav = useNav(inSet ? 'workout' : 'today', inSet ? midWork() : null);
   const [follow, setFollow] = useState(true), phone = phoneLarge ? Math.max(room.phone, 1.45) : room.phone, asksLarge = phone > 1.15;
   const kept = useLook(state === 'kept' || state === 'later' ? together(2) : USUAL), setLook = useLook(state === 'kept-set' ? CUES : USUAL);
-  const [grown, setGrown] = useState<readonly string[]>([]), [times, setTimes] = useState(state === 'offer' ? 1 : 0), [refused, setRefused] = useState(state === 'refused'), [told, setTold] = useState<Told>(asksLarge ? 'phone' : state === 'kept' ? 'kept' : state === 'refused' ? 'no' : null), [why, setWhy] = useState(state === 'why' || state === 'why-phone');
+  const [grown, setGrown] = useState<readonly string[]>(state === 'offer' ? todayLines().slice(2, 4) : state === 'offer-set' ? [`${MOVES[nav.w.move].cues[0]}.`] : []), [times, setTimes] = useState(state === 'offer' || state === 'offer-set' ? SIGN : 0), [refused, setRefused] = useState(state === 'refused'), [told, setTold] = useState<Told>(state === 'offer' || state === 'offer-set' ? 'offer' : asksLarge ? 'phone' : state === 'kept' ? 'kept' : state === 'refused' ? 'no' : null), [why, setWhy] = useState(state === 'why' || state === 'why-phone');
   const working = nav.place === 'workout' && nav.going, one = working ? setLook : kept, inner = useMemo(() => ({ ...room, phone: follow ? phone : 1 }), [room, phone, follow]);
   const touch = (line: string) => {
     if (grown.includes(line)) { setGrown(grown.filter((l) => l !== line)); return; }

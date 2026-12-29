@@ -20,43 +20,43 @@
   "screens": [
     {
       "title": "1. Standard: tap the line you can read",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=1"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=1&state=choose"
     },
     {
       "title": "2. Standard: spread any screen and keep it",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=2"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=2&state=changed"
     },
     {
       "title": "3. Standard: Form offers once and says why",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=3"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=3&state=offer"
     },
     {
       "title": "4. Standard: a view for the phone on the floor",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=4"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=4&state=floor"
     },
     {
       "title": "5. Refined: this one or that one",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=5"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=5&state=choose"
     },
     {
       "title": "6. Refined: larger until morning",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=6"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=6&state=how-long"
     },
     {
       "title": "7. Refined: touch a line and hear it",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=7"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=7&state=line"
     },
     {
       "title": "8. Clinical: give one number the room",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=8"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=8&state=swapped"
     },
     {
       "title": "9. Clinical: how many things at once",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=9"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=9&state=one"
     },
     {
       "title": "10. Clinical: one view for home, one for workouts",
-      "path": "?gallery=1&page=set-cez&chrome=0&v=10"
+      "path": "?gallery=1&page=set-cez&chrome=0&v=10&state=edit"
     }
   ]
 }

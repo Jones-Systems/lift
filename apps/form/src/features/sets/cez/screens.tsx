@@ -7,7 +7,7 @@ import { Icon } from '../../shared/icons';
 import { TABS } from '../../../variants/a/frame';
 import { clock, freshWork, MOVES, planWords, sinceStart, totalSets, weightWords, work, WORKOUT, type Look, type Work, type WorkAct } from './model';
 import { cast, k, sp } from './tokens';
-import { BandContext, Btn, Glyph, Person, Settle, Row, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words, fill } from './ui';
+import { BandContext, Btn, fill, Glyph, Person, Round, Row, Settle, Sight, Title, useEverySecond, useInsets, useSight, useSize, Words } from './ui';
 
 export type Place = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 
@@ -97,8 +97,8 @@ export function Controls({ w, act, onLog }: { w: Work; act: Dispatch<WorkAct>; o
     </View>
   );
 }
-type SetProps = { w: Work; act: Dispatch<WorkAct>; corner?: ReactNode; notice?: ReactNode; /** Replaces what stands above the controls. */ middle?: ReactNode; /** Stands right above the controls. */ strip?: ReactNode; onRead?: Reader; lit?: string | null; onDone: () => void; cue?: ReactNode; tone?: string; onLog?: () => void };
-export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, onDone, cue, tone, onLog }: SetProps) {
+type SetProps = { w: Work; act: Dispatch<WorkAct>; corner?: ReactNode; notice?: ReactNode; /** Replaces what stands above the controls. */ middle?: ReactNode; /** Stands right above the controls. */ strip?: ReactNode; onRead?: Reader; lit?: string | null; onDone: () => void; /** Back to Today for a look; the workout waits where it is. */ onHome?: () => void; cue?: ReactNode; tone?: string; onLog?: () => void };
+export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, onDone, onHome, cue, tone, onLog }: SetProps) {
   const { skin, look, scale, short, calm } = useSight(), inset = useInsets(), m = MOVES[w.move], grown = useContext(GrownContext);
   useEverySecond(w.phase === 'rest', () => act({ type: 'tick' }));
   if (w.phase === 'over') return <Over w={w} onDone={onDone} />;
@@ -121,7 +121,7 @@ export function SetScreen({ w, act, corner, notice, middle, strip, onRead, lit, 
   const undo = (w.phase === 'rest' || w.phase === 'next') && w.log.length > 0;
   return (
     <View style={[fill.fill, { backgroundColor: tone ?? skin.paper }]} testID="cez-set">
-      <View style={{ paddingTop: inset.top }}><Head left={<Btn label="Stop" glyph="close" size={17} tall={k.stop} onPress={() => act({ type: 'ask' })} testID="cez-stop" style={s.stop} />} corner={corner} />{notice ? <View style={s.notice}>{notice}</View> : null}</View>
+      <View style={{ paddingTop: inset.top }}><Head left={<View style={s.ways}><Btn label="Stop" glyph="close" size={17} tall={k.stop} onPress={() => act({ type: 'ask' })} testID="cez-stop" style={s.stop} />{onHome ? <Round glyph="house" spoken="Back to Today. Your workout waits" onPress={onHome} testID="cez-home" /> : null}</View>} corner={corner} />{notice ? <View style={s.notice}>{notice}</View> : null}</View>
       <ScrollView style={fill.fill} contentContainerStyle={[s.middle, short && s.middleShort]} showsVerticalScrollIndicator={false} testID="cez-middle">{w.phase === 'stop' ? <StopHere w={w} act={act} /> : middle ?? usual}</ScrollView>
       {w.phase === 'stop' ? null : undo ? <View style={[s.strip, s.stripRow]}><Btn label="Undo last set" glyph="undo" tone="panel" size={scale > 1.2 ? 18 : 16} grow="fixed" tall={k.stop} style={s.stripBtn} onPress={() => act({ type: 'undo' })} testID="cez-undo-set" />{w.phase === 'rest' ? <Btn label="30 s more" spoken="Rest 30 seconds more" tone="panel" size={scale > 1.2 ? 18 : 16} grow="fixed" tall={k.stop} style={s.stripBtn} onPress={() => act({ type: 'more' })} testID="cez-more-rest" /> : null}</View> : strip ? <View style={s.strip}>{strip}</View> : null}
       <Controls w={w} act={act} onLog={onLog} />
@@ -207,7 +207,7 @@ export function App({ nav, corner, notice, today, todayView, set, onEasier, dock
 }
 
 const s = StyleSheet.create({
-  pressed: { opacity: k.pressed }, grow: { flexGrow: 1 }, tabular: { fontVariant: ['tabular-nums'] },
+  pressed: { opacity: k.pressed }, grow: { flexGrow: 1 }, ways: { flexDirection: 'row', gap: sp[8] }, tabular: { fontVariant: ['tabular-nums'] },
   tabs: { flexDirection: 'row', paddingTop: sp[6], borderTopWidth: k.hair }, tab: { flex: 1, minHeight: k.tabs - sp[6], alignItems: 'center', justifyContent: 'center', gap: sp[2] }, tabIcon: { paddingHorizontal: sp[12], paddingVertical: sp[2], borderRadius: k.round },
   head: { minHeight: k.top, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: sp[12], paddingHorizontal: k.gutter }, headLeft: { flexShrink: 1, alignItems: 'flex-start' }, notice: { paddingHorizontal: sp[12], paddingBottom: sp[8] },
   line: { marginHorizontal: -sp[8], paddingHorizontal: sp[8], paddingVertical: sp[4], minHeight: k.least, justifyContent: 'center' },
