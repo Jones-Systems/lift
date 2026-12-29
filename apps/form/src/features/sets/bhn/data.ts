@@ -13,7 +13,7 @@
 //     https://www.heart.org/en/health-topics/high-blood-pressure/understanding-blood-pressure-readings/monitoring-your-blood-pressure-at-home
 //     https://www.heart.org/-/media/GRFW-Files/Know-Your-Risk/measuring-your-blood-pressure-at-home-English.pdf
 // The web pages say to wait at least one minute, the handout a few minutes: "a few minutes" satisfies both.
-// Pregnancy has its own, lower limits (160 or 110); the versions send anyone pregnant to their care team for them.
+// Pregnancy has its own, lower limits (160 or 110); the categories box says to ask the care team.
 
 export type Kind = 'bp' | 'rhr' | 'weight' | 'waist' | 'lab' | 'grip' | 'balance';
 export type OtherKind = Exclude<Kind, 'bp'>;
