@@ -43,7 +43,7 @@ function Strip() {
   const name = x.away ? 'Remote out of reach' : MOVES[row.move].name, size = BIG ? 'big' : 'giant';
   return (
     <Box g={6}>
-      <Box row j="between"><P s="body" strong tight lines={1}>{x.resting ? (over ? 'Rest is over' : 'Rest') : name}</P><P s="body" soft tight>{x.resting ? `Next: ${row.n === 1 ? MOVES[row.move].short : `set ${row.n}`}` : `Set ${row.n} of ${row.of}`}</P></Box>
+      <Box row j="between"><P s="body" strong tight lines={1}>{x.resting ? (over ? 'Rest is over' : 'Rest') : name}</P><P s="body" soft tight>{x.resting ? `Next: ${row.n === 1 ? MOVES[row.move].short : `set ${row.n}`}` : covered ? '' : `Set ${row.n} of ${row.of}`}</P></Box>
       {x.resting ? (
         <Box row a="center" j="between"><P s={size} num tight c={lit('rest')}>{clockText(t.left)}</P>{last ? <Box a="end"><P s="small" soft tight>{s.note?.kind === 'fix' ? 'Changed' : 'Last set'}</P><P s="head" num tight c={lit('last')}>{covered ? 'Logged' : didText(last.did!)}</P></Box> : null}</Box>
       ) : covered ? <Box minH={84} j="center"><P s="big" tight num>{setText(row)}</P></Box> : (

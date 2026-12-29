@@ -48,7 +48,7 @@ function Rest({ back, joined, over, name, cue, last }: { back: () => void; joine
         <Box px={6}>{over ? <><W s="title2" lines={2}>{name}</W><W s="body" soft lines={2}>{cue}</W></> : <><W s="hero" num>{clockText(t.left)}</W><W s="cap1" soft lines={1}>Then {name.toLowerCase().startsWith('set') ? name.toLowerCase() : name}</W></>}</Box>)}
       {words ? <Box px={6}><W s="foot1" c={look.glow} lines={2}>{words}</W></Box> : null}
       <Box row g={6}>
-        {last && !over && !s.clash ? <Tap id="wrist-last" say={`Last set, ${didText(last.did!)}. Fix it`} on={back} f={1} minH={46} px={12} r={23} j="center" bg={look.faceQuiet}><Box row g={6} a="center" j="between"><W s="cap1" strong num font={look.strong} lines={1}>{covered ? 'Last set' : BIG ? `${last.did!.reps} reps` : `${last.did!.reps} × ${last.did!.load || 'bw'}`}</W><I n="pencil" s={16} c={look.faceSoft} /></Box></Tap> : null}
+        {last && !over && !s.clash ? <Tap id="wrist-last" say={`Last set, ${didText(last.did!)}. Fix it`} on={back} f={1} minH={46} px={12} r={23} j="center" bg={look.faceQuiet}><Box row g={6} a="center" j="between"><W s="cap1" strong num font={look.strong} lines={1}>{covered ? 'Last set' : BIG ? `${last.did!.reps}` : `${last.did!.reps} × ${last.did!.load || 'bw'}`}</W><I n="pencil" s={16} c={look.faceSoft} /></Box></Tap> : null}
         <WristButton say={over ? 'Start set' : 'Go'} on={x.begin} main f={over || s.clash ? 1 : undefined} w={over || s.clash ? undefined : 68} id="wrist-go" />
       </Box>
     </WristScreen>
@@ -106,7 +106,7 @@ function Form() {
       <Noted kinds={['parts']} />
       <PhoneClash />
       <Box r={look.corner} bg={look.quiet} hide>
-        {on ? null : <WatchPeek h={short ? 148 : 190}><Peek /></WatchPeek>}
+        {on ? null : <WatchPeek h={short ? 172 : 190}><Peek /></WatchPeek>}
         <Box p={20} g={8} bg={look.quiet}>
           <P s="head">{on ? 'Your watch is ready' : 'Leave the phone in your bag'}</P>
           <P s="body">{on ? 'Each set waits for you there. Nothing begins until you press Start.' : 'Your watch shows each set, takes the numbers and taps you when rest is over. Form works just as well without it.'}</P>

@@ -95,8 +95,8 @@ function Widget() {
   const turn = (what: 'day' | 'time') => { if (what === 'day') { const day = DAYS[(DAYS.indexOf(s.next.day as (typeof DAYS)[number]) + 1) % 3]; act({ t: 'next', next: { day, short: day.slice(0, 3) } }); } else act({ t: 'next', next: { time: TIMES[(TIMES.indexOf(s.next.time as (typeof TIMES)[number]) + 1) % 3] } }); };
   return (
     <Box f={1} j="center">
-      <P s="head" tight>{d.day === 'missed' ? 'Upper body is next. How about' : 'Nothing today. Upper body is'}</P>
-      <Box row wrap a="center" style={{ columnGap: space.s8 }}>{word(d.next.day, 'say-day', `${d.next.day}. Change the day`, () => turn('day'))}{said('at')}{word(d.next.time, 'say-time', `${d.next.time}. Change the time`, () => turn('time'))}{d.day === 'missed' ? said('?') : null}</Box>
+      <P s="head" tight>{d.day === 'missed' ? 'Upper body is next. Perhaps' : 'Nothing today. Upper body'}</P>
+      <Box row wrap a="center" style={{ columnGap: space.s8 }}>{d.day === 'missed' ? null : said('is')}{word(d.next.day, 'say-day', `${d.next.day}. Change the day`, () => turn('day'))}{said('at')}{word(d.next.time, 'say-time', `${d.next.time}. Change the time`, () => turn('time'))}</Box>
     </Box>
   );
 }

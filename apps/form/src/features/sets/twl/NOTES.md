@@ -62,6 +62,12 @@ seeing a movement belongs to Form itself.
 - **Starting**: nothing starts by itself. Every version turns on and off in Form, and Form works fully with all of it off.
 - No ads, no purchases, no medical readings, and no claim that a watch counts reps.
 
+## What was looked at
+
+All ten in a headless browser at 402 by 874, and most of them at 375 by 667 and with larger text: finding it and turning it on, a set, a
+rest, a wrong number, out of touch and together again, a free day, a missed week and the end, though not every state in every version.
+Reduced motion was looked at in version 6, the only one that moves by itself.
+
 ## Not proved here
 
 This is a web design. It does not prove haptics, VoiceOver on a watch, real syncing, battery use or how often iOS refreshes a widget.

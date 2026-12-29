@@ -2,8 +2,8 @@
   "code": "TWL",
   "new": true,
   "title": "Form on the watch, the lock screen and the home screen: ten takes",
-  "state": "draft",
-  "summary": "Ten ways to train without unlocking a phone, shown at true size. Draft: versions 2, 3, 4, 5, 6, 7, 8, 9 and 10 have not been seen on screen by anyone yet; version 1 was seen in an earlier build.",
+  "state": "ready",
+  "summary": "Ten ways to train without unlocking a phone, shown at true size on the watch, the lock screen and the home screen.",
   "changes": [
     "1. Standard: the whole workout is on the wrist and the phone stays in the bag",
     "2. Standard: less, done and more under one thumb on the lock screen, with nothing to install on the watch",
