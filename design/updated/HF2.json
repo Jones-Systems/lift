@@ -1,0 +1,41 @@
+{
+  "code": "HF2",
+  "new": true,
+  "device": "web",
+  "title": "One day with form",
+  "state": "draft",
+  "summary": "The features in the order a real day needs them, so each one appears at the moment you would reach for it.",
+  "changes": [
+    "Scrolling carries one app from a morning in a hotel to the evening. What you change at breakfast is what you train, and what you log is there at night.",
+    "The color of the whole screen follows the time of day, from a pale morning to a deep evening. It is only light, with nothing drawn in it.",
+    "Tap a time to jump to that moment. Pause, Replay or take over the phone whenever you like.",
+    "Training with a group is included as an idea and marked Coming later."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/HF2 (output folder: apps/form-website/build/HF2)",
+  "screens": [
+    {
+      "title": "Morning, 6:40",
+      "path": "/variations/hero-one-day/"
+    },
+    {
+      "title": "Midday, the coach",
+      "path": "/variations/hero-one-day/?show=coach"
+    },
+    {
+      "title": "Afternoon, the first set",
+      "path": "/variations/hero-one-day/?show=set"
+    },
+    {
+      "title": "Rest, and the light comes up",
+      "path": "/variations/hero-one-day/?show=rest"
+    },
+    {
+      "title": "Evening progress",
+      "path": "/variations/hero-one-day/?show=evening"
+    },
+    {
+      "title": "Coming later",
+      "path": "/variations/hero-one-day/?show=later"
+    }
+  ]
+}

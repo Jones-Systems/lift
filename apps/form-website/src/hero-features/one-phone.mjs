@@ -20,5 +20,6 @@ export const onePhone = () => heroPage('hero-one-phone', {
     <div class="op-phone" data-phone>${phone(initial())}${controls('Choose a note, or use the phone yourself.')}</div>
     <div class="hf-strip" data-strip hidden></div>
   </section>`,
-  ending: `<h2>The phone on this page works.</h2><p class="hf-lead">Change today’s plan, log a set, write to the coach. Nothing is hidden behind a picture.</p><a class="hf-button" href="#op-title" data-try>Use the phone</a>`,
+  ending: `<div class="op-end"><div><h2>The phone on this page works.</h2><p class="hf-lead">Change today’s plan, log a set, write to the coach. Whatever you change, Undo is beside it.</p><a class="hf-button" href="#op-title" data-try>Use the phone</a></div>
+    <div><p class="op-say-first" id="op-say">Or start with something you might say:</p><ul class="op-says" aria-labelledby="op-say">${[['short', 'I only have 15 minutes'], ['back', 'My back is sore'], ['hotel', 'I’m in a hotel']].map(([id, text]) => `<li><button type="button" data-ask="${id}">${text}</button></li>`).join('')}</ul></div></div>`,
 });

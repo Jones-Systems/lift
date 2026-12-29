@@ -46,6 +46,13 @@ bar.addEventListener('click', e => {
 });
 $('[data-try]').addEventListener('click', e => { e.preventDefault(); byItself = false; clearTimeout(resting); player.release(); app.set(initial()); scrollTo({top: 0, behavior: calm.matches ? 'auto' : 'smooth'}); app.find({act: 'panel', v: 'sore'})?.focus({preventScroll: true}); });
 
+/* The ending: a line you might say goes straight to the coach, on a fresh plan. */
+for (const b of document.querySelectorAll('[data-ask]')) b.addEventListener('click', () => {
+  byItself = false; clearTimeout(resting); player.release(); app.set({...initial(), screen: 'coach'});
+  scrollTo({top: 0, behavior: calm.matches ? 'auto' : 'smooth'});
+  setTimeout(() => { app.dispatch({act: 'say', v: b.textContent}); app.find({act: 'why-card'})?.focus({preventScroll: true}); }, calm.matches ? 0 : 650);
+});
+
 bar.hidden = false; app.live = true;
 new IntersectionObserver(([e]) => { app.live = e.isIntersecting; player.visible = e.isIntersecting; }, {threshold: 0.15}).observe($('.hf-phone'));
 /* `?show=coach` opens that feature directly. */

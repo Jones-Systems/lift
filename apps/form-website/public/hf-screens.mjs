@@ -54,7 +54,7 @@ function workout(s) {
   const n = s.session, item = current(s);
   if (n.phase === 'done') {
     const moves = [...new Set(n.logged.map(x => x.id))], total = n.logged.reduce((t, x) => t + lifted(x), 0);
-    return `<div class="a-done" data-key="done"><h2>${n.logged.length ? 'That is today done.' : 'Nothing logged yet.'}</h2>${figure({move: 'back-squat', mode: 'rest', turnable: false}, 'A person standing at ease')}<p class="a-done-line">${setWord(n.logged.length)}, ${moves.length} ${moves.length === 1 ? 'movement' : 'movements'}, <b>${amount(total, s.units)} ${s.units}</b> lifted</p>${saved(s)}</div><div class="a-foot" data-key="foot">${btn('go', 'progress', 'See it in your progress', 'class="a-main"')}</div>`;
+    return `<div class="a-done" data-key="done"><h2>${n.logged.length ? 'That is today done.' : 'Nothing logged yet.'}</h2>${figure({move: 'back-squat', mode: 'rest', turnable: false}, 'A person standing at ease')}<p class="a-done-line">${setWord(n.logged.length)}, ${moves.length} ${moves.length === 1 ? 'movement' : 'movements'}${total ? `, <b>${amount(total, s.units)} ${s.units}</b> lifted` : ''}</p>${saved(s)}</div><div class="a-foot" data-key="foot">${btn('go', 'progress', 'See it in your progress', 'class="a-main"')}</div>`;
   }
   if (n.phase === 'rest') {
     const next = toCome(s), ready = n.left <= 0;
