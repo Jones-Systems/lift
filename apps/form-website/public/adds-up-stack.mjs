@@ -1,4 +1,4 @@
-import {createStore, hoursText, oftenText, weeksText} from './adds-up-model.mjs';
+import {createStore, hoursText, oftenText, total, weeksText} from './adds-up-model.mjs';
 import {EXAMPLE, MISSED, POUNDS, firstMonth, slabs, stackNames, stackSvg, stackTotal, stacksFor, keep, tight, words} from './adds-up-stack-model.mjs';
 import {bindControls, reducedMotion} from './adds-up-controls.mjs';
 import {goalOf, phoneScreen, startOf} from './adds-up-stack-phone.mjs';
@@ -77,15 +77,19 @@ bindControls(store, {
     const field = Object.keys(back).find(key => was[key] !== now[key]);
     if (change.kind === 'undo') return `Back to ${back[field](now)}`;
     if (field === 'pounds') { const pounds = state => Number(words(state).lifted.replace(/\D/g, '')); return `${Math.abs(pounds(now) - pounds(was)).toLocaleString('en-US')} pounds ${now.pounds > was.pounds ? 'more' : 'less'}`; }
+    if (field === 'missed') return now.missed ? `${tight(total({...now, missed: 0}).minutes - total(now).minutes)} less than a full year` : 'A full year again';
     const gap = stackTotal(now, 'year').minutes - stackTotal(was, 'year').minutes;
     return gap ? `${tight(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} a year` : 'The year’s total stays the same';
   },
 });
 store.subscribe((state, change) => {
-  touched = true; stop(); say(); paintPhone();
+  // A view the visitor chose stays; one the opening had reached gives way to the year.
+  const next = playing || period === 'one' || state.missed !== change.before.missed ? 'year' : period;
+  touched = true; stop(); say();
+  phone.added = Math.min(phone.added, goalOf(state) - startOf(state)); paintPhone();
   if (state.pounds !== change.before.pounds) return;
-  before = compare(change.before, state);
-  show(before || period === 'one' || state.missed !== change.before.missed ? 'year' : period, {together: true, gained: stacksFor(state) === stacksFor(change.before) && stackTotal(state, 'year').minutes > stackTotal(change.before, 'year').minutes});
+  before = state.missed || (next === 'year' && change.kind !== 'undo') ? compare(change.before, state) : null;
+  show(next, {together: true, gained: stacksFor(state) === stacksFor(change.before) && stackTotal(state, 'year').minutes > stackTotal(change.before, 'year').minutes});
 });
 document.addEventListener('click', event => {
   const tab = event.target.closest('[data-period]');

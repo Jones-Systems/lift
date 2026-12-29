@@ -7,10 +7,10 @@ export const EXAMPLE = {often: 2, minutes: 30, missed: 0, pounds: 10, period: 'y
 const NAMES = {1: ['Jan to Dec'], 2: ['Jan to Jun', 'Jul to Dec'], 4: ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec'], 6: ['Jan and Feb', 'Mar and Apr', 'May and Jun', 'Jul and Aug', 'Sep and Oct', 'Nov and Dec'], 12: MONTHS};
 export const stackNames = state => NAMES[stacksFor(state)];
 
-/** A small year stands as one or two piles, so it stays easy to see; bigger ones as four, six or twelve, so more hours never look like less. */
+/** One pile for a small year, then two, four, six and twelve. Each step comes where the new row fills the picture at least as well as taller piles would, so more hours do not end up looking thin. */
 export function stacksFor({often, minutes}) {
   const hours = often * minutes * 52 / 60;
-  return hours <= 14 ? 1 : hours <= 28 ? 2 : hours <= 250 ? 4 : hours <= 450 ? 6 : 12;
+  return hours <= 14 ? 1 : hours <= 36 ? 2 : hours <= 110 ? 4 : hours <= 330 ? 6 : 12;
 }
 /** Missed weeks fall all through the year, after the first month. The order is fixed, so one more missed week only ever takes pieces away. */
 const AWAY = [30, 17, 43, 9, 36, 23, 49, 6, 13, 20, 26, 33, 40, 46, 11, 28];
@@ -58,7 +58,7 @@ export const tight = minutes => minutes % 60 && minutes > 60 ? hoursShort(minute
 /** Every sentence on the page that depends on a choice. The builder and the browser both use it. */
 export function words(state) {
   const year = stackTotal(state, 'year'), lift = lifted(state), full = total({often: state.often, minutes: state.minutes});
-  const tab = id => tight(stackTotal(state, id).minutes), whole = Math.floor(year.minutes / 60);
+  const tab = id => { const {minutes} = stackTotal(state, id); return minutes < 60 ? `${minutes}\u00a0min` : tight(minutes); }, whole = Math.floor(year.minutes / 60);
   return {
     week: tab('week'), month: tab('month'), half: tab('half'), year: tab('year'),
     result: `${hoursText(year.minutes).replaceAll(' ', '\u00a0')} in a year`,
@@ -70,7 +70,7 @@ export function words(state) {
     sets: `${count(lift.sessions)} sessions × ${lift.each} ${lift.each === 1 ? 'set' : 'sets'} = ${count(lift.sets)} sets`,
     lifts: `${count(lift.sets)} sets × ${LIFTS_IN_A_SET} lifts × ${state.pounds} pounds = ${count(lift.pounds)} pounds`,
     lifted: `${count(lift.pounds)} pounds`,
-    compare: whole >= 1 ? `About the same time as ${count(whole)} one-hour ${whole === 1 ? 'appointment' : 'appointments'}.` : '',
+    compare: whole >= 1 && whole <= 100 ? `Your year is about the same time as ${count(whole)} one-hour ${whole === 1 ? 'appointment' : 'appointments'}.` : '',
     plan: `${planText(state)}${state.missed ? `, with ${weeksText(state.missed)} missed,` : ''} ${state.often === 1 || state.often === 7 ? 'comes' : 'come'} to ${hoursText(year.minutes)} in a year.`,
     sessions: sessionsText(year.sessions),
   };

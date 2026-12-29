@@ -180,7 +180,7 @@ export function createScene(canvas, {tones, first, month, recent, key = [2.05, 1
     each((s, t, i) => { const goal = i < next[t]; if (goal && !s.goal) arriving++; if (!goal && s.goal) leaving++; });
     const gapIn = Math.min(130, (together ? 800 : 1900) / Math.max(arriving, 1)), gapOut = Math.min(40, 450 / Math.max(leaving, 1));
     const standing = piles; early = start; piles = stacks; clearTimeout(fading);
-    if (gained && !quick) fading = setTimeout(() => { each(s => { s.freshGoal = 0; }); wake(); }, 1900);
+    if (gained && !quick) fading = setTimeout(() => { each(s => { s.freshGoal = 0; }); wake(); }, 3200);
     let inOrder = 0, outOrder = 0;
     for (let t = 0; t < STACKS.length; t++) {
       if (together) { inOrder = t * 1.5; outOrder = leaving * .75 + t; }
@@ -200,7 +200,9 @@ export function createScene(canvas, {tones, first, month, recent, key = [2.05, 1
     const room = {one: .5, week: .5, month: .95, half: 2.05, year: {1: 1.35, 2: 1.8, 4: 2.05, 6: 2.05, 12: 2.05}[stacks]}[period];
     // Tall stacks stand further apart, so each one stays easy to read as the camera moves back.
     const apart = stacks > 6 ? APART : stacks > 4 ? Math.max(APART, Math.min(2.4, top * .22)) : Math.max(APART, Math.min(3.6, top * .3)), right = STACKS[last].at * apart + .5;
-    const to = {x: (right - .5) / 2, w: right + .5 + (last ? .2 : {one: .35, week: .35}[period] ?? .55), h: Math.max(room, top), apart};
+    // One or two piles are seen from nearly as far away as four, so a small year does not look like a big one.
+    const least = period === 'year' && stacks < 4 ? (STACKS[3].at * APART + 1.2) * .86 : 0;
+    const to = {x: (right - .5) / 2, w: Math.max(least, right + .5 + (last ? .2 : {one: 1.5, week: 1.2, month: .8}[period] ?? .55)), h: Math.max(room, top), apart};
     camera = quick ? {from: to, to, now: to, start: 0, time: 1} : {from: camera.now, to, now: camera.now, start: now, time: pace};
     wake();
   }
@@ -242,16 +244,16 @@ export function createScene(canvas, {tones, first, month, recent, key = [2.05, 1
     const light = times(ortho, lookFrom(lr, lu, lb, eyeL));
 
     // Camera: a long lens a little above the stacks, moved back until the frame fits its part of the page.
-    const around = -.24, above = .25, back = [Math.sin(around) * Math.cos(above), Math.sin(above), Math.cos(around) * Math.cos(above)];
+    const around = -.16, above = .25, back = [Math.sin(around) * Math.cos(above), Math.sin(above), Math.cos(around) * Math.cos(above)];
     const right = unit(cross([0, 1, 0], back)), up = cross(back, right), lens = Math.tan(.2);
     const tx = lens * area.w / high, ty = lens * area.h / high, aim = [f.x, f.h * .5, -.04];
-    let distance = 1;
+    let distance = 1, tall = 1;
     for (const x of [-f.w / 2, f.w / 2]) for (const y of [-f.h / 2 - .03, f.h / 2 + .02]) for (const z of [-.42, .42]) {
       const p = [x, y, z], depth = dot(p, back);
-      distance = Math.max(distance, Math.abs(dot(p, right)) / tx + depth, Math.abs(dot(p, up)) / ty + depth);
+      tall = Math.max(tall, Math.abs(dot(p, up)) / ty + depth); distance = Math.max(distance, tall, Math.abs(dot(p, right)) / tx + depth);
     }
     const eye = aim.map((a, i) => a + back[i] * distance), near = Math.max(.1, distance - 16), end = distance + 26, aspect = wide / high;
-    const shiftX = (area.x + area.w / 2) / wide * 2 - 1, shiftY = 1 - (area.y + area.h / 2) / high * 2;
+    const shiftX = (area.x + area.w / 2) / wide * 2 - 1, shiftY = 1 - (area.y + area.h / 2) / high * 2 - (1 - tall / distance) * area.h / high * .6; // a wide row stands low, near its key
     const lensMatrix = new Float32Array([1 / (lens * aspect), 0, 0, 0, 0, 1 / lens, 0, 0, -shiftX, -shiftY, -(end + near) / (end - near), -1, 0, 0, -2 * end * near / (end - near), 0]);
     const view = times(lensMatrix, lookFrom(right, up, back, eye));
 
