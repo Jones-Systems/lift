@@ -8,25 +8,27 @@ import {
   changeOf, compare, earlier, entryOf, fixIn, isBodyweight, lifted, longDay, mark, nameOf, NEXT_DAY, number, opened, placeOf, PLAN_NAME, saySets, shortDay, TODAY, versusOf,
   type Entry, type Session, type State,
 } from './model';
-import { c, chart, font, s, TALL, type as sizes } from './tokens';
+import { c, chart, font, PASSED, s, TALL, type as sizes } from './tokens';
 import { Button, Chip, Fixed, Glyph, Rise, Stepper, T, TextButton, TextSize, useRoomy } from './ui';
 
 export function Changes({ state, act }: { state: State; act: Act }) {
   const session = opened(state), then = versusOf(state), past = earlier(state.sessions, session), diff = then ? compare(session, then) : null, roomy = useRoomy(), tall = useWindowDimensions().height > TALL;
+  const [below, setBelow] = useState(false), sets = !!state.move && !!entryOf(session, state.move)?.sets.length;
   const scroll = useRef<ScrollView>(null), feet = useRef<Record<string, number>>({}), list = useRef(0), seen = useRef({ y: 0, high: 0 });
   // An opened movement comes fully into view, moving the page only as far as it must, so the totals above usually stay in sight.
   useEffect(() => {
     if (!state.move) return undefined; const move = state.move;
     const id = setTimeout(() => { const by = list.current + (feet.current[move] ?? 0) + 8 - seen.current.y - seen.current.high; if (by > 0) scroll.current?.scrollTo({ y: seen.current.y + by, animated: true }); }, 60);
     return () => clearTimeout(id);
-  }, [state.move]);
+  }, [state.move, sets]);
   return (
     <View style={s.screenWide} testID="fn1-changes">
       <View style={[s.scrollBar, s.bar]}>
         {state.fresh ? <View style={s.shrink}><T kind="name" accessibilityRole="header">{PLAN_NAME[session.plan]}</T></View> : <TextButton label="History" before="chevron-left" color={c.ink} onPress={() => act({ type: 'close' })} testID="fn1-back" />}
-        <T kind="small" color={c.soft} style={[s.shrink, s.end]}>{state.fresh ? 'Saved' : PLAN_NAME[session.plan]}</T>
+        {/* Once the total has scrolled away it stays here, so a correction further down still shows what it does. */}
+        <T kind={below ? 'name' : 'small'} color={below ? c.ink : c.soft} style={[s.shrink, s.end, s.tabular]}>{below ? `${number(lifted(session))} lb` : state.fresh ? 'Saved' : PLAN_NAME[session.plan]}</T>
       </View>
-      <ScrollView ref={scroll} scrollEventThrottle={32} onScroll={(e) => { seen.current.y = e.nativeEvent.contentOffset.y; }} onLayout={(e) => { seen.current.high = e.nativeEvent.layout.height; }} style={s.fill} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} scrollEventThrottle={32} onScroll={(e) => { seen.current.y = e.nativeEvent.contentOffset.y; setBelow(seen.current.y > PASSED); }} onLayout={(e) => { seen.current.high = e.nativeEvent.layout.height; }} style={s.fill} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <T color={c.soft}>{`${longDay(session.date)}, ${session.time}`}</T>
         <View style={[s.headline, tall && s.headTall, roomy && s.headlineStack]} accessibilityLiveRegion="polite">
           <View style={s.shrink}>
@@ -63,7 +65,7 @@ function Minutes({ state, act }: { state: State; act: Act }) {
     <Rise style={s.panel}>
       <Stepper value={opened(state).minutes} unit="minutes" name="minutes" onPaper onStep={(by) => act({ type: 'change-minutes', by })} testID="fn1-min" />
       <View style={s.fixRow}>
-        {fix ? <Fixed text={fix.text} onUndo={() => act({ type: 'undo', place: 'minutes' })} testID="fn1-undo-minutes" /> : <T kind="small" color={c.soft} style={s.shrink}>Counted from your first set to your last.</T>}
+        {fix ? <Fixed text={fix.text} onUndo={() => act({ type: 'undo', place: 'minutes' })} testID="fn1-undo-minutes" /> : <T kind="small" color={c.soft} style={s.shrink}>First set to last set.</T>}
         <TextButton label="Close" onPress={() => act({ type: 'panel', panel: 'minutes' })} testID="fn1-minutes-close" />
       </View>
     </Rise>
@@ -133,15 +135,15 @@ function Sets({ state, act, session, then, entry }: { state: State; act: Act; se
 
 /** One movement over the days it was done. The two days being compared carry their numbers; tapping a day compares with it. */
 function Past({ state, act, session, then, entry }: { state: State; act: Act; session: Session; then: Session | undefined; entry: Entry }) {
-  const [width, setWidth] = useState(0), days = [...earlier(state.sessions, session).reverse(), session].filter((x) => mark(entryOf(x, entry.move)) !== null), values = days.map((x) => mark(entryOf(x, entry.move))!);
+  const [width, setWidth] = useState(0), roomy = useRoomy(), days = [...earlier(state.sessions, session).reverse(), session].filter((x) => mark(entryOf(x, entry.move)) !== null), values = days.map((x) => mark(entryOf(x, entry.move))!);
   if (days.length < 2) return <T color={c.soft} style={s.gap8}>One day so far. The next one will show here.</T>;
-  const low = Math.min(...values), span = Math.max(1, Math.max(...values) - low), x = (i: number) => chart.side + (i / (days.length - 1)) * (width - chart.side * 2), y = (v: number) => chart.high - chart.bottom - ((v - low) / span) * (chart.high - chart.bottom - chart.top - 10);
+  const low = Math.min(...values), span = Math.max(1, Math.max(...values) - low), x = (i: number) => chart.side + (i / (days.length - 1)) * (width - chart.side * 2), extra = roomy ? chart.roomy : 0, high = chart.high + extra, y = (v: number) => high - chart.bottom - ((v - low) / span) * (chart.high - chart.bottom - chart.top - 10);
   const unit = isBodyweight(entry) ? 'reps' : 'lb';
   return (
     <View>
-      <View style={s.chartBox} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={{ height: high }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         {width ? (
-          <Svg width={width} height={chart.high} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Svg width={width} height={high} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <Path d={values.map((v, i) => `${i ? 'L' : 'M'}${x(i)} ${y(v)}`).join(' ')} fill="none" stroke={c.green} strokeWidth={chart.line} strokeLinejoin="round" strokeLinecap="round" />
             {values.map((v, i) => { const on = days[i].id === session.id || days[i].id === then?.id; return <Circle key={days[i].id} cx={x(i)} cy={y(v)} r={on ? chart.dot + 1 : chart.dot} fill={days[i].id === then?.id ? c.mist : c.green} stroke={days[i].id === then?.id ? c.green : c.mist} strokeWidth={chart.ring} />; })}
           </Svg>
@@ -150,12 +152,12 @@ function Past({ state, act, session, then, entry }: { state: State; act: Act; se
           const named = d.id === session.id || d.id === then?.id;
           return (
             <Pressable key={d.id} disabled={d.id === session.id} accessibilityRole="button" accessibilityLabel={`${shortDay(d.date)}, ${values[i]} ${unit}${d.id === session.id ? '' : '. Compare with this day'}`} onPress={() => act({ type: 'versus', id: d.id })} testID={`fn1-day-${d.id}`} style={[s.chartTap, { left: x(i) - chart.tap / 2 }]}>
-              {named ? <T kind="name" style={[s.tabular, s.chartLabel, { top: y(values[i]) - 32 }]}>{values[i]}</T> : null}
+              {named ? <T kind="name" style={[s.tabular, s.chartLabel, { top: y(values[i]) - chart.label - extra }]}>{values[i]}</T> : null}
             </Pressable>
           );
         }) : null}
       </View>
-      <View style={s.chartDays}>{days.map((d) => <T key={d.id} kind="small" color={d.id === session.id || d.id === then?.id ? c.ink : c.soft} maxFontSizeMultiplier={1.2} style={s.tabular}>{d.date === TODAY ? 'Today' : shortDay(d.date)}</T>)}</View>
+      <View style={s.chartDays}>{days.filter((d, i) => !roomy || i === 0 || d.id === session.id).map((d) => <T key={d.id} kind="small" color={d.id === session.id || d.id === then?.id ? c.ink : c.soft} maxFontSizeMultiplier={1.2} style={s.tabular}>{d.date === TODAY ? 'Today' : shortDay(d.date)}</T>)}</View>
     </View>
   );
 }

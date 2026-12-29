@@ -2,7 +2,7 @@
   "code": "FN1",
   "new": true,
   "title": "Finish a workout and see what changed",
-  "state": "draft",
+  "state": "ready",
   "summary": "Finish, one full-screen moment that names the movement that changed most, then one page where you compare, correct and add a note before it goes into History.",
   "changes": [
     "Log the three sets and finish, or tap Finish early: a shortened workout counts, and is compared only on the movements done both days.",

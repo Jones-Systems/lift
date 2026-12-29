@@ -14,6 +14,8 @@ export const MOVE_NAME: Partial<Record<MoveId, string>> = {
   deadlift: 'Deadlift', 'overhead-press': 'Overhead press', 'reverse-lunge': 'Reverse lunge', 'calf-raise': 'Calf raise',
 };
 export const nameOf = (move: MoveId): string => MOVE_NAME[move] ?? move;
+/** A name inside a sentence. Romanian keeps its capital. */
+export const inText = (move: MoveId): string => { const name = nameOf(move); return name.startsWith('Romanian') ? name : name.toLowerCase(); };
 export const PER_WEEK = 2;
 export const NEXT_DAY = 'Friday';
 
@@ -27,9 +29,9 @@ const day = (date: string, plan: PlanId, time: string, minutes: number, rows: Ro
 
 export const TODAY = '2026-12-29';
 const PAST: Session[] = [
-  day('2026-12-26', 'B', '10:05 AM', 36, [['deadlift', 135, [5, 5, 5]], ['overhead-press', 45, [8, 8, 7]], ['reverse-lunge', null, [10, 10, 10]], ['calf-raise', 50, [12, 12, 12]]]),
+  day('2026-12-26', 'B', '10:05 AM', 36, [['deadlift', 135, [5, 5, 5]], ['overhead-press', 45, [8, 8, 7]], ['reverse-lunge', null, [9, 9, 8]], ['calf-raise', 50, [12, 12, 12]]]),
   day('2026-12-22', 'A', '5:30 PM', 35, [['back-squat', 90, [8, 8, 8]], ['bent-over-row', 65, [10, 9, 8]], ['push-up', null, [10, 10, 9]], ['romanian-deadlift', 95, [10, 10, 10]]], 'Lost my grip on the last row set. Rest longer before it.'),
-  day('2026-12-18', 'B', '5:15 PM', 34, [['deadlift', 135, [5, 5, 4]], ['overhead-press', 45, [8, 7, 7]], ['reverse-lunge', null, [10, 9, 9]], ['calf-raise', 45, [12, 12, 12]]]),
+  day('2026-12-18', 'B', '5:15 PM', 34, [['deadlift', 135, [5, 5, 4]], ['overhead-press', 45, [8, 6, 6]], ['reverse-lunge', null, [9, 9, 8]], ['calf-raise', 45, [12, 12, 12]]]),
   day('2026-12-15', 'A', '6:10 PM', 22, [['back-squat', 90, [8, 8, 7]], ['bent-over-row', 60, [10, 10, 10]], ['push-up', null, [10, 9, 8]], ['romanian-deadlift', 90, []]], 'Late start, so I stopped after push-ups.'),
   day('2026-12-11', 'B', '5:20 PM', 37, [['deadlift', 125, [5, 5, 5]], ['overhead-press', 45, [8, 7, 6]], ['reverse-lunge', null, [9, 9, 8]], ['calf-raise', 45, [12, 12, 10]]]),
   day('2026-12-08', 'A', '5:25 PM', 36, [['back-squat', 85, [8, 8, 8]], ['bent-over-row', 60, [10, 10, 9]], ['push-up', null, [9, 9, 8]], ['romanian-deadlift', 90, [10, 10, 10]]]),
@@ -70,8 +72,8 @@ export const setsPlanned = (s: { entries: Entry[] }) => s.entries.reduce((n, e) 
 export const movesDone = (s: { entries: Entry[] }) => s.entries.filter((e) => e.sets.length > 0);
 export const shortened = (s: { entries: Entry[] }) => s.entries.some((e) => e.sets.length < e.planned);
 /** Weight times reps, added up. Bodyweight sets have no weight, so they add nothing. */
-export const lifted = (s: { entries: Entry[] }, only?: readonly MoveId[]) =>
-  s.entries.filter((e) => !only || only.includes(e.move)).reduce((sum, e) => sum + e.sets.reduce((n, x) => n + (x.lb ?? 0) * x.reps, 0), 0);
+export const lifted = (s: { entries: Entry[] }) =>
+  s.entries.reduce((sum, e) => sum + e.sets.reduce((n, x) => n + (x.lb ?? 0) * x.reps, 0), 0);
 const reps = (e: Entry) => e.sets.reduce((n, x) => n + x.reps, 0);
 const heaviest = (e: Entry) => Math.max(...e.sets.map((x) => x.lb ?? 0));
 /** The one figure a movement is followed by: its heaviest set, or its most reps in a set when there is no weight. */
@@ -102,23 +104,28 @@ export const earlier = (sessions: Session[], s: Session) => sessions.filter((x) 
 export const entryOf = (s: Session | null | undefined, move: MoveId) => s?.entries.find((e) => e.move === move);
 
 export type Comparison = { weight: string; minutes: string; /** Why only some movements are compared. */ note: string | null };
-/** A shortened day is compared on the movements both days share, so stopping early never reads as a drop. */
+/** The sets of a movement that count against another day. Where the other day fell short of its plan, only as many as it did. */
+const matched = (e: Entry, other: Entry): Entry => (other.sets.length < other.planned ? { ...e, sets: e.sets.slice(0, other.sets.length) } : e);
+/** A shortened day is compared on the movements and sets both days share, so stopping early never reads as a drop. */
 export function compare(now: Session, then: Session): Comparison {
   const both = now.entries.filter((e) => e.sets.length && entryOf(then, e.move)?.sets.length).map((e) => e.move);
-  const by = lifted(now, both) - lifted(then, both), time = now.minutes - then.minutes;
-  const partial = both.length < now.entries.length;
+  const total = (a: Session, b: Session) => lifted({ entries: both.map((m) => matched(entryOf(a, m)!, entryOf(b, m)!)) });
+  const by = total(now, then) - total(then, now), time = now.minutes - then.minutes, fewer = both.length < now.entries.length;
+  const partial = both.some((m) => entryOf(now, m)!.sets.length < entryOf(now, m)!.planned || entryOf(then, m)!.sets.length < entryOf(then, m)!.planned);
   return {
     weight: !both.length ? 'Nothing in common' : by === 0 ? 'Same weight' : `${number(Math.abs(by))} lb ${by > 0 ? 'more' : 'less'}`,
     minutes: time === 0 ? 'Same time' : `${Math.abs(time)} min ${time > 0 ? 'longer' : 'shorter'}`,
-    note: partial && both.length ? `Compared on ${word(both.length).toLowerCase()} ${both.length === 1 ? 'movement' : 'movements'} with` : null,
+    note: !both.length ? null : partial ? 'Compared set for set with' : fewer ? `Compared on ${word(both.length).toLowerCase()} ${both.length === 1 ? 'movement' : 'movements'} with` : null,
   };
 }
+
+/** How much of a shortened day was done, in whole movements where that says it, else in sets. */
+export const share = (s: Session) => (movesDone(s).length < s.entries.length ? `${movesDone(s).length} of ${s.entries.length} movements` : `${setsDone(s)} of ${setsPlanned(s)} sets`);
 
 /** Which workout of its week a session was: first, second. */
 export const weekCount = (sessions: Session[], s: Session) => sessions.filter((x) => weekOf(x.date) === weekOf(s.date) && x.date <= s.date).length;
 
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
-const lower = (move: MoveId) => nameOf(move).toLowerCase();
 export const wentUp = (s: Session, then: Session | undefined) => (then ? s.entries.map((e) => ({ e, change: changeOf(e, entryOf(then, e.move)) })).filter((x) => x.change.way === 'up') : []);
 
 export type Recognition = { title: string; detail: string; also: string | null; move: MoveId };
@@ -133,7 +140,7 @@ export function recognise(s: Session, sessions: Session[]): Recognition {
     const all = !shortened(s);
     return { title: all ? 'Every set done.' : `${word(done.length)} ${done.length === 1 ? 'movement' : 'movements'} done.`, detail: all ? `All ${setsDone(s)} sets, as planned.` : `${setsDone(s)} sets in ${s.minutes} minutes.`, also: null, move: done[0]?.move ?? s.entries[0].move };
   }
-  const { e, change } = best, was = entryOf(then, e.move)!, on = monthDay(then.date), others = up.filter((x) => x !== best).map((x) => lower(x.e.move));
+  const { e, change } = best, was = entryOf(then, e.move)!, on = monthDay(then.date), others = up.filter((x) => x !== best).map((x) => inText(x.e.move));
   const also = others.length ? `${list(others).replace(/^./, (c) => c.toUpperCase())} went up too.` : null;
   if (change.of === 'weight') {
     const top = heaviest(e), at = e.sets.filter((x) => x.lb === top).length, record = before.every((x) => { const o = entryOf(x, e.move); return !o?.sets.length || heaviest(o) < top; });
@@ -166,7 +173,8 @@ export type Action =
 
 export const LAST_MOVE: MoveId = 'romanian-deadlift';
 export const lastEntry = (s: State) => s.entries[s.entries.length - 1];
-export const allLogged = (s: State) => !shortened(s);
+/** The last movement is where the flow starts, so it decides whether there is anything left to log. */
+export const allLogged = (s: State) => lastEntry(s).sets.length >= lastEntry(s).planned;
 const lastCount = (entries: Entry[]) => Math.min(MINUTES.length - 1, entries[entries.length - 1].sets.length);
 export const minutesSoFar = (entries: Entry[]) => MINUTES[lastCount(entries)];
 export const lastSetAt = (entries: Entry[]) => LAST_SET_AT[lastCount(entries)];

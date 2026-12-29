@@ -39,7 +39,7 @@ export const lookOn = (tone: Tone): Look => {
 };
 
 /* The small line of past days. */
-export const chart = { high: 92, top: 26, bottom: 10, side: 26, dot: 4.5, ring: 2, line: 2, tap: 44 } as const;
+export const chart = { high: 92, top: 26, bottom: 10, side: 26, dot: 4.5, ring: 2, line: 2, tap: 44, label: 32, roomy: 26 } as const;
 export const icon = { size: 22, small: 18, stroke: 2.2 } as const;
 
 const gutter = 20, target = 48;
@@ -50,11 +50,12 @@ export const s = StyleSheet.create({
   textButton: { minHeight: target, minWidth: target, flexDirection: 'row', alignItems: 'center', gap: 4 },
   textButtonEnd: { justifyContent: 'flex-end' },
   under: { textDecorationLine: 'underline' }, centre: { textAlign: 'center' }, end: { textAlign: 'right' }, tabular: { fontVariant: ['tabular-nums'] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexWrap: 'wrap' }, between: { justifyContent: 'space-between' }, tight: { gap: 6 }, wide: { gap: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexWrap: 'wrap' }, between: { justifyContent: 'space-between' }, tight: { gap: 6 }, snug: { rowGap: 0 }, wide: { gap: 20 },
   gap4: { marginTop: 4 }, gap8: { marginTop: 8 }, gap12: { marginTop: 12 }, gap16: { marginTop: 16 }, gap24: { marginTop: 24 },
   button: { minHeight: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 12, backgroundColor: c.green },
   buttonPressed: { backgroundColor: c.greenPressed }, light: { backgroundColor: c.paper }, lightPressed: { backgroundColor: c.onDeepPressed }, quiet: { backgroundColor: c.mist }, quietPressed: { backgroundColor: c.mistPressed },
   foot: { paddingTop: 12, paddingBottom: 12, gap: 4 },
+  body: { flex: 1, marginHorizontal: -gutter }, bodyIn: { flexGrow: 1, paddingHorizontal: gutter },
   /* workout */
   stage: { flex: 1, minHeight: 120, marginHorizontal: -gutter }, stageTap: { flex: 1 },
   sets: { flexDirection: 'row', gap: 10 },
@@ -87,7 +88,7 @@ export const s = StyleSheet.create({
   input: { minHeight: 96, borderRadius: 16, backgroundColor: c.white, padding: 14, textAlignVertical: 'top', color: c.ink, fontFamily: font.text, borderWidth: 1.5, borderColor: c.line },
   tick: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: c.ink, alignItems: 'center', justifyContent: 'center' }, tickOn: { backgroundColor: c.green, borderColor: c.green },
   tickRow: { minHeight: target, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  chartBox: { height: chart.high }, chartTap: { position: 'absolute', top: 0, bottom: 0, width: chart.tap, alignItems: 'center' }, chartLabel: { position: 'absolute', left: -20, right: -20, top: 0, textAlign: 'center' },
+  chartTap: { position: 'absolute', top: 0, bottom: 0, width: chart.tap, alignItems: 'center' }, chartLabel: { position: 'absolute', left: -20, right: -20, top: 0, textAlign: 'center' },
   chartDays: { flexDirection: 'row', justifyContent: 'space-between' },
   /* history */
   week: { marginTop: 20, marginBottom: 2 }, past: { borderRadius: 22, paddingVertical: 11, paddingHorizontal: 12, marginHorizontal: -12, gap: 1 }, pastNew: { backgroundColor: c.mist, marginVertical: 4 },
@@ -95,3 +96,5 @@ export const s = StyleSheet.create({
 export const safeTop = 14, safeBottom = 12;
 /** From this window height on, the page of changes spreads out. */
 export const TALL = 780;
+/** Points scrolled before the total at the top is out of sight. */
+export const PASSED = 72;

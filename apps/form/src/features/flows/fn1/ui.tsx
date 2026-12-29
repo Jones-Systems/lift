@@ -1,6 +1,6 @@
 // The few parts every screen of this flow is made of.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Animated, Pressable, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Pressable, ScrollView, Text, View, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { c, icon, ms, riseBy, s, type as sizes, type TypeRole } from './tokens';
@@ -67,6 +67,9 @@ export function Fixed({ text, onUndo, testID }: { text: string; onUndo: () => vo
     </View>
   );
 }
+
+/** The part of a full screen that fills the height, and scrolls once larger text needs more than there is. */
+export const Body = ({ children }: { children: ReactNode }) => <ScrollView style={s.body} contentContainerStyle={s.bodyIn} showsVerticalScrollIndicator={false}>{children}</ScrollView>;
 
 /** Comes in with a short rise, once. With reduced motion it is simply there. */
 export function Rise({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
