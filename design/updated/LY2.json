@@ -1,0 +1,32 @@
+{
+  "code": "LY2",
+  "new": true,
+  "title": "Alignment and the small muscles, refined: ten versions",
+  "state": "ready",
+  "summary": "A three-minute look at how you line up, two or three small exercises that go with it, and a date to look again, arranged ten different ways.",
+  "changes": [
+    "1: one question at a time, with the answer under the foot it belongs to.",
+    "2: an open book, your left on the left page and your right on the right, with more repeats for one side if you like.",
+    "3: a page of prose about you; every underlined phrase opens and can be changed, and you can take the page to a therapist or trainer.",
+    "4: a full-height person beside five lines from head to feet; the same lines hold what you noticed, what to practice, and then and now.",
+    "5: every step is a choice between two pictures, down to which of two similar exercises you would rather do.",
+    "6: you lean the phone on a shelf and very large words lead you through, read aloud if you like.",
+    "7: one handle under your thumb moves the person until they stand like you, then takes them slowly through each exercise.",
+    "8: version 4 on one calm mint color, with large italics and each exercise as a double exposure.",
+    "9: version 2 on plain white with no filled shapes: light lettering, large numerals and a stroke under what you chose.",
+    "10: version 1 with very large light words and the camera close to one part at a time, for the questions, the findings and the exercises."
+  ],
+  "build": { "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist", "output": "apps/form/dist" },
+  "screens": [
+    { "title": "1. One question under the person", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=1" },
+    { "title": "2. Left page, right page", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=2" },
+    { "title": "3. A page you finish writing", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=3" },
+    { "title": "4. Head to feet", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=4" },
+    { "title": "5. Which is more like you?", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=5" },
+    { "title": "6. Step back from the phone", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=6" },
+    { "title": "7. Stand the person like you", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=7" },
+    { "title": "8. Head to feet, on mint", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=8" },
+    { "title": "9. The open book, on white", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=9" },
+    { "title": "10. One question, close up", "path": "?gallery=1&page=layouts-ly2&chrome=0&v=10" }
+  ]
+}
