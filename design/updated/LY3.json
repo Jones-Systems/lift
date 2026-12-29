@@ -2,25 +2,31 @@
   "code": "LY3",
   "new": true,
   "title": "Alignment and the small muscles, standard: ten versions",
-  "state": "draft",
-  "summary": "One flow, laid out seven ways so far: notice how you line up, read one plain explanation, try three small exercises and check again later.",
+  "state": "ready",
+  "summary": "One flow in ten working versions: notice how you line up, read one plain explanation, try three small exercises and check again later.",
   "changes": [
     "1: Three people stand side by side and you tap the one who stands like you.",
     "2: One person in the middle, your left down one side and your right down the other, everything in view.",
-    "3: A page of sentences you finish by tapping words. New: a note to take with you.",
+    "3: One page in four folds: the open part grows, the others keep your answer on one line. New: a note to take along.",
     "4: The screen is split down the middle and each half is a control for that side. New: a one-leg timer.",
     "5: You turn the person to move on: the front, the side, then the back with the explanation.",
-    "6: A conversation with Coach, with replies to tap and a text box.",
-    "7: Small exercises fill the rests of today's workout while the log stays put. New: rests that notice."
+    "6: New: hands free. Prop the phone up, read huge words from across the room, and answer once you are back.",
+    "7: New: small exercises fill the rests of today's workout while the log stays put.",
+    "8: Version 2 in cool white: thin lines run from words to joints, with no buttons on the body.",
+    "9: Version 4 as one calm green that rises on the side you hold, with very large numbers.",
+    "10: Version 5 seen close: the camera glides from place to place, with the words on a clear band."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
     { "title": "1. Who stands like you: tap one of three people", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=1" },
     { "title": "2. Body map: your left, your right, all in view", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=2" },
-    { "title": "3. Finish the sentence, keep the note", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=3" },
+    { "title": "3. One page in four folds, with a note to take along", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=3" },
     { "title": "4. Left half, right half: the screen is the control", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=4" },
     { "title": "5. Walk around the person: front, side, back", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=5" },
-    { "title": "6. Talk it through with Coach", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=6" },
-    { "title": "7. In the rests of today’s workout", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=7" }
+    { "title": "6. Prop it up and read it from across the room", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=6" },
+    { "title": "7. In the rests of today’s workout", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=7" },
+    { "title": "8. Body map in cool white, drawn with fine lines", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=8" },
+    { "title": "9. Two halves that fill as you hold", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=9" },
+    { "title": "10. Walk around, close up in soft light", "path": "?gallery=1&page=layouts-ly3&chrome=0&v=10" }
   ]
 }

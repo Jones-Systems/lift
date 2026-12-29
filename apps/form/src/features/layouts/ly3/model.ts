@@ -152,6 +152,18 @@ export function changeLine(s: Core): string {
   const all = compare(s), changed = all.filter((x) => !x.same).length;
   return !all.length ? 'Your next check will sit beside this one.' : !changed ? 'About the same as last time. That is common after a few weeks.' : `${changed === 1 ? 'One thing looks' : `${['', '', 'Two', 'Three', 'Four'][changed]} things look`} different from last time. The rest is about the same.`;
 }
+/** What the two counts say, without calling a side good or bad. */
+export function heldLine(h: Hold): string {
+  if (h.left === null || h.right === null) return 'No count today, and that’s fine';
+  const more = h.left - h.right, by = Math.abs(more);
+  return by < 2 ? 'About the same on both legs' : `You held ${by} seconds longer on your ${more > 0 ? 'left' : 'right'} leg`;
+}
+/** The leg that gained most since last time, or nothing when neither did. */
+export function gained(s: Core): string | null {
+  const was = s.before?.hold, now = s.hold; if (!was) return null;
+  const best = (['left', 'right'] as const).map((side) => ({ side, by: was[side] === null || now[side] === null ? 0 : now[side]! - was[side]! })).sort((a, b) => b.by - a.by)[0];
+  return best.by >= 2 ? `Your ${best.side} leg holds ${best.by} seconds longer` : null;
+}
 /** What a screen reader hears for the person. */
 export function describe(a: Answers): string { const f = findings(a); return f.length ? `3D person standing the way you said: ${f.map((x) => x.option.found.toLowerCase()).join(', ')}.` : '3D person standing evenly.'; }
 export const describeMove = (m: MoveId): string => `3D person doing: ${MOVES[m].name.toLowerCase()}. ${MOVES[m].cue}`;
