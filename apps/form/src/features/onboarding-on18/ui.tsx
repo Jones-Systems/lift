@@ -57,7 +57,7 @@ export function Act({ label, onPress, testID, spoken }: { label: string; onPress
 }
 export function RoundButton({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
   const { p } = useLook();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID} style={({ pressed }) => [s.round, pressed && { backgroundColor: p.pressed }]}><Icon name={icon} size="nav" color={p.ink} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID} style={({ pressed }) => [s.round, pressed && { backgroundColor: p.pressed }]}><Icon name={icon} size="standard" color={p.ink} /></Pressable>;
 }
 /** The small filled question mark. */
 export function Help({ label, onPress, testID }: { label: string; onPress: () => void; testID?: string }) {

@@ -2,75 +2,85 @@
 // the pose and the camera that were just drawn, so a line always ends where its muscle is.
 import type { Figure } from './asset';
 import { GROUP_NAMES } from './groups';
-import { FormRenderer, type View } from './renderer';
+import type { FormRenderer, Outline, View } from './renderer';
 import type { Group } from './stageProps';
 
-const NS = 'http://www.w3.org/2000/svg', SIZE = 15, BAND = 6, GAP = 26, MOST = 3;
+const NS = 'http://www.w3.org/2000/svg', SIZE = 15, CELL = 8, GAP = 26, MOST = 3;
 /** The part of the canvas that no words of the screen cover, in points. */
 export type Free = { top: number; bottom: number; left: number; right: number };
 export type Ring = { x: number; y: number; r: number; on: number };
-type Spot = { vertex: number; covered: boolean };
-type Name = { text: string; spots: Spot[]; now: Spot | null; /** How far it has come in, 0 to 1. */ shown: number; wanted: boolean; right: boolean | null; y: number | null; line: SVGPathElement; end: SVGCircleElement; word: SVGTextElement };
+type Name = { text: string; /** Points of the body it may lead to. */ spots: number[]; now: number; /** How far it has come in, 0 to 1. */ shown: number; wanted: boolean; right: boolean | null; y: number | null; line: SVGPathElement; end: SVGCircleElement; word: SVGTextElement };
 
-/** The point deepest inside each muscle, away from every border. */
-function middles(figure: Figure): number[] {
-  const best = figure.labels.map(() => -1), sum = figure.labels.map(() => [0, 0, 0, 0]), score = figure.labels.map(() => -Infinity);
-  for (let v = 0; v < figure.count; v += 1) { const s = sum[figure.label[v]]; for (let k = 0; k < 3; k += 1) s[k] += figure.base[v * 3 + k]; s[3] += 1; }
-  for (let v = 0; v < figure.count; v += 1) { const l = figure.label[v], s = sum[l], d = Math.hypot(...[0, 1, 2].map((k) => figure.base[v * 3 + k] - s[k] / s[3])), q = Math.min(figure.edge[v], 0.6) - d * 6; if (q > score[l]) { score[l] = q; best[l] = v; } }
-  return best;
+/** A few points spread over each muscle, all well inside it: whichever way the body turns, one of them faces you. */
+function places(figure: Figure): number[][] {
+  const inside: number[][] = figure.labels.map(() => []), at = (v: number) => [0, 1, 2].map((k) => figure.base[v * 3 + k]), far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let v = 0; v < figure.count; v += 3) if (figure.edge[v] > 0.4) inside[figure.label[v]].push(v);
+  return inside.map((list) => {
+    if (!list.length) return []; const sum = [0, 0, 0]; for (const v of list) at(v).forEach((x, k) => { sum[k] += x / list.length; });
+    const chosen = [list.reduce((a, b) => far(at(a), sum) - figure.edge[a] * 0.03 < far(at(b), sum) - figure.edge[b] * 0.03 ? a : b)], gap = list.map((v) => far(at(v), at(chosen[0])));
+    while (chosen.length < 6) { let best = 0; gap.forEach((g, i) => { if (g > gap[best]) best = i; }); if (gap[best] < 0.05) break; const v = list[best]; chosen.push(v); list.forEach((x, i) => { gap[i] = Math.min(gap[i], far(at(x), at(v))); }); }
+    return chosen;
+  });
 }
 const make = <K extends keyof SVGElementTagNameMap>(tag: K, set: Record<string, string>): SVGElementTagNameMap[K] => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(set)) e.setAttribute(k, v); return e; };
 
 export class Overlay {
-  readonly svg: SVGSVGElement; private readonly at: number[]; private names: Name[] = []; private rings: SVGCircleElement[] = []; private turn = 0;
+  readonly svg: SVGSVGElement; private readonly at: number[][]; private readonly middles: ReadonlySet<number>; private names: Name[] = []; private rings: SVGCircleElement[] = []; private seen: Outline | null = null; private key = '';
   constructor(private readonly renderer: FormRenderer, private readonly figure: Figure) {
-    this.svg = make('svg', { 'aria-hidden': 'true' }); Object.assign(this.svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }); this.at = middles(figure);
+    this.svg = make('svg', { 'aria-hidden': 'true' }); Object.assign(this.svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }); this.at = places(figure); this.middles = new Set(this.at.flatMap((list) => list.slice(0, 1)));
   }
   /** Names these groups. A name that stays keeps its place. */
   set(groups: readonly Group[]): void {
     const texts = [...new Set(groups.map((g) => GROUP_NAMES[g]))].slice(0, MOST); for (const n of this.names) n.wanted = texts.includes(n.text);
     for (const text of texts) {
       if (this.names.some((n) => n.text === text)) continue;
-      const spots = this.figure.labels.flatMap((l, i) => i && GROUP_NAMES[l.group as Group] === text && this.at[i] >= 0 ? [{ vertex: this.at[i], covered: false }] : []);
-      const line = make('path', { fill: 'none', 'stroke-width': '1' }), end = make('circle', { r: '2.5' }), word = make('text', { 'font-size': String(SIZE), 'paint-order': 'stroke', 'stroke-width': '4', 'stroke-linejoin': 'round' });
+      const spots = this.figure.labels.flatMap((l, i) => i && GROUP_NAMES[l.group as Group] === text ? this.at[i] : []);
+      const line = make('path', { fill: 'none', 'stroke-width': '1' }), end = make('circle', { r: '2.5' }), word = make('text', { 'font-size': String(SIZE), 'paint-order': 'stroke', 'stroke-width': '5', 'stroke-opacity': '0.5', 'stroke-linejoin': 'round' });
       word.style.fontFamily = 'AtkinsonNext600, AtkinsonNext, "Atkinson Hyperlegible Next", system-ui, sans-serif'; word.style.letterSpacing = '0.01em'; word.textContent = text; this.svg.append(line, end, word);
-      this.names.push({ text, spots, now: null, shown: 0, wanted: true, right: null, y: null, line, end, word });
+      this.names.push({ text, spots, now: -1, shown: 0, wanted: true, right: null, y: null, line, end, word });
     }
   }
-  /** Looks for an arm or leg in front of one spot at a time, so the cost of a frame stays small. */
-  private look(v: View): void {
-    const spots = this.names.flatMap((n) => n.spots); if (!spots.length) return; this.turn += 1;
-    const s = spots[this.turn % spots.length], at = this.renderer.project(s.vertex, v); if (at.facing < 0.08) return;
-    const front = this.renderer.pick(at.x, at.y, v, 5); s.covered = front >= 0 && this.renderer.project(front, v).depth < at.depth - 0.05;
+  /** Whether an arm, a leg or the other side of the body stands in front of a point. */
+  private hidden(o: Outline, x: number, y: number, depth: number): boolean {
+    const c = Math.floor(x / o.cell), r = Math.floor(y / o.cell); let near = Infinity;
+    for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (r + i >= 0 && r + i < o.rows && c + j >= 0 && c + j < o.cols) near = Math.min(near, o.near[(r + i) * o.cols + c + j]);
+    return near < depth - 0.07;
   }
   /** Draws everything once more. Returns whether something is still on its way. */
-  draw(v: View, free: Free, ms: number, visible: number, ink: string, line: string, wall: string, ring: string, rings: readonly Ring[], calm: boolean): boolean {
-    let more = false; this.look(v); const names = this.names, outline = names.length ? this.renderer.outline(v, BAND) : null, used: { right: boolean; y: number }[] = [];
+  draw(v: View, moment: number, free: Free, ms: number, visible: number, ink: string, line: string, wall: string, ring: string, rings: readonly Ring[], calm: boolean, steady: boolean): boolean {
+    let more = false; const names = this.names, used: { right: boolean; y: number }[] = [], key = [moment, v.w, v.h, v.yaw, v.pitch, v.distance, v.lens, v.rise, v.shift, ...v.focus].join();
+    if (names.length && key !== this.key) { this.key = key; this.seen = this.renderer.outline(v, CELL); } const outline = this.seen;
     const lowest = v.h - free.bottom - 10, highest = free.top + SIZE + 6;
     for (const n of [...names]) {
-      const seen = n.spots.map((s) => ({ s, ...this.renderer.project(s.vertex, v) })).map((p) => ({ ...p, rank: p.facing - (p.s.covered ? 2 : 0) + (p.s === n.now ? 0.3 : 0) })).sort((a, b) => b.rank - a.rank)[0];
-      const good = !!seen && !seen.s.covered && seen.facing > (seen.s === n.now ? 0.05 : 0.2) && seen.y > highest - 10 && seen.y < lowest + 10; n.now = good ? seen.s : null;
-      const want = n.wanted && good && visible > 0.99 ? 1 : 0; if (n.shown !== want) { n.shown = calm ? want : Math.min(1, Math.max(0, n.shown + Math.sign(want - n.shown) * ms / (want ? 380 : 160))); more = true; }
+      // A name stays with the point it leads to until that one clearly turns away, so it does not jump about.
+      const seen = n.spots.map((s) => ({ s, middle: this.middles.has(s), ...this.renderer.project(s, v) })).filter((p) => p.facing > (p.s === n.now ? 0.12 : 0.3) && p.y > highest - 10 && p.y < lowest + 10 && !!outline && !this.hidden(outline, p.x, p.y, p.depth)), good = seen.length > 0;
+      // While the camera is on its way the names step back, and come up again as it arrives.
+      const want = n.wanted && good && steady && visible > 0.99 ? 1 : 0; if (n.shown !== want) { n.shown = calm ? want : Math.min(1, Math.max(0, n.shown + Math.sign(want - n.shown) * ms / (want ? 380 : 160))); more = true; }
       if (n.shown === 0 && !n.wanted) { n.line.remove(); n.end.remove(); n.word.remove(); this.names.splice(this.names.indexOf(n), 1); continue; }
       if (good && outline) {
         const long = n.word.getComputedTextLength() || n.text.length * SIZE * 0.53;
         // The free place nearest to the muscle: beside the body at a height where the word fits between the body and the edge.
-        const room = (right: boolean, y: number): number => { let edge = right ? -Infinity : Infinity; for (let r = Math.floor((y - SIZE - 4) / BAND); r <= Math.floor((y + 8) / BAND); r += 1) { if (r < 0 || r * 2 >= outline.length) continue; edge = right ? Math.max(edge, outline[r * 2 + 1]) : Math.min(edge, outline[r * 2]); } return right ? v.w - free.right - 16 - Math.max(edge, free.left) : Math.min(edge, v.w - free.right) - free.left - 16; };
-        let best = { cost: Infinity, right: seen.x > (free.left + v.w - free.right) / 2, y: seen.y };
-        for (const right of [true, false]) for (let step = -14; step <= 14; step += 1) {
-          const y = seen.y - 14 + step * 12; if (y < highest || y > lowest || used.some((u) => u.right === right && Math.abs(u.y - y) < GAP)) continue;
-          const spare = room(right, y) - long - 14, across = right ? (outline[Math.floor(seen.y / BAND) * 2 + 1] ?? seen.x) - seen.x : seen.x - (outline[Math.floor(seen.y / BAND) * 2] ?? seen.x);
-          const cost = Math.abs(step) * 9 + Math.max(0, across) * 0.6 + (spare < 0 ? 400 - spare * 6 : 0) + (n.right === right ? 0 : 40) + (n.y !== null ? Math.abs(n.y - y) * 0.35 : 0); if (cost < best.cost) best = { cost, right, y };
+        const edge = (right: boolean, from: number, to: number): number => { let x = right ? -Infinity : Infinity; for (let r = Math.floor(from / CELL); r <= Math.floor(to / CELL); r += 1) if (r >= 0 && r < outline.rows) x = right ? Math.max(x, outline.reach[r * 2 + 1]) : Math.min(x, outline.reach[r * 2]); return x; };
+        let best = { cost: Infinity, right: true, y: seen[0].y, spot: seen[0] };
+        for (const spot of seen) for (const right of [true, false]) {
+          // The line should leave the body by the short way.
+          const side = edge(right, spot.y - 6, spot.y + 2), across = Math.max(0, right ? side - spot.x : spot.x - side), own = across * 1.8 - spot.facing * 34 - (spot.middle ? 30 : 0) - (spot.s === n.now ? 46 : 0) + (n.right === right ? 0 : 30);
+          for (let step = -12; step <= 12; step += 1) {
+            const y = spot.y - 10 + step * 13; if (y < highest || y > lowest || used.some((u) => u.right === right && Math.abs(u.y - y) < GAP)) continue;
+            const by = edge(right, y - SIZE - 4, y + 8), spare = (right ? v.w - free.right - 16 - Math.max(by, free.left) : Math.min(by, v.w - free.right) - free.left - 16) - long - 14;
+            const cost = own + Math.abs(step) * 9 + (spare < 0 ? 300 - spare * 6 : 0) + (n.y !== null ? Math.abs(n.y - y) * 0.3 : 0); if (cost < best.cost) best = { cost, right, y, spot };
+          }
         }
+        const to = best.spot; n.now = to.s;
         n.right = best.right; used.push({ right: best.right, y: best.y }); if (n.y === null || n.shown < 0.05 || calm) n.y = best.y; else { n.y += (best.y - n.y) * (1 - Math.exp(-ms / 130)); if (Math.abs(best.y - n.y) > 0.4) more = true; }
         const tx = n.right ? v.w - free.right - 16 : free.left + 16, from = n.right ? tx - long - 8 : tx + long + 8, y = n.y - SIZE * 0.33, k = n.shown * n.shown * (3 - 2 * n.shown);
         // The line grows out of the muscle and the word follows.
-        const kx = n.right ? Math.max(seen.x + 4, from - Math.max(10, Math.abs(y - seen.y) * 0.5)) : Math.min(seen.x - 4, from + Math.max(10, Math.abs(y - seen.y) * 0.5)), a = Math.hypot(kx - seen.x, y - seen.y), b = Math.abs(from - kx);
-        n.line.setAttribute('d', `M${seen.x.toFixed(1)} ${seen.y.toFixed(1)}L${kx.toFixed(1)} ${y.toFixed(1)}H${from.toFixed(1)}`); n.line.setAttribute('stroke-dasharray', `${((a + b) * k).toFixed(1)} ${(a + b + 9).toFixed(1)}`);
-        n.end.setAttribute('cx', seen.x.toFixed(1)); n.end.setAttribute('cy', seen.y.toFixed(1)); n.word.setAttribute('x', String(tx)); n.word.setAttribute('y', n.y.toFixed(1)); n.word.setAttribute('text-anchor', n.right ? 'end' : 'start');
+        const kx = n.right ? Math.max(to.x + 4, from - Math.max(10, Math.abs(y - to.y) * 0.5)) : Math.min(to.x - 4, from + Math.max(10, Math.abs(y - to.y) * 0.5)), a = Math.hypot(kx - to.x, y - to.y), b = Math.abs(from - kx);
+        n.line.setAttribute('d', `M${to.x.toFixed(1)} ${to.y.toFixed(1)}L${kx.toFixed(1)} ${y.toFixed(1)}H${from.toFixed(1)}`); n.line.setAttribute('stroke-dasharray', `${((a + b) * k).toFixed(1)} ${(a + b + 9).toFixed(1)}`);
+        n.end.setAttribute('cx', to.x.toFixed(1)); n.end.setAttribute('cy', to.y.toFixed(1)); n.word.setAttribute('x', String(tx)); n.word.setAttribute('y', n.y.toFixed(1)); n.word.setAttribute('text-anchor', n.right ? 'end' : 'start');
       }
       n.line.setAttribute('stroke', line); n.end.setAttribute('fill', line); n.word.setAttribute('fill', ink); n.word.setAttribute('stroke', wall);
-      n.line.style.opacity = String(Math.min(1, n.shown * 3) * 0.9); n.end.style.opacity = String(Math.min(1, n.shown * 3)); n.word.style.opacity = String(Math.max(0, n.shown * 1.7 - 0.7)); if (!good && n.shown === 0) n.y = null;
+      n.line.style.opacity = String(Math.min(1, n.shown * 3) * 0.9); n.end.style.opacity = String(Math.min(1, n.shown * 3)); n.word.style.opacity = String(Math.max(0, n.shown * 1.7 - 0.7)); if (!good && n.shown === 0) { n.y = null; n.now = -1; }
     }
     while (this.rings.length < rings.length) { const c = make('circle', { fill: 'none', 'stroke-width': '1.5' }); this.svg.prepend(c); this.rings.push(c); }
     this.rings.forEach((c, i) => { const r = rings[i]; c.style.display = r && r.on > 0.01 ? '' : 'none'; if (!r) return; c.setAttribute('cx', r.x.toFixed(1)); c.setAttribute('cy', r.y.toFixed(1)); c.setAttribute('r', (r.r * (1.25 - 0.25 * r.on)).toFixed(1)); c.setAttribute('stroke', ring); c.style.opacity = String(r.on * visible * 0.9); });

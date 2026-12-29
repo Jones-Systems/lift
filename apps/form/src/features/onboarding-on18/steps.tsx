@@ -74,7 +74,7 @@ export function DailyStep({ answers, view, setView, openInfo }: StepProps) {
   const m = MOMENTS.find((x) => x.id === view.moment) ?? MOMENTS[0], side = m[view.side];
   return (
     <>
-      <Head title="The same muscles, twice" help="How the figure decides what to light" onHelp={() => openInfo('figure')} />
+      <Head title="One muscle, two places" help="How the figure decides what to light" onHelp={() => openInfo('figure')} />
       <View style={s.wrap} accessibilityRole="radiogroup">{MOMENTS.map((x) => <Chip key={x.id} label={x.label} on={x.id === m.id} onPress={() => setView({ moment: x.id })} testID={`on18-moment-${x.id}`} style={q.slim} />)}</View>
       <Switch left="In your day" right="In your plan" on={view.side === 'plan'} onChange={(plan) => setView({ side: plan ? 'plan' : 'life' })} testID="on18-side" />
       <Settle on={m.id + view.side} style={q.text}><T role="heading">{side.title}</T><T role="body">{side.text}</T></Settle>
@@ -108,7 +108,7 @@ export function AboutStep({ answers, answer, openInfo, openSource }: StepProps) 
   const age = AGES.find((x) => x.id === answers.age);
   return (
     <>
-      <Head title="Two small things" help="Why we ask, and what we leave out" onHelp={() => openInfo('about')} lead="Your age picks the studies we show you. It never limits the plan." />
+      <Head title="Your age, if you like" help="Why we ask, and what we leave out" onHelp={() => openInfo('about')} lead="It picks the studies we show you. It never limits the plan." />
       <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="Your age">{AGES.map((x) => <Chip key={x.id} label={x.label} on={x.id === answers.age} onPress={() => answer({ age: x.id === answers.age ? null : x.id })} testID={`on18-age-${x.id}`} style={q.half} />)}</View>
       {age ? <Reply text={age.reply} source={age.source} onSource={(id) => openSource(id)} /> : null}
       <View style={q.line}><T role="strong" style={s.fill}>Weights in</T><View style={q.units}><Switch left="lb" right="kg" on={answers.units === 'kg'} onChange={(kg) => answer({ units: kg ? 'kg' : 'lb' })} testID="on18-units" /></View></View>
@@ -249,7 +249,7 @@ export function ResearchStep({ answers, view, setView, openSource }: StepProps) 
       <Head title="How a study becomes your plan" />
       <View style={s.wrap} accessibilityRole="radiogroup">
         {LESSONS.map((x) => <Chip key={x.id} label={x.label} on={x.id === view.lesson} onPress={() => setView({ lesson: x.id })} testID={`on18-lesson-${x.id}`} style={q.slim} />)}
-        <Chip label="What we don’t know" on={!l} onPress={() => setView({ lesson: 'unknown' })} testID="on18-lesson-unknown" style={q.slim} />
+        <Chip label="Not known" on={!l} onPress={() => setView({ lesson: 'unknown' })} testID="on18-lesson-unknown" style={q.slim} />
       </View>
       <Settle on={view.lesson} style={q.text}>
         {l && src ? <><T role="small" tone="soft">{src.kind}</T><T role="body">{src.found}</T><T role="heading">{l.plan(answers)}</T><Act label="Limits and source" onPress={() => openSource(l.source, l.plan(answers))} testID="on18-lesson-source" /></>

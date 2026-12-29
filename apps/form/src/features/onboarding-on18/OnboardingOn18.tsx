@@ -37,7 +37,7 @@ type Bodyless = { h: number; w: number };
 const PLACE: Record<ScreenId, 'beside' | 'above' | 'full'> = {
   welcome: 'full', look: 'above', goal: 'beside', daily: 'above', experience: 'beside', about: 'above', ahead: 'above', place: 'above', week: 'above', careful: 'beside', check: 'above', research: 'above', plan: 'above', keep: 'above', start: 'beside', workout: 'above',
 };
-const WORDS: Partial<Record<ScreenId, number>> = { look: 0.42, daily: 0.47, about: 0.55, ahead: 0.55, place: 0.52, week: 0.52, check: 0.52, research: 0.56, plan: 0.62, keep: 0.6, workout: 0.5 };
+const WORDS: Partial<Record<ScreenId, number>> = { look: 0.44, daily: 0.55, about: 0.6, ahead: 0.55, place: 0.57, week: 0.5, check: 0.52, research: 0.6, plan: 0.64, keep: 0.6, workout: 0.4 };
 const OPTIONAL: Partial<Record<StepId, string>> = { about: 'Skip', careful: 'Skip', goal: 'Not sure yet' };
 
 function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) => void }) {

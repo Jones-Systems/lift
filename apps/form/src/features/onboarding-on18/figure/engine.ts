@@ -40,6 +40,8 @@ class Glide {
   get now(): number { return this.t >= 1 ? this.b : this.read(0); }
   get goal(): number { return this.b; }
   get moving(): boolean { return this.t < 1; }
+  /** Whether it still has a good part of its way to go. */
+  get hurried(): boolean { return this.t < 0.72 && Math.abs(this.a - this.b) > 0.12; }
   to(x: number, ms: number): void { if (Math.abs(x - this.b) < 1e-5) return; const now = this.now, v = this.t >= 1 ? 0 : this.read(1); this.a = now; this.v = v; this.b = x; this.ms = Math.max(1, ms); this.t = ms <= 0 ? 1 : 0; }
   jump(x: number): void { this.a = this.b = x; this.v = 0; this.t = 1; }
   step(ms: number): boolean { if (this.t >= 1) return false; this.t = Math.min(1, this.t + ms / this.ms); return true; }
@@ -66,14 +68,16 @@ export class BodyEngine {
   private readonly lights: Lights = { main: new Float32Array(GROUPS.length), help: new Float32Array(GROUPS.length), joints: new Float32Array(JOINT_SLOTS * 4), jointOn: new Float32Array(JOINT_SLOTS), halo: 1 };
   private from: Look; private to: Look; private readonly room = new Glide(1); private dip = 1; private pending: (() => void) | null = null;
   private box: Bounds = { y0: 0, y1: 1.8, z0: -0.4, z1: 0.4, r: 0.6 }; private boxOf: Track | null = null; private readonly extents = new Map<string, Extent>();
-  private raf = 0; private last = 0; private dirty = true; private seen = true; private alone = 0; private breath = 0; private slow = 0; private sharp: number; private gone = false; private live = false; private idle = 0;
+  private raf = 0; private last = 0; private dirty = true; private seen = true; private alone = 0; private breath = 0; private slow = 0; private heavy = 0; private sharp: number; private readonly sharpest = Math.min(2, window.devicePixelRatio || 1); private gone = false; private live = false; private idle = 0;
   private spin = 0; private readonly watch: IntersectionObserver; private readonly resize: ResizeObserver; private readonly shown = (): void => { if (!document.hidden) this.wake(); };
 
   constructor(private readonly host: HTMLElement, private readonly figure: Figure, cast: Cast, options: StageOptions, readonly events: StageEvents) {
     const body = createBody(anatomy as unknown as AnatomyHeader); this.bones = body.names; this.options = options;
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab', userSelect: 'none', webkitUserSelect: 'none', webkitTapHighlightColor: 'transparent' });
-    this.renderer = new FormRenderer(this.canvas, figure, body, cast); this.sharp = Math.min(2, window.devicePixelRatio || 1); this.mover = new Mover(body, figure.bind); this.overlay = new Overlay(this.renderer, figure);
+    this.renderer = new FormRenderer(this.canvas, figure, body, cast); this.sharp = this.sharpest; this.mover = new Mover(body, figure.bind); this.overlay = new Overlay(this.renderer, figure);
     host.append(this.canvas, this.overlay.svg); this.from = this.to = LOOKS[options.look]; this.renderer.onRestored = () => this.wake();
+    // The next pose must not come up outside the picture: the camera has gone most of the way to it by then, and settles as it appears.
+    this.mover.onSwap = () => { const c = this.cam; for (const g of [c.size, c.x, c.y, c.z]) { const goal = g.goal; g.jump(mix(g.now, goal, 0.9)); g.to(goal, this.options.reduceMotion ? 0 : 600); } };
     this.watch = new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); }); this.watch.observe(this.canvas);
     this.resize = new ResizeObserver(() => { this.aim(false); this.wake(); }); this.resize.observe(this.canvas); document.addEventListener('visibilitychange', this.shown); this.gestures(); this.set(options);
   }
@@ -110,7 +114,7 @@ export class BodyEngine {
       e.y1 = Math.max(e.y1, y + (n === 'head' ? 0.215 : hand ? 0.06 : 0.12)); const w = hand ? wide : e; w.z0 = Math.min(w.z0, z - 0.12); w.z1 = Math.max(w.z1, z + 0.14); w.r = Math.max(w.r, x + 0.1);
     }
     // Words beside the body leave it little room, so there it may reach over their edge.
-    const reach = beside ? 0.45 : 0.92; e.z0 = Math.min(e.z0, mix(e.z0, wide.z0, reach)); e.z1 = Math.max(e.z1, mix(e.z1, wide.z1, reach)); e.r = Math.max(e.r, mix(e.r, wide.r, reach));
+    const reach = beside ? 0.2 : 0.92; e.z0 = Math.min(e.z0, mix(e.z0, wide.z0, reach)); e.z1 = Math.max(e.z1, mix(e.z1, wide.z1, reach)); e.r = Math.max(e.r, mix(e.r, wide.r, reach));
     if (track.id === 'sit-to-stand') { e.z0 = Math.min(e.z0, SEAT.back - SEAT.half[1] * (beside ? 0.3 : 1)); e.r = Math.max(e.r, SEAT.half[0]); }
     if (track.hasBar) { e.r = Math.max(e.r, 0.5); if (!row) for (let s = 0; s < track.samples; s += 6) e.y1 = Math.max(e.y1, data[s * track.row + track.bones * STRIDE + 1] + 0.24); } if (key) this.extents.set(key, e); return e;
   }
@@ -124,7 +128,7 @@ export class BodyEngine {
     const row = held ? this.mover.pose(track, depth) : null, e = this.extent(track, row, edges[2] + edges[3] > 0), yaw = cam.yaw.goal, across = Math.abs(Math.cos(yaw)), along = Math.abs(Math.sin(yaw)), deep = (e.z1 - e.z0) / 2;
     const tall = e.y1 * 1.05, wide = 2 * (across * e.r + along * deep);
     // A held moment may fill the picture a little more than a whole repetition does, but a body that sits must not look like a giant.
-    const whole = Math.max(tall, wide * roomH / roomW * 0.97, held ? 1.45 : 0) + across * deep * LENS, close = Math.max(0.4, s.close ?? 1), near = s.on && s.on !== 'whole' ? ease(clamp((close - 1) / 0.35, 0, 1)) : 0;
+    const whole = Math.max(tall, wide * roomH / roomW * (edges[2] + edges[3] > 0 ? 0.88 : 0.97), held ? 1.45 : 0) + across * deep * LENS, close = Math.max(0.4, s.close ?? 1), near = s.on && s.on !== 'whole' ? ease(clamp((close - 1) / 0.35, 0, 1)) : 0;
     const middle = [0, mix(e.y1 * 1.02, whole, 0.45) / 2 - 0.02, (e.z0 + e.z1) / 2], part = near ? this.part(s.on!, track, row) : middle;
     const put: [Glide, number][] = [[cam.size, Math.log(whole / close)], [cam.x, mix(middle[0], part[0], near)], [cam.y, mix(middle[1], part[1], near)], [cam.z, mix(middle[2], part[2], near)]]; for (const [g, x] of put) g.to(x, calm ? 0 : go);
   }
@@ -138,6 +142,8 @@ export class BodyEngine {
   private get travelling(): boolean { return Object.values(this.cam).some((g) => g.moving); }
   /** Whether the picture has come to rest. For checks and pictures. */
   get settled(): boolean { return this.live && !this.travelling && !Object.values(this.frame).some((g) => g.moving) && !this.mover.busy && !this.pending && this.dip === 1 && [...this.mains, ...this.helps, ...this.marks.values(), this.seat].every((d) => d.now === d.goal) && Math.abs(this.spin) < 0.0005; }
+  /** Whether the body only stands or holds still. */
+  private get quiet(): boolean { return this.options.mode === 'hold' || this.options.pose === 'stand' || this.options.reduceMotion; }
   /** Where the camera stands, for checks. */
   get camera(): { yaw: number; pitch: number; size: number; y: number } { const c = this.cam; return { yaw: c.yaw.now / RAD, pitch: c.pitch.now / RAD, size: Math.exp(c.size.now), y: c.y.now }; }
   private wake(): void { this.dirty = true; if (!this.raf && !this.gone) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
@@ -157,10 +163,12 @@ export class BodyEngine {
       this.dirty = false; if (this.paint(ms)) more = true; const s = this.stats; s.frames += 1; s.worst = Math.max(s.worst, gap);
       // Sharpness gives way before smoothness: a phone that cannot keep up draws fewer pixels, not fewer frames.
       if (gap > 24 && gap < 400 && !this.settled) { this.slow += 1; s.slow += 1; } else this.slow = Math.max(0, this.slow - 0.25);
+      // Where even breathing is too much, the body stands still.
+      if (breathing && gap > 60 && gap < 400 && this.settled && (this.heavy += 1) > 12) this.alone = REST_MS;
       if (this.slow > 14) { this.slow = 0; if (this.sharp > 1.25) this.sharp = Math.max(1.25, this.sharp - 0.25); else if (this.lights.halo) this.lights.halo = 0; else this.sharp = 1; }
     }
     if (!this.live) { this.live = true; this.events.onLive?.(); }
-    if (more || this.dirty) this.raf = requestAnimationFrame(this.tick);
+    if (more || this.dirty) this.raf = requestAnimationFrame(this.tick); else if (this.renderer.scale < this.sharpest && this.fixedScale === null && this.settled && this.quiet) this.paint(0);
   };
 
   private view(): View {
@@ -169,7 +177,8 @@ export class BodyEngine {
   }
   private paint(ms: number): boolean {
     const now = this.mover.now, view = this.view(), { frame, lights } = this; if (!now.track || view.w < 2 || view.h < 2) return false;
-    this.renderer.scale = this.fixedScale ?? this.sharp; GROUPS.forEach((_, i) => { lights.main[i] = this.mains[i].now; lights.help[i] = this.helps[i].now * (1 - this.mains[i].now); });
+    // At rest there is time for the sharpest picture, whatever the movement before it had to give up.
+    this.renderer.scale = this.fixedScale ?? (this.settled && this.quiet ? this.sharpest : this.sharp); GROUPS.forEach((_, i) => { lights.main[i] = this.mains[i].now; lights.help[i] = this.helps[i].now * (1 - this.mains[i].now); });
     if (this.boxOf !== now.track) { this.boxOf = now.track; this.box = this.bounds(now.track); }
     const rings: Ring[] = []; let n = 0; lights.jointOn.fill(0);
     for (const [id, d] of this.marks) if (d.now > 0) for (const bones of JOINTS[id].at) {
@@ -181,7 +190,7 @@ export class BodyEngine {
     const k = this.room.now, look = k < 0.5 ? this.from : this.to, visible = Math.min(now.opacity, this.dip), room = view.h - frame.top.now - frame.bottom.now;
     const middle = [(frame.left.now + view.w - frame.right.now) / 2, frame.top.now + room * 0.42] as const, soft = (x: number) => x > 1 ? x : -60;
     this.renderer.render(visible < 1 ? { ...now, opacity: visible } : now, view, lights, { from: this.from, to: this.to, mix: k, pool: [middle[0], middle[1], Math.max(view.w * 0.72, room * 0.8)], veil: [soft(frame.top.now), soft(frame.bottom.now), soft(frame.left.now), soft(frame.right.now)], breath: this.breath * BREATH, seat: this.seat.now * visible }, this.box);
-    return this.overlay.draw(view, { top: frame.top.now, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, look.edge, look.ring, rings, this.options.reduceMotion);
+    return this.overlay.draw(view, now.version, { top: frame.top.now, bottom: frame.bottom.now, left: frame.left.now, right: frame.right.now }, ms, visible, look.ink, look.line, look.quiet, look.ring, rings, this.options.reduceMotion, !this.cam.yaw.hurried && !this.cam.size.hurried);
   }
   /** Everything that can throw a shadow during a repetition, soft tissue included. */
   private bounds(t: Track): Bounds {

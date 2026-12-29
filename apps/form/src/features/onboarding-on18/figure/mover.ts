@@ -17,6 +17,7 @@ const smooth = (x: number): number => x * x * (3 - 2 * x);
 
 export class Mover {
   readonly now: Moment;
+  /** Called in the dark, when one pose has gone and the next has not come up yet. */ onSwap?: () => void;
   private readonly tracks = new Map<string, Track>(); private readonly from: Float32Array; private readonly to: Float32Array; private melt = 1; private next: Track | null = null;
   private playing = false; private goal = 0; private calm = false; private travel: { from: number; to: number; k: number; ms: number } | null = null;
   /** `bind` says where each joint sits in the sculpted body, and how it is turned there. */
@@ -30,14 +31,15 @@ export class Mover {
     const parsed = parseExercise(file); if (!parsed.ok) throw new Error(`${id}: ${parsed.errors.join('; ')}`);
     const made = compileTrack(this.body, parsed.exercise); if (parsed.exercise.hands.mode === 'free' && !made.bells) this.open(made); this.tracks.set(id, made); return made;
   }
-  /** An empty hand is not a fist. The engine closes every hand round a handle, so here the fingers go back to how they were sculpted: a little bent, at ease. */
+  /** An empty hand is not a fist. The engine closes every hand round a handle, so here the fingers open nearly all the way back to how they were sculpted, at ease. */
   private open(track: Track): void {
-    const { names } = this.body, { data, row, samples } = track;
-    for (const S of ['L', 'R']) {
-      const hand = names.indexOf('hand' + S), h = this.bind[hand], fingers = names.flatMap((n, i) => n.endsWith(S) && /^(th[ABC]|[imrl]\d)/.test(n) ? [i] : []);
-      for (let s = 0; s < samples; s += 1) {
-        const o = s * row + hand * STRIDE, was = mul([data[o], data[o + 1], data[o + 2], data[o + 3]], [-h[3], -h[4], -h[5], h[6]]);
-        for (const f of fingers) { const b = this.bind[f], at = turned(was, [b[0] - h[0], b[1] - h[1], b[2] - h[2]]), q = s * row + f * STRIDE; data.set(mul(was, [b[3], b[4], b[5], b[6]]), q); for (let k = 0; k < 3; k += 1) data[q + 4 + k] = data[o + 4 + k] + at[k]; }
+    const { names } = this.body, { data, row, samples } = track, q4 = (o: number) => [data[o], data[o + 1], data[o + 2], data[o + 3]], back = (h: readonly number[]) => [-h[3], -h[4], -h[5], h[6]];
+    for (const S of ['L', 'R']) for (const chain of [['thA', 'thB', 'thC'], ...['i', 'm', 'r', 'l'].map((f) => [1, 2, 3].map((k) => f + k))]) for (let s = 0; s < samples; s += 1) {
+      const hand = names.indexOf('hand' + S), o = s * row + hand * STRIDE, palm = mul(q4(o), back(this.bind[hand])); let bone = hand, was = palm, from = [data[o + 4], data[o + 5], data[o + 6]];
+      for (const n of chain) {
+        const f = names.indexOf(n + S), b = this.bind[f], q = s * row + f * STRIDE, p = this.bind[bone], at = turned(was, [b[0] - p[0], b[1] - p[1], b[2] - p[2]]), shut = mul(q4(q), back(b));
+        const k = n.startsWith('th') ? 0.1 : 0.2, side = palm.reduce((sum, x, i) => sum + x * shut[i], 0) < 0 ? -1 : 1, bent = palm.map((x, i) => x + (shut[i] * side - x) * k), l = Math.hypot(...bent); was = bent.map((x) => x / l);
+        from = [from[0] + at[0], from[1] + at[1], from[2] + at[2]]; data.set(mul(was, [b[3], b[4], b[5], b[6]]), q); data.set(from, q + 4); bone = f;
       }
     }
   }
@@ -88,7 +90,7 @@ export class Mover {
       n.opacity = Math.max(0, n.opacity - ms / LEAVE_MS); if (n.opacity > 0) return true;
       const track = this.next; this.next = null; n.track = track; this.melt = 1;
       // It comes in a little before its held moment and settles into it.
-      this.arrive(track, this.calm || this.playing ? this.goal : this.goal * 0.7); this.go(track); return true;
+      this.arrive(track, this.calm || this.playing ? this.goal : this.goal * 0.7); this.go(track); this.onSwap?.(); return true;
     }
     if (n.opacity < 1) { n.opacity = Math.min(1, n.opacity + ms / ARRIVE_MS); moved = true; }
     if (this.melt < 1) { this.melt = Math.min(1, this.melt + ms / MELT_MS); moved = true; }

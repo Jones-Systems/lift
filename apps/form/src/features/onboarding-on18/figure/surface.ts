@@ -103,8 +103,8 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], shorts = arm < 0.5 ? Math.min(1, Math.max(0, Math.min(y - HEM, WAIST - y) / 0.006 + 0.5)) : 0;
     const top = (arm < 0.5 ? 1 : step01(ARM_TOP, ARM_TOP + 0.02, y)) * Math.min(1, Math.max(0, -topAt(x, y, z) / 0.006)), cloth = dressed[v] = Math.max(shorts, top);
     // Short hair, modelled as a sculptor would: a low, even mass with a shallow grain.
-    const hair = head > 0.5 ? step01(-0.004, 0.03, -hairAt(x, y, z)) : 0, grain = Math.sin(x * 150 + z * 60) * Math.sin(y * 120 + 1) * Math.sin(z * 130 + 2);
-    raise[v] = height[v] * shape.definition * (1 - cloth * 0.45) + cloth * 0.004 + (grow ? grow[v] * shape.mass : 0) + hair * (0.01 + 0.0025 * grain);
+    const hair = head > 0.5 ? step01(-0.004, 0.03, -hairAt(x, y, z)) : 0, grain = (Math.sin(x * 131 + z * 71 + y * 23) + Math.sin(y * 117 - x * 53 + 1) + Math.sin(z * 139 + y * 61 - x * 29 + 2) + Math.sin(x * 211 - z * 173 + y * 97)) / 4;
+    raise[v] = height[v] * shape.definition * (1 - cloth * 0.45) + cloth * 0.004 + (grow ? grow[v] * shape.mass : 0) + hair * (0.01 + 0.0035 * grain);
     extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
   }
   const pos = lift(fig, raise); drape(fig, pos, dressed);

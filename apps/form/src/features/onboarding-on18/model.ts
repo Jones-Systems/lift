@@ -110,7 +110,7 @@ export const PERIODS = (age: AgeId | null): readonly Period[] => [
 ];
 
 export const PLACES: readonly { id: PlaceId; label: string; tools: readonly Tool[] }[] = [
-  { id: 'home', label: 'At home', tools: [] }, { id: 'gym', label: 'At a gym', tools: ['dumbbells', 'barbell', 'bands'] }, { id: 'away', label: 'On the move', tools: [] },
+  { id: 'home', label: 'At home', tools: [] }, { id: 'gym', label: 'At a gym', tools: ['dumbbells', 'barbell', 'bands'] }, { id: 'away', label: 'Travelling', tools: [] },
 ];
 export const TOOLS: readonly { id: Tool; label: string }[] = [{ id: 'dumbbells', label: 'Dumbbells' }, { id: 'bands', label: 'Bands' }, { id: 'barbell', label: 'Barbell' }];
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
@@ -279,9 +279,9 @@ export const MUSCLE: Record<Group, { name: string; does: string }> = {
 export type Lesson = Readonly<{ id: string; label: string; source: SourceId; plan: (a: Answers) => string; light: Light; shot: Shot; pose: PoseId; at: number }>;
 /** How a study turns into a choice in the plan. */
 export const LESSONS: readonly Lesson[] = [
-  { id: 'days', label: 'Whole body, twice', source: 'twoDays', pose: 'stand', at: 0, shot: { turn: 28 }, light: L(['quads', 'pecs', 'deltFront', 'abs'], ['biceps', 'calves']), plan: (a) => (a.days.length > 1 ? `So your ${a.days.length} workouts are split to cover every major group at least twice, not one body part a day.` : 'So your one workout covers the whole body, and a second day is one tap away.') },
-  { id: 'effort', label: 'Stopping short', source: 'effort', pose: 'sit-to-stand', at: 1, shot: { turn: 60 }, light: SQUAT, plan: () => 'So every set ends when you could still do one or two more. You never have to find your limit.' },
-  { id: 'range', label: 'Full movement', source: 'range', pose: 'bodyweight-hinge', at: 1, shot: { turn: 96 }, light: HINGE, plan: () => 'So the plan asks for the longest range that stays comfortable before it asks for more weight.' },
+  { id: 'days', label: 'Whole body', source: 'twoDays', pose: 'stand', at: 0, shot: { turn: 28 }, light: L(['quads', 'pecs', 'deltFront', 'abs'], ['biceps', 'calves']), plan: (a) => (a.days.length > 1 ? `So your ${a.days.length} workouts are split to cover every major group at least twice, not one body part a day.` : 'So your one workout covers the whole body, and a second day is one tap away.') },
+  { id: 'effort', label: 'Effort', source: 'effort', pose: 'sit-to-stand', at: 1, shot: { turn: 60 }, light: SQUAT, plan: () => 'So every set ends when you could still do one or two more. You never have to find your limit.' },
+  { id: 'range', label: 'Full range', source: 'range', pose: 'bodyweight-hinge', at: 1, shot: { turn: 96 }, light: HINGE, plan: () => 'So the plan asks for the longest range that stays comfortable before it asks for more weight.' },
   { id: 'less', label: 'Few sets', source: 'firstYear', pose: 'push-up', at: 0.5, shot: { turn: 54, tilt: 10 }, light: PUSH, plan: (a) => `So you start with ${setsOf(a)} sets of each movement. A short session still counts.` },
 ];
 export const UNKNOWN = ['How quickly you will respond. No study can tell one person that.', 'What is causing a pain. form does not diagnose or treat, and does not replace a clinician.', 'How form itself compares. None of these studies tested form, and no guideline endorses it.'] as const;

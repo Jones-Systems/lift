@@ -9,7 +9,7 @@ export type FlowView = Readonly<{
   workout: 'A' | 'B'; open: SlotId | null; /** 0 is today, otherwise how many days ahead; null is later. */ when: number | null; remind: 'morning' | 'evening' | 'none'; booked: boolean; saved: boolean;
   part: number; set: number; log: readonly string[]; /** Share of the rest that is left, or null. */ rest: number | null; finished: boolean;
 }>;
-export const startView = (a: Answers): FlowView => ({ goal: a.goals[0] ?? null, moment: 'stairs', side: 'life', period: 'first', day: null, slot: 'squat', area: a.areas[0] ?? null, touchedArea: null, lesson: 'days', workout: 'A', open: null, when: 0, remind: 'morning', booked: false, saved: false, part: 0, set: 0, log: [], rest: null, finished: false });
+export const startView = (a: Answers): FlowView => ({ goal: a.goals[0] ?? null, moment: 'stairs', side: 'life', period: 'first', day: a.days[0] ?? null, slot: 'squat', area: a.areas[0] ?? null, touchedArea: null, lesson: 'days', workout: 'A', open: null, when: 0, remind: 'morning', booked: false, saved: false, part: 0, set: 0, log: [], rest: null, finished: false });
 
 type Scene = Omit<BodyStageProps, 'top' | 'bottom' | 'look' | 'reduceMotion'>;
 const REST: Light = { main: [], help: [] };

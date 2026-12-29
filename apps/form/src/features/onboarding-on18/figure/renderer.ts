@@ -21,6 +21,7 @@ export type Lights = { main: Float32Array; help: Float32Array; /** Marked joints
 /** Everything about the room that is not the body. In points. */
 export type Room = { from: Look; to: Look; mix: number; /** The middle of the light on the wall, and how far it reaches. */ pool: readonly [number, number, number]; /** Where the picture gives way to words: top, bottom, left, right. */ veil: readonly [number, number, number, number]; /** Metres the chest is lifted by a breath. */ breath: number; /** 0 to 1: how much of the seat behind the body shows. */ seat: number };
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
+export type Outline = { cell: number; rows: number; cols: number; reach: Float32Array; near: Float32Array };
 const SHADOW = 2048;
 /** The seat of a chair: how high it is, how far behind the heels its middle stands, and half its size, in metres. */
 export const SEAT = { height: 0.43, back: -0.33, half: [0.24, 0.19] };
@@ -76,7 +77,7 @@ LIGHT
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
 float into(float d){ float w=fwidth(d)*.8+.0004; return 1.-smoothstep(-w,w,d); }
 /** A lamp of some size: the edge of a shadow is a passage, not a cut. */
-float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0022; float s=0., a=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); for(int i=0;i<14;i++){ float t=float(i)*2.39996+a; s+=lit(q+vec3(vec2(cos(t),sin(t))*sqrt((float(i)+.5)/14.)*.0062,0)); } return s/14.; }
+float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0022; float s=0., a=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); for(int i=0;i<18;i++){ float t=float(i)*2.39996+a; s+=open1(q.xy+vec2(cos(t),sin(t))*sqrt((float(i)+.5)/18.)*.0066,q.z); } return s/18.; }
 float hash(vec3 p){ p=fract(p*.3183+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
 /** The eyes of a cast: a lid line, a quiet iris cut a little deeper than the eyeball, and brows that are only a shadow. */
@@ -107,7 +108,7 @@ void main(){
   c+=(uMain[1]*m+uHelp[1]*h*.4)*(.10*full*full+.10*pow(nh,24.)*sh)*(1.-cloth*.4); c*=1.-.16*max(m,h)*line;
   // A marked joint stands in its own small spotlight.
   for(int i=0;i<JOINTS;i++){ if(uJointOn[i]<=0.) break; vec3 q=vPos-uJoints[i].xyz; float R=uJoints[i].w, along=dot(q,V), at=length(q-V*along)/R, near=(1.-smoothstep(1.5,2.1,length(q)/R))*smoothstep(-.6,-.1,along/R);
-    c=mix(c,uJoint*(.72+.34*light),near*uJointOn[i]*(.62*(1.-smoothstep(.1,1.05,at)))); }
+    c=mix(c,uJoint*(.72+.34*light),near*uJointOn[i]*(.55*(1.-smoothstep(.1,1.05,at)))); }
   col=vec4(c,1.);
 }`.replace('DRESS', () => dressGLSL).replace('LIGHT', () => LIT).replaceAll('JOINTS', String(JOINT_SLOTS)).replaceAll('ARM_TOP', ARM_TOP.toFixed(4)).replaceAll('HEM', HEM.toFixed(4)).replace('WAIST', WAIST.toFixed(4)).replaceAll('vec3(EYE)', `vec3(${EYE.map((x) => x.toFixed(4))})`).replaceAll('vec2(EYE).xy', `vec2(${EYE.slice(0, 2).map((x) => x.toFixed(4))})`).replace('EYE_R', EYE_R.toFixed(4));
 const FS_FLAT = `#version 300 es
@@ -135,7 +136,7 @@ const FS_FLOOR = `#version 300 es
 precision highp float; precision highp sampler2D; in vec2 vP; in vec4 vShadow; uniform sampler2D uSM; uniform vec3 uInk, uPoolC; uniform float uShade; uniform vec4 uFeet[2]; out vec4 col;LIGHT
 void main(){ float r=length(vP); float a=0.;
  // A lamp of some size throws a shadow that is sharp at the feet and soft further off.
- { vec3 q=vShadow.xyz*.5+.5; float s=0., wide=mix(.004,.034,smoothstep(.0,1.,r)), o=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); for(int i=0;i<28;i++){ float t=float(i)*2.39996+o, k=sqrt((float(i)+.5)/28.); s+=open1(q.xy+vec2(cos(t),sin(t))*k*wide,q.z-.0009); } a=(1.-s/28.)*uShade*(1.-smoothstep(.25,1.5,r)); }
+ if(r<1.5){ vec3 q=vShadow.xyz*.5+.5; float s=0., wide=mix(.004,.034,smoothstep(.0,1.,r)), o=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); for(int i=0;i<28;i++){ float t=float(i)*2.39996+o, k=sqrt((float(i)+.5)/28.); s+=open1(q.xy+vec2(cos(t),sin(t))*k*wide,q.z-.0009); } a=(1.-s/28.)*uShade*(1.-smoothstep(.25,1.5,r)); }
  for(int i=0;i<2;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*.8*(1.-a); }
  // The pool of light is added, and the shadow takes it away again, so a shadow is always darker than its floor.
  float pool=1.-smoothstep(.0,2.1,r); col=vec4(uInk*a+uPoolC*pool*pool*(1.-a),a); }`.replace('LIGHT', () => LIT);
@@ -143,7 +144,7 @@ const VS_BG = `#version 300 es
 precision highp float; void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.-1.,.99999,1.); }`;
 const FS_BG = `#version 300 es
 precision highp float; uniform float uCover; uniform vec4 uVeil; uniform float uSoft; out vec4 col;WALL
-void main(){ vec2 px=vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y); float a=uCover; if(uSoft>0.){ vec4 d=vec4(uVeil.x-px.y,px.y-uSize.y+uVeil.y,uVeil.z-px.x,px.x-uSize.x+uVeil.w)/uSoft; vec4 v=smoothstep(vec4(-.15),vec4(1.),d)*vec4(.9,.96,.9,.9); a=max(a,max(max(v.x,v.y),max(v.z,v.w))); } col=vec4(wall(px),a); }`.replace('WALL', () => WALL);
+void main(){ vec2 px=vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y); float a=uCover; if(uSoft>0.){ vec4 d=vec4(uVeil.x-px.y,px.y-uSize.y+uVeil.y,uVeil.z-px.x,px.x-uSize.x+uVeil.w)/uSoft; vec4 v=smoothstep(vec4(-.15),vec4(1.),d)*vec4(.9,.96,0.,0.); a=max(a,max(max(v.x,v.y),max(v.z,v.w))); } col=vec4(wall(px),a); }`.replace('WALL', () => WALL);
 
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 /** The lamp as a multiplier: a colour, brighter than white by `k`. */
@@ -277,15 +278,18 @@ export class FormRenderer {
     }
     return best;
   }
-  /** How far the body reaches to the left and right at each height of the canvas, in bands of `band` points. Used to keep names off it. */
-  outline(view: View, band: number): Float32Array {
-    const { vp } = this.matrices(view), rows = Math.ceil(view.h / band), out = new Float32Array(rows * 2), p = [0, 0, 0];
-    for (let r = 0; r < rows; r += 1) { out[r * 2] = Infinity; out[r * 2 + 1] = -Infinity; }
-    for (let v = 0; v < this.figure.count; v += 23) {
-      this.posed(v, p); const w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15], x = ((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * 0.5 + 0.5) * view.w, r = Math.floor((0.5 - (vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / w * 0.5) * view.h / band);
-      if (r >= 0 && r < rows) { out[r * 2] = Math.min(out[r * 2], x); out[r * 2 + 1] = Math.max(out[r * 2 + 1], x); }
+  /**
+   * The body as names see it: how far it reaches to the left and right at each height of the canvas, and how near its nearest
+   * point is in each small square. Keeps names off the body, and lines from ending on a muscle that something else hides.
+   */
+  outline(view: View, cell: number): Outline {
+    const { vp } = this.matrices(view), rows = Math.ceil(view.h / cell), cols = Math.ceil(view.w / cell), reach = new Float32Array(rows * 2), near = new Float32Array(rows * cols).fill(Infinity), p = [0, 0, 0];
+    for (let r = 0; r < rows; r += 1) { reach[r * 2] = Infinity; reach[r * 2 + 1] = -Infinity; }
+    for (let v = 0; v < this.figure.count; v += 11) {
+      this.posed(v, p); const w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15], x = ((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * 0.5 + 0.5) * view.w, r = Math.floor((0.5 - (vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / w * 0.5) * view.h / cell), c = Math.floor(x / cell);
+      if (r < 0 || r >= rows) continue; reach[r * 2] = Math.min(reach[r * 2], x); reach[r * 2 + 1] = Math.max(reach[r * 2 + 1], x); if (c >= 0 && c < cols) near[r * cols + c] = Math.min(near[r * cols + c], w);
     }
-    return out;
+    return { cell, rows, cols, reach, near };
   }
 
   render(now: Moment, view: View, lights: Lights, room: Room, box: Bounds): void {
