@@ -15,7 +15,8 @@
 .os-chart .os-light{background:radial-gradient(60vw 60svh at 30% 78svh,rgba(255,255,255,.75),transparent)}
 .os-coach .os-light{background:radial-gradient(56vw 70svh at 76% 40svh,rgba(255,255,255,.7),transparent)}
 /* The light of the rest climbs from the lower edge as the clock runs down. */
-.os-rest .os-light{top:auto;height:min(78svh,760px);background:linear-gradient(to top,#fdefcf,rgba(255,226,170,.72) 26%,rgba(255,221,160,.26) 62%,transparent);transform:translateY(calc((1 - var(--light,0))*62%));opacity:calc(.25 + var(--light,0)*.75);transition:transform 1s linear,opacity 1s linear}
+.os-rest .os-light{background:linear-gradient(to top,rgba(36,96,79,0),#24604f 36svh,#24604f 78%,#1c4d42);opacity:var(--light,0);transition:opacity 1s linear}
+.os-rest .os-light::before{content:"";position:absolute;inset:auto 0 0;height:min(72svh,700px);background:radial-gradient(78% 92% at 62% 100%,rgba(255,240,208,.66),rgba(206,226,186,.38) 34%,rgba(112,180,150,.18) 66%,transparent);transform:translateY(calc((1 - var(--light,0))*60%));transition:transform 1s linear}
 
 .os-stage{--pw:290px;position:relative;box-sizing:border-box;min-height:100svh}
 .os-words,.os-slot,.os-more,.os-bar,.os-phone{position:relative}
@@ -85,12 +86,13 @@ body:not(.is-ready) .os-bar{visibility:hidden}
 .os-two button.a-main,.os-two button.a-quiet{flex:0 1 auto;width:auto;min-height:60px;padding:10px 30px;border-radius:30px;font-size:19px}
 .os-two button.a-main{background:#fbf8ee;color:#12332f}
 .os-two button.a-main:hover{background:#fff}
-.os-two button.a-quiet{background:#35554f;color:#fbf8ee}
-.os-two button.a-quiet:hover{background:#426660}
+.os-two button.a-quiet{background:rgba(255,255,255,calc(.13 - var(--light,0)*.1));box-shadow:inset 0 0 0 1.5px rgba(251,248,238,calc(.06 + var(--light,0)*.36));color:#fbf8ee}
+.os-two button.a-quiet:hover{background:rgba(255,255,255,calc(.2 - var(--light,0)*.14))}
 
 /* 3. The coach's answer */
 .os-coach .os-part .a-coach{max-width:none;animation:none}
 .os-or{margin-bottom:8px;font-size:16px;color:var(--soft)}
+.os-more .a-write{max-width:430px;margin:0 0 10px}
 .os-coach .os-more .a-chip:not([aria-pressed=true]):not(:hover){background:rgba(255,255,255,.75)}
 
 /* 4. The chart */
@@ -105,26 +107,26 @@ body:not(.is-ready) .os-bar{visibility:hidden}
 .os-chart .os-part .a-chart small{height:30px;padding-top:8px;font-size:16px}
 
 /* Wide screens */
-@media(min-width:1040px){
+@media(min-width:1000px){
   .os-stage{display:grid;padding:104px var(--gut) 36px}
-  .os-person .os-stage{--pw:min(20.5vw,(100svh - 210px)/2.06,310px);height:max(100svh,660px);grid-template:"words slot phone" auto "more slot phone" 1fr "bar bar bar" auto/minmax(300px,27vw) minmax(0,1fr) auto;column-gap:24px;align-items:start}
+  .os-person .os-stage{--pw:min(23.5vw,(100svh - 144px)/2.06,350px);height:max(100svh,660px);grid-template:"words slot phone" auto "more slot phone" 1fr "bar bar phone" auto/minmax(300px,26vw) minmax(0,1fr) auto;column-gap:24px;align-items:start}
   .os-person .os-slot{align-self:stretch;margin:-64px -10px 0}
   .os-person .os-more{margin-top:26px}
   .os-person .os-phone{align-self:center;justify-self:end}
   .os-bar{margin-top:16px}
 
-  .os-rest .os-stage{--pw:min(22vw,(100svh - 220px)/2.06,330px);--clock:min(29vw,50svh);grid-template:"phone words" auto "phone slot" 1fr "bar bar" auto/auto minmax(0,1fr);column-gap:clamp(48px,8vw,130px);min-height:max(100svh,660px)}
+  .os-rest .os-stage{--pw:min(23.5vw,(100svh - 144px)/2.06,360px);--clock:min(28vw,50svh);grid-template:"phone words" auto "phone slot" 1fr "phone bar" auto/auto minmax(0,1fr);column-gap:clamp(48px,8vw,130px);min-height:max(100svh,660px)}
   .os-rest .os-phone{align-self:center}
   .os-rest .os-slot{align-self:center}
 
-  .os-coach .os-stage{--pw:min(19.5vw,(100svh - 250px)/2.06,290px);--card:min(41vw,580px);grid-template:"words phone slot" auto "more phone slot" 1fr "bar bar bar" auto/minmax(240px,1fr) auto var(--card);column-gap:clamp(28px,3.6vw,58px);align-items:start;min-height:max(100svh,660px)}
+  .os-coach .os-stage{--pw:min(23vw,(100svh - 144px)/2.06,350px);--card:min(39vw,570px);grid-template:"words phone slot" auto "more phone slot" 1fr "more phone bar" auto/minmax(240px,1fr) auto var(--card);column-gap:clamp(28px,3.6vw,58px);align-items:start;min-height:max(100svh,660px)}
   .os-coach .os-phone{align-self:center}
   .os-coach .os-slot{align-self:center}
   .os-coach .os-part .os-a{--u:calc(var(--card)/322)}
   .os-coach .os-more{margin-top:28px}
-  .os-coach .os-words h2{font-size:clamp(29px,3vw,44px)}
+  .os-coach .os-words h2{font-size:clamp(27px,2.8vw,42px)}
 
-  .os-chart .os-stage{--pw:min(19vw,(100svh - 260px)/2.06,290px);grid-template:"words phone" auto "slot phone" 1fr "bar bar" auto/minmax(0,1fr) auto;column-gap:clamp(48px,6.4vw,104px);height:max(100svh,680px)}
+  .os-chart .os-stage{--pw:min(23vw,(100svh - 144px)/2.06,350px);grid-template:"words phone" auto "slot phone" 1fr "bar phone" auto/minmax(0,1fr) auto;column-gap:clamp(48px,6.4vw,104px);height:max(100svh,680px)}
   .os-chart .os-phone{align-self:center}
   .os-chart .os-slot{align-self:stretch;margin-top:20px}
   .os-chart .os-part .os-a{grid-template:"head seg" auto "chart chart" minmax(0,1fr)/1fr auto;gap:14px 30px}
@@ -134,10 +136,13 @@ body:not(.is-ready) .os-bar{visibility:hidden}
   .os-chart .os-part .a-big{font-size:clamp(46px,4.9vw,74px)}
   .os-chart .os-part .a-chart{grid-area:chart}
 }
-@media(min-width:1040px){.os-words{grid-area:words}.os-slot{grid-area:slot}.os-more{grid-area:more}.os-bar{grid-area:bar}.os-phone{grid-area:phone}}
+@media(min-width:1000px){.os-words{grid-area:words}.os-slot{grid-area:slot}.os-more{grid-area:more}.os-bar{grid-area:bar}.os-phone{grid-area:phone}}
 
-@media(min-width:1040px) and (max-height:780px){
-  .os-stage{padding:88px var(--gut) 20px}
+@media(min-width:1000px) and (max-height:780px){
+  .os-stage{padding:84px var(--gut) 20px}
+  .os-phone{--ph:calc(var(--pw)*1.88)}
+  :is(.os-person,.os-rest) .os-stage{--pw:min(23.5vw,(100svh - 108px)/1.88)}
+  :is(.os-coach,.os-chart) .os-stage{--pw:min(23vw,(100svh - 108px)/1.88)}
   .os-bar{margin-top:10px}
   .os-person .os-words h1{font-size:clamp(33px,3.6vw,50px)}
   .os-words p{margin-top:10px;font-size:17px}
@@ -146,16 +151,19 @@ body:not(.is-ready) .os-bar{visibility:hidden}
   .os-rest .os-stage{--clock:min(27vw,41svh)}
   .os-chart .os-slot{margin-top:12px}
 }
+@media(min-width:1000px) and (max-width:1180px){:is(.os-rest,.os-chart) .os-stage{--pw:min(27vw,(100svh - 108px)/1.88)}}
 
 /* Phones and tablets */
-@media(max-width:1039px){
+@media(max-width:999px){
   .os-stage{--pw:min(352px,90vw);display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;padding:60px var(--gut) 20px}
   .os-stage>*{grid-column:1}
   .os-words{grid-row:1;width:100%}
   .os-words p{margin-top:8px;font-size:17px;line-height:1.36}
   .os-phone{--ph:calc(var(--pw)*1.86)}
-  /* The controls hold still at the lower edge while their scene is in view. */
-  .os-stage>.os-bar{position:sticky;bottom:max(10px,env(safe-area-inset-bottom));grid-area:1/1/-1/2;align-self:end;justify-self:center;display:grid;grid-template-columns:repeat(3,auto);max-width:100%;margin:0;padding:4px 6px;border-radius:30px;background:color-mix(in srgb,var(--tone) 34%,#fff);box-shadow:0 1px 2px rgba(25,61,56,.14),0 12px 30px -10px rgba(25,61,56,.4)}
+  /* The controls stand at the top of their own scene. They are seen first, and never lie on anything that can be tapped. */
+  .os-stage>.os-bar{position:absolute;top:7px;right:calc(var(--gut) - 8px);display:grid;grid-template-columns:repeat(3,auto);margin:0;padding:0}
+  .hf-top{pointer-events:none}
+  .hf-top a{pointer-events:auto}
   .os-lift{background:color-mix(in srgb,var(--tone) 86%,#193d38)}
   .os-lift:hover{background:color-mix(in srgb,var(--tone) 94%,#193d38)}
   .os-bar button.os-lift,.os-bar .hf-controls button{padding:0 10px;white-space:nowrap}
@@ -163,15 +171,14 @@ body:not(.is-ready) .os-bar{visibility:hidden}
   .os-bar button span{gap:6px}
   .os-bar svg{width:20px;height:20px}
   .os-bar .hf-controls p{display:none}
-  .os-stage>.os-bar:has([data-controls][hidden]){position:relative;bottom:0}
   /* While its part is inside, the phone stands right under the words. It sinks below as the part comes out. */
   .is-ready :is(.os-rest,.os-chart):is([data-where=leaving],[data-where=returning]) .hf-phone{transition:transform .72s cubic-bezier(.32,.02,.18,1)}
   .is-ready :is(.os-rest,.os-chart):is([data-where=in],[data-where=returning]) .hf-phone{transform:translateY(calc(var(--rise,0)*-1px))}
 
   /* The person steps out of the frame: the screen empties, the phone steps back, and they stand in front of it at twice the size. */
-  .os-person .os-stage{grid-template-rows:auto calc(var(--pw)*.08) auto auto 62px}
+  .os-person .os-stage{--fig:clamp(270px,100svh - 324px,560px);grid-template-rows:auto 26px var(--fig) auto}
   .os-person .os-phone{grid-area:2/1/5/2;align-self:start;z-index:1}
-  .os-person .os-slot{grid-area:3/1/4/2;width:100vw;height:max(370px,54svh)}
+  .os-person .os-slot{grid-area:3/1/4/2;width:100vw;height:var(--fig)}
   .os-person .os-more{grid-area:4/1/5/2;z-index:2;width:100%}
   .os-more{transition:opacity .3s ease .42s}
   .os-scene:is([data-where=in],[data-where=returning]) .os-more{opacity:0;transition:opacity .16s}
@@ -184,14 +191,14 @@ body:not(.is-ready) .os-bar{visibility:hidden}
   /* Its lower half fades into the ground. The padding leaves room for the shadow inside the fade. */
   :is(.os-person,.os-coach) .os-phone{box-sizing:content-box;margin:12px -40px -60px;padding:0 40px 60px;--cut:140%;-webkit-mask-image:linear-gradient(#000 calc(var(--cut) - var(--soften)),transparent var(--cut));mask-image:linear-gradient(#000 calc(var(--cut) - var(--soften)),transparent var(--cut));transition:--cut .5s ease}
   .os-person .os-phone{--soften:26%;--ph:calc(var(--pw)*1.8)}
-  .os-person:is([data-where=leaving],[data-where=out]) .os-phone{--cut:calc(var(--pw)*.08 + max(370px,54svh) - 24px)}
+  .os-person:is([data-where=leaving],[data-where=out]) .os-phone{--cut:calc(var(--fig) + 2px)}
   .os-person .os-part .a-turn{position:absolute;inset:auto 16px 8px;justify-content:space-between}
   .os-person .os-part .a-turn p{display:none}
   .os-more .a-pick.a-pick,.os-more .a-chips{flex-wrap:nowrap;margin:2px calc(var(--gut)*-1) 0;padding:4px var(--gut);overflow-x:auto;scrollbar-width:none}
   .os-more .a-chip{flex:none}
 
   /* The answer has its own place under the phone's first lines, where today's plan can be seen to change. */
-  .os-coach .os-stage{--room:calc(var(--pw)*.79);grid-template-rows:auto var(--room) auto auto 62px}
+  .os-coach .os-stage{--room:calc(var(--pw)*.79);grid-template-rows:auto var(--room) auto auto}
   .os-coach .os-phone{grid-area:2/1/5/2;align-self:start;z-index:1}
   .os-coach .os-slot{grid-area:3/1/4/2;width:calc(100vw - 20px);max-width:600px;margin-top:12px}
   .os-coach .os-part .os-a{--u:min(1.86px,(100vw - 20px)/322)}
@@ -207,17 +214,15 @@ body:not(.is-ready) .os-bar{visibility:hidden}
   .is-ready :is(.os-rest,.os-chart):is([data-where=leaving],[data-where=returning]) .os-phone :is(.a-progress>:not(.a-chart),.a-rest-top>p:not(.a-clock)){animation:os-pass .76s ease both}
   .os-person[data-where=returning] .os-phone .a>*{transition:opacity .3s ease .32s,visibility 0s}
   :is(.os-rest,.os-chart) .os-slot{grid-row:2}
-  :is(.os-rest,.os-chart) .os-stage{grid-template-rows:auto auto auto 62px}
-  .os-rest .os-stage{grid-template-rows:auto auto auto 90px}
+  .os-rest .os-stage{padding-top:86px}
   :is(.os-rest,.os-chart) .os-phone{grid-row:3;margin-top:26px}
   .os-rest .os-stage{--clock:min(47vw,46svh)}
   .os-rest .os-slot{width:100%;margin-top:22px}
-  .os-rest .os-stage>.os-bar{background:#234640;box-shadow:0 0 0 1px rgba(251,248,238,.2),0 12px 30px -8px rgba(0,0,0,.5)}
+  .os-rest .os-stage>.os-bar{background:none}
   .os-rest .os-lift{background:#3b5f58}
-  .os-rest .os-bar .hf-controls p{display:block;grid-area:1/1/2/4;margin:4px 0 5px;text-align:center;color:#dfe9e3;line-height:1.25}
+  .os-rest .os-bar .hf-controls p{display:block;grid-area:2/1/3/4;margin:2px 12px 0 0;text-align:right;color:#dfe9e3;line-height:1.25}
   /* The light belongs to the view, not to the whole long scene: it climbs behind the clock itself. */
-  .os-rest .os-light{top:0;height:auto;background:none;transform:none;opacity:1;transition:none}
-  .os-rest .os-light::before{content:"";position:sticky;top:0;display:block;height:100svh;background:linear-gradient(to top,#fdefcf,rgba(255,226,170,.74) 20%,rgba(255,221,160,.34) 38%,rgba(255,221,160,.26) 60%,rgba(255,221,160,.1) 84%,transparent);transform:translateY(calc((1 - var(--light,0))*72%));opacity:calc(.2 + var(--light,0)*.8);transition:transform 1s linear,opacity 1s linear}
+  .os-rest .os-light::before{position:sticky;top:0;display:block;height:100svh;background:radial-gradient(130% 66% at 50% 100%,rgba(255,240,208,.66),rgba(206,226,186,.38) 34%,rgba(112,180,150,.18) 66%,transparent)}
   .os-two button.a-main,.os-two button.a-quiet{flex:1 1 0;padding:8px 12px;font-size:18px}
   .os-chart .os-slot{width:calc(100vw - 24px);height:max(430px,52svh);margin-top:16px}
   .os-chart .os-part .os-a{grid-template-rows:auto auto minmax(0,1fr);gap:12px}
@@ -225,10 +230,19 @@ body:not(.is-ready) .os-bar{visibility:hidden}
   .os-chart .os-part .a-head p:last-child{min-height:2.7em}
   .os-chart .os-part .a-seg button{padding-inline:4px;font-size:16px}
 }
-@media(min-width:600px) and (max-width:1039px){.os-chart .os-slot{width:100%}.os-chart .os-part .a-head{padding-inline:0}.os-chart .os-part .a-head p:last-child{min-height:0}.os-chart .os-part .a-seg button{font-size:17px}}
-@media(max-width:1039px) and (max-height:740px){.os-coach .os-stage{--room:calc(var(--pw)*.5)}.os-coach .os-words p{display:none}.os-chart .os-slot{height:380px}}
-@media(max-width:380px){.os-stage>.os-bar{gap:2px;padding:4px}.os-bar button.os-lift{padding:0 10px 0 8px}.os-bar .hf-controls button{padding:0 6px}.os-two button.a-main,.os-two button.a-quiet{padding:8px 6px;font-size:17px}}
+@media(max-width:599px){
+  /* In the first scene they share the line with the name of the app, so two of them are words only. */
+  .hf-out-of-the-screen .hf-top nav{display:none}
+  .os-person .os-bar .hf-controls svg{display:none}
+  .os-bar .hf-controls button{min-width:46px}
+}
+@media(min-width:600px) and (max-width:999px){.os-person .os-stage>.os-bar{right:calc(var(--gut) + 108px)}.os-person .os-stage{--fig:clamp(270px,100svh - 396px,680px)}.os-chart .os-slot{width:100%}.os-chart .os-part .a-head{padding-inline:0}.os-chart .os-part .a-head p:last-child{min-height:0}.os-chart .os-part .a-seg button{font-size:17px}}
+@media(min-width:600px) and (max-width:999px) and (max-height:800px){.os-coach .os-stage{--room:calc(var(--pw)*.5)}}
+@media(max-width:999px) and (max-height:740px){.os-coach .os-stage{--room:calc(var(--pw)*.5)}.os-coach .os-words p{display:none}.os-chart .os-slot{height:380px}}
+@media(max-width:350px){.os-person .os-lift svg{display:none}}
+@media(max-width:440px){.os-chart .os-part .a-chart button:nth-child(10) small{visibility:hidden}}
+@media(max-width:380px){.os-bar button.os-lift{padding:0 10px 0 8px}.os-bar .hf-controls button{padding:0 6px}.os-two button.a-main,.os-two button.a-quiet{padding:8px 6px;font-size:17px}}
 
 /* Without scripts there is nothing to take out, so the words and the phone stand side by side. */
-@media(scripting:none){.os-slot,.os-more,.os-stage>.os-bar.os-bar{display:none}@media(min-width:1040px){.os-stage.os-stage{height:auto;grid-template:"words phone" auto/1fr 1fr;align-items:center}.os-stage .os-phone.os-phone{justify-self:center}}@media(max-width:1039px){.os-stage.os-stage{grid-template-rows:auto auto}.os-stage .os-phone.os-phone{grid-area:auto}}}
+@media(scripting:none){.os-slot,.os-more,.os-stage>.os-bar.os-bar{display:none}@media(min-width:1000px){.os-stage.os-stage{height:auto;grid-template:"words phone" auto/1fr 1fr;align-items:center}.os-stage .os-phone.os-phone{justify-self:center}}@media(max-width:999px){.os-stage.os-stage{grid-template-rows:auto auto}.os-stage .os-phone.os-phone{grid-area:auto}}}
 @media(prefers-reduced-motion:reduce){.os-scene *,.os-scene{transition:none!important}.os-scene .hf-strip{position:relative;padding-top:24px}}

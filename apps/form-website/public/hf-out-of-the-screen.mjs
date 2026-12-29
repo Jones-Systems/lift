@@ -4,13 +4,14 @@ import {createApp, createPlayer, calm, figureReady, loadPerson, stand, strip, mo
 import {MOVE, ASKS, initial, run, current, upNext, lower, setWord, clock, suggestions} from './hf-model.mjs';
 import {movesFigure, muscleList, changeCard, chart, measures, headline, lightOf, setLine, icon, esc} from './hf-screens.mjs';
 
-const LOOK = {look: 'clay'}, FLIGHT = 720, wide = matchMedia('(min-width:1040px)');
+const LOOK = {look: 'clay'}, FLIGHT = 720, wide = matchMedia('(min-width:1000px)');
 const button = (act, v, label, attrs = '') => `<button type="button" data-act="${act}"${v === undefined ? '' : ` data-v="${esc(v)}"`} ${attrs}>${label}</button>`;
 const large = inside => `<div class="a os-a" data-key="a">${inside}</div>`;
 const tap = (act, v) => ({tap: {act, v}}), wait = ms => ({wait: ms}), lift = {call: 'lift'};
 /* A demonstration ends by showing the way back. After a breath the part comes out once more, so the large place is not left empty. */
 const thereAndBack = [{call: 'land'}, wait(FLIGHT + 1150), lift, wait(FLIGHT + 100)];
-const lastCard = s => { const i = s.chat.length - 1; return s.chat[i]?.card ? i : -1; };
+/** The coach's latest answer, with or without a changed plan. */
+const lastAnswer = s => { const i = s.chat.length - 1; return s.chat[i]?.who === 'coach' ? i : -1; };
 
 /* ---------- What each part looks like outside, and where it lives inside ---------- */
 const SHORT_LIST = ['back-squat', 'bent-over-row', 'overhead-press', 'push-up', 'romanian-deadlift', 'calf-raise'];
@@ -44,13 +45,13 @@ const SCENES = {
     ]},
   },
   coach: {
-    screen: 'coach', fit: 'width', has: s => lastCard(s) >= 0,
-    part: s => { const i = lastCard(s); return i < 0 ? large('') : large(`<div class="a-coach" data-key="answer-${i}"><p>${esc(s.chat[i].text)}</p>${changeCard(s, s.chat[i], i)}</div>`); },
-    more: s => large(`<p class="os-or">${s.chat.length ? 'Say something else' : 'Say it here, or in the phone'}</p><div class="a-chips" data-key="chips">${suggestions(s).map(id => button('ask', id, esc(ASKS[id]), `class="a-chip" data-key="ask-${id}"`)).join('')}</div>`),
+    screen: 'coach', fit: 'width', has: s => lastAnswer(s) >= 0,
+    part: s => { const i = lastAnswer(s); return i < 0 ? large('') : large(`<div class="a-coach" data-key="answer-${i}"><p>${esc(s.chat[i].text)}</p>${s.chat[i].card ? changeCard(s, s.chat[i], i) : ''}</div>`); },
+    more: s => large(`<p class="os-or">${s.chat.length ? 'Say something else' : 'Say it here, or in the phone'}</p><form class="a-write" data-key="write"><label class="hf-sr" for="os-say">Write to your coach</label><input id="os-say" name="say" type="text" autocomplete="off" maxlength="120" placeholder="Write here"><button type="submit" class="a-icon a-send" aria-label="Send">${icon.send}</button></form><div class="a-chips" data-key="chips">${suggestions(s).map(id => button('ask', id, esc(ASKS[id]), `class="a-chip" data-key="ask-${id}"`)).join('')}</div>`),
     from: g => g.querySelector('.a-log > .a-coach:last-child'), anchor: p => p.querySelector('.a-coach'),
     ready: () => run(initial({screen: 'coach', clock: '6:41'}), [{act: 'ask', v: 'knee'}, {act: 'answer', v: 'knee'}, {act: 'go', v: 'today'}]),
     seq: {id: 'os-coach', start: () => initial({screen: 'coach', clock: '6:41'}), steps: [
-      wait(100), tap('ask', 'knee'), {still: 'Say it in your own words.', wait: 350}, {act: {act: 'answer', v: 'knee'}}, {still: 'The answer is the changed plan itself.', wait: FLIGHT + 2300}, tap('go', 'today'), {still: 'Today’s plan has changed with it.', wait: 1700}, ...(wide.matches ? [tap('why-card', 1), wait(2400)] : []), tap('undo-card', 1), {still: 'Undo, and the plan is as it was.', wait: 1700}, ...thereAndBack,
+      wait(100), tap('ask', 'knee'), {still: 'Say it in your own words.', wait: 350}, {act: {act: 'answer', v: 'knee'}}, {still: 'The answer is the changed plan itself.', wait: FLIGHT + 2300}, tap('go', 'today'), {still: 'Today’s plan has changed with it.', wait: 1700}, ...(wide.matches ? [tap('why-card', 1), wait(2400)] : []), tap('undo-card', 1), {still: 'Undo, and the plan is as it was.', wait: 1600}, {call: 'land'}, wait(FLIGHT + 700), tap('ask', 'short'), wait(350), {act: {act: 'answer', v: 'short'}}, {still: 'Short of time? The plan fits that too.', wait: FLIGHT + 300},
     ]},
   },
   chart: {
@@ -62,6 +63,19 @@ const SCENES = {
     ]},
   },
 };
+/** How much smaller a person with a bar has to be drawn, so that the whole bar stays in the picture from every side. */
+const rooms = new Map();
+function barRoom(f, o, yaw, W, H) {
+  const track = f.track(o); if (!track.bar || o.bare || !W || !H) return 1;
+  const key = `${track.id} ${yaw.toFixed(3)} ${W} ${H}`, known = rooms.get(key); if (known) return known;
+  const [front, high, near] = f.view(o), now = f.fit(track, o.bare, yaw, high, W, H), size = Math.min(now.scale, f.fit(track, o.bare, front, high, W, H).scale * 1.12) * near;
+  const {balls, c} = f.reach(track, o.bare), cy = Math.cos(yaw), sy = Math.sin(yaw), far = 3.68 * H / size, middle = (now.box[0] + now.box[1]) / 2; let need = 1;
+  for (const [bx, , bz, r, wide] of balls) {
+    if (!wide) continue; const at = x => { const z = bz - c[2]; return ((x - c[0]) * cy - z * sy) * far / (far - (x - c[0]) * sy - z * cy); };
+    need = Math.max(need, (Math.abs(at(bx) - middle) + r * Math.abs(sy) + 0.04) * size / (W * 0.43), Math.abs(at(Math.sign(bx) * 0.8) - middle) * size / (W * 0.475));
+  }
+  if (rooms.size > 800) rooms.clear(); rooms.set(key, 1 / need); return 1 / need;
+}
 /** Where something in the phone will be once the phone stands at its own size again. */
 function still(r, frame, up = 0) {
   const now = frame.getBoundingClientRect(), box = frame.offsetParent.getBoundingClientRect(), k = now.width / frame.offsetWidth || 1;
@@ -96,9 +110,7 @@ function createScene(root) {
     liftButton.hidden = !is.has(s);
     if (id === 'coach' && action?.act === 'answer' && is.has(s) && active) liftOut();
   }
-  /** The bench and its bar are wider than anyone standing, so they step back a little to fit between the words and the phone. */
-  const zoom = () => app.state.move === 'bench-press' ? 0.88 : 1;
-  const figureOut = () => { if (active) carry(() => stand(part.querySelector('[data-fig]'), {...LOOK, zoom: zoom()})); };
+  const figureOut = () => { if (active) carry(() => stand(part.querySelector('[data-fig]'), LOOK)); };
   /** One person, not two: the pose and the side you turned them to go along from one place to the other. */
   function carry(move) { const f = figureReady(), was = f?.host, {t, yaw, goal, swing, spin} = was ?? {}; move(); if (was && f.host && f.host !== was && f.host.o.move === was.o.move && f.host.o.mode === was.o.mode) { Object.assign(f.host, {t, yaw, goal, swing, spin}); f.paint?.(); } }
   /** Goes on once the person is really drawn in the new place. Until then the old place stays in view, so there is never a gap and never a second person. */
@@ -109,11 +121,11 @@ function createScene(root) {
   }
   const clearFigure = host => { host.querySelector(':scope > .hf-fig-still')?.remove(); host.classList.remove('is-live'); };
   /** How large the person is drawn in a box, and how high the middle of the movement stands in it. */
-  function framing(el, closer = 1) {
+  function framing(el) {
     const f = figureReady(); if (!f?.host) return null;
     try {
       const o = f.host.o, W = el.offsetWidth, H = el.offsetHeight, track = f.track(o), [front, high, near] = f.view(o), now = f.fit(track, o.bare, f.host.yaw, high, W, H), size = Math.min(now.scale, f.fit(track, o.bare, front, high, W, H).scale * 1.12), tall = (now.box[3] - now.box[2]) * size;
-      return {size: size * near * closer, middle: H * 0.032 + Math.max(0, H - tall - H * 0.055) * 0.26 + tall / 2};
+      return {size: size * near * barRoom(f, o, f.host.yaw, W, H), middle: H * 0.032 + Math.max(0, H - tall - H * 0.055) * 0.26 + tall / 2};
     } catch { return null; }
   }
 
@@ -129,7 +141,7 @@ function createScene(root) {
     const from = is.from(app.glass) ?? app.glass, words = document.createRange(); words.selectNodeContents(from);
     const r = still((is.fit === 'text' ? words : from).getBoundingClientRect(), q('.hf-phone'), -rise()), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
     let x = 0, y = 0; for (let n = a; n && n !== part; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
-    const w = a.offsetWidth, h = a.offsetHeight, feet = is.fit === 'feet', inside = feet && framing(from), out = inside && framing(a, zoom()), k = out ? inside.size / out.size : feet ? r.height / h : r.width / w;
+    const w = a.offsetWidth, h = a.offsetHeight, feet = is.fit === 'feet', inside = feet && framing(from), out = inside && framing(a), k = out ? inside.size / out.size : feet ? r.height / h : r.width / w;
     const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - (out ? inside.middle : 0) - k * (y + h - (out ? out.middle : 0)) : is.fit === 'text' ? r.top + r.height / 2 - k * (y + h / 2) : r.top - (is.fit === 'both' ? r.height / h : k) * y;
     return `translate(${(left - base.left).toFixed(1)}px,${(top - base.top).toFixed(1)}px) scale(${k.toFixed(4)}, ${(is.fit === 'both' ? r.height / h : k).toFixed(4)})`;
   }
@@ -157,9 +169,13 @@ function createScene(root) {
   /* Taps, keys and pointing at the large part go to the same app as the phone. */
   function use(b) {
     const {act, v} = b.dataset; if (act === 'again') { app.set(is.ready()); return; }
-    if (act === 'ask') { land(true); atHome(); }
+    if (act === 'ask') { talk({act, v}); return; }
     app.dispatch({act, v}); if (act === 'undo-card' && app.state.screen !== 'today') app.dispatch({act: 'go', v: 'today'});
   }
+  /** Something new to the coach: the old answer goes back, and the new one comes out of the phone. */
+  function talk(action) { land(true); atHome(); app.dispatch(action); }
+  more?.addEventListener('submit', e => { e.preventDefault(); const input = e.target.elements.say, v = input.value.trim(); if (!v) { input.focus(); return; } take(); input.value = ''; if (!wide.matches) input.blur(); talk({act: 'say', v}); });
+  more?.addEventListener('input', () => take());
   for (const box of [slot, more]) box?.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b) return; if (e.isTrusted) take(); use(b); });
   slot.addEventListener('keydown', e => {
     const group = e.target.closest('[data-rove]'), step = {ArrowRight: 1, ArrowLeft: -1}[e.key]; if (!step) return;
@@ -218,4 +234,7 @@ for (const x of document.querySelectorAll('[data-plain]')) x.hidden = true;
 for (const x of document.querySelectorAll('[data-live]')) x.hidden = false;
 document.querySelector('[data-again]').addEventListener('click', e => { e.preventDefault(); scrollTo({top: 0, behavior: calm.matches ? 'auto' : 'smooth'}); });
 /* The still picture shows the lowest point of the movement, in ordinary clothes. The live person takes over from there, and the muscles color in. */
-loadPerson().then(f => { const h = f?.host; if (!h || calm.matches || h.o.mode !== 'play') return; h.t = 0.42; if (h.o.muscles) h.show = 0; f.paint(); });
+loadPerson().then(f => {
+  if (f) { const paint = f.paint.bind(f); f.paint = full => { const h = f.host; if (h?.el.closest('#person')) h.o.zoom = h.o.mode === 'rest' ? 1 : barRoom(f, h.o, h.yaw, h.el.offsetWidth, h.el.offsetHeight); return paint(full); }; }
+  const h = f?.host; if (!h || calm.matches || h.o.mode !== 'play') return; h.t = 0.42; if (h.o.muscles) h.show = 0; f.paint();
+});
