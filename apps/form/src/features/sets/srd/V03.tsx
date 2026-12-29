@@ -178,21 +178,22 @@ function Unknown({ q, offline, onAsk, onOpen, onBack }: { q: string; offline: bo
 
 type NarrowProps = { id: KeyId; path: Path; done: boolean; unsure: boolean; onPath: (p: Path) => void; onDone: (on: boolean) => void; onWait: () => void; onHide: () => void; onBack: () => void };
 function Narrow({ id, path, done, unsure: first, onPath, onDone, onWait, onHide, onBack }: NarrowProps) {
-  const key = KEYS[id], { passed, pair, end } = follow(id, path), [unsure, setUnsure] = useState(first), [asking, setAsking] = useState(false), { color } = useLook(), calm = useCalm(), page = useRef<ScrollView | null>(null), taps = useRef(0);
-  // Only a tap moves the page, and only as far as what is new.
+  const key = KEYS[id], { passed, pair, end } = follow(id, path), [unsure, setUnsure] = useState(first), [asking, setAsking] = useState(false), { color } = useLook(), calm = useCalm(), page = useRef<ScrollView | null>(null), taps = useRef(0), trailAt = useRef(0), tops = useRef<Record<number, number>>({});
+  // Only a tap moves the page: to the answer just given, with what it means and what comes next under it.
+  useEffect(() => { if (!taps.current || !path.length) return undefined; const id = setTimeout(() => page.current?.scrollTo({ y: Math.max(0, trailAt.current + (tops.current[path.length - 1] ?? 0) - sp[16]), animated: !calm }), 60); return () => clearTimeout(id); }, [path, calm]);
   const pick = (p: Path) => { taps.current += 1; setUnsure(false); setAsking(false); onPath(p); };
   return (
     <Page onBack={onBack} back="Questions" testID="srd-v3-key" scroll={page} right={<Words onPress={onHide} c="soft" testID="srd-hide">Not for me</Words>}>
       <T as="note" c="soft">{key.about}</T><Title>{key.ask}</Title>
-      <View style={s.trail}>
+      <View style={s.trail} onLayout={(e) => { trailAt.current = e.nativeEvent.layout.y; }}>
         {passed.map((x, i) => (
-          <Arrive key={`${i}${x.pick}`} style={[s.said, { borderLeftColor: color.accent }]}>
+          <View key={`${i}${x.pick}`} onLayout={(e) => { tops.current[i] = e.nativeEvent.layout.y; }}><Arrive style={[s.said, { borderLeftColor: color.accent }]}>
             <T as="head">{x.way.say}</T><T as="read">{x.way.means}</T>
             <Words onPress={() => pick([...path.slice(0, i), x.pick ? 0 : 1])} testID={`srd-other-${i}`} c="soft" style={s.flush}>{`No. ${x.other.say}`}</Words>
-          </Arrive>
+          </Arrive></View>
         ))}
       </View>
-      <View onLayout={(e) => { if (taps.current && passed.length) page.current?.scrollTo({ y: Math.max(0, e.nativeEvent.layout.y - k.margin * 2), animated: !calm }); }}>
+      <View>
         {pair ? (
           <Arrive key={path.join('')} style={s.pair}>
             <T as="body" c="soft">{passed.length ? 'And which of these is true?' : 'Which of these is true?'}</T>
