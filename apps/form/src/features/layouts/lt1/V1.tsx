@@ -7,15 +7,15 @@ import { Arrive, Bar, Btn, Credit, DayLine, Fig, k, Link, LogPad, Notice, Num, P
 import { useLook } from './look';
 import { isLogged, weekLoad } from './model';
 
-const LEFT: readonly Group[] = ['Shoulders', 'Chest', 'Quads'], RIGHT: readonly Group[] = ['Back', 'Glutes', 'Hamstrings', 'Calves'], BEHIND: readonly Group[] = ['Back', 'Glutes', 'Hamstrings', 'Calves'];
+const LEFT: readonly Group[] = ['Chest', 'Shoulders', 'Quads'], RIGHT: readonly Group[] = ['Back', 'Glutes', 'Hamstrings', 'Calves'], BEHIND: readonly Group[] = ['Back', 'Glutes', 'Hamstrings', 'Calves'];
 export function MapToday() {
-  const { s, act, size, low, top, big } = useApp(), look = useLook(), day = useDay(), load = weekLoad(s), [at, setAt] = useState<Group | null>(null), high = Math.max(230, size.height - top - (low ? 330 : 400) - (big ? 110 : 0));
+  const { s, act, size, low, top, big } = useApp(), look = useLook(), day = useDay(), load = weekLoad(s), [at, setAt] = useState<Group | null>(null), high = Math.max(230, size.height - top - (low ? 330 : look.bare ? 424 : 400) - (big ? 110 : 0) - (day.missed && !low ? 26 : 0));
   const share = Object.fromEntries((at ? [at] : [...LEFT, ...RIGHT]).map((g) => [g, load[g].planned ? load[g].done / load[g].planned : 0]));
   const moves = at ? s.plan.filter((e) => liftOf(e.id).groups.includes(at)) : [];
   const side = (list: readonly Group[], right?: boolean) => (
-    <View style={[v.side, right ? v.right : v.left]} pointerEvents="box-none">{list.map((g) => (
-      <Pressable key={g} testID={`map-${g}`} accessibilityRole="radio" accessibilityState={{ checked: at === g }} accessibilityLabel={`${g}: ${load[g].done} of ${load[g].planned} sets this week`} onPress={() => setAt(at === g ? null : g)} style={({ pressed }) => [v.group, { backgroundColor: at === g ? look.panel : 'transparent' }, pressed && k.pressed]}>
-        <T role="meta" cap={1.25} c="soft">{g}</T><Num size={26} unit={load[g].planned ? `/${load[g].planned}` : undefined}>{load[g].planned ? load[g].done : '–'}</Num><Bar share={load[g].planned ? load[g].done / load[g].planned : 0} height={4} track={look.tileOn} style={v.bar} />
+    <View style={[v.side, right ? v.right : v.left]} pointerEvents="box-none">{list.filter((g) => load[g].planned).map((g) => (
+      <Pressable key={g} testID={`map-${g}`} accessibilityRole="radio" accessibilityState={{ checked: at === g }} accessibilityLabel={`${g}: ${load[g].done} of ${load[g].planned} sets this week`} onPress={() => setAt(at === g ? null : g)} style={({ pressed }) => [v.group, { backgroundColor: at === g ? (look.bare ? look.tile : look.panel) : 'transparent' }, pressed && k.pressed]}>
+        <T role="meta" cap={1.25} c="soft">{g}</T><Num size={look.bare ? 34 : 26} unit={load[g].planned ? `/${load[g].planned}` : undefined}>{load[g].planned ? load[g].done : '–'}</Num><Bar share={load[g].planned ? load[g].done / load[g].planned : 0} height={look.bare ? 6 : 4} track={look.tileOn} style={v.bar} />
       </Pressable>
     ))}</View>
   );
@@ -26,11 +26,11 @@ export function MapToday() {
         <View style={v.body}><Fig move="calf-raise" load={share} yaw={at ? (BEHIND.includes(at) ? 2.75 : 0.35) : 0.35} zoom={1.12} testID="figure" label="3D figure standing. Muscles darken as their sets for the week are done." /></View>
         {side(LEFT)}{side(RIGHT, true)}
       </View>
-      <View style={[v.panel, { backgroundColor: look.panel }, look.card, big ? null : k.grow]}>
+      <View style={[v.panel, { backgroundColor: look.bare ? 'transparent' : look.panel }, look.card, big ? null : k.grow]}>
         <Notice place={['plan', 'week', 'snack']} style={v.notice} />
         <Arrive id={at ?? day.title}>
           {at ? <><T role="sectionTitle" accessibilityRole="header">{`${at}, today`}</T><T role="body" c="soft">{moves.length && day.mode !== 'rest' ? moves.map((e) => `${liftOf(e.id).name}, ${e.sets} sets`).join('. ') : 'Nothing planned today'}</T></>
-            : <><View style={k.between}><T role="sectionTitle" accessibilityRole="header" style={k.shrink}>{day.title}</T>{day.mode === 'ready' ? <Num size={low ? 24 : 30} unit="min">{s.minutes}</Num> : null}</View><T role={day.line ? 'body' : 'meta'} c="soft" numberOfLines={big ? undefined : 2}>{day.line || `${day.sets} sets fill in the week above. Tap a muscle.`}</T></>}
+            : <><View style={k.between}><T role={look.bare && !low ? 'exerciseTitle' : 'sectionTitle'} accessibilityRole="header" style={k.shrink}>{day.title}</T>{day.mode === 'ready' ? <Num size={low ? 24 : look.bare ? 40 : 30} unit="min">{s.minutes}</Num> : null}</View><T role={day.line ? 'body' : 'meta'} c="soft" numberOfLines={big ? undefined : 2}>{day.line || `${day.sets} sets fill in the week above. Tap a muscle.`}</T></>}
         </Arrive>
         <View style={v.go}><Btn label={day.main.label} onPress={day.main.go} style={k.grow} testID="start" />{day.side ? <Btn kind="soft" label={day.side.label} onPress={day.side.go} testID="change" /> : null}</View>
         {day.mode === 'ready' && !low ? <Link label="2 minutes instead" c="ink" onPress={() => act({ type: 'sheet', sheet: 'snacks' })} testID="short" /> : null}

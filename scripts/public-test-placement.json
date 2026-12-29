@@ -21,6 +21,7 @@
         "apps/form/src/integration/tests/runtime-lifecycle-composition.test.cjs",
         "apps/form/src/integration/tests/settings-mode-http.test.cjs",
         "apps/form/src/voice-coaching/standard/tests/wire-codec.test.cjs",
+        "apps/form/tests/renderer/layouts-lt1.test.tsx",
         "apps/form/tests/renderer/onboarding-save.test.tsx",
         "scripts/ci-placement.test.py",
         "scripts/native-impact.test.py",

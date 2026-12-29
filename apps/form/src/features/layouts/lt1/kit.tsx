@@ -108,7 +108,7 @@ export function Week({ picked, onPick, style, tile }: { picked?: number; onPick?
 /** What a tapped day holds, in one line, with what can be done about it. Opens under the week. */
 export function DayLine({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, act } = useApp(), d = s.picked, kind = s.days[d]; if (d === TODAY) return null;
-  const words = kind === 'done' ? '12 sets, 36 min' : kind === 'planned' ? 'Full-body strength, 35 min' : kind === 'missed' ? 'Not recorded' : kind === 'open' ? 'Nothing recorded' : 'Rest day';
+  const words = kind === 'done' ? '12 sets, 36 min' : kind === 'planned' ? 'Full-body strength, 35 min' : kind === 'missed' ? 'Not recorded' : kind === 'open' ? (d < TODAY ? 'Nothing recorded' : 'Open') : 'Rest day';
   const can = d > TODAY && kind !== 'planned' && s.days[TODAY] === 'planned' && s.startedAt === null;
   return (
     <Arrive id={d} style={style}><View style={k.dayLine} testID="day-line">
@@ -137,7 +137,7 @@ export function Thumb({ id, size = 56, far = true, tone }: { id: MoveId; size?: 
   const look = useLook();
   return <View style={[k.thumb, { width: size, height: size, borderRadius: size * 0.3, backgroundColor: tone ?? look.tile }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Image source={stillArt[id][far ? 1 : 0]} resizeMode="contain" style={k.fill} /></View>;
 }
-export const Fig = (p: Omit<FigureProps, 'label' | 'ground'> & { label?: string; ground?: string }) => { const look = useLook(); return <Figure ground={look.stage} label={p.label ?? `3D figure showing the ${liftOf(p.move).name.toLowerCase()}`} {...p} />; };
+export const Fig = (p: Omit<FigureProps, 'label' | 'ground'> & { label?: string; ground?: string }) => { const look = useLook(); return <Figure ground={look.stage} cloth={look.cloth} label={p.label ?? `3D figure showing the ${liftOf(p.move).name.toLowerCase()}`} {...p} />; };
 export const work = (e: Entry): string => { const l = liftOf(e.id); return `${e.sets} × ${l.reps} · ${kgText(l.kg)}`; };
 export const lastText = (id: MoveId): string => { const l = liftOf(id); return `Last ${l.last.join(', ')}${l.lastKg ? ` at ${l.lastKg}` : ''}`; };
 export const Credit = ({ style }: { style?: StyleProp<ViewStyle> }) => <T role="tab" c="soft" style={[k.credit, style]}>3D body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle map: BodyParts3D, © The Database Center for Life Science, CC BY-SA 2.1 JP, adapted.</T>;
@@ -145,6 +145,13 @@ export const Credit = ({ style }: { style?: StyleProp<ViewStyle> }) => <T role="
 /** The sets of one movement, sideways: what was logged, the one you are on, and what is left. Tap a movement elsewhere to change; here they only report. */
 export function Sets({ move, style, tall }: { move: number; style?: StyleProp<ViewStyle>; tall?: boolean }) {
   const look = useLook(), { s } = useApp(), e = s.plan[move], l = liftOf(e.id);
+  if (look.id === 'type') return (
+    <View style={[k.letters, style]}>
+      {Array.from({ length: e.sets }, (_, i) => { const got = isLogged(s, move, i), now = s.startedAt !== null && s.move === move && s.set === i && !got; return (
+        <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${got ? `${got.reps} reps logged` : now ? 'now' : `${l.reps} reps to do`}`} style={k.letter}><T cap={1.2} c={got || now ? 'ink' : 'strong'} style={[look.number, k.letterText, now && { color: look.accent }]}>{String(got?.reps ?? l.reps)}</T><Bar share={got ? 1 : 0} height={3} color={look.ink} track={now ? look.accent : look.tileOn} /></View>
+      ); })}
+    </View>
+  );
   return (
     <View style={[k.sets, style]}>
       {Array.from({ length: e.sets }, (_, i) => {
@@ -163,11 +170,11 @@ export function Sets({ move, style, tall }: { move: number; style?: StyleProp<Vi
 
 /** Reps, weight and Log. These three keep their place and size whatever else the screen does. */
 export function LogPad({ style, plain }: { style?: StyleProp<ViewStyle>; plain?: boolean }) {
-  const look = useLook(), { s, act, bottom, big } = useApp(), l = liftOf(s.plan[s.move].id), paused = s.pausedAt !== null, last = l.last[s.set];
+  const look = useLook(), { s, act, bottom, big, size } = useApp(), l = liftOf(s.plan[s.move].id), paused = s.pausedAt !== null, last = s.first ? 0 : l.last[s.set];
   return (
     <View testID="log-pad" style={[k.pad, !plain && { backgroundColor: look.panel, paddingBottom: Math.max(12, bottom) }, !plain && look.card, style]}>
       <View style={big ? k.stepsBig : k.steps}>
-        <Step value={String(s.reps)} unit={last ? `reps, last ${last}` : 'reps'} name="reps" onStep={(by) => act({ type: 'step', field: 'reps', by })} />
+        <Step value={String(s.reps)} unit={last && size.width >= 390 ? `reps, last ${last}` : 'reps'} name="reps" onStep={(by) => act({ type: 'step', field: 'reps', by })} />
         <Step value={s.kg ? String(s.kg) : '–'} unit={s.kg ? 'kg' : 'bodyweight'} name="weight" onStep={(by) => act({ type: 'step', field: 'kg', by })} />
       </View>
       <Btn label={paused ? 'Continue' : `Log set ${s.set + 1} of ${s.plan[s.move].sets}`} icon={paused ? undefined : 'check'} onPress={() => act(paused ? { type: 'resume', now: Date.now() } : { type: 'log', now: Date.now() })} testID="log" />
@@ -186,7 +193,7 @@ function Step({ value, unit, name, onStep }: { value: string; unit: string; name
 /** The rest, or what was just logged. It always takes the same room, so nothing under it moves. */
 export function RestLine({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, act, now } = useApp(), left = restLeft(s, now), look = useLook();
-  if (!s.rest) return <View style={[k.restLine, style]}>{s.notice?.place === 'log' ? <><T role="bodyStrong" style={k.grow}>{s.notice.text}</T><Link label="Undo" onPress={() => act({ type: 'undo' })} testID="undo" /></> : <T role="meta" c="soft" style={k.grow}>{lastText(s.plan[s.move].id)}</T>}</View>;
+  if (!s.rest) return <View style={[k.restLine, style]}>{s.notice?.place === 'log' ? <><T role="bodyStrong" style={k.grow}>{s.notice.text}</T><Link label="Undo" onPress={() => act({ type: 'undo' })} testID="undo" /></> : <T role="meta" c="soft" style={k.grow}>{s.first ? `Aim for ${liftOf(s.plan[s.move].id).reps} reps` : lastText(s.plan[s.move].id)}</T>}</View>;
   return (
     <View style={[k.restLine, style]} testID="rest">
       <View style={k.grow}><View style={k.row}><T role="bodyStrong" style={look.number}>{`Rest ${mmss(left)}`}</T>{s.notice ? <T role="meta" c="soft" numberOfLines={1} style={k.shrink}>{s.notice.text}</T> : null}</View><Bar share={left / s.rest.total} height={4} style={k.gap4} /></View>
@@ -236,6 +243,7 @@ export function Page({ children, foot, tabs = true, tone, top: pad = true, scrol
 /** The top of a workout: the time, the way out and the plan. */
 export function WorkHead({ children, tone }: { children?: ReactNode; tone?: string }) {
   const { s, act, now, top } = useApp(), [asked, setAsked] = useState(false), look = useLook(), at = s.pausedAt ?? now;
+  useEffect(() => { if (!asked) return undefined; const id = setTimeout(() => setAsked(false), 4000); return () => clearTimeout(id); }, [asked]);
   return (
     <View style={{ paddingTop: top }}>
       <View style={k.workHead}>
@@ -244,7 +252,7 @@ export function WorkHead({ children, tone }: { children?: ReactNode; tone?: stri
           <T role="bodyStrong" cap={1.3} style={look.number}>{mmss(Math.max(0, Math.floor((at - (s.startedAt ?? at)) / 1000)))}</T><T role="meta" cap={1.3} c="soft">{s.pausedAt === null ? 'Pause' : 'Paused'}</T>
         </Pressable>
         <View style={k.grow} />{children}
-        <Link label={asked ? 'End now?' : 'End'} c="ink" onPress={() => { if (asked) act(s.log.length ? { type: 'finish' } : { type: 'close' }); else { setAsked(true); setTimeout(() => setAsked(false), 4000); } }} testID="end" />
+        <Link label={asked ? 'End now?' : 'End'} c="ink" onPress={() => { if (asked) act(s.log.length ? { type: 'finish' } : { type: 'close' }); else setAsked(true); }} testID="end" />
       </View>
     </View>
   );
@@ -264,6 +272,7 @@ export const k = StyleSheet.create({
   notice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 24, paddingLeft: 16, paddingRight: 12 },
   thumb: { overflow: 'hidden', padding: 2 }, credit: { paddingHorizontal: 20, paddingVertical: 12 },
   sets: { flexDirection: 'row', gap: 6 }, set: { flex: 1, minHeight: 36, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, setTall: { minHeight: 48, borderRadius: 16 },
+  letters: { flexDirection: 'row', gap: 14 }, letter: { width: 52 }, letterText: { fontSize: 34, lineHeight: 38 },
   pad: { paddingHorizontal: 16, paddingTop: 12, gap: 12, borderTopLeftRadius: 28, borderTopRightRadius: 28 }, steps: { flexDirection: 'row', gap: 10 }, stepsBig: { gap: 8 }, step: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepMid: { flex: 1, alignItems: 'center', minWidth: 0 },
   restLine: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 20 }, plate: { minWidth: 32, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   tabs: { flexDirection: 'row', paddingTop: 6 }, tab: { flex: 1, minHeight: 50, alignItems: 'center', gap: 2 }, tabIcon: { width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },

@@ -46,7 +46,7 @@ export function initial(name: StateName = 'ready', now = 0): State {
   if (name === 'rest') return { ...base, days: { ...base.days, [TODAY]: 'rest', [TODAY + 1]: 'planned' } };
   if (name === 'missed') return { ...base, days: { ...base.days, 5: 'missed' } };
   if (name === 'going' || name === 'done') {
-    let s = reduce(base, { type: 'start', now: now - 11 * 60_000 }); const many = name === 'done' ? setsIn(plan) : 4;
+    let s = reduce(base, { type: 'start', now: now - (name === 'done' ? 34 : 11) * 60_000 }); const many = name === 'done' ? setsIn(plan) : 4;
     for (let i = 0; i < many; i += 1) s = { ...reduce(s, { type: 'log', now }), rest: null };
     if (name === 'done') return { ...s, back: null, notice: null };
     return { ...s, phase: 'today', back: null, notice: null, pausedAt: now };
@@ -122,7 +122,7 @@ function answer(s: State, text: string): State {
   if (going) return reply(s, `You are on ${l.name}, set ${s.set + 1} of ${s.plan[s.move].sets}. I can lower the weight or swap the movement.`);
   if (/monday|missed/.test(q)) return reply(s, 'Nothing to make up. Today is the same workout, so the week carries on from here.');
   if (/train today/.test(q)) return reply(reduce(s, { type: 'train-today' }), `Done. ${s.minutes} min, ${setsIn(s.plan)} sets, today.`);
-  if (/short|snack/.test(q)) return reply(s, 'Push-ups, reverse lunges or calf raises. Two or three minutes, no equipment.');
+  if (/short|snack/.test(q)) return reply(s, 'Push-ups, lunges or calf raises. Two or three minutes, no equipment.');
   if (/tomorrow|move/.test(q)) { const n = reduce(s, { type: 'move-to', date: TODAY + 1 }); return n === s ? reply(s, 'Tomorrow already has a workout. Saturday is open.') : reply(n, 'Moved to tomorrow. Today is a rest day.'); }
   if (/order|why/.test(q)) return reply(s, 'Largest muscles first, while you are fresh. If time runs out, the last sets go first.');
   if (minutes >= 10 && minutes <= 60) { const n = reduce(s, { type: 'minutes', minutes }); return reply(n, `${setsIn(planFor(minutes))} sets in ${minutes} min. The first movements stay, the last ones go.`); }

@@ -2,7 +2,7 @@
 // each set you log joins the same thread, with the next cue under it.
 import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { liftOf } from './data';
+import { liftOf, setsIn, warmUpFor } from './data';
 import { useDay } from './day';
 import { Arrive, Btn, DayLine, k, LogPad, loggedText, Notice, Num, Page, Plates, RestLine, T, Thumb, useApp, Week, WorkHead } from './kit';
 import { useLook } from './look';
@@ -36,6 +36,7 @@ export function TalkWork() {
     <View style={[k.fill, { backgroundColor: look.page }]} testID="work">
       <WorkHead><T role="bodyStrong" c="soft" style={look.number}>{`${s.log.length}/${s.plan.reduce((x, e) => x + e.sets, 0)}`}</T></WorkHead>
       <ScrollView ref={ref} style={k.grow} contentContainerStyle={[v.thread, v.toEnd]} showsVerticalScrollIndicator={false}>
+        <T c="soft" style={v.about}>{`${setsIn(s.plan)} sets, about ${s.minutes} min. ${warmUpFor(liftOf(s.plan[0].id)).map((w) => `${w.reps} at ${w.kg || 'bodyweight'}${w.kg ? ' kg' : ''}`).join(', then ')} makes a good start.`}</T>
         {s.log.map((x, i) => <View key={i}>{i === 0 || s.log[i - 1].move !== x.move ? <T role="bodyStrong" c="soft" style={v.about}>{liftOf(x.move).name}</T> : null}<Arrive id={i}><View style={[v.mine, { backgroundColor: look.strong }]}><T role="bodyStrong" c="on" style={look.number}>{loggedText(x)}</T></View></Arrive></View>)}
         <Thread />
         <Arrive id={`${s.move}-${s.set}`}><View style={[v.next, { backgroundColor: look.panel, borderRadius: look.radius }, look.card]}>

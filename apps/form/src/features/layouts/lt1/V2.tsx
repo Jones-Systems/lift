@@ -18,12 +18,12 @@ export function LineToday() {
   return (
     <Page testID="today" foot={<View style={v.foot}>
       <Notice place={['plan', 'week', 'snack']} />
-      <View style={k.between}><View style={k.shrink}><T role="bodyStrong">{shown ? day.title : day.title}</T><T role="meta" c="soft" numberOfLines={big ? 3 : 1}>{day.mode === 'ready' ? `${day.sets} sets · ${s.plan.length} movements${day.missed ? ' · Monday not recorded' : ''}` : day.line}</T></View>{day.side ? <Link label={day.side.label} onPress={day.side.go} testID="change" /> : null}</View>
+      <View style={k.between}><View style={k.shrink}><T role="bodyStrong">{day.title}</T><T role="meta" c="soft" numberOfLines={3}>{day.mode === 'ready' ? `${day.sets} sets · ${s.plan.length} movements${day.missed ? '. Monday was not recorded, nothing to make up.' : ''}` : day.line}</T></View>{day.side ? <Link label={day.side.label} onPress={day.side.go} testID="change" /> : null}</View>
       <Btn label={day.mode === 'ready' ? (s.at <= NOW + 20 ? 'Start now' : 'Start early') : day.main.label} onPress={day.main.go} testID="start" />
     </View>}>
       <Week /><DayLine />
       <View style={{ height: room }}>
-        {[600, 720, 840, 960, 1080].map((m) => <T key={m} role="caption" cap={1.1} c="soft" style={[v.hour, { top: y(m) - 9 }]}>{clockOf(m).replace(':00', '')}</T>)}
+        {[600, 720, 840, 960].map((m) => <T key={m} role="caption" cap={1.1} c="soft" style={[v.hour, { top: y(m) - 9 }]}>{clockOf(m).replace(':00', '')}</T>)}
         <View style={[v.rail, { backgroundColor: look.tileOn }]} />
         {EVENTS.map((e) => <View key={e.name} style={[v.event, { top: y(e.from), height: (e.to - e.from) * px, backgroundColor: look.tile }]}><T role="meta" cap={1.2} c="soft" numberOfLines={1}>{e.name}</T></View>)}
         {shown ? [600, 795, 990].filter((m) => Math.abs(m - s.at) > 70 && day.mode === 'ready').map((m) => (

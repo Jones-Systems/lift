@@ -6,6 +6,7 @@ import { liftOf, setsIn, warmUpFor } from './data';
 import { useDay } from './day';
 import { Bar, Btn, Credit, DayLine, Fig, H, k, lastText, LogPad, Notice, Num, Page, Plates, RestLine, Round, Sets, T, useApp, Week, WorkHead } from './kit';
 import { useLook } from './look';
+import { SnackRow } from './parts';
 
 /** Where you are in the pages: a segment each, longer for the one in view. */
 function Segments({ at, of, share }: { at: number; of: number; share?: (i: number) => number }) {
@@ -19,20 +20,20 @@ export function DeckToday() {
   return (
     <Page testID="today" scroll={false} foot={<View style={v.foot}>
       <Notice place={['plan', 'week', 'snack']} />
-      <View style={v.go}>{pages > 1 ? <Round icon="chevron-left" label="Page before" size={56} disabled={!at} onPress={() => go(at - 1)} testID="page-back" /> : null}<Btn label={day.main.label === 'Start' ? 'Start workout' : day.main.label} onPress={day.main.go} style={k.grow} testID="start" />{pages > 1 ? <Round icon="chevron-right" label="Next page" size={56} disabled={at >= pages - 1} onPress={() => go(at + 1)} testID="page-next" /> : null}</View>
+      <View style={v.go}>{pages > 1 ? <Round icon="chevron-left" label="Page before" size={56} disabled={!at} onPress={() => go(at - 1)} testID="page-back" /> : null}<Btn label={day.main.label === 'Start' ? 'Start workout' : day.mode === 'going' ? 'Continue workout' : day.main.label} onPress={day.main.go} style={k.grow} testID="start" />{pages > 1 ? <Round icon="chevron-right" label="Next page" size={56} disabled={at >= pages - 1} onPress={() => go(at + 1)} testID="page-next" /> : null}</View>
     </View>}>
       <Week /><DayLine />{pages > 1 ? <Segments at={at} of={pages} /> : null}
       <View style={k.grow}>
         {pages > 1 ? <View style={v.stage}><Fig move={e?.id ?? s.plan[0].id} at={0} play={!!e} bare={!!l && !l.kg} zoom={0.94} ground={look.page} testID="figure" /></View> : null}
-        <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16} onScroll={(x) => { const i = Math.round(x.nativeEvent.contentOffset.x / w); if (i !== at && i < pages) setAt(i); }} style={k.fill} testID="deck" pointerEvents={e ? 'box-none' : 'auto'}>
+        <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentContainerStyle={v.pages} scrollEventThrottle={16} onScroll={(x) => { const i = Math.round(x.nativeEvent.contentOffset.x / w); if (i !== at && i < pages) setAt(i); }} style={k.fill} testID="deck" pointerEvents={e ? 'box-none' : 'auto'}>
           <ScrollView style={{ width: w }} contentContainerStyle={v.first} showsVerticalScrollIndicator={false}>
             <View><H role="exerciseTitle">{day.title}</H>{day.line || pages > 1 ? <T c="soft">{day.line || `Starts with ${liftOf(s.plan[0].id).name.toLowerCase()}`}</T> : null}</View>{pages > 1 ? <View style={k.grow} /> : null}
-            {day.mode === 'ready' ? <View style={k.between}><Num size={low ? 44 : 56} unit="min">{s.minutes}</Num><Num size={low ? 30 : 38} unit="sets">{day.sets}</Num></View> : day.mode === 'going' ? <View style={v.big}><Num size={low ? 72 : 112} unit={`of ${day.sets} sets`}>{day.logged}</Num></View> : <Num size={34} unit="next workout">{day.next}</Num>}
+            {day.mode === 'ready' ? <View style={k.between}><Num size={low ? 44 : 56} unit="min">{s.minutes}</Num><Num size={low ? 30 : 38} unit="sets">{day.sets}</Num></View> : day.mode === 'going' ? <View style={v.big}><Num size={low ? 72 : 112} unit={`of ${day.sets} sets`}>{day.logged}</Num></View> : <><View style={k.grow} /><Num size={56} unit="next workout">{day.next}</Num><View style={k.grow} /><T role="bodyStrong" c="soft">Bodyweight, starts at once</T><SnackRow /></>}
                         {day.side ? <View style={k.row}><Btn small kind="soft" label={day.side.label} onPress={day.side.go} testID="change" />{day.mode === 'ready' ? <Btn small kind="soft" label="2 minutes instead" onPress={() => act({ type: 'sheet', sheet: 'snacks' })} testID="short" /> : null}</View> : null}
           </ScrollView>
           {pages > 1 ? s.plan.map((x, i) => { const m = liftOf(x.id); return (
             <View key={i} style={[v.page, { width: w }]} pointerEvents="none">
-              <View><H role="exerciseTitle">{m.name}</H><T c="soft">{lastText(m.id)}</T></View>
+              <View><H role="exerciseTitle">{m.name}</H><T c="soft">{s.first ? m.cues[0] : lastText(m.id)}</T></View>
               <View style={v.low}>
                 <View style={k.between}><Num size={low ? 44 : 56} unit={`× ${m.reps} reps`}>{x.sets}</Num><Num size={low ? 30 : 38} unit={m.kg ? 'kg' : undefined}>{m.kg || 'Bodyweight'}</Num></View>
                 {i + 1 === at || big ? <View style={v.warm}><T role="bodyStrong" c="soft">First, lighter</T>{warm.map((q, j) => <View key={j} style={[v.pill, { backgroundColor: look.panel }]}><T role="bodyStrong" cap={1.3} style={look.number}>{`${q.reps} × ${q.kg || 'bodyweight'}`}</T></View>)}</View> : null}
@@ -58,6 +59,6 @@ export function DeckWork() {
 }
 const v = StyleSheet.create({
   segs: { flexDirection: 'row', gap: 5, paddingHorizontal: 20, paddingVertical: 8 }, foot: { paddingHorizontal: 20, paddingTop: 6, paddingBottom: 6, gap: 8 }, go: { flexDirection: 'row', gap: 10 }, first: { paddingHorizontal: 24, paddingTop: 6, paddingBottom: 6, gap: 8, flexGrow: 1, justifyContent: 'space-between' }, big: { gap: 0 },
-  stage: { position: 'absolute', left: 0, right: 0, top: 60, bottom: 104 }, page: { justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 6, paddingBottom: 6 }, low: { gap: 4 }, warm: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, pill: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 5 },
+  stage: { position: 'absolute', left: 0, right: 0, top: 60, bottom: 104 }, pages: { height: '100%' }, page: { justifyContent: 'space-between', paddingHorizontal: 24, paddingTop: 6, paddingBottom: 6 }, low: { gap: 4 }, warm: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, pill: { borderRadius: 16, paddingHorizontal: 12, paddingVertical: 5 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 20 }, cue: { alignItems: 'center', gap: 6, paddingHorizontal: 20, paddingVertical: 10 }, sets: { paddingHorizontal: 20, paddingTop: 12 }, flat: { borderTopLeftRadius: 0, borderTopRightRadius: 0, paddingTop: 0 },
 });

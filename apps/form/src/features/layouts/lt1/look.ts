@@ -16,6 +16,8 @@ export type Look = {
   ink: string; soft: string; accent: string; onAccent: string; accentSoft: string; scrim: string; sheet: string;
   /** Large numbers and headings. */ number: TextStyle; title: TextStyle; radius: number; card: ViewStyle; stage: string;
   /** Milliseconds for a value to arrive. */ pace: number;
+  /** Other clothes for the person, where the screen's colour asks for them. */ cloth?: Partial<Record<'top' | 'trim' | 'shorts' | 'shoe' | 'shadow' | 'shadeTint', string>>;
+  /** No panels: everything lies on the one colour. */ bare?: boolean;
 };
 const web = (v: Record<string, unknown>) => v as ViewStyle;
 export const clinical: Look = {
@@ -25,7 +27,8 @@ export const clinical: Look = {
 };
 /** One calm steel tone fills the screen; everything on it is white or ink. */
 export const field: Look = {
-  ...clinical, id: 'field', page: '#c3d5e2', panel: '#ffffff', tile: '#dde8f0', tileOn: '#a9c3d5', line: '#aac2d3', mid: '#6f93ad', strong: '#2f566f', ink: '#132a3a', soft: '#334f62', accentSoft: '#d7ebe5', stage: '#c3d5e2', radius: 32, sheet: '#f6fafc', pace: 420,
+  ...clinical, id: 'field', page: '#a9c3d4', panel: '#ffffff', tile: '#c9dae6', tileOn: '#8fafc4', line: '#8fafc4', mid: '#557b95', strong: '#1f4660', ink: '#0f2636', soft: '#24404f', accentSoft: '#d7ebe5', stage: '#a9c3d4', radius: 32, sheet: '#eaf1f6', pace: 420, bare: true,
+  cloth: { top: '#f2f6f9', trim: '#d3dfe8', shorts: '#dde7ee', shoe: '#f2f6f9', shadow: '#1f4660', shadeTint: '#8ca6b8' },
 };
 /** White paper and lettering: numbers in a narrow face carry the page, almost no surfaces. */
 export const lettering: Look = {
@@ -34,8 +37,8 @@ export const lettering: Look = {
 };
 /** Light through layers: frosted sheets with soft depth over a cool gradient. */
 export const layer: Look = {
-  ...clinical, id: 'layer', page: '#dfe9f1', panel: '#ffffffb8', tile: '#ffffff99', tileOn: '#ffffff', line: '#ffffff', stage: '#dfe9f1', radius: 28, sheet: '#f4f8fbf2',
-  card: web({ backdropFilter: 'blur(18px)', boxShadow: '0 10px 30px #2f566f1f, inset 0 1px 0 #ffffff' }), pace: 340,
+  ...clinical, id: 'layer', page: '#d9e5ee', panel: '#ffffffb3', tile: '#ffffff8c', tileOn: '#ffffff', line: '#ffffff', stage: '#d9e5ee', radius: 28, sheet: '#f4f8fbf2',
+  card: web({ backdropFilter: 'blur(16px)', boxShadow: '0 12px 36px #2f566f2e, inset 0 1px 0 #ffffff' }), pace: 340,
 };
 export const LookContext = createContext<Look>(clinical);
 export const useLook = () => useContext(LookContext);

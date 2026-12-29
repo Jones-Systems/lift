@@ -70,7 +70,7 @@ export const WEEK: readonly number[] = [5, 6, 7, 8, 9, 10, 11];
 export type Snack = { id: string; move: MoveId; name: string; seconds: number; why: string };
 export const SNACKS: readonly Snack[] = [
   { id: 'push', move: 'push-up', name: 'Push-ups', seconds: 120, why: 'Chest' },
-  { id: 'lunge', move: 'reverse-lunge', name: 'Reverse lunges', seconds: 180, why: 'Legs' },
+  { id: 'lunge', move: 'reverse-lunge', name: 'Lunges', seconds: 180, why: 'Legs' },
   { id: 'calf', move: 'calf-raise', name: 'Calf raises', seconds: 120, why: 'Calves' },
 ];
 /** What the rest of today holds, in minutes from midnight. */

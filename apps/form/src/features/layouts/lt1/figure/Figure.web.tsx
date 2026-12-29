@@ -28,7 +28,7 @@ const calf = EXERCISE_FILES['calf-raise'] as unknown as File;
 /** Standing at ease with every mapped muscle marked. */
 const STANDING = { ...calf, id: 'standing', load: { kind: 'none', share: 0 }, muscles: { primary: [...groupOf.keys()], secondary: [], stabilizer: [] } };
 const fileFor = (p: FigureProps): unknown => (p.load ? STANDING : p.bare ? { ...(EXERCISE_FILES[p.move] as object), load: { kind: 'none', share: 0 } } : EXERCISE_FILES[p.move]);
-const lookFor = (ground: string): Look => ({ ...figureCloth, sky: [ground, ground], disc: ground, mat: ground, matEdge: ground });
+const lookFor = (ground: string, cloth?: FigureProps['cloth']): Look => ({ ...figureCloth, ...(cloth as object), sky: [ground, ground], disc: ground, mat: ground, matEdge: ground });
 
 type Host = { el: HTMLElement; props: FigureProps; calm: boolean; yaw: number; ready: () => void };
 class Rig {
@@ -52,7 +52,7 @@ class Rig {
   apply(h: Host): void {
     if (h !== this.host) return; const p = h.props; this.player.load(fileFor(p)); this.player.setSpeed(PACE);
     if (p.play && !p.load) this.player.play(); else { this.player.pause(); this.player.seek(p.load ? 0 : p.at ?? moveInfo(p.move).stills[1]); }
-    this.renderer.look = lookFor(p.ground); this.timed = null; this.wake();
+    this.renderer.look = lookFor(p.ground, p.cloth); this.timed = null; this.wake();
   }
   private wake(): void { this.changed = true; if (!this.raf && this.host) { this.player.suspend(); this.raf = requestAnimationFrame(this.tick); } }
   private readonly tick = (now: number): void => {
@@ -65,7 +65,7 @@ class Rig {
     r.follow(f); const e = f.track.exercise;
     if (this.timed !== f.track) { this.timed = f.track; const t = TIMINGS[e.id]; this.levels = !p.load && t ? levelsOf(e, t) : null; }
     this.mesh.labels.forEach((l, i) => {
-      if (p.load) { const g = groupOf.get(l.group) ?? groupOf.get(l.over ?? ''); r.level[i] = g && p.load[g] !== undefined ? 0.25 + 0.75 * Math.min(1, p.load[g]!) : -1; return; }
+      if (p.load) { const g = groupOf.get(l.group) ?? groupOf.get(l.over ?? ''); r.level[i] = g && p.load[g] !== undefined ? 0.4 + 0.6 * Math.min(1, p.load[g]!) : -1; return; }
       const side = TIMINGS[e.id]?.side, own = this.levels?.muscles.indexOf(l.group) ?? -1, row = own < 0 && l.over ? this.levels?.muscles.indexOf(l.over) ?? -1 : own;
       r.level[i] = row < 0 || (side && l.side !== side) ? -1 : p.play ? readAt(this.levels!.level[row], f.t) : 0.8;
     });
@@ -100,7 +100,7 @@ export function Figure(props: FigureProps) {
     }).catch(() => {});
     return () => { gone = true; if (host.current) owner.current?.detach(host.current); host.current = null; };
   }, []);
-  const key = JSON.stringify([move, play, at, load, bare, ground, props.yaw, props.zoom]), was = useRef(move);
+  const key = JSON.stringify([move, play, at, load, bare, ground, props.yaw, props.zoom, props.cloth]), was = useRef(move);
   useEffect(() => { const h = host.current; if (!h) return; h.props = latest.current; if (was.current !== move || latest.current.load) h.yaw = latest.current.yaw ?? moveInfo(move).view[0]; was.current = move; owner.current?.apply(h); }, [key, move]);
   return (
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[StyleSheet.absoluteFill, { backgroundColor: ground }]}>

@@ -108,9 +108,9 @@ function RecordSheet() {
   const { s } = useApp();
   return (
     <SheetFrame title="Recorded">
-      {s.first ? <T>Your first workout will show here, set by set.</T> : RECORDS.map((r) => (
+      {s.first ? <T>Your first workout will show here, set by set.</T> : RECORDS.map((r, n) => (
         <View key={r.date} style={p.record}><View style={k.between}><T role="bodyStrong">{dayName(r.date)}</T><T role="meta" c="soft">{`${r.minutes} min · ${r.sets} sets · ${r.kg.toLocaleString('en-US')} kg`}</T></View>
-          {planFor(35).map((e) => <View key={e.id} style={p.recLine}><T role="meta" style={k.grow}>{liftOf(e.id).name}</T><T role="meta" c="soft">{lastText(e.id).replace('Last ', '')}</T></View>)}
+          {n ? null : planFor(35).map((e) => <View key={e.id} style={p.recLine}><T role="meta" style={k.grow}>{liftOf(e.id).name}</T><T role="meta" c="soft">{lastText(e.id).replace('Last ', '')}</T></View>)}
         </View>
       ))}
     </SheetFrame>
@@ -176,7 +176,7 @@ export function DoneView() {
   return (
     <Page testID="done-screen" tabs={false} foot={<View style={p.doneFoot}><Btn label="Save workout" onPress={() => act({ type: 'close' })} testID="save" />{s.log.length < all || s.back ? <Link label={s.log.length < all ? 'Go back to it' : 'Undo last set'} c="ink" onPress={() => act(s.log.length < all ? { type: 'resume', now: Date.now() } : { type: 'undo' })} testID="keep-going" /> : null}</View>}>
       <View style={[k.gutter, k.gap16]}>
-        <H>Full-body strength, recorded</H>
+        <H>Full-body strength, finished</H>
         <View style={[p.doneTop, k.gap16]}><Num size={72} unit={`of ${all} sets`}>{s.log.length}</Num><View style={p.facts}><Num size={34} unit="min">{min}</Num>{v ? <Num size={34} unit="kg lifted">{v.toLocaleString('en-US')}</Num> : null}</View></View>
         <Bar share={s.log.length / all} height={8} style={k.gap12} />
         <View style={k.gap16}>{s.plan.map((e, i) => { const got = s.log.filter((x) => x.move === e.id), last = liftOf(e.id).last.slice(0, got.length).reduce((a, b) => a + b, 0), reps = got.reduce((a, x) => a + x.reps, 0); return (
