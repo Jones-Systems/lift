@@ -81,7 +81,7 @@ function Chooser({ app, way, onWay, onUse }: { app: App; way: WayId; onWay: (w: 
   // The chosen one sits in the middle, with the others showing at both edges.
   useEffect(() => { row.current?.scrollTo({ x: Math.max(0, look.gutter + at * (w + phone.strip) - (width - w) / 2), animated: !first.current && !calm }); first.current = false; }, [at, w, width, look.gutter, calm]);
   return (
-    <Box flex={1}>
+    <Box flex={1} minH={0}><ScrollView showsVerticalScrollIndicator={false}>
       <Box px={look.gutter} gap={short ? 6 : 12} pt={4}>
         <T f="title" s={short ? 26 : 32} head>Which would you use?</T>
         <T>Your own workout, three ways. You can change this on any screen.</T>
@@ -96,7 +96,7 @@ function Chooser({ app, way, onWay, onUse }: { app: App; way: WayId; onWay: (w: 
           </Box>
         ))}
       </ScrollView>
-      <Box flex={1} /><Box px={look.gutter} pb={10}><Btn onPress={onUse} id="use-way">{`Use “${WAYS[at].name}”`}</Btn></Box>
+      </ScrollView><Box px={look.gutter} pt={8} pb={10}><Btn onPress={onUse} id="use-way">{`Use “${WAYS[at].name}”`}</Btn></Box>
     </Box>
   );
 }

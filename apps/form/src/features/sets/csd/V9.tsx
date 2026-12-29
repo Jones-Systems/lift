@@ -124,10 +124,11 @@ export default function V9({ state }: { state: StateName }) {
   const changed = note ? <Changed text={note.text} onUndo={() => { setWhen(note.undo); setNote(null); }} /> : null;
   const now = <Link onPress={() => setPeek(true)} id="peek">Show more now</Link>, back = <Link onPress={() => setPeek(false)} id="unpeek" c="soft">Back to short</Link>;
   const first = movesOf(app.account)[0], workouts = app.piecesFor('progress')[0];
-  const welcome = app.account === 'back' && !welcomed && (when.before || when.after) ? (
+  const wide = when.before || when.after;
+  const welcome = app.account === 'back' && !welcomed && (when.before || when.rest || when.after) ? (
     <Box id="ask-back" bg="wash" r={22} p={16} gap={10}>
-      <T s={18} w={6}>Welcome back. Form still shows more at the moments you chose in November. Would you like it only while you rest?</T>
-      <Box row wrap gap={8}><Btn small onPress={() => { setWelcomed(true); keep({ before: false, rest: true, after: false }); }} id="only-rest">Only while I rest</Btn><Btn small kind="line" onPress={() => setWelcomed(true)} id="keep">Keep it</Btn></Box>
+      <T s={18} w={6}>{wide ? 'Welcome back. Form still shows more at the moments you chose in November. Would you like it only while you rest?' : 'Welcome back. Form still shows more while you rest, as you chose in November. Does that still suit you?'}</T>
+      <Box row wrap gap={8}>{wide ? <Btn small onPress={() => { setWelcomed(true); keep({ before: false, rest: true, after: false }); }} id="only-rest">Only while I rest</Btn> : null}<Btn small kind={wide ? 'line' : 'main'} onPress={() => setWelcomed(true)} id="keep">Keep it</Btn>{wide ? null : <Btn small kind="line" onPress={() => { setWelcomed(true); keep(SHORT); }} id="all-short">Short for now</Btn>}</Box>
     </Box>
   ) : null;
   const resting = left !== null && w.status === 'on', reading = (resting && when.rest) || peek;
