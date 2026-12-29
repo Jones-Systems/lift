@@ -42,7 +42,7 @@ export function createSession(client = api) {
       return null;
     }
   }
-  function email({ email, password, name }, signup = false) {
+  function email({ email, password, name, otp }, signup = false) {
     if (typeof password !== 'string' || password.length < 12 || password.length > 128)
       throw new TypeError('Invalid password length');
     return change(() =>
@@ -50,7 +50,7 @@ export function createSession(client = api) {
         email: email.trim(),
         password,
         rememberMe: false,
-        ...(signup ? { name: name.trim() } : {}),
+        ...(signup ? { name: name.trim(), ...(otp ? { otp } : {}) } : {}),
       }),
     );
   }

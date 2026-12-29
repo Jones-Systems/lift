@@ -21,6 +21,8 @@ const providers = {
 };
 
 const copy: Record<CredentialMailInput['type'], { subject: string; action: string; ignore: string }> = {
+  'sign-up': { subject: 'Continue with Form', action: 'create a Form account',
+    ignore: 'Already have an account? Sign in the way you did before or choose Forgot password. If you didn’t request this, ignore this email.' },
   'forget-password': { subject: 'Your Form password reset code', action: 'reset your Form password',
     ignore: 'If you didn’t ask for this, ignore this email. Your password stays the same.' },
   'change-email': { subject: 'Confirm your new Form email', action: 'confirm this email for your Form account',

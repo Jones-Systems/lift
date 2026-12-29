@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -48,15 +49,15 @@ function client(server: FormServer) {
   };
 }
 
-const signUp = async (request: ReturnType<typeof client>, name: string) => (await request('/api/auth/sign-up/email', undefined,
-  { name: `Made Up ${name}`, email: `${name}@synthetic.invalid`, password })).headers.get('set-auth-token')!;
+const signUp = async (server: FormServer, name: string) => (await client(server)('/api/auth/sign-up/email', undefined,
+  await withSignupCode(server, { name: `Made Up ${name}`, email: `${name}@synthetic.invalid`, password }))).headers.get('set-auth-token')!;
 
 test('counts what the running server wrote, leaving the database unchanged and naming no one', async t => {
   const dbPath = join(scratch(t), 'form.sqlite');
   const server = await serve(t, dbPath);
   const request = client(server);
-  const one = await signUp(request, 'one');
-  await signUp(request, 'two'); // Signs up and never opens the app, so has no Form account row.
+  const one = await signUp(server, 'one');
+  await signUp(server, 'two'); // Signs up and never opens the app, so has no Form account row.
   const me = (await request('/v1/me', one)).body;
   const onboarding = (await request('/v1/me/onboarding', one, { expectedRevision: me.onboarding.revision, step: 'injuries',
     answers: { injuryHistory: 'made-up sore shoulder', weightKg: 83.5 } }, 'PATCH')).body;
@@ -111,7 +112,7 @@ test('leaves out an account deleted through the server', async t => {
     moduleMigrations: { activity: activityMigration, community: communityMigration },
     lifecycle: { ledger, adapters: [emptyAdapter('activity'), emptyAdapter('community')] } });
   const request = client(server);
-  const one = await signUp(request, 'one'), two = await signUp(request, 'two');
+  const one = await signUp(server, 'one'), two = await signUp(server, 'two');
   await request('/v1/me', one);
   await request('/v1/me', two);
   const requestId = randomUUID();

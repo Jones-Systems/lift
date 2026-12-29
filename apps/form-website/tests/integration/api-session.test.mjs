@@ -69,9 +69,11 @@ function browser(backend) {
     session, calls, cookieHeader, request: dispatch,
     loseNextPreferenceResponse() { losePreferenceResponse = true; },
     async signup(email, name) {
+      const { issueSignupCode } = await import('../../../../services/api/src/credentials/signup.ts');
+      const otp = await issueSignupCode(backend.db, email, backend.auth.options.secret);
       const response = await dispatch('/api/auth/sign-up/email', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, name, password }),
+        body: JSON.stringify({ email, name, password, otp }),
       });
       assert.equal(response.status, 200, await response.text());
       assert.ok(cookies.size > 0, 'server must establish the fixture cookie session');

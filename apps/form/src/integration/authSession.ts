@@ -48,7 +48,7 @@ export function createAuthSession(api: FormTransport, identity: IdentityPorts = 
     isActive: () => active,
     phone: identity.phoneFactory ? phone : undefined,
     signIn: (email: string, password: string) => run(fence => api.signIn(email, password, fence)),
-    signUp: (name: string, email: string, password: string) => run(fence => api.signUp(name, email, password, fence)),
+    signUp: (name: string, email: string, password: string, otp?: string) => run(fence => api.signUp(name, email, password, fence, otp)),
     identity: (provider: IdentityProvider) => run(fence => {
       const action = identity[provider];
       if (!action) throw new ApiError(501, 'identity_unavailable', 'This sign-in provider is unavailable.');

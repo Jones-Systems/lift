@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import { test } from 'node:test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -95,7 +96,7 @@ async function fixture(run: (f: {
             const signup = async (name: string, email: string) => {
               const res = await templateServer.handleRequest(new Request(`${templateBase}/api/auth/sign-up/email`, {
                 method: 'POST', headers: { origin: templateBase, 'content-type': 'application/json' },
-                body: JSON.stringify({ name, email, password }),
+                body: JSON.stringify(await withSignupCode(templateServer, { name, email, password })),
               }), '127.0.0.1');
               assert.equal(res.status, 200);
               const token = res.headers.get('set-auth-token');
@@ -233,13 +234,13 @@ test('backend-http-database: real accounts, revisions, snapshots, isolation, rec
       assert.equal((await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Other', email: 'other@synthetic.invalid', password })).status, 403);
       assert.equal((await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password, emailVerified: true })).status, 422);
       assert.equal((await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password }, undefined, { origin: 'https://hostile.invalid' })).status, 403);
-      const one = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
+      const one = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: 'First', email: emails[0], password }));
       assert.equal(one.status, 200, JSON.stringify(one.body));
       first = one.headers.get('set-auth-token')!; rawFirst = one.body.token;
       cookieFirst = one.headers.get('set-cookie')!.split(';')[0]!;
       assert.ok(first.includes('.')); assert.ok(rawFirst); assert.notEqual(first, rawFirst);
       assert.ok(one.headers.get('access-control-expose-headers')!.includes('set-auth-token'));
-      const two = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
+      const two = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: 'Second', email: emails[1], password }));
       assert.equal(two.status, 200, JSON.stringify(two.body)); second = two.headers.get('set-auth-token')!;
       assert.equal((await request('/v1/me', rawFirst)).status, 401, 'unsigned raw session token cannot authenticate');
       assert.equal((await request('/v1/me', `${first.slice(0, -4)}xxxx`)).status, 401);
@@ -853,7 +854,7 @@ test('composed phone HTTP: managed synthetic transport, signed sessions, isolati
         assert.notEqual((await f.request('/api/auth/phone-number/verify', undefined, 'POST', proof, randomUUID())).status, 200);
         return token;
       };
-      const email = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Email', email: emails[0], password });
+      const email = await f.request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: 'Email', email: emails[0], password }));
       assert.equal(email.status, 200); const emailToken = email.headers.get('set-auth-token')!;
       await f.restart({ mode: 'closed' });
       const first = await login(number), second = await login(otherNumber);
@@ -952,8 +953,8 @@ test('populated v4 upgrade: phone and Apple tables, Basic revision backfill, ver
 });
 
 test('Settings HTTP: sanitized current identity, session revocation ownership and deletion unavailable', async () => fixture(async f => {
-  const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'First', email: emails[0], password });
-  const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Second', email: emails[1], password });
+  const one = await f.request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: 'First', email: emails[0], password }));
+  const two = await f.request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: 'Second', email: emails[1], password }));
   const first = one.headers.get('set-auth-token')!, second = two.headers.get('set-auth-token')!;
   const another = await f.request('/api/auth/sign-in/email', undefined, 'POST', { email: emails[0], password });
   const otherFirst = another.headers.get('set-auth-token')!;
@@ -995,7 +996,7 @@ test('body HTTP boundary rejects before upload bytes, account creation, receipts
   assert.deepEqual(snapshot(), initial);
   const tokens: string[] = [], ids: string[] = [];
   for (let n = 0; n < 2; n++) {
-    const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: `Body ${n}`, email: emails[n], password });
+    const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: `Body ${n}`, email: emails[n], password }));
     const token = signup.headers.get('set-auth-token')!;
     const beforeProvision = snapshot();
     assert.equal((await f.request('/v1/body/capabilities', token)).status, 403);
@@ -1067,7 +1068,7 @@ test('browser cookie/CORS contract: exact approved origin, credential headers, h
     assert.equal(preflight.headers.get('access-control-allow-origin'), website);
     assert.equal(preflight.headers.get('access-control-allow-credentials'), 'true');
     assert.ok(preflight.headers.get('access-control-allow-methods')!.includes('PATCH'));
-    const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Browser', email: emails[0], password }, undefined, { origin: website });
+    const signup = await f.request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(f.backend, { name: 'Browser', email: emails[0], password }), undefined, { origin: website });
     assert.equal(signup.status, 200, JSON.stringify(signup.body));
     assert.equal(signup.headers.get('access-control-allow-origin'), website);
     assert.equal(signup.headers.get('access-control-allow-credentials'), 'true');

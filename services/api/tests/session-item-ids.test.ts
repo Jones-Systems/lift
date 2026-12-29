@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -127,7 +128,7 @@ test('HTTP create: strict itemIds bounds, same key and payload replays, changed 
       const response = await backend!.handleRequest(new Request(base + path, { method, headers, ...(value === undefined ? {} : { body: JSON.stringify(value) }) }), '127.0.0.1');
       const text = await response.text(); return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
     };
-    const signUp = await request('/api/auth/sign-up/email', undefined, 'POST', { name: 'Short', email: 'short@synthetic.invalid', password });
+    const signUp = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(backend, { name: 'Short', email: 'short@synthetic.invalid', password }));
     assert.equal(signUp.status, 200); const token = signUp.headers.get('set-auth-token')!;
     const plan = await request('/v1/plans', token, 'POST', planBody, 'plan-one'); assert.equal(plan.status, 201);
     const create = (itemIds: unknown, key: string) => request('/v1/workout-sessions', token, 'POST',

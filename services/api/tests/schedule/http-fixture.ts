@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -31,7 +32,7 @@ export async function httpFixture(run: (f: { backend: FormServer; member: (email
       return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
     };
     const member = async (email: string = emails[0]!) => {
-      const signup = await request('/api/auth/sign-up/email', { body: { name: 'Synthetic member', email, password } });
+      const signup = await request('/api/auth/sign-up/email', { body: await withSignupCode(server, { name: 'Synthetic member', email, password }) });
       const token = signup.headers.get('set-auth-token');
       assert.ok(signup.status === 200 && token);
       assert.equal((await request('/v1/me', { token })).status, 200);

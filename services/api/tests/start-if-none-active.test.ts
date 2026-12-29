@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -20,7 +21,7 @@ async function fixture(t: TestContext) {
     const text = await response.text(); return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null };
   };
   const person = async (name: string) => {
-    const token = (await request('/api/auth/sign-up/email', undefined, { name, email: `${name}@synthetic.invalid`, password: 'synthetic-one-active-password-123' })).headers.get('set-auth-token')!;
+    const token = (await request('/api/auth/sign-up/email', undefined, await withSignupCode(backend, { name, email: `${name}@synthetic.invalid`, password: 'synthetic-one-active-password-123' }))).headers.get('set-auth-token')!;
     const plan = async (label: string) => (await request('/v1/plans', token, { name: label, minutes: 30, items }, `plan-${label}`)).body as { id: string; revision: number };
     const start = (of: { id: string; revision: number }, key: string, more: object = { ifNoneActive: true }) =>
       request('/v1/workout-sessions', token, { planId: of.id, expectedPlanRevision: of.revision, ...more }, key);

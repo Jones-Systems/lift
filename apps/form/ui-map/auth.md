@@ -34,8 +34,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - How you get there: Sign-in screen > Continue with email
 - Reachable: Shipped
 - Source: [features/auth/AuthFlow.tsx](../src/features/auth/AuthFlow.tsx)
-- States: sign-in; create (allowlist registration only); invalid credentials; busy; account already exists
-- Test ids: `screen-email` `a-email-title` `a-name-field` `a-email-field` `a-email-field-input` `a-password-field` `a-password-field-input` `a-password-hint` `a-email-error` `a-email-submit` `a-email-mode` `a-back` `a-forgot-password` `a-email-notice`
+- States: sign-in; create (open or invited); invalid credentials; busy; email code and resend; email sign-up unavailable
+- Test ids: `screen-email` `a-email-title` `a-name-field` `a-email-field` `a-email-field-input` `a-password-field` `a-password-field-input` `a-password-hint` `a-signup-notice` `a-signup-code` `a-signup-code-input` `a-signup-resend` `a-email-error` `a-email-submit` `a-email-mode` `a-back` `a-forgot-password` `a-email-notice`
 - Note: The "create account" link appears only when the server allows allowlisted registration.
 
 ## Phone number

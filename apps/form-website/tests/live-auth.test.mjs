@@ -576,7 +576,8 @@ test('open registration enables signup and replaces invitation copy, with distin
   assert.match(notice.textContent, /open/);
   assert.equal(typeof nodes['#email'].onsubmit, 'function');
   for (const [error, pattern] of [[{ status: 401 }, /password/], [{ code: 'registration_closed' }, /closed/],
-    [{ code: 'registration_unavailable' }, /invitation/], [{ code: 'USER_ALREADY_EXISTS' }, /already/],
+    [{ code: 'registration_unavailable' }, /invitation/], [{ code: 'USER_ALREADY_EXISTS' }, /signing in/],
+    [{ code: 'registration_mail_unavailable', status: 501 }, /sign-up is off/], [{ code: 'INVALID_OTP' }, /code/],
     [{ status: 429 }, /Too many/], [{ code: 'network_error' }, /connection/], [{ status: 503 }, /later/]])
     assert.match(authError(error, error.status !== 401), pattern);
 });

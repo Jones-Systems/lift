@@ -3,7 +3,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { request } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -32,6 +32,7 @@ jest.mock('expo-crypto', () => {
 
 const origin = 'https://form.journey.invalid', email = 'sam@journey.invalid', password = 'Synthetic-journey-password-1';
 const secondEmail = 'lee@journey.invalid';
+const deliveredCode = (address: string) => readFileSync(join(directory, address), 'utf8');
 const cli = resolve(__dirname, '../../../../services/api/dist/src/cli.js');
 let directory: string, port: number, server: ChildProcess | null = null, output = '', signIn: string | null = null;
 
@@ -51,7 +52,7 @@ async function freePort(): Promise<number> {
   return free ? candidate : freePort();
 }
 async function startServer() {
-  server = spawn(process.execPath, [cli], { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, NODE_ENV: 'production',
+  server = spawn(process.execPath, ['--require', join(__dirname, 'journey-inbox.cjs'), cli], { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, NODE_ENV: 'production',
     FORM_DATABASE_PATH: join(directory, 'form.sqlite'), FORM_BASE_URL: origin, FORM_PORT: String(port), FORM_STARTER_FIRST_PLAN: 'true',
     BETTER_AUTH_SECRET: 'synthetic-journey-secret-longer-than-32-characters', FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails: [email, secondEmail] }) } });
   for (const stream of [server.stdout!, server.stderr!]) stream.on('data', part => { output += part; });
@@ -149,6 +150,8 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
   await openApp();
   await tap('a-signin-email'); await tap('a-email-mode');
   await type('a-name-field-input', 'Sam'); await type('a-email-field-input', email); await type('a-password-field-input', password);
+  await tap('a-email-submit');
+  await shows('a-signup-code-input'); await type('a-signup-code-input', deliveredCode(email));
   goesWrong('POST /api/auth/sign-up/email', 'reply lost');
   await tap('a-email-submit');
   // The account exists, so signing in works.
@@ -232,6 +235,7 @@ test('a first day from sign-up to Progress survives lost replies, a crashing ser
 async function setupAccount(address: string, age: number | null, injuryHistory = serializeInjury(EMPTY_INJURY)) {
   const transport = transportFor({ closed: false });
   await transport.signUp('Sam', address, password);
+  await transport.signUp('Sam', address, password, undefined, deliveredCode(address));
   const api = new FormResources(transport);
   const account = await api.account();
   await api.onboarding(account.onboarding, {

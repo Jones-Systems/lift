@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -24,7 +25,7 @@ async function authFixture(t: TestContext) {
     method: body === undefined ? 'GET' : 'POST',
     headers: { origin: baseURL, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), '192.0.2.11');
-  const signup = await send('/api/auth/sign-up/email', { name: 'Synthetic member', email, password });
+  const signup = await send('/api/auth/sign-up/email', await withSignupCode(server, { name: 'Synthetic member', email, password }));
   const token = signup.headers.get('set-auth-token');
   assert.ok(token);
   const printed: string[] = [], stdout = process.stdout.write.bind(process.stdout);

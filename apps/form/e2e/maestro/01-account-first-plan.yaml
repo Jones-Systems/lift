@@ -86,6 +86,25 @@ name: 01-account-first-plan
     id: a-email-submit
     retryTapIfNoChange: false
 - runFlow: helpers/password-prompt.yaml
+- scrollUntilVisible:
+    element:
+      id: a-signup-code-input
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: a-signup-code-input
+- inputText: "56148237"
+- tapOn:
+    id: a-signup-notice
+- scrollUntilVisible:
+    element:
+      text: "Confirm code"
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    text: "Confirm code"
+    retryTapIfNoChange: false
+- runFlow: helpers/password-prompt.yaml
 - extendedWaitUntil:
     visible:
       id: screen-onboarding-name

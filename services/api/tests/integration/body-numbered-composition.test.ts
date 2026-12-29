@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -109,7 +110,7 @@ function client(server: FormServer) {
     return { status: response.status, headers: response.headers, body: text ? JSON.parse(text) : null, text };
   };
   const signup = async (name: 'one' | 'two') => {
-    const registered = await request('/api/auth/sign-up/email', undefined, { name, email: `${name}@synthetic.invalid`, password });
+    const registered = await request('/api/auth/sign-up/email', undefined, await withSignupCode(server, { name, email: `${name}@synthetic.invalid`, password }));
     assert.equal(registered.status, 200, registered.text);
     const token = registered.headers.get('set-auth-token'); assert.ok(token);
     const initialized = await request('/v1/me', token); assert.equal(initialized.status, 200, initialized.text);

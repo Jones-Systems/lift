@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -225,7 +226,7 @@ async function fullServer(configuration: StandardCoachingConfiguration,
     server = await acquisition;
     const signup = await server.handleRequest(new Request(`${origin}/api/auth/sign-up/email`, { method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Synthetic', email: 'standard@synthetic.invalid', password: 'Synthetic-standard-password-12345' }) }), '192.0.2.40');
+      body: JSON.stringify(await withSignupCode(server, { name: 'Synthetic', email: 'standard@synthetic.invalid', password: 'Synthetic-standard-password-12345' })) }), '192.0.2.40');
     assert.equal(signup.status, 200); const token = signup.headers.get('set-auth-token'); assert.ok(token); await signup.json();
     const headers = { origin, 'content-type': 'application/json', authorization: `Bearer ${token}` };
     assert.equal((await server.handleRequest(new Request(`${origin}/v1/me`, { headers }), '192.0.2.40')).status, 200);

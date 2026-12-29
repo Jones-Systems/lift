@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -401,7 +402,7 @@ async function serverFixture(t: TestContext) {
   const signup = async (name: 'one' | 'two') => {
     const response = await current.handleRequest(new Request(origin + '/api/auth/sign-up/email', { method: 'POST',
       headers: { origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ name, email: `${name}@synthetic.invalid`, password: 'Synthetic-plan-revision-password-12345' }) }), '192.0.2.39');
+      body: JSON.stringify(await withSignupCode(current, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-plan-revision-password-12345' })) }), '192.0.2.39');
     assert.equal(response.status, 200);
     const token = response.headers.get('set-auth-token'); assert.ok(token);
     const initialized = await request('/v1/me', token); assert.equal(initialized.status, 200);

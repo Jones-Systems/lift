@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -128,8 +129,9 @@ test('hosted account uses the HTTPS Form cookie and real checkout route only ins
       assert.equal((await get('/v1/me')).status, 401);
       async function authenticate(path: '/api/auth/sign-up/email' | '/api/auth/sign-in/email') {
         const body = { email: emails[0], password, ...(path === '/api/auth/sign-up/email' ? { name: 'Synthetic member' } : {}) };
+        const input = path === '/api/auth/sign-up/email' ? await withSignupCode({ db: d.path, secret }, body) : body;
         const request = new Request(origin + path, { method: 'POST',
-          headers: { host: authority, origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+          headers: { host: authority, origin, 'content-type': 'application/json' }, body: JSON.stringify(input) });
         const signedIn = await handleRequest(request, { url: path, socket });
         assert.equal(signedIn.status, 200);
         assert.deepEqual(await signedIn.json(), { success: true });

@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -383,7 +384,7 @@ async function open(t: TestContext, config: Partial<ServerConfig>, dbPath?: stri
   const ok = async (...request: Parameters<typeof send>) => { const reply = await send(...request); assert.ok(reply.status < 300, `${request[1]} ${reply.status} ${reply.text}`); return reply.value; };
   const enter = async (name: Name): Promise<Person> => {
     const response = await server.handleRequest(new Request(`${origin}/api/auth/sign-up/email`, { method: 'POST', headers: { origin, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: `${name} name`, email: address(name), password }) }), '192.0.2.41');
+      body: JSON.stringify(await withSignupCode(server, { name: `${name} name`, email: address(name), password })) }), '192.0.2.41');
     const token = response.headers.get('set-auth-token'); assert.ok(token, `${name}: ${response.status}`);
     const person = { token, accountId: '', authUserId: '' };
     person.accountId = (await ok('GET', '/v1/me', person)).accountId;

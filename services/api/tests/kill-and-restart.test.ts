@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -54,7 +55,8 @@ test('nothing confirmed is lost or repeated, and nobody is locked out, when the 
     return server;
   };
   const signIn = (email: string, secret = password) => send('POST', '/api/auth/sign-in/email', { body: { email, password: secret } });
-  const signUp = (email: string) => send('POST', '/api/auth/sign-up/email', { body: { name: 'Synthetic', email, password } });
+  const synthetic = { db: dbPath, secret: 'synthetic-kill-secret-over-32-characters' };
+  const signUp = async (email: string) => send('POST', '/api/auth/sign-up/email', { body: await withSignupCode(synthetic, { name: 'Synthetic', email, password }) });
   const run = (command: Command) => send('POST', command.path, { body: command.body, token: command.person.token, key: command.key });
 
   let server = await start(); const crowd: Person[] = [];

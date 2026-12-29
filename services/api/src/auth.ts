@@ -1,3 +1,4 @@
+import { signupGuard } from './credentials/signup.js';
 import { createFacebookAuth, tokenPolicy } from './credentials/facebook.js';
 import { assertPrincipalActive } from './lifecycle/guards.js';
 import { authDatabase } from './auth-database.js';
@@ -30,6 +31,7 @@ export function createAuth(db: Sqlite, config: {
   const options: BetterAuthOptions = {
     appName: 'Form', baseURL: config.baseURL, basePath: '/api/auth', secret: config.secret, database: authDatabase(db),
     trustedOrigins: config.socialProviders?.apple ? [...config.trustedOrigins, 'https://appleid.apple.com'] : config.trustedOrigins,
+    hooks: { before: signupGuard(db, config.secret, credentialMail, eligible) },
     emailAndPassword: {
       enabled: true, disableSignUp: config.registration.mode === 'closed',
       revokeSessionsOnPasswordReset: true, minPasswordLength: 12, maxPasswordLength: 128, autoSignIn: true,

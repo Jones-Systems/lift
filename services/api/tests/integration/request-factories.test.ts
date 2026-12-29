@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -84,7 +85,7 @@ async function fixture(t: TestContext, run: (f: Fixture) => Promise<void>, confi
               ...(value === undefined ? {} : { body: JSON.stringify(value) }) }), '127.0.0.1'));
           const signup = async (email: string): Promise<User> => {
             const response = await templateServer.handleRequest(new Request(origin + '/api/auth/sign-up/email', { method: 'POST',
-              headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Synthetic', email, password }) }), '127.0.0.1');
+              headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(await withSignupCode(templateServer, { name: 'Synthetic', email, password })) }), '127.0.0.1');
             assert.equal(response.status, 200); const token = response.headers.get('set-auth-token'); assert.ok(token);
             const initialized = await templateRequest('/v1/me', { token, actor: {} as AccountContext }); assert.equal(initialized.status, 200);
             const me = await initialized.json() as { accountId: string };

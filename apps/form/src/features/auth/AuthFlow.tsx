@@ -187,8 +187,6 @@ function SignInScreen({ available, capabilitiesLoaded, notice, invalidate, backg
 
 /* ---------------- email ---------------- */
 
-const ACCOUNT_EXISTS = 'There’s already an account with this email. Choose “I already have an account” to sign in.';
-
 function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onForgotPassword, onMode, onBack, onAuthenticated }: {
   auth: AuthSession; capabilities: Capabilities | null; mode: 'sign-in' | 'create';
   /** Carried back from a password reset. */
@@ -204,26 +202,21 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ text: string; field: boolean } | null>(null);
   const create = mode === 'create';
+  const [code, setCode] = useState<string | null>(null);
+  const confirming = create && code !== null;
   const registration = capabilities?.authentication.emailPassword.registration;
   const registrationOpen = registration === 'open' || registration === 'allowlist';
   const minLength = 12; // server signup schema min(12)
   const valid = email.includes('@') && password.length >= (create ? minLength : 1) && (!create || name.trim().length > 0);
 
-  /** A sign-up whose reply was lost has already made the account, so the same details sign in to it. */
-  const signUp = async () => {
-    try { await auth.signUp(name.trim(), email.trim(), password); }
-    catch (e) {
-      if (!(e instanceof ApiError && e.code === 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL')) throw e;
-      await auth.signIn(email.trim(), password);
-    }
-  };
-
-  const submit = async () => {
-    if (!valid || busy) return;
+  const submit = async (resend = false) => {
+    if (!valid || busy || (confirming && !resend && !/^\d{8}$/.test(code))) return;
     setBusy(true); setError(null);
     try {
-      if (create) await signUp();
-      else await auth.signIn(email.trim(), password);
+      if (create) {
+        const result = await auth.signUp(name.trim(), email.trim(), password, resend ? undefined : code ?? undefined);
+        if (result?.status === 'check_email') { setCode(''); return; }
+      } else await auth.signIn(email.trim(), password);
       onAuthenticated();
     } catch (e) {
       if (e instanceof ApiError && (e.code === 'registration_closed' || e.code === 'reserved_email' || e.status === 429)) {
@@ -231,9 +224,15 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
           e.code === 'registration_closed' ? 'New account registration is closed.' : 'Use a different email address.', field: false });
         return;
       }
+      if (create && e instanceof ApiError) {
+        const text = e.code === 'registration_mail_unavailable' ? 'Email sign-up is off. Sign in with your usual method.'
+          : e.code === 'INVALID_OTP' ? 'Check the code or request another one.'
+          : ['SIGN_IN_REQUIRED', 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL'].includes(e.code)
+            ? 'Try signing in with your usual method or resetting your password.' : null;
+        if (text) { setError({ text, field: false }); return; }
+      }
       const invalid = e instanceof ApiError && e.status === 401;
-      setError(invalid && create ? { text: ACCOUNT_EXISTS, field: false }
-        : { text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
+      setError({ text: invalid ? COPY.invalidCredentials : errorCopy(e), field: invalid });
     } finally { setBusy(false); }
   };
 
@@ -251,7 +250,7 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
           <TextAnswer label="First name" value={name} onChangeText={setName} testID="a-name-field"
             autoComplete="given-name" textContentType="givenName" maxLength={100} />
         ) : null}
-        <TextAnswer label="Email" value={email} onChangeText={setEmail} testID="a-email-field" keyboardType="email-address"
+        <TextAnswer label="Email" value={email} onChangeText={value => { setEmail(value); setCode(null); }} testID="a-email-field" keyboardType="email-address"
           autoComplete="email" textContentType="username" autoCapitalize="none" maxLength={254} />
         <TextAnswer label="Password" value={password} onChangeText={setPassword} testID="a-password-field" secure={!show}
           autoComplete={create ? 'new-password' : 'current-password'} textContentType={create ? 'newPassword' : 'password'}
@@ -259,19 +258,25 @@ function EmailScreen({ auth, capabilities, mode, initialEmail = '', notice, onFo
           trailing={<PlainAction label={show ? 'Hide' : 'Show'} chevron={null} onPress={() => setShow(!show)}
             accessibilityLabel={show ? 'Hide password' : 'Show password'} />} />
         {create ? <Txt role="meta" tone="secondary" testID="a-password-hint">At least 12 characters. A passphrase works well.</Txt> : null}
+        {confirming ? <>
+          <Notice kind="info" text="Check your email for an 8-digit code. If you already have an account, sign in instead." captureId="a-signup-notice" announce />
+          <TextAnswer label="Email code" value={code} onChangeText={setCode} testID="a-signup-code" keyboardType="number-pad"
+            autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={8} onSubmitEditing={() => void submit()} />
+          <PlainAction label="Send another code" captureId="a-signup-resend" chevron={null} disabled={busy} onPress={() => void submit(true)} />
+        </> : null}
       </Gutter>
       <Gutter style={{ marginTop: t.space.s32, gap: t.space.s8 }}>
         {/* Above the fields it can be off screen: a small phone with its keyboard open shows little more than this button. */}
         {error ? <Notice kind="error" text={error.text} captureId="a-email-error" announce /> : null}
-        <PrimaryAction label={create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
-          disabled={!valid} loading={busy} />
+        <PrimaryAction label={confirming ? 'Confirm code' : create ? 'Create account' : 'Sign in'} captureId="a-email-submit" onPress={() => void submit()}
+          disabled={!valid || (confirming && !/^\d{8}$/.test(code))} loading={busy} />
         {onForgotPassword && !create ? (
           <PlainAction label="Forgot password?" captureId="a-forgot-password" chevron={null} placement="centered"
             disabled={busy} onPress={() => onForgotPassword(email.trim())} />
         ) : null}
         {registrationOpen || create ? (
           <PlainAction label={create ? 'I already have an account' : 'Create an account'} captureId="a-email-mode" chevron={null}
-            placement="centered" onPress={() => { setError(null); onMode(create ? 'sign-in' : 'create'); }} />
+            placement="centered" disabled={busy} onPress={() => { setCode(null); setError(null); onMode(create ? 'sign-in' : 'create'); }} />
         ) : null}
       </Gutter>
     </Screen>

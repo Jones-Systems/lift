@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -296,7 +297,7 @@ test('Facebook Limited Login respects closed registration, disabled sign-up and 
     assert.equal(f.server.db.prepare('SELECT 1 FROM "user"').get(), undefined);
   }
   const f = await fixture(t);
-  const signup = await f.request('/api/auth/sign-up/email', { email, name: 'Member', password: 'synthetic-password' });
+  const signup = await f.request('/api/auth/sign-up/email', await withSignupCode(f.server, { email, name: 'Member', password: 'synthetic-password' }));
   assert.equal(signup.status, 200);
   f.server.db.prepare('UPDATE "user" SET emailVerified=1').run();
   const denied = await f.request(signIn, proof(await f.challenge()));

@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -142,7 +143,7 @@ test('actual authenticated server owns selected23 controls, survives restart and
   const configuration = config(dbPath); let server = await createServer(configuration);
   try {
     let request = client(server);
-    const signup = await request('/api/auth/sign-up/email', undefined, { name: 'Synthetic retention', email: 'retention@synthetic.invalid', password: 'Synthetic-retention-password-12345' });
+    const signup = await request('/api/auth/sign-up/email', undefined, await withSignupCode(server, { name: 'Synthetic retention', email: 'retention@synthetic.invalid', password: 'Synthetic-retention-password-12345' }));
     assert.equal(signup.status, 200, signup.text); const token = signup.headers.get('set-auth-token'); assert.ok(token);
     const me = await request('/v1/me', token); assert.equal(me.status, 200, me.text);
     const capability = await request('/v1/body/capabilities', token);

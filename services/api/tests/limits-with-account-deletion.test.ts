@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -35,7 +36,7 @@ function files(t: TestContext) {
   (setUpAccountDeletion as (...input: unknown[]) => unknown)({ ledgerPath }, dbPath, 'first-time');
   return { dbPath, ledgerPath };
 }
-function client(base: string, send: Send) {
+function client(base: string, dbPath: string, send: Send) {
   const request = async (path: string, token?: string, value?: unknown, key?: string) => {
     const response = await send(path, { method: value === undefined ? 'GET' : 'POST', headers: { origin: base, ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(value === undefined ? {} : { 'content-type': 'application/json' }), ...(key ? { 'idempotency-key': key } : {}) },
@@ -45,7 +46,7 @@ function client(base: string, send: Send) {
   };
   return { request,
     async join(email: string) {
-      const reply = await request('/api/auth/sign-up/email', undefined, { email, name: 'Synthetic Person', password });
+      const reply = await request('/api/auth/sign-up/email', undefined, await withSignupCode({ db: dbPath, secret }, { email, name: 'Synthetic Person', password }));
       assert.equal(reply.status, 200, JSON.stringify(reply.value));
       const token = reply.headers.get('set-auth-token')!;
       return { token, accountId: (await request('/v1/me', token)).value.accountId as string };
@@ -67,7 +68,7 @@ test('the real start-up turns limits and account deletion on together', { timeou
   const { dbPath, ledgerPath } = files(t), probe = createSocket().listen(0, '127.0.0.1');
   await once(probe, 'listening');
   const { port } = probe.address() as AddressInfo; await new Promise(resolve => probe.close(resolve));
-  const base = `http://127.0.0.1:${port}`, { request, join: signUp, left, erase } = client(base, (path, init) => fetch(base + path, init));
+  const base = `http://127.0.0.1:${port}`, { request, join: signUp, left, erase } = client(base, dbPath, (path, init) => fetch(base + path, init));
   const start = async () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL('../src/cli.js', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'], env: {
       FORM_DATABASE_PATH: dbPath, BETTER_AUTH_SECRET: secret, FORM_BASE_URL: base, FORM_PORT: String(port), FORM_REGISTRATION: JSON.stringify({ mode: 'allowlist', emails }),
@@ -121,7 +122,7 @@ async function coaching(t: TestContext) {
   /** What an earlier version of the server would find. */
   const unfinished = () => { const db = new Database(dbPath, { readonly: true }); try {
     return db.prepare("SELECT count(*) FROM usage_reservations WHERE state NOT IN ('settled','released')").pluck().get(); } finally { db.close(); } };
-  return { ...client(base, send), ask, gate, start, stop, unfinished, get db() { return server!.db; } };
+  return { ...client(base, dbPath, send), ask, gate, start, stop, unfinished, get db() { return server!.db; } };
 }
 
 test('a charged answer is deleted with its account, and a running turn holds a deletion only until it ends', async t => {

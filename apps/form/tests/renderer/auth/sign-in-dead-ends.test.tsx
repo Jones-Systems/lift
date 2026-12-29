@@ -29,13 +29,15 @@ function server(existing: Record<string, string> = {}) {
   let loseNext = false;
   const api = new FormTransport('https://form.renderer.invalid', { load: async () => null, save: async () => {}, clear: async () => {} },
     async (url, init) => {
-      const path = new URL(String(url)).pathname, body = JSON.parse(String(init?.body ?? '{}')) as { email: string; password: string };
+      const path = new URL(String(url)).pathname, body = JSON.parse(String(init?.body ?? '{}')) as { email: string; password: string; otp?: string };
       calls.push(path);
       const signedIn = () => json({}, 200, { 'set-auth-token': 'synthetic-issued' });
       if (path === '/api/auth/sign-in/email') return accounts.get(body.email) === body.password ? signedIn()
         : json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, 401);
       if (path !== '/api/auth/sign-up/email') throw new Error(`Unexpected synthetic request: ${path}`);
-      if (accounts.has(body.email)) return json({ code: 'USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL', message: 'User already exists. Use another email.' }, 422);
+      if (!body.otp) return json({ status: 'check_email' });
+      if (body.otp !== '12345678') return json({ code: 'INVALID_OTP' }, 400);
+      if (accounts.has(body.email)) return json({ code: 'SIGN_IN_REQUIRED' }, 400);
       accounts.set(body.email, body.password);
       if (loseNext) { loseNext = false; throw new Error('Synthetic lost reply'); }
       return signedIn();
@@ -58,31 +60,43 @@ async function openSignUp(api: FormTransport) {
   return onAuthenticated;
 }
 
-test('trying a sign-up again after its reply was lost lets the person into the account it made', async () => {
+test('a lost confirmation can be recovered by explicitly signing in', async () => {
   const f = server();
   const onAuthenticated = await openSignUp(f.api);
-  f.loseNextReply();
   await press('Create account');
+  expect(onAuthenticated).not.toHaveBeenCalled();
+  await fill('a-signup-code', '12345678');
+  f.loseNextReply();
+  await press('Confirm code');
   expect(screen.getByTestId('a-email-error')).toBeTruthy();
   expect(onAuthenticated).not.toHaveBeenCalled();
-  await press('Create account');
+  await press('I already have an account');
+  await press('Sign in');
   expect(screen.queryByTestId('a-email-error')).toBeNull();
   expect(onAuthenticated).toHaveBeenCalledTimes(1);
   expect(f.calls).toEqual(['/api/auth/sign-up/email', '/api/auth/sign-up/email', '/api/auth/sign-in/email']);
 });
 
-test('signing up with an email that already has an account says to sign in, not to use another email', async () => {
-  const f = server({ [email]: 'a-different-password' });
+test.each([true, false])('sign-up and resend show the same code step for existing=%s', async existing => {
+  const f = server(existing ? { [email]: 'a-different-password' } : {});
   const onAuthenticated = await openSignUp(f.api);
   await press('Create account');
-  expect(screen.getByText('There’s already an account with this email. Choose “I already have an account” to sign in.')).toBeTruthy();
-  expect(screen.queryByText(/Use another email/)).toBeNull();
+  expect(screen.getByText(/Check your email for an 8-digit code/)).toBeTruthy();
+  await press('Send another code');
+  expect(screen.getByText(/Check your email for an 8-digit code/)).toBeTruthy();
   expect(onAuthenticated).not.toHaveBeenCalled();
+  await fill('a-signup-code', '12345678');
+  await press('Confirm code');
+  expect(onAuthenticated).toHaveBeenCalledTimes(existing ? 0 : 1);
+  if (existing) expect(screen.getByText(/Try signing in with your usual method/)).toBeTruthy();
+  expect(f.calls).toEqual(Array(3).fill('/api/auth/sign-up/email'));
 });
 
 test('a refusal shows between the password and the button, where a small phone is scrolled to', async () => {
-  await openSignUp(server({ [email]: 'a-different-password' }).api);
+  await openSignUp(server().api);
   await press('Create account');
+  await fill('a-signup-code', '00000000');
+  await press('Confirm code');
   const page = JSON.stringify(screen.toJSON());
   const [password, refusal, button] = ['a-password-field-input', 'a-email-error', 'a-email-submit'].map(id => page.indexOf(`"testID":"${id}"`));
   expect(password).toBeGreaterThan(0);

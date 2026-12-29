@@ -1,3 +1,4 @@
+import { withSignupCode } from './signup-fixture.js';
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
@@ -96,7 +97,7 @@ async function fixture(t: TestContext, options: { deletion?: boolean; ownReport?
   };
   const ok = async (reply: Promise<Reply>) => { const value = await reply; assert.ok(value.status < 300, JSON.stringify(value.value)); return value.value; };
   const join_ = async (person: { email: string; name: string }): Promise<Person> => {
-    const reply = await request('/api/auth/sign-up/email', undefined, 'POST', { ...person, password });
+    const reply = await request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode(backend!, { ...person, password }));
     assert.equal(reply.status, 200, JSON.stringify(reply.value));
     const token = reply.headers.get('set-auth-token')!, { accountId } = await ok(request('/v1/me', token));
     const { authUserId } = backend!.db.prepare('SELECT auth_user_id authUserId FROM form_accounts WHERE id=?').get(accountId) as { authUserId: string };
@@ -1323,7 +1324,7 @@ test("a confirmed deletion stays done when someone else's sign-up fails at that 
   await wanted;
   const { password: hasher } = await f.server.auth.$context;
   hasher.hash = () => new Promise<string>((_, reject) => { fail = () => reject(new Error('synthetic sign-up failure')); hashing(); });
-  const signup = f.request('/api/auth/sign-up/email', undefined, 'POST', { ...second, password });
+  const signup = f.request('/api/auth/sign-up/email', undefined, 'POST', await withSignupCode({ db: f.db, secret }, { ...second, password }));
   await started; send();
   setTimeout(fail, 200);
   const confirmed = await confirming; assert.equal((await confirmed.json() as { complete: boolean }).complete, true);

@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -267,7 +268,7 @@ test('managed phone plugin: real durable signed library sessions, isolated subje
   const plan = domain.createPlan(a, { name: 'Private plan', minutes: 30,
     items: [{ id: 'private-first', exerciseId: exercise.id, setTarget: 3, repMin: 8, repMax: 10, targetKg: 10 }] });
   assert.throws(() => domain.plan(b, plan.id), errorCode('not_found'));
-  const emailSignup = await request('/sign-up/email', { email: 'separate@synthetic.invalid', name: 'Separate', password: 'synthetic-password-123456' });
+  const emailSignup = await request('/sign-up/email', await withSignupCode({ db: f.db, secret }, { email: 'separate@synthetic.invalid', name: 'Separate', password: 'synthetic-password-123456' }));
   assert.equal(emailSignup.status, 200);
   assert.notEqual((await emailSignup.json() as { user: { id: string } }).user.id, first.user.id);
   ({ auth, phoneAuth } = makeAuth(f.restart()));

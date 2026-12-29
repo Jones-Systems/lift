@@ -1,3 +1,4 @@
+import { withSignupCode } from '../../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
@@ -73,7 +74,7 @@ async function fixture(run: (value: {
         const seedSignup = async (name: string) => {
           const response = await seedServer.handleRequest(new Request(origin + '/api/auth/sign-up/email', {
             method: 'POST', headers: { origin, 'content-type': 'application/json', 'idempotency-key': `seed-${name}` },
-            body: JSON.stringify({ name, email: `${name}@synthetic.invalid`, password: 'Synthetic-first-plan-password-12345' }),
+            body: JSON.stringify(await withSignupCode(seedServer, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-first-plan-password-12345' })),
           }), '192.0.2.39');
           assert.equal(response.status, 200);
           const token = response.headers.get('set-auth-token'); assert.ok(token);
@@ -105,7 +106,7 @@ async function fixture(run: (value: {
     const signup = async (name: string) => {
       const cached = seededTokens[name];
       if (cached) return cached;
-      const result = await request('/api/auth/sign-up/email', undefined, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-first-plan-password-12345' });
+      const result = await request('/api/auth/sign-up/email', undefined, await withSignupCode(server!, { name, email: `${name}@synthetic.invalid`, password: 'Synthetic-first-plan-password-12345' }));
       assert.equal(result.status, 200); const token = result.headers.get('set-auth-token'); assert.ok(token);
       assert.equal((await request('/v1/me', token)).status, 200); return token;
     };

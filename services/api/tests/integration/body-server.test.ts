@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -37,9 +38,9 @@ function client(backend: FormServer, preseeded?: ReadonlyMap<string, SignedUpUse
   const signup = async (email: string) => {
     const existing = preseeded?.get(email);
     if (existing) return existing;
-    const response = await request('/api/auth/sign-up/email', undefined, {
+    const response = await request('/api/auth/sign-up/email', undefined, await withSignupCode(backend, {
       name: 'Synthetic body member', email, password: 'Synthetic-body-server-password-1234',
-    });
+    }));
     assert.equal(response.status, 200, response.text);
     const token = response.headers.get('set-auth-token'); assert.ok(token);
     const initialized = await request('/v1/me', token); assert.equal(initialized.status, 200);

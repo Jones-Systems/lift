@@ -1242,6 +1242,23 @@
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
         {
+          "testID": "a-signup-notice",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signup-code",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
+          "testID": "a-signup-code-input",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx",
+          "parent": "a-signup-code"
+        },
+        {
+          "testID": "a-signup-resend",
+          "file": "apps/form/src/features/auth/AuthFlow.tsx"
+        },
+        {
           "testID": "a-email-error",
           "file": "apps/form/src/features/auth/AuthFlow.tsx"
         },
@@ -1285,10 +1302,11 @@
       ],
       "states": [
         "sign-in",
-        "create (allowlist registration only)",
+        "create (open or invited)",
         "invalid credentials",
         "busy",
-        "account already exists"
+        "email code and resend",
+        "email sign-up unavailable"
       ],
       "variants": {
         "appMode": "n/a",

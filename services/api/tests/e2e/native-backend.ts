@@ -11,6 +11,7 @@ import type { Preferences, Profile } from '../../src/schemas.js';
 
 // The source CLI is outside the source hook's roots; emitted tests use the same imports as JavaScript.
 const extension = import.meta.url.endsWith('.ts') ? 'ts' : 'js';
+const { codeStorage, codeLifetimeSeconds } = await import(`../../src/credentials/mail.${extension}`) as typeof import('../../src/credentials/mail.js');
 const { createServer } = await import(`../../src/server.${extension}`) as typeof import('../../src/server.js');
 const { moduleMigrations } = await import(`../../src/runtime-modules/migrations.${extension}`) as typeof import('../../src/runtime-modules/migrations.js');
 
@@ -184,11 +185,18 @@ export async function startBackend(options: BackendOptions, signal?: AbortSignal
     signal?.throwIfAborted();
     const origin = `http://127.0.0.1:${apiPort}`;
     form = await createServer({ dbPath: join(options.root, 'synthetic.sqlite'), baseURL: origin,
+      credentialMail: { status: () => 'verified', dispatch() {} },
       secret: randomBytes(48).toString('base64url'), registration: { mode: 'allowlist', emails: [options.allowEmail] },
       moduleMigrations, lifecycle: { ledger: ephemeralLedger() },
       sourceRequestFactories: { mode: 'source-only', communityModules: 'b2-b4-b5' },
       sourceFirstPlan: async () => prepareFirstPlan() });
     signal?.throwIfAborted();
+    // A synthetic inbox for the one allowlisted address. The real request reuses this short-lived,
+    // encrypted code. Maestro must enter it and the ordinary endpoint must consume it exactly once.
+    const now = Date.now();
+    const code = await codeStorage(form.auth.options.secret!).encrypt('56148237');
+    form.db.prepare('INSERT INTO verification(id,identifier,value,expiresAt,createdAt,updatedAt) VALUES(?,?,?,?,?,?)')
+      .run('native-signup', 'signup-otp-' + options.allowEmail, code + ':0', now + codeLifetimeSeconds * 1000, now, now);
     const credential = Buffer.from(`Bearer ${options.controlToken}`);
     const control = createAdaptorServer({ fetch: async request => {
       const supplied = Buffer.from(request.headers.get('authorization') ?? '');
