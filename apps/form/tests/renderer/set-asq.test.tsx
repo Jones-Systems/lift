@@ -1,0 +1,72 @@
+// The health questions set (?page=set-asq). The rules that must hold in all ten versions are tested on the shared state; the
+// screens are only checked for opening at every main state.
+import 'react-native-gesture-handler/jestSetup';
+import React from 'react';
+import { afterEach, describe, expect, test } from '@jest/globals';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { localStop } from '../../src/features/adaptive/safety';
+import { SetAsqPage, STATES, VERSIONS } from '../../src/features/sets/asq';
+import { canTrain, EMPTY, hear, planFor, reduce, SAMPLE, SIGNS, stopWords, TOPICS, verdict, waitsFor, type Action, type State } from '../../src/features/sets/asq/state';
+
+afterEach(async () => { await cleanup(); });
+const run = (s: State, ...actions: Action[]) => actions.reduce(reduce, s);
+
+describe('what an answer does', () => {
+  test('nothing applies opens workouts, and every yes that needs someone holds them', () => {
+    expect(verdict(run(EMPTY, { type: 'none' }, { type: 'send' }))).toBe('open');
+    for (const x of TOPICS.filter((t) => t.waits !== 'area')) for (const value of ['yes', 'unsure'] as const) {
+      const s = run(EMPTY, { type: 'answer', id: x.id, value }, { type: 'none' }, { type: 'send' });
+      expect([x.id, value, verdict(s), canTrain(s)]).toEqual([x.id, value, 'wait', false]);
+    }
+  });
+
+  test('a warning that was sent cannot be edited or deleted away', () => {
+    const edited = run(SAMPLE.wait, { type: 'answer', id: 'heart', value: 'no' }, { type: 'none' }, { type: 'send' });
+    expect(edited.kept).toEqual(['heart']);
+    expect(canTrain(edited)).toBe(false);
+    const gone = run(SAMPLE.wait, { type: 'forget' });
+    expect(gone).toMatchObject({ answers: {}, waiting: [], history: [], unnamed: true });
+    expect(canTrain(run(gone, { type: 'none' }, { type: 'send' }))).toBe(false);
+    expect(canTrain(run(SAMPLE.stopped, { type: 'answer', id: 'chest', value: 'no' }, { type: 'send' }))).toBe(false);
+  });
+
+  test('only what someone told them opens workouts, and a new warning closes them again', () => {
+    for (const said of ['not-yet', 'unclear'] as const) expect(canTrain(run(SAMPLE.wait, { type: 'seen', said }))).toBe(false);
+    const seen = run(SAMPLE.wait, { type: 'seen', said: 'limits', limits: ['overhead'] });
+    expect(canTrain(seen)).toBe(true);
+    expect(planFor(seen).filter((m) => m.left)).toMatchObject([{ name: 'Overhead press', because: '“Nothing overhead”' }]);
+    expect(canTrain(run(seen, { type: 'undo' }))).toBe(false);
+    expect(canTrain(run(seen, { type: 'send' }))).toBe(true);
+    expect(canTrain(run(seen, { type: 'answer', id: 'chest', value: 'yes' }, { type: 'send' }))).toBe(false);
+  });
+
+  test('a joint leaves its movements out, and holds only those when it is new', () => {
+    const knee = run(EMPTY, { type: 'answer', id: 'joint', value: 'yes' }, { type: 'part', value: 'knee' }, { type: 'none' });
+    expect(verdict(run(knee, { type: 'part-new', value: 'no' }, { type: 'send' }))).toBe('around');
+    expect(verdict(run(knee, { type: 'part-new', value: 'yes' }, { type: 'send' }))).toBe('area');
+    expect(planFor(knee).filter((m) => m.left).map((m) => m.name)).toEqual(['Chair squat', 'Step-up']);
+  });
+
+  test('a sign during a workout uses the app’s own words, unchanged', () => {
+    for (const { warning } of SIGNS) expect(stopWords(run(SAMPLE.open, { type: 'report', warning }))).toEqual(localStop(new Set([warning])));
+  });
+
+  test('a sentence is sorted into the questions, with its no and not sure', () => {
+    expect(hear('I take pills for blood pressure and my knee plays up').map((x) => [x.id, x.value])).toEqual([['heart', 'yes'], ['joint', 'yes']]);
+    expect(hear('No chest pain, but I might have diabetes').map((x) => [x.id, x.value])).toEqual([['chest', 'no'], ['condition', 'unsure']]);
+    expect(hear('I had my hip replaced in May').map((x) => x.id)).toEqual(['operation']);
+    expect(waitsFor(EMPTY)).toEqual([]);
+  });
+});
+
+describe('the ten versions', () => {
+  test.each(VERSIONS.map((x, i) => [x.title, i + 1] as const))('%s opens at every main state', async (_, version) => {
+    for (const state of STATES) {
+      await render(<SetAsqPage version={version} state={state} />);
+      expect(screen.getByTestId('set-asq')).toBeTruthy();
+      if (state === 'stop') expect(screen.getByText('Stop exercising.')).toBeTruthy();
+      if (state === 'workout') { await fireEvent.press(screen.getByTestId('asq-log')); expect(screen.getByTestId('asq-wrong')).toBeTruthy(); }
+      await cleanup();
+    }
+  });
+});

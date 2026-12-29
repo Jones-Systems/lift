@@ -8,6 +8,7 @@ import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { SetAsqPage } from '../features/sets/asq';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
@@ -29,6 +30,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Foundation', Page: FoundationGallery,
       limits: 'Synthetic copy and inert actions. Toasts sit in the device column. This page doesn’t prove haptics, VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'set-asq',
+    title: 'Set ASQ: health questions',
+    description: 'Ten takes on the health and safety questions before a first plan, and on being asked to see someone first. Drafts: a clinician has not approved the wording.',
+    Component: SetAsqPage,
   },
   {
     id: 'figure',
