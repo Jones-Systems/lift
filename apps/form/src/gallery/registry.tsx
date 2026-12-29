@@ -8,6 +8,7 @@ import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { SayItFlow } from '../features/flows/ed3/SayItFlow';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
@@ -38,6 +39,16 @@ export const galleryPages: readonly GalleryPage[] = [
       id: 'figure', title: 'Paper figure preview', subtitle: 'Authored loops, key poses and the finish moment',
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
+    }),
+  },
+  {
+    id: 'flow-ed3',
+    title: 'Say it and watch it change',
+    description: 'Changing a workout by saying or typing what should be different, with each change marked where it happened.',
+    Component: framedGalleryPage({
+      id: 'flow-ed3', title: 'Say it and watch it change', subtitle: 'Changing a workout in a sentence · sample workout',
+      captionLead: 'Changing a workout', Page: SayItFlow,
+      limits: 'A sample workout and rules written for it, not a live coach. Speech uses the browser’s own recognition where it is allowed, and sample words otherwise.',
     }),
   },
   {
