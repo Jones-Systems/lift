@@ -45,13 +45,13 @@ export function stand(host, extra = {}) {
 export const holdPerson = on => { if (person) on ? person.pause() : person.resume(); };
 
 /* ---------- The app ---------- */
-const THINKING = 950, BEAT = 0.25, SETTLE = 280;
+const THINKING = 950, BEAT = 0.25;
 /**
  * Makes one phone work. `onUse` hears about every real tap or key by the visitor before it takes effect.
  * `onChange(state, action)` hears about every change. `figure` holds extra choices for the 3D person, such as its look.
  */
 export function createApp(glass, {state = initial(), onUse, onChange, figure = {}} = {}) {
-  let s = state, live = false, thinking = 0, settling = 0, beat = 0, scripted = false; const listeners = new Set(onChange ? [onChange] : []);
+  let s = state, live = false, thinking = 0, beat = 0, scripted = false; const listeners = new Set(onChange ? [onChange] : []);
   const body = glass.querySelector('.a') ? glass : (glass.innerHTML = screen(s), glass);
   glass.inert = false;
   const view = () => body.querySelector('[data-scroll]');
@@ -68,12 +68,12 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
     morph(body, screen(s)); const v = view();
     if (had && !had.isConnected) (body.querySelector('.a-foot .a-main') ?? body.querySelector('.a-view button'))?.focus({preventScroll: true});
     if (v && s.screen === 'coach' && s.chat.length) v.scrollTo({top: v.scrollHeight, behavior: calm.matches || !action ? 'auto' : 'smooth'});
-    if (v && s.screen === 'today' && ['minutes', 'place', 'sore', 'undo', 'panel'].includes(action?.act)) { clearTimeout(settling); if (action.act === 'panel' || calm.matches) follow(v); else settling = setTimeout(() => v.isConnected && follow(v), SETTLE); }
+    if (v && s.screen === 'today' && ['minutes', 'place', 'sore', 'undo', 'panel'].includes(action?.act)) follow(v);
     if (action?.act === 'turn') person?.turn?.(Number(action.v)); else showPerson();
   }
   function dispatch(action) {
     const next = reduce(s, action); if (next === s) return s; s = next; draw(action); listeners.forEach(f => f(s, action));
-    if (s.typing && !scripted) { clearTimeout(thinking); const text = s.chat.at(-1).text, id = action.act === 'ask' ? action.v : understand(text); thinking = setTimeout(() => dispatch({act: 'answer', v: id}), calm.matches ? 60 : THINKING); }
+    if (s.typing && !scripted && ['say', 'ask'].includes(action.act)) { clearTimeout(thinking); const text = s.chat.at(-1).text, id = action.act === 'ask' ? action.v : understand(text); thinking = setTimeout(() => dispatch({act: 'answer', v: id}), calm.matches ? 60 : THINKING); }
     return s;
   }
   // Scrolling the page past the phone is not using it: a wheel turn or the start of a swipe does not count, a tap, a key or a sideways drag does.
@@ -95,7 +95,7 @@ export function createApp(glass, {state = initial(), onUse, onChange, figure = {
   const app = {
     glass, get state() { return s; }, get scripted() { return scripted; }, set scripted(on) { scripted = on; if (on) glass.classList.add('is-shown'); }, dispatch, showPerson,
     /** Puts the app in a whole new state at once. Whatever was going on before is over. */
-    set(next) { clearTimeout(thinking); clearTimeout(settling); s = next; draw(); if (view() && s.screen !== 'coach') view().scrollTop = 0; listeners.forEach(f => f(s, null)); },
+    set(next) { clearTimeout(thinking); s = next; draw(); if (view() && s.screen !== 'coach') view().scrollTop = 0; listeners.forEach(f => f(s, null)); },
     listen(f) { listeners.add(f); return () => listeners.delete(f); },
     /** Only the phone in view has the 3D person and running clocks. */
     get live() { return live; }, set live(on) { if (live === on) return; live = on; pulse(); showPerson(); },

@@ -1,6 +1,6 @@
 // The app's screens as pure templates: state in, HTML out. The same functions draw the live app, the still pictures for people
 // who prefer less motion, and the picture that remains when scripts do not run.
-import {MOVE, MOVE_IDS, TIMES, PLACES, SORE, MEASURES, GROWN, SECTIONS, ASKS, PER_WEEK, amount, load, lower, setWord, clock, current, weeksOf, suggestions, lifted, minutesFor} from './hf-model.mjs';
+import {MOVE, MOVE_IDS, TIMES, PLACES, SORE, MEASURES, GROWN, SECTIONS, ASKS, PER_WEEK, amount, load, lower, setWord, clock, current, weeksOf, suggestions, lifted, minutesFor, isDone, doneSets, upNext} from './hf-model.mjs';
 
 export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const svg = (d, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"${extra}><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</g></svg>`;
@@ -25,13 +25,11 @@ const PANEL = {
 };
 const panel = s => { const [title, options] = PANEL[s.panel]; return `<div class="a-panel" data-key="panel-${s.panel}" role="group" aria-label="${title}"><p>${title}</p><div class="a-chips">${options(s).map(([v, label, on]) => btn(s.panel, v, esc(label), `class="a-chip" aria-pressed="${on}"`)).join('')}</div></div>`; };
 const changed = s => `<div class="a-changed" data-key="changed-${s.change.kind}-${s.past.length}"><p>${esc(s.change.text)}</p>${s.change.kind === 'undo' ? '' : undoButton()}</div>`;
-const row = (s, x, i) => { const on = s.picked === i, change = s.change?.rows[x.id], sets = isDone(s) ? s.session.logged.filter(y => y.id === x.id).length : 0; return `<li data-key="row-${x.id}" class="a-row${change ? ' is-changed' : ''}${on ? ' is-on' : ''}">${btn('pick', i, `<span class="a-row-name">${esc(x.name)}</span><span class="a-row-sets">${esc(amountLine(x, s))}</span>${change ? `<span class="a-row-change">${esc(change)}</span>` : sets ? `<span class="a-row-done">${setWord(sets)} done</span>` : ''}`, `class="a-row-main" aria-pressed="${on}"`)}${btn('open-move', x.id, icon.right, `class="a-icon" aria-label="See ${esc(lower(x.name))} up close"`)}</li>`; };
-/** A workout that was finished with something in it. */
-const isDone = s => s.session.phase === 'done' && s.session.logged.length > 0;
+const row = (s, x, i) => { const on = s.picked === i, change = s.change?.rows[x.id], sets = doneSets(s, x.id); return `<li data-key="row-${x.id}" class="a-row${change ? ' is-changed' : ''}${on ? ' is-on' : ''}">${btn('pick', i, `<span class="a-row-name">${esc(x.name)}</span><span class="a-row-sets">${esc(amountLine(x, s))}</span>${change ? `<span class="a-row-change">${esc(change)}</span>` : ''}${sets ? `<span class="a-row-done">${sets >= x.sets ? `${setWord(sets)} done` : `${sets} of ${x.sets} sets done`}</span>` : ''}`, `class="a-row-main" aria-pressed="${on}"`)}${btn('open-move', x.id, icon.right, `class="a-icon" aria-label="See ${esc(lower(x.name))} up close"`)}</li>`; };
 const finished = s => `<div class="a-changed is-finished" data-key="finished"><p><b>Done today.</b> ${setWord(s.session.logged.length)}, about ${minutesFor(s.session.logged.length)} minutes.</p></div>`;
 const SECTION = {
   list: s => `<ul class="a-list">${s.plan.items.map((x, i) => row(s, x, i)).join('')}</ul>${s.change?.out.length ? `<p class="a-out" data-key="out">Not today: ${esc(s.change.out.map(lower).join(', '))}.</p>` : ''}`,
-  week: s => { const n = weeksOf(s).at(-1).workouts, today = isDone(s); return s.look === 'full' ? `<p class="a-line"><b>This week</b> ${n} of ${PER_WEEK} workouts done, next Thursday</p>` : `<p class="a-line"><b>This week</b> ${today ? 'Sunday and today are done. Thursday is next.' : 'Sunday is done. After today, Thursday is next.'}</p>`; },
+  week: s => { const n = weeksOf(s).at(-1).workouts, today = weeksOf(s).at(-1).today === 'done'; return s.look === 'full' ? `<p class="a-line"><b>This week</b> ${n} of ${PER_WEEK} workouts done, next Thursday</p>` : `<p class="a-line"><b>This week</b> ${today ? 'Sunday and today are done. Thursday is next.' : 'Sunday is done. After today, Thursday is next.'}</p>`; },
   coach: () => btn('go', 'coach', `<b>Something different today?</b> <span class="a-nowrap">Tell your coach${icon.right}</span>`, 'class="a-line a-line-link"'),
 };
 function today(s) {
@@ -43,7 +41,7 @@ function today(s) {
   </div>
   <div class="a-slot" data-key="slot" role="status">${s.panel ? panel(s) : s.change ? changed(s) : done ? finished(s) : ''}</div>
   ${s.order.filter(id => !s.hidden.includes(id)).map(id => `<section class="a-section" data-key="sec-${id}" aria-label="${SECTIONS[id]}">${SECTION[id](s)}</section>`).join('')}
-  <div class="a-foot" data-key="foot">${done ? btn('go', 'progress', 'See today in your progress', 'class="a-main"') : btn('start', undefined, going ? 'Carry on' : 'Start workout', 'class="a-main"')}</div>`;
+  <div class="a-foot" data-key="foot">${done && !s.change ? btn('go', 'progress', 'See today in your progress', 'class="a-main"') : btn('start', undefined, done ? 'Start another workout' : going ? 'Carry on' : 'Start workout', 'class="a-main"')}</div>`;
 }
 
 /* ---------- Workout ---------- */
@@ -52,7 +50,7 @@ export const setLine = (x, units) => `${x.reps} ${x.reps === 1 ? 'rep' : 'reps'}
 const saved = s => { const last = s.session.logged.at(-1); return last ? `<div class="a-saved" data-key="saved-${s.session.logged.length}" role="status"><p><b>${esc(last.name)}, set ${last.set}</b> ${esc(setLine(last, s.units))}</p>${undoButton('undo-log')}</div>` : ''; };
 /** How far the light has come up: nothing at the start of a rest, all of it when you are ready. */
 export const lightOf = n => Math.min(1, Math.max(0, 1 - n.left / Math.max(n.total, 1)));
-const toCome = s => { const n = s.session, item = current(s); if (n.set < item.sets) return {title: `Set ${n.set + 1} of ${item.sets}`, line: setLine({...item, reps: n.reps, lb: n.lb}, s.units), button: `Start set ${n.set + 1}`}; const next = s.plan.items[n.move + 1]; return {title: next.name, line: `${setWord(next.sets)}, ${setLine(next, s.units)}`, button: `Start ${lower(next.name)}`}; };
+const toCome = s => { const at = upNext(s), item = at && s.plan.items[at.move], last = item && s.session.logged.filter(x => x.id === item.id).at(-1); return !at ? {title: 'nothing more today', line: 'Every set is done.', button: 'Finish'} : last ? {title: `${item.id === s.session.logged.at(-1).id ? '' : `${item.name}, `}Set ${at.set} of ${item.sets}`.replace(', Set', ', set'), line: setLine({...item, reps: last.reps, lb: last.lb}, s.units), button: `Start set ${at.set}`} : {title: item.name, line: `${setWord(item.sets)}, ${setLine(item, s.units)}`, button: `Start ${lower(item.name)}`}; };
 function workout(s) {
   const n = s.session, item = current(s);
   if (n.phase === 'done') {
@@ -104,7 +102,7 @@ export function headline(s) {
   const weeks = weeksOf(s), w = weeks[s.week], now = s.week === 11, base = weeks[0];
   const more = s.measure === 'weight' ? w.weight - base.weight : s.measure === 'minutes' ? w.minutes - base.minutes : w.workouts - base.workouts;
   const unit = s.measure === 'weight' ? ` ${s.units}` : s.measure === 'minutes' ? ' minutes' : more === 1 ? ' workout' : ' workouts', gap = s.measure === 'weight' ? amount(Math.abs(more), s.units) : Math.abs(more);
-  const line = now ? `${w.workouts === 1 ? 'One' : 'Two'} of three workouts done. ${w.today ? 'Thursday is next.' : 'Today is the second.'}` : s.week === 0 ? 'Where this example starts.' : w.travel ? 'A travel week. It dips, and the next one picks up again.' : more > 0 ? `${gap}${unit} more than the first week.` : more < 0 ? `${gap}${unit} less than the first week.` : 'The same as the first week.';
+  const line = now ? `${w.workouts === 1 ? 'One' : 'Two'} of three workouts done. ${w.today === 'done' ? 'Thursday is next.' : w.today ? 'Today is under way.' : 'Today is the second.'}` : s.week === 0 ? 'Where this example starts.' : w.travel ? 'A travel week. It dips, and the next one picks up again.' : more > 0 ? `${gap}${unit} more than the first week.` : more < 0 ? `${gap}${unit} less than the first week.` : 'The same as the first week.';
   return `<div class="a-head" data-key="head" role="status"><p>${now ? 'This week so far' : `Week of ${w.week}`}${w.today ? ', with today' : ''}</p><p class="a-big">${valueOf(w, s)}</p><p>${line}</p></div>`;
 }
 const progress = s => `<div class="a-progress" data-key="progress"><h2>What adds up</h2>${measures(s)}${headline(s)}${chart(s)}

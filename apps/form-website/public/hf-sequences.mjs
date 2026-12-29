@@ -10,7 +10,7 @@ export const SEQUENCES = {
     tap('panel', 'minutes'), wait(350), tap('minutes', 15), {still: 'Fifteen minutes: the first movements stay.', wait: 2100}, tap('undo'), {still: 'Undo sits beside every change.', wait: 1700},
   ]},
   set: {id: 'set', start: () => working({clock: '6:52'}), steps: [
-    {still: 'One movement, one cue.', wait: 1900}, tap('lb', 5), wait(500), tap('log'), {still: 'Logged, and the rest begins.', wait: 700}, {pass: 82, over: 4600}, {still: 'The light comes up as you recover.', wait: 0}, {pass: 8, over: 900}, wait(700), tap('next'), {still: 'Set two, with your last weight kept.', wait: 1600},
+    {still: 'One movement, one cue.', wait: 1000}, tap('lb', 5), wait(500), tap('log'), {still: 'Logged, and the rest begins.', wait: 700}, {pass: 82, over: 4600}, {still: 'The light comes up as you recover.', wait: 0}, {pass: 8, over: 900}, wait(700), tap('next'), {still: 'Set two, with your last weight kept.', wait: 1600},
   ]},
   rest: {id: 'rest', start: () => working({clock: '6:55'}, [{act: 'log'}]), steps: [
     {still: 'Rest starts by itself.', wait: 900}, {pass: 40, over: 2600}, tap('more-rest', 15), {still: 'Need longer? Add fifteen seconds.', wait: 500}, {pass: 65, over: 3600}, {still: 'Full light: ready when you are.', wait: 1100}, tap('next'), wait(1000),

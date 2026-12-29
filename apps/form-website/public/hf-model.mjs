@@ -28,7 +28,7 @@ const LISTS = {
   },
   home: {
     none: ['reverse-lunge', 'push-up', 'biceps-curl', 'lateral-raise', 'calf-raise'],
-    knee: ['calf-raise', 'push-up', 'biceps-curl', 'lateral-raise'],
+    knee: ['push-up', 'calf-raise', 'biceps-curl', 'lateral-raise'],
     shoulder: ['reverse-lunge', 'biceps-curl', 'calf-raise'],
     back: ['reverse-lunge', 'push-up', 'biceps-curl', 'lateral-raise', 'calf-raise'],
   },
@@ -100,11 +100,14 @@ export const WEEKS = [
 export const PER_WEEK = 3;
 export const MEASURES = {weight: 'Weight lifted', minutes: 'Minutes', workouts: 'Workouts'};
 export const GROWN = [['back-squat', 60, 90], ['bent-over-row', 45, 65], ['bench-press', 50, 65]];
-/** The example weeks, with whatever was logged in this visit added to the last one. */
+/** The example weeks, with whatever was logged in this visit added to the last one. Today counts as a workout once it is finished. */
 export function weeksOf(state) {
-  const all = [...state.earlier, ...state.session.logged], sum = all.reduce((n, x) => n + lifted(x), 0);
-  return WEEKS.map((w, i) => i === WEEKS.length - 1 && all.length ? {...w, weight: w.weight + sum, minutes: w.minutes + minutesFor(all.length), workouts: w.workouts + 1, today: true} : w);
+  const all = [...state.earlier, ...state.session.logged], sum = all.reduce((n, x) => n + lifted(x), 0), done = state.earlier.length > 0 || isDone(state);
+  return WEEKS.map((w, i) => i === WEEKS.length - 1 && all.length ? {...w, weight: w.weight + sum, minutes: w.minutes + minutesFor(all.length), workouts: w.workouts + (done ? 1 : 0), today: done ? 'done' : 'started'} : w);
 }
+/** A workout that was finished with something in it. */
+export const isDone = s => s.session.phase === 'done' && s.session.logged.length > 0;
+export const doneSets = (s, id) => s.session.logged.filter(x => x.id === id).length;
 
 export const SECTIONS = {list: 'Today’s movements', week: 'This week', coach: 'A word from your coach'};
 export const REST = 90;
@@ -120,51 +123,73 @@ export function initial(patch = {}) {
   };
 }
 
+/** The first set of a plan that has not been done yet, or null when all of them have. */
+function toDo(plan, logged) {
+  for (const [move, item] of plan.items.entries()) { const done = logged.filter(x => x.id === item.id).length; if (done < item.sets) return {move, set: done + 1}; }
+  return null;
+}
+export const upNext = s => toDo(s.plan, s.session.logged);
+/** Puts the next set in front of you, with the reps and weight you last used for that movement. */
+function goTo(s, at) {
+  const n = s.session, item = s.plan.items[at.move], last = n.logged.filter(x => x.id === item.id).at(-1) ?? item;
+  return {...s, session: {...n, ...at, phase: 'set', reps: last.reps, lb: last.lb, left: REST, total: REST}};
+}
+/** A workout goes on under a changed plan: every logged set is kept, and it carries on at the first set not done yet. */
+function carry(n, plan) {
+  if (!n.logged.length) return {...freshSession(plan), on: n.on && n.phase !== 'done'};
+  if (n.phase === 'done') return n;
+  const at = toDo(plan, n.logged); if (!at) return {...n, phase: 'done'};
+  return n.phase === 'rest' ? n : goTo({plan, session: n}, at).session;
+}
 /** Puts a new plan in place and remembers the old one, with the reason beside it. */
 function replan(s, ask, kind) {
   const plan = buildPlan(ask), diff = compare(s.plan, plan), same = JSON.stringify(s.ask) === JSON.stringify(ask);
   if (same) return {...s, panel: null};
-  return {...s, ask, plan, panel: null, picked: 0, past: [...s.past, {ask: s.ask, change: s.change}], change: {kind, text: reasonFor(kind, plan, s.plan), rows: diff.rows, out: diff.out}, session: {...freshSession(plan), logged: s.session.logged}};
+  return {...s, ask, plan, panel: null, picked: 0, past: [...s.past, {ask: s.ask, change: s.change}], change: {kind, text: reasonFor(kind, plan, s.plan), rows: diff.rows, out: diff.out}, session: carry(s.session, plan)};
 }
 function undo(s) {
   const last = s.past.at(-1); if (!last) return s; const plan = buildPlan(last.ask);
-  return {...s, ask: last.ask, plan, past: s.past.slice(0, -1), change: {kind: 'undo', text: 'Back to how it was.', rows: {}, out: []}, panel: null, picked: 0, session: {...freshSession(plan), logged: s.session.logged}};
+  return {...s, ask: last.ask, plan, past: s.past.slice(0, -1), change: {kind: 'undo', text: 'Back to how it was.', rows: {}, out: []}, panel: null, picked: 0, session: carry(s.session, plan)};
 }
 export const current = s => s.plan.items[Math.min(s.session.move, s.plan.items.length - 1)];
-function advance(s) {
-  const n = s.session, item = current(s);
-  if (n.set < item.sets) return {...s, session: {...n, set: n.set + 1, phase: 'set', left: REST, total: REST}};
-  const next = s.plan.items[n.move + 1];
-  return next ? {...s, session: {...n, move: n.move + 1, set: 1, phase: 'set', reps: next.reps, lb: next.lb, left: REST, total: REST}} : {...s, session: {...n, phase: 'done'}};
-}
-const isLast = s => s.session.set >= current(s).sets && s.session.move >= s.plan.items.length - 1;
 
 /* The coach answers from the same plan. Written examples, matched on a few words. */
 export const ASKS = {
   knee: 'My knee is sore today', short: 'I only have 15 minutes', hotel: 'I’m in a hotel this week', shoulder: 'My shoulder is sore', why: 'Why this order?', gym: 'I’m back at the gym', better: 'Nothing is sore now',
 };
-const NUMBER = {ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, 'thirty-five': 35, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60};
+const NUMBER = {ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, 'thirty-five': 35, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60}, SAID = Object.keys(NUMBER).sort((a, b) => b.length - a.length).join('|');
 const inWords = n => { const w = Object.keys(NUMBER).find(k => NUMBER[k] === n); return w ? w[0].toUpperCase() + w.slice(1) : String(n); };
-/** Reads a time out of a sentence, in minutes. */
+/** Reads a time out of a sentence, in minutes. A number counts only beside "minutes", or when it is all that was said. */
 function timeIn(t) {
-  const digits = /(\d{1,3})\s*-?\s*(?:min|minutes?|m)\b/.exec(t) ?? /^\D*(\d{2})\D*$/.exec(t), word = /\b(ten|fifteen|twenty(?:[- ]five)?|thirty(?:[- ]five)?|forty(?:[- ]five)?|fifty|sixty)\b/.exec(t);
-  if (digits) return Number(digits[1]);
-  if (word) return NUMBER[word[1].replace(' ', '-')];
+  const at = new RegExp(`\\b(\\d{1,3}|${SAID.replaceAll('-', '[- ]')})[\\s-]*(?:min|mins|minutes?)\\b`).exec(t) ?? new RegExp(`^(?:i )?(?:only |just )?(?:have |got )?(?:about )?(\\d{2}|${SAID.replaceAll('-', '[- ]')})(?: today| now)?$`).exec(t.trim());
+  if (at) return Number(at[1]) || NUMBER[at[1].replace(' ', '-')];
   return /half an hour/.test(t) ? 30 : /three.quarters of an hour/.test(t) ? 45 : /quarter of an hour/.test(t) ? 15 : /\b(an|one|1) hour\b/.test(t) ? 60 : null;
 }
-/** What a sentence asks for. Anything that sounds serious comes before everything else. */
+const SERIOUS = /chest.*(pain|hurt|tight|pressure|heavy|ach|sore|burn)|(pain|pressure|tight|ach|burn)\w*.*chest|breathless|(short|out|trouble|difficult|hard|struggl|can't|cannot|can not).*breath|faint|dizz|light.?headed|\bnumb(ness)?\b|palpitation|heart.*(rac|pound|hurt|pain|attack|flutter)|collaps|pass(ed|ing) out|stroke|slurr|seizure|bleeding|blurr|double vision/;
+const CRISIS = /suicid|kill myself|end my life|want to die|(want|going) to hurt myself|harm myself/;
+const PART = {knee: /knee/, shoulder: /shoulder/, back: /\b(my|the|lower|upper|bad|sore|stiff) back\b|\bback (is|feels|pain|hurts|aches?|ache|went|problem|trouble)|backache|spine/};
+const PAIN = /sore|ach(e|es|y|ing)\b|hurt|pain|sprain|strain|spasm|swollen|injur|twinge|cramp/, TROUBLE = /stiff|tight|tweak|\bbad\b|bother|weak|acting up|problem|trouble|worse|surgery|operat|replace|\bnot (any )?(better|good|great|fine|ok|right)|isn't|\bno better/;
+const WELL = /\b(better|healed|recovered)\b|\b(is|are|feels?|feeling|'s) (all )?(fine|good|great|ok|okay|gone)\b|no longer|not sore|n't (hurt|sore|ach)|\b(no|without|zero) (more )?(\w+ )?(pain|ache|soreness)|pain.?free|(nothing|none).*(sore|hurt)/;
+/** What a sentence asks for. Anything that sounds serious comes first, each part of a sentence is read by itself, and what is not clear is asked, not guessed. */
 export function understand(text) {
-  const t = text.toLowerCase().replace(/’/g, "'"), hurts = /sore|ach(e|es|y|ing)\b|hurt|pain|stiff|tight|tweak|strain|sprain|spasm|\bbad\b|bother|twinge|swollen|injur/.test(t);
-  if (/chest(?! (press|day|exercise|workout|movement))|breath(?!e out|e in|ing out|ing in)|faint|dizz|light.?headed|\bnumb(ness)?\b|palpitation|heart (is )?(rac|pound|hurt|pain|attack|flutter)|collaps|pass(ed|ing) out/.test(t)) return 'stop';
+  const t = text.toLowerCase().replace(/’/g, "'").trim();
+  if (CRISIS.test(t)) return 'crisis'; if (SERIOUS.test(t)) return 'stop';
   if (/undo|put it back|as it was|change it back|never ?mind/.test(t)) return 'undo';
-  if (!/\bnot (any )?(better|good|fine|ok)|isn't (better|good|fine)|\bno better/.test(t) && /\b(better|healed|recovered)\b|(is|are|feels?|'s) (all )?(fine|good|great|ok|okay|gone)\b|no longer|not sore|n't (hurt|sore)|no (more )?pain|pain.?free|(nothing|none).*(sore|hurt)/.test(t)) return 'better';
-  if (/knee/.test(t)) return 'knee'; if (/shoulder/.test(t)) return 'shoulder'; if (/\bback\b|spine/.test(t) && hurts) return 'back';
-  if (hurts) return 'elsewhere';
+  let better = null, named = null, hurts = false;
+  for (const part of t.split(/[.,;!?]+|\b(?:but|and|though|although|however)\b/)) {
+    const where = Object.keys(PART).find(k => PART[k].test(part)), bad = /\bnot (any )?(better|good|great|fine|ok|right)|isn't (better|good|fine)|\bno better/.test(part);
+    if (WELL.test(part) && !bad) { better ??= where ? `better-${where}` : 'better'; continue; }
+    if (where && (PAIN.test(part) || TROUBLE.test(part) || part.trim().split(/\s+/).length < 4)) return where;
+    if (where) named ??= where; else if (PAIN.test(part)) hurts = true;
+  }
+  if (hurts) return 'elsewhere'; if (better) return better; if (named) return `ask-${named}`;
   const minutes = timeIn(t); if (minutes !== null) return `time-${Math.min(60, Math.max(10, minutes))}`;
-  if (/hotel|travel|away|\btrip\b/.test(t)) return 'hotel'; if (/\bhome\b|dumbbell/.test(t)) return 'home'; if (/\bgym\b/.test(t)) return 'gym';
-  if (/quick|\bshort|less time|no time|not much time|busy|hurry|\brush|late\b/.test(t)) return 'short'; if (/more time|longer|extra time/.test(t)) return 'long';
-  if (/tired|exhausted|slept|sleep|no energy|worn out/.test(t)) return 'tired';
-  if (/why|order|reason/.test(t)) return 'why';
+  const places = [['hotel', /hotel|travell?ing|\btrip\b/], ['home', /\bhome\b|dumbbell/], ['gym', /\bgym\b/]].filter(([, r]) => r.test(t)).map(([id]) => id), left = /(back|home|return\w*) from|leaving|\bleft\b|\bnot (at|in)\b|no longer|n't (at|in|get to|go)/.test(t);
+  if (left && places.length) return places.length === 2 && /from (the |a )?(hotel|gym|trip)/.test(t) ? places.find(id => !new RegExp(`from (the |a )?${id === 'hotel' ? '(hotel|trip)' : id}`).test(t)) ?? 'where' : 'where';
+  if (places.length) return places.length === 1 ? places[0] : 'where';
+  if (/in a hurry|quick|short on time|shorter|less time|no time|not much time|busy|\brush/.test(t)) return 'short'; if (/more time|longer|extra time/.test(t)) return 'long';
+  if (/tired|exhausted|slept (bad|poor|little)|bad(ly)? (night|slept)|no energy|worn out/.test(t)) return 'tired';
+  if (/\bwhy\b|\border\b|reason/.test(t)) return 'why';
   return 'unknown';
 }
 const TURN = {knee: ['sore', 'knee'], shoulder: ['sore', 'shoulder'], back: ['sore', 'back'], better: ['sore', 'none'], hotel: ['place', 'hotel'], home: ['place', 'home'], gym: ['place', 'gym'], short: ['minutes', 15], long: ['minutes', 45]};
@@ -182,7 +207,8 @@ function reply(id, plan, before) {
   return plan.items.length > before.items.length ? 'Good, then the smaller movements fit in too.' : 'Good, then there is room for more sets.';
 }
 export function answer(s, id) {
-  const turn = TURN[id] ?? (id === 'tired' ? ['minutes', s.ask.minutes > 25 ? 25 : 15] : /^time-\d+$/.test(id) ? ['minutes', Number(id.slice(5))] : null);
+  if (id === `better-${s.ask.sore}`) id = 'better';
+  const turn = (id === 'better' && s.ask.sore === 'none' ? null : TURN[id]) ?? (id === 'tired' ? ['minutes', s.ask.minutes > 25 ? 25 : 15] : /^time-\d+$/.test(id) ? ['minutes', Number(id.slice(5))] : null);
   const say = (text, extra) => ({...s, ...extra, chat: [...s.chat, {who: 'coach', text}]});
   if (turn) {
     const [kind, v] = turn, next = replan(s, {...s.ask, [kind]: v}, kind);
@@ -193,8 +219,12 @@ export function answer(s, id) {
   if (id === 'undo') return s.past.length ? {...undo(s), chat: [...s.chat, {who: 'coach', text: 'Done. Today is back to how it was.'}]} : say('Nothing has been changed yet.');
   if (id === 'why') return say(`${s.plan.items[0].name} comes first because it asks the most of you. The rest follows when you are warm.`);
   if (id === 'stop') return say('Please stop for today. Chest pain, trouble breathing or feeling faint needs medical help now. Your plan can wait.');
+  if (id === 'crisis') return say('This is more important than any workout. Please call your local emergency number now, or 988 in the United States, and talk to someone.');
+  if (id.startsWith('ask-')) return say(`Is your ${id.slice(4)} sore today? If it is, say so and I will work around it. Nothing has changed yet.`);
+  if (id === 'where') return say('Where will you train today? Say gym, home or hotel. Nothing has changed yet.');
+  if (id.startsWith('better')) return say(s.ask.sore === 'none' ? 'Good to hear. Today was not working around anything, so it stays as it is.' : `Good to hear. Today still looks after your ${s.ask.sore}.`);
   if (id === 'elsewhere') return say('This example only knows sore knees, shoulders and backs. If something hurts while you train, stop and rest it.');
-  return say('This example understands minutes, places, and a sore knee, shoulder or back. Try one of the lines below.');
+  return say('I did not follow that, so nothing has changed. This example understands minutes, places, and a sore knee, shoulder or back.');
 }
 export const suggestions = s => [s.ask.sore === 'none' ? 'knee' : 'better', s.ask.minutes > 15 ? 'short' : 'why', s.ask.place === 'hotel' ? 'gym' : 'hotel', 'why'].filter((x, i, l) => l.indexOf(x) === i).slice(0, 3);
 
@@ -214,19 +244,19 @@ export function reduce(s, {act, v}) {
     case 'open-move': return {...s, screen: 'moves', move: v, focus: null, turn: 0};
     case 'start': return {...s, screen: 'workout', panel: null, change: null, ...(n.on && n.phase !== 'done' ? {} : {earlier: [...s.earlier, ...n.logged], session: {...freshSession(s.plan), on: true}})};
     case 'reps': return {...s, session: {...n, reps: within(n.reps + Number(v), 1, 30)}};
-    case 'lb': return {...s, session: {...n, lb: within(n.lb + Number(v), 0, 400)}};
+    case 'lb': return {...s, session: {...n, lb: s.units === 'kg' ? within(Math.round(n.lb * KG) + Math.sign(v) * (Math.abs(v) < 5 ? 1 : 2), 0, 180) / KG : within(Math.round(n.lb * 2) / 2 + Number(v), 0, 400)}};
     case 'muscles': return {...s, session: {...n, muscles: !n.muscles}};
     case 'log': {
       if (n.phase !== 'set') return s; const item = current(s), logged = [...n.logged, {id: item.id, name: item.name, set: n.set, of: item.sets, reps: n.reps, lb: n.lb, each: item.each}];
-      return {...s, session: {...n, logged, phase: isLast(s) ? 'done' : 'rest', left: REST, total: REST}};
+      return {...s, session: {...n, on: true, logged, phase: toDo(s.plan, logged) ? 'rest' : 'done', left: REST, total: REST}};
     }
     case 'undo-log': {
-      const last = n.logged.at(-1); if (!last) return s; const move = Math.max(0, s.plan.items.findIndex(x => x.id === last.id));
-      return {...s, session: {...n, logged: n.logged.slice(0, -1), phase: 'set', move, set: last.set, reps: last.reps, lb: last.lb, left: REST, total: REST}};
+      const last = n.logged.at(-1); if (!last) return s; const logged = n.logged.slice(0, -1), move = s.plan.items.findIndex(x => x.id === last.id), back = {...s, session: {...n, logged}};
+      return move < 0 ? goTo(back, toDo(s.plan, logged) ?? {move: 0, set: 1}) : {...s, session: {...n, logged, phase: 'set', move, set: logged.filter(x => x.id === last.id).length + 1, reps: last.reps, lb: last.lb, left: REST, total: REST}};
     }
     case 'tick': return n.phase !== 'rest' ? s : n.left - Number(v) <= 0 ? {...s, session: {...n, left: 0}} : {...s, session: {...n, left: n.left - Number(v)}};
     case 'more-rest': return n.phase !== 'rest' ? s : {...s, session: {...n, left: within(n.left + Number(v), 0, 300), total: Math.max(n.total, n.left + Number(v))}};
-    case 'next': return n.phase === 'rest' ? advance(s) : s;
+    case 'next': { const at = upNext(s); return n.phase !== 'rest' ? s : at ? goTo(s, at) : {...s, session: {...n, phase: 'done'}}; }
     case 'finish': return {...s, session: {...n, phase: 'done'}};
     case 'say': return {...s, chat: [...s.chat, {who: 'you', text: v}], typing: true};
     case 'ask': return {...s, chat: [...s.chat, {who: 'you', text: ASKS[v]}], typing: true};

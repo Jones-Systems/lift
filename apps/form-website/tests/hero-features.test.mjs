@@ -63,7 +63,11 @@ test('the coach changes the same plan, says why, and points to help when words s
   for (const [text, id] of [['my left knee aches', 'knee'], ['I am travelling', 'hotel'], ['only 15 minutes', 'time-15'], ['I am in a hurry', 'short'], ['put it back', 'undo'], ['why?', 'why'], ['I have chest pain', 'stop'], ['purple', 'unknown']]) assert.equal(understand(text), id, text);
   for (const text of ['I am short of breath', 'My chest hurts', 'my chest feels tight', 'I can’t breathe', 'I nearly fainted', 'I feel dizzy at home', 'my heart is racing']) assert.equal(understand(text), 'stop', text);
   for (const text of ['Back pain', 'I hurt my back', 'my back is stiff']) assert.equal(understand(text), 'back', text);
-  for (const text of ['My knee feels better', 'my shoulder is fine now', 'Nothing is sore now', 'my back no longer hurts']) assert.equal(understand(text), 'better', text);
+  for (const [text, id] of [['My knee feels better', 'better-knee'], ['my shoulder is fine now', 'better-shoulder'], ['Nothing is sore now', 'better'], ['my back no longer hurts', 'better-back'], ['No more knee pain', 'better-knee'], ['I feel great', 'better']]) assert.equal(understand(text), id, text);
+  for (const text of ['I am having a stroke', 'pain in my chest', 'my heart is pounding', 'I am out of breath and it will not stop', 'my arm is numb']) assert.equal(understand(text), 'stop', text);
+  assert.equal(understand('I want to kill myself'), 'crisis');
+  // When a sentence could mean several things, nothing is guessed.
+  for (const [text, id] of [['I’m 72 and my balance is not great', 'unknown'], ['My knees are fine but my back is sore', 'back'], ['My back is sore but my knees are fine', 'back'], ['I’m back from the hotel', 'where'], ['I am back home from the hotel', 'home'], ['I’m not at the gym', 'where'], ['I want to work my chest', 'unknown'], ['Are lunges good for my knees?', 'ask-knee'], ['bad knee', 'knee'], ['my left knee', 'knee'], ['knee surgery last year', 'knee'], ['I had a bad day', 'unknown'], ['I have 20 today', 'time-20'], ['twenty-five minutes', 'time-25'], ['forty five minutes', 'time-45'], ['3 sets of 12 please', 'unknown'], ['', 'unknown']]) assert.equal(understand(text), id, text);
   for (const [text, id] of [['my knee is not better', 'knee'], ['30 minutes', 'time-30'], ['I have half an hour', 'time-30'], ['twenty minutes today', 'time-20'], ['I have an hour', 'time-60'], ['I am back at the gym', 'gym'], ['my wrist hurts', 'elsewhere'], ['Can I do the bench press for my chest press day', 'unknown'], ['What number of sets is right?', 'unknown'], ['my hand is numb', 'stop'], ['I slept badly', 'tired']]) assert.equal(understand(text), id, text);
   const s = run(initial({screen: 'coach'}), [act('ask', 'knee'), act('answer', 'knee')]);
   assert.equal(s.ask.sore, 'knee'); assert.equal(s.typing, false); assert.ok(screen(s).includes('data-act="undo-card"'));
@@ -92,6 +96,28 @@ test('a finished workout stays in the week, also when another one is started', (
   const today = reduce(s, act('go', 'today')); assert.ok(screen(today).includes('Done today.') && screen(today).includes('Sunday and today are done.'));
   const again = run(today, [act('minutes', 15), act('start')]); assert.equal(again.session.logged.length, 0);
   assert.deepEqual(weeksOf(again).at(-1), weeksOf(s).at(-1));
+});
+
+test('a workout goes on under a changed plan with every logged set kept', () => {
+  const one = run(initial(), [act('start'), act('lb', 5), act('log')]), short = run(one, [act('go', 'today'), act('minutes', 15)]);
+  assert.deepEqual([short.session.on, short.session.phase, short.session.logged.length], [true, 'rest', 1]);
+  assert.ok(screen(short).includes('Carry on') && screen(short).includes('1 of 2 sets done') && screen(short).includes('Today is under way') === false);
+  const on = run(short, [act('start'), act('next')]); assert.deepEqual([on.session.move, on.session.set, on.session.lb], [0, 2, 95]);
+  const knee = run(one, [act('next'), act('sore', 'knee')]); assert.deepEqual([knee.session.phase, knee.plan.items[knee.session.move].id, knee.session.set, knee.session.logged.length], ['set', 'romanian-deadlift', 1, 1]);
+  let end = knee; while (end.session.phase !== 'done') end = run(end, [act('log'), act('next')]);
+  assert.equal(end.session.logged.length, knee.plan.sets + 1);
+  assert.equal(weeksOf(end).at(-1).weight - WEEKS.at(-1).weight, end.session.logged.reduce((n, x) => n + lifted(x), 0));
+  const taken = run(knee, [act('undo-log')]); assert.equal(taken.session.logged.length, 0); assert.deepEqual([taken.session.move, taken.session.set], [0, 1]);
+  const back = run(knee, [act('undo')]); assert.deepEqual([back.session.move, back.session.set, back.session.logged.length], [0, 2, 1]);
+  assert.equal(weeksOf(one).at(-1).workouts, WEEKS.at(-1).workouts); assert.ok(screen(reduce(one, act('go', 'progress'))).includes('Today is under way.'));
+  const later = run(end, [act('go', 'today'), act('minutes', 15)]); assert.equal(later.session.phase, 'done'); assert.ok(screen(later).includes('Start another workout') && screen(later).includes('Sunday and today are done.'));
+});
+
+test('weights step evenly in pounds and in kilograms', () => {
+  const kilos = s => /<b>(\d+)<\/b><span>kg/.exec(screen(s))[1]; let s = run(initial(), [act('units', 'kg'), act('start')]);
+  const seen = [kilos(s)]; for (let i = 0; i < 3; i += 1) { s = reduce(s, act('lb', 5)); seen.push(kilos(s)); }
+  assert.deepEqual(seen, ['41', '43', '45', '47']);
+  assert.deepEqual([reduce(run(initial(), [act('start')]), act('lb', 5)).session.lb, reduce(run(initial(), [act('start')]), act('lb', -5)).session.lb], [95, 85]);
 });
 
 test('every demonstration taps only controls that are on the screen, and has three or four finished steps', () => {
