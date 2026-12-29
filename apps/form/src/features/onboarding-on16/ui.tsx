@@ -274,8 +274,8 @@ export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; on
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: dim.ui.inline.backgroundColor }]} />
         <Reanimated.View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: light.tone.sheet, paddingBottom: insets.bottom + gap.s16 }, rise]}>
           <View style={s.sheetHead}><Txt role="heading" accessibilityRole="header" style={s.fill}>{sheet.title}</Txt><IconButton icon="x" label="Close" onPress={onClose} testID="on16-sheet-close" /></View>
-          <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{sheet.body}</ScrollView>
-          {sheet.foot ? <View style={s.sheetFoot}>{sheet.foot}</View> : null}
+          <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{sheet.body}{sheet.foot && parent.big ? <View style={s.sheetFootIn}>{sheet.foot}</View> : null}</ScrollView>
+          {sheet.foot && !parent.big ? <View style={s.sheetFoot}>{sheet.foot}</View> : null}
         </Reanimated.View>
       </KeyboardAvoidingView>
     </EnvContext.Provider>
@@ -302,5 +302,5 @@ const s = StyleSheet.create({
   tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: dim.ui.tabMark.height, borderRadius: dim.ui.tabMark.borderRadius },
   reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: dim.ui.reachBase.borderRadius }, reachMark: { position: 'absolute', left: 0, width: dim.ui.reachMark.width, height: dim.ui.reachMark.height, borderRadius: dim.ui.reachMark.borderRadius },
   sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetFoot: { paddingHorizontal: size.gutter, paddingTop: gap.s8, gap: gap.s4 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0, flexShrink: 1 }, sheetFootIn: { paddingTop: gap.s16, gap: gap.s4 }, sheetFoot: { paddingHorizontal: size.gutter, paddingTop: gap.s8, gap: gap.s4 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
 });

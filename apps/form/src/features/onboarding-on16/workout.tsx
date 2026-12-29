@@ -80,4 +80,4 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
   );
 }
 
-const s = StyleSheet.create({ fill: { flex: 1 }, resumed: { alignItems: 'center', paddingHorizontal: gap.s16, paddingTop: gap.s4 } });
+const s = StyleSheet.create({ fill: { flex: 1 }, resumed: { alignItems: 'center', paddingHorizontal: gap.s16, paddingVertical: gap.s4 } });

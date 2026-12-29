@@ -47,6 +47,7 @@ export const dim = {
     threadLine: { width: 2, borderRadius: 1, marginTop: 6, marginBottom: -2 },
   },
   track: {
+    dot: { top: 16, width: 10, height: 10, borderRadius: 5 },
     track: { minHeight: 92 },
     base: { top: 21, height: 2, borderRadius: 1 },
     run: { top: 20, height: 4, borderRadius: 2 },

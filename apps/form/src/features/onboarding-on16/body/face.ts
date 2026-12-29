@@ -16,10 +16,10 @@ export const faceGLSL = `
       vec2 q=vec2(ax,p.y)-vec2(${f(EYE[0])},${f(EYE[1])}); float side=sign(p.x);
       // The hollow round the eye, the fold under it, and the line from the nose to the corner of the mouth.
       base*=1.-.2*exp(-dot(q/vec2(.022,.012),q/vec2(.022,.012)));
-      base*=1.-.17*exp(-pow((q.y+.0135-18.*q.x*q.x)/.0016,2.))*smoothstep(.02,.008,abs(q.x-.001));
-      { float t=clamp((1.538-p.y)/.036,0.,1.), at=.0195+.0185*pow(t,.8), d=(ax-at); base*=1.-.2*exp(-d*d/(d>0.?4e-6:1.6e-5))*smoothstep(1.541,1.533,p.y)*smoothstep(1.496,1.506,p.y); }
-      for(int i=0;i<3;i++){ float y=1.6215+float(i)*.0078; float d=p.y-y-.0022*sin(p.x*46.+float(i)*1.7)-.9*p.x*p.x; base*=1.-.085*exp(-d*d/8e-7)*smoothstep(.042,.02,ax)*step(1.6,p.y); }
-      for(int i=0;i<3;i++){ vec2 c=q-vec2(.019,.0005); float a=(float(i)-1.)*.42, d=dot(c,vec2(-sin(a),cos(a))), l=dot(c,vec2(cos(a),sin(a))); base*=1.-.14*exp(-d*d/3.5e-7)*smoothstep(.0,.003,l)*smoothstep(.012,.005,l); }
+      base*=1.-uAge*.17*exp(-pow((q.y+.0135-18.*q.x*q.x)/.0016,2.))*smoothstep(.02,.008,abs(q.x-.001));
+      { float t=clamp((1.538-p.y)/.036,0.,1.), at=.0195+.0185*pow(t,.8), d=(ax-at); base*=1.-uAge*.2*exp(-d*d/(d>0.?4e-6:1.6e-5))*smoothstep(1.541,1.533,p.y)*smoothstep(1.496,1.506,p.y); }
+      for(int i=0;i<3;i++){ float y=1.6215+float(i)*.0078; float d=p.y-y-.0022*sin(p.x*46.+float(i)*1.7)-.9*p.x*p.x; base*=1.-uAge*.085*exp(-d*d/8e-7)*smoothstep(.042,.02,ax)*step(1.6,p.y); }
+      for(int i=0;i<3;i++){ vec2 c=q-vec2(.019,.0005); float a=(float(i)-1.)*.42, d=dot(c,vec2(-sin(a),cos(a))), l=dot(c,vec2(cos(a),sin(a))); base*=1.-uAge*.14*exp(-d*d/3.5e-7)*smoothstep(.0,.003,l)*smoothstep(.012,.005,l); }
       // Lips, a shade deeper than the skin.
       { float mid=1.5066-.9*p.x*p.x, wide=1.-pow(ax/.0305,2.), up=.0085*sqrt(max(wide,0.))*(1.-.16*exp(-p.x*p.x/1.6e-5)), low=.0125*sqrt(max(wide,0.)), y=p.y-mid; float lip=smoothstep(-.0012,.0012,y>0.?up-y:low+y)*step(0.,wide)*step(.118,p.z);
         base=mix(base,mix(warm,base,.35)*(y>0.?.82:.95),lip*.72); gloss=mix(gloss,.09,lip); base*=1.-.78*exp(-pow(y/.0024,4.))*smoothstep(.0325,.027,ax)*step(.1,p.z); }
@@ -41,9 +41,11 @@ export const faceGLSL = `
     // Hair thins out over a finger's width at its edge, and lies back from the forehead and down at the sides.
     float in2=-hairAt(p,uCut.y), a=atan(p.x,p.z-.045), crown=smoothstep(1.6,1.66,p.y); vec3 lie=mix(vec3(a*3.4,p.y*3.,1.),vec3(p.x*34.,p.z*5.,p.y*4.),crown);
     float near=smoothstep(.0022,.0007,fwidth(p.y)+fwidth(ax)), strand=mix(.5,noise(lie*vec3(26.,9.,9.))*.55+noise(lie*vec3(64.,14.,14.))*.45,near), tuft=noise(p*vec3(70.,38.,38.));
-    hair=smoothstep(-.0015,.0085,in2+(strand-.5)*.009);
-    vec3 h=lin(uHair)*(.5+.62*strand)*(.82+.3*tuft); h=mix(h,lin(uBrow)*.9,mix(.3,smoothstep(.52,.78,noise(lie*vec3(40.,7.,7.)+9.)),near)*.34); base=mix(base,h,hair);
-    if(hair>.4) N=normalize(N+(strand-.5)*.5*normalize(vec3(cos(a),0.,-sin(a))+1e-4)*hair);
+    // Locks a centimetre wide stay visible from across the room, and the edge follows them instead of a drawn line.
+    float locks=mix(.5,noise(lie*vec3(13.,2.4,2.4)+3.)*.65+noise(lie*vec3(27.,4.,4.))*.35,smoothstep(.009,.004,fwidth(p.y)+fwidth(ax)));
+    hair=smoothstep(-.002,.0125,in2+(strand-.5)*.009+(locks-.5)*.014);
+    vec3 h=lin(uHair)*(.5+.62*strand)*(.86+.22*tuft)*(.68+.64*locks)*mix(.8,1.,smoothstep(.002,.03,in2)); h=mix(h,h*.55+lin(uBrow)*.3,crown*.55); h=mix(h,lin(uBrow)*.9,mix(.3,smoothstep(.52,.78,noise(lie*vec3(40.,7.,7.)+9.)),near)*.34); base=mix(base,h,hair);
+    if(hair>.4) N=normalize(N+((strand-.5)*.5+(locks-.5)*.55)*normalize(vec3(cos(a),0.,-sin(a))+1e-4)*hair);
     ao=mix(ao,mix(ao,1.,.4),hair);
   }
 `;

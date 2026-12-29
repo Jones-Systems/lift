@@ -24,14 +24,17 @@ export function Track({ labels, value, onChange, testID, label }: { labels: read
       <Reanimated.View pointerEvents="none" style={[s.mark, { backgroundColor: tone.mark }, mark]}><View style={[s.pip, { backgroundColor: tone.room }]} /></Reanimated.View>
       <View style={s.places}>{labels.map((name, i) => (
         <Pressable key={name} testID={`${testID}-${i}`} accessibilityRole="radio" accessibilityState={{ checked: i === value }} accessibilityLabel={name} onPress={() => onChange(i)} style={s.place}>
-          {big && i !== value ? null : <Txt role={i === value ? 'smallStrong' : 'small'} soft={i !== value} align="center">{name}</Txt>}
+          {big ? <View style={[s.dot, { backgroundColor: i === value ? 'transparent' : tone.mark }]} /> : <Txt role={i === value ? 'smallStrong' : 'small'} soft={i !== value} align="center">{name}</Txt>}
         </Pressable>
       ))}</View>
+      {/* The largest letters need the full width, so the chosen place is written once, under the line. */}
+      {big ? <Txt role="smallStrong">{labels[value]}</Txt> : null}
     </View>
   );
 }
 const s = StyleSheet.create({
   track: { minHeight: dim.track.track.minHeight }, base: { position: 'absolute', top: dim.track.base.top, height: dim.track.base.height, borderRadius: dim.track.base.borderRadius }, run: { position: 'absolute', top: dim.track.run.top, height: dim.track.run.height, borderRadius: dim.track.run.borderRadius },
   mark: { position: 'absolute', top: dim.track.mark.top, width: dim.track.mark.width, height: dim.track.mark.height, borderRadius: dim.track.mark.borderRadius, alignItems: 'center', justifyContent: 'center' }, pip: { width: dim.track.pip.width, height: dim.track.pip.height, borderRadius: dim.track.pip.borderRadius },
+  dot: { position: 'absolute', alignSelf: 'center', top: dim.track.dot.top, width: dim.track.dot.width, height: dim.track.dot.height, borderRadius: dim.track.dot.borderRadius },
   places: { flexDirection: 'row' }, place: { flex: 1, paddingTop: dim.track.place.paddingTop, paddingHorizontal: gap.s4 / 2, minHeight: dim.track.place.minHeight },
 });

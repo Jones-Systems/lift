@@ -37,7 +37,7 @@ vec3 lamp(vec3 base, vec3 N, vec3 V, float sh, float ao, float wrap, vec3 bleed)
   vec3 edge=bleed*max(0.,.5-abs(k-.24)*2.4)*.55;
   vec3 room=mix(lin(uGround),lin(uSky),N.y*.5+.5)*(.34+.66*ao)*.5;
   float side=max(0.,dot(N,uSide))*.3*(.4+.6*ao);
-  float n=dot(N,V), f=pow(1.-max(n,.1),3.2)*smoothstep(-.12,.1,n);
+  float n=dot(N,V), f=pow(1.-max(n,.1),3.2)*smoothstep(-.02,.2,n);
   return base*(vec3(1.,.965,.915)*k*.8*uKey+edge+room+lin(uSky)*side)+lin(uSky)*f*uRim*smoothstep(-.1,.7,dot(N,uBack))*(.4+.6*ao)*(.35+.65*sh);
 }`;
 const VS = `#version 300 es
@@ -73,7 +73,7 @@ void main(){
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest, vLocal; in vec4 vExtra, vShadow;
-uniform vec3 uSkin, uWarm, uHair, uBrow, uIris, uTop, uTrousers, uShoe, uSole; uniform vec2 uCut; uniform sampler2D uSM; out vec4 col;
+uniform vec3 uSkin, uWarm, uHair, uBrow, uIris, uTop, uTrousers, uShoe, uSole; uniform float uAge; uniform vec2 uCut; uniform sampler2D uSM; out vec4 col;
 ${dressGLSL}
 ${LIT}
 ${LIGHT}
@@ -239,7 +239,7 @@ export class PersonRenderer {
     const lit = (p: Prog) => { gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uSide'), side); gl.uniform3fv(p.u('uBack'), back); gl.uniform3fv(p.u('uSky'), rgb(s.room.sky)); gl.uniform3fv(p.u('uGround'), rgb(s.room.ground)); gl.uniform1f(p.u('uRim'), s.room.rim); gl.uniform1f(p.u('uKey'), s.room.key); gl.uniform1i(p.u('uSM'), 1); };
     const surf = this.program('body', VS, FACE_FS); gl.useProgram(surf.p); lit(surf);
     for (const [n, c] of [['uSkin', look.skin], ['uWarm', look.warm], ['uHair', look.hair], ['uBrow', look.brow], ['uIris', look.iris], ['uTop', look.top], ['uTrousers', look.trousers], ['uShoe', look.shoe], ['uSole', look.sole]]) gl.uniform3fv(surf.u(n), rgb(c));
-    gl.uniform2f(surf.u('uCut'), ARM.upper + build.sleeve, build.low); gl.uniform1f(surf.u('uBreath'), s.breath);
+    gl.uniform1f(surf.u('uAge'), look.age); gl.uniform2f(surf.u('uCut'), ARM.upper + build.sleeve, build.low); gl.uniform1f(surf.u('uBreath'), s.breath);
     this.draw(surf, dressed, vp, svp);
     if (s.furniture || s.bells.length) {
       const p = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(p.p); lit(p); gl.uniform1f(p.u('uFade'), s.furniture && (!seatOf(s.furniture) || s.furniture === 'bed') ? 1 : 0); gl.uniform2fv(p.u('uRun'), s.furniture === 'bed' ? [-0.4, -1.08] : [-8, -9]); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3fv(p.u('uColors'), [WOOD, s.room.linen, s.room.stone, s.room.front, IRON, GRIP, s.room.wall, s.room.cushion, PAD, s.room.cover].flatMap(rgb));

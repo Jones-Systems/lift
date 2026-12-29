@@ -86,7 +86,7 @@ function chair(arms: boolean): Solid {
 /** A firm cushion that fills the seat of the chair, a little lower where someone sits. */
 function cushion(): Solid {
   const mid = (CHAIR.front + CHAIR.back) / 2 + 0.004, high = 0.042;
-  return block([0, SEAT + high - 0.008, mid], [0.208, high, 0.2], 0.028, CUSHION, (p) => { const x = p[0] / 0.208, z = (p[2] - mid) / 0.2, up = p[1] > SEAT + 0.034; return [p[0], p[1] + (up ? 0.008 * (1 - Math.max(x * x, z * z)) - 0.018 * Math.exp(-(x * x + z * z) * 1.3) : 0), p[2]]; }, (p) => p[1] < SEAT + 0.02 ? 0.55 : 1, 6, 7);
+  return block([0, SEAT + high - 0.008, mid], [0.208, high, 0.2], 0.028, CUSHION, (p) => { const x = p[0] / 0.208, z = (p[2] - mid) / 0.2, up = Math.min(1, Math.max(0, (p[1] - SEAT) / 0.07)); return [p[0], p[1] + up * up * (0.008 * (1 - Math.max(x * x, z * z)) - 0.018 * Math.exp(-(x * x + z * z) * 1.3)), p[2]]; }, (p) => p[1] < SEAT + 0.02 ? 0.55 : 1, 6, 7);
 }
 /** The end of a low bed: a wooden base, a mattress and a plain cover that hangs a little over it. It runs out softly behind. */
 function bed(): Solid {

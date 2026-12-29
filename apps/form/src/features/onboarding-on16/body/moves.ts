@@ -120,11 +120,11 @@ function rise(rig: Rig, d: number, sway: Sway, easier: boolean, id: SeatId): Pos
     const k = sideOf(S);
     const ahead = (q: Bones) => rig.free(q, S, { elevation: read([[0, 40], [0.36, 72], [0.6, 66], [0.8, 40], [1, 24]], d), plane: 86, elbow: read([[0.36, 20], [0.8, 26], [1, 24]], d), pronation: 88, rotation: 0 }), sides = (q: Bones) => rig.free(q, S, {});
     // The hands push on the armrests, or on the front edge of the seat beside the hips.
-    const arm = (q: Bones) => armrests ? rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.45, -0.75, -1]) : rig.press(q, S, [k * 0.27, seat.level + 0.006, seat.front - 0.05], [k * -0.12, 0.1, -1], [0.5, 0.1, -1], [1, 0, k * -0.12]);
+    const arm = (q: Bones) => armrests ? rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.45, -0.75, -1]) : rig.press(q, S, [k * 0.27, seat.level + (id === 'bed' ? 0.012 : 0.006), seat.front - (id === 'bed' ? 0.095 : 0.05)], [k * -0.12, 0.1, -1], [0.5, 0.1, -1], [1, 0, k * -0.12]);
     if (easier) { const [from, to] = armrests ? [0.6, 0.88] : [0.44, 0.74]; palm ||= d < (from + to) / 2 - 0.04; rig.between(b, S, arm, sides, smooth(from, to, d)); }
     else { palm ||= d < 0.2; rig.between(b, S, (q) => rig.between(q, S, (l) => lap(rig, l, S), ahead, smooth(0.06, 0.36, d)), sides, smooth(0.7, 1, d)); }
   }
-  const how: Hand = palm ? easier ? 'edge' : 'palm' : 'rest'; rig.finish(b, { L: how, R: how }); return { bones: b, bells: [] };
+  const how: Hand = palm ? easier && id !== 'bed' ? 'edge' : 'palm' : 'rest'; rig.finish(b, { L: how, R: how }); return { bones: b, bells: [] };
 }
 
 /** What the left hand rests on when something steady stands beside the person. Returns how the hand holds it. */
