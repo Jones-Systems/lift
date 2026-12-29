@@ -86,7 +86,7 @@
         scene.share = seen / map.wide;
         const still = map.hold || scene.held;
         const out = index === last ? 1 : 1 - (still ? smooth(.34, .47, away) : smooth(.4, .66, away));
-        const into = index === 0 ? 1 : scene.held ? smooth(-.34, -.1, away) : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
+        const into = index === 0 ? 1 : scene.held ? (map.hold ? smooth(-.34, -.1, away) : smooth(-.17, -.03, away)) : still ? smooth(-.47, -.34, away) : smooth(-.6, -.3, away);
         const light = Math.min(out, into);
         const offset = still || (index === last && away > 0) ? x - left - (still ? clamp(away, -.5, .5) * 2 * DRIFT : 0) : scene.rest - left - (x - scene.rest) * NEAR;
         if (light > 0) scene.words.style.transform = `translate3d(${snap(offset)}px,0,0)`;

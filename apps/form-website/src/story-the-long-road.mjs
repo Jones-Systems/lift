@@ -31,8 +31,8 @@ export const scenes = [
     alt: 'Early morning. Four people in their twenties: a couple hiking uphill, a man bouncing a basketball, and a dancer rising onto her toes.'
   },
   {
-    tone: '#b3c4cb', ink: 'dark', veil: ['#d9dfde', .4], len: [.95, 1.15], rest: [.6, .5],
-    x: [6, 6], y: [4.5, 12], w: [60, 84], size: [1.06, 1.16],
+    tone: '#b0c8d4', ink: 'dark', veil: ['#d9dfde', .4], len: [.95, 1.15], rest: [.64, .5],
+    x: [20, 6], y: [4.5, 12], w: [50, 84], size: [1, 1.16],
     words: ['And you did.'],
     alt: 'Clear daylight. The couple stand on a summit rock, the basketball player rises into a jump shot, and the dancer is in the middle of a wide leap.'
   },
@@ -68,22 +68,22 @@ export const scenes = [
     alt: 'A wide golden field in warm light. The hiker walks away from us into it, arms easy at her sides.'
   },
   {
-    tone: '#e2ddd2', ink: 'dark', veil: ['#ece8e0', .5], len: [1.3, 2.1], rest: [.4, .5], linger: [-1, .89],
+    tone: '#e0deda', ink: 'dark', veil: ['#ece8e0', .5], len: [1.3, 2.1], rest: [.4, .5], linger: [-1, .89],
     x: [36, 6], y: [5, 6], w: [58, 88], size: [.72, .74],
     words: ['We were told getting older means doing less.', 'It isn’t the whole story.'],
     findings: true,
-    marks: [['At 40', 23.5, 27.5], ['At 60', 51.9, 45], ['At 80', 81.9, 60]],
+    marks: [['At 40', 23.5, 27.5], ['At 60', 51.9, 44.5], ['At 80', 81.1, 46.5]],
     alt: 'Soft, bright light. A man of about forty does pull-ups, a man of about sixty lifts a barbell, and a woman of about eighty stands tall, lifting a kettlebell.'
   },
   {
-    tone: '#cdbba4', ink: 'dark', veil: ['#e1dbd0', .45], len: [1.05, 1.2], rest: [.5, .5],
+    tone: '#c8b69e', ink: 'dark', veil: ['#e1dbd0', .45], len: [1.05, 1.2], rest: [.5, .5],
     x: [6, 6], y: [7, 10], w: [70, 88], size: [.88, .88],
     words: ['Nothing extreme.', 'Move well. Lift a little.', 'Keep going.'],
-    alt: 'At home in the morning, a window of light on the wall. The basketball player curls light dumbbells, the hiker holds a split squat on a mat, and the dancer presses light dumbbells overhead.'
+    alt: 'At home in the morning, a window of light on the wall. The basketball player curls light dumbbells, the hiker holds a split squat on a mat, and the dancer holds light dumbbells at her shoulders, ready to press.'
   },
   {
-    tone: '#e8d2ba', ink: 'dark', veil: ['#f1e6d6', .5], len: [1.3, 1.6], rest: [.6, .5],
-    x: [6, 6], y: [6.5, 11], w: [80, 90], size: [.95, 1],
+    tone: '#e6d5c4', ink: 'dark', veil: ['#f1e6d6', .5], len: [1.3, 1.6], rest: [.7, .5],
+    x: [6, 6], y: [6.5, 11], w: [80, 90], size: [.88, 1],
     words: ['Back in what you love,', 'in your own way.'],
     alt: 'A wide golden evening. The same people at about seventy: the couple on the trail, the basketball player finishing a shot, and the dancer balancing on one leg with her arms open.'
   }

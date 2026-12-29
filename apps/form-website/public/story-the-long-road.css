@@ -52,7 +52,7 @@ html:not(.lr-on) .lr-scene:first-of-type .lr-frame{--b:linear-gradient(#000 88%,
   html:not(.lr-on) .lr-words::before{content:none}
   html:not(.lr-on) .lr-words .lr-mark{position:static;margin-bottom:28px}
   html:not(.lr-on) .lr-view{--tall:66.7vw}
-  html:not(.lr-on) .lr-scene .lr-frame{aspect-ratio:3/2;--b:linear-gradient(transparent,#0003 5%,#000c 15%,#000 22%,#000 88%,transparent)}
+  html:not(.lr-on) .lr-scene .lr-frame,html:not(.lr-on) .lr-scene:first-of-type .lr-frame{aspect-ratio:3/2;--b:linear-gradient(transparent,#0003 5%,#000c 15%,#000 22%,#000 88%,transparent)}
   .lr-words h1,.lr-words h2{font-size:calc(max(30px,min(var(--uw)*10.4,64px))*var(--size))}
 }
 
@@ -90,9 +90,12 @@ html:not(.lr-on) .lr-scene:first-of-type .lr-frame{--b:linear-gradient(#000 88%,
 @media (max-height:560px) and (min-aspect-ratio:4/5) and (min-width:641px){
   .lr-on .lr-road{--pace:1.5}
   .lr-on .lr-scene{--uh:.88cqh}
-  .lr-on .lr-scene:has(.lr-finding){--size:.68;--x:34}
+  .lr-on .lr-scene:has(.lr-finding){--size:.68;--x:34;--y:3;--m:65}
   .lr-on .lr-finding{margin-top:10px!important;font-size:15px;line-height:1.35}
   .lr-on .lr-source{font-size:clamp(13px,1.88vw,14px);gap:0 .9em;width:65vw}
+}
+@media (max-height:560px) and (min-aspect-ratio:4/5) and (min-width:641px) and (max-width:780px){
+  .lr-on .lr-scene:has(.lr-finding){--size:.56}
 }
 @media (max-height:380px) and (min-aspect-ratio:4/5) and (min-width:641px){
   .lr-on .lr-scene:has(.lr-finding){--y:2.5}

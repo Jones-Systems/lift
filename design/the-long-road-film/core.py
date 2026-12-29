@@ -168,6 +168,9 @@ class Person:
                 if pack: made += list(wardrobe.pack(body, who, age))
                 for o in made: link(o); self._skin(o); self.parts.append(o)
                 if 'covered' in body.vertex_groups:
+                    if outfit in ('home', 'gym'):   # everything under these tops, up to just below the neckline, stays out of the picture
+                        names = [b[0] for b in BONES]; trunk = np.isin(self.W.argmax(1), [names.index(k) for k in ('spine1', 'spine2', 'chest', 'clavL', 'clavR')]); low = np.where(trunk & (co[:, 2] < .805 * co[:, 2].max()) & (co[:, 2] > .62 * co[:, 2].max()))[0]
+                        body.vertex_groups['covered'].add([int(i) for i in low], 1., 'REPLACE')
                     m = body.modifiers.new('hide', 'MASK'); m.vertex_group = 'covered'; m.invert_vertex_group = True
             except Exception: import traceback; traceback.print_exc()
         on = list(self.eyes)
