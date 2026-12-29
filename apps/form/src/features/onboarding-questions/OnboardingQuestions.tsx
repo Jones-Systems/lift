@@ -241,8 +241,10 @@ function Page(p: PageProps) {
       ) : (
         <>
           <Button label="Keep it on this phone" onPress={() => go('first')} testID="q-not-now" />
-          <Button kind="soft" label="Continue with Apple" onPress={() => say('Sign in with Apple')} testID="q-apple" />
-          <Button kind="soft" label="Continue with email" onPress={() => say('Email sign-up')} testID="q-email" />
+          <View style={look.reading > 1.3 ? s.stack : s.pairOfButtons}>
+            <Button kind="soft" label="Use Apple" onPress={() => say('Sign in with Apple')} testID="q-apple" style={look.reading > 1.3 ? undefined : s.fill} />
+            <Button kind="soft" label="Use email" onPress={() => say('Email sign-up')} testID="q-email" style={look.reading > 1.3 ? undefined : s.fill} />
+          </View>
         </>
       );
       break;
@@ -481,6 +483,8 @@ const s = StyleSheet.create({
   lookRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: g.s8 },
   answerRow: { minHeight: g.s56, flexDirection: 'row', alignItems: 'center', gap: g.s12 },
   answerTall: { flexDirection: 'column', alignItems: 'flex-start', gap: g.s0, paddingVertical: g.s8 },
+  stack: { gap: g.s8 },
+  pairOfButtons: { flexDirection: 'row', gap: g.s8 },
   sourceItem: {},
   sourceRow: { flexDirection: 'row', alignItems: 'center', gap: g.s12, minHeight: g.s56 },
   minutes: { flexDirection: 'row', gap: g.s8 },

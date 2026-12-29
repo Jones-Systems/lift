@@ -112,10 +112,11 @@ function Fall({ on, id }: { on: boolean; id: string }) {
 
 export function ReplyLine({ reply, onSource, testID }: { reply: Reply; onSource: OpenSource; testID?: string }) {
   const source = reply.source;
+  const under = useLook().reading > 1.5;
   return (
-    <View style={s.reply} testID={testID} accessibilityLiveRegion="polite">
-      <Arrive soon key={reply.text} style={s.fill}><Say role="body">{reply.text}</Say></Arrive>
-      {source ? <View style={s.replyHelp}><Help label={`Where this comes from: ${SOURCES[source].topic}`} onPress={() => onSource(source)} testID={`q-source-${source}`} /></View> : null}
+    <View style={[s.reply, under && s.replyUnder]} testID={testID} accessibilityLiveRegion="polite">
+      <Arrive soon key={reply.text} style={under ? undefined : s.fill}><Say role="body">{reply.text}</Say></Arrive>
+      {source ? <View style={under ? s.helpUnder : s.replyHelp}><Help label={`Where this comes from: ${SOURCES[source].topic}`} onPress={() => onSource(source)} testID={`q-source-${source}`} /></View> : null}
     </View>
   );
 }
@@ -213,13 +214,14 @@ export function Words<T extends string>({ options, selected, onToggle, name, sin
 /* ---------------- pieces of a page ---------------- */
 
 export function Question({ text, note, help }: { text: string; note?: string; help?: { label: string; onPress: () => void } }) {
+  const under = useLook().reading > 1.5;
   return (
     <View style={s.question}>
       <Set text={text} testID="q-title" />
       {note || help ? (
-        <Arrive style={s.note}>
-          {note ? <Say role="body" tone="soft" style={s.fill}>{note}</Say> : null}
-          {help ? <View style={s.replyHelp}><Help label={help.label} onPress={help.onPress} testID="q-why" /></View> : null}
+        <Arrive style={under ? undefined : s.note}>
+          {note ? <Say role="body" tone="soft" style={under ? undefined : s.fill}>{note}</Say> : null}
+          {help ? <View style={under ? s.helpUnder : s.replyHelp}><Help label={help.label} onPress={help.onPress} testID="q-why" /></View> : null}
         </Arrive>
       ) : null}
     </View>
@@ -332,6 +334,9 @@ export const s = StyleSheet.create({
   buttonQuiet: { minHeight: g.target, paddingVertical: g.s8 },
   quietText: { textDecorationLine: 'underline' },
   textButton: { minHeight: g.target, minWidth: g.target, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
+  /** With very large words the question mark goes below them, where it is never squeezed off the page. */
+  replyUnder: { flexDirection: 'column', alignItems: 'flex-start' },
+  helpUnder: { marginLeft: -g.s6 },
   help: { width: g.target, height: g.target, alignItems: 'center', justifyContent: 'center' },
   helpMark: { width: g.helpMark, height: g.helpMark, borderRadius: g.s12, alignItems: 'center', justifyContent: 'center' },
   helpText: { fontFamily: markFace, fontSize: g.s16, lineHeight: g.s20 },

@@ -36,7 +36,7 @@ export function PlanPage({ done, plan, onHistory, answers, edits, onEdits, onDet
   const gone = change?.slot && !plan.moves.some((m) => m.slot === change.slot) ? change.at : -1;
   return (
     <>
-      <Set text="Your first plan." testID="q-title" />
+      <Set text={done ? 'Your plan.' : 'Your first plan.'} testID="q-title" />
       {done ? (
         <Arrive><View style={[s.done, { backgroundColor: look.wash }]} testID="q-plan-done"><View style={s.fill}><Say role="answer">{done.title}</Say><Say role="body" tone="soft">{done.text}</Say></View><TextButton label="See it" onPress={onHistory} testID="q-plan-history" /></View></Arrive>
       ) : null}

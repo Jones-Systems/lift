@@ -86,8 +86,8 @@ export function FirstPage({ answers, plan, open, kept, finished, onSource }: {
           <Arrive index={8}>
             <Say role="body">{`${gear.length ? `Have ready: ${gear.length > 1 ? `${gear.slice(0, -1).join(', ')} and ${gear[gear.length - 1]}` : gear[0]}.` : 'Everything you need is on the gym floor.'}${body === count ? ' All of it is bodyweight.' : ''}`}</Say>
           </Arrive>
-          <Arrive index={8} style={s.withHelp}>
-            <Say role="body" style={s.fill}>Go slowly. Some soreness afterward is normal. Sharp pain is not: stop if you feel it.</Say>
+          <Arrive index={8} style={look.reading > 1.5 ? undefined : s.withHelp}>
+            <Say role="body" style={look.reading > 1.5 ? undefined : s.fill}>Go slowly. Some soreness afterward is normal. Sharp pain is not: stop if you feel it.</Say>
             <View style={look.reading > 1.5 ? s.helpWide : s.help}><Help label="How safe is this" onPress={() => onSource('harm')} /></View>
           </Arrive>
         </>
@@ -407,7 +407,7 @@ const s = StyleSheet.create({
   history: { paddingTop: g.s40 },
   help: { marginTop: -g.s10, marginRight: -g.s12 },
   tight: { gap: g.s6 },
-  helpWide: { marginTop: -g.s10 },
+  helpWide: { marginLeft: -g.s6 },
   didList: { gap: g.s10 },
   did: { gap: g.s0 },
   didHead: { flexDirection: 'row', alignItems: 'center', gap: g.s12 },
