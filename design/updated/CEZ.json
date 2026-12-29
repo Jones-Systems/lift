@@ -1,0 +1,62 @@
+{
+  "code": "CEZ",
+  "new": true,
+  "title": "Easier to see: ten takes",
+  "state": "draft",
+  "summary": "Ten different ways to make Form readable right now, for one evening, for a workout or for good.",
+  "changes": [
+    "1. Standard: One choice for everything: five real lines from today's workout, tap the first easy one, see Today and a set, then keep it.",
+    "2. Standard: No settings: spread two fingers or pull the Aa down, and each screen keeps its own size with Undo beside it.",
+    "3. Standard: Form follows the phone by itself and offers once, in place, after you make two things larger by hand.",
+    "4. Standard: Only the workout changes, only while the phone is on the floor, and it ends by itself.",
+    "5. Refined: Two real pieces of Form, one above the other: a few touches settle words, ink, buttons and pictures.",
+    "6. Refined: One button in the same corner of every screen makes everything larger now and is gone by morning.",
+    "7. Refined: Nothing on the page grows: touch a line to see it large at the foot of the screen and hear it.",
+    "8. Clinical: Touch the number you look for and it takes the room, separately for sets, rests and Today.",
+    "9. Clinical: Choose All, Few or One; fewer things on a screen means larger ones, down to one at a time.",
+    "10. Clinical: Two saved views set piece by piece over the live screen; Form changes over when a workout starts."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: tap the line you can read",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: spread any screen and keep it",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: Form offers once and says why",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: a view for the phone on the floor",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: this one or that one",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: larger until morning",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: touch a line and hear it",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: give one number the room",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: how many things at once",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: one view for home, one for workouts",
+      "path": "?gallery=1&page=set-cez&chrome=0&v=10"
+    }
+  ]
+}
