@@ -76,12 +76,12 @@ export function V10({ state, onScreen }: VersionProps) {
   if (tab === 'coach') {
     const quick = s.talk.length === 1 ? ['I’m in a hotel next week', 'Nothing’s different'] : s.on ? ['The trip is off', 'I’m staying until Sunday'] : ['The hotel has a gym', 'The trip is off'];
     return (
-      <Page id="coach" pad={20} tabs={tabs} end={s.talk.length > 1 ? s.talk.length : undefined} dock={<><Wrap>{quick.map((one) => <Choice key={one} label={one} on={false} onPress={() => say(one)} />)}</Wrap><Gap h={4} /><View style={css.row}><View style={css.fill}><Field label="Write to Coach" placeholder="Where, and until when?" value={text} onChange={setText} onDone={() => text.trim() && say(text.trim())} /></View><Tap label="Send" off={!text.trim()} onPress={() => say(text.trim())} style={[css.send, { backgroundColor: look.accent }]}><Icon name="send" size={20} color={look.onAccent} /></Tap></View></>}>
+      <Page id="coach" pad={20} tabs={tabs} end={s.talk.length > 1 ? s.talk.length : undefined} dock={<><Wrap style={large ? css.replies : undefined}>{quick.map((one) => <Choice key={one} label={one} on={false} onPress={() => say(one)} />)}</Wrap><Gap h={4} /><View style={css.row}><View style={css.fill}><Field label="Write to Coach" placeholder={large ? 'Where to?' : 'Where, and until when?'} value={text} onChange={setText} onDone={() => text.trim() && say(text.trim())} /></View><Tap label="Send" off={!text.trim()} onPress={() => say(text.trim())} style={[css.send, { backgroundColor: look.accent }]}><Icon name="send" size={20} color={look.onAccent} /></Tap></View></>}>
         <Gap h={6} /><T v="title" header>Coach</T><Gap h={16} />
         {s.talk.map((one, i) => (
           <Reveal key={i} style={[css.talk, one.mine ? { alignSelf: 'flex-end', maxWidth: '88%', backgroundColor: look.tint, borderRadius: look.round, paddingHorizontal: 16, paddingVertical: 10 } : null]}><T>{one.text}</T>
             {one.card && i === s.talk.map((x) => !!x.card).lastIndexOf(true) ? <><Gap h={10} />{card}</> : null}
-            {one.days ? <><Gap h={6} />{workoutsIn(s.day, s.day + 9).map(({ day, workout }) => { const moved = s.on && day >= 7 && day <= s.to; return <View key={day} style={css.next}><T c={look.soft} style={css.when}>{dayDate(day)}</T><T v="strong" style={css.fill}>{workout.name}</T><T c={moved ? look.accent : look.soft}>{moved ? 'Trip' : workout.place === 'gym' ? 'Gym' : 'Home'}</T></View>; })}</> : null}
+            {one.days ? <><Gap h={6} />{workoutsIn(s.day, s.day + 9).map(({ day, workout }) => { const moved = s.on && day >= 7 && day <= s.to; return <View key={day} style={large ? css.talk : css.next}><T c={look.soft} style={large ? undefined : css.when}>{dayDate(day)}</T><T v="strong" style={large ? undefined : css.fill}>{workout.name}</T><T c={moved ? look.accent : look.soft}>{moved ? 'Trip' : workout.place === 'gym' ? 'Gym' : 'Home'}</T></View>; })}</> : null}
           </Reveal>
         ))}
         <Undo text={last} onUndo={() => undo()} />
@@ -104,6 +104,6 @@ export function V10({ state, onScreen }: VersionProps) {
   );
 }
 const css = StyleSheet.create({
-  fill: { flex: 1 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, stats: { flexDirection: 'row', alignItems: 'center', gap: 10 }, card: { paddingHorizontal: 18, paddingVertical: 14 }, talk: { marginBottom: 16 }, next: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 }, when: { width: 58 }, send: { width: 52, height: 52, borderRadius: 26, alignItems: 'center' },
+  fill: { flex: 1 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, stats: { flexDirection: 'row', alignItems: 'center', gap: 10 }, card: { paddingHorizontal: 18, paddingVertical: 14 }, talk: { marginBottom: 16 }, replies: { flexDirection: 'column', flexWrap: 'nowrap' }, next: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40 }, when: { width: 58 }, send: { width: 52, height: 52, borderRadius: 26, alignItems: 'center' },
   change: { paddingVertical: 8, minHeight: 56 }, struck: { textDecorationLine: 'line-through' }, inside: { paddingBottom: 12 }, ledger: { flexDirection: 'row', gap: 12, paddingVertical: 6 }, stack: { flexDirection: 'column', gap: 0 }, pill: { paddingHorizontal: 18, paddingVertical: 10 },
 });

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
 import { BAND, fit, FLOOR, gain, GYM, HOME, names, pairsText, PRESS, RACK, tally, THING_IDS, THINGS, WEEK, weekTruth, type Kit, type Thing, type Workout } from '../data';
-import { Back, Btn, Choice, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
+import { Back, Btn, Choice, Gap, Page, Reveal, Stepper, T, Tabs, Tap, Undo, useLarge, useLook, useScreen, useUndo, Wrap, type TabId, type VersionProps } from '../look';
 import { MoveList, OtherTab, PairPicker, Run } from '../shell';
 
 type S = { step: 'here' | 'workout' | 'run' | 'new'; kit: Kit; home: Kit; pick: string; got: string | null };
@@ -18,7 +18,7 @@ const WISH: readonly { id: string; name: string; add: { thing?: Thing; pair?: nu
 const small = (one: Workout) => one.id === FLOOR.id || one.id === BAND.id;
 
 export function V4({ state, onScreen }: VersionProps) {
-  const look = useLook(), { s, set, undo, last } = useUndo<S>({ ...START, ...(OPEN[state ?? ''] ?? {}) }), [tab, setTab] = useState<TabId>('today'), [rack, setRack] = useState(state === 'some'), [weigh, setWeigh] = useState(false);
+  const look = useLook(), large = useLarge(), { s, set, undo, last } = useUndo<S>({ ...START, ...(OPEN[state ?? ''] ?? {}) }), [tab, setTab] = useState<TabId>('today'), [rack, setRack] = useState(state === 'some'), [weigh, setWeigh] = useState(false);
   useScreen(`${s.step}-${tab}`, onScreen);
   const go = (next: TabId) => { setTab(next); if (next === 'today') set({ step: 'here' }); };
   if (tab !== 'today') return <OtherTab tab={tab} go={go} work={{ name: PRESS.name, minutes: PRESS.minutes, fits: fit(PRESS, s.kit), kit: s.kit, at: s.kit === s.home ? 'at home' : 'with what’s here', away: s.kit !== s.home }} places={[{ ...HOME, kit: s.home }, GYM]} link={tab === 'progress' ? 'What would one new thing change?' : 'Use what’s here'} onLink={() => { setTab('today'); set({ step: tab === 'progress' ? 'new' : 'here' }); }} say="Tap what you can see around you, and I’ll put the closest workouts first." />;
@@ -74,7 +74,7 @@ export function V4({ state, onScreen }: VersionProps) {
   const short = THING_IDS.filter((thing) => s.kit.has[thing] !== true).map((thing) => ({ thing, ...gain(s.kit, thing === 'dumbbells' ? { thing, pair: 20 } : { thing }, [PRESS]) })).filter((one) => one.names.length).sort((a, b) => b.names.length - a.names.length)[0];
   return (
     <Page id="here" tabs={<Tabs at="today" onGo={go} />} dock={<Btn label="Open this workout" onPress={() => set({ step: 'workout', pick: first.id })} testID="v4-open" />}>
-      <View style={css.head}><T c={look.soft} style={css.fill}>Thursday 7 January</T><Tap label={atHome ? 'Not at home' : 'Same as home'} onPress={() => { setRack(false); setWeigh(false); set({ kit: atHome ? EMPTY : s.home }, atHome ? 'Starting from nothing' : 'Same as home'); }} testID="v4-clear"><T v="strong" c={look.accent}>{atHome ? 'Not at home' : 'Same as home'}</T></Tap></View>
+      <View style={large ? undefined : css.head}><T c={look.soft} style={large ? undefined : css.fill}>Thursday 7 January</T><Tap label={atHome ? 'Not at home' : 'Same as home'} onPress={() => { setRack(false); setWeigh(false); set({ kit: atHome ? EMPTY : s.home }, atHome ? 'Starting from nothing' : 'Same as home'); }} testID="v4-clear"><T v="strong" c={look.accent}>{atHome ? 'Not at home' : 'Same as home'}</T></Tap></View>
       <T v="display" header>{atHome ? 'What you have' : nothing ? 'What can you see?' : 'What’s here'}</T><Gap h={12} />
       <Wrap>{THING_IDS.map((thing) => <Choice key={thing} role="checkbox" label={THINGS[thing].name} on={s.kit.has[thing] === true} onPress={() => flip(thing)} />)}</Wrap>
       {s.kit.has.dumbbells ? (

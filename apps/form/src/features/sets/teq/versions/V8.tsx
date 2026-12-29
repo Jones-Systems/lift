@@ -50,7 +50,7 @@ export function V8({ state, onScreen }: VersionProps) {
       <View style={css.row}><T v="strong" style={css.fill}>Pairs here</T>{whole ? <T c={look.soft}>{`every 5 lb to ${place.kit.pairs[place.kit.pairs.length - 1]}`}</T> : null}</View>
       {whole ? null : place.kit.pairs.length ? <Wrap style={css.up}>{place.kit.pairs.map((lb) => <Choice key={lb} role="checkbox" label={s.taken.includes(lb) ? `${lb}, taken` : `${lb} lb`} say={`${lb} pound pair, options`} on={pair === lb} onPress={() => setPair(pair === lb ? null : lb)} />)}</Wrap> : <T c={look.soft}>None that you know of. The plan uses body weight here until you add a pair you’ve seen.</T>}
       {pair !== null && !whole ? <Reveal><View style={css.wrap}><Btn kind="plain" wide={false} label={s.taken.includes(pair) ? 'It’s free again' : 'Taken today'} onPress={() => { set({ taken: s.taken.includes(pair) ? s.taken.filter((x) => x !== pair) : [...s.taken, pair] }, s.taken.includes(pair) ? `${pair} lb pair is free again` : `${pair} lb pair taken, today only`); setPair(null); }} /><Btn kind="plain" wide={false} label="Not here any more" onPress={() => { edit(place.kit.pairs.filter((x) => x !== pair), `${pair} lb pair taken off`); setPair(null); }} /></View></Reveal> : null}
-      <Undo text={last} onUndo={() => undo()} /><Gap h={14} />
+      <Undo text={last} onUndo={() => undo({ try: null })} /><Gap h={14} />
 
       <View style={css.legend}><View style={[css.dot, { backgroundColor: look.accent }]} /><T v="small" c={look.soft}>now</T><View style={[css.dot, { borderWidth: 2, borderColor: look.accent }]} /><T v="small" c={look.soft}>next pair up</T><View style={[css.want, { backgroundColor: look.wait }]} /><T v="small" c={look.soft}>planned, not here</T></View>
       {scales.map((one) => {
