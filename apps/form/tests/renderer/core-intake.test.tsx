@@ -39,7 +39,7 @@ async function answer(choice: string | RegExp) {
 describe('Core first run', () => {
   test('Dawn confirms one editable practice set, keeps it out of history and starts the adjusted workout as previewed', async () => {
     await welcome('dawn');
-    expect(screen.getByText('Step onto the mat.')).toBeTruthy();
+    expect(screen.getByText('Strength that fits your week.')).toBeTruthy();
     await press('Get started');
     expect(screen.queryByRole('button', { name: 'Log a rep' })).toBeNull();
     await press('Increase reps');

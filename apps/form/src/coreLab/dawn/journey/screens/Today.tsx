@@ -39,6 +39,7 @@ export function Today() {
   const gutter = useGutter();
   const inset = { paddingHorizontal: gutter };
   const close = () => show(undefined);
+  const name = profile.name.trim();
 
   const saved = active ? null : latest;
   const paused = !active && !saved && (profile.avoid === 'pause' || !plan.total);
@@ -92,9 +93,9 @@ export function Today() {
       <DawnScroll contentContainerStyle={s.content} onLayout={({ nativeEvent: { layout } }) => measure(old =>
         old.width === layout.width && old.height === layout.height ? old : layout)}>
         <View style={[s.header, inset]}>
-          <View accessible accessibilityLabel={new Date(now).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} style={s.date}>
-            <Txt role="title">{new Date(now).toLocaleDateString('en-US', { weekday: brief ? 'short' : 'long' })}</Txt>
-            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { month: brief ? 'short' : 'long', day: 'numeric' })}</Txt>
+          <View style={s.date}>
+            <Txt role="title" lines={1}>{brief ? new Date(now).toLocaleDateString('en-US', { weekday: 'short' }) : name ? `Hi, ${name}` : 'Hello'}</Txt>
+            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { weekday: brief ? undefined : 'long', month: 'short', day: 'numeric' })}</Txt>
           </View>
           <View style={s.ways}>
             <Way icon="calendar-days" label="Schedule" onPress={go.schedule} />
@@ -237,7 +238,7 @@ const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
-  date: { flexGrow: 1 },
+  date: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   ways: { flexDirection: 'row', columnGap: d.gap.md },
   way: { minWidth: d.touch, minHeight: d.touch, alignItems: 'center', justifyContent: 'center' },
   hero: { marginTop: d.gap.sm, zIndex: 1 },
