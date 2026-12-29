@@ -28,15 +28,16 @@ const start = session => `<section class="g-start v-container" aria-labelledby="
       ${question('minutes', 'How much time?', '35 minutes', timeOptions(usual).map(minutes => `<button type="button" data-set-minutes="${minutes}" aria-pressed="${minutes === usual.minutes}"><strong>${minutes}</strong><span>minutes</span></button>`).join(''))}
       ${question('equipment', 'What equipment?', equipmentAnswer.dumbbells, Object.entries(equipmentAnswer).map(([id, label]) => `<button type="button" data-set-equipment="${id}" aria-pressed="${id === usual.equipment}"><strong>${label}</strong></button>`).join(''))}
     </ol>
-    <div class="g-shortcuts" role="group" aria-label="Or start from a day like this"><p>Or start from a day like this</p><button type="button" class="g-reset" data-reset>Start over</button>${days.map(day => `<button type="button" ${kit.preset(day.state)} aria-pressed="false">${e(day.title)}</button>`).join('')}</div>
+    <div class="g-shortcuts" role="group" aria-label="Or start from a day like this"><p>Or start from a day like this</p><button type="button" class="g-reset" data-day-state='${e(JSON.stringify(usual))}' aria-pressed="true">The usual day</button>${days.map(day => `<button type="button" ${kit.preset(day.state)} aria-pressed="false">${e(day.title)}</button>`).join('')}</div>
   </div>
   <div class="g-sheet" aria-label="Today's example session" role="region">
-    <div class="g-sheet-head"><div><p class="g-day">Wednesday, today</p><h2 data-view="title">${e(session.title)}</h2></div><p class="g-total"><strong data-total>${session.minutes}</strong><span> min</span></p></div>
-    <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
+    <div class="g-sheet-head"><div><p class="g-day">An example Wednesday</p><h2 data-view="title">${e(session.title)}</h2></div><p class="g-total"><strong data-total>${session.minutes}</strong><span> min</span></p></div>
+    <div class="g-change"><p data-change-line tabindex="-1">${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
     <ol class="g-column" data-column aria-label="Parts of the session, in order">${parts(session)}</ol>
     <div class="g-sheet-foot"><p data-reason>${e(reasonLine(usual))}</p><a class="g-main" href="#session">Go through it</a></div>
     <p class="g-sr" role="status" data-status></p>
   </div>
+  <noscript><p class="g-note">The session below is complete, but it needs JavaScript to change with your answers.</p></noscript>
   <p class="g-note">Form is a strength and movement app in development. This is a made-up example, and nothing you tap is saved.</p>
 </section>`;
 
@@ -50,8 +51,9 @@ const walk = session => {
     <div class="g-stage-do">
       <div class="g-sets" data-sets role="group" aria-label="Mark what you have done">${setButtons(first)}</div>
       <div class="g-after"><p data-walk-say role="status">Tap when you have done it.</p>${undo('data-walk-undo', 'Undo the last mark')}</div>
+      <p class="g-sr" role="status" data-walk-place></p>
+      <div class="g-steps"><button type="button" class="g-quiet" data-walk-back aria-disabled="true">Back</button><button type="button" class="g-main" data-walk-next><span>Next:</span> <span data-next-name>${e(list[1].name)}</span></button></div>
       <div class="g-breath" data-breath-box hidden><button type="button" data-breathe aria-pressed="false">Breathe with the light</button><p data-breath-say aria-live="polite">Five slow breaths. The light rises as you breathe in.</p></div>
-      <div class="g-steps"><button type="button" class="g-quiet" data-walk-back disabled>Back</button><button type="button" class="g-main" data-walk-next><span>Next:</span> <span data-next-name>${e(list[1].name)}</span></button></div>
     </div>
   </div>
   <p class="g-note">Fictional targets for illustration. This is not exercise instruction or a personal assessment.</p>
@@ -62,11 +64,11 @@ const weekSection = () => {
   const list = week(usual), today = list.find(day => day.today);
   return `<section class="g-week v-container" aria-labelledby="g-week-title">
   <div class="g-week-words"><h2 id="g-week-title">A change today, and the week still holds</h2><p>When a day gets shorter or calmer, the rest of the week makes room for it. Try it on this Wednesday.</p>
-    <div class="g-week-try" role="group" aria-label="Change Wednesday"><button type="button" data-day-state='${e(JSON.stringify(usual))}' aria-pressed="true">As usual</button><button type="button" data-day-state='${e(JSON.stringify(days[0].state))}' aria-pressed="false">20 minutes</button><button type="button" data-day-state='${e(JSON.stringify(days[2].state))}' aria-pressed="false">Calmer</button></div>
-    <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
+    <div class="g-week-try" role="group" aria-label="Change Wednesday"><button type="button" data-day-state='${e(JSON.stringify(usual))}' aria-pressed="true">35 minutes</button><button type="button" data-day-state='${e(JSON.stringify(days[0].state))}' aria-pressed="false">20 minutes</button><button type="button" data-day-state='${e(JSON.stringify(days[2].state))}' aria-pressed="false">Calmer</button></div>
+    <div class="g-change"><p data-change-line tabindex="-1">${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
   </div>
   <div class="g-week-chart"><p class="g-chart-title">Minutes each day</p><div class="g-days" data-week>${list.map(day => day.minutes ? `<button type="button" class="g-dayb" data-day-id="${day.id}" aria-pressed="${day.today}" style="--m:${day.minutes}" aria-label="${day.name}, ${day.minutes} minutes"><span class="g-day-num">${day.minutes}</span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></button>` : `<div class="g-dayb" data-day-id="${day.id}" style="--m:0"><span class="g-day-num"></span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></div>`).join('')}</div>
-    <p class="g-day-text" data-day-text><strong>${today.name}, today: ${e(lowerFirst(today.title))}.</strong> ${e(today.text)}</p></div>
+    <p class="g-day-text" data-day-text><strong>${today.name}: ${e(lowerFirst(today.title))}.</strong> ${e(today.text)}</p></div>
 </section>`;
 };
 const lowerFirst = text => text.charAt(0).toLowerCase() + text.slice(1);
@@ -75,7 +77,7 @@ const places = () => `<section class="g-places" aria-labelledby="g-places-title"
   <h2 id="g-places-title">The same movement, wherever you are</h2>
   <div class="g-pattern" role="group" aria-label="Kind of movement" data-patterns>${patternTabs('squat')}</div>
   <div class="g-versions">${[['gym', 'At a gym'], ['dumbbells', 'With dumbbells'], ['bodyweight', 'With no equipment']].map(([id, label]) => `<button type="button" class="g-version" data-set-equipment="${id}" aria-pressed="${id === usual.equipment}"><span class="g-version-where">${label}</span><span class="g-version-name" data-version="${id}">${e(patternName('squat', id))}</span><span class="g-version-use"><span class="g-when-off">Use this today</span><span class="g-when-on">In today’s session</span></span></button>`).join('')}</div>
-  <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
+  <div class="g-change"><p data-change-line tabindex="-1">${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
 </div></section>`;
 
 const idea = demo => `<section class="g-idea v-container" id="demo" aria-labelledby="g-idea-title">
@@ -85,16 +87,18 @@ const idea = demo => `<section class="g-idea v-container" id="demo" aria-labelle
   ${demo.replace(/<td>(\d)<\/td>/g, '<td><span class="g-tally" style="--n:$1"></span>$1</td>')}
 </section>`;
 
+// The planning article leads: a week that fits is this page's own idea.
+const lead = articles => [...articles].sort((a, b) => Number(b.href.includes('movement-week')) - Number(a.href.includes('movement-week')));
 const reading = articles => `<section class="g-reading v-container" aria-labelledby="g-reading-title">
   <div class="g-reading-top"><h2 id="g-reading-title">Worth a read</h2><a href="/variations/guided/journal/">All of the journal</a></div>
-  <div class="g-articles">${articles.map(article => `<a class="g-article" href="${e(article.href)}"><h3>${e(article.title)}</h3><p>${e(article.description)}</p><span>Read the article</span></a>`).join('')}</div>
+  <div class="g-articles">${lead(articles).map(article => `<a class="g-article" href="${e(article.href)}"><h3>${e(article.title)}</h3><p>${e(article.description)}</p><span class="g-read">Read the article</span></a>`).join('')}</div>
 </section>`;
 
-const closing = `<section class="g-close" aria-labelledby="g-close-title"><div class="v-container"><h2 class="g-side" id="g-close-title">Today is a good place to start.</h2><p>Form is still being made. Sign-up is not open yet, so there is nothing to join. The example is yours to try.</p><a class="g-main" href="#g-start-title">Choose your starting point</a></div></section>`;
+const closing = `<section class="g-close" aria-labelledby="g-close-title"><div class="v-container"><h2 id="g-close-title">Today is a good place to start.</h2><p>Form is still being made. Sign-up is not open yet, so there is nothing to join. The example is yours to try.</p><a class="g-main" href="#g-start-title">Choose your starting point</a></div></section>`;
 
 export function renderVariant({ demo, articles }) {
   const session = buildSession(usual);
-  return `<div class="guided-page" data-light="usual" ${kit.scope(usual)}>
+  return `<script src="/assets/variant-guided-live.mjs"></script><div class="guided-page" data-light="usual" ${kit.scope(usual)}>
 <div class="g-deep">${start(session)}${walk(session)}</div>
 <div class="g-paper">${weekSection()}${places()}${idea(demo)}${reading(articles)}</div>
 ${closing}

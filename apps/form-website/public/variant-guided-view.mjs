@@ -22,7 +22,7 @@ export function changeLine(input) {
   const swapped = state.equipment !== BASE.equipment;
   if (state.minutes === 20) return `15 minutes shorter${swapped ? `, ${place[state.equipment]}` : ''}. The ${carryOf(state)} moves to Friday.`;
   if (state.minutes === 50) return `15 minutes longer${swapped ? `, ${place[state.equipment]}` : ''}. Single-leg work and mobility join.`;
-  return swapped ? `The same session, ${place[state.equipment]}.` : 'Your usual Wednesday, unchanged.';
+  return swapped ? `The same session, ${place[state.equipment]}.` : 'The usual Wednesday, unchanged.';
 }
 
 export function reasonLine(input) {
@@ -44,7 +44,7 @@ function partNote(block) {
   const before = usualPart(block.id);
   if (block.change === 'moved') return 'moved to Friday';
   if (block.change === 'added') return 'added';
-  if (block.change === 'swapped') return `in place of ${lower(before.name)}`;
+  if (block.change === 'swapped') return `was ${lower(before.name)}`;
   if (block.change === 'shortened') return /^\d sets/.test(block.detail) ? 'one set fewer' : `was ${before.minutes} min`;
   return '';
 }
