@@ -23,7 +23,7 @@ ${changeLine('Set your own week.', 'often minutes')}
 </section>
 <section class="st-panel" id="missed-weeks" aria-labelledby="st-missed">
 <h2 id="st-missed">Missed weeks are normal</h2>
-<p>There will be colds, visitors, trips, and weeks when nothing goes to plan. Take some out and see what is left.</p>
+<p>There will be colds, visitors, trips, and weeks when nothing goes to plan. Skip a few weeks here and see how much is left.</p>
 <p class="st-one">${stepper({field: 'missed', label: 'Weeks missed in the year', value: 'no weeks missed', less: 'Fewer weeks missed', more: 'More weeks missed', atStart: true})}</p>
 ${changeLine('', 'missed')}
 <p class="st-strong" data-say="missed">${say.missed}</p>

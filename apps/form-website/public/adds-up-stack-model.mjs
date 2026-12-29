@@ -66,7 +66,7 @@ export function words(state) {
     minutes: `${state.minutes} minutes`,
     missed: state.missed
       ? `With ${weeksText(state.missed)} missed, ${hoursText(year.minutes)} are still in the stack. Without a gap it would be ${hoursText(full.minutes)}.`
-      : `Nothing taken out yet: all 52 weeks, ${hoursText(full.minutes)}.`,
+      : `With no weeks missed, the year comes to ${hoursText(full.minutes)}.`,
     sets: `${count(lift.sessions)} sessions × ${lift.each} ${lift.each === 1 ? 'set' : 'sets'} = ${count(lift.sets)} sets`,
     lifts: `${count(lift.sets)} sets × ${LIFTS_IN_A_SET} lifts × ${state.pounds} pounds = ${count(lift.pounds)} pounds`,
     lifted: `${count(lift.pounds)} pounds`,
