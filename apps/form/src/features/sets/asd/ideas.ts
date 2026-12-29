@@ -2,7 +2,7 @@
 import type { Look } from './looks';
 export type Idea = { v: number; look: Look['id']; name: string; idea: string; states: readonly string[] };
 export const IDEAS: readonly Idea[] = [
-  { v: 1, look: 'standard', name: 'Change it where you see it', idea: 'There is no Settings screen: press Adjust and every word on Today, Coach and Progress that can be changed or removed opens right there.', states: ['start', 'adjust', 'changed', 'photos', 'account', 'leave', 'after'] },
+  { v: 1, look: 'standard', name: 'Change it where you see it', idea: 'There is no Settings screen: press Adjust and every word in the app that can be changed or removed opens right there.', states: ['start', 'adjust', 'changed', 'photos', 'account', 'leave', 'after'] },
   { v: 2, look: 'standard', name: 'Say it to Coach', idea: 'You say what you want in your own words, and Coach answers with the changed control and an Undo, or asks which of two things you meant.', states: ['start', 'chat', 'changed', 'data', 'unsure', 'copy', 'leave', 'after'] },
   { v: 3, look: 'standard', name: 'See it before you keep it', idea: 'A live piece of your own app fills the screen: try a setting, a removal or leaving on it, compare it with now, and nothing is real until you keep it.', states: ['start', 'look', 'compare', 'data', 'problem', 'leave', 'after'] },
   { v: 4, look: 'standard', name: 'What’s going on', idea: 'You name the situation, such as lending your phone or being away, and several settings change together until a day you pick, then go back by themselves.', states: ['start', 'situations', 'on', 'back', 'leave', 'waiting', 'after'] },
