@@ -71,7 +71,7 @@ void main(){
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vFibre; in vec2 vLit; in vec4 vShadow;
-uniform vec3 uEye, uL, uR, uStone, uCloth, uDark, uBright, uCool, uMain[2], uHelp[2], uJoint; uniform float uCoolness; uniform vec4 uJoints[JOINTS]; uniform float uJointOn[JOINTS]; uniform sampler2D uSM; out vec4 col;
+uniform vec3 uEye, uL, uR, uStone, uCloth, uShorts, uHair, uDark, uBright, uCool, uMain[2], uHelp[2], uJoint; uniform float uCoolness; uniform vec4 uJoints[JOINTS]; uniform float uJointOn[JOINTS]; uniform sampler2D uSM; out vec4 col;
 DRESS
 LIGHT
 float edge(float at, float x){ float w=fwidth(x)*.8+.0004; return smoothstep(at-w,at+w,x); }
@@ -89,7 +89,7 @@ float face(){
 void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); if(dot(N,V)<0.) N=normalize(N-V*dot(N,V)*1.02); float nl=dot(N,uL), sh=mix(1.,shade(),smoothstep(0.,.3,nl));
   float trunk=vArm<.5?1.:smoothstep(ARM_TOP,ARM_TOP+.012,p.y); float shorts=edge(HEM,p.y)*(1.-edge(WAIST,p.y))*step(vArm,.5), dTop=topAt(p), top=into(dTop)*trunk, cloth=max(shorts,top), hair=vHead>.5?smoothstep(.004,-.02,hairAt(p)):0.;
-  float mottle=noise(p*21.)*.6+noise(p*57.)*.4-.5; vec3 base=mix(uStone*(1.+mottle*.055),uCloth*(1.+mottle*.03),cloth); base*=1.-hair*(.10+.09*(noise(p*vec3(170.,110.,140.))-.5)); base*=1.-face();
+  float mottle=noise(p*21.)*.6+noise(p*57.)*.4-.5; vec3 base=mix(uStone*(1.+mottle*.055),mix(uCloth,uShorts,shorts)*(1.+mottle*.03),cloth); base=mix(base,uHair*(1.+.16*(noise(p*vec3(170.,110.,140.))-.5)),hair); base*=1.-face();
   // The hem and the neckline cast a thread of shadow, so cloth reads as lying on the body.
   base*=1.-.22*(exp(-abs(p.y-HEM)*340.)*step(vArm,.5)+exp(-abs(dTop)*340.)*step(.97,p.y)*(vArm<.5?1.:smoothstep(1.3,1.32,p.y))+.5*exp(-abs(p.y-.962)*420.)*step(vArm,.5));
   float ao=smoothstep(-.12,.82,vAo), f=1.-max(dot(N,V),0.), d=smoothstep(-.42,.96,nl)*mix(.34,1.,sh);
@@ -310,7 +310,7 @@ export class FormRenderer {
     gl.depthMask(false); wall(1, false); gl.depthMask(true);
     this.floor(now.row, vp, svp, (box.z0 + box.z1) / 2, colour((l) => l.shadow), room.core.map((x) => x * mixed((l) => [l.pool])[0]), mixed((l) => [l.shade])[0]);
     const surf = this.program('body', VS, FS_BODY), v3 = (n: string, x: number[]) => gl.uniform3fv(surf.u(n), x); gl.useProgram(surf.p); v3('uEye', eye); v3('uL', L); v3('uR', R); gl.uniform1i(surf.u('uSM'), 1);
-    v3('uStone', colour((l) => l.stone)); v3('uCloth', colour((l) => l.cloth)); v3('uDark', dark); v3('uBright', bright); v3('uCool', colour((l) => l.cool)); gl.uniform1f(surf.u('uCoolness'), mixed((l) => [l.coolness])[0]);
+    v3('uStone', colour((l) => l.stone)); v3('uCloth', colour((l) => l.cloth)); v3('uShorts', colour((l) => l.shorts)); v3('uHair', colour((l) => l.hair)); v3('uDark', dark); v3('uBright', bright); v3('uCool', colour((l) => l.cool)); gl.uniform1f(surf.u('uCoolness'), mixed((l) => [l.coolness])[0]);
     v3('uMain', mixed((l) => l.main.flatMap(rgb))); v3('uHelp', mixed((l) => l.help.flatMap(rgb))); v3('uJoint', colour((l) => l.joint)); gl.uniform4fv(surf.u('uJoints'), lights.joints); gl.uniform1fv(surf.u('uJointOn'), lights.jointOn);
     this.draw(surf, vp, svp, lights, room.breath);
     this.props(track, now.row, vp, svp, L, eye, { colour: colour((l) => l.prop), seat: colour((l) => l.seat), dark, bright }, room.seat);

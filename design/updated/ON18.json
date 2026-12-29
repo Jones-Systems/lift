@@ -5,6 +5,7 @@
   "state": "draft",
   "summary": "A first run in which one lifelike 3D figure stands behind every screen and lights up what each answer means for the body.",
   "changes": [
+    "Every screen is now light paper with dark text and the app’s one green, and the figure has natural skin, hair and plain training clothes. Layout and behavior are the same.",
     "One lit figure fills the whole screen from the first page to the first workout. You can turn it and tap any muscle.",
     "Each answer lights the muscles the plan will train, turns the figure, or changes the movement it shows.",
     "Everyday moments such as stairs or a heavy bag are shown next to the exercise that trains the same muscles.",

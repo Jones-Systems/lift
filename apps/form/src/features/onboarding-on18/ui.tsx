@@ -14,10 +14,10 @@ export const LookProvider = LookContext.Provider;
 export const useLook = () => useContext(LookContext);
 export const lookOf = (id: StageLook, textScale: number, calm: boolean): Look => ({ id, p: palette[id], scale: textScale * (id === 'clear' ? clearScale : 1), large: textScale > 1.3, calm });
 
-type Tone = 'ink' | 'soft' | 'lit' | 'onAction' | 'onLit';
+type Tone = 'ink' | 'soft' | 'lit' | 'warn' | 'onAction' | 'onLit';
 export function T({ role = 'body', tone = 'ink', style, ...rest }: Omit<TextProps, 'role'> & { role?: TypeRole; tone?: Tone; style?: StyleProp<TextStyle> }) {
   const { p, scale } = useLook(), r = type[role], k = Math.min(scale, r.cap * (scale > 1 ? 1 : scale));
-  const color = tone === 'ink' ? p.ink : tone === 'soft' ? p.soft : tone === 'lit' ? p.litText : tone === 'onAction' ? p.onAction : p.onLit;
+  const color = tone === 'ink' ? p.ink : tone === 'soft' ? p.soft : tone === 'lit' ? p.litText : tone === 'warn' ? p.warn : tone === 'onAction' ? p.onAction : p.onLit;
   return <Text maxFontSizeMultiplier={r.cap} {...rest} style={[{ fontFamily: face[r.font], fontSize: r.size * k, lineHeight: r.line * k, color }, style]} />;
 }
 

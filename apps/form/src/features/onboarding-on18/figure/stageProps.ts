@@ -22,7 +22,7 @@ export type Shot = Readonly<{
 }>;
 
 export type StageLook = 'gallery' | 'clear';
-/** The colour of the light on the wall. All three are equally dark, so words keep their contrast. */
+/** The colour of the light on the wall. All three are equally light, so words keep their contrast. */
 export type StageWall = 'green' | 'sea' | 'dusk';
 
 /** One small mark standing on the body, such as an area to go easy on. */

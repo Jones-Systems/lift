@@ -43,8 +43,8 @@ export function LookStep({ setLook }: StepProps) {
     <>
       <Head title="How should it look?" lead="Everything changes with it, on this screen and all the others." />
       <View style={q.pair} accessibilityRole="radiogroup">
-        <Chip label="Standard" detail="Quiet and dark" on={id === 'gallery'} onPress={() => setLook('gallery')} testID="on18-look-gallery" style={s.fill} />
-        <Chip label="Easier to see" detail="Larger and lighter" on={id === 'clear'} onPress={() => setLook('clear')} testID="on18-look-clear" style={s.fill} />
+        <Chip label="Standard" detail="Quiet and light" on={id === 'gallery'} onPress={() => setLook('gallery')} testID="on18-look-gallery" style={s.fill} />
+        <Chip label="Easier to see" detail="Larger and clearer" on={id === 'clear'} onPress={() => setLook('clear')} testID="on18-look-clear" style={s.fill} />
       </View>
       <Reply text={id === 'clear' ? 'Larger words, stronger contrast and wider buttons. Aa at the top switches it back.' : 'If words are hard to read here, try the other one. Aa at the top switches at any time.'} />
     </>
@@ -273,12 +273,12 @@ export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
     <>
       <Head title="Keep your plan" help="What is saved, and what is not" onHelp={() => openInfo('privacy')} />
       <TextInput value={email} onChangeText={setEmail} placeholder="Email address" placeholderTextColor={p.soft} accessibilityLabel="Email address" autoCapitalize="none" autoComplete="email" keyboardType="email-address" inputMode="email" testID="on18-email"
-        style={[q.input, { color: p.ink, borderColor: asked && !good ? p.lit : p.edge, backgroundColor: p.quiet, fontFamily: face.body, fontSize: type.body.size * scale }]} />
+        style={[q.input, { color: p.ink, borderColor: asked && !good ? p.warn : p.edge, backgroundColor: p.quiet, fontFamily: face.body, fontSize: type.body.size * scale }]} />
       <View>
         <Option many label="Save my answers and plan" detail="Needed to keep them" on={agree} onPress={() => setAgree(!agree)} testID="on18-consent-plan" />
         {answers.areas.length ? <Option many label="Save what I go easy on" detail="Optional. Used only to choose movements" on={health} onPress={() => setHealth(!health)} testID="on18-consent-health" /> : null}
       </View>
-      {asked && (!good || !agree) ? <View accessibilityLiveRegion="polite"><T role="smallStrong" tone="lit">{!good ? 'Check the email address.' : 'Tick “Save my answers and plan” to keep it.'}</T></View> : null}
+      {asked && (!good || !agree) ? <View accessibilityLiveRegion="polite"><T role="smallStrong" tone="warn">{!good ? 'Check the email address.' : 'Tick “Save my answers and plan” to keep it.'}</T></View> : null}
       <Button kind={good ? 'main' : 'quiet'} label="Save my plan" onPress={() => { setAsked(true); if (good && agree) setView({ saved: true }); }} testID="on18-save" />
       <T role="small" tone="soft">By saving you agree to the Terms and Privacy Policy.</T>
     </>
