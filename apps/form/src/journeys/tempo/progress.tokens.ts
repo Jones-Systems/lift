@@ -8,7 +8,7 @@ const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as 
 
 export const chart = {
   give: 0.12, limit: 0.4, step: 45,
-  plot: 164, small: 96, bar: 30, wideBar: 38, slimBar: 24, gap: 3, low: 7, cap: 26,
+  plot: 164, lowPlot: 92, shortPhone: 720, small: 96, bar: 30, wideBar: 38, slimBar: 24, gap: 3, low: 7, cap: 26,
   line: 5, dot: 7, halo: 12, ring: 3, wash: 0.75, rule: 1, casing: 3, slide: 8,
   /** A sideways pull past this many points moves to another period. */
   tug: 56, follow: 0.45, reach: 90,
@@ -83,11 +83,13 @@ export const p = StyleSheet.create({
   lineTouch: { ...cover, borderRadius: 14 },
   lineFeet: { flexDirection: 'row', marginTop: 8 },
   lineFoot: { flex: 1, minHeight: 20 },
+  end: { position: 'absolute' },
+  lineEnd: { left: 'auto', right: 0, textAlign: 'right' },
+  nowMark: { position: 'absolute', bottom: 0, width: 16, height: 3, ...round },
   lineName: { position: 'absolute', left: 0, width: 80 },
 
-  picks: { flexDirection: 'row', gap: 8, marginTop: 14 },
-  picksTall: { flexWrap: 'wrap', gap: 6 }, pickTall: { paddingHorizontal: 9 },
-  pick: { flexGrow: 1, flexShrink: 1, minHeight: 60, borderRadius: 22, borderCurve: 'continuous', backgroundColor: color.pressed,
+  picks: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
+  pick: { flexGrow: 1, flexShrink: 0, minHeight: 60, borderRadius: 22, borderCurve: 'continuous', backgroundColor: color.pressed,
     paddingHorizontal: 12, paddingVertical: 8, justifyContent: 'center' },
   pickOn: { backgroundColor: color.surface },
 
@@ -149,8 +151,6 @@ export const p = StyleSheet.create({
   dayMark: { ...cover, borderRadius: 14, borderCurve: 'continuous', backgroundColor: color.tint },
   entryText: { flex: 1, minWidth: 0, gap: 1 },
   entryLead: { ...row, flexWrap: 'wrap', alignItems: 'baseline', columnGap: 10 },
-  entryRail: { height: 7, marginTop: 4, marginBottom: 3, borderRadius: 4, backgroundColor: color.field },
-  entryBar: { height: 7, borderRadius: 4, backgroundColor: color.action },
   entryNotes: { ...row, flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
   best: { ...row, gap: 7 },
   snackRow: { ...row, gap: 14, minHeight: 48, paddingVertical: 4 },

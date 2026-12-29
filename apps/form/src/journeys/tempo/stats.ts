@@ -8,7 +8,7 @@ import type { Credit, Snack } from './store';
 
 export const metrics = ['lifted', 'minutes', 'sessions'] as const;
 export type Metric = (typeof metrics)[number];
-export const metricName: Record<Metric, string> = { lifted: 'Weight lifted', minutes: 'Minutes', sessions: 'Sessions' };
+export const metricName: Record<Metric, string> = { lifted: 'Lifted', minutes: 'Minutes', sessions: 'Sessions' };
 export const spans = ['Week', 'Month', 'Lifetime'] as const;
 export type SpanName = (typeof spans)[number];
 
@@ -105,9 +105,9 @@ function lifetimeSpan(acts: Act[], today: string): Span {
   if (weeks <= most) {
     for (let i = 0; i < weeks; i++) {
       const from = shift(start, i * 7), to = shift(from, 6);
-      const month = dayText(to, { month: 'short' });
+      const month = dayText(to < today ? to : today, { month: 'short' });
       const fresh = !i || month !== dayText(shift(to, -7), { month: 'short' });
-      buckets.push(bucket(acts, today, from, to, fresh ? month : '', rangeText(from, to)));
+      buckets.push(bucket(acts, today, from, to, i && i === weeks - 1 ? 'Now' : fresh ? month : '', rangeText(from, to)));
     }
   } else {
     const months = (Number(today.slice(0, 4)) - Number(first.slice(0, 4))) * 12 + Number(today.slice(5, 7)) - Number(first.slice(5, 7)) + 1;

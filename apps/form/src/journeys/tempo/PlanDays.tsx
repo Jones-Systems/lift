@@ -9,10 +9,10 @@ import { Choice, Toss } from './PlanMotion';
 import { color, deep, s } from './tokens';
 import { T, useLayout } from './ui';
 
-export type PlanDay = { date: string; today: boolean; planned: boolean; done: boolean; name: string; minutes: number; time?: string; from?: string };
+export type PlanDay = { date: string; today: boolean; planned: boolean; done: boolean; name: string; minutes: number; time?: string; from?: string; /** Just turned into a rest day here. */ rest?: boolean };
 
 /** Today, then the next planned days. Today is always offered, even when nothing is planned. */
-export function planDays(j: Journey): PlanDay[] {
+export function planDays(j: Journey, rested?: string | null): PlanDay[] {
   const { schedule, plan, prefs, history, sample } = j.data;
   const today = schedule?.value?.today ?? civil();
   const rows = schedule?.value?.days ?? [];
@@ -21,13 +21,13 @@ export function planDays(j: Journey): PlanDay[] {
   const time = (row: typeof now) => row?.time && row.time.kind !== 'any' ? timeText(row.time) : undefined;
   const first: PlanDay = { date: today, today: true, planned: now?.status === 'planned', done: now?.status === 'done',
     name: (j.data.paused?.routine ?? plan)?.name ?? '', minutes: (j.data.paused?.routine ?? plan)?.minutes ?? 0, time: time(now), from: now?.movedFrom };
-  return [first, ...rows.filter(row => row.date > today && row.status === 'planned').slice(0, upcoming - 1).map(row => ({
-    date: row.date, today: false, planned: true, done: false, name: row.planName, minutes: usual?.minutes ?? 0, time: time(row), from: row.movedFrom }))];
+  return [first, ...rows.filter(row => row.date > today && (row.status === 'planned' || row.date === rested)).slice(0, upcoming - 1).map(row => ({
+    date: row.date, today: false, planned: true, rest: row.status !== 'planned', done: false, name: row.planName, minutes: usual?.minutes ?? 0, time: time(row), from: row.movedFrom }))];
 }
 
-const state = (day: PlanDay) => day.done ? 'Done' : day.today && !day.planned ? 'Rest day' : day.name;
+const state = (day: PlanDay) => day.done ? 'Done' : day.rest || day.today && !day.planned ? 'Rest day' : day.name;
 /** A workout is always ready on a rest day, but nobody is expected to do it. */
-const length = (day: PlanDay) => day.today && !day.planned && !day.done ? 'Optional' : day.minutes + ' min';
+const length = (day: PlanDay) => day.rest ? '' : day.today && !day.planned && !day.done ? 'Optional' : day.minutes + ' min';
 const spoken = (day: PlanDay) => length(day) === 'Optional' ? `Rest day. ${day.name} is ready if you want it, ${day.minutes} minutes` : `${state(day)}, ${day.minutes} minutes`;
 /** Upcoming workouts, side by side. The chosen day turns deep, like the screens you move on. */
 export function PlanDays({ days, chosen, choose }: { days: PlanDay[]; chosen: string; choose(date: string): void }) {

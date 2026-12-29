@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
 import type { Entry, Guide, Move, Unit } from '../port';
 import { Figure } from './Figure';
 import { Icon } from './Icon';
 import { Squeeze } from './motion';
 import { planStyle as p, tiles } from './plan.tokens';
+import { alike, type Change } from './PlanChanges';
 import { Exchange, Unroll } from './PlanMotion';
 import { Picker, Tile } from './PlanPicture';
 import { PlanSets } from './PlanSets';
@@ -20,6 +21,7 @@ export const closed: Panel = { set: null, swap: false, steps: false };
 type Props = {
   move: Move; index: number; targets: SetTarget[]; unit: Unit; logged: Entry[]; open: boolean; toggle(): void;
   panel: Panel; drawer: React.RefObject<View | null>; show(patch: Partial<Panel>): void; fixed?: string; options: Guide[];
+  /** The last change made to this exercise. */ news?: Change | null; undo(): void;
   change(targets: SetTarget[]): void; sets(count: number, without?: number): void; swap(guide: Guide): void; guide(): void;
 };
 export function PlanRow(props: Props) {
@@ -36,19 +38,24 @@ export function PlanRow(props: Props) {
           <T kind="detail" style={s.muted}>{detail}</T>
         </View>
       </Exchange>
-      <View style={p.sets} aria-hidden>
+      {logged.length > 0 && <View style={p.sets} aria-hidden>
         {targets.map((_, i) => <View key={i} style={[p.setSlash, i < logged.length && p.setSlashDone]} />)}
-      </View>
+      </View>}
       <Icon name={open ? 'up' : 'down'} size={20} tint={open ? color.action : color.muted} />
     </Squeeze>
     {open && <Unroll style={p.open}><Details {...props} tint={tint} /></Unroll>}
   </>;
 }
 
-function Details({ move, targets, unit, logged, panel, drawer, show, fixed, options, change, sets, swap, guide, tint }: Props & { tint: string }) {
+function Details({ news, undo, move, targets, unit, logged, panel, drawer, show, fixed, options, change, sets, swap, guide, tint }: Props & { tint: string }) {
   const { large, width } = useLayout();
   const wide = large || width < 350 || long.includes(move.id);
+  const [others, setOthers] = useState(false);
+  // First the ones for the same part of the body; the rest are one tap away.
+  const near = options.filter(guide => alike(guide, move)), few = near.length > 0 && !others;
   return <>
+    {news?.swap && <View style={[p.news, p.newsTop]}><T kind="small" accessibilityLiveRegion="polite" style={s.shrink}>{news.text}</T>
+      <Action kind="link" icon="replay" label="Undo" onPress={undo} style={p.newsKey} /></View>}
     <Exchange mark={move.id} ghost={false}>
       <View style={[p.stage, wide && p.stageWide]}>
         <View style={[p.figureBox, wide && p.figureWide, large && p.figureLarge]}>
@@ -61,7 +68,7 @@ function Details({ move, targets, unit, logged, panel, drawer, show, fixed, opti
         </View>
       </View>
     </Exchange>
-    <PlanSets move={move} targets={targets} unit={unit} logged={logged} fixed={fixed} chosen={panel.set} drawer={panel.swap ? undefined : drawer}
+    <PlanSets move={move} targets={targets} unit={unit} logged={logged} fixed={fixed} chosen={panel.set} undo={news && !news.swap ? { text: news.text, run: undo } : undefined} drawer={panel.swap ? undefined : drawer}
       choose={set => show({ set, swap: false })} change={change} add={() => sets(targets.length + 1)}
       remove={targets.length > 1 ? i => { show({ set: null }); sets(targets.length - 1, i); } : undefined} />
     <View style={p.links}>
@@ -72,7 +79,8 @@ function Details({ move, targets, unit, logged, panel, drawer, show, fixed, opti
     {panel.swap && !fixed && <Unroll style={p.how}><View ref={drawer} collapsable={false}>
       <View style={s.spread}><T kind="label">Swap for</T>
         <Action kind="link" label={'Keep ' + move.name.toLowerCase()} onPress={() => show({ swap: false })} /></View>
-      <Picker guides={options} verb="Swap in" pick={swap} />
+      <Picker key={few ? 'near' : 'all'} guides={few ? near : options} verb="Swap in" pick={swap} />
+      {few && near.length < options.length && <Action kind="link" icon="down" label="Show other exercises" onPress={() => setOthers(true)} style={s.start} />}
     </View></Unroll>}
     <View style={p.how}>
       {move.steps.slice(0, panel.steps ? undefined : 1).map((step, i) => <View key={step} style={p.step}>

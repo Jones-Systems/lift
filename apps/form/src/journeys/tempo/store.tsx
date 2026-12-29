@@ -149,14 +149,15 @@ export function targetsFor(move: Move, extras: Pick<Extras, 'targets'>): SetTarg
 }
 /** "20 lb", or "Bodyweight" when there is no weight. */
 export const loadText = (kg: number | null, unit: Unit) => kg === null ? 'Bodyweight' : displayNumber(shownLoad(kg, unit)) + ' ' + unit;
-/** "3 sets · 8, 8, 6 reps · 20 lb" in the shortest honest form. */
+/** "3 sets × 8 · 20 lb" when every set is the same, and set by set, "9 × 25, 8 × 20 lb", when they differ. */
 export function planText(move: Move, targets: SetTarget[], unit: Unit) {
   const sets = targets.length + (targets.length === 1 ? ' set' : ' sets');
   if (move.kind.startsWith('source-')) return sets;
-  const reps = [...new Set(targets.map(set => set.reps))], loads = [...new Set(targets.map(set => set.kg))];
-  const load = loads.length === 1 ? loadText(loads[0], unit)
-    : loadText(Math.min(...loads.map(kg => kg ?? 0)), unit).replace(' ' + unit, '') + '–' + loadText(Math.max(...loads.map(kg => kg ?? 0)), unit);
-  return `${sets} × ${reps.length === 1 ? reps[0] : targets.map(set => set.reps).join(', ')} · ${load}`;
+  const [first] = targets, load = loadText(first?.kg ?? null, unit).replace(' ', '\u00a0');
+  const reps = targets.every(set => set.reps === first.reps), loads = targets.every(set => set.kg === first.kg);
+  if (reps && loads) return `${sets} × ${first.reps} · ${load}`;
+  if (loads) return `${targets.map(set => set.reps).join(', ')} reps · ${load}`;
+  return targets.map(set => `${set.reps} × ${displayNumber(shownLoad(set.kg ?? 0, unit))}`).join(', ') + '\u00a0' + unit;
 }
 
 export type Member = { name: string; done: number; target: number; you?: boolean };

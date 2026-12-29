@@ -14,7 +14,7 @@ const wear = {
 export const people = {
   one: { ...wear, skin: '#C08A68', blush: '#B06A52', hair: '#A7A29C' },
   two: { ...wear, skin: '#8A5A3F', blush: '#7A4532', hair: '#3A3431', top: '#C9D3CC', trim: '#B3BFB7' },
-  three: { ...wear, skin: '#D5A586', blush: '#C07F68', hair: '#6B5B50', top: '#DDBE93', trim: '#C9A97C' },
+  three: { ...wear, skin: '#D5A586', blush: '#C07F68', hair: '#6B5B50', top: '#7E9C93', trim: '#6C8A81' },
 } satisfies Record<string, Look>;
 export type Person = keyof typeof people;
 /** The head keeps the size it has on the scanned adult. */

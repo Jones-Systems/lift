@@ -28,6 +28,7 @@ import { Today } from './Today';
 import { measures, s } from './tokens';
 import { Layout, Tabs } from './ui';
 import { WeekPage } from './WeekPage';
+import { Why } from './Why';
 import { Workout } from './Workout';
 
 const initial: SetupState = { step: 'schedule' };
@@ -116,6 +117,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
                 : page === 'history' ? <History j={j} />
                   : page === 'coach' ? <CoachPage j={j} />
                     : page === 'settings' ? <Settings j={j} />
+                      : page === 'evidence' ? <Why j={j} />
                       : page === 'week' || page === 'reschedule' || page === 'shorten' ? <WeekPage j={j}>{children}</WeekPage>
                         : page === 'guide' || page === 'cues' ? <GuidePage j={j}>{children}</GuidePage>
                           : page === 'library' ? <Library j={j} find={find} set={setFind} /> : children;
@@ -134,7 +136,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
           <Tone.Provider value={tone}>
             <View style={[s.fill, top && k.under]} accessibilityElementsHidden={!!top} importantForAccessibility={top ? 'no-hide-descendants' : 'auto'}>
               <Pull key={page + (j.route.date ?? '')} direction={trail.current.direction} style={s.fill}>{body}</Pull>
-              {tabs && !j.data.active && <Tabs j={j} />}
+              {tabs && !j.data.active && !(own && page === 'plan' && editing) && <Tabs j={j} />}
             </View>
           </Tone.Provider>
           {top && <Tone.Provider value={above}><Pull key={over.length + top.at} direction={1} style={s.fill}><SnackScreens j={j} view={top} path={path} /></Pull></Tone.Provider>}

@@ -26,9 +26,7 @@ const sets = (plan: Routine) => plan.moves.reduce((n, move) => n + move.sets, 0)
 
 function Facts({ plan }: { plan: Routine }) {
   return <View style={p.facts} accessible accessibilityLabel={`${plan.minutes} minutes, ${count(plan.moves.length, 'exercise')}, ${count(sets(plan), 'set')}`}>
-    <View style={p.fact}><Icon name="clock" size={18} /><T kind="label">{plan.minutes} min</T></View>
-    <View style={p.fact}><Icon name="bell" size={18} /><T kind="label">{count(plan.moves.length, 'exercise')}</T></View>
-    <View style={p.fact}><Icon name="check" size={18} tint={color.action} /><T kind="label">{count(sets(plan), 'set')}</T></View>
+    <T kind="label">{`${plan.minutes} min · ${count(plan.moves.length, 'exercise')} · ${count(sets(plan), 'set')}`}</T>
   </View>;
 }
 
@@ -65,7 +63,8 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const extras = useExtras();
   const quiet = useReduceMotion();
   const { large } = useLayout();
-  const days = planDays(j);
+  const [rested, setRested] = useState<string | null>(null);
+  const days = planDays(j, rested);
   const [date, setDate] = useState(days[0].date);
   const day = days.find(item => item.date === date) ?? days[0];
   const editing = stage.editing && !paused;
@@ -118,11 +117,15 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const options = (key?: string) => alternatives(data.catalog, plan, sample.setup, plan.moves.find(move => move.key === key));
   const fixed = !day.today ? 'You can fine-tune these on the day' : paused ? 'Resume to log your next set' : undefined;
   const reason = pending(data);
+  // Undo stands beside the change: inside the open exercise when it is about that one, else in a strip above the tabs.
+  const loose = last && (editing || last.at !== open) ? last : null;
+  const calendar = data.schedule;
+  const rest = () => { if (calendar && !calendar.busy) { setRested(day.date); calendar.change({ kind: 'skip', fromDate: day.date }); } };
 
-  return <Page id="tempo-plan" tab scrollRef={scroll} footer={editing || last ? <>
-    {last && <Rise mark={last.text}><View style={!editing && p.footSpace}><View style={p.undo}>
+  return <Page id="tempo-plan" tab={!editing} scrollRef={scroll} footer={editing || loose ? <>
+    {loose && <Rise mark={loose.text}><View style={!editing && p.footSpace}><View style={p.undo}>
       <View style={p.undoBack} />
-      <T kind="label" accessibilityLiveRegion="polite" style={s.shrink}>{last.text}</T>
+      <T kind="label" accessibilityLiveRegion="polite" style={s.shrink}>{loose.text}</T>
       <Action kind="link" icon="replay" label="Undo" onPress={changes.undo} style={p.undoKey} />
     </View></View></Rise>}
     {editing && <Action label="Done" icon="check" onPress={() => { changes.clear(); stage.doneEditing(); }} style={p.foot} />}
@@ -137,16 +140,20 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         <T style={s.muted}>For today only. Tap an exercise to change it, or hold it to move it.</T>
         <Lengths now={plan.minutes} choose={changes.length} />
       </Unroll> : <>
-        <PlanDays days={days} chosen={day.date} choose={next => { changes.clear(); setPanel(closed); setOpen(null); setDate(next); }} />
+        <PlanDays days={days} chosen={day.date} choose={next => { changes.clear(); setPanel(closed); setOpen(null); setDate(next); if (rested !== next) setRested(null); }} />
         <Arrive key={day.date} style={p.hero}>
           <View style={p.eyebrow}>
             <T kind="small" style={[s.muted, s.shrink]}>{when(day, day.today && paused ? paused.sets.length : null)}</T>
             {day.today && sample.undoToday && !paused && !last && <Action kind="link" icon="replay" label="Back to usual"
               hint="Takes back every change made for today." reason={reason} onPress={sample.undoToday} />}
           </View>
-          <T kind="display">{shown.name}</T>
-          <Facts plan={shown} />
-          <View style={[p.buttons, large && p.buttonsLarge]}>
+          <T kind="display">{day.rest ? 'Rest day' : shown.name}</T>
+          {day.rest ? <View style={p.rested}>
+            <T style={s.muted} accessibilityLiveRegion="polite">Your other days stay as they are.</T>
+            {!!calendar?.undo && <Action kind="chip" icon="replay" label="Undo" reason={calendar.busy ? 'Saving…' : undefined} style={s.start}
+              onPress={() => { calendar.undo?.(); setRested(null); }} />}
+          </View> : <Facts plan={shown} />}
+          {!day.rest && <View style={[p.buttons, large && p.buttonsLarge]}>
             {day.today ? <>
               <Action testID="primary" icon="play" label={paused ? 'Resume workout' : 'Start workout'} reason={reason}
                 onPress={paused ? j.begin : stage.start} style={[p.main, large && p.mainLarge]} />
@@ -156,24 +163,24 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
             </> : <>
               <Action kind="secondary" icon="plan" label="Move" hint="Pick another day for this workout."
                 onPress={() => j.go('reschedule', { date: day.date })} style={[p.main, large && p.mainLarge]} />
-              <Action kind="secondary" icon="heart" label="Rest day" hint="Open this day in your week."
-                onPress={() => j.go('week', { date: day.date })} style={[p.main, large && p.mainLarge]} />
+              <Action kind="secondary" label="Rest day" hint="Takes this workout off the day." reason={calendar?.busy ? 'Saving…' : undefined} onPress={rest} style={[p.main, large && p.mainLarge]} />
             </>}
-          </View>
+          </View>}
           {day.today && paused && <T kind="detail" style={[s.muted, s.top8]}>Exercises stay put until you finish this one. After that, change anything you like.</T>}
         </Arrive>
       </>}
 
       {editing ? <EditList moves={plan.moves} order={changes.order} remove={changes.remove} sets={changes.sets} add={changes.add} bring={bring}
         options={options()} full={plan.moves.length >= step.moveMax} />
-        : <View style={p.list} key={day.date}>
-          {shown.moves.map((move, index) => <Glide key={move.key} style={p.slot}>
+        : day.rest ? null : <View style={p.list} key={day.date}>
+          {shown.moves.map((move, index) => <Glide key={move.key} style={p.slot} still={open === null}>
             <Arrive index={index}>
               <View ref={node => { rows.current[move.key] = node; }} collapsable={false}>
                 <PlanRow move={move} index={index} unit={prefs.unit} logged={logged(move.key)} fixed={fixed}
                   targets={targetsFor(move, day.today ? extras : { targets: {} })}
                   open={open === move.key} toggle={() => toggle(move.key)} panel={panel} drawer={drawer} show={patch => setPanel({ ...panel, ...patch })}
-                  options={open === move.key ? options(move.key) : []} change={targets => extras.setTargets(move, targets)}
+                  options={open === move.key ? options(move.key) : []} change={targets => changes.tune(move, targets)}
+                  news={last?.at === move.key ? last : null} undo={changes.undo}
                   sets={(n, without) => changes.sets(move, n, without)}
                   swap={guide => { setPanel(closed); changes.swap(move, guide); }} guide={() => j.go('guide', { guide: move })} />
               </View>
@@ -181,11 +188,11 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
           </Glide>)}
         </View>}
 
-      {!editing && <Glide style={[p.slot, p.week]}>
+      {!editing && <Glide style={[p.slot, p.week]} still={open === null}>
         <T kind="sub" accessibilityRole="header">Your week</T>
         <T style={s.muted}>{aims[sample.setup.aim]} · {j.week.days.filter((_, i) => sample.setup.days.includes(i + 1)).map(item => item.name).join(', ')}</T>
         <View style={[p.list, p.more]}>
-          <Go icon="edit" label="Edit weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first' : undefined} />
+          <Go icon="edit" label="Weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first' : undefined} />
           {day.today && !paused && plan.minutes > 5 && <Go icon="short" label="Shorten today to 5 min" onPress={() => j.go('shorten')} />}
           <Go icon="play" label="All exercises" onPress={() => j.go('library')} />
           <Go icon="info" label="Why this plan?" open={why} onPress={() => setWhy(value => !value)} />

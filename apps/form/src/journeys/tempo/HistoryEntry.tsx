@@ -1,11 +1,11 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { View } from 'react-native';
 import { dayText } from '../dates';
 import type { Unit } from '../port';
 import { count, weightText, type Workout } from '../progress/records';
 import { feelings } from './CelebrateFeel';
 import { Icon } from './Icon';
-import { Arrive, Fill, Pop, Squeeze, useSeen } from './motion';
+import { Arrive, Pop, Squeeze } from './motion';
 import { p } from './progress.tokens';
 import { BestMarks } from './ProgressParts';
 import { minutesOf } from './stats';
@@ -13,6 +13,7 @@ import { loadText, type Snack } from './store';
 import { color, s } from './tokens';
 import { T } from './ui';
 
+const feltText = ({ id, label }: (typeof feelings)[number]) => id === 'rough' ? label : 'Felt ' + label.toLowerCase();
 const setText = (set: Workout['groups'][number]['results'][number], unit: Unit) => {
   const { reps, kg, reported } = set.set;
   if (reported) return set.text;
@@ -46,22 +47,18 @@ export function EverySet({ row, unit, bests }: { row: Workout; unit: Unit; bests
 }
 
 /** One workout: its date, then what set it apart, opening in place to show every set. */
-export function HistoryEntry({ row, unit, named, most, bests, open, toggle, feel, welcome }: {
+export function HistoryEntry({ row, unit, named, bests, open, toggle, feel, welcome }: {
   row: Workout; unit: Unit; bests?: Set<string>; open: boolean; toggle(): void; feel?: string; welcome: boolean;
   /** Says the workout's name, for people who do more than one. */
   named: boolean;
-  /** The most weight lifted in any one workout, which fills the bar. */
-  most: number;
 }) {
-  const ref = useRef<View>(null);
-  const seen = useSeen(ref);
   const time = minutesOf(row), { name } = row.session.routine;
   const sets = count(row.session.sets.length, 'set'), lifted = row.lifted > 0 && `${weightText(row.lifted)} ${unit}`;
   const lead = lifted || sets, rest = [time !== null && time + ' min', named && name].filter(Boolean).join(' · ');
   const felt = feelings.find(item => item.id === feel), proud = bests && (bests.size > 1 ? count(bests.size, 'new best') : 'New best');
-  return <View ref={ref} style={open && p.entryOpen}>
+  return <View style={open && p.entryOpen}>
     <Squeeze accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} onPress={toggle} style={p.entry}
-      accessibilityLabel={[name, dayText(row.day), lifted, time !== null && count(time, 'minute'), sets, felt && 'felt ' + felt.label.toLowerCase(), proud].filter(Boolean).join(', ')}>
+      accessibilityLabel={[name, dayText(row.day), lifted, time !== null && count(time, 'minute'), sets, felt && feltText(felt), proud].filter(Boolean).join(', ')}>
       <View style={p.day}>
         <View style={p.dayMark} />
         <T kind="caption">{dayText(row.day, { weekday: 'short' })}</T>
@@ -69,13 +66,12 @@ export function HistoryEntry({ row, unit, named, most, bests, open, toggle, feel
       </View>
       <View style={p.entryText}>
         <View style={p.entryLead}>
-          <T kind="action">{lead}</T>
-          {!!rest && <T kind="detail" style={s.muted}>{rest}</T>}
+          <T kind="sub">{lead}</T>
+          {!!rest && <T style={s.muted}>{rest}</T>}
         </View>
-        {row.lifted > 0 && <View style={p.entryRail}><Fill value={row.lifted / most} seen={seen} style={p.entryBar} /></View>}
         {(proud || felt) && <View style={p.entryNotes}>
           {proud && <View style={p.best}><BestMarks tint={color.blue} /><T kind="small">{proud}</T></View>}
-          {felt && <T kind="small" style={s.muted}>{felt.label}</T>}
+          {felt && <T kind="small" style={s.muted}>{feltText(felt)}</T>}
         </View>}
       </View>
       <Pop mark={open}><Icon name={open ? 'up' : 'down'} size={20} /></Pop>

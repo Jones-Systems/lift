@@ -41,7 +41,7 @@ export const type = {
   detail: face('regular', 16, 23),
   small: face('semi', 16, 21),
   caption: face('semi', 15, 19),
-  tab: face('semi', 14, 18),
+  tab: face('semi', 15, 19),
   digit: face('number', 21, 25),
   credit: face('regular', 13, 18),
 };

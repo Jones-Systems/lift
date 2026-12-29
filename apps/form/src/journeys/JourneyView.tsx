@@ -21,6 +21,9 @@ import { Finish, Sets } from './shared/Workout';
 import { d, palettes, s } from './shared/tokens';
 import { Appearance, Copy, Notice } from './shared/ui';
 
+// Tempo's sample says its news where the change happened, so these pages need no second message over them.
+const inline: ReadonlySet<string> = new Set(['today', 'plan', 'progress', 'week', 'reschedule']);
+
 type Props = { data: JourneyPort; compare?: () => void; temporary?: boolean; opening?: PreviewScreen; ctx?: HomeSlotContext; feedback?: ReflectionControls };
 function Panel({ j, ctx, feedback, temporary, search, set }: {
   j: Journey; ctx?: HomeSlotContext; feedback?: ReflectionControls; temporary: boolean; search: Search; set(next: Search): void;
@@ -92,7 +95,7 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false, o
           contentContainerStyle={[s.alertInset, { paddingBottom: inset.bottom + d.gap }]}>
           <Notice issue={data.problem} />
         </ScrollView>
-          : !!message && <View pointerEvents="none" style={[s.toast, j.variant === 'tempo'
+          : !!message && !(j.variant === 'tempo' && data.sample && inline.has(page)) && <View pointerEvents="none" style={[s.toast, j.variant === 'tempo'
             ? { top: 'auto', bottom: inset.bottom + d.short + d.gap } : { top: inset.top + d.compact }]}>
             <View style={[s.notice, { backgroundColor: p.ink, shadowColor: p.shadow }]}>
               <Copy variant="label" color={p.white} center live>{message}</Copy>

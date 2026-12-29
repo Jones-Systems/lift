@@ -17,6 +17,9 @@ export function alternatives(catalog: Guide[], plan: Routine, setup: Setup, move
     && !plan.moves.some(item => item.id === guide.id)).sort((a, b) => near(b) - near(a));
 }
 
+/** Whether an exercise trains the same part of the body as this one. */
+export const alike = (guide: Guide, move: Move) => words(guide.focus).some(word => words(move.focus).includes(word));
+
 const signed = (plan: Routine) => plan.minutes + ':' + plan.moves.map(move => `${move.key}/${move.id}/${move.sets}`).join();
 const total = (moves: Move[]) => moves.reduce((n, move) => n + move.sets, 0);
 /** The same workout at another length: the same order, and nothing that was taken out comes back. */
@@ -43,7 +46,8 @@ export function fit(base: Routine, minutes: Setup['minutes'], history: Session[]
 type Whole = { day: string; of: string; plan: Routine };
 const whole = 'plan.whole';
 
-export type Change = { text: string; undo(): void };
+export type Change = { text: string; undo(): void; /** The exercise it happened to, so Undo can stand right there. */ at?: string; swap?: boolean; tuned?: boolean; was?: SetTarget[] };
+type Where = Pick<Change, 'at' | 'swap'>;
 /** Every edit is for today only, is saved at once and can be taken back. */
 export function useChanges(j: Journey, plan: Routine) {
   const { data } = j;
@@ -55,18 +59,18 @@ export function useChanges(j: Journey, plan: Routine) {
   const live = useRef(sample);
   live.current = sample;
 
-  function apply(next: Routine, text: string, also?: { redo(): void; undo(): void }) {
+  function apply(next: Routine, text: string, also?: { redo(): void; undo(): void }, where?: Where) {
     if (data.busy || data.locked) return;
     const first = !sample.undoToday;
     sample.changeToday(next);
     also?.redo();
-    setLast({ text, undo() {
+    setLast({ ...where, text, undo() {
       if (first) live.current.undoToday?.(); else live.current.changeToday(plan);
       also?.undo();
     } });
     AccessibilityInfo.announceForAccessibility?.(text);
   }
-  const put = (moves: Move[], text: string, also?: { redo(): void; undo(): void }) => apply({ ...plan, moves }, text, also);
+  const put = (moves: Move[], text: string, also?: { redo(): void; undo(): void }, where?: Where) => apply({ ...plan, moves }, text, also, where);
   return {
     last,
     clear: () => setLast(null),
@@ -74,7 +78,7 @@ export function useChanges(j: Journey, plan: Routine) {
     swap(move: Move, guide: Guide) {
       if (!guide.movement) return;
       const next = asMove(guide.movement, move.key, setup, move.sets, move.restSeconds);
-      put(plan.moves.map(item => item.key === move.key ? next : item), `${guide.name} is in`);
+      put(plan.moves.map(item => item.key === move.key ? next : item), `Swapped for ${guide.name.toLowerCase()}`, undefined, { at: move.key, swap: true });
     },
     sets(move: Move, sets: number, without?: number) {
       if (sets < 1 || sets > step.setMax) return;
@@ -82,18 +86,24 @@ export function useChanges(j: Journey, plan: Routine) {
       const after = without === undefined ? Array.from({ length: sets }, (_, i) => before[i] ?? before[before.length - 1])
         : before.filter((_, i) => i !== without);
       put(plan.moves.map(item => item.key === move.key ? { ...item, sets } : item),
-        `${move.name}, ${count(sets, 'set')}`,
-        { redo: () => extras.setTargets(move, after), undo: () => extras.setTargets(move, before) });
+        `Now ${count(sets, 'set')}`,
+        { redo: () => extras.setTargets(move, after), undo: () => extras.setTargets(move, before) }, { at: move.key });
+    },
+    /** New numbers for the sets. Stepping through several values in a row is one change, taken back in one go. */
+    tune(move: Move, targets: SetTarget[]) {
+      const before = last?.tuned && last.at === move.key ? last.was! : targetsFor(move, extras);
+      extras.setTargets(move, targets);
+      setLast({ at: move.key, tuned: true, was: before, text: 'Changed', undo: () => extras.setTargets(move, before) });
     },
     remove(move: Move) {
-      if (plan.moves.length > 1) put(plan.moves.filter(item => item.key !== move.key), `${move.name} is out`);
+      if (plan.moves.length > 1) put(plan.moves.filter(item => item.key !== move.key), `${move.name} removed`);
     },
     add(guide: Guide) {
       if (!guide.movement || plan.moves.length >= step.moveMax) return;
       let n = plan.moves.length;
       while (plan.moves.some(item => item.key === 'm' + n)) n++;
       const sets = Math.min(step.setMax, plan.moves[0]?.sets ?? 2);
-      put([...plan.moves, asMove(guide.movement, 'm' + n, setup, sets, data.prefs.restSeconds)], `${guide.name} is in`);
+      put([...plan.moves, asMove(guide.movement, 'm' + n, setup, sets, data.prefs.restSeconds)], `${guide.name} added`);
     },
     order(keys: string[]) {
       const moves = keys.flatMap(key => plan.moves.find(item => item.key === key) ?? []);

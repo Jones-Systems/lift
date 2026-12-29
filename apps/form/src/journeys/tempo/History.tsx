@@ -48,7 +48,6 @@ export function History({ j }: { j: Journey }) {
   const [open, setOpen] = useState<string | undefined>(focus);
   const [shown, show] = useState(pageful);
   const bests = useMemo(() => bestsBySession(rows), [rows]);
-  const most = Math.max(1, ...rows.map(row => row.lifted));
   const names = new Set(rows.map(row => row.session.routine.name)), only = names.size === 1 ? [...names][0] + ' ' : '';
   const months = useMemo(() => {
     const items: Item[] = [
@@ -102,7 +101,7 @@ export function History({ j }: { j: Journey }) {
         <Beat month={month} items={items} />
         {items.map((item, i) => <View key={item.id} onLayout={event => { if (item.id === focus) { places.current.entry = event.nativeEvent.layout.y; reach(); } }}>
           <Arrive index={i % 4} from="below">
-            {item.row ? <HistoryEntry row={item.row} unit={unit} named={names.size > 1} most={most} bests={bests.get(item.id)} open={open === item.id} feel={feel[item.id]} welcome={item.id === focus}
+            {item.row ? <HistoryEntry row={item.row} unit={unit} named={names.size > 1} bests={bests.get(item.id)} open={open === item.id} feel={feel[item.id]} welcome={item.id === focus}
               toggle={() => setOpen(open === item.id ? undefined : item.id)} /> : item.snack && <SnackEntry snack={item.snack} />}
           </Arrive>
         </View>)}

@@ -26,10 +26,11 @@ export type Point = { key: string; label: string; spoken: string };
  * A line pulled up from the floor like a band. The whole chart is one target: touch it or slide along it
  * and the nearest point reads itself out. `layers` are drawn back to front and each keeps its own colour.
  */
-export function ChartLine({ label, points, layers, dots, low, high, inks, seen, picked, onPick, height, floor }: {
+export function ChartLine({ label, points, layers, dots, low, high, inks, seen, picked, onPick, height, floor, ends }: {
   label: string; points: Point[]; layers: { values: number[]; tint: string; edge?: string; wash?: boolean }[];
   /** Loose readings behind a trend line. */
   dots?: number[]; low: number; high: number; inks: Inks; seen: boolean; height: number; floor?: boolean;
+  /** The first and last value, written beside their points. */ ends?: [string, string];
   picked?: string; onPick(key: string | undefined): void;
 }) {
   const quiet = useReduceMotion();
@@ -41,10 +42,10 @@ export function ChartLine({ label, points, layers, dots, low, high, inks, seen, 
     else if (seen) at.value = withDelay(chart.step, withSpring(1, spring.stretch));
   }, [at, quiet, seen]);
   const rise = useAnimatedStyle(() => ({ transform: [{ scaleY: at.value }] }));
-  const last = points.length - 1, inset = chart.halo;
+  const last = points.length - 1, inset = chart.halo, sky = ends ? inset + chart.cap * scale : inset;
   const spot = (value: number, i: number): Spot => ({
     x: last ? inset + (width - inset * 2) * i / last : width / 2,
-    y: inset + (height - inset * 2) * (1 - (value - low) / Math.max(0.001, high - low)),
+    y: sky + (height - sky - inset) * (1 - (value - low) / Math.max(0.001, high - low)),
   });
   const chosen = points.findIndex(point => point.key === picked);
   const head = chosen < 0 ? last : chosen;
@@ -69,10 +70,12 @@ export function ChartLine({ label, points, layers, dots, low, high, inks, seen, 
     const by = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0;
     if (by) { event.preventDefault(); step(by); }
   };
+  const ending = (i: number, text: string) => <T key={i} kind="small" aria-hidden style={[p.end, i ? { right: 0 } : { left: 0 }, { color: inks.text,
+    top: Math.max(0, Math.min(spot(top.values[i], i).y, spot((dots ?? top.values)[i], i).y) - chart.halo - chart.cap * scale) }]}>{text}</T>;
   // A name that would run into the next one steps aside.
   const fits = (index: number) => {
     const { label: text } = points[index], next = points.findIndex((point, i) => i > index && point.label);
-    return !!text && (next < 0 || (next - index) * width / points.length > (text.length + 1) * chart.digit * scale);
+    return !!text && (index === last || next < 0 || next === last && (next - index) * width / points.length > (text.length + points[next].label.length) * chart.digit * scale || next !== last && (next - index) * width / points.length > (text.length + 1) * chart.digit * scale);
   };
   const tip = width > 0 ? spot((dots ?? top.values)[head], head) : null;
   return <View>
@@ -99,6 +102,7 @@ export function ChartLine({ label, points, layers, dots, low, high, inks, seen, 
           </>}
         </Svg>
       </Animated.View>}
+      {ends && width > 0 && chosen < 0 && last > 0 && [ending(0, ends[0]), ending(last, ends[1])]}
       <View accessible accessibilityRole="adjustable" accessibilityLabel={label} aria-label={label} style={p.lineTouch}
         accessibilityValue={{ min: 0, max: last, now: head, text: points[head]?.spoken }} {...webValue(head, last, points[head]?.spoken)}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={({ nativeEvent }) => step(nativeEvent.actionName === 'increment' ? 1 : -1)}
@@ -109,7 +113,7 @@ export function ChartLine({ label, points, layers, dots, low, high, inks, seen, 
     </View>
     <View style={p.lineFeet} aria-hidden>
       {points.map((point, i) => <View key={point.key} style={p.lineFoot}>
-        {fits(i) && <T kind="small" style={[p.lineName, { color: inks.quiet }]}>{point.label}</T>}
+        {fits(i) && <T kind="small" style={[p.lineName, i === last && last > 0 && p.lineEnd, { color: inks.quiet }]}>{point.label}</T>}
       </View>)}
     </View>
   </View>;

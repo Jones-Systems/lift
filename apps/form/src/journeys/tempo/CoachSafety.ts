@@ -168,5 +168,7 @@ const rest: Record<Care, string> = {
   calm: `I can’t tell you what’s causing it, and there’s no need to push through.\n\nFor chest pain, trouble breathing, fainting or numbness, ${call}. For anything else that worries you, call your doctor.`,
 };
 export const careText = (care: Care, saved: boolean) => `${opening[care]} ${rest[care]}${saved && ['urgent', 'unwell', 'fall', 'hurt', 'calm'].includes(care) ? '\n\nYour sets are saved, so there’s nothing to finish.' : ''}`;
+/** These need a person on the phone before anything else. */
+export const helpLine = (text: string) => text.startsWith(opening.urgent) ? '911' : text.startsWith(opening.harm) ? '988' : undefined;
 /** Replies that ask someone to stop never offer a way back into the workout. */
 export const asksToStop = (text: string) => (['urgent', 'harm', 'fall', 'unwell', 'hurt', 'mood', 'calm', 'history'] as const).some(care => text.startsWith(opening[care]));

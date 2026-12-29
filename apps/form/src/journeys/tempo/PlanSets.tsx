@@ -22,7 +22,7 @@ function Stepper({ label, value, suffix, min, max, by, change }: {
 }) {
   const key = (sign: 1 | -1) => {
     const off = sign < 0 ? value <= min : value >= max;
-    return <Squeeze accessibilityRole="button" accessibilityLabel={(sign < 0 ? 'Less ' : 'More ') + label} accessibilityState={{ disabled: off }} aria-disabled={off}
+    return <Squeeze accessibilityRole="button" accessibilityLabel={(sign > 0 ? 'More ' : label === 'reps' ? 'Fewer ' : 'Less ') + label} accessibilityState={{ disabled: off }} aria-disabled={off}
       disabled={off} onPress={() => change(Math.min(max, Math.max(min, value + sign * by)))} style={p.stepKey}>
       <Icon name={sign < 0 ? 'minus' : 'plus'} tint={off ? color.plan : color.action} />
     </Squeeze>;
@@ -39,11 +39,11 @@ function Stepper({ label, value, suffix, min, max, by, change }: {
 
 const describe = (set: SetTarget, unit: Unit) => `${set.reps} reps, ${loadText(set.kg, unit)}`;
 /** Every set of one exercise, sideways. Tapping one opens its reps and weight right below. */
-export function PlanSets({ move, targets, unit, logged, chosen, choose, change, add, remove, fixed, drawer }: {
+export function PlanSets({ move, targets, unit, logged, chosen, choose, change, add, remove, fixed, drawer, undo }: {
   move: Move; targets: SetTarget[]; unit: Unit; logged: Entry[]; chosen: number | null; choose(index: number | null): void;
   change(targets: SetTarget[]): void; add?: () => void; remove?: (index: number) => void;
   /** Why the numbers cannot change here, if they cannot. */
-  fixed?: string; drawer?: React.RefObject<View | null>;
+  fixed?: string; /** Takes back the last change to these sets. */ undo?: { text: string; run(): void }; drawer?: React.RefObject<View | null>;
 }) {
   const stacked = useStacked();
   const target = chosen === null ? undefined : targets[chosen];
@@ -52,7 +52,9 @@ export function PlanSets({ move, targets, unit, logged, chosen, choose, change, 
   return <View>
     <View style={p.sectionHead}>
       <T kind="label">Sets</T>
-      <T kind="small" style={[s.muted, s.shrink]}>{fixed ?? (target ? 'Changing set ' + (chosen! + 1) : 'Tap a set to change it')}</T>
+      {undo ? <View style={p.news}><T kind="small" accessibilityLiveRegion="polite" style={s.muted}>{undo.text}</T>
+        <Action kind="link" icon="replay" label="Undo" onPress={undo.run} style={p.newsKey} /></View>
+        : <T kind="small" style={[s.muted, s.shrink]}>{fixed ?? (target ? 'Changing set ' + (chosen! + 1) : 'Tap a set to change it')}</T>}
     </View>
     <ScrollView horizontal style={[p.bleedIn, s.fit]} contentContainerStyle={p.sideways} showsHorizontalScrollIndicator={false}>
       {targets.map((plan, i) => {

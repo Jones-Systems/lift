@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Platform, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import { dayText } from '../dates';
 import type { Journey } from '../model';
 import type { Routine } from '../port';
 import { coachMotion, coachStyle as c } from './coach.tokens';
-import { asksToStop } from './CoachSafety';
+import { asksToStop, helpLine } from './CoachSafety';
 import { Beats, Fling, Offer, Release } from './CoachMotion';
 import { Icon, type SymbolName } from './Icon';
 import { Arrive, Squeeze } from './motion';
@@ -19,10 +19,20 @@ import { Action, CircleButton, Page, T, useLayout } from './ui';
 
 type Button = { label: string; icon: SymbolName; run(): void };
 /** Turns a reply's suggestions into buttons, leaving out anything that cannot be done right now. */
-function useButtons(j: Journey, made: (undo: () => void) => void) {
+type Taken = { label: string; said: string; undo(): void };
+function useButtons(j: Journey, made: (taken: Taken) => void) {
   const stage = useStage(), extras = useExtras();
   const { active, paused, plan, sample, prefs } = j.data;
-  return (message: Message): Button[] => (message.actions ?? []).flatMap((action: CoachAction): Button[] => {
+  const schedule = j.data.schedule;
+  // Undo runs later, against the calendar as it is by then.
+  const live = useRef(schedule?.undo);
+  live.current = schedule?.undo;
+  const stopped = (message: Message): Button[] => {
+    const line = helpLine(message.text);
+    if (!line) return [];
+    return [{ label: `Call ${line}`, icon: 'heart', run: () => void Linking.openURL('tel:' + line).catch(() => undefined) }];
+  };
+  return (message: Message): Button[] => [...stopped(message), ...(message.actions ?? []).flatMap((action: CoachAction): Button[] => {
     if (action === 'resume') return active ? [
       ...active.sets.length ? [{ label: 'Finish here', icon: 'check' as const, run: () => j.go('finish') }] : [], { label: 'Leave it for later', icon: 'clock', run: j.leave }]
       : paused && !asksToStop(message.text) ? [{ label: 'Resume workout', icon: 'play', run: j.begin }] : [];
@@ -37,18 +47,24 @@ function useButtons(j: Journey, made: (undo: () => void) => void) {
       case 'swap': return [{ label: 'Edit today’s workout', icon: 'swap', run: stage.edit }];
       case 'shorter': return plan.minutes > 5 ? [{ label: 'Shorten to 5 min', icon: 'short', run: () => j.go('shorten') }] : [];
       case 'move-day': return day ? [{ label: soon(day.date) ? 'Move my workout' : `Move ${dayText(day.date, { weekday: 'long' })}’s workout`, icon: 'plan', run: () => j.go('reschedule', { date: day.date }) }] : [];
-      case 'rest-day': return day ? [{ label: soon(day.date) ? 'Take a rest day' : `Make ${dayText(day.date, { weekday: 'long' })} a rest day`, icon: 'heart', run: () => j.go('week', { date: day.date }) }] : [];
+      case 'rest-day': return day ? [{ label: soon(day.date) ? 'Take a rest day' : `Make ${dayText(day.date, { weekday: 'long' })} a rest day`, icon: 'check', run() {
+        if (!schedule || schedule.busy) return;
+        schedule.change({ kind: 'skip', fromDate: day.date });
+        const name = soon(day.date) ? 'Today' : dayText(day.date, { weekday: 'long' });
+        extras.say({ from: 'coach', text: `Done. ${name} is a rest day now, and your other days stay as they are.` });
+        made({ label: 'Take that back', said: `${name} is back on your calendar.`, undo: () => live.current?.() });
+      } }] : [];
       case 'lighter': {
         const changes = lighter(j, extras);
         return changes.length ? [{ label: 'Make today lighter', icon: 'down', run() {
           const before = changes.map(({ move }) => ({ move, targets: targetsFor(move, extras) }));
           changes.forEach(({ move, targets }) => extras.setTargets(move, targets));
           extras.say({ from: 'coach', ...lighterDone(changes, prefs.unit) });
-          made(() => before.forEach(({ move, targets }) => extras.setTargets(move, targets)));
+          made({ label: 'Put the weights back', said: 'Your weights are back where they were.', undo: () => before.forEach(({ move, targets }) => extras.setTargets(move, targets)) });
         } }] : [];
       }
     }
-  });
+  })];
 }
 
 function Said({ message, fresh, buttons, place }: { message: Message; fresh: boolean; buttons: Button[]; place?: React.Ref<View> }) {
@@ -127,7 +143,7 @@ export function CoachPage({ j }: { j: Journey }) {
   const last = chat[chat.length - 1];
   const waiting = last?.from === 'you';
   const [stuck, setStuck] = useState(stage.topic === 'not-working');
-  const [undo, setUndo] = useState<(() => void) | null>(null);
+  const [undo, setUndo] = useState<Taken | null>(null);
   const scroll = useRef<ScrollView>(null);
   const body = useRef<View>(null), reply = useRef<View>(null), dock = useRef<View>(null);
   const opened = useRef(new Set(chat.map(message => message.id)));
@@ -167,15 +183,17 @@ export function CoachPage({ j }: { j: Journey }) {
   };
 
   const ask = (text: string) => { setStuck(false); setUndo(null); extras.say({ from: 'you', text }); };
-  const buttons = useButtons(j, run => setUndo(() => run));
-  const put = undo ? [{ label: 'Put the weights back', icon: 'replay' as const, run() {
-    undo();
+  const buttons = useButtons(j, setUndo);
+  const put = undo ? [{ label: undo.label, icon: 'replay' as const, run() {
+    undo.undo();
     setUndo(null);
-    extras.say({ from: 'coach', text: 'Your weights are back where they were.' });
+    extras.say({ from: 'coach', text: undo.said });
   } }] : [];
   const empty = !chat.length;
   const asked = chat.filter(message => message.from === 'you').pop()?.text;
-  const ideas = openers(j, stuck).filter(idea => idea !== asked);
+  // Once Coach has asked someone to stop, this page no longer offers a way into a workout.
+  const stop = chat.some(message => message.from === 'coach' && asksToStop(message.text));
+  const ideas = stop && !active ? ['Can I take a rest day?', 'What did I do last time?', 'What’s next this week?'].filter(idea => idea !== asked) : openers(j, stuck).filter(idea => idea !== asked);
 
   return <KeyboardAvoidingView style={c.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <Page id="tempo-coach" tab={!active} scrollRef={scroll} footer={<View ref={dock} collapsable={false} style={c.dock}>
@@ -189,7 +207,7 @@ export function CoachPage({ j }: { j: Journey }) {
           {!active && <CircleButton icon="sliders" label="Settings" onPress={() => j.go('settings')} />}
         </View>
         <T kind="small" style={s.muted}>A sample coach, on this device only</T>
-        <Hello j={j} big={empty} plan={paused?.routine ?? plan} />
+        <Hello j={j} big={empty} plan={stop ? null : paused?.routine ?? plan} />
         {empty && <Openers ideas={ideas} ask={ask} />}
         {!empty && <View style={c.thread}>
           {chat.map(message => <Said key={message.id} message={message} fresh={!opened.current.has(message.id)} place={message === last ? reply : undefined}

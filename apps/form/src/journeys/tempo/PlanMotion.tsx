@@ -6,6 +6,7 @@ import { Squeeze } from './motion';
 import { planMotion } from './plan.tokens';
 import { pull, spring } from './tokens';
 
+const web = Platform.OS === 'web';
 /** One of a set of choices. The web only gives buttons the space bar, so radios, checkboxes and tabs get it here. */
 export function Choice({ onPress, ...props }: Omit<ComponentProps<typeof Squeeze>, 'onPress'> & { onPress(): void }) {
   const key = (event: { key: string; repeat?: boolean; preventDefault(): void }) => {
@@ -43,7 +44,9 @@ export function Unroll({ children, style }: { children: ReactNode; style?: Style
   const quiet = useReduceMotion();
   const at = useSharedValue(quiet ? 1 : 0);
   useEffect(() => { at.value = quiet ? 1 : withSpring(1, spring.settle); }, [at, quiet]);
-  const moving = useAnimatedStyle(() => ({ transformOrigin: 'top', transform: [{ scaleY: interpolate(at.value, [0, 1], [planMotion.unroll, 1]) }] }));
+  // In a browser the panel is uncovered at the pace of whatever makes room below it, so nothing slides over anything.
+  const moving = useAnimatedStyle(() => (web ? { clipPath: at.value > 0.995 ? 'none' : `inset(0 -40px ${(1 - at.value) * 100}% -40px)` } as object
+    : { transformOrigin: 'top', transform: [{ scaleY: interpolate(at.value, [0, 1], [planMotion.unroll, 1]) }] }));
   return <Animated.View style={[style, !quiet && moving]}>{children}</Animated.View>;
 }
 

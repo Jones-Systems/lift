@@ -26,9 +26,9 @@ export function Bar({ height, index = 0, seen, width, tint, topTint, topEdge, to
     return { height: tall, transform: [{ scaleX: 1 + give * chart.give }] };
   });
   const split = top > 0 && height - top > chart.gap;
-  return <View style={[p.stand, { width, opacity: faint ? chart.faint : 1 }]}>
+  return <View style={[p.stand, { width }]}>
     {rider}
-    <Animated.View style={[p.mark, { width }, body]}>
+    <Animated.View style={[p.mark, { width, opacity: faint ? chart.faint : 1 }, body]}>
       {top > 0 && <View style={[p.segment, { height: split ? top : '100%', backgroundColor: topTint, marginBottom: split ? chart.gap : 0 }, topEdge && [p.edged, { borderColor: topEdge }]]} />}
       {(split || !top) && <View style={[p.segment, { flex: 1, backgroundColor: tint }, style]}>{children}</View>}
     </Animated.View>
@@ -59,7 +59,6 @@ export function ChartBars({ columns, inks, seen, picked, onPick, height = chart.
     {columns.map((column, index) => {
       const main = tall(column.main), snack = tall(column.snack), total = main + snack;
       const on = picked === column.key;
-      const look = on || column.now;
       return <Squeeze key={column.key} accessibilityRole={onPick ? 'button' : 'image'} accessibilityLabel={column.spoken}
         {...(onPick ? chosenState(on) : {})} disabled={!onPick}
         onPress={() => onPick?.(on ? undefined : column.key)} style={p.column}>
@@ -68,8 +67,9 @@ export function ChartBars({ columns, inks, seen, picked, onPick, height = chart.
             faint={!!picked && !on} rider={<T kind="small" numberOfLines={line} style={[p.number, p.oneLine, words, { color: inks.text }]}>{column.text}</T>} />
             : <View style={column.planned ? [p.ring, { borderColor: inks.main }] : [p.pebble, { backgroundColor: inks.rest }]} />}
         </View>
-        <View style={[p.foot, look && { backgroundColor: inks.now }]}>
-          <T kind="small" numberOfLines={line} style={[p.oneLine, words, { color: look ? inks.onNow : inks.quiet }]}>{column.label}</T>
+        <View style={[p.foot, on && { backgroundColor: inks.now }]}>
+          <T kind="small" numberOfLines={line} style={[p.oneLine, words, { color: on ? inks.onNow : column.now ? inks.text : inks.quiet }]}>{column.label}</T>
+          {column.now && !on && <View style={[p.nowMark, { backgroundColor: inks.text }]} />}
         </View>
       </Squeeze>;
     })}

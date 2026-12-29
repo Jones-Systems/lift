@@ -158,7 +158,7 @@ const rules: Rule[] = [
   [/breath/, () => ({ text: 'Breathe out as you lift or push, and breathe in as you lower. Try not to hold your breath. If you can’t talk in short sentences, rest longer between sets.' })],
   [/warm.?up|stretch|before i start/, (_, j) => {
     const move = nextMove(j);
-    return { text: `Walk around or march in place for a couple of minutes until you feel warm. ${move ? `Then do a few easy ${move.name} reps${'kg' in move && move.kg ? ' with no weight' : ''} before your first set.` : ''}`.trim(), actions: ['guide'] };
+    return { text: `Walk around or march in place for a couple of minutes until you feel warm. ${move ? `Then do one easy set of the first exercise${'kg' in move && move.kg ? ' without the weight' : ''}.` : ''}`.trim(), actions: ['guide'] };
   }],
   [/\b(works?|working|exercises?|train|strengthen|build|tone|target|good|best|bigger|want)\b.*\b(legs?|thighs?|quads?|knees?|hips?|glutes?|butt|hamstrings?|back|chest|arms?|biceps?|triceps?|shoulders?|calf|calves|ankles?|core|abs|stomach|balance)\b/, areaReply],
   [/how (do|should|to)|show me|\bform\b|technique|am i doing (it|this|them|that)|this exercise|\bcue/, technique],

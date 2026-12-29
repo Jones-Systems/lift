@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { PanResponder, Platform, View } from 'react-native';
+import { PanResponder, Platform, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Journey } from '../model';
@@ -37,7 +37,9 @@ function dayNote(acts: Act[]) {
 
 /** Everything lifted, moved and done, by week, month or lifetime. */
 export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; today: string }) {
-  const { large } = useLayout();
+  const { height: tall } = useWindowDimensions();
+  // A short phone gets a shorter chart, so the numbers under it are on the first screen too.
+  const plot = tall < chart.shortPhone ? chart.lowPlot : chart.plot;
   const quiet = useReduceMotion();
   const unit = j.data.prefs.unit;
   const fallback = useMemo(() => bestSpan(acts, today), [acts, today]);
@@ -135,23 +137,23 @@ export function ProgressChart({ j, acts, today }: { j: Journey; acts: Act[]; tod
       <T kind="detail" style={[p.white, s.shrink]}>{note}</T>
     </View>
     <Animated.View ref={ref as never} {...(lifetime ? {} : pan.panHandlers)} style={[Platform.OS === 'web' && { touchAction: 'pan-y' } as never, !quiet && pulled]}>
-      {lifetime && span.buckets.length > 1 ? <ChartLine key={metric} label={`${metricName[metric]} since you began`} height={chart.plot} floor low={0} high={Math.max(1, whole(total))} inks={inks.field} seen={seen}
+      {lifetime && span.buckets.length > 1 ? <ChartLine key={metric} label={`${metricName[metric]} since you began`} height={plot} floor low={0} high={Math.max(1, whole(total))} inks={inks.field} seen={seen}
         points={span.buckets.map((item, i) => ({ key: item.key, label: item.label, spoken: spoken(item, i) }))}
         layers={snacks ? [{ values: running.map(size => size.main), tint: inks.field.main, wash: true }, { values: running.map(whole), tint: inks.field.snack, edge: inks.field.edge, wash: true }]
           : [{ values: running.map(whole), tint: inks.field.main, wash: true }]}
-        picked={picked} onPick={pick} />
-        : <ChartBars key={name} columns={columns} inks={inks.field} seen={seen} picked={picked} onPick={pick} testID="progress-bars" />}
+        picked={picked} onPick={pick} ends={[digits(whole(running[0]), metric), digits(whole(running[running.length - 1]), metric)]} />
+        : <ChartBars key={name} height={plot} columns={columns} inks={inks.field} seen={seen} picked={picked} onPick={pick} testID="progress-bars" />}
     </Animated.View>
-    <View style={[p.picks, large && p.picksTall]}>
+    <View style={p.picks}>
       {metrics.map(item => {
         const on = item === metric, size = digits(whole(amountOf(inside, item)), item);
         return <Squeeze key={item} accessibilityRole="button" accessibilityLabel={`${metricName[item]}, ${amountText(whole(amountOf(inside, item)), item, unit)}`}
-          {...chosenState(on)} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, large && p.pickTall, on && p.pickOn]}>
-          <T kind="label" style={on ? s.accent : p.white}>{size + (item === 'lifted' && !large ? ' ' + unit : '')}</T>
-          <T kind="small" style={on ? p.ink : p.ice}>{large && item === 'lifted' ? unit + ' lifted' : metricName[item]}</T>
+          {...chosenState(on)} onPress={() => { setMetric(item); pick(undefined); }} style={[p.pick, on && p.pickOn]}>
+          <T kind="label" style={on ? s.accent : p.white}>{size + (item === 'lifted' ? '\u00a0' + unit : '')}</T>
+          <T kind="small" style={on ? p.ink : p.ice}>{metricName[item]}</T>
         </Squeeze>;
       })}
     </View>
-    {snacks && <Legend inks={inks.field} main={`Workouts · ${sized(total.main)}`} snack={`Exercise snacks · ${sized(total.snack)}`} />}
+    {snacks && <Legend inks={inks.field} main={`Workouts · ${sized((row ? sizes[open] : total).main)}`} snack={`Exercise snacks · ${sized((row ? sizes[open] : total).snack)}`} />}
   </Field>;
 }
