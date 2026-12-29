@@ -42,6 +42,12 @@ export const galleryPages: readonly GalleryPage[] = [
     }),
   },
   {
+    id: 'layouts-lt3',
+    title: 'Today, standard: ten versions',
+    description: 'Ten working arrangements of Today over one sample week. Choose one with `&v=1` to `&v=10`, and a moment with `&state=`.',
+    Component: LayoutsLT3Page,
+  },
+  {
     id: 'shell-schedule',
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
@@ -52,12 +58,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
     Component: WorkoutDelightGallery,
-  },
-  {
-    id: 'layouts-lt3',
-    title: 'Today, standard: ten versions',
-    description: 'Ten working arrangements of Today over one sample week. Choose one with `&v=1` to `&v=10`, and a moment with `&state=`.',
-    Component: LayoutsLT3Page,
   },
   {
     id: 'onboarding-v3',

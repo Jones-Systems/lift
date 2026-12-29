@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { clock, fullName, SNACK, TODAY, weight, type Length } from './data';
 import { Ask, Btn, Enter, Fill, IconBtn, k, Leave, LogBtn, LogSteps, Month, Note, Row, T, useEnv, useSnack, useWork, WeekRow } from './kit';
-import { useLead } from './lead';
+import { list, useLead } from './lead';
 import { c, gutter, r } from './look';
 import { Bubble, Felt, Figure, MoveLine, Screen, useFinish } from './parts';
 import { useToday } from './state';
@@ -15,11 +15,11 @@ type Topic = 'open' | 'sore' | 'short' | 'day';
 let thread: { key: string; said: Said[] } = { key: '', said: [] };
 export function V6() { const { s } = useToday(); return s.view === 'workout' ? <Work /> : s.view === 'snack' ? <Snack /> : s.view === 'finish' ? <Finish /> : <Talk />; }
 
-function useEnd(on: unknown) { const { calm } = useEnv(), ref = useRef<ScrollView | null>(null); useEffect(() => { const id = setTimeout(() => ref.current?.scrollToEnd({ animated: !calm }), 60); return () => clearTimeout(id); }, [on, calm]); return ref; }
+function useEnd(on: unknown) { const { calm } = useEnv(), ref = useRef<ScrollView | null>(null); useEffect(() => { if (on === '') return undefined; const id = setTimeout(() => ref.current?.scrollToEnd({ animated: !calm }), 60); return () => clearTimeout(id); }, [on, calm]); return ref; }
 const opening = (kind: string, title: string): string => ({ workout: 'Good morning. Here is today. Does it suit you?', missed: `${title}. Shall we do it today?`, rest: 'Good morning. Today is for resting.', later: 'This is the plan for that day.', done: 'That is today done. Well worked.', open: 'You have a workout open. Ready to carry on?', past: 'Nothing was planned that day.' }[kind] ?? '');
 
 function Talk() {
-  const { s, act, day, moves } = useToday(), lead = useLead(true), { scale } = useEnv(), key = `${s.scenario}-${s.selected}`, [said, setSaid] = useState<Said[]>(thread.key === key ? thread.said : []), [topic, setTopic] = useState<Topic>('open'), [month, setMonth] = useState(false);
+  const { s, act, day, moves } = useToday(), lead = useLead(true), { scale, short } = useEnv(), key = `${s.scenario}-${s.selected}`, [said, setSaid] = useState<Said[]>(thread.key === key ? thread.said : []), [topic, setTopic] = useState<Topic>('open'), [month, setMonth] = useState(false);
   const plan = lead.kind === 'workout' || lead.kind === 'later', first = s.scenario === 'first';
   useEffect(() => { if (thread.key !== key) { setSaid([]); setTopic('open'); } }, [key]);
   useEffect(() => { thread = { key, said }; }, [key, said]);
@@ -34,33 +34,33 @@ function Talk() {
     : [{ label: day.length === 35 ? 'Less time' : 'Other length', run: () => say('I have a different amount of time', 'How long do you have?', 'short') }, { label: 'Something is sore', run: () => say('Something is sore', 'Where do you feel it?', 'sore') }, { label: 'Another day', run: () => say('Not today', 'When would you like it?', 'day') }, { label: '4-minute snack', run: () => act({ type: 'snack' }) }];
   const write = (text: string) => { const t = text.toLowerCase(), part = /knee/.test(t) ? 'Knees' : /back/.test(t) ? 'Back' : /shoulder/.test(t) ? 'Shoulders' : null;
     if (plan && part) sore(part, text); else if (plan && /10|ten/.test(t)) shorten(10, text); else if (plan && /short|less|time|20|twenty/.test(t)) shorten(20, text); else if (/snack/.test(t)) act({ type: 'snack' }); else say(text, 'I can change the length, work round a sore spot, or move the day. Which would help?'); };
-  const end = useEnd(`${said.length}-${topic}-${day.length}`);
+  const end = useEnd(said.length ? `${said.length}-${topic}` : '');
   return (
     <Screen>
       <Row style={{ paddingHorizontal: gutter, justifyContent: 'space-between' }}><T strong v="lead">{day.date === TODAY ? 'Today' : fullName(day.date)}</T><IconBtn testID="lt3-month" tone="clear" icon={month ? 'x' : 'calendar-days'} label={month ? 'Close the month' : 'Open the month'} onPress={() => setMonth(!month)} /></Row>
       {month ? <Enter y={-10} style={{ paddingHorizontal: 12 }}><Month high={44} onPick={(d) => { act({ type: 'select', date: d }); setMonth(false); }} /></Enter> : <WeekRow style={{ paddingHorizontal: 12 }} />}
       <ScrollView ref={end} style={k.fill} contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: 14, paddingBottom: 14, gap: 14, flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <T v={said.length ? 'lead' : 'head'} display={!said.length} header>{first && !s.session && lead.kind === 'workout' ? 'Good morning. Nothing is recorded yet, so here is a gentle first workout.' : opening(lead.kind, lead.title)}</T>
+        <T v={said.length || short ? 'lead' : 'head'} display={!said.length} header>{first && !s.session && lead.kind === 'workout' ? 'Good morning. Nothing is recorded yet, so here is a gentle first workout.' : opening(lead.kind, lead.title)}</T>
         {said.map((m, i) => <Bubble key={i} who={m.who}>{m.text}</Bubble>)}
-        {plan ? <Enter key={`${day.length}-${s.sore}-${day.date}`} style={{ gap: 6, backgroundColor: c.mint, borderRadius: r.big, borderTopLeftRadius: 8, padding: 18 }}><T v="lead" strong>{lead.title}</T><T soft>{lead.line}</T><Note at={['day', 'length', 'body', 'time']} /><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View>{lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run} style={{ marginTop: 6 }}>{lead.main.label}</Btn> : null}</Enter>
+        {plan ? <Enter key={`${day.length}-${s.sore}-${day.date}`} style={{ gap: 6, backgroundColor: c.mint, borderRadius: r.big, borderTopLeftRadius: 8, padding: short ? 14 : 18 }}><T v="lead" strong>{lead.title}</T><T soft>{lead.line}</T><Note at={['day', 'length', 'body', 'time']} />{short ? <T>{list(moves)}</T> : <View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View>}{lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run} style={{ marginTop: 6 }}>{lead.main.label}</Btn> : null}</Enter>
           : <Enter style={{ gap: 4 }}><T>{lead.line}</T><Note at={['day', 'length', 'body', 'time']} />{lead.kind === 'rest' || lead.kind === 'done' ? <Figure move={SNACK[0].id} style={{ height: 230 }} /> : null}</Enter>}
         {scale > 1.3 ? <Ask answers={answers} onSend={write} /> : null}
       </ScrollView>
-      {scale > 1.3 ? null : <Ask answers={answers} onSend={write} style={{ paddingHorizontal: 14, paddingBottom: 6 }} />}
+      {scale > 1.3 ? null : <Ask line={short} answers={answers} onSend={write} style={{ paddingHorizontal: 14, paddingBottom: 6 }} />}
     </Screen>
   );
 }
 function Work() {
-  const w = useWork(), { s } = useToday(), end = useEnd(`${w?.x.logged.length}-${w?.x.move}`), { short } = useEnv(), [asked, setAsked] = useState(-1); if (!w) return null; const { x, m, act } = w, last = x.logged[x.logged.length - 1];
+  const w = useWork(), { s } = useToday(), end = useEnd(`${w?.x.logged.length}-${w?.x.move}`), { short, big } = useEnv(), [asked, setAsked] = useState(-1); if (!w) return null; const { x, m, act } = w, last = x.logged[x.logged.length - 1];
   const felt = (by: number) => { setAsked(x.logged.length); if (by) act({ type: 'kg', by }); };
   return (
     <Screen>
       <Row style={{ paddingHorizontal: 14 }} gap={8}><Leave /><Fill><T soft center>{`${x.move + 1} of ${x.moves.length}, ${clock(x.seconds)}`}</T></Fill><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        <ScrollView ref={end} style={{ flex: 3 }} contentContainerStyle={{ paddingLeft: gutter, paddingVertical: 10, gap: 12, flexGrow: 1, justifyContent: 'flex-end' }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={end} style={{ flex: 4 }} contentContainerStyle={{ paddingLeft: gutter, paddingVertical: 10, gap: 12, flexGrow: 1, justifyContent: 'flex-end' }} showsVerticalScrollIndicator={false}>
           {x.logged.slice(0, s.note?.place === 'set' ? -1 : undefined).map((l, i) => <Bubble key={i} who="you">{`${l.move === x.move ? `Set ${l.set}` : `${x.moves[l.move].name} ${l.set}`}: ${l.reps}, ${weight(l.kg)}`}</Bubble>)}
           {s.note?.place === 'set' ? <Note at="set" /> : null}
-          <Enter key={`${x.move}-${w.resting}`} y={8} style={{ gap: 4 }}><T v="head" display header>{m.name}</T><T v="lead">{m.cue}</T><T soft>{m.more}</T></Enter>
+          <Enter key={`${x.move}-${w.resting}`} y={8} style={{ gap: 4 }}><T v="head" display header>{m.name}</T><T v="lead">{m.cue}</T>{big ? null : <T soft>{m.more}</T>}</Enter>
         </ScrollView>
         <Figure move={m.id} style={{ flex: 3 }} />
       </View>

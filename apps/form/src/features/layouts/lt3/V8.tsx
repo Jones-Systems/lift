@@ -29,28 +29,30 @@ function Days() {
 }
 const LENGTHS: Length[] = [10, 20, 35];
 function DayPage({ date }: { date: number }) {
-  const { s, act, day } = useToday(), lead = useLead(true), { short } = useEnv(), [open, setOpen] = useState(false), d = s.days[date], here = s.selected === date, moves = movesOf(d, s.sore);
+  const { s, act, day } = useToday(), lead = useLead(true), { short, big } = useEnv(), [open, setOpen] = useState(false), d = s.days[date], here = s.selected === date, moves = movesOf(d, s.sore);
   useEffect(() => { if (!here) setOpen(false); }, [here]);
   if (!here) return <View style={{ paddingHorizontal: gutter, paddingTop: 16 }}><T v="title" display>{d.kind === 'workout' ? titleOf(d) : 'Rest day'}</T></View>;
   const list1 = lead.kind === 'workout' || lead.kind === 'later', bg = toneOf(s), n = LENGTHS.indexOf(day.length), others = <Row gap={22} wrap>{lead.others.map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}{date === TODAY && list1 ? <Btn testID="lt3-snack" tone="text" onPress={() => act({ type: 'snack' })}>4-minute snack</Btn> : null}</Row>;
   if (!list1) return <View style={{ flex: 1, paddingHorizontal: gutter, gap: 6 }}><T v="title" display header>{lead.title}</T><T v="lead">{lead.line}</T><Note at={['day', 'time', 'length', 'body']} /><Figure move={lead.kind === 'open' ? 'back-squat' : SNACK[0].id} ground={bg} mat={MAT} style={{ flex: 1, minHeight: 120, marginHorizontal: -gutter }} />{others}</View>;
+  const steps = <Row style={{ minHeight: 56 }} gap={8} wrap={big}><IconBtn testID="lt3-shorter" icon="minus" tone={bg === c.tone ? 'white' : 'quiet'} label="A shorter workout" disabled={n <= 0} onPress={() => act({ type: 'length', length: LENGTHS[n - 1] })} /><IconBtn testID="lt3-longer" icon="plus" tone={bg === c.tone ? 'white' : 'quiet'} label="A longer workout" disabled={n >= 2} onPress={() => act({ type: 'length', length: LENGTHS[n + 1] })} /><Fill><Note at={['day', 'time', 'length', 'body']} /></Fill></Row>;
+  if (big) return <Scroll inside={{ paddingHorizontal: gutter, gap: 6 }}><T v="lead" strong header>{lead.title}</T><T v="title" display>{`${day.length} minutes`}</T>{steps}{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}{others}</Scroll>;
   return (
     <View style={{ flex: 1, paddingHorizontal: gutter }}>
       <T v="lead" strong header>{lead.title}</T>{s.scenario === 'first' && date === TODAY ? <T>Nothing recorded yet, so start light.</T> : null}
       {open ? <Scroll>{<Enter>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</Enter>}</Scroll>
         : <View style={{ flex: 1, minHeight: 0 }}><Figure move={moves[0].id} ground={bg} mat={MAT} style={{ position: 'absolute', top: 0, bottom: 0, right: -gutter, left: short ? 150 : 96 }} />
           <View style={{ position: 'absolute', left: 0, bottom: 0 }}><Enter key={day.length} y={24}><T v={short ? 'hero' : 'giant'} display style={{ letterSpacing: short ? -2 : -6 }}>{String(day.length)}</T></Enter><T v="lead" strong>minutes</T></View></View>}
-      <Row style={{ minHeight: 56 }} gap={8}><IconBtn testID="lt3-shorter" icon="minus" tone="white" label="A shorter workout" disabled={n <= 0} onPress={() => act({ type: 'length', length: LENGTHS[n - 1] })} /><IconBtn testID="lt3-longer" icon="plus" tone="white" label="A longer workout" disabled={n >= 2} onPress={() => act({ type: 'length', length: LENGTHS[n + 1] })} /><Fill><Note at={['day', 'time', 'length', 'body']} /></Fill></Row>
+      {steps}
       <Pressable testID="lt3-list" accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ minHeight: 48, justifyContent: 'center' }}>{open ? null : <T>{list(moves)}</T>}<T strong color={c.green}>{open ? 'Hide the sets' : 'See the sets'}</T></Pressable>{others}
     </View>
   );
 }
 function Work() {
-  const w = useWork(), { short } = useEnv(), width = usePageWidth(); if (!w) return null; const { x, act } = w;
+  const w = useWork(), { short, big } = useEnv(), width = usePageWidth(); if (!w) return null; const { x, act } = w;
   return (
     <Screen>
       <Row style={{ paddingHorizontal: 14 }} gap={8}><Leave /><Fill><T soft center>{`Movement ${x.move + 1} of ${x.moves.length}, ${clock(x.seconds)}`}</T></Fill><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>
-      <Pages at={x.move} count={x.moves.length} width={width} onAt={(i) => act({ type: 'go', move: i })} render={(i) => { const m = x.moves[i]; return <View style={{ flex: 1 }}>{i === x.move ? <Figure move={m.id} style={{ flex: 1, minHeight: 90 }} /> : <Fill />}<View style={{ paddingHorizontal: gutter }}><T v="lead" strong header>{m.name}</T><T v={short ? 'lead' : 'head'} strong={!short}>{m.cue}</T>{short ? null : <T soft>{m.more}</T>}</View></View>; }} />
+      <Pages at={x.move} count={x.moves.length} width={width} onAt={(i) => act({ type: 'go', move: i })} render={(i) => { const m = x.moves[i]; return <View style={{ flex: 1 }}>{i === x.move ? <Figure move={m.id} style={{ flex: 1, minHeight: 90 }} /> : <Fill />}<View style={{ paddingHorizontal: gutter }}><T v="lead" strong header>{m.name}</T><T v={short ? 'lead' : 'head'} strong={!short}>{m.cue}</T>{short || big ? null : <T soft>{m.more}</T>}</View></View>; }} />
       <View style={{ paddingHorizontal: gutter, gap: 8 }}>
         <Note at="set" keep />
         <Row gap={16}><View style={{ minWidth: 118 }}><T v="hero" display>{w.resting ? clock(x.rest!) : String(w.done ? x.logged.length : x.set)}</T><T soft>{w.done ? 'sets logged' : w.resting ? 'rest' : `set, of ${w.total}`}</T></View><Fill><T>{w.aim}</T>{w.marks.map((l, i) => l ? <T key={i} v="small" soft>{`Set ${i + 1}: ${l.reps} × ${l.kg ? `${l.kg} kg` : 'bodyweight'}`}</T> : null)}</Fill></Row>

@@ -13,7 +13,7 @@ import { useToday } from './state';
 export function V7() { const { s } = useToday(); return s.view === 'workout' ? <Work /> : s.view === 'snack' ? <Snack /> : s.view === 'finish' ? <Finish /> : <Day />; }
 const RAIL = 78;
 /** The column at the left. What is chosen reaches out to the page beside it. */
-function Rail({ children, foot }: { children: ReactNode; foot?: ReactNode }) { const { top } = useEnv(); return <View style={{ width: RAIL, backgroundColor: c.quiet, paddingTop: top, paddingBottom: 6 }}><View style={{ flex: 1 }}>{children}</View>{foot}</View>; }
+function Rail({ children, foot }: { children: ReactNode; foot?: ReactNode }) { const { top } = useEnv(); return <View style={{ width: RAIL, backgroundColor: c.quiet, paddingTop: top, paddingBottom: 10 }}><View style={{ flex: 1 }}>{children}</View>{foot}</View>; }
 const Stop = ({ on, onPress, label, testID, children }: { on: boolean; onPress: () => void; label: string; testID: string; children: ReactNode }) => <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress} style={{ flex: 1, maxHeight: 96, minHeight: 52, marginLeft: 8, borderTopLeftRadius: r.mid, borderBottomLeftRadius: r.mid, alignItems: 'center', justifyContent: 'center', gap: 1, backgroundColor: on ? c.paper : 'transparent' }}>{children}</Pressable>;
 
 function Day() {
@@ -38,24 +38,24 @@ function Day() {
   );
 }
 function Work() {
-  const w = useWork(), { top, short } = useEnv(); if (!w) return null; const { x, m, act } = w;
+  const w = useWork(), { top, bottom, short, big } = useEnv(); if (!w) return null; const { x, m, act } = w;
   return (
-    <Screen flush><View style={{ flex: 1, flexDirection: 'row' }}>
-      <Rail foot={<Leave style={{ alignSelf: 'center' }} />}>{x.moves.map((o, i) => { const n = x.logged.filter((l) => l.move === i).length, on = i === x.move, all = n >= o.sets[x.length]; return <Stop key={o.id} testID={`lt3-go-${o.id}`} on={on} label={`${o.name}, ${n} of ${o.sets[x.length]} sets logged`} onPress={() => act({ type: 'go', move: i })}>{all ? <Icon name="check" size={22} color={c.green} /> : <T v="lead" strong={on} soft={!on}>{String(i + 1)}</T>}<T v="small" soft>{`${n} of ${o.sets[x.length]}`}</T></Stop>; })}</Rail>
-      <View style={{ flex: 1, paddingTop: top, paddingHorizontal: 18, gap: short ? 6 : 10, minWidth: 0 }}>
+    <Screen flush style={{ paddingBottom: 0 }}><View style={{ flex: 1, flexDirection: 'row' }}>
+      <Rail foot={<Leave style={{ alignSelf: 'center' }} />}>{x.moves.map((o, i) => { const n = x.logged.filter((l) => l.move === i).length, on = i === x.move, all = n >= o.sets[x.length]; return <Stop key={o.id} testID={`lt3-go-${o.id}`} on={on} label={`${o.name}, ${n} of ${o.sets[x.length]} sets logged`} onPress={() => act({ type: 'go', move: i })}>{all ? <Icon name="check" size={22} color={c.green} /> : <T v="lead" strong={on} soft={!on}>{String(i + 1)}</T>}{big ? null : <T v="small" soft>{`${n} of ${o.sets[x.length]}`}</T>}</Stop>; })}</Rail>
+      <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, gap: short ? 6 : 10, minWidth: 0 }}>
         <Row style={{ justifyContent: 'space-between' }}><T soft>{clock(x.seconds)}</T><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>
-        <View><T v={short ? 'head' : 'title'} display header>{m.name}</T><T v="lead">{m.cue}</T>{short ? null : <T soft>{m.more}</T>}</View><Figure move={m.id} style={{ flex: 1, minHeight: 60, marginHorizontal: -10 }} />
-        <Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live>{w.line}</T><T soft>{`Aim ${m.reps}`}</T></Row><SetsAcross /><Row><LogSteps only="reps" /></Row><Row><LogSteps only="kg" /></Row><LogBtn /><Note at="set" keep />
+        <View><T v={short ? 'head' : 'title'} display header>{m.name}</T><T v="lead">{m.cue}</T>{short || big ? null : <T soft>{m.more}</T>}</View><Figure move={m.id} style={{ flex: 1, minHeight: 60, marginHorizontal: -10 }} />
+        <Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live>{w.line}</T><T soft>{`Aim ${m.reps}`}</T></Row>{big ? null : <SetsAcross />}<Row><LogSteps only="reps" /></Row><Row><LogSteps only="kg" /></Row><LogBtn /><Note at="set" keep />
       </View>
     </View></Screen>
   );
 }
 function Snack() {
-  const n = useSnack(), { top } = useEnv(); if (!n) return null;
-  return <Screen flush><View style={{ flex: 1, flexDirection: 'row' }}><Rail foot={<IconBtn testID="lt3-snack-stop" tone="clear" icon="x" label="Stop the snack" onPress={() => n.act({ type: 'snack-stop' })} style={{ alignSelf: 'center' }} />}>{SNACK.map((p, i) => <View key={p.id} style={{ height: 96, marginLeft: 8, borderTopLeftRadius: r.mid, borderBottomLeftRadius: r.mid, alignItems: 'center', justifyContent: 'center', backgroundColor: i === n.part ? c.paper : 'transparent' }}>{i < n.part ? <Icon name="check" size={22} color={c.green} /> : <T v="lead" strong={i === n.part}>{String(i + 1)}</T>}</View>)}</Rail>
-    <View style={{ flex: 1, paddingTop: top, paddingHorizontal: 18, gap: 8 }}><T v="title" display header>{n.move.name}</T><T v="lead">{n.move.cue}</T><Figure move={n.move.id} style={{ flex: 1, marginHorizontal: -10 }} /><T v="title">{clock(n.left)}</T><T soft>{n.then ? `Then ${n.then.toLowerCase()}` : 'Last one'}</T><Btn testID="lt3-snack-pause" tone="quiet" onPress={() => n.act({ type: 'snack-pause' })}>{n.paused ? 'Carry on' : 'Pause'}</Btn><Btn testID="lt3-snack-next" onPress={n.next}>{n.last ? 'Finish' : 'Next movement'}</Btn></View></View></Screen>;
+  const n = useSnack(), { top, bottom } = useEnv(); if (!n) return null;
+  return <Screen flush style={{ paddingBottom: 0 }}><View style={{ flex: 1, flexDirection: 'row' }}><Rail foot={<IconBtn testID="lt3-snack-stop" tone="clear" icon="x" label="Stop the snack" onPress={() => n.act({ type: 'snack-stop' })} style={{ alignSelf: 'center' }} />}>{SNACK.map((p, i) => <View key={p.id} style={{ height: 96, marginLeft: 8, borderTopLeftRadius: r.mid, borderBottomLeftRadius: r.mid, alignItems: 'center', justifyContent: 'center', backgroundColor: i === n.part ? c.paper : 'transparent' }}>{i < n.part ? <Icon name="check" size={22} color={c.green} /> : <T v="lead" strong={i === n.part}>{String(i + 1)}</T>}</View>)}</Rail>
+    <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, gap: 8 }}><T v="title" display header>{n.move.name}</T><T v="lead">{n.move.cue}</T><Figure move={n.move.id} style={{ flex: 1, marginHorizontal: -10 }} /><T v="title">{clock(n.left)}</T><T soft>{n.then ? `Then ${n.then.toLowerCase()}` : 'Last one'}</T><Btn testID="lt3-snack-pause" tone="quiet" onPress={() => n.act({ type: 'snack-pause' })}>{n.paused ? 'Carry on' : 'Pause'}</Btn><Btn testID="lt3-snack-next" onPress={n.next}>{n.last ? 'Finish' : 'Next movement'}</Btn></View></View></Screen>;
 }
 function Finish() {
-  const f = useFinish(), { s } = useToday(), { top } = useEnv();
-  return <Screen flush><View style={{ flex: 1, flexDirection: 'row' }}><Rail>{WEEK.map((date) => <Stop key={date} testID={`lt3-day-${date}`} on={date === TODAY} label={dayLabel(s.days[date])} onPress={f.close}><T v="small" lines={1}>{shortName(date)}</T><Mark d={s.days[date]} size={14} /></Stop>)}</Rail><View style={{ flex: 1, paddingTop: top, paddingHorizontal: 18, gap: 12 }}><Fill /><T v="title" display header>{f.title}</T><T v="lead">{f.line}</T><T soft>{f.next}</T><Fill />{f.sets ? <Felt /> : null}<Btn testID="lt3-close" onPress={f.close}>Back to today</Btn></View></View></Screen>;
+  const f = useFinish(), { s } = useToday(), { top, bottom } = useEnv();
+  return <Screen flush style={{ paddingBottom: 0 }}><View style={{ flex: 1, flexDirection: 'row' }}><Rail>{WEEK.map((date) => <Stop key={date} testID={`lt3-day-${date}`} on={date === TODAY} label={dayLabel(s.days[date])} onPress={f.close}><T v="small" lines={1}>{shortName(date)}</T><Mark d={s.days[date]} size={14} /></Stop>)}</Rail><View style={{ flex: 1, paddingTop: top, paddingBottom: bottom, paddingHorizontal: 18, gap: 12 }}><Fill /><T v="title" display header>{f.title}</T><T v="lead">{f.line}</T><T soft>{f.next}</T><Fill />{f.sets ? <Felt /> : null}<Btn testID="lt3-close" onPress={f.close}>Back to today</Btn></View></View></Screen>;
 }

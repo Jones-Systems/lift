@@ -36,7 +36,7 @@ function useCalmMotion(): boolean {
 export function LT3({ v, scenario, scale = 1 }: { v: number; scenario: Scenario; scale?: number }) {
   const { title, View: Version, tabs } = VERSIONS[v - 1], today = useTodayState(scenario), { s } = today, inset = useSafeAreaInsets(), window = useWindowDimensions(), calm = useCalmMotion();
   const high = Math.min(window.height, 932), wide = Math.min(window.width, 440), web = Platform.OS === 'web';
-  const env = useMemo<Env>(() => ({ scale, calm, short: high < 740, top: web ? (high < 740 ? 16 : 48) : inset.top, bottom: web ? (high < 740 ? 12 : 26) : inset.bottom }), [scale, calm, high, web, inset.top, inset.bottom]);
+  const env = useMemo<Env>(() => ({ scale, calm, big: scale > 1.3, short: high < 740, top: web ? (high < 740 ? 16 : 48) : inset.top, bottom: web ? (high < 740 ? 12 : 26) : inset.bottom }), [scale, calm, high, web, inset.top, inset.bottom]);
   // The gallery around this page names itself when it opens, so the version speaks a moment later, and on every change.
   useEffect(() => { announce(title); const id = setTimeout(() => announce(title), 60); return () => clearTimeout(id); }, [title, s.view, s.tab]);
   const bar = s.tab !== 'today' || s.view === 'today' || s.view === 'preview';

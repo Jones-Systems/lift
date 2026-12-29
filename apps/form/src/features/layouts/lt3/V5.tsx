@@ -19,7 +19,7 @@ function Cal() {
   return (
     <Screen>
       <Row style={{ paddingHorizontal: gutter, minHeight: 44, justifyContent: 'space-between' }}>{moving ? <><T strong v="lead" live style={k.shrink}>Tap the new day</T><Btn testID="lt3-cancel-move" tone="text" onPress={() => setMoving(false)}>Keep it here</Btn></> : <><T strong v="lead">October</T>{day.date !== TODAY ? <Btn testID="lt3-today" tone="text" onPress={() => act({ type: 'select', date: TODAY })}>Go to today</Btn> : null}</>}</Row>
-      {open ? <WeekRow style={{ paddingHorizontal: 10, paddingBottom: 8 }} /> : <Month from={short ? 5 : 1} high={short ? 42 : 52} onPick={pick} style={{ paddingHorizontal: 10, paddingBottom: 10 }} />}
+      {open ? <WeekRow style={{ paddingHorizontal: 10, paddingBottom: 8 }} /> : <Month from={short ? 5 : 1} high={short ? 44 : 52} onPick={pick} style={{ paddingHorizontal: 10, paddingBottom: 10 }} />}
       <Enter key={open ? 'open' : 'closed'} y={open ? 120 : 0} style={drawer}>
         <Scroll inside={{ padding: 20, paddingBottom: 8, gap: 6 }}>
           <Row style={{ alignItems: 'flex-start' }}><View style={k.fill}><T soft v="small">{day.date === TODAY || day.date === TODAY + 1 || day.date === TODAY - 1 ? dayName(day.date) : `${fullName(day.date)} ${day.date}`}</T><T v={open || !short ? 'title' : 'head'} display header>{lead.title}</T></View>{open ? <IconBtn testID="lt3-shrink" tone="white" icon="chevron-down" label="Show the month" onPress={() => act({ type: 'back' })} /> : null}</Row>
@@ -35,7 +35,7 @@ function Cal() {
   );
 }
 function Work() {
-  const w = useWork(), { top, bottom, short } = useEnv(), [all, setAll] = useState(false); if (!w) return null; const { x, m, act } = w;
+  const w = useWork(), { top, bottom, short, big } = useEnv(), [all, setAll] = useState(false); if (!w) return null; const { x, m, act } = w;
   return (
     <Screen flush style={{ paddingBottom: 0 }}>
       <View style={{ flex: 1, paddingTop: top }}>
@@ -44,7 +44,7 @@ function Work() {
           : <><View style={{ paddingHorizontal: gutter }}><T v="title" display header center>{m.name}</T><T v="lead" center>{m.cue}</T><T soft center>{w.aim}</T></View><Figure move={m.id} style={k.fill} /></>}
       </View>
       <View style={{ ...drawer, flex: undefined, padding: 18, paddingTop: 10, paddingBottom: bottom, gap: 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live style={k.shrink}>{w.line}</T><Btn testID="lt3-list" tone="text" onPress={() => setAll(!all)}>{all ? 'Hide the list' : `Movement ${x.move + 1} of ${x.moves.length}`}</Btn></Row>{short ? null : <SetsAcross panel />}<Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="reps" /></Row><Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="kg" /></Row><LogBtn /><Note at="set" keep />
+        <Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live style={k.shrink}>{w.line}</T><Btn testID="lt3-list" tone="text" onPress={() => setAll(!all)}>{all ? 'Hide the list' : `Movement ${x.move + 1} of ${x.moves.length}`}</Btn></Row>{short || big ? null : <SetsAcross panel />}<Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="reps" /></Row><Row gap={12} style={{ backgroundColor: c.paper, borderRadius: r.full, padding: 5 }}><LogSteps only="kg" /></Row><LogBtn /><Note at="set" keep />
       </View>
     </Screen>
   );
@@ -56,5 +56,5 @@ function Snack() {
 }
 function Finish() {
   const f = useFinish(), { bottom, short } = useEnv();
-  return <Screen style={{ paddingBottom: 0 }}><Month from={short ? 5 : 1} high={short ? 42 : 52} onPick={f.close} style={{ paddingHorizontal: 10, paddingVertical: 10 }} /><Enter y={80} style={drawer}><Scroll inside={{ padding: 20, gap: 8 }}><T v="title" display header>{f.title}</T><T v="lead">{f.line}</T>{f.sets ? <Felt panel /> : null}<T soft>{f.next}</T></Scroll><View style={{ paddingHorizontal: 16, paddingBottom: bottom }}><Btn testID="lt3-close" onPress={f.close}>Back to today</Btn></View></Enter></Screen>;
+  return <Screen style={{ paddingBottom: 0 }}><Month from={short ? 5 : 1} high={short ? 44 : 52} onPick={f.close} style={{ paddingHorizontal: 10, paddingVertical: 10 }} /><Enter y={80} style={drawer}><Scroll inside={{ padding: 20, gap: 8 }}><T v="title" display header>{f.title}</T><T v="lead">{f.line}</T>{f.sets ? <Felt panel /> : null}<T soft>{f.next}</T></Scroll><View style={{ paddingHorizontal: 16, paddingBottom: bottom }}><Btn testID="lt3-close" onPress={f.close}>Back to today</Btn></View></Enter></Screen>;
 }

@@ -13,7 +13,7 @@ export function V2() { const { s } = useToday(); return s.view === 'workout' ? <
 type Half = 'workout' | 'snack' | null;
 
 function Halves() {
-  const { s, act, day, moves } = useToday(), { short } = useEnv(), listLead = useLead(true), [grown, setGrown] = useState<Half>(s.view === 'preview' ? 'workout' : null), [month, setMonth] = useState(false);
+  const { s, act, day, moves } = useToday(), { short, big } = useEnv(), listLead = useLead(true), [grown, setGrown] = useState<Half>(s.view === 'preview' ? 'workout' : null), [month, setMonth] = useState(false);
   useEffect(() => { if (s.view === 'preview') setGrown('workout'); }, [s.view]);
   useEffect(() => { if (s.view !== 'preview') setGrown(null); }, [s.selected]); // eslint-disable-line react-hooks/exhaustive-deps
   const upper = useEased(grown === 'workout' ? 100 : grown === 'snack' ? 0 : 58), lower = useEased(grown === 'snack' ? 100 : grown === 'workout' ? 0 : 42), lead = listLead, workout = lead.kind === 'workout' || lead.kind === 'later';
@@ -25,25 +25,25 @@ function Halves() {
       <View style={{ flex: 1, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 6, gap: 8 }}>
         <Animated.View style={{ flexGrow: upper, flexShrink: 1, flexBasis: grown === 'snack' ? 60 : 0, minHeight: 60, backgroundColor: c.quiet, borderRadius: r.big, overflow: 'hidden' }}>
           {grown === 'snack' ? <Folded title={lead.title} side={workout ? `${day.length} min` : ''} onPress={() => setGrown(workout ? 'workout' : null)} testID="lt3-unfold-workout" />
-            : <Scroll inside={{ padding: 20, gap: 6 }}>
+            : <><Scroll inside={{ padding: 20, paddingBottom: 10, gap: 6 }}>
               <Row style={{ alignItems: 'flex-start' }}><T v="title" display header style={k.fill}>{lead.title}</T>{grown ? <IconBtn testID="lt3-shrink" tone="white" icon="chevron-up" label="Show both halves" onPress={close} style={{ marginTop: -6, marginRight: -6 }} /> : null}</Row>
               <T soft>{lead.line}</T><Note at={['day', 'time', 'length', 'body']} />
               {grown === 'workout' ? <Enter style={{ gap: 14, paddingTop: 6 }}><View>{moves.map((m) => <MoveLine key={m.id} m={m} length={day.length} />)}</View><LengthChips panel /><Row wrap gap={22}>{lead.others.map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}</Row></Enter> : null}
-              {!grown && workout && !short ? <View style={{ paddingTop: 10, gap: 5 }}>{moves.map((m) => <T key={m.id} v="lead" lines={1}>{m.name}</T>)}</View> : null}
+              {!grown && workout && !short && !big ? <View style={{ paddingTop: 10, gap: 5 }}>{moves.map((m) => <T key={m.id} v="lead" lines={1}>{m.name}</T>)}</View> : null}
               <Fill />
-              {grown === 'workout' ? (lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : null)
+              {grown === 'workout' ? null
                 : <Row gap={18} wrap>{workout ? <Btn testID="lt3-open" onPress={() => setGrown('workout')} style={k.fill}>See the workout</Btn> : lead.main && lead.main.id !== 'snack' ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn> : null}{!workout ? lead.others.filter((o) => o.id !== 'snack').map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>) : null}</Row>}
-            </Scroll>}
+            </Scroll>{grown === 'workout' && lead.main ? <View style={{ padding: 14, paddingTop: 4 }}><Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.label}</Btn></View> : null}</>}
         </Animated.View>
         <Animated.View style={{ flexGrow: lower, flexShrink: 1, flexBasis: grown === 'workout' ? 60 : 0, minHeight: 60, backgroundColor: c.mint, borderRadius: r.big, overflow: 'hidden' }}>
           {grown === 'workout' ? <Folded title="A snack instead" side="4 min" onPress={() => setGrown('snack')} testID="lt3-unfold-snack" />
             : <Row gap={0} style={{ flex: 1, alignItems: 'stretch' }}>
               <View style={{ flex: 3, padding: 20, paddingRight: 0, gap: 6 }}>
-                <T v="head" strong>{day.snack && today ? 'Snack done' : '4-minute snack'}</T><T soft lines={grown ? undefined : 3}>{grown ? 'No equipment. Stop whenever you like.' : SNACK_WORDS}</T>
+                <T v="head" strong>{day.snack && today ? 'Snack done' : '4-minute snack'}</T>{big && !grown ? null : <T soft lines={grown ? undefined : 3}>{grown ? 'No equipment. Stop whenever you like.' : SNACK_WORDS}</T>}
                 {grown ? <Enter style={{ gap: 12, paddingTop: 8 }}>{SNACK.map((p) => <View key={p.id}><T strong>{p.name}</T><T soft v="small">{p.cue}</T></View>)}</Enter> : null}
                 <Fill /><Row gap={6}><Btn testID="lt3-snack" tone={workout && !grown ? 'white' : 'green'} onPress={() => act({ type: 'snack' })} style={{ paddingHorizontal: 26 }}>Start snack</Btn>{grown ? null : <IconBtn testID="lt3-grow-snack" tone="clear" icon="chevron-up" label="What is in the snack" onPress={() => setGrown('snack')} />}</Row>
               </View>
-              <Figure move="calf-raise" ground={c.mint} mat="#cbded7" style={{ flex: 2 }} />
+              {big ? null : <Figure move="calf-raise" ground={c.mint} mat="#cbded7" style={{ flex: 2 }} />}
             </Row>}
         </Animated.View>
       </View>
@@ -53,11 +53,11 @@ function Halves() {
 const Folded = ({ title, side, onPress, testID }: { title: string; side: string; onPress: () => void; testID: string }): ReactNode => <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${title}. Open`} onPress={onPress} style={{ flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, gap: 10 }}><T strong v="lead" style={k.fill} lines={1}>{title}</T><T soft>{side}</T></Pressable>;
 
 function Work() {
-  const w = useWork(); if (!w) return null; const { x, m, act } = w, step = (by: number) => act({ type: 'go', move: (x.move + by + x.moves.length) % x.moves.length });
+  const w = useWork(), { big } = useEnv(); if (!w) return null; const { x, m, act } = w, step = (by: number) => act({ type: 'go', move: (x.move + by + x.moves.length) % x.moves.length });
   return (
     <Screen flush>
       <Split left={<Figure move={m.id} ground={c.quiet} mat="#cfdadd" style={k.fill} />} head={<Row gap={6}><Leave style={{ backgroundColor: c.white }} /><T soft style={k.fill} center>{`${x.move + 1} of ${x.moves.length}, ${clock(x.seconds)}`}</T><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>}>
-        <T v="head" display header>{m.name}</T><T v="lead">{m.cue}</T><T soft v="small">{m.more}</T><Row gap={8}><IconBtn testID="lt3-prev" tone="white" icon="chevron-left" label="Previous movement" onPress={() => step(-1)} /><IconBtn testID="lt3-nextmove" tone="white" icon="chevron-right" label="Next movement" onPress={() => step(1)} /></Row>
+        <T v="head" display header>{m.name}</T><T v="lead">{m.cue}</T>{big ? null : <T soft v="small">{m.more}</T>}<Row gap={8}><IconBtn testID="lt3-prev" tone="white" icon="chevron-left" label="Previous movement" onPress={() => step(-1)} /><IconBtn testID="lt3-nextmove" tone="white" icon="chevron-right" label="Next movement" onPress={() => step(1)} /></Row>
       </Split>
       <View style={{ paddingHorizontal: gutter, paddingTop: 10, gap: 10 }}><Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live>{w.line}</T><T soft>{w.aim}</T></Row><SetsAcross /><Row gap={14}><LogSteps /></Row><LogBtn /><Note at="set" keep /></View>
     </Screen>
@@ -65,7 +65,7 @@ function Work() {
 }
 function Split({ left, head, children }: { left: ReactNode; head: ReactNode; children: ReactNode }) {
   const { top } = useEnv();
-  return <View style={{ flex: 1, backgroundColor: c.quiet, borderBottomLeftRadius: r.big, borderBottomRightRadius: r.big, overflow: 'hidden', paddingTop: top }}><View style={{ paddingHorizontal: 14 }}>{head}</View><View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1 }}>{left}</View><View style={{ flex: 1 }}><Scroll inside={{ justifyContent: 'center', gap: 8, paddingRight: 18, flexGrow: 1 }}>{children}</Scroll></View></View></View>;
+  return <View style={{ flex: 1, backgroundColor: c.quiet, borderBottomLeftRadius: r.big, borderBottomRightRadius: r.big, overflow: 'hidden', paddingTop: top }}><View style={{ paddingHorizontal: 14 }}>{head}</View><View style={{ flex: 1, flexDirection: 'row' }}><View style={{ flex: 1 }}>{left}</View><View style={{ flex: 1 }}><Scroll inside={{ justifyContent: 'center', gap: 8, paddingLeft: 10, paddingRight: 16, flexGrow: 1 }}>{children}</Scroll></View></View></View>;
 }
 function Snack() {
   const n = useSnack(), { top } = useEnv(); if (!n) return null;

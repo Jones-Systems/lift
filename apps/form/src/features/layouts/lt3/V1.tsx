@@ -12,10 +12,13 @@ import { movesOf, titleOf, useToday } from './state';
 /** Pages side by side that follow, and report, which one is on. */
 export function Pages({ at, count, onAt, render, width }: { at: number; count: number; onAt: (i: number) => void; render: (i: number) => React.ReactNode; width: number }) {
   const { calm } = useEnv(), ref = useRef<ScrollView | null>(null), timer = useRef<ReturnType<typeof setTimeout> | null>(null), seen = useRef(-1), [high, setHigh] = useState(0);
-  useEffect(() => { if (seen.current === at) return; const animated = seen.current !== -1 && !calm; seen.current = at; ref.current?.scrollTo({ x: at * width, animated }); }, [at, width, calm]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-  return <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={k.fill} contentContainerStyle={{ width: width * count, height: high || undefined }} onLayout={(e) => { setHigh(e.nativeEvent.layout.height); ref.current?.scrollTo({ x: at * width, animated: false }); }}
-    onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / width); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { if (i !== seen.current && i >= 0 && i < count) { seen.current = i; onAt(i); } }, 140); }}>
+  // Until a move made by the app has arrived, its scrolling is not taken for a swipe.
+  const aim = useRef<number | null>(at), free = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const go = (i: number, animated: boolean) => { aim.current = i; if (timer.current) clearTimeout(timer.current); if (free.current) clearTimeout(free.current); free.current = setTimeout(() => { aim.current = null; }, 700); ref.current?.scrollTo({ x: i * width, animated }); };
+  useEffect(() => { if (seen.current === at) return; const animated = seen.current !== -1 && !calm; seen.current = at; go(at, animated); }, [at, width, calm]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); if (free.current) clearTimeout(free.current); }, []);
+  return <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32} style={k.fill} contentContainerStyle={{ width: width * count, height: high || undefined }} onLayout={(e) => { setHigh(e.nativeEvent.layout.height); go(at, false); }}
+    onScroll={(e) => { const x = e.nativeEvent.contentOffset.x, i = Math.round(x / width); if (aim.current !== null) { if (Math.abs(x - aim.current * width) < 2) aim.current = null; return; } if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => { if (i !== seen.current && i >= 0 && i < count) { seen.current = i; onAt(i); } }, 140); }}>
     {Array.from({ length: count }, (_, i) => <View key={i} style={{ width, height: high || undefined }} aria-hidden={i !== at} pointerEvents={i === at ? 'auto' : 'none'}>{Math.abs(i - at) < 2 ? render(i) : null}</View>)}
   </ScrollView>;
 }
@@ -50,12 +53,12 @@ function DayPage({ date }: { date: number }) {
 
 
 function Work() {
-  const w = useWork(), width = usePageWidth(); if (!w) return null; const { x, act } = w;
+  const w = useWork(), { big } = useEnv(), width = usePageWidth(); if (!w) return null; const { x, act } = w;
   return (
     <Screen>
       <Row style={{ paddingHorizontal: 14 }} gap={8}><Leave /><Fill><Row gap={6}>{x.moves.map((m, i) => { const n = x.logged.filter((l) => l.move === i).length / m.sets[x.length]; return <View key={m.id} style={{ flex: 1, height: 8, borderRadius: r.full, backgroundColor: c.quiet, overflow: 'hidden' }}><View style={{ width: `${n * 100}%`, height: 8, backgroundColor: c.green }} /></View>; })}</Row></Fill><T soft>{clock(x.seconds)}</T><Btn testID="lt3-finish" tone="text" onPress={() => act({ type: 'finish' })}>Finish</Btn></Row>
       <Pages at={x.move} count={x.moves.length} width={width} onAt={(i) => act({ type: 'go', move: i })} render={(i) => { const m = x.moves[i]; return (
-        <View style={{ flex: 1, paddingHorizontal: gutter }}>{i === x.move ? <Figure move={m.id} style={{ flex: 1, minHeight: 90 }} /> : <Fill />}<T v="title" display header>{m.name}</T><T v="lead">{m.cue}</T><T soft>{m.more}</T></View>); }} />
+        <View style={{ flex: 1, paddingHorizontal: gutter }}>{i === x.move ? <Figure move={m.id} style={{ flex: 1, minHeight: 90 }} /> : <Fill />}<T v="title" display header>{m.name}</T><T v="lead">{m.cue}</T>{big ? null : <T soft>{m.more}</T>}</View>); }} />
       <View style={{ paddingHorizontal: gutter, gap: 8 }}>
         <Note at="set" keep /><Row style={{ justifyContent: 'space-between' }}><T strong v="lead" live>{w.line}</T><T soft>{w.aim}</T></Row><SetsAcross /><Row gap={14}><LogSteps /></Row><LogBtn />
       </View>

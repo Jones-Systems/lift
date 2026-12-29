@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { clock, clockTime, dayName, SNACK, TODAY } from './data';
-import { Btn, Enter, Fill, IconBtn, k, Leave, LengthChips, LogBtn, LogSteps, Month, Note, Row, SetsAcross, T, useSnack, useWork, WeekRow } from './kit';
+import { Btn, Enter, Fill, IconBtn, k, Leave, LengthChips, LogBtn, LogSteps, Month, Note, Row, SetsAcross, T, useEnv, useSnack, useWork, WeekRow } from './kit';
 import { list, useLead } from './lead';
 import { c, gutter, r } from './look';
 import { Felt, Figure, Screen, Scroll, setsLine, useFinish } from './parts';
@@ -17,7 +17,8 @@ export function V4() { const { s } = useToday(); return s.view === 'workout' ? <
 
 /** One thing on the line: its time at the left, a point on the line, and what it is. */
 function Stop({ time, strong, children, last, solid, quiet }: { time: string; strong?: boolean; solid?: boolean; quiet?: boolean; last?: boolean; children: ReactNode }) {
-  return <View style={{ flexDirection: 'row', gap: 10 }}><View style={{ width: 82, paddingTop: 11 }}><T v="small" soft={!strong} strong={strong} lines={1} style={{ textAlign: 'right' }}>{time}</T></View>
+  const { scale } = useEnv();
+  return <View style={{ flexDirection: 'row', gap: 10 }}><View style={{ width: 82 * Math.min(1.35, scale), paddingTop: 11 }}><T v="small" soft={!strong} strong={strong} lines={1} style={{ textAlign: 'right' }}>{time}</T></View>
     <View style={{ width: 14, alignItems: 'center' }}><View style={{ width: 2, height: 15, backgroundColor: c.line }} /><View style={{ width: solid ? 14 : 8, height: solid ? 14 : 8, borderRadius: 8, backgroundColor: solid ? c.green : quiet ? c.line : c.soft }} />{last ? null : <View style={{ width: 2, flex: 1, backgroundColor: c.line }} />}</View>
     <View style={{ flex: 1, minWidth: 0, paddingBottom: 10 }}>{children}</View></View>;
 }
@@ -28,14 +29,13 @@ function Hours() {
   type Item = { t: number; el: ReactNode }; const items: Item[] = [];
   if (isToday && lead.main?.id !== 'snack' && lead.kind !== 'open') items.push({ t: NOW, el: <Stop key="now" time="Now" strong><Pressable testID="lt3-snack" accessibilityRole="button" accessibilityLabel="Start a 4-minute snack now" onPress={() => act({ type: 'snack' })} style={rowBtn}><T strong style={k.fill}>4-minute snack</T><Icon name="play" size={20} color={c.green} /></Pressable></Stop> });
   events.forEach(([a, b, what]) => items.push({ t: a, el: <Stop key={what} time={clockTime(a)} quiet><View style={{ minHeight: 40 + (b - a) * 8, paddingTop: 8 }}><T soft>{what}</T></View></Stop> }));
-  if (canMove) free.forEach((t) => items.push({ t, el: <Stop key={t} time={clockTime(t)} quiet><Pressable testID={`lt3-free-${t}`} accessibilityRole="button" accessibilityLabel={`Free at ${clockTime(t)}. Move the workout here`} onPress={() => act({ type: 'time', time: t })} style={rowBtn}><T soft style={k.fill}>Free</T><T strong color={c.green}>Move here</T></Pressable></Stop> }));
+  if (canMove) free.forEach((t) => items.push({ t, el: <Stop key={t} time={clockTime(t)} quiet><Pressable testID={`lt3-free-${t}`} accessibilityRole="button" accessibilityLabel={`Free at ${clockTime(t)}. Move the workout here`} onPress={() => act({ type: 'time', time: t })} style={[rowBtn, { flexWrap: 'wrap', justifyContent: 'space-between', alignContent: 'center', columnGap: 10, rowGap: 0 }]}><T soft>Free</T><T strong color={c.green}>Move here</T></Pressable></Stop> }));
   items.push({ t: block ? at : NOW, el: (
     <Stop key="workout" time={block ? (lead.kind === 'open' ? 'Now' : clockTime(at)) : isToday ? 'Now' : 'All day'} strong solid>
       <View style={{ backgroundColor: c.quiet, borderRadius: r.mid, padding: 16, gap: 8 }}>
         <T v="head" display header>{lead.title}</T>{canMove ? <T soft>{`${day.length} minutes, until ${clockTime(end)}`}</T> : <T soft>{lead.line}</T>}
         <Note at={['day', 'time', 'length', 'body']} />
         {canMove ? <><Pressable testID="lt3-list" accessibilityRole="button" accessibilityState={{ expanded: listed }} onPress={() => setListed(!listed)} style={{ minHeight: 44, justifyContent: 'center' }}>{listed ? moves.map((m) => <View key={m.id} style={{ paddingVertical: 4 }}><T strong>{m.name}</T><T soft v="small">{setsLine(m, day.length)}</T></View>) : <T>{list(moves)}</T>}<T strong color={c.green} style={{ paddingTop: 4 }}>{listed ? 'Hide the sets' : `See all ${sets} sets`}</T></Pressable><LengthChips grow panel /></> : null}
-        {lead.main ? <Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run} style={{ marginTop: 4 }}>{lead.main.label}</Btn> : null}
         {lead.others.filter((o) => o.id !== 'snack').length ? <Row wrap gap={20}>{lead.others.filter((o) => o.id !== 'snack').map((o) => <Btn key={o.id} testID={`lt3-${o.id}`} tone="text" onPress={o.run}>{o.label}</Btn>)}</Row> : null}
       </View>
     </Stop>) });
@@ -45,6 +45,7 @@ function Hours() {
       <Row style={{ paddingHorizontal: gutter, justifyContent: 'space-between' }}><T strong v="lead">{`${dayName(day.date)}, ${day.date} October`}</T><IconBtn testID="lt3-month" tone="clear" icon={month ? 'x' : 'calendar-days'} label={month ? 'Close the month' : 'Open the month'} onPress={() => setMonth(!month)} /></Row>
       {month ? <Enter y={-10} style={{ paddingHorizontal: 12 }}><Month high={44} onPick={(d) => { act({ type: 'select', date: d }); setMonth(false); }} /></Enter> : <WeekRow style={{ paddingHorizontal: 12 }} />}
       <Scroll inside={{ paddingRight: 14, paddingTop: 8 }}><Enter key={`${s.selected}-${day.time}`}>{items.map((i) => i.el)}</Enter></Scroll>
+      {lead.main ? <View style={{ paddingHorizontal: gutter, paddingVertical: 8 }}><Btn testID={`lt3-${lead.main.id}`} onPress={lead.main.run}>{lead.main.id === 'begin' ? 'Start workout now' : lead.main.label}</Btn></View> : null}
     </Screen>
   );
 }

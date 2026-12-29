@@ -60,7 +60,8 @@ class Shared {
 let made: Promise<Shared> | null = null;
 function shared(): Promise<Shared> {
   made ??= (async () => {
-    if (!document.createElement('canvas').getContext('webgl2')) throw new Error('This browser cannot draw 3D');
+    // `3d=0` opens a version as a browser without WebGL sees it.
+    if (new URLSearchParams(window.location.search).get('3d') === '0' || !document.createElement('canvas').getContext('webgl2')) throw new Error('This browser cannot draw 3D');
     const res = await fetch(FIGURE); if (!res.ok) throw new Error('The figure did not download'); return new Shared(await res.arrayBuffer());
   })();
   made.catch(() => { made = null; }); return made;

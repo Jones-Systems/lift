@@ -16,7 +16,8 @@ export function Screen({ children, bg = c.paper, flush, style }: { children: Rea
 export const Scroll = ({ children, style, inside }: { children: ReactNode; style?: StyleProp<ViewStyle>; inside?: StyleProp<ViewStyle> }) => <ScrollView style={[k.fill, style]} contentContainerStyle={[{ paddingBottom: 12, flexGrow: 1 }, inside]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 export const setsLine = (m: PlanMove, length: Length) => `${m.sets[length]} × ${m.reps}, ${weight(m.kg)}`;
 export function MoveLine({ m, length, v = 'body' }: { m: PlanMove; length: Length; v?: TProps['v'] }) {
-  return <Row gap={10} style={{ justifyContent: 'space-between', minHeight: 34 }}><T v={v} strong style={k.shrink}>{m.name}</T><T soft v="small">{setsLine(m, length)}</T></Row>;
+  const { big } = useEnv();
+  return <Row gap={10} wrap={big} style={{ justifyContent: 'space-between', minHeight: 34 }}><T v={v} strong style={k.shrink}>{m.name}</T><T soft v="small">{setsLine(m, length)}</T></Row>;
 }
 /** The figure in calm clothes with nothing round it. Leaves its room empty on a phone that cannot draw it. */
 export function Figure({ move, ground = c.paper, to, above, mat, zoom, style }: { move: PlanMove['id']; ground?: string; to?: string; above?: number; mat?: string; zoom?: number; style?: StyleProp<ViewStyle> }) { const { calm } = useEnv(); return <Body3D move={move} ground={ground} to={to} above={above} mat={mat} calm={calm} zoom={zoom} style={style} />; }

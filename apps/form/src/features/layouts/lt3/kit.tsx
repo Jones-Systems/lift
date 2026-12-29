@@ -1,19 +1,19 @@
 // The small parts all ten arrangements are made from: text, buttons, week and month, the log controls and the notes with
 // Undo. The arrangements place them; nothing here decides what comes first on a screen.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 import { clock, dayName, fullName, shortName, SNACK, TODAY, WEEK, weekday, weight, type Day, type Length } from './data';
 import { c, font, gutter, r } from './look';
 import { allDone, logged, useToday, wordOf, type Place } from './state';
 
-export type Env = { scale: number; calm: boolean; top: number; bottom: number; /** A phone with little height. */ short: boolean };
-export const EnvContext = createContext<Env>({ scale: 1, calm: false, top: 20, bottom: 12, short: false });
+export type Env = { scale: number; calm: boolean; top: number; bottom: number; /** A phone with little height. */ short: boolean; /** Text well above the usual size: secondary words give way so the controls stay in reach. */ big: boolean };
+export const EnvContext = createContext<Env>({ scale: 1, calm: false, top: 20, bottom: 12, short: false, big: false });
 export const useEnv = () => useContext(EnvContext);
 
 const SIZE = { giant: [128, 118], hero: [64, 66], title: [34, 38], head: [26, 31], lead: [20, 26], body: [17, 24], small: [16, 21] } as const;
 /** Large text grows less the bigger it already is, so a title never pushes out what it names. */
-const CAP = { giant: 1, hero: 1.15, title: 1.3, head: 1.4, lead: 1.6, body: 2.4, small: 2.4 } as const;
+const CAP = { giant: 1, hero: 1.15, title: 1.3, head: 1.4, lead: 1.6, body: 1.95, small: 1.5 } as const;
 export type TProps = { v?: keyof typeof SIZE; strong?: boolean; display?: boolean; soft?: boolean; color?: string; center?: boolean; header?: boolean; lines?: number; live?: boolean; style?: StyleProp<TextStyle>; children: ReactNode; testID?: string };
 export function T({ v = 'body', strong, display, soft, color, center, header, lines, live, style, children, testID }: TProps) {
   const { scale } = useEnv(), k = Math.min(scale, CAP[v]), [size, line] = SIZE[v];
@@ -37,7 +37,7 @@ export function IconBtn({ icon, label, onPress, testID, style, disabled, tone = 
 export function Chip({ children, on, onPress, testID, style, label }: Tap & { children: string; on?: boolean }) {
   return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: !!on }} accessibilityLabel={label ?? children} onPress={onPress} style={({ pressed }) => [k.chip, { backgroundColor: on ? c.green : pressed ? c.quietDown : c.quiet }, style]}><T strong center color={on ? c.onGreen : c.ink}>{children}</T></Pressable>;
 }
-export const Row = ({ children, style, gap = 12, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) => <View style={[k.row, { gap }, wrap && k.wrap, style]}>{children}</View>;
+export const Row = ({ children, style, gap = 12, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) => <View style={[k.row, { columnGap: gap, rowGap: Math.min(gap, 8) }, wrap && k.wrap, gap >= 18 && { rowGap: 0 }, style]}>{children}</View>;
 export const Fill = ({ children, style }: { children?: ReactNode; style?: StyleProp<ViewStyle> }) => <View style={[k.fill, style]}>{children}</View>;
 
 /** Comes in once, from where the change came from, and stops. */
@@ -96,8 +96,8 @@ export function Month({ onPick, high = 48, from = 1, style }: { onPick: (date: n
 }
 /** `on` a panel the idle lengths are paper, so they never fade into it. `grow` shares the width and shortens the words. */
 export function LengthChips({ style, grow, panel }: { style?: StyleProp<ViewStyle>; grow?: boolean; panel?: boolean }) {
-  const { act, day } = useToday();
-  return <Row gap={8} style={style}>{([10, 20, 35] as Length[]).map((n) => <Chip key={n} testID={`lt3-length-${n}`} on={day.length === n} label={`${n} minutes`} onPress={() => act({ type: 'length', length: n })} style={[panel && day.length !== n && { backgroundColor: c.paper }, grow && k.fill, grow && { paddingHorizontal: 4 }]}>{`${n} min`}</Chip>)}</Row>;
+  const { act, day } = useToday(), { big } = useEnv();
+  return <Row gap={8} style={style}>{([10, 20, 35] as Length[]).map((n) => <Chip key={n} testID={`lt3-length-${n}`} on={day.length === n} label={`${n} minutes`} onPress={() => act({ type: 'length', length: n })} style={[panel && day.length !== n && { backgroundColor: c.paper }, grow && k.fill, grow && { paddingHorizontal: 4 }]}>{big && grow ? String(n) : `${n} min`}</Chip>)}</Row>;
 }
 
 /* ---- the workout ---- */
@@ -123,10 +123,10 @@ export function LogSteps({ tall, only }: { tall?: boolean; only?: 'reps' | 'kg' 
 export const LogBtn = ({ style }: { style?: StyleProp<ViewStyle> }) => { const w = useWork(); return w ? <Btn testID="lt3-log" onPress={w.main.run} style={style}>{w.main.label}</Btn> : null; };
 /** The sets of one movement, side by side: what was done, what is next. */
 export function SetsAcross({ style, high = 56, panel }: { style?: StyleProp<ViewStyle>; high?: number; /** On a grey panel the set under way is paper. */ panel?: boolean }) {
-  const w = useWork(); if (!w) return null;
+  const w = useWork(), { big } = useEnv(); if (!w) return null;
   return <View style={[k.sets, style]}>{w.marks.map((l, i) => { const now = !l && !w.done && i + 1 === w.x.set; return (
     <View key={i} accessible accessibilityLabel={`Set ${i + 1}: ${l ? `${l.reps} reps, ${weight(l.kg)}` : now ? 'now' : 'to come'}`} style={[k.set, { minHeight: high, backgroundColor: l ? c.mint : now ? (panel ? c.paper : c.quiet) : 'transparent' }, !l && !now && k.setOpen, !l && !now && panel && { borderColor: c.quietDown }]}>
-      <T v="small" soft={!now} strong={now} center lines={1}>{`Set ${i + 1}`}</T><T v="body" strong center lines={1}>{l ? `${l.reps} × ${l.kg || 'body'}` : now ? 'Now' : '–'}</T>
+      <T v="small" soft={!now} strong={now} center lines={1}>{`Set ${i + 1}`}</T><T v="body" strong center lines={1}>{l ? (big ? String(l.reps) : `${l.reps} × ${l.kg || 'body'}`) : now ? 'Now' : '–'}</T>
     </View>); })}</View>;
 }
 export function Leave({ style }: { style?: StyleProp<ViewStyle> }) { const { act } = useToday(); return <IconBtn testID="lt3-leave" icon="chevron-down" label="Back to today. Your workout stays open" onPress={() => act({ type: 'back' })} style={style} />; }
@@ -139,11 +139,12 @@ export function useSnack() {
 
 /* ---- the coach ---- */
 /** A box to write in, with answers to tap above it. The replies are samples; every one of them does something here. */
-export function Ask({ answers, onSend, style, placeholder = 'Write to your coach' }: { answers: readonly { label: string; run: () => void }[]; onSend: (text: string) => void; style?: StyleProp<ViewStyle>; placeholder?: string }) {
+export function Ask({ answers, onSend, style, line, placeholder = 'Write to your coach' }: { /** Answers in one sideways row, for a phone with little height. */ line?: boolean; answers: readonly { label: string; run: () => void }[]; onSend: (text: string) => void; style?: StyleProp<ViewStyle>; placeholder?: string }) {
   const [text, setText] = useState(''), { scale } = useEnv(), send = () => { const t = text.trim(); if (t) { onSend(t); setText(''); } };
+  const chips = answers.map((a) => <Chip key={a.label} testID={`lt3-answer-${a.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} onPress={a.run}>{a.label}</Chip>);
   return (
     <View style={[{ gap: 10 }, style]}>
-      <Row gap={8} wrap>{answers.map((a) => <Chip key={a.label} testID={`lt3-answer-${a.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`} onPress={a.run}>{a.label}</Chip>)}</Row>
+      {line ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginHorizontal: -14 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 14 }} keyboardShouldPersistTaps="handled">{chips}</ScrollView> : <Row gap={8} wrap>{chips}</Row>}
       <View style={k.ask}><TextInput testID="lt3-ask" accessibilityLabel={placeholder} value={text} onChangeText={setText} onSubmitEditing={send} placeholder={placeholder} placeholderTextColor={c.soft} allowFontScaling={false} style={[k.askIn, { fontSize: 17 * Math.min(scale, 1.6) }]} /><IconBtn testID="lt3-send" icon="send" label="Send" onPress={send} disabled={!text.trim()} style={{ margin: 4 }} /></View>
     </View>
   );
@@ -153,7 +154,7 @@ export { dayName, gutter, wordOf };
 
 export const k = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 }, shrink: { flexShrink: 1 }, row: { flexDirection: 'row', alignItems: 'center' }, wrap: { flexWrap: 'wrap' }, off: { opacity: 0.45 },
-  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: r.full, paddingHorizontal: 22, paddingVertical: 8 }, btnText: { paddingHorizontal: 0, minHeight: 44 },
+  btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: r.full, paddingHorizontal: 22, paddingVertical: 8 }, btnText: { paddingHorizontal: 0, minHeight: 44, maxWidth: '100%' },
   round: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' }, chip: { minHeight: 48, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
   note: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
   week: { flexDirection: 'row' }, weekDay: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: r.mid, gap: 2, minHeight: 76 },
