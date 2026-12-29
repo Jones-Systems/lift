@@ -63,12 +63,12 @@ export function IconBtn({ icon, label, onPress, id, on, tone = 'bare', style }: 
   );
 }
 /** A choice in a set. */
-export function Pick({ label, note, on, onPress, id, full }: { label: string; note?: string; on: boolean; onPress: () => void; id?: string; full?: boolean }) {
+export function Pick({ label, note, on, onPress, id, full, icon, face }: { label: string; note?: string; on: boolean; onPress: () => void; id?: string; full?: boolean; icon?: IconName; /** Fill while not chosen. */ face?: string }) {
   const k = useSkin();
   return (
     <Pressable testID={id} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={note ? `${label}. ${note}` : label} onPress={onPress}
-      style={({ pressed }) => [full ? z.pickFull : z.pick, { backgroundColor: on ? c.accentTint : k.track }, pressed && z.dim]}>
-      {full ? <View style={[z.radio, on && z.radioOn]}>{on ? <View style={z.radioDot} /> : null}</View> : null}
+      style={({ pressed }) => [full ? z.pickFull : z.pick, { backgroundColor: on ? c.accentTint : face ?? k.track }, icon && z.pickIcon, pressed && z.dim]}>
+      {icon ? <Icon name={icon} size={20} color={k.ink} /> : null}{full ? <View style={[z.radio, on && z.radioOn]}>{on ? <View style={z.radioDot} /> : null}</View> : null}
       <View style={z.shrink}><T r="smallStrong" color={on ? c.accentDown : k.ink}>{label}</T>{note ? <T r="small" soft>{note}</T> : null}</View>
     </Pressable>
   );
@@ -133,7 +133,7 @@ function Tabs() {
       {asked ? <View accessibilityLiveRegion="polite" style={z.tabNote}><T r="small" center>{asked} is not part of this preview.</T></View> : null}
       {TABS.map((t) => { const on = t.label === 'Community'; return (
         <Pressable key={t.label} testID={`tab-${t.label}`} accessibilityRole="tab" accessibilityLabel={t.label} accessibilityState={{ selected: on }} onPress={() => setAsked(on ? null : t.label)} style={z.tab}>
-          <View style={[z.tabPill, on && { backgroundColor: k.barLine ? c.accentTint : c.white }]}><Icon name={t.icon} size={22} color={on ? c.accent : c.ink} /></View>
+          <View style={[z.tabPill, on && { backgroundColor: k.page === c.calm ? c.white : c.accentTint }]}><Icon name={t.icon} size={22} color={on ? c.accent : c.ink} /></View>
           <T r="tab" color={on ? c.accent : c.ink} lines={1}>{t.label}</T>
         </Pressable>); })}
     </View>
@@ -152,7 +152,7 @@ export function Screen({ title, note, right, pinned, children, scroll = true, ba
     <View style={[z.flex, { backgroundColor: k.page }]}>
       {bare && !big ? null : big ? null : head}
       {scroll || big
-        ? <ScrollView style={z.flex} contentContainerStyle={inner} showsVerticalScrollIndicator={false}>{big ? <View style={pad ? z.unpad : null}>{head}</View> : null}{children}{big && pinned ? <View style={z.pinBig}>{pinned}</View> : null}</ScrollView>
+        ? <ScrollView style={z.flex} contentContainerStyle={inner} showsVerticalScrollIndicator={false}>{big ? <View style={pad ? z.unpad : null}>{head}</View> : null}{children}{big && pinned ? <View style={[z.pinBig, !pad && z.pad]}>{pinned}</View> : null}</ScrollView>
         : <View style={[z.flex, pad && z.pad]}>{children}</View>}
       {pinned && !big ? <View style={[z.pin, { backgroundColor: k.page }]}>{pinned}</View> : null}
       <Tabs />
@@ -173,8 +173,9 @@ export function Field({ value, onChange, hint, id, onSend, style }: { value: str
 }
 /** Shown where someone's words were before the reader hid them. */
 export function HiddenNote({ id }: { id: NearId }) {
-  const { s, act } = useStore();
-  if (!s.hidden.includes(id)) return null;
+  const { s, act, last } = useStore();
+  // Right after hiding, the change itself is on screen with Undo.
+  if (!s.hidden.includes(id) || last?.where === 'people') return null;
   return <View style={z.undo}><T r="small" soft style={z.shrink}>{nameOf(id)} is hidden for you.</T><Btn small tone="bare" label="Show again" id={`show-${id}`} onPress={() => act('people', `${nameOf(id)} is back`, { hidden: s.hidden.filter((x) => x !== id) })} /></View>;
 }
 
@@ -182,8 +183,8 @@ const z = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 }, grow: { flexGrow: 1, paddingBottom: 14 }, shrink: { flexShrink: 1, minWidth: 0 }, center: { textAlign: 'center' }, tight: { letterSpacing: -0.6, fontVariant: ['tabular-nums'] }, dim: { opacity: 0.65 }, faded: { opacity: 0.45 },
   btn: { minHeight: 54, borderRadius: 27, paddingHorizontal: 20, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, btnSmall: { minHeight: 46, borderRadius: 23, paddingHorizontal: 16, paddingVertical: 6 }, bare: { backgroundColor: c.clear, paddingHorizontal: 10 },
   icon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
-  pick: { minHeight: 46, borderRadius: 23, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' }, pickFull: { minHeight: 52, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.steelDeep, alignItems: 'center', justifyContent: 'center' }, radioOn: { borderColor: c.accent }, radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.accent },
+  pick: { maxWidth: '100%', minHeight: 46, borderRadius: 23, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' }, pickFull: { minHeight: 52, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  pickIcon: { flexDirection: 'row', alignItems: 'center', gap: 8 }, radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.steelDeep, alignItems: 'center', justifyContent: 'center' }, radioOn: { borderColor: c.accent }, radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: c.accent },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 4 }, switch: { width: 52, height: 32, borderRadius: 16, backgroundColor: c.steel, padding: 3, alignItems: 'flex-start' }, switchOn: { backgroundColor: c.accent, alignItems: 'flex-end' }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: c.white },
   mark: { alignItems: 'center', justifyContent: 'center' }, undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }, undoText: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   tabs: { flexDirection: 'row', paddingTop: 6, paddingBottom: 12, paddingHorizontal: 4 }, tabsLine: { borderTopWidth: 1, borderTopColor: c.tint }, tab: { flex: 1, alignItems: 'center', gap: 2, minHeight: 52 }, tabPill: { width: 54, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },

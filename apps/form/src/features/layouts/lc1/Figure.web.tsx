@@ -11,7 +11,7 @@ import { readFigure, type Figure as Mesh, type FigureHeader } from '../../../var
 import type { Look } from '../../../variants/d/body/looks';
 import { FormRenderer, type View as Shot } from '../../../variants/d/body/renderer';
 import { showOf } from '../../../variants/d/body/looks';
-import type { FigureProps } from './figure';
+import type { FigureProps } from './figureProps';
 import { cloth } from './kit';
 
 const FILE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
@@ -19,7 +19,7 @@ let mesh: Promise<Mesh> | null = null;
 const load = () => (mesh ??= fetch(FILE).then((r) => { if (!r.ok) throw new Error('The figure did not download'); return r.arrayBuffer(); }).then((b) => readFigure(figureHeader as unknown as FigureHeader, b)).catch((e) => { mesh = null; throw e; }));
 type AnyExercise = Parameters<MotionPlayer['load']>[0];
 const empty = (id: FigureProps['move']) => ({ ...(EXERCISE_FILES[id] as object), load: { kind: 'none', share: 0 } }) as AnyExercise;
-const FILES = { 'reverse-lunge': empty('reverse-lunge'), 'calf-raise': empty('calf-raise') };
+const FILES = { 'reverse-lunge': empty('reverse-lunge'), 'calf-raise': empty('calf-raise'), 'push-up': empty('push-up') };
 const lookOf = (sky: readonly [string, string], floor: string): Look => ({ ...cloth, sky, disc: sky[0], mat: floor, matEdge: floor });
 
 export function Figure(props: FigureProps) {
@@ -45,7 +45,7 @@ export function Figure(props: FigureProps) {
         if (f.track && W > 2 && H > 2) {
           renderer.look = lookOf(o.sky, o.floor); renderer.disc = [0.5, 0.5, 0]; renderer.scene = 0; renderer.follow(f); renderer.level.fill(-1);
           const top = o.top ?? 0, bottom = o.bottom ?? 0, room = Math.max(80, H - top - bottom), [yaw, pitch, zoom] = o.view ?? [1, 0.12, 1];
-          const base: Shot = { x: 0, y: 0, w: W, h: room, yaw, pitch, zoom };
+          const base: Shot = { x: 0, y: 0, w: W + 2 * (o.shift ?? 0), h: room, yaw, pitch, zoom };
           renderer.render(f, [{ ...base, h: H, distance: renderer.fit(base) * H / room, rise: 0.5 - (top + room / 2) / H }]);
         }
         if (more || f.opacity < 1 || !f.track) raf = requestAnimationFrame(tick); else was = 0;

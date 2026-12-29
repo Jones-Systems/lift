@@ -34,12 +34,12 @@ export function V7() {
         {last?.where === 'round' ? <View style={z.last}><T r="small" soft style={z.flex}>{last.label}</T><Btn small tone="bare" icon="undo-2" label="Undo" id="undo-back" onPress={back} /></View> : null}</View>
       {item ? <Ease key={item.id} from={16} style={z.middle}><T r="strong" color={c.accent}>{item.from}</T><T r="title">{item.big}</T><T r="lead" soft>{item.small}</T></Ease>
         : <Ease style={z.middle}><Panel style={z.list}>
-          <Line icon="message-square" on={!!s.answer} yes="You answered Mei" no="Mei’s question is still open" /><Line icon="heart" on={!!s.notes.daniel} yes="You wrote to Daniel" no="Daniel is back this week" /><Line icon="clock" on={!!s.slot} yes={s.slot ? 'You are in at the weekend' : ''} no="No time together yet" />
+          <Line on={!!s.answer} yes="You answered Mei" no="Mei’s question is still open" /><Line on={!!s.notes.daniel} yes="You wrote to Daniel" no="Daniel is back this week" /><Line on={!!s.slot} yes={s.slot ? 'You are in at the weekend' : ''} no="No time together yet" />
         </Panel><T soft center>Your next session is today, 32 minutes.</T></Ease>}
     </Screen>
   );
 }
-const Line = ({ on, yes, no }: { icon: string; on: boolean; yes: string; no: string }) => <View style={z.line}><View style={[z.tick, on && z.tickOn]} /><T r={on ? 'strong' : 'body'} soft={!on} style={z.flex}>{on ? yes : no}</T></View>;
+const Line = ({ on, yes, no }: { on: boolean; yes: string; no: string }) => <View style={z.line}><View style={[z.tick, on && z.tickOn]} /><T r={on ? 'strong' : 'body'} soft={!on} style={z.flex}>{on ? yes : no}</T></View>;
 const z = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 }, keys: { gap: 8 }, row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }, after: { minHeight: 48, justifyContent: 'center' }, last: { flexDirection: 'row', alignItems: 'center' }, middle: { flex: 1, justifyContent: 'center', gap: 10 },
   list: { gap: 14, marginBottom: 14 }, line: { flexDirection: 'row', alignItems: 'center', gap: 12 }, tick: { width: 14, height: 14, borderRadius: 7, backgroundColor: c.tintDeep }, tickOn: { backgroundColor: c.accent },

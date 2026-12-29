@@ -2,17 +2,17 @@
   "code": "LC1",
   "new": true,
   "title": "Community, clinical: ten versions",
-  "state": "draft",
+  "state": "ready",
   "summary": "Ten working versions of Community in one clinical steel-blue look: seven arrangements, then three visual treatments.",
   "changes": [
-    "1. Swipe sideways through people; you and they share the same scales.",
+    "1. Names stand under the movement each person is on; your sets and log stay below.",
     "2. People down, days across; a day opens under its own row.",
-    "3. Everything is a message; the composer does every job.",
+    "3. Earlier days above, today in a wide band where you speak, plans below.",
     "4. Answers stand at their real value on an upright scale; you place yours.",
     "5. Age across, years of training up; one panel follows your tap.",
     "6. The figure on top, weeks along the bottom, then try it in your plan.",
     "7. One short item at a time, all controls under the thumb, with an end.",
-    "8. The grid as flowing lanes on one calm full-screen tone.",
+    "8. The grid as flowing lanes on a steel field; the tone fills the screen only when you join.",
     "9. A full-height figure in white light, one very large number.",
     "10. The ruler as stacked tones that fill the screen, one level per answer."
   ],
@@ -22,7 +22,7 @@
   },
   "screens": [
     {
-      "title": "1. One person at a time",
+      "title": "1. The same session, together",
       "path": "?gallery=1&page=layouts-lc1&chrome=0&v=1"
     },
     {
@@ -30,7 +30,7 @@
       "path": "?gallery=1&page=layouts-lc1&chrome=0&v=2"
     },
     {
-      "title": "3. One conversation",
+      "title": "3. Now in the middle",
       "path": "?gallery=1&page=layouts-lc1&chrome=0&v=3"
     },
     {

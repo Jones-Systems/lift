@@ -1,6 +1,6 @@
 // Invented people and numbers for the ten Community versions. Nobody here is real, and nothing leaves the page.
 export type PersonId = 'ruth' | 'daniel' | 'mei' | 'you';
-export type NearId = PersonId | 'tom' | 'ana' | 'ken' | 'lou' | 'pia';
+export type NearId = PersonId | 'tom' | 'ana' | 'ken' | 'pia';
 export type Joint = 'Knees' | 'Hip' | 'Shoulder' | 'Back';
 export type Near = { id: NearId; name: string; age: number; years: number; days: number; joint: Joint; place: 'Home' | 'Gym' };
 
@@ -12,7 +12,6 @@ export const NEAR: readonly Near[] = [
   { id: 'tom', name: 'Tom', age: 69, years: 6, days: 2, joint: 'Back', place: 'Home' },
   { id: 'ana', name: 'Ana', age: 56, years: 5, days: 4, joint: 'Shoulder', place: 'Gym' },
   { id: 'ken', name: 'Ken', age: 72, years: 8, days: 3, joint: 'Knees', place: 'Home' },
-  { id: 'lou', name: 'Lou', age: 60, years: 7, days: 3, joint: 'Hip', place: 'Gym' },
   { id: 'pia', name: 'Pia', age: 68, years: 2, days: 3, joint: 'Knees', place: 'Home' },
 ];
 export const near = (id: NearId): Near => NEAR.find((p) => p.id === id) ?? NEAR[0];
@@ -23,8 +22,8 @@ export function inCommon(id: NearId): string[] {
   const a = near('you'), b = near(id), out: string[] = [];
   if (a.joint === b.joint) out.push(b.joint);
   if (a.days === b.days) out.push(`${b.days} days a week`);
-  if (a.place === b.place) out.push(b.place === 'Home' ? 'Trains at home' : 'Trains at a gym');
-  if (Math.abs(a.age - b.age) <= 5) out.push('Within 5 years');
+  if (a.place === b.place) out.push(b.place === 'Home' ? 'trains at home' : 'trains at a gym');
+  if (Math.abs(a.age - b.age) <= 5) out.push('within 5 years');
   return out;
 }
 
@@ -45,7 +44,7 @@ export type Step = { week: number; reps: number; depth: string; hold: string; /*
 export type Story = { by: PersonId; title: string; move: 'reverse-lunge' | 'calf-raise'; name: string; line: string; swapFrom: string; steps: readonly Step[] };
 export const STORIES: Record<'ruth' | 'daniel', Story> = {
   ruth: {
-    by: 'ruth', title: 'Step back, not forward', move: 'reverse-lunge', name: 'Reverse lunge', swapFrom: 'Forward lunge',
+    by: 'ruth', title: 'Step back instead', move: 'reverse-lunge', name: 'Reverse lunge', swapFrom: 'Forward lunge',
     line: 'Forward lunges bothered my knees. Stepping back is the version I kept.',
     steps: [
       { week: 1, reps: 5, depth: 'A third', hold: 'Wall', at: 0.27, note: 'Short step, one hand on the wall.' },
@@ -70,13 +69,13 @@ export type StoryId = keyof typeof STORIES;
 /** A question whose answers are numbers, so they can stand next to each other. */
 export type Measure = { id: 'seat' | 'warm'; ask: string; by: PersonId; short: string; unit: string; min: number; max: number; step: number; low: string; high: string; start: number; answers: readonly { by: PersonId; value: number; load: string; text: string }[] };
 export const MEASURES: readonly Measure[] = [
-  { id: 'seat', ask: 'How high is the seat you squat to?', by: 'you', short: 'Seat height', unit: 'cm', min: 36, max: 54, step: 2, low: 'Lower seat', high: 'Higher seat', start: 46,
+  { id: 'seat', ask: 'How high is your squat seat?', by: 'you', short: 'Seat height', unit: 'cm', min: 36, max: 54, step: 2, low: 'Lower seat', high: 'Higher seat', start: 46,
     answers: [
       { by: 'daniel', value: 50, load: '24 kg', text: 'A box in the gym. I take one plate away when it feels easy.' },
       { by: 'ruth', value: 44, load: 'Bodyweight', text: 'A dining chair. I touch it and stand, I don’t sit.' },
       { by: 'mei', value: 40, load: 'Bodyweight', text: 'My sofa, slowly. Three seconds on the way down.' },
     ] },
-  { id: 'warm', ask: 'How long do you warm up before legs?', by: 'mei', short: 'Warm-up', unit: 'min', min: 2, max: 14, step: 1, low: 'Shorter', high: 'Longer', start: 6,
+  { id: 'warm', ask: 'How long is your warm-up?', by: 'mei', short: 'Warm-up', unit: 'min', min: 2, max: 14, step: 1, low: 'Shorter', high: 'Longer', start: 6,
     answers: [
       { by: 'daniel', value: 12, load: 'Bike', text: 'Easy bike, then calf raises.' },
       { by: 'ruth', value: 8, load: 'Walk', text: 'Once round the block does it.' },
@@ -91,21 +90,27 @@ export const SLOTS = [
   { id: 'sun10', day: 'Sun', time: '10:00', free: ['ruth'] as PersonId[] },
 ];
 export const slotText = (id: string) => { const s = SLOTS.find((x) => x.id === id); return s ? `${s.day} ${s.time}` : ''; };
-export const TOGETHER = { name: 'Same 20 minutes', list: ['Chair squat, 2 × 8', 'Wall push-up, 2 × 8', 'Bridge, 2 × 10'] };
+export type FigureMove = 'reverse-lunge' | 'calf-raise' | 'push-up';
+export type SharedMove = { move: FigureMove; name: string; short: string; reps: number; cue: string; at: number; view: readonly [number, number, number] };
+export const TOGETHER: { name: string; min: number; moves: readonly SharedMove[] } = { name: 'The same three movements', min: 20, moves: [
+  { move: 'reverse-lunge', name: 'Reverse lunge', short: 'Lunge', reps: 6, cue: 'Step back, front foot flat', at: 0.5, view: [1.05, 0.12, 1] },
+  { move: 'push-up', name: 'Push-up', short: 'Push-up', reps: 6, cue: 'Head to heels in one line', at: 0.42, view: [0.86, 0.2, 1.06] },
+  { move: 'calf-raise', name: 'Calf raise', short: 'Calves', reps: 10, cue: 'Pause at the top', at: 0.42, view: [0.9, 0.12, 1] },
+] };
 export const REASONS = ['Unkind or pushy', 'Comments on my body', 'Unsafe advice', 'Selling something', 'Something else'];
 export const AUDIENCES = { one: 'One person', group: 'My group', alike: 'People like me' } as const;
 export type Audience = keyof typeof AUDIENCES;
 export const audienceNote: Record<Audience, string> = { one: 'Only the person you pick', group: '3 people in Steady knees', alike: 'Matched by age, joint and days' };
 
 export const VERSIONS: readonly { title: string; line: string }[] = [
-  { title: '1. One person at a time', line: 'Swipe sideways through people; you and they share the same scales.' },
+  { title: '1. The same session, together', line: 'Names stand under the movement each person is on; your sets and log stay below.' },
   { title: '2. The week as a grid', line: 'People down, days across; a day opens under its own row.' },
-  { title: '3. One conversation', line: 'Everything is a message; the composer does every job.' },
+  { title: '3. Now in the middle', line: 'Earlier days above, today in a wide band where you speak, plans below.' },
   { title: '4. Answers on a ruler', line: 'Answers stand at their real value on an upright scale; you place yours.' },
   { title: '5. Map of people like you', line: 'Age across, years of training up; one panel follows your tap.' },
   { title: '6. What worked, week by week', line: 'The figure on top, weeks along the bottom, then try it in your plan.' },
   { title: '7. Three things, then done', line: 'One short item at a time, all controls under the thumb, with an end.' },
-  { title: '8. The week in steel', line: 'The grid as flowing lanes on one calm full-screen tone.' },
+  { title: '8. The week in steel', line: 'The grid as flowing lanes on a steel field; the tone fills the screen only when you join.' },
   { title: '9. What worked, in the studio', line: 'A full-height figure in white light, one very large number.' },
   { title: '10. Answers as levels', line: 'The ruler as stacked tones that fill the screen, one level per answer.' },
 ];

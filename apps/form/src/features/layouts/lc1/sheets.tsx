@@ -18,7 +18,7 @@ function Settings() {
       <View><Toggle id="share-days" label="Days I trained" on={s.shares.days} onPress={() => set('days')} /><Toggle id="share-weights" label="My weights" on={s.shares.weights} onPress={() => set('weights')} /><Toggle id="share-notes" label="My workout notes" on={s.shares.notes} onPress={() => set('notes')} />
         <Toggle id="pause" label="Quiet week" note="The group sees you are away. No reminders." on={s.paused} onPress={() => act('settings', s.paused ? 'Quiet week is off' : 'Quiet week is on', { paused: !s.paused })} /></View>
       <Undo at="settings" />
-      <View style={z.gap6}><Btn tone="quiet" icon="flag" label="Report someone" id="go-report" onPress={() => open('report')} /><Btn tone="bare" label="Leave the group" id="go-leave" onPress={() => open('leave')} /></View>
+      <View style={z.gap6}><Btn tone="quiet" icon="flag" label="Report someone" id="go-report" onPress={() => open('report')} />{s.inGroup ? <Btn tone="bare" label="Leave the group" id="go-leave" onPress={() => open('leave')} /> : null}</View>
     </>
   );
 }
@@ -73,7 +73,7 @@ function Together() {
     <>
       <T soft>Everyone does the same short session at the same time, each at home.</T>
       <View accessibilityRole="radiogroup" style={z.gap6}>{SLOTS.map((x) => <Pick key={x.id} full id={`slot-${x.id}`} label={`${x.day} ${x.time}`} note={`Free too: ${x.free.filter(visible).map(nameOf).join(', ') || 'nobody yet'}`} on={slot === x.id} onPress={() => setSlot(x.id)} />)}</View>
-      <View style={z.alike}><T r="strong">{TOGETHER.name}</T>{TOGETHER.list.map((m) => <T key={m} r="small">{m}</T>)}</View>
+      <View style={z.alike}><T r="strong">{TOGETHER.name}</T>{TOGETHER.moves.map((m) => <T key={m.name} r="small">{m.name}, 2 × {m.reps}</T>)}</View>
       <Btn label={s.slot === slot ? 'You are in' : 'Join in'} id="slot-join" disabled={s.slot === slot} onPress={() => { const x = SLOTS.find((q) => q.id === slot)!; act('slot', `You are in, ${x.day} ${x.time}`, { slot }); close(); }} />
       {s.slot ? <Btn tone="bare" label="I can’t make it" id="slot-out" onPress={() => { act('slot', 'You are out this time', { slot: null }); close(); }} /> : null}
     </>
