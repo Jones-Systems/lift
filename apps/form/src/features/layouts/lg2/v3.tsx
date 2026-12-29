@@ -12,7 +12,7 @@ import { useX } from './session';
 export function V3() {
   const x = useX(), { s, go, tone, palette, light } = x, m = moveOf(s), main = useMain();
   const [paced, setPaced] = useState(false), [was, setWas] = useState(false);
-  const span = useSpan(), H = span.H;
+  const span = useSpan(90), H = span.H;
   const working = s.phase === 'work' && !s.held, on = paced && working;
   const pace = usePace(s.reps, m.each ? 2 : 1, on, () => { setPaced(false); setWas(true); });
   useEffect(() => { setPaced(false); setWas(false); }, [s.phase, s.at, s.held]);

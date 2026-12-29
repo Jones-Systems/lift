@@ -28,7 +28,7 @@ function Sheets() {
     const step = PLAN[i], m = MOVES[step.move], d = s.sets[i], open = live && i === s.at, c = d ? past : open ? now : quiet(i), fixing = fix === i && !!d;
     const line = `${reps(d ? d.reps : m.reps, m)}${m.weight ? `, ${d ? d.weight : m.weight} lb` : ''}`, h = open ? openH : (live ? shut : each) + (fixing ? FIX : 0);
     return (
-      <View key={i} style={[p.sheet, tall(h + LAP), { backgroundColor: c.bg, zIndex: i + 1 + (i >= s.at ? 1 : 0) }, flow]}>
+      <View key={i} style={[p.sheet, tall(h + LAP), roomy ? p.under2 : null, { backgroundColor: c.bg, zIndex: i + 1 + (i >= s.at ? 1 : 0) }, flow]}>
         {open ? (
           <View style={[p.open, tall(h)]}>
             <View style={p.line}><T size={x.tight ? 31 : 42} face="lightItalic" color={c.ink} header style={p.name}>{m.name}</T><T size={17} color={c.soft}>{`${WHEN[step.set - 1]} of ${words(m.sets)}`}</T></View>
@@ -71,7 +71,7 @@ function Sheets() {
   );
 }
 const p = StyleSheet.create({
-  head: { paddingHorizontal: 26, paddingTop: 6 }, sheet: { borderTopLeftRadius: LAP, borderTopRightRadius: LAP, marginBottom: -LAP, overflow: 'hidden', shadowColor: '#193D38', shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } },
+  under2: { paddingBottom: LAP }, head: { paddingHorizontal: 26, paddingTop: 6 }, sheet: { borderTopLeftRadius: LAP, borderTopRightRadius: LAP, marginBottom: -LAP, overflow: 'hidden', shadowColor: '#193D38', shadowOpacity: 0.09, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } },
   shut: { paddingHorizontal: 26, justifyContent: 'center' }, line: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }, name: { flexShrink: 1 }, fix: { height: 58, justifyContent: 'center' },
   open: { paddingHorizontal: 26, paddingTop: 16, paddingBottom: 4 }, cue: { minHeight: 44, justifyContent: 'center' }, figure: { flex: 1, minHeight: 0 }, under: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 44 }, main: { borderRadius: 16 },
   rail: { marginBottom: 0, zIndex: 9, paddingHorizontal: 26, paddingBottom: 8, justifyContent: 'flex-end', gap: 10 },

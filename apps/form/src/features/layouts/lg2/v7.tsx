@@ -30,7 +30,7 @@ export function V7() {
     </Field>
   );
   const long = Math.max(x.w, x.h), short = Math.min(x.w, x.h), lies = x.w > x.h, W = side ? long : x.w, H = side ? short : x.h;
-  const number = s.phase === 'done' ? setsDone(s) : resting ? s.left : s.reps, small = side && H < 390, big = side ? Math.round(H * (small ? 0.6 : 0.66)) : x.tight ? 190 : 280;
+  const number = s.phase === 'done' ? setsDone(s) : resting ? s.left : s.reps, small = side && H < 390, big = side ? Math.round(H * (x.scale > 1 ? 0.42 : small ? 0.6 : 0.66)) : x.tight ? 190 : 280;
   const said = s.held ? 'Your place is kept.' : resting ? 'seconds of rest' : s.phase === 'done' ? `of ${words(PLAN.length)} sets` : `${m.many}${m.each ? ` ${m.each}` : ''}`;
   const second = s.held ? '' : resting ? `Set ${st.set} of the ${m.many} comes next.` : s.phase === 'done' ? summary(s) : `Set ${st.set} of ${m.sets}, ${s.weight === null ? 'bodyweight' : `${s.weight} lb each`}`;
   const act = () => main.act();
@@ -66,5 +66,5 @@ const p = StyleSheet.create({
   plane: { position: 'absolute' }, row: { flexDirection: 'row' }, column: { flexDirection: 'column' }, field: { flex: 1, flexDirection: 'row' },
   words: { flex: 1, paddingLeft: 40, paddingVertical: 18, justifyContent: 'space-between' }, wordsUp: { flex: 1, paddingHorizontal: 28, paddingTop: 24, gap: 6 },
   person: { width: '36%' }, panel: { width: 250, paddingRight: 34, paddingVertical: 14, justifyContent: 'space-between' }, panelUp: { paddingHorizontal: 26, paddingBottom: 22, gap: 14 },
-  links: { flexDirection: 'row', justifyContent: 'space-between' }, steps: { gap: 12 }, stepsUp: { flexDirection: 'row', gap: 18 }, grow: { flex: 1 }, quiet: { gap: 4 },
+  links: { flexWrap: 'wrap', columnGap: 12, flexDirection: 'row', justifyContent: 'space-between' }, steps: { gap: 12 }, stepsUp: { flexDirection: 'row', gap: 18 }, grow: { flex: 1 }, quiet: { gap: 4 },
 });

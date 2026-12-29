@@ -14,7 +14,7 @@ export function V9() {
   const working = s.phase === 'work' && !s.held, resting = s.phase === 'rest' && !s.held, on = paced && working;
   const pace = usePace(s.reps, m.each ? 2 : 1, on, () => setPaced(false)), share = resting ? 1 - s.left / s.whole : 0;
   useEffect(() => { setPaced(false); }, [s.phase, s.at, s.held]);
-  const span = useSpan(s.phase === 'today' ? 0 : 240), foot = span.roomy ? span.foot + 40 : x.tight ? 236 : 268, room = span.H - foot - (span.roomy ? span.head + 210 : x.tight ? 190 : 250);
+  const span = useSpan(s.phase === 'today' ? 0 : 290), foot = span.roomy ? span.foot + 40 : x.tight ? 236 : 268, room = span.H - foot - (span.roomy ? span.head + 210 : x.tight ? 190 : 250);
   const level = foot + Math.round(resting ? room * share : on ? (pace.low ? 4 : room * 0.34) : working ? room * 0.12 : s.phase === 'ready' ? room * 0.5 : s.phase === 'done' ? room * 0.75 : room * 0.2);
   const ms = on ? (pace.low ? DOWN : UP) : resting ? 1000 : 1800, bare = s.phase === 'today' || s.phase === 'done';
   const big = x.tight ? 150 : 210, number = s.phase === 'done' ? setsDone(s) : resting ? s.left : on ? pace.count : s.reps;

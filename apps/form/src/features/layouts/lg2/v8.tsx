@@ -43,6 +43,6 @@ export function V8() {
   );
 }
 const p = StyleSheet.create({
-  floor: { position: 'absolute', left: 0, right: 0, bottom: 0 }, head: { position: 'absolute', top: 12, left: 26, right: 26, gap: 4 }, side: { position: 'absolute', left: 28, right: 28, flexDirection: 'row', justifyContent: 'space-between' },
+  floor: { position: 'absolute', left: 0, right: 0, bottom: 0 }, head: { position: 'absolute', top: 12, left: 26, right: 26, gap: 4 }, side: { position: 'absolute', left: 28, right: 28, flexWrap: 'wrap', columnGap: 14, flexDirection: 'row', justifyContent: 'space-between' },
   rail: { position: 'absolute', left: 24, right: 24, bottom: 22, gap: 16 },
 });

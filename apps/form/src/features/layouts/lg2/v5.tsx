@@ -51,7 +51,7 @@ export function V5() {
                 const d = s.sets[first + i], now = first + i === s.at;
                 return (
                   <View key={i} style={p.set} accessibilityLabel={`${ORDER[i]} set. ${d ? `${d.reps} done` : now ? 'This one' : 'To come'}`}>
-                    <T size={17} color={now ? page.ink : page.soft} face={now ? 'strong' : 'text'}>{ORDER[i]}</T>
+                    <T size={x.scale > 1 ? 14 : 17} color={now ? page.ink : page.soft} face={now ? 'strong' : 'text'}>{ORDER[i]}</T>
                     <T size={x.tight ? 36 : 54} face="serif" color={d || now ? page.ink : page.soft} style={{ opacity: d || now ? 1 : 0.55 }}>{d ? d.reps : now ? s.reps : m.reps}</T>
                     <View style={[p.mark, { backgroundColor: d ? page.ink : now ? tone.bg : 'transparent' }]} />
                   </View>

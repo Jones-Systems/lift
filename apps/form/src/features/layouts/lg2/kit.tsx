@@ -77,7 +77,7 @@ export function SetControls({ tone, stack, size, plain }: { tone?: Tone; stack?:
 }
 /** The same two controls as two lines of words, for a narrow page. */
 export function SetRows({ tone }: { tone: Tone }) {
-  const { s, go } = useX(), m = moveOf(s);
+  const { s, go, scale } = useX(), m = moveOf(s);
   const row = (name: string, value: string, unit: string, change?: (by: number) => void) => (
     <View style={k.line}>
       <View style={k.said}><T size={30} face="book" color={tone.ink} lh={1.1}>{value}</T><T size={17} color={tone.soft}>{unit}</T></View>
@@ -86,7 +86,7 @@ export function SetRows({ tone }: { tone: Tone }) {
   );
   return (
     <View style={k.rows}>
-      {row('repetitions', String(s.reps), m.each || 'repetitions', (by) => go({ type: 'reps', by }))}
+      {row('repetitions', String(s.reps), !m.each ? 'repetitions' : scale > 1 ? 'each leg' : m.each, (by) => go({ type: 'reps', by }))}
       {s.weight === null ? row('weight', 'Bodyweight', '') : row('weight', String(s.weight), 'lb each', (by) => go({ type: 'weight', by: by * 5 }))}
     </View>
   );
@@ -111,7 +111,7 @@ export function TopLine({ color, left }: { color?: string; left?: string }) {
   const { key, light, setLight, tone } = useX();
   return (
     <View style={k.top}>
-      <T size={17} face="strong" color={color ?? tone.soft}>{left ?? STATE_WORD[key]}</T>
+      <T size={17} face="strong" color={color ?? tone.soft} style={k.shrink}>{left ?? STATE_WORD[key]}</T>
       <Word id="light" label={light === 'day' ? 'Full color' : 'Daylight'} color={color ?? tone.ink} size={16} hint="Changes how strong the colors are" onPress={() => setLight(light === 'day' ? 'full' : 'day')} />
     </View>
   );
@@ -165,7 +165,8 @@ export const k = StyleSheet.create({
   value: { flex: 1, alignItems: 'center' }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48 }, rows: { gap: 6 }, close: { width: 104 },
   pair: { flexDirection: 'row', gap: 14 }, stack: { gap: 14 }, half: { flex: 1 },
   said: { minHeight: 44, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 12 }, mid: { justifyContent: 'center' },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
+  shrink: { flexShrink: 1 },
+  top: { flexDirection: 'row', gap: 12, justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
   ask: { gap: 14 }, answers: { gap: 10, alignItems: 'flex-start' }, answer: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, paddingHorizontal: 20, paddingVertical: 8, justifyContent: 'center' },
   write: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1.5, minHeight: 52, gap: 12 }, input: { flex: 1, minHeight: 48, paddingVertical: 8, minWidth: 0 },
 });

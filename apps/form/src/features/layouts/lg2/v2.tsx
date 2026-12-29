@@ -51,6 +51,6 @@ export function V2() {
 const p = StyleSheet.create({
   head: { position: 'absolute', top: 12, left: 26, right: 26, gap: 2 },
   time: { flexDirection: 'row', alignItems: 'flex-end', gap: 14 }, till: { flex: 1, paddingBottom: 8 },
-  side: { position: 'absolute', left: 26, right: 26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  side: { position: 'absolute', left: 26, right: 26, flexWrap: 'wrap', columnGap: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
   rail: { position: 'absolute', left: 22, right: 22, bottom: 22, gap: 18 },
 });
