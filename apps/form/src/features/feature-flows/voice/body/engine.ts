@@ -23,7 +23,6 @@ type Camera = { yaw: number; pitch: number; zoom: number; spin: number };
 export type Host = {
   el: HTMLElement; options: StageOptions; camera: Camera | null; goal: number | null;
   /** Whether the live body is in this stage now. The stage shows its still picture whenever it is not, so there is never a second person. */ shown: boolean; onShow: (live: boolean) => void;
-  /** The movement and moment it was at when another stage took the body. */ left: { id: string; t: number } | null;
 };
 
 /** Reps at an easy pace to follow. */
@@ -65,8 +64,7 @@ export class PersonEngine {
   detach(host: Host): void { const top = this.host === host; this.hosts = this.hosts.filter((h) => h !== host); if (top) { this.layer.remove(); this.settle(); } }
   /** Takes the body out of the stage that has it. That stage goes back to its still picture. */
   private release(): void {
-    const h = this.host; if (!h) return; const { track, t } = this.player.frame; h.left = track ? { id: track.id, t } : null;
-    if (h.shown) { this.ghost(h); h.shown = false; h.onShow(false); }
+    const h = this.host; if (h?.shown) { h.shown = false; h.onShow(false); }
   }
   /** A held pose has no motion to hide a change behind, so the old picture fades out over the new one. */
   private ghost(h: Host): void {
@@ -86,7 +84,8 @@ export class PersonEngine {
       this.resting = arrived || !player.frame.track || player.frame.track.id !== o.move || player.chosen !== player.frame.track || !player.playing || o.calm;
       if (this.resting) player.load(PERSON_FILES.standing);
     } else { this.resting = false; player.load(PERSON_FILES[o.move]); }
-    if (arrived) { const on = player.chosen?.id; if (h.left?.id !== on) h.camera = null; player.seek(h.left && h.left.id === on ? h.left.t : 0); }
+    // The body arrives in the pose and from the side the still picture shows, so the picture comes to life with no second person.
+    if (arrived) { h.camera = null; h.goal = null; player.seek(o.mode === 'rest' ? 0 : telling); }
     if (o.paused) player.pause(); else if (held) { player.pause(); player.seek(telling); if (!arrived && player.frame.track !== was) player.frame.opacity = 0; } else if (o.calm) player.pause(); else player.play();
     this.wake();
   }

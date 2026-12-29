@@ -19,8 +19,8 @@ export const stage = {
   /** The least height the person is given, however much of the stage is covered. */ minRoom: 80,
 } as const;
 
-/** The still picture lies over the live body for a moment and then lets it through. */
-export const fade = { shown: 1, gone: 0, css: { transitionProperty: 'opacity', transitionDuration: '220ms' } } as const;
+/** The still picture covers the stage until the live body stands there in the same pose, then goes at once. */
+export const fade = { shown: 1, gone: 0 } as const;
 
 /** The ring round the person when the arrow keys can turn the body. */
 export const focusRing = { outlineColor: '#ECC78F' } as const;

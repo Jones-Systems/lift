@@ -2,7 +2,7 @@
 // the same movement until the body has loaded, or instead of it where the browser cannot draw 3D.
 import { Asset } from 'expo-asset';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { personEngine, type Host, type PersonEngine, type StageOptions } from './engine';
 import type { PersonProps } from './personProps';
@@ -25,7 +25,7 @@ export function Person({ move, mode, paused = false, label, testID, style, top =
     personEngine(FIGURE).then((body) => {
       if (gone || !box.current) return;
       engine.current = body;
-      host.current = { el: box.current as unknown as HTMLElement, options: latest.current, camera: null, goal: null, shown: false, left: null, onShow: (live) => { if (!gone) setState(live ? 'live' : 'loading'); } };
+      host.current = { el: box.current as unknown as HTMLElement, options: latest.current, camera: null, goal: null, shown: false, onShow: (live) => { if (!gone) setState(live ? 'live' : 'loading'); } };
       body.attach(host.current);
     }).catch(() => { if (!gone) setState('none'); });
     return () => { gone = true; if (host.current) engine.current?.detach(host.current); host.current = null; };
@@ -43,7 +43,7 @@ export function Person({ move, mode, paused = false, label, testID, style, top =
   return (
     <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} {...keys} style={[StyleSheet.absoluteFill, focusRing, style]}>
       <View ref={box} style={StyleSheet.absoluteFill} />
-      <View style={[StyleSheet.absoluteFill, { opacity: state === 'live' ? fade.gone : fade.shown }, fade.css as unknown as ViewStyle]} pointerEvents="none"><StillStage move={mode === 'rest' ? 'standing' : move} top={top} bottom={bottom} /></View>
+      <View style={[StyleSheet.absoluteFill, { opacity: state === 'live' ? fade.gone : fade.shown }]} pointerEvents="none"><StillStage move={mode === 'rest' ? 'standing' : move} top={top} bottom={bottom} /></View>
     </View>
   );
 }

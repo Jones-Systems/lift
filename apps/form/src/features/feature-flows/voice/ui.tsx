@@ -38,9 +38,9 @@ export function Say({ role = 'body', tone = 'ink', style, ...rest }: SayProps) {
 }
 
 /** A running time. Its digits keep their places while they change; the colon sits as close as in plain text. */
-export function Time({ value, ...rest }: Omit<SayProps, 'children'> & { value: string }) {
+export function Time({ value, style, ...rest }: Omit<SayProps, 'children'> & { value: string }) {
   const [whole, part] = value.split(':');
-  return <Say {...rest}><Text style={s.digits}>{whole}</Text>:<Text style={s.digits}>{part}</Text></Say>;
+  return <Say {...rest} style={[s.plain, style]}><Text style={s.digits}>{whole}</Text>:<Text style={s.digits}>{part}</Text></Say>;
 }
 
 /** Whose work the person is built on. Every page that shows them says so, at its very end. */
@@ -177,6 +177,7 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
 
 const s = StyleSheet.create({
   digits: { fontVariant: ['tabular-nums'] },
+  plain: { fontVariant: ['proportional-nums'] },
   credit: { marginTop: voice.frame.gap },
   page: { backgroundColor: voice.color.page },
   shrink: { flexShrink: 1 },
