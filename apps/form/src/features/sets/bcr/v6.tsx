@@ -7,22 +7,22 @@ import { mins } from './cardio';
 import { Bar, Box, Btn, Elsewhere, I, Rise, Stage, st, StopLine, T, Tabs, Tap, Undone, useEnv, useWalk, type TabId, type VersionProps } from './kit';
 import { sp } from './tokens';
 
-const ANCHORS = ['dinner', 'lunch', 'the school run', 'the evening news'] as const;
+const ANCHORS = ['dinner', 'lunch', 'school pickup', 'the evening news'] as const;
 type Anchor = (typeof ANCHORS)[number];
 /** When the question comes, on a twelve hour clock, and how it is put. */
 const ASK: Record<Anchor, { hour: number; minute: number; question: string; when: string }> = {
   dinner: { hour: 7, minute: 20, question: 'Dinner done?', when: 'tonight' }, lunch: { hour: 1, minute: 5, question: 'Lunch done?', when: 'today' },
-  'the school run': { hour: 3, minute: 35, question: 'Back from the school run?', when: 'today' }, 'the evening news': { hour: 6, minute: 32, question: 'News over?', when: 'tonight' },
+  'school pickup': { hour: 3, minute: 35, question: 'Back from school?', when: 'today' }, 'the evening news': { hour: 6, minute: 32, question: 'News over?', when: 'tonight' },
 };
 const EVENINGS = ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'] as const;
 type Evening = 'walked' | 'no' | 'open';
 
 /** The last seven evenings. A missed one is simply empty; nothing is counted against you. */
-function Evenings({ list }: { list: readonly Evening[] }) {
+function Evenings({ list, unit }: { list: readonly Evening[]; unit: string }) {
   const { look } = useEnv();
   return (
-    <Box row ju="space-between" label={`${list.filter((e) => e === 'walked').length} of the last seven evenings`}>
-      {list.map((e, i) => <Box key={EVENINGS[i]} al="center" g={6}><View style={[st.day, { borderRadius: sp.s20, backgroundColor: e === 'walked' ? look.accent : look.quiet }]}>{e === 'walked' ? <I name="check" size={18} c={look.onAccent} /> : null}</View><T s={16} c={look.soft}>{i === 6 ? 'Today' : EVENINGS[i]}</T></Box>)}
+    <Box row ju="space-between" label={`${list.filter((e) => e === 'walked').length} of the last seven ${unit}s`}>
+      {list.map((e, i) => <Box key={EVENINGS[i]} al="center" g={6}><View style={[st.day, { borderRadius: sp.s20, backgroundColor: e === 'walked' ? look.accent : look.quiet }]}>{e === 'walked' ? <I name="check" size={18} c={look.onAccent} /> : null}</View><T s={16} c={look.soft} cap={1.05}>{i === 6 ? 'Today' : EVENINGS[i]}</T></Box>)}
     </Box>
   );
 }
@@ -39,20 +39,21 @@ export default function V6({ start }: VersionProps) {
   const minute = Math.floor(at / 60), turning = !turned && minute >= half && !inside, left = Math.max(0, half * 2 - minute);
   useEffect(() => { if (screen === 'moving' && (turned || inside) && left === 0) { setEvenings((e) => [...e.slice(0, 6), 'walked']); setScreen('home'); } }, [screen, turned, inside, left]);
   if (tab !== 'today') return <Elsewhere tab={tab} onGo={setTab} />;
-  const ask = ASK[anchor], tabs = <Tabs at="today" onGo={(t) => { setTab(t); if (t === 'today') setScreen('later'); }} />, count = evenings.filter((e) => e === 'walked').length;
+  const ask = ASK[anchor], tabs = <Tabs at="today" onGo={(t) => { setTab(t); if (t === 'today') setScreen('later'); }} />, count = evenings.filter((e) => e === 'walked').length, unit = ask.when === 'tonight' ? 'evening' : 'day';
+  const later = (n: number) => { const t = ask.hour * 60 + ask.minute + n; return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const go = () => { setHalf(Math.round(long / 2)); setAt(0); setTurned(false); setScreen('moving'); };
 
   if (screen === 'moving') return (
-    <Stage bg={turning ? look.quiet2 : look.quiet} time="7:29" foot={(
+    <Stage bg={turning ? look.quiet2 : look.quiet} time={later(half)} foot={(
       <Box g={10}>
-        {turning ? <Btn label="I’ve turned round" onPress={() => setTurned(true)} /> : <Btn kind="quiet" bg={look.paper} label="I’m home already" onPress={() => { setEvenings((e) => [...e.slice(0, 6), 'walked']); setScreen('home'); }} />}
+        {turning ? <Btn label="I’ve turned around" onPress={() => setTurned(true)} /> : <Btn kind="quiet" bg={look.paper} label="I’m home already" onPress={() => { setEvenings((e) => [...e.slice(0, 6), 'walked']); setScreen('home'); }} />}
         {turning ? <Btn kind="quiet" bg={look.paper} label="Two minutes further" onPress={() => setHalf(half + 2)} /> : null}
         <StopLine />
       </Box>
     )}>
       <Rise id={`${turning}${turned}`} style={{ flexGrow: 1, justifyContent: 'center', gap: sp.s18 }}>
-        {turning ? <><T s={short ? 52 : 64} f="display" head live>Turn round here.</T><T s={22}>Go home the same way and it comes to {mins(half * 2)}.</T></> : (
-          <><T s={short ? 44 : 52} f="display" head live>{inside ? 'March on the spot, or walk the hall.' : turned ? 'Heading home.' : 'Walk any way you like.'}</T><T s={22}>{inside || turned ? `${mins(left)} left.` : `Your phone taps twice when it’s time to turn, in ${mins(Math.max(1, half - minute))}.`}</T></>
+        {turning ? <><T s={short ? 52 : 64} f="display" head live>Turn around here.</T><T s={22}>Go home the same way and it comes to {mins(half * 2)}.</T></> : (
+          <><T s={short ? 44 : 52} f="display" head live>{inside ? 'March in place, or walk the hall.' : turned ? 'Heading home.' : 'Walk any way you like.'}</T><T s={22}>{inside || turned ? `${mins(left)} left.` : `Your phone taps twice when it’s time to turn, in ${mins(Math.max(1, half - minute))}.`}</T></>
         )}
         <Bar share={at / (half * 120)} h={10} bg={look.paper} />
         <T s={20} c={look.soft}>{friend ? 'If you’re both still chatting, the pace is right.' : 'You should be able to talk. If not, slow down.'}</T>
@@ -61,13 +62,13 @@ export default function V6({ start }: VersionProps) {
     </Stage>
   );
   if (screen === 'home') return (
-    <Stage time="7:41" id="home" foot={<Btn label="Good night" onPress={() => setScreen('later')} />}>
+    <Stage time={later(half * 2 + 1)} id="home" foot={<Btn label={unit === 'evening' ? 'Good night' : 'Back to today'} onPress={() => setScreen('later')} />}>
       <Box flex={1} ju="center" g={22}>
         <T s={44} f="display" head>{mins(Math.max(1, Math.min(half * 2, minute || long)))}, and you’re home.</T>
-        <T s={21}>That’s {WORDS[count].toLowerCase()} of the last seven evenings.</T>
-        <Evenings list={evenings} />
-        {hard ? <Rise id={hard}><T s={19}>{hard === 'hard' ? 'Tomorrow I’ll suggest the flat way round, a little slower. The day after heavy legs, that’s plenty.' : 'Good. Same again tomorrow, if you’d like.'}</T></Rise>
-          : <Box g={10}><T s={20} f="strong">Was it harder than you meant?</T><Box row g={10}><Btn small kind="quiet" label="No, about right" onPress={() => setHard('fine')} /><Btn small kind="quiet" label="Yes, a bit" onPress={() => setHard('hard')} /></Box></Box>}
+        <T s={21}>That’s {WORDS[count].toLowerCase()} of the last seven {unit}s.</T>
+        <Evenings list={evenings} unit={unit} />
+        {hard ? <Rise id={hard}><T s={19}>{hard === 'hard' ? 'Tomorrow I’ll suggest the flat way, a little slower. The day after heavy legs, that’s plenty.' : 'Good. Same again tomorrow, if you’d like.'}</T></Rise>
+          : <Box g={10}><T s={20} f="strong">Was it harder than you meant?</T><Box row g={10} wrap><Btn small kind="quiet" label="No, about right" onPress={() => setHard('fine')} /><Btn small kind="quiet" label="Yes, a bit" onPress={() => setHard('hard')} /></Box></Box>}
       </Box>
     </Stage>
   );
@@ -84,22 +85,22 @@ export default function V6({ start }: VersionProps) {
     <Stage bg={look.quiet} time={`${ask.hour}:${String(ask.minute).padStart(2, '0')}`} id="evening" foot={(
       <Box g={10}>
         <Btn label={inside ? 'Start indoors' : 'Going now'} onPress={go} />
-        <Box row g={10}><Btn grow kind="quiet" bg={look.paper} label={`Not ${ask.when}`} onPress={() => { setEvenings((e) => [...e.slice(0, 6), 'no']); setMoved(`Not ${ask.when}. I’ll ask again tomorrow.`); setScreen('later'); }} /><Btn grow kind="quiet" bg={look.paper} label={inside ? 'Outside after all' : 'It’s icy out'} onPress={() => setInside(!inside)} /></Box>
+        <Box row g={10}><Btn grow kind="quiet" bg={look.paper} label={`Not ${ask.when}`} onPress={() => { setEvenings((e) => [...e.slice(0, 6), 'no']); setMoved(`Not ${ask.when}. I’ll ask again tomorrow.`); setScreen('later'); }} /><Btn grow kind="quiet" bg={look.paper} label={inside ? 'Going outside' : 'It’s icy out'} onPress={() => setInside(!inside)} /></Box>
         <Btn kind="text" label={friend ? 'Going with someone' : 'Ask someone along'} onPress={() => setFriend(!friend)} />
       </Box>
     )}>
       <Box flex={1} ju="center" g={18}>
         <T s={short ? 46 : 56} f="display" head>{ask.question}</T>
-        <Rise id={`${inside}`}><T s={24} lh={1.4}>{inside ? 'Ten minutes indoors: the hall, or marching on the spot while the kettle boils.' : `${long} minutes, ${Math.round(long / 2)} out and ${Math.round(long / 2)} back. You’ll be home by ${ask.hour}:${ask.minute + long < 10 ? '0' : ''}${ask.minute + long}.`}</T></Rise>
-        {friend ? <Rise><T s={19} c={look.soft}>I’ve written “Walk round the block in ten minutes?” for you to send yourself. Form doesn’t message anyone.</T></Rise> : <T s={19} c={look.soft}>Legs were heavy yesterday. A slow one suits today.</T>}
+        <Rise id={`${inside}`}><T s={24} lh={1.4}>{inside ? 'Ten minutes indoors: the hall, or marching in place while the kettle boils.' : `${long} minutes, ${Math.round(long / 2)} out and ${Math.round(long / 2)} back. You’ll be home by ${ask.hour}:${ask.minute + long < 10 ? '0' : ''}${ask.minute + long}.`}</T></Rise>
+        {friend ? <Rise><T s={19} c={look.soft}>I’ve written “Walk around the block in ten minutes?” for you to send yourself. Form doesn’t message anyone.</T></Rise> : <T s={19} c={look.soft}>Legs were heavy yesterday. A slow one suits today.</T>}
       </Box>
     </Stage>
   );
   if (screen === 'later') return (
-    <Stage time={start === 'later' ? '8:05' : '7:45'} id="later" tabs={tabs}>
+    <Stage time={start === 'later' ? '8:05' : later(25)} id="later" tabs={tabs}>
       <Box flex={1} ju="center" g={22}>
-        <T s={40} f="display" head>{WORDS[count]} {count === 1 ? 'evening' : 'evenings'} out of seven.</T>
-        <Evenings list={evenings} />
+        <T s={40} f="display" head>{WORDS[count]} {unit}{count === 1 ? '' : 's'} out of seven.</T>
+        <Evenings list={evenings} unit={unit} />
         <T s={20}>Each one is about {long} minutes at talking pace. Together that’s {count * long} of the 150 minutes general guidance suggests in a week, next to two days of strength.</T>
         <Undone said={moved} onUndo={() => { setMoved(null); setAnchor('dinner'); setEvenings((e) => (e[6] === 'no' ? [...e.slice(0, 6), 'open'] : e)); }} />
         <Box g={10}><Btn kind="quiet" label={`Change “after ${anchor}”`} onPress={() => setScreen('setup')} />{evenings[6] === 'walked' ? null : <Btn kind="text" label="Go now after all" onPress={() => setScreen('evening')} />}</Box>

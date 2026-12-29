@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { clock, mins, TALK, TALKS, type Talk } from './cardio';
-import { Box, Btn, DayStrip, Elsewhere, I, Level, Rise, Stage, st, StopLine, T, Tabs, Tap, Undone, useEnv, useWalk, type TabId, type VersionProps } from './kit';
+import { Box, Btn, DayStrip, Elsewhere, I, Level, Rise, Stage, st, StopLine, T, Tabs, Tap, Undone, useBig, useEnv, useWalk, type TabId, type VersionProps } from './kit';
 import { sp } from './tokens';
 
 const LINES = ['I’m walking past the last house on the road and it’s colder than I thought.', 'When I get home I’m putting the kettle on before I take my shoes off.', 'There are more dogs than people out here this afternoon.'] as const;
@@ -27,18 +27,18 @@ function Track({ checks, total, on, onPick }: { checks: readonly Check[]; total:
 }
 
 function Walk({ start, aim, onDone }: { start: string; aim: Talk; onDone: (checks: readonly Check[], total: number) => void }) {
-  const { look, short } = useEnv(), early = start === 'moving' ? 3 * 60 + 10 : start === 'check' || start === 'hard' ? 12 * 60 : 0;
+  const { look, short } = useEnv(), big = useBig(), early = start === 'moving' ? 3 * 60 + 10 : start === 'check' || start === 'hard' ? 12 * 60 : 0;
   const [checks, setChecks] = useState<readonly Check[]>(start === 'today' ? [{ at: 0, talk: 'talk' }] : start === 'hard' ? [{ at: 0, talk: 'talk' }, { at: 480, talk: 'talk' }, { at: 720, talk: 'words' }] : [{ at: 0, talk: 'talk' }]);
-  const [asking, setAsking] = useState(start === 'check'), [run, setRun] = useState(true), [meant, setMeant] = useState(false), [line, setLine] = useState(0), [at] = useWalk(early, run && !asking, 20), [next, setNext] = useState(start === 'moving' ? EVERY : early + EVERY);
-  const now = checks[checks.length - 1].talk, over = TALKS.indexOf(now) > TALKS.indexOf(aim) && !meant;
+  const [asking, setAsking] = useState(start === 'check'), [run, setRun] = useState(true), [reply, setReply] = useState<'eased' | 'meant' | null>(null), [line, setLine] = useState(0), [at] = useWalk(early, run && !asking), [next, setNext] = useState(start === 'moving' ? EVERY : early + EVERY);
+  const now = checks[checks.length - 1].talk, above = TALKS.indexOf(now) > TALKS.indexOf(aim), over = above && !reply;
   useEffect(() => { if (at >= next && !asking) setAsking(true); }, [at, next, asking]);
-  const answer = (talk: Talk) => { setChecks([...checks, { at, talk }]); setMeant(false); setAsking(false); setLine((line + 1) % LINES.length); setNext(at + (TALKS.indexOf(talk) > TALKS.indexOf(aim) ? 90 : EVERY)); };
+  const answer = (talk: Talk) => { setChecks([...checks, { at, talk }]); setReply(null); setAsking(false); setLine((line + 1) % LINES.length); setNext(at + (TALKS.indexOf(talk) > TALKS.indexOf(aim) ? 90 : EVERY)); };
   if (asking) return (
-    <Stage bg={look.quiet} time="3:32" scroll={false} foot={<StopLine />}>
+    <Stage bg={look.quiet} time="3:32" scroll={big} foot={<StopLine />}>
       <Box flex={1} ju="center" g={10}><Box row g={8} al="center"><I name="message-circle" c={look.soft} size={20} /><T c={look.soft}>Say this out loud</T></Box><T s={short ? 27 : 32} f="display" head live>{LINES[line]}</T></Box>
       <Box g={8}>
         {TALKS.map((t) => (
-          <Tap key={t} label={`${ANSWERS[t].big}. ${ANSWERS[t].small}`} onPress={() => answer(t)} style={{ minHeight: short ? 82 : 112, borderRadius: look.radius, backgroundColor: look.paper, paddingHorizontal: sp.s20 }}>
+          <Tap key={t} label={`${ANSWERS[t].big}. ${ANSWERS[t].small}`} onPress={() => answer(t)} style={{ minHeight: short ? 82 : 112, borderRadius: look.radius, backgroundColor: look.paper, paddingHorizontal: sp.s20, paddingVertical: sp.s8 }}>
             <Box row g={18} al="center"><Level talk={t} size={36} /><Box flex={1}><T s={short ? 23 : 27} f="display">{ANSWERS[t].big}</T><T s={17} c={look.soft} lh={1.3}>{ANSWERS[t].small}</T></Box></Box>
           </Tap>
         ))}
@@ -48,16 +48,16 @@ function Walk({ start, aim, onDone }: { start: string; aim: Talk; onDone: (check
   return (
     <Stage bg={over ? look.quiet2 : look.quiet} time="3:32" foot={(
       <Box g={10}>
-        {over ? <Box row g={10}><Btn grow label="I’ll ease off" onPress={() => { setMeant(true); setNext(at + 60); }} /><Btn grow kind="quiet" bg={look.paper} label="I meant it" onPress={() => setMeant(true)} /></Box>
+        {over ? <Box row g={10}><Btn grow label="I’ll ease off" onPress={() => { setReply('eased'); setNext(at + 120); }} /><Btn grow kind="quiet" bg={look.paper} label="I meant it" onPress={() => setReply('meant')} /></Box>
           : <Box row g={10}><Btn grow kind="quiet" bg={look.paper} icon={run ? 'pause' : 'play'} label={run ? 'Pause' : 'Carry on'} onPress={() => setRun(!run)} /><Btn grow kind="quiet" bg={look.paper} label="I’m home" onPress={() => onDone(checks, Math.max(at, 60))} /></Box>}
         <StopLine />
       </Box>
     )}>
       <Box flex={1} ju="center" g={short ? 14 : 22}>
         <T s={short ? 88 : 112} f="display" num lh={1}>{clock(at)}</T>
-        <Rise id={`${now}${over}`} style={{ gap: sp.s10 }}>
-          <Box row g={14} al="center"><Level talk={now} size={34} /><Box flex={1}><T s={24} f="strong" live>{over ? 'Harder than you meant' : now === aim ? 'Right where you meant it' : 'Easier than you meant'}</T></Box></Box>
-          <T s={20}>{over ? 'Slow down until a whole sentence comes out. Nothing is lost by it.' : now === aim ? 'Keep the pace where talking works and singing doesn’t.' : 'That’s fine. Lengthen your stride if you’d like more.'}</T>
+        <Rise id={`${now}${over}${reply}`} style={{ gap: sp.s10 }}>
+          <Box row g={14} al="center"><Level talk={now} size={34} /><Box flex={1}><T s={24} f="strong" live>{over ? 'Harder than you meant' : above ? (reply === 'eased' ? 'Easing off' : 'Hard, on purpose') : now === aim ? 'Right where you meant it' : 'Easier than you meant'}</T></Box></Box>
+          <T s={20}>{over ? 'Slow down until a whole sentence comes out. Nothing is lost by it.' : above ? (reply === 'eased' ? 'The next line comes in two minutes, to see if talking is back.' : 'These minutes count twice. Ease off whenever you like.') : now === aim ? 'Keep the pace where talking works and singing doesn’t.' : 'That’s fine. Lengthen your stride if you’d like more.'}</T>
         </Rise>
         <View style={st.row}><Btn kind="text" icon="message-circle" label="Check me now" onPress={() => setAsking(true)} /></View>
         <T s={16} c={look.soft}>Next line in about {Math.max(1, Math.ceil((next - at) / 60))} min. Your phone taps you once, without a sound. Sample walk, sped up.</T>
@@ -82,7 +82,7 @@ export default function V4({ start }: VersionProps) {
           <T s={19}>{spent('talk')} where you could talk{spent('words') ? `, ${spent('words')} where only a few words came` : ''}{spent('sing') ? `, ${spent('sing')} easy enough to sing` : ''}. That adds {counted} to your week.</T>
           <Track checks={checks} total={total} on={open} onPick={(i) => setOpen(open === i ? null : i)} />
           {open === null ? <T c={look.soft}>Each block is one answer, as high as it felt. Tap one to change it.</T> : (
-            <Rise id={open} style={{ gap: sp.s8 }}><T f="strong">From minute {Math.round(checks[open].at / 60)}, it was really</T><Box row g={8} wrap>{TALKS.map((t) => <Btn key={t} small kind={checks[open].talk === t ? 'main' : 'quiet'} label={ANSWERS[t].big} onPress={() => { setBefore(checks); setResult({ total, checks: checks.map((c, i) => (i === open ? { ...c, talk: t } : c)) }); setOpen(null); }} />)}</Box></Rise>
+            <Rise id={open} style={{ gap: sp.s8 }}><T f="strong">{open === 0 ? 'From the start' : `From minute ${Math.max(1, Math.round(checks[open].at / 60))}`}, it was really</T><Box row g={8} wrap>{TALKS.map((t) => <Btn key={t} small kind={checks[open].talk === t ? 'main' : 'quiet'} label={ANSWERS[t].big} onPress={() => { setBefore(checks); setResult({ total, checks: checks.map((c, i) => (i === open ? { ...c, talk: t } : c)) }); setOpen(null); }} />)}</Box></Rise>
           )}
           <Undone said={before ? 'Changed. The minutes above follow it.' : null} onUndo={() => { if (before) setResult({ total, checks: before }); setBefore(null); }} />
         </Box>

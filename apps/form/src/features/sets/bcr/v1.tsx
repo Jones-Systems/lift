@@ -10,7 +10,7 @@ type Noticed = { id: string; from: number; minutes: number; title: string; when:
 const NOTICED: readonly Noticed[] = [
   { id: 'station', from: 8.2, minutes: 22, title: 'Walk to the station', when: '8:10 in the morning', note: 'You do this one most weekdays.' },
   { id: 'bus', from: 13.1, minutes: 11, title: 'Something on wheels', when: '1:05 in the afternoon', note: 'About 30 km an hour with stops. It looks like a bus or a car.', odd: true },
-  { id: 'up', from: 18.4, minutes: 16, title: 'Walk home, uphill', when: '6:25 in the evening', note: 'About 40 metres of climb.' },
+  { id: 'up', from: 18.4, minutes: 16, title: 'Walk home, uphill', when: '6:25 in the evening', note: 'About 40 meters of climb.' },
 ];
 const EARLIER = WEEK.filter((o) => o.day < 2);
 const DAWN = 6, NIGHT = 22;
@@ -28,7 +28,7 @@ function DayLine({ at, left, outings }: { at: string | null; left: readonly stri
           const x = ((n.from - DAWN) / (NIGHT - DAWN)) * 100, high = done ? sp.s24 + sp.s20 * TALKS.indexOf(done.talk) : sp.s44, on = at === n.id;
           return (
             <View key={n.id} style={[st.abs, { left: `${x - 6}%`, bottom: sp.s10, width: sp.s56, alignItems: 'center', gap: sp.s4 }]}>
-              <T s={16} f={on ? 'strong' : 'body'} c={on || done ? look.ink : look.soft} lh={1.2} num>{n.minutes} min</T>
+              <T s={16} f={on ? 'strong' : 'body'} c={on || done ? look.ink : look.soft} lh={1.2} num cap={1.15} lines={1}>{n.minutes} min</T>
               <View style={{ width: sp.s28, height: high, borderRadius: sp.s10, backgroundColor: done ? look.accent : on ? look.quiet2 : look.paper, borderWidth: done ? 0 : sp.s2, borderColor: on ? look.ink : look.mid }} />
             </View>
           );

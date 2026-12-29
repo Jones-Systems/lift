@@ -26,4 +26,4 @@ export type Look = (typeof looks)[LookName];
 export const frame = {
   width: 402, height: 874, short: 700, top: 50, topShort: 26, foot: 18, footShort: 10, target: 48, control: 58, tab: 56, lip: 3, blob: 52, blobHigh: 32,
 } as const;
-export const timing = { colour: 420, rise: 260, bar: 480, tick: 500 } as const;
+export const timing = { color: 420, rise: 260, bar: 480, tick: 500 } as const;

@@ -56,7 +56,7 @@ export default function V7({ start }: VersionProps) {
         {early || done || plan ? null : (
           <Box g={short ? 4 : 10}>
             <T f="strong" c={look.soft}>Either of these would do it</T>
-            {plansFor(left).map((p) => <Tap key={p.id} label={p.label} onPress={() => week.change((s) => ({ ...s, plan: p }), `Planned: ${p.label.toLowerCase()}.`, 'top')} style={{ minHeight: sp.s56, paddingVertical: sp.s4 }}><Box row al="center" g={10}><Box flex={1}><T s={23} lh={1.2} f="display" c={look.accent}>{p.label}</T></Box><I name="plus" c={look.accent} /></Box></Tap>)}
+            {plansFor(left).map((p) => <Tap key={p.id} label={p.label} onPress={() => week.change((s) => ({ ...s, plan: p }), `Planned: ${p.label.charAt(0).toLowerCase()}${p.label.slice(1)}.`, 'top')} style={{ minHeight: sp.s56, paddingVertical: sp.s4 }}><Box row al="center" g={10}><Box flex={1}><T s={23} lh={1.2} f="display" c={look.accent}>{p.label}</T></Box><I name="plus" c={look.accent} /></Box></Tap>)}
             <Tap label="This is enough for me this week" onPress={() => week.change((s) => ({ ...s, aim: Math.max(30, Math.floor(t.counted / 10) * 10) }), 'Your own mark for this week.', 'top')} style={{ minHeight: sp.s56 }}><T s={23} f="display" c={look.accent}>This is enough for me this week</T></Tap>
           </Box>
         )}

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { clock, countStretches, missedTap, type Stretch } from './cardio';
-import { Box, Btn, Elsewhere, I, Rise, Stage, st, StopLine, T, Tabs, Tap, Toggle, Undone, useEnv, useWalk, type TabId, type VersionProps } from './kit';
+import { Box, Btn, Elsewhere, I, Rise, Stage, st, StopLine, T, Tabs, Tap, Toggle, Undone, useBig, useEnv, useWalk, type TabId, type VersionProps } from './kit';
 import { sp } from './tokens';
 
 type Unit = 'post' | 'clock' | 'hill' | 'length';
@@ -37,7 +37,7 @@ function Stepper({ label, value, word, min, max, onChange }: { label: string; va
 }
 
 function Live({ p, start, voice, onDone }: { p: Pattern; start: string; voice: boolean; onDone: (s: readonly Stretch[]) => void }) {
-  const { look, short } = useEnv(), u = UNITS[p.unit], seeded = start === 'easy' ? DONE.slice(0, 5) : start === 'missed' ? DONE.slice(0, 6) : start === 'hard' ? DONE.slice(0, 4) : [];
+  const { look, short } = useEnv(), big = useBig(), u = UNITS[p.unit], seeded = start === 'easy' ? DONE.slice(0, 5) : start === 'missed' ? DONE.slice(0, 6) : start === 'hard' ? DONE.slice(0, 4) : [];
   const [stretches, setStretches] = useState<readonly Stretch[]>(seeded), [run, setRun] = useState(true), begun = seeded.reduce((n, s) => n + s.seconds, 0), [at] = useWalk(begun + (start === 'missed' ? 205 : seeded.length ? 12 : 0), run, 10), [since, setSince] = useState(begun), [passed, setPassed] = useState(0), [soft, setSoft] = useState(false), [ignore, setIgnore] = useState(false);
   const hard = stretches.length % 2 === 0, round = Math.min(p.rounds, Math.floor(stretches.length / 2) + 1), need = hard ? p.hard : p.easy, here = at - since, lost = !ignore && missedTap(stretches, here, hard);
   const close = (seconds: number[]) => {
@@ -48,14 +48,14 @@ function Live({ p, start, voice, onDone }: { p: Pattern; start: string; voice: b
   const tap = () => { if (!run) { setRun(true); return; } if (soft) return; if (passed + 1 < need) setPassed(passed + 1); else close([Math.max(5, here)]); };
   const left = need - passed, word = !run ? 'Paused' : hard && !soft ? 'Hard' : 'Easy';
   return (
-    <Stage flush scroll={false} bg={hard && !soft ? look.quiet2 : look.quiet} time="5:12" foot={(
+    <Stage flush scroll={big} bg={hard && !soft ? look.quiet2 : look.quiet} time="5:12" foot={(
       <Box g={8}>
         {lost ? <Rise style={{ gap: sp.s8 }}><T f="strong">This one is taking longer than the others. Missed a tap?</T><Box row g={8}><Btn grow small label="I passed one" onPress={() => close([here * 0.3, here * 0.7])} /><Btn grow small kind="quiet" bg={look.paper} label="Still going" onPress={() => setIgnore(true)} /></Box></Rise>
           : <Box row g={8}><Btn grow kind="quiet" bg={look.paper} label={run ? 'Pause' : 'Carry on'} onPress={() => setRun(!run)} />{soft ? <Btn grow kind="quiet" bg={look.paper} label="Finish now" onPress={() => onDone([...stretches, { hard: false, seconds: Math.max(5, here) }])} /> : <Btn grow kind="quiet" bg={look.paper} label="Ease off" onPress={() => { if (hard) close([Math.max(5, here)]); setSoft(true); }} />}</Box>}
         <StopLine />
       </Box>
     )}>
-      <Pressable testID="tap-anywhere" accessibilityRole="button" accessibilityLabel={`${word}. ${left} to go. ${u.tap}`} onPress={tap} style={{ flex: 1, paddingHorizontal: look.gutter, justifyContent: 'center', gap: short ? sp.s8 : sp.s16 }}>
+      <Pressable testID="tap-anywhere" accessibilityRole="button" accessibilityLabel={`${word}. ${left} to go. ${u.tap}`} onPress={tap} style={{ flexGrow: 1, flexShrink: big ? 0 : 1, paddingHorizontal: look.gutter, justifyContent: 'center', gap: short ? sp.s8 : sp.s16 }}>
         <Box row ju="space-between"><T s={20} f="strong" num>Round {round} of {p.rounds}</T><T s={20} num>{clock(at)}</T></Box>
         <Rise id={`${stretches.length}${soft}${run}`}><T s={short ? 96 : 128} f="display" lh={1.12} live>{word}</T><T s={28} f="display">{soft ? 'the rest of the way' : p.unit === 'hill' ? (hard ? 'to the top' : 'back down, slowly') : left === 1 ? `to the next ${u.one}` : `for ${left} more ${u.many}`}</T></Rise>
         <T s={44} f="display" num>{clock(here)}</T>
@@ -78,7 +78,7 @@ export default function V9({ start }: VersionProps) {
         <Box><T s={34} f="display" head>{sum.rounds} hard {sum.rounds === 1 ? 'stretch' : 'stretches'} done</T><T>{clock(real.reduce((n, s) => n + s.seconds, 0))} in all, timed by your taps</T></Box>
         <Pattern bars={real.map((s) => ({ hard: s.hard, wide: s.seconds }))} high={short ? 90 : 130} />
         <Rise id={`${talked}`}><Box row g={24} wrap al="flex-end">
-          <Box><T s={34} f="display" num>{clock(sum.hard * 60)}</T><T c={look.soft}>hard, counts {talked ? 'once' : 'twice'}</T></Box><Box><T s={34} f="display" num>{clock(sum.easy * 60)}</T><T c={look.soft}>easy, counts once</T></Box><Box><T s={34} f="display" num c={look.accent}>{counted} min</T><T c={look.soft}>toward your week</T></Box>
+          <Box><T s={34} f="display" num>{clock(sum.hard * 60)}</T><T c={look.soft}>hard, counts {talked ? 'once' : 'twice'}</T></Box><Box><T s={34} f="display" num>{clock(sum.easy * 60)}</T><T c={look.soft}>easy, counts once</T></Box><Box><T s={34} f="display" num c={look.accent}>{counted < 1 ? 'Under 1' : counted} min</T><T c={look.soft}>toward your week</T></Box>
         </Box></Rise>
         <Box g={8}><T s={20} f="strong">In the hard parts, could you talk?</T><Box row g={8}><Btn grow small kind={talked ? 'quiet' : 'main'} label="A few words" onPress={() => setTalked(false)} /><Btn grow small kind={talked ? 'main' : 'quiet'} label="Yes, sentences" onPress={() => setTalked(true)} /></Box></Box>
         <T c={look.soft}>Wider bars took longer. {sum.rounds > 4 ? 'The last two were your slowest, which is normal.' : 'Fewer rounds is still a session.'}</T>

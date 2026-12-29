@@ -10,6 +10,8 @@ export type TabId = 'today' | 'plan' | 'workout' | 'coach' | 'progress';
 type EnvValue = { look: Look; scale: number; calm: boolean; short: boolean; width: number; height: number; stopOpen: boolean; openStop: () => void };
 const EnvContext = createContext<EnvValue>({ look: looks.standard, scale: 1, calm: false, short: false, width: frame.width, height: frame.height, stopOpen: false, openStop: () => undefined });
 export const useEnv = () => useContext(EnvContext);
+/** Larger text from the phone's settings: rows that share a line may need two. */
+export const useBig = () => useEnv().scale > 1.25;
 export type VersionProps = { start: string };
 
 /* ---------------- text and boxes ---------------- */
@@ -17,10 +19,12 @@ export type VersionProps = { start: string };
 type TProps = {
   s?: number; f?: 'display' | 'body' | 'strong'; c?: string; lh?: number; center?: boolean; num?: boolean; lines?: number;
   head?: boolean; live?: boolean; style?: StyleProp<TextStyle>; children: ReactNode; label?: string; testID?: string;
+  /** The most this text may grow. Only for short labels in a fixed grid, such as the days of a week. */
+  cap?: number;
 };
 /** Text grows with the chosen size. Big display text grows less, so a title never pushes the controls away. */
-export function T({ s, f = 'body', c, lh, center, num, lines, head, live, style, children, label, testID }: TProps) {
-  const { look, scale } = useEnv(), size = s ?? look.base, k = size >= 40 ? Math.min(scale, 1.15) : size >= 26 ? Math.min(scale, 1.35) : scale;
+export function T({ s, f = 'body', c, lh, center, num, lines, head, live, style, children, label, testID, cap = 9 }: TProps) {
+  const { look, scale } = useEnv(), size = s ?? look.base, k = Math.min(cap, size >= 40 ? Math.min(scale, 1.15) : size >= 26 ? Math.min(scale, 1.35) : scale);
   const lead = lh ?? (size >= 40 ? 1.06 : size >= 26 ? 1.16 : size >= 21 ? 1.28 : look.lead), px = Math.round(size * k);
   return (
     <Text testID={testID} accessibilityRole={head ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined} accessibilityLabel={label} numberOfLines={lines}
@@ -105,14 +109,14 @@ export function Stage({ bg, time = '9:41', children, foot, tabs, scroll = true, 
   useEffect(() => {
     if (wash.from === wash.to || calm) { v.setValue(1); return undefined; }
     v.setValue(0);
-    const run = Animated.timing(v, { toValue: 1, duration: timing.colour, useNativeDriver: false });
+    const run = Animated.timing(v, { toValue: 1, duration: timing.color, useNativeDriver: false });
     run.start(); return () => run.stop();
   }, [wash, calm, v]);
   useEffect(() => { list.current?.scrollTo({ y: 0, animated: false }); }, [id]);
   const pad = flush ? 0 : look.gutter;
   return (
     <Animated.View style={[st.fill, { backgroundColor: v.interpolate({ inputRange: [0, 1], outputRange: [wash.from, wash.to] }) }]}>
-      <View pointerEvents="none" style={[st.status, { height: short ? frame.topShort : frame.top }]}><T s={16} f="strong" num>{time}</T><I name="wifi" size={16} /></View>
+      <View pointerEvents="none" style={[st.status, { height: short ? frame.topShort : frame.top }]}><T s={16} f="strong" num cap={1}>{time}</T><I name="wifi" size={16} /></View>
       {scroll ? <ScrollView ref={list} style={st.fill} contentContainerStyle={[st.grow, { paddingHorizontal: pad, paddingBottom: sp.s20 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>
         : <View style={[st.fill, { paddingHorizontal: pad }]}>{children}</View>}
       {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: sp.s8, paddingBottom: tabs ? sp.s12 : short ? frame.footShort : frame.foot, gap: sp.s8 }}>{foot}</View> : null}
@@ -228,9 +232,9 @@ export function DayStrip({ on, mark, onPick, today = TODAY }: { today?: number; 
       {DAYS.map((d, i) => {
         const m = mark(i), now = i === today, body = (
           <Box al="center" g={4}>
-            <T s={14} f="strong" c={look.soft} lh={1.2}>{d.slice(0, 3)}</T>
+            <T s={14} f="strong" c={look.soft} lh={1.2} cap={1.15}>{d.slice(0, 3)}</T>
             <View style={[st.day, { backgroundColor: now ? look.accent : m === 'done' ? look.quiet2 : m === 'plan' ? look.quiet : undefined }, on === i && { borderWidth: sp.s2, borderColor: look.ink }]}>
-              {m === 'done' ? <I name="check" size={17} c={now ? look.onAccent : look.ink} /> : <T s={16} f="strong" c={now ? look.onAccent : look.ink} num lh={1.2}>{7 + i}</T>}
+              {m === 'done' ? <I name="check" size={17} c={now ? look.onAccent : look.ink} /> : <T s={16} f="strong" c={now ? look.onAccent : look.ink} num lh={1.2} cap={1.15}>{7 + i}</T>}
             </View>
           </Box>
         );
@@ -246,7 +250,7 @@ export function DayStrip({ on, mark, onPick, today = TODAY }: { today?: number; 
  * The time of a sample walk, in seconds. It runs `rate` times faster than a real one so the screens can be looked at; with
  * reduced motion it keeps real time. It stands still while paused and while the stop screen is open.
  */
-export function useWalk(from: number, running: boolean, rate = 30) {
+export function useWalk(from: number, running: boolean, rate = 40) {
   const { calm, stopOpen } = useEnv(), [at, setAt] = useState(from), go = running && !stopOpen, speed = calm ? 1 : rate;
   useEffect(() => {
     if (!go) return undefined;

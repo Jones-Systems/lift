@@ -35,7 +35,7 @@ function Sentence({ heard, fix, setFix }: { heard: Heard; fix: Fix; setFix: (f: 
 
 function Moving({ from, total, onDone }: { from: number; total: number; onDone: (minutes: number) => void }) {
   const { look, short } = useEnv(), [run, setRun] = useState(true), [at] = useWalk(from, run), [said, setSaid] = useState<string | null>(null), [voice, setVoice] = useState(false), left = Math.max(0, total - Math.floor(at / 60));
-  const reply = said === 'How long?' ? `${mins(Math.floor(at / 60))} so far, ${left} to go.` : said === 'This is hard' ? 'Slow down until a whole sentence comes easily. I’ll keep the note.' : said === 'Pause' ? (run ? 'Carrying on.' : 'Paused. Carry on when you’re ready.') : 'I’m keeping the time. Ask me anything below.';
+  const reply = said === 'How long?' ? at < 60 ? `Just started, ${left} to go.` : `${mins(Math.floor(at / 60))} so far, ${left} to go.` : said === 'This is hard' ? 'Slow down until a whole sentence comes easily. I’ll keep the note.' : said === 'Pause' ? (run ? 'Carrying on.' : 'Paused. Carry on when you’re ready.') : 'I’m keeping the time. Ask me anything below.';
   return (
     <Stage bg={look.quiet} time="6:04" foot={(
       <Box g={10}>
@@ -50,7 +50,7 @@ function Moving({ from, total, onDone }: { from: number; total: number; onDone: 
           {said ? <T s={18} c={look.soft}>You: “{said === 'Pause' && run ? 'Carry on' : said}”</T> : null}
           <T s={27} f="display" live>{reply}</T>
         </Rise>
-        <Toggle on={voice} bg={look.mid} label="Talk instead of tapping" line={voice ? 'On. You can say the words below, and answers are read to you too. This sample stays silent.' : 'Off. Answers stay on the screen.'} onPress={() => setVoice(!voice)} />
+        <Toggle on={voice} label="Talk instead of tapping" line={voice ? 'On. You can say the words below, and answers are read to you too. This sample stays silent.' : 'Off. Answers stay on the screen.'} onPress={() => setVoice(!voice)} />
         <T s={16} c={look.soft}>Sample walk, sped up</T>
       </Box>
     </Stage>
@@ -64,7 +64,7 @@ export default function V3({ start }: VersionProps) {
   const heard = readSentence(text), { minutes, talk } = heard, t = totals(book.value);
   const send = (words: string, id: string | null = null) => { setEditing(id); const h = readSentence(words); setText(words); setTyped(''); setListening(false); setFix(h.minutes === null ? 'minutes' : !h.now && h.talk === null ? 'talk' : null); setScreen('sentence'); };
   if (tab !== 'today') return <Elsewhere tab={tab} onGo={setTab} />;
-  if (screen === 'moving') return <Moving from={start === 'moving' ? 11 * 60 : 0} total={start === 'moving' ? 30 : minutes ?? 30} onDone={(m) => send(`Walked for ${m} minutes`)} />;
+  if (screen === 'moving') return <Moving from={start === 'moving' ? 11 * 60 : 0} total={start === 'moving' ? 30 : minutes ?? 30} onDone={(m) => send(`Walked for ${mins(m)}`)} />;
   if (screen === 'sentence') {
     const ready = heard.now ? minutes !== null : minutes !== null && talk !== null;
     const save = () => {

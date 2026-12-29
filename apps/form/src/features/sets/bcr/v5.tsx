@@ -87,7 +87,7 @@ export default function V5({ start }: VersionProps) {
       <Stage time="1:58" id={id} foot={<Btn label={newest ? 'Go there now' : 'Go for the first time'} onPress={() => { setAt(0); setScreen('out'); }} />}>
         <Tap label="All places" onPress={() => setScreen('places')} style={st.self}><Box row g={6} al="center"><I name="chevron-left" size={20} c={look.accent} /><T f="strong" c={look.accent}>Places</T></Box></Tap>
         <Box flex={1} g={short ? 12 : 20}>
-          <T s={short ? 34 : 40} f="display" head>{place.name}</T>
+          <T s={short ? 34 : 37} f="display" head>{place.name}</T>
           {newest && first && visit ? (
             <>
               <T s={short ? 21 : 24} lh={1.4}>{harder ? 'Harder today. Cold, sleep and yesterday’s lifting all change a hill. One visit doesn’t undo the others.' : place.id === 'hill' ? `In October you stopped twice. ${newest.when === 'Today' ? 'Today' : `On ${newest.when}`} ${newest.id === 'e' ? 'you talked most of the way up' : `it was ${newest.words.toLowerCase()}`}.` : newest.words + '.'}</T>

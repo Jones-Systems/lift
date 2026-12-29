@@ -124,7 +124,7 @@ export function fits(minutes: number, legs: Legs, place: Place): readonly Fit[] 
   const s = split(minutes), long = minutes >= 25;
   if (place === 'inside') return [
     { id: 'bike', kind: 'ride', title: 'Exercise bike, light gear', why: legs === 'heavy' ? 'Turning the pedals lightly asks little of tired legs' : 'Warm, dry and easy to stop', aim: 'talk', split: s },
-    legs === 'heavy' ? { id: 'indoor-walk', kind: 'walk', title: 'Laps of the shopping centre', why: 'Flat and dry', aim: 'talk', split: s }
+    legs === 'heavy' ? { id: 'indoor-walk', kind: 'walk', title: 'Laps of the shopping center', why: 'Flat and dry', aim: 'talk', split: s }
       : { id: 'stairs', kind: 'stairs', title: 'Stairs at home, up briskly and down slowly', why: 'Hold the rail on the way down', aim: 'words', split: s },
   ];
   if (legs === 'heavy') return [

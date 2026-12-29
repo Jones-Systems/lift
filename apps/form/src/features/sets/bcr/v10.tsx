@@ -15,7 +15,7 @@ function Board({ blocks, today, on, pair, onPick, onDay, live }: { blocks: reado
   const bar = (b: Block) => {
     const lift = b.lane === 'lift', sel = on === b.id, hot = pair.includes(b.id), high = Math.max(sp.s44, b.minutes * k), share = live?.id === b.id ? live.share : b.done ? 1 : 0;
     return (
-      <Tap key={b.id} role="radio" on={sel} label={`${DAYS[b.day]}: ${b.title}, ${mins(b.minutes)}${b.done ? ', done' : ''}`} onPress={() => onPick(b.id)} style={{ height: high, borderRadius: sp.s12, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: lift ? look.quiet2 : look.quiet, borderWidth: sel ? sp.s2 : 0, borderColor: look.ink, outlineWidth: hot ? sp.s2 : 0, outlineOffset: sp.s2, outlineColor: look.accent }}>
+      <Tap key={b.id} role="radio" on={sel} label={`${DAYS[b.day]}: ${b.title}, ${mins(b.minutes)}${b.done ? ', done' : ''}`} onPress={() => onPick(b.id)} style={{ height: high, borderRadius: sp.s12, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: lift ? look.quiet2 : look.quiet, borderWidth: sel ? sp.s2 : 0, borderColor: look.ink, outlineStyle: 'solid', outlineWidth: hot ? sp.s2 : 0, outlineOffset: sp.s2, outlineColor: look.accent }}>
         <View style={{ height: `${share * 100}%`, backgroundColor: lift ? look.ink : look.accent }} />
         <View style={[st.abs, { left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }]}>{lift ? <I name="dumbbell" size={20} c={share > 0.5 ? look.paper : look.ink} /> : live?.id === b.id ? null : <Level talk={b.talk} size={18} c={share > 0.5 ? look.paper : look.accent} />}</View>
       </Tap>
@@ -24,7 +24,7 @@ function Board({ blocks, today, on, pair, onPick, onDay, live }: { blocks: reado
   return (
     <Box row g={4}>
       {DAYS.map((d, day) => {
-        const lifts = blocks.filter((b) => b.day === day && b.lane === 'lift'), moves = blocks.filter((b) => b.day === day && b.lane === 'move'), label = <View style={{ height: sp.s32, borderRadius: sp.s16, alignItems: 'center', justifyContent: 'center', backgroundColor: onDay ? look.quiet2 : day === today ? look.accent : undefined }}><T s={16} f="strong" c={!onDay && day === today ? look.onAccent : look.ink} lh={1.2}>{d.slice(0, 3)}</T></View>;
+        const lifts = blocks.filter((b) => b.day === day && b.lane === 'lift'), moves = blocks.filter((b) => b.day === day && b.lane === 'move'), label = <View style={{ height: sp.s32, borderRadius: sp.s16, alignItems: 'center', justifyContent: 'center', backgroundColor: onDay ? look.quiet2 : day === today ? look.accent : undefined }}><T s={16} f="strong" c={!onDay && day === today ? look.onAccent : look.ink} lh={1.2} cap={1.1}>{d.slice(0, 3)}</T></View>;
         return (
           <Box key={d} flex={1} g={6}>
             <Box h={up} ju="flex-end" g={3}>{lifts.map(bar)}</Box>
@@ -49,7 +49,7 @@ export default function V10({ start }: VersionProps) {
   const panel = live && picked ? (
     <Rise id="live" style={{ gap: sp.s10, paddingTop: sp.s12 }}>
       <Box row ju="space-between"><T s={20} f="strong">{picked.title}</T><T s={20}>{at < picked.minutes * 60 ? `${Math.ceil(picked.minutes - at / 60)} min left` : 'Past the plan'}</T></Box><T s={short ? 72 : 104} f="display" num lh={1}>{clock(at)}</T>
-      <T s={20}>{TALK[picked.talk].counts === 2 ? 'Up hard, down easy.' : 'Slow enough to talk the whole way.'} It fills in on the board as you go.</T><T s={16} c={look.soft}>Sample walk, sped up</T>
+      <T s={20}>{TALK[picked.talk].counts === 2 ? 'Up hard, down easy.' : 'Slow enough to talk the whole way.'} It fills in on the board as you go.</T><T s={16} c={look.soft}>Sample, sped up</T>
     </Rise>
   ) : again ? (
     <Rise id="again" style={{ gap: sp.s12, paddingTop: sp.s12 }}>
@@ -71,7 +71,7 @@ export default function V10({ start }: VersionProps) {
             : <Box row g={8} wrap>{picked.day === today ? <Btn small icon="play" label="Start" onPress={() => { setAt(0); setLive(true); }} /> : null}<Btn small kind="quiet" label="Move" onPress={() => setMode('move')} /><Btn small kind="quiet" label="10 min less" disabled={picked.minutes <= 10} onPress={() => edit(picked.id, { minutes: picked.minutes - 10 }, `${picked.title}: ${mins(picked.minutes - 10)}.`)} /><Btn small kind="quiet" label="Take out" onPress={() => { book.change((all) => all.filter((b) => b.id !== picked.id), `${picked.title} taken out.`, 'board'); setOn(null); }} /></Box>}
     </Rise>
   ) : clash ? (
-    <Rise id="clash" style={{ paddingTop: sp.s12 }}><Tap label="Two hard leg days in a row. See ways to fix it" onPress={() => setOptions(true)} style={{ backgroundColor: look.quiet, borderRadius: look.radius, padding: sp.s16 }}><Box row g={12} al="center"><I name="info" c={look.accent} /><Box flex={1}><T f="strong">Two hard leg days in a row</T><T s={16}>Heavy legs, then a hill walk. See ways round it.</T></Box><I name="chevron-right" c={look.soft} /></Box></Tap></Rise>
+    <Rise id="clash" style={{ paddingTop: sp.s12 }}><Tap label="Two hard leg days in a row. See ways to fix it" onPress={() => setOptions(true)} style={{ backgroundColor: look.quiet, borderRadius: look.radius, padding: sp.s16 }}><Box row g={12} al="center"><I name="info" c={look.accent} /><Box flex={1}><T f="strong">Two hard leg days in a row</T><T s={16}>Heavy legs, then a hill walk. See ways around it.</T></Box><I name="chevron-right" c={look.soft} /></Box></Tap></Rise>
   ) : (
     <Rise id="clear" style={{ gap: sp.s4, paddingTop: sp.s12 }}><T s={24} f="display">Nothing gets in the way of anything.</T><T c={look.soft}>Tap any bar to start, move or change it.</T></Rise>
   );

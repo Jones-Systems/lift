@@ -59,9 +59,9 @@ function Moving({ fit, total, onTotal, onDone }: { fit: Fit; total: number; onTo
         <Box><T s={short ? 108 : 136} f="display" num lh={0.95}>{Math.ceil(left / 60)}</T><T s={26} f="display">{Math.ceil(left / 60) === 1 ? 'minute left' : 'minutes left'}</T></Box>
         <Bar share={at / (total * 60)} h={14} bg={look.paper} />
         <T s={22} f="strong" live>{!run ? 'Paused' : left === 0 ? 'That was your time.' : part === 1 ? (fit.aim === 'words' ? 'Up hard, down easy' : 'Talking pace: words come, a song wouldn’t') : part === 0 ? 'Start gently' : 'Ease down to the end'}</T>
-        <T s={18} c={look.soft}>{back && half > 0 ? `Turn round in ${Math.max(1, Math.round(half / 60))} min` : back ? 'You’re on the way back' : `${clock(at)} so far`}</T>
+        <T s={18} c={look.soft}>{back && half > 0 ? `Turn around in ${Math.max(1, Math.round(half / 60))} min` : back ? 'You’re on the way back' : `${clock(at)} so far`}</T>
         <Box row g={8} wrap><Btn small kind="quiet" bg={look.paper} icon="minus" label="5 min less" disabled={total * 60 - at < 330} onPress={() => onTotal(total - 5)} /><Btn small kind="quiet" bg={look.paper} icon="plus" label="5 min more" onPress={() => onTotal(total + 5)} /></Box>
-        <T s={16} c={look.soft}>Sample walk, sped up</T>
+        <T s={16} c={look.soft}>Sample, sped up</T>
       </Box>
     </Stage>
   );
@@ -81,7 +81,7 @@ export default function V2({ start }: VersionProps) {
         <Box row g={8}>
           {TALKS.map((t) => (
             <Tap key={t} role="radio" on={felt === t} label={TALK[t].say} onPress={() => setFelt(t)} style={{ flex: 1, justifyContent: 'flex-start', backgroundColor: felt === t ? look.quiet2 : look.quiet, borderRadius: look.radius, padding: sp.s14, minHeight: short ? 128 : 148 }}>
-              <Box flex={1} ju="space-between" g={10}><Level talk={t} size={32} /><T s={17} f="strong" lh={1.25}>{t === 'sing' ? 'Could have sung' : t === 'talk' ? 'Talked, not sung' : 'A few words'}</T></Box>
+              <Box flex={1} ju="space-between" g={10}><Level talk={t} size={32} /><T s={17} f="strong" lh={1.25}>{t === 'sing' ? 'Could sing' : t === 'talk' ? 'Could talk' : 'A few words'}</T></Box>
             </Tap>
           ))}
         </Box>
@@ -104,7 +104,7 @@ export default function V2({ start }: VersionProps) {
         <Box flex={1} g={short ? 10 : 16} pt={short ? 8 : 20}>
           <T s={22} f="strong" head>{later ? 'Like yesterday, I have' : 'I have'}</T>
           <Box row al="flex-end" ju="space-between">
-            <Box flex={1}><Box row al="flex-end" g={8}><T s={short ? 64 : 84} f="display" num lh={1}>{minutes}</T><Box pb={12}><T s={22} f="strong">minutes</T></Box></Box></Box>
+            <Box flex={1}><Box row al="flex-end" g={8}><T s={short ? 64 : 84} f="display" num lh={1}>{minutes}</T><Box pb={12}><T s={22} f="strong" cap={1.15}>minutes</T></Box></Box></Box>
             <Box row g={8}><Tap label="Five minutes less" onPress={() => setMinutes(snap(minutes - 5))} style={[st.round, { width: sp.s48, height: sp.s48, backgroundColor: look.quiet }]}><I name="minus" /></Tap><Tap label="Five minutes more" onPress={() => setMinutes(snap(minutes + 5))} style={[st.round, { width: sp.s48, height: sp.s48, backgroundColor: look.quiet }]}><I name="plus" /></Tap></Box>
           </Box>
           <Ruler value={minutes} onChange={setMinutes} />
@@ -114,7 +114,7 @@ export default function V2({ start }: VersionProps) {
             <T>{best.why}. {inWords(best)}.</T>
           </Rise>
           <Box row g={8} wrap><Condition icon="refresh-cw" label={place === 'outside' ? 'Outside' : 'Icy, inside'} onPress={() => { setPlace(place === 'outside' ? 'inside' : 'outside'); setPick(0); }} /><Condition icon="refresh-cw" label={legs === 'heavy' ? 'Heavy legs' : 'Fresh legs'} onPress={() => { setLegs(legs === 'heavy' ? 'fresh' : 'heavy'); setPick(0); }} /></Box>
-          {other ? <Tap label={`Instead: ${other.title}`} onPress={() => setPick(list.indexOf(other))} style={{ paddingVertical: sp.s4 }}><Box row g={10} al="center"><Box flex={1}><T c={look.soft}>Or <T f="strong" c={look.ink}>{other.title.charAt(0).toLowerCase() + other.title.slice(1)}</T></T></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : null}
+          {other ? <Tap label={`Instead: ${other.title}`} onPress={() => setPick(list.indexOf(other))} style={{ paddingVertical: sp.s4 }}><Box row g={10} al="center"><Box flex={1}><T c={look.soft}>Instead: <T f="strong" c={look.ink}>{other.title}</T></T></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : null}
         </Box>
       )}
     </Stage>

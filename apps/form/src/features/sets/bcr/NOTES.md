@@ -9,11 +9,11 @@ Nothing reads a watch, a health store, a microphone or an account, and nothing i
 | | Style | Idea | Effort led by | Plans or notices | The week is | On screen while moving |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Standard | The phone notices outings; you say how each felt | Memory of talking | Notices | Minutes | Nothing |
-| 2 | Standard | Say how long you have, see what fits | Talking pace | Suggests on request | Days you moved | Minutes left, turn round |
+| 2 | Standard | Say how long you have, see what fits | Talking pace | Suggests on request | Days you moved | Minutes left, turn around |
 | 3 | Standard | One sentence is the entry | Your words | You tell it | A diary in your words | Time and short written answers |
 | 4 | Standard | Say a line out loud now and then | The talk test itself | You start it | Minutes by answer | One line, three large answers |
 | 5 | Refined | Each place keeps its own history | Last time, same place | You choose a place | Outings | The place and “I’m back” |
-| 6 | Refined | One small walk after something you already do | Can you chat | Asks once an evening | Evenings | When to turn round |
+| 6 | Refined | One small walk after something you already do | Can you chat | Asks once an evening | Evenings | When to turn around |
 | 7 | Refined | One honest answer: is it enough? | Talking pace | Offers ways to finish | Minutes with strength | What is left of the week |
 | 8 | Clinical | Pulse beside your words | Your talk answer | You start it | Minutes, lifts | Pulse with source and age, talk answer |
 | 9 | Clinical | Rounds measured by lamp posts | Hard or easy | You build it | Hard minutes twice | One screen-wide button |
@@ -68,7 +68,7 @@ has a button that does the same. In 4 the person speaks, not the phone, and the 
 House style: light, one accent per style, no colored effort zones. Effort is always one to three bars plus words. No person is
 shown: the 3D person has no walking, riding or swimming movement yet, and a still figure would explain nothing here.
 
-Newsreader (refined titles) is under the SIL Open Font License; the licence sits beside the font in `assets/`.
+Newsreader (refined titles) is under the SIL Open Font License; the license sits beside the font in `assets/`.
 
 ## Not proved
 
