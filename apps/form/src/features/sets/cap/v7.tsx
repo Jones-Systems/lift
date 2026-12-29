@@ -17,13 +17,15 @@ const often = (n: number) => (n === 0 ? 'Not opened this month' : n === 1 ? 'Ope
 export function V7({ state }: VersionProps) {
   const { gutter, skin, empty, roomy } = useKit(), long = state !== 'empty', tidied: Partial<Record<PieceId, Verdict>> = { sleep: 'away', balance: 'keep', notes: 'away', walking: 'smaller', goal: 'away', next: 'keep' };
   const later = state === 'later' || state === 'drawer', app = useApp(later ? applyAll(FULL, opsFor(tidied)) : long ? FULL : NORMAL), { arr } = app;
-  const [away, setAway] = useState<readonly { id: PieceId; at: number }[]>(later ? [{ id: 'goal', at: 8 }, { id: 'notes', at: 11 }, { id: 'sleep', at: 2 }] : []), [said, setSaid] = useState<Partial<Record<PieceId, Verdict>>>(state === 'result' ? tidied : state === 'sorting' ? { sleep: 'away' } : {}), [step, setStep] = useState(state === 'sorting' ? 1 : 0);
-  const [stage, setStage] = useState<'page' | 'sort' | 'result'>(state === 'sorting' ? 'sort' : state === 'result' ? 'result' : 'page'), [open, setOpen] = useState(state === 'drawer'), [asked, setAsked] = useState(!later), [note, setNote] = useState<{ text: string; before: Arrangement; away: typeof away; id?: PieceId } | null>(null);
+  const [put, setAway] = useState<readonly { id: PieceId; at: number }[]>(later ? [{ id: 'goal', at: 8 }, { id: 'notes', at: 11 }, { id: 'sleep', at: 2 }] : []), [said, setSaid] = useState<Partial<Record<PieceId, Verdict>>>(state === 'result' ? tidied : state === 'sorting' ? { sleep: 'away' } : {}), [step, setStep] = useState(state === 'sorting' ? 1 : 0);
+  const [stage, setStage] = useState<'page' | 'sort' | 'result'>(state === 'sorting' ? 'sort' : state === 'result' ? 'result' : 'page'), [open, setOpen] = useState(state === 'drawer'), [asked, setAsked] = useState(!later), [note, setNote] = useState<{ text: string; before: Arrangement; away: typeof put; id?: PieceId } | null>(null);
+  // A piece that came back another way, from Settings for one, is no longer waiting.
+  const away = put.filter((x) => arr.today.every((y) => y.id !== x.id));
   const queue = rarely(arr), draft = applyAll(arr, opsFor(said)), goneIds = (Object.keys(said) as PieceId[]).filter((id) => said[id] === 'away');
   useReveal(state === 'drawer' ? 'cap-drawer' : null);
   const say = (v: Verdict) => { setSaid({ ...said, [queue[step]]: v }); if (step + 1 >= queue.length) setStage('result'); else setStep(step + 1); };
   const begin = () => { setSaid({}); setStep(0); setStage('sort'); };
-  const keep = () => { setNote({ text: goneIds.length ? `${goneIds.length} pieces are at the foot of this page.` : 'Nothing was put away.', before: arr, away }); setAway([...goneIds.map((id) => ({ id, at: at(arr, 'today', id) })), ...away]); app.set(draft, 'Tidied'); setStage('page'); setAsked(false); };
+  const keep = () => { setNote({ text: goneIds.length ? `${goneIds.length === 1 ? 'One piece is' : `${goneIds.length} pieces are`} at the foot of this page.` : 'Nothing was put away.', before: arr, away }); setAway([...goneIds.map((id) => ({ id, at: at(arr, 'today', id) })), ...away]); app.set(draft, 'Tidied'); setStage('page'); setAsked(false); };
   const back = (id: PieceId) => { const from = away.find((x) => x.id === id); setNote({ text: `${pieces[id].name} is back.`, before: arr, away, id }); app.set(apply(arr, { t: 'add', screen: 'today', id, size: 'm', to: 99 })); setAway(away.filter((x) => x !== from)); reveal(pieceKey('today', id), 120); };
   const undo = () => { if (!note) return; app.set(note.before); setAway(note.away); setNote(null); };
 

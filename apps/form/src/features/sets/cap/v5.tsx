@@ -42,7 +42,7 @@ export function V5({ state }: VersionProps) {
   }
   const panel = stage === 'result' ? (
     <Panel>
-      {left ? <><T k="title" s={21}>{left === 1 ? 'And the other one?' : `And the other ${count(left)}?`}</T><Row wrap gap={8}>{([['below', 'Keep below'], ['smaller', 'Make smaller'], ['away', 'Put away']] as const).map(([id, label]) => <Chip key={id} radio label={label} on={rest === id} onPress={() => setRest(id)} />)}</Row></> : null}
+      {left ? <><T k="title" s={21}>{left === 1 ? 'And the other one?' : `And the other ${count(left)}?`}</T><Row wrap gap={8}>{([['below', 'Keep below'], ['smaller', 'Smaller'], ['away', 'Put away']] as const).map(([id, label]) => <Chip key={id} radio label={label} on={rest === id} onPress={() => setRest(id)} />)}</Row></> : null}
       <Pair>{[<Btn key="k" label="Keep this order" onPress={keep} testID="cap-keep" />, <Btn key="a" quiet label="Ask me again" onPress={start} />]}</Pair>
     </Panel>
   ) : null;

@@ -40,6 +40,6 @@ export const faces: Record<StyleId, Record<FaceId, string>> = {
 };
 export const shape: Record<StyleId, { gutter: number; radius: number; button: number; gap: number; tight: number }> = {
   standard: { gutter: 20, radius: 26, button: 29, gap: 14, tight: 0 },
-  refined: { gutter: 26, radius: 22, button: 27, gap: 22, tight: -0.2 },
+  refined: { gutter: 24, radius: 22, button: 27, gap: 22, tight: -0.2 },
   clinical: { gutter: 18, radius: 20, button: 16, gap: 10, tight: -0.4 },
 };

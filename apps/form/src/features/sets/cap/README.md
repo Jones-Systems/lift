@@ -11,10 +11,10 @@ Every version steps back after keeping, and Settings puts one page or everything
 | 3 | an example | none | the app, then you | when you use the page | Back to mine | watch-face galleries |
 | 4 | an offer | none | the app, asking | when you say yes | Undo, or ask again in Settings | grey autofill in spreadsheets |
 | 5 | a question | a short one | the person, by order | when you keep the order | Ask me again | numbering photos as you pick them |
-| 6 | a week’s trial | none | the app, then you | on Sunday, if you say so | See how it was, any time | before and after in photo editing; home trials |
+| 6 | two at a time | none | the app, from your comparisons | on Sunday, if you say so | How it was, any time | an optician’s “one, or two?”; home trials |
 | 7 | what you don’t open | a short walk | both | at the end | the drawer at the foot | sorting the post |
 | 8 | the last change | two presses | the person | at once, as a step | step back along the line | version history |
-| 9 | the whole list | yes, a full one | the person | when you keep the draft | Start over, Undo | the fold on a newspaper’s front page |
+| 9 | the whole page, half size | yes, a full one | the person | when you keep the draft | Start over, Undo | the fold on a newspaper’s front page |
 | 10 | a saved page | a small one | the person | when saved to a button | Undo all, press the button again | memory buttons on a car seat |
 
 Useful things nobody asked for: the list of what you have asked for, each taken back on its own (2); your own use counted before the
@@ -23,7 +23,7 @@ question on Sunday (6); the line where the first screen ends, measured at your t
 States (`&state=`), besides `start`, `empty`, `full` and `largest` in every version:
 
 1. `choices` `moved` `phones` `tabs` · 2. `marked` `kept` `unclear` `refused` `later` · 3. `pages` `one-piece` `used` `empty-pages`
-4. `shown` `why` `kept` `no-thanks` `noticed` `later` · 5. `asking` `picked` `result` `later` · 6. `choosing` `trying` `before` `sunday` `phones`
+4. `shown` `why` `kept` `no-thanks` `noticed` `later` · 5. `asking` `picked` `result` `later` · 6. `choosing` `chosen` `trying` `before` `sunday` `phones`
 7. `sorting` `result` `later` `drawer` · 8. `line` `back` `swap` `phones` · 9. `editing` `changed` `leaving` `unfinished` `tabs` `phones` `later`
 10. `rest` `short` `ask` `adjusting` `changed` `saving` `phones`
 

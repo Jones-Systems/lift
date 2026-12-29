@@ -14,6 +14,8 @@ export function useKit(): Kit { const kit = useContext(KitContext); if (!kit) th
 
 /** Lets the arrangement on screen set the background and text size of everything around it. */
 export const LookContext = createContext<(look: Look) => void>(() => undefined);
+/** Other sample moments of the version on screen, and how to open one. */
+export const MomentContext = createContext<{ now: string; moments: readonly (readonly [string, string])[]; open: (state: string) => void }>({ now: 'start', moments: [], open: () => undefined });
 
 const WEB = Platform.OS === 'web';
 function useCalm(): boolean {
@@ -117,9 +119,9 @@ export function Rise({ children, style, from = 10, testID }: { children: ReactNo
   return <View ref={ref} testID={testID} style={style}>{children}</View>;
 }
 /** Brings a changed piece to where the person can see it. */
-export function reveal(id: string, wait = 60) {
+export function reveal(id: string, wait = 60, block: 'center' | 'end' = 'center') {
   if (!WEB) return;
-  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; node.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); }, wait);
+  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; node.scrollIntoView({ block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
 }
 
 /** The same, once, for a page that opens part way through. */
@@ -132,6 +134,11 @@ export function Panel({ children, style, testID }: { children: ReactNode; style?
   const { skin, gutter, height } = useKit();
   return <Rise from={24} testID={testID} style={[st.panel, { backgroundColor: skin.panel, boxShadow: skin.shadow, maxHeight: height * 0.56 }, style]}><ScrollView style={st.grow} contentContainerStyle={[st.panelIn, { paddingHorizontal: gutter }]} keyboardShouldPersistTaps="handled">{children}</ScrollView></Rise>;
 }
+/** Choices in one line that goes sideways, so they never push the page out of view. */
+export function Aside({ children }: { children: ReactNode }) {
+  const { gutter } = useKit();
+  return <ScrollView {...({ dataSet: { side: '1' } } as object)} horizontal showsHorizontalScrollIndicator={false} style={[st.grow, { marginHorizontal: -gutter }]} contentContainerStyle={{ gap: 8, paddingHorizontal: gutter }}>{children}</ScrollView>;
+}
 export const Row = ({ children, style, gap = 10, wrap }: { children: ReactNode; style?: StyleProp<ViewStyle>; gap?: number; wrap?: boolean }) => <View style={[st.row, { gap }, wrap && st.wrap, style]}>{children}</View>;
 /** Two choices side by side, or one under the other when the words are large. */
 export function Pair({ children, style }: { children: ReactNode[]; style?: StyleProp<ViewStyle> }) {
@@ -140,8 +147,8 @@ export function Pair({ children, style }: { children: ReactNode[]; style?: Style
 
 export const st = StyleSheet.create({
   center: { textAlign: 'center' }, shrink: { flexShrink: 1 }, fill: { flex: 1, minWidth: 0 }, whole: { width: '100%' }, grow: { flexGrow: 0 },
-  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 18 },
-  link: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }, pressed: { opacity: 0.6 }, off: { opacity: 0.35 },
+  face: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12 },
+  link: { minHeight: 46, minWidth: 46, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start' }, pressed: { opacity: 0.6 }, off: { opacity: 0.35 },
   round: { alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 46, minWidth: 46, paddingHorizontal: 16, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', borderRadius: 18, paddingLeft: 14, paddingRight: 12, columnGap: 10, paddingVertical: 2 }, undo: { alignSelf: 'center' },

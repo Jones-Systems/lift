@@ -2,7 +2,7 @@
 import { useFonts } from 'expo-font';
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import { Platform, View } from 'react-native';
-import { KitProvider, LookContext } from './kit';
+import { KitProvider, LookContext, MomentContext } from './kit';
 import { NORMAL, type Look } from './model';
 import { V1 } from './v1';
 import { V2 } from './v2';
@@ -22,13 +22,17 @@ const announce = (screen: string) => { if (Platform.OS === 'web') window.parent.
 
 export function SetCapPage() {
   const [ready] = useFonts({ CapNewsreader400: require('./assets/Newsreader400.ttf'), CapNewsreader500: require('./assets/Newsreader500.ttf') });
-  const v = versionFrom(asked('v')), state = asked('state') ?? 'start', { title, style } = versions[v - 1], Screen = screens[v - 1], largest = state === 'largest' || asked('text') === 'large' || asked('text') === 'ax2';
+  const v = versionFrom(asked('v')), [state, setState] = useState(() => asked('state') ?? 'start'), { title, style, moments } = versions[v - 1], Screen = screens[v - 1], largest = state === 'largest' || asked('text') === 'large' || asked('text') === 'ax2';
   const [look, setLook] = useState<Look>(NORMAL.look), changeLook = useCallback((next: Look) => setLook((was) => (was.tone === next.tone && was.text === next.text ? was : next)), []);
+  const open = useCallback((next: string) => {
+    setLook(NORMAL.look); setState(next); if (Platform.OS !== 'web') return;
+    try { const query = new URLSearchParams(window.location.search); if (next === 'start') query.delete('state'); else query.set('state', next); window.history.replaceState(null, '', `${window.location.pathname}?${query.toString()}`); } catch { /* The address is a convenience. */ }
+  }, []);
   useEffect(() => {
     // Sent a moment late so that it follows the gallery's own page title, and again whenever a press may have changed the screen.
     const first = setTimeout(() => announce(title), 0); if (Platform.OS !== 'web') return () => clearTimeout(first);
     const again = () => setTimeout(() => announce(title), 60); document.addEventListener('click', again); return () => { clearTimeout(first); document.removeEventListener('click', again); };
   }, [title]);
   if (!ready) return <View style={{ flex: 1 }} />;
-  return <LookContext.Provider value={changeLook}><KitProvider style={style} look={{ ...look, text: largest ? 'largest' : look.text }} empty={state === 'empty' || state === 'empty-pages'}><Screen key={`${v}:${state}`} state={state} /></KitProvider></LookContext.Provider>;
+  return <MomentContext.Provider value={{ now: state, moments, open }}><LookContext.Provider value={changeLook}><KitProvider style={style} look={{ ...look, text: largest ? 'largest' : look.text }} empty={state === 'empty' || state === 'empty-pages'}><Screen key={`${v}:${state}`} state={state} /></KitProvider></LookContext.Provider></MomentContext.Provider>;
 }

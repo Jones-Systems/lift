@@ -49,11 +49,11 @@ export const pieces: Readonly<Record<PieceId, Piece>> = {
     sentence: 'Coach asks whether you want to try 100 lb on back squat.', empty: 'Coach writes after your first workout.', opened: 6, lastOpened: 'Thursday',
   },
   next: {
-    id: 'next', name: 'Coming up', inline: 'coming up', value: 'Friday', unit: 'Upper body, 35 minutes', line: 'Then Monday, full body',
+    id: 'next', name: 'Coming up', inline: 'your next workout', value: 'Friday', unit: 'Upper body, 35 minutes', line: 'Then Monday, full body',
     sentence: 'Friday is upper body, 35 minutes.', empty: 'Your next workouts will show here.', opened: 3, lastOpened: '21 December',
   },
   last: {
-    id: 'last', name: 'Last workout', inline: 'the last workout', value: '38', unit: 'minutes on Monday', line: 'Upper body, 14 sets',
+    id: 'last', name: 'Last workout', inline: 'your last workout', value: '38', unit: 'minutes on Monday', line: 'Upper body, 14 sets',
     more: [['Bench press', '3 sets, 45 lb'], ['Bent-over row', '3 sets, 50 lb'], ['Biceps curl', '2 sets, 15 lb']],
     sentence: 'Monday was upper body: 38 minutes, 14 sets.', empty: 'Your last workout will show here.', opened: 5, lastOpened: 'yesterday',
   },

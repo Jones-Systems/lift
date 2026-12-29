@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { pieces, type PieceId } from './data';
 import { AppFrame, Field, useApp } from './frame';
-import { Btn, Changed, Chip, Link, Pair, Panel, reveal, Rise, Row, st, T, useKit } from './kit';
-import { applyAll, at, FULL, leads, NORMAL, readSentence, say, type Op, type Reading } from './model';
+import { Aside, Btn, Changed, Chip, Link, Pair, Panel, reveal, Rise, Row, st, T, useKit } from './kit';
+import { applyAll, at, FULL, leads, NORMAL, readSentence, say, type Arrangement, type Op, type Reading } from './model';
 import { NumberMark, pieceKey, Pieces } from './pieces';
 import type { VersionProps } from './versions';
 
@@ -18,7 +18,7 @@ const earlier: readonly Asked[] = [
 const subject = (op: Op): PieceId | null => ('id' in op ? op.id : null);
 
 export function V2({ state }: VersionProps) {
-  const { skin, gutter, empty } = useKit(), base = state === 'full' ? FULL : NORMAL;
+  const { skin, gutter, empty } = useKit(), [base, setBase] = useState<Arrangement>(state === 'full' ? FULL : NORMAL);
   const [asked, setAsked] = useState<readonly Asked[]>(state === 'later' ? earlier : state === 'kept' ? [{ text: FIRST, when: 'Today', ops: readSentence(FIRST, base).ops }] : []), app = useApp(applyAll(base, asked.flatMap((a) => a.ops)));
   const read = (text: string): (Reading & { text: string }) => ({ ...readSentence(text, app.arr), text });
   const [draft, setDraft] = useState<(Reading & { text: string }) | null>(() => (state === 'marked' ? read(FIRST) : state === 'unclear' ? read('Make it nicer') : state === 'refused' ? read('Hide the start button') : null));
@@ -41,7 +41,7 @@ export function V2({ state }: VersionProps) {
       {live ? <T k="strong" s={18}>{`“${draft.text}”`}</T> : <Field value={text} onChange={setText} onSend={() => ask(text)} placeholder="What would you like to see?" label="Say what you would like to see on Today" />}
       {draft?.ask ? <Rise style={s.ask}><T>{draft.ask}</T><Row wrap gap={8}>{(draft.choices ?? []).map((c) => <Chip key={c} pale={leads(arr)} label={c} onPress={() => ask(c)} />)}</Row></Rise>
         : kept ? <Changed text={kept} onUndo={asked.length ? () => takeBack(asked.length - 1) : undefined} onClose={() => setKept(null)} />
-        : !live && !asked.length ? <Row wrap gap={8}>{(empty ? ['Just the basics', 'Make the text bigger'] : EXAMPLES).map((c) => <Chip key={c} pale label={c} onPress={() => ask(c === 'Just the basics' ? 'Less on this page' : c)} />)}</Row> : null}
+        : !live && !asked.length ? <Aside>{(empty ? ['Just the basics', 'Make the text bigger'] : EXAMPLES).map((c) => <Chip key={c} pale label={c} onPress={() => ask(c === 'Just the basics' ? 'Less on this page' : c)} />)}</Aside> : null}
     </View>
   );
   const page = (
@@ -64,6 +64,8 @@ export function V2({ state }: VersionProps) {
       <Pair>{[<Btn key="k" label={marks.length === 1 ? 'Keep it' : `Keep all ${marks.length}`} onPress={keep} testID="cap-keep" />, <Btn key="b" quiet label="Put it back" onPress={() => setDraft(null)} testID="cap-back-out" />]}</Pair>
     </Panel>
   ) : null;
-  return <AppFrame app={{ ...app, arr }} head={app.tab === 'today' ? head : undefined} today={page} panel={app.tab === 'today' ? panel : null} start={!live} tabs={!live || marks.some((op) => op.t === 'tabs')} />;
+  // A change made in Settings starts the list of sentences afresh from there.
+  const set = (next: Arrangement) => { setBase(next); setAsked([]); setKept(null); app.set(next); };
+  return <AppFrame app={{ ...app, arr, set }} head={app.tab === 'today' ? head : undefined} today={page} panel={app.tab === 'today' ? panel : null} start={!live} tabs={!live || marks.some((op) => op.t === 'tabs')} />;
 }
-const s = StyleSheet.create({ head: { gap: 10, paddingTop: 4, paddingBottom: 12, zIndex: 2 }, ask: { gap: 10 }, page: { gap: 12 }, number: { position: 'absolute', top: -9, left: -9 }, under: { gap: 6, marginTop: 6 }, list: { paddingTop: 8 }, asked: { gap: 12 } });
+const s = StyleSheet.create({ head: { gap: 10, paddingTop: 4, paddingBottom: 12, zIndex: 2 }, ask: { gap: 10 }, page: { gap: 12 }, number: { position: 'absolute', right: -8, top: -12, zIndex: 3 }, under: { gap: 6, marginTop: 6 }, list: { paddingTop: 8 }, asked: { gap: 12 } });

@@ -28,14 +28,14 @@ function Plot({ chart, width, height, labels }: { chart: Chart; width: number; h
 
 const DAYS = [['Mon', 28], ['Tue', 29], ['Wed', 30], ['Thu', 31], ['Fri', 1], ['Sat', 2], ['Sun', 3]] as const;
 function Week({ width }: { width: number }) {
-  const { skin, empty, roomy, style } = useKit(), size = Math.min(style === 'clinical' ? 34 : 38, (width - 12) / 7);
+  const { skin, empty, roomy, style } = useKit(), size = Math.min(roomy ? 46 : style === 'clinical' ? 34 : 38, (width - 12) / 7);
   return (
     <View style={s.week} accessible accessibilityLabel={empty ? 'This week: nothing planned yet' : 'This week: Monday done, today planned, Friday planned'}>
       {DAYS.map(([day, date], i) => { const done = !empty && i === 0, today = i === 1, plan = !empty && i === 4; return (
         <View key={day} style={s.day}>
-          <T k={today ? 'strong' : 'text'} s={16} c={today ? 'ink' : 'soft'} most={1}>{roomy ? day.slice(0, 1) : day}</T>
+          <T k={today ? 'strong' : 'text'} s={16} c={today ? 'ink' : 'soft'} most={1.25}>{roomy ? day.slice(0, 1) : day}</T>
           <View style={[s.date, { width: size, height: size, borderRadius: size / 2, backgroundColor: done ? skin.accent : today ? skin.mark : plan ? skin.tint : 'transparent', borderWidth: today ? 2 : 0, borderColor: skin.accent }]}>
-            {done ? <Icon name="check" size={18} color={skin.onAccent} /> : <T k={today || plan ? 'strong' : 'text'} s={16} c={today || plan ? 'ink' : 'soft'} most={1}>{String(date)}</T>}
+            {done ? <Icon name="check" size={18} color={skin.onAccent} /> : <T k={today || plan ? 'strong' : 'text'} s={16} c={today || plan ? 'ink' : 'soft'} most={1.25}>{String(date)}</T>}
           </View>
         </View>
       ); })}
@@ -142,7 +142,7 @@ export function Pieces({ screen, arr, onPiece, around, under, label, still, grow
       {arr[screen].map((placed, i) => {
         const { id, size } = placed, w = paired.has(id) ? half : full, view = <PieceView screen={screen} placed={placed} first={i === 0} width={w} open={grow === id || (!onPiece && open === id)} lone={!paired.has(id)} />, ringed = ring?.includes(id);
         const body = still ? view : <Pressable accessibilityRole="button" accessibilityLabel={label?.(id) ?? `${pieces[id].name}. ${pieces[id].sentence}`} onPress={() => (onPiece ? onPiece(id) : setOpen(open === id ? null : id))} style={({ pressed }) => [s.press, pressed && s.pressed, pressed && { backgroundColor: skin.tint, borderRadius: radius }]}>{view}</Pressable>;
-        return <Fragment key={id}>{insert?.at === i ? <View style={{ width: full }}>{insert.node}</View> : null}<Slide id={still ? undefined : pieceKey(screen, id)} style={{ width: w }}><View onLayout={onHeight ? (e) => onHeight(id, e.nativeEvent.layout.height) : undefined} style={ringed ? [s.ring, { borderColor: skin.accent, borderRadius: radius + 6 }] : null}>{around ? around(placed, body, i) : body}</View>{under?.(placed, i)}</Slide></Fragment>;
+        return <Fragment key={id}>{insert?.at === i ? <View style={{ width: full }}>{insert.node}</View> : null}<Slide id={still ? undefined : pieceKey(screen, id)} style={{ width: w }}><View onLayout={onHeight ? (e) => onHeight(id, e.nativeEvent.layout.height) : undefined} style={ringed ? [s.ring, !paired.has(id) && s.wide, { borderColor: skin.accent, borderRadius: radius + 6 }] : null}>{around ? around(placed, body, i) : body}</View>{under?.(placed, i)}</Slide></Fragment>;
       })}
       {insert && insert.at >= arr[screen].length ? <View style={{ width: full }}>{insert.node}</View> : null}
     </View>
@@ -156,5 +156,5 @@ const s = StyleSheet.create({
   more: { gap: 9, marginTop: 6 }, moreRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 }, gap4: { gap: 4 }, gap6: { gap: 6 }, gap10: { gap: 10 }, top4: { marginTop: 4 }, top8: { marginTop: 8 }, between: { justifyContent: 'space-between', gap: 12 }, start: { alignItems: 'flex-start' },
   workoutM: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 18, paddingVertical: 8, overflow: 'hidden' }, crop: { overflow: 'hidden' },
   heroS: { alignItems: 'center', justifyContent: 'flex-end', overflow: 'hidden' }, heroWords: { paddingTop: 14, gap: 4 }, heroR: { paddingTop: 10, paddingBottom: 6 }, heroRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 }, heroLine: { paddingBottom: 20, paddingTop: 8 }, heroC: { flexDirection: 'row', alignItems: 'flex-end', gap: 6, paddingTop: 6, paddingBottom: 16 }, stats: { flexDirection: 'row', gap: 22, marginTop: 12 },
-  ring: { borderWidth: 2, margin: -7, padding: 5 }, press: { minHeight: 46, justifyContent: 'center' }, pressed: { opacity: 0.75 }, lone: { alignItems: 'baseline', columnGap: 8 }, mark: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  ring: { borderWidth: 2, margin: -7, padding: 5 }, wide: { marginHorizontal: -12, paddingHorizontal: 10 }, press: { minHeight: 46, justifyContent: 'center' }, pressed: { opacity: 0.75 }, lone: { alignItems: 'baseline', columnGap: 8 }, mark: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
 });

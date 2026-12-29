@@ -3,20 +3,20 @@ import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } 
 import { ScrollView, StyleSheet, TextInput, View, Pressable } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 import { pieces, TODAY, tabNames, type TabId } from './data';
-import { Btn, Changed, Chip, Link, LookContext, Pair, Rise, Round, Row, st, T, useKit } from './kit';
+import { Btn, Changed, Chip, Link, LookContext, MomentContext, Pair, Rise, Round, Row, st, T, useKit } from './kit';
 import { apply, leads, NORMAL, normalScreen, same, type Arrangement, type Look } from './model';
 import { Pieces } from './pieces';
 import { faces, toneLabels } from './skin';
 
 export type PageId = 'settings' | 'safety' | 'workout';
 export type App = {
-  arr: Arrangement; /** Changes the arrangement and remembers the one before. */ set: (next: Arrangement, why?: string) => void; undo: () => void; canUndo: boolean;
+  arr: Arrangement; /** Changes the arrangement and remembers the one before. `why` is for versions that keep their own record. */ set: (next: Arrangement, why?: string) => void; undo: () => void; canUndo: boolean;
   tab: TabId; go: (tab: TabId) => void; page: PageId | null; open: (page: PageId | null) => void;
 };
 /** Every change can be stepped back from, kept or not. */
-export function useApp(start: Arrangement, options: { tab?: TabId; page?: PageId | null; onSet?: (before: Arrangement, after: Arrangement, why: string) => void } = {}): App {
-  const [stack, setStack] = useState<{ now: Arrangement; past: readonly Arrangement[] }>({ now: start, past: [] }), [tab, go] = useState<TabId>(options.tab ?? 'today'), [page, open] = useState<PageId | null>(options.page ?? null), told = useRef(options.onSet); told.current = options.onSet;
-  const set = useCallback((next: Arrangement, why = 'Changed') => { setStack((s) => { if (same(s.now, next)) return s; return { now: next, past: [...s.past, s.now].slice(-40) }; }); told.current?.(stack.now, next, why); }, [stack.now]);
+export function useApp(start: Arrangement, options: { tab?: TabId; page?: PageId | null } = {}): App {
+  const [stack, setStack] = useState<{ now: Arrangement; past: readonly Arrangement[] }>({ now: start, past: [] }), [tab, go] = useState<TabId>(options.tab ?? 'today'), [page, open] = useState<PageId | null>(options.page ?? null);
+  const set = useCallback((next: Arrangement) => setStack((s) => (same(s.now, next) ? s : { now: next, past: [...s.past, s.now].slice(-40) })), []);
   const undo = useCallback(() => setStack((s) => (s.past.length ? { now: s.past[s.past.length - 1], past: s.past.slice(0, -1) } : s)), []);
   return { arr: stack.now, set, undo, canUndo: stack.past.length > 0, tab: stack.now.tabs.includes(tab) ? tab : 'today', go, page, open };
 }
@@ -32,7 +32,7 @@ export function TabBar({ tabs, tab, onTab }: { tabs: readonly TabId[]; tab: TabI
       {tabs.map((id) => { const on = id === tab; return (
         <Pressable key={id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tabNames[id]} onPress={() => onTab(id)} style={({ pressed }) => [s.tab, pressed && st.pressed]}>
           <View style={[s.blob, on && { backgroundColor: skin.mark }]}><Icon name={tabIcons[id]} size={23} color={on ? skin.accent : skin.soft} /></View>
-          <T k={on ? 'strong' : 'text'} s={16} c={on ? 'ink' : 'soft'} most={1}>{tabNames[id]}</T>
+          <T k={on ? 'strong' : 'text'} s={16} c={on ? 'ink' : 'soft'} most={tabs.length > 4 ? 1 : 1.12}>{tabNames[id]}</T>
         </Pressable>
       ); })}
     </View>
@@ -40,8 +40,8 @@ export function TabBar({ tabs, tab, onTab }: { tabs: readonly TabId[]; tab: TabI
 }
 /** Start and the safety help stand in the same place whatever the page above them looks like. */
 export function StartBar({ onStart, onHurt }: { onStart: () => void; onHurt: () => void }) {
-  const { gutter, skin, roomy, empty } = useKit();
-  return <View style={[s.start, roomy && s.startRoomy, { paddingHorizontal: gutter, backgroundColor: skin.bg }]}><View style={roomy ? null : st.fill}><Btn label={empty ? 'Start first workout' : 'Start workout'} onPress={onStart} testID="cap-start" /></View><Btn quiet label="Something hurts" onPress={onHurt} testID="cap-hurts" /></View>;
+  const { gutter, skin, roomy } = useKit();
+  return <View style={[s.start, roomy && s.startRoomy, { paddingHorizontal: gutter, backgroundColor: skin.bg }]}><View style={roomy ? null : st.fill}><Btn label="Start workout" onPress={onStart} testID="cap-start" /></View><Btn quiet label="Something hurts" onPress={onHurt} testID="cap-hurts" /></View>;
 }
 
 export function TopLine({ app, right, tinted }: { app: App; right?: ReactNode; tinted?: boolean }) {
@@ -60,7 +60,8 @@ export type FrameProps = {
 };
 export function AppFrame({ app, today, progress, panel, dock, start = true, tabs = true, topRight, settings, head, cover, screenKey }: FrameProps) {
   const setLook = useContext(LookContext), { tone, text } = app.arr.look; useEffect(() => setLook({ tone, text }), [setLook, tone, text]);
-  const { skin, width } = useKit(), tinted = app.tab === 'today' && leads(app.arr);
+  const { skin, width } = useKit(), leading = app.tab === 'today' && leads(app.arr), [scrolled, setScrolled] = useState(false), tinted = leading && !scrolled;
+  useEffect(() => setScrolled(false), [app.tab, screenKey]);
   const shell = (children: ReactNode) => <View style={[s.phone, { width, backgroundColor: skin.bg }]}>{children}</View>;
   if (app.page === 'settings') return shell(<SettingsPage app={app}>{settings}</SettingsPage>);
   if (app.page === 'safety') return shell(<SafetyPage onBack={() => app.open(null)} />);
@@ -69,7 +70,7 @@ export function AppFrame({ app, today, progress, panel, dock, start = true, tabs
   return shell(
     <>
       <TopLine app={app} right={topRight} tinted={tinted} />{head}
-      <ScrollView key={`${app.tab}${screenKey ?? ''}`} style={st.fill} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView key={`${app.tab}${screenKey ?? ''}`} style={st.fill} contentContainerStyle={[s.scroll, leading ? null : s.clear]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32} onScroll={(e) => { const past = e.nativeEvent.contentOffset.y > 90; if (past !== scrolled) setScrolled(past); }}>
         {app.tab === 'today' ? today ?? <Pieces screen="today" arr={app.arr} /> : app.tab === 'progress' ? progress ?? <Pieces screen="progress" arr={app.arr} /> : app.tab === 'plan' ? <PlanTab /> : app.tab === 'coach' ? <CoachTab /> : <HistoryTab />}
       </ScrollView>
       {panel}{dock}
@@ -95,7 +96,7 @@ export function PageShell({ title, onBack, children, foot, back = 'Back', tone }
 const tones: readonly Look['tone'][] = ['paper', 'cool', 'warm'];
 /** One page, and the way home for everything: one screen, or all of it, always with the way back beside it. */
 function SettingsPage({ app, children }: { app: App; children?: ReactNode }) {
-  const [last, setLast] = useState<{ what: string; before: Arrangement } | null>(null), { arr, set } = app;
+  const [last, setLast] = useState<{ what: string; before: Arrangement } | null>(null), [together, setTogether] = useState(true), { arr, set } = app, sample = useContext(MomentContext);
   const back = (what: string, next: Arrangement) => { if (same(next, arr)) { setLast(null); return; } setLast({ what, before: arr }); set(next, `${what} back to normal`); };
   const row = (what: string, line: string, next: Arrangement) => { const already = same(next, arr); return (
     <View key={what} style={s.reset}>
@@ -114,6 +115,15 @@ function SettingsPage({ app, children }: { app: App; children?: ReactNode }) {
         {row('Progress', 'You have changed this page', normalScreen(arr, 'progress'))}
         {row('Everything', 'Pages, tabs and background', { ...NORMAL, look: { ...NORMAL.look, text: arr.look.text } })}
       </View>
+      <View style={s.group}>
+        <T k="strong" s={19} accessibilityRole="header">Your other phone</T>
+        <Row wrap gap={8}><Chip radio label="Same on both" on={together} onPress={() => setTogether(true)} /><Chip radio label="Each its own" on={!together} onPress={() => setTogether(false)} /></Row>
+        <T s={16} c="soft">{together ? 'What you change here is there the next time it opens. If both changed, you’re shown both.' : 'This phone keeps its own pages from now on. Nothing moves on the other one.'}</T>
+      </View>
+      {sample.moments.length ? <View style={s.group}>
+        <T k="strong" s={19} accessibilityRole="header">Sample moments</T>
+        <Row wrap gap={8}>{([['start', 'The beginning'], ...sample.moments] as const).map(([id, label]) => <Chip key={id} label={label} on={sample.now === id} onPress={() => sample.open(id)} />)}</Row>
+      </View> : null}
     </PageShell>
   );
 }
@@ -174,11 +184,11 @@ function CoachTab() {
 export function useAfter(ms: number, on: boolean, then: () => void) { const run = useRef(then); run.current = then; useEffect(() => { if (!on) return undefined; const id = setTimeout(() => run.current(), ms); return () => clearTimeout(id); }, [on, ms]); }
 
 export const s = StyleSheet.create({
-  phone: { flex: 1, alignSelf: 'center', overflow: 'hidden' }, scroll: { paddingBottom: 26, flexGrow: 1 },
+  phone: { flex: 1, alignSelf: 'center', overflow: 'hidden' }, scroll: { paddingBottom: 26, flexGrow: 1 }, clear: { paddingTop: 12 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8, zIndex: 2 },
   tabs: { flexDirection: 'row', paddingTop: 6 }, tab: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 2 }, blob: { width: 52, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   start: { flexDirection: 'row', gap: 10, paddingTop: 10, paddingBottom: 4 }, startRoomy: { flexDirection: 'column' },
   page: { paddingTop: 6, paddingBottom: 30, gap: 18 }, group: { gap: 12, marginTop: 6 }, reset: { minHeight: 56, justifyContent: 'center' }, count: { minWidth: 26 },
-  tabPage: { gap: 14, paddingTop: 8 }, openRow: { paddingVertical: 10, minHeight: 60, justifyContent: 'center' }, openText: { marginTop: 6 },
+  tabPage: { gap: 14 }, openRow: { paddingVertical: 10, minHeight: 60, justifyContent: 'center' }, openText: { marginTop: 6 },
   field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, input: { flex: 1, minWidth: 0, minHeight: 50, outlineWidth: 0 }, mine: { alignSelf: 'flex-end', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 },
 });
