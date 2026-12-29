@@ -1,4 +1,4 @@
-// Two movements that carry the body from two feet to one: a supported stand on one leg, and a low step up and down.
+// Movements that carry the body from two feet to one: marching, a supported stand on one leg, and a low step up and down.
 // Feet stay where they are planted, the body's weight is kept above the foot that carries it, and knees and hips follow.
 import type { Body, Side } from '../../shared/figure3d/body';
 import { SIDES } from '../../shared/figure3d/body';
@@ -38,6 +38,31 @@ function above(body: Body, bones: Bones, S: Side, ankle: Vec, knee: number): num
 function relaxed(body: Body, e: Exercise, bones: Bones, S: Side, d: number, ahead: number): void {
   const g = at(body, bones, 'thorax', body.rest['hum' + S]), k = sideOf(S);
   hang(body, bones, S, (drop) => ({ at: [g[0] + k * 0.085, g[1] - drop, g[2] + ahead], bar: [0, 0, -k], wristExtension: 6, bend: 16 }), shoulderOf(bones, e, S, d));
+}
+
+/**
+ * Marching on the spot: the left knee comes up in the first half of the cycle, the right knee in the second, and each arm
+ * swings with the opposite leg. The weight sways only as far as such a steady pace asks for, short of the standing foot.
+ */
+export function marching(body: Body, e: Exercise): Clip {
+  const base = createClip(body, e), first = base.pose(0), toe = { L: first.bones.toeL.p, R: first.bones.toeR.p }, ankle = first.bones.footL.p, out = e.feet.toeOut, mid = (toe.L[2] + ankle[2]) / 2, side = (toe.L[0] + ankle[0]) / 2, guess = { x: 0, z: -0.05 };
+  return { ...base, pose: (t) => {
+    const turnOf = (S: Side) => (((t + (S === 'L' ? 0 : 0.5)) % 1) + 1) % 1 * 2, swing = Math.sin(2 * Math.PI * (t - 0.02)), step = (S: Side): FootContact & { up: number } => {
+      // The heel peels off first, the toes follow, and on the way down the ball of the foot lands before the heel.
+      const u = turnOf(S), k = sideOf(S); if (u >= 1) return { toe: toe[S], yaw: k * out, heelRaise: 0, up: 0 };
+      const up = Math.sin(Math.PI * clamp((u - 0.1) / 0.8, 0, 1)) ** 2, peel = 24 * ease(0, 0.16, u) * (1 - ease(0.16, 0.42, u)) + 14 * ease(0.62, 0.86, u) * (1 - ease(0.86, 1, u));
+      return { toe: add(toe[S], [-0.012 * k * up, 0.2 * up, 0.17 * up]), yaw: k * out, heelRaise: peel, hang: 16 * up, up };
+    };
+    const feet = { L: step('L'), R: step('R') }, on = { L: solveFoot(body, {}, 'L', feet.L), R: solveFoot(body, {}, 'R', feet.R) }, knee = read(e.pose.knee, 0), up = Math.max(feet.L.up, feet.R.up);
+    const bones = balance(body, e, up, { feet, over: [-0.55 * side * swing, mid], hips: (b) => lower(above(body, b, 'L', on.L, knee), above(body, b, 'R', on.R, knee)) }, (b) => {
+      for (const S of SIDES) {
+        const k = sideOf(S), g = at(body, b, 'thorax', body.rest['hum' + S]), fore = -k * swing, bend = 24 + 10 * fore, ahead = 0.05 + 0.15 * fore, lean = Math.atan2(ahead, 0.5) + bend * 0.45 * Math.PI / 180;
+        hang(body, b, S, (drop) => ({ at: [g[0] + k * 0.08, g[1] - drop, g[2] + ahead], bar: [0, -k * Math.sin(lean), -k * Math.cos(lean)], wristExtension: 6, bend }), shoulderOf(b, e, S, 0));
+      }
+    }, guess);
+    openHands(body, bones);
+    return finish(body, e, { ...first, bones, depth: up, phase: turnOf('L') % 1 < 0.5 ? 'lift' : 'lower', trunk: 0, props: { bar: null, bells: [], bench: null, fixedBar: null } });
+  } };
 }
 
 /** The left leg stands, the right foot comes up, and the left hand rests on a counter all the while. */

@@ -233,7 +233,7 @@ function Elapsed({ clock, running, started, paused, live, onPress }: { clock: Cl
 
 /** The trainer's words are there almost at once and leave quickly, so the cue and the button have the deep side to themselves. */
 function Fading({ children, away, slow }: { children: ReactNode; away: boolean; slow?: boolean }) {
-  const { reduce } = useLook(), on = useSharedValue(reduce || slow ? 1 : 0.2);
+  const { reduce } = useLook(), on = useSharedValue(reduce || slow ? 1 : 0);
   useEffect(() => { on.value = reduce ? (away ? 0 : 1) : away ? withTiming(0, { duration: slow ? 480 : 170 }) : withTiming(1, { duration: slow ? 0 : 110 }); }, [away, on, reduce, slow]);
   const lit = useAnimatedStyle(() => ({ opacity: on.value }));
   return <Reanimated.View style={[st.fill, lit]}>{children}</Reanimated.View>;
@@ -302,7 +302,9 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const f = useFlow(), { unit } = f.a, { reduce, large, width, scale } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
   const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1, hand = move.tool === 'dumbbells' ? ' each hand' : '';
   // With little height the links stand beside the figure, so the numbers keep their place above the deep side.
-  const beside = figure && !large && room < 420, tall = Math.max(beside ? 96 : 130, Math.min(420, room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 60 : LINKS + 14)));
+  // With large text it takes exactly the height that is left, and stands below the links when that is too little to see it.
+  const beside = figure && !large && room < 420, spare = room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 6 : LINKS + 14), after = large && spare < 90;
+  const tall = after ? 200 : large ? Math.min(420, spare > 260 ? spare - 54 : spare) : Math.max(beside ? 96 : 130, Math.min(420, spare));
   const aim = seconds ? `${set.reps} seconds${set.weight === null ? '' : ` at ${set.weight} ${unit}${hand}`}` : set.weight === null ? `${set.reps} reps` : `${set.reps}${move.unit === 'each side' ? ' each side' : ''} at ${set.weight} ${unit}${hand}`;
   const done = item.done.length && !editing ? item.done.map((s, j) => (
     <Pressable key={j} testID={`session-done-${j}`} accessibilityRole="button" accessibilityLabel={`Set ${j + 1}, ${brief(s, move, unit)}. Change`} onPress={() => onEdit(j)} hitSlop={4} style={[st.doneSet, beside && st.link]}><T role="detail" tone="soft">{`Set ${j + 1}: `}</T><T role="label" tone="green" style={st.under}>{brief(s, move, unit)}</T></Pressable>
@@ -319,6 +321,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const picture = figure ? (
     <MovementFigure key={move.id} testID="session-figure" move={move.id} height={tall} bodyweight={move.tool === 'none'} look={personFor(f.a)} tone="light" playing={!stopped && !covered} onTap={() => setStopped(!stopped)} reduceMotion={reduce} onUnavailable={() => setNone(true)} accessibilityLabel={`${move.name}, shown by a person. Drag to turn, press to pause.`} />
   ) : <View style={[st.steps, room < 520 && st.stepsClose]}>{move.cues.map((cue, i) => <View key={cue} style={st.stepLine}><T role="heading" tone="green" style={large ? undefined : st.stepNumber}>{i + 1}</T><T role={room < 520 ? 'body' : 'voice'} style={st.fill}>{cue}</T></View>)}</View>;
+  const links = beside ? null : <View style={[st.links, large && st.wrap]}>{large ? done : null}{swap}{figure && !large ? <T role="detail" tone="soft">{stopped ? 'Figure paused' : 'Drag to turn'}</T> : null}{hurts}</View>;
   return (
     <ScrollView testID="session-scroll" style={st.fill} contentContainerStyle={st.work} showsVerticalScrollIndicator={false}>
       <View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={st.head}>
@@ -327,11 +330,12 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
         {done && !beside && !large ? <View style={st.doneRow}>{done}</View> : null}
       </View>
       {large ? steppers : null}
+      {after ? links : null}
       <View style={[st.picture, { minHeight: figure ? tall : undefined }]}>
         {beside ? <View style={st.beside}><View style={st.besideFigure}>{picture}</View><View style={st.besideWords}>{done}{swap}{hurts}</View></View> : picture}
         {note ? <View style={figure ? st.note : st.noteBelow}>{note}</View> : null}
       </View>
-      {beside ? null : <View style={[st.links, large && st.wrap]}>{large ? done : null}{swap}{figure && !large ? <T role="detail" tone="soft">{stopped ? 'Figure paused' : 'Drag to turn'}</T> : null}{hurts}</View>}
+      {after ? null : links}
       {large ? null : steppers}
     </ScrollView>
   );
@@ -364,7 +368,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   const by = (s: number) => { if (total + s - clock.read() <= 1) onDone(); else onTotal(total + s); };
   const tight = height < 620, row = height < 700 && !large, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
   const back = <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />;
-  const told = <Spoken order={1} style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'}>{words.text}</T></Spoken>;
+  const told = <Spoken style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'}>{words.text}</T></Spoken>;
   const nudge = (s: number) => (
     <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, width < 350 && { width: 48, height: 48 }, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
       <T role="strong" style={large && { fontSize: 21, lineHeight: 26 }} maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>

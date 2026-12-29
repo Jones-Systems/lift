@@ -2,7 +2,7 @@ import { describe, expect, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Consultation } from '../../src/features/onboarding-consultation/Consultation';
 import {
-  AGES, AREAS, available, buildSession, EXPERIENCES, FIRST_ANSWERS, GEAR, MOVES, ready, route, ruledOut, SAMPLE_ANSWERS, shouldCheckFirst, upcoming, WANTS,
+  AGES, AREAS, available, buildSession, easedNote, EXPERIENCES, FIRST_ANSWERS, GEAR, MOVES, ready, route, ruledOut, SAMPLE_ANSWERS, shouldCheckFirst, upcoming, WANTS,
   type Answers, type Area, type Gear, type Place,
 } from '../../src/features/onboarding-consultation/model';
 
@@ -65,6 +65,13 @@ describe('what the answers change', () => {
     expect(buildSession('A', { ...edited, gear: ['none'] }).rows.find((r) => r.slot === 'pull')!.sets).not.toEqual([{ weight: 25, reps: 6 }]);
     expect(buildSession('A', { ...plain, areas: ['wrist'], areasDone: 'some' }).rows.map((r) => r.move.id)).not.toContain('biceps-curl');
   });
+
+  test('a choice of our own says so beside the exercise, and easing back in is described in the plan’s own sets', () => {
+    for (const { id: want } of WANTS) for (const gear of [['none'], ['bands'], ['dumbbells']] as Gear[][]) for (const age of ['50s', '75s'] as const) for (const id of ['A', 'B'] as const)
+      for (const row of buildSession(id, { ...plain, want, gear, age }).rows) expect(/our own judgment/i.test(row.reason)).toBe(row.basis === 'judgment');
+    expect(easedNote({ ...plain, experience: 'new' })).toMatch(/one set of each movement instead of two/);
+    expect(easedNote({ ...plain, experience: 'regular', want: 'muscle' })).toMatch(/one set fewer/);
+  });
 });
 
 describe('the consultation', () => {
@@ -103,5 +110,20 @@ describe('the consultation', () => {
     await fireEvent.press(screen.getByTestId('confirm-seen'));
     expect(screen.getByTestId('confirm-start').props.accessibilityState).toMatchObject({ disabled: false });
     expect(screen.queryByTestId('consult-session')).toBeNull();
+  });
+
+  test('the plan remembers a session that was paused, and takes it up again', async () => {
+    await render(<Consultation initialScreen="keep" />);
+    await fireEvent.press(await screen.findByTestId('keep-phone'));
+    await fireEvent.press(screen.getByTestId('open-first-session'));
+    await fireEvent.press(screen.getByTestId('confirm-start'));
+    await fireEvent.press(await screen.findByTestId('warmup-skip'));
+    if (screen.queryByText('Start the first set')) await fireEvent.press(screen.getByText('Start the first set'));
+    await fireEvent.press(screen.getByTestId('session-log'));
+    await fireEvent.press(screen.getByTestId('session-time'));
+    await fireEvent.press(screen.getByText('Back to the plan for now'));
+    expect(screen.getByTestId('plan-paused').props.children).toBe('Paused at sit to stand, 1 set logged. Your place is kept.');
+    await fireEvent.press(screen.getByTestId('plan-carry-on'));
+    expect(screen.getByText('Paused.')).toBeTruthy();
   });
 });

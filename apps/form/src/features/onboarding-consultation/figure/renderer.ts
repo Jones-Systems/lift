@@ -56,7 +56,7 @@ void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normaliz
 const LIGHT = `
 ${RAMP}uniform vec3 uEye, uL, uSky, uGround; uniform highp sampler2DShadow uSM;
 /** A large window throws no hard edge: the shadow is read over a disc, wider the further the light is from square on. */
-float shade(vec4 at){ vec3 q=at.xyz*.5+.5; q.z-=.0034; float s=0.; for(int k=0;k<20;k++){ float a=float(k)*2.39996, d=sqrt((float(k)+.5)/20.)*WIDE; s+=texture(uSM,q+vec3(cos(a)*d,sin(a)*d,-d*.35)); } return s/20.; }
+float shade(vec4 at){ vec3 q=at.xyz*.5+.5; q.z-=.0034; float s=0., spin=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))); for(int k=0;k<20;k++){ float a=spin+float(k)*2.39996, d=sqrt((float(k)+.5)/20.)*WIDE; s+=texture(uSM,q+vec3(cos(a)*d,sin(a)*d,-d*.35)); } return s/20.; }
 vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
 vec3 film(vec3 c){ c=max(c,0.); c=c/(1.+c*.16)*1.06; return pow(c,vec3(1./2.2)); }
 const vec3 DAY=vec3(.98,.945,.89); const float AIR=.46;
@@ -95,7 +95,7 @@ void main(){
   if(hair>0.){ float strand=noise(p*vec3(430.,80.,190.)); vec3 h=mix(lin(uHair),lin(uFleck),ramp(.25,.85,noise(p*vec3(260.,50.,130.)+3.)*.6+uFlecks*.55+.22*ramp(.05,.075,abs(p.x))-.12)); h*=.62+.62*strand; base=mix(base,h,hair*.96);
     vec3 lean=vec3(noise(p*vec3(360.,60.,170.)),noise(p*vec3(340.,60.,180.)+7.),noise(p*vec3(350.,70.,160.)+13.))-.5; N=normalize(mix(N,normalize(N+lean*.8),hair)); spec=mix(spec,.10,hair); rough=mix(rough,12.,hair); }
   float sock=(1.-ramp(.165,.1655,p.y))*step(vExtra.y,.5); base=mix(base,lin(uSock)*(.92+.12*noise(p*vec3(700.,90.,700.))),sock); spec*=1.-sock;
-  float ao=mix(vExtra.x,1.,ramp(.0,.35,vBent)), isSkin=1.-max(sock,hair), nl=dot(N,uL), sh=shade(vShadow), wrap=mix(.15,.34,isSkin);
+  float ao=mix(vExtra.x,1.,ramp(.0,.35,vBent)), isSkin=1.-max(sock,hair), nl=dot(N,uL), sh=mix(1.,shade(vShadow),1.-.45*face), wrap=mix(.15,.34,isSkin);
   float key=max((nl+wrap)/(1.+wrap),0.)*mix(1.,sh,ramp(-.1,.25,nl)); ao=mix(.32,1.,ao);
   if(face>.5) ao=mix(ao,1.,.9*ramp(.0115,.003,abs(p.y-1.5052))*ramp(.04,.03,abs(p.x))*step(.08,p.z));
   // Light that enters skin comes out a little redder at the edge of a shadow.
@@ -125,7 +125,7 @@ void main(){
   base*=1.-.22*min(seam,1.);
   float ao=mix(vExtra.x,1.,mix(.35,.0,shoe)), nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.2)/1.2,0.)*mix(1.,sh,ramp(-.1,.25,nl)); ao=mix(.42,1.,ao);
   vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5), c=base*(key*DAY*mix(.6,1.,ao)+sky*ao*AIR);
-  c+=base*pow(1.-max(dot(N,V),0.),3.)*.22*ao*(.5+.5*N.y)+shine*pow(max(dot(N,normalize(uL+V)),0.),18.)*sh; c*=1.-.6*inside;
+  c+=base*pow(1.-max(dot(N,V),0.),3.)*.22*ao*(.5+.5*N.y)+shine*pow(max(dot(N,normalize(uL+V)),0.),18.)*sh; c*=1.-.4*inside;
   col=vec4(film(c),1.);
 }`;
 /** Longer hair. vRest holds how far round the head and how far down the strand a point is, in metres. */

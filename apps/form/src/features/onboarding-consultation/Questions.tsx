@@ -186,13 +186,13 @@ function WeekQ() {
       <Ask title="Which days suit you?" lead="Choose days, then how long each time." />
       <View style={q.block}>
         <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => set({ days })} onMinutes={(minutes) => set({ minutes })} />
-        <View style={q.scale} accessible accessibilityLabel={`${total} minutes a week. Long-term studies point to 30 to 60 minutes.`}>
+        <View style={q.scale} accessible accessibilityLabel={`${total} minutes a week. Long-term studies link 30 to 60 minutes with better health.`}>
           <View style={q.scaleHead}><T role="heading">{total} minutes a week</T><Help about="minutes a week" testID="consult-minutes-help" onPress={() => cite(['minutes', 'some'], 'It’s a reason to take small amounts seriously.')} /></View>
           <View style={[q.scaleTrack, { backgroundColor: c.faint }]}>
             <Reanimated.View style={[q.scaleFill, { backgroundColor: c.green }, fill]} />
           </View>
           <View style={q.scaleBandRow}><View style={[q.scaleBand, { backgroundColor: c.ink }]} /></View>
-          <T role="detail" tone="soft">Marked: 30 to 60 minutes, the range long-term studies point to.</T>
+          <T role="detail" tone="soft">Marked: 30 to 60 minutes, the range linked with better health in long-term studies.</T>
           {a.days.length > 4 ? <TextLink testID="week-three" label="Start with three days instead" onPress={() => set({ days: three(a.days) })} /> : null}
         </View>
       </View>

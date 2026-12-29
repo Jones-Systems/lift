@@ -6,7 +6,7 @@ import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT, MovementFigure, hasFigure } from './figure';
 import { useFlow } from './flow';
 import {
-  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, MISSED, sessionLine, setsLine, minutesFor, personFor, shouldCheckFirst, weekNote, signOf, toldToCheck, stepWeight, upcoming, wantOf,
+  areaNouns, buildSession, DAY_LONG, count, daysPhrase, experienceOf, gearPhrase, listOf, DAY_MID, MISSED, sessionLine, setsLine, minutesFor, personFor, shouldCheckFirst, weekNote, signOf, toldToCheck, stepWeight, upcoming, wantOf,
   type Answers, type PlanRow, type ScreenId, type SetPlan, type Unit,
 } from './model';
 import { WeekPicker } from './Questions';
@@ -140,7 +140,7 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
         <T role="body" tone="soft">{done && at === 0 ? 'Done today, ahead of its day. Here’s what was in it.' : `${at === 0 ? 'Your first session, ' : done && at === 1 ? 'Next, ' : ''}${longDate(day.date)}. ${sessionLine(session, a)}.`}</T>
         {editing ? (
           <Laid style={r.edit}>
-            <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => days.length && f.change('week', `Now ${daysPhrase(days)}`, { days })} onMinutes={(minutes) => f.change('week', `Now ${minutes} minutes`, { minutes })} />
+            <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => days.length && f.change('week', `Now ${listOf(days.map((d) => DAY_MID[d]))}`, { days })} onMinutes={(minutes) => f.change('week', `Now ${minutes} minutes`, { minutes })} />
             <T role="detail" tone="soft" testID="plan-week-note">{weekNote(a).note}</T>
           </Laid>
         ) : null}
@@ -296,7 +296,7 @@ const r = StyleSheet.create({
   title: { paddingHorizontal: gutter, gap: 6 }, ready: { gap: 18, paddingTop: 40 }, prepared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, name: { flex: 1, minWidth: 110, minHeight: 40, borderBottomWidth: 1.5, paddingVertical: 4 },
   letter: { paddingHorizontal: gutter, gap: 14 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid', ...(Platform.OS === 'web' ? ({ whiteSpace: 'normal', textDecorationThickness: 1.5, textUnderlineOffset: 5 } as object) : null) }, warn: { borderRadius: 20, padding: 16 },
   section: { paddingHorizontal: gutter, gap: 12 }, rule: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, paddingVertical: 4, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },
   undoIdle: { minHeight: 58, justifyContent: 'center' },
   dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 76, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   dateNumber: { marginVertical: -4 }, dateDone: { height: 24, justifyContent: 'center' }, dateLarge: { width: 84, paddingVertical: 8 }, stacked: { alignItems: 'flex-start', gap: 2 }, sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
