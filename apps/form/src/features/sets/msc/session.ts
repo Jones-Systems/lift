@@ -38,7 +38,7 @@ export function useSession(initial: State, { items, unplug = true }: Options = {
     s, act, r, id, pace, line, read, begun, speaks: items !== null && s.on && spoken(s) && s.stage !== 'over',
     turn: (on) => { act({ type: 'on', on }); if (on && s.stage === 'going' && s.sound !== 'out') read(); else if (!on) r.stop(); },
     begin: () => { last.current = null; setBegun(false); act({ type: 'go' }); if (s.on && s.stage !== 'over' && s.sound !== 'out') read(); else r.stop(); },
-    log: () => { r.stop(); act({ type: 'log' }); },
+    log: () => { r.stop(); setBegun(false); act({ type: 'log' }); },
     choose: (sound) => { act({ type: 'sound', sound }); r.hearable(sound === 'headphones' || sound === 'phone'); if (s.on && s.stage === 'going') read(); },
     hear: (p, many = 2, move = id) => r.sample(rounds(readable(s, move), { ...clean(p), times: 2 }).slice(0, many)),
   };

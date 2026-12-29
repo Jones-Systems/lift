@@ -42,6 +42,7 @@ function InSet({ x, onLeave }: { x: Session; onLeave: () => void }) {
           <Words now={r.now} text={line?.text ?? 'No cues to read'} style={g.t4} testID="msc-cue" />
           <Quiet now={r.now} style={g.t3} />
           <T r="small" soft style={g.t2} testID="msc-doing">{s.on ? doing(x) : 'Shown here. Tap the speaker above to hear your cues while you lift.'}</T>
+          {s.on || large ? null : <T r="small" soft style={g.t2}>If one is too fast, or there are too many, say so and it changes at once.</T>}
           {s.sound === 'out' ? <SoundNote session={x} style={g.t3} /> : s.on ? (
             <>
               <View style={[g.wrap, g.t3]}>
