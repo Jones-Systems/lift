@@ -1,0 +1,32 @@
+{
+  "code": "TSW",
+  "new": true,
+  "title": "Starting weights and a strength check: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to find a sensible first weight without testing a limit, and to look again some weeks later next to nobody but yourself. Draft: all ten have been seen on screen and tapped through, but the latest small changes to 3, 4, 6, 7, 8, 9 and 10 have not. At large text, the latest label sizes have not been seen in any version.",
+  "changes": [
+    "1. Standard: try two dumbbells and tap the one you'd rather carry on with, like an eye test.",
+    "2. Standard: no separate session. The first set of the first workout finds the weight, and the next set changes in place.",
+    "3. Standard: no exercise at all. Tap everyday things you already lift and each weight is explained by one of them.",
+    "4. Standard: all six movements on one rack. Slide the one you know and the others follow; one easy set later moves them all together.",
+    "5. Refined: a fitting. The app brings a weight, you say how it sits, and the 3D person shows the movement.",
+    "6. Refined: three quiet things at home fill one written page. The same page is filled in again weeks later.",
+    "7. Refined: shows how much is known as a range that closes with one tap after each workout and opens after time away.",
+    "8. Clinical: back after months. Your old weights beside today's, start well under them, count only the easy ones, and choose the date you compare from.",
+    "9. Clinical: move at the 3D person's pace and tap when you fall out of step. Your earlier self runs beside you.",
+    "10. Clinical: left and right in one picture. Each side is tried on its own, both always get the same work."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: this one or that one", "path": "?gallery=1&page=set-tsw&chrome=0&v=1" },
+    { "title": "2. Standard: the first set finds it", "path": "?gallery=1&page=set-tsw&chrome=0&v=2" },
+    { "title": "3. Standard: what you already lift", "path": "?gallery=1&page=set-tsw&chrome=0&v=3" },
+    { "title": "4. Standard: set one, the rest follow", "path": "?gallery=1&page=set-tsw&chrome=0&v=4" },
+    { "title": "5. Refined: the fitting", "path": "?gallery=1&page=set-tsw&chrome=0&v=5" },
+    { "title": "6. Refined: a page to come back to", "path": "?gallery=1&page=set-tsw&chrome=0&v=6" },
+    { "title": "7. Refined: a range that narrows", "path": "?gallery=1&page=set-tsw&chrome=0&v=7" },
+    { "title": "8. Clinical: pick up from before", "path": "?gallery=1&page=set-tsw&chrome=0&v=8" },
+    { "title": "9. Clinical: in step with last time", "path": "?gallery=1&page=set-tsw&chrome=0&v=9" },
+    { "title": "10. Clinical: left and right", "path": "?gallery=1&page=set-tsw&chrome=0&v=10" }
+  ]
+}
