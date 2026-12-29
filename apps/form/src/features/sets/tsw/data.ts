@@ -63,7 +63,7 @@ export const loadedBy = (place: Place): MoveId[] => (place === 'Somewhere else' 
 
 export type CheckId = 'chair' | 'push' | 'left' | 'right';
 /** `null` is "not known yet": skipped, interrupted, or stopped by how someone felt. */
-export type Page = Readonly<{ date: string; chair: number | null; hands: boolean; push: number | null; height: Height; left: number | null; right: number | null; side: SideWay }>;
+export type Page = Readonly<{ date: string; chair: number | null; hands: boolean; /** Arm curls sitting down instead of chair stands. */ seated?: boolean; push: number | null; height: Height; left: number | null; right: number | null; side: SideWay }>;
 export type Height = 'wall' | 'counter' | 'floor';
 export type SideWay = 'wall' | 'knees' | 'feet';
 export const CHAIR_SECONDS = 30, PUSH_CAP = 10, SIDE_CAP = 20;

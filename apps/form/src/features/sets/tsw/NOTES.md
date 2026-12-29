@@ -12,7 +12,7 @@ Web preview only: `?gallery=1&page=set-tsw&chrome=0&v=1` to `v=10`. Add `&state=
 | 5 | The app brings a weight, you say how it sits | A shoe fitting | `try` `sit` `down` `unwell` `result` `later` `loose` |
 | 6 | Three quiet things at home fill one written page | A diary entry read next to the last one | `chair` `push` `hold` `unwell` `result` `later` `compare` |
 | 7 | A range that closes with use and opens after time away | The accuracy circle on a map | `choose` `thursday` `after` `down` `unwell` `result` `since` `later` `away` |
-| 8 | Back after months: start well under your own old weights | Picking up where you stopped | `chart` `try` `unwell` `later` `compare` |
+| 8 | Back after months: start well under your own old weights | Picking up where you stopped | `chart` `try` `down` `unwell` `later` `compare` |
 | 9 | Move at the 3D person's pace, tap when you fall out of step | A ghost lap in racing | `pace` `down` `result` `unwell` `later` `race` `compare` |
 | 10 | Left and right in one folded picture | | `weigh` `hold` `unwell` `result` `later` |
 
@@ -22,6 +22,12 @@ Web preview only: `?gallery=1&page=set-tsw&chrome=0&v=1` to `v=10`. Add `&state=
 - 8 and 6: compare from a date you choose. Older records stay one tap away.
 - 6: someone else can hold the phone and count. There is a seated version.
 - 9: "something got in the way, don't count it".
+
+## How each one avoids asking for a number of reps left
+
+1 asks which of two you prefer. 2 asks how the last two looked. 3 asks about shopping bags. 4 asks nothing and lets you
+slide the weight. 5 asks how it sits. 6 only counts. 7 asks once, after the workout, not during it. 8 counts the easy ones.
+9 listens for the moment you fall out of step. 10 asks whether one side had to push.
 
 ## Choices that hold everywhere
 

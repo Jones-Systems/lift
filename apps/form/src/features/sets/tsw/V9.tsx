@@ -104,15 +104,20 @@ function Steps({ n, live, thin }: { n: number; live?: boolean; thin?: boolean })
   return <View style={[s.steps, thin && s.thin]} accessible accessibilityLabel={`${n} of ${REPS} in step`}>{Array.from({ length: REPS }, (_, k) => <View key={k} style={[s.step, { backgroundColor: k < n ? skin.accent : live && k === n ? skin.wash3 : skin.wash2 }]} />)}</View>;
 }
 function Pace({ id, lb, calm, paused, onBack, onWrong, over, done }: { id: MoveId; lb: number; calm: boolean; paused: boolean; onBack: () => void; onWrong: () => void; over: ReactNode; done: (n: number) => void }) {
-  const { skin } = useKit(), { short, h } = useWide(), [t, setT] = useState(-3), end = useRef(done); end.current = done;
-  useEffect(() => { if (paused) return undefined; const k = setInterval(() => setT((x) => x + 0.25), 250); return () => clearInterval(k); }, [paused]);
+  const { skin } = useKit(), { short, h } = useWide(), [t, setT] = useState(-3), [fell, setFell] = useState<number | null>(null), end = useRef(done), still = paused || fell !== null; end.current = done;
+  useEffect(() => { if (still) return undefined; const k = setInterval(() => setT((x) => x + 0.25), 250); return () => clearInterval(k); }, [still]);
   const n = Math.max(0, Math.floor(t / REP)), down = t >= 0 && t % REP < REP * 0.6;
   useEffect(() => { if (n >= REPS) end.current(REPS); }, [n]);
   return (
-    <Screen pad={20} top={<Bar icon="x" label="Leave this one" onBack={onBack} onWrong={onWrong} middle={<T size={16} tone="soft">{move(id).name}, {lb} lb</T>} />} over={over} foot={<Btn id="tsw-behind" kind="soft" label="I’ve fallen out of step" onPress={() => done(n)} style={s.behind} />}>
-      <Body motion={id} playing={t >= 0 && !paused} rep={REP} back={skin.paper} style={{ height: Math.round(h * (short ? 0.42 : 0.52)), marginHorizontal: -20 }} />
+    <Screen pad={20} top={<Bar icon="x" label="Leave this one" onBack={onBack} onWrong={onWrong} middle={<T size={16} tone="soft">{move(id).name}, {lb} lb</T>} />} over={over} foot={fell === null ? <Btn id="tsw-behind" kind="soft" label="I’ve fallen out of step" onPress={() => (t < 0 ? onBack() : setFell(n))} style={s.behind} /> : (
+      <Arrive on="fell" style={[s.fell, { backgroundColor: skin.wash }]}>
+        <View style={ks.row}><View style={ks.fill}><T kind="title" size={24}>In step for {fell}</T><T size={16} tone="soft">Hands were full? Take one off.</T></View><Nudge name="In step" onLess={() => setFell(Math.max(0, fell - 1))} onMore={() => setFell(Math.min(REPS, fell + 1))} back={skin.paper} /></View>
+        <Btn id="tsw-fell" label="That’s right" onPress={() => done(fell)} />
+      </Arrive>
+    )}>
+      <Body motion={id} playing={t >= 0 && !still} rep={REP} back={skin.paper} style={{ height: Math.round(h * (short ? 0.42 : 0.52)), marginHorizontal: -20 }} />
       <View style={[ks.row, ks.between]}><T kind="title" size={72} tab>{t < 0 ? Math.ceil(-t) : Math.min(REPS, n + 1)}</T><T kind="title" size={26} tone="soft" live={calm}>{t < 0 ? 'Get ready' : id === 'squat' || id === 'hinge' ? (down ? 'Down slowly' : 'Up') : down ? 'Out' : 'Back slowly'}</T></View>
-      <Steps n={n} live />
+      <Steps n={fell ?? n} live={fell === null} />
     </Screen>
   );
 }
@@ -143,5 +148,5 @@ function Race({ ghost, paused, onBack, onWrong, over, done }: { ghost: number[] 
 }
 const s = StyleSheet.create({
   date: { marginTop: 10 }, block: { marginTop: 18 }, lines: { marginTop: 6, marginBottom: 10 }, lineRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 12 }, lineName: { width: 84 }, lineLb: { width: 44, textAlign: 'right' }, thin: { marginTop: 0, gap: 4 }, flat: { paddingHorizontal: 0 }, pick: { marginVertical: 6 }, score: { gap: 10, marginTop: 14, marginBottom: 8 },
-  steps: { flexDirection: 'row', gap: 6, marginTop: 8 }, step: { flex: 1, height: 14, borderRadius: 7 }, behind: { minHeight: 76, borderRadius: 38 }, track: { marginVertical: 12, justifyContent: 'center' }, run: { position: 'absolute', left: 0, right: 0, borderRadius: 24 }, tick: { position: 'absolute', width: 9, height: 28, borderRadius: 5 }, legend: { marginBottom: 12 }, tap: { flexGrow: 1, minHeight: 280, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
+  steps: { flexDirection: 'row', gap: 6, marginTop: 8 }, step: { flex: 1, height: 14, borderRadius: 7 }, behind: { minHeight: 76, borderRadius: 38 }, fell: { borderRadius: 28, padding: 18, gap: 14 }, track: { marginVertical: 12, justifyContent: 'center' }, run: { position: 'absolute', left: 0, right: 0, borderRadius: 24 }, tick: { position: 'absolute', width: 9, height: 28, borderRadius: 5 }, legend: { marginBottom: 12 }, tap: { flexGrow: 1, minHeight: 280, borderRadius: 40, alignItems: 'center', justifyContent: 'center' },
 });
