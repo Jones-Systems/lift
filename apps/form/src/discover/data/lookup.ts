@@ -16,7 +16,7 @@ export function lookup(query: string, limit = 5): Found[] {
   const text = query.trim().toLowerCase();
   if (!text) return [];
   const words = text.split(/\s+/).filter(w => w.length > 2);
-  if (mentionsPain(query)) return [{ key: 'care', title: 'If something hurts', about: 'Rest, and what to do next', route: { screen: 'learn', id: 'quick' }, icon: 'learn' }];
+  if (mentionsPain(query)) return [{ key: 'care', title: 'If something hurts', about: 'Rest, and what to do next', route: { screen: 'learn', id: 'quick', note: 'Returning after an injury' }, icon: 'learn' }];
   const has = (body: string) => words.length > 0 && words.every(w => body.toLowerCase().includes(w));
   const moves = searchMovements(movements, { query }).slice(0, 4).map((item): Found =>
     ({ key: item.id, title: item.name, about: item.everyday, route: { screen: 'movement', id: item.id }, item, icon: 'library' }));

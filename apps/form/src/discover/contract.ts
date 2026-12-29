@@ -94,6 +94,8 @@ export type Route = {
   level?: 1 | 2 | 3;
   /** Open History on this day. */
   day?: string;
+  /** The title of the quick read to open in the learning center. */
+  note?: string;
   /** Open the library to choose something to put in this place of a workout. */
   swap?: { workoutId: string; key: string };
 };

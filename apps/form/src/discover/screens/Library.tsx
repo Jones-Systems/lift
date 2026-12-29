@@ -22,6 +22,8 @@ import { Tile } from './libraryTile';
 import { leaveFrom, page } from './movementArrive';
 
 const nobody: Record<string, number> = {};
+/** What someone hears about an ordinary ache. Anything else from the same place is about stopping now. */
+const ache = care('sore');
 type Asked = { area: Area; query: string; filters: Filters };
 
 /** Look through people moving. Everything that narrows the list stays where it was while a movement is open on top. */
@@ -68,7 +70,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
     return searchMovements(pool, { query: text, level: f.level }).filter(item => within === 'all' || item.family === within);
   }, [saved, old]);
   const words = query.trim();
-  const hurts = mentionsPain(words);
+  const hurts = mentionsPain(words), urgent = hurts && care(words) !== ache;
   const plain = !words && !filters.gear.length && !filters.level && !filters.muscles.length && !filters.saved;
   const counts = useMemo(() => Object.fromEntries(areas.map(a => [a, find({ area: a, query, filters }).length])) as Record<Area, number>, [find, query, filters]);
   const found = useMemo(() => { const items = find({ area, query, filters }); return area === 'all' && plain ? mix(items) : items; }, [find, area, query, filters, plain]);
@@ -140,7 +142,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
   }, [active, panel]);
   const playing = active && !calm && !still && panel !== 'muscles' && nav.overlay === null;
   const none = filters.saved && !saved.length;
-  const title = hurts ? 'If something hurts' : none ? 'No favourites yet' : words ? n ? `${n} for “${words}”` : `Nothing for “${words}”`
+  const title = urgent ? 'If you feel unwell' : hurts ? 'If something hurts' : none ? 'No favourites yet' : words ? n ? `${n} for “${words}”` : `Nothing for “${words}”`
     : !n ? 'Nothing matches' : filters.saved && extras.length === 1 && area === 'all' ? n === 1 ? '1 favourite' : `${n} favourites` : n === 1 ? '1 movement' : `${n} movements`;
   // Larger letters on a narrow phone: the title needs the whole line.
   const crowded = box.w / scale < size.crowded;
@@ -173,7 +175,7 @@ export function Library({ favourites, family }: { favourites?: boolean; family?:
         <Words live>{care(words)}</Words>
         <View style={l.ways}>
           <Button label="Ask the coach" icon="coach" onPress={() => nav.open({ kind: 'coach', about: words })} testID="hurts-coach" />
-          <TextLink label="Returning after an injury" icon="learn" onPress={() => nav.go({ screen: 'learn', id: 'quick' })} />
+          {!urgent && <TextLink label="Returning after an injury" icon="learn" onPress={() => nav.go({ screen: 'learn', id: 'quick', note: 'Returning after an injury' })} />}
         </View>
       </View>}
       {!n && !hurts && <View style={l.none}>

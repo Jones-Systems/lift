@@ -4,7 +4,7 @@ import type { Route } from '../contract';
 export type Note = { title: string; text: string; link?: { label: string; route: Route } };
 const article = (label: string, id: string): Note['link'] => ({ label, route: { screen: 'article', id } });
 const movement = (label: string, id: string): Note['link'] => ({ label, route: { screen: 'movement', id } });
-const quick = (label: string): Note['link'] => ({ label, route: { screen: 'learn', id: 'quick' } });
+const quick = (label: string): Note['link'] => ({ label, route: { screen: 'learn', id: 'quick', note: label } });
 
 export const notes = {
   set: { title: 'What is a set?', text: 'A set is a group of repeats done together, then a rest. “2 sets · 8 reps” means 8, a breather, then 8 more.',

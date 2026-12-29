@@ -1,61 +1,79 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
-import { pngUri } from '../../journeys/athlete/render/png';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { Asset } from 'expo-asset';
 import { camera } from '../../journeys/athlete/render/space';
-import { still } from '../../journeys/athlete/render/still';
 import { useSkin } from '../theme';
+import { stills } from './body/stills.web';
 import { clipFor, effortOf, momentOf, stillPhase, turnLimits } from './clips';
-import { figureFor, rgb } from './figure';
+import { rgb } from './figure';
 import type { MoverProps } from './mover.contract';
 import { canDraw, take, wake, type Seat } from './studio.web';
 
-/** The moving person. Fills its parent. */
+/** How much of a picture's height one metre takes up. */
+const scaleOf = (view: Float32Array) => Math.hypot(view[1], view[5], view[9]);
+
+/** The moving person. Fills its parent. A small still of the same person holds the place until the first drawing is ready. */
 export function Mover(props: MoverProps) {
   const { item, playing, phase, turn, warm = 0, beat, hero = false, label } = props;
   const skin = useSkin();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const still = useRef<HTMLImageElement>(null);
   const seat = useRef<Seat | null>(null);
-  const [plain, setPlain] = useState<string | null>(null);
-  const resting = phase === undefined ? stillPhase[item.id] ?? 0.35 : momentOf(item.id, phase);
+  const clearest = stillPhase[item.id] ?? 0.35;
+  const resting = phase === undefined ? clearest : momentOf(item.id, phase);
+  // The still has to be the very picture the drawing begins with. Without WebGL 2 the nearest one has to do.
+  const moves = canDraw(), pair = stills[item.id];
+  const fits = resting === 0 ? pair?.[1] : resting === clearest || !moves ? pair?.[0] : undefined;
+  const picture = fits !== undefined && (!moves || !turn?.value) ? Asset.fromModule(fits).uri : null;
 
   useLayoutEffect(() => {
     const node = canvas.current;
     if (!node) return;
     const clip = clipFor(item.id);
-    if (!canDraw()) {
-      // No WebGL 2: one still picture, drawn on the processor.
-      const figure = figureFor(item, skin);
-      setPlain(pngUri(still({ ...figure.mesh, data: figure.data }, clip.pose(resting), camera(clip, 1), 360, 360), 360, 360));
-      return;
+    let next: Seat | null = null;
+    const pen = moves ? node.getContext('2d') : null;
+    if (pen) {
+      next = {
+        id: item.id, main: item.main, also: item.also, effort: at => effortOf(item.id, at), canvas: node, pen, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(skin.heat), turn, hero,
+        visible: false, stale: true, last: 0,
+        // The drawing takes the still's place at once, because the two match. With no still yet, the person fades in.
+        shown: () => {
+          const held = still.current;
+          if (held?.complete && held.naturalWidth) node.style.transition = 'none';
+          node.style.opacity = '1';
+          if (held) held.style.visibility = 'hidden';
+        },
+      };
+      if (turn) turn.limits = turnLimits[item.id];
     }
-    const pen = node.getContext('2d');
-    if (!pen) return;
-    const next: Seat = {
-      id: item.id, main: item.main, also: item.also, effort: at => effortOf(item.id, at), canvas: node, pen, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(skin.heat), turn, hero,
-      visible: false, stale: true, last: 0,
-      // The person fades in once drawn, so nothing jumps while the body loads.
-      shown: () => { node.style.opacity = '1'; },
-    };
     seat.current = next;
-    if (turn) turn.limits = turnLimits[item.id];
-    const leave = take(next);
+    const leave = next ? take(next) : undefined;
     const size = new ResizeObserver(() => {
+      const wide = node.clientWidth, high = node.clientHeight, held = still.current;
+      if (!wide || !high) return;
+      if (held) {
+        // The still was drawn on a square. Here it is made to line up with the drawing on a box of any shape.
+        const side = high * scaleOf(camera(clip, wide / high)) / scaleOf(camera(clip, 1));
+        Object.assign(held.style, { width: `${side}px`, height: `${side}px`, left: `${(wide - side) / 2}px`, top: `${(high - side) / 2}px` });
+      }
+      if (!next) return;
       const density = Math.min(hero ? 2.5 : 2, window.devicePixelRatio || 1);
-      const w = Math.round(node.clientWidth * density), h = Math.round(node.clientHeight * density);
-      if (!w || !h || (node.width === w && node.height === h)) return;
+      const w = Math.round(wide * density), h = Math.round(high * density);
+      if (node.width === w && node.height === h) return;
       node.width = w; node.height = h;
       next.stale = true;
       wake();
     });
     size.observe(node);
     const sight = new IntersectionObserver(entries => {
+      if (!next) return;
       next.visible = entries[entries.length - 1].isIntersecting;
       if (next.visible) { next.stale = true; wake(); }
     }, { rootMargin: '40px' });
     sight.observe(node);
-    const turned = () => { next.stale = true; wake(); };
+    const turned = () => { if (next) { next.stale = true; wake(); } };
     turn?.watch.add(turned);
-    return () => { leave(); size.disconnect(); sight.disconnect(); turn?.watch.delete(turned); seat.current = null; };
+    return () => { leave?.(); size.disconnect(); sight.disconnect(); turn?.watch.delete(turned); seat.current = null; };
     // A new item or skin takes a new seat. Everything else updates the seat below.
   }, [item, skin, turn, hero]);
 
@@ -70,8 +88,8 @@ export function Mover(props: MoverProps) {
     wake();
   }, [playing, warm, resting, beat, item, skin, turn, hero]);
 
-  return <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={StyleSheet.absoluteFill}>
-    {plain ? <Image accessible={false} source={{ uri: plain }} resizeMode="contain" style={StyleSheet.absoluteFill} />
-      : <canvas ref={canvas} aria-hidden style={{ display: 'block', width: '100%', height: '100%', opacity: 0, transition: 'opacity 260ms ease-out' }} />}
+  return <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
+    {picture && <img ref={still} src={picture} alt="" aria-hidden draggable={false} loading={hero ? 'eager' : 'lazy'} style={{ position: 'absolute' }} />}
+    <canvas ref={canvas} aria-hidden style={{ position: 'relative', display: 'block', width: '100%', height: '100%', opacity: 0, transition: 'opacity 260ms ease-out' }} />
   </View>;
 }

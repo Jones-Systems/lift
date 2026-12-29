@@ -294,7 +294,7 @@ export function dress(fig: Figure, tailor: Tailor, wear: Wear): Surface {
         pos[v * 3 + 2] += (wear.face.nose * nose + 0.4 * wear.face.cheeks * cheek + wear.face.lips * lip) / 1000;
       }
       const inside = -dist[v * 4 + 2], top = ease(1.6, 1.665, y), ax = Math.abs(x);
-      const [side, crown] = { cropped: [0.003, 0.005], thin: [0.0045, 0.007], short: [0.006, 0.014], full: [0.009, 0.018], soft: [0.013, 0.023], tied: [0.006, 0.011] }[wear.hair];
+      const [side, crown] = { cropped: [0.003, 0.005], thin: [0.0045, 0.007], short: [0.006, 0.014], full: [0.009, 0.018], soft: [0.0105, 0.022], tied: [0.006, 0.011] }[wear.hair];
       // Combed to one side from a soft parting.
       const comb = wear.hair === 'cropped' ? 0 : (wear.hair === 'soft' ? 0.0019 * Math.sin((x * 0.5 + z) * 120 + y * 90 + 2.4 * Math.sin(y * 70 + x * 60)) : 0.0016 * Math.sin((x * 0.8 + z * 0.5) * 210 + 2 * Math.sin(z * 50 + x * 30))), part = wear.hair === 'full' || wear.hair === 'short' || wear.hair === 'soft' ? 0.004 * Math.exp(-(((x * (wear.hair === 'soft' ? -1 : 1) - 0.036) / 0.006) ** 2)) * ease(0.02, 0.07, z) * top : 0;
       const ear = ax > 0.0765 && y < 1.602 && z > 0.004 && z < 0.06 ? 0 : 1;

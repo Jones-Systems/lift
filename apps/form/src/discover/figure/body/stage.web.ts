@@ -133,7 +133,7 @@ void main(){ vec4 p=uM*vec4(aPos,1.); vNor=mat3(uM)*aNor; vPaint=int(aPaint+.5);
 const FS_PROP = `#version 300 es
 precision highp float; precision highp int; in vec3 vNor; in vec4 vShadow; flat in int vPaint; uniform vec3 uPaint[6]; out vec4 col;
 ${LIGHT}
-void main(){ vec3 N=normalize(vNor); float sh=mix(1.,shade(vShadow,.002),smoothstep(0.,.25,dot(N,uL))*(vPaint==0?.35:1.)); float steel=vPaint==0?1.:0.; col=vec4(show(relight(lin(uPaint[vPaint]),N,sh,1.,vec3(.2),mix(.05,.30,steel),.03)),1.); }`;
+void main(){ vec3 N=normalize(vNor); float sh=mix(1.,shade(vShadow,mix(.012,.002,clamp(dot(N,uL)*1.3,0.,1.))),smoothstep(0.,.25,dot(N,uL))*(vPaint==0?.35:1.)); float steel=vPaint==0?1.:0.; col=vec4(show(relight(lin(uPaint[vPaint]),N,sh,1.,vec3(.2),mix(.05,.30,steel),.03)),1.); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; uniform mat4 uVP, uSVP; uniform vec4 uArea; out vec2 vP; out vec4 vShadow; void main(){ vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)); vec3 p=vec3(mix(uArea.x,uArea.z,c.x),0.,mix(uArea.y,uArea.w,c.y)); vP=p.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 /** Shadow and touch only, so the page's own colour is the floor. */

@@ -9,7 +9,7 @@ export type Reply = { text: string; found?: Found[]; ways?: Way[] };
 
 const people = (...ids: string[]): Found[] => ids.map(id => ({ key: id, title: movementById[id].name, about: '', item: movementById[id], icon: 'library', route: { screen: 'movement', id } }));
 const article = (label: string, id: string): Way => ({ label, icon: 'learn', route: { screen: 'article', id } });
-const injury: Way = { label: 'Returning after an injury', icon: 'learn', route: { screen: 'learn', id: 'quick' } };
+const injury: Way = { label: 'Returning after an injury', icon: 'learn', route: { screen: 'learn', id: 'quick', note: 'Returning after an injury' } };
 const change: Way = { label: 'Change my workout', icon: 'workout', route: { screen: 'workout' } };
 const gentle: Way = { label: 'See gentle movements', icon: 'library', route: { screen: 'library', level: 1 } };
 const all: Way = { label: 'See all movements', icon: 'library', route: { screen: 'library' } };

@@ -111,6 +111,14 @@ describe('the rest of the app', () => {
     expect(screen.getByText(/doctor or care team/)).toBeTruthy();
     for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
+  it('answers pain in the library with care, and leads to the note about it', async () => {
+    await open('screen=library');
+    await fireEvent.changeText(screen.getByPlaceholderText('Search movements'), 'my back hurts');
+    expect(screen.getByText(/care team/)).toBeTruthy();
+    for (const item of movements) expect(screen.queryByLabelText(new RegExp('^' + item.name))).toBeNull();
+    await fireEvent.press(screen.getByLabelText('Returning after an injury'));
+    expect(screen.getByLabelText(/^Returning after an injury\. /).props.accessibilityState.expanded).toBe(true);
+  });
   it('offers a movement, not a start, once a workout is empty', async () => {
     await open('screen=workout');
     for (const name of ['Goblet squat', 'One-arm row', 'Wall push-up', 'Dead bug']) {

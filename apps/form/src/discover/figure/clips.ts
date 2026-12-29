@@ -47,6 +47,8 @@ const regrip = (source: Clip, sides: Side[]): Clip => ({
 /** Every movement in the library, keyed by the movement id. */
 export const clips: Record<string, Clip> = {
   ...shared,
+  // Seen a little more from the front, so the weight stands out against the chest even in a small picture.
+  'goblet-squat': { ...shared['goblet-squat'], azimuth: shared['goblet-squat'].azimuth + 22 },
   'bicep-curl': regrip(shared['bicep-curl'], [-1, 1]),
   'dumbbell-hinge': regrip(shared['dumbbell-hinge'], [1]),
   'supported-row': regrip(shared['supported-row'], [1]),

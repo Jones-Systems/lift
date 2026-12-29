@@ -82,6 +82,8 @@ export function Learn({ site }: { site: boolean }) {
   const { top } = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>(nav.route.id === 'quick' ? 'quick' : 'all');
+  // Sent here for one note, that one is open.
+  const [note] = useState(() => Math.max(0, quickReads.findIndex(q => q.title === nav.route.note)));
   const [side, setSide] = useState(0);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -129,7 +131,7 @@ export function Learn({ site }: { site: boolean }) {
               {small && rest.length > 4 && <View style={k.siteRow}>{rest.slice(4).map((item, i) => <View key={item.slug} style={i ? k.wide : k.narrow}><Open site item={item} size="item" delay={i * 60} /></View>)}</View>}
               {!small && rest.length > 6 && <View style={k.siteRow}>{rest.slice(6).map(item => <View key={item.slug} style={k.shrink}><Open site item={item} size="item" /></View>)}</View>}
             </>}
-            {(filter === 'all' || filter === 'quick') && <QuickReads site first={filter === 'quick' ? 0 : null} />}
+            {(filter === 'all' || filter === 'quick') && <QuickReads site first={filter === 'quick' ? note : null} />}
           </View></Along>
         </>}
       </View>
@@ -148,7 +150,7 @@ export function Learn({ site }: { site: boolean }) {
       {filter !== 'quick' && <Lead key={lead.slug} item={lead} kicker={kicker} />}
       <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} style={k.topicBand} contentContainerStyle={k.topics}>{topicChoice}</ScrollView>
       <Along key={filter} from={side}>
-        {filter === 'quick' ? <QuickReads only first={0} /> : <Shelf items={rest} />}
+        {filter === 'quick' ? <QuickReads only first={note} /> : <Shelf items={rest} />}
         {filter === 'all' && <QuickReads />}
       </Along>
     </>}
