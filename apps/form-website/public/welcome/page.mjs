@@ -17,7 +17,7 @@ export function startPage({ask}) {
   let state = {...fresh(order), ...extra}, activeMs = 0, lastScroll = 0, lastUse = 0, held = false;
 
   const read = () => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } };
-  const save = () => { if (direct) return; try { sessionStorage.setItem(key, JSON.stringify({v: 1, ...state, at: place()})); } catch { /* Kept in memory only. */ } };
+  const save = () => { if (direct) return; try { sessionStorage.setItem(key, JSON.stringify({v: 1, ...state, at: place(), examples: demos.keep()})); } catch { /* Kept in memory only. */ } };
   const tell = (what, detail) => { for (const listener of listeners) listener(what, detail); };
   /** Says a change to a screen reader. The place for it is always there, so nothing is missed. */
   const live = document.querySelector('[data-live]');
@@ -25,8 +25,8 @@ export function startPage({ask}) {
 
   // ---- Keeping the reader's place -------------------------------------------------------------------------------
   const blocks = () => [...document.querySelectorAll('[data-block]')];
-  /** The first part with something to read below the header. */
-  const holding = () => { const top = document.querySelector('.w-header').offsetHeight + 8; return blocks().find(block => block.getBoundingClientRect().bottom > top); };
+  /** The first part with something to read below the header. At the very end that is the footer. */
+  const holding = () => { const top = document.querySelector('.w-header').offsetHeight + 8; return blocks().find(block => block.getBoundingClientRect().bottom > top) ?? document.getElementById('foot'); };
   function place() { const block = holding(); return block ? {id: block.id, top: Math.round(block.getBoundingClientRect().top)} : null; }
   /** Changes something and keeps one part where it is: the one with the pressed control, or the first one with something to read. */
   function still(change, anchor = holding()) {
@@ -161,6 +161,7 @@ export function startPage({ask}) {
     delete state.at;
     setOrder(order, state.order);
     for (const id of order) { if (state.shown[id] !== NORMAL) draw(id); drawLine(id); }
+    demos.restore(saved.examples);
     for (const id of state.seen) nodes.get(id).classList.add('is-seen');
     const how = performance.getEntriesByType('navigation')[0]?.type;
     const target = saved.at && document.getElementById(saved.at.id);
@@ -196,7 +197,7 @@ export function startPage({ask}) {
     get tall() { return innerHeight > 1900 || innerHeight > document.documentElement.scrollHeight * .7; },
     get canUndo() { return state.past.length > 0; }, say,
     listen: listener => listeners.push(listener),
-    answer, again, accept: demos.accept,
+    answer, again, demos,
     /** Goes one answer back. Seen parts stay, as always. */
     undo: () => { if (!state.past.length) return null; const last = state.past.at(-1); state = {...state, past: state.past.slice(0, -1)}; return answer(last, {undoing: true}); },
     set: values => { state = {...state, ...values}; save(); },

@@ -115,14 +115,18 @@ function fold() {
 
 /** The first exchange on the page works like the ones further down. */
 const first = {topic: 0, answer: null, applied: false};
+function drawFirst() {
+  const box = talk.querySelector('[data-open-talk]'), kept = page.demos.opening;
+  Object.assign(first, {applied: Boolean(kept), also: kept?.also});
+  box.innerHTML = parts.talkLog(OPENING_TALK, first);
+  return box;
+}
+if (page.demos.opening) drawFirst();
 talk.addEventListener('click', event => {
   const what = event.target.closest('[data-do]')?.dataset.do;
   if (what !== 'apply' && what !== 'undo') return;
-  first.applied = what === 'apply';
-  const {effect, also} = OPENING_TALK.talk[0], shows = page.accept(first.applied ? effect : null, also);
-  first.also = shows ? also : null;
-  const box = talk.querySelector('[data-open-talk]');
-  box.innerHTML = parts.talkLog(OPENING_TALK, first);
+  page.demos.accept(what === 'apply');
+  const box = drawFirst();
   box.querySelector('button').focus({preventScroll: true});
   page.say(first.applied ? box.querySelector('.t-said').textContent : 'Put back.');
 });

@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {ANSWERS, CONTENT, FIGURES, NOTES, OPENING_TALK, ORDERS, PAGES, PARTS, PROMISE, SECTIONS, answerIds, answerOf} from '../public/welcome/content.mjs';
 import {NORMAL, arrange, beside, changed, fresh, moveDay, nextFree, oneFewer, planned, revive, screenOf, see, sessionAt, shape, weekOf} from '../public/welcome/model.mjs';
 import {fitLine, nextList, parts, sectionBody, startState} from '../public/welcome/views.mjs';
+import {reviveExample} from '../public/welcome/demos.mjs';
 import {welcomeAssets, welcomePages} from '../src/variations/welcome.mjs';
 import {root} from '../build.mjs';
 
@@ -238,4 +239,21 @@ test('the three pages are complete without a script, work from a subfolder and c
     const code = await readFile(join(root, 'public/welcome', name), 'utf8');
     assert.ok(!/\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|document\.cookie|localStorage|https?:/.test(code), name);
   }
+});
+
+test('what was done in the examples comes back after a reload, and anything unexpected starts that part over', () => {
+  for (const variant of [NORMAL, ...answerIds]) for (const topic of ['day', 'app', 'coach', 'week', 'record']) {
+    const start = startState[topic](variant);
+    assert.deepEqual(reviveExample(topic, JSON.parse(JSON.stringify(start)), variant), start, `${topic} ${variant}`);
+    for (const bad of [null, 'text', [], {}]) assert.equal(reviveExample(topic, bad, variant), null, `${topic} ${JSON.stringify(bad)}`);
+  }
+  const app = startState.app(NORMAL), week = startState.week(NORMAL), coach = startState.coach();
+  const sets = [{reps: 8, load: 30}, {reps: 6, load: 25}];
+  assert.deepEqual(reviveExample('app', {...app, sets, tab: 'today'}, NORMAL).sets, sets);
+  for (const bad of [{load: '<b>'}, {sets: [{reps: 8, load: '9'}]}, {tab: 'other'}, {check: 'fresh'}, {reps: 0}]) assert.equal(reviveExample('app', {...app, ...bad}, NORMAL), null, JSON.stringify(bad));
+  for (const bad of [{days: ['<b>', null, null, null, null, null, null]}, {days: []}, {count: 9}, {moved: {from: 0, to: 9}}, {past: [{}]}]) assert.equal(reviveExample('week', {...week, ...bad}, NORMAL), null, JSON.stringify(bad));
+  assert.equal(reviveExample('day', {minutes: 30, past: []}, NORMAL), null);
+  const move = nextFree(week.days, 4), kept = {...coach, topic: 1, accepted: {1: {move, before: {count: 3, days: week.days, moved: null}}}};
+  assert.deepEqual(reviveExample('coach', kept, NORMAL), kept);
+  for (const bad of [{topic: 7}, {accepted: {9: {move: null}}}, {accepted: {2: {move: null}}}, {accepted: {1: {move: {session: '<b>', from: 4, to: 5}}}}, {answers: {0: 3}}]) assert.equal(reviveExample('coach', {...coach, ...bad}, NORMAL), null, JSON.stringify(bad));
 });

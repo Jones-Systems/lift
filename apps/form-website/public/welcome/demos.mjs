@@ -1,7 +1,30 @@
-// The working examples inside the sections. Each one keeps its own state in memory and shows a change where it happens.
-import {CONTENT} from './content.mjs';
+// The working examples inside the sections. A change shows where it happens, and stays in this tab like the answer.
+import {CONTENT, OPENING_TALK} from './content.mjs';
 import {DAYS, NORMAL, beside, moveDay, nextFree, planned, screenOf, sessionAt, weekOf} from './model.mjs';
 import {changeLine, parts, startState} from './views.mjs';
+
+const whole = (value, low, high) => Number.isInteger(value) && value >= low && value <= high;
+const topicOf = (key, talk) => { const [topic, answer] = key.split('.'); return answer === undefined ? talk[topic] : talk[topic]?.ask?.[answer]; };
+/** Reads the example of one part back after a reload. Anything unexpected gives null, and the part starts over. */
+export function reviveExample(topic, value, variant) {
+  if (!value || typeof value !== 'object') return null;
+  const lengths = [20, 35, 45], content = CONTENT[topic]?.[variant], said = typeof value.said === 'string' ? value.said : '';
+  if (topic === 'day') return lengths.includes(value.minutes) && Array.isArray(value.past) && value.past.every(item => lengths.includes(item)) ? {minutes: value.minutes, past: value.past.slice(-20), said} : null;
+  if (topic === 'app') {
+    const set = item => whole(item?.reps, 1, 30) && whole(item?.load, 0, 9999), {tab, check, move, base, sets, reps, load} = value;
+    const good = ['today', 'set', 'why'].includes(tab) && [null, 'ask', 'known', 'fresh'].includes(check) && (!check || content.check) && typeof move === 'string' && whole(base, 0, 9999) && set(value) && Array.isArray(sets) && sets.length <= 4 && sets.every(set);
+    return good ? {...startState.app(variant), tab, check, move, base, reps, load, sets: sets.map(item => ({reps: item.reps, load: item.load}))} : null;
+  }
+  const sessions = CONTENT.week[variant] && [null, ...CONTENT.week[variant].sessions, ...CONTENT.week[variant].four ?? []];
+  const weekly = item => whole(item?.count, 2, 4) && Array.isArray(item.days) && item.days.length === 7 && item.days.every(day => sessions.includes(day)) && (item.moved === null || whole(item.moved?.from, 0, 6) && whole(item.moved?.to, 0, 6));
+  if (topic === 'week') return weekly(value) && Array.isArray(value.past) && value.past.every(weekly) ? {count: value.count, days: value.days, moved: value.moved, picked: null, past: value.past.slice(-20), said} : null;
+  if (topic === 'record') return whole(value.view, 0, content.views.length - 1) ? {view: value.view} : null;
+  if (topic !== 'coach' || !whole(value.topic, 0, content.talk.length - 1)) return null;
+  const answers = Object.entries(value.answers ?? {}), accepted = Object.entries(value.accepted ?? {});
+  const move = item => item === null || sessions.includes(item?.session) && whole(item?.from, 0, 6) && whole(item?.to, 0, 6);
+  const good = answers.every(([at, answer]) => answer === null || topicOf(`${at}.${answer}`, content.talk)) && accepted.every(([key, item]) => (topicOf(key, content.talk)?.change || topicOf(key, content.talk)?.away !== undefined) && move(item?.move ?? null) && (!item.before || weekly(item.before)));
+  return good ? {topic: value.topic, answers: Object.fromEntries(answers), accepted: Object.fromEntries(accepted)} : null;
+}
 
 /**
  * `variantOf` names the answer a part was written for, `tell` speaks to a screen reader, and `still` keeps the reader's
@@ -15,9 +38,8 @@ export function mountDemos(root, variantOf, tell, still) {
   const together = (one, two) => Boolean(planOf(one)) && planOf(one) === planOf(two);
   /** What was accepted in the opening. The conversation further down keeps its own list. */
   let opening = null;
-  const topicOf = (key, talk) => { const [topic, answer] = key.split('.'); return answer === undefined ? talk[topic] : talk[topic].ask[answer]; };
   function changesFor(topic) {
-    const plan = planOf(topic), list = opening && plan === NORMAL ? [opening] : [];
+    const plan = planOf(topic), list = opening && plan === NORMAL ? [OPENING_TALK.talk[0].effect] : [];
     if (planOf('coach') === plan) for (const key of Object.keys(states.get('coach')?.accepted ?? {})) list.push(topicOf(key, CONTENT.coach[plan].talk).effect ?? {});
     return list;
   }
@@ -46,15 +68,16 @@ export function mountDemos(root, variantOf, tell, still) {
     else if (action === 'undo' && state.past.length) state.minutes = state.past.pop();
     else return;
     const plan = planned(content, changesFor('day')), now = sessionAt(plan, state.minutes), was = sessionAt(plan, before);
-    press(section, 'minutes', state.minutes);
+    state.said = state.past.length ? `Now ${state.minutes} minutes, not ${state.past.at(-1)}.` : 'Back to 35 minutes.';
     const rows = drawDay(section, plan, state);
     [...rows.children].forEach((row, index) => { if (was.rows[index]?.minutes !== now.rows[index].minutes) (now.rows[index].state === 'out' || now.rows[index].state === 'added' ? row : row.querySelector('.w-min')).classList.add('is-fresh'); });
-    const said = state.past.length ? `Now ${state.minutes} minutes, not ${state.past.at(-1)}.` : 'Back to 35 minutes.';
-    swap(section, 'change', changeLine(said, state.past.length > 0)); tell(said);
+    tell(state.said);
     if (action === 'undo' && !state.past.length) section.querySelector(`[data-do="minutes"][data-value="${state.minutes}"]`).focus({preventScroll: true});
   }
 
   function drawDay(section, plan, state) {
+    press(section, 'minutes', state.minutes);
+    swap(section, 'change', changeLine(state.said, state.past.length > 0));
     section.querySelector('[data-part="total"]').textContent = sessionAt(plan, state.minutes).total;
     section.querySelector('[data-part="with"]').textContent = plan.with;
     section.querySelector('[data-part="why"]').textContent = parts.why(plan, state.minutes);
@@ -157,6 +180,7 @@ export function mountDemos(root, variantOf, tell, still) {
   const keepWeek = state => ({count: state.count, days: state.days, moved: state.moved});
   // The day itself offers Undo after a move. The line here has it after a change of the number of days.
   function drawWeek(section, state, said = '') {
+    state.said = said;
     swap(section, 'change', changeLine(said, state.past.length > 0 && !state.moved));
     press(section, 'count', state.count);
     return swap(section, 'days', parts.weekRow(state.days, {...state, ...weekNow()}));
@@ -196,17 +220,18 @@ export function mountDemos(root, variantOf, tell, still) {
   const follow = {
     day: {now: () => changesFor('day'), draw: section => drawDay(section, planned(CONTENT.day[planOf('day')], changesFor('day')), stateOf('day'))},
     app: {now: () => [minutesFor('app'), changesFor('app')], draw: section => { const state = stateOf('app'), now = screenNow(); fitScreen(state, now); drawApp(section, state, now); }},
-    week: {now: weekNow, draw: section => drawWeek(section, stateOf('week'), section.querySelector('[data-part="say"]').textContent)},
+    week: {now: weekNow, draw: section => drawWeek(section, stateOf('week'), stateOf('week').said)},
     record: {now: () => { const app = states.get('app'); return app?.sets.length ? [app.move, app.sets] : []; }, draw: section => {
       const state = states.get('app'), view = CONTENT.record[planOf('record')].views[stateOf('record').view];
       section.querySelector('[data-part=recorded]').textContent = parts.recorded(state, state?.sets ?? []);
-      if (view.move) swap(section, 'chart', parts.chart(view, topOf(view)));
+      press(section, 'view', stateOf('record').view);
+      swap(section, 'chart', parts.chart(view, topOf(view)));
     }},
     coach: {now: () => { const state = stateOf('coach'), {applied, move} = talkNow(CONTENT.coach[planOf('coach')], state); return [applied, move]; }, draw: section => {
       const box = section.querySelector('[data-part="talk"]');
       // This follows something done elsewhere, so it is not read out.
       box.setAttribute('aria-live', 'off');
-      const content = CONTENT.coach[planOf('coach')]; swap(section, 'talk', parts.talkLog(content, talkNow(content, stateOf('coach'))));
+      const content = CONTENT.coach[planOf('coach')]; press(section, 'topic', stateOf('coach').topic); swap(section, 'talk', parts.talkLog(content, talkNow(content, stateOf('coach'))));
       setTimeout(() => box.setAttribute('aria-live', 'polite'), 500);
     }}
   };
@@ -239,6 +264,18 @@ export function mountDemos(root, variantOf, tell, still) {
     forget: topic => { states.delete(topic); drawn.set(topic, untouched.get(topic)); },
     refresh,
     /** The opening has an exchange of its own. Says whether its change also shows in the part it names. */
-    accept: (change, where) => { opening = change; refresh(); return planOf(where) === NORMAL; }
+    accept(on) { opening = on ? {also: planOf(OPENING_TALK.talk[0].also) === NORMAL ? OPENING_TALK.talk[0].also : null} : null; refresh(); return opening; },
+    get opening() { return opening; },
+    /** What the visitor did in the examples, to be kept in this tab. */
+    keep: () => ({opening, parts: Object.fromEntries(states)}),
+    restore(saved) {
+      const {also} = OPENING_TALK.talk[0];
+      if (saved?.opening && part('coach')) opening = {also: saved.opening.also === also ? also : null};
+      for (const topic of Object.keys(run)) { const state = part(topic) && reviveExample(topic, saved?.parts?.[topic], variantOf(topic)); if (state) states.set(topic, state); }
+      // The coach can still take back its own move in one step.
+      const past = states.get('week')?.past ?? [], last = JSON.stringify(past.at(-1));
+      for (const item of Object.values(states.get('coach')?.accepted ?? {})) if (item.before && JSON.stringify(item.before) === last) item.before = past.at(-1);
+      for (const topic of Object.keys(follow)) if (states.has(topic) || drawn.has(topic) && drawn.get(topic) !== signOf(topic)) { follow[topic].draw(part(topic)); drawn.set(topic, signOf(topic)); }
+    }
   };
 }

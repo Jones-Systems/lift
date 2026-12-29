@@ -87,10 +87,10 @@ export const parts = {
 const figure = id => `<div class="p-figure"><div class="p-person" data-figure="${id}" role="img" aria-label="${esc(FIGURES[id])}"></div><button type="button" data-do="play">See it move</button></div>`;
 
 export const startState = {
-  day: () => ({minutes: 35, past: []}),
+  day: () => ({minutes: 35, past: [], said: ''}),
   app: variant => { const app = CONTENT.app[variant]; return {tab: 'set', load: app.load, reps: app.reps, sets: [], check: null, variant, move: app.move, base: app.load, kept: {}}; },
   coach: () => ({topic: 0, answers: {}, accepted: {}}),
-  week: variant => ({count: CONTENT.week[variant].count, days: weekOf(CONTENT.week[variant], CONTENT.week[variant].count), moved: null, picked: null, past: []}),
+  week: variant => ({count: CONTENT.week[variant].count, days: weekOf(CONTENT.week[variant], CONTENT.week[variant].count), moved: null, picked: null, past: [], said: ''}),
   record: () => ({view: 0}),
   care: () => ({}),
   end: () => ({})
