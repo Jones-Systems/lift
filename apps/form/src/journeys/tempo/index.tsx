@@ -143,7 +143,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
           <Ground tone={top ? above : tone} />
           <Tone.Provider value={tone}>
             <View style={[s.fill, top && k.under]} accessibilityElementsHidden={!!top} importantForAccessibility={top ? 'no-hide-descendants' : 'auto'}>
-              <Pull key={page + (j.route.date ?? '')} direction={trail.current.direction} style={s.fill}>{body}</Pull>
+              <Pull key={page + (j.route.date ?? '')} direction={page === 'receipt' ? 0 : trail.current.direction} style={s.fill}>{body}</Pull>
               {tabs && !j.data.active && !(own && page === 'plan' && editing) && <Tabs j={j} />}
             </View>
           </Tone.Provider>

@@ -181,6 +181,7 @@ export const w = StyleSheet.create({
   cueDotOn: { backgroundColor: color.action },
   cueChoices: { gap: 8 },
   tally: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14, paddingVertical: 18 },
+  tallyShort: { paddingVertical: 8 },
   tallyItem: { gap: 0, flexShrink: 1 },
   review: { gap: 16, paddingTop: 8, paddingBottom: 14 },
   reviewRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 },

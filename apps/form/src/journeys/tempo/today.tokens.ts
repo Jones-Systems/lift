@@ -93,7 +93,7 @@ export const todayKit = StyleSheet.create({
   crewSent: { ...row, gap: 2, marginVertical: -4 },
   crewUndo: { marginRight: -8 },
   crewRow: { flexDirection: 'row', gap: 8 },
-  crewWrap: { flexWrap: 'wrap', rowGap: 18 },
+  crewWrap: { flexWrap: 'wrap', rowGap: 18, paddingTop: 8 },
   member: { flexGrow: 1, flexShrink: 1, flexBasis: 76, minWidth: 0, gap: 1 },
   memberYou: { flexBasis: 44 },
   memberLarge: { flexBasis: '45%' },

@@ -5,7 +5,7 @@ import type { Session } from '../port';
 import { count, weightText, workout } from '../progress/records';
 import { targetText } from '../shared/Workout';
 import { Icon } from './Icon';
-import { useSoft } from './Movement';
+import { useShort, useSoft } from './Movement';
 import { Arrive, Squeeze, useCount } from './motion';
 import { Picture } from './Rest';
 import { planText, targetsFor, useExtras } from './store';
@@ -29,7 +29,7 @@ export function Tally({ j, session }: { j: Journey; session: Session }) {
   const { lifted } = workout(session, unit, j.data.schedule?.value?.zone);
   const sets = useCount(session.sets.length), weight = useCount(lifted);
   const soft = useSoft();
-  return <View style={[w.tally, large && s.wrap]}>
+  return <View style={[w.tally, useShort() && w.tallyShort, large && s.wrap]}>
     <View style={w.tallyItem} accessible accessibilityLabel={`${session.sets.length} of ${count(totalOf(session), 'set')} logged`}>
       <T kind="value" style={s.tabular}>{Math.round(sets)}<T kind="label" style={soft}> of {totalOf(session)}</T></T>
       <T kind="small" style={soft}>sets logged</T>
