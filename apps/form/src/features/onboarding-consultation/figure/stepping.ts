@@ -10,6 +10,9 @@ import { finish, hang, openHands, shoulderOf, sideOf } from './arms';
 import { COUNTER, STEP } from './furniture';
 
 const ease = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
+/** The smaller of two heights, rounded where they cross. */
+const lower = (a: number, b: number) => (a + b - Math.hypot(a - b, 0.006)) / 2;
+const soft = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 type Stance = { feet: Record<Side, FootContact>; /** Where the weight belongs, left to right and front to back. */ over: [number, number]; /** Height of the hips. */ hips: (bones: Bones, x: number, z: number) => number };
 
@@ -59,14 +62,16 @@ const HAND = [0.45, 0.17];
 /** The left foot goes up first and comes down last. Played backwards it is the way down, right foot first. */
 export function ontoStep(body: Body, e: Exercise): Clip {
   const base = createClip(body, e), first = base.pose(0), toe = { L: first.bones.toeL.p, R: first.bones.toeR.p }, ankle = { L: first.bones.footL.p, R: first.bones.footR.p }, out = e.feet.toeOut, H = STEP.height, F = STEP.on, guess = { x: 0, z: -0.05 };
-  const mid = (toe.L[2] + ankle.L[2]) / 2, side = (toe.L[0] + ankle.L[0]) / 2 - 0.012, knee = read(e.pose.knee, 0), path = (from: Vec, u: number): Vec => add(from, [0, H * ease(0, 0.55, u) + 0.055 * Math.sin(Math.PI * u) ** 2, F * ease(0.12, 1, u)]);
+  const mid = (toe.L[2] + ankle.L[2]) / 2, side = (toe.L[0] + ankle.L[0]) / 2 - 0.012, knee = read(e.pose.knee, 0), path = (from: Vec, u: number): Vec => add(from, [0, H * soft(0, 0.58, u) + 0.06 * Math.sin(Math.PI * u) ** 2, F * soft(0.14, 1, u)]);
+  const stand = above(body, solveTrunk(body, [0, 0, -0.04], { pelvisTilt: read(e.pose.pelvis, 0), lumbar: 0, neck: 0 }), 'R', ankle.R, knee);
   return { ...base, pose: (t) => {
-    const { depth: d, phase } = phaseAt(e, t), lead = ease(0.1, 0.36, d), on = ease(0.3, 0.6, d), trail = ease(0.56, 0.9, d), rise = ease(0.36, 0.86, d);
-    const across = d < 0.45 ? -side * ease(0, 0.16, d) + 2 * side * ease(0.3, 0.6, d) : -side + 2 * side * ease(0.3, 0.6, d) - side * ease(0.84, 1, d);
+    const { depth: d, phase } = phaseAt(e, t), lead = soft(0.05, 0.34, d), trail = soft(0.44, 0.9, d), rise = ease(0.36, 0.96, d);
+    const feet: Record<Side, FootContact> = { L: { toe: path(toe.L, lead), yaw: out, heelRaise: 0 }, R: { toe: path(toe.R, trail), yaw: -out, heelRaise: 50 * ease(0.26, 0.54, d) * (1 - ease(0.6, 0.84, d)), hang: 18 * ease(0.46, 0.62, d) * (1 - ease(0.68, 0.86, d)) } };
+    const on = { L: solveFoot(body, {}, 'L', feet.L), R: solveFoot(body, {}, 'R', feet.R) };
     const bones = balance(body, e, d, {
-      feet: { L: { toe: path(toe.L, lead), yaw: out, heelRaise: 0 }, R: { toe: path(toe.R, trail), yaw: -out, heelRaise: 42 * ease(0.32, 0.6, d) * (1 - ease(0.6, 0.86, d)), hang: 16 * ease(0.56, 0.7, d) * (1 - ease(0.7, 0.88, d)) } },
-      over: [across, mid + F * on],
-      hips: (b, x, z) => { const low = above(body, solveTrunk(body, [0, 0, -0.04], { pelvisTilt: read(e.pose.pelvis, 0) }), 'R', ankle.R, knee), up = low + H * rise; void x; void z; return Math.min(up, lead > 0.999 ? above(body, b, 'L', add(ankle.L, [0, H, F]), 5) : 9, trail < 0.001 ? above(body, b, 'R', solveFoot(body, {}, 'R', { toe: toe.R, yaw: -out, heelRaise: 42 * ease(0.32, 0.6, d) }), 4) : 9); },
+      feet, over: [0.85 * side * (2 * ease(0.26, 0.6, d) - ease(0, 0.16, d) - ease(0.84, 1, d)), mid + F * ease(0.18, 0.64, d)],
+      // The hips rise along one even line, and never higher than either leg can follow without locking.
+      hips: (b) => lower(stand + H * rise, lower(above(body, b, 'L', on.L, 2), above(body, b, 'R', on.R, 2))),
     }, (b) => { const swing = 0.09 * Math.sin(Math.PI * d) ** 2; relaxed(body, e, b, 'L', d, 0.02 - swing); relaxed(body, e, b, 'R', d, 0.02 + swing); }, guess);
     openHands(body, bones);
     return finish(body, e, { ...first, bones, depth: d, phase, trunk: 0, props: { bar: null, bells: [], bench: null, fixedBar: null } });

@@ -30,14 +30,14 @@ import { onOneLeg, ontoStep } from './stepping';
 
 export type Move = { id: string; track: Track; bells: number; furniture: Furniture[]; /** Where a band is fixed that both hands hold, in place of dumbbells. */ band?: readonly number[]; bounds: Bounds; view: { yaw: number; pitch: number }; /** The moment shown when nothing may move, as a share of the rep. */ still: number };
 
-type Plan = { file: unknown; view: [yaw: number, pitch: number]; furniture?: Furniture[]; band?: readonly number[]; clip?: (body: Body, e: Exercise) => Clip };
+type Plan = { file: unknown; view: [yaw: number, pitch: number]; furniture?: Furniture[]; band?: readonly number[]; /** The moment to hold when the far point says little. */ still?: number; clip?: (body: Body, e: Exercise) => Clip };
 const larger = (a: number, b: number, round: number) => (a + b + Math.hypot(a - b, round)) / 2;
 /** Room for the trousers, in metres. */
 const CLOTH = 0.016;
 
 const alongLegs = withArms((body, bones, S, d, e) => {
   const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]);
-  hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.185, y, larger(legFront(bones, y) + 0.032 + CLOTH, g[2] - 0.1, 0.03)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
+  hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.2, y, larger(legFront(bones, y) + 0.032 + CLOTH, g[2] - 0.1, 0.03) + 0.014 * (1 - d)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
   return [1, 0, 0];
 });
 /** Arms that hang plumb at the sides with a dumbbell in each hand, clear of the trousers. */
@@ -71,7 +71,7 @@ const onTheThighs = withArms((body, bones, S, d, e) => {
 /** Lying down: from straight arms above the shoulders to beside the chest, each forearm upright under its dumbbell. */
 const besideTheChest = withArms((body, bones, S, d, e) => {
   const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]), shoulder = shoulderOf(bones, e, S, d), bar: Vec = unit([1, 0, k * (0.12 + 0.2 * d)]); let up = 0.6;
-  const place = (y: number): HandContact => ({ at: [k * 0.2, g[1] + y, g[2] + 0.04], bar, wristExtension: 14, loaded: true, bend: 9 });
+  const place = (y: number): HandContact => ({ at: [k * 0.2, g[1] + y, g[2] + 0.04], bar, wristExtension: 25, loaded: true, bend: 9 });
   for (let i = 0; i < 14; i += 1) { const spare = solveArm(body, bones, S, place(up), shoulderOf(bones, e, S, 0)); up += spare * 0.95; }
   const high = place(up).at, low: Vec = [k * 0.375, g[1] + 0.2, g[2] + 0.15];
   solveArm(body, bones, S, { ...place(up), at: add(mix(high, low, d), [k * 0.03 * Math.sin(Math.PI * d), 0, 0]) }, shoulder); return bar;
@@ -120,7 +120,7 @@ const PLANS: Record<string, Plan> = {
   'biceps-curl': { file: bicepsCurl, view: [0.62, 0.06] },
   'stand-one': { file: standOne, view: [-0.75, 0.08], furniture: counterBeside(0.34, 0.1), clip: onOneLeg },
   'bench-press': { file: benchPress, view: [1.05, 0.22], furniture: bench(0.42), clip: besideTheChest },
-  'step-up': { file: stepUp, view: [1.05, 0.1], furniture: step(), clip: ontoStep },
+  'step-up': { file: stepUp, view: [1.05, 0.1], furniture: step(), still: 0.26, clip: ontoStep },
   'band-row': { file: bandRow, view: [1.0, 0.08], furniture: post(), band: BAND, clip: alongTheBand },
   'lateral-raise': { file: lateralRaise, view: [0.35, 0.06] },
 };
@@ -143,5 +143,5 @@ export function compileMove(body: Body, id: string, bare = false): Move | null {
   b.y1 += 0.19; b.z0 -= 0.11; b.z1 += 0.11; b.r += track.bells ? 0.15 : 0.1;
   for (const f of furniture) { b.z0 = Math.min(b.z0, f.at[2] - f.half[2]); b.z1 = Math.max(b.z1, Math.min(f.at[2] + f.half[2], b.z1 + 0.2)); b.y1 = Math.max(b.y1, f.at[1] + f.half[1]); }
   const { start, out, end } = e.tempo, seconds = track.seconds;
-  return { id, track, bells: track.bells, furniture, band: plan.band, bounds: b, view: { yaw: plan.view[0], pitch: plan.view[1] }, still: (start + out + end / 2) / seconds };
+  return { id, track, bells: track.bells, furniture, band: plan.band, bounds: b, view: { yaw: plan.view[0], pitch: plan.view[1] }, still: plan.still ?? (start + out + end / 2) / seconds };
 }

@@ -459,7 +459,7 @@ export function Finish({ run, seconds, level, top, bottom, onHistory, onPlan, on
           <T role="body" tone="soft">{`${some(sum.sets, 'set')}${loaded ? ` and ${some(sum.reps, 'repetition')}` : ''}, in ${some(Math.max(1, Math.round(seconds / 60)), 'minute')}`}</T>
         </View>
         <Spoken order={2}><T role="voice">{`You came to ${want.phrase}. This was the first piece of work toward it, and in a few weeks we’ll ask whether ${sign.phrase}.`}</T></Spoken>
-        <Spoken order={4}><T role="body" tone="soft">You may feel a little sore over the next day or two, or not at all. It eases. Sharp or worsening pain is different: stop, and tell us. This is our own judgment, not a study.</T></Spoken>
+        <Spoken order={4}><T role="body" tone="soft">You may feel a little sore over the next day or two, or not at all. Either is fine. Sharp or worsening pain is different: stop, and tell us. This is our own judgment, not a study.</T></Spoken>
         {all ? null : <TextLink testID="finish-last" icon="arrow-left" label="Go back to the session" onPress={onLast} />}
       </ScrollView>
       <View style={[p.foot, { paddingBottom: bottom + 14 }]}><Button testID="finish-history" label="See it in your history" onPress={onHistory} /><Button testID="finish-plan" kind="quiet" label="Back to the plan" onPress={onPlan} /></View>

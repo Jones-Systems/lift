@@ -24,7 +24,8 @@ export function noteFor({ a, screen }: Flow): NoteSpec {
     }
     case 'place': {
       if (!a.place) return ask('We only plan what you can actually do where you are.');
-      return got(`${gearPhrase(a).replace(/^./, (x) => x.toUpperCase())}. The session above changes as you choose.`, a.gear.includes('none') || !a.gear.length ? 'Without equipment, pulling is the hardest thing to train. A band would be the most useful first addition.' : undefined);
+      if (!a.gear.length) return ask('Choose what’s there, and your first session appears above.');
+      return got(`${gearPhrase(a).replace(/^./, (x) => x.toUpperCase())}. The session above changes as you choose.`, a.gear.includes('none') ? 'Without equipment, pulling is the hardest thing to train. A band would be the most useful first addition.' : undefined);
     }
     case 'lift': {
       const x = LIFTS.find((l) => l.id === a.lift);

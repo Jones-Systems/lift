@@ -483,7 +483,7 @@ export function ready(id: ScreenId, a: Answers): string | null {
     case 'want': return a.want ? null : 'Choose the one that matters most';
     case 'sign': return a.sign !== null ? null : 'Choose one to look out for';
     case 'experience': return a.experience ? null : 'Choose the closest';
-    case 'place': return a.place && a.gear.length ? null : 'Choose a place and what’s there';
+    case 'place': return !a.place ? 'Choose a place' : a.gear.length ? null : 'Choose what’s there';
     case 'lift': return a.lift ? null : 'Choose the closest';
     case 'week': return a.days.length ? null : 'Choose at least one day';
     case 'missed': return a.missed ? null : 'Choose one';

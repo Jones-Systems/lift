@@ -271,12 +271,12 @@ function Switch({ on }: { on: boolean }) {
 
 /** Names the session and everything in it before anything starts. */
 export function ConfirmStart() {
-  const f = useFlow(), { a } = f, [seen, setSeen] = useState(false), session = buildSession('A', a), told = toldToCheck(a), wait = shouldCheckFirst(a);
+  const f = useFlow(), { a } = f, { large } = useLook(), [seen, setSeen] = useState(false), session = buildSession('A', a), told = toldToCheck(a), wait = shouldCheckFirst(a);
   return (
     <>
       <View><T role="voice">{session.name}</T><T role="body" tone="soft">{`${sessionLine(session, a)}. ${count(session.rows.length)} exercises:`}</T></View>
-      <View style={r.confirmList}>{session.rows.map((row) => <View key={row.key}><T role="strong">{row.move.name}</T><T role="detail" tone="soft">{setsLine(row, a.unit)}</T></View>)}</View>
-      {a.health === 'skipped' || a.health === null ? <T role="body" tone="soft">You skipped the health question. If you have a heart, kidney or metabolic condition, or chest discomfort, dizziness or unusual breathlessness, speak with your doctor first.</T> : null}
+      <View style={r.confirmList}>{session.rows.map((row) => <View key={row.key} style={large ? undefined : r.confirmRow}><T role="strong" style={r.fill}>{row.move.name}</T><T role="detail" tone="soft">{setsLine(row, a.unit).replace(', bodyweight', '').replace(' each hand', '')}</T></View>)}</View>
+      {a.health === 'skipped' || a.health === null ? <T role="body" tone="soft">You skipped the health question. With a heart, kidney or metabolic condition, or chest discomfort, dizziness or unusual breathlessness, speak with your doctor first.</T> : null}
       {wait ? <Answer many testID="confirm-seen" title={told ? 'I’ve spoken with a clinician about starting' : `My ${areaNouns(a)}: nothing new, severe or getting worse, or a clinician has seen it`} selected={seen} onPress={() => setSeen(!seen)} /> : null}
       <Button testID="confirm-start" label="Start this session" disabled={wait && !seen} onPress={() => { f.close(); f.go('session'); }} />
       <Button testID="confirm-later" kind="quiet" label="Not now" onPress={f.close} />
@@ -298,5 +298,5 @@ const r = StyleSheet.create({
   sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { width: 40 },
   stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 58, textAlign: 'center' },
   swaps: { gap: 8 }, swap: { borderRadius: 20, padding: 14, minHeight: 56 }, consent: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16 }, switch: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#fff' },
-  reminders: { marginHorizontal: -14 }, confirmList: { gap: 10 },
+  reminders: { marginHorizontal: -14 }, confirmList: { gap: 6 }, confirmRow: { flexDirection: 'row', alignItems: 'baseline', gap: 12 },
 });

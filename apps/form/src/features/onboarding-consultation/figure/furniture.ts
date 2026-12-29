@@ -24,4 +24,4 @@ export const step = (): Furniture[] => { const { height: h, edge, deep } = STEP,
 export const bench = (height: number): Furniture[] => [box(0, height - 0.035, -0.67, 0.29, 0.07, 1.0, 'pad'), box(0, height - 0.09, -0.67, 0.07, 0.04, 0.86, 'metal'), ...[-1.02, -0.32].flatMap((z) => [box(0, (height - 0.1) / 2, z, 0.06, height - 0.1, 0.06, 'metal'), box(0, 0.02, z, 0.46, 0.04, 0.06, 'metal')])];
 /** Where a band is fixed, at the height of the lower chest, and the post it is fixed to. */
 export const BAND: [number, number, number] = [0, 1.14, 1.2];
-export const post = (): Furniture[] => [box(0, 0.7, BAND[2] + 0.035, 0.05, 1.4, 0.05), box(0, 0.015, BAND[2] + 0.035, 0.34, 0.03, 0.34)];
+export const post = (): Furniture[] => [box(0, 0.7, BAND[2] + 0.028, 0.04, 1.4, 0.04, 'metal'), box(0, 0.012, BAND[2] + 0.028, 0.36, 0.024, 0.36, 'metal')];

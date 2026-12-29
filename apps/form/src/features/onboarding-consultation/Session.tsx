@@ -79,6 +79,20 @@ export function Session({ initial: asked }: { initial?: Stage }) {
     const turn = wasKind.current !== kind; wasKind.current = kind;
     y.value = y.value === -9999 ? edge : withTiming(edge, { duration: reduce ? 0 : turn ? 580 : 260, easing: rise });
   }, [box.h, edge, kind, panel, reduce, stage, y]);
+  // What was pressed is now out of reach, so a keyboard or a screen reader goes on from the new side's main button.
+  const turned = useRef(kind);
+  useEffect(() => {
+    if (turned.current === kind) return undefined;
+    turned.current = kind;
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const id = setTimeout(() => {
+      const on = document.activeElement;
+      if (on && on !== document.body && !on.closest('[inert]')) return;
+      const goal = kind === 'rest' ? ['rest-skip'] : kind === 'paused' ? ['session-carry-on'] : kind === 'finish' ? ['finish-history'] : ['session-log', 'session-hold', 'session-save', 'session-next', 'warmup-done'];
+      goal.map((x) => document.querySelector<HTMLElement>(`[data-testid="${x}"]`)).find(Boolean)?.focus({ preventScroll: true });
+    }, 640);
+    return () => clearTimeout(id);
+  }, [kind]);
   const plate = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: y.value === -9999 ? 0 : 1 }));
   const still = useAnimatedStyle(() => ({ transform: [{ translateY: -y.value }] }));
 
@@ -295,12 +309,12 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   );
   const picture = figure ? (
     <MovementFigure key={move.id} testID="session-figure" move={move.id} height={tall} look={age === '75s' ? 'c' : age === '65s' ? 'b' : 'a'} tone="light" playing={!stopped && !covered} onTap={() => setStopped(!stopped)} reduceMotion={reduce} onUnavailable={() => setNone(true)} accessibilityLabel={`${move.name}, shown by a person. Drag to turn, press to pause.`} />
-  ) : <View style={st.steps}>{move.cues.map((cue, i) => <View key={cue} style={st.stepLine}><T role="heading" tone="green" style={large ? undefined : st.stepNumber}>{i + 1}</T><T role={room < 420 ? 'body' : 'voice'} style={st.fill}>{cue}</T></View>)}</View>;
+  ) : <View style={[st.steps, room < 520 && st.stepsClose]}>{move.cues.map((cue, i) => <View key={cue} style={st.stepLine}><T role="heading" tone="green" style={large ? undefined : st.stepNumber}>{i + 1}</T><T role={room < 520 ? 'body' : 'voice'} style={st.fill}>{cue}</T></View>)}</View>;
   return (
     <ScrollView testID="session-scroll" style={st.fill} contentContainerStyle={st.work} showsVerticalScrollIndicator={false}>
       <View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={st.head}>
         <T role="question" accessibilityRole="header" testID="session-exercise">{move.name}</T>
-        <T role="strong" tone="green" testID="session-target">{whole ? `${item.done.length} sets logged` : editing ? `Set ${k + 1}, as you logged it` : `Set ${k + 1} of ${count}${large ? '' : width < 350 || scale > 1.1 ? `. ${aim}` : `. Aim for ${aim}`}`}</T>
+        <T role="strong" tone="green" testID="session-target">{whole ? `${item.done.length} sets logged` : editing ? `Set ${k + 1}, as you logged it` : `Set ${k + 1} of ${count}${large ? '' : width < 350 || scale > 1.1 || (seconds && set.weight !== null) ? `. ${aim}` : `. Aim for ${aim}`}`}</T>
         {done && !beside && !large ? <View style={st.doneRow}>{done}</View> : null}
       </View>
       {large ? steppers : null}
@@ -402,7 +416,7 @@ const st = StyleSheet.create({
   plate: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' }, whole: { position: 'absolute', left: 0, right: 0, top: 0 },
   panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 }, hold: { flexDirection: 'row', alignItems: 'baseline', gap: 10 }, holdNumber: { fontSize: 56, lineHeight: 60 }, cueTight: { minHeight: 44, justifyContent: 'center' },
   work: { flexGrow: 1, paddingBottom: 14 }, head: { paddingHorizontal: gutter, paddingTop: 4, gap: 2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  steps: { paddingHorizontal: gutter, paddingVertical: 14, gap: 12 }, stepLine: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, stepNumber: { width: 18 }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: 2 },
+  steps: { paddingHorizontal: gutter, paddingVertical: 14, gap: 12 }, stepsClose: { gap: 6, paddingVertical: 6 }, stepLine: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, stepNumber: { width: 18 }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: 2 },
   noteBelow: { paddingHorizontal: gutter - 8 }, picture: { flexGrow: 1, justifyContent: 'center' }, beside: { flexDirection: 'row', alignItems: 'center', paddingRight: gutter }, besideFigure: { flex: 1 }, besideWords: { alignItems: 'flex-start' },
   link: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 7 }, links: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter, minHeight: 44, columnGap: 14 },
   steppers: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: gutter - 6, minHeight: 70, gap: 8 }, steppersLarge: { flexWrap: 'wrap', rowGap: 8, paddingVertical: 8 }, body: { flex: 1, alignItems: 'center' },
