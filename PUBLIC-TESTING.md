@@ -177,10 +177,10 @@ provided by `Lift iOS simulator`; installed-app synthetic journeys are provided
 by the additional E2E workflow described in `BUILD.md`.
 
 The E2E backend is test-only and starts the real API server with its real SQLite
-migrations, catalog and allowlisted `synthetic.invalid` email. Its sole product
-substitution is deterministic first-plan preparation: `Native E2E plan`, one
-`goblet-squat` catalog item, two numeric set targets. It does not qualify exercise
-prescriptions or private source material. It requires a fresh database root,
+migrations, catalog and allowlisted `synthetic.invalid` email. The built-in starter
+uses the synthetic adult’s confirmed answers to save Full body A and B. The
+journey chooses a weight for the first goblet squat. This tests saving and
+retrieval without qualifying prescriptions or private source material. It requires a fresh database root,
 binds API and control listeners only on `127.0.0.1`, and publishes an atomic ready
 file outside that root only after both listeners bind. Tests select random
 ports; native builds use the journey contract's fixed ports and fail on collision.
@@ -188,7 +188,7 @@ ports; native builds use the journey contract's fixed ports and fail on collisio
 The separate control listener requires the random `E2E_CONTROL_TOKEN` from the
 child environment on every request. It can revoke only the allowlisted user's
 sessions or assert final persisted state. Acceptance requires completed
-onboarding, the saved legacy plan, one completed workout with one genuinely
+onboarding, both saved workouts, one completed workout with one genuinely
 edited confirmed set and one voided set, and the expected profile name/load
 unit. Responses expose only aggregate counts; neither token nor password is
 logged. Handled SIGINT/SIGTERM closes both listeners and storage before removing

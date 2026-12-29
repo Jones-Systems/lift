@@ -5,7 +5,7 @@ import type { Server } from 'node:http';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { FormServer } from '../../src/server.js';
-import type { PreparedFirstPlan } from '../../src/integration/first-plan/contracts.js';
+import { isDeepStrictEqual } from 'node:util';
 import type { DisableRecord, SuppressionLedger } from '../../src/lifecycle/types.js';
 import type { Preferences, Profile } from '../../src/schemas.js';
 
@@ -17,27 +17,9 @@ const { moduleMigrations } = await import(`../../src/runtime-modules/migrations.
 export type BackendOptions = { origin: string; controlPort: number; allowEmail: string; root: string; ready: string; controlToken: string };
 type Ready = { origin: string; control_url: string };
 
-const syntheticSource = { id: 'native-e2e-synthetic', revision: 'v1', locator: 'fixture:native-e2e',
-  currentness: 'current' as const, qualification: 'Synthetic first-plan mechanics only; no clinical or source qualification.' };
-export const fixturePlan = { name: 'Native E2E plan', minutes: 15, items: [
-  { id: 'e2e-goblet-squat', exerciseId: 'goblet-squat', setTarget: 2, repMin: 8, repMax: 12, targetKg: 10 },
-] };
-
-function prepareFirstPlan(): PreparedFirstPlan {
-  return { candidates: [{ id: 'native-e2e-candidate', qualification: 'qualified', source: syntheticSource,
-    plan: structuredClone(fixturePlan) }], assertCurrent() {}, ports: {
-    qualifyCatalog(input) {
-      return { contextKey: input.contextKey, candidateKey: input.candidateKey, status: 'qualified', source: syntheticSource,
-        items: input.candidate.plan.items.map((item, index) => ({ itemId: item.id, exerciseId: item.exerciseId,
-          variantId: `native-e2e:${item.id}`, prescriptionKey: input.prescriptions[index]!.prescriptionKey,
-          retired: false, source: syntheticSource })) };
-    },
-    evaluateConstraints(input) {
-      return { contextKey: input.contextKey, candidateKey: input.candidateKey, status: 'eligible', source: syntheticSource,
-        reasons: [], rules: [{ ruleId: 'synthetic-only', outcome: 'satisfied', source: syntheticSource, reasons: [] }] };
-    },
-  } };
-}
+// Expectations only. The API must derive both workouts from the answers and save them itself.
+const expectedFirst = ['goblet-squat', 'floor-press', 'supported-row', 'dumbbell-hinge', 'starter-dead-bug']
+  .map(exerciseId => ({ id: `starter-w1of2-${exerciseId}`, exerciseId, setTarget: 2, repMin: 8, repMax: 12, targetKg: 0 }));
 
 function ephemeralLedger(): SuppressionLedger {
   const records = new Map<string, DisableRecord>();
@@ -100,13 +82,15 @@ function assertFinalState(server: FormServer, email: string, expected: unknown):
   const preferences = server.domain.document<Preferences>(account.id, 'preferences');
   const plans = server.domain.plans(account.id);
   const workouts = server.domain.history(account.id, 50).items;
-  const plan = plans[0], workout = workouts[0];
+  const plan = plans.find(p => p.name === 'Full body A'), next = plans.find(p => p.name === 'Full body B');
+  const workout = workouts[0];
   if (profile.name !== values.displayName || preferences.loadUnit !== values.loadUnit ||
-      server.domain.onboarding(account.id).status !== 'completed' || plans.length !== 1 || !plan ||
-      'schema' in plan || plan.name !== fixturePlan.name || JSON.stringify(plan.items) !== JSON.stringify(fixturePlan.items) ||
+      server.domain.onboarding(account.id).status !== 'completed' || plans.length !== 2 ||
+      !plan || 'schema' in plan || plan.archived || plan.minutes !== 35 || !isDeepStrictEqual(plan.items, expectedFirst) ||
+      !next || 'schema' in next || next.archived || !next.items.length || !next.items.every(item => item.id.startsWith('starter-w2of2-')) ||
       workouts.length !== 1 || !workout || workout.status !== 'completed' || !workout.completedAt ||
       workout.planId !== plan.id || 'schema' in workout.planSnapshot ||
-      JSON.stringify(workout.planSnapshot.items) !== JSON.stringify(fixturePlan.items))
+      !isDeepStrictEqual(workout.planSnapshot.items, expectedFirst))
     return json({ error: 'final_state_mismatch' }, 409);
   const sets = server.db.prepare('SELECT id,status,revision FROM performed_sets WHERE account_id=? AND session_id=?')
     .all(account.id, workout.id) as { id: string; status: string; revision: number }[];
@@ -187,7 +171,7 @@ export async function startBackend(options: BackendOptions, signal?: AbortSignal
       secret: randomBytes(48).toString('base64url'), registration: { mode: 'allowlist', emails: [options.allowEmail] },
       moduleMigrations, lifecycle: { ledger: ephemeralLedger() },
       sourceRequestFactories: { mode: 'source-only', communityModules: 'b2-b4-b5' },
-      sourceFirstPlan: async () => prepareFirstPlan() });
+      starterFirstPlan: true });
     signal?.throwIfAborted();
     const credential = Buffer.from(`Bearer ${options.controlToken}`);
     const control = createAdaptorServer({ fetch: async request => {

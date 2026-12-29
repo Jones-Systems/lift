@@ -163,6 +163,28 @@ name: 01-account-first-plan
     visible:
       id: screen-onboarding-coach
     timeout: 30000
+# Exercise follow-up, then correct the synthetic answer. A real reported
+# limitation must not qualify for the generic starter.
+- tapOn:
+    id: a-back
+- extendedWaitUntil:
+    visible:
+      id: screen-onboarding-injury-check
+    timeout: 30000
+- tapOn:
+    id: a-back
+- extendedWaitUntil:
+    visible:
+      id: screen-onboarding-injury
+    timeout: 30000
+- tapOn:
+    id: a-area-knee
+- tapOn:
+    id: a-continue
+- extendedWaitUntil:
+    visible:
+      id: screen-onboarding-coach
+    timeout: 30000
 - tapOn:
     id: a-style-direct
 - tapOn:
@@ -195,7 +217,7 @@ name: 01-account-first-plan
     visible:
       id: a-ready-plan
     timeout: 30000
-- assertVisible: "Native E2E plan"
+- assertVisible: "Full body A"
 - tapOn:
     id: a-go-today
 - extendedWaitUntil:
@@ -209,5 +231,5 @@ name: 01-account-first-plan
     direction: DOWN
     timeout: 20000
     centerElement: false
-- assertVisible: "Native E2E plan"
+- assertVisible: "Full body A"
 - takeScreenshot: 01-account-first-plan
