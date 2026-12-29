@@ -32,7 +32,7 @@ export function Button({ label, onPress, tone = 'main', icon, style, testID }: {
 /** The ground of a quiet control. Steel on steel would disappear, so Clinical by day sets it in white with a fine edge. */
 export const quiet = (l: Light): ViewStyle => l.id === 'clinical' && !l.night ? { backgroundColor: l.plate, boxShadow: `inset 0 0 0 1px ${l.edge}` } : { backgroundColor: l.actionSoft };
 /** Puts the keyboard and the screen reader where something new begins. */
-export const focusOn = (id: string) => { if (Platform.OS === 'web') requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true })); };
+export const focusOn = (id: string) => { if (Platform.OS === 'web') requestAnimationFrame(() => (document.getElementById(id) ?? document.querySelector<HTMLElement>(`[data-testid="${id}"]`))?.focus({ preventScroll: true })); };
 export function Plate({ children, style, tone = 'plate', pad = 18 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; tone?: 'plate' | 'tint' | 'well' | 'stage'; pad?: number }) {
   const l = useLight();
   return <View style={[{ borderRadius: l.round.plate, padding: pad }, tone === 'stage' ? wash(l.stage) : { backgroundColor: l[tone] }, tone !== 'well' && cast(l.shadow), style]}>{children}</View>;

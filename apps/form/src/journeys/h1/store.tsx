@@ -2,7 +2,7 @@
 // workout, so changing any of them mid-set loses nothing.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { Platform } from 'react-native';
-import { COMING, comingOf, MOVES, SESSIONS, setLb, TODAY, WORKOUTS, type Coming, type Item, type Session, type SetDone, type SetPlan, type Workout } from './data';
+import { COMING, comingOf, MOVES, SESSIONS, setCount, setLb, TODAY, WORKOUTS, type Coming, type Item, type Session, type SetDone, type SetPlan, type Workout } from './data';
 import type { Detail, Experience, Skin } from './theme';
 import { crossLight } from './motion/crossLight';
 
@@ -19,25 +19,34 @@ export type Act =
   | { do: 'go'; screen: Screen; move?: string; day?: number; edit?: boolean; replace?: boolean } | { do: 'use'; /** This day's workout trades places with today's. */ day: number } | { do: 'back' } | { do: 'as'; as: Experience } | { do: 'skin'; skin: Skin } | { do: 'detail'; detail: Detail } | { do: 'night'; on: boolean } | { do: 'large'; on: boolean }
   | { do: 'start'; workout: string } | { do: 'log'; set: SetDone } | { do: 'correct'; at: Spot; set: SetDone } | { do: 'spot'; at: Spot } | { do: 'rest'; add: number } | { do: 'work' } | { do: 'pause' } | { do: 'resume' } | { do: 'finish' } | { do: 'stop' }
   | { do: 'draft'; set: SetDone; at?: Spot } | { do: 'fold'; on: boolean } | { do: 'cue'; move: string; first: number }
-  | { do: 'swap'; workout: string; item: number; move: string } | { do: 'edit'; workout: string; /** Null goes back to the plan. */ items: Item[] | null };
+  | { do: 'swap'; workout: string; item: number; move: string } | { do: 'edit'; workout: string; /** Null goes back to the plan. */ items: Item[] | null; /** Where each exercise stood before, or -1 when it is new, so finished sets stay with their own exercise. */ from?: number[]; /** Takes an edit back, finished sets included. */ back?: Pick<Live, 'log' | 'draft' | 'at'> };
 
 export const key = (at: Spot) => `${at.item}.${at.set}`;
 /** Seconds the sets and rests take, near enough to scale a workout's own minutes when its sets change. */
 const span = (items: Item[]) => items.reduce((n, i) => n + i.sets.length * (i.rest + 40), 0);
 export const planned = (state: Pick<State, 'edits'>, id: string): Workout => { const w = WORKOUTS[id], items = state.edits[id]; return items ? { ...w, items, minutes: Math.max(1, Math.round(w.minutes * span(items) / span(w.items))) } : w; };
-/** The same sets for another movement: its own planned weights if it has any, and no weight when it uses none. */
+/** The same sets for another movement: its own planned reps and weights if it has any, and no weight when it uses none. */
 export function setsFor(move: string, sets: SetPlan[]): SetPlan[] {
-  if (MOVES[move].kind === 'bodyweight') return sets.map(x => ({ ...x, lb: null }));
-  const usual = Object.values(WORKOUTS).flatMap(w => w.items).find(i => i.move === move)?.sets ?? [];
-  return sets.map((x, n) => ({ reps: x.reps, lb: usual[Math.min(n, usual.length - 1)]?.lb ?? x.lb ?? 20 }));
+  const usual = Object.values(WORKOUTS).flatMap(w => w.items).find(i => i.move === move)?.sets ?? [], own = MOVES[move].kind === 'bodyweight';
+  return sets.map((x, n) => { const u = usual[Math.min(n, usual.length - 1)]; return { reps: u?.reps ?? x.reps, lb: own ? null : u?.lb ?? x.lb ?? 20 }; });
 }
-/** Keeps the set on screen a real one after the workout under it changed. */
-const steady = (live: Live | null, id: string, items: Item[]): Live | null => !live || live.workout !== id || items[live.at.item]?.sets[live.at.set] ? live : { ...live, at: { item: Math.min(live.at.item, items.length - 1), set: 0 } };
 export const spots = (w: Workout): Spot[] => w.items.flatMap((i, item) => i.sets.map((_, set) => ({ item, set })));
 export const nextOpen = (w: Workout, log: Live['log'], after: Spot): Spot | null => {
   const all = spots(w), n = all.findIndex(x => key(x) === key(after));
   return [...all.slice(n + 1), ...all.slice(0, n + 1)].find(x => !log[key(x)]) ?? null;
 };
+/** The live workout after the workout under it changed: finished sets go with their exercise, and the set on screen is a real one. */
+function carry(live: Live, was: Item[], w: Workout, from: number[]): Live {
+  const place = (k: string) => { const [item, set] = k.split('.').map(Number), to = from.indexOf(item); return to >= 0 && w.items[to].sets[set] ? key({ item: to, set }) : null; };
+  const log: Live['log'] = {}, draft: Live['draft'] = {};
+  for (const k in live.log) { const to = place(k); if (to) log[to] = live.log[k]; }
+  // A set typed but not logged only stays while its exercise is just as it was.
+  for (const k in live.draft) { const to = place(k), n = Number(k.split('.')[0]); if (to && was[n].move === w.items[from.indexOf(n)].move && was[n].sets === w.items[from.indexOf(n)].sets) draft[to] = live.draft[k]; }
+  const here = place(key(live.at)), at = here ? { item: Number(here.split('.')[0]), set: live.at.set } : nextOpen(w, log, { item: w.items.length - 1, set: w.items[w.items.length - 1].sets.length - 1 }) ?? { item: 0, set: 0 };
+  return { ...live, log, draft, at };
+}
+/** Where a workout is taken up again: the rest that was running, else the set. */
+export const resumeAt = (live: Live): Screen => live.restFor && (live.pausedAt ?? Date.now()) - live.restFrom < live.restFor * 1000 ? 'rest' : 'set';
 export const elapsed = (live: Live, now = Date.now()) => ((live.pausedAt ?? now) - live.started - live.away) / 1000;
 export const tally = (live: Live) => Object.values(live.log).reduce<{ sets: number; reps: number; lb: number }>((n, x) => ({ sets: n.sets + 1, reps: n.reps + x.reps, lb: n.lb + setLb(x) }), { sets: 0, reps: 0, lb: 0 });
 
@@ -62,30 +71,31 @@ export function reduce(s: State, a: Act): State {
     case 'start': return { ...s, screen: 'set', from: ['today'], live: { workout: a.workout, started: Date.now(), away: 0, pausedAt: null, at: { item: 0, set: 0 }, log: {}, restFrom: 0, restFor: 0, draft: {} } };
     case 'log': {
       if (!live) return s;
-      const w = planned(s, live.workout), log = { ...live.log, [key(live.at)]: a.set }, next = nextOpen(w, log, live.at);
-      return { ...s, screen: next ? 'rest' : 'finish', live: { ...live, log, at: next ?? live.at, restFrom: Date.now(), restFor: w.items[live.at.item].rest, pausedAt: next ? null : Date.now() } };
+      const w = planned(s, live.workout), log = { ...live.log, [key(live.at)]: a.set }, next = nextOpen(w, log, live.at), { [key(live.at)]: _, ...draft } = live.draft;
+      // Putting an earlier set right is not a new set, so the rest that was running goes on.
+      if (live.log[key(live.at)] && next) return { ...s, screen: resumeAt(live), live: { ...live, log, draft, at: next } };
+      return { ...s, screen: next ? 'rest' : 'finish', live: { ...live, log, draft, at: next ?? live.at, restFrom: Date.now(), restFor: w.items[live.at.item].rest, pausedAt: next ? null : Date.now() } };
     }
-    case 'correct': return live ? { ...s, live: { ...live, log: { ...live.log, [key(a.at)]: a.set } } } : s;
+    case 'correct': { if (!live) return s; const { [key(a.at)]: _, ...draft } = live.draft; return { ...s, live: { ...live, draft, log: { ...live.log, [key(a.at)]: a.set } } }; }
     case 'spot': return live ? { ...s, screen: 'set', live: { ...live, at: a.at } } : s;
     case 'draft': return live ? { ...s, live: { ...live, draft: { ...live.draft, [key(a.at ?? live.at)]: a.set } } } : s;
     case 'fold': return { ...s, folded: a.on };
     case 'cue': return { ...s, cues: { ...s.cues, [a.move]: a.first } };
     case 'rest': return live ? { ...s, live: { ...live, restFor: Math.max(10, live.restFor + a.add) } } : s;
-    case 'work': return { ...s, screen: 'set' };
+    case 'work': return { ...s, screen: 'set', live: live && { ...live, restFor: 0 } };
     case 'pause': return live && !live.pausedAt ? { ...s, live: { ...live, pausedAt: Date.now() } } : s;
     case 'resume': { if (!live?.pausedAt) return s; const gap = Date.now() - live.pausedAt; return { ...s, live: { ...live, pausedAt: null, away: live.away + gap, restFrom: live.restFrom + gap } }; }
     case 'finish': return live ? { ...s, screen: 'finish', live: { ...live, pausedAt: live.pausedAt ?? Date.now() } } : s;
     case 'stop': {
       if (!live) return s;
-      const t = tally(live), items = planned(s, live.workout).items.map((i, item) => ({ ...i, sets: i.sets.flatMap((_, set) => live.log[key({ item, set })] ?? []) })).filter(i => i.sets.length), record: Session = { id: `live-${live.started}`, at: TODAY, workout: live.workout, minutes: Math.max(1, Math.round(elapsed(live) / 60)), lb: t.lb, sets: t.sets, reps: t.reps, items };
+      const t = tally(live), items = planned(s, live.workout).items.map((i, item) => ({ ...i, sets: i.sets.flatMap((_, set) => live.log[key({ item, set })] ?? []) })).filter(i => i.sets.length), record: Session = { id: `live-${live.started}`, at: TODAY, workout: live.workout, minutes: Math.max(1, Math.round(elapsed(live) / 60)), lb: t.lb, sets: t.sets, reps: t.reps, items, ...(t.sets < setCount(planned(s, live.workout)) ? { of: setCount(planned(s, live.workout)) } : {}) };
       return { ...s, live: null, done: t.sets ? [...s.done, record] : s.done };
     }
     case 'swap': { const items = planned(s, a.workout).items.map((i, n) => n === a.item ? { ...i, move: a.move, sets: setsFor(a.move, i.sets) } : i); return reduce(s, { do: 'edit', workout: a.workout, items }); }
     case 'edit': {
       const { [a.workout]: _, ...rest } = s.edits, items = a.items ?? WORKOUTS[a.workout].items;
-      // A set typed but not logged belonged to the exercise that was there before.
-      const live = steady(s.live, a.workout, items), changed = live?.workout === a.workout && items[live.at.item].move !== planned(s, a.workout).items[live.at.item]?.move;
-      return { ...s, edits: a.items ? { ...rest, [a.workout]: a.items } : rest, live: live && changed ? { ...live, draft: {} } : live };
+      const edits = a.items ? { ...rest, [a.workout]: a.items } : rest, was = planned(s, a.workout).items;
+      return { ...s, edits, live: live?.workout !== a.workout ? live : a.back ? { ...live, ...a.back } : carry(live, was, planned({ edits }, a.workout), a.from ?? items.map((_, n) => n < was.length ? n : -1)) };
     }
   }
 }

@@ -45,11 +45,12 @@ export function Turn({ of, way, style, children }: { of: string | number; way: k
 /** The figure takes whatever height the rest of a screen leaves it, within reason. */
 export const roomFor = (tall: number, left: number | null) => { const least = tall < 700 ? room.short : room.least; return Math.max(least, Math.min(room.most, left ?? Math.min(room.guess, tall - 560))); };
 /** The page of a running workout. `filled` from 0 to 1 raises the screen's colour behind everything. */
-export function Frame({ live, filled, children, foot }: { live: Live; filled?: number; children: React.ReactNode; foot: React.ReactNode }) {
+export function Frame({ live, filled, status, children, foot }: { live: Live; filled?: number; /** Said by a screen reader when it changes. */ status: string; children: React.ReactNode; foot: React.ReactNode }) {
   const { s, act } = useForm(), l = useLight(), now = useNow(500), { height: tall, width } = useWindowDimensions(), on = filled !== undefined, at = l.night ? 'night' : l.id, soft = edge[l.id], time = clock(elapsed(live, now)), tight = s.large && width < 380;
   const clear: Light = on ? { ...l, page: 'linear-gradient(transparent, transparent)', pageFlat: 'transparent', soft: l.id === 'clinical' && !l.night ? l.onActionSoft : l.soft } : l;
   return <View style={[{ flex: 1, overflow: 'hidden' }, wash(l.page, l.pageFlat)]}>
     {on && <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: tall + soft, transform: [{ translateY: (1 - filled) * tall - filled * soft }], transitionProperty: 'transform', transitionDuration: 600, transitionTimingFunction: 'linear' }, wash(`linear-gradient(180deg, ${level[at][0]} 0px, ${level[at][1]} ${soft}px, ${level[at][1]} 100%)`)]} />}
+    <View accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}><T kind="small">{status}</T></View>
     <LightContext.Provider value={clear}>
       <Screen title={tight ? ' ' : time} tabs={false} scroll={false} right={<Round icon="pause" label="Pause the workout" tone="plate" onPress={() => { act({ do: 'pause' }); act({ do: 'go', screen: 'coach' }); }} />} foot={foot}>{tight && <T kind="label">{time}</T>}{children}</Screen>
     </LightContext.Provider>
@@ -76,19 +77,19 @@ export function Strip({ w, live, fresh }: { w: Workout; live: Live; fresh?: stri
 }
 
 /** One number someone can step or type. `wide` gives it a row of its own with larger targets. */
-export function Stepper({ label, value, planned, by, least, wide, onChange, style }: { label: string; value: number; planned?: number; by: number; least: number; wide?: boolean; onChange: (n: number) => void; style?: StyleProp<ViewStyle> }) {
+export function Stepper({ label, value, planned, by, least, wide, parts, onChange, style }: { /** Takes halves, as plates come in 2.5 lb. */ parts?: boolean; label: string; value: number; planned?: number; by: number; least: number; wide?: boolean; onChange: (n: number) => void; style?: StyleProp<ViewStyle> }) {
   const { s } = useForm(), l = useLight(), [typed, setTyped] = useState<string | null>(null), [turn, setTurn] = useState(0), across = useWindowDimensions().width, kind = wide ? across < 350 ? 'big' : 'giant' : across < 380 && across >= 350 && !s.large ? 'number' : 'clock', k = s.large ? 1.05 : 1, side = wide ? size.field : size.touch, name = label.split(',')[0].toLowerCase();
   useEffect(() => { setTyped(null); }, [value]);
   const step = (d: number) => { setTurn(t => d > 0 ? Math.abs(t) + 1 : -Math.abs(t) - 1); onChange(Math.max(least, d > 0 ? Math.floor(value / by) * by + by : Math.ceil(value / by) * by - by)); };
   const nudge = (icon: 'minus' | 'plus') => <Press label={`${icon === 'plus' ? 'More' : 'Less'} ${name}`} testID={`${icon}-${name}`} onPress={() => step(icon === 'plus' ? by : -by)} style={{ width: side, minHeight: side, alignSelf: wide ? 'stretch' : 'center', borderRadius: l.id === 'friendly' ? round.pill : l.round.inner, alignItems: 'center', justifyContent: 'center', backgroundColor: l.actionSoft }}><Icon name={icon} color={l.onActionSoft} size={wide ? 28 : 22} /></Press>;
-  return <View style={[{ flex: 1, borderRadius: l.round.plate, backgroundColor: l.plate, padding: space.snug, justifyContent: 'center' }, style]}>
+  return <View style={[{ flex: 1, borderRadius: l.round.plate, backgroundColor: l.plate, paddingVertical: space.snug, paddingHorizontal: across < 380 && !wide ? space.hair : space.snug, justifyContent: 'center' }, style]}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.small }}><T kind="note" soft>{label}</T>{planned !== undefined && planned !== value && <T kind="note" soft>plan {planned}</T>}</View>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexGrow: wide ? 1 : 0, paddingTop: wide ? space.tight : space.none }}>
       {nudge('minus')}
       <Turn of={turn} way={l.id === 'friendly' ? 'swell' : turn > 0 ? 'up' : 'down'} style={{ flex: 1, minWidth: 0 }}>
-        <TextInput accessibilityLabel={label} testID={`type-${name}`} value={typed ?? String(value)} inputMode="numeric" selectTextOnFocus maxLength={3} returnKeyType="done"
-          onChangeText={t => { const c = t.replace(/\D/g, ''); setTyped(c); if (c !== '' && Number(c) >= least && Number(c) !== value) onChange(Number(c)); }} onBlur={() => setTyped(null)}
-          style={[{ width: '100%', padding: space.none, textAlign: 'center', color: l.ink, fontFamily: l.font.number, fontSize: lettering[kind].fontSize * k, lineHeight: lettering[kind].lineHeight * k, height: lettering[kind].lineHeight * k }, tabular, Platform.OS === 'web' && { outlineStyle: 'none' } as never]} />
+        <TextInput accessibilityLabel={label} testID={`type-${name}`} value={typed ?? String(value)} inputMode={parts ? 'decimal' : 'numeric'} selectTextOnFocus maxLength={parts ? 5 : 3} returnKeyType="done"
+          onChangeText={t => { const c = (parts ? t.replace(',', '.') : t.split(/[.,]/)[0]).replace(/[^\d.]/g, '').replace(/^(\d{0,3})\d*(\.\d?)?.*$/, '$1$2'); setTyped(c); if (/\d/.test(c) && Number(c) >= least && Number(c) !== value) onChange(Number(c)); }} onBlur={() => setTyped(null)}
+          style={[{ width: '100%', padding: space.none, textAlign: 'center', color: l.ink, fontFamily: l.font.number, fontSize: lettering[kind].fontSize * k * ((typed ?? String(value)).length > 3 ? 0.76 : 1), lineHeight: lettering[kind].lineHeight * k, height: Math.max(size.touch, lettering[kind].lineHeight * k) }, tabular, Platform.OS === 'web' && { outlineStyle: 'none' } as never]} />
       </Turn>
       {nudge('plus')}
     </View>
@@ -97,9 +98,9 @@ export function Stepper({ label, value, planned, by, least, wide, onChange, styl
 /** Weight and reps side by side, or one under the other when there is room to grow or no room beside. */
 export function Numbers({ set, plan, tall, onChange }: { set: Done; plan: SetPlan; tall?: boolean; onChange: (x: Done) => void }) {
   const { s } = useForm(), narrow = useWindowDimensions().width < 350 || s.large, l = useLight(), stack = tall || narrow, body = set.lb === null, grow: ViewStyle = tall ? { flexGrow: 1, flexBasis: 'auto', minHeight: size.picture, maxHeight: size.stage } : stack ? { flexGrow: 0, flexBasis: 'auto' } : {}, lead: ViewStyle = tall || stack ? grow : { flex: 1.15 };
-  return <View style={[{ flexDirection: stack ? 'column' : 'row', gap: space.small }, tall && { flexGrow: 1 }]}>
+  return <View key={stack ? 'under' : 'beside'} style={[{ flexDirection: stack ? 'column' : 'row', gap: space.small }, tall && { flexGrow: 1 }]}>
     {body ? <View style={[{ borderRadius: l.round.plate, paddingHorizontal: space.page, minHeight: size.touch, justifyContent: 'center', alignItems: 'center', backgroundColor: l.actionSoft }, !stack && { flex: 1 }]}><T kind="button" color={l.onActionSoft}>Bodyweight</T></View>
-      : <Stepper label="Weight, lb" value={set.lb!} planned={plan.lb ?? undefined} by={5} least={0} wide={tall} onChange={n => onChange({ ...set, lb: n })} style={lead} />}
+      : <Stepper label="Weight, lb" value={set.lb!} planned={plan.lb ?? undefined} by={5} least={0} parts wide={tall} onChange={n => onChange({ ...set, lb: n })} style={lead} />}
     <Stepper label="Reps" value={set.reps} planned={plan.reps} by={1} least={1} wide={tall} onChange={n => onChange({ ...set, reps: n })} style={grow} />
   </View>;
 }

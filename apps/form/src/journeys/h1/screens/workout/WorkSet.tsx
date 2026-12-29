@@ -7,7 +7,8 @@ import { commas, load, MOVES } from '../../data';
 import { key, spots, tally, useForm, type Live } from '../../store';
 import { useLight } from '../../theme';
 import { size, space } from '../../tokens';
-import { Button, Press, T, useSay } from '../../ui';
+import { Button, focusOn, Press, T, useSay } from '../../ui';
+import { ChipRow } from '../record/bits';
 import { brief, EFFORT, Frame, full, leftWords, moveAt, Nothing, Numbers, recent, roomFor, said, Strip, Turn, type Done } from './parts';
 import { Cues, Stage } from './Stage';
 
@@ -21,21 +22,21 @@ function Working({ live }: { live: Live }) {
   const change = (x: Done) => act({ do: 'draft', set: x });
   const log = () => { Object.assign(recent, { run: live.started, at: key(live.at), ran: 0 }); act({ do: 'log', set: { ...now, move } as Done }); };
   const more = now.lb !== null && before?.lb != null ? now.lb - before.lb : 0, off = now.lb !== null && plan.lb !== null ? now.lb - plan.lb : 0;
-  const kind = set === 0 ? 'Take the first one easy and find your rhythm.' : set === n - 1 ? 'Last one of these. You know how it goes.' : 'Same as before, nice and steady.';
+  const kind = logged ? 'This one is done. You can still put it right.' : !before ? 'Take the first one easy and find your rhythm.' : more > 0 ? 'A little heavier this time.' : more < 0 ? 'A little lighter this time.' : set === n - 1 ? 'Last one of these. You know how it goes.' : now.reps < before.reps ? 'The same weight, and a few less reps.' : now.reps > before.reps ? 'The same weight, and a few more reps.' : 'Same as before, nice and steady.';
   const cool = `Planned ${full(plan)}${off ? `, now ${Math.abs(off)} lb ${off > 0 ? 'more' : 'less'}` : more ? `, ${Math.abs(more)} lb ${more > 0 ? 'up' : 'down'} from set ${set}` : ''}`;
-  return <Frame live={live} foot={<Button testID="log" label={logged ? `Save set ${set + 1}` : say(`I’ve done set ${set + 1}`, `Log set ${set + 1}`)} icon="check" onPress={log} />}>
+  return <Frame live={live} status={`${MOVES[move].name}, set ${set + 1} of ${n}, ${full(now)}`} foot={<Button testID="log" label={logged ? `Save set ${set + 1}` : say(`I’ve done set ${set + 1}`, `Log set ${set + 1}`)} icon="check" onPress={log} />}>
     <ScrollView onLayout={e => setView(e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: space.small, paddingBottom: space.tight }} showsVerticalScrollIndicator={false}>
       <Strip w={w} live={live} />
       <Stage move={move} height={high} folded={s.folded}>
-        <Press label="Hide the figure" testID="hide-figure" onPress={() => act({ do: 'fold', on: true })} style={{ position: 'absolute', top: space.small, right: space.small, flexDirection: 'row', alignItems: 'center', gap: space.snug, paddingHorizontal: space.medium, borderRadius: l.round.button, backgroundColor: l.plate }}><Icon name="minus" color={l.ink} size={18} /><T kind="note" color={l.ink}>Hide</T></Press>
+        <Press label="Hide the figure" testID="hide-figure" onPress={() => { act({ do: 'fold', on: true }); focusOn('show-figure'); }} style={{ position: 'absolute', top: space.small, right: space.small, flexDirection: 'row', alignItems: 'center', gap: space.snug, paddingHorizontal: space.medium, borderRadius: l.round.button, backgroundColor: l.plate }}><Icon name="minus" color={l.ink} size={18} /><T kind="note" color={l.ink}>Hide</T></Press>
         {!sum.sets && <View pointerEvents="none" style={{ position: 'absolute', bottom: space.small, left: space.small, paddingHorizontal: space.medium, paddingVertical: space.tight, borderRadius: l.round.button, backgroundColor: l.plate }}><T kind="note" soft>Drag to turn</T></View>}
       </Stage>
       <View onLayout={e => { if (!s.folded) setRest(e.nativeEvent.layout.height); }} style={{ gap: s.folded ? space.large : space.cosy, flexGrow: s.folded ? 1 : 0 }}>
-        <Cues move={move} part={short ? 'first' : undefined} folded={s.folded} onShow={() => act({ do: 'fold', on: false })} />
+        <Cues move={move} part={short ? 'first' : undefined} folded={s.folded} onShow={() => { act({ do: 'fold', on: false }); focusOn('hide-figure'); }} />
         <Turn of={key(live.at)} way="next"><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.small }}><T kind={say('title', 'head')} style={{ flex: 1 }}>{MOVES[move].name}</T><T kind="label">Set {set + 1} of {n}</T></View>
-          <T kind="note" soft>{say(kind, cool)}</T></Turn>
-        <View style={{ flexDirection: 'row', gap: space.snug }}>{it.sets.map((_, k) => { const at = { item, set: k }, on = k === set, done = live.log[key(at)], x = said(live, w, at); return <Press key={k} testID={`set-${k}`} selected={on} label={`Set ${k + 1}, ${x.reps} reps, ${load(x)}${done ? ', done' : ''}`} onPress={() => act({ do: 'spot', at })} style={{ flex: on ? 1.25 : 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.tight, borderRadius: l.round.inner, backgroundColor: on ? l.actionSoft : done ? l.plate : 'transparent' }}>
-          {done && <Icon name="check" color={on ? l.onActionSoft : l.mark} size={16} />}<T kind={on ? 'label' : 'note'} color={on ? l.onActionSoft : l.soft}>{brief(x)}</T></Press>; })}</View>
+          {tall >= 600 && <T kind="note" soft>{say(kind, cool)}</T>}</Turn>
+        <SetRow many={n > 4} at={set}>{it.sets.map((_, k) => { const at = { item, set: k }, on = k === set, done = live.log[key(at)], x = said(live, w, at); return <Press key={k} testID={`set-${k}`} selected={on} label={`Set ${k + 1}, ${x.reps} reps, ${load(x)}${done ? ', done' : ''}`} onPress={() => act({ do: 'spot', at })} style={{ ...(n > 4 ? { paddingHorizontal: space.medium } : { flex: on ? 1.25 : 1, minWidth: 0 }), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.tight, borderRadius: l.round.inner, backgroundColor: on ? l.actionSoft : done ? l.plate : 'transparent' }}>
+          {done && <Icon name="check" color={on ? l.onActionSoft : l.mark} size={16} />}<T kind={on ? 'label' : 'note'} color={on ? l.onActionSoft : l.soft}>{brief(x)}</T></Press>; })}</SetRow>
         <Numbers set={now} plan={plan} tall={s.folded} onChange={change} />
         {short && !s.folded && <Cues move={move} part="others" />}
         {advanced && <View style={{ gap: space.tight }}>
@@ -45,4 +46,8 @@ function Working({ live }: { live: Live }) {
       </View>
     </ScrollView>
   </Frame>;
+}
+/** Up to four sets share the width. More than that run sideways, with the one under way in view. */
+function SetRow({ many, at, children }: { many: boolean; at: number; children: React.ReactNode }) {
+  return many ? <ChipRow label="Sets" at={at}>{children}</ChipRow> : <View style={{ flexDirection: 'row', gap: space.snug }}>{children}</View>;
 }

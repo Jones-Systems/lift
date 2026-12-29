@@ -13,7 +13,8 @@ import { Arrive, useCalm } from '../motion';
 import { useForm } from '../store';
 import { cast, useLight, type Skin } from '../theme';
 import { fade, fixed, round, size, space } from '../tokens';
-import { Plate, Press, Round, Screen, T, useSay } from '../ui';
+import { Plate, Press, quiet, Round, Screen, T, useSay } from '../ui';
+import { Sources } from './movement/Sources';
 import { Timing, usePlace } from './movement/Timing';
 import { bead, stage } from './movement/tokens';
 import { PARTS, PLACE } from './movement/words';
@@ -45,7 +46,7 @@ function Cues({ move }: { move: string }) {
   return <View style={{ gap: space.small }}>
     <Animated.View key={`lead-${first}`} style={slide(true)}><Plate pad={space.page} style={{ gap: space.hair }}><T kind="note" soft>{say('Keep this one in mind', 'First cue')}</T><T kind="title" accessibilityLiveRegion="polite">{list[first]}</T></Plate></Animated.View>
     {list.map((cue, n) => n === first ? null : <Animated.View key={`${n}-${first}`} style={slide(false)}><Press testID={`cue-${n}`} label={`${cue}. Put this first`} onPress={() => { touched.current = true; act({ do: 'cue', move, first: n }); }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: space.medium, paddingHorizontal: space.page, paddingVertical: space.small, borderRadius: l.round.inner, backgroundColor: l.well }}><T style={{ flex: 1 }}>{cue}</T><Icon name="up" color={l.action} size={size.icon} /></Press></Animated.View>)}
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: space.medium, paddingHorizontal: space.page, paddingVertical: space.small, borderRadius: l.round.inner }, quiet(l)]}><T style={{ flex: 1 }}>{cue}</T><Icon name="up" color={l.action} size={size.icon} /></Press></Animated.View>)}
   </View>;
 }
 function Working({ move, only, light }: { move: string; only: string[] | null; light: (groups: string[] | null) => void }) {
@@ -54,7 +55,7 @@ function Working({ move, only, light }: { move: string; only: string[] | null; l
     style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, paddingHorizontal: space.large, borderRadius: round.touch, backgroundColor: on ? l.actionSoft : l.plate }}><View style={{ width: bead.dot, height: bead.dot, borderRadius: bead.dot, backgroundColor: color }} /><T kind="label" color={on ? l.onActionSoft : l.ink}>{name}</T></Press>; });
   const row = (word: string, names: string[], color: string) => names.length > 0 && <View style={{ gap: space.snug }}><T kind="note" soft>{word}</T><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.small }}>{chips(names, color)}</View></View>;
   const told = only && [...m.muscles, ...m.helpers].find(n => PARTS[n]?.join() === only.join());
-  return <View style={{ gap: space.medium }}>{row('Doing most of the work', m.muscles, paint.main[1])}{row('Helping', m.helpers, paint.help[1])}{told && <T soft accessibilityLiveRegion="polite">{told}: {PLACE[only[0]]}.</T>}</View>;
+  return <View style={{ gap: space.medium }}>{row('Doing most of the work', m.muscles, paint.main[1])}{row('Helping', m.helpers, paint.help[1])}{told && <T soft accessibilityLiveRegion="polite">{told}: {PLACE[only[0]]}.</T>}<Sources move={move} each /></View>;
 }
 /** What scrolls away under the figure dissolves into the page. */
 const UNDER = Platform.OS === 'web' && { maskImage: 'linear-gradient(to bottom, transparent, black 14px)' } as never;

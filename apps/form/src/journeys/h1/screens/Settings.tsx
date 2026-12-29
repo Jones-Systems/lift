@@ -5,7 +5,7 @@ import { useWindowDimensions, View } from 'react-native';
 import { setCount } from '../data';
 import { CREDIT, Figure } from '../figure/Figure';
 import { Arrive } from '../motion';
-import { tally, useForm } from '../store';
+import { resumeAt, tally, useForm } from '../store';
 import { cast, lightOf, useLight, wash, type Detail, type Experience, type Skin } from '../theme';
 import { border, round, size, space, type } from '../tokens';
 import { Plate, Press, Screen, T, useSay } from '../ui';
@@ -27,7 +27,7 @@ export function Settings() {
     <Figure move="reverse-lunge" width={84} height={116} skin={id} still air="none" /><View style={stack ? { alignSelf: 'stretch', paddingHorizontal: space.medium } : { flex: 1, paddingRight: space.small }}><T kind="label" color={on ? l.onActionSoft : l.ink}>{name}</T><T kind="small" color={on ? l.onActionSoft : l.soft}>{line}</T></View></Press>; };
   const much = (id: Detail, name: string) => { const on = s.detail === id; return <Press key={id} role="radio" selected={on} label={name} onPress={() => act({ do: 'detail', detail: id })} style={{ flex: 1, borderRadius: round.touch, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? l.action : 'transparent' }}><T kind="label" color={on ? l.onAction : l.soft}>{name}</T></Press>; };
   return <Screen title="Settings">
-    {s.live && <Press label="Back to your workout" onPress={() => act({ do: 'go', screen: s.live!.pausedAt ? 'today' : 'set' })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.cosy, paddingHorizontal: space.page, borderRadius: round.touch, backgroundColor: l.actionSoft }}><View style={{ width: size.dot, height: size.dot, borderRadius: round.line, backgroundColor: l.signal }} /><T kind="note" style={{ flex: 1 }}>{say('Your workout is safe', 'Workout kept')}, {tally(s.live).sets} of {setCount(workout(s.live.workout))} sets done.</T><Icon name="next" color={l.ink} /></Press>}
+    {s.live && <Press label="Back to your workout" onPress={() => { const to = resumeAt(s.live!); act({ do: 'resume' }); act({ do: 'go', screen: to }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.cosy, paddingHorizontal: space.page, borderRadius: round.touch, backgroundColor: l.actionSoft }}><View style={{ width: size.dot, height: size.dot, borderRadius: round.line, backgroundColor: l.signal }} /><T kind="note" style={{ flex: 1 }}>{say('Your workout is safe', 'Workout kept')}, {tally(s.live).sets} of {setCount(workout(s.live.workout))} sets done.</T><Icon name="next" color={l.ink} /></Press>}
     <Head name="Experience" line={say('How Form looks and talks to you.', 'Look and wording')} />
     <View accessibilityRole="radiogroup" accessibilityLabel="Experience" style={{ flexDirection: 'row', gap: space.medium }}>{light('friendly', 'Friendly', 'Nicely done. Take a breath.', 'Warm and gentle')}{light('clinical', 'Clinical', '8 × 95 lb\nRest 2:00', 'Cool and direct')}</View>
     <Head name="Figure" line={say('Who shows you each movement.', 'Finish of the 3D body')} />

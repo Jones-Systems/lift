@@ -16,6 +16,8 @@ export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number
 /** A long lens: body proportions stay true and the near side does not loom. */
 const FOV = 0.27;
 const SHADOW = 2048;
+/** How high the ankle and the ball of a foot sit when it stands flat, in metres. */
+const ANKLE = 0.1, BALL = 0.04;
 /** How strongly the fibres of a working muscle show. More than a tenth reads as stripes, not as muscle. */
 const FIBRE = 0.09;
 /** How far muscles that show timing are taken out of the light and shade: 0 not at all, 1 completely. */
@@ -136,10 +138,15 @@ void main(){ vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=vShadow.xyz*
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*6.,0.,aPos.z*6.)*2.+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;
 const FS_FLOOR = `#version 300 es
-precision highp float; precision highp sampler2DShadow; in vec2 vP; in vec4 vShadow; uniform sampler2DShadow uSM; uniform vec3 uInk, uPool; uniform float uShade; uniform vec4 uFeet[2], uBox; uniform vec2 uFoot; out vec4 col;
+precision highp float; precision highp sampler2DShadow; in vec2 vP; in vec4 vShadow; uniform sampler2DShadow uSM; uniform vec3 uInk, uPool; uniform float uShade; uniform vec4 uFeet[2], uBox; uniform vec2 uFoot, uSole[2], uBar; out vec4 col;
 void main(){ float r=length(vP); float a=0.;
- { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+vec2(x,y)*.0026,q.z-.0008)); a=(1.-s/25.)*uShade*(1.-smoothstep(1.1,2.6,r)); }
- for(int i=0;i<2;i++){ vec2 d=vP-uFeet[i].xy; float c=exp(-dot(d,d)*uFeet[i].w)*uFeet[i].z; a+=c*uShade*(1.-a); }
+ // Plates hang high above the floor, so what they throw is wide and faint. The body stands on it, so what it throws is firm.
+ // The samples stand askew, so a straight edge fades evenly and not in steps.
+ mat2 turn=mat2(.89,.456,-.456,.89); float far=uBar.y*smoothstep(.5,.6,abs(vP.x+uBar.x)), fade=1.-smoothstep(1.1,2.6,r);
+ { vec3 q=vShadow.xyz*.5+.5; float s=0.; for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++) s+=texture(uSM,vec3(q.xy+turn*vec2(x,y)*.0026,q.z-.0008)); a=(1.-s/25.)*uShade*fade*(1.-far);
+  if(far>0.){ s=0.; for(int y=-4;y<=4;y++) for(int x=-4;x<=4;x++) s+=texture(uSM,vec3(q.xy+turn*vec2(x,y)*.0085,q.z-.0008)); a+=(1.-s/81.)*uShade*fade*far*.5; } }
+ // Dark right along each sole and gone a hand's width out. A heel or a toe that leaves the floor takes its part away.
+ for(int i=0;i<2;i++){ vec2 u=uFeet[i].zw-uFeet[i].xy, d=vP-uFeet[i].xy; float t=clamp(dot(d,u)/max(dot(u,u),1e-5),0.,1.), g=length(d-u*t), on=mix(uSole[i].x,uSole[i].y,t); a+=on*min(1.,uShade*(1.5*(1.-smoothstep(.03,.085,g))+.7*exp(-g*g*90.)))*(1.-a); }
  // The shadow thins out with distance from the body and is gone before the side of the picture, so no box shows.
  { vec2 q=(gl_FragCoord.xy-uBox.xy)/uBox.zw-uFoot; float side=q.x>0.?1.-uFoot.x:uFoot.x; q.x/=side*.98; q.y=max(0.,q.y)*uBox.w/uBox.z/(side*.62); a*=pow(1.-smoothstep(.12,1.,length(q)),1.15)*smoothstep(0.,.03,(gl_FragCoord.y-uBox.y)/uBox.w); }
  // The pool of light is added, and the shadow takes it away again, so a shadow is always darker than its floor.
@@ -389,7 +396,7 @@ export class FormRenderer {
       gl.viewport(x, y, w, h); gl.scissor(...cut); gl.depthMask(true); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND);
       const { vp, eye } = this.camera(v);
       if (this.stage) { const bg = this.program('bg', VS_BG, FS_BG); gl.useProgram(bg.p); gl.uniform3fv(bg.u('uTop'), rgb(look.bg[0])); gl.uniform3fv(bg.u('uBot'), rgb(look.bg[1])); gl.uniform1f(bg.u('uCover'), 1); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
-      if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp, look, [x, y, w, h]);
+      if (v.pitch > -0.02) this.floor(track, frame.row, vp, svp, L, look, [x, y, w, h]);
       const surf = this.program('body', VS, FS_BODY); gl.useProgram(surf.p); gl.uniform3fv(surf.u('uEye'), eye); gl.uniform3fv(surf.u('uL'), L); gl.uniform1i(surf.u('uSM'), 1);
       gl.uniform1f(surf.u('uDress'), look.dress ? 1 : 0);
       for (const [n, c] of [['uBody', look.body], ['uShorts', look.shorts], ['uVeil', look.veil], ['uTop', look.dress?.shirt ?? look.body], ['uLegs', look.dress?.legs ?? look.body], ['uShoe', look.dress?.shoe ?? look.body], ['uHair', look.dress?.hair ?? look.body], ['uSole', look.dress?.sole ?? look.body]]) gl.uniform3fv(surf.u(n), rgb(c));
@@ -441,10 +448,12 @@ export class FormRenderer {
     const gl = this.gl; gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), this.jointAt('ulnaL')); gl.uniform3fv(p.u('uWrist'), this.jointAt('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform1fv(p.u('uLevel'), this.level); gl.uniform1f(p.u('uFlex'), this.show.flex ? FLEX : 0);
     gl.bindVertexArray(body); gl.drawElements(gl.TRIANGLES, this.figure.indices.length, gl.UNSIGNED_INT, 0);
   }
-  private floor(track: Track, row: Float32Array, vp: M4, svp: M4, look: Look, box: readonly number[]): void {
+  private floor(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], look: Look, box: readonly number[]): void {
     const gl = this.gl, p = this.program('floor', VS_FLOOR, FS_FLOOR), c = (this.bounds.z0 + this.bounds.z1) / 2; gl.useProgram(p.p);
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform3fv(p.u('uPool'), this.stage ? rgb(look.pool) : [0, 0, 0]); gl.uniform4fv(p.u('uBox'), box); { const w = vp[11] * c + vp[15]; gl.uniform2f(p.u('uFoot'), (vp[8] * c + vp[12]) / w * 0.5 + 0.5, (vp[9] * c + vp[13]) / w * 0.5 + 0.5); } gl.uniform1f(p.u('uShade'), look.shade);
-    const feet = new Float32Array(8); ['footL', 'footR'].forEach((n, i) => { const o = this.body.names.indexOf(n) * STRIDE + 4, t = this.body.names.indexOf(n.replace('foot', 'toe')) * STRIDE + 4; feet.set([(row[o] + row[t]) / 2, (row[o + 2] + row[t + 2]) / 2 - c, Math.max(0, 1 - row[t + 1] * 6), 160], i * 4); });
+    const feet: number[] = [], sole: number[] = [], joint = (n: string) => { const o = this.body.names.indexOf(n) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2] - c]; };
+    for (const s of ['L', 'R']) { const a = joint(`foot${s}`), b = joint(`toe${s}`), l = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, u = [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; feet.push(a[0] - u[0] * 0.03, a[2] - u[1] * 0.03, b[0] + u[0] * 0.035, b[2] + u[1] * 0.035); sole.push(1 - smooth(ANKLE, ANKLE + 0.09, a[1]), 1 - smooth(BALL, BALL + 0.09, b[1])); }
+    const y = track.hasBar ? row[track.bones * STRIDE + 1] : 0; gl.uniform2fv(p.u('uSole'), sole); gl.uniform2f(p.u('uBar'), L[0] / L[1] * y, track.hasBar ? smooth(0.23, 0.36, y) : 0);
     gl.uniform4fv(p.u('uFeet'), feet); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
   private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], look: Look | null): void {

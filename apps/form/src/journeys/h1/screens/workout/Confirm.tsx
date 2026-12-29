@@ -4,10 +4,11 @@ import { useWindowDimensions, View } from 'react-native';
 import { Icon } from '../../../shared/Icon';
 import { clock, commas, monthDay, MOVES, setCount, type Item } from '../../data';
 import { Arrive, useNow } from '../../motion';
-import { elapsed, tally, useForm } from '../../store';
+import { elapsed, resumeAt, tally, useForm } from '../../store';
 import { useLight } from '../../theme';
 import { border, round, size, space } from '../../tokens';
 import { Button, Plate, Press, Screen, T, useSay } from '../../ui';
+import { plural } from '../record/parts';
 import { Stage } from './Stage';
 import { mark, room } from './tokens';
 
@@ -16,15 +17,15 @@ const sets = (i: Item) => { const same = i.sets.every(x => x.lb === i.sets[0].lb
 
 export function Confirm() {
   const { s, act, workout, sessions } = useForm(), l = useLight(), say = useSay(), live = s.live, id = live?.workout ?? s.week[0], done = !live && s.done.some(x => x.workout === id), w = workout(id), now = useNow(1000), wide = useWindowDimensions().width >= 350 && !s.large, [shown, show] = useState(live?.at.item ?? 0), total = setCount(w), did = live ? tally(live).sets : 0, last = sessions.filter(x => x.workout === id).pop();
-  const start = () => { if (!live) { act({ do: 'start', workout: id }); return; } act({ do: 'resume' }); act({ do: 'go', screen: 'set' }); };
+  const start = () => { if (!live) { act({ do: 'start', workout: id }); return; } const to = resumeAt(live); act({ do: 'resume' }); act({ do: 'go', screen: to }); };
   const item = Math.min(shown, w.items.length - 1);
   return <Screen title="Workout" foot={<View style={{ gap: space.small }}><Button testID="start" icon={done ? 'replay' : 'play'} tone={done ? 'soft' : undefined} label={done ? 'Do it again' : live ? say('Carry on where you were', 'Carry on') : say('Start when you’re ready', 'Start workout')} onPress={start} /></View>}>
     <View style={{ flexDirection: 'row', gap: space.medium, alignItems: 'stretch' }}>
       <View style={{ flex: 1, justifyContent: 'center', gap: space.snug }}>
         <T kind="hero">{w.name}</T>
         <T kind="label" soft>{live ? `${live.pausedAt ? 'Paused' : 'Running'} at ${clock(elapsed(live, now))}` : `${w.minutes} minutes`}</T>
-        <T kind="note" soft>{live ? `${did} of ${total} sets done` : `${w.items.length} exercise${w.items.length === 1 ? '' : 's'}, ${total} sets`}</T>
-        {last && last.lb > 0 && <T kind="note" soft>{done ? say(`Done today. You lifted ${commas(last.lb)} lb in ${last.minutes} minutes.`, `Done today: ${commas(last.lb)} lb in ${last.minutes} min`) : say(`Last time, ${monthDay(last.at)}, you lifted ${commas(last.lb)} lb.`, `Last time, ${monthDay(last.at)}: ${commas(last.lb)} lb in ${last.minutes} min`)}</T>}
+        <T kind="note" soft>{live ? `${did} of ${total} sets done` : `${plural(w.items.length, 'exercise')}, ${plural(total, 'set')}`}</T>
+        {last && last.lb > 0 && <T kind="note" soft>{done ? say(`${last.of ? `You did ${last.sets} of ${last.of} sets today,` : 'Done today. You lifted'} ${commas(last.lb)} lb in ${last.minutes} minutes.`, `${last.of ? `${last.sets} of ${last.of} sets done today` : 'Done today'}: ${commas(last.lb)} lb in ${last.minutes} min`) : say(`Last time, ${monthDay(last.at)}, you lifted ${commas(last.lb)} lb.`, `Last time, ${monthDay(last.at)}: ${commas(last.lb)} lb in ${last.minutes} min`)}</T>}
       </View>
       {wide && <View style={{ width: size.column }}><Stage move={w.items[item].move} height={room.preview} /></View>}
     </View>

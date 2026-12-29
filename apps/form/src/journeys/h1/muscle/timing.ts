@@ -280,6 +280,11 @@ export type Levels = {
   /** Per half: the muscles that get busy early and stay busy to its end. */ steady: Record<'lift' | 'lower', string[]>; /** Per step: 1 for the lift, 0 for the lowering. A pause belongs to the half it leads into. */ up: Uint8Array;
 };
 
+/** Which curve each muscle of the figure follows. Where the curves are about one leg, the same muscle of the other leg gets -1: it stays unmarked. */
+export const slotsOf = (labels: readonly { group: string; side: string; over?: string }[], muscles: readonly string[], timing: Timing): [label: number, curve: number][] => labels.flatMap((l, i) => {
+  const own = muscles.indexOf(l.group), k = own < 0 && l.over ? muscles.indexOf(l.over) : own;
+  return k < 0 ? [] : [[i, timing.side && l.side && l.side !== timing.side ? -1 : k] as [number, number]];
+});
 /** What a muscle's curve rests on in one half. */
 export const basisIn = (t: Timing, m: string, half: 'lift' | 'lower'): Basis => { const b = t.basis[m]; return typeof b === 'string' ? b : b[half]; };
 const at = (c: Curve, h: number): number => {
