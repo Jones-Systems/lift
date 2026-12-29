@@ -75,7 +75,7 @@ function Two({ n, r, onBack, onPick, onPain }: { n: number; r: Round3; onBack: (
       <Top onBack={onBack}>Round {n + 1} of 3</Top>
       <p className="mid soft pad">{r.move}</p>
       <div className="v2two">{r.lifts.map((lift, i) => (
-        <button type="button" key={lift} aria-pressed={on === i} className={on === i ? 'on' : ''} onClick={() => setOn(i as 0 | 1)}>
+        <button type="button" key={lift} aria-label={`Show ${i ? 'that way' : 'this way'}: ${r.names[i]}`} aria-pressed={on === i} className={on === i ? 'on' : ''} onClick={() => setOn(i as 0 | 1)}>
           <Pose className="v2fig" lift={lift} clock={play.clock} room={on === i ? 'tint' : 'paper'} label={`${i ? 'That way' : 'This way'}: ${r.names[i]}`} yaw={r.yaw} zoom={1.62} />
           <span className="v2name"><b>{i ? 'That way' : 'This way'}</b><span>{r.names[i]}</span></span>
         </button>
