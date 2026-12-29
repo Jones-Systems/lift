@@ -1,0 +1,32 @@
+{
+  "code": "SGL",
+  "new": true,
+  "title": "Goals from everyday life: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to train for something you care about, such as carrying shopping upstairs, and to see honestly whether it is getting closer.",
+  "changes": [
+    "1. Standard: the goal is one sentence on Today. Form underlines the words it can train, and progress is read from the person’s own later sentences.",
+    "2. Standard: the 3D person shows a goal as a few moments. The person marks the hard one, the plan adds a set for it, and progress is the mark moving.",
+    "3. Standard: a notebook of real life. Note a time it happened and how it went. Nothing is asked, and Form only points out firsts.",
+    "4. Standard: no goal screen. Every exercise carries its reason inside the workout, and the one question comes while resting."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: one sentence",
+      "path": "?gallery=1&page=set-sgl&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: the hard part",
+      "path": "?gallery=1&page=set-sgl&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: I did it",
+      "path": "?gallery=1&page=set-sgl&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: what it’s for",
+      "path": "?gallery=1&page=set-sgl&chrome=0&v=4"
+    }
+  ]
+}
