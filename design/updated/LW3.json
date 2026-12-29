@@ -1,0 +1,32 @@
+{
+  "code": "LW3",
+  "new": true,
+  "title": "Workout, standard: ten versions",
+  "state": "draft",
+  "summary": "The same full-body workout in ten working layouts, from the list you confirm to the last logged set.",
+  "changes": [
+    "1. One cue at a time: the cue is the largest thing, the movement waits small beside it and can grow.",
+    "2. Reps left, weight right: the movement fills the screen and each hand has its own control.",
+    "3. The whole workout, open: one page, the current movement opens in place, any movement can wait until later.",
+    "4. Along the clock: sets run sideways through real time, and you can pick when to be finished.",
+    "5. A conversation: the coach talks you through it and a set is logged in your own words.",
+    "6. Everything under your thumb: numbers slide sideways low down, a tall log button, and a left-handed mirror.",
+    "7. Prop the phone up: one thing at a time in type you can read from a few steps back.",
+    "8. Cues on soft light: version 1 without frames, light lettering and a frosted log.",
+    "9. Two still moments: version 2 on white, with the start and halfway held still and a rest that rises.",
+    "10. Open list, settled: version 3 as large names on blue-grey, with a raised white sheet for the open one."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. One cue at a time", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=1" },
+    { "title": "2. Reps left, weight right", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=2" },
+    { "title": "3. The whole workout, open", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=3" },
+    { "title": "4. Along the clock", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=4" },
+    { "title": "5. A conversation", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=5" },
+    { "title": "6. Everything under your thumb", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=6" },
+    { "title": "7. Prop the phone up", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=7" },
+    { "title": "8. Cues on soft light", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=8" },
+    { "title": "9. Two still moments", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=9" },
+    { "title": "10. Open list, settled", "path": "?gallery=1&page=layouts-lw3&chrome=0&v=10" }
+  ]
+}
