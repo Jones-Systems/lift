@@ -105,7 +105,10 @@ function Player({ j, guide }: { j: Journey; guide: Guide }) {
 
 function Constraints({ guide }: { guide: Guide }) {
   const p = useColors();
+  const harbor = useVariant() === 'harbor';
   if (!guide.constraints.length) return null;
+  if (harbor) return <View style={s.rowTop}><Icon name="info" color={p.muted} /><View style={[s.fill, s.tiny]}>
+    {guide.constraints.map((text, i) => <Copy key={i} variant="note">{text}</Copy>)}</View></View>;
   return <View style={[s.quote, { borderLeftColor: p.pop }]}>{guide.constraints.map((text, i) =>
     <Copy key={i} variant="note">{text}</Copy>)}</View>;
 }
@@ -128,12 +131,14 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
   const [spacing, delay] = useState(700);
   const [confirm, setConfirm] = useState('');
   const active = j.run?.move.id === guide.id;
-  return <Screen title={cuePage ? 'Your cues' : guide.name} kicker={cuePage ? guide.name : guide.focus}
+  // On Harbor's cue page the cues themselves come first.
+  const cueFirst = cuePage && j.variant === 'harbor';
+  return <Screen scrollKey={j.variant === 'harbor' ? j.route.page : undefined} title={cuePage ? 'Your cues' : guide.name} kicker={cuePage ? guide.name : guide.focus}
     onBack={j.back} right={!cuePage && <Link label="Cues" icon="pin" onPress={() => j.go('cues', { guide: known })} />}
     footer={active && <Action label="Back to workout" icon="arrow" onPress={() => j.go('workout')} />}>
     {!cuePage && <>
       {j.variant !== 'harbor' ? <Player j={j} guide={guide} />
-        : hasPerson(guide) ? <PersonPlayer j={j} guide={guide} credits />
+        : hasPerson(guide) ? <PersonPlayer quiet={j.quiet} large={j.large} guide={guide} credits />
         : <Copy muted>There is no demonstration for this movement yet. Follow the steps below.</Copy>}
       {!!guide.steps.length && <View style={s.section}>
         <Copy variant="heading">How to move</Copy>
@@ -144,7 +149,7 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
       </View>}
       {known.loadLabel && <Copy variant="label" muted>{known.loadLabel}</Copy>}
     </>}
-    <Constraints guide={known} />
+    {!cueFirst && <Constraints guide={known} />}
     <View>
       <Copy variant="heading">{cuePage ? 'What helps you most?' : 'Pin a cue'}</Copy>
       <Copy muted>{known.cues.length ? 'Choose the reminder you want to see first during a set.' : 'No extra cues are available yet.'}</Copy>
@@ -155,6 +160,7 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
         }} />)}
       {!!confirm && primary === confirm && <Copy live color={p.action} variant="label">Pinned for {known.name.toLowerCase()}.</Copy>}
     </View>
+    {cueFirst && <Constraints guide={known} />}
     {!!sequence.length && <Well tint>
       <Copy variant="heading">Hear your cues</Copy>
       <Copy>Listen with your device’s voice. Your pinned cue plays first.</Copy>

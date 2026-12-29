@@ -177,26 +177,51 @@ function hang(c: Cloth, axis: (y: number, side: number) => readonly [number, num
   }
 }
 
+/** Every pair of neighbours once. A pair inside the cloth is met twice, once each way round; pairs along a hem are in `rim`. */
+function pairs(c: Cloth): Uint32Array {
+  const { tris } = c, out = new Uint32Array(tris.length * 2); let n = 0;
+  for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k += 1) { const a = tris[i + k], b = tris[i + (k + 1) % 3]; if (a < b) { out[n] = a; out[n + 1] = b; n += 2; } }
+  return out.subarray(0, n);
+}
 /** Draws the cloth taut over hollows, such as between the shoulder blades, and keeps it clear of the skin. */
-function settle(c: Cloth, skin: Float32Array, up: Float32Array, clear: (v: number) => number, most: (v: number) => number, passes: number): void {
-  const { n, pos, tris, rim } = c, sum = new Float32Array(n * 3), count = new Float32Array(n), edge = new Uint8Array(n);
-  for (const v of rim) edge[v] = 1;
-  for (const v of tris) count[v] += 2;
-  for (let v = 0; v < n; v += 1) if (edge[v]) count[v] = 0;
+function settle(c: Cloth, near: Uint32Array, skin: Float32Array, up: Float32Array, clear: (v: number) => number, most: (v: number) => number, passes: number): void {
+  const { n, pos, rim } = c, sum = new Float32Array(n * 3), count = new Float32Array(n), gap = new Float32Array(n), far = new Float32Array(n);
+  for (const v of near) count[v] += 1;
+  for (const v of rim) count[v] = 0;
   for (const v of rim) count[v] += 1;
-  const gap = Float32Array.from({ length: n }, (_, v) => clear(v)), far = Float32Array.from({ length: n }, (_, v) => most(v));
+  for (let v = 0; v < n; v += 1) { gap[v] = clear(v); far[v] = most(v); }
   for (let pass = 0; pass < passes; pass += 1) {
     sum.fill(0);
-    for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k += 1) { const v = tris[i + k]; if (edge[v]) continue; const a = tris[i + (k + 1) % 3] * 3, b = tris[i + (k + 2) % 3] * 3, o = v * 3; sum[o] += pos[a] + pos[b]; sum[o + 1] += pos[a + 1] + pos[b + 1]; sum[o + 2] += pos[a + 2] + pos[b + 2]; }
+    for (let i = 0; i < near.length; i += 2) { const a = near[i] * 3, b = near[i + 1] * 3; sum[a] += pos[b]; sum[a + 1] += pos[b + 1]; sum[a + 2] += pos[b + 2]; sum[b] += pos[a]; sum[b + 1] += pos[a + 1]; sum[b + 2] += pos[a + 2]; }
+    // A hem only follows itself, or it would creep up the body.
+    for (let i = 0; i < rim.length; i += 1) { const o = rim[i] * 3; sum[o] = sum[o + 1] = sum[o + 2] = 0; }
     for (let i = 0; i < rim.length; i += 2) { const a = rim[i] * 3, b = rim[i + 1] * 3; for (let k = 0; k < 3; k += 1) { sum[a + k] += pos[b + k]; sum[b + k] += pos[a + k]; } }
     for (let v = 0, o = 0; v < n; v += 1, o += 3) {
-      if (!count[v]) continue;
-      for (let k = 0; k < 3; k += 1) pos[o + k] += (sum[o + k] / count[v] - pos[o + k]) * 0.6;
-      const high = (pos[o] - skin[o]) * up[o] + (pos[o + 1] - skin[o + 1]) * up[o + 1] + (pos[o + 2] - skin[o + 2]) * up[o + 2];
-      const back = high < gap[v] ? gap[v] - high : high > far[v] ? far[v] - high : 0;
-      if (back) for (let k = 0; k < 3; k += 1) pos[o + k] += up[o + k] * back;
+      const m = count[v]; if (!m) continue;
+      const x = pos[o] + (sum[o] / m - pos[o]) * 0.8, y = pos[o + 1] + (sum[o + 1] / m - pos[o + 1]) * 0.8, z = pos[o + 2] + (sum[o + 2] / m - pos[o + 2]) * 0.8, high = (x - skin[o]) * up[o] + (y - skin[o + 1]) * up[o + 1] + (z - skin[o + 2]) * up[o + 2], back = high < gap[v] ? gap[v] - high : high > far[v] ? far[v] - high : 0;
+      pos[o] = x + up[o] * back; pos[o + 1] = y + up[o + 1] * back; pos[o + 2] = z + up[o + 2] * back;
     }
   }
+}
+/** Under the arm a sleeve turns with the body and the arm in equal parts, so the cloth spreads there instead of creasing. */
+function ease(c: Cloth, near: Uint32Array, use: (v: number) => number, bones: number, passes: number): void {
+  const id = new Int32Array(c.n).fill(-1), own: number[] = [], links: number[] = [];
+  for (let v = 0; v < c.n; v += 1) if (use(v) > 0) { id[v] = own.length; own.push(v); }
+  for (let i = 0; i < near.length; i += 2) if (id[near[i]] >= 0 && id[near[i + 1]] >= 0) links.push(id[near[i]], id[near[i + 1]]);
+  const seen = new Set<number>(); for (const v of own) for (let k = 0; k < 4; k += 1) if (c.weights[v * 4 + k]) seen.add(c.bones[v * 4 + k]);
+  const list = [...seen], B = list.length, at = new Int32Array(bones); list.forEach((b, i) => { at[b] = i; });
+  let w = new Float32Array(own.length * B), next = new Float32Array(own.length * B); const share = Float32Array.from(own, (v) => use(v)), count = new Float32Array(own.length); for (const v of links) count[v] += 1;
+  own.forEach((v, i) => { for (let k = 0; k < 4; k += 1) w[i * B + at[c.bones[v * 4 + k]]] += c.weights[v * 4 + k] / 255; });
+  for (let pass = 0; pass < passes; pass += 1) {
+    next.fill(0);
+    for (let i = 0; i < links.length; i += 2) { const a = links[i] * B, b = links[i + 1] * B; for (let k = 0; k < B; k += 1) { next[a + k] += w[b + k]; next[b + k] += w[a + k]; } }
+    for (let v = 0; v < own.length; v += 1) for (let k = 0; k < B; k += 1) { const o = v * B + k; next[o] = count[v] ? w[o] + (next[o] / count[v] - w[o]) * share[v] : w[o]; }
+    [w, next] = [next, w];
+  }
+  own.forEach((v, i) => {
+    const best = [0, 0, 0, 0], who = [0, 0, 0, 0]; for (let k = 0; k < B; k += 1) { const x = w[i * B + k]; let p = 4; while (p > 0 && x > best[p - 1]) p -= 1; if (p < 4) { best.splice(p, 0, x); best.pop(); who.splice(p, 0, list[k]); who.pop(); } }
+    const all = best[0] + best[1] + best[2] + best[3] || 1; let left = 255; for (let k = 3; k >= 0; k -= 1) { const x = k ? Math.round(best[k] / all * 255) : left; left -= x; c.bones[v * 4 + k] = who[k]; c.weights[v * 4 + k] = x; }
+  });
 }
 /** Cloth does not press into the body where it is slack: gentle folds, a few millimetres deep. */
 function fold(c: Cloth, depth: (v: number, x: number, y: number, z: number) => number): void {
@@ -234,10 +259,14 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   const far = Float32Array.from({ length: top.n }, (_, v) => down(skinTop[v * 3], skinTop[v * 3 + 1], skinTop[v * 3 + 2]));
   const collar = (v: number) => arm(v) > 0.5 ? 1 : step01(0, 0.05, -neckAt(skinTop[v * 3], ySkin(v), skinTop[v * 3 + 2]));
   const clearTop = (v: number) => (0.003 + 0.0025 * collar(v) + 0.005 * step01(1.34, 1.2, ySkin(v)) + 0.004 * step01(0.93, 0.88, ySkin(v))) * step01(0.05, 0.5, top.extra[v * 4]), mostTop = (v: number) => 0.0045 + 0.05 * collar(v);
-  settle(top, skinTop, upTop, clearTop, mostTop, 40);
+  const nearTop = pairs(top), nearLegs = pairs(legs);
+  settle(top, nearTop, skinTop, upTop, clearTop, mostTop, 32);
   hang(top, (y) => [0, y, 0.018], ySkin, (v) => (1 - step01(0.2, 0.6, arm(v))) * step01(1.33, 1.24, ySkin(v)), 1.32, SHIRT_HEM - 0.005, 0.009, 0.16, 0.03, false);
-  hang(top, (t, side) => [(S[0] + upper[0] * t) * side, S[1] + upper[1] * t, S[2] + upper[2] * t], (v) => far[v], (v) => step01(0.5, 0.9, arm(v)) * step01(0.08, 0.3, far[v]), 0.05, SLEEVE + 0.01, 0.01, 0.0, 0.017, true);
-  settle(top, skinTop, upTop, clearTop, mostTop, 7);
+  hang(top, (t, side) => [(S[0] + upper[0] * t) * side, S[1] + upper[1] * t, S[2] + upper[2] * t], (v) => far[v], (v) => step01(0.5, 0.9, arm(v)) * step01(0.08, 0.3, far[v]), 0.05, SLEEVE + 0.01, 0.008, 0.02, 0.012, true);
+  settle(top, nearTop, skinTop, upTop, clearTop, mostTop, 5);
+  // Deep in the armpit the cloth stays with the skin. Drawn across the hollow, it would turn inside out when the arm goes up.
+  for (let v = 0; v < top.n; v += 1) { const o = v * 3, pit = step01(0.05, 0.02, Math.hypot(Math.abs(skinTop[o]) - 0.187, ySkin(v) - 1.215)) * step01(0.1, 0.045, Math.abs(skinTop[o + 2] + 0.008)) * (arm(v) > 0.5 ? step01(0.6, 0.45, far[v]) : 1); if (pit) for (let k = 0; k < 3; k += 1) top.pos[o + k] += (skinTop[o + k] + upTop[o + k] * 0.002 - top.pos[o + k]) * pit; }
+  ease(top, nearTop, (v) => 0.8 * step01(0.12, 0.15, Math.abs(skinTop[v * 3])) * step01(1.12, 1.18, ySkin(v)) * step01(1.36, 1.3, ySkin(v)) * step01(0.75, 0.45, far[v]), bones.length, 14);
   fold(top, (v, x, y, z) => { const a = arm(v), low = step01(1.12, 0.92, y) * (1 - a), flank = (1 - a) * step01(0.05, 0.12, Math.abs(x)) * step01(1.3, 1.2, y), turn = Math.atan2(x, z - 0.018); return low * (0.0026 * Math.sin(turn * 6 + 7 * y + 1.3) + 0.0012 * Math.sin(turn * 11 - 12 * y)) + flank * step01(0.1, 0.02, z) * 0.0013 * Math.sin(34 * y + 22 * Math.abs(x) + 2 * x) + a * step01(0.15, 0.5, far[v]) * 0.0014 * Math.sin(far[v] * 17 + turn * 2); });
   // Cloth spans the seat instead of following the cleft.
   const seat = new Float32Array(24), rung = (y: number) => Math.round((y - 0.75) / 0.01); for (let v = 0; v < legs.n; v += 1) { const x = Math.abs(legs.pos[v * 3]), k = rung(legs.pos[v * 3 + 1]); if (x > 0.035 && x < 0.075 && k >= 0 && k < 24) seat[k] = Math.min(seat[k], legs.pos[v * 3 + 2]); }
@@ -245,9 +274,9 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   const skinLegs = legs.pos.slice(), upLegs = normals(skinLegs, legs.tris), joint = [at('femL'), at('tibL'), at('footL')], yLeg = (v: number) => skinLegs[v * 3 + 1];
   const limb = (y: number, side: number): readonly [number, number, number] => { const [a, b] = y > joint[1][1] ? [joint[0], joint[1]] : [joint[1], joint[2]], t = (y - a[1]) / (b[1] - a[1]); return [(a[0] + (b[0] - a[0]) * t) * side, y, a[2] + (b[2] - a[2]) * t]; };
   const clearLegs = (v: number) => (0.001 + 0.007 * step01(0.9, 0.8, yLeg(v))) * step01(0.05, 0.5, legs.extra[v * 4]), mostLegs = (v: number) => 0.002 + 0.06 * step01(0.9, 0.84, yLeg(v));
-  settle(legs, skinLegs, upLegs, clearLegs, mostLegs, 46);
+  settle(legs, nearLegs, skinLegs, upLegs, clearLegs, mostLegs, 34);
   hang(legs, limb, yLeg, (v) => step01(CROTCH + 0.01, CROTCH - 0.09, yLeg(v)), 0.75, TROUSER_HEM - 0.005, 0.009, 0.05, 0.03, true);
-  settle(legs, skinLegs, upLegs, clearLegs, mostLegs, 7);
+  settle(legs, nearLegs, skinLegs, upLegs, clearLegs, mostLegs, 5);
   fold(legs, (v, x, y, z) => { const c = limb(y, x > 0 ? 1 : -1), turn = Math.atan2(x - c[0], z - c[2]), knee = Math.exp(-(((y - 0.44) / 0.1) ** 2)), ankle = step01(0.3, 0.13, y); return step01(0.8, 0.7, y) * (0.0016 * Math.sin(turn * 3 + y * 21) + knee * 0.0016 * Math.sin(y * 70 + turn * 1.5) + ankle * step01(0.088, 0.12, y) * 0.0024 * Math.sin(y * 62 + turn * 1.2)); });
   for (let v = 0; v < legs.n; v += 1) if (yLeg(v) < CROTCH) { const x = skinLegs[v * 3] > 0 ? 1 : -1; legs.pos[v * 3] = x * Math.max(0.004, legs.pos[v * 3] * x); }
 
@@ -259,9 +288,11 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   // Skin that no opening can show is left out: it saves work and can never come through the cloth.
   const keep: number[] = [], hidden = (v: number) => shirt[v] < -under || trousers[v] < -under || base[v * 3 + 1] < 0.045, f = fig.indices;
   for (let i = 0; i < f.length; i += 3) if (!hidden(f[i]) || !hidden(f[i + 1]) || !hidden(f[i + 2])) keep.push(f[i], f[i + 1], f[i + 2]);
-  const total = parts.reduce((n, { c }) => n + c.n, count), all: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), extra: new Float32Array(total * 4), part: new Uint8Array(total), indices: new Uint32Array(parts.reduce((n, { c }) => n + c.tris.length, keep.length)) };
-  all.pos.set(pos); all.nor.set(normals(pos, f)); all.bones.set(fig.bones); all.weights.set(fig.weights); all.extra.set(extra); all.indices.set(keep);
-  let v0 = count, i0 = keep.length;
+  const slot = new Int32Array(count).fill(-1), nor = normals(pos, f); let kept = 0; for (let i = 0; i < keep.length; i += 1) { const v = keep[i]; if (slot[v] < 0) { slot[v] = kept; kept += 1; } keep[i] = slot[v]; }
+  const total = parts.reduce((n, { c }) => n + c.n, kept), all: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), extra: new Float32Array(total * 4), part: new Uint8Array(total), indices: new Uint32Array(parts.reduce((n, { c }) => n + c.tris.length, keep.length)) };
+  for (let v = 0; v < count; v += 1) { const o = slot[v]; if (o < 0) continue; for (let k = 0; k < 3; k += 1) { all.pos[o * 3 + k] = pos[v * 3 + k]; all.nor[o * 3 + k] = nor[v * 3 + k]; } for (let k = 0; k < 4; k += 1) { all.bones[o * 4 + k] = fig.bones[v * 4 + k]; all.weights[o * 4 + k] = fig.weights[v * 4 + k]; all.extra[o * 4 + k] = extra[v * 4 + k]; } }
+  all.indices.set(keep);
+  let v0 = kept, i0 = keep.length;
   for (const { c, id } of parts) {
     all.pos.set(c.pos, v0 * 3); all.nor.set(normals(c.pos, c.tris), v0 * 3); all.bones.set(c.bones, v0 * 4); all.weights.set(c.weights, v0 * 4); all.extra.set(c.extra, v0 * 4); all.part.fill(id, v0, v0 + c.n);
     for (let i = 0; i < c.tris.length; i += 1) all.indices[i0 + i] = c.tris[i] + v0;

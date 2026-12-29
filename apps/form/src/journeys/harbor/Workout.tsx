@@ -16,6 +16,8 @@ import { useTone } from './tone';
 import { s, size } from './tokens';
 import { s as w, stage } from './workout.tokens';
 
+/** The body's makers ask to be named wherever it is shown. The movement guide has the full credit. */
+const credit = '3D body: Blender Studio, CC0 · BodyParts3D, CC BY 4.0';
 type Live = { j: Journey; run: Training };
 const planned = (run: Training) => run.session.routine.moves.reduce((sum, move) => sum + move.sets, 0);
 
@@ -180,6 +182,7 @@ function Working({ j, run }: Live) {
       {editing && <Button kind="link" label="Cancel edit" onPress={run.cancelEdit} reason={reason} />}
       <Button testID="workout-confirm" icon="check" label={editing ? 'Save changes' : 'Confirm set'}
         onPress={run.save} reason={saveReason} />
+      {figureMove(move.movement) && <Copy face="credit" quiet style={[s.center, w.credit]}>{credit}</Copy>}
     </Footer>
   </>;
 }

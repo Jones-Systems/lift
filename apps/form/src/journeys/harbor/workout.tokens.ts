@@ -4,11 +4,13 @@ export const stage = {
   /** The small view at the top right, and the space the name and lead cue always leave for it. */
   mini: { w: 104, h: 128 }, miniShort: { w: 92, h: 112 }, gap: 14, gutter: 24,
   /** Room for the playback row under the large view. */
+  /** Someone standing may lean a little over the words' empty side. */
+  reach: 1.35, lean: 8,
   keys: 52, side: 12, least: 118,
   min: 216, large: 620, headGuess: 96,
   /** Times the movement plays through before the cues take over, and the wait where nothing can play. */
-  reps: 2, wait: 11_000,
-  leave: 150, arrive: 260, settle: 200, bar: 900,
+  reps: 2, wait: 12_000,
+  leave: 150, arrive: 260, settle: 130, bar: 900,
 };
 export const s = StyleSheet.create({
   screen: { flexGrow: 1 },
@@ -25,9 +27,11 @@ export const s = StyleSheet.create({
   lead: { gap: 4, paddingTop: 8, paddingBottom: 10 },
   keys: { position: 'absolute', left: stage.gutter, right: stage.gutter, bottom: 0, minHeight: 44,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  pose: { position: 'absolute', left: stage.gutter, bottom: 50 },
   keyset: { flexDirection: 'row', gap: 8 },
   pill: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   other: { minHeight: 50, paddingVertical: 10, borderTopWidth: 1, justifyContent: 'center' },
+  otherShort: { minHeight: 44, paddingVertical: 7 },
   list: { paddingHorizontal: stage.gutter },
   listEnd: { paddingBottom: 24 },
   listArea: { position: 'absolute', left: 0, right: 0, bottom: 50 },
@@ -39,6 +43,7 @@ export const s = StyleSheet.create({
   timer: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 12, minHeight: 160 },
   restBar: { height: 4, borderRadius: 2, width: '56%', maxWidth: 260, overflow: 'hidden', marginTop: 6 },
   restFill: { height: 4, borderRadius: 2 },
+  credit: { marginTop: -1, marginBottom: -6 },
   card: { borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, gap: 4 },
   moveRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, paddingVertical: 10 },
 });

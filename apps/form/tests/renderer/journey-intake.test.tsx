@@ -122,8 +122,14 @@ test.each(['harbor', 'tempo'] as const)('%s practice stays local and respects mo
   expect(await screen.findByText(variant === 'harbor' ? 'Strength for everyday life.' : 'Stronger, set by set.')).toBeTruthy();
   expect(screen.queryByTestId('a-signin-apple')).toBeNull();
   await press('intake-try');
-  await fireEvent.press(screen.getByRole('button', { name: 'Show squat position' }));
-  expect(screen.getByRole('button', { name: 'Show standing position' })).toBeTruthy();
+  if (variant === 'tempo') {
+    await fireEvent.press(screen.getByRole('button', { name: 'Show squat position' }));
+    expect(screen.getByRole('button', { name: 'Show standing position' })).toBeTruthy();
+  } else {
+    // Harbor's 3D person has pose controls only where it can be drawn live, which a phone build cannot.
+    expect(screen.queryByRole('radio', { name: 'Hold' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /squat position|Play/ })).toBeNull();
+  }
   await fireEvent.press(screen.getByRole('button', { name: 'Increase Reps' }));
   await press('practice-log');
   expect(screen.getByText('One practice set · 2 reps')).toBeTruthy();

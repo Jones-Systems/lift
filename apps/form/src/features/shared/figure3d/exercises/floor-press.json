@@ -36,7 +36,7 @@
   "pose": {
     "lumbar": -6,
     "neck": 0,
-    "retract": 12
+    "retract": [8, 1]
   },
   "muscles": {
     "primary": ["pecs", "triceps"],

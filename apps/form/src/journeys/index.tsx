@@ -1,5 +1,5 @@
 import React, { useId, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { AccountHome } from './account';
@@ -9,7 +9,8 @@ import type { Direction } from './port';
 import { SampleHome, type Recovery } from './sample';
 import { Action, Appearance, Choice, Copy, Link, Screen, Well } from './shared/ui';
 import { Icon } from './shared/Icon';
-import { palettes, s, veil } from './shared/tokens';
+import { palettes, s } from './shared/tokens';
+import { field, tones } from './harbor/tone.tokens';
 import { Bands } from './tempo/Bands';
 
 function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () => void; variant: Direction }) {
@@ -32,20 +33,18 @@ function ProfileRecovery({ state, back, variant }: { state: Recovery; back?: () 
   </Appearance>;
 }
 
+/** Harbor's daylight page color. */
 function HarborCover() {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const mist = palettes.harbor.light;
-  return <>
-    <Image accessible={false} resizeMode="cover" style={s.horizon} source={require('../../assets/journeys/dawn.jpg')} />
-    <Svg width="100%" height="100%" style={s.shade}>
-      <Defs>
-        <LinearGradient id={id} x1="0" x2="1" y1="0" y2="0">
-          {veil.map(stop => <Stop key={stop.at} offset={stop.at} stopColor={mist} stopOpacity={stop.opacity} />)}
-        </LinearGradient>
-      </Defs>
-      <Rect width="100%" height="100%" fill={'url(#' + id + ')'} />
-    </Svg>
-  </>;
+  const [from, to] = tones.day.field;
+  return <Svg width="100%" height="100%" style={s.shade}>
+    <Defs>
+      <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+        <Stop offset={0} stopColor={from} /><Stop offset={field.settle} stopColor={to} />
+      </LinearGradient>
+    </Defs>
+    <Rect width="100%" height="100%" fill={'url(#' + id + ')'} />
+  </Svg>;
 }
 
 function Option({ variant, choose }: { variant: Direction; choose(): void }) {
@@ -59,7 +58,7 @@ function Option({ variant, choose }: { variant: Direction; choose(): void }) {
     <Pressable accessibilityRole="button" accessibilityLabel={'Open ' + name} accessibilityHint={description}
       onPress={choose} testID={'choose-' + variant} style={({ pressed }) => [s.option, pressed && s.pressed]}>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-        style={[s.shade, fullText && s.quietArt]}>
+        style={[s.shade, fullText && !harbor && s.quietArt]}>
         {harbor ? <HarborCover /> : <View style={s.loop}><Bands days={3} quiet /></View>}
       </View>
       <View style={s.optionContent}>

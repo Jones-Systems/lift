@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { civil, dayText, shift } from '../dates';
+import { toneOf } from '../harbor/tone';
 import type { Journey } from '../model';
 import type { Session } from '../port';
 import { BodyWeight } from './Body';
@@ -15,7 +16,7 @@ type Props = { j: Journey };
 
 function useStyles(j: Journey) {
   const { width, fontScale } = useWindowDimensions();
-  return stylesFor(j.variant, j.large || j.data.prefs.largeText, width, fontScale);
+  return stylesFor(j.variant, j.large || j.data.prefs.largeText, width, fontScale, toneOf(j));
 }
 
 function Facts({ s, items }: { s: Styles; items: [string, string | number][] }) {
@@ -46,7 +47,7 @@ function Volumes({ j, s, row }: Props & { s: Styles; row: Workout }) {
 function Workouts({ j, s, rows }: Props & { s: Styles; rows: Workout[] }) {
   const [limit, setLimit] = useState(8);
   return <View style={s.rule}>
-    <Text accessibilityRole="header" style={s.section}>{s.harbor ? 'Workout journal' : 'Workouts'}</Text>
+    <Text accessibilityRole="header" style={s.section}>Workouts</Text>
     <View>
       {rows.slice(-limit).reverse().map(row => <Pressable key={row.session.id} accessibilityRole="button"
         accessibilityHint="Open workout details" onPress={() => j.go('detail', { session: row.session })}
@@ -92,7 +93,7 @@ function Header({ s, start, today, period, select }: {
         <Text accessibilityRole="header" dynamicTypeRamp="largeTitle" style={s.title}>Progress</Text>
         <Text style={s.meta}>{range}</Text>
       </View>
-      {!s.large && <Signature s={s} />}
+      {!s.large && !s.harbor && <Signature s={s} />}
     </View>
     <View style={s.periods}>
       {periods.map(item => <Pressable key={item} accessibilityRole="button" accessibilityLabel={item}
@@ -171,7 +172,7 @@ function Details({ j, s, session }: Props & { s: Styles; session: Session }) {
           <Text style={s.meta}>{`${session.completedAt ? 'Finished' : 'Started'} · ${sessionDate(row, j.data.schedule?.value?.zone)}`}</Text>
           <Text accessibilityRole="header" dynamicTypeRamp="title1" style={s.detailTitle}>{routine.name}</Text>
         </View>
-        {!s.large && <Signature s={s} />}
+        {!s.large && !s.harbor && <Signature s={s} />}
       </View>
       {!session.completedAt && <Text style={s.body}>Unfinished workout · Confirmed sets only</Text>}
     </View>

@@ -56,7 +56,7 @@
     "toeOut": 2
   },
   "pose": {
-    "lumbar": 4,
+    "lumbar": -3,
     "neck": 0
   },
   "muscles": {

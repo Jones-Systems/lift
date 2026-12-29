@@ -3,7 +3,7 @@
 import { BAR_RADIUS, SIDES, type Body, type Hold, type Side } from './body';
 import { read, type Exercise } from './exercise';
 import { add, clamp, cross, dot, inv, len, mix, rotate, scale, sub, unit, type Vec } from './math';
-import { createClip, holdOf, type Clip, type Props } from './motion';
+import { createClip, holdOf, SKULL_BACK, type Clip, type Props } from './motion';
 import { at, type Bones } from './solve';
 import { compileTrack, sampleTrack, STRIDE } from './track';
 
@@ -138,6 +138,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
     if (rod) clear = Math.min(clear, headGap(body, p.bones, rod));
     // A bar on the back lies in the muscle of the upper back, which this outline of the front does not cover.
     if (!('from' in e.hands && e.hands.from === 'back')) { const gap = loadGap(body, p.bones, p.props); skin = { thigh: Math.min(skin.thigh, gap.thigh), trunk: Math.min(skin.trunk, gap.trunk) }; }
+    if (e.root.mode === 'lie') { const over = Math.min(...SKULL_BACK.map(([y, z]) => at(body, p.bones, 'head', [0, y, z])[1])) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
     if (p.props.bench) { const over = (Math.min(...headLine(body, p.bones).map((q) => q[1])) - p.props.bench.height) * 1000; if (Math.abs(over) > Math.abs(rested)) rested = over; }
     for (const S of SIDES) {
       const k = S === 'L' ? 1 : -1;
@@ -159,6 +160,9 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
       if (p.angles[S].elbow > 150) fail('elbow', `The elbow is folded to ${p.angles[S].elbow.toFixed(0)} degrees, past where it stops.`);
       if (held) grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S][hold]), [k * hands, held[1], held[2]]));
       if (e.hands.mode === 'floor') grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].palm), at(body, first.bones, 'hand' + S, body.arm[S].palm)));
+      // A flat hand on the floor or a wall stays where it was put, and so do the elbows of a body held on its forearms.
+      if (e.hands.mode === 'placed') { const own = (S === 'R' && e.hands.right) || e.hands.left; if (own.on === 'floor' && (own.grasp ?? e.hands.grasp) === 'flat') grip = Math.max(grip, gap(at(body, p.bones, 'hand' + S, body.arm[S].palm), at(body, first.bones, 'hand' + S, body.arm[S].palm))); }
+      if (e.root.mode === 'forearms') grip = Math.max(grip, gap(p.bones['ulna' + S].p, first.bones['ulna' + S].p));
       if (e.root.mode !== 'hang' && !(e.root.mode === 'lie' && e.root.legs) && !(S === 'R' && e.feet.rear && typeof e.feet.rear.back !== 'number')) slip = Math.max(slip, gap(p.bones['toe' + S].p, first.bones['toe' + S].p));
       for (const [name, clear] of [['tib', 0.045], ['ulna', 0.03], ['hand', 0.015]] as const) floor = Math.max(floor, (clear - p.bones[name + S].p[1]) * 1000);
     }
@@ -207,7 +211,7 @@ export function audit(body: Body, e: Exercise, clip: Clip = createClip(body, e))
   // The outline is good to about 5 mm, and a bar on the chest lies in the hollow between the two sides of it.
   if (skin.thigh < -0.005) fail('skin', `The weight goes ${(-skin.thigh * 1000).toFixed(0)} mm into a thigh. Move the hands out or the bar forward.`);
   if (skin.trunk < -0.01) fail('skin', `The weight goes ${(-skin.trunk * 1000).toFixed(0)} mm into the trunk.`);
-  if (Math.abs(rested) > 12) fail('head-rest', `The back of the head is ${Math.abs(rested).toFixed(0)} mm ${rested > 0 ? 'above' : 'into'} the bench. It belongs on the pad.`);
+  if (Math.abs(rested) > 12) fail('head-rest', `The back of the head is ${Math.abs(rested).toFixed(0)} mm ${rested > 0 ? 'above' : 'into'} ${e.root.mode === 'lie' ? 'the floor. It belongs on it.' : 'the bench. It belongs on the pad.'}`);
   if (swung > 4) fail('hang', `The body hangs ${swung.toFixed(0)} cm away from under the bar.`);
   if (jolt > 12) fail('elbow-jolt', `The elbow changes speed at ${jolt.toFixed(0)} m/s2 against the trunk.`);
   if (slip > 1) fail('slip', `A planted foot moves ${slip.toFixed(0)} mm.`);

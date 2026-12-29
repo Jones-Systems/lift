@@ -334,17 +334,18 @@ function flatHand(body: Body, S: Side): Grasp {
 
 /** A hand with nothing in it, hanging loosely: how far each finger is bent at its three joints, added up, in degrees. */
 const LOOSE = { i: [16, 38, 50], m: [21, 47, 62], r: [25, 53, 69], l: [28, 57, 72] }, LOOSE_THUMB = [6, 14, 24];
-/** Radius of what a softly closed hand could hold, in metres. */
-const SOFT = 0.0155;
+/** How far a softly closed hand has gone from hanging loosely to a fist, and the radius of the thin handle that fist would fit, in metres. */
+const SOFT = 0.9, SLIM = 0.0121;
 /** Sets the fingers of a hand with nothing in it. */
 export function createEmptyHand(body: Body, look: 'relaxed' | 'soft' | 'flat'): (bones: Bones, S: Side) => void {
   const made = {} as Record<Side, Grasp>;
   for (const S of SIDES) {
-    if (look !== 'relaxed') { made[S] = look === 'flat' ? flatHand(body, S) : closeHand(body, S, 'grip', 0, SOFT); continue; }
+    if (look === 'flat') { made[S] = flatHand(body, S); continue; }
     const q = body.arm[S].hand, k = S === 'L' ? 1 : -1, out: Grasp = {};
     for (const f of FINGERS) body.arm[S].fingers[f].forEach(([aside, bent], i) => { out[f + (i + 1) + S] = mul(turn(rotate(q, X), bent - LOOSE[f][i]), turn(rotate(q, Z), k * TOGETHER[f] / (i ? 2 : 1) - aside * 0.6)); });
     let r = turn(X, 0);
     ['thA', 'thB', 'thC'].forEach((n, i) => { r = mul(r, turn(rotate(q, Y), -k * LOOSE_THUMB[i])); out[n + S] = r; });
+    if (look === 'soft') { const fist = closeHand(body, S, 'grip', 0, SLIM); for (const n of Object.keys(out)) out[n] = slerp(out[n], fist[n], SOFT); }
     made[S] = out;
   }
   return (bones, S) => {

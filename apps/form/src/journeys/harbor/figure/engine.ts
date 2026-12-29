@@ -17,7 +17,7 @@ export type Host = { el: HTMLElement; options: Options; onRep?: (count: number) 
 type Camera = { yaw: number; pitch: number; spin: number };
 
 /** An easy pace to follow. */
-const SPEED = 0.8;
+const SPEED = 0.9;
 const TURN = 0.011;
 const css = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' };
 

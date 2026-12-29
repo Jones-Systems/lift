@@ -231,7 +231,7 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
     <View style={s.inset}>
       <Copy quiet>{tried ? 'Done. This set stays out of your history.' : 'Try the controls. Nothing here is saved.'}</Copy>
     </View>
-    <View style={[s.inset, s.after]}><Player j={j} guide={move} compact={short ? 'short' : 'compact'} /></View>
+    <View style={[s.inset, s.after]}><Player quiet={j.quiet} large={j.large} guide={move} compact={short ? 'short' : 'compact'} /></View>
     <View style={[s.inset, s.after]}>
       {tried ? <View style={s.group}>
         <View style={[plan.done, { backgroundColor: tone.surface }]} accessibilityLiveRegion="polite">

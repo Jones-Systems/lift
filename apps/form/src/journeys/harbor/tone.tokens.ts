@@ -10,13 +10,13 @@ const light = {
   surface: '#FFFDF6A8', raised: '#FFFDF6', chosen: '#0B57471F', line: '#16382F29', border: '#5F776D',
 };
 const dark = {
-  ink: '#F7F3E8', muted: '#C3D3CA', action: '#F4E3BF', pressed: '#DDC899', onAction: '#17352E',
-  surface: '#F7F3E81C', raised: '#2C5D54', chosen: '#F4E3BF2E', line: '#F7F3E830', border: '#A9BFB4',
+  ink: '#F7F3E8', muted: '#D0DDD5', action: '#F4E3BF', pressed: '#DDC899', onAction: '#17352E',
+  surface: '#F7F3E817', raised: '#2C5D54', chosen: '#F4E3BF2E', line: '#F7F3E830', border: '#A9BFB4',
 };
 export const tones = {
   day: { ...light, field: ['#CFDCCD', '#EDECDF'] },
-  work: { ...dark, field: ['#28594F', '#16403A'] },
-  rest: { ...dark, raised: '#24485A', muted: '#BDCED4', border: '#9DB4BD', field: ['#1C3F50', '#102A38'] },
+  work: { ...dark, field: ['#22524A', '#143C36'] },
+  rest: { ...dark, raised: '#24485A', muted: '#C6D5DA', border: '#9DB4BD', field: ['#1C3F50', '#102A38'] },
   done: { ...light, muted: '#52584A', surface: '#FFFDF699', field: ['#EDCFA4', '#F4EAD8'] },
 } as const satisfies Record<ToneName, unknown>;
 export type Tone = (typeof tones)[ToneName];
@@ -28,7 +28,7 @@ export const field = {
   /** Milliseconds for one page color to become the next. */
   change: 420, calm: 180,
   /** The most a warm light can add at the top of the page as the workout fills up. */
-  warm: '#E9B872', warmth: 0.2, warmReach: 0.55,
+  warm: '#E0A860', warmth: 0.13, warmReach: 0.55,
   /** How far a rest brightens toward the color of the next set. */
   dawn: 0.92,
 };

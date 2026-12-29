@@ -8,7 +8,7 @@ import { selectionHaptic, type TextAnswerProps } from '../../../features/shared/
 import type * as Base from '../../../features/shared/ui';
 import type { Direction } from '../../port';
 import { inset, palettes, sheets, size, white } from './tokens';
-import { Mark } from './Scenery';
+import { Ground, Mark } from './Scenery';
 
 type Action = ComponentProps<typeof Base.PrimaryAction> & { outlined?: boolean; reason?: string };
 
@@ -19,6 +19,7 @@ function controls(variant: Direction) {
     const insets = useSafeAreaInsets();
     return (
       <KeyboardAvoidingView testID={testID} style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Ground variant={variant} />
         <ScrollView key={testID} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets={false} contentInsetAdjustmentBehavior="never"
           contentContainerStyle={[s.content, {

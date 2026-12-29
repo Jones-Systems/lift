@@ -26,12 +26,12 @@ export const palettes = {
 export type Palette = (typeof palettes)[Direction];
 /** Where a page stands in a workout. Only Harbor changes color with it. */
 export type Mood = 'day' | 'work' | 'rest' | 'done';
-const deep = { ...palettes.harbor, white: '#17352E', ink: '#F7F3E8', muted: '#C3D3CA', action: '#F4E3BF', down: '#DDC899',
-  tint: '#F4E3BF26', light: '#F7F3E81C', rule: '#F7F3E830', pop: '#E9B872', pale: '#F4E3BF2E', paper: '#1D4A42',
+const deep = { ...palettes.harbor, white: '#17352E', ink: '#F7F3E8', muted: '#D0DDD5', action: '#F4E3BF', down: '#DDC899',
+  tint: '#F4E3BF26', light: '#F7F3E817', rule: '#F7F3E830', pop: '#E9B872', pale: '#F4E3BF2E', paper: '#1D4A42',
   alert: '#FFC9BC', errorBg: '#5A2F2A', shadow: '#06201B' };
 /** Harbor's shared pages opened from a workout keep the color of the workout. */
 export const moods: Record<Mood, typeof deep> = {
-  day: palettes.harbor as typeof deep, work: deep, rest: { ...deep, paper: '#17394A', muted: '#BDCED4' },
+  day: palettes.harbor as typeof deep, work: deep, rest: { ...deep, paper: '#17394A', muted: '#C6D5DA' },
   done: { ...palettes.harbor, muted: '#52584A' } as typeof deep,
 };
 

@@ -5,7 +5,6 @@ import figure from '../../../assets/figure/figure.json';
 import { Figure } from '../harbor/figure/Figure';
 import { figureMove } from '../harbor/figure/moves';
 import { stills } from '../harbor/figure/stills';
-import type { Journey } from '../model';
 import type { Guide } from '../port';
 import { keyPoses } from './demo';
 import { Icon, type Glyph } from './Icon';
@@ -29,9 +28,8 @@ function Key({ icon, label, name, onPress }: { icon: Glyph; label: string; name:
 export const hasPerson = (guide: Guide) => !!figureMove(guide.movement);
 
 /** Harbor's demonstration: the 3D person, play or pause, and the four key poses. Drag sideways to see another side. */
-export function Player({ j, guide, compact, credits }: { j: Journey; guide: Guide; /** Shorter, with one row of controls, where the page has more to show. */ compact?: 'compact' | 'short'; credits?: boolean }) {
+export function Player({ quiet, large, guide, compact, credits }: { quiet: boolean; large?: boolean; guide: Guide; /** Shorter, with one row of controls, where the page has more to show. */ compact?: 'compact' | 'short'; credits?: boolean }) {
   const p = useColors();
-  const { quiet, large } = j;
   const { movement } = guide;
   const [box, measure] = useState<{ w: number; h: number }>();
   const [playing, setPlaying] = useState(!quiet);
@@ -75,6 +73,6 @@ export function Player({ j, guide, compact, credits }: { j: Journey; guide: Guid
       </View>
       {!compact && <Copy variant="note" muted center>Drag sideways to see another side.</Copy>}
     </>}
-    {credits && <Copy variant="micro" muted>{credit}</Copy>}
+    {credits && <Copy variant="micro" muted style={player.credit}>{credit}</Copy>}
   </View>;
 }

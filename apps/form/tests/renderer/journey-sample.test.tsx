@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, jest, test } from '@jest/globals';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Dimensions } from 'react-native';
 import { DISABLED_API_BASE } from '../../src/api/client';
@@ -370,6 +370,18 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(key('Next key pose').props.accessibilityValue?.text).toBeUndefined();
 
     await press('Cue · 1 of 3. Sit back as if you’re finding a chair.');
+    if (harbor) {
+      // The cues take the place of the movement, and choosing one changes it there with Undo beside it.
+      expect(await screen.findByLabelText('Show movement larger')).toBeTruthy();
+      await press('Keep your heels on the floor.');
+      expect(await screen.findByText('Your cue · 2 of 3')).toBeTruthy();
+      expect(screen.getByTestId('workout-lead-cue').props.children).toBe('Keep your heels on the floor.');
+      await press('Undo cue change');
+      await waitFor(() => expect(screen.getByTestId('workout-lead-cue').props.children).toBe('Sit back as if you’re finding a chair.'));
+      await press('Show movement larger');
+      expect(await screen.findByLabelText('Show cues')).toBeTruthy();
+      return;
+    }
     await fireEvent.press(await screen.findByText('Keep your heels on the floor.'));
     await press('Back to workout');
     expect(await screen.findByLabelText('Your cue · 2 of 3. Keep your heels on the floor.')).toBeTruthy();

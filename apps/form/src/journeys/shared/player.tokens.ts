@@ -1,10 +1,12 @@
 import { StyleSheet } from 'react-native';
+import { fonts } from './tokens';
 
 export const player = StyleSheet.create({
-  stage: { height: 320, width: '100%' },
+  stage: { height: 300, width: '100%' },
   compact: { height: 230 },
   short: { height: 158 },
   controls: { gap: 10 },
+  credit: { fontFamily: fonts.book, marginTop: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   key: { minHeight: 44, minWidth: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', gap: 8,
     alignItems: 'center', justifyContent: 'center' },

@@ -1,8 +1,8 @@
 import { cubicBezier } from 'react-native-reanimated';
 
 /**
- * Motion shared by both journeys. Harbor moves like water: long, soft, no overshoot.
- * Tempo moves like a stretched band: quick, with one small overshoot, on a count.
+ * Motion shared by both journeys. Harbor is long and soft, with no overshoot.
+ * Tempo is quick, with one small overshoot, on a count.
  */
 export const ease = {
   harbor: cubicBezier(0.2, 0.75, 0.25, 1),

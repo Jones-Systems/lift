@@ -1,56 +1,43 @@
 import { View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, Ellipse, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { useId } from 'react';
 import type { Direction } from '../../port';
 import { Athlete } from '../../athlete/Athlete';
+import { field, tones } from '../../harbor/tone.tokens';
 import { palettes, sheets, size, white } from './tokens';
 
 type SceneProps = { variant: Direction };
 const decorative = { accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const };
 
+/** Tempo's mark beside the name. Harbor uses the name alone. */
 export function Mark({ variant }: SceneProps) {
-  const c = palettes[variant];
+  if (variant === 'harbor') return null;
+  const c = palettes.tempo;
   return (
     <Svg width={size.navMark} height={size.navMark} viewBox="0 0 36 36" {...decorative}>
-      {variant === 'harbor' ? <>
-        <Path d="M4 19a14 14 0 0 1 28 0Z" fill={c.spark} />
-        <Path d="M3 23Q10 20 18 23T33 23 M7 29Q12 27 18 29T29 29" stroke={c.action} strokeWidth={3} strokeLinecap="round" fill="none" />
-      </> : <>
-        <Path d="M1 29 12 7h22l-4 8H17l-1.5 3H27l-3.5 7H12l-2 4Z" fill={c.near} />
-        <Path d="M27 24h7l-3 6h-7Z" fill={c.spark} />
-      </>}
+      <Path d="M1 29 12 7h22l-4 8H17l-1.5 3H27l-3.5 7H12l-2 4Z" fill={c.near} />
+      <Path d="M27 24h7l-3 6h-7Z" fill={c.spark} />
     </Svg>
   );
 }
 
-function Shore() {
-  const c = palettes.harbor;
+/** Harbor's daylight page color, the same one its everyday pages stand on. */
+export function Ground({ variant }: SceneProps) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  if (variant !== 'harbor') return null;
+  const [from, to] = tones.day.field;
   return (
-    <Svg width="100%" height="100%" viewBox="0 0 402 242" preserveAspectRatio="xMidYMid slice" {...decorative}>
-      <Defs>
-        <LinearGradient id={id} x1="0%" x2="0%" y1="0%" y2="100%">
-          <Stop offset={0} stopColor={c.canvas} />
-          <Stop offset={0.52} stopColor={c.light} />
-          <Stop offset={1} stopColor={c.canvas} />
-        </LinearGradient>
-      </Defs>
-      <Rect width={402} height={242} fill={`url(#${id})`} />
-      <Circle cx={125} cy={100} r={67} fill={c.spark} />
-      <Path d="M0 83Q50 91 85 105T174 115Q267 111 311 86T402 62V154H0Z" fill={c.distant} />
-      <Path d="M0 108Q58 116 100 134L0 141ZM402 82Q340 96 316 116T230 138H402Z" fill={c.near} />
-      <Path d="M0 135H402V242H0Z" fill={c.sea} />
-      <G fill="none" strokeLinecap="round" stroke={white} strokeWidth={2}>
-        <Path d="M72 141h109m-62 7h41m-77 9h45m37 6h6m-72 6h54m157-29h68m-84 8h16m-49 13h59M0 165h50" />
-        <Path d="M68 146h21m-26 21h12m55-12h22m-29 27h20" stroke={c.light} strokeWidth={4} />
-      </G>
-      <Path d="M402 100Q346 125 342 141H402ZM0 143Q107 166 183 198H0Z" fill={c.action} />
-      <Path d="M0 163Q84 180 188 178T402 162V242H0Z" fill={c.light} />
-      <Path d="M0 194Q158 223 402 186V242H0Z" fill={c.canvas} />
-      <G fill="none" stroke={c.ink} strokeLinecap="round" strokeWidth={2}>
-        <Path d="M291 51q8-1 13 6 4-8 12-9m11-12q6-1 10 4 3-6 9-7" />
-      </G>
-    </Svg>
+    <View style={sheets.harbor.art} pointerEvents="none" {...decorative}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+            <Stop offset={0} stopColor={from} />
+            <Stop offset={field.settle} stopColor={to} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
   );
 }
 
@@ -68,17 +55,16 @@ function Track() {
   );
 }
 
-export function Scene({ variant, practice = false, playing = false, phase }: SceneProps & {
-  practice?: boolean; playing?: boolean; phase?: number;
-}) {
+/** Tempo's picture. Harbor shows its 3D person in the practice set and leaves the sign-in page to the words. */
+export function Scene({ practice = false, playing = false, phase }: { practice?: boolean; playing?: boolean; phase?: number }) {
   const { fontScale } = useWindowDimensions();
-  const s = sheets[variant];
+  const s = sheets.tempo;
   return (
     <View style={[s.hero, { height: practice ? size.stage : fontScale > size.largeScale ? size.compactArt : size.hero }]}>
       <View style={s.art} pointerEvents="none" {...decorative}>
-        {practice ? <View style={s.floor} /> : variant === 'harbor' ? <Shore /> : <Track />}
+        {practice ? <View style={s.floor} /> : <Track />}
       </View>
-      <Athlete movement="bodyweight-squat" variant={variant} playing={playing} phase={phase}
+      <Athlete movement="bodyweight-squat" variant="tempo" playing={playing} phase={phase}
         label="Bodyweight squat. The athlete bends at the hips and knees, then stands tall again." />
     </View>
   );

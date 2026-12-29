@@ -26,7 +26,7 @@ const { audit, HEAD_OUTLINE, joltOf, SIDEWAYS, skinGap, THIGH, TRUNK_WIDTH } = p
 const { BAR_RADIUS, createBody } = part('body');
 const { parseExercise, read } = part('exercise');
 const { inv, mix, mul, rotate, sub, turn, twist, unit } = part('math');
-const { createClip, holdOf, LEG_OUTLINE, straightPath } = part('motion');
+const { createClip, holdOf, LEG_OUTLINE, SKULL_BACK, straightPath } = part('motion');
 const { MotionPlayer } = part('player');
 const { at, closeHand, measure, seatOf, solveArm, solveHelpers } = part('solve');
 const { barBend, compileTrack, sampleTrack, STRIDE } = part('track');
@@ -38,6 +38,8 @@ const figure = JSON.parse(readFileSync(join(assets, 'figure.json'), 'utf8'));
 const body = createBody(header);
 const ids = Object.keys(files);
 const copy = id => structuredClone(files[id]);
+// Hands with something in them, as against hands laid flat and empty ones.
+const gripped = id => ['grip', 'press'].includes(holdOf(files[id]));
 
 // Largest distance any joint moved between two poses, in millimetres.
 function jump(a, b) {
@@ -641,7 +643,7 @@ const VIEWS = { 'the thumb': null, 'the thumb and palm': [1, 0, 1], 'the thumb a
 
 test('every hand is a fist round what it holds: palm and fingers on the bar, the thumb on the fingers, no daylight between', () => {
   const skin = { L: handSkin('L'), R: handSkin('R') }, arm = { L: handSkin('L', ARM), R: handSkin('R', ARM) }, wrong = [];
-  for (const id of ids.filter(i => holdOf(files[i]) !== 'palm')) {
+  for (const id of ids.filter(gripped)) {
     const clip = createClip(body, files[id]);
     for (let i = 0; i < 6; i += 1) {
       const p = clip.pose(i / 6);
@@ -678,7 +680,7 @@ test('a thumb lies still on the bar through a rep', () => {
   // The bar turns in the palm by up to 20 degrees as the elbows open. The thumb turns with it and its joints hardly move.
   const turned = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]))) * 180 / Math.PI;
   const own = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx - ax * bw - ay * bz + az * by, aw * by - ay * bw - az * bx + ax * bz, aw * bz - az * bw - ax * by + ay * bx, aw * bw + ax * bx + ay * by + az * bz];
-  for (const id of ids.filter(i => holdOf(files[i]) !== 'palm')) {
+  for (const id of ids.filter(gripped)) {
     const clip = createClip(body, files[id]), poses = Array.from({ length: 24 }, (_, i) => clip.pose(i / 24).bones);
     for (const S of ['L', 'R']) for (const [from, bone, most] of [['hand', 'thA', 25], ['thA', 'thB', 22], ['thB', 'thC', 16]]) {
       const turns = poses.map(bones => own(bones[from + S].r, bones[bone + S].r));
@@ -709,6 +711,70 @@ test('a hand on the floor lies flat, below the shoulder', () => {
   const least = Math.min(...height);
   assert.ok(height.length > 100 && least > -8 && least < 2, `the lowest skin of the hand is ${least.toFixed(0)} mm above the floor`);
   for (const S of ['L', 'R']) assert.ok(Math.abs(top.bones['hand' + S].p[2] - top.bones['hum' + S].p[2]) < 0.035, 'the wrist is not below the shoulder');
+});
+
+test('a body on the floor rests on it, and no part of it goes through', () => {
+  const mesh = readFileSync(join(assets, 'figure.bin')), v = figure.views, bone = n => figure.bones.indexOf(n);
+  const packed = new Uint16Array(mesh.buffer.slice(mesh.byteOffset + v.pos[0], mesh.byteOffset + v.pos[0] + v.pos[1] * 2)), at3 = i => [0, 1, 2].map(k => figure.lo[k] + packed[i * 3 + k] / 65535 * (figure.hi[k] - figure.lo[k]));
+  // The back of the head as the engine knows it lies on the skin.
+  const middle = Array.from({ length: figure.count }, (_, i) => at3(i)).filter(p => Math.abs(p[0]) < 0.04);
+  for (const [y, z] of SKULL_BACK) { const skin = Math.min(...middle.filter(p => Math.abs(p[1] - y) < 0.006).map(p => p[2])); assert.ok(Math.abs(skin - z) < 0.004, `the skull at ${y} is at ${skin.toFixed(3)}`); }
+  const names = { head: ['head'], back: ['thorax', 'neckA', 'scapL', 'scapR'], hips: ['pelvis'], feet: ['footL', 'footR', 'toeL', 'toeR'], arms: ['ulnaL', 'ulnaR', 'handL', 'handR'] };
+  const group = new Map(Object.entries(names).flatMap(([g, list]) => list.map(n => [bone(n), g])));
+  for (const id of ids.filter(i => ['lie', 'forearms', 'lean'].includes(files[i].root.mode))) {
+    const clip = createClip(body, files[id]);
+    for (const t of [0, 0.25, 0.5, 0.75]) {
+      const { bones } = clip.pose(t), row = new Float32Array(body.names.length * STRIDE);
+      body.names.forEach((n, b) => { row.set(bones[n].r, b * STRIDE); row.set(bones[n].p, b * STRIDE + 4); });
+      const moves = boneMoves(row), low = {};
+      for (let i = 0; i < figure.count; i += 2) {
+        let y = 0, own = 0, most = 0; const p = at3(i);
+        for (let j = 0; j < 4; j += 1) { const w = mesh[v.weight[0] + i * 4 + j], b = mesh[v.bone[0] + i * 4 + j], m = moves[b][1]; if (w) y += w / 255 * (m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3]); if (w > most) { most = w; own = b; } }
+        const g = group.get(own) ?? 'rest'; low[g] = Math.min(low[g] ?? 9, y * 1000);
+      }
+      for (const [part, y] of Object.entries(low)) assert.ok(y > -22, `${id}: the ${part} go ${(-y).toFixed(0)} mm into the floor at ${t}`);
+      const down = files[id].root.mode === 'lie' ? ['back', 'head', ...(files[id].root.legs ? [] : ['feet'])] : files[id].root.mode === 'lean' ? ['feet'] : ['feet', 'arms'];
+      for (const part of down) assert.ok(low[part] < 6, `${id}: the ${part} float ${low[part].toFixed(0)} mm above the floor at ${t}`);
+    }
+  }
+});
+
+test('empty hands stay where they rest, clear of each other', () => {
+  for (const id of ids.filter(i => files[i].hands.mode === 'placed')) {
+    const clip = createClip(body, files[id]);
+    for (let i = 0; i < 12; i += 1) {
+      const { bones } = clip.pose(i / 12), tips = S => ['i2', 'm2', 'l2', 'i3', 'm3', 'r3', 'l3', 'thC'].map(n => bones[n + S].p);
+      const apart = Math.min(...tips('L').flatMap(a => tips('R').map(b => Math.hypot(...sub(a, b)))));
+      assert.ok(apart > 0.016, `${id}: the fingers of both hands are ${(apart * 1000).toFixed(0)} mm apart`);
+    }
+  }
+  const push = createClip(body, files['wall-push-up']), palms = [0, 0.25, 0.5].map(t => at(body, push.pose(t).bones, 'handL', body.arm.L.palm));
+  for (const p of palms) assert.ok(Math.hypot(...sub(p, palms[0])) < 0.001, 'the palm leaves its place on the wall');
+  const drag = copy('glute-bridge'); drag.hands.left.at[2] = -0.2;
+  assert.ok(audit(body, drag).findings.some(f => f.code === 'grip'), 'a palm that is dragged over the floor is found');
+});
+
+test('an alternating rep does on one side what it did on the other', () => {
+  const clip = createClip(body, files['dead-bug']), single = createClip(body, { ...copy('dead-bug'), tempo: { ...files['dead-bug'].tempo, alternate: false } });
+  assert.ok(Math.abs(clip.seconds - 2 * single.seconds) < 1e-9);
+  for (const t of [0.1, 0.2, 0.35]) {
+    const a = clip.pose(t).bones, b = clip.pose(t + 0.5).bones;
+    for (const n of ['hand', 'ulna', 'tib', 'foot']) { const [x, y, z] = a[n + 'L'].p, m = b[n + 'R'].p; assert.ok(Math.hypot(x + m[0], y - m[1], z - m[2]) < 0.004, `${n} at ${t}`); }
+  }
+});
+
+test('files for empty hands and the floor are checked like any other', () => {
+  const refused = (id, change, word) => { const file = copy(id); change(file); const { ok, errors } = parseExercise(file); assert.ok(!ok && errors.some(e => e.includes(word)), `${id}: ${errors}`); };
+  refused('goblet-squat', f => { f.load = { kind: 'dumbbells', share: 0.2 }; }, 'load.kind');
+  refused('goblet-squat', f => { f.hands.left.on = 'moon'; }, 'hands.left.on');
+  refused('goblet-squat', f => { f.hands.left.at = [0, 1]; }, 'hands.left.at');
+  refused('one-arm-row', f => { delete f.hands.left; }, 'hands.left');
+  refused('dead-bug', f => { delete f.root.legs.right; }, 'root.legs.right');
+  refused('dead-bug', f => { f.tempo.alternate = 'yes'; }, 'tempo.alternate');
+  refused('glute-bridge', f => { f.root.lift = 80; }, 'root.lift');
+  refused('wall-push-up', f => { f.hands = { mode: 'sides' }; }, 'placed hands');
+  refused('floor-press', f => { f.hands = { mode: 'sides' }; }, 'lying on the floor');
+  refused('dumbbell-curl', f => { f.hands.grasp = 'tight'; }, 'hands.grasp');
 });
 
 test('the audit catches movements a body cannot do', () => {

@@ -30,7 +30,7 @@ const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=4) in float aPart; layout(location=5) in vec4 aExtra;
 uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uBreath;
-out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead; flat out int vPart; out vec4 vShadow;
+out vec3 vPos, vNor, vRest; out float vAo, vEdge, vArm, vHead, vCrease; flat out int vPart; out vec4 vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
 vec3 rot(vec4 q, vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
@@ -53,22 +53,27 @@ void main(){
   // Skin that lies against skin at rest is open to the light once the bones that hold it turn apart, as in a lifted arm's pit.
   // Averaging turns that disagree shrinks the matrix, so its size tells how far apart they are.
   float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
-  vRest=aPos; vPart=int(aPart+.5); vAo=mix(aExtra.x,1.,smoothstep(.0,.35,1.-whole)); vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
-}`.replaceAll('NECK', vec3(NECK)).replaceAll('HEAD', HEAD_SCALE.toFixed(3)).replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
+  vPart=int(aPart+.5);
+  // Slack cloth sinks towards the floor, most at a hem: it lies on a raised arm and hangs below it.
+  if((vPart==PART_SHIRT&&(aExtra.z>.5||aPos.y<1.2))||vPart==PART_TROUSERS){ float free=smoothstep(-.12,0.,-abs(aExtra.y)); vPos.y-=free*(aExtra.z>.5?.0085:.005); }
+  vRest=aPos; vCrease=smoothstep(.0,.35,1.-whole); vAo=mix(aExtra.x,1.,vCrease); vEdge=aExtra.y; vArm=aExtra.z; vHead=aExtra.w; vShadow=uSVP*vec4(vPos+vNor*.007,1.); gl_Position=uVP*vec4(vPos,1.);
+}`.replaceAll('NECK', vec3(NECK)).replaceAll('HEAD', HEAD_SCALE.toFixed(3)).replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size)).replaceAll('PART_SHIRT', String(PART.shirt)).replaceAll('PART_TROUSERS', String(PART.trousers));
 // vRest is the body standing still, so clothes and face stay put as it moves. vEdge is metres inside the hairline or the hem.
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
-in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead; in vec4 vShadow; flat in int vPart;
+in vec3 vPos, vNor, vRest; in float vAo, vEdge, vArm, vHead, vCrease; in vec4 vShadow; flat in int vPart;
 uniform vec3 uEye, uL, uSkin, uSkinShade, uLip, uHair, uHairSide, uBrow, uWhite, uIris, uLash, uTop, uTrousers, uShoe, uSole, uSock, uShade, uRim; uniform sampler2D uSM; out vec4 col;
 float hash(vec3 p){ p=fract(p*vec3(.1031,.1030,.0973)); p+=dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }
 float noise(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); vec2 e=vec2(0,1);
   return mix(mix(mix(hash(i),hash(i+e.yxx),f.x),mix(hash(i+e.xyx),hash(i+e.yyx),f.x),f.y),mix(mix(hash(i+e.xxy),hash(i+e.yxy),f.x),mix(hash(i+e.xyy),hash(i+e.yyy),f.x),f.y),f.z); }
 ${LIT}
-float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0016; float s=lit(q)*2.; for(int k=0;k<8;k++){ float a=float(k)*2.4+.5; s+=lit(q+vec3(vec2(cos(a),sin(a))*(.0022+.0011*float(k)),-.0007*float(k))); } return s/10.; }
+float shade(){ vec3 q=vShadow.xyz*.5+.5; q.z-=.0016; float s=lit(q)*2.; for(int k=0;k<5;k++){ float a=float(k)*2.4+.5; s+=lit(q+vec3(vec2(cos(a),sin(a))*(.0024+.0017*float(k)),-.0011*float(k))); } return s/7.; }
 // A soft line on the face: how much of it covers this point.
 float line(float d, float w){ return exp(-d*d/(w*w)); }
 void main(){
-  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); if(dot(N,V)<0.&&!gl_FrontFacing) N=-N;
+  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor);
+  // Cloth folded over itself can show its back: light it as a surface that faces the viewer.
+  { float a=dot(N,V); if(a<-.35) N=-N; else if(a<0.) N=normalize(N-V*a); }
   float px=length(fwidth(p)), cloth=0., wet=0., inner=0.; vec3 base=uSkin, deep=uSkinShade; float ao=smoothstep(-.25,.75,vAo);
   if(vPart==PART_SKIN){
     float ax=abs(p.x);
@@ -110,15 +115,16 @@ void main(){
     base=vPart==PART_SHIRT?uTop:uTrousers; cloth=1.;
     // A line of stitching above the hem, or a knitted band round the neck.
     float d=-vEdge; bool neck=vPart==PART_SHIRT&&p.y>1.33&&vArm<.5; if(neck) d=.7*(length(vec2(p.x,p.z-.012))-.068)-.7*(p.y-1.443+.049*smoothstep(-.01,.07,p.z)); base*=1.-(neck?.13:.10)*line(d-(neck?.017:.021),.0011+px*.5)-(neck?.05*smoothstep(.0175,.0165,d):0.);
-    if(!gl_FrontFacing){ inner=1.; }
+    if(!gl_FrontFacing) inner=smoothstep(.085,.05,abs(vEdge));
+    ao=mix(ao,1.,.55);
     deep=base*uShade;
   }
   float key=dot(N,uL), sh=mix(1.,shade(),smoothstep(0.,.25,key)), d=smoothstep(-.75,.95,key)*mix(.74,1.,sh);
-  float light=(.16+.84*d)*mix(.5,1.,ao)*(1.-.55*inner);
+  float light=(.16+.84*d)*mix(.5,1.,ao)*(1.-.42*inner);
   // Light and shade are two tints of the same colour, so nothing on the figure ever turns grey.
   vec3 c=mix(mix(deep,base*.92,smoothstep(0.,.55,light)),base*vec3(1.07,1.05,1.02),smoothstep(.4,1.,light));
   if(wet>0.) c=mix(c,base*(.62+.42*light),wet);
-  float face=dot(N,V), f=1.-max(face,0.); c+=uRim*pow(f,3.2)*(.16+.14*N.y)*(1.-inner)*smoothstep(-.12,.12,face); c+=vec3(1.,.95,.88)*pow(max(dot(N,normalize(uL+V)),0.),18.)*sh*.07*(1.-cloth);
+  float face=dot(N,V), f=1.-max(face,0.); c+=uRim*pow(f,3.2)*(.16+.14*N.y)*(1.-inner)*smoothstep(-.12,.12,face)*(1.-vCrease); c+=vec3(1.,.95,.88)*pow(max(dot(N,normalize(uL+V)),0.),18.)*sh*.07*(1.-cloth);
   col=vec4(c,1.);
 }`.replaceAll('PART_SKIN', String(PART.skin)).replaceAll('PART_SHIRT', String(PART.shirt)).replaceAll('PART_SHOE', String(PART.shoe)).replaceAll('SOLE', SOLE.toFixed(4)).replaceAll('EYE', vec3(EYE));
 const FS_FLAT = `#version 300 es

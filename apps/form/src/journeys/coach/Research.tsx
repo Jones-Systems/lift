@@ -4,10 +4,9 @@ import { commandKey } from '../../api/client';
 import type { CitedStatement, GroundedAnswer } from '../../api/groundedAnswer';
 import type { HomeSlotContext } from '../../features/contract';
 import { createGroundedCoach, type GroundedCoachEntry } from '../../integration/groundedCoach';
-import type { Direction } from '../port';
 import { s } from '../shared/tokens';
 import { Copy, Link, useColors } from '../shared/ui';
-import { coach, type Styles } from './tokens';
+import type { Styles } from './tokens';
 
 function useResearch(ctx: HomeSlotContext) {
   const latest = useRef(ctx);
@@ -188,9 +187,8 @@ function Search({ entry, refresh, t, large }: {
   </>;
 }
 
-export function Research({ ctx, variant, large }: { ctx: HomeSlotContext; variant: Direction; large: boolean }) {
+export function Research({ ctx, t, large }: { ctx: HomeSlotContext; t: Styles; large: boolean }) {
   const { entry, refresh } = useResearch(ctx);
-  const t = coach[variant];
   return <View style={s.stack}>
     <Copy variant="title" style={t.section}>Search the research</Copy>
     <Copy muted>Partial collection · CL-0. For information only. Form doesn’t assess what applies to you or change your plan.</Copy>
