@@ -226,8 +226,9 @@ export function startPage({ask}) {
     foot: height => {
       const last = document.querySelector('.w-foot');
       html.style.scrollPaddingBottom = height ? `${height + 16}px` : '';
-      // The end of the page can be scrolled clear of the panel. The room goes again once that does not move anything.
-      if (height) last.style.marginBottom = `${height + 24}px`; else if (last.getBoundingClientRect().bottom > innerHeight) last.style.marginBottom = '';
+      // The end of the page can be scrolled clear of the panel. Room is only taken away while that does not move anything.
+      const now = parseFloat(last.style.marginBottom) || 0, next = height ? height + 24 : 0;
+      if (next > now || last.getBoundingClientRect().bottom > innerHeight) last.style.marginBottom = next ? `${next}px` : '';
     }
   };
 

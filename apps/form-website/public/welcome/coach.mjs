@@ -22,12 +22,13 @@ function soften(change) {
 }
 /** The panel fades when it folds by itself. Anything the reader does in that moment keeps it here. */
 const stay = () => { leaving?.cancel(); leaving = null; };
+/** The end of the page can always be scrolled clear of the panel, whatever size it has now. */
+const room = () => { if (isOpen() && !wide.matches) page.foot(panel.offsetHeight); };
 /** The button is pressed only while the coach is really talking, not for its quiet line. */
 const mark = () => toggles.forEach(item => item.setAttribute('aria-expanded', String(isOpen() && !(wide.matches && mode === 'note'))));
 function open(focus, brief = false) {
   stay(); saidFrom = window.scrollY; panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
-  if (!wide.matches) page.foot(panel.offsetHeight);
-  mark(); away();
+  room(); mark(); away();
   if (focus) panel.querySelector('[data-coach-title]').focus({preventScroll: true});
 }
 function hide(focus = true) {
@@ -45,7 +46,7 @@ const page = startPage({ask: () => { soften(() => question()); open(true); }});
 
 const line = (who, text) => `<div class="t-line t-${who}"><dt>${who === 'you' ? 'You' : 'Coach'}</dt><dd>${text}</dd></div>`;
 const act = (id, label, kind = 'quiet') => `<button type="button" class="w-btn w-btn-${kind}" data-coach-do="${id}">${label}</button>`;
-const set = (next, words, buttons) => { stay(); mode = next; saidFrom = window.scrollY; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; mark(); away(); };
+const set = (next, words, buttons) => { stay(); mode = next; saidFrom = window.scrollY; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; room(); mark(); away(); };
 function note() {
   set('note', line('coach', esc(NOTES[beside])), act('ask', page.state.answer ? 'Change my answer' : 'Fit this page to me'));
 }
@@ -81,7 +82,7 @@ panel.addEventListener('click', event => {
   const pick = event.target.closest('[data-pick]')?.dataset.pick;
   if (pick) { soften(() => answered(pick, page.answer(pick))); return follow(); }
   const what = event.target.closest('[data-coach-do]')?.dataset.coachDo;
-  if (what === 'more') { soften(() => corner.classList.remove('is-brief')); acts.querySelector('[data-pick]').focus({preventScroll: true}); }
+  if (what === 'more') { soften(() => { corner.classList.remove('is-brief'); room(); }); acts.querySelector('[data-pick]').focus({preventScroll: true}); }
   if (what === 'not-now' || what === 'close') shut();
   if (what === 'change' || what === 'ask') { soften(question); acts.querySelector('button').focus({preventScroll: true}); }
   if (what === 'undo') { page.undo(); soften(() => settle('Put back, as it was before your last answer.')); follow(); }
