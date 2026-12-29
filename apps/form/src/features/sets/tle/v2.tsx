@@ -79,7 +79,12 @@ export default function V2({ state }: { state: string }) {
   ) : null;
 
   return (
-    <Page style={[gap(20), { paddingBottom: z.s86 }]} foot={<Tabs now="Today" />}
+    <Page style={gap(20)} foot={<>
+      {!tray && !(e && (big || short)) ? <View style={{ alignSelf: 'flex-end', marginRight: gutter, marginBottom: z.s14 }}>
+        <Press label="Add something you did" onPress={() => { setTray(true); setNaming(false); }} down={c.accentDown} style={[row, center, gap(8), high(56), pad(8, 20), round(28), back(c.accent)]}><Icon name="plus" size={z.s24} color={c.onAccent} /><T as="label" tone="onAccent">Add</T></Press>
+      </View> : null}
+      <Tabs now="Today" />
+    </>}
       onTop={tray ? (
         <View style={[{ position: 'absolute', left: 0, right: 0, bottom: z.s62 + safe.bottom * 0.5, top: 0, justifyContent: 'flex-end' }]}>
           <Press label="Close" onPress={() => setTray(false)} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }, back(c.scrim)]}><View /></Press>
@@ -93,11 +98,7 @@ export default function V2({ state }: { state: string }) {
             )}
           </ScrollView></Rise>
         </View>
-      ) : e && (big || short) ? null : (
-        <View pointerEvents="box-none" style={{ position: 'absolute', right: gutter, bottom: z.s76 + safe.bottom * 0.5 }}>
-          <Press label="Add something you did" onPress={() => { setTray(true); setNaming(false); }} down={c.accentDown} style={[row, center, gap(8), high(56), pad(8, 20), round(28), back(c.accent)]}><Icon name="plus" size={24} color={c.onAccent} /><T as="label" tone="onAccent">Add</T></Press>
-        </View>
-      )}>
+      ) : null}>
       <View style={top(4)}><T as="title">{dayName(0)}</T><T tone="soft">{going ? 'No workout today.' : 'Nothing planned today. Rest, or whatever the day brings.'}</T></View>
       {outNow}
       {receipt}

@@ -68,7 +68,7 @@ export default function V3({ state }: { state: string }) {
     <View style={[fill, back(c.paper)]}>
       <View style={{ height: safe.top }} />
       <ScrollView style={fill} keyboardShouldPersistTaps="handled" contentContainerStyle={[pad(6, gutter), bottom(10), gap(16)]}>
-        <View style={[between, big && wrap]}><T as="small" tone="soft">Before you start</T><Link label="What you’ve told Coach" onPress={() => go('told')} /></View>
+        <View style={big ? undefined : between}><T as="small" tone="soft">Before you start</T><Link label="What you’ve told Coach" onPress={() => go('told')} /></View>
         <Rise id={ask + (e?.id ?? '')} style={gap(12)}>
           <T as="title" live>{question.title}</T>{question.note ? <T tone="soft">{question.note}</T> : null}
           {ask === 'open' ? <View style={[wrap, gap(8)]}>{REPLIES.map((k) => option(kindOf(k)!.name, () => tell(entryFrom({ kind: k, name: kindOf(k)!.name, day: k === 'walk' ? -1 : 0 }, `e${s.n + 1}`, 1))))}{option('No, nothing', () => setAsk('none'))}</View> : null}
@@ -86,7 +86,7 @@ export default function V3({ state }: { state: string }) {
         </View>
       </ScrollView>
       <View style={[pad(8, 14), gap(8), back(c.paper)]}>
-        <View style={[row, round(26), back(c.field), edge(c.edge, 1.5), { paddingLeft: z.s6 }]}><Field bare accessibilityLabel="Tell Coach" placeholder={ask === 'open' ? 'Or tell Coach in your words' : 'Add something'} value={text} onChangeText={setText} onSubmitEditing={() => say(text)} returnKeyType="send" style={[fill, high(50), pad(6, 14)]} />{text ? <IconBtn name="send" label="Send" tone="accent" onPress={() => say(text)} /> : null}</View>
+        <View style={[row, round(26), back(c.field), edge(c.edge, 1.5), { paddingLeft: z.s6 }]}><Field bare accessibilityLabel="Tell Coach" placeholder={big ? 'Tell Coach' : ask === 'open' ? 'Or tell Coach in your words' : 'Add something'} value={text} onChangeText={setText} onSubmitEditing={() => say(text)} returnKeyType="send" style={[fill, high(50), pad(6, 14)]} />{text ? <IconBtn name="send" label="Send" tone="accent" onPress={() => say(text)} /> : null}</View>
         <Btn label={moved ? `See ${dayName(w.day)}` : ask === 'open' ? 'Start without answering' : ask === 'rest' ? 'Start after all' : 'Start the workout'} kind={ask === 'settled' || ask === 'none' || (ask === 'plan' && a?.kind === 'none') ? 'main' : 'line'} onPress={() => go('going')} />
       </View>
       <View style={{ height: safe.bottom * 0.5 }} />

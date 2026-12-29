@@ -44,7 +44,7 @@ export default function V9({ state }: { state: string }) {
   const edit = (e: Entry) => { setForm({ kind: e.kind, name: e.name, day: e.day, stop: Math.max(0, STOPS.findIndex((m) => m >= (e.minutes ?? 60))), effort: e.effort, parts: e.kind && e.src.parts === 'guess' ? kindOf(e.kind)!.parts : e.parts, hurts: e.pain }); setEditing(e.id); };
   /** The coming days as sets. Heights carry the size, the number says it. */
   const strip = (sets: (day: number) => { was: number; now: number; name: string } | null, mark?: number) => (
-    <View style={[row, gap(6), { alignItems: 'flex-end' }]}>{days.map((d) => { const v = sets(d), less = v && v.now < v.was; return (
+    <View style={[row, big ? { marginHorizontal: -z.s14, gap: z.s2 } : gap(6), { alignItems: 'flex-end' }]}>{days.map((d) => { const v = sets(d), less = v && v.now < v.was; return (
       <View key={d} accessible accessibilityLabel={`${dayName(d)}: ${v ? `${v.name}, ${v.now} sets${less ? ` instead of ${v.was}` : ''}` : 'no workout'}${mark === d ? `, ${form?.name}` : ''}`} style={[fill, center, gap(4)]}>
         <T as="smallStrong" tone={less ? 'accent' : 'ink'}>{v ? v.now : ' '}</T>
         <View style={[{ width: '100%', height: tiny ? z.s38 : z.s62, justifyContent: 'flex-end' }]}>{v ? <View style={[round(8), { height: z.s10 + v.was * each, justifyContent: 'flex-end', overflow: 'hidden' }, back(less ? c.quietDown : c.none)]}><View style={[round(8), back(less ? c.accent : c.edge), { height: z.s10 + v.now * each, opacity: less ? 1 : 0.55 }]} /></View> : <View style={[round(3), back(c.quietDown), { height: z.s5 }]} />}</View>

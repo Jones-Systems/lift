@@ -1,5 +1,5 @@
 // The shared rules of "Log something you did elsewhere", without a screen.
-// Run from apps/form: node --test src/features/sets/tle/tests/rules.check.cjs
+// Run from apps/form: node --test src/features/sets/tle/tests/rules.test.cjs
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -69,4 +69,23 @@ test('something still to come is spoken of as still to come, and a taken day is 
   const a = c.answer(c.START, e);
   assert.match(a.why, /^Tennis on Saturday works your legs/);
   assert.equal(a.laterDay, null, 'Monday already has its own workout');
+});
+
+test('tennis starts from the seven sets already planned after a walk', () => {
+  const walk = c.entryOfReading(c.read('Long walk by the river, an hour and a half. Hilly and quite hard.', 0), 'walk', 0);
+  const first = c.accept(c.addEntry(c.START, { ...walk, day: -1 }), 'walk', 'lighter');
+  const tennis = c.entryFrom({ kind: 'tennis', name: 'Tennis', day: 0, effort: 'medium', minutes: 75 }, 'tennis', 0);
+  const current = c.addEntry(first, tennis);
+  const count = (s) => c.total(c.workoutNow(s, 'wed'));
+  assert.equal(count(current), 7);
+  const a = c.answer(current, tennis);
+  assert.equal(a.from, 7);
+  assert.equal(a.to, 4);
+  assert.equal(count(c.keepPlan(current, tennis.id)), 7);
+  assert.equal(count(c.accept(current, tennis.id, 'later')), 7);
+  const lighter = c.accept(current, tennis.id, 'lighter');
+  assert.equal(count(lighter), 4);
+  assert.equal(c.answer(lighter, tennis).from, 7);
+  assert.equal(count(c.keepPlan(lighter, tennis.id)), 7);
+  assert.equal(count(c.removeEntry(lighter, tennis.id)), 7);
 });

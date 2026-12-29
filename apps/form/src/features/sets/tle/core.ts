@@ -15,7 +15,7 @@ export type Move = { name: string; sets: number; reps: number; parts: Part[] };
 export type WorkoutId = 'mon' | 'wed' | 'fri' | 'sun';
 export type Workout = { id: WorkoutId; day: number; name: string; minutes: number; moves: Move[]; done?: boolean };
 export type How = 'lighter' | 'later' | 'skip';
-export type Change = { how: How; by: string; sets: number[]; day: number };
+export type Change = { previous?: Change; how: How; by: string; sets: number[]; day: number };
 export type Regular = { id: string; kind: string | null; name: string; weekday: number; minutes: number; effort: Effort; parts: Part[]; /** Days it was different. */ odd: Record<number, 'missed' | 'more' | 'less'> };
 export type State = {
   today: number; entries: Entry[]; arrivals: Arrival[]; changes: Partial<Record<WorkoutId, Change>>; /** Suggestions that were answered with "as planned". */ kept: string[];
@@ -69,8 +69,8 @@ export const total = (w: { moves: readonly Move[] }): number => w.moves.reduce((
 export function planNow(s: State): PlannedWorkout[] {
   return WORKOUTS.map((w) => {
     const change = s.changes[w.id] ?? null, day = s.order[w.id] ?? w.day;
-    const moves = change && change.how === 'lighter' ? w.moves.map((m, i) => ({ ...m, sets: change.sets[i] ?? m.sets })) : w.moves;
-    return { ...w, moves, day: change && change.how === 'later' ? change.day : day, change, was: { sets: total(w), day } };
+    const moves = change && change.how !== 'skip' ? w.moves.map((m, i) => ({ ...m, sets: change.sets[i] ?? m.sets })) : w.moves;
+    return { ...w, moves, day: change?.day ?? day, change, was: { sets: total(w), day } };
   }).filter((w) => w.change?.how !== 'skip').sort((a, b) => a.day - b.day);
 }
 export const workoutNow = (s: State, id: WorkoutId): PlannedWorkout | undefined => planNow(s).find((w) => w.id === id);
@@ -159,9 +159,10 @@ export type Suggestion = { kind: 'change'; workout: PlannedWorkout; sets: number
 export type Answer = Suggestion | { kind: 'none'; why: string } | { kind: 'pain'; why: string };
 export const PAIN_LINE = 'Form won’t plan around pain. Please have a doctor or physiotherapist look at it before you train that part.';
 /** What an entry means for the coming days. Only the next workout within two days is looked at, and only for shared parts. */
-export function answer(s: State, e: Pick<Entry, 'day' | 'effort' | 'parts' | 'minutes' | 'pain' | 'name' | 'kind'>): Answer {
+export function answer(s: State, e: Pick<Entry, 'day' | 'effort' | 'parts' | 'minutes' | 'pain' | 'name' | 'kind'> & { id?: string }): Answer {
   if (e.pain) return { kind: 'pain', why: PAIN_LINE };
-  const plain = { ...s, changes: {} as State['changes'] }, plan = planNow(plain);
+  // Reconsider this entry against the plan it saw, including earlier adjustments.
+  const plan = planNow(e.id ? withoutChange(s, e.id) : s);
   const next = plan.find((w) => !w.done && w.day > e.day && w.day >= s.today && w.day - e.day <= 2);
   if (!next) return { kind: 'none', why: 'There’s no workout in the two days after it, so nothing changes.' };
   const at = when(next.day, s.today), whose = at === 'tomorrow' ? 'tomorrow’s' : at === 'today' ? 'today’s' : `${dayName(next.day)}’s`;
@@ -184,12 +185,24 @@ export const changeLine = (w: PlannedWorkout): string => (!w.change ? 'As planne
 export const twinOf = (s: State, e: Entry): Arrival | null => (s.health ? s.arrivals.find((a) => a.id === e.health || (!e.health && a.state === 'new' && a.day === e.day && a.kind === kindOf(e.kind)?.health)) ?? null : null);
 
 /* ---- changing things. Each takes the state and gives the next one. ---- */
+function withoutChange(s: State, id: string): State {
+  const changes = { ...s.changes };
+  for (const key of Object.keys(changes) as WorkoutId[]) {
+    const change = changes[key];
+    if (change?.by !== id) continue;
+    if (change.previous) changes[key] = change.previous;
+    else delete changes[key];
+  }
+  return { ...s, changes };
+}
+
 /** A change made for an entry follows it: gone when the reason is gone, worked out again when the entry changes. */
 const settle = (s: State, id: string): State => {
   const changes = { ...s.changes }, e = s.entries.find((x) => x.id === id);
   for (const key of Object.keys(changes) as WorkoutId[]) if (changes[key]!.by === id) {
     const now = e ? answer(s, e) : null;
-    if (!now || now.kind !== 'change' || now.workout.id !== key) delete changes[key]; else changes[key] = { ...changes[key]!, sets: now.sets };
+    if (!now || now.kind !== 'change' || now.workout.id !== key) return withoutChange(s, id);
+    return accept(s, id, changes[key]!.how);
   }
   return { ...s, changes };
 };
@@ -206,12 +219,15 @@ export const removeEntry = (s: State, id: string): State => {
 export function accept(s: State, entryId: string, how: How): State {
   const e = s.entries.find((x) => x.id === entryId), a = e && answer(s, e);
   if (!a || a.kind !== 'change') return s;
-  return { ...s, kept: s.kept.filter((k) => k !== entryId), changes: { ...s.changes, [a.workout.id]: { how, by: entryId, sets: a.sets, day: a.laterDay ?? a.workout.day } } };
+  const change: Change = {
+    how, by: entryId, previous: a.workout.change ?? undefined,
+    sets: how === 'lighter' ? a.sets : a.workout.moves.map((m) => m.sets),
+    day: how === 'later' ? a.laterDay ?? a.workout.day : a.workout.day,
+  };
+  return { ...s, kept: s.kept.filter((k) => k !== entryId), changes: { ...s.changes, [a.workout.id]: change } };
 }
 export const keepPlan = (s: State, entryId: string): State => {
-  const changes = { ...s.changes };
-  for (const k of Object.keys(changes) as WorkoutId[]) if (changes[k]!.by === entryId) delete changes[k];
-  return { ...s, changes, kept: [...s.kept.filter((k) => k !== entryId), entryId] };
+  return { ...withoutChange(s, entryId), kept: [...s.kept.filter((k) => k !== entryId), entryId] };
 };
 export const changeBy = (s: State, entryId: string): Change | null => Object.values(s.changes).find((c) => c?.by === entryId) ?? null;
 /** Mine and Apple Health's are one thing. The person's own words stay; only the length may be taken over. */

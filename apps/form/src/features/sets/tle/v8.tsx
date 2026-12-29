@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 import { accept, addEntry, after, answer, cap, clock, countArrival, dayName, editEntry, EFFORTS, EMPTY, entryFrom, keepPlan, KINDS, kindOf, leaveOut, long, notSame, PARTS, partList, planNow, removeEntry, sameThing, sources, START, total, when, type Arrival, type Effort, type Entry, type Part, type State } from './core';
-import { back, between, bottom, box, Btn, center, Done, edge, Field, fill, gap, high, IconBtn, Link, Many, middle, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useRadius, useSide, wide, wrap } from './kit';
+import { back, between, bottom, box, Btn, center, Done, edge, Field, fill, gap, high, IconBtn, Link, Many, middle, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useRadius, useScale, useSide, wide, wrap } from './kit';
 import { z } from './tokens';
 
 const ARRIVED: Arrival[] = [
@@ -22,7 +22,7 @@ export const states: Record<string, () => Start> = {
 const fromIcon = (e: Entry): IconName => (e.health ? 'heart' : 'pencil');
 
 export default function V8({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), r = useRadius(), { line, item: part } = useSide();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), r = useRadius(), { big } = useScale(), { line, item: part } = useSide();
   const [mode, setMode] = useState(start.mode), [open, setOpen] = useState<string | null>(start.open ?? null), [adding, setAdding] = useState(!!start.add), [form, setForm] = useState<{ kind: string | null; name: string; day: number; minutes: number; parts: Part[] }>({ kind: 'boxes', name: 'Moving boxes', day: 0, minutes: 120, parts: [] }), [own, setOwn] = useState(false), [asking, setAsking] = useState(false);
   useAnnounce(`${mode}-${s.arrivals.filter((x) => x.state === 'new').length}`);
   const waiting = s.health ? s.arrivals.filter((x) => x.state === 'new' && !(s.skipShort && x.kind === 'walk' && x.minutes < 15)) : [], item = waiting[0], yours = item ? s.entries.find((e) => !e.health && e.day === item.day && kindOf(e.kind)?.health === item.kind) : undefined;
@@ -74,9 +74,9 @@ export default function V8({ state }: { state: string }) {
         : changed ? <View style={[between, gap(10), round(r.panel), back(c.tint), pad(12, 20)]}><View style={shrink}><T as="strong">{changed.name}, {dayName(changed.day)}</T><T as="small">{changed.change!.how === 'later' ? `Moved from ${dayName(changed.was.day)}` : `${total(changed)} sets instead of ${changed.was.sets}`}</T></View><Link label="Undo" icon="undo-2" onPress={() => act(null, '', (x) => ({ ...keepPlan(x, changed.change!.by), kept: [] }))} /></View> : null}
       <View>{entries.length ? entries.map((e) => { const on = open === e.id; return (
         <View key={e.id} style={on ? [round(r.panel), back(c.field), edge(c.line), pad(6, 16), bottom(8), { marginHorizontal: -z.s16 }] : null}>
-          <Press label={`${e.name}, ${when(e.day, 0)}, ${long(e.minutes)}`} open={on} onPress={() => setOpen(on ? null : e.id)} style={[row, gap(12), high(56)]}>
+          <Press label={`${e.name}, ${when(e.day, 0)}, ${long(e.minutes)}`} open={on} onPress={() => setOpen(on ? null : e.id)} style={[big ? { alignItems: 'flex-start' } : row, gap(12), high(56)]}>
             <View style={[center, round(12), back(c.quiet), { width: z.s38, height: z.s38 }]}><Icon name={fromIcon(e)} size={17} color={c.soft} /></View>
-            <View style={fill}><T as="strong">{e.name}</T><T as="small" tone="soft">{cap(when(e.day, 0))}{e.effort ? `, ${e.effort}` : ', not rated'}{e.weekly ? ', weekly' : ''}</T></View><T as="strong">{e.minutes ? (e.minutes < 90 ? `${e.minutes} min` : long(e.minutes)) : ''}</T>
+            <View style={big ? undefined : fill}><T as="strong">{e.name}</T><T as="small" tone="soft">{cap(when(e.day, 0))}{e.effort ? `, ${e.effort}` : ', not rated'}{e.weekly ? ', weekly' : ''}</T></View><T as="strong">{e.minutes ? (e.minutes < 90 ? `${e.minutes} min` : long(e.minutes)) : ''}</T>
           </Press>
           {on ? <Rise style={[gap(12), pad(6, 0)]}>
             {e.pain ? <SeeSomeone where={partList(e.painAt)} /> : <Pick label="How it felt" options={EFFORTS} value={e.effort} onPick={(effort) => act(null, '', (x) => editEntry(x, e.id, { effort }))} itemStyle={fill} />}

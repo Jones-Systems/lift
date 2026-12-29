@@ -108,7 +108,7 @@ export default function V1({ state }: { state: string }) {
       </ScrollView>
       <View style={[pad(10, 14), gap(10), back(c.paper)]}>
         <View style={[row, round(26), back(c.field), edge(c.edge, 1.5), { paddingLeft: z.s6 }]}>
-          <Field bare inputRef={input} accessibilityLabel="What else did you do" placeholder="What else did you do?" value={text} onChangeText={write} onFocus={() => { setTrying(true); setFocus(null); }} onSubmitEditing={() => typed && known && add()} returnKeyType="done" style={[fill, high(54), pad(8, 14)]} />
+          <Field bare inputRef={input} accessibilityLabel="What else did you do" placeholder="What else?" value={text} onChangeText={write} onFocus={() => { setTrying(true); setFocus(null); }} onSubmitEditing={() => typed && known && add()} returnKeyType="done" style={[fill, high(54), pad(8, 14)]} />
           {text ? <IconBtn name="x" label="Clear" tone="soft" onPress={() => { write(''); setTrying(true); }} /> : null}
         </View>
         {typed && known ? <Rise id="add"><Btn label={draft.pain ? 'Add it without changing the plan' : 'Add it'} onPress={add} /></Rise> : null}

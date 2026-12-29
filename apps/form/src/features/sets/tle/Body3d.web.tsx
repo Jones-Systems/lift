@@ -34,7 +34,7 @@ class PointAt {
     // The renderer draws a slightly enlarged head for a livelier page. Here the head keeps the size the body was measured with.
     const gl = this.canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
     // The page itself is the floor: no mat, and only a short soft shadow under the feet.
-    if (gl) { const source = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => source(shader, text.replaceAll(`*${HEAD_SCALE.toFixed(3)}`, '*1.000').replace('vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=', 'discard; vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=').replace('*step(0.,past)*.5*uShade', '*0.').replace('smoothstep(1.1,2.6,r)', 'smoothstep(.1,.62,r)')); }
+    if (gl) { const source = gl.shaderSource.bind(gl); gl.shaderSource = (shader, text) => source(shader, text.replaceAll(`*${HEAD_SCALE.toFixed(3)}`, '*1.000').replace('vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=', 'if(uFlat>0.) discard; vec3 n=normalize(vNor), V=normalize(uEye-vPos); vec3 q=').replace('*step(0.,past)*.5*uShade', '*0.').replace('smoothstep(1.1,2.6,r)', 'smoothstep(.1,.62,r)')); }
     this.draw = new FormRenderer(this.canvas, figure, body, person as unknown as Look, FRIENDLY); this.draw.scale = Math.min(2, window.devicePixelRatio || 1); this.draw.disc = [0, 0, 0];
     this.draw.show = { id: 'marks', name: 'Marks', solid: 0.62 }; this.draw.onRestored = () => this.wake();
     this.player = new MotionPlayer(body, { cache: 1, changeMs: 0 }); this.player.load(STANDING); this.player.pause(); this.player.seek(0);
