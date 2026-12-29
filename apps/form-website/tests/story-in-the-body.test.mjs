@@ -12,7 +12,7 @@ test('the story is one page with its ten scenes in order, each with a heading an
   assert.deepEqual(storyInTheBodyPages({figures}).map(page => page.path), ['variations/in-the-body/index.html']);
   assert.deepEqual([...html.matchAll(/<section class="itb-scene[^"]*" id="scene-(\d+)"/g)].map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   assert.equal(html.match(/<h1 /g).length, 1);
-  assert.equal([...html.matchAll(/<figure class="itb-figure[^"]*" role="img" aria-label="([^"]{40,})"/g)].length, 10);
+  assert.equal([...html.matchAll(/<figure class="itb-figure"[^>]* role="img" aria-label="([^"]{40,})"/g)].length, 10);
   assert.match(html, /<section class="itb-form" id="form"/);
 });
 

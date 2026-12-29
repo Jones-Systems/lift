@@ -5,15 +5,20 @@ const {figures: finished} = await import('../public/story-in-the-body-figures.mj
 const A = '../../assets/';
 const n = (value, places = 3) => String(Number(value.toFixed(places)));
 
-/** One cut-out in the calm version: a real picture, measured in metres, with its lights on top. */
-function picture(item, scene, place, {eager = false, figures}) {
-  const figure = figures[item.id];
-  if (!figure) return '';
-  const across = figure.w / figure.ppm, down = figure.h / figure.ppm, frames = figure.frames;
-  // A moving picture rests on one frame: a movement at its height, a stride at its start.
-  const cell = frames ? Math.round((frames.loop ? 0 : item.framed ? 1 : .5) * (frames.n - 1)) : 0;
-  const joints = frames ? frames.joints[cell] : figure.joints;
+/** The one frame a moving picture rests on: a movement at its height, a stride at its start. */
+const restingFrame = (item, frames) => frames ? Math.round((frames.loop ? 0 : item.framed ? 1 : .5) * (frames.n - 1)) : 0;
+/** How far a picture reaches from the hips, in metres on the shared floor. */
+function reach(item, figures) {
+  const figure = figures[item.id], near = item.near ?? 1, up = item.y ?? 0;
+  const across = figure.w / figure.ppm * near, down = figure.h / figure.ppm * near, frames = figure.frames;
+  const cell = restingFrame(item, frames), joints = frames ? frames.joints[cell] : figure.joints;
   const anchor = joints ? (joints.hipL[0] + joints.hipR[0]) / 2 : .5;
+  return {item, figure, frames, cell, joints, anchor, across, down, left: anchor * across, right: (1 - anchor) * across, top: figure.floor * down + up, low: up - (1 - figure.floor) * down};
+}
+
+/** One cut-out in the calm version: a real picture, measured in metres, with its lights on top. */
+function picture(body, {wide = 0, tall = 0, rise = 0} = {}, {eager = false} = {}) {
+  const {item, figure, frames, cell, joints, anchor, across, down, low} = body;
   const levels = item.lit?.(1);
   const lights = joints ? JOINTS.map(name => {
     const level = levels ? levels(name) : 1, [x, y] = joints[name] ?? [];
@@ -23,14 +28,47 @@ function picture(item, scene, place, {eager = false, figures}) {
   const image = frames
     ? `<b class="itb-cell"><img src="${A}${figure.small ?? figure.file}" alt="" style="width:${frames.cols * 100}%;height:${frames.rows * 100}%;transform:translate(${n(-(cell % frames.cols) / frames.cols * 100)}%,${n(-Math.floor(cell / frames.cols) / frames.rows * 100)}%)" ${lazy} decoding="async"></b>`
     : `<picture>${figure.small ? `<source media="(max-width: 760px)" srcset="${A}${figure.small}">` : ''}<img src="${A}${figure.file}" width="${figure.w}" height="${figure.h}" alt="" ${lazy} decoding="async"></picture>`;
-  return `<span class="itb-person" style="--x:${n(place.x)};--tx:${n(place.tx)};--near:${n(item.near ?? 1, 2)};--across:${n(across)};--ratio:${n(across / down)};--anchor:${n(anchor)};--under:${n((1 - figure.floor) * down)};--up:${n(item.y ?? 0, 2)}">${image}${lights}</span>`;
+  return `<span class="itb-person" style="--x:${n(wide)};--tx:${n(tall)};--rise:${n(rise)};--low:${n(low)};--across:${n(across)};--ratio:${n(across / down)};--anchor:${n(anchor)}${item.haze ? `;opacity:${n(1 - item.haze * .7, 2)}` : ''}">${image}${lights}</span>`;
 }
 
-function calm(scene, figures) {
-  const shown = scene.items.filter(item => item.still !== false || (!figures[item.id.replace('-turn', '-open')] && figures[item.id]?.frames));
-  const order = [...shown].sort((a, b) => (typeof a.x === 'function' ? a.x(.5) : a.x) - (typeof b.x === 'function' ? b.x(.5) : b.x));
-  const spot = item => { const i = order.indexOf(item), k = order.length === 1 ? .5 : i / (order.length - 1); return {x: .12 + .76 * k, tx: .16 + .68 * k}; };
-  return [...shown].sort((a, b) => (a.near ?? 1) - (b.near ?? 1)).map(item => picture(item, scene, spot(item), {eager: scene.id === 1, figures})).join('');
+/** Side by side by their real widths, so only a hand or a foot may cross into a neighbour. */
+function lineUp(bodies, cross) {
+  let edge = 0;
+  const spots = bodies.map((body, i) => { const x = edge + body.left - (i ? cross : 0); edge = x + body.right; return x; });
+  return {span: edge, spots: spots.map(x => x - edge / 2)};
+}
+
+/** The fewest rows no wider than `room`, as even as they can be. */
+function rows(bodies, room, cross) {
+  let best;
+  for (let cut = 0; cut < 1 << (bodies.length - 1); cut++) {
+    const set = [[]];
+    bodies.forEach((body, i) => { set.at(-1).push(body); if (cut >> i & 1) set.push([]); });
+    const lines = set.map(row => ({row, ...lineUp(row, cross)})), widest = Math.max(...lines.map(line => line.span));
+    if ((widest <= room || set.every(row => row.length === 1)) && (!best || lines.length < best.lines.length || (lines.length === best.lines.length && widest < best.widest))) best = {lines, widest};
+  }
+  return best;
+}
+
+/** The composed picture of one scene: one line on wide screens, as many rows as it takes on tall ones. */
+function compose(scene, figures) {
+  const place = item => typeof item.x === 'function' ? item.x(.7) : item.x;
+  const shown = scene.items.filter(item => figures[item.id] && (item.still !== false || (!figures[item.id.replace('-turn', '-open')] && figures[item.id].frames)));
+  const all = shown.map(item => reach(item, figures)), standing = all.filter(body => !body.item.behind).sort((a, b) => place(a.item) - place(b.item));
+  if (!standing.length) return {html: '', style: '', group: false};
+  const cross = scene.deep ? .3 : .15, wide = lineUp(standing, cross), stacked = rows(standing, scene.apart ? 0 : 2.5, cross);
+  const spots = new Map(standing.map((body, i) => [body.item.id, {wide: wide.spots[i]}]));
+  let floor = 0;
+  for (const line of [...stacked.lines].reverse()) {
+    // A leap keeps a little of its air, not a whole empty storey; a rock or a shadow needs its room below the floor line.
+    const least = Math.min(...line.row.map(body => body.low)), low = least > 0 ? Math.max(0, least - .12) : least * .7;
+    line.row.forEach((body, i) => Object.assign(spots.get(body.item.id), {tall: line.spots[i], rise: floor - low}));
+    floor += Math.max(...line.row.map(body => body.top)) - low + .14;
+  }
+  for (const body of all) if (body.item.behind && spots.has(body.item.behind)) { const lead = spots.get(body.item.behind); spots.set(body.item.id, {wide: lead.wide + .15, tall: lead.tall + .15, rise: lead.rise + .16}); }
+  const top = Math.max(...standing.map(body => body.top)), group = wide.span > 3;
+  const html = [...all].sort((a, b) => (a.item.near ?? 1) - (b.item.near ?? 1)).filter(body => spots.has(body.item.id)).map(body => picture(body, spots.get(body.item.id), {eager: scene.id === 1})).join('');
+  return {html, group, style: `--span:${n(wide.span)};--high:${n(top)};--tall-span:${n(stacked.widest)};--tall-high:${n(floor)}`};
 }
 
 function section(scene, figures) {
@@ -38,11 +76,13 @@ function section(scene, figures) {
   const place = spec => `itb-copy at-${spec.fix ?? 'world'} tall-${spec.tall}${spec.light ? ' is-light' : ''}${spec.big ? ' is-big' : ''}${spec.long ? ' is-long' : ''}${spec.side ? ` side-${spec.side}` : ''}`;
   const style = `--top:${(deep ?? tone).top};--bottom:${(deep ?? tone).bottom}`;
   const source = line => `<a href="${esc(line.href)}" rel="noopener">${esc(line.source)}</a>`;
-  const facts = scene.facts?.map(fact => `<li class="itb-fact" style="--y:${fact.y}"><strong>${fact.age}</strong>${fact.text ? `<p>${esc(fact.text)}</p>${source(fact)}` : ''}</li>`).join('');
+  const still = compose(scene, figures), widest = scene.facts ? Math.max(1, ...scene.items.filter(item => figures[item.id]).map(item => reach(item, figures).across)) : 0;
+  const portrait = i => { const item = scene.items[i]; if (!figures[item.id]) return ''; const body = reach(item, figures), middle = (body.left - body.right) / 2; return `<span class="itb-portrait" aria-hidden="true">${picture(body, {wide: middle, tall: middle})}</span>`; };
+  const facts = scene.facts?.map((fact, i) => `<li class="itb-fact" style="--y:${fact.y}">${portrait(i)}<strong>${fact.age}</strong>${fact.text ? `<p>${esc(fact.text)}</p>${source(fact)}` : ''}</li>`).join('');
   const record = scene.record && `<div class="itb-record"><h3>${scene.record.title}</h3><ul>${scene.record.lines.map(line => `<li><strong>${line.age}</strong><p>${esc(line.text)} ${source(line)}</p></li>`).join('')}</ul><p class="itb-record-note">${esc(scene.record.note)}</p></div>`;
-  return `<section class="itb-scene${deep ? ' is-deep' : ''}" id="scene-${scene.id}" style="${style}" aria-labelledby="scene-title-${scene.id}">
+  return `<section class="itb-scene${deep ? ' is-deep' : ''}${still.group ? ' is-group' : ''}" id="scene-${scene.id}" style="${style}" aria-labelledby="scene-title-${scene.id}">
 <div class="${place(copy)}"${copy.y ? ` style="--y:${copy.y}"` : ''}><${level} id="scene-title-${scene.id}">${scene.title}</${level}></div>
-${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${scene.more.title}</p></div>\n` : ''}<figure class="itb-figure n-${scene.items.filter(item => item.still !== false).length}" role="img" aria-label="${esc(scene.alt)}">${calm(scene, figures)}</figure>${facts ? `\n<ul class="itb-facts">${facts}</ul>` : ''}${record ? `\n${record}` : ''}
+${scene.more ? `<div class="${place(scene.more.copy)}"><p class="itb-second">${scene.more.title}</p></div>\n` : ''}<figure class="itb-figure" style="${still.style}" role="img" aria-label="${esc(scene.alt)}">${scene.facts ? '' : still.html}</figure>${facts ? `\n<ul class="itb-facts" style="--span:${n(widest)}">${facts}</ul>` : ''}${record ? `\n${record}` : ''}
 </section>`;
 }
 
@@ -68,7 +108,7 @@ ${scenes.map(scene => section(scene, figures)).join('\n')}
 <ul><li>Builds a session around the time and equipment you have.</li><li>Shows each movement, and why it is there.</li><li>Changes when your day does, and keeps undo close by.</li></ul>
 <p><a class="itb-button" href="../daily/">See a sample session</a></p>
 <p class="itb-note">Form is in development. It is a fitness app, not medical advice. The people in this story are fictional, and the studies above are not Form results.</p></div>
-${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, walking with ease.">${picture(portrait, scenes[9], {x: .5, tx: .5}, {figures})}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
+${figure ? `<figure class="itb-form-figure" role="img" aria-label="The hiker, older now, walking with ease.">${picture(reach(portrait, figures))}</figure>` : '<div class="itb-form-figure" aria-hidden="true"></div>'}
 </section>
 </main>
 <footer class="itb-footer"><p class="itb-mark-word">form</p><nav aria-label="Footer"><a href="../">All designs</a><a href="../daily/privacy/">Privacy</a><a href="#scene-1">Start of the story</a></nav>

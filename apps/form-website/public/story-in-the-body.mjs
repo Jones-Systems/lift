@@ -24,7 +24,7 @@ const rises = (start, base, dark) => q => name => { const from = start + RISE.in
 const away = q => 1 - smooth(q, .72, 1);
 
 const TURN = [['hiker', ['neck', 'hipL', 'hipR']], ['partner', ['knL']], ['player', ['anR']], ['dancer', ['back', 'anR']]];
-const turnAt = index => .27 + index * .095;
+const turnAt = index => .235 + index * .113;
 
 /*
  * A scene has a start and a length in screens, a tone, its words, and a camera path for wide
@@ -61,13 +61,13 @@ export const scenes = [
     ],
   },
   {
-    id: 3, len: 1.7, rest: .3, tone: {top: '#d6e1db', bottom: '#b6c8c0', sat: .9},
+    id: 3, len: 1.7, rest: .3, tone: {top: '#d6e1db', bottom: '#b6c8c0', sat: .9}, apart: true,
     title: 'Then <em>life happens.</em>', copy: {x: 0, y: .30, tall: 'top'},
     alt: 'Ordinary setbacks. The player sits on the floor with an ice pack on his knee. The dancer makes a quiet phone call beside a stopped car with its hazard lights on. The hiker leans over a laptop at a desk lamp at night. Single lights, at a knee, a back, the hips and a neck, have gone dim.',
     wide: [[0, 0, .10, .46, .965], [.17, 0, .045, .455, .965], [1, 7.95, .62, .45, .97]],
     tall: [[.05, -.36, .5, .38, .93], [.46, 2.6, .5, .36, .96], [.87, 5.35, .5, .345, .93]],
     items: [
-      {id: 'thing-car', x: 5.25, tx: 2.75, near: .76, haze: .25},
+      {id: 'thing-car', behind: 'dancer-mid-call', x: 5.25, tx: 2.75, near: .76, haze: .25},
       {id: 'player-mid-ice', x: 2.35, tx: 0, lit: dims(['knR', 'anR'], .1, .3)},
       {id: 'dancer-mid-call', x: 5.1, tx: 2.6, lit: dims(['back'], .42, .62)},
       {id: 'hiker-mid-desk', x: 7.6, tx: 5.0, lit: dims(['hipL', 'hipR', 'neck'], .74, .93)},
@@ -110,20 +110,21 @@ export const scenes = [
     ],
   },
   {
-    id: 7, len: 2.0, rest: .42, tone: {top: '#efeee9', bottom: '#dcded6', sat: .7},
+    id: 7, len: 2.1, rest: .42, tone: {top: '#efeee9', bottom: '#dcded6', sat: .7},
     deep: {top: '#0a3730', bottom: '#165a4d'}, gold: {top: '#ffefc9', bottom: '#f6d79a'},
-    title: 'But it doesn’t have to be <em>this way.</em>', copy: {fix: 'top', show: [.2, .27, .69, .74], tall: 'top', light: true},
+    title: 'But it doesn’t have to be <em>this way.</em>', copy: {fix: 'top', show: [.19, .25, .73, .78], tall: 'top', light: true},
     alt: 'The four stand close and still in a deep green dark. One after another, from the ground up, the lights in their bodies come back on, and they rise and open their arms. Warm gold light floods the whole screen as they grow past its edges.',
     right: {wide: 4.2},
-    wide: [[0, 1.48, .5, .345, .985, 4.95], [.76, 1.48, .5, .35, .985, 4.95], [.97, 1.48, .5, .76, 1.50]],
-    tall: [[.1, 0, .5, .355, .965], [.27, .03, .5, .36, .965], [.37, 1.0, .5, .36, .965], [.46, 2.0, .5, .35, .965], [.56, 3.0, .5, .345, .965], [.76, 3.02, .5, .36, .965], [.97, 3.06, .5, .62, 1.34]],
+    wide: [[0, 1.48, .5, .345, .985, 4.95], [.79, 1.48, .5, .355, .985, 4.95], [.97, 1.48, .5, .76, 1.50]],
+    // On a phone the camera walks along them: each one rises as they cross the middle, and the last is shown whole.
+    tall: [[.1, 0, .5, .345, .965], [.31, .02, .5, .335, .965], [.355, .1, .5, .335, .965], [.425, .9, .5, .335, .965], [.468, 1.1, .5, .335, .965], [.538, 1.9, .5, .302, .965], [.581, 2.1, .5, .302, .965], [.651, 2.92, .5, .325, .965], [.78, 2.96, .5, .262, .955], [.97, 3.06, .5, .62, 1.34]],
     items: TURN.flatMap(([who, dark], index) => {
       const start = turnAt(index), swap = start + .085, flare = q => smooth(q, swap - .03, swap - .004) * (1 - smooth(q, swap + .006, swap + .05));
       const lights = rises(start, .16, dark);
       return [
         // With frames the body itself rises; two stills change over inside the light instead.
         {id: `${who}-turn`, x: index * 1.0, near: who === 'player' ? .95 : 1, lit: lights, flare, alpha: q => 1 - smooth(q, swap - .004, swap + .006), still: false,
-          framed: {alpha: undefined, flare: q => .16 * smooth(q, start, start + .06) * (1 - smooth(q, start + .10, start + .2)), scrub: q => smooth(q, start + .03, start + .2)}},
+          framed: {alpha: undefined, flare: q => .16 * smooth(q, start, start + .06) * (1 - smooth(q, start + .10, start + .19)), scrub: q => smooth(q, start + .015, start + .165)}},
         {id: `${who}-open`, unless: `${who}-turn`, x: index * 1.0, near: who === 'player' ? .95 : 1, lit: lights, flare, alpha: q => smooth(q, swap - .004, swap + .006)},
       ];
     }),
@@ -142,9 +143,9 @@ export const scenes = [
       {id: 'person-80', x: 7.55, tx: 5.6},
     ],
     facts: [
-      {x: 3.40, y: .605, q: .32, age: 40},
-      {x: 5.58, y: .605, q: .49, age: 60, text: 'From 50 on, people who trained got 24 to 33% stronger.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
-      {x: 7.97, y: .605, q: .65, age: 80, text: 'Averaging 87, people more than doubled their strength in 10 weeks.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'},
+      {x: 3.45, y: .625, q: .32, age: 40},
+      {x: 5.78, y: .625, q: .49, age: 60, text: 'From 50 on, people who trained got 24 to 33% stronger.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
+      {x: 8.02, y: .625, q: .65, age: 80, text: 'Averaging 87, people more than doubled their strength in 10 weeks.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'},
     ],
     record: {
       x: 9.7, q: .88, title: 'And it has <em>been done</em>', note: 'Real athletes, no connection with form. The people pictured are fictional.',
@@ -160,7 +161,7 @@ export const scenes = [
     title: 'Nothing extreme. Move well. <em>Lift something ordinary.</em>', copy: {x: 1.02, y: .22, tall: 'top', long: true},
     alt: 'The hiker bends at the hips with a small weight, the player walks with a weight in one hand, and the dancer presses two light weights overhead, all of them at ease.',
     left: {wide: -.5, tall: -.32},
-    wide: [[0, 0, .24, .46, .97], [.3, 0, .16, .46, .97], [1, 4.4, .72, .47, .98]],
+    wide: [[0, 0, .24, .46, .97], [.3, 0, .16, .46, .97], [1, 4.4, .72, .425, .975]],
     tall: [[.08, 0, .5, .36, .97], [.48, 1.12, .5, .35, .97], [.92, 2.2, .5, .30, .97]],
     items: [
       {id: 'hiker-old-hinge', x: 0, tx: 0},
@@ -173,7 +174,7 @@ export const scenes = [
     title: 'Back in it, <em>their own way.</em>', copy: {fix: 'top', side: 'left', show: [.62, .82, 2, 3], tallShow: [.16, .26, 2, 3], tall: 'bottom'},
     alt: 'The four, older now and lit from head to foot, back in what they love: the couple on the trail, the player taking a set shot, the dancer in an easier arabesque.',
     wide: [[0, .3, .42, .54, 1.06], [.5, 2.3, .54, .50, 1.05], [.92, 1.76, .5, .36, .965, 4.6]],
-    tall: [[.08, 0, .5, .50, .99], [.32, .82, .5, .48, .99], [.6, 1.85, .5, .42, 1.02], [.92, 3.05, .5, .44, 1.02]],
+    tall: [[.08, 0, .5, .50, .99], [.32, .82, .5, .48, .99], [.58, 1.85, .5, .42, 1.02], [.76, 2.9, .5, .40, 1.0], [.95, 3.02, .5, .25, .735]],
     items: [
       {id: 'partner-old-walk', x: .88, tx: .8, near: .94, drift: .06},
       {id: 'hiker-old-walk', x: 0, drift: .08},
@@ -279,7 +280,7 @@ void main(){
     // Soft light: the body's own shading decides how much shows, so cloth keeps its color.
     vec3 a=c.rgb/c.a, b=.5+.5*g*vec3(1.,.70,.34); a=(1.-2.*b)*a*a+2.*b*a; a*=1.-g*vec3(0.,.035,.15)*smoothstep(.35,.9,l/c.a);
     c.rgb=a*c.a; }
-  c.rgb=mix(c.rgb,vec3(1.,.90,.66)*c.a,uGrade.y*.94);
+  c.rgb=mix(c.rgb,vec3(1.,.90,.66)*(.60*c.a+.62*l),uGrade.y*.94);
   c.rgb=mix(c.rgb,uHaze*c.a,uGrade.z);
   o=min(c,vec4(1.))*uGrade.w;
 }`;
@@ -421,7 +422,7 @@ function createStage(story, figures) {
     else if (index > 0 && at < p.left + soft) over(own(index - 1), .5 * (1 - smooth(at, p.left - .075, p.left + soft)));
     if (turn > 0 && turn < 1.04) {
       const front = (from, to) => smooth(smooth(turn, from, to) * 1.9 - .45, u - .45, u + .45);
-      over(deepTone.deep, front(.08, .24) * (turn < .94 ? 1 : 0)); over(deepTone.gold, front(.75, .92) * (1 - smooth(turn, .95, 1.04)));
+      over(deepTone.deep, front(.08, .24) * (turn < .94 ? 1 : 0)); over(deepTone.gold, front(.78, .93) * (1 - smooth(turn, .95, 1.04)));
     }
     return {top, bottom};
   }
@@ -497,7 +498,7 @@ function createStage(story, figures) {
       const warm = scenes[current].tone.sat, turn = within(scenes[deepIndex], t);
       // In the turn the light behind the four grows and moves along with whoever is rising.
       const dawn = smooth(turn, .28, .72);
-      if (deepNow > .5) { gl.uniform4f(full.at.uGlow, route.tall ? .5 : mix(.12, .82, clamp((turn - .27) / .36)), .62, .12 + .30 * dawn, mix(.35, .9, dawn)); gl.uniform3fv(full.at.uGlowColor, lerp3([.14, .44, .36], [.62, .60, .30], dawn)); }
+      if (deepNow > .5) { gl.uniform4f(full.at.uGlow, route.tall ? .5 : mix(.12, .82, clamp((turn - .24) / .42)), .62, .12 + .30 * dawn, mix(.35, .9, dawn)); gl.uniform3fv(full.at.uGlowColor, lerp3([.14, .44, .36], [.62, .60, .30], dawn)); }
       else { gl.uniform4f(full.at.uGlow, .30 + .16 * Math.sin(time * .09), .18 + .08 * Math.sin(time * .07 + 1), .42 * warm, 1.1); gl.uniform3fv(full.at.uGlowColor, [1, .985, .93]); }
       gl.uniform3f(full.at.uVeil, veil ? veilBottom : -1, veil ? veilTop : 0, veilEnd);
       gl.uniform2f(full.at.uCorner, 92 / W, 150 / W);

@@ -35,6 +35,6 @@ export const figures = {
   "player-young-jumpshot": {"file":"itb-player-young-jumpshot.webp","small":"itb-player-young-jumpshot-s.webp","w":383,"h":1157,"ppm":500,"floor":1.1091,"joints":{"head":[0.4485,0.2097],"neck":[0.4714,0.2785],"back":[0.4639,0.4982],"chest":[0.4282,0.3821],"shL":[0.655,0.3242],"elL":[0.9431,0.2659],"wrL":[0.899,0.1617],"hipL":[0.5846,0.5372],"knL":[0.6837,0.7299],"anL":[0.5674,0.9028],"shR":[0.3143,0.3101],"elR":[0.3235,0.2031],"wrR":[0.3849,0.0836],"hipR":[0.3808,0.5409],"knR":[0.3588,0.7382],"anR":[0.1171,0.8719]}},
   "thing-ball": {"file":"itb-thing-ball.webp","small":"itb-thing-ball-s.webp","w":1257,"h":677,"ppm":2200,"floor":0.7808},
   "thing-boots": {"file":"itb-thing-boots.webp","small":"itb-thing-boots-s.webp","w":1205,"h":683,"ppm":2200,"floor":0.745},
-  "thing-car": {"file":"itb-thing-car.webp","small":"itb-thing-car-s.webp","w":2151,"h":750,"ppm":420,"floor":0.8394},
+  "thing-car": {"file":"itb-thing-car.webp","small":"itb-thing-car-s.webp","w":1729,"h":636,"ppm":300,"floor":0.7136},
   "thing-shoes": {"file":"itb-thing-shoes.webp","small":"itb-thing-shoes-s.webp","w":402,"h":1299,"ppm":2200,"floor":0.8807}
 };
