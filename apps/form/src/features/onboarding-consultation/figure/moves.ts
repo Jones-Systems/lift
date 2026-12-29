@@ -28,14 +28,13 @@ export type Move = { id: string; track: Track; bells: number; furniture: Furnitu
 type Plan = { file: unknown; view: [yaw: number, pitch: number]; furniture?: Furniture[]; clip?: (body: Body, e: Exercise) => Clip };
 const sideOf = (S: Side) => (S === 'L' ? 1 : -1);
 
-/** Lays the fingers a little curved, as in a hand that holds nothing. The model was sculpted with such a hand. */
-function openHands(body: Body, bones: Bones, curl = 8): void {
+/** An empty hand: fingers side by side and a little curved, the thumb at ease. */
+const CURVE = [12, 30, 44];
+function openHands(body: Body, bones: Bones): void {
   for (const S of SIDES) {
-    const hand = bones['hand' + S].r, across = rotate(body.arm[S].hand, [1, 0, 0]);
-    for (const names of [...FINGERS.map((f) => [1, 2, 3].map((n) => f + n + S)), ['thA', 'thB', 'thC'].map((n) => n + S)]) {
-      let parent = 'hand' + S;
-      names.forEach((n, i) => { const thumb = n.startsWith('th'); bones[n] = { r: thumb ? hand : mul(hand, turn(across, -curl * (i + 1) * 0.6)), p: at(body, bones, parent, body.rest[n]) }; parent = n; });
-    }
+    const hand = bones['hand' + S].r, own = body.arm[S].hand, across = rotate(own, [1, 0, 0]), front = rotate(own, [0, 0, 1]);
+    for (const f of FINGERS) { let parent = 'hand' + S; body.arm[S].fingers[f].forEach(([aside, bent], i) => { const n = f + (i + 1) + S; bones[n] = { r: mul(hand, mul(turn(across, bent - CURVE[i]), turn(front, -aside * 0.75))), p: at(body, bones, parent, body.rest[n]) }; parent = n; }); }
+    let parent = 'hand' + S; for (const t of ['thA', 'thB', 'thC']) { bones[t + S] = { r: hand, p: at(body, bones, parent, body.rest[t + S]) }; parent = t + S; }
   }
 }
 /** Straight arms: lets the hand down from the shoulder, along `place`, until the elbow is as straight as `bend` allows. */
@@ -78,16 +77,21 @@ const alongLegs = withArms((body, bones, S, d, e) => {
   hang(body, bones, S, (drop) => { const y = g[1] - drop; return { at: [k * 0.185, y, larger(legFront(bones, y) + 0.038 + CLOTH, g[2] - 0.1, 0.03)], bar: [1, 0, 0], wristExtension: 12, loaded: true }; }, shoulderOf(bones, e, S, d));
   return [1, 0, 0];
 });
+/** Arms that hang plumb at the sides with a dumbbell in each hand, clear of the trousers. */
+const atTheSides = withArms((body, bones, S, d, e) => {
+  const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]), bar: Vec = [0, 0, -k];
+  hang(body, bones, S, (drop) => ({ at: [g[0] + k * 0.118, g[1] - drop, g[2] + 0.012], bar, wristExtension: 12, bend: 8 }), shoulderOf(bones, e, S, d)); return bar;
+});
 const toTheRibs = withArms((body, bones, S, d, e) => {
   const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]), shoulder = shoulderOf(bones, e, S, d), bar: Vec = unit([-0.12 * k, 0, -k]);
   const low = hang(body, bones, S, (drop) => ({ at: [k * 0.225, g[1] - drop, g[2] + 0.005], bar, wristExtension: 6, loaded: true, bend: 9 }), { ...shoulder, retract: read(e.pose.retract, 0) });
-  const high: Vec = [k * 0.235, g[1] - 0.335, g[2] - 0.225], u = d;
+  const high: Vec = [k * 0.262, g[1] - 0.35, g[2] - 0.165], u = d;
   solveArm(body, bones, S, { at: add(mix(low, high, u), [0, 0, 0.02 * Math.sin(Math.PI * u)]), bar, wristExtension: 6, loaded: true, bend: 9, trail: 0.02 * u }, shoulder);
   return bar;
 });
 const overhead = withArms((body, bones, S, d, e) => {
   const k = sideOf(S), g = at(body, bones, 'thorax', body.rest['hum' + S]), shoulder = shoulderOf(bones, e, S, d), bar: Vec = unit([1, 0, -0.35 * k * (1 - d)]);
-  const low: Vec = [k * 0.262, g[1] + 0.055, g[2] + 0.075]; let up = 0.6;
+  const low: Vec = [k * 0.285, g[1] + 0.105, g[2] + 0.09]; let up = 0.6;
   const place = (y: number): HandContact => ({ at: mix(low, [k * 0.205, g[1] + y, g[2] + 0.012], d), bar, wristExtension: 14, loaded: true, bend: 9 });
   for (let i = 0; i < 14; i += 1) { const spare = solveArm(body, bones, S, { ...place(up), at: [k * 0.205, g[1] + up, g[2] + 0.012] }, shoulderOf(bones, e, S, 1)); up += spare * 0.95; }
   solveArm(body, bones, S, place(up), shoulder); return bar;
@@ -95,7 +99,7 @@ const overhead = withArms((body, bones, S, d, e) => {
 const onTheThighs = withArms((body, bones, S, d, e) => {
   // The palm slides down the thigh as far as a slightly bent arm reaches.
   const hip = bones['fem' + S].p, knee = bones['tib' + S].p, line = sub(knee, hip), down = unit(line), k = sideOf(S), side = unit(cross(down, rotate(bones['fem' + S].r, [0, 0, 1]))), ahead = cross(side, down), shoulder = shoulderOf(bones, e, S, d);
-  const try1 = (t: number) => solveArm(body, bones, S, { at: add(add(hip, scale(line, t)), add(scale(ahead, (read(THIGH.front, t) + 0.006) * 0.97), [k * 0.026, 0, 0])), bar: unit(add(scale(side, 1), scale(down, 0.12 * k))), wristExtension: 0, hold: 'palm', flat: scale(down, -1), bend: 20 }, shoulder);
+  const try1 = (t: number) => solveArm(body, bones, S, { at: add(add(hip, scale(line, t)), add(scale(ahead, (read(THIGH.front, t) + 0.006) * 0.97), [k * 0.026, 0, 0])), bar: unit(add(scale(side, -1), scale(down, 0.1 * k))), wristExtension: 0, hold: 'palm', flat: scale(down, -1), bend: 20 }, shoulder);
   let lo = 0.02, hi = 0.95; for (let i = 0; i < 18; i += 1) { const m = (lo + hi) / 2; if (try1(m) > 0) lo = m; else hi = m; }
   try1(lo); return null;
 });
@@ -121,7 +125,7 @@ function againstCounter(body: Body, e: Exercise): Clip {
   } };
 }
 /** How far in front of the toes the palms press, in metres. */
-const COUNTER_AT = 1.02;
+const COUNTER_AT = 0.97;
 
 const box = (x: number, y: number, z: number, w: number, h: number, d: number, paint: Furniture['paint'] = 'wood'): Furniture => ({ at: [x, y, z], along: [1, 0, 0], half: [w / 2, h / 2, d / 2], paint });
 const SEAT = 0.45;
@@ -135,11 +139,11 @@ const counter = (z: number): Furniture[] => [box(0, COUNTER - 0.02, z + 0.25, 1.
 
 const PLANS: Record<string, Plan> = {
   'chair-squat': { file: chairSquat, view: [0.95, 0.1], furniture: chair(-0.44), clip: empty },
-  'dumbbell-squat': { file: dumbbellSquat, view: [0.72, 0.1] },
+  'dumbbell-squat': { file: dumbbellSquat, view: [0.72, 0.1], clip: atTheSides },
   'hip-hinge': { file: hipHinge, view: [1.0, 0.08], clip: onTheThighs },
   'dumbbell-rdl': { file: dumbbellRdl, view: [0.95, 0.08], clip: alongLegs },
-  'reverse-lunge': { file: reverseLunge, view: [0.9, 0.1] },
-  'calf-raise': { file: calfRaise, view: [0.85, 0.06] },
+  'reverse-lunge': { file: reverseLunge, view: [0.9, 0.1], clip: atTheSides },
+  'calf-raise': { file: calfRaise, view: [0.85, 0.06], clip: atTheSides },
   'push-up': { file: pushUp, view: [1.0, 0.16] },
   'counter-push-up': { file: counterPushUp, view: [1.1, 0.1], furniture: counter(COUNTER_AT - 0.07), clip: againstCounter },
   'dumbbell-row': { file: dumbbellRow, view: [0.95, 0.08], clip: toTheRibs },

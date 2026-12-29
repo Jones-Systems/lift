@@ -21,10 +21,13 @@ const REACH = 1.7, HIGH = 0.9;
 const SWELL = { at: [0.138, 1.405, 0.0], size: [0.052, 0.06, 0.065], share: 0.2, from: 0.015 };
 
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
+/** A smooth step that may also run downhill, which the built-in one does not promise. */
+const RAMP = `float ramp(float a, float b, float x){ float t=clamp((x-a)/(b-a),0.,1.); return t*t*(3.-2.*t); }
+`;
 const SKIN = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=4) in vec4 aExtra; layout(location=5) in vec3 aBase;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2];
+${RAMP}uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2];
 out vec3 vPos, vNor, vRest; out vec4 vExtra, vShadow; out float vBent;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
@@ -37,7 +40,7 @@ void main(){
   // Averaging matrices flattens a twisted limb like a sweet wrapper. In the forearm the rotations are averaged instead, and
   // its core stays on the straight line from elbow to wrist (uFore).
   if(aExtra.y>.5){
-    vec3 side=vec3(aBase.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=smoothstep(.0,.16,t)*(1.-smoothstep(1.,1.12,t));
+    vec3 side=vec3(aBase.x>0.?1.:-1.,1.,1.), E=uElbow*side, A=uWrist*side-E; float t=dot(at-E,A)/dot(A,A), k=ramp(.0,.16,t)*(1.-ramp(1.,1.12,t));
     if(k>0.){ vec4 a=turn(aJi.x), q=a*aJw.x, b; b=turn(aJi.y); q+=b*aJw.y*(dot(a,b)<0.?-1.:1.); b=turn(aJi.z); q+=b*aJw.z*(dot(a,b)<0.?-1.:1.); b=turn(aJi.w); q+=b*aJw.w*(dot(a,b)<0.?-1.:1.); q=normalize(q);
       vec3 c=E+A*clamp(t,0.,1.); int s=aBase.x>0.?0:2; vPos=mix(vPos,mix(uFore[s],uFore[s+1],clamp(t,0.,1.))+rot(q,at-c),k); vNor=normalize(mix(vNor,rot(q,aNor),k)); } }
   // Averaging turns that disagree shrinks the matrix, so its size tells how sharply the body bends here.
@@ -49,7 +52,7 @@ precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in ve
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))); vRest=aPos*vec3(length(m[0]),length(m[1]),length(m[2])); vShadow=uSVP*vec4(vPos+vNor*.006,1.); gl_Position=uVP*p; }`;
 /** Soft daylight from one large window, the room's light from above, and what the floor throws back. */
 const LIGHT = `
-uniform vec3 uEye, uL, uSky, uGround; uniform sampler2D uSM;
+${RAMP}uniform vec3 uEye, uL, uSky, uGround; uniform sampler2D uSM;
 float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
 float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }
 float shade(vec4 at){ vec3 q=at.xyz*.5+.5; q.z-=.0016; float s=lit(q)*2.; for(int k=0;k<8;k++){ float a=float(k)*.7854+.3; s+=lit(q+vec3(vec2(cos(a),sin(a))*(k%2==0?.003:.0075),0)); } return s/10.; }
@@ -64,36 +67,36 @@ precision highp float; precision highp sampler2D;
 in vec3 vPos, vNor, vRest; in vec4 vExtra, vShadow; in float vBent; out vec4 col;
 uniform vec3 uSkin, uWarm, uLips, uHair, uFleck, uBrow, uIris, uSock; uniform float uFlecks, uAge, uLine;
 ${LIGHT}${HAIR_GLSL}
-float into(float d){ float w=fwidth(d)*.8+.0002; return 1.-smoothstep(-w,w,d); }
+float into(float d){ float w=fwidth(d)*.8+.0002; return 1.-ramp(-w,w,d); }
 /** A soft crease along a line from a to b, bent outward by \`bow\`. */
-float crease(vec2 p, vec2 a, vec2 b, float bow, float wide){ vec2 d=b-a; float t=clamp(dot(p-a,d)/dot(d,d),0.,1.); vec2 n=vec2(d.y,-d.x)/length(d); return exp(-pow(length(p-a-d*t-n*bow*4.*t*(1.-t))/wide,2.))*smoothstep(0.,.25,t)*smoothstep(1.,.6,t); }
+float crease(vec2 p, vec2 a, vec2 b, float bow, float wide){ vec2 d=b-a; float t=clamp(dot(p-a,d)/dot(d,d),0.,1.); vec2 n=vec2(d.y,-d.x)/length(d); return exp(-pow(length(p-a-d*t-n*bow*4.*t*(1.-t))/wide,2.))*ramp(0.,.25,t)*ramp(1.,.6,t); }
 void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); if(!gl_FrontFacing) N=-N;
-  float grain=noise(p*vec3(520.,190.,430.)), depth=hairAt(p), hair=vExtra.z>.5?smoothstep(.005,-.009,depth+(grain-.5)*.011):0.;
+  float grain=noise(p*vec3(520.,190.,430.)), depth=hairAt(p), hair=vExtra.z>.5?ramp(.005,-.009,depth+(grain-.5)*.011):0.;
   vec3 skin=lin(uSkin), warm=lin(uWarm);
   // Blood shows at the ears, nose, cheeks, knuckles and elbows; the rest is quieter.
-  float face=step(.5,vExtra.z), ear=face*smoothstep(.062,.075,abs(p.x))*smoothstep(1.62,1.58,p.y), nose=face*exp(-dot((p-vec3(0.,1.548,.16))*vec3(60.,55.,30.),(p-vec3(0.,1.548,.16))*vec3(60.,55.,30.)));
+  float face=step(.5,vExtra.z), ear=face*ramp(.062,.075,abs(p.x))*ramp(1.62,1.58,p.y), nose=face*exp(-dot((p-vec3(0.,1.548,.16))*vec3(60.,55.,30.),(p-vec3(0.,1.548,.16))*vec3(60.,55.,30.)));
   vec2 q=vec2(abs(p.x),p.y)-vec2(.0329,1.578), f=vec2(abs(p.x),p.y); float cheek=face*step(.05,p.z)*exp(-dot((q-vec2(.012,-.034))/vec2(.022,.017),(q-vec2(.012,-.034))/vec2(.022,.017)));
   skin=mix(skin,warm,clamp(.3*ear+.22*nose+.18*cheek+.12*(noise(p*46.)-.35)*uAge,0.,.6)); skin*=1.-.10*uAge*(noise(p*vec3(120.,150.,120.))-.5);
   float spec=.28, rough=22.; vec3 base=skin;
   if(face>.5&&p.z>.06){
     // Years: folds beside the nose and mouth, under the eyes, at their corners, and across the forehead.
     float lines=.9*crease(f,vec2(.0185,1.546),vec2(.0325,1.507),.003,.0022)+.55*crease(q,vec2(-.012,-.0125),vec2(.012,-.0118),-.004,.0018)+.4*(crease(q,vec2(.016,.001),vec2(.027,.006),0.,.0009)+crease(q,vec2(.0165,-.002),vec2(.028,-.003),0.,.0009));
-    for(int i=0;i<3;i++){ float y=1.612+float(i)*.0105+.0025*sin(p.x*70.+float(i)*2.); lines+=.38*exp(-pow((p.y-y)/.0011,2.))*smoothstep(.045,.02,abs(p.x)); }
-    base*=1.-.34*uAge*min(lines,1.)*vec3(.85,1.,1.)*smoothstep(.088,.102,p.z);
+    for(int i=0;i<3;i++){ float y=1.612+float(i)*.0105+.0025*sin(p.x*70.+float(i)*2.); lines+=.38*exp(-pow((p.y-y)/.0011,2.))*ramp(.045,.02,abs(p.x)); }
+    base*=1.-.34*uAge*min(lines,1.)*vec3(.85,1.,1.)*ramp(.088,.102,p.z);
     // An eye in the shade of its lid: off-white, iris, pupil, and the dark of the lashes above.
-    float open=.0047-.0007*uAge, up=q.y-open*(1.-pow(clamp(abs(q.x+.0012)/.0148,0.,1.),2.2)), low=-q.y-.0036*(1.-pow(clamp(abs(q.x-.0008)/.0146,0.,1.),2.4)); float lid=into(max(up,low));
-    float gaze=length((q-vec2(-.0004,.0006))); vec3 eye=mix(lin(vec3(.70,.665,.63)),lin(uIris)*mix(.7,1.25,smoothstep(.002,.0055,gaze)),into(gaze-.0061)); eye=mix(eye,vec3(.004),into(gaze-.0026)); eye*=mix(.35,1.,smoothstep(.0052,.0005,q.y)); eye+=.35*into(length(q-vec2(sign(p.x)*-.0018,.0022))-.0007);
+    float open=.0047-.0007*uAge, up=q.y-open*(1.-pow(clamp(abs(q.x+.0012)/.0148,0.,1.),2.2)), low=-q.y-.0036*(1.-pow(clamp(abs(q.x-.0008)/.0146,0.,1.),2.4)); float lid=into(max(max(up,low),abs(q.x)-.0142));
+    float gaze=length((q-vec2(-.0004,.0006))); vec3 eye=mix(lin(vec3(.70,.665,.63)),lin(uIris)*mix(.7,1.25,ramp(.002,.0055,gaze)),into(gaze-.0061)); eye=mix(eye,vec3(.004),into(gaze-.0026)); eye*=mix(.35,1.,ramp(.0052,.0005,q.y)); eye+=.35*into(length(q-vec2(sign(p.x)*-.0018,.0022))-.0007);
     base=mix(base,eye,lid); base*=1.-.78*exp(-pow((up-.0004)/.0011,2.))*step(abs(q.x),.0155); base*=1.-.3*exp(-pow((low-.0006)/.0009,2.))*step(abs(q.x),.0145); base*=1.-.22*exp(-pow((q.y-.0095+14.*q.x*q.x)/.0013,2.))*step(abs(q.x),.015);
-    float arch=q.y-.0205+7.*(q.x-.004)*(q.x-.004), brow=smoothstep(.0044,.0008,abs(arch)*(1.+18.*max(q.x,0.)))*smoothstep(-.0195,-.009,q.x)*smoothstep(.0215,.010,q.x); base=mix(base,lin(uBrow),brow*mix(.35,.8,noise(p*vec3(1100.,380.,300.))));
-    float mouth=length(vec2(p.x/.0235,(p.y-1.5052)/.0085)); base=mix(base,lin(uLips),smoothstep(1.1,.4,mouth)*.5); float part=abs(p.y-1.5052-1.5*p.x*p.x); base*=1.-.28*smoothstep(.0016,.0002,part)*smoothstep(.0225,.012,abs(p.x));
+    float arch=q.y-.0205+7.*(q.x-.004)*(q.x-.004), brow=ramp(.0044,.0008,abs(arch)*(1.+18.*max(q.x,0.)))*ramp(-.0195,-.009,q.x)*ramp(.0215,.010,q.x); base=mix(base,lin(uBrow),brow*mix(.35,.8,noise(p*vec3(1100.,380.,300.))));
+    float mouth=length(vec2(p.x/.0235,(p.y-1.5052)/.0085)); base=mix(base,lin(uLips),ramp(1.1,.4,mouth)*.5); float part=abs(p.y-1.5052-1.5*p.x*p.x); base*=1.-.28*ramp(.0016,.0002,part)*ramp(.0225,.012,abs(p.x));
   }
-  if(hair>0.){ float strand=noise(p*vec3(430.,80.,190.)); vec3 h=mix(lin(uHair),lin(uFleck),smoothstep(.25,.85,noise(p*vec3(260.,50.,130.)+3.)*.6+uFlecks*.55+.22*smoothstep(.05,.075,abs(p.x))-.12)); h*=.62+.62*strand; base=mix(base,h,hair*.96);
+  if(hair>0.){ float strand=noise(p*vec3(430.,80.,190.)); vec3 h=mix(lin(uHair),lin(uFleck),ramp(.25,.85,noise(p*vec3(260.,50.,130.)+3.)*.6+uFlecks*.55+.22*ramp(.05,.075,abs(p.x))-.12)); h*=.62+.62*strand; base=mix(base,h,hair*.96);
     vec3 lean=vec3(noise(p*vec3(360.,60.,170.)),noise(p*vec3(340.,60.,180.)+7.),noise(p*vec3(350.,70.,160.)+13.))-.5; N=normalize(mix(N,normalize(N+lean*.8),hair)); spec=mix(spec,.10,hair); rough=mix(rough,12.,hair); }
-  float sock=(1.-smoothstep(.165,.1655,p.y))*step(vExtra.y,.5); base=mix(base,lin(uSock)*(.92+.12*noise(p*vec3(700.,90.,700.))),sock); spec*=1.-sock;
-  float ao=mix(vExtra.x,1.,smoothstep(.0,.35,vBent)), isSkin=1.-max(sock,hair), nl=dot(N,uL), sh=shade(vShadow), wrap=mix(.15,.34,isSkin);
-  float key=max((nl+wrap)/(1.+wrap),0.)*mix(1.,sh,smoothstep(-.1,.25,nl)); ao=mix(.32,1.,ao);
-  if(face>.5) ao=mix(ao,1.,.75*smoothstep(.0085,.002,abs(p.y-1.5052))*smoothstep(.03,.02,abs(p.x))*step(.1,p.z));
+  float sock=(1.-ramp(.165,.1655,p.y))*step(vExtra.y,.5); base=mix(base,lin(uSock)*(.92+.12*noise(p*vec3(700.,90.,700.))),sock); spec*=1.-sock;
+  float ao=mix(vExtra.x,1.,ramp(.0,.35,vBent)), isSkin=1.-max(sock,hair), nl=dot(N,uL), sh=shade(vShadow), wrap=mix(.15,.34,isSkin);
+  float key=max((nl+wrap)/(1.+wrap),0.)*mix(1.,sh,ramp(-.1,.25,nl)); ao=mix(.32,1.,ao);
+  if(face>.5) ao=mix(ao,1.,.75*ramp(.0085,.002,abs(p.y-1.5052))*ramp(.03,.02,abs(p.x))*step(.1,p.z));
   // Light that enters skin comes out a little redder at the edge of a shadow.
   vec3 glow=mix(vec3(key),pow(vec3(key),vec3(.84,1.02,1.08)),isSkin), sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5);
   vec3 c=base*(glow*DAY*mix(.55,1.,ao)+sky*ao*AIR); vec3 H=normalize(uL+V); float rim=pow(1.-max(dot(N,V),0.),4.);
@@ -113,11 +116,13 @@ void main(){
   vec3 g=vec3(noise(at+e.xyy),noise(at+e.yxy),noise(at+e.yyx))-n0+.4*(vec3(noise(at*2.3+5.+e.xyy),noise(at*2.3+5.+e.yxy),noise(at*2.3+5.+e.yyx))-m0);
   N=normalize(N-g*mix(.75,2.2,bent)*(1.-shoe));
   vec3 base=lin(uCloth); base*=.95+.1*noise(p*vec3(1100.,800.,1100.)); float away=vExtra.z, seam=0., shine=0.;
-  if(uKind>.5&&uKind<1.5){ float collar=step(1.33,p.y)*step(vExtra.y,.5); seam=collar>.5?smoothstep(.0016,.0003,abs(away-.019))+.16*step(away,.019):smoothstep(.0014,.0003,abs(away-.02)); }
-  else if(uKind<.5) seam=smoothstep(.0014,.0003,abs(away-.028))*step(p.y,.3);
-  if(shoe>.5){ float sole=1.-smoothstep(.0215,.0235,p.y); base=mix(base,lin(uSole),sole); base*=1.-.4*smoothstep(.0016,.0,abs(p.y-.0235)); float lace=(1.-sole)*step(.045,p.y)*smoothstep(-.012,.004,p.z)*smoothstep(.075,.055,p.z)*smoothstep(.55,.85,vNor.y); base*=1.-.3*lace*smoothstep(.32,.42,abs(fract(p.z*95.)-.5)); shine=.08*(1.-sole); }
+  if(uKind>.5&&uKind<1.5){ float collar=step(1.33,p.y)*step(vExtra.y,.5); seam=collar>.5?ramp(.0016,.0003,abs(away-.019))+.16*step(away,.019):ramp(.0014,.0003,abs(away-.02)); }
+  else if(uKind<.5) seam=ramp(.0014,.0003,abs(away-.028))*step(p.y,.3);
+  if(shoe>.5){ float along=vExtra.z, across=abs(vExtra.w), sole=1.-ramp(.0215,.0232,p.y); base=mix(base,lin(uSole),sole); base*=1.-.45*ramp(.0016,.0,abs(p.y-.0236));
+    float bars=ramp(.3,.36,abs(fract(along*92.)-.5)), tongue=ramp(.0225,.0205,across+max(0.,along-.07)*.1)*ramp(.044,.047,along)*ramp(.104,.101,along)*step(.05,p.y); base*=1.-.16*tongue; base=mix(base,mix(lin(uCloth),lin(uSole),.45),tongue*bars*step(across,.0185));
+    base*=1.-.22*(1.-sole)*ramp(.0013,.0002,abs(along-.128-across*.35)); shine=.07*(1.-sole); seam=0.; }
   base*=1.-.22*min(seam,1.);
-  float ao=mix(vExtra.x,1.,mix(.35,.0,shoe)), nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.2)/1.2,0.)*mix(1.,sh,smoothstep(-.1,.25,nl)); ao=mix(.42,1.,ao);
+  float ao=mix(vExtra.x,1.,mix(.35,.0,shoe)), nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.2)/1.2,0.)*mix(1.,sh,ramp(-.1,.25,nl)); ao=mix(.42,1.,ao);
   vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5), c=base*(key*DAY*mix(.6,1.,ao)+sky*ao*AIR);
   c+=base*pow(1.-max(dot(N,V),0.),3.)*.22*ao*(.5+.5*N.y)+shine*pow(max(dot(N,normalize(uL+V)),0.),18.)*sh; c*=1.-.6*inside;
   col=vec4(film(c),1.);
@@ -128,7 +133,7 @@ in vec3 vPos, vNor, vRest; in vec4 vShadow; out vec4 col; uniform vec3 uColor; u
 ${LIGHT}
 void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos), base=lin(uColor); if(dot(N,V)<0.) N=-N;
   if(uWood>.5){ float ring=noise(vec3(vRest.x*7.,vRest.y*60.,vRest.z*60.)); base*=.93+.13*ring; }
-  float nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.1)/1.1,0.)*mix(1.,sh,smoothstep(-.1,.2,nl)); vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5);
+  float nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.1)/1.1,0.)*mix(1.,sh,ramp(-.1,.2,nl)); vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5);
   vec3 c=base*(key*DAY+sky*AIR)+lin(uSky)*uGloss*(.5*pow(max(dot(N,normalize(uL+V)),0.),36.)*sh+.22*pow(1.-max(dot(N,V),0.),4.));
   col=vec4(film(c),1.); }`;
 const FS_FLAT = `#version 300 es
@@ -137,11 +142,11 @@ const FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP; uniform vec3 uC; out vec2 vP; void main(){ vec3 p=vec3(aPos.x*REACH+uC.x,-.001,aPos.z*REACH+uC.z); vP=aPos.xz; gl_Position=uVP*vec4(p,1.); }`.replaceAll('REACH', REACH.toFixed(3));
 /** The nearer something is to the floor, the darker and the sharper the shade it leaves there. No lamp, no hard edge. */
 const FS_FLOOR = `#version 300 es
-precision highp float; precision highp sampler2D; in vec2 vP; uniform sampler2D uUnder; uniform vec3 uInk; uniform float uShade; out vec4 col;
-float high(vec2 p){ return texture(uUnder,vec2(p.x,-p.y)*.5+.5).r*HIGH; }
+precision highp float; precision highp sampler2D; in vec2 vP; uniform vec2 uSize; uniform sampler2D uUnder; uniform vec3 uInk; uniform float uShade; out vec4 col;
+${RAMP}float high(vec2 p){ return texture(uUnder,p*.5+.5).r*HIGH; }
 void main(){ float near=0., wide=0., nn=0., nw=0., spin=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)*.45;
   for(int i=0;i<40;i++){ float t=(float(i)+.5)/40., a=float(i)*2.39996+spin; vec2 d=vec2(cos(a),sin(a))*sqrt(t); float w=1.-t*.75, h=high(vP+d*.028); near+=w*exp(-h*26.)*step(h,.88*HIGH); nn+=w; h=high(vP+d*.13); wide+=w*exp(-h*3.4)*step(h,.98*HIGH); nw+=w; }
-  float a=1.-(1.-near/nn*.95)*(1.-wide/nw*.62), r=length(vP); a*=uShade*(1.-smoothstep(.75,1.,r)); col=vec4(uInk*a,a); }`.replaceAll('HIGH', HIGH.toFixed(3));
+  float a=1.-(1.-near/nn*.95)*(1.-wide/nw*.62), r=length(vP); vec2 e=min(gl_FragCoord.xy,uSize-gl_FragCoord.xy)/uSize.y; a*=uShade*(1.-ramp(.75,1.,r))*ramp(0.,.05,e.x)*ramp(0.,.05,e.y); col=vec4(uInk*a,a); }`.replaceAll('HIGH', HIGH.toFixed(3));
 
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
@@ -257,7 +262,7 @@ export class PersonRenderer {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, p.w, p.h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, 0, p.w, p.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadow.tex); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.under.tex); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
-    const floor = this.program('floor', FLOOR, FS_FLOOR); gl.useProgram(floor.p); gl.uniformMatrix4fv(floor.u('uVP'), false, vp); gl.uniform3fv(floor.u('uC'), floorC); gl.uniform1i(floor.u('uUnder'), 2); gl.uniform3fv(floor.u('uInk'), rgb(room.shadow)); gl.uniform1f(floor.u('uShade'), room.shade);
+    const floor = this.program('floor', FLOOR, FS_FLOOR); gl.useProgram(floor.p); gl.uniformMatrix4fv(floor.u('uVP'), false, vp); gl.uniform3fv(floor.u('uC'), floorC); gl.uniform1i(floor.u('uUnder'), 2); gl.uniform2f(floor.u('uSize'), p.w, p.h); gl.uniform3fv(floor.u('uInk'), rgb(room.shadow)); gl.uniform1f(floor.u('uShade'), room.shade);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.shapes.floor.vao); gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
     const skin = this.program('body', SKIN, FS_BODY); gl.useProgram(skin.p); this.lights(skin, eye, L, room);
     for (const [n, c] of [['uSkin', paint.skin], ['uWarm', paint.warm], ['uLips', paint.lips], ['uHair', paint.hair], ['uFleck', paint.fleck], ['uBrow', paint.brow], ['uIris', paint.iris], ['uSock', paint.sock]]) gl.uniform3fv(skin.u(n), rgb(c));

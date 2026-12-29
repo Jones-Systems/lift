@@ -6,7 +6,7 @@ import { buildSession, setsLine } from './model';
 import { gutter, useLook } from './theme';
 import { Button, T } from './ui';
 
-export function Session() {
+export function Session(_props: { initial?: string } = {}) {
   const f = useFlow(), { reduce } = useLook(), session = buildSession('A', f.a), [first] = session.rows;
   return (
     <View style={{ flex: 1, paddingTop: f.top + 24 }}>

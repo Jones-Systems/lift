@@ -1,11 +1,11 @@
 // The person's side of the table: one question at a time, each asked in the form that suits it.
 import { useEffect, type ComponentType, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useFlow } from './flow';
-import { AGES, areaNouns, AREAS, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, MISSED, WANTS, type Gear, type Minutes, type ScreenId } from './model';
+import { AGES, areaNouns, AREAS, buildSession, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, MISSED, WANTS, type Gear, type Minutes, type ScreenId } from './model';
 import { gutter, useLook } from './theme';
-import { Answer, Button, Help, Laid, Pick, settle, T } from './ui';
+import { Answer, Help, Laid, Pick, settle, T } from './ui';
 
 function Ask({ title, lead, help }: { title: string; lead?: string; help?: { about: string; text: string } }) {
   const f = useFlow();
@@ -110,8 +110,23 @@ function PlaceQ() {
             <View style={q.wrap}>{GEAR[a.place].map((g) => <Pick key={g.id} many testID={`gear-${g.id}`} label={g.label} selected={a.gear.includes(g.id)} onPress={() => toggle(g.id)} />)}</View>
           </Laid>
         ) : null}
+        {a.place && a.gear.length ? <Draft /> : null}
       </View>
     </>
+  );
+}
+/** The first session as it stands, redrawn as equipment is chosen. Only the lines that change move. */
+function Draft() {
+  const { a } = useFlow(), { c } = useLook(), session = buildSession('A', a);
+  return (
+    <View style={q.draft} accessibilityLiveRegion="polite" testID="consult-draft">
+      <T role="label" tone="soft">Your first session, as it stands</T>
+      {session.rows.map((row, i) => (
+        <Laid key={`${row.key}:${row.move.id}`} order={i} style={q.draftRow}>
+          <View style={[q.draftMark, { backgroundColor: c.green }]} /><T role="note" style={q.fill}>{row.move.name}</T><T role="detail" tone="soft">{`${row.sets.length} × ${row.sets[0].reps}${row.move.unit === 'seconds' ? ' sec' : ''}`}</T>
+        </Laid>
+      ))}
+    </View>
   );
 }
 
@@ -182,8 +197,35 @@ function MissedQ() {
     <>
       <Ask title="Some week, you’ll miss it. What should we do?" lead="A holiday, a cold, a bad week. It happens to everyone who trains." />
       <List>{MISSED.map((m, i) => <Answer key={m.id} order={i} testID={`missed-${m.id}`} title={m.title} detail={m.detail} selected={a.missed === m.id} onPress={() => set({ missed: m.id })} />)}</List>
+      <Gap />
     </>
   );
+}
+
+/** Five weeks of sessions with one missed, drawn to show what the answer does to the week after. */
+function Gap() {
+  const { a } = useFlow(), { c } = useLook(), perWeek = Math.max(1, Math.min(4, a.days.length)), sets = 4;
+  return (
+    <View style={q.gap} accessible accessibilityLabel={a.missed === 'ease' ? 'After the missed week, the first session is shorter, then sessions return to full length.' : 'After the missed week, sessions carry on at full length.'}>
+      {[1, 2, 3, 4, 5].map((week) => (
+        <View key={week} style={q.gapWeek}>
+          <View style={q.gapBars}>
+            {Array.from({ length: perWeek }, (_, i) => {
+              const eased = a.missed === 'ease' && week === 4 && i === 0, missed = week === 3;
+              return <Bar key={i} height={missed ? 4 : eased ? (76 / sets) * (sets - 1) : 76} color={missed ? c.soft : eased ? c.ink : c.green} order={week + i} />;
+            })}
+          </View>
+          <T role="detail" tone="soft" maxFontSizeMultiplier={1.2} style={q.mid}>{week === 3 ? 'Missed' : `Week ${week}`}</T>
+        </View>
+      ))}
+    </View>
+  );
+}
+function Bar({ height, color, order }: { height: number; color: string; order: number }) {
+  const { reduce } = useLook(), h = useSharedValue(reduce ? height : 4);
+  useEffect(() => { h.value = reduce ? height : withDelay(order * 45, withTiming(height, { duration: 460, easing: settle })); }, [h, height, order, reduce]);
+  const grown = useAnimatedStyle(() => ({ height: h.value }));
+  return <Reanimated.View style={[q.gapBar, { backgroundColor: color }, grown]} />;
 }
 
 function CarefulQ() {
@@ -246,7 +288,6 @@ function AgeQ() {
 export const QUESTION: Partial<Record<ScreenId, ComponentType>> = {
   reading: Reading, want: WantQ, experience: ExperienceQ, place: PlaceQ, lift: LiftQ, week: WeekQ, missed: MissedQ, careful: CarefulQ, 'careful-check': CheckQ, health: HealthQ, age: AgeQ,
 };
-export { Button };
 
 const q = StyleSheet.create({
   fill: { flex: 1 }, ask: { paddingHorizontal: gutter, gap: 8, marginBottom: 14 }, lead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -259,5 +300,7 @@ const q = StyleSheet.create({
   days: { flexDirection: 'row', gap: 5 }, daysWrap: { flexWrap: 'wrap', gap: 8 }, day: { minHeight: 54, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' }, slim: { paddingHorizontal: 6 },
   scale: { gap: 6, marginTop: 4 }, scaleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 }, scaleTrack: { height: 12, borderRadius: 6, overflow: 'hidden' }, scaleFill: { height: 12, borderRadius: 6 },
   scaleBandRow: { height: 4 }, scaleBand: { position: 'absolute', left: `${(30 / 180) * 100}%`, width: `${(30 / 180) * 100}%`, height: 4, borderRadius: 2 },
+  draft: { gap: 4, marginTop: 4 }, draftRow: { flexDirection: 'row', alignItems: 'center', gap: 12 }, draftMark: { width: 6, height: 6, borderRadius: 3 },
+  gap: { flexDirection: 'row', paddingHorizontal: gutter, marginTop: 26, gap: 6 }, gapWeek: { flex: 1, gap: 8 }, gapBars: { height: 78, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 4 }, gapBar: { width: 11, borderRadius: 4 },
   conditions: { marginBottom: 12 },
 });

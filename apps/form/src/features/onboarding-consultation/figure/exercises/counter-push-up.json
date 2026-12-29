@@ -26,13 +26,13 @@
   "toeOut": 2
  },
  "pose": {
-  "elbow": [5, 98],
+  "elbow": [5, 104],
   "pelvis": 0,
   "lumbar": 0,
   "neck": [4, 6],
   "retract": [-14, 14]
  },
- "elbows": [[1, -0.7, -0.05], [1, -0.7, -0.3]],
+ "elbows": [[1, -0.7, -0.05], [1, -0.35, -0.2]],
  "muscles": {
   "primary": ["pecs", "triceps"],
   "secondary": ["deltFront", "serratus"],

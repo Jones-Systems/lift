@@ -78,6 +78,9 @@ export function Help({ about, onPress, testID }: { about: string; onPress: () =>
   );
 }
 
+/** Keeps the thing just pressed in view when the trainer's note below it grows. */
+export const RevealContext = createContext<(view: View | null) => void>(() => undefined);
+
 /** One answer. The mark at its left fills when chosen; the row itself stays open rather than boxed. */
 export function Answer({ title, detail, selected, onPress, testID, many, voice, order = 0, trailing }: {
   title: string; detail?: string; selected: boolean; onPress: () => void; testID?: string; many?: boolean; voice?: boolean; order?: number; trailing?: ReactNode;
@@ -87,11 +90,12 @@ export function Answer({ title, detail, selected, onPress, testID, many, voice, 
   useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 260, easing: settle }); }, [on, reduce, selected]);
   const fill = useAnimatedStyle(() => ({ opacity: on.value, transform: [{ scaleX: 0.9 + on.value * 0.1 }] }));
   const dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }));
+  const row = useRef<View | null>(null), reveal = useContext(RevealContext);
   const ring = deep ? c.onDeepSoft : selected ? c.green : c.soft;
   return (
     <Laid order={order}>
-      <Pressable testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress}
-        style={({ pressed }) => [s.answer, { opacity: pressed ? 0.75 : 1 }, easier && { borderWidth: 1.5, borderColor: deep ? c.deepLine : c.faint }]}>
+      <Pressable ref={row} testID={testID} accessibilityRole={many ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected }} accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={() => { onPress(); reveal(row.current); }}
+        style={({ pressed }) => [s.answer, { opacity: pressed ? 0.75 : 1 }, easier && { marginBottom: 6, borderWidth: 1.5, borderColor: deep ? c.deepLine : c.faint }]}>
         <Reanimated.View style={[StyleSheet.absoluteFill, s.answerFill, { backgroundColor: deep ? c.deepLift : c.wash }, fill]} />
         <View style={[many ? s.box : s.ring, { borderColor: ring }]}><Reanimated.View style={[many ? s.boxDot : s.ringDot, { backgroundColor: deep ? c.glow : c.green }, dot]} /></View>
         <View style={s.fill}>
@@ -126,8 +130,8 @@ export function Sheet({ overlay, onClose, bottom }: { overlay: Overlay; onClose:
     const before = document.activeElement as HTMLElement | null;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
     document.addEventListener('keydown', onKey);
-    (card.current as unknown as HTMLElement | null)?.focus?.();
-    return () => { document.removeEventListener('keydown', onKey); before?.focus?.(); };
+    (card.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+    return () => { document.removeEventListener('keydown', onKey); before?.focus?.({ preventScroll: true }); };
   }, [overlay, onClose]);
   if (!overlay) return null;
   return (

@@ -1,7 +1,7 @@
 // The trainer's note at the foot of every question: why it is asked, then what was understood from the answer.
 import type { Flow } from './flow';
 import {
-  AGES, areaNouns, buildSession, careNote, count, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, weekNote, WANTS, type Answers,
+  AGES, areaNouns, buildSession, careNote, count, EXPERIENCES, gearPhrase, LIFTS, listOf, MISSED, weekNote, WANTS,
 } from './model';
 import type { SourceId } from './sources';
 
@@ -9,11 +9,9 @@ export type NoteSpec = { kicker: string; note: string; why?: string; source?: So
 const ask = (note: string): NoteSpec => ({ kicker: 'Why we ask', note });
 const got = (note: string, why?: string, source?: SourceId | null, use?: string): NoteSpec => ({ kicker: 'Understood', note, why, source, use });
 
-const names = (a: Answers) => listOf(buildSession('A', a).rows.map((r) => r.move.name.toLowerCase()));
-
 export function noteFor({ a, screen }: Flow): NoteSpec {
   switch (screen) {
-    case 'reading': return a.easier ? got('Larger, bolder and higher in contrast. It stays this way until you change it in the meeting notes.') : ask('We’d rather you read this comfortably than politely.');
+    case 'reading': return a.easier ? got('Larger, bolder and higher in contrast. It stays this way until you change it in the meeting notes.') : ask('Reading shouldn’t be part of the effort.');
     case 'want': {
       const x = WANTS.find((w) => w.id === a.want);
       return x ? got(x.note, x.why, x.source, 'It decides which movements come first in each session.') : ask('Everything after this follows from it: which movements come first, and how we’ll judge progress.');
@@ -24,8 +22,7 @@ export function noteFor({ a, screen }: Flow): NoteSpec {
     }
     case 'place': {
       if (!a.place) return ask('We only plan what you can actually do where you are.');
-      const first = names(a);
-      return got(`${gearPhrase(a).replace(/^./, (x) => x.toUpperCase())}. Your first session now reads: ${first}.`);
+      return got(`${gearPhrase(a).replace(/^./, (x) => x.toUpperCase())}. The session above changes as you choose.`, a.gear.includes('none') || !a.gear.length ? 'Without equipment, pulling is the hardest thing to train. A band would be the most useful first addition.' : undefined);
     }
     case 'lift': {
       const x = LIFTS.find((l) => l.id === a.lift);

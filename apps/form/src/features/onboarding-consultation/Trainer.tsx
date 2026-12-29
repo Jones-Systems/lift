@@ -86,12 +86,7 @@ function Ahead() {
   useEffect(() => { x.value = withTiming(at, { duration: reduce ? 0 : 460, easing: settle }); }, [at, reduce, x]);
   const lamp = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * cell }] }));
   return (
-    <Page footer={(
-      <>
-        {at < AHEAD.length - 1 ? <Button testID="ahead-next" kind="second" label={`Then: ${AHEAD[at + 1].tab.toLowerCase()}`} onPress={() => setAt(at + 1)} /> : null}
-        <Button testID="consult-continue" label="Continue" onPress={f.next} />
-      </>
-    )}>
+    <Page footer={<Button testID="consult-continue" label="Continue" onPress={f.next} />}>
       <View style={p.gutter}>
         <Spoken><T role="question" accessibilityRole="header">Here’s what to expect, honestly.</T></Spoken>
         <Spoken order={1}><T role="body" tone="soft">{`${f.a.days.length ? `Training on ${daysPhrase(f.a.days)}, ` : ''}this is how it usually goes.`.replace(/^this/, 'This')}</T></Spoken>
@@ -111,6 +106,7 @@ function Ahead() {
         {stop.id === 'later' ? <RangeLine from={0} to={250} max={250} unit="%" /> : null}
         <Spoken order={1}><T role="voice">{stop.text}</T></Spoken>
         {stop.source ? <TextLink testID="consult-ahead-source" label="Where this comes from" onPress={() => f.cite([stop.source as SourceId])} /> : null}
+        {at < AHEAD.length - 1 ? <View style={p.then}><Button testID="ahead-next" kind="second" label={`Then: ${AHEAD[at + 1].tab.toLowerCase()}`} onPress={() => setAt(at + 1)} /></View> : null}
       </View>
     </Page>
   );
@@ -217,7 +213,7 @@ const p = StyleSheet.create({
   stopLine: { position: 'absolute', left: '12.5%', right: '12.5%', top: 14, height: 2 }, stopLamp: { position: 'absolute', left: 0, top: 4, height: 22, alignItems: 'center' }, lamp: { width: 22, height: 22, borderRadius: 11 },
   dotSpace: { height: 30, justifyContent: 'center' }, dot: { width: 10, height: 10, borderRadius: 5 },
   range: { gap: 8 }, rangeEnds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }, rangeTrack: { height: 10, borderRadius: 5 }, rangeFill: { position: 'absolute', top: 0, bottom: 0, borderRadius: 5 }, rangeMark: { position: 'absolute', top: -4, width: 4, height: 18, borderRadius: 2 },
-  flag: { flexDirection: 'row', gap: 10 },
+  then: { alignSelf: 'flex-start' }, flag: { flexDirection: 'row', gap: 10 },
   asked: { paddingHorizontal: gutter - 14, gap: 4 }, askedItem: { borderRadius: 24, paddingHorizontal: 14 }, askedHead: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }, reply: { gap: 14, paddingBottom: 18 },
   trace: { flexDirection: 'row', gap: 12 }, traceRail: { width: 14, alignItems: 'center', paddingTop: 12, paddingBottom: 30 }, traceDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 }, traceLine: { flex: 1, width: 2, transformOrigin: 'top' }, traceText: { flex: 1, gap: 12 },
 });

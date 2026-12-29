@@ -18,7 +18,7 @@ import { Session } from './Session';
 import type { SourceId } from './sources';
 import { fontFiles, gutter, LookContext, useLook, useMakeLook } from './theme';
 import { TRAINER } from './Trainer';
-import { Button, Help, OnDeep, settle, Sheet, SourceBody, T, TextLink, type Overlay } from './ui';
+import { Button, OnDeep, RevealContext, settle, Sheet, SourceBody, T, TextLink, type Overlay } from './ui';
 
 const CORNER = 34;
 
@@ -36,12 +36,12 @@ export function Consultation({ initialScreen }: { initialScreen?: string }) {
   if (!fontsReady && !fontError) return <View style={[st.root, { backgroundColor: look.c.deep }]} />;
   return (
     <LookContext.Provider value={look}>
-      <Meeting first={first} answers={answers} setAnswers={setAnswers} />
+      <Meeting first={first} variant={variant} answers={answers} setAnswers={setAnswers} />
     </LookContext.Provider>
   );
 }
 
-function Meeting({ first, answers, setAnswers }: { first: ScreenId; answers: Answers; setAnswers: (next: Answers | ((a: Answers) => Answers)) => void }) {
+function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; variant?: string; answers: Answers; setAnswers: (next: Answers | ((a: Answers) => Answers)) => void }) {
   const { c, reduce, easier } = useLook(), insets = useSafeAreaInsets();
   const [screen, setScreen] = useState<ScreenId>(first), [returning, setReturning] = useState<ScreenId | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null), [last, setLast] = useState<Change>(null);
@@ -85,7 +85,7 @@ function Meeting({ first, answers, setAnswers }: { first: ScreenId; answers: Ans
     if (!frame || (side === 'light' && !panel)) return;
     const turn = wasSide.current !== side;
     wasSide.current = side;
-    y.value = y.value === 2000 && side !== 'deep' ? edge : withTiming(edge, { duration: reduce ? 0 : turn ? 560 : 260, easing: settle });
+    y.value = y.value === 2000 && side !== 'deep' ? edge : withTiming(edge, { duration: reduce ? 0 : turn ? 400 : 150, easing: settle });
   }, [edge, frame, panel, reduce, side, y]);
   const deepSide = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
 
@@ -98,12 +98,12 @@ function Meeting({ first, answers, setAnswers }: { first: ScreenId; answers: Ans
         {easier ? null : <Daylight part={wide} />}
         <Reanimated.View pointerEvents="none" style={[st.deep, { backgroundColor: c.deep, height: frame + CORNER * 2 }, deepSide]}><DeepLight /></Reanimated.View>
         <View style={st.fill} testID={`consult-${screen}`}>
-          {screen === 'session' ? <Session /> : (
+          {screen === 'session' ? <Session initial={first === 'session' ? (variant as never) : undefined} /> : (
             <OnDeep deep={side === 'deep'}>
               <Header />
               {Question ? <LightTurn key={screen} content={<Question />} onPanel={setPanel} /> : null}
               {Trainer ? <Trainer key={screen} /> : null}
-              {screen === 'summary' ? <Summary /> : screen === 'plan' ? <Plan /> : screen === 'keep' ? <Keep /> : null}
+              {screen === 'summary' ? <Summary /> : screen === 'plan' ? <Plan openFirst={variant === 'open' && first === 'plan'} /> : screen === 'keep' ? <Keep /> : null}
             </OnDeep>
           )}
         </View>
@@ -151,7 +151,7 @@ function Header() {
         <View style={st.fill} accessible accessibilityRole="header">
           <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? 'Changing one answer' : `Part ${at.part + 1} of 5 · ${PARTS[at.part as 0]}`}</T>
         </View>
-        <Pressable testID="consult-notes" accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.headerButton}><Icon name="list" size="standard" color={ink} /></Pressable>
+        <Pressable testID="consult-notes" accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.notesButton}><T role="label" tone="green" maxFontSizeMultiplier={1.3} style={st.under}>Notes</T></Pressable>
       </View>
       <Reanimated.View style={[st.track, track]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(done * 100) }}><Reanimated.View style={[st.trackFill, bar]} /></Reanimated.View>
     </View>
@@ -160,18 +160,25 @@ function Header() {
 
 /** The person's turn: a question on the light side, the trainer's note and Continue at the foot. */
 function LightTurn({ content, onPanel }: { content: ReactNode; onPanel: (height: number) => void }) {
-  const { large, height } = useLook(), f = useFlow();
+  const { large, height, reduce } = useLook(), f = useFlow();
   const spec = NOTES_OF(f), missing = ready(f.screen, f.a), tight = large || height < 620;
   const skippable = SKIP[f.screen];
-  const note = <Note key={spec.note} {...spec} />;
+  const note = <Note key={spec.note} {...spec} brief={!tight && height < 740} />;
+  const scroll = useRef<ScrollView | null>(null), offset = useRef(0), foot = useRef<View | null>(null);
+  const reveal = useCallback((view: View | null) => {
+    setTimeout(() => view?.measureInWindow((_x, top, _w, tall) => foot.current?.measureInWindow((_fx, limit) => {
+      const hidden = top + tall + 12 - limit;
+      if (hidden > 0) scroll.current?.scrollTo({ y: offset.current + hidden, animated: !reduce });
+    })), 60);
+  }, [reduce]);
   return (
     <>
-      <ScrollView testID="consult-scroll" style={st.fill} contentContainerStyle={[st.scroll, tight && { paddingBottom: 12 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {content}
+      <ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID="consult-scroll" style={st.fill} contentContainerStyle={[st.scroll, tight && { paddingBottom: 12 }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <RevealContext.Provider value={reveal}>{content}</RevealContext.Provider>
         {tight ? <TightNote>{note}</TightNote> : null}
       </ScrollView>
       <OnDeep>
-        <View style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => onPanel(e.nativeEvent.layout.height)} testID="consult-panel">
+        <View ref={foot} style={[st.panel, { paddingBottom: f.bottom + 14 }]} onLayout={(e) => onPanel(e.nativeEvent.layout.height)} testID="consult-panel">
           {tight ? null : <View style={st.note} accessibilityLiveRegion="polite">{note}</View>}
           <Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />
           {skippable && missing ? <Button testID="consult-skip" kind="quiet" label="Skip this question" onPress={() => { f.set(skippable); f.next(); }} /> : null}
@@ -191,7 +198,7 @@ const SKIP: Partial<Record<ScreenId, Partial<Answers>>> = {
 
 import { noteFor as NOTES_OF, type NoteSpec } from './noteFor';
 /** What was understood, written out in the trainer's hand: the first line is wiped in from the left. */
-function Note({ kicker, note, why, source, use }: NoteSpec) {
+function Note({ kicker, note, why, source, use, brief }: NoteSpec & { brief?: boolean }) {
   const { reduce } = useLook(), f = useFlow();
   const at = useSharedValue(reduce ? 1 : 0);
   useEffect(() => { at.value = reduce ? 1 : withTiming(1, { duration: 420, easing: settle }); }, [at, reduce]);
@@ -200,17 +207,18 @@ function Note({ kicker, note, why, source, use }: NoteSpec) {
     <Reanimated.View style={[st.noteBody, written]}>
       <View style={st.kicker}><T role="label" tone="glow">{kicker}</T></View>
       <T role="note" testID="consult-note">{note}</T>
-      {why ? <T role="detail" tone="soft">{why}</T> : null}
-      {source ? <TextLink testID="consult-note-source" label="Where this comes from" onPress={() => f.cite([source], use)} /> : null}
+      {why && !brief ? <T role="detail" tone="soft">{why}</T> : null}
+      {source || (why && brief) ? <TextLink testID="consult-note-source" label={brief && why ? 'Why this matters' : 'Where this comes from'}
+        onPress={() => f.open({ title: brief && why ? 'Why this matters' : 'Where this comes from', testID: 'consult-source', body: <>{brief && why ? <T role="voice">{why}</T> : null}{source ? <SourceBody ids={[source]} use={use} /> : null}</> })} /> : null}
     </Reanimated.View>
   );
 }
-export { Help };
 
 const st = StyleSheet.create({
-  root: { flex: 1, overflow: 'hidden' }, fill: { flex: 1 }, center: { textAlign: 'center' },
+  root: { flex: 1, overflow: 'hidden', ...(Platform.OS === 'web' ? ({ overflow: 'clip' } as object) : null) }, fill: { flex: 1 }, center: { textAlign: 'center' },
   deep: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' },
   header: { paddingHorizontal: 10, paddingBottom: 6 }, headerRow: { flexDirection: 'row', alignItems: 'center' }, headerButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  notesButton: { minWidth: 58, height: 48, alignItems: 'center', justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
   track: { height: 4, borderRadius: 2, marginHorizontal: gutter - 10, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
   scroll: { paddingTop: 14, paddingBottom: 26 },
   panel: { paddingTop: 18, paddingHorizontal: gutter, gap: 12 }, note: { minHeight: 78 }, noteBody: { gap: 5 }, kicker: { flexDirection: 'row', alignItems: 'center', gap: 6 },

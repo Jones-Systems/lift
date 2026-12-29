@@ -29,11 +29,11 @@
   "knee": 30,
   "pelvis": 48,
   "lumbar": 5,
-  "neck": -26,
+  "neck": -17,
   "retract": [-8, 22],
   "elevate": [0, -3]
  },
- "elbows": [[0.35, -0.3, -1], [0.3, -0.5, -1]],
+ "elbows": [[0.35, -0.3, -1], [0.14, -0.3, -1]],
  "muscles": {
   "primary": ["lats", "trapMid", "rhomboids"],
   "secondary": ["deltRear", "biceps"],

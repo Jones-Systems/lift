@@ -60,7 +60,7 @@ export const WANTS: readonly (Understood & {
   id: Want; line: string; detail: string; phrase: string; signs: readonly { short: string; phrase: string; scene: string }[];
 })[] = [
   {
-    id: 'everyday', line: 'manage everyday things with ease', detail: 'Stairs, shopping, getting up from the floor', phrase: 'manage everyday things with ease',
+    id: 'everyday', line: 'do everyday things with ease', detail: 'Stairs, shopping, getting up from the floor', phrase: 'do everyday things with ease',
     note: 'Everyday ease. We’ll build around standing up, lifting from the floor and carrying.',
     why: 'Strength training improves strength and walking speed, which is what stairs and shopping ask for.', source: 'overview',
     signs: [
@@ -158,7 +158,7 @@ export const MISSED: readonly (Understood & { id: Missed; title: string; detail:
 
 export const AREAS: readonly { id: Area; label: string; noun: string; change: string }[] = [
   { id: 'knee', label: 'Knee', noun: 'knee', change: 'squats go to a chair, so you control the depth, and lunges are left out' },
-  { id: 'back', label: 'Lower back', noun: 'lower back', change: 'you practice the hip hinge without weight first' },
+  { id: 'back', label: 'Lower back', noun: 'lower back', change: 'you learn the hinge without weight, and nothing is lifted bent over' },
   { id: 'shoulder', label: 'Shoulder', noun: 'shoulder', change: 'pushing is done at a counter and nothing goes overhead' },
   { id: 'hip', label: 'Hip', noun: 'hip', change: 'squats go to a chair and lunges are left out' },
   { id: 'neck', label: 'Neck', noun: 'neck', change: 'nothing goes overhead' },
@@ -266,6 +266,7 @@ export const MOVES: Readonly<Record<string, Move>> = Object.fromEntries([
   M('band-row', 'Band row', 'band', 'Upper back, for pulling and posture', 12, ['Loop the band around something fixed at chest height.', 'Pull your elbows back past your ribs.', 'Let the band return slowly.']),
   M('cable-row', 'Seated cable row', 'machine', 'Upper back, for pulling and posture', 10, ['Sit tall with soft knees.', 'Pull the handle to your lower ribs.', 'Let your arms lengthen without rounding.'], { load: 2 }),
   M('lying-pull', 'Lying arm pull', 'none', 'Upper back, for pulling and posture', 10, ['Lie face down on a mat or a firm bed, arms overhead.', 'Lift your chest slightly and draw your elbows to your ribs.', 'Reach forward again, slowly.']),
+  M('blade-squeeze', 'Shoulder blade squeeze', 'none', 'Upper back, for pulling and posture', 12, ['Stand tall with your arms by your sides, palms forward.', 'Draw your shoulder blades back and down.', 'Hold for a slow breath, then let go.']),
   M('overhead-press', 'Overhead press', 'dumbbells', 'Shoulders, for high shelves', 8, ['Hold the dumbbells at your shoulders.', 'Press up without leaning back.', 'Lower to your shoulders with control.'], { load: 0.5 }),
   M('biceps-curl', 'Biceps curl', 'dumbbells', 'Arms, for carrying', 10, ['Stand tall, palms forward.', 'Bend your elbows without swinging.', 'Lower all the way, slowly.'], { load: 0.6 }),
   M('calf-raise', 'Calf raise', 'none', 'Lower legs, for walking and steps', 12, ['Stand beside something steady.', 'Rise onto the balls of your feet.', 'Pause, then lower your heels slowly.']),
@@ -276,7 +277,7 @@ export type Slot = 'legs' | 'push' | 'pull' | 'hinge' | 'second' | 'calf' | 'arm
 /** Every exercise that can fill a slot, so a swap keeps the job of the one it replaces. */
 const FAMILY: Readonly<Record<Slot, readonly string[]>> = {
   legs: ['dumbbell-squat', 'chair-squat', 'leg-press'], hinge: ['dumbbell-rdl', 'hip-hinge'], push: ['push-up', 'counter-push-up', 'chest-press'],
-  pull: ['dumbbell-row', 'band-row', 'cable-row', 'lying-pull'], second: ['reverse-lunge', 'chair-squat', 'leg-press'], arms: ['overhead-press', 'biceps-curl', 'counter-push-up'],
+  pull: ['dumbbell-row', 'band-row', 'cable-row', 'lying-pull', 'blade-squeeze'], second: ['reverse-lunge', 'chair-squat', 'leg-press'], arms: ['overhead-press', 'biceps-curl', 'counter-push-up'],
   calf: ['calf-raise', 'stand-one'], balance: ['stand-one', 'calf-raise'],
 };
 
@@ -291,8 +292,8 @@ export function available(move: Move, a: Answers): boolean {
 export function ruledOut(id: string, a: Answers): string | null {
   const has = (...areas: Area[]) => AREAS.find((x) => areas.includes(x.id) && a.areas.includes(x.id))?.noun ?? null;
   const why: Record<string, string | null> = {
-    'dumbbell-squat': has('knee', 'hip'), 'reverse-lunge': has('knee', 'hip', 'balance', 'ankle'), 'dumbbell-rdl': has('back'), 'push-up': has('shoulder', 'wrist') ?? (a.experience === 'new' ? 'first weeks' : null),
-    'overhead-press': has('shoulder', 'neck', 'wrist'), 'leg-press': has('knee', 'hip'), 'lying-pull': has('neck'),
+    'dumbbell-squat': has('knee', 'hip'), 'reverse-lunge': has('knee', 'hip', 'balance', 'ankle'), 'dumbbell-rdl': has('back'), 'dumbbell-row': has('back'), 'push-up': has('shoulder', 'wrist') ?? (a.experience === 'new' ? 'first weeks' : null),
+    'overhead-press': has('shoulder', 'neck', 'wrist'), 'leg-press': has('knee', 'hip'), 'lying-pull': has('neck', 'back', 'shoulder'),
   };
   return why[id] ?? null;
 }
@@ -316,12 +317,12 @@ export type Session = Readonly<{ id: 'A' | 'B'; name: string; rows: readonly Pla
 const LETTER: Record<'A' | 'B', readonly Slot[]> = { A: ['legs', 'pull', 'push', 'calf', 'arms', 'balance'], B: ['hinge', 'push', 'second', 'pull', 'arms', 'balance'] };
 
 function reasonFor(slot: Slot, move: Move, a: Answers): Pick<PlanRow, 'reason' | 'basis' | 'source'> {
-  const area = AREAS.find((x) => a.areas.includes(x.id) && ({ legs: ['knee', 'hip'], second: ['knee', 'hip', 'balance', 'ankle'], hinge: ['back'], push: ['shoulder', 'wrist'], arms: ['shoulder', 'neck', 'wrist'], calf: ['ankle', 'balance'], balance: ['balance'], pull: ['neck'] } as Record<Slot, readonly Area[]>)[slot].includes(x.id));
+  const area = AREAS.find((x) => a.areas.includes(x.id) && ({ legs: ['knee', 'hip'], second: ['knee', 'hip', 'balance', 'ankle'], hinge: ['back'], push: ['shoulder', 'wrist'], arms: ['shoulder', 'neck', 'wrist'], calf: ['ankle', 'balance'], balance: ['balance'], pull: ['neck', 'back'] } as Record<Slot, readonly Area[]>)[slot].includes(x.id));
   if (area) return { reason: `You mentioned your ${area.noun}, so ${area.change}.`, basis: 'you', source: null };
   if (slot === 'balance') return { reason: older(a) ? 'Added because of the age you gave us. This is our own judgment.' : 'A short balance exercise to finish. This is our own judgment.', basis: 'judgment', source: null };
   if (slot === 'legs') return { reason: a.want === 'everyday' || a.want === 'steady' ? `You want to ${wantOf(a).phrase}. That starts with your legs.` : 'Legs come first, while you’re fresh.', basis: 'you', source: null };
   if (slot === 'hinge') return { reason: 'Teaches you to lift from the floor with your hips.', basis: 'judgment', source: null };
-  if (slot === 'pull') return { reason: move.id === 'lying-pull' ? 'The best pull we can offer without equipment. A band would do more.' : 'Guidelines cover all major muscle groups. This is your back.', basis: move.id === 'lying-pull' ? 'judgment' : 'research', source: move.id === 'lying-pull' ? null : 'who' };
+  if (slot === 'pull') return { reason: move.tool === 'none' ? 'The best we can offer your back without equipment. A band would do more.' : 'Guidelines cover all major muscle groups. This is your back.', basis: move.tool === 'none' ? 'judgment' : 'research', source: move.tool === 'none' ? null : 'who' };
   if (slot === 'push') return { reason: move.id === 'counter-push-up' ? 'The counter takes some of your weight while you learn.' : 'Guidelines cover all major muscle groups. This is your chest and arms.', basis: move.id === 'counter-push-up' ? 'judgment' : 'research', source: move.id === 'counter-push-up' ? null : 'who' };
   if (slot === 'second') return { reason: 'A second leg exercise, because legs do most of the everyday work.', basis: 'judgment', source: null };
   if (slot === 'arms') return { reason: `There’s room for it in ${a.minutes} minutes.`, basis: 'judgment', source: null };
@@ -336,6 +337,7 @@ function setsFor(slot: Slot, move: Move, a: Answers): SetPlan[] {
   return Array.from({ length: n }, () => ({ weight, reps: move.reps }));
 }
 
+const SPARE = ['hip-hinge', 'chair-squat', 'stand-one', 'calf-raise'] as const;
 export function buildSession(id: 'A' | 'B', a: Answers): Session {
   const size = a.minutes === 20 ? 4 : a.minutes === 30 ? 5 : 6;
   let slots = LETTER[id].slice(0, size);
@@ -344,17 +346,23 @@ export function buildSession(id: 'A' | 'B', a: Answers): Session {
   const used = new Set<string>();
   const rows = slots.map((slot): PlanRow => {
     const key = `${id}-${slot}`;
+    const spare = SPARE.find((m) => !used.has(m)) ?? 'chair-squat';
     const fits = FAMILY[slot].map((m) => MOVES[m]).filter((m) => available(m, a) && !ruledOut(m.id, a));
     const pool = fits.length ? fits : [MOVES[FAMILY[slot][FAMILY[slot].length - 1]]];
     const proposed = pool.find((m) => !used.has(m.id) && (a.experience !== 'new' || m.id !== 'dumbbell-squat' || id === 'B')) ?? pool.find((m) => !used.has(m.id)) ?? pool[0];
     const chosen = pool.find((m) => m.id === a.swaps[key]);
-    const move = chosen ?? proposed;
+    // When everything that suits this place is already in the session, more leg or balance work takes it instead of a repeat.
+    const repeat = !chosen && used.has(proposed.id), move = chosen ?? (repeat ? MOVES[spare] : proposed);
     used.add(move.id);
-    const why = chosen && chosen.id !== proposed.id ? { reason: `You chose this instead of ${proposed.name.toLowerCase()}.`, basis: 'you' as const, source: null } : reasonFor(slot, move, a);
-    return { key, slot, move, sets: a.sets[key] ?? setsFor(slot, move, a), ...why, options: pool.filter((m) => m.id !== move.id), swapped: !!chosen && chosen.id !== proposed.id };
+    const why = chosen && chosen.id !== proposed.id ? { reason: `You chose this instead of ${proposed.name.toLowerCase()}.`, basis: 'you' as const, source: null }
+      : repeat ? { reason: 'Nothing more for your upper body fits what you told us, so this fills the time. Our own judgment.', basis: 'judgment' as const, source: null } : reasonFor(slot, move, a);
+    return { key, slot, move, sets: a.sets[key] ?? setsFor(slot, move, a), ...why, options: pool.filter((m) => m.id !== move.id && !used.has(m.id)), swapped: !!chosen && chosen.id !== proposed.id };
   });
   return { id, name: id === 'A' ? 'Full body, legs first' : 'Full body, hips first', rows, warmup: older(a) ? 6 : 4 };
 }
+
+/** One line for a session: what a person would want to know before agreeing to it. */
+export const sessionLine = (session: Session, a: Answers) => `About ${a.minutes} minutes, with a ${session.warmup}‑minute warm-up`;
 
 export type Upcoming = Readonly<{ key: string; date: Date; session: 'A' | 'B'; label: string; day: string }>;
 /** The next six sessions on the chosen days, starting tomorrow at the earliest so nothing is due today. */

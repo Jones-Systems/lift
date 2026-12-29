@@ -1,0 +1,162 @@
+// The first session as data: what is planned, what was done, and what each answer changes. Pure functions; nothing is
+// saved or sent. The screen in Session.tsx only draws what is worked out here.
+import { buildSession, ruledOut, stepWeight, weightWords, type Answers, type Area, type Move, type PlanRow, type SetPlan, type Unit } from './model';
+
+export type Stage = 'warmup' | 'set' | 'rest' | 'finish' | 'history';
+export type Feel = 'many' | 'few' | 'most';
+export type Item = Readonly<{
+  row: PlanRow; sets: readonly SetPlan[]; done: readonly SetPlan[]; feels: readonly (Feel | null)[];
+  /** Left out for today. */ out: boolean; /** What was learned for the next time, in a sentence. */ later: string | null;
+}>;
+/** `at` is the exercise on the table. While resting it is still the one whose set was just logged. */
+export type Run = Readonly<{ stage: Stage; items: readonly Item[]; at: number }>;
+
+export const FEELS: readonly { id: Feel; title: string }[] = [
+  { id: 'many', title: 'I could do many more' }, { id: 'few', title: 'One or two left' }, { id: 'most', title: 'That was the most I could do' },
+];
+
+const fresh = (row: PlanRow): Item => ({ row, sets: row.sets, done: [], feels: [], out: false, later: null });
+export const startRun = (a: Answers): Run => ({ stage: 'warmup', items: buildSession('A', a).rows.map(fresh), at: 0 });
+
+/** Sensible progress for opening a later stage directly. */
+export function sampleRun(stage: Stage, a: Answers): Run {
+  const run = startRun(a), all = stage === 'finish' || stage === 'history';
+  const at = all ? run.items.length - 1 : Math.min(1, run.items.length - 1);
+  return {
+    stage, at,
+    items: run.items.map((item, i) => {
+      const n = all || i < at ? item.sets.length : i === at ? 1 : 0, done = item.sets.slice(0, n);
+      return { ...item, done, feels: done.map((_, k): Feel | null => (stage === 'rest' && i === at ? null : (i + k) % 3 === 1 ? 'many' : 'few')) };
+    }),
+  };
+}
+
+export const isDone = (item: Item) => item.out || item.done.length >= item.sets.length;
+/** The exercise to go on with: this one while it has sets left, then the next unfinished one. -1 when nothing is left. */
+export function nextAt(run: Run): number {
+  const n = run.items.length;
+  for (let k = 0; k < n; k += 1) { const i = (run.at + k) % n; if (!isDone(run.items[i])) return i; }
+  return -1;
+}
+export const withItem = (run: Run, i: number, patch: Partial<Item>): Run => ({ ...run, items: run.items.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+
+/** What the set in front of the person asks for. */
+export const planned = (item: Item): SetPlan => item.sets[Math.min(item.done.length, item.sets.length - 1)];
+
+/** Changing a set carries on to the later ones that asked for the same. */
+export function setPlanned(run: Run, i: number, next: SetPlan): Run {
+  const item = run.items[i], k = item.done.length, was = item.sets[k];
+  return withItem(run, i, { sets: item.sets.map((s, j) => (j === k || (j > k && s.weight === was.weight && s.reps === was.reps) ? next : s)) });
+}
+
+export function logSet(run: Run, value: SetPlan): Run {
+  const item = run.items[run.at], next = withItem(run, run.at, { done: [...item.done, value], feels: [...item.feels, null] });
+  return { ...next, stage: nextAt(next) < 0 ? 'finish' : 'rest' };
+}
+export const editSet = (run: Run, i: number, k: number, value: SetPlan): Run => withItem(run, i, { done: run.items[i].done.map((s, j) => (j === k ? value : s)) });
+export const addSet = (run: Run, i: number): Run => withItem(run, i, { sets: [...run.items[i].sets, run.items[i].sets[run.items[i].sets.length - 1]], out: false });
+
+/** One real step up or down: the next weight, or a few repetitions where there is no weight to change. */
+export function nudge(set: SetPlan, move: Move, unit: Unit, by: 1 | -1): SetPlan {
+  if (set.weight !== null) { const weight = stepWeight(set.weight, unit, by); if (weight !== set.weight) return { ...set, weight }; }
+  const step = move.unit === 'seconds' ? 5 : 2;
+  return { ...set, reps: Math.max(move.unit === 'seconds' ? 5 : 3, set.reps + by * step) };
+}
+
+export const amount = (set: SetPlan, move: Move) => (move.unit === 'seconds' ? `${set.reps} seconds` : `${set.reps} reps${move.unit === 'each side' ? ' each side' : ''}`);
+/** "10 at 8 lb", "10 reps", "20 seconds". */
+export function brief(set: SetPlan, move: Move, unit: Unit): string {
+  if (set.weight !== null) return `${set.reps} × ${set.weight} ${unit}`;
+  return move.unit === 'seconds' ? `${set.reps} sec` : `${set.reps} reps`;
+}
+export const inFull = (set: SetPlan, move: Move, unit: Unit) => `${amount(set, move)}, ${weightWords(set.weight, move, unit)}`;
+const changeWords = (was: SetPlan, now: SetPlan, move: Move, unit: Unit) => (now.weight !== was.weight ? `${now.weight} ${unit}${move.tool === 'dumbbells' ? ' each hand' : ''}` : amount(now, move));
+
+/** How the last set felt decides the next one. Says what changed, or that nothing did. */
+export function applyFeel(run: Run, feel: Feel, unit: Unit): { run: Run; text: string; changed: boolean } {
+  const i = run.at, item = run.items[i], k = item.done.length - 1, move = item.row.move;
+  const feels = item.feels.map((x, j) => (j === k ? feel : x)), left = item.sets.length - item.done.length;
+  if (feel === 'few') return { run: withItem(run, i, { feels }), text: left > 0 ? `That’s the effort to aim for. Set ${k + 2} stays as it is.` : 'That’s the effort to aim for. We’ll begin there next time.', changed: false };
+  const was = left > 0 ? item.sets[k + 1] : item.done[k], now = nudge(was, move, unit, feel === 'many' ? 1 : -1), words = changeWords(was, now, move, unit);
+  if (left > 0) return {
+    run: withItem(run, i, { feels, sets: item.sets.map((s, j) => (j > k ? now : s)) }), changed: true,
+    text: `${feel === 'many' ? 'Room to spare' : 'Thank you, that helps'}. Set ${k + 2} is now ${words}.`,
+  };
+  const later = `Next time starts at ${words}.`;
+  return { run: withItem(run, i, { feels, later }), text: feel === 'many' ? `Room to spare. ${later}` : `Thank you, that helps. ${later}`, changed: true };
+}
+
+/** Every set still to come, one step lighter or heavier. */
+export const shiftAll = (run: Run, unit: Unit, by: 1 | -1): Run => ({ ...run, items: run.items.map((item) => ({ ...item, sets: item.sets.map((s, k) => (k < item.done.length ? s : nudge(s, item.row.move, unit, by))) })) });
+/** Short of time: one set of each exercise that is left. */
+export const shorten = (run: Run): Run => ({ ...run, items: run.items.map((item) => (isDone(item) ? item : { ...item, sets: item.sets.slice(0, Math.max(1, item.done.length)) })) });
+
+/** Exercises that do the same job and do not load the sore area. */
+export function swapsFor(item: Item, a: Answers, area?: Area): readonly Move[] {
+  return item.row.options.filter((m) => !area || !ruledOut(m.id, { ...a, areas: [...a.areas, area] }));
+}
+export function swapTo(run: Run, i: number, id: string, a: Answers): Run {
+  const old = run.items[i], row = buildSession('A', { ...a, swaps: { ...a.swaps, [old.row.key]: id }, sets: { ...a.sets, [old.row.key]: undefined as never } }).rows.find((r) => r.key === old.row.key);
+  const move = [old.row.move, ...old.row.options].find((m) => m.id === id);
+  if (!row || !move) return run;
+  // The exercises already in this session keep their places, whatever a fresh plan would have done with them.
+  const options = [old.row.move, ...old.row.options].filter((m) => m.id !== id);
+  return { ...withItem(run, i, { ...fresh({ ...row, move, options, swapped: true }) }), at: i, stage: 'set' };
+}
+
+/* ---------------- totals ---------------- */
+
+const hands = (move: Move) => (move.tool === 'dumbbells' ? 2 : 1) * (move.unit === 'each side' ? 2 : 1);
+export type Totals = { sets: number; reps: number; lifted: number };
+export function totals(run: Run): Totals {
+  const out = { sets: 0, reps: 0, lifted: 0 };
+  for (const { row, done } of run.items) for (const s of done) {
+    out.sets += 1;
+    if (row.move.unit !== 'seconds') out.reps += s.reps * (row.move.unit === 'each side' ? 2 : 1);
+    out.lifted += (s.weight ?? 0) * s.reps * hands(row.move);
+  }
+  return out;
+}
+export const thousands = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
+export const clockWords = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/* ---------------- words ---------------- */
+
+const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+export const lowerName = (move: Move) => lower(move.name);
+
+/** One useful thing to hear during a rest: the thought to take into the next set, or what to get ready. */
+export function restWords(item: Item, next: Item, unit: Unit): { title: string; text: string } {
+  if (next.row.key === item.row.key) {
+    const k = item.done.length;
+    return { title: `Set ${k + 1}: ${inFull(planned(item), item.row.move, unit)}`, text: `This time, one thing to think about. ${item.row.move.cues[(k + 1) % 3]}` };
+  }
+  const move = next.row.move, set = planned(next);
+  const ready: Record<string, string> = {
+    'chair-squat': 'Have a sturdy chair ready, with its back to a wall.', 'counter-push-up': 'Find a counter that can’t move, at about hip height.',
+    'calf-raise': 'Stand beside something steady you can rest a hand on.', 'stand-one': 'Stand beside a counter you can rest a hand on.',
+  };
+  const text = ready[move.id] ?? (set.weight !== null && move.tool === 'dumbbells' ? `Have the ${set.weight} ${unit} pair within reach.` : move.tool === 'band' ? 'Have the band ready, and something fixed to hold it.' : move.cues[0]);
+  return { title: `Next: ${lowerName(move)}`, text: `${text} ${move.does}.` };
+}
+
+/** Rest lengths are Form's own judgment: a little longer after a set with weight. */
+export const restFor = (item: Item) => (item.row.move.load ? 90 : 60);
+
+export type WarmStep = { id: string; name: string; text: string; seconds: number; figure?: string };
+export function warmSteps(minutes: number): readonly WarmStep[] {
+  const long = minutes >= 6;
+  return [
+    { id: 'march', name: 'Marching on the spot', text: 'Lift your feet as high as is comfortable and let your arms swing. Hold a counter if you like.', seconds: long ? 120 : 90 },
+    { id: 'stand', name: 'Sit to stand, without hurry', text: 'From a sturdy chair. Use your hands if you want to, and pause each time you’re up.', seconds: long ? 120 : 90, figure: 'chair-squat' },
+    { id: 'circles', name: 'Shoulder circles', text: 'Arms relaxed at your sides. Slow circles backward, then forward.', seconds: long ? 120 : 60 },
+  ];
+}
+
+/** Prepared answers. Anything typed that does not match one is told so plainly. */
+export const COACH: readonly { id: string; ask: string; reply: string; words: RegExp }[] = [
+  { id: 'hard', ask: 'How hard should this feel?', reply: 'Finish the set feeling you could have done one or two more in good shape. If you had five left, add a little. If you had none, take a little off.', words: /hard|heavy|weight|effort|light|easy|tired/i },
+  { id: 'breathe', ask: 'How should I breathe?', reply: 'Breathe out as you stand, press or pull, and in on the way back. If that feels like too much to think about, just don’t hold your breath.', words: /breath/i },
+  { id: 'deep', ask: 'Am I going far enough?', reply: 'Go as far as you control without discomfort, and no further today. The distance usually grows by itself as the movement becomes familiar.', words: /far|deep|low|range|enough/i },
+  { id: 'hold', ask: 'Can I hold on to something?', reply: 'Yes, whenever you like. A counter or a wall is better than a chair that can slide. Use less of the hand as it gets easier.', words: /hold|balance|steady|wobbl|fall/i },
+];

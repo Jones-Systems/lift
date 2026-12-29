@@ -1,0 +1,343 @@
+// The pieces the first session is made of: its clocks, the line of exercises and sets, the light that marks a logged
+// set and drains through a rest, and the sheets that help when something is not right.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming, type SharedValue } from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Icon, type IconName } from '../shared/icons';
+import { useFlow } from './flow';
+import { AREAS, weightWords, type Area, type Move, type SetPlan, type Unit } from './model';
+import { brief, clockWords, COACH, isDone, lowerName, planned, swapsFor, type Item, type Run } from './sessionModel';
+import { useLook } from './theme';
+import { Button, Pick, settle, T, TextLink, useDeep } from './ui';
+import { UrgentCare } from './Trainer';
+
+/* ---------------- time ---------------- */
+
+export type Clock = { start: () => void; stop: () => void; read: () => number; set: (seconds: number) => void };
+/** Counts only while it runs, so nothing passes during a pause. */
+export function createClock(seconds = 0): Clock {
+  let base = seconds, since: number | null = null;
+  const read = () => base + (since === null ? 0 : (Date.now() - since) / 1000);
+  return { read, start: () => { if (since === null) since = Date.now(); }, stop: () => { base = read(); since = null; }, set: (v) => { base = v; if (since !== null) since = Date.now(); } };
+}
+/** Whole seconds of a clock, drawn again only when they change. */
+export function useSeconds(clock: Clock, running: boolean): number {
+  const [now, setNow] = useState(() => Math.floor(clock.read()));
+  useEffect(() => {
+    const tick = () => setNow(Math.floor(clock.read()));
+    tick();
+    if (!running) return undefined;
+    const id = setInterval(tick, 200);
+    return () => clearInterval(id);
+  }, [clock, running]);
+  return now;
+}
+
+/* ---------------- the line of exercises and sets ---------------- */
+
+const PAD = 14;
+export const RAIL = 48, BAR = 48, HEAD = RAIL + BAR + 4;
+type Group = { x: number; w: number; d: number; steps: { x: number; w: number }[] };
+/** Where every mark and set sits. The exercise on the table gets more room, so its sets open up. */
+export function railPlan(run: Run, at: number, width: number): Group[] {
+  const n = run.items.length, more = n > 1 ? 1.75 : 1, unit = (width - PAD * 2) / (n - 1 + more), tight = unit < 52, d = tight ? 24 : 28;
+  let x = PAD;
+  return run.items.map((item, i) => {
+    const w = unit * (i === at ? more : 1), pad = tight ? 3 : 6, room = w - d - pad * 2, count = item.sets.length, gap = tight && i !== at ? 2 : 4, one = Math.max(3, (room - gap * (count - 1)) / count);
+    const group = { x, w, d, steps: Array.from({ length: count }, (_, k) => ({ x: x + d + pad + k * (one + gap), w: one })) };
+    x += w;
+    return group;
+  });
+}
+
+function Step({ x, w, on, now, fresh }: { x: number; w: number; on: boolean; now: boolean; fresh: boolean }) {
+  const { c, reduce } = useLook(), deep = useDeep();
+  const left = useSharedValue(x), wide = useSharedValue(w), fill = useSharedValue(on && !fresh ? 1 : 0), halo = useSharedValue(0);
+  useEffect(() => { const t = { duration: reduce ? 0 : 420, easing: settle }; left.value = withTiming(x, t); wide.value = withTiming(w, t); }, [left, reduce, w, wide, x]);
+  useEffect(() => {
+    const wait = fresh && on && !reduce ? 560 : 0;
+    fill.value = withDelay(wait, withTiming(on ? 1 : 0, { duration: reduce ? 0 : 160 }));
+    if (wait) halo.value = withDelay(wait, withSequence(withTiming(1, { duration: 120 }), withTiming(0, { duration: 900, easing: Easing.out(Easing.quad) })));
+  }, [fill, fresh, halo, on, reduce]);
+  const place = useAnimatedStyle(() => ({ width: wide.value, transform: [{ translateX: left.value }] }));
+  const filled = useAnimatedStyle(() => ({ opacity: fill.value }));
+  const lit = useAnimatedStyle(() => ({ opacity: halo.value, transform: [{ scaleX: 1 + halo.value * 0.25 }] }));
+  const light = deep ? c.glow : c.green;
+  return (
+    <Reanimated.View style={[p.step, { backgroundColor: now ? 'transparent' : deep ? c.deepLine : c.faint }, now && { borderWidth: 1.5, borderColor: light }, place]}>
+      <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, margin: now ? -1.5 : 0 }, filled]} />
+      <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, boxShadow: `0px 0px 18px 4px ${light}` }, lit]} />
+    </Reanimated.View>
+  );
+}
+function Mark({ x, d, item, index, now }: { x: number; d: number; item: Item; index: number; now: boolean }) {
+  const { c, reduce, text } = useLook(), deep = useDeep(), left = useSharedValue(x), done = isDone(item) && !item.out;
+  useEffect(() => { left.value = withTiming(x, { duration: reduce ? 0 : 420, easing: settle }); }, [left, reduce, x]);
+  const place = useAnimatedStyle(() => ({ transform: [{ translateX: left.value }] }));
+  const full = now || done, light = deep ? c.glow : c.green, back = now ? light : done ? (deep ? c.deepLine : c.wash) : 'transparent';
+  const ink = now ? (deep ? c.onGlow : c.onGreen) : deep ? (done ? c.glow : c.onDeepSoft) : done ? c.green : c.soft;
+  return (
+    <Reanimated.View style={[p.mark, { width: d, height: d, borderRadius: d / 2, top: (RAIL - d) / 2, backgroundColor: back, borderWidth: full ? 0 : 1.5, borderColor: deep ? c.deepLine : c.faint }, place]}>
+      {done || item.out ? <Icon name={item.out ? 'minus' : 'check'} size="status" color={ink} /> : <T style={{ fontFamily: text('voice').fontFamily, fontSize: 16, lineHeight: 20, color: ink }} maxFontSizeMultiplier={1}>{index + 1}</T>}
+    </Reanimated.View>
+  );
+}
+/** Larger marks are exercises, the small steps between them are sets. Any mark can be pressed to go there. */
+export function Rail({ run, at, width, onJump, active, fresh, current }: { run: Run; at: number; width: number; onJump: (i: number) => void; active: boolean; /** The set that has just been logged. */ fresh: string | null; /** Whether a set is being worked on. */ current: boolean }) {
+  const plan = railPlan(run, at, width);
+  return (
+    <View style={p.rail} accessibilityRole="tablist">
+      {run.items.map((item, i) => plan[i].steps.map((s, k) => <Step key={`${item.row.key}-${k}`} x={s.x} w={s.w} on={k < item.done.length} now={current && i === at && k === item.done.length} fresh={fresh === `${item.row.key}-${k}`} />))}
+      {run.items.map((item, i) => <Mark key={item.row.key} x={plan[i].x} d={plan[i].d} item={item} index={i} now={i === at} />)}
+      {run.items.map((item, i) => (
+        <Pressable key={`go-${item.row.key}`} testID={active ? `session-mark-${i}` : undefined} accessibilityRole="tab" accessibilityState={{ selected: i === at }} onPress={() => onJump(i)}
+          accessibilityLabel={`Exercise ${i + 1}, ${item.row.move.name}. ${item.out ? 'Left out today' : `${item.done.length} of ${item.sets.length} sets done`}`} style={[p.go, { left: plan[i].x - 4, width: plan[i].w }]} />
+      ))}
+    </View>
+  );
+}
+
+/* ---------------- light ---------------- */
+
+export function LampLight({ id }: { id: string }) {
+  const { c, easier } = useLook();
+  if (easier) return null;
+  return <Svg width="100%" height="100%"><Defs><RadialGradient id={id} cx="82%" cy="6%" rx="95%" ry="62%"><Stop offset="0" stopColor="#2c6b5d" stopOpacity={0.95} /><Stop offset="0.5" stopColor={c.deepLift} stopOpacity={0.6} /><Stop offset="1" stopColor={c.deep} stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill={`url(#${id})`} /></Svg>;
+}
+
+/** Light standing in the deep side like water in a glass. `level` 1 fills the screen, 0 leaves it dark. */
+export function LightLevel({ level, height, low, breathe }: { level: SharedValue<number>; height: number; /** How far from the foot it rests at 0. */ low: number; breathe: boolean }) {
+  const { c, easier, reduce } = useLook(), air = useSharedValue(1);
+  useEffect(() => {
+    if (breathe && !reduce) air.value = withRepeat(withSequence(withTiming(0.72, { duration: 4200, easing: Easing.inOut(Easing.sin) }), withTiming(1, { duration: 3400, easing: Easing.inOut(Easing.sin) })), -1);
+    else { cancelAnimation(air); air.value = withTiming(1, { duration: reduce ? 0 : 300 }); }
+    return () => cancelAnimation(air);
+  }, [air, breathe, reduce]);
+  const tall = height * 1.3, edge = height * 0.16;
+  const stand = useAnimatedStyle(() => ({ transform: [{ translateY: -edge * 1.6 + (1 - level.value) * (height - low + edge * 0.7) }] }));
+  const glow = useAnimatedStyle(() => ({ opacity: air.value }));
+  return (
+    <Reanimated.View pointerEvents="none" style={[p.level, { height: tall }, stand]}>
+      {easier ? <View style={{ flex: 1, marginTop: edge, backgroundColor: c.deepLift, borderTopWidth: 3, borderTopColor: c.glow }} /> : (
+        <>
+          <Svg width="100%" height="100%"><Defs><LinearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#2f6d5e" stopOpacity={0} /><Stop offset="0.123" stopColor="#2f6d5e" stopOpacity={0.55} /><Stop offset="0.18" stopColor="#2b6657" stopOpacity={0.95} /><Stop offset="0.6" stopColor="#1f564a" stopOpacity={0.9} /><Stop offset="1" stopColor="#184a40" stopOpacity={0.9} />
+          </LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#stand)" /></Svg>
+          <Reanimated.View style={[p.horizon, { top: edge * 0.15, height: edge * 1.9 }, glow]}>
+            <Svg width="100%" height="100%"><Defs><RadialGradient id="horizon" cx="50%" cy="50%" rx="70%" ry="50%"><Stop offset="0" stopColor="#f3dca6" stopOpacity={0.4} /><Stop offset="0.45" stopColor="#d9cf9c" stopOpacity={0.16} /><Stop offset="1" stopColor="#d9cf9c" stopOpacity={0} /></RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#horizon)" /></Svg>
+          </Reanimated.View>
+        </>
+      )}
+    </Reanimated.View>
+  );
+}
+
+export type Rect4 = { x: number; y: number; w: number; h: number };
+/** The gold button draws itself into a line of light, rises with the deep side and settles into the set's own step. */
+export function Flight({ from, to, onDone }: { from: Rect4; to: Rect4; onDone: () => void }) {
+  const { c } = useLook(), t = useSharedValue(0), end = useRef(onDone); end.current = onDone;
+  useEffect(() => {
+    t.value = withTiming(1, { duration: 620, easing: Easing.bezier(0.5, 0.02, 0.2, 1) });
+    const id = setTimeout(() => end.current(), 760);
+    return () => clearTimeout(id);
+  }, [t]);
+  const bar = useAnimatedStyle(() => {
+    const thin = Math.min(1, t.value / 0.32), h = from.h + (to.h - from.h) * thin, w = from.w + (to.w - from.w) * t.value;
+    return { width: w, height: h, borderRadius: h / 2, transform: [{ translateX: from.x + (to.x - from.x) * t.value }, { translateY: from.y + ((from.h - h) / 2) * (1 - t.value) + (to.y - from.y) * t.value }] };
+  });
+  return <Reanimated.View pointerEvents="none" style={[p.flight, { backgroundColor: c.glow, boxShadow: `0px 0px 22px 2px ${c.glow}66` }, bar]} />;
+}
+
+/* ---------------- changing a number ---------------- */
+
+/** The number moves a little in the direction it changed. */
+function Rolling({ value, children }: { value: number; children: ReactNode }) {
+  const { reduce } = useLook(), was = useRef(value), y = useSharedValue(0);
+  useEffect(() => { if (was.current === value) return; const up = value > was.current; was.current = value; if (reduce) return; y.value = up ? 9 : -9; y.value = withTiming(0, { duration: 220, easing: settle }); }, [reduce, value, y]);
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }], opacity: 1 - Math.abs(y.value) / 14 }));
+  return <Reanimated.View style={moved}>{children}</Reanimated.View>;
+}
+export function BigStepper({ value, unit, what, onStep, testID }: { value: number; unit: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
+  const { c, short } = useLook();
+  const button = (by: 1 | -1) => (
+    <Pressable testID={`${testID}-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${what}`} onPress={() => onStep(by)} hitSlop={4}
+      style={({ pressed }) => [p.stepButton, { backgroundColor: c.wash, transform: [{ scale: pressed ? 0.92 : 1 }] }]}><Icon name={by > 0 ? 'plus' : 'minus'} size="standard" color={c.green} /></Pressable>
+  );
+  return (
+    <View style={p.bigStepper}>
+      {button(-1)}
+      <View style={p.bigValue} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${unit}`}>
+        <Rolling value={value}><T role="question" style={[p.center, p.tabular, short && { fontSize: 27, lineHeight: 30 }]} maxFontSizeMultiplier={1.3}>{value}</T></Rolling>
+        <T role="label" tone="soft" style={p.center} maxFontSizeMultiplier={1.4}>{unit}</T>
+      </View>
+      {button(1)}
+    </View>
+  );
+}
+
+/** Says what just changed, where it changed, with Undo beside it. */
+export function Changed({ text, onUndo, testID }: { text: string; onUndo?: () => void; testID: string }) {
+  const { c, reduce } = useLook(), deep = useDeep(), at = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { at.value = reduce ? 1 : 0; at.value = withTiming(1, { duration: reduce ? 0 : 320, easing: settle }); }, [at, reduce, text]);
+  const come = useAnimatedStyle(() => ({ opacity: 0.3 + at.value * 0.7, transform: [{ translateY: (1 - at.value) * 8 }] }));
+  return (
+    <Reanimated.View testID={testID} style={[p.changed, { backgroundColor: deep ? c.deep : c.wash }, deep && { borderWidth: 1, borderColor: c.deepLine }, come]}>
+      <T role="label" style={p.fill} accessibilityLiveRegion="polite">{text}</T>
+      {onUndo ? <Pressable testID={`${testID}-undo`} accessibilityRole="button" accessibilityLabel={`Undo: ${text}`} onPress={onUndo} style={p.undo}><Icon name="undo-2" size="inline" color={deep ? c.glow : c.green} /><T role="strong" tone="green">Undo</T></Pressable> : null}
+    </Reanimated.View>
+  );
+}
+
+/* ---------------- sheets ---------------- */
+
+/** What a sheet may do to the session. `hold` stops every clock for as long as the sheet is open. */
+export type Act = {
+  hold: () => () => void; run: () => Run; at: () => number; unit: Unit; pause: () => void; end: () => void; jump: (i: number | 'warmup') => void;
+  leaveOut: (why: string) => void; swap: (id: string) => void; easier: () => void; harder: () => void; shorten: () => void; open: (id: SheetId) => void; close: () => void;
+};
+export type SheetId = 'leave' | 'hurts' | 'unwell' | 'wrong' | 'coach' | 'list' | 'swap';
+export const SHEET_TITLE: Record<SheetId, string> = { leave: 'Leave the session?', hurts: 'Something hurts', unwell: 'Not feeling well', wrong: 'What isn’t working?', coach: 'Ask the coach', list: 'This session', swap: 'Swap this exercise' };
+
+function Choice({ icon, title, detail, onPress, testID, tone }: { icon?: IconName; title: string; detail?: string; onPress: () => void; testID: string; tone?: 'wash' }) {
+  const { c } = useLook();
+  return (
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={detail ? `${title}. ${detail}` : title} onPress={onPress} style={({ pressed }) => [p.choice, tone && { backgroundColor: c.wash, paddingHorizontal: 16, marginHorizontal: 0 }, { opacity: pressed ? 0.65 : 1 }]}>
+      {icon ? <Icon name={icon} size="standard" color={c.green} /> : null}
+      <View style={p.fill}><T role="answer">{title}</T>{detail ? <T role="detail" tone="soft">{detail}</T> : null}</View>
+      <Icon name="chevron-right" size="inline" color={c.soft} />
+    </Pressable>
+  );
+}
+
+export function SheetBody({ id, act }: { id: SheetId; act: Act }) {
+  const { hold } = act;
+  useEffect(() => hold(), [hold]);
+  if (id === 'leave') return (
+    <>
+      <T role="body" tone="soft">The clock is waiting while you decide.</T>
+      <View>
+        <Choice testID="leave-pause" icon="pause" title="Pause and come back" detail="Your place and your sets are kept" onPress={act.pause} />
+        <Choice testID="leave-hurts" icon="triangle-alert" title="Something hurts" onPress={() => act.open('hurts')} />
+        <Choice testID="leave-wrong" icon="repeat" title="This isn’t working for me" detail="Too much, too little, or the wrong exercise" onPress={() => act.open('wrong')} />
+        <Choice testID="leave-coach" icon="message-square-text" title="Ask the coach" onPress={() => act.open('coach')} />
+        <Choice testID="leave-end" icon="flag" title="End here" detail="What you’ve done still counts" onPress={act.end} />
+      </View>
+      <Button testID="leave-stay" label="Carry on" onPress={act.close} />
+    </>
+  );
+  if (id === 'hurts') return <Hurts act={act} />;
+  if (id === 'unwell') return (
+    <>
+      <T role="voice">Then stop for today. Sit down, and give it a few minutes.</T>
+      <UrgentCare />
+      <Button testID="unwell-end" label="End the session here" onPress={act.end} />
+      <Button testID="unwell-pause" kind="quiet" label="Rest first, then decide" onPress={act.pause} />
+    </>
+  );
+  if (id === 'wrong') return (
+    <>
+      <T role="body" tone="soft">Tell us which, and the rest of the session changes now. You can undo it.</T>
+      <View>
+        <Choice testID="wrong-hard" title="It’s too much" detail="Every set still to come gets a step lighter" onPress={act.easier} />
+        <Choice testID="wrong-easy" title="It’s too little" detail="Every set still to come goes up a step" onPress={act.harder} />
+        <Choice testID="wrong-time" title="I’m short of time" detail="One set of each exercise that’s left" onPress={act.shorten} />
+        <Choice testID="wrong-swap" title="I’d like another exercise" detail="One that does the same job" onPress={() => act.open('swap')} />
+        <Choice testID="wrong-skip" title="Leave this one out today" onPress={() => act.leaveOut('')} />
+      </View>
+    </>
+  );
+  if (id === 'swap') return <Swap act={act} />;
+  if (id === 'coach') return <Coach />;
+  return <List act={act} />;
+}
+
+function Swap({ act }: { act: Act }) {
+  const f = useFlow(), item = act.run().items[act.at()], options = swapsFor(item, f.a);
+  return (
+    <>
+      <T role="body" tone="soft">{options.length ? `These do the same job as ${lowerName(item.row.move)}, with what you have. The change is for today.` : `Nothing else does this job with what you have. You can leave ${lowerName(item.row.move)} out today.`}</T>
+      {options.map((m) => <Choice key={m.id} tone="wash" testID={`session-swap-${m.id}`} title={m.name} detail={m.does} onPress={() => act.swap(m.id)} />)}
+      <Button testID="swap-out" kind={options.length ? 'quiet' : 'main'} label="Leave it out today" onPress={() => act.leaveOut('')} />
+    </>
+  );
+}
+
+function Hurts({ act }: { act: Act }) {
+  const f = useFlow(), [area, setArea] = useState<Area | null>(null), item = act.run().items[act.at()], name = lowerName(item.row.move);
+  const noun = AREAS.find((x) => x.id === area)?.noun, options = area ? swapsFor(item, f.a, area) : [];
+  return (
+    <>
+      <T role="voice">{`Stop ${name} for now. Where is it?`}</T>
+      <View style={p.areas} accessibilityRole="radiogroup">{AREAS.filter((x) => x.id !== 'balance').map((x) => <Pick key={x.id} testID={`hurts-${x.id}`} label={x.label} selected={area === x.id} onPress={() => setArea(x.id)} />)}</View>
+      {area ? (
+        <View style={p.hurts} accessibilityLiveRegion="polite">
+          <T role="body">{`Muscles working hard is normal. Sharp pain, or pain that’s getting worse, isn’t. If your ${noun} feels like that, leave this out and have it looked at before you train it.`}</T>
+          {options.length ? <T role="strong">Otherwise, this does the same job with less asked of it:</T> : null}
+          {options.map((m) => <Choice key={m.id} tone="wash" testID={`session-swap-${m.id}`} title={m.name} detail={m.does} onPress={() => act.swap(m.id)} />)}
+          {options.length ? null : <T role="body" tone="soft">Nothing else does this job without loading it, so we’d leave it out.</T>}
+          <Button testID="hurts-out" kind={options.length ? 'second' : 'main'} label={`Leave ${name} out today`} onPress={() => act.leaveOut(noun ? `, for your ${noun}` : '')} />
+        </View>
+      ) : null}
+      <TextLink testID="hurts-urgent" icon="info" label="When to get urgent care" onPress={() => f.open({ title: 'Get help now', testID: 'consult-urgent-sheet', body: <Held act={act}><UrgentCare /></Held> })} />
+      <Button testID="hurts-end" kind="quiet" label="End the session here" onPress={act.end} />
+    </>
+  );
+}
+function Held({ act, children }: { act: Act; children: ReactNode }) {
+  const { hold } = act;
+  useEffect(() => hold(), [hold]);
+  return <>{children}</>;
+}
+
+function Coach() {
+  const { c } = useLook(), [text, setText] = useState(''), [asked, setAsked] = useState<{ ask: string; reply: string } | null>(null);
+  const send = () => {
+    const ask = text.trim(); if (!ask) return;
+    const found = COACH.find((x) => x.words.test(ask));
+    setAsked({ ask, reply: found ? found.reply : 'In the full app the coach answers this with your session in view. This is a preview, so your question wasn’t sent anywhere.' }); setText('');
+  };
+  return (
+    <>
+      {asked ? <View style={p.reply} accessibilityLiveRegion="polite" testID="coach-reply"><T role="label" tone="green">{asked.ask}</T><T role="voice">{asked.reply}</T></View> : <T role="body" tone="soft">Pick one, or write your own. The clock is waiting.</T>}
+      <View style={p.areas}>{COACH.filter((x) => x.ask !== asked?.ask).map((x) => <Pick key={x.id} testID={`coach-${x.id}`} label={x.ask} selected={false} onPress={() => setAsked({ ask: x.ask, reply: x.reply })} />)}</View>
+      <View style={[p.ask, { borderColor: c.soft, backgroundColor: c.raised }]}>
+        <TextInput testID="coach-text" value={text} onChangeText={setText} onSubmitEditing={send} placeholder="Your question" placeholderTextColor={c.soft} accessibilityLabel="Your question for the coach" style={[p.askText, { color: c.ink }]} />
+        <Pressable testID="coach-send" accessibilityRole="button" accessibilityLabel="Ask" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={send} style={[p.send, { backgroundColor: text.trim() ? c.green : c.faint }]}><Icon name="arrow-right" size="inline" color={text.trim() ? c.onGreen : c.soft} /></Pressable>
+      </View>
+      <T role="detail" tone="soft">There’s no person at the other end, and the coach can’t judge pain or symptoms.</T>
+    </>
+  );
+}
+
+function List({ act }: { act: Act }) {
+  const { c } = useLook(), run = act.run(), at = act.at();
+  return (
+    <View>
+      <Choice testID="list-warmup" title="Warm-up" detail={run.stage === 'warmup' ? 'You’re here' : 'Go back to it'} onPress={() => act.jump('warmup')} />
+      {run.items.map((item, i) => {
+        const here = i === at && run.stage !== 'warmup';
+        return (
+          <View key={item.row.key} style={here && [p.here, { backgroundColor: c.wash }]}>
+            <Choice testID={`list-${i}`} title={`${i + 1}. ${item.row.move.name}`} onPress={() => act.jump(i)}
+              detail={item.out ? 'Left out today. Open to put it back' : item.done.length ? `${item.done.map((s) => brief(s, item.row.move, act.unit)).join(', ')}${isDone(item) ? '' : `, ${item.sets.length - item.done.length} to go`}` : `${item.sets.length} sets of ${brief(planned(item), item.row.move, act.unit)}${item.sets[0].weight === null ? `, ${weightWords(null, item.row.move, act.unit)}` : ''}`} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+export type { Move, SetPlan };
+export { clockWords };
+
+const p = StyleSheet.create({
+  fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, round: { borderRadius: 3 },
+  rail: { height: RAIL }, step: { position: 'absolute', left: 0, top: RAIL / 2 - 3, height: 6, borderRadius: 3 }, mark: { position: 'absolute', left: 0, alignItems: 'center', justifyContent: 'center' }, go: { position: 'absolute', top: 0, height: RAIL },
+  level: { position: 'absolute', left: 0, right: 0, top: 0 }, horizon: { position: 'absolute', left: 0, right: 0 },
+  flight: { position: 'absolute', left: 0, top: 0 },
+  bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: 66, alignItems: 'center' },
+  changed: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 22, paddingLeft: 16, paddingRight: 4, paddingVertical: 2, minHeight: 48 }, undo: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },
+  areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, hurts: { gap: 12 }, reply: { gap: 6 },
+  ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18 }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+});
