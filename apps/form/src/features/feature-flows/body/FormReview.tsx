@@ -1,464 +1,185 @@
-// Form review: a side-view replay of one recorded set, for the lifter to look at their own lift. The stage
-// shows one moment; the transport scrubs through the rep, and its three segments are the rep's tempo. A clock
-// under the track counts the rep's own seconds, half speed slows the replay without changing them, and a
-// scrub that crosses from one part of the rep into the next ticks once. Every reading on the picture is
-// repeated underneath as text: a live strip for this moment and a summary list for the whole rep.
-// Copy rules: describe what happened in plain words, offer at most one cue per rep, and never score,
-// diagnose or change the plan.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { Icon, semanticIcon } from '../../shared/icons';
-import { PaperFigure } from '../../shared/illustration';
-import { haptic } from '../../shared/motion';
+// Form review: a side-view replay of one recorded set, for the lifter to look at their own lift. The first screen holds
+// everything that matters: the body doing the rep, the readings that choose what is drawn on it, the track, the reps, and
+// on the sheet what the coach says about this one. The set as a whole and the small print follow further down the sheet.
+// Copy rules: say what went well first, describe what happened in plain words, offer at most one cue per rep, and
+// never score, diagnose or change the plan.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, View, type ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { Card, Divider, Note, QuietButton, SectionTitle, Stack, T, Tag, useFlowEnv, useLineGlyph } from '../kit';
-import { flow, t } from '../tokens';
-import { FormStage, STAGE_LEGEND, StageKey } from './FormStage';
-import {
-  CM_PER_UNIT, DEPTH_WORDS, hipAgainstKnee, openingProgress, partStart, REP_PART_LABEL, REP_PARTS, repMoment, repReadout, repSeconds,
-  REVIEW_LINE_X, reviewFrame, SAMPLE_SET, type RepPart, type RepReview,
-} from './reviewModel';
+import { useFlowEnv } from '../kit';
+import { BodyPage } from './BodyPage';
+import { review } from './review.tokens';
+import { filmedSet, firstToShow, furthestApart, keptLine, partStart, SAMPLE_SET, setLine, solveAhead, steadiestRep, type KeptCue, type Lens, type ReviewSet } from './reviewModel';
+import { useReviewPlayer, usePlayer } from './reviewPlayer';
+import { EmptyReview } from './ReviewEmpty';
+import { LensRow } from './ReviewLenses';
+import { Opens, RepDetail, Row, ScopeNote, SetWaves, setWords } from './ReviewMore';
+import { RepMarks } from './ReviewReps';
+import { ReviewStage } from './ReviewStage';
+import { ReviewTransport } from './ReviewTransport';
+import { CoachWords } from './ReviewWords';
+import { tone } from './tone.tokens';
+import { Button, Changed, Sheet, W } from './ui';
 
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-const oneDecimal = (value: number) => value.toFixed(1);
-/** Keeps a number and its unit on one line when large text wraps a value. */
-const NBSP = '\u00a0';
+const NBSP = '\u00a0', G = tone.space;
+/** The set on show until another one has been filmed. */
+const LAST_SET: ReviewSet = SAMPLE_SET;
 
-function driftWords(cm: number, side: 'ahead' | 'behind'): string {
-  if (cm < 2) return `The bar stayed within ${oneDecimal(Math.max(cm, 0.5))} cm of your mid-foot line.`;
-  return `The bar moved ${oneDecimal(cm)} cm ${side === 'ahead' ? 'ahead of' : 'behind'} your mid-foot line.`;
-}
+const LIGHT = { x: 0.46, y: 0.33 }, LIGHT_EMPTY = { x: 0.5, y: 0.36 };
 
-const PART_WORDS: Record<RepPart, string> = { down: 'lowering', pause: 'at the bottom', up: 'standing up' };
-
-export function FormReview({ empty }: { empty?: boolean }) {
-  if (empty) return <EmptyReview />;
-  return <Review />;
-}
-
-function EmptyReview() {
+export function FormReview({ empty, fresh, quiet, tabs, onFilm, filmed, load, gone, onGone, onUnfilm, kept, onKeep }: {
+  tabs: ReactNode; empty?: boolean; fresh?: boolean; /** The person has just stopped a set early: nothing plays by itself and no tip is offered until they ask. */ quiet?: boolean; onFilm: () => void;
+  /** Reps filmed in the next set, or null while the set on show is the one before it. */
+  filmed: number | null; /** The weight it was done with, when that was changed. */ load?: string | null;
+  /** The film of the set before it has been deleted. */ gone: boolean; onGone: (gone: boolean) => void; /** Deletes the film of the next set, or puts it back. */ onUnfilm: (filmed: number | null) => void;
+  kept: KeptCue | null; onKeep: (cue: KeptCue | null) => void;
+}) {
+  const scroll = useRef<ScrollView>(null);
+  const latest = useMemo(() => (filmed === null ? null : filmedSet(filmed, load)), [filmed, load]);
+  // The newest film is on show. The one before it stays a tap away.
+  const [older, setOlder] = useState(false), [deleted, setDeleted] = useState<{ set: number; undo: () => void } | null>(null);
+  const sets = [gone ? null : LAST_SET, latest].filter((item): item is ReviewSet => item !== null);
+  const set = older ? sets[0] : sets[sets.length - 1], other = sets.find((item) => item !== set) ?? null, none = empty || !set;
+  const top = (animated: boolean) => scroll.current?.scrollTo({ y: 0, animated });
+  const remove = () => {
+    if (!set) return;
+    const was = filmed, first = set === LAST_SET, back = older; if (first) onGone(true); else onUnfilm(null);
+    setOlder(false); setDeleted({ set: set.set, undo: () => { if (first) onGone(false); else onUnfilm(was); setOlder(back); setDeleted(null); } }); top(false);
+  };
+  const note = deleted ? <Changed text={`The film of set ${deleted.set} is deleted.`} onUndo={deleted.undo} testID="review-delete-undo" /> : null;
   return (
-    <Card testID="review-empty">
-      <View style={s.emptyArt}><PaperFigure movement="squat" size={flow.rep.emptyFigure} /></View>
-      <T role="sectionTitle" accessibilityRole="header">No set to review yet</T>
-      <T tone="secondary">Film a set from the side with your whole body in view. It appears here as a replay you can move through, one rep at a time.</T>
-      <Note tone="info" text="Form draws the replay as a paper figure. Your video stays on your phone and is never shown to anyone." />
-      <QuietButton label="How to film a set" icon="circle-play" testID="review-empty-how" />
-    </Card>
+    <BodyPage testID="body-review" top={tabs} scrollRef={scroll} flush light={none ? LIGHT_EMPTY : LIGHT}>
+      {none ? <EmptyReview onFilm={onFilm} note={note} />
+        : <Review key={`${set.set}-${set.reps.length}`} set={set} fresh={!!fresh && !older && set === latest} quiet={!!quiet} note={note} other={other?.set ?? null} onOther={() => { setOlder(set === latest); setDeleted(null); top(false); }} onDelete={remove} kept={kept} onKeep={onKeep} onTop={top} />}
+    </BodyPage>
   );
 }
 
-function Review() {
-  const reps = SAMPLE_SET.reps as readonly RepReview[];
+function Review({ set, fresh, quiet, note, other, onOther, onDelete, kept, onKeep, onTop }: {
+  set: ReviewSet; fresh: boolean; quiet: boolean; note: ReactNode; /** The number of the other filmed set, if there is one. */ other: number | null; onOther: () => void; onDelete: () => void; kept: KeptCue | null; onKeep: (cue: KeptCue | null) => void; onTop: (animated: boolean) => void;
+}) {
+  const { width, height, gutter, large, compact } = useFlowEnv(), { bottom } = useSafeAreaInsets();
   const reduce = useReduceMotion();
-  const { stacked } = useFlowEnv();
-  const [repIndex, setRepIndex] = useState(3);
-  const rep = reps[repIndex];
-  const [progress, setProgress] = useState(() => openingProgress(rep));
-  const [playing, setPlaying] = useState(false);
-  const [slow, setSlow] = useState(false);
-  // Where the replay stands right now, so a scrub can tell when it crosses from one part of the rep to the next.
-  const live = useRef({ rep, progress });
-  live.current = { rep, progress };
+  const inner = width - gutter * 2;
+  const { reps } = set;
+  // The cue that was carried into this set. Read once: keeping another one for later doesn't change what this set shows.
+  const [carried] = useState(kept && kept.set < set.set ? kept : null);
+  const player = useReviewPlayer(reps, { index: firstToShow(reps, carried), landed: reduce });
+  const index = usePlayer(player, (state) => state.index);
+  const comparing = usePlayer(player, (state) => state.comparing);
+  const rep = reps[index];
+  const steadiest = useMemo(() => steadiestRep(reps), [reps]);
+  const [lens, setLens] = useState<Lens>(rep.focus), [resting, setResting] = useState(quiet);
+  // The cue kept from this set for the next one. One at a time: one thing to try is plenty.
+  const keptHere = kept?.set === set.set ? kept.rep : null;
+  const F = review.first;
+  const tall = large ? Math.min(F.large, height * (compact ? 0.32 : 0.33)) : Math.max(compact ? F.leastCompact : F.least, Math.min(F.most, height - (compact ? F.restCompact : F.rest)));
+  useEffect(() => solveAhead([reps[player.get().index], ...reps]), [reps, player]);
 
-  const select = useCallback((index: number) => {
-    setPlaying(false);
-    setRepIndex(index);
-    setProgress(openingProgress(reps[index]));
-  }, [reps]);
-
-  // Clock-driven replay: progress is elapsed time over the rep's own length, so every refresh rate agrees.
-  useEffect(() => {
-    if (!playing || reduce) return undefined;
-    // Half speed stretches the replay; the clock still shows the rep's own seconds.
-    const total = (repSeconds(rep) * 1000) / (slow ? flow.transport.slowRate : 1);
-    let last: number | null = null;
-    let frame = requestAnimationFrame(function tick(now: number) {
-      const elapsed = last === null ? 0 : now - last;
-      last = now;
-      let done = false;
-      setProgress((value) => {
-        const next = value + elapsed / total;
-        done = next >= 1;
-        return done ? 1 : next;
-      });
-      if (done) setPlaying(false);
-      else frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [playing, reduce, rep, slow]);
-
-  const stops = useMemo(() => [0, partStart(rep, 'pause') + 0.0001, partStart(rep, 'up') + (1 - partStart(rep, 'up')) * 0.5, 1], [rep]);
-  const toggle = () => {
-    haptic('light');
-    if (reduce) {
-      // Reduce Motion: no sweep. Each press steps to the next named moment of the rep.
-      const next = stops.find((stop) => stop > progress + 0.001);
-      setProgress(next ?? 0);
-      return;
-    }
-    if (!playing && progress >= 1) setProgress(0);
-    setPlaying((value) => !value);
-  };
-  // A scrub that crosses into the next part of the rep ticks once; a control that already ticked passes quiet.
-  const seek = useCallback((value: number, quiet = false) => {
-    setPlaying(false);
-    const next = clamp01(value);
-    const { rep: current, progress: before } = live.current;
-    if (!quiet && repMoment(current, next).part !== repMoment(current, before).part) haptic('selection');
-    live.current = { rep: current, progress: next };
-    setProgress(next);
+  // The first replay plays by itself, once, when the body is there to be seen. The timer is dropped the moment anything on the replay is used.
+  const arrival = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const touched = useCallback(() => {
+    const waiting = arrival.current !== null;
+    if (waiting) clearTimeout(arrival.current!);
+    arrival.current = null;
+    return waiting;
   }, []);
+  const [seen, setSeen] = useState(false), ready = useCallback(() => setSeen(true), []);
+  useEffect(() => {
+    if (reduce || !seen || quiet) return undefined;
+    arrival.current = setTimeout(() => { arrival.current = null; player.replay(); }, fresh ? review.time.freshMs : review.time.arriveMs);
+    return () => { touched(); };
+  }, [player, reduce, seen, fresh, quiet, touched]);
+  // Pressed before the first replay has begun, play means play it now.
+  const play = useCallback(() => { if (touched()) player.replay(); else player.toggle(); }, [player, touched]);
 
-  const frame = useMemo(() => reviewFrame(rep, progress), [rep, progress]);
-  const readout = useMemo(() => repReadout(rep), [rep]);
-  const moment = repMoment(rep, progress);
-  const offsetCm = (frame.bar[0] - REVIEW_LINE_X) * CM_PER_UNIT;
-  const hipDepth = hipAgainstKnee(frame);
-  const stageLabel = `Rep ${rep.id} of ${reps.length}, ${PART_WORDS[moment.part]}. Knee ${frame.kneeAngle} degrees, hip ${frame.hipAngle} degrees, `
-    + `back leaning ${frame.backLean} degrees. Bar ${oneDecimal(Math.abs(offsetCm))} centimetres ${offsetCm >= 0 ? 'ahead of' : 'behind'} the mid-foot line. `
-    + (hipDepth.side === 'level' ? 'Hip level with the knee line.' : `Hip ${hipDepth.cm} centimetres ${hipDepth.side} the knee line.`);
-  const steady = reps.filter((item) => item.verdict === 'steady').length;
+  const pick = useCallback((next: number) => {
+    setResting(false);
+    touched();
+    player.pick(next);
+    setLens(reps[next].focus);
+  }, [player, reps, touched]);
+  // How deep, and at what angles, is read at the lowest point, so that is where the picture goes.
+  const look = (next: Lens) => { setLens(next); if ((next === 'depth' || next === 'angles') && !player.get().playing) { touched(); player.seek(partStart(rep, 'pause') + 0.0001); } };
+  const compare = () => {
+    touched();
+    if (comparing || !steadiest) { player.compare(null); return; }
+    // It opens where the two reps are furthest apart; at the bottom one body would hide the other.
+    player.seek(furthestApart(rep, steadiest, lens === 'pace')); player.compare(reps.indexOf(steadiest));
+  };
 
   return (
     <>
-      <Card level="e2" testID="review-stage-card">
-        <View style={s.stageHead}>
-          <View style={s.stageTitle}>
-            <T role="bodyStrong" accessibilityRole="header" testID="review-rep-title">{`Rep ${rep.id} of ${reps.length}`}</T>
-            <T role="meta" tone="secondary">{rep.headline}</T>
-          </View>
-          <Verdict verdict={rep.verdict} />
+      <View style={[s.over, { paddingHorizontal: gutter }]}>
+        {note}
+        <View style={s.heading}>
+          <W kind={compact || large ? 'heading' : 'title'} accessibilityRole="header">{set.exercise}</W>
+          <W kind="small" ink="soft" cap={1.25}>{`Set ${set.set} of ${set.sets}, ${set.load.replace(' ', NBSP)}`}</W>
         </View>
-        <FormStage rep={rep} progress={progress} label={stageLabel} testID="review-stage" />
-        <View style={s.legend}>
-          {STAGE_LEGEND.map((item) => (
-            <View key={item.key} style={s.legendItem}>
-              <StageKey kind={item.key} />
-              <T role="caption" tone="secondary">{item.label}</T>
-            </View>
-          ))}
+        {compact || large ? null : <SetLine set={set} fresh={fresh} carried={carried} />}
+      </View>
+      <ReviewStage player={player} lens={lens} height={tall} onTap={play} onScrub={touched} onReady={ready} />
+      <View style={[s.controls, compact && s.controlsCompact, { paddingHorizontal: gutter }]}>
+        <LensRow rep={rep} lens={lens} onLens={look} />
+        <ReviewTransport player={player} width={inner} onPlay={play} onTouch={touched} />
+        <RepMarks player={player} onPick={pick} />
+      </View>
+      <Sheet style={[s.sheet, compact && s.sheetCompact, { paddingHorizontal: gutter, paddingBottom: G.s16 + bottom }]}>
+        {(compact || large) && (carried || fresh) ? <SetLine set={set} fresh={fresh} carried={carried} onSheet /> : null}
+        {resting ? <Resting onLook={() => setResting(false)} /> : <CoachWords rep={rep} steadiest={steadiest} comparing={comparing} onCompare={compare}
+          kept={keptHere === rep.id} keptOther={keptHere !== null && keptHere !== rep.id}
+          onKeep={(keep) => onKeep(keep && rep.mark ? { set: set.set, rep: rep.id, words: rep.mark.words } : null)} nextSet={set.set < set.sets && !(other && other > set.set) ? set.set + 1 : null} />}
+        <View style={s.more}>
+          <Opens title={`More about rep ${rep.id}`} testID="review-more"><RepDetail rep={rep} /></Opens>
+          <Opens title="The whole set" testID="review-set">
+            <W ink="inkSoft" style={s.setWords}>{setWords(reps)}</W>
+            <SetWaves reps={reps} selected={index} width={inner} onPick={(next) => { pick(next); onTop(!reduce); }} />
+          </Opens>
+          <ScopeNote />
+          {other ? <Row title={`Look at set ${other}`} icon="chevron-right" testID="review-other-set" onPress={onOther} /> : null}
+          <Row title="Delete this film" icon="trash-2" testID="review-delete" onPress={onDelete} />
         </View>
-        <Transport rep={rep} progress={progress} playing={playing} reduce={reduce} part={moment.part} slow={slow}
-          onSlow={() => { haptic('selection'); setSlow((value) => !value); }} onToggle={toggle} onSeek={seek} />
-        <LiveReadings columns={stacked ? 1 : 2} readings={[
-          { label: 'Knee', value: `${frame.kneeAngle}°` },
-          { label: 'Hip', value: `${frame.hipAngle}°` },
-          { label: 'Back lean', value: `${frame.backLean}°` },
-          // "On line" only when the distance rounds to nothing, so the strip never hides a reading the stage shows.
-          oneDecimal(Math.abs(offsetCm)) === oneDecimal(0)
-            ? { label: 'Bar', value: 'On line' }
-            : { label: offsetCm >= 0 ? 'Bar ahead' : 'Bar behind', value: `${oneDecimal(Math.abs(offsetCm))}${NBSP}cm` },
-        ]} />
-        <View accessibilityRole="radiogroup" accessibilityLabel="Rep" style={s.repStrip}>
-          {reps.map((item, index) => (
-            <Pressable key={item.id} testID={`review-rep-${item.id}`} accessibilityRole="radio" accessibilityState={{ checked: index === repIndex }}
-              accessibilityLabel={`Rep ${item.id}, ${item.verdict === 'steady' ? 'steady' : 'worth a look'}`} onPress={() => { haptic('selection'); select(index); }}
-              style={({ pressed }) => [s.repChip, index === repIndex && s.repChipOn, pressed && index !== repIndex && s.repChipPressed]}>
-              <T role="bodyStrong">{String(item.id)}</T>
-              <View style={[s.repMark, item.verdict === 'steady' ? s.repMarkSteady : s.repMarkLook]} />
-            </Pressable>
-          ))}
-        </View>
-      </Card>
-
-      <Stack gap="tight">
-        <SectionTitle text={`Rep ${rep.id} at a glance`} />
-        <Card testID="review-readouts" style={s.summary}>
-          <SummaryRow stacked={stacked} icon="target" label="Bar path" value={`${oneDecimal(readout.driftCm)}${NBSP}cm ${readout.driftSide}`}
-            detail="At its furthest" />
-          <Divider />
-          <SummaryRow stacked={stacked} icon="chevrons-down" label="Depth"
-            value={readout.depth === 'below' ? 'Below knee' : readout.depth === 'above' ? 'Above knee' : 'Level with knee'} detail="Hip crease at the bottom" />
-          <Divider />
-          <SummaryRow stacked={stacked} icon="timer" label="Tempo" value={`${readout.tempo}${NBSP}s`} detail="Down · pause · up" />
-        </Card>
-      </Stack>
-
-      <Stack gap="block">
-        <SectionTitle text="Rep by rep" detail={`${steady} steady, ${reps.length - steady} worth a look. Tap a rep to replay it.`} />
-        {reps.map((item, index) => (
-          <RepCard key={item.id} rep={item} selected={index === repIndex} onPress={() => select(index)} />
-        ))}
-      </Stack>
-
-      <Note tone="info" testID="review-scope"
-        text="This is a replay of the set you recorded, for you to look at. It isn’t a score, and it doesn’t change your plan." />
+      </Sheet>
     </>
   );
 }
 
-function Verdict({ verdict }: { verdict: RepReview['verdict'] }) {
-  return verdict === 'steady'
-    ? <Tag label="Steady" tone="success" icon="check" />
-    : <Tag label="Worth a look" tone="proposed" icon="eye" />;
-}
-
-/**
- * The readings at this moment, in one tinted band of equal cells split by hairlines: label over value in a
- * grid, or label beside value when there is one column. Numerals are tabular, so a value changing under a
- * scrub never shifts its neighbours.
- */
-function LiveReadings({ readings, columns }: { readings: readonly { label: string; value: string }[]; columns: number }) {
-  const inline = columns === 1;
+/** What the sheet says after a set was stopped early. */
+function Resting({ onLook }: { onLook: () => void }) {
   return (
-    <View style={s.live} testID="review-angles">
-      {readings.map((reading, index) => (
-        <View key={reading.label} accessible accessibilityLabel={`${reading.label} ${reading.value}`}
-          style={[s.liveCell, { flexBasis: `${100 / columns}%` }, inline && s.liveCellInline, index % columns > 0 && s.liveCellAfter,
-            index >= columns && s.liveCellBelow]}>
-          <T role="caption" tone="secondary" style={inline ? s.liveLabelInline : null}>{reading.label}</T>
-          <T role="bodyStrong" style={s.tabular}>{reading.value}</T>
-        </View>
-      ))}
+    <View testID="review-resting" style={s.resting}>
+      <W kind="heading" ink="ink" accessibilityRole="header">That’s enough for now</W>
+      <W ink="inkSoft">Rest as long as you like. Your films stay here for whenever you want to look.</W>
+      <Button on="sheet" small kind="quiet" label="Look at this rep" onPress={onLook} testID="review-resting-look" style={s.look} />
     </View>
   );
 }
 
-/** One line of the rep summary: a round glyph, what it is, and its value (under the label when stacked). */
-function SummaryRow({ icon, label, value, detail, stacked }: {
-  icon: 'target' | 'chevrons-down' | 'timer'; label: string; value: string; detail: string; stacked: boolean;
-}) {
+/** One warm line for the set. Straight from filming it says well done first, then becomes the line about the set. */
+function SetLine({ set, fresh, carried, onSheet }: { set: ReviewSet; fresh: boolean; carried: KeptCue | null; onSheet?: boolean }) {
+  const [hello, setHello] = useState(fresh);
+  useEffect(() => {
+    if (!hello) return undefined;
+    const timer = setTimeout(() => setHello(false), review.time.helloMs);
+    return () => clearTimeout(timer);
+  }, [hello]);
+  const words = carried ? keptLine(carried, set.reps) : setLine(set.reps);
+  // The line that stays holds its own room from the start, so nothing under it moves when it takes over.
   return (
-    <View style={[s.summaryRow, stacked && s.summaryRowStacked]} accessible accessibilityLabel={`${label}: ${value}. ${detail}.`}>
-      <View style={s.summaryBadge}><Icon name={icon} size="inline" color={t.color.action} /></View>
-      <View style={s.summaryText}>
-        <T role={stacked ? 'caption' : 'bodyStrong'} tone={stacked ? 'secondary' : 'ink'}>{label}</T>
-        {stacked ? <T role="bodyStrong" style={s.tabular}>{value}</T> : null}
-        <T role="meta" tone="secondary">{detail}</T>
-      </View>
-      {stacked ? null : <T role="bodyStrong" style={[s.tabular, s.summaryValue]}>{value}</T>}
-    </View>
-  );
-}
-
-/* ---------------- transport ---------------- */
-
-function Transport({ rep, progress, playing, reduce, part, slow, onSlow, onToggle, onSeek }: {
-  rep: RepReview; progress: number; playing: boolean; reduce: boolean; part: RepPart; slow: boolean; onSlow: () => void; onToggle: () => void;
-  onSeek: (value: number, quiet?: boolean) => void;
-}) {
-  const width = useRef(1);
-  const start = useRef(0);
-  const live = useRef({ progress, onSeek });
-  live.current = { progress, onSeek };
-  const responder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true,
-    onMoveShouldSetPanResponder: (_event, gesture) => Math.abs(gesture.dx) > Math.abs(gesture.dy),
-    onPanResponderGrant: (event) => {
-      start.current = clamp01(event.nativeEvent.locationX / width.current);
-      live.current.onSeek(start.current);
-    },
-    onPanResponderMove: (_event, gesture) => live.current.onSeek(start.current + gesture.dx / width.current),
-    onPanResponderTerminationRequest: () => false,
-  }), []);
-  const onLayout = (event: LayoutChangeEvent) => { width.current = Math.max(1, event.nativeEvent.layout.width); };
-  const total = repSeconds(rep);
-  const seconds = progress * total;
-  const { stacked } = useFlowEnv();
-  let before = 0;
-  return (
-    <View style={s.transport}>
-      <View style={s.transportRow}>
-        <Pressable testID="review-play" accessibilityRole="button" onPress={onToggle}
-          accessibilityLabel={reduce ? 'Next moment of this rep' : playing ? 'Pause replay' : 'Play replay'}
-          style={({ pressed }) => [s.play, pressed && s.playPressed]}>
-          <Icon name={reduce ? 'skip-forward' : playing ? semanticIcon.pause : semanticIcon.play} color={t.color.onAction} />
-        </Pressable>
-        <View style={s.trackHost} testID="review-track" onLayout={onLayout} {...responder.panHandlers}
-          accessible accessibilityRole="adjustable" accessibilityLabel="Replay position"
-          accessibilityValue={{ text: `${oneDecimal(seconds)} of ${oneDecimal(total)} seconds, ${PART_WORDS[part]}` }}
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          onAccessibilityAction={(event) => onSeek(progress + (event.nativeEvent.actionName === 'increment' ? 0.1 : -0.1))}>
-          <View style={s.track}>
-            {REP_PARTS.map((name) => {
-              const share = rep.seconds[name] / total;
-              const filled = clamp01((progress - before) / share);
-              before += share;
-              return (
-                <View key={name} style={[s.segment, { flexGrow: rep.seconds[name] }]}>
-                  <View style={[s.segmentFill, { width: `${Math.round(filled * 100)}%` }]} />
-                </View>
-              );
-            })}
-          </View>
-          <View style={[s.playhead, { left: `${Math.round(progress * 1000) / 10}%` }]} />
-        </View>
-      </View>
-      <View style={[s.clock, !stacked && s.clockUnderTrack]}>
-        <View style={s.clockTime} accessible accessibilityLabel={`${oneDecimal(seconds)} of ${oneDecimal(total)} seconds`}>
-          <T role="bodyStrong" style={s.tabular} testID="review-clock">{`${oneDecimal(seconds)} s`}</T>
-          <T role="meta" tone="secondary" style={s.tabular}>{`of ${oneDecimal(total)} s`}</T>
-        </View>
-        {reduce ? null : (
-          <Pressable testID="review-slow" accessibilityRole="switch" accessibilityLabel="Half speed" accessibilityState={{ checked: slow }}
-            onPress={onSlow} style={({ pressed }) => [s.slow, slow && s.slowOn, pressed && !slow && s.slowPressed]}>
-            <Icon name={slow ? 'check' : 'gauge'} size="inline" color={slow ? t.color.ink : t.color.secondary} />
-            <T role="caption" tone={slow ? 'ink' : 'secondary'}>Half speed</T>
-          </Pressable>
-        )}
-      </View>
-      {reduce ? (
-        // Reduce Motion: the stage never sweeps, so say what the button does instead of leaving a bare skip glyph.
-        <T role="caption" tone="secondary" testID="review-reduce-note">Reduce Motion is on, so the button steps to the next moment of the rep instead of playing it.</T>
-      ) : null}
-      <View style={[s.parts, stacked && s.partsStacked]}>
-        {REP_PARTS.map((name) => (
-          <Pressable key={name} testID={`review-part-${name}`} accessibilityRole="button" accessibilityState={{ selected: part === name }}
-            accessibilityLabel={`${REP_PART_LABEL[name]}, ${oneDecimal(rep.seconds[name])} seconds. Jump to this part.`}
-            onPress={() => { haptic('selection'); onSeek(partStart(rep, name) + 0.0001, true); }}
-            style={({ pressed }) => [s.part, stacked && s.partStacked, part === name && s.partOn, pressed && part !== name && s.partPressed]}>
-            <T role="caption" tone="secondary">{REP_PART_LABEL[name]}</T>
-            <T role="bodyStrong" style={s.tabular}>{`${oneDecimal(rep.seconds[name])} s`}</T>
-          </Pressable>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-/* ---------------- per-rep feedback ---------------- */
-
-function RepCard({ rep, selected, onPress }: { rep: RepReview; selected: boolean; onPress: () => void }) {
-  const readout = useMemo(() => repReadout(rep), [rep]);
-  return (
-    <Pressable testID={`review-card-${rep.id}`} accessibilityRole="button" accessibilityState={{ selected, expanded: selected }}
-      accessibilityLabel={`Rep ${rep.id}. ${rep.headline}. ${rep.detail}`} onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [s.repCard, selected && s.repCardOn, pressed && !selected && s.repCardPressed]}>
-      <View style={s.repCardHead}>
-        <View style={[s.repBadge, rep.verdict === 'steady' ? s.repBadgeSteady : s.repBadgeLook]}>
-          <Icon name={rep.verdict === 'steady' ? 'check' : 'eye'} size="inline" color={rep.verdict === 'steady' ? t.color.success : t.color.action} />
-        </View>
-        <View style={s.repCardText}>
-          <T role="caption" tone="secondary">{`Rep ${rep.id}`}</T>
-          <T role="bodyStrong">{rep.headline}</T>
-        </View>
-        <Icon name={selected ? 'chevron-up' : 'chevron-down'} size="inline" color={t.color.secondary} />
-      </View>
-      {selected ? (
-        <View style={s.repBody} testID={`review-card-${rep.id}-body`}>
-          <T tone="secondary">{rep.detail}</T>
-          <Fact icon="target" text={driftWords(readout.driftCm, readout.driftSide)} />
-          <Fact icon="chevrons-down" text={DEPTH_WORDS[readout.depth]} />
-          <Fact icon="timer" text={`${oneDecimal(rep.seconds.down)} s down, ${oneDecimal(rep.seconds.pause)} s pause, ${oneDecimal(rep.seconds.up)} s up.`} />
-          {rep.cue ? (
-            <View style={s.cue}>
-              <T role="caption" tone="action">Try next set</T>
-              <T role="bodyStrong">{rep.cue}</T>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-    </Pressable>
-  );
-}
-
-function Fact({ icon, text }: { icon: 'target' | 'chevrons-down' | 'timer'; text: string }) {
-  const glyph = useLineGlyph('inline', 'meta');
-  return (
-    <View style={s.fact}>
-      <View style={{ marginTop: glyph.top }}><Icon name={icon} size={glyph.size} color={t.color.secondary} /></View>
-      <T role="meta" style={s.factText}>{text}</T>
+    <View>
+      <W kind="small" ink={onSheet ? 'inkSoft' : 'soft'} testID={hello ? undefined : 'review-set-line'} accessibilityLiveRegion="polite" accessible={!hello} aria-hidden={hello} style={hello ? s.waiting : null}>{words}</W>
+      {hello ? <W kind="small" ink={onSheet ? 'ink' : 'cream'} testID="review-set-line" style={s.hello}>{`Set ${set.set} of ${set.sets} done. Good work.`}</W> : null}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  tabular: { fontVariant: ['tabular-nums'] },
-  emptyArt: { alignItems: 'center' },
-  stageHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: flow.frame.tightGap },
-  stageTitle: { flexShrink: 1, minWidth: flow.readout.minWidth, gap: flow.readout.textGap },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: flow.stage.legendGap, rowGap: flow.frame.hairGap },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: flow.stage.legendItemGap },
-
-  transport: { gap: flow.transport.gap },
-  transportRow: { flexDirection: 'row', alignItems: 'center', gap: flow.transport.gap },
-  play: {
-    width: flow.transport.button, height: flow.transport.button, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.color.ink,
-  },
-  playPressed: { backgroundColor: t.color.secondary },
-  trackHost: { flex: 1, minHeight: flow.frame.target, justifyContent: 'center', cursor: 'pointer', userSelect: 'none' },
-  track: { flexDirection: 'row', gap: flow.transport.trackGap, height: flow.transport.trackHeight },
-  segment: { flexBasis: 0, borderRadius: flow.transport.trackRadius, backgroundColor: t.color.line, overflow: 'hidden' },
-  segmentFill: { height: '100%', backgroundColor: t.color.action },
-  playhead: {
-    position: 'absolute', width: flow.transport.playhead, height: flow.transport.playhead, marginLeft: -flow.transport.playhead / 2,
-    borderRadius: t.radius.capsule, backgroundColor: t.color.surface, borderWidth: flow.transport.playheadBorder, borderColor: t.color.action,
-    boxShadow: flow.shadow.card, pointerEvents: 'none',
-  },
-  parts: { flexDirection: 'row', flexWrap: 'wrap', gap: flow.frame.tightGap },
-  part: {
-    flexGrow: 1, flexBasis: flow.transport.segmentMinWidth, minHeight: flow.frame.target, paddingHorizontal: flow.readout.padding,
-    paddingVertical: flow.frame.tightGap, borderRadius: flow.readout.radius, borderCurve: 'continuous', borderWidth: t.stroke.control,
-    borderColor: t.color.line, backgroundColor: t.color.surface, gap: flow.readout.textGap,
-  },
-  // No wrap in a column: a wrapping column sizes its line to the widest part instead of the card.
-  partsStacked: { flexDirection: 'column', flexWrap: 'nowrap' },
-  // A part is a labelled value: label left and value right once the row is the full width.
-  partStacked: { flexBasis: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: flow.readout.gap },
-  partOn: { borderColor: t.color.ink, backgroundColor: t.color.selection },
-  partPressed: { backgroundColor: t.color.selection },
-
-  clock: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: flow.transport.clockGap },
-  // Beside the play button the clock starts where the track starts, so the time reads as the track's own.
-  clockUnderTrack: { marginLeft: flow.transport.button + flow.transport.gap, marginTop: -flow.transport.gap / 2 },
-  clockTime: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: flow.transport.clockGap },
-  slow: {
-    minHeight: flow.frame.target, flexDirection: 'row', alignItems: 'center', gap: flow.transport.speedGap,
-    paddingHorizontal: flow.transport.speedPaddingX, paddingVertical: flow.transport.speedPaddingY, borderRadius: t.radius.capsule,
-    borderWidth: t.stroke.control, borderColor: t.color.line, backgroundColor: t.color.surface,
-  },
-  slowOn: { borderColor: t.color.ink, backgroundColor: t.color.selection },
-  slowPressed: { backgroundColor: t.color.selection },
-
-  live: {
-    flexDirection: 'row', flexWrap: 'wrap', borderRadius: flow.readout.radius, borderCurve: 'continuous', backgroundColor: t.color.selection,
-    overflow: 'hidden',
-  },
-  liveCell: { paddingHorizontal: flow.readout.cellPaddingX, paddingVertical: flow.readout.cellPaddingY, gap: flow.readout.textGap },
-  liveCellInline: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: flow.readout.gap },
-  liveLabelInline: { flexShrink: 1 },
-  liveCellAfter: { borderLeftWidth: flow.row.divider, borderLeftColor: t.color.line },
-  liveCellBelow: { borderTopWidth: flow.row.divider, borderTopColor: t.color.line },
-
-  // Five equal chips across the card, so the strip lines up with everything above it.
-  repStrip: { flexDirection: 'row', gap: flow.rep.gap },
-  repChip: {
-    flexGrow: 1, flexBasis: 0, minWidth: flow.rep.chip, minHeight: flow.rep.chip + flow.rep.mark, paddingVertical: flow.frame.hairGap,
-    borderRadius: t.radius.small, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', gap: flow.frame.hairGap,
-    borderWidth: t.stroke.control, borderColor: t.color.line, backgroundColor: t.color.surface,
-  },
-  repChipOn: { borderColor: t.color.ink, backgroundColor: t.color.selection, boxShadow: `inset 0 0 0 ${t.stroke.control}px ${t.color.ink}` },
-  repChipPressed: { backgroundColor: t.color.selection },
-  repMark: { width: flow.rep.mark, height: flow.rep.mark / 3, borderRadius: t.radius.capsule },
-  repMarkSteady: { backgroundColor: t.color.success },
-  repMarkLook: { backgroundColor: t.color.action, width: flow.rep.mark * 2 },
-
-  summary: { paddingVertical: flow.frame.hairGap },
-  summaryRow: { flexDirection: 'row', alignItems: 'center', gap: flow.readout.rowGap, paddingVertical: flow.readout.rowY },
-  // Once the value moves under the label the row is tall, so the badge sits with its first line.
-  summaryRowStacked: { alignItems: 'flex-start' },
-  summaryBadge: {
-    width: flow.readout.badge, height: flow.readout.badge, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: t.color.selection,
-  },
-  summaryText: { flex: 1, minWidth: 0, gap: flow.readout.textGap },
-  summaryValue: { flexShrink: 0, textAlign: 'right' },
-
-  repCard: {
-    padding: flow.rep.cardPadding, borderRadius: flow.rep.cardRadius, borderCurve: 'continuous', backgroundColor: t.color.surface,
-    boxShadow: flow.shadow.card, gap: flow.rep.cardGap,
-  },
-  repCardOn: { boxShadow: `${flow.shadow.raised}, inset 0 0 0 ${flow.rep.selectedWidth}px ${t.color.ink}` },
-  repCardPressed: { backgroundColor: t.color.selection },
-  repCardHead: { flexDirection: 'row', alignItems: 'center', gap: flow.row.gap },
-  repCardText: { flex: 1, minWidth: 0, gap: flow.readout.textGap },
-  repBadge: { width: flow.rep.badge, height: flow.rep.badge, borderRadius: t.radius.capsule, alignItems: 'center', justifyContent: 'center' },
-  repBadgeSteady: { backgroundColor: t.color.successSurface },
-  repBadgeLook: { backgroundColor: t.color.selection },
-  repBody: { gap: flow.rep.cardGap, paddingTop: flow.frame.hairGap },
-  fact: { flexDirection: 'row', alignItems: 'flex-start', gap: flow.frame.tightGap },
-  factText: { flex: 1, minWidth: 0 },
-  cue: { padding: flow.rep.cuePadding, borderRadius: flow.rep.cueRadius, borderCurve: 'continuous', backgroundColor: t.color.selection, gap: flow.readout.textGap },
+  resting: { gap: G.s6 }, look: { alignSelf: 'flex-start', marginTop: G.s10 },
+  over: { paddingBottom: G.s6 }, heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: G.s12 },
+  waiting: { opacity: 0 }, hello: { position: 'absolute', left: 0, right: 0, top: 0 },
+  controls: { gap: G.s6, paddingTop: G.s6, paddingBottom: G.s12 },
+  controlsCompact: { gap: G.s2, paddingTop: G.s2, paddingBottom: G.s6 }, sheetCompact: { paddingTop: G.s14 },
+  sheet: { flexGrow: 1, borderBottomLeftRadius: 0, borderBottomRightRadius: 0, paddingTop: review.sheet.top, boxShadow: tone.shadow.sheet },
+  more: { marginTop: G.s16 }, setWords: { marginBottom: G.s8 },
 });

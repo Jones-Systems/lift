@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as Haptics from 'expo-haptics';
+import { readFileSync } from 'node:fs';
 import { StyleSheet } from 'react-native';
+import figureHeader from '../../assets/figure/figure.json';
 import { findGalleryPage, galleryPages, GalleryPageView } from '../../src/gallery/registry';
 import { contrastRatio } from '../../src/features/shared/contrast';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { BodyFlow, BODY_STATES } from '../../src/features/feature-flows/body/BodyFlow';
 import {
-  CM_PER_UNIT, openingProgress, partStart, repReadout, REVIEW_LINE_X, reviewFrame, SAMPLE_SET, type RepReview,
+  barPath, frameAt, furthestApart, inStep, LENSES, NEXT_SET, openingProgress, partStart, repReadout, reviewFrame, SAMPLE_SET, type RepReview,
 } from '../../src/features/feature-flows/body/reviewModel';
-import { overlaps, stageOverlays, type Box } from '../../src/features/feature-flows/body/stageLayout';
+import { labelSize, overlaps, stageLabels, stagePlace, toPicture, type Box, type StageLabel } from '../../src/features/feature-flows/body/stageLayout';
+import { readFigure, type FigureHeader } from '../../src/features/feature-flows/body/figure/asset';
+import { FormReview } from '../../src/features/feature-flows/body/FormReview';
+import { moveRows, repPoses, standPose, theBody, type Row } from '../../src/features/feature-flows/body/figure/poses';
+import { buildSurface, EVERYDAY, readShape } from '../../src/features/feature-flows/body/figure/surface';
 import { CommunityFlow, COMMUNITY_STATES } from '../../src/features/feature-flows/community/Community';
 import { FLOWS } from '../../src/features/feature-flows/FeatureFlowsGallery';
 import {
@@ -384,28 +390,32 @@ describe('Body: form review and measurements', () => {
     await fireEvent.press(screen.getByTestId('review-part-up'));
     expect(screen.getByTestId('review-clock').props.children).toBe(`${((partStart(rep, 'up') + 0.0001) * total).toFixed(1)} s`);
     expect(screen.getByText(`of ${total.toFixed(1)} s`)).toBeTruthy();
-    for (const reading of [/^Knee \d+°$/, /^Hip \d+°$/, /^Back lean \d+°$/, /^(Bar (ahead|behind) \d+\.\d cm|Bar On line)$/]) {
+    // Large text, as here, shows one reading at a time, and each tap brings the next. The angles follow the moment on the stage.
+    for (const next of ['Depth', 'Pace', 'Angles']) {
+      await fireEvent.press(screen.getByTestId('review-readouts'));
+      expect(screen.getByTestId('review-readouts').props.accessibilityLabel).toMatch(new RegExp(`^${next}: `));
+    }
+    for (const reading of [/^Knee \d+°$/, /^Hip \d+°$/, /^Back lean \d+°$/, /^(Bar (ahead|behind) \d+ cm|Bar On line)$/]) {
       expect(screen.getByLabelText(reading)).toBeTruthy();
     }
-    // Reduce Motion never plays, so there is nothing to slow down.
     expect(screen.queryByTestId('review-slow')).toBeNull();
   });
 
-  test('half speed is a switch, and scrubbing into the next part of the rep ticks once', async () => {
+  test('there is no speed control, and scrubbing into the next part of the rep ticks once', async () => {
     const tick = jest.spyOn(Haptics, 'selectionAsync').mockResolvedValue(undefined);
     try {
       await render(<FoundationProvider reduceMotion={false}><FlowColumn><BodyFlow state="review" /></FlowColumn></FoundationProvider>);
-      expect(screen.getByTestId('review-slow').props.accessibilityRole).toBe('switch');
-      expect(screen.getByTestId('review-slow').props.accessibilityState.checked).toBe(false);
-      await fireEvent.press(screen.getByTestId('review-slow'));
-      expect(screen.getByTestId('review-slow').props.accessibilityState.checked).toBe(true);
+      expect(screen.queryByTestId('review-slow')).toBeNull();
+      expect(screen.queryByText(/speed/i)).toBeNull();
+      await fireEvent.press(screen.getByTestId('review-part-up'));
+      for (let step = 0; step < 4; step += 1) await fireEvent(screen.getByTestId('review-track'), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
 
-      // Rep 4 opens halfway up: a nudge forward stays in the same part, a long nudge back crosses into the pause.
+      // Rep 4 is standing up: a nudge forward stays in the same part, a long nudge back crosses into the pause.
       const track = screen.getByTestId('review-track');
       tick.mockClear();
       await fireEvent(track, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
       expect(tick).not.toHaveBeenCalled();
-      for (let step = 0; step < 4 && screen.getByTestId('review-part-up').props.accessibilityState.selected; step += 1) {
+      for (let step = 0; step < 6 && screen.getByTestId('review-part-up').props.accessibilityState.selected; step += 1) {
         await fireEvent(track, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
       }
       expect(screen.getByTestId('review-part-up').props.accessibilityState.selected).toBe(false);
@@ -421,8 +431,46 @@ describe('Body: form review and measurements', () => {
     expect(screen.queryByTestId('review-stage')).toBeNull();
   });
 
+  test('the filming guide opens nothing by itself: the camera, then filming, each wait for a press', async () => {
+    await render(inColumn(<BodyFlow state="review-empty" />));
+    await fireEvent.press(screen.getByTestId('review-empty-how'));
+    expect(screen.getByTestId('scan-guide')).toBeTruthy();
+    await settle(20000);
+    expect(screen.queryByTestId('scan-frame')).toBeNull();
+    await fireEvent.press(screen.getByTestId('scan-open-camera'));
+    expect(screen.getByTestId('scan-frame')).toBeTruthy();
+    await settle(20000);
+    expect(screen.queryByTestId('scan-live')).toBeNull();
+    await fireEvent.press(screen.getByTestId('scan-start'));
+    await settle(400);
+    // The count can be called off, and then nothing is filmed.
+    await fireEvent.press(screen.getByTestId('scan-cancel-count'));
+    await settle(20000);
+    expect(screen.queryByTestId('scan-live')).toBeNull();
+  });
+
+  test('pausing while filming offers help, and the coach always has openers and a text box', async () => {
+    await render(inColumn(<BodyFlow state="scan-live" />));
+    await fireEvent.press(screen.getByTestId('scan-pause'));
+    expect(screen.getByTestId('scan-help-unwell-open')).toBeTruthy();
+    expect(screen.getByTestId('scan-help-filming-open')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('scan-help-coach-open'));
+    expect(screen.getAllByTestId('scan-coach-opener').length).toBeGreaterThanOrEqual(3);
+    expect(screen.getByTestId('scan-coach-input')).toBeTruthy();
+  });
+
+  test('the review keeps its limits: a side view, not a score, and no change to the plan', async () => {
+    await render(inColumn(<BodyFlow state="review" />));
+    await fireEvent.press(screen.getByTestId('review-scope-toggle'));
+    expect(screen.getByText(/It isn’t a score, and it doesn’t change your plan\./)).toBeTruthy();
+  });
+
   test('saving a measurement stays unavailable until the person agrees to save, and says why', async () => {
     await render(inColumn(<BodyFlow state="first-entry" />));
+    expect(disabled('measure-save')).toBe(true);
+    expect(screen.getByTestId('measure-save-reason')).toBeTruthy();
+    // Setting a number is not agreeing to save it.
+    await fireEvent.press(screen.getByTestId('measure-tape-plus'));
     expect(disabled('measure-save')).toBe(true);
     expect(screen.getByTestId('measure-save-reason')).toBeTruthy();
     await fireEvent(screen.getByTestId('measure-consent-toggle-switch'), 'valueChange', true);
@@ -441,95 +489,128 @@ describe('Body: form review and measurements', () => {
 
 describe('Form review stage readings', () => {
   const reps = SAMPLE_SET.reps as readonly RepReview[];
-  // Stage units per screen point: a stage 375, 320, 288, 256 and 228 pt wide (the viewBox is 320 units wide).
-  const scales = [0.85, 1, 1.11, 1.25, 1.4];
-  const platePx = (rep: RepReview, progress: number): Box => {
-    const frame = reviewFrame(rep, progress);
-    return { x: frame.bar[0] + flow.stage.rigShift - flow.stage.plateRadius, y: frame.bar[1] - flow.stage.plateRadius, w: 2 * flow.stage.plateRadius, h: 2 * flow.stage.plateRadius };
-  };
+  // The picture as a small phone, a common phone and a wide column show it: width, height, side margin.
+  const places = [stagePlace(320, 248, true, 16), stagePlace(320, 262, true, 16), stagePlace(375, 280, false, 20), stagePlace(390, 310, false, 20), stagePlace(430, 398, false, 20)];
+  const scales = [1, 1.35, 2];
+  const find = (labels: readonly StageLabel[], key: StageLabel['key']) => labels.find((label) => label.key === key);
 
-  test('every reading stays on the stage, clear of every other reading and of the bar plate, at every moment and width', () => {
+  test('every reading stays on the picture, clear of the two corners and of every other reading, at every moment, width and text size', () => {
     const failures: string[] = [];
-    for (const unitsPerPt of scales) {
-      for (const rep of reps) {
-        for (let step = 0; step <= 50; step += 1) {
-          const progress = step / 50;
-          const frame = reviewFrame(rep, progress);
-          const overlays = stageOverlays(rep, frame, progress, unitsPerPt);
-          const named: [string, Box][] = [
-            ['phase', overlays.phase.box], ['depth', overlays.depth.box], ['knee', overlays.knee.box], ['hip', overlays.hip.box],
-            ['plate', platePx(rep, progress)],
-          ];
-          if (overlays.drift) named.push(['drift', overlays.drift.pill.box]);
-          const where = `rep ${rep.id} at ${progress} (${unitsPerPt} units/pt)`;
-          for (const [name, box] of named) {
-            if (box.x < 0 || box.y < 0 || box.x + box.w > flow.stage.boxWidth || box.y + box.h > flow.stage.boxHeight) failures.push(`${name} leaves the stage: ${where}`);
-          }
-          for (let a = 0; a < named.length; a += 1) {
-            for (let b = a + 1; b < named.length; b += 1) {
-              if (overlaps(named[a][1], named[b][1])) failures.push(`${named[a][0]} covers ${named[b][0]}: ${where}`);
+    let seen = 0;
+    for (const place of places) {
+      for (const scale of scales) {
+        const corner: Box = { x: 0, y: 0, w: place.width, h: 26 * Math.min(scale, 1.35) };
+        for (const rep of [...reps, ...NEXT_SET.reps]) {
+          for (let step = 0; step <= 25; step += 1) {
+            const progress = step / 25, frame = reviewFrame(rep, progress);
+            for (const lens of LENSES) {
+              const other = { name: 'Rep 1', frame: reviewFrame(reps[0], inStep(rep, progress, reps[0])) };
+              const labels = stageLabels(frame, lens, place, scale, other);
+              const where = `${lens}, rep ${rep.id} at ${progress}, ${place.width} wide, text ${scale}`;
+              labels.forEach((label, index) => {
+                seen += 1;
+                const { box } = label;
+                if (box.x < 0 || box.y < 0 || box.x + box.w > place.width || box.y + box.h > place.height) failures.push(`${label.key} leaves the picture: ${where}`);
+                if (overlaps(box, corner)) failures.push(`${label.key} covers the corner words: ${where}`);
+                for (const next of labels.slice(index + 1)) if (overlaps(box, next.box)) failures.push(`${label.key} covers ${next.key}: ${where}`);
+              });
             }
           }
         }
       }
     }
+    expect(seen).toBeGreaterThan(1000);
     expect(failures).toEqual([]);
   });
 
-  test('readings keep one size in screen points whatever width the stage is shown at', () => {
-    const rep = reps[3];
-    const progress = openingProgress(rep);
-    const frame = reviewFrame(rep, progress);
-    for (const unitsPerPt of scales) {
-      const overlays = stageOverlays(rep, frame, progress, unitsPerPt);
-      const heightInPoints = (box: Box) => box.h / unitsPerPt;
-      expect(overlays.knee.size / unitsPerPt).toBeCloseTo(flow.stage.calloutPt, 5);
-      expect(heightInPoints(overlays.knee.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
-      expect(heightInPoints(overlays.hip.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
-      expect(overlays.drift).not.toBeNull();
-      expect(heightInPoints(overlays.drift!.pill.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
-      expect(overlays.phase.size / unitsPerPt).toBeCloseTo(flow.stage.hudPt, 5);
-      expect(overlays.depth.size / unitsPerPt).toBeCloseTo(flow.stage.hudPt, 5);
-      expect(overlays.stroke / unitsPerPt).toBeCloseTo(flow.stage.pillStrokePt, 5);
-    }
+  test('readings keep one size in screen points whatever height the picture has, and grow with the text up to a cap', () => {
+    const [small, , common, , wide] = places;
+    expect(labelSize(common, 1)).toBe(labelSize(wide, 1));
+    expect(labelSize(small, 1)).toBeGreaterThanOrEqual(14);
+    expect(labelSize(common, 1.2)).toBeGreaterThan(labelSize(common, 1));
+    expect(labelSize(common, 3)).toBe(labelSize(common, 2));
   });
 
-  test('the drift dimension runs from the mid-foot line to the bar, reads the same distance as the bar path, and is gone on the line', () => {
-    const rep = reps[3];
-    const drifting = openingProgress(rep);
-    const frame = reviewFrame(rep, drifting);
-    const overlays = stageOverlays(rep, frame, drifting, 1);
-    const offsetCm = (frame.bar[0] - REVIEW_LINE_X) * CM_PER_UNIT;
-    expect(offsetCm).toBeGreaterThan(flow.stage.dimMinCm);
-    expect(overlays.drift?.pill.text).toBe(`${offsetCm.toFixed(1)} cm`);
-    expect(overlays.drift?.x1).toBe(REVIEW_LINE_X + flow.stage.rigShift);
-    expect(overlays.drift?.x2).toBeCloseTo(frame.bar[0] + flow.stage.rigShift, 5);
-    // It sits above the plate it measures, never over it.
-    expect(overlays.drift!.y).toBeLessThan(frame.bar[1] - flow.stage.plateRadius);
-
-    for (const progress of [0, partStart(rep, 'pause') + 0.0001, 1]) {
-      expect(stageOverlays(rep, reviewFrame(rep, progress), progress, 1).drift).toBeNull();
-    }
-    // A steady rep never leaves the line by more than a centimetre or so: nothing to dimension for most of it.
-    const quiet = reps[0];
-    expect(stageOverlays(quiet, reviewFrame(quiet, 0), 0, 1).drift).toBeNull();
+  test('the drift reading says the same distance as the bar path and the readout, at the picture’s own scale, and is gone on the line', () => {
+    const rep = reps[3], place = places[3], drifting = openingProgress(rep), frame = reviewFrame(rep, drifting);
+    // A metre on the body and a metre on the picture are the same: nothing is exaggerated.
+    const offsetCm = ((toPicture(place, frame.bar)[0] - place.lineX) / place.perMetre) * 100;
+    expect(offsetCm).toBeGreaterThan(2);
+    expect(find(stageLabels(frame, 'path', place), 'drift')?.text.replace(/\u00a0/g, ' ')).toBe(`${Math.round(offsetCm)} cm ahead`);
+    const furthest = Math.max(...barPath(rep, 48).map((point) => ((toPicture(place, point)[0] - place.lineX) / place.perMetre) * 100));
+    expect(repReadout(rep).driftCm).toBeCloseTo(furthest, 1);
+    for (const progress of [0, partStart(rep, 'pause') + 0.0001, 1]) expect(stageLabels(reviewFrame(rep, progress), 'path', place)).toEqual([]);
+    for (let step = 0; step <= 20; step += 1) expect(stageLabels(reviewFrame(reps[0], step / 20), 'path', place)).toEqual([]);
   });
 
-  test('the badges name the moment of the rep and where the hip is against the knee line, and agree with the depth readout', () => {
-    const rep = reps[3];
-    const start = stageOverlays(rep, reviewFrame(rep, 0), 0, 1);
-    expect(start.phase.text).toBe('Down · 0.0 s');
-    expect(start.depth.text).toMatch(/^Hip \d+ cm above$/);
-    for (const item of [reps[3], reps[4], reps[0]]) {
-      const bottomAt = partStart(item, 'pause') + 0.0001;
-      const bottom = stageOverlays(item, reviewFrame(item, bottomAt), bottomAt, 1);
-      expect(bottom.phase.text).toMatch(/^Pause · /);
+  test('the depth reading names where the hip is against the knee line, and agrees with the depth readout', () => {
+    const place = places[3], at = (rep: RepReview, progress: number) => find(stageLabels(reviewFrame(rep, progress), 'depth', place), 'depth')!.text.replace(/\u00a0/g, ' ');
+    expect(at(reps[3], 0)).toMatch(/^Hip \d+ cm above$/);
+    for (const item of reps) {
       const { depth } = repReadout(item);
-      // Level reads "Hip level"; otherwise the side the badge names is the side the Depth readout names.
-      expect(bottom.depth.text).toMatch(depth === 'level' ? /^Hip level$/ : new RegExp(`^Hip \\d+ cm ${depth}$`));
+      expect(at(item, partStart(item, 'pause') + 0.0001)).toMatch(depth === 'level' ? /^Hip level$/ : new RegExp(`^Hip \\d+ cm ${depth}$`));
     }
-    // Rep 5 stopped a little high: its badge must never say the hip is below the knee line.
-    const high = partStart(reps[4], 'pause') + 0.0001;
-    expect(stageOverlays(reps[4], reviewFrame(reps[4], high), high, 1).depth.text).toMatch(/above$/);
+    // Rep 5 stopped a little high: its reading must never say the hip is below the knee line.
+    expect(at(reps[4], partStart(reps[4], 'pause') + 0.0001)).toMatch(/above$/);
+  });
+});
+
+describe('Form review films', () => {
+  test('stopping early leads to a quiet page, and the tip comes back only when asked for', async () => {
+    const review = (quiet: boolean) => <FormReview tabs={null} filmed={null} gone={false} onGone={() => undefined} onUnfilm={() => undefined} kept={null} onKeep={() => undefined} onFilm={() => undefined} quiet={quiet} />;
+    await render(inColumn(review(true)));
+    expect(screen.getByTestId('review-resting')).toBeTruthy();
+    expect(screen.queryByTestId('review-words')).toBeNull();
+    await fireEvent.press(screen.getByTestId('review-resting-look'));
+    expect(screen.getByTestId('review-words')).toBeTruthy();
+  });
+
+  test('a deleted film says so and Undo brings it back', async () => {
+    await render(inColumn(<BodyFlow state="review" />));
+    await fireEvent.press(screen.getByTestId('review-delete'));
+    expect(screen.getByTestId('review-empty')).toBeTruthy();
+    expect(screen.getByText('The film of set 2 is deleted.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('review-delete-undo'));
+    expect(screen.queryByTestId('review-empty')).toBeNull();
+    expect(screen.getByText(/^Set 2 of 3/)).toBeTruthy();
+  });
+
+  test('the set before stays a tap away once another one is filmed', async () => {
+    await render(inColumn(<BodyFlow state="scan-done" />));
+    await fireEvent.press(screen.getByTestId('scan-review'));
+    expect(screen.getByText('Look at set 2')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('review-other-set'));
+    expect(screen.getByText('Look at set 3')).toBeTruthy();
+    expect(screen.getByText(/^Set 2 of 3/)).toBeTruthy();
+  });
+
+  test('comparing opens where the two reps differ', () => {
+    const [first, , , fourth] = SAMPLE_SET.reps as readonly RepReview[];
+    const at = furthestApart(fourth, first, false), ahead = (rep: RepReview, progress: number) => frameAt(rep, progress).bar[0];
+    // Rep 4 drifted on the way up, so that is where it opens.
+    expect(at).toBeGreaterThan(partStart(fourth, 'up'));
+    expect(ahead(fourth, at) - ahead(first, inStep(fourth, at, first))).toBeGreaterThan(5);
+  });
+});
+
+describe('Form review body', () => {
+  test('a body moving between two poses keeps its thighs and shins whole', () => {
+    const from = standPose().row, to = repPoses({ seconds: { down: 3, pause: 1, up: 2 }, knee: 124, ahead: 0 })(0.55).row, { names } = theBody();
+    const long = (row: Row, a: string, b: string) => Math.hypot(...[4, 5, 6].map((k) => row[names.indexOf(a) * 7 + k] - row[names.indexOf(b) * 7 + k]));
+    for (const w of [0.25, 0.5, 0.75]) for (const [a, b] of [['femL', 'tibL'], ['tibL', 'footL'], ['femR', 'tibR'], ['tibR', 'footR']]) {
+      expect(Math.abs(long(moveRows(from, to, w), a, b) - long(from, a, b))).toBeLessThan(0.006);
+    }
+  });
+
+  test('the clothed body saved with the app is the one the code works out', () => {
+    const bytes = (name: string) => new Uint8Array(readFileSync(`${__dirname}/../../assets/figure/${name}`)).buffer as ArrayBuffer;
+    const figure = readFigure(figureHeader as unknown as FigureHeader, bytes('figure.bin'));
+    const saved = readShape(bytes('everyday.bin'), figure);
+    expect(saved).not.toBeNull();
+    const made = buildSurface(figure, figure.joints, EVERYDAY).pos;
+    let furthest = 0;
+    for (let i = 0; i < made.length; i += 1) furthest = Math.max(furthest, Math.abs(made[i] - saved![i]));
+    // Metres: a twentieth of a millimetre is what the saved numbers can hold.
+    expect(furthest).toBeLessThan(0.00005);
   });
 });

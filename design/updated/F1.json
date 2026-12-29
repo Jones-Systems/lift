@@ -1,0 +1,60 @@
+{
+  "code": "F1",
+  "title": "Body scan and form review",
+  "state": "ready",
+  "summary": "Film a set, watch your own lift played back from the side by a lifelike figure, and leave with one clear thing to try next time.",
+  "changes": [
+    "The drawn paper people, sun and dunes are gone. A lifelike 3D adult in everyday clothes stands in soft light on one deep green ground.",
+    "The review fits one screen: the lift itself, one reading at a time, the five reps, and what went well before the one thing to try. Distances are whole centimetres and marked as estimates.",
+    "You can drag across the lift to move through it, and lay the smoothest rep over it at the moment the two differ most.",
+    "Filming shows where to put the phone in the room and counts in large numbers. Pausing offers help that takes effect: a lighter weight, a box, a set without filming, or stopping kindly.",
+    "Measuring shows where the tape goes and starts from your last saved number, or from none. You can slide, step or type it, and only a number you set can be saved.",
+    "Saving, keeping a cue and deleting each show what changed, with Undo beside it."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "Form review",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review&chrome=0"
+    },
+    {
+      "title": "No set yet",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=review-empty&chrome=0"
+    },
+    {
+      "title": "Film a set",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan&chrome=0"
+    },
+    {
+      "title": "Step into view",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan-frame&chrome=0"
+    },
+    {
+      "title": "Filming",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan-live&chrome=0"
+    },
+    {
+      "title": "Set filmed",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=scan-done&chrome=0"
+    },
+    {
+      "title": "Measure",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=measure&chrome=0"
+    },
+    {
+      "title": "First entry",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=first-entry&chrome=0"
+    },
+    {
+      "title": "Trend",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=trend&chrome=0"
+    },
+    {
+      "title": "Delete entry",
+      "path": "?gallery=1&page=feature-flows&flow=body-form-review&state=delete&chrome=0"
+    }
+  ]
+}
