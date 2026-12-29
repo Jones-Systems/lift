@@ -156,7 +156,7 @@ export function Pic({ move, far = true, width, height, style, label }: { move: M
 }
 /** The person doing the movement, on a quiet ground. Tap to stop and start. Pictures stand in until the live one is ready. */
 export function Person({ move, height, top: under = 0, hill, still, one, children, controls = true }: { move: Move; height: number; top?: number; /** The page rises into the picture in one soft curve, as elsewhere in Form. */ hill?: boolean; /** Only pictures, for a person who is not the one to look at. */ still?: boolean; /** One picture, not the start and the far point. */ one?: boolean; children?: ReactNode; controls?: boolean }) {
-  const { skin, calm, live3d } = useKit(), [live, setLive] = useState(false), [playing, setPlaying] = useState(!calm), name = INFO[move].name.toLowerCase(), foot = hill ? px.hill : sp(3), tight = useTight(), top = tight ? Math.min(under, px.top) : under, single = one || tight, high = height - top - foot - sp(1);
+  const { skin, calm, live3d } = useKit(), [live, setLive] = useState(false), [playing, setPlaying] = useState(!calm), name = INFO[move].name.toLowerCase(), foot = hill ? px.hill : sp(3), tight = useTight(), roomy = useRoomy(), top = tight ? Math.min(under, px.top) : under, single = one || tight || roomy, high = height - top - foot - sp(1);
   useEffect(() => setPlaying(!calm), [calm, move]);
   useEffect(() => { if (still) setLive(false); }, [still]);
   return (
@@ -224,11 +224,11 @@ export function Sheet({ children, onClose, testID }: { children: ReactNode; onCl
 
 /** Where the body goes, what holds it and how much room it takes. */
 export function Needs({ move, style, compact }: { move: Move; style?: StyleProp<ViewStyle>; /** Two short facts on one line. */ compact?: boolean }) {
-  const i = INFO[move];
+  const i = INFO[move], roomy = useRoomy();
   if (compact) return <T v="small" soft style={style as StyleProp<TextStyle>}>{`${i.place}. ${i.space}.`}</T>;
   return (
     <View style={[s.needs, style]}>
-      {([['You’ll be', i.place], ['Support', i.support], ['Space', i.space]] as const).map(([a, b]) => <View key={a} accessible style={s.need}><T v="small" soft style={s.needName}>{a}</T><T v="small" strong style={s.shrinkAll}>{b}</T></View>)}
+      {([['You’ll be', i.place], ['Support', i.support], ['Space', i.space]] as const).map(([a, b]) => <View key={a} accessible style={roomy ? undefined : s.need}><T v="small" soft style={roomy ? undefined : s.needName}>{a}</T><T v="small" strong style={roomy ? undefined : s.shrinkAll}>{b}</T></View>)}
     </View>
   );
 }

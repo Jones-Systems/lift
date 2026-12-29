@@ -34,7 +34,7 @@ export function V4() {
 
 /** One of the two movements. The one whose turn it is has the room; the other waits beside it, always on the same side. */
 function Seat({ line, on, turns, high, onPress }: { line: Line; on: boolean; turns: boolean; high: number; onPress?: () => void }) {
-  const { skin } = useKit(), small = useTight() && turns, { short } = INFO[line.move], label = on ? null : turns ? (line.todo ? 'Rests now' : 'Done') : 'After this';
+  const { skin } = useKit(), small = useTight(), { short } = INFO[line.move], label = on ? null : turns ? (line.todo ? 'Rests now' : 'Done') : 'After this';
   return (
     <Pressable disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={onPress ? `Take turns with ${INFO[line.move].many}` : undefined} onPress={onPress} testID={onPress ? 'mbg-turns' : undefined} style={({ pressed }) => [v.seat, on ? v.seatOn : null, { backgroundColor: on ? skin.quiet : skin.clear, borderColor: on ? skin.quiet : skin.line, borderRadius: skin.radius }, pressed && v.pressed]}>
       {on ? <Person move={line.move} height={high - px.rule * 2} top={turns ? sp(5) : 0} one /> : <Pic move={line.move} width="100%" height={Math.min(high - (small ? px.button : px.art), px.art + sp(14))} label={INFO[line.move].name} />}

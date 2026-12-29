@@ -48,7 +48,7 @@ export function SetMbgPage() {
 /** One version, running. Tests open it directly. */
 export function Shown({ v, state = 'start', motion = null, live3d = true }: { v: number; state?: StateName; motion?: string | null; live3d?: boolean }) {
   const { skin: id, title, View: Version } = VERSIONS[v - 1], skin = skins[id], prefs = useAccessibilityPrefs(), calm = motion === 'reduced' || (motion !== 'full' && prefs.reduceMotion);
-  const [flow, act] = useReducer(reducer, undefined, () => flowFor(state, Date.now(), v === 3)), [now, setNow] = useState(() => Date.now()), [born] = useState(() => Date.now()), [size, setSize] = useState<{ width: number; height: number }>({ width: px.phoneWide, height: px.phoneHigh }), [paused, setPaused] = useState(false);
+  const [flow, act] = useReducer(reducer, undefined, () => flowFor(state, Date.now(), { resting: v === 3, turns: v === 4 })), [now, setNow] = useState(() => Date.now()), [born] = useState(() => Date.now()), [size, setSize] = useState<{ width: number; height: number }>({ width: px.phoneWide, height: px.phoneHigh }), [paused, setPaused] = useState(false);
   useEffect(() => {
     const tick = () => { const time = Date.now(); setNow(time); if (flow.restEnds !== null && time >= flow.restEnds) act({ type: 'rest-over' }); };
     tick(); const id = setInterval(tick, 500); return () => clearInterval(id);

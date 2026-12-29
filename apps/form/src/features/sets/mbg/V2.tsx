@@ -12,7 +12,7 @@ const LEAST = 3;
 const whole = (c: Choices, saved: Parameters<typeof linesOf>[1]) => linesOf({ ...c, limit: null }, saved).filter((l) => l.todo > 0);
 
 export function V2() {
-  const { flow, act, state, size } = useKit(), high = useRoom(524, 190, 400), line = current(flow), all = whole(flow.choices, flow.saved), full = Math.ceil(secondsOf(all, flow.choices.rest) / 60);
+  const { flow, act, state, size } = useKit(), high = useRoom(548, 190, 400), line = current(flow), all = whole(flow.choices, flow.saved), full = Math.ceil(secondsOf(all, flow.choices.rest) / 60);
   const [pull, setPull] = useState<number | null>(state === 'changed' ? 12 : state === 'short' ? LEAST : null), [open, setOpen] = useState<Slot | null>(state === 'back' ? 'bench-press' : null);
   if (flow.phase === 'saved') return <SavedPage note="The line goes back to the far end. What waited is in the usual plan, not added on top." />;
   if (flow.phase === 'next') return <NextTime title="Full-body strength" note="Everything is back, in the usual order."><Lane c={USUAL_CHOICES} saved={[]} width={size.width} /><Gap n={4} /></NextTime>;

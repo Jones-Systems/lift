@@ -11,7 +11,7 @@ export function V7() {
   const { flow, act, state } = useKit(), pic = useRoom(660 + flow.changes.length * 50, 84, 280), roomy = useRoomy(), tight = useTight(), line = current(flow), [page, setPage] = useState<'now' | 'leave' | 'swap'>(state === 'changed' || state === 'short' ? 'leave' : 'now'), [asked, setAsked] = useState(0);
   const order = changeOf(flow, 'order'), swap = changeOf(flow, 'swap'), time = changeOf(flow, 'time'), lines = plan(flow);
   if (flow.phase === 'saved') return <SavedPage note={`What you set aside for ${NEXT_DAY} is already in ${NEXT_DAY}’s plan. Nothing piles up.`} />;
-  if (flow.phase === 'next') return <NextTime title="Everything in its place" note="The shelf is empty. Bench press is back where it was, after squats." />;
+  if (flow.phase === 'next') return <NextTime title="Everything in its place" note="Nothing is set aside. Bench press is back where it was, after squats." />;
   const later = lines.filter((l) => l.slot !== line?.slot && l.todo > 0), benchLine = lines.find((l) => l.slot === 'bench-press'), aside = !!order && !!benchLine && benchLine.todo > 0 && line?.slot !== 'bench-press', resting = flow.phase === 'rest' || flow.phase === 'ready', ask = resting && aside && asked !== flow.saved.length;
   const benchNow = () => { act({ type: 'change', kind: 'order', text: 'Bench press next', to: { ...flow.choices, order: USUAL_CHOICES.order } }); setAsked(flow.saved.length); };
   if (page === 'leave') return <Leave close={() => setPage('now')} />;

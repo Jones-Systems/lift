@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Appear, Bar, Changed, changeOf, Chip, Fill, Gap, Link, Page, Pic, Round, Row, T, useKit, useRoomy } from './kit';
-import { clock, current, fit, INFO, linesOf, minutesNow, NEXT_DAY, outIn, plan, REST, RESTS, SETUP, secondsOf, swapInfo, swapped, SWAPS, USUAL_CHOICES, usualSets, WORK, type Choices, type Line, type Slot } from './model';
+import { clock, current, fit, INFO, linesOf, minutesNow, NEXT_DAY, outIn, plan, REST, RESTS, SETUP, secondsOf, setWord, swapInfo, swapped, SWAPS, USUAL_CHOICES, usualSets, WORK, type Choices, type Line, type Slot } from './model';
 import { Dock, KeepsChanges, NextTime, NextUp, SavedPage, waits } from './parts';
 import { px, sp } from './tokens';
 
@@ -14,7 +14,7 @@ export function V8() {
   const { flow, act, skin, state } = useKit(), roomy = useRoomy(), line = current(flow), [open, setOpen] = useState<Slot | null>(state === 'changed' ? 'bench-press' : null), [filling, setFilling] = useState(state === 'changed'), c = flow.choices, lines = plan(flow), planned = secondsOf(lines, c.rest);
   const full = Math.ceil(secondsOf(linesOf({ ...c, limit: null }, flow.saved), c.rest) / 60), [mine, setMine] = useState<{ m: number; since: number } | null>(state === 'changed' || state === 'short' ? { m: state === 'short' ? 3 : 12, since: 2 } : null), minutes = minutesNow(mine ? { ...c, minutes: mine.m, since: mine.since } : c, flow.saved) ?? full, spare = minutes * 60 - planned;
   if (flow.phase === 'saved') return <SavedPage note={`Your split was for today. ${NEXT_DAY} has the usual one.`} />;
-  if (flow.phase === 'next') return <NextTime title="Full-body strength" note="27 minutes, 11 sets. The usual split." list={false}><Budget lines={linesOf(USUAL_CHOICES, [])} rest={REST} total={27 * 60} /><Gap n={4} />{linesOf(USUAL_CHOICES, []).map((l) => <Row key={l.slot} style={v.row}><Pic move={l.move} width={px.button} height={px.lane} /><Fill><T strong>{INFO[l.move].name}</T></Fill><T soft>{`${l.todo} sets`}</T><T strong style={v.cost}>{clock(costOf(l, REST))}</T></Row>)}</NextTime>;
+  if (flow.phase === 'next') return <NextTime title="Full-body strength" note="27 minutes, 11 sets. The usual split." list={false}><Budget lines={linesOf(USUAL_CHOICES, [])} rest={REST} total={27 * 60} /><Gap n={4} />{linesOf(USUAL_CHOICES, []).map((l) => <Row key={l.slot} style={v.row}><Pic move={l.move} width={px.button} height={px.lane} /><Fill><T strong>{INFO[l.move].name}</T></Fill><T soft>{setWord(l.todo)}</T><T strong style={v.cost}>{clock(costOf(l, REST))}</T></Row>)}</NextTime>;
   const setTime = (to: Choices, text = 'Your own split') => { act({ type: 'change', kind: 'time', text, to: { ...to, minutes, since: flow.saved.length }, more: true }); setMine(null); };
   const sets = (l: Line, by: 1 | -1) => { const now = Object.fromEntries(lines.map((x) => [x.slot, x.done.length + x.todo])) as Record<Slot, number>; now[l.slot] = Math.min(usualSets(l.slot), Math.max(l.done.length, now[l.slot] + by)); setTime({ ...c, limit: now }); };
   const time = changeOf(flow, 'time'), rested = changeOf(flow, 'rest'), swap = changeOf(flow, 'swap'), auto = fit(c, flow.saved, minutes), autoLines = linesOf(auto, flow.saved), resting = flow.phase === 'rest' || flow.phase === 'ready', less = (by: number) => { setMine({ m: Math.min(40, Math.max(2, minutes + by)), since: flow.saved.length }); setFilling(false); };

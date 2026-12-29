@@ -11,7 +11,7 @@ type Step = 'next' | 'why' | 'time' | 'doing' | 'number';
 const words = (n: number) => Count(n);
 
 export function V5() {
-  const { flow, act, left, skin, state } = useKit(), roomy = useRoomy(), tight = useTight(), pic = useRoom(568, 150, 340), line = current(flow), { phase } = flow;
+  const { flow, act, left, skin, state } = useKit(), roomy = useRoomy(), tight = useTight(), pic = useRoom(568 + Math.max(0, flow.changes.length - 1) * 48, 112, 340), line = current(flow), { phase } = flow;
   const [step, setStep] = useState<Step>(state === 'changed' || state === 'short' ? 'time' : phase === 'check' ? 'doing' : 'next'), [minutes, setMinutes] = useState(state === 'short' ? 3 : 12), [lost, setLost] = useState(false);
   if (phase === 'saved') return <SavedPage title="That’s today, done" note="You changed two things and kept going. Friday starts from your usual plan." />;
   if (phase === 'next') return <NextTime title="Back squats come first" note="Ten at 40 kilos, for two sets. Your usual plan is back, and bench press follows." list={false} start="I’m ready"><Pic move="back-squat" width="100%" height={300} label="Back squat" /></NextTime>;

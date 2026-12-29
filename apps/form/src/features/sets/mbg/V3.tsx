@@ -10,9 +10,9 @@ import { px, sp } from './tokens';
 type Ask = 'gear' | 'floor' | 'time' | 'how-long' | 'agree' | 'ready';
 
 export function V3() {
-  const { flow } = useKit(), line = current(flow), high = useRoom(318, 240, 520);
+  const { flow, act } = useKit(), line = current(flow), high = useRoom(318, 240, 520);
   if (flow.phase === 'saved') return <SavedPage note="Next time the questions start from the usual plan again." />;
-  if (flow.phase === 'next') return <NextTime title="Full-body strength" note="Nothing carries over from Tuesday. The first question comes in your first rest." />;
+  if (flow.phase === 'next') return <NextTime title="Full-body strength" note="Nothing carries over from Tuesday. The first question comes in your first rest." onStart={() => act({ type: 'again', now: Date.now() })} />;
   if (!line) return <Page testID="mbg-v3" top={<Bar />} foot={<Dock />}><Gap n={10} /><T v="title" heading>That’s all of today’s sets</T></Page>;
   if (flow.phase === 'rest' || flow.phase === 'ready') return <Resting key={flow.saved.length} />;
   return (
@@ -33,7 +33,7 @@ function Resting() {
   const start = () => act({ type: 'begin' }), question = (text: string) => <T v="head" heading live>{text}</T>, small = (text: string) => <T v="small" soft>{text}</T>;
   return (
     <Page testID="mbg-v3-rest" ground={skin.quiet} top={<Bar onQuiet />} foot={(
-      <Appear key={ask}>
+      <Appear key={ask}><Gap n={2} />
         {ask === 'gear' ? <>{question(info.uses.includes('bench') ? 'Is the bench free?' : `Is the bar free for ${info.many}?`)}<Gap /><Row wrap><Chip quiet label="Yes, it’s free" onPress={() => setAsk(timeAsked ? 'ready' : 'time')} testID="mbg-free" /><Chip quiet label={info.uses.includes('bench') ? 'It’s busy' : 'I’ll wait for it'} onPress={() => (info.uses.includes('bench') ? setAsk('floor') : longer(60))} testID="mbg-busy" />{firstTime ? <Chip quiet label="Haven’t looked" onPress={() => longer(30)} /> : null}</Row></> : null}
         {ask === 'floor' ? <>{question('Are you fine on the floor?')}<Gap n={1} />{small(`Push-ups are the closest match. ${swapInfo('push-up')?.changes} You’d need about 2 m by 1 m.`)}<Gap /><Row wrap><Chip quiet label="Yes, push-ups" onPress={() => swapTo('push-up')} testID="mbg-swap-push-up" /><Chip quiet label="I’d rather stand" onPress={() => swapTo('overhead-press')} testID="mbg-swap-overhead-press" /><Chip quiet label="I’ll wait for the bench" onPress={() => { longer(60); setAsk('time'); }} /></Row></> : null}
         {ask === 'time' ? <>{question(`Still have about ${usualLeft} minutes?`)}<Gap /><Row wrap><Chip quiet label="Yes" onPress={() => setAsk('ready')} testID="mbg-enough" /><Chip quiet label="No, less" onPress={() => setAsk('how-long')} testID="mbg-less" /></Row></> : null}

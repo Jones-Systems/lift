@@ -73,10 +73,10 @@ export const newMove = (line: Line | null) => !!line && line.done.length === 0;
 
 /** What a swap keeps, what it changes, and the room it takes. */
 export function KeepsChanges({ keeps, changes, move, needs = true }: { keeps: string; changes: string; move: Move; needs?: boolean }) {
+  const roomy = useRoomy();
   return (
     <View style={d.pairs}>
-      <Row top gap={3}><T v="small" soft style={d.pair}>Keeps</T><Fill><T v="small">{keeps}</T></Fill></Row>
-      <Row top gap={3}><T v="small" soft style={d.pair}>Changes</T><Fill><T v="small">{changes}</T></Fill></Row>
+      {([['Keeps', keeps], ['Changes', changes]] as const).map(([a, b]) => (roomy ? <View key={a}><T v="small" soft>{a}</T><T v="small">{b}</T></View> : <Row key={a} top gap={3}><T v="small" soft style={d.pair}>{a}</T><Fill><T v="small">{b}</T></Fill></Row>))}
       {needs ? <Needs move={move} /> : null}
     </View>
   );

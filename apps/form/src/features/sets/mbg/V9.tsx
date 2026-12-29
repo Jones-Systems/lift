@@ -12,7 +12,7 @@ const STANDS: readonly { move: Move; tag: string }[] = [{ move: 'bench-press', t
 const TIMES = [null, 15, 12, 8, 5] as const;
 
 export function V9() {
-  const { flow, act, state, skin, size } = useKit(), roomy = useRoomy(), high = useRoom(496 + flow.changes.length * 22, 226, 400), line = current(flow), [peek, setPeek] = useState<number | null>(state === 'changed' ? 1 : null), [try_, setTry] = useState<number | null>(state === 'short' ? 3 : null);
+  const { flow, act, state, skin, size } = useKit(), roomy = useRoomy(), high = useRoom(496 + flow.changes.length * 22, 186, 400), line = current(flow), [peek, setPeek] = useState<number | null>(state === 'changed' ? 1 : null), [try_, setTry] = useState<number | null>(state === 'short' ? 3 : null);
   if (flow.phase === 'saved') return <SavedPage note={`Today’s picks were for today. ${NEXT_DAY} opens on your plan.`} />;
   if (flow.phase === 'next') return <NextTime title="Full-body strength" note="Every movement is back on the one in your plan." />;
   if (!line) return <Page testID="mbg-v9" top={<Bar />} foot={<Dock />}><Gap n={8} /><T v="title" heading>All sets done</T></Page>;

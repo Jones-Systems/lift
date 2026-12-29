@@ -154,7 +154,7 @@ export type Flow = { choices: Choices; changes: readonly Change[]; saved: readon
 export type Action =
   | { type: 'change'; kind: Kind; text: string; to: Choices; /** One more step of the same change, so one Undo takes all of it back. */ more?: boolean } | { type: 'undo'; id: number; /** Fill the minutes again afterwards. */ refill?: boolean } | { type: 'fill' } | { type: 'unfill' } | { type: 'step'; field: 'reps' | 'kg'; by: 1 | -1 } | { type: 'set-reps'; reps: number }
   | { type: 'did' } | { type: 'not-yet' } | { type: 'save'; now: number } | { type: 'correct'; by: 1 | -1 } | { type: 'rest-by'; seconds: number; now: number } | { type: 'rest-over' } | { type: 'begin' }
-  | { type: 'hurt' } | { type: 'not-hurt' } | { type: 'finish' } | { type: 'next-time' } | { type: 'again' };
+  | { type: 'hurt' } | { type: 'not-hurt' } | { type: 'finish' } | { type: 'next-time' } | { type: 'again'; /** Begin in the rest. */ now?: number };
 
 export const plan = (f: Flow) => linesOf(f.choices, f.saved);
 export const current = (f: Flow): Line | null => nextLine(f.choices, f.saved);
@@ -212,7 +212,7 @@ export function reducer(f: Flow, a: Action): Flow {
     case 'not-hurt': return { ...f, phase: f.back === 'rest' ? 'ready' : f.back };
     case 'finish': return { ...f, phase: 'saved', restEnds: null };
     case 'next-time': return { ...f, phase: 'next', restEnds: null };
-    case 'again': return START;
+    case 'again': return a.now === undefined ? START : { ...START, phase: 'rest', restEnds: a.now + REST * 1000 };
   }
 }
 
@@ -223,17 +223,18 @@ export type StateName = (typeof STATES)[number];
 const PUSH = swapped(USUAL_CHOICES, 'bench-press', 'push-up');
 const TWELVE = (): Choices => fit(PUSH, SQUATS, 12);
 const run = (f: Flow, ...actions: Action[]) => actions.reduce(reducer, f);
-export const changedFlow = (): Flow => run(START, { type: 'change', kind: 'swap', text: 'Push-ups instead of bench press', to: PUSH }, { type: 'change', kind: 'time', text: '12 minutes', to: TWELVE() });
-/** The workout as each named state finds it. `resting` starts in the rest after the second set. A version opens its own page on top. */
-export function flowFor(state: StateName, now: number, resting = false): Flow {
+const TURNS: Choices = { ...PUSH, pair: ['bench-press', 'bent-over-row'] };
+export const changedFlow = (turns = false): Flow => run(START, { type: 'change', kind: 'swap', text: 'Push-ups instead of bench press', to: PUSH }, ...(turns ? [{ type: 'change', kind: 'pair', text: 'Taking turns with rows', to: TURNS } as const] : []), { type: 'change', kind: 'time', text: '12 minutes', to: turns ? fit(TURNS, SQUATS, 12) : TWELVE() });
+/** The workout as each named state finds it. `resting` starts in the rest after the second set, `turns` has the two movements taking turns. A version opens its own page on top. */
+export function flowFor(state: StateName, now: number, { resting = false, turns = false }: { resting?: boolean; turns?: boolean } = {}): Flow {
   const oneSet = (f: Flow) => run(f, { type: 'fill' }, { type: 'did' }, { type: 'save', now });
-  if (state === 'set') return changedFlow();
-  if (state === 'check') return run(changedFlow(), { type: 'fill' }, { type: 'did' });
-  if (state === 'rest' || state === 'back') return oneSet(changedFlow());
+  if (state === 'set') return changedFlow(turns);
+  if (state === 'check') return run(changedFlow(turns), { type: 'fill' }, { type: 'did' });
+  if (state === 'rest' || state === 'back') return oneSet(changedFlow(turns));
   if (state === 'first') { const c = swapped(USUAL_CHOICES, 'bench-press', 'overhead-press'); return run(START, { type: 'change', kind: 'swap', text: 'Overhead press instead of bench press', to: c }); }
   if (state === 'hurt') return run(START, { type: 'hurt' });
   if (state === 'done' || state === 'saved' || state === 'next') {
-    let f = changedFlow(); while (current(f)) f = run(f, { type: 'did' }, { type: 'save', now }, { type: 'begin' });
+    let f = changedFlow(turns); while (current(f)) f = run(f, { type: 'did' }, { type: 'save', now }, { type: 'begin' });
     return state === 'done' ? f : run(f, { type: 'finish' }, ...(state === 'next' ? [{ type: 'next-time' } as const] : []));
   }
   return resting ? { ...START, phase: 'rest', restEnds: now + REST * 1000 } : START;

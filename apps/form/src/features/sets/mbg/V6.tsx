@@ -2,7 +2,7 @@
 // struck through, new ones beside them, each to keep or put back. Learned from an editor's suggestions on a document.
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Appear, Bar, Btn, Changed, changeOf, Chip, Fill, Gap, Link, Page, Person, Pic, Row, T, Tick, useKit, useRoom, useRoomy, useTight } from './kit';
+import { Appear, Bar, Btn, Changed, changeOf, Chip, Fill, Gap, Link, Needs, Page, Person, Pic, Row, T, Tick, useKit, useRoom, useRoomy, useTight } from './kit';
 import { current, fit, INFO, Many, linesOf, minutesOf, NEXT_DAY, plan, secondsOf, setsIn, setWord, spec, swapInfo, swapped, USUAL, usualSets, type Choices, type Move, type Slot } from './model';
 import { Dock, newMove, NextTime, NextUp, SavedPage, waits } from './parts';
 import { px, sp } from './tokens';
@@ -53,7 +53,7 @@ function Edits({ close }: { close: () => void }) {
           return (
             <Block key={l.slot} pic={l.todo ? l.move : undefined} name={l.todo === 0 ? <T v="head" gone soft>{INFO[l.usual].name}</T> : swappedLine ? <><T v="head" gone soft>{INFO[l.usual].name}</T><T v="head" color={skin.go}>{INFO[l.move].name}</T></> : INFO[l.usual].name}>
               <T>{cut ? <T gone soft>{`${setWord(left)}`}</T> : null}{cut ? '  ' : ''}{l.todo ? <T color={cut ? skin.go : skin.ink} strong={cut}>{setWord(l.todo)}</T> : <T color={skin.go} strong>waits for Friday</T>}{l.todo ? ` of ${spec(l.move)}` : ''}</T>
-              {swappedLine && l.todo ? <><T v="small" soft>{`${swapInfo(l.move)?.keeps} ${swapInfo(l.move)?.changes}`}</T><Row wrap gap={5}><Link label="Put bench press back" icon="undo-2" onPress={() => setBench(true)} testID="mbg-put-back-bench" /><Link label={move === 'push-up' ? 'Stay standing' : 'Use the floor'} onPress={() => setMove(move === 'push-up' ? 'overhead-press' : 'push-up')} testID="mbg-stand" /></Row></> : null}
+              {swappedLine && l.todo ? <><T v="small" soft>{`${swapInfo(l.move)?.keeps} ${swapInfo(l.move)?.changes}`}</T><Needs move={l.move} compact /><Row wrap gap={5}><Link label="Put bench press back" icon="undo-2" onPress={() => setBench(true)} testID="mbg-put-back-bench" /><Link label={move === 'push-up' ? 'Stay standing' : 'Use the floor'} onPress={() => setMove(move === 'push-up' ? 'overhead-press' : 'push-up')} testID="mbg-stand" /></Row></> : null}
               {!swappedLine && l.slot === 'bench-press' && busy ? <Link label="Use the suggestion" onPress={() => setBench(false)} /> : null}
               {cut ? <Link label={roomy ? 'Put back' : `Put ${l.todo ? (l.out === 1 ? 'that set' : 'those sets') : 'it'} back`} icon="undo-2" onPress={() => setKept({ ...kept, [l.slot]: true })} testID={`mbg-put-back-${l.slot}`} /> : back ? <Link label="Leave it out after all" onPress={() => setKept({ ...kept, [l.slot]: false })} /> : null}
             </Block>
