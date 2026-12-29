@@ -2,6 +2,7 @@
 // weeks, sees what each one really held, and starts again from there, the way a video skips back to a part you remember.
 import { useRef, useState } from 'react';
 import { Animated, PanResponder, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { Appear, Box, boxStyle, Button, Choices, Page, Stepper, Tabs, Tap, Txt, Undo, useGlide, useScreen, useUI, useUndo, Word, type Tab, type VersionProps } from './kit';
 import { GAPS, isGap, kilos, lift, liftsOn, minutes, shortName, thisWeek, weightIn, WEEKS_DONE, yearOf, type Gap, type Move } from './model';
 import { Care, CareLink, Elsewhere, Held, Session } from './parts';
@@ -53,8 +54,8 @@ export function KnownWeek({ start }: VersionProps) {
       {screen === 'done' ? <Txt strong live accent>{`Logged. Week ${thisWeek()} counts.`}</Txt> : null}
       <Txt role="title" header>{since === 'since' ? 'Since you came back' : 'Your whole history'}</Txt>
       <Choices testID="sbk-since" label="Compare with" value={since} onChange={setSince} options={[{ id: 'since', label: 'Since 12 January' }, { id: 'all', label: 'Everything' }]} />
-      <Squat week={week} all={since === 'all'} year={year} height={short ? 130 : 190} />
-      <Txt>{since === 'since' ? `Goblet squat is compared with ${kilos(moves[0].kg)}, where you started after your time away.` : `Goblet squat over ${WEEKS_DONE} weeks, with ${g.words} away. A record, not a target for today.`}</Txt>
+      <Since week={week} all={since === 'all'} year={year} height={short ? 130 : 190} />
+      <Txt>{since === 'since' ? 'These are your starting points now. Next Tuesday adds the next one, and only these are compared.' : `Goblet squat over ${WEEKS_DONE} weeks, with ${g.words} away. A record, not a target for today.`}</Txt>
       <Txt role="small" soft>Nothing was deleted. This only changes what today is compared with.</Txt>
       <Box row><Word testID="sbk-year" label="Start from another week" onPress={choose} /></Box>
     </Page>
@@ -84,24 +85,51 @@ function Year({ year, week, onWeek, height, words, onGap, named }: { year: reado
     onPanResponderGrant: (_e, s) => { box.current?.measureInWindow((x) => { left.current = x; live.current.onWeek(near(s.x0 - x)); }); },
     onPanResponderMove: (_e, s) => live.current.onWeek(near(s.moveX - left.current)),
   })).current;
+  const l = lift('squat'), knobY = useGlide(rise(weightIn(l, week)!, height), 180);
   return (
     <Box>
-      <View ref={box} testID="sbk-year-line" {...drag.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="adjustable" accessibilityLabel="Week to start from" accessibilityValue={{ min: 1, max: WEEKS_DONE, now: week, text: `Week ${week}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onWeek(Math.min(WEEKS_DONE, Math.max(1, week + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))} style={[boxStyle({ h: height, row: true, gap: layout.week }), LINE]}>
-        {year.map((y, i) => <Box key={i} flex h={y.done ? `${28 + y.done * 20}%` : 6} round={6} bg={y.week === week ? skin.accent : y.week && y.week > week ? skin.quiet : y.done ? skin.mat : skin.line} />)}
-        {w ? <Animated.View pointerEvents="none" style={[boxStyle({ w: layout.knob, h: layout.knob, round: layout.knob / 2, bg: skin.accent, ml: -layout.knob / 2 }), KNOB, { left: place }]} /> : null}
+      <View ref={box} testID="sbk-year-line" {...drag.panHandlers} onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="adjustable" accessibilityLabel="Week to start from" accessibilityValue={{ min: 1, max: WEEKS_DONE, now: week, text: `Week ${week}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onWeek(Math.min(WEEKS_DONE, Math.max(1, week + (e.nativeEvent.actionName === 'increment' ? 1 : -1))))} style={[boxStyle({ h: height }), LINE]}>
+        {w ? <Climb year={year} w={w} h={height} upTo={at} /> : null}
+        {w ? <Animated.View pointerEvents="none" style={[boxStyle({ w: layout.week, round: 1, bg: skin.accent, ml: -layout.week / 2 }), HEAD, { left: place }]} /> : null}
+        {w ? <Animated.View pointerEvents="none" style={[boxStyle({ w: layout.knob, h: layout.knob, round: layout.knob / 2, bg: skin.accent, ml: -layout.knob / 2, mt: -layout.knob / 2 }), KNOB, { left: place, top: knobY }]} /> : null}
       </View>
-      <Box row between t={8}><Txt role="small" soft>{`${WEEKS_DONE} weeks`}</Txt><Tap testID="sbk-gap" label={`${words} away. ${named ?? 'Give it a name'}`} onPress={onGap} middle x={4}><Txt role="small" accent under>{named ?? `${words} away`}</Txt></Tap></Box>
+      <Box row between t={8} gap={10}><Txt role="small" soft flex>Your squat, week by week</Txt><Tap testID="sbk-gap" label={`${words} away. ${named ?? 'Give it a name'}`} onPress={onGap} middle x={4}><Txt role="small" accent under>{named ?? `${words} away`}</Txt></Tap></Box>
     </Box>
   );
 }
-const LINE = { alignItems: 'flex-end', touchAction: 'pan-y', cursor: 'ew-resize', userSelect: 'none' } as object, KNOB = { position: 'absolute', bottom: -layout.knob / 3 } as const, FLOOR = { alignItems: 'flex-end' } as const;
-/** One lift, compared either with the first set since coming back or with everything there is. */
-function Squat({ week, all, year, height }: { week: number; all: boolean; year: readonly YearWeek[]; height: number }) {
-  const { skin } = useUI(), l = lift('squat'), now = weightIn(l, week)!, bars = all ? [...year.map((y) => (y.week ? weightIn(l, y.week)! : 0)), now] : [now], most = l.kg! * (all ? 1 : 1.1);
+const LINE = { touchAction: 'pan-y', cursor: 'ew-resize', userSelect: 'none' } as object, HEAD = { position: 'absolute', top: 0, bottom: 0 } as const, KNOB = { position: 'absolute' } as const;
+/** How far down the page a squat of this weight sits, between the first week's and the last week's. */
+const rise = (kg: number, h: number): number => { const l = lift('squat'), low = weightIn(l, 1)!, room = layout.knob; return h - room - ((kg - low) / (l.kg! - low)) * (h - 2 * room); };
+/** The year as one line. Weeks without a workout stay in it, dotted, at the height where they began. */
+function Climb({ year, w, h, upTo, today }: { year: readonly YearWeek[]; w: number; h: number; upTo: number; /** The weight since coming back, drawn after the last blank week. */ today?: number }) {
+  const { skin } = useUI(), l = lift('squat'), n = year.length + (today ? 1 : 0), x = (i: number) => ((i + 0.5) / n) * w;
+  const dots = year.map((y, i) => (y.week ? { x: x(i), y: rise(weightIn(l, y.week)!, h) } : null)), runs: { x: number; y: number }[][] = [], gaps: string[] = [];
+  dots.forEach((d, i) => { if (d && dots[i - 1]) runs[runs.length - 1].push(d); else if (d) runs.push([d]); });
+  runs.forEach((run, i) => { const end = run[run.length - 1], next = runs[i + 1]?.[0]; gaps.push(`M${end.x} ${end.y}H${next ? next.x : today ? x(n - 1) : w}`); });
+  const path = (run: { x: number; y: number }[]) => run.map((d, i) => `${i ? 'L' : 'M'}${d.x} ${d.y}`).join(''), last = x(upTo);
+  const behind = runs.map((run) => run.filter((d) => d.x <= last + 1)).filter((run) => run.length), all = behind.flat();
   return (
-    <Box h={height} row gap={all ? 3 : 14} style={FLOOR}>
-      {bars.map((kg, i) => <Box key={i} flex={all ? true : undefined} w={all ? undefined : 64} h={kg ? `${(kg / most) * 100}%` : 6} round={all ? 6 : 16} bg={i === bars.length - 1 ? skin.accent : kg ? skin.mat : skin.line} />)}
-      {all ? null : <Box flex b={4} gap={2}><Txt role="number">{kilos(now)}</Txt><Txt role="small" soft>Your starting point. Next Tuesday adds another.</Txt></Box>}
+    <Svg width={w} height={h}>
+      {all.length > 1 ? <Path d={`${path(all)}L${all[all.length - 1].x} ${h}L${all[0].x} ${h}Z`} fill={skin.tint} /> : null}
+      {gaps.map((d) => <Path key={d} d={d} stroke={skin.mat} strokeWidth={3} strokeDasharray="1 8" strokeLinecap="round" fill="none" />)}
+      {runs.map((run, i) => <Path key={i} d={path(run)} stroke={skin.mat} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+      {behind.map((run, i) => <Path key={`b${i}`} d={path(run)} stroke={skin.accent} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+      {today ? <Circle cx={w - layout.dot} cy={rise(today, h)} r={layout.dot} fill={skin.accent} /> : null}
+    </Svg>
+  );
+}
+/** Compared with the first sets since coming back, or with the whole line. */
+function Since({ week, all, year, height }: { week: number; all: boolean; year: readonly YearWeek[]; height: number }) {
+  const { skin } = useUI(), [w, setW] = useState(0), lifts = liftsOn('tue');
+  if (all) return <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={`Goblet squat over ${WEEKS_DONE} weeks, up to ${kilos(lift('squat').kg)}, then the time away, then ${kilos(weightIn(lift('squat'), week))}`} style={boxStyle({ h: height })}>{w ? <Climb year={year} w={w} h={height} upTo={-1} today={weightIn(lift('squat'), week)!} /> : null}</View>;
+  return (
+    <Box gap={18} y={6}>
+      {lifts.map((l) => (
+        <Box key={l.id} gap={6}>
+          <Box row between gap={12}><Txt strong flex>{l.name}</Txt><Txt role="number">{kilos(weightIn(l, week))}</Txt></Box>
+          <Box row><Box w={layout.dot * 2} h={layout.dot * 2} round={layout.dot} bg={skin.accent} /><Box flex h={layout.week} round={1} bg={skin.line} /></Box>
+        </Box>
+      ))}
     </Box>
   );
 }

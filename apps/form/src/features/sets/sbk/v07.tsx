@@ -54,7 +54,7 @@ export function WhatsDifferent({ start }: VersionProps) {
   if (tab === 'today') return (
     <Page tabs={tabs} gap={20} foot={screen === 'done' ? <Button testID="sbk-more" kind="quiet" label="Change something with Coach" onPress={() => talk('week')} /> : <Button testID="sbk-start" label={`Start, about ${w.mins} min`} onPress={() => setScreen('session')} />}>
       <Txt role="small" soft>{`Tuesday 12 January, week ${thisWeek()}`}</Txt>
-      <Txt role="title" header>{screen === 'done' ? 'That’s today done' : `${w.mins} minutes, ${placeMoves[w.place].words.replace('wherever I am', 'anywhere')}`}</Txt>
+      <Txt role="title" header>{screen === 'done' ? 'That’s today done' : `${w.mins} minutes, ${placeMoves[w.place].words}`}</Txt>
       <Txt role="read">{screen === 'done' ? (w.days === 'one' ? 'Nothing else is planned this week. Coach asks once more, next time you open Form.' : 'Saturday is next. If that changes, it waits, and nothing is added to it.') : `${moves.map((m) => m.name).join(', ')}.`}</Txt>
       {screen === 'done' ? null : <Box row><Word testID="sbk-coach" label="Something’s different after all" onPress={() => talk('ask')} /></Box>}
     </Page>
@@ -77,7 +77,7 @@ export function WhatsDifferent({ start }: VersionProps) {
     <Page tabs={tabs} gap={short ? 10 : 18} foot={<Button testID="sbk-use" label="That works" onPress={() => { setPart(null); setTab('today'); setScreen('today'); }} />}>
       <Txt role="small" soft>{said ? `You wrote: ${said}` : 'This week, if it suits you'}</Txt>
       <Txt role="read" size={size} header style={TALL}>
-        Train {phrase('days', DAYS[w.days])}, for {phrase('mins', `${w.mins} minutes`)} {phrase('place', placeMoves[w.place].words)}, {phrase('how', HOW[how])}.
+        Train {phrase('days', DAYS[w.days])}, for {phrase('mins', `${w.mins} minutes`)} {phrase('place', placeMoves[w.place].words)}{w.place === 'none' ? null : <>, {phrase('how', HOW[how])}</>}.
       </Txt>
       {part ? (
         <Appear key={part} from={6}><Box p={16} round={skin.corner} bg={skin.field}>

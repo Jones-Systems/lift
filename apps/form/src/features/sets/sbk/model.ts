@@ -122,5 +122,5 @@ export type Place = 'gym' | 'home' | 'none';
 export const placeMoves: Record<Place, { words: string; moves: string }> = {
   gym: { words: 'at the gym', moves: 'goblet squats, rows and a shoulder press' },
   home: { words: 'at home with dumbbells', moves: 'goblet squats, rows and floor presses' },
-  none: { words: 'wherever I am, with no equipment', moves: 'squats to a chair, push-ups at a counter and calf raises' },
+  none: { words: 'with no equipment', moves: 'squats to a chair, push-ups at a counter and calf raises' },
 };
