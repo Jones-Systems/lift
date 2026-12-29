@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { ApiError } from '../../src/api/client';
 import type { Schedule, ScheduleDay } from '../../src/api/domain';
 import { createScheduleStore } from '../../src/api/schedule';
+import type { WeekTarget } from '../../src/features/schedule/yourWeek';
 import { YourWeekScreen } from '../../src/features/schedule/YourWeekScreen';
 
 // The renderer environment has no native random source, so each command gets a counted key.
@@ -23,7 +24,7 @@ beforeEach(() => { jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockRe
 afterEach(async () => { await cleanup(); });
 
 /** The real client over a synthetic server that checks revisions and replays keys, as the API does. */
-async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = []) {
+async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, hold?: Promise<void>, newer: string[] = [], target?: WeekTarget) {
   const week = base(); edit(week);
   const writes: Write[] = [], replies: (ApiError | 'lose-reply' | 'garble' | { effectiveFrom: string })[] = [];
   const receipts = new Map<string, unknown>();
@@ -50,7 +51,7 @@ async function open(edit: (week: Schedule) => void = () => {}, plans = PLANS, ho
     if (reply === 'lose-reply') throw new ApiError(503, 'unavailable', 'lost', true);
     return receipt;
   }, () => true);
-  await render(<YourWeekScreen store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
+  await render(<YourWeekScreen target={target} store={store} loadPlans={async () => { await hold; return { items: plans, newer }; }}
     backLabel="Settings" onBack={() => {}} onUnauthenticated={() => {}} />);
   if (!hold) await screen.findByTestId('a-week-row-2027-03-03');
   return { week, writes, replies, reads: () => reads, failReads: (error: ApiError | null) => { readFails = error; },
@@ -486,4 +487,65 @@ test('large text puts the session under its date instead of beside it', async ()
     await scale(1);
     expect(screen.getByText('Upper · Today')).toHaveStyle({ textAlign: 'right' });
   } finally { await scale(window.fontScale); }
+});
+
+
+const today = { sessionId: 't:2027-03-03:upper', date: '2027-03-03', planId: 'upper', revision: 4 };
+
+test('Move from Today opens the intended session and an occupied day requires explicit confirmation to swap', async () => {
+  const f = await open(undefined, PLANS, undefined, [], today);
+  await step('Day', 2);
+  await press('a-week-move');
+  expect(f.writes).toEqual([]);
+  await fireEvent.press(screen.getByRole('button', { name: 'Swap and move' }));
+  await result('Upper moved to Fri, Mar 5.');
+  expect(f.writes[0].body).toEqual({ kind: 'move', sessionId: today.sessionId, fromDate: today.date, toDate: '2027-03-05',
+    onConflict: 'swap', expectedRevision: 4, zone: 'America/New_York' });
+  await press('a-week-undo');
+  expect(f.writes[1].path).toContain('new-change?expectedRevision=5');
+});
+
+test.each(['revision', 'replaced', 'finished'] as const)('Today never opens a stale target (%s)', async reason => {
+  const f = await open(week => {
+    if (reason === 'revision') week.revision++;
+    if (reason === 'replaced') week.days[1].sessionId = 'a:replacement';
+    if (reason === 'finished') week.days[1].status = 'done';
+  }, PLANS, undefined, [], today);
+  await result('Your week changed.');
+  expect(screen.queryByTestId('a-week-move')).toBeNull();
+  expect(f.writes).toEqual([]);
+});
+
+test('a lost reply to Move is retried with its original key and exact session', async () => {
+  const f = await open(undefined, PLANS, undefined, [], today);
+  f.replies.push('lose-reply');
+  await step('Day');
+  await press('a-week-move');
+  await screen.findByTestId('a-week-unknown');
+  await press('a-week-retry');
+  await result('Upper moved to Thu, Mar 4.');
+  expect(f.writes).toHaveLength(2);
+  expect(f.writes[1]).toEqual(f.writes[0]);
+  expect(f.week.revision).toBe(5);
+});
+
+test('reopening after a move can undo the last server-confirmed revision', async () => {
+  const f = await open(week => {
+    week.changes.push(change('new-change', { kind: 'move', sessionId: today.sessionId, fromDate: today.date, toDate: '2027-03-04' }));
+    week.days[1] = { ...week.days[1], date: '2027-03-04', movedFrom: today.date, changeId: 'new-change' };
+  });
+  await result('Upper moved to Thu, Mar 4.');
+  await press('a-week-undo');
+  await result('Change undone.');
+  expect(f.writes).toMatchObject([{ method: 'DELETE', path: '/v1/schedule/changes/new-change?expectedRevision=4&include=sessions' }]);
+});
+
+test('a workout started elsewhere cannot be moved', async () => {
+  const f = await open(undefined, PLANS, undefined, [], today);
+  f.replies.push(new ApiError(409, 'schedule_session_started', 'started'));
+  await step('Day');
+  await press('a-week-move');
+  await screen.findByText('You’ve started a session on that day, so it stays there.');
+  expect(screen.queryByTestId('a-week-undo')).toBeNull();
+  expect(f.week.revision).toBe(4);
 });

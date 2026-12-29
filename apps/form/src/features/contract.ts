@@ -1,5 +1,6 @@
 // Public integration contract for the account-backed Form shell.
 // Mirrors docs/workstreams/form-accounts-onboarding/continuation/mobile/onboarding/integration-contract.md.
+import type { WeekTarget } from './schedule/yourWeek';
 import type { ReactNode } from 'react';
 import type { ApiError } from '../api/client';
 import type { AuthAttemptGuard, IdentityProvider } from '../api/transport';
@@ -228,6 +229,7 @@ export type HomeSlotContext = {
   openContextConfirmation?: () => void;
   openCues(exerciseId: string, backLabel: string): void;
   openCalendar?: () => void;
+  openWeek?: (target?: WeekTarget) => void;
   openCuesIndex?: () => void;
   /** Rises after each cue save attempt, so a screen kept mounted underneath reads its cues again. */
   cueEdits?: number;

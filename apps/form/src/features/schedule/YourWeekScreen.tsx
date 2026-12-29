@@ -18,7 +18,7 @@ import {
 import { addDays, deviceCivilToday, deviceZone, formatDay, formatTime, joinExact, mondayOf, sameTime, splitExact, type CivilDate } from './dates';
 import {
   WEEKDAYS, WEEKS_LOADED, WEEKS_SHOWN, YW, addedBy, failureText, notAvailable, plannedOn, putBackFor, rangePreview, readWindow, short, weekSections, weeklyNow, weeklySummary,
-  type WeekRow,
+  latestMove, requestedSession, type WeekRow, type WeekTarget,
 } from './yourWeek';
 
 export type SchedulePlan = Readonly<{ id: string; name: string; archived: boolean }>;
@@ -30,7 +30,7 @@ export type WriteState = { status: 'idle' } | { status: 'saving' } | { status: '
 type SheetProps = { view: Schedule; state: WriteState; onClose: () => void; onRetry: () => void; onEdit: () => void };
 type Change = (change: ScheduleChangeInput, text: string) => void;
 
-export function YourWeekSlot({ resources, accountId, ...props }: { resources: FormResources; accountId: string; backLabel: string; onBack: () => void; onUnauthenticated: () => void }) {
+export function YourWeekSlot({ resources, accountId, ...props }: { resources: FormResources; accountId: string; target?: WeekTarget; backLabel: string; onBack: () => void; onUnauthenticated: () => void }) {
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const source = useMemo(() => {
@@ -40,14 +40,15 @@ export function YourWeekSlot({ resources, accountId, ...props }: { resources: Fo
   return <YourWeekScreen {...props} {...source} />;
 }
 
-export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthenticated }: {
+export function YourWeekScreen({ store, loadPlans, target, backLabel, onBack, onUnauthenticated }: {
   store: ScheduleStore; /** Every known plan, archived ones too, plus the IDs that require a newer app. */
   loadPlans: () => Promise<{ items: readonly SchedulePlan[]; newer?: readonly string[] }>;
-  backLabel: string; onBack: () => void; onUnauthenticated: () => void;
+  target?: WeekTarget; backLabel: string; onBack: () => void; onUnauthenticated: () => void;
 }) {
   // The week and the plans arrive together, so no sheet opens on a missing or older plan list.
   const [data, setData] = useState<{ view: Schedule; plans: readonly SchedulePlan[]; newer: number } | null>(null);
   const [loadError, setLoadError] = useState<'failed' | 'unavailable' | 'newer' | null>(null);
+  const requested = useRef(target);
   const [weeks, setWeeks] = useState(WEEKS_SHOWN);
   const [open, setOpen] = useState<Open>(null);
   const [state, setState] = useState<WriteState>({ status: 'idle' });
@@ -65,11 +66,18 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
       const [next, plans] = await Promise.all([store.read(from, to, deviceZone()), loadPlans()]);
       if (alive.current && mine === reads.current) {
         setData({ view: next, plans: plans.items, newer: plans.newer?.length ?? 0 }); setLoadError(null);
+        if (requested.current) {
+          const day = requestedSession(next, requested.current);
+          requested.current = undefined;
+          if (day) setOpen({ sheet: 'session', day });
+          else setBanner({ kind: 'info', text: YW.stale });
+          return;
+        }
         // Follow a moved session, but require a fresh selection if a new plan inherited its skip.
         setOpen(current => {
           if (current?.sheet !== 'session') return current;
           const day = next.days.find(entry => entry.sessionId === current.day.sessionId);
-          return day ? { sheet: 'session', day } : null;
+          return day && day.status !== 'done' && day.date >= next.today ? { sheet: 'session', day } : null;
         });
       }
     } catch (error) {
@@ -150,12 +158,13 @@ export function YourWeekScreen({ store, loadPlans, backLabel, onBack, onUnauthen
   const sheet = view ? { view, state, onClose: close, onRetry: retry, onEdit: edit } : null;
   // One write at a time: until it is settled, nothing else on this screen can start another.
   const busy = locked(state);
-  const undoable = banner?.undo && !busy && !(view && !view.derived && view.revision > banner.undo.revision) ? banner.undo : null;
+  const result = banner ?? (view && !loadError && !open && state.status === 'idle' ? latestMove(view) : null);
+  const undoable = result?.undo && !busy && !(view && !view.derived && view.revision > result.undo.revision) ? result.undo : null;
   const opens = (next: Open) => busy ? undefined : () => show(next);
   return (
     <Screen testID="screen-your-week" nav={<Nav back={backLabel} onBack={onBack} />}>
       <Gutter><Title text={YW.title} testID="a-week-title" /></Gutter>
-      {banner ? <Section tight><Notice kind={banner.kind} text={banner.text} announce captureId="a-week-result"
+      {result ? <Section tight><Notice kind={result.kind} text={result.text} announce captureId="a-week-result"
         action={undoable ? { label: YW.undo, captureId: 'a-week-undo', onPress: () => undo(undoable) } : null} /></Section> : null}
       {!open && state.status === 'unknown' ? <Section tight><Notice kind="warning" text={YW.unknown} announce captureId="a-week-unknown"
         action={{ label: YW.tryAgain, captureId: 'a-week-retry', onPress: retry }} /></Section> : null}
