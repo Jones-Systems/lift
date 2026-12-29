@@ -22,7 +22,7 @@ export type Lights = { main: Float32Array; help: Float32Array; /** Marked joints
 /** Everything about the room that is not the body. In points. */
 export type Room = { from: Look; to: Look; mix: number; /** The wall far from the body and right behind it, as numbers from 0 to 1. */ edge: readonly number[]; core: readonly number[]; /** The middle of the light on the wall, and how far it reaches. */ pool: readonly [number, number, number]; /** Where the picture gives way to words: top, bottom, left, right. */ veil: readonly [number, number, number, number]; /** Metres the chest is lifted by a breath. */ breath: number; /** 0 to 1: how much of the seat behind the body shows. */ seat: number };
 export type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
-export type Outline = { cell: number; rows: number; cols: number; reach: Float32Array; near: Float32Array };
+export type Outline = { cell: number; rows: number; cols: number; reach: Float32Array; near: Float32Array; /** Squares in which furniture or a weight stands. */ busy: Uint8Array };
 const SHADOW = 2048;
 /** A plain chair: how high its seat is, how far behind the heels the middle stands, half the size of the seat, and how high the back reaches, in metres. */
 export const SEAT = { rise: 0.43, back: -0.285, half: [0.215, 0.2], tall: 0.84 };
@@ -88,7 +88,7 @@ float face(){
   float brow=max(abs(p.y-.0185+9.*p.x*p.x-.10*p.x)-.0014,abs(p.x-.001)-.0155); return max(max(lash*.34,iris*.42),(1.-smoothstep(-.0026,.0026,brow))*.17);
 }
 void main(){
-  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); if(dot(N,V)<0.) N=normalize(N-V*dot(N,V)*1.02); float nl=dot(N,uL), sh=mix(1.,shade(),smoothstep(0.,.3,nl));
+  vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor), H=normalize(uL+V); if(dot(N,V)<0.) N=normalize(N-V*dot(N,V)*1.02); float join=vArm<.5?gusset(p):0.; N=normalize(mix(N,normalize(V+vec3(0.,.12,0.)),join*.82)); float nl=dot(N,uL), sh=mix(1.,shade(),smoothstep(0.,.3,nl)*(1.-join*.8));
   float trunk=vArm<.5?1.:smoothstep(ARM_TOP,ARM_TOP+.012,p.y); float shorts=edge(HEM,p.y)*(1.-edge(WAIST,p.y))*step(vArm,.5), dTop=topAt(p), top=into(dTop)*trunk, cloth=max(shorts,top), hair=vHead>.5?smoothstep(.004,-.02,hairAt(p)):0.;
   float mottle=noise(p*21.)*.6+noise(p*57.)*.4-.5; vec3 base=mix(uStone*(1.+mottle*.055),uCloth*(1.+mottle*.03),cloth); base=mix(base,uHair*(1.+.16*(noise(p*vec3(170.,110.,140.))-.5)),hair); base*=1.-face();
   // The hem and the neckline cast a thread of shadow, so cloth reads as lying on the body.
@@ -97,13 +97,15 @@ void main(){
   float line=(1.-smoothstep(.0,.15+fwidth(vEdge),vEdge))*(1.-cloth*.72)*(1.-smoothstep(.3,.6,vHead));
   float light=d*mix(.5,1.,ao); vec3 tone=mix(uDark*(.62+.38*ao),uBright,light);
   // Light sinks into stone and comes out warm where the lit side turns into shade.
-  tone+=vec3(.075,.028,-.012)*exp(-pow((light-.38)/.2,2.));
+  tone+=vec3(.075,.028,-.012)*(1.-cloth*.85)*exp(-pow((light-.38)/.2,2.));
   vec3 c=base*tone*(1.-line*.03);
   float across=max(dot(N,uR),0.), away=pow(f,2.4); c+=uCool*base*uCoolness*(across*across*.9+away*1.1*smoothstep(-.2,.6,dot(N,uR)))*mix(.5,1.,ao);
   float nh=max(dot(N,H),0.); c+=uBright*sh*(1.-cloth*.8)*(pow(nh,14.)*.055+pow(nh,70.)*.06)*(1.-hair*.7);
   // A lit muscle glows from inside: brightest where it faces you and over its middle, deep where it dives under the next. Light and
   // shade still pass over it, so its shape stays.
   float m=smoothstep(.12,.88,vLit.x), h=smoothstep(.12,.88,vLit.y)*(1.-m); m*=1.-hair; h*=1.-hair;
+  // The inner thigh lights up along the thigh and not where the legs of the shorts meet.
+  { vec2 q=(p.xy-vec2(0.,.79))/vec2(.1,.125); q*=q; q*=q; float high=vArm<.5?exp(-q.x-q.y)*smoothstep(.0,.05,p.z):0.; h*=1.-high; m*=1.-high; }
   float full=smoothstep(.05,1.,dot(N,V))*(.62+.38*smoothstep(.0,.7,vEdge)), body=.50+.62*light;
   c=mix(c,mix(uHelp[0],uHelp[1],full)*body,h*mix(.94,.80,cloth)); c=mix(c,mix(uMain[0],uMain[1],full)*body,m*mix(.97,.86,cloth));
   c+=(uMain[1]*m+uHelp[1]*h*.4)*(.10*full*full+.10*pow(nh,24.)*sh)*(1.-cloth*.4); c*=1.-.16*max(m,h)*line;
@@ -123,7 +125,7 @@ const FS_BLUR = `#version 300 es
 precision highp float; in vec2 vP; uniform sampler2D uTex; uniform vec2 uStep; out vec4 col; void main(){ vec4 c=vec4(0.); float n=0.; for(int i=-10;i<=10;i++){ float w=exp(-float(i*i)/40.); c+=texture(uTex,vP+uStep*float(i))*w; n+=w; } col=c/n; }`;
 const FS_HALO = `#version 300 es
 precision highp float; in vec2 vP; uniform sampler2D uTex, uFrom; uniform vec3 uMain, uHelp; uniform vec2 uHalo; out vec4 col;
-void main(){ vec4 at=texture(uFrom,vP); vec2 h=texture(uTex,vP).rg; float s=h.r+h.g, a=(1.-exp(-s*2.4))*mix(uHalo.x,uHalo.y,at.b)*(1.-smoothstep(.0,.7,at.r+at.g)); col=vec4((uMain*h.r+uHelp*h.g)/max(s,1e-4),a); }`;
+void main(){ vec4 at=vec4(0.); vec2 e=1./vec2(textureSize(uFrom,0)); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) at+=texture(uFrom,vP+e*vec2(x,y)*.75)/9.; vec2 h=texture(uTex,vP).rg; float s=h.r+h.g, a=(1.-exp(-s*2.4))*mix(uHalo.x,uHalo.y,at.b)*(1.-smoothstep(.0,.7,at.r+at.g)); col=vec4((uMain*h.r+uHelp*h.g)/max(s,1e-4),a); }`;
 const VS_PROP = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos; out vec4 vShadow;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(vec3(dot(m[0],m[0])>0.?m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]))):aNor)); vShadow=uSVP*p; gl_Position=uVP*p; }`;
@@ -289,8 +291,8 @@ export class FormRenderer {
       this.posed(v, p); const w = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15], x = ((vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12]) / w * 0.5 + 0.5) * view.w, r = Math.floor((0.5 - (vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13]) / w * 0.5) * view.h / cell), c = Math.floor(x / cell);
       if (r < 0 || r >= rows) continue; reach[r * 2] = Math.min(reach[r * 2], x); reach[r * 2 + 1] = Math.max(reach[r * 2 + 1], x); if (c >= 0 && c < cols) near[r * cols + c] = Math.min(near[r * cols + c], w);
     }
-    for (const t of things) { const at = this.place(t, view), r = Math.floor(at.y / cell); if (r >= 0 && r < rows) { reach[r * 2] = Math.min(reach[r * 2], at.x); reach[r * 2 + 1] = Math.max(reach[r * 2 + 1], at.x); } }
-    return { cell, rows, cols, reach, near };
+    const busy = new Uint8Array(rows * cols); for (const t of things) { const at = this.place(t, view), r = Math.floor(at.y / cell), c = Math.floor(at.x / cell); if (r >= 0 && r < rows) { if (c >= 0 && c < cols) busy[r * cols + c] = 1; reach[r * 2] = Math.min(reach[r * 2], at.x); reach[r * 2 + 1] = Math.max(reach[r * 2 + 1], at.x); } }
+    return { cell, rows, cols, reach, near, busy };
   }
 
   render(now: Moment, view: View, lights: Lights, room: Room, box: Bounds): void {

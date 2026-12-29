@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { OnboardingOn18 } from '../../src/features/onboarding-on18/OnboardingOn18';
 import {
-  AREAS, coachOn, coverage, EMPTY, inUnits, keptEasy, LESSONS, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, swapsWithout, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
+  AREAS, coachOn, coverage, EMPTY, inUnits, keptEasy, LESSONS, minutesOf, MOVES, planChange, readyFor, SAMPLE, STEPS, stepsFor, swapsWithout, swapTo, versionOf, weekReply, weightOf, workoutOf, workoutOn, type Answers, type Day,
 } from '../../src/features/onboarding-on18/model';
 import { SOURCES } from '../../src/features/onboarding-on18/sources';
 import { sceneOf, startView } from '../../src/features/onboarding-on18/scene';
@@ -82,6 +82,22 @@ describe('ON18 plan rules', () => {
     expect(workoutOf('A', { ...a, reps: { [part.sets[1].key]: 8 } }).parts.find((x) => x.slot === part.slot)!.sets.map((x) => x.reps)).toEqual([10, 8]);
   });
 
+  test('a swap keeps the sets that were logged, and drops a weight only when the equipment changes', () => {
+    const a = answers({ tools: ['dumbbells', 'barbell'], experience: 'regular', weights: { 'hinge:0': 95 } }), was = versionOf('hinge', a).move!, to = MOVES.find((x) => x.slot === 'hinge' && x.needs !== was.needs)!;
+    const b = { ...a, ...swapTo(a, 'hinge', to.id) }, keys = (x: Answers) => [...workoutOf('A', x).parts, ...workoutOf('B', x).parts].filter((y) => y.slot === 'hinge').flatMap((y) => y.sets.map((z) => z.key));
+    expect(keys(b)).toEqual(keys(a));
+    expect(b.weights).toEqual({});
+  });
+
+  test('the time shown comes from the sets and rests in the workout', () => {
+    const a = answers({}), all = workoutOf('A', a).parts;
+    expect(minutesOf(all.slice(0, 2), a)).toBeLessThan(minutesOf(all, a));
+    for (const minutes of [20, 30, 45] as const) for (const experience of ['new', 'returning', 'regular'] as const) for (const tools of [[], ['dumbbells'], ['barbell', 'dumbbells']] as Answers['tools'][]) for (const id of ['A', 'B'] as const) {
+      const b = answers({ minutes, experience, tools });
+      expect(minutesOf(workoutOf(id, b).parts, b)).toBeLessThanOrEqual(minutes);
+    }
+  });
+
   test('every claim names a source with its kind and a link, and every movement can be asked about', () => {
     for (const src of Object.values(SOURCES)) { expect(src.kind.length).toBeGreaterThan(3); expect(src.cites.length).toBeGreaterThan(0); for (const c of src.cites) expect(c.url).toMatch(/^https:\/\//); }
     for (const l of LESSONS) expect(SOURCES[l.source]).toBeDefined();
@@ -121,6 +137,9 @@ describe('ON18 flow', () => {
   test('nothing is kept without an address and consent', async () => {
     await render(<OnboardingOn18 initialScreen="keep" />);
     await tap('on18-save');
+    expect(screen.getByText('Enter your email address.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('on18-email'), 'person');
+    await tap('on18-save');
     expect(screen.getByText('Check the email address.')).toBeTruthy();
     await fireEvent.changeText(screen.getByTestId('on18-email'), 'person@example.com');
     await tap('on18-save');
@@ -150,6 +169,22 @@ describe('ON18 flow', () => {
     await tap('on18-leave');
     await tap('on18-next');
     expect(screen.getByText('Continue this workout')).toBeTruthy();
+  });
+
+  test('leaving a movement out sticks, can be undone, and what was logged still counts', async () => {
+    const [first, second] = workoutOf('A', SAMPLE).parts;
+    await render(<OnboardingOn18 initialScreen="workout" />);
+    await tap('on18-log');
+    await tap('on18-log');
+    for (const id of ['on18-pause', 'on18-not-working', 'on18-leave-out']) await tap(id);
+    expect(screen.getAllByText(second.move.name).length).toBeGreaterThan(0);
+    expect(screen.getByText(`${first.move.name} is left out today.`)).toBeTruthy();
+    await tap('on18-bring-back');
+    expect(screen.queryByText(`${first.move.name} is left out today.`)).toBeNull();
+    for (const id of ['on18-pause', 'on18-not-working', 'on18-leave-out', 'on18-pause', 'on18-finish']) await tap(id);
+    expect(screen.getByText('First workout, done')).toBeTruthy();
+    expect(screen.getByText(first.move.name)).toBeTruthy();
+    expect(screen.getByText('1 set')).toBeTruthy();
   });
 
   test('a finished booking leads back to the plan', async () => {

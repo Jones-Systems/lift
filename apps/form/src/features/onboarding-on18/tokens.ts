@@ -58,10 +58,10 @@ export const size = {
 export const see = { off: 0, dim: 0.55, disabled: 0.45, from: 0.25, on: 1 } as const;
 
 /** The pace. Words travel with the camera: it goes round the body, they come from the side it is heading for. */
-export const pace = { turn: 420, light: 300, reply: 220, sheet: 300, finish: 850, calm: 120, travel: 34, rise: 10 } as const;
+export const pace = { turn: 420, light: 300, reply: 220, sheet: 300, finish: 850, repeat: 110, calm: 120, travel: 34, rise: 10 } as const;
 
 /** How words that go on below the edge fade. */
 export const fadeOut = 'linear-gradient(to bottom, #000 calc(100% - 24px), transparent)';
 
 /** Share of the screen the words may use under the figure, and the smallest height the body keeps. */
-export const layout = { side: 0.56, words: 0.56, wordsLarge: 0.7, bodyMin: 176, footer: 88, reply: 92, smallWidth: 340, sheetMax: 0.86, tall: 760, short: 700 } as const;
+export const layout = { side: 0.56, words: 0.56, wordsLarge: 0.76, bodyMin: 176, footer: 88, reply: 92, smallWidth: 340, sheetMax: 0.86, sheetLarge: 0.96, tall: 760, short: 700 } as const;

@@ -140,7 +140,7 @@ export function SourceView({ id, applied }: { id: SourceId; applied?: string }) 
 
 /** More detail on demand, over the lower part of the screen. The body stays in view above it. */
 export function Sheet({ title, onClose, children, footer, testID }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; testID?: string }) {
-  const { p, calm } = useLook(), insets = useSafeAreaInsets(), at = useSharedValue(calm ? 1 : 0), box = useRef<View | null>(null);
+  const { p, calm, large } = useLook(), insets = useSafeAreaInsets(), at = useSharedValue(calm ? 1 : 0), box = useRef<View | null>(null);
   useEffect(() => { at.value = calm ? 1 : withTiming(1, { duration: pace.sheet, easing: EASE }); }, [at, calm]);
   const close = useRef(onClose); close.current = onClose;
   useEffect(() => {
@@ -160,10 +160,10 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
   return (
     <View style={s.over} ref={box} accessibilityViewIsModal testID={testID}>
       <Reanimated.View style={[StyleSheet.absoluteFill, { backgroundColor: p.veil }, veil]}><Pressable accessibilityLabel="Close" accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} focusable={false} /></Reanimated.View>
-      <Reanimated.View style={[s.sheet, { backgroundColor: p.sheet, maxHeight: `${layout.sheetMax * 100}%` }, up]}>
+      <Reanimated.View style={[s.sheet, { backgroundColor: p.sheet, maxHeight: `${(large ? layout.sheetLarge : layout.sheetMax) * 100}%` }, up]}>
         <View style={s.sheetHead}><T role="title" accessibilityRole="header" style={s.fill}>{title}</T><RoundButton icon="x" label="Close" onPress={onClose} testID="on18-sheet-close" /></View>
-        <ScrollView contentContainerStyle={[s.sheetBody, { paddingBottom: footer ? space.l : insets.bottom + space.xxl }]} showsVerticalScrollIndicator={false}>{children}</ScrollView>
-        {footer ? <View style={[s.sheetFoot, { paddingBottom: insets.bottom + space.l }]}>{footer}</View> : null}
+        <ScrollView contentContainerStyle={[s.sheetBody, { paddingBottom: footer ? space.l : insets.bottom + space.xxl }]} showsVerticalScrollIndicator={false}>{children}{large ? footer : null}</ScrollView>
+        {footer && !large ? <View style={[s.sheetFoot, { paddingBottom: insets.bottom + space.l }]}>{footer}</View> : null}
       </Reanimated.View>
     </View>
   );

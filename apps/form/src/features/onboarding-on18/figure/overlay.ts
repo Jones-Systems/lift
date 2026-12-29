@@ -9,7 +9,7 @@ const NS = 'http://www.w3.org/2000/svg', SIZE = 15, CELL = 8, LEAD = 1.12, MOST 
 /** The part of the canvas that no words of the screen cover, in points. */
 export type Free = { top: number; bottom: number; left: number; right: number };
 export type Ring = { x: number; y: number; r: number; on: number };
-type Name = { text: string; /** The name as it stands, on one line or two. */ rows: string[]; /** Points of the body it may lead to. */ spots: number[]; now: number; /** How far it has come in, 0 to 1. */ shown: number; wanted: boolean; /** Where the word stands: at the left or right edge, or over the body when that fills the width. */ way: 'left' | 'right' | 'over' | null; x: number | null; y: number | null; line: SVGPathElement; end: SVGCircleElement; word: SVGTextElement };
+type Name = { text: string; /** The name as it stands, on one line or two. */ rows: string[]; /** Whether it names a main muscle, and whether there was no room for it. */ main: boolean; away: boolean; /** Points of the body it may lead to. */ spots: number[]; now: number; /** How far it has come in, 0 to 1. */ shown: number; wanted: boolean; /** Where the word stands: at the left or right edge, or over the body when that fills the width. */ way: 'left' | 'right' | 'over' | null; x: number | null; y: number | null; line: SVGPathElement; end: SVGCircleElement; word: SVGTextElement };
 
 /** A few points spread over each muscle of a group, all well inside it and near the middle of its length: whichever way the body turns, one of them faces you. */
 function places(figure: Figure, off: Map<number, number>): Map<string, number[][]> {
@@ -34,7 +34,7 @@ function broken(text: string): string[] {
 type Spot = { s: number; off: number; x: number; y: number; facing: number; depth: number };
 type Seen = { n: Name; spots: Spot[]; long: number; tall: number };
 /** Where a word stands: `x` is its left edge, `y` its middle. */
-type Place = { cost: number; way: 'left' | 'right' | 'over'; x: number; y: number; spot: Spot };
+type Place = { cost: number; way: 'left' | 'right' | 'over' | null; x: number; y: number; spot: Spot };
 const make = <K extends keyof SVGElementTagNameMap>(tag: K, set: Record<string, string>): SVGElementTagNameMap[K] => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(set)) e.setAttribute(k, v); return e; };
 
 export class Overlay {
@@ -43,15 +43,17 @@ export class Overlay {
     this.svg = make('svg', { 'aria-hidden': 'true' }); Object.assign(this.svg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }); this.at = places(figure, this.off);
   }
   /** Names these groups. A name that stays keeps its place. */
-  set(groups: readonly Group[], scale = 1): void {
+  set(main: readonly Group[], help: readonly Group[], scale = 1): void {
+    const groups = [...main, ...help];
     if (this.size !== SIZE * scale) { this.size = SIZE * scale; for (const n of this.names) this.letter(n.word, n.rows); }
     const texts = [...new Set(groups.map((g) => MUSCLE[g].name))].slice(0, MOST); for (const n of this.names) n.wanted = texts.includes(n.text);
+    for (const n of this.names) n.main = main.some((g) => MUSCLE[g].name === n.text);
     for (const text of texts) {
       if (this.names.some((n) => n.text === text)) continue;
       const spots = groups.filter((g) => MUSCLE[g].name === text).flatMap((g) => (this.at.get(g) ?? []).flat()), rows = broken(text);
       const line = make('path', { fill: 'none', 'stroke-width': '1' }), end = make('circle', { r: '2.5' }), word = make('text', { 'paint-order': 'stroke', 'stroke-width': '5', 'stroke-opacity': '0.5', 'stroke-linejoin': 'round' });
       word.style.fontFamily = 'AtkinsonNext600, AtkinsonNext, "Atkinson Hyperlegible Next", system-ui, sans-serif'; word.style.letterSpacing = '0.01em'; this.letter(word, rows); this.svg.append(line, end, word);
-      this.names.push({ text, rows, spots, now: -1, shown: 0, wanted: true, way: null, x: null, y: null, line, end, word });
+      this.names.push({ text, rows, main: main.some((g) => MUSCLE[g].name === text), away: false, spots, now: -1, shown: 0, wanted: true, way: null, x: null, y: null, line, end, word });
     }
   }
   private letter(word: SVGTextElement, rows: readonly string[]): void { word.setAttribute('font-size', this.size.toFixed(1)); word.replaceChildren(...rows.map((t, i) => { const line = make('tspan', { x: '0', dy: i ? `${LEAD}em` : '0' }); line.textContent = t; return line; })); }
@@ -63,11 +65,11 @@ export class Overlay {
   }
   /**
    * Finds a place for all names at once: at the left or right edge, each side in the order of its muscles so that no two lines cross,
-   * or over a body that fills the width. Every way to share them out is tried, and there are never more than twenty-seven.
+   * or over a body that fills the width. Every way to share them out is tried, and there are never more than sixty-four.
    */
   private settle(there: readonly Seen[], o: Outline, free: Free, v: View, wide: readonly number[], highest: number, lowest: number): Place[] {
     const edge = (right: boolean, from: number, to: number): number => { let x = right ? -Infinity : Infinity; for (let r = Math.floor(from / CELL); r <= Math.floor(to / CELL); r += 1) if (r >= 0 && r < o.rows) x = right ? Math.max(x, o.reach[r * 2 + 1]) : Math.min(x, o.reach[r * 2]); return x; };
-    const high = (from: number, to: number): number => { for (let r = 0; r < o.rows; r += 1) for (let c = Math.max(0, Math.floor(from / CELL)); c <= Math.min(o.cols - 1, Math.floor(to / CELL)); c += 1) if (o.near[r * o.cols + c] < Infinity) return r * CELL; return lowest; };
+    const high = (from: number, to: number): number => { for (let r = 0; r < o.rows; r += 1) for (let c = Math.max(0, Math.floor(from / CELL)); c <= Math.min(o.cols - 1, Math.floor(to / CELL)); c += 1) if (o.near[r * o.cols + c] < Infinity || o.busy[r * o.cols + c]) return r * CELL; return lowest; };
     // On a wide screen the names stay near the body instead of going out to the edges.
     const own = there.map(({ n, spots, long, tall }) => {
       const nearest = Math.min(...spots.map((p) => p.depth)), west = Math.max(free.left + 16, wide[0] - FAR - long), east = Math.min(v.w - free.right - 16, wide[1] + FAR + long), options: Place[] = [];
@@ -76,15 +78,16 @@ export class Overlay {
         for (const spot of spots) {
           // The line should leave the body by the short way, and needs room to come in from the side.
           const side = edge(right, spot.y - 6, spot.y + 2), across = Math.max(0, right ? side - spot.x : spot.x - side), room = right ? x - 8 - spot.x : spot.x - (x + long + 8);
-          const cost = -spot.facing * 60 + spot.off * 45 + (spot.depth - nearest) * 70 - (spot.s === n.now ? 46 : 0) + across * 1.4 + (n.way === way ? 0 : 30) + (room < 16 ? 160 + (16 - room) * 4 : 0); if (!best || cost < best.cost) best = { cost, way, x, y: spot.y - 4, spot };
+          const cost = -spot.facing * 60 + spot.off * 28 + (spot.depth - nearest) * 120 - (spot.s === n.now ? 46 : 0) + across * 1.4 + (n.way === way ? 0 : 30) + (room < 16 ? 160 + (16 - room) * 4 : 0); if (!best || cost < best.cost) best = { cost, way, x, y: spot.y - 4, spot };
         }
         options.push(best!);
       }
       let best: Place | null = null; for (const spot of spots) for (const lean of [0.5, 0.2, 0.8]) {
         const x = Math.min(east - long, Math.max(west, spot.x - long * lean)), y = high(x - 4, x + long + 4) - 12 - tall / 2; if (y - tall / 2 < highest || spot.x < x + 6 || spot.x > x + long - 6) continue;
-        const cost = -spot.facing * 60 + spot.off * 45 + (spot.depth - nearest) * 70 - (spot.s === n.now ? 46 : 0) + 90 + (spot.y - y) * 1.3 + (n.way === 'over' ? 0 : 30); if (!best || cost < best.cost) best = { cost, way: 'over', x, y, spot };
+        const cost = -spot.facing * 60 + spot.off * 28 + (spot.depth - nearest) * 120 - (spot.s === n.now ? 46 : 0) + 90 + (spot.y - y) * 1.8 + (n.way === 'over' ? 0 : 30); if (!best || cost < best.cost) best = { cost, way: 'over', x, y, spot };
       }
-      if (best) options.push(best); return options;
+      // A name that finds no decent place stays away. A helping muscle gives way sooner than a main one.
+      if (best) options.push(best); options.push({ cost: n.main ? 330 : 230, way: null, x: 0, y: 0, spot: spots[0] }); return options;
     });
     let least = Infinity, chosen: Place[] = own.map((x) => x[0]); const all = own.reduce((n, x) => n * x.length, 1);
     for (let c = 0; c < all; c += 1) {
@@ -102,7 +105,7 @@ export class Overlay {
       }
       const over = now.map((p, i) => ({ p, i })).filter((e) => e.p.way === 'over'); over.forEach((e, k) => {
         for (const f of now.map((p, i) => ({ p, i }))) {
-          if (f.i === e.i || (f.p.way === 'over' && over.findIndex((x) => x.i === f.i) > k)) continue; const a = there[e.i], b = there[f.i];
+          if (f.i === e.i || !f.p.way || (f.p.way === 'over' && over.findIndex((x) => x.i === f.i) > k)) continue; const a = there[e.i], b = there[f.i];
           if (Math.abs(e.p.y - f.p.y) < (a.tall + b.tall) / 2 + 6 && e.p.x < f.p.x + b.long + 8 && e.p.x + a.long > f.p.x - 8) cost += 300;
           const inner = f.p.way === 'right' ? f.p.x : f.p.x + b.long, x = e.p.spot.x; if (f.p.way !== 'over' && (x - f.p.spot.x) * (x - inner) < 0 && f.p.y > e.p.y - 4 && Math.min(f.p.y, f.p.spot.y) < e.p.spot.y) cost += 160;
         }
@@ -122,14 +125,14 @@ export class Overlay {
       // A name stays with the point it leads to until that one clearly turns away, so it does not jump about.
       const spots = n.spots.map((s) => ({ s, off: this.off.get(s) ?? 1, ...this.renderer.project(s, v) })).filter((p) => p.facing > (p.s === n.now ? 0.12 : 0.3) && p.y > highest && p.y < lowest + 10 && !!outline && !this.hidden(outline, p.x, p.y, p.depth) && (!bench || this.renderer.where(p.s)[1] > bench + 0.04));
       // While the camera is on its way the names step back, and come up again as it arrives.
-      const want = n.wanted && spots.length && steady && visible > 0.99 ? 1 : 0; if (n.shown !== want) { n.shown = calm ? want : Math.min(1, Math.max(0, n.shown + Math.sign(want - n.shown) * ms / (want ? 380 : 160))); more = true; }
+      const want = n.wanted && !n.away && spots.length && steady && visible > 0.99 ? 1 : 0; if (n.shown !== want) { n.shown = calm ? want : Math.min(1, Math.max(0, n.shown + Math.sign(want - n.shown) * ms / (want ? 380 : 160))); more = true; }
       if (n.shown === 0 && !n.wanted) { n.line.remove(); n.end.remove(); n.word.remove(); this.names.splice(this.names.indexOf(n), 1); continue; }
       if (spots.length && outline && (n.wanted || n.shown > 0)) there.push({ n, spots, long: Math.max(...[...n.word.children].map((t) => (t as SVGTSpanElement).getComputedTextLength())) || n.rows[0].length * size * 0.53, tall: size * (1 + LEAD * (n.rows.length - 1)) });
       n.line.setAttribute('stroke', line); n.end.setAttribute('fill', line); n.word.setAttribute('fill', ink); n.word.setAttribute('stroke', wall);
       n.line.style.opacity = String(Math.min(1, n.shown * 3) * 0.9); n.end.style.opacity = String(Math.min(1, n.shown * 3)); n.word.style.opacity = String(Math.max(0, n.shown * 1.7 - 0.7)); if (!spots.length && n.shown === 0) { n.x = n.y = null; n.way = null; n.now = -1; }
     }
     if (outline && there.length) this.settle(there, outline, free, v, wide, highest, lowest).forEach((best, i) => {
-      const { n, long, tall } = there[i], to = best.spot, over = best.way === 'over', right = best.way === 'right', turned = n.way !== best.way; n.now = to.s; n.way = best.way;
+      const { n, long, tall } = there[i]; if (n.away !== !best.way) { n.away = !best.way; more = true; } if (!best.way) return; const to = best.spot, over = best.way === 'over', right = best.way === 'right', turned = n.way !== best.way; n.now = to.s; n.way = best.way;
       // A name slides to its place. One that changes sides goes there at once, for it would have to pass over the body.
       if (n.y === null || n.x === null || turned || n.shown < 0.05 || calm) { n.x = best.x; n.y = best.y; } else { const k = 1 - Math.exp(-ms / 130); n.x += (best.x - n.x) * k; n.y += (best.y - n.y) * k; if (Math.abs(best.y - n.y) + Math.abs(best.x - n.x) > 0.4) more = true; }
       // `y` is the middle of the word. The line grows out of the muscle and the word follows.

@@ -102,7 +102,7 @@ export class BodyEngine {
     light(this.mains, o.main); light(this.helps, o.help.filter((g) => !o.main.includes(g)));
     for (const [id, d] of this.marks) d.to(o.joints?.includes(id) ? 1 : 0, calm ? 200 : 420, late(d));
     this.seat.to(o.pose === 'sit-to-stand' ? 1 : 0, calm ? 1 : 320, 0);
-    if (first || o.names !== was.names || o.textScale !== was.textScale || !same(o.main, was.main) || !same(o.help, was.help)) this.overlay.set(o.names ? [...o.main, ...o.help] : [], clamp(o.textScale ?? 1, 1, 1.4));
+    if (first || o.names !== was.names || o.textScale !== was.textScale || !same(o.main, was.main) || !same(o.help, was.help)) this.overlay.set(o.names ? o.main : [], o.names ? o.help : [], clamp(o.textScale ?? 1, 1, 1.4));
     const s = o.shot, w = was.shot, moved = first || s.turn !== w.turn || s.tilt !== w.tilt || s.close !== w.close || s.on !== w.on;
     if (first) this.aim(true, true); else if (moved && calm) this.pending = () => this.aim(true, true); else this.aim(moved);
     window.clearTimeout(this.idle); this.idle = window.setTimeout(() => this.prepare(), 700); this.wake();
@@ -212,7 +212,7 @@ export class BodyEngine {
   }
   /** Points spread over the chair, the counter and the weights. */
   private things(t: Fitted, row: Float32Array): number[][] {
-    const out: number[][] = [], x = t.bones * STRIDE; if (this.seat.goal > 0) for (const s of [-1, 1]) for (let k = 0; k <= 12; k += 1) { const y = k / 12 * SEAT.tall; out.push([s * SEAT.half[0], y, SEAT.back - SEAT.half[1] - 0.03 * k / 12]); if (y < SEAT.rise + 0.02) out.push([s * SEAT.half[0], y, SEAT.back + SEAT.half[1]]); }
+    const out: number[][] = [], x = t.bones * STRIDE; if (this.seat.goal > 0) for (const s of [-1, 1]) for (let k = 0; k <= 12; k += 1) { const y = k / 12 * SEAT.tall; out.push([s * SEAT.half[0], y, SEAT.back - SEAT.half[1] - 0.03 * k / 12]); out.push([s * k / 12 * SEAT.half[0], SEAT.tall, SEAT.back - SEAT.half[1] - 0.03]); if (y < SEAT.rise + 0.02) out.push([s * SEAT.half[0], y, SEAT.back + SEAT.half[1]]); }
     for (const b of t.blocks ?? []) for (const s of [-1, 1]) for (const z of [-1, 1]) for (let k = 0; k <= 14; k += 1) out.push([b.mid[0] + s * b.half[0], b.mid[1] + (k / 7 - 1) * b.half[1], b.mid[2] + z * b.half[2]]);
     for (let i = 0; i < t.bells; i += 1) for (const s of [-1, 1]) for (const y of [-0.055, -0.02, 0.02, 0.055]) out.push([0, 1, 2].map((k) => row[x + 3 + i * 3 + k] + row[x + 9 + i * 3 + k] * s * 0.13 + (k === 1 ? y : 0)));
     return out;

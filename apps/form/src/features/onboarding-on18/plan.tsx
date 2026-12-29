@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
-import { areasPhrase, choicesFor, keptEasy, DAY_NAMES, inUnits, weightOf, WEIGHT_STEP, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
+import { areasPhrase, choicesFor, keptEasy, DAY_NAMES, inUnits, minutesOf, swapTo, weightOf, WEIGHT_STEP, moveOf, workoutOf, workoutOn, type Answers, type Day, type Part } from './model';
 import type { FlowView } from './scene';
 import type { SourceId } from './sources';
 import { Head, Switch, type StepProps } from './steps';
@@ -13,14 +13,16 @@ import { Act, Button, Chip, Option, Reply, s, Sheet, T, useLook } from './ui';
 
 export const doseOf = (p: Part): string => {
   const reps = [...new Set(p.sets.map((x) => x.reps))].sort((a, b) => a - b), unit = p.move.hold ? 'seconds' : 'reps';
-  return `${p.sets.length} sets, ${reps.length > 1 ? `${reps[0]} to ${reps[reps.length - 1]}` : reps[0]} ${unit}`;
+  return `${p.sets.length} sets, ${reps.length > 1 ? `${reps[0]} to ${reps[reps.length - 1]}` : reps[0]} ${unit}${p.move.sides ? ' each side' : ''}`;
 };
 /** The weight in words: what was set by hand, or how to choose one. */
 export const loadOf = (p: Part, a: Answers): string => {
   const set = [...new Set(p.sets.map((_, i) => weightOf(p, i, a)).filter((x): x is number => x !== null))].sort((x, y) => x - y);
-  return p.move.load === 'light' && set.length ? `${set.length > 1 ? `${set[0]} to ${set[set.length - 1]}` : set[0]} ${a.units}` : loadWords(p, a);
+  return p.move.load === 'light' && set.length ? `${set.length > 1 ? `${set[0]} to ${set[set.length - 1]}` : set[0]} ${a.units}${p.move.needs === 'dumbbells' && !p.move.sides ? ' in each hand' : ''}` : loadWords(p, a);
 };
-const loadWords = (p: Part, a: Answers): string => (p.move.load === 'bodyweight' ? 'bodyweight' : p.move.load === 'band' ? 'light band' : a.experience === 'regular' ? 'your usual weight, less a little' : 'a light weight you choose');
+const loadWords = (p: Part, a: Answers): string => (p.move.load === 'bodyweight' ? 'bodyweight' : p.move.load === 'band' ? 'light band' : a.experience === 'regular' ? 'just under your usual weight' : 'a light weight you choose');
+/** An empty barbell. */
+const BAR = { lb: 45, kg: 20 } as const;
 const MIN = { reps: 3, hold: 5 }, MAX = { reps: 20, hold: 60 };
 
 export function PlanStep({ answers, answer, view, setView, undo, openSource, reveal }: StepProps) {
@@ -30,7 +32,7 @@ export function PlanStep({ answers, answer, view, setView, undo, openSource, rev
   const w = workoutOf(view.workout, answers), days = answers.days.filter((d) => workoutOn(d, answers) === view.workout).map((d) => DAY_NAMES[d]);
   return (
     <>
-      <Head title="Your first plan" lead={`${answers.days.length} ${answers.days.length === 1 ? 'day' : 'days'} a week, about ${answers.minutes} minutes each. Tap a movement to see it.`} />
+      <Head title="Your first plan" lead={`${answers.days.length} ${answers.days.length === 1 ? 'day' : 'days'} a week, about ${minutesOf(w.parts, answers)} minutes. Tap a movement to see it.`} />
       {answers.days.length > 1 ? <Switch left="Workout A" right="Workout B" on={view.workout === 'B'} onChange={(b) => setView({ workout: b ? 'B' : 'A', open: null })} testID="on18-workout" /> : null}
       <T role="body"><T role="strong">{w.name}.</T> {days.length ? days.join(', ') : ''}</T>
       {undo && !view.open ? <Reply text={undo.text} onUndo={undo.run} /> : null}
@@ -59,7 +61,7 @@ function Row({ onPlace, part, answers, open, onToggle, answer, undo, openSource 
           <SetEditor part={part} answers={answers} answer={answer} chosen={Math.min(chosen, part.sets.length - 1)} onChoose={setChosen} />
           {undo ? <Reply text={undo.text} onUndo={undo.run} /> : null}
           <View style={v.cues}>{move.cues.map((c) => <T key={c} role="body" tone="soft">{c}</T>)}</View>
-          {swapping ? <View accessibilityRole="radiogroup" accessibilityLabel="Swap for">{others.map((o) => <Option key={o.id} label={o.name} detail={o.load === 'bodyweight' ? 'Bodyweight' : o.load === 'band' ? 'Band' : 'With a weight'} on={o.id === move.id} onPress={() => { if (o.id !== move.id) answer({ swaps: { ...answers.swaps, [part.slot]: o.id } }, `${move.name} becomes ${o.name.toLowerCase()}.`); setSwapping(false); }} testID={`on18-swap-${o.id}`} />)}{others.length < 2 ? <T role="small" tone="soft">There is one version for what you have. Add equipment to see more.</T> : null}</View> : null}
+          {swapping ? <View accessibilityRole="radiogroup" accessibilityLabel="Swap for">{others.map((o) => <Option key={o.id} label={o.name} detail={o.load === 'bodyweight' ? 'Bodyweight' : o.load === 'band' ? 'Band' : 'With a weight'} on={o.id === move.id} onPress={() => { if (o.id !== move.id) answer(swapTo(answers, part.slot, o.id), `${move.name} becomes ${o.name.toLowerCase()}.`); setSwapping(false); }} testID={`on18-swap-${o.id}`} />)}{others.length < 2 ? <T role="small" tone="soft">There is one version for what you have. Add equipment to see more.</T> : null}</View> : null}
           <View style={s.replyActs}><Act label={swapping ? 'Keep this one' : 'Swap this movement'} onPress={() => setSwapping(!swapping)} testID="on18-swap" /><Act label="Why this many" onPress={() => openSource('effort', `Your plan: ${doseOf(part)}, and each set ends when one or two more would still be possible. The number of sets and reps is form’s own starting point.`)} testID="on18-why" /></View>
         </Reanimated.View>
       ) : null}
@@ -75,7 +77,7 @@ export function SetEditor({ part, answers, answer, chosen, onChoose, logged = []
     <View style={v.editor}>
       <View style={v.sets} accessibilityRole="radiogroup" accessibilityLabel="Sets">{part.sets.map((x, i) => { const w = weightOf(part, i, answers), done = logged.includes(x.key); return <Chip key={x.key} label={`${x.reps}${hold ? ' s' : ''}${w && move.load === 'light' ? ` × ${w} ${answers.units}` : ''}`} detail={done ? 'Logged' : `Set ${i + 1}`} spoken={`Set ${i + 1}, ${x.reps} ${unit}${done ? ', logged' : ''}`} on={i === chosen} onPress={() => onChoose(i)} style={v.set} testID={`on18-set-${i}`} />; })}</View>
       <Stepper name={hold ? 'Seconds' : 'Reps'} value={`${now.reps}`} onLess={() => setReps(now.reps - by)} onMore={() => setReps(now.reps + by)} testID="on18-reps" set={chosen + 1} />
-      {move.load === 'light' ? <Stepper name="Weight" value={weight ? `${weight}` : 'Not set'} unit={<Act label={answers.units} spoken={`Weights in ${answers.units === 'lb' ? 'pounds' : 'kilograms'}. Change`} onPress={() => { const to = answers.units === 'lb' ? 'kg' : 'lb'; answer({ units: to, weights: inUnits(answers.weights, to) }); }} testID="on18-units" />} onLess={() => setWeight((weight ?? 0) - jump)} onMore={() => setWeight((weight ?? 0) + jump)} testID="on18-weight" set={chosen + 1} /> : null}
+      {move.load === 'light' ? <Stepper name="Weight" value={weight ? `${weight}` : 'Not set'} unit={<Act label={answers.units} spoken={`Weights in ${answers.units === 'lb' ? 'pounds' : 'kilograms'}. Change`} onPress={() => { const to = answers.units === 'lb' ? 'kg' : 'lb'; answer({ units: to, weights: inUnits(answers.weights, to) }); }} testID="on18-units" />} onLess={() => setWeight((weight ?? 0) - jump)} onMore={() => setWeight(weight ? weight + jump : move.needs === 'barbell' ? BAR[answers.units] : jump)} testID="on18-weight" set={chosen + 1} /> : null}
     </View>
   );
 }
@@ -89,17 +91,27 @@ function Stepper({ name, value, unit, onLess, onMore, testID, set }: { name: str
     </View>
   );
 }
+/** A tap is one step. Holding it goes on until the finger lifts. */
 const Round = ({ label, icon, onPress, testID }: { label: string; icon: 'plus' | 'minus'; onPress: () => void; testID: string }) => {
-  const { p } = useLook();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} testID={testID} style={({ pressed }) => [v.round, { borderColor: p.edge }, pressed && { backgroundColor: p.pressed }]}><Icon name={icon} size="inline" color={p.ink} /></Pressable>;
+  const { p } = useLook(), run = useRef(onPress), going = useRef<ReturnType<typeof setInterval> | null>(null); run.current = onPress;
+  const stop = () => { if (going.current) clearInterval(going.current); going.current = null; };
+  useEffect(() => stop, []);
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} onLongPress={() => { stop(); going.current = setInterval(() => run.current(), pace.repeat); }} onPressOut={stop} testID={testID} style={({ pressed }) => [v.round, { borderColor: p.edge }, pressed && { backgroundColor: p.pressed }]}><Icon name={icon} size="inline" color={p.ink} /></Pressable>;
 };
 
+const todayIndex = () => (new Date().getDay() + 6) % 7;
 /** Days from now to the next training day after today. `today` can be passed in for tests. */
-export const nextIn = (a: Answers, today = ((new Date().getDay() + 6) % 7)): number => { for (let i = 1; i < 8; i += 1) if (a.days.includes(((today + i) % 7) as Day)) return i; return 1; };
-const dayIn = (n: number) => (n === 1 ? 'Tomorrow' : DAY_NAMES[(((new Date().getDay() + 6) % 7) + n) % 7]);
+export const nextIn = (a: Answers, today = todayIndex()): number => { for (let i = 1; i < 8; i += 1) if (a.days.includes(((today + i) % 7) as Day)) return i; return 1; };
+const dayIn = (n: number) => (n === 1 ? 'Tomorrow' : DAY_NAMES[(todayIndex() + n) % 7]);
+
+/** The next training day after today and the workout that waits there. */
+export const nextWords = (a: Answers): string => { const n = nextIn(a); return `${n === 1 ? 'tomorrow' : DAY_NAMES[(todayIndex() + n) % 7]}, ${a.days.length > 1 ? 'workout B' : 'the same workout'}`; };
+/** Whether a clinician should look first, before anything in the plan. */
+export const seeFirst = (a: Answers): boolean => (a.worsening === 'yes' || a.worsening === 'unsure') && a.areas.includes('other');
 
 export function StartStep({ answers, view, setView }: StepProps) {
-  const next = nextIn(answers);
+  const next = nextIn(answers), wait = seeFirst(answers);
+  useEffect(() => { if (wait) setView({ when: null, remind: 'none' }); }, [wait]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!workoutOf('A', answers).parts.length) return null;
   if (view.booked) return <View style={v.side}><Button kind="quiet" label="Open it now" onPress={() => setView({ booked: false, when: 0 })} testID="on18-open-now" /></View>;
   return (
@@ -119,7 +131,8 @@ StartStep.Reply = ({ answers, view, setView }: StepProps) => {
   const logged = view.log.length; if (logged && !view.booked && view.when === 0) return <T role="body">You stopped after {logged} {logged === 1 ? 'set' : 'sets'}. They are kept, and you can go on from there.</T>;
   if (view.booked) return <Reply text={view.when ? `Set for ${dayIn(view.when).toLowerCase() === 'tomorrow' ? 'tomorrow' : dayIn(view.when)}${view.remind === 'none' ? ', without a reminder' : `, with a reminder at ${view.remind === 'morning' ? '7:30 AM' : '5:30 PM'}`}. It never starts by itself.` : 'No day set. You will find it under Today, and it never starts by itself.'} onUndo={() => setView({ booked: false })} />;
   const w = workoutOf('A', answers);
-  return <T role="body" tone="soft">{w.name}: {w.parts.length} movements, about {answers.minutes} minutes. Opening it does not start it.</T>;
+  if (seeFirst(answers)) return <T role="body">Have what you marked checked by a clinician before you begin. The plan waits for you.</T>;
+  return <T role="body" tone="soft">{w.name}: {w.parts.length} movements, about {minutesOf(w.parts, answers)} minutes. Opening it does not start it.</T>;
 };
 
 export function ConfirmSheet({ answers, view, onClose, onBegin, onSource }: { answers: Answers; view: FlowView; onClose: () => void; onBegin: () => void; onSource: (id: SourceId) => void }) {
@@ -127,8 +140,9 @@ export function ConfirmSheet({ answers, view, onClose, onBegin, onSource }: { an
   return (
     <Sheet title={`Workout A: ${w.name.toLowerCase()}`} onClose={onClose} testID="on18-confirm"
       footer={<>{w.parts.length ? <Button label={logged ? 'Continue this workout' : 'Begin this workout'} onPress={onBegin} testID="on18-begin" /> : null}<Button kind="plain" label="Not now" onPress={onClose} testID="on18-not-now" /></>}>
-      <T role="body" tone="soft">About {answers.minutes} minutes. Stop whenever you like; what you did still counts.{logged ? ` You have logged ${logged} ${logged === 1 ? 'set' : 'sets'} so far.` : ''}</T>
+      <T role="body" tone="soft">About {minutesOf(w.parts, answers)} minutes. Stop whenever you like; what you did still counts.{logged ? ` You have logged ${logged} ${logged === 1 ? 'set' : 'sets'} so far.` : ''}</T>
       <View style={v.list}>{w.parts.map((x) => <View key={x.slot} style={v.listRow}><T role="strong" style={s.fill}>{x.move.name}</T><T role="body" tone="soft">{doseOf(x)}</T></View>)}</View>
+      {answers.worsening === 'yes' || answers.worsening === 'unsure' ? <T role="strong">{seeFirst(answers) ? 'Have what you marked checked by a clinician before you begin.' : 'Have what is new, severe or getting worse checked by a clinician. The movements that load it are left out until then.'}</T> : null}
       {easy.length ? <T role="body">Chosen to go easy on your {areasPhrase(easy)}.</T> : null}
       <View><T role="body">If you have a known heart, metabolic or kidney condition, or chest pain or breathlessness with effort, check with a clinician before you begin.</T><Act label="Where this advice comes from" onPress={() => onSource('check')} /></View>
     </Sheet>

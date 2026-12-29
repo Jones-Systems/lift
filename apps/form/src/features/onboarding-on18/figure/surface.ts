@@ -80,13 +80,17 @@ export function topAt(x: number, y: number, z: number): number {
 export function hairAt(x: number, y: number, z: number): number {
   return 1.502 + 0.128 * step01(-0.045, 0.07, z) + 2.2 * x * x * step01(0.02, 0.07, z) - y;
 }
-/** The same two lines for the shader. */
+/** The same two lines for the shader, and where the legs of the shorts meet. */
 export const dressGLSL = `
 float topAt(vec3 p){ float ax=abs(p.x), neck=p.y-((p.z>0.?1.35:1.4)+.085*pow(ax/.062,4.)), hole=ax-(.215-.1*smoothstep(1.22,1.37,p.y)); return max(max(max(neck,hole),${TOP_HEM.toFixed(3)}-p.y),p.y-1.47); }
+float gusset(vec3 p){ vec3 q=(p-vec3(0.,.785,-.005))/vec3(.075,.095,.12); q*=q; q*=q; return exp(-q.x-q.y-q.z); }
 float hairAt(vec3 p){ return 1.502+.128*smoothstep(-.045,.07,p.z)+2.2*p.x*p.x*smoothstep(.02,.07,p.z)-p.y; }`;
 
 /** Above this height the skin of the shoulder belongs to the arm as well as to the top, in metres. */
 export const ARM_TOP = 1.285;
+
+/** Where the legs of the shorts meet: 1 in the middle, 0 a hand's breadth away. Plain cloth spans it from front to back. */
+const gusset = (x: number, y: number, z: number): number => Math.exp(-((x / 0.062) ** 4) - ((y - 0.768) / 0.075) ** 4 - ((z + 0.005) / 0.105) ** 4);
 
 /** Lets the cloth hang a little: it follows the body but bridges its grooves, as knitted cotton does. */
 function drape(fig: Figure, pos: Float32Array, cloth: Float32Array): void {
@@ -94,8 +98,9 @@ function drape(fig: Figure, pos: Float32Array, cloth: Float32Array): void {
   const n = new Float32Array(fig.count), sum = new Float32Array(fig.count * 3), own = [...new Set(f)].filter((v) => cloth[v] > 0); for (const v of f) n[v] += 2;
   // Front and back of the hips are bridged the most, so the shorts fall as one plain panel. The chest is softened as a shirt softens it.
   const loose = new Float32Array(fig.count); for (const v of own) {
-    const x = fig.base[v * 3], y = fig.base[v * 3 + 1], z = fig.base[v * 3 + 2], panel = Math.exp(-((x / 0.085) ** 4) - ((y - 0.83) / 0.115) ** 4) * step01(-0.01, 0.04, z), seat = Math.exp(-((x / 0.07) ** 2) - ((y - 0.86) / 0.09) ** 2) * step01(0.0, 0.06, -z), chest = Math.exp(-(((y - 1.24) / 0.11) ** 2)) * step01(0.02, 0.08, z);
-    loose[v] = cloth[v] * Math.max(0.36, 0.36 + 0.58 * Math.max(panel, seat * 0.8) + 0.3 * chest);
+    const x = fig.base[v * 3], y = fig.base[v * 3 + 1], z = fig.base[v * 3 + 2], panel = Math.exp(-((x / 0.085) ** 4) - ((y - 0.83) / 0.115) ** 4) * step01(-0.01, 0.04, z), seat = Math.exp(-((x / 0.095) ** 4) - ((y - 0.845) / 0.12) ** 4) * step01(-0.01, 0.04, -z), chest = Math.exp(-(((y - 1.24) / 0.11) ** 2)) * step01(0.02, 0.08, z);
+    loose[v] = cloth[v] * Math.max(0.36, 0.36 + 0.58 * Math.max(panel, seat, gusset(x, y, z) * 1.08) + 0.3 * chest);
+    if (cloth[v]) pos[v * 3 + 1] -= 0.03 * Math.exp(-((x / 0.04) ** 2) - ((y - 0.76) / 0.04) ** 2 - (z / 0.07) ** 2);
   }
   for (let pass = 0; pass < 72; pass += 1) {
     for (const v of f) sum[v * 3] = sum[v * 3 + 1] = sum[v * 3 + 2] = 0;
@@ -117,12 +122,19 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     raise[v] = height[v] * shape.definition * (1 - cloth * 0.8) + cloth * 0.004 + shorts * 0.007 * step01(0.78, HEM + 0.01, y) + (grow ? grow[v] * shape.mass : 0) + hair * (0.01 + 0.0035 * grain);
     // Where cloth bridges a groove there is no groove to be dark.
     const flat = shorts * Math.exp(-((x / 0.1) ** 4) - ((y - 0.83) / 0.13) ** 4), settled = settle(x, y, z, arm); moved.set(settled.map((d) => d * shape.settled), v * 3);
-    extra.set([fig.ao[v] + (1 - fig.ao[v]) * Math.max(flat, cloth * 0.45), fig.edge[v], arm, head], v * 4);
+    extra.set([fig.ao[v] + (1 - fig.ao[v]) * Math.max(flat, cloth * 0.45, shorts * gusset(x, y, z)), fig.edge[v], arm, head], v * 4);
   }
   const pos = lift(fig, raise); for (let o = 0; o < pos.length; o += 1) pos[o] += moved[o]; drape(fig, pos, dressed);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
   // The front of the shorts is lit as the plain panel it is.
-  const nor = normals(pos, fig.indices); for (let v = 0; v < count; v += 1) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], k = dressed[v] * 0.85 * Math.exp(-((x / 0.075) ** 4) - ((y - 0.835) / 0.1) ** 4) * step01(-0.02, 0.03, Math.abs(z)); if (k < 0.01) continue; const to = [x * 3, 0.1, Math.sign(z)], n = [0, 1, 2].map((r) => nor[v * 3 + r] * (1 - k) + to[r] * k), l = Math.hypot(...n) || 1; nor.set(n.map((c) => c / l), v * 3); }
+  const nor = normals(pos, fig.indices); for (let v = 0; v < count; v += 1) { const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], k = dressed[v] * 0.85 * Math.exp(-((x / 0.075) ** 4) - ((y - 0.835) / 0.1) ** 4) * step01(0.03, 0.07, Math.abs(z)); if (k < 0.01) continue; const to = [x * 3, 0.1, Math.sign(z)], n = [0, 1, 2].map((r) => nor[v * 3 + r] * (1 - k) + to[r] * k), l = Math.hypot(...n) || 1; nor.set(n.map((c) => c / l), v * 3); }
+  // Between the legs the light turns over slowly, as on one piece of cloth, so there is neither a hole nor a crease.
+  const own: number[] = []; for (let v = 0; v < count; v += 1) if (dressed[v] > 0 && gusset(base[v * 3], base[v * 3 + 1], base[v * 3 + 2]) > 0.02) own.push(v);
+  const at = new Map(own.map((v, i) => [v, i])), near = new Float32Array(own.length * 4);
+  for (let pass = 0; pass < 26; pass += 1) {
+    near.fill(0); for (let i = 0; i < fig.indices.length; i += 3) for (let k = 0; k < 3; k += 1) { const o = at.get(fig.indices[i + k]); if (o === undefined) continue; for (const j of [1, 2]) { const u = fig.indices[i + (k + j) % 3] * 3; for (let r = 0; r < 3; r += 1) near[o * 4 + r] += nor[u + r]; near[o * 4 + 3] += 1; } }
+    own.forEach((v, i) => { const k = Math.min(1, gusset(base[v * 3], base[v * 3 + 1], base[v * 3 + 2]) * 1.4), n = [0, 1, 2].map((r) => nor[v * 3 + r] * (1 - k) + near[i * 4 + r] / near[i * 4 + 3] * k), l = Math.hypot(...n) || 1; nor.set(n.map((c) => c / l), v * 3); });
+  }
   return { pos, nor, extra };
 }
 

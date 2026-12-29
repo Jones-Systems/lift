@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from 'rea
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import type { InfoId } from './info';
 import {
-  AGES, AREAS, areasPhrase, DAY_NAMES, EXPERIENCES, goalOf, GOALS, LENGTHS, LESSONS, MAX_GOALS, MOMENTS, PERIODS, PLACES, planChange, swapsWithout, TOOLS, toggled, UNKNOWN, versionOf, weekReply, workoutOf, workoutOn,
+  AGES, AREAS, areasPhrase, DAY_NAMES, EXPERIENCES, goalOf, GOALS, LENGTHS, LESSONS, MAX_GOALS, minutesOf, MOMENTS, PERIODS, PLACES, planChange, swapsWithout, TOOLS, toggled, UNKNOWN, versionOf, weekReply, workoutOf, workoutOn,
   type Answers, type AreaId, type Day, type ScreenId, type SlotId, type Tool,
 } from './model';
 import type { FlowView } from './scene';
@@ -129,7 +129,13 @@ export function AheadStep({ answers, view, setView, openSource }: StepProps) {
   );
 }
 /** Five moments on one line. The light runs along it to the one you tap. */
-function Stops({ labels, at, onAt }: { labels: readonly string[]; at: number; onAt: (i: number) => void }) {
+function Stops(props: { labels: readonly string[]; at: number; onAt: (i: number) => void }) {
+  const { large } = useLook();
+  // Larger text has no room for five names on one line, so the same choice becomes five buttons.
+  if (large) return <View style={s.wrap} accessibilityRole="radiogroup" accessibilityLabel="Periods">{props.labels.map((label, i) => <Chip key={label} label={label} on={i === props.at} onPress={() => props.onAt(i)} testID={`on18-stop-${label.replace(/ /g, '-').toLowerCase()}`} style={q.slim} />)}</View>;
+  return <StopLine {...props} />;
+}
+function StopLine({ labels, at, onAt }: { labels: readonly string[]; at: number; onAt: (i: number) => void }) {
   const { p, calm } = useLook(), run = useSharedValue(at / (labels.length - 1));
   useEffect(() => { run.value = withTiming(at / (labels.length - 1), { duration: calm ? 0 : pace.turn }); }, [at, calm, labels.length, run]);
   const light = useAnimatedStyle(() => ({ width: `${run.value * 100}%` }));
@@ -164,6 +170,7 @@ function Spread() {
 
 const SLOTS: readonly SlotId[] = ['squat', 'hinge', 'press', 'pull', 'lunge', 'raise', 'push', 'calf', 'core'];
 export function PlaceStep({ answers, answer, setView, undo, openInfo }: StepProps) {
+  const { large } = useLook();
   const change = (patch: Partial<Answers>) => {
     const after = { ...answers, ...patch }, said = planChange(answers, after), slot = SLOTS.find((x) => versionOf(x, answers).move?.id !== versionOf(x, after).move?.id && versionOf(x, after).move);
     const added = (patch.tools?.length ?? 0) > answers.tools.length;
@@ -173,7 +180,7 @@ export function PlaceStep({ answers, answer, setView, undo, openInfo }: StepProp
   return (
     <>
       <Head title="Where will you train?" help="How equipment changes the plan" onHelp={() => openInfo('place')} />
-      <View style={q.pair} accessibilityRole="radiogroup">{PLACES.map((x) => <Chip key={x.id} label={x.label} on={x.id === answers.place} onPress={() => change({ place: x.id, tools: x.tools })} testID={`on18-place-${x.id}`} style={[s.fill, q.slim]} />)}</View>
+      <View style={large ? s.wrap : q.pair} accessibilityRole="radiogroup">{PLACES.map((x) => <Chip key={x.id} label={x.label} on={x.id === answers.place} onPress={() => change({ place: x.id, tools: x.tools })} testID={`on18-place-${x.id}`} style={[!large && s.fill, q.slim]} />)}</View>
       <T role="strong">What can you use?</T>
       <View style={s.wrap}>
         <Chip label="Only my body" on={!answers.tools.length && answers.place !== null} onPress={() => change({ tools: [], place: answers.place ?? 'home' })} testID="on18-tool-none" />
@@ -265,7 +272,7 @@ export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
   if (view.saved) return (
     <>
       <Head title="Your plan is kept" lead="This is a preview, so nothing was really sent." />
-      <View style={q.kept}>{([['Your days', `${answers.days.map((d) => DAY_NAMES[d]).join(', ')}, about ${answers.minutes} minutes`], ['Your movements', [...new Set([...workoutOf('A', answers).parts, ...workoutOf('B', answers).parts].map((x) => x.move.name))].join(', ')],
+      <View style={q.kept}>{([['Your days', `${answers.days.map((d) => DAY_NAMES[d]).join(', ')}, about ${minutesOf(workoutOf('A', answers).parts, answers)} minutes`], ['Your movements', [...new Set([...workoutOf('A', answers).parts, ...workoutOf('B', answers).parts].map((x) => x.move.name))].join(', ')],
         ...(answers.areas.length ? [['What you go easy on', health ? areasPhrase(answers.areas) : 'Not kept, as you chose. Your movements stay as they are.']] : [])] as const).map(([a, b]) => <View key={a}><T role="strong">{a}</T><T role="body" tone="soft">{b}</T></View>)}</View>
       <Act label="Undo" onPress={() => setView({ saved: false })} testID="on18-undo" />
     </>
@@ -279,7 +286,7 @@ export function KeepStep({ answers, view, setView, openInfo }: StepProps) {
         <Option many label="Save my answers and plan" detail="Needed to keep them" on={agree} onPress={() => setAgree(!agree)} testID="on18-consent-plan" />
         {answers.areas.length ? <Option many label="Save what I go easy on" detail="Optional. Used only to choose movements" on={health} onPress={() => setHealth(!health)} testID="on18-consent-health" /> : null}
       </View>
-      {asked && (!good || !agree) ? <View accessibilityLiveRegion="polite"><T role="smallStrong" tone="lit">{!good ? 'Check the email address.' : 'Tick “Save my answers and plan” to keep it.'}</T></View> : null}
+      {asked && (!good || !agree) ? <View accessibilityLiveRegion="polite"><T role="smallStrong" tone="lit">{!email.trim() ? 'Enter your email address.' : !good ? 'Check the email address.' : 'Tick “Save my answers and plan” to keep it.'}</T></View> : null}
       <Button kind={good ? 'main' : 'quiet'} label="Save my plan" onPress={() => { setAsked(true); if (good && agree) setView({ saved: true }); }} testID="on18-save" />
       <View><T role="small" tone="soft">By saving you agree to the Terms and Privacy Policy.</T><Act label="Read them first" onPress={() => openInfo('terms')} testID="on18-terms" /></View>
     </>

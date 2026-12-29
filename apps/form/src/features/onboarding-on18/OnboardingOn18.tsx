@@ -10,7 +10,7 @@ import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewE
 import { BodyStage } from './figure/BodyStage';
 import type { Group, JointId, StageLook, StageWall } from './figure/stageProps';
 import { EMPTY, MUSCLE, readyFor, SAMPLE, STEPS, stepsFor, workoutOf, type Answers, type ScreenId, type StepId } from './model';
-import { sceneOf, startView, type FlowView } from './scene';
+import { sceneOf, startView, todayOf, type FlowView } from './scene';
 import { AboutStep, AheadStep, CarefulStep, CheckStep, DailyStep, ExperienceStep, GoalStep, KeepStep, LookStep, PlaceStep, ResearchStep, WeekStep, WelcomeStep, type StepProps } from './steps';
 import { ConfirmSheet, PlanStep, StartStep } from './plan';
 import type { SourceId } from './sources';
@@ -34,8 +34,8 @@ export function OnboardingOn18({ initialScreen }: { initialScreen?: string }) {
 
 /** Where the workout opens: at the first set that is not logged yet, or at the beginning after a finished one. */
 function resumeAt(a: Answers, v: FlowView): Partial<FlowView> {
-  const parts = workoutOf('A', a).parts, log = v.finished ? [] : v.log.filter((key) => parts.some((x) => x.sets.some((y) => y.key === key))), part = Math.max(0, parts.findIndex((x) => x.sets.some((y) => !log.includes(y.key))));
-  return { part, set: Math.max(0, parts[part]?.sets.findIndex((y) => !log.includes(y.key)) ?? 0), log, rest: null, finished: false, lit: 0 };
+  const parts = todayOf(a, { ...v, skipped: v.finished ? [] : v.skipped }).parts, log = v.finished ? [] : v.log.filter((key) => parts.some((x) => x.sets.some((y) => y.key === key))), part = Math.max(0, parts.findIndex((x) => x.sets.some((y) => !log.includes(y.key))));
+  return { part, set: Math.max(0, parts[part]?.sets.findIndex((y) => !log.includes(y.key)) ?? 0), log, rest: null, finished: false, lit: 0, ...(v.finished ? { skipped: [] } : {}) };
 }
 
 type Bodyless = { h: number; w: number };
@@ -57,7 +57,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   const [picked, setPicked] = useState<Group | null>(null), [turned, setTurned] = useState(false), [live, setLive] = useState(false), [box, setBox] = useState<Bodyless>({ h: Math.min(win.height, 874), w: Math.min(win.width, 402) });
   const wall = WALL[STEPS.find((x) => x.id === screen)?.part ?? ''] ?? (view.finished ? 'dusk' : 'green');
   const look = useMemo(() => (base.id === 'clear' ? base : { ...base, p: { ...base.p, ...chapter[wall] } }), [base, wall]), { p } = look;
-  const steps = stepsFor(answers), index = steps.indexOf(screen as StepId), scroll = useRef<ScrollView | null>(null);
+  const steps = stepsFor(answers), index = steps.indexOf(screen as StepId), counted: readonly StepId[] = steps.filter((x) => x !== 'check'), place = counted.indexOf((screen === 'check' ? 'careful' : screen) as StepId), scroll = useRef<ScrollView | null>(null);
 
   useEffect(() => { if (Platform.OS === 'web') window.parent.postMessage({ type: 'form-preview:screen', screen }, '*'); }, [screen]);
   const go = useCallback((next: ScreenId, way: 1 | -1 = 1) => { setHeading(way); setScreen(next); setPicked(null); setUndo(null); scroll.current?.scrollTo({ y: 0, animated: false }); }, []);
@@ -74,7 +74,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
   const kind = large || box.w < layout.smallWidth ? (PLACE[screen] === 'beside' ? 'above' : PLACE[screen]) : PLACE[screen];
   const top = insets.top + size.header, small = box.h < layout.tall;
   const share = Math.max(WORDS[screen] ?? layout.words, large ? layout.wordsLarge : small ? 0.64 : 0) + (look.id === 'clear' && !large ? 0.04 : 0);
-  const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.7 : 1)) : 0;
+  const words = kind === 'above' ? Math.min(box.h * share, box.h - top - layout.bodyMin * (large ? 0.6 : 1)) : 0;
   const [foot, setFoot] = useState(0), [head, setHead] = useState(0);
   const shown = sceneOf(screen, answers, view), scene = picked ? { ...shown, main: [picked], help: [], strength: 1, names: false } : shown, blocked = screen === 'workout' ? null : readyFor(screen, answers);
   const frame = kind === 'above' ? { top: top + (small ? 0 : space.s), bottom: words, left: 0, right: 0 } : kind === 'full' ? { top: top + space.xxl, bottom: foot, left: 0, right: 0 } : { top: top + head, bottom: foot, left: box.w * layout.side - space.s, right: 0 };
@@ -109,7 +109,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
       {screen === 'workout' ? <WorkoutScreen {...props} words={words} onLeave={() => go('start', -1)} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} /> : (
         <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
           <View style={{ height: insets.top }} pointerEvents="none" />
-          <Header step={index} total={steps.length} part={STEPS.find((x) => x.id === screen)?.part ?? ''} name={label} onBack={index > 0 ? back : undefined} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} />
+          <Header step={place} total={counted.length} part={STEPS.find((x) => x.id === screen)?.part ?? ''} name={label} onBack={index > 0 ? back : undefined} onLook={() => setLook(look.id === 'gallery' ? 'clear' : 'gallery')} />
           {kind === 'beside' ? (
             <Travel key={screen} from={heading} style={s.fill}>
               <View pointerEvents="box-none" onLayout={(e) => setHead(e.nativeEvent.layout.height)}>{STEP_HEAD[screen]?.(props)}</View>
@@ -132,7 +132,7 @@ function Flow({ first, setLook }: { first: ScreenId; setLook: (look: StageLook) 
       {source ? <Sheet title="The research" onClose={() => setSource(null)} testID="on18-source"><SourceView id={source.id} applied={source.applied} /></Sheet> : null}
       {info ? <InfoSheet id={info} answers={answers} onClose={() => setInfo(null)} onSource={(id) => { setInfo(null); setSource({ id }); }} /> : null}
       {confirm ? <ConfirmSheet answers={answers} view={view} onClose={() => setConfirm(false)} onBegin={() => { setConfirm(false); look2(resumeAt(answers, view)); go('workout'); }} onSource={(id) => { setConfirm(false); setSource({ id }); }} /> : null}
-      <View accessibilityLiveRegion="polite" style={f.spoken}><T role="small" style={{ opacity: 0 }}>{index > 0 ? `Step ${index} of ${steps.length - 1}: ${label}` : label}</T></View>
+      <View accessibilityLiveRegion="polite" style={f.spoken}><T role="small" style={{ opacity: 0 }}>{index > 0 ? `Step ${place} of ${counted.length - 1}: ${label}` : label}</T></View>
     </View></LookProvider>
   );
 }
@@ -141,13 +141,13 @@ const STEP_HEAD: Partial<Record<ScreenId, (p: StepProps) => React.ReactNode>> = 
 const STEP_REPLY: Partial<Record<ScreenId, (p: StepProps) => React.ReactNode>> = { goal: GoalStep.Reply, experience: ExperienceStep.Reply, careful: CarefulStep.Reply, start: StartStep.Reply };
 
 function Header({ step, total, part, name, onBack, onLook }: { step: number; total: number; part: string; name: string; onBack?: () => void; onLook: () => void }) {
-  const { p, id } = useLook();
+  const { p, id, large } = useLook();
   return (
     <View style={f.header}>
       {onBack ? <RoundButton icon="arrow-left" label="Back" onPress={onBack} testID="on18-back" /> : <T role="heading" accessibilityLabel="form" style={f.brand}>form</T>}
       {step > 0 ? (
         <View style={f.progress} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${step} of ${total - 1}, ${name}`} accessibilityValue={{ min: 0, max: total - 1, now: step }}>
-          <T role="small" tone="soft" maxFontSizeMultiplier={1.2} numberOfLines={1} style={s.center}>{part ? `${part}, ` : ''}{step} of {total - 1}</T>
+          <T role="small" tone="soft" maxFontSizeMultiplier={1.2} numberOfLines={1} style={s.center}>{part && !large ? `${part}, ` : ''}{step} of {total - 1}</T>
           <View style={[f.track, { backgroundColor: p.track }]}><View style={[f.done, { backgroundColor: p.lit, width: `${(step / (total - 1)) * 100}%` }]} /></View>
         </View>
       ) : <View style={s.fill} />}
