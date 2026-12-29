@@ -1,263 +1,159 @@
-// Filming: the set at its true speed, read from across the room. One large message at a time at the top, the count in
-// ink inside a ring that closes by a fifth per rep, the bar's own line drawn as it travels, and each rep's line drawn
-// along the floor as it happens. While someone is lifting the app only counts; how a rep went waits for the replay.
-// Pausing puts the bar back. Nothing but "Carry on" goes on filming, and it starts with being in view again.
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+// Filming: the set at its true speed, read from across the room. The count is the largest thing on the screen, the cue is
+// above it, and five small steps fill as reps finish. While someone is lifting the app only counts; how a rep went waits for
+// the replay. Pausing stands the body still. Nothing but "Carry on" goes on filming, and it starts with being in view again.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
-import {
-  cachedRep, clock, filmedText, INTRO_MS, liftFrame, putBack, putBackMs, REP_LINES, repDepth, REPS, repShape, repsText, SAY, setMoment, spoken, STOPS, takingBar, type Holding, type Lines,
-} from './scanModel';
-import type { RoomLayout } from './scanLayout';
-import { partStart } from './reviewModel';
+import { readyPose, type Row } from './figure/poses';
+import type { LiveSource } from './figure/types';
+import { clock, filmedText, REP_LINES, repRow, REPS, repsText, SAY, setMoment, solved, solveSome, spoken, stillProgress, type Lines } from './scanModel';
+import { setLayout } from './scanLayout';
 import { ScanHelp, type HelpView } from './ScanHelp';
-import { BarEnd, LifterLayer, Plate, Room } from './ScanStage';
-import { Caption, Counter, Pill, SampleNote, TopRow, useClock, useStepName, VoiceKey, Words } from './ScanParts';
+import { Count, Loud, Marks, Page, TopRow, useRoom, useStage, useStepName, useTall, VoiceKey } from './ScanParts';
 import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
+import { tone } from './tone.tokens';
+import { Button, W } from './ui';
 
-const M = scan.motion;
-/** Where the lifter was when filming ended, and how long they have already been putting the bar back. */
-export type LastPose = Readonly<{ from: Holding; ms: number }>;
+const M = scan.motion, C = tone.color, G = tone.space;
 
-export function ScanLive({ layout, voice, banked, cue, lastPose, onDone, onCarryOn, onLeave, onGuide }: {
-  layout: RoomLayout; voice: ScanVoice; banked: number;
+export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGuide }: {
+  voice: ScanVoice; banked: number;
   /** The cue on show while lifting: the one the person kept, or the set's own. */
   cue: Lines;
-  lastPose: RefObject<LastPose | null>;
   onDone: (reps: number) => void;
   onCarryOn: (reps: number) => void;
   /** Leaves filming. `kept` is how many reps the person chose to keep; 0 keeps nothing. */
   onLeave: (kept: number) => void;
   onGuide: (reps: number) => void;
 }) {
-  const { compact, large } = useFlowEnv();
-  const [done, setDone] = useState(banked);
-  const [seconds, setSeconds] = useState(0);
-  const [stage, setStage] = useState<'take' | 'lift' | 'said'>('take');
-  const [paused, setPaused] = useState(false);
-  const [help, setHelp] = useState<HelpView | null>(null);
+  const { width, gutter, compact, large } = useFlowEnv(), size = useTall(), stage = useStage(), [room, onRoom] = useRoom();
+  const [done, setDone] = useState(banked), [seconds, setSeconds] = useState(0), [words, setWords] = useState<'begin' | 'lift' | 'said'>('begin');
+  const [paused, setPaused] = useState(false), [help, setHelp] = useState<HelpView | null>(null);
   useStepName('Filming');
-  const { say, hush } = voice;
-  const over = done >= REPS.length;
+  const { say, hush } = voice, over = done >= REPS.length;
 
   // The set ends by itself a moment after the last rep, so that its words are read before the finish.
-  useEffect(() => {
-    if (!over || paused) return undefined;
-    const timer = setTimeout(() => onDone(done), M.endMs);
-    return () => clearTimeout(timer);
-  }, [done, onDone, over, paused]);
+  useEffect(() => { if (!over || paused) return undefined; const timer = setTimeout(() => onDone(done), M.endMs); return () => clearTimeout(timer); }, [done, onDone, over, paused]);
   // The count's own words stay a moment, then the cue comes back for the next rep.
-  useEffect(() => {
-    if (stage !== 'said' || over) return undefined;
-    const timer = setTimeout(() => setStage('lift'), M.wordMs);
-    return () => clearTimeout(timer);
-  }, [done, over, stage]);
-
-  const lines: Lines = paused ? SAY.paused : stage === 'take' ? SAY.take : stage === 'said' ? REP_LINES[done - 1] : cue;
-  // Spoken: taking the bar and the count. The cue stays on the screen without being repeated aloud.
-  const aloud = paused || stage === 'lift' ? '' : spoken(lines);
+  useEffect(() => { if (words !== 'said' || over) return undefined; const timer = setTimeout(() => setWords('lift'), M.wordMs); return () => clearTimeout(timer); }, [done, over, words]);
+  const lines: Lines = paused ? SAY.paused : words === 'begin' ? SAY.begin : words === 'said' ? REP_LINES[done - 1] : cue;
+  // Spoken: when to begin, and the count. The cue stays on the screen without being repeated aloud.
+  const aloud = paused || words === 'lift' ? '' : spoken(lines);
   useEffect(() => { if (aloud) say(aloud); }, [aloud, say]);
 
-  const onLift = useCallback(() => setStage((now) => (now === 'take' ? 'lift' : now)), []);
-  const onRep = useCallback((count: number) => { setDone(count); setStage('said'); haptic(count >= REPS.length ? 'success' : 'medium'); }, []);
-  const pause = (view: HelpView) => {
-    if (over) { onDone(done); return; }
-    hush();
-    setPaused(true);
-    setHelp(view);
-  };
-  const finish = () => (done > 0 ? onDone(done) : pause('none-yet'));
-  const carryOn = () => { voice.allow(); onCarryOn(done); };
-
-  const { gutter, wordsTop } = layout;
-  const timer = compact ? scan.control.timerTight : scan.control.timer;
-  const cap = compact ? scan.words.pairCap : undefined;
-  return (
-    <View testID="scan-live" style={styles.fill}>
-      <Room layout={layout} />
-      <LiveScene layout={layout} banked={banked} running={!paused} done={done} onLift={onLift} onRep={onRep} onSecond={setSeconds} lastPose={lastPose} />
-
-      <View style={[styles.top, { top: wordsTop - scan.room.topRow - scan.room.wordsGap }]}>
-        <TopRow onClose={() => pause('leave')} closeLabel="Stop filming">
-          <View style={styles.fill}>
-            <View style={[styles.timer, compact && styles.timerTight]} accessible accessibilityLabel={`${paused ? 'Paused' : 'Filming'}, ${seconds} seconds`} testID="scan-timer">
-              <View style={[styles.timerDot, paused ? styles.timerDotPaused : null]} />
-              <Words size={timer.size} line={timer.line} cap={timer.cap} role="bodyStrong" numberOfLines={1} style={styles.tabular}>{`${paused ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</Words>
-            </View>
-          </View>
-          <SampleNote />
-        </TopRow>
-      </View>
-      <View style={[styles.words, { top: wordsTop, left: gutter, right: gutter }]}>
-        <Caption lines={lines} width={layout.width - gutter * 2} height={layout.wordsEnd - wordsTop} testID="scan-words" />
-      </View>
-      <Counter layout={layout} value={done} share={done / REPS.length} spanMs={M.fillMs} label={`${done} of ${repsText(REPS.length)}`} testID="scan-rep-count">
-        <Words size={scan.counter.note.size} line={scan.counter.note.line} cap={scan.words.noteCap} role="meta" style={styles.note} testID="scan-stops">
-          {paused ? filmedText(done) : STOPS}
-        </Words>
-      </Counter>
-
-      <View style={[styles.controls, { bottom: layout.controlsBottom, left: gutter, right: gutter }]}>
-        {paused ? (
-          <>
-            <Pill kind="quiet" label="Get help" onPress={() => setHelp('menu')} cap={cap} testID="scan-help-open" style={styles.key} />
-            <Pill label="Carry on" onPress={carryOn} cap={cap} testID="scan-paused-carry-on" style={styles.finish} />
-          </>
-        ) : (
-          <>
-            <VoiceKey voice={voice} layout={layout} />
-            <Pill kind="quiet" label="Pause" icon={large || compact ? undefined : 'pause'} onPress={() => pause('menu')} cap={cap} testID="scan-pause" style={styles.key} />
-            <Pill label="Finish set" onPress={finish} cap={cap} testID="scan-finish" style={styles.finish} />
-          </>
-        )}
-      </View>
-
-      {help ? (
-        <ScanHelp view={help} reps={done} voice={voice} onView={setHelp} onCarryOn={carryOn} onDismiss={() => setHelp(null)} onLeave={onLeave} onGuide={() => onGuide(done)} />
-      ) : null}
-    </View>
-  );
-}
-
-/** The part of filming that redraws every frame: the lifter, the bar's line and the rep being drawn along the floor. */
-function LiveScene({ layout, banked, running, done, onLift, onRep, onSecond, lastPose }: {
-  layout: RoomLayout; banked: number; running: boolean; done: number; onLift: () => void; onRep: (count: number) => void; onSecond: (seconds: number) => void;
-  lastPose: RefObject<LastPose | null>;
-}) {
-  const reduce = useReduceMotion();
-  const ended = done >= REPS.length;
-  const ms = useClock(running && !ended);
-  const backMs = useClock(!running || ended);
-  const lifting = ms >= INTRO_MS;
-  const moment = setMoment(ms - INTRO_MS, banked);
-
-  // Solve every rep before the first one starts, a rep at a time, so no frame of the lift has to wait for it.
+  const onRep = useCallback((count: number) => { setDone(count); setWords('said'); haptic(count >= REPS.length ? 'success' : 'medium'); }, []);
+  const onLift = useCallback(() => setWords('lift'), []);
+  const live = useSet({ banked, running: !paused, onSecond: setSeconds, onLift, onRep });
+  const layout = useMemo(() => (room ? setLayout(room, gutter, width) : null), [gutter, room, width]);
   useEffect(() => {
-    let index = 0;
-    let timer = setTimeout(function next() {
-      if (index >= REPS.length) return;
-      cachedRep(index);
-      index += 1;
-      timer = setTimeout(next, 0);
-    }, 0);
+    if (layout) stage.show({ ...(paused ? { pose: readyPose().row, breathe: true } : { live }), bar: true, view: layout.view, glideMs: M.backMs, still: paused ? 'ready' : 'low' });
+  }, [layout, live, paused, stage]);
+
+  const pause = (view: HelpView) => { if (over) { onDone(done); return; } hush(); setPaused(true); setHelp(view); };
+  const carryOn = () => { voice.allow(); onCarryOn(done); };
+  const tight = compact ? s.tight : null;
+  return (
+    <Page testID="scan-live">
+      <TopRow onClose={() => pause('leave')} closeLabel="Stop filming">
+        <View style={s.timer} accessible accessibilityLabel={`${paused ? 'Paused' : 'Filming'}, ${seconds} seconds`} testID="scan-timer">
+          <View style={[s.dot, paused && s.dotPaused]} />
+          <W kind="strong" cap={1.25} numberOfLines={1} style={s.tabular}>{`${paused ? 'Paused' : 'Filming'} ${clock(seconds * 1000)}`}</W>
+        </View>
+      </TopRow>
+      <Loud lines={lines} testID="scan-words" />
+
+      <View onLayout={onRoom} style={[s.room, { minHeight: scan.room.set[size] }]} accessible accessibilityRole="image" accessibilityLabel={paused ? 'Standing with the bar.' : 'A back squat at its real speed, seen from the side.'} />
+      {layout ? (
+        <>
+          <Marks box={layout.marks} clear gone />
+          <View style={[s.side, { left: layout.side.x, top: layout.side.y, width: layout.side.width, height: layout.side.height }]}>
+            <Count value={done} width={layout.side.width} label={`${done} of ${repsText(REPS.length)}`} testID="scan-rep-count">
+              <W kind="title" ink="soft" cap={scan.count.noteCap} testID="scan-stops">{`of ${REPS.length} reps`}</W>
+            </Count>
+          </View>
+        </>
+      ) : null}
+
+      <View style={[s.bottom, { minHeight: scan.bottom[size] }]}>
+        {paused ? <W kind="small" ink="soft" cap={1.6}>{filmedText(done)}</W> : null}
+        <Steps done={done} />
+        <View style={[s.controls, large && s.wrap]}>
+          {paused ? (
+            <>
+              <Button kind="quiet" label="Get help" onPress={() => setHelp('menu')} testID="scan-help-open" style={tight} />
+              <Button label="Carry on" onPress={carryOn} testID="scan-paused-carry-on" style={[s.grow, tight]} />
+            </>
+          ) : (
+            <>
+              <VoiceKey voice={voice} />
+              <Button kind="quiet" icon={compact ? undefined : 'pause'} label="Pause" onPress={() => pause('menu')} testID="scan-pause" style={tight} />
+              <Button label="Finish set" onPress={() => (done > 0 ? onDone(done) : pause('none-yet'))} testID="scan-finish" style={[s.grow, tight]} />
+            </>
+          )}
+        </View>
+      </View>
+      {help ? <ScanHelp view={help} reps={done} voice={voice} onView={setHelp} onCarryOn={carryOn} onDismiss={() => setHelp(null)} onLeave={onLeave} onGuide={() => onGuide(done)} /> : null}
+    </Page>
+  );
+}
+
+/** Runs the set's clock outside React: the body reads its pose from here on every frame, and the screen only hears about whole seconds and finished reps. */
+function useSet({ banked, running, onSecond, onLift, onRep }: { banked: number; running: boolean; onSecond: (seconds: number) => void; onLift: () => void; onRep: (count: number) => void }): LiveSource {
+  const reduce = useReduceMotion(), [ready, setReady] = useState(solved);
+  const [set] = useState(() => {
+    const listeners = new Set<() => void>(), out: Row = readyPose().row.slice(), now: { ms: number; row: Row } = { ms: 0, row: out };
+    const source: LiveSource = { get: () => ({ row: now.row, ghost: null, ghostStrength: 0 }), subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
+    return { now, out, source, tell: () => listeners.forEach((listener) => listener()) };
+  });
+  // Opened straight on this screen the reps are not ready yet. They are worked out while the body still stands.
+  useEffect(() => {
+    if (ready) return undefined;
+    let timer = setTimeout(function more() { if (solveSome() === null) setReady(true); else timer = setTimeout(more, M.solveStepMs); }, M.solveRestMs);
     return () => clearTimeout(timer);
-  }, []);
-
-  const second = Math.floor(ms / 1000);
-  useEffect(() => { onSecond(second); }, [onSecond, second]);
-  useEffect(() => { if (lifting) onLift(); }, [lifting, onLift]);
-  const told = useRef(banked);
-  useEffect(() => { if (lifting && moment.done > told.current) { told.current = moment.done; onRep(moment.done); } }, [lifting, moment.done, onRep]);
-
-  // Reduce Motion: two still poses per rep, the top and the bottom, instead of travel between them.
-  const progress = reduce && moment.progress < 1 ? (repDepth(moment.rep, moment.progress) > 0.5 ? partStart(REPS[moment.rep], 'pause') + 0.001 : 0) : moment.progress;
-  const lift = lifting ? liftFrame(moment.rep, progress) : null;
-  const from: Holding = lift ?? takingBar(reduce ? INTRO_MS : ms);
-  // Paused, or after the last rep: stand up, one step in, and the bar goes back onto its hooks.
-  const putting = !running || ended;
-  const since = putting ? Math.max(0, backMs - (ended ? M.settleMs * 0.6 : 0)) : 0;
-  const shown = putting ? putBack(from, reduce ? putBackMs(from) : since) : from;
-  useEffect(() => { lastPose.current = { from, ms: since }; });
-
-  const slot = (layout.width - layout.gutter * 2) / REPS.length;
-  const moving = lifting && !putting && moment.progress > 0 && moment.progress < 1;
-  const trace = lift && !putting && moment.progress > 0 ? lift.trace : null;
-  return (
-    <>
-      <LifterLayer layout={layout} solved={shown.solved}
-        label={putting ? 'The paper figure puts the bar back on the stand.' : lifting ? 'The paper figure squats with the bar at its real speed.' : 'The paper figure takes the bar and steps back.'}
-        behind={<Plate at={shown.bar} />}
-        front={(
-          <>
-            {trace ? <Path d={trace} fill="none" stroke={scan.color.cut} strokeWidth={scan.line.thread + 2.4} strokeLinecap="round" strokeLinejoin="round" /> : null}
-            {trace ? <Path d={trace} fill="none" stroke={scan.color.thread} strokeWidth={scan.line.thread} strokeLinecap="round" strokeLinejoin="round" /> : null}
-            <BarEnd at={shown.bar} />
-          </>
-        )} />
-      <View style={[styles.strip, { top: layout.stripTop, height: layout.stripHeight, left: layout.gutter, right: layout.gutter }]} testID="scan-strip"
-        accessible accessibilityLabel={`${done} of ${REPS.length} reps filmed`}>
-        {REPS.map((rep, index) => <RepLine key={rep.id} index={index} width={slot} height={layout.stripHeight} done={index < done} />)}
-        {moving ? <LivePen index={moment.rep} progress={reduce ? 0 : moment.progress} width={slot} height={layout.stripHeight} /> : null}
-      </View>
-    </>
-  );
+  }, [ready]);
+  useEffect(() => {
+    if (!running) return undefined;
+    let last: number | null = null, told = banked, second = -1, lifting = false, frame = requestAnimationFrame(function tick(now: number) {
+      // The first rep waits for the poses, never the other way round.
+      const passed = last === null ? 0 : Math.min(500, now - last), next = set.now.ms + passed; last = now;
+      const ms = set.now.ms = ready ? next : Math.min(next, M.introMs - 1);
+      if (Math.floor(ms / 1000) !== second) { second = Math.floor(ms / 1000); onSecond(second); }
+      if (ms >= M.introMs) {
+        if (!lifting) { lifting = true; onLift(); }
+        const { rep, progress, done } = setMoment(ms - M.introMs, banked);
+        set.now.row = repRow(rep, reduce ? stillProgress(rep, progress) : progress, set.out); set.tell();
+        if (done > told) { told = done; onRep(done); }
+        if (done >= REPS.length) return;
+      }
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [banked, onLift, onRep, onSecond, ready, reduce, running, set]);
+  return set.source;
 }
 
-const S = scan.strip;
-/** One rep's own line: across is the time it took, down is how far the bar went. */
-function repPoints(index: number, width: number, height: number, until = 1): [number, number][] {
-  const shape = repShape(index);
-  const last = shape.length - 1;
-  const across = width - S.padX * 2;
-  const deep = height - S.inset * 2;
-  const points: [number, number][] = [];
-  for (let i = 0; i <= last && i / last <= until; i += 1) points.push([S.padX + (i / last) * across, S.inset + shape[i] * deep]);
-  if (until < 1) points.push([S.padX + until * across, S.inset + repDepth(index, until) * deep]);
-  return points;
-}
-const line = (points: readonly (readonly [number, number])[]) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join('');
-
-/** A place for one rep: a dotted rest line while it waits, and once it is done its own line with a quiet tint under it. */
-const RepLine = memo(function RepLine({ index, width, height, done }: { index: number; width: number; height: number; done: boolean }) {
-  const d = useMemo(() => line(repPoints(index, width, height)), [height, index, width]);
-  const reduce = useReduceMotion();
-  const tint = useSharedValue(done ? 1 : 0);
-  useEffect(() => { tint.value = reduce ? (done ? 1 : 0) : withTiming(done ? 1 : 0, { duration: M.tintMs }); }, [done, reduce, tint]);
-  const tinted = useAnimatedStyle(() => ({ opacity: tint.value }));
+/** One step for each rep. It fills when the rep is finished. */
+function Steps({ done }: { done: number }) {
   return (
-    <View style={{ width, height }}>
-      <Reanimated.View style={[styles.layer, tinted]}>
-        <Svg width={width} height={height}><Path d={`${d}Z`} fill={scan.color.wash} /></Svg>
-      </Reanimated.View>
-      <View style={styles.layer}>
-        <Svg width={width} height={height}>
-          {done ? <Path d={d} fill="none" stroke={scan.color.thread} strokeWidth={S.line} strokeLinecap="round" strokeLinejoin="round" />
-            : <Path d={`M${S.padX} ${S.inset} H${width - S.padX}`} fill="none" stroke={scan.color.quiet} strokeWidth={S.quiet} strokeDasharray={S.dash} strokeLinecap="round" />}
-        </Svg>
-      </View>
-      <View style={styles.repNumber}>
-        <Words size={S.label} line={S.labelLine} role="bodyStrong" tone={done ? 'ink' : 'secondary'}>{index + 1}</Words>
-      </View>
-    </View>
-  );
-});
-
-function LivePen({ index, progress, width, height }: { index: number; progress: number; width: number; height: number }) {
-  const points = repPoints(index, width, height, progress);
-  const [x, y] = points[points.length - 1];
-  return (
-    <View style={[styles.pen, { left: index * width, width, height }]}>
-      <Svg width={width} height={height}>
-        <Path d={line(points)} fill="none" stroke={scan.color.thread} strokeWidth={S.line} strokeLinecap="round" strokeLinejoin="round" />
-        <Circle cx={x} cy={y} r={S.dot} fill={scan.color.thread} stroke={scan.color.cut} strokeWidth={scan.line.cut} />
-      </Svg>
+    <View style={s.steps} accessible accessibilityLabel={`${done} of ${REPS.length} reps filmed`} testID="scan-strip">
+      {REPS.map((rep, index) => <Step key={rep.id} done={index < done} />)}
     </View>
   );
 }
+function Step({ done }: { done: boolean }) {
+  const reduce = useReduceMotion(), full = useSharedValue(done ? 1 : 0);
+  useEffect(() => { full.value = reduce ? (done ? 1 : 0) : withTiming(done ? 1 : 0, { duration: M.fillMs }); }, [done, full, reduce]);
+  const fill = useAnimatedStyle(() => ({ width: `${full.value * 100}%` }));
+  return <View style={s.step}><Reanimated.View style={[s.stepFull, fill]} /></View>;
+}
 
-const styles = StyleSheet.create({
-  fill: { flex: 1, minWidth: 0 },
-  layer: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
-  top: { position: 'absolute', left: 0, right: 0 },
-  words: { position: 'absolute', pointerEvents: 'none' },
-  note: { textAlign: 'center', alignSelf: 'center', maxWidth: scan.counter.noteWide },
-  tabular: { fontVariant: ['tabular-nums'] },
-  timer: {
-    alignSelf: 'flex-start', minHeight: scan.control.chipHeight, flexDirection: 'row', alignItems: 'center', gap: scan.gap.tight,
-    paddingHorizontal: scan.control.chipPadX, borderRadius: scan.control.radius, backgroundColor: scan.color.glass, boxShadow: scan.shadow.chip,
-  },
-  timerTight: { paddingHorizontal: scan.control.chipPadXTight },
-  timerDot: { width: scan.control.timerDot, height: scan.control.timerDot, borderRadius: scan.control.radius, backgroundColor: scan.color.danger },
-  timerDotPaused: { backgroundColor: scan.color.control },
-  strip: { position: 'absolute', flexDirection: 'row' },
-  repNumber: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', paddingBottom: scan.strip.numberLift },
-  pen: { position: 'absolute', top: 0, pointerEvents: 'none' },
-  controls: { position: 'absolute', flexDirection: 'row', gap: scan.gap.tight },
-  key: { flexShrink: 0, paddingHorizontal: scan.control.gap * 2 },
-  finish: { flex: 1, paddingHorizontal: scan.gap.block },
+const s = StyleSheet.create({
+  room: { flex: 1, pointerEvents: 'none' }, side: { position: 'absolute', justifyContent: 'center', pointerEvents: 'none' }, grow: { flexGrow: 1 }, tight: { paddingHorizontal: G.s16 }, tabular: { fontVariant: ['tabular-nums'] },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: G.s8 }, dot: { width: scan.dot, height: scan.dot, borderRadius: tone.radius.pill, backgroundColor: C.dangerSoft }, dotPaused: { backgroundColor: C.line },
+  bottom: { justifyContent: 'flex-end', gap: G.s16 }, controls: { flexDirection: 'row', alignItems: 'center', gap: G.s8 }, wrap: { flexWrap: 'wrap' },
+  steps: { flexDirection: 'row', gap: scan.steps.gap }, step: { flex: 1, height: scan.steps.height, borderRadius: tone.radius.pill, backgroundColor: C.faint, overflow: 'hidden' }, stepFull: { height: '100%', borderRadius: tone.radius.pill, backgroundColor: C.brass },
 });

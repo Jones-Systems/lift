@@ -17,10 +17,10 @@ export const kindLabel = (kind: MeasureKind) => MEASURE_KINDS.find((item) => ite
 /** Where the tape goes for each part, in one plain line, and how to hold it there. */
 export const PART_GUIDE: Record<MeasureKind, { place: string; hold: string }> = {
   waist: { place: 'At your belly button', hold: 'Level and snug, not tight.' },
-  hips: { place: 'At the widest part', hold: 'Feet together, tape level.' },
-  chest: { place: 'Up under your arms', hold: 'Level, breathing easily.' },
-  thigh: { place: 'At the widest part', hold: 'Weight on both feet.' },
-  upper_arm: { place: 'Halfway to your elbow', hold: 'Let your arm relax.' },
+  hips: { place: 'Round the widest part', hold: 'Feet together, tape level.' },
+  chest: { place: 'High, under your arms', hold: 'Level, breathing easily.' },
+  thigh: { place: 'Midway from hip to knee', hold: 'Weight on both feet.' },
+  upper_arm: { place: 'Halfway to your elbow', hold: 'Let your arm hang.' },
 };
 
 export const UNITS: readonly { value: LengthUnit; label: string; name: string }[] = [
@@ -70,24 +70,42 @@ function daysBetween(from: string, to: string): number {
 export function compareWithPrior(value: number, prior: SavedEntry, unit: LengthUnit): string {
   const was = fromCm(prior.cm, unit);
   const change = toStep(value - was);
-  if (change === 0) return `The same as ${formatDay(prior.day)}.`;
-  return `${formatValue(Math.abs(change))} ${unit} ${change < 0 ? 'lower' : 'higher'} than ${formatDay(prior.day)}.`;
+  if (change === 0) return `The same as ${formatDay(prior.day)}`;
+  return `${formatValue(Math.abs(change))} ${unit} ${change < 0 ? 'lower' : 'higher'} than ${formatDay(prior.day)}`;
 }
 
-/** One sentence for the trend: first and last value, the span and the difference. */
+/** One sentence for the trend: first and last value, the span and the difference. Nothing about what it means. */
 export function describeTrend(entries: readonly SavedEntry[], unit: LengthUnit): string {
   if (entries.length === 0) return 'Nothing saved yet.';
-  const first = entries[0];
-  const last = entries[entries.length - 1];
-  if (entries.length === 1) return `One entry: ${formatValue(fromCm(first.cm, unit))} ${unit} on ${formatDay(first.day)}.`;
-  const from = fromCm(first.cm, unit);
-  const to = fromCm(last.cm, unit);
-  const change = toStep(to - from);
-  const weeks = Math.max(1, Math.round(daysBetween(first.day, last.day) / 7));
-  const span = `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
-  if (change === 0) return `${formatValue(from)} ${unit} at both ends of ${span}.`;
-  return `From ${formatValue(from)} to ${formatValue(to)} ${unit} over ${span}: ${formatValue(Math.abs(change))} ${unit} ${change < 0 ? 'lower' : 'higher'}.`;
+  const first = entries[0], last = entries[entries.length - 1];
+  const from = `${formatValue(fromCm(first.cm, unit))}\u00a0${unit}`, to = `${formatValue(fromCm(last.cm, unit))}\u00a0${unit}`;
+  if (entries.length === 1) return `One entry so far: ${from} on ${formatDay(first.day)}.`;
+  const change = toStep(fromCm(last.cm, unit) - fromCm(first.cm, unit)), weeks = weeksOf(entries), span = `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
+  if (change === 0) return `${from} at the start and at the end of ${span}.`;
+  return `From ${from} to ${to} in ${span}, which is ${formatValue(Math.abs(change))}\u00a0${unit} ${change < 0 ? 'lower' : 'higher'}.`;
 }
+/** Whole weeks from the first entry to the last, at least one. */
+export const weeksOf = (entries: readonly SavedEntry[]) => (entries.length < 2 ? 0 : Math.max(1, Math.round(daysBetween(entries[0].day, entries[entries.length - 1].day) / 7)));
+
+/* ---------------- how much of the trend is shown ---------------- */
+
+export type MeasureRange = 'recent' | 'all';
+export const RECENT_WEEKS = 4;
+/** A shorter range is offered only when it would leave something out and still leave a line to look at. */
+export const inRange = (entries: readonly SavedEntry[], range: MeasureRange) => {
+  const last = entries.at(-1);
+  return range === 'all' || !last ? entries : entries.filter((entry) => daysBetween(entry.day, last.day) <= RECENT_WEEKS * 7);
+};
+export const rangeWorthwhile = (entries: readonly SavedEntry[]) => { const recent = inRange(entries, 'recent').length; return recent >= 3 && recent < entries.length; };
+
+/* ---------------- saving ---------------- */
+
+/** One number a day for each part: saving again on the same day puts the new number in place of the earlier one. */
+export function withEntry(entries: readonly SavedEntry[], entry: SavedEntry): readonly SavedEntry[] {
+  return [...entries.filter((other) => other.kind !== entry.kind || other.day !== entry.day), entry];
+}
+/** The last number saved before `day`: what today's number is compared with. */
+export const priorTo = (entries: readonly SavedEntry[], day: string) => entries.filter((entry) => entry.day < day).at(-1) ?? null;
 
 /** Invented waist entries, one a week. `SAMPLE_TODAY` is the day the next entry would be saved. */
 export const SAMPLE_TODAY = '2026-12-15';
@@ -100,7 +118,7 @@ export const SAMPLE_HISTORY: readonly SavedEntry[] = [
   { id: 'm-6', kind: 'waist', cm: 82.5, day: '2026-12-01' },
   { id: 'm-7', kind: 'waist', cm: 82.0, day: '2026-12-08' },
 ];
-/** The value the tape opens on for each part. Round numbers are only a place to start sliding from. */
+/** The value the rule opens on for each part. Round numbers are only a place to start from. */
 export const SAMPLE_START_CM: Record<MeasureKind, number> = { waist: 81.4, hips: 100, chest: 95, thigh: 55, upper_arm: 30 };
 
 /** "Saved" entries of one part, oldest first. */
@@ -130,9 +148,11 @@ export function chartScale(values: readonly number[], unit: LengthUnit): ChartSc
 const plainNumber = (value: number) => (Number.isInteger(value) ? String(value) : formatValue(value));
 /** Says what the chart's scale covers, because a short scale makes small changes look bigger. */
 export function describeScale(scale: ChartScale, unit: LengthUnit): string {
-  return `The tape here runs from ${plainNumber(scale.low)} to ${plainNumber(scale.high)} ${unit}, so small changes look bigger than they are.`;
+  return `Shown from ${plainNumber(scale.low)} to ${plainNumber(scale.high)} ${unit}, so small changes look bigger than they are.`;
 }
 export const scaleLabel = plainNumber;
 
 /** What Measurements remembers while the person is in the other view: their entries, unit and saving choice. */
-export type MeasureMemory = Record<string, unknown>;
+export type MeasureMemory = {
+  entries: readonly SavedEntry[]; unit: LengthUnit; savingOn: boolean; kind: MeasureKind; drafts: Record<MeasureKind, number>; view: 'entry' | 'trend';
+};

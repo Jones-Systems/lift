@@ -7,9 +7,9 @@ import { contrastRatio } from '../../src/features/shared/contrast';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { BodyFlow, BODY_STATES } from '../../src/features/feature-flows/body/BodyFlow';
 import {
-  CM_PER_UNIT, openingProgress, partStart, repReadout, REVIEW_LINE_X, reviewFrame, SAMPLE_SET, type RepReview,
+  barPath, inStep, LENSES, NEXT_SET, openingProgress, partStart, repReadout, reviewFrame, SAMPLE_SET, type RepReview,
 } from '../../src/features/feature-flows/body/reviewModel';
-import { overlaps, stageOverlays, type Box } from '../../src/features/feature-flows/body/stageLayout';
+import { labelSize, overlaps, stageLabels, stagePlace, toPicture, type Box, type StageLabel } from '../../src/features/feature-flows/body/stageLayout';
 import { CommunityFlow, COMMUNITY_STATES } from '../../src/features/feature-flows/community/Community';
 import { FLOWS } from '../../src/features/feature-flows/FeatureFlowsGallery';
 import {
@@ -476,95 +476,68 @@ describe('Body: form review and measurements', () => {
 
 describe('Form review stage readings', () => {
   const reps = SAMPLE_SET.reps as readonly RepReview[];
-  // Stage units per screen point: a stage 375, 320, 288, 256 and 228 pt wide (the viewBox is 320 units wide).
-  const scales = [0.85, 1, 1.11, 1.25, 1.4];
-  const platePx = (rep: RepReview, progress: number): Box => {
-    const frame = reviewFrame(rep, progress);
-    return { x: frame.bar[0] + flow.stage.rigShift - flow.stage.plateRadius, y: frame.bar[1] - flow.stage.plateRadius, w: 2 * flow.stage.plateRadius, h: 2 * flow.stage.plateRadius };
-  };
+  // The picture as a small phone, a common phone and a wide column show it: width, height, side margin.
+  const places = [stagePlace(320, 248, true, 16), stagePlace(320, 262, true, 16), stagePlace(375, 280, false, 20), stagePlace(390, 310, false, 20), stagePlace(430, 398, false, 20)];
+  const scales = [1, 1.35, 2];
+  const find = (labels: readonly StageLabel[], key: StageLabel['key']) => labels.find((label) => label.key === key);
 
-  test('every reading stays on the stage, clear of every other reading and of the bar plate, at every moment and width', () => {
+  test('every reading stays on the picture, clear of the two corners and of every other reading, at every moment, width and text size', () => {
     const failures: string[] = [];
-    for (const unitsPerPt of scales) {
-      for (const rep of reps) {
-        for (let step = 0; step <= 50; step += 1) {
-          const progress = step / 50;
-          const frame = reviewFrame(rep, progress);
-          const overlays = stageOverlays(rep, frame, progress, unitsPerPt);
-          const named: [string, Box][] = [
-            ['phase', overlays.phase.box], ['depth', overlays.depth.box], ['knee', overlays.knee.box], ['hip', overlays.hip.box],
-            ['plate', platePx(rep, progress)],
-          ];
-          if (overlays.drift) named.push(['drift', overlays.drift.pill.box]);
-          const where = `rep ${rep.id} at ${progress} (${unitsPerPt} units/pt)`;
-          for (const [name, box] of named) {
-            if (box.x < 0 || box.y < 0 || box.x + box.w > flow.stage.boxWidth || box.y + box.h > flow.stage.boxHeight) failures.push(`${name} leaves the stage: ${where}`);
-          }
-          for (let a = 0; a < named.length; a += 1) {
-            for (let b = a + 1; b < named.length; b += 1) {
-              if (overlaps(named[a][1], named[b][1])) failures.push(`${named[a][0]} covers ${named[b][0]}: ${where}`);
+    let seen = 0;
+    for (const place of places) {
+      for (const scale of scales) {
+        const corner: Box = { x: 0, y: 0, w: place.width, h: 26 * Math.min(scale, 1.35) };
+        for (const rep of [...reps, ...NEXT_SET.reps]) {
+          for (let step = 0; step <= 25; step += 1) {
+            const progress = step / 25, frame = reviewFrame(rep, progress);
+            for (const lens of LENSES) {
+              const other = { name: 'Rep 1', frame: reviewFrame(reps[0], inStep(rep, progress, reps[0])) };
+              const labels = stageLabels(frame, lens, place, scale, other);
+              const where = `${lens}, rep ${rep.id} at ${progress}, ${place.width} wide, text ${scale}`;
+              labels.forEach((label, index) => {
+                seen += 1;
+                const { box } = label;
+                if (box.x < 0 || box.y < 0 || box.x + box.w > place.width || box.y + box.h > place.height) failures.push(`${label.key} leaves the picture: ${where}`);
+                if (overlaps(box, corner)) failures.push(`${label.key} covers the corner words: ${where}`);
+                for (const next of labels.slice(index + 1)) if (overlaps(box, next.box)) failures.push(`${label.key} covers ${next.key}: ${where}`);
+              });
             }
           }
         }
       }
     }
+    expect(seen).toBeGreaterThan(1000);
     expect(failures).toEqual([]);
   });
 
-  test('readings keep one size in screen points whatever width the stage is shown at', () => {
-    const rep = reps[3];
-    const progress = openingProgress(rep);
-    const frame = reviewFrame(rep, progress);
-    for (const unitsPerPt of scales) {
-      const overlays = stageOverlays(rep, frame, progress, unitsPerPt);
-      const heightInPoints = (box: Box) => box.h / unitsPerPt;
-      expect(overlays.knee.size / unitsPerPt).toBeCloseTo(flow.stage.calloutPt, 5);
-      expect(heightInPoints(overlays.knee.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
-      expect(heightInPoints(overlays.hip.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
-      expect(overlays.drift).not.toBeNull();
-      expect(heightInPoints(overlays.drift!.pill.box)).toBeCloseTo(flow.stage.pillHeightEm * flow.stage.calloutPt, 5);
-      expect(overlays.phase.size / unitsPerPt).toBeCloseTo(flow.stage.hudPt, 5);
-      expect(overlays.depth.size / unitsPerPt).toBeCloseTo(flow.stage.hudPt, 5);
-      expect(overlays.stroke / unitsPerPt).toBeCloseTo(flow.stage.pillStrokePt, 5);
-    }
+  test('readings keep one size in screen points whatever height the picture has, and grow with the text up to a cap', () => {
+    const [small, , common, , wide] = places;
+    expect(labelSize(common, 1)).toBe(labelSize(wide, 1));
+    expect(labelSize(small, 1)).toBeGreaterThanOrEqual(14);
+    expect(labelSize(common, 1.2)).toBeGreaterThan(labelSize(common, 1));
+    expect(labelSize(common, 3)).toBe(labelSize(common, 2));
   });
 
-  test('the drift dimension runs from the mid-foot line to the bar, reads the same distance as the bar path, and is gone on the line', () => {
-    const rep = reps[3];
-    const drifting = openingProgress(rep);
-    const frame = reviewFrame(rep, drifting);
-    const overlays = stageOverlays(rep, frame, drifting, 1);
-    const offsetCm = (frame.bar[0] - REVIEW_LINE_X) * CM_PER_UNIT;
-    expect(offsetCm).toBeGreaterThan(flow.stage.dimMinCm);
-    expect(overlays.drift?.pill.text).toBe(`${offsetCm.toFixed(1)} cm`);
-    expect(overlays.drift?.x1).toBe(REVIEW_LINE_X + flow.stage.rigShift);
-    expect(overlays.drift?.x2).toBeCloseTo(frame.bar[0] + flow.stage.rigShift, 5);
-    // It sits above the plate it measures, never over it.
-    expect(overlays.drift!.y).toBeLessThan(frame.bar[1] - flow.stage.plateRadius);
-
-    for (const progress of [0, partStart(rep, 'pause') + 0.0001, 1]) {
-      expect(stageOverlays(rep, reviewFrame(rep, progress), progress, 1).drift).toBeNull();
-    }
-    // A steady rep never leaves the line by more than a centimetre or so: nothing to dimension for most of it.
-    const quiet = reps[0];
-    expect(stageOverlays(quiet, reviewFrame(quiet, 0), 0, 1).drift).toBeNull();
+  test('the drift reading says the same distance as the bar path and the readout, at the picture’s own scale, and is gone on the line', () => {
+    const rep = reps[3], place = places[3], drifting = openingProgress(rep), frame = reviewFrame(rep, drifting);
+    // A metre on the body and a metre on the picture are the same: nothing is exaggerated.
+    const offsetCm = ((toPicture(place, frame.bar)[0] - place.lineX) / place.perMetre) * 100;
+    expect(offsetCm).toBeGreaterThan(2);
+    expect(find(stageLabels(frame, 'path', place), 'drift')?.text.replace(/\u00a0/g, ' ')).toBe(`${offsetCm.toFixed(1)} cm ahead`);
+    const furthest = Math.max(...barPath(rep, 48).map((point) => ((toPicture(place, point)[0] - place.lineX) / place.perMetre) * 100));
+    expect(repReadout(rep).driftCm).toBeCloseTo(furthest, 1);
+    for (const progress of [0, partStart(rep, 'pause') + 0.0001, 1]) expect(stageLabels(reviewFrame(rep, progress), 'path', place)).toEqual([]);
+    for (let step = 0; step <= 20; step += 1) expect(stageLabels(reviewFrame(reps[0], step / 20), 'path', place)).toEqual([]);
   });
 
-  test('the badges name the moment of the rep and where the hip is against the knee line, and agree with the depth readout', () => {
-    const rep = reps[3];
-    const start = stageOverlays(rep, reviewFrame(rep, 0), 0, 1);
-    expect(start.phase.text).toBe('Down · 0.0 s');
-    expect(start.depth.text).toMatch(/^Hip \d+ cm above$/);
-    for (const item of [reps[3], reps[4], reps[0]]) {
-      const bottomAt = partStart(item, 'pause') + 0.0001;
-      const bottom = stageOverlays(item, reviewFrame(item, bottomAt), bottomAt, 1);
-      expect(bottom.phase.text).toMatch(/^Pause · /);
+  test('the depth reading names where the hip is against the knee line, and agrees with the depth readout', () => {
+    const place = places[3], at = (rep: RepReview, progress: number) => find(stageLabels(reviewFrame(rep, progress), 'depth', place), 'depth')!.text.replace(/\u00a0/g, ' ');
+    expect(at(reps[3], 0)).toMatch(/^Hip \d+ cm above$/);
+    for (const item of reps) {
       const { depth } = repReadout(item);
-      // Level reads "Hip level"; otherwise the side the badge names is the side the Depth readout names.
-      expect(bottom.depth.text).toMatch(depth === 'level' ? /^Hip level$/ : new RegExp(`^Hip \\d+ cm ${depth}$`));
+      expect(at(item, partStart(item, 'pause') + 0.0001)).toMatch(depth === 'level' ? /^Hip level$/ : new RegExp(`^Hip \\d+ cm ${depth}$`));
     }
-    // Rep 5 stopped a little high: its badge must never say the hip is below the knee line.
-    const high = partStart(reps[4], 'pause') + 0.0001;
-    expect(stageOverlays(reps[4], reviewFrame(reps[4], high), high, 1).depth.text).toMatch(/above$/);
+    // Rep 5 stopped a little high: its reading must never say the hip is below the knee line.
+    expect(at(reps[4], partStart(reps[4], 'pause') + 0.0001)).toMatch(/above$/);
   });
 });

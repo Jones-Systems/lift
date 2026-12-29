@@ -1,69 +1,47 @@
-// No set yet. Rather than an empty box, the figure shows what a review looks like: it does one squat on arrival while the
-// bar's path is drawn beside it. Tap it to see it again.
-import { useEffect } from 'react';
+// No set yet. The body does one sample squat, so the screen already shows what a review is, and one button starts the
+// first film. Tap the body to see the squat again.
+import { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
-import { ActionButton, T, useFlowEnv } from '../kit';
-import { Gutter } from './BodyPage';
-import { FormStage, stageHeight } from './FormStage';
+import { useFlowEnv } from '../kit';
+import { Figure } from './figure/Figure';
 import { review } from './review.tokens';
-import { SAMPLE_SET, type Lens, type RepReview } from './reviewModel';
+import { SAMPLE_SET, type RepReview } from './reviewModel';
 import { useReviewPlayer } from './reviewPlayer';
-import { LensGlyph } from './ReviewMore';
-import { Light } from './ReviewStage';
+import { FootShade, stageView, useLive } from './ReviewStage';
+import { stagePlace } from './stageLayout';
+import { tone } from './tone.tokens';
+import { Button, W } from './ui';
 
-/** The three readings of a replay, each with its own little drawing. */
-const SHOWS: readonly [Lens, string][] = [['path', 'Where the bar travels'], ['depth', 'How deep you sit'], ['pace', 'How fast each part is']];
+const G = tone.space;
 const SAMPLE = SAMPLE_SET.reps.slice(0, 1) as readonly RepReview[];
+const AT_START = { index: 0, progress: 0 };
 
 export function EmptyReview({ onFilm }: { onFilm: () => void }) {
-  const { width, large } = useFlowEnv();
-  const reduce = useReduceMotion();
-  const player = useReviewPlayer(SAMPLE, { index: 0 });
+  const { width, height, compact, large, gutter } = useFlowEnv(), { bottom } = useSafeAreaInsets();
+  const reduce = useReduceMotion(), player = useReviewPlayer(SAMPLE, AT_START), source = useLive(player, false);
+  const tall = Math.max(review.first.least, Math.min(review.first.most, height * (large ? 0.4 : 0.52)));
+  const view = useMemo(() => { const place = stagePlace(width, tall, compact, gutter); return { ...stageView(place), x: width * 0.5 }; }, [width, tall, compact, gutter]);
   useEffect(() => {
     if (reduce) return undefined;
-    const timer = setTimeout(() => player.replay(), review.time.arriveMs);
+    const timer = setTimeout(() => player.play(), review.time.arriveMs);
     return () => clearTimeout(timer);
   }, [player, reduce]);
   return (
     <View testID="review-empty" style={s.empty}>
-      <Pressable testID="review-empty-figure" accessibilityRole="button" accessibilityLabel="Show a sample squat again" onPress={() => { haptic('selection'); player.toggle(); }}
-        style={{ width, height: stageHeight(width) }}>
-        <FormStage player={player} lens={null} width={width} label="A paper figure doing one squat, seen from the side, with the bar’s path drawn beside it." />
-        <Light player={player} width={width} />
+      <Pressable testID="review-empty-figure" accessibilityRole="button" accessibilityLabel="Show the sample squat again" onPress={() => { haptic('selection'); player.toggle(); }} style={{ width, height: tall }}>
+        <FootShade x={view.x} y={view.y} perMetre={view.perMetre} />
+        <Figure live={source} bar view={view} still="ready" />
       </Pressable>
-      <Gutter>
-        <View style={s.words}>
-          <T role="sectionTitle" accessibilityRole="header">No set to review yet</T>
-          <T tone="secondary">Film a set from the side with your whole body in view. It appears here as a replay you can move through, one rep at a time.</T>
-        </View>
-        <ActionButton label="Film a set" testID="review-empty-how" onPress={onFilm} />
-        <View style={s.trioBlock}>
-          <T role="bodyStrong" accessibilityRole="header">Your replay will show</T>
-          <View style={[s.trio, large && s.trioStacked]}>
-            {SHOWS.map(([lens, words], index) => (
-              <View key={lens} style={[s.item, large && s.itemStacked]}>
-                <LensGlyph lens={lens} order={index} size={review.empty.glyph} />
-                <T role="meta" style={large ? s.itemWords : s.itemWordsCentred}>{words}</T>
-              </View>
-            ))}
-          </View>
-        </View>
-        <T role="meta" tone="secondary">The replay is drawn as a paper figure. Your video stays on your phone and is never shown to anyone.</T>
-      </Gutter>
+      <View style={[s.words, { paddingHorizontal: gutter, paddingBottom: G.s20 + bottom }]}>
+        <W kind="title" accessibilityRole="header">See your own lift from the side</W>
+        <W ink="soft">Film a set with your whole body in view. You can then move through it one rep at a time and see the bar’s path, your depth and your pace.</W>
+        <Button label="Film a set" testID="review-empty-how" onPress={onFilm} style={s.film} />
+      </View>
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  empty: { gap: review.empty.gap },
-  words: { gap: review.empty.gap },
-  trioBlock: { gap: review.empty.trioGap, marginTop: review.empty.trioTop },
-  trio: { flexDirection: 'row', gap: review.empty.trioGap },
-  trioStacked: { flexDirection: 'column' },
-  item: { flex: 1, minWidth: 0, alignItems: 'center', gap: review.empty.trioItemGap },
-  itemStacked: { flexGrow: 0, flexBasis: 'auto', flexDirection: 'row', gap: review.empty.trioGap },
-  itemWords: { flex: 1, minWidth: 0 },
-  itemWordsCentred: { textAlign: 'center' },
-});
+const s = StyleSheet.create({ empty: { flexGrow: 1 }, words: { flexGrow: 1, justifyContent: 'flex-end', gap: G.s10 }, film: { marginTop: G.s12 } });

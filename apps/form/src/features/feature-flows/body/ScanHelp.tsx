@@ -2,16 +2,19 @@
 // closing the sheet never goes on filming. It is also the moment to ask for help: feeling unwell, a set or a camera
 // that is not working out, or a question for the coach. No medical advice: only stopping, sitting down and asking
 // someone nearby. Anything that ends the set asks what to do with the reps filmed so far, and then does exactly that.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { typeStyles } from '../../../variants/a/theme';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
-import { LinkAction, T, useFlowEnv, useTextPoints } from '../kit';
+import { useFlowEnv } from '../kit';
 import { coachAnswer, COACH_OPENERS, FILM, filmedText, repsText } from './scanModel';
-import { Pill, Sheet, SheetChoice, VoiceRow } from './ScanParts';
+import { ScanSheet, SheetChoice, VoiceRow } from './ScanParts';
 import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
+import { tone } from './tone.tokens';
+import { Button, useGrown, W } from './ui';
+
+const C = tone.color, G = tone.space;
 
 export type HelpView = 'menu' | 'unwell' | 'change' | 'lighter' | 'box' | 'filming' | 'coach' | 'stop' | 'leave' | 'none-yet' | 'closed';
 
@@ -32,57 +35,57 @@ export function ScanHelp({ view, reps, voice, onView, onCarryOn, onDismiss, onLe
 }) {
   const [kept, setKept] = useState(0);
   const upTo = BACK[view];
-  const back = upTo ? <LinkAction label="Back" icon="arrow-left" tone="ink" onPress={() => onView(upTo)} testID="scan-help-back" /> : null;
+  const back = upTo ? <Button kind="word" on="sheet" small label="Back" icon="arrow-left" onPress={() => onView(upTo)} testID="scan-help-back" style={s.back} /> : null;
   if (view === 'coach') return <Coach onDismiss={onDismiss} back={back} />;
 
   const close = (count: number) => { setKept(count); onView('closed'); };
   const them = reps === 1 ? 'it' : 'them';
   const keepText = `Stop and keep ${repsText(reps)}`;
-  const carryOn = (label: string, kind: 'main' | 'quiet' | 'bare' = 'main') => <Pill kind={kind} label={label} onPress={onCarryOn} testID="scan-carry-on" />;
+  const carryOn = (label: string, kind: 'main' | 'quiet' | 'word' = 'main') => <Button on="sheet" kind={kind} label={label} onPress={onCarryOn} testID="scan-carry-on" />;
   /** The two honest ways to end a set part-way. `then` runs with the reps the person chose to keep. */
   const ends = (then: (count: number) => void, main = true) => (reps > 0 ? (
     <>
-      <Pill kind={main ? 'main' : 'quiet'} label={keepText} onPress={() => then(reps)} testID="scan-stop-keep" />
-      <Pill kind="bare" label="Stop without keeping" onPress={() => then(0)} testID="scan-stop-drop" />
+      <Button on="sheet" kind={main ? 'main' : 'quiet'} label={keepText} onPress={() => then(reps)} testID="scan-stop-keep" />
+      <Button on="sheet" kind="word" label="Stop without keeping" onPress={() => then(0)} testID="scan-stop-drop" />
     </>
-  ) : <Pill kind={main ? 'main' : 'quiet'} label="Stop filming" onPress={() => then(0)} testID="scan-stop-drop" />);
+  ) : <Button on="sheet" kind={main ? 'main' : 'quiet'} label="Stop filming" onPress={() => then(0)} testID="scan-stop-drop" />);
 
-  const footer: Record<Exclude<HelpView, 'coach'>, React.ReactNode> = {
+  const footer: Record<Exclude<HelpView, 'coach'>, ReactNode> = {
     menu: carryOn('Carry on'),
-    unwell: <>{ends(close)}{carryOn('Carry on when I’m ready', 'bare')}</>,
+    unwell: <>{ends(close)}{carryOn('Carry on when I’m ready', 'word')}</>,
     change: null,
     lighter: carryOn('Carry on'),
     box: carryOn('Carry on'),
     filming: (
       <>
-        <Pill label={reps > 0 ? `Keep ${repsText(reps)}, stop filming` : 'Go on without filming'} onPress={() => onLeave(reps)} testID="scan-without-film" />
-        <Pill kind="quiet" label="See the filming tips again" onPress={onGuide} testID="scan-to-guide" />
+        <Button on="sheet" label={reps > 0 ? `Keep ${repsText(reps)}, stop filming` : 'Go on without filming'} onPress={() => onLeave(reps)} testID="scan-without-film" />
+        <Button on="sheet" kind="quiet" label="See the filming tips again" onPress={onGuide} testID="scan-to-guide" />
       </>
     ),
-    stop: <>{ends(close)}{carryOn('Carry on', 'bare')}</>,
+    stop: <>{ends(close)}{carryOn('Carry on', 'word')}</>,
     leave: <>{carryOn('Carry on')}{ends(onLeave, false)}</>,
-    'none-yet': <>{carryOn('Carry on')}<Pill kind="quiet" label="Stop filming" onPress={() => onLeave(0)} testID="scan-stop-drop" /></>,
-    closed: <Pill label="Close" onPress={() => onLeave(kept)} testID="scan-help-close" />,
+    'none-yet': <>{carryOn('Carry on')}<Button on="sheet" kind="quiet" label="Stop filming" onPress={() => onLeave(0)} testID="scan-stop-drop" /></>,
+    closed: <Button on="sheet" label="Close" onPress={() => onLeave(kept)} testID="scan-help-close" />,
   };
   return (
-    <Sheet key={view === 'menu' ? 'menu' : 'answer'} scrollKey={view} title={TITLES[view]} testID={`scan-help-${view}`}
+    <ScanSheet key={view} title={TITLES[view]} testID={`scan-help-${view}`}
       closeLabel={view === 'closed' ? 'Close' : 'Close this and stay paused'} onClose={view === 'closed' ? () => onLeave(kept) : onDismiss}
-      footer={footer[view] ? <View style={s.actions}>{footer[view]}</View> : undefined}>
+      footer={footer[view] ?? undefined}>
       {view === 'menu' ? (
         <>
-          <T tone="secondary">{`${filmedText(reps)} Nothing is being filmed right now.`}</T>
+          <W ink="inkSoft">{`${filmedText(reps)} Nothing is being filmed right now.`}</W>
           <View style={s.choices}>
             <SheetChoice icon="heart" label="I’m not feeling well" onPress={() => onView('unwell')} testID="scan-help-unwell-open" />
             <SheetChoice icon="circle-question-mark" label="This isn’t working for me" onPress={() => onView('change')} testID="scan-help-filming-open" />
             <SheetChoice icon="message-circle" label="Ask the coach" onPress={() => onView('coach')} testID="scan-help-coach-open" />
           </View>
-          <VoiceRow voice={voice} />
+          <VoiceRow voice={voice} on="sheet" />
         </>
       ) : null}
       {view === 'unwell' ? (
         <>
-          <T>Put the bar back and sit down for a while. If you need help, ask someone near you.</T>
-          {reps > 0 ? <T>{`You’ve filmed ${repsText(reps)}. Keep ${them} to look at another day, or let ${them} go. Either is fine.`}</T> : null}
+          <W ink="ink">Put the bar back and sit down for a while. If you need help, ask someone near you.</W>
+          {reps > 0 ? <W ink="ink">{`You’ve filmed ${repsText(reps)}. Keep ${them} to look at another day, or let ${them} go. Either is fine.`}</W> : null}
         </>
       ) : null}
       {view === 'change' ? (
@@ -93,28 +96,27 @@ export function ScanHelp({ view, reps, voice, onView, onCarryOn, onDismiss, onLe
           <SheetChoice label="Stop here for now" onPress={() => onView('stop')} testID="scan-help-stop-open" />
         </View>
       ) : null}
-      {view === 'lighter' ? <T>With the bar on the stand, take the same amount off each side. A lighter set still counts.</T> : null}
-      {view === 'box' ? <T>Put a steady box or bench behind you. Lower until you just touch it, then stand up again. You always know how far to go.</T> : null}
-      {view === 'filming' ? <T>Filming is only there to help. You can do this set without it, and it counts just the same.</T> : null}
-      {view === 'stop' ? <T>{reps > 0 ? `You’ve filmed ${repsText(reps)}. Keep ${them} to look at, or stop without keeping ${them}.` : 'That’s fine. No reps have been filmed yet.'}</T> : null}
-      {view === 'leave' ? <T>{reps > 0 ? `You’ve filmed ${repsText(reps)}. Keep ${them} to look at, or stop without keeping ${them}.` : 'No reps have been filmed yet.'}</T> : null}
-      {view === 'none-yet' ? <T>{`Film at least one ${FILM.exercise.toLowerCase()} and your replay will be ready to watch.`}</T> : null}
-      {view === 'closed' ? <T>{kept > 0 ? 'What you filmed is in form review whenever you’d like to look. Take care of yourself.' : 'This film isn’t kept. Take care of yourself.'}</T> : null}
+      {view === 'lighter' ? <W ink="ink">With the bar on the stand, take the same amount off each side. A lighter set still counts.</W> : null}
+      {view === 'box' ? <W ink="ink">Put a steady box or bench behind you. Lower until you just touch it, then stand up again. You always know how far to go.</W> : null}
+      {view === 'filming' ? <W ink="ink">Filming is only there to help. You can do this set without it, and it counts just the same.</W> : null}
+      {view === 'stop' ? <W ink="ink">{reps > 0 ? `You’ve filmed ${repsText(reps)}. Keep ${them} to look at, or stop without keeping ${them}.` : 'That’s fine. No reps have been filmed yet.'}</W> : null}
+      {view === 'leave' ? <W ink="ink">{reps > 0 ? `You’ve filmed ${repsText(reps)}. Keep ${them} to look at, or stop without keeping ${them}.` : 'No reps have been filmed yet.'}</W> : null}
+      {view === 'none-yet' ? <W ink="ink">{`Film at least one ${FILM.exercise.toLowerCase()} and your replay will be ready to watch.`}</W> : null}
+      {view === 'closed' ? <W ink="ink">{kept > 0 ? 'What you filmed is in form review whenever you’d like to look. Take care of yourself.' : 'This film isn’t kept. Take care of yourself.'}</W> : null}
       {back}
-    </Sheet>
+    </ScanSheet>
   );
 }
 
 type Line = Readonly<{ id: number; from: 'you' | 'coach'; text: string }>;
 
 /** Three ready questions and always a box for your own, which stays in reach at the foot of the sheet. */
-function Coach({ back, onDismiss }: { back: React.ReactNode; onDismiss: () => void }) {
+function Coach({ back, onDismiss }: { back: ReactNode; onDismiss: () => void }) {
   const [lines, setLines] = useState<readonly Line[]>([]);
   const [text, setText] = useState('');
   const [waiting, setWaiting] = useState<string | null>(null);
   const [focused, setFocused] = useState(false);
-  const points = useTextPoints('body');
-  const { emulated } = useFlowEnv();
+  const { emulated } = useFlowEnv(), grown = useGrown('body', 1.8);
   const next = useRef(1);
 
   const ask = (question: string) => {
@@ -141,26 +143,26 @@ function Coach({ back, onDismiss }: { back: React.ReactNode; onDismiss: () => vo
   const field = (
     <View style={s.actions}>
       <View style={[s.field, focused && s.fieldFocused]}>
-        <TextInput testID="scan-coach-input" value={text} onChangeText={setText} placeholder="Ask anything" placeholderTextColor={scan.color.secondary}
-          accessibilityLabel="Your question for the coach" allowFontScaling={!emulated} selectionColor={scan.color.action} returnKeyType="send"
-          onSubmitEditing={() => ask(text)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={[typeStyles.body, s.input, points]} />
+        <TextInput testID="scan-coach-input" value={text} onChangeText={setText} placeholder="Ask anything" placeholderTextColor={C.inkSoft}
+          accessibilityLabel="Your question for the coach" allowFontScaling={!emulated} selectionColor={C.pine} returnKeyType="send"
+          onSubmitEditing={() => ask(text)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} style={[s.input, emulated && { fontSize: tone.type.body.size * grown }]} />
         <Pressable accessibilityRole="button" accessibilityLabel="Send your question" accessibilityState={{ disabled: !ready }} disabled={!ready}
           onPress={() => ask(text)} testID="scan-coach-send" style={[s.send, !text.trim() && s.sendQuiet]}>
-          <Icon name="send" color={text.trim() ? scan.color.onAction : scan.color.secondary} />
+          <Icon name="send" color={text.trim() ? C.cream : C.inkSoft} />
         </Pressable>
       </View>
       {back}
     </View>
   );
   return (
-    <Sheet key="coach" title="Ask the coach" closeLabel="Close this and stay paused" onClose={onDismiss} testID="scan-help-coach" footer={field} follow={lines.length * 2 + (waiting ? 1 : 0)}>
+    <ScanSheet title="Ask the coach" closeLabel="Close this and stay paused" onClose={onDismiss} testID="scan-help-coach" footer={field} follow={lines.length * 2 + (waiting ? 1 : 0)}>
       {openers.length && !waiting ? (
         <>
-          {lines.length ? null : <T tone="secondary">Pick a question, or write your own.</T>}
+          {lines.length ? null : <W ink="inkSoft">Pick a question, or write your own.</W>}
           <View style={s.openers}>
             {openers.map((item) => (
               <Pressable key={item.ask} accessibilityRole="button" onPress={() => ask(item.ask)} style={({ pressed }) => [s.opener, pressed && s.openerPressed]} testID="scan-coach-opener">
-                <T role="bodyStrong">{item.ask}</T>
+                <W kind="strong" ink="ink">{item.ask}</W>
               </Pressable>
             ))}
           </View>
@@ -170,36 +172,25 @@ function Coach({ back, onDismiss }: { back: React.ReactNode; onDismiss: () => vo
         <View style={s.thread} accessibilityLiveRegion="polite" testID="scan-coach-lines">
           {lines.map((item) => (
             <View key={item.id} style={[s.bubble, item.from === 'you' ? s.mine : s.theirs]}>
-              <T tone={item.from === 'you' ? 'onAction' : 'ink'}>{item.text}</T>
-              {item.from === 'coach' ? <T role="caption" tone="secondary">Sample answer</T> : null}
+              <W ink={item.from === 'you' ? 'cream' : 'ink'}>{item.text}</W>
+              {item.from === 'coach' ? <W kind="label" ink="inkSoft">Sample answer</W> : null}
             </View>
           ))}
-          {waiting ? <T role="meta" tone="secondary">The coach is writing…</T> : null}
+          {waiting ? <W kind="small" ink="inkSoft">The coach is writing…</W> : null}
         </View>
       ) : null}
-    </Sheet>
+    </ScanSheet>
   );
 }
 
 const s = StyleSheet.create({
-  actions: { gap: scan.sheet.tight },
-  choices: { gap: scan.sheet.tight },
-  thread: { gap: scan.sheet.tight },
-  bubble: { maxWidth: scan.sheet.bubbleMax, padding: scan.sheet.bubblePad, borderRadius: scan.sheet.bubble, borderCurve: 'continuous', gap: scan.gap.hair },
-  mine: { alignSelf: 'flex-end', backgroundColor: scan.color.mine, borderBottomRightRadius: scan.sheet.bubbleTail },
-  theirs: { alignSelf: 'flex-start', backgroundColor: scan.color.theirs, borderBottomLeftRadius: scan.sheet.bubbleTail },
-  openers: { flexDirection: 'row', flexWrap: 'wrap', gap: scan.sheet.tight },
-  opener: {
-    maxWidth: scan.sheet.openerMax, minHeight: scan.control.round, justifyContent: 'center', paddingHorizontal: scan.sheet.rowPadX, paddingVertical: scan.sheet.tight,
-    borderRadius: scan.sheet.rowRadius, backgroundColor: scan.color.selection,
-  },
-  openerPressed: { backgroundColor: scan.color.selectionPressed },
-  field: {
-    flexDirection: 'row', alignItems: 'center', gap: scan.sheet.tight, minHeight: scan.sheet.field + scan.gap.tight, paddingLeft: scan.sheet.rowPadX, paddingRight: scan.gap.hair,
-    borderRadius: scan.sheet.rowRadius, borderWidth: scan.control.edge, borderColor: scan.color.control, backgroundColor: scan.color.cut,
-  },
-  fieldFocused: { borderColor: scan.color.ink, boxShadow: scan.shadow.field },
-  input: { flex: 1, minWidth: 0, minHeight: scan.sheet.field, color: scan.color.ink, paddingVertical: scan.gap.tight, ...scan.sheet.plainInput },
-  send: { width: scan.sheet.send, height: scan.sheet.send, borderRadius: scan.control.radius, alignItems: 'center', justifyContent: 'center', backgroundColor: scan.color.action },
-  sendQuiet: { backgroundColor: scan.color.selection },
+  actions: { gap: G.s8 }, choices: { gap: G.s8 }, thread: { gap: G.s10 }, back: { alignSelf: 'flex-start', marginLeft: -G.s16 },
+  bubble: { maxWidth: scan.sheet.bubbleMost, paddingHorizontal: G.s16, paddingVertical: G.s12, borderRadius: tone.radius.soft, borderCurve: 'continuous', gap: G.s4 },
+  mine: { alignSelf: 'flex-end', backgroundColor: C.pine, borderBottomRightRadius: scan.sheet.tail }, theirs: { alignSelf: 'flex-start', backgroundColor: C.sheetLow, borderBottomLeftRadius: scan.sheet.tail },
+  openers: { flexDirection: 'row', flexWrap: 'wrap', gap: G.s8 },
+  opener: { minHeight: tone.target, justifyContent: 'center', paddingHorizontal: G.s16, paddingVertical: G.s10, borderRadius: tone.radius.sheet, borderCurve: 'continuous', borderWidth: tone.edge, borderColor: C.inkLine }, openerPressed: { opacity: tone.opacityPressed },
+  field: { flexDirection: 'row', alignItems: 'center', gap: G.s8, minHeight: scan.sheet.field + G.s8, paddingLeft: G.s20, paddingRight: G.s4, borderRadius: tone.radius.sheet, borderWidth: tone.edge, borderColor: C.inkLine },
+  fieldFocused: { borderColor: C.pine },
+  input: { flex: 1, minWidth: 0, minHeight: scan.sheet.field, color: C.ink, fontFamily: tone.font.body, fontSize: tone.type.body.size, outlineWidth: 0 },
+  send: { width: tone.round, height: tone.round, borderRadius: tone.radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: C.pine }, sendQuiet: { backgroundColor: C.sheetLow },
 });

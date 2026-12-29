@@ -1,74 +1,53 @@
-// Every saved value of one part, newest first, strung on the same thread as the chart, turned on its side: further right
-// is a larger number. Each row can be shown on the chart or deleted on its own.
-import { memo, useMemo, useState } from 'react';
+// Every saved number of one part, newest first. Each can be shown on the chart or deleted on its own; where one was just
+// deleted, the line that says so stands in its place with Undo beside it.
+import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Svg, { Circle } from 'react-native-svg';
+import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
-import { IconButton, T } from '../kit';
-import { formatDay, formatValue, fromCm, unitName, type LengthUnit, type SavedEntry } from './measureModel';
+import { formatDay, formatValue, fromCm, toStep, unitName, type LengthUnit, type SavedEntry } from './measureModel';
 import { measure } from './measure.tokens';
-import { Thread, threadLength, threadPath, usePen, type Pt } from './motion';
-import { body } from './tokens';
+import { Num } from './MeasureNumber';
+import { Changed, W } from './ui';
 
-const E = measure.entries;
-const C = measure.color;
-
-export const MeasureEntries = memo(function MeasureEntries({ entries, unit, selectedId, onShow, onDelete, testID }: {
-  entries: readonly SavedEntry[]; unit: LengthUnit; selectedId: string | null; onShow: (id: string) => void; onDelete: (id: string) => void; testID: string;
+export const MeasureEntries = memo(function MeasureEntries({ entries, unit, selectedId, gone, onShow, onDelete, onUndo, testID }: {
+  entries: readonly SavedEntry[]; unit: LengthUnit; selectedId: string | null;
+  /** The entry that was just deleted. */ gone: SavedEntry | null; onShow: (id: string) => void; onDelete: (id: string) => void; onUndo: () => void; testID: string;
 }) {
-  const newest = useMemo(() => [...entries].reverse(), [entries]);
-  // Rows grow with large text, so the thread is strung through the heights they really have.
-  const [heights, setHeights] = useState<Readonly<Record<string, number>>>({});
-  const points = useMemo<Pt[]>(() => {
-    const values = newest.map((entry) => entry.cm);
-    const low = Math.min(...values);
-    const span = Math.max(0.5, Math.max(...values) - low);
-    let top = 0;
-    return newest.map((entry) => {
-      const row = heights[entry.id] ?? E.rowHeight;
-      const x = newest.length === 1 ? E.rail / 2 : E.railPad + ((entry.cm - low) / span) * (E.rail - E.railPad * 2);
-      const point: Pt = [x, top + row / 2];
-      top += row;
-      return point;
-    });
-  }, [newest, heights]);
-  const drawn = usePen({ playKey: newest.map((entry) => entry.id).join('·'), durationMs: body.motion.penMs });
-  const length = threadLength(points);
-  const height = points.length ? points[points.length - 1][1] + E.rowHeight / 2 : 0;
+  const rows = useMemo(() => {
+    const oldest = [...entries, ...(gone ? [gone] : [])].sort((a, b) => (a.day < b.day ? -1 : 1));
+    const kept = oldest.filter((entry) => entry.id !== gone?.id);
+    return oldest.map((entry) => ({ entry, before: kept[kept.indexOf(entry) - 1] ?? null })).reverse();
+  }, [entries, gone]);
   return (
-    <View testID={testID}>
-      <View style={s.rail} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Svg width={E.rail} height={height}>
-          <Thread key={Math.round(length)} drawn={drawn} length={length} d={threadPath(points)} stroke={C.thread} strokeWidth={E.line} />
-          {newest.map((entry, index) => {
-            const on = entry.id === selectedId;
-            return (
-              <Circle key={entry.id} cx={points[index][0]} cy={points[index][1]} r={on ? E.dot + 2 : E.dot} fill={on ? C.bead : C.beadEdge}
-                stroke={on ? C.beadEdge : C.thread} strokeWidth={E.dotEdge} />
-            );
-          })}
-        </Svg>
-      </View>
-      {newest.map((entry) => (
-        <View key={entry.id} style={s.row}
-          onLayout={(event) => { const next = event.nativeEvent.layout.height; if (next > 0 && Math.abs((heights[entry.id] ?? E.rowHeight) - next) > 0.5) setHeights((all) => ({ ...all, [entry.id]: next })); }}>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: entry.id === selectedId }} testID={`${testID}-${entry.id}`}
-            accessibilityLabel={`${formatDay(entry.day)}, ${formatValue(fromCm(entry.cm, unit))} ${unitName(unit)}. Show on chart.`}
-            onPress={() => { haptic('selection'); onShow(entry.id); }} style={({ pressed }) => [s.words, pressed && s.pressed]}>
-            <T role="bodyStrong" style={s.value}>{`${formatValue(fromCm(entry.cm, unit))}\u00a0${unit}`}</T>
-            <T role="meta" tone="secondary">{formatDay(entry.day)}</T>
-          </Pressable>
-          <IconButton icon="trash-2" label={`Delete the entry from ${formatDay(entry.day)}`} testID={`measure-delete-${entry.id}`} onPress={() => onDelete(entry.id)} />
-        </View>
-      ))}
+    <View testID={testID} style={s.list}>
+      {rows.map(({ entry, before }) => {
+        const value = `${formatValue(fromCm(entry.cm, unit))}\u00a0${unit}`, day = formatDay(entry.day);
+        if (entry.id === gone?.id) return <View key={entry.id} style={s.gone} testID="measure-deleted"><Changed on="sheet" testID="measure-undo" text={`${value} from ${day} deleted`} onUndo={onUndo} /></View>;
+        const change = before ? toStep(fromCm(entry.cm, unit) - fromCm(before.cm, unit)) : null, on = entry.id === selectedId;
+        const difference = change === null ? 'the first one' : change === 0 ? 'no change' : `${formatValue(Math.abs(change))} ${change < 0 ? 'lower' : 'higher'}`;
+        return (
+          <View key={entry.id} style={[s.row, on && s.rowOn]}>
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} testID={`${testID}-${entry.id}`} onPress={() => { haptic('selection'); onShow(entry.id); }}
+              accessibilityLabel={`${day}, ${formatValue(fromCm(entry.cm, unit))} ${unitName(unit)}, ${difference}. Show on the chart.`} style={({ pressed }) => [s.words, pressed && s.pressed]}>
+              <Num kind="heading" ink="ink" cap={1.35} value={formatValue(fromCm(entry.cm, unit))} unit={unit} />
+              <W kind="small" ink="inkSoft" cap={1.6}>{`${day}, ${difference}`}</W>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Delete ${formatValue(fromCm(entry.cm, unit))} ${unitName(unit)} from ${day}`} testID={`measure-delete-${entry.id}`}
+              onPress={() => { haptic('selection'); onDelete(entry.id); }} style={({ pressed }) => [s.trash, pressed && s.pressed]}>
+              <Icon name="trash-2" size={measure.space.s20} color={measure.color.inkSoft} />
+            </Pressable>
+          </View>
+        );
+      })}
     </View>
   );
 });
 
 const s = StyleSheet.create({
-  rail: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: E.gap, minHeight: E.rowHeight },
-  words: { flex: 1, minWidth: 0, minHeight: E.rowHeight, paddingLeft: E.rail + E.gap, justifyContent: 'center' },
-  pressed: { opacity: measure.pressed },
-  value: { fontVariant: ['tabular-nums'] },
+  list: { gap: measure.space.s2, marginHorizontal: -measure.space.s10 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: measure.entries.row, borderRadius: measure.radius.soft, borderCurve: 'continuous' }, rowOn: { backgroundColor: measure.color.sheetLow },
+  words: { flex: 1, minWidth: 0, minHeight: measure.entries.row, justifyContent: 'center', paddingLeft: measure.space.s10, paddingVertical: measure.space.s6 },
+  trash: { width: measure.entries.trash, height: measure.entries.trash, borderRadius: measure.radius.pill, alignItems: 'center', justifyContent: 'center', marginRight: measure.space.s2 },
+  pressed: { opacity: measure.opacity.pressed },
+  gone: { minHeight: measure.entries.row, justifyContent: 'center', paddingHorizontal: measure.space.s10 },
 });

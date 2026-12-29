@@ -1,14 +1,14 @@
-// The number on the tape, kept outside React state so that sliding the tape redraws the number, the comparison and the
-// Save label, and nothing else (not the figure, not the page). `value` is what Save would keep; `shown` is what the big
-// number reads while the tape rolls over to another part.
+// The number on the rule, kept outside React state so that sliding it redraws the number, the comparison and the Save
+// label, and nothing else (not the body, not the page). `value` is what Save would keep; `shown` is what the big number
+// reads while the rule glides to another part.
 import { useSyncExternalStore } from 'react';
 
 export type Dial = Readonly<{
   value: () => number;
   shown: () => number;
-  /** Both together: the tape is being held, stepped or is coming to rest. */
+  /** Both together: the rule is being held, stepped or is coming to rest. */
   set: (value: number) => void;
-  /** The number to keep is known at once; the tape may still be rolling to it. */
+  /** The number to keep is known at once; the rule may still be gliding to it. */
   aim: (value: number) => void;
   show: (value: number) => void;
   subscribe: (listener: () => void) => () => void;

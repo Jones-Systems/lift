@@ -1,12 +1,12 @@
 // Form review: the model behind the side-view replay. A rep is a few plain numbers (how long each part
 // took, how deep the knees bent, how far the bar wandered); this file turns one moment of a rep into a
-// solved paper-rig pose plus the overlay geometry the stage draws.
+// solved pose of the 3D body plus the side-view points the stage draws and measures.
 //
-// The lean of the torso is not stored. It is solved: the knees and ankles follow the rep's depth, and the
-// torso leans exactly as far as it must for the bar to sit where the rep says it was. That is how a lifter
-// balances, so a bar that drifts forward shows up as a chest that drops, without any invented pose data.
+// The pose is not stored. It is solved (`figure/poses.ts`): the knees follow the rep's depth, the feet stay planted and
+// the body balances under the bar, so a bar that drifts forward shows up as a chest that dips.
 // Every number is a hand-authored sample; no motion capture, video or third-party animation data.
-import { JOINTS, RIG_BOX, RIG_PARTS, solveRig, type Joint } from '../../shared/figure/rig';
+import { travel } from '../../shared/figure3d/motion';
+import { mixRows, repPoses, type Row, type SidePose, type SidePoint } from './figure/poses';
 
 const NBSP = '\u00a0';
 
@@ -34,9 +34,8 @@ export type RepReview = Readonly<{
   cue: string | null;
   /** Seconds lowering, paused at the bottom and standing up. */
   seconds: Readonly<Record<RepPart, number>>;
-  /** Knee and ankle bend at the bottom, in the rig's anatomical degrees. */
+  /** Knee bend at the bottom, in degrees. */
   kneeBend: number;
-  ankleBend: number;
   /** Furthest the bar moved ahead of the mid-foot line on the way up, in rig units. */
   drift: number;
   /** The same rep of the set before, drawn pale behind this one, when that is where a cue was given. */
@@ -51,8 +50,8 @@ export type Point = readonly [number, number];
 export type BodyPoint = 'chest' | 'hip' | 'thigh';
 
 export type ReviewFrame = Readonly<{
-  /** Per card: pivot x, pivot y, rotation (see `solveRig`). */
-  solved: readonly number[];
+  /** The whole body at this moment, for the renderer. */
+  row: Row;
   bar: Point;
   ankle: Point;
   knee: Point;
@@ -67,41 +66,22 @@ export type ReviewFrame = Readonly<{
   part: RepPart;
 }>;
 
-/** Rig-space layout of the lift: where the planted ankle sits, and the mid-foot line the bar is judged against. */
-export const REVIEW_ANCHOR: Point = [104, 220];
-const MID_FOOT = 8;
-export const REVIEW_LINE_X = REVIEW_ANCHOR[0] + MID_FOOT;
-export const REVIEW_FLOOR_Y = RIG_BOX.ground;
-/** One rig unit in centimetres for the sample lifter. */
+/** Side-view layout of the lift, in stage units: the mid-foot line the bar is judged against, and the floor. */
+export const REVIEW_LINE_X = 112;
+export const REVIEW_FLOOR_Y = 228;
+/** One stage unit in centimetres for the sample lifter. */
 export const CM_PER_UNIT = 0.85;
+const PER_METRE = 100 / CM_PER_UNIT;
+const toUnits = ([ahead, up]: SidePoint): Point => [REVIEW_LINE_X + ahead * PER_METRE, REVIEW_FLOOR_Y - up * PER_METRE];
 
-/** Standing with a loaded bar: a slight forward set through the ankle, so the bar starts over mid-foot. */
-const STANDING_ANKLE = 3;
-/**
- * The grip. In a real back squat the hands are out to the side of the shoulders; seen from the side the
- * forearm folds almost onto the upper arm, further than a planar elbow bends. The review pose is drawn
- * as seen, so these two angles pass the rig's planar elbow limit on purpose and are not clamped.
- */
-const GRIP = { shoulderNear: -24, elbowNear: 172, wristNear: -12, shoulderFar: -19, elbowFar: 169, wristFar: -12 } as const;
-/** Bar centre in the torso's own frame, relative to the shoulder pivot: a little behind and above it. */
-const BAR_BACK = 3;
-const BAR_LIFT = 4;
-const LEAN_RANGE: readonly [number, number] = [-12, 72];
-
-const part = (id: string) => RIG_PARTS.findIndex((card) => card.id === id);
-const TORSO = part('torso');
-const SHOULDER = part('upperArmNear');
-const HIP = part('thighNear');
-const KNEE = part('shinNear');
-const ANKLE = part('footNear');
-
-const at = (solved: readonly number[], index: number): Point => [solved[index * 3], solved[index * 3 + 1]];
-const easeInOut = (u: number) => (u < 0.5 ? 2 * u * u : 1 - ((-2 * u + 2) ** 2) / 2);
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
 
 export function repSeconds(rep: RepReview): number {
   return rep.seconds.down + rep.seconds.pause + rep.seconds.up;
 }
+
+/** Where a heavy bar slows on the way up, and by how much. The same as the solved pose. */
+const STICK = [0.45, 0.25] as const;
 
 /** Where `progress` (0–1 through the rep) falls: which part, how far through it, and how deep the lifter is. */
 export function repMoment(rep: RepReview, progress: number): { part: RepPart; within: number; depth: number } {
@@ -109,13 +89,13 @@ export function repMoment(rep: RepReview, progress: number): { part: RepPart; wi
   const seconds = clamp01(progress) * total;
   if (seconds < rep.seconds.down) {
     const within = seconds / rep.seconds.down;
-    return { part: 'down', within, depth: easeInOut(within) };
+    return { part: 'down', within, depth: travel(within, false) };
   }
   if (seconds < rep.seconds.down + rep.seconds.pause) {
     return { part: 'pause', within: (seconds - rep.seconds.down) / rep.seconds.pause, depth: 1 };
   }
   const within = clamp01((seconds - rep.seconds.down - rep.seconds.pause) / rep.seconds.up);
-  return { part: 'up', within, depth: 1 - easeInOut(within) };
+  return { part: 'up', within, depth: 1 - travel(within, true, STICK) };
 }
 
 /** Progress (0–1) at which a part of the rep starts. */
@@ -124,33 +104,6 @@ export function partStart(rep: RepReview, target: RepPart): number {
   if (target === 'down') return 0;
   if (target === 'pause') return rep.seconds.down / total;
   return (rep.seconds.down + rep.seconds.pause) / total;
-}
-
-/** How far ahead of the mid-foot line the bar is at this moment, in rig units (negative is behind). */
-function barOffset(rep: RepReview, moment: { part: RepPart; within: number }): number {
-  // Lowering settles a touch behind the line; the rep's own drift arrives halfway up and is gone at the top.
-  if (moment.part === 'down') return -0.8 * Math.sin(Math.PI * moment.within);
-  if (moment.part === 'pause') return 0;
-  return rep.drift * Math.sin(Math.PI * moment.within);
-}
-
-function poseAngles(lean: number, knee: number, ankle: number, depth: number): number[] {
-  // Feet stay flat: the foot card's rotation is lean - hip + knee - ankle, so the hip takes what is left.
-  const hip = lean + knee - ankle;
-  const angles: Partial<Record<Joint, number>> = {
-    pelvis: lean, spine: 4 * depth, neck: -0.62 * lean,
-    hipNear: hip, kneeNear: knee, ankleNear: ankle, hipFar: hip, kneeFar: knee, ankleFar: ankle,
-    ...GRIP,
-  };
-  return JOINTS.map((joint) => angles[joint] ?? 0);
-}
-
-function barOf(solved: readonly number[]): Point {
-  const [x, y] = at(solved, SHOULDER);
-  const radians = (solved[TORSO * 3 + 2] * Math.PI) / 180;
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
-  return [x - BAR_BACK * cos + BAR_LIFT * sin, y - BAR_BACK * sin - BAR_LIFT * cos];
 }
 
 const degrees = (radians: number) => (radians * 180) / Math.PI;
@@ -165,35 +118,19 @@ export function angleBetween(joint: Point, a: Point, b: Point): number {
   return degrees(Math.acos(Math.min(1, Math.max(-1, cos))));
 }
 
-/** The solved pose and overlay geometry at `progress` (0–1) through a rep. Pure: same input, same frame. */
+const posers = new WeakMap<RepReview, (t: number) => SidePose>();
+/** The solved pose and side-view points at `progress` (0–1) through a rep. Pure: same input, same frame. */
 export function reviewFrame(rep: RepReview, progress: number): ReviewFrame {
+  let poser = posers.get(rep);
+  if (!poser) posers.set(rep, poser = repPoses({ seconds: rep.seconds, knee: rep.kneeBend, ahead: rep.drift / PER_METRE }));
   const moment = repMoment(rep, progress);
-  const knee = rep.kneeBend * moment.depth;
-  const ankle = STANDING_ANKLE + (rep.ankleBend - STANDING_ANKLE) * moment.depth;
-  const target = REVIEW_LINE_X + barOffset(rep, moment);
-  let [low, high] = LEAN_RANGE;
-  let solved: number[] = [];
-  // The bar moves forward as the torso leans, so a bisection finds the lean that puts it on target.
-  for (let step = 0; step < 22; step += 1) {
-    const lean = (low + high) / 2;
-    solved = solveRig(poseAngles(lean, knee, ankle, moment.depth), 'nearAnkle', REVIEW_ANCHOR);
-    if (barOf(solved)[0] < target) low = lean;
-    else high = lean;
-  }
-  const anklePoint = at(solved, ANKLE);
-  const kneePoint = at(solved, KNEE);
-  const hipPoint = at(solved, HIP);
-  const shoulderPoint = at(solved, SHOULDER);
+  const pose = poser(progress);
+  const hip = toUnits(pose.hip), knee = toUnits(pose.knee), ankle = toUnits(pose.ankle), shoulder = toUnits(pose.shoulder);
   return {
-    solved,
-    bar: barOf(solved),
-    ankle: anklePoint,
-    knee: kneePoint,
-    hip: hipPoint,
-    shoulder: shoulderPoint,
-    kneeAngle: Math.round(angleBetween(kneePoint, hipPoint, anklePoint)),
-    hipAngle: Math.round(angleBetween(hipPoint, shoulderPoint, kneePoint)),
-    backLean: Math.round(degrees(Math.atan2(shoulderPoint[0] - hipPoint[0], hipPoint[1] - shoulderPoint[1]))),
+    row: pose.row, bar: toUnits(pose.bar), ankle, knee, hip, shoulder,
+    kneeAngle: Math.round(angleBetween(knee, hip, ankle)),
+    hipAngle: Math.round(angleBetween(hip, shoulder, knee)),
+    backLean: Math.round(degrees(Math.atan2(shoulder[0] - hip[0], hip[1] - shoulder[1]))),
     depth: moment.depth,
     part: moment.part,
   };
@@ -207,11 +144,9 @@ export function hipAgainstKnee(frame: ReviewFrame): { cm: number; side: 'above' 
   return { cm: Math.round(Math.abs(gap)), side: gap > 0 ? 'below' : 'above' };
 }
 
-/** The bar's whole path through a rep, as `samples + 1` points in rig space. */
+/** The bar's whole path through a rep, as `samples + 1` points in stage units. */
 export function barPath(rep: RepReview, samples: number): Point[] {
-  const points: Point[] = [];
-  for (let index = 0; index <= samples; index += 1) points.push(reviewFrame(rep, index / samples).bar);
-  return points;
+  return Array.from({ length: samples + 1 }, (_, index) => frameAt(rep, index / samples).bar);
 }
 
 export type DepthWord = 'below' | 'level' | 'above';
@@ -254,22 +189,22 @@ export const SAMPLE_SET = {
   reps: [
     { id: 1, verdict: 'steady', headline: 'Smooth all the way', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
       good: 'Controlled on the way down, steady on the way\u00a0up.', focus: 'path', mark: null,
-      seconds: { down: 3.0, pause: 0.8, up: 2.1 }, kneeBend: 130, ankleBend: 36, drift: 1.1 },
+      seconds: { down: 3.0, pause: 0.8, up: 2.1 }, kneeBend: 124, drift: 1.1 },
     { id: 2, verdict: 'steady', headline: 'Smooth again', detail: 'Very close to rep 1: same depth, same pace.', cue: null,
       good: 'The same depth and pace as rep 1.', focus: 'path', mark: null,
-      seconds: { down: 3.1, pause: 0.9, up: 2.2 }, kneeBend: 131, ankleBend: 36, drift: 1.4 },
+      seconds: { down: 3.1, pause: 0.9, up: 2.2 }, kneeBend: 124.5, drift: 1.4 },
     { id: 3, verdict: 'look', headline: 'Quick on the way down', detail: 'You lowered in 1.7 seconds. Your other reps took about 3.',
       good: 'Full depth again, and the bar stayed close.', focus: 'pace', mark: { words: 'Count to three', at: 'thigh' },
       cue: 'Count “one, two, three” as you sit down.',
-      seconds: { down: 1.7, pause: 0.3, up: 2.0 }, kneeBend: 128, ankleBend: 35, drift: 1.8 },
+      seconds: { down: 1.7, pause: 0.3, up: 2.0 }, kneeBend: 123.5, drift: 1.8 },
     { id: 4, verdict: 'look', headline: 'The bar drifted forward', detail: 'Halfway up, the bar moved ahead of your mid-foot line and your chest dipped.',
       good: 'You took your time and reached full depth.', focus: 'path', mark: { words: 'Chest tall', at: 'chest' },
       cue: 'Think “chest tall” as you push the floor away.',
-      seconds: { down: 2.9, pause: 0.8, up: 2.6 }, kneeBend: 130, ankleBend: 36, drift: 7.2 },
+      seconds: { down: 2.9, pause: 0.8, up: 2.6 }, kneeBend: 124, drift: 7.45 },
     { id: 5, verdict: 'look', headline: 'Stopped a little high', detail: 'This rep ended above the depth you reached on reps 1 to 4.',
       good: 'The same calm way down on your last rep.', focus: 'depth', mark: { words: 'Sit a bit lower', at: 'hip' },
       cue: 'Sit to the depth you found on rep 1 before you stand.',
-      seconds: { down: 2.8, pause: 0.4, up: 2.2 }, kneeBend: 119, ankleBend: 34, drift: 1.6 },
+      seconds: { down: 2.8, pause: 0.4, up: 2.2 }, kneeBend: 116, drift: 1.6 },
   ] satisfies RepReview[],
 } as const;
 
@@ -288,20 +223,20 @@ export const NEXT_SET: ReviewSet = {
   reps: [
     { id: 1, verdict: 'steady', headline: 'Smooth all the way', detail: 'The bar stayed over mid-foot and you reached your usual depth.', cue: null,
       good: 'Controlled on the way down, steady on the way\u00a0up.', focus: 'path', mark: null,
-      seconds: { down: 3.0, pause: 0.8, up: 2.2 }, kneeBend: 130, ankleBend: 36, drift: 1.2 },
+      seconds: { down: 3.0, pause: 0.8, up: 2.2 }, kneeBend: 124, drift: 1.2 },
     { id: 2, verdict: 'steady', headline: 'Smooth again', detail: 'Very close to rep 1: same depth, same pace.', cue: null,
       good: 'The same depth and pace as rep 1.', focus: 'path', mark: null,
-      seconds: { down: 2.9, pause: 0.8, up: 2.3 }, kneeBend: 130, ankleBend: 36, drift: 1.5 },
+      seconds: { down: 2.9, pause: 0.8, up: 2.3 }, kneeBend: 124, drift: 1.5 },
     { id: 3, verdict: 'look', headline: 'A little quick going down', detail: 'You lowered in 2.1 seconds. Your other reps took about 3.',
       good: 'Full depth, and slower than rep 3 of set 2.', focus: 'pace', mark: { words: 'Count to three', at: 'thigh' },
       cue: 'Count “one, two, three” as you sit down.',
-      seconds: { down: 2.1, pause: 0.5, up: 2.1 }, kneeBend: 129, ankleBend: 35, drift: 1.6 },
+      seconds: { down: 2.1, pause: 0.5, up: 2.1 }, kneeBend: 123.6, drift: 1.6 },
     { id: 4, verdict: 'steady', headline: 'The bar stayed close', detail: 'Halfway up, where the bar drifted in set 2, it stayed near your mid-foot line.', cue: null,
       good: 'Within 2\u00a0cm this time. In set 2 it was 6.1\u00a0cm.', focus: 'path', mark: null,
-      seconds: { down: 3.0, pause: 0.8, up: 2.5 }, kneeBend: 130, ankleBend: 36, drift: 2.2, before: { set: 2, rep: LAST[3] } },
+      seconds: { down: 3.0, pause: 0.8, up: 2.5 }, kneeBend: 124, drift: 2.2, before: { set: 2, rep: LAST[3] } },
     { id: 5, verdict: 'steady', headline: 'Full depth to finish', detail: 'Your last rep went as deep as the four before it.', cue: null,
       good: 'Controlled on the way down, steady on the way\u00a0up.', focus: 'depth', mark: null,
-      seconds: { down: 2.8, pause: 0.6, up: 2.4 }, kneeBend: 129, ankleBend: 35, drift: 1.4 },
+      seconds: { down: 2.8, pause: 0.6, up: 2.4 }, kneeBend: 123.6, drift: 1.4 },
   ],
 };
 
@@ -387,26 +322,34 @@ export function keptLine(kept: KeptCue, reps: readonly RepReview[], short = fals
 /* ---------------- frames, ready to draw ---------------- */
 
 /** Samples kept per rep. The replay reads between them, so playing never has to solve a pose. */
-const SAMPLES = 160;
-const kept = new WeakMap<RepReview, readonly ReviewFrame[]>();
+const SAMPLES = 48;
+const kept = new WeakMap<RepReview, ReviewFrame[]>();
+const part = (rep: RepReview) => { let frames = kept.get(rep); if (!frames) kept.set(rep, frames = []); return frames; };
 
-/** Every sampled frame of a rep, solved once and kept. */
-export function repFrames(rep: RepReview): readonly ReviewFrame[] {
-  let frames = kept.get(rep);
-  if (!frames) {
-    frames = Array.from({ length: SAMPLES + 1 }, (_, index) => reviewFrame(rep, index / SAMPLES));
-    kept.set(rep, frames);
-  }
-  return frames;
+/** One sampled frame of a rep, solved the first time it is asked for and then kept. */
+function sample(rep: RepReview, index: number): ReviewFrame { return (part(rep)[index] ??= reviewFrame(rep, index / SAMPLES)); }
+
+/** Solves the frames of these reps a little at a time, so that choosing any rep is instant. Returns how to stop. */
+export function solveAhead(reps: readonly RepReview[]): () => void {
+  const todo = reps.flatMap((rep) => Array.from({ length: SAMPLES + 1 }, (_, index) => () => { sample(rep, index); }));
+  let next = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const work = () => {
+    const until = Date.now() + 6;
+    do { todo[next]?.(); next += 1; } while (next < todo.length && Date.now() < until);
+    timer = next < todo.length ? setTimeout(work, 24) : null;
+  };
+  timer = setTimeout(work, 0);
+  return () => { if (timer) clearTimeout(timer); };
 }
 
-/** A frame part-way between two others: every joint travels and every card turns, so the figure folds. */
+/** A frame part-way between two others: every joint travels and turns, so the figure moves as a body does. */
 export function mixFrames(from: ReviewFrame, to: ReviewFrame, amount: number): ReviewFrame {
   if (amount >= 1) return to;
   const mix = (a: Point, b: Point): Point => [a[0] + (b[0] - a[0]) * amount, a[1] + (b[1] - a[1]) * amount];
   const near = (a: number, b: number) => Math.round(a + (b - a) * amount);
   return {
-    solved: to.solved.map((value, index) => from.solved[index] + (value - from.solved[index]) * amount),
+    row: mixRows(from.row, to.row, amount),
     bar: mix(from.bar, to.bar), ankle: mix(from.ankle, to.ankle), knee: mix(from.knee, to.knee),
     hip: mix(from.hip, to.hip), shoulder: mix(from.shoulder, to.shoulder),
     kneeAngle: near(from.kneeAngle, to.kneeAngle), hipAngle: near(from.hipAngle, to.hipAngle), backLean: near(from.backLean, to.backLean),
@@ -416,10 +359,9 @@ export function mixFrames(from: ReviewFrame, to: ReviewFrame, amount: number): R
 
 /** The kept frames read at any moment: smooth enough to play, cheap enough for an older phone. */
 export function frameAt(rep: RepReview, progress: number): ReviewFrame {
-  const frames = repFrames(rep);
   const at = clamp01(progress) * SAMPLES;
   const index = Math.min(SAMPLES - 1, Math.floor(at));
-  return mixFrames(frames[index], frames[index + 1], at - index);
+  return mixFrames(sample(rep, index), sample(rep, index + 1), at - index);
 }
 
 /** The same point of another rep: as far through the same part, so two reps with different tempos stay in step. */

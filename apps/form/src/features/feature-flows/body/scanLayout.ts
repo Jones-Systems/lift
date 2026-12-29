@@ -1,46 +1,97 @@
-// Where the camera room puts everything, from the size of the screen alone: stepping into view, filming and the finish
-// all use the same numbers, so the figure, the floor, the count and the sun stay exactly where they were from step to
-// step. The words have a box of their own at the top and nothing drawn may enter it.
-import { ANKLE } from './scanModel';
+// Where things stand and how they are seen. The camera of the 3D body has no perspective, so a place in metres falls on an
+// exact point of the screen (`onScreen`), and a view can be fitted round any set of places (`fitView`). Metres: x is to the
+// body's left, y up from the floor, z the way the body faces. The phone stands to the body's right.
+import { FRONT_TURNED, SIDE } from './figure/views';
+import type { FigureView, Solid } from './figure/types';
 import { scan } from './scan.tokens';
-import { REVIEW_FLOOR_Y } from './reviewModel';
 
-const R = scan.room;
+export type Box = Readonly<{ x: number; y: number; width: number; height: number }>;
+export type Place = readonly [number, number, number];
+export type Spot = readonly [number, number];
 
-export type RoomLayout = Readonly<{
-  width: number; height: number; gutter: number; tall: boolean; size: 'tall' | 'short';
-  /** Points per rig unit, and where rig (0, 0) lands on the screen. */
-  k: number; ox: number; oy: number;
-  feetY: number; horizonY: number;
-  /** The words start here and end above `wordsEnd` at every text size. */
-  wordsTop: number; wordsEnd: number;
-  controlsBottom: number; stripTop: number; stripHeight: number;
-  /** The count's fixed place: its left edge, top edge and diameter. */
-  counter: Readonly<{ x: number; y: number; size: number }>;
-  sun: Readonly<{ x: number; lowY: number; highY: number; r: number }>;
-}>;
+const axes = (yaw: number, pitch: number) => ({
+  right: [Math.cos(yaw), 0, -Math.sin(yaw)], up: [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)],
+});
+const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-export function roomLayout(width: number, height: number, insets: { top: number; bottom: number }, gutter: number, large: boolean): RoomLayout {
-  const tall = height - insets.top - insets.bottom >= R.shortBelow;
-  const size = tall ? 'tall' : 'short';
-  const feetY = height - insets.bottom - R.floorUp[size];
-  const wordsTop = insets.top + R.topInset + R.topRow + R.wordsGap;
-  const wordsEnd = wordsTop + (large ? scan.caption.boxLarge : scan.caption.box)[size];
-  const counter = { x: gutter, y: wordsEnd + R.clearance, size: scan.counter.size[size] };
-  // The figure stands to the right of the count: as large as the height under the words and the width beside it allow.
-  const outlineTop = wordsEnd + scan.marks.size[size] + R.clearance * 2;
-  const beside = counter.x + counter.size;
-  const k = Math.min((feetY - outlineTop) / R.outlineUpU, (width - beside - R.clearance) / (R.rightU - R.leftU));
-  const ox = (beside + width - R.edge) / 2 - ((R.leftU + R.rightU) / 2) * k;
-  const horizonY = feetY - R.floorBackU * k;
-  const controlsBottom = insets.bottom + R.controls.bottom;
-  const stripHeight = R.strip.height[size];
-  return {
-    width, height, gutter, tall, size, k, ox, oy: feetY - REVIEW_FLOOR_Y * k, feetY, horizonY, wordsTop, wordsEnd, controlsBottom, stripHeight, counter,
-    stripTop: height - controlsBottom - R.controls.height - R.strip.gap - stripHeight,
-    sun: { x: width * R.sun.at, lowY: horizonY - R.sun.lowU * k, highY: horizonY - R.sun.riseU * k, r: R.sun.r[size] },
-  };
+/** The point of the screen where a place in the room is drawn. */
+export function onScreen(view: FigureView, place: Place): Spot {
+  const { right, up } = axes(view.yaw, view.pitch), from = place.map((value, i) => value - view.focus[i]);
+  return [view.x + view.perMetre * dot(right, from), view.y - view.perMetre * dot(up, from)];
 }
 
-/** The rig's own spot under the bar, on the screen. */
-export const spotX = (layout: RoomLayout) => layout.ox + ANKLE[0] * layout.k;
+/** The largest view from this angle that holds every place inside the box, never closer than `closest` points a metre. */
+export function fitView(box: Box, yaw: number, pitch: number, places: readonly Place[], focus: Place, closest = 330): FigureView {
+  const { right, up } = axes(yaw, pitch);
+  const across = places.map((p) => dot(right, p) - dot(right, focus)), high = places.map((p) => dot(up, p) - dot(up, focus));
+  const [left, end, low, top] = [Math.min(...across), Math.max(...across), Math.min(...high), Math.max(...high)];
+  const perMetre = Math.max(20, Math.min(closest, box.width / (end - left), box.height / (top - low)));
+  return { yaw, pitch, perMetre, focus, x: box.x + box.width / 2 - ((left + end) / 2) * perMetre, y: box.y + box.height / 2 + ((low + top) / 2) * perMetre };
+}
+
+/* ---------------- setting up the phone ---------------- */
+
+const HIP = 0.89, LOW = 0.6, NEAR = 1.35, STEP = 0.8, AWAY = STEP * 3;
+/** Where the phone stands: how far to the side, and how high its middle is. One for each tip. */
+export type PhoneAt = Readonly<{ away: number; high: number }>;
+export const PHONE_AT: readonly PhoneAt[] = [{ away: NEAR, high: LOW }, { away: NEAR, high: HIP }, { away: AWAY, high: HIP }];
+
+/** A phone on a slim stand. Its screen faces the body; from behind it shows its back and the lens. */
+export function phoneOnStand({ away, high }: PhoneAt): Solid[] {
+  const { rim, back, face, lens, stand } = scan.color, x = -away;
+  return [
+    { kind: 'rod', at: [x, 0.008, 0], size: [0.008, 0.12, 0.12], dir: [0, 1, 0], color: stand },
+    { kind: 'rod', at: [x, high / 2 - 0.06, 0], size: [high / 2 - 0.06, 0.012, 0.012], dir: [0, 1, 0], color: stand },
+    { kind: 'box', at: [x, high, 0], size: [0.012, 0.135, 0.07], color: rim },
+    { kind: 'box', at: [x - 0.012, high, 0], size: [0.002, 0.126, 0.062], color: back },
+    { kind: 'box', at: [x + 0.012, high, 0], size: [0.002, 0.126, 0.062], color: face, flat: 0.75 },
+    { kind: 'rod', at: [x - 0.015, high + 0.092, -0.03], size: [0.004, 0.017, 0.017], color: lens },
+  ];
+}
+
+const BODY: readonly Place[] = [[-0.34, 0, 0.1], [0.34, 0, 0.1], [0, 1.78, 0], [-0.3, 1.45, 0], [0.3, 1.45, 0]];
+const standing = ({ away, high }: PhoneAt): readonly Place[] => [[-away - 0.1, 0, 0], [-away - 0.06, high + 0.2, 0]];
+
+/** The angle that explains each tip: from above and in front, level, and from behind the phone. */
+export function guideView(box: Box, tip: number): FigureView {
+  const phone = standing(PHONE_AT[tip]), middle: Place = [0, 0.9, 0];
+  if (tip === 0) return fitView(box, -0.66, 0.52, [...BODY, ...phone, [0, 0, 1.12]], middle);
+  if (tip === 1) return fitView(box, 0.34, 0.03, [...BODY, ...phone], middle);
+  return fitView(box, -1.02, 0.36, [...BODY, ...phone, [-AWAY - 0.1, 0, 0.2]], middle);
+}
+
+/** Lines over the picture, in metres. */
+export const GUIDE = {
+  faces: [[0, 0, 0.36], [0, 0, 1.1]] as readonly Place[], beside: [[-0.24, 0, 0.02], [-NEAR + 0.13, 0, 0.02]] as readonly Place[],
+  level: [[-NEAR + 0.03, HIP, 0], [-0.2, HIP, 0]] as readonly Place[],
+  steps: [0, 1, 2, 3].map((n): Place => [n ? -STEP * n + (n === 3 ? 0.13 : 0) : -0.22, 0, 0.02]), across: 0.1, beyond: 0.3,
+  sees: [[-AWAY + 0.03, HIP, 0], [0, 1.74, 0.13], [0, 0, 0.16]] as readonly Place[],
+};
+
+/* ---------------- the filming screens ---------------- */
+
+/** All that a body with a bar on its back takes up from the side, standing and at the bottom. */
+const LIFT: readonly Place[] = [[0, 0, -0.31], [0, 0, 0.36], [0, 1.76, 0]];
+const HIPS: Place = [0, HIP, 0.025];
+
+/** How the filming screens share their middle: the checks or the count on the left, the body in its marks on the right. */
+export function setLayout(box: Box, gutter: number, width: number) {
+  const { pad, landFrom } = scan.mark, air = pad + (box.height * (landFrom - 1)) / 2, most = width - gutter * 2 - scan.side.least - scan.side.gap - pad * 2;
+  const place: Box = { x: width - gutter - pad - most, y: box.y + air, width: most, height: box.height - air * 2 };
+  const view = fitView(place, SIDE, 0.015, LIFT, HIPS), tall = 1.76 * view.perMetre + pad * 2, wide = 0.67 * view.perMetre + pad * 2;
+  // The marks hug the body and stand at the right edge, so that the count has all the room that is left.
+  const marks: Box = { x: width - gutter - wide, y: box.y + (box.height - tall) / 2, width: wide, height: tall };
+  const body = fitView({ x: marks.x + pad, y: marks.y + pad, width: wide - pad * 2, height: tall - pad * 2 }, SIDE, 0.015, LIFT, HIPS);
+  return { view: body, marks, side: { x: gutter, y: marks.y, width: marks.x - gutter - scan.side.gap, height: tall } };
+}
+/** The same place seen when someone stands nearer the phone, or is turned towards it. */
+export const shotOf = (view: FigureView, nearer: number, turn: number): FigureView => ({ ...view, perMetre: view.perMetre * nearer, yaw: SIDE + turn });
+
+/** Four corners, as in a camera. */
+export function cornerPath({ x, y, width: w, height: h }: Box): string {
+  const { corner: c, bend: b } = scan.mark, r = x + w, l = y + h;
+  return `M${x} ${y + c} V${y + b} Q${x} ${y} ${x + b} ${y} H${x + c} M${r - c} ${y} H${r - b} Q${r} ${y} ${r} ${y + b} V${y + c} M${r} ${l - c} V${l - b} Q${r} ${l} ${r - b} ${l} H${r - c} M${x + c} ${l} H${x + b} Q${x} ${l} ${x} ${l - b} V${l - c}`;
+}
+
+/** Standing at ease after the set, turned a little towards you. */
+export const easeView = (box: Box) => fitView(box, FRONT_TURNED, 0.03, BODY, [0, 0.9, 0.03]);
