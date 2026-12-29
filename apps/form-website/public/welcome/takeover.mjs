@@ -65,7 +65,7 @@ function fit(id, result = page.answer(id), focus = true) {
   if (result.none) return say('You have already seen every part of this page, so nothing was changed.', [['again', 'Read it again from the top']], focus);
   if (result.skipped) return say(`The parts you skipped, further up, are now ${about}.`, undo(), focus);
   if (id === 'looking') return say('The page stays as it is.', [['change', 'Change']], focus);
-  say(`<span class="bar-long">The rest of this page is now ${about}.</span><span class="bar-short">Further down, it is now ${about}.</span>`, undo(), focus);
+  say(`<span class="bar-long">The rest of this page is now ${about}.</span><span class="bar-short">The rest is now about <strong>${page.pillOf(id)}</strong>.</span>`, undo(), focus);
 }
 bar.addEventListener('click', event => {
   const what = event.target.closest('button')?.dataset.barDo;

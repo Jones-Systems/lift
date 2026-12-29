@@ -4,13 +4,13 @@
   "device": "web",
   "title": "The coach asks",
   "state": "draft",
-  "summary": "A coach in the margin says one quiet line beside each part, asks one question, and shapes the parts of the page ahead of you.",
+  "summary": "The page opens with a short exchange with the coach. Later the coach asks one question and shapes the parts of the page ahead of you.",
   "changes": [
-    "On a wide screen the coach has a margin of its own, so it covers nothing. Its line follows the part you are reading.",
-    "After a short while of reading, it asks one question with six answers to tap. It does not take over the keyboard.",
+    "The opening says that a question will come and that you can skip it. The coach asks after a short while of reading and does not take over the keyboard.",
+    "On a wide screen the coach has a margin of its own, with one quiet line beside the part you are reading. It steps aside where a part needs the full width.",
     "On a phone it first shows one short question at the bottom, and opens the answers only if you want them.",
     "After you answer, it says what changed and offers to take you there, undo it or change it.",
-    "The coach stays in reach, so you can open it again and change your answer.",
+    "The Coach button in the header opens it again at any time.",
     "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
   ],
   "build": {

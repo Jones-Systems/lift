@@ -4,9 +4,9 @@
   "device": "web",
   "title": "Part of the page",
   "state": "draft",
-  "summary": "The question is a section you scroll to, nothing covers the page, and everything below it forms from your answer.",
+  "summary": "The question is a part of the page that you scroll to. Nothing covers anything, and everything below it forms from your answer.",
   "changes": [
-    "The question sits in the page after the first section. You can answer it or keep reading.",
+    "The first screen offers \"Choose what to work on\", which leads straight to the question. You can also just keep reading.",
     "Beside the answers, a short list names what comes next. It changes the moment you choose.",
     "Your answer is confirmed right there, with Undo and the usual page beside it.",
     "Each answer gives the page below its own quiet color, words, app screen, example and order.",

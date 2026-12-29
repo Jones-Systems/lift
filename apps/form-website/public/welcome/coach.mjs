@@ -89,7 +89,10 @@ corner.addEventListener('keydown', event => { if (event.key === 'Escape' && isOp
 
 /** The quiet line has no ground of its own, so it steps aside where a part of the page needs the full width. */
 const full = document.querySelectorAll('.w-open, .s-record, .s-end, .w-foot');
+const talk = document.querySelector('.w-open-talk');
 function away() {
+  const over = talk && wide.matches && mode !== 'note' && isOpen() && panel.getBoundingClientRect(), spot = over && talk.getBoundingClientRect();
+  talk?.parentElement.classList.toggle('is-under', Boolean(over && over.left < spot.right && over.right > spot.left && over.top < spot.bottom && over.bottom > spot.top));
   const height = mode === 'note' && wide.matches && isOpen() ? panel.offsetHeight : 0, from = innerHeight - height - 56;
   corner.classList.toggle('is-away', height > 0 && [...full].some(item => { const box = item.getBoundingClientRect(); return box.top < innerHeight - 8 && box.bottom > from; }));
 }

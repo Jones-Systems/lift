@@ -198,7 +198,7 @@ export function startPage({ask}) {
     /** Goes one answer back. Seen parts stay, as always. */
     undo: () => { if (!state.past.length) return null; const last = state.past.at(-1); state = {...state, past: state.past.slice(0, -1)}; return answer(last, {undoing: true}); },
     set: values => { state = {...state, ...values}; save(); },
-    aboutOf: id => answerOf(id)?.about ?? '', titleOf: id => CONTENT[id][state.shown[id]].title, still,
+    aboutOf: id => answerOf(id)?.about ?? '', pillOf: id => answerOf(id)?.pill ?? '', titleOf: id => CONTENT[id][state.shown[id]].title, still,
     /** Goes to a part because the visitor asked to. It is there at once, and near ones are reached by scrolling. */
     goTo(node) {
       node.classList.remove('is-forming');
@@ -220,7 +220,12 @@ export function startPage({ask}) {
     /** Room for the line under the header, so the keyboard never lands behind it. */
     head: height => { html.style.setProperty('--line', height ? `${height}px` : '0px'); },
     /** Keeps focused things clear of a panel at the foot of the screen. */
-    foot: height => { html.style.scrollPaddingBottom = height ? `${height + 16}px` : ''; }
+    foot: height => {
+      const last = document.querySelector('.w-foot');
+      html.style.scrollPaddingBottom = height ? `${height + 16}px` : '';
+      // The end of the page can be scrolled clear of the panel. The room goes again once that does not move anything.
+      if (height) last.style.marginBottom = `${height + 24}px`; else if (last.getBoundingClientRect().bottom > innerHeight) last.style.marginBottom = '';
+    }
   };
 
   // ---- Header, menu and the "how this works" switch -------------------------------------------------------------
@@ -240,12 +245,12 @@ export function startPage({ask}) {
   const how = document.querySelector('[data-how-switch]'), bar = document.querySelector('[data-how-bar]');
   bar.querySelector('[data-how-more]').addEventListener('click', event => { const on = event.currentTarget.getAttribute('aria-expanded') !== 'true'; event.currentTarget.setAttribute('aria-expanded', String(on)); bar.classList.toggle('is-open', on); });
   const showHow = on => { how.setAttribute('aria-checked', String(on)); html.toggleAttribute('data-how-on', on); bar.hidden = !on; };
-  how.addEventListener('click', () => { const on = how.getAttribute('aria-checked') !== 'true'; showHow(on); openMenu(false); page.set({how: on}); });
+  how.addEventListener('click', () => { const on = how.getAttribute('aria-checked') !== 'true'; still(() => showHow(on)); openMenu(false); page.set({how: on}); });
   bar.addEventListener('click', event => {
     const what = event.target.closest('button')?.dataset.howDo;
     if (what === 'ask') ask(page, {asked: true});
     if (what === 'fresh') { activeMs = 0; page.set({asked: null, letter: false, quiet: false}); again(null); tell('fresh'); }
-    if (what === 'off') { showHow(false); page.set({how: false}); (how.offsetParent ? how : menu).focus({preventScroll: true}); }
+    if (what === 'off') { still(() => showHow(false)); page.set({how: false}); (how.offsetParent ? how : menu).focus({preventScroll: true}); }
   });
   showHow(state.how || query.get('show') === 'how');
 

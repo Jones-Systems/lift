@@ -4,13 +4,13 @@
   "device": "web",
   "title": "The gentle takeover",
   "state": "draft",
-  "summary": "After some real reading, one large sheet of warm light asks what brings you here, and the parts of the page you have not reached yet fit your answer.",
+  "summary": "After some real reading, one large sheet of warm light rises and asks what brings you here. The parts of the page you have not reached yet then fit your answer.",
   "changes": [
     "The question appears once, after about fifteen seconds and two sections of reading, and only while you are not scrolling or tapping.",
     "Escape, the Close button, a tap above the sheet or \"No thanks\" all close it. You are back at the same place, and it does not return by itself in that tab.",
     "Sections you have already seen never change. The ones ahead get other words, another app screen, another example and another order.",
-    "A short line says what changed, with Undo beside it. The header lets you change your answer at any time.",
-    "The app screen shows a person doing the movement, and \"See it move\" plays it.",
+    "One short line under the header says what changed, with Undo beside it. You can change your answer at any time.",
+    "The page opens with a person getting up from a bench. In the app screen, \"See it move\" plays the movement.",
     "Later, a separate invitation to a monthly letter appears once near the end. It is a picture of the idea and takes no address."
   ],
   "build": {

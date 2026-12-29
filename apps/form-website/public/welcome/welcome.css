@@ -388,6 +388,8 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 /* It opens on one deep tone with a short exchange. Its button stays in the header. */
 .w-coach .w-open{background:var(--deep);color:#fbf7ec;--fg:#fbf7ec;--soft:#cfddd4;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3}
 .w-coach .w-open h1{max-width:10ch}
+/* While the coach asks over it, the example steps aside instead of showing through at the edges. */
+.w-open-talk{transition:opacity .2s}.is-under .w-open-talk{opacity:0}
 .w-open-talk .t-line dt{font-size:1rem}.w-open-talk .t-line dd{font-size:clamp(1.25rem,1.9vw,1.6rem)}
 .w-open-talk .t-coach dd{color:var(--glow)}
 .w-open-talk>p{margin-top:1.6rem;color:var(--soft);font-size:1.125rem}
@@ -494,6 +496,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 [data-how-on] .w-takeover [data-slot="7"][data-how~=shaped],[data-how-on] .w-takeover [data-slot="3"][data-how~=shaped],[data-how-on] .w-section [data-slot="4"][data-how~=shaped]{--line:#7fdcc2}
 [data-how-on]{scroll-padding-top:calc(var(--bar) + 3.5rem + var(--line))}
 [data-how-on] .fitbar{top:calc(var(--bar) + 3.5rem)}
+:is([data-how-on].w-takeover,[data-how-on] .w-takeover) .w-open{padding-top:7.4rem}
 .how-bar{position:fixed;z-index:22;left:0;right:0;top:var(--bar);display:flex;align-items:center;gap:.3rem 1.8rem;min-height:3.5rem;padding:.2rem max(var(--gut),calc((100vw - 76rem)/2));background:var(--ink);color:#fbf7ec;--ring:#ffe7b3;font-size:1rem;line-height:1.35}
 .how-rest{display:flex;align-items:center;justify-content:space-between;gap:.3rem 1.8rem;flex:1}
 .how-act{display:flex;gap:.2rem}
@@ -522,6 +525,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .take-words{padding-right:4.5rem}.take-words p{margin:.9rem -4.5rem 0 0;font-size:1.125rem;line-height:1.45}
   .take h2{font-size:clamp(2.3rem,9.5vw,4rem)}
   .take .q-list{padding:0;align-self:stretch;flex:1;align-content:space-evenly}
+  @media(min-width:40.01rem){.take .q-list{align-content:center;gap:1.1rem;padding-block:1.5rem}.take .q-pick{min-height:5rem;padding-inline:1.8rem 2.2rem}}
   .take .q-pick{min-height:3.7rem}.take .q-label{font-size:clamp(1.25rem,3.4vw,2rem)}
   .take-foot{align-self:start;padding-top:.4rem}.take-foot p{margin-top:.7rem}
   .letter{position:static;width:auto;max-width:none;max-height:none;margin:0;padding:3rem var(--gut);border-radius:0;box-shadow:none}
@@ -549,6 +553,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .day-why{min-height:7.4em}
   .t-change{grid-template-columns:1fr;padding:1.2rem}
   .w-choice{display:flex}.w-choice button{flex:1;min-width:0;padding-inline:.6rem}
+  .w-takeover .w-open{padding-top:4.2rem}
   .bar-long{display:none}.bar-short{display:inline}
   .fitbar{gap:.5rem;line-height:1.3;font-size:1rem;min-height:3.5rem;padding-block:.25rem}.fitbar button{padding:0 .85rem}.fitbar-act{margin-right:-.85rem}
   .corner{right:.8rem;left:.8rem;bottom:.8rem}
