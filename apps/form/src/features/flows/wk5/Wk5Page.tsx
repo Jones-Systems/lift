@@ -1,6 +1,6 @@
 // The whole workout in view. One list, one opening in it, and one place at the bottom to log, which never moves.
 // Opened by the gallery at `?gallery=1&page=flow-wk5&chrome=0`, and part way through with `&state=<scene>`.
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextScale } from '../../../variants/a/theme';
@@ -92,7 +92,7 @@ function Exercises({ state, act, tone, calm, small, scale }: Shared & { calm: bo
       <ScrollView ref={scroll} scrollEnabled={total > box.h + 1} showsVerticalScrollIndicator={false} contentContainerStyle={{ height: Math.max(total, box.h) }}>
         {items.map((x, i) => (
           <Slide key={x.id} y={i * line + (at >= 0 && i > at ? room - line : 0)} calm={calm} height={line} hidden={x.id === open}>
-            <Line item={x} state={state} act={act} tone={tone} tall={roomy} wrap={big} />
+            <Line item={x} state={state} act={act} tone={tone} tall={roomy} wrap={big} away={x.id === open} />
           </Slide>
         ))}
         <Slide y={Math.max(0, at) * line + nameH + (big ? trackH + cues + 12 : 0)} calm={calm} height={big ? stage : middle} hidden={!item || state.options || missing} still>
@@ -117,7 +117,7 @@ function Exercises({ state, act, tone, calm, small, scale }: Shared & { calm: bo
                   </View>
                   {missing ? null : (
                     <Press style={[p.watch, big && { top: cues + 12 }]} onPress={() => setAsk({ n: ask.n + 1, play: !playing })} testID="wk5-watch" accessibilityLabel={playing ? 'Stop the movement' : `Show the ${item.name.toLowerCase()} again`}>
-                      {playing ? null : <View style={p.play}><Icon name="play" size={18} color={tone.link} /><T size={16} weight="600" color={tone.link} most={1.5}>Watch</T></View>}
+                      {playing ? null : <View style={p.play}><Icon name="play" size={18} color={tone.link} />{small ? null : <T size={16} weight="600" color={tone.link} most={1.5}>Watch</T>}</View>}
                     </Press>
                   )}
                 </>
@@ -145,12 +145,12 @@ function Opening({ y, height, calm, children }: { y: number; height: number; cal
   return <Animated.View style={[p.slide, p.opening, { top: y, height, opacity: come }]}>{children}</Animated.View>;
 }
 
-function Line({ item: x, state, act, tone, tall, wrap }: Shared & { item: Item; tall: boolean; wrap: boolean }) {
-  const left = leftOf(x), done = !left && !x.out, live = state.phase === 'on', undo = live && state.undo?.id === x.id;
+function Line({ item: x, state, act, tone, tall, wrap, away }: Shared & { item: Item; tall: boolean; wrap: boolean; /** Its place is taken by the opening. */ away: boolean }) {
+  const left = leftOf(x), done = !left && !x.out, live = state.phase === 'on', undo = live && !away && state.undo?.id === x.id;
   const words = state.phase === 'saved' ? (x.logged.length ? doneWords(x) : 'Not done') : x.out ? 'Left out' : done ? doneWords(x) : x.logged.length ? `${x.logged.length} of ${x.sets} sets done` : tall ? planWords(x) : plural(x.sets, 'set');
   return (
     <View style={p.line}>
-      <Press style={[p.lineMain, tall && p.lineTall]} testID={`wk5-line-${x.id}`} accessibilityLabel={`${x.name}. ${x.out ? 'Left out' : done ? `Done. ${words}` : words}`} accessibilityState={{ expanded: false }} disabled={state.phase === 'saved'}
+      <Press tabIndex={away ? -1 : 0} style={[p.lineMain, tall && p.lineTall]} testID={`wk5-line-${x.id}`} accessibilityLabel={`${x.name}. ${x.out ? 'Left out' : done ? `Done. ${words}` : words}`} accessibilityState={{ expanded: false }} disabled={state.phase === 'saved'}
         onPress={() => act(x.out ? { type: 'put-back', id: x.id } : { type: 'open', id: x.id })}>
         <View style={p.lineName}>{done ? <Icon name="check" size={18} color={tone.link} /> : null}<T size={tall ? 20 : 18} weight="600" color={left ? tone.ink : tone.soft} most={1.5} numberOfLines={1}>{x.name}</T></View>
         <T size={tall ? 17 : 16} color={left && !tall ? tone.ink : tone.soft} most={1.5} numberOfLines={tall && wrap ? 2 : 1} style={tall ? null : p.lineWords}>{words}</T>
@@ -175,7 +175,7 @@ function Options({ item, state, act, tone }: Shared & { item: Item }) {
 
 /** The sets of the open exercise, side by side. A logged one opens for a change. Undo keeps its own place at the end. */
 function Track({ item, state, act, tone, height, width }: Shared & { item: Item; height: number; width: number }) {
-  const cells = Math.max(item.sets, item.logged.length), per = (width - UNDO - 8) / cells, undo = state.undo?.id === item.id && state.phase === 'on';
+  const cells = Math.max(item.sets, item.logged.length), per = (width - UNDO - 8) / cells, grow = Math.min(useContext(Scale), per > 80 ? 1.3 : 1.1), undo = state.undo?.id === item.id && state.phase === 'on';
   return (
     <View style={[p.trackRow, { height }]}>
       <View style={[p.track, { backgroundColor: tone.track, height: height - 14 }]} testID="wk5-track">
@@ -183,9 +183,10 @@ function Track({ item, state, act, tone, height, width }: Shared & { item: Item;
           const log = item.logged[i], here = state.phase === 'on' && i === item.logged.length && state.editing === null, chosen = state.editing === i;
           // Before the start the sets show what is planned; after it, what was done.
           const told = log ?? (state.phase === 'plan' ? item : null);
-          const words = told ? `${told.reps}${per > 64 && told.kg ? ` × ${told.kg}` : per > 80 ? ' reps' : ''}` : per > 52 ? `Set ${i + 1}` : `${i + 1}`;
+          const fits = (label: string) => label.length * 8.8 * grow < per - 6;
+          const words = (told ? [told.kg ? `${told.reps} × ${told.kg}` : `${told.reps} reps`, `${told.reps}`] : [`Set ${i + 1}`, `${i + 1}`]).find(fits) ?? `${told?.reps ?? i + 1}`;
           const look = [p.cell, log && { backgroundColor: tone.doneSet }, (here || chosen) && p.here];
-          const text = <T size={17} weight={log || here ? '600' : '400'} most={per > 80 ? 1.3 : 1.1} color={chosen || here ? C.ink : log ? C.paper : tone.soft} numberOfLines={1} style={s.figures}>{words}</T>;
+          const text = <T size={17} weight={log || here ? '600' : '400'} most={grow} color={chosen || here ? C.ink : log ? C.paper : tone.soft} numberOfLines={1} style={s.figures}>{words}</T>;
           return log ? <Press key={i} style={look} onPress={() => act(chosen ? { type: 'edit-cancel' } : { type: 'edit', set: i })} testID={`wk5-set-${i + 1}`} accessibilityLabel={`Set ${i + 1}: ${log.reps} reps, ${log.kg ? `${log.kg} kg` : 'bodyweight'}. Change it`} accessibilityState={{ selected: chosen }}>{text}</Press>
             : <View key={i} style={look} accessible accessibilityLabel={`Set ${i + 1}${here ? ', now' : ', to do'}`}>{text}</View>;
         })}
@@ -201,7 +202,7 @@ const p = StyleSheet.create({
   person: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '60%' }, personBig: { width: '100%' },
   name: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cues: { gap: 8, paddingTop: 4 }, cuesHalf: { width: '46%' }, last: { marginTop: 8 },
-  watch: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '54%', justifyContent: 'flex-end', alignItems: 'flex-end' }, play: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  watch: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '54%', justifyContent: 'flex-end', alignItems: 'flex-end' }, play: { minHeight: 44, minWidth: 44, justifyContent: 'flex-end', flexDirection: 'row', alignItems: 'center', gap: 6 },
   options: { alignItems: 'flex-start' }, option: { alignItems: 'flex-start', minHeight: 46 },
   line: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: EDGE }, lineMain: { flex: 1, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, lineTall: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 0 },
   lineName: { flexDirection: 'row', alignItems: 'center', gap: 6 }, lineWords: { flexShrink: 1 },

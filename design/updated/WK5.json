@@ -2,7 +2,7 @@
   "code": "WK5",
   "new": true,
   "title": "Doing a set with the whole workout in view",
-  "state": "draft",
+  "state": "ready",
   "summary": "Every exercise stays on one screen: the one you are doing is open with its cue, movement and sets, the others are one line each, and tapping another opens it right there.",
   "changes": [
     "Log a set, then tap any other line as if the machine were taken: it opens in place and nothing you logged is lost.",

@@ -35,7 +35,7 @@ export function Dock({ state, act, left, small, bottom }: { state: State; act: (
       </View>
       <View style={[d.steppers, { marginBottom: small ? 8 : 14 }]}>
         <Stepper value={`${draft.reps}`} unit={x.eachSide ? 'each side' : 'reps'} name="reps" onStep={(by) => act({ type: 'step', field: 'reps', by })} testID="wk5-reps" />
-        <Stepper value={draft.kg ? `${draft.kg}` : 'bodyweight'} unit={draft.kg ? 'kg' : undefined} name="weight" onStep={(by) => act({ type: 'step', field: 'kg', by })} testID="wk5-kg" />
+        <Stepper value={draft.kg ? `${draft.kg}` : 'bodyweight'} unit={draft.kg ? (x.pair ? 'kg each' : 'kg') : undefined} name="weight" onStep={(by) => act({ type: 'step', field: 'kg', by })} testID="wk5-kg" />
       </View>
       {editing ? <BigButton label={`Save set ${state.editing! + 1}`} onPress={() => act({ type: 'edit-save' })} testID="wk5-save-set" />
         : <BigButton quiet={spent} label={spent ? 'Log one more set' : `Log set ${set}`} onPress={() => act({ type: 'log', now: Date.now() })} testID="wk5-log" />}

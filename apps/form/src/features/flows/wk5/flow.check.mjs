@@ -15,7 +15,7 @@ test('nothing starts by itself, and looking is not starting', () => {
 test('a normal run goes down the list and ends with every set done', () => {
   let s = run(START, { type: 'start' }); const order = [s.open], all = setsLeft(s);
   for (let i = 0; i < all; i += 1) { s = reduce(s, log); if (s.open && s.open !== order.at(-1)) order.push(s.open); }
-  assert.deepEqual(order, ['back-squat', 'bench-press', 'bent-over-row', 'reverse-lunge', 'calf-raise']);
+  assert.deepEqual(order, ['back-squat', 'bench-press', 'bent-over-row', 'reverse-lunge', 'push-up']);
   assert.equal(setsLeft(s), 0); assert.equal(s.open, null); assert.equal(s.rest, null);
   assert.equal(reduce(s, { type: 'save' }).phase, 'saved');
 });

@@ -1,9 +1,9 @@
 // The workout as data: which exercises there are, what has been logged, what is open and what is left.
 // No drawing and no clock of its own, so the rules can be checked on their own (see flow.check.mjs).
-export type MoveId = 'back-squat' | 'bench-press' | 'bent-over-row' | 'reverse-lunge' | 'calf-raise';
+export type MoveId = 'back-squat' | 'bench-press' | 'bent-over-row' | 'reverse-lunge' | 'push-up';
 export type Logged = Readonly<{ reps: number; kg: number }>;
 export type Item = Readonly<{
-  id: MoveId; name: string; reps: number; /** 0 is bodyweight. */ kg: number; sets: number; eachSide: boolean;
+  id: MoveId; name: string; reps: number; /** 0 is bodyweight. */ kg: number; sets: number; eachSide: boolean; /** A weight in each hand. */ pair: boolean;
   /** The first one is the one to think about. */ cues: readonly string[]; last: string;
   logged: readonly Logged[]; draft: Logged; out: boolean;
 }>;
@@ -24,14 +24,14 @@ export type Action =
 export const REST_SECONDS = 90, KG_STEP = 2.5, MOST_SETS = 6, MINUTES_PER_SET = 2.5;
 export const WORKOUT = 'Full-body strength';
 
-const item = (id: MoveId, name: string, sets: number, reps: number, kg: number, last: string, cues: string[], eachSide = false): Item =>
-  ({ id, name, sets, reps, kg, eachSide, last, cues, logged: [], draft: { reps, kg }, out: false });
+const item = (id: MoveId, name: string, sets: number, reps: number, kg: number, last: string, cues: string[], hands: Pick<Item, 'eachSide' | 'pair'> = { eachSide: false, pair: false }): Item =>
+  ({ id, name, sets, reps, kg, last, cues, ...hands, logged: [], draft: { reps, kg }, out: false });
 const ITEMS: readonly Item[] = [
   item('back-squat', 'Back squat', 3, 8, 40, '8, 8, 7 at 40 kg', ['Sit down between your feet', 'Knees follow your toes', 'Whole foot stays flat']),
   item('bench-press', 'Bench press', 3, 8, 30, '8, 8, 8 at 27.5 kg', ['Lower the bar slowly to your lower chest', 'Shoulder blades back and down', 'Forearms stay upright']),
   item('bent-over-row', 'Bent-over row', 3, 10, 25, '10, 10, 9 at 25 kg', ['Pull toward your belly', 'Back stays at one angle', 'Elbows close to your ribs']),
-  item('reverse-lunge', 'Reverse lunge', 2, 8, 0, '8, 8 each side', ['Drop straight down', 'Front foot stays flat', 'Push the floor away to stand'], true),
-  item('calf-raise', 'Calf raise', 2, 12, 0, '12, 12', ['Rise, pause, then lower', 'Press through your big toe', 'Lower until your heels touch']),
+  item('reverse-lunge', 'Reverse lunge', 2, 8, 8, '8, 8 with 8 kg each', ['Drop straight down', 'Front foot stays flat', 'Front knee follows your toes'], { eachSide: true, pair: true }),
+  item('push-up', 'Push-up', 2, 8, 0, '8, 7', ['Keep one long line', 'Elbows angle back, not straight out', 'Head, hips and heels move together']),
 ];
 
 export const START: State = { phase: 'plan', items: ITEMS, open: null, editing: null, editDraft: null, options: false, asking: false, rest: null, undo: null };
@@ -45,12 +45,12 @@ export const nextOf = (s: State): MoveId | null => s.items.find((x) => leftOf(x)
 export const minutesLeft = (s: State): number => Math.max(5, Math.round(setsLeft(s) * MINUTES_PER_SET / 5) * 5);
 export const restLeft = (rest: Rest | null, now: number): number => (rest ? Math.max(0, Math.ceil((rest.endsAt - now) / 1000)) : 0);
 
-export const kgWords = (kg: number): string => (kg > 0 ? `${kg} kg` : 'bodyweight');
+export const kgWords = (kg: number, pair = false): string => (kg > 0 ? `${kg} kg${pair ? ' each hand' : ''}` : 'bodyweight');
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-export const planWords = (x: Item): string => `${plural(x.sets, 'set')} of ${x.reps}${x.eachSide ? ' each side' : ''}, ${kgWords(x.kg)}`;
+export const planWords = (x: Item): string => `${plural(x.sets, 'set')} of ${x.reps}${x.eachSide ? ' each side' : ''}, ${kgWords(x.kg, x.pair)}`;
 export const doneWords = (x: Item): string => {
   const same = x.logged.every((l) => l.kg === x.logged[0].kg), reps = x.logged.map((l) => l.reps).join(', ');
-  return same ? `${reps}${x.logged[0].kg ? ' at' : ','} ${kgWords(x.logged[0].kg)}` : x.logged.map((l) => `${l.reps} at ${kgWords(l.kg)}`).join(', ');
+  return same ? `${reps}${x.logged[0].kg ? ' at' : ','} ${kgWords(x.logged[0].kg)}${x.pair && x.logged[0].kg ? ' each' : ''}` : x.logged.map((l) => `${l.reps} at ${kgWords(l.kg)}`).join(', ');
 };
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 

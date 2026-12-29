@@ -1,5 +1,5 @@
 // The quiet shared skin: two tones for the whole screen, two typefaces and the few parts the flow is built from.
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type AccessibilityProps, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 
@@ -18,7 +18,7 @@ export function T({ size = 17, weight = '400', color = C.ink, title, most = 2.35
   return <Text {...rest} allowFontScaling={false} style={[{ fontFamily: title ? 'Bricolage700' : `AtkinsonNext${weight}`, fontSize: px, lineHeight: Math.round(px * (title ? 1.15 : 1.3)), color }, style as StyleProp<TextStyle>]}>{children}</Text>;
 }
 
-type PressProps = AccessibilityProps & { onPress: () => void; testID?: string; style?: StyleProp<ViewStyle>; down?: StyleProp<ViewStyle>; disabled?: boolean; children: ReactNode };
+type PressProps = AccessibilityProps & { onPress: () => void; onLongPress?: () => void; onPressOut?: () => void; delayLongPress?: number; tabIndex?: 0 | -1; testID?: string; style?: StyleProp<ViewStyle>; down?: StyleProp<ViewStyle>; disabled?: boolean; children: ReactNode };
 export const Press = ({ style, down, children, ...rest }: PressProps) => (
   <Pressable accessibilityRole="button" {...rest} style={({ pressed }) => [style, pressed && (down ?? s.down)]}>{children}</Pressable>
 );
@@ -36,20 +36,27 @@ export const BigButton = ({ label, onPress, quiet, testID, style }: { label: str
   </Press>
 );
 
-export function Stepper({ value, unit, name, onStep, testID }: { value: string; unit?: string; name: string; onStep: (by: 1 | -1) => void; testID: string }) {
-  const button = (by: 1 | -1) => (
-    <Press onPress={() => onStep(by)} testID={`${testID}-${by > 0 ? 'up' : 'down'}`} accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${name}`} style={s.step} down={s.quietDown}>
+/** One tap, one step. Held down it keeps going, for a bigger change of weight. */
+function StepButton({ by, name, onStep, testID }: { by: 1 | -1; name: string; onStep: (by: 1 | -1) => void; testID: string }) {
+  const held = useRef<ReturnType<typeof setInterval> | null>(null), stop = () => { if (held.current) clearInterval(held.current); held.current = null; };
+  useEffect(() => stop, []);
+  return (
+    <Press onPress={() => onStep(by)} onLongPress={() => { stop(); onStep(by); held.current = setInterval(() => onStep(by), 140); }} onPressOut={stop} delayLongPress={380} testID={`${testID}-${by > 0 ? 'up' : 'down'}`} accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${name}`} style={s.step} down={s.quietDown}>
       <Icon name={by > 0 ? 'plus' : 'minus'} size={22} color={C.ink} />
     </Press>
   );
+}
+
+export function Stepper({ value, unit, name, onStep, testID }: { value: string; unit?: string; name: string; onStep: (by: 1 | -1) => void; testID: string }) {
   return (
     <View style={s.stepper}>
-      {button(-1)}
+      {/* There is nothing below bodyweight, so Less makes room for the word. More stays where it is. */}
+      {unit ? <StepButton by={-1} name={name} onStep={onStep} testID={testID} /> : null}
       <View style={s.value} accessible accessibilityLabel={`${name}: ${value}${unit ? ` ${unit}` : ''}`} accessibilityLiveRegion="polite" testID={testID}>
-        <T size={unit ? 26 : 15} weight={unit ? '700' : '600'} most={1.25} style={[s.centre, s.figures]} numberOfLines={1}>{value}</T>
+        <T size={unit ? 26 : 18} weight={unit ? '700' : '600'} most={1.25} style={[s.centre, s.figures]} numberOfLines={1}>{value}</T>
         {unit ? <T size={15} most={1.25} color={C.softOnPaper} style={s.unit}>{unit}</T> : null}
       </View>
-      {button(1)}
+      <StepButton by={1} name={name} onStep={onStep} testID={testID} />
     </View>
   );
 }
