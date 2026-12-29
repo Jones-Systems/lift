@@ -20,6 +20,7 @@ export const radius: Record<SkinId, { control: number; panel: number; sheet: num
 export const gutter = 22;
 export const target = 48;
 export const large = 1.4;
+export const short = 700;
 export const fade = { pressed: 0.7, off: 0.42 } as const;
 export const enterMs = 200;
 /** The 3D person: calm training clothes in muted colours, one even tone behind, no scenery. */

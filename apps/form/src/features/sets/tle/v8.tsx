@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { Icon, type IconName } from '../../shared/icons';
 import { accept, addEntry, after, answer, cap, clock, countArrival, dayName, editEntry, EFFORTS, EMPTY, entryFrom, keepPlan, KINDS, kindOf, leaveOut, long, notSame, PARTS, partList, planNow, removeEntry, sameThing, sources, START, total, when, type Arrival, type Effort, type Entry, type Part, type State } from './core';
-import { back, between, bottom, box, Btn, center, Done, edge, Field, fill, gap, high, IconBtn, Link, Many, middle, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useRadius, wide, wrap } from './kit';
+import { back, between, bottom, box, Btn, center, Done, edge, Field, fill, gap, high, IconBtn, Link, Many, middle, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useRadius, useSide, wide, wrap } from './kit';
 import { z } from './tokens';
 
 const ARRIVED: Arrival[] = [
@@ -22,7 +22,7 @@ export const states: Record<string, () => Start> = {
 const fromIcon = (e: Entry): IconName => (e.health ? 'heart' : 'pencil');
 
 export default function V8({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), r = useRadius();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), r = useRadius(), { line, item: part } = useSide();
   const [mode, setMode] = useState(start.mode), [open, setOpen] = useState<string | null>(start.open ?? null), [adding, setAdding] = useState(!!start.add), [form, setForm] = useState<{ kind: string | null; name: string; day: number; minutes: number; parts: Part[] }>({ kind: 'boxes', name: 'Moving boxes', day: 0, minutes: 120, parts: [] }), [own, setOwn] = useState(false), [asking, setAsking] = useState(false);
   useAnnounce(`${mode}-${s.arrivals.filter((x) => x.state === 'new').length}`);
   const waiting = s.health ? s.arrivals.filter((x) => x.state === 'new' && !(s.skipShort && x.kind === 'walk' && x.minutes < 15)) : [], item = waiting[0], yours = item ? s.entries.find((e) => !e.health && e.day === item.day && kindOf(e.kind)?.health === item.kind) : undefined;
@@ -44,8 +44,8 @@ export default function V8({ state }: { state: string }) {
           <T as="head">Is this the same class?</T>
           <View style={gap(8)}><Btn label={`Same. Count once, ${item.minutes} min`} onPress={() => step('Matched, with Apple Health’s length', (x) => sameThing(x, yours.id, item.id, true))} /><Btn kind="soft" label={`Same. Keep my ${long(yours.minutes)}`} onPress={() => step('Matched, with your length', (x) => sameThing(x, yours.id, item.id, false))} /><Btn kind="line" label="No, count both" onPress={() => step('Both counted', (x) => countArrival(x, item.id, null))} /></View>
         </> : <>
-          <View style={gap(10)}><T as="head">Count it. How did it feel?</T><View style={[row, gap(8)]}>{EFFORTS.map((f) => <Btn key={f.id} style={[fill, high(64)]} label={f.name} a11y={`Count it, ${f.name}`} onPress={() => step(`${item.name} counted, ${f.id}`, (x) => countArrival(x, item.id, f.id))} />)}</View></View>
-          <View style={[row, gap(8)]}><Btn kind="soft" style={fill} label="Count, not rated" onPress={() => step(`${item.name} counted`, (x) => countArrival(x, item.id, null))} /><Btn kind="soft" style={fill} label="Leave it out" onPress={() => step(`${item.name} left out`, (x) => leaveOut(x, item.id))} /></View>
+          <View style={gap(10)}><T as="head">Count it. How did it feel?</T><View style={line}>{EFFORTS.map((f) => <Btn key={f.id} style={[part, high(64)]} label={f.name} a11y={`Count it, ${f.name}`} onPress={() => step(`${item.name} counted, ${f.id}`, (x) => countArrival(x, item.id, f.id))} />)}</View></View>
+          <View style={line}><Btn kind="soft" style={part} label="Count, not rated" onPress={() => step(`${item.name} counted`, (x) => countArrival(x, item.id, null))} /><Btn kind="soft" style={part} label="Leave it out" onPress={() => step(`${item.name} left out`, (x) => leaveOut(x, item.id))} /></View>
           {item.kind === 'walk' && item.minutes < 15 ? <Link label="Always leave out walks under 15 min" icon="settings-2" onPress={() => step('Short walks are left out from now on', (x) => ({ ...leaveOut(x, item.id), skipShort: true }))} /> : <T as="small" tone="soft">Apple Health can’t tell how hard it was. Without that, your plan stays as it is.</T>}
         </>}
       </Rise>
@@ -57,11 +57,11 @@ export default function V8({ state }: { state: string }) {
     <Page style={gap(16)} foot={<Tabs now="Progress" />} onTop={adding ? (
       <Panel label="add by hand" onClose={() => setAdding(false)}>
         <View><T as="head">Add by hand</T><T as="small" tone="soft">For what no watch or phone can see.</T></View>
-        {own ? <Field autoFocus accessibilityLabel="Name it" placeholder="Name it" value={form.name} onChangeText={(t) => setForm((f) => ({ ...f, kind: null, name: cap(t) }))} /> : <Pick label="What" value={form.kind} onPick={(k) => setForm((f) => ({ ...f, kind: k, name: kindOf(k)!.name, minutes: kindOf(k)!.minutes, parts: [] }))} options={KINDS.filter((k) => !['tennis', 'yoga'].includes(k.id)).slice(0, 6).map((k) => ({ id: k.id, name: k.name }))} />}
+        {own ? <Field autoFocus accessibilityLabel="Name it" placeholder="Name it" value={form.name} onChangeText={(t) => setForm((f) => ({ ...f, kind: null, name: cap(t) }))} /> : <Pick label="What" value={form.kind} onPick={(k) => setForm((f) => ({ ...f, kind: k, name: kindOf(k)!.name, minutes: kindOf(k)!.minutes, parts: [] }))} options={KINDS.filter((k) => !['tennis', 'yoga'].includes(k.id)).slice(0, 5).map((k) => ({ id: k.id, name: k.name }))} />}
         <Link style={top(-8)} label={own ? 'Choose from the list' : 'Something else'} onPress={() => { setOwn(!own); setForm((f) => ({ ...f, kind: own ? 'boxes' : null, name: own ? 'Moving boxes' : '' })); }} />
         {own ? <Many<Part> label="Parts" value={form.parts} onChange={(parts) => setForm((f) => ({ ...f, parts }))} options={PARTS.map((p) => ({ id: p.id, name: cap(p.name) }))} /> : null}
         <View style={[row, gap(12), wrap]}><Pick label="Day" value={form.day} onPick={(day) => setForm((f) => ({ ...f, day }))} options={[{ id: 0, name: 'Today' }, { id: -1, name: 'Yesterday' }]} /><Step style={[fill, wide(180)]} label="Length" value={long(form.minutes)} onLess={() => setForm((f) => ({ ...f, minutes: Math.max(15, f.minutes - 15) }))} onMore={() => setForm((f) => ({ ...f, minutes: Math.min(480, f.minutes + 15) }))} /></View>
-        <T as="smallStrong">Add it. How did it feel?</T><View style={[row, gap(8)]}>{EFFORTS.map((f) => <Btn key={f.id} style={fill} label={f.name} a11y={`Add it, ${f.name}`} off={own && !form.name} onPress={() => add(f.id)} />)}</View><Btn kind="soft" label="Add without rating" off={own && !form.name} onPress={() => add(null)} />
+        <T as="smallStrong">Add it. How did it feel?</T><View style={line}>{EFFORTS.map((f) => <Btn key={f.id} style={part} label={f.name} a11y={`Add it, ${f.name}`} off={own && !form.name} onPress={() => add(f.id)} />)}</View><Btn kind="soft" label="Add without rating" off={own && !form.name} onPress={() => add(null)} />
       </Panel>) : null}>
       <View style={between}><T as="title">Outside Form</T><IconBtn name="plus" label="Add by hand" tone="accent" onPress={() => setAdding(true)} /></View>
       {!s.health ? (

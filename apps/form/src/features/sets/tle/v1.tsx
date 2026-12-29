@@ -84,7 +84,7 @@ export default function V1({ state }: { state: string }) {
           </Rise>
         ) : (
           <>
-            <View><T as="title">{dayName(s.today)}</T><T tone="soft">{next ? `${cap(when(next.day, s.today))}: ${next.name}, ${total(next)} sets` : 'No workout planned'}</T></View>
+            <View><T as="title">{dayName(s.today)}</T>{e ? null : <T tone="soft">{next ? `${cap(when(next.day, s.today))}: ${next.name}, ${total(next)} sets` : 'No workout planned'}</T>}</View>
             {e ? (
               <Rise id={e.id} style={gap(12)}>
                 <Sentence e={e} today={s.today} open={word} onWord={(w) => setWord(word === w ? null : w)} />

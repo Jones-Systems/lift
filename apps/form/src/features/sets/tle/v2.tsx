@@ -1,11 +1,11 @@
 // 2. Standard: two taps, before or after. Plus, then the thing. Say it as you leave and Form keeps the time; say it later and it
 // takes your usual length. Either way it is in at once, the plan adjusts itself, and the receipt is where you say more, or nothing. Learned from expense trackers: your regular items first, details afterwards.
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
 import { accept, addEntry, after, answer, cap, changeBy, changeLine, clock, dayName, editEntry, EFFORTS, EMPTY, entryFrom, keepPlan, kindOf, KINDS, long, notSame, PARTS, partList, planNow, removeEntry, sameThing, sources, START, total, twinOf, when, type Effort, type Entry, type Part, type State } from './core';
-import { back, between, Btn, center, Done, Field, fill, gap, high, IconBtn, Link, Many, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, wrap } from './kit';
+import { back, between, Btn, center, Done, Field, fill, gap, high, IconBtn, Link, Many, pad, Page, Panel, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useScale, wrap } from './kit';
 import { gutter, z } from './tokens';
 
 /** The choice that means it is about to start. */
@@ -27,7 +27,7 @@ export const states: Record<string, () => Start> = {
 };
 
 export default function V2({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), safe = useSafeAreaInsets();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), safe = useSafeAreaInsets(), { big } = useScale();
   const [tray, setTray] = useState(!!start.tray), [day, setDay] = useState<number>(0), [going, setGoing] = useState<Going | null>(start.going ?? null), [focus, setFocus] = useState<string | null>(start.focus ?? null), [more, setMore] = useState(!!start.more), [naming, setNaming] = useState(false), [name, setName] = useState('');
   const [yours, setYours] = useState(YOURS.map((y) => ({ id: y.kind, kind: y.kind as string | null, name: kindOf(y.kind)!.name, last: y.last as number | null })));
   useAnnounce(tray ? 'tray' : focus ? 'receipt' : going ? 'going' : 'today');
@@ -49,7 +49,7 @@ export default function V2({ state }: { state: string }) {
 
   const receipt = e ? (
     <Rise id={e.id} from={26} style={[round(22), back(c.field), pad(18, 18), gap(14), { borderWidth: z.s1, borderColor: c.line }]}>
-      <View style={[between, gap(10)]}><View style={[row, gap(10), shrink]}><View style={[center, round(12), back(c.tint), { width: z.s34, height: z.s34 }]}><Icon name="check" size={20} color={c.accent} /></View><View style={shrink}><T as="strong" live>{e.name}, {when(e.day, s.today)}</T><T as="small" tone="soft">{e.minutes ? `${cap(long(e.minutes))}${e.src.minutes === 'guess' ? ', as last time' : e.src.minutes === 'health' ? ', from Apple Health' : e.src.minutes === 'timed' ? `, timed from ${clock(e.at ?? 0)}` : ''}` : 'No length yet'}</T></View></View>
+      <View style={[between, big && wrap, gap(10)]}><View style={[row, gap(10), shrink]}><View style={[center, round(12), back(c.tint), { width: z.s34, height: z.s34 }]}><Icon name="check" size={20} color={c.accent} /></View><View style={shrink}><T as="strong" live>{e.name}, {when(e.day, s.today)}</T><T as="small" tone="soft">{e.minutes ? `${cap(long(e.minutes))}${e.src.minutes === 'guess' ? ', as last time' : e.src.minutes === 'health' ? ', from Apple Health' : e.src.minutes === 'timed' ? `, timed from ${clock(e.at ?? 0)}` : ''}` : 'No length yet'}</T></View></View>
         <Link label="Undo" icon="undo-2" onPress={() => { act(null, '', (x) => removeEntry(x, e.id)); setFocus(null); }} /></View>
       <View style={gap(8)}><T as="smallStrong">How hard did it feel?</T><Pick label="How hard it felt" options={EFFORTS} value={e.effort} onPick={(effort) => edit({ effort })} itemStyle={fill} /></View>
       {twin ? <View style={gap(0)}><T as="small">Apple Health had this too, so it’s counted once.</T><Link label="No, they were separate" onPress={() => act(null, '', (x) => notSame(x, e.id))} /></View> : null}
@@ -64,7 +64,7 @@ export default function V2({ state }: { state: string }) {
           <T as="small" tone="soft">{sources(e)}</T>
         </Rise>
       ) : null}
-      <View style={[between, { marginBottom: -z.s6 }]}><Link label={more ? 'Less' : 'Change details'} after={more ? 'chevron-up' : 'chevron-down'} open={more} onPress={() => setMore(!more)} /><Link label="Done" onPress={() => setFocus(null)} /></View>
+      <View style={[between, big && wrap, { marginBottom: -z.s6 }]}><Link label={more ? 'Less' : 'Change details'} after={more ? 'chevron-up' : 'chevron-down'} open={more} onPress={() => setMore(!more)} /><Link label="Done" onPress={() => setFocus(null)} /></View>
     </Rise>
   ) : null;
 
@@ -83,18 +83,18 @@ export default function V2({ state }: { state: string }) {
       onTop={tray ? (
         <View style={[{ position: 'absolute', left: 0, right: 0, bottom: z.s62 + safe.bottom * 0.5, top: 0, justifyContent: 'flex-end' }]}>
           <Press label="Close" onPress={() => setTray(false)} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }, back(c.scrim)]}><View /></Press>
-          <Rise from={50} style={[back(c.paper), pad(18, gutter), gap(14), { borderTopLeftRadius: z.s26, borderTopRightRadius: z.s26 }]}>
+          <Rise from={50} style={[back(c.paper), shrink, { marginTop: safe.top, borderTopLeftRadius: z.s26, borderTopRightRadius: z.s26 }]}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[pad(18, gutter), gap(14)]}>
             <T as="head">{day === NOW ? 'What are you off to?' : 'What did you do?'}</T><Pick label="When" options={[{ id: NOW, name: 'Going now' }, { id: 0, name: 'Today' }, { id: -1, name: 'Yesterday' }]} value={day} onPick={setDay} itemStyle={[fill, pad(9, 8)]} />
             {naming ? <Rise style={gap(10)}><Field autoFocus accessibilityLabel="Name it" placeholder="For example, stacking firewood" value={name} onChangeText={setName} onSubmitEditing={addNamed} /><View style={[row, gap(8)]}><Btn kind="soft" label="Back" onPress={() => setNaming(false)} /><Btn style={fill} label="Add it" off={name.trim().length < 2} onPress={addNamed} /></View><T as="small" tone="soft">It joins your list for next time.</T></Rise> : (
               <View style={[wrap, gap(9)]}>
-                {yours.slice(0, 9).map((y) => <Press key={y.id} label={day === NOW ? `${y.name}. Going now` : `${y.name}${y.last ? `, ${long(y.last)}` : ''}. Add it ${when(day, 0)}`} onPress={() => log(y)} down={c.quietDown} style={[pad(9, 16), round(16), back(c.quiet), high(56)]}><T as="strong">{y.name}</T>{y.last && day !== NOW ? <T as="small" tone="soft">{long(y.last)}</T> : null}</Press>)}
+                {yours.slice(0, 9).map((y) => <Press key={y.id} label={day === NOW ? `${y.name}. Going now` : `${y.name}${y.last ? `, ${long(y.last)}` : ''}. Add it ${when(day, 0)}`} onPress={() => log(y)} down={c.quietDown} style={[pad(9, 16), round(16), back(c.quiet), high(56), { maxWidth: '100%' }]}><T as="strong">{y.name}</T>{y.last && day !== NOW ? <T as="small" tone="soft">{cap(long(y.last))}</T> : null}</Press>)}
                 <Press label="Something else" onPress={() => setNaming(true)} style={[row, gap(8), pad(9, 16), round(16), high(56), { borderWidth: z.s1_5, borderColor: c.edge }]}><Icon name="pencil" size={18} color={c.ink} /><T as="strong">Something else</T></Press>
               </View>
             )}
-          </Rise>
+          </ScrollView></Rise>
         </View>
       ) : null}>
-      <View style={top(4)}><T as="title">{dayName(0)}</T><T tone="soft">Nothing planned today. {going ? `${going.name} is yours.` : 'Rest, or whatever the day brings.'}</T></View>
+      <View style={top(4)}><T as="title">{dayName(0)}</T><T tone="soft">{going ? 'No workout today.' : 'Nothing planned today. Rest, or whatever the day brings.'}</T></View>
       {outNow}
       {receipt}
       {s.undo?.where === 'gone' ? <Done text={s.undo.label} onUndo={undo} /> : null}

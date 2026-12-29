@@ -1,12 +1,12 @@
 // The few controls the ten takes are made of. Every target is at least 44 high and everything grows with the text.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTextScale, useTypeStyle } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
 import type { State } from './core';
-import { enterMs, fade, gutter, large, palette, radius, target, type, type Role, type SkinId, z } from './tokens';
+import { enterMs, fade, gutter, large, palette, radius, short, target, type, type Role, type SkinId, z } from './tokens';
 
 export const WEB = Platform.OS === 'web' && typeof window !== 'undefined';
 export const Skin = createContext<{ id: SkinId; title: string }>({ id: 'standard', title: '' });
@@ -32,6 +32,8 @@ export const wrap: ViewStyle = { flexDirection: 'row', flexWrap: 'wrap', alignIt
 export const between: ViewStyle = { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' };
 export const center: ViewStyle = { alignItems: 'center', justifyContent: 'center' };
 export const fill: ViewStyle = { flex: 1 };
+/** Like `fill`, but never narrower than its words. */
+export const grow: ViewStyle = { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' };
 export const shrink: ViewStyle = { flexShrink: 1 };
 export const middle: TextStyle = { textAlign: 'center' };
 export const gap = (n: number): ViewStyle => ({ gap: n });
@@ -53,9 +55,15 @@ export function useScale(): { scale: number; own: boolean; big: boolean } {
   const { fontScale } = useTextScale(), { noNativeScaling: own } = useTypeStyle('body');
   return { scale: own ? fontScale : 1, own, big: fontScale >= large };
 }
+/** Things side by side. At large text they go onto a second line instead of squeezing their words. */
+export function useSide(): { line: StyleProp<ViewStyle>; item: ViewStyle } {
+  const { big } = useScale(); return { line: [big ? wrap : row, gap(8)], item: big ? grow : fill };
+}
+/** A small phone, where the pictures give way to the words. */
+export const useShort = (): boolean => useWindowDimensions().height < short;
 const DISPLAY: readonly Role[] = ['title', 'number', 'say'];
 function useSized(as: Role): TextStyle {
-  const { id } = useContext(Skin), { scale } = useScale(), by = DISPLAY.includes(as) ? Math.min(scale, large) : scale, spec = type[id][as];
+  const { id } = useContext(Skin), { scale } = useScale(), small = useShort() && as === 'say' ? 0.9 : 1, by = (DISPLAY.includes(as) ? Math.min(scale, large) : scale) * small, spec = type[id][as];
   return { fontFamily: spec.fontFamily, fontSize: spec.fontSize * by, lineHeight: spec.lineHeight * by };
 }
 export type Tone = 'ink' | 'soft' | 'accent' | 'onAccent' | 'careInk';
@@ -73,7 +81,7 @@ export function Press({ label, hint, onPress, style, down, children, role = 'but
 export function Btn({ label, icon, kind = 'main', onPress, style, off, a11y, testID }: { label: string; icon?: IconName; kind?: 'main' | 'soft' | 'line' | 'field'; onPress: () => void; style?: StyleProp<ViewStyle>; off?: boolean; a11y?: string; testID?: string }) {
   const c = useColors(), r = useRadius(), look = { main: [c.accent, c.accentDown], soft: [c.tint, c.tintDown], line: [c.none, c.quietDown], field: [c.field, c.quietDown] }[kind], tone: Tone = kind === 'main' ? 'onAccent' : 'ink';
   return (
-    <Press testID={testID} label={a11y ?? label} onPress={onPress} off={off} down={look[1]} style={[row, center, gap(8), pad(10, 16), high(52), round(r.control), back(look[0]), kind === 'line' && edge(c.edge), style]}>
+    <Press testID={testID} label={a11y ?? label} onPress={onPress} off={off} down={look[1]} style={[row, center, gap(8), pad(10, 16), high(52), round(r.control), back(look[0]), kind === 'line' && edge(c.edge), k.within, style]}>
       {icon ? <Icon name={icon} size={18} color={c[tone]} /> : null}<T as="label" tone={tone} style={[middle, shrink]}>{label}</T>
     </Press>
   );
@@ -93,10 +101,10 @@ export function IconBtn({ name, label, onPress, tone = 'ink', style, testID }: {
 }
 /** One choice out of a few, side by side. The chosen one is filled and says so. */
 export function Pick<V extends string | number>({ label, options, value, onPick, style, itemStyle }: { label: string; options: readonly { id: V; name: string }[]; value: V | null; onPick: (v: V) => void; style?: StyleProp<ViewStyle>; itemStyle?: StyleProp<ViewStyle> }) {
-  const c = useColors(), r = useRadius();
+  const c = useColors(), r = useRadius(), { big } = useScale();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[wrap, gap(8), style]}>
-      {options.map((o) => <Press key={String(o.id)} role="radio" label={o.name} on={o.id === value} onPress={() => onPick(o.id)} style={[center, pad(9, 15), wide(48), high(target), round(r.control), back(o.id === value ? c.accent : c.quiet), itemStyle]}><T as="label" tone={o.id === value ? 'onAccent' : 'ink'} style={middle}>{o.name}</T></Press>)}
+      {options.map((o) => <Press key={String(o.id)} role="radio" label={o.name} on={o.id === value} onPress={() => onPick(o.id)} style={[center, pad(9, 15), wide(48), high(target), round(r.control), back(o.id === value ? c.accent : c.quiet), k.within, itemStyle, big && !!itemStyle && grow]}><T as="label" tone={o.id === value ? 'onAccent' : 'ink'} style={middle}>{o.name}</T></Press>)}
     </View>
   );
 }
@@ -106,7 +114,7 @@ export function Many<V extends string>({ label, options, value, onChange, style 
   return (
     <View accessibilityLabel={label} style={[wrap, gap(8), style]}>
       {options.map((o) => { const on = value.includes(o.id); return (
-        <Press key={o.id} role="checkbox" label={o.name} on={on} onPress={() => onChange(on ? value.filter((v) => v !== o.id) : [...value, o.id])} style={[row, gap(6), pad(9, 13), high(target), round(r.control), back(on ? c.tint : c.none), edge(on ? c.accent : c.line)]}>
+        <Press key={o.id} role="checkbox" label={o.name} on={on} onPress={() => onChange(on ? value.filter((v) => v !== o.id) : [...value, o.id])} style={[row, gap(6), pad(9, 13), high(target), round(r.control), back(on ? c.tint : c.none), edge(on ? c.accent : c.line), k.within]}>
           {on ? <Icon name="check" size={16} color={c.accent} /> : null}<T as="label">{o.name}</T>
         </Press>
       ); })}
@@ -198,5 +206,5 @@ export function SeeSomeone({ where, style }: { where: string; style?: StyleProp<
   );
 }
 const k = StyleSheet.create({
-  press: { minHeight: z.s44, justifyContent: 'center' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off }, end: { justifyContent: 'flex-end' }, tall: { maxHeight: z.p86 },
+  press: { minHeight: z.s44, justifyContent: 'center' }, within: { maxWidth: '100%' }, pressed: { opacity: fade.pressed }, off: { opacity: fade.off }, end: { justifyContent: 'flex-end' }, tall: { maxHeight: z.p86 },
 });

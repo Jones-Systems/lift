@@ -7,7 +7,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { Body3d } from './Body3d';
 import type { Body3dProps } from './body3dProps';
 import { accept, addEntry, after, answer, cap, changeBy, dayName, editEntry, EMPTY, entryFrom, keepPlan, KINDS, kindOf, list, long, notSame, PARTS, partList, partName, planNow, removeEntry, sameThing, sources, START, total, twinOf, when, type Entry, type Kind, type Part, type State } from './core';
-import { back, between, bottom, Btn, center, Done, Field, fill, gap, high, IconBtn, Link, pad, Page, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, wrap } from './kit';
+import { back, between, bottom, Btn, center, Done, Field, fill, gap, high, IconBtn, Link, pad, Page, Pick, Press, Rise, round, row, SeeSomeone, shrink, Step, T, Tabs, top, useAnnounce, useColors, useLog, useShort, wrap } from './kit';
 import { z } from './tokens';
 
 type Marks = Body3dProps['marks'];
@@ -34,7 +34,7 @@ function dayMarks(s: State, day: number): Marks {
 }
 
 export default function V5({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), calm = useReduceMotion(), window = useWindowDimensions();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), calm = useReduceMotion(), window = useWindowDimensions(), tiny = useShort();
   const [mode, setMode] = useState<Mode>(start.mode), [marks, setMarks] = useState<Marks>(start.marks ?? {}), [side, setSide] = useState<'front' | 'back'>(start.marks?.back || start.focus ? 'back' : 'front'), [live, setLive] = useState(true), [asList, setAsList] = useState(false), [hurts, setHurts] = useState(!!start.hurts);
   const [focus, setFocus] = useState<string | null>(start.focus ?? null), [day, setDay] = useState(-1), [look, setLook] = useState(-1), [own, setOwn] = useState(false), [name, setName] = useState(''), [open, setOpen] = useState(false);
   useAnnounce(mode);
@@ -43,7 +43,7 @@ export default function V5({ state }: { state: string }) {
   const save = (kind: string | null, title: string) => { const id = `e${s.n + 1}`, entry = fromMarks(marks, kind, title, day, null, id); act('Added', id, (x) => { const one = addEntry(x, entry), twin = twinOf(one, entry); return twin ? sameThing(one, id, twin.id, true) : one; }); setFocus(id); setMode('plan'); setOwn(false); setName(''); setOpen(false); };
   const begin = () => { setMarks({}); setHurts(false); setFocus(null); setSide('front'); setMode('point'); };
   const w = a?.kind === 'change' ? a.workout : null, shown: Marks = mode === 'week' ? dayMarks(s, look) : mode === 'plan' && e ? Object.fromEntries((a?.kind === 'change' ? a.shared : e.parts).map((p) => [p, e.effort === 'easy' ? 1 : 2])) : marks;
-  const people = Math.round(Math.max(210, Math.min(430, window.height * (mode === 'point' ? (hurts ? 0.36 : 0.47) : mode === 'week' ? 0.42 : 0.29)))), days = [-6, -5, -4, -3, -2, -1, 0];
+  const people = Math.round(Math.max(tiny ? 176 : 210, Math.min(430, window.height * (mode === 'point' ? (hurts ? 0.36 : tiny ? 0.36 : 0.47) : mode === 'week' ? 0.42 : 0.29)))), days = [-6, -5, -4, -3, -2, -1, 0];
   const done = [...planNow(s).filter((x) => x.day === look && x.done).map((x) => ({ id: '', name: `${x.name}, with Form` })), ...s.entries.filter((x) => x.day === look).map((x) => ({ id: x.id, name: x.name }))];
   const listed = asList || !live, title = { week: 'Your week so far', point: hurts ? 'Where does it hurt?' : 'Where did you feel it work?', what: 'What was it?', plan: e ? `${e.name}, ${when(e.day, 0)}` : '' }[mode];
 

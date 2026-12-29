@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 import { PanResponder, ScrollView, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { accept, addEntry, after, answer, boxes, cap, dayName, editEntry, EFFORTS, EMPTY, entryFrom, keepPlan, KINDS, kindOf, long, notSame, PARTS, partList, planNow, removeEntry, sameThing, sources, START, total, twinOf, when, type Effort, type Entry, type Part, type State } from './core';
-import { back, between, bottom, Btn, center, Done, drawable, edge, Field, fill, gap, high, IconBtn, Link, Many, middle, pad, Page, Press, Rise, round, row, SeeSomeone, shrink, T, Tabs, top, useAnnounce, useColors, useLog, useRadius, useScale, wrap } from './kit';
+import { back, between, bottom, Btn, center, Done, drawable, edge, Field, fill, gap, high, IconBtn, Link, Many, middle, pad, Page, Press, Rise, round, row, SeeSomeone, shrink, T, Tabs, top, useAnnounce, useColors, useLog, useRadius, useScale, useShort, wrap } from './kit';
 import { z } from './tokens';
 
 const STOPS = [15, 30, 45, 60, 75, 90, 120, 150, 180, 240, 300, 360];
@@ -33,7 +33,7 @@ function Slide({ value, max, onChange, text }: { value: number; max: number; onC
 }
 
 export default function V9({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), r = useRadius(), { big } = useScale();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), r = useRadius(), { big } = useScale(), tiny = useShort(), each = tiny ? 2.5 : 4.6;
   const [form, setForm] = useState<Form | null>(start.form ?? null), [editing, setEditing] = useState<string | null>(null), [own, setOwn] = useState(false), [parts, setParts] = useState(false), [before, setBefore] = useState(false);
   useAnnounce(form ? 'set' : 'plan');
   const set = (p: Partial<Form>) => { setForm((f) => (f ? { ...f, ...p } : f)); setBefore(false); };
@@ -47,7 +47,7 @@ export default function V9({ state }: { state: string }) {
     <View style={[row, gap(6), { alignItems: 'flex-end' }]}>{days.map((d) => { const v = sets(d), less = v && v.now < v.was; return (
       <View key={d} accessible accessibilityLabel={`${dayName(d)}: ${v ? `${v.name}, ${v.now} sets${less ? ` instead of ${v.was}` : ''}` : 'no workout'}${mark === d ? `, ${form?.name}` : ''}`} style={[fill, center, gap(4)]}>
         <T as="smallStrong" tone={less ? 'accent' : 'ink'}>{v ? v.now : ' '}</T>
-        <View style={[{ width: '100%', height: z.s62, justifyContent: 'flex-end' }]}>{v ? <View style={[round(8), { height: z.s10 + v.was * 4.6, justifyContent: 'flex-end', overflow: 'hidden' }, back(less ? c.quietDown : c.none)]}><View style={[round(8), back(less ? c.accent : c.edge), { height: z.s10 + v.now * 4.6, opacity: less ? 1 : 0.55 }]} /></View> : <View style={[round(3), back(c.quietDown), { height: z.s5 }]} />}</View>
+        <View style={[{ width: '100%', height: tiny ? z.s38 : z.s62, justifyContent: 'flex-end' }]}>{v ? <View style={[round(8), { height: z.s10 + v.was * each, justifyContent: 'flex-end', overflow: 'hidden' }, back(less ? c.quietDown : c.none)]}><View style={[round(8), back(less ? c.accent : c.edge), { height: z.s10 + v.now * each, opacity: less ? 1 : 0.55 }]} /></View> : <View style={[round(3), back(c.quietDown), { height: z.s5 }]} />}</View>
         <T as="small" tone={d === 0 || mark === d ? 'ink' : 'soft'} lines={1}>{dayName(d).slice(0, big ? 2 : 3)}</T>
         <View style={[round(4), { width: z.s8, height: z.s8 }, back(mark === d ? c.accent : c.none)]} />
       </View>
@@ -56,8 +56,8 @@ export default function V9({ state }: { state: string }) {
 
   if (form && draft && a) { const change = a.kind === 'change' ? a : null; return (
     <Page style={gap(14)} head={<View style={[between, pad(0, 8)]}><IconBtn name="x" label="Close without saving" onPress={() => { setForm(null); setEditing(null); setOwn(false); }} />{editing ? <IconBtn name="trash-2" label="Delete" tone="soft" onPress={() => { act(`${form.name} deleted, and the plan with it`, 'plan', (x) => removeEntry(x, editing)); setForm(null); setEditing(null); }} /> : <T as="small" tone="soft" style={pad(0, 12)}>Nothing saved yet</T>}</View>}
-      foot={<View style={[pad(8, 22), gap(8)]}>{change ? <><Btn label={form.day > 0 ? `Plan it, with ${change.to} sets on ${dayName(change.workout.day)}` : `Save, and do ${change.to} sets`} onPress={() => save('lighter')} /><View style={[row, gap(8)]}>{change.laterDay !== null ? <Btn kind="soft" style={fill} label={`${dayName(change.laterDay)} instead`} onPress={() => save('later')} /> : null}<Btn kind="soft" style={fill} label={`Save, keep ${change.from}`} onPress={() => save(null)} /></View></> : <Btn label={form.hurts ? 'Save, change nothing' : form.day > 0 ? 'Plan it' : 'Save'} off={own && !form.name} onPress={() => save(null)} />}</View>}>
-      <View style={[round(r.panel), back(c.quiet), pad(16, 16), gap(12), { minHeight: z.s236 }]}>
+      foot={<View style={[pad(8, 22), gap(8)]}>{change ? <><Btn label={form.day > 0 ? `Plan it, with ${change.to} sets on ${dayName(change.workout.day)}` : `Save, and do ${change.to} sets`} onPress={() => save('lighter')} /><View style={[row, gap(8)]}>{change.laterDay !== null ? <Btn kind="soft" style={fill} label={`On ${dayName(change.laterDay)}`} onPress={() => save('later')} /> : null}<Btn kind="soft" style={fill} label={`Save, keep ${change.from}`} onPress={() => save(null)} /></View></> : <Btn label={form.hurts ? 'Save, change nothing' : form.day > 0 ? 'Plan it' : 'Save'} off={own && !form.name} onPress={() => save(null)} />}</View>}>
+      <View style={[round(r.panel), back(c.quiet), tiny ? pad(12, 16) : pad(16, 16), gap(tiny ? 6 : 12), tiny ? null : { minHeight: z.s236 }]}>
         <View style={[between, gap(8)]}>{change ? <View style={[row, gap(10)]}><T as="title">{change.from}</T><Icon name="arrow-right" size={20} color={c.soft} /><T as="title" tone="accent" live>{before ? change.from : change.to}</T><T as="strong">sets, {when(change.workout.day, 0)}</T></View> : <T as="strong" live style={shrink}>{form.hurts ? 'The plan stays as it is' : 'No change to the plan'}</T>}</View>
         {strip((d) => { const w = plan.find((x) => x.day === d && !x.done); return w ? { was: total(w), now: change && change.workout.id === w.id && !before ? change.to : total(w), name: w.name } : null; }, form.day >= 0 ? form.day : undefined)}
         <T as="small">{form.hurts ? 'Form doesn’t plan around pain.' : change ? change.why : a.why}</T>
@@ -71,8 +71,8 @@ export default function V9({ state }: { state: string }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -z.s22, flexGrow: 0 }} contentContainerStyle={[row, gap(8), pad(0, 22)]} accessibilityRole="radiogroup" accessibilityLabel="Which day">
         {[-1, 0, 1, 2, 3, 4, 5].map((d) => <Press key={d} role="radio" on={form.day === d} label={cap(when(d, 0))} onPress={() => set({ day: d })} style={[center, pad(8, 14), high(48), round(r.control), back(form.day === d ? c.tint : c.none), edge(form.day === d ? c.accent : c.line)]}><T as="label">{cap(when(d, 0))}</T></Press>)}
       </ScrollView>
-      <View><View style={between}><T as="smallStrong">How long</T><T as="strong" live>{cap(long(STOPS[form.stop]))}</T></View><View style={[row, gap(14), pad(0, 12)]}><Slide value={form.stop} max={STOPS.length - 1} onChange={(stop) => set({ stop })} text={long(STOPS[form.stop])} /></View></View>
       <View style={gap(8)}><T as="smallStrong">{form.day > 0 ? 'How hard it usually feels' : 'How hard it felt'}</T><View accessibilityRole="radiogroup" accessibilityLabel="How hard" style={[row, round(r.control + 4), back(c.quiet), pad(4)]}>{EFFORTS.map((f) => <Press key={f.id} role="radio" on={form.effort === f.id} label={f.name} onPress={() => set({ effort: form.effort === f.id ? null : f.id })} style={[fill, center, high(46), round(r.control), form.effort === f.id && back(c.accent)]}><T as="label" tone={form.effort === f.id ? 'onAccent' : 'ink'} style={middle}>{f.name}</T></Press>)}</View></View>
+      <View><View style={between}><T as="smallStrong">How long</T><T as="strong" live>{cap(long(STOPS[form.stop]))}</T></View><View style={[row, gap(14), pad(0, 12)]}><Slide value={form.stop} max={STOPS.length - 1} onChange={(stop) => set({ stop })} text={long(STOPS[form.stop])} /></View></View>
       {twin ? <T as="small">Apple Health has this too, {twin.minutes} min. Saving counts it once, with that length.</T> : null}
       <View style={[wrap, { columnGap: z.s20 }]}><Link label={form.parts.length ? `Works ${partList(form.parts)}` : 'Which parts?'} after={parts ? 'chevron-up' : 'chevron-down'} open={parts} onPress={() => setParts(!parts)} />{change ? <Link label={before ? 'Show with it' : 'Show without it'} icon="eye" onPress={() => setBefore(!before)} /> : null}{form.day <= 0 ? <Link label={form.hurts ? 'No pain' : 'Something hurts'} onPress={() => set({ hurts: !form.hurts })} /> : null}</View>
       {parts ? <Rise><Many<Part> label="Parts" value={form.parts} onChange={(p) => set({ parts: p })} options={PARTS.map((p) => ({ id: p.id, name: cap(p.name) }))} /></Rise> : null}

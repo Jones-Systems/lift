@@ -5,7 +5,7 @@ import { ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
 import { accept, addEntry, after, answer, cap, changeBy, dayName, editEntry, EFFORTS, EMPTY, entryFrom, entryOfReading, keepPlan, kindOf, list, long, partList, planNow, read, removeEntry, sameThing, sources, START, total, twinOf, when, type Effort, type Entry, type State } from './core';
-import { back, between, bottom, Btn, Done, edge, Field, fill, gap, high, IconBtn, Link, pad, Page, Press, Rise, round, row, SeeSomeone, shrink, T, Tabs, top, useAnnounce, useColors, useLog, wrap } from './kit';
+import { back, between, bottom, Btn, Done, edge, Field, fill, gap, high, IconBtn, Link, pad, Page, Press, Rise, round, row, SeeSomeone, shrink, T, Tabs, top, useAnnounce, useColors, useLog, useScale, wrap } from './kit';
 import { gutter, z } from './tokens';
 
 /** It is Wednesday, just before the workout. */
@@ -22,7 +22,7 @@ export const states: Record<string, () => Start> = {
 const REPLIES = ['boxes', 'walk', 'tennis', 'garden'] as const;
 
 export default function V3({ state }: { state: string }) {
-  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), safe = useSafeAreaInsets();
+  const [start] = useState(() => (states[state] ?? states.start)()), { s, act, undo } = useLog(start.s), c = useColors(), safe = useSafeAreaInsets(), { big } = useScale();
   const [ask, setAsk] = useState<Ask>(start.ask), [place, go] = useState(start.at ?? 'door'), [focus, setFocus] = useState<string | null>(start.focus ?? null), [text, setText] = useState(''), [opened, setOpened] = useState<string | null>(null);
   useAnnounce(`${place}-${ask}`);
   const e = s.entries.find((x) => x.id === focus) ?? null, a = e ? answer(s, e) : null, w = planNow(s).find((x) => x.id === 'wed')!, plain = planNow({ ...s, changes: {} }).find((x) => x.id === 'wed')!, moved = w.day !== 1;
@@ -68,7 +68,7 @@ export default function V3({ state }: { state: string }) {
     <View style={[fill, back(c.paper)]}>
       <View style={{ height: safe.top }} />
       <ScrollView style={fill} keyboardShouldPersistTaps="handled" contentContainerStyle={[pad(6, gutter), bottom(10), gap(16)]}>
-        <View style={[between]}><T as="small" tone="soft">Before you start</T><Link label="What you’ve told Coach" onPress={() => go('told')} /></View>
+        <View style={[between, big && wrap]}><T as="small" tone="soft">Before you start</T><Link label="What you’ve told Coach" onPress={() => go('told')} /></View>
         <Rise id={ask + (e?.id ?? '')} style={gap(12)}>
           <T as="title" live>{question.title}</T>{question.note ? <T tone="soft">{question.note}</T> : null}
           {ask === 'open' ? <View style={[wrap, gap(8)]}>{REPLIES.map((k) => option(kindOf(k)!.name, () => tell(entryFrom({ kind: k, name: kindOf(k)!.name, day: k === 'walk' ? -1 : 0 }, `e${s.n + 1}`, 1))))}{option('No, nothing', () => setAsk('none'))}</View> : null}
