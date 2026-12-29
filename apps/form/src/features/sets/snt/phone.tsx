@@ -61,9 +61,9 @@ export function Example({ time, words, title = 'Form', tag = 'Example' }: { time
 }
 
 export type LockProps = { day: Day; time: number; words: string; title?: string; onClose: () => void; back?: string; /** Runs a version's own change; returns what happens. Without it the example only says what would happen. */ onAct?: (act: LockAct) => string | null; /** Extra ways to tune this one from the notification. */ more?: readonly { label: string; id: string; run: () => string }[]; onOpen?: () => void };
-/** An example lock screen, light and plain. Holding a notification shows its buttons; here a tap does the same. */
+/** An example lock screen, light and plain. On a phone the buttons come when you hold the notification; here they are already out. */
 export function LockScreen({ day, time, words, title, onClose, back = 'Form', onAct, more = [], onOpen }: LockProps) {
-  const th = useTh(), insets = useSafeAreaInsets(), short = useShort(), roomy = useRoomy(), [open, setOpen] = useState(false), [said, setSaid] = useState<string | null>(null), [started, setStarted] = useState(false);
+  const th = useTh(), insets = useSafeAreaInsets(), short = useShort(), roomy = useRoomy(), [open, setOpen] = useState(true), [said, setSaid] = useState<string | null>(null), [started, setStarted] = useState(false);
   const act = (id: LockAct) => { setSaid(onAct?.(id) ?? answerTo(id, day, time)); setStarted(id === 'start'); };
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: th.tint, paddingTop: short ? 14 : insets.top }]} testID="lock">
@@ -71,7 +71,7 @@ export function LockScreen({ day, time, words, title, onClose, back = 'Form', on
       <ScrollView contentContainerStyle={p.lockBody}>
         <View style={{ height: short || roomy ? 4 : 28 }} /><T as="lead" style={s.center}>{DAY[day]}</T><T as="num" style={[s.center, short ? null : p.big]}>{clock(time).replace(/ [AP]M$/, '')}</T><View style={{ height: short || roomy ? 14 : 44 }} />
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityHint="Shows what you can do from the lock screen" onPress={() => { setOpen(!open); setSaid(null); }} testID="lock-note"><Example time="now" words={words} title={title} tag={null} /></Pressable>
-        {!open ? <T as="label" tone="soft" style={[s.center, p.hint]}>Press and hold for more. Here, just tap it.</T> : null}
+        {said ? null : <T as="label" tone="soft" style={[s.center, p.hint]}>{open ? 'When you hold it, you can choose' : 'Hold it for more. Here, just tap it.'}</T>}
         {open && !said ? <In style={[p.menu, { backgroundColor: th.white }]}>{LOCK_ACTS.map((a) => <Pressable key={a.id} accessibilityRole="button" onPress={() => act(a.id)} testID={`lock-${a.id}`} style={({ pressed }) => [p.menuRow, pressed && { backgroundColor: th.tint }]}><T as="body">{a.label}</T></Pressable>)}
           {more.length ? <View style={{ height: 6, backgroundColor: th.tint }} /> : null}{more.map((a) => <Pressable key={a.id} accessibilityRole="button" onPress={() => { setSaid(a.run()); setStarted(false); }} testID={`lock-${a.id}`} style={({ pressed }) => [p.menuRow, pressed && { backgroundColor: th.tint }]}><T as="body">{a.label}</T></Pressable>)}</In> : null}
         {said ? <In k={said} style={p.said}><T as="lead" accessibilityLiveRegion="polite">{said}</T><G n={14} />{started && onOpen ? <Btn label="Open the workout" onPress={onOpen} id="lock-open" /> : null}<View style={[s.line, p.saidActs]}><Act label="Try another button" onPress={() => setSaid(null)} id="lock-again" icon="undo-2" /></View></In> : null}

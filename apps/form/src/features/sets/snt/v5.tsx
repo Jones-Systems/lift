@@ -2,7 +2,7 @@
 // tapping a sentence of it. Typed words are read with plain rules; when they aren't clear, Coach says so and offers answers.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Home, Messages, Settings, Tabs, WorkoutPage, type Tab } from './home';
+import { Head, Home, Messages, Settings, Tabs, WorkoutPage, type Tab } from './home';
 import { Example, LockScreen, usePhone } from './phone';
 import { clock, DAY, DEAL, listOf, momentTime, privateWord, QUIET, understand, wordsFor, WORKOUTS, type Deal, type Moment, type Workout } from './state';
 import { Act, Band, Field, G, In, Page, RoundBtn, Row, s, T, Undo, useStore, useTh } from './ui';
@@ -11,7 +11,7 @@ type Step = 'offer' | 'when' | 'silence' | 'confirm' | 'words' | 'phone' | 'agre
 type Line = { who: 'coach' | 'you'; text: string };
 type State = { step: Step; lines: readonly Line[]; deal: Deal; silence: 'week' | 'ask'; messages: boolean };
 const OPEN: Record<Step, string> = {
-  offer: 'You’ve been training a little after seven most weekdays. Would a reminder help, or do you manage well without one?', when: 'When would it be the most use to you?', silence: 'And if you don’t answer one?', confirm: 'This is exactly what I’d send. Shall I?', words: 'What should it say? Write it the way you’d want to read it.',
+  offer: 'On weekdays you usually start a little after seven. Would a reminder help, or do you manage well without one?', when: 'When would it be the most use to you?', silence: 'And if you don’t answer one?', confirm: 'This is exactly what I’d send. Shall I?', words: 'What should it say? Write it the way you’d want to read it.',
   phone: 'Your phone will ask you next, in its own words. Yes covers what we’ve just agreed and nothing more.', agreed: 'It’s all written under “What we agreed”. To change any of it, tell me here.', days: 'Which days should have one?', refused: 'Your phone said no, so I won’t send anything. I’ll keep what we agreed in case you change that.', off: 'Then I won’t, and I won’t bring it up again. If you ever want one, just say so here.', ignored: 'Two evenings went by without an answer, so I’ve paused them. Would another moment suit you better?',
 };
 const c = (text: string): Line => ({ who: 'coach', text }), y = (text: string): Line => ({ who: 'you', text });
@@ -70,8 +70,8 @@ export function V5({ start }: { start: string }) {
     </Band>
   ) : null;
   const talk = (
-    <Page id="talk" scrollKey={undefined} tabs={<Tabs at={tab} go={go} />} right={<RoundBtn icon="settings" label="Settings" onPress={() => setPage('settings')} id="gear" />} foot={<View style={v.composer}><View style={s.flex}><Field label="Write to Coach" placeholder={st.step === 'words' ? 'Your words' : 'Or say it your way'} value={text} onChange={setText} onDone={typed} id="say" /></View><RoundBtn icon="send" label="Send" onPress={typed} off={!text.trim()} id="send" /></View>}>
-      <T as="title">Coach</T><G n={12} />{agreement}<Undo store={store} at="deal" />
+    <Page id="talk" scrollKey={undefined} tabs={<Tabs at={tab} go={go} openWorkout={openWorkout} />} foot={<View style={v.composer}><View style={s.flex}><Field label="Write to Coach" placeholder={st.step === 'words' ? 'Your words' : 'Or say it your way'} value={text} onChange={setText} onDone={typed} id="say" /></View><RoundBtn icon="send" label="Send" onPress={typed} off={!text.trim()} id="send" /></View>}>
+      <Head title="Coach" settings={() => setPage('settings')} /><G n={12} />{agreement}<Undo store={store} at="deal" />
       {recent.map((l, i) => <In key={`${st.lines.length}-${i}-${l.text}`} style={l.who === 'you' ? [v.mine, { backgroundColor: th.tint }] : v.coach}><T as={l.who === 'you' ? 'body' : 'lead'} tone={i < recent.length - 1 && l.who === 'coach' ? 'soft' : 'ink'}>{l.text}</T></In>)}
       {st.step === 'confirm' ? <In style={v.example}><Example time={clock(time)} words={words} /></In> : null}
       <G n={14} /><View style={s.wrap}>{answers[st.step].map(([label, run]) => <AnswerChip key={label} label={label} run={run} />)}</View>

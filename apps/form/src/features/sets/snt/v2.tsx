@@ -1,11 +1,11 @@
 // 2. Standard. One volume for everything: Quiet, Some or More, each showing its real week before you choose it.
 // It turns itself down when it goes unanswered, and says so in the app, never in a notification.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { LockScreen, usePhone } from './phone';
 import { ALL_DAYS, clock, DAY, LEVELS, listOf, plural, QUIET, SHORT, weekAt, WORKOUTS, type Day, type Level, type Quiet, type Send, type Workout } from './state';
-import { Act, Btn, Chip, G, In, Page, Row, s, T, TimeStep, Undo, useEase, useRoomy, useStore, useTh } from './ui';
+import { Act, Btn, Chip, G, In, Opened, Page, Row, Sheet, T, TimeStep, Undo, s, useEase, useRoomy, useStore, useTh } from './ui';
 
 type State = { level: Level; left: readonly string[]; quiet: Quiet; back: Day | null; messages: boolean };
 const FRESH: State = { level: 0, left: [], quiet: QUIET, back: null, messages: true };
@@ -15,22 +15,24 @@ export function V2({ start }: { start: string }) {
   const phone = usePhone(start === 'refused' ? 'refused' : known ? 'allowed' : 'unasked'), th = useTh();
   const [tab, go] = useState<Tab>('today'), [page, setPage] = useState<'home' | 'volume' | 'settings'>(start === 'start' ? 'home' : 'volume'), [workout, openWorkout] = useState<Workout | null>(null);
   const [look, setLook] = useState<Level>(start === 'start' ? 0 : start === 'more' ? 2 : 1), [open, setOpen] = useState<string | null>(null), [part, setPart] = useState<string | null>(start === 'ignored' ? 'ignored' : null), [ask, setAsk] = useState(start === 'ask'), [no, setNo] = useState(start === 'refused'), [lock, setLock] = useState<Send | null>(start === 'lock' ? weekAt(1)[0] : null);
+  // An Undo moves the volume back, so the week on show goes back with it.
+  const was = useRef(st.level); useEffect(() => { if (was.current !== st.level) { was.current = st.level; setLook(st.level); } }, [st.level]);
   const week = weekAt(look).filter((x) => !st.left.includes(x.id)), free = ALL_DAYS.filter((d) => !week.some((x) => x.day === d)), saved = look === st.level;
   const keep = () => { set({ level: look }, { at: 'level', text: look === 0 ? 'Form is on Quiet. Nothing will be sent.' : `Form is on ${LEVELS[look].name}.` }); setAsk(false); setNo(false); };
   const save = () => { if (look === 0 || phone.perm === 'allowed') keep(); else if (phone.perm === 'refused') setNo(true); else setAsk(true); };
   const pick = (l: Level) => { setLook(l); setAsk(false); setNo(false); setOpen(null); };
   const enter = () => { setLook(st.level); setPage('volume'); };
   const slot = (
-    <View><T as="head">{st.level ? `Reminders are on ${LEVELS[st.level].name}` : 'Form is on Quiet'}</T><T as="body" tone="soft">{st.back !== null ? `Nothing until ${DAY[st.back]}.` : st.level ? `${plural(weekAt(st.level).filter((x) => !st.left.includes(x.id)).length, 'reminder')} this week.` : 'It sends nothing to your phone.'}</T><Act label={st.level ? 'Turn it up or down' : 'Hear a little more from it'} onPress={enter} id="enter" /></View>
+    <View><T as="head">{st.level ? `Reminders are on ${LEVELS[st.level].name}` : 'Form is on Quiet'}</T><T as="body" tone="soft">{st.back !== null ? `Nothing until ${DAY[st.back]}.` : st.level ? `${plural(weekAt(st.level).filter((x) => !st.left.includes(x.id)).length, 'reminder')} this week.` : 'It sends nothing to your phone.'}</T><G n={12} /><Volume at={st.level} pick={(l) => { pick(l); setPage('volume'); }} /><Act label="See the week and the words" onPress={enter} id="enter" /></View>
   );
-  const foot = ask ? <In style={v.foot}><T as="body">{`Your phone will ask next. Yes means at most ${LEVELS[look].most} a week, the ones above.`}</T><Btn label="Continue" onPress={() => phone.request(keep, () => { setAsk(false); setNo(true); })} id="continue" /><Act label="Stay on Quiet" onPress={() => { pick(0); }} id="stay" style={v.mid} /></In>
-    : no ? <In style={v.foot}><T as="body">Your phone said no, so Form stays on Quiet. The same notes wait on Today.</T><Act label="Open phone settings" onPress={() => phone.openSettings((ok) => { if (ok) keep(); })} id="phone-settings-open" /><Btn quiet label="Stay on Quiet" onPress={() => pick(0)} id="stay" /></In>
+  const foot = ask ? <Sheet><T as="body">{`Your phone will ask next. Yes means at most ${LEVELS[look].most} a week, the ones above.`}</T><Btn label="Continue" onPress={() => phone.request(keep, () => { setAsk(false); setNo(true); })} id="continue" /><Act label="Stay on Quiet" onPress={() => { pick(0); }} id="stay" style={v.mid} /></Sheet>
+    : no ? <Sheet><T as="body">Your phone said no, so Form stays on Quiet. The same notes wait on Today.</T><Act label="Open phone settings" onPress={() => phone.openSettings((ok) => { if (ok) keep(); })} id="phone-settings-open" /><Btn quiet label="Stay on Quiet" onPress={() => pick(0)} id="stay" /></Sheet>
     : saved ? <Undo store={store} at="level" /> : <Btn label={look === 0 ? 'Turn it down to Quiet' : `Set it to ${LEVELS[look].name}`} onPress={save} id="save" />;
   const volume = (
     <Page id="volume" back="Today" onBack={() => setPage('home')} foot={foot} tone={[th.paper, '#f3f6f5', '#eaf0f1'][look]}>
       <T as="title">How much should Form say?</T><G n={18} /><Volume at={look} pick={pick} /><G n={18} />
       <In k={look}>
-        <T as="head">{look === 0 ? 'Nothing is sent' : `${plural(week.length, 'reminder')} this week, never more than ${LEVELS[look].most}`}</T><T as="body" tone="soft">{LEVELS[look].line}</T><G n={10} />
+        <T as="head">{look === 0 ? 'Nothing is sent' : week.length === LEVELS[look].most ? `${week.length} a week, never more` : `${week.length} this week, never more than ${LEVELS[look].most}`}</T><T as="body" tone="soft">{LEVELS[look].line}</T><G n={10} />
         {week.map((x) => (
           <View key={x.id}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: open === x.id }} onPress={() => setOpen(open === x.id ? null : x.id)} testID={`send-${x.id}`} style={({ pressed }) => [v.send, pressed && s.dim]}>
@@ -43,11 +45,11 @@ export function V2({ start }: { start: string }) {
       </In>
       <G n={18} />
       <Row label="Quiet hours" sub={`Nothing from ${clock(st.quiet.from)} to ${clock(st.quiet.to)}`} open={part === 'quiet'} onPress={() => setPart(part === 'quiet' ? null : 'quiet')} id="quiet" />
-      {part === 'quiet' ? <In><View style={v.step}><T as="body">From</T><TimeStep label="Quiet from" value={st.quiet.from} min={18 * 60} max={23 * 60} onChange={(from) => set({ quiet: { ...st.quiet, from } })} id="from" /></View><View style={v.step}><T as="body">To</T><TimeStep label="Quiet to" value={st.quiet.to} min={5 * 60} max={10 * 60} onChange={(to) => set({ quiet: { ...st.quiet, to } })} id="to" /></View></In> : null}
+      {part === 'quiet' ? <Opened><View style={v.step}><T as="body">From</T><TimeStep label="Quiet from" value={st.quiet.from} min={18 * 60} max={23 * 60} onChange={(from) => set({ quiet: { ...st.quiet, from } })} id="from" /></View><View style={v.step}><T as="body">To</T><TimeStep label="Quiet to" value={st.quiet.to} min={5 * 60} max={10 * 60} onChange={(to) => set({ quiet: { ...st.quiet, to } })} id="to" /></View></Opened> : null}
       <Row label="Away" sub={st.back === null ? 'No days away' : `Quiet until ${DAY[st.back]}`} open={part === 'away'} onPress={() => setPart(part === 'away' ? null : 'away')} id="away" />
-      {part === 'away' ? <In><T as="body">Quiet until</T><G n={8} /><View style={s.wrap}>{([3, 4, 5, 6, 0] as Day[]).map((d) => <Chip key={d} label={DAY[d]} on={st.back === d} onPress={() => set({ back: st.back === d ? null : d })} id={`back-${d}`} />)}</View><G n={8} /></In> : null}
+      {part === 'away' ? <Opened><T as="body">Quiet until</T><G n={8} /><View style={s.wrap}>{([3, 4, 5, 6, 0] as Day[]).map((d) => <Chip key={d} label={DAY[d]} on={st.back === d} onPress={() => set({ back: st.back === d ? null : d })} id={`back-${d}`} />)}</View><G n={8} /></Opened> : null}
       <Row label="If you don’t answer" sub="Form turns itself down" open={part === 'ignored'} onPress={() => setPart(part === 'ignored' ? null : 'ignored')} id="ignored" />
-      {part === 'ignored' ? <In><T as="body">After three in a row without an answer, the volume drops one step. You’d see it here and on Today, never as another notification.</T>{st.level ? <Act label={`Show me: ${LEVELS[st.level].name} becomes ${LEVELS[st.level - 1].name}`} onPress={() => { const down = (st.level - 1) as Level; set({ level: down }, { at: 'level', text: `Example: turned down to ${LEVELS[down].name} after three without an answer.` }); setLook(down); }} id="turn-down" /> : null}<G n={8} /></In> : null}
+      {part === 'ignored' ? <Opened><T as="body">After three in a row without an answer, the volume drops one step. You’d see it here and on Today, never as another notification.</T>{st.level ? <Act label={`Show me: ${LEVELS[st.level].name} becomes ${LEVELS[st.level - 1].name}`} onPress={() => { const down = (st.level - 1) as Level; set({ level: down }, { at: 'level', text: `Example: turned down to ${LEVELS[down].name} after three without an answer.` }); setLook(down); }} id="turn-down" /> : null}<G n={8} /></Opened> : null}
       <Messages on={st.messages} set={(messages) => set({ messages })} /><Row label="Movement snacks" sub="Set on their own page. The volume doesn’t change them." />
     </Page>
   );
@@ -72,5 +74,5 @@ function Volume({ at, pick }: { at: Level; pick: (l: Level) => void }) {
 }
 const v = StyleSheet.create({
   stop: { minHeight: 52, justifyContent: 'center' }, stack: { gap: 4 }, word: { fontSize: 23 }, rail: { height: 6, borderRadius: 3, marginTop: 8, marginBottom: 12 }, fill: { height: 6, borderRadius: 3 }, thumb: { position: 'absolute', top: -11, width: 28, height: 28, borderRadius: 14, borderWidth: 7, marginLeft: -14 },
-  send: { flexDirection: 'row', gap: 14, paddingVertical: 10, minHeight: 56, alignItems: 'flex-start' }, when: { width: 78 }, sendActs: { paddingLeft: 92, columnGap: 20, rowGap: 0 }, step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }, foot: { gap: 8 }, mid: { alignSelf: 'center' },
+  send: { flexDirection: 'row', gap: 14, paddingVertical: 10, minHeight: 56, alignItems: 'flex-start' }, when: { width: 78 }, sendActs: { paddingLeft: 92, columnGap: 20, rowGap: 0 }, step: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', minHeight: 56 }, mid: { alignSelf: 'center' },
 });

@@ -43,6 +43,19 @@ export function In({ children, style, k }: { children: ReactNode; style?: StyleP
   return <Animated.View style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }]}>{children}</Animated.View>;
 }
 
+/** What opens in place. It brings itself into view, so nothing opens unseen below the edge. */
+export function Opened({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const box = useRef<View>(null), calm = useCalm();
+  useEffect(() => { const id = setTimeout(() => (box.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }), 60); return () => clearTimeout(id); }, [calm]);
+  return <View ref={box}><In style={style}>{children}</In></View>;
+}
+const useFootPad = () => { const insets = useSafeAreaInsets(), short = useShort(), roomy = useRoomy(); return roomy ? 24 : short ? 10 : Math.max(14, insets.bottom - 8); };
+/** The moment before the phone asks, and the moment after a no: one sheet at the foot of the page. */
+export function Sheet({ children }: { children: ReactNode }) {
+  const th = useTh(), pad = useFootPad();
+  return <In style={[s.sheet, { backgroundColor: th.white, paddingBottom: pad, marginBottom: -pad, boxShadow: `0 -1px 0 ${th.line}, 0 -10px 30px rgba(25, 45, 50, 0.07)` } as ViewStyle]}>{children}</In>;
+}
+
 /* ---------------- words ---------------- */
 export type Tone = 'ink' | 'soft' | 'accent' | 'white';
 export function useFace(role: Role): TextStyle {
@@ -82,11 +95,11 @@ export function Chip({ label, spoken, on, onPress, id, sub, style }: Press & { o
     </Pressable>
   );
 }
-export function Switch({ label, sub, on, onPress, id }: { label: string; sub?: string; on: boolean; onPress: () => void; id?: string }) {
+export function Switch({ label, sub, on, onPress, id, icon }: { icon?: IconName; label: string; sub?: string; on: boolean; onPress: () => void; id?: string }) {
   const th = useTh(), ease = useEase();
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={sub ? `${label}. ${sub}` : label} onPress={onPress} testID={id} style={({ pressed }) => [s.switchRow, pressed && s.dim]}>
-      <View style={s.flex}><T as="strong">{label}</T>{sub ? <T as="label" tone="soft">{sub}</T> : null}</View>
+      {icon ? <Icon name={icon} size={22} color={th.soft} /> : null}<View style={s.flex}><T as="strong">{label}</T>{sub ? <T as="label" tone="soft">{sub}</T> : null}</View>
       <View style={[s.track, { backgroundColor: on ? th.accent : th.white, borderColor: on ? th.accent : th.soft }, ease]}><View style={[s.knob, { backgroundColor: on ? th.white : th.soft, transform: [{ translateX: on ? 20 : 0 }] }, ease]} /></View>
     </Pressable>
   );
@@ -136,16 +149,17 @@ export function Page({ back, onBack, right, children, foot, tabs, fill, id, tone
   const th = useTh(), { announce } = useContext(EnvContext), insets = useSafeAreaInsets(), short = useShort(), roomy = useRoomy(), ease = useEase('background-color', 420), scroller = useRef<ScrollView>(null);
   useEffect(() => { announce(); }, [announce, id]);
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [scrollKey]);
-  const top = short ? 14 : insets.top, bottom = short ? 10 : Math.max(14, insets.bottom - 8), pad = { paddingHorizontal: 24 };
+  const top = short ? 14 : insets.top, bottom = useFootPad(), pad = { paddingHorizontal: 24 }, under = tone ?? th.paper;
   const bar = back || right ? (
     <View style={[s.bar, pad]}>
       {back ? <Pressable accessibilityRole="button" accessibilityLabel={`Back to ${back}`} onPress={onBack} testID="back" style={({ pressed }) => [s.back, pressed && s.dim]}><Icon name="chevron-left" size={24} color={th.accent} /><T as="body" tone="accent">{back}</T></Pressable> : <View />}
       {right}
     </View>
   ) : <View style={s.barGap} />;
-  const footer = foot ? <View style={[s.foot, pad, { paddingBottom: tabs ? 10 : roomy ? 24 : bottom }]}>{foot}</View> : null;
+  const fade = Platform.OS === 'web' && !roomy ? <View pointerEvents="none" style={[s.fade, { backgroundImage: `linear-gradient(to top, ${under}, ${under}00)` } as ViewStyle]} /> : null;
+  const footer = foot ? <View style={[s.foot, pad, { paddingBottom: tabs ? 10 : bottom }]}>{fade}{foot}</View> : null;
   return (
-    <View style={[s.page, { backgroundColor: tone ?? th.paper, paddingTop: top }, ease]} testID={id}>
+    <View style={[s.page, { backgroundColor: under, paddingTop: top }, ease]} testID={id}>
       {bar}
       <ScrollView ref={scroller} style={s.flex} contentContainerStyle={[pad, s.content, fill && !roomy && s.grow, { paddingBottom: foot && !roomy ? 12 : 28 }]} keyboardShouldPersistTaps="handled">
         {children}{roomy ? <View style={s.outdent}>{footer}</View> : null}
@@ -172,13 +186,14 @@ export function Row({ label, sub, onPress, id, open, icon, end }: RowProps) {
 export const s = StyleSheet.create({
   flex: { flex: 1 }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, center: { textAlign: 'center' }, dim: { opacity: 0.6 }, off: { opacity: 0.4 },
   btn: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 14, alignItems: 'center', justifyContent: 'center' },
-  act: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 8 },
+  act: { minHeight: 44, minWidth: 44, flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingVertical: 8 },
   chip: { minHeight: 48, borderRadius: 24, borderWidth: 1, paddingHorizontal: 18, paddingVertical: 10, justifyContent: 'center' },
   switchRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 }, track: { width: 50, height: 30, borderRadius: 15, borderWidth: 1.5, padding: 3 }, knob: { width: 21, height: 21, borderRadius: 11 },
-  round: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, step: { flexDirection: 'row', alignItems: 'center', gap: 10 }, stepText: { minWidth: 82, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  round: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, step: { flexDirection: 'row', alignItems: 'center', gap: 4 }, stepText: { minWidth: 80, textAlign: 'center', fontVariant: ['tabular-nums'] },
   field: { minHeight: 54, borderRadius: 27, borderWidth: 1, paddingHorizontal: 20, paddingVertical: 13, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
   undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 },
   page: { ...StyleSheet.absoluteFill }, content: { width: '100%', maxWidth: 560, alignSelf: 'center' }, bar: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, barGap: { height: 12 }, back: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -8, paddingRight: 8 },
+  fade: { position: 'absolute', left: 0, right: 0, top: -22, height: 22 }, sheet: { marginHorizontal: -24, marginTop: -10, paddingHorizontal: 24, paddingTop: 18, borderTopLeftRadius: 28, borderTopRightRadius: 28, gap: 8 },
   foot: { paddingTop: 10, gap: 6, width: '100%', maxWidth: 560, alignSelf: 'center' }, outdent: { marginHorizontal: -24, marginTop: 16 },
   band: { marginHorizontal: -24, paddingHorizontal: 24 }, row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, between: { justifyContent: 'space-between' }, top: { alignItems: 'flex-start' },

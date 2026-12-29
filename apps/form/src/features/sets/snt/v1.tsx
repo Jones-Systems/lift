@@ -5,29 +5,31 @@ import { View } from 'react-native';
 import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { Bell, Example, LockScreen, usePhone } from './phone';
 import { ALL_DAYS, clock, DAY, momentDay, momentTime, SHORT, TODAY, usualStart, wordsFor, WORKOUTS, type Day, type Moment, type Workout } from './state';
-import { Act, Band, Btn, Chip, G, In, Row, s, Switch, T, Undo, useStore } from './ui';
+import { Act, Band, Btn, Chip, G, In, Row, s, Switch, T, Undo, useRoomy, useStore } from './ui';
 
 type Id = Workout['id'];
 type State = { set: Partial<Record<Id, Moment>>; every: Partial<Record<Id, boolean>>; days: Record<Id, Day>; away: readonly Day[]; calendar: Partial<Record<Id, boolean>>; messages: boolean };
 const FRESH: State = { set: {}, every: {}, days: { mon: 0, wed: 2, sat: 5 }, away: [], calendar: {}, messages: true };
 const HAVE: State = { ...FRESH, set: { mon: 'before', wed: 'before' }, every: { mon: true, wed: true } };
-const NAMES: Record<Moment, string> = { evening: 'The evening before', before: 'Half an hour before', start: 'When you usually start' };
+const NAMES: Record<Moment, string> = { evening: 'Evening before', before: 'Shortly before', start: 'As you start' };
+const SAID: Record<Moment, string> = { evening: 'the evening before', before: 'half an hour before', start: 'when you usually start' };
 
 export function V1({ start }: { start: string }) {
   const store = useStore<State>(start === 'later' || start === 'away' ? { ...HAVE, away: start === 'away' ? [2, 3] : [] } : start === 'lock' ? HAVE : FRESH), { s: st, set } = store;
   const phone = usePhone(start === 'refused' ? 'refused' : start === 'later' || start === 'lock' || start === 'away' ? 'allowed' : 'unasked');
   const [tab, go] = useState<Tab>('plan'), [page, setPage] = useState<'home' | 'settings'>('home'), [workout, openWorkout] = useState<Workout | null>(null), [lock, setLock] = useState<Workout | null>(start === 'lock' ? moved(WORKOUTS[1], st) : null);
   const [open, setOpen] = useState<Id | null>(start === 'start' ? null : start === 'away' ? null : 'wed'), [want, setWant] = useState<Moment | null>(start === 'ask' || start === 'refused' ? 'before' : null), [awayOpen, setAwayOpen] = useState(start === 'away');
+  const roomy = useRoomy();
   const place = (w: Workout, m: Moment) => { set({ set: { ...st.set, [w.id]: m } }, { at: w.id, text: `Set for ${DAY[momentDay(w, m)]}, ${clock(momentTime(w, m))}.` }); setWant(null); };
   const choose = (w: Workout, m: Moment | null) => { if (m === null) { setWant(null); if (st.set[w.id]) set({ set: { ...st.set, [w.id]: undefined } }, { at: w.id, text: 'Reminder taken off. Nothing will be sent.' }); } else if (phone.perm === 'allowed') place(w, m); else setWant(m); };
   const list = (
     <>
-      <View style={[s.line, s.between]}><T as="title">This week</T><Act label={awayOpen ? 'Done' : 'I’m away'} onPress={() => setAwayOpen(!awayOpen)} id="away" /></View>
+      <View style={[s.line, s.between, b.under]}><T as="body" tone="soft" style={s.shrink}>Reminders sit on the workouts.</T><Act label={awayOpen ? 'Done' : 'I’m away'} onPress={() => setAwayOpen(!awayOpen)} id="away" /></View>
       {awayOpen ? <In><G n={8} /><T as="body">Tap the days you’re away. Reminders on them stay off.</T><G n={10} /><View style={s.wrap}>{ALL_DAYS.map((d) => <Chip key={d} label={SHORT[d]} spoken={`${DAY[d]} away`} on={st.away.includes(d)} onPress={() => set({ away: st.away.includes(d) ? st.away.filter((x) => x !== d) : [...st.away, d] })} id={`away-${d}`} />)}</View></In> : null}
-      <G n={14} />
+      <G n={4} />
       {[...WORKOUTS].map((raw) => {
         const w = moved(raw, st), m = st.set[w.id], isOpen = open === w.id, isAway = st.away.includes(w.day), past = w.day < TODAY;
-        const line = isAway ? 'Away. Nothing will be sent.' : m ? `${clock(momentTime(w, m))}, ${NAMES[m].toLowerCase()}` : st.calendar[w.id] ? 'In your calendar, with an alert' : 'No reminder';
+        const line = isAway ? 'Away. Nothing will be sent.' : m ? `${clock(momentTime(w, m))}, ${SAID[m]}` : st.calendar[w.id] ? 'In your calendar, with an alert' : 'No reminder';
         return (
           <Band key={w.id} on={isOpen} style={b.item}>
             <T as="label" tone="soft">{past ? `Next ${DAY[w.day]}` : w.day === TODAY + 1 ? `Tomorrow, ${DAY[w.day]}` : DAY[w.day]}</T><T as="head">{w.name}</T>
@@ -41,7 +43,7 @@ export function V1({ start }: { start: string }) {
               </>
             ) : (
               <>
-                <View style={s.wrap}>{(['before', 'evening', 'start'] as const).map((k) => <Chip key={k} label={NAMES[k]} sub={clock(momentTime(w, k))} on={m === k} onPress={() => choose(w, k)} id={`pick-${k}`} />)}<Chip label="No reminder" on={!m} onPress={() => choose(w, null)} id="pick-none" /></View>
+                <View style={s.wrap}>{(['before', 'evening', 'start'] as const).map((k) => <Chip key={k} label={NAMES[k]} sub={clock(momentTime(w, k))} on={m === k} onPress={() => choose(w, k)} id={`pick-${k}`} style={roomy ? null : b.half} />)}<Chip label="None" sub="No reminder" on={!m} onPress={() => choose(w, null)} id="pick-none" style={roomy ? null : b.half} /></View>
                 {m ? <><G n={14} /><Example time={clock(momentTime(w, m))} words={wordsFor(w, m)} /><Act label="Try it on the lock screen" onPress={() => setLock(w)} id="see-lock" />
                   <Switch label={`Every ${DAY[w.day]}`} sub={st.every[w.id] ? 'Until you take it off.' : 'Only this once.'} on={!!st.every[w.id]} onPress={() => set({ every: { ...st.every, [w.id]: !st.every[w.id] } })} id="every" />
                   <Act label={`Move the workout to ${DAY[(w.day + 1) % 7]}`} onPress={() => set({ days: { ...st.days, [w.id]: ((w.day + 1) % 7) as Day } }, { at: w.id, text: `Moved to ${DAY[(w.day + 1) % 7]}. The reminder went with it.` })} id="move" /></> : <><G n={10} /><T as="label" tone="soft">{`You usually start around ${clock(usualStart(w.starts))}, so the times are built on that.`}</T></>}
@@ -73,4 +75,4 @@ export function V1({ start }: { start: string }) {
   );
 }
 const moved = (w: Workout, st: State): Workout => ({ ...w, day: st.days[w.id] });
-const b = { item: { paddingTop: 14, paddingBottom: 4 }, bell: { marginTop: 2 } } as const;
+const b = { item: { paddingTop: 14, paddingBottom: 4 }, bell: { marginTop: 2 }, half: { flexGrow: 1, flexBasis: '45%' }, under: { marginTop: 2 } } as const;

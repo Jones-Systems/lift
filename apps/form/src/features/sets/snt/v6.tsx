@@ -5,7 +5,7 @@ import { StyleSheet, TextInput, View } from 'react-native';
 import { Home, Messages, Settings, WorkoutPage, type Tab } from './home';
 import { Example, LockScreen, usePhone } from './phone';
 import { clock, OWN_LIMIT, plural, privateWord, suggested, WORKOUTS, type Workout } from './state';
-import { Act, Band, Btn, Chip, G, In, Page, Row, s, Switch, T, Undo, useFace, useStore, useTh } from './ui';
+import { Act, Band, Btn, Chip, G, In, Page, Row, Sheet, Switch, T, Undo, s, useFace, useStore, useTh } from './ui';
 
 type When = 'next' | 'three' | 'gap';
 type Note = { id: number; words: string; when: When; sent: number; cover: boolean; rest: boolean };
@@ -40,8 +40,8 @@ export function V6({ start }: { start: string }) {
     </Page>
   );
   const when = (
-    <Page id="when" back="Words" onBack={() => setAt('write')} foot={ask ? <In style={v.foot}><T as="body">Your phone will ask next. Yes lets Form carry this note. It won’t send words of its own.</T><Btn label="Continue" onPress={() => phone.request(leave, () => { setAsk(false); setNo(true); })} id="continue" /><Act label="Not now" onPress={() => setAsk(false)} id="not-now" style={v.mid} /></In>
-      : no ? <In style={v.foot}><T as="body">Your phone keeps Form quiet. The note can wait at the top of Today instead.</T><Act label="Open phone settings" onPress={() => phone.openSettings((ok) => { if (ok) leave(); })} id="phone-settings-open" /><Btn label="Keep it on Today" onPress={leave} id="on-today" /></In>
+    <Page id="when" back="Words" onBack={() => setAt('write')} foot={ask ? <Sheet><T as="body">Your phone will ask next. Yes lets Form carry this note. It won’t send words of its own.</T><Btn label="Continue" onPress={() => phone.request(leave, () => { setAsk(false); setNo(true); })} id="continue" /><Act label="Not now" onPress={() => setAsk(false)} id="not-now" style={v.mid} /></Sheet>
+      : no ? <Sheet><T as="body">Your phone keeps Form quiet. The note can wait at the top of Today instead.</T><Act label="Open phone settings" onPress={() => phone.openSettings((ok) => { if (ok) leave(); })} id="phone-settings-open" /><Btn label="Keep it on Today" onPress={leave} id="on-today" /></Sheet>
       : <Btn label="Leave the note" onPress={() => (phone.perm === 'allowed' ? leave() : phone.perm === 'refused' ? setNo(true) : setAsk(true))} id="leave" />}>
       <T as="title">When should it reach you?</T><G n={16} />
       {(Object.keys(WHEN) as When[]).map((k) => <Chip key={k} label={WHEN[k].label} sub={WHEN[k].line} on={st.when === k} onPress={() => set({ when: k })} id={`when-${k}`} style={v.choice} />)}
@@ -73,4 +73,4 @@ export function V6({ start }: { start: string }) {
     </>
   );
 }
-const v = StyleSheet.create({ words: { minHeight: 132, paddingVertical: 8, borderBottomWidth: 1, textAlignVertical: 'top', ...({ outlineStyle: 'none' } as object) }, foot: { gap: 8 }, mid: { alignSelf: 'center' }, choice: { marginBottom: 10, borderRadius: 26, paddingVertical: 12 }, note: { paddingVertical: 16 }, noteActs: { columnGap: 22, rowGap: 0, marginTop: 2 }, small: { marginTop: 8 }, pad: { paddingVertical: 16 } });
+const v = StyleSheet.create({ words: { minHeight: 132, paddingVertical: 8, borderBottomWidth: 1, textAlignVertical: 'top', ...({ outlineStyle: 'none' } as object) }, mid: { alignSelf: 'center' }, choice: { marginBottom: 10, borderRadius: 26, paddingVertical: 12 }, note: { paddingVertical: 16 }, noteActs: { columnGap: 22, rowGap: 0, marginTop: 2 }, small: { marginTop: 8 }, pad: { paddingVertical: 16 } });

@@ -78,17 +78,18 @@ export function noteFor(day: Day, left: readonly NoteLine[]): { line: NoteLine; 
   if (today) out.push({ line: 'workout', words: `Today's workout is ${today.minutes} minutes.` });
   if (day === 4) out.push({ line: 'change', words: 'Today\u2019s workout is now on Saturday, as you asked.' });
   if (next) out.push({ line: 'tomorrow', words: `Tomorrow: ${next.minutes} minutes. Nothing to do today.` });
+  else if (today) out.push({ line: 'tomorrow', words: 'Tomorrow is free.' });
   if (day === 6) out.push({ line: 'week', words: 'Workouts on Monday, Wednesday and Saturday this week.' });
   return out.filter((l) => !left.includes(l.line));
 }
 
 /* ---------------- a weekly limit and an order ---------------- */
 export type Rank = 'before' | 'change' | 'evening' | 'week';
-export const RANKS: Record<Rank, { name: string; uses: number; note: string }> = {
-  before: { name: 'Workout mornings', uses: 3, note: 'Half an hour before you usually start' },
-  change: { name: 'Your plan changed', uses: 1, note: 'Only if a workout moves' },
-  evening: { name: 'The evening before', uses: 3, note: 'At 8:00 PM' },
-  week: { name: 'Sunday\u2019s look ahead', uses: 1, note: 'At 5:00 PM' },
+export const RANKS: Record<Rank, { name: string; uses: number; note: string; /** After a number: "3 on workout mornings". */ said: string }> = {
+  before: { name: 'Workout mornings', uses: 3, note: 'Half an hour before you usually start', said: 'on workout mornings' },
+  change: { name: 'Your plan changed', uses: 1, note: 'Only if a workout moves', said: 'if your plan changes' },
+  evening: { name: 'The evening before', uses: 3, note: 'At 8:00 PM', said: 'the evening before' },
+  week: { name: 'Sunday\u2019s look ahead', uses: 1, note: 'At 5:00 PM', said: 'to look ahead on Sunday' },
 };
 /** Spends the limit from the top of the order down. The last one that still fits may be sent only in part. */
 export function spend(order: readonly Rank[], limit: number): { rank: Rank; gets: number }[] {
@@ -145,6 +146,9 @@ export const LOG: readonly Entry[] = [
   { id: 8, ago: 15, day: 0, time: at(6, 40), kind: 'before', words: wordsFor(mon, 'before'), after: 'You started at 7:08 AM.', trained: true },
   { id: 9, ago: 17, day: 5, time: at(9, 5), kind: 'before', words: wordsFor(sat, 'before'), after: 'You started at 9:35 AM.', trained: true },
 ];
+
+/** Days before today on which a workout was done, over the same four weeks. */
+export const TRAINED: readonly number[] = [1, 3, 5, 8, 10, 13, 15, 17, 20, 22, 24];
 
 /* ---------------- what a lock screen button does ---------------- */
 export type LockAct = 'start' | 'later' | 'tomorrow' | 'week';
