@@ -5,6 +5,7 @@ import {
   buildPlan, CARE, doneBy, EMPTY, FIXED_PLAN, fixedWeeks, formWeeks, LOADS, nextSet, pickVariant, SAMPLE, SCREENS, toggleGear, toggleGoal, variant, type Answers,
 } from '../../src/features/onboarding-why/model';
 import { OnboardingWhy } from '../../src/features/onboarding-why/OnboardingWhy';
+import { answerSet, begin, setAt } from '../../src/features/onboarding-why/workout-logic';
 
 const a = (patch: Partial<Answers>): Answers => ({ ...SAMPLE, care: [], careState: 'none', worsening: null, ...patch });
 const names = (x: Answers) => buildPlan(x).items.map((i) => variant(i.variant).name);
@@ -104,5 +105,22 @@ describe('ON19 flow', () => {
     expect(screen.getByTestId('why-continue').props.accessibilityState.disabled).toBe(false);
     for (const id of SCREENS) { await view.rerender(<OnboardingWhy key={id} state={id} />); expect(screen.getByTestId('onboarding-why')).toBeTruthy(); }
     expect(EMPTY.agreed).toBe(false);
+  });
+});
+
+describe('ON19 workout', () => {
+  const row = (load: [number, number], reps: [number, number] = [10, 10]) => begin([{ pattern: 'pull', variant: 'dumbbell-row', sets: load.map((x, i) => ({ load: x, reps: reps[i] })), minutes: 5, why: '', fact: 'overview', eased: null }]);
+  const at = { i: 0, s: 0 }, second = (work: ReturnType<typeof begin>, feel: 'easy' | 'right' | 'hard') => { const { reps, load } = answerSet(work, at, feel).work[0].sets[1]; return { reps, load }; };
+
+  test('“about right” keeps to the plan, “easy” goes up and “hard” comes down', () => {
+    expect(second(row([10, 15], [10, 11]), 'right')).toEqual({ reps: 11, load: 15 });
+    expect(second(row([10, 15]), 'easy')).toEqual({ reps: 10, load: 15 });
+    expect(second(row([15, 15]), 'easy')).toEqual({ reps: 10, load: 20 });
+    expect(second(row([10, 15]), 'hard')).toEqual({ reps: 8, load: 5 });
+  });
+
+  test('a set the person corrected counts from what they did', () => {
+    expect(second(setAt(row([10, 15]), at, { load: 5 }), 'right')).toEqual({ reps: 10, load: 10 });
+    expect(second(setAt(row([15, 15]), at, { reps: 6 }), 'right')).toEqual({ reps: 6, load: 15 });
   });
 });

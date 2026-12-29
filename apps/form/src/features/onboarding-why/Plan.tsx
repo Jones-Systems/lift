@@ -6,11 +6,12 @@ import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { factOf } from './facts';
-import { buildPlan, CARE, daysPhrase, GEAR, GOALS, loadOf, variant, type Answers, type PatternId, type PlanItem, type ScreenId } from './model';
+import { buildPlan, CARE, daysPhrase, figureOf, GEAR, GOALS, loadOf, variant, type Answers, type PatternId, type PlanItem, type ScreenId } from './model';
 import { Compare } from './plan-compare';
 import { EditWorkout } from './plan-edit';
 import { applyEdits, dayName, doseLine, listed, orderedItems, tidyEdits, toolsOf, twoWeeks, waitingLine, type Edit, type Edits } from './plan-logic';
 import { useArrived } from './plan-figure';
+import { prepareFigure } from './body';
 import { Grow, Roll } from './plan-parts';
 import { P } from './plan-tokens';
 import { ExerciseRow } from './plan-row';
@@ -30,6 +31,8 @@ export function PlanScreen({ answers, edits, setEdits, onGo, onBegin, onSave, sa
   const [open, setOpen] = useState<PatternId | null>(initial === 'open' ? base.items[0]?.pattern ?? null : null), [view, setView] = useState<'plan' | 'edit' | 'compare'>(initial === 'compare' ? 'compare' : initial === 'edit' ? 'edit' : 'plan');
   const [change, setChange] = useState<Change | null>(null), [kept, setKept] = useState(false), [hint, setHint] = useState<PatternId | null>(initial === 'open' ? base.items[0]?.pattern ?? null : null);
   const arrived = useArrived(), waiting = waitingLine(answers), today = useMemo(() => new Date(), []), first = twoWeeks(plan.days, today)[0];
+  // The live movements of this plan get ready once the screen has settled, so a row opens without a wait.
+  useEffect(() => { if (arrived) prepareFigure(plan.items.flatMap((x) => figureOf(x.variant) ?? [])); }, [arrived, plan.items]);
   useEffect(() => { const tidy = tidyEdits(edits, answers); if (tidy !== edits) setEdits(tidy); }, [answers]);
 
   const apply = (next: Edits, say: string, at: Change['at'], run?: string) => { setChange((last) => ({ say, at, run, before: last && run && last.run === run ? last.before : edits })); setEdits(next); };

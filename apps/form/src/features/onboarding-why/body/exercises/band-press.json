@@ -2,7 +2,7 @@
   "id": "band-press", "version": 2, "name": "Band press", "group": "Press",
   "root": { "mode": "stand", "over": "balance" },
   "hands": { "mode": "free", "elevation": 60, "plane": 60, "bend": 100, "pronation": 100 },
-  "band": { "from": [0.29, 1.47, 0.23], "to": [0.25, 1.985, 0.1], "palms": "forward" },
+  "band": { "from": [0.29, 1.47, 0.23], "to": [0.27, 1.945, 0.24], "palms": "forward" },
   "load": { "kind": "none", "share": 0 },
   "tempo": { "first": "lift", "start": 0.4, "out": 1.6, "end": 0.3, "back": 2 },
   "feet": { "width": 1.5, "toeOut": 8 },

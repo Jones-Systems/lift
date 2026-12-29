@@ -2,11 +2,11 @@
 import { loadOf, nextSet, setsFor, variant, type Feel, type PlanItem, type PlanSet, type StartId, type VariantId } from './model';
 import { unitOf } from './plan-logic';
 
-export type WorkSet = PlanSet & Readonly<{ done: boolean; feel: Feel | null }>;
+export type WorkSet = PlanSet & Readonly<{ /** What the plan had for this set, before any answer. */ plan: PlanSet; done: boolean; feel: Feel | null }>;
 export type WorkItem = Omit<PlanItem, 'sets'> & Readonly<{ sets: readonly WorkSet[] }>;
 export type Spot = Readonly<{ i: number; s: number }>;
 
-export const begin = (items: readonly PlanItem[]): WorkItem[] => items.map((x) => ({ ...x, sets: x.sets.map((y) => ({ ...y, done: false, feel: null })) }));
+export const begin = (items: readonly PlanItem[]): WorkItem[] => items.map((x) => ({ ...x, sets: x.sets.map((y) => ({ ...y, plan: y, done: false, feel: null })) }));
 export const setAt = (work: readonly WorkItem[], at: Spot, patch: Partial<WorkSet>): WorkItem[] => work.map((x, i) => (i === at.i ? { ...x, sets: x.sets.map((y, s) => (s === at.s ? { ...y, ...patch } : y)) } : x));
 export const flat = (work: readonly WorkItem[]): Spot[] => work.flatMap((x, i) => x.sets.map((_, s) => ({ i, s })));
 const same = (a: Spot, b: Spot) => a.i === b.i && a.s === b.s;
@@ -35,14 +35,19 @@ export function answerSet(work: readonly WorkItem[], at: Spot, feel: Feel): { wo
     const say = feel === 'right' ? 'Good. Next time starts from here.' : feel === 'easy' ? (loaded ? `Noted. Next time starts at ${idea.load} lb, if you agree.` : `Noted. Next time starts at ${set.reps + step} ${unitOf(item.variant)}, if you agree.`) : loaded ? 'Noted. Next time starts lighter.' : 'Noted. Next time starts with fewer.';
     return { work: told, change: { at: null, before: null, say } };
   }
-  const reps = loaded ? (feel === 'hard' ? Math.min(set.reps, idea.reps) : set.reps) : Math.max(step, set.reps + (feel === 'easy' ? step : feel === 'hard' ? -step : 0));
-  const say = loaded ? idea.say : feel === 'right' ? 'The same again. That suits you today.' : feel === 'easy' ? 'A little more, if you agree.' : 'Fewer this time. Nothing to make up.';
+  // "About right" keeps to the plan: a second set that was meant to be heavier still is. A set the person corrected counts from what they did.
+  const base = set.reps === set.plan.reps ? next.reps : set.reps, climb = Math.max(0, (next.load ?? 0) - (set.plan.load ?? 0));
+  const load = !loaded ? next.load : feel === 'hard' ? idea.load : feel === 'easy' ? (set.load ?? 0) + Math.max(5, climb) : (set.load ?? 0) + climb;
+  const reps = loaded ? (feel === 'hard' ? Math.min(set.reps, idea.reps) : base) : Math.max(step, base + (feel === 'easy' ? step : feel === 'hard' ? -step : 0));
+  const level = reps === set.reps && load === set.load, kept = reps === next.reps && load === next.load;
+  const say = feel === 'right' ? (level ? 'The same again. That suits you today.' : 'Good. The next one follows the plan.') : feel === 'easy' ? (kept ? 'A step up, as planned.' : loaded ? 'A step up, if you agree.' : 'A little more, if you agree.') : loaded ? idea.say : 'Fewer this time. Nothing to make up.';
+  if (kept) return { work: told, change: { at: null, before: null, say } };
   const to = { i: at.i, s: at.s + 1 };
-  return { work: setAt(told, to, { reps, load: loaded ? idea.load : next.load }), change: { at: to, before: { reps: next.reps, load: next.load }, say } };
+  return { work: setAt(told, to, { reps, load }), change: { at: to, before: { reps: next.reps, load: next.load }, say } };
 }
 /** Another version of the exercise for the sets that are left. What is done stays as it was. */
 export function swapFrom(work: readonly WorkItem[], i: number, id: VariantId, start: StartId | null): WorkItem[] {
-  return work.map((x, n) => (n === i ? { ...x, variant: id, sets: x.sets.map((y, s) => (y.done ? y : { ...setsFor(id, x.sets.length, start)[s], done: false, feel: null })) } : x));
+  return work.map((x, n) => (n === i ? { ...x, variant: id, sets: x.sets.map((y, s) => { const set = setsFor(id, x.sets.length, start)[s]; return y.done ? y : { ...set, plan: set, done: false, feel: null }; }) } : x));
 }
 export function lighter(work: readonly WorkItem[], at: Spot): WorkItem[] {
   return work.map((x, i) => (i === at.i ? { ...x, sets: x.sets.map((y) => (y.done ? y : y.load ? { ...y, load: Math.max(5, y.load - 5) } : { ...y, reps: Math.max(3, y.reps - 3) })) } : x));

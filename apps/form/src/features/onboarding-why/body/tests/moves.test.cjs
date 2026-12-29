@@ -111,3 +111,15 @@ test('towel-row: the towel keeps its length, and the body stays one straight lin
     const back = Math.atan2(p.bones.footL.p[2] - p.bones.femL.p[2], p.bones.femL.p[1] - p.bones.footL.p[1]) * 180 / Math.PI; assert.ok(back > 0 && back < 25, `leans back ${back.toFixed(0)} degrees`);
   }
 });
+
+test('band-press: the band under the feet runs in front of the arm and never through it', () => {
+  const { poses } = played('band-press'), less = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+  for (const p of poses) {
+    const hand = p.props.bells[0].at, toe = p.bones.toeL.p, foot = [toe[0] + 0.035, 0.012, toe[2] - 0.01], shoulder = p.bones.humL.p, elbow = p.bones.ulnaL.p, wrist = p.bones.handL.p;
+    // Half of the arm's own thickness: with its sleeve above the elbow, and bare below it, where the band starts 12 cm from the handle.
+    for (const [a, b, thick] of [[shoulder, elbow, 0.06], [elbow, wrist, 0.045]]) for (let s = 0.12; s < 0.45; s += 0.01) {
+      const q = hand.map((x, i) => x + (foot[i] - x) * s), way = less(b, a), k = dot(less(q, a), way) / dot(way, way); if (k < 0 || k > 0.8) continue;
+      const off = less(q, a.map((x, i) => x + way[i] * k)); assert.ok(off[2] > 0 && Math.hypot(...off) > thick, `the band is ${(Math.hypot(...off) * 1000).toFixed(0)} mm from the middle of the arm`);
+    }
+  }
+});

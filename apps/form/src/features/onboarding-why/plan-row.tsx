@@ -54,7 +54,7 @@ function Detail({ live, item, answers, swapped, hint, onEdit, changed, onUndo }:
   return (
     <View style={s.detail}>
       {figure ? (
-        <View style={[!short && s.stage, { height: short ? P.stageSmall : P.stage }]}>
+        <View style={[s.stage, { height: short ? P.stageSmall : P.stage }]}>
           <LateFigure live={live} move={figure} mode="play" calm={calm} label={`A person doing the ${v.name.toLowerCase()}. ${v.cues.join('. ')}.`} testID="why-plan-figure" />
           <View style={s.credit}>{hint ? <T role="small" tone="soft">Drag to turn</T> : null}<Info title="The figure" testID="why-figure-info"><T>The person is drawn in 3D and does exactly the movement it is named for. Drag sideways to see it from another side.</T><T role="small" tone="soft">{FIGURE_CREDIT}</T></Info></View>
         </View>
@@ -148,7 +148,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, pad: { paddingHorizontal: Z.gutter },
   row: { borderRadius: Z.turn, overflow: 'hidden' }, head: { flexDirection: 'row', alignItems: 'center', gap: S.m, paddingHorizontal: Z.gutter, paddingVertical: S.s + S.hair, minHeight: Z.target }, leadHead: { minHeight: P.leadHeight, paddingVertical: 0 },
   leadWords: { gap: S.xs }, nameLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: S.s + S.hair }, leadFigure: { width: P.leadFigure, height: P.leadHeight, marginRight: -S.l }, leadNarrow: { width: P.leadFigureSmall },
-  detail: { gap: S.xl, paddingBottom: S.xl }, stage: { marginTop: -P.stageUp, marginBottom: -S.s }, credit: { position: 'absolute', right: Z.gutter, bottom: S.xs, flexDirection: 'row', alignItems: 'center', gap: S.s }, cues: { gap: S.xs }, noFigure: { gap: S.m, justifyContent: 'center' },
+  detail: { gap: S.xl, paddingBottom: S.xl }, stage: { marginBottom: -S.s }, credit: { position: 'absolute', right: Z.gutter, bottom: S.xs, flexDirection: 'row', alignItems: 'center', gap: S.s }, cues: { gap: S.xs }, noFigure: { gap: S.m, justifyContent: 'center' },
   actions: { flexDirection: 'row', gap: S.s }, choices: { gap: S.xs }, note: { minHeight: S.xxl, justifyContent: 'center' }, choice: { minHeight: Z.button, marginHorizontal: S.m, paddingHorizontal: Z.gutter - S.m, paddingVertical: S.s, borderRadius: Z.radius, flexDirection: 'row', alignItems: 'center', gap: S.m },
   sets: { gap: S.s }, setsHead: { flexDirection: 'row', alignItems: 'baseline' }, set: { flexDirection: 'row', alignItems: 'center', gap: S.s }, setWrap: { flexWrap: 'wrap' }, setNo: { width: Z.mark - S.s }, word: { flex: 1, textAlign: 'center' }, setActions: { flexDirection: 'row', gap: S.xl }, flush: { paddingHorizontal: 0 },
   beside: { gap: S.m }, sides: { flexDirection: 'row' }, side: { gap: S.hair, paddingVertical: S.l }, left: { width: `${Z.fixedShare * 100}%`, borderTopRightRadius: Z.turn, borderBottomRightRadius: Z.turn, paddingLeft: Z.gutter, paddingRight: S.m }, right: { flex: 1, paddingLeft: S.l, paddingRight: Z.gutter }, stacked: { paddingHorizontal: Z.gutter }, why: { gap: S.s },

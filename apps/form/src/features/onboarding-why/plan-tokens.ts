@@ -1,7 +1,7 @@
 // Sizes and times used only by the plan and the workout. Colors, lettering and spacing come from ./tokens.
 export const P = {
   /** The figure beside the first exercise, and the stage of an open row. */
-  leadHeight: 196, leadFigure: 156, leadFigureSmall: 126, stage: 292, stageSmall: 236, stageUp: 30, /** What the cues and their gap take under a figure. */ noFigure: 78, /** Name and figure of an open row. */ rowTop: 390,
+  leadHeight: 196, leadFigure: 156, leadFigureSmall: 126, stage: 292, stageSmall: 236, /** What the cues and their gap take under a figure. */ noFigure: 78, /** Name and figure of an open row. */ rowTop: 390,
   day: 46, dayMark: 40, editRow: 70, editRowTall: 124, stepCell: 46, stepCellWide: 58, noteDot: 6,
   /** The words above the figure, the controls under it, and the rest clock, so the figure keeps its place. */ words: 68, panel: 126, timer: 92,
   cover: 1, faint: 0.55, dim: 0.75,

@@ -205,8 +205,8 @@ export class FormRenderer {
     for (let i = 0; i < (this.around.towel ? 0 : track.bells); i += 1) {
       const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put('rod', placeAlong(at, d, [band ? 0.058 : 0.075, 0.0145, 0.0145]), { of: band ? 'iron' : 'handle', shine: band ? 0.03 : 0.14 });
       if (band) {
-        // Two short straps leave the ends of the handle and meet, and the band runs on from there to where it is fixed.
-        const k = i ? -1 : 1, f = this.body.names.indexOf(i ? 'toeR' : 'toeL') * STRIDE + 4, end = band === 'feet' ? [row[f] + k * 0.035, 0.012, row[f + 2] - 0.05] : [k * 0.012, band.door[1], band.door[0]], way = norm3([end[0] - at[0], end[1] - at[1], end[2] - at[2]]), join = [0, 1, 2].map((c) => at[c] + way[c] * 0.12);
+        // Two short straps leave the ends of the handle and meet, and the band runs on from there to where it is fixed: in the door, or under the ball of the foot, so it passes in front of the arm.
+        const k = i ? -1 : 1, f = this.body.names.indexOf(i ? 'toeR' : 'toeL') * STRIDE + 4, end = band === 'feet' ? [row[f] + k * 0.035, 0.012, row[f + 2] - 0.01] : [k * 0.012, band.door[1], band.door[0]], way = norm3([end[0] - at[0], end[1] - at[1], end[2] - at[2]]), join = [0, 1, 2].map((c) => at[c] + way[c] * 0.12);
         for (const s of [-1, 1]) this.strap(put, [0, 1, 2].map((c) => at[c] + d[c] * s * 0.056), join, 0.005); this.strap(put, join, end, 0.0075); continue;
       }
       for (const s of [-1, 1]) put('head', placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [1, 1, 1]), { of: 'iron', shine: 0.05 });
