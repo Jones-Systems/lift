@@ -312,7 +312,7 @@ export function VoiceButton({ session, words, onTurn }: { session: Session; /** 
   const look = useLook(), { large } = useEnv(), { s: x, turn } = session, set = () => (onTurn ?? turn)(!x.on);
   return (
     <Pressable testID="msc-voice" accessibilityRole="switch" accessibilityLabel="Read cues aloud" accessibilityState={{ checked: x.on }} aria-checked={x.on} onPress={set} style={({ pressed }) => [s.voice, { backgroundColor: x.on ? look.accent : look.quiet }, pressed && s.pressed]}>
-      <Icon name={!x.on ? 'volume-x' : x.sound === 'screen' ? 'eye' : 'volume-2'} size={z.icon} color={x.on ? look.onAccent : look.ink} />{words === false || large ? null : <T r="label" on={x.on}>{!x.on ? 'Read aloud' : x.sound === 'screen' ? 'On screen' : 'Cues on'}</T>}
+      <Icon name={!x.on || x.sound === 'out' ? 'volume-x' : x.sound === 'screen' ? 'eye' : 'volume-2'} size={z.icon} color={x.on ? look.onAccent : look.ink} />{words === false || large ? null : <T r="label" on={x.on}>{!x.on ? 'Read aloud' : x.sound === 'out' ? 'Waiting' : x.sound === 'screen' ? 'On screen' : 'Cues on'}</T>}
     </Pressable>
   );
 }
