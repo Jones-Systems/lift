@@ -3,6 +3,7 @@
 // of showing a blank screen. Development surface only: never reachable in a release native build.
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
+import { OnboardingPurpose } from '../features/onboarding-purpose/OnboardingPurpose';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
@@ -26,6 +27,10 @@ function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
 }
 
+function OnboardingPurposePage({ state }: GalleryPageProps) {
+  return <OnboardingPurpose initialStep={state} />;
+}
+
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-purpose',
+    title: 'Onboarding: What it is for',
+    description: 'Begins with moments from real life, and keeps the plan tied to them to the end.',
+    Component: OnboardingPurposePage,
   },
   {
     id: 'workout-controls',

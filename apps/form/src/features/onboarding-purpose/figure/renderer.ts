@@ -1,0 +1,179 @@
+// Draws one pose of the dressed figure on a clear canvas: only the person, what they hold and the shadow under them. The
+// page's own colour shows through everywhere else. WebGL2, so web only.
+import type { Body } from '../../shared/figure3d/body';
+import type { PlayerFrame } from '../../shared/figure3d/player';
+import { STRIDE, type Track } from '../../shared/figure3d/track';
+import type { Figure } from './asset';
+import type { Look } from './looks';
+import { lookAt, mulM, norm, ortho, perspective, placeAlong, smooth, type M4 } from './matrix';
+import { FS_BODY, FS_DEPTH, FS_FLOOR, FS_PROP, SHADOW, SWELL, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
+import type { Dressed } from './wardrobe';
+
+export type View = { /** In CSS pixels. */ w: number; h: number; yaw: number; pitch: number; zoom: number; /** Device pixels for one CSS pixel. */ scale: number };
+/** A box that stands on the floor behind the person, to sit down to. In metres: its middle from front to back, and its half sizes. */
+export type Seat = { z: number; wide: number; deep: number; high: number };
+type Bounds = { y0: number; y1: number; z0: number; z1: number; r: number };
+/** A long lens: body proportions stay true and the near side does not loom. */
+const FOV = 0.27;
+
+export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
+type Mesh = { vao: WebGLVertexArrayObject; count: number };
+
+export class FigureRenderer {
+  readonly canvas: HTMLCanvasElement;
+  private readonly gl: WebGL2RenderingContext; private readonly figure: Figure; private readonly body: Body; private readonly dressed: Dressed;
+  private programs = new Map<string, Prog>();
+  private person!: WebGLVertexArrayObject; private cyl!: Mesh; private box!: Mesh; private quad!: Mesh;
+  private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
+  private readonly palette: Float32Array; private readonly frames = new Map<Track, Bounds>();
+  /** Elbow and wrist centres of both arms, and how far the trapezius swells on each side, in the frame being drawn. */
+  private readonly fore = new Float32Array(12); private readonly swell = new Float32Array(6);
+  private lost = false;
+  /** How far the chest is lifted by a breath, in metres. */ breath = 0;
+  /** Shows the bare form without colours, for checks. */ plain = false;
+  onRestored?: () => void;
+
+  constructor(canvas: HTMLCanvasElement, figure: Figure, body: Body, dressed: Dressed) {
+    if (figure.joints.join() !== body.names.join()) throw new Error('The figure does not match the skeleton');
+    const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'default' });
+    if (!gl) throw new Error('This device cannot draw 3D');
+    this.canvas = canvas; this.gl = gl; this.figure = figure; this.body = body; this.dressed = dressed; this.palette = new Float32Array(body.names.length * 16);
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.onRestored?.(); });
+    this.build();
+  }
+  get ready(): boolean { return !this.lost; }
+  dispose(): void { this.onRestored = undefined; this.lost = true; this.gl.getExtension('WEBGL_lose_context')?.loseContext(); this.canvas.width = this.canvas.height = 0; }
+
+  private build(): void {
+    const { gl, dressed: d } = this; this.programs.clear();
+    const buffer = (data: ArrayBufferView) => { const b = gl.createBuffer()!; gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data as BufferSource, gl.STATIC_DRAW); return b; };
+    this.person = gl.createVertexArray()!; gl.bindVertexArray(this.person);
+    for (const [at, n, data] of [[0, 3, d.pos], [3, 3, d.nor], [5, 4, d.extra]] as const) { buffer(data); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, n, gl.FLOAT, false, 0, 0); }
+    buffer(d.bones); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
+    buffer(d.weights); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.indices as BufferSource, gl.STATIC_DRAW); gl.bindVertexArray(null);
+    this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.quad = this.mesh(plane());
+    this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    this.shadowFbo = gl.createFramebuffer()!; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  private mesh(m: { v: number[]; i: number[] }): Mesh {
+    const { gl } = this, vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(m.i), gl.STATIC_DRAW); gl.bindVertexArray(null);
+    return { vao, count: m.i.length };
+  }
+  private program(id: string, vs: string, fs: string): Prog {
+    const hit = this.programs.get(id); if (hit) return hit;
+    const { gl } = this, p = gl.createProgram()!;
+    for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) { const sh = gl.createShader(t)!; gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${id}: ${gl.getShaderInfoLog(sh)}`); gl.attachShader(p, sh); }
+    gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${id}: ${gl.getProgramInfoLog(p)}`);
+    const cache = new Map<string, WebGLUniformLocation | null>(), out: Prog = { p, u: (n) => { if (!cache.has(n)) cache.set(n, gl.getUniformLocation(p, n)); return cache.get(n)!; } };
+    this.programs.set(id, out); return out;
+  }
+
+  /** The room a whole rep takes, so the camera never has to move during it. */
+  private bounds(track: Track, seat: Seat | null): Bounds {
+    const hit = this.frames.get(track); if (hit) return hit;
+    const b: Bounds = { y0: 0, y1: 0, z0: 9, z1: -9, r: 0 };
+    for (let s = 0; s < track.samples; s += 6) for (let n = 0; n < track.bones; n += 1) { const o = s * track.row + n * STRIDE + 4, [x, y, z] = [track.data[o], track.data[o + 1], track.data[o + 2]]; b.y1 = Math.max(b.y1, y); b.z0 = Math.min(b.z0, z); b.z1 = Math.max(b.z1, z); b.r = Math.max(b.r, Math.abs(x)); }
+    // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
+    b.y1 += 0.19; b.z0 -= 0.12; b.z1 += 0.13; b.r += 0.1 + (track.bells ? 0.06 : 0);
+    if (seat) { b.z0 = Math.min(b.z0, seat.z - seat.deep); b.r = Math.max(b.r, seat.wide); }
+    if (this.frames.size > 24) this.frames.clear(); this.frames.set(track, b); return b;
+  }
+
+  private writePose(row: Float32Array): void {
+    // The body was sculpted with its arms a little out and its palms turned in, the middle of what joints do, so skin
+    // stretches least. The engine counts from its own rest pose; `bind` is the step between the two.
+    const { names } = this.body, { bind } = this.figure, P = this.palette, { gl } = this;
+    for (let n = 0; n < names.length; n += 1) {
+      const o = n * STRIDE, [ax, ay, az, aw] = [row[o], row[o + 1], row[o + 2], row[o + 3]], c = bind[n], [bx, by, bz, bw] = [-c[3], -c[4], -c[5], c[6]], q = n * 16;
+      const x = aw * bx + ax * bw + ay * bz - az * by, y = aw * by - ax * bz + ay * bw + az * bx, z = aw * bz + ax * by - ay * bx + az * bw, w = aw * bw - ax * bx - ay * by - az * bz;
+      const m = [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y), 2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x), 2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)];
+      P.set([x, y, z, w], q + 12);
+      for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); }
+    }
+    ['ulnaL', 'handL', 'ulnaR', 'handR'].forEach((n, i) => { const o = names.indexOf(n) * STRIDE + 4; this.fore.set([row[o], row[o + 1], row[o + 2]], i * 3); });
+    ['L', 'R'].forEach((S, i) => {
+      const t = names.indexOf('thorax') * STRIDE, c = names.indexOf('clav' + S), s = names.indexOf('scap' + S), [x, y, z, w] = [row[t], row[t + 1], row[t + 2], row[t + 3]];
+      const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * STRIDE + 4 + k] - row[c * STRIDE + 4 + k]), 0) - (bind[s][1] - bind[c][1]);
+      this.swell.set(up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from)), i * 3);
+    });
+    gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, names.length * 4, 1, gl.RGBA, gl.FLOAT, P);
+  }
+
+  private camera(b: Bounds, v: View): { vp: M4; eye: number[] } {
+    const aspect = v.w / v.h, cy = Math.sin(v.yaw), cz = Math.cos(v.yaw), depth = (b.z1 - b.z0) / 2, sp = Math.sin(v.pitch), cp = Math.cos(v.pitch);
+    // Turning the person must not change their size, so the width allowed for is the widest of all sides.
+    const wide = Math.max(Math.hypot(b.r * 0.92, depth * 0.72), depth, b.r), tall = (b.y1 - b.y0) / 2 * cp + Math.abs(sp) * Math.max(depth, b.r), dist = (Math.max(tall, wide / aspect) / Math.tan(FOV / 2) + Math.max(depth, b.r) * 0.6) * 1.03 / v.zoom;
+    const c = [0, (b.y0 + b.y1) / 2 - 0.02, (b.z0 + b.z1) / 2], eye = [c[0] + cy * cp * dist, c[1] + sp * dist, c[2] + cz * cp * dist];
+    return { vp: mulM(perspective(FOV, aspect, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };
+  }
+
+  /** Draws one figure into the top left of the canvas, and returns the size of what it drew in device pixels. */
+  render(frame: PlayerFrame, v: View, look: Look, seat: Seat | null): { w: number; h: number } | null {
+    const { gl } = this, track = frame.track, w = Math.round(v.w * v.scale), h = Math.round(v.h * v.scale); if (this.lost || !track || w < 2 || h < 2) return null;
+    if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
+    const b = this.bounds(track, seat); this.writePose(frame.row);
+    // The lamp stands to the left of the camera and goes round with it, as in a studio with the person on a turntable.
+    // One lamp lights the body and casts the shadow, so the two always agree and the side you look at is always lit.
+    const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), L = norm([-0.5 * cy + 0.62 * sy, 0.9, 0.5 * sy + 0.62 * cy]);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    const svp = this.shadow(track, frame.row, b, L, seat), { vp, eye } = this.camera(b, v);
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    this.floor(b, frame.row, vp, svp, look);
+    const p = this.program('body', VS_BODY, FS_BODY); gl.useProgram(p.p); this.light(p, L, eye, look); gl.uniform1f(p.u('uPlain'), this.plain ? 1 : 0);
+    for (const [n, c] of [['uSkin', look.skin], ['uFlush', look.flush], ['uHair', look.hair], ['uBrow', look.brow], ['uIris', look.iris], ['uShirt', look.shirt], ['uTrousers', look.trousers], ['uSock', look.sock], ['uShoe', look.shoe], ['uSole', look.sole]]) gl.uniform3fv(p.u(n), rgb(c));
+    this.draw(p, vp, svp); this.props(track, frame.row, vp, svp, seat, L, eye, look);
+    gl.bindVertexArray(null); return { w, h };
+  }
+  private light(p: Prog, L: number[], eye: number[], look: Look): void {
+    const { gl } = this; gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L); gl.uniform1i(p.u('uSM'), 1); gl.uniform3fv(p.u('uSky'), look.sky); gl.uniform3fv(p.u('uGround'), look.ground); gl.uniform3fv(p.u('uLamp'), look.lamp); gl.uniform3fv(p.u('uRim'), look.rim);
+  }
+  /** Draws the shadow map for the lamp, fitted round everything that can cast a shadow. */
+  private shadow(track: Track, row: Float32Array, b: Bounds, L: number[], seat: Seat | null): M4 {
+    const { gl } = this, c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], view = lookAt([c[0] + L[0] * 4.5, c[1] + L[1] * 4.5, c[2] + L[2] * 4.5], c);
+    let X = 0, Y = 0; for (const x of [-b.r, b.r]) for (const y of [b.y0, b.y1]) for (const z of [b.z0, b.z1]) { X = Math.max(X, Math.abs(view[0] * x + view[4] * y + view[8] * z + view[12])); Y = Math.max(Y, Math.abs(view[1] * x + view[5] * y + view[9] * z + view[13])); }
+    const svp = mulM(ortho(X * 1.03, Y * 1.03, 0.5, 8.5), view);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+    const cast = this.program('depth', VS_BODY, FS_DEPTH); gl.useProgram(cast.p); this.draw(cast, svp, svp); this.props(track, row, svp, svp, seat);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
+    return svp;
+  }
+  private draw(p: Prog, vp: M4, svp: M4): void {
+    const { gl } = this, joint = (n: string) => this.figure.bind[this.body.names.indexOf(n)].slice(0, 3);
+    gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), joint('ulnaL')); gl.uniform3fv(p.u('uWrist'), joint('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform1f(p.u('uBreath'), this.breath);
+    gl.bindVertexArray(this.person); gl.drawElements(gl.TRIANGLES, this.dressed.indices.length, gl.UNSIGNED_INT, 0);
+  }
+  private floor(b: Bounds, row: Float32Array, vp: M4, svp: M4, look: Look): void {
+    const { gl } = this, p = this.program('floor', VS_FLOOR, FS_FLOOR), c = (b.z0 + b.z1) / 2, touch = new Float32Array(16), at = (n: string) => this.body.names.indexOf(n) * STRIDE + 4; gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform1f(p.u('uShade'), look.shade);
+    // Feet, and hands when they are on the floor, darken the floor where they touch it.
+    ['L', 'R'].forEach((S, i) => { const f = at('foot' + S), t = at('toe' + S), m = at('m1' + S); touch.set([(row[f] + row[t]) / 2, (row[f + 2] + row[t + 2]) / 2 - c, Math.max(0, 1 - row[t + 1] * 6) * smooth(0.3, 0.08, row[f + 1]), 170], i * 4); touch.set([row[m], row[m + 2] - c, smooth(0.09, 0.03, row[m + 1]), 260], 8 + i * 4); });
+    gl.uniform4fv(p.u('uTouch'), touch); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  /** Dumbbells and the seat. Without a look only their depth is drawn, for the shadow. */
+  private props(track: Track, row: Float32Array, vp: M4, svp: M4, seat: Seat | null, L?: number[], eye?: number[], look?: Look): void {
+    const { gl } = this, p = look ? this.program('prop', VS_PROP, FS_PROP) : this.program('prop-depth', VS_PROP, FS_DEPTH), x = track.bones * STRIDE; gl.useProgram(p.p); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp);
+    if (look) this.light(p, L!, eye!, look);
+    const put = (m: Mesh, at: M4, part: 'steel' | 'weight' | 'seat', gloss = 0) => { if (look) { gl.uniform3fv(p.u('uColor'), rgb(look[part])); gl.uniform1f(p.u('uGloss'), gloss); } gl.uniformMatrix4fv(p.u('uM'), false, at); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
+    for (let i = 0; i < track.bells; i += 1) {
+      const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]], on = (k: number) => at.map((a, r) => a + d[r] * k);
+      put(this.cyl, placeAlong(at, d, [0.075, 0.0145, 0.0145]), 'steel', 0.25);
+      for (const s of [-1, 1]) { put(this.cyl, placeAlong(on(s * 0.0985), d, [0.031, 0.046, 0.046]), 'weight', 0.05); put(this.cyl, placeAlong(on(s * 0.0985), d, [0.025, 0.049, 0.049]), 'weight', 0.05); }
+    }
+    if (seat) put(this.box, new Float32Array([seat.wide, 0, 0, 0, 0, seat.high / 2, 0, 0, 0, 0, seat.deep, 0, 0, seat.high / 2, seat.z, 1]), 'seat');
+  }
+}
+
+/** Unit cylinder along x, from -1 to 1. */
+function cylinder(n: number) { const v: number[] = [], i: number[] = []; for (let k = 0; k <= n; k += 1) { const a = k / n * Math.PI * 2, y = Math.cos(a), z = Math.sin(a); v.push(-1, y, z, 0, y, z, 1, y, z, 0, y, z); if (k < n) { const o = k * 2; i.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } } for (const s of [-1, 1]) { const o = v.length / 6; v.push(s, 0, 0, s, 0, 0); for (let k = 0; k <= n; k += 1) { const a = k / n * Math.PI * 2; v.push(s, Math.cos(a), Math.sin(a), s, 0, 0); if (k < n) i.push(o, o + k + 1, o + k + 2); } } return { v, i }; }
+function cube() { const v: number[] = [], i: number[] = []; for (let a = 0; a < 3; a += 1) for (const s of [-1, 1]) { const o = v.length / 6; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const c = [0, 0, 0], n = [0, 0, 0]; c[a] = s; n[a] = s; c[(a + 1) % 3] = p; c[(a + 2) % 3] = q; v.push(...c, ...n); } i.push(o, o + 1, o + 2, o, o + 2, o + 3); } return { v, i }; }
+function plane() { return { v: [-1, 0, -1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0], i: [0, 1, 2, 0, 2, 3] }; }
