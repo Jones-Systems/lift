@@ -24,8 +24,9 @@ function Ground({ places, label }: { places: readonly Place3[]; label: string })
   );
 }
 
-/** Words above, the person in the middle, the ground and one button below. Nothing in it moves from screen to screen. */
-export function Standing({ id, over, title, note, person, ground, foot, big }: { id: string; over?: string; title: string; note?: ReactNode; person: Omit<PersonProps, 'look' | 'calm' | 'style'>; ground?: ReactNode; foot: ReactNode; big?: boolean }) {
+/** Words above, the person in the middle, the ground and one button below. Nothing in it moves from screen to screen. With `tuck`,
+ * larger text sends the ground up to scroll with the words, so more of them can be read at once. */
+export function Standing({ id, over, title, note, person, ground, foot, big, tuck }: { id: string; over?: string; title: string; note?: ReactNode; person: Omit<PersonProps, 'look' | 'calm' | 'style'>; ground?: ReactNode; foot: ReactNode; big?: boolean; tuck?: boolean }) {
   const { skin, calm, top, bottom, small, scale } = useRoom(), large = scale > 1.35;
   const words = (
     <Arrive id={id} style={[g.words, { paddingTop: large ? 0 : top + (small ? 16 : 30) }]}>
@@ -36,9 +37,9 @@ export function Standing({ id, over, title, note, person, ground, foot, big }: {
   );
   return (
     <View style={g.fill}>
-      {large ? <ScrollView style={[g.fill, { marginTop: top + 8 }]} contentContainerStyle={{ paddingTop: 16, paddingBottom: 12 }}>{words}<Person {...person} look={skin.look} calm={calm} style={g.short} /></ScrollView>
+      {large ? <ScrollView style={[g.fill, { marginTop: top + 8 }]} contentContainerStyle={{ paddingTop: 16, paddingBottom: 12 }}>{words}<Person {...person} look={skin.look} calm={calm} style={g.short} />{tuck && ground ? <View style={g.tucked}>{ground}</View> : null}</ScrollView>
         : <>{words}<Person {...person} look={skin.look} calm={calm} style={g.fill} /></>}
-      <View style={[g.base, { paddingBottom: bottom + (small ? 10 : 20) }]}>{ground}{foot}</View>
+      <View style={[g.base, { paddingBottom: bottom + (small ? 10 : 20) }]}>{tuck && large ? null : ground}{foot}</View>
     </View>
   );
 }
@@ -94,7 +95,7 @@ export function V1({ big = false, close = false }: { big?: boolean; close?: bool
   if (step === 'practice' && chosen.length) {
     const m = moveOf(chosen[safe]), spare = MOVES.find((x) => !chosen.includes(x.id));
     return (
-      <Standing id={`p-${m.id}`} big={big && !small} over={`${doseOf(state, m.id)}, about ${m.minutes === 1 ? 'a minute' : `${m.minutes} minutes`}`} title={m.name}
+      <Standing tuck id={`p-${m.id}`} big={big && !small} over={`${doseOf(state, m.id)}, about ${m.minutes === 1 ? 'a minute' : `${m.minutes} minutes`}`} title={m.name}
         note={<View><T k="body">{m.how}</T><Undo where="*" /></View>}
         person={{ label: `${m.name}. ${m.how}`, pose: m.pose, turn: m.turn, crop: close ? NEAR[m.id] : m.crop, marks: m.marks, reps: 2, ask: look, flip: m.sided && extraSide(state) === 'right' }}
         ground={<Ground label="Your exercises" places={chosen.map((id, i) => ({ id, label: moveOf(id).name, on: i === safe, onPress: () => act({ type: 'go', step: 'practice', at: i }) }))} />}
@@ -165,6 +166,7 @@ export const SCENE_NAMES = SCENES;
 const g = StyleSheet.create({
   fill: { flex: 1 }, words: { paddingHorizontal: 26, gap: 8, zIndex: 2 }, short: { height: 300 }, base: { paddingHorizontal: 20, gap: 10, paddingTop: 6 },
   ground: { padding: 5 }, place: { flex: 1, minHeight: 56, paddingHorizontal: 6, alignItems: 'center' }, many: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', paddingHorizontal: 9 }, placeDown: { flex: 0, flexBasis: 'auto', paddingVertical: 8 },
+  tucked: { paddingHorizontal: 20, paddingTop: 10 },
   foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 18, minHeight: 61, paddingHorizontal: 6 }, grow: { flex: 1 }, end: { alignSelf: 'auto' },
   line: { minHeight: 46, paddingVertical: 5 }, why: { gap: 6 }, reading: { paddingHorizontal: 26, paddingBottom: 20 },
 });

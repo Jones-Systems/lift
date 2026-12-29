@@ -46,19 +46,21 @@ export function V4() {
     );
   };
 
+  // At larger text the words need the whole width: the person steps aside unless a part is open and the phone has room for both.
+  const wide = large && (small || !part);
   return (
     <View style={h.fill}>
       <View style={[h.head, { paddingTop: top + (small ? 12 : 26) }]}>
         <H k="title" size={mint ? (small ? 32 : 40) : small ? 27 : 31}>{tab === 'notice' ? 'Head to feet' : tab === 'practice' ? 'Small exercises' : 'Then and now'}</H>
-        <T k="small" color={skin.soft}>{tab === 'notice' ? (all ? 'Tap a line to change it' : `${TODAY}. About three minutes`) : tab === 'practice' ? (!chosen.length ? 'None chosen yet' : state.place ? `In your plan, ${placeOf(state.place).when[0].toLowerCase()}${placeOf(state.place).when.slice(1)}` : `${chosen.length} chosen, about ${minutesOf(state)} minutes`) : `${BEFORE_DATE} and today`}</T>
+        {open && wide ? null : <T k="small" color={skin.soft}>{tab === 'notice' ? (all ? 'Tap a line to change it' : `${TODAY}. About three minutes`) : tab === 'practice' ? (!chosen.length ? 'None chosen yet' : state.place ? `In your plan, ${placeOf(state.place).when[0].toLowerCase()}${placeOf(state.place).when.slice(1)}` : `${chosen.length} chosen, about ${minutesOf(state)} minutes`) : `${BEFORE_DATE} and today`}</T>}
       </View>
       <View style={h.body}>
-        {large && !part && !open ? null : <Person look={skin.look} calm={calm} style={[h.person, mint && h.tallPerson, open && open !== 'why' ? h.personOpen : null]} onPoints={open ? undefined : setPoints}
+        {wide ? null : <Person look={skin.look} calm={calm} style={[h.person, mint && h.tallPerson, open && open !== 'why' ? h.personOpen : null]} onPoints={open ? undefined : setPoints}
           label={m ? m.how : part ? part.ask : 'A person standing, seen as in a mirror'} pose={m ? m.pose : part?.id === 'balance' && tab === 'notice' && (answers.balance === 'left' || answers.balance === 'right') ? 'hip' : 'stand'} reps={m && !mint ? 2 : 0} echo={mint && !!m} ask={state.asks}
           flip={part?.id === 'balance' ? answers.balance === 'right' : m?.sided ? extraSide(state) === 'right' : false} turn={m ? m.turn : side ? 90 : 0} crop={m ? (m.crop === 'full' ? 'full' : m.crop) : part ? (part.crop === 'full' ? 'full' : part.crop) : 'full'}
           stance={side ? { head: then ? stance.head : answers.head ? stance.head : 0.55 } : m ? {} : { ...stance, head: 0 }} marks={tab === 'practice' ? (m ? m.marks : chosen.flatMap((id) => moveOf(id).marks)) : undefined}
           guides={part && !m ? (side ? ['plumb'] : part.guide === 'plumb' ? [] : [part.guide]) : tab === 'again' ? ['shoulders'] : []} />}
-        {open ? <ScrollView style={h.panel} contentContainerStyle={h.panelIn}><Arrive id={`${tab}-${open}`} style={{ gap: 10 }}>{panel()}</Arrive></ScrollView>
+        {open ? <ScrollView style={h.panel} contentContainerStyle={[h.panelIn, wide && { paddingLeft: 24, justifyContent: 'flex-start' }]}><Arrive id={`${tab}-${open}`} style={{ gap: 10 }}>{panel()}</Arrive></ScrollView>
           : <ScrollView style={h.lines} contentContainerStyle={large ? { gap: 14, paddingLeft: 24, paddingTop: 10 } : { flex: 1 }}>{large || points ? TOP_DOWN.map(row) : null}</ScrollView>}
       </View>
       <View style={[h.base, { paddingBottom: bottom + (small ? 8 : 14) }]}>
