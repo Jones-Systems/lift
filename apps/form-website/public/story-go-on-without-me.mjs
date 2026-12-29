@@ -1,0 +1,316 @@
+// "Go on without me": the scroll story and its small working example.
+// The page is complete without this file. With it, and only when motion is welcome, vertical
+// scroll slides each scene sideways. The scroll itself is never changed or held back.
+import {BASE, buildSession} from './session-model.mjs';
+
+/* ---------- The example: a few phrases that reshape one fictional session ---------- */
+
+export const START = Object.freeze({time: null, kit: null, easy: false});
+export const PHRASES = Object.freeze([
+  {id: 'short', text: 'I only have 20 minutes.', part: 'time', value: 20},
+  {id: 'long', text: 'I’ve got 50 today.', part: 'time', value: 50},
+  {id: 'gym', text: 'I’m at the gym.', part: 'kit', value: 'gym'},
+  {id: 'none', text: 'I have no weights here.', part: 'kit', value: 'bodyweight'},
+  {id: 'easy', text: 'I’d rather go easy today.', part: 'easy', value: true}
+]);
+
+/** What was said, turned into the shared fictional session model. */
+export const toSession = said => buildSession({mode: said.easy ? 'calm' : 'strength', minutes: said.time ?? BASE.minutes, equipment: said.kit ?? BASE.equipment});
+
+/** Saying the same thing twice takes it back. */
+export function say(said, id) {
+  const phrase = PHRASES.find(item => item.id === id);
+  if (!phrase) throw new RangeError('Unknown phrase');
+  return {...said, [phrase.part]: said[phrase.part] === phrase.value ? START[phrase.part] : phrase.value};
+}
+
+const usual = new Map(buildSession(BASE).blocks.map(block => [block.id, block]));
+
+/** Words for how one movement differs from the usual session. */
+export function changeWords(block, easy = false) {
+  if (easy) return '';
+  const before = usual.get(block.id);
+  if (!before) return 'added';
+  if (!block.minutes) return 'moved to Friday';
+  const words = [];
+  if (block.name !== before.name) words.push('swapped');
+  if (block.minutes < before.minutes) words.push('shortened');
+  if (block.minutes > before.minutes) words.push('longer');
+  return words.join(', ');
+}
+
+/** One plain sentence about the latest change. */
+export function whyLine(said, part) {
+  const session = toSession(said);
+  if (said.easy && part === 'kit' && said.kit) return 'The easy session needs no weights, so it stays as it is.';
+  if (said.easy && part === 'time' && said.time === 50) return 'Thirty minutes is the longest easy session. The rest of the time is yours.';
+  if (said.easy) return 'You asked for an easier day. Strength moves to Thursday and the week keeps its shape.';
+  if (part === 'kit' && said.kit) return session.why.at(-1);
+  if (said.time) return session.why[0];
+  if (said.kit) return session.why.at(-1);
+  return 'This is the usual Wednesday session.';
+}
+
+const esc = value => String(value).replace(/[&<>"']/g, character => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[character]));
+
+/** Shared by the static build and the browser, so both show the same session. */
+export function sessionView(said, {part = null, canUndo = false, fresh = []} = {}) {
+  const session = toSession(said);
+  const rows = session.blocks.map(block => {
+    const words = changeWords(block, said.easy);
+    return `<li data-id="${block.id}"${words ? ' class="changed"' : ''}${fresh.includes(block.id) ? ' data-fresh' : ''}><span class="min">${block.minutes || '–'}</span><span class="move">${esc(block.name)}</span>${words ? `<span class="mark">${esc(words)}</span>` : ''}</li>`;
+  }).join('');
+  return `<div class="today"><h3>${esc(session.title)}</h3><p class="total"><strong>${session.minutes}</strong> minutes</p></div>
+<div class="why"><p>${esc(whyLine(said, part))}</p><button type="button" class="undo" data-undo${canUndo ? '' : ' hidden'}>Undo</button></div>
+<ol class="moves">${rows}</ol>`;
+}
+
+function startExample(root) {
+  const panel = root.querySelector('[data-session]'), status = root.querySelector('[data-status]');
+  const buttons = [...root.querySelectorAll('[data-phrase]')];
+  let said = START;
+  const history = [];
+  const show = (next, part) => {
+    const key = block => `${block.name}|${block.minutes}`;
+    const before = new Map(toSession(said).blocks.map(block => [block.id, key(block)]));
+    said = next;
+    const session = toSession(said);
+    const fresh = session.blocks.filter(block => before.get(block.id) !== key(block)).map(block => block.id);
+    panel.innerHTML = sessionView(said, {part, canUndo: history.length > 0, fresh});
+    for (const button of buttons) {
+      const phrase = PHRASES.find(item => item.id === button.dataset.phrase);
+      button.setAttribute('aria-pressed', String(said[phrase.part] === phrase.value));
+    }
+    status.textContent = `${session.title}, ${session.minutes} minutes. ${whyLine(said, part)}`;
+  };
+  root.addEventListener('click', event => {
+    const phrase = event.target.closest('[data-phrase]');
+    if (phrase) {
+      history.push({said, id: phrase.dataset.phrase});
+      show(say(said, phrase.dataset.phrase), PHRASES.find(item => item.id === phrase.dataset.phrase).part);
+    } else if (event.target.closest('[data-undo]') && history.length) {
+      const last = history.pop();
+      show(last.said, null);
+      // Keep the keyboard where the person is working.
+      (panel.querySelector('[data-undo]:not([hidden])') ?? buttons.find(button => button.dataset.phrase === last.id))?.focus({preventScroll: true});
+    }
+  });
+}
+
+/* ---------- The story: scroll position in, sideways positions out ---------- */
+
+const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
+const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
+const mix = (from, to, amount) => from + (to - from) * amount;
+const HAND = 52;      // hundredths of the screen height in which two scenes trade places
+const AWAY = 112;     // how far a scene waits out of view, in hundredths of the width
+
+/** Splits spoken lines into words that arrive one after another. Readers keep the whole line. */
+function splitWords(node) {
+  const text = node.textContent.replace(/\s+/g, ' ').trim();
+  const quick = node.dataset.quick !== undefined;
+  const spoken = document.createElement('span');
+  spoken.className = 'spoken';
+  spoken.setAttribute('aria-hidden', 'true');
+  let time = quick ? 0 : 160;
+  for (const child of [...node.childNodes]) {
+    if (child.nodeType !== Node.TEXT_NODE) { spoken.append(child); continue; }
+    for (const piece of child.data.split(/(\s+)/)) {
+      if (!piece.trim()) { if (piece) spoken.append(' '); continue; }
+      const word = document.createElement('span');
+      word.className = 'word';
+      word.textContent = piece;
+      word.style.setProperty('--wait', `${Math.round(time)}ms`);
+      spoken.append(word);
+      time += quick ? 85 : 60 + Math.min(80, piece.length * 13);
+      if (/[.,?]$/.test(piece)) time += 260;
+    }
+  }
+  const whole = document.createElement('span');
+  whole.className = 'vh';
+  whole.textContent = text;
+  node.replaceChildren(whole, spoken);
+}
+
+function startStory(root) {
+  const phone = matchMedia('(max-width: 760px), (max-width: 1100px) and (orientation: portrait)');
+  const tones = new Map([...document.querySelectorAll('[data-tone]')].map(node => [node.dataset.tone, node]));
+  const flood = document.querySelector('.flood'), lift = document.querySelector('.lift');
+  const number = (node, key) => (node.dataset[key] === undefined ? undefined : Number(node.dataset[key]));
+  let chosen = false, waiting = false, paused = false, running = false, active = false, shown = 0, last = 0, unit = 1, wide = 1;
+
+  const scenes = [...root.querySelectorAll('.sc')].map((node, index) => {
+    const looks = [...node.querySelectorAll('.look')].map(look => ({
+      node: look, start: number(look, 'start'), rest: number(look, 'rest'), travel: number(look, 'travel') ?? HAND,
+      cams: [number(look, 'cam'), number(look, 'mcam')], wides: [number(look, 'wide'), number(look, 'mwide')]
+    }));
+    const items = [...node.querySelectorAll('.item')].map(item => ({
+      node: item, look: looks[number(item, 'look') ?? Number(item.closest('.look')?.dataset.n)], rate: number(item, 'rate') ?? 1,
+      xs: [number(item, 'x'), number(item, 'mx')], groups: [number(item, 'g'), number(item, 'mg')], drift: number(item, 'drift') ?? 0,
+      isPicture: item.classList.contains('who'), wideOnly: item.classList.contains('wide-only')
+    }));
+    const words = [...node.querySelectorAll('[data-speak]')].map(say => {
+      const item = items.find(entry => entry.node.contains(say));
+      const at = number(say, 'at');
+      return {node: say, from: at === undefined ? item.look.start - item.look.travel * 0.24 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false};
+    });
+    const strips = [...node.querySelectorAll('.window[data-frames]')].map(strip => ({
+      node: strip, look: looks[Number(strip.closest('.look').dataset.n)], frames: number(strip, 'frames'), fps: number(strip, 'fps'), scrub: strip.dataset.scrub !== undefined, frame: -1
+    }));
+    return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), looks, items, words, strips, top: 0, end: 0, live: null, near: false};
+  });
+  for (const scene of scenes) for (const word of scene.words) splitWords(word.node);
+
+  function measure() {
+    unit = scenes[0].stage.clientHeight / 100 || 1;
+    wide = root.clientWidth / 100;
+    const base = root.getBoundingClientRect().top + scrollY;
+    for (const scene of scenes) {
+      scene.top = (scene.node.offsetTop + base) / unit;
+      const final = scene.looks.at(-1);
+      scene.end = final.start + final.rest;
+    }
+  }
+
+  const setFrame = (strip, frame) => {
+    if (frame === strip.frame) return;
+    strip.frame = frame;
+    strip.node.firstElementChild.style.transform = `translate3d(${-frame / strip.frames * 100}%,0,0)`;
+  };
+
+  // Where the view stands for a scene at time t, and how far it has pulled back.
+  function view(scene, t, side) {
+    const {looks} = scene, first = looks[0], final = looks.at(-1);
+    if (scene.index && t < first.start) return {cam: first.cams[side] - AWAY * (1 - smooth(t / first.start)), back: 0, scale: 1};
+    if (scene.out && t > scene.end) return {cam: final.cams[side] + AWAY * smooth((t - scene.end) / scene.out), back: final.wides[side] ? 1 : 0, scale: final.wides[side] ?? 1};
+    let index = 0;
+    while (index < looks.length - 1 && t >= looks[index + 1].start - looks[index + 1].travel) index++;
+    const now = looks[index], before = looks[index - 1];
+    const done = before ? smooth((t - (now.start - now.travel)) / now.travel) : 1;
+    return {cam: before ? mix(before.cams[side], now.cams[side], done) : now.cams[side], back: now.wides[side] ? done : 0, scale: now.wides[side] ?? 1};
+  }
+
+  function draw(position, time) {
+    const side = phone.matches ? 1 : 0;
+    let deep = false;
+    for (const scene of scenes) {
+      const t = position - scene.top;
+      const live = t > (scene.index ? 0.5 : -200) && t < scene.end + (scene.out || 100);
+      const near = Math.abs(position - clamp(position, scene.top, scene.top + scene.end)) < 130;
+      if (near && !scene.near) { scene.near = true; for (const image of scene.node.querySelectorAll('img')) image.loading = 'eager'; }
+      const entered = scene.index ? smooth((t - HAND * 0.12) / (HAND * 0.6)) : 1;
+      const tone = tones.get(scene.id);
+      const covered = scene.out ? t > scene.end + scene.out : false;
+      // The one deep tone draws across like a shadow; every other tone fades in over the last.
+      if (scene.deep) tone.style.transform = `translate3d(${mix(101, -50, entered).toFixed(2)}vw,0,0)`;
+      tone.style.opacity = covered ? 0 : scene.deep ? Number(entered > 0) : entered;
+      if (scene.deep) deep = entered > 0.45 && t < scene.end + scene.out * 0.45;
+      if (live !== scene.live) { scene.live = live; scene.node.classList.toggle('live', live); }
+      if (!live) { if (t < 0) for (const word of scene.words) speak(word, false, time); continue; }
+
+      const at = view(scene, t, side), final = scene.looks.at(-1);
+      for (const item of scene.items) {
+        const home = item.look.cams[side];
+        let shift = (home - at.cam) * item.rate, size = 1;
+        if (item.wideOnly) { shift = Math.min(0, final.cams[side] - at.cam) * item.rate; item.node.style.opacity = smooth(at.back * 2 - 1); }
+        else if (at.back && item.isPicture && item.groups[side] !== undefined) {
+          shift = mix(shift, item.groups[side] - item.xs[side] - Math.max(0, at.cam - final.cams[side]), at.back);
+          size = mix(1, at.scale, at.back);
+        } else if (final.wides[side] && !item.isPicture) item.node.style.opacity = 1 - smooth(at.back * 2.4);
+        if (item.drift) shift += item.drift * (0.5 - clamp((t - item.look.start + 12) / (item.look.rest + 24))) * -1;
+        const gone = Math.abs(shift) > 190;
+        item.node.style.transform = `translate3d(${(shift * wide).toFixed(1)}px,0,0)${size === 1 ? '' : ` scale(${size.toFixed(4)})`}`;
+        if (gone !== item.gone) { item.gone = gone; item.node.classList.toggle('gone', gone); }
+      }
+      for (const word of scene.words) speak(word, t >= word.from, time, t >= word.by);
+      for (const strip of scene.strips) {
+        // A movement plays out just before and during the rest, so the settled look is its best moment.
+        if (strip.scrub) setFrame(strip, Math.round(clamp((t - strip.look.start + strip.look.travel * 0.5) / (strip.look.rest + strip.look.travel)) * (strip.frames - 1)));
+        else if (!paused) setFrame(strip, Math.floor(time / 1000 * strip.fps) % strip.frames);
+      }
+      if (scene.id === 'turn') {
+        const sweep = smooth((t - HAND * 0.55) / (scene.looks[0].rest * 0.86 + HAND * 0.45));
+        flood.style.transform = `translate3d(${mix(100, -62, sweep).toFixed(2)}vw,0,0)`;
+      }
+      if (scene.note) scene.note.classList.toggle('on', t > scene.looks[1].start - 14);
+      if (scene.id === 'told') lift.style.opacity = smooth((t - scene.looks[1].start + scene.looks[1].travel) / scene.looks[1].travel);
+    }
+    document.documentElement.classList.toggle('on-deep', deep);
+  }
+
+  // A reply waits a beat after the line before it; scrolling on brings it sooner.
+  function speak(word, reached, time, soon) {
+    word.since = reached ? word.since ?? time : null;
+    const on = reached && (soon || time - word.since >= word.pause);
+    if (reached && !on) waiting = true;
+    if (word.on === on) return;
+    word.on = on;
+    word.node.classList.toggle('on', on);
+  }
+
+  function frame(time) {
+    const target = scrollY / unit, step = Math.min(60, time - last);
+    last = time;
+    // The slide follows the scroll closely, with a little give so a mouse wheel does not jerk.
+    if (Math.abs(target - shown) > 90) shown = target;
+    else shown += (target - shown) * (1 - Math.exp(-step / 75));
+    if (Math.abs(target - shown) < 0.04) shown = target;
+    waiting = false;
+    draw(shown, time);
+    const looping = !paused && scenes.some(scene => scene.live && scene.strips.some(strip => !strip.scrub));
+    running = active && !document.hidden && (shown !== target || looping || waiting);
+    if (running) requestAnimationFrame(frame);
+  }
+  const wake = () => { if (active && !running) { running = true; last = performance.now(); requestAnimationFrame(frame); } };
+
+  addEventListener('scroll', wake, {passive: true});
+  addEventListener('resize', () => { if (active) { measure(); shown = scrollY / unit; wake(); } });
+  document.addEventListener('visibilitychange', () => { document.documentElement.classList.toggle('hidden-tab', document.hidden); wake(); });
+  document.fonts?.ready.then(() => { if (active) { measure(); wake(); } });
+  // A link reached with the keyboard brings its look into view.
+  root.addEventListener('focusin', event => {
+    const look = event.target.closest?.('.look');
+    if (!active || !look || !event.target.matches(':focus-visible')) return;
+    const scene = scenes.find(entry => entry.node.contains(look));
+    document.getElementById(`${scene.id}-${Number(look.dataset.n) + 1}`)?.scrollIntoView();
+  });
+  const button = document.querySelector('[data-motion]');
+  button.addEventListener('click', () => {
+    paused = !paused;
+    button.textContent = paused ? 'Play motion' : 'Pause motion';
+    document.documentElement.classList.toggle('paused', paused);
+    wake();
+  });
+
+  return function setMode(sliding) {
+    // Keep the reader in the same scene when the layout changes.
+    const here = chosen ? scenes.findLast(scene => scene.node.getBoundingClientRect().top <= (active ? 1 : innerHeight * 0.4)) : null;
+    chosen = true;
+    active = sliding;
+    document.documentElement.classList.toggle('slides', sliding);
+    if (sliding) {
+      measure();
+      const target = document.getElementById(here?.id ?? location.hash.slice(1));
+      if (target) target.scrollIntoView();
+      shown = scrollY / unit;
+      for (const scene of scenes) scene.live = null;
+      wake();
+    } else {
+      for (const scene of scenes) {
+        for (const item of scene.items) { item.node.style.transform = ''; item.node.style.opacity = ''; }
+        // A still page shows each movement at its best moment, halfway through.
+        for (const strip of scene.strips) { strip.frame = -1; setFrame(strip, strip.scrub ? number(strip.node, 'best') ?? Math.floor(strip.frames / 2) : 0); }
+      }
+      if (here) document.getElementById(here.id)?.scrollIntoView();
+    }
+  };
+}
+
+if (typeof document !== 'undefined') {
+  startExample(document.querySelector('.ask'));
+  const setMode = startStory(document.querySelector('.story'));
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  setMode(!calm.matches);
+  document.documentElement.classList.add('ready');
+  calm.addEventListener('change', () => setMode(!calm.matches));
+}

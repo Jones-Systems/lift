@@ -133,7 +133,7 @@ async function writeSite(target, sourceRoot, config, distribution = 'preview') {
       }
       continue;
     }
-    if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt)$/.test(name)) throw new Error('Unsafe public asset');
+    if (!(await lstat(path)).isFile() || !/^[a-zA-Z0-9_-]+\.(css|mjs|svg|ttf|txt|webp)$/.test(name)) throw new Error('Unsafe public asset');
     files.set(`assets/${name}`, await readFile(path));
   }
   if (distribution === 'synthetic') {

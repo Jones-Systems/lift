@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {access, mkdtemp, readFile, rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {buildSite, root} from '../build.mjs';
+import {art} from '../src/story-go-on-without-me-art.mjs';
+import {goOnWithoutMePages} from '../src/story-go-on-without-me.mjs';
+import {PHRASES, START, changeWords, say, sessionView, toSession, whyLine} from '../public/story-go-on-without-me.mjs';
+
+const [record] = goOnWithoutMePages();
+const html = record.html;
+const visible = html.replace(/<!DOCTYPE[^>]*>/i, '').replace(/<head>[\s\S]*?<\/head>/, '').replace(/<[^>]*>/g, ' ');
+const local = reference => reference && !/^(?:https:|#)/.test(reference);
+
+test('the story page builds with every file it asks for, from any folder', async () => {
+  const fixture = await mkdtemp(join(tmpdir(), 'form-story-'));
+  try {
+    const receipt = await buildSite({output: join(fixture, 'site')});
+    assert.equal(await readFile(join(receipt.output, record.path), 'utf8'), html);
+    const references = [...html.matchAll(/(?:href|src)="([^"]*)"/g)].map(match => match[1]).filter(local);
+    assert.ok(references.length > 30);
+    for (const reference of references) {
+      assert.ok(reference.startsWith('../../'), `${reference} must be relative`);
+      const path = reference.slice(6);
+      assert.ok(Object.hasOwn(receipt.files, path.endsWith('/') ? `${path}index.html` : path), `missing ${reference}`);
+    }
+  } finally { await rm(fixture, {recursive: true, force: true}); }
+  const css = await readFile(join(root, 'public/story-go-on-without-me.css'), 'utf8');
+  assert.ok(!/url\(['"]?\//.test(css), 'styles must use relative links');
+});
+
+test('the page has no inline script and no exclamation marks', () => {
+  assert.ok(!/<script(?![^>]*\bsrc=)/i.test(html));
+  assert.ok(!/\son[a-z]+="/i.test(html));
+  assert.ok(!visible.includes('!'), visible.match(/.{0,40}!.{0,10}/)?.[0]);
+  for (const [, words] of html.matchAll(/(?:alt|aria-label)="([^"]*)"/g)) assert.ok(!words.includes('!'), words);
+});
+
+test('every scene can be linked to, is described and is named once', () => {
+  const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ids must be unique');
+  const scenes = ['young', 'full', 'life', 'slower', 'notyet', 'putaway', 'turn', 'told', 'plan', 'back'];
+  for (const id of [...scenes, 'form', 'life-2', 'life-3', 'turn-2', 'told-2', 'told-3', 'told-4', 'plan-2', 'plan-3', 'back-3']) assert.ok(ids.includes(id), id);
+  assert.deepEqual([...html.matchAll(/data-scene="([^"]*)"/g)].map(match => match[1]), scenes);
+  for (const id of scenes) assert.ok(html.includes(`aria-labelledby="${id}-title"`) && ids.includes(`${id}-title`), id);
+  assert.equal((html.match(/<h1[ >]/g) ?? []).length, 1);
+});
+
+test('every picture exists and has alternative text', async () => {
+  for (const [id, picture] of Object.entries(art)) {
+    assert.match(picture.file, /^gowm-[a-z0-9-]+\.webp$/, id);
+    assert.ok(picture.alt.length > 10, id);
+    for (const key of ['w', 'h', 'foot']) assert.ok(picture[key] > 0, `${id} ${key}`);
+    for (const file of [picture.file, picture.breath].filter(Boolean)) await access(join(root, 'public', file));
+    assert.ok(html.includes(`assets/${picture.file}"`), `${id} is not used`);
+  }
+  for (const [tag] of html.matchAll(/<img [^>]*>/g)) for (const key of ['alt=', 'width=', 'height=', 'decoding="async"']) assert.ok(tag.includes(key), tag);
+});
+
+test('findings link to their sources and are not presented as results from the app', () => {
+  for (const doi of ['10.1016/j.arr.2010.03.004', '10.1056/NEJM199406233302501', '10.1123/ijsnem.2023-0087']) assert.ok(html.includes(`href="https://doi.org/${doi}"`), doi);
+  assert.ok(visible.includes('not Form results'));
+  assert.ok(visible.includes('not medical care'));
+});
+
+test('the example starts finished and each phrase changes the session in words', () => {
+  assert.ok(html.includes(sessionView(START)));
+  assert.equal((html.match(/data-phrase="/g) ?? []).length, PHRASES.length);
+  assert.ok(html.includes('role="status"') && html.includes('data-undo hidden'));
+  const marks = said => Object.fromEntries(toSession(said).blocks.map(block => [block.id, changeWords(block, said.easy)]));
+  assert.ok(Object.values(marks(START)).every(words => words === ''));
+  const short = say(START, 'short');
+  assert.equal(toSession(short).minutes, 20);
+  assert.equal(marks(short).squat, 'shortened');
+  assert.equal(marks(short).carry, 'moved to Friday');
+  assert.equal(marks(say(short, 'gym')).squat, 'swapped, shortened');
+  assert.equal(toSession(say(short, 'long')).minutes, 50);
+  assert.equal(marks(say(START, 'none')).push, 'swapped');
+  assert.equal(toSession(say(START, 'easy')).title, 'Mobility and breath');
+  for (const phrase of PHRASES) {
+    assert.deepEqual(say(say(START, phrase.id), phrase.id), START, 'saying it again takes it back');
+    assert.ok(whyLine(say(START, phrase.id), phrase.part).length > 20);
+  }
+  assert.throws(() => say(START, 'fly'), RangeError);
+});
