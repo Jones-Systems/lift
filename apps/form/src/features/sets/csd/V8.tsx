@@ -70,7 +70,7 @@ export default function V8({ state }: { state: StateName }) {
 
   const onToday = (i: number) => {
     const m = moves[i], help = helpOf(i), full = help === 2;
-    const head = <Box row align="center" just="space-between" gap={8}><Box flex={1}><T s={full ? 25 : 20} w={7} lh={1.2}>{m.name}</T><T s={18}>{`${SETS} × ${m.reps}, ${kg(m.kg)}`}</T></Box>{why(i)}</Box>;
+    const head = <Box row={!big} align={big ? 'flex-start' : 'center'} just="space-between" gap={8}><Box flex={big ? undefined : 1}><T s={full ? 25 : 20} w={7} lh={1.2}>{m.name}</T><T s={18}>{`${SETS} × ${m.reps}, ${kg(m.kg)}`}</T></Box>{why(i)}</Box>;
     const body = help === 0 ? null : help === 1 ? <Box gap={2}><T>{`${m.cue} ${m.cue2}`}</T><T>{lastLine(i)}</T></Box> : (
       <Rise key="full"><Box gap={10}>
         <Box row={!big} align="center" gap={12}><Person move={m} h={132} w={big ? 200 : 138} /><Box flex={big ? undefined : 1}><Steps move={i} /></Box></Box>
@@ -83,7 +83,7 @@ export default function V8({ state }: { state: StateName }) {
     const m = moves[i], help = helpOf(i), p = trendFor(app.account, i);
     return (
       <Box key={`${m.id}-${app.account}`} id={`move-${m.id}`} gap={8}>
-        <Box row align="center" just="space-between" gap={8}><Box flex={1}><T s={20} w={7} lh={1.2}>{m.name}</T></Box>{why(i)}</Box>{choice(i)}{news(i)}
+        <Box row={!big} align={big ? 'flex-start' : 'center'} just="space-between" gap={8}><Box flex={big ? undefined : 1}><T s={20} w={7} lh={1.2}>{m.name}</T></Box>{why(i)}</Box>{choice(i)}{news(i)}
         {p.empty ? <T>{`Nothing to compare yet. After two workouts with it, your best set of ${m.reps} each week shows here.`}</T> : <Fact piece={p} s={help === 0 ? 24 : 32} />}
         {help > 0 && p.series ? <Weeks key={app.account} piece={p} account={app.account} h={help === 2 ? 104 : 80} /> : null}
         {help === 2 && !p.empty ? <T>{`Each dot is your heaviest set of ${m.reps} that week. A gap is a week with nothing logged. Tap a dot to read it.`}</T> : null}
@@ -95,7 +95,7 @@ export default function V8({ state }: { state: StateName }) {
     <Box id="ask-back" bg="wash" r={22} p={16} gap={10}><T s={18} w={6}>Welcome back. It has been five weeks. Would you like a little more help with each movement?</T>
       <Box row wrap gap={8}><Btn small onPress={() => { setWelcomed(true); change('top', 'Each movement shows one step more.', { form: form.map((x) => Math.min(2, x + 1) as Help) }); }} id="more-help">A little more</Btn><Btn small kind="line" onPress={() => setWelcomed(true)} id="keep">Leave it as it was</Btn></Box></Box>
   ) : null;
-  const intro = app.account === 'new' ? 'All three are new to you, so each comes with full help. It gets shorter only when you say so.' : state === 'start' && !w.logged.length ? 'What you know well takes one line. What is new to you comes with full help.' : null;
+  const intro = app.account === 'new' ? 'All three are new to you, so each comes with full help. It gets shorter only when you say so.' : state === 'start' && app.account === 'mixed' && !w.logged.length ? 'What you know well takes one line. What is new to you comes with full help.' : null;
   return (
     <Phone app={live} tabs={app.tab !== 'workout' || w.status !== 'on'}>
       {app.tab === 'today' ? (
@@ -104,7 +104,7 @@ export default function V8({ state }: { state: StateName }) {
           {intro ? <T>{intro}</T> : null}<Care account={app.account} />{top}{all.map(onToday)}
         </Page>
       ) : app.tab === 'workout' ? (
-        <SetScreen app={live} corner={w.status === 'on' ? why(at) : undefined} under={choice(at)} cue={now === 0 ? app.move.cue : true}>
+        <SetScreen app={live} corner={big ? undefined : why(at)} under={big ? <><Box row>{why(at)}</Box>{choice(at)}</> : choice(at)} cue={now === 0 ? app.move.cue : true}>
           {news(at)}
           {now === 0 ? <Box pt={short ? 0 : 22}><Fact piece={piece('last', at)} s={short || big ? 56 : piece('last', at).value.length > 8 ? 70 : 98} span={short ? 18 : 20} /></Box> : now === 1 ? (
             <Box gap={short ? 10 : 20} pt={short ? 0 : 10}><Fact piece={piece('last', at)} s={short ? 38 : 60} span={18} /><Fact piece={piece('effort', at)} s={short ? 28 : 36} span={18} /></Box>
