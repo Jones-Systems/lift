@@ -8,13 +8,13 @@ const { book: regular, medium, strong: semibold, bold, heavy } = fonts;
 const serif = Platform.OS === 'android' ? 'serif' : fonts.serif;
 function palette(variant: Direction) {
   const p = shared[variant];
-  return { canvas: p.paper, ink: p.ink, quiet: p.muted, action: p.action, pressed: p.down,
+  return { canvas: p.page, ink: p.ink, quiet: p.muted, action: p.action, pressed: p.down,
     wash: p.tint, rule: p.rule, spark: p.pop, light: p.pale };
 }
 
 export const palettes = {
   harbor: {
-    ...palette('harbor'), edge: '#70867E', distant: '#9EC6B3', near: '#659082', sea: '#D4E9E2',
+    ...palette('harbor'), edge: '#5F776D',
   },
   tempo: {
     ...palette('tempo'), edge: '#74819C', near: '#244AFF', sea: '#DBE5FF',
@@ -44,7 +44,7 @@ function styles(variant: Direction) {
     lower: { marginTop: 'auto', paddingTop: 28, paddingHorizontal: edge, gap: 8 },
     brand: { ...text(harbor ? serif : heavy, 30, 38, -1.2), color: c.ink },
     title: { ...text(harbor ? serif : heavy, 36, harbor ? 42 : 44, harbor ? -1.05 : -1.55), color: c.ink },
-    display: { ...text(harbor ? serif : heavy, harbor ? 46 : 42, harbor ? 51 : 49, -1.65), color: c.ink },
+    display: { ...text(harbor ? serif : heavy, harbor ? 40 : 42, harbor ? 47 : 49, harbor ? -1.3 : -1.65), color: c.ink },
     narrowTitle: { ...text(harbor ? serif : heavy, 28, 34, -0.8), color: c.ink },
     subhead: { ...text(harbor ? semibold : bold, 21, 28, -0.55), color: c.ink },
     body: { ...text(harbor ? regular : medium, 17, 24, -0.22), color: c.ink },
@@ -61,7 +61,7 @@ function styles(variant: Direction) {
     completed: { backgroundColor: c.action },
     button: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
       borderCurve: 'continuous', borderRadius: curve, gap: 8, paddingHorizontal: 20, paddingVertical: 14, backgroundColor: c.action },
-    outline: { borderWidth: 1, borderColor: c.edge, backgroundColor: c.canvas },
+    outline: { borderWidth: 1, borderColor: c.edge, backgroundColor: harbor ? shared.harbor.light : c.canvas },
     buttonLabel: { ...text(harbor ? semibold : bold, 18, 24, -0.28), textAlign: 'center', color: white, flexShrink: 1 },
     link: { minHeight: size.tap, minWidth: size.tap, paddingVertical: 8, justifyContent: 'center', alignItems: 'center', maxWidth: '100%' },
     linkLabel: { color: c.action, textAlign: 'center' },
@@ -91,6 +91,7 @@ function styles(variant: Direction) {
     hero: { width: '100%', overflow: 'hidden', marginVertical: 6 },
     floor: { position: 'absolute', bottom: 8, width: '84%', height: 32, alignSelf: 'center', borderRadius: 100, backgroundColor: c.wash },
     art: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+    first: { marginTop: 32 },
     note: { paddingTop: 12, gap: 6, borderTopWidth: 1, borderColor: c.rule },
   });
 }

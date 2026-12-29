@@ -1,0 +1,61 @@
+{
+  "id": "wall-push-up",
+  "version": 2,
+  "name": "Wall push-up",
+  "group": "Push",
+  "root": {
+    "mode": "lean",
+    "away": 0.72,
+    "height": 1.3
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "flat",
+    "left": {
+      "on": "floor",
+      "at": [0.29, 1.3, 0.72],
+      "thumb": [-1, 0.1, 0],
+      "fingers": [0.1, 1, 0],
+      "elbow": [1, -0.9, -0.2]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.4,
+    "out": 1.8,
+    "end": 0.3,
+    "back": 1.5
+  },
+  "feet": {
+    "width": 1.2,
+    "toeOut": 4
+  },
+  "pose": {
+    "elbow": [8, 100],
+    "pelvis": -1,
+    "lumbar": 0,
+    "neck": [2, 3],
+    "retract": [-10, 12]
+  },
+  "muscles": {
+    "primary": ["pecs", "triceps"],
+    "secondary": ["deltFront", "serratus"],
+    "stabilizer": ["abs", "gluteMax", "calves"]
+  },
+  "cues": ["Move from head to heels together", "Keep your shoulders relaxed", "Press evenly through both hands"],
+  "targets": {
+    "elbow": {
+      "range": [85, 115],
+      "basis": "estimate"
+    },
+    "hip": {
+      "range": [-8, 8],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

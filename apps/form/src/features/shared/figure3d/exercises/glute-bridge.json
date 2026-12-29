@@ -1,0 +1,56 @@
+{
+  "id": "glute-bridge",
+  "version": 2,
+  "name": "Glute bridge",
+  "group": "Hinge",
+  "root": {
+    "mode": "lie",
+    "heels": 0.36,
+    "lift": [0, 22]
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "flat",
+    "left": {
+      "on": "floor",
+      "at": [0.33, 0.0, -0.355],
+      "thumb": [-1, 0.1, 0],
+      "fingers": [0.1, -0.1, 1],
+      "elbow": [1, 0, -0.45],
+      "elevate": [9, -2]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.5,
+    "out": 1.5,
+    "end": 0.8,
+    "back": 1.8
+  },
+  "feet": {
+    "width": 1.4,
+    "toeOut": 5
+  },
+  "pose": {
+    "lumbar": [-2, -8],
+    "neck": 0,
+    "retract": 4
+  },
+  "muscles": {
+    "primary": ["gluteMax"],
+    "secondary": ["hams"],
+    "stabilizer": ["erectors", "abs", "quads", "adductors"]
+  },
+  "cues": ["Push the floor away", "Pause with your hips lifted", "Keep your ribs settled"],
+  "targets": {
+    "hip": {
+      "range": [-10, 20],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

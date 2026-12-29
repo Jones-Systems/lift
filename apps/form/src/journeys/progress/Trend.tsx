@@ -14,23 +14,11 @@ export function Chevron({ s, direction = 'right' }: { s: Styles; direction?: 'ri
   </Svg>;
 }
 
+/** Tempo's mark. Harbor has none. */
 export function Signature({ s }: { s: Styles }) {
-  const { c } = s;
-  if (!s.harbor) {
-    const mark = art.tempo;
-    return <Svg accessible={false} width={mark.width} height={mark.height} viewBox={mark.box}>
-      <Path d={mark.blue} fill={c.line} /><Path d={mark.lime} fill={c.accent} />
-    </Svg>;
-  }
-  const a = art.harbor;
-  return <Svg accessible={false} width={a.width} height={a.height} viewBox={a.box}>
-    <Circle {...a.glow} fill={c.glow} opacity={a.opacity} />
-    <Circle {...a.sun} fill={c.accent} />
-    <Path d={a.shore} fill={c.area} opacity={a.opacity} />
-    <Path d={a.bay} fill={c.tint} />
-    <Path d={a.tide} fill="none" stroke={c.canvas} strokeWidth={a.fine} strokeLinecap="round" />
-    <Path d={a.stem} fill="none" stroke={c.ink} strokeWidth={a.fine} strokeLinecap="round" />
-    <Path d={a.leaves} fill={c.tint} stroke={c.action} strokeWidth={a.fine} strokeLinejoin="round" />
+  const mark = art.tempo;
+  return <Svg accessible={false} width={mark.width} height={mark.height} viewBox={mark.box}>
+    <Path d={mark.blue} fill={s.c.line} /><Path d={mark.lime} fill={s.c.accent} />
   </Svg>;
 }
 
@@ -111,13 +99,7 @@ export function Trend({ j, s, points, label, unit, compact }: Props) {
     x: inset + (last ? span * i / last : span / 2),
     y: last ? baseline - (peak ? point.value / peak : 0) * (height - inset * 2) : height / 2,
   }));
-  const path = positions.map(({ x, y }, i) => {
-    if (!i) return `M${x} ${y}`;
-    if (!s.harbor) return `L${x} ${y}`;
-    const prior = positions[i - 1];
-    const midpoint = (prior.x + x) / 2;
-    return `C${midpoint} ${prior.y} ${midpoint} ${y} ${x} ${y}`;
-  }).join(' ');
+  const path = positions.map(({ x, y }, i) => (i ? 'L' : 'M') + x + ' ' + y).join(' ');
   const cursor = positions[index];
   const sameDay = points[index - 1]?.row.day === row.day || points[index + 1]?.row.day === row.day;
   const date = sameDay ? sessionDate(row, j.data.schedule?.value?.zone) : dateText(row.day);
@@ -132,7 +114,27 @@ export function Trend({ j, s, points, label, unit, compact }: Props) {
   const selectAt = (x: number) => {
     if (Number.isFinite(x)) select(Math.round(Math.min(1, Math.max(0, (x - inset) / span)) * last));
   };
-  const plot = <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+  // Totals start from zero, so they are bars. One movement over time is a line.
+  const bars = !compact && points.length <= chart.maxDots;
+  const wide = Math.min(chart.bar, span / points.length * chart.share);
+  const calm = <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    {last > 0 && <Text style={[s.meta, s.peak]}>{'Highest · ' + formatted(peak)}</Text>}
+    <Svg width={chart.stretch} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+      {last > 0 && <Path d={`M0 ${inset}H${width}`} stroke={s.c.rule} strokeWidth={chart.grid} />}
+      <Path d={`M0 ${baseline}H${width}`} stroke={s.c.rule} strokeWidth={chart.grid} />
+      {bars || !last ? positions.map(({ x, y }, i) => {
+        const top = last ? y : inset, corner = Math.min(chart.corner, wide / 2, Math.max(0, baseline - top));
+        return <Path key={i} fill={s.c.line} opacity={i === index ? chart.full : chart.rest}
+          d={`M${x - wide / 2} ${baseline}V${top + corner}q0 ${-corner} ${corner} ${-corner}H${x + wide / 2 - corner}q${corner} 0 ${corner} ${corner}V${baseline}Z`} />;
+      }) : <>
+        <Path d={`M${cursor.x} ${inset}V${baseline}`} stroke={s.c.rule} strokeWidth={chart.grid} />
+        <Path d={path} fill="none" stroke={s.c.line} strokeWidth={s.stroke} strokeLinecap="round" strokeLinejoin="round" />
+        {points.length <= chart.maxDots && positions.map(({ x, y }, i) => <Circle key={i} cx={x} cy={y} r={chart.point} fill={s.c.line} />)}
+        <Circle cx={cursor.x} cy={cursor.y} r={chart.picked} fill={s.c.line} />
+      </>}
+    </Svg>
+  </View>;
+  const plot = s.harbor ? calm : <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
     <Svg width={chart.stretch} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
       <Defs>
         <LinearGradient id={gradient} x1={chart.none} y1={chart.none} x2={chart.none} y2={chart.full}>
@@ -141,7 +143,7 @@ export function Trend({ j, s, points, label, unit, compact }: Props) {
         </LinearGradient>
       </Defs>
       {(last ? [inset, height / 2, baseline] : [height / 2]).map(y =>
-        <Path key={y} d={`M${inset} ${y}H${width - inset}`} stroke={s.harbor ? s.c.rule : s.c.area}
+        <Path key={y} d={`M${inset} ${y}H${width - inset}`} stroke={s.c.area}
           strokeDasharray={y === baseline ? undefined : chart.dash} strokeWidth={chart.grid} />)}
       {last > 0 && <>
         <Path d={`${path}V${baseline}H${inset}Z`} fill={`url(#${gradient})`} />
@@ -174,13 +176,13 @@ export function Trend({ j, s, points, label, unit, compact }: Props) {
     </View>
     {last > 0 && <View style={s.split}>
       <Text style={s.meta}>{axis(points[0])}</Text>
-      {!s.large && <Text style={s.meta}>Tap to explore</Text>}
+      {!s.large && <Text style={s.meta}>{s.harbor ? 'Tap a workout to read it' : 'Tap to explore'}</Text>}
       <Text style={s.meta}>{axis(points[last])}</Text>
     </View>}
     <Animated.View style={quiet ? undefined : feedback}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${row.session.routine.name}, ${date}, ${reading}`}
         onPress={open} style={({ pressed }) => [s.inline, s.pick, pressed && s.feedback]}>
-        <View style={s.mark} />
+        {!s.harbor && <View style={s.mark} />}
         <View style={s.column}>
           <Text style={s.small}>{`${date} · ${reading}`}</Text>
           <Text style={s.meta}>{row.session.routine.name}</Text>

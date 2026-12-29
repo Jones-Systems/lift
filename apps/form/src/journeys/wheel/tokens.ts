@@ -1,8 +1,8 @@
 import { StyleSheet } from 'react-native';
 
 export const palettes = {
-  harbor: { ink: '#103831', accent: '#086751', band: '#D9F6EB', surface: '#EFF8F4' },
-  tempo: { ink: '#192C51', accent: '#304FB4', band: '#E1EAFF', surface: '#F0F4FE' },
+  harbor: { ink: '#16382F', accent: '#0B5747', band: '#E3E8D9', surface: '#EFF8F4', paper: '#F6F2E6' },
+  tempo: { ink: '#192C51', accent: '#304FB4', band: '#E1EAFF', surface: '#F0F4FE', paper: '#FFFFFF' },
 };
 
 export const wheel = {
@@ -33,7 +33,7 @@ export const s = StyleSheet.create({
   reason: { fontSize: 13, marginTop: 4, textAlign: 'center' },
   overlay: { flex: 1, justifyContent: 'flex-end', alignItems: 'center', backgroundColor: 'rgba(11,26,44,0.34)' },
   panel: { width: '100%', flexShrink: 1, maxWidth: 520, borderTopLeftRadius: 30, borderTopRightRadius: 30,
-    backgroundColor: wheel.white, paddingTop: wheel.inset, gap: 12 },
+    paddingTop: wheel.inset, gap: 12 },
   toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   title: { textAlign: 'center', fontSize: 19, fontWeight: '700', flexShrink: 1 },
   action: { minHeight: 44, minWidth: 76, paddingHorizontal: 10, paddingVertical: 8,

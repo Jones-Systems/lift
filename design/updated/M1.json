@@ -1,0 +1,33 @@
+{
+  "code": "M1",
+  "title": "Harbor",
+  "state": "ready",
+  "summary": "One quiet color carries the workout from Today into each set, rest and finish, and the movement steps aside for the cues.",
+  "changes": [
+    "During a set the movement plays through twice, then moves to a small view at the top right while the cues take over.",
+    "Tap the small view to make it large again, or Show cues to bring the words back. Weight, reps and Confirm set never move.",
+    "Later sets of the same exercise open on the cues. Choose a different cue in place, with Undo beside it.",
+    "A 3D adult in everyday clothes replaces the drawn characters.",
+    "Light green on Today turns deep green for a set, blue for a rest and warm sand when you finish. The drawn bay, boats and sun are gone.",
+    "Correct, remove or skip a set right in the list, with Undo beside it. The last set leads to one finish page."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && EXPO_NO_BUNDLE_SPLITTING=1 EXPO_PUBLIC_FORM_API_URL=http://127.0.0.1:9 npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "Today", "path": "?journey=harbor&sample=week&screen=today" },
+    { "title": "First set: the movement, then the cues", "path": "?journey=harbor&sample=week&screen=set" },
+    { "title": "Later set: opens on the cues", "path": "?journey=harbor&sample=week&screen=cues" },
+    { "title": "Rest", "path": "?journey=harbor&sample=week&screen=rest" },
+    { "title": "All sets logged", "path": "?journey=harbor&sample=week&screen=review" },
+    { "title": "Finishing early", "path": "?journey=harbor&sample=week&screen=finish" },
+    { "title": "Finished", "path": "?journey=harbor&sample=week&screen=receipt" },
+    { "title": "Your sets", "path": "?journey=harbor&sample=week&screen=sets" },
+    { "title": "Movement guide", "path": "?journey=harbor&sample=week&screen=guide" },
+    { "title": "Plan", "path": "?journey=harbor&sample=week&screen=plan" },
+    { "title": "Movement library", "path": "?journey=harbor&sample=week&screen=library" },
+    { "title": "History", "path": "?journey=harbor&sample=week&screen=history" },
+    { "title": "First visit", "path": "?journey=harbor&sample=fresh" }
+  ]
+}

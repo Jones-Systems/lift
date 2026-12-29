@@ -1,16 +1,17 @@
 import React, { useState, type ReactNode } from 'react';
-import { Image, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { HomeSlotContext } from '../../features/contract';
 import { civil, dayText } from '../dates';
+import { toneOf } from '../harbor/tone';
 import type { Journey } from '../model';
 import type { Move, Routine, Session } from '../port';
 import { Icon } from '../shared/Icon';
-import { d, s } from '../shared/tokens';
+import { d, harborWeb, s } from '../shared/tokens';
 import { Action, Appearance, CircleButton, Copy, Link, Row, useColors } from '../shared/ui';
 import { Bands } from '../tempo/Bands';
 import { Research } from './Research';
-import { coach, decorativeBands } from './tokens';
+import { coachFor, decorativeBands } from './tokens';
 
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
@@ -23,7 +24,7 @@ function target(move: Move) {
 function Answer({ question, children, j }: { question: string; children: ReactNode; j: Journey }) {
   const [open, setOpen] = useState(false);
   const p = useColors();
-  const t = coach[j.variant];
+  const t = coachFor(j.variant, toneOf(j));
   return <View style={t.divider}>
     <Pressable accessibilityRole="button" accessibilityLabel={question} accessibilityState={{ expanded: open }}
       onPress={() => setOpen(value => !value)} style={({ pressed }) => [t.prompt, pressed && s.pressed]}>
@@ -67,7 +68,7 @@ function Workout({ j, routine, session, roomy }: {
   j: Journey; routine: Routine; session: Session | null; roomy: boolean;
 }) {
   const p = useColors();
-  const t = coach[j.variant];
+  const t = coachFor(j.variant, toneOf(j));
   const harbor = j.variant === 'harbor';
   const { moves } = routine;
   const [picked, pick] = useState<string>();
@@ -91,9 +92,7 @@ function Workout({ j, routine, session, roomy }: {
           <Copy variant="heading" style={t.label}>{move.name}</Copy>
           <Copy muted>{target(move)}</Copy>
         </View>
-        {roomy && (harbor
-          ? <Image accessible={false} source={require('../../../assets/journeys/dawn.jpg')} style={t.sunrise} />
-          : <View style={t.art}><Bands days={decorativeBands} quiet={j.quiet || j.data.prefs.reducedMotion} /></View>)}
+        {roomy && !harbor && <View style={t.art}><Bands days={decorativeBands} quiet={j.quiet || j.data.prefs.reducedMotion} /></View>}
       </View>
       {!!cue && <Copy variant="title" style={t.cue} live>{harbor ? `“${cue}”` : cue}</Copy>}
       {move.constraints.map(line => <Copy key={line} muted>{line}</Copy>)}
@@ -132,17 +131,19 @@ function Workout({ j, routine, session, roomy }: {
 }
 
 function Content({ j, ctx }: { j: Journey; ctx?: HomeSlotContext }) {
-  const { width, fontScale } = useWindowDimensions();
-  const t = coach[j.variant];
+  const { width, height, fontScale } = useWindowDimensions();
+  const t = coachFor(j.variant, toneOf(j));
+  const preview = j.variant === 'harbor' && Platform.OS === 'web';
+  const page = [t.page, preview && height >= harborWeb.tall && { paddingTop: harborWeb.top }];
   const { active, paused, plan, sample } = j.data;
   const session = active ?? paused;
   const routine = session?.routine ?? plan;
   const roomy = !j.large && !j.data.prefs.largeText && width / fontScale >= d.hero;
-  if (!sample && ctx && !ctx.isCurrentSession()) return <SafeAreaView edges={['top']} style={t.page}>
+  if (!sample && ctx && !ctx.isCurrentSession()) return <SafeAreaView edges={['top']} style={page}>
     <View style={t.content}><Copy live>This session has ended. Sign in to see Coach again.</Copy></View>
   </SafeAreaView>;
-  return <SafeAreaView edges={['top']} style={t.page}>
-    <ScrollView contentContainerStyle={t.content} keyboardShouldPersistTaps="handled"
+  return <SafeAreaView edges={['top']} style={page}>
+    <ScrollView style={preview && harborWeb.dissolve} contentContainerStyle={t.content} keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="never">
       <View style={s.pair}>
         <View style={[s.fill, s.tiny]}>
@@ -161,13 +162,13 @@ function Content({ j, ctx }: { j: Journey; ctx?: HomeSlotContext }) {
         <Row label="Movement library" icon="book" onPress={() => j.go('library')} />
         <Row label="Training research" icon="info" onPress={() => j.go('evidence')} />
       </View>
-      {ctx && !sample && <Research ctx={ctx} variant={j.variant} large={j.data.prefs.largeText} />}
+      {ctx && !sample && <Research ctx={ctx} t={t} large={j.data.prefs.largeText} />}
     </ScrollView>
   </SafeAreaView>;
 }
 
 export function Coach({ j, ctx }: { j: Journey; ctx?: HomeSlotContext }) {
-  return <Appearance value={{ variant: j.variant, large: j.data.prefs.largeText }}>
+  return <Appearance value={{ variant: j.variant, large: j.data.prefs.largeText, mood: j.variant === 'harbor' ? toneOf(j) : undefined }}>
     <Content j={j} ctx={ctx} />
   </Appearance>;
 }

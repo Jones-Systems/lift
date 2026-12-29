@@ -1,9 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { civil, dayText, shift } from '../dates';
+import { toneOf } from '../harbor/tone';
 import type { Journey } from '../model';
 import type { Session } from '../port';
+import { harborWeb } from '../shared/tokens';
+import { CircleButton } from '../shared/ui';
 import { BodyWeight } from './Body';
 import { completed, count, dateText, duration, periods, sessionDate, startOf, summarize, weightText, workout,
   type Period, type Workout } from './records';
@@ -15,7 +18,15 @@ type Props = { j: Journey };
 
 function useStyles(j: Journey) {
   const { width, fontScale } = useWindowDimensions();
-  return stylesFor(j.variant, j.large || j.data.prefs.largeText, width, fontScale);
+  return stylesFor(j.variant, j.large || j.data.prefs.largeText, width, fontScale, toneOf(j));
+}
+
+const web = Platform.OS === 'web';
+/** Harbor starts every page on the same line and lets lists fade out before a pinned bar. */
+function usePage(s: Styles) {
+  const { height } = useWindowDimensions();
+  return { page: [s.page, s.harbor && { paddingTop: web && height >= harborWeb.tall ? harborWeb.top : s.head.paddingTop }],
+    list: s.harbor && web && harborWeb.dissolve };
 }
 
 function Facts({ s, items }: { s: Styles; items: [string, string | number][] }) {
@@ -46,7 +57,7 @@ function Volumes({ j, s, row }: Props & { s: Styles; row: Workout }) {
 function Workouts({ j, s, rows }: Props & { s: Styles; rows: Workout[] }) {
   const [limit, setLimit] = useState(8);
   return <View style={s.rule}>
-    <Text accessibilityRole="header" style={s.section}>{s.harbor ? 'Workout journal' : 'Workouts'}</Text>
+    <Text accessibilityRole="header" style={s.section}>Workouts</Text>
     <View>
       {rows.slice(-limit).reverse().map(row => <Pressable key={row.session.id} accessibilityRole="button"
         accessibilityHint="Open workout details" onPress={() => j.go('detail', { session: row.session })}
@@ -92,7 +103,7 @@ function Header({ s, start, today, period, select }: {
         <Text accessibilityRole="header" dynamicTypeRamp="largeTitle" style={s.title}>Progress</Text>
         <Text style={s.meta}>{range}</Text>
       </View>
-      {!s.large && <Signature s={s} />}
+      {!s.large && !s.harbor && <Signature s={s} />}
     </View>
     <View style={s.periods}>
       {periods.map(item => <Pressable key={item} accessibilityRole="button" accessibilityLabel={item}
@@ -106,6 +117,7 @@ function Header({ s, start, today, period, select }: {
 
 export function Progress({ j }: Props) {
   const s = useStyles(j);
+  const { page, list } = usePage(s);
   const [period, select] = useState<Period>('4 weeks');
   const { data } = j;
   const { history, receipt, prefs, historyLoading, moreHistory, active, paused } = data;
@@ -122,8 +134,8 @@ export function Progress({ j }: Props) {
   const facts = <Facts s={s} items={[[rows.length === 1 ? 'Workout' : 'Workouts', rows.length],
     [summary.sets === 1 ? 'Set' : 'Sets', summary.sets], ['Elapsed', summary.seconds === null ? 'Unavailable' : duration(summary.seconds)]]} />;
 
-  return <SafeAreaView edges={['top', 'left', 'right']} style={s.page}>
-    <ScrollView contentContainerStyle={s.content} contentInsetAdjustmentBehavior="never" testID="journey-progress">
+  return <SafeAreaView edges={['top', 'left', 'right']} style={page}>
+    <ScrollView style={list} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="never" testID="journey-progress">
       <Header s={s} start={start} today={today} period={period} select={select} />
       {historyLoading && <Text accessibilityLiveRegion="polite" style={s.meta}>Loading workouts…</Text>}
       {problem && <View style={s.nearby}>
@@ -171,7 +183,7 @@ function Details({ j, s, session }: Props & { s: Styles; session: Session }) {
           <Text style={s.meta}>{`${session.completedAt ? 'Finished' : 'Started'} · ${sessionDate(row, j.data.schedule?.value?.zone)}`}</Text>
           <Text accessibilityRole="header" dynamicTypeRamp="title1" style={s.detailTitle}>{routine.name}</Text>
         </View>
-        {!s.large && <Signature s={s} />}
+        {!s.large && !s.harbor && <Signature s={s} />}
       </View>
       {!session.completedAt && <Text style={s.body}>Unfinished workout · Confirmed sets only</Text>}
     </View>
@@ -203,12 +215,13 @@ function Details({ j, s, session }: Props & { s: Styles; session: Session }) {
 
 export function SessionDetail({ j }: Props) {
   const s = useStyles(j);
-  return <SafeAreaView style={s.page}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => j.back()}
+  const { page, list } = usePage(s);
+  return <SafeAreaView style={page}>
+    {s.harbor ? <View style={[s.back, s.button]}><CircleButton label="Back" icon="back" onPress={() => j.back()} /></View> : <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => j.back()}
       style={({ pressed }) => [s.back, s.button, pressed && s.feedback]}>
       <View style={s.inline}><Chevron direction="back" s={s} /><Text style={[s.label, s.link]}>Back</Text></View>
-    </Pressable>
-    <ScrollView contentContainerStyle={s.content} contentInsetAdjustmentBehavior="never" testID="journey-session-detail">
+    </Pressable>}
+    <ScrollView style={list} contentContainerStyle={s.content} contentInsetAdjustmentBehavior="never" testID="journey-session-detail">
       {j.route.session ? <Details j={j} s={s} session={j.route.session} /> :
         <Text style={s.body}>This workout is unavailable.</Text>}
     </ScrollView>

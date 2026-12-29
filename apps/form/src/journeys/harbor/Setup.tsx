@@ -11,11 +11,12 @@ import { displayNumber } from '../wheel/model';
 import { Brand, Button, Copy, Footer, Round, Row, Scroll, Symbol, useHarbor, waitReason } from './controls';
 import { shownLoad } from '../weight';
 import { Constraints, Fields, target } from './Fields';
-import { Hero, Stage } from './Scenery';
 import { Tide } from './Tide';
-import { useDemo } from '../shared/demo';
+import { Player } from '../shared/Player';
 import { dateToday, Facts } from './Today';
-import { color, s, size } from './tokens';
+import { plan } from './setup.tokens';
+import { useTone } from './tone';
+import { s, size } from './tokens';
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const durations = [5, 10, 20, 30] as const;
@@ -34,9 +35,9 @@ const dayList = (days: number[]) => days.map(d => weekdays[d - 1].slice(0, 3)).j
 
 function Estimate({ draft, detailed }: { draft: Draft; detailed?: boolean }) {
   const { days, minutes } = draft;
-  return <View style={s.estimate} accessibilityLiveRegion="polite">
+  return <View style={plan.lead} accessibilityLiveRegion="polite">
     <Copy face="label">{minutes} min × {days.length} {days.length === 1 ? 'day' : 'days'} = {minutes * days.length} planned minutes</Copy>
-    <Copy face="small" style={s.muted}>{detailed
+    <Copy face="small" quiet>{detailed
       ? days.map(day => weekdays[day - 1].slice(0, 3) + ' ' + minutes + ' min').join('  ·  ')
       : 'A weekly estimate. You can change any day.'}</Copy>
   </View>;
@@ -44,17 +45,19 @@ function Estimate({ draft, detailed }: { draft: Draft; detailed?: boolean }) {
 
 function Durations({ draft, update, all }: { draft: Draft; update(change: Partial<Draft>): void; all?: boolean }) {
   const { large, contentWidth } = useHarbor();
+  const tone = useTone();
   const choices = all ? durations : durations.filter(t => t === 5 || t === 20 || t === draft.minutes);
   const stacked = large || contentWidth < size.compact && choices.length > 2;
-  return <View style={stacked ? s.stack : s.line} accessibilityRole="radiogroup" accessibilityLabel="Time per workout">
+  return <View style={stacked ? plan.optionStack : plan.options} accessibilityRole="radiogroup" accessibilityLabel="Time per workout">
     {choices.map(minutes => {
       const selected = minutes === draft.minutes;
       return <Pressable key={minutes} accessibilityRole="radio" accessibilityLabel={minutes + ' min'}
         accessibilityState={{ checked: selected }} onPress={() => {
           if (!selected) { haptic('selection'); update({ minutes }); }
-        }} style={({ pressed }) => [s.option, !stacked && s.choice, selected && s.chosen, pressed && s.press]}>
-        {selected && !all && <Symbol name="check" width={size.small} tint={color.action} />}
-        <Copy face="label" style={[s.center, selected && s.actionText]}>{minutes} min</Copy>
+        }} style={({ pressed }) => [plan.option, !stacked && plan.share, { borderColor: tone.border },
+          selected && { backgroundColor: tone.action, borderColor: tone.action }, pressed && s.press]}>
+        {selected && !all && <Symbol name="check" width={size.small} tint={tone.onAction} />}
+        <Copy face="label" style={[s.center, selected && { color: tone.onAction }]}>{minutes} min</Copy>
       </Pressable>;
     })}
   </View>;
@@ -63,50 +66,53 @@ function Durations({ draft, update, all }: { draft: Draft; update(change: Partia
 function PlanChoices({ j, review }: { j: Journey; review?: boolean }) {
   const { setup } = j;
   return <View>
-    {review && <Row icon="time" label="Time per workout" value={setup.minutes + ' min'} onPress={() => open(j, 'minutes')} />}
-    <Row icon="plan" label="Days" value={dayList(setup.days)} onPress={() => open(j, 'days')} />
-    <Row icon="today" label="Goal" value={aims[setup.aim]} onPress={() => open(j, 'aim')} />
-    <Row icon={setup.gear === 'dumbbells' ? 'weight' : 'body'} label="Equipment" value={gear[setup.gear]}
-      onPress={() => open(j, 'gear')} />
-    <Row icon="progress" label="Experience" value={experience[setup.experience]} onPress={() => open(j, 'experience')} />
-    <Row icon="cues" label="Weight unit" value={setup.unit} onPress={() => open(j, 'unit')} />
-    <Row icon="info" label="Why this plan?" onPress={() => j.go('evidence', { origin: 'setup' })} />
+    {review && <Row label="Time per workout" value={setup.minutes + ' min'} onPress={() => open(j, 'minutes')} />}
+    <Row label="Days" value={dayList(setup.days)} onPress={() => open(j, 'days')} />
+    <Row label="Goal" value={aims[setup.aim]} onPress={() => open(j, 'aim')} />
+    <Row label="Equipment" value={gear[setup.gear]} onPress={() => open(j, 'gear')} />
+    <Row label="Experience" value={experience[setup.experience]} onPress={() => open(j, 'experience')} />
+    <Row label="Weight unit" value={setup.unit} onPress={() => open(j, 'unit')} />
+    <Row label="Why this plan?" onPress={() => j.go('evidence', { origin: 'setup' })} />
   </View>;
 }
 
 function Intro({ j }: { j: Journey }) {
   const { setup, data } = j;
+  const { short } = useHarbor();
+  const tone = useTone();
   const first = data.sample?.firstVisit;
   return <>
-    <Scroll testID="harbor-setup">
-      <Hero testID="setup" heading={'What fits\ntoday?'} header={<>
-        {!first && <Round label="Back" icon="back" onPress={j.back} />}
-        <View style={s.fill}>
-          <Brand><Copy face="detail" style={s.muted}>{dayText(dateToday(j))}</Copy></Brand>
-        </View>
-        {first && j.compare && <Round label="Return to comparison" icon="close" onPress={j.compare} />}
-      </>}>
-        <View style={s.group}>
-          <View style={s.stack}>
-            <View style={s.between}>
-              <Copy face="large" accessibilityRole="header">Time per workout</Copy>
-              <Button kind="link" label="More times" onPress={() => open(j, 'minutes')} />
-            </View>
-            <Durations draft={setup} update={j.setSetup} />
+    <Scroll safe testID="harbor-setup">
+      <View style={[plan.page, short && plan.tight]}>
+        <View style={plan.bar}>
+          {!first && <Round label="Back" icon="back" onPress={j.back} />}
+          <View style={s.fill}>
+            <Brand><Copy face="detail" quiet>{dayText(dateToday(j))}</Copy></Brand>
           </View>
-          <Tide j={j} interactive />
-          <Pressable onPress={() => j.go('evidence', { origin: 'setup' })}
-            accessibilityRole="button" accessibilityLabel="How your week adds up" accessibilityHint="See the research and try five-minute blocks."
-            style={({ pressed }) => [s.estimate, s.line, pressed && s.press]}>
+          {first && j.compare && <Round label="Return to comparison" icon="close" onPress={j.compare} />}
+        </View>
+        <Copy testID="setup-greeting" face="title" accessibilityRole="header">What fits your week?</Copy>
+        <View style={s.stack}>
+          <View style={s.between}>
+            <Copy face="label" accessibilityRole="header">Time per workout</Copy>
+            <Button kind="link" label="More times" onPress={() => open(j, 'minutes')} />
+          </View>
+          <Durations draft={setup} update={j.setSetup} />
+        </View>
+        <Tide j={j} interactive />
+        <View>
+          <Pressable onPress={() => j.go('evidence', { origin: 'setup' })} accessibilityRole="button"
+            accessibilityLabel="How your week adds up" accessibilityHint="See the research and try five-minute blocks."
+            style={({ pressed }) => [plan.sum, { borderTopColor: tone.line }, pressed && s.press]}>
             <View style={[s.fill, s.compactStack]}>
-              <Copy face="label" accessibilityLiveRegion="polite">{setup.minutes} min × {setup.days.length} {setup.days.length === 1 ? 'day' : 'days'} = {setup.minutes * setup.days.length} planned minutes</Copy>
-              <Copy face="small" style={s.actionText}>{reasonFor(setup).title}</Copy>
+              <Copy face="detail" accessibilityLiveRegion="polite">{setup.minutes} min × {setup.days.length} {setup.days.length === 1 ? 'day' : 'days'} = {setup.minutes * setup.days.length} planned minutes</Copy>
+              <Copy face="small" accent>{reasonFor(setup).title}</Copy>
             </View>
-            <Symbol name="info" width={size.small} tint={color.action} />
+            <Symbol name="next" width={size.small} tint={tone.muted} />
           </Pressable>
           <PlanChoices j={j} />
         </View>
-      </Hero>
+      </View>
     </Scroll>
     <Footer>
       <Button kind="link" icon="play" label="Try a practice set" onPress={() => open(j, 'practice')} />
@@ -115,14 +121,14 @@ function Intro({ j }: { j: Journey }) {
   </>;
 }
 
-type PanelProps = { j: Journey; title: string; children: ReactNode; footer: ReactNode; right?: ReactNode };
-function Panel({ j, title, children, footer, right }: PanelProps) {
+type PanelProps = { j: Journey; title: string; /** What this page is, beside the name of the app. */ note?: string; children: ReactNode; footer: ReactNode; right?: ReactNode };
+function Panel({ j, title, note, children, footer, right }: PanelProps) {
   return <>
     <Scroll safe testID={'harbor-setup-' + j.route.date}>
       <View style={[s.inset, s.group]}>
-        <View style={s.topBar}>
+        <View style={plan.bar}>
           <Round label="Back" icon="back" onPress={j.back} />
-          <View style={s.fill}><Brand /></View>
+          <View style={s.fill}><Brand>{note && <Copy face="detail" quiet>{note}</Copy>}</Brand></View>
           {right}
         </View>
         <Copy face="title" accessibilityRole="header">{title}</Copy>
@@ -136,16 +142,18 @@ function Panel({ j, title, children, footer, right }: PanelProps) {
 function Choice({ label, detail, selected, onPress, multiple }: {
   label: string; detail?: string; selected: boolean; onPress(): void; multiple?: boolean;
 }) {
+  const tone = useTone();
   return <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={label} accessibilityHint={detail}
     accessibilityState={{ checked: selected }} onPress={() => {
       if (multiple || !selected) { haptic('selection'); onPress(); }
-    }} style={({ pressed }) => [s.choiceRow, pressed && s.press]}>
+    }} style={({ pressed }) => [plan.choice, { borderBottomColor: tone.line }, pressed && s.press]}>
     <View style={[s.fill, s.compactStack]}>
       <Copy face="label">{label}</Copy>
-      {detail ? <Copy face="small" style={s.muted}>{detail}</Copy> : null}
+      {detail ? <Copy face="small" quiet>{detail}</Copy> : null}
     </View>
-    <View style={[s.radio, selected && s.dayOn]}>
-      {selected && <Symbol name="check" width={size.small} tint={color.white} />}
+    <View style={[plan.mark, multiple ? plan.box : plan.radio, { borderColor: tone.border },
+      selected && { borderColor: tone.action, backgroundColor: tone.action }]}>
+      {selected && <Symbol name="check" width={size.small} tint={tone.onAction} />}
     </View>
   </Pressable>;
 }
@@ -177,11 +185,11 @@ function Edit({ j, field }: { j: Journey; field: Field }) {
         regular: 'Compare each set with your targets.', unsure: 'Keep the example targets for now.',
       })}
       {field === 'unit' && <>
-        <Copy style={s.muted}>Choose the unit printed on your weights.</Copy>
+        <Copy quiet>Choose the unit printed on your weights.</Copy>
         {choices('unit', { lb: 'Pounds (lb)', kg: 'Kilograms (kg)' })}
       </>}
       {field === 'minutes' && <>
-        <Copy style={s.muted}>This sets the time for each day in your plan.</Copy>
+        <Copy quiet>This sets the time for each day in your plan.</Copy>
         <Durations draft={draft} update={update} all />
         <Estimate draft={draft} detailed />
       </>}
@@ -200,15 +208,16 @@ function Edit({ j, field }: { j: Journey; field: Field }) {
 
 function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
   const { setup, preview } = j;
+  const { short } = useHarbor();
   const move = preview.moves[0];
   const originalLoad = shownLoad(setup.practiceKg, setup.unit);
   const [load, setLoad] = useState(originalLoad);
   const [reps, setReps] = useState(move.reps ?? setup.practiceReps);
   const [tried, setTried] = useState(false);
-  const demo = useDemo(j.quiet);
+  const tone = useTone();
   const review = () => fromReview ? j.back() : open(j, 'review');
   const weighted = move.kind === 'weighted';
-  return <Panel j={j} title="Practice"
+  return <Panel j={j} title={move.name} note="Practice set"
     footer={tried ? <>
       {weighted && <Button kind="link" label="Use these targets" onPress={() => {
         j.setSetup({ practiceReps: reps, practiceKg: load === originalLoad ? setup.practiceKg : kgFromDisplay(load, setup.unit) });
@@ -219,27 +228,25 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
       <Button label="Skip practice" kind="link" onPress={review} />
       <Button label="Try this set" icon="check" onPress={() => { setTried(true); haptic('light'); }} />
     </>}>
-    <View style={[s.inset, s.stack, s.after]}>
-      <Copy face="label">{move.name}</Copy>
-      <Copy style={s.muted}>{tried ? 'This practice set stays out of your history.' : 'Try the controls. Nothing here counts toward your week.'}</Copy>
+    <View style={s.inset}>
+      <Copy quiet>{tried ? 'This set stays out of your history.' + (weighted
+        ? ' “Use these targets” sets your squat reps and the starting weight for all weighted movements. Continue keeps your plan as it is.' : '') : 'Try the controls. Nothing here is saved.'}</Copy>
     </View>
-    <Stage move={move} demo={demo} compact />
+    <View style={[s.inset, s.after]}><Player quiet={j.quiet} large={j.large} guide={move} compact={short ? 'short' : 'compact'} /></View>
     <View style={[s.inset, s.after]}>
       {tried ? <View style={s.group}>
-        <View style={s.practiced} accessibilityLiveRegion="polite">
-          <View style={s.practicedMark}><Symbol name="check" width={size.small} tint={color.white} /></View>
-          <View style={[s.fill, s.compactStack]}>
+        <View style={[plan.done, { backgroundColor: tone.surface }]} accessibilityLiveRegion="polite">
+          <View style={plan.doneLine}>
+            <Symbol name="check" width={size.small} tint={tone.action} />
             <Copy face="label">Practice set complete</Copy>
-            <Copy face="large">{reps} {reps === 1 ? 'rep' : 'reps'}{weighted ? ' · ' + displayNumber(load) + ' ' + setup.unit : ''}</Copy>
           </View>
+          <Copy face="large">{reps} {reps === 1 ? 'rep' : 'reps'}{weighted ? ' · ' + displayNumber(load) + ' ' + setup.unit : ''}</Copy>
         </View>
         <Button label="Try again" icon="undo" kind="secondary" onPress={() => setTried(false)} />
-        {weighted && <Copy face="small" style={s.muted}>Use these targets to change your squat reps and the starting weight for all weighted movements. Continue keeps your plan as it is.</Copy>}
       </View> : <>
-        <Copy>{move.cues[0]}</Copy>
         <Fields move={move} unit={setup.unit} load={load} reps={reps} changeLoad={setLoad} changeReps={setReps} />
         <Constraints move={move} />
-        <Copy face="small" style={[s.block, s.muted]}>Tap a number to spin the wheel or enter an exact value.</Copy>
+        <Copy face="small" quiet style={s.block}>Tap a number to scroll to a value or type it in.</Copy>
       </>}
     </View>
   </Panel>;
@@ -247,13 +254,14 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
 
 function Review({ j }: { j: Journey }) {
   const { setup, preview, data } = j;
+  const tone = useTone();
   const changedDays = data.sample && data.sample.setup.days.join() !== setup.days.join();
   const reason = waitReason(j) ?? (data.active || data.paused ? 'Finish your current workout before changing plans.' : undefined);
   return <Panel j={j} title={preview.name} footer={<>
     <Button kind="link" label="Use this plan" onPress={() => j.acceptSetup()} reason={reason} />
     <Button label="Start now" icon="play" onPress={() => j.acceptSetup(true)} reason={reason} />
   </>}>
-    <View style={[s.inset, s.group]}>
+    <View style={[s.inset, s.group, s.after]}>
       <Facts plan={preview} />
       <Tide j={j} />
       <Estimate draft={setup} />
@@ -262,14 +270,14 @@ function Review({ j }: { j: Journey }) {
         <Copy face="large" accessibilityRole="header">Your workout</Copy>
         {preview.moves.map((move, i) => <Pressable key={move.key} accessibilityRole="button"
           accessibilityHint="Open the movement guide." onPress={() => j.go('guide', { guide: move })}
-          style={({ pressed }) => [s.item, s.boundary, pressed && s.press]}>
-          <View style={s.index}><Copy face="detail">{i + 1}</Copy></View>
+          style={({ pressed }) => [plan.move, { borderBottomColor: tone.line }, pressed && s.press]}>
+          <Copy face="label" quiet style={plan.order}>{i + 1}</Copy>
           <View style={[s.fill, s.compactStack]}>
             <Copy face="label">{move.name}</Copy>
-            <Copy face="small" style={s.muted}>{move.sets} × {target(move, setup.unit)}</Copy>
-            <Copy face="small" style={s.muted}>{move.equipment}{move.loadLabel === 'Each dumbbell' ? ' · weight per dumbbell' : ''}</Copy>
+            <Copy face="small" quiet>{move.sets} × {target(move, setup.unit)}</Copy>
+            <Copy face="small" quiet>{move.equipment}{move.loadLabel === 'Each dumbbell' ? ' · weight per dumbbell' : ''}</Copy>
           </View>
-          <Symbol name="next" width={size.small} tint={color.muted} />
+          <Symbol name="next" width={size.small} tint={tone.muted} />
         </Pressable>)}
       </View>
       <Button kind="secondary" label="Try a practice set" icon="play" onPress={() => open(j, 'practice-review')} />
@@ -277,7 +285,7 @@ function Review({ j }: { j: Journey }) {
       {changedDays && !!data.schedule?.value?.changes.length &&
         <Copy face="small">Changing your days replaces individual schedule changes. Your workout history stays the same.</Copy>}
       {data.sample?.undoToday && <Copy face="small">Using this plan replaces today’s changes.</Copy>}
-      <Copy face="small" style={s.muted}>Start now applies this plan and opens the workout. Use this plan takes you to Today.</Copy>
+      <Copy face="small" quiet>Start now applies this plan and opens the workout. Use this plan takes you to Today.</Copy>
     </View>
   </Panel>;
 }

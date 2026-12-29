@@ -37,14 +37,16 @@ function collectAssets(dist) {
   const assets = new Map();
 
   function embed(file) {
-    const ref = /^(?:\.\/|\/)?assets\/assets\/(fonts|journeys)\/([\w-]+)\.[a-f0-9]{32}\.(ttf|jpg|png)$/.exec(file);
+    const ref = /^(?:\.\/|\/)?assets\/assets\/(fonts|journeys|figure|figure\/stills)\/([\w-]+)\.[a-f0-9]{32}\.(ttf|jpg|png|webp|bin)$/.exec(file);
     if (!ref) throw Error('Unsupported Expo asset reference');
     const [, folder, name, ext] = ref;
     const source = `${folder}/${name}.${ext}`;
     const font = folder === 'fonts' && ext === 'ttf' && fonts.find(entry => entry.file === name + '.ttf');
-    const photo = /^journeys\/(dawn|day)\.jpg$/.test(source);
     const portrait = portraits.has(source);
-    if (!font && !photo && !portrait) throw Error(`Unexpected app asset: ${source}`);
+    const pose = /^figure\/stills\/[a-z-]+-[0-3]\.webp$/.test(source);
+    // The offline page may not fetch anything, so the live 3D body stays out and its pictures take over.
+    if (source === 'figure/figure.bin') return 'data:,';
+    if (!font && !portrait && !pose) throw Error(`Unexpected app asset: ${source}`);
 
     const bytes = read(dist, file.replace(/^\.?\//, ''));
     if (font) {
@@ -60,7 +62,7 @@ function collectAssets(dist) {
     }
 
     if (!assets.has(source)) {
-      const mime = { jpg: 'image/jpeg', png: 'image/png', ttf: 'font/ttf' }[ext];
+      const mime = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', ttf: 'font/ttf' }[ext];
       assets.set(source, { index: assets.size, url: `data:${mime};base64,${bytes.toString('base64')}` });
     }
     return `__FORM_ASSET_${assets.get(source).index}__`;
@@ -74,8 +76,9 @@ function collectAssets(dist) {
     for (const portrait of portraits) {
       if (!assets.has(portrait)) throw Error('Missing exercise portrait: ' + portrait);
     }
-    if (!licenses.size || !assets.has('journeys/dawn.jpg') || !assets.has('journeys/day.jpg')) {
-      throw Error('Expected the Form fonts and both journey photos in this export');
+    const poses = [...assets.keys()].filter(source => source.startsWith('figure/stills/'));
+    if (!licenses.size || !poses.length) {
+      throw Error('Expected the Form fonts and the pictures of the movements in this export');
     }
     const notices = [
       readText(app, 'UPSTREAM-LICENSE'),

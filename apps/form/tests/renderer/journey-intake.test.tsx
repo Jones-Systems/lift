@@ -122,8 +122,16 @@ test.each(['harbor', 'tempo'] as const)('%s practice stays local and respects mo
   expect(await screen.findByText(variant === 'harbor' ? 'Strength for everyday life.' : 'Stronger, set by set.')).toBeTruthy();
   expect(screen.queryByTestId('a-signin-apple')).toBeNull();
   await press('intake-try');
-  await fireEvent.press(screen.getByRole('button', { name: 'Show squat position' }));
-  expect(screen.getByRole('button', { name: 'Show standing position' })).toBeTruthy();
+  if (variant === 'tempo') {
+    await fireEvent.press(screen.getByRole('button', { name: 'Show squat position' }));
+    expect(screen.getByRole('button', { name: 'Show standing position' })).toBeTruthy();
+  } else {
+    // Harbor's 3D person opens on its held position and steps through four key poses by hand.
+    expect(screen.getByRole('radio', { name: 'Hold' }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Start' }));
+    expect(screen.getByRole('radio', { name: 'Start' }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Play demo' })).toBeNull();
+  }
   await fireEvent.press(screen.getByRole('button', { name: 'Increase Reps' }));
   await press('practice-log');
   expect(screen.getByText('One practice set · 2 reps')).toBeTruthy();

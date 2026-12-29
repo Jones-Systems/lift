@@ -1,17 +1,18 @@
 import React, { createContext, useContext, type ReactNode } from 'react';
 import {
-  Pressable, ScrollView, Text, View, type TextStyle, type StyleProp, type ViewStyle,
+  Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type TextStyle, type StyleProp, type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Direction, Problem } from '../port';
 import { Icon, type Glyph } from './Icon';
-import { palettes, d, type, s } from './tokens';
+import { harborWeb, palettes, moods, d, type, s, type Mood } from './tokens';
 
-const Skin = createContext({ variant: 'tempo' as Direction, large: false });
+const Skin = createContext<{ variant: Direction; large: boolean; mood?: Mood }>({ variant: 'tempo', large: false });
 export const Appearance = Skin.Provider;
 export const useVariant = () => useContext(Skin).variant;
 export function useColors() {
-  return palettes[useContext(Skin).variant];
+  const { variant, mood = 'day' } = useContext(Skin);
+  return variant === 'harbor' ? moods[mood] : palettes[variant];
 }
 
 export function Copy({ variant = 'body', children, color, style, live, muted, center }: {
@@ -130,20 +131,24 @@ export function Screen({ title, kicker, onBack, children, right, footer, root, s
 }) {
   const p = useColors();
   const { top, bottom } = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  // Harbor's pages share one color and one header line, and their lists dissolve above a pinned bar.
+  const harbor = useContext(Skin).variant === 'harbor', web = Platform.OS === 'web';
+  const head = Math.max(harbor && web && height >= harborWeb.tall ? harborWeb.top : d.top, top);
   const large = useContext(Skin).large;
   const paddingHorizontal = p.inset;
   const extra = root ? d.compact : Math.max(d.top, bottom);
   const action = onBack && <CircleButton label="Back" icon="back" onPress={onBack} />;
   const heading = <Copy variant="hero" style={s.sectionTitle}>{title}</Copy>;
-  const tail = footer && <View style={[s.bottom, { paddingHorizontal, paddingBottom: extra, borderTopColor: p.rule }]}>{footer}</View>;
-  return <View style={[s.fill, { backgroundColor: p.paper, paddingTop: Math.max(d.top, top) }]}>
+  const tail = footer && <View style={[s.bottom, { paddingHorizontal, paddingBottom: extra, borderTopColor: harbor && web ? p.transparent : p.rule }]}>{footer}</View>;
+  return <View style={[s.fill, { backgroundColor: p.page, paddingTop: head }]}>
     {(action || right || kicker) && <View style={[s.bar, { paddingHorizontal }]}>
       {action}
       {kicker && <Copy variant="label" muted>{kicker}</Copy>}
       <View style={s.fill} />
       {right}
     </View>}
-    <ScrollView key={scrollKey} style={s.fill} showsVerticalScrollIndicator={false}
+    <ScrollView key={scrollKey} style={[s.fill, harbor && web && harborWeb.dissolve]} showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="never" keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       contentOffset={initialY > 0 ? { x: 0, y: initialY } : undefined}
       scrollEventThrottle={60} onScroll={onScroll ? e => onScroll(e.nativeEvent.contentOffset.y) : undefined}

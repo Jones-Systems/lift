@@ -1,0 +1,59 @@
+{
+  "id": "dumbbell-curl",
+  "version": 2,
+  "name": "Dumbbell curl",
+  "group": "Arms",
+  "root": {
+    "mode": "stand",
+    "over": 0
+  },
+  "hands": {
+    "mode": "free",
+    "grasp": "soft",
+    "elevation": [13, 17],
+    "plane": [20, 66],
+    "bend": [8, 128],
+    "pronation": [10, 6],
+    "rotation": [4, 2]
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.4,
+    "out": 1.7,
+    "end": 0.3,
+    "back": 2
+  },
+  "feet": {
+    "width": 1.35,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": 6,
+    "pelvis": 3,
+    "lumbar": -1,
+    "neck": -3,
+    "retract": 5,
+    "wrist": 4
+  },
+  "muscles": {
+    "primary": ["biceps"],
+    "secondary": ["forearm"],
+    "stabilizer": ["deltFront", "abs", "erectors", "trapMid"]
+  },
+  "cues": ["Keep your elbows by your sides", "Hold your wrists steady", "Lower the weights slowly"],
+  "targets": {
+    "elbow": {
+      "range": [120, 140],
+      "basis": "estimate"
+    },
+    "shoulder": {
+      "range": [0, 22],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

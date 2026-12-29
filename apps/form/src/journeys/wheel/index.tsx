@@ -111,7 +111,7 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
   const { height, width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
-  const { ink, accent, band } = palettes[variant];
+  const { ink, accent, band, paper } = palettes[variant];
   const [draft, setDraft] = useState(initial);
   const [entry, setEntry] = useState<string | null>(null);
   const closed = useRef(false);
@@ -228,7 +228,7 @@ function QuantitySheet({ initial, range, label, variant, onClose, onCommit }: Sh
           ? <div aria-hidden="true" style={{ position: 'absolute', inset: 0, touchAction: 'manipulation', cursor: 'pointer' }}
               onClick={event => { event.stopPropagation(); cancel(); }} />
           : <Pressable testID="quantity-backdrop" accessible={false} onPress={cancel} style={StyleSheet.absoluteFill} />}
-        <View accessibilityViewIsModal onAccessibilityEscape={cancel} style={[s.panel, {
+        <View accessibilityViewIsModal onAccessibilityEscape={cancel} style={[s.panel, { backgroundColor: paper,
           paddingLeft: wheel.gutter + insets.left, paddingRight: wheel.gutter + insets.right,
           paddingBottom: Math.max(wheel.inset, insets.bottom),
         }]}>

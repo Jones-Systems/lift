@@ -1,0 +1,60 @@
+{
+  "id": "goblet-squat",
+  "version": 2,
+  "name": "Goblet squat",
+  "group": "Squat",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "relaxed",
+    "left": {
+      "on": "chest",
+      "at": [0.054, -0.09, 0.205],
+      "thumb": [0.25, 0.55, -1],
+      "fingers": [-0.02, 1, 0.62],
+      "elbow": [0.5, -1, 0]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2.2,
+    "end": 0.3,
+    "back": 1.8
+  },
+  "feet": {
+    "width": 1.7,
+    "toeOut": 16
+  },
+  "pose": {
+    "knee": [5, 106],
+    "pelvis": [3, 16],
+    "lumbar": [0, 11],
+    "neck": [-3, -18],
+    "retract": [0, 2]
+  },
+  "muscles": {
+    "primary": ["quads", "gluteMax"],
+    "secondary": ["adductors"],
+    "stabilizer": ["abs", "erectors", "hams", "calves", "deltFront", "biceps"]
+  },
+  "cues": ["Sit back as if you’re finding a chair", "Keep your heels on the floor", "Keep the weight near your chest"],
+  "targets": {
+    "knee": {
+      "range": [95, 120],
+      "basis": "estimate"
+    },
+    "trunk": {
+      "range": [15, 35],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

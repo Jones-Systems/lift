@@ -2,16 +2,24 @@ import React, { useState } from 'react';
 import { Image, TextInput, View } from 'react-native';
 import { Athlete } from '../athlete/Athlete';
 import { clips } from '../athlete/poses';
+import { stills } from '../harbor/figure/stills';
 import { portraits } from '../portraits';
 import type { Guide } from '../port';
 import type { Journey } from '../model';
 import { Icon } from './Icon';
-import { Action, Choice, CircleButton, Copy, Link, Row, Screen, useColors, Well } from './ui';
+import { credit, hasPerson, Player as PersonPlayer } from './Player';
+import { Action, Choice, CircleButton, Copy, Link, Row, Screen, useColors, useVariant, Well } from './ui';
 import { useCuePlayer } from './speech';
 import { s } from './tokens';
 
 export function Thumbnail({ guide }: { guide: Guide }) {
   const p = useColors();
+  const harbor = useVariant() === 'harbor';
+  const still = harbor && guide.movement ? stills[guide.movement] : undefined;
+  if (harbor) return <View style={[s.thumb, { backgroundColor: p.light }]}>
+    {still ? <Image accessible={false} source={still} resizeMode="contain" style={s.thumb} />
+      : <Icon name="person" color={p.muted} />}
+  </View>;
   return <View style={[s.thumb, { backgroundColor: p.light }]}>
     {guide.movement ? <Image accessible={false} source={portraits[guide.movement]} resizeMode="contain" style={s.thumb} />
       : <Icon name="motion" color={p.action} />}
@@ -35,7 +43,7 @@ export function Library({ j, search, set }: { j: Journey; search: Search; set(s:
       <View style={s.center}>
         <TextInput style={[s.textInput, s.search, { backgroundColor: p.light, color: p.ink, width: '100%' }]}
           value={query} onChangeText={value => set({ ...search, query: value })} returnKeyType="search"
-          autoCorrect={false} accessibilityLabel="Find a movement" placeholder="Movement, muscle or equipment" placeholderTextColor={p.muted} />
+          autoCorrect={false} accessibilityLabel="Find a movement" placeholder={j.variant === 'harbor' ? 'Movement or muscle' : 'Movement, muscle or equipment'} placeholderTextColor={p.muted} />
         <View pointerEvents="none" style={s.searchIcon}><Icon name="search" color={p.muted} /></View>
         {!!query && <View style={s.clear}><CircleButton icon="close" plain label="Clear search" onPress={() => set({ ...search, query: '' })} /></View>}
       </View>
@@ -97,7 +105,10 @@ function Player({ j, guide }: { j: Journey; guide: Guide }) {
 
 function Constraints({ guide }: { guide: Guide }) {
   const p = useColors();
+  const harbor = useVariant() === 'harbor';
   if (!guide.constraints.length) return null;
+  if (harbor) return <View style={s.rowTop}><Icon name="info" color={p.muted} /><View style={[s.fill, s.tiny]}>
+    {guide.constraints.map((text, i) => <Copy key={i} variant="note">{text}</Copy>)}</View></View>;
   return <View style={[s.quote, { borderLeftColor: p.pop }]}>{guide.constraints.map((text, i) =>
     <Copy key={i} variant="note">{text}</Copy>)}</View>;
 }
@@ -120,11 +131,15 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
   const [spacing, delay] = useState(700);
   const [confirm, setConfirm] = useState('');
   const active = j.run?.move.id === guide.id;
-  return <Screen title={cuePage ? 'Your cues' : guide.name} kicker={cuePage ? guide.name : guide.focus}
+  // On Harbor's cue page the cues themselves come first.
+  const cueFirst = cuePage && j.variant === 'harbor';
+  return <Screen scrollKey={j.variant === 'harbor' ? j.route.page : undefined} title={cuePage ? 'Your cues' : guide.name} kicker={cuePage ? guide.name : guide.focus}
     onBack={j.back} right={!cuePage && <Link label="Cues" icon="pin" onPress={() => j.go('cues', { guide: known })} />}
     footer={active && <Action label="Back to workout" icon="arrow" onPress={() => j.go('workout')} />}>
     {!cuePage && <>
-      <Player j={j} guide={guide} />
+      {j.variant !== 'harbor' ? <Player j={j} guide={guide} />
+        : hasPerson(guide) ? <PersonPlayer quiet={j.quiet} large={j.large} guide={guide} />
+        : <Copy muted>There is no demonstration for this movement yet. Follow the steps below.</Copy>}
       {!!guide.steps.length && <View style={s.section}>
         <Copy variant="heading">How to move</Copy>
         {guide.steps.map((step, i) => <View key={i} style={s.rowTop}>
@@ -134,7 +149,7 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
       </View>}
       {known.loadLabel && <Copy variant="label" muted>{known.loadLabel}</Copy>}
     </>}
-    <Constraints guide={known} />
+    {!cueFirst && <Constraints guide={known} />}
     <View>
       <Copy variant="heading">{cuePage ? 'What helps you most?' : 'Pin a cue'}</Copy>
       <Copy muted>{known.cues.length ? 'Choose the reminder you want to see first during a set.' : 'No extra cues are available yet.'}</Copy>
@@ -145,6 +160,7 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
         }} />)}
       {!!confirm && primary === confirm && <Copy live color={p.action} variant="label">Pinned for {known.name.toLowerCase()}.</Copy>}
     </View>
+    {cueFirst && <Constraints guide={known} />}
     {!!sequence.length && <Well tint>
       <Copy variant="heading">Hear your cues</Copy>
       <Copy>Listen with your device’s voice. Your pinned cue plays first.</Copy>
@@ -163,5 +179,6 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
     </Well>}
     {data.account && <Row label="Manage saved cues" icon="options" onPress={() => data.account?.cues(guide.id)} />}
     {!active && <Link label="Explore the movement library" icon="book" onPress={() => j.go('library')} />}
+    {!cuePage && j.variant === 'harbor' && hasPerson(guide) && <Copy variant="micro" muted>{credit}</Copy>}
   </Screen>;
 }

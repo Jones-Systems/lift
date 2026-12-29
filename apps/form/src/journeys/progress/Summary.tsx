@@ -146,7 +146,7 @@ export function Strength({ j, s, movements }: Props & { movements: Summary['move
   const movement = choices.find(item => item.move.id === picked) ?? choices[0];
   if (!movement) return null;
   return <View style={s.rule}>
-    <Text style={s.section} accessibilityRole="header">{s.harbor ? 'Movement journal' : 'Strength by movement'}</Text>
+    <Text style={s.section} accessibilityRole="header">Strength by movement</Text>
     <Picker name="movement" s={s} current={movement.move.id} choose={pick}
       choices={choices.map(item => ({ id: item.move.id, title: item.move.name, detail: count(item.history.length, 'workout') }))} />
     <History j={j} s={s} key={movement.move.id} movement={movement} />

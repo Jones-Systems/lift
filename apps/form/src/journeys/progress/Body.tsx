@@ -31,7 +31,7 @@ function Line({ s, entries, unit }: { s: Styles; entries: Weighing[]; unit: Unit
     <Svg width={chart.stretch} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
       <Path d={`M${inset} ${height - inset}H${width - inset}`} stroke={s.c.rule} strokeWidth={chart.grid} />
       <Path d={path} fill="none" stroke={s.c.line} strokeWidth={s.stroke} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={last.x} cy={last.y} r={chart.cursor} fill={s.c.accent} stroke={s.c.line} strokeWidth={s.stroke} />
+      <Circle cx={last.x} cy={last.y} r={s.harbor ? chart.picked : chart.cursor} fill={s.c.accent} stroke={s.c.line} strokeWidth={s.harbor ? 0 : s.stroke} />
     </Svg>
   </View>;
 }

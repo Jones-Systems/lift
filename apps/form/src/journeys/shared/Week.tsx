@@ -66,6 +66,7 @@ export function WeekPage({ j }: { j: Journey }) {
   const when = !time || time.kind === 'any' ? '' : ' · ' + timeText(time);
   const canChange = day.planned && selected >= today && !!calendar && !calendar.busy;
   const selectedRoutine = data.plans.find(plan => plan.id === planned?.planId);
+  const off = week.days.filter(item => item.skipped).length;
   const [decision, decide] = useState(false);
   return <Screen title={monday(selected) === monday(today) ? 'This week' : 'Your week'} onBack={j.back}
     right={data.sample && !data.active && !data.paused ? <Link label="Edit week" icon="edit" onPress={() => j.go('setup')} /> : undefined}>
@@ -78,7 +79,8 @@ export function WeekPage({ j }: { j: Journey }) {
       {day.sessions.map(session => <Row key={session.id} label={session.routine.name}
         detail={session.sets.length + (session.sets.length === 1 ? ' set · ' : ' sets · ') + (minutes(session) || '<1') + ' min elapsed'}
         onPress={() => j.go('detail', { session })} />)}
-      {rest && <Copy>{selected < today ? 'No training recorded here.' : 'Keep today open, or choose a workout when you feel ready.'}</Copy>}
+      {rest && <Copy>{selected < today ? 'No training recorded here.' : selected === today ? 'Keep today open, or choose a workout when you feel ready.'
+        : `Nothing is planned for ${dayText(selected, { weekday: 'long' })}. Your other days stay as they are.`}</Copy>}
       {selected === today && (data.plan || data.paused) && !day.done &&
         <Action label={data.paused ? 'Resume workout' : 'Preview workout'} onPress={data.paused ? j.begin : () => j.go('preview')} />}
       {selected !== today && day.planned && selectedRoutine && <Copy>{selectedRoutine.minutes} min · {selectedRoutine.moves.length} movements</Copy>}
@@ -103,7 +105,7 @@ export function WeekPage({ j }: { j: Journey }) {
         <Copy>{blocks.length} {blocks.length === 1 ? 'block' : 'blocks'} added {blockSets} {blockSets === 1 ? 'set' : 'sets'} to your week.</Copy>
         <Link label="How short sessions add up" onPress={() => j.go('evidence')} />
       </Well>}
-      <Copy muted>{week.minutes} min elapsed this week{week.target ? ' · ' + week.target + ' training days planned' : ''}</Copy>
+      <Copy muted>{week.minutes} min elapsed this week{week.target ? ' · ' + week.target + ' training days planned' + (off ? ' · ' + off + ' taken off' : '') : ''}</Copy>
       {data.moreHistory && <Link label="Load earlier workouts" onPress={data.moreHistory} />}
     </View>
     {data.account && <Row label="Manage plans" icon="list" onPress={data.account.plans} />}

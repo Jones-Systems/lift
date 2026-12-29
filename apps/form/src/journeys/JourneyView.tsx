@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, PanResponder, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { HomeSlotContext } from '../features/contract';
@@ -6,9 +6,12 @@ import { MotionProvider } from '../features/shared/motionProvider';
 import { Reflection, type ReflectionControls } from './account/reflection';
 import { Coach } from './coach';
 import { Harbor } from './harbor';
+import { Field } from './harbor/Field';
+import { toneOf } from './harbor/tone';
+import { announceScreen, nameOf, pageOf, type ScreenName } from './preview';
 import { Tempo } from './tempo';
 import { useJourney } from './navigation';
-import type { Journey } from './model';
+import type { Journey, Tab } from './model';
 import type { JourneyPort } from './port';
 import { Progress, SessionDetail } from './progress';
 import { Evidence } from './shared/Evidence';
@@ -17,10 +20,10 @@ import { EditPlan, Plan } from './shared/Plan';
 import { Settings } from './shared/Settings';
 import { Reschedule, WeekPage } from './shared/Week';
 import { Finish, Sets } from './shared/Workout';
-import { d, palettes, s } from './shared/tokens';
+import { d, moods, palettes, s } from './shared/tokens';
 import { Appearance, Copy, Notice } from './shared/ui';
 
-type Props = { data: JourneyPort; compare?: () => void; temporary?: boolean; ctx?: HomeSlotContext; feedback?: ReflectionControls };
+type Props = { data: JourneyPort; compare?: () => void; temporary?: boolean; ctx?: HomeSlotContext; feedback?: ReflectionControls; screen?: ScreenName };
 function Panel({ j, ctx, feedback, temporary, search, set }: {
   j: Journey; ctx?: HomeSlotContext; feedback?: ReflectionControls; temporary: boolean; search: Search; set(next: Search): void;
 }) {
@@ -42,15 +45,28 @@ function Panel({ j, ctx, feedback, temporary, search, set }: {
   }
 }
 
-export function JourneyView({ data, compare, ctx, feedback, temporary = false }: Props) {
+export function JourneyView({ data, compare, ctx, feedback, temporary = false, screen }: Props) {
   const { j, message, transition, nested, editor } = useJourney(data, compare);
   const [search, setSearch] = useState<Search>({ query: '', filter: 'All' });
   const t = useRef(new Animated.Value(1)).current;
   const inset = useSafeAreaInsets();
-  const p = palettes[j.variant];
+  const harbor = j.variant === 'harbor';
+  const mood = harbor ? toneOf(j) : undefined;
+  const p = mood ? moods[mood] : palettes[j.variant];
   const { page } = j.route;
-  const Presentation = j.variant === 'harbor' ? Harbor : Tempo;
+  const Presentation = harbor ? Harbor : Tempo;
   const canSwipe = nested || page === 'workout' || page === 'receipt';
+  const opened = useRef(false);
+  useEffect(() => {
+    if (!screen || opened.current) return;
+    opened.current = true;
+    if (screen === 'rest') j.run?.save();
+    const next = pageOf[screen];
+    if (next && ['plan', 'library', 'progress', 'coach'].includes(next)) j.select(next as Tab);
+    else if (next) j.go(next, next === 'guide' ? { guide: j.run?.move } : {});
+  }, []);
+  const showing = harbor ? nameOf(j.route, j.run) : undefined;
+  useEffect(() => { if (showing) announceScreen(showing); }, [showing]);
   const back = useRef(j.back);
   back.current = j.back;
   const swipe = useRef(PanResponder.create({
@@ -63,19 +79,25 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false }:
     if (j.quiet) { t.setValue(1); return; }
     t.setValue(0);
     const animation = Animated.timing(t, {
-      toValue: 1, duration: transition === 'tab' ? 178 : 255, easing: Easing.bezier(0.2, 0.76, 0.23, 1),
+      toValue: 1, duration: shade.current.crossing ? 420 : transition === 'tab' ? 178 : 255, easing: Easing.bezier(0.2, 0.76, 0.23, 1),
       useNativeDriver: Platform.OS !== 'web', isInteraction: false,
     });
     animation.start();
     return () => animation.stop();
   }, [page, j.route.date, j.quiet, transition, t]);
+  // Between a light and a dark page the color leads, and words arrive once they can be read on it.
+  const dark = mood === 'work' || mood === 'rest';
+  const shade = useRef({ page: '', dark, crossing: false });
+  if (shade.current.page !== page) shade.current = { page, dark, crossing: !!shade.current.page && shade.current.dark !== dark };
   const progress = t.interpolate({ inputRange: [0, 1], outputRange: [transition === 'back' ? -16 : 22, 0] });
-  const opacity = t.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] });
+  const opacity = shade.current.crossing ? t.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] })
+    : t.interpolate({ inputRange: [0, 1], outputRange: [harbor ? 0 : 0.72, 1] });
   const style = { opacity, transform: transition === 'tab' || page === 'workout' ? [{ translateY: progress }] : [{ translateX: progress }] };
   return <MotionProvider reduceMotion={j.quiet}>
-    <Appearance value={{ variant: j.variant, large: data.prefs.largeText }}>
+    <Appearance value={{ variant: j.variant, large: data.prefs.largeText, mood }}>
       <View style={[s.fill, s.clip, { backgroundColor: p.paper }]} testID={'journey-' + page}
         {...(canSwipe && Platform.OS === 'ios' ? swipe.panHandlers : {})}>
+        {harbor && <Field j={j} />}
         <Animated.View style={[s.fill, !j.quiet && style]}>
           <Presentation j={j}>
             {/* Opening a movement or cue from the review must preserve unsaved swaps and locks. */}

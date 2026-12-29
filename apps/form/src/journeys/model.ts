@@ -30,6 +30,8 @@ export type Training = {
   needsSet: boolean; canSave: boolean; save(): void;
   rest: Rest | null; skipMove(): void;
   choose(moveIndex: number): void; edit(entry: Entry): void; remove(entry: Entry): void;
+  /** Puts back a set exactly as it was before a correction or a removal. No rest starts. */
+  restore(entry: Entry): void;
   cancelEdit(): void;
 };
 

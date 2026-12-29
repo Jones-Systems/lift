@@ -1,0 +1,55 @@
+{
+  "id": "standing-calf-raise",
+  "version": 2,
+  "name": "Standing calf raise",
+  "group": "Legs",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "sides",
+    "grasp": "relaxed"
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.4,
+    "out": 1,
+    "end": 0.7,
+    "back": 1.5
+  },
+  "feet": {
+    "width": 1.35,
+    "toeOut": 5,
+    "heel": [0, 34]
+  },
+  "pose": {
+    "knee": 5,
+    "pelvis": 3,
+    "lumbar": 0,
+    "neck": -4,
+    "retract": 6
+  },
+  "elbows": [[0.2, 0, -1], [0.2, 0, -1]],
+  "muscles": {
+    "primary": ["calves"],
+    "secondary": [],
+    "stabilizer": ["quads", "gluteMax", "abs", "shin"]
+  },
+  "cues": ["Rise straight up", "Pause at the top", "Lower with control"],
+  "targets": {
+    "knee": {
+      "range": [0, 8],
+      "basis": "estimate"
+    },
+    "ankle": {
+      "range": [-40, -20],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

@@ -1,0 +1,65 @@
+{
+  "id": "dumbbell-press",
+  "version": 2,
+  "name": "Dumbbell overhead press",
+  "group": "Press",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "soft",
+    "left": {
+      "on": "shoulders",
+      "at": [[[0, 0.275], [0.5, 0.27], [1, 0.23]], [0.125, 0.9], [[0, 0.085], [1, 0.02]]],
+      "thumb": [-1, 0, [-0.55, -0.25]],
+      "wrist": [14, 8],
+      "elbow": [[1, 1], [-1.2, -0.3], [0.55, 0.3]]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.4,
+    "out": 1.8,
+    "end": 0.45,
+    "back": 2
+  },
+  "feet": {
+    "width": 1.3,
+    "toeOut": 10
+  },
+  "pose": {
+    "knee": 4,
+    "pelvis": [1, 2],
+    "lumbar": [-4, -3],
+    "neck": [-2, 0],
+    "retract": [2, 0],
+    "elevate": [0, 14]
+  },
+  "muscles": {
+    "primary": ["deltFront", "deltSide", "triceps"],
+    "secondary": ["trapUpper", "trapLower", "serratus"],
+    "stabilizer": ["abs", "obliques", "erectors", "gluteMax", "quads"]
+  },
+  "cues": ["Keep your ribs over your hips", "Reach straight up", "Keep wrists steady"],
+  "targets": {
+    "shoulder": {
+      "range": [145, 178],
+      "basis": "estimate"
+    },
+    "elbow": {
+      "range": [0, 12],
+      "basis": "estimate"
+    },
+    "trunk": {
+      "range": [-8, 5],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

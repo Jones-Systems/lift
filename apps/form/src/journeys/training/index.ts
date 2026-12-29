@@ -8,7 +8,7 @@ import { useRest } from './rest';
 
 type Input = { draft: Draft; shown?: { unit: Unit; value: number } };
 type Request =
-  | { kind: 'save'; draft: Draft; known: Set<string> }
+  | { kind: 'save'; draft: Draft; known: Set<string>; back?: boolean }
   | { kind: 'remove'; entry: Entry; undo: boolean };
 type Editor = {
   sessionId?: string; focus?: string; editId?: string; skipped: Set<string>;
@@ -23,7 +23,10 @@ const matches = (entry: Entry, target: Entry) =>
 export function useTraining(data: JourneyPort, notify: (text: string) => void): Training | null {
   const session = data.active;
   const [stored, setEditor] = useState(() => fresh(session?.id));
-  const editor = stored.sessionId === session?.id ? stored : fresh(session?.id);
+  // Changes made but not yet saved, so leaving a workout and coming back does not lose them.
+  const unsaved = useRef(new Map<string, Map<string, Input>>()).current;
+  const reopen = (id?: string): Editor => ({ ...fresh(id), inputs: new Map(id ? unsaved.get(id) : undefined) });
+  const editor = stored.sessionId === session?.id ? stored : reopen(session?.id);
   const { pending } = editor;
   const blocked = data.busy || data.locked;
   // Invalidate callbacks synchronously on dispatch and whenever their session snapshot is replaced.
@@ -49,6 +52,7 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
   const timer = useRest(session, entry => submit({ kind: 'remove', entry, undo: true }));
 
   useLayoutEffect(() => {
+    if (stored.sessionId) unsaved.set(stored.sessionId, new Map([...stored.inputs].filter(([, input]) => input.draft.id === undefined)));
     if (stored !== editor) { setEditor(editor); return; }
     if (!session || !pending) return;
     if (blocked) {
@@ -76,7 +80,7 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
         return;
       }
     } else {
-      const { draft, known } = pending;
+      const { draft, known, back } = pending;
       const additions = session.sets.filter(set => set.key === draft.key && !known.has(set.id));
       const saved = draft.id === undefined
         ? additions.length === 1 && additions[0]
@@ -85,7 +89,7 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
         (draft.id === undefined && data.account && saved.number > draft.number))) {
         inputs.delete(slot(draft));
         const next = { ...settled, inputs, editId: undefined };
-        if (draft.id === undefined) {
+        if (draft.id === undefined && !back) {
           const move = session.routine.moves.find(item => item.key === saved.key);
           const target = cursor(session, saved.key, editor.skipped);
           next.focus = target.move?.key;
@@ -161,6 +165,12 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
     },
     edit(entry) { if (session.sets.some(set => matches(set, entry))) select(editor.focus, entry.id); },
     cancelEdit() { if (editing) select(editor.focus); },
+    restore({ id, key, number, reps, kg, reported }) {
+      if (!ready) return;
+      const kept = session.sets.some(set => set.id === id);
+      submit({ kind: 'save', back: true, known: new Set(session.sets.map(set => set.id)),
+        draft: { key, number, reps, kg, ...(kept && { id }), ...(reported && { reported }) } });
+    },
     remove(entry) {
       const saved = session.sets.find(set => matches(set, entry));
       if (ready && saved) submit({ kind: 'remove', entry: saved, undo: false });
