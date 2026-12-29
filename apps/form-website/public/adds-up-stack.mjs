@@ -23,7 +23,7 @@ function label({stacks, level}) {
     const tag = tags[i], total = tag.firstElementChild, name = tag.lastElementChild, on = i <= near && stack.ready;
     tag.classList.toggle('is-on', on);
     if (i > near) return;
-    name.textContent = roomy ? names[i] : i === 0 ? names[0].slice(0, 3) : i === near ? names[i].slice(-3) : '';
+    name.textContent = roomy ? names[i] : i === 0 ? names[0].slice(0, 3) : i === near ? (names[i].includes(' ') ? names[i].slice(-3) : names[i].slice(0, 3)) : '';
     total.textContent = roomy && !crowded ? amounts[i] : '';
     total.style.transform = `translate(-50%,-100%) translate(${stack.top.x.toFixed(1)}px,${(stack.top.y - 8).toFixed(1)}px)`;
     name.style.transform = `translate(-50%,0) translate(${stack.foot.x.toFixed(1)}px,${(stack.foot.y + 10).toFixed(1)}px)`;
@@ -50,7 +50,7 @@ function frame() {
   const box = canvas.getBoundingClientRect(), hold = picture.getBoundingClientRect(), wide = hold.width >= 560;
   scene.resize(box.width, box.height, {
     x: hold.left - box.left + (wide ? hold.width * .03 : 8), y: hold.top - box.top + (wide ? hold.height * .17 : 34),
-    w: hold.width - (wide ? hold.width * .06 : 16), h: hold.height - (wide ? hold.height * .26 : 66),
+    w: hold.width - (wide ? hold.width * .06 : 16), h: hold.height - (wide ? hold.height * .17 + Math.max(hold.height * .09, 48) : 66),
   });
 }
 function show(next, options) {

@@ -49,4 +49,4 @@ export const FACTS = {
     kind: 'National household survey, 2008 to 2012 (9.9 visits)',
     source: 'Chevan and colleagues, Physical Therapy, 2015', href: 'https://read.qxmd.com/read/26112257/out-of-pocket-spending-for-ambulatory-physical-therapy-services-from-2008-to-2012-national-panel-survey'},
 };
-export const fact = id => { const item = FACTS[id] ?? FACTS.chunks; return `<div class="au-fact"><p>${esc(item.text)}</p><p class="au-source">${esc(item.kind)}. <a href="${esc(item.href)}" rel="noopener noreferrer" target="_blank">${esc(item.source)}</a></p></div>`; };
+export const fact = id => { const item = FACTS[id]; return `<div class="au-fact"><p>${esc(item.text)}</p><p class="au-source">${esc(item.kind)}. <a href="${esc(item.href)}" rel="noopener noreferrer" target="_blank">${esc(item.source)}</a></p></div>`; };

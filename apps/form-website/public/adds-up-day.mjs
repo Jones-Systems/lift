@@ -258,7 +258,7 @@ document.addEventListener('click', event => {
 
 /* ---------- Carrying a session to another moment. Move earlier and Move later do the same without dragging. ---------- */
 let carry = null, carried = false;
-const wideScreen = matchMedia('(min-width:64rem)');
+const wideScreen = matchMedia('(min-width:74rem)');
 function carryOn() {
   if (!carry?.moving) return;
   // Near the top or bottom of what can be seen, the day moves along underneath.

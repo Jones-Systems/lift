@@ -45,8 +45,8 @@
 .st-panel>.st-compare{margin-top:.3rem}
 .st-keep{white-space:nowrap}
 .st-strong{font-size:1.25rem;line-height:1.45;font-weight:600}
-.st-after{position:relative;display:grid;gap:5rem;max-width:40rem;padding-block:1rem 3rem}
-.st-end{display:grid;gap:3rem;padding-block:4rem 2rem;position:relative;max-width:40rem}
+.st-after{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:5rem;max-width:40rem;padding-block:1rem 3rem}
+.st-end{display:grid;grid-template-columns:minmax(0,1fr);gap:3rem;padding-block:4rem 2rem;position:relative;max-width:40rem}
 .st-end-words>*+*{margin-top:1.1rem}
 .st-back{display:inline-flex;align-items:center;min-height:3.4rem;padding:0 1.7rem;border-radius:99px;background:var(--green);color:#fff;font-weight:600;text-decoration:none}
 
@@ -79,10 +79,12 @@
   .st-first{min-height:0;justify-content:flex-start;padding-top:0;padding-bottom:22svh}
   .st-after{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:7rem;align-items:start;max-width:none;padding-block:6rem 5rem;width:min(100% - 5rem,76rem)}
   .st-visits{margin-top:9rem}
-  .st-end{grid-template-columns:1fr 24rem;align-items:center;gap:6rem;padding-block:5rem 4rem;max-width:none;width:min(100% - 5rem,76rem)}
+  .st-end{grid-template-columns:minmax(0,1fr) 24rem;align-items:center;gap:6rem;padding-block:5rem 4rem;max-width:none;width:min(100% - 5rem,76rem)}
   .st-weight .st-result{font-size:clamp(3rem,5vw,4.6rem)}
   .st-tag b,.st-mark span{font-size:1.2rem}
 }
+/* A short screen: the whole sum still fits beside the stack. */
+@media (min-width:60rem) and (max-height:50rem){.st-top{padding-top:11.5svh}.st-top h1{font-size:2.65rem}}
 /* A phone held sideways. */
 @media (min-width:44rem) and (max-height:32rem) and (max-width:59.99rem){
   .st-lay{width:calc(100% - 3rem);column-gap:1rem;margin-top:-3.4rem}
@@ -93,7 +95,7 @@
   .st-ask p>span:first-child{display:none}
   .st-picture canvas,.st-tags{left:-2rem;width:calc(100% + 3.4rem);height:calc(100% + 6rem)}
   .st-after{gap:3rem;width:calc(100% - 3rem)}
-  .st-end{grid-template-columns:1fr 21rem;gap:2rem;width:calc(100% - 3rem)}
+  .st-end{grid-template-columns:minmax(0,1fr) 21rem;gap:2rem;width:calc(100% - 3rem)}
 }
 
 /* The phone's own small page. */
@@ -104,7 +106,8 @@
 .ph-note{margin-top:.3rem;font-size:1.05rem;line-height:1.4}
 .ph-pile{display:flex;align-items:flex-end;justify-content:center;gap:.7rem;height:17.8rem;margin-top:.8rem}
 .ph-pile span{display:flex;flex-direction:column-reverse;width:12rem}
-.ph-pile.is-year span{width:4.1rem}
+.ph-pile.is-year{gap:clamp(.15rem,calc(3rem / var(--piles)),.7rem)}
+.ph-pile.is-year span{flex:0 1 4.1rem;min-width:0}
 .ph-pile i{display:block;height:var(--h);padding-top:min(2px,calc(var(--h) / 4));transform:translateX(var(--x))}
 .ph-pile i::before{content:"";display:block;height:100%;border-radius:min(.3rem,calc(var(--h) / 2.4));background:#2b6356}
 .ph-pile i:nth-child(3n)::before{background:#3f7566}.ph-pile i:nth-child(5n)::before{background:#1f5046}

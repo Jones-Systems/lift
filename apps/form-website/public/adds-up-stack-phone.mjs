@@ -13,7 +13,7 @@ export function phoneScreen(state) {
   return `<div class="ph-tabs" role="group" aria-label="Show"><button type="button" data-view="month" aria-pressed="${!year}">First month</button><button type="button" data-view="year" aria-pressed="${year}">First year</button></div>
 <p class="ph-total">${hoursText(done * state.minutes)}</p>
 <p class="ph-note">${year ? `so far. ${words(state).plan}` : `so far, ${done} of ${sessionsText(goal)}`}</p>
-<div class="ph-pile${year ? ' is-year' : ''}" aria-hidden="true">${piles.map(amount => `<span>${Array.from({length: amount}, slab).join('')}</span>`).join('')}</div>
+<div class="ph-pile${year ? ' is-year' : ''}" style="--piles:${piles.length}" aria-hidden="true">${piles.map(amount => `<span>${Array.from({length: amount}, slab).join('')}</span>`).join('')}</div>
 <p class="ph-key"><span class="st-swatch" aria-hidden="true"></span>The first one, ${state.minutes} minutes</p>
 <p class="ph-act"><button type="button" class="ph-add" data-add${done >= goal ? ' aria-disabled="true"' : ''}>${done >= goal ? 'First month complete' : 'Add a session'}</button><button type="button" class="ph-undo" data-take${state.added > 0 ? '' : ' hidden'}>Undo</button></p>`;
 }

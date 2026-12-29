@@ -1,25 +1,32 @@
-import {PERIODS, hoursText, hoursShort, sessionsText, planText, total, count, weeksText} from './adds-up-model.mjs';
+import {MONTHS, MONTH_WEEKS, PERIODS, hoursText, hoursShort, sessionsText, planText, total, count, weeksText} from './adds-up-model.mjs';
 
 export const MISSED = Array.from({length: 17}, (_, i) => i);
 export const POUNDS = [2, 5, 8, 10, 12, 15, 20, 25, 30, 40, 50];
 export const LIFTS_IN_A_SET = 10;
 export const EXAMPLE = {often: 2, minutes: 30, missed: 0, pounds: 10, period: 'year'};
-const NAMES = {1: ['Jan to Dec'], 2: ['Jan to Jun', 'Jul to Dec'], 4: ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec']};
+const NAMES = {1: ['Jan to Dec'], 2: ['Jan to Jun', 'Jul to Dec'], 4: ['Jan to Mar', 'Apr to Jun', 'Jul to Sep', 'Oct to Dec'], 12: MONTHS};
 export const stackNames = state => NAMES[stacksFor(state)];
 
-/** A small year stands as one or two piles, so it stays easy to see; a bigger one as four. */
+/** A small year stands as one or two piles, so it stays easy to see; a bigger one as four, a very big one by month. */
 export function stacksFor({often, minutes}) {
   const hours = often * minutes * 52 / 60;
-  return hours <= 14 ? 1 : hours <= 28 ? 2 : 4;
+  return hours <= 14 ? 1 : hours <= 28 ? 2 : hours <= 250 ? 4 : 12;
 }
+/** Which pile a week belongs to. By month, the piles hold four, four and five weeks. */
+const pileOf = (week, piles) => {
+  if (piles < 12) return Math.floor(week * piles / 52);
+  let month = 0; for (let left = week; left >= MONTH_WEEKS[month]; month++) left -= MONTH_WEEKS[month];
+  return month;
+};
 /** Missed weeks fall evenly through the year, after the first month. */
 export const missedWeeks = missed => Array.from({length: missed}, (_, i) => 4 + Math.floor((i + .5) * 48 / missed));
 
 /** How many slabs stand in each stack for a period. */
 export function slabs(state, period) {
-  if (period === 'one') return [1, 0, 0, 0];
-  const each = 52 / stacksFor(state), weeks = PERIODS[period].weeks, away = new Set(missedWeeks(state.missed)), counts = [0, 0, 0, 0];
-  for (let week = 0; week < weeks; week++) if (!away.has(week)) counts[Math.floor(week / each)] += state.often;
+  const piles = stacksFor(state), counts = Array(Math.max(4, piles)).fill(0);
+  if (period === 'one') { counts[0] = 1; return counts; }
+  const weeks = PERIODS[period].weeks, away = new Set(missedWeeks(state.missed));
+  for (let week = 0; week < weeks; week++) if (!away.has(week)) counts[pileOf(week, piles)] += state.often;
   return counts;
 }
 /** Totals for the same slabs, so the picture and the words are one sum. */

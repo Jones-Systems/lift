@@ -58,8 +58,8 @@ const screen = `<div class="app">
 const body = `<div class="light" aria-hidden="true"></div>
 <div class="where" data-where style="--light:${lightCss}">
 <div class="where-open"><h1>A few minutes in the day, hours in the year</h1><p class="where-lede">Add a short session wherever one fits.<span class="where-drag"> Drag it to another time if you like.</span> <span data-share>${shareText(plan)}</span></p></div>
-<section class="where-year" aria-label="What the year comes to" data-pinned>${yearPicture}${missed('side')}</section>
-<section class="where-day" aria-label="An ordinary day"><div class="band" data-band aria-hidden="true"></div>
+<section class="where-year" aria-labelledby="year-name" data-pinned><h2 class="au-hide" id="year-name">What the year comes to</h2>${yearPicture}${missed('side')}</section>
+<section class="where-day" aria-labelledby="day-name"><h2 class="au-hide" id="day-name">An ordinary day</h2><div class="band" data-band aria-hidden="true"></div>
 <p class="day-end day-up" style="--at:0"><span class="mo-text">Getting up, 6:30 AM</span></p>
 <ol class="moments">${MOMENTS.map(moment).join('')}</ol>
 <svg class="day-lead" data-day-lead aria-hidden="true">${MOMENTS.map(item => `<path data-lead-of="${item.id}"/>`).join('')}</svg>

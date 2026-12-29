@@ -10,7 +10,7 @@ const body = `<div class="st-lay">
 <div class="st-top"><h1>See how short sessions of movement add up</h1></div>
 <div class="st-stage" data-stage>
 <div class="st-picture"><canvas data-scene aria-hidden="true"></canvas><div class="st-still" data-still>${stackSvg(EXAMPLE, 'year')}</div>
-<div class="st-tags" aria-hidden="true"><p class="st-mark" data-mark><span></span></p>${stackNames(EXAMPLE).map((name, i) => `<span class="st-tag"><b>${tight(counts[i] * EXAMPLE.minutes)}</b><i>${name}</i></span>`).join('')}</div></div>
+<div class="st-tags" aria-hidden="true"><p class="st-mark" data-mark><span></span></p>${Array.from({length: 12}, (_, i) => `<span class="st-tag"><b>${counts[i] ? tight(counts[i] * EXAMPLE.minutes) : ''}</b><i>${stackNames(EXAMPLE)[i] ?? ''}</i></span>`).join('')}</div></div>
 <p class="st-piece"><span class="st-swatch" aria-hidden="true"></span><span data-say="piece">${say.piece}</span></p>
 <div class="st-tabs" role="group" aria-label="How long to look at">${tabs}</div>
 </div>
