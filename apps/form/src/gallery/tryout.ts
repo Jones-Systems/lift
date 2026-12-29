@@ -8,7 +8,7 @@ import { validateManualRetentionCommandConfirmation } from '../body/manualRetent
 import * as retention from '../body/manualRetentionContract';
 import { createCommandCustody } from '../integration/commandCustody';
 import { trendsAnswer } from '../features/progress/fixtures';
-import { addDays, deviceCivilToday, deviceZone, isoWeekday } from '../features/schedule/dates';
+import { addDays, deviceCivilToday, deviceZone, isoWeekday, mondayOf } from '../features/schedule/dates';
 
 const at = () => new Date().toISOString();
 export const account: Account = {
@@ -99,6 +99,7 @@ export function sampleTraining() {
           return json(week.move(change));
         }
         case '/v1/history': return json({ items: sessions, nextBefore: null });
+        case '/v1/movement-assessments': return json({ items: [] });
         case '/v1/stats': return json(totals(sessions));
         case '/v1/workout-sessions/active': return json({ session: sessions.find(s => s.status === 'active') ?? null });
         case '/v1/workout-sessions': {
@@ -148,7 +149,20 @@ export function sampleTraining() {
   const isCurrentSession = () => true;
   const resources = new FormResources(api, isCurrentSession);
   resources.saveFavorites = async (revision, order) => (favorites = { revision: revision + 1, order });
-  resources.trends = async ({ zone, bucket, exercise }) => ({ ...trendsAnswer({ bucket, exercise }), zone, today, favorites });
+  resources.trends = async ({ zone, bucket, exercise }) => {
+    const sample = trendsAnswer({ bucket, exercise });
+    const visit = totals(sessions);
+    const current = sample.series.items.at(-1)!;
+    current.start = bucket === 'week' ? mondayOf(today) : bucket === 'month' ? today.slice(0, 7) + '-01' : today.slice(0, 4) + '-01-01';
+    for (const period of [current, sample.series.allTime]) {
+      period.completedSessions += visit.completedSessions;
+      period.confirmedSets += visit.confirmedSets;
+      period.repetitions = (period.repetitions ?? 0) + visit.repetitions;
+      period.volumeKg = (period.volumeKg ?? 0) + visit.volumeKg;
+    }
+    for (const row of sample.exercises) row.confirmedSets += visit.byExercise.find(item => item.exerciseId === row.exerciseId)?.confirmedSets ?? 0;
+    return { ...sample, zone, today, favorites };
+  };
   const sessionGeneration = 'gallery';
   const commandOwner = createCommandCustody({ accountId: account.accountId, sessionGeneration, transport: api, isCurrentSession,
     validateConfirmation: (intent, value) => intent.operation === 'save_manual_measurement' || intent.operation === 'delete_assessment'
