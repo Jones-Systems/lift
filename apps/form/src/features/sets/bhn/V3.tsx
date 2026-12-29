@@ -37,7 +37,8 @@ export function V3({ state, onScreen }: VersionProps) {
   for (const e of entries) { const day = startOfDay(e.at); if (days.at(-1)?.day === day) days.at(-1)!.list.push(e); else days.push({ day, list: [e] }); }
 
   if (tab !== 'progress') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('progress')} goLabel="Open your notebook, in Progress" />;
-  const heard = !got ? null : r ? `Blood pressure ${show(r)}, ${got.arm ?? 'left'} arm, this morning${got.rest ? `. Your words: “${got.rest}”` : ''}` : `${KINDS[got.kind].name} ${got.value} ${KINDS[got.kind].unit}${got.arm ? `, ${got.arm}` : ''}, today`;
+  const old = db.sits.find((s) => s.id === fixing), when = old ? `${longDate(old.at)}, in the ${isMorning(old.at) ? 'morning' : 'evening'}` : 'this morning';
+  const heard = !got ? null : r ? `Blood pressure ${show(r)}, ${got.arm ?? old?.arm ?? 'left'} arm, ${when}${got.rest ? `. Your words: “${got.rest}”` : ''}` : `${KINDS[got.kind].name} ${got.value} ${KINDS[got.kind].unit}${got.arm ? `, ${got.arm}` : ''}, today`;
 
   return (
     <>

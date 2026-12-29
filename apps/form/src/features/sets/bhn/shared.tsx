@@ -7,7 +7,7 @@ import {
   type Db, type Kind, type OtherKind, type Reading, type Sit, type Usual,
 } from './data';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useSkin, type Store, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useRoomy, useSkin, type Store, type TabId } from './ui';
 
 export type VersionProps = { state: string | null; onScreen: () => void };
 
@@ -19,7 +19,7 @@ export type VersionProps = { state: string | null; onScreen: () => void };
  * Sources are in data.ts. A clinician must review this before it ships.
  */
 export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading; onWrong: () => void; onDone: (readings: Reading[]) => void; now?: number }) {
-  const c = useSkin(), [step, setStep] = useState<'signs' | 'call' | 'wait' | 'again' | 'still' | 'lower'>('signs'), [left, setLeft] = useState(180), [opened, setOpened] = useState(false);
+  const c = useSkin(), roomy = useRoomy(), [step, setStep] = useState<'signs' | 'call' | 'wait' | 'again' | 'still' | 'lower'>('signs'), [left, setLeft] = useState(180), [opened, setOpened] = useState(false);
   const [up, setUp] = useState(0), [low, setLow] = useState(0), [ask, setAsk] = useState(''), [alone, setAlone] = useState(false);
   useEffect(() => { if (step !== 'wait' || left <= 0) return undefined; const id = setTimeout(() => setLeft(left - 1), 1000); return () => clearTimeout(id); }, [step, left]);
   const second = { up, low }, both = alone ? [first] : [first, second];
@@ -37,9 +37,9 @@ export function VeryHigh({ first, onWrong, onDone, now = NOW }: { first: Reading
   if (step === 'signs') return (
     <Over><Screen now={now} testID="bhn-very-high" footer={<><Btn label="Yes, one or more" testID="bhn-high-yes" onPress={() => setStep('call')} /><Btn label="No, none of these" tone="line" testID="bhn-high-no" onPress={() => setStep('wait')} /></>}>
       <Box gap={c.gap} pt={c.gutter}>
-        <T role="title" heading>{say(first)} is very high. How do you feel?</T>
+        <T role={roomy ? 'head' : 'title'} heading>{say(first)} is very high.{roomy ? '' : ' How do you feel?'}</T>
         <T>Do you have any of these right now?</T>
-        <Box bg={c.quiet} r={c.radius} p={20}><T role="strong">{SIGNS[0].toUpperCase() + SIGNS.slice(1)}.</T></Box>
+        <Box bg={roomy ? undefined : c.quiet} r={c.radius} p={roomy ? 0 : 20}><T role="strong">{SIGNS[0].toUpperCase() + SIGNS.slice(1)}.</T></Box>
         <Link label="That’s not what the cuff shows" icon="pencil" testID="bhn-high-wrong" onPress={onWrong} />
       </Box>
     </Screen></Over>

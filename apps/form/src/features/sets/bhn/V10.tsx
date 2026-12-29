@@ -3,7 +3,7 @@
 // The ones you can practice, balance and grip, can go straight into training.
 // Pattern: a car's service book, one dated visit after another, each read beside the last.
 import { useEffect, useRef, useState } from 'react';
-import { DAY, KINDS, NOW, addPoint, addSit, at, average, check, count, day3, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, dateNumber, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
+import { DAY, KINDS, NOW, addPoint, addSit, at, average, capital, check, count, day3, emptyDb, livedInDb, longDate, monthDay, say, show, shortDate, startOfDay, dateNumber, usual, usualWords, type Arm, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, Handout, Manage, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { look } from './tokens';
 import { Box, Btn, Ease, Link, Screen, Sideways, Stepper, Switch, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
@@ -55,7 +55,7 @@ export function V10({ state, onScreen }: VersionProps) {
             {planRow(1, 'Upper body and balance', '35 min', added.includes('balance') ? 'From next week, balance practice too' : '')}{planRow(3, 'Full-body strength', '35 min', added.includes('grip') ? 'From next week, a carry too' : '')}
             {list.length ? <Box bg={c.quiet} r={c.radius} p={18} gap={12}>
               <Box row middle gap={14}><Box flex><T role="head" heading>{did ? 'Next check-up' : 'Check-up'}, {shortDate(day)}</T><T role="small">{did ? 'Nothing to do until then.' : `${count(list.length, 'number')}, about ${minutes} minutes. Not a workout.`}</T></Box></Box>
-              <T role="small" tint="soft">{list.map((n) => KINDS[n].short).join(', ')}</T>
+              <T role="small" tint="soft">{capital(list.map((n) => KINDS[n].short.toLowerCase()).join(', '))}</T>
               {did ? null : <Btn label="Do it now" testID="bhn-10-go" onPress={() => { store.settle(); setI(0); setGot({}); setStep('run'); }} />}
               <Box row wrap gap={18}><Link label="Move it" open={moving} testID="bhn-10-move" onPress={() => setMoving(!moving)} /><Link label="Change what’s in it" testID="bhn-10-change" onPress={() => { store.settle(); setStep('build'); }} /></Box>
               {moving ? <Ease><Sideways bleed={false} gap={8}>{(did ? [-7, -2, 1, 2, 7].map((n) => did + 56 * DAY + n * DAY) : DAYS).filter((d) => d !== day).map((d) => <Tap key={d} testID={`bhn-10-to-${dateNumber(d)}`} label={longDate(d)} onPress={() => { const old = day; setDay(d); setWas(old); setMoving(false); store.change('plan', `Moved from ${monthDay(old)} to ${monthDay(d)}.`, (x) => x); }} style={[look.moveDay, { backgroundColor: c.panel }]}><T role="small" tint="soft">{day3(d)}</T><T role="numS">{dateNumber(d)}</T></Tap>)}</Sideways></Ease> : null}
@@ -111,7 +111,7 @@ export function V10({ state, onScreen }: VersionProps) {
       {step === 'book' ? (
         <Screen back={() => setStep('plan')} title="Past check-ups" footer={<Btn tone="line" label="Page for my doctor" onPress={() => setPage('print')} />}>
           <Box gap={22} pt={4}>{db.points.grip.length ? <>
-            {[{ when: at(12, 5), lines: ['Balance 26 left, 28 right', 'Grip 38 left, 40 right', 'Waist 93'] }, { when: at(10, 3), lines: ['Balance 22 left, 30 right', 'Grip 37 left, 40 right', 'Blood pressure 128/82', 'Waist 94'] }].map((v) => <Box key={v.when} gap={4}><T role="head" heading>{longDate(v.when)}</T>{v.lines.map((l) => <T key={l}>{l}</T>)}</Box>)}
+            {[{ when: at(12, 5), lines: ['Balance 26 left, 28 right, in seconds', 'Grip 38 left, 40 right, in kg', 'Waist 93 cm'] }, { when: at(10, 3), lines: ['Balance 22 left, 30 right, in seconds', 'Grip 37 left, 40 right, in kg', 'Blood pressure 128/82', 'Waist 94 cm'] }].map((v) => <Box key={v.when} gap={4}><T role="head" heading>{longDate(v.when)}</T>{v.lines.map((l) => <T key={l}>{l}</T>)}</Box>)}
             <T role="small" tint="soft">Typed by hand on the day. {usual(db.sits) ? `Between check-ups you also kept ${count(db.sits.length, 'blood pressure sitting')}, usually ${usualWords(usual(db.sits)!)}.` : ''}</T></> : <Box gap={6}><T role="title" heading>None yet</T><T>Your first check-up starts the book.</T></Box>}</Box>
         </Screen>
       ) : null}

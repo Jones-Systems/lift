@@ -108,7 +108,7 @@ export function V9({ state, onScreen }: VersionProps) {
               <Box key={n} style={[look.listRow, { borderTopColor: c.line }]}>
                 <Tap on={me} testID={`bhn-9-row-${n}`} label={`${KINDS[n].name}, ${x?.text ?? 'nothing yet'}. ${me ? 'Close' : 'Open'}`} onPress={() => toggle(n)}>
                   <Box gap={big ? 6 : 0}>
-                    <Box row middle gap={10}><T role={big ? 'head' : 'strong'} flex>{KINDS[n].name}</T>{x ? <T role={big && x.text.length < 9 ? 'numM' : 'numS'} tabular>{x.text}</T> : null}<Glyph name={me ? 'chevron-up' : 'chevron-down'} size={18} tint="soft" /></Box>
+                    <Box row middle gap={10}><T role={big ? 'head' : 'strong'} flex>{KINDS[n].name}</T>{x ? <T role={big && x.text.length < 9 ? 'numM' : 'numS'} tabular>{x.text}{n === 'weight' || n === 'waist' ? ` ${KINDS[n].unit}` : ''}</T> : null}<Glyph name={me ? 'chevron-up' : 'chevron-down'} size={18} tint="soft" /></Box>
                     {big ? range(n) : null}{stamp(n)}
                   </Box>
                 </Tap>

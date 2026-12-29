@@ -87,7 +87,7 @@ export function Chip({ label, on, onPress, testID, icon, role = 'button' }: { la
     <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityState={role === 'button' ? { selected: !!on } : { checked: !!on }} onPress={onPress}
       style={({ pressed }) => [s.chip, { borderColor: on ? c.accent : c.edge, backgroundColor: on ? c.quiet : k.clear }, on && s.chipOn, pressed && s.pressed]}>
       {on || icon ? <Ic name={on ? 'check' : icon!} size={k.iconSmall} color={on ? c.accent : c.ink} /> : null}
-      <T role="strong">{label}</T>
+      <T role="strong" style={s.shrink}>{label}</T>
     </Pressable>
   );
 }
@@ -151,12 +151,12 @@ export function useStore(first: () => Db): Store {
 }
 /** What just changed, in words, with Undo beside it. Shows only where the change happened. */
 export function Undo({ store, at: where, onUndo, style }: { store: Store; at: string; onUndo?: () => void; style?: StyleProp<ViewStyle> }) {
-  const c = useSkin();
+  const c = useSkin(), roomy = useRoomy();
   if (store.note?.where !== where) return null;
   return (
     <Ease on={store.note.words}>
-      <Box row middle between gap={12} px={16} py={4} bg={c.quiet} r={c.radius - 8} style={style}>
-        <T role="small" flex live>{store.note.words}</T>
+      <Box row={!roomy} middle={!roomy} between gap={roomy ? 0 : 12} px={16} py={roomy ? 10 : 4} bg={c.quiet} r={c.radius - 8} style={style}>
+        <T role="small" flex={!roomy} live>{store.note.words}</T>
         <Link label="Undo" icon="undo-2" testID={`bhn-undo-${where}`} onPress={() => { store.undo(); onUndo?.(); }} />
       </Box>
     </Ease>
@@ -238,7 +238,7 @@ const s = StyleSheet.create({
   pair: { flexDirection: 'row', alignItems: 'center' },
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: k.dot - 4, paddingVertical: k.dot - 2 },
   link: { flexDirection: 'row', alignItems: 'center', gap: k.dot - 4, minHeight: k.target },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: k.dot - 4, minHeight: k.target, paddingHorizontal: k.iconSmall, paddingVertical: k.dot - 4, borderRadius: k.iconBig, borderWidth: k.stroke },
+  chip: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: k.dot - 4, minHeight: k.target, paddingHorizontal: k.iconSmall, paddingVertical: k.dot - 4, borderRadius: k.iconBig, borderWidth: k.stroke },
   chipOn: { borderWidth: k.stroke },
   tap: { minHeight: k.target }, pressed: { opacity: k.faded + 0.3 }, faded: { opacity: k.faded },
   round: { width: k.target, height: k.target, borderRadius: k.target / 2, alignItems: 'center', justifyContent: 'center' },

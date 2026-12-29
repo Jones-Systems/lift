@@ -91,7 +91,7 @@ export function V6({ state, onScreen }: VersionProps) {
   const ready = !!db.questions.length || x.sits.length > 0;
   return (
     <>
-      <Screen back={() => { setInside(false); store.settle(); }} title="Your letter" now={NOW} right={<Link label={after ? 'Before the visit' : 'I’ve been'} testID="bhn-6-been" onPress={() => setAfter(!after)} style={look.barLink} />} footer={sent
+      <Screen back={() => { setInside(false); store.settle(); }} title="Your letter" now={NOW} right={<Link label={after ? 'Before the visit' : 'After the visit'} testID="bhn-6-been" onPress={() => setAfter(!after)} style={look.barLink} />} footer={sent
         ? <Box row middle between gap={12}><T role="small" flex live>One page, ready for your printer or Files. This sample stops here.</T><Link label="Close" onPress={() => setSent(false)} /></Box>
         : <Pair><Btn label="Print" disabled={!ready} testID="bhn-6-print" onPress={() => setSent(true)} style={{ flex: 1 }} /><Btn tone="line" label="Hand it over" disabled={!ready} testID="bhn-6-show" onPress={() => setPage('show')} style={{ flex: 1.3 }} /></Pair>}>
         <Box pt={8}>{letter(false)}</Box>
