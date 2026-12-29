@@ -97,7 +97,7 @@ function Year({ life, send, block, on, setOn, member, onBack }: Props & { onBack
       <View style={s.grid}>
         {SHORT.map((m, i) => { const key = keyOf(i), has = on.includes(key), past = key < now, failed = life.stage === 'problem' && key === life.payments.at(-1)!.day.slice(0, 7); return (
           <Tap key={m} id={`v8-month-${m}`} role="switch" on={has} off={past} label={`${m}, coaching ${has ? 'on' : 'off'}`} onPress={() => flip(i)} style={[s.month, room.small && s.monthSmall, { backgroundColor: failed ? skin.careTint : has ? skin.action : skin.quiet, borderColor: key === now ? skin.ink : failed ? skin.careTint : has ? skin.action : skin.quiet }]}>
-            <T k="strong" tone={failed ? 'care' : has ? 'onAction' : 'ink'} style={k.center}>{m}</T><T k="note" tone={failed ? 'care' : has ? 'onAction' : 'soft'} style={k.center}>{failed ? 'Unpaid' : has ? 'On' : 'Off'}</T></Tap>); })}
+            <T k="strong" tone={failed ? 'care' : has ? 'onAction' : 'ink'} style={k.center}>{m}</T><T k="note" tone={failed ? 'care' : has ? 'onAction' : 'soft'} style={k.center}>{failed ? 'Due' : has ? 'On' : 'Off'}</T></Tap>); })}
       </View>
       {lines.length ? <View style={s.gapSmall}><T k="head" header>What happens when</T>{lines.map((l) => <T key={l.text}>{l.text}</T>)}</View> : null}
       {paidMonths ? <T tone="soft">{`Paid so far: ${paidMonths} ${paidMonths === 1 ? 'month' : 'months'}, ${money(paidMonths * life.cents.month)}.`}</T> : null}

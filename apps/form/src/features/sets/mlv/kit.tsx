@@ -142,7 +142,7 @@ const art: Record<MoveId, ImageSourcePropType> = {
 };
 /** A still of the 3D person doing the movement. It sits on the quiet tone it was drawn on. */
 export function Person({ move: id, style }: { move: MoveId; style?: StyleProp<ViewStyle> }) {
-  return <View style={[k.person, { backgroundColor: skins.standard.quiet }, style]}><Image source={art[id]} resizeMode="contain" style={id === 'back-squat' ? k.artEdge : k.art} accessible={false} /></View>;
+  return <View style={[k.person, { backgroundColor: skins.standard.quiet }, style]}><View style={id === 'back-squat' ? k.artEdge : k.art}><Image source={art[id]} resizeMode="contain" style={k.art} accessible={false} /></View></View>;
 }
 /** The body's licence asks for this wherever it shows. */
 export const Credit = () => <T k="credit" tone="soft">Body: BodyParts3D, © DBCLS, CC BY 4.0, adapted</T>;
@@ -228,7 +228,7 @@ export const k = StyleSheet.create({
   over: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, scrim: { backgroundColor: fade.scrim }, sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: share.most }, sheetPage: { padding: u[22], gap: u[16] },
   say: { flexDirection: 'row', alignItems: 'center', borderWidth: u[1], paddingLeft: u[16], paddingRight: u[6], minHeight: u[56], gap: u[6] }, sayTall: { alignItems: 'flex-end', paddingVertical: u[6] },
   input: { flex: 1, minWidth: 0, minHeight: u[44], paddingVertical: u[8] }, inputTall: { minHeight: u[96], textAlignVertical: 'top' }, send: { width: u[44], height: u[44], borderRadius: u[22], alignItems: 'center', justifyContent: 'center' },
-  person: { overflow: 'hidden', borderRadius: u[18], alignItems: 'center', justifyContent: 'center' }, art: { width: '100%', height: '100%' }, artEdge: { position: 'absolute', right: 0, top: 0, height: '100%', aspectRatio: share.squat }, still: { flexShrink: 0 }, stack: { flexDirection: 'column', alignItems: 'flex-start' }, undoBig: { paddingHorizontal: 0 }, dayEnd: { gap: u[8] },
+  person: { overflow: 'hidden', borderRadius: u[18], alignItems: 'center', justifyContent: 'center' }, art: { width: '100%', height: '100%' }, artEdge: { height: '100%', aspectRatio: share.squat, alignSelf: 'flex-end' }, still: { flexShrink: 0 }, stack: { flexDirection: 'column', alignItems: 'flex-start' }, undoBig: { paddingHorizontal: 0 }, dayEnd: { gap: u[8] },
   stand: { borderRadius: u[12], paddingHorizontal: u[14], paddingVertical: u[10] }, appleTitle: { color: apple.ink }, appleButtons: { gap: u[8], paddingTop: u[4] }, appleBtn: { minHeight: u[52], borderRadius: u[14], paddingHorizontal: u[16], paddingVertical: u[12] },
   lock: { flex: 1, gap: u[24] }, notice: { padding: u[16], gap: u[4] },
 });

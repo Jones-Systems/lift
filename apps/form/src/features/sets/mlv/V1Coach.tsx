@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
-import { Arrive, Back, Btn, Changed, Credit, DayEnd, k, Page, Person, Placeholder, Say, T, Tap, useKept, useRoom, useScreen, useSkin, type Said, type VersionProps } from './kit';
+import { Arrive, Back, Btn, Changed, Credit, DayEnd, k, Page, Person, Placeholder, Say, T, Tap, useBig, useKept, useRoom, useScreen, useSkin, type Said, type VersionProps } from './kit';
 import { between, date, fullDate, hasMembership, longDate, MOVES, plus, price, SEE_SOMEONE, setsOf, soundsHurt, TODAY, trialDay, TRIAL_DAYS, type Life, type MoveId } from './model';
 import { share, u } from './tokens';
 
@@ -131,11 +131,11 @@ function Coach({ life, send, opens, onBack, plan, setPlan }: VersionProps & { on
 
 /** Doing it yourself, right where you asked. */
 function Pick({ plan, onPick }: { plan: Plan; onPick: (id: MoveId) => void }) {
-  const skin = useSkin(), choices: MoveId[] = ['reverse-lunge', 'push-up', 'back-squat'];
+  const skin = useSkin(), big = useBig(), choices: MoveId[] = ['reverse-lunge', 'push-up', 'back-squat'];
   return (
-    <View style={s.pick}>
+    <View style={[s.pick, big && k.wrap]}>
       {choices.map((id) => (
-        <Tap key={id} id={`v1-pick-${id}`} role="radio" on={plan.squat === id} label={MOVES[id].name} onPress={() => onPick(id)} style={s.pickOne}>
+        <Tap key={id} id={`v1-pick-${id}`} role="radio" on={plan.squat === id} label={MOVES[id].name} onPress={() => onPick(id)} style={[s.pickOne, big && s.pickBig]}>
           <Person move={id} style={[s.pickArt, plan.squat === id && { borderWidth: u[3], borderColor: skin.action }]} /><T k="note" style={k.center}>{MOVES[id].name}</T>
         </Tap>
       ))}
@@ -210,7 +210,7 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: u[1], paddingRight: u[14] }, headBack: { width: u[48], height: u[64], alignItems: 'center' }, headName: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: u[64], gap: u[8] },
   talk: { padding: u[22], gap: u[18] }, replies: { gap: u[8], alignItems: 'flex-start' }, mine: { alignItems: 'flex-end' }, coach: { gap: u[12], paddingRight: u[24] }, bubble: { borderRadius: u[20], paddingHorizontal: u[16], paddingVertical: u[10], maxWidth: share.most },
   dock: { paddingHorizontal: u[16], paddingTop: u[8], gap: u[10] }, reply: { borderRadius: u[22], paddingHorizontal: u[16], paddingVertical: u[8] },
-  pick: { flexDirection: 'row', gap: u[4] }, pickOne: { flex: 1, gap: u[4], justifyContent: 'flex-start' }, pickArt: { height: u[96] },
+  pick: { flexDirection: 'row', gap: u[4] }, pickOne: { flex: 1, gap: u[4], justifyContent: 'flex-start' }, pickArt: { height: u[96] }, pickBig: { minWidth: u[132] },
   notes: { borderWidth: u[1], borderRadius: u[20], padding: u[18], gap: u[8] }, about: { padding: u[22], gap: u[18] }, free: { borderRadius: u[20], padding: u[16], gap: u[4] },
   ask: { flexDirection: 'row', alignItems: 'center', gap: u[10], borderWidth: u[1], borderRadius: u[28], paddingHorizontal: u[18], minHeight: u[54] }, list: { gap: u[8] }, listSmall: { gap: u[2] }, row: { flexDirection: 'row', alignItems: 'center', gap: u[14], paddingVertical: u[4], justifyContent: 'flex-start' }, thumb: { width: u[96], height: u[88] }, thumbSmall: { width: u[80], height: u[64] }, own: { gap: u[8], paddingVertical: u[8] },
 });
