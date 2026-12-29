@@ -1,7 +1,7 @@
 import { escapeHtml as e } from '../shell.mjs';
 import { kit } from '../variation-kit.mjs';
 import { buildSession } from '../../public/session-model.mjs';
-import { changeLine, equipmentAnswer, modeAnswer, parts, patternName, patternTabs, rail, reasonLine, setButtons, timeOptions, walkParts, week } from '../../public/variant-guided-view.mjs';
+import { changeLine, detailOf, equipmentAnswer, modeAnswer, nameOf, parts, patternName, patternTabs, placeOf, rail, reasonLine, setButtons, timeOptions, walkParts, week } from '../../public/variant-guided-view.mjs';
 
 // The page opens on the usual day. Three questions reshape the same session, and every later section follows it.
 export const usual = {mode: 'strength', minutes: 35, equipment: 'dumbbells'};
@@ -25,10 +25,10 @@ const start = session => `<section class="g-start v-container" aria-labelledby="
     <p class="g-lede">Three short questions, and a session that fits the day you are having.</p>
     <ol class="g-questions" data-questions>
       ${question('mode', 'What suits you today?', modeAnswer.strength, `<button type="button" data-set-mode="strength" aria-pressed="true"><strong>Strength</strong><span>The session planned for today</span></button><button type="button" data-set-mode="calm" aria-pressed="false"><strong>Something calmer</strong><span>Mobility and breath instead</span></button>`, true)}
-      ${question('minutes', 'How much time do you have?', '35 minutes', timeOptions(usual).map(minutes => `<button type="button" data-set-minutes="${minutes}" aria-pressed="${minutes === usual.minutes}"><strong>${minutes}</strong><span>minutes</span></button>`).join(''))}
-      ${question('equipment', 'What do you have with you?', equipmentAnswer.dumbbells, Object.entries(equipmentAnswer).map(([id, label]) => `<button type="button" data-set-equipment="${id}" aria-pressed="${id === usual.equipment}"><strong>${label}</strong></button>`).join(''))}
+      ${question('minutes', 'How much time?', '35 minutes', timeOptions(usual).map(minutes => `<button type="button" data-set-minutes="${minutes}" aria-pressed="${minutes === usual.minutes}"><strong>${minutes}</strong><span>minutes</span></button>`).join(''))}
+      ${question('equipment', 'What equipment?', equipmentAnswer.dumbbells, Object.entries(equipmentAnswer).map(([id, label]) => `<button type="button" data-set-equipment="${id}" aria-pressed="${id === usual.equipment}"><strong>${label}</strong></button>`).join(''))}
     </ol>
-    <div class="g-shortcuts" role="group" aria-label="Or start from a day like this"><p>Or start from a day like this</p>${days.map(day => `<button type="button" ${kit.preset(day.state)} aria-pressed="false">${e(day.title)}</button>`).join('')}</div>
+    <div class="g-shortcuts" role="group" aria-label="Or start from a day like this"><p>Or start from a day like this</p><button type="button" class="g-reset" data-reset>Start over</button>${days.map(day => `<button type="button" ${kit.preset(day.state)} aria-pressed="false">${e(day.title)}</button>`).join('')}</div>
   </div>
   <div class="g-sheet" aria-label="Today's example session" role="region">
     <div class="g-sheet-head"><div><p class="g-day">Wednesday, today</p><h2 data-view="title">${e(session.title)}</h2></div><p class="g-total"><strong data-total>${session.minutes}</strong><span> min</span></p></div>
@@ -46,7 +46,7 @@ const walk = session => {
   <div class="g-walk-top"><h2 id="g-walk-title">One part at a time</h2><p class="g-walk-count"><strong data-walk-minutes>0</strong> of <span data-walk-total>${session.minutes}</span> min</p></div>
   <ol class="g-rail" data-rail aria-label="Parts of the session">${rail(session, 0)}</ol>
   <div class="g-stage" data-stage>
-    <div class="g-stage-words" data-stage-words><p class="g-stage-role" data-stage-role>${e(first.role)}, part 1 of ${list.length}</p><h3 data-stage-name tabindex="-1">${e(first.name)}</h3><p class="g-stage-detail" data-stage-detail>${e(first.detail)}</p></div>
+    <div class="g-stage-words" data-stage-words><p class="g-stage-role" data-stage-role>${e(placeOf(first, 0, list.length))}</p><h3 data-stage-name tabindex="-1">${e(nameOf(first))}</h3><p class="g-stage-detail" data-stage-detail>${e(detailOf(first))}</p></div>
     <div class="g-stage-do">
       <div class="g-sets" data-sets role="group" aria-label="Mark what you have done">${setButtons(first)}</div>
       <div class="g-after"><p data-walk-say role="status">Tap when you have done it.</p>${undo('data-walk-undo', 'Undo the last mark')}</div>
@@ -66,7 +66,7 @@ const weekSection = () => {
     <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
   </div>
   <div class="g-week-chart"><p class="g-chart-title">Minutes each day</p><div class="g-days" data-week>${list.map(day => day.minutes ? `<button type="button" class="g-dayb" data-day-id="${day.id}" aria-pressed="${day.today}" style="--m:${day.minutes}" aria-label="${day.name}, ${day.minutes} minutes"><span class="g-day-num">${day.minutes}</span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></button>` : `<div class="g-dayb" data-day-id="${day.id}" style="--m:0"><span class="g-day-num"></span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></div>`).join('')}</div>
-    <p class="g-day-text" data-day-text><strong>${today.name}: ${e(lowerFirst(today.title))}.</strong> ${e(today.text)}</p></div>
+    <p class="g-day-text" data-day-text><strong>${today.name}, today: ${e(lowerFirst(today.title))}.</strong> ${e(today.text)}</p></div>
 </section>`;
 };
 const lowerFirst = text => text.charAt(0).toLowerCase() + text.slice(1);

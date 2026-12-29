@@ -1,7 +1,7 @@
 // Behaviour for the Guided home page. The shared example session (variation-interactions.mjs) owns the state and its
 // undo history; this file shows each change where it happens. The page is complete and readable without it.
 import {buildSession, normalize, sameState} from './session-model.mjs';
-import {breathing, changeLine, equipmentAnswer, lightFor, modeAnswer, partInner, partWeight, patternName, rail, reasonLine, setButtons, setsOf, timeOptions, walkParts, week} from './variant-guided-view.mjs';
+import {breathing, changeLine, detailOf, equipmentAnswer, lightFor, modeAnswer, nameOf, partInner, partWeight, patternName, placeOf, rail, reasonLine, setButtons, setsOf, timeOptions, walkParts, week} from './variant-guided-view.mjs';
 
 const page = document.querySelector('.guided-page');
 const $ = (selector, from = page) => from.querySelector(selector);
@@ -116,9 +116,9 @@ function drawWalk({moved = false} = {}) {
     next.textContent = 'Start again'; back.disabled = false;
     return;
   }
-  setText(part('stage-role'), `${block.role}, part ${at + 1} of ${list.length}`);
-  setText(part('stage-name'), block.name);
-  setText(part('stage-detail'), `${block.detail}, about ${block.minutes} min`);
+  setText(part('stage-role'), placeOf(block, at, list.length));
+  setText(part('stage-name'), nameOf(block));
+  setText(part('stage-detail'), detailOf(block));
   const key = `${block.id}-${total}-${block.detail}`;
   if (setNodes.dataset.key !== key) { setNodes.dataset.key = key; setNodes.innerHTML = setButtons(block, marked); }
   else {
@@ -129,7 +129,7 @@ function drawWalk({moved = false} = {}) {
   if (!breathing(block)) stopBreath();
   back.disabled = at === 0;
   next.innerHTML = at === list.length - 1 ? 'Finish' : '<span>Next:</span> <span></span>';
-  if (at < list.length - 1) next.lastElementChild.textContent = list[at + 1].name;
+  if (at < list.length - 1) next.lastElementChild.textContent = nameOf(list[at + 1]);
   next.toggleAttribute('data-ready', marked === total);
 }
 function say(text) { setText(part('walk-say'), text); }
@@ -149,8 +149,8 @@ walk.addEventListener('click', event => {
     marks.push({id: block.id, before}); done[block.id] = after;
     drawWalk();
     const unit = /length/.test(each) ? 'length' : 'set';
-    if (after < before) say(timed ? `${block.name} is open again.` : `Set back to ${after} of ${total}.`);
-    else say(after === total ? `${block.name} is done.` : `${after} ${unit}${after === 1 ? '' : 's'} done, ${total - after} to go. Rest as long as you need.`);
+    if (after < before) say(timed ? `${nameOf(block)} is open again.` : `Set back to ${after} of ${total}.`);
+    else say(after === total ? `${nameOf(block)} is done.` : `${after} ${unit}${after === 1 ? '' : 's'} done, ${total - after} to go. Rest as long as you need.`);
     return;
   }
   if (control.matches('[data-walk-undo]')) {
@@ -214,7 +214,7 @@ function chooseDay(list = week(read())) {
   const day = list.find(item => item.id === chosenDay), box = $('[data-day-text]');
   for (const button of $$('button[data-day-id]', chart)) button.setAttribute('aria-pressed', String(button.dataset.dayId === chosenDay));
   const strong = document.createElement('strong');
-  strong.textContent = `${day.name}: ${day.title.charAt(0).toLowerCase()}${day.title.slice(1)}.`;
+  strong.textContent = `${day.name}${day.today ? ', today' : ''}: ${day.title.charAt(0).toLowerCase()}${day.title.slice(1)}.`;
   box.replaceChildren(strong, ` ${day.text}`);
 }
 chart.addEventListener('click', event => { const day = event.target.closest('button[data-day-id]'); if (day) { chosenDay = day.dataset.dayId; chooseDay(); } });
@@ -265,7 +265,8 @@ document.addEventListener('click', event => {
     ask(next ?? null, event.detail === 0 && Boolean(next));
     if (!next && event.detail === 0) $('.g-sheet .g-main').focus({preventScroll: true});
   }
-  if (event.target.closest('.g-shortcuts button')) ask(null);
+  const shortcut = event.target.closest('.g-shortcuts button');
+  if (shortcut) ask(shortcut.matches('[data-reset]') ? 'mode' : null, shortcut.matches('[data-reset]'));
 });
 /* ---------- Arrivals, once each ---------- */
 if (!still.matches && 'IntersectionObserver' in window) {

@@ -32,6 +32,13 @@ export function reasonLine(input) {
   return session.why[0];
 }
 
+/** Calm parts are named by the area they care for; the movements themselves are the detail. */
+const calmIds = ['settle', 'spine', 'hips', 'shoulders', 'rest'];
+const isCalm = block => calmIds.includes(block.id);
+export const nameOf = block => isCalm(block) ? block.role : block.name;
+export const detailOf = block => isCalm(block) ? `${block.name}. ${block.detail}, for about ${block.minutes} min.` : `${block.detail}, about ${block.minutes} min`;
+export const placeOf = (block, at, total) => `${isCalm(block) ? 'Mobility and breath, part' : block.role === block.name ? 'Part' : `${block.role}, part`} ${at + 1} of ${total}`;
+
 /** What is different about one part, in the words shown beside it. */
 function partNote(block) {
   const before = usualPart(block.id);
@@ -43,7 +50,7 @@ function partNote(block) {
 }
 
 const sets = block => /^\d+ (sets of \d+|lengths)/.exec(block.detail)?.[0] ?? '';
-export const partInner = block => `<span class="g-part-name">${esc(block.name)}</span><span class="g-part-note">${esc(partNote(block) || sets(block))}</span>${block.minutes ? `<span class="g-part-min">${block.minutes} min</span>` : ''}`;
+export const partInner = block => `<span class="g-part-name">${esc(nameOf(block))}</span><span class="g-part-note"${isCalm(block) ? ' data-long' : ''}>${esc(isCalm(block) ? lower(block.name) : partNote(block) || sets(block))}</span>${block.minutes ? `<span class="g-part-min">${block.minutes} min</span>` : ''}`;
 export const partWeight = block => ['squat', 'pull', 'push'].includes(block.id) ? 'main' : ['carry', 'single', 'hips', 'spine', 'shoulders'].includes(block.id) ? 'mid' : 'soft';
 export const parts = session => session.blocks.map(block => `<li data-part="${block.id}" data-weight="${partWeight(block)}" data-change="${block.change}" style="--m:${block.minutes}">${partInner(block)}</li>`).join('');
 
@@ -59,7 +66,7 @@ export const breathing = block => ['settle', 'rest', 'cooldown'].includes(block.
 export function rail(session, index, done = {}) {
   return walkParts(session).map((block, at) => {
     const total = setsOf(block).count, marked = Math.min(total, done[block.id] ?? 0);
-    return `<li style="--m:${block.minutes}"><button type="button" data-go="${at}" data-part="${block.id}"${at === index ? ' aria-current="step"' : ''} aria-label="${esc(block.name)}, ${block.minutes} minutes, ${marked === total ? 'done' : marked ? `${marked} of ${total} marked` : 'not started'}"><span class="g-rail-track"><span class="g-rail-fill" style="--fill:${marked / total}"></span></span><span class="g-rail-name">${esc(block.name)}</span></button></li>`;
+    return `<li style="--m:${block.minutes}"><button type="button" data-go="${at}" data-part="${block.id}"${at === index ? ' aria-current="step"' : ''} aria-label="${esc(nameOf(block))}, ${block.minutes} minutes, ${marked === total ? 'done' : marked ? `${marked} of ${total} marked` : 'not started'}"><span class="g-rail-track"><span class="g-rail-fill" style="--fill:${marked / total}"></span></span><span class="g-rail-name">${esc(nameOf(block))}</span></button></li>`;
   }).join('');
 }
 
