@@ -27,7 +27,7 @@ export function V5({ state }: { state: string }) {
   const land = (by: Have) => { setTried((was) => [...was, by]); setNote(null); steps.go(by === 'google' ? 'empty' : 'found'); };
   const code = useCode(EMAIL, undefined, () => land(trying));
   const system = useSystem((way) => { if (steps.at === 'next') { setSecond(way === 'apple' ? 'Apple' : 'Google'); return; } land(way); }, (way) => { setNote({ text: `${way === 'apple' ? 'Apple' : 'Google'} didn’t finish. Try again, or take another way.`, warn: true }); if (steps.at === 'have') steps.go('route'); });
-  const tryIt = (by: Have) => { setNote(null); setTrying(by); if (by === 'apple' || by === 'google') { system.ask(by); return; } if (by !== 'phone') code.again(by === 'number' ? NUMBER : EMAIL); steps.go('try'); };
+  const tryIt = (by: Have) => { setNote(null); setTrying(by); if (by === 'apple' || by === 'google') { system.ask(by); return; } if (by !== 'phone') code.begin(by === 'number' ? NUMBER : EMAIL); steps.go('try'); };
   const turn = (by: Have) => setHave((was) => (was.includes(by) ? was.filter((x) => x !== by) : [...was, by]));
 
   if (steps.at === 'open') return (

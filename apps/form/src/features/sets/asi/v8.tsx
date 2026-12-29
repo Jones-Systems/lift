@@ -35,7 +35,7 @@ export function V8({ state }: { state: string }) {
       <T kind="title">{checked === 'changed' ? 'Your new number' : adding === 'email' ? 'Add your email' : 'Add a number'}</T>
       <Field label={adding === 'email' ? 'Email' : 'Mobile number'} big hideLabel value={text} onChange={(x) => { setText(x); setSending(false); }} placeholder={adding === 'email' ? 'Email' : 'Mobile number'} autoCapitalize="none" autoComplete={adding === 'email' ? 'email' : 'tel'} keyboardType={adding === 'email' ? 'email-address' : 'phone-pad'} testID="v8-contact" />
       {sending ? <Rise style={s.stack}><T>We sent a code to {code.sent.to}. Enter it here and it’s added.</T><Code code={code} from={adding === 'email' ? 'Mail' : 'Messages'} shape="pair" /></Rise> : (
-        <><Btn label="Send a code" disabled={read.kind !== (adding === 'email' ? 'email' : 'number')} onPress={() => { code.again(read.shown); setSending(true); }} testID="v8-send" />
+        <><Btn label="Send a code" disabled={read.kind !== (adding === 'email' ? 'email' : 'number')} onPress={() => { code.begin(read.shown); setSending(true); }} testID="v8-send" />
           {text ? null : <Tap label="Fill in mine" onPress={() => setText(adding === 'email' ? EMAIL : NEW_NUMBER)} testID="v8-mine" style={[s.sample, { backgroundColor: look.mist }]}><T kind="small">{adding === 'email' ? EMAIL : NEW_NUMBER}</T></Tap>}</>
       )}
       <T kind="small" color={look.soft}>Nothing changes until the code matches.</T>

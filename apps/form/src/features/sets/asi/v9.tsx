@@ -27,7 +27,7 @@ export function V9({ state }: { state: string }) {
         {note ? <Slip key={note.text} text={note.text} tone={note.warn ? 'warn' : 'calm'} testID="v9-note" /> : null}
         <Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair>
         {coding ? <Rise style={s.stack}><T>We sent a code to {code.sent.to}.</T><Code code={code} from={coding === 'email' ? 'Mail' : 'Messages'} shape="pair" /><Link label="Choose another way" onPress={() => setCoding(null)} /></Rise>
-          : <Pair><WayBtn way="email" label="Email" shape="half" onPress={() => { code.again(EMAIL); setCoding('email'); }} /><WayBtn way="text" label="Text me" shape="half" onPress={() => { code.again(NUMBER); setCoding('text'); }} /></Pair>}
+          : <Pair><WayBtn way="email" label="Email" shape="half" onPress={() => { code.begin(EMAIL); setCoding('email'); }} /><WayBtn way="text" label="Text me" shape="half" onPress={() => { code.begin(NUMBER); setCoding('text'); }} /></Pair>}
       </Page>
       {system.sheet}
     </View>
@@ -80,7 +80,7 @@ export function V9({ state }: { state: string }) {
         <T>So last time was probably another way. Form hasn’t made anything new yet, and your {PHONE.workouts} are still on this phone.</T>
         {note ? <Slip key={note.text} text={note.text} tone="warn" /> : null}
         <WayBtn way="apple" label="Try Apple" onPress={() => system.ask('apple')} />
-        <WayBtn way="email" label="Try my email" onPress={() => { code.again(EMAIL); setCoding('email'); steps.go('signin'); }} />
+        <WayBtn way="email" label="Try my email" onPress={() => { code.begin(EMAIL); setCoding('email'); steps.go('signin'); }} />
         <Link center label="I’m new. Use this one" onPress={() => { setJoined('new'); setNote({ text: `${many(PHONE.workouts, 'workout')} from this phone went into your new account.`, undo: () => { setJoined('no'); setNote(null); steps.go('empty'); } }); steps.go('home'); }} testID="v9-new" />
       </Page>
       {system.sheet}

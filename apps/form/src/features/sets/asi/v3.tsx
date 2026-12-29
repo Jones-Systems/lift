@@ -33,7 +33,7 @@ export function V3({ state }: { state: string }) {
   const code = useCode(first.text || EMAIL, state === 'expired' ? { stale: true } : undefined, () => { if (texted) steps.swap('name'); else arrive('back'); }, state === 'wrong' ? '482931' : state === 'expired' ? '482913' : '');
   const system = useSystem(() => { setText(EMAIL); arrive('back'); }, (way) => setNote({ text: `${way === 'apple' ? 'Apple' : 'Google'} didn’t finish. Nothing changed.`, warn: true }));
   const open = () => { setNote(null); setTyping(true); steps.go('box'); };
-  const go = () => { if (!ready) return; code.again(read.shown); setHelp(false); setUsePass(false); setNote(null); steps.go('code'); };
+  const go = () => { if (!ready) return; code.begin(read.shown); setHelp(false); setUsePass(false); setNote(null); steps.go('code'); };
 
   const wipe = () => { const had = kept, sets = session.done; setKept(false); session.set(0); setNote({ text: 'Removed from this phone.', undo: () => { setKept(had); session.set(sets); setNote(null); } }); };
   const signedIn = who !== 'nobody', total = who === 'back' ? ACCOUNT.workouts + (moved ? PHONE.workouts : 0) : who === 'new' ? (moved ? PHONE.workouts : 0) : kept ? PHONE.workouts : 0;
@@ -83,7 +83,7 @@ export function V3({ state }: { state: string }) {
     <Rise style={[s.help, { backgroundColor: look.mist, borderRadius: look.round }]}>
       <T>{texted ? 'Texts can take a minute. If your number has changed, use your email instead.' : 'Look in junk mail for “Form code”. If you signed up with Apple and hid your email, this address won’t find it.'}</T>
       <View style={s.wrap}>
-        <Btn as="raise" label={texted ? 'Use my email' : 'Text me instead'} onPress={() => { const next = texted ? EMAIL : NUMBER; setText(next); code.again(next); setHelp(false); }} testID="v3-other" />
+        <Btn as="raise" label={texted ? 'Use my email' : 'Text me instead'} onPress={() => { const next = texted ? EMAIL : NUMBER; setText(next); code.begin(next); setHelp(false); }} testID="v3-other" />
         <Btn as="raise" label="Try Apple" onPress={() => system.ask('apple')} testID="v3-try-apple" />
       </View>
     </Rise>

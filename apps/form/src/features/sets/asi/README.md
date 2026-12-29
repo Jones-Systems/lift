@@ -28,7 +28,8 @@ becomes a second one (5 and 9), and copying the last sets before signing out (10
 
 - Everything that needs no account works without one, and the guest state says plainly that training is on this phone only.
 - The guest state can remove everything on this phone. An account can be deleted in the app (2 and 3), and so can a ticket (7).
-- Apple and Google are always offered together, at the same size.
+- Wherever someone signs in, Apple and Google are offered together, at the same size. One alone is only ever a hint about
+  which was used before, or the one still to add.
 - Before a code is entered, the words are the same whether or not an address has an account.
 - Codes and buttons are described by what they do. No version makes a claim about how safe something is.
 

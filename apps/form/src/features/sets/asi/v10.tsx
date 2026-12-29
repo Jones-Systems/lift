@@ -20,7 +20,7 @@ export function V10({ state }: { state: string }) {
     setNote(null); setWarn(null); steps.go('in');
   };
   const system = useSystem(enter, (way) => setNote({ text: `${WAY_NAME[way]} didn’t finish. Try again, or choose another way.`, warn: true })), code = useCode(EMAIL, undefined, () => enter('email'));
-  const by = (way: Way) => { setNote(null); if (way === 'apple' || way === 'google') system.ask(way); else { code.again(); steps.go('code'); } };
+  const by = (way: Way) => { setNote(null); if (way === 'apple' || way === 'google') system.ask(way); else { code.begin(); steps.go('code'); } };
   /** A different way from last time is asked about first: it could open an account with nothing in it. */
   const choose = (way: Way) => { if (who?.way && way !== who.way && warn !== way) { setWarn(way); return; } by(way); };
   const forget = (p: Person) => { const was = people; setPeople(people.filter((x) => x.id !== p.id)); setNote({ text: `${p.name} is off this phone. Their account is untouched.`, undo: () => { setPeople(was); setNote(null); } }); };
@@ -33,7 +33,7 @@ export function V10({ state }: { state: string }) {
         <View style={s.people}>
           {people.map((p) => (
             <View key={p.id} style={s.personRow}>
-              <Tap label={`${p.name}, ${p.way ? `${WAY_NAME[p.way]} last time` : ''}`} disabled={editing} onPress={() => { setWho(p); setWarn(null); if (p.way === 'apple' || p.way === 'google') { setNote(null); system.ask(p.way); } else { code.again(); setNote(null); steps.go('code'); } }} testID={`v10-${p.id}`} style={s.person}>
+              <Tap label={`${p.name}, ${p.way ? `${WAY_NAME[p.way]} last time` : ''}`} disabled={editing} onPress={() => { setWho(p); setWarn(null); if (p.way === 'apple' || p.way === 'google') { setNote(null); system.ask(p.way); } else { code.begin(); setNote(null); steps.go('code'); } }} testID={`v10-${p.id}`} style={s.person}>
                 <View style={[s.face, { backgroundColor: look.mist }]}><T kind="title">{p.name.slice(0, 1)}</T></View>
                 <View style={s.fill}><T kind="name">{p.name}</T><View style={s.last}>{p.way ? <Mark way={p.way} box={16} color={look.soft} /> : null}<T kind="small" color={look.soft}>{p.way ? `${WAY_NAME[p.way]} last time` : p.last}</T></View></View>
               </Tap>

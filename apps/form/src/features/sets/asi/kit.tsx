@@ -177,8 +177,10 @@ export function useCode(to: string, start?: Partial<Sent>, onOk?: () => void, /*
     const next = result === 'stop' ? 'stop' : check(sent, code); setResult(next);
     if (next === 'ok') onOk?.(); else setSent({ ...sent, tries: sent.tries + 1 });
   };
+  /** The first code to somewhere. `again` is for another one, which leaves an earlier one behind. */
+  const begin = (other = sent.to) => { setSent(send(other)); setTyped(''); setResult(null); };
   const again = (other = sent.to) => { setSent(send(other, sent)); setTyped(''); setResult(null); };
-  return { sent, typed, result, enter, again, problem: result && result !== 'ok' ? CHECKED[result] : null };
+  return { sent, typed, result, enter, begin, again, problem: result && result !== 'ok' ? CHECKED[result] : null };
 }
 export type CodeState = ReturnType<typeof useCode>;
 /** The code, and above the keyboard what the phone offers from the message that just came. */
