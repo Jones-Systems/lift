@@ -7,11 +7,12 @@ import { readFigure, type Figure, type FigureHeader } from '../../../../variants
 import type { Look } from '../../../../variants/d/body/looks';
 import { FormRenderer, type View } from '../../../../variants/d/body/renderer';
 import { createBody, type AnatomyHeader, type Body } from '../../../shared/figure3d/body';
-import type { Exercise } from '../../../shared/figure3d/exercise';
+import { parseExercise, type Exercise } from '../../../shared/figure3d/exercise';
+import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 import type { PlayerFrame } from '../../../shared/figure3d/player';
-import { compileTrack, sampleTrack } from '../../../shared/figure3d/track';
+import { compileTrack, sampleTrack, STRIDE, type Track } from '../../../shared/figure3d/track';
 import { markStyle as M, person, skins } from '../tokens';
-import type { Mark, PointBodyProps } from './types';
+import type { Mark, PointBodyProps, PoseMove } from './types';
 
 const STANCE = { width: 6 / 5, toeOut: 7 };
 const STAND: Exercise = {
@@ -56,6 +57,9 @@ function places(b: Body): Record<string, { at: P3; z: 1 | -1 }> {
   out.chest = { at: [0.02, 1.3, 0.2], z: 1 }; out.belly = { at: [0.01, 1.04, 0.2], z: 1 }; out.head = { at: [0.02, 1.62, 0.2], z: 1 }; out.neck = { at: [0.01, 1.46, -0.12], z: -1 }; out.upperBack = { at: [0.02, 1.3, -0.16], z: -1 }; out.lowBack = { at: [0.02, 1.06, -0.16], z: -1 };
   return out;
 }
+/** What is followed through each movement, and how it is best seen: the hips going down, the hands going up. */
+const MOVES: Record<PoseMove, { bone: string; yaw: number; way: 1 | -1 }> = { 'back-squat': { bone: 'pelvis', yaw: 0.85, way: 1 }, 'reverse-lunge': { bone: 'pelvis', yaw: 1.05, way: 1 }, 'overhead-press': { bone: 'handR', yaw: -0.6, way: -1 } };
+type Held = { track: Track; /** Where in the rep each hundredth of the way is. */ when: number[] };
 const FOV_ROOM = 1.02, TURN_MS = 420, clampTo = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), ease = (k: number) => k * k * (3 - 2 * k);
 type Cam = { yaw: number; zoom: number; x: number; y: number };
 export type Host = { el: HTMLElement; props: PointBodyProps };
@@ -64,14 +68,15 @@ export class PointEngine {
   private readonly body: Body; private readonly renderer: FormRenderer; private readonly canvas = clearCanvas(); private readonly layer = document.createElement('div'); private readonly frame: PlayerFrame;
   private readonly at: Record<string, { at: P3; z: 1 | -1 }>; private readonly vertex = new Map<string, number>(); private readonly facing: Float32Array;
   private hosts: Host[] = []; private raf = 0; private drawn = false; private cam: Cam = { yaw: 0, zoom: 1, x: 0, y: 0 }; private from: Cam = this.cam; private to: Cam = this.cam; private began = 0; private marks = new Map<string, HTMLButtonElement>();
-  private readonly size = new ResizeObserver(() => this.wake()); private down: { x: number; y: number; yaw: number; moved: boolean } | null = null;
+  private readonly size = new ResizeObserver(() => this.wake()); private down: { x: number; y: number; yaw: number; at: number; moved: false | 'turn' | 'slide' } | null = null;
+  private readonly stand: Track; private readonly held = new Map<PoseMove, Held>(); private move: PoseMove | null = null; private way = 0; private turned = 0;
 
   constructor(private readonly figure: Figure) {
     this.body = createBody(anatomy as unknown as AnatomyHeader); this.at = places(this.body);
     Object.assign(this.canvas.style, M.canvas); Object.assign(this.layer.style, M.layer);
     this.renderer = new FormRenderer(this.canvas, figure, this.body, dress('standard'), { definition: 0.42, mass: -0.05 }); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1);
     this.renderer.show = { id: 'plain', name: 'Plain', solid: 0, flat: true }; this.renderer.level.fill(-1); this.renderer.onRestored = () => this.wake();
-    const track = compileTrack(this.body, STAND), row = new Float32Array(track.row); sampleTrack(track, 0, row);
+    const track = this.stand = compileTrack(this.body, STAND), row = new Float32Array(track.row); sampleTrack(track, 0, row);
     this.frame = { version: 1, row, t: 0, rep: 0, phase: 'start', depth: 0, track, opacity: 1 };
     // Which way each point faces at rest, so a touch on the back is never read as the front.
     this.facing = new Float32Array(figure.count); const { base: p, indices: f } = figure;
@@ -87,8 +92,22 @@ export class PointEngine {
     const g = this.goal(props), t = this.to; if (g.yaw !== t.yaw || g.zoom !== t.zoom || g.x !== t.x || g.y !== t.y) { this.from = this.cam; this.to = g; this.began = props.calm ? -Infinity : performance.now(); }
     this.wake();
   }
-  private dressed(p: PointBodyProps): void { this.renderer.look = dress(p.skin); }
+  private dressed(p: PointBodyProps): void {
+    this.renderer.look = dress(p.skin); const move = p.pose?.move ?? null; this.canvas.style.touchAction = move ? 'none' : 'pan-y'; if (move === this.move) return;
+    this.move = move; this.turned = 0; this.way = p.pose?.at ?? 0; this.frame.track = move ? this.hold(move).track : this.stand; this.bend(); this.renderer.follow(this.frame);
+  }
+  /** Works a movement out once, and finds the moment for every hundredth of the way by height, not by time. */
+  private hold(move: PoseMove): Held {
+    const known = this.held.get(move); if (known) return known;
+    // A squat is shown without its bar, so the arms reach forward instead of holding one that isn't there.
+    const file = EXERCISE_FILES[move] as unknown as Exercise, shown = move === 'back-squat' ? { ...file, elbows: undefined, root: { mode: 'stand', over: 'balance' }, load: { kind: 'none', share: 0 }, hands: { mode: 'free', elevation: [14, 74], plane: [30, 84], rotation: 0, bend: [12, 22], pronation: 70 } } : file, read = parseExercise(JSON.parse(JSON.stringify(shown))); if (!read.ok) throw new Error(`${move}: ${read.errors.join('; ')}`);
+    const track = compileTrack(this.body, read.exercise), { start, out, end, back } = read.exercise.tempo, all = start + out + end + back, from = start / all, to = (start + out + end / 2) / all, bone = Math.max(0, this.body.names.indexOf(MOVES[move].bone)), row = new Float32Array(track.row), N = 240;
+    const high = Array.from({ length: N + 1 }, (_, i) => { sampleTrack(track, from + (to - from) * i / N, row); return row[bone * STRIDE + 5]; }), whole = high[N] - high[0];
+    const when = Array.from({ length: 101 }, (_, k) => { const i = high.findIndex((h) => (h - high[0]) / whole >= k / 100); return from + (to - from) * (i < 0 ? N : i) / N; }), held = { track, when }; this.held.set(move, held); return held;
+  }
+  private bend(): void { const f = this.frame; if (this.move) { const w = this.hold(this.move).when, k = clampTo(this.way, 0, 100), i = Math.floor(k), a = w[i], b = w[Math.min(100, i + 1)]; f.t = a + (b - a) * (k - i); } else f.t = 0; sampleTrack(f.track!, f.t, f.row); f.version += 1; }
   private goal(p: PointBodyProps): Cam {
+    if (p.pose) return { yaw: MOVES[p.pose.move].yaw + this.turned, zoom: 1, x: 0, y: 0 };
     const yaw = p.view === 'back' ? Math.PI : 0, near = p.near ? this.at[p.near] : null; if (!near) return { yaw, zoom: 1, x: 0, y: 0 };
     const v = this.pointOf(p.near!), now = [near.at[0], near.at[1], 0]; if (this.drawn && v >= 0) (this.renderer as unknown as { posed: (v: number, out: number[]) => void }).posed(v, now);
     return { yaw: near.z < 0 ? Math.PI : 0, zoom: 2.1, x: now[0], y: now[1] };
@@ -111,6 +130,7 @@ export class PointEngine {
   private view(): View {
     const h = this.host!, W = this.canvas.clientWidth, H = this.canvas.clientHeight, top = h.props.top ?? 0, room = Math.max(120, H - top - (h.props.bottom ?? 0)), middle = top + room / 2, c = this.cam, k = clampTo((c.zoom - 1) / 1.3, 0, 1);
     const base: View = { x: 0, y: 0, w: W, h: room, yaw: c.yaw, pitch: 0.03, zoom: 1 }, focus = [c.x * k, 0.85 + (c.y - 0.85) * k, 0];
+    if (this.move) return { ...base, h: H, pitch: 0.08, zoom: FOV_ROOM, distance: this.renderer.fit(base) * H / room * 0.92, rise: 0.5 - middle / H };
     return { ...base, h: H, zoom: c.zoom * FOV_ROOM, distance: this.renderer.fit({ ...base, w: Math.max(W, room * 0.62) }) * H / room * 0.9, rise: 0.5 - middle / H, focus };
   }
   private wake(): void { if (!this.raf && this.host) this.raf = requestAnimationFrame(this.tick); }
@@ -118,6 +138,7 @@ export class PointEngine {
     this.raf = 0; const h = this.host; if (!h || !this.renderer.ready) return; if (this.canvas.clientWidth < 2) return;
     const k = this.began === -Infinity ? 1 : clampTo((now - this.began) / TURN_MS, 0, 1), e = ease(k), a = this.from, b = this.to;
     if (!this.down) this.cam = { yaw: a.yaw + (b.yaw - a.yaw) * e, zoom: a.zoom + (b.zoom - a.zoom) * e, x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e };
+    const goal = h.props.pose?.at ?? 0, gap = goal - this.way; if (this.move && Math.abs(gap) > 0.05) { this.way = h.props.calm || Math.abs(gap) < 0.4 ? goal : this.way + gap * 0.28; this.bend(); this.wake(); }
     const v = this.view(); this.renderer.render(this.frame, [v]); if (!this.drawn) { this.drawn = true; this.from = this.to = this.goal(h.props); this.began = -Infinity; this.wake(); } this.place(h, v); h.el.dataset.live = '1'; if (k < 1 && !this.down) this.wake();
   };
   /** Marks are real buttons that ride on the skin. One on the far side fades until the body turns. */
@@ -133,10 +154,11 @@ export class PointEngine {
   }
   private touch(): void {
     const el = this.canvas;
-    el.addEventListener('pointerdown', (e) => { this.down = { x: e.clientX, y: e.clientY, yaw: this.cam.yaw, moved: false }; el.setPointerCapture(e.pointerId); });
-    el.addEventListener('pointermove', (e) => { const d = this.down; if (!d) return; const dx = e.clientX - d.x; if (Math.abs(dx) > 8) d.moved = true; if (d.moved) { this.cam = { ...this.cam, yaw: d.yaw - dx * 0.012 }; this.wake(); } });
+    el.addEventListener('pointerdown', (e) => { this.down = { x: e.clientX, y: e.clientY, yaw: this.cam.yaw, at: this.host?.props.pose?.at ?? 0, moved: false }; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', (e) => { const d = this.down; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.moved && Math.hypot(dx, dy) > 8) d.moved = this.move && Math.abs(dy) > Math.abs(dx) ? 'slide' : Math.abs(dx) > 8 ? 'turn' : false; if (d.moved === 'slide' && this.move) this.host?.props.onSlide?.(clampTo(Math.round(d.at + dy * MOVES[this.move].way / Math.max(1, this.canvas.clientHeight * 0.34) * 100), 0, 100)); if (d.moved === 'turn') { this.cam = { ...this.cam, yaw: d.yaw - dx * 0.012 }; this.wake(); } });
     const up = (e: PointerEvent, cancelled: boolean) => {
       const d = this.down, h = this.host; this.down = null; if (!d || !h) return;
+      if (this.move) { if (d.moved === 'turn') { this.turned = this.cam.yaw - MOVES[this.move].yaw; this.from = this.to = this.cam; } return; }
       if (d.moved) { const turns = Math.round(this.cam.yaw / Math.PI), back = Math.abs(turns % 2) === 1; this.from = this.cam; this.to = { ...this.to, yaw: turns * Math.PI }; this.began = h.props.calm ? -Infinity : performance.now(); this.wake(); h.props.onView?.(back ? 'back' : 'front'); this.cam = { ...this.cam, yaw: this.cam.yaw - (turns * Math.PI - (back ? Math.PI : 0)) }; this.from = this.cam; this.to = { ...this.to, yaw: back ? Math.PI : 0 }; return; }
       if (cancelled || !h.props.onPlace) return; const r = el.getBoundingClientRect(), k = r.width ? el.clientWidth / r.width : 1, v = this.renderer.pick((e.clientX - r.left) * k, (e.clientY - r.top) * k, this.view(), 3); if (v >= 0) h.props.onPlace(this.placeAt(v));
     };

@@ -11,10 +11,10 @@
     "4. Standard: You never open a log: Form asks the morning after training, shows every question it plans to ask, and lets ordinary soreness go by itself.",
     "5. Refined: The page for the physio is the feature: it fills itself from your notes, you fill the gaps, hand over the phone, then keep what they said.",
     "6. Refined: Counts how long it has been quiet and only takes a note when it isn’t; weeks are pages, and a settled spot is a closed chapter.",
-    "7. Refined: Talk for ten seconds to keep a note, then ask three plain questions and get answers that show the days they rest on.",
+    "7. Refined: On a bad day it opens the bad days before it, lined up day by day, so you see how long they lasted and when this one is going on too long.",
     "8. Clinical: Three weeks on one strip, with lunges, drives, short nights or stairs laid over it to see which days they share.",
     "9. Clinical: The plan is the record: every movement eased or left out, why, since when, and a way to accept it, put it back or look again.",
-    "10. Clinical: On day one you choose a date and what would make you book someone; Form keeps the promise and asks you to decide that day."
+    "10. Clinical: Slide a 3D person through the lift and mark the exact point where you feel it; the marks move over the weeks, and the plan can stop short of them."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -46,7 +46,7 @@
       "path": "?gallery=1&page=set-bsp&chrome=0&v=6"
     },
     {
-      "title": "7. Refined: ask your own notes",
+      "title": "7. Refined: beside the last bad days",
       "path": "?gallery=1&page=set-bsp&chrome=0&v=7"
     },
     {
@@ -58,7 +58,7 @@
       "path": "?gallery=1&page=set-bsp&chrome=0&v=9"
     },
     {
-      "title": "10. Clinical: agree the line in advance",
+      "title": "10. Clinical: show the moment",
       "path": "?gallery=1&page=set-bsp&chrome=0&v=10"
     }
   ]

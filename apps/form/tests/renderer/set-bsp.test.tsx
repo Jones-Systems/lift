@@ -4,7 +4,7 @@ import React from 'react';
 import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SoreSpotsSet } from '../../src/features/sets/bsp';
-import { gettingWorse, initialData, planCount, quietRun, sameDays, sameDaysLine, SIGNS, signsIn, summary, type Day } from '../../src/features/sets/bsp/model';
+import { badSpells, gettingWorse, initialData, planCount, quietRun, sameDays, sameDaysLine, SIGNS, signsIn, summary, type Day } from '../../src/features/sets/bsp/model';
 import { VERSIONS } from '../../src/features/sets/bsp/versions';
 
 jest.mock('expo-font', () => ({ ...(jest.requireActual('expo-font') as object), useFonts: () => [true, null] }));
@@ -45,6 +45,12 @@ describe('the rules', () => {
   });
 });
 
+describe('looking back', () => {
+  test('bad spells are found with how long they lasted and what came after', () => {
+    expect(badSpells(days()).map((x) => [x.start, x.lasted])).toEqual([[0, 2], [5, 1], [8, 1], [12, 1]]);
+  });
+});
+
 describe('the ten versions', () => {
   test.each(VERSIONS.map((v, i) => [i + 1, v.title] as const))('version %i opens, and noting something new asks about warning signs first', async (n) => {
     await render(<SoreSpotsSet version={n} state="home" />);
@@ -53,7 +59,7 @@ describe('the ten versions', () => {
     await cleanup();
     await render(<SoreSpotsSet version={n} state="warning" />);
     expect(screen.getByTestId('bsp-see-someone')).toBeTruthy();
-    if ([2, 7].includes(n)) return;
+    if (n === 2) return;
     await cleanup();
     await render(<SoreSpotsSet version={n} state="new" />);
     if (n === 9) await fireEvent.press(screen.getByTestId('v9-move-Back-squat'));
@@ -75,10 +81,31 @@ describe('the ten versions', () => {
   });
 
   test('words typed to Coach that hold a warning sign go straight to help', async () => {
-    await render(<SoreSpotsSet version={7} state="home" />);
-    await fireEvent.changeText(screen.getByTestId('v7-say'), 'my leg went numb this morning');
-    await fireEvent.press(screen.getByTestId('v7-say-send'));
+    await render(<SoreSpotsSet version={3} state="home" />);
+    await fireEvent.changeText(screen.getByTestId('v3-say'), 'my leg went numb this morning');
+    await fireEvent.press(screen.getByTestId('v3-say-send'));
     expect(screen.getByTestId('bsp-see-someone')).toBeTruthy();
+  });
+
+  test('a bad spell that outlasts the others says to see someone', async () => {
+    await render(<SoreSpotsSet version={7} state="later" />);
+    expect(screen.getByText(/Day three/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('v7-today-2'));
+    expect(screen.getByText(/a reason to see someone/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('bsp-undo'));
+    await fireEvent.press(screen.getByTestId('v7-today-1'));
+    expect(screen.queryByText(/a reason to see someone/)).toBeNull();
+  });
+
+  test('a mark in a movement is kept, can stop the plan short, and can be taken back', async () => {
+    await render(<SoreSpotsSet version={10} state="new" />);
+    await fireEvent.press(screen.getByTestId('bsp-none'));
+    await fireEvent.press(screen.getByTestId('v10-noticed'));
+    expect(said()).toContain('marked at 70%');
+    await fireEvent.press(screen.getByTestId('v10-stop'));
+    expect(said()).toContain('Your plan stops at ');
+    await fireEvent.press(screen.getByTestId('bsp-undo'));
+    expect(said()).not.toContain('marked at 70%');
   });
 
   test('a suggested change waits for a yes, and can be put back', async () => {

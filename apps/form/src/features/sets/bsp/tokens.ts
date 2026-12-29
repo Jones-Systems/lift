@@ -30,7 +30,7 @@ export const skins: Record<SkinId, Skin> = {
 export const sp = (steps: number): number => steps * 4;
 
 export const size = {
-  target: 48, button: 54, icon: 22, iconSmall: 18, tab: 62, hair: 1, rule: 2, ring: 3, round: 999, faded: 0.42, pressed: 0.72, sheetTop: 28,
+  target: 48, button: 54, icon: 22, iconSmall: 18, tab: 62, hair: 1, rule: 2, ring: 3, round: 999, faded: 0.42, pale: 0.55, pressed: 0.72, sheetTop: 28,
   gutter: 22, maxWide: 430, maxHigh: 932, field: 52, riseBy: 14, riseMs: 260, slideMs: 280, sheetMost: '88%', dim: 0.28,
 } as const;
 

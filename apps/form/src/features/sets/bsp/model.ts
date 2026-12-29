@@ -12,7 +12,9 @@ export type Spot = {
 };
 export type Change = { id: string; move: string; now: string; was: string; date: string; why: string; spot: string; state: 'on' | 'proposed' | 'undone'; group: 'eased' | 'out' };
 export type Question = { id: string; text: string; asked: boolean };
-export type Data = { spots: Spot[]; changes: Change[]; questions: Question[]; leftOut: string[]; advice: string | null; /** A warning sign that was kept and not yet looked at by anyone. */ waiting: SignId | null };
+/** A place in a movement where something was felt: `at` is how much of the way, 100 the far end. */
+export type Moment = { id: string; move: string; day: number; at: number; feel: 'noticed' | 'stopped' | 'nothing' };
+export type Data = { /** Only the version that marks movements fills this. */ moments: Moment[]; spots: Spot[]; changes: Change[]; questions: Question[]; leftOut: string[]; advice: string | null; /** A warning sign that was kept and not yet looked at by anyone. */ waiting: SignId | null };
 
 const DAY = 86_400_000, FIRST = Date.UTC(2026, 11, 8);
 /** Day 0 is Tuesday 8 December 2026. Today is day 21, Tuesday 29 December. */
@@ -70,7 +72,7 @@ export function initialData(): Data {
       { id: 'q4', text: 'What would make you want to see me sooner?', asked: false },
       { id: 'q5', text: 'Is there anything I should stop worrying about?', asked: false },
     ],
-    leftOut: [], advice: null, waiting: null,
+    moments: [], leftOut: [], advice: null, waiting: null,
   };
 }
 /** Movements in the plan. Counts on screen come from here and from the changes. */
@@ -122,6 +124,13 @@ export function quietRun(days: readonly Day[]): number {
   return n;
 }
 
+/** Each time it started to get in the way, how long that lasted, and what the days after were like, up to the next time. */
+export type BadSpell = { start: number; lasted: number; after: (Level | null)[] };
+export function badSpells(days: readonly Day[]): BadSpell[] {
+  const starts = days.flatMap((d, i) => (d.level === 2 && days[i - 1]?.level !== 2 ? [i] : []));
+  return starts.map((start, k) => { let lasted = 0; while (days[start + lasted]?.level === 2) lasted += 1; return { start, lasted, after: days.slice(start, starts[k + 1] ?? days.length).map((d) => d.level) }; });
+}
+
 /* ---------------- warning signs ---------------- */
 
 export type SignId = 'chest' | 'severe' | 'numb' | 'swelling' | 'fall' | 'spreading';
@@ -165,6 +174,10 @@ export function summary(data: Data): Part[] {
     { id: 'plan', title: 'What I changed', text: on.length ? `${on.join('. ')}.` : 'Nothing in my training.' },
     { id: 'always', title: 'Worth knowing', text: [...always.map((s) => `${s.name}: ${s.words}`), ...old.map((s) => `${s.name}: quiet since ${s.quietSince}.`)].join(' ') },
   ];
+  if (data.moments.length) {
+    const say = (id: string, name: string, way: string) => { const l = data.moments.filter((m) => m.move === id && m.feel !== 'nothing').sort((a, b) => a.day - b.day), a = l[0], b = l[l.length - 1]; return !a ? '' : `${name}: felt ${a.at}% of the way ${way} on ${dateOf(a.day).day} ${dateOf(a.day).month}${a === b ? '' : `, ${b.at}% on ${dateOf(b.day).day} ${dateOf(b.day).month}`}.`; };
+    parts.splice(2, 0, { id: 'moves', title: 'Where in a movement', text: [say('back-squat', 'Back squat', 'down'), say('reverse-lunge', 'Reverse lunge', 'down')].filter(Boolean).join(' ') });
+  }
   return parts.filter((p) => p.text.trim());
 }
 

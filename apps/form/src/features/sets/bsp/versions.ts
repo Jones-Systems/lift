@@ -7,8 +7,8 @@ export const VERSIONS: readonly { title: string; skin: SkinId; idea: string }[] 
   { title: '4. Standard: asks once, the morning after', skin: 'standard', idea: 'You never open a log: Form asks the morning after training, shows every question it plans to ask, and lets ordinary soreness go by itself.' },
   { title: '5. Refined: starts with the appointment', skin: 'refined', idea: 'The page for the physio is the feature: it fills itself from your notes, you fill the gaps, hand over the phone, then keep what they said.' },
   { title: '6. Refined: the quiet days', skin: 'refined', idea: 'Counts how long it has been quiet and only takes a note when it isn’t; weeks are pages, and a settled spot is a closed chapter.' },
-  { title: '7. Refined: ask your own notes', skin: 'refined', idea: 'Talk for ten seconds to keep a note, then ask three plain questions and get answers that show the days they rest on.' },
+  { title: '7. Refined: beside the last bad days', skin: 'refined', idea: 'On a bad day it opens the bad days before it, lined up day by day, so you see how long they lasted and when this one is going on too long.' },
   { title: '8. Clinical: lay one thing over another', skin: 'clinical', idea: 'Three weeks on one strip, with lunges, drives, short nights or stairs laid over it to see which days they share.' },
   { title: '9. Clinical: what the plan changed', skin: 'clinical', idea: 'The plan is the record: every movement eased or left out, why, since when, and a way to accept it, put it back or look again.' },
-  { title: '10. Clinical: agree the line in advance', skin: 'clinical', idea: 'On day one you choose a date and what would make you book someone; Form keeps the promise and asks you to decide that day.' },
+  { title: '10. Clinical: show the moment', skin: 'clinical', idea: 'Slide a 3D person through the lift and mark the exact point where you feel it; the marks move over the weeks, and the plan can stop short of them.' },
 ];

@@ -1,81 +1,93 @@
-// 10. Clinical: agree the line in advance. On the first day you pick a date and what would make you book someone; Form keeps the
-// promise and asks you to decide that day. Several spots live together as dates, not as a list of what is wrong.
-// Learned from general practice, where a good visit ends with "come back if it hasn't changed by then".
+// 10. Clinical: show the moment. You slide a 3D person through the lift, stop where you feel it and leave a mark there. The marks
+// move over the weeks, and the plan can stop a little short of the last one. It starts from the movement, never from a pain score.
+// Learned from video editing, where you stop on the exact frame and drop a marker on the timeline.
 import { useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
-import { Icon } from '../../shared/icons';
-import { countFollow, countLevels, dateOf, newSpot, placeOf, SIGNS, TODAY, type Fn } from './model';
-import { DaySheet, Elsewhere, Kept, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { PointBody } from './body/PointBody';
+import type { PoseMove } from './body/types';
+import { dateOf, NOT_A_CAUSE, sameDaysLine, TODAY, type Moment } from './model';
+import { Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
-import { Btn, Choices, Gap, Go, IconBtn, Pill, Rise, Row, Screen, Txt, Undo, useEnv, useGlide, useStore, type Tab } from './ui';
+import { Btn, Gap, Go, IconBtn, Pill, Rise, Row, Screen, Sheet, Txt, Undo, useEnv, useStore, type Tab } from './ui';
 
-type LineId = 'stairs' | 'way' | 'sleep';
-const LINES: Record<LineId, { pick: string; if: string }> = {
-  stairs: { pick: 'Stairs still aren’t as usual', if: 'the stairs still aren’t as usual' }, way: { pick: 'It still gets in the way', if: 'it still gets in the way' }, sleep: { pick: 'It still wakes me', if: 'it still wakes me' },
-};
-const WHO = ['the physio', 'my doctor', 'someone'] as const;
-/** The way to the date: how much has gone, and where today is. */
-function Way({ from, to }: { from: number; to: number }) {
-  const { skin } = useEnv(), part = Math.min(1, (TODAY - from) / (to - from)), w = useGlide(part);
+type Lift = { id: PoseMove; name: string; place: string; spot: string; way: 'down' | 'up'; start: string };
+const LIFTS: readonly Lift[] = [
+  { id: 'back-squat', name: 'Squat', place: 'kneeL', spot: 'knee', way: 'down', start: 'Standing' }, { id: 'reverse-lunge', name: 'Lunge', place: 'kneeL', spot: 'knee', way: 'down', start: 'Standing' },
+  { id: 'overhead-press', name: 'Press', place: 'shoulderR', spot: 'shoulder', way: 'up', start: 'At the shoulders' },
+];
+/** The shoulder keeps its own limit since the operation. It isn't a mark from these weeks. */
+const PRESS_LIMIT = 70, STEP = 5, SHORT = 10;
+const seed = (later: boolean): Moment[] => [
+  ...([[4, 45], [11, 55], [14, 65], [20, 80]] as const).map(([day, at]): Moment => (later && day >= 14 ? { id: `s${day}`, move: 'back-squat', day, at: 100, feel: 'nothing' } : { id: `s${day}`, move: 'back-squat', day, at, feel: day < 11 ? 'stopped' : 'noticed' })),
+  { id: 'l4', move: 'reverse-lunge', day: 4, at: 40, feel: 'noticed' }, { id: 'l11', move: 'reverse-lunge', day: 11, at: 30, feel: 'stopped' },
+];
+const rounded = (at: number) => Math.max(0, Math.min(100, Math.round(at / STEP) * STEP));
+
+/** The way through the lift as a line beside the person. Dots are earlier marks; drag the line or the person. */
+function Rail({ lift, at, marks, limit, onSlide, high }: { lift: Lift; at: number; marks: readonly Moment[]; limit: number | null; onSlide: (at: number) => void; high: number }) {
+  const { skin } = useEnv(), pad = sp(5), long = Math.max(1, high - pad * 2), down = lift.way === 'down', y = (v: number) => pad + long * (down ? v : 100 - v) / 100, pick = (e: { nativeEvent: { locationY: number } }) => { const k = (e.nativeEvent.locationY - pad) / long * 100; onSlide(rounded(down ? k : 100 - k)); };
+  const named = [marks[0], marks[marks.length - 1]].filter((m, i, l) => !!m && l.indexOf(m) === i && Math.abs(m.at - at) >= 9);
   return (
-    <View accessible accessibilityLabel={`Day ${TODAY - from + 1} of ${to - from + 1}`}><View style={[s.track, { backgroundColor: skin.quiet }]}><Animated.View style={[s.gone, { backgroundColor: skin.markSoft, width: w.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}><View style={[s.now, { backgroundColor: skin.action, borderColor: skin.paper }]} /></Animated.View></View><Gap h={3} /><Row><Txt kind="small" tone="soft" style={s.fill}>{dateOf(from).short}</Txt><Txt kind="smallStrong">{dateOf(to).short}</Txt></Row></View>
+    <View testID="v10-rail" accessible accessibilityRole="adjustable" accessibilityLabel={`How far ${lift.way}`} accessibilityValue={{ text: `${at} percent of the way ${lift.way}` }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onSlide(rounded(at + (e.nativeEvent.actionName === 'increment' ? STEP : -STEP)))}
+      onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderTerminationRequest={() => false} onResponderGrant={pick} onResponderMove={pick} style={s.rail}>
+      <View pointerEvents="none" style={[s.line, { top: pad, height: long, backgroundColor: skin.quiet }]} />
+      {limit === null ? null : <View pointerEvents="none" style={[s.stop, { top: y(limit) - 1, backgroundColor: skin.ink }]} />}
+      {marks.map((m) => <View key={m.id} pointerEvents="none" style={[s.mark, { top: y(m.at) - sp(1.5), backgroundColor: m.feel === 'nothing' ? skin.raised : skin.markSoft, borderColor: skin.markSoft }]} />)}
+      {named.map((m) => <View key={`n${m.id}`} pointerEvents="none" style={[s.name, { top: y(m.at) - sp(2.75) }]}><Txt kind="small" tone="soft" numberOfLines={1}>{dateOf(m.day).short}</Txt></View>)}
+      <View pointerEvents="none" style={[s.thumb, { top: y(at) - sp(4), backgroundColor: skin.action, borderColor: skin.paper }]} />
+    </View>
   );
 }
 export function V10({ start, show }: VersionProps) {
-  const { skin } = useEnv(), store = useStore((d) => { if (start === 'empty') d.spots = d.spots.filter((x) => x.kind === 'always'); });
-  const nav = useNav(({ new: 'signs', story: 'facts', summary: 'page', later: 'decide' } as Record<string, string>)[start] ?? 'home', show), [tab, setTab] = useState<Tab>('today'), signs = useSigns(store, 'line', () => nav.home('home'), start === 'warning' ? 'spreading' : null);
-  const [until, setUntil] = useState(28), [line, setLine] = useState<LineId>('stairs'), [who, setWho] = useState<string>(WHO[0]), [moved, setMoved] = useState(0), [edit, setEdit] = useState<string | null>(null), [day, setDay] = useState<number | null>(null), [draft, setDraft] = useState<{ place: string; weeks: number; line: LineId } | null>(null), [extra, setExtra] = useState<{ name: string; day: number } | null>(null), [change, setChange] = useState(false);
-  const knee = spotOf(store, 'knee');
+  const { calm, scale } = useEnv(), { height } = useWindowDimensions();
+  const store = useStore((d) => { d.moments = start === 'empty' ? [] : seed(start === 'later'); if (start === 'empty') d.spots = d.spots.filter((x) => x.kind === 'always'); });
+  const nav = useNav(({ story: 'marks', summary: 'page' } as Record<string, string>)[start] ?? 'home', show), [tab, setTab] = useState<Tab>('workout'), [ask, setAsk] = useState<'signs' | 'feel' | null>(start === 'new' ? 'signs' : null), signs = useSigns(store, 'mark', () => setAsk(null), start === 'warning' ? 'swelling' : null);
+  const [id, setId] = useState<PoseMove>('back-squat'), [drag, setDrag] = useState<number | null>(start === 'new' ? 70 : null), [sel, setSel] = useState<string | null>(null), [moving, setMoving] = useState(false), [limits, setLimits] = useState<Partial<Record<PoseMove, number | null>>>(start === 'later' ? { 'back-squat': 70 } : {}), [offer, setOffer] = useState(false), [edit, setEdit] = useState(false), [around, setAround] = useState(false);
+  const lift = LIFTS.find((x) => x.id === id)!, all = store.data.moments.filter((m) => m.move === id).sort((a, b) => a.day - b.day), last = all[all.length - 1], first = all[0], press = id === 'overhead-press', shoulder = spotOf(store, 'shoulder');
+  const picked = all.find((m) => m.id === sel) ?? null, limit = press ? (shoulder ? PRESS_LIMIT : null) : limits[id] ?? null, at = drag ?? picked?.at ?? last?.at ?? (press && limit !== null ? limit : 0), high = Math.round(Math.max(210, Math.min(450, height * (scale > 1.3 ? 0.36 : height > 760 ? 0.49 : 0.44))));
+  // Sliding while an earlier mark is open moves that mark; otherwise it looks for where it is felt today.
+  const slide = (x: number) => { setOffer(false); setMoving(!!picked); setDrag(rounded(x)); }, rest = () => { setDrag(null); setSel(null); setMoving(false); setOffer(false); }, go = (x: PoseMove) => { setId(x); rest(); store.clear(); };
+  const move = () => { if (!picked) return; const where = at; store.act('mark', `${dateOf(picked.day).short} moved to ${where}%`, (d) => { const m = d.moments.find((y) => y.id === picked.id); if (m) { m.at = where; if (m.feel === 'nothing') m.feel = 'noticed'; } }); rest(); };
+  const keep = (feel: Moment['feel']) => {
+    const where = feel === 'nothing' ? 100 : at; store.act('mark', feel === 'nothing' ? `${lift.name}: nothing felt today` : `${lift.name}: marked at ${where}%`, (d) => { d.moments = d.moments.filter((m) => !(m.move === id && m.day === TODAY)); d.moments.push({ id: `${id}-today`, move: id, day: TODAY, at: where, feel }); });
+    setAsk(null); rest(); setOffer(feel !== 'nothing');
+  };
   if (signs.screen) return signs.screen;
-  if (nav.at === 'page') return <OnePage store={store} back={nav.deep ? 'Back' : 'Today'} onBack={() => (nav.deep ? nav.back() : nav.home('home'))} />;
-  if (nav.at === 'signs') return <Screen back="Today" onBack={() => nav.home('home')}><Gap h={2} /><SignPick title="These never wait for a date. Is any of this happening?" onSign={signs.ask} onNone={() => nav.go('where')} /></Screen>;
-  if (nav.at === 'where') return <Screen back="Back" onBack={nav.back}><Gap h={2} /><Txt kind="title">Where is it?</Txt><Gap h={5} /><PlaceWords onPick={(place) => { setDraft({ place, weeks: 2, line: 'way' }); nav.go('set'); }} /></Screen>;
-  if (nav.at === 'set' && draft) {
-    const to = TODAY + draft.weeks * 7;
-    return (
-      <Screen back="Back" onBack={nav.back} testID="v10-set" footer={<Btn label="That’s my line" testID="v10-agree" onPress={() => { store.act('line', `${placeOf(draft.place).name}: you’ll decide on ${dateOf(to).short}`, (d) => { d.spots.push(newSpot(`new-${draft.place}`, draft.place, 'aches', 'nothing much')); }); setExtra({ name: placeOf(draft.place).name, day: to }); nav.home('home'); }} />}>
-        <Gap h={2} /><Txt kind="title" accessibilityRole="text">If {LINES[draft.line].if} on {dateOf(to).day} {dateOf(to).month}, I’ll book {who}.</Txt><Gap h={7} />
-        <Txt kind="strong">How long will you give it?</Txt><Gap h={2} /><Choices options={[['1', 'A week'], ['2', 'Two weeks'], ['4', 'Four weeks']]} value={String(draft.weeks)} onPick={(x) => setDraft({ ...draft, weeks: Number(x) })} testID="v10-weeks" /><Gap h={5} />
-        <Txt kind="strong">What would make you go?</Txt><Gap h={2} /><Choices options={(Object.keys(LINES) as LineId[]).map((k) => [k, LINES[k].pick] as const)} value={draft.line} onPick={(x) => setDraft({ ...draft, line: x as LineId })} testID="v10-line" /><Gap h={5} />
-        <Txt kind="strong">Who?</Txt><Gap h={2} /><Choices options={WHO.map((x) => [x, x.replace(/^(the|my) /, (m) => (m === 'my ' ? 'My ' : 'The ')).replace(/^someone/, 'Someone')] as const)} value={who} onPick={setWho} /></Screen>
-    );
-  }
-  const w1 = knee ? countLevels(knee.days, 0, 6) : null, w3 = knee ? countLevels(knee.days, 14, 20) : null, f1 = knee ? countFollow(knee.days, 'stairs', 0, 6) : null, f3 = knee ? countFollow(knee.days, 'stairs', 14, 20) : null;
-  const facts = knee && w1 && w3 && f1 && f3 ? ([['Stairs as usual', f1.usual, f3.usual], ['Got in the way', w1.inWay, w3.inWay], ['Noticed at all', w1.noticed, w3.noticed]] as const) : [];
-  const Facts = () => <View>{facts.map(([name, a, b]) => <Row key={name} style={s.fact}><Txt style={s.fill}>{name}</Txt><Txt tone="soft">{a} {a === 1 ? 'day' : 'days'}</Txt><Icon name="arrow-right" size={size.iconSmall} color={skin.soft} /><Txt kind="strong">{b} {b === 1 ? 'day' : 'days'}</Txt></Row>)}<Txt kind="small" tone="soft">The first week, then the last. Counted from your notes.</Txt></View>;
-  if (nav.at === 'decide' && knee) return (
-    <Screen back="Today" onBack={() => nav.home('home')} testID="v10-decide">
-      <Gap h={2} /><Txt tone="soft">Tuesday 5 January</Txt><Txt kind="hero">Today’s the day you picked.</Txt><Gap h={3} /><Txt kind="lead">“If {LINES[line].if}, I’ll book {who}.”</Txt><Gap h={6} /><Facts /><Gap h={6} />
-      <Btn label={`Book ${who}`} onPress={() => nav.go('booked')} testID="v10-book" style={s.stack} />
-      <Btn tone="quiet" label="It has settled" testID="v10-settled" onPress={() => { store.act('line', 'Settled. It stays in your past', (d) => { const k = d.spots.find((x) => x.id === 'knee')!; k.kind = 'settled'; k.quietSince = '26 December'; }); nav.home('home'); }} style={s.stack} />
-      {moved ? <Txt tone="soft">You’ve already moved this date once.</Txt> : <Btn tone="plain" label="Give it two more weeks" testID="v10-more" onPress={() => { setMoved(1); setUntil(42); nav.home('home'); }} />}
+  if (nav.at === 'page') return <OnePage store={store} back={nav.deep ? 'Back' : 'Workout'} onBack={() => (nav.deep ? nav.back() : nav.home('home'))} />;
+  if (nav.at === 'marks') return (
+    <Screen back="Workout" onBack={() => nav.home('home')} testID="v10-marks"><Gap h={2} /><Txt kind="title">Every mark</Txt><Gap h={1} /><Txt tone="soft">Tap a mark to see it on the person, or to change it.</Txt><Undo store={store} at="marks" />
+      {LIFTS.map((l) => { const list = store.data.moments.filter((m) => m.move === l.id).sort((a, b) => b.day - a.day); return list.length ? <View key={l.id} style={s.group}><Txt kind="head">{l.name}</Txt><Gap h={2} />
+        {list.map((m) => <Row key={m.id} style={s.entry}><Go icon={null} label={dateOf(m.day).short} onPress={() => { go(l.id); setSel(m.id); nav.home('home'); }} testID={`v10-mark-${m.id}`} style={s.date} /><Txt style={s.fill}>{m.feel === 'nothing' ? 'All the way, nothing felt' : `${m.at}% ${l.way}, ${m.feel === 'stopped' ? 'it stopped you' : 'you noticed it'}`}</Txt><IconBtn icon="trash-2" label={`Delete the mark from ${dateOf(m.day).short}`} onPress={() => store.act('marks', `${dateOf(m.day).short} deleted`, (d) => { d.moments = d.moments.filter((x) => x.id !== m.id); })} /></Row>)}</View> : null; })}
+      {store.data.moments.length ? null : <><Gap h={4} /><Txt kind="lead">No marks yet.</Txt></>}<Gap h={4} />
+      <Go label="What was going on around it" icon={around ? 'chevron-up' : 'chevron-down'} onPress={() => setAround(!around)} testID="v10-around" />{around ? <Rise><Txt>{sameDaysLine(spotOf(store, 'knee')?.days ?? [], 'lunges')}</Txt><Txt tone="soft">{NOT_A_CAUSE}</Txt></Rise> : null}<Go label="One page for an appointment" onPress={() => nav.go('page')} testID="v10-page" /><Private />
     </Screen>
   );
-  if (nav.at === 'booked') return (
-    <Screen back="Back" onBack={nav.back} testID="v10-booked"><Gap h={2} /><Txt kind="title">What to say when you call</Txt><Gap h={3} /><Txt kind="lead">“My left knee has ached going down stairs since 8 December. I said I’d come in if it hadn’t cleared by now.”</Txt><Gap h={6} /><Btn label="Get the page ready" onPress={() => nav.go('page')} testID="v10-page" /><Gap h={2} /><Btn tone="quiet" label="Remind me tomorrow at 9" onPress={() => { store.act('line', 'Form will remind you tomorrow at 9', () => undefined); nav.home('home'); }} testID="v10-remind" /></Screen>
-  );
-  if (nav.at === 'facts' && knee) return (
-    <Screen back="Today" onBack={() => nav.home('home')} testID="v10-facts" over={day !== null ? <DaySheet store={store} day={day} at="facts" onClose={() => setDay(null)} /> : null}><Gap h={2} /><Txt kind="title">Then and now</Txt><Undo store={store} at="facts" /><Gap h={4} /><Facts /><Gap h={7} />
-      <Txt kind="head">Your notes, day by day</Txt><Gap h={1} /><Txt tone="soft">Darker days got in the way. Tap any day to change it.</Txt><Gap h={3} /><Row wrap gap={1.5}>{knee.days.slice(0, TODAY).map((d, i) => <Pill key={i} label={String(dateOf(i).day)} onPress={() => setDay(i)} testID={`v10-day-${i}`} selected={d.level === 2} style={[s.date, d.level === 1 && { backgroundColor: skin.markFaint }, !d.level && { backgroundColor: skin.raised }]} />)}</Row><Gap h={5} /><Go label="Take it to someone" onPress={() => nav.go('page')} />
-    </Screen>
-  );
-  if (tab !== 'today') return <Elsewhere tab={tab} onTab={setTab} link={knee ? `Left knee: you decide on ${dateOf(until).short}` : 'Sore spots'} onLink={() => setTab('today')} />;
-  const answer = knee?.days[TODAY].follow.stairs, live = knee?.kind === 'now';
+  if (tab !== 'workout') return <Elsewhere tab={tab} onTab={setTab} link={last ? `Squat: marked at ${last.at}%` : 'Show where it hurts in a lift'} onLink={() => setTab('workout')} />;
+  const fine = !press && all.length > 1 && all.slice(-2).every((m) => m.feel === 'nothing') && limit !== null, felt = last && last.feel !== 'nothing', shown = picked ?? (drag === null ? last : null);
+  const when = (m: Moment) => (m.day === TODAY ? 'today' : `on ${dateOf(m.day).short}`);
+  const line = drag !== null ? (moving && picked ? `${lift.way}. Move ${dateOf(picked.day).short} to here?` : `of the way ${lift.way}. Do you feel it here?`) : shown ? (shown.feel === 'nothing' ? `of the way ${lift.way}, and nothing felt ${when(shown)}.` : `of the way ${lift.way}. You felt it here ${when(shown)}.`) : press && limit !== null ? 'of the way up. Your own limit since 2014.' : `of the way ${lift.way}. Slide to where you feel it.`;
+  const under = drag !== null || press ? null : picked ? null : first && last && first !== last ? (first.at < last.at ? `It was ${first.at}% ${when(first)}. Slide the person, or the line, to mark today.` : first.at > last.at ? `It was ${first.at}% ${when(first)}.` : `The same as ${when(first)}.`) : null;
   return (
-    <Screen tab={tab} onTab={setTab} testID="v10-home" over={edit ? <SpotSheet store={store} id={edit} at="line" onClose={() => setEdit(null)} /> : null}>
-      <Row><Txt tone="soft" style={s.fill}>{dateOf(TODAY).long}</Txt>{live ? <IconBtn icon="pencil" label="Edit the left knee" onPress={() => setEdit('knee')} style={s.edge} testID="v10-edit" /> : null}</Row>
-      {live ? <>
-        <Row gap={4}><Txt kind="number">{until - TODAY}</Txt><View style={s.fill}><Txt kind="lead">days until you decide about your left knee.</Txt></View></Row><Gap h={4} /><Way from={0} to={until} /><Gap h={4} />
-        <Txt kind="lead">“If {LINES[line].if} by then, I’ll book {who}.”</Txt><Row wrap gap={5}><Go label="Change my line" icon={change ? 'chevron-up' : 'chevron-down'} onPress={() => setChange(!change)} testID="v10-change" /><Go label="Decide now" onPress={() => nav.go('decide')} testID="v10-now" /></Row>
-        {change ? <Rise><Choices options={(Object.keys(LINES) as LineId[]).map((k) => [k, LINES[k].pick] as const)} value={line} onPick={(x) => setLine(x as LineId)} /><Gap h={2} /><Choices options={[['24', '1 January'], ['28', '5 January'], ['35', '12 January']]} value={String(until)} onPick={(x) => setUntil(Number(x))} /><Gap h={2} /></Rise> : null}<Kept store={store} at="line" /><Gap h={3} />
-        <Txt kind="strong">Stairs today?</Txt><Gap h={2} /><Choices testID="v10-stairs" options={[['usual', 'As usual'], ['careful', 'Carefully'], ['avoided', 'Avoided']]} value={answer} onPick={(x) => store.act('answer', 'Noted for today', (d) => { const t = d.spots.find((y) => y.id === 'knee')!.days[TODAY]; t.follow.stairs = x as Fn; })} /><Undo store={store} at="answer" /><Gap h={2} />
-        <Go label="Then and now" onPress={() => nav.go('facts')} testID="v10-facts-link" />
-      </> : <Rise><Txt kind="hero">No dates to keep</Txt><Gap h={3} /><Txt kind="lead">When something starts to hurt, choose how long you’ll give it. Form holds you to it.</Txt><Kept store={store} at="line" /><Gap h={3} /></Rise>}
-      {extra ? <Rise><Row><Txt style={s.fill}><Txt kind="strong">{extra.name}</Txt>: you decide on {dateOf(extra.day).short}</Txt></Row><Gap h={2} /></Rise> : null}
-      <Btn tone="quiet" label="Something new hurts" onPress={() => nav.go('signs')} testID="v10-new" /><Gap h={5} />
-      <Txt kind="strong">These never wait for a date</Txt><Gap h={2} /><Row wrap>{SIGNS.map((x) => <Pill key={x.id} label={x.label} onPress={() => signs.ask(x.id)} testID={`v10-sign-${x.id}`} />)}</Row><Gap h={4} />
-      <Txt tone="soft">Always kept in mind: right shoulder, operation in 2014. Lower back, quiet since 12 December.</Txt><Private />
+    <Screen tab={tab} onTab={setTab} testID="v10-home" footer={picked && moving ? <Row><Btn label={`Move it to ${at}%`} onPress={move} style={s.half} testID="v10-move" /><Btn tone="quiet" label="Leave it" onPress={rest} style={s.other} testID="v10-leave-it" /></Row>
+      : picked ? <Row><Btn tone="quiet" label="Done" onPress={rest} style={s.half} testID="v10-done" /><Btn tone="plain" label="Delete" onPress={() => { store.act('mark', `${dateOf(picked.day).short} deleted`, (d) => { d.moments = d.moments.filter((m) => m.id !== picked.id); }); rest(); }} testID="v10-delete" /></Row>
+      : <Row><Btn label="I feel it here" onPress={() => setAsk('signs')} disabled={at === 0} style={s.half} testID="v10-here" /><Btn tone="quiet" label="Not at all" onPress={() => keep('nothing')} style={s.other} testID="v10-nothing" /></Row>}
+      over={ask ? <Sheet title={ask === 'signs' ? `${lift.name}, ${at}% ${lift.way}` : 'What does it do there?'} onClose={() => setAsk(null)} testID="v10-sheet">{ask === 'signs' ? <SignPick compact title="First, any of these?" onSign={signs.ask} onNone={() => setAsk('feel')} /> : <><Btn tone="quiet" label="I notice it and carry on" onPress={() => keep('noticed')} style={s.stack} testID="v10-noticed" /><Btn tone="quiet" label="It stops me" onPress={() => keep('stopped')} testID="v10-stopped" /><Gap h={4} /><Txt tone="soft">Hurting, not hard work. A heavy set that burns doesn’t need a mark.</Txt></>}</Sheet> : edit ? <SpotSheet store={store} id={lift.spot} at="mark" onClose={() => setEdit(false)} /> : null}>
+      <Row><Row wrap style={s.fill}>{LIFTS.map((x) => <Pill key={x.id} role="radio" selected={id === x.id} label={x.name} onPress={() => go(x.id)} testID={`v10-lift-${x.id}`} />)}</Row><IconBtn icon="list" label="Every mark" onPress={() => nav.go('marks')} testID="v10-all" style={s.edge} /></Row><Gap h={3} />
+      <Row gap={3} wrap={scale > 1.3} style={scale > 1.3 ? null : s.top}><Txt kind="number">{at}%</Txt><View style={scale > 1.3 ? null : s.fill}><Txt kind={scale > 1.3 ? 'body' : 'lead'}>{line}</Txt></View></Row>
+      <View style={{ height: high }}>
+        <View style={s.stage}><PointBody skin="clinical" view="front" calm={calm} top={sp(2)} bottom={sp(2)} pose={{ move: id, at }} onSlide={slide} label={`A 3D person part way through a ${lift.name.toLowerCase()}, ${at} percent ${lift.way}. Slide up and down to move, sideways to turn.`} marks={press ? (shoulder ? [{ id: 'spot', place: lift.place, tone: 'always', size: 0.05 }] : []) : store.data.moments.length || drag !== null ? [{ id: 'spot', place: lift.place, tone: 'now', size: 0.3 }] : []} onMark={() => setEdit(true)} /></View>
+        <Rail lift={lift} at={at} marks={all} limit={limit} onSlide={slide} high={high} />
+      </View>
+      <Kept store={store} at="mark" />
+      {fine ? <Rise key="fine"><Txt>Nothing felt in the last two squat days. Your plan still stops at {limit}%.</Txt><Row wrap gap={5}><Go label="Take the stop away" icon={null} onPress={() => setLimits({ ...limits, [id]: null })} testID="v10-clear" /><Txt tone="soft">or leave it.</Txt></Row></Rise>
+        : offer && felt ? <Rise key="offer"><Txt kind="strong">Should Thursday’s {lift.name.toLowerCase()} stop short of this?</Txt><Row wrap gap={5}><Go label={`Stop at ${Math.max(STEP, last.at - SHORT)}%`} icon={null} onPress={() => { setLimits({ ...limits, [id]: Math.max(STEP, last.at - SHORT) }); setOffer(false); }} testID="v10-stop" /><Go label="Leave my plan alone" icon={null} onPress={() => setOffer(false)} testID="v10-leave" /></Row></Rise>
+          : limit !== null && !press ? <Rise key="limit"><Row wrap gap={4}><Txt style={s.shrink}>Your plan stops at {limit}%, the dark line.</Txt><Go label="Undo" icon={null} onPress={() => setLimits({ ...limits, [id]: null })} testID="v10-unstop" /></Row></Rise>
+            : press ? <Txt tone="soft">Always kept in mind. {shoulder ? 'Form never plans a press past the dark line.' : ''}</Txt> : <Txt tone="soft">{picked && !moving ? 'Slide to change this mark.' : under ?? 'Slide the person, or the line beside them.'}</Txt>}
     </Screen>
   );
 }
-const s = StyleSheet.create({ fill: { flex: 1 }, stack: { marginBottom: sp(2) }, edge: { marginRight: -sp(3) }, track: { height: sp(2.5), borderRadius: size.round, marginTop: sp(3) }, gone: { height: '100%', borderRadius: size.round, alignItems: 'flex-end', justifyContent: 'center' }, now: { width: sp(7), height: sp(7), borderRadius: size.round, borderWidth: size.ring, marginRight: -sp(3) }, fact: { minHeight: sp(10) }, date: { width: sp(12), paddingHorizontal: 0 } });
+const s = StyleSheet.create({
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, half: { flex: 1.5 }, other: { flex: 1 }, stack: { marginBottom: sp(2) }, edge: { marginRight: -sp(3) }, group: { marginTop: sp(6) }, entry: { minHeight: size.target }, date: { minWidth: sp(17) },
+  stage: { position: 'absolute', left: -size.gutter, right: sp(9), top: 0, bottom: 0 }, rail: { position: 'absolute', right: -sp(2), top: 0, bottom: 0, width: sp(24) }, line: { position: 'absolute', right: sp(4), width: sp(2), borderRadius: size.round },
+  top: { minHeight: sp(19) }, stop: { position: 'absolute', right: -sp(1), width: sp(12), height: size.ring, borderRadius: size.round }, mark: { position: 'absolute', right: sp(3.5), width: sp(3), height: sp(3), borderRadius: size.round, borderWidth: size.rule }, name: { position: 'absolute', right: sp(9), alignItems: 'flex-end' }, thumb: { position: 'absolute', right: sp(1), width: sp(8), height: sp(8), borderRadius: size.round, borderWidth: size.ring },
+});
