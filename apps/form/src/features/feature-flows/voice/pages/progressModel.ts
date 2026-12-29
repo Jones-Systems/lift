@@ -251,7 +251,7 @@ export function headlineOf(app: AppState, buckets: readonly Bucket[], range: Ran
   const between = (from: number, to: number) => valueOf(movesSum(entriesOf(app).filter((entry) => entry.at >= from && entry.at <= to).flatMap((entry) => entry.moves)), lift);
   if (range === 'lifetime') {
     const month = value - (picked ? valueOf(buckets[picked - 1].sum, lift) : 0);
-    return { ...head, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${lift === 'push' ? plural(month, 'push-up') : `${amount(month, lift)} lifted`} in ${nameOf(picked - 1)}.` };
+    return { ...head, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${lift === 'push' ? plural(month, 'push-up') : amount(month, lift)} in ${nameOf(picked - 1)}.` };
   }
   if (range === 'week') {
     if (picked < last) return { ...head, fact: picked ? against(value, valueOf(buckets[picked - 1].sum, lift), lift, 'the week before') : done, more: picked ? done : '' };
@@ -268,7 +268,7 @@ export function headlineOf(app: AppState, buckets: readonly Bucket[], range: Ran
   const from = dayIn(month - 1, 1);
   const to = from + TODAY - dayIn(month, 1);
   const best = all.indexOf(Math.max(...all));
-  return { ...head, fact: against(value, between(from, to), lift, `by ${dateWords(to)}`), more: best === month ? 'Already your highest month.' : `${nameOf(best)} was your highest month: ${amount(all[best], lift)}.` };
+  return { ...head, fact: against(value, between(from, to), lift, `by ${dateWords(to)}`), more: best === month ? 'Already your highest month.' : `${nameOf(best)} was your highest month.` };
 }
 
 /* ---------------- the minutes chart ---------------- */

@@ -132,8 +132,8 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const looking = useMemo<readonly TargetId[]>(() => (phase === 'thinking' && reply ? reply.looking : []), [phase, reply]);
   const working = phase === 'doing' && reply && coach.step >= 0 ? reply.steps[coach.step].target : null;
   // Once it is done, the last thing it changed stays in view above the sheet.
-  const landed = phase === 'done' && reply ? reply.steps[reply.steps.length - 1].target : null;
-  const watched = working ?? looking[0] ?? landed;
+  const landed = phase === 'done' && reply ? reply.steps : null;
+  const watched = working ?? looking[0] ?? null;
 
   /** Scrolls the page so a target sits in the part the conversation, when open, leaves free. */
   const home = useRef<number | null>(null);
@@ -157,10 +157,14 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     }));
   }, [insets.bottom, insets.top, isOpen, reduce]);
   useEffect(() => {
-    if (!watched) return undefined;
-    const id = setTimeout(() => reveal(watched), 60);
+    if (!watched && !landed) return undefined;
+    const id = setTimeout(() => {
+      // Something the coach left out has no place any more, so the last change that does is shown.
+      const target = watched ?? [...landed!].reverse().find((step) => nodes.current.has(step.target))?.target;
+      if (target) reveal(target);
+    }, 60);
     return () => clearTimeout(id);
-  }, [watched, sheetHeight, reveal]);
+  }, [watched, landed, sheetHeight, reveal]);
 
   const { undoable } = coach;
   // The finish page has its own way back, so the note stays off it.

@@ -161,6 +161,8 @@ export type Intent = Readonly<{
   page: PageId | null;
   /** A second page the change can be watched on, so the coach stays there when it is already open. */
   also?: PageId;
+  /** Where it hurts, so a later swap keeps clear of it. */
+  part?: Part;
   /** Opens the list of past workouts on Progress. */
   open?: 'history';
   /** What the person says out loud. */
@@ -293,7 +295,7 @@ const todo = (block: Block) => block.sets.some((item) => !item.done);
 /** Someone says where it hurts. Advice first; nothing changes until they say so. */
 function hurt(part: Part, id: IntentId = `hurt:${part}`): Intent {
   return {
-    id, page: null, opener: `My ${part}`, say: `My ${part} hurts.`, match: /$^/,
+    id, part, page: null, opener: `My ${part}`, say: `My ${part} hurts.`, match: /$^/,
     reply: (app) => {
       const over = app.workout.status === 'finished';
       return answer(over ? `Give your ${part} a rest for now.` : `Let’s give your ${part} a rest.`, 'If it’s sharp, swollen or came on suddenly, stop and see a doctor. Never work through pain.', 'I’m with you',
@@ -305,7 +307,7 @@ function hurt(part: Part, id: IntentId = `hurt:${part}`): Intent {
 /** Takes the load off a sore place: the exercise in hand is swapped, and later ones that strain it are left out. */
 function ease(part: Part): Intent {
   return {
-    id: `ease:${part}`, page: 'workout', also: 'today', opener: `Go easy on my ${part}`, detail: 'Swap or leave out what strains it', say: `Can you go easy on my ${part}?`, match: /$^/,
+    id: `ease:${part}`, part, page: 'workout', also: 'today', opener: `Go easy on my ${part}`, detail: 'Swap or leave out what strains it', say: `Can you go easy on my ${part}?`, match: /$^/,
     reply: (app) => {
       const { moves, standIn } = STRAINS[part];
       const { blocks, status } = app.workout;
@@ -327,6 +329,8 @@ function ease(part: Part): Intent {
         headline: here ? `${capital(to.plural)} instead of ${MOVES[mine[0].move].plural}.` : `No ${gone} today.`,
         why: `${here && gone ? `No ${gone} today. ` : ''}Stop if anything still hurts.`,
         undoneSay: 'Your workout is as it was.', undo: restoreBlocks(mine.map((item) => item.id)), mark: `Coach eased the load on your ${part}`,
+        // After Put back the same way out is still there.
+        offers: [`ease:${part}`, ...(status === 'active' ? ['stop-here' as const] : [])],
       };
     },
   };
@@ -354,7 +358,7 @@ function leaveOut(move: MoveId | null, id: IntentId = move ? `leave:${move}` : '
           apply: some ? (now) => ({ ...now, workout: { ...now.workout, blocks: now.workout.blocks.map((item) => (item.id === block.id ? { ...item, sets: item.sets.filter((set) => set.done) } : item)) } }) : dropBlock(block.id),
         }],
         headline: current && app.workout.status === 'active' ? `On to ${MOVES[others[0].move].plural}.` : `No ${name} today.`, why: some ? 'The sets you did still count.' : 'The rest of your workout is the same.',
-        undoneSay: `Your ${name} are back.`, undo: restoreBlocks([]), mark: `Coach left out ${some ? 'the rest of your ' : ''}${name}`,
+        undoneSay: `Your ${name} are back.`, undo: restoreBlocks([]), mark: some ? `Coach moved on to ${MOVES[others[0].move].plural}` : `Coach left out ${name}`,
       };
     },
   };

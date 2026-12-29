@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { haptic } from '../../shared/motion';
 import {
-  greetingFor, intentById, openersFor, PAUSE_OPENERS, readRequest, type AppState, type Intent, type IntentId, type PageId, type Reply,
+  greetingFor, intentById, openersFor, PAUSE_OPENERS, readRequest, type AppState, type Intent, type IntentId, type PageId, type Part, type Reply,
 } from './model';
 import { showHistory } from './pages/progressModel';
 import { hush, speak } from './speech';
@@ -101,8 +101,12 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     after((reply.steps.length - 1) * voice.pace.step + voice.pace.land + voice.pace.finish, () => { haptic('success'); setTalk((now) => ({ ...now, phase: 'done' })); });
   }, [after, clear, setApp]);
 
+  /** What the person has said hurts. From then on a plain "swap" keeps clear of it. */
+  const sore = useRef<Part | null>(null);
   /** Thinks about a request, going to the page it belongs to first. */
-  const think = useCallback((intent: Intent, asked: string, byVoice: boolean) => {
+  const think = useCallback((asks: Intent, asked: string, byVoice: boolean) => {
+    if (asks.part) sore.current = asks.part;
+    const intent = asks.id === 'swap-sets' && sore.current ? intentById(`ease:${sore.current}`) : asks;
     clear();
     finish();
     const { page: here, workout } = latest.current;

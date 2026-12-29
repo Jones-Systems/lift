@@ -30,8 +30,8 @@ export const today = {
     sentHeight: 48,
   },
 
-  /** How wide a letter is before a name has been measured, and room enough to measure the longest word in. */
-  names: { em: 0.57, ruler: 900 },
+  /** How wide a letter is before a name has been measured, room enough to measure the longest word in, and a little spare when a name has to shrink. */
+  names: { em: 0.57, ruler: 900, spare: 0.97 },
 
   /** When to look whether something has stopped gliding, in milliseconds. */
   reveal: { first: 240, every: 80, tries: 14 },

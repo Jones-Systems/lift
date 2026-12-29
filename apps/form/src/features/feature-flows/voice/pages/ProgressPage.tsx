@@ -63,7 +63,7 @@ function Charts({ app, update }: PageProps) {
   // At large text some of the sentence goes under the chart, so the chart itself stays on the first screen.
   const { fact, more, ...words } = headlineOf(app, buckets, range, lift, focus);
   const under = !large ? '' : short ? `${fact} ${more}`.trim() : more;
-  const headline = <Headline {...words} fact={large && short ? '' : fact} more={large ? '' : more} face={`${range}-${lift}-${focus}`} />;
+  const headline = <Headline {...words} fact={large && short ? '' : fact} more={large ? '' : more} face={`${range}-${lift}-${focus}`} of={`${range}-${words.unit}`} />;
   const chart = range === 'lifetime' ? <LineChart buckets={buckets} lift={lift} picked={focus} onPick={choose} /> : <BarChart buckets={buckets} range={range} lift={lift} picked={picked} onPick={choose} />;
   return (
     <View style={s.page} testID="progress-page">
@@ -91,18 +91,20 @@ function Count({ value, format = grouped, role, strong, style, testID }: {
   return <AnimatedNumber value={value} format={format} role={role} durationMs={p.motion.number} testID={testID} style={[faceOf(role), points, strong && lettering.strong, { color: ground.ink }, style]} />;
 }
 
-function Headline({ title, value, unit, fact, more, face }: { title: string; value: number; unit: string; fact: string; more: string; face: string }) {
+function Headline({ title, value, unit, fact, more, face, of }: { title: string; value: number; unit: string; fact: string; more: string; face: string; of: string }) {
   const { compact, large } = useFlowEnv();
   const { fontSize, lineHeight } = useCapped('pageTitle');
   const total = large ? { fontSize, lineHeight } : compact ? s.totalCompact : s.total;
   return (
     <View style={s.headline}>
       <Turn face={title}><Say role="bodyStrong" accessibilityRole="header">{title}</Say></Turn>
-      <View style={s.number}>
-        {/* It counts to a new amount of the same thing; going from kilograms to push-ups, one takes the other's place. */}
-        <Turn face={unit}><Count key={unit} value={value} role="stat" testID="progress-total" style={[lettering.display, s.figures, total]} /></Turn>
-        <Turn face={unit}><Say role={large ? 'bodyStrong' : 'sectionTitle'} tone="soft">{unit}</Say></Turn>
-      </View>
+      {/* It counts to a new amount within one range. Another range or unit is another thing, so that one takes its place. */}
+      <Turn face={of}>
+        <View style={s.number}>
+          <Count key={of} value={value} role="stat" testID="progress-total" style={[s.figures, total]} />
+          <Say role={large ? 'bodyStrong' : 'sectionTitle'} tone="soft">{unit}</Say>
+        </View>
+      </Turn>
       {/* Two lines are kept for the words, so the chart stays where it is from one range to the next. */}
       {fact ? <Turn face={face} style={large ? null : s.fact}><Say role="body"><Say role="bodyStrong">{fact}</Say>{more ? ` ${more}` : ''}</Say></Turn> : null}
     </View>
@@ -354,7 +356,7 @@ function LineChart({ buckets, lift, picked, onPick }: { buckets: readonly Bucket
         <View {...hidden} style={[s.tick, s.tickLast, { top: top + plot, height: foot }]}><Say role="meta" tone="accent" style={lettering.strong}>{buckets[last].label}</Say></View>
         <Slide testID="progress-slide" count={buckets.length} from={1} at={nearest} chosen={picked} onPick={onPick} label="Total since the start" value={`${buckets[picked].words}, ${amount(values[picked], lift)}`} />
       </View>
-      <Say role="meta" tone="soft" style={s.under}>Tap or slide along the line to see any date.</Say>
+      <Say role="meta" tone="soft" style={s.under}>Tap or slide to see any date.</Say>
     </View>
   );
 }

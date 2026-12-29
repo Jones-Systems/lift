@@ -226,14 +226,17 @@ function Choice({ move, from, verb, onPress, testID }: { move: MoveId; from?: Mo
 /** One exercise while the workout is being edited. One that has been started stays. */
 function EditRow({ item, first, last, locked, onUp, onRemove }: { item: Block; first: boolean; last: boolean; locked: boolean; onUp: () => void; onRemove: () => void }) {
   const name = MOVES[item.move].name;
+  const { large } = useFlowEnv();
   return (
-    <View style={s.row}>
-      <View style={s.fill}>
+    <View style={large ? s.rowLarge : s.row}>
+      <View style={large ? null : s.fill}>
         <MoveName role="bodyStrong" name={name} />
         <Say role="meta" tone="soft">{locked ? 'Started, so it stays' : amountOf(item)}</Say>
       </View>
-      <Round icon="arrow-left" style={s.up} label={`Move ${name} up`} testID={`plan-up-${item.id}`} disabled={first} onPress={onUp} />
-      <Round icon="trash-2" label={`Remove ${name}`} testID={`plan-remove-${item.id}`} disabled={last || locked} onPress={onRemove} />
+      <View style={s.moves}>
+        <Round icon="arrow-left" style={s.up} label={`Move ${name} up`} testID={`plan-up-${item.id}`} disabled={first} onPress={onUp} />
+        <Round icon="trash-2" label={`Remove ${name}`} testID={`plan-remove-${item.id}`} disabled={last || locked} onPress={onRemove} />
+      </View>
     </View>
   );
 }
@@ -305,6 +308,9 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: plan.small },
   close: { width: o.closeSize, minHeight: o.closeSize, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: plan.exercise.minHeight, flexDirection: 'row', alignItems: 'center', gap: plan.exercise.gap, borderRadius: plan.exercise.radius, borderCurve: 'continuous' },
+  /** Large words take the whole line, with the buttons under them. */
+  rowLarge: { gap: plan.small, paddingVertical: plan.small },
+  moves: { flexDirection: 'row', gap: plan.exercise.gap },
   rowOpen: { minHeight: plan.exercise.openHeight },
   opened: { paddingBottom: plan.small },
   detail: { gap: plan.medium },

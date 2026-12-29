@@ -34,7 +34,8 @@ function TopLine({ title, held, onPause }: { title: string; held: boolean; onPau
       <View style={s.top}>
         <View style={large ? s.nameLarge : s.name}>
           <RunClock held={held} />
-          <Say role="meta" tone="soft" style={s.title}>{held ? 'Paused' : title}</Say>
+          {/* Large words leave the workout's name out here, so the sets come up sooner. */}
+          {large && !held ? null : <Say role="meta" tone="soft" style={s.title}>{held ? 'Paused' : title}</Say>}
         </View>
         <Round testID="voice-pause" label={held ? 'Resume workout' : 'Pause workout'} icon={held ? 'play' : 'pause'} on={held} onPress={held ? carryOn : onPause} />
       </View>

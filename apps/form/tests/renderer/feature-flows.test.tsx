@@ -427,6 +427,19 @@ describe('Voice coaching v3', () => {
     expect(screen.queryByTestId('voice-question')).toBeNull();
   });
 
+  test('once something hurts, a plain swap keeps clear of it', async () => {
+    await render(inColumn(<VoiceCoach state="workout" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await ask('My back hurts');
+    await settle(voice.pace.think);
+    await ask('swap');
+    await settle(voice.pace.think);
+    await settleChange(4);
+    expect(screen.getByLabelText(/^Set 3, Calf raise/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-undo'));
+    expect(screen.getByLabelText(/^Set 3, Dumbbell squat/)).toBeTruthy();
+  });
+
   test('another look at the charts offers the way back, not Put back', async () => {
     await render(inColumn(<VoiceCoach state="progress" />));
     await fireEvent.press(screen.getByTestId('voice-disc'));

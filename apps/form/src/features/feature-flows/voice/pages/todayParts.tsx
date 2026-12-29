@@ -112,7 +112,7 @@ export function MoveName({ name, role, style, onEm }: { name: string; role: Type
   const { fontSize, lineHeight } = useCapped(role, DISPLAY_ROLES.includes(role) ? undefined : Infinity);
   const [room, setRoom] = useState(0);
   const [need, setNeed] = useState(0);
-  const fit = room && need > room ? room / need : 1;
+  const fit = room && need > room ? (room / need) * today.names.spare : 1;
   const base = typeStyles[role];
   // The system scales native text itself, so there the size is given before scaling.
   const size = emulated ? { fontSize: fontSize * fit, lineHeight: lineHeight * fit } : { fontSize: (base.fontSize ?? 0) * fit, lineHeight: (base.lineHeight ?? 0) * fit };
