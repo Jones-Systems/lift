@@ -111,3 +111,43 @@ test('the release Podfile excludes form-health and nothing else', async () => {
   assert.ok(all.includes('form-health'));
   assert.deepEqual(modules('--exclude', 'form-health'), all.filter(name => name !== 'form-health'));
 });
+
+test('the release check names independent problems without loading overlays or printing values', () => {
+  const { checkRelease } = require('./check-release.cjs');
+  const marker = 'private-test-value';
+  const report = checkRelease({ FORM_PRIVATE_OVERLAY_FILE: marker, EXPO_PUBLIC_FORM_API_URL: marker,
+    FORM_SITE_URL: marker, EXPO_PUBLIC_FORM_MEMBERSHIP: marker, EXPO_PUBLIC_FORM_APPLE_HEALTH: '1' });
+  for (const key of ['FORM_BUILD_PROFILE', 'FORM_PRIVATE_OVERLAY_FILE', 'EXPO_PUBLIC_FORM_API_URL', 'FORM_SITE_URL',
+    'EXPO_PUBLIC_FORM_MEMBERSHIP', 'EXPO_PUBLIC_FORM_APPLE_HEALTH']) assert.ok(report.missing.some(text => text.includes(key)), key);
+  assert.ok(!JSON.stringify(report).includes(marker));
+});
+
+test('the release check distinguishes unknown, gated and usable starter APIs', () => {
+  const { checkRelease } = require('./check-release.cjs');
+  const env = { ...RELEASE, FORM_SITE_URL: 'https://form.example.com', FORM_IOS_BUILD_NUMBER: '12' };
+  const server = { check: 'startup-config-preflight', valid: true, registration: 'open', credentialMailConfigured: true,
+    starterPlanEnabled: true, accountDeletionConfigured: true, accountExportEnabled: true };
+  assert.ok(checkRelease(env).review.some(note => note.includes('unverified')));
+  assert.ok(checkRelease(env, { valid: true }).missing.length);
+  assert.deepEqual(checkRelease(env, server).missing, []);
+  for (const field of ['webRootConfigured', 'formPlusRequired']) {
+    const result = checkRelease(env, { ...server, [field]: true, starterPlanEnabled: false,
+      accountDeletionConfigured: false, credentialMailConfigured: false, registration: 'closed' });
+    for (const term of ['Form Plus', 'FORM_STARTER_FIRST_PLAN', 'account deletion', 'recovery', 'registration'])
+      assert.ok(result.missing.some(issue => issue.includes(term)), term);
+  }
+});
+
+test('release CLI exits nonzero for missing settings or invalid input without echoing values', () => {
+  const run = (input, env = {}) => require('node:child_process').spawnSync(
+    process.execPath, ['scripts/check-release.cjs', '--server-check'], { cwd: app, env, input, encoding: 'utf8' });
+  const marker = 'this-must-never-appear';
+  const failed = run(marker, { FORM_SITE_URL: marker, FORM_PRIVATE_OVERLAY_FILE: marker });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /FORM_SITE_URL/);
+  assert.match(failed.stdout, /--check-config/);
+  assert.ok(!(failed.stdout + failed.stderr).includes(marker));
+  assert.equal(run(JSON.stringify({ check: 'startup-config-preflight', valid: true, registration: 'open',
+    starterPlanEnabled: true, credentialMailConfigured: true, accountDeletionConfigured: true }),
+  { ...RELEASE, FORM_SITE_URL: 'https://form.example.com' }).status, 0);
+});
