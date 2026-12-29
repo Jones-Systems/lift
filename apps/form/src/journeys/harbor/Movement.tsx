@@ -55,9 +55,10 @@ function useSeat(mode: Mode, plain: boolean) {
 
 function Pill({ label, icon, onPress }: { label: string; icon: 'cues' | 'info'; onPress(): void }) {
   const tone = useTone();
+  const { large } = useHarbor();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-    style={({ pressed }) => [s.pill, { backgroundColor: tone.surface }, pressed && page.press]}>
-    <Symbol name={icon} width={size.small} tint={tone.action} />
+    style={({ pressed }) => [s.pill, large && s.pillTight, { backgroundColor: tone.surface }, pressed && page.press]}>
+    {!large && <Symbol name={icon} width={size.small} tint={tone.action} />}
     <Copy face="detail" accent>{label}</Copy>
   </Pressable>;
 }
@@ -114,11 +115,11 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
       w: box.w * wide.w, h: Math.max(stage.least, box.h - bottom - head * wide.under) }
     : { x: (beside + box.w - stage.side) / 2 - stage.lean, y: (box.h - bottom) / 2, w: (box.w - stage.side - beside) * stage.reach, h: Math.max(80, box.h - bottom - 4) };
   const place: Place = seat === 'large' || !drawn
-    ? big : { x: box.w - stage.gutter - mini.w / 2, y: mini.h / 2, w: mini.w - 10, h: mini.h - 12 };
+    ? big : { x: box.w - stage.gutter - mini.w / 2, y: mini.h / 2, w: mini.w - (lying ? 2 : 10), h: mini.h - 12 };
   const titleWidth = Math.max(120, box.w - stage.gutter * 2 - reserved);
   const guide = () => j.go('guide', { guide: move });
 
-  return <View testID="workout-stage" style={[s.stage, large && { minHeight: Math.max(stage.min, head + (lying ? stage.large : stage.more) + bottom) }, Platform.OS === 'web' && !settled && s.unsettled]}
+  return <View testID="workout-stage" style={[s.stage, large && { minHeight: Math.max(stage.min, head + (lying ? stage.large : short ? 0 : stage.more) + bottom) }, Platform.OS === 'web' && !settled && s.unsettled]}
     onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width !== box.w || layout.height !== box.h) measure({ w: layout.width, h: layout.height, real: true });
     }}>
@@ -131,13 +132,13 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
               <View style={[page.line, page.wrap]}>
                 <Copy face="detail" quiet>{cueLabel}</Copy>
                 {chosen && before && before !== cue && <Pressable accessibilityRole="button" accessibilityLabel="Undo cue change"
-                  onPress={undo} hitSlop={12} style={({ pressed }) => [page.line, pressed && page.press]}>
+                  onPress={undo} style={({ pressed }) => [page.line, s.undo, pressed && page.press]}>
                   <Symbol name="undo" width={size.small} tint={tone.action} /><Copy face="detail" accent>Undo</Copy>
                 </Pressable>}
               </View>
-              <Copy testID="workout-lead-cue" face={short ? 'cueShort' : 'cue'} accessibilityLiveRegion="polite">{cue}</Copy>
+              <Copy testID="workout-lead-cue" face={large ? 'label' : short ? 'cueShort' : 'cue'} accessibilityLiveRegion="polite">{cue}</Copy>
             </View>
-            {options.filter(option => option !== cue).map(option => <View key={option} style={s.list}>
+            {options.filter(option => option !== cue).map(option => <View key={option} style={[s.list, large && { paddingRight: stage.gutter + reserved }]}>
               <Pressable accessibilityRole="button" accessibilityLabel={option} accessibilityHint="Show this cue first."
                 onPress={() => choose(option)} style={({ pressed }) => [s.other, short && s.otherShort, { borderTopColor: tone.line }, pressed && page.press]}>
                 <Copy>{option}</Copy>

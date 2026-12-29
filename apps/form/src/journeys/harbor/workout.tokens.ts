@@ -6,11 +6,11 @@ export const stage = {
   /** Someone standing may lean a little over the words' empty side. */
   reach: 1.35, lean: 8,
   broadShort: { x: 0.745, w: 0.56, under: 0.3 }, lift: 12,
-  broad: { x: 0.64, w: 0.66, under: 0.7 },
+  broad: { x: 0.67, w: 0.66, under: 0.7 },
   /** Room for the playback row under the large view. */
   keys: 52, side: 12, least: 84,
   /** `large` is the room the person keeps under enlarged words. */
-  min: 216, large: 130, more: 36,
+  min: 216, large: 130, more: 44,
   /** Times the movement plays through before the cues take over. */
   reps: 2,
   leave: 150, arrive: 260, settle: 130, bar: 900,
@@ -50,5 +50,14 @@ export const s = StyleSheet.create({
   restBar: { height: 4, borderRadius: 2, width: '56%', maxWidth: 260, overflow: 'hidden', marginTop: 6 },
   restFill: { height: 4, borderRadius: 2 },
   card: { borderRadius: 20, borderCurve: 'continuous', paddingHorizontal: 16, paddingVertical: 14, gap: 4 },
+  correct: { marginVertical: 6, marginHorizontal: -14 },
+  moveSets: { borderTopWidth: 1, paddingTop: 10 },
+  moveHead: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52 },
+  setRow: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 14, paddingRight: 8 },
+  changed: { minHeight: 48, borderRadius: 16, paddingLeft: 16, paddingRight: 14, marginVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  skip: { alignSelf: 'flex-start' },
+  /** The words are small, the place to tap is not. */
+  undo: { paddingVertical: 12, marginVertical: -12, paddingHorizontal: 12, marginHorizontal: -12 },
+  pillTight: { paddingHorizontal: 10 },
   moveRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, paddingVertical: 10 },
 });

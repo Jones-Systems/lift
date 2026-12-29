@@ -6,6 +6,7 @@ import { Copy, Edge, Frame, Symbol, useHarbor } from './controls';
 import { Detail, Progress } from './Progress';
 import { Setup } from './Setup';
 import { Receipt, Today } from './Today';
+import { Sets } from './Sets';
 import { Workout } from './Workout';
 import { useTone } from './tone';
 import { s, size } from './tokens';
@@ -45,6 +46,7 @@ export function Harbor({ j, children }: PresentationProps) {
   switch (page) {
     case 'setup': return <Frame j={j}><Setup key={j.route.date} j={j} /></Frame>;
     case 'workout': return <Frame j={j}><Workout j={j} /></Frame>;
+    case 'sets': return <Frame j={j}><Sets j={j} /></Frame>;
     case 'receipt': return <Frame j={j}><Receipt j={j} /></Frame>;
     case 'detail': return <Frame j={j}><Detail j={j} /></Frame>;
     default: return <>{children}</>;

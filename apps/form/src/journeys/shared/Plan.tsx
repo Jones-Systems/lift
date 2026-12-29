@@ -93,6 +93,18 @@ export function Plan({ j }: { j: Journey }) {
   </Screen>;
 }
 
+/** Plain sentences for what is different today. */
+function changesBetween(before: Routine, after: Routine) {
+  const lines = after.moves.flatMap(move => {
+    const was = before.moves.find(item => item.key === move.key);
+    if (!was) return [];
+    return [was.id !== move.id && `${move.name} replaces ${was.name}.`,
+      was.sets !== move.sets && `${move.name}: ${move.sets} ${move.sets === 1 ? 'set' : 'sets'} instead of ${was.sets}.`];
+  }).filter((line): line is string => !!line);
+  if (before.moves.some((move, i) => move.key !== after.moves[i]?.key)) lines.push(`New order: ${after.moves.map(move => move.name).join(', ')}.`);
+  return lines;
+}
+
 function Adjustments({ j, original }: { j: Journey; original: Routine }) {
   const { data } = j;
   const sample = data.sample!;
@@ -104,7 +116,7 @@ function Adjustments({ j, original }: { j: Journey; original: Routine }) {
   const [locked, lock] = useState<string[]>([]);
   const p = useColors();
   const active = plan.moves.find(move => move.key === changing);
-  const different = original.moves.some((m, i) => m.id !== plan.moves[i]?.id || m.sets !== plan.moves[i]?.sets);
+  const different = original.moves.some((m, i) => m.key !== plan.moves[i]?.key || m.id !== plan.moves[i]?.id || m.sets !== plan.moves[i]?.sets);
   useEffect(() => {
     if (sent && !data.busy && !data.problem && data.plan === plan) {
       j.home();
@@ -123,6 +135,8 @@ function Adjustments({ j, original }: { j: Journey; original: Routine }) {
   if (active) {
     const alternatives = data.catalog.filter(g => g.movement && g.id !== 'forearm-plank' &&
       (sample.setup.gear === 'dumbbells' || !weighted(g.movement)) && !plan.moves.some(m => m.id === g.id));
+    // The closest substitutes come first.
+    if (j.variant === 'harbor') alternatives.sort((a, b) => Number(b.focus === active.focus) - Number(a.focus === active.focus));
     return <Screen title={'Swap ' + active.name.toLowerCase()} onBack={() => select(undefined)} kicker="Today only">
       <Copy>Choose a movement for this block. Check the equipment and training focus before swapping.</Copy>
       <View>{alternatives.map(g => <Row key={g.id} label={g.name} detail={g.focus + ' · ' + g.equipment} start={<Thumbnail guide={g} />}
@@ -143,8 +157,8 @@ function Adjustments({ j, original }: { j: Journey; original: Routine }) {
     <Well tint>
       <Copy muted variant="label">Originally · {outline(original)}</Copy>
       <Copy variant="heading">{outline(plan)}</Copy>
-      <Copy>{brief ? plan.note :
-        'Review the new movements and targets before you begin.'}</Copy>
+      {!brief && j.variant === 'harbor' ? changesBetween(original, plan).map(line => <Copy key={line}>{line}</Copy>)
+        : <Copy>{brief ? plan.note : 'Review the new movements and targets before you begin.'}</Copy>}
     </Well>
     <MovementList plan={plan} j={j} />
     <Copy>Changes apply to this workout only. Your weekly plan stays the same. You can undo this before starting.</Copy>

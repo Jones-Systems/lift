@@ -8,7 +8,7 @@ import { useRest } from './rest';
 
 type Input = { draft: Draft; shown?: { unit: Unit; value: number } };
 type Request =
-  | { kind: 'save'; draft: Draft; known: Set<string> }
+  | { kind: 'save'; draft: Draft; known: Set<string>; back?: boolean }
   | { kind: 'remove'; entry: Entry; undo: boolean };
 type Editor = {
   sessionId?: string; focus?: string; editId?: string; skipped: Set<string>;
@@ -80,7 +80,7 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
         return;
       }
     } else {
-      const { draft, known } = pending;
+      const { draft, known, back } = pending;
       const additions = session.sets.filter(set => set.key === draft.key && !known.has(set.id));
       const saved = draft.id === undefined
         ? additions.length === 1 && additions[0]
@@ -89,7 +89,7 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
         (draft.id === undefined && data.account && saved.number > draft.number))) {
         inputs.delete(slot(draft));
         const next = { ...settled, inputs, editId: undefined };
-        if (draft.id === undefined) {
+        if (draft.id === undefined && !back) {
           const move = session.routine.moves.find(item => item.key === saved.key);
           const target = cursor(session, saved.key, editor.skipped);
           next.focus = target.move?.key;
@@ -165,6 +165,12 @@ export function useTraining(data: JourneyPort, notify: (text: string) => void): 
     },
     edit(entry) { if (session.sets.some(set => matches(set, entry))) select(editor.focus, entry.id); },
     cancelEdit() { if (editing) select(editor.focus); },
+    restore({ id, key, number, reps, kg, reported }) {
+      if (!ready) return;
+      const kept = session.sets.some(set => set.id === id);
+      submit({ kind: 'save', back: true, known: new Set(session.sets.map(set => set.id)),
+        draft: { key, number, reps, kg, ...(kept && { id }), ...(reported && { reported }) } });
+    },
     remove(entry) {
       const saved = session.sets.find(set => matches(set, entry));
       if (ready && saved) submit({ kind: 'remove', entry: saved, undo: false });

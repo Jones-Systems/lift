@@ -43,7 +43,7 @@ export function Library({ j, search, set }: { j: Journey; search: Search; set(s:
       <View style={s.center}>
         <TextInput style={[s.textInput, s.search, { backgroundColor: p.light, color: p.ink, width: '100%' }]}
           value={query} onChangeText={value => set({ ...search, query: value })} returnKeyType="search"
-          autoCorrect={false} accessibilityLabel="Find a movement" placeholder="Movement, muscle or equipment" placeholderTextColor={p.muted} />
+          autoCorrect={false} accessibilityLabel="Find a movement" placeholder={j.variant === 'harbor' ? 'Movement or muscle' : 'Movement, muscle or equipment'} placeholderTextColor={p.muted} />
         <View pointerEvents="none" style={s.searchIcon}><Icon name="search" color={p.muted} /></View>
         {!!query && <View style={s.clear}><CircleButton icon="close" plain label="Clear search" onPress={() => set({ ...search, query: '' })} /></View>}
       </View>

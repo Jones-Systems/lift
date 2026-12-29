@@ -229,7 +229,8 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
       <Button label="Try this set" icon="check" onPress={() => { setTried(true); haptic('light'); }} />
     </>}>
     <View style={s.inset}>
-      <Copy quiet>{tried ? 'Done. This set stays out of your history.' : 'Try the controls. Nothing here is saved.'}</Copy>
+      <Copy quiet>{tried ? 'This set stays out of your history.' + (weighted
+        ? ' “Use these targets” sets your squat reps and the starting weight for all weighted movements. Continue keeps your plan as it is.' : '') : 'Try the controls. Nothing here is saved.'}</Copy>
     </View>
     <View style={[s.inset, s.after]}><Player quiet={j.quiet} large={j.large} guide={move} compact={short ? 'short' : 'compact'} /></View>
     <View style={[s.inset, s.after]}>
@@ -242,7 +243,6 @@ function Practice({ j, fromReview }: { j: Journey; fromReview: boolean }) {
           <Copy face="large">{reps} {reps === 1 ? 'rep' : 'reps'}{weighted ? ' · ' + displayNumber(load) + ' ' + setup.unit : ''}</Copy>
         </View>
         <Button label="Try again" icon="undo" kind="secondary" onPress={() => setTried(false)} />
-        {weighted && <Copy face="small" quiet>Use these targets to change your squat reps and the starting weight for all weighted movements. Continue keeps your plan as it is.</Copy>}
       </View> : <>
         <Fields move={move} unit={setup.unit} load={load} reps={reps} changeLoad={setLoad} changeReps={setReps} />
         <Constraints move={move} />

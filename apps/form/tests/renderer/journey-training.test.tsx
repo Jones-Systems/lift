@@ -130,6 +130,25 @@ describe('training journey', () => {
     expect(f.run()).toMatchObject({ needsSet: true, draft: { number: 1 } });
   });
 
+  test('restore puts back a corrected or removed set exactly, without starting a rest', async () => {
+    const first = set('a', { reps: 9 });
+    const today = session([move('a', { sets: 3 })], [first]);
+    const f = await mount(today);
+    const edited = { ...first, reps: 10 };
+    await f.update({ active: { ...today, sets: [edited] } });
+    await f.perform(t => { t.restore(first); t.restore(first); });
+    expect(f.save.mock.calls).toEqual([[first]]);
+    await f.update({ active: { ...today, sets: [first] } });
+    expect(f.run()).toMatchObject({ rest: null, editing: null, number: 2 });
+    await f.perform(t => t.remove(first));
+    await f.update({ active: { ...today, sets: [] } });
+    await f.perform(t => t.restore(first));
+    const { id, ...values } = first;
+    expect(f.save).toHaveBeenLastCalledWith(values);
+    await f.update({ active: { ...today, sets: [{ ...values, id: id + '-again' }] } });
+    expect(f.run()).toMatchObject({ rest: null, editing: null, number: 2 });
+  });
+
   test('account numbers can jump over voided slots without skipping targets or carrying rest across sessions', async () => {
     const noop = () => {};
     const today = session([move('a', { sets: 3 })], [set('a', { number: 2 })]);
