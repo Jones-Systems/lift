@@ -11,7 +11,7 @@ import { p } from './progress.tokens';
 import { exercisesOf, type Exercise } from './stats';
 import { useExtras } from './store';
 import { color, s } from './tokens';
-import { Action, T } from './ui';
+import { Action, T, useLayout } from './ui';
 
 /** How many exercises Progress shows before someone chooses their own. */
 const start = 4;
@@ -23,6 +23,7 @@ function Lane({ j, exercise, share, index, open, toggle, starred }: {
   const ref = useRef<View>(null);
   const seen = useSeen(ref);
   const unit = j.data.prefs.unit;
+  const { large } = useLayout();
   const { move, story, lifted, reps, times, best } = exercise;
   const total = lifted ? `${weightText(lifted)} ${unit}` : count(reps, 'rep');
   return <Arrive index={index} from="below">
@@ -45,7 +46,7 @@ function Lane({ j, exercise, share, index, open, toggle, starred }: {
         </View>
       </Squeeze>
       {open && <View style={p.story}>
-        <View style={p.storyHead} aria-hidden pointerEvents="none">
+        <View style={[p.storyHead, large && p.storyHeadOwn]} aria-hidden pointerEvents="none">
           <T kind="title">{story.headline}</T>
           <T kind="detail" style={s.muted}>{story.line}</T>
         </View>
@@ -79,7 +80,7 @@ export function ProgressExercises({ j, rows, today }: { j: Journey; rows: Workou
         <T kind="label" style={s.accent}>Filter</T>
       </Squeeze>
     </View>
-    <T kind="detail" style={s.muted}>{`Weight lifted, ${period === 'All time' ? 'all time' : 'last ' + period}`}</T>
+    <T kind="detail" style={s.muted}>{`Weight lifted in workouts, ${period === 'All time' ? 'all time' : 'last ' + period}`}</T>
     <View style={p.lanes}>
       {shown.map((item, i) => <Lane key={item.id} j={j} exercise={item} index={i} starred={favourites.includes(item.id)}
         share={amount(item) / (item.lifted ? most.lifted : most.reps)} open={current === item.id} toggle={() => open(current === item.id ? '' : item.id)} />)}

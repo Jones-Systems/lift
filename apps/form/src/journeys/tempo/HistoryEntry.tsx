@@ -8,10 +8,11 @@ import { Icon } from './Icon';
 import { Arrive, Pop, Squeeze } from './motion';
 import { p } from './progress.tokens';
 import { BestMarks } from './ProgressParts';
-import { minutesOf } from './stats';
-import { loadText, type Snack } from './store';
+import { moveName } from './SnackModel';
+import { minutesOf, snackLifted } from './stats';
+import { loadText, type Snack, type SnackSet } from './store';
 import { color, s } from './tokens';
-import { T } from './ui';
+import { Action, T } from './ui';
 
 const feltText = ({ id, label }: (typeof feelings)[number]) => id === 'rough' ? label : 'Felt ' + label.toLowerCase();
 const setText = (set: Workout['groups'][number]['results'][number], unit: Unit) => {
@@ -84,13 +85,30 @@ export function HistoryEntry({ row, unit, named, bests, open, toggle, feel, welc
   </View>;
 }
 
-/** A snack stays small: a short mark, its name and its minutes on one line. */
-export function SnackEntry({ snack }: { snack: Snack }) {
-  return <View style={p.snackRow} accessible accessibilityLabel={`Exercise snack, ${snack.name}, ${dayText(snack.day)}, ${count(snack.minutes, 'minute')}`}>
-    <View style={p.snackDay}>
-      <T kind="caption" style={s.muted}>{dayText(snack.day, { weekday: 'short' }) + ' ' + Number(snack.day.slice(-2))}</T>
-    </View>
-    <View style={p.snackMark} />
-    <T kind="detail" style={p.entryText}>{snack.name}<T kind="detail" style={s.muted}>{` · ${snack.minutes} min`}</T></T>
+const snackSet = ({ reps, kg, seconds }: SnackSet, unit: Unit) =>
+  reps ? (kg ? `${loadText(kg, unit)} × ${reps}` : count(reps, 'rep')) : seconds ? `${seconds} sec` : 'Done';
+
+/** A snack stays small: a short mark, its name and its minutes on one line. It opens to show its sets. */
+export function SnackEntry({ snack, unit, open, toggle, remove }: { snack: Snack; unit: Unit; open: boolean; toggle(): void; remove(): void }) {
+  const lifted = snackLifted(snack, unit), sets = snack.sets ?? [];
+  const about = `${snack.minutes}\u00a0min` + (lifted ? ` · ${weightText(lifted)} ${unit}` : '');
+  const moves = [...new Set(sets.map(set => set.movement))];
+  return <View style={open && p.entryOpen}>
+    <Squeeze accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} onPress={toggle} style={p.snackRow}
+      accessibilityLabel={`Exercise snack, ${snack.name}, ${dayText(snack.day)}, ${about}`}>
+      <View style={p.snackDay}>
+        <T kind="caption" style={s.muted}>{dayText(snack.day, { weekday: 'short' }) + ' ' + Number(snack.day.slice(-2))}</T>
+      </View>
+      <View style={p.snackMark} />
+      <T kind="detail" style={p.entryText}>{snack.name}<T kind="detail" style={s.muted}>{' · ' + about}</T></T>
+      <Icon name={open ? 'up' : 'down'} size={18} tint={color.muted} />
+    </Squeeze>
+    {open && <Arrive from="below" style={p.unfolded}>
+      {moves.length ? <View style={p.moves}>{moves.map(id => <View key={id} style={p.moveRow}>
+        <View style={p.moveName}><T kind="label" style={s.shrink}>{moveName(id)}</T></View>
+        <View style={p.sets}>{sets.filter(set => set.movement === id).map((set, i) => <View key={i} style={p.set}><T kind="small">{snackSet(set, unit)}</T></View>)}</View>
+      </View>)}</View> : <T kind="detail" style={s.muted}>Only the time was kept for this one.</T>}
+      <Action kind="link" icon="trash" label="Remove this snack" onPress={remove} style={s.start} />
+    </Arrive>}
   </View>;
 }

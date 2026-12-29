@@ -15,7 +15,7 @@ export type SnackSet = { movement: Movement; number: number; reps: number | null
 /** A short burst of movement outside a workout. Snacks saved before sets existed have none. */
 export type Snack = { id: string; day: string; minutes: number; name: string; movement: Movement; sets?: SnackSet[] };
 /** A snack that counts toward the workout planned on `day`. `session` is the workout its sets were written into, once. */
-export type Credit = { day: string; session?: string };
+export type Credit = { day: string; session?: string; /** What was written there, so it is not counted twice once that workout is finished. */ moved?: { kg: number; reps: number }[] };
 export type Message = { id: string; from: 'you' | 'coach'; text: string; actions?: CoachAction[] };
 export type CoachAction = 'swap' | 'lighter' | 'shorter' | 'move-day' | 'rest-day' | 'guide' | 'resume' | 'progress';
 export type Topic = 'unwell' | 'not-working' | null;
@@ -40,7 +40,7 @@ type Store = Extras & {
   /** Counts a snack toward one day's workout, or stops counting it. A credit already in a workout stays there. */
   credit(snack: string, day: string | null): void;
   /** Hands these snacks to a workout once; `rows` are the sets it still has to write. */
-  spend(snacks: string[], session: string, rows: Draft[]): void; paid(): void;
+  spend(snacks: string[], session: string, rows: Draft[], moved: Record<string, { kg: number; reps: number }[]>): void; paid(): void;
   remind(patch: Partial<Reminders>): void;
   setFeel(session: string, feel: string): void; cheer(member: string): void;
   say(...messages: Omit<Message, 'id'>[]): void; clear(): void;
@@ -115,8 +115,8 @@ export function ExtrasProvider({ data, memory, ended, children }: { data: Journe
         const { [snack]: now, ...credits } = latest.current.credits;
         if (!now?.session) put({ credits: day ? { ...credits, [snack]: { day } } : credits });
       },
-      spend: (snacks, session, rows) => put({ owed: rows.length ? { session, rows } : null, credits: { ...latest.current.credits,
-        ...Object.fromEntries(snacks.map(snack => [snack, { ...latest.current.credits[snack], session }])) } }),
+      spend: (snacks, session, rows, moved) => put({ owed: rows.length ? { session, rows } : null, credits: { ...latest.current.credits,
+        ...Object.fromEntries(snacks.map(snack => [snack, { ...latest.current.credits[snack], session, moved: moved[snack] ?? [] }])) } }),
       paid: () => put({ owed: null }),
       remind: patch => put({ reminders: { ...latest.current.reminders, ...patch } }),
       setFeel: (session, feel) => put({ feel: { ...latest.current.feel, [session]: feel } }),
@@ -148,7 +148,7 @@ export function targetsFor(move: Move, extras: Pick<Extras, 'targets'>): SetTarg
   return Array.from({ length: move.sets }, (_, i) => saved[i] ?? { reps: move.reps ?? 0, kg: move.kg });
 }
 /** "20 lb", or "Bodyweight" when there is no weight. */
-export const loadText = (kg: number | null, unit: Unit) => kg === null ? 'Bodyweight' : displayNumber(shownLoad(kg, unit)) + ' ' + unit;
+export const loadText = (kg: number | null, unit: Unit) => !kg ? 'Bodyweight' : displayNumber(shownLoad(kg, unit)) + ' ' + unit;
 /** "3 sets × 8 · 20 lb" when every set is the same, and set by set, "9 × 25, 8 × 20 lb", when they differ. */
 export function planText(move: Move, targets: SetTarget[], unit: Unit) {
   const sets = targets.length + (targets.length === 1 ? ' set' : ' sets');

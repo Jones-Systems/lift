@@ -20,7 +20,7 @@ export function ChartStairs({ story, move, seen }: { story: Story; move: Move; s
   const height = (step: Step) => Math.max(chart.stairFoot, step.value / peak * chart.stair);
   const flex = (i: number) => ({ flexGrow: i === last ? chart.stairLast : 1, flexBasis: 0 });
   return <View accessible accessibilityRole="image" accessibilityLabel={`${move.name}. ${story.line}. ${steps.map(step => `${date(step)}, ${step.text}`).join('. ')}.`}>
-    <View style={[p.stairs, { height: chart.stair + chart.stairRoom }]}>
+    <View style={[p.stairs, { height: chart.stair + (large ? 0 : chart.stairRoom) }]}>
       {steps.map((step, i) => <View key={step.day + i} style={flex(i)}>
         <Bar height={height(step)} index={i} seen={seen} width="100%" tint={i === last ? color.action : color.plan} style={p.stair}>
           <T kind="label" style={[p.stairText, { top: chart.stairLabel / 3 }, i === last && p.white]}>{i === last || i === 0 ? step.text : step.text.split(' ')[0]}</T>

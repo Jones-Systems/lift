@@ -10,7 +10,7 @@ import { Arrive, useSeen } from './motion';
 import { p } from './progress.tokens';
 import { Switch } from './ProgressParts';
 import { useStage } from './stage';
-import { bestsBySession, minutesOf, useRows } from './stats';
+import { bestsBySession, minutesOf, snackOwn, useRows } from './stats';
 import { useExtras, type Snack } from './store';
 import { s, spring } from './tokens';
 import { Action, CircleButton, Page, T } from './ui';
@@ -40,7 +40,9 @@ function Beat({ month, items }: { month: string; items: Item[] }) {
 
 export function History({ j }: { j: Journey }) {
   const stage = useStage();
-  const { snacks, feel } = useExtras();
+  const { snacks, feel, credits, removeSnack, addSnack, credit } = useExtras();
+  /** A snack just taken off, still standing in its place with Undo. */
+  const [gone, setGone] = useState<{ snack: Snack; day?: string } | null>(null);
   const { rows, today } = useRows(j);
   const unit = j.data.prefs.unit;
   const [focus] = useState(stage.focus);
@@ -52,12 +54,12 @@ export function History({ j }: { j: Journey }) {
   const months = useMemo(() => {
     const items: Item[] = [
       ...(filter === 'Snacks' ? [] : rows.map(row => ({ id: row.session.id, day: row.day, order: Date.parse(row.session.completedAt ?? row.session.startedAt), row }))),
-      ...(filter === 'Workouts' ? [] : snacks.map(snack => ({ id: snack.id, day: snack.day, order: Date.parse(snack.day + 'T12:00:00'), snack }))),
+      ...(filter === 'Workouts' ? [] : [...snacks, ...(gone ? [gone.snack] : [])].map(snack => ({ id: snack.id, day: snack.day, order: Date.parse(snack.day + 'T12:00:00'), snack }))),
     ].sort((a, b) => b.day.localeCompare(a.day) || b.order - a.order);
     const groups = new Map<string, Item[]>();
     for (const item of items) groups.set(item.day.slice(0, 7), [...groups.get(item.day.slice(0, 7)) ?? [], item]);
     return [...groups];
-  }, [filter, rows, snacks]);
+  }, [filter, gone, rows, snacks]);
 
   // Bring the workout someone came for into view, wherever it sits.
   const { height } = useWindowDimensions();
@@ -84,8 +86,8 @@ export function History({ j }: { j: Journey }) {
     </View>
     {(rows.length > 0 || snacks.length > 0) && <View style={p.choose}><Switch<Filter> options={filters} value={filter} onChange={setFilter} /></View>}
     {months.slice(0, shown).map(([month, items]) => {
-      const work = items.flatMap(item => item.row ?? []), little = items.flatMap(item => item.snack ?? []);
-      const lifted = work.reduce((sum, row) => sum + row.lifted, 0);
+      const work = items.flatMap(item => item.row ?? []), little = items.flatMap(item => item.snack && item.snack !== gone?.snack ? item.snack : []);
+      const lifted = work.reduce((sum, row) => sum + row.lifted, 0) + little.reduce((sum, row) => sum + snackOwn(row, credits[row.id], rows, unit), 0);
       const minutes = work.reduce((sum, row) => sum + (minutesOf(row) ?? 0), 0) + little.reduce((sum, row) => sum + row.minutes, 0);
       const sums: [string, string][] = [
         ...(work.length ? [[String(work.length), only + (work.length === 1 ? 'workout' : 'workouts')] as [string, string]] : []),
@@ -102,7 +104,11 @@ export function History({ j }: { j: Journey }) {
         {items.map((item, i) => <View key={item.id} onLayout={event => { if (item.id === focus) { places.current.entry = event.nativeEvent.layout.y; reach(); } }}>
           <Arrive index={i % 4} from="below">
             {item.row ? <HistoryEntry row={item.row} unit={unit} named={names.size > 1} bests={bests.get(item.id)} open={open === item.id} feel={feel[item.id]} welcome={item.id === focus}
-              toggle={() => setOpen(open === item.id ? undefined : item.id)} /> : item.snack && <SnackEntry snack={item.snack} />}
+              toggle={() => setOpen(open === item.id ? undefined : item.id)} /> : item.snack && (item.snack === gone?.snack
+              ? <View style={p.goneRow}><T kind="detail" accessibilityLiveRegion="polite" style={[s.muted, s.shrink]}>{`${item.snack.name} removed`}</T>
+                <Action kind="link" icon="replay" label="Undo" onPress={() => { const back = addSnack(gone.snack); if (gone.day) credit(back, gone.day); setGone(null); setOpen(back); }} /></View>
+              : <SnackEntry snack={item.snack} unit={unit} open={open === item.id} toggle={() => setOpen(open === item.id ? undefined : item.id)}
+                remove={() => { const { snack } = item; if (!snack) return; setGone({ snack, day: credits[snack.id]?.session ? undefined : credits[snack.id]?.day }); removeSnack(snack.id); }} />)}
           </Arrive>
         </View>)}
       </View>;

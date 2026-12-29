@@ -41,6 +41,15 @@ export function openAfter(run: Run, wrap = false): Spot | undefined {
 }
 const keep = ({ marks, targets, spot, phase, left }: Run): Kept => ({ marks, targets, spot, phase, left });
 const put = (marks: Mark[], mark: Mark) => [...marks.filter(item => !same(item, mark)), mark];
+/** A turn followed to the clock. One that was already done keeps its longer time, and any reps written down. */
+function timed(run: Run, seconds: number): Mark[] {
+  const prior = markAt(run, run.spot);
+  if (seconds < pace.enough || prior && (prior.reps !== null || (prior.seconds ?? 0) >= seconds)) return run.marks;
+  return put(run.marks, { ...run.spot, reps: null, kg: run.loads[run.spot.at], seconds });
+}
+/** The first set of one movement still to do. */
+const openIn = (run: Run, at: number) => Array.from({ length: run.targets[at] }, (_, i) => ({ at, n: i + 1 })).find(spot => !markAt(run, spot));
+export const allDone = (run: Run) => !openAfter(run, true);
 
 export const loadOf = (run: Run) => {
   const { at } = run.spot;
@@ -51,7 +60,7 @@ export const repsNow = (run: Run) => {
   return run.draft.reps ?? markAt(run, run.spot)?.reps ?? last?.reps ?? repsOf({ movement: run.plan.moves[at], reps: null });
 };
 
-type Act = { type: 'tick'; ms: number } | { type: 'pause' | 'resume' | 'next' | 'back' | 'log' | 'add' | 'remove' | 'undo' | 'hush' }
+type Act = { type: 'tick'; ms: number } | { type: 'pause' | 'resume' | 'start' | 'next' | 'back' | 'log' | 'add' | 'remove' | 'undo' | 'hush' }
   | { type: 'mode'; mode: Mode } | { type: 'choose'; spot: Spot } | { type: 'reps' | 'load'; value: number };
 
 /** Goes on to the next turn, or ends the snack after the last one. */
@@ -61,8 +70,7 @@ function advance(run: Run): Run {
 }
 function moveTo(run: Run, by: 1 | -1): Run {
   const count = run.targets.length, at = (run.spot.at + by + count) % count;
-  const open = Array.from({ length: run.targets[at] }, (_, i) => i + 1).find(n => !markAt(run, { at, n }));
-  return { ...run, spot: { at, n: open ?? run.targets[at] }, phase: 'work', left: work, draft: {}, note: null };
+  return { ...run, spot: openIn(run, at) ?? { at, n: run.targets[at] }, phase: allDone(run) ? 'over' : 'work', left: work, draft: {}, note: null };
 }
 
 function step(run: Run, act: Act): Run {
@@ -72,32 +80,35 @@ function step(run: Run, act: Act): Run {
     const left = run.left - act.ms, next = { ...run, left, spent: run.spent + Math.min(act.ms, run.left) };
     if (left > 0) return next;
     if (run.phase === 'change') return { ...next, phase: 'work', left: work };
-    return advance({ ...next, marks: put(run.marks, { ...run.spot, reps: null, kg: run.loads[run.spot.at], seconds: pace.work }) });
+    return advance({ ...next, marks: timed(run, pace.work) });
   }
   const now = { ...run, idle: 0 };
   const { spot } = run;
   switch (act.type) {
     case 'pause': return { ...now, paused: true };
     case 'resume': return { ...now, paused: false };
-    case 'hush': return { ...now, note: null };
+    case 'start': return { ...now, phase: 'work', left: work, paused: false };
+    case 'hush': return { ...run, note: null };
     case 'mode': {
       if (act.mode === run.mode) return run;
-      if (act.mode === 'count') return { ...now, mode: 'count', paused: false, phase: run.phase === 'over' ? 'over' : 'work', left: run.phase === 'work' ? run.left : work };
+      if (act.mode === 'count') return { ...now, mode: 'count', paused: false, phase: run.phase === 'over' ? 'over' : 'work', left: run.phase === 'work' ? run.left : work, note: null };
       const open = markAt(run, spot) ? openAfter(run, true) : spot;
       if (!open) return { ...now, mode: 'time', phase: 'over', left: 0, note: null };
       return { ...now, mode: 'time', spot: open, phase: 'work', left: same(open, spot) ? run.left || work : work, draft: {}, note: null };
     }
     case 'next': {
       if (run.mode === 'count') return moveTo(now, 1);
-      if (run.phase === 'change') return { ...now, phase: 'work', left: work, paused: false };
-      const seconds = Math.round((work - run.left) / 1000);
-      return advance({ ...now, paused: false, ...(seconds >= pace.enough && { marks: put(run.marks, { ...spot, reps: null, kg: run.loads[spot.at], seconds }) }) });
+      if (run.phase === 'over') return { ...now, finished: true };
+      // While changing over, on means past the exercise that is coming. "Start now" is what begins it.
+      if (run.phase === 'change') return advance({ ...now, paused: false });
+      return advance({ ...now, paused: false, note: null, marks: timed(run, Math.round((work - run.left) / 1000)) });
     }
     case 'back': {
       if (run.mode === 'count') return moveTo(now, -1);
-      const before = orderOf(run)[indexOf(run) - 1];
-      if (!before) return { ...now, phase: 'work', left: work, paused: false };
-      return { ...now, spot: before, phase: 'work', left: work, paused: false, marks: run.marks.filter(mark => !(same(mark, before) && mark.reps === null)) };
+      const to = orderOf(run)[indexOf(run) - 1] ?? spot, name = moveName(run.plan.moves[to.at]);
+      // Whatever was finished stays finished. The turn only runs again.
+      return { ...now, spot: to, phase: 'work', left: work, paused: false,
+        note: { text: same(to, spot) || markAt(run, to) ? `${name}, once more` : `Back to ${name.toLowerCase()}`, before: keep(run) } };
     }
     case 'choose': return { ...now, spot: act.spot, phase: 'work', left: work, draft: {}, note: null };
     case 'reps': return { ...now, draft: { ...run.draft, reps: act.value }, note: null };
@@ -110,23 +121,24 @@ function step(run: Run, act: Act): Run {
       const marks = put(run.marks, { ...spot, reps, kg, seconds: prior?.seconds ?? null });
       const next = { ...now, marks, draft: {}, loads: run.loads.map((load, i) => i === spot.at ? kg : load),
         note: { text: prior ? `Set ${spot.n} changed.` : `Set ${spot.n} logged.`, before: keep(run) } };
-      const mine = Array.from({ length: run.targets[spot.at] }, (_, i) => ({ at: spot.at, n: i + 1 })).find(item => !markAt(next, item));
-      const after = openAfter(next, true);
-      if (!mine && !after) return { ...next, phase: 'over', left: 0 };
+      const mine = openIn(next, spot.at), after = openAfter(next, true);
       if (mine) return { ...next, spot: mine, phase: 'work', left: work };
+      if (!after) return { ...next, phase: 'over', left: 0 };
       // On to the next exercise, from its first open set; the line says which exercise the set belonged to.
-      const { at } = after!, n = Array.from({ length: run.targets[at] }, (_, i) => i + 1).find(item => !markAt(next, { at, n: item }))!;
-      return { ...next, spot: { at, n }, phase: 'work', left: work, note: { ...next.note, text: `${moveName(run.plan.moves[spot.at])} done.` } };
+      return { ...next, spot: openIn(next, after.at) ?? after, phase: 'work', left: work, note: { ...next.note, text: `${moveName(run.plan.moves[spot.at])} done.` } };
     }
     case 'add': {
-      const targets = run.targets.map((sets, i) => i === spot.at ? sets + 1 : sets);
-      return { ...now, targets, spot: { at: spot.at, n: targets[spot.at] }, phase: 'work', left: work, draft: {}, note: { text: 'One more set added.', before: keep(run) } };
+      const next = { ...now, targets: run.targets.map((sets, i) => i === spot.at ? sets + 1 : sets) }, open = openIn(next, spot.at)!;
+      return { ...next, spot: open, phase: 'work', left: work, draft: same(open, spot) ? run.draft : {}, note: { text: 'One more set.', before: keep(run) } };
     }
     case 'remove': {
-      const last = spot.n === run.targets[spot.at] && spot.n > run.plan.rounds;
-      const targets = last ? run.targets.map((sets, i) => i === spot.at ? sets - 1 : sets) : run.targets;
-      const next = { ...now, targets, marks: run.marks.filter(mark => !same(mark, spot)), draft: {}, note: { text: `Set ${spot.n} removed.`, before: keep(run) } };
-      return last ? { ...next, spot: { at: spot.at, n: targets[spot.at] } } : { ...next, phase: 'work', left: work };
+      // An added set goes away and the later ones close up. A planned one is only cleared, ready to be done.
+      const extra = run.targets[spot.at] > run.plan.rounds, others = run.marks.filter(mark => !same(mark, spot));
+      const next: Run = { ...now, draft: {}, note: { text: extra ? `Set ${spot.n} removed.` : `Set ${spot.n} cleared.`, before: keep(run) },
+        targets: extra ? run.targets.map((sets, i) => i === spot.at ? sets - 1 : sets) : run.targets,
+        marks: extra ? others.map(mark => mark.at === spot.at && mark.n > spot.n ? { ...mark, n: mark.n - 1 } : mark) : others };
+      const open = openIn(next, spot.at);
+      return { ...next, spot: open ?? { at: spot.at, n: next.targets[spot.at] }, phase: allDone(next) ? 'over' : 'work', left: work };
     }
     case 'undo': {
       if (!run.note) return now;
@@ -172,8 +184,17 @@ export function useSnackRun(j: Journey, plan: SnackPlan, mode: Mode, held: boole
 }
 export type SnackAct = ReturnType<typeof useSnackRun>[1];
 
-export const setsOfRun = ({ plan, marks }: Run): SnackSet[] => [...marks].sort((a, b) => a.at - b.at || a.n - b.n)
-  .map(({ at, n, reps, kg, seconds }) => ({ movement: plan.moves[at], number: n, reps, kg, seconds }));
+/** Set by set, numbered in the order they stand, with no gaps for the ones passed over. */
+export const setsOfRun = ({ plan, marks }: Run): SnackSet[] => plan.moves.flatMap((movement, at) => marks.filter(mark => mark.at === at)
+  .sort((a, b) => a.n - b.n).map(({ reps, kg, seconds }, i) => ({ movement, number: i + 1, reps, kg, seconds })));
 export const minutesOfRun = (run: Run) => Math.max(1, Math.round(run.spent / 60_000));
-/** Worth asking about before it is thrown away. */
+/** Too short to call a minute, whatever the week rounds it to. */
+export const isBrief = (run: Run) => run.spent < pace.brief * 1000;
+/** What is left on the clock: this turn, and the later ones nobody has done yet. */
+export function leftOf(run: Run) {
+  if (run.phase === 'over') return 0;
+  const later = orderOf(run).slice(indexOf(run) + 1).filter(spot => !markAt(run, spot)).length;
+  return run.left + (run.phase === 'change' ? work : 0) + later * (work + change);
+}
+/** Worth keeping, or asking about before it is thrown away. */
 export const hasWork = (run: Run) => run.marks.length > 0 || run.spent >= pace.worth * 1000;

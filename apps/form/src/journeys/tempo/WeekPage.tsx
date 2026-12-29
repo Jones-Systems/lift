@@ -13,14 +13,16 @@ import { useStage } from './stage';
 import { planText, targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
 import { weekKit as k } from './today.tokens';
+import { News } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, pending, T } from './ui';
 import { dayNumber, spoken, StateMark, statusOf, WeekLine, weekTitle, WeekTurner, type DayStatus } from './WeekBand';
 import { WeekMove } from './WeekMove';
 import { WeekShort } from './WeekShort';
-import { landed, useCarry, useSnackMinutes } from './WeekStrip';
+import { changeText, fresh, landed, useCarry, useSnackMinutes } from './WeekStrip';
 
 const reach = { back: 14, on: 28 };
+/** A change on a day that is not open here. */
 const spelled = (change: ScheduleChange) => change.kind === 'move' ? `${dayNumber(change.fromDate)} moved to ${dayNumber(change.toDate)}`
   : change.kind === 'skip' ? `${dayNumber(change.fromDate)} is a rest day` : 'Later workouts moved';
 
@@ -36,13 +38,13 @@ function Moves({ j, plan }: { j: Journey; plan: Routine }) {
   </View>;
 }
 
-/** Another workout this week. Its state carries the same shape as in the week above. */
+/** Another workout this week, on one quiet line. Its state carries the same shape as in the week above. */
 function OtherDay({ day, status, time, open }: { day: Day; status: DayStatus; time?: string; open(): void }) {
   const name = day.planName ?? day.sessions[0]?.routine.name ?? 'Workout';
   return <Squeeze accessibilityRole="button" accessibilityLabel={`Show ${dayText(day.iso)}. ${name}. ${spoken[status]}`} onPress={open} style={k.other}>
-    <T kind="label">{dayText(day.iso, { weekday: 'long', day: 'numeric' }).replace(/^(\d+) (\w+)$/, '$2 $1')}</T>
-    <T kind="detail" style={s.muted}>{name}{time ? ' · ' + time : ''}</T>
-    <View style={k.otherState}><StateMark status={status} /><T kind="small" style={s.muted}>{spoken[status]}</T></View>
+    <View style={k.otherMark}><StateMark status={status} /></View>
+    <T kind="label">{dayText(day.iso, { weekday: 'long' })} {Number(day.iso.slice(-2))}</T>
+    <T kind="detail" style={[s.muted, s.shrink]}>{name}{time ? ' · ' + time : ''}{status === 'planned' ? '' : ', ' + spoken[status].toLowerCase()}</T>
   </Squeeze>;
 }
 
@@ -52,7 +54,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const { sample, prefs, history } = data;
   const schedule = calendar.value;
   const today = schedule?.today ?? civil();
-  const [selected, select] = useState(j.route.date ?? today);
+  const [selected, select] = useState(() => fresh(j)?.day ?? j.route.date ?? today);
   const [way, travel] = useState(0);
   const week = makeWeek(data, selected);
   const first = week.days[0].iso, anchor = monday(today);
@@ -74,7 +76,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const { carry, words, clear } = useCarry(j, week.days, show);
   const waiting = status === 'planned' || status === 'missed';
   const last = schedule?.changes[schedule.changes.length - 1];
-  const here = landed(j)?.day === selected;
+  const latest = landed(j), here = latest?.day === selected;
   const sets = week.days.flatMap(item => item.sessions).reduce((sum, session) => sum + session.sets.length, 0);
   const left = week.days.filter(item => statusOf(item, today) === 'planned').length;
   const extra = snack?.(selected) ?? 0;
@@ -87,7 +89,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const line = selected < today ? 'Nothing was planned.' : status === 'skipped' ? 'Your other days stay as they are.' : 'Nothing planned.';
   const saved = (session: Session) => () => sample ? stage.history(session.id) : j.go('detail', { session });
   const undo = !!calendar.undo && !!last && <View style={[k.undo, !here && k.undoLoose]}>
-    <T kind="detail" accessibilityLiveRegion="polite" style={s.shrink}>{spelled(last)}</T>
+    <News text={here ? changeText(j, latest) : spelled(last)} />
     <Squeeze accessibilityRole="button" accessibilityLabel="Undo last schedule change" accessibilityState={{ disabled: calendar.busy }} aria-disabled={calendar.busy}
       onPress={() => { if (calendar.busy) return; calendar.undo?.(); travel(0); if (here && last.kind === 'move') select(last.fromDate); }} style={[s.button, s.chip]}>
       <Icon name="replay" size={18} tint={color.action} /><T kind="small" style={s.accent}>Undo</T>
@@ -130,7 +132,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
           label={data.paused ? 'Resume workout' : 'Start workout'} reason={reason} onPress={data.paused ? j.begin : stage.start} />}
         {status === 'missed' && free && !!data.plan && <Action icon="play" label="Do it today" reason={reason} onPress={stage.start} />}
         {status === 'planned' && <View style={k.buttons}>
-          <Action kind={selected === today ? 'secondary' : 'primary'} label="Reschedule" reason={reason} onPress={() => j.go('reschedule', { date: selected })} style={k.button} />
+          <Action kind={selected === today ? 'secondary' : 'primary'} label="Move" reason={reason} onPress={() => j.go('reschedule', { date: selected })} style={k.button} />
           <Action kind="secondary" label="Rest day" reason={reason} onPress={() => { travel(0); calendar.change({ kind: 'skip', fromDate: selected }); }} style={k.button} />
         </View>}
         {selected === today && (status === 'open' || status === 'skipped') && !!sample && <Action kind="secondary" label="Try a 5-minute snack" onPress={stage.snack} />}
@@ -138,12 +140,12 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
 
       {!!others.length && <>
         <T kind="sub" accessibilityRole="header" style={k.also}>Also this week</T>
-        <View style={k.others}>{others.map((item, i) => <Arrive key={item.iso} index={i + 1} style={k.otherSlot}>
+        <View>{others.map((item, i) => <Arrive key={item.iso} index={i + 1}>
           <OtherDay day={item} status={statusOf(item, today)} time={timeOf(item.iso)} open={() => { show(week.days.indexOf(item)); scroll.current?.scrollTo({ y: 0, animated: !j.quiet }); }} />
         </Arrive>)}</View>
       </>}
       {!!sample && free && <View style={k.foot}>
-        <Quiet label="Edit weekly plan" icon="edit" ink={color.action} onPress={() => j.go('setup')} />
+        <Quiet label="Weekly plan" icon="edit" ink={color.action} onPress={() => j.go('setup')} />
       </View>}
     </View>
   </Page>;

@@ -15,7 +15,7 @@ export const chart = {
   bodyPlot: 132, spreadLb: 4, spreadKg: 2, rawDot: 5, faint: 0.42,
   startLb: 165, startKg: 75, repeat: 90,
   weigh: { lb: { min: 50, max: 700, step: 0.5 }, kg: { min: 25, max: 320, step: 0.2 } },
-  stair: 118, stairFoot: 44, stairLabel: 30, stairLast: 1.3, stairRoom: 74, bestMark: 14, wordWidth: 9,
+  stair: 118, stairFoot: 44, stairLabel: 30, stairLast: 1.3, stairRoom: 74, bestMark: 14, wordWidth: 9, wordEm: 0.56,
   /** Letter width of a chart label, and the room a chart leaves beside its columns. */
   digit: 8.4, inputDigit: 0.6, margins: 30,
 } as const;
@@ -104,6 +104,7 @@ export const p = StyleSheet.create({
   laneTotal: { ...row, gap: 8 },
   name: { ...row, gap: 6 },
   story: { paddingTop: 14, paddingBottom: 10 },
+  storyHeadOwn: { position: 'relative', top: 0, marginBottom: 12 },
   storyHead: { position: 'absolute', top: 14, left: 4, zIndex: 2, gap: 2 },
   stairs: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
   stair: { borderRadius: 14, borderCurve: 'continuous', transformOrigin: 'bottom' },
@@ -154,6 +155,7 @@ export const p = StyleSheet.create({
   entryNotes: { ...row, flexWrap: 'wrap', columnGap: 12, rowGap: 2 },
   best: { ...row, gap: 7 },
   snackRow: { ...row, gap: 14, minHeight: 48, paddingVertical: 4 },
+  goneRow: { ...row, justifyContent: 'space-between', minHeight: 48, paddingLeft: 6 },
   snackDay: { minWidth: 54, alignItems: 'center' },
   snackMark: { width: 9, height: 9, ...round, marginRight: -6, backgroundColor: inks.page.snack },
   unfolded: { marginTop: 6, paddingLeft: 6 },

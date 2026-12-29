@@ -13,6 +13,7 @@ import { Arrive, Squeeze } from './motion';
 import { Toss } from './PlanMotion';
 import { answer, greeting, helpFor, lighter, lighterDone, mentioned, nextDay, openers, openWorkout, today } from './replies';
 import { useStage } from './stage';
+import { JustChanged } from './WeekStrip';
 import { targetsFor, useExtras, type CoachAction, type Message } from './store';
 import { color, s, type } from './tokens';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
@@ -207,6 +208,7 @@ export function CoachPage({ j }: { j: Journey }) {
           {!active && <CircleButton icon="sliders" label="Settings" onPress={() => j.go('settings')} />}
         </View>
         <T kind="small" style={s.muted}>A sample coach, on this device only</T>
+        <JustChanged j={j} />
         <Hello j={j} big={empty} plan={stop ? null : paused?.routine ?? plan} />
         {empty && <Openers ideas={ideas} ask={ask} />}
         {!empty && <View style={c.thread}>

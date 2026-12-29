@@ -8,7 +8,7 @@ import { Squeeze } from './motion';
 import { SnackOffer } from './SnackOffer';
 import { deep, kit, s } from './tokens';
 import { todayKit as t } from './today.tokens';
-import { Hero } from './todayHero';
+import { Hero, isRest } from './todayHero';
 import { Action, Page, pending, T } from './ui';
 import { WeekStrip } from './WeekStrip';
 
@@ -41,7 +41,7 @@ export function Today({ j }: { j: Journey }) {
     </View>
     <WeekStrip j={j} />
     {plan ? <Hero j={j} plan={plan} /> : <Empty j={j} />}
-    {!!data.sample && <SnackOffer j={j} />}
+    {!!data.sample && !(plan && isRest(j)) && <SnackOffer j={j} />}
     <CrewLanes j={j} />
     {!!plan && <Credit style={t.credit} />}
   </Page>;

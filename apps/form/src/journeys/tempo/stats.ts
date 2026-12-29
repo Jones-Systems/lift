@@ -19,9 +19,13 @@ export type Act = { day: string; name: string; snack: boolean; lifted: number; m
 /** The one way a workout's time becomes minutes, everywhere: whole minutes, and never less than one. */
 export const minutesOf = (row: Pick<Workout, 'seconds'>) => row.seconds === null ? null : Math.max(1, Math.round(row.seconds / 60));
 
+const pounds = (sets: { kg: number | null; reps: number | null }[], unit: Unit) =>
+  sets.reduce((sum, set) => sum + (set.kg && set.reps ? shownLoad(set.kg, unit) * set.reps : 0), 0);
 /** What a snack's counted sets lifted, in the person's own unit. Sets done by the clock have no reps to count. */
-export const snackLifted = (snack: Snack, unit: Unit) =>
-  (snack.sets ?? []).reduce((sum, set) => sum + (set.kg && set.reps ? shownLoad(set.kg, unit) * set.reps : 0), 0);
+export const snackLifted = (snack: Snack, unit: Unit) => pounds(snack.sets ?? [], unit);
+/** The same, less the sets that a finished workout already counts. */
+export const snackOwn = (snack: Snack, credit: Credit | undefined, rows: Workout[], unit: Unit) =>
+  snackLifted(snack, unit) - (credit?.session && rows.some(row => row.session.id === credit.session) ? pounds(credit.moved ?? snack.sets ?? [], unit) : 0);
 
 /**
  * Every finished workout and snack as one simple list, oldest first. A finished 5-minute block counts as a snack. Sets a
@@ -31,7 +35,7 @@ export function activity(rows: Workout[], snacks: Snack[], credits: Record<strin
   return [
     ...rows.map(row => ({ day: row.day, name: row.session.routine.name, snack: row.session.routine.minutes === 5,
       lifted: row.lifted, minutes: minutesOf(row) ?? 0, sets: row.session.sets.length })),
-    ...snacks.map(row => ({ day: row.day, name: row.name, snack: true, lifted: credits[row.id]?.session ? 0 : snackLifted(row, unit), minutes: row.minutes, sets: row.sets?.length ?? 0 })),
+    ...snacks.map(row => ({ day: row.day, name: row.name, snack: true, lifted: snackOwn(row, credits[row.id], rows, unit), minutes: row.minutes, sets: row.sets?.length ?? 0 })),
   ].filter(act => act.day <= today).sort((a, b) => a.day.localeCompare(b.day));
 }
 /** Finished workouts, oldest first, worked out again only when something new is saved. */

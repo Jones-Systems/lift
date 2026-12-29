@@ -18,6 +18,7 @@ import { Glide, Rise, Unroll } from './PlanMotion';
 import { closed, PlanRow, type Panel } from './PlanRow';
 import { useScreenName } from './report';
 import { useStage } from './stage';
+import { fresh, JustChanged } from './WeekStrip';
 import { targetsFor, useExtras } from './store';
 import { color, s } from './tokens';
 import { Action, CircleButton, Page, pending, T, useLayout } from './ui';
@@ -65,7 +66,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const { large } = useLayout();
   const [rested, setRested] = useState<string | null>(null);
   const days = planDays(j, rested);
-  const [date, setDate] = useState(days[0].date);
+  const [date, setDate] = useState(() => fresh(j)?.day ?? days[0].date);
   const day = days.find(item => item.date === date) ?? days[0];
   const editing = stage.editing && !paused;
   const changes = useChanges(j, plan);
@@ -118,15 +119,17 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
   const fixed = !day.today ? 'You can fine-tune these on the day' : paused ? 'Resume to log your next set' : undefined;
   const reason = pending(data);
   // Undo stands beside the change: inside the open exercise when it is about that one, else in a strip above the tabs.
-  const loose = last && (editing || last.at !== open) ? last : null;
+  const { before } = stage;
+  const loose = last && (editing || last.at !== open) ? last
+    : before && !last && !editing ? { text: 'Weekly plan saved', undo() { sample.configure(before); stage.clearBefore(); } } : null;
   const calendar = data.schedule;
   const rest = () => { if (calendar && !calendar.busy) { setRested(day.date); calendar.change({ kind: 'skip', fromDate: day.date }); } };
 
   return <Page id="tempo-plan" tab={!editing} scrollRef={scroll} footer={editing || loose ? <>
     {loose && <Rise mark={loose.text}><View style={!editing && p.footSpace}><View style={p.undo}>
       <View style={p.undoBack} />
-      <T kind="label" accessibilityLiveRegion="polite" style={s.shrink}>{loose.text}</T>
-      <Action kind="link" icon="replay" label="Undo" onPress={changes.undo} style={p.undoKey} />
+      <T kind="label" accessibilityLiveRegion="polite" style={s.shrink}>{'full' in loose && loose.full || loose.text}</T>
+      <Action kind="link" icon="replay" label="Undo" onPress={last ? changes.undo : loose.undo} style={p.undoKey} />
     </View></View></Rise>}
     {editing && <Action label="Done" icon="check" onPress={() => { changes.clear(); stage.doneEditing(); }} style={p.foot} />}
   </> : undefined}>
@@ -141,6 +144,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         <Lengths now={plan.minutes} choose={changes.length} />
       </Unroll> : <>
         <PlanDays days={days} chosen={day.date} choose={next => { changes.clear(); setPanel(closed); setOpen(null); setDate(next); if (rested !== next) setRested(null); }} />
+        <JustChanged j={j} except={iso => iso === rested} />
         <Arrive key={day.date} style={p.hero}>
           <View style={p.eyebrow}>
             <T kind="small" style={[s.muted, s.shrink]}>{when(day, day.today && paused ? paused.sets.length : null)}</T>

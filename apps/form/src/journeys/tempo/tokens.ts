@@ -43,7 +43,7 @@ export const type = {
   caption: face('semi', 15, 19),
   tab: face('semi', 15, 19),
   digit: face('number', 21, 25),
-  credit: face('regular', 13, 18),
+  credit: face('regular', 15, 21),
 };
 export const ramp: Record<keyof typeof type, TextProps['dynamicTypeRamp']> = {
   display: 'largeTitle', page: 'largeTitle', title: 'title1', value: 'title2', sub: 'title3',
@@ -122,7 +122,7 @@ export const s = StyleSheet.create({
 
 export const setupStyle = StyleSheet.create({
   hero: { minHeight: 164, maxHeight: 280, flexGrow: 1, flexBasis: 164 },
-  schedule: { gap: 4, paddingBottom: 8, paddingTop: 8 },
+  schedule: { gap: 4, marginTop: 28 },
   block: { marginTop: 16, gap: 10 },
   choices: { padding: 4, ...row, alignItems: 'stretch', ...round, backgroundColor: color.neutral },
   choicesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
@@ -131,8 +131,6 @@ export const setupStyle = StyleSheet.create({
     maxWidth: '100%', flexShrink: 1, backgroundColor: color.neutral },
   selected: { backgroundColor: color.ink },
   weekday: { minWidth: 44, paddingHorizontal: 0 },
-  dayTimes: { flexDirection: 'row', paddingHorizontal: 4, marginTop: -4 },
-  dayTime: { ...expand, minWidth: 44 },
   rail: { flexDirection: 'row', gap: 6, marginTop: 4 },
   railStep: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: color.rule },
   railOn: { width: '100%', height: '100%', backgroundColor: color.action },
@@ -208,7 +206,8 @@ export const receiptStyle = StyleSheet.create({
   underline: { height: 6, width: 72, borderRadius: 500, backgroundColor: color.done },
   pr: { borderRadius: 500, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: color.done },
 });
-export const measures = { phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8,
+export const measures = {
+  /** Width of the longest tab name, in letters' height. */ tabWord: 4.5, phone: 402, largeScale: 1.28, chartHeight: 124, minPeak: 32, perMinute: 2, barThickness: 8,
   /** Scroll edge: how far content dissolves above the tab bar. */
   fade: 20 };
 

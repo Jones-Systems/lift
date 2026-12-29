@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { Setup } from '../port';
 import type { PreviewScreen } from './preview';
 import type { Topic } from './store';
 
@@ -18,6 +19,8 @@ export type StageApi = {
   history(sessionId?: string): void; focus?: string;
   /** Opens Plan with the workout in edit mode. */
   edit(): void; editing: boolean; doneEditing(): void;
+  /** The weekly plan as it was before the one just saved, while Plan still offers to go back to it. */
+  before: Setup | null; saveWeek(): void; clearBefore(): void;
   /** -1, 0 or 1: which way the last page change travelled. */
   direction: number;
 };

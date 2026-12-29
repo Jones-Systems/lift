@@ -188,7 +188,13 @@ export class PersonRenderer {
   private camera(b: Bounds, v: View): { vp: M4; eye: number[] } {
     const aspect = v.w / v.h, sy = Math.sin(v.yaw), cy = Math.cos(v.yaw), sp = Math.sin(v.pitch), cp = Math.cos(v.pitch);
     const depth = (b.z1 - b.z0) / 2, wide = Math.abs(cy) * b.r + Math.abs(sy) * depth, back = Math.abs(cy) * depth + Math.abs(sy) * b.r, tall = (b.y1 - b.y0) / 2 * cp + Math.abs(sp) * back;
-    const dist = (Math.max(tall, wide / aspect) / Math.tan(FOV / 2) + back * 0.6) * 1.05, c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2];
+    // As near as the whole box allows: someone on the floor, long and low, comes closer than the round estimate would let them.
+    const slope = Math.tan(FOV / 2); let near = 0;
+    for (const x of [-b.r, b.r]) for (const y of [-(b.y1 - b.y0) / 2, (b.y1 - b.y0) / 2]) for (const z of [-depth, depth]) {
+      const along = (sy * x + cy * z) * cp + sp * y, side = Math.abs(cy * x - sy * z), up = Math.abs(cp * y - sp * (sy * x + cy * z));
+      near = Math.max(near, along + Math.max(up, side / aspect) / slope);
+    }
+    const dist = Math.min((Math.max(tall, wide / aspect) / slope + back * 0.6) * 1.05, near * 1.02), c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2];
     const eye = [c[0] + sy * cp * dist, c[1] + sp * dist, c[2] + cy * cp * dist];
     return { vp: mulM(perspective(FOV, aspect, Math.max(0.1, dist - 5), dist + 9), lookAt(eye, c)), eye };
   }

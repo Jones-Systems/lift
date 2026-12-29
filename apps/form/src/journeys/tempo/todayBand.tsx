@@ -1,9 +1,10 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
-import { Platform, View, type StyleProp, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, Platform, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
-import { spring } from './tokens';
-import { line, todayKit } from './today.tokens';
+import { s, spring } from './tokens';
+import { line, todayKit, weekMove } from './today.tokens';
+import { T } from './ui';
 
 const unfoldFallback = 200;
 /** The web build only reads aria state, so a chosen button says so there too. */
@@ -24,6 +25,19 @@ export function Unfold({ children, style }: { children: ReactNode; style?: Style
   return <Animated.View style={[style, !free && todayKit.unfold, !free && moving]}>
     <View onLayout={event => { if (!quiet) tall.value = withSpring(event.nativeEvent.layout.height, spring.settle); }}>{children}</View>
   </Animated.View>;
+}
+
+/** What a change did, where it happened. The words follow their place by a moment, so a screen reader reads them out. */
+export function News({ text, style }: { text: string; style?: StyleProp<TextStyle> }) {
+  const [said, say] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      say(text);
+      if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(text);
+    }, weekMove.say);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return <T kind="detail" accessibilityLiveRegion="polite" style={[s.shrink, style]}>{said || '\u00a0'}</T>;
 }
 
 /** A mark travels a short way along the week's line and settles on its own day. It is always there to see. */

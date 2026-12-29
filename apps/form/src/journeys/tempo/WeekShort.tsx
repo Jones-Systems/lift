@@ -55,10 +55,11 @@ export function WeekShort({ j, original }: { j: Journey; original: Routine }) {
   const { data } = j;
   const { sample, paused, active } = data;
   const [before] = useState(original);
-  const [after] = useState(() => shorter(original, data.history, data.schedule?.value?.today));
+  // Less of the same workout, so it keeps its name.
+  const [after] = useState(() => ({ ...shorter(original, data.history, data.schedule?.value?.today), name: original.name }));
   const [sent, send] = useState(false);
   useEffect(() => {
-    if (sent && !data.busy && !data.problem && data.plan === after) j.home();
+    if (sent && !data.busy && !data.problem && data.plan === after) j.back();
   }, [sent, data.busy, data.problem, data.plan, after]);
   const open = !!paused || !!active;
   const bar = (title: string) => <View style={k.bar}>
@@ -75,7 +76,7 @@ export function WeekShort({ j, original }: { j: Journey; original: Routine }) {
       onPress={() => { send(true); sample.changeToday(after); }} />
     <View style={k.foot}><Quiet label={`Keep ${before.minutes} min`} ink={color.action} onPress={j.back} reason={data.locked ? 'Waiting for confirmation.' : undefined} /></View>
   </>}>
-    {bar(`${after.minutes} minutes today`)}
+    {bar(`Shorten to ${after.minutes} min`)}
     <View style={k.shortTop}>
       <T>Just for today. Your plan stays the same.</T>
       <Lengths before={before} after={after} />

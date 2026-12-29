@@ -38,7 +38,7 @@ export const eachSide = (id: Movement) => /per side/i.test(guides[id].loadLabel)
 /** A whole snack: every movement comes round again until about five minutes have gone. */
 export type SnackPlan = { id: string; name: string; movement: Movement; minutes: number; line: string; moves: Movement[]; rounds: number };
 /** Forty seconds of moving and twelve to change over: six turns and five changes are five minutes. */
-export const pace = { work: 40, change: 12, turns: 6, enough: 10, worth: 30, idle: 120, away: 4 } as const;
+export const pace = { work: 40, change: 12, turns: 6, enough: 10, worth: 30, brief: 45, idle: 120, away: 4, /** How long a note with its Undo stays. */ note: 6 } as const;
 
 const list = (names: string[]) => names.length < 2 ? names.join('') : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
 /** "Chair stands, desk push-ups and calf raises". */

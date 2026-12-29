@@ -63,7 +63,9 @@ function usePlanned(j: Journey, run: Training | null) {
   const slotOf = (move: Move, number: number) => [run?.session.id, move.key, number].join('/');
   const wish = (move: Move, draft: Draft, number: number) => {
     const slot = slotOf(move, draft.number);
-    const has = !move.kind.startsWith('source-') && !!extras.targets[move.key + '/' + move.id];
+    // After a set without weight, from a snack for example, the next one starts from the plan's own numbers again.
+    const before = run?.session.sets.filter(set => set.key === move.key).at(-1);
+    const has = !move.kind.startsWith('source-') && (!!extras.targets[move.key + '/' + move.id] || (move.kind === 'weighted' && !!move.kg && before?.kg === 0));
     const target = has && !settled.has(slot) ? targetsFor(move, extras)[number - 1] : undefined;
     const mine = asked.get(slot);
     return { slot, load: move.kind !== 'weighted' ? null : mine?.load ?? (target?.kg != null ? shownLoad(target.kg, unit) : null),

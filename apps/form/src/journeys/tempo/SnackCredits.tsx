@@ -47,7 +47,10 @@ export function SnackCredits({ j }: { j: Journey }) {
   useEffect(() => {
     if (!active || !data.sample || data.busy || data.locked || data.problem) return;
     if (owed?.session !== active.id) {
-      if (snacks.length) spend(snacks.map(snack => snack.id), active.id, coverOf(active.routine, snacks, active.sets).map(draftOf));
+      if (!snacks.length) return;
+      const rows = coverOf(active.routine, snacks, active.sets), moved: Record<string, { kg: number; reps: number }[]> = {};
+      for (const { snack, kg, reps } of rows) if (kg && reps) (moved[snack] ??= []).push({ kg, reps });
+      spend(snacks.map(snack => snack.id), active.id, rows.map(draftOf), moved);
       return;
     }
     const next = owed.rows.find(row => !active.sets.some(set => set.key === row.key && set.number === row.number));

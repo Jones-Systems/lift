@@ -28,7 +28,7 @@ afterEach(async () => { await cleanup(); });
 
 const local = (variant: Direction | null, scenario: Scenario = 'fresh') =>
   <MotionProvider reduceMotion><Journeys launch={{ variant, scenario, local: true }} /></MotionProvider>;
-const press = async (name: string) => fireEvent.press(await screen.findByLabelText(name));
+const press = async (name: string | RegExp) => fireEvent.press(await screen.findByLabelText(name));
 async function read(key: string) {
   const raw = await AsyncStorage.getItem(key);
   expect(raw).toBeTruthy();
@@ -302,12 +302,12 @@ for (const variant of ['harbor', 'tempo'] as const) {
   test(variant + ' reschedules a workout to another day with a time of day, and undo removes both', async () => {
     const key = journalKey(variant, 'week');
     await render(local(variant, 'week'));
-    fireEvent.press(await screen.findByLabelText(variant === 'harbor' ? 'This week' : /^View week/));
+    fireEvent.press(await screen.findByLabelText(variant === 'harbor' ? 'This week' : /^Your week/));
     await press('Next week');
-    await press('Reschedule');
+    await press(variant === 'harbor' ? 'Reschedule' : 'Move');
     expect(screen.getByRole('button', { name: 'Any time' }).props.accessibilityState.selected).toBe(true);
     await press('Evening');
-    await press('Move workout');
+    await press(variant === 'harbor' ? 'Move workout' : /^Move to /);
     expect(await screen.findByText(/^Moved to \w+day, \w+ \d+ · Evening\.$/)).toBeTruthy();
     expect(await screen.findByText(/^\w+day, \w+ \d+ · Evening$/)).toBeTruthy();
     let saved = await read(key);
@@ -318,13 +318,13 @@ for (const variant of ['harbor', 'tempo'] as const) {
     expect(saved.changes).toHaveLength(0);
     expect(saved.times).toEqual({});
     fireEvent.press(screen.getAllByLabelText(/, Planned$/)[0]);
-    await press('Reschedule');
+    await press(variant === 'harbor' ? 'Reschedule' : 'Move');
     await press('Exact time');
     expect(screen.getByText('7:00 AM')).toBeTruthy();
     await press('15 minutes later');
     await press('1 hour later');
     expect(screen.getByText('8:15 AM')).toBeTruthy();
-    await press('Move workout');
+    await press(variant === 'harbor' ? 'Move workout' : /^Move to /);
     expect(await screen.findByText(/^Moved to \w+day, \w+ \d+ · 8:15 AM\.$/)).toBeTruthy();
     saved = await read(key);
     expect(Object.values(saved.times ?? {})).toEqual([{ kind: 'exact', at: '08:15' }]);
@@ -341,11 +341,11 @@ for (const variant of ['harbor', 'tempo'] as const) {
     await press(harbor ? 'Leave and resume later' : 'Return to Today and keep workout');
     const paused = (await read(key)).open;
     expect(paused?.sets).toHaveLength(1);
-    fireEvent.press(await screen.findByLabelText(harbor ? 'This week' : /^View week/));
+    fireEvent.press(await screen.findByLabelText(harbor ? 'This week' : /^Your week/));
     await press('Next week');
-    await press('Reschedule');
+    await press(variant === 'harbor' ? 'Reschedule' : 'Move');
     expect(screen.getByText('Your 1 logged set stays saved. Resume from Today whenever you’re ready.')).toBeTruthy();
-    await press('Move workout');
+    await press(variant === 'harbor' ? 'Move workout' : /^Move to /);
     expect(await screen.findByText(/^Moved to /)).toBeTruthy();
     const moved = await read(key);
     expect(moved.changes).toHaveLength(1);
@@ -396,7 +396,8 @@ test('tempo keeps the figure in view, pauses it, has no speed control, and the c
 test('tempo names a personal record and pace only against earlier saved workouts', async () => {
   await render(local('tempo', 'week'));
   // Starting always asks first, and nothing is running until it is confirmed.
-  await press('Start workout');
+  // The sample's plan has a rest day today or not, by the date the test runs on.
+  await press(/^(Start workout|Do Full body today)$/);
   expect(screen.queryByLabelText('Log set 1')).toBeNull();
   await press('Start now');
   await press('Weight · One dumbbell');

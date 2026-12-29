@@ -111,6 +111,9 @@ export function Tabs({ j }: { j: Journey }) {
   const insets = useSafeAreaInsets();
   const [bar, setBar] = useState(0);
   const dark = useTone() === 'deep';
+  const { scale } = useLayout();
+  // Larger text grows the names only as far as the longest still fits its place, so none is ever cut.
+  const word = bar && scale > 1 ? { fontSize: Math.min(type.tab.fontSize * scale, (bar - 12) / tabs.length / measures.tabWord) } : null;
   return <View style={dark && kit.darkDock}>
     <Fade tint={dark ? deep.low : color.ground} height={measures.fade} />
     <View testID="tabs" accessibilityRole="tablist" style={[s.nav, dark && kit.darkNav, { marginBottom: Math.max(12, insets.bottom) }]}
@@ -121,7 +124,7 @@ export function Tabs({ j }: { j: Journey }) {
         return <Pressable key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }} aria-selected={active}
           onPress={() => j.select(tab)} {...spaceBar({ accessibilityRole: 'tab', onPress: () => j.select(tab) })} style={({ pressed }) => [s.navTab, active && !bar && s.tint, pressed && s.pressed]}>
           <Icon name={tab} size={24} tint={dark ? active ? deep.ink : deep.soft : active ? color.action : color.muted} />
-          <T kind="tab" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[s.centered, dark ? { color: active ? deep.ink : deep.soft } : active ? s.accent : s.muted]}>{label}</T>
+          <T kind="tab" numberOfLines={1} maxFontSizeMultiplier={1.3} style={[s.centered, word, dark ? { color: active ? deep.ink : deep.soft } : active ? s.accent : s.muted]}>{label}</T>
         </Pressable>;
       })}
     </View>

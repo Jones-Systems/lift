@@ -4,7 +4,6 @@ import { color, deep } from './tokens';
 const round = { borderRadius: 500, borderCurve: 'continuous' } as const;
 const row = { flexDirection: 'row', alignItems: 'center' } as const;
 const center = { alignItems: 'center', justifyContent: 'center' } as const;
-const cover = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 /** The week as seven days on one line. Marks travel `travel` points along it, one day after another. */
 export const line = { gutter: 10, inset: 2, travel: 16, step: 55, hold: 240, carried: 34, digits: { fontSize: 36, lineHeight: 39 }, minutes: { fontSize: 15, lineHeight: 19 }, grow: 1.12 } as const;
@@ -17,8 +16,8 @@ export const daySkin = {
     chosen: { backgroundColor: color.surface, boxShadow: '0 1px 3px 0 #17393A1F, 0 6px 16px 0 #17393A12' } },
 } as const;
 
-export const heroShape = { figure: { most: 196, part: 0.51, tight: 156 }, patience: 350, column: 0.58, shortScreen: 720,
-  name: { most: 50, least: 32, line: 1.04, letter: 0.62, tight: -0.022, short: 0.74 } } as const;
+export const heroShape = { figure: { most: 196, part: 0.51, small: 134, tight: 112 }, patience: 350, column: 0.62, shortScreen: 720,
+  name: { most: 50, least: 32, line: 1.04, letter: 0.62, whole: 0.555, one: 29, tight: -0.022, short: 0.74 } } as const;
 
 export const todayKit = StyleSheet.create({
   header: { ...row, justifyContent: 'space-between', minHeight: 52, paddingHorizontal: 22, paddingTop: 4, gap: 8 },
@@ -45,8 +44,11 @@ export const todayKit = StyleSheet.create({
     backgroundColor: deep.honey, boxShadow: '0 4px 14px 0 #0B252666' },
 
   foot: { ...row, justifyContent: 'space-between', minHeight: 48, gap: 8 },
-  footWeek: { ...row, flexWrap: 'wrap', alignContent: 'center', columnGap: 10, minHeight: 48, flexShrink: 1 },
-  footEdit: { ...row, gap: 4, minHeight: 48, paddingLeft: 8 },
+  footWeek: { ...row, flexGrow: 1, justifyContent: 'space-between', minHeight: 48, gap: 8 },
+  footWords: { ...row, flexWrap: 'wrap', columnGap: 10, flexShrink: 1 },
+  footOpen: { ...row, gap: 4 },
+
+  changed: { ...row, flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 8, marginRight: -8 },
 
   unfold: { overflow: 'hidden' },
   // The card itself grows, so its corners stay round on the way.
@@ -57,16 +59,17 @@ export const todayKit = StyleSheet.create({
   detailRow: { ...row, justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' },
   detailActions: { ...row, flexWrap: 'wrap', gap: 8 },
 
-  hero: { paddingHorizontal: 22, marginTop: 4 },
-  heroTop: { minHeight: 168, justifyContent: 'center' },
-  heroTopShort: { minHeight: 150 },
-  heroTopTight: { minHeight: 0 },
+  hero: { paddingHorizontal: 22, marginTop: 2 },
+  heroTop: { minHeight: 166, justifyContent: 'center' },
+  heroTopShort: { minHeight: 112 },
+  heroTopTight: { minHeight: 92 },
   heroCount: { paddingHorizontal: 8 },
   // The facts may run a little past the name's column, in front of the figure's empty stage.
   heroFacts: { marginRight: -56 },
   factsTop: { marginTop: 4 },
   heroFigure: { position: 'absolute', flexGrow: 0, flexShrink: 0, flexBasis: 'auto', bottom: -8, right: -44 },
   heroFlat: { right: -34, bottom: 0 },
+  heroDone: { ...row, gap: 8, minHeight: 48, marginVertical: -6, marginRight: -56 },
   heroChange: { ...row, columnGap: 2 },
   heroAction: { marginTop: 12 },
   go: { minHeight: 64 },
@@ -84,7 +87,7 @@ export const todayKit = StyleSheet.create({
   tickDone: { backgroundColor: deep.honey },
   tickNow: { backgroundColor: deep.ink },
 
-  crew: { paddingHorizontal: 22, marginTop: 10 },
+  crew: { paddingHorizontal: 22, marginTop: 12 },
   crewHead: { ...row, justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 8, minHeight: 40 },
   // Undo keeps its full height without moving the group down.
   crewSent: { ...row, gap: 2, marginVertical: -4 },
@@ -106,8 +109,9 @@ export const todayKit = StyleSheet.create({
   credit: { paddingHorizontal: 22, marginTop: 20 },
 });
 
-/** Changing the week, on the light tone. `wait` lets a day be seen where it was before it moves. */
-export const weekMove = { wait: 180 } as const;
+/** Changing the week. `wait` lets a day be seen where it was before it moves, `say` lets a line about it arrive after its place,
+ * and for `fresh` milliseconds after a change the next page opens on the day it landed on. */
+export const weekMove = { wait: 180, say: 120, fresh: 8000 } as const;
 
 export const weekKit = StyleSheet.create({
   bar: { ...row, gap: 12, minHeight: 60, paddingHorizontal: 22, paddingVertical: 4 },
@@ -121,14 +125,12 @@ export const weekKit = StyleSheet.create({
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   button: { flexGrow: 1, flexBasis: 130 },
   saved: { gap: 12 },
-  undo: { ...row, flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
+  undo: { ...row, justifyContent: 'space-between', gap: 8 },
   undoLoose: { marginTop: 12, paddingLeft: 4 },
   foot: { ...row, flexWrap: 'wrap', justifyContent: 'center', marginTop: 10 },
-  also: { marginTop: 26, marginBottom: 6 },
-  others: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  otherSlot: { flexGrow: 1, flexBasis: '44%' },
-  other: { flexGrow: 1, minHeight: 92, padding: 16, gap: 2, borderRadius: 22, borderCurve: 'continuous', backgroundColor: color.neutral },
-  otherState: { ...row, gap: 7, marginTop: 6 },
+  also: { marginTop: 24, marginBottom: 2 },
+  other: { ...row, flexWrap: 'wrap', columnGap: 12, minHeight: 52, paddingVertical: 6, paddingHorizontal: 4 },
+  otherMark: { ...center, width: 24 },
 
   route: { ...row, flexWrap: 'wrap', gap: 14, marginTop: 20 },
   options: { gap: 10, marginTop: 18 },

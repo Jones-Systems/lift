@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Page, PresentationProps } from '../model';
+import type { Setup } from '../port';
 import { warmPerson } from './body/warm';
 import { CoachPage } from './Coach';
 import { GuidePage } from './GuidePage';
@@ -52,6 +53,8 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
   const [topic, setTopic] = useState<Topic>(null);
   const [focus, setFocus] = useState<string>();
   const [editing, setEditing] = useState(false);
+  const [before, setBefore] = useState<Setup | null>(null);
+  const saving = useRef<Setup | null>(null);
   const { left, right } = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const page = j.route.page;
@@ -68,6 +71,10 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
     if (tabs || page === 'workout' || page === 'receipt') setSetup(initial);
     if (page !== 'plan') setEditing(false);
     if (page !== 'history') setFocus(undefined);
+    if (page !== 'plan') setBefore(null);
+    // Saving the weekly plan comes back to Plan, where the change shows.
+    if (page === 'today' && saving.current) { setBefore(saving.current); j.select('plan'); }
+    if (page !== 'setup' && page !== 'evidence' && page !== 'guide') saving.current = null;
   }, [page, tabs]);
 
   // The exercises coming up are made ready while the first page is being read.
@@ -100,6 +107,7 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
     opening, temporary, direction: trail.current.direction, topic, focus, editing,
     start: () => setStarting(true), snack: () => path.go({ at: 'choose' }), play: plan => path.go({ at: 'play', plan }),
     reminders: () => path.go({ at: 'reminders' }), notice: () => path.go({ at: 'notice' }),
+    before, clearBefore: () => setBefore(null), saveWeek() { saving.current = j.data.sample?.setup ?? null; j.acceptSetup(); },
     coach(next = null) { setTopic(next); if (j.data.active) j.go('coach'); else j.select('coach'); },
     clearTopic: () => setTopic(null),
     history(id) { setFocus(id); j.go('history'); },

@@ -62,14 +62,14 @@ function StartBody({ j, onClose }: { j: Journey; onClose(): void }) {
       </View>
     </>}>
     <T kind="label" style={s.muted}>{paused ? `${paused.sets.length} of ${count(sets, 'set')} logged. Pick up where you left off.`
-      : `${plan.minutes} min · ${count(plan.moves.length, 'exercise')} · ${covers.length ? `${count(left, 'set')} left of ${sets}` : count(sets, 'set')}`}</T>
-    <View style={t.list}>
-      {plan.moves.map((move, i) => <Bead key={move.key} j={j} move={move} index={i} last={i === plan.moves.length - 1}
-        done={covers.filter(row => row.key === move.key).length} logged={paused?.sets.filter(set => set.key === move.key).length} />)}
-    </View>
+      : `${covers.length ? 'About ' + Math.max(5, Math.round(plan.minutes * left / sets)) : plan.minutes} min · ${count(plan.moves.length, 'exercise')} · ${covers.length ? `${count(left, 'set')} left of ${sets}` : count(sets, 'set')}`}</T>
     {!now.length && later.length > 0 && !paused && <View style={t.later}>
       <T kind="detail" style={s.muted}>{`Your snack is saved for ${workoutName(credits[later[0].id].day, today)}.`}</T>
       <Action kind="chip" label="Use it in this workout" style={s.start} onPress={() => later.forEach(snack => credit(snack.id, today))} />
     </View>}
+    <View style={t.list}>
+      {plan.moves.map((move, i) => <Bead key={move.key} j={j} move={move} index={i} last={i === plan.moves.length - 1}
+        done={covers.filter(row => row.key === move.key).length} logged={paused?.sets.filter(set => set.key === move.key).length} />)}
+    </View>
   </Sheet>;
 }

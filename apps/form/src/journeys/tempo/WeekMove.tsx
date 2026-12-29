@@ -86,7 +86,7 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const [dest, setDest] = useState(() => Array.from({ length: 7 }, (_, n) => shift(from, n + 1)).find(date => date >= today && !taken(date)) ?? shift(from, 1));
   const [choice, choose] = useState<ScheduleConflictChoice>();
   const [time, setTime] = useState<ScheduleTime>(() => schedule?.days.find(row => row.date === from)?.time ?? { kind: 'any' });
-  const [submitted, sent] = useState<{ date: string; time: ScheduleTime }>();
+  const [submitted, sent] = useState(false);
   const [turned, turning] = useState(0);
   // The selection is seen on the old day first, then travels to the new one.
   const [left, leave] = useState(j.quiet);
@@ -100,19 +100,18 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const old = week.days.findIndex(day => day.iso === from);
   const held = !left && old >= 0 ? old : week.days.findIndex(day => day.iso === dest);
   const row = schedule?.days.find(item => item.date === dest);
-  const occupied = row?.status === 'planned', shifting = occupied && choice === 'shift';
+  const occupied = row?.status === 'planned';
   const following = schedule?.days.filter(item => item.status === 'planned' && item.date >= dest && item.date !== from).slice(0, 2) ?? [];
   const moving = schedule?.days.find(item => item.date === from)?.planName ?? 'This workout';
   const kept = data.paused?.sets.length ?? 0;
   const changed = schedule?.days.some(item => item.date === dest && item.movedFrom === from);
   useEffect(() => {
     if (!submitted || !changed || calendar.busy || calendar.problem) return;
-    const when = calendar.times && submitted.time.kind !== 'any' ? ' · ' + timeText(submitted.time) : '';
-    j.notify('Moved to ' + dayText(submitted.date, { weekday: 'long', month: 'short', day: 'numeric' }) + when + '.');
-    j.go('week', { date: submitted.date });
+    // The page this was opened from shows the change, with Undo. A finished move leaves nothing to come back to.
+    j.back();
   }, [submitted, changed, calendar.busy, calendar.problem]);
   const closed = (day: Day) => day.iso === from || day.done || day.iso < today;
-  const pick = (date: string) => { choose(undefined); sent(undefined); setDest(date); };
+  const pick = (date: string) => { choose(undefined); sent(false); setDest(date); };
   const turn = (weeks: number) => {
     const { days } = makeWeek(data, shift(first, weeks * 7));
     turning(weeks);
@@ -121,16 +120,16 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
   const blocked = calendar.busy || dest === from || dest < today || row?.status === 'done' || occupied && !choice;
   const reason = calendar.busy || !blocked ? undefined : occupied ? 'Choose what happens to the workout already there.' : 'Choose a day from today on.';
   return <Page id="tempo-reschedule" flush footer={<>
-    <Action label={calendar.busy ? 'Moving…' : shifting ? 'Move and shift future workouts' : 'Move workout'} reason={reason} onPress={() => {
+    <Action label={calendar.busy ? 'Moving…' : `Move to ${dayNumber(dest)}`} reason={reason} onPress={() => {
       if (blocked) return;
-      sent({ date: dest, time });
+      sent(true);
       calendar.change({ kind: 'move', fromDate: from, toDate: dest, ...(occupied && choice ? { onConflict: choice } : {}) }, time);
     }} />
     <View style={k.foot}><Quiet label="Keep original day" ink={color.action} onPress={j.back} reason={calendar.busy ? 'Moving…' : undefined} /></View>
   </>}>
     <View style={k.bar}>
       <CircleButton icon="back" label="Back" onPress={j.back} />
-      <T kind="title" testID="heading" accessibilityRole="header" style={s.shrink}>Pick a new day</T>
+      <T kind="title" testID="heading" accessibilityRole="header" style={s.shrink}>Move workout</T>
     </View>
     <WeekTurner title={weekTitle(first, today)} label={week.label} earlier={first > anchor} later={first < shift(anchor, horizon)} turn={turn} />
     <Pull key={first} direction={turned}>

@@ -46,8 +46,8 @@ export function fit(base: Routine, minutes: Setup['minutes'], history: Session[]
 type Whole = { day: string; of: string; plan: Routine };
 const whole = 'plan.whole';
 
-export type Change = { text: string; undo(): void; /** The exercise it happened to, so Undo can stand right there. */ at?: string; swap?: boolean; tuned?: boolean; was?: SetTarget[] };
-type Where = Pick<Change, 'at' | 'swap'>;
+export type Change = { text: string; undo(): void; /** The exercise it happened to, so Undo can stand right there. */ at?: string; swap?: boolean; tuned?: boolean; /** With the exercise's name, for when the news stands apart from it. */ full?: string; was?: SetTarget[] };
+type Where = Pick<Change, 'at' | 'swap' | 'full'>;
 /** Every edit is for today only, is saved at once and can be taken back. */
 export function useChanges(j: Journey, plan: Routine) {
   const { data } = j;
@@ -87,13 +87,13 @@ export function useChanges(j: Journey, plan: Routine) {
         : before.filter((_, i) => i !== without);
       put(plan.moves.map(item => item.key === move.key ? { ...item, sets } : item),
         `Now ${count(sets, 'set')}`,
-        { redo: () => extras.setTargets(move, after), undo: () => extras.setTargets(move, before) }, { at: move.key });
+        { redo: () => extras.setTargets(move, after), undo: () => extras.setTargets(move, before) }, { at: move.key, full: `${move.name}, ${count(sets, 'set')}` });
     },
     /** New numbers for the sets. Stepping through several values in a row is one change, taken back in one go. */
     tune(move: Move, targets: SetTarget[]) {
       const before = last?.tuned && last.at === move.key ? last.was! : targetsFor(move, extras);
       extras.setTargets(move, targets);
-      setLast({ at: move.key, tuned: true, was: before, text: 'Changed', undo: () => extras.setTargets(move, before) });
+      setLast({ at: move.key, tuned: true, was: before, text: 'Changed', full: `${move.name} changed`, undo: () => extras.setTargets(move, before) });
     },
     remove(move: Move) {
       if (plan.moves.length > 1) put(plan.moves.filter(item => item.key !== move.key), `${move.name} removed`);

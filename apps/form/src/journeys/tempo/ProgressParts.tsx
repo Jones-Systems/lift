@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { chart, p, type Inks } from './progress.tokens';
 import { chosenState } from './todayBand';
 import { useExtras } from './store';
-import { color, s, spring } from './tokens';
+import { color, s, spring, type } from './tokens';
 import { Light } from './Ground';
 import { Icon } from './Icon';
 import { T, useLayout } from './ui';
@@ -68,7 +68,9 @@ export function Switch<V extends string>({ options, value, onChange, names, fiel
   const one = (width - 8) / options.length;
   // One row as long as the longest word has room in its place; only then a column.
   const longest = Math.max(...options.map(option => (names?.[option] ?? option).length));
-  const large = longest * chart.wordWidth * scale > (page - 52) / options.length - 8;
+  const room = ((page - 52) / options.length - 14) / longest;
+  const large = chart.wordWidth > room;
+  const word = scale > 1 && !large ? { fontSize: Math.min(type.label.fontSize * scale, room / chart.wordEm) } : null;
   const moving = useAnimatedStyle(() => ({
     width: one * (1 + Math.abs(head.value - tail.value)), transform: [{ translateX: Math.min(head.value, tail.value) * one }],
   }));
@@ -78,7 +80,7 @@ export function Switch<V extends string>({ options, value, onChange, names, fiel
       const on = option === value;
       return <Pressable key={option} accessibilityRole="button" accessibilityLabel={names?.[option] ?? option} {...chosenState(on)}
         onPress={() => onChange(option)} style={({ pressed }) => [p.option, large && p.optionTall, on && (large || !width) && p.optionOn, pressed && s.pressed]}>
-        <T kind="label" style={[s.centered, on ? s.accent : field ? p.ice : s.muted]}>{names?.[option] ?? option}</T>
+        <T kind="label" style={[s.centered, word, on ? s.accent : field ? p.ice : s.muted]}>{names?.[option] ?? option}</T>
       </Pressable>;
     })}
   </View>;

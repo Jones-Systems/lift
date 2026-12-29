@@ -1,24 +1,24 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Easing, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, View } from 'react-native';
 import type { Journey } from '../model';
 import type { Setup } from '../port';
 import { count } from '../progress/records';
 import { aims } from '../sample/routine';
-import { reasonFor } from '../shared/reasons';
 import { Icon } from './Icon';
 import { shownLoad } from '../weight';
 import { Squeeze } from './motion';
 import { Fields, Stage } from './Movement';
 import { tiles } from './plan.tokens';
+import { useStage } from './stage';
 import { Choice } from './PlanMotion';
 import { Tile } from './PlanPicture';
-import { setupLook as look, shortScreen } from './setup.tokens';
+import { setupLook as look } from './setup.tokens';
 import { color, motion, s, setupStyle as t } from './tokens';
 import { Action, Brand, CircleButton, Page, pending, T, useLayout } from './ui';
 
 const names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const experience = {
-  new: 'I’m new', returning: 'Getting back into it', regular: 'I train regularly', unsure: 'Not sure',
+  new: 'New to this', returning: 'Getting back into it', regular: 'Training regularly', unsure: 'Not sure',
 };
 const equipment = { dumbbells: 'Dumbbells', bodyweight: 'Bodyweight' };
 const units = { lb: 'Pounds (lb)', kg: 'Kilograms (kg)' };
@@ -59,7 +59,6 @@ function Picker<V extends string | number>({ title, options, current, choose, wo
 
 function Schedule({ j }: { j: Journey }) {
   const { width, large } = useLayout();
-  const { height } = useWindowDimensions();
   const { setup, setSetup, preview } = j;
   const { days } = setup;
   // Seven days fit side by side only where each still gets a comfortable target.
@@ -72,10 +71,6 @@ function Schedule({ j }: { j: Journey }) {
     <View style={[s.top16, s.gap8]}>
       <T testID="heading" accessibilityRole="header" kind="page">{first ? 'Glad you’re here.' : 'What fits your week?'}</T>
       <T style={s.muted}>{first ? setup.minutes === 5 ? 'Short on time? Your next block starts with the exercises you’ve done least this week.' : 'Even a few minutes is a good place to start.' : 'Choose the days and time that work for you.'}</T>
-    </View>
-    <View testID="preview" style={t.schedule} accessibilityLiveRegion="polite">
-      <T kind="sub" style={s.centered}>{days.length ? `${preview.name} on ${dayList(days)}` : 'Pick your first day'}</T>
-      <T kind="detail" style={[s.centered, s.muted]}>{count(preview.moves.length, 'exercise')} per workout · {setup.minutes * days.length} min a week</T>
     </View>
     <View style={t.block}>
       <T kind="label">Your week · {count(days.length, 'training day')}</T>
@@ -90,32 +85,26 @@ function Schedule({ j }: { j: Journey }) {
           </Choice>;
         })}
       </View>
-      {/* Each training day's session length, aligned under its day; the checkboxes already announce it. */}
-      {!wrap && <View style={t.dayTimes} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        {names.map((name, i) => <T key={name} kind="caption" style={[s.centered, t.dayTime, look.dayTime, s.accent]}>
-          {days.includes(i + 1) ? setup.minutes + ' min' : ''}
-        </T>)}
-      </View>}
     </View>
     <Picker title="Time per workout" id="minutes" options={minutes} current={setup.minutes}
       words={n => n + ' min'} choose={minutes => setSetup({ minutes })} />
+    <View testID="preview" style={t.schedule} accessibilityLiveRegion="polite">
+      <T kind="sub">{days.length ? `${preview.name} on ${dayList(days)}` : 'Pick your first day'}</T>
+      <T kind="detail" style={s.muted}>{count(preview.moves.length, 'exercise')} per workout · {setup.minutes * days.length} min a week</T>
+    </View>
   </>;
 }
 
 function About({ j }: { j: Journey }) {
   const { setup, setSetup } = j;
   return <>
-    <T testID="heading" accessibilityRole="header" kind="page" style={s.top16}>Make it yours.</T>
+    <T testID="heading" accessibilityRole="header" kind="page" style={s.top16}>A few details</T>
     <T style={[s.muted, s.top8]}>You can change any of these later.</T>
     <Picker title="What equipment do you have?" options={Object.keys(equipment) as Setup['gear'][]} current={setup.gear}
       words={v => equipment[v]} choose={gear => setSetup({ gear })} />
     <Picker title="What matters most to you?" options={Object.keys(aims) as Setup['aim'][]} current={setup.aim}
       words={v => aims[v]} choose={aim => setSetup({ aim })} chips />
-    <View style={[s.gap8, s.top12]} accessibilityLiveRegion="polite">
-      <T kind="label" style={s.accent}>{reasonFor(setup).title}</T>
-      <T kind="detail" style={s.muted}>{reasonFor(setup).line}</T>
-    </View>
-    <Picker title="How often do you train?" options={Object.keys(experience) as Setup['experience'][]} current={setup.experience}
+    <Picker title="Where are you starting from?" options={Object.keys(experience) as Setup['experience'][]} current={setup.experience}
       words={v => experience[v]} choose={experience => setSetup({ experience })} chips />
     <Picker title="Weight units" options={Object.keys(units) as Setup['unit'][]} current={setup.unit}
       words={v => units[v]} choose={unit => setSetup({ unit })} />
@@ -126,7 +115,7 @@ function PlanPreview({ j }: { j: Journey }) {
   const { preview, setup } = j;
   return <>
     <View style={[s.top12, s.gap8]}>
-      <T kind="page" testID="heading" accessibilityRole="header">Your week is ready.</T>
+      <T kind="page" testID="heading" accessibilityRole="header">Your week</T>
       <T kind="label">{dayList(setup.days)} · {setup.minutes} min each</T>
       <T kind="detail" style={s.muted}>{aims[setup.aim]} · {equipment[setup.gear]} · {setup.unit}</T>
       {!!preview.note && <T style={s.muted}>{preview.note}</T>}
@@ -193,6 +182,7 @@ function Rail({ step, quiet }: { step: 1 | 2 | 3; quiet: boolean }) {
 export function SetupScreen(props: Props) {
   const { j, state, setState } = props;
   const { step, quick } = state;
+  const stage = useStage();
   const { setup, data } = j;
   const { large, width } = useLayout();
   const first = data.sample?.firstVisit;
@@ -211,10 +201,13 @@ export function SetupScreen(props: Props) {
   };
   const next = () => setState({ step: schedule ? 'about' : 'review' });
   const saveIssue = issue ?? (data.paused || data.active ? 'Finish your current workout before changing plans.' : undefined);
+  // The first time, starting is the point. Later this page changes the week, so saving is.
   const primary = reviewing
-    ? <Action label="Start now" testID="primary" icon="play" onPress={() => j.acceptSetup(true)} reason={saveIssue} style={!large && look.half} />
+    ? first ? <Action label="Start now" testID="primary" icon="play" onPress={() => j.acceptSetup(true)} reason={saveIssue} style={!large && look.half} />
+      : <Action label="Save plan" testID="primary" onPress={stage.saveWeek} reason={saveIssue} style={!large && look.half} />
     : <Action label={schedule ? 'Continue' : 'Preview plan'} testID="primary" onPress={next} reason={issue} />;
-  const save = reviewing && <Action label="Save plan" kind="secondary" onPress={() => j.acceptSetup()} reason={saveIssue} style={!large && look.half} />;
+  const save = reviewing && (first ? <Action label="Save plan" kind="secondary" onPress={() => j.acceptSetup()} reason={saveIssue} style={!large && look.half} />
+    : <Action label="Start now" kind="secondary" onPress={() => j.acceptSetup(true)} reason={saveIssue} style={!large && look.half} />);
   return <Page key={step} id={'tempo-' + step} footer={<View style={[look.end, !!save && !large && s.pair]}>{!large && save}{primary}{large && save}</View>}>
     <View style={[s.header, s.wrap]}>
       {(!schedule || !first) && <CircleButton icon={schedule ? 'close' : 'back'} label={schedule ? 'Cancel setup' : 'Back'} onPress={back} />}
