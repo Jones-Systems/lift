@@ -1,0 +1,28 @@
+{
+  "code": "WK4",
+  "new": true,
+  "title": "Doing a set: the log leads",
+  "state": "ready",
+  "summary": "Weight, reps, last time and the sets sit in front, already filled in, so most sets take one tap.",
+  "changes": [
+    "The button says exactly what will be written. If the set went as planned, tap it once and rest starts.",
+    "If it went differently, tap the number beside it or drag the line. Last time is marked on the same line.",
+    "The cue is one line under the name. Show how opens the 3D person and three cues in place, and the numbers and the button stay where they are.",
+    "While you rest the page turns blue-grey and slowly clears. You can log the next set at any time.",
+    "Tap a written set to change it, or one still to come to leave it out. Undo sits under the set that changed."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Before you start", "path": "?gallery=1&page=flow-wk4&chrome=0&state=start" },
+    { "title": "First set, ready to log", "path": "?gallery=1&page=flow-wk4&chrome=0&state=set" },
+    { "title": "Resting after a set", "path": "?gallery=1&page=flow-wk4&chrome=0&state=rest" },
+    { "title": "Show how, opened in place", "path": "?gallery=1&page=flow-wk4&chrome=0&state=how" },
+    { "title": "Changing a written set", "path": "?gallery=1&page=flow-wk4&chrome=0&state=edit" },
+    { "title": "Leaving a set out", "path": "?gallery=1&page=flow-wk4&chrome=0&state=leave-out" },
+    { "title": "Movement done, next one waiting", "path": "?gallery=1&page=flow-wk4&chrome=0&state=next" },
+    { "title": "A bodyweight movement", "path": "?gallery=1&page=flow-wk4&chrome=0&state=bodyweight" },
+    { "title": "Left part way", "path": "?gallery=1&page=flow-wk4&chrome=0&state=in-progress" },
+    { "title": "Look it over", "path": "?gallery=1&page=flow-wk4&chrome=0&state=review" },
+    { "title": "Saved", "path": "?gallery=1&page=flow-wk4&chrome=0&state=saved" }
+  ]
+}
