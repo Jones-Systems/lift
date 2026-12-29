@@ -36,4 +36,4 @@ export const armsOut = 13;
 export const stance = 1.5;
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'pointer' } as const;
 /** Sizes the screens use, by value: `s` in points, `p` as a share. */
-export const z = { p86: '86%', s0_8: 0.8, s1: 1, s1_5: 1.5, s2: 2, s4: 4, s5: 5, s6: 6, s7: 7, s8: 8, s9: 9, s10: 10, s11: 11, s13: 13, s14: 14, s15: 15, s16: 16, s20: 20, s22: 22, s24: 24, s26: 26, s30: 30, s34: 34, s38: 38, s44: 44, s48: 48, s52: 52, s62: 62, s70: 70, s210: 210, s236: 236 } as const;
+export const z = { p86: '86%', s0_8: 0.8, s1: 1, s1_5: 1.5, s2: 2, s4: 4, s5: 5, s6: 6, s7: 7, s8: 8, s9: 9, s10: 10, s11: 11, s13: 13, s14: 14, s15: 15, s16: 16, s20: 20, s22: 22, s24: 24, s26: 26, s30: 30, s34: 34, s38: 38, s44: 44, s48: 48, s52: 52, s62: 62, s70: 70, s76: 76, s86: 86, s210: 210, s236: 236 } as const;

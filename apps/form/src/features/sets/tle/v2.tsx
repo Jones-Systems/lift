@@ -79,12 +79,12 @@ export default function V2({ state }: { state: string }) {
   ) : null;
 
   return (
-    <Page style={[gap(20)]} foot={<Tabs now="Today" add={{ label: tray ? 'Close' : 'Add something you did', open: tray, onPress: () => { setTray(!tray); setNaming(false); } }} />}
+    <Page style={[gap(20), { paddingBottom: z.s86 }]} foot={<Tabs now="Today" />}
       onTop={tray ? (
         <View style={[{ position: 'absolute', left: 0, right: 0, bottom: z.s62 + safe.bottom * 0.5, top: 0, justifyContent: 'flex-end' }]}>
           <Press label="Close" onPress={() => setTray(false)} style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }, back(c.scrim)]}><View /></Press>
           <Rise from={50} style={[back(c.paper), shrink, { marginTop: safe.top, borderTopLeftRadius: z.s26, borderTopRightRadius: z.s26 }]}><ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={[pad(18, gutter), gap(14)]}>
-            <T as="head">{day === NOW ? 'What are you off to?' : 'What did you do?'}</T><Pick label="When" options={[{ id: NOW, name: 'Going now' }, { id: 0, name: 'Today' }, { id: -1, name: 'Yesterday' }]} value={day} onPick={setDay} itemStyle={[fill, pad(9, 8)]} />
+            <View style={between}><T as="head" style={shrink}>{day === NOW ? 'What are you off to?' : 'What did you do?'}</T><IconBtn name="x" label="Close the list" tone="soft" onPress={() => setTray(false)} /></View><Pick label="When" options={[{ id: NOW, name: 'Going now' }, { id: 0, name: 'Today' }, { id: -1, name: 'Yesterday' }]} value={day} onPick={setDay} itemStyle={[fill, pad(9, 8)]} />
             {naming ? <Rise style={gap(10)}><Field autoFocus accessibilityLabel="Name it" placeholder="For example, stacking firewood" value={name} onChangeText={setName} onSubmitEditing={addNamed} /><View style={[row, gap(8)]}><Btn kind="soft" label="Back" onPress={() => setNaming(false)} /><Btn style={fill} label="Add it" off={name.trim().length < 2} onPress={addNamed} /></View><T as="small" tone="soft">It joins your list for next time.</T></Rise> : (
               <View style={[wrap, gap(9)]}>
                 {yours.slice(0, 9).map((y) => <Press key={y.id} label={day === NOW ? `${y.name}. Going now` : `${y.name}${y.last ? `, ${long(y.last)}` : ''}. Add it ${when(day, 0)}`} onPress={() => log(y)} down={c.quietDown} style={[pad(9, 16), round(16), back(c.quiet), high(56), { maxWidth: '100%' }]}><T as="strong">{y.name}</T>{y.last && day !== NOW ? <T as="small" tone="soft">{cap(long(y.last))}</T> : null}</Press>)}
@@ -93,7 +93,11 @@ export default function V2({ state }: { state: string }) {
             )}
           </ScrollView></Rise>
         </View>
-      ) : null}>
+      ) : (
+        <View pointerEvents="box-none" style={{ position: 'absolute', right: gutter, bottom: z.s76 + safe.bottom * 0.5 }}>
+          <Press label="Add something you did" onPress={() => { setTray(true); setNaming(false); }} down={c.accentDown} style={[row, center, gap(8), high(56), pad(8, 20), round(28), back(c.accent)]}><Icon name="plus" size={24} color={c.onAccent} /><T as="label" tone="onAccent">Add</T></Press>
+        </View>
+      )}>
       <View style={top(4)}><T as="title">{dayName(0)}</T><T tone="soft">{going ? 'No workout today.' : 'Nothing planned today. Rest, or whatever the day brings.'}</T></View>
       {outNow}
       {receipt}
@@ -110,4 +114,4 @@ export default function V2({ state }: { state: string }) {
     </Page>
   );
 }
-void [KINDS, Panel, IconBtn];
+void [KINDS, Panel];

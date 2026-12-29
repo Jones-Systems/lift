@@ -168,26 +168,22 @@ export function Panel({ children, onClose, label, style }: { children: ReactNode
     </View>
   );
 }
-export type TabId = 'Today' | 'Plan' | 'Coach' | 'Progress';
-const TABS: readonly { id: TabId; icon: IconName }[] = [{ id: 'Today', icon: 'house' }, { id: 'Plan', icon: 'calendar' }, { id: 'Coach', icon: 'message-square' }, { id: 'Progress', icon: 'activity' }];
+export type TabId = 'Today' | 'Plan' | 'Workout' | 'Coach' | 'Progress';
+const TABS: readonly { id: TabId; icon: IconName }[] = [{ id: 'Today', icon: 'house' }, { id: 'Plan', icon: 'calendar-days' }, { id: 'Workout', icon: 'dumbbell' }, { id: 'Coach', icon: 'message-circle' }, { id: 'Progress', icon: 'chart-no-axes-combined' }];
 /** Form's own tab bar. A tab this preview does not hold says so instead of doing nothing. */
-export function Tabs({ now, onTab, add }: { now: TabId; onTab?: Partial<Record<TabId, () => void>>; add?: { label: string; onPress: () => void; open: boolean } }) {
+export function Tabs({ now, onTab }: { now: TabId; onTab?: Partial<Record<TabId, () => void>> }) {
   const c = useColors(), { scale, own } = useScale(), [said, say] = useState('');
   useEffect(() => { if (!said) return undefined; const t = setTimeout(() => say(''), 2200); return () => clearTimeout(t); }, [said]);
   const tab = (t: (typeof TABS)[number]) => (
     <Press key={t.id} role="tab" on={t.id === now} label={t.id} onPress={() => { if (t.id === now) return; const go = onTab?.[t.id]; if (go) go(); else say(`${t.id} isn’t part of this preview.`); }} style={[center, fill, gap(2), high(54)]}>
-      <Icon name={t.icon} size={23} color={t.id === now ? c.accent : c.soft} />
+      <View style={[center, box(56, 30), round(15), t.id === now && back(c.tint)]}><Icon name={t.icon} size={22} color={t.id === now ? c.accent : c.soft} /></View>
       <Text allowFontScaling={false} style={[{ color: t.id === now ? c.accent : c.soft, fontFamily: type.standard.smallStrong.fontFamily, fontSize: z.s13 * (own ? Math.min(scale, 1.15) : 1) }]}>{t.id}</Text>
     </Press>
   );
   return (
     <View style={[back(c.paper), { borderTopWidth: z.s1, borderTopColor: c.line }]}>
       {said ? <View style={[center, pad(8, gutter), back(c.quiet)]}><T as="small" live>{said}</T></View> : null}
-      <View accessibilityRole="tablist" style={[row, pad(4, 10)]}>
-        {TABS.slice(0, 2).map(tab)}
-        {add ? <Press label={add.label} open={add.open} onPress={add.onPress} down={c.accentDown} style={[center, box(54), round(18), back(c.accent)]}><Icon name={add.open ? 'x' : 'plus'} size={26} color={c.onAccent} /></Press> : null}
-        {TABS.slice(2).map(tab)}
-      </View>
+      <View accessibilityRole="tablist" style={[row, pad(4, 8)]}>{TABS.map(tab)}</View>
     </View>
   );
 }

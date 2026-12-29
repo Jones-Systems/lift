@@ -3,7 +3,7 @@
   "new": true,
   "title": "Log something you did elsewhere: ten takes",
   "state": "draft",
-  "summary": "Ten different ways to add a walk, a class or a day of moving boxes, and to let the next workout take it into account. All ten have been seen on screen; the latest fixes for large text and small phones have not been checked yet.",
+  "summary": "Ten different ways to add a walk, a class or a day of moving boxes, and to let the next workout take it into account.",
   "changes": [
     "1, standard: write what you did in one line. Form reads it back as a sentence, and you tap any word to correct it.",
     "2, standard: tap plus, tap the thing. Say it as you leave and Form keeps the time, or say it later. The plan adjusts itself, with Undo.",

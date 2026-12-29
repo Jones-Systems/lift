@@ -14,8 +14,10 @@ const written = (text: string, day: number, id: string): Entry => { const r = re
 const LINE = 'Moved boxes with my brother most of the day. Legs and back are tired.';
 const withLine = (s: State): State => addEntry(s, written(LINE, 0, 'e1'));
 const DIARY: State = { ...START, entries: START.entries.map((e) => ({ ...e, note: ({ garden: 'Two hours in the garden, mostly digging.', tennis: 'Tennis with Ruth. Hard, but good.', yoga: 'Yoga in the evening. Easy.' } as Record<string, string>)[e.kind ?? ''] ?? e.name })) };
+/** Yesterday's line has already made tomorrow lighter, and today is still blank. */
+const BEGUN: State = after(DIARY, (s) => addEntry(s, written('Long walk by the river, an hour and a half. Hilly and quite hard.', -1, 'e0')), (s) => sameThing(s, 'e0', 'h-walk', false), (s) => accept(s, 'e0', 'lighter'));
 export const states: Record<string, () => Start> = {
-  start: () => ({ s: DIARY, page: 0 }), writing: () => ({ s: DIARY, page: 0, text: LINE }), added: () => ({ s: withLine(DIARY), page: 0 }), note: () => ({ s: withLine(DIARY), page: 1 }), changed: () => ({ s: after(DIARY, withLine, (s) => accept(s, 'e1', 'lighter')), page: 1 }),
+  start: () => ({ s: BEGUN, page: 0 }), writing: () => ({ s: DIARY, page: 0, text: LINE }), added: () => ({ s: withLine(DIARY), page: 0 }), note: () => ({ s: withLine(DIARY), page: 1 }), changed: () => ({ s: after(DIARY, withLine, (s) => accept(s, 'e1', 'lighter')), page: 1 }),
   fix: () => ({ s: withLine(DIARY), page: 0, fix: 'e1' }), health: () => ({ s: after(DIARY, (s) => addEntry(s, written('Long walk by the river, an hour and a half.', -1, 'e1')), (s) => sameThing(s, 'e1', 'h-walk', false)), page: -1 }), later: () => ({ s: withLine(DIARY), page: -3 }),
   pain: () => ({ s: addEntry(DIARY, written('Moved boxes. Sharp pain in my lower back since.', 0, 'e1')), page: 0 }), empty: () => ({ s: EMPTY, page: -1 }),
 };
@@ -33,13 +35,22 @@ export default function V6({ state }: { state: string }) {
     act(editing ? 'Changed' : 'Kept', id, (x) => { const one = editing ? editEntry(x, id, { ...e, src: e.src }) : addEntry(x, e), twin = twinOf(one, e); return twin ? sameThing(one, id, twin.id, false) : one; }); setDrafts((d) => ({ ...d, [day]: '' })); setEditing(null); line.current?.blur();
   };
   // Without an effort in the words, the note still waits, and leaves the choice to how the person feels that day.
-  const notes = (day: number) => s.entries.map((e) => ({ e, a: answer(s, { ...e, effort: e.effort ?? 'medium', minutes: e.minutes ?? 60 }) })).filter(({ e, a }) => e.day >= -1 && (a.kind === 'change' ? a.workout.day === day || changeBy(s, e.id)?.day === day : a.kind === 'pain' && day === 1));
+  const notes = (day: number) => s.entries.map((e) => ({ e, a: answer(s, { ...e, effort: e.effort ?? 'medium', minutes: e.minutes ?? 60 }) })).filter(({ e, a }) => e.day >= -1 && (a.kind === 'change' ? a.workout.day === day || changeBy(s, e.id)?.day === day : a.kind === 'pain' && day === 1)).filter((n, _, all) => n.a.kind === 'pain' || !all.some((o) => o.a.kind === 'change' && o.e.day > n.e.day)); // The newest line speaks for a workout.
   const facts = (e: Entry) => [e.kind ? e.name : 'Your own words', e.minutes ? long(e.minutes) : '', e.effort ? `felt ${e.effort}` : '', e.parts.length ? partList(e.parts) : ''].filter(Boolean).join(', ');
 
   const past = (day: number) => {
     const here = s.entries.filter((e) => e.day === day && e.id !== editing), draft = drafts[day] ?? '', reading = draft.trim().length > 5 ? written(draft, day, 'x') : null, arrived = s.health ? s.arrivals.filter((x) => x.day === day && x.state === 'new') : [], form = planNow(s).find((w) => w.day === day && w.done);
+    const before = day === 0 && !here.length && !draft ? s.entries.find((e) => e.day === -1 && e.note && !e.pain && answer(s, e).kind === 'change') : undefined, wrote = before ? changeBy(s, before.id) : null, workoutThen = 'Legs and hips', sum = (n: readonly number[]) => n.reduce((x, y) => x + y, 0);
     return (
       <>
+        {before ? (
+          <View style={[gap(4), bottom(22)]}>
+            <T as="small" tone="soft">Yesterday you wrote</T>
+            <Press label={`${before.note} Turn to yesterday`} onPress={() => turn(-1)}><T as="say">{before.note}</T></Press>
+            <T>{wrote ? wrote.how === 'later' ? `So ${workoutThen} is on ${dayName(wrote.day)} now.` : `So tomorrow is ${sum(wrote.sets)} sets instead of 11.` : s.kept.includes(before.id) ? 'Tomorrow is as you planned it.' : 'Coach left a note about it on tomorrow’s page. Nothing has changed.'}</T>
+            <Link label="See tomorrow’s page" after="chevron-right" onPress={() => turn(1)} />
+          </View>
+        ) : null}
         {here.map((e) => (
           <View key={e.id} style={[gap(6), bottom(16)]}>
             <Press label={`${e.note || e.name}. Edit`} onPress={() => { setDrafts((d) => ({ ...d, [day]: e.note || e.name })); setEditing(e.id); setFix(null); setTimeout(() => line.current?.focus(), 60); }}><T as="say">{e.note || `${e.name}.`}</T></Press>
@@ -72,9 +83,9 @@ export default function V6({ state }: { state: string }) {
         {(w || left ? notes(day) : []).map(({ e, a }) => { const made = changeBy(s, e.id); return (
           <Rise key={e.id} style={[pad(18, 20), gap(12), round(r.panel), back(c.tint)]}>
             <T as="small" tone="soft">From {when(e.day, 0)}’s page</T>
-            {a.kind === 'pain' ? <T>You wrote about pain. Please see a doctor or physiotherapist before you train that part. Nothing here has changed.</T> : a.kind === 'change' ? made ? <View style={[between, gap(10)]}><T as="strong" style={shrink}>{made.how === 'later' ? `Moved to ${dayName(made.day)}` : `${a.to} sets instead of ${a.from}`}</T><Link label="Undo" icon="undo-2" onPress={() => act(null, '', (x) => ({ ...keepPlan(x, e.id), kept: [] }))} /></View>
+            {a.kind === 'pain' ? <T>You wrote about pain. Please see a doctor or physiotherapist before you train that part. Nothing here has changed.</T> : a.kind === 'change' ? made ? <View style={[between, gap(10)]}><T as="strong" style={shrink}>{made.how === 'later' ? `Moved to ${dayName(made.day)}` : `${a.to} sets instead of ${a.from}`}</T><Link label="Undo" icon="undo-2" onPress={() => (s.undo?.where === e.id ? undo() : act(null, '', (x) => ({ ...keepPlan(x, e.id), kept: [] })))} /></View>
               : s.kept.includes(e.id) ? <View style={[between, gap(10)]}><T as="strong" style={shrink}>As planned</T><Link label="Undo" icon="undo-2" onPress={() => act(null, '', (x) => ({ ...x, kept: x.kept.filter((k) => k !== e.id) }))} /></View>
-              : <><T>{e.name} worked your {partList(a.shared)}, and this asks for them again. {e.effort ? '' : 'See how they feel first.'}</T><View style={gap(8)}><Btn label={`Do ${a.to} sets instead of ${a.from}`} onPress={() => act('Lighter', e.id, (x) => accept(e.effort ? x : editEntry(x, e.id, { effort: 'medium', src: { ...e.src, effort: 'none' } }), e.id, 'lighter'))} /><View style={[wrap, gap(8)]}><Btn kind="field" style={fill} label="As planned" onPress={() => act('Kept', e.id, (x) => keepPlan(x, e.id))} />{a.laterDay !== null ? <Btn kind="field" style={fill} label={`On ${dayName(a.laterDay)}`} onPress={() => act('Moved', e.id, (x) => accept(e.effort ? x : editEntry(x, e.id, { effort: 'medium', src: { ...e.src, effort: 'none' } }), e.id, 'later'))} /> : null}</View></View></> : null}
+              : <><T>{e.name} worked your {partList(a.shared)}, and this asks for them again. {e.effort ? '' : 'See how they feel first.'}</T><View style={gap(8)}><Btn label={`Do ${a.to} sets instead of ${w ? total(w) : a.from}`} onPress={() => act('Lighter', e.id, (x) => accept(e.effort ? x : editEntry(x, e.id, { effort: 'medium', src: { ...e.src, effort: 'none' } }), e.id, 'lighter'))} /><View style={[wrap, gap(8)]}><Btn kind="field" style={fill} label="As planned" onPress={() => act('Kept', e.id, (x) => ({ ...keepPlan(x, e.id), changes: {} }))} />{a.laterDay !== null ? <Btn kind="field" style={fill} label={`On ${dayName(a.laterDay)}`} onPress={() => act('Moved', e.id, (x) => accept(e.effort ? x : editEntry(x, e.id, { effort: 'medium', src: { ...e.src, effort: 'none' } }), e.id, 'later'))} /> : null}</View></View></> : null}
           </Rise>
         ); })}
       </View>
