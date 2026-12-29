@@ -8,9 +8,9 @@
     "It was redrawn for adults: one deep color where people move, quiet light pages where you read, and no drawings, badges or decoration.",
     "Thirty-six movements are each shown by a realistic adult, with cues, muscles, equipment, and easier and harder versions. Search, filters and favourites find one quickly, and any can go into a workout.",
     "The learning center holds the website's own articles in a comfortable reading face, with larger text, reading aloud, checklists and your place kept. On a wide window it becomes a web page.",
-    "Three dots in the bar open the library, learning center, favourites, history, settings and coach. Today, Workout and Progress stay in the bar.",
-    "Small question marks explain a word in a sentence or two, and many lead to an article or a movement.",
-    "A workout can be edited, started, rested through and finished, and every change says so where it happened, with Undo beside it."
+    "Three dots in the bar open the library, learning center, favourites, history and settings. The coach button sits at the end of the bar, so it never covers anything.",
+    "A workout can be edited, started, rested through, stepped back and forth, and finished. Changes say so where they happen, with Undo beside them.",
+    "Pain or feeling unwell always gets care and a way to stop, never another exercise. Small question marks explain a word and often lead to an article or a movement."
   ],
   "build": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 2 --output-dir dist/lb1 (output folder: apps/form/dist/lb1)",
   "screens": [

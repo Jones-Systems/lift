@@ -14,7 +14,8 @@ const change: Way = { label: 'Change my workout', icon: 'workout', route: { scre
 const gentle: Way = { label: 'See gentle movements', icon: 'library', route: { screen: 'library', level: 1 } };
 const all: Way = { label: 'See all movements', icon: 'library', route: { screen: 'library' } };
 
-const unwell: Reply = { text: 'Rest counts too, and your plan will wait. If you’d still like to move a little, these are gentle.', found: people('standing-march', 'wall-push-up', 'side-leg-lift') };
+const unwell: Reply = { text: 'Then rest today. Your plan will wait. If you have chest pain, trouble breathing or feel faint, call your local emergency number now. If you’ve been ill, your care team can tell you when to start again.', ways: [change] };
+const tired: Reply = { text: 'Rest counts too, and your plan will wait. If you’d still like to move a little, these are gentle.', found: people('standing-march', 'wall-push-up', 'side-leg-lift') };
 const notWorking: Reply = { text: 'Thank you for saying so. We can change it. You can swap any movement in your plan, or look through the gentler ones.', ways: [change, gentle] };
 const chair: Reply = { text: 'A chair is plenty. Start with these.', found: people('sit-to-stand', 'calf-raise', 'side-leg-lift') };
 const week: Reply = { text: 'A good week starts with the days you really have. This is a short read about that.', ways: [article('Plan a movement week around your actual calendar', 'a-movement-week-that-fits')] };
@@ -31,7 +32,8 @@ const topics: [asks: RegExp, reply: Reply][] = [
   [/\b(blood pressure|hypertension|heart (condition|disease|attack|failure)|cardiac|pacemaker|stroke|diabet\w*|osteopor\w*|arthrit\w*|asthma|copd|cancer|pregnan\w*|surgery|operation|replacement|medicine|medication\w*|pills|blood thinner\w*|doctor|physio\w*|therapist|allowed|safe)\b/,
     { text: 'That’s a question for your doctor or care team, because they know you. Once they say what suits you, I can help you find it here.',
       ways: [article('Prepare what to ask them', 'ask-about-access-before-a-visit'), article('What a clearance note does and doesn’t say', 'a-clearance-note-is-not-a-training-program')] }],
-  [/\b(sick|ill|unwell|fever|cold|flu|tired|exhausted|not (feeling|well)|slept)\b/, unwell],
+  [/\b(sick|ill|unwell|fever|flu|nausea|not (feeling|well)|dont feel (well|good))\b/, unwell],
+  [/\b(tired|exhausted|slept|no energy)\b/, tired],
   [/\b(bored|boring|something (else|new|different)|variety|too (hard|easy)|hate|dont like|not working|isnt working|swap|change)\b/, { text: 'Let’s change it. Open a movement in your plan to swap it for an easier one, a harder one, or something else.', ways: [change, all] }],
   [/\b(how many|sets|reps|repeats|how often|how much (should|do))\b/, { text: 'Your plan already has a number of sets for each movement, and doing fewer is fine. You can change any set in your workout.',
     ways: [change, article('Before your first strength plan: questions worth asking', 'before-your-first-strength-plan')] }],

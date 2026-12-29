@@ -111,6 +111,12 @@ describe('the rest of the app', () => {
     expect(screen.getByText(/doctor or care team/)).toBeTruthy();
     for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
   });
+  it('tells someone who is unwell to rest, with no exercise', async () => {
+    await open('screen=coach');
+    await fireEvent.press(screen.getByLabelText('I’m not feeling well'));
+    expect(screen.getByText(/rest today/)).toBeTruthy();
+    for (const item of movements) expect(screen.queryByLabelText(item.name)).toBeNull();
+  });
   it('answers pain in the library with care, and leads to the note about it', async () => {
     await open('screen=library');
     await fireEvent.changeText(screen.getByPlaceholderText('Search movements'), 'my back hurts');
