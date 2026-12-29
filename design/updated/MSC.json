@@ -1,0 +1,32 @@
+{
+  "code": "MSC",
+  "new": true,
+  "title": "Cues read aloud: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to have your own cues read to you while you lift, and to choose how fast, how far apart and how often.",
+  "changes": [
+    "1, standard: say what bothers you. During a set, tap Too fast or Too much and the same cue is read again the new way.",
+    "2, standard: a player for your cues, on every page, with speed, quiet and repeats where a podcast player has them.",
+    "3, standard: tap your own pace. Tap at the bottom of three reps and the cues land on your reps.",
+    "4, standard: silent until you ask. One large button reads the next cue, and nothing is read without it.",
+    "5, refined: first or second? Hear a cue two ways and say which was easier to follow.",
+    "6, refined: one sentence says how cues are read, and each underlined part changes where it stands.",
+    "7, refined: talk through one set. Your cues are played back with your own pauses.",
+    "8, clinical: says less as you learn. Skip a cue twice and it goes quiet. Ask again and it comes first.",
+    "9, clinical: tune the set you just did. While you rest, three sliders move the cues along a strip of that set.",
+    "10, clinical: rep by rep. A pad for every rep, with a cue, a count or quiet."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: say what bothers you", "path": "?gallery=1&page=set-msc&chrome=0&v=1" },
+    { "title": "2. Standard: a player for your cues", "path": "?gallery=1&page=set-msc&chrome=0&v=2" },
+    { "title": "3. Standard: tap your own pace", "path": "?gallery=1&page=set-msc&chrome=0&v=3" },
+    { "title": "4. Standard: silent until you ask", "path": "?gallery=1&page=set-msc&chrome=0&v=4" },
+    { "title": "5. Refined: first or second?", "path": "?gallery=1&page=set-msc&chrome=0&v=5" },
+    { "title": "6. Refined: one sentence", "path": "?gallery=1&page=set-msc&chrome=0&v=6" },
+    { "title": "7. Refined: talk through one set", "path": "?gallery=1&page=set-msc&chrome=0&v=7" },
+    { "title": "8. Clinical: says less as you learn", "path": "?gallery=1&page=set-msc&chrome=0&v=8" },
+    { "title": "9. Clinical: tune the set you just did", "path": "?gallery=1&page=set-msc&chrome=0&v=9" },
+    { "title": "10. Clinical: rep by rep", "path": "?gallery=1&page=set-msc&chrome=0&v=10" }
+  ]
+}
