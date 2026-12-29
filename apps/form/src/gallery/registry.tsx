@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
+import { FlowRe2 } from '../features/flows/re2/GalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -81,6 +82,16 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'flow-re2',
+    title: 'Between sets: how did that feel?',
+    description: 'One tap after a set changes the next one, with the reason and Undo, and calm choices when something hurts or you need to stop.',
+    Component: framedGalleryPage({
+      id: 'flow-re2', title: 'Between sets: how did that feel?', subtitle: 'One answer changes the next set · sample workout',
+      captionLead: 'Between sets', Page: FlowRe2,
+      limits: 'Sample data and rules. Nothing is saved, and the call button calls no one.',
+    }),
   },
 ];
 
