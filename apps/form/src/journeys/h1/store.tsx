@@ -2,7 +2,7 @@
 // workout, so changing any of them mid-set loses nothing.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 import { Platform } from 'react-native';
-import { MOVES, SESSIONS, setLb, TODAY, WORKOUTS, type Item, type Session, type SetDone, type SetPlan, type Workout } from './data';
+import { COMING, comingOf, MOVES, SESSIONS, setLb, TODAY, WORKOUTS, type Coming, type Item, type Session, type SetDone, type SetPlan, type Workout } from './data';
 import type { Detail, Experience, Skin } from './theme';
 import { crossLight } from './motion/crossLight';
 
@@ -13,16 +13,18 @@ export type State = {
   as: Experience; /** Each experience remembers its own figure. */ skins: Record<Experience, Skin>; detail: Detail; night: boolean; large: boolean;
   screen: Screen; /** Where Back goes. */ from: Screen[]; /** The movement open in detail. */ move: string; /** Workouts this person has changed. Everything else comes from the plan. */ edits: Record<string, Item[]>;
   /** The figure folded away during a workout. */ folded: boolean; /** Which cue this person wants to see first, by movement. */ cues: Record<string, number>;
-  /** The workout chosen for today. */ pick: string; live: Live | null; done: Session[];
+  /** The workout on each coming day, today first. */ week: string[]; /** The day Plan is showing, and whether it opened ready to change. */ day: number; editing: boolean; live: Live | null; done: Session[];
 };
 export type Act =
-  | { do: 'go'; screen: Screen; move?: string; workout?: string; replace?: boolean } | { do: 'back' } | { do: 'as'; as: Experience } | { do: 'skin'; skin: Skin } | { do: 'detail'; detail: Detail } | { do: 'night'; on: boolean } | { do: 'large'; on: boolean }
+  | { do: 'go'; screen: Screen; move?: string; day?: number; edit?: boolean; replace?: boolean } | { do: 'use'; /** This day's workout trades places with today's. */ day: number } | { do: 'back' } | { do: 'as'; as: Experience } | { do: 'skin'; skin: Skin } | { do: 'detail'; detail: Detail } | { do: 'night'; on: boolean } | { do: 'large'; on: boolean }
   | { do: 'start'; workout: string } | { do: 'log'; set: SetDone } | { do: 'correct'; at: Spot; set: SetDone } | { do: 'spot'; at: Spot } | { do: 'rest'; add: number } | { do: 'work' } | { do: 'pause' } | { do: 'resume' } | { do: 'finish' } | { do: 'stop' }
   | { do: 'draft'; set: SetDone; at?: Spot } | { do: 'fold'; on: boolean } | { do: 'cue'; move: string; first: number }
   | { do: 'swap'; workout: string; item: number; move: string } | { do: 'edit'; workout: string; /** Null goes back to the plan. */ items: Item[] | null };
 
 export const key = (at: Spot) => `${at.item}.${at.set}`;
-export const planned = (state: Pick<State, 'edits'>, id: string): Workout => state.edits[id] ? { ...WORKOUTS[id], items: state.edits[id] } : WORKOUTS[id];
+/** Seconds the sets and rests take, near enough to scale a workout's own minutes when its sets change. */
+const span = (items: Item[]) => items.reduce((n, i) => n + i.sets.length * (i.rest + 40), 0);
+export const planned = (state: Pick<State, 'edits'>, id: string): Workout => { const w = WORKOUTS[id], items = state.edits[id]; return items ? { ...w, items, minutes: Math.max(1, Math.round(w.minutes * span(items) / span(w.items))) } : w; };
 /** The same sets for another movement: its own planned weights if it has any, and no weight when it uses none. */
 export function setsFor(move: string, sets: SetPlan[]): SetPlan[] {
   if (MOVES[move].kind === 'bodyweight') return sets.map(x => ({ ...x, lb: null }));
@@ -49,7 +51,8 @@ export function sampleLive(done: number, minutes: number): Live {
 export function reduce(s: State, a: Act): State {
   const live = s.live;
   switch (a.do) {
-    case 'go': return { ...s, screen: a.screen, move: a.move ?? s.move, pick: a.workout ?? s.pick, from: a.replace || a.screen === s.screen ? s.from : [...s.from.slice(-8), s.screen] };
+    case 'go': return { ...s, screen: a.screen, move: a.move ?? s.move, day: a.day ?? s.day, editing: !!a.edit, from: a.replace || a.screen === s.screen ? s.from : [...s.from.slice(-8), s.screen] };
+    case 'use': { const week = [...s.week]; [week[0], week[a.day]] = [week[a.day], week[0]]; return { ...s, week, day: 0 }; }
     case 'back': return { ...s, screen: s.from[s.from.length - 1] ?? 'today', from: s.from.slice(0, -1) };
     case 'as': return { ...s, as: a.as };
     case 'skin': return { ...s, skins: { ...s.skins, [s.as]: a.skin } };
@@ -77,7 +80,7 @@ export function reduce(s: State, a: Act): State {
       const t = tally(live), items = planned(s, live.workout).items.map((i, item) => ({ ...i, sets: i.sets.flatMap((_, set) => live.log[key({ item, set })] ?? []) })).filter(i => i.sets.length), record: Session = { id: `live-${live.started}`, at: TODAY, workout: live.workout, minutes: Math.max(1, Math.round(elapsed(live) / 60)), lb: t.lb, sets: t.sets, reps: t.reps, items };
       return { ...s, live: null, done: t.sets ? [...s.done, record] : s.done };
     }
-case 'swap': { const items = planned(s, a.workout).items.map((i, n) => n === a.item ? { ...i, move: a.move, sets: setsFor(a.move, i.sets) } : i); return reduce(s, { do: 'edit', workout: a.workout, items }); }
+    case 'swap': { const items = planned(s, a.workout).items.map((i, n) => n === a.item ? { ...i, move: a.move, sets: setsFor(a.move, i.sets) } : i); return reduce(s, { do: 'edit', workout: a.workout, items }); }
     case 'edit': {
       const { [a.workout]: _, ...rest } = s.edits, items = a.items ?? WORKOUTS[a.workout].items;
       // A set typed but not logged belonged to the exercise that was there before.
@@ -87,10 +90,12 @@ case 'swap': { const items = planned(s, a.workout).items.map((i, n) => n === a.i
   }
 }
 
-const SAVED = 'form-h1/v1';
+const SAVED = 'form-h1/v2';
 const SCREENS: Screen[] = ['choose', 'today', 'confirm', 'set', 'rest', 'finish', 'movement', 'progress', 'history', 'plan', 'settings', 'coach'];
 export function open(q: URLSearchParams): State {
-  const base: State = { as: 'friendly', skins: { friendly: 'person', clinical: 'muscle' }, detail: 'basic', night: false, large: false, screen: 'choose', from: [], move: 'back-squat', edits: {}, folded: false, cues: {}, pick: 'squat', live: null, done: [] };
+  const base: State = { as: 'friendly', skins: { friendly: 'person', clinical: 'muscle' }, detail: 'basic', night: false, large: false, screen: 'choose', from: [], move: 'back-squat', edits: {}, folded: false, cues: {}, week: COMING.map(c => c.workout), day: 0, editing: false, live: null, done: [] };
+  // Reloading the page carries on exactly here. The browser keeps this with the page itself, so two pages side by side never mix.
+  try { const here = (globalThis.history?.state as { h1?: State } | null)?.h1; if (here) return { ...base, ...here }; } catch { /* Not a browser. */ }
   const wanted = q.get('screen') as Screen | null;
   let s = base;
   // A direct address always opens the same sample. Without one, pick up where this person left off.
@@ -110,7 +115,7 @@ export function open(q: URLSearchParams): State {
   return s;
 }
 
-type Store = { s: State; act: (a: Act) => void; skin: Skin; advanced: boolean; /** Every finished session, oldest first. */ sessions: Session[]; workout: (id: string) => Workout };
+type Store = { s: State; act: (a: Act) => void; skin: Skin; advanced: boolean; /** Every finished session, oldest first. */ sessions: Session[]; workout: (id: string) => Workout; coming: Coming[] };
 const Context = createContext<Store | null>(null);
 export const useForm = () => useContext(Context)!;
 
@@ -123,7 +128,7 @@ export function FormStore({ children }: { children: React.ReactNode }) {
     if (a.do === 'as' && a.as !== now.current.as) crossLight(a.as, () => dispatch(a));
     else dispatch(a);
   }, []);
-  const value = useMemo<Store>(() => ({ s, act, skin: s.skins[s.as], advanced: s.detail === 'advanced', sessions: s.done.length ? [...SESSIONS, ...s.done] : SESSIONS, workout: id => planned(s, id) }), [s, act]);
+  const value = useMemo<Store>(() => ({ s, act, skin: s.skins[s.as], advanced: s.detail === 'advanced', sessions: s.done.length ? [...SESSIONS, ...s.done] : SESSIONS, workout: id => planned(s, id), coming: comingOf(s.week) }), [s, act]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

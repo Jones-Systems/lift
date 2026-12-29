@@ -4,7 +4,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { type CSSAnimationKeyframes } from 'react-native-reanimated';
 import { Icon } from '../../shared/Icon';
-import { COMING, DAY, dayName, MOVES, monthDay, TODAY, type SetPlan } from '../data';
+import { DAY, dayName, MOVES, monthDay, TODAY, type SetPlan } from '../data';
 import { CREDIT, Figure } from '../figure/Figure';
 import { finish } from '../figure/finish';
 import { placeOf, tellingMoment, trackOf, wall, type Reel } from '../figure/engine';
@@ -61,13 +61,13 @@ const UNDER = Platform.OS === 'web' && { maskImage: 'linear-gradient(to bottom, 
 const sum = (sets: SetPlan[]) => { const lb = sets.map(x => x.lb), reps = sets.map(x => x.reps), range = (a: number[]) => Math.min(...a) === Math.max(...a) ? `${a[0]}` : `${Math.min(...a)} to ${Math.max(...a)}`; return `${sets.length} sets of ${range(reps)}, ${lb.some(x => x === null) ? 'bodyweight' : `${range(lb as number[])} lb`}`; };
 
 export function Movement() {
-  const { s, act, skin, advanced, workout } = useForm(), l = useLight(), say = useSay(), calm = useCalm(), window = useWindowDimensions(), m = MOVES[s.move] ?? MOVES['back-squat'], move = m.id, track = trackOf(move);
+  const { s, act, skin, advanced, workout, coming } = useForm(), l = useLight(), say = useSay(), calm = useCalm(), window = useWindowDimensions(), m = MOVES[s.move] ?? MOVES['back-squat'], move = m.id, track = trackOf(move);
   const width = Math.min(402, window.width) - 2 * space.page, height = Math.round(Math.min(stage.most, Math.max(stage.least, window.height * stage.share)));
   const reel = useRef<Reel>({ playing: !calm, t: calm ? tellingMoment(track) : 0, since: wall() }), [step, setStep] = useState(0), [only, setOnly] = useState<string[] | null>(null);
   const put = (playing: boolean, t = placeOf(track.seconds, reel.current)) => { reel.current = { playing, t, since: wall() }; setStep(n => n + 1); }, playing = reel.current.playing;
   /** One muscle by itself only shows on the bare figure. */
   const lightOnly = (groups: string[] | null) => { setOnly(groups); if (groups && skin !== 'muscle') act({ do: 'skin', skin: 'muscle' }); };
-  const timed = l.id === 'clinical' || advanced, plan = COMING.map(c => ({ at: c.at, w: workout(c.workout) })).flatMap(({ at, w }) => w.items.filter(i => i.move === move).map(i => ({ at, name: w.name, sets: i.sets }))).slice(0, 2);
+  const timed = l.id === 'clinical' || advanced, plan = coming.map(c => ({ at: c.at, w: workout(c.workout) })).flatMap(({ at, w }) => w.items.filter(i => i.move === move).map(i => ({ at, name: w.name, sets: i.sets }))).slice(0, 2);
   const when = (at: number) => at === TODAY ? 'Today' : at - TODAY < 7 * DAY ? dayName(at) : monthDay(at);
   // The figure stands in the light of the page itself, from one side of the screen to the other.
   const panel = <View>

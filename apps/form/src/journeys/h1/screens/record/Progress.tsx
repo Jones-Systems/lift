@@ -42,12 +42,12 @@ export function Progress() {
         <T kind="label" soft numberOfLines={2}>{what ? `${what} · ${when}` : when}</T>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.snug, minHeight: type.big.lineHeight }}><Num text={commas(value)} kind={!life || !slim ? 'big' : s.large ? 'number' : 'clock'} style={life !== slim ? count : undefined} /><T kind="head" soft>{unit}</T></View>
       </View>
-      <Press testID="metric" onPress={() => setMetric(other)} label={`Show ${other === 'lb' ? 'weight lifted' : 'time worked out'}, ${commas(otherValue)} ${other === 'lb' ? 'pounds' : 'minutes'}`} style={{ paddingHorizontal: slim ? space.cosy : space.large, paddingVertical: space.cosy, borderRadius: l.round.inner, backgroundColor: l.actionSoft }}>
+      <Press testID="metric" onPress={() => { setMetric(other); setSlice(allowed(other, slice)); }} label={`Show ${other === 'lb' ? 'weight lifted' : 'time worked out'}, ${commas(otherValue)} ${other === 'lb' ? 'pounds' : 'minutes'}`} style={{ paddingHorizontal: slim ? space.cosy : space.large, paddingVertical: space.cosy, borderRadius: l.round.inner, backgroundColor: l.actionSoft }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug }}><Icon name={other === 'lb' ? 'weight' : 'clock'} color={l.onActionSoft} size={size.icon} /><T kind="note" color={l.onActionSoft}>{other === 'lb' ? 'Weight' : 'Time'}</T></View>
         <T kind="label" color={l.onActionSoft}>{commas(otherValue)} {other === 'lb' ? 'lb' : 'min'}</T></Press>
     </View>
-    <View style={{ gap: space.hair, minHeight: s.large ? size.thumb : undefined }}><Compare list={list} at={at} value={value} metric={metric} f={f} scope={life ? scope : null} unit={unit} />
-      <T soft>{say(warmWords(sessions, list, at, sum, life, f, period), factWords(scope, metric, f))}</T></View>
+    <View style={{ gap: space.hair, minHeight: s.large ? size.thumb : undefined }}>{say(<T kind="label">{warmWords(sessions, list, at, sum, life, f, period)}</T>, null)}<Compare list={list} at={at} value={value} metric={metric} f={f} scope={life ? scope : null} unit={unit} />
+      {say(null, <T soft>{factWords(scope, metric, f)}</T>)}</View>
     <Segments label="Period" value={period} onChange={p => { setPeriod(p); setPicked(null); }} options={[{ id: 'week', name: 'Week' }, { id: 'month', name: 'Month' }, { id: 'life', name: 'Lifetime' }]} />
     <Plate pad={space.large} style={{ gap: space.tight }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, minHeight: period === 'week' ? size.touch : undefined }}>
@@ -75,11 +75,11 @@ function Legend({ color, name, value }: { color: string; name: string; value: nu
 }
 /** Against the period before, over the same number of days when this one is not over yet. Lifetime says how fast it is rising. */
 function Compare({ list, at, value, metric, f, scope, unit }: { list: Bucket[]; at: number; value: number; metric: Metric; f: Slice; scope: Session[] | null; unit: string }) {
-  const l = useLight(), say = useSay(), b = list[at], before = list[at - 1], row = (icon: 'up' | 'down' | null, text: string) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug }}>{icon && <Icon name={icon} color={l.action} size={size.icon} />}<T kind="label" style={{ flex: 1 }}>{text}</T></View>;
+  const l = useLight(), say = useSay(), b = list[at], before = list[at - 1], row = (icon: 'up' | 'down' | null, text: string) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug }}>{icon && <Icon name={icon} color={l.action} size={size.icon} />}<T kind={say('body', 'label')} soft={say(true, false)} style={{ flex: 1 }}>{text}</T></View>;
   if (scope) { const last = b.now ? TODAY : b.to - DAY, lately = total(scope.filter(x => x.at > last - 28 * DAY), metric, f); return row(lately ? 'up' : null, `${commas(lately)} ${unit} of it in ${b.now ? 'the last' : 'those last'} 4 weeks`); }
   if (!before) return row(null, say('Where it all started', 'First one on record'));
-  const until = b.now ? before.from + (TODAY - b.from) : before.to - DAY, then = total(before.sessions.filter(x => x.at <= until), metric, f), d = value - then, name = !b.now && before.name.indexOf(' ') < 0 ? before.name : span(before.from, until), less = say(metric === 'lb' ? 'lighter' : 'shorter', 'less');
-  return row(d > 0 ? 'up' : d < 0 ? 'down' : null, d ? `${commas(Math.abs(d))} ${unit} ${d > 0 ? 'more' : less} than ${name}` : `The same as ${name}`);
+  const until = b.now ? before.from + (TODAY - b.from) : before.to - DAY, then = total(before.sessions.filter(x => x.at <= until), metric, f), d = value - then, name = !b.now && before.name.indexOf(' ') < 0 ? before.name : span(before.from, until);
+  return row(d > 0 ? 'up' : d < 0 ? 'down' : null, d ? `${commas(Math.abs(d))} ${unit} ${d > 0 ? 'more' : 'less'} than ${name}` : `The same as ${name}`);
 }
 /** One kind sentence, and only one that is true of these numbers. */
 function warmWords(sessions: Session[], list: Bucket[], at: number, sum: (n: number) => number, life: boolean, f: Slice, period: Period): string {

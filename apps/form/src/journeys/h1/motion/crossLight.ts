@@ -2,3 +2,4 @@
 import type { Experience } from '../theme';
 export const calm = () => false;
 export function crossLight(_to: Experience, change: () => void): void { change(); }
+export const crossing = () => false;

@@ -21,14 +21,14 @@ export function Stage({ move, height, folded = false, beat, children }: { move: 
   </Animated.View>;
 }
 
-export function Cues({ move, folded, onShow }: { move: string; folded?: boolean; onShow?: () => void }) {
+/** `part` lets a short screen put the other cues after the weight and reps, which are needed on every set. */
+export function Cues({ move, folded, onShow, part }: { move: string; folded?: boolean; onShow?: () => void; part?: 'first' | 'others' }) {
   const { s, act } = useForm(), l = useLight(), say = useSay(), m = MOVES[move], list = say(m.kindCues, m.cues), first = s.cues[move] ?? 0;
   const lead = <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.cosy, minHeight: folded ? size.touch : type.head.lineHeight * say(2, 1) }}>
     <View style={{ width: size.line, alignSelf: 'stretch', borderRadius: round.line, backgroundColor: l.signal }} />
     <Turn of={`${move}${first}`} way="up" style={{ flex: 1 }}><T kind="head" testID="first-cue">{list[first]}</T></Turn>
   </View>;
   if (folded) return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}>{lead}<Press label="Show the figure" testID="show-figure" onPress={onShow!} style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug, paddingHorizontal: space.large, borderRadius: l.round.button, backgroundColor: l.actionSoft }}><Icon name="person" color={l.onActionSoft} size={20} /><T kind="label" color={l.onActionSoft}>Show</T></Press></View>;
-  return <View style={{ gap: space.small }}>{lead}
-    <View style={{ flexDirection: 'row', gap: space.small }}>{list.map((c, n) => n === first ? null : <Press key={n} testID={`cue-${n}`} label={`${c}. Put this cue first`} onPress={() => act({ do: 'cue', move, first: n })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.tight, paddingHorizontal: space.cosy, paddingVertical: space.snug, borderRadius: l.round.inner, backgroundColor: l.tint }}><T kind="note" color={l.ink} style={{ flex: 1 }}>{c}</T><Icon name="up" color={l.soft} size={16} /></Press>)}</View>
-  </View>;
+  const others = <View style={{ flexDirection: 'row', gap: space.small }}>{list.map((c, n) => n === first ? null : <Press key={n} testID={`cue-${n}`} label={`${c}. Put this cue first`} onPress={() => act({ do: 'cue', move, first: n })} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.tight, paddingHorizontal: space.cosy, paddingVertical: space.snug, borderRadius: l.round.inner, backgroundColor: l.tint }}><T kind="note" color={l.ink} style={{ flex: 1 }}>{c}</T><Icon name="up" color={l.soft} size={16} /></Press>)}</View>;
+  return part === 'first' ? lead : part === 'others' ? others : <View style={{ gap: space.small }}>{lead}{others}</View>;
 }

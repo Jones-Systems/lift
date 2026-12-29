@@ -64,6 +64,8 @@ export const SESSIONS: Session[] = (() => {
 export type Coming = { at: number; workout: string };
 export const COMING: Coming[] = [[0, 'squat'], [2, 'hinge'], [4, 'bench'], [7, 'squat'], [9, 'hinge'], [11, 'bench']].map(([d, workout]) => ({ at: TODAY + (d as number) * DAY, workout: workout as string }));
 /** The person's training group this week: how many of the planned workouts are done. */
+/** The days ahead with the workouts this person has put on them. */
+export const comingOf = (week: string[]): Coming[] => COMING.map((c, n) => ({ ...c, workout: week[n] ?? c.workout }));
 export const GROUP = { name: 'Morning group', people: 6, done: 11, planned: 18, today: 3 };
 
 const fmt = (o: Intl.DateTimeFormatOptions) => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...o }); return (at: number) => f.format(at); };

@@ -10,11 +10,11 @@ export const screenName = (s: State) => `${s.as === 'friendly' ? 'Friendly' : 'C
 
 function Room() {
   const { s } = useForm(), Now = SCREENS[s.screen], name = screenName(s);
+  useEffect(() => { if (Platform.OS === 'web') { window.parent?.postMessage({ type: 'form-preview:screen', screen: name }, '*'); document.title = `form, ${name}`; } }, [name]);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
-    window.parent?.postMessage({ type: 'form-preview:screen', screen: name }, '*'); document.title = `form, ${name}`;
-    const q = new URLSearchParams(window.location.search); q.set('as', s.as); q.set('screen', s.screen); window.history.replaceState(null, '', `?${q}`);
-  }, [name, s.as, s.screen]);
+    const q = new URLSearchParams(window.location.search); q.set('as', s.as); q.set('screen', s.screen); try { window.history.replaceState({ h1: s }, '', `?${q}`); } catch { /* Too many changes in a moment: the next one is kept. */ }
+  }, [name, s]);
   return <LightContext.Provider value={lightOf(s.as, s.night)}><View testID={`h1-${s.as}-${s.screen}`} style={{ flex: 1, alignSelf: 'stretch' }}><Now key={s.screen} /></View></LightContext.Provider>;
 }
 export function H1() { return <FormStore><Room /></FormStore>; }

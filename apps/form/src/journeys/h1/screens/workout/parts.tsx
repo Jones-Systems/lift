@@ -27,7 +27,7 @@ export const lastDone = (live: Live) => recent.run === live.started && live.log[
 export const spotOf = (k: string): Spot => { const [item, set] = k.split('.').map(Number); return { item, set }; };
 
 /** A large number whose digits keep still while it changes. The colon or comma between them keeps its own narrow width. */
-export function Digits({ text, kind, testID }: { text: string; kind: Kind; testID?: string }) { return <T kind={kind} testID={testID}>{text.split(/([:,])/).map((c, n) => n % 2 ? <Text key={n} style={PLAIN}>{c}</Text> : c)}</T>; }
+export function Digits({ text, kind, testID, label }: { text: string; kind: Kind; testID?: string; label?: string }) { return <T kind={kind} testID={testID} numberOfLines={1} accessibilityLabel={label}>{text.split(/([:,])/).map((c, n) => n % 2 ? <Text key={n} style={PLAIN}>{c}</Text> : c)}</T>; }
 const PLAIN: TextStyle = { fontVariant: ['proportional-nums'] };
 
 const UP: CSSAnimationKeyframes = { from: { opacity: fade.arriving, transform: [{ translateY: 12 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } };
@@ -64,12 +64,12 @@ export function Strip({ w, live, fresh }: { w: Workout; live: Live; fresh?: stri
   return <View style={{ flexDirection: 'row', gap: space.small }}>{w.items.map((it, item) => {
     const done = it.sets.filter((_, set) => live.log[key({ item, set })]).length, all = done === it.sets.length, here = live.at.item === item, open = it.sets.findIndex((_, set) => !live.log[key({ item, set })]);
     return <Press key={item} testID={`mark-${item}`} selected={here} label={`${MOVES[it.move].name}, ${done} of ${it.sets.length} sets done`} onPress={() => act({ do: 'spot', at: { item, set: Math.max(0, open) } })} style={{ flex: it.sets.length + 2.4, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space.tight }}>
-      <View style={{ width: size.mark + border.firm * 2, height: size.mark + border.firm * 2, borderRadius: round.pill, alignItems: 'center', justifyContent: 'center', borderWidth: border.firm, borderColor: all || here ? l.action : l.edge, backgroundColor: all ? l.action : l.plate }}>
+      <View style={{ width: size.mark + border.firm * 2, height: size.mark + border.firm * 2, borderRadius: round.pill, alignItems: 'center', justifyContent: 'center', borderWidth: border.firm, borderColor: all || here ? l.action : 'transparent', backgroundColor: all ? l.action : l.plate }}>
         {all ? <Icon name="check" color={l.onAction} size={16} /> : <T kind="note" color={here ? l.ink : l.soft} style={{ fontFamily: l.font.bold }}>{item + 1}</T>}
       </View>
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: mark.gap }}>{it.sets.map((_, set) => {
         const k = key({ item, set }), filled = !!live.log[k], now = k === key(live.at);
-        return <View key={set} style={{ flex: 1, height: now ? mark.now : mark.rest, borderRadius: round.pill, backgroundColor: now ? l.signal : l.track, overflow: warm ? 'visible' : 'hidden' }}>
+        return <View key={set} style={{ flex: 1, height: now ? mark.now : mark.rest, borderRadius: round.pill, backgroundColor: now ? l.signal : 'transparent', borderWidth: now || filled ? 0 : border.thin, borderColor: l.soft, overflow: warm ? 'visible' : 'hidden' }}>
           {filled && !now && <Animated.View style={[{ flex: 1, borderRadius: round.pill, backgroundColor: l.mark, transformOrigin: 'left center' }, k === fresh && !calm && { animationName: warm ? DROP : FILL, animationDuration: warm ? 760 : 420, animationDelay: 120, animationFillMode: 'both', animationTimingFunction: 'cubic-bezier(0.2, 0.9, 0.25, 1)' as never }]} />}
         </View>; })}</View>
     </Press>; })}</View>;
