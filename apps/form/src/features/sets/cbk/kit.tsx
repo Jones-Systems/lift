@@ -116,10 +116,10 @@ export function Rise({ children, style, from = 10, testID }: { children: ReactNo
   useLayoutEffect(() => { const node = ref.current as unknown as Animatable | null; if (WEB && node?.animate) node.animate([{ opacity: 0, transform: still.current ? 'none' : `translateY(${from}px)` }, { opacity: 1, transform: 'none' }], { duration: still.current ? 120 : 260, easing: 'cubic-bezier(.22,.8,.24,1)' }); }, [from]);
   return <View ref={ref} testID={testID} style={style}>{children}</View>;
 }
-/** Brings a changed piece to where the person can see it. */
+/** Brings a changed piece to where the person can see it. A page that opens at a piece ('start') is simply there, without travelling. */
 export function reveal(id: string, wait = 60, block: 'start' | 'center' | 'end' = 'center') {
   if (!WEB) return;
-  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.style.scrollMarginTop = '14px'; node.scrollIntoView({ block: block === 'center' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm ? 'auto' : 'smooth' }); }, wait);
+  setTimeout(() => { const node = document.getElementById(id); if (!node) return; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches; /* Taller than the room there is: begin at its top, so its name shows. */ let room: HTMLElement | null = node.parentElement; while (room && !/auto|scroll/.test(getComputedStyle(room).overflowY)) room = room.parentElement; node.style.scrollMarginTop = '14px'; node.scrollIntoView({ block: block === 'center' && room && node.offsetHeight > room.clientHeight ? 'start' : block, behavior: calm || block === 'start' ? 'auto' : 'smooth' }); }, wait);
 }
 
 
