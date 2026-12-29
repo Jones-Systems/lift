@@ -6,12 +6,15 @@ import { dose, listed, matters, NOTHING, settle, useFlow, WEEK, type Answers, ty
 import { Box, Button, Changed, Chip, Chips, Figure, Glyph, Rise, Say, Scroll, Side, T, Tap, useTheme } from './kit';
 import type { VersionProps } from './SetMob';
 
-type X = { day: number; seen: number; sore: 'fine' | 'bit' | null; moved: boolean; missed: boolean };
-const X0: X = { day: 1, seen: 1, sore: null, moved: false, missed: false };
+type X = { day: number; seen: number; sore: 'fine' | 'bit' | null; moved: boolean };
+const X0: X = { day: 1, seen: 1, sore: null, moved: false };
 const FIRST: Answers = { ...NOTHING, minutes: 10 };
+/** How many of the week's questions were answered. Ten minutes was Form's own start, not an answer. */
+const answered = (a: Answers) => [a.place, a.level, a.days, a.care].filter((x) => x !== null).length + (a.minutes !== FIRST.minutes ? 1 : 0);
+const COUNT = ['no', 'one', 'two', 'three', 'four', 'five'] as const;
 const MID: Answers = { ...FIRST, place: 'weights', level: 'some', minutes: 20, days: 3 };
 const NAMED = {
-  sore: { at: 'home', health: 'clear' as const, done: 1, a: FIRST, x: { day: 2, seen: 2 } }, missed: { at: 'home', health: 'clear' as const, done: 1, a: MID, x: { day: 5, seen: 5, missed: true } }, health: { at: 'health', a: FIRST, trail: ['home'] },
+  sore: { at: 'home', health: 'clear' as const, done: 1, a: FIRST, x: { day: 2, seen: 2 } }, missed: { at: 'home', health: 'clear' as const, done: 1, a: MID, x: { day: 5, seen: 5 } }, health: { at: 'health', a: FIRST, trail: ['home'] },
   stop: { at: 'stop', a: FIRST, health: 'stop' as const, signs: [2], trail: ['home'] }, member: { at: 'home', health: 'clear' as const, done: 3, a: MID, x: { day: 6, seen: 6 } }, after: { at: 'home', member: 'free' as const, health: 'clear' as const, done: 3, a: MID, x: { day: 8, seen: 8 } },
   back: { at: 'home', health: 'clear' as const, done: 2, a: MID, resumed: true, x: { day: 4, seen: 4 } }, today: { at: 'home', member: 'trial' as const, health: 'clear' as const, done: 3, a: MID, x: { day: 8, seen: 8 } },
 };
@@ -27,7 +30,7 @@ export function V3({ state }: VersionProps) {
 }
 
 function Week({ f }: { f: Flow<X> }) {
-  const { day, seen } = f.s.x, tile = Math.round(72 * Math.min(useTheme().scale, 1.7)), to = (n: number) => f.go('home', { x: { day: n, seen: Math.max(seen, n), missed: n === 5 ? true : f.s.x.missed }, done: Math.max(f.s.done, n > 5 ? 3 : n > 1 ? 1 : 0) });
+  const { day, seen } = f.s.x, tile = Math.round(72 * Math.min(useTheme().scale, 1.7)), to = (n: number) => f.go('home', { x: { day: n, seen: Math.max(seen, n) }, done: Math.max(f.s.done, n > 1 ? 1 : 0) });
   return (
     <Box fill={1}>
       <Box px={20} pt={6} pb={8} g={6}>
@@ -50,7 +53,7 @@ function Moves({ f, n = 8 }: { f: Flow<X>; n?: number }) {
   return <Box>{kept(f).slice(0, n).map((m) => <Tap key={m.slot} id={`go-${m.slot}`} onPress={() => f.put({ tab: 'plan' })} row ends g={12}><Box shrink fill={1}><T kind="name">{m.name}</T></Box><T ink="soft" tab>{dose(m)}</T></Tap>)}</Box>;
 }
 function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
-  const { day, sore, moved } = f.s.x, a = settle(f.s.a), done = f.s.done, [used, setUsed] = useState(false), place = matters(f.s.a, 'place');
+  const { day, sore, moved } = f.s.x, a = settle(f.s.a), done = f.s.done, told = answered(f.s.a), [used, setUsed] = useState(false), place = matters(f.s.a, 'place');
   const title = (t: string, body: string) => <Box g={4} mb={12}><T kind="title" accessibilityRole="header">{t}</T><T>{body}</T></Box>;
   if (day === 1) return (
     <Box fill={1}>
@@ -70,8 +73,11 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   );
   if (day === 3) return <Scroll>{title('Second time.', 'You know these now. Same order, no rush.')}<Moves f={f} /><Box mt={12} mb={16}><Start f={f} label="Start this workout" /></Box>{place ? <Ask f={f} topic="place" ask="Where are you today?" /> : <Ask f={f} topic="minutes" ask="Were ten minutes about right?" />}</Scroll>;
   if (day === 4) return (
-    <Scroll>{f.s.resumed ? <Box mb={8}><T kind="small" ink="soft">Welcome back. You are on day 4 and nothing was lost.</T></Box> : null}{title('Your own rhythm.', 'You have moved twice. Which days could it be from next week?')}<Ask f={f} topic="days" ask="How many days would you keep up?" />
+    <Scroll>{f.s.resumed ? <Box mb={8}><T kind="small" ink="soft">Welcome back. You are on day 4 and nothing was lost.</T></Box> : null}{title('Your own rhythm.', `${done > 1 ? 'You have moved twice.' : 'You have made a start.'} Which days could it be from next week?`)}<Ask f={f} topic="days" ask="How many days would you keep up?" />
       <Box mt={16} g={4}><T kind="head">{listed(WEEK[a.days])}</T><T ink="soft">Days can be moved at any time in Plan.</T></Box></Scroll>
+  );
+  if (day === 5 && done > 1) return (
+    <Scroll>{title('The third time.', 'Saturday, or whichever day suits. Same order as before.')}<Moves f={f} /><Box mt={12} mb={16}><Start f={f} label="Start this workout" /></Box><Ask f={f} topic="care" ask="Did anything need care this week?" /></Scroll>
   );
   if (day === 5) return (
     <Scroll>{title('Thursday didn’t happen.', 'That is normal. It simply waits, nothing is lost and nothing doubles up.')}
@@ -82,7 +88,7 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   if (day === 6 || (day === 8 && f.s.member === 'none')) return (
     <Box fill={1}>
       <Scroll>{title('Your week, honestly.', 'What you used, and what happens to each part when the free week ends tomorrow.')}
-        {[['3 workouts', 'Yours to keep and repeat', true], [`${[f.s.a.place, f.s.a.level, f.s.a.minutes, f.s.a.days, f.s.a.care].filter((x) => x !== null).length} answers that changed the plan`, 'New weeks need membership', false], ['The person who shows each movement', 'Needs membership', false], ['Your notes and log', 'Free, always', true]].map(([what, then, free]) => <Box key={String(what)} row g={12} tall={54} items="flex-start" py={6}><Box pt={2}><Glyph name={free ? 'check' : 'lock'} ink={free ? 'accent' : 'soft'} small /></Box><Box shrink fill={1}><T kind="name">{String(what)}</T><T kind="small" ink="soft">{String(then)}</T></Box></Box>)}
+        {[[done === 1 ? '1 workout' : `${done} workouts`, 'Yours to keep and repeat', true], [told ? `A plan from your ${told === 1 ? 'one answer' : `${COUNT[told]} answers`}` : 'A plan, still our first guess', 'New weeks need membership', false], ['The person who shows each movement', 'Needs membership', false], ['Your notes and log', 'Free, always', true]].map(([what, then, free]) => <Box key={String(what)} row g={12} tall={54} items="flex-start" py={6}><Box pt={2}><Glyph name={free ? 'check' : 'lock'} ink={free ? 'accent' : 'soft'} small /></Box><Box shrink fill={1}><T kind="name">{String(what)}</T><T kind="small" ink="soft">{String(then)}</T></Box></Box>)}
         <Box mt={10}><TermPick f={f} /></Box>
       </Scroll>
       <OfferDock f={f} yes="Go on, 14 more days free" no="Stay with the free part" onDone={() => f.go('home', { x: { day: 8, seen: 8 }, tab: 'today' })} />
@@ -91,7 +97,7 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   if (day === 7) return <Scroll>{title('Last open day.', f.s.member === 'none' ? 'Nothing is charged by itself. If you do nothing, the free part stays.' : 'Your choice is made. Nothing else to do today.')}<T kind="head">Next week, from what we learned</T><Box mb={12}><Moves f={f} /></Box>{f.s.a.place === null && place ? <Box mb={12}><Ask f={f} topic="place" ask="Where will next week be?" /></Box> : f.s.a.place !== null ? <Box mb={12}><Ask f={f} topic="minutes" ask="How long could it be?" /></Box> : null}{f.s.member === 'none' ? <Button quiet id="to-member" label="Decide now" onPress={() => to(6)} /> : null}</Scroll>;
   const trial = f.s.member === 'trial';
   return (
-    <Scroll>{title(trial ? 'Week two.' : 'Still here for you.', trial ? `${listed(WEEK[a.days])}, built from your five answers.` : 'Your three workouts, your log and any single workout stay free.')}
+    <Scroll>{title(trial ? 'Week two.' : 'Still here for you.', trial ? `${listed(WEEK[a.days])}, ${told ? `built from your ${told === 1 ? 'one answer' : `${COUNT[told]} answers`}` : 'still our first guess'}.` : 'The workouts you did, your log and any single workout stay free.')}
       <Moves f={f} /><Box mt={12} g={4}><Start f={f} label="Start this workout" />{trial ? null : <Say id="used-toggle" plain ink="soft" label="What membership would add" after={used ? 'chevron-up' : 'chevron-down'} onPress={() => setUsed(!used)} />}{used ? <Rise><Box g={8}><T>New weeks that follow how your sets went, Coach, and the person who shows each movement.</T><Say id="again-member" label="See the prices" onPress={() => f.go('home', { member: 'none', x: { day: 6 } })} /></Box></Rise> : null}</Box>
     </Scroll>
   );

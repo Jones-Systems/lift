@@ -59,7 +59,7 @@ export function V4({ state }: VersionProps) {
 }
 
 function Other({ f }: { f: Flow<X> }) {
-  const { typed } = f.s.x, [tried, setTried] = useState(!!typed), hurts = /pain|hurt|ache|sore|dizz|faint|numb/i.test(typed);
+  const { typed } = f.s.x, [tried, setTried] = useState(!!typed), [old, setOld] = useState(false), hurts = !old && /pain|hurt|ache|sore|dizz|faint|numb/i.test(typed);
   const hit = THINGS.find((t) => new RegExp({ floor: 'floor|knee|kneel|garden|grandch', stairs: 'stair|bag|shop|carry|hill', stand: 'stand|feet|walk|museum|cook', lifts: 'squat|lift|bench|deadlift|plateau' }[t.id]!, 'i').test(typed));
   const read = () => { const sign = warns(typed); if (sign === null) setTried(true); else f.go('stop', { signs: [sign], health: 'stop' }); };
   const pick = (t: Thing) => f.go('parts', { a: { ...NOTHING, ...t.a }, x: { thing: t.id, part: 0, picked: null } });
@@ -68,11 +68,11 @@ function Other({ f }: { f: Flow<X> }) {
       <Bar onBack={f.back} onLater={f.later} />
       <Scroll>
         <Box mb={12}><T kind="title" accessibilityRole="header">Say what it is.</T></Box>
-        <Field id="other-text" label="What has become harder" hint="For example, carrying a suitcase" value={typed} onChange={(text) => { setTried(false); f.put({ x: { typed: text } }); }} onDone={read} />
+        <Field id="other-text" label="What has become harder" hint="For example, carrying a suitcase" value={typed} onChange={(text) => { setTried(false); setOld(false); f.put({ x: { typed: text } }); }} onDone={read} />
         {tried && typed.trim() ? <Rise><Box mt={20} g={10}>
-          {hurts ? <><T kind="head">That sounds like something that hurts.</T><T>If it is new, severe or getting worse, have someone look at it first. Form can work around an old ache, but it can’t tell which one this is.</T><Button quiet id="other-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /><Say id="other-old" mid label="It is an old one" onPress={() => pick(THINGS[0])} /></>
-            : hit ? <><T kind="head">{`That is close to: ${hit.label.toLowerCase()}.`}</T><T>It uses the same three movements.</T><Button id="other-hit" label="Use that" onPress={() => pick(hit)} /></>
-              : <><T kind="head">Form doesn’t have a way to work on that yet.</T><T>It would be a guess, so here is what is closest. Your words are kept in your notes.</T>{THINGS.slice(0, 3).map((t) => <Say key={t.id} id={`close-${t.id}`} label={t.label} after="chevron-right" onPress={() => pick(t)} />)}</>}
+          {hurts ? <><T kind="head">That sounds like something that hurts.</T><T>If it is new, severe or getting worse, have someone look at it first. Form can work around an old ache, but it can’t tell which one this is.</T><Button quiet id="other-stop" label="It is new or getting worse" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /><Say id="other-old" mid label="It is an old one" onPress={() => setOld(true)} /></>
+            : hit ? <><T kind="head">{`That is close to: ${hit.label.toLowerCase()}.`}</T><T>It comes apart into the same three pieces.</T><Button id="other-hit" label="Use that" onPress={() => pick(hit)} /></>
+              : <><T kind="head">Form doesn’t have a way to work on that yet.</T><T>{old ? 'Which of these is it closest to? The plan can go easy on the sore part.' : 'It would be a guess, so here is what is closest. Your words are kept in your notes.'}</T>{THINGS.slice(0, 3).map((t) => <Say key={t.id} id={`close-${t.id}`} label={t.label} after="chevron-right" onPress={() => pick(t)} />)}</>}
         </Box></Rise> : null}
       </Scroll>
       {!tried ? <Foot><Button id="other-go" label="Continue" off={!typed.trim()} onPress={read} /></Foot> : null}
@@ -107,23 +107,23 @@ function Plan({ f }: { f: Flow<X> }) {
         <Box row wrap g={8} mt={12}>{([['minutes', `${a.minutes} minutes`], ['days', a.days === 1 ? 'Once a week' : `${a.days} times a week`], ['place', a.place === 'home' ? 'At home' : a.place === 'gym' ? 'At a gym' : 'With dumbbells']] as const).map(([t, w]) => <Chip key={t} id={`set-${t}`} label={w} on={topic === t} onPress={() => setTopic(topic === t ? null : t)} />)}</Box>
         {topic ? <Rise key={topic}><Box mt={12} g={8}><T kind="small" ink="soft">{TOPIC_ASK[topic]}</T><TopicChips f={f} topic={topic} /></Box></Rise> : null}
       </Scroll>
-      <Foot><Button id="plan-next" label="Set the day I try it again" onPress={() => f.go('member')} /></Foot>
+      <Foot><Button id="plan-next" label={f.s.x.thing ? 'Set the day I try it again' : 'Set the day I look back'} onPress={() => f.go('member')} /></Foot>
     </Screen>
   );
 }
 /** The four weeks as one line. Money sits on the same line as the work, so there is nothing to look for. */
 function Member({ f }: { f: Flow<X> }) {
-  const thing = thingOf(f), stops: readonly [string, string, string][] = [['Dec 29', 'You start', 'Free, with everything open'], ['Jan 10', 'We remind you', 'Two days before any charge'], ['Jan 12', f.s.term === 'year' ? '$96 for the year' : '$14 for the month', 'Unless you cancelled'], ['Jan 26', 'You try it again', thing.again]];
+  const thing = thingOf(f), stops: readonly [string, string, string][] = [['Dec 29', 'You start', 'Free, with everything open'], ['Jan 10', 'We remind you', 'Two days before any charge'], ['Jan 12', f.s.term === 'year' ? '$96 for the year' : '$14 for the month', 'Unless you cancelled'], f.s.x.thing ? ['Jan 26', 'You try it again', thing.again] : ['Jan 26', 'You look back', 'How the four weeks went']];
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} />
       <Scroll>
-        <T kind="title" accessibilityRole="header">Try it again on January 26.</T>
+        <T kind="title" accessibilityRole="header">{f.s.x.thing ? 'Try it again on January 26.' : 'Look back on January 26.'}</T>
         <Box mt={6} mb={16}><T>{`Four weeks is long enough to notice something, and short enough to change course. It may be easier, or the same. Either way the plan follows.`}</T></Box>
         {stops.map(([day, what, more], i) => <Box key={day} row g={14} items="stretch"><Box wide={64} pt={2}><T kind="small" strong tab ink={i === 3 ? 'accent' : 'soft'}>{day}</T></Box><Box items="center" wide={12}><Box mt={6} wide={12} tall={12} r={6} bg={i === 3 ? 'accent' : 'line'} />{i < 3 ? <Box fill={1} wide={2} bg="line" /> : null}</Box><Box shrink fill={1} pb={14}><T kind="name">{what}</T><T kind="small" ink="soft">{more}</T></Box></Box>)}
         <TermPick f={f} />
       </Scroll>
-      <OfferDock f={f} no="Not now, I’ll try it with the first week" onDone={() => f.go('home', { tab: 'today' })} />
+      <OfferDock f={f} no={f.s.x.thing ? 'Not now, I’ll try it with the first week' : 'Not now, just the first week'} onDone={() => f.go('home', { tab: 'today' })} />
     </Screen>
   );
 }
@@ -131,22 +131,22 @@ function Today({ f }: { f: Flow<X> }) {
   const thing = thingOf(f), plan = kept(f), first = plan[0], free = f.s.member !== 'trial';
   return (
     <Box fill={1}>
-      <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'First step done.' : first.name}</T><T>{f.s.x.thing ? `For ${thing.label.charAt(0).toLowerCase()}${thing.label.slice(1).replace('My ', 'my ')}.` : 'To keep you strong.'}</T></Box>
+      <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.done ? 'First step done.' : first.name}</T><T>{thing.id === 'lifts' && f.s.x.thing ? 'For the lifts that stopped going up.' : f.s.x.thing ? `For ${thing.label.charAt(0).toLowerCase()}${thing.label.slice(1)}.` : 'To stay strong.'}</T></Box>
       <First f={f} m={first} />
-      <Box px={20} g={4} pb={6}><Tap id="to-again" onPress={() => f.go('again')} row ends g={12} px={16} r={18} bg="tint" down="tintDown"><T strong>{free ? 'You try it again when you like' : 'You try it again on January 26'}</T><Glyph name="chevron-right" small /></Tap><Box mt={6}><StartButton f={f} label={`Start, ${settle(f.s.a).minutes} minutes`} /></Box><MemberLine f={f} /></Box>
+      <Box px={20} g={4} pb={6}><Tap id="to-again" onPress={() => f.go('again')} row ends g={12} px={16} r={18} bg="tint" down="tintDown"><T strong>{`You ${f.s.x.thing ? 'try it again' : 'look back'} ${free ? 'when you like' : 'on January 26'}`}</T><Glyph name="chevron-right" small /></Tap><Box mt={6}><StartButton f={f} label={`Start, ${settle(f.s.a).minutes} minutes`} /></Box><MemberLine f={f} /></Box>
     </Box>
   );
 }
 /** The day itself. The answer changes the plan, and none of the answers is a failure. */
 function Again({ f }: { f: Flow<X> }) {
   const thing = thingOf(f), { again } = f.s.x, p = partOf(f), other = thing.parts.findIndex((x) => x !== p);
-  const answers = [['easier', 'Easier', 'Good. The next four weeks keep this part up and move to the next one.'], ['same', 'About the same', `Then we look at another part: ${thing.parts[other].name.toLowerCase()}. It moves to the front of the plan.`], ['harder', 'Harder', 'Then we stop adding. If it came on suddenly or hurts, have someone look at it.']] as const;
+  const one = !!f.s.x.thing, answers = [['easier', 'Easier', one ? 'Good. The next four weeks keep this part up and move to the next one.' : 'Good. The next four weeks ask a little more.'], ['same', 'About the same', !one ? 'Then nothing needs to change. The plan goes on.' : `Then we look at another part: ${thing.parts[other].name.toLowerCase()}. It moves to the front of the plan.`], ['harder', 'Harder', 'Then we stop adding. If it came on suddenly or hurts, have someone look at it.']] as const;
   const chosen = answers.find(([id]) => id === again);
   return (
     <Screen>
       <Bar onBack={f.back} middle="January 26" />
-      <Scroll><T kind="title" accessibilityRole="header">{thing.again}</T><Box mt={8} mb={16}><T>Then tell Form how it was, compared with December.</T></Box><Chips label="Compared with December">{answers.map(([id, label]) => <Chip key={id} id={`again-${id}`} label={label} on={again === id} onPress={() => f.put({ x: { again: id } })} />)}</Chips>{chosen ? <Rise key={again}><Box mt={16}><T kind="head">{chosen[2]}</T></Box></Rise> : null}</Scroll>
-      <Foot><Box g={8}>{again === 'harder' ? <Button quiet id="again-stop" label="It hurts, or came on suddenly" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="again-done" label={again === 'same' ? 'Change the plan' : 'Back to today'} onPress={() => f.go('home', { x: again === 'same' ? { picked: other, part: other, again: null } : { again: null } })} /></Box></Foot>
+      <Scroll><T kind="title" accessibilityRole="header">{one ? thing.again : 'How do the workouts feel now?'}</T><Box mt={8} mb={16}><T>Then tell Form how it was, compared with December.</T></Box><Chips label="Compared with December">{answers.map(([id, label]) => <Chip key={id} id={`again-${id}`} label={label} on={again === id} onPress={() => f.put({ x: { again: id } })} />)}</Chips>{chosen ? <Rise key={again}><Box mt={16}><T kind="head">{chosen[2]}</T></Box></Rise> : null}</Scroll>
+      <Foot><Box g={8}>{again === 'harder' ? <Button quiet id="again-stop" label="It hurts, or came on suddenly" onPress={() => f.go('stop', { signs: [4], health: 'stop' })} /> : null}<Button id="again-done" label={again === 'same' && one ? 'Change the plan' : 'Back to today'} onPress={() => f.go('home', { x: again === 'same' && one ? { picked: other, part: other, again: null } : { again: null } })} /></Box></Foot>
     </Screen>
   );
 }

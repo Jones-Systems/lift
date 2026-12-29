@@ -2,7 +2,7 @@
 // does the person see the plan, as a sentence they can change word by word.
 import { useState } from 'react';
 import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { lower, AREAS, areaWords, NOTHING, movesOf, PLACES, settle, useFlow, type Area, type Flow, type Topic } from './flow';
+import { lower, AREAS, areaWords, NOTHING, movesOf, PLACES, settle, useFlow, WEEK, type Area, type Flow, type Topic } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -27,7 +27,7 @@ export function V1({ state }: VersionProps) {
   switch (s.at) {
     case 'health': return <HealthAsk f={f} bg="calm" title="Before you move" onClear={() => f.go('move')} onStop={() => f.go('stop')} />;
     case 'check': return <HealthAsk f={f} onClear={() => f.go('member')} onStop={() => f.go('stop')} />;
-    case 'stop': return <SeeSomeone f={f} onSeen={() => f.go('move')} onLook={() => f.go('home')} />;
+    case 'stop': return <SeeSomeone f={f} onSeen={() => f.go(s.trail.includes('plan') ? 'plan' : 'move')} onLook={() => f.go('home')} />;
     case 'move': return (
       <Screen bg="calm">
         <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
@@ -119,10 +119,10 @@ function Plan({ f }: { f: Flow<X> }) {
   );
 }
 function Today({ f }: { f: Flow<X> }) {
-  const plan = kept(f), first = plan[0], done = f.s.done > 0;
+  const plan = kept(f), first = plan[0], done = f.s.done > 0, next = WEEK[settle(f.s.a).days][1];
   return (
     <Box fill={1}>
-      <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.health === 'stop' ? 'Nothing starts yet.' : done ? 'That was the first one.' : 'Ready when you are.'}</T><T>{done ? 'The next is on Friday. Rest is part of it.' : `It starts with ${lower(first.name)}.`}</T></Box>
+      <Box px={20} pt={8} g={2}><T ink="soft">{TODAY}</T><T kind="title" accessibilityRole="header">{f.s.health === 'stop' ? 'Nothing starts yet.' : done ? 'That was the first one.' : 'Ready when you are.'}</T><T>{done ? `${next ? `The next is on ${next}. ` : ''}Rest is part of it.` : `It starts with ${lower(first.name)}.`}</T></Box>
       <First f={f} m={first} />
       <Box px={20} g={8} pb={6}><Box row ends g={12}><T kind="small" ink="soft">{`${plan.length} movements, about ${settle(f.s.a).minutes} minutes`}</T><Say id="see-plan" label="See all" onPress={() => f.put({ tab: 'plan' })} /></Box><StartButton f={f} label={done ? 'Do it again' : 'Start this workout'} /><MemberLine f={f} /></Box>
     </Box>

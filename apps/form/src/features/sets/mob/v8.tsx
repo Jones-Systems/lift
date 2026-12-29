@@ -15,7 +15,7 @@ export function readRoutine(text: string, fixed: Readonly<Record<string, Slot>> 
   return text.split('\n').map((l) => l.trim()).filter(Boolean).map((raw, i) => {
     const m = /^(.*?)(?:\s+(\d+)\s*[x×]\s*(\d+))?(?:\s*(?:@|at)?\s*(\d+(?:\.\d+)?)\s*(?:lbs?|kg)?)?$/i.exec(raw), life = LIFE.test(raw), sized = m && m[2];
     const name = (sized ? m[1] : raw).trim(), slot = fixed[name] ?? (life ? null : KNOWN.find(([find]) => find.test(name))?.[1] ?? null);
-    return { id: `${i}-${name}`, name, sets: sized ? Number(m[2]) : 0, reps: sized ? Number(m[3]) : 0, lb: sized && m[4] ? Number(m[4]) : null, slot, kind: life ? 'life' : slot ? 'lift' : 'unknown' };
+    return { id: `${i}-${name}`, name, sets: sized ? Number(m[2]) : 0, reps: sized ? Number(m[3]) : 0, lb: sized && m[4] ? Math.round(Number(m[4]) * (/kg\s*$/i.test(raw) ? 2.2046 : 1)) : null, slot, kind: life ? 'life' : slot ? 'lift' : 'unknown' };
   });
 }
 const SLOTS: readonly Slot[] = ['push', 'pull', 'sit', 'hinge', 'step', 'heel'];
@@ -103,7 +103,7 @@ function Read({ f, lines, offers }: { f: Flow<X>; lines: readonly Line[]; offers
         <Box px={20} pt={14} pb={6} g={6} bg="calm">
           <Rise key={current.slot}><Box g={2}><Box row ends><T kind="small" ink="soft">Suggested addition</T><T kind="small" ink="soft" tab>{`${offers.length - open.length + 1} of ${offers.length}`}</T></Box><Box row ends g={12} base><Box shrink><T kind="head">{current.name}</T></Box><T strong tab>{`${current.sets} × ${current.reps}`}</T></Box><T>{reason(current)}</T></Box></Rise>
           <Box row g={10} mt={4}><Box fill={1}><Button id="add" label="Add it" onPress={() => f.put({ x: { yes: [...yes, current.slot] } })} /></Box><Box fill={1}><Button id="refuse" bare label="No thanks" onPress={() => f.put({ x: { no: [...no, current.slot] } })} /></Box></Box>
-          <Say id="read-next" label="Go on without deciding" mid ink="ink" onPress={() => f.go('health')} />
+          <Say id="read-next" label="Go on without deciding" mid ink="ink" onPress={() => f.go(f.s.member !== 'none' ? 'home' : 'health')} />
         </Box>
       ) : (
         <Foot>{no.length ? <Say id="no-back" plain mid ink="soft" label={`${no.length} refused. Show ${no.length === 1 ? 'it' : 'them'} again`} onPress={() => f.put({ x: { no: [] } })} /> : null}<Button id="read-next" label={taken.length ? `Keep it, with ${taken.length} added` : 'Keep it as it is'} onPress={() => f.go(f.s.member !== 'none' ? 'home' : 'health')} /></Foot>
@@ -112,7 +112,7 @@ function Read({ f, lines, offers }: { f: Flow<X>; lines: readonly Line[]; offers
   );
 }
 function Member({ f, lines }: { f: Flow<X>; lines: readonly Line[] }) {
-  const n = f.s.x.yes.length, rows: readonly [string, boolean, boolean][] = [['Your own routine and its log', true, true], [`The ${n || 'three'} additions, in week one`, true, true], ['New suggestions as you train', false, true], ['Weights that follow your last sets', false, true], ['Coach and the 3D person', false, true]];
+  const n = f.s.x.yes.length, rows: readonly [string, boolean, boolean][] = [['Your own routine and its log', true, true], [n === 1 ? 'The one addition, in week one' : n ? `The ${n} additions, in week one` : 'Suggestions in week one', true, true], ['New suggestions as you train', false, true], ['Weights that follow your last sets', false, true], ['Coach and the 3D person', false, true]];
   const mark = (yes: boolean) => <Box wide={56} items="center">{yes ? <Glyph name="check" ink="accent" /> : <Glyph name="minus" ink="soft" small />}</Box>;
   return (
     <Screen>
