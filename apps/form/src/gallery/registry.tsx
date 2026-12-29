@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { Wk5Page } from '../features/flows/wk5/Wk5Page';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -45,6 +46,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Shell and schedule',
     description: 'The tab bar and stack transitions, schedule-driven Today (first plan included) and week, the Reschedule sheet, edit sheets, Coach and Progress.',
     Component: ShellScheduleGallery,
+  },
+  {
+    id: 'flow-wk5',
+    title: 'Workout in view',
+    description: 'Doing a set with the whole workout on one screen: the open exercise has its cue, movement and sets, the rest are one line each.',
+    Component: Wk5Page,
   },
   {
     id: 'workout-delight',
