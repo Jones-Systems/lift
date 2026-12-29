@@ -31,8 +31,11 @@ export type Step = keyof typeof steps;
 
 export const k = {
   gutter: 22, target: 48, button: 56, stepper: 56, hair: 1, mark: 3, pickEdge: 2, short: 740, topTall: 50, topShort: 20, bottomTall: 22, bottomShort: 10, noteLine: 48, maxWidth: 440, maxHeight: 956, pressed: 0.7, faint: 0.38,
-  signDot: 22, holdMs: 320, sheet: 24, lineHeight: 1.36, waiting: 0.45, narrowKey: 44, slimKey: 78, scrim: '59', half: '50%', slimNumber: 25, slimLine: 28,
+  signDot: 22, holdMs: 320, sheet: 24, lineHeight: 1.36, waiting: 0.6, narrowKey: 44, slimKey: 78, scrim: '59', half: '50%', slimNumber: 25, slimLine: 28,
 } as const;
+
+/** The floor under the person on the refined page. */
+export const warmFloor = { mat: '#e7e5d9', matEdge: '#d9d7c8' } as const;
 
 /** The mark left where a finger touched the body. */
 export const pinDot = { width: '26px', height: '26px', borderRadius: '50%' } as const;

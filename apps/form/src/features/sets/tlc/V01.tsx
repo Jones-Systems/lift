@@ -29,11 +29,11 @@ export function V01({ at }: { at: string | null }) {
   const up = () => { if (wait.current) clearTimeout(wait.current); if (held) { setHeld(false); act({ type: 'mic', on: false }); } };
   return (
     <View style={b.fill}>
-      <Pressable testID="tlc-pad" accessibilityRole="button" accessibilityLabel={live ? 'Microphone on. Let go, or touch again, to send' : 'Hold to talk to Coach, or touch once to keep the microphone on'} onPressIn={down} onPressOut={up}
+      <Pressable testID="tlc-pad" accessibilityRole="button" accessibilityLabel={live ? 'Microphone on. Let go, or touch again, to send' : 'Hold to talk to Coach, or touch once to keep the microphone on'} /* With no onPress a very quick touch is ignored on the web. */ onPress={() => undefined} onPressIn={down} onPressOut={up}
         style={[b.fill, { backgroundColor: live ? skin.field : skin.tint }, ease(calm, 'background-color', 160), z.pad]}>
         <Top left={<T strong>{move.name}</T>} right={<><Sound /><IconBtn icon="list" label="What you said so far" onPress={() => setView('said')} testID="tlc-list" /></>} />
         <Words>
-          {s.mic === 'blocked' ? <Blocked talk={talk} />
+          {s.mic === 'blocked' ? <Blocked talk={talk} fill={skin.white} />
             : s.stage === 'hearing' ? <Heard talk={talk} k="far" plain />
               : live ? <T k="far">Go ahead.</T>
                 : s.turn ? <Arrive key={s.turn.id} style={z.gap}><Heard talk={talk} k="body" /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Unsure talk={talk} /></Arrive>

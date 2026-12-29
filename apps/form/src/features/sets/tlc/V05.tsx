@@ -7,6 +7,8 @@ import { CUES, agreed, cap, cueLine, cueOf, line, openAt, openState, reduce, tol
 import { k, sp } from './tokens';
 
 const MOST = 3, HOLD = 3400;
+/** What a loud room leaves of a sentence. */
+const HALF: Line = { id: 'lastSet', say: 'Tw… kilos for the last set' };
 const WHENS: readonly (readonly [When, string])[] = [['before', 'Every set'], ['last', 'Last set'], ['rest', 'When I rest']];
 const isCue = (x: Turn | null) => x?.lineId === 'cue' || x?.lineId === 'lastSet';
 /** What a typed sentence becomes: a warning sign or a question is answered, a weight is written, anything else is kept in the person's own words. */
@@ -18,13 +20,14 @@ export function agreeTo(text: string): Line {
 }
 
 export function V05({ at }: { at: string | null }) {
-  const { skin, calm, short, aloud } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
+  const { skin, calm, short, tight, aloud } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
   const [view, setView] = useState<'agree' | 'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : ['set', 'quiet', 'rest'].includes(at ?? '') ? 'work' : 'agree');
   const [when, setWhen] = useState<Readonly<Record<number, When>>>({}), [open, setOpen] = useState<number | null>(null), [now, setNow] = useState<number | null>(null), [full, setFull] = useState(false), [times, setTimes] = useState<Readonly<Record<number, number>>>(at === 'said' ? { 1: 3, 2: 3, 3: 1 } : {});
   const live = s.mic === 'on', list = agreed(s), turn = s.turn, answering = !!turn && !isCue(turn) && s.stage !== 'hearing', unsure = !!turn?.reply.unsure, working = view === 'work';
   const moment = useCallback((x: Turn): When => when[x.id] ?? (x.lineId === 'lastSet' ? 'last' : cueOf({ say: x.said, n: x.n }).when), [when]);
-  const words = (x: Turn) => (x.lineId === 'lastSet' ? `${cap(word(s.sets[s.sets.length - 1].kg))} kilos this time.` : x.reply.big);
-  const last = s.set === s.sets.length - 1, due = useMemo(() => list.filter((x) => { const m = moment(x); return s.phase === 'rest' ? m === 'rest' : s.phase === 'set' && (m === 'before' || (m === 'last' && last)); }).map((x) => x.id), [list, moment, s.phase, last]), dueKey = due.join();
+  const last = s.set === s.sets.length - 1;
+  const words = (x: Turn) => (x.lineId === 'lastSet' ? `${cap(word(s.sets[s.sets.length - 1].kg))} kilos ${working && last ? 'this time' : 'for the last set'}.` : x.reply.big);
+  const due = useMemo(() => list.filter((x) => { const m = moment(x); return s.phase === 'rest' ? m === 'rest' : s.phase === 'set' && (m === 'before' || (m === 'last' && last)); }).map((x) => x.id), [list, moment, s.phase, last]), dueKey = due.join();
   useScreen(`${view}-${s.phase}-${s.set}-${list.length}-${s.stage}-${now}-${open}`);
   useEffect(() => { if (live && s.stage === 'answering' && (!isCue(turn) || unsure)) act({ type: 'mic', on: false }); }, [live, s.stage, turn, unsure, act]);
   // A fourth thing is not taken on. One of the three has to go first.
@@ -46,7 +49,7 @@ export function V05({ at }: { at: string | null }) {
   );
   if (view === 'said') return (
     <><Top left={<T k="title" accessibilityRole="header">What I said</T>} right={<Sound />} />
-      <Body>{list.length ? list.map((x) => <View key={x.id} style={z.kept}><T k="title">{words(x)}</T><T tone="soft">{`Said ${times[x.id] === 1 ? 'once' : times[x.id] === 2 ? 'twice' : `${word(times[x.id] ?? 0)} times`}, ${whenWord[moment(x)]}`}</T><Btn small kind="plain" label="Don’t offer it again" onPress={() => act({ type: 'forget', id: x.id })} testID={`tlc-drop-${x.id}`} style={b.start} /></View>) : <T k="lead" tone="soft">Nothing. That’s what you asked for.</T>}
+      <Body>{list.length ? list.map((x) => <View key={x.id} style={z.kept}><T k="title">{words(x)}</T><T tone="soft">{times[x.id] ? `Said ${times[x.id] === 1 ? 'once' : times[x.id] === 2 ? 'twice' : `${word(times[x.id])} times`}, ${whenWord[moment(x)]}` : 'Its moment didn’t come this time'}</T><Btn small kind="plain" label="Don’t offer it again" onPress={() => act({ type: 'forget', id: x.id })} testID={`tlc-drop-${x.id}`} style={b.start} /></View>) : <T k="lead" tone="soft">Nothing. That’s what you asked for.</T>}
         {s.turns.some((x) => !isCue(x)) ? <SaidList talk={{ ...talk, s: { ...s, turns: s.turns.filter((x) => !isCue(x)) } }} /> : null}</Body>
       <Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>
   );
@@ -62,9 +65,12 @@ export function V05({ at }: { at: string | null }) {
       </View>
     );
   });
-  const typed = { ...talk, type: (text: string) => { if (text.trim()) { setFull(false); say(agreeTo(text), 'typed'); } } }, tell = (l: Line) => { setFull(false); say(l, live ? 'voice' : 'tapped'); };
+  // One weight for the last set: saying another takes the place of the first.
+  const send = (l: Line, via: 'voice' | 'tapped' | 'typed') => { setFull(false); const old = l.id === 'lastSet' ? s.turns.find((x) => x.lineId === 'lastSet') : undefined; if (old) act({ type: 'forget', id: old.id }); say(l, via); };
+  const typed = { ...talk, type: (text: string) => { if (text.trim()) send(agreeTo(text), 'typed'); } }, tell = (l: Line) => send(l, live ? 'voice' : 'tapped');
   const answer = answering ? <Arrive key={turn.id} style={z.gap}><Heard talk={talk} /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Answers talk={talk} /><Btn small kind="plain" icon="arrow-left" label="Back" onPress={() => act({ type: 'rest-turn' })} testID="tlc-back" style={b.start} /></Arrive> : null;
   const plenty = full ? <Arrive style={z.gap}><T k="far">Three is plenty.</T><T k="lead">More than that and you stop hearing me. Leave one out first, and I’ll take the new one.</T><Btn small kind="plain" icon="arrow-left" label="Back to the three" onPress={() => setFull(false)} testID="tlc-back" style={b.start} /></Arrive> : null;
+  const weight = list.some((x) => x.lineId === 'lastSet'), first = !list.length && !answering && !unsure && !full && s.stage !== 'hearing' && s.mic !== 'blocked';
   const spare = CUES.map((_, i) => i).filter((i) => !s.turns.some((x) => x.lineId === 'cue' && x.n === i));
   if (view === 'agree') return (
     <View style={b.fill}>
@@ -74,9 +80,9 @@ export function V05({ at }: { at: string | null }) {
           <Blocked talk={talk} />
           {s.stage === 'hearing' ? <Heard talk={talk} k="far" plain />
             : answer ?? (unsure ? <Arrive style={z.gap}><Heard talk={talk} /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Unsure talk={talk} /></Arrive>
-              : plenty ?? <><T k={list.length ? 'lead' : 'far'} tone={list.length ? 'soft' : 'ink'}>{list.length ? 'I’ll say this, and nothing else.' : 'What shall I say while you lift?'}</T>{list.length ? <View style={z.stack}>{stack}</View> : <T k="lead" tone="soft">Up to three things, each at its moment. After that the microphone is off until you finish.</T>}</>)}
+              : plenty ?? <><T k={list.length ? 'lead' : 'far'} tone={list.length ? 'soft' : 'ink'}>{list.length ? 'I’ll say this, and nothing else.' : 'What shall I say while you lift?'}</T>{list.length ? <View style={z.stack}>{stack}</View> : <T k="lead" tone="soft">Up to three things, each at its moment. After that the microphone is off until you finish.</T>}{first ? <View style={z.first}><T tone="soft">Say, for example</T>{[cueLine(1), cueLine(0), line('lastSet'), HALF].slice(0, tight ? 2 : 4).map((l, i) => <Pressable key={l.say} testID={`tlc-first-${i}`} accessibilityRole="button" onPress={() => tell(l)} style={({ pressed }) => [z.line, pressed && b.pressed]}><T k="lead" quote>{`“${l.say}”`}</T></Pressable>)}</View> : null}</>)}
         </Body>
-        {full || unsure || answering ? null : <View style={z.under}><SampleRow fill={live ? skin.white : undefined} lines={[...spare.slice(0, 1).map((i) => cueLine(i)), line('lastSet'), { id: 'lastSet', say: 'Tw… kilos for the last set' }, ...spare.slice(1).map((i) => cueLine(i)), line('knee')]} onSay={tell} /><TypeBox talk={typed} placeholder="Or type it in your own words" style={z.type} /></View>}
+        {full || unsure || answering ? null : <View style={z.under}><SampleRow fill={live ? skin.white : undefined} lines={first ? [cueLine(3), line('knee')] : [...spare.map((i) => cueLine(i)), ...(weight ? [] : [line('lastSet'), HALF]), line('knee')]} onSay={tell} /><TypeBox talk={typed} placeholder="Or type it in your own words" style={z.type} /></View>}
       </View>
       <Foot><View style={b.rowTight}><Btn kind={live ? 'field' : 'quiet'} icon={live ? 'mic-off' : 'mic'} label={live ? 'That’s all' : 'Tell Coach'} disabled={s.mic === 'blocked'} onPress={() => { act({ type: 'rest-turn' }); setFull(false); act({ type: 'mic', on: !live }); }} testID="tlc-tell" style={b.grow} /><Btn label={list.length ? 'Start set 1' : 'Start in silence'} disabled={unsure} onPress={() => { act({ type: 'rest-turn' }); act({ type: 'mic', on: false }); setOpen(null); setView('work'); }} testID="tlc-begin" style={b.grow} /></View></Foot>
       <StopScreen talk={talk} onEnd={() => setView('said')} />
@@ -111,6 +117,6 @@ function opened(at: string | null): State {
 }
 
 const z = StyleSheet.create({
-  gap: { gap: sp.s14 }, stack: { gap: sp.s14 }, stackWide: { gap: sp.s28 }, item: { gap: sp.s4 }, line: { minHeight: k.target, justifyContent: 'center', gap: sp.s4 }, opened: { gap: sp.s4 }, links: { flexDirection: 'row', gap: sp.s24 }, kept: { gap: sp.s2, marginBottom: sp.s12 },
+  first: { marginTop: sp.s10, gap: sp.s2 }, gap: { gap: sp.s14 }, stack: { gap: sp.s14 }, stackWide: { gap: sp.s28 }, item: { gap: sp.s4 }, line: { minHeight: k.target, justifyContent: 'center', gap: sp.s4 }, opened: { gap: sp.s4 }, links: { flexDirection: 'row', gap: sp.s24 }, kept: { gap: sp.s2, marginBottom: sp.s12 },
   under: { gap: sp.s8, paddingBottom: sp.s12 }, type: { marginHorizontal: k.gutter }, typeLow: { marginHorizontal: k.gutter, marginBottom: sp.s4 },
 });

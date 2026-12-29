@@ -11,7 +11,7 @@ export const asked = (name: string): string | null => { if (!WEB) return null; t
 
 /* ---------------- the page round a version ---------------- */
 
-type Env = Readonly<{ skin: Skin; style: Style; short: boolean; height: number; width: number; scale: number; calm: boolean; aloud: boolean; setAloud: (on: boolean) => void }>;
+type Env = Readonly<{ skin: Skin; style: Style; short: boolean; height: number; width: number; scale: number; /** Little room for extras: a small phone, or larger text. */ tight: boolean; calm: boolean; aloud: boolean; setAloud: (on: boolean) => void }>;
 const EnvContext = createContext<Env | null>(null);
 export const useEnv = (): Env => { const env = useContext(EnvContext); if (!env) throw new Error('Outside a version'); return env; };
 const TEXT: Record<string, number> = { ax2: 1.94, large: 2.35 };
@@ -24,7 +24,7 @@ export function VersionFrame({ style, children }: { style: Style; children: Reac
   useEffect(() => { if (!WEB || typeof window.matchMedia !== 'function') return undefined; const q = window.matchMedia('(prefers-reduced-motion: reduce)'), on = () => setCalm(wantsCalm()); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
   // Silent on every visit. Nothing is spoken until someone touches the speaker button.
   const [aloud, setAloud] = useState(false);
-  const env = useMemo<Env>(() => ({ skin, style, short: height < k.short, height, width, scale: TEXT[asked('text') ?? ''] ?? 1, calm, aloud, setAloud }), [skin, style, height, width, calm, aloud, setAloud]);
+  const env = useMemo<Env>(() => ({ skin, style, short: height < k.short, height, width, scale: TEXT[asked('text') ?? ''] ?? 1, tight: height < k.short || (TEXT[asked('text') ?? ''] ?? 1) > 1.3, calm, aloud, setAloud }), [skin, style, height, width, calm, aloud, setAloud]);
   const fill = { backgroundColor: skin.paper };
   if (!ready) return <View style={[b.fill, fill]} />;
   return <EnvContext.Provider value={env}><View style={[b.stage, fill]}><View style={[b.phone, fill]}>{children}</View></View></EnvContext.Provider>;
@@ -156,10 +156,10 @@ export function MicSign({ talk, off = 'Mic off', on = 'Mic on', onPress, small, 
 export function Sound() { const { aloud, setAloud } = useEnv(); return <IconBtn icon={aloud ? 'volume-2' : 'volume-x'} label={aloud ? 'Coach speaks aloud. Make it silent' : 'Coach is silent. Let it speak aloud'} onPress={() => { synth()?.cancel(); setAloud(!aloud); }} testID="tlc-sound" />; }
 
 /** When the phone does not allow the microphone, everything else still works. */
-export function Blocked({ talk }: { talk: Talk }) {
+export function Blocked({ talk, fill }: { talk: Talk; fill?: string }) {
   const { skin } = useEnv(), [told, setTold] = useState(false); if (talk.s.mic !== 'blocked') return null;
   return (
-    <View style={[b.panel, { backgroundColor: skin.tint, borderRadius: skin.radius }]} testID="tlc-blocked">
+    <View style={[b.panel, { backgroundColor: fill ?? skin.tint, borderRadius: skin.radius }]} testID="tlc-blocked">
       <T strong>Your phone doesn’t allow Form to use the microphone.</T>
       <T tone="soft">Type or tap instead. Every answer here works without it.</T>
       <Btn small kind="plain" label={told ? 'Allowed. It stays off until you use it' : 'Allow it in Settings'} icon="settings" onPress={() => { if (told) return; setTold(true); setTimeout(() => talk.act({ type: 'allow' }), 900); }} testID="tlc-allow" style={b.start} />

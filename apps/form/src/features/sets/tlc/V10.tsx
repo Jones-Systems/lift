@@ -15,7 +15,7 @@ const BODY: readonly LineId[] = ['knee', 'kneeYes', 'kneeNo', 'sharp', 'dizzy', 
 const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
 
 export function V10({ at }: { at: string | null }) {
-  const { skin, calm, short } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
+  const { skin, calm, short, tight, scale } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
   const [view, setView] = useState<'home' | 'service' | 'work' | 'said' | 'later'>(!at || at === 'start' ? 'home' : at === 'service' ? 'service' : at === 'said' || at === 'deleted' ? 'said' : at === 'later' ? 'later' : 'work'), [asks, setAsks] = useState(false), [seconds, setSeconds] = useState(at && at !== 'start' ? 754 : 0), [tab, setTab] = useState(s.set), [filter, setFilter] = useState<Filter>('all'), [kept, setKept] = useState<'words' | 'changes' | 'none'>(at === 'deleted' ? 'none' : 'words');
   const live = s.mic === 'on';
   useScreen(`${view}-${asks}-${s.phase}-${s.stage}-${tab}-${filter}-${kept}`);
@@ -45,7 +45,7 @@ export function V10({ at }: { at: string | null }) {
   return (
     <View style={b.fill}>
       <View style={[{ backgroundColor: live ? skin.field : skin.tint }, ease(calm)]}><Top left={<MicSign talk={talk} on="Mic on" off={s.phase === 'done' ? 'Line closed' : 'Mic off. Nothing is heard'} />} right={<><Sound />{s.mic === 'blocked' || s.phase === 'done' ? null : <Btn small kind="white" icon={live ? 'mic-off' : 'mic'} label={live ? 'Mute' : 'Open'} onPress={() => act({ type: 'mic', on: !live })} testID="tlc-mute" />}</>} style={z.bar} /></View>
-      <View style={z.tabs}>{s.sets.map((r, i) => <Pressable key={i} testID={`tlc-tab-${i}`} accessibilityRole="tab" accessibilityState={{ selected: tab === i }} accessibilityLabel={`Set ${i + 1}${r.done ? `, ${r.reps} reps` : ''}`} onPress={() => setTab(i)} style={[z.tab, { borderBottomColor: tab === i ? skin.main : skin.clear }]}><T strong tone={tab === i ? 'ink' : 'soft'}>{`Set ${i + 1}`}</T></Pressable>)}<T tone="soft" style={z.name} numberOfLines={1}>{live ? `open ${clock(seconds)}` : MOVES[s.move].name}</T></View>
+      <View style={z.tabs}>{s.sets.map((r, i) => <Pressable key={i} testID={`tlc-tab-${i}`} accessibilityRole="tab" accessibilityState={{ selected: tab === i }} accessibilityLabel={`Set ${i + 1}${r.done ? `, ${r.reps} reps` : ''}`} onPress={() => setTab(i)} style={[z.tab, { borderBottomColor: tab === i ? skin.main : skin.clear }]}><T strong tone={tab === i ? 'ink' : 'soft'}>{`Set ${i + 1}`}</T></Pressable>)}{scale > 1.3 ? null : <T tone="soft" style={z.name} numberOfLines={1}>{live ? `open ${clock(seconds)}` : MOVES[s.move].name}</T>}</View>
       <Body style={z.lines}>
         <Blocked talk={talk} />
         {s.stage === 'hearing' && tab === s.set ? <Heard talk={talk} k={short ? 'title' : 'far'} plain />
@@ -53,7 +53,7 @@ export function V10({ at }: { at: string | null }) {
             : !older.length ? <><T k={short ? 'title' : 'far'}>{live ? 'Say anything, any time.' : tab === s.set ? MOVES[s.move].cue : 'Nothing said here yet.'}</T><T k="lead" tone="soft">{live ? 'I write it down here and only speak when you ask.' : 'Open the line, or type below.'}</T></> : null}
         {older.length ? <View style={z.older}>{older.map((x) => <Row key={x.id} turn={x} talk={talk} full />)}</View> : null}
       </Body>
-      <View style={z.under}>{live && !(short && s.turn && s.stage !== 'hearing') ? <SampleLines talk={talk} ids={LINES} label={null} onSay={(id) => { if (s.stage === 'answering') talk.cut(); say(id); }} /> : null}<TypeBox talk={talk} style={z.type} /></View>
+      <View style={z.under}>{live && !(tight && s.turn && s.stage !== 'hearing') ? <SampleLines talk={talk} ids={LINES} label={null} onSay={(id) => { if (s.stage === 'answering') talk.cut(); say(id); }} /> : null}<TypeBox talk={talk} style={z.type} /></View>
       <Controls slim talk={talk} onFinish={() => setView('said')} />
       <StopScreen talk={talk} onEnd={() => setView('said')} />
     </View>
@@ -65,7 +65,7 @@ function Row({ turn, talk, newest, full }: { turn: Turn; talk: ReturnType<typeof
   const { skin } = useEnv(), c = turn.reply.change, aside = turn.lineId === 'aside';
   return (
     <View style={z.row} testID={`tlc-line-${turn.id}`}>
-      <T k="small" tone="soft" style={z.time}>{turn.at}</T>
+      <T k="small" tone="soft" numberOfLines={1} style={z.time}>{turn.at}</T>
       <View style={z.said}>
         <T tone={newest || aside ? 'soft' : 'ink'}>{aside ? 'Someone else spoke. Left out.' : `“${turn.said}”`}</T>
         {newest || aside ? null : <T strong>{turn.reply.big}</T>}
@@ -87,5 +87,5 @@ function opened(at: string | null) {
 
 const z = StyleSheet.create({
   bar: { paddingBottom: sp.s8 }, tabs: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: k.gutter, gap: sp.s16 }, tab: { minHeight: k.target, justifyContent: 'center', borderBottomWidth: k.mark }, name: { flex: 1, textAlign: 'right' }, lines: { gap: sp.s12, paddingVertical: sp.s8 }, gap: { gap: sp.s10 }, older: { gap: sp.s12, marginTop: sp.s8 },
-  under: { gap: sp.s8 }, type: { marginHorizontal: k.gutter }, row: { flexDirection: 'row', gap: sp.s12 }, time: { width: sp.s48, lineHeight: sp.s24 }, said: { flex: 1, gap: sp.s2 }, change: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, card: { padding: sp.s16, gap: sp.s8 }, filters: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, paddingHorizontal: k.gutter, paddingTop: sp.s8 },
+  under: { gap: sp.s8 }, type: { marginHorizontal: k.gutter }, row: { flexDirection: 'row', gap: sp.s12 }, time: { minWidth: sp.s48 }, said: { flex: 1, gap: sp.s2 }, change: { flexDirection: 'row', alignItems: 'center', gap: sp.s8 }, card: { padding: sp.s16, gap: sp.s8 }, filters: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, paddingHorizontal: k.gutter, paddingTop: sp.s8 },
 });

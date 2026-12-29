@@ -37,7 +37,7 @@ export function V06({ at }: { at: string | null }) {
     <View style={b.fill}>
       <View style={[b.fill, { backgroundColor: paper }, ease(calm, 'background-color', 420)]}>
         <Top left={<MicSign talk={talk} off={ears === 'on' ? 'Mic off, headphones on' : 'Mic off'} />} right={<Sound />} />
-        <View style={stage ? { height: stage } : z.away}><BodyPoint marks={[]} onPoint={() => undefined} back={false} calm={calm} sky={paper} pose={{ file: s.move, t: MOMENTS[ears === 'found' ? 0 : stop], yaw: SIDE, label: `The reverse lunge, held at stop ${stop + 1}: ${name.toLowerCase()}` }} /></View>
+        <View style={stage ? { height: stage } : z.away}><BodyPoint marks={[]} onPoint={() => undefined} back={false} calm={calm} bottom={sp.s20} sky={paper} pose={{ file: s.move, t: MOMENTS[ears === 'found' ? 0 : stop], yaw: SIDE, label: `The reverse lunge, held at stop ${stop + 1}: ${name.toLowerCase()}` }} /></View>
         {guiding ? <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} style={z.tabRow} contentContainerStyle={z.tabs}>{move.stops.map(([label, words], n) => <Pressable key={label} testID={`tlc-stop-${n}`} accessibilityRole="button" accessibilityState={{ selected: n === stop }} accessibilityLabel={`Stop ${n + 1}. ${label}. ${words}`} onPress={() => hear(n)} style={({ pressed }) => [z.tab, { borderRadius: skin.key, backgroundColor: n === stop ? skin.tint : skin.clear }, pressed && b.pressed]}><T strong tone={n === stop ? 'ink' : 'soft'}>{label}</T></Pressable>)}</ScrollView> : null}
         <Body style={z.words}>
           <Blocked talk={talk} />

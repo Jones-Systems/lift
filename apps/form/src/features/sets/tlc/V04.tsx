@@ -32,7 +32,7 @@ export function V04({ at }: { at: string | null }) {
     <View style={b.fill}>
       <View style={[{ height: stage, backgroundColor: skin.tint }, z.stage]}>
         {list ? <Body style={{ paddingTop: short ? k.topShort + k.target : k.topTall + k.target }}><View style={b.answers}>{LISTS.map(([name, p]) => <Chip key={name} fill={skin.white} label={name} onPress={() => point(p)} testID={`tlc-place-${p.group}`} />)}</View></Body>
-          : <BodyPoint marks={marks} onPoint={point} back={back} calm={calm} top={short ? k.topShort : k.topTall} bottom={sp.s8} />}
+          : <BodyPoint marks={marks} onPoint={point} back={back} calm={calm} top={short ? k.topShort : k.topTall} bottom={sp.s18} />}
         <View pointerEvents="box-none" style={z.over}><Top left={<View pointerEvents="none"><T strong>{MOVES[s.move].name}</T><View style={z.quiet}><Icon name="mic-off" size={16} color={skin.soft} /><T k="small" tone="soft">{'No microphone,\nno sound'}</T></View></View>} right={<View style={z.tools}><IconBtn icon="refresh-cw" label={back ? 'Show the front' : 'Show the back'} onPress={() => { setList(false); setBack((x) => !x); }} testID="tlc-turn" /><IconBtn icon="list" label={list ? 'Show the figure' : 'Choose a place from a list'} onPress={() => setList((x) => !x)} testID="tlc-list" /></View>} /></View>
       </View>
       <Body style={z.words}>

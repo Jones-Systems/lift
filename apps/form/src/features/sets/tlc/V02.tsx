@@ -12,7 +12,7 @@ const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2,
 type Agreed = 'ask' | 'rests' | 'never';
 
 export function V02({ at }: { at: string | null }) {
-  const { skin, calm, short } = useEnv(), talk = useTalk(openedAt(at)), { s, act, say } = talk;
+  const { skin, calm, short, tight } = useEnv(), talk = useTalk(openedAt(at)), { s, act, say } = talk;
   const [view, setView] = useState<'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work');
   const [agreed, setAgreed] = useState<Agreed>(!at || at === 'start' || at === 'first' ? 'ask' : 'rests'), [asks, setAsks] = useState(false), [away, setAway] = useState<Line | null>(at === 'service' ? line('other') : null), [left, setLeft] = useState(REST);
   const resting = s.phase === 'rest', live = s.mic === 'on', move = MOVES[s.move];
@@ -33,9 +33,9 @@ export function V02({ at }: { at: string | null }) {
         <View style={z.keys}><Btn label="Yes, in every rest" onPress={open} testID="tlc-agree" /><Btn kind="white" label="No, I’ll tap and type" onPress={() => setAgreed('never')} testID="tlc-decline" /></View></Arrive>
     ) : resting || live ? (
       <>
-        <Blocked talk={talk} />
+        <Blocked talk={talk} fill={skin.white} />
         {s.stage === 'hearing' ? <Heard talk={talk} k="far" plain /> : s.turn ? <Arrive key={s.turn.id} style={z.gap}><Heard talk={talk} k="body" /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Unsure talk={talk} /><Answers talk={talk} fill={skin.white} onPick={(id) => speak(line(id, s.move), 'tapped')} /></Arrive>
-          : <><T k="far">{live ? 'What’s on your mind?' : 'Anything you want to ask?'}</T><View style={z.list}>{LINES.slice(0, short ? 3 : 5).map((id) => <Chip key={id} quote fill={skin.white} label={line(id, s.move).say} testID={`tlc-say-${id}`} onPress={() => speak(line(id, s.move), live ? 'voice' : 'tapped')} />)}</View></>}
+          : <><T k="far">{live ? 'What’s on your mind?' : 'Anything you want to ask?'}</T><View style={z.list}>{LINES.slice(0, s.mic === 'blocked' ? 2 : short ? 3 : 5).map((id) => <Chip key={id} quote fill={skin.white} label={line(id, s.move).say} testID={`tlc-say-${id}`} onPress={() => speak(line(id, s.move), live ? 'voice' : 'tapped')} />)}</View></>}
       </>
     ) : <><T k="far">{s.phase === 'done' ? 'Three sets done.' : move.cue}</T><T k="lead" tone="soft">{s.phase === 'done' ? 'The line is closed.' : agreed === 'never' ? 'Coach is quiet. Ask by tapping when you rest.' : 'I can’t hear your set. We can talk when you rest.'}</T></>;
   return (
@@ -45,7 +45,7 @@ export function V02({ at }: { at: string | null }) {
         <View style={z.sign}><MicSign talk={talk} off={agreed === 'never' || s.phase === 'done' ? 'Mic off' : resting ? 'Mic off' : 'Mic off until you rest'} onPress={agreed === 'ask' ? undefined : () => act({ type: 'mic', on: !live })} />{live ? <T tone="soft" style={b.shrink}>until your next set</T> : null}</View>
         <Body middle={!resting && !live}>{body}</Body>
         {away ? <View style={z.service}><ServiceKeys talk={talk} fill="white" onDone={() => { const l = away; setAway(null); say(l); }} /></View> : null}
-        {(resting || live) && agreed !== 'ask' && !away ? <View style={z.under}>{s.turn && !short ? <SampleLines talk={talk} ids={LINES} label={null} fill={skin.white} onSay={(id) => speak(line(id, s.move), live ? 'voice' : 'tapped')} /> : null}<TypeBox talk={{ ...talk, type: (text) => { if (text.trim()) speak(understand(text, s.move), 'typed'); } }} style={z.type} /></View> : null}
+        {(resting || live) && agreed !== 'ask' && !away ? <View style={z.under}>{s.turn && !tight ? <SampleLines talk={talk} ids={LINES} label={null} fill={skin.white} onSay={(id) => speak(line(id, s.move), live ? 'voice' : 'tapped')} /> : null}<TypeBox talk={{ ...talk, type: (text) => { if (text.trim()) speak(understand(text, s.move), 'typed'); } }} style={z.type} /></View> : null}
       </View>
       <Controls talk={talk} onLog={() => { if (agreed === 'rests' && s.set < s.sets.length - 1) act({ type: 'mic', on: true }); }} onStart={() => { setAway(null); act({ type: 'mic', on: false }); }} onFinish={() => setView('said')} />
       <StopScreen talk={talk} onEnd={() => setView('said')} />

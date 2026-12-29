@@ -17,7 +17,7 @@ const QUESTIONS: readonly (readonly [string, readonly (readonly [LineId, string]
 type Ask = 'none' | 'open' | 'blank' | 'mine';
 
 export function V03({ at }: { at: string | null }) {
-  const { skin, calm, short } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
+  const { skin, calm, short, tight } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
   const [view, setView] = useState<'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work'), [ask, setAsk] = useState<Ask>(at === 'question' || at === 'blocked' ? 'open' : at === 'blank' ? 'blank' : at && !['start', 'often'].includes(at) ? 'mine' : 'none');
   const [left, setLeft] = useState(WINDOW), [missed, setMissed] = useState(at === 'blank' ? 1 : 0), [often, setOften] = useState<Often>('every'), [choosing, setChoosing] = useState(at === 'often');
   const live = s.mic === 'on', question = QUESTIONS[s.set], answered = s.stage !== 'idle' || !!s.turn, blocked = s.mic === 'blocked';
@@ -53,8 +53,8 @@ export function V03({ at }: { at: string | null }) {
       <Controls talk={talk} style={z.controls} onLog={logged} onStart={() => { setAsk('none'); act({ type: 'mic', on: false }); }} onFinish={() => setView('said')} />
       <View style={[b.fill, { backgroundColor: live ? skin.field : skin.tint }, ease(calm, 'background-color', 300)]}>
         <View style={z.sign}><MicSign talk={talk} on={ask === 'open' ? `Mic on, ${Math.max(0, left)} s` : 'Mic on'} off="Mic off" />{ask === 'open' || live || choosing ? null : <Btn small kind="plain" icon="mic" label="Ask Coach" onPress={() => { act({ type: 'rest-turn' }); setAsk('mine'); if (s.mic !== 'blocked') act({ type: 'mic', on: true }); }} testID="tlc-ask" />}</View>
-        <Body style={short && ask === 'open' && !s.turn ? z.tight : null}><Blocked talk={talk} />{words}</Body>
-        {!s.turn && (ask === 'open' || ask === 'mine') ? <View style={z.under}>{short && ask === 'open' ? null : <SampleLines talk={talk} ids={ask === 'open' ? ['twelve', 'mumble', 'knee', 'sharp'] : ['where', 'see', 'setsLeft', 'knee', 'chest']} label={null} fill={skin.white} />}<TypeBox talk={talk} style={z.type} /></View> : null}
+        <Body style={short && ask === 'open' && !s.turn ? z.tight : null}><Blocked talk={talk} fill={skin.white} />{words}</Body>
+        {!s.turn && (ask === 'open' || ask === 'mine') ? <View style={z.under}>{tight && ask === 'open' ? null : <SampleLines talk={talk} ids={ask === 'open' ? ['twelve', 'mumble', 'knee', 'sharp'] : ['where', 'see', 'setsLeft', 'knee', 'chest']} label={null} fill={skin.white} />}<TypeBox talk={talk} style={z.type} /></View> : null}
       </View>
       <StopScreen talk={talk} onEnd={() => setView('said')} />
     </View>

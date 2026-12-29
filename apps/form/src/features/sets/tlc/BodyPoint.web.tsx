@@ -13,14 +13,14 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../shared/figure3d/player';
 import { PartList, type BodyPointProps } from './BodyParts';
-import { personLook, pinDot } from './tokens';
+import { personLook, pinDot, warmFloor } from './tokens';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** Standing with empty hands. */
 const STANDING = { ...(EXERCISE_FILES['calf-raise'] as object), id: 'standing', load: { kind: 'none', share: 0 } } as unknown as (typeof EXERCISE_FILES)[string];
 /** The movement with nothing in the hands, so the body is all there is to look at. */
 const emptyHands = (file: string) => ({ ...(EXERCISE_FILES[file] as object), id: `${file}-guide`, load: { kind: 'none', share: 0 } }) as unknown as (typeof EXERCISE_FILES)[string];
-const lookOn = (sky?: string) => (sky ? { ...personLook, sky: [sky, sky], disc: sky } : personLook) as unknown as Look;
+const lookOn = (sky?: string) => (sky ? { ...personLook, ...warmFloor, sky: [sky, sky], disc: sky } : personLook) as unknown as Look;
 const CANVAS = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'pointer' } as const;
 const TURN = 0.011, TAP = 7, GLIDE = 150;
 const wanted = () => { try { return new URLSearchParams(window.location.search).get('3d') !== '0'; } catch { return true; } };
