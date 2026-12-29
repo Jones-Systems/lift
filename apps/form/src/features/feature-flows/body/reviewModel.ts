@@ -241,8 +241,8 @@ export const NEXT_SET: ReviewSet = {
 };
 
 /** The reps that were filmed of the next set: never none, never more than there are. */
-export function filmedSet(filmed: number): ReviewSet {
-  return { ...NEXT_SET, reps: NEXT_SET.reps.slice(0, Math.max(1, Math.min(NEXT_SET.reps.length, filmed))) };
+export function filmedSet(filmed: number, load?: string | null): ReviewSet {
+  return { ...NEXT_SET, load: load ?? NEXT_SET.load, reps: NEXT_SET.reps.slice(0, Math.max(1, Math.min(NEXT_SET.reps.length, filmed))) };
 }
 
 /** A cue the person chose to carry into the next set: the set and rep it came from, and its short words. */
@@ -286,6 +286,8 @@ export function setLine(reps: readonly RepReview[], short = false): string {
   if (steady.length === reps.length) return reps.length === 1 ? 'That rep was smooth.' : reps.length === 2 ? 'Both reps were smooth.' : 'Every rep was smooth.';
   const start = `${short ? 'See' : 'Start with'} rep${NBSP}${reps[openingIndex(reps)].id}.`;
   if (!steady.length) return `${reps.length} ${reps.length > 1 ? 'reps' : 'rep'} done. ${start}`;
+  const more = reps.length - steady.length > 1 && !short;
+  if (more) return `${steady.length > 1 ? 'Reps' : 'Rep'} ${listed(steady)} ${steady.length > 1 ? 'were' : 'was'} smooth. A dot marks a tip.`;
   if (short && steady.length > 2) return `Reps ${listed(steady)} smooth. ${start}`;
   return `${steady.length > 1 ? 'Reps' : 'Rep'} ${listed(steady)} ${steady.length > 1 ? 'were' : 'was'} smooth. ${start}`;
 }
@@ -368,6 +370,17 @@ export function frameAt(rep: RepReview, progress: number): ReviewFrame {
 export function inStep(rep: RepReview, progress: number, other: RepReview): number {
   const moment = repMoment(rep, progress);
   return clamp01(partStart(other, moment.part) + (moment.within * other.seconds[moment.part]) / repSeconds(other));
+}
+
+/** The moment two reps are furthest apart, so that comparing them opens where there is something to see. */
+export function furthestApart(rep: RepReview, other: RepReview, bySecond: boolean): number {
+  let best = 0, most = -1;
+  for (let step = 2; step < SAMPLES - 1; step += 1) {
+    const at = step / SAMPLES, a = frameAt(rep, at), b = frameAt(other, bySecond ? sameSecond(rep, at, other) : inStep(rep, at, other));
+    const gap = Math.abs(a.bar[0] - b.bar[0]) + Math.hypot(a.hip[0] - b.hip[0], a.hip[1] - b.hip[1]) + Math.hypot(a.shoulder[0] - b.shoulder[0], a.shoulder[1] - b.shoulder[1]);
+    if (gap > most) { most = gap; best = at; }
+  }
+  return best;
 }
 
 /** The same second of another rep, counted from the start of the way down or of the way up: what a difference in pace looks like. */

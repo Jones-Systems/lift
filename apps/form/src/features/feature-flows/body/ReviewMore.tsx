@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
-import { Icon } from '../../shared/icons';
+import { Icon, type IconName } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
 import { threadPath, type Pt } from './thread';
@@ -28,6 +28,18 @@ export function Opens({ title, start = false, testID, children }: { title: strin
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={G.s24} color={C.pine} />
       </Pressable>
       {open ? <View style={s.inside}>{children}</View> : null}
+    </View>
+  );
+}
+
+/** A line of the same kind that does one thing. */
+export function Row({ title, icon, onPress, testID }: { title: string; icon: IconName; onPress: () => void; testID: string }) {
+  return (
+    <View style={s.opens}>
+      <Pressable testID={testID} accessibilityRole="button" onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => [s.head, pressed && s.pressed]}>
+        <W kind="strong" ink="ink" style={s.grow}>{title}</W>
+        <Icon name={icon} size={G.s24} color={C.pine} />
+      </Pressable>
     </View>
   );
 }

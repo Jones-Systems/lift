@@ -115,6 +115,12 @@ function drape(fig: Figure, pos: Float32Array, loose: Float32Array, off: Float32
   for (const v of own) for (let r = 0; r < 3; r += 1) pos[v * 3 + r] += up[v * 3 + r] * off[v];
 }
 
+/** The sculpt's mouth is set hard. Its corners come up by about two millimetres, both lips together. */
+const MOUTH = { x: 0.025, y: 1.5085, wide: 0.013, high: 0.022, up: 0.0018 };
+function warm(fig: Figure, pos: Float32Array): void {
+  for (let v = 0; v < fig.count; v += 1) { const x = Math.abs(fig.base[v * 3]), y = fig.base[v * 3 + 1]; if (fig.base[v * 3 + 2] > 0.06 && y > 1.45 && y < 1.57) pos[v * 3 + 1] += MOUTH.up * Math.exp(-(((x - MOUTH.x) / MOUTH.wide) ** 2) - ((y - MOUTH.y) / MOUTH.high) ** 2); }
+}
+
 /**
  * The clothed body, point by point. Working it out takes about a second, so the result is saved with the app
  * (`assets/figure/everyday.bin`, see `saveShape`) and this runs only when that file is missing or does not match.
@@ -126,8 +132,8 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     let arm = 0, head = 0; for (let k = 0; k < 4; k += 1) { const w = fig.weights[v * 4 + k] / 255, b = fig.bones[v * 4 + k]; if (isArm[b]) arm += w; if (isHead[b]) head += w; }
     // Cloth hides the muscles beneath it and hangs a little away from them, most at the hem of the shirt and the trouser legs.
     const x = base[v * 3], y = base[v * 3 + 1], z = base[v * 3 + 2], legs = arm < 0.5 ? step01(TROUSER_HEM - 0.004, TROUSER_HEM + 0.01, y) * step01(SHIRT_HEM + 0.03, SHIRT_HEM - 0.01, y) : 0;
-    const inside = -shirtAt(x, y, z, arm), top = step01(-0.002, 0.012, inside), hair = head > 0.5 ? step01(-0.002, 0.03, -hairAt(x, y, z)) : 0;
-    loose[v] = Math.max(step01(-0.004, 0.02, inside), arm < 0.5 ? step01(TROUSER_HEM, TROUSER_HEM + 0.05, y) * step01(WAIST + 0.02, WAIST - 0.02, y) : 0);
+    const inside = -shirtAt(x, y, z, arm), top = step01(0, 0.035, inside), hair = head > 0.5 ? step01(-0.002, 0.03, -hairAt(x, y, z)) : 0;
+    loose[v] = Math.max(step01(-0.03, 0.02, inside), arm < 0.5 ? step01(TROUSER_HEM, TROUSER_HEM + 0.05, y) * step01(WAIST + 0.02, WAIST - 0.02, y) : 0);
     const hang = legs * (0.010 + 0.019 * step01(0.66, 0.24, y)) + top * (arm > 0.5 ? 0.012 : 0.013 + 0.014 * step01(1.22, 1.0, y));
     raise[v] = height[v] * shape.definition * (1 - Math.max(legs, top) * 0.95) + (grow ? grow[v] * shape.mass : 0) + hair * 0.011;
     cloth[v] = hang; extra.set([fig.ao[v], fig.edge[v], arm, head], v * 4);
@@ -136,13 +142,13 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   const pos = lift(fig, raise);
   drape(fig, pos, loose, cloth);
   untangle(fig, pos, normals(fig.base, fig.indices));
-  shoes(fig, pos);
+  shoes(fig, pos); warm(fig, pos);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
   return { pos, nor: normals(pos, fig.indices), extra };
 }
 
 /** A grown-up in ordinary shape, not an athlete. */
-export const EVERYDAY: Shape = { definition: 0.22, mass: -0.35 };
+export const EVERYDAY: Shape = { definition: 0.1, mass: -0.85 };
 
 /** The clothed body as a file: two bytes for each coordinate over this span, which is finer than a twentieth of a millimetre. */
 const SPAN = { from: [-0.5, 0, -0.2], size: [1, 1.8, 0.5] };

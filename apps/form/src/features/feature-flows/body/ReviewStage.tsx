@@ -32,7 +32,7 @@ export const PART_WORDS: Record<RepPart, string> = { down: 'lowering', pause: 'a
 
 /** What the lens draws, in one short line. */
 const LENS_NOTE: Record<Lens, string> = {
-  path: 'Dashed line: the middle of your foot', depth: 'Dashed line: the height of your knee', pace: `One dot every 0.2${NBSP}s, wider is faster`, angles: 'Angles as seen from the side',
+  path: 'Dashed line: the middle of your foot', depth: 'Dashed line: the height of your knee', pace: 'Dots are further apart where you moved faster', angles: 'Angles as seen from the side',
 };
 
 /** On the web the page keeps vertical drags for scrolling and hands sideways ones to the stage. */
@@ -103,7 +103,8 @@ export function ReviewStage({ player, lens, height, onTap, onScrub, onReady }: {
       </View>
       <Readings player={player} lens={lens} place={place} />
       <Corners player={player} gutter={gutter} />
-      <Caption player={player} lens={lens} place={place} dragged={dragged} />
+      {/* On a small phone its room goes to the coach's words. */}
+      {compact ? null : <Caption player={player} lens={lens} place={place} dragged={dragged} />}
     </View>
   );
 }
@@ -225,7 +226,7 @@ function AngleMarks({ player, place }: { player: Player; place: Place }) {
 /* ---------------- words on the picture ---------------- */
 
 /** Words that ride on the picture. They grow with the text size up to a cap, because the body does not grow. */
-function Reading({ label, size, width, ink = 'cream' }: { label: StageLabel; size: number; width: number; ink?: 'cream' | 'brass' | 'sage' }) {
+function Reading({ label, size, width, ink = 'cream' }: { label: StageLabel; size: number; width: number; ink?: 'cream' | 'soft' }) {
   const h = label.box.h;
   return (
     <View style={[s.reading, { top: label.box.y, height: h }, label.side === 'right' ? { left: label.x } : { right: width - label.x }]}>
@@ -241,7 +242,7 @@ function Readings({ player, lens, place }: { player: Player; lens: Lens; place: 
   const beside = usePlayer(player, (state) => { const before = player.reps[state.index].before; return state.comparing && state.ghost !== null ? `Rep ${player.reps[state.ghost].id}` : before ? `Set ${before.set}` : ''; });
   const against = other ? { name: beside, frame: frameAt(other, inStep(player.reps[player.get().index], player.get().progress, other)) } : null;
   if (lens === 'pace') return <PaceWords player={player} place={place} size={size} />;
-  return <>{stageLabels(frame, lens, place, fontScale, against).map((label) => <Reading key={label.key} label={label} size={size} width={place.width} ink={lens === 'angles' ? 'cream' : label.key === 'other' ? 'sage' : 'brass'} />)}</>;
+  return <>{stageLabels(frame, lens, place, fontScale, against).map((label) => <Reading key={label.key} label={label} size={size} width={place.width} ink={label.key === 'other' ? 'soft' : 'cream'} />)}</>;
 }
 
 function PaceWords({ player, place, size }: { player: Player; place: Place; size: number }) {

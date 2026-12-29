@@ -4,21 +4,20 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
-import { LENSES, repReadout, repSeconds, type Lens, type RepReview } from './reviewModel';
-import { usePlayer, type Player } from './reviewPlayer';
+import { LENSES, partStart, repReadout, repSeconds, reviewFrame, type Lens, type RepReview } from './reviewModel';
 import { tone } from './tone.tokens';
 import { W } from './ui';
 
 const G = tone.space;
 const NAMES: Record<Lens, string> = { path: 'Bar path', depth: 'Depth', pace: 'Pace', angles: 'Angles' };
 
-export function LensRow({ rep, lens, onLens, player }: { rep: RepReview; lens: Lens; onLens: (lens: Lens) => void; player: Player }) {
-  const { compact, large } = useFlowEnv();
-  const read = useMemo(() => repReadout(rep), [rep]), knee = usePlayer(player, (state) => state.frame.kneeAngle);
-  const deep = read.depth === 'level' ? 'At knee' : `${read.depth === 'below' ? 'Below' : 'Above'}${compact ? '' : ' knee'}`;
+export function LensRow({ rep, lens, onLens }: { rep: RepReview; lens: Lens; onLens: (lens: Lens) => void }) {
+  const { large } = useFlowEnv();
+  const read = useMemo(() => repReadout(rep), [rep]), knee = useMemo(() => reviewFrame(rep, partStart(rep, 'pause') + 0.0001).kneeAngle, [rep]);
+  const deep = read.depth === 'level' ? 'At knee' : `${read.depth === 'below' ? 'Below' : 'Above'} knee`;
   const values: Record<Lens, [string, string]> = {
     path: [`${read.driftCm.toFixed(1)} cm`, `${read.driftCm.toFixed(1)} centimetres from your mid-foot line`], depth: [deep, `${read.depth === 'level' ? 'level with' : read.depth} your knee`],
-    pace: [`${repSeconds(rep).toFixed(1)} s`, `${repSeconds(rep).toFixed(1)} seconds`], angles: [compact ? `${knee}°` : `Knee ${knee}°`, 'knee, hip and back'],
+    pace: [`${repSeconds(rep).toFixed(1)} s`, `${repSeconds(rep).toFixed(1)} seconds`], angles: [`Knee ${knee}°`, `knee ${knee} degrees at the lowest point`],
   };
   return (
     <View testID="review-readouts" accessibilityRole="radiogroup" accessibilityLabel="What to show on the replay" style={[s.row, large && s.wrap]}>

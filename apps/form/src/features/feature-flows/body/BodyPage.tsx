@@ -7,12 +7,12 @@ import { haptic } from '../../shared/motion';
 import { useFlowEnv } from '../kit';
 import { CameraGlyph } from './BodyIcons';
 import { tone } from './tone.tokens';
-import { Ground, RoundButton, W } from './ui';
+import { Ground, W } from './ui';
 
 const G = tone.space;
 export type BodyTab = 'review' | 'measure';
 
-/** The two views of Body, plus a round camera button that opens the filming guide. It never starts the camera. */
+/** The two views of Body, plus a button that opens the filming guide. It never starts the camera. */
 export function BodyTabs({ value, onChange, onFilm }: { value: BodyTab; onChange: (tab: BodyTab) => void; onFilm?: () => void }) {
   const { compact, large } = useFlowEnv();
   const short = compact || large;
@@ -29,7 +29,12 @@ export function BodyTabs({ value, onChange, onFilm }: { value: BodyTab; onChange
           );
         })}
       </View>
-      {onFilm ? <RoundButton testID="body-film" label="Film a set" hint="Opens the filming guide. The camera stays off until you turn it on." onPress={onFilm} glyph={<CameraGlyph color={tone.color.cream} />} /> : null}
+      {onFilm ? (
+        <Pressable testID="body-film" accessibilityRole="button" accessibilityLabel="Film a set" accessibilityHint="Opens the filming guide. The camera stays off until you turn it on."
+          onPress={() => { haptic('selection'); onFilm(); }} style={({ pressed }) => [s.film, pressed && s.pressed]}>
+          <CameraGlyph color={tone.color.cream} /><W kind="strong" cap={1.35}>Film</W>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -58,7 +63,8 @@ export function BodyPage({ top, children, overlay, testID, scrollRef, light, flu
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: tone.color.mid, overflow: 'hidden' }, fill: { flex: 1 }, pressed: { opacity: tone.opacityPressed },
   // The words of the first view start on the page's own margin, so the pill reaches a little past it.
-  views: { flex: 1, minWidth: 0, flexDirection: 'row', marginLeft: -G.s12 }, view: { minHeight: tone.target, paddingHorizontal: G.s14, borderRadius: tone.radius.pill, justifyContent: 'center' }, viewOn: { backgroundColor: tone.color.raised },
+  views: { flex: 1, minWidth: 0, flexDirection: 'row', marginLeft: -G.s12 }, view: { minHeight: tone.target, paddingHorizontal: G.s12, borderRadius: tone.radius.pill, justifyContent: 'center' }, viewOn: { backgroundColor: tone.color.raised },
+  film: { minHeight: tone.target, paddingHorizontal: G.s12, borderRadius: tone.radius.pill, borderWidth: tone.edge, borderColor: tone.color.line, flexDirection: 'row', alignItems: 'center', gap: G.s6 },
   content: { flexGrow: 1, paddingTop: G.s8 },
-  tabs: { flexDirection: 'row', alignItems: 'center', gap: G.s12 },
+  tabs: { flexDirection: 'row', alignItems: 'center', gap: G.s4 },
 });

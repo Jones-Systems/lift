@@ -76,25 +76,49 @@ const STAND: Exercise = {
   pose: { knee: 5, pelvis: 6, lumbar: 2, neck: -6, chin: 8, retract: 6, elbow: 14, wrist: 6 },
   muscles: { primary: [], secondary: [], stabilizer: [] }, cues: [], targets: {}, sources: [],
 };
-/** The engine closes every hand round a bar. At ease a hand is a good deal more open. */
-function openHands(p: Pose): Pose {
+/** The engine closes every hand round a bar. At ease a hand is open, a little more curled towards the small finger. */
+const CURL = [0.26, 0.16, 0.2, 0.25, 0.3];
+/** The engine holds hanging arms well clear of the hips. At ease they hang this many degrees closer. */
+const CLOSER = 5;
+function atEase(p: Pose): Pose {
   const { rest } = theBody(), bones = { ...p.bones };
-  for (const S of ['L', 'R']) for (const chain of [['thA', 'thB', 'thC'], ['i1', 'i2', 'i3'], ['m1', 'm2', 'm3'], ['r1', 'r2', 'r3'], ['l1', 'l2', 'l3']]) {
+  for (const S of ['L', 'R']) {
+    const angle = (CLOSER * Math.PI) / 360 * (S === 'L' ? -1 : 1), turn: [number, number, number, number] = [0, 0, Math.sin(angle), Math.cos(angle)], shoulder = p.bones[`hum${S}`].p;
+    for (const name of Object.keys(p.bones)) if (name.endsWith(S) && /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(name)) bones[name] = { r: mul(turn, p.bones[name].r), p: add(shoulder, rotate(turn, sub(p.bones[name].p, shoulder))) };
+  }
+  for (const S of ['L', 'R']) for (const [finger, chain] of [['thA', 'thB', 'thC'], ['i1', 'i2', 'i3'], ['m1', 'm2', 'm3'], ['r1', 'r2', 'r3'], ['l1', 'l2', 'l3']].entries()) {
     let from = `hand${S}`;
     for (const part of chain) {
       const key = part + S, was = p.bones[from], now = bones[from];
-      bones[key] = { r: mul(now.r, slerp(IDENTITY, mul(inv(was.r), p.bones[key].r), 0.32)), p: add(now.p, rotate(now.r, sub(rest[key], rest[from]))) }; from = key;
+      bones[key] = { r: mul(now.r, slerp(IDENTITY, mul(inv(was.r), p.bones[key].r), CURL[finger])), p: add(now.p, rotate(now.r, sub(rest[key], rest[from]))) }; from = key;
     }
   }
   return { ...p, bones };
 }
 let standing: SidePose | null = null, ready: SidePose | null = null;
 /** Standing at ease, arms at the sides, no bar. */
-export const standPose = (): SidePose => (standing ??= side(openHands(createClip(theBody(), STAND).pose(0)), false));
+export const standPose = (): SidePose => (standing ??= side(atEase(createClip(theBody(), STAND).pose(0)), false));
 /** Standing with the bar on the back, about to start. */
 export const readyPose = (): SidePose => (ready ??= side(createClip(theBody(), SQUAT).pose(0)));
 
 /** Part way between two poses. Every joint turns, so a limb never shrinks on the way. */
 export function mixRows(a: Row, b: Row, w: number, out: Row = new Float32Array(a.length)): Row {
   blendRows(a, 0, b, 0, Math.min(1, Math.max(0, w)), theBody().names.length, a.length, out); return out;
+}
+
+/**
+ * Part way from one pose to a quite different one. Every bone hangs from the one above it, so knees and elbows stay whole
+ * on the way, and the feet travel straight to where they will stand.
+ */
+export function moveRows(a: Row, b: Row, w: number, out: Row = new Float32Array(a.length)): Row {
+  mixRows(a, b, w, out);
+  const { names, parent } = theBody(), k = Math.min(1, Math.max(0, w)), turn = (r: Row, o: number): [number, number, number, number] => [r[o], r[o + 1], r[o + 2], r[o + 3]];
+  const from = (r: Row, o: number, up: number) => rotate(inv(turn(r, up)), [r[o] - r[up + 4], r[o + 1] - r[up + 5], r[o + 2] - r[up + 6]]);
+  const hang = (at: number, up: number) => { const p = from(a, at, up), q = from(b, at, up), v = rotate(turn(out, up), [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k]); for (let i = 0; i < 3; i += 1) out[at + i] = out[up + 4 + i] + v[i]; };
+  for (let n = 0; n < names.length; n += 1) if (parent[n] >= 0) hang(n * STRIDE + 4, parent[n] * STRIDE);
+  const bar = names.length * STRIDE, chest = names.indexOf('thorax') * STRIDE; if (out[bar + 1]) hang(bar, chest);
+  const feet = ['footL', 'footR'].map((name) => names.indexOf(name) * STRIDE + 4), slip = [0, 1, 2].map((i) => feet.reduce((sum, o) => sum + a[o + i] + (b[o + i] - a[o + i]) * k - out[o + i], 0) / 2);
+  for (let n = 0; n < names.length; n += 1) for (let i = 0; i < 3; i += 1) out[n * STRIDE + 4 + i] += slip[i];
+  if (out[bar + 1]) for (let i = 0; i < 3; i += 1) out[bar + i] += slip[i];
+  return out;
 }

@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { haptic } from '../../shared/motion';
+import { useFlowEnv } from '../kit';
 import { threadPath, type Pt } from './thread';
 import { review } from './review.tokens';
 import { repMoment, repSeconds, type RepReview } from './reviewModel';
@@ -19,6 +20,7 @@ export const share = (rep: RepReview, deepest: number, progress: number) => repM
 
 export function RepMarks({ player, onPick }: { player: Player; onPick: (index: number) => void }) {
   const selected = usePlayer(player, (state) => state.index), { reps } = player;
+  const { compact } = useFlowEnv();
   const longest = Math.max(...reps.map(repSeconds)), deepest = Math.max(...reps.map((rep) => rep.kneeBend));
   return (
     <View testID="review-reps" style={s.row} accessibilityRole="radiogroup" accessibilityLabel="Reps">
@@ -27,7 +29,7 @@ export function RepMarks({ player, onPick }: { player: Player; onPick: (index: n
         return (
           <Pressable key={rep.id} testID={`review-rep-${rep.id}`} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }}
             accessibilityLabel={`Rep ${rep.id}. ${rep.headline}. ${look ? 'Worth a look.' : 'Steady.'}`} onPress={() => { haptic('selection'); onPick(index); }}
-            style={({ pressed }) => [s.rep, on && s.on, pressed && s.pressed]}>
+            style={({ pressed }) => [s.rep, compact && s.repCompact, on && s.on, pressed && s.pressed]}>
             <Curve rep={rep} longest={longest} deepest={deepest} on={on} player={player} />
             <View style={s.name}>
               <W kind="strong" cap={1.4} ink={on ? 'cream' : 'soft'} style={on ? null : s.plain}>{String(rep.id)}</W>
@@ -47,7 +49,7 @@ function Curve({ rep, longest, deepest, on, player }: { rep: RepReview; longest:
   const d = useMemo(() => threadPath(Array.from({ length: STEPS + 1 }, (_, step) => at(step / STEPS))), [rep, longest, deepest]);
   return (
     <Svg width={R.curveWide} height={R.curve}>
-      <Path d={d} fill="none" stroke={on ? C.cream : C.line} strokeWidth={R.stroke} strokeLinecap="round" strokeLinejoin="round" />
+      <Path d={d} fill="none" stroke={on ? C.cream : review.color.rep} strokeWidth={R.stroke} strokeLinecap="round" strokeLinejoin="round" />
       {on ? <Live player={player} at={at} /> : null}
     </Svg>
   );
@@ -60,6 +62,6 @@ function Live({ player, at }: { player: Player; at: (progress: number) => Pt }) 
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', gap: R.gap }, rep: { flex: 1, minWidth: 0, minHeight: R.height, alignItems: 'center', justifyContent: 'center', borderRadius: tone.radius.soft, borderCurve: 'continuous' },
-  on: { backgroundColor: C.raised }, pressed: { opacity: tone.opacityPressed }, name: { flexDirection: 'row', alignItems: 'center', gap: tone.space.s6 }, plain: { fontFamily: tone.font.body },
+  repCompact: { minHeight: R.heightCompact }, on: { backgroundColor: C.raised }, pressed: { opacity: tone.opacityPressed }, name: { flexDirection: 'row', alignItems: 'center', gap: tone.space.s6 }, plain: { fontFamily: tone.font.body },
   flag: { width: R.flag, height: R.flag, borderRadius: tone.radius.pill, backgroundColor: C.brass },
 });

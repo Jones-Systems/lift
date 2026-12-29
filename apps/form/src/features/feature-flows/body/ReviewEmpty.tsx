@@ -1,6 +1,6 @@
 // No set yet. The body does one sample squat, so the screen already shows what a review is, and one button starts the
 // first film. Tap the body to see the squat again.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../shared/motion';
@@ -19,10 +19,12 @@ const G = tone.space;
 const SAMPLE = SAMPLE_SET.reps.slice(0, 1) as readonly RepReview[];
 const AT_START = { index: 0, progress: 0 };
 
-export function EmptyReview({ onFilm }: { onFilm: () => void }) {
+export function EmptyReview({ onFilm, note }: { onFilm: () => void; /** What has just been deleted, with its Undo. */ note?: ReactNode }) {
   const { width, height, compact, large, gutter } = useFlowEnv(), { bottom } = useSafeAreaInsets();
   const reduce = useReduceMotion(), player = useReviewPlayer(SAMPLE, AT_START), source = useLive(player, false);
-  const tall = Math.max(review.first.least, Math.min(review.first.most, height * (large ? 0.4 : 0.52)));
+  const [words, setWords] = useState(0);
+  // The words and the button come first; the body takes the room that is left.
+  const tall = Math.max(review.empty.least, Math.min(review.first.most, height - review.empty.tabs - (words || height * (large ? 0.6 : 0.42))));
   const view = useMemo(() => { const place = stagePlace(width, tall, compact, gutter); return { ...stageView(place), x: width * 0.5 }; }, [width, tall, compact, gutter]);
   const [seen, setSeen] = useState(false), ready = useCallback(() => setSeen(true), []);
   useEffect(() => {
@@ -36,13 +38,14 @@ export function EmptyReview({ onFilm }: { onFilm: () => void }) {
         <FootShade x={view.x} y={view.y} perMetre={view.perMetre} />
         <Figure live={source} bar view={view} still="ready" onReady={ready} />
       </Pressable>
-      <View style={[s.words, { paddingHorizontal: gutter, paddingBottom: G.s20 + bottom }]}>
+      <View onLayout={(event) => setWords(event.nativeEvent.layout.height)} style={[s.words, { paddingHorizontal: gutter, paddingBottom: G.s20 + bottom }]}>
+        {note}
         <W kind="title" accessibilityRole="header">See your own lift from the side</W>
-        <W ink="soft">Film a set with your whole body in view. You can then move through it one rep at a time and see the bar’s path, your depth and your pace.</W>
+        <W ink="soft">Film a set, then move through it rep by rep. You’ll see the bar’s path, your depth and your pace.</W>
         <Button label="Film a set" testID="review-empty-how" onPress={onFilm} style={s.film} />
       </View>
     </View>
   );
 }
 
-const s = StyleSheet.create({ empty: { flexGrow: 1 }, words: { flexGrow: 1, justifyContent: 'flex-end', gap: G.s10 }, film: { marginTop: G.s12 } });
+const s = StyleSheet.create({ empty: { flexGrow: 1 }, words: { marginTop: 'auto', gap: G.s10 }, film: { marginTop: G.s12 } });

@@ -80,7 +80,7 @@ void main(){
   vec3 base=uSkin;
   // The sculpt gives the face its shape. Only the eyes and the brows are a little darker than the skin.
   if(vHead>.5&&p.z>.05){ vec2 q=vec2(abs(p.x),p.y)-vec2(EYE).xy; base=mix(base,uEyeInk,(1.-smoothstep(.7,1.15,length(q/vec2(.0135,.0052))))*.62);
-    base=mix(base,uHair*.8,(1.-smoothstep(.55,1.2,length((q-vec2(.002,.0225+.1*(q.x)))/vec2(.0185,.0042))))*.6); base=mix(base,uSkin*vec3(.80,.62,.58),(1.-smoothstep(.5,1.2,length((p.xy-vec2(0.,1.5085))/vec2(.021,.0052))))*.5); }
+    base=mix(base,uHair*.8,(1.-smoothstep(.55,1.2,length((q-vec2(.002,.0225+.1*(q.x)))/vec2(.0185,.0042))))*.6); base=mix(base,uSkin*vec3(.80,.62,.58),(1.-smoothstep(.5,1.2,length((p.xy-vec2(0.,1.5085+3.*p.x*p.x))/vec2(.023,.0052))))*.5); }
   base=mix(base,uTrousers,legs); base=mix(base,uTop,top); base=mix(base,uTop*.9,top*into(abs(dTop+.013)-.0008));
   base=mix(base,uShoe,shoe); base=mix(base,uSole,shoe*(1.-edge(.022,p.y))); base=mix(base,uHair,hair);
   float cloth=max(max(legs,top),max(hair,shoe));
@@ -121,7 +121,7 @@ export class FormRenderer {
   readonly canvas: HTMLCanvasElement;
   private gl!: WebGL2RenderingContext;
   private programs = new Map<string, Prog>();
-  private skin!: Mesh; private cyl!: Mesh; private box!: Mesh; private quad!: Mesh;
+  private skin!: Mesh; private cyl!: Mesh; private box!: Mesh; private ring!: Mesh; private quad!: Mesh;
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer;
   private readonly palette: Float32Array;
   private lost = false; private readonly look: Look = LOOK;
@@ -150,7 +150,7 @@ export class FormRenderer {
     buffer(figure.weights as BufferSource); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, figure.indices as BufferSource, gl.STATIC_DRAW); gl.bindVertexArray(null);
     this.skin = { vao, count: figure.indices.length };
-    this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.quad = this.mesh(plane());
+    this.cyl = this.mesh(cylinder(40)); this.box = this.mesh(cube()); this.ring = this.mesh(hoop(72)); this.quad = this.mesh(plane());
     this.boneTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, this.body.names.length * 4, 1);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     this.shadowTex = gl.createTexture()!; gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, SHADOW, SHADOW);
@@ -253,12 +253,12 @@ export class FormRenderer {
       const bend = row[x + 23], drop = (at: number) => { const k = Math.max(0, Math.abs(at) - 0.18) / 0.52; return bend * k * k * (1.5 - 0.5 * Math.min(k, 1)); };
       const cuts = [-1.05, -0.66, -0.5, -0.34, -0.18, 0.18, 0.34, 0.5, 0.66, 1.05];
       for (let i = 0; i + 1 < cuts.length; i += 1) { const [a, b] = [cuts[i], cuts[i + 1]], ya = Math.abs(a) > 1 ? y - drop(0.7) - (drop(0.7) - drop(0.64)) * 5.8 : y - drop(a), yb = Math.abs(b) > 1 ? y - drop(0.7) - (drop(0.7) - drop(0.64)) * 5.8 : y - drop(b), l = Math.hypot(b - a, yb - ya); put(this.cyl, placeAlong([(a + b) / 2, (ya + yb) / 2, z], [(b - a) / l, (yb - ya) / l, 0], [l / 2 + 0.001, 0.015, 0.015]), look.steel); }
-      // From the side a plate would hide the head and the shoulders, so the near one is only a thin ring of glass.
-      const turned = Math.abs(view[0]), a = depth ? 1 : 1 - 0.86 * smooth(0.72, 0.96, turned), R = PLATE * PLATE_SHARE;
+      // From the side a plate would hide the head and the shoulders, so of the near one only its thin edge is drawn.
+      const turned = Math.abs(view[0]), a = depth ? 1 : 1 - smooth(0.45, 0.8, turned), R = PLATE * PLATE_SHARE;
       for (const k of [-1, 1]) {
         const near = k * view[0] > 0, alpha = near ? a : 1, tilt = (drop(0.7) - drop(0.64)) / 0.06, N = norm3([k, -tilt, 0]), on = (at: number) => [k * at, y - drop(0.7) - tilt * (at - 0.7), z];
-        put(this.cyl, placeAlong(on(0.86), N, [0.2, 0.026, 0.026]), look.steel, alpha); put(this.cyl, placeAlong(on(0.665), N, [0.012, 0.042, 0.042]), look.steel, alpha);
-        const plates = () => { put(this.cyl, placeAlong(on(0.70), N, [0.027, R, R]), look.plate, alpha); if (!near || a > 0.5) put(this.cyl, placeAlong(on(0.70), N, [0.03, 0.05, 0.05]), look.plateInner, alpha); };
+        put(this.cyl, placeAlong(on(0.86), N, [0.2, 0.026, 0.026]), look.steel); put(this.cyl, placeAlong(on(0.665), N, [0.012, 0.042, 0.042]), look.steel);
+        const plates = () => { if (near && !depth && a < 1) put(this.ring, placeAlong(on(0.70), N, [0.027, R, R]), look.plateInner, 0.9 * (1 - a), 1); if (alpha < 0.01) return; put(this.cyl, placeAlong(on(0.70), N, [0.027, R, R]), look.plate, alpha); put(this.cyl, placeAlong(on(0.70), N, [0.03, 0.05, 0.05]), look.plateInner, alpha); };
         if (near) late.push(plates); else plates();
       }
       if (!depth) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
@@ -273,5 +273,7 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 const norm3 = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 /** Unit cylinder along x, from -1 to 1. */
 function cylinder(n: number) { const v: number[] = [], i: number[] = []; for (let k = 0; k <= n; k += 1) { const a = k / n * Math.PI * 2, y = Math.cos(a), z = Math.sin(a); v.push(-1, y, z, 0, y, z, 1, y, z, 0, y, z); if (k < n) { const o = k * 2; i.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } } for (const s of [-1, 1]) { const o = v.length / 6; v.push(s, 0, 0, s, 0, 0); for (let k = 0; k <= n; k += 1) { const a = k / n * Math.PI * 2; v.push(s, Math.cos(a), Math.sin(a), s, 0, 0); if (k < n) i.push(o, o + k + 1, o + k + 2); } } return { v, i }; }
+/** A thin flat hoop across x: the edge of a plate. */
+function hoop(n: number) { const v: number[] = [], i: number[] = []; for (let k = 0; k <= n; k += 1) { const a = k / n * Math.PI * 2, y = Math.cos(a), z = Math.sin(a); v.push(1, y, z, 1, 0, 0, 1, y * 0.972, z * 0.972, 1, 0, 0); if (k < n) { const o = k * 2; i.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } } return { v, i }; }
 function cube() { const v: number[] = [], i: number[] = []; for (let a = 0; a < 3; a += 1) for (const s of [-1, 1]) { const o = v.length / 6; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const c = [0, 0, 0], n = [0, 0, 0]; c[a] = s; n[a] = s; c[(a + 1) % 3] = p; c[(a + 2) % 3] = q; v.push(...c, ...n); } i.push(o, o + 1, o + 2, o, o + 2, o + 3); } return { v, i }; }
 function plane() { return { v: [-1, 0, -1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0], i: [0, 1, 2, 0, 2, 3] }; }

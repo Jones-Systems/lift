@@ -1,7 +1,7 @@
 // The one live body of this design. It has a single canvas that moves to whichever screen is on top, so a phone never holds
 // two copies of the figure, and its clock stops whenever nobody can see it or nothing moves. Web only.
 import figureHeader from '../../../../../assets/figure/figure.json';
-import { mixRows, theBody, type Row } from './poses';
+import { moveRows, theBody, type Row } from './poses';
 import { readFigure, type FigureHeader } from './asset';
 import { FormRenderer, type Shot } from './renderer';
 import { EVERYDAY, readShape } from './surface';
@@ -10,8 +10,8 @@ import type { Band, FigureView, LiveSource, Solid } from './types';
 export type Want = { pose: Row | null; live: LiveSource | null; bar: boolean; view: FigureView; band: Band | null; solids: readonly Solid[]; breathe: boolean; glideMs: number; calm: boolean };
 export type Host = { el: HTMLElement; want: Want; onLive?: () => void };
 
-type Held = { row: Row; view: FigureView; band: Band | null; shown: number };
-const BREATH_MS = 7600, BREATH = 0.0085, HANDOVER_MS = 400;
+type Held = { row: Row; bar: boolean; view: FigureView; band: Band | null; shown: number; solids: readonly Solid[] };
+const BREATH_MS = 7600, BREATH = 0.0085, HANDOVER_MS = 400, FADE_MS = 460, GONE = 0.35;
 const ease = (u: number) => (u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2);
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const mixView = (a: FigureView, b: FigureView, k: number): FigureView => ({
@@ -59,11 +59,14 @@ export class FigureEngine {
     this.raf = 0; const h = this.host; if (!h || document.hidden || !this.renderer.ready) return;
     const o = h.want, dt = Math.min(100, this.last && time - this.last < 400 ? time - this.last : 16), live = o.live?.get() ?? null, row = live?.row ?? o.pose; this.last = time; if (!row) return;
     let more = false; this.width = h.el.clientWidth;
-    if (this.from) { this.at += dt; if (this.at >= o.glideMs || o.calm) this.from = null; else more = true; }
-    const k = this.from ? ease(this.at / o.glideMs) : 1, f = this.from, goal = o.band;
+    if (this.from) { this.at += dt; if (this.at >= (this.from.bar === o.bar ? o.glideMs : FADE_MS) || o.calm) this.from = null; else more = true; }
+    // Picking a barbell up is not a glide. The body leaves, and stands there with the bar on its back (or without it) as it returns.
+    const swap = this.from && this.from.bar !== o.bar ? this.at / FADE_MS : 0; this.canvas.style.opacity = swap ? String(swap < GONE ? 1 - swap / GONE : (swap - GONE) / (1 - GONE)) : '1';
+    if (swap && swap < GONE && this.from) { this.renderer.render({ ...this.from.view, row: this.from.row, bar: this.from.bar, band: this.from.band, bandShown: this.from.shown, solids: this.from.solids }); this.now = this.from; if (this.seen) this.wake(); return; }
+    const f = swap ? null : this.from, k = f ? ease(this.at / o.glideMs) : 1, goal = o.band;
     // The tape slips off, then lies down in its new place.
     const band = f && !sameBand(f.band, goal) ? (k < 0.4 ? f.band : goal) : goal, shown = f && !sameBand(f.band, goal) ? (k < 0.4 ? f.shown * (1 - k / 0.4) : (k - 0.4) / 0.6) : 1;
-    this.now = { row: f ? mixRows(f.row, row, k, this.now?.row === f.row ? undefined : this.now?.row) : row, view: f ? mixView(f.view, o.view, k) : o.view, band, shown };
+    this.now = { row: f ? moveRows(f.row, row, k, this.now?.row === f.row ? undefined : this.now?.row) : row, view: f ? mixView(f.view, o.view, k) : o.view, band, shown, bar: o.bar, solids: o.solids };
     if (!f && this.now.row === row) this.now = { ...this.now, row: row.slice() };
     const breathing = o.breathe && !o.calm; if (breathing) more = true;
     const shot: Shot = { row: this.now.row, bar: o.bar, ghost: live?.ghost, ghostStrength: live?.ghostStrength, ...this.now.view, band, bandShown: shown, solids: o.solids, breath: breathing ? BREATH * (0.5 - 0.5 * Math.cos(2 * Math.PI * time / BREATH_MS)) : 0 };
