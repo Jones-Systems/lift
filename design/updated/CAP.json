@@ -2,7 +2,7 @@
   "code": "CAP",
   "new": true,
   "title": "Making the app yours: ten takes",
-  "state": "draft",
+  "state": "ready",
   "summary": "Ten different ways to choose what is on Today and Progress, in what order and size, while the real app stays in view.",
   "changes": [
     "1. Standard: press a piece and its own choices open right there. No edit mode; every change is kept at once, with Undo on the spot.",
