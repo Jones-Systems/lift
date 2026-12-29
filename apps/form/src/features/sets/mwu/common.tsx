@@ -103,7 +103,7 @@ function Stepper({ value, unit, name, onLess, onMore, id }: { value: number; uni
 }
 /** The person on the calm stage and, under it, the panel with the words and controls. */
 export function Stage({ children, over, figure, above, lower }: { children: ReactNode; /** Leaves room above the person, for a line of words or for as much as it says. */ lower?: boolean | number; /** On top of the stage. */ over?: ReactNode; figure: ReactNode; /** Over everything. */ above?: ReactNode }) {
-  return <Screen bg="calm"><Box fill={1}><Box high={lower === true ? 72 : lower || 40} /><Box fill={1}>{figure}</Box>{over ? <Box cover>{over}</Box> : null}</Box><Panel>{children}</Panel>{above}</Screen>;
+  return <Screen bg="calm"><Box fill={1}><Box high={lower === true ? 84 : lower || 40} /><Box fill={1}>{figure}</Box>{over ? <Box cover>{over}</Box> : null}</Box><Panel>{children}</Panel>{above}</Screen>;
 }
 export function Panel({ children }: { children: ReactNode }) {
   const { c } = useTheme(), bottom = useSafeBottom();
@@ -129,7 +129,7 @@ export function StageTop({ f, tag, onPause }: { f: Any; tag: string; onPause: ()
   return <Box row ends px={12}><RoundTap id="pause" icon="pause" label="Pause" bg="card" onPress={onPause} /><T kind="small" ink="soft" tab>{tag}</T><Tap id="hurts" onPress={f.hurts} mid px={8}><T kind="small" strong>It hurts</T></Tap></Box>;
 }
 /** One set at a time, the lighter ones first. A version may add its own thing on the stage, its own strip, or a movement for the rest. */
-export function LiftScreen({ f, aside, strip, resting }: { f: Any; aside?: ReactNode; strip?: ReactNode; resting?: { file: MoveFile; name: string } | null }) {
+export function LiftScreen({ f, aside, asks, strip, resting }: { f: Any; aside?: ReactNode; /** The version's own thing is a question, so the person steps back for it. */ asks?: boolean; strip?: ReactNode; resting?: { file: MoveFile; name: string } | null }) {
   const { s, steps, now } = f, l = LIFTS[s.lift], [menu, setMenu] = useState(false), [again, setAgain] = useState(false), roomy = useRoomy(), short = useShort();
   const rest = useCountdown(REST, s.resting, `${s.lift}-${s.step}-${s.log.length}`); if (!now) return null;
   const lights = steps.filter((x) => x.light), last = lights[lights.length - 1], sets = steps.length - lights.length, over = s.away !== null, kg = again && last ? last.kg : now.kg, light = again || now.light;
@@ -138,7 +138,7 @@ export function LiftScreen({ f, aside, strip, resting }: { f: Any; aside?: React
   const press = () => { if (again) { f.put({ log: [...s.log, { lift: s.lift, kg, reps: s.reps, light: true }], reps: now.reps, away: null }); setAgain(false); } else if (s.resting) f.ready(); else f.logSet(); };
   const chips = <Side label="Sets" g={8} at={s.step} each={64}>{steps.map((x, i) => <Tap key={i} id={`step-${i}`} role="tab" on={i === s.step} label={`${x.light ? 'Lighter set' : `Set ${x.n}`}, ${x.kg} kilos${i < s.step ? ', done or passed' : ''}`} onPress={() => (i > s.step ? f.jump(i) : undefined)} mid wide={64} tall={54} r={18} bg={i === s.step ? 'ink' : x.light ? 'paper' : 'tint'} ring={i === s.step ? 'ink' : x.light ? 'line' : 'tint'}>{i < s.step ? <Glyph name="check" ink="accent" small /> : <T strong tab ink={i === s.step ? 'paper' : 'ink'}>{x.kg}</T>}<T kind="tab" ink={i === s.step ? 'paper' : 'soft'}>{x.light ? 'light' : `set ${x.n}`}</T></Tap>)}</Side>;
   return (
-    <Stage lower={s.resting && resting && !roomy ? 238 : undefined} above={menu ? <Menu f={f} onClose={() => setMenu(false)} /> : null} figure={<Figure key={show.file} empty={kg === 20 && !l.each} move={show.file} name={show.name} on="calm" fill={1} loop={s.resting && !!resting} />} over={(
+    <Stage lower={roomy ? undefined : (s.resting && resting) || (over && !again) ? 238 : asks ? 150 : true} above={menu ? <Menu f={f} onClose={() => setMenu(false)} /> : null} figure={<Figure key={show.file} empty={kg === 20 && !l.each} move={show.file} name={show.name} on="calm" fill={1} loop={s.resting && !!resting} />} over={(
       <>
         <StageTop f={f} tag={`Exercise ${s.order.indexOf(s.lift) + 1} of ${LIFTS.length}`} onPause={() => setMenu(true)} />
         <Box px={20} pt={8} fill={1} g={8}>

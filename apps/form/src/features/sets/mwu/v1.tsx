@@ -78,7 +78,7 @@ function Climb({ f }: { f: Flow<X> }) {
   const stair = s.lift === 0 && !short && !roomy ? <Stair all={all} at={at} high={92} onPick={pick} /> : undefined;
   if (!body) {
     const first = s.lift === 0 && !s.resting && f.now && !f.now.light && f.now.n === 1 && lights > 0 && !s.x.asked;
-    return <LiftScreen f={f} strip={stair} aside={first ? <Box row wrap g={8}><T strong>{`How was ${f.steps[lights - 1].kg} kg?`}</T><Chip act bare id="light-ok" label="Light" onPress={() => f.own({ asked: true })} /><Chip act bare id="light-heavy" label="Heavy" onPress={() => { const kg = s.kg.map((k, i) => (i === 0 ? k - 5 : k)); f.put({ kg, x: { ...s.x, asked: true } }, `${kg[0]} kg today, not ${s.kg[0]}.`); }} /></Box> : null} />;
+    return <LiftScreen f={f} strip={stair} asks={first} aside={first ? <Box row wrap g={8}><T strong>{`How was ${f.steps[lights - 1].kg} kg?`}</T><Chip act bare id="light-ok" label="Light" onPress={() => f.own({ asked: true })} /><Chip act bare id="light-heavy" label="Heavy" onPress={() => { const kg = s.kg.map((k, i) => (i === 0 ? k - 5 : k)); f.put({ kg, x: { ...s.x, asked: true } }, `${kg[0]} kg today, not ${s.kg[0]}.`); }} /></Box> : null} />;
   }
   const p = PARTS[body.id], other = PARTS[p.swap];
   return (
