@@ -1,8 +1,8 @@
 // 4. One thing that has become hard. The person names it, Form takes it apart into three movements, they say which part gives
 // out, and the plan works on that part until a dated day on which they try the thing again.
 import { useState } from 'react';
-import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TermPick, TODAY, TopicChips, TOPIC_ASK } from './common';
-import { dose, NOTHING, planOf, settle, useFlow, type Answers, type Flow, type Move, type Slot, type Topic, warns } from './flow';
+import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, PlanLine, Resumed, SeeSomeone, StartButton, TODAY, TopicChips, TOPIC_ASK } from './common';
+import { dose, NOTHING, planOf, PRICE, settle, useFlow, type Answers, type Flow, type Move, type Slot, type Topic, warns } from './flow';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T, Tap } from './kit';
 import type { MoveFile } from './person/props';
 import type { VersionProps } from './SetMob';
@@ -113,15 +113,14 @@ function Plan({ f }: { f: Flow<X> }) {
 }
 /** The four weeks as one line. Money sits on the same line as the work, so there is nothing to look for. */
 function Member({ f }: { f: Flow<X> }) {
-  const thing = thingOf(f), stops: readonly [string, string, string][] = [['Dec 29', 'You start', 'Free, with everything open'], ['Jan 10', 'We remind you', 'Two days before any charge'], ['Jan 12', f.s.term === 'year' ? '$96 for the year' : '$14 for the month', 'Unless you cancelled'], f.s.x.thing ? ['Jan 26', 'You try it again', thing.again] : ['Jan 26', 'You look back', 'How the four weeks went']];
+  const thing = thingOf(f), stops: readonly [string, string, string][] = [['Dec 29', 'You start', 'Free, with everything open'], ['Jan 10', 'We remind you', 'Two days before any charge'], ['Jan 12', f.s.term === 'year' ? `${PRICE.year} for the year` : `${PRICE.month} for the month`, 'Unless you cancel before'], f.s.x.thing ? ['Jan 26', 'You try it again', thing.again] : ['Jan 26', 'You look back', 'How the four weeks went']];
   return (
     <Screen>
       <Bar onBack={f.canBack ? f.back : undefined} />
       <Scroll>
         <T kind="title" accessibilityRole="header">{f.s.x.thing ? 'Try it again on January 26.' : 'Look back on January 26.'}</T>
-        <Box mt={6} mb={16}><T>{`Four weeks is long enough to notice something, and short enough to change course. It may be easier, or the same. Either way the plan follows.`}</T></Box>
-        {stops.map(([day, what, more], i) => <Box key={day} row g={14} items="stretch"><Box wide={64} pt={2}><T kind="small" strong tab ink={i === 3 ? 'accent' : 'soft'}>{day}</T></Box><Box items="center" wide={12}><Box mt={6} wide={12} tall={12} r={6} bg={i === 3 ? 'accent' : 'line'} />{i < 3 ? <Box fill={1} wide={2} bg="line" /> : null}</Box><Box shrink fill={1} pb={14}><T kind="name">{what}</T><T kind="small" ink="soft">{more}</T></Box></Box>)}
-        <TermPick f={f} />
+        <Box mt={6} mb={16}><T>It may be easier, or the same. Either way the plan follows.</T></Box>
+        {stops.map(([day, what, more], i) => <Box key={day} row g={14} items="stretch"><Box wide={64} pt={2}><T kind="small" strong tab ink={i === 3 ? 'accent' : 'soft'}>{day}</T></Box><Box items="center" wide={12}><Box mt={6} wide={12} tall={12} r={6} bg={i === 3 ? 'accent' : 'line'} />{i < 3 ? <Box fill={1} wide={2} bg="line" /> : null}</Box><Box shrink fill={1} pb={14}><T kind="name">{what}</T><T kind="small" ink="soft">{more}</T>{i === 2 ? <Say id="term-swap" label={f.s.term === 'year' ? `Pay ${PRICE.month} a month instead` : `Pay ${PRICE.year} a year instead`} onPress={() => f.put({ term: f.s.term === 'year' ? 'month' : 'year' })} /> : null}</Box></Box>)}
       </Scroll>
       <OfferDock f={f} no={f.s.x.thing ? 'Not now, I’ll try it with the first week' : 'Not now, just the first week'} onDone={() => f.go('home', { tab: 'today' })} />
     </Screen>

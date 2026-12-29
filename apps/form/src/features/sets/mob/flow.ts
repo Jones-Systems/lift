@@ -91,6 +91,9 @@ export function others(slot: Slot, now: string): Move[] {
   }
   return [...found.values()];
 }
+/** The 3D file for a movement someone wrote down themselves, when Form has that very movement. */
+const FILES = new Map((Object.keys(CHOOSE) as Slot[]).flatMap((slot) => others(slot, '')).map((m) => [m.name.toLowerCase(), m.file] as const));
+export const fileOf = (name: string): MoveFile | undefined => FILES.get(name.trim().toLowerCase());
 type Made = { a: Answers; own: readonly Move[] | null; swap: Partial<Record<Slot, string>>; left: readonly Slot[] };
 /** The plan as it stands: the answers' own plan or the routine someone brought, with their swaps. */
 export const movesOf = (s: Made): Move[] => (s.own ? [...s.own] : planOf(s.a)).map((m) => { const other = s.swap[m.slot] && others(m.slot, m.name).find((o) => o.name === s.swap[m.slot]); return other ? { ...other, sets: m.sets, why: 'You chose this one.' } : m; });
@@ -140,7 +143,7 @@ export type Member = 'none' | 'trial' | 'free';
 export const PRICE = { year: '$96', month: '$14', yearByMonth: '$8', two: '$132', twoByMonth: '$11' } as const;
 export const TRIAL = { days: 14, remind: 'January 10', ends: 'January 12' } as const;
 export const priceOf = (term: Term) => (term === 'year' ? `${PRICE.year} a year` : `${PRICE.month} a month`);
-export const renews = (term: Term, price = priceOf(term)) => `Free until ${TRIAL.ends}, then ${price}. It renews by itself until you cancel in your Apple account.`;
+export const renews = (term: Term, price = priceOf(term)) => `Free until ${TRIAL.ends}, then ${price}, renewing until you cancel with Apple.`;
 export const FREE_KEEPS = ['The first week of this plan', 'Any single workout, whenever you like', 'Logging, and everything you have written down'] as const;
 export const MEMBER_ADDS = ['Weeks that change with how your sets went', 'Coach, to ask or to swap anything', 'Every movement shown in 3D'] as const;
 

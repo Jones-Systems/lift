@@ -78,7 +78,7 @@ function Ask({ f }: { f: Flow<X> }) {
           const own = mine.includes(q.id), done = asked.includes(q.id);
           return (
             <Box key={q.id}>
-              <Tap id={`ask-${q.id}`} onPress={() => open(f, q.id)} row ends g={12} tall={56}><Box shrink fill={1}><T kind="head" ink={done && !own ? 'soft' : 'ink'}>{q.ask}</T></Box><Glyph name={done ? 'check' : 'chevron-right'} ink={done ? 'accent' : 'soft'} small /></Tap>
+              <Tap id={`ask-${q.id}`} onPress={() => open(f, q.id)} row ends g={12} py={6} tall={56}><Box shrink fill={1}><T kind="head" ink={done && !own ? 'soft' : 'ink'}>{q.ask}</T></Box><Glyph name={done ? 'check' : 'chevron-right'} ink={done ? 'accent' : 'soft'} small /></Tap>
               {own ? <Box row ends g={12} bg="tint" r={16} px={14} mb={6}><Box shrink fill={1}><T kind="small">{`Kept: ${keptWords(q.id)}`}</T></Box><Say id={`drop-${q.id}`} label="Undo" icon="undo-2" spoken={`Undo. ${keptWords(q.id)}`} onPress={() => f.put(dropOne(f.s.a, mine, q.id))} /></Box> : null}
             </Box>
           );

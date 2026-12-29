@@ -72,13 +72,13 @@ export function Field({ value, onChange, hint, label, id, tall, grow, digits, on
 }
 
 /** The whole screen, with one calm color behind it. The color changes softly between parts of a story, then stays. */
-export function Screen({ bg = 'paper', children }: { bg?: Ink; children: ReactNode }) {
+export function Screen({ bg = 'paper', foot, children }: { bg?: Ink; /** A panel at the bottom whose color runs to the edge of the screen. */ foot?: Ink; children: ReactNode }) {
   const { c } = useTheme(), still = useReduceMotion(), insets = useSafeAreaInsets(), [shown, setShown] = useState({ from: bg, to: bg }), [x] = useState(() => new Animated.Value(1));
   if (shown.to !== bg) setShown({ from: shown.to, to: bg });
   useEffect(() => { if (still) { x.setValue(1); return; } x.setValue(0); Animated.timing(x, { toValue: 1, duration: ms.tone, useNativeDriver: false }).start(); }, [x, still, shown]);
   return (
     <Animated.View style={[boxStyle({ fill: 1, items: 'center' }, c), { backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c[shown.from], c[shown.to]] }) }]}>
-      <View style={[boxStyle({ fill: 1, clip: true }, c), { width: '100%', maxWidth: layout.widest, paddingTop: Math.max(insets.top, layout.safeTop), paddingBottom: Math.max(insets.bottom, layout.safeBottom) }]}>{children}</View>
+      <View style={[boxStyle({ fill: 1, clip: true }, c), { width: '100%', maxWidth: layout.widest, paddingTop: Math.max(insets.top, layout.safeTop), paddingBottom: foot ? 0 : Math.max(insets.bottom, layout.safeBottom) }]}>{children}{foot ? <Box bg={foot} tall={Math.max(insets.bottom, layout.safeBottom)} /> : null}</View>
     </Animated.View>
   );
 }

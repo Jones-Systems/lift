@@ -44,9 +44,9 @@ export function V1({ state }: VersionProps) {
         <Bar onBack={f.canBack ? f.back : undefined} />
         <Scroll>
           <T kind="title" accessibilityRole="header">The first workout is yours, free.</T>
-          <Box mt={8} g={12}><T>Do it today, or any day. You don’t have to decide anything before that.</T>
+          <Box mt={8} g={12}><T>Do it today, or any day.</T>
             <T>After it, membership makes the next weeks. When a set felt easy, the next one asks a little more. When it was hard, it asks less.</T><T ink="soft">Without membership you can still do any single workout and keep your log.</T></Box>
-          <Box mt={20}><TermPick f={f} /></Box>
+          <Box mt={14}><TermPick f={f} /></Box>
         </Scroll>
         <OfferDock f={f} yes="Start 14 days free" no="Not now, just the first workout" onDone={() => f.go('home', { tab: 'today' })} />
       </Screen>

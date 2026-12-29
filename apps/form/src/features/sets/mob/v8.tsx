@@ -2,7 +2,7 @@
 // additions one at a time. Each is accepted or refused like a suggested edit. Nothing already there is changed.
 import { useMemo } from 'react';
 import { Closed, FREE_KEEPS, HaveAccount, HealthAsk, Home, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY } from './common';
-import { listed, NOTHING, planOf, SLOT_WORDS, useFlow, type Answers, type Flow, type Move, type Slot } from './flow';
+import { fileOf, listed, NOTHING, planOf, SLOT_WORDS, useFlow, type Answers, type Flow, type Move, type Slot } from './flow';
 import { Bar, Box, Button, Chip, Chips, Field, Figure, Foot, Glyph, Rise, Say, Screen, Scroll, T } from './kit';
 import type { VersionProps } from './SetMob';
 
@@ -38,7 +38,7 @@ const sized = (l: { sets: number; reps: number; lb?: number | null }) => (l.sets
 
 export function V8({ state }: VersionProps) {
   const raw = useFlow<X>(8, 'bring', X0, NAMED, state), { x, a } = raw.s, lines = useMemo(() => readRoutine(x.text, x.fixed), [x.text, x.fixed]), offers = useMemo(() => additions(lines, a), [lines, a]);
-  const own: Move[] = [...lines.filter((l) => l.kind !== 'life' && l.sets).map((l) => ({ slot: `${l.slot ?? 'sit'}-${l.id}` as Slot, name: l.name, sets: l.sets, reps: l.reps, cue: 'The way you always do it', from: 'level' as const, why: l.lb ? `${l.lb} lb, from your routine.` : 'From your routine.', guess: false, lb: l.lb })), ...offers.filter((m) => x.yes.includes(m.slot))];
+  const own: Move[] = [...lines.filter((l) => l.kind !== 'life' && l.sets).map((l) => ({ slot: `${l.slot ?? 'sit'}-${l.id}` as Slot, name: l.name, sets: l.sets, reps: l.reps, cue: 'The way you always do it', from: 'level' as const, why: l.lb ? `${l.lb} lb, from your routine.` : 'From your routine.', guess: false, lb: l.lb, file: fileOf(l.name) })), ...offers.filter((m) => x.yes.includes(m.slot))];
   const f: Flow<X> = { ...raw, s: { ...raw.s, own: own.length ? own : null } }, { s } = f;
   if (s.closed) return <Closed f={f} />;
   switch (s.at) {
@@ -83,7 +83,7 @@ function Read({ f, lines, offers }: { f: Flow<X>; lines: readonly Line[]; offers
   const { yes, no, asIs, fixed } = f.s.x, taken = offers.filter((m) => yes.includes(m.slot)), open = offers.filter((m) => !yes.includes(m.slot) && !no.includes(m.slot)), current = open[0], push = setsIn(lines, 'push'), pull = setsIn(lines, 'pull'), lifter = lines.some((l) => l.kind === 'lift');
   const reason = (m: Move) => (m.slot === 'pull' && push ? `You have ${push} sets of pushing and ${pull ? `only ${pull}` : 'none'} of pulling.` : lifter ? `Nothing here works on ${m.slot === 'hinge' ? 'the back of your legs' : m.slot === 'step' ? 'one leg at a time' : m.slot === 'heel' ? 'calves and ankles' : SLOT_WORDS[m.slot].toLowerCase()}.` : m.why);
   return (
-    <Screen>
+    <Screen foot={current ? 'calm' : undefined}>
       <Bar onBack={f.canBack ? f.back : undefined} onLater={f.later} />
       <Scroll>
         <Resumed f={f} text="Your routine, as you left it." />

@@ -293,5 +293,5 @@ export { FREE_KEEPS, SLOT_WORDS, TODAY };
 /** For someone who has been here before. Sign in is a sample: it brings back a plan and a membership. */
 export function HaveAccount({ f, home = 'home', ink = 'accent' }: { f: Any; home?: string; ink?: 'accent' | 'ink' }) {
   const open = useSheet();
-  return <Say id="have-account" label="I already have an account" mid ink={ink} onPress={() => open({ title: 'Welcome back', body: (close) => <Box g={12} pb={8}><T>Your plan, your notes and your membership come back with you.</T><Button id="sign-in" label="Continue with Apple" onPress={() => { close(); f.go(home, { member: 'trial', health: 'clear' }); }} /><T kind="small" ink="soft" mid>A sample sign in. No account is opened.</T></Box> })} />;
+  return <Say id="have-account" label="I have an account" mid ink={ink} onPress={() => open({ title: 'Welcome back', body: (close) => <Box g={12} pb={8}><T>Your plan, your notes and your membership come back with you.</T><Button id="sign-in" label="Continue with Apple" onPress={() => { close(); f.go(home, { member: 'trial', health: 'clear' }); }} /><T kind="small" ink="soft" mid>A sample sign in. No account is opened.</T></Box> })} />;
 }

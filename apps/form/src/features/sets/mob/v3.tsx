@@ -57,9 +57,9 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   const title = (t: string, body: string) => <Box g={4} mb={12}><T kind="title" accessibilityRole="header">{t}</T><T>{body}</T></Box>;
   if (day === 1) return (
     <Box fill={1}>
-      <Box px={20}>{title(done ? 'That was your first.' : 'Ten minutes to begin.', done ? 'Come back tomorrow, or don’t. The week stays open.' : 'Three movements you half know already. Look around first if you like.')}</Box>
+      <Box px={20}>{title(done ? 'That was your first.' : 'Ten minutes to begin.', done ? 'Come back tomorrow, or don’t. The week stays open.' : 'Three movements you half know already.')}</Box>
       <Figure move="chair-stand" name="Chair stand" fill={1} once />
-      <Box px={20} g={10} pb={6}><Start f={f} label={done ? 'Do it again' : 'Start the ten minutes'} /><Ask f={f} topic="level" ask="Have you done this kind of thing before?" /></Box>
+      <Box px={20} g={10} pb={6}><Start f={f} label={done ? 'Do it again' : 'Start the ten minutes'} /><Ask f={f} topic="level" ask="Done this kind of thing before?" /></Box>
     </Box>
   );
   if (day === 2) return (
@@ -81,14 +81,14 @@ function Day({ f, to }: { f: Flow<X>; to: (n: number) => void }) {
   );
   if (day === 5) return (
     <Scroll>{title('Thursday didn’t happen.', 'That is normal. It simply waits, nothing is lost and nothing doubles up.')}
-      <Box bg="calm" r={22} p={16} g={8}><T strong>{moved ? 'Moved to Sunday.' : 'Do it today, or tomorrow?'}</T><Box row wrap g={16}>{moved ? <Say id="unmove" icon="undo-2" label="Undo" onPress={() => f.put({ x: { moved: false } })} /> : <><Say id="move-it" label="Tomorrow" onPress={() => f.put({ x: { moved: true } })} /><Say id="skip-it" label="Skip it this week" ink="ink" onPress={() => to(6)} /></>}</Box></Box>
-      <Box mt={16}><Moves f={f} /></Box>{moved ? null : <Box mt={12}><Start f={f} label="Do it today" /></Box>}
+      <Box bg="calm" r={22} p={16} g={8}><T strong>{moved ? 'Moved to Sunday.' : 'Do it today, or tomorrow?'}</T>{moved ? null : <Start f={f} label="Do it today" />}<Box row wrap g={16}>{moved ? <Say id="unmove" icon="undo-2" label="Undo" onPress={() => f.put({ x: { moved: false } })} /> : <><Say id="move-it" label="Tomorrow" onPress={() => f.put({ x: { moved: true } })} /><Say id="skip-it" label="Skip it this week" ink="ink" onPress={() => to(6)} /></>}</Box></Box>
+      <Box mt={16}><Moves f={f} /></Box>
       <Box mt={16}><Ask f={f} topic="care" ask="Did anything need care this week?" /></Box></Scroll>
   );
   if (day === 6 || (day === 8 && f.s.member === 'none')) return (
     <Box fill={1}>
       <Scroll>{title('Your week, honestly.', 'What you used, and what happens to each part when the free week ends tomorrow.')}
-        {[[done === 1 ? '1 workout' : `${done} workouts`, 'Yours to keep and repeat', true], [told ? `A plan from your ${told === 1 ? 'one answer' : `${COUNT[told]} answers`}` : 'A plan, still our first guess', 'New weeks need membership', false], ['The person who shows each movement', 'Needs membership', false], ['Your notes and log', 'Free, always', true]].map(([what, then, free]) => <Box key={String(what)} row g={12} tall={54} items="flex-start" py={6}><Box pt={2}><Glyph name={free ? 'check' : 'lock'} ink={free ? 'accent' : 'soft'} small /></Box><Box shrink fill={1}><T kind="name">{String(what)}</T><T kind="small" ink="soft">{String(then)}</T></Box></Box>)}
+        {[[done === 1 ? '1 workout' : `${done} workouts`, 'Yours to keep and repeat', true], [told ? `A plan from your ${told === 1 ? 'one answer' : `${COUNT[told]} answers`}` : 'A plan, still our first guess', 'New weeks need membership', false], ['A person to copy', 'Needs membership', false], ['Your notes and log', 'Free, always', true]].map(([what, then, free]) => <Box key={String(what)} row g={12} tall={54} items="flex-start" py={6}><Box pt={2}><Glyph name={free ? 'check' : 'lock'} ink={free ? 'accent' : 'soft'} small /></Box><Box shrink fill={1}><T kind="name">{String(what)}</T><T kind="small" ink="soft">{String(then)}</T></Box></Box>)}
         <Box mt={10}><TermPick f={f} /></Box>
       </Scroll>
       <OfferDock f={f} yes="Go on, 14 more days free" no="Stay with the free part" onDone={() => f.go('home', { x: { day: 8, seen: 8 }, tab: 'today' })} />
