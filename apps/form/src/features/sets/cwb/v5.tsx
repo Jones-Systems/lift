@@ -2,7 +2,7 @@
 // its own can be answered right under it. Learned from living documents, where text and data share one page.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ALL_TABS, LIFTS, NEXT, NORMAL, QUESTIONS, R, TAB_NAMES, WEEKS, ask, fmt, nameOf, questionFor, reportId, reportOf, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
-import { Btn, CareNote, Frame, Icon, OtherTab, Piece, SignedOut, Top, Undo, WhereLine, cantSay, useEscape, useRoomy, useSite, useTrail } from './kit';
+import { Btn, CareNote, Frame, Icon, OtherTab, Piece, SignedOut, Top, Undo, UndoGone, WhereLine, cantSay, useEscape, useRoomy, useSite, useTrail } from './kit';
 
 type Span = 'week' | 'month' | 'half';
 type LiveKey = `${'sessions' | 'minutes' | 'lifted' | 'alignment'}:${Span}` | 'bench:now' | 'bench:july' | 'next:day';
@@ -52,6 +52,8 @@ const SHEET = `
 .v5 .chartblock{position:relative;padding:.75rem 0 1.25rem;display:flex;flex-direction:column;gap:.5rem}
 .v5 .chartblock .acts{display:flex;flex-wrap:wrap;gap:0 1.5rem;align-items:center}
 .v5 .offer{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;padding:.5rem 0}
+.v5 .written{position:relative}
+.v5 .written>.line+.undo:last-child{position:absolute;right:0;top:calc(100% - .75rem);z-index:5}
 .v5 .headrow{display:flex;align-items:center;padding-top:1.25rem}
 .v5 .margin{display:flex;flex-direction:column;gap:1.25rem}
 .v5.wide .margin{grid-column:3;position:sticky;top:1.5rem;align-self:start}
@@ -141,7 +143,7 @@ export function V5({ state }: VersionProps) {
         <div className="desk">
           <article className="paper" aria-label="Your page. Click any line to write.">
             {heads.length >= 3 && folded.length === 0 ? <div className="offer"><span className="grow" style={{ flexBasis: '16rem' }}><b>This page is several screens long.</b> Fold the parts you don’t read every week.</span><Btn kind="sm" onClick={() => doc.change({ ...doc.now, folded: heads.map((h) => h.id) }, 'fold', 'Folded under their headings.')}>Fold them</Btn></div> : null}
-            <div><Undo at="fold" of={doc} /></div>
+            <div><Undo at="fold" of={doc} /><UndoGone here={blocks.map((b) => b.id)} of={doc} /></div>
             {blocks.map((block) => {
               if (block.kind === 'head') hiddenBy = folded.includes(block.id) ? block.id : null; else if (hiddenBy) return null;
               if (block.kind === 'report') return (
@@ -149,13 +151,13 @@ export function V5({ state }: VersionProps) {
                   <div className="acts"><Btn kind="bare sm" onClick={() => remove(block.id, 'Chart taken out.')}>Take this out</Btn><Undo at={block.id} of={doc} /></div></section>
               );
               const isAsked = question?.id === block.id && question.words.trim().endsWith('?');
-              const line = <Line block={block} empty={empty} focus={focus === block.id} active={note?.kind === 'live' && note.block === block.id ? note.index : null} onCommit={(segs) => edit(block.id, segs)} onLive={(index) => setNote({ kind: 'live', block: block.id, index })}
+              const line = <Line block={block} empty={empty} focus={focus === block.id} active={note?.kind === 'live' && note.block === block.id ? note.index : null} onCommit={(segs) => put(blocks.map((b) => (b.id === block.id && b.kind !== 'report' ? { ...b, segs } : b)), `typed-${block.id}`, 'Line changed.')} onLive={(index) => setNote({ kind: 'live', block: block.id, index })}
                 onEnter={() => { const next = text('text'); const at = blocks.findIndex((b) => b.id === block.id) + 1; put([...blocks.slice(0, at), next, ...blocks.slice(at)], 'new', 'New line.'); setFocus(next.id); }}
-                onRemove={() => remove(block.id, 'Line taken out.')} onFocused={() => { last.current = block.id; }} onQuestion={(words) => setQuestion({ id: block.id, words })} />;
+                onRemove={() => remove(block.id, 'Line taken out.')} onFocused={() => { last.current = block.id; if (doc.flash?.at.startsWith('typed-')) doc.quiet(); }} onQuestion={(words) => setQuestion({ id: block.id, words })} />;
               return (
-                <div key={block.id}>
+                <div key={block.id} className="written">
                   {block.kind === 'head' ? <div className="headrow">{line}<Btn kind="bare sm" aria-expanded={!folded.includes(block.id)} onClick={() => doc.change({ ...doc.now, folded: folded.includes(block.id) ? without(folded, block.id) : [...folded, block.id] }, block.id, folded.includes(block.id) ? 'Opened.' : 'Folded.')}>{folded.includes(block.id) ? 'Open' : 'Fold'}</Btn></div> : line}
-                  <Undo at={block.id} of={doc} />
+                  <Undo at={block.id} of={doc} />{isAsked ? null : <Undo at={`typed-${block.id}`} of={doc} />}
                   {isAsked && answer ? (
                     <div className="offer arrive">
                       {answer.kind === 'report' ? <><span>Your log can answer that.</span><Btn kind="go sm" onClick={() => { insertAfter(block.id, chart(reportId(answer.report)), 'Answered from your log.'); setQuestion(null); }}>Answer it here</Btn><Btn kind="bare sm" onClick={() => setQuestion(null)}>Leave it as a question</Btn></>
@@ -183,7 +185,7 @@ export function V5({ state }: VersionProps) {
               <div className="note"><p className="h">Earlier versions</p>{doc.past.length === 0 ? <p className="soft">Nothing has changed since you opened it. The version Form wrote is always here.</p> : doc.past.map((step, i) => <button type="button" key={i} className="ins" onClick={() => doc.undoTo(i)}><span>Before: {step.change.say.replace(/\.$/, '').toLowerCase()}</span><b>Put back</b></button>)}
                 <Btn kind="sm" onClick={() => doc.change(START, 'settle', 'Back to the page Form wrote.')}>The page Form wrote</Btn><Btn kind="bare sm" onClick={() => setNote(null)}>Close</Btn></div>
             ) : (
-              <div className="stack" style={{ gap: '.5rem' }}><p className="h">Put a number in your line</p><div>{INSERTS.map((key) => <button type="button" key={key} className="ins" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(key)}><span>{live(key).name}</span><b>{empty ? 'later' : live(key).value}</b></button>)}</div>
+              <div className="stack" style={{ gap: '.5rem' }}><p className="h">Put a number in your line</p><div>{INSERTS.map((key) => <button type="button" key={key} className="ins" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(key)}><span>{live(key).name}{key.endsWith(':week') ? ' this week' : ''}</span><b>{empty ? 'later' : live(key).value.replace(/ (sessions?|minutes)$/, '')}</b></button>)}</div>
                 <p className="soft">{wide ? 'Click any line to write. A line that ends in a question can be answered from your log.' : 'Tap any line to write. End one with a question to have it answered.'}</p><div><Btn kind="bare sm" onClick={() => setNote({ kind: 'past' })}>Earlier versions</Btn></div></div>
             )}
           </aside>

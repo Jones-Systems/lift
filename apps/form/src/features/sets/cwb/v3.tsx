@@ -1,11 +1,11 @@
 // 3. Three pages instead of one, and the week decides which opens. You slide along the week to see what you would get
 // on any day. Learned from phones that switch their home screen by time of day; adds a page that opens by itself.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  ALL_TABS, LAST_MOVES, LAST_SESSION, NORMAL, QUESTIONS, R, TAB_NAMES, ask, nameOf, questionFor, reportId, reportOf, without,
+  ALL_TABS, LAST_MOVES, LAST_SESSION, NEXT, NORMAL, QUESTIONS, R, TAB_NAMES, ask, nameOf, questionFor, reportId, reportOf, without,
   type PieceId, type TabId, type VersionProps, type Where,
 } from './shared';
-import { Btn, Frame, Icon, NextUp, OtherTab, Piece, SignedOut, Top, Undo, WhereLine, useRoomy, useSite, useTrail } from './kit';
+import { Btn, Frame, Icon, NextUp, OtherTab, Piece, SignedOut, Top, Undo, UndoGone, WhereLine, useRoomy, useSite, useTrail } from './kit';
 
 type MomentId = 'plan' | 'before' | 'after';
 type Setup = { days: Record<string, MomentId>; pages: Record<MomentId, readonly PieceId[]>; tabs: readonly TabId[]; where: Where };
@@ -32,13 +32,14 @@ const SHEET = `
 .v3 .rail{display:grid;grid-template-columns:repeat(7,1fr);gap:.25rem;max-width:84rem;margin:0 auto}
 .v3 .daycol{display:flex;flex-direction:column;gap:.25rem;min-width:0}
 .v3 .slots{display:flex;gap:.1875rem}
-.v3.slim .slots{flex-direction:column}
 .v3 .slot{flex:1;min-width:0;min-height:2.75rem;border-radius:.875rem;padding:.375rem .5rem .375rem .75rem;font-size:1rem;line-height:1.2;overflow:hidden;white-space:nowrap;transition:box-shadow .16s,background .2s}
 .v3 .slot.at{box-shadow:0 0 0 2px var(--bg),0 0 0 4.5px var(--ink)}
 .v3 .plan-c{background:var(--go);color:#fff}
 .v3 .before-c{background:var(--quiet)}
 .v3 .after-c{background:#c3d5d2}
-.v3.slim .slot span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.v3.slim .rail{display:flex;gap:.375rem;overflow-x:auto;scrollbar-width:none;margin-inline:-1.25rem;padding:.375rem 1.25rem}
+.v3.slim .daycol{flex:none}
+.v3.slim .slot{flex:none;padding-inline:.875rem}
 .v3 .now{font-size:1rem;color:var(--soft);padding-left:.25rem;white-space:nowrap}
 .v3 .now b{color:var(--ink)}
 .v3 .why{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;padding-bottom:1.25rem}
@@ -55,6 +56,7 @@ const SHEET = `
 .v3 .add{align-self:start;background:var(--tint);border-radius:1.5rem;padding:1.25rem 1.5rem;display:flex;flex-direction:column;gap:.625rem;align-items:flex-start}
 .v3 .did{display:grid;gap:.75rem 2.5rem}
 .v3.wide .did{grid-template-columns:repeat(3,1fr)}
+.v3.wide .did.four{grid-template-columns:repeat(4,1fr)}
 `;
 
 export function V3({ state }: VersionProps) {
@@ -65,6 +67,8 @@ export function V3({ state }: VersionProps) {
   const { days, pages, tabs, where } = setup.now, slot = SLOTS.find((s) => s.id === at)!, moment = days[at], page = pages[moment], today = at === day, info = MOMENTS[moment];
   const setPieces = (next: readonly PieceId[], at_: string, say: string) => setup.change({ ...setup.now, pages: { ...pages, [moment]: next } }, at_, say);
   const pick = (id: string) => { setAt(id); setAdding(false); setTrying(null); };
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => { const box = rail.current, on = box?.querySelector<HTMLElement>('.at'); if (box && on && box.scrollWidth > box.clientWidth) box.scrollLeft += on.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - on.clientWidth) / 2; }, [at, wide, site.tab]);
   if (site.out) return <Frame v={3} skin="std" sheet={SHEET}><SignedOut onIn={() => { site.enter(); setDay('mon-a'); pick('mon-a'); }} kept="Sign in again tomorrow before you train, and the page for that moment opens." /></Frame>;
   const offers = [...QUESTIONS.map((q) => { const a = ask(q); return a.kind === 'report' ? reportId(a.report) : null; }).filter((id): id is PieceId => !!id), R.strength].filter((id) => !page.includes(id));
   return (
@@ -73,7 +77,7 @@ export function V3({ state }: VersionProps) {
       {site.tab !== 'start' ? <OtherTab tab={site.tab} empty={empty} /> : (
         <>
           <div className="week" role="group" aria-label="Your week. Choose a day to see the page that opens then.">
-            <div className="rail">{DAYS.map((name) => {
+            <div className="rail" ref={rail}>{DAYS.map((name) => {
               const here = SLOTS.find((s) => s.id === day)!.day === name;
               return (
                 <div key={name} className="daycol"><span className="now">{here ? <b>{wide ? `${name}, today` : name}</b> : name}</span>
@@ -83,7 +87,7 @@ export function V3({ state }: VersionProps) {
           </div>
           <div className="body">
             <div className="why">
-              <span>{today ? <>It’s {slot.on}, so <b>{info.name}</b> opened.</> : <>On {slot.on} you’d see <b>{info.name}</b>.</>}</span>
+              <span>{today ? <>It’s {slot.on}, so your <b>{info.name.toLowerCase()}</b> page opened.</> : <>On {slot.on} your <b>{info.name.toLowerCase()}</b> page would open.</>}</span>
               {today ? null : <Btn kind="sm" onClick={() => pick(day)}>Back to today</Btn>}{setting ? null : <Btn kind="sm" onClick={() => setSetting(true)}>Set which page opens when</Btn>}
               {empty ? <Btn kind="sm" onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}
             </div>
@@ -107,7 +111,7 @@ export function V3({ state }: VersionProps) {
             <div className="cols arrive" key={`${at}-${moment}`}>
               <div className="across stack">
                 <h1 className="title">{empty ? 'Nothing is planned yet.' : info.title}</h1>
-                {empty ? <NextUp empty onOpen={() => site.go('coach')} /> : moment === 'plan' ? <Piece id="week" /> : moment === 'before' ? <NextUp long />
+                {empty ? <NextUp empty onOpen={() => site.go('coach')} /> : moment === 'plan' ? <Piece id="week" /> : moment === 'before' ? <div className="did four">{NEXT.moves.map((move, i) => <p key={move}><b>{move}</b><br />{NEXT.sets[i]}</p>)}</div>
                   : <div className="did">{LAST_MOVES.map((move) => <p key={move.name}><b>{move.name}</b><br />{move.done}<br /><span className="soft">{move.before}</span></p>)}</div>}
               </div>
               {page.map((id) => <section key={id} className="part" aria-label={nameOf(id)}><h2 className="h">{nameOf(id)}</h2><div><Undo at={id} of={setup} /></div><Piece id={id} empty={empty} onPlan={() => site.go('coach')} />
@@ -118,7 +122,7 @@ export function V3({ state }: VersionProps) {
                     : trying ? <><h2 className="h">{questionFor(reportOf(trying)!)}</h2><p className="soft">Trying it here. It isn’t on the page yet.</p><div style={{ width: '100%' }}><Piece id={trying} empty={empty} /></div><div className="row"><Btn kind="go" onClick={() => { setPieces([...page, trying], trying, `Kept on ${info.name}.`); setAdding(false); setTrying(null); }}>Keep it on {info.name}</Btn><Btn kind="bare" onClick={() => setTrying(null)}>Try another</Btn></div></>
                       : <><h2 className="h">{info.ask}</h2>{offers.slice(0, 4).map((id) => <Btn key={id} kind="bare" onClick={() => setTrying(id)}>{questionFor(reportOf(id)!)}</Btn>)}<Btn kind="sm" onClick={() => setAdding(false)}>Not now</Btn></>}
                 </section>
-              ) : <div style={{ alignSelf: 'start' }} className="stack"><div><Undo at="page" of={setup} /></div><div><Btn onClick={() => setAdding(true)}><Icon name="plus" />Add to {info.name}</Btn></div></div>}
+              ) : <div style={{ alignSelf: 'start' }} className="stack"><div><Undo at="page" of={setup} /><UndoGone here={page} of={setup} /></div><div><Btn onClick={() => setAdding(true)}><Icon name="plus" />Add to {info.name}</Btn></div></div>}
             </div>
           </div>
         </>

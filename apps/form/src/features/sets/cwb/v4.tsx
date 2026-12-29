@@ -14,12 +14,12 @@ const PAGES: Record<FinishedId, { name: string; for: string; tabs: readonly TabI
   all: { name: 'All of it at once', for: 'For people who like the whole picture.', tabs: ['start', 'plan', 'progress', 'body', 'coach'], options: [R.pressing, R.legs, R.strength] },
   align: { name: 'Alignment first', for: 'For people working on how they move.', tabs: ['start', 'body', 'plan', 'coach'], options: [R.minutes, R.strength, R.sets] },
 };
-const ORDER: readonly FinishedId[] = ['week', 'strength', 'one', 'all', 'align'];
+const ORDER: readonly FinishedId[] = ['strength', 'week', 'one', 'all', 'align'];
 const WANTS: readonly { say: string; page: FinishedId }[] = [
   { say: 'What’s next?', page: 'week' }, { say: 'Am I getting stronger?', page: 'strength' }, { say: 'How was this week?', page: 'one' }, { say: 'How do I move?', page: 'align' }, { say: 'Show me everything', page: 'all' },
 ];
 const firstSwaps = Object.fromEntries(ORDER.map((id) => [id, PAGES[id].options[0]])) as Record<FinishedId, Swap>;
-const FIRST: Home = { page: 'week', swap: firstSwaps, tabs: NORMAL.tabs, trial: null, before: 'week', where: 'web', kept: ['week'] };
+const FIRST: Home = { page: 'strength', swap: firstSwaps, tabs: NORMAL.tabs, trial: null, before: 'strength', where: 'web', kept: ['strength'] };
 const SHEET = `
 .v4 .home{padding:.5rem 1.25rem 4rem;max-width:90rem;margin:0 auto}
 .v4.wide .home{padding:.75rem 3rem 3rem}
@@ -71,7 +71,7 @@ function Finished({ id, swap, room, empty, still, onSwap, onPlan }: { id: Finish
 
 export function V4({ state }: VersionProps) {
   const wide = useRoomy(), site = useSite(4), [empty, setEmpty] = useState(state === 'empty');
-  const home = useTrail<Home>(state === 'later' ? { ...FIRST, page: 'strength', trial: 'strength' } : state === 'many' ? { ...FIRST, kept: ['week', 'strength', 'all'] } : FIRST);
+  const home = useTrail<Home>(state === 'later' ? { ...FIRST, page: 'week', trial: 'week' } : state === 'many' ? { ...FIRST, kept: ['strength', 'week', 'all'] } : FIRST);
   const [hall, setHall] = useState(state === 'change' || state === 'many'), [ended, setEnded] = useState(state === 'later'), [want, setWant] = useState<FinishedId | null>(null), [full, setFull] = useState<FinishedId | null>(state === 'many' ? 'align' : null);
   const [asking, setAsking] = useState(state === 'report');
   const walk = useRef<HTMLDivElement>(null), { page, swap, tabs, trial, where, before, kept } = home.now;
@@ -126,7 +126,7 @@ export function V4({ state }: VersionProps) {
               </div>
               <WhereLine where={where} onWhere={(next) => home.change({ ...home.now, where: next }, 'tabs', next === 'both' ? 'Trying it on your phone too.' : 'Trying it on this website only.')} />
             </div>
-          ) : <div className="row" style={{ justifyContent: 'flex-end', marginBottom: '.5rem' }}><Undo at="page" of={home} />{page !== 'week' || tabs !== NORMAL.tabs ? <Btn kind="bare" onClick={() => home.change({ ...FIRST, kept }, 'page', 'Back to how Form set it.')}>Back to how Form set it</Btn> : null}{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => setHall(true)}>Try another page</Btn></div>}
+          ) : <div className="row" style={{ justifyContent: 'flex-end', marginBottom: '.5rem' }}><Undo at="page" of={home} />{page !== 'strength' || tabs !== NORMAL.tabs ? <Btn kind="bare" onClick={() => home.change({ ...FIRST, kept }, 'page', 'Back to how Form set it.')}>Back to how Form set it</Btn> : null}{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => setHall(true)}>Try another page</Btn></div>}
           {asking ? <div className="trial"><b>What would you rather see in that place?</b><div className="row">{PAGES[page].options.map((id) => <Btn key={id} kind="sm" on={swap[page] === id} onClick={() => (swap[page] === id ? setAsking(false) : swapNext(id))}>{nameOf(id)}</Btn>)}{PAGES[page].options.includes(R.pressing) ? null : <Btn kind="sm" onClick={() => swapNext(R.pressing)}>Am I getting stronger at pressing?</Btn>}</div></div> : null}
           <div><Undo at="swap" of={home} /></div>
           <div className="arrive" key={page}><Finished id={page} swap={swap[page]} room={wide} empty={empty} onSwap={() => { setAsking(true); document.querySelector('.v4')?.scrollTo({ top: 0, behavior: 'smooth' }); }} onPlan={() => site.go('coach')} /></div>

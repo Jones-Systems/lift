@@ -2,7 +2,7 @@
 // reason, and nothing moves until you say yes. Learned from suggested edits in shared documents: propose, show, decide.
 import { useState } from 'react';
 import { ALL_TABS, CROWDED, NORMAL, R, TAB_NAMES, ask, nameOf, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
-import { Btn, CareNote, Frame, OtherTab, Piece, SignedOut, Top, WhereLine, cantSay, useSite } from './kit';
+import { Btn, CareNote, Frame, OtherTab, Piece, SignedOut, Stacks, Top, WhereLine, cantSay, useSite } from './kit';
 
 type Op = { do: 'add' | 'remove' | 'first'; piece: PieceId } | { do: 'tab-add'; tab: TabId } | { do: 'tab-remove'; tab: TabId };
 type Idea = { id: string; op: Op; why: string };
@@ -22,14 +22,14 @@ const reverse = (now: Now, done: Done): Now => {
   const { op, at } = done;
   if (op.do === 'tab-add') return apply(now, { do: 'tab-remove', tab: op.tab });
   if (op.do === 'tab-remove') return apply(now, { do: 'tab-add', tab: op.tab });
-  if (op.do === 'add') return apply(now, { do: 'remove', piece: op.piece });
+  if (op.do === 'add' || at < 0) return apply(now, { do: 'remove', piece: op.piece });
   return apply(now, { do: 'add', piece: op.piece }, at);
 };
 const sayOf = (op: Op, done = false) => {
   if (op.do === 'tab-add') return `${done ? 'Added' : 'Add'} the ${TAB_NAMES[op.tab]} tab`;
-  if (op.do === 'tab-remove') return `${done ? 'Put away' : 'Put away'} the ${TAB_NAMES[op.tab]} tab`;
+  if (op.do === 'tab-remove') return `Put away the ${TAB_NAMES[op.tab]} tab`;
   const name = nameOf(op.piece).toLowerCase();
-  return op.do === 'add' ? `${done ? 'Added' : 'Add'} ${name}` : op.do === 'remove' ? `${done ? 'Took off' : 'Take off'} ${name}` : `${done ? 'Moved' : 'Move'} ${name} to the top`;
+  return op.do === 'add' ? `${done ? 'Added' : 'Add'} ${name}` : op.do === 'remove' ? `${done ? 'Took off' : 'Take off'} ${name}` : `Put ${name} at the top`;
 };
 const IDEAS: readonly Idea[] = [
   { id: 'i1', op: { do: 'add', piece: R.pressing }, why: 'You’ve looked up bench press on five Sundays in a row.' },
@@ -43,8 +43,6 @@ const SHEET = `
 .v10 .lay{display:grid;gap:2rem;padding:.25rem 1.25rem 4rem}
 .v10.wide .lay{grid-template-columns:minmax(0,1fr) 20rem;gap:0 4rem;padding:.5rem 3rem 3rem;max-width:96rem;margin:0 auto;align-items:start}
 .v10 .call{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;padding-bottom:1.75rem}
-.v10 .flow{display:grid;gap:2.25rem}
-.v10.wide .flow{grid-template-columns:1fr 1fr;gap:2.25rem 3.5rem;align-items:start}
 .v10 .part{display:flex;flex-direction:column;gap:.375rem;min-width:0;position:relative}
 .v10 .part.adding{outline:2px dashed var(--go);outline-offset:.75rem;border-radius:.5rem}
 .v10 .part.leaving>.what{opacity:.42}
@@ -88,7 +86,7 @@ export function V10({ state }: VersionProps) {
   if (site.out) return <Frame v={10} skin="cli" sheet={SHEET}><SignedOut onIn={site.enter} kept="Your page is kept. Form won’t change it while you’re away." /></Frame>;
   const tried = ideas.reduce((page, idea) => apply(page, idea.op), now), shown = ahead ? tried : now;
   const ideaFor = (piece: PieceId) => (marked && !ahead ? ideas.find((idea) => 'piece' in idea.op && idea.op.piece === piece) : undefined), tabIdeas = marked && !ahead ? ideas.filter((idea) => 'tab' in idea.op) : [];
-  const additions = marked && !ahead ? ideas.filter((idea) => idea.op.do === 'add' && 'piece' in idea.op && !now.pieces.includes(idea.op.piece)).map((idea) => (idea.op as { piece: PieceId }).piece) : [];
+  const additions = marked && !ahead ? ideas.filter((idea) => (idea.op.do === 'add' || idea.op.do === 'first') && !now.pieces.includes(idea.op.piece)).map((idea) => (idea.op as { piece: PieceId }).piece) : [];
   const card = (idea: Idea) => <div className="idea" key={idea.id}><p><b>{sayOf(idea.op)}?</b><br />{idea.why}</p><div className="row"><Btn kind="go sm" onClick={() => yes([idea])}>Yes</Btn><Btn kind="sm" onClick={() => no(idea)}>Leave it</Btn></div></div>;
   const count = ideas.length, noun = count === 1 ? 'suggestion' : 'suggestions';
   return (
@@ -104,10 +102,10 @@ export function V10({ state }: VersionProps) {
             <div>
               <div className="call">
                 <h1 className="title">{empty ? 'Your page starts simple.' : many && count === TIDY.length ? 'Ten pieces here. You open five.' : ahead ? 'This is how it would look.' : '3 sessions, 118 minutes, 14,200 lb.'}</h1>
-                {count ? <div className="row">{marked ? <><Btn on={ahead} onClick={() => setAhead(!ahead)}>See it with all {count}</Btn><Btn kind={ahead ? 'go' : ''} onClick={() => yes(ideas)}>{count === 1 ? 'Yes to it' : 'Yes to all'}</Btn><Btn kind="bare" onClick={() => { setMarked(false); setAhead(false); }}>Not now</Btn></> : <Btn onClick={() => setMarked(true)}>{count} {noun} for this page</Btn>}</div> : empty ? <Btn onClick={() => { setEmpty(false); setIdeas(IDEAS.slice(0, 1)); }}>See it with sample numbers</Btn> : null}
+                {count ? <div className="row">{marked ? <><Btn on={ahead} onClick={() => setAhead(!ahead)}>{count === 1 ? 'See it that way' : `See it with all ${count}`}</Btn><Btn kind={ahead ? 'go' : ''} onClick={() => yes(ideas)}>{count === 1 ? 'Yes' : 'Yes to all'}</Btn><Btn kind="bare" onClick={() => { setMarked(false); setAhead(false); }}>Not now</Btn></> : <Btn onClick={() => setMarked(true)}>{count} {noun} for this page</Btn>}</div> : empty ? <Btn onClick={() => { setEmpty(false); setIdeas(IDEAS.slice(0, 1)); }}>See it with sample numbers</Btn> : null}
               </div>
-              <div className="flow">
-                {[...additions, ...shown.pieces].map((id) => {
+              <Stacks ids={[...additions, ...shown.pieces]}>
+                {(id) => {
                   const idea = ideaFor(id), adding = additions.includes(id), leaving = idea?.op.do === 'remove';
                   return (
                     <section key={id} className={`part ${adding ? 'adding' : ''} ${leaving ? 'leaving' : ''}`} aria-label={nameOf(id)}>
@@ -116,8 +114,8 @@ export function V10({ state }: VersionProps) {
                       <div className="what">{leaving && many ? <p className="soft">{reportOf(id) ? `${tell(reportOf(id)!).big}, ${tell(reportOf(id)!).bigNote}` : 'Shown in full if you leave it.'}</p> : <Piece id={id} empty={empty} onPlan={() => site.go('coach')} />}</div>
                     </section>
                   );
-                })}
-              </div>
+                }}
+              </Stacks>
             </div>
             <aside className="side" aria-label="Changes to this page">
               <form className="stack" style={{ gap: '.625rem' }} onSubmit={(e) => { e.preventDefault(); hear(); }}>

@@ -32,6 +32,8 @@ export const BASE_CSS = `
 .cwb .btn:hover{background:color-mix(in srgb,var(--quiet),var(--ink) 9%)}
 .cwb .btn.go{background:var(--go);color:var(--on)}
 .cwb .btn.go:hover{background:color-mix(in srgb,var(--go),#000 16%)}
+.cwb.std .btn.go{box-shadow:inset 0 -3px 0 #084d3f}
+.cwb .btn.go:active{transform:translateY(1px)}
 .cwb .btn.bare{background:none;padding-inline:.75rem;margin-inline:-.75rem;color:var(--go)}
 .cwb .btn.bare:hover{background:var(--quiet)}
 .cwb .btn.on{background:var(--ink);color:var(--bg)}
@@ -94,12 +96,12 @@ export const BASE_CSS = `
 .cwb .rows .fill{display:flex;align-items:center;gap:.5rem}
 .cwb .rows .fill::before{content:"";height:.875rem;width:calc((100% - 2.5rem)*var(--v));background:var(--mid);border-radius:0 4px 4px 0;transition:width .4s ease-out}
 .cwb .rows .first .fill::before,.cwb .rows .fill.first::before{background:var(--go)}
-.cwb .lines{position:relative;height:var(--tall,8rem);margin:1.5rem 2.25rem .25rem 1.75rem}
+.cwb .lines{position:relative;height:var(--tall,8rem);margin:1.5rem .5rem 1.375rem .5rem}
 .cwb .lines svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.cwb .lines .pt.open{background:var(--bg)!important;border:2.5px solid var(--soft)}
 .cwb .lines .pt{position:absolute;width:.625rem;height:.625rem;margin:-.3125rem;border-radius:50%;box-shadow:0 0 0 2px var(--bg)}
-.cwb .lines .lab{position:absolute;font-size:1rem;line-height:1;font-family:var(--t6);white-space:nowrap;transform:translate(-50%,-1.5rem)}
-.cwb .key{display:flex;flex-wrap:wrap;gap:.125rem 1.25rem;font-size:1rem;line-height:1.5}
-.cwb .key span::before{content:"";display:inline-block;width:1rem;height:.25rem;border-radius:2px;background:var(--c);margin-right:.5rem;vertical-align:middle}
+.cwb .lines .lab{position:absolute;font-size:1rem;line-height:1;font-family:var(--t6);white-space:nowrap;transform:translate(-.375rem,.625rem)}
+.cwb .lines .lab.end{transform:translate(calc(-100% + .375rem),-1.625rem)}
 .cwb .nums{display:flex;flex-wrap:wrap;gap:.125rem 1.25rem;font-size:1rem;padding-top:.5rem}
 .cwb details.numbers summary{cursor:pointer;min-height:2.75rem;display:inline-flex;align-items:center;color:var(--go);font-family:var(--t6);font-size:1rem;list-style:none}
 .cwb details.numbers summary::-webkit-details-marker{display:none}
@@ -108,8 +110,11 @@ export const BASE_CSS = `
 .cwb .days .bar{height:.375rem;border-radius:3px;background:var(--quiet);margin-bottom:.5rem}
 .cwb .days .train .bar{background:var(--go)}
 .cwb .days .align .bar{background:var(--mid)}
-.cwb.slim :is(.flow,.cols,.two,.three,.versus,.pair,.duo,.desk,.lay,.arr,.twoup,.setup,.did){grid-template-columns:minmax(0,1fr)}
+.cwb.slim :is(.flow,.stacks,.cols,.two,.three,.versus,.pair,.duo,.desk,.lay,.arr,.twoup,.setup,.did){grid-template-columns:minmax(0,1fr)}
 .cwb :is(.stack,.part,.show,.lens,.versus)>*{min-width:0;max-width:100%}
+.cwb .stacks{display:grid;gap:2.5rem}
+.cwb.wide .stacks{grid-template-columns:var(--split,1fr 1fr);gap:0 var(--gap,3.5rem);align-items:start}
+.cwb .stacks>div{display:flex;flex-direction:column;gap:2.25rem;min-width:0}
 .cwb .empty{color:var(--soft);display:flex;flex-direction:column;gap:.25rem}
 .cwb .other{max-width:70rem;margin:0 auto;padding:1.5rem 1.25rem 5rem;display:flex;flex-direction:column;gap:2rem}
 .cwb.wide .other{padding:2.5rem 3rem 5rem}

@@ -89,7 +89,7 @@ export function V9({ state }: VersionProps) {
             {empty ? <div className="stack" style={{ alignItems: 'flex-start', padding: '3rem 0' }}><p className="huge">0</p><p className="say">Your first session draws the first bar here, a minute after you save it. You can keep views before then.</p><Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn></div> : bars ? (
               <>
                 <div className="top3">
-                  <p><span className="huge">{fmt(total)}</span> {unit}<br /><span className="soft">{range ? (from === to ? `week of ${weekLabel(start + from)}` : `${to - from + 1} weeks, ${weekLabel(start + from)} to the week of ${weekLabel(start + to)}`) : SPAN_NAMES[report.span]}</span></p>
+                  <p><span className="huge">{fmt(total)}</span> {unit}<br /><span className="soft">{range ? (from === to ? `week of ${weekLabel(start + from)}` : `${to - from + 1} weeks, ${weekLabel(start + from)} to the week of ${weekLabel(start + to)}`) : `in ${SPAN_NAMES[report.span]}`}</span></p>
                   {against ? <p><span className="huge soft">{fmt(beforeTotal)}</span> {unit}<br /><span className="soft"><i className="mark" />{report.span} weeks earlier</span></p> : null}
                   {range ? <Btn kind="sm" onClick={() => go({ ...look, range: null })}>Show all of it</Btn> : null}
                 </div>

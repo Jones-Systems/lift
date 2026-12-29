@@ -58,6 +58,11 @@ export function Undo({ at, of }: { at: string; of: Changes }) {
     </span>
   );
 }
+/** Undoing an addition removes the very thing the note would sit beside. The note shows here instead. */
+export function UndoGone({ here, of }: { here: readonly string[]; of: Changes }) {
+  const at = of.flash?.undone ? of.flash.at : null;
+  return at && /^(r:|next$|week$|coach$|b\d)/.test(at) && !here.includes(at) ? <Undo at={at} of={of} /> : null;
+}
 export function useEscape(on: boolean, close: () => void) {
   const latest = useRef(close); latest.current = close;
   useEffect(() => {
@@ -113,7 +118,7 @@ const Axis = ({ labels }: { labels: readonly string[] }) => {
   const mid = labels[Math.floor(labels.length / 2)];
   return <div className="axis" aria-hidden="true"><span>{labels[0]}</span>{labels.length > 5 ? <span>{mid}</span> : null}<span>{labels[labels.length - 1]}</span></div>;
 };
-const LINE_COLORS = ['var(--go)', 'var(--ink)'];
+const LINE_COLORS = ['var(--go)', 'var(--soft)'];
 export function Chart({ report, tall, plain, name }: { report: Report; tall?: string; plain?: boolean; name?: string }) {
   const plot = useMemo(() => plotOf(report), [report.what, report.focus, report.span]); // eslint-disable-line react-hooks/exhaustive-deps
   const said = tell(report), style = tall ? css({ '--tall': tall }) : undefined, label = `${name ?? said.title}. ${said.say}`;
@@ -135,7 +140,7 @@ function Reading({ plot, label, style, plain }: { plot: Exclude<Plot, { form: 'r
   const reach = plain ? {} : props;
   return (
     <div className="plot" style={style}>
-      {plain ? null : <div className="read" aria-live="polite">{said ?? (plot.form === 'lines' ? <Key series={plot.series} /> : null)}</div>}
+      {plain ? null : <div className="read" aria-live="polite">{said}</div>}
       <div role="img" aria-label={label} {...reach} style={{ touchAction: 'pan-y' }}>
         {plot.form === 'bars' ? <Bars values={plot.values} at={at} /> : plot.form === 'dots' ? (
           <div className="dots">{plot.values.map((value, i) => (
@@ -147,9 +152,6 @@ function Reading({ plot, label, style, plain }: { plot: Exclude<Plot, { form: 'r
     </div>
   );
 }
-const Key = ({ series }: { series: readonly { name: string }[] }) => (
-  <span className="key">{series.map((s, i) => <span key={s.name} style={css({ '--c': LINE_COLORS[i] })}>{s.name}</span>)}</span>
-);
 function Bars({ values, at }: { values: readonly number[]; at: number | null }) {
   const top = Math.max(...values, 1);
   return <div className="bars">{values.map((value, i) => <i key={i} className={`${i === values.length - 1 ? 'now' : ''} ${i === at ? 'at' : ''}`} style={css({ '--v': `${(value / top) * 100}%` })} />)}</div>;
@@ -160,14 +162,14 @@ function Lines({ plot, at }: { plot: Extract<Plot, { form: 'lines' }>; at: numbe
   return (
     <div className="lines">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        {plot.series.map((s, n) => <polyline key={s.name} points={s.values.map((value, i) => `${x(i)},${y(value)}`).join(' ')} fill="none" stroke={LINE_COLORS[n]} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />)}
+        {plot.series.map((s, n) => <polyline key={s.name} points={s.values.map((value, i) => `${x(i)},${y(value)}`).join(' ')} fill="none" stroke={LINE_COLORS[n]} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" strokeDasharray={n ? "7 6" : undefined} vectorEffect="non-scaling-stroke" />)}
       </svg>
       {plot.series.map((s, n) => s.values.map((value, i) => {
         const end = i === 0 || i === s.values.length - 1;
         return (
           <span key={`${s.name}-${i}`}>
-            {end || i === at ? <span className="pt" style={{ left: `${x(i)}%`, top: `${y(value)}%`, background: LINE_COLORS[n] }} /> : null}
-            {end ? <span className="lab" style={{ left: `${x(i)}%`, top: `${y(value)}%` }}>{value}{i === 0 || n > 0 ? '' : ' lb'}</span> : null}
+            {end || i === at ? <span className={`pt ${n ? 'open' : ''}`} style={{ left: `${x(i)}%`, top: `${y(value)}%`, background: LINE_COLORS[n] }} /> : null}
+            {end ? <span className={`lab ${i ? 'end' : ''}`} style={{ left: `${x(i)}%`, top: `${y(value)}%` }}>{i ? `${value} lb` : `${s.name}, ${value} lb`}</span> : null}
           </span>
         );
       }))}
@@ -193,13 +195,13 @@ const EMPTY: Record<string, string> = {
   alignment: 'Marks each day you do ten minutes of alignment work.', strength: 'Needs two months with the same lift before it says anything.',
 };
 export function NextUp({ empty, onOpen, long }: { empty?: boolean; onOpen?: () => void; long?: boolean }) {
-  const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(false), wide = useWide(), full = long || wide, open = asked || full;
   if (empty) return <div className="stack" style={{ alignItems: 'flex-start' }}><p>No session is planned yet. Coach can suggest a first one of about 20 minutes.</p><Btn kind="go" onClick={onOpen}>Plan a first session</Btn></div>;
   return (
     <div className="stack" style={{ gap: '.75rem', alignItems: 'flex-start' }}>
-      <p><b>{NEXT.title}</b>, about {NEXT.minutes} minutes. {long ? '' : `Starts with ${NEXT.moves[0].toLowerCase()}.`}</p>
-      {open || long ? <ul className="small soft">{NEXT.moves.map((move, i) => <li key={move}>{move}, {NEXT.sets[i]}</li>)}</ul> : null}
-      {long ? null : <Btn kind="sm" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Close the list' : 'See what is in it'}</Btn>}
+      <p><b>{NEXT.title}</b>, about {NEXT.minutes} minutes. {full ? '' : `Starts with ${NEXT.moves[0].toLowerCase()}.`}</p>
+      {open ? <ul className="small soft" style={{ lineHeight: 1.6 }}>{NEXT.moves.map((move, i) => <li key={move}>{move}, {NEXT.sets[i]}</li>)}</ul> : null}
+      {full ? null : <Btn kind="sm" onClick={() => setAsked(!asked)} aria-expanded={open}>{open ? 'Close the list' : 'See what is in it'}</Btn>}
     </div>
   );
 }
@@ -235,7 +237,7 @@ export function CoachNote({ empty }: { empty?: boolean }) {
   );
 }
 /** A piece's inside, without a heading or a box: each version decides how a page is built from these. */
-export function Piece({ id, empty, tall, brief, plain, onPlan }: { id: PieceId; empty?: boolean; tall?: string; brief?: boolean; plain?: boolean; onPlan?: () => void }) {
+export function Piece({ id, empty, tall, brief, plain, quiet, onPlan }: { id: PieceId; empty?: boolean; tall?: string; brief?: boolean; plain?: boolean; quiet?: boolean; onPlan?: () => void }) {
   if (id === 'next') return <NextUp empty={empty} onOpen={onPlan} />;
   if (id === 'week') return <WeekAhead empty={empty} />;
   if (id === 'coach') return <CoachNote empty={empty} />;
@@ -243,12 +245,20 @@ export function Piece({ id, empty, tall, brief, plain, onPlan }: { id: PieceId; 
   const said = tell(report);
   return (
     <div className="stack" style={{ gap: '.5rem' }}>
-      <p><span className="big">{said.big}</span> <span className="soft">{said.bigNote}</span></p>
+      {quiet ? null : <p><span className="big">{said.big}</span> <span className="soft">{said.bigNote}</span></p>}
       {brief ? null : <p className="say">{said.say}</p>}
       <Chart report={report} tall={tall} plain={plain} />
       {said.care && !brief ? <p className="small soft say">{said.care}</p> : null}
     </div>
   );
+}
+
+/** Pieces in two columns that each fill from the top, so a short piece never leaves a hole beside a tall one. */
+export function Stacks({ ids, split, gap, side, children }: { ids: readonly PieceId[]; split?: string; gap?: string; side?: (id: PieceId, index: number) => 0 | 1; children: (id: PieceId) => ReactNode }) {
+  const wide = useWide(), of = side ?? ((_id: PieceId, index: number) => (index % 2) as 0 | 1);
+  const style = css({ ...(split ? { '--split': split } : {}), ...(gap ? { '--gap': gap } : {}) });
+  if (!wide) return <div className="stacks"><div>{ids.map(children)}</div></div>;
+  return <div className="stacks" style={style}>{([0, 1] as const).map((column) => <div key={column}>{ids.filter((id, i) => of(id, i) === column).map(children)}</div>)}</div>;
 }
 
 /* ---------------- the site around a page ---------------- */

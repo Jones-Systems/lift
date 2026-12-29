@@ -29,6 +29,7 @@ const SHEET = `
 .v6 .test{min-height:calc(100% - 5rem);display:flex;flex-direction:column;padding:0 1.25rem 2rem}
 .v6.wide .test{padding:0 3rem 2rem}
 .v6 .test .ask{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.75rem 2rem;padding:0 0 1.25rem}
+.v6.wide .wonder{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5rem;padding-top:1rem}
 .v6 .pair{display:grid;gap:1rem;flex:1}
 .v6.wide .pair{grid-template-columns:1fr 1fr;gap:2.5rem}
 .v6 .lens{display:flex;flex-direction:column;gap:1rem}
@@ -70,7 +71,7 @@ export function V6({ state }: VersionProps) {
   const wide = useRoomy(), site = useSite(6), [empty, setEmpty] = useState(state === 'empty');
   const later: Fit = { ...START, first: 'done', asks: R.pressing, shows: 'thennow', tabs: BODY_TABS };
   const page = useTrail<Kept>({ fit: state === 'later' ? later : START, where: 'web' });
-  const draft = useTrail<Fit>(page.now.fit), [round, setRound] = useState<number | null>(state === 'change' ? 0 : state === 'report' ? 2 : state === 'many' ? 3 : null), [only, setOnly] = useState(false), [asked, setAsked] = useState(state === 'many'), [side, setSide] = useState<'a' | 'b'>('a'), [ending, setEnding] = useState(false);
+  const draft = useTrail<Fit>(page.now.fit), [round, setRound] = useState<number | null>(state === 'change' ? 0 : state === 'report' ? 2 : state === 'many' ? 3 : null), [only, setOnly] = useState(false), [asked, setAsked] = useState(state === 'many'), [side, setSide] = useState<'a' | 'b'>('a'), [ending, setEnding] = useState(false), [peek, setPeek] = useState<string>(QUESTIONS[0]);
   const { fit, where } = page.now, now = round === null ? null : ROUNDS[round], needsQuestion = now?.id === 'shows' && !asked;
   const begin = (at: number, single: boolean) => { draft.change(fit, 'quiet', ''); setRound(at); setOnly(single); setAsked(false); setEnding(false); setSide('a'); };
   const advance = () => { setSide('a'); if (round === null) return; if (only || round === ROUNDS.length - 1) { setRound(null); setEnding(true); } else setRound(round + 1); };
@@ -95,8 +96,9 @@ export function V6({ state }: VersionProps) {
     <Frame v={6} skin="ref" sheet={SHEET}>
       <Top tabs={fit.tabs} tab={site.tab} onTab={(tab) => { site.go(tab); setRound(null); setEnding(false); }} sample={!empty || round !== null || ending} onOut={site.leave} menu={[{ label: 'Fit this page to me', act: () => { site.go('start'); begin(0, false); } }]} />
       {site.tab !== 'start' ? <OtherTab tab={site.tab} empty={empty} /> : needsQuestion ? (
-        <section className="test arrive"><div className="ask"><div className="stack" style={{ gap: '.5rem' }}><h1 className="title">What do you most want to know?</h1><p className="soft">Pick one. Then you’ll see two ways to answer it.</p></div></div>
-          <div className="stack" style={{ alignItems: 'flex-start', gap: '.5rem' }}>{QUESTIONS.map((q) => { const a = ask(q); return a.kind === 'report' ? <Btn key={q} onClick={() => { draft.change({ ...draft.now, asks: reportId(a.report) }, 'choice', 'Question chosen.'); if (a.report.what === 'sets') advance(); setAsked(true); }}>{q}</Btn> : null; })}</div></section>
+        <section className="test arrive"><div className="ask"><div className="stack" style={{ gap: '.5rem' }}><h1 className="title">What do you most want to know?</h1><p className="soft">Pick one. Then you’ll see two ways to answer it.</p></div><Btn kind="bare" onClick={() => setRound(null)}>Stop here</Btn></div>
+          <div className="wonder"><div className="stack" style={{ alignItems: 'flex-start', gap: '.5rem' }}>{QUESTIONS.map((q) => { const a = ask(q); return a.kind === 'report' ? <span key={q} onMouseEnter={() => setPeek(q)} onFocus={() => setPeek(q)}><Btn onClick={() => { draft.change({ ...draft.now, asks: reportId(a.report) }, 'choice', 'Question chosen.'); if (a.report.what === 'sets') advance(); setAsked(true); }}>{q}</Btn></span> : null; })}</div>
+          {wide ? (() => { const a = ask(peek); return a.kind === 'report' ? <div className="part arrive" key={peek} aria-hidden="true"><Piece id={reportId(a.report)} tall="13rem" plain /></div> : null; })() : null}</div></section>
       ) : now || ending ? (
         <section className="test arrive" key={ending ? 'end' : now?.id}>
           <div className="ask"><div className="stack" style={{ gap: '.25rem' }}><p className="soft">{ending ? 'Last one' : `${round! + 1} of ${ROUNDS.length}. Only one thing differs: ${now!.differ.toLowerCase()}.`}</p><h1 className="title">This one, or this one?</h1></div>

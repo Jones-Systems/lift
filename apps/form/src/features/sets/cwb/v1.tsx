@@ -5,7 +5,7 @@ import {
   ALL_TABS, CATALOG, CROWDED, FOCUS_NAMES, NORMAL, R, SPAN_NAMES, TAB_NAMES, WHAT_NAMES, canFocus, moved, nameOf, placed, reportId, reportOf, tell, tidyReport, without,
   type Focus, type Page, type PieceId, type Report, type Span, type TabId, type VersionProps, type What,
 } from './shared';
-import { Btn, Frame, Icon, IconButton, OtherTab, Piece, SignedOut, Top, Undo, WhereLine, useArrive, useEscape, useSite, useTrail, useWide, type Changes } from './kit';
+import { Btn, Frame, Icon, IconButton, OtherTab, Piece, SignedOut, Stacks, Top, Undo, UndoGone, WhereLine, useArrive, useEscape, useRoomy, useSite, useTrail, useWide, type Changes } from './kit';
 
 const LIMIT = 6;
 const SHEET = `
@@ -13,20 +13,17 @@ const SHEET = `
 .v1 .page{flex:1 1 auto;min-width:0;padding:1rem 1.25rem 5rem;max-width:84rem;margin:0 auto}
 .v1.wide .page{padding:1.25rem 3rem 4rem}
 .v1 .lead{display:flex;flex-wrap:wrap;gap:.75rem 2rem;align-items:flex-end;justify-content:space-between;margin-bottom:2rem}
-.v1 .flow{display:grid;gap:2.5rem}
-.v1.wide .flow{grid-template-columns:repeat(12,1fr);gap:2.5rem 3.5rem;align-items:start}
 .v1 .part{position:relative;min-width:0;display:flex;flex-direction:column;gap:.5rem}
-.v1.wide .part{grid-column:span 5}
-.v1.wide .part.broad{grid-column:span 7}
-.v1.wide .part.full{grid-column:span 12}
+.v1 .part.full{margin-bottom:2.5rem}
 .v1 .part.field{background:var(--quiet);border-radius:1.75rem;padding:1.5rem}
 .v1.wide .part.field{padding:1.5rem 2rem}
 .v1 .editing .part{outline:1.5px dashed color-mix(in srgb,var(--ink),transparent 60%);outline-offset:.75rem;border-radius:1rem}
 .v1 .editing .part.field{outline-offset:0;border-radius:1.75rem}
 .v1 .editing .part.over{outline:3px solid var(--go)}
-.v1 .flow .part.ghost{outline:2.5px dashed var(--go);outline-offset:.75rem;border-radius:1rem;animation:cwb-in .24s ease-out}
-.v1 .flow .part.ghost.field{outline-offset:0}
+.v1 .page .part.ghost{outline:2.5px dashed var(--go);outline-offset:.75rem;border-radius:1rem;animation:cwb-in .24s ease-out}
+.v1 .page .part.ghost.field{outline-offset:0}
 .v1 .tools{display:flex;flex-wrap:wrap;align-items:center;margin:-.375rem 0 0 -.75rem}
+.v1 .tools .btn.bare{margin:0}
 .v1 .tools .hold{cursor:grab;color:var(--soft);display:inline-flex;padding:.75rem}
 .v1.slim .tools .hold{display:none}
 .v1 .drawer{background:var(--tint);display:flex;flex-direction:column;gap:1.25rem;animation:v1-in .28s ease-out}
@@ -48,17 +45,19 @@ const SHEET = `
 `;
 const FIELD: readonly PieceId[] = [R.lifted, R.pressing];
 const NARROW: readonly PieceId[] = ['next', R.sets, 'coach'];
-/** Wide and narrow pieces pair up across the page: a chart takes seven parts of twelve, a short list takes five. */
-const shape = (id: PieceId) => (id === 'week' ? 'full' : NARROW.includes(id) || id === R.minutes || id === R.alignment ? '' : 'broad');
+/** The page has a wide side and a narrow side. Charts start on the wide one, short lists on the narrow one. */
+const startsWide = (id: PieceId) => !(NARROW.includes(id) || id === R.minutes || id === R.alignment);
+type Mine = Page & { flipped: readonly PieceId[] };
 
 export function V1({ state }: VersionProps) {
-  const start: Page = state === 'many' ? CROWDED : state === 'later' ? { ...NORMAL, pieces: ['next', R.pressing, R.strength, R.sets], tabs: ['start', 'plan', 'body', 'coach'] } : NORMAL;
-  const [empty, setEmpty] = useState(state === 'empty');
-  const page = useTrail<Page>(start), site = useSite(1);
+  const base: Mine = { ...NORMAL, flipped: [] }, start: Mine = state === 'many' ? { ...base, pieces: CROWDED.pieces } : state === 'later' ? { ...base, pieces: ['next', R.pressing, R.strength, R.sets], tabs: ['start', 'plan', 'body', 'coach'] } : base;
+  const [empty, setEmpty] = useState(state === 'empty'), wide = useRoomy();
+  const page = useTrail<Mine>(start), site = useSite(1);
   const [editing, setEditing] = useState(state === 'change' || state === 'report' || state === 'many'), [ghost, setGhost] = useState<PieceId | null>(null);
   const [making, setMaking] = useState<Report | null>(state === 'report' ? { what: 'strength', focus: 'press', span: 26 } : null);
   const [drag, setDrag] = useState<PieceId | null>(null), [over, setOver] = useState<PieceId | null>(null), [full, setFull] = useState<PieceId | null>(null);
-  const { pieces, tabs } = page.now;
+  const { pieces, tabs, flipped } = page.now, isWide = (id: PieceId) => startsWide(id) !== flipped.includes(id);
+  const step = (id: PieceId, by: 1 | -1) => { const peers = pieces.filter((other) => other !== 'week' && isWide(other) === isWide(id)), next = peers[peers.indexOf(id) + by]; return next === undefined ? null : moved(pieces, id, pieces.indexOf(next) - pieces.indexOf(id)); };
   const close = () => { setEditing(false); setMaking(null); setGhost(null); setFull(null); };
   useEscape(editing, () => { if (making) setMaking(null); else close(); });
   const add = (id: PieceId) => {
@@ -81,35 +80,37 @@ export function V1({ state }: VersionProps) {
         <div className="stage">
           <div className={`page ${editing ? 'editing' : ''}`}>
             <div className="lead">
-              <div className="stack" style={{ gap: '.25rem' }}><p className="soft">Sunday, December 27</p><h1 className="title">{heading}</h1></div>
+              <div className="stack" style={{ gap: '.25rem' }}><p className="soft">Sunday, December 27</p><h1 className="title">{heading}</h1><div><UndoGone here={pieces} of={page} /></div></div>
               {editing ? null : <div className="row">{empty ? <Btn onClick={() => setEmpty(false)}>See it with sample numbers</Btn> : null}<Btn onClick={() => { setEditing(true); page.quiet(); }}>Change this page</Btn></div>}
             </div>
-            <div className="flow">
-              {shown.map((id, i) => {
-                const isGhost = id === trying && !pieces.includes(id), name = nameOf(id);
+            {(() => {
+              const draw = (id: PieceId) => {
+                const isGhost = id === trying && !pieces.includes(id), name = nameOf(id), full = id === 'week', up = step(id, -1), down = step(id, 1);
                 return (
-                  <section key={id} aria-label={name} className={`part ${shape(id)} ${FIELD.includes(id) ? 'field' : ''} ${isGhost ? 'ghost' : ''} ${over === id && drag !== id ? 'over' : ''}`}
+                  <section key={id} aria-label={name} className={`part ${full ? 'full' : ''} ${FIELD.includes(id) ? 'field' : ''} ${isGhost ? 'ghost' : ''} ${over === id && drag !== id ? 'over' : ''}`}
                     draggable={editing && !isGhost} onDragStart={(e) => { setDrag(id); e.dataTransfer.effectAllowed = 'move'; }} onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(id); } }}
                     onDragEnd={() => { setDrag(null); setOver(null); }}
                     onDrop={(e) => { e.preventDefault(); if (drag && drag !== id) page.change({ ...page.now, pieces: placed(pieces, drag, id) }, drag, 'Moved.'); setDrag(null); setOver(null); }}>
                     {isGhost ? <p><b>Trying it here.</b> It isn’t on your page yet.</p> : null}
                     {editing && !isGhost ? <div className="tools"><span className="hold"><Icon name="grip" /></span>
-                      <IconButton name="up" label={`Move ${name} earlier`} disabled={i === 0} onClick={() => page.change({ ...page.now, pieces: moved(pieces, id, -1) }, id, 'Moved earlier.')} />
-                      <IconButton name="down" label={`Move ${name} later`} disabled={i === shown.length - 1} onClick={() => page.change({ ...page.now, pieces: moved(pieces, id, 1) }, id, 'Moved later.')} />
+                      {full ? null : <><IconButton name="up" label={`Move ${name} up`} disabled={!up} onClick={() => { if (up) page.change({ ...page.now, pieces: up }, id, 'Moved up.'); }} />
+                        <IconButton name="down" label={`Move ${name} down`} disabled={!down} onClick={() => { if (down) page.change({ ...page.now, pieces: down }, id, 'Moved down.'); }} />
+                        {wide ? <IconButton name={isWide(id) ? 'narrow' : 'wide'} label={`Make ${name} ${isWide(id) ? 'narrower' : 'wider'}`} onClick={() => page.change({ ...page.now, flipped: flipped.includes(id) ? without(flipped, id) : [...flipped, id] }, id, isWide(id) ? 'Narrower now.' : 'Wider now.')} /> : null}</>}
                       <Btn kind="bare sm" onClick={() => takeOff(id)}>Take off</Btn></div> : null}
                     <div><Undo at={id} of={page} /></div>
                     <h2 className="h">{name}</h2>
                     <Piece id={id} empty={empty} tall={FIELD.includes(id) ? '9.5rem' : undefined} onPlan={() => site.go('coach')} />
                   </section>
                 );
-              })}
-              {shown.length === 0 ? <p className="say">Nothing is on the page. Add a piece from the list, or go back to how Form set it.</p> : null}
-            </div>
+              };
+              return <>{shown.includes('week') ? draw('week') : null}<Stacks ids={without(shown, 'week' as PieceId)} split="minmax(0,5fr) minmax(0,7fr)" side={(id) => (isWide(id) ? 1 : 0)}>{draw}</Stacks></>;
+            })()}
+            {shown.length === 0 ? <p className="say">Nothing is on the page. Add a piece from the list, or go back to how Form set it.</p> : null}
           </div>
           {editing ? (
             <Drawer page={page.now} making={making} full={full} count={pieces.length} onMake={setMaking} onGhost={setGhost} onAdd={add} onSwap={swapIn} onCancelFull={() => setFull(null)} onClose={close}
               onWhere={(next) => page.change({ ...page.now, where: next }, 'where', next === 'both' ? 'Your phone will match.' : 'Only this website now.')}
-              onNormal={() => page.change(NORMAL, 'drawer', 'Back to how Form set it.')} undo={page} />
+              onNormal={() => page.change(base, 'drawer', 'Back to how Form set it.')} undo={page} />
           ) : null}
         </div>
       )}

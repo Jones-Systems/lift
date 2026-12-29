@@ -2,7 +2,7 @@
 // made for a coach or a physio, checked line by line, and handed over. Learned from the one-page letter you bring along.
 import { useState } from 'react';
 import { ALL_TABS, NORMAL, QUESTIONS, R, TAB_NAMES, WEEKS, ask, moved, nameOf, questionFor, reportId, reportOf, tell, without, type PieceId, type TabId, type VersionProps, type Where } from './shared';
-import { Btn, Chart, Frame, Icon, IconButton, NextUp, OtherTab, SignedOut, Top, Undo, WeekAhead, WhereLine, css, useSite, useTrail } from './kit';
+import { Btn, Chart, Frame, Icon, IconButton, NextUp, OtherTab, SignedOut, Top, Undo, UndoGone, WeekAhead, WhereLine, css, useSite, useTrail } from './kit';
 
 type SheetId = 'me' | 'coach' | 'physio';
 type Item = { id: PieceId; small: boolean };
@@ -42,6 +42,7 @@ const SHEET = `
 .v7 .side .line{display:flex;align-items:center;gap:.5rem;min-height:2.75rem;width:calc(100% + 1.25rem);margin-inline:-.625rem;padding:.25rem .625rem;border-radius:.75rem;line-height:1.3}
 .v7 .side .line:hover{background:var(--quiet)}
 .v7 .side .line .end{margin-left:auto;color:var(--go);font-family:var(--t6);white-space:nowrap}
+.v7 .onlink .btn:not(.on):not(.go):not(.bare){background:#fffefb}
 .v7 .check li{padding:.25rem 0 .25rem 1.75rem;position:relative}
 .v7 .check li svg{position:absolute;left:0;top:.5rem;color:var(--go)}
 .v7 .onlink{background:var(--quiet);border-radius:1.25rem;padding:1.25rem;display:flex;flex-direction:column;gap:.75rem;align-items:flex-start}
@@ -96,8 +97,8 @@ export function V7({ state }: VersionProps) {
               </>
             ) : changing ? (
               <>
-                <div className="row" style={{ justifyContent: 'space-between' }}><h2 className="h">{about.ask}</h2><Btn kind="go sm" onClick={() => { setChanging(false); setTight(null); }}>Done</Btn></div>
-                <Undo at="side" of={desk} />
+                <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap', alignItems: 'flex-start' }}><h2 className="h">{about.ask}</h2><Btn kind="go sm" onClick={() => { setChanging(false); setTight(null); }}>Done</Btn></div>
+                <Undo at="side" of={desk} /><UndoGone here={items.map((item) => item.id)} of={desk} />
                 {tight ? <div className="onlink"><p><b>{nameOf(tight)} doesn’t fit.</b> One sheet is all there is, so something has to give.</p><div className="row">{left >= 1 && !items.some((it) => it.id === tight) ? <Btn kind="sm" onClick={() => add(tight, true)}>Add it as a sentence</Btn> : null}{items.filter((it) => !it.small && reportOf(it.id)).slice(0, 2).map((it) => <Btn key={it.id} kind="sm" onClick={() => { const shrunk = items.map((x) => (x === it ? { ...it, small: true } : x)), fits = ROOM - used(shrunk) >= takes({ id: tight, small: false }); setItems([...shrunk.filter((x) => x.id !== tight), { id: tight, small: !fits }], tight, `${nameOf(it.id)} is a sentence now.`); setTight(null); }}>Make {nameOf(it.id).toLowerCase()} smaller</Btn>)}<Btn kind="bare sm" onClick={() => setTight(null)}>Leave it off</Btn></div></div> : null}
                 <div>{asks.map((id) => <button type="button" key={id} className="line" onClick={() => add(id)}><span>{questionFor(reportOf(id)!)}</span><span className="end">Add</span></button>)}
                   {offers.filter((id) => !reportOf(id)).map((id) => <button type="button" key={id} className="line" onClick={() => add(id)}><span>{id === 'next' ? 'What’s my next session?' : 'What does my week look like?'}</span><span className="end">Add</span></button>)}</div>

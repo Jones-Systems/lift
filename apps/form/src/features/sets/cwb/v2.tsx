@@ -5,7 +5,7 @@ import {
   ALL_TABS, NORMAL, QUESTIONS, R, SPAN_NAMES, TAB_NAMES, WHERE_SAYS, ask, canFocus, moved, questionFor, reportId, reportOf, tell, without,
   type Focus, type PieceId, type Report, type Span, type TabId, type VersionProps, type Where,
 } from './shared';
-import { Btn, CareNote, Chart, Frame, IconButton, NextUp, Numbers, OtherTab, SignedOut, Top, Undo, WhereLine, cantSay, useRoomy, useSite, useTrail } from './kit';
+import { Btn, CareNote, Chart, Frame, IconButton, NextUp, Numbers, OtherTab, SignedOut, Top, Undo, UndoGone, WhereLine, cantSay, useRoomy, useSite, useTrail } from './kit';
 
 type Kept = { asked: readonly PieceId[]; tabs: readonly TabId[]; where: Where };
 const SHEET = `
@@ -61,7 +61,7 @@ export function V2({ state }: VersionProps) {
       </li>
     );
   };
-  const hints = QUESTIONS.filter((q) => { const a = ask(q); return a.kind === 'report' && !asked.includes(reportId(a.report)); }).slice(0, wide ? 2 : 1);
+  const hints = QUESTIONS.filter((q) => { const a = ask(q); return a.kind === 'report' && q !== text && !asked.includes(reportId(a.report)); }).slice(0, wide ? 2 : 1);
   return (
     <Frame v={2} skin="std" sheet={SHEET}>
       <Top tabs={tabs} tab={site.tab} onTab={site.go} sample={!empty} onOut={site.leave} menu={[{ label: 'Choose my tabs', act: () => { site.go('start'); setView({ kind: 'tabs' }); } }]} />
@@ -79,7 +79,7 @@ export function V2({ state }: VersionProps) {
               <h2 className="h" style={{ paddingBottom: '.5rem' }}>Your questions</h2>
               <ul>{asked.slice(0, SHOWN).map(row)}</ul>
               {asked.length > SHOWN ? <details className="older"><summary>{asked.length - SHOWN} you haven’t opened in a while</summary><ul>{asked.slice(SHOWN).map((id, i) => row(id, i + SHOWN))}</ul></details> : null}
-              <Undo at="list" of={kept} />
+              <Undo at="list" of={kept} /><UndoGone here={asked} of={kept} />
               <div className="foot"><WhereLine where={where} onWhere={(next) => kept.change({ ...kept.now, where: next }, 'where', next === 'both' ? 'Your phone will show these too.' : 'Only on this website.')} /><Undo at="where" of={kept} />
                 <Btn kind="bare" onClick={() => { kept.change(FIRST, 'list', 'Back to Form’s own questions.'); setView(null); }}>Back to Form’s own questions</Btn></div>
             </nav>
@@ -88,7 +88,7 @@ export function V2({ state }: VersionProps) {
                 <>
                   <h1 className="title">{questionFor(report)}</h1>
                   {empty ? <><p className="lede">There’s nothing to answer from yet. {report.what === 'strength' ? 'This one needs two months with the same lift.' : 'It fills in after your first session.'} The question can wait here for you.</p><div><Btn onClick={() => setEmpty(false)}>See an answer with sample numbers</Btn></div></> : (
-                    <><p className="lede">{said.say}</p><Chart report={report} tall={wide ? '12rem' : '9rem'} />{said.care ? <p className="soft">{said.care}</p> : null}</>
+                    <><p className="lede">{said.say}</p><Chart report={report} tall={wide ? '10.5rem' : '9rem'} />{said.care ? <p className="soft">{said.care}</p> : null}</>
                   )}
                   {open.kind === 'new' ? <div className="hold"><span><b>Not kept yet.</b> Keep it and it opens first when you come here.</span><span className="row"><Btn kind="go" onClick={() => keep(reportId(report))}>Keep this answer</Btn><Btn kind="bare" onClick={() => { setView(null); setText(''); }}>No thanks</Btn></span></div> : null}
                   {empty ? null : <div className="row"><span className="soft">Look again at</span>
@@ -100,7 +100,7 @@ export function V2({ state }: VersionProps) {
               {open.kind === 'care' ? <><h1 className="title">Please ask a person about that.</h1><CareNote /><div className="row"><Btn onClick={() => site.go('coach')}>Tell Coach what to leave out</Btn><Btn kind="bare" onClick={() => setView(null)}>Back to my questions</Btn></div></> : null}
               {open.kind === 'unknown' ? <><h1 className="title">I can’t answer that one.</h1><p className="lede">{cantSay(open.about)} You could ask one of these instead.</p><div className="stack" style={{ gap: '.25rem', alignItems: 'flex-start' }}>{QUESTIONS.slice(0, 3).map((q) => <Btn key={q} kind="bare" onClick={() => put(q)}>{q}</Btn>)}</div></> : null}
               {open.kind === 'tabs' ? (
-                <><h1 className="title">Which tabs do I see?</h1><p className="lede">You see {tabs.length} along the top. Tap one to add it or put it away. Start always stays.</p>
+                <><h1 className="title">Which tabs do I see?</h1><p className="lede">You see {tabs.length} along the top. Tap one to add it or put it away. Today always stays.</p>
                   <div className="row">{ALL_TABS.map((id) => <Btn key={id} on={tabs.includes(id)} disabled={id === 'start'} onClick={() => kept.change({ ...kept.now, tabs: tabs.includes(id) ? without(tabs, id) : [...tabs, id] }, 'tabs', tabs.includes(id) ? `${TAB_NAMES[id]} is put away.` : `${TAB_NAMES[id]} is at the top.`)}>{TAB_NAMES[id]}</Btn>)}</div>
                   <div><Undo at="tabs" of={kept} /></div><p className="soft">{WHERE_SAYS[where]}</p></>
               ) : null}
