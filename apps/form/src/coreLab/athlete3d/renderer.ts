@@ -78,7 +78,7 @@ float h3(vec3 p){ p=fract(p*vec3(.1031,.1103,.0973)); p+=dot(p,p.yxz+33.33); ret
 float n3(vec3 x){ vec3 p=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h3(p),h3(p+vec3(1,0,0)),f.x),mix(h3(p+vec3(0,1,0)),h3(p+vec3(1,1,0)),f.x),f.y),mix(mix(h3(p+vec3(0,0,1)),h3(p+vec3(1,0,1)),f.x),mix(h3(p+vec3(0,1,1)),h3(p+1.),f.x),f.y),f.z); }
 float spot(vec3 p, vec3 c, vec3 r){ vec3 d=(p-c)/r; return exp(-dot(d,d)); }
 void main(){
-  vec3 p=vRest, q=vec3(abs(p.x),p.yz), V=normalize(uEye-vPos), N=normalize(vNor); bool inner=!gl_FrontFacing; if(inner) N=-N;
+  vec3 p=vRest, q=vec3(abs(p.x),p.yz), V=normalize(uEye-vPos), N=normalize(vNor); bool inner=!gl_FrontFacing&&(dot(N,V)<-.12||(vExtra.w>.5&&vExtra.w<1.5&&vExtra.z<.07)); if(inner) N=-N;
   float made=vExtra.w, head=made<.5?smoothstep(.4,.6,vExtra.z):0., arm=vExtra.y, flesh=0., cloth=1., gloss=0.; vec3 base;
   if(made>2.5){
     // One closed shoe: a pale sole, a seam above it, a tongue with laces.
@@ -104,6 +104,7 @@ void main(){
   vec3 room=mix(uGround,uSky,N.y*.5+.5)*ao*near;
   vec3 c=base*(uKey*key*mix(1.,ao*near,.45)+room);
   c+=base*uBack*rim*(.35+.65*smoothstep(-.2,.6,N.y))*mix(.75,1.1,cloth)*ao; c+=uKey*gloss*pow(max(dot(N,normalize(uL+V)),0.),22.)*sh*ao;
+  if(inner) c+=base*.06;
   col=vec4(show(c),1.);
 }`.replace('FACE', FACE).replaceAll('EYEAT', vec3(EYE)).replaceAll('EYER', EYE_R.toFixed(4));
 const FS_NONE = `#version 300 es

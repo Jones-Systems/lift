@@ -50,7 +50,7 @@ function Day({ day, waiting, open, style }: { day: DayMark; waiting: boolean; op
 }
 
 /** The one mark a day carries. */
-export function DayState({ day, waiting }: { day: Pick<DayMark, 'done' | 'planned' | 'snack'>; waiting?: boolean }) {
+function DayState({ day, waiting }: { day: Pick<DayMark, 'done' | 'planned' | 'snack'>; waiting?: boolean }) {
   const ground = useGround();
   if (day.done) return <Done size={t.week.mark} level={1} />;
   const ring = day.planned || waiting;

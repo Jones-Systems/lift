@@ -4,7 +4,7 @@ import { haptic } from '../../../../features/shared/motion';
 import { sameDay } from '../../../demoStore';
 import { partial } from '../../../progress/model';
 import { countOf, type Snack } from '../model';
-import { DawnScroll, Rise } from '../motion';
+import { DawnScroll } from '../motion';
 import { Fold, useFold } from '../plan/fold';
 import { p } from '../plan/tokens';
 import { Calendar } from '../progress/Calendar';
@@ -92,14 +92,15 @@ export function History() {
       </View>
     );
   }
+  // Large words need the whole line for the title, so the calendar opens from the line below it.
+  const toggleCalendar = <Button kind="plain" icon={large || !wide ? undefined : calendar ? 'x' : 'calendar-days'} label={calendar ? 'Close calendar' : 'Open calendar'} text={calendar ? 'Close' : 'Calendar'} onPress={() => showCalendar(!calendar)} style={large ? s.under : s.edge} />;
   return (
     <View style={s.fill}>
-      <Head title="Workout history" back={go.back}>
-        <Button kind="plain" icon={large || !wide ? undefined : calendar ? 'x' : 'calendar-days'} label={calendar ? 'Close calendar' : 'Open calendar'} text={calendar ? 'Close' : 'Calendar'} onPress={() => showCalendar(!calendar)} style={s.edge} />
-      </Head>
+      <Head title="Workout history" back={go.back}>{!large && toggleCalendar}</Head>
       <View ref={frame} collapsable={false} style={s.fill}>
         <DawnScroll ref={scroll} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} contentContainerStyle={s.page}>
           <View style={[s.top, { paddingHorizontal: gutter }]}>
+            {large && toggleCalendar}
             <Fold fold={month}><View style={s.month}><Calendar workouts={workouts} snacks={snacks} now={now} go={goTo} /></View></Fold>
             <Segments label="Show" options={kinds} value={kind} onChange={next => setKind(next)} />
           </View>
@@ -119,10 +120,8 @@ export function History() {
             )}
             {weeks.slice(0, shown).map((week, i) => (
               <View key={week.start} style={i > 0 && s.week}>
-                <Rise>
-                  <Txt role="title" header>{week.title}</Txt>
-                  <Txt role="small" tone="muted">{[week.range, tally(week.workouts, week.snacks)].filter(Boolean).join('. ')}</Txt>
-                </Rise>
+                <Txt role="title" header>{week.title}</Txt>
+                <Txt role="small" tone="muted">{[week.range, tally(week.workouts, week.snacks)].filter(Boolean).join('. ')}</Txt>
                 <View style={s.items}>
                   {week.items.map(({ key, workout, snack }) => (
                     <View key={key} ref={mark(key)} collapsable={false}
@@ -148,6 +147,7 @@ const s = StyleSheet.create({
   page: { flexGrow: 1 },
   /** Its words end where the page's own edge is. */
   edge: { paddingRight: 0 },
+  under: { alignSelf: 'flex-start', paddingLeft: 0 },
   top: { paddingTop: d.gap.xs, paddingBottom: d.gap.lg },
   month: { paddingBottom: d.gap.lg },
   unfinished: { gap: d.gap.xs, marginBottom: d.gap.xl },

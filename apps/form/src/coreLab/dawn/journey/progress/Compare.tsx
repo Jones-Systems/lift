@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { Fill, Rise } from '../motion';
+import { Fill } from '../motion';
 import { d, Txt, useGround } from '../ui';
 import { comparison, minutesText, weightText, type Sum, type Unit } from './data';
 import { g } from './tokens';
@@ -15,7 +15,7 @@ export function Compare({ now, before, noun, back, names, unit }: {
     ['Minutes', now.active + now.extra, before.active + before.extra, minutesText],
   ] as const).filter(([, a, b]) => a + b > 0);
   return (
-    <Rise>
+    <View>
       <Txt role="title" header>{title}</Txt>
       <Txt tone="muted">{words}</Txt>
       {pairs.map(([label, a, b, text]) => {
@@ -35,7 +35,7 @@ export function Compare({ now, before, noun, back, names, unit }: {
           </View>
         );
       })}
-    </Rise>
+    </View>
   );
 }
 

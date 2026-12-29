@@ -4,7 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { setLabel } from '../model';
-import { lift, Rise, useFirstSight } from '../motion';
+import { lift, useFirstSight } from '../motion';
 import { Still } from '../Turnable';
 import { d, Txt, useGround, useLarge } from '../ui';
 import { shortDay, type Best, type Step, type Unit } from './data';
@@ -16,7 +16,7 @@ export function BestSets({ best, unit }: { best: readonly Best[]; unit: Unit }) 
   return (
     <View style={s.list}>
       {best.map(({ mover, set, at, line }, i) => (
-        <Rise key={mover.id} index={i}>
+        <View key={mover.id}>
           <View accessible accessibilityLabel={`${mover.name}. ${setLabel(set, unit)}. ${shortDay(at)}`} style={s.row}>
             <Still move={mover} size={g.still} />
             <View style={s.words}>
@@ -26,7 +26,7 @@ export function BestSets({ best, unit }: { best: readonly Best[]; unit: Unit }) 
             </View>
             {!large && line.length > 2 && <Spark line={line} />}
           </View>
-        </Rise>
+        </View>
       ))}
     </View>
   );

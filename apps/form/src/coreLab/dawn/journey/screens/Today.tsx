@@ -45,6 +45,7 @@ export function Today() {
   const at = active ? standing(active) : undefined;
   const move = active ? at?.move : saved || paused ? undefined : plan.moves[0];
   const short = page.height < t.short;
+  const brief = large && page.width < t.narrow;
   /** The words and buttons keep this much of the width, so the person has the rest to themselves. */
   const column = Math.round((page.width - gutter * 2) * t.hero.words);
   const height = large ? t.hero.large : short ? t.hero.short : t.hero.tall;
@@ -92,11 +93,13 @@ export function Today() {
         old.width === layout.width && old.height === layout.height ? old : layout)}>
         <View style={[s.header, inset]}>
           <View accessible accessibilityLabel={new Date(now).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} style={s.date}>
-            <Txt role="title">{new Date(now).toLocaleDateString('en-US', { weekday: 'long' })}</Txt>
-            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}</Txt>
+            <Txt role="title">{new Date(now).toLocaleDateString('en-US', { weekday: brief ? 'short' : 'long' })}</Txt>
+            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { month: brief ? 'short' : 'long', day: 'numeric' })}</Txt>
           </View>
-          <Way icon="calendar-days" label="Schedule" onPress={go.schedule} />
-          <Way icon="settings" label="Settings" onPress={go.settings} />
+          <View style={s.ways}>
+            <Way icon="calendar-days" label="Schedule" onPress={go.schedule} />
+            <Way icon="settings" label="Settings" onPress={go.settings} />
+          </View>
         </View>
         <View style={large ? undefined : { paddingHorizontal: gutter - d.gap.xs }}><Week week={week} waiting={waiting} open={openDay} /></View>
 
@@ -134,10 +137,11 @@ export function Today() {
 
 function Paused() {
   const { profile, resumeTraining, go } = useDawn();
+  const large = useLarge();
   const gutter = useGutter();
   return (
     <View style={[s.stacked, { paddingHorizontal: gutter }]}>
-      <Txt role="huge" header style={t.hero.title}>Training is paused</Txt>
+      <Txt role={large ? 'big' : 'huge'} header style={!large && t.hero.title}>Training is paused</Txt>
       <Txt role="lead" tone="muted">Take the time you need. Your plan will be here when you’re ready.</Txt>
       <View style={s.actions}>
         {profile.avoid === 'pause' && <Button label="Resume training" onPress={resumeTraining} testID="dawn-workout" />}
@@ -160,7 +164,7 @@ function Finished({ session }: { session: Session }) {
   return (
     <View style={[s.stacked, { paddingHorizontal: gutter }]}>
       <Txt role="strong" tone="accent">{partial ? 'Saved today' : 'Completed today'}</Txt>
-      <Txt role="huge" header style={!large && t.hero.title}>{unbroken(session.plan.name)}</Txt>
+      <Txt role={large ? 'big' : 'huge'} header style={!large && t.hero.title}>{unbroken(session.plan.name)}</Txt>
       <Txt role="lead" tone="muted">
         {partial ? 'Your place is kept, if you’d like to go on.' : visits > 1 ? `That makes ${visits} workouts this week.` : 'A good start to your week.'}
       </Txt>
@@ -234,6 +238,7 @@ const s = StyleSheet.create({
   content: { flexGrow: 1 },
   header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
   date: { flexGrow: 1 },
+  ways: { flexDirection: 'row', columnGap: d.gap.md },
   way: { minWidth: d.touch, minHeight: d.touch, alignItems: 'center', justifyContent: 'center' },
   hero: { marginTop: d.gap.sm, zIndex: 1 },
   person: { position: 'absolute', top: 0 },

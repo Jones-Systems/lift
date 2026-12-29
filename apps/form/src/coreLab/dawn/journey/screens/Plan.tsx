@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import type { Profile } from '../../../contract';
 import { countOf } from '../model';
-import { DawnScroll, Rise } from '../motion';
+import { DawnScroll } from '../motion';
 import { Coming } from '../plan/Coming';
 import { sizeOf, trainingDays } from '../plan/days';
 import { MoveList, useEdits } from '../plan/edits';
@@ -60,7 +60,7 @@ export function Plan() {
             </>
           )}
           <View style={large ? s.stack : s.pair}>
-            <Button label={active || partial ? 'Resume workout' : done ? 'Start another workout' : 'Start workout'} text={done && !large ? 'Start again' : undefined} onPress={() => go.start(partial)} wide={!large} testID="dawn-start" />
+            <Button label={active || partial ? 'Resume workout' : done ? 'Start another workout' : 'Start workout'} text={large ? undefined : active || partial ? 'Resume' : done ? 'Start again' : undefined} onPress={() => go.start(partial)} wide={!large} testID="dawn-start" />
             <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} wide={!large} testID="dawn-edit" />
           </View>
         </View>
@@ -70,13 +70,11 @@ export function Plan() {
           {!!upcoming.length && (
             <>
               <Slab still={edits.still} style={s.next}>
-                <Rise>
-                  <Txt role="title" header>Coming up</Txt>
-                  <Txt role="small" tone="muted">{`Your training days: ${trainingDays(profile.days)}`}</Txt>
-                </Rise>
+                <Txt role="title" header>Coming up</Txt>
+                <Txt role="small" tone="muted">{`Your training days: ${trainingDays(profile.days)}`}</Txt>
               </Slab>
-              {upcoming.map((item, i) => (
-                <Coming key={item.key} ahead={item} index={i} open={item.key === day} edits={edits}
+              {upcoming.map(item => (
+                <Coming key={item.key} ahead={item} open={item.key === day} edits={edits}
                   press={() => { edits.setOpen(undefined); setDay(item.key === day ? undefined : item.key); }} />
               ))}
               <Slab still={edits.still} style={s.schedule}>

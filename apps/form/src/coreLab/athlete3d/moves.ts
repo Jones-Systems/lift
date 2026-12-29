@@ -237,7 +237,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
       const feet = plant(body, 0.115, 10, { L: 0.02, R: 0 });
       return made(file(id, lift(0, 8, 0, 8)), (_, t) => {
         const air = 0.5 - 0.5 * Math.cos(4 * Math.PI * t), sway = Math.sin(2 * Math.PI * t);
-        const bones = solveTrunk(body, [sway * 0.022, 0.842 + air * 0.002, -0.03], { pelvisTilt: 2, roll: -sway * 1.4, lumbar: lerp(4, -3, air), neck: lerp(3, -5, air), chin: 2 });
+        const bones = solveTrunk(body, [sway * 0.022, 0.864 + air * 0.002, -0.022], { pelvisTilt: 2, roll: -sway * 1.4, lumbar: lerp(4, -3, air), neck: lerp(3, -5, air), chin: 2 });
         legs(body, bones, feet, [0, 0, 0]);
         // Hands on the hips, elbows wide: the way people stand when they get their breath back.
         for (const S of SIDES) {
@@ -265,8 +265,8 @@ export function createMovement(body: Body, id: MoveId): Movement {
       return restaged(e, (bones, _, depth) => {
         for (const S of SIDES) {
           const k = side(S), g = at(body, bones, 'thorax', body.rest['hum' + S]), bent = Math.sin(depth * Math.PI);
-          const low: Vec = [k * 0.262, g[1] + 0.055, g[2] + 0.075], high: Vec = [k * 0.185, g[1] + 0.618, g[2] + 0.012], hand = mix(low, high, depth);
-          solveArm(body, bones, S, { at: [hand[0] + k * bent * 0.03, hand[1], hand[2]], bar: unit([1, 0, -k * lerp(0.45, 0.2, depth)]), wristExtension: 12, hold: 'press' }, { retract: lerp(4, 0, depth), elevate: lerp(2, 16, depth), pole: [k, -1, 0.35] });
+          const low: Vec = [k * 0.272, g[1] + 0.055, g[2] + 0.075], high: Vec = [k * 0.215, g[1] + 0.66, g[2] - 0.005], hand = mix(low, high, depth);
+          solveArm(body, bones, S, { at: [hand[0] + k * bent * 0.035, hand[1], hand[2]], bar: unit([1, 0, -k * lerp(0.45, 0.2, depth)]), wristExtension: 12, hold: 'press' }, { retract: lerp(4, 0, depth), elevate: lerp(2, 16, depth), pole: [k, -1, 0.35] });
           pressed(bones, S, unit([1, 0, -k * lerp(0.45, 0.2, depth)]));
         }
         return { ...bare, bells: SIDES.map(S => handle(bones, S, 'press')) };
@@ -295,9 +295,9 @@ export function createMovement(body: Body, id: MoveId): Movement {
       const feet = plant(body, 0.1, 9, { L: 0.01, R: 0 });
       return made(file(id, lift(0, 6, 0, 6)), (_, t) => {
         const air = 0.5 - 0.5 * Math.cos(6 * Math.PI * t), sway = Math.sin(2 * Math.PI * t);
-        const bones = solveTrunk(body, [sway * 0.01, 0.846 + air * 0.001, -0.02], { pelvisTilt: 1, roll: -sway * 0.6, lumbar: lerp(2, -1, air), neck: lerp(1, -2, air), chin: 2 });
+        const bones = solveTrunk(body, [sway * 0.01, 0.866 + air * 0.001, -0.014], { pelvisTilt: 1, roll: -sway * 0.6, lumbar: lerp(2, -1, air), neck: lerp(1, -2, air), chin: 2 });
         legs(body, bones, feet, [0, 0, 0]);
-        SIDES.forEach(S => swing(bones, S, { elevation: 7 + air * 1.2, plane: 24, rotation: 0, elbow: 14, pronation: 84 }, lerp(2, 6, air), air));
+        SIDES.forEach(S => swing(bones, S, { elevation: 7 + air * 1.2, plane: 24, rotation: -8, elbow: 13, pronation: 118 }, lerp(2, 6, air), air));
         return { bones };
       });
     }
@@ -305,9 +305,9 @@ export function createMovement(body: Body, id: MoveId): Movement {
       // The end of a workout: standing tall, one full breath, the arms opening a little and coming back.
       const feet = plant(body, 0.105, 9, { L: 0, R: 0 });
       return made(file(id, lift(0.5, 2.1, 0.8, 2.3)), depth => {
-        const bones = solveTrunk(body, [0, 0.846 + depth * 0.002, lerp(-0.02, -0.014, depth)], { pelvisTilt: lerp(2, 0, depth), lumbar: lerp(4, -4, depth), neck: lerp(5, -7, depth), chin: lerp(0, 3, depth) });
+        const bones = solveTrunk(body, [0, 0.865 + depth * 0.003, lerp(-0.014, -0.01, depth)], { pelvisTilt: lerp(2, 0, depth), lumbar: lerp(4, -4, depth), neck: lerp(5, -7, depth), chin: lerp(0, 3, depth) });
         legs(body, bones, feet, [0, 0, 0]);
-        SIDES.forEach(S => swing(bones, S, { elevation: lerp(7, 31, depth), plane: lerp(24, 16, depth), rotation: lerp(0, 14, depth), elbow: lerp(14, 17, depth), pronation: lerp(84, 44, depth) }, lerp(0, 13, depth), lerp(0, 2, depth)));
+        SIDES.forEach(S => swing(bones, S, { elevation: lerp(7, 31, depth), plane: lerp(24, 16, depth), rotation: lerp(-8, 10, depth), elbow: lerp(13, 17, depth), pronation: lerp(118, 62, depth) }, lerp(0, 13, depth), lerp(0, 2, depth)));
         return { bones };
       });
     }

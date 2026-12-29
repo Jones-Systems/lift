@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { formatNumber } from '../../../../features/training/model';
 import { countOf } from '../model';
-import { DawnScroll, Fill, Rise } from '../motion';
+import { DawnScroll, Fill } from '../motion';
 import { BestSets } from '../progress/BestSets';
 import { Chart, type Bar } from '../progress/Chart';
 import { Compare } from '../progress/Compare';
@@ -119,12 +119,10 @@ export function Progress() {
           <Compare now={sum} before={sumUp(before.buckets, unit)} noun={nouns[period]} back={back} names={[span.title, before.title]} unit={unit} />
         )}
         <View style={!!before && s.section}>
-          <Rise>
-            <Txt role="title" header>{sum.active + sum.extra ? `Where your ${minutesText(sum.active + sum.extra).replace('min', 'minutes')} went` : 'No minutes here yet'}</Txt>
-            <Txt tone="muted">{covers}</Txt>
-            <TimeSplit active={sum.active} extra={sum.extra} workouts={sum.workouts} snacks={sum.snacks} />
-            {period === 'life' && !!sum.weight && <Txt style={s.total}>{`You have lifted ${weightText(sum.weight, unit)} altogether.`}</Txt>}
-          </Rise>
+          <Txt role="title" header>{sum.active + sum.extra ? `Where your ${minutesText(sum.active + sum.extra).replace('min', 'minutes')} went` : 'No minutes here yet'}</Txt>
+          <Txt tone="muted">{covers}</Txt>
+          <TimeSplit active={sum.active} extra={sum.extra} workouts={sum.workouts} snacks={sum.snacks} />
+          {period === 'life' && !!sum.weight && <Txt style={s.total}>{`You have lifted ${weightText(sum.weight, unit)} altogether.`}</Txt>}
         </View>
         {best.length > 0 && (
           <View style={s.section}>

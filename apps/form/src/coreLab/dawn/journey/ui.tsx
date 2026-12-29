@@ -11,9 +11,9 @@ import { useStudioFontScale } from '../../typeScale';
 import { theme } from '../common';
 import { Deep, Field, Leaf, On, useGround } from './ground';
 import { hop, lift, settle, Tap } from './motion';
-import { d, face, leaf, light, shade } from './tokens';
+import { d, face, leaf, shade } from './tokens';
 
-export { theme, light, d, Deep, Field, Leaf, On, useGround };
+export { theme, d, Deep, Field, Leaf, On, useGround };
 
 /** True when the person reads at a larger text setting. Rows stack and side-by-side pairs open out. */
 export const useLarge = () => useStudioFontScale() > 1.25;
@@ -43,14 +43,14 @@ export function Txt({ children, role = 'body', tone = 'ink', color, center, head
   );
 }
 
-type ButtonKind = 'sun' | 'main' | 'soft' | 'plain';
+type ButtonKind = 'main' | 'soft' | 'plain';
 /** `main` is the one filled action of a screen, `soft` a second choice beside it, `plain` a text link. `text` may shorten the visible wording. */
 export function Button({ label, text, icon, onPress, onPressIn, onPressOut, kind = 'main', disabled, hint, testID, style, wide }: {
   label: string; text?: string; icon?: IconName; onPress(): void; kind?: ButtonKind; disabled?: boolean;
   hint?: string; testID?: string; style?: StyleProp<ViewStyle>; wide?: boolean; onPressIn?(): void; onPressOut?(): void;
 }) {
   const ground = useGround();
-  const main = kind === 'main' || kind === 'sun';
+  const main = kind === 'main';
   const color = main ? ground.onAction : kind === 'soft' ? ground.onSoft : ground.action;
   return (
     <Tap accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled}
@@ -90,7 +90,7 @@ function useHold(press: () => void, on: boolean) {
 
 /** A calm panel that groups things that belong together. `on` marks the chosen or current one. */
 export function Card({ children, color, on, style, testID }: {
-  children: ReactNode; /** From older screens, no effect. */ cut?: keyof typeof d.cut; color?: string; /** From older screens, no effect. */ flat?: boolean;
+  children: ReactNode; color?: string;
   on?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const ground = useGround();
@@ -252,9 +252,6 @@ export function Sheet({ title, detail, children, footer, close, testID }: {
   );
 }
 
-/** From older screens. The app's own color is the light behind a page now. */
-export function Glow(_: { height?: number; color?: string; x?: number }) { return null; }
-
 /** Whether a day, set or check-in is done: a plain ring that fills, with a tick at the end. */
 export function Done({ size = d.icon.row, level, check = true }: { size?: number; level: number; check?: boolean }) {
   const ground = useGround();
@@ -271,10 +268,6 @@ export function Done({ size = d.icon.row, level, check = true }: { size?: number
       </Animated.View>
     </View>
   );
-}
-/** From older screens. */
-export function Sun({ size, level, check }: { size: number; level: number; ring?: string; check?: boolean }) {
-  return <Done size={size} level={level} check={!!check} />;
 }
 
 export { lift };

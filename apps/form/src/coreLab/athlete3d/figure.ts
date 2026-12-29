@@ -106,7 +106,7 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   const teeUp = normals(top.pos, top.indices), n = joints.indexOf('pelvis'), thigh = joints.map(b => /^(fem|hipH)/.test(b));
   for (let v = 0; v < top.pos.length / 3; v += 1) {
     const o = v * 3, rx = top.rest[o], y = top.rest[o + 1], a = share(top, v, isArm), t = ((Math.abs(rx) - shoulder[0]) * axis[0] + (y - shoulder[1]) * axis[1] + (top.rest[o + 2] - shoulder[2]) * axis[2]) / long / long;
-    const off = 0.008 + 0.012 * smooth(0.15, SLEEVE, t) * a; for (let k = 0; k < 3; k += 1) top.pos[o + k] += teeUp[o + k] * off;
+    const off = 0.008 + 0.008 * smooth(0.15, SLEEVE, t) * a; for (let k = 0; k < 3; k += 1) top.pos[o + k] += teeUp[o + k] * off;
     hang(top.pos, o, over, smooth(1.34, 1.24, y) * (1 - smooth(0.05, 0.6, a)));
     const rz = top.rest[o + 2], fold = crease(rx * 17 + y * 7 * Math.sign(rx), y * 5, rz * 17) * 0.0062 * smooth(1.3, 1, y) * (1 - a) + crease(rx * 14 + 3, y * 17 + Math.abs(rx) * 20, rz * 14) * 0.004 * smooth(1.42, 1.3, y);
     for (let k = 0; k < 3; k += 1) top.pos[o + k] += teeUp[o + k] * fold;

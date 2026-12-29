@@ -91,7 +91,7 @@ export function MoveList({ edits, slot, place, editing }: { edits: Edits; slot: 
         return (
           <View key={move.id}>
             {gap === i && !gone && way}
-            <MoveRow move={move} unit={profile.unit} index={row} open={open === key} toggle={() => toggle(key)}
+            <MoveRow move={move} unit={profile.unit} open={open === key} toggle={() => toggle(key)}
               fresh={fresh?.id === move.id ? fresh : undefined} leaving={move === gone?.move} covered={!!picking} still={still}
               note={where && 'id' in where && where.id === move.id ? way : undefined}
               swap={() => pick({ slot, index: i, place })}

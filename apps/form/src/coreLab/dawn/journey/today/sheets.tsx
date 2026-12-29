@@ -111,8 +111,8 @@ export function DaySheet({ day, close }: { day: DayMark; close(): void }) {
 const s = StyleSheet.create({
   fill: { flex: 1 },
   cues: { gap: d.gap.xs },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
-  set: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: t.sheet.least, paddingVertical: d.gap.md, paddingHorizontal: d.gap.md },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.xs + d.gap.hair },
+  set: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: t.sheet.least, paddingVertical: d.gap.md, paddingHorizontal: d.gap.sm },
   part: { gap: d.gap.md, marginBottom: d.gap.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg },
   picture: { width: t.row.picture, height: t.row.picture, borderRadius: d.round.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
