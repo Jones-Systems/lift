@@ -83,7 +83,7 @@ export function SeeSomeone() {
   if (!state.seen) return null;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: skin.page, zIndex: 20 }]} accessibilityViewIsModal testID="ly2-see-page">
-      <ScrollView style={{ marginTop: top }} contentContainerStyle={{ padding: 26, paddingTop: 28, gap: 18, paddingBottom: 24 }}>
+      <ScrollView style={{ marginTop: top + 8 }} contentContainerStyle={{ padding: 26, paddingTop: 28, gap: 18, paddingBottom: 24 }}>
         <Arrive id="see" style={p.gap}>
           <H>{SEE.title}</H>
           <T k="lead">{SEE.lead}</T>

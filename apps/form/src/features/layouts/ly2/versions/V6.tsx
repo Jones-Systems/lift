@@ -42,7 +42,7 @@ export function V6() {
   }
   const page = (title: string, children: ReactNode, foot: ReactNode) => (
     <View style={v.fill}>
-      <ScrollView style={[v.fill, { marginTop: top }]} contentContainerStyle={{ paddingHorizontal: 26, paddingTop: small ? 18 : 38, paddingBottom: 18 }}><Arrive id={title} style={{ gap: small ? 12 : 20 }}><H size={small ? 29 : 36}>{title}</H>{children}</Arrive></ScrollView>
+      <ScrollView style={[v.fill, { marginTop: top + 8 }]} contentContainerStyle={{ paddingHorizontal: 26, paddingTop: small ? 18 : 38, paddingBottom: 18 }}><Arrive id={title} style={{ gap: small ? 12 : 20 }}><H size={small ? 29 : 36}>{title}</H>{children}</Arrive></ScrollView>
       <View style={[v.base, { paddingBottom: bottom + (small ? 10 : 18) }]}>{foot}</View>
     </View>
   );
@@ -83,7 +83,7 @@ function Start({ aloud, toggle }: { aloud: boolean; toggle: () => void }) {
   const { skin, act, calm, small, top, bottom, scale } = useRoom(), large = scale > 1.35;
   return (
     <View style={v.fill}>
-      <ScrollView style={{ marginTop: top, flexGrow: large ? 1 : 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 28, paddingTop: small || large ? 26 : 54, gap: 14 }}><Arrive id="start" style={{ gap: 14 }}><H k="huge" size={small ? 42 : 52}>Lean the phone on a shelf.</H><T k="lead" color={skin.soft}>Stand in front of a mirror. You will see what to look at, one thing at a time. No need to touch the phone until you are back.</T></Arrive></ScrollView>
+      <ScrollView style={{ marginTop: top + 8, flexGrow: large ? 1 : 0, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: 28, paddingTop: small || large ? 26 : 54, gap: 14 }}><Arrive id="start" style={{ gap: 14 }}><H k="huge" size={small ? 42 : 52}>Lean the phone on a shelf.</H><T k="lead" color={skin.soft}>Stand in front of a mirror. You will see what to look at, one thing at a time. No need to touch the phone until you are back.</T></Arrive></ScrollView>
       {large ? null : <Person look={skin.look} calm={calm} label="A person standing two steps away" turn={-18} style={v.fill} top={10} bottom={6} />}
       <View style={[v.base, { paddingBottom: bottom + (small ? 10 : 18) }]}>
         <Main label="Begin, about two minutes" testID="ly2-begin" onPress={() => act({ type: 'go', step: 'check' })} />
@@ -97,7 +97,7 @@ function Start({ aloud, toggle }: { aloud: boolean; toggle: () => void }) {
 function Across({ lines, from, aloud, toggle, onEnd, last }: { lines: readonly Line[]; from: number; aloud: boolean; toggle: () => void; onEnd: () => void; last: string }) {
   const { skin, calm, small, top, bottom } = useRoom(), [i, setI] = useState(Math.min(from, lines.length - 1)), [held, setHeld] = useState(calm), run = useRef(new Animated.Value(0)).current, went = useRef(0), line = lines[i];
   const next = useCallback(() => { went.current = 0; run.setValue(0); if (i < lines.length - 1) setI(i + 1); else onEnd(); }, [i, lines.length, onEnd, run]);
-  useEffect(() => { if (aloud && !held) say(line.words); }, [aloud, line.words, held]);
+  useEffect(() => { if (aloud && (calm || !held)) say(line.words); }, [aloud, line.words, held, calm]);
   useEffect(() => {
     if (held) return undefined;
     const id = run.addListener(({ value }) => { went.current = value; });

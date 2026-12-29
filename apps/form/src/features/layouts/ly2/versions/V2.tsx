@@ -104,7 +104,7 @@ export function V2() {
       </View>
     );
     // An exercise both sides do together has one count, so the right page carries what to feel for.
-    const cues = <View style={[b.count, b.cues]}><T k="italic" color={skin.link} size={19} most={1.3}>Feel for</T>{m.cues.map((x) => <T key={x} k="small" most={1.4} style={b.cue}>{x}</T>)}</View>;
+    const cues = <View style={[b.count, b.cues]}><T k="italic" color={skin.link} size={19} most={1.3}>Feel for</T>{m.cues.slice(0, large ? 2 : 3).map((x) => <T key={x} k="small" most={1.4} style={b.cue}>{x}</T>)}</View>;
     return (
       <Pages>
         {heading(m.name)}
@@ -112,7 +112,7 @@ export function V2() {
           <Person look={skin.look} calm={calm} label={`${m.name}. ${m.how}`} pose={m.pose} turn={m.turn} crop={m.crop} marks={m.marks} reps={2} ask={state.asks} flip={m.sided && now[1] > now[0]} style={StyleSheet.absoluteFill} top={6} bottom={4} />
           <View style={[StyleSheet.absoluteFill, b.row, b.between, { alignItems: 'center' }]} pointerEvents="box-none">{page(0)}{both ? cues : page(1)}</View>
         </View>
-        <View style={{ paddingHorizontal: 26, gap: 6 }}><T k="body" center most={small ? 1.5 : 2.4}>{m.how}</T><Undo where="*" style={p2.center} />
+        <View style={{ paddingHorizontal: 26, gap: 6 }}><T k="body" center most={small ? 1.5 : 1.7}>{m.how}</T><Undo where="*" style={p2.center} />
           <View style={[b.row, b.between, b.wraps]}><Quiet label="Leave it out" onPress={() => act({ type: 'drop', move: m.id })} testID="ly2-drop" />{spare.length && chosen.length < 3 ? <Quiet label={`Add ${spare[0].name.toLowerCase()}`} onPress={() => act({ type: 'add', move: spare[0].id })} testID="ly2-add" /> : <Quiet label="Show me again" onPress={() => act({ type: 'ask' })} testID="ly2-again" />}</View>
         </View>
         <View style={[b.base, b.row, b.between, base]}><Quiet label="Back" onPress={() => act(at ? { type: 'go', step: 'practice', at: at - 1 } : { type: 'go', step: 'noticed' })} testID="ly2-back" /><Main label={at < chosen.length - 1 ? `Next, ${moveOf(chosen[at + 1]).name.toLowerCase()}` : 'Turn the page'} onPress={() => act(at < chosen.length - 1 ? { type: 'go', step: 'practice', at: at + 1 } : { type: 'go', step: 'plan' })} style={b.wide} /></View>
@@ -138,7 +138,7 @@ export function V2() {
   // Kept: one page, nothing left to decide.
   return (
     <Pages plain>
-      <ScrollView style={[b.fill, { marginTop: top }]} contentContainerStyle={{ flexGrow: 1 }}>
+      <ScrollView style={[b.fill, { marginTop: top + 8 }]} contentContainerStyle={{ flexGrow: 1 }}>
       <Person look={skin.look} calm={calm} label="A person standing at ease" turn={-20} marks={chosen.flatMap((id) => moveOf(id).marks)} style={{ height: tall * (large ? 0.3 : small ? 0.38 : 0.44) }} top={24} />
       <Arrive id="kept" style={b.kept}>
         <H center k={bare ? 'italic' : 'title'} size={bare ? 38 : 31}>It is in your plan</H>

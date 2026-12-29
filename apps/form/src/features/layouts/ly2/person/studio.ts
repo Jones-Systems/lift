@@ -133,7 +133,7 @@ export class Studio {
     this.wake();
   }
   private settle(h: Host): void { if (!h.left) h.t = STILL[h.pose]; }
-  private goal(w: Wish): Cam { const [middle, tall] = CROPS[w.crop ?? 'full']; return { turn: w.turn ?? 0, middle, tall, top: w.top ?? 0, bottom: w.bottom ?? 0 }; }
+  private goal(w: Wish): Cam { const crop = w.crop ?? 'full', [middle, tall] = crop === 'full' && w.pose === 'heels' ? [0.87, 1.93] : CROPS[crop]; return { turn: w.turn ?? 0, middle, tall, top: w.top ?? 0, bottom: w.bottom ?? 0 }; }
 
   private wake(): void { if (!this.raf && !document.hidden) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
   private readonly tick = (now: number): void => {

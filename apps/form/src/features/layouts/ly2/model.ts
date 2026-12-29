@@ -74,7 +74,7 @@ export const MOVES: readonly Move[] = [
   },
   {
     id: 'hip', name: 'One-foot stand', wakes: 'the muscles at the side of your hip', muscles: 'Side of the hip', how: 'Keep one hand near a counter. Let one foot float behind you and stand tall on the other for three slow breaths.',
-    cues: ['Hips stay level', 'Tall through the crown', 'A hand near the counter'], dose: '3 holds on each side', short: '3 holds a side', minutes: 2, pose: 'hip', turn: 48, crop: 'full', marks: ['gluteMed'], parts: ['balance', 'hips'], sided: true,
+    cues: ['Hips stay level', 'Stand tall', 'A hand near the counter'], dose: '3 holds on each side', short: '3 holds a side', minutes: 2, pose: 'hip', turn: 48, crop: 'full', marks: ['gluteMed'], parts: ['balance', 'hips'], sided: true,
   },
   {
     id: 'heels', name: 'Slow heel raise', wakes: 'the muscles that steady your ankles', muscles: 'Lower leg and ankle', how: 'Rise over your big toes, pause, and take three slow counts to come down.',
@@ -136,7 +136,7 @@ export const minutesOf = (s: State): number => movesOf(s).reduce((n, id) => n + 
 /** The side that gets one more hold: the one that felt less steady. */
 export function weaker(s: State): 'left' | 'right' | null { const a = s.answers.balance; return a === 'left' ? 'right' : a === 'right' ? 'left' : null; }
 export const extraSide = (s: State): 'left' | 'right' | null => (s.extra ? weaker(s) : null);
-export const doseOf = (s: State, id: MoveId): string => { const m = moveOf(id), side = m.sided ? extraSide(s) : null; return side ? `3 holds on each side, and one more on the ${side}` : m.dose; };
+export const doseOf = (s: State, id: MoveId): string => { const m = moveOf(id), side = m.sided ? extraSide(s) : null; return side ? `3 holds a side, one more on the ${side}` : m.dose; };
 export const holds = (s: State, side: 'left' | 'right'): number => (extraSide(s) === side ? 4 : 3);
 export const answered = (s: State): number => PARTS.filter((p) => s.answers[p.id]).length;
 export const nextPart = (s: State): number => PARTS.findIndex((p) => !s.answers[p.id]);

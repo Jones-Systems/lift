@@ -36,7 +36,7 @@ export function V5() {
   if (step === 'noticed') {
     return (
       <View style={d.fill}>
-        <ScrollView style={{ marginTop: top }} contentContainerStyle={{ paddingBottom: 16, paddingTop: small ? 14 : 28 }}><Arrive id="noticed" style={{ gap: small ? 10 : 16 }}>
+        <ScrollView style={{ marginTop: top + 8 }} contentContainerStyle={{ paddingBottom: 16, paddingTop: small ? 14 : 28 }}><Arrive id="noticed" style={{ gap: small ? 10 : 16 }}>
           <View style={{ paddingHorizontal: 26 }}><H size={small ? 28 : 34}>This is how you stand</H><T k="body" color={skin.soft} style={{ marginTop: 4 }}>Tap a line to see its pair again.</T></View>
           <View style={[d.sides, scale > 1.35 && { flexDirection: 'column' }]}>{(['front', 'side'] as const).map((view) => (
             <View key={view} style={[d.side, { backgroundColor: view === 'side' ? skin.page2 : skin.page }]}>

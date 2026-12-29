@@ -36,7 +36,7 @@ export function Standing({ id, over, title, note, person, ground, foot, big }: {
   );
   return (
     <View style={g.fill}>
-      {large ? <ScrollView style={[g.fill, { marginTop: top }]} contentContainerStyle={{ paddingTop: 16, paddingBottom: 12 }}>{words}<Person {...person} look={skin.look} calm={calm} style={g.short} /></ScrollView>
+      {large ? <ScrollView style={[g.fill, { marginTop: top + 8 }]} contentContainerStyle={{ paddingTop: 16, paddingBottom: 12 }}>{words}<Person {...person} look={skin.look} calm={calm} style={g.short} /></ScrollView>
         : <>{words}<Person {...person} look={skin.look} calm={calm} style={g.fill} /></>}
       <View style={[g.base, { paddingBottom: bottom + (small ? 10 : 20) }]}>{ground}{foot}</View>
     </View>
@@ -155,7 +155,7 @@ function Reading({ title, children, foot }: { title: string; children: ReactNode
   const { top, bottom, small } = useRoom();
   return (
     <View style={g.fill}>
-      <ScrollView style={[g.fill, { marginTop: top }]} contentContainerStyle={[g.reading, { paddingTop: small ? 18 : 40, gap: small ? 14 : 24 }]}><Arrive id={title} style={{ gap: small ? 14 : 24 }}><H k={small ? 'title' : 'huge'}>{title}</H>{children}</Arrive></ScrollView>
+      <ScrollView style={[g.fill, { marginTop: top + 8 }]} contentContainerStyle={[g.reading, { paddingTop: small ? 18 : 40, gap: small ? 14 : 24 }]}><Arrive id={title} style={{ gap: small ? 14 : 24 }}><H k={small ? 'title' : 'huge'}>{title}</H>{children}</Arrive></ScrollView>
       <View style={[g.base, { paddingBottom: bottom + (small ? 10 : 20) }]}>{foot}</View>
     </View>
   );
