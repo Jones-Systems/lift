@@ -12,7 +12,7 @@ import { Finish, HistoryEntry } from './workoutFinish';
 import {
   begin, complete, counted, heavier, keep, keptFor, keyOf, minutesOf, moreReps, nextOpen, open, putBack, record, restFor, setDraft, setsDone, setWords, skip, usesWeight, type Progress, type SetLog,
 } from './workoutModel';
-import { BackToRest, Elapsed, LevelLight, Marks, RestButtons, RestTime, Sets, Stepper, Swap, type Rest } from './workoutParts';
+import { BackToRest, Elapsed, Horizon, LevelLight, Marks, RestButtons, RestTime, Sets, Stepper, Swap, type Rest } from './workoutParts';
 import { BEAT, W } from './workout.tokens';
 
 export type WorkoutProps = { a: Answers; name: string; plan: readonly Planned[]; onLeave: (done: boolean) => void };
@@ -114,7 +114,7 @@ function Working({ a, name, plan, onLeave }: WorkoutProps) {
       {figure ? (
         <>
           <View style={[w.stage, { minHeight: large || low ? W.figureFloor : W.figureMin }]} onLayout={(e) => setRoom(Math.round(e.nativeEvent.layout.height))}>
-            {room ? <View style={StyleSheet.absoluteFill}><MoveFigure move={figure} height={room} tone="deep" calm={calm} playing={playing && !resting && !panel} onToggle={resting ? undefined : () => setPlaying(!playing)} label={`A person doing: ${x.version.name}. Drag to turn, tap to ${playing ? 'pause' : 'play'}.`} /></View> : null}
+            {room ? <View style={StyleSheet.absoluteFill}><MoveFigure move={figure} height={room} tone="deep" calm={calm} playing={playing && !resting && !panel} onToggle={() => setPlaying(!playing)} label={`A person doing: ${x.version.name}. Drag to turn, tap to ${playing ? 'pause' : 'play'}.`} /></View> : null}
             {calm || resting ? null : <Tap onPress={() => setPlaying(!playing)} testID="workout-play" accessibilityLabel={playing ? 'Pause the figure' : 'Move the figure'} style={[s.round, w.play]}><Icon name={playing ? 'pause' : 'play'} size="inline" color={g.soft} /></Tap>}
           </View>
           {low && !large ? <Txt as="small">{cues.join(' ')}</Txt> : <View style={w.cues}>{cues.map((q) => <Txt key={q} as="small">{q}</Txt>)}</View>}
@@ -142,7 +142,7 @@ function Working({ a, name, plan, onLeave }: WorkoutProps) {
         <View style={w.slot}>
           {showUndo && undo ? <UndoLine text={undo.text} onUndo={takeBack} testID="workout-undo" />
             : edit ? <View style={s.between}><Txt as="small" style={s.shrink}>Changing set {edit.sel + 1}</Txt><TextButton label="Take it out" a11y={`Take out set ${edit.sel + 1}`} onPress={remove} testID="workout-remove-set" /></View>
-            : resting || out || full ? null : <View style={w.effort}><Txt as="small" style={s.shrink}>{c.unit === 'steps' ? 'Stop while your steps are still steady' : 'Stop with a repetition or two left'}</Txt><Help about="how hard to work" onPress={() => setPanel('effort')} testID="workout-help-effort" /></View>}
+            : resting && rest?.kind === 'warm' ? <View><Horizon grow={rest.total * 1000} /></View> : resting || out || full ? null : <View style={w.effort}><Txt as="small" style={s.shrink}>{c.unit === 'steps' ? 'Stop while your steps are still steady' : 'Stop with a repetition or two left'}</Txt><Help about="how hard to work" onPress={() => setPanel('effort')} testID="workout-help-effort" /></View>}
         </View>
         {resting && rest ? (
           <View style={w.zone} testID="workout-next">

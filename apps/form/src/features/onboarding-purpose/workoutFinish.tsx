@@ -7,13 +7,14 @@ import { Button, s, Tap, Thread, Txt, useSkin } from './kit';
 import { momentOf, type Answers, type Planned } from './model';
 import { R, S } from './tokens';
 import { movesDone, plural, setsDone, setSpoken, setWords, type Progress } from './workoutModel';
+import { Horizon } from './workoutParts';
 import { BEAT, W } from './workout.tokens';
 
 type Done = { a: Answers; name: string; plan: readonly Planned[]; p: Progress; minutes: number };
 
 /** A line of light: bright where it arrives, fading toward the ground. */
 function Shaft({ color, plain }: { color: string; plain: boolean }) {
-  return <Svg width="100%" height="100%" preserveAspectRatio="none"><Defs><LinearGradient id="workout-shaft" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity="1" /><Stop offset="1" stopColor={color} stopOpacity={plain ? 1 : 0.16} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#workout-shaft)" /></Svg>;
+  return <Svg width="100%" height="100%" preserveAspectRatio="none" style={StyleSheet.absoluteFill}><Defs><LinearGradient id="workout-shaft" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity="1" /><Stop offset="1" stopColor={color} stopOpacity={plain ? 1 : 0.16} /></LinearGradient></Defs><Rect width="100%" height="100%" fill="url(#workout-shaft)" /></Svg>;
 }
 
 export function Finish({ a, name, plan, p, minutes, onBack, onHistory, onDone, seen }: Done & { onBack: () => void; onHistory: () => void; onDone: () => void; /** Coming back from the history: everything is already in place. */ seen: boolean }) {
@@ -26,26 +27,27 @@ export function Finish({ a, name, plan, p, minutes, onBack, onHistory, onDone, s
     return () => t.removeListener(id);
   }, [still, t]);
   const groups = plan.map((x, i) => ({ x, logs: p.logs[i].filter((l) => l !== null) })).filter((q) => q.logs.length), few = sets <= W.few, planned = plan.reduce((n, x) => n + x.sets, 0);
-  // Sets that were not done keep their place at the foot of the climb, by what the plan asked of them.
-  const total = plan.reduce((n, _, i) => n + p.logs[i].reduce((m, l) => m + (l ?? p.drafts[i]).reps, 0), 0);
   // Movements finish counting when their last set has landed, so the numbers and the lines tell the same story.
   const landed = Math.min(sets, Math.floor(part * sets + 0.001)); let left = landed, movesNow = 0; groups.forEach((q) => { left -= q.logs.length; if (left >= 0) movesNow += 1; });
   const count = (n: number, now: number, one: string, many: string) => (
     <View style={f.count}><Txt as="display" style={low ? { fontSize: W.countLow, lineHeight: W.countLowLine } : { fontSize: W.count, lineHeight: W.countLine }}>{now}</Txt><Txt tone="ink">{n === 1 ? one : many}</Txt></View>
   );
-  let at = 0, sum = 0;
+  let at = 0;
   return (
     <View style={s.grow} testID="workout-finish">
       <View style={f.head}><Tap onPress={onBack} accessibilityLabel="Back to the workout" testID="workout-finish-back" style={s.round}><Icon name="arrow-left" size="notice" color={g.ink} /></Tap><Txt as="smallStrong">{name}</Txt></View>
       <ScrollView style={s.grow} contentContainerStyle={[f.body, low && f.bodyLow]}>
         <Txt as={low ? 'title' : 'display'} header>{all ? 'Your first workout\nis done.' : 'That was a real start.'}</Txt>
-        <View style={[f.lines, few && f.linesFew, { minHeight: low || few ? W.barsLow : W.bars }, planned > W.many && f.linesClose]} accessible accessibilityRole="image" accessibilityLabel={`One line for each of ${plural(sets, 'set')} you did. Each begins where the last one ended, so they climb as your repetitions add up.`}>
+        {large ? <Txt as="small" tone="soft">One line for each set.</Txt> : null}
+        <View style={[f.lines, few && f.linesFew, { minHeight: low || few ? W.barsLow : W.bars }, planned > W.many && f.linesClose]} accessible accessibilityRole="image" accessibilityLabel={`One line for each set. ${plural(sets, 'set')} done, each a step higher than the one before.`}>
+          <View style={f.ground}><Horizon /></View>
+          {large ? null : <Txt as="small" tone="soft" style={f.caption}>One line for each set.</Txt>}
           {plan.map((x, i) => (
             <View key={x.pattern.id} style={[f.group, planned > W.many && f.linesClose]}>
               {p.logs[i].map((l, j) => {
-                if (!l) return <View key={j} style={[f.dot, { backgroundColor: g.soft }]} />;
-                const from = at / (sets + 1), to = Math.min(1, from + 1.7 / (sets + 1)); at += 1; sum += l.reps;
-                return <Animated.View key={j} style={[f.line, { opacity: t.interpolate({ inputRange: [from, to], outputRange: [0.35, 1], extrapolate: 'clamp' }), height: t.interpolate({ inputRange: [from, to], outputRange: ['5%', `${Math.round((0.12 + 0.88 * (sum / total)) * 100)}%`], extrapolate: 'clamp' }) }]}><Shaft color={g.accent} plain={easy} /></Animated.View>;
+                if (!l) return <View key={j} style={[f.dot, { backgroundColor: g.ink }]} />;
+                const from = at / (sets + 1), to = Math.min(1, from + 1.7 / (sets + 1)); at += 1;
+                return <Animated.View key={j} style={[f.line, { opacity: t.interpolate({ inputRange: [from, to], outputRange: [0.35, 1], extrapolate: 'clamp' }), height: t.interpolate({ inputRange: [from, to], outputRange: ['5%', `${Math.round((0.12 + 0.88 * (at / planned)) * 100)}%`], extrapolate: 'clamp' }) }]}><Shaft color={g.accent} plain={easy} /></Animated.View>;
               })}
             </View>
           ))}
@@ -87,7 +89,7 @@ export function HistoryEntry({ a, name, plan, p, minutes, onBack, onDone }: Done
 
 const f = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: S.x4, paddingHorizontal: S.x8, paddingTop: S.x4 }, body: { flexGrow: 1, paddingHorizontal: S.gutter, paddingTop: S.x8, paddingBottom: S.x20, gap: S.x24 },
-  bodyLow: { gap: S.x16, paddingTop: 0, paddingBottom: S.x8 }, lines: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between' }, linesFew: { flexGrow: 0, height: W.barsLow }, dot: { width: W.bar, height: W.bar, borderRadius: R.pill, opacity: BEAT.faint }, linesClose: { gap: S.x6 }, group: { flexDirection: 'row', alignItems: 'flex-end', gap: S.x10 }, line: { width: W.bar, borderRadius: R.pill, overflow: 'hidden' },
+  bodyLow: { gap: S.x16, paddingTop: 0, paddingBottom: S.x8 }, lines: { flexGrow: 1, flexDirection: 'row', alignItems: 'stretch', justifyContent: 'space-between' }, ground: { position: 'absolute', left: 0, bottom: 0 }, caption: { position: 'absolute', left: 0, top: 0 }, linesFew: { flexGrow: 0, height: W.barsLow }, dot: { width: W.bar, height: W.bar, borderRadius: R.pill, opacity: BEAT.waiting }, linesClose: { gap: S.x6 }, group: { flexDirection: 'row', alignItems: 'flex-end', gap: S.x10 }, line: { width: W.bar, borderRadius: R.pill, overflow: 'hidden' },
   counts: { flexDirection: 'row', gap: S.x24, justifyContent: 'space-between' }, count: { minWidth: S.x64 },
   foot: { paddingHorizontal: S.gutter, paddingTop: S.x8, paddingBottom: S.x16, gap: S.x8 }, gap4: { gap: S.x4 }, entry: { gap: S.x8 },
   chip: { borderRadius: R.pill, paddingHorizontal: S.x16, paddingVertical: S.x8 },

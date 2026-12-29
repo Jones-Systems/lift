@@ -1,13 +1,13 @@
 // The working pieces of the first workout: the way through it, the row of sets, the numbers you change, and the rest.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { s, Tap, TextButton, Txt, useSkin } from './kit';
 import type { Planned, WeightUnit } from './model';
 import { R, S } from './tokens';
 import { clock, doneIn, setSpoken, setWords, sinceStart, type Progress, type SetLog } from './workoutModel';
-import { BEAT, LIGHT, W } from './workout.tokens';
+import { BEAT, HORIZON, LIGHT, W } from './workout.tokens';
 
 const timing = (v: Animated.Value, toValue: number, duration: number, easing = Easing.out(Easing.cubic)) => Animated.timing(v, { toValue, duration, easing, useNativeDriver: false });
 
@@ -42,6 +42,18 @@ export function LevelLight({ level, tone, on, breathing }: { level: Animated.Val
         <Svg width={width} height={tall} preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={from} stopOpacity={0} /><Stop offset="0.24" stopColor={from} stopOpacity={0.9} /><Stop offset="0.5" stopColor={from} stopOpacity={1} /><Stop offset="0.76" stopColor={to} stopOpacity={1} /><Stop offset="1" stopColor={to} stopOpacity={1} /></LinearGradient></Defs><Rect width={width} height={tall} fill={`url(#${id})`} /></Svg>
       </Animated.View>
     </View>
+  );
+}
+
+/** A low line of honey light, centred on the place it is put in. `grow` brings it up slowly, as a warm-up does. */
+export function Horizon({ grow = BEAT.rise }: { grow?: number }) {
+  const { calm, easy, low } = useSkin(), { width } = useWindowDimensions(), t = useRef(new Animated.Value(calm ? 1 : 0)).current, high = low ? HORIZON.highLow : HORIZON.high, wide = width * HORIZON.spread;
+  useEffect(() => { if (calm) t.setValue(1); else timing(t, 1, grow, Easing.out(Easing.quad)).start(); }, [calm, grow, t]);
+  if (easy) return null;
+  return (
+    <Animated.View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[p2.level, { width: wide, height: high, marginLeft: (width - wide) / 2 - S.gutter, marginTop: -high / 2, opacity: t.interpolate({ inputRange: [0, 1], outputRange: [grow > BEAT.rise ? HORIZON.faint : 0, 1] }) }]}>
+      <Svg width={wide} height={high}><Defs><RadialGradient id="workout-horizon" cx="50%" cy="50%" r="50%"><Stop offset="0" stopColor={HORIZON.core} stopOpacity={HORIZON.coreAt} /><Stop offset="0.14" stopColor={HORIZON.near} stopOpacity={HORIZON.nearAt} /><Stop offset="0.5" stopColor={HORIZON.far} stopOpacity={HORIZON.farAt} /><Stop offset="1" stopColor={HORIZON.far} stopOpacity={0} /></RadialGradient></Defs><Rect width={wide} height={high} fill="url(#workout-horizon)" /></Svg>
+    </Animated.View>
   );
 }
 

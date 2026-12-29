@@ -38,9 +38,9 @@ export const PAPER = light('#fcfbf7', '#fff3d6');
 
 export const GROUNDS: Readonly<Record<StepId, Ground>> = {
   welcome: deep('#12332e', '#2d6a5d'), moments: light('#f8f4ea', '#fffdf6'), today: light('#f6efdf', '#fffaf0'), asks: deep('#153b36', '#336f62'),
-  experience: light('#e9f2ef', '#fbfdfb'), week: light('#e2f0f0', '#f9fdfc'), place: light('#eef3ec', '#fffdf6'), ahead: deep('#143840', '#3b7473'),
+  experience: light('#e9f2ef', '#fbfdfb'), week: light('#e2f0f0', '#f9fdfc'), place: light('#eef3ec', '#fffdf6'), ahead: deep('#143840', '#336868'),
   careful: light('#f7f1e6', '#fffdf8'), about: light('#f8f5ec', '#fffdf8'), research: deep('#18352f', '#3a6456'), look: light('#eaf2f1', '#fdfdfa'),
-  plan: light('#f9f6ee', '#fffefa'), start: deep('#12332e', '#4a7363'),
+  plan: light('#f9f6ee', '#fffefa'), start: deep('#12332e', '#3f6959'),
 };
 /** Where the light falls, as shares of the screen. It travels across the page from the first step to the last. */
 export const LIGHT_PATH: readonly (readonly [number, number])[] = [
@@ -49,7 +49,7 @@ export const LIGHT_PATH: readonly (readonly [number, number])[] = [
 
 export const S = {
   hair: 1, x2: 2, x4: 4, x6: 6, x8: 8, x10: 10, x12: 12, x16: 16, x20: 20, x24: 24, x28: 28, x32: 32, x40: 40, x48: 48, x56: 56, x64: 64,
-  gutter: 24, target: 48, row: 52, button: 58, help: 26, day: 46, dayTall: 76, mark: 24, grip: 34, track: 6, thread: 3, progress: 4, figure: 270, figureSmall: 210, figureTall: 300, sheetMax: '88%', narrow: 372, low: 720, pressed: 0.72,
+  gutter: 24, target: 48, row: 52, button: 58, help: 26, day: 46, dayTall: 76, mark: 24, grip: 34, track: 6, thread: 3, progress: 4, figure: 270, figureSmall: 170, figureTall: 284, sheetMax: '88%', narrow: 372, low: 720, pressed: 0.72,
 } as const;
 export const R = { row: 26, panel: 28, sheet: 32, pill: 999 } as const;
 export const MOTION = { enter: 420, step: 38, travel: 14, light: 1100, flip: 120, thread: 460, sheet: 300, press: 120 } as const;

@@ -39,7 +39,7 @@ export type Moment = Readonly<{
 export const MOMENTS: readonly Moment[] = [
   {
     id: 'luggage', title: 'Carrying luggage up the stairs', tab: 'Luggage', short: 'the luggage upstairs',
-    asks: [['step', 'One leg at a time, lifting you and the case'], ['carry', 'Hands that hold on to the top'], ['hinge', 'A back that stays long when you pick it up']],
+    asks: [['step', 'Thighs that lift you and the case'], ['carry', 'Hands that hold on to the top'], ['hinge', 'A back that stays long when you pick it up']],
     ahead: ['The stairs feel the same. Your thighs may be stiff on them for a day or two.', 'You may find you brace before you lift, without thinking about it.', 'The case may ask for fewer stops on the way up.', 'You pack for the trip you want, and see to the stairs when you get there.'],
     check: 'The same stairs, the same bag. Do you stop on the way?',
   },
@@ -62,7 +62,7 @@ export const MOMENTS: readonly Moment[] = [
     check: 'An afternoon outside. How is your back that evening?',
   },
   {
-    id: 'play', title: 'Playing without paying for it tomorrow', tab: 'Playing', short: 'playing, and the day after',
+    id: 'play', title: 'Playing without paying for it tomorrow', tab: 'Playing', short: 'an afternoon of play',
     asks: [['legs', 'Legs that go down and up, many times'], ['overhead', 'Shoulders that lift someone small'], ['pull', 'Arms that hold them there']],
     ahead: ['You may be sore from training itself at first. It usually passes in a few days.', 'Getting down to their level may take less thought.', 'The day after may feel more like an ordinary day.', 'You are asked to play, and you say yes before you have done the sums.'],
     check: 'A real afternoon of play. How is the morning after?',
@@ -80,7 +80,7 @@ export const MOMENTS: readonly Moment[] = [
     check: 'Your lowest seat, arms crossed. Can you stand up once?',
   },
   {
-    id: 'ground', title: 'Feeling steady on uneven ground', tab: 'Uneven ground', short: 'uneven ground',
+    id: 'ground', title: 'Walking on uneven ground', tab: 'Uneven ground', short: 'uneven ground',
     asks: [['step', 'One leg that holds you while the other moves'], ['calves', 'Ankles that correct quickly'], ['carry', 'A trunk that stays quiet over your feet']],
     ahead: ['Nothing changes at first. Keep a hand near something solid when you practice.', 'Standing on one leg to put on a shoe may feel calmer.', 'You may look at the view a little more, and at your feet a little less.', 'You take the path, not the road beside it.'],
     check: 'One leg, near a wall. How long feels comfortable?',
@@ -90,7 +90,7 @@ export const momentOf = (id: MomentId): Moment => MOMENTS.find((m) => m.id === i
 export const MAX_MOMENTS = 3;
 
 export const EASES: readonly { id: Ease; label: string }[] = [
-  { id: 'fine', label: 'fine' }, { id: 'effort', label: 'an effort' }, { id: 'avoid', label: 'best avoided' },
+  { id: 'fine', label: 'Easy' }, { id: 'effort', label: 'An effort' }, { id: 'avoid', label: 'I avoid it' },
 ];
 
 /* ---------------- answers ---------------- */
@@ -112,7 +112,7 @@ export type Answers = Readonly<{
   areas: readonly Area[]; /** `none` and `skipped` are answers; an empty list on its own is not. */ areasSaid: 'none' | 'skipped' | null;
   worse: Tri | null; condition: Tri | 'skipped' | null;
   age: AgeBand | null; weight: number | null; unit: WeightUnit; look: Look;
-  /** Swaps the person made, by pattern. */ swaps: Readonly<Partial<Record<PatternId, number>>>; removed: readonly PatternId[];
+  /** The version the person chose instead, by pattern. */ swaps: Readonly<Partial<Record<PatternId, string>>>; removed: readonly PatternId[];
   reminder: Reminder | null;
 }>;
 
@@ -152,7 +152,7 @@ export type Version = Readonly<{
   id: string; name: string; /** Undefined when there is no moving figure that shows exactly this. */ figure?: FigureMove; needs: Needs; load: string;
   /** Areas this version is hard on. It is not offered while one of them is marked. */ hardOn: readonly Area[]; cues: readonly [string, string, string]; reps: string;
 }>;
-export type Pattern = Readonly<{ id: PatternId; name: string; /** For a narrow control. */ short: string; trains: string; versions: readonly Version[] }>;
+export type Pattern = Readonly<{ id: PatternId; name: string; /** Inside a sentence: "leaves out squats and carrying". */ plain: string; /** For a narrow control. */ short: string; trains: string; versions: readonly Version[] }>;
 
 const v = (id: string, name: string, figure: FigureMove | undefined, needs: Needs, load: string, hardOn: Area[], cues: [string, string, string], reps = '8–12'): Version =>
   ({ id, name, figure, needs, load, hardOn, cues, reps });
@@ -160,39 +160,39 @@ const LIGHT = 'light dumbbells', MACHINE = 'machine, light to begin';
 
 /** Versions run from the most loaded to the gentlest; the first one that fits the person is chosen. */
 export const PATTERNS: readonly Pattern[] = [
-  { id: 'legs', name: 'Sit and stand', short: 'Sit, stand', trains: 'Thighs and hips', versions: [
+  { id: 'legs', name: 'Sit and stand', plain: 'squats', short: 'Sit, stand', trains: 'Thighs and hips', versions: [
     v('squat', 'Squat with dumbbells', 'squat', 'dumbbells', LIGHT, ['knee', 'hip', 'balance', 'back'], ['Sit down between your feet.', 'Keep your whole foot on the floor.', 'Push the floor away to stand.']),
     v('leg-press', 'Leg press', undefined, 'gym', MACHINE, [], ['Feet flat, about hip width.', 'Lower as far as is comfortable, back against the pad.', 'Press through your whole foot.']),
     v('stand', 'Sit to stand', 'sit-to-stand', 'none', 'bodyweight', [], ['Use a firm seat, higher if your knees prefer it.', 'Lean forward, then press through your feet.', 'Sit back down slowly.']),
   ] },
-  { id: 'hinge', name: 'Bend and lift', short: 'Bend', trains: 'Hips and back of the thighs', versions: [
+  { id: 'hinge', name: 'Bend and lift', plain: 'bending and lifting', short: 'Bend', trains: 'Hips and back of the thighs', versions: [
     v('rdl', 'Hip hinge with dumbbells', 'hinge', 'dumbbells', LIGHT, ['back'], ['Send your hips back, knees soft.', 'Keep the weights close to your legs.', 'Stand tall by squeezing your hips forward.']),
     v('good-morning', 'Hip hinge, hands on hips', undefined, 'none', 'bodyweight', [], ['Hands on your hips, knees soft.', 'Send your hips back until you feel your thighs.', 'Keep your back long. A smaller bend is fine.']),
   ] },
-  { id: 'push', name: 'Push', short: 'Push', trains: 'Chest, shoulders and arms', versions: [
+  { id: 'push', name: 'Push', plain: 'pushing', short: 'Push', trains: 'Chest, shoulders and arms', versions: [
     v('push-up', 'Push-up', 'push-up', 'none', 'bodyweight', ['shoulder', 'wrist', 'neck'], ['Hands a little wider than your shoulders.', 'Lower in one long line.', 'Press the floor away.'], '5–10'),
     v('chest-press', 'Seated chest press', undefined, 'gym', MACHINE, ['shoulder'], ['Handles level with your chest.', 'Press forward without locking your elbows.', 'Return slowly.']),
     v('counter', 'Push-up at a counter', undefined, 'none', 'bodyweight', [], ['Hands on a solid counter, feet back.', 'Lower your chest toward the edge.', 'Step closer to make it easier.']),
   ] },
-  { id: 'pull', name: 'Pull', short: 'Pull', trains: 'Upper back and arms', versions: [
+  { id: 'pull', name: 'Pull', plain: 'pulling', short: 'Pull', trains: 'Upper back and arms', versions: [
     v('row', 'Bent-over row', 'row', 'dumbbells', LIGHT, ['back', 'neck'], ['Bend from your hips, back long.', 'Pull your elbows toward your back pockets.', 'Lower with control.']),
     v('cable-row', 'Seated cable row', undefined, 'gym', MACHINE, [], ['Sit tall, knees soft.', 'Draw your elbows back past your ribs.', 'Let your arms lengthen slowly.']),
     v('band-row', 'Seated band row', undefined, 'bands', 'a light band', [], ['Sit tall, band around your feet.', 'Draw your elbows back.', 'Let the band return slowly.']),
-    v('towel', 'Seated towel pull', undefined, 'none', 'bodyweight', [], ['Sit tall, a towel around both feet.', 'Pull toward you while your feet resist.', 'Hold for five slow breaths, then let go.'], '5'),
+    v('towel', 'Seated towel pull', undefined, 'none', 'bodyweight', [], ['Sit tall, a towel around both feet.', 'Pull toward you while your feet resist.', 'Hold for five slow breaths, then let go.'], '5 slow holds'),
   ] },
-  { id: 'overhead', name: 'Lift overhead', short: 'Overhead', trains: 'Shoulders and arms', versions: [
+  { id: 'overhead', name: 'Lift overhead', plain: 'lifting overhead', short: 'Overhead', trains: 'Shoulders and arms', versions: [
     v('press', 'Overhead press', 'press', 'dumbbells', LIGHT, ['shoulder', 'neck', 'back', 'wrist'], ['Start with the weights at your shoulders.', 'Press up and slightly back.', 'Keep your ribs down.']),
     v('wall-reach', 'Wall slide', undefined, 'none', 'bodyweight', [], ['Forearms on a wall, elbows bent.', 'Slide your arms up as far as is comfortable.', 'Come down slowly.']),
   ] },
-  { id: 'step', name: 'One leg at a time', short: 'One leg', trains: 'Thighs, hips and balance', versions: [
+  { id: 'step', name: 'One leg at a time', plain: 'single-leg work', short: 'One leg', trains: 'Thighs, hips and balance', versions: [
     v('lunge', 'Reverse lunge', 'lunge', 'none', 'bodyweight', ['knee', 'balance', 'hip', 'ankle'], ['Step back and lower straight down.', 'Keep most of your weight on the front foot.', 'Push through the front heel to return.'], '6–10 each side'),
     v('step-up', 'Low step-up, hand on a rail', undefined, 'none', 'bodyweight', [], ['Use the bottom stair and hold the rail.', 'Put your whole foot on the step.', 'Step down slowly.'], '6–10 each side'),
   ] },
-  { id: 'calves', name: 'Rise and lower', short: 'Rise', trains: 'Calves and ankles', versions: [
+  { id: 'calves', name: 'Rise and lower', plain: 'calf raises', short: 'Rise', trains: 'Calves and ankles', versions: [
     v('calf', 'Calf raise', 'calf-raise', 'none', 'bodyweight', ['balance', 'ankle'], ['Rise onto the balls of your feet.', 'Pause at the top.', 'Lower slowly.'], '10–15'),
     v('calf-held', 'Calf raise, hands on a counter', undefined, 'none', 'bodyweight', [], ['Rest your fingertips on a counter.', 'Rise as far as is comfortable.', 'Lower slowly.'], '10–15'),
   ] },
-  { id: 'carry', name: 'Hold and carry', short: 'Carry', trains: 'Grip, trunk and posture', versions: [
+  { id: 'carry', name: 'Hold and carry', plain: 'carrying', short: 'Carry', trains: 'Grip, trunk and posture', versions: [
     v('carry', 'Carry two dumbbells', 'carry', 'dumbbells', LIGHT, ['wrist'], ['Stand tall, weights at your sides.', 'Walk slowly with quiet steps.', 'Put them down before your grip goes.'], '30 steps'),
     v('bag', 'Carry a shopping bag', undefined, 'none', 'a bag you choose', [], ['Hold a bag in one hand and stand tall.', 'Walk slowly without leaning.', 'Change hands halfway.'], '30 steps'),
   ] },
@@ -209,11 +209,13 @@ export function versionsFor(a: Answers, id: PatternId): readonly Version[] {
 }
 export function chosenVersion(a: Answers, id: PatternId): Version {
   const all = versionsFor(a, id);
-  // Someone new starts one version gentler where the harder one is a floor push-up or a lunge.
+  // The version they chose stays chosen for as long as it still suits their other answers.
+  const own = all.find((x) => x.id === a.swaps[id]); if (own) return own;
+  // Someone new starts one version gentler where the harder one is a squat, a floor push-up or a lunge.
   // Machines guide the movement, so at a gym they come first for anyone who does not train most weeks.
   const machine = a.place === 'gym' && a.experience !== 'regular' ? all.findIndex((x) => x.needs === 'gym') : -1;
-  const gentle = a.experience === 'new' && (id === 'push' || id === 'step') ? Math.max(0, all.findLastIndex((x) => x.needs === 'none')) : 0, start = machine >= 0 ? machine : gentle;
-  return all[((a.swaps[id] ?? 0) + start) % all.length];
+  const gentle = a.experience === 'new' && (id === 'legs' || id === 'push' || id === 'step') ? Math.max(0, all.findLastIndex((x) => x.needs === 'none')) : 0, start = machine >= 0 ? machine : gentle;
+  return all[start];
 }
 
 export type Reason = Readonly<{ kind: 'moment'; moments: readonly MomentId[]; text: string } | { kind: 'whole'; moments: readonly MomentId[]; text: string }>;
@@ -253,10 +255,11 @@ export function pickPatterns(a: Answers, workout: 'A' | 'B' = 'A'): PatternId[] 
 }
 /** What the first moment asks for that the two workouts have no room for yet. */
 export function notYet(a: Answers): PatternId[] {
-  const both = [...pickPatterns(a, 'A'), ...pickPatterns(a, 'B')];
+  const both = [...pickPatterns(a, 'A'), ...(sameWorkouts(a) ? [] : pickPatterns(a, 'B'))];
   return a.moments[0] ? momentOf(a.moments[0]).asks.map(([id]) => id).filter((id) => !both.includes(id) && !heldBack(a).includes(id)) : [];
 }
-export const sameWorkouts = (a: Answers): boolean => [...pickPatterns(a, 'A')].sort().join() === [...pickPatterns(a, 'B')].sort().join();
+/** With one day a week there is one workout, so nothing waits two weeks for its turn. */
+export const sameWorkouts = (a: Answers): boolean => a.days.length === 1 || [...pickPatterns(a, 'A')].sort().join() === [...pickPatterns(a, 'B')].sort().join();
 /** "Whole body" is only said of a plan that is one. */
 export function workoutName(a: Answers, workout: 'A' | 'B'): string { const letter = sameWorkouts(a) ? '' : ` ${workout}`; return heldBack(a).length || a.removed.length ? `Workout${letter}` : `Whole body${letter}`; }
 
@@ -269,6 +272,8 @@ export function setsFor(a: Answers): number { return a.minutes === 10 ? 1 : a.ex
 
 /** Heavier or harder versions are left out while pain is new, severe, worsening or uncertain. */
 export const paused = (a: Answers): boolean => a.areas.length > 0 && (a.worse === 'yes' || a.worse === 'unsure');
+/** They would rather not say. The start then repeats who should check first, without standing in the way. */
+export const unanswered = (a: Answers): boolean => a.condition === 'skipped' || a.condition === null;
 export const checkFirst = (a: Answers): boolean => paused(a) || a.condition === 'yes' || a.condition === 'unsure';
 
 const LOADS: Record<PatternId, readonly Area[]> = {
@@ -282,12 +287,12 @@ export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
   const sets = setsFor(a), lead = a.moments[0], ids = pickPatterns(a, workout);
   const extraFor = lead && a.minutes > 10 && (a.today[lead] === 'effort' || a.today[lead] === 'avoid') ? ids.find((id) => momentOf(lead).asks.some(([p]) => p === id)) : undefined;
   const planned = ids.filter((id) => !a.removed.includes(id)).map((id): Planned => {
-    const pattern = patternOf(id), picked = chosenVersion(a, id), version = picked.load === LIGHT && a.experience === 'regular' ? { ...picked, load: 'dumbbells you know' } : picked;
+    const pattern = patternOf(id), picked = chosenVersion(a, id), version = picked.load === LIGHT && a.experience === 'regular' ? { ...picked, load: 'your usual dumbbells' } : picked;
     const serves = a.moments.filter((m) => momentOf(m).asks.some(([p]) => p === id));
     const ask = serves.length ? momentOf(serves[0]).asks.find(([p]) => p === id)?.[1] ?? '' : '';
     const first = pattern.versions[0], hard = first.hardOn.filter((x) => a.areas.includes(x)), extra = id === extraFor;
-    const changed = version.id === first.id ? null
-      : a.swaps[id] ? 'You chose this version.'
+    const changed = a.swaps[id] ? (a.swaps[id] === version.id ? 'You chose this version.' : 'Changed because your answers changed.')
+      : version.id === first.id ? null
       : hard.length ? `Chosen to be kinder to your ${areaPhrase(hard)}.`
       : paused(a) ? 'No weights while your pain is new or getting worse.' : version.needs === 'gym' ? 'A machine guides the movement while you learn it.' : !hasKit(a, first.needs) ? 'Chosen for the equipment you have.' : 'A gentler version to begin with.';
     return {
@@ -298,6 +303,13 @@ export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
   // Movements for the first moment come first, then the next one; what keeps the whole body in the week closes the workout.
   const rank = (x: Planned) => (x.reason.kind === 'moment' ? a.moments.indexOf(x.reason.moments[0]) : a.moments.length);
   return planned.map((x, i) => ({ x, i })).sort((m, n) => rank(m.x) - rank(n.x) || m.i - n.i).map((e) => e.x);
+}
+
+/** Every movement a moment leads, under the moments it is for. A moment that leads none joins the first group that serves it, so nothing they chose goes missing. */
+export function groupsOf(a: Answers, plan: readonly Planned[]): { title: string; moments: readonly MomentId[]; items: readonly Planned[] }[] {
+  const leads = [...new Set(plan.map((x) => x.reason.moments[0] ?? null))], home = leads.map((lead) => (lead ? [lead] : [] as MomentId[]));
+  a.moments.filter((m) => !leads.includes(m)).forEach((m) => { const at = leads.findIndex((lead) => lead && plan.some((x) => x.reason.moments[0] === lead && x.reason.moments.includes(m))); if (at >= 0) home[at].push(m); });
+  return leads.map((lead, i) => ({ title: lead ? `For ${list(home[i].map((m) => momentOf(m).short))}` : 'For the whole body', moments: home[i], items: plan.filter((x) => (x.reason.moments[0] ?? null) === lead) }));
 }
 
 /* ---------------- the week ---------------- */
@@ -311,11 +323,11 @@ export const mondayIndex = (date: Date): number => (date.getDay() + 6) % 7;
 export type Upcoming = Readonly<{ date: Date; workout: 'A' | 'B'; name: string }>;
 /** The next workouts from tomorrow on, taking turns between the two workouts. */
 export function upcoming(a: Answers, now: Date, count = 4): Upcoming[] {
-  const out: Upcoming[] = [];
+  const out: Upcoming[] = [], same = sameWorkouts(a);
   if (!a.days.length) return out;
   for (let i = 1; out.length < count && i < 60; i += 1) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    if (a.days.includes(mondayIndex(date))) { const workout = out.length % 2 ? 'B' : 'A'; out.push({ date, workout, name: workoutName(a, workout) }); }
+    if (a.days.includes(mondayIndex(date))) { const workout = out.length % 2 && !same ? 'B' : 'A'; out.push({ date, workout, name: workoutName(a, workout) }); }
   }
   return out;
 }
@@ -339,12 +351,12 @@ export function toggle<T>(items: readonly T[], item: T): T[] { return items.incl
 export function summary(step: StepId, a: Answers): string | null {
   switch (step) {
     case 'moments': return a.moments.length ? a.moments.map((m) => momentOf(m).title).join(' · ') : null;
-    case 'today': { const said = a.moments.filter((m) => a.today[m]); return said.length ? said.map((m) => `${momentOf(m).tab}: ${EASES.find((e) => e.id === a.today[m])?.label}`).join(' · ') : null; }
+    case 'today': { const said = a.moments.filter((m) => a.today[m]); return said.length ? said.map((m) => `${momentOf(m).tab}: ${EASES.find((e) => e.id === a.today[m])?.label.replace(/^[EA]/, (c) => c.toLowerCase())}`).join(' · ') : null; }
     case 'experience': return EXPERIENCES.find((e) => e.id === a.experience)?.title ?? null;
     case 'week': return a.days.length ? `${list(sortDays(a.days).map((d) => DAY_NAMES[d]))}, ${a.minutes} minutes` : null;
     case 'place': return a.place ? `${{ home: 'Home', gym: 'Gym', both: 'Home and gym' }[a.place]}${a.place !== 'gym' ? `, ${a.kit.length ? list(a.kit.map((k) => k)) : 'no equipment'}` : ''}` : null;
     case 'careful': return a.areas.length ? AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.label).join(', ') : a.areasSaid === 'none' ? 'Nothing right now' : a.areasSaid === 'skipped' ? 'Skipped' : null;
-    case 'about': return a.age || a.weight ? [a.age && `Age ${AGES.find((x) => x.id === a.age)?.label}`, a.weight && `${a.weight} ${a.unit}`].filter(Boolean).join(', ') : null;
+    case 'about': return a.age || a.weight ? [a.age && `Age ${AGES.find((x) => x.id === a.age)?.label}`, a.weight && `${Math.round(a.weight)} ${a.unit}`].filter(Boolean).join(', ') : null;
     case 'look': return a.look === 'easier' ? 'Easier to see' : 'Standard';
     default: return null;
   }

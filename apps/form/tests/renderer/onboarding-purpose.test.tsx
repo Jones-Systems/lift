@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, jest, test } from '@jest/globals';
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { FACTS } from '../../src/features/onboarding-purpose/facts';
 import {
-  buildWorkout, checkFirst, EXAMPLE, heldBack, INITIAL, missing, MOMENTS, MOVES_FOR, notYet, PATTERNS, pickPatterns, upcoming, versionsFor, type Answers, type Area, type MomentId,
+  buildWorkout, checkFirst, EXAMPLE, groupsOf, heldBack, INITIAL, missing, MOMENTS, MOVES_FOR, notYet, PATTERNS, pickPatterns, upcoming, versionsFor, type Answers, type Area, type MomentId,
 } from '../../src/features/onboarding-purpose/model';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { OnboardingPurpose as Page } from '../../src/features/onboarding-purpose/OnboardingPurpose';
@@ -34,7 +34,7 @@ describe('plan rules for "What it is for"', () => {
 
   test('a gym brings machines, and training most weeks brings heavier work', () => {
     expect(buildWorkout(answers({ place: 'gym', experience: 'new' })).some((x) => x.version.needs === 'gym')).toBe(true);
-    expect(buildWorkout(answers({ place: 'gym', experience: 'regular' })).some((x) => x.version.load === 'dumbbells you know')).toBe(true);
+    expect(buildWorkout(answers({ place: 'gym', experience: 'regular' })).some((x) => x.version.load === 'your usual dumbbells')).toBe(true);
     expect(buildWorkout(answers({ place: 'both', kit: [], experience: 'new' })).every((x) => x.version.needs === 'none')).toBe(true);
   });
 
@@ -69,6 +69,29 @@ describe('plan rules for "What it is for"', () => {
   test('upcoming workouts fall on the chosen days and take turns', () => {
     const next = upcoming(answers({ days: [0, 3] }), new Date(2027, 0, 5));
     expect(next.map((x) => [x.date.getDate(), x.workout])).toEqual([[7, 'A'], [11, 'B'], [14, 'A'], [18, 'B']]);
+  });
+
+  test('a version someone chose stays chosen until it no longer fits, and says so then', () => {
+    const a = answers({ swaps: { hinge: 'good-morning' } }), hinge = (x: Answers) => buildWorkout(x).find((y) => y.pattern.id === 'hinge');
+    expect(hinge(a)).toMatchObject({ version: { id: 'good-morning' }, changed: 'You chose this version.' });
+    const row = (x: Answers) => buildWorkout(x).find((y) => y.pattern.id === 'pull'), bands = answers({ kit: [], swaps: { pull: 'towel' } });
+    expect(row({ ...bands, kit: ['bands'] })?.version.id).toBe('towel');
+    expect(row({ ...bands, kit: [], swaps: { pull: 'band-row' } })?.changed).toBe('Changed because your answers changed.');
+  });
+
+  test('one day a week repeats one workout, and someone new begins with the gentler versions', () => {
+    const a = answers({ days: [2], experience: 'new', moments: ['floor', 'sofa'] });
+    expect(new Set(upcoming(a, new Date(2027, 0, 5)).map((x) => x.workout))).toEqual(new Set(['A']));
+    expect(notYet(a)).toEqual([]);
+    expect(names(a)).toEqual(expect.arrayContaining(['Sit to stand', 'Push-up at a counter', 'Low step-up, hand on a rail']));
+  });
+
+  test('every chosen moment is named somewhere above the movements', () => {
+    for (const x of MOMENTS) for (const y of MOMENTS) if (x !== y) {
+      const a = answers({ moments: [x.id, y.id], minutes: 45 }), groups = groupsOf(a, buildWorkout(a)), served = buildWorkout(a).flatMap((m) => m.reason.moments);
+      for (const m of a.moments) if (served.includes(m)) expect(groups.some((g) => g.moments.includes(m))).toBe(true);
+      expect(groups.flatMap((g) => g.items)).toHaveLength(buildWorkout(a).length);
+    }
   });
 
   test('every study carries its kind, its limit and a link', () => {
@@ -122,6 +145,32 @@ describe('the flow', () => {
     await press('purpose-goto-careful');
   });
 
+  test('letting go of the only moment leads back to the moments instead of an empty page', async () => {
+    await render(<OnboardingPurpose />);
+    for (const id of ['purpose-next', 'purpose-moment-walk', 'purpose-next', 'purpose-next', 'purpose-back', 'purpose-back', 'purpose-moment-walk', 'purpose-progress']) await press(id);
+    expect(screen.getByTestId('purpose-goto-asks').props.accessibilityState).toMatchObject({ disabled: true });
+    await press('purpose-goto-today');
+    expect(screen.getByTestId('purpose-moment-walk')).toBeTruthy();
+  });
+
+  test('someone who skipped the health question reads who should check first before they start', async () => {
+    await render(<OnboardingPurpose initialStep="careful" />);
+    await press('purpose-careful-change');
+    await press('purpose-area-knee');
+    await press('purpose-area-none');
+    await press('purpose-condition-skip');
+    for (const id of ['purpose-next', 'purpose-next', 'purpose-next', 'purpose-next', 'purpose-next', 'purpose-open-first']) await press(id);
+    expect(screen.getByTestId('purpose-unanswered')).toBeTruthy();
+  });
+
+  test('a reminder leaves the planned workout planned', async () => {
+    await render(<OnboardingPurpose initialStep="start" />);
+    await press('purpose-keep');
+    await press('purpose-reminder-evening');
+    expect(screen.getByTestId('purpose-saved')).toBeTruthy();
+    expect(screen.getByTestId('purpose-done')).toBeTruthy();
+  });
+
   test('with every movement left out the plan cannot be started, and says how to go on', async () => {
     await render(<OnboardingPurpose initialStep="plan" />);
     for (const x of PATTERNS) { const row = screen.queryByTestId(`purpose-row-${x.id}`); if (row) { await press(`purpose-row-${x.id}`); await press(`purpose-remove-${x.id}`); } }
@@ -142,10 +191,10 @@ describe('the flow', () => {
   test('opening the first workout asks before it starts', async () => {
     await render(<OnboardingPurpose initialStep="start" />);
     await press('purpose-open-first');
-    expect(screen.getByText('Start Whole body A?')).toBeTruthy();
+    expect(screen.getByText('Start your first workout?')).toBeTruthy();
     for (const x of buildWorkout(EXAMPLE)) expect(within(screen.getByTestId('purpose-confirm')).getByText(x.version.name)).toBeTruthy();
     await press('purpose-not-now');
-    expect(screen.queryByText('Start Whole body A?')).toBeNull();
+    expect(screen.queryByText('Start your first workout?')).toBeNull();
     expect(screen.getByTestId('purpose-keep')).toBeTruthy();
   });
 });

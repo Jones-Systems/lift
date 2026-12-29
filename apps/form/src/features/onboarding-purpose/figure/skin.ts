@@ -32,7 +32,7 @@ export function normals(p: Float32Array, f: Uint32Array): Float32Array {
 function closeMouth(pos: Float32Array): void {
   for (let v = 0; v < pos.length; v += 3) {
     const x = Math.abs(pos[v]), y = pos[v + 1]; if (pos[v + 2] < 0.08 || x > 0.045 || y < 1.48 || y > 1.535) continue;
-    const off = y - 1.5066, near = smooth(0.031, 0.026, x), pull = -Math.sign(off) * 0.0022 * near * smooth(0.0175, 0.002, Math.abs(off));
+    const off = y - 1.5066, near = smooth(0.031, 0.026, x), pull = -Math.sign(off) * 0.0018 * near * smooth(0.0175, 0.002, Math.abs(off));
     pos[v + 1] = y + pull + 0.0016 * smooth(0.008, 0.026, x) * smooth(0.045, 0.03, x) * smooth(0.02, 0.004, Math.abs(off));
   }
 }

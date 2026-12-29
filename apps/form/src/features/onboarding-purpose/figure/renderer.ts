@@ -4,7 +4,7 @@ import type { Body } from '../../shared/figure3d/body';
 import { STRIDE, type Track } from '../../shared/figure3d/track';
 import type { Figure } from './asset';
 import type { Look } from './looks';
-import { lookAt, mulM, norm, ortho, perspective, placeAlong, type M4 } from './matrix';
+import { clamp, lookAt, mulM, norm, ortho, perspective, placeAlong, type M4 } from './matrix';
 import { FS_BODY, FS_DEPTH, FS_FLOOR, FS_PROP, SHADOW, TOUCHES, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
 import { swell } from './skin';
 import type { Frame } from './tracks';
@@ -44,6 +44,8 @@ export class FigureRenderer {
     canvas.addEventListener('webglcontextrestored', () => { this.build(); this.lost = false; this.onRestored?.(); });
     this.build();
   }
+  /** Whether the browser draws 3D without a graphics chip, which is many times slower. */
+  get bySoftware(): boolean { const { gl } = this, info = gl.getExtension('WEBGL_debug_renderer_info'); return /swiftshader|llvmpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))); }
   /** For a device without the strength: a coarser shadow. */
   light(): void { this.detail = SHADOW / 2; }
   get ready(): boolean { return !this.lost; }
@@ -99,7 +101,7 @@ export class FigureRenderer {
     if (this.frames.size > 24) this.frames.clear(); this.frames.set(track, b); return b;
   }
 
-  private writePose(row: Float32Array, open: boolean): void {
+  private writePose(row: Float32Array, /** How far empty hands curl: 0 leaves them to the engine. */ curl: number): void {
     // The body was sculpted with its arms a little out and its palms turned in, the middle of what joints do, so skin
     // stretches least. The engine counts from its own rest pose; `bind` is the step between the two.
     const { names } = this.body, { bind } = this.figure, P = this.palette, { gl } = this;
@@ -110,8 +112,7 @@ export class FigureRenderer {
       P.set([x, y, z, w], q + 12);
       for (let r = 0; r < 3; r += 1) { P[q + r * 4] = m[r * 3]; P[q + r * 4 + 1] = m[r * 3 + 1]; P[q + r * 4 + 2] = m[r * 3 + 2]; P[q + r * 4 + 3] = row[o + 4 + r] - (m[r * 3] * c[0] + m[r * 3 + 1] * c[1] + m[r * 3 + 2] * c[2]); }
     }
-    // The engine closes every hand round a handle. With nothing to hold, the fingers keep the easy curl of the sculpt instead.
-    if (open) for (const S of ['L', 'R']) { const h = names.indexOf('hand' + S) * 16, own = P.slice(h, h + 16); names.forEach((n, i) => { if (n.endsWith(S) && /^(th[ABC]|[imrl]\d)/.test(n)) P.set(own, i * 16); }); }
+    if (curl) this.easeHands(curl);
     ['ulnaL', 'handL', 'ulnaR', 'handR'].forEach((n, i) => { const o = names.indexOf(n) * STRIDE + 4; this.fore.set([row[o], row[o + 1], row[o + 2]], i * 3); });
     ['L', 'R'].forEach((S, i) => this.swell.set(swell(row, bind, names, S), i * 3));
     gl.bindTexture(gl.TEXTURE_2D, this.boneTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, names.length * 4, 1, gl.RGBA, gl.FLOAT, P);
@@ -129,7 +130,7 @@ export class FigureRenderer {
   render(frame: Frame, v: View, look: Look, seat: Seat | null): { w: number; h: number } | null {
     const { gl } = this, { track } = frame, w = Math.round(v.w * v.scale), h = Math.round(v.h * v.scale); if (this.lost || w < 2 || h < 2) return null;
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
-    const b = this.bounds(track, seat); this.writePose(frame.row, track.bells === 0 && track.exercise.root.mode === 'stand');
+    const b = this.bounds(track, seat); this.writePose(frame.row, track.bells || track.exercise.root.mode !== 'stand' ? 0 : track.exercise.hands.mode === 'sides' ? 1 : 0.35);
     // The lamp stands to the left of the camera and goes round with it, as in a studio with the person on a turntable.
     // One lamp lights the body and casts the shadow, so the two always agree and the side you look at is always lit.
     const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), L = norm([-0.5 * cy + 0.62 * sy, 0.9, 0.5 * sy + 0.62 * cy]);
@@ -144,6 +145,27 @@ export class FigureRenderer {
   }
   private lamp(p: Prog, L: number[], eye: number[], look: Look): void {
     const { gl } = this; gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L); gl.uniform1i(p.u('uSM'), 1); gl.uniform3fv(p.u('uSky'), look.sky); gl.uniform3fv(p.u('uGround'), look.ground); gl.uniform3fv(p.u('uLamp'), look.lamp); gl.uniform3fv(p.u('uRim'), look.rim);
+  }
+  /**
+   * The engine closes every hand round a handle. With nothing to hold, each joint keeps only a part of that bend, which is how
+   * fingers hang from a resting arm.
+   */
+  private easeHands(curl: number): void {
+    const { names } = this.body, P = this.palette;
+    for (const S of ['L', 'R']) for (const [f, rest] of [['th', 0.3], ['i', 0.2], ['m', 0.24], ['r', 0.28], ['l', 0.32]] as const) {
+      const chain = names.map((n, i) => ({ n, i })).filter(({ n }) => n.endsWith(S) && n.length === f.length + 2 && n.startsWith(f) && /[ABC\d]/.test(n[f.length])).sort((a, b) => a.n < b.n ? -1 : 1);
+      const keep = rest * curl; let up = P.slice(names.indexOf('hand' + S) * 16, names.indexOf('hand' + S) * 16 + 16), was = up;
+      for (const { i } of chain) {
+        const own = P.slice(i * 16, i * 16 + 16), [x, y, z, w] = [was[12], was[13], was[14], was[15]], [a, b, c, d] = [own[12], own[13], own[14], own[15]];
+        // The turn against the bone before, in the sculpt's own space, made smaller.
+        let q = [w * a - x * d - y * c + z * b, w * b + x * c - y * d - z * a, w * c - x * b + y * a - z * d, w * d + x * a + y * b + z * c]; if (q[3] < 0) q = q.map((v) => -v);
+        const half = Math.acos(clamp(q[3], -1, 1)), k = half < 1e-4 ? keep : Math.sin(half * keep) / Math.sin(half), [u, v, t, r] = [q[0] * k, q[1] * k, q[2] * k, Math.cos(half * keep)];
+        const [X, Y, Z, W] = [up[12], up[13], up[14], up[15]], nx = W * u + X * r + Y * t - Z * v, ny = W * v - X * t + Y * r + Z * u, nz = W * t + X * v - Y * u + Z * r, nw = W * r - X * u - Y * v - Z * t;
+        const m = [1 - 2 * (ny * ny + nz * nz), 2 * (nx * ny - nw * nz), 2 * (nx * nz + nw * ny), 2 * (nx * ny + nw * nz), 1 - 2 * (nx * nx + nz * nz), 2 * (ny * nz - nw * nx), 2 * (nx * nz - nw * ny), 2 * (ny * nz + nw * nx), 1 - 2 * (nx * nx + ny * ny)], j = this.figure.bind[i], out = new Float32Array(16);
+        for (let e = 0; e < 3; e += 1) { const at = up[e * 4] * j[0] + up[e * 4 + 1] * j[1] + up[e * 4 + 2] * j[2] + up[e * 4 + 3]; out.set([m[e * 3], m[e * 3 + 1], m[e * 3 + 2], at - (m[e * 3] * j[0] + m[e * 3 + 1] * j[1] + m[e * 3 + 2] * j[2])], e * 4); }
+        out.set([nx, ny, nz, nw], 12); P.set(out, i * 16); up = out; was = own;
+      }
+    }
   }
   /** Draws the shadow map for the lamp, fitted round everything that can cast a shadow. */
   private shadow(track: Track, row: Float32Array, b: Bounds, L: number[], seat: Seat | null): M4 {
@@ -180,7 +202,10 @@ export class FigureRenderer {
       put(this.cyl, placeAlong(at, d, [0.075, 0.0145, 0.0145]), 'steel', 0.25);
       for (const s of [-1, 1]) { put(this.cyl, placeAlong(on(s * 0.0985), d, [0.031, 0.046, 0.046]), 'weight', 0.05); put(this.cyl, placeAlong(on(s * 0.0985), d, [0.025, 0.049, 0.049]), 'weight', 0.05); }
     }
-    if (seat) put(this.box, new Float32Array([seat.wide, 0, 0, 0, 0, seat.high / 2, 0, 0, 0, 0, seat.deep, 0, 0, seat.high / 2, seat.z, 1]), 'seat');
+    if (seat) {
+      const top = 0.022, side = 0.016, box = (x: number, y: number, w: number, h: number) => put(this.box, new Float32Array([w, 0, 0, 0, 0, h, 0, 0, 0, 0, seat.deep, 0, x, y, seat.z, 1]), 'seat');
+      box(0, seat.high - top, seat.wide, top); for (const s of [-1, 1]) box(s * (seat.wide - side), seat.high / 2 - top, side, seat.high / 2 - top);
+    }
   }
 }
 

@@ -15,15 +15,17 @@ import { moveTo, solving, startOf, trackOf, type Frame } from './tracks';
 import { dressing, type Dressed } from './wardrobe';
 
 export type Options = { move: FigureMove; playing: boolean; tone: 'light' | 'deep'; calm: boolean };
+export type Calls = { tap: () => void; /** Which movement the live figure now shows, or null while it shows none. */ live: (move: FigureMove | null) => void; /** The figure cannot be shown after all. */ fail: () => void };
 export type Host = { /** Shows new options. */ set: (o: Options) => void; /** Turns the person by an angle, for a keyboard. */ turn: (by: number) => void; leave: () => void };
 type Shown = {
+  calls: Calls; /** Nothing moves before this moment, so a slow device can finish its page first. */ after: number;
   /** Lies over the whole figure and feels the finger. */ pad: HTMLDivElement; /** A plain picture: a copy of the 3D canvas, or the movement before this one while it fades out. */ picture: HTMLCanvasElement; ink: CanvasRenderingContext2D; options: Options; /** Null until the first movement is worked out. */ frame: Frame | null; /** The movement on screen. It lags behind `options` while the next one is worked out. */ move: FigureMove;
   yaw: number; spin: number; goal: number | null; /** On the way to the still: from, to, and when it set out. */ rest: { from: number; to: number; at: number } | null;
   /** How far a change of movement has come, and the movement before it while two figures share the canvas. */ fade: number; before: HTMLCanvasElement | null;
-  seen: boolean; dirty: boolean; drawn: boolean; gone: boolean; finger: { id: number; x: number; far: boolean } | null; clean: () => void;
+  seen: boolean; dirty: boolean; /** It moved in the last picture. */ went: boolean; drawn: boolean; gone: boolean; finger: { id: number; x: number; far: boolean } | null; clean: () => void;
 };
 
-const TURN_PER_PIXEL = 0.0105, TAP_SLOP = 7, SETTLE_MS = 620, BREATH_MS = 7600, BREATH = 0.006, LINGER_MS = 9000, CHANGE_MS = 460, IDLE_MS = 50;
+const TURN_PER_PIXEL = 0.0105, TAP_SLOP = 7, SETTLE_MS = 620, BREATH_MS = 7600, BREATH = 0.006, LINGER_MS = 9000, CHANGE_MS = 460, IDLE_MS = 50, WEAK_WAIT_MS = 500;
 /** As many device pixels as the eye can tell apart. Whatever stands still is always this sharp. */
 const FULL = typeof window === 'undefined' ? 1 : Math.min(2, window.devicePixelRatio || 1);
 const FILL = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' } as const;
@@ -31,21 +33,22 @@ const wrap = (t: number): number => ((t % 1) + 1) % 1;
 const isStill = (o: Options): boolean => !o.playing || o.calm;
 
 class Studio {
-  private readonly shown: Shown[] = []; private raf = 0; private nap = 0; private last = 0; private slow = 0; private sharp = FULL; private closing = 0; private rehearsed = false; private primed = false; private heavy = 0; closed = false;
+  private readonly shown: Shown[] = []; private raf = 0; private nap = 0; private last = 0; private slow = 0; private sharp = FULL; private closing = 0; private rehearsed = false; private reading = false; private primed = false; private heavy = 0; private weak = false; closed = false;
   constructor(private readonly body: Body, readonly renderer: FigureRenderer) {
+    if (renderer.bySoftware) this.weaken();
     renderer.onRestored = () => this.wakeAll(); document.addEventListener('visibilitychange', this.onVisible);
   }
   private readonly onVisible = () => { if (!document.hidden) this.wakeAll(); };
   private wakeAll(): void { this.shown.forEach((f) => { f.dirty = true; }); this.wake(); }
   private wake(): void { window.clearTimeout(this.nap); if (!this.raf && !this.closed && !document.hidden) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
 
-  join(box: HTMLElement, options: Options, tap: () => void): Host {
+  join(box: HTMLElement, options: Options, calls: Calls): Host {
     this.stay();
     const pad = document.createElement('div'), picture = document.createElement('canvas'), ink = picture.getContext('2d'); if (!ink) throw new Error('This browser cannot draw');
-    Object.assign(pad.style, { ...FILL, touchAction: 'pan-y', cursor: 'grab', opacity: '0', transition: options.calm ? 'none' : 'opacity 320ms ease-out', userSelect: 'none', webkitUserSelect: 'none', webkitTapHighlightColor: 'transparent' }); Object.assign(picture.style, FILL); pad.append(picture); box.append(pad);
-    const f: Shown = { pad, picture, ink, options, frame: null, move: options.move, yaw: 0, spin: 0, goal: null, rest: null, before: null, fade: 1, seen: true, dirty: true, drawn: false, gone: false, finger: null, clean: () => undefined };
+    Object.assign(pad.style, { ...FILL, touchAction: 'pan-y', cursor: 'grab', opacity: '0', userSelect: 'none', webkitUserSelect: 'none', webkitTapHighlightColor: 'transparent' }); Object.assign(picture.style, FILL); pad.append(picture); box.append(pad);
+    const f: Shown = { calls, after: performance.now() + (this.weak ? WEAK_WAIT_MS : 0), pad, picture, ink, options, frame: null, move: options.move, yaw: 0, spin: 0, goal: null, rest: null, before: null, fade: 1, seen: true, dirty: true, went: false, drawn: false, gone: false, finger: null, clean: () => undefined };
     const watch = new IntersectionObserver((e) => { f.seen = e[e.length - 1].isIntersecting; if (f.seen) { f.dirty = true; this.wake(); } }), size = new ResizeObserver(() => { f.dirty = true; this.wake(); }); watch.observe(pad); size.observe(pad);
-    const hands = this.hands(f, tap); f.clean = () => { watch.disconnect(); size.disconnect(); hands(); pad.remove(); };
+    const hands = this.hands(f, calls.tap); f.clean = () => { watch.disconnect(); size.disconnect(); hands(); pad.remove(); };
     this.shown.push(f); void this.change(f);
     return { set: (o) => this.set(f, o), turn: (by) => { f.goal = (f.goal ?? f.yaw) + by; this.wake(); }, leave: () => this.leave(f) };
   }
@@ -63,36 +66,51 @@ class Studio {
     }
     f.dirty = true; this.wake();
   }
-  /** Brings on the movement that is asked for, as soon as it is worked out. Until then the one before stays, whole. */
+  /** Lets the page's own still stand in for the live figure. */
+  private hide(f: Shown): void { if (!f.drawn) return; f.drawn = false; f.pad.style.opacity = '0'; f.before = null; f.fade = 1; f.calls.live(null); }
+  /** A device without the strength draws with fewer pixels and a coarser shadow, and leaves holding still to the page's own picture. */
+  private weaken(): void { if (this.weak) return; this.weak = true; this.sharp = 1; this.renderer.light(); }
+  private idle(f: Shown): boolean { return this.weak && !f.drawn && isStill(f.options) && !f.rest && !f.finger?.far && f.goal === null; }
+  /** Brings on the movement that is asked for, as soon as it is worked out. */
   private async change(f: Shown): Promise<void> {
     const { move } = f.options; let track = trackOf(move);
-    if (!track) { const done = hurry(); try { track = await inSlices(solving(this.body, move)); } finally { done(); } }
-    if (f.gone || this.closed || f.options.move !== move || (f.frame && f.move === move)) return;
+    // The page already names the new movement, so the old one must not stay beside that name.
+    if (!track || (this.weak && isStill(f.options))) this.hide(f);
+    if (!track) {
+      const done = hurry(); try { track = await inSlices(solving(this.body, move)); } catch { if (!f.gone) f.calls.fail(); return; } finally { done(); }
+      if (f.gone || this.closed || f.options.move !== move || (f.drawn && f.move === move)) return;
+    }
     const m = MOVES[move];
     // Poses of two movements are never blended: half way between a squat and a push-up is a position no body can take.
     // The picture of the one fades out while the other, already in place, fades in.
-    if (f.drawn && f.frame && !f.options.calm) { this.draw(f, f.frame); this.copy(f, 1, true); const c = document.createElement('canvas'); c.width = f.picture.width; c.height = f.picture.height; c.getContext('2d')?.drawImage(f.picture, 0, 0); f.before = c; f.fade = 0; }
-    f.frame = startOf(track, isStill(f.options) ? m.still : 0); f.move = move; f.rest = null; f.spin = 0; f.goal = null; f.yaw = m.view[0]; f.dirty = true; this.wake();
+    if (f.drawn && f.frame && !f.options.calm && !this.weak) { this.draw(f, f.frame); this.copy(f, 1, true); const c = document.createElement('canvas'); c.width = f.picture.width; c.height = f.picture.height; c.getContext('2d')?.drawImage(f.picture, 0, 0); f.before = c; f.fade = 0; }
+    // It sets out from the moment the still shows, so the movement can be told from the first frame and nothing jumps.
+    f.frame = startOf(track, m.still); f.move = move; f.rest = null; f.spin = 0; f.goal = null; f.yaw = m.view[0]; f.dirty = true; if (f.drawn) f.calls.live(move); this.wake(); void this.ahead();
   }
+  /** Works out the other movements in idle moments, so changing to one is instant. */
+  async ahead(): Promise<void> { if (this.reading) return; this.reading = true; for (const move of ALL_MOVES) if (!this.closed) { await inSlices(solving(this.body, move)); this.rehearse(); } }
 
   private readonly tick = (now: number): void => {
     this.raf = 0; if (this.closed || document.hidden || !this.renderer.ready) return;
     // A long gap is a pause, not movement to catch up on.
-    const dt = Math.min(100, this.last ? now - this.last : 16); this.last = now; let moves = false, breathes = false, drew = false;
-    const seen = this.shown.filter((f) => f.seen && f.frame), alone = seen.length === 1;
+    const dt = Math.min(100, this.last ? now - this.last : 16); this.last = now; let moves = false, breathes = false, drew = false, late = false;
+    const seen = this.shown.filter((f) => f.seen && f.frame && !this.idle(f)), alone = seen.length === 1;
     for (const f of seen) {
-      const frame = f.frame as Frame, go = this.step(f, frame, now, dt), breathing = isStill(f.options) && !f.options.calm, lift = breathing ? (0.5 - 0.5 * Math.cos(2 * Math.PI * (now % BREATH_MS) / BREATH_MS)) * BREATH : 0;
+      const frame = f.frame as Frame; if (now < f.after) { late = true; continue; }
+      const go = this.step(f, frame, now, dt), breathing = isStill(f.options) && !f.options.calm && !this.weak, lift = breathing ? (0.5 - 0.5 * Math.cos(2 * Math.PI * (now % BREATH_MS) / BREATH_MS)) * BREATH : 0;
+      // The last of a movement is drawn once more, as sharp as it can be. A slow device shows the page's own still of it, unless the person has been turned.
+      if (!go && f.went) { f.dirty = true; if (this.weak && isStill(f.options) && Math.abs(f.yaw - MOVES[f.move].view[0]) < 0.01) { f.went = false; f.dirty = false; this.hide(f); continue; } } f.went = go;
       // Someone who holds still goes on breathing.
       if (go || breathing || f.dirty) { f.dirty = false; this.renderer.breath = lift; if (this.draw(f, frame, go ? this.sharp : FULL)) { drew = true; this.present(f, alone); } } moves ||= go; breathes ||= breathing;
     }
-    if (drew && moves && this.primed) this.pace(dt); this.primed = drew;
-    // A breath is slow, so it needs few pictures. A device that struggles leaves it out, and gets time for the page between frames.
-    const wait = moves ? (this.heavy > 2 ? dt : 0) : breathes && !this.heavy ? IDLE_MS : -1;
-    if (wait === 0) this.raf = requestAnimationFrame(this.tick); else if (wait > 0) { window.clearTimeout(this.nap); this.nap = window.setTimeout(() => { if (!this.raf) this.raf = requestAnimationFrame(this.tick); }, wait); }
+    if (drew && this.primed) this.pace(moves ? dt : dt - IDLE_MS); this.primed = drew;
+    // A breath is slow, so it needs few pictures. A device that struggles gets time for the page between frames.
+    const wait = moves ? (this.weak ? dt * 0.6 : 0) : late || breathes ? IDLE_MS : -1;
+    if (wait === 0) this.raf = requestAnimationFrame(this.tick); else if (wait > 0) { window.clearTimeout(this.nap); this.nap = window.setTimeout(() => { if (!this.raf && !this.closed) this.raf = requestAnimationFrame(this.tick); }, wait); }
   };
   /** Sharpness gives way before smoothness: a phone that cannot keep up draws fewer pixels, not fewer frames. */
   private pace(dt: number): void {
-    if (dt > 70) { this.heavy += 1; if (this.heavy === 3) { this.sharp = 1; this.renderer.light(); } return; }
+    if (dt > 70) { this.heavy += 1; if (this.heavy === 3) this.weaken(); return; }
     this.slow = dt > 24 ? this.slow + 1 : Math.max(0, this.slow - 0.25); if (this.slow > 14 && this.sharp > 1) { this.sharp = Math.max(1, this.sharp - 0.25); this.slow = 0; }
   }
   /** Moves one figure on by a frame. Says whether anything about it still moves. */
@@ -123,10 +141,10 @@ class Studio {
       if (live.parentNode) live.remove(); f.picture.style.opacity = '1'; const { width: w, height: h } = live;
       if (f.before) { if (f.picture.width !== w || f.picture.height !== h) { f.picture.width = w; f.picture.height = h; } else f.ink.clearRect(0, 0, w, h); f.ink.globalAlpha = out; f.ink.drawImage(f.before, 0, 0, w, h); this.copy(f, on, false); } else this.copy(f, 1, true);
     }
-    if (!f.drawn) { f.drawn = true; f.pad.style.opacity = '1'; }
+    if (!f.drawn) { f.drawn = true; f.pad.style.opacity = '1'; f.calls.live(f.move); }
   }
   /** Draws once where nobody sees it, so the graphics driver has done its first-time work before a figure is wanted. */
-  rehearse(): void { if (this.rehearsed) return; const t = trackOf('squat'); if (t && !this.shown.length) { this.rehearsed = true; this.renderer.render(startOf(t, 0), { w: 120, h: 160, yaw: 0.6, pitch: 0.1, zoom: 1, scale: 1 }, LOOKS.light, null); } }
+  rehearse(): void { if (this.rehearsed || this.weak) return; const t = trackOf('squat'); if (t && !this.shown.length) { this.rehearsed = true; this.renderer.render(startOf(t, 0), { w: 120, h: 160, yaw: 0.6, pitch: 0.1, zoom: 1, scale: 1 }, LOOKS.light, null); } }
 
   /** One finger turns the person sideways and still scrolls the page up and down. A tap that does not travel is a tap. */
   private hands(f: Shown, tap: () => void): () => void {
@@ -170,6 +188,5 @@ export function studio(url: string): Promise<Studio> {
 }
 /** Gets everything ready in idle moments: the model, the clothes, the shaders, then the movements one by one. */
 export async function warm(url: string): Promise<void> {
-  const s = await studio(url); s.stay(60000);
-  const { body } = await (parts ?? prepare(url)); for (const move of ALL_MOVES) { await inSlices(solving(body, move)); s.rehearse(); }
+  const s = await studio(url); s.stay(60000); await s.ahead();
 }

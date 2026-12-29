@@ -145,13 +145,14 @@ test('the skin of the neck, shoulders and back never tears or folds over a whole
 });
 
 // The part of the drawing code that shapes the skin. It needs no screen, so it is held to the same rules here.
-const view = name => load(join(root, '../../../variants/d/body', `${name}.ts`));
+const view = name => load(join(root, '../../onboarding-purpose/figure', `${name}.ts`));
 const drawn = () => { const mesh = readFileSync(join(assets, 'figure.bin')); return view('asset').readFigure(figure, mesh.buffer.slice(mesh.byteOffset, mesh.byteOffset + mesh.length)); };
 
 test('no build folds the skin over where muscles grow', () => {
-  const { buildSurface, FRIENDLY, normals, SHOE_TOP } = view('surface'), fig = drawn(), f = fig.indices, out = normals(fig.base, f);
-  for (const { id, shape } of [{ id: 'Open Mat 3D', shape: FRIENDLY }]) {
-    const { pos } = buildSurface(fig, figure.bones, shape), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
+  const { bareSkin, normals } = view('skin'), SHOE_TOP = 0.088, fig = drawn(), f = fig.indices, out = normals(fig.base, f);
+  for (const id of ['Onboarding for a purpose']) {
+    const headAt = figure.bones.indexOf('head'), head = Array.from({ length: fig.count }, (_, v) => [0, 1, 2, 3].reduce((n, k) => n + (fig.bones[v * 4 + k] === headAt ? fig.weights[v * 4 + k] / 255 : 0), 0));
+    const pos = bareSkin(fig, head), place = i => pos.subarray(i * 3, i * 3 + 3); let turned = 0;
     for (let i = 0; i < f.length; i += 3) {
       // Shoes close the gaps between bare toes, so there the bare skin's own direction says nothing.
       if ([0, 1, 2].some(k => fig.base[f[i + k] * 3 + 1] < SHOE_TOP)) continue;
@@ -165,7 +166,7 @@ test('no build folds the skin over where muscles grow', () => {
 });
 
 test('in a hang the shoulder line climbs from the neck without a dip or a notch', () => {
-  const { swell, swellAt } = view('surface'), fig = drawn(), track = compileTrack(body, parseExercise(files['pull-up']).exercise), row = new Float32Array(track.row);
+  const { swell, swellAt } = view('skin'), fig = drawn(), track = compileTrack(body, parseExercise(files['pull-up']).exercise), row = new Float32Array(track.row);
   const push = id => { const t = compileTrack(body, parseExercise(files[id]).exercise); sampleTrack(t, 0, row); return ['L', 'R'].map(S => Math.hypot(...swell(row, figure.bind, figure.bones, S))); };
   for (const id of ['back-squat', 'biceps-curl', 'calf-raise', 'deadlift']) assert.deepEqual(push(id), [0, 0], `${id} starts with low shoulders and a flat trapezius`);
   sampleTrack(track, 0, row);
@@ -646,6 +647,8 @@ test('every hand is a fist round what it holds: palm and fingers on the bar, the
     for (let i = 0; i < 6; i += 1) {
       const p = clip.pose(i / 6);
       ['L', 'R'].forEach((S, side) => {
+        // Bodyweight movements hold nothing, so there is no grip to judge.
+        if (!p.props.bells[side] && !p.props.bar && !p.props.fixedBar) { assert.equal(files[id].load.kind, 'none', `${id} lost what it holds`); return; }
         const bar = p.props.bells[side] ?? { at: p.props.bar ?? p.props.fixedBar, dir: [1, 0, 0] }, { near, reach, own, index, thumb, palm, apart } = hold(skin[S], p.bones, bar, S);
         const check = (ok, what) => { if (!ok) wrong.push(`${id} ${S} at ${(i / 6).toFixed(2)}: ${what}`); };
         for (const f of ['i', 'm', 'r', 'l']) for (const n of [1, 2, 3]) check(near[f + n] < 3.5 && near[f + n] > -3, `${f + n} is ${near[f + n].toFixed(1)} mm off the bar`);

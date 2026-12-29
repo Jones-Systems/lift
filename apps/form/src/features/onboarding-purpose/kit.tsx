@@ -4,7 +4,7 @@ import {
   Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
-import { Icon, type IconName } from '../shared/icons';
+import { Icon, iconSize, type IconName, type IconSize } from '../shared/icons';
 import { FACTS, type Fact, type FactId } from './facts';
 import { GROUNDS, LIGHT_PATH, MOTION, PAPER, R, role, S, SCRIM, TYPE_SETS, type Ground, type Role, type TypeSetId } from './tokens';
 import { STEP_IDS, type StepId } from './model';
@@ -80,7 +80,8 @@ export function Settle({ order = 0, from = 1, children, style }: { order?: numbe
 /** The thread: a fine line that grows from an answer down to what follows from it. */
 export function Thread({ children, id, testID }: { children: ReactNode; id: string; testID?: string }) {
   const { g, calm } = useSkin(), t = useRef(new Animated.Value(calm ? 1 : 0)).current;
-  useEffect(() => { if (calm) { t.setValue(1); return; } t.setValue(0); Animated.timing(t, { toValue: 1, duration: MOTION.thread, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [id, calm, t]);
+  // Before the new words are drawn, so a reply never flashes in full and then fades in again.
+  useLayoutEffect(() => { if (calm) { t.setValue(1); return; } t.setValue(0); Animated.timing(t, { toValue: 1, duration: MOTION.thread, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [id, calm, t]);
   return (
     <View style={s.thread} testID={testID} accessibilityLiveRegion="polite">
       <View style={s.threadRail}><Animated.View style={[s.threadLine, { backgroundColor: g.accent, height: t.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /></View>
@@ -92,6 +93,11 @@ export function Thread({ children, id, testID }: { children: ReactNode; id: stri
 /* ---------------- controls ---------------- */
 
 type TapProps = Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children: ReactNode };
+/** An icon that grows with the text beside it. */
+export function Glyph({ size = 'inline', ...rest }: { name: IconName; size?: IconSize; color?: string }) {
+  const { scale } = useSkin();
+  return <Icon size={iconSize[size] * Math.min(1.6, scale)} {...rest} />;
+}
 export function Tap({ style, children, ...rest }: TapProps) {
   return <Pressable accessibilityRole="button" {...rest} style={({ pressed }) => [style, pressed && s.pressed]}>{children}</Pressable>;
 }
@@ -101,13 +107,13 @@ export function Button({ label, onPress, quiet, testID, icon, hint }: { label: s
   return (
     <Tap onPress={onPress} testID={testID} accessibilityHint={hint} style={[s.button, quiet ? { backgroundColor: g.rest } : { backgroundColor: g.action }]}>
       <Txt as="button" color={quiet ? g.ink : g.onAction} center>{label}</Txt>
-      {icon ? <Icon name={icon} size="inline" color={quiet ? g.ink : g.onAction} /> : null}
+      {icon ? <Glyph name={icon} size="inline" color={quiet ? g.ink : g.onAction} /> : null}
     </Tap>
   );
 }
 export function TextButton({ label, onPress, testID, icon, a11y, center, tone = 'accent' }: { center?: boolean; label: string; onPress: () => void; testID?: string; icon?: IconName; a11y?: string; tone?: 'accent' | 'ink' }) {
   const { g } = useSkin();
-  return <Tap onPress={onPress} testID={testID} accessibilityLabel={a11y ?? label} style={[s.textButton, center && s.centered]}>{icon ? <Icon name={icon} size="inline" color={g[tone]} /> : null}<Txt as="smallStrong" tone={tone} style={[s.underline, s.shrink]}>{label}</Txt></Tap>;
+  return <Tap onPress={onPress} testID={testID} accessibilityLabel={a11y ?? label} style={[s.textButton, center && s.centered]}>{icon ? <Glyph name={icon} size="inline" color={g[tone]} /> : null}<Txt as="smallStrong" tone={tone} style={[s.underline, s.shrink]}>{label}</Txt></Tap>;
 }
 
 /** A choice. It takes the full width, says its state in shape and colour, and may show what it leads to underneath. */
@@ -122,7 +128,7 @@ export function Choice({ title, detail, on, onPress, testID, multi, children, or
         {children}
       </View>
       {on && order ? <Txt as="smallStrong" color={g.onChosenSoft}>{order}</Txt> : null}
-      <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? <Icon name="check" size="status" color={g.chosen} /> : null}</View>
+      <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? <Glyph name="check" size="status" color={g.chosen} /> : null}</View>
     </Tap>
   );
 }
@@ -132,7 +138,7 @@ export function TypeLine({ title, detail, on, mark, multi, onPress, testID, a11y
   const { g, easy } = useSkin();
   return (
     <Tap onPress={onPress} testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={a11y ?? (detail ? `${title}. ${detail}` : title)} style={[s.typeLine, on && { backgroundColor: g.chosen }, easy && !on && { borderColor: g.line, borderWidth: S.x2 }]}>
-      <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? mark ? <Txt as="smallStrong" color={g.chosen}>{mark}</Txt> : <Icon name="check" size="status" color={g.chosen} /> : null}</View>
+      <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? mark ? <Txt as="smallStrong" color={g.chosen}>{mark}</Txt> : <Glyph name="check" size="status" color={g.chosen} /> : null}</View>
       <View style={s.grow}><Txt as="heading" color={on ? g.onChosen : g.ink}>{title}</Txt>{detail ? <Txt as="small" color={on ? g.onChosenSoft : g.soft}>{detail}</Txt> : null}</View>
     </Tap>
   );
@@ -145,7 +151,7 @@ export function Words<T extends string>({ options, value, onChange, label, testI
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.words}>
       {options.map((o) => { const on = o.id === value; return (
         <Tap key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.id)} style={[s.word, on ? { backgroundColor: g.chosen } : easy ? { borderColor: g.line, borderWidth: S.x2 } : null]}>
-          {on ? <Icon name="check" size="status" color={g.onChosen} /> : null}<Txt as="heading" color={on ? g.onChosen : g.accent}>{o.label}</Txt>
+          <Txt as="heading" color={on ? g.onChosen : g.accent}>{o.label}</Txt>
         </Tap>); })}
     </View>
   );
@@ -208,7 +214,7 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: SCRIM }]} />
       <OnPaper>
         <Animated.View ref={box} role="dialog" aria-modal aria-label={title} accessibilityViewIsModal style={[s.sheet, { backgroundColor: PAPER.sheet, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [S.x64, 0] }) }] }]}>
-          <View style={s.sheetHead}><Txt as="heading" header style={s.grow}>{title}</Txt><Tap onPress={onClose} accessibilityLabel="Close" testID="purpose-sheet-close" style={s.round}><Icon name="x" size="notice" color={PAPER.ink} /></Tap></View>
+          <View style={s.sheetHead}><Txt as="heading" header style={s.grow}>{title}</Txt><Tap onPress={onClose} accessibilityLabel="Close" testID="purpose-sheet-close" style={s.round}><Glyph name="x" size="notice" color={PAPER.ink} /></Tap></View>
           <ScrollView style={s.shrink} contentContainerStyle={s.sheetBody}>{children}</ScrollView>
           {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
         </Animated.View>
@@ -231,7 +237,7 @@ export function FactBlock({ fact }: { fact: Fact }) {
 }
 function SourceLink({ cite, url }: { cite: string; url: string }) {
   const { g } = useSkin();
-  return <Tap accessibilityRole="link" accessibilityLabel={`Open the source: ${cite}`} onPress={() => { void Linking.openURL(url); }} style={s.source}><Txt as="small" tone="accent" style={[s.underline, s.shrink]}>{cite}</Txt><Icon name="external-link" size="status" color={g.accent} /></Tap>;
+  return <Tap accessibilityRole="link" accessibilityLabel={`Open the source: ${cite}`} onPress={() => { void Linking.openURL(url); }} style={s.source}><Txt as="small" tone="accent" style={[s.underline, s.shrink]}>{cite}</Txt><Glyph name="external-link" size="status" color={g.accent} /></Tap>;
 }
 export type OpenSheet = (sheet: { title: string; body?: readonly string[]; facts?: readonly FactId[] }) => void;
 export function Evidence({ sheet, onClose }: { sheet: { title: string; body?: readonly string[]; facts?: readonly FactId[] }; onClose: () => void }) {
@@ -252,7 +258,7 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: S.x12 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: S.x12 }, wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: S.x8 },
   thread: { flexDirection: 'row', gap: S.x16 }, threadRail: { width: S.thread, alignItems: 'stretch' }, threadLine: { borderRadius: R.pill },
   button: { minHeight: S.button, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: S.x8, paddingHorizontal: S.x24, paddingVertical: S.x12 },
-  textButton: { minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x6, alignSelf: 'flex-start' },
+  textButton: { minWidth: S.target, minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x6, alignSelf: 'flex-start' },
   choice: { minHeight: S.row, borderRadius: R.row, paddingLeft: S.x20, paddingRight: S.x16, paddingVertical: S.x10, flexDirection: 'row', alignItems: 'center', gap: S.x12 },
   typeLine: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, marginRight: -S.gutter, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
   words: { flexDirection: 'row', flexWrap: 'wrap', gap: S.x4, marginLeft: -S.x16 }, word: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x16, flexDirection: 'row', alignItems: 'center', gap: S.x6 },

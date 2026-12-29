@@ -1,11 +1,10 @@
 // The questions, and the screens between them that answer back.
-import { useRef, useState, type ReactNode } from 'react';
-import { PanResponder, StyleSheet, View } from 'react-native';
-import { Icon } from '../shared/icons';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, ScrollView, StyleSheet, View } from 'react-native';
 import type { FactId } from './facts';
 import { FORM_LIMITS } from './facts';
-import { FIGURE_CREDIT, MoveFigure } from './figure';
-import { Button, Chip, Choice, Help, s, Segments, Settle, SkinProvider, Tap, TextButton, Thread, Txt, TypeLine, UndoLine, useSkin, Words, type OpenSheet } from './kit';
+import { FIGURE_CREDIT, MoveFigure, warmFigure } from './figure';
+import { Button, Chip, Glyph, Help, s, Segments, Settle, SkinProvider, Tap, TextButton, Thread, Txt, TypeLine, UndoLine, useSkin, Words, type OpenSheet } from './kit';
 import {
   AGES, AREAS, areaPhrase, buildWorkout, DAY_LETTERS, DAY_NAMES, EASES, EXPERIENCES, hasNeighbors, heldBack, list, MAX_MOMENTS, MINUTES, momentOf, MOMENTS, MOVES_FOR, patternOf, paused, setsFor, sortDays, SPREAD,
   toggle, warmUp, type Answers, type Kit, type Look, type MomentId, type Place, type Tri,
@@ -29,10 +28,12 @@ const Study = ({ p, title, facts, label = 'See the study' }: { p: StepProps; tit
 const SHOWN: readonly { id: MomentId; label: string }[] = [{ id: 'luggage', label: 'Stairs' }, { id: 'garden', label: 'Garden' }, { id: 'floor', label: 'Floor' }];
 export function Welcome({ p, onAccount }: { p: StepProps; onAccount: () => void }) {
   const [id, setId] = useState<MomentId>('luggage'), m = momentOf(id), { low } = useSkin();
+  useEffect(() => { warmFigure(); }, []);
   return (
-    <View style={[s.grow, l.welcome]}>
+    <>
+    <ScrollView style={s.grow} contentContainerStyle={l.welcome}>
       <Txt as="title">form</Txt>
-      <View style={[s.grow, l.center]}>
+      <View style={l.center}>
         <Settle><Txt as="display" header testID="purpose-title">What do you want to be strong for?</Txt></Settle>
         {low ? null : <Settle order={1}><Txt tone="soft">Form begins with your life and works back to the training. Choose a moment to see how.</Txt></Settle>}
         <Settle order={2} style={l.gap16}>
@@ -43,9 +44,9 @@ export function Welcome({ p, onAccount }: { p: StepProps; onAccount: () => void 
           </Thread>
         </Settle>
       </View>
-      <Button label="Begin" onPress={p.next} testID="purpose-next" />
-      <View style={l.centerRow}><TextButton center label="I already have an account" tone="ink" onPress={onAccount} testID="purpose-account" /></View>
-    </View>
+    </ScrollView>
+    <View style={l.welcomeFoot}><Button label="Begin" onPress={p.next} testID="purpose-next" /><View style={l.centerRow}><TextButton center label="I already have an account" tone="ink" onPress={onAccount} testID="purpose-account" /></View></View>
+    </>
   );
 }
 
@@ -60,7 +61,7 @@ export function Moments(p: StepProps) {
   };
   return (
     <>
-      <Head title="What should this be for?" sub={full ? 'Three is the most. Tap one of yours to let it go.' : 'Choose up to three. The first one leads.'} />
+      <Head title="Which moments matter most to you?" sub={full ? 'Three is the most. Tap one of yours to let it go.' : 'Choose up to three, most important first.'} />
       <View style={l.moments}>
         {MOMENTS.map((m, i) => <Settle key={m.id} order={i}><TypeLine multi title={m.title} on={a.moments.includes(m.id)} mark={a.moments.indexOf(m.id) + 1} a11y={a.moments.includes(m.id) ? `${m.title}, ${ORDER[a.moments.indexOf(m.id)]}` : m.title} onPress={() => pick(m.id)} testID={`purpose-moment-${m.id}`} /></Settle>)}
       </View>
@@ -74,7 +75,7 @@ export function Today(p: StepProps) {
   const { a } = p, [last, setLast] = useState<MomentId>(() => [...a.moments].reverse().find((m) => a.today[m]) ?? a.moments[0]);
   const ease = a.today[last], lead = a.moments[0] === last;
   const reply = !ease ? null
-    : ease === 'fine' ? 'Good. Harder moments count for more in your plan.'
+    : ease === 'fine' ? 'Good. Your plan still trains it.'
     : lead ? `Then it gets more work. The first movement for ${momentOf(last).short} has an extra set when your workout is longer than ten minutes.`
     : 'It now counts for more when Form chooses your movements.';
   return (
@@ -82,7 +83,7 @@ export function Today(p: StepProps) {
       <Head title="How is it for you today?" sub="Harder moments count for more when Form chooses your movements." />
       {a.moments.map((id, i) => (
         <Settle key={id} order={i} style={l.gap8}>
-          <View style={s.between}><Txt as="strong" style={s.shrink}>{momentOf(id).title} is</Txt>
+          <View style={s.between}><Txt as="strong" style={s.shrink}>{momentOf(id).title}</Txt>
             {i ? <TextButton label="Move to first" a11y={`Put ${momentOf(id).title} first`} testID={`purpose-first-${id}`} onPress={() => p.change({ moments: [id, ...a.moments.filter((x) => x !== id)] }, 'today', `${momentOf(id).title} is now first.`)} /> : <Txt as="small" tone="soft" style={l.leads}>First</Txt>}</View>
           <Words label={momentOf(id).title} testID={`purpose-today-${id}`} options={EASES} value={a.today[id]} onChange={(e) => { setLast(id); p.change({ today: { ...a.today, [id]: e } }); }} />
         </Settle>
@@ -108,18 +109,18 @@ export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 export function Asks(p: StepProps) {
   const { a } = p, { g, low, calm } = useSkin(), [id, setId] = useState(a.moments[0]), [at, setAt] = useState(0), [playing, setPlaying] = useState(true);
-  const m = momentOf(id), pattern = patternOf(m.asks[at][0]), version = pattern.versions.find((x) => x.figure) ?? pattern.versions[0];
+  const m = momentOf(id), pattern = patternOf(m.asks[at][0]), version = [...pattern.versions].reverse().find((x) => x.figure) ?? pattern.versions[0], gentle = pattern.versions[pattern.versions.length - 1];
   return (
     <>
-      <Head title="What this asks of your body" help={<Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2]], facts: ['overview'] })} />} />
+      <Head title="What this asks of you" help={<Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2], `The figure: ${FIGURE_CREDIT}`], facts: ['overview'] })} />} />
       <MomentTabs ids={a.moments} value={id} onChange={(x) => { setId(x); setAt(0); }} />
+      <Settle key={`${id}${at}`}><Txt as="heading" testID="purpose-demand">{m.asks[at][1]}</Txt></Settle>
       <View style={l.stage}>
-        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={`A person doing: ${version.name}`} /> : null}
-        <View style={l.stageCap}><Txt as="small" tone="soft">One way to train it: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt><Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={s.round} testID="purpose-figure-toggle"><Icon name={playing && !calm ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap></View>
+        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={version.id === 'carry' ? 'A person standing with two dumbbells' : `A person doing: ${version.name}`} /> : null}
+        <View style={l.stageCap}><Txt as="small" tone="soft">One way to train it: </Txt><Txt as="smallStrong">{version.name.toLowerCase()}</Txt>{calm ? null : <Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={s.round} testID="purpose-figure-toggle"><Glyph name={playing ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap>}</View>
       </View>
       <Segments label="What it asks" testID="purpose-ask" value={at} onChange={setAt} options={m.asks.map(([x, ask], i) => ({ id: i, label: patternOf(x).short, a11y: `${patternOf(x).name}: ${ask}` }))} />
-      <Thread id={`${id}${at}`}><Txt as="heading">{m.asks[at][1]}</Txt><Txt tone="soft">{patternOf(m.asks[at][0]).trains}, trained with a version that suits your answers.</Txt></Thread>
-      <Txt as="small" tone="soft">Drag the figure to turn it. {FIGURE_CREDIT}</Txt>
+      <Thread id={`${id}${at}`}><Txt>{gentle.id === version.id ? `${pattern.trains}. Your answers choose the version.` : `${pattern.trains}. You can begin more gently: ${gentle.name.toLowerCase()}.`}</Txt><Txt as="small" tone="soft">Drag the figure to turn it.</Txt></Thread>
     </>
   );
 }
@@ -136,7 +137,7 @@ export function Experience(p: StepProps) {
   return (
     <>
       <Head title="How much strength training have you done?" />
-      <View style={l.choices} accessibilityRole="radiogroup">{EXPERIENCES.map((e, i) => { const on = a.experience === e.id; return (
+      <View style={l.choices} accessibilityRole="radiogroup" accessibilityLabel="How much strength training you have done">{EXPERIENCES.map((e, i) => { const on = a.experience === e.id; return (
         <Settle key={e.id} order={i}>
           <TypeLine title={e.title} detail={e.detail} on={on} onPress={() => p.change({ experience: e.id })} testID={`purpose-experience-${e.id}`} />
           {on && r ? <View style={l.under}><Thread id={e.id} testID="purpose-reply"><Txt as="strong">{r.plan}</Txt><Txt tone="soft" style={l.top8}>{r.study}</Txt><Study p={p} title={r.title} facts={[r.fact]} /></Thread></View> : null}
@@ -164,14 +165,14 @@ export function Week(p: StepProps) {
       <Undo p={p} where="week" />
       {n ? (
         <Thread id={`${days.join()}${a.minutes}`} testID="purpose-reply">
-          <Txt as="strong">{n === 1 ? 'One workout' : `${n} workouts`} a week, {hours} in all, {MOVES_FOR[a.minutes]} movements each.</Txt>
+          <Txt as="strong">{n === 1 ? `One workout a week: ${a.minutes} minutes, ${MOVES_FOR[a.minutes]} movements.` : `${n} workouts a week, ${hours} in all, with ${MOVES_FOR[a.minutes]} movements each.`}</Txt>
           <Txt tone="soft" style={l.top8}>
             {n === 1 ? 'Some activity is linked to better health than none. The World Health Organization suggests strength work on two or more days, so a second is there when you want it.'
               : a.minutes === 10 ? 'Ten minutes holds three movements. Longer workouts have room for more of what your moments ask.'
               : hasNeighbors(days) ? 'Two days in a row is fine if that is your week. A day between them gives sore muscles more time.'
-              : 'That fits the strength part of the World Health Organization’s advice: two days or more.'}
+              : 'A day or more between them gives sore muscles time.'}
           </Txt>
-          <Study p={p} title="How often" facts={n === 1 ? ['who', 'some', 'once'] : a.minutes === 10 ? ['who', 'some'] : ['who', 'habit']} label="See the sources" />
+          <Study p={p} title="How often" facts={n === 1 ? ['who', 'some', 'once'] : a.minutes === 10 ? ['who', 'some'] : ['who', 'habit']} label={n === 1 ? 'See the sources' : 'Why two days or more'} />
         </Thread>
       ) : null}
     </>
@@ -194,7 +195,7 @@ export function PlaceStep(p: StepProps) {
       {a.place ? (
         <View style={l.lines} testID="purpose-reply">
           <Txt tone="soft">{a.place !== 'gym' && !a.kit.length ? 'Things you have at home are enough. Your workout so far:' : 'Your workout so far:'}</Txt>
-          {plan.map((x, i) => <Settle key={x.version.id} order={i} style={l.line}><Txt as="heading">{x.version.name}</Txt><Txt as="small" tone="accent">{x.reason.kind === 'moment' ? `For ${momentOf(x.reason.moments[0]).short}` : 'For the whole body'}</Txt></Settle>)}
+          {plan.map((x, i) => <Settle key={x.version.id} order={i} style={l.line}><Txt as="heading">{x.version.name}</Txt><Txt as="small" tone="accent">{x.reason.kind === 'moment' ? `For ${list(x.reason.moments.map((m) => momentOf(m).short))}` : 'For the whole body'}</Txt></Settle>)}
           <Txt as="small" tone="soft">You can change this list on your plan.</Txt>
         </View>
       ) : null}
@@ -205,10 +206,10 @@ export function PlaceStep(p: StepProps) {
 /* ---------------- what to expect ---------------- */
 
 const STAGES: readonly { label: string; name: string; feel: string; facts: readonly FactId[]; studies: string }[] = [
-  { label: 'At first', name: 'The first workouts', feel: 'Expect it to feel new, and a little clumsy. Some soreness a day or two later is common and usually passes in a few days.', facts: ['safety'], studies: 'Across 378 trials, mostly supervised, exercise did not raise the risk of serious harm. Minor complaints were somewhat more common.' },
+  { label: 'At first', name: 'The first workouts', feel: 'It may feel new, and a little clumsy. Some soreness is common and usually passes in a few days.', facts: ['safety'], studies: 'Across 378 trials, mostly supervised, exercise did not raise the risk of serious harm. Minor complaints were somewhat more common.' },
   { label: 'Weeks', name: 'The first weeks', feel: 'The movements come first: you stop thinking about where your feet go. Bigger changes usually take longer.', facts: ['habit', 'enjoy'], studies: 'Habits took about two months to settle, with a range from 18 to 254 days. Missing one day did not set people back.' },
-  { label: 'Months', name: 'After a few months', feel: 'Trials often run about this long. Some people gain a lot of strength, some very little.', facts: ['range', 'fifty', 'eighty'], studies: 'On one 12-week program, gains ran from 0% to 250%. In pooled trials, adults aged 50 and over got 24 to 33% stronger, mostly with supervision.' },
-  { label: 'Later', name: 'Later on', feel: 'It becomes part of the week. Holidays, colds and busy months will interrupt it, and that is fine.', facts: ['break', 'keepMoving'], studies: 'After ten weeks off, adults in one trial, around age 32, regained strength quickly and finished level with those who never stopped.' },
+  { label: 'Months', name: 'After a few months', feel: 'By now some people have gained a lot of strength, and some very little. Both are normal.', facts: ['range', 'fifty', 'eighty'], studies: 'On one 12-week program, gains ran from 0% to 250%. In pooled trials, adults aged 50 and over got 24 to 33% stronger, mostly with supervision.' },
+  { label: 'Later', name: 'Later on', feel: 'It becomes part of the week. Holidays, colds and busy months will interrupt it, and that is fine.', facts: ['keepMoving', 'break'], studies: 'Among adults with sore leg joints, about an hour a week of moderate activity was linked to keeping their mobility over four years. A link is not proof.' },
 ];
 export function Ahead(p: StepProps) {
   const { a } = p, [id, setId] = useState(a.moments[0]), [at, setAt] = useState(0), stage = STAGES[at], m = momentOf(id);
@@ -224,7 +225,7 @@ export function Ahead(p: StepProps) {
         <Txt tone="soft" style={l.top8}>{stage.studies}</Txt>
         <Study p={p} title={stage.name} facts={stage.facts} label="See the studies" />
       </Thread>
-      <Txt as="small" tone="soft">What may happen, not a promise from Form. People differ a great deal.</Txt>
+      <Txt as="small" tone="soft">These are Form’s expectations, not a promise. Only the numbers come from studies.</Txt>
     </>
   );
 }
@@ -273,7 +274,7 @@ export function Careful(p: StepProps) {
       <Undo p={p} where="careful" />
       {a.areas.length && a.worse ? (
         <Thread id={`${a.areas.join()}${a.worse}`} testID="purpose-reply">
-          {paused(a) ? <><Txt as="strong">New, severe or worsening pain should be checked by a clinician before you train it.</Txt><Txt tone="soft">{held.length ? `Until then Form leaves out ${list(held.map((x) => patternOf(x).name.toLowerCase()))}, and uses no weights.` : 'Until then Form uses no weights.'}</Txt></>
+          {paused(a) ? <><Txt as="strong">New, severe or worsening pain should be checked by a clinician before you train it.</Txt><Txt tone="soft">{held.length ? `Until then Form leaves out ${list(held.map((x) => patternOf(x).plain))}, and uses no weights.` : 'Until then Form uses no weights.'}</Txt></>
             : <><Txt as="strong">{swaps.length ? `${swaps.join('. ')}.` : `Your workout already suits your ${areaPhrase(a.areas)}.`}</Txt>{a.areas.some((x) => x === 'knee' || x === 'hip') ? <><Txt tone="soft">If yours is osteoarthritis, major guidelines name exercise as core care. If you do not know the cause, ask a clinician.</Txt><Study p={p} title="Knees and hips" facts={['joints']} label="See the guidelines" /></> : null}</>}
         </Thread>
       ) : null}
@@ -293,8 +294,8 @@ export function Careful(p: StepProps) {
 const KG = 0.45359237;
 export function About(p: StepProps) {
   const { a } = p, { g } = useSkin(), step = a.unit === 'lb' ? 5 : 2, start = a.unit === 'lb' ? 160 : 72;
-  const setWeight = (weight: number) => p.change({ weight: Math.max(step * 12, Math.min(a.unit === 'lb' ? 600 : 270, weight)) });
-  const unit = (to: 'lb' | 'kg') => { if (to !== a.unit) p.change({ unit: to, weight: a.weight ? Math.round(to === 'kg' ? a.weight * KG : a.weight / KG) : null }); };
+  const setWeight = (weight: number) => p.change({ weight: Math.max(step * 12, Math.min(a.unit === 'lb' ? 600 : 270, Math.round(weight))) });
+  const unit = (to: 'lb' | 'kg') => { if (to !== a.unit) p.change({ unit: to, weight: a.weight ? (to === 'kg' ? a.weight * KG : a.weight / KG) : null }); };
   return (
     <>
       <Head title="Two details, only if you like" sub="Each has one use. Form does not ask your height or sex, because nothing in this plan uses them." />
@@ -302,8 +303,8 @@ export function About(p: StepProps) {
       {a.age ? (
         <Thread id={a.age} testID="purpose-reply">
           <Txt as="strong">Your warm-up is {warmUp(a)} minutes.</Txt>
-          <Txt tone="soft">{a.age === '65' || a.age === '75' ? `${a.minutes === 10 ? 'It is short because your workout is short.' : 'A longer warm-up is Form’s own choice.'} The training is not held back: adults over 85 gained strength as well as people aged 65 to 75 in one supervised trial.` : a.age === '55' ? 'In pooled trials, mostly supervised, adults aged 50 and over got 24 to 33% stronger with resistance training.' : 'Nothing else in the plan changes with your age.'}</Txt>
-          {a.age === '35' || a.age === '45' ? null : <Study p={p} title="Strength and age" facts={a.age === '55' ? ['fifty'] : ['eighty', 'fifty']} label="See the studies" />}
+          <Txt tone="soft">{a.age === '65' || a.age === '75' ? `${a.minutes === 10 ? 'It is short because your workout is short.' : 'The extra time is Form’s own choice.'} The training itself is not held back: adults over 85 gained strength as well as people aged 65 to 75 in one supervised trial.` : 'That is Form’s own choice. Nothing else in the plan changes with your age.'}</Txt>
+          {a.age === '35' || a.age === '45' ? null : <Study p={p} title="Strength and age" facts={a.age === '55' ? ['fifty'] : ['eighty', 'fifty']} label={a.age === '55' ? 'Strength after 50' : 'See the studies'} />}
         </Thread>
       ) : null}
       <View style={l.gap8}>
@@ -311,14 +312,14 @@ export function About(p: StepProps) {
         <View style={[s.row, s.wrap]}>
           {a.weight ? (
             <View style={[l.stepper, { backgroundColor: g.rest }]}>
-              <Tap onPress={() => setWeight((a.weight ?? start) - step)} accessibilityLabel={`${step} ${a.unit} less`} testID="purpose-weight-less" style={s.round}><Icon name="minus" size="notice" color={g.ink} /></Tap>
-              <Txt as="heading" testID="purpose-weight" live>{a.weight} {a.unit}</Txt>
-              <Tap onPress={() => setWeight((a.weight ?? start) + step)} accessibilityLabel={`${step} ${a.unit} more`} testID="purpose-weight-more" style={s.round}><Icon name="plus" size="notice" color={g.ink} /></Tap>
+              <Tap onPress={() => setWeight((a.weight ?? start) - step)} accessibilityLabel={`${step} ${a.unit} less`} testID="purpose-weight-less" style={s.round}><Glyph name="minus" size="notice" color={g.ink} /></Tap>
+              <Txt as="heading" testID="purpose-weight" live>{Math.round(a.weight)} {a.unit}</Txt>
+              <Tap onPress={() => setWeight((a.weight ?? start) + step)} accessibilityLabel={`${step} ${a.unit} more`} testID="purpose-weight-more" style={s.round}><Glyph name="plus" size="notice" color={g.ink} /></Tap>
             </View>
           ) : <Chip label="Add weight" on={false} onPress={() => setWeight(start)} testID="purpose-weight-add" />}
           <View style={l.units}><Segments label="Unit" testID="purpose-unit" options={[{ id: 'lb', label: 'lb' }, { id: 'kg', label: 'kg' }]} value={a.unit} onChange={unit} /></View>
         </View>
-        <Txt as="small" tone="soft">{a.weight ? `Bodyweight movements now count toward your total weight lifted, using ${a.weight} ${a.unit}.` : 'Used only to count bodyweight movements in your total weight lifted.'}</Txt>
+        <Txt as="small" tone="soft">{a.weight ? `Bodyweight movements now count toward your total weight lifted, using ${Math.round(a.weight)} ${a.unit}.` : 'Used only to count bodyweight movements in your total weight lifted.'}</Txt>
         {a.weight ? <TextButton label="Leave it out" onPress={() => p.change({ weight: null }, 'about', 'Weight left out.')} testID="purpose-weight-clear" /> : null}
         <Undo p={p} where="about" />
       </View>
@@ -334,9 +335,9 @@ export function Research(p: StepProps) {
   const rules: readonly { title: string; study: string; facts: readonly FactId[]; plan: string }[] = [
     { title: 'Train the whole body', study: 'The World Health Organization recommends all major muscle groups on at least two days a week.', facts: ['who', 'overview'], plan: !all ? 'Some movements are left out for now, and the rest of the body is still trained.' : `Every workout has something for your legs, a push and a pull${n === 1 ? '. A second day is there when you want it' : `, on ${list(sortDays(a.days).map((d) => DAY_NAMES[d])) || 'the days you choose'}`}.` },
     { title: 'Stop a little early', study: 'Over eight weeks, eighteen trained adults grew about as much thigh muscle that way as by going until they could not.', facts: ['shortOfFailure'], plan: `${setsFor(a) === 1 ? 'Each movement has one set' : `Most movements have ${setsFor(a)} sets`}, and you stop each set with one or two repetitions left.` },
-    { title: 'Use a full, easy range', study: 'Resistance training improved range of motion about as much as stretching did, across 55 studies.', facts: ['mobility'], plan: 'Go as far as is comfortable. A smaller range still counts as doing it.' },
+    { title: 'Keep the range comfortable', study: 'Across 55 studies, training with a load through a full range improved range of motion about as much as stretching did.', facts: ['mobility'], plan: 'Go as far as is comfortable, and let it grow over the weeks.' },
     { title: 'Keep what you enjoy', study: 'Among 250 new gym members, enjoyment best predicted who was still training after a year. It is a link, not a cause.', facts: ['enjoy'], plan: 'You can leave out any movement, and swap those that have another version.' },
-    { title: 'A missed week is fine', study: 'In one trial of adults around age 32, strength came back quickly after ten weeks away. In another study, one missed day did not break a habit.', facts: ['break', 'habit'], plan: 'Nothing resets. The next workout waits until you are back.' },
+    { title: 'A missed week is fine', study: 'In one trial, adults around age 32 who stopped for ten weeks caught up with those who never stopped.', facts: ['break', 'habit'], plan: 'Nothing resets. The next workout waits until you are back.' },
   ];
   return (
     <>
@@ -344,11 +345,11 @@ export function Research(p: StepProps) {
       <View style={l.choices}>
         {rules.map((r, i) => (
           <View key={r.title}>
-            <Tap onPress={() => setOpen(open === i ? null : i)} accessibilityState={{ expanded: open === i }} aria-expanded={open === i} testID={`purpose-rule-${i}`} style={l.rule}><Txt as="heading" style={s.grow} tone={open === i || open === null ? 'ink' : 'soft'}>{r.title}</Txt><Icon name={open === i ? 'chevron-up' : 'chevron-down'} size="inline" color={g.accent} /></Tap>
+            <Tap onPress={() => setOpen(open === i ? null : i)} accessibilityState={{ expanded: open === i }} aria-expanded={open === i} testID={`purpose-rule-${i}`} style={l.rule}><Txt as="heading" style={s.grow} tone={open === i || open === null ? 'ink' : 'soft'}>{r.title}</Txt><Glyph name={open === i ? 'chevron-up' : 'chevron-down'} size="inline" color={g.accent} /></Tap>
             {open === i ? <Settle><Txt tone="soft">{r.study}</Txt><Txt as="strong" style={l.top8}>In your plan: {r.plan.charAt(0).toLowerCase() + r.plan.slice(1)}</Txt><Study p={p} title={r.title} facts={r.facts} label="Open the source" /></Settle> : null}
           </View>
         ))}
-        <Tap onPress={() => p.open({ title: 'What Form does not know or do', body: FORM_LIMITS })} testID="purpose-limits" style={l.rule}><Txt as="heading" tone="accent" style={s.grow}>What Form does not know or do</Txt><Icon name="chevron-right" size="inline" color={g.accent} /></Tap>
+        <Tap onPress={() => p.open({ title: 'What Form does not know or do', body: FORM_LIMITS })} testID="purpose-limits" style={l.rule}><Txt as="heading" tone="accent" style={s.grow}>What Form does not know</Txt><Glyph name="chevron-right" size="inline" color={g.accent} /></Tap>
       </View>
     </>
   );
@@ -364,7 +365,7 @@ function Sample({ look, p }: { look: Look; p: StepProps }) {
     <Tap onPress={() => p.change({ look })} testID={`purpose-look-${look}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={easy ? 'Easier to see. Larger text, stronger edges, plain background.' : 'Standard. Soft tones, regular text.'}
       style={[l.sample, { backgroundColor: own.g.base, borderColor: on ? skin.g.accent : 'transparent' }]}>
       <SkinProvider value={own}>
-        <View style={s.between}><Txt as="heading">{easy ? 'Easier to see' : 'Standard'}</Txt><View style={[s.mark, { borderColor: own.g.accent }, on && { backgroundColor: own.g.accent }]}>{on ? <Icon name="check" size="status" color={own.g.base} /> : null}</View></View>
+        <View style={s.between}><Txt as="heading">{easy ? 'Easier to see' : 'Standard'}</Txt><View style={[s.mark, { borderColor: own.g.accent }, on && { backgroundColor: own.g.accent }]}>{on ? <Glyph name="check" size="status" color={own.g.base} /> : null}</View></View>
         <Txt as="small" tone="soft">{easy ? 'Larger text, stronger edges' : 'Soft tones, regular text'}</Txt>
         <View style={[l.sampleRow, { backgroundColor: own.g.rest }, easy && { borderWidth: S.x2, borderColor: own.g.line }]}>
           <Txt as="strong">{first?.version.name ?? 'Your workout'}</Txt>{first ? <Txt as="small" tone="soft">{first.sets} {first.sets === 1 ? 'set' : 'sets'} of {first.version.reps}, {first.version.load}</Txt> : null}
@@ -378,7 +379,7 @@ export function LookStep(p: StepProps) {
   return (
     <>
       <Head title="Which is easier to read?" sub="Tap one. Everything changes with it, and you can change back at any time." />
-      <View style={l.gap16} accessibilityRole="radiogroup"><Sample look="standard" p={p} /><Sample look="easier" p={p} /></View>
+      <View style={l.gap16} accessibilityRole="radiogroup" accessibilityLabel="How the app looks"><Sample look="standard" p={p} /><Sample look="easier" p={p} /></View>
     </>
   );
 }
@@ -387,8 +388,8 @@ export const l = StyleSheet.create({
   sample: { borderRadius: R.panel, borderWidth: S.thread, padding: S.x20, gap: S.x4 }, sampleRow: { borderRadius: R.row, padding: S.x16, marginTop: S.x8 },
   head: { gap: S.x8 }, gap8: { gap: S.x8 }, gap16: { gap: S.x16 }, top8: { marginTop: S.x8 }, choices: { gap: S.x6 }, leads: { paddingVertical: S.x12 },
   moments: { gap: S.x2, marginRight: -S.gutter }, moment: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
-  welcome: { paddingHorizontal: S.gutter, paddingTop: S.x20, paddingBottom: S.x8 }, center: { justifyContent: 'center', gap: S.x20 }, ask: { marginTop: S.x8 }, centerRow: { alignItems: 'center' },
-  stage: { marginHorizontal: -S.gutter, marginVertical: -S.x8 }, stageCap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.x4, marginTop: -S.x8 },
+  welcome: { flexGrow: 1, paddingHorizontal: S.gutter, paddingTop: S.x20, paddingBottom: S.x8 }, welcomeFoot: { paddingHorizontal: S.gutter, paddingTop: S.x8, paddingBottom: S.x8 }, center: { flexGrow: 1, justifyContent: 'center', gap: S.x20 }, ask: { marginTop: S.x8 }, centerRow: { alignItems: 'center' },
+  stage: { marginHorizontal: -S.gutter, marginVertical: -S.x8 }, stageCap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', columnGap: S.x4, flexWrap: 'wrap', marginTop: -S.x8, paddingHorizontal: S.gutter },
   days: { flexDirection: 'row', marginHorizontal: -S.x12 }, dayTarget: { flex: 1, paddingHorizontal: S.x2 }, day: { minHeight: S.dayTall, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
   lines: { gap: S.x10 }, line: { gap: S.x2 }, under: { paddingVertical: S.x12 }, aheadText: { minHeight: S.x64 + S.x40 },
   time: { height: S.target, justifyContent: 'center' }, timeTrack: { position: 'absolute', left: 0, right: 0, height: S.track, borderRadius: R.pill },

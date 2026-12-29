@@ -80,6 +80,34 @@ function* relax(p: { pos: Float32Array; f: Uint32Array; hem: Uint8Array }, passe
   }
 }
 
+/** Shares the bones' pull out between neighbours. Skin follows its bones closely; cloth spans them, and its hem stays one line. */
+function* even(piece: Piece, passes: number): Work<void> {
+  const n = piece.hem.length, used = [...new Set(piece.bones)], J = used.length, slot = new Map(used.map((b, i) => [b, i])), all = new Float32Array(n);
+  let now = new Float32Array(n * J); for (let v = 0; v < n; v += 1) for (let k = 0; k < 4; k += 1) now[v * J + slot.get(piece.bones[v * 4 + k])!] += piece.weights[v * 4 + k] / 255;
+  for (let pass = 0; pass < passes; pass += 1) {
+    const sum = now.slice(); all.fill(1); yield;
+    for (let i = 0; i < piece.f.length; i += 3) for (let k = 0; k < 3; k += 1) { const a = piece.f[i + k] * J, b = piece.f[i + (k + 1) % 3] * J; for (let j = 0; j < J; j += 1) { sum[a + j] += now[b + j]; sum[b + j] += now[a + j]; } all[a / J] += 1; all[b / J] += 1; }
+    yield; for (let v = 0; v < n; v += 1) for (let j = 0; j < J; j += 1) sum[v * J + j] /= all[v]; now = sum; yield;
+  }
+  for (let v = 0; v < n; v += 1) {
+    const best = Array.from({ length: J }, (_, j) => j).sort((a, b) => now[v * J + b] - now[v * J + a]).slice(0, 4), whole = best.reduce((t, j) => t + now[v * J + j], 0); let left = 255;
+    for (let k = 3; k >= 0; k -= 1) { const j = best[k] ?? best[0], w = k ? Math.round((best[k] === undefined ? 0 : now[v * J + j]) / whole * 255) : left; left -= w; piece.bones[v * 4 + k] = used[j]; piece.weights[v * 4 + k] = w; }
+    if (v % 256 === 0) yield;
+  }
+}
+/** How far each point lies from the nearest hem, in metres along a straight line, up to a limit. */
+function* fromHem(c: { pos: Float32Array; f: Uint32Array; hem: Uint8Array }, limit: number): Work<Float32Array> {
+  const n = c.hem.length, P = c.pos, out = new Float32Array(n).fill(limit), side: number[] = [], seen = new Map<number, number>();
+  for (let i = 0; i < c.f.length; i += 3) for (let k = 0; k < 3; k += 1) { const a = c.f[i + k], b = c.f[i + (k + 1) % 3]; if (c.hem[a] && c.hem[b]) { const key = Math.min(a, b) * n + Math.max(a, b); seen.set(key, (seen.get(key) ?? 0) + 1); } }
+  for (const [key, times] of seen) if (times === 1) side.push(Math.floor(key / n), key % n);
+  for (let v = 0; v < n; v += 1) {
+    const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2]; let d = limit * limit;
+    for (let i = 0; i < side.length; i += 2) { const a = side[i] * 3, b = side[i + 1] * 3, ax = P[a] - x, ay = P[a + 1] - y; if (ax * ax + ay * ay > 0.003) continue; const az = P[a + 2] - z, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], t = clamp(-(ax * ux + ay * uy + az * uz) / (ux * ux + uy * uy + uz * uz + 1e-12), 0, 1); d = Math.min(d, (ax + ux * t) ** 2 + (ay + uy * t) ** 2 + (az + uz * t) ** 2); }
+    out[v] = Math.sqrt(d); if (v % 128 === 0) yield;
+  }
+  return out;
+}
+
 type Cloth = { pos: Float32Array; f: Uint32Array; hem: Uint8Array; piece: Piece };
 const clothOf = (piece: Piece): Cloth => ({ pos: Float32Array.from(piece.pos), f: Uint32Array.from(piece.f), hem: piece.hem, piece });
 
@@ -131,7 +159,11 @@ function* drapeShirt(fig: Figure, L: Lines, c: Cloth): Work<void> {
     }
     P[v * 3] = to[0]; P[v * 3 + 1] = to[1]; P[v * 3 + 2] = to[2];
   }
-  yield* relax(c, 14, () => 0.6);
+  const skin = P.slice(), lie = (v: number, r: number) => c.piece.pos[v * 3 + r] + up[v * 3 + r] * 0.0022; yield* relax(c, 14, () => 0.6);
+  const far = yield* fromHem(c, 0.05);
+  // The collar lies on the neck all the way round. Everything below it hangs free.
+  for (let v = 0; v < c.hem.length; v += 1) { c.piece.extra[v * 4 + 1] = far[v]; if (skin[v * 3 + 1] > 1.34 && share[v] < 0.5) { const k = smooth(0.026, 0.002, far[v]); for (let r = 0; r < 3; r += 1) P[v * 3 + r] += (lie(v, r) - P[v * 3 + r]) * k; } }
+  yield* even(c.piece, 7);
 }
 
 /** Short hair: thickest on top, close at the sides and the nape, thinning out to nothing at the hairline. */
