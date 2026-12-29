@@ -103,7 +103,12 @@ export function reduce(s: State, a: Action): State {
   const from = { ...s, before: null };
   switch (a.type) {
     case 'choose': return { ...s, choosing: a.open };
-    case 'plan': return a.to === s.plan ? { ...s, choosing: false } : { ...fresh('open', a.to), kept: s.kept, note: a.to === 'full' ? 'Back to the whole workout.' : a.to === 'short' ? 'Shortened to two movements.' : 'Changed to a workout without a barbell.', before: { ...from, choosing: false } };
+    case 'plan': {
+      if (a.to === s.plan) return { ...s, choosing: false };
+      // In the middle of a workout only what is still to come changes; every logged set stays.
+      if (s.screen === 'work') return PLANS[a.to].moves[s.at.move] === moveOf(s).id && s.logs.every((l) => PLANS[a.to].moves.includes(l.move)) ? { ...s, plan: a.to, choosing: false, note: a.to === 'full' ? 'Back to the whole workout.' : 'Shortened to two movements.', before: { ...from, choosing: false } } : { ...s, choosing: false };
+      return { ...fresh('open', a.to), kept: s.kept, note: a.to === 'full' ? 'Back to the whole workout.' : a.to === 'short' ? 'Shortened to two movements.' : 'Changed to a workout without a barbell.', before: { ...from, choosing: false } };
+    }
     case 'later': return { ...s, screen: 'later', choosing: false, note: 'Moved to tomorrow.', before: { ...from, choosing: false } };
     case 'begin': return { ...s, screen: 'work', choosing: false, lifting: false, note: null, before: null, restFrom: null, draft: draftOf(moveOf(s), s.logs) };
     case 'again': return { ...fresh('work', s.plan), kept: s.kept, note: s.logs.length ? 'Started again from the first set.' : null, before: s.logs.length ? from : null };
@@ -119,7 +124,7 @@ export function reduce(s: State, a: Action): State {
       return { ...next, lifting: false, restFrom: next.screen === 'work' ? a.now : null, note: `Set ${s.at.set + 1} is saved: ${setText(m, reps, load)}.`, before: from };
     }
     case 'skip': { const last = s.at.move === movesOf(s).length - 1; return { ...(last ? { ...s, screen: 'done' as const } : go(s, s.at.move + 1, 0)), lifting: false, restFrom: null, note: `${moveOf(s).name} is left out from here.`, before: from }; }
-    case 'finish': return { ...s, screen: 'done', lifting: false, restFrom: null, note: 'Stopped here. Every set you did is saved.', before: from };
+    case 'finish': return { ...s, screen: 'done', lifting: false, restFrom: null, note: s.logs.length ? 'Stopped here. Every set you did is saved.' : 'Stopped before the first set.', before: from };
     case 'undo': return s.before ?? s;
     case 'home': return { ...fresh('open', s.screen === 'later' ? s.plan : 'full'), kept: s.kept };
   }

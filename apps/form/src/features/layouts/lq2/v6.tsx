@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type ScrollView } from 'react-native';
 import { Arrive, Body, Btn, Mover, st, Txt, useFlow, useLook } from './kit';
 import { contentsOf, cueOf, inWords, loadText, minutesOf, moveOf, planOf, setText, type Cue, type MoveId } from './model';
-import { EndPage, useOpening } from './parts';
+import { EndPage, Stop, useOpening } from './parts';
 
-type Line = { id: number; who: 'coach' | 'you'; text: string; cue?: Cue; move?: MoveId; /** Taking this line back also takes back the change it made. */ undo?: boolean };
+type Line = { id: number; who: 'coach' | 'you'; text: string; cue?: Cue; move?: MoveId; /** Taking this line back also takes back the change it made. */ undo?: boolean; /** Said in large letters. */ loud?: boolean };
 type Answer = { id: string; label: string; go: () => void };
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.'; };
 
@@ -14,7 +14,7 @@ export function V6() {
   const { s, act, room } = useFlow(), look = useLook(), opening = useOpening(), page = useRef<ScrollView | null>(null), count = useRef(0), [typed, setTyped] = useState(''), [felt, setFelt] = useState(() => !(s.screen === 'work' && s.note !== null && s.logs.length > 0)), [explained, setExplained] = useState('');
   const line = (who: Line['who'], text: string, more: Partial<Line> = {}): Line => { count.current += 1; return { id: count.current, who, text, ...more }; };
   const cueLines = (): Line[] => { const m = moveOf(s), c = cueOf(s); return [...(s.at.set === 0 ? [line('coach', `${s.at.move === 0 && !s.logs.length ? 'We start with' : 'Next comes'} the ${m.name.toLowerCase()}: ${m.sets} sets of ${m.reps}, ${loadText(m, s.draft.load)}. ${m.setup}`)] : []), line('coach', s.at.set === 0 ? 'In this first set, think of one thing.' : `For set ${inWords(s.at.set + 1)}:`, { cue: c, move: m.id })]; };
-  const welcome = (): Line[] => (s.screen === 'resume' ? [line('coach', `${greeting()} ${opening.line} The weights are still where you left them.`)] : [line('coach', `${greeting()} ${planOf(s).name} is ready for you. ${opening.time}: ${contentsOf(s.plan).toLowerCase()}`), line('coach', 'Shall we begin?')]);
+  const welcome = (): Line[] => (s.screen === 'resume' ? [line('coach', `${greeting()} ${opening.line} The weights are still where you left them.`)] : [line('coach', greeting(), { loud: true }), line('coach', `${planOf(s).name} is ready for you. ${opening.time}: ${contentsOf(s.plan).toLowerCase()}`), line('coach', `We would start with the ${moveOf(s).name.toLowerCase()}. Shall we begin?`)]);
   const [talk, setTalk] = useState<Line[]>(() => (s.screen === 'work' ? [...s.logs.slice(-1).map((l) => line('you', `${setText(moveOf({ ...s, at: { ...s.at, move: Math.max(0, planOf(s).moves.indexOf(l.move)) } }), l.reps, l.load)}. Done.`, { undo: true })), ...cueLines()] : welcome()));
   const say = (...lines: Line[]) => setTalk((was) => [...was, ...lines]);
 
@@ -38,7 +38,7 @@ export function V6() {
   const explain = () => { setExplained(cue.id); say(line('you', 'Tell me more.'), line('coach', cue.more)); };
 
   const answers: Answer[] = s.screen === 'resume' ? [{ id: 'again', label: 'Start again', go: () => { say(line('you', 'Let us start again.')); act({ type: 'again' }); } }, { id: 'finish', label: 'Finish here', go: () => act({ type: 'finish' }) }]
-    : !work ? [{ id: 'short', label: s.plan === 'short' ? 'The whole workout' : 'Something shorter', go: () => { say(line('you', s.plan === 'short' ? 'The whole workout, please.' : 'Something shorter, please.')); act({ type: 'plan', to: s.plan === 'short' ? 'full' : 'short' }); } }, { id: 'later', label: 'Tomorrow instead', go: () => act({ type: 'later' }) }]
+    : !work ? [{ id: 'short', label: s.plan === 'short' ? 'All of it' : 'Shorter', go: () => { say(line('you', s.plan === 'short' ? 'The whole workout, please.' : 'Something shorter, please.')); act({ type: 'plan', to: s.plan === 'short' ? 'full' : 'short' }); } }, { id: 'later', label: 'Tomorrow', go: () => act({ type: 'later' }) }]
     : !felt ? [{ id: 'easy', label: 'That felt right', go: () => feel(false, 'That felt right.') }, { id: 'hard', label: 'That was hard', go: () => feel(true, 'That was hard.') }]
     : [explained === cue.id ? { id: 'heavier', label: 'A little heavier', go: () => lighter(1, 'A little heavier, please.') } : { id: 'more', label: 'Tell me more', go: explain }, { id: 'lighter', label: s.draft.load === null ? 'Fewer reps' : 'Make it lighter', go: () => lighter(-1, s.draft.load === null ? 'Fewer reps, please.' : 'Make it lighter, please.') }];
   const send = () => {
@@ -57,7 +57,7 @@ export function V6() {
   const main = s.screen === 'resume' ? `Continue with set ${s.at.set + 1}` : work ? `Done: ${s.draft.reps} reps${s.draft.load === null ? '' : ` at ${s.draft.load} lb`}` : 'Yes, let us begin';
   return (
     <View style={[st.fill, { paddingTop: room.top + (room.low ? 2 : 6), paddingBottom: room.bottom }]}>
-      <View style={[v.head, { paddingHorizontal: room.side }]}><Txt size="lead" face="serifStrong" header style={st.fill}>Coach</Txt><Txt size="small" soft>{work ? `${m.name}, set ${s.at.set + 1} of ${m.sets}` : 'Before we begin'}</Txt></View>
+      <View style={[v.head, { paddingHorizontal: room.side }]}><Txt size="lead" face="serifStrong" header>Coach</Txt><Txt size="small" soft style={st.fill}>{work ? `Set ${s.at.set + 1} of ${m.sets}` : ''}</Txt>{work ? <Stop /> : null}</View>
       <Body refTo={page} style={[v.talk, { paddingHorizontal: room.side }]}>
         {talk.map((l, i) => l.who === 'you' ? (
           <View key={l.id} style={v.mine}>
@@ -66,7 +66,7 @@ export function V6() {
           </View>
         ) : (
           <Arrive key={l.id} id={String(l.id)} style={v.theirs}>
-            <Txt size="lead" soft={i < talk.length - 3}>{l.text}</Txt>
+            <Txt size={l.loud ? 'display' : 'lead'} soft={!l.loud && i < talk.length - 3}>{l.text}</Txt>
             {l.undo && l.id === latest && s.before ? <Pressable testID="lq2-undo" accessibilityRole="button" onPress={undo} style={v.undo}><Txt size="label" face="strong" color={look.deep} style={st.line}>Undo</Txt></Pressable> : null}
             {l.cue && l.cue.id === cue.id && work ? <View><Txt testID="lq2-cue" size={room.low ? 'title' : 'display'} color={look.deep} style={v.cue}>{l.cue.lead}</Txt>{room.big ? null : <Mover style={[v.picture, { height: Math.min(300, room.h * 0.3) }]} />}</View> : l.cue ? <Txt size="heading" soft>{l.cue.lead}</Txt> : null}
           </Arrive>
@@ -85,6 +85,6 @@ export function V6() {
   );
 }
 const v = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'baseline', gap: 12, paddingBottom: 6 }, talk: { justifyContent: 'flex-end', gap: 14, paddingVertical: 12 }, theirs: { gap: 4, paddingRight: 10 }, mine: { alignItems: 'flex-end' }, bubble: { maxWidth: '84%', paddingHorizontal: 16, paddingVertical: 10 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end', alignSelf: 'flex-end' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 }, talk: { justifyContent: 'flex-end', gap: 14, paddingVertical: 12 }, theirs: { gap: 4, paddingRight: 10 }, mine: { alignItems: 'flex-end' }, bubble: { maxWidth: '84%', paddingHorizontal: 16, paddingVertical: 10 }, undo: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'flex-end', alignSelf: 'flex-end' },
   cue: { marginTop: 4 }, picture: { marginHorizontal: -10 }, ask: { marginTop: 2 }, answers: { gap: 8, paddingTop: 8 }, stack: { gap: 8 }, answer: { minHeight: 48, paddingHorizontal: 10 }, type: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, minHeight: 50 }, input: { flex: 1, minWidth: 0, fontSize: 18, paddingHorizontal: 14, minHeight: 48 }, send: { minHeight: 48, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
 });

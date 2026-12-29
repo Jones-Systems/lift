@@ -167,6 +167,8 @@ export class FormRenderer {
     this.programs.set(id, out); return out;
   }
 
+  /** The middle of the whole movement. */
+  get middle(): number[] { const b = this.bounds; return [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2]; }
   /** How the camera frames the whole rep. Runs when the pose on screen changes exercise, never before. */
   private setTrack(track: Track): void {
     this.shown = track;

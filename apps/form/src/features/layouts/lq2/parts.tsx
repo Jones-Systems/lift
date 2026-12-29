@@ -25,6 +25,9 @@ export function StartBar({ style, begin }: { style?: StyleProp<ViewStyle>; begin
   );
 }
 
+/** Ends the workout early. What was done is kept, and Undo stands on the next page. */
+export function Stop({ style }: { style?: StyleProp<ViewStyle> }) { const { act } = useFlow(); return <Btn testID="lq2-stop" kind="plain" label="Stop here" onPress={() => act({ type: 'finish' })} style={[p.stop, style]} />; }
+
 /** The other ways for today, as whole phrases to tap. */
 export function Ways({ style }: { style?: StyleProp<ViewStyle> }) {
   const { s, act } = useFlow(), look = useLook();
@@ -82,4 +85,4 @@ export function EndPage() {
   );
 }
 
-const p = StyleSheet.create({ bar: { gap: 6 }, two: { flexDirection: 'row', justifyContent: 'center', columnGap: 18, flexWrap: 'wrap' }, ways: { gap: 6 }, way: { minHeight: 60, justifyContent: 'center', paddingVertical: 6 }, record: { gap: 18 }, gap: { marginTop: 10 }, credit: { marginBottom: 12 } });
+const p = StyleSheet.create({ stop: { marginRight: -8 }, bar: { gap: 6 }, two: { flexDirection: 'row', justifyContent: 'center', columnGap: 18, flexWrap: 'wrap' }, ways: { gap: 6 }, way: { minHeight: 60, justifyContent: 'center', paddingVertical: 6 }, record: { gap: 18 }, gap: { marginTop: 10 }, credit: { marginBottom: 12 } });

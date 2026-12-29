@@ -14,7 +14,7 @@ import { clockText, cueOf, inWords, logsOf, minutesOf, moveOf, reduce, startIn, 
 export type Look = {
   room: string; /** A quiet area that lies on the room. */ tint: string; ink: string; soft: string; /** The one accent. */ deep: string; onDeep: string; softOnDeep: string;
   /** One calm tone that may fill the screen for a single moment, and an area that lies on it. */ calm: string; calmTint: string; calmSoft: string;
-  serif: string; serifStrong: string; italic: string; text: string; strong: string; /** Corners of buttons and areas. */ round: number; person: Person;
+  serif: string; serifStrong: string; italic: string; text: string; strong: string; /** Corners of buttons and areas. */ round: number; /** Numbers stand in larger letters without an area round them. */ bare?: boolean; person: Person;
 };
 export const PAPER: Look = {
   // Open Mat's own paper, ink and green, with the green a little deeper and a neutral in place of its mint.
@@ -85,9 +85,9 @@ export function Stepper({ what, value, onLess, onMore, style, tall }: { what: st
     </Pressable>
   );
   return (
-    <View style={[st.stepper, { minHeight: high, borderRadius: look.round, backgroundColor: look.tint }, style]}>
+    <View style={[st.stepper, { minHeight: high, borderRadius: look.round, backgroundColor: look.bare ? 'transparent' : look.tint }, style]}>
       {onLess ? side('−', onLess) : null}
-      <View style={st.value} accessible accessibilityLabel={`${what}: ${value}`}><Txt testID={`lq2-${what}`} size={tall ? 'heading' : 'label'} face={tall ? 'serif' : 'strong'} lines={1} style={st.centre}>{value}</Txt></View>
+      <View style={st.value} accessible accessibilityLabel={`${what}: ${value}`}><Txt testID={`lq2-${what}`} size={tall || look.bare ? 'heading' : 'label'} face={tall || look.bare ? 'serif' : 'strong'} lines={1} style={st.centre}>{value}</Txt></View>
       {onMore ? side('+', onMore) : null}
     </View>
   );
@@ -193,10 +193,12 @@ export function Arrive({ id, children, style, rise = 10, slow }: { id: string; c
 export function Body({ children, style, refTo }: { children: ReactNode; style?: StyleProp<ViewStyle>; refTo?: Ref<ScrollView> }) {
   return <ScrollView ref={refTo} style={st.fill} contentContainerStyle={[st.grow, style]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>;
 }
+/** The part of a screen above its controls. With large text it scrolls; the controls stay where they are. */
+export function Upper({ children }: { children: ReactNode }) { const { room } = useFlow(); return room.big ? <Body style={st.upper}>{children}</Body> : <View style={st.fill}>{children}</View>; }
 export const CREDIT = '3D body: BodyParts3D, © The Database Center for Life Science, CC BY 4.0';
 
 export const st = StyleSheet.create({
-  root: { flex: 1, overflow: 'hidden' }, fill: { flex: 1 }, grow: { flexGrow: 1 }, row: { flexDirection: 'row', gap: 10 }, wrap: { flexWrap: 'wrap' }, shrink: { flexShrink: 1 }, tight: { letterSpacing: -0.6 }, centre: { textAlign: 'center' }, line: { textDecorationLine: 'underline' },
+  upper: { paddingBottom: 16 }, root: { flex: 1, overflow: 'hidden' }, fill: { flex: 1 }, grow: { flexGrow: 1 }, row: { flexDirection: 'row', gap: 10 }, wrap: { flexWrap: 'wrap' }, shrink: { flexShrink: 1 }, tight: { letterSpacing: -0.6 }, centre: { textAlign: 'center' }, line: { textDecorationLine: 'underline' },
   btn: { justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10 }, plain: { paddingHorizontal: 8, paddingVertical: 6 }, pressed: { opacity: 0.7 },
   stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 48, alignItems: 'center', justifyContent: 'center' }, value: { flex: 1, minWidth: 0, justifyContent: 'center' },
   bar: { gap: 10 }, barBig: { gap: 8 },

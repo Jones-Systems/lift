@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ScrollView } from 'react-native';
 import { Arrive, Body, LogBar, Mover, Sets, st, Txt, Undo, useFlow, useLook, useRest, waysOf } from './kit';
-import { cueOf, logsOf, minutesLeft, minutesOf, moveOf, movesOf, planLine, planOf, timeText } from './model';
+import { cueOf, logsOf, minutesLeft, minutesOf, moveOf, movesOf, planLine, planOf, timeText, type PlanId } from './model';
 import { EndPage, StartBar } from './parts';
 
 const MINUTE = 60_000;
@@ -28,15 +28,15 @@ export function V3() {
         {s.choosing ? (
           <View style={v.trim}>
             <Txt size="lead">When would you like to be finished?</Txt>
-            {waysOf(s.plan).filter((w) => !(work && w.id === 'nobar')).map((w) => (
+            {(work ? [...waysOf(s.plan).filter((w) => (w.id === 'short' || w.id === 'full') && s.at.move < 2), { id: 'now', label: 'Finish here', note: 'Every set you did is saved', act: { type: 'finish' as const } }] : waysOf(s.plan)).map((w) => (
               <Pressable key={w.id} testID={`lq2-way-${w.id}`} accessibilityRole="button" accessibilityLabel={`${w.label}. ${w.note}`} onPress={() => act(w.act)} style={({ pressed }) => [v.line, pressed && st.pressed]}>
-                <Txt size="lead" face="serifStrong" color={look.deep} style={v.time}>{w.id === 'later' ? 'Later' : timeText(new Date(now + minutesOf(w.id as 'full' | 'short' | 'nobar') * MINUTE))}</Txt>
+                <Txt size="lead" face="serifStrong" color={look.deep} style={v.time}>{w.id === 'later' ? 'Later' : w.id === 'now' ? 'Now' : timeText(new Date(now + (work ? minutesLeft({ ...s, plan: w.id as PlanId }) : minutesOf(w.id as PlanId)) * MINUTE))}</Txt>
                 <View style={st.fill}><Txt size="label" face="strong" color={look.deep}>{w.label}</Txt><Txt size="small" soft>{w.note}</Txt></View>
               </Pressable>
             ))}
           </View>
         ) : null}
-        {s.screen === 'open' || s.note?.startsWith('Started') ? <Undo small /> : null}
+        {s.screen === 'open' || !s.note?.startsWith('Set') ? <Undo small /> : null}
         {rows.map(({ m, i, time }) => {
           const open = i === s.at.move, logs = logsOf(s, m.id);
           if (!open) return (
@@ -49,13 +49,12 @@ export function V3() {
               <View style={v.row}><Txt size="label" face="strong" color={look.deep} style={v.time}>{time}</Txt><View style={st.fill}><Txt size="heading" face="serifStrong" color={look.deep}>{m.name}</Txt><Txt size="small" soft>{rest ? `You have rested ${rest}` : planLine(m)}</Txt></View></View>
               <View style={v.cueRow}>
                 <Arrive id={`${cue.id}${s.at.set}`} style={room.big ? st.fill : v.cueWords}><Txt testID="lq2-cue" size={room.low ? 'heading' : 'cue'} face="serifStrong">{cue.lead}</Txt><Txt size="small" soft style={v.under}>{cue.more}</Txt></Arrive>
-                {room.big ? null : <Mover style={[v.picture, room.low && v.pictureLow]} camera={{ zoom: 1.12 }} />}
+                {room.big ? null : <Mover style={[v.picture, room.low && v.pictureLow]} camera={{ zoom: 1.3 }} />}
               </View>
               {work || s.screen === 'resume' ? <Sets style={v.sets} /> : null}
-              {work && current.id === m.id && !s.note?.startsWith('Started') ? <Undo small /> : null}
+              {work && current.id === m.id && s.note?.startsWith('Set') ? <Undo small /> : null}
             </View>);
         })}
-        <View style={v.row}><Txt size="body" soft style={v.time}>{end}</Txt><Txt size="lead" soft>Finished</Txt></View>
       </Body>
       <View style={{ paddingHorizontal: room.side }}>{work ? <LogBar /> : <StartBar />}</View>
     </View>
@@ -63,5 +62,5 @@ export function V3() {
 }
 const v = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 8 }, end: { minHeight: 60, justifyContent: 'center', alignItems: 'flex-end', paddingHorizontal: 14, paddingVertical: 6 }, trim: { gap: 4, paddingVertical: 10 }, line: { flexDirection: 'row', gap: 12, minHeight: 58, alignItems: 'center' },
-  row: { flexDirection: 'row', gap: 12, paddingVertical: 6, alignItems: 'baseline' }, time: { width: 62 }, open: { paddingVertical: 8 }, cueRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 }, cueWords: { flex: 1.25 }, picture: { flex: 1, height: 196, marginRight: -18 }, pictureLow: { height: 140 }, sets: { marginTop: 12 }, under: { marginTop: 6 },
+  row: { flexDirection: 'row', gap: 12, paddingVertical: 4, alignItems: 'baseline' }, time: { width: 62 }, open: { paddingVertical: 4 }, cueRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6 }, cueWords: { flex: 1.25 }, picture: { flex: 1, height: 190, marginRight: -18 }, pictureLow: { height: 140 }, sets: { marginTop: 12 }, under: { marginTop: 6 },
 });

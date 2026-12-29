@@ -3,9 +3,9 @@
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Camera } from './figure/figureProps';
-import { Arrive, Btn, Calm, LoadStepper, LookProvider, Mover, RepsStepper, Sets, st, Txt, Undo, useFlow, useLook, useRest } from './kit';
-import { cueOf, inWords, moveOf, movesOf, planLine, type Cue } from './model';
-import { EndPage, StartBar, useOpening, Ways } from './parts';
+import { Arrive, Btn, Calm, LoadStepper, LookProvider, Mover, RepsStepper, Sets, st, Txt, Undo, Upper, useFlow, useLook, useRest } from './kit';
+import { cueOf, moveOf, movesOf, planLine, type Cue } from './model';
+import { EndPage, StartBar, Stop, useOpening, Ways } from './parts';
 
 /** `cameraFor` lets a design look closer at the part of the body the cue is about. */
 export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => Camera; /** The picture fills the screen and the words lie on a sheet of paper over it. */ sheet?: boolean }) {
@@ -15,11 +15,13 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
   if (s.screen !== 'work') {
     return (
       <View style={[st.fill, pad]}>
+        <Upper>
         <Txt size="body" soft>{opening.time}</Txt>
         <Txt size={room.low || room.big ? 'display' : 'poster'} header style={v.space}>{opening.title}</Txt>
-        <Txt size="lead" soft style={v.space}>{opening.line}</Txt>
+        {s.screen === 'resume' ? <Txt size="lead" soft style={v.space}>{opening.line}</Txt> : null}
         <Undo small />
-        <View style={v.low}>{s.choosing ? <Ways /> : <View><Txt size="small" face="strong" soft>{s.screen === 'resume' ? 'Your next cue' : 'Your first cue'}</Txt><Txt size="cue" style={v.near}>{cue.lead}</Txt></View>}</View>
+        <View style={v.low}>{s.choosing ? <Ways /> : s.screen === 'resume' ? <View><Txt size="small" face="strong" soft>Your next cue</Txt><Txt size="cue" style={v.near}>{cue.lead}</Txt></View> : movesOf(s).map((one) => <View key={one.id} style={v.item}><Txt size="heading">{one.name}</Txt><Txt size="small" soft>{planLine(one)}</Txt></View>)}</View>
+        </Upper>
         <StartBar style={v.space} begin={s.screen === 'open' ? 'Begin' : undefined} />
       </View>
     );
@@ -43,30 +45,34 @@ export function ReadThenLift({ cameraFor, sheet }: { cameraFor?: (cue: Cue) => C
         <Txt size="body" soft style={v.near}>{s.at.set === 0 ? m.setup : cue.more}</Txt>
       </Arrive>
       <Sets style={v.sets} />
-      <Btn testID="lq2-lift" tall label={`I am ready for set ${s.at.set + 1}`} note={s.at.set === 0 ? planLine(m) : undefined} onPress={() => act({ type: 'lift' })} />
     </>
   );
-  const top = <View style={v.top}><Txt size="lead" face="serifStrong" header style={st.fill}>{m.name}</Txt><Txt size="small" soft>{rest ? `Rested ${rest}` : `${inWords(s.at.move + 1)} of ${inWords(movesOf(s).length)}`}</Txt></View>;
+  const ready = <Btn testID="lq2-lift" tall label={`I am ready for set ${s.at.set + 1}`} note={s.at.set === 0 ? planLine(m) : undefined} onPress={() => act({ type: 'lift' })} />;
+  const top = <View style={v.top}><View style={st.fill}><Txt size="lead" face="serifStrong" header>{m.name}</Txt>{rest ? <Txt size="small" soft>{`You have rested ${rest}`}</Txt> : null}</View><Stop /></View>;
   if (sheet) {
     return (
       <Calm><View style={[st.fill, { backgroundColor: look.calm }]}>
         <View style={[v.over, { paddingTop: pad.paddingTop, paddingHorizontal: room.side }]}>{top}<Undo small /></View>
         <View style={st.fill}>{room.big ? null : <Mover camera={camera} style={StyleSheet.absoluteFill} />}</View>
-        <LookProvider value={look}><View style={[v.sheet, { backgroundColor: look.room, paddingHorizontal: room.side, paddingBottom: room.bottom }]}>{words}</View></LookProvider>
+        <LookProvider value={look}><View style={[v.sheet, { backgroundColor: look.room, paddingHorizontal: room.side, paddingBottom: room.bottom }, room.big && v.sheetBig]}>{room.big ? <Upper>{words}</Upper> : words}{ready}</View></LookProvider>
       </View></Calm>
     );
   }
   return (
     <View style={[st.fill, pad]}>
-      {top}<Undo small />
-      <View style={st.fill}>{room.big ? null : <Mover camera={camera} style={StyleSheet.absoluteFill} />}</View>
-      {words}
+      <Upper>
+        {top}<Undo small />
+        <View style={st.fill}>{room.big ? null : <Mover camera={camera ?? BIG} style={StyleSheet.absoluteFill} />}</View>
+        {words}
+      </Upper>
+      {ready}
     </View>
   );
 }
+const BIG: Camera = { zoom: 1.2 };
 export function V5() { return <ReadThenLift />; }
 
 const v = StyleSheet.create({
-  over: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 1 }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 24 },
-  space: { marginTop: 12 }, near: { marginTop: 6 }, low: { flex: 1, justifyContent: 'flex-end', paddingBottom: 18 }, top: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }, back: { marginRight: -8 }, middle: { flex: 1, justifyContent: 'center' }, pad: { gap: 12 }, sets: { marginTop: 18, marginBottom: 16 },
+  over: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 1 }, sheetBig: { flex: 4 }, sheet: { borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 24 },
+  item: { paddingVertical: 8 }, space: { marginTop: 12 }, near: { marginTop: 6 }, low: { flex: 1, justifyContent: 'flex-end', paddingBottom: 18 }, top: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 }, back: { marginRight: -8 }, middle: { flex: 1, justifyContent: 'center' }, pad: { gap: 12 }, sets: { marginTop: 18, marginBottom: 16 },
 });

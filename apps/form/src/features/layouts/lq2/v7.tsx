@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Arrive, Btn, LoadStepper, Mover, RepsStepper, st, Txt, Undo, useFlow, useLook, useRest } from './kit';
 import { cueOf, logsOf, moveOf } from './model';
-import { EndPage, StartBar, useOpening, Ways } from './parts';
+import { EndPage, StartBar, Stop, useOpening, Ways } from './parts';
 
 export function V7() {
   const { s, act, room } = useFlow(), look = useLook(), rest = useRest(), opening = useOpening(), [side, setSide] = useState<90 | -90>(90);
@@ -38,7 +38,7 @@ export function V7() {
           <View style={v.name}><Txt size="lead" face="serifStrong" header>{m.name}</Txt><Txt size="small" soft>{`Set ${s.at.set + 1} of ${m.sets}${done.length ? `. Done: ${done.map((l) => l.reps).join(', ')}` : ''}`}</Txt></View>
         </View>
         <View style={v.right}>
-          <View style={v.tools}><View style={st.fill}>{s.note ? <Undo small /> : <Txt size="small" soft>{rest ? `Rested ${rest}` : ''}</Txt>}</View>{upright ? <Btn testID="lq2-turn" kind="plain" label="Turn it over" onPress={() => setSide(side === 90 ? -90 : 90)} /> : null}</View>
+          <View style={v.tools}><View style={st.fill}>{s.note ? <Undo small /> : <Txt size="small" soft>{rest ? `Rested ${rest}` : ''}</Txt>}</View>{upright ? <Btn testID="lq2-turn" kind="plain" label="Turn it over" onPress={() => setSide(side === 90 ? -90 : 90)} /> : null}<Stop /></View>
           <Arrive id={`${cue.id}${s.at.set}`} style={v.cue} slow><Txt testID="lq2-cue" size={room.low || room.big ? 'display' : 'poster'} color={look.deep}>{cue.short}</Txt></Arrive>
         </View>
       </View>

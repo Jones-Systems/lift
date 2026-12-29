@@ -16,7 +16,7 @@ import { FormRenderer, type View } from './renderer';
 const VIEW: Record<MoveId, readonly [yaw: number, pitch: number, zoom: number]> = {
   'back-squat': [0.95, 0.1, 1.08], 'bent-over-row': [1.05, 0.12, 1.08], 'push-up': [1.15, 0.16, 1.1], 'calf-raise': [0.7, 0.08, 1.08], 'reverse-lunge': [1.0, 0.1, 1.06], 'lateral-raise': [0.45, 0.08, 1.06],
 };
-const PART: Record<Place, readonly string[]> = { shoulders: ['thorax'], hips: ['pelvis'], knees: ['tibL', 'tibR'], elbows: ['ulnaL', 'ulnaR'], hands: ['handL', 'handR'], feet: ['footL', 'footR'] };
+const PART: Record<Place, readonly string[]> = { shoulders: ['humL', 'humR'], hips: ['pelvis'], knees: ['tibL', 'tibR'], elbows: ['ulnaL', 'ulnaR'], hands: ['handL', 'handR'], feet: ['footL', 'footR'] };
 /** A calm pace to follow with the eyes. */
 const PACE = 0.72;
 type Host = { canvas: HTMLCanvasElement; props: FigureProps; began: number; from: number; to: number; ms: number; t: number };
@@ -72,7 +72,11 @@ export class FigureEngine {
     const draw = (at: number, wide: number) => {
       this.player.seek(Math.min(Math.max(0, at % 1), 0.9999)); const f = this.player.frame; r.wide = wide; r.high = high; r.follow(f);
       const view: View = { x: 0, y: 0, w: wide, h: high, yaw: c.yaw ?? yaw, pitch: c.pitch ?? pitch, zoom: c.zoom ?? zoom, shift: c.shift ?? 0, rise: c.rise ?? 0 };
-      if (c.part) view.focus = this.middleOf(PART[c.part], f.row);
+      if (c.part) {
+        // First the whole movement, then the picture comes close to the part the cue is about.
+        const near = h.ms ? Math.min(1, Math.max(0, (h.t / Math.max(0.01, h.to) - 0.72) / 0.28)) : 1, k = near * near * (3 - 2 * near), part = this.middleOf(PART[c.part], f.row), all = r.middle;
+        view.focus = all.map((x, i) => x + (part[i] - x) * k); view.zoom = zoom * 0.96 + ((c.zoom ?? zoom) - zoom * 0.96) * k;
+      }
       this.lastView = view; r.render(f, [view]);
     };
     if (props.plate) {
