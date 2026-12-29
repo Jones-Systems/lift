@@ -9,10 +9,11 @@ import { contrastRatio } from '../../src/features/shared/contrast';
 import { FoundationProvider } from '../../src/features/shared/foundation';
 import { BodyFlow, BODY_STATES } from '../../src/features/feature-flows/body/BodyFlow';
 import {
-  barPath, inStep, LENSES, NEXT_SET, openingProgress, partStart, repReadout, reviewFrame, SAMPLE_SET, type RepReview,
+  barPath, frameAt, furthestApart, inStep, LENSES, NEXT_SET, openingProgress, partStart, repReadout, reviewFrame, SAMPLE_SET, type RepReview,
 } from '../../src/features/feature-flows/body/reviewModel';
 import { labelSize, overlaps, stageLabels, stagePlace, toPicture, type Box, type StageLabel } from '../../src/features/feature-flows/body/stageLayout';
 import { readFigure, type FigureHeader } from '../../src/features/feature-flows/body/figure/asset';
+import { moveRows, repPoses, standPose, theBody, type Row } from '../../src/features/feature-flows/body/figure/poses';
 import { buildSurface, EVERYDAY, readShape } from '../../src/features/feature-flows/body/figure/surface';
 import { CommunityFlow, COMMUNITY_STATES } from '../../src/features/feature-flows/community/Community';
 import { FLOWS } from '../../src/features/feature-flows/FeatureFlowsGallery';
@@ -546,7 +547,44 @@ describe('Form review stage readings', () => {
   });
 });
 
+describe('Form review films', () => {
+  test('a deleted film says so and Undo brings it back', async () => {
+    await render(inColumn(<BodyFlow state="review" />));
+    await fireEvent.press(screen.getByTestId('review-delete'));
+    expect(screen.getByTestId('review-empty')).toBeTruthy();
+    expect(screen.getByText('The film of set 2 is deleted.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('review-delete-undo'));
+    expect(screen.queryByTestId('review-empty')).toBeNull();
+    expect(screen.getByText(/^Set 2 of 3/)).toBeTruthy();
+  });
+
+  test('the set before stays a tap away once another one is filmed', async () => {
+    await render(inColumn(<BodyFlow state="scan-done" />));
+    await fireEvent.press(screen.getByTestId('scan-review'));
+    expect(screen.getByText('Look at set 2')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('review-other-set'));
+    expect(screen.getByText('Look at set 3')).toBeTruthy();
+    expect(screen.getByText(/^Set 2 of 3/)).toBeTruthy();
+  });
+
+  test('comparing opens where the two reps differ', () => {
+    const [first, , , fourth] = SAMPLE_SET.reps as readonly RepReview[];
+    const at = furthestApart(fourth, first, false), ahead = (rep: RepReview, progress: number) => frameAt(rep, progress).bar[0];
+    // Rep 4 drifted on the way up, so that is where it opens.
+    expect(at).toBeGreaterThan(partStart(fourth, 'up'));
+    expect(ahead(fourth, at) - ahead(first, inStep(fourth, at, first))).toBeGreaterThan(5);
+  });
+});
+
 describe('Form review body', () => {
+  test('a body moving between two poses keeps its thighs and shins whole', () => {
+    const from = standPose().row, to = repPoses({ seconds: { down: 3, pause: 1, up: 2 }, knee: 124, ahead: 0 })(0.55).row, { names } = theBody();
+    const long = (row: Row, a: string, b: string) => Math.hypot(...[4, 5, 6].map((k) => row[names.indexOf(a) * 7 + k] - row[names.indexOf(b) * 7 + k]));
+    for (const w of [0.25, 0.5, 0.75]) for (const [a, b] of [['femL', 'tibL'], ['tibL', 'footL'], ['femR', 'tibR'], ['tibR', 'footR']]) {
+      expect(Math.abs(long(moveRows(from, to, w), a, b) - long(from, a, b))).toBeLessThan(0.006);
+    }
+  });
+
   test('the clothed body saved with the app is the one the code works out', () => {
     const bytes = (name: string) => new Uint8Array(readFileSync(`${__dirname}/../../assets/figure/${name}`)).buffer as ArrayBuffer;
     const figure = readFigure(figureHeader as unknown as FigureHeader, bytes('figure.bin'));

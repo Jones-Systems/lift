@@ -32,6 +32,8 @@ export function EmptyReview({ onFilm, note }: { onFilm: () => void; /** What has
     const timer = setTimeout(() => player.play(), review.time.arriveMs);
     return () => clearTimeout(timer);
   }, [player, reduce, seen]);
+  // With large words on a small phone the button comes before them, so it is there without a scroll.
+  const tight = compact && large, film = <Button label="Film a set" testID="review-empty-how" onPress={onFilm} style={s.film} />;
   return (
     <View testID="review-empty" style={s.empty}>
       <Pressable testID="review-empty-figure" accessibilityRole="button" accessibilityLabel="Show the sample squat again" onPress={() => { haptic('selection'); player.toggle(); }} style={{ width, height: tall }}>
@@ -41,8 +43,9 @@ export function EmptyReview({ onFilm, note }: { onFilm: () => void; /** What has
       <View onLayout={(event) => setWords(event.nativeEvent.layout.height)} style={[s.words, { paddingHorizontal: gutter, paddingBottom: G.s20 + bottom }]}>
         {note}
         <W kind="title" accessibilityRole="header">See your own lift from the side</W>
+        {tight ? film : null}
         <W ink="soft">Film a set, then move through it rep by rep. You’ll see the bar’s path, your depth and your pace.</W>
-        <Button label="Film a set" testID="review-empty-how" onPress={onFilm} style={s.film} />
+        {tight ? null : film}
       </View>
     </View>
   );

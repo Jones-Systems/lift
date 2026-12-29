@@ -74,7 +74,7 @@ function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTo
   // The cue kept from this set for the next one. One at a time: one thing to try is plenty.
   const keptHere = kept?.set === set.set ? kept.rep : null;
   const F = review.first;
-  const tall = large ? Math.min(F.large, height * 0.5) : Math.max(compact ? F.leastCompact : F.least, Math.min(F.most, height - (compact ? F.restCompact : F.rest)));
+  const tall = large ? Math.min(F.large, height * (compact ? 0.34 : 0.5)) : Math.max(compact ? F.leastCompact : F.least, Math.min(F.most, height - (compact ? F.restCompact : F.rest)));
   useEffect(() => solveAhead([reps[player.get().index], ...reps]), [reps, player]);
 
   // The first replay plays by itself, once, when the body is there to be seen. The timer is dropped the moment anything on the replay is used.

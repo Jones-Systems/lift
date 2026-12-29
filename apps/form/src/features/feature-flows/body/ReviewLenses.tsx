@@ -27,7 +27,7 @@ export function LensRow({ rep, lens, onLens }: { rep: RepReview; lens: Lens; onL
           <Pressable key={item} testID={`review-lens-${item}`} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={`${NAMES[item]}: ${values[item][1]}`}
             onPress={() => { haptic('selection'); onLens(item); }} style={({ pressed }) => [s.item, large && s.half, pressed && s.pressed]}>
             <W kind="label" cap={1.6} ink={on ? 'cream' : 'soft'} numberOfLines={1} style={s.plain}>{NAMES[item]}</W>
-            <W kind="small" cap={1.6} ink={on ? 'cream' : 'soft'} numberOfLines={1} style={s.value}>{values[item][0]}</W>
+            <W kind="small" cap={1.6} ink={on ? 'cream' : 'soft'} numberOfLines={large ? 2 : 1} style={s.value}>{values[item][0]}</W>
             <View style={[s.under, on && s.underOn]} />
           </Pressable>
         );

@@ -32,7 +32,7 @@ export function BodyTabs({ value, onChange, onFilm }: { value: BodyTab; onChange
       {onFilm ? (
         <Pressable testID="body-film" accessibilityRole="button" accessibilityLabel="Film a set" accessibilityHint="Opens the filming guide. The camera stays off until you turn it on."
           onPress={() => { haptic('selection'); onFilm(); }} style={({ pressed }) => [s.film, pressed && s.pressed]}>
-          <CameraGlyph color={tone.color.cream} /><W kind="strong" cap={1.35}>Film</W>
+          <CameraGlyph color={tone.color.cream} />{compact && large ? null : <W kind="strong" cap={1.35}>Film</W>}
         </Pressable>
       ) : null}
     </View>
