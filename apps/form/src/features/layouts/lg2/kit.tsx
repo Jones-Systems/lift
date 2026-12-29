@@ -45,7 +45,7 @@ export function Word({ label, onPress, color, id, style, size = 17, hint }: { la
   );
 }
 /** Less, the value, more. Its parts never move, whatever the value says. */
-export function Stepper({ name, value, unit, less, more, tone, size = 34, id, style, plain }: { plain?: boolean; name: string; value: string; unit?: string; less?: () => void; more?: () => void; tone?: Tone; size?: number; id?: string; style?: StyleProp<ViewStyle> }) {
+export function Stepper({ name, value, unit, less, more, tone, size = 34, id, style, plain, words: isWord }: { plain?: boolean; /** The value is a word, not a number. */ words?: boolean; name: string; value: string; unit?: string; less?: () => void; more?: () => void; tone?: Tone; size?: number; id?: string; style?: StyleProp<ViewStyle> }) {
   const x = useX(), c = tone ?? x.tone;
   const round = (sign: '−' | '+', act: () => void) => (
     <Pressable testID={id ? `${id}-${sign === '+' ? 'more' : 'less'}` : undefined} onPress={act} accessibilityRole="button" accessibilityLabel={`${sign === '+' ? 'More' : 'Less'} ${name}`} style={({ pressed }) => [k.round, { borderColor: plain ? 'transparent' : c.hair, backgroundColor: pressed ? c.hair : 'transparent' }]}>
@@ -56,7 +56,7 @@ export function Stepper({ name, value, unit, less, more, tone, size = 34, id, st
     <View style={[k.stepper, style]} accessibilityLabel={`${name}: ${value} ${unit ?? ''}`}>
       {less ? round('−', less) : null}
       <View style={k.value}>
-        <T size={size} face="book" color={c.ink} center lh={1.05}>{value}</T>
+        <T size={isWord ? 20 : size} face="book" color={c.ink} center lh={1.05} numberOfLines={1}>{value}</T>
         {unit ? <T size={16} color={c.soft} center lh={1.2}>{unit}</T> : null}
       </View>
       {more ? round('+', more) : null}
@@ -68,12 +68,32 @@ export function SetControls({ tone, stack, size, plain }: { tone?: Tone; stack?:
   const { s, go } = useX(), m = moveOf(s);
   return (
     <View style={stack ? k.stack : k.pair}>
-      <Stepper id="reps" name="repetitions" value={String(s.reps)} unit={m.each || 'repetitions'} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} tone={tone} size={size} plain={plain} style={k.half} />
+      <Stepper id="reps" name="repetitions" value={String(s.reps)} unit={m.each ? 'each leg' : 'repetitions'} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} tone={tone} size={size} plain={plain} style={k.half} />
       {s.weight === null
-        ? <Stepper name="weight" value="None" unit="bodyweight" tone={tone} size={size} plain={plain} style={k.half} />
-        : <Stepper id="weight" name="weight" value={String(s.weight)} unit="lb in each hand" less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} tone={tone} size={size} plain={plain} style={k.half} />}
+        ? <Stepper name="weight" value="Bodyweight" words tone={tone} size={size} plain={plain} style={k.half} />
+        : <Stepper id="weight" name="weight" value={`${s.weight} lb`} unit="each hand" less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} tone={tone} size={size} plain={plain} style={k.half} />}
     </View>
   );
+}
+/** The same two controls as two lines of words, for a narrow page. */
+export function SetRows({ tone }: { tone: Tone }) {
+  const { s, go } = useX(), m = moveOf(s);
+  const row = (name: string, value: string, unit: string, change?: (by: number) => void) => (
+    <View style={k.line}>
+      <View style={k.said}><T size={30} face="book" color={tone.ink} lh={1.1}>{value}</T><T size={17} color={tone.soft}>{unit}</T></View>
+      {change ? <Stepper id={name === 'weight' ? 'weight' : 'reps'} name={name} value="" tone={tone} less={() => change(-1)} more={() => change(1)} style={k.close} /> : null}
+    </View>
+  );
+  return (
+    <View style={k.rows}>
+      {row('repetitions', String(s.reps), m.each || 'repetitions', (by) => go({ type: 'reps', by }))}
+      {s.weight === null ? row('weight', 'Bodyweight', '') : row('weight', `${s.weight} lb`, 'in each hand', (by) => go({ type: 'weight', by: by * 5 }))}
+    </View>
+  );
+}
+/** A very large number that sits close to the words above and below it. */
+export function Big({ size, children, id, color }: { size: number; children: ReactNode; id?: string; color?: string }) {
+  return <T size={size} face="serif" color={color} lh={0.8} testID={id} style={{ marginTop: Math.round(size * 0.09), marginBottom: Math.round(size * -0.1), marginLeft: Math.round(size * -0.03) }}>{children}</T>;
 }
 /** What just changed, with Undo beside it. It keeps its line even when there is nothing to say. */
 export function Said({ color, center, keep = true }: { color?: string; center?: boolean; keep?: boolean }) {
@@ -140,10 +160,10 @@ export function Ask({ question, answers, onAnswer, tone, id = 'ask', place = 'Or
 export const k = StyleSheet.create({
   btn: { borderRadius: 32, borderWidth: 1.5, paddingHorizontal: 24, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   word: { minHeight: 44, justifyContent: 'center' }, under: { textDecorationLine: 'underline' },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
-  round: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  value: { flex: 1, alignItems: 'center' },
-  pair: { flexDirection: 'row', gap: 18 }, stack: { gap: 14 }, half: { flex: 1 },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  round: { width: 46, height: 46, borderRadius: 23, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  value: { flex: 1, alignItems: 'center' }, line: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 48 }, rows: { gap: 6 }, close: { width: 104 },
+  pair: { flexDirection: 'row', gap: 14 }, stack: { gap: 14 }, half: { flex: 1 },
   said: { minHeight: 44, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 12 }, mid: { justifyContent: 'center' },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
   ask: { gap: 14 }, answers: { gap: 10, alignItems: 'flex-start' }, answer: { minHeight: 48, borderRadius: 24, borderWidth: 1.5, paddingHorizontal: 20, paddingVertical: 8, justifyContent: 'center' },

@@ -9,11 +9,11 @@ import { moveOf, PLAN, setsDone, stepOf, summary, upper, words } from './model';
 import { useX } from './session';
 
 type Part = 'reps' | 'weight';
-function Say({ children }: { children: ReactNode }) { const x = useX(); return <T size={x.tight ? 31 : 39} face="serif" header lh={1.26} testID="sentence">{children}</T>; }
+function Say({ children }: { children: ReactNode }) { const x = useX(); return <T size={x.tight ? 33 : 46} face="serif" header lh={1.22} testID="sentence">{children}</T>; }
 function Pick({ id, on, onPick, children }: { id: Part; on: boolean; onPick: (id: Part) => void; children: string }) {
   const x = useX();
   return (
-    <T size={x.tight ? 31 : 39} face="serif" lh={1.26} testID={`pick-${id}`} accessibilityRole="button" accessibilityLabel={`${children}. Change it.`} onPress={() => onPick(id)}
+    <T size={x.tight ? 33 : 46} face="serif" lh={1.22} testID={`pick-${id}`} accessibilityRole="button" accessibilityLabel={`${children}. Change it.`} onPress={() => onPick(id)}
       style={{ textDecorationLine: 'underline', textDecorationColor: on ? x.tone.ink : x.tone.hair, textDecorationThickness: 2, textUnderlineOffset: 7 } as object}>{children}</T>
   );
 }
@@ -47,7 +47,7 @@ export function V1() {
   return (
     <Field>
       <TopLine />
-      <View style={[p.body, { paddingTop: x.tight ? 8 : 40 }]}>
+      <View style={[p.body, { paddingTop: x.tight ? 8 : 34 }]}>
         {open === 'ask' && inSet ? <Ask question="What would help right now?" answers={[s.weight === null ? 'Do fewer repetitions' : 'Use a lighter weight', 'Show me the movement']} onAnswer={answer} />
           : open === 'show' && inSet ? (
             <View style={p.show}>
@@ -55,7 +55,7 @@ export function V1() {
               <T size={22} face="book" center>{m.cues[0]}</T>
             </View>
           ) : sentence()}
-        {open !== 'none' || !inSet ? null : heard ? <T size={20} color={tone.soft} style={p.heard}>{heard}</T>
+        {s.phase === 'rest' && !s.held ? <T size={21} face="book" color={tone.soft} style={p.heard}>{`Then ${words(s.reps)} ${m.many}${m.each ? ` ${m.each}` : ''}, with ${s.weight === null ? 'no weight' : `${words(s.weight)} pounds in each hand`}.`}</T> : open !== 'none' || !inSet ? null : heard ? <T size={20} color={tone.soft} style={p.heard}>{heard}</T>
           : s.phase === 'work' ? <T size={23} face="italic" color={tone.soft} style={p.heard}>{m.cues[0]}</T>
           : <T size={20} color={tone.soft} style={p.heard}>{st.set === 1 ? m.setup : m.cues[1]}</T>}
       </View>

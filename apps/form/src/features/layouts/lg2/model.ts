@@ -13,13 +13,13 @@ export const MOVES: Record<MoveKey, Move> = {
     key: 'lunge', figure: 'reverse-lunge', name: 'Reverse lunge', many: 'lunges', sets: 3, reps: 8, each: 'on each leg', weight: 15,
     setup: 'Pick up two dumbbells and leave a long step of space behind you.',
     cues: ['Step back and lower straight down.', 'Keep your front foot flat on the floor.', 'Rise by pressing through your front foot.'],
-    last: 'Last Thursday you did 8 on each leg with 15 lb.',
+    last: 'Last Thursday: 8 on each leg, 15 lb.',
   },
   calf: {
     key: 'calf', figure: 'calf-raise', name: 'Calf raise', many: 'calf raises', sets: 2, reps: 12, each: '', weight: null,
     setup: 'Put the dumbbells down and stand within reach of a wall.',
     cues: ['Rise until you are high on your toes.', 'Pause for a moment at the top.', 'Lower slowly until your heels touch.'],
-    last: 'Last Thursday you did 12.',
+    last: 'Last Thursday: 12, bodyweight.',
   },
 };
 export const SESSION = { name: 'Steady legs', day: 'Tuesday', minutes: 16, rest: 60 } as const;
@@ -70,7 +70,7 @@ export function reducer(s: State, a: Action): State {
     case 'start': return s.phase === 'ready' ? { ...s, phase: 'work', said: null, before: null } : s;
     case 'log': {
       if (s.phase !== 'work') return s;
-      const sets = s.sets.map((d, i) => (i === s.at ? { reps: s.reps, weight: s.weight } : d)), said = `Set ${stepOf(s).set} is saved.`;
+      const sets = s.sets.map((d, i) => (i === s.at ? { reps: s.reps, weight: s.weight } : d)), said = s.at === PLAN.length - 1 ? 'The last set is saved.' : `Set ${stepOf(s).set} is saved.`;
       if (s.at === PLAN.length - 1) return undoable(s, { ...s, sets, phase: 'done' }, said);
       return undoable(s, { ...s, sets, ...target(s, s.at + 1), phase: 'rest', left: SESSION.rest, whole: SESSION.rest }, said);
     }

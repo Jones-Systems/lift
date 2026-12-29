@@ -18,8 +18,8 @@ const FILES: Record<PersonProps['move'], unknown> = {
   'reverse-lunge': EXERCISE_FILES['reverse-lunge'],
   'calf-raise': { ...(EXERCISE_FILES['calf-raise'] as object), load: { kind: 'none', share: 0 } },
 };
-const base = { ...lookOf('aqua'), skin: '#c69678', blush: '#a5684f', face: '#33261f', hair: '#8b857d', shadeTint: '#8c8a94', sole: '#e9e4da', shade: 0.42 };
-const DRESS: Look = { ...base, top: '#5d7f83', trim: '#4c6b6f', shorts: '#39474c', sock: '#454f53', shoe: '#e7e1d6', shadow: '#1d2f2c', disc: '#fffaf0', steel: '#8b9799', plate: '#46545a', plateInner: '#6b7a7e' };
+const base = { ...lookOf('aqua'), skin: '#c69678', blush: '#a5684f', face: '#33261f', hair: '#8b857d', shadeTint: '#8c8a94', sole: '#f1ece1', shade: 0.42 };
+const DRESS: Look = { ...base, top: '#5d7f83', trim: '#4c6b6f', shorts: '#39474c', sock: '#39474c', shoe: '#8e989a', shadow: '#1d2f2c', disc: '#fffaf0', steel: '#8b9799', plate: '#46545a', plateInner: '#6b7a7e' };
 
 /** Rewrites the shared shaders on this canvas alone. Each line names what it changes; an unknown shader passes untouched. */
 function dressed(source: string): string {

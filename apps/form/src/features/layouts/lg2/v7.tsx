@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Field } from './field';
 import { Person } from './figure/Person';
-import { Btn, ease, Said, SLOW, Stepper, T, TopLine, useMain, Word } from './kit';
+import { Big, Btn, ease, Said, SLOW, Stepper, T, TopLine, useMain, Word } from './kit';
 import { moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
 import { STATE_WORD } from './palette';
 import { useX } from './session';
@@ -37,7 +37,7 @@ export function V7() {
   const step = (
     <View style={side ? p.steps : p.stepsUp}>
       <Stepper id="reps" name="repetitions" value={String(s.reps)} unit="reps" size={30} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} style={side ? null : p.grow} />
-      {s.weight === null ? <Stepper name="weight" value="None" unit="bodyweight" size={30} style={side ? null : p.grow} /> : <Stepper id="weight" name="weight" value={String(s.weight)} unit="lb" size={30} less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} style={side ? null : p.grow} />}
+      {s.weight === null ? <Stepper name="weight" value="Bodyweight" words size={30} style={side ? null : p.grow} /> : <Stepper id="weight" name="weight" value={String(s.weight)} unit="lb" size={30} less={() => go({ type: 'weight', by: -5 })} more={() => go({ type: 'weight', by: 5 })} style={side ? null : p.grow} />}
     </View>
   );
   return (
@@ -46,14 +46,14 @@ export function V7() {
         <Pressable testID="anywhere" accessibilityRole="button" accessibilityLabel={`${main.label}. You can tap anywhere here.`} onPress={act} style={p.field}>
           <View style={side ? p.words : p.wordsUp}>
             <T size={24} face="strong">{s.phase === 'done' || s.held || resting ? STATE_WORD[key] : `${STATE_WORD[key]}, set ${st.set} of ${m.sets}`}</T>
-            <T size={big} face="serif" lh={0.86} testID="number" style={p.number}>{number}</T>
+            <Big size={big} id="number">{number}</Big>
             <T size={side ? 34 : 30} face="book" lh={1.15}>{said}</T>
             <T size={24} face="book" color={tone.soft} lh={1.25}>{second}</T>
           </View>
           {side && !resting && s.phase !== 'done' ? <View style={p.person}><Person move={m.figure} mode={working ? 'show' : 'stand'} yaw={1.15} zoom={1.04} top={10} bottom={10} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View> : null}
         </Pressable>
         <View style={side ? p.panel : p.panelUp}>
-          <View style={p.links}><Word id="turn" label={side ? 'Stand it up' : 'Lay it on its side'} size={17} onPress={() => setSide(!side)} />{s.phase === 'done' ? null : <Word id="hold" size={17} label={s.held || resting ? 'Finish' : 'Pause'} onPress={() => go({ type: s.held || resting ? 'finish' : 'hold' })} />}</View>
+          <View style={p.links}><Word id="turn" label={side ? 'Turn upright' : 'Lay it on its side'} size={17} onPress={() => setSide(!side)} />{s.phase === 'done' ? null : <Word id="hold" size={17} label={s.held || resting ? 'Finish' : 'Pause'} onPress={() => go({ type: s.held || resting ? 'finish' : 'hold' })} />}</View>
           {resting || s.phase === 'done' || s.held ? <View style={p.quiet}>{s.phase === 'done' || resting ? <Said /> : null}{resting ? <Word id="more" label="Rest longer" onPress={() => go({ type: 'more' })} /> : null}</View> : step}
           <Btn id="main" big label={working ? 'Done' : resting ? 'Ready now' : s.phase === 'ready' ? 'Start' : main.label} onPress={act} />
         </View>
@@ -64,7 +64,7 @@ export function V7() {
 const p = StyleSheet.create({
   today: { flex: 1, paddingTop: 30 }, gap: { marginTop: 12 }, where: { gap: 14 },
   plane: { position: 'absolute' }, row: { flexDirection: 'row' }, column: { flexDirection: 'column' }, field: { flex: 1, flexDirection: 'row' },
-  words: { flex: 1, paddingLeft: 40, paddingVertical: 18, justifyContent: 'space-between' }, wordsUp: { flex: 1, paddingHorizontal: 28, paddingTop: 24, gap: 6 }, number: { marginLeft: -8 },
+  words: { flex: 1, paddingLeft: 40, paddingVertical: 18, justifyContent: 'space-between' }, wordsUp: { flex: 1, paddingHorizontal: 28, paddingTop: 24, gap: 6 },
   person: { width: '40%' }, panel: { width: 250, paddingRight: 34, paddingVertical: 14, justifyContent: 'space-between' }, panelUp: { paddingHorizontal: 26, paddingBottom: 22, gap: 14 },
   links: { flexDirection: 'row', justifyContent: 'space-between' }, steps: { gap: 12 }, stepsUp: { flexDirection: 'row', gap: 18 }, grow: { flex: 1 }, quiet: { gap: 4 },
 });

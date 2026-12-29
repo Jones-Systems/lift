@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Layers, useSpan } from './field';
-import { Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
+import { Big, Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
 import { DOWN, UP, usePace } from './pace';
 import { mix, type Tone } from './palette';
@@ -20,7 +20,7 @@ export function V3() {
   // Above the edge and below it. Resting fills with the colour of getting ready, so a full rest is already the next state.
   const above: Tone = resting ? palette.rest : working ? { ...tone, bg: mix(palette.today.bg, tone.bg, light === 'day' ? 0.2 : 0.34) } : tone;
   const below: Tone = resting ? palette.ready : today ? { ...palette.ready, bg: mix(palette.today.bg, palette.ready.bg, 0.8) } : tone;
-  const level = Math.round(H * (today ? 0.4 : resting ? 0.04 + 0.96 * share : on ? (pace.low ? 0.36 : 0.84) : working ? 0.84 : 1));
+  const level = Math.round(H * (today ? 0.4 : resting ? 0.04 + 0.96 * share : on ? (pace.low ? 0.36 : 0.84) : 1));
   const move = on ? ease('height', pace.low ? DOWN : UP, x.calm) : ease('height,background-color', resting ? 1000 : 1400, x.calm);
   const foot = resting && H * 0.17 > level ? palette.rest : below;
 
@@ -35,14 +35,14 @@ export function V3() {
           </>
         ) : s.phase === 'done' ? (
           <>
-            <T size={x.tight ? 150 : 200} face="serif" color={c.ink}>{setsDone(s)}</T>
+            <Big size={x.tight ? 150 : 210} color={c.ink}>{setsDone(s)}</Big>
             <T size={26} face="book" color={c.ink}>{`of ${words(PLAN.length)} sets`}</T>
             <T size={22} face="book" color={c.soft} style={p.gap}>{summary(s)}</T>
           </>
         ) : (
           <>
             <T size={22} face="book" color={c.soft}>{resting ? `Rest before set ${words(stepOf(s).set)}` : s.held ? 'Your place is kept' : `${m.name}, ${setLine(x).toLowerCase()}`}</T>
-            <T size={x.tight ? 156 : 224} face="serif" color={c.ink} testID={live ? 'number' : undefined}>{resting ? s.left : on ? pace.count : s.reps}</T>
+            <Big size={x.tight ? 160 : 250} color={c.ink} id={live ? 'number' : undefined}>{resting ? s.left : on ? pace.count : s.reps}</Big>
             <T size={22} face="book" color={c.ink}>{resting ? 'seconds' : on ? `${pace.low ? 'Lower' : 'Rise'}${m.each ? `, ${pace.left ? 'left' : 'right'} leg back` : ''}` : was ? `That was ${words(s.reps)}.` : `${m.each || 'repetitions'}, ${load(s.weight).toLowerCase()}`}</T>
             {resting || (x.tight && s.phase === 'ready') ? null : <T size={19} color={c.soft} style={p.gap}>{s.phase === 'ready' ? (stepOf(s).set === 1 ? m.setup : m.cues[2]) : m.cues[0]}</T>}
           </>

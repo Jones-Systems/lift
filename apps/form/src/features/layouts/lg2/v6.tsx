@@ -2,6 +2,7 @@
 // has the colour of that person's state, so a glance says whose turn it is. One person's set is the other's rest.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import { Person } from './figure/Person';
 import { Btn, clock, ease, Said, SLOW, Stepper, T, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, words } from './model';
 import type { Tone } from './palette';
@@ -21,19 +22,22 @@ export function V6() {
   const friendDone = () => { setTheirs(s.at + 1); setLifting(false); if (s.phase === 'rest') go({ type: 'next' }); };
 
   const mine: Tone = !live ? palette[s.phase] : s.held ? palette.held : palette[s.phase], hers: Tone = s.phase === 'today' ? palette.ready : s.phase === 'done' ? palette.done : s.held ? palette.held : solo ? palette.held : turn ? (lifting ? palette.work : palette.ready) : palette.rest;
-  const paint = ease('background-color', SLOW, x.calm), size = x.tight ? 27 : 34, wide = { marginTop: 'auto' as const };
+  const paint = ease('background-color', SLOW, x.calm), loud = x.tight ? 30 : 42, soft = x.tight ? 25 : 30, wide = { marginTop: 'auto' as const };
   const weight = m.weight === null ? null : LIGHTER, rested = clock(Math.max(0, s.whole - s.left));
 
   const flex = x.scale > 1 ? p.free : p.flex, half = x.scale > 1 ? p.freeHalf : p.half;
+  // The person stands in the half of whoever is about to lift, or is lifting.
+  const body = (busy: boolean) => (x.scale > 1 || x.h < 740 ? null : <View style={p.figure}><Person move={m.figure} mode={busy ? 'show' : 'stand'} yaw={1.05} zoom={1.05} calm={x.calm} label={`A person doing a ${m.name.toLowerCase()}`} /></View>);
   const top = solo ? (
     <View style={p.slim}><T size={19} face="book" color={hers.ink}>{`${FRIEND} is sitting this one out.`}</T><Word id="back" label="Ask back in" color={hers.ink} onPress={() => { setSolo(false); setTheirs(s.phase === 'work' ? s.at + 1 : s.at); }} /></View>
   ) : (
     <View style={[half, facing && live ? { transform: [{ rotate: '180deg' }] } : null]}>
       <View style={p.name}><T size={20} face="strong" color={hers.ink}>{FRIEND}</T><T size={17} color={hers.soft}>{!live ? '' : s.held ? 'On hold' : turn ? (lifting ? 'Working' : 'Getting ready') : 'Resting'}</T></View>
-      {s.phase === 'today' ? <T size={size} face="serif" color={hers.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
-        : s.phase === 'done' ? <T size={size} face="serif" color={hers.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
-        : <T size={size} face="serif" color={hers.ink}>{turn ? `${count} ${m.many}${m.each ? ` ${m.each}` : ''}` : 'Resting until your set is done.'}</T>}
+      {s.phase === 'today' ? <T size={soft} face="serif" color={hers.ink}>{s.saved ? 'Same time on Thursday.' : `Takes the first turn, with ${LIGHTER} lb.`}</T>
+        : s.phase === 'done' ? <T size={soft} face="serif" color={hers.ink}>{`${words(Math.min(5, theirs)).replace(/^./, (c) => c.toUpperCase())} sets, taking turns with you.`}</T>
+        : <T size={turn ? loud : soft} face="serif" color={hers.ink}>{turn ? `${count} ${m.many}${m.each ? ` ${m.each}` : ''}` : 'Resting until your set is done.'}</T>}
       {live && turn ? <T size={18} color={hers.soft}>{lifting ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(weight)}.`}</T> : null}
+      {live && turn ? body(lifting) : null}
       {live && turn ? <View style={[p.act, wide]}><Stepper id="friend-reps" name={`${FRIEND}’s repetitions`} value={String(count)} tone={hers} size={30} less={() => setCount(Math.max(1, count - 1))} more={() => setCount(count + 1)} style={p.step} /><Btn id="friend" tone={hers} label={lifting ? `Save ${words(count)}` : 'Start'} onPress={() => (lifting ? friendDone() : setLifting(true))} style={p.go} /></View> : null}
       {live && !turn && !s.held ? <View style={[p.under, wide]}><Word id="solo" label={`Go on without ${FRIEND}`} color={hers.ink} onPress={() => setSolo(true)} /></View> : null}
     </View>
@@ -47,8 +51,9 @@ export function V6() {
       <View style={[flex, { backgroundColor: mine.bg }, paint]}>
         <View style={half}>
           <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T></View>
-          <T size={size} face="serif" color={mine.ink} testID="mine" header>{title}</T>
+          <T size={live && turn ? soft : loud} face="serif" color={mine.ink} testID="mine" header>{title}</T>
           {live && !s.held ? <T size={18} color={mine.soft}>{s.phase === 'work' ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(s.weight)}.`}</T> : s.phase === 'today' && !s.saved ? <T size={18} color={mine.soft}>{`Three sets of lunges and two of calf raises. About ${SESSION.minutes + 6} minutes for two people.`}</T> : null}
+          {live && !turn && !s.held && s.phase !== 'rest' ? body(s.phase === 'work') : null}
           <View style={wide}>
             {s.said ? <Said color={mine.ink} /> : null}
             {live && (turn || s.held) ? (
@@ -68,5 +73,5 @@ export function V6() {
 const p = StyleSheet.create({
   flex: { flex: 1 }, free: { flexGrow: 1 }, freeHalf: { flexGrow: 1, paddingHorizontal: 26, paddingVertical: 18, gap: 8 }, half: { flex: 1, paddingHorizontal: 26, paddingTop: 18, paddingBottom: 18, gap: 8 }, name: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 },
   act: { flexDirection: 'row', alignItems: 'center', gap: 16 }, step: { flex: 1 }, go: { flex: 1 }, under: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 16 },
-  slim: { flex: 1, paddingHorizontal: 26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  figure: { flex: 1, minHeight: 0 }, slim: { flex: 1, paddingHorizontal: 26, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
 });

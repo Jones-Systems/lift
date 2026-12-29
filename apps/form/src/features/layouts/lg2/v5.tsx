@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Field } from './field';
-import { Ask, Btn, clock, ease, Said, SetControls, SLOW, T, useMain, Word } from './kit';
+import { Ask, Btn, clock, ease, Said, SetRows, SLOW, T, useMain, Word } from './kit';
 import { moveOf, MOVES, PLAN, SESSION, stepOf, summary, upper, words } from './model';
 import { STATE_WORD } from './palette';
 import { useX } from './session';
@@ -44,7 +44,7 @@ export function V5() {
           <View style={p.fill}>
             <T size={x.tight ? 32 : 40} face="serif" color={page.ink} header>{m.name}</T>
             {x.tight ? null : <T size={17} color={page.soft}>{m.last}</T>}
-            <T size={x.tight ? 18 : 21} face="book" color={page.ink} lh={1.42} style={p.gap}>{s.held ? 'Your place is kept. Come back whenever you like.' : m.cues.slice(0, x.tight ? 2 : 3).join(' ')}</T>
+            <T size={x.tight ? 19 : 24} face="book" color={page.ink} lh={1.4} style={p.gap}>{s.held ? 'Your place is kept. Come back whenever you like.' : m.cues.slice(0, x.tight ? 2 : 3).join(' ')}</T>
             {st.move === 'lunge' && !s.held ? <T size={19} face="italic" color={page.soft} style={p.gap}>{`Your note: ${note}`}</T> : null}
             <View style={p.sets}>
               {Array.from({ length: m.sets }, (_, i) => {
@@ -52,7 +52,7 @@ export function V5() {
                 return (
                   <View key={i} style={p.set} accessibilityLabel={`${ORDER[i]} set. ${d ? `${d.reps} done` : now ? 'This one' : 'To come'}`}>
                     <T size={17} color={now ? page.ink : page.soft} face={now ? 'strong' : 'text'}>{ORDER[i]}</T>
-                    <T size={x.tight ? 36 : 44} face="serif" color={d || now ? page.ink : page.soft} style={{ opacity: d || now ? 1 : 0.55 }}>{d ? d.reps : now ? s.reps : m.reps}</T>
+                    <T size={x.tight ? 36 : 54} face="serif" color={d || now ? page.ink : page.soft} style={{ opacity: d || now ? 1 : 0.55 }}>{d ? d.reps : now ? s.reps : m.reps}</T>
                     <View style={[p.mark, { backgroundColor: d ? page.ink : now ? tone.bg : 'transparent' }]} />
                   </View>
                 );
@@ -62,7 +62,7 @@ export function V5() {
         )}
         <View style={p.foot}>
           {s.said ? <Said color={page.ink} /> : null}
-          {live ? <SetControls tone={page} size={30} stack={x.w < 390 && x.h > 700} /> : null}
+          {live ? <SetRows tone={page} /> : null}
           <Btn id="main" label={main.label} tone={page} onPress={() => { setWriting(false); main.act(); }} />
           {live ? <View style={p.under}>
             {resting ? <Word id="more" color={page.ink} label="Rest longer" onPress={() => go({ type: 'more' })} /> : <Word id="hold" color={page.ink} label={s.held ? 'Continue later' : 'Pause'} onPress={() => go({ type: s.held ? 'finish' : 'hold' })} />}

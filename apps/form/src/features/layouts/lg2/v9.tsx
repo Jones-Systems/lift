@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Layers, useSpan } from './field';
 import { Person } from './figure/Person';
-import { Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
+import { Big, Btn, ease, Said, SetControls, setLine, T, TopLine, useMain, Word } from './kit';
 import { load, moveOf, PLAN, SESSION, setsDone, stepOf, summary, words } from './model';
 import { DOWN, UP, usePace } from './pace';
 import { useX } from './session';
@@ -34,7 +34,7 @@ export function V9() {
       </View>
       {s.phase === 'today' ? null : (
         <View pointerEvents="none" style={[p.rides, { bottom: level - (x.tight ? 20 : 26) }, ease('bottom', ms, x.calm)]}>
-          <T size={big} face="serif" lh={0.84} testID="number">{number}</T>
+          <Big size={big} id="number">{number}</Big>
           <T size={21} face="book">{line}</T>
         </View>
       )}
