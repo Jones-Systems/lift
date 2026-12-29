@@ -136,7 +136,7 @@ export const minutesOf = (s: State): number => movesOf(s).reduce((n, id) => n + 
 /** The side that gets one more hold: the one that felt less steady. */
 export function weaker(s: State): 'left' | 'right' | null { const a = s.answers.balance; return a === 'left' ? 'right' : a === 'right' ? 'left' : null; }
 export const extraSide = (s: State): 'left' | 'right' | null => (s.extra ? weaker(s) : null);
-export const doseOf = (s: State, id: MoveId): string => { const m = moveOf(id), side = m.sided ? extraSide(s) : null; return side ? `3 holds a side, one more on the ${side}` : m.dose; };
+export const doseOf = (s: State, id: MoveId): string => { const m = moveOf(id), side = m.sided ? extraSide(s) : null; return side ? `3 holds on the ${side === 'left' ? 'right' : 'left'}, 4 on the ${side}` : m.dose; };
 export const holds = (s: State, side: 'left' | 'right'): number => (extraSide(s) === side ? 4 : 3);
 export const answered = (s: State): number => PARTS.filter((p) => s.answers[p.id]).length;
 export const nextPart = (s: State): number => PARTS.findIndex((p) => !s.answers[p.id]);
