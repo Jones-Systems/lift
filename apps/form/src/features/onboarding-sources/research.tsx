@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { motionEasing } from '../shared/motion';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ChartView, Field, RangeBand } from './charts';
 import { LIMITS, sourceOf, type SourceId } from './evidence';
 import { DAY_NAMES, DAY_SHORT, fullDays, type Day } from './model';
@@ -23,7 +23,16 @@ function Stack({ room }: { room: number }) {
   }, [w, laid, room, gap, side]);
   return (
     <View style={{ height: room }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
-      {w ? <Svg width={w} height={room} style={StyleSheet.absoluteFill}>{edges.map((d, i) => (d ? <Path key={i} d={d} stroke={i === 0 ? c.markQuiet : c.ink} strokeOpacity={i === 0 ? 0.5 : 0.92} strokeWidth={gap * 0.72} /> : null))}</Svg> : null}
+      {w ? (
+        <Svg width={w} height={room} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <LinearGradient id="sources-edge" gradientUnits="userSpaceOnUse" x1={0} y1={room - tall} x2={0} y2={room}><Stop offset="0" stopColor={c.ink} stopOpacity={1} /><Stop offset="0.35" stopColor={c.ink} stopOpacity={0.82} /><Stop offset="1" stopColor={c.ink} stopOpacity={0.34} /></LinearGradient>
+            <LinearGradient id="sources-between" gradientUnits="userSpaceOnUse" x1={0} y1={room - tall} x2={0} y2={room}><Stop offset="0" stopColor={c.markQuiet} stopOpacity={0.85} /><Stop offset="1" stopColor={c.markQuiet} stopOpacity={0.12} /></LinearGradient>
+          </Defs>
+          <Rect x={side + 3} y={room - laid * gap} width={Math.max(0, w - side * 2 - 6)} height={laid * gap} fill="url(#sources-between)" />
+          {edges.map((d, i) => (d ? <Path key={i} d={d} stroke="url(#sources-edge)" strokeOpacity={i === 0 ? 0.55 : 1} strokeWidth={gap * (i === 0 ? 0.55 : 0.78)} /> : null))}
+        </Svg>
+      ) : null}
       {w ? (
         <View style={[s.leaf, { left: side, right: side, height: leaf, bottom: 1 + laid * gap, backgroundColor: c.ink, transform: [{ perspective: SIZE.perspective }, { rotateX: `${SIZE.pageTilt}deg` }] }]}>
           <Label role="heading" color={c.page} style={{ fontSize: TYPE.title.size * k, lineHeight: TYPE.title.line * k }}>What strength training changed in healthy adults</Label>
@@ -40,7 +49,7 @@ const PAGE_DEPTH = 1.42;
 const jitter = (n: number) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453; return x - Math.floor(x); };
 
 export function Welcome({ height, onAccount }: { height: number; onAccount: () => void }) {
-  const { palette: c, large } = useLook(), open = useOpenSource(), room = Math.round(Math.min(330, Math.max(150, height * (height < 640 ? 0.29 : 0.37))));
+  const { palette: c, large, scale } = useLook(), open = useOpenSource(), room = Math.round(Math.min(330, Math.max(150, height * (height < 640 ? 0.29 : scale > 1 ? 0.3 : 0.37))));
   const link = <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>Open the study of 137 reviews</Label></Pressable>;
   return (
     <View style={s.welcome}>

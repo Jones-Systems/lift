@@ -109,7 +109,7 @@ export function SetRow(props: SetRowProps) {
   const narrow = W.setNarrow * k, wide = large ? width : Math.max(Math.min(width, W.setWide * Math.min(k, W.setWideCap)), width - (n - 1) * (narrow + S.s8));
   useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, props.focus * (narrow + S.s8) - (width - wide) / 2), animated: true }); }, [props.focus, narrow, wide, width]);
   return (
-    <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.setScroll} contentContainerStyle={s.sets} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={scroll} testID="sources-workout-sets" horizontal showsHorizontalScrollIndicator={false} style={s.setScroll} contentContainerStyle={s.sets} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} keyboardShouldPersistTaps="handled">
       {width ? props.move.sets.map((_, i) => <SetCard key={i} {...props} set={i} wide={wide} narrow={narrow} />) : null}
     </ScrollView>
   );

@@ -129,4 +129,26 @@ describe('the flow', () => {
     await fireEvent.press(screen.getByTestId('sources-undo-hips'));
     expect(screen.getByLabelText(/^Romanian deadlift\. /)).toBeTruthy();
   });
+
+  test('on a full-size phone the edge of the study shows under the question, and changes with the answer', async () => {
+    await open('goal');
+    await fireEvent(screen.getByTestId('onboarding-sources'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 844 } } });
+    await fireEvent.press(screen.getByTestId('sources-goal-everyday'));
+    expect(screen.getByLabelText('24–33%, stronger, at 50 and over. Open the study')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-goal-muscle'));
+    await fireEvent.press(screen.getByTestId('sources-peek'));
+    expect(screen.getByTestId('sources-study-marzuca')).toBeTruthy();
+  });
+
+  test('the workout starts only when asked, and a logged set can be undone', async () => {
+    await open('workout');
+    expect(screen.queryByTestId('sources-workout-log')).toBeNull();
+    await fireEvent.press(screen.getByTestId('sources-workout-start'));
+    await fireEvent(screen.getByTestId('sources-workout-sets'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 342, height: 180 } } });
+    await fireEvent.press(screen.getByTestId('sources-workout-log'));
+    expect(screen.getByText('Set 1 logged')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('sources-workout-undo'));
+    expect(screen.queryByText('Set 1 logged')).toBeNull();
+    expect(screen.getByLabelText('Log set 1')).toBeTruthy();
+  });
 });
