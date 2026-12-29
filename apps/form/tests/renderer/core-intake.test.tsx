@@ -39,7 +39,7 @@ async function answer(choice: string | RegExp) {
 describe('Core first run', () => {
   test('Dawn confirms one editable practice set, keeps it out of history and starts the adjusted workout as previewed', async () => {
     await welcome('dawn');
-    expect(screen.getByText('Step onto the mat.')).toBeTruthy();
+    expect(screen.getByText('Strength that fits your week.')).toBeTruthy();
     await press('Get started');
     expect(screen.queryByRole('button', { name: 'Log a rep' })).toBeNull();
     await press('Increase reps');
@@ -137,15 +137,15 @@ describe('Core first run', () => {
     await press('Start workout');
     expect(screen.getByText('Supported row')).toBeTruthy();
     expect(screen.getByText('Set 1 of 2')).toBeTruthy();
-    expect(screen.getByText('0 of 3 sets')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Confirmed sets', value: { min: 0, now: 0, max: 3 } })).toBeTruthy();
     expect(button('10 reps')).toBeTruthy();
     expect(button('Weight, 5 kg')).toBeTruthy();
     expect(button('Confirm set')).toBeTruthy();
     await press('Back');
     expect(screen.getByText('Hi, Rowan')).toBeTruthy();
     await fireEvent.press(screen.getByRole('tab', { name: 'Progress' }));
-    expect(screen.getByText('Start with one set.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Workout history' })).toBeNull();
+    expect(screen.getByText('Your progress starts here')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'History' })).toBeNull();
     await fireEvent.press(screen.getByRole('tab', { name: 'Today' }));
     await press('Resume workout');
     await press('Confirm set');

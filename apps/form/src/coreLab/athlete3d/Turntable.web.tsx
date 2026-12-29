@@ -1,0 +1,62 @@
+// The person you can turn. This borrows the app's one 3D figure (engine.ts) while it is the stage on top. Until that has
+// loaded, or where the browser cannot draw 3D, `onLive(false)` tells the screen to keep its still picture.
+import { Asset } from 'expo-asset';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { athleteEngine, athleteLoaded, type AthleteEngine, type Host } from './engine';
+import type { StageProps } from './stage';
+
+const FIGURE = Asset.fromModule(require('../../../assets/figure/figure.bin')).uri;
+/** `3d=0` shows the preview as a browser without WebGL sees it. */
+const refused = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return false; } };
+
+/** Runs once what is on screen now has been painted. */
+const afterPaint = (run: () => void) => { requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(run, 0))); };
+
+/** True from the moment the figure can show on this page. */
+export function useAthleteLoaded(): boolean {
+  const [loaded, setLoaded] = useState(athleteLoaded);
+  useEffect(() => {
+    if (loaded || refused()) return undefined;
+    let gone = false;
+    athleteEngine(FIGURE).then(() => { if (!gone) setLoaded(true); }).catch(() => {});
+    return () => { gone = true; };
+  }, [loaded]);
+  return loaded;
+}
+
+export function Turntable(props: StageProps) {
+  const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<AthleteEngine | null>(null);
+  const [live, setLive] = useState(false);
+  const latest = useRef(props); latest.current = props;
+  const { move, playing, rounds, calm, turnable, label, testID, handle } = props;
+  const options = (): StageProps => ({ ...latest.current, onDone: () => latest.current.onDone?.(), onTurn: () => latest.current.onTurn?.(), onPhase: share => latest.current.onPhase?.(share) });
+  useEffect(() => {
+    let gone = false;
+    if (refused()) { latest.current.onLive?.(false); return undefined; }
+    athleteEngine(FIGURE).then(ready => {
+      // The still picture paints first. Only then does the 3D person take up the time.
+      afterPaint(() => {
+        if (gone || !box.current) return;
+        engine.current = ready;
+        host.current = { el: box.current as unknown as HTMLElement, options: options(), onLive: () => { if (gone) return; setLive(true); latest.current.onLive?.(true); } };
+        ready.attach(host.current);
+      });
+    }).catch(() => { if (!gone) latest.current.onLive?.(false); });
+    return () => { gone = true; if (host.current) engine.current?.detach(host.current); host.current = null; };
+  }, []);
+  useEffect(() => {
+    if (host.current) engine.current?.update(host.current, options());
+  }, [move, playing, rounds, calm, turnable]);
+  useEffect(() => {
+    if (!handle) return undefined;
+    handle.current = { turn: () => { if (host.current) engine.current?.turn(host.current); } };
+    return () => { handle.current = null; };
+  }, [handle]);
+  return (
+    <View ref={box} testID={testID} pointerEvents={turnable ? 'auto' : 'none'} {...(label && live ? { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label } : { 'aria-hidden': true })}
+      style={[StyleSheet.absoluteFill, s.box, live && s.live]} />
+  );
+}
+
+const s = StyleSheet.create({ box: { opacity: 0 }, live: { opacity: 1 } });

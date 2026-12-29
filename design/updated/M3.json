@@ -1,0 +1,34 @@
+{
+  "code": "M3",
+  "title": "Dawn",
+  "state": "ready",
+  "summary": "One quiet, full-screen color carries the day and warms a little with every set. Everything drawn or decorative is gone, and a realistic person shows each movement.",
+  "changes": [
+    "The drawn scenery and cartoon people are gone from every screen. What is left is a deep color, clear type and three realistic adults of different ages, whom you can turn to see any movement.",
+    "The background starts cool and warms slowly as sets are done, so progress is felt without a badge or a picture.",
+    "During a workout the timer, the exercise, how to do it, the sets and the log button share the first screen, with Undo beside what changed.",
+    "Rest shows the time in large figures and the next exercise in motion. You can step back to the set just done and forward again.",
+    "Pause offers a break, a swap, lighter weights or help. Someone who feels unwell is led to stop and save, never to carry on.",
+    "Finishing leads with what you achieved, beside last time, then opens your history.",
+    "Plan, Edit workout, Schedule and Settings each do one job, and every change shows where you made it.",
+    "Progress has plain charts for a week, a month or all time, and Coach always has a place to type."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Welcome", "path": "?studio=dawn&at=welcome" },
+    { "title": "Today", "path": "?studio=dawn&at=today" },
+    { "title": "Workout tab", "path": "?studio=dawn&at=ready" },
+    { "title": "During a workout", "path": "?studio=dawn&at=workout" },
+    { "title": "Rest", "path": "?studio=dawn&at=rest" },
+    { "title": "Pause", "path": "?studio=dawn&at=pause" },
+    { "title": "Finish", "path": "?studio=dawn&at=finish" },
+    { "title": "Plan", "path": "?studio=dawn&at=plan" },
+    { "title": "Edit workout", "path": "?studio=dawn&at=edit" },
+    { "title": "Weekly schedule", "path": "?studio=dawn&at=schedule" },
+    { "title": "Progress", "path": "?studio=dawn&at=progress" },
+    { "title": "History", "path": "?studio=dawn&at=history" },
+    { "title": "Coach", "path": "?studio=dawn&at=coach" },
+    { "title": "Settings", "path": "?studio=dawn&at=settings" },
+    { "title": "Exercise snack", "path": "?studio=dawn&at=snack" }
+  ]
+}

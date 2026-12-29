@@ -4,9 +4,10 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChan
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
+import { shared } from './journey/tokens';
 import { unbroken } from '../kit';
 
-export const theme: Theme = { id: 'dawn', ...v3.studio.dawn };
+export const theme: Theme = { id: 'dawn', ...v3.studio.dawn, ...shared };
 
 export function usePage() {
   const { width, height, fontScale } = useWindowDimensions();

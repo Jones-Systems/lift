@@ -21,8 +21,12 @@ export type Move = {
   kg: number; cue: string; weighted: boolean;
   /** Alternative reminders for the same movement. `cue` is the default. */
   cues?: readonly string[];
+  /** What each planned set asks for, when sets differ. Without it every set is `reps` at `kg`. */
+  targets?: readonly { reps: number; kg: number }[];
 };
-export type Plan = { name: string; minutes: number; moves: Move[]; total: number; reason: string };
+export type Plan = { name: string; minutes: number; moves: Move[]; total: number; reason: string;
+  /** Sets the person chose to leave out during the workout. They stay out of `total`. */
+  skipped?: readonly { id: string; name: string; sets: number }[] };
 /** `split` is the seconds from the previous confirmation to this one, when the set was logged live. */
 export type Entry = { moveId: string; reps: number; kg: number; split?: number };
 export type Session = {
@@ -57,6 +61,8 @@ export type Direction = {
   Welcome: ComponentType<WelcomeProps>;
   Today: ComponentType<TodayProps>;
   Recap: ComponentType<RecapProps>;
+  /** Shared screens leave their drawn art out. */
+  plain?: boolean;
 };
 export type ScreenProps = { design: Direction; reduced: boolean; back(): void };
 export type IntakeProps = ScreenProps & {

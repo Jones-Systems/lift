@@ -73,7 +73,9 @@ function standalone(directory) {
   const bundle = fs.readFileSync(path.join(directory, files[0][1]), 'utf8');
   if (!bundle.includes('data-form-preview')) throw Error('Build this version of the studio first');
   const program = bundle.replace(/\.\/assets\/assets\/fonts\/[a-zA-Z0-9_]+\.[a-f0-9]{32}\.ttf/g, filename =>
-    'data:font/ttf;base64,' + fs.readFileSync(path.join(directory, filename)).toString('base64'));
+    'data:font/ttf;base64,' + fs.readFileSync(path.join(directory, filename)).toString('base64'))
+    // The offline page has no room for the 3D figure, so its flat athlete shows instead.
+    .replace(/\.\/assets\/assets\/figure\/figure\.[a-f0-9]{32}\.bin/g, 'data:,');
   if (program.includes('./assets/assets/')) throw Error('Unresolved app assets');
   const policy = "default-src 'none'; font-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
   const inline = code => '<script>' + code.replace(/<\/script/gi, '<\\/script') + '</script>';

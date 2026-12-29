@@ -18,10 +18,10 @@ const sessions: Record<Profile['goal'], string> = {
 type Movement = Move['movement'];
 /** A starting dumbbell in each unit's own sizes, so a pound plan reads 15 lb rather than a converted 11.02 lb. */
 type Dumbbell = Record<Profile['unit'], number>;
-type Drill = [movement: Movement, name: string, cue: string, dumbbell?: Dumbbell];
+export type Drill = [movement: Movement, name: string, cue: string, dumbbell?: Dumbbell];
 
 // Local walkthrough only. The authenticated app uses the saved plan and its own catalog IDs.
-const library = {
+export const library = {
   squat: ['squat', 'Squat', 'Let your hips move back as you bend.'],
   goblet: ['squat', 'Goblet squat', 'Keep the weight close to your chest.', { kg: 5, lb: 15 }],
   push: ['wallpush', 'Wall push-up', 'Let your elbows soften as you approach the wall.'],
@@ -34,10 +34,10 @@ const library = {
   curl: ['curl', 'Dumbbell curl', 'Keep your elbows by your sides.', { kg: 2.5, lb: 10 }],
   floor: ['push', 'Push-up', 'Move your shoulders and hips together.'],
 } satisfies Record<string, Drill>;
-type Choice = keyof typeof library;
+export type Choice = keyof typeof library;
 
 // Other reminders a person can make the main cue for a movement.
-const more: Record<Choice, readonly string[]> = {
+export const more: Record<Choice, readonly string[]> = {
   squat: ['Keep your whole foot on the floor.', 'Stand tall and breathe out at the top.'],
   goblet: ['Let your elbows travel inside your knees.', 'Keep your chest tall as you lower.'],
   push: ['Keep your body in one long line.', 'Press the wall away to finish.'],
@@ -51,7 +51,7 @@ const more: Record<Choice, readonly string[]> = {
   floor: ['Keep your elbows close to your ribs.', 'Press the floor away to finish.'],
 };
 
-const skip: Record<Profile['avoid'], readonly Choice[]> = {
+export const skip: Record<Profile['avoid'], readonly Choice[]> = {
   knees: ['squat', 'goblet'], shoulders: ['press', 'row', 'floor', 'push', 'core', 'curl'],
   back: ['hinge', 'goblet', 'row', 'floor', 'bridge'], none: [], pause: [],
 };
