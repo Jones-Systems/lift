@@ -70,7 +70,7 @@ function Settings({ x, much, onMuch }: { x: Session; much: Much; onMuch: (m: Muc
   return (
     <View style={g.t3}>
       <T r="strong">One tap reads</T><View style={[g.wrap, g.t2]} accessibilityRole="radiogroup" accessibilityLabel="One tap reads">{([1, 2, 'all'] as const).map((n) => <Chip key={n} choice label={n === 1 ? 'One cue' : n === 2 ? 'Two cues' : 'All of them'} selected={much === n} onPress={() => onMuch(n)} testID={`msc-much-${n}`} />)}</View>
-      <Line label="How it is read" value={`${speedWord(pace.speed)[0].toUpperCase()}${speedWord(pace.speed).slice(1)}, ${pace.times === 1 ? 'once' : 'twice'}${much === 1 && pace.times === 1 ? '' : `, ${pace.wait} seconds between`} · ${own ? `${name.toLowerCase()} only` : 'every exercise'}`} open={open} onPress={() => setOpen(!open)} testID="msc-how" />
+      <View style={g.t2} /><Line label="How it is read" value={`${speedWord(pace.speed)[0].toUpperCase()}${speedWord(pace.speed).slice(1)}, ${pace.times === 1 ? 'once' : 'twice'}${much === 1 && pace.times === 1 ? '' : `, ${pace.wait} seconds between`} · ${own ? `${name.toLowerCase()} only` : 'every exercise'}`} open={open} onPress={() => setOpen(!open)} testID="msc-how" />
       {open ? (
         <View style={g.g2}>
           <View style={g.wrap} accessibilityRole="radiogroup" accessibilityLabel="Speed">{[[0.85, 'Slow'], [1, 'Normal'], [1.15, 'Quick']].map(([n, label]) => <Chip key={n} choice label={String(label)} selected={pace.speed === n} onPress={() => set({ speed: Number(n) }, `Read ${speedWord(Number(n))}.`, 1)} testID={`msc-speed-${n}`} />)}</View>

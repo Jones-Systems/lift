@@ -14,6 +14,7 @@ export type Now = Readonly<{ /** Goes up with every sentence, also when one is s
 type Source = () => readonly Item[];
 export type Reader = Readonly<{
   now: Now | null; /** Reading a whole set, not one sentence as a sample. */ running: boolean;
+  /** Whether the next sentence may be heard. Said before reading starts again, so the first one is not missed. */ hearable: (on: boolean) => void;
   start: (source: Source, options?: { at?: number; loop?: boolean; onEnd?: () => void }) => void; stop: () => void;
   /** Says the sentence it is on once more, with whatever has changed. */ again: () => void; skip: () => void; back: () => void;
   /** One or more sentences to hear a setting by. The set being read waits. */ sample: (items: readonly Item[], onEnd?: () => void) => void;
@@ -50,6 +51,7 @@ export function useReader(audible: boolean): Reader {
     };
     const stop = () => { quiet(); main.current = null; setRunning(false); setNow(null); };
     return {
+      hearable: (on: boolean) => { loud.current = on; },
       start: (source: Source, o: { at?: number; loop?: boolean; onEnd?: () => void } = {}) => { main.current = { source, index: o.at ?? 0, loop: !!o.loop, onEnd: o.onEnd }; setRunning(true); go(o.at ?? 0); },
       stop, again: () => { if (main.current) go(main.current.index); }, skip: () => { if (main.current) go(main.current.index + 1); }, back: () => { if (main.current) go(main.current.index - 1); },
       sample: (items: readonly Item[], onEnd?: () => void) => {

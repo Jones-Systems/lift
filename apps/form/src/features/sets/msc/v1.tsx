@@ -38,7 +38,7 @@ function InSet({ x, onLeave }: { x: Session; onLeave: () => void }) {
     <SetFrame session={x} top={<SetTop session={x} onLeave={onLeave}><VoiceButton session={x} /></SetTop>}>
       {resting ? <Resting x={x} /> : (
         <>
-          <View style={[st.stage, { marginHorizontal: -look.gutter, height: short ? z.stageSmall : z.stage }]}><Person move={id} rep={REP} playing ground={look.quiet} label={`3D person doing a ${moveOf(s).name.toLowerCase()}`} style={g.fill} /></View>
+          <View style={[st.stage, { marginHorizontal: -look.gutter, height: short ? z.stageSmall : z.stageLow }]}><Person move={id} rep={REP} playing ground={look.quiet} label={`3D person doing a ${moveOf(s).name.toLowerCase()}`} style={g.fill} /></View>
           <Words now={r.now} text={line?.text ?? 'No cues to read'} style={g.t4} testID="msc-cue" />
           <Quiet now={r.now} style={g.t3} />
           <T r="small" soft style={g.t2} testID="msc-doing">{s.on ? doing(x) : 'Shown here. Tap Read aloud to hear your cues while you lift.'}</T>
@@ -62,8 +62,8 @@ function InSet({ x, onLeave }: { x: Session; onLeave: () => void }) {
 function Resting({ x }: { x: Session }) {
   const { s, act, id, pace } = x, m = moveOf(s), name = m.name.toLowerCase(), changed = !!s.own[id] && !samePace(pace, s.all), [open, setOpen] = useState(false);
   return (
-    <View style={g.t2}>
-      <T r="title" header>{changed ? `How I read ${name} now` : `Next: ${name}`}</T>
+    <View style={g.t3}>
+      <T r="title" header>{changed ? `How ${name} is read now` : `Next: ${name}`}</T>
       <T style={g.t2} testID="msc-learned">{`${paceLine(pace)}.`}</T>
       {changed ? <View style={[g.wrap, g.t3]}><Chip label="Use it for every exercise" onPress={() => act({ type: 'spread', move: id, note: { at: 'scope', text: 'Every exercise is read this way now.' } })} testID="msc-spread" /><Chip label="Back to the usual" onPress={() => act({ type: 'same', move: id, note: { at: 'scope', text: `${m.name} is read the usual way again.` } })} testID="msc-same" /></View> : null}
       <Changed note={s.note} at="scope" onUndo={() => act({ type: 'undo' })} style={g.t3} />

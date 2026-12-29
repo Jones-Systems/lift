@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { Arrive, Btn, Changed, Chip, CueList, doing, g, Home, IconBtn, MoveLine, MusicRow, OutputRow, Page, Quiet, SetFrame, SetTop, SoundNote, Status, T, useEnv, useLook, Words, type VersionProps } from './kit';
+import { Arrive, Btn, Changed, Chip, CueList, doing, g, Home, IconBtn, Link, MoveLine, MusicRow, OutputRow, Page, Quiet, SetFrame, SetTop, SoundNote, Status, T, useEnv, useLook, Words, type VersionProps } from './kit';
 import { moveOf, MOVES, paceOf, readable, rounds, type MoveId, type Pace } from './model';
 import { from, useSession, type Session } from './session';
 import { layer, sp, z } from './tokens';
@@ -24,6 +24,7 @@ export default function V2({ start }: VersionProps) {
   const x = useSession(OPEN[start as keyof typeof OPEN] ?? OPEN.today), { s, act, r, turn } = x, [page, setPage] = useState<'today' | 'set'>(['set', 'out', 'silent', 'rest'].includes(start) ? 'set' : 'today');
   const [open, setOpen] = useState(start === 'player'), [stop, setStop] = useState<Stop>('never'), id = x.id;
   // During a set, stop means off. Before one, or while resting, it only ends what was being listened to.
+  const after = r.running && s.stage === 'going' ? rounds(readable(s, id), x.pace)[(r.now?.index ?? 0) + 1]?.text : undefined;
   const play = () => { if (page === 'set' && s.stage === 'going') turn(!s.on || !r.running); else if (r.running) r.stop(); else { if (!s.on) act({ type: 'on', on: true }); x.read(); } };
   const log = () => { x.log(); if (stop === 'set' || (stop === 'exercise' && s.set === moveOf(s).sets)) { act({ type: 'on', on: false }); setStop('never'); } };
   const player = open ? <Player x={x} onClose={() => setOpen(false)} play={play} stop={stop} onStop={setStop} inSet={page === 'set'} /> : null;
@@ -36,6 +37,7 @@ export default function V2({ start }: VersionProps) {
               <T r="small" soft testID="msc-doing">{s.stage === 'going' ? doing(x) : `Up next for ${moveOf(s).name.toLowerCase()}`}</T>
               <Words now={r.now} text={x.line?.text ?? 'No cues to read'} style={g.t1} testID="msc-cue" />
               <Quiet now={r.now} style={g.t4} />
+              {after ? <T r="head" soft style={g.t5}>{`Then: ${after}`}</T> : null}
             </View>
             {s.sound === 'out' ? <SoundNote session={x} /> : <><Transport x={x} play={play} on={s.on && r.running} /><Dials x={x} move={null} inSet /></>}
           </View>
@@ -104,7 +106,7 @@ function Player({ x, onClose, play, stop, onStop, inSet }: { x: Session; onClose
         <SoundNote session={x} style={g.t4} />
         <View style={[g.wrap, g.t5]} accessibilityRole="radiogroup" accessibilityLabel="Which exercise">{MOVES.map((m) => <Chip key={m.id} choice label={m.name} selected={m.id === move} onPress={() => { setMove(m.id); if (!inSet) { r.stop(); act({ type: 'visit', move: m.id }); } }} testID={`msc-list-${m.id}`} />)}</View>
         <View style={g.t4}><Dials key={`${move}-${own}`} x={x} move={own ? move : null} /></View>
-        <T r="small" soft style={g.t2}>{own ? `Only for ${name.toLowerCase()}. ` : 'The same for every exercise. '}<T r="small" accent bold onPress={() => act(own ? { type: 'same', move, note: { at: 'dial', text: `${name} is read like the others.` } } : { type: 'pace', move, patch: {}, note: { at: 'dial', text: `${name} now has its own speed, quiet and repeats.` } })} testID="msc-scope">{own ? 'Make it like the others' : `Give ${name.toLowerCase()} its own`}</T></T>
+        <View style={[g.between, g.t2]}><T r="small" soft style={g.shrink}>{own ? `Only for ${name.toLowerCase()}` : 'Same for every exercise'}</T><Link onPress={() => act(own ? { type: 'same', move, note: { at: 'dial', text: `${name} is read like the others.` } } : { type: 'pace', move, patch: {}, note: { at: 'dial', text: `${name} now has its own speed, quiet and repeats.` } })} label={own ? 'Make it the same' : 'Give it its own'} testID="msc-scope" /></View>
         <T r="head" header style={g.t5}>In this order</T><CueList session={x} move={move} />
         <T r="head" header style={g.t5}>Stop after</T><View style={[g.wrap, g.t2]} accessibilityRole="radiogroup" accessibilityLabel="Stop after">{(Object.keys(STOP) as Stop[]).map((k) => <Chip key={k} choice label={STOP[k]} selected={stop === k} onPress={() => onStop(k)} testID={`msc-stop-${k}`} />)}</View>
         <View style={g.t4}><MusicRow session={x} /><OutputRow session={x} /></View>

@@ -305,14 +305,14 @@ export function SetFrame({ session, top, children, onBegin, testID = 'msc-set', 
 /** The bar above a set: leave, the exercise, and the version's own button. */
 export function SetTop({ session, onLeave, children }: { session: Session; onLeave: () => void; children?: ReactNode }) {
   const look = useLook(), m = moveOf(session.s);
-  return <View style={[s.head, { paddingHorizontal: look.gutter - sp(2) }]}><IconBtn bare icon="chevron-left" label="Leave the workout" onPress={() => { session.r.stop(); onLeave(); }} testID="msc-leave" /><View style={s.fill}><T r="head" header lines={1}>{m.name}</T></View>{children}</View>;
+  return <View style={[s.head, { paddingLeft: look.gutter - sp(2), paddingRight: look.gutter }]}><IconBtn bare icon="chevron-left" label="Leave the workout" onPress={() => { session.r.stop(); onLeave(); }} testID="msc-leave" /><View style={s.fill}><T r="head" header lines={1}>{m.name}</T></View>{children}</View>;
 }
 /** On and off for the voice, one tap away during a set. */
 export function VoiceButton({ session, words, onTurn }: { session: Session; /** Says it in words as well. */ words?: boolean; onTurn?: (on: boolean) => void }) {
   const look = useLook(), { s: x, turn } = session, set = () => (onTurn ?? turn)(!x.on);
   return (
     <Pressable testID="msc-voice" accessibilityRole="switch" accessibilityLabel="Read cues aloud" accessibilityState={{ checked: x.on }} aria-checked={x.on} onPress={set} style={({ pressed }) => [s.voice, { backgroundColor: x.on ? look.accent : look.quiet }, pressed && s.pressed]}>
-      <Icon name={x.on ? 'volume-2' : 'volume-x'} size={z.icon} color={x.on ? look.onAccent : look.ink} />{words === false ? null : <T r="label" on={x.on}>{x.on ? 'Reading' : 'Read aloud'}</T>}
+      <Icon name={x.on ? 'volume-2' : 'volume-x'} size={z.icon} color={x.on ? look.onAccent : look.ink} />{words === false ? null : <T r="label" on={x.on}>{x.on ? 'Cues on' : 'Read aloud'}</T>}
     </Pressable>
   );
 }
@@ -340,7 +340,7 @@ export const g = StyleSheet.create({
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, centre: { textAlign: 'center' }, bold: { fontFamily: face.bold }, pressed: { opacity: z.pressed }, faded: { opacity: z.faded }, end: { alignSelf: 'flex-end' }, gapTop: { marginTop: sp(2) },
   btnHost: { borderRadius: z.round, alignSelf: 'stretch' }, btn: { minHeight: z.button, borderRadius: z.round, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp(2), paddingHorizontal: sp(5), paddingVertical: sp(2) },
-  chip: { minHeight: z.chip, borderRadius: z.round, paddingHorizontal: sp(4), paddingVertical: sp(2), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp(2) }, link: { minHeight: z.target, flexDirection: 'row', alignItems: 'center', gap: sp(2), alignSelf: 'flex-start' },
+  chip: { minHeight: z.chip, borderRadius: z.round, paddingHorizontal: sp(4), paddingVertical: sp(2), flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp(2) }, link: { minHeight: z.target, minWidth: z.target, flexDirection: 'row', alignItems: 'center', gap: sp(2), alignSelf: 'flex-start' },
   round: { width: z.target, height: z.target, borderRadius: z.round, alignItems: 'center', justifyContent: 'center' }, roundBig: { width: z.player, height: z.player }, tight: { marginLeft: -sp(1) },
   track: { width: z.track, height: z.trackHigh, borderRadius: z.round, padding: z.knobGap }, knob: { width: z.knob, height: z.knob, borderRadius: z.round }, row: { flexDirection: 'row', alignItems: 'center', gap: sp(3), minHeight: z.button + sp(2), paddingVertical: sp(2) },
   step: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, stepValue: { flexShrink: 1, alignItems: 'center' }, unit: { marginTop: -sp(1) },

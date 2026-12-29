@@ -2,7 +2,7 @@
 // changed where it stands. Learned from the fill-in sentences of calendar and home-automation rules.
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Arrive, Before, Changed, Chip, CueList, doing, g, Link, SetFrame, SetTop, SoundNote, T, useLook, Words, type VersionProps } from './kit';
+import { Arrive, Before, Changed, Chip, CueList, doing, g, Link, SetFrame, SetTop, SoundNote, T, useLook, useType, Words, type VersionProps } from './kit';
 import { gapWord, moveOf, MOVES, paceOf, readable, rounds, secondsWord, speedWord, timesWord, type MoveId, type Music, type Pace, type Sound } from './model';
 import { from, useSession, type Session } from './session';
 import { sp, z } from './tokens';
@@ -42,14 +42,16 @@ export default function V6({ start }: VersionProps) {
 
 function Sentence({ x, move, open, onOpen, small }: { x: Session; move: MoveId | null; open: Spot | null; onOpen: (s: Spot | null) => void; small?: boolean }) {
   const { s } = x, look = useLook(), pace = move ? paceOf(s, move) : s.all, mine = open && open.move === move ? open.part : null, many = readable(s, move ?? x.id).length, r = small ? 'head' : 'title';
-  const blank = (part: Part, words: string) => <T r={r} accent onPress={() => onOpen(mine === part ? null : { part, move })} testID={`msc-word-${move ? `${move}-` : ''}${part}`} style={[st.word, { textDecorationColor: mine === part ? look.accent : look.soft, backgroundColor: mine === part ? look.wash : z.clear }]}>{words}</T>;
+  // Tall lines, so each underlined part is easy to hit.
+  const base = useType(r), tall = { lineHeight: Math.max(z.cell, Number(base.lineHeight)) };
+  const blank = (part: Part, words: string) => <T r={r} accent onPress={() => onOpen(mine === part ? null : { part, move })} testID={`msc-word-${move ? `${move}-` : ''}${part}`} style={[st.word, tall, { textDecorationColor: mine === part ? look.accent : look.soft, backgroundColor: mine === part ? look.wash : z.clear }]}>{words}</T>;
   return (
     <View>
-      {!s.on && !move ? <T r={r}>During a set, {blank('on', 'keep my cues silent')}.</T>
-        : move ? <T r={r}>For {nameOf(move).toLowerCase()}, read {blank('cues', many === 1 ? 'one cue' : `${many} cues`)} {blank('speed', speedWord(pace.speed))}, with {blank('wait', secondsWord(pace.wait))} between, {blank('times', timesWord(pace.times))} each.</T>
-        : <T r={r}>During a set, {blank('on', 'read')} {blank('cues', 'my cues')} {blank('speed', speedWord(pace.speed))}, with {blank('wait', secondsWord(pace.wait))} between, {blank('times', timesWord(pace.times))} each, {blank('sound', SOUND[s.sound])}. Meanwhile, {blank('music', MUSIC_WORD[s.music])}.</T>}
-      {mine ? <Arrive id={`${move}-${mine}`} style={g.t4}><Choices x={x} part={mine} move={move} onClose={() => onOpen(null)} /></Arrive> : null}
+      {!s.on && !move ? <T r={r} style={tall}>During a set, {blank('on', 'keep my cues silent')}.</T>
+        : move ? <T r={r} style={tall}>For {nameOf(move).toLowerCase()}, read {blank('cues', many === 1 ? 'one cue' : `${many} cues`)} {blank('speed', speedWord(pace.speed))}, with {blank('wait', secondsWord(pace.wait))} between, {blank('times', timesWord(pace.times))} each.</T>
+        : <T r={r} style={tall}>During a set, {blank('on', 'read')} {blank('cues', 'my cues')} {blank('speed', speedWord(pace.speed))}, with {blank('wait', secondsWord(pace.wait))} between, {blank('times', timesWord(pace.times))} each, {blank('sound', SOUND[s.sound])}. Meanwhile, {blank('music', MUSIC_WORD[s.music])}.</T>}
       <Changed note={s.note} at={`sentence-${move}`} onUndo={() => x.act({ type: 'undo' })} style={g.t3} />
+      {mine ? <Arrive id={`${move}-${mine}`} style={g.t3}><Choices x={x} part={mine} move={move} onClose={() => onOpen(null)} /></Arrive> : null}
     </View>
   );
 }

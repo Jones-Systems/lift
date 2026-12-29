@@ -51,13 +51,13 @@ function Figure({ name, value, on, onPress, testID }: { name: string; value: str
 
 /** The set from left to right: a mark for each rep, and a block for each cue where it falls. */
 function Strip({ x, move, pace, at }: { x: Session; move: MoveId; pace: Pace; /** The cue being read. */ at: number }) {
-  const look = useLook(), { short } = useEnv(), [wide, setWide] = useState(0), reps = lastOf(x, move)?.reps ?? MOVES.find((y) => y.id === move)!.reps, end = reps * REP * 1000, items = place(rounds(readable(x.s, move), pace)), all = Math.max(end, items.at(-1)?.to ?? 0), share = (n: number) => (n / all) * wide;
+  const look = useLook(), { short } = useEnv(), [wide, setWide] = useState(0), reps = lastOf(x, move)?.reps ?? MOVES.find((y) => y.id === move)!.reps, end = reps * REP * 1000, items = place(rounds(readable(x.s, move), pace)), all = Math.max(end, items.at(-1)?.to ?? 0), share = (n: number) => (n / all) * Math.max(0, wide - sp(4)), marks = [1, Math.round(reps / 2), reps];
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={`${items.length} cues over ${Math.round(end / 1000)} seconds and ${reps} reps`} onLayout={(e: LayoutChangeEvent) => setWide(e.nativeEvent.layout.width)} testID="msc-strip">
       <View style={[st.strip, short && st.stripShort, { backgroundColor: look.surface }]}>
-        {wide ? <><View style={[st.set, { width: share(end), backgroundColor: look.quiet }]} />{items.map((it, i) => <View key={it.key} style={[st.block, { left: share(it.from), width: Math.max(3, share(it.to - it.from)), backgroundColor: it.to > end ? look.alert : look.accent, opacity: i === at || at < 0 || it.to > end ? 1 : z.faded }]} />)}</> : null}
+        {wide ? <><View style={[st.set, { width: share(end) + sp(all > end ? 2 : 4), backgroundColor: look.quiet }]} />{items.map((it, i) => <View key={it.key} style={[st.block, { left: sp(2) + share(it.from), width: Math.max(3, share(it.to - it.from)), backgroundColor: it.to > end ? look.alert : look.accent, opacity: i === at || at < 0 || it.to > end ? 1 : z.faded }]} />)}</> : null}
       </View>
-      <View style={st.marks}>{wide ? Array.from({ length: reps }, (_, i) => <View key={i} style={[st.mark, { left: share(((i + 0.5) / reps) * end) }]}><T r="tab" soft centre>{String(i + 1)}</T></View>) : null}</View>
+      <View style={st.marks}>{wide ? marks.map((n) => <View key={n} style={[st.mark, { left: sp(2) + share(((n - 0.5) / reps) * end) }]}><T r="small" soft centre>{n === 1 ? 'Rep 1' : String(n)}</T></View>) : null}</View>
     </View>
   );
 }
@@ -100,6 +100,6 @@ function Table({ x, chosen, onChoose }: { x: Session; chosen: MoveId; onChoose: 
 }
 const st = StyleSheet.create({
   three: { flexDirection: 'row', gap: sp(2) }, number: { flex: 1, minHeight: z.player, borderRadius: sp(4), alignItems: 'center', justifyContent: 'center', paddingVertical: sp(2) },
-  strip: { height: z.strip, borderRadius: sp(4), overflow: 'hidden' }, stripShort: { height: z.stripSmall }, set: { position: 'absolute', left: 0, top: 0, bottom: 0 }, block: { position: 'absolute', top: sp(3), bottom: sp(3), borderRadius: sp(1.5) }, marks: { height: sp(5) }, mark: { position: 'absolute', top: sp(1), width: sp(6), marginLeft: -sp(3) },
+  strip: { height: z.strip, borderRadius: sp(4), overflow: 'hidden' }, stripShort: { height: z.stripSmall }, set: { position: 'absolute', left: 0, top: 0, bottom: 0 }, block: { position: 'absolute', top: sp(3), bottom: sp(3), borderRadius: sp(1.5) }, marks: { minHeight: sp(6) }, mark: { position: 'absolute', top: sp(0.5), width: sp(14), marginLeft: -sp(7) },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: z.target, borderRadius: sp(4), paddingHorizontal: sp(3), marginHorizontal: -sp(3) }, cell: { width: sp(13), textAlign: 'right', fontVariant: ['tabular-nums'] },
 });
