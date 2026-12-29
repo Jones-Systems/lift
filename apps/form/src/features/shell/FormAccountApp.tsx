@@ -850,6 +850,7 @@ export function FormAccountApp(props: FormAccountAppProps) {
   };
   const renderSourcePlanDetail = props.renderSourcePlanDetail;
   const homeCtx: HomeSlotContext = {
+    commandOwner: featureCtx.commandOwner,
     account, appMode, resources: scopedResources, plans: legacyPlans, activePlan, exercises: data.exercises, entitlements: data.entitlements,
     exerciseCatalogFailed: failedExerciseRead > 0,
     sessionGeneration: sessionKey, voiceScope: voiceScope ?? undefined, isCurrentSession: currentView,

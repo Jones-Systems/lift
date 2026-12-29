@@ -470,6 +470,7 @@
         "apps/form/src/features/progress/TrendsGallery.tsx": "gallery.trends-page",
         "apps/form/src/features/progress/TrendsScreen.tsx": "progress.trends",
         "apps/form/src/health/HealthScreen.tsx": "health.screen",
+        "apps/form/src/features/progress/BodyWeight.tsx": "progress.weight",
         "apps/form/src/features/baseline/BaselineFlow.tsx": "onboarding.baseline",
         "apps/form/src/features/baseline/BaselineGallery.tsx": "gallery.baseline-page",
         "apps/form/src/features/schedule/YourWeekScreen.tsx": "week.main",
@@ -4277,6 +4278,86 @@
       "doc": "apps/form/ui-map/progress.md",
       "screen": true,
       "notes": "Recent workouts is left out when there are none. The advanced weekly bars come from the Trends figures. The 90-day report asks for older history before calculating totals when more pages exist. On Today and Progress, Estimated strength names the movement and uses up to its 12 most recent sessions."
+    },
+    {
+      "id": "progress.weight",
+      "kind": "surface",
+      "title": "Body weight",
+      "area": "progress",
+      "sourceAnchors": [
+        {
+          "path": "apps/form/src/features/progress/BodyWeight.tsx",
+          "symbol": "export function BodyWeight"
+        },
+        {
+          "path": "apps/form/src/features/progress/TrendsScreen.tsx",
+          "symbol": "export function TrendsScreen"
+        },
+        {
+          "path": "apps/form/src/features/progress/charts.tsx",
+          "symbol": "export function LiftLine"
+        }
+      ],
+      "selectors": [
+        {
+          "testID": "a-weight-add",
+          "file": "apps/form/src/features/progress/BodyWeight.tsx"
+        },
+        {
+          "testID": "a-weight-save",
+          "file": "apps/form/src/features/progress/BodyWeight.tsx"
+        },
+        {
+          "testID": "a-weight-entry",
+          "file": "apps/form/src/features/progress/BodyWeight.tsx"
+        },
+        {
+          "testID": "a-weight-date",
+          "file": "apps/form/src/features/progress/BodyWeight.tsx"
+        },
+        {
+          "testID": "a-weight-chart",
+          "file": "apps/form/src/features/progress/BodyWeight.tsx"
+        },
+        {
+          "testID": "a-trends-body-weight",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-weight-range",
+          "file": "apps/form/src/features/progress/TrendsScreen.tsx"
+        },
+        {
+          "testID": "a-weight-value",
+          "file": "apps/form/src/features/progress/charts.tsx"
+        },
+        {
+          "testID": "a-weight-correct",
+          "file": "apps/form/src/features/progress/charts.tsx"
+        }
+      ],
+      "accessibleNames": [],
+      "entryPoints": [
+        "Progress > Trends and records > Body weight"
+      ],
+      "states": [
+        "loading",
+        "unavailable",
+        "retry",
+        "empty",
+        "week, month, year or all time",
+        "enter, correct and confirm",
+        "save unconfirmed"
+      ],
+      "variants": {
+        "appMode": "supported",
+        "textSize": "planned",
+        "dynamicType": "system"
+      },
+      "mounted": "partial",
+      "evidence": "unverified",
+      "doc": "apps/form/ui-map/progress.md",
+      "notes": "On a server with manual measurement storage and retention enabled, add a dated weight, switch periods, select a point and correct it. The unit follows Settings. Closing the app view hides the chart."
     },
     {
       "id": "progress.trends",

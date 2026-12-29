@@ -530,7 +530,7 @@ function TrainingHome(ctx: TrainingProps) {
   else if (rootTab === 'workout' && openSession) screen = null;
   else if (rootTab === 'progress' && route.name === 'trends') {
     // The statistics endpoints cover source workouts too, so this screen needs no separate source renderer.
-    screen = <TrendsScreen view={trends} appMode={appMode} exercises={exercises} loadUnit={loadUnit} onBack={popProgress}
+    screen = <TrendsScreen measurements={ctx} view={trends} appMode={appMode} exercises={exercises} loadUnit={loadUnit} onBack={popProgress}
       onOpenSession={id => openDetail(id, 'Trends')} onStartWorkout={() => setTab('workout')} />;
   } else if (needsSource && !custom) {
     screen = ctx.renderSourceTraining ? ctx.renderSourceTraining({ kind: 'navigation', tab: rootTab, route: route.name === 'trends' ? { name: 'stats' } : route,

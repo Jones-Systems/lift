@@ -14,7 +14,7 @@ function loader(mocks = {}) {
     new Function('require', 'module', 'exports', code)(name => {
       if (Object.hasOwn(mocks, name)) return mocks[name];
       assert.ok(name.startsWith('.'), `Unexpected runtime dependency: ${name}`);
-      return load(path.relative(root, path.resolve(path.dirname(file), name + '.ts')));
+      return load(path.relative(root, path.resolve(path.dirname(file), name.endsWith('.ts') ? name : name + '.ts')));
     }, module, module.exports);
     return module.exports;
   }
@@ -200,6 +200,7 @@ test('actual shell binds acquisition auth and retains custody when Body closes a
     assert.ok(Object.isFrozen(h.session)); assert.equal(h.home.isCurrentSession, h.session.isCurrentSession);
     h.home.openBody(); h.render(); const first = h.body.commandOwner;
     assert.ok(first); assert.equal(h.body.isCurrentSession, h.session.isCurrentSession);
+    assert.equal(h.home.commandOwner, first, 'Progress and Body share the same account session');
     const held = first.hold({ ...access(h.session), ...intent('original-key') }); held.report({ status: 'unknown', settled: true });
     h.body.close(); h.render(); h.home.openBody(); h.render();
     assert.equal(h.body.commandOwner, first);
@@ -214,6 +215,7 @@ test('actual shell keeps Home and Settings usable when optional owner admission 
     const h = shellHarness(factory);
     try {
       h.render(); await settle(); h.render(); assert.ok(h.home.isCurrentSession());
+      assert.equal(h.home.commandOwner, undefined);
       h.home.openSettings(); h.render(); assert.equal(h.settings.account.accountId, 'original-account');
       h.settings.close(); h.render(); h.home.openBody(); h.render(); assert.equal(h.body.commandOwner, undefined);
     } finally { h.dispose(); }

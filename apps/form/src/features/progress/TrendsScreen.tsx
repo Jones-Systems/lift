@@ -1,5 +1,5 @@
 // Trends: totals by week, month, year and all time, the weekly streak, records, one lift over time and sets per movement
-// group. Everything shown comes from one answer to `/v1/stats/trends`.
+// group. Training figures share one answer from `/v1/stats/trends`. Private measurements load only on request.
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { AppMode, Exercise, StatsSeries } from '../../api/domain';
@@ -9,6 +9,7 @@ import { useAnnounce } from '../shared/announce';
 import { L, t } from '../shared/tokens';
 import { newerItemsCopy } from '../shared/copy';
 import { ChipChoice, ChipSet, Gutter, Nav, Notice, PlainAction, Screen, Section, Segmented, Spinner, Title, Txt } from '../shared/ui';
+import { BodyWeight, type WeightContext } from './BodyWeight';
 import { LiftLine, PeriodBars, RangeBar } from './charts';
 import { TC } from '../training/copy';
 import { GROUP_NAMES, PC, trendsErrorCopy } from './copy';
@@ -34,10 +35,13 @@ const totalsText = (value: StatsSeries, range: TrendRange) =>
 
 function Heading({ text }: { text: string }) { return <Txt role="sectionTitle" accessibilityRole="header">{text}</Txt>; }
 
-export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpenSession, onStartWorkout }: {
+export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpenSession, onStartWorkout, measurements }: {
+  measurements?: WeightContext;
   view: TrendsView; appMode: AppMode; exercises: Record<string, Exercise>; loadUnit: LoadUnit;
   onBack: () => void; onOpenSession: (id: string) => void; onStartWorkout: () => void;
 }) {
+  const [weight, showWeight] = useState(false);
+  const [weightRange, selectWeightRange] = useState<TrendRange>('month');
   const [metric, setMetric] = useState<PeriodMetric>('workouts');
   const [liftMetric, setLiftMetric] = useState<LiftMetric>('e1rm');
   const [asked, setAsked] = useState<'range' | 'records' | 'lift' | null>(null);
@@ -46,16 +50,24 @@ export function TrendsScreen({ view, appMode, exercises, loadUnit, onBack, onOpe
   const nameOf = (id: string) => exercises[id]?.name ?? 'Movement';
   // A choice changes the page further down in silence, so say what it brought. Notices speak for themselves.
   const answer = trends.status === 'ready' ? trends.value : null;
-  useAnnounce(!answer ? null
+  useAnnounce(weight || !answer ? null
     : asked === 'range' && answer.series.bucket === bucket ? totalsText(answer.series, range)
     : asked === 'records' && (!answer.records.hasMore || answer.records.items.length + (answer.records.newer ?? 0) >= view.recordLimit) ? PC.recordsShown(recordRows(answer.records.items, loadUnit).length)
     : asked === 'lift' && answer.exercise?.exerciseId === view.exercise ? PC.liftShown(nameOf(answer.exercise!.exerciseId)) : null);
+  const closeWeight = () => showWeight(false);
   const frame = (children: ReactNode) => (
-    <Screen testID="screen-trends" nav={<Nav back="Progress" onBack={onBack} />}>
-      <Gutter><Title text={PC.title} testID="a-trends-title" /></Gutter>
-      {children}
+    <Screen key={weight ? 'weight' : 'trends'} testID="screen-trends" nav={<Nav back={weight ? 'Trends' : 'Progress'} onBack={weight ? closeWeight : onBack} />}>
+      <Gutter><Title text={weight ? 'Body weight' : PC.title} testID="a-trends-title" /></Gutter>
+      {weight && measurements ? <>
+        <Section><Segmented items={RANGES} label="Body weight period" selected={weightRange} onSelect={selectWeightRange} testID="a-weight-range" fill /></Section>
+        <BodyWeight context={measurements} range={weightRange} unit={loadUnit} onClose={closeWeight} />
+      </> : <>
+        {measurements ? <Section tight><PlainAction label="Body weight" captureId="a-trends-body-weight" onPress={() => showWeight(true)} /></Section> : null}
+        {children}
+      </>}
     </Screen>
   );
+  if (weight) return frame(null);
   const picker = <Section><Segmented items={RANGES} label="Period" selected={range} onSelect={value => { setAsked('range'); view.selectRange(value); }} testID="a-trends-range" fill /></Section>;
   if (trends.status === 'loading') return frame(<>{picker}<Section><LoadingSkeleton /></Section></>);
   if (trends.status === 'error') {
