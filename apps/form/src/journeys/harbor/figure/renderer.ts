@@ -6,7 +6,7 @@ import { STRIDE, type Track } from '../../../features/shared/figure3d/track';
 import type { PlayerFrame } from '../../../features/shared/figure3d/player';
 import type { Figure } from './asset';
 import { buildSurface, EYE, normals, PART, SOLE, SWELL, swell, swellAt } from './surface';
-import { HEAD_SCALE, type Look } from './looks';
+import { HEAD_SCALE, type Look } from './looks.tokens';
 import type { Shape } from './surface';
 import { lookAt, mulM, ortho, perspective, type M4 } from './mat';
 

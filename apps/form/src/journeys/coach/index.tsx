@@ -1,5 +1,5 @@
 import React, { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { HomeSlotContext } from '../../features/contract';
 import { civil, dayText } from '../dates';
@@ -7,7 +7,7 @@ import { toneOf } from '../harbor/tone';
 import type { Journey } from '../model';
 import type { Move, Routine, Session } from '../port';
 import { Icon } from '../shared/Icon';
-import { d, s } from '../shared/tokens';
+import { d, harborWeb, s } from '../shared/tokens';
 import { Action, Appearance, CircleButton, Copy, Link, Row, useColors } from '../shared/ui';
 import { Bands } from '../tempo/Bands';
 import { Research } from './Research';
@@ -131,17 +131,19 @@ function Workout({ j, routine, session, roomy }: {
 }
 
 function Content({ j, ctx }: { j: Journey; ctx?: HomeSlotContext }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const t = coachFor(j.variant, toneOf(j));
+  const preview = j.variant === 'harbor' && Platform.OS === 'web';
+  const page = [t.page, preview && height >= harborWeb.tall && { paddingTop: harborWeb.top }];
   const { active, paused, plan, sample } = j.data;
   const session = active ?? paused;
   const routine = session?.routine ?? plan;
   const roomy = !j.large && !j.data.prefs.largeText && width / fontScale >= d.hero;
-  if (!sample && ctx && !ctx.isCurrentSession()) return <SafeAreaView edges={['top']} style={t.page}>
+  if (!sample && ctx && !ctx.isCurrentSession()) return <SafeAreaView edges={['top']} style={page}>
     <View style={t.content}><Copy live>This session has ended. Sign in to see Coach again.</Copy></View>
   </SafeAreaView>;
-  return <SafeAreaView edges={['top']} style={t.page}>
-    <ScrollView contentContainerStyle={t.content} keyboardShouldPersistTaps="handled"
+  return <SafeAreaView edges={['top']} style={page}>
+    <ScrollView style={preview && harborWeb.dissolve} contentContainerStyle={t.content} keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" contentInsetAdjustmentBehavior="never">
       <View style={s.pair}>
         <View style={[s.fill, s.tiny]}>

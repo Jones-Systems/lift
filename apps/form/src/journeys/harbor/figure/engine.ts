@@ -6,7 +6,7 @@ import type { Movement } from '../../athlete/contract';
 import { createBody, type AnatomyHeader } from '../../../features/shared/figure3d/body';
 import { MotionPlayer } from '../../../features/shared/figure3d/player';
 import { readFigure, type Figure, type FigureHeader } from './asset';
-import { look } from './looks';
+import { look } from './looks.tokens';
 import { figureMove, fileOf } from './moves';
 import { between, MOVE_MS, type Place } from './place';
 import { FormRenderer, type View } from './renderer';

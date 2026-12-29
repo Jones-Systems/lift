@@ -4,7 +4,6 @@ import anatomy from '../../../assets/figure/anatomy.json';
 import figure from '../../../assets/figure/figure.json';
 import { Figure } from '../harbor/figure/Figure';
 import { figureMove } from '../harbor/figure/moves';
-import { stills } from '../harbor/figure/stills';
 import type { Guide } from '../port';
 import { keyPoses } from './demo';
 import { Icon, type Glyph } from './Icon';
@@ -42,37 +41,35 @@ export function Player({ quiet, large, guide, compact, credits }: { quiet: boole
     return () => cancelAnimationFrame(frame);
   }, [rewind]);
   if (!movement || !figureMove(movement)) return null;
-  if (ready === 'none' && !stills[movement]) return <Copy muted>This device can’t show the demonstration. Follow the steps below.</Copy>;
+  // Without live 3D the person is a set of pictures: the poses still work, turning does not.
   const live = ready !== 'none';
   const toggle = () => { setPose(null); setPlaying(!playing); };
-  const label = guide.name + ' demonstration' + (live && pose !== null ? ', ' + keyPoses[pose].toLowerCase() + ' pose' : '');
+  const label = guide.name + ' demonstration' + (pose !== null ? ', ' + keyPoses[pose].toLowerCase() + ' pose' : '');
   return <View style={player.controls}>
     <View style={[player.stage, compact && player[compact]]} testID="movement-stage"
       onLayout={({ nativeEvent: { layout } }) => { if (layout.width > 0) measure({ w: layout.width, h: layout.height }); }}>
       {box && <Figure movement={movement} playing={playing && !rewind} at={rewind ? 0 : pose === null ? undefined : pose / keyPoses.length}
         place={{ x: box.w / 2, y: box.h / 2, w: box.w * fill.w, h: box.h * fill.h }} calm={quiet} turnable={live} label={label} onReady={setReady} />}
     </View>
-    {live && <>
-      {!compact && !quiet && <View style={[player.row, s.center]}>
-        <Key icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} name={playing ? 'Pause demo' : 'Play demo'} onPress={toggle} />
-        <Key icon="replay" label="Replay" name="Replay" onPress={() => { setPose(null); setPlaying(true); setRewind(true); }} />
-      </View>}
-      <View style={player.row}>
-        {compact && !quiet && <CircleButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause demo' : 'Play demo'} onPress={toggle} />}
-        <View accessibilityRole="radiogroup" accessibilityLabel="Key poses"
-          style={[player.poses, large && player.posesStack, { backgroundColor: p.light }]}>
-          {keyPoses.map((name, i) => {
-            const selected = pose === i;
-            return <Pressable key={name} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: selected }}
-              onPress={() => { setPlaying(false); setPose(i); }}
-              style={({ pressed }) => [player.pose, large && player.poseStack, selected && { backgroundColor: p.action }, pressed && s.pressed]}>
-              <Copy variant="label" color={selected ? p.white : p.ink}>{name}</Copy>
-            </Pressable>;
-          })}
-        </View>
+    {!compact && !quiet && <View style={[player.row, s.center]}>
+      <Key icon={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} name={playing ? 'Pause demo' : 'Play demo'} onPress={toggle} />
+      <Key icon="replay" label="Replay" name="Replay" onPress={() => { setPose(null); setPlaying(true); setRewind(true); }} />
+    </View>}
+    <View style={player.row}>
+      {compact && !quiet && <CircleButton icon={playing ? 'pause' : 'play'} label={playing ? 'Pause demo' : 'Play demo'} onPress={toggle} />}
+      <View accessibilityRole="radiogroup" accessibilityLabel="Key poses"
+        style={[player.poses, large && player.posesStack, { backgroundColor: p.light }]}>
+        {keyPoses.map((name, i) => {
+          const selected = pose === i;
+          return <Pressable key={name} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: selected }}
+            onPress={() => { setPlaying(false); setPose(i); }}
+            style={({ pressed }) => [player.pose, large && player.poseStack, selected && { backgroundColor: p.action }, pressed && s.pressed]}>
+            <Copy variant="label" color={selected ? p.white : p.ink}>{name}</Copy>
+          </Pressable>;
+        })}
       </View>
-      {!compact && <Copy variant="note" muted center>Drag sideways to see another side.</Copy>}
-    </>}
+    </View>
+    {!compact && live && <Copy variant="note" muted center>Drag sideways to see another side.</Copy>}
     {credits && <Copy variant="micro" muted style={player.credit}>{credit}</Copy>}
   </View>;
 }

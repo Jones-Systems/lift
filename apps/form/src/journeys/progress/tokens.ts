@@ -42,6 +42,7 @@ function theme(c: Colors, harbor: boolean, large: boolean) {
       paddingBottom: 40, paddingTop: 8, gap: 24 },
     header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4,
       minHeight: harbor ? 64 : 72 },
+    head: { paddingTop: 12 },
     title: { ...font(display, harbor ? 36 : 42, harbor ? 42 : 48, harbor ? -1.15 : -1.9), color: c.ink, flexShrink: 1 },
     detailTitle: { ...font(display, 36, harbor ? 42 : 44, harbor ? -1.05 : -1.55), color: c.ink, flexShrink: 1 },
     section: { ...font(harbor ? serif : strong, harbor ? 25 : 22, harbor ? 32 : 28, -0.65), color: c.ink, flexShrink: 1 },

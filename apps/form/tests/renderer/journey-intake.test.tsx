@@ -126,9 +126,11 @@ test.each(['harbor', 'tempo'] as const)('%s practice stays local and respects mo
     await fireEvent.press(screen.getByRole('button', { name: 'Show squat position' }));
     expect(screen.getByRole('button', { name: 'Show standing position' })).toBeTruthy();
   } else {
-    // Harbor's 3D person has pose controls only where it can be drawn live, which a phone build cannot.
-    expect(screen.queryByRole('radio', { name: 'Hold' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /squat position|Play/ })).toBeNull();
+    // Harbor's 3D person opens on its held position and steps through four key poses by hand.
+    expect(screen.getByRole('radio', { name: 'Hold' }).props.accessibilityState.checked).toBe(true);
+    await fireEvent.press(screen.getByRole('radio', { name: 'Start' }));
+    expect(screen.getByRole('radio', { name: 'Start' }).props.accessibilityState.checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Play demo' })).toBeNull();
   }
   await fireEvent.press(screen.getByRole('button', { name: 'Increase Reps' }));
   await press('practice-log');
