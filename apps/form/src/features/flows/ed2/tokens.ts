@@ -73,7 +73,7 @@ export const s = StyleSheet.create({
   stepperRow: { flexDirection: 'row', borderRadius: 14, backgroundColor: c.quiet, overflow: 'hidden' },
   step: { flex: 1, minHeight: size.step, alignItems: 'center', justifyContent: 'center' },
   stepDown: { backgroundColor: c.quietDown }, off: { opacity: 0.38 },
-  stepText: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: 5, minHeight: 32 },
+  stepText: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', flexWrap: 'wrap', columnGap: 5, minHeight: 34 },
   planned: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: size.target, columnGap: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -10 },
   // buttons
@@ -96,7 +96,7 @@ export const s = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', marginHorizontal: size.gutter, marginTop: 6, borderRadius: 14, backgroundColor: c.quiet, paddingLeft: 14, minHeight: 52, gap: 10 },
   input: { flex: 1, minWidth: 0, minHeight: 52, color: c.ink, fontFamily: font.regular, outlineWidth: 0 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: size.gutter, paddingTop: 12, paddingBottom: 8 },
-  chip: { minHeight: size.target, minWidth: 58, paddingHorizontal: 15, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.quiet },
+  chip: { minHeight: size.target, minWidth: 50, paddingHorizontal: 13, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: c.quiet },
   chipOn: { backgroundColor: c.ink },
   groupNote: { paddingHorizontal: size.gutter }, linkStart: { marginLeft: -10 },
   groupTitle: { paddingHorizontal: size.gutter, paddingTop: 14, paddingBottom: 2 },

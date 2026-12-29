@@ -21,7 +21,7 @@ const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin'))
 const REPS = 2, SPEED = 0.7, HELD = 0;
 
 class Figure {
-  private readonly canvas = document.createElement('canvas'); private readonly player: MotionPlayer; private readonly renderer: FormRenderer; private raf = 0; private box: HTMLElement | null = null; private until = 0;
+  private readonly canvas = document.createElement('canvas'); private readonly player: MotionPlayer; private readonly renderer: FormRenderer; private raf = 0; private box: HTMLElement | null = null; private until = 0; private deep = false;
   constructor(mesh: ReturnType<typeof readFigure>) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block' });
@@ -33,7 +33,7 @@ class Figure {
     document.addEventListener('visibilitychange', () => { this.player.suspend(); if (!document.hidden) this.wake(); });
   }
   show(box: HTMLElement, move: PersonProps['move'], tone: PersonProps['tone'], reps: number): void {
-    this.box = box; box.append(this.canvas); this.renderer.look = personLook[tone] as unknown as Look;
+    this.box = box; this.deep = tone === 'deep'; box.append(this.canvas); this.renderer.look = personLook[tone] as unknown as Look;
     this.player.load(EXERCISE_FILES[move]); this.player.seek(HELD); this.until = this.player.frame.rep + reps;
     if (reps) this.player.play(); else this.player.pause(); this.player.suspend(); this.wake();
   }
@@ -45,7 +45,7 @@ class Figure {
     if (this.player.playing && f.rep >= this.until) { this.player.pause(); this.player.seek(HELD); }
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (f.track && w > 1 && h > 1) {
-      const [yaw, pitch, zoom] = moveInfo(f.track.id as PersonProps['move']).view, view: Camera = { x: 0, y: 0, w, h, yaw, pitch, zoom };
+      const [yaw, pitch, zoom] = moveInfo(f.track.id as PersonProps['move']).view, view: Camera = { x: 0, y: 0, w, h, yaw, pitch, zoom: this.deep ? zoom * 0.86 : zoom };
       this.renderer.follow(f); this.renderer.render(f, [view]);
     }
     if (this.player.playing) this.raf = requestAnimationFrame(this.tick);

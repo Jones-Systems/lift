@@ -27,7 +27,8 @@ export function Row({ item, index, last, open, set, planned, note, on, reorder, 
           <View style={[s.tick, { backgroundColor: kindTone[e.kind] }]} />
           <View style={s.grow}>
             <Txt as="name">{e.name}</Txt>
-            <Txt as={changed ? 'smallStrong' : 'small'} tone={changed ? c.green : c.soft}>{describe(item)}{large ? `, ${minutes(item)} min` : ''}</Txt>
+            <Txt as={changed ? 'smallStrong' : 'small'} tone={changed ? c.green : c.soft}>{describe(item)}</Txt>
+            {large ? <Txt as="small">{minutes(item)} min</Txt> : null}
           </View>
           {large ? null : <Txt as="small" style={s.tabular}>{minutes(item)} min</Txt>}
         </Pressable>
@@ -51,8 +52,8 @@ function Panel({ item, set, planned, changed, on, first, last, large }: { item: 
       </ScrollView>
       <View style={[s.steps, large && s.stepsStacked]}>
         <Stepper testID="ed2-sets" value={`${n}`} name={n === 1 ? 'set' : 'sets'} lessLabel={set === null ? 'Remove the last set' : `Remove set ${set + 1}`} moreLabel={set === null ? 'Add a set' : `Repeat set ${set + 1}`} down={() => on.dropSet(item.id)} up={() => on.addSet(item.id)} canDown={n > 1} canUp={n < MAX_SETS} />
-        <Stepper testID="ed2-reps" value={range(amounts)} name={unit} down={() => on.amount(item.id, -1)} up={() => on.amount(item.id, 1)} canDown={Math.max(...amounts) > (e.unit === 'sec' ? 5 : 1)} />
-        <Stepper testID="ed2-load" value={body ? 'None' : `${e.loadFrom === 0 ? '+' : ''}${range(loads)}`} name={body ? 'bodyweight' : 'lb'} down={() => on.load(item.id, -1)} up={() => on.load(item.id, 1)} canDown={Math.max(...loads) > e.loadFrom} />
+        <Stepper testID="ed2-reps" value={range(amounts)} name={unit} lessLabel={e.unit === 'sec' ? 'Less time' : 'Fewer reps'} moreLabel={e.unit === 'sec' ? 'More time' : 'More reps'} down={() => on.amount(item.id, -1)} up={() => on.amount(item.id, 1)} canDown={Math.max(...amounts) > (e.unit === 'sec' ? 5 : 1)} />
+        <Stepper testID="ed2-load" value={body ? '' : `${e.loadFrom === 0 ? '+' : ''}${range(loads)}`} name={body ? 'Bodyweight' : 'lb'} lessLabel="Less weight" moreLabel="More weight" down={() => on.load(item.id, -1)} up={() => on.load(item.id, 1)} canDown={Math.max(...loads) > e.loadFrom} />
       </View>
       <View style={s.planned}>
         <Txt as="small" tone={c.soft} style={s.grow}>{planned ? `${changed ? 'Plan' : 'As planned'}: ${describe(planned)}` : 'Not in your plan'}</Txt>

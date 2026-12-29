@@ -5,7 +5,7 @@ import { Animated, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../../shared/icons';
 import { Library } from './Library';
-import { add, addSet, changes, count, DATE, DAY, describe, exercise, move, NAME, place, putBack, remove, removeSet, same, stepAmount, stepLoad, total, verdict, type Kind, type Workout } from './model';
+import { add, addSet, changes, count, DATE, DAY, describe, exercise, move, NAME, place, putBack, remove, removeSet, same, stepAmount, stepLoad, total, verdict, type Change, type Kind, type Workout } from './model';
 import { Button, Chip, Legend, Link, SettingContext, Sheet, Strip, Txt, useCalm, useSetting, WEB } from './parts';
 import { Person } from './Person';
 import { Row, type Handlers } from './Row';
@@ -99,31 +99,14 @@ function Flow({ state }: { state: string | null }) {
         </ScrollView>
         <View style={[s.foot, { paddingBottom: Math.max(size.footLow, inset.bottom) }]}>
           {!now.length ? <Button label="Put everything back" onPress={startOver} />
-            : !unsaved ? <Button testID="ed2-start" label={`Start ${NAME.toLowerCase()}, ${sum} min`} onPress={() => patch({ started: true })} />
+            : !unsaved ? <Button testID="ed2-start" label={large ? `Start ${NAME.toLowerCase()}` : `Start ${NAME.toLowerCase()}, ${sum} min`} onPress={() => patch({ started: true })} />
               : diff.length ? <Button testID="ed2-keep" label={`Keep ${count(diff.length, 'change')}`} onPress={() => patch({ ...closing(b), sheet: 'keep', open: null })} />
                 : <Button label="Use the plan as it was" onPress={() => patch({ kept: now, done: null, note: null })} />}
         </View>
       </View>
       {b.sheet === 'library' ? <Library workout={now} limit={b.limit} start={b.library} onAdd={addOne} onClose={() => patch({ sheet: null })} /> : null}
       {b.sheet === 'time' ? <TimeSheet limit={b.limit} onPick={(limit) => patch({ limit, sheet: null })} onClose={() => patch({ sheet: null })} /> : null}
-      {b.sheet === 'keep' ? (
-        <Sheet testID="ed2-keep-sheet" title={diff.length ? `Keep ${count(diff.length, 'change')}` : 'Nothing left to keep'} closeLabel="Close and go on editing" onClose={() => patch({ sheet: null })} foot={diff.length ? (
-          <>
-            <Choice testID="ed2-keep-today" main label="Today only" detail={`Next ${DAY} goes back to your plan`} onPress={() => keep('today')} />
-            <Choice testID="ed2-keep-plan" label={`Every ${DAY}`} detail="Changes your plan from today on" onPress={() => keep('plan')} />
-          </>
-        ) : <Button label="Back to the workout" onPress={() => patch({ sheet: null })} />}>
-          <View style={s.sheetBody}>
-            {diff.map((d) => (
-              <View key={`${d.kind}-${d.id}`} style={s.changeRow}>
-                <View style={s.grow}><Txt as="strong">{exercise(d.id).name}</Txt><Txt as="small" tone={c.soft}>{d.was ? `${d.now}, was ${d.was}` : d.now}</Txt></View>
-                <Link label={d.kind === 'added' ? 'Take out' : 'Put back'} spoken={`${d.kind === 'added' ? 'Take out' : 'Put back'} ${exercise(d.id).name}`} onPress={() => patch({ now: putBack(plan, now, d), note: null })} style={s.linkFlush} />
-              </View>
-            ))}
-            {!diff.length ? <Txt tone={c.soft}>This is your {DAY} plan again.</Txt> : null}
-          </View>
-        </Sheet>
-      ) : null}
+      {b.sheet === 'keep' ? <KeepSheet from={now} diff={diff} plan={plan} onEdit={(w) => patch({ now: w, note: null })} onKeep={keep} onClose={() => patch({ sheet: null })} /> : null}
       {b.started && now.length ? <FirstSet workout={now} onBack={() => patch({ started: false })} top={inset.top} /> : null}
     </View></View>
   );
@@ -163,6 +146,33 @@ function Choice({ label, detail, onPress, main, testID }: { label: string; detai
     <Pressable testID={testID} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.choice, main ? s.choiceMain : s.buttonPlain, pressed && (main ? s.buttonDown : s.buttonPlainDown)]}>
       <Txt as="name" tone={main ? c.onGreen : c.ink}>{label}</Txt><Txt as="small" tone={main ? c.onDeep : c.soft}>{detail}</Txt>
     </Pressable>
+  );
+}
+
+/** Every difference from the plan, each with a way back, and the one question: today, or every week. */
+function KeepSheet({ from, diff, plan, onEdit, onKeep, onClose }: { from: Workout; diff: Change[]; plan: Workout; onEdit: (w: Workout) => void; onKeep: (how: 'today' | 'plan') => void; onClose: () => void }) {
+  // The list holds still while it is open. A change that was put back stays in it, so it can be taken up again.
+  const [first] = useState({ w: from, list: diff }), [off, setOff] = useState<readonly Change[]>([]), left = first.list.length - off.length;
+  const flip = (d: Change) => { const next = off.includes(d) ? off.filter((x) => x !== d) : [...off, d]; setOff(next); onEdit(next.reduce((w, x) => putBack(plan, w, x), first.w)); };
+  return (
+    <Sheet testID="ed2-keep-sheet" title={left ? `Keep ${count(left, 'change')}` : 'Nothing left to keep'} closeLabel="Close and go on editing" onClose={onClose} foot={left ? (
+      <>
+        <Choice testID="ed2-keep-today" main label="Today only" detail={`Next ${DAY} goes back to your plan`} onPress={() => onKeep('today')} />
+        <Choice testID="ed2-keep-plan" label={`Every ${DAY}`} detail="Changes your plan from today on" onPress={() => onKeep('plan')} />
+      </>
+    ) : <Button label="Back to the workout" onPress={onClose} />}>
+      <View style={s.sheetBody}>
+        {first.list.map((d) => {
+          const away = off.includes(d), { name } = exercise(d.id), back = d.kind === 'added' ? 'Take out' : 'Put back';
+          return (
+            <View key={`${d.kind}-${d.id}`} style={s.changeRow}>
+              <View style={s.grow}><Txt as="strong" tone={away ? c.soft : c.ink}>{name}</Txt><Txt as="small" tone={c.soft}>{away ? (d.kind === 'added' ? 'Taken out' : 'Back to your plan') : d.was ? `${d.now}, was ${d.was}` : d.now}</Txt></View>
+              <Link testID={`ed2-back-${d.kind}-${d.id}`} label={away ? 'Undo' : back} spoken={away ? `Undo, ${name}` : `${back} ${name}`} onPress={() => flip(d)} style={s.linkFlush} />
+            </View>
+          );
+        })}
+      </View>
+    </Sheet>
   );
 }
 

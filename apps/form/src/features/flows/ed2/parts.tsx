@@ -53,8 +53,8 @@ export function Chip({ label, on, onPress, testID }: { label: string; on: boolea
 export function Stepper({ value, name, lessLabel, moreLabel, down, up, canDown = true, canUp = true, testID }: { value: string; name: string; lessLabel?: string; moreLabel?: string; down: () => void; up: () => void; canDown?: boolean; canUp?: boolean; testID: string }) {
   return (
     <View style={s.stepper}>
-      <View style={s.stepText} accessible accessibilityLabel={`${value} ${name}`} accessibilityLiveRegion="polite">
-        <Txt as="value" style={s.tabular} numberOfLines={1}>{value}</Txt><Txt as="small" tone={c.soft} numberOfLines={1}>{name}</Txt>
+      <View style={s.stepText} accessible accessibilityLabel={`${value} ${name}`.trim()} accessibilityLiveRegion="polite">
+        {value ? <Txt as="value" style={s.tabular} numberOfLines={1}>{value}</Txt> : null}<Txt as="small" tone={value ? c.soft : c.ink} numberOfLines={1}>{name}</Txt>
       </View>
       <View style={s.stepperRow}>
         <Step testID={`${testID}-less`} icon="minus" label={lessLabel ?? `Fewer ${name}`} onStep={down} off={!canDown} />
