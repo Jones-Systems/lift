@@ -12,7 +12,7 @@ import { weekKit as k, weekMove as m } from './today.tokens';
 import { chosenState } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, T } from './ui';
-import { dayNumber, WeekLine, weekTitle, WeekTurner } from './WeekBand';
+import { dayNumber, headingLevel, WeekLine, weekTitle, WeekTurner } from './WeekBand';
 
 const horizon = 28;
 
@@ -129,7 +129,7 @@ export function WeekMove({ j, calendar }: { j: Journey; calendar: Calendar }) {
   </>}>
     <View style={k.bar}>
       <CircleButton icon="back" label="Back" onPress={j.back} />
-      <T kind="title" testID="heading" accessibilityRole="header" style={s.shrink}>Move workout</T>
+      <T kind="title" testID="heading" {...headingLevel(1)} style={s.shrink}>Move workout</T>
     </View>
     <WeekTurner title={weekTitle(first, today)} label={week.label} earlier={first > anchor} later={first < shift(anchor, horizon)} turn={turn} />
     <Pull key={first} direction={turned}>

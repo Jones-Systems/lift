@@ -6,7 +6,7 @@ import { useCuePlayer } from '../shared/speech';
 import { Credit } from './Credit';
 import { hasFigure } from './Figure';
 import { Icon } from './Icon';
-import { FigureStage, Steps, useShort } from './Movement';
+import { FigureStage, Steps, useShort, main } from './Movement';
 import { Arrive, Pop, Squeeze } from './motion';
 import { color, s } from './tokens';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
@@ -63,7 +63,7 @@ function GuideView({ j, guide }: { j: Journey; guide: Guide }) {
   return <Page id="tempo-guide" footer={working && <Action label="Back to workout" testID="primary" onPress={() => j.go('workout')} />}>
     <View style={s.header}><CircleButton icon="back" label="Back" onPress={j.back} /></View>
     <Arrive>
-      <T kind={short ? 'title' : 'page'} testID="heading" accessibilityRole="header">{guide.name}</T>
+      <T kind={short ? 'title' : 'page'} testID="heading" accessibilityRole="header" {...main}>{guide.name}</T>
       <T style={s.muted}>{facts.join(' · ')}</T>
     </Arrive>
     {figure}

@@ -80,6 +80,17 @@ function usePlanned(j: Journey, run: Training | null) {
     if (more) run.changeReps(reps);
     if (!heavy && !more) { settled.add(slot); if (asked.delete(slot)) redraw(n => n + 1); }
   });
+  // Leaving for Today keeps the numbers picked for the set in progress, not only the sets already saved.
+  const latest = useRef(run);
+  if (run) latest.current = run;
+  useEffect(() => () => {
+    const last = latest.current;
+    if (!last || !last.needsSet || last.rest || last.editing || last.move.kind.startsWith('source-')) return;
+    const { session, move, draft } = last, usual = nextDraft(session, move).draft;
+    if (draft.kg !== usual.kg || draft.reps !== usual.reps) {
+      asked.set([session.id, move.key, draft.number].join('/'), { ...(draft.kg !== null && { kg: draft.kg }), ...(draft.reps !== null && { reps: draft.reps }) });
+    }
+  }, []);
   /** The set that follows. `pick` is an exercise chosen while resting. */
   const upNext = (pick: Move | null): Up | null => {
     if (!run) return null;
@@ -342,7 +353,7 @@ function Done({ j, run, last, note, clear, undo }: {
     <View pointerEvents="none" aria-hidden style={[w.glow, w.glowDone]}><Glow /></View>
     <ScrollView testID="tempo-workout" style={s.scroll} contentContainerStyle={w.restBody} showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never">
       <View style={[w.endHead, short && w.endHeadShort]}>
-        <T kind={short ? 'title' : 'page'} testID="heading" accessibilityRole="header">{all ? 'That was the last set' : 'That is enough for today'}</T>
+        <T kind={short ? 'title' : 'page'} testID="heading" accessibilityRole="header" {...main}>{all ? 'That was the last set' : 'That is enough for today'}</T>
         <T style={s.soft}>{all ? `All ${count(total, 'set')} are logged. Save the workout to see how it compares.`
           : 'Save what you did, or go back to one of these first.'}</T>
       </View>

@@ -41,7 +41,7 @@ export function SnackWeek({ j, fresh = 0 }: { j: Journey; /** Minutes of the sna
         {day.today && <View style={[k.weekNow, skin.chosen]} />}
         <T kind="caption" maxFontSizeMultiplier={1.3} numberOfLines={1} style={[t.centered, { color: day.today ? skin.now : skin.soft }]}>{day.today && !large ? 'Today' : day.name}</T>
         <T kind="value" maxFontSizeMultiplier={1.3} style={[t.number, sized(line.digits), { color: day.today ? skin.now : rest ? skin.soft : skin.ink }]}>{day.day}</T>
-        <View style={t.state}>{rest && spent ? <Land>{spent}</Land> : <StateMark status={status} />}</View>
+        <View style={t.state}>{rest && spent ? (day.today && fresh ? <Land>{spent}</Land> : spent) : <StateMark status={status} />}</View>
         {below && <View style={t.snackRow}>{!rest && spent}</View>}
       </View>;
     })}

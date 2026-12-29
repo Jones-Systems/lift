@@ -82,7 +82,7 @@ export function SnackDone({ j, id, brief, close, another, reminders }: { j: Jour
   const week = weekOf(snacks, today);
   const bySets = !!brief && sets.length > 2;
   const facts = [sets.length > 0 && !bySets && count(sets.length, 'set'), lifted > 0 && `${weightText(lifted)} ${unit} lifted`].filter(Boolean).join(' · ');
-  const place = week.length < 2 ? 'Your first snack this week.' : `${week.length} snacks this week, ${count(week.reduce((sum, row) => sum + row.minutes, 0), 'minute')} in all.`;
+  const place = week.length < 2 ? 'first snack this week' : `${week.length} snacks this week, ${count(week.reduce((sum, row) => sum + row.minutes, 0), 'minute')} in all`;
   const guessed = sets.some(set => set.reps === null), guess = [...new Set(rows.map(row => row.reps))];
 
   if (taken) return <Page key="taken" id="tempo-snack-done" footer={<View style={s.gap8}>
@@ -113,10 +113,9 @@ export function SnackDone({ j, id, brief, close, another, reminders }: { j: Jour
     <Arrive from="below" style={k.top}>
       <T kind="label" style={s.soft}>{whole(snack.name)}</T>
       <T kind="page" testID="heading" accessibilityRole="header">{bySets ? `Well done. That’s ${sets.length} sets.` : brief ? 'Well done. A short one counts too.' : `Well done. That’s ${count(snack.minutes, 'minute')} of movement.`}</T>
-      {!!facts && <T style={s.soft}>{facts}</T>}
-      <T style={s.soft}>{place}</T>
+      <T style={s.soft}>{facts ? `${facts} · ${place}` : place[0].toUpperCase() + place.slice(1)}</T>
     </Arrive>
-    <SnackWeek j={j} fresh={snack.minutes} />
+    <Arrive index={1} from="below"><SnackWeek j={j} fresh={snack.minutes} /></Arrive>
     {sets.length > 0 && <View style={k.done}>{groupsOf(snack).map(({ movement, sets: own }, i) => <Arrive key={movement} index={i} from="below">
       <Squeeze accessibilityRole="button" accessibilityLabel={`${moveName(movement)}, ${setsText(own, unit)}. Change reps${own[0].kg === null ? '' : ' or weight'}`} onPress={() => edit(movement)} style={k.doneRow}>
         <View style={k.doneText}><T kind="label">{whole(moveName(movement))}</T></View>

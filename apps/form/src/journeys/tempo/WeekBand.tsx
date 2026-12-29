@@ -26,6 +26,9 @@ export const spoken: Record<DayStatus, string> = {
   done: 'Done', planned: 'Planned', missed: 'Still open', skipped: 'Rest day', open: 'Rest day',
 };
 
+/** Where a heading stands for a screen reader, when its size alone would say something else. */
+export const headingLevel = (level: 1 | 2) => ({ accessibilityRole: 'header' as const, 'aria-level': level });
+
 /** What an exercise asks for, set by set. `targets` are the person's own numbers; a plan from elsewhere keeps its own words. */
 export const moveText = (move: Move, unit: Unit, targets?: SetTarget[]) => targets ? planText(move, targets, unit)
   : targetText({ ...move, kg: null }, unit) + (move.kind === 'weighted' && move.kg !== null ? ' · ' + loadText(move.kg, unit) : '');

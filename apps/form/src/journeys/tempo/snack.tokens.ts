@@ -8,7 +8,7 @@ const center = { alignItems: 'center', justifyContent: 'center' } as const;
 /** A switch that is off still has to be found: at least 3 to 1 against what it stands on. */
 const offDeep = '#B4C8C1', offLight = '#6C7D76';
 
-export const snackShape = { short: 720, edge: 22, narrow: 380, /** Least height worth giving the person at ease. */ room: 170 } as const;
+export const snackShape = { short: 720, edge: 22, narrow: 380, /** Least height worth giving the person at ease. */ room: 150 } as const;
 
 export const k = StyleSheet.create({
   under: { display: 'none' },

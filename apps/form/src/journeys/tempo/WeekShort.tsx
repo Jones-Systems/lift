@@ -14,7 +14,7 @@ import { color, s, spring } from './tokens';
 import { weekKit as k, weekMove } from './today.tokens';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, pending, T } from './ui';
-import { moveText } from './WeekBand';
+import { headingLevel, moveText } from './WeekBand';
 
 const setsIn = (plan: Routine) => plan.moves.reduce((sum, move) => sum + move.sets, 0);
 const amounts = (plan: Routine) => `${count(plan.moves.length, 'exercise')} · ${count(setsIn(plan), 'set')}`;
@@ -64,7 +64,7 @@ export function WeekShort({ j, original }: { j: Journey; original: Routine }) {
   const open = !!paused || !!active;
   const bar = (title: string) => <View style={k.bar}>
     <CircleButton icon="back" label="Back" onPress={j.back} />
-    <T kind="title" testID="heading" accessibilityRole="header" style={s.shrink}>{title}</T>
+    <T kind="title" testID="heading" {...headingLevel(1)} style={s.shrink}>{title}</T>
   </View>;
   if (open || !sample) return <Page id="tempo-shorten" flush footer={<Action icon="play" label="Resume workout" reason={pending(data)} onPress={j.begin} />}>
     {bar('Keep your plan')}

@@ -318,7 +318,7 @@ export function Fields({ move, unit, weight, reps, changeLoad, changeReps, reaso
   const soft = useSoft();
   const loaded = move.kind === 'weighted';
   const { weightLabel, repLabel } = setFieldLabels(move.loadLabel);
-  const stack = large && scale === 1 || width < 340 || weightLabel.length > 18 || (loaded && displayNumber(weight ?? 0).length > (scale > 1 && width < 380 ? 3 : 4));
+  const stack = large && scale === 1 || width < 340 || weightLabel.length > 18 || (loaded && displayNumber(weight ?? 0).length > (scale === 1 ? 6 : width < 380 ? 3 : 4));
   return <View style={[w.fields, short && w.fieldsShort, stack ? w.fieldsStack : w.fieldsPair, width < 380 && w.fieldsNarrow]}>
     {loaded ? <View style={!stack && w.half}>
       <Stepper testID="load" kind="load" unit={unit} label={`Weight · ${weightLabel}`} title={weightLabel} value={weight ?? 0} onChange={changeLoad}

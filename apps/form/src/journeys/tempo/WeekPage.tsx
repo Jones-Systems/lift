@@ -15,7 +15,7 @@ import { weekKit as k } from './today.tokens';
 import { News } from './todayBand';
 import { Quiet } from './todayHero';
 import { Action, CircleButton, Page, pending, T } from './ui';
-import { dayNumber, loggedText, moveText, spentText, spoken, StateMark, statusOf, WeekLine, weekTitle, WeekTurner, type DayStatus } from './WeekBand';
+import { dayNumber, headingLevel, loggedText, moveText, spentText, spoken, StateMark, statusOf, WeekLine, weekTitle, WeekTurner, type DayStatus } from './WeekBand';
 import { WeekMove } from './WeekMove';
 import { WeekShort } from './WeekShort';
 import { changeText, fresh, landed, useCarry, useSnackMinutes } from './WeekStrip';
@@ -115,7 +115,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
   return <Page id="tempo-week" flush scrollRef={scroll}>
     <View style={k.bar}>
       <CircleButton icon="back" label="Back" onPress={j.back} />
-      <T kind="title" testID="heading" accessibilityRole="header" style={s.shrink}>Your week</T>
+      <T kind="title" testID="heading" {...headingLevel(1)} style={s.shrink}>Your week</T>
     </View>
     <WeekTurner title={weekTitle(first, today)} label={week.label} earlier={first > shift(anchor, -reach.back)} later={first < shift(anchor, reach.on)} turn={turn} />
     <Pull key={first} direction={way}><WeekLine days={week.days} today={today} held={at} select={index => { clear(); show(index); }} snack={snack} carry={carry} /></Pull>
@@ -129,7 +129,7 @@ function WeekDays({ j, calendar }: { j: Journey; calendar: Calendar }) {
       <Pull key={selected + status} direction={way}><View style={[s.card, k.panel]} accessibilityLiveRegion="polite">
         <View style={k.words}>
           <T kind="label" style={s.muted}>{dayText(selected)}{timeOf(selected) ? ' · ' + timeOf(selected) : ''}</T>
-          <T kind="page">{status === 'done' ? day.sessions[0]?.routine.name ?? 'Done' : waiting ? day.planName : 'Rest day'}</T>
+          <T kind="page" {...headingLevel(2)}>{status === 'done' ? day.sessions[0]?.routine.name ?? 'Done' : waiting ? day.planName : 'Rest day'}</T>
           {waiting && plan && <T kind="label">{plan.minutes} min · {count(plan.moves.length, 'exercise')}</T>}
           {!!planned?.movedFrom && !here && <T kind="detail" style={s.muted}>Moved from {dayText(planned.movedFrom, { weekday: 'long', month: 'short', day: 'numeric' })}</T>}
           {status === 'missed' && <T>Do it today, or let it go. Either is fine.</T>}

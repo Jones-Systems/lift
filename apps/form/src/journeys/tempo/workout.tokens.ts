@@ -69,7 +69,7 @@ export const w = StyleSheet.create({
   cueHead: { ...row, gap: 8 },
 
   stageBox: { flexGrow: 1 },
-  stage: { flexGrow: 1, flexBasis: 200, minHeight: 200, maxHeight: 460, marginHorizontal: -22 },
+  stage: { flexGrow: 1, flexShrink: 1, flexBasis: 200, minHeight: 150, maxHeight: 460, marginHorizontal: -22 },
   stageShort: { flexBasis: 116, minHeight: 116 },
   stageLarge: { flexBasis: 150, minHeight: 150 },
   stageLeast: { flexBasis: 58, minHeight: 58 },

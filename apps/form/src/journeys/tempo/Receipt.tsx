@@ -13,6 +13,7 @@ import { OnDeep, OnLight } from './Ground';
 import { EverySet } from './HistoryEntry';
 import { Icon } from './Icon';
 import { Arrive, Pop, Squeeze, useCount } from './motion';
+import { main } from './Movement';
 import { bigNumber } from './progress.tokens';
 import { r, show } from './receipt.tokens';
 import { useStage } from './stage';
@@ -76,7 +77,7 @@ function Celebration({ j, story }: { j: Journey; story: ReturnType<typeof useSto
   const { title, total, unit, facts, lines } = story;
   return <View style={[r.hero, low && r.heroLow]}>
     <Celebrate />
-    {!low && <T kind="title" testID="heading" accessibilityRole="header">{title}</T>}
+    {!low && <T kind="title" testID="heading" accessibilityRole="header" {...main}>{title}</T>}
     <Lifted value={total} unit={unit} low={low} />
     <T kind="label" style={s.soft}>{facts}</T>
     {lines.length > 0 && <View style={[r.lines, low && r.linesShort]}>{lines.map(({ key, text, ...line }, i) => <CelebrateLine key={key} index={i} {...line}>{text}</CelebrateLine>)}</View>}
@@ -145,7 +146,7 @@ function Saved({ j, receipt, at }: { j: Journey; receipt: Finished; at: string }
       <View style={r.top}>
         {low ? <View style={s.shrink}>
           {!large && <T kind="caption" style={s.soft}>{dayText(day)}</T>}
-          <T kind="title" testID="heading" accessibilityRole="header">{story.title}</T>
+          <T kind="title" testID="heading" accessibilityRole="header" {...main}>{story.title}</T>
         </View> : <T kind="label" style={[s.shrink, s.soft]}>{dayText(day)}</T>}
         <CircleButton label="Return to Today" icon="close" onPress={j.home} />
       </View>
