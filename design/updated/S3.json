@@ -2,14 +2,14 @@
   "code": "S3",
   "title": "Guided: Start Where You Are",
   "state": "draft",
-  "summary": "Pick the kind of day you are having and the whole landscape reshapes into the session that fits it.",
+  "summary": "Three short questions shape a real session in front of you, and the light on the page shifts with the day you choose.",
   "changes": [
-    "The three starting points are in the first view, and picking one reshapes a landscape where every hill is a part of the session, sized by its minutes.",
-    "The full stop in the headline is a ball that hops down and rolls through the day you picked.",
-    "You can walk the session and tap a stone for each set: it ticks, the hill grows and the ball hops over.",
-    "A winding trail draws itself as you scroll, past an example week and past sessions you can see without a click.",
-    "How it works, use cases, the journal, privacy and account share the same light, rounded landscape.",
-    "The numbered switcher to the other designs is gone from the header."
+    "The drawn hills, flags, rolling ball and illustrated person are gone. One deep, quiet color fills the screen instead.",
+    "Three plain questions sit beside the session they shape, all on the first screen. Each part is drawn as tall as the time it takes.",
+    "Every change is explained where it happens, with Undo beside it.",
+    "You can go through the session one part at a time, mark each set, step back, undo, and breathe along with the light on the page.",
+    "An example week shows what a shorter or calmer day does to the days around it.",
+    "Type is larger and lighter in tone, and the inner pages share the same calm look."
   ],
   "build": "cd apps/form-website && node build.mjs build/S3 (output folder: apps/form-website/build/S3)",
   "screens": [

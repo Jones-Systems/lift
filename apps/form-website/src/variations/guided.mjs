@@ -1,22 +1,102 @@
+import { escapeHtml as e } from '../shell.mjs';
 import { kit } from '../variation-kit.mjs';
-import { startSection } from './guided/start.mjs';
-import { walkSection } from './guided/walk.mjs';
-import { bodySection } from './guided/body.mjs';
-import { wayForward } from './guided/way.mjs';
+import { buildSession } from '../../public/session-model.mjs';
+import { changeLine, equipmentAnswer, modeAnswer, parts, patternName, patternTabs, rail, reasonLine, setButtons, timeOptions, walkParts, week } from '../../public/variant-guided-view.mjs';
 
-// The page opens on the usual day with nothing chosen. Picking a day reshapes the same session.
+// The page opens on the usual day. Three questions reshape the same session, and every later section follows it.
 export const usual = {mode: 'strength', minutes: 35, equipment: 'dumbbells'};
 export const days = [
-  {id: 'short', state: {mode: 'strength', minutes: 20, equipment: 'dumbbells'}, title: 'A shorter session', text: 'Twenty minutes instead of thirty-five.'},
-  {id: 'free', state: {mode: 'strength', minutes: 35, equipment: 'bodyweight'}, title: 'No equipment today', text: 'Same session, with what you have at home.'},
-  {id: 'calm', state: {mode: 'calm', minutes: 20, equipment: 'dumbbells'}, title: 'A calmer day', text: 'Trade strength for mobility and breath.'}
+  {state: {mode: 'strength', minutes: 20, equipment: 'dumbbells'}, title: 'A shorter session'},
+  {state: {mode: 'strength', minutes: 35, equipment: 'bodyweight'}, title: 'No equipment today'},
+  {state: {mode: 'calm', minutes: 20, equipment: 'dumbbells'}, title: 'A calmer day'}
 ];
 
+const undoIcon = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M7.5 4.5 3.5 8.5l4 4M4 8.5h7.5a4.5 4.5 0 0 1 0 9H8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const undo = (attribute, label) => `<button type="button" class="g-undo" ${attribute} aria-disabled="true" aria-label="${label}">${undoIcon}<span>Undo</span></button>`;
+
+const question = (id, title, answer, options, open = false) => `<li class="g-q" data-q="${id}"${open ? ' data-open' : ''}>
+  <h3><button type="button" class="g-q-head" data-ask="${id}" aria-expanded="${open}" aria-controls="g-q-${id}"><span class="g-q-title">${title}</span><span class="g-q-answer" data-answer="${id}">${answer}</span></button></h3>
+  <div class="g-q-body" id="g-q-${id}"><div class="g-q-inner"><div class="g-options g-options-${id}" role="group" aria-label="${title}">${options}</div></div></div>
+</li>`;
+
+const start = session => `<section class="g-start v-container" aria-labelledby="g-start-title">
+  <div class="g-ask">
+    <h1 id="g-start-title">Start where you are.</h1>
+    <p class="g-lede">Three short questions, and a session that fits the day you are having.</p>
+    <ol class="g-questions" data-questions>
+      ${question('mode', 'What suits you today?', modeAnswer.strength, `<button type="button" data-set-mode="strength" aria-pressed="true"><strong>Strength</strong><span>The session planned for today</span></button><button type="button" data-set-mode="calm" aria-pressed="false"><strong>Something calmer</strong><span>Mobility and breath instead</span></button>`, true)}
+      ${question('minutes', 'How much time do you have?', '35 minutes', timeOptions(usual).map(minutes => `<button type="button" data-set-minutes="${minutes}" aria-pressed="${minutes === usual.minutes}"><strong>${minutes}</strong><span>minutes</span></button>`).join(''))}
+      ${question('equipment', 'What do you have with you?', equipmentAnswer.dumbbells, Object.entries(equipmentAnswer).map(([id, label]) => `<button type="button" data-set-equipment="${id}" aria-pressed="${id === usual.equipment}"><strong>${label}</strong></button>`).join(''))}
+    </ol>
+    <div class="g-shortcuts" role="group" aria-label="Or start from a day like this"><p>Or start from a day like this</p>${days.map(day => `<button type="button" ${kit.preset(day.state)} aria-pressed="false">${e(day.title)}</button>`).join('')}</div>
+  </div>
+  <div class="g-sheet" aria-label="Today's example session" role="region">
+    <div class="g-sheet-head"><div><p class="g-day">Wednesday, today</p><h2 data-view="title">${e(session.title)}</h2></div><p class="g-total"><strong data-total>${session.minutes}</strong><span> min</span></p></div>
+    <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
+    <ol class="g-column" data-column aria-label="Parts of the session, in order">${parts(session)}</ol>
+    <div class="g-sheet-foot"><p data-reason>${e(reasonLine(usual))}</p><a class="g-main" href="#session">Go through it</a></div>
+    <p class="g-sr" role="status" data-status></p>
+  </div>
+  <p class="g-note">Form is a strength and movement app in development. This is a made-up example, and nothing you tap is saved.</p>
+</section>`;
+
+const walk = session => {
+  const list = walkParts(session), first = list[0];
+  return `<section class="g-walk" id="session" aria-labelledby="g-walk-title" data-walk><div class="v-container">
+  <div class="g-walk-top"><h2 id="g-walk-title">One part at a time</h2><p class="g-walk-count"><strong data-walk-minutes>0</strong> of <span data-walk-total>${session.minutes}</span> min</p></div>
+  <ol class="g-rail" data-rail aria-label="Parts of the session">${rail(session, 0)}</ol>
+  <div class="g-stage" data-stage>
+    <div class="g-stage-words" data-stage-words><p class="g-stage-role" data-stage-role>${e(first.role)}, part 1 of ${list.length}</p><h3 data-stage-name tabindex="-1">${e(first.name)}</h3><p class="g-stage-detail" data-stage-detail>${e(first.detail)}</p></div>
+    <div class="g-stage-do">
+      <div class="g-sets" data-sets role="group" aria-label="Mark what you have done">${setButtons(first)}</div>
+      <div class="g-after"><p data-walk-say role="status">Tap when you have done it.</p>${undo('data-walk-undo', 'Undo the last mark')}</div>
+      <div class="g-breath" data-breath-box hidden><button type="button" data-breathe aria-pressed="false">Breathe with the light</button><p data-breath-say aria-live="polite">Five slow breaths. The light rises as you breathe in.</p></div>
+      <div class="g-steps"><button type="button" class="g-quiet" data-walk-back disabled>Back</button><button type="button" class="g-main" data-walk-next><span>Next:</span> <span data-next-name>${e(list[1].name)}</span></button></div>
+    </div>
+  </div>
+  <p class="g-note">Fictional targets for illustration. This is not exercise instruction or a personal assessment.</p>
+</div></section>`;
+};
+
+const weekSection = () => {
+  const list = week(usual), today = list.find(day => day.today);
+  return `<section class="g-week v-container" aria-labelledby="g-week-title">
+  <div class="g-week-words"><h2 id="g-week-title">A change today, and the week still holds</h2><p>When a day gets shorter or calmer, the rest of the week makes room for it. Try it here.</p>
+    <div class="g-week-try" role="group" aria-label="Change Wednesday"><button type="button" data-day-state='${e(JSON.stringify(usual))}' aria-pressed="true">Usual Wednesday</button><button type="button" data-day-state='${e(JSON.stringify(days[0].state))}' aria-pressed="false">Only 20 minutes</button><button type="button" data-day-state='${e(JSON.stringify(days[2].state))}' aria-pressed="false">Calmer Wednesday</button></div>
+    <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
+  </div>
+  <div class="g-week-chart"><p class="g-chart-title">Minutes each day</p><div class="g-days" data-week>${list.map(day => day.minutes ? `<button type="button" class="g-dayb" data-day-id="${day.id}" aria-pressed="${day.today}" style="--m:${day.minutes}" aria-label="${day.name}, ${day.minutes} minutes"><span class="g-day-num">${day.minutes}</span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></button>` : `<div class="g-dayb" data-day-id="${day.id}" style="--m:0"><span class="g-day-num"></span><span class="g-day-bar"></span><span class="g-day-name">${day.name.slice(0, 3)}</span></div>`).join('')}</div>
+    <p class="g-day-text" data-day-text><strong>${today.name}: ${e(lowerFirst(today.title))}.</strong> ${e(today.text)}</p></div>
+</section>`;
+};
+const lowerFirst = text => text.charAt(0).toLowerCase() + text.slice(1);
+
+const places = () => `<section class="g-places" aria-labelledby="g-places-title"><div class="v-container">
+  <h2 id="g-places-title">The same movement, wherever you are</h2>
+  <div class="g-pattern" role="group" aria-label="Kind of movement" data-patterns>${patternTabs('squat')}</div>
+  <div class="g-versions">${[['gym', 'At a gym'], ['dumbbells', 'With dumbbells'], ['bodyweight', 'With no equipment']].map(([id, label]) => `<button type="button" class="g-version" data-set-equipment="${id}" aria-pressed="${id === usual.equipment}"><span class="g-version-where">${label}</span><span class="g-version-name" data-version="${id}">${e(patternName('squat', id))}</span><span class="g-version-use"><span class="g-when-off">Use this today</span><span class="g-when-on">In today’s session</span></span></button>`).join('')}</div>
+  <div class="g-change"><p data-change-line>${e(changeLine(usual))}</p>${undo('data-undo', 'Undo the last change')}</div>
+</div></section>`;
+
+const idea = demo => `<section class="g-idea v-container" id="demo" aria-labelledby="g-idea-title">
+  <div class="g-idea-words"><h2 id="g-idea-title">Look around the rest of Form</h2>
+    <dl><div><dt>Begin with your day</dt><dd>Your goals, the time you have and the equipment around you are the starting point.</dd></div><div><dt>See what changed, and why</dt><dd>Every adjustment comes with its reason. You can look it over and put the details right.</dd></div><div><dt>Keep the thread</dt><dd>Guided sessions and the sets you log join up with progress you can look back on.</dd></div></dl>
+    <p class="g-links"><a href="/variations/guided/how-it-works/">How Form is taking shape</a><a href="/variations/guided/use-cases/">Other starting points</a></p></div>
+  ${demo}
+</section>`;
+
+const reading = articles => `<section class="g-reading v-container" aria-labelledby="g-reading-title">
+  <div class="g-reading-top"><h2 id="g-reading-title">Worth a read</h2><a href="/variations/guided/journal/">All of the journal</a></div>
+  <div class="g-articles">${articles.map(article => `<a class="g-article" href="${e(article.href)}"><h3>${e(article.title)}</h3><p>${e(article.description)}</p><span>Read the article</span></a>`).join('')}</div>
+</section>`;
+
+const closing = `<section class="g-close" aria-labelledby="g-close-title"><div class="v-container"><h2 class="g-side" id="g-close-title">Today is a good place to start.</h2><p>Form is still being made. Sign-up is not open yet, so there is nothing to join. The example is yours to try.</p><a class="g-main" href="#g-start-title">Choose your starting point</a></div></section>`;
+
 export function renderVariant({ demo, articles }) {
-  const session = kit.session(usual);
-  return `<div class="guided-page" data-day="usual">
-<div class="guided-flow" ${kit.scope(usual)}>${startSection({session, days})}${walkSection({session})}</div>
-${bodySection()}
-${wayForward({demo, articles})}
-</div>${['start', 'walk', 'body', 'way'].map(name => `<script type="module" src="/assets/variant-guided-${name}.mjs"></script>`).join('')}`;
+  const session = buildSession(usual);
+  return `<div class="guided-page" data-light="usual" ${kit.scope(usual)}>
+<div class="g-deep">${start(session)}${walk(session)}</div>
+<div class="g-paper">${weekSection()}${places()}${idea(demo)}${reading(articles)}</div>
+${closing}
+</div><script type="module" src="/assets/variant-guided.mjs"></script>`;
 }
