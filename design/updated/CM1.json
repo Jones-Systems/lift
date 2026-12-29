@@ -1,0 +1,64 @@
+{
+  "code": "CM1",
+  "new": true,
+  "title": "Share one week with a few people you know",
+  "state": "draft",
+  "summary": "Three to six people share one week, shown day by day, and one tap cheers or nudges; your own place stays at the foot of the screen with the exact words the others see.",
+  "changes": [
+    "Tap Cheer or Nudge: it sends at once, says what was sent on that person’s line, and Undo takes the button’s place. Tap a name to choose other words.",
+    "Tap any day in the week. It shows who moved and what is planned in the order it happens, never how much each person did.",
+    "Open What they see and change a switch: the lines at the top are what the crew reads. You can also hide your week from one person, or keep one workout to yourself.",
+    "Try Go quiet, then mark a workout done: the light changes, nudges stop, and what you did stays private after you come back.",
+    "Crew leads to asking someone in and leaving. Leaving can be undone, and leads on to the invitation or a new crew."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "This week",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=nudged"
+    },
+    {
+      "title": "An invitation",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=invite"
+    },
+    {
+      "title": "Choose what they’ll see",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=choose"
+    },
+    {
+      "title": "Another day",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=later"
+    },
+    {
+      "title": "What they see",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=see"
+    },
+    {
+      "title": "Going quiet",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=go-quiet"
+    },
+    {
+      "title": "A quiet week",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=quiet"
+    },
+    {
+      "title": "The crew",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=crew"
+    },
+    {
+      "title": "Leaving",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=leave"
+    },
+    {
+      "title": "After leaving",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=left"
+    },
+    {
+      "title": "Starting a crew",
+      "path": "?gallery=1&page=flow-cm1&chrome=0&state=start"
+    }
+  ]
+}
