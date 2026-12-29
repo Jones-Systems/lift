@@ -3,13 +3,14 @@
   "new": true,
   "title": "Onboarding: The first consultation",
   "state": "draft",
-  "summary": "A first meeting with a calm, well-prepared trainer: one question at a time, a note of what was understood, and a written summary that becomes the plan.",
+  "summary": "A first meeting with a calm, well-prepared trainer: one thoughtful question at a time, a short note of what was understood, and a written summary that becomes the plan.",
   "changes": [
-    "The screen has two sides: you answer on the light side, and the trainer's deep green side rises when it is their turn to speak.",
-    "Every answer gets a short written note of what was understood, why it matters and where that comes from.",
+    "The screen has two sides, like a table: you answer on the light side, and the trainer's deep green side rises when it is their turn to speak.",
+    "Every answer gets a short written note of what was understood or what will be done about it, and why it matters.",
+    "The plan really follows the answers: why you came, your equipment, sore areas, age and time each change the exercises, and every exercise says what it rests on.",
     "The meeting ends in a written summary. Tap any underlined words to change them, with Undo beside the change.",
-    "The plan opens each exercise to show a person doing it, the steps, every set and a way to swap it.",
-    "Nothing starts by itself. The first session is named and listed before you agree to begin."
+    "The people who show the exercises are adults of different ages in 3D, and you can turn them with a finger.",
+    "The first session only starts when you agree to it. It can be paused and left, and the plan remembers where you were."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist  # output folder: apps/form/dist",
   "screens": [
@@ -84,6 +85,14 @@
     {
       "title": "Plan",
       "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=plan"
+    },
+    {
+      "title": "Plan: one exercise open",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=plan.open"
+    },
+    {
+      "title": "Plan, easier to see",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=plan.easier"
     },
     {
       "title": "Keep the plan",

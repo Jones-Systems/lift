@@ -167,7 +167,7 @@ export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told
           <>
             {header(false)}
             <View style={[st.fill, { marginBottom: Math.max(0, panel - 2) }]}>
-              {face.stage === 'warmup' ? <Warmup steps={steps} clock={warmClock.current} running={running && stage === 'warmup'} started={started} look={personFor(a)} /> : (
+              {face.stage === 'warmup' ? <Warmup steps={steps} clock={warmClock.current} running={running && stage === 'warmup'} started={started} look={personFor(a)} room={box.h && panel ? box.h - panel - HEAD - f.top : 0} /> : (
                 <Working item={item} k={k} set={set} count={count} whole={whole} editing={editing !== null} covered={covered} room={box.h - panel - HEAD - f.top} onChange={change} onEdit={(j) => { setNote(null); setEditing(j); }}
                   note={note?.where === 'set' ? <Changed testID="session-changed" text={note.text} onUndo={note.before ? undo : undefined} /> : null} onHurts={() => open('hurts')} onSwap={() => open('swap')} />
               )}

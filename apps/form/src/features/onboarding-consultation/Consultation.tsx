@@ -25,11 +25,11 @@ const CORNER = 34;
 
 export function Consultation({ initialScreen }: { initialScreen?: string }) {
   const [fontsReady, fontError] = useFonts(fontFiles);
-  const [start, variant] = (initialScreen ?? '').split('.');
+  const [start, ...parts] = (initialScreen ?? '').split('.'), easier = parts.includes('easier'), variant = parts.find((x) => x !== 'easier');
   const first: ScreenId = isScreen(start) ? start : 'welcome';
   const [answers, setAnswers] = useState<Answers>(() => {
     const base = first === 'welcome' || first === 'reading' || first === 'want' ? FIRST_ANSWERS : SAMPLE_ANSWERS;
-    if (variant === 'easier') return { ...base, easier: true };
+    if (easier) return { ...base, easier: true };
     if (first === 'careful-pause') return { ...base, worsening: 'yes' };
     return base;
   });

@@ -201,13 +201,13 @@ export function FeelRow({ title, brief: small, selected, onPress, testID }: { ti
 
 /** Says what just changed, where it changed, with Undo beside it. */
 export function Changed({ text, onUndo, testID }: { text: string; onUndo?: () => void; testID: string }) {
-  const { c, reduce } = useLook(), deep = useDeep(), at = useSharedValue(reduce ? 1 : 0);
+  const { c, reduce, large } = useLook(), deep = useDeep(), at = useSharedValue(reduce ? 1 : 0);
   useEffect(() => { at.value = reduce ? 1 : 0; at.value = withTiming(1, { duration: reduce ? 0 : 320, easing: rise }); }, [at, reduce, text]);
   const come = useAnimatedStyle(() => ({ opacity: 0.3 + at.value * 0.7, transform: [{ translateY: (1 - at.value) * 8 }] }));
   return (
-    <Reanimated.View testID={testID} style={[p.changed, { backgroundColor: deep ? c.deep : c.wash }, deep && { borderWidth: 1, borderColor: c.deepLine }, come]}>
+    <Reanimated.View testID={testID} style={[p.changed, large && { paddingLeft: 12, paddingRight: 0, gap: 2 }, { backgroundColor: deep ? c.deep : c.wash }, deep && { borderWidth: 1, borderColor: c.deepLine }, come]}>
       <T role="label" style={p.fill} accessibilityLiveRegion="polite">{text}</T>
-      {onUndo ? <Pressable testID={`${testID}-undo`} accessibilityRole="button" accessibilityLabel={`Undo: ${text}`} onPress={onUndo} style={p.undo}><Icon name="undo-2" size="inline" color={deep ? c.glow : c.green} /><T role="strong" tone="green">Undo</T></Pressable> : null}
+      {onUndo ? <Pressable testID={`${testID}-undo`} accessibilityRole="button" accessibilityLabel={`Undo: ${text}`} onPress={onUndo} style={[p.undo, large && { paddingHorizontal: 10 }]}><Icon name="undo-2" size="inline" color={deep ? c.glow : c.green} /><T role="strong" tone="green">Undo</T></Pressable> : null}
     </Reanimated.View>
   );
 }
@@ -358,9 +358,13 @@ const startsAt = (steps: readonly WarmStep[], i: number) => steps.slice(0, i).re
 const whole = (steps: readonly WarmStep[]) => startsAt(steps, steps.length);
 const stepAt = (steps: readonly WarmStep[], now: number) => { let i = 0; while (i < steps.length - 1 && now >= startsAt(steps, i + 1)) i += 1; return i; };
 
-export function Warmup({ steps, clock, running, started, look }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean; look: 'a' | 'b' | 'c' }) {
+export function Warmup({ steps, clock, running, started, look, room }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean; look: 'a' | 'b' | 'c'; /** Height between the header and the deep side, 0 until it is known. */ room: number }) {
   const { c, reduce, height, large, width } = useLook(), [, redraw] = useState(0), now = useSeconds(clock, running), at = stepAt(steps, now), total = whole(steps), left = Math.max(0, total - now);
   useEffect(() => { if (running && left > 0) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, left, running]);
+  // The figure takes the height that is left before the start, and keeps it when the deep side gets smaller.
+  const kept = useRef({ height: 0, room: 0 });
+  if (room > 0 && (!started || kept.current.height !== height)) kept.current = { height, room };
+  const beside = !large && kept.current.room < 470, tall = beside ? 132 : large ? 170 : Math.min(230, kept.current.room - 350);
   return (
     <ScrollView testID="session-scroll" style={p.fill} contentContainerStyle={p.warm} showsVerticalScrollIndicator={false}>
       <View style={p.warmHead}>
@@ -374,8 +378,12 @@ export function Warmup({ steps, clock, running, started, look }: { steps: readon
             <Pressable key={x.id} testID={`warmup-${x.id}`} accessibilityRole="button" accessibilityState={{ selected: here }} accessibilityLabel={`${here ? 'Now: ' : ''}${x.name}, ${x.seconds} seconds. ${x.text}`} onPress={() => { clock.set(from); redraw((n) => n + 1); }} style={p.warmRow}>
               <View style={p.warmLine}><T role={here ? 'heading' : 'voice'} tone={here ? 'ink' : 'soft'} style={p.fill}>{x.name}</T>{share >= 1 ? <Icon name="check" size="inline" color={c.green} /> : <T role="label" tone="soft" style={p.tabular}>{clockWords(x.seconds - Math.max(0, Math.min(x.seconds, now - from)))}</T>}</View>
               <View style={[p.track, { backgroundColor: c.faint }]}><Filling share={share} smooth={running && here} /></View>
-              {here ? <T role={height >= 700 && !large && !x.figure ? 'voice' : 'body'} tone="soft">{x.text}</T> : null}
-              {here && x.figure && hasFigure(x.figure) ? <MovementFigure move={x.figure} bodyweight look={look} height={height < 620 ? 130 : height < 700 ? 170 : 220} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /> : null}
+              {here && x.figure && hasFigure(x.figure) && room > 0 ? (
+                <View style={beside ? p.warmBeside : undefined}>
+                  <T role={beside && width < 350 ? 'detail' : 'body'} tone="soft" style={beside ? p.warmText : undefined}>{x.text}</T>
+                  <View style={beside ? p.warmFigure : p.warmUnder}><MovementFigure move={x.figure} bodyweight look={look} height={tall} tone="light" reduceMotion={reduce || !started} accessibilityLabel={`${x.name}, shown by a person`} /></View>
+                </View>
+              ) : here ? <T role={height >= 700 && !large ? 'voice' : 'body'} tone="soft">{x.text}</T> : null}
             </Pressable>
           );
         })}
@@ -394,10 +402,10 @@ export function WarmupPanel({ steps, clock, started, running, next, onStart, onD
   return (
     <>
       <View style={[p.warmNote, (short || large) && { minHeight: 0 }]} accessibilityLiveRegion="polite">
-        <T role="label" tone="glow">{!started ? 'Before you begin' : over ? 'That’s the warm-up' : 'Warming up'}</T>
-        <T role="note">{!started ? `${short || large ? '' : 'A few easy minutes, so your first set isn’t also your first movement. '}The clock starts when you do.` : over ? `You’re ready. We begin with ${next}.` : following ? `Easy enough to talk. After this, ${following.name.charAt(0).toLowerCase()}${following.name.slice(1)}.` : `Easy enough to talk. After this, ${next}.`}</T>
+        {large && short ? null : <T role="label" tone="glow">{!started ? 'Before you begin' : over ? 'That’s the warm-up' : 'Warming up'}</T>}
+        <T role="note">{!started ? `${short || large ? '' : 'A few easy minutes first. '}The clock starts when you do.` : over ? `You’re ready. We begin with ${next}.` : large ? 'Easy enough to talk.' : following ? `Easy enough to talk. After this, ${following.name.charAt(0).toLowerCase()}${following.name.slice(1)}.` : `Easy enough to talk. After this, ${next}.`}</T>
       </View>
-      {started ? <Button testID="warmup-done" label={`Go to ${next}`} onPress={onDone} /> : <><Button testID="warmup-start" label={large ? 'Start' : 'Start the warm-up'} onPress={onStart} /><Button testID="warmup-skip" kind="quiet" hint={`Goes to ${next}`} label={large ? 'Skip it' : `Skip to ${next}`} onPress={onDone} /></>}
+      {started ? <Button testID="warmup-done" hint={large ? `Goes to ${next}` : undefined} label={large ? 'First exercise' : `Go to ${next}`} onPress={onDone} /> : <><Button testID="warmup-start" label={large ? 'Start' : 'Start the warm-up'} onPress={onStart} /><Button testID="warmup-skip" kind="quiet" hint={`Goes to ${next}`} label={large ? 'Skip it' : `Skip to ${next}`} onPress={onDone} /></>}
     </>
   );
 }
@@ -507,7 +515,7 @@ const p = StyleSheet.create({
   choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },
   areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, hurts: { gap: 12 }, reply: { gap: 6 },
   ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18, ...({ outlineStyle: 'none' } as object) }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  warmList: { flexGrow: 1 }, warmRoomy: { justifyContent: 'space-evenly', rowGap: 6 }, warm: { flexGrow: 1, paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
+  warmList: { flexGrow: 1 }, warmRoomy: { justifyContent: 'space-evenly', rowGap: 6 }, warm: { flexGrow: 1, paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmBeside: { flexDirection: 'row', alignItems: 'center', gap: 6 }, warmText: { flex: 1.35 }, warmFigure: { flex: 1 }, warmUnder: { marginTop: 6 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
   finish: { paddingHorizontal: gutter, paddingBottom: 18, gap: 18 }, lights: { gap: 6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 26 }, lightName: { width: '46%' }, lightSets: { flex: 1, flexDirection: 'row', gap: 6 }, lightCell: { height: 6, minWidth: 4, borderRadius: 3 }, light: { height: 6, borderRadius: 3 },
   sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 },
