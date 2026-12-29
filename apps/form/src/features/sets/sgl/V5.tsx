@@ -17,7 +17,7 @@ const KIND: Record<Kind, { label: string; week: (h: string) => string; so: strin
 };
 const MONDAY = Date.UTC(2027, 2, 1), DAY = 86400000, MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const dated = (week: number, day = 0) => { const d = new Date(MONDAY + (week * 7 + day) * DAY); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
-const long = (h: number) => { const m = Math.round(h * 60), a = Math.floor(m / 60), b = m % 60; return a ? (b ? `${a} h ${b}` : a === 1 ? '1 hour' : `${a} hours`) : `${b} minutes`; };
+const long = (h: number) => { const m = Math.round(h * 60), a = Math.floor(m / 60), b = m % 60; return a ? (b ? `${a}\u00a0h\u00a0${b}` : a === 1 ? '1 hour' : `${a}\u00a0hours`) : `${b} minutes`; };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const quarter = (h: number) => Math.round(h * 4) / 4;
 /** One longest outing for each week before the trip: even steps, an easier week every fourth, and a light last one. */

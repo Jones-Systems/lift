@@ -6,7 +6,7 @@ import { change, GOAL_LIST, GOALS, MOVES, movesIn, understand, useKept, worrying
 import type { MotionId } from './motions';
 import { Person } from './Person';
 import { k } from './tokens';
-import { Appear, Btn, Changed, Chip, Chips, Col, Credit, Field, Hair, Page, Pic, Row, SeeSomeone, Sideways, T, Tap, useFrame, useLook, type TabId } from './ui';
+import { Appear, Btn, Changed, Chip, Chips, Col, Credit, Field, Hair, Page, Pair, Pic, Row, SeeSomeone, Sideways, T, Tap, useFrame, useLook, type TabId } from './ui';
 
 type Mark = { when: string; part: string | null };
 type Kept = { goal: GoalId | null; own: string | null; parts: readonly Part[]; marks: Mark[]; move: MoveId | null; status: 'none' | 'on' | 'away' | 'done' };
@@ -64,7 +64,7 @@ export default function V2({ start }: VersionProps) {
     const isHard = hard === part.id;
     return (
       <Page testID="sgl-v2-goal" back={home} backLabel="Today" right={<Tap onPress={() => setMenu(!menu)} label="Change this goal" open={menu} center w={k.tap} testID="sgl-menu"><Pic name="ellipsis" c={look.accent} /></Tap>}
-        foot={due && !said ? <Row g={8}><Col flex><Btn kind="quiet" label="Still hard here" onPress={() => { show(hard ?? part.id); setView('still'); }} testID="sgl-still" /></Col><Col flex><Btn label="It has moved" onPress={() => { set({ marks: [...s.marks, { when: 'Today', part: null }] }, 'Tap the part that is hard now, or leave it if nothing is.'); }} testID="sgl-moved" /></Col></Row>
+        foot={due && !said ? <Pair g={8}><Col flex><Btn kind="quiet" label="Still hard here" onPress={() => { show(hard ?? part.id); setView('still'); }} testID="sgl-still" /></Col><Col flex><Btn label="It has moved" onPress={() => { set({ marks: [...s.marks, { when: 'Today', part: null }] }, 'Tap the part that is hard now, or leave it if nothing is.'); }} testID="sgl-moved" /></Col></Pair>
           : isHard ? null : <Btn label="This is the hard part" onPress={() => mark(part)} testID="sgl-mark" />} g={12}>
         {menu ? <Appear><Col px={16} py={6} r={look.radius} bg={look.soft}>
           <Btn kind="text" label="Choose something else" onPress={() => { setMenu(false); setView('choose'); }} testID="sgl-change" />
@@ -73,7 +73,7 @@ export default function V2({ start }: VersionProps) {
         </Col></Appear> : null}
         <T v="strong" c="mute">{name}</T>
         <Col r={look.radius} bg={look.soft} clip>
-          <Person motion={part.motion} at={part.at} plays={plays} playKey={playKey} onDone={() => setPlays(0)} high={Math.round(height * 0.3)} look={look.id} behind={look.soft} marks={isHard} label={`3D person: ${part.name}`} />
+          <Person motion={part.motion} at={part.at} plays={plays} playKey={playKey} onDone={() => setPlays(0)} high={Math.round(height * (height < k.tallPhone ? 0.23 : 0.3))} look={look.id} behind={look.soft} marks={isHard} label={`3D person: ${part.name}`} />
           <Tap onPress={() => show(part.id)} label="Show the movement again" center w={k.target} h={k.target} r={k.target} bg={look.paper} style={{ position: 'absolute', right: k.dot, bottom: k.dot }}><Pic name="play" c={look.accent} size={k.iconSmall} /></Tap>
         </Col>
         <Row g={10} between><T v="title" header flex>{part.name}</T>{isHard ? <Row g={6}><Pic name="flag" c={look.accent} size={k.iconSmall} /><T v="small" c="accent">Hard part</T></Row> : null}</Row>

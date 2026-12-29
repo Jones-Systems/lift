@@ -8,7 +8,7 @@ import { k } from './tokens';
 import { Appear, Btn, Changed, Chip, Chips, Col, Credit, Field, Grow, Hair, Page, Pic, Row, SeeSomeone, Step, T, Tap, useFrame, useLook, type TabId } from './ui';
 
 type Reason = { id: string; ing: string; ask: string; resting?: boolean };
-type Kept = { reasons: Reason[]; of: Partial<Record<MoveId, string>>; said: { reason: string; when: string; how: string }[]; logged: { id: MoveId; kg: number; reps: number }[] };
+type Kept = { reasons: Reason[]; of: Partial<Record<MoveId, string>>; said: { reason: string; when: string; how: string }[]; logged: { id: MoveId; kg: number; reps: number }[]; /** A finished reason, named until its exercises get another. */ freed?: string };
 const REASON: Record<string, Reason> = {
   stairs: { id: 'stairs', ing: 'carrying the shopping upstairs', ask: 'Carried any shopping up lately?' }, floor: { id: 'floor', ing: 'getting up from the floor', ask: 'Been down on the floor lately?' },
   case: { id: 'case', ing: 'lifting the suitcase', ask: 'Lifted a suitcase or a heavy box lately?' }, garden: { id: 'garden', ing: 'a day in the garden', ask: 'Had an afternoon in the garden lately?' }, walk: { id: 'walk', ing: 'long days of walking', ask: 'Been on a longer walk lately?' },
@@ -21,20 +21,20 @@ const seed = (start: VersionProps['start']): Kept => {
   if (start === 'new') return { ...base, said: [] };
   if (start === 'hard') return { ...base, said: [{ reason: 'stairs', when: 'Friday', how: 'Harder' }, ...base.said] };
   if (start === 'paused') return { ...base, reasons: [{ ...REASON.stairs, resting: true }, REASON.case] };
-  return start === 'done' ? { ...base, reasons: [REASON.case], of: { deadlift: 'case', row: 'case', press: 'case' } } : base;
+  return start === 'done' ? { ...base, reasons: [REASON.case], of: { deadlift: 'case', row: 'case', press: 'case' }, freed: REASON.stairs.ing } : base;
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function V4({ start }: VersionProps) {
   const look = useLook(), { calm, height } = useFrame(), stage = Math.max(k.stageLeast, Math.round(height * k.stage)), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start));
   const [tab, setTab] = useState<TabId>('workout'), [run, setRun] = useState<'off' | 'set' | 'rest' | 'end'>('off'), [i, setI] = useState(0), [n, setN] = useState(1), [kg, setKg] = useState(MOVES[TODAYS[0]].history.at(-1) ?? 0), [reps, setReps] = useState(8), [left, setLeft] = useState(75);
-  const [side, setSide] = useState<'cue' | 'why'>('cue'), [open, setOpen] = useState<MoveId | null>(null), [own, setOwn] = useState<string | null>(null), [worry, setWorry] = useState(false), [asked, setAsked] = useState<string[]>([]), [page, setPage] = useState<string | null>(null), [leaving, setLeaving] = useState(false), [touched, setTouched] = useState<MoveId | null>(null);
+  const [side, setSide] = useState<'cue' | 'why'>('cue'), [open, setOpen] = useState<MoveId | null>(null), [own, setOwn] = useState<string | null>(null), [worry, setWorry] = useState(false), [asked, setAsked] = useState<string[]>([]), [page, setPage] = useState<string | null>(start === 'paused' ? 'stairs' : null), [leaving, setLeaving] = useState(false), [touched, setTouched] = useState<MoveId | null>(null);
   const id = TODAYS[i], m = MOVES[id], why = (x: MoveId) => { const r = s.reasons.find((y) => y.id === s.of[x]); return r && !r.resting ? r : undefined; }, reason = why(id), unit = m.unit === 'reps' ? '' : m.each ? ' kg each' : ' kg';
   useEffect(() => { if (run !== 'rest') return undefined; const t = setInterval(() => setLeft((x) => Math.max(0, x - 1)), 1000); return () => clearInterval(t); }, [run]);
   const load = (x: number) => { setI(x); setN(1); setKg(MOVES[TODAYS[x]].history.at(-1) ?? 0); setReps(parseInt(MOVES[TODAYS[x]].reps, 10)); setSide('cue'); };
   const log = () => { set({ logged: [...s.logged, { id, kg, reps }] }); setLeft(75); setRun(n === m.sets && i === TODAYS.length - 1 ? 'end' : 'rest'); };
   const on = () => { if (n < m.sets) setN(n + 1); else load(i + 1); quiet(); setRun('set'); };
-  const give = (x: MoveId, r: Reason | null) => { setOpen(null); setOwn(null); setTouched(x); set({ reasons: r && !s.reasons.some((y) => y.id === r.id) ? [...s.reasons, r] : s.reasons, of: { ...s.of, [x]: r?.id } }, r ? `${MOVES[x].name} is for ${r.ing}.` : `${MOVES[x].name} needs no special reason.`); };
+  const give = (x: MoveId, r: Reason | null) => { setOpen(null); setOwn(null); setTouched(x); set({ freed: undefined, reasons: r && !s.reasons.some((y) => y.id === r.id) ? [...s.reasons, r] : s.reasons, of: { ...s.of, [x]: r?.id } }, r ? `${MOVES[x].name} is for ${r.ing}.` : `${MOVES[x].name} needs no special reason.`); };
   const answer = (how: string) => { if (!reason) return; setAsked([...asked, reason.id]); if (how === 'Harder' ) setSide('why'); set({ said: [{ reason: reason.id, when: 'Today', how }, ...s.said] }, `Noted: ${how.toLowerCase()}.`); };
 
   const chooser = (x: MoveId) => {
@@ -63,7 +63,7 @@ export default function V4({ start }: VersionProps) {
         {told[0]?.how === 'Harder' ? <T v="small" c="mute">Harder happens. If it keeps getting harder, or it hurts, ask a doctor or physio.</T> : null}
         <Col mt={8} g={0}>
           {r.resting ? <Btn label="Use this reason again" onPress={() => set({ reasons: s.reasons.map((x) => (x.id === r.id ? { ...x, resting: false } : x)) }, 'Back in the workout, starting from today.')} testID="sgl-pick-up" /> : <Btn kind="text" label="Rest this reason for a while" onPress={() => set({ reasons: s.reasons.map((x) => (x.id === r.id ? { ...x, resting: true } : x)) }, 'Resting. The exercises stay, the reason and the question are gone.')} testID="sgl-away" />}
-          <Btn kind="text" label="I don’t need a reason for this any more" onPress={() => { const of = { ...s.of }; mine.forEach((x) => delete of[x]); set({ reasons: s.reasons.filter((x) => x.id !== r.id), of }, `${mine.length} exercises are free for something else.`); setTouched(null); setPage(null); setTab('workout'); }} testID="sgl-finish" />
+          <Btn kind="text" label="I don’t need a reason for this any more" onPress={() => { const of = { ...s.of }; mine.forEach((x) => delete of[x]); set({ reasons: s.reasons.filter((x) => x.id !== r.id), of, freed: r.ing }, 'Finished. The exercises stay in your plan.'); setTouched(null); setPage(null); setTab('workout'); }} testID="sgl-finish" />
         </Col>
       </Page>
     );
@@ -107,6 +107,7 @@ export default function V4({ start }: VersionProps) {
     <Page title="Legs and pulling" tab="workout" onTab={setTab} testID="sgl-v4-list" foot={<Btn label="Start workout" onPress={() => { load(0); setAsked([]); quiet(); setRun('set'); }} testID="sgl-start-workout" />} g={14}>
       {!s.reasons.length ? <T c="mute">Each exercise can say what it’s for. Tap one to give it a reason from your own life. None is fine too.</T> : null}
       {said && !touched ? <Changed text={said} onUndo={undo} /> : null}
+      {s.freed ? <T c="mute">{`${cap(s.freed)} doesn’t need a reason any more. Tap an exercise to train it for something else, or leave it.`}</T> : null}
       {TODAYS.map((x) => { const r = why(x), o = open === x; return (
         <Col key={x} g={8}>
           <Row g={12}>

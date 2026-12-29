@@ -40,7 +40,7 @@ const say = (how: readonly string[]) => { const s = how.join(', '); return s.cha
 
 export default function V3({ start }: VersionProps) {
   const look = useLook(), { height } = useFrame(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start));
-  const [tab, setTab] = useState<TabId>('today'), [adding, setAdding] = useState(false), [open, setOpen] = useState<string | null>(null), [how, setHow] = useState<Record<string, string>>({}), [day, setDay] = useState('Today'), [note, setNote] = useState(''), [saved, setSaved] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>(start === 'paused' || start === 'done' ? 'progress' : 'today'), [adding, setAdding] = useState(false), [open, setOpen] = useState<string | null>(null), [how, setHow] = useState<Record<string, string>>({}), [day, setDay] = useState('Today'), [note, setNote] = useState(''), [saved, setSaved] = useState<string | null>(null);
   const [shown, setShown] = useState('stairs'), [only, setOnly] = useState(false), [menu, setMenu] = useState(false), [words, setWords] = useState(''), [asks, setAsks] = useState<string[]>(['went']), [worry, setWorry] = useState<'note' | 'add' | null>(null);
   const live = s.things.filter((x) => x.status === 'on'), thing = s.things.find((x) => x.id === shown) ?? s.things[0], of = (id: string) => s.log.filter((e) => e.thing === id);
   const begin = (id: string) => { quiet(); setSaved(null); setHow({}); setDay('Today'); setNote(''); setOpen(open === id ? null : id); };
@@ -73,7 +73,7 @@ export default function V3({ start }: VersionProps) {
         <Changed text={said} onUndo={undo} />
         {menu ? <Appear><Col px={16} py={6} r={look.radius} bg={look.soft}>
           {thing.status === 'on' ? <><Btn kind="text" label="Rest it for a while" onPress={() => move('resting', 'Resting. It is off Today and nothing builds up.')} testID="sgl-away" /><Btn kind="text" label="It’s ordinary now" onPress={() => move('ordinary', 'Ordinary now. The notes stay, Today stops offering it.')} testID="sgl-finish" /></> : <Btn kind="text" label="Put it back on Today" onPress={() => move('on', 'Back on Today, starting from now.')} testID="sgl-pick-up" />}
-        </Col></Appear> : thing.status !== 'on' && !said ? <T c="mute">{thing.status === 'ordinary' ? 'Ordinary now. You stopped noting it because you stopped needing to.' : 'Resting. Nothing builds up while it does.'}</T> : null}
+        </Col></Appear> : thing.status !== 'on' && !said ? <Col g={10}><T c="mute">{thing.status === 'ordinary' ? 'Ordinary now. You stopped noting it because you stopped needing to.' : 'Resting. Nothing builds up while it does.'}</T>{thing.status === 'ordinary' ? <Btn kind="quiet" label="Keep track of something new" onPress={() => { quiet(); setAdding(true); }} testID="sgl-next-one" /> : <Btn kind="quiet" label="Put it back on Today" onPress={() => move('on', 'Back on Today, starting from now.')} testID="sgl-back-on" />}</Col> : null}
         {mine.length > 1 ? <Chips><Chip label="Every time" on={!only} onPress={() => setOnly(false)} /><Chip label="Only the firsts" on={only} onPress={() => setOnly(true)} testID="sgl-firsts" /></Chips> : null}
         {rows.map(({ e, first }, i) => <Appear key={`${e.when}-${i}-${only}`}><Row g={12} top><Col w={k.dotNow} pt={6} center><Col w={first.length ? k.dotNow : k.dot} h={first.length ? k.dotNow : k.dot} r={k.dotNow} bg={first.length ? look.accent : look.line} /></Col><Col flex g={1}><T v={first.length ? 'strong' : 'body'}>{say(e.how) || 'Did it'}</T><T v="small" c="mute">{e.when}{e.note ? `. ${e.note}` : ''}</T>{first.length ? <T v="small" c="accent">{`First time with “${first.join('” and “')}”`}</T> : null}</Col></Row></Appear>)}
         {only && !rows.length ? <T c="mute">No firsts yet. Every time still counts.</T> : null}
@@ -111,7 +111,7 @@ export default function V3({ start }: VersionProps) {
       </Col> : <Col g={12}>
         <T v="title" header>What do you want strength for?</T>
         <T c="mute">{s.things.length ? 'Nothing on Today at the moment. Your notes are still in Progress.' : 'Pick a few things from your own life. When one happens, note it here in two taps.'}</T>
-        <Chips>{GOAL_LIST.filter((g) => g.id !== 'walk').map((g) => <Chip key={g.id} label={g.short} onPress={() => { setWords(GOALS[g.id].short); setAsks(g.id === 'stairs' ? ['stops', 'load'] : g.id === 'floor' ? ['hands', 'help'] : g.id === 'garden' ? ['after'] : ['load', 'help']); setAdding(true); }} testID={`sgl-start-${g.id}`} />)}</Chips>
+        <Sideways g={8}>{GOAL_LIST.filter((g) => g.id !== 'walk').map((g) => <Chip key={g.id} label={g.short} onPress={() => { setWords(GOALS[g.id].short); setAsks(g.id === 'stairs' ? ['stops', 'load'] : g.id === 'floor' ? ['hands', 'help'] : g.id === 'garden' ? ['after'] : ['load', 'help']); setAdding(true); }} testID={`sgl-start-${g.id}`} />)}</Sideways>
         <Btn label="Add something" onPress={() => setAdding(true)} testID="sgl-start" />
       </Col>}
       {saved || !said ? null : <Changed text={said} onUndo={undo} />}

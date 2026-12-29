@@ -8,14 +8,13 @@ import { k } from './tokens';
 import { Appear, Btn, Changed, Chip, Chips, Col, Dot, Field, Hair, Page, Pic, Private, Row, SeeSomeone, Step, T, Tap, useLook, type TabId } from './ui';
 
 type Letter = { written: string; opens: string; lines: readonly [string, string, string]; more?: string; answer?: string; plan: boolean };
-type Kept = { now: Letter | null; day: boolean; old: Letter[] };
+type Kept = { now: Letter | null; day: boolean; old: Letter[]; /** Said on Plan after an exercise was swapped because of a letter. */ swap?: string };
 const STARTS = ['Right now,', 'I’d like', 'It would mean'] as const, HINTS = ['getting up from the floor takes a hand on the sofa and some planning.', 'to get down and up without thinking about it.', 'I could just say yes.'] as const;
 const FIRST: Letter = { written: '12 January', opens: 'today', plan: true, lines: ['getting up from the floor takes a hand on the sofa and a bit of planning. I stay in my chair when the little ones play on the rug.', 'to get down there and up again without thinking about it.', 'I could just say yes when they ask.'] };
 const OLDER: Letter = { written: '4 October', opens: '3 January', plan: false, answer: 'Not any more', lines: ['I avoid the top shelf.', 'to put the big pan away by myself.', 'not having to ask.'] };
 const seed = (start: VersionProps['start']): Kept => {
   if (start === 'none') return { now: null, day: false, old: [] };
   if (start === 'new' || start === 'going' || start === 'paused') return { now: { ...FIRST, opens: '1 June', plan: start !== 'paused', written: start === 'new' ? 'today' : '12 January' }, day: false, old: start === 'new' ? [] : [OLDER] };
-  if (start === 'done') return { now: null, day: false, old: [{ ...FIRST, opens: '2 March', answer: 'Not any more' }, OLDER] };
   return { now: FIRST, day: true, old: [OLDER] };
 };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -29,8 +28,8 @@ function Read({ letter }: { letter: Letter }) {
 
 export default function V6({ start }: VersionProps) {
   const look = useLook(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start)), letter = s.now;
-  const [tab, setTab] = useState<TabId>('today'), [view, setView] = useState<'home' | 'write' | 'when' | 'read' | 'after' | 'closed' | 'old'>('home'), [lines, setLines] = useState<[string, string, string]>(['', '', '']), [weeks, setWeeks] = useState(13), [pick, setPick] = useState(false), [plan, setPlan] = useState(true);
-  const [answer, setAnswer] = useState<string | null>(null), [worry, setWorry] = useState(false), [ps, setPs] = useState<string | null>(null), [old, setOld] = useState(0), [turn, setTurn] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>('today'), [view, setView] = useState<'home' | 'write' | 'when' | 'read' | 'after' | 'closed' | 'old'>(start === 'paused' ? 'closed' : start === 'hard' || start === 'done' ? 'after' : 'home'), [lines, setLines] = useState<[string, string, string]>(['', '', '']), [weeks, setWeeks] = useState(13), [pick, setPick] = useState(false), [plan, setPlan] = useState(true);
+  const [answer, setAnswer] = useState<string | null>(start === 'hard' ? 'Yes, still' : start === 'done' ? 'Not any more' : null), [worry, setWorry] = useState(false), [ps, setPs] = useState<string | null>(null), [old, setOld] = useState(0), [turn, setTurn] = useState<string | null>(null);
   const home = () => { setView('home'); setTab('today'); setWorry(false); setPs(null); }, write = (from?: Letter) => { quiet(); setLines(from ? [...from.lines] : ['', '', '']); setWeeks(13); setPick(false); setView('write'); };
 
   if (view === 'write') return (
@@ -68,14 +67,14 @@ export default function V6({ start }: VersionProps) {
     </Page>
   );
   if (view === 'after' && letter) {
-    const moves = movesOf(letter), file = (then: () => void) => { set({ now: null, day: false, old: [{ ...letter, answer: answer ?? undefined, opens: '2 March' }, ...s.old] }, 'Kept with your other letters.'); then(); };
+    const moves = movesOf(letter), other: MoveId = moves[0] === 'squat' ? 'lunge' : 'squat', file = (then: () => void) => { set({ now: null, day: false, old: [{ ...letter, answer: answer ?? undefined, opens: '2 March' }, ...s.old] }, 'Kept with your other letters.'); then(); };
     return (
       <Page back={() => setView('read')} testID="sgl-v6-after">
         <T v="title" header>{answer === 'Not any more' ? 'Then this letter has done its work' : answer === 'Partly' ? 'Partly is an answer too' : 'Then it’s good to know'}</T>
         <T c="mute">While it was closed</T>
         <Col g={8}><T>17 workouts.</T>{moves.map((m) => <T key={m}>{`${MOVES[m].name}: ${change(m)}.`}</T>)}</Col>
         <T v="small" c="mute">That is what Form can count. What it changed at home is in your answer, not in these numbers.</T>
-        {answer === 'Yes, still' ? <Col g={10}><T v="head">What would you change?</T><Chips>{['The exercises for it', 'The wish itself', 'Nothing, more time'].map((x) => <Chip key={x} label={x} on={turn === x} onPress={() => setTurn(x)} testID={`sgl-turn-${x[0]}${x.length}`} />)}</Chips>{turn === 'The exercises for it' ? <Appear><T>{`Form can put ${MOVES.squat.plain} in for ${MOVES[moves[0]].plain} from Friday. You’ll see it in your plan and can undo it there.`}</T></Appear> : null}</Col> : null}
+        {answer === 'Yes, still' ? <Col g={10}><T v="head">What would you change?</T><Chips>{['The exercises for it', 'The wish itself', 'Nothing, more time'].map((x) => <Chip key={x} label={x} on={turn === x} onPress={() => setTurn(x)} testID={`sgl-turn-${x[0]}${x.length}`} />)}</Chips>{turn === 'The exercises for it' ? <Appear><Btn label={`Trade ${MOVES[moves[0]].plain} for ${MOVES[other].plain}`} onPress={() => { set({ now: { ...letter, opens: '1 June' }, day: false, swap: `${MOVES[other].name} takes the place of ${MOVES[moves[0]].name.toLowerCase()} from Friday, because of your letter.` }, `From Friday: ${MOVES[other].plain}, not ${MOVES[moves[0]].plain}. The letter is closed until 1 June.`); home(); }} testID="sgl-swap" /></Appear> : null}</Col> : null}
         <Hair />
         {turn === 'Nothing, more time' || answer === 'Partly' ? <Btn label="Close it again until 1 June" onPress={() => { set({ now: { ...letter, opens: '1 June' }, day: false }, 'Closed again until 1 June.'); home(); }} testID="sgl-again" /> : null}
         <Btn kind={answer === 'Not any more' || turn === 'The wish itself' ? 'main' : 'quiet'} label="Write the next letter" onPress={() => file(() => write(turn === 'The wish itself' ? letter : undefined))} testID="sgl-next-one" />
@@ -96,7 +95,7 @@ export default function V6({ start }: VersionProps) {
   );
   if (view === 'old' && s.old[old]) return <Page back={() => { setView('home'); setTab('progress'); }}><T c="mute">{`Written on ${s.old[old].written}, opened on ${s.old[old].opens}`}</T><Read letter={s.old[old]} />{s.old[old].answer ? <><Hair my={6} /><T c="mute">On the day you said</T><T v="head">{s.old[old].answer}</T></> : null}</Page>;
 
-  if (tab === 'plan') return <PlanTab onTab={setTab} />;
+  if (tab === 'plan') return <PlanTab onTab={setTab} extra={s.swap ? <T c="mute">{s.swap}</T> : null} />;
   if (tab === 'workout') return <WorkoutTab onTab={setTab} />;
   if (tab === 'coach') return <CoachTab onTab={setTab} />;
   if (tab === 'progress') return <ProgressTab onTab={setTab} under={<Col g={4}><T v="head">Letters</T>{s.old.length ? s.old.map((x, i) => <Tap key={x.written} onPress={() => { setOld(i); setView('old'); }} testID={`sgl-old-${i}`}><Row between g={12}><Col flex><T>{x.written}</T><T v="small" c="mute">{x.answer ?? 'Not answered'}</T></Col><Pic name="arrow-right" c={look.accent} size={k.iconSmall} /></Row></Tap>) : <T c="mute">Letters you have opened are kept here.</T>}</Col>} />;

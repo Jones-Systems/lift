@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CoachTab, DateLine, PlanTab, ProgressTab, TodaysWorkout, WorkoutTab } from './app';
 import { GOAL_LIST, MOVES, movesIn, useKept, worrying, type GoalId, type MoveId, type VersionProps } from './data';
 import { k } from './tokens';
-import { Appear, Btn, Changed, Chip, Chips, Col, Field, Grow, Hair, Page, Pic, Row, SeeSomeone, Step, T, Tap, useLook, type TabId } from './ui';
+import { Appear, Btn, Changed, Chip, Chips, Col, Field, Grow, Hair, Page, Pair, Pic, Row, SeeSomeone, Step, T, Tap, useFrame, useLook, type TabId } from './ui';
 
 type Need = { id: string; name: string; unit: string; /** Null until the person has measured it. */ home: number | null; step: number; gym: number | null; from?: MoveId; how: string; differs: string; more?: { label: string; gym: number; done: string; /** What gives way for it. */ also?: { id: string; gym: number } }; flag?: boolean };
 type Kept = { name: string | null; needs: Need[]; last: { how: string; when: string } | null; status: 'on' | 'away' | 'done' };
@@ -48,7 +48,7 @@ const seed = (start: VersionProps['start']): Kept => {
 };
 
 export default function V10({ start }: VersionProps) {
-  const look = useLook(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start));
+  const look = useLook(), { scale } = useFrame(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start));
   const [tab, setTab] = useState<TabId>('progress'), [open, setOpen] = useState<string | null>(null), [touched, setTouched] = useState<string | null>(null), [menu, setMenu] = useState(false), [words, setWords] = useState<string | null>(null), [worry, setWorry] = useState(false), [asking, setAsking] = useState<'no' | 'how' | 'which'>('no');
   const covered = s.needs.filter((n) => cover(n) === 'more').length;
   const put = (id: string, patch: Partial<Need>, text?: string) => { setTouched(id); set({ needs: s.needs.map((n) => (n.id === id ? { ...n, ...patch } : n)) }, text); };
@@ -76,7 +76,7 @@ export default function V10({ start }: VersionProps) {
       {s.status !== 'on' ? <Row between g={10}><T c="mute" flex>{s.status === 'done' ? 'You said you can do this now.' : 'Resting.'}</T><Btn wide={false} kind="text" label={s.status === 'done' ? 'Choose the next one' : 'Take it up again'} onPress={() => { if (s.status === 'done') { quiet(); setWords(''); } else set({ status: 'on' }, 'Taken up again, from today.'); }} testID="sgl-pick-up" /></Row> : null}
       <T v="head" testID="sgl-covered">{covered === s.needs.length ? 'You practise every part of this in training.' : covered ? `You practise ${COUNT[covered]} ${covered === 1 ? 'part' : 'parts'} of this in training. ${COUNT[s.needs.length - covered].replace(/^./, (c) => c.toUpperCase())} ${s.needs.length - covered === 1 ? 'is' : 'are'} missing or short.` : 'Measure a part to see it next to your training.'}</T>
       {s.status !== 'on' ? null : asking === 'no' ? (
-        <Tap onPress={() => { quiet(); setAsking('how'); }} testID="sgl-ask"><Row between g={10}><T flex>{s.last ? `Last time, ${s.last.when}: ${s.last.how.toLowerCase()}` : 'Not tried since you wrote this down'}</T><T v="strong" c="accent">{s.last ? 'Did it again' : 'Did it'}</T></Row></Tap>
+        <Tap onPress={() => { quiet(); setAsking('how'); }} testID="sgl-ask"><Pair between g={scale > k.tabMost ? 0 : 10}><T style={{ flexShrink: 1 }}>{s.last ? `Last time, ${s.last.when}: ${s.last.how.toLowerCase()}` : 'Not tried since you wrote this down'}</T><T v="strong" c="accent">{s.last ? 'Did it again' : 'Did it'}</T></Pair></Tap>
       ) : <Appear key={asking}><Col g={10} p={16} r={look.radius} bg={look.tint}>{worry ? <SeeSomeone onHold={() => { setWorry(false); setAsking('no'); setTouched(null); set({ status: 'away' }, 'On hold.'); }} onBack={() => setWorry(false)} /> : asking === 'how' ? <><T v="strong">How did it go?</T><Chips>{['Went well', 'About the same', 'Harder', 'It hurt'].map((h) => <Chip key={h} bg={look.panel} label={h} onPress={() => { if (h === 'It hurt') { setWorry(true); return; } setTouched(null); set({ last: { how: h, when: 'today' }, needs: s.needs.map((n) => ({ ...n, flag: false })) }, h === 'Harder' ? undefined : `Noted: ${h.toLowerCase()}.`); setAsking(h === 'Harder' ? 'which' : 'no'); }} testID={`sgl-how-${h.replace(/\W/g, '')}`} />)}</Chips></>
         : <><T v="strong">Which part was it?</T><Chips>{s.needs.map((n) => <Chip key={n.id} bg={look.panel} label={n.name} onPress={() => { set({ needs: sort(s.needs.map((x) => ({ ...x, flag: x.id === n.id }))) }, `Noted. “${n.name}” is at the top now.`); setTouched(null); setAsking('no'); setOpen(n.id); }} testID={`sgl-which-${n.id}`} />)}<Chip bg={look.panel} label="Can’t say" onPress={() => setAsking('no')} /></Chips></>}</Col></Appear>}
       <Col px={16} py={4} r={look.radius} bg={look.panel} style={{ boxShadow: k.shadow } as object}>
@@ -84,8 +84,8 @@ export default function V10({ start }: VersionProps) {
         {s.needs.map((n, i) => { const c = cover(n), o = open === n.id, max = Math.max(n.home ?? 0, n.gym ?? 0, 1); return (
           <Col key={n.id}>{i ? <Hair /> : null}
             <Tap onPress={() => { quiet(); setTouched(null); setOpen(o ? null : n.id); }} open={o} testID={`sgl-need-${n.id}`} py={10} g={7} label={`${n.name}. In real life ${show(n.home, n.unit)}, in training ${show(n.gym, n.unit)}. ${SAYS[c]}.`}>
-              <Row between g={10}><Row g={7} flex>{n.flag ? <Pic name="flag" c={look.accent} size={k.iconSmall} /> : null}<T v="strong" flex>{n.name}</T></Row><T v="small" c={c === 'more' ? 'accent' : 'mute'}>{SAYS[c]}</T></Row>
-              {n.unit ? <Col g={5}>{([['home', n.home, look.mid], ['gym', n.gym, look.accent]] as const).map(([id, v, color]) => <Row key={id} g={10}><Col flex>{v === null ? <Col h={k.track} r={k.track} bg={look.soft} /> : <Grow to={Math.max(0.03, v / max)} h={k.track} bg={color} />}</Col><Col w={76}><T v="strong" style={{ textAlign: 'right' }}>{show(v, n.unit)}</T></Col></Row>)}</Col> : null}
+              <Pair between g={scale > k.tabMost ? 0 : 10}><Row g={7} flex={scale <= k.tabMost}>{n.flag ? <Pic name="flag" c={look.accent} size={k.iconSmall} /> : null}<T v="strong" flex>{n.name}</T></Row><T v="small" c={c === 'more' ? 'accent' : 'mute'}>{SAYS[c]}</T></Pair>
+              {n.unit ? <Col g={5}>{([['home', n.home, look.mid], ['gym', n.gym, look.accent]] as const).map(([id, v, color]) => <Row key={id} g={10}><Col flex>{v === null ? <Col h={k.track} r={k.track} bg={look.soft} /> : <Grow to={Math.max(0.03, v / max)} h={k.track} bg={color} />}</Col><Col w={76 * Math.min(scale, k.most)}><T v="strong" style={{ textAlign: 'right' }}>{show(v, n.unit)}</T></Col></Row>)}</Col> : null}
             </Tap>
             {o ? <Appear><Col g={10} pb={14}>
               {n.unit && n.step ? <Row between g={8}><T v="small" c="mute" flex>In real life, measured by you</T><Step what={`${n.name} in real life`} value={show(n.home, n.unit)} onLess={() => put(n.id, { home: Math.max(n.step, (n.home ?? n.gym ?? n.step) - n.step) })} onMore={() => put(n.id, { home: (n.home ?? n.gym ?? 0) + n.step })} /></Row> : null}

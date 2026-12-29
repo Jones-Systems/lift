@@ -5,21 +5,21 @@
   "state": "draft",
   "summary": "Ten ways to train for something you care about, such as carrying shopping upstairs, and to see honestly whether it is getting closer.",
   "changes": [
-    "1. Standard: the goal is one sentence on Today. Form underlines the words it can train, and progress is read from the person’s own later sentences.",
+    "1. Standard: everyday things sorted by the person into easy, with effort and not now. Closer means a card moved, and only they can move it.",
     "2. Standard: the 3D person shows a goal as a few moments. The person marks the hard one, the plan adds a set for it, and progress is the mark moving.",
     "3. Standard: a notebook of real life. Note a time it happened and how it went. Nothing is asked, and Form only points out firsts.",
     "4. Standard: no goal screen. Every exercise carries its reason inside the workout, and the one question comes while resting.",
     "5. Refined: a trip with a date. The weeks before it are laid out sideways, and a missed week or a moved date lays them out again.",
     "6. Refined: a letter to yourself, closed until a day you choose. Nothing is asked in between.",
-    "7. Refined: up to three things, rated by you from 0 to 10 once a month, one question on a screen.",
+    "7. Refined: a small, safe version of the real thing after the sets. Three settings, made bigger one at a time.",
     "8. Clinical: every set in the week has a job. Moving sets between goals changes the plan, with the total held still.",
     "9. Clinical: what you say, what you did and what you lift, on one timeline and never added up.",
-    "10. Clinical: the real task measured at home beside the same thing in training, with what is not trained named."
+    "10. Clinical: the real task measured by the person beside the same thing in training, with what is not trained named."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
     {
-      "title": "1. Standard: one sentence",
+      "title": "1. Standard: easy, with effort, not now",
       "path": "?gallery=1&page=set-sgl&chrome=0&v=1"
     },
     {
@@ -43,7 +43,7 @@
       "path": "?gallery=1&page=set-sgl&chrome=0&v=6"
     },
     {
-      "title": "7. Refined: three things, once a month",
+      "title": "7. Refined: a rehearsal",
       "path": "?gallery=1&page=set-sgl&chrome=0&v=7"
     },
     {

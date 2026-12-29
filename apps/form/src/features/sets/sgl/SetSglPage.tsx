@@ -3,7 +3,7 @@
 import { useFonts } from 'expo-font';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useReduceMotion } from '../../shared/motionProvider';
 import { PREVIEW_TEXT_SCALE, type PreviewText } from '../../../gallery/GalleryPreview';
 import { STATES, type StateName, type VersionProps } from './data';
 import { k, LOOKS, type LookId } from './tokens';
@@ -17,7 +17,7 @@ const query = (name: string) => { if (Platform.OS !== 'web') return null; try { 
 export function announce(title: string) { if (Platform.OS === 'web' && window.parent) window.parent.postMessage({ type: 'form-preview:screen', screen: title }, '*'); }
 
 export function SetSgl({ v, start, text = 'standard', reduced = false }: { v: number; start: StateName | null; text?: PreviewText; reduced?: boolean }) {
-  const one = VERSIONS[Math.min(VERSIONS.length, Math.max(1, v)) - 1], Take: ComponentType<VersionProps> = one.Take, size = useWindowDimensions(), system = useReducedMotion();
+  const one = VERSIONS[Math.min(VERSIONS.length, Math.max(1, v)) - 1], Take: ComponentType<VersionProps> = one.Take, size = useWindowDimensions(), system = useReduceMotion();
   const frame = useMemo(() => ({ look: LOOKS[one.look as LookId], scale: PREVIEW_TEXT_SCALE[text], calm: reduced || system, width: Math.min(size.width, k.phone), height: size.height }), [one, text, reduced, system, size.width, size.height]);
   return (
     <FrameContext.Provider value={frame}>

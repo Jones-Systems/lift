@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { amount, MOVES, TODAY, type MoveId } from './data';
 import { Person } from './Person';
 import { k } from './tokens';
-import { Btn, Chips, Chip, CoachAsks, Col, Grow, Hair, Page, Pic, Row, T, Tap, useLook, type TabId } from './ui';
+import { Btn, Chips, Chip, CoachAsks, Col, Grow, Hair, Page, Pic, Row, T, Tap, useFrame, useLook, type TabId } from './ui';
 
 export const TODAYS: readonly MoveId[] = ['squat', 'lunge', 'deadlift', 'row', 'pushup'];
 export const FRIDAYS: readonly MoveId[] = ['squat', 'lunge', 'carry', 'press', 'pushup', 'calf'];
@@ -12,14 +12,14 @@ export const setsOf = (ids: readonly MoveId[]) => ids.reduce((n, id) => n + MOVE
 
 /** Today's workout: its movements shown by the 3D person, as on the app's own Today. It opens the workout and never starts it. */
 export function TodaysWorkout({ onOpen, note, plain }: { onOpen: () => void; note?: string; /** One line, without the figures. */ plain?: boolean }) {
-  const look = useLook();
+  const look = useLook(), { width } = useFrame(), size = Math.min(k.mini, Math.floor((width - look.gutter * 2 - 32) / TODAYS.length) - 5);
   return (
     <Tap onPress={onOpen} testID="sgl-open-workout" p={16} r={look.radius} bg={look.soft} label="Open today’s workout" g={10}>
       <Row g={14}>
         <Col flex g={2}><T v="strong">Legs and pulling</T><T v="small" c="mute">{note ?? `35 min · ${setsOf(TODAYS)} sets`}</T></Col>
         <Pic name="arrow-right" c={look.accent} size={k.iconSmall} />
       </Row>
-      {plain ? null : <Row between>{TODAYS.map((id) => <Col key={id} w={k.mini} h={k.mini} r={k.mini} bg={look.paper} clip><Person motion={MOVES[id].motion} at={0.52} high={k.mini} wide={k.mini} look={look.id} behind={look.paper} label="" /></Col>)}</Row>}
+      {plain ? null : <Row between>{TODAYS.map((id) => <Col key={id} w={size} h={size} r={size} bg={look.paper} clip><Person motion={MOVES[id].motion} at={0.52} high={size} wide={size} look={look.id} behind={look.paper} label="" /></Col>)}</Row>}
     </Tap>
   );
 }

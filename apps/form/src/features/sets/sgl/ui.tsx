@@ -56,7 +56,7 @@ export function Tap({ children, onPress, label, hint, on, open, role = 'button',
   );
 }
 export const Hair = ({ my = 0 }: { my?: number }) => <View style={{ height: k.hair, backgroundColor: useLook().line, marginVertical: my }} />;
-export const Pic = ({ name, c, size = k.icon }: { name: IconName; c?: string; size?: number }) => <Icon name={name} size={size} color={c ?? useLook().ink} />;
+export const Pic = ({ name, c, size = k.icon }: { name: IconName; c?: string; size?: number }) => <View style={{ flexShrink: 0 }}><Icon name={name} size={size} color={c ?? useLook().ink} /></View>;
 
 /** Chosen or not, for one line of a short list. */
 export function Dot({ on }: { on: boolean }) {

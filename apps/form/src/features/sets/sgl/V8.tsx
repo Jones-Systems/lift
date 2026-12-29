@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CoachTab, DateLine, FRIDAYS, PlanTab, ProgressTab, TODAYS, TodaysWorkout, WorkoutTab } from './app';
 import { change, GOAL_LIST, GOALS, MOVES, movesIn, useKept, worrying, type MoveId, type VersionProps } from './data';
 import { k } from './tokens';
-import { Appear, Btn, Changed, Chip, Chips, Col, Field, Grow, Page, Pic, Row, SeeSomeone, Sheet, Step, T, Tap, useLook, type TabId } from './ui';
+import { Appear, Btn, Changed, Chip, Chips, Col, Field, Grow, Page, Pair, Pic, Row, SeeSomeone, Sheet, Step, T, Tap, useLook, type TabId } from './ui';
 
 type Job = { id: string; name: string; moves: MoveId[]; sets: number; done: number; view?: string };
 type Kept = { total: number; jobs: Job[]; ask: boolean };
@@ -43,9 +43,9 @@ export default function V8({ start }: VersionProps) {
   if (tab === 'progress') return <ProgressTab onTab={setTab} under={s.jobs.length ? <Col g={10}><T v="head">Sets done this week</T>{s.jobs.map((j) => <Col key={j.id} g={5}><Row between><T flex>{j.name}</T><T v="strong">{`${j.done} of ${j.sets}`}</T></Row><Col bg={look.soft} r={k.track}><Grow to={Math.min(1, j.done / Math.max(1, j.sets))} h={k.track} bg={look.accent} /></Col></Col>)}<T v="small" c="mute">Sets are the work you put in. They don’t show whether the stairs feel easier.</T></Col> : null} />;
   return (
     <Col flex testID="sgl-v8">
-      <Page tab="plan" onTab={(t) => { quiet(); setTab(t); }} g={12} foot={changed ? <Row g={8}><Col flex><Btn kind="quiet" label="Leave it" onPress={() => setDraft(null)} testID="sgl-discard" /></Col><Col flex><Btn label="Use this" onPress={() => use(now, 'Your week is changed from today.')} testID="sgl-use" /></Col></Row> : null}>
+      <Page tab="plan" onTab={(t) => { quiet(); setTab(t); }} g={12} foot={changed ? <Pair g={8}><Col flex><Btn kind="quiet" label="Leave it" onPress={() => setDraft(null)} testID="sgl-discard" /></Col><Col flex><Btn label="Use this" onPress={() => use(now, 'Your week is changed from today.')} testID="sgl-use" /></Col></Pair> : null}>
         <Row between top>
-          <Col><T v="big">{`${now.total} sets`}</T><T c="mute">{`This week, in ${2} workouts of about ${Math.round(now.total * 1.17)} min`}</T></Col>
+          <Col flex><T v="big">{`${now.total} sets`}</T><T c="mute">{`This week, in ${2} workouts of about ${Math.round(now.total * 1.17)} min`}</T></Col>
           <Tap onPress={() => { quiet(); setOpen(open === 'week' ? null : 'week'); }} open={open === 'week'} label="Change how many sets the week has" center w={k.target} h={k.target} r={k.target} bg={look.soft} testID="sgl-week"><Pic name="settings-2" c={look.accent} size={k.iconSmall} /></Tap>
         </Row>
         {open === 'week' ? <Appear><Col g={8}><T v="small" c="mute">How big is this week?</T><Chips>{[30, 24, 18].map((n) => <Chip key={n} label={`${n} sets`} on={now.total === n} onPress={() => setDraft({ ...now, total: n, jobs: now.jobs.map((j) => ({ ...j, sets: Math.max(1, Math.round(j.sets * n / now.total)) })) })} testID={`sgl-total-${n}`} />)}</Chips></Col></Appear> : null}
@@ -63,7 +63,7 @@ export default function V8({ start }: VersionProps) {
               <T v="small" c="mute">{j.moves.map((m) => `${MOVES[m].name} ${split[m]}`).join(', ')}</T>
               {o ? <Appear><Col g={10} pt={6} pb={6}>{worry ? <SeeSomeone onHold={() => { setWorry(false); drop(j, `${j.name} is on hold. Its sets went to general strength.`); }} onBack={() => setWorry(false)} /> : <>
                 {j.moves.map((m) => <T key={m} v="small">{`${MOVES[m].name}: ${change(m)}. ${MOVES[m].not}`}</T>)}
-                <T v="small" c="mute">How does it go in real life, compared with last month?</T><Chips>{VIEWS.map((v) => <Chip key={v} label={v} on={j.view === v} onPress={() => { if (v === 'It hurts') { setWorry(true); return; } set({ jobs: s.jobs.map((x) => (x.id === j.id ? { ...x, view: v } : x)) }); if (draft) setDraft({ ...draft, jobs: draft.jobs.map((x) => (x.id === j.id ? { ...x, view: v } : x)) }); }} testID={`sgl-view-${v.replace(/\W/g, '')}`} />)}</Chips>
+                <T v="small" c="mute">In real life, compared with last month</T><Chips>{VIEWS.map((v) => <Chip key={v} label={v} on={j.view === v} onPress={() => { if (v === 'It hurts') { setWorry(true); return; } set({ jobs: s.jobs.map((x) => (x.id === j.id ? { ...x, view: v } : x)) }); if (draft) setDraft({ ...draft, jobs: draft.jobs.map((x) => (x.id === j.id ? { ...x, view: v } : x)) }); }} testID={`sgl-view-${v.replace(/\W/g, '')}`} />)}</Chips>
                 {j.view === 'Harder' ? <T v="small" c="mute">Harder happens. More sets may not be the answer, so nothing changes unless you change it. If it stays, ask a doctor or physio.</T> : null}
                 <Row g={18} wrap><Btn wide={false} kind="text" label="Rest it" onPress={() => drop(j, `${j.name} rests. Its sets went to general strength and nothing builds up.`)} testID="sgl-away" /><Btn wide={false} kind="text" label="I can do this now" onPress={() => drop(j, `${j.name}: finished.`, true)} testID="sgl-finish" /></Row>
               </>}</Col></Appear> : null}

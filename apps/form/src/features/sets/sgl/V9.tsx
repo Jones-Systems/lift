@@ -6,7 +6,7 @@ import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { CoachTab, DateLine, PlanTab, ProgressTab, TodaysWorkout, WorkoutTab } from './app';
 import { amount, GOAL_LIST, GOALS, MOVES, movesIn, useKept, worrying, type MoveId, type VersionProps } from './data';
 import { k } from './tokens';
-import { Appear, Btn, Changed, Chip, Chips, Col, Field, Page, Pic, Row, SeeSomeone, Step, T, Tap, useFrame, useLook, type TabId } from './ui';
+import { Appear, Btn, Changed, Chip, Chips, Col, Field, Page, Pair, Pic, Row, SeeSomeone, Step, T, Tap, useFrame, useLook, type TabId } from './ui';
 
 type Week = { date: string; say: number | null; did: string | null; note?: string };
 type Kept = { goal: string | null; move: MoveId; moves: MoveId[]; weeks: Week[]; status: 'on' | 'away' | 'done' };
@@ -40,7 +40,7 @@ export default function V9({ start }: VersionProps) {
 
   const lane = (name: string, value: string, sub: string, draw: (y: (n: number, max: number) => number) => React.ReactNode, id: string) => (
     <Col g={2} testID={`sgl-lane-${id}`}>
-      <Row between base g={10}><T v="small" c="mute">{name}</T><Row base g={6} style={{ flexShrink: 1 }}><T v="head" serif>{value}</T>{sub ? <T v="small" c="mute">{sub}</T> : null}</Row></Row>
+      <Pair between base g={10}><T v="small" c="mute">{name}</T><Row base wrap g={6} style={{ flexShrink: 1 }}><T v="head" serif>{value}</T>{sub ? <T v="small" c="mute">{sub}</T> : null}</Row></Pair>
       <View pointerEvents="none"><Svg width={w} height={LANE}><Line x1={x(at)} x2={x(at)} y1={0} y2={LANE} stroke={look.mid} strokeWidth={k.hair} />{draw((n, max) => PAD + (1 - n / max) * (LANE - PAD * 2))}</Svg></View>
     </Col>
   );
@@ -70,7 +70,7 @@ export default function V9({ start }: VersionProps) {
         <Row between g={8}><Col flex><T v="strong">How does it go?</T><T v="small" c="mute">0 can’t, 10 no trouble</T></Col><Step what="how it goes" value={String(say)} onLess={() => setSay(say - 1)} onMore={() => setSay(say + 1)} lessOff={say <= 0} moreOff={say >= 10} /></Row>
         <T v="strong">Did it this week?</T><Chips>{['No stops', 'One stop', 'Two stops', 'Not this week'].map((d) => <Chip key={d} bg={look.panel} label={d} on={d === 'Not this week' ? did === null : did === d} onPress={() => setDid(d === 'Not this week' ? null : d)} testID={`sgl-did-${d.replace(/\W/g, '')}`} />)}</Chips>
         {latest !== null && say < latest ? <Appear><Col g={8}><T v="strong">Lower than before. Anything behind it?</T><Chips>{WHYS.map((q, i) => <Chip key={q} bg={look.panel} label={q} on={why === q} onPress={() => { setWhy(q); if (i === 4) setWorry(true); }} testID={`sgl-why-${i}`} />)}</Chips></Col></Appear> : null}
-        <Row g={8}><Col flex><Btn kind="quiet" label="Not now" onPress={() => setAdding(false)} /></Col><Col flex><Btn label="Save" onPress={save} testID="sgl-save" /></Col></Row>
+        <Pair g={8}><Col flex><Btn kind="quiet" label="Not now" onPress={() => setAdding(false)} /></Col><Col flex><Btn label="Save" onPress={save} testID="sgl-save" /></Col></Pair>
       </>}</Col></Appear> : null}
       <Col p={16} r={look.radius} bg={look.panel} g={8} style={{ boxShadow: k.shadow } as object}>
         <Row between><T v="strong" c="accent">{at === last ? 'This week' : `Week of ${week.date}`}</T><Tap onPress={() => setList(!list)} testID="sgl-list"><T v="small" c="accent">{list ? 'As lines' : 'As a list'}</T></Tap></Row>
