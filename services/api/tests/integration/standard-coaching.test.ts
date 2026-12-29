@@ -36,7 +36,7 @@ function fixture(configured = true, options: { audio?: Uint8Array; limits?: type
     providerWait: undefined as Promise<void> | undefined, completeWait: undefined as Promise<void> | undefined, synthesizeWait: undefined as Promise<void> | undefined };
   const projectionBytes = readFileSync(new URL('../../grounding/8fcb4cd3ac9a1edf1140fb591b731e74172095a7b534d758fb5f8d30d027de10/projection.json', import.meta.url));
   const host = createGroundedAnswerHost({ projectionBytes });
-  const configuration: StandardCoachingConfiguration = { limits: wireLimits, deadlineMs: options.deadlineMs ?? 5000, forTurn(scope) {
+  const configuration: StandardCoachingConfiguration = { company: 'Synthetic', limits: wireLimits, deadlineMs: options.deadlineMs ?? 5000, forTurn(scope) {
     scopes.push(scope);
     const turn = { authorized: true, resourceCurrent: true, disclosureAllowed: true, completeEntered: deferred<void>(), synthesizeEntered: deferred<void>() };
     turns.push(turn); const completeWait = f.completeWait, synthesizeWait = f.synthesizeWait;
@@ -60,7 +60,7 @@ function fixture(configured = true, options: { audio?: Uint8Array; limits?: type
       trusted: { settle(received) { assert.equal(received, handle); events.push('settled'); return snapshot; },
         markUnknown(received) { assert.equal(received, handle); events.push('unknown'); return snapshot; },
         release() { assert.fail('No post-dispatch release'); }, reconcile() { assert.fail('No implicit reconciliation'); } },
-      provider: { enabled: true,
+      provider: { company: 'Synthetic', enabled: true,
         async transcribe(received, input) { current(received); assert.deepEqual(new Uint8Array(await input.audio.arrayBuffer()), inputAudio);
           events.push('transcribe'); if (f.providerWait) await f.providerWait;
           return { kind: 'succeeded', value: 'synthetic transcript' }; },
@@ -231,6 +231,15 @@ async function fullServer(configuration: StandardCoachingConfiguration,
     assert.equal((await server.handleRequest(new Request(`${origin}/v1/me`, { headers }), '192.0.2.40')).status, 200);
     // The current Standard route requires a positive epoch; isolate middleware behavior with that explicit fixture state.
     if (epoch === 1) server.db.prepare("UPDATE account_lifecycle SET epoch=1 WHERE state='active'").run();
+    const path = origin + '/v1/me/ai-permissions';
+    const denied = await server.handleRequest(new Request(origin + '/v1/coaching/standard/turn', {
+      method: 'POST', headers, body: request }), '192.0.2.40');
+    assert.equal(denied.status, 403);
+    const { accountId, choices: [choice] } = await (await server.handleRequest(new Request(path, { headers }), '192.0.2.40')).json();
+    assert.equal(choice.company, 'Synthetic');
+    const consent = await server.handleRequest(new Request(path, { method: 'POST', headers,
+      body: JSON.stringify({ accountId, feature: 'standard', revision: 0, version: choice.version, allowed: true }) }), '192.0.2.40');
+    assert.equal(consent.status, 200);
     await run(server, headers);
   } finally {
     try { await dispose(); }

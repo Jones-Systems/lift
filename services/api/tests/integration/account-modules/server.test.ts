@@ -77,6 +77,11 @@ function retainedFeedback(server: FormServer, actor: AccountContext, withdraw = 
   return scope;
 }
 type SeededAccountUser = { token: string; actor: AccountContext };
+async function allowCoaching(server: FormServer, token: string) {
+  const { request } = client(server), path = '/v1/me/ai-permissions';
+  const { accountId, choices: [choice] } = (await request(path, token)).body;
+  assert.equal((await request(path, token, { accountId, feature: 'standard', revision: 0, version: choice.version, allowed: true })).status, 200);
+}
 function client(server: FormServer, preseeded?: ReadonlyMap<string, SeededAccountUser>) {
   const request = async (path: string, token?: string, value?: unknown, key = 'synthetic-key', method = value === undefined ? 'GET' : 'POST') => {
     const response = await server.handleRequest(new Request(origin + path, { method,
@@ -166,15 +171,39 @@ const syntheticGrounding = { host: { configured: true, answer: () => ({ status: 
     context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } },
   maxTextCharacters: 32_000, maxProviderTextBytes: 200_000, assertAuthorized() {}, assertDisclosureAllowed() {} } as const;
 
+test('live coaching checks stored permission before starting a call or consulting the entitlement hook', () => {
+  let checked = 0;
+  return fixture(async f => {
+    const user = await f.signup('one'), path = '/v1/me/ai-permissions';
+    const { accountId, choices: [choice] } = (await f.request(path, user.token)).body;
+    assert.equal(choice.company, 'OpenAI');
+    const request = () => f.request('/v1/coaching/live/session', user.token, {
+      action: 'start', operationId: '72d02055-89ae-478a-8eba-59cc7961adec', sdp: 'v=0\r\nm=audio 1\r\nm=application 1',
+    });
+    assert.equal((await request()).body.error.code, 'ai_permission_required');
+    assert.equal(checked, 0);
+    const decide = (revision: number, allowed: boolean) => f.request(path, user.token, {
+      accountId, feature: 'live', version: choice.version, revision, allowed,
+    });
+    assert.equal((await decide(0, true)).status, 200);
+    assert.equal((await request()).body.error.code, 'live_forbidden');
+    assert.equal(checked, 1);
+    assert.equal((await decide(1, false)).status, 200);
+    assert.equal((await request()).body.error.code, 'ai_permission_required');
+    assert.equal(checked, 1);
+  }, true, config => ({ ...config, liveCoaching: { mode: 'accept', model: 'gpt-live-synthetic', apiKey: 'synthetic', voice: 'test',
+    authorized: () => { checked++; return false; }, grounding: () => undefined } }));
+});
+
 test('a server with usage limits charges finished coaching turns, honours the plan and the saved time zone, and recovers only abandoned turns', () => {
   const limits = { maxAudioBytes: 128, maxEnvelopeBytes: 4096, maxTextCharacters: 128 }, codec = createStandardWireCodec(limits);
   const audio = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
   let failing = false, started = 0, gate: Promise<void> | undefined;
-  const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 5000, accounting: 'server_ledger', forTurn(_scope, turn, ledger) {
+  const coaching: StandardCoachingConfiguration = { company: 'Synthetic', limits, deadlineMs: 5000, accounting: 'server_ledger', forTurn(_scope, turn, ledger) {
     assert.ok(ledger, 'the server hands its own ledger to the coaching factory');
     return {
       assertCurrent() {}, grounding: syntheticGrounding,
-      provider: { enabled: true,
+      provider: { company: 'Synthetic', enabled: true,
         transcribe: async () => { started++; await gate; return { kind: 'succeeded', value: 'question' }; },
         complete: async () => failing ? { kind: 'rejected', reason: 'synthetic' } : { kind: 'succeeded', value: 'answer' },
         synthesize: async () => ({ kind: 'succeeded', value: audio }) },
@@ -183,6 +212,11 @@ test('a server with usage limits charges finished coaching turns, honours the pl
   } };
   return fixture(async f => {
     const user = await f.signup('one');
+    const denied = await f.request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), 'before-permission');
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.error.code, 'ai_permission_required');
+    assert.equal(started, 0);
+    await allowCoaching(f.server, user.token);
     // Like an earlier app, this client does not say that it can read `delivered`.
     const send = async (key: string) => {
       const reply = await f.request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)), key);
@@ -234,14 +268,14 @@ test('with limits off, installed usage tables change nothing about coaching, and
   const audio = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
   const events: string[] = []; let turns = 0;
   // Written for the server as it was before limits: it keeps its own count and knows nothing of keys or a ledger.
-  const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 300_001, forTurn(scope, _turn, ledger) {
+  const coaching: StandardCoachingConfiguration = { company: 'Synthetic', limits, deadlineMs: 300_001, forTurn(scope, _turn, ledger) {
     assert.equal(ledger, undefined, 'no ledger is handed over with limits off');
     const id = `own-${++turns}`, stages = ['transcribe', 'complete', 'synthesize'];
     const handle = { reservationId: id, actor: scope.actor, operation: 'own', intentHash: 'own-hash', subjectId: 'own' } as never;
     const did = (event: string) => { events.push(event); return {} as never; };
     return {
       assertCurrent() {}, grounding: syntheticGrounding,
-      provider: { enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }),
+      provider: { company: 'Synthetic', enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }),
         complete: async () => ({ kind: 'succeeded', value: 'answer' }), synthesize: async () => ({ kind: 'succeeded', value: audio }) },
       usage: { reserve: () => ({ kind: 'new', handle, state: 'reserved', snapshot: {} as never }), status: () => did('status'),
         markDispatching: (_handle, stage) => ({ reservationId: id, stage, dispatchedAtMs: 1 }) },
@@ -257,6 +291,7 @@ test('with limits off, installed usage tables change nothing about coaching, and
       (error: unknown) => (error as { code?: string }).code === 'standard_coaching_server_ledger_required');
     const reopened = await f.reopen({ ...f.config, sourceStandardCoaching: coaching });
     assert.ok(reopened.db.prepare("SELECT 1 FROM sqlite_master WHERE name='usage_reservations'").get());
+    await allowCoaching(reopened, user.token);
     for (const key of [undefined, 'k', 'has/slash']) {
       const response = await reopened.handleRequest(new Request(`${origin}/v1/coaching/standard/turn`, { method: 'POST', body: codec.encodeRequest(audio),
         headers: { origin, 'content-type': 'application/json', authorization: `Bearer ${user.token}`, ...(key === undefined ? {} : { 'idempotency-key': key }) } }), '192.0.2.35');
@@ -264,8 +299,17 @@ test('with limits off, installed usage tables change nothing about coaching, and
       assert.deepEqual(codec.decodeResult(await response.text()), { outcome: { kind: 'succeeded', value: audio }, accounting: 'settled',
         review: { transcript: 'question', reply: 'answer' } }, key);
     }
+    const switched = await f.reopen({ ...f.config, sourceStandardCoaching: { ...coaching, company: 'Another provider' } });
+    const api = client(switched), path = '/v1/me/ai-permissions';
+    const { accountId, choices: [choice] } = (await api.request(path, user.token)).body;
+    assert.equal(choice.company, 'Another provider');
+    assert.equal(choice.decision, null, 'permission is for the actual named company');
+    const ask = () => api.request('/v1/coaching/standard/turn', user.token, JSON.parse(codec.encodeRequest(audio)));
+    assert.equal((await ask()).status, 403);
+    assert.equal((await api.request(path, user.token, { accountId, feature: 'standard', version: choice.version, revision: 1, allowed: true })).status, 200);
+    assert.equal((await ask()).body.error.code, 'standard_coaching_company_mismatch');
     assert.deepEqual(events, ['settle', 'settle', 'settle']);
-    assert.deepEqual(reopened.db.prepare('SELECT count(*) AS n FROM usage_reservations').get(), { n: 0 });
+    assert.deepEqual(switched.db.prepare('SELECT count(*) AS n FROM usage_reservations').get(), { n: 0 });
   });
 });
 

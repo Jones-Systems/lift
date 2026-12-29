@@ -1,3 +1,4 @@
+import { exportPermission, isPermissionDocument } from '../ai-permissions.js';
 import { createHash } from 'node:crypto';
 import { confirmedCaptureKind, confirmedCaptureOperation, confirmedCaptureReceiptSchema, exportConfirmedCapture } from '../integration/first-plan/confirmed-capture.js';
 import { z } from 'zod';
@@ -239,6 +240,7 @@ export function buildAccountExport(db: Sqlite, context: AccountContext, assertAc
               ? ['step', 'answers', 'preferences', 'status', 'completedAt', 'trainingContext'] : kind === 'schedule' ? scheduleDocument
               : typeof kind === 'string' && kind.startsWith('cues:') ? cues : undefined;
             if (kind === UI_CUSTOMIZATION_DOCUMENT_KIND) projectDocument = projectUiCustomizationDocument;
+            else if (isPermissionDocument(kind)) projectDocument = exportPermission;
             else if (kind === plusPreviewKind) projectDocument = previewRecord;
             else if (typeof kind === 'string' && isCustomDocument(kind)) projectDocument = raw => projectCustomExerciseDocument(kind, raw);
             if (!shape && !projectDocument && kind !== confirmedCaptureKind) {

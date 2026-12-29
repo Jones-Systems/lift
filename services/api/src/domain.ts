@@ -1,3 +1,4 @@
+import { isPermissionDocument } from './ai-permissions.js';
 import { confirmedCaptureKind, validateStoredConfirmedCapture, type StoredConfirmedCapture } from './integration/first-plan/confirmed-capture.js';
 import { randomUUID } from 'node:crypto';
 import { assertAccountActive, assertPrincipalActive } from './lifecycle/guards.js';
@@ -124,6 +125,7 @@ export class Domain {
   patchDocument<T extends object>(accountId: string, kind: string, patch: Patch<T> & { expectedRevision: number }): T & { revision: number } {
     if (isCustomDocument(kind)) throw new DomainError(400, 'custom_exercise_command_required');
     if (kind === confirmedCaptureKind) throw new DomainError(400, 'confirmed_capture_whole_record_required');
+    if (isPermissionDocument(kind)) throw new DomainError(400, 'ai_permission_command_required');
     if (kind === plusPreviewKind) throw new DomainError(400, 'plus_preview_command_required');
     assertAccountActive(this.db, accountId);
     return this.db.transaction(() => {

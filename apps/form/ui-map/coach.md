@@ -54,8 +54,8 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `coach.spoken`
 - How you get there: Nothing: App.tsx supplies no spoken-coaching transport
 - Reachable: Nobody can reach it
-- Source: [features/adaptive/StandardCoach.tsx](../src/features/adaptive/StandardCoach.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
-- States: idle; listening; waiting; answering; notice
+- Source: [features/adaptive/StandardCoach.tsx](../src/features/adaptive/StandardCoach.tsx), [features/shared/AiPermissions.tsx](../src/features/shared/AiPermissions.tsx), [FormRuntime.tsx](../src/FormRuntime.tsx)
+- States: idle; first-use AI sharing choice, refused or unavailable; listening; waiting; answering; notice
 - Test ids: `screen-coach` `a-coach-spoken`
 - Note: With a transport it would still stay hidden until the device can record and `/v1/usage` says coaching limits are on.
 

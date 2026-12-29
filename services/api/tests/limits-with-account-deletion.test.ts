@@ -96,12 +96,12 @@ async function coaching(t: TestContext) {
   const gate: { complete?: Promise<void>; entered?: () => void } = {};
   const host = { configured: true, answer(received: unknown, _request: unknown, assertCurrent: (actor: unknown) => void) {
     assertCurrent(received); return { status: 'informative' }; } } as unknown as ReturnType<typeof createGroundedAnswerHost>;
-  const configuration: StandardCoachingConfiguration = { accounting: 'server_ledger', limits, deadlineMs: 30_000, forTurn: (_scope, turn, ledger) => ({
+  const configuration: StandardCoachingConfiguration = { company: 'Synthetic', accounting: 'server_ledger', limits, deadlineMs: 30_000, forTurn: (_scope, turn, ledger) => ({
     assertCurrent() {},
     grounding: { host, request: { retrieval: { query: 'FLE-S01', topic: 'EXU-B5', access: 'full', limit: 1 },
       context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } }, maxTextCharacters: 32_000, maxProviderTextBytes: 200_000,
       assertAuthorized(received) { received.assertCurrent(); }, assertDisclosureAllowed(received) { received.assertCurrent(); } },
-    provider: { enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }), synthesize: async () => ({ kind: 'succeeded', value: speech }),
+    provider: { company: 'Synthetic', enabled: true, transcribe: async () => ({ kind: 'succeeded', value: 'question' }), synthesize: async () => ({ kind: 'succeeded', value: speech }),
       complete: async () => { gate.entered?.(); await gate.complete; return { kind: 'succeeded', value: 'reply' }; } },
     ...createStandardTurnUsageBinding({ ledger: ledger!, turn, subjectId: 'synthetic-subject' }),
   }) };
@@ -121,7 +121,15 @@ async function coaching(t: TestContext) {
   /** What an earlier version of the server would find. */
   const unfinished = () => { const db = new Database(dbPath, { readonly: true }); try {
     return db.prepare("SELECT count(*) FROM usage_reservations WHERE state NOT IN ('settled','released')").pluck().get(); } finally { db.close(); } };
-  return { ...client(base, send), ask, gate, start, stop, unfinished, get db() { return server!.db; } };
+  const api = client(base, send);
+  const join = async (email: string) => {
+    const person = await api.join(email), path = '/v1/me/ai-permissions';
+    const [choice] = (await api.request(path, person.token)).value.choices;
+    assert.equal((await api.request(path, person.token, { accountId: person.accountId,
+      feature: 'standard', revision: 0, version: choice.version, allowed: true })).status, 200);
+    return person;
+  };
+  return { ...api, join, ask, gate, start, stop, unfinished, get db() { return server!.db; } };
 }
 
 test('a charged answer is deleted with its account, and a running turn holds a deletion only until it ends', async t => {
@@ -134,6 +142,9 @@ test('a charged answer is deleted with its account, and a running turn holds a d
   assert.equal((await f.erase(one.token)).status, 501, 'an account with a question at a provider is not closed');
   release(); assert.equal((await running).status, 200); await (await running).text();
   assert.equal((await f.erase(one.token)).value.complete, true);
+  for (const table of ['documents', 'document_revisions']) {
+    assert.deepEqual(f.db.prepare(`SELECT account_id FROM ${table} WHERE kind='ai-permission:standard'`).all(), [{ account_id: two.accountId }]);
+  }
   assert.equal(usageRows(f.db, one.accountId), 0); assert.ok(usageRows(f.db, two.accountId) > 0);
   assert.equal(await f.left(two.token), 1);
 });

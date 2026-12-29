@@ -75,11 +75,11 @@ const question = { schema: nutritionWireSchema, requestId: '6f1f1c1e-1d1b-4c1a-8
 let heard = own;
 const spoken = { audio: new Uint8Array([1, 2, 3]), mediaType: 'audio/wav' as const };
 // Structural fake: the real grounded host needs a private projection that Lift does not carry.
-const coaching: StandardCoachingConfiguration = { limits, deadlineMs: 5000, accounting: 'server_ledger', forTurn: (_scope, turn, ledger) => ({
+const coaching: StandardCoachingConfiguration = { company: 'Synthetic', limits, deadlineMs: 5000, accounting: 'server_ledger', forTurn: (_scope, turn, ledger) => ({
   assertCurrent() {}, grounding: { host: { configured: true, answer: () => ({ status: 'informative' }) } as never,
     request: { retrieval: { query: 'FLE-S01', topic: 'EXU-B5', access: 'full', limit: 1 }, context: { revision: 'synthetic:1', facts: [], supersedesRevision: null } },
     maxTextCharacters: 32_000, maxProviderTextBytes: 200_000, assertAuthorized() {}, assertDisclosureAllowed() {} },
-  provider: { enabled: true, transcribe: async () => ({ kind: 'succeeded', value: heard }), complete: async () => ({ kind: 'succeeded', value: heard }), synthesize: async () => ({ kind: 'succeeded', value: spoken }) },
+  provider: { company: 'Synthetic', enabled: true, transcribe: async () => ({ kind: 'succeeded', value: heard }), complete: async () => ({ kind: 'succeeded', value: heard }), synthesize: async () => ({ kind: 'succeeded', value: spoken }) },
   ...createStandardTurnUsageBinding({ ledger: ledger!, turn, subjectId: 'synthetic-subject' }) }) };
 const range = (value: number, low: number, high: number) => ({ value, low, high });
 const scan = { schema: 'form.body-scan/v1', method: 'projected_2d_v1', confidence: 'medium', minimumConfidence: 0.8, disagreement: 0.03,
@@ -282,6 +282,12 @@ const activity: Row[] = [
   { route: 'POST /v1/activity/exercises/:id/retire', path: w => `/v1/activity/exercises/${w.activityExerciseId}/retire`, body: () => ({ expectedRevision: 2 }), owner: 200, last: true },
 ];
 const modules: Row[] = [
+  { route: 'GET /v1/me/ai-permissions', owner: 200, save: (w, v) => { w.permissions = v; } },
+  ...['standard', 'transcription'].map(feature => ({
+    route: 'POST /v1/me/ai-permissions', owner: 200, anyone: 403,
+    body: (w: World) => ({ accountId: w.permissions.accountId, feature, revision: 0, allowed: true,
+      version: w.permissions.choices.find((choice: { feature: string }) => choice.feature === feature).version }),
+  })),
   { route: 'POST /v1/bug-reports', body: () => ({ title: own, description: 'Synthetic report text without external authority.' }), owner: 201, save: (w, v) => { w.reportId = v.report?.id ?? v.id; } },
   { route: 'GET /v1/bug-reports', owner: 200 },
   { route: 'GET /v1/bug-reports', path: w => `/v1/bug-reports?after=${w.reportId}`, owner: 200 },

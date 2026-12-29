@@ -53,9 +53,9 @@ All screens: [screens.md](screens.md). About this map: [README](README.md).
 - Map id: `settings.privacy`
 - How you get there: Settings > Privacy & data
 - Reachable: Shipped
-- Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx)
-- States: body rows ready; body loading; body error; body status line
-- Test ids: `screen-settings-privacy` `a-privacy-title` `a-voice-status` `a-body-*` `a-body-status` `a-deletion-status` `a-form-check-privacy` `a-row-export` `a-row-deletion` `a-body-choices-page`
+- Source: [settings/SettingsScreen.tsx](../src/settings/SettingsScreen.tsx), [features/shared/AiPermissions.tsx](../src/features/shared/AiPermissions.tsx)
+- States: AI sharing collapsed, loading, unavailable, on, off or retry; body rows ready; body loading; body error; body status line
+- Test ids: `screen-settings-privacy` `a-ai-sharing` `a-privacy-title` `a-voice-status` `a-body-*` `a-body-status` `a-deletion-status` `a-form-check-privacy` `a-row-export` `a-row-deletion` `a-body-choices-page`
 - Note: The body data rows are never pressable: the app supplies no handler for them. Drawn only in a build with `FORM_SITE_URL` set, which BUILD.md asks of a release. Under “Your account”: Export your data and Delete account when the server offers them, otherwise a line about deletion.
 
 ## Community and feature-request rows

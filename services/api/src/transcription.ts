@@ -1,3 +1,4 @@
+import { aiPermissions } from './ai-permissions.js';
 import { assertAccountActive, assertActive } from './lifecycle/guards.js';
 import type { AccountContext } from './lifecycle/types.js';
 import { randomUUID } from 'node:crypto';
@@ -49,6 +50,7 @@ export class Transcription {
         if (prior.intent_hash !== fingerprint) throw new DomainError(409, 'idempotency_mismatch');
         return { row: prior, fresh: false };
       }
+      aiPermissions(this.db, { grok: this.config }).require(accountId, 'transcription');
       const row: Attempt = { id: randomUUID(), status: 'pending', text: null, error_code: null, intent_hash: fingerprint }, date = new Date().toISOString();
       this.db.prepare('INSERT INTO transcription_attempts VALUES (?,?,?,?,\'pending\',NULL,NULL,?,?)').run(accountId, row.id, key, fingerprint, date, date);
       return { row, fresh: true };

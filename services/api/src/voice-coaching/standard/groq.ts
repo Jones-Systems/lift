@@ -7,6 +7,7 @@ export type StandardAudioInput = Readonly<{ audio: Blob; format: StandardAudioFo
 export type StandardTextInput = Readonly<{ text: string }>;
 export type StandardSpeech = Readonly<{ audio: Uint8Array; mediaType: 'audio/wav' }>;
 export type StandardProvider = Readonly<{
+  company?: string;
   enabled: boolean;
   transcribe(scope: CoachingRequestScope, input: StandardAudioInput): Promise<StandardOutcome<string>>;
   complete(scope: CoachingRequestScope, input: StandardTextInput): Promise<StandardOutcome<string>>;
@@ -191,7 +192,7 @@ export function createGroqStandardProvider(configuration: GroqStandardConfigurat
 
   const decodeJson = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   return Object.freeze({
-    enabled,
+    company: 'Groq', enabled,
     async transcribe(scope: CoachingRequestScope, input: StandardAudioInput): Promise<StandardOutcome<string>> {
       const denied = admission(scope);
       if (denied) return denied;
