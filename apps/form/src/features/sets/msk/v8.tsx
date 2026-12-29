@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { amount, easierStep, goodDays, MOVEMENTS, nextStep, type Feel, type MoveId } from './data';
-import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useTall, useSeconds, type TabId, type VersionProps } from './kit';
+import { Box, Btn, Choices, Elsewhere, FourMoves, I, More, Review, Rise, SetUp, Soft, st, Stage, StopRow, T, Tabs, Tap, Title, Undo, useEnded, useEnv, useTall, useRoomy, useSeconds, type TabId, type VersionProps } from './kit';
 import { CanDo, Days, dayWords, keptLine, RealTry, useKeep, Why } from './parts';
 import { Person } from './person/Person';
 import { Still } from './person/Still';
@@ -40,15 +40,15 @@ export function goesLeft(move: MoveId, step: number, log: readonly Go[]): number
 const BAR = 48;
 /** Each practice as a bar: how much of that step's amount was done. The number stands on the bar, the step's name below. */
 function Bars({ move, log }: { move: MoveId; log: readonly Go[] }) {
-  const { look } = useEnv(), show = log.slice(-8), high = 92, groups = show.reduce<{ step: number; n: number }[]>((all, l) => { const end = all[all.length - 1]; if (end && end.step === l.step) end.n += 1; else all.push({ step: l.step, n: 1 }); return all; }, []), unit = MOVEMENTS[move].steps[0].unit === 'seconds' ? 'seconds' : 'reps';
+  const { look } = useEnv(), roomy = useRoomy(), wide = roomy ? 84 : BAR, show = log.slice(roomy ? -4 : -8), high = 92, groups = show.reduce<{ step: number; n: number }[]>((all, l) => { const end = all[all.length - 1]; if (end && end.step === l.step) end.n += 1; else all.push({ step: l.step, n: 1 }); return all; }, []), unit = MOVEMENTS[move].steps[0].unit === 'seconds' ? 'seconds' : 'reps';
   return (
     <View accessible accessibilityLabel={`Your last ${show.length} practices. ${show.map((l) => `December ${l.on}, ${MOVEMENTS[move].steps[l.step].short}, ${l.done} ${unit}`).join('. ')}`}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', height: high + 26, gap: 6 }}>
         <View style={{ position: 'absolute', left: 0, right: 0, bottom: high, height: 1.5, backgroundColor: look.deep }} />
         {show.map((l, i) => { const share = Math.min(1, l.done / MOVEMENTS[move].steps[l.step].dose), now = i === show.length - 1; return (
-          <View key={`${l.on}${i}`} style={{ flex: 1, maxWidth: BAR, alignItems: 'center', justifyContent: 'flex-end' }}><T s={16} f={now ? 'strong' : 'body'} lh={1.4} c={now ? look.ink : look.soft}>{String(l.done)}</T><View style={{ width: '100%', height: Math.max(6, high * share), borderTopLeftRadius: 6, borderTopRightRadius: 6, backgroundColor: now ? look.accent : look.deep }} /></View>); })}
+          <View key={`${l.on}${i}`} style={{ flex: 1, maxWidth: wide, alignItems: 'center', justifyContent: 'flex-end' }}><T s={16} f={now ? 'strong' : 'body'} lh={1.4} c={now ? look.ink : look.soft}>{String(l.done)}</T><View style={{ width: '100%', height: Math.max(6, high * share), borderTopLeftRadius: 6, borderTopRightRadius: 6, backgroundColor: now ? look.accent : look.deep }} /></View>); })}
       </View>
-      <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>{groups.map((p, i) => <View key={i} style={{ flex: p.n, maxWidth: p.n * BAR + (p.n - 1) * 6, borderTopWidth: 2, borderTopColor: look.line, paddingTop: 4 }}>{p.n > 1 ? <T s={16} c={look.soft} lh={1.2} lines={2}>{MOVEMENTS[move].steps[p.step].short}</T> : null}</View>)}</View>
+      <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>{groups.map((p, i) => <View key={i} style={{ flex: p.n, maxWidth: p.n * wide + (p.n - 1) * 6, borderTopWidth: 2, borderTopColor: look.line, paddingTop: 4 }}>{p.n > 1 ? <T s={16} c={look.soft} lh={1.2} lines={2}>{MOVEMENTS[move].steps[p.step].short}</T> : null}</View>)}</View>
     </View>
   );
 }

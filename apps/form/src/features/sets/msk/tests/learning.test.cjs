@@ -2,7 +2,7 @@
 // and keeps planted feet and hands where they are.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFileSync, existsSync } = require('node:fs');
+const { readFileSync, statSync } = require('node:fs');
 const { dirname, join, resolve } = require('node:path');
 const ts = require('typescript');
 const { transpileCached } = require('../../../../integration/tests/fixtures/transpile-cache.cjs');
@@ -55,7 +55,7 @@ test('every movement has a safe place, a check with a way out, and pictures for 
     assert.equal(m.steps.length, 5);
     assert.ok(m.place.length >= 3 && m.review.length > 20);
     assert.equal(m.check.answers[2][0], 'Not today');
-    for (const pose of [m.real, m.check.pose, ...m.steps.map(s => s.pose)]) for (const end of [0, 1]) assert.ok(existsSync(join(root, `assets/${pose}-${end}.webp`)), `${pose}-${end}`);
+    for (const pose of [m.real, m.check.pose, ...m.steps.map(s => s.pose)]) for (const end of [0, 1]) assert.ok(statSync(join(root, `assets/${pose}-${end}.webp`)).size > 12000, `${pose}-${end} is half drawn`);
   }
 });
 
