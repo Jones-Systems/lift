@@ -65,7 +65,8 @@ export const middle = ([a, b]: Range) => (a + b) / 2;
 /** One palm is a piece of cooked fish or meat the size of a palm: about 85 g, or near 22 g of protein. */
 export const PALM = 22;
 const r0 = Math.round;
-export const grams = ([a, b]: Range) => (r0(a) === r0(b) ? `${r0(a)} g` : `${r0(a)} to ${r0(b)} g`);
+/** The unit never drops to a line of its own. */
+export const grams = ([a, b]: Range) => (r0(a) === r0(b) ? `${r0(a)}\u00a0g` : `${r0(a)} to ${r0(b)}\u00a0g`);
 export function palms(range: Range): string {
   const half = r0((middle(range) / PALM) * 2);
   if (half <= 0) return 'less than half a palm';

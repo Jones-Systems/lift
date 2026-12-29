@@ -16,7 +16,7 @@ const MEALS3: readonly Meal[] = ['breakfast', 'lunch', 'dinner'];
 const DAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const, TRAIN = [0, 3, 5];
 /** What each brush stands for: toast and coffee, a sandwich, a palm or more of the main thing. */
 const MEANS: Record<Brush, Readonly<{ range: Range | null; name: string; like: string; high: number }>> = {
-  little: { range: [3, 9], name: 'Little', like: 'toast, fruit, coffee', high: 0.26 }, some: { range: [11, 19], name: 'Some', like: 'yogurt, a cheese sandwich', high: 0.58 }, plenty: { range: [22, 34], name: 'Plenty', like: 'a palm of fish, meat or tofu', high: 1 }, blank: { range: null, name: 'Can’t say', like: 'left out, not guessed', high: 0 },
+  little: { range: [3, 9], name: 'Little', like: 'toast, fruit, coffee', high: 0.26 }, some: { range: [11, 19], name: 'Some', like: 'yogurt, a cheese sandwich', high: 0.58 }, plenty: { range: [22, 34], name: 'Plenty', like: 'a palm of fish, meat or tofu', high: 1 }, blank: { range: null, name: 'Skip', like: 'left out, not guessed', high: 0 },
 };
 const BRUSHES = Object.keys(MEANS) as Brush[];
 const empty: Field = { breakfast: Array<Brush>(7).fill('blank'), lunch: Array<Brush>(7).fill('blank'), dinner: Array<Brush>(7).fill('blank') };
@@ -97,7 +97,7 @@ function Paint({ kept }: { kept: Kept<State> }) {
   const fill = (meal: Meal) => change({ field: { ...field, [meal]: Array<Brush>(7).fill(brush) } }, { at: 'paint', text: `${cap(meal)}, all week` }), known = MEALS3.reduce((n, m) => n + field[m].filter((b) => b !== 'blank').length, 0);
   return (
     <V s={`px22 pt18 pb20 ${short ? 'g10' : 'g16'}`}>
-      <Head back="Progress" onBack={() => go('home')} choices={() => go('choices')} title="How much protein, roughly?" />
+      <Head back="Progress" onBack={() => go('home')} choices={() => go('choices')} title="Protein, roughly?" />
       <V s="g8">
         <V s="row wrap g8" >{BRUSHES.map((b) => <Chip key={b} id={`v10-brush-${b}`} role="radio" on={brush === b} label={MEANS[b].name} onPress={() => change({ brush: b })} />)}</V>
         <T r="small" c="soft">{`${MEANS[brush].name}: ${MEANS[brush].like}`}</T>
@@ -122,7 +122,7 @@ const FIXES: Readonly<Record<Meal, readonly Fix[]>> = {
 function Read({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept, lead = now.prefs.lead, rows = MEALS3.flatMap((m) => { const r = usual(now.field[m]); return r ? [{ m, r }] : []; }), low = [...rows].sort((a, b) => middle(a.r) - middle(b.r))[0], fixes = low ? FIXES[low.m] : [], pick = fixes.find((f) => f.id === now.change);
   if (!rows.length) return (
-    <V s="px22 pt18 pb24 g18"><Head back="The week" onBack={() => go('paint')} title="Nothing to add up" /><T>That’s an honest answer. There’s no catching up to do, and next Sunday starts clean.</T><T c="soft">If one meal is easier to remember, breakfast alone is enough.</T><Button id="v10-tryone" tone="quiet" label="Just do breakfast" onPress={() => change({ view: 'paint', brush: 'little' })} /><Link id="v10-leave" label="Leave it this week" onPress={() => go('home')} /></V>
+    <V s="px22 pt18 pb24 g18"><Head choices={() => go('choices')} back="The week" onBack={() => go('paint')} title="Nothing to add up" /><T>That’s an honest answer. There’s no catching up to do, and next Sunday starts clean.</T><T c="soft">If one meal is easier to remember, breakfast alone is enough.</T><Button id="v10-tryone" tone="quiet" label="Just do breakfast" onPress={() => change({ view: 'paint', brush: 'little' })} /><Link id="v10-leave" label="Leave it this week" onPress={() => go('home')} /></V>
   );
   const day = add(...rows.map((x) => x.r)), most = Math.max(...rows.map((x) => x.r[1])) + 4;
   return (
@@ -132,7 +132,7 @@ function Read({ kept }: { kept: Kept<State> }) {
       <V s="g12">{rows.map(({ m, r }) => <V key={m} s="g4"><V s="row between"><T r={m === low.m ? 'strong' : 'body'}>{cap(m)}</T><T r="strong">{lead1(r, lead)}</T></V>
         <V s="h14 r7 bg:quiet hide">{m === low.m && pick ? <V s="abs h14 r7 bg:mark" style={{ width: `${((r[1] + pick.range[1]) / most) * 100}%` }} /> : null}<V s="abs h14 r7 bg:main" style={{ width: `${(middle(r) / most) * 100}%` }} /></V></V>)}</V>
       <V s="g8"><T r="head">{`One change, at ${low.m}`}</T><T c="soft">It has the least, so it has the most room. Pick one, or none.</T>
-        <V s="g8">{fixes.map((f) => { const on = now.change === f.id; return <Tap key={f.id} id={`v10-fix-${f.id}`} label={`${f.name}, ${say(f.range, lead)}`} role="radio" on={on} onPress={() => change({ change: on ? null : f.id }, { at: 'fix', text: on ? 'No change this week' : 'Yours for the week' })} s={`row center between g10 px16 py12 r22 ${on ? 'bg:tint' : 'bg:quiet'}`}><T r="strong" style={{ flexShrink: 1 }}>{f.name}</T><T r="smallStrong" c="main">{lead === 'grams' ? `+ ${grams(f.range)}` : cap(say(f.range, lead, false))}</T></Tap>; })}</V>
+        <V s="g8">{fixes.map((f) => { const on = now.change === f.id; return <Tap key={f.id} id={`v10-fix-${f.id}`} label={`${f.name}, ${say(f.range, lead)}`} role="radio" on={on} onPress={() => change({ change: on ? null : f.id }, { at: 'fix', text: on ? 'No change this week' : 'Yours for the week' })} s={`row wrap center between gx10 px16 py12 r22 ${on ? 'bg:tint' : 'bg:quiet'}`}><T r="strong">{f.name}</T><T r="smallStrong" c="main">{lead === 'grams' ? `+ ${grams(f.range)}` : cap(say(f.range, lead, false))}</T></Tap>; })}</V>
         <Did at="fix" />
       </V>
       <Button id="v10-finish" label={pick ? 'See you next Sunday' : 'Leave it as it is'} onPress={() => go('home')} />
@@ -144,7 +144,7 @@ function Next({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept, lead = now.prefs.lead, before = usual(lastWeek.breakfast)!, after = usual(now.field.breakfast)!;
   return (
     <V s="px22 pt18 pb24 g18">
-      <Head back="Progress" onBack={() => go('home')} title="Breakfast changed." />
+      <Head choices={() => go('choices')} back="Progress" onBack={() => go('home')} title="Breakfast changed." />
       <T>{`You tried yogurt on most mornings. Breakfast went from ${lead === 'words' ? 'a little protein to some' : `${lead1(before, lead)} to ${lead1(after, lead)}`}.`}</T>
       <V s="g6"><T r="small" c="soft">The week before</T><Band row={lastWeek.breakfast} meal="breakfast" tall={56} /></V>
       <V s="g6"><T r="small" c="soft">This week</T><Band row={now.field.breakfast} meal="breakfast" tall={56} /><Days /></V>

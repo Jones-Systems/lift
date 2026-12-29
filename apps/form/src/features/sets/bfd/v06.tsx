@@ -47,7 +47,7 @@ export function Tomorrow({ start }: TakeProps) {
 }
 
 function Home({ kept }: { kept: Kept<State> }) {
-  const { now, go } = kept, dinner = now.meals.dinner;
+  const { big } = useLook(), { now, go } = kept, dinner = now.meals.dinner;
   return (
     <V s="px22 pt18 pb24 g26">
       <Head note="Wednesday evening" title="Tomorrow is a training day." choices={() => go('choices')} />
@@ -58,7 +58,7 @@ function Home({ kept }: { kept: Kept<State> }) {
       <V s="row wrap gx24">{now.ready ? <Link id="v6-again" label="See tomorrow" icon="chevron-right" onPress={() => go('plan')} /> : null}{now.ready ? <Link id="v6-after" label="Tomorrow, after training" icon="chevron-right" onPress={() => go('after')} /> : null}<Link id="v6-week" label="Last week’s dinners" icon="chevron-right" onPress={() => go('week')} /></V>
       <V s="g14 pt4">
         <T r="head">After that</T>
-        {[['Friday', 'Rest', 'Dinner is wide open'], ['Saturday', 'Full body, 9:00 AM', 'Breakfast comes after']].map(([d, what, food]) => <V key={d} s="row g14"><V s="w86"><T r="strong">{d}</T></V><V s="f1"><T>{what}</T><T r="small" c="soft">{food}</T></V></V>)}
+        {[['Friday', 'Rest', 'Dinner is wide open'], ['Saturday', 'Full body, 9:00 AM', 'Breakfast comes after']].map(([d, what, food]) => <V key={d} s={big ? 'g2' : 'row g14'}><V s={big ? '' : 'w86'}><T r="strong">{d}</T></V><V s={big ? '' : 'f1'}><T>{what}</T><T r="small" c="soft">{food}</T></V></V>)}
       </V>
     </V>
   );
@@ -79,18 +79,18 @@ function Day({ kept }: { kept: Kept<State> }) {
       <V s="g4">{DAY[when].map((row) => {
         if (row.slot === 'train') return (
           <Rise key="train"><V s="bg:tint px22 py16 g6">
-            <V s={big ? 'g2' : 'row g14'}><V s="w72"><T r="head" c="main">{row.at}</T></V><V s="f1 g2"><T r="head">Lower body</T><T c="soft">35 minutes. You start it.</T></V></V>
+            <V s={big ? 'g2' : 'row g14'}><V s={big ? '' : 'w72'}><T r="head" c="main">{row.at}</T></V><V s="f1 g2"><T r="head">Lower body</T><T c="soft">35 minutes. You start it.</T></V></V>
             <V s={big ? '' : 'ml86'}><Link id="v6-move" label={now.open === 'train' ? 'Leave it there' : 'Move training'} onPress={() => change({ open: now.open === 'train' ? null : 'train' })} /></V>
             {now.open === 'train' ? <Rise s="row wrap g8">{(Object.keys(WHEN) as When[]).filter((w) => w !== when).map((w) => <Chip key={w} id={`v6-when-${w}`} label={WHEN[w]} onPress={() => move(w)} />)}</Rise> : null}
             <Did at="train" />
           </V></Rise>
         );
         const slot = row.slot, id = meals[slot], open = now.open === slot, r = id ? range(id) : null;
-        if (!id) return <Tap key={slot} id={`v6-${slot}`} label={`${cap(slot)}, nothing planned`} onPress={() => change({ meals: { ...meals, [slot]: OPTIONS[slot][0] }, open: slot })} s="row g14 px22 py8"><V s="w72"><T r="head" c="soft">{row.at}</T></V><T c="soft">{`${cap(slot)}, whatever you like`}</T></Tap>;
+        if (!id) return <Tap key={slot} id={`v6-${slot}`} label={`${cap(slot)}, nothing planned`} onPress={() => change({ meals: { ...meals, [slot]: OPTIONS[slot][0] }, open: slot })} s="row g14 px22 py8"><V s={big ? '' : 'w72'}><T r="head" c="soft">{row.at}</T></V><T c="soft">{`${cap(slot)}, whatever you like`}</T></Tap>;
         return (
           <Rise key={slot}>
             <Tap id={`v6-${slot}`} label={`${row.at}, ${slot}: ${name(id)}. Change`} onPress={() => change({ open: open ? null : slot })} s={`px22 py10 ${big ? 'g2' : 'row g14'}`}>
-              <V s="w72"><T r="head" c="soft">{row.at}</T></V>
+              <V s={big ? '' : 'w72'}><T r="head" c="soft">{row.at}</T></V>
               <V s="f1 g2"><T r="strong">{short ? shortName(id) : name(id)}</T><T r="small" c="soft">{[r ? cap(say(r, lead)) : 'Fish, chicken, tofu or beans if you see them', row.why].filter(Boolean).join(', ')}</T></V>
               {big ? null : <V s="pt4"><Ico n={open ? 'chevron-up' : 'chevron-down'} c="soft" px={18} /></V>}
             </Tap>
@@ -118,10 +118,10 @@ function After({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept, id = now.meals.dinner ?? 'salmon', r = range(id);
   return (
     <V s="px22 pt18 pb24 g22">
-      <Head note="Thursday, 6:25 PM" back="Plan" onBack={() => go('home')} title={now.after ? 'Enjoy the evening.' : 'Training’s done. Dinner’s next.'} />
+      <Head choices={() => go('choices')} note="Thursday, 6:25 PM" back="Plan" onBack={() => go('home')} title={now.after ? 'Enjoy the evening.' : 'Training’s done. Dinner’s next.'} />
       {now.after ? <><Did at="after" /><T c="soft">{now.after === 'had' ? 'That’s all. Saturday is the next training day, so the next question is on Friday evening.' : 'No need to say what. Plans are allowed to change.'}</T><Link id="v6-to-week" label="Last week’s dinners" icon="chevron-right" onPress={() => go('week')} /></> : (
         <>
-          <V s="bg:tint r28 px20 py18 g6"><T r="head">{name(id)}</T>{r ? <T c="soft">{cap(say(r, now.prefs.lead))}</T> : null}<T r="small" c="soft">{now.tonight ? 'You took the salmon out last night.' : 'Still frozen? Eggs on toast does the same job in five minutes.'}</T></V>
+          <V s="bg:tint r28 px20 py18 g6"><T r="head">{name(id)}</T>{r ? <T c="soft">{cap(say(r, now.prefs.lead))}</T> : null}<T r="small" c="soft">{now.tonight ? 'You got it ready last night.' : 'Not ready? Eggs on toast takes five minutes.'}</T></V>
           <V s="g10"><Button id="v6-had" label="Having it" onPress={() => change({ after: 'had' }, { at: 'after', text: 'Dinner as planned' })} /><Button id="v6-other" tone="line" label="Something else tonight" onPress={() => change({ after: 'other' }, { at: 'after', text: 'Changed, and that’s fine' })} /></V>
         </>
       )}

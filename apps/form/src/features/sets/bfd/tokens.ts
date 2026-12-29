@@ -50,7 +50,7 @@ const NUMBER: Record<string, readonly (keyof ViewStyle)[]> = {
 const WORD: Record<string, ViewStyle> = {
   row: { flexDirection: 'row' }, wrap: { flexWrap: 'wrap' }, center: { alignItems: 'center' }, start: { alignItems: 'flex-start' }, end: { alignItems: 'flex-end' }, base: { alignItems: 'baseline' }, stretch: { alignItems: 'stretch' },
   mid: { justifyContent: 'center' }, between: { justifyContent: 'space-between' }, foot: { justifyContent: 'flex-end' }, grow: { flexGrow: 1 }, shrink: { flexShrink: 1 }, still: { flexShrink: 0 },
-  abs: { position: 'absolute' }, fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, hide: { overflow: 'hidden' }, full: { width: '100%' }, half: { width: '48%' }, whole: { width: '100%', height: '100%' }, self: { alignSelf: 'flex-start' }, selfmid: { alignSelf: 'center' }, selfend: { alignSelf: 'flex-end' },
+  abs: { position: 'absolute' }, fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }, hide: { overflow: 'hidden' }, full: { width: '100%' }, fit: { maxWidth: '100%' }, half: { width: '48%' }, whole: { width: '100%', height: '100%' }, self: { alignSelf: 'flex-start' }, selfmid: { alignSelf: 'center' }, selfend: { alignSelf: 'flex-end' },
 };
 const made = new Map<string, ViewStyle>();
 /** Layout in short words on the point scale: `box(c, 'row center g12 px22 bg:tint r24')`. */

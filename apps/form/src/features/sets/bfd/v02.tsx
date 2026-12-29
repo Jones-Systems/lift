@@ -10,7 +10,7 @@ const BY: Record<Size, number> = { smaller: 0.7, usual: 1, bigger: 1.4 };
 const sized = (id: MealId, s: Size): Range => { const [a, b] = mealRange(id); return [a * BY[s], b * BY[s]]; };
 const ALL = Object.keys(MEALS) as MealId[];
 const likely: Record<MealTime, MealId> = { breakfast: 'yogurt', lunch: 'lentil', dinner: 'salmon' };
-const often: Record<MealId, string> = { yogurt: 'Most weekdays', oats: 'Now and then', eggs: 'Weekends, mostly', peanut: 'When you’re in a hurry', lentil: 'Twice this week', chicken: 'About once a week', tuna: 'Fridays, often', salmon: 'Last had on Tuesday', pasta: 'Once a week or so', tofu: 'Last had on Monday' };
+const often: Record<MealId, string> = { yogurt: 'Most weekdays', oats: 'Now and then', eggs: 'Weekends, mostly', peanut: 'When you’re in a hurry', lentil: 'Twice in the last week', chicken: 'Twice in the last week', tuna: 'Fridays, often', salmon: 'Last had on Tuesday', pasta: 'Twice in the last week', tofu: 'Last had on Monday' };
 
 function launch(start: string | null): State {
   const base: State = { prefs: START_PREFS, view: 'home', open: null, at: 'breakfast', had: {}, show: 'yogurt', usual: ALL, picking: ['yogurt', 'eggs'] };
@@ -36,13 +36,13 @@ export function Usuals({ start }: TakeProps) {
 }
 
 function Home({ kept }: { kept: Kept<State> }) {
-  const { short } = useLook(), { now, change, go } = kept, { at, had, show } = now, lead = now.prefs.lead, done = had[at], others = now.usual.filter((id) => MEALS[id].at === at && id !== show);
+  const { short, big } = useLook(), { now, change, go } = kept, { at, had, show } = now, lead = now.prefs.lead, done = had[at], others = now.usual.filter((id) => MEALS[id].at === at && id !== show);
   const note = (id: MealId) => { change({ had: { ...had, [at]: { id, size: 'usual' } }, show: id }, { at: 'meal', text: `${MEALS[id].short} noted` }); };
   const count = TIMES.filter((t) => had[t]).length, sum = add(...TIMES.flatMap((t) => (had[t] ? [sized(had[t]!.id, had[t]!.size)] : []))), next = TIMES.find((t) => !had[t]);
   return (
     <V s="pt18 pb20 g14">
       <V s="px22"><Head note={`${TRAINING.today} at ${TRAINING.at}`} choices={() => go('choices')} />
-        <V s="row g20">{TIMES.map((t) => (
+        <V s="row wrap gx14">{TIMES.map((t) => (
           <Tap key={t} id={`v2-${t}`} label={`${cap(t)}${had[t] ? ', noted' : ''}`} role="radio" on={t === at} onPress={() => change({ at: t, show: had[t]?.id ?? likely[t] })} s="mid">
             <V s="row center g4"><T r="head" c={t === at ? 'ink' : 'soft'}>{cap(t)}</T>{had[t] ? <Ico n="check" px={16} /> : null}</V>
           </Tap>
@@ -62,11 +62,11 @@ function Home({ kept }: { kept: Kept<State> }) {
       {done ? null : (
         <Side flush gap="g14">
           {others.map((id) => (
-            <Tap key={id} id={`v2-meal-${id}`} label={`${MEALS[id].name} instead`} onPress={() => change({ show: id })} s="w116 g6">
-              <Photo of={id} s="w116 h84 r20" /><T r="smallStrong">{MEALS[id].short}</T>
+            <Tap key={id} id={`v2-meal-${id}`} label={`${MEALS[id].name} instead`} onPress={() => change({ show: id })} s={big ? 'w172 g6' : 'w116 g6'}>
+              <Photo of={id} s="full h84 r20" /><T r="smallStrong">{MEALS[id].short}</T>
             </Tap>
           ))}
-          <Tap id="v2-else" label="Something else" onPress={() => go('else')} s="w116 g6"><V s="w116 h84 r20 bg:quiet center mid"><Ico n="plus" /></V><T r="smallStrong">Something else</T></Tap>
+          <Tap id="v2-else" label="Something else" onPress={() => go('else')} s={big ? 'w172 g6' : 'w116 g6'}><V s="full h84 r20 bg:quiet center mid"><Ico n="plus" /></V><T r="smallStrong">Something else</T></Tap>
         </Side>
       )}
       {count === 0 ? <Again kept={kept} /> : (
@@ -96,7 +96,7 @@ function Else({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept;
   return (
     <V s="px22 pt18 pb24 g14">
-      <Head title={`Something else for ${now.at}`} back="Today" onBack={() => go('home')} />
+      <Head choices={() => go('choices')} title={`Something else for ${now.at}`} back="Today" onBack={() => go('home')} />
       <T c="soft">Any meal, any time of day.</T>
       {ALL.filter((id) => id !== now.show).map((id) => (
         <Tap key={id} id={`v2-any-${id}`} label={`${MEALS[id].name}, note it`} onPress={() => change({ had: { ...now.had, [now.at]: { id, size: 'usual' } }, show: id, view: 'home' }, { at: 'meal', text: `${MEALS[id].short} noted` })} s="row center g14">
@@ -113,7 +113,7 @@ function Pick({ kept }: { kept: Kept<State> }) {
   const { now, change } = kept, { picking } = now, choices: readonly MealId[] = ['yogurt', 'eggs', 'oats', 'peanut', 'tuna', 'lentil'];
   return (
     <V s="px22 pt18 pb24 g16">
-      <Head note="Food" title="Which breakfasts do you really eat?" />
+      <Head choices={() => kept.go('choices')} note="Food" title="Which breakfasts do you really eat?" />
       <T c="soft">Pick up to four. Lunch and dinner fill in as you go.</T>
       <V s="row wrap between gy14">{choices.map((id) => { const on = picking.includes(id); return (
         <Tap key={id} id={`v2-pick-${id}`} label={MEALS[id].name} role="checkbox" on={on} onPress={() => change({ picking: on ? picking.filter((x) => x !== id) : [...picking, id].slice(-4) })} s="g6 half">
@@ -128,16 +128,16 @@ function Pick({ kept }: { kept: Kept<State> }) {
 
 /** Looking back means seeing what you repeat, not a score. */
 function Repeats({ kept }: { kept: Kept<State> }) {
-  const { now, change, go } = kept, tally = new Map<MealId, number>();
+  const { big } = useLook(), { now, change, go } = kept, tally = new Map<MealId, number>();
   WEEK.forEach((d) => d.meals.forEach((id) => tally.set(id, (tally.get(id) ?? 0) + 1)));
   const top = [...tally].sort((a, b) => b[1] - a[1]), times = ['', 'once', 'twice', 'three times', 'four times'];
   return (
     <V s="px22 pt18 pb24 g16">
-      <Head title="Eight meals made your week" back="Today" onBack={() => go('home')} />
+      <Head choices={() => go('choices')} title={`${['', 'One meal', 'Two meals', 'Three meals', 'Four meals', 'Five meals', 'Six meals', 'Seven meals', 'Eight meals', 'Nine meals', 'Ten meals'][top.length]} made your week`} back="Today" onBack={() => go('home')} />
       <V s="g6"><Photo of={top[0][0]} s="full h170 r28" /><T r="head">{`${MEALS[top[0][0]].short}, ${times[top[0][1]]}`}</T><Guess range={mealRange(top[0][0])} lead={now.prefs.lead} tail={now.prefs.lead === 'words'} /></V>
-      <Side gap="g14">{top.slice(1).map(([id, n]) => <V key={id} s="w116 g6"><Photo of={id} s="w116 h84 r20" /><T r="smallStrong">{MEALS[id].short}</T><T r="small" c="soft">{cap(times[n])}</T></V>)}</Side>
+      <Side gap="g14">{top.slice(1).map(([id, n]) => <V key={id} s={big ? 'w172 g6' : 'w116 g6'}><Photo of={id} s="full h84 r20" /><T r="smallStrong">{MEALS[id].short}</T><T r="small" c="soft">{cap(times[n])}</T></V>)}</Side>
       <V s="bg:quiet r24 px16 py14 g8">
-        <T>Of your breakfasts, oatmeal has the least protein. An egg beside it changes that, if you’d like one.</T>
+        <T>Of last week’s breakfasts, oatmeal had the least protein. An egg beside it changes that, if you’d like one.</T>
         <V s="row wrap g8"><Chip id="v2-tweak" label="Suggest that next time" onPress={() => change({}, { at: 'tweak', text: 'It’ll show under oatmeal' })} /></V>
         <Did at="tweak" />
       </V>

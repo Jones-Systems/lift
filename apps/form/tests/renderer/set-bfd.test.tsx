@@ -21,7 +21,7 @@ describe('food and protein', () => {
     expect(low).toBeLessThan(high);
     expect(b - a).toBeLessThan(high - low);
     for (const id of Object.keys(MEALS) as (keyof typeof MEALS)[]) {
-      expect(say(mealRange(id), 'grams')).toMatch(/^roughly \d+ (to \d+ )?g of protein$/);
+      expect(say(mealRange(id), 'grams')).toMatch(/^roughly \d+( to \d+)?\sg of protein$/);
       expect(say(mealRange(id), 'words')).not.toMatch(/\d/);
     }
     expect(total([])).toEqual([0, 0]);

@@ -41,11 +41,11 @@ export function Shop({ start }: TakeProps) {
 }
 
 function Week({ kept }: { kept: Kept<State> }) {
-  const { now, change, go } = kept, days = [['Mon', 'Upper body', true], ['Thu', TRAINING.today, false], ['Sat', 'Full body', false]] as const, started = Object.keys(now.basket).length > 0;
+  const { big } = useLook(), { now, change, go } = kept, days = [['Mon', 'Upper body', true], ['Thu', TRAINING.today, false], ['Sat', 'Full body', false]] as const, started = Object.keys(now.basket).length > 0;
   return (
     <V s="px22 pt18 pb20 g24">
       <Head note="Plan" title={'Your week,\nyour pace.'} choices={() => go('choices')} />
-      <V s="g12">{days.map(([day, what, done]) => <V key={day} s="row center g14"><V s="w44"><T r="strong">{day}</T></V><V s="f1"><T>{what}</T></V>{done ? <V s="row center g4"><Ico n="check" px={18} /><T r="small" c="soft">Done</T></V> : <T r="small" c="soft">{day === 'Thu' ? `Today, ${TRAINING.at}` : '9:00 AM'}</T>}</V>)}</V>
+      <V s="g12">{days.map(([day, what, done]) => <V key={day} s={big ? 'g2' : 'row center g14'}><V s={big ? '' : 'w44'}><T r="strong">{day}</T></V><V s={big ? '' : 'f1'}><T>{what}</T></V>{done ? <V s="row center g4"><Ico n="check" px={18} /><T r="small" c="soft">Done</T></V> : <T r="small" c="soft">{day === 'Thu' ? `Today, ${TRAINING.at}` : '9:00 AM'}</T>}</V>)}</V>
       <V s="bg:tint r28 px20 py18 g12">
         <V s="g4"><T r="head">Food for the week</T><T>{started ? `${cap(plural(covered(now)))} sorted so far.` : 'Pick a few things with protein at the store. After that, food needs nothing from you.'}</T></V>
         <Button id="v4-open" label={started ? 'Back to the basket' : 'Fill the week'} onPress={() => go('home')} />
@@ -58,7 +58,7 @@ function Week({ kept }: { kept: Kept<State> }) {
 
 /** One thing in the stack, as tall as the meals it covers. Opening it grows it in place. */
 function Block({ meals, unit, open, tone, children }: { meals: number; unit: number; open?: boolean; tone: string; children: ReactNode }) {
-  const { c } = useLook(), at = useGlide(Math.max(meals * unit, meals ? 54 : 0));
+  const { c, scale } = useLook(), at = useGlide(Math.max(meals * unit, meals ? 26 + 28 * scale : 0));
   return <Animated.View style={[box(c, `r20 hide ${tone}`), { minHeight: at }, open ? null : { height: at }]}>{children}</Animated.View>;
 }
 
@@ -71,7 +71,7 @@ function Basket({ kept }: { kept: Kept<State> }) {
       <V s="row wrap center g8"><T c="soft">Cooking for</T>{[1, 2, 4].map((p) => <Chip key={p} id={`v4-for-${p}`} role="radio" on={now.people === p} label={['', 'Me', 'Two', '', 'Four'][p]} onPress={() => change({ people: p })} />)}</V>
       <V s="g4">
         {left ? <Block meals={left} unit={unit} tone="bg:quiet"><V s="f1 px18 mid"><T c="soft">{none ? 'Seven lunches and seven dinners. Add something below and see how far it goes.' : left < 3 ? `${cap(plural(left))} open` : `${cap(plural(left))} still open. Leftovers and eating out count too.`}</T></V></Block> : <T r="small" c="soft">{n > MEALS_WEEK ? `And ${plural(n - MEALS_WEEK)} spare for next week or the freezer.` : 'Nothing left to think about.'}</T>}
-        {ids.map((id, i) => { const on = open === id, m = mealsOf(now, id), tall = m * unit > 84; return (
+        {ids.map((id, i) => { const on = open === id, m = mealsOf(now, id), tall = m * unit > 30 + 54 * scale; return (
           <Block key={id} meals={m} unit={unit} open={on} tone={i % 2 ? 'bg:tint' : 'bg:line'}>
             <Tap id={`v4-${id}`} label={`${nameOf(now, id)}, ${plural(m)}. Change`} onPress={() => change({ open: on ? null : id })} s={`row between g12 px18 py12 ${on ? '' : 'grow'} ${tall ? 'start' : 'center'}`}>
               <V s="shrink"><T r={tall ? 'head' : 'strong'}>{nameOf(now, id)}</T>{tall || on ? <T r="small" c="soft">{`${basket[id] > 1 ? `${basket[id]} × ` : ''}${of(id).pack}`}</T> : null}</V><T r="strong" c="main">{plural(m)}</T>

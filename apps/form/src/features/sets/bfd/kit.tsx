@@ -36,12 +36,16 @@ export function Tap({ s = '', label, onPress, id, role = 'button', on, up, disab
     </Pressable>
   );
 }
-export const Ico = ({ n, c = 'main', px = size.icon }: { n: IconName; c?: ColorName; px?: number }) => <Icon name={n} size={px} color={useLook().c[c]} />;
+/** Grows a little with the text and is never squeezed by it. */
+export function Ico({ n, c = 'main', px = size.icon }: { n: IconName; c?: ColorName; px?: number }) {
+  const look = useLook(), by = Math.round(px * Math.min(look.scale, 1.3));
+  return <View style={[box(look.c, 'still center mid'), { width: by, height: by }]}><Icon name={n} size={by} color={look.c[c]} /></View>;
+}
 
 export function Button({ label, onPress, id, tone = 'main', icon, disabled, grow }: { label: string; onPress: () => void; id: string; tone?: 'main' | 'quiet' | 'line'; icon?: IconName; disabled?: boolean; grow?: boolean }) {
   const skin = { main: 'bg:main', quiet: 'bg:tint', line: 'bg:clear bd:edge' }[tone];
   return (
-    <Tap id={id} label={label} onPress={onPress} disabled={disabled} s={`row center mid g8 px24 py12 mh54 r28 ${skin}${grow ? ' f1' : ''}`}>
+    <Tap id={id} label={label} onPress={onPress} disabled={disabled} s={`row center mid g8 px24 py12 mh54 r28 fit ${skin}${grow ? ' f1' : ''}`}>
       {icon ? <Ico n={icon} c={tone === 'main' ? 'onMain' : 'main'} px={size.iconSmall} /> : null}
       <T r="button" center c={tone === 'main' ? 'onMain' : 'ink'} style={shrink}>{label}</T>
     </Tap>
@@ -58,7 +62,7 @@ export function Link({ label, onPress, id, icon, hint, end, mid }: { label: stri
 }
 export function Chip({ label, on, onPress, id, role = 'button', hint, icon }: { label: string; on?: boolean; onPress: () => void; id: string; role?: 'button' | 'radio' | 'checkbox'; hint?: string; icon?: IconName }) {
   return (
-    <Tap id={id} label={hint ?? label} role={role} on={on} onPress={onPress} s={`row center g6 px16 py9 r22 ${on ? 'bg:main bd:main' : 'bg:card bd:edge'}`}>
+    <Tap id={id} label={hint ?? label} role={role} on={on} onPress={onPress} s={`row center g6 px16 py9 r22 fit ${on ? 'bg:main bd:main' : 'bg:card bd:edge'}`}>
       {icon ? <Ico n={icon} c={on ? 'onMain' : 'main'} px={size.iconSmall} /> : null}
       <T r="smallStrong" c={on ? 'onMain' : 'ink'} style={shrink}>{label}</T>
     </Tap>
@@ -189,14 +193,31 @@ export function Head({ title, note, back, onBack, choices, children }: { title?:
   );
 }
 
+/** Coach away from food: a few answers to tap and a box to write in. Sample replies that change nothing by themselves. */
+function Asked({ food }: { food: boolean }) {
+  const [asked, setAsked] = useState<string | null>(null), [words, setWords] = useState('');
+  const replies: readonly (readonly [string, RegExp, string])[] = [
+    ['Make it shorter', /short|time|quick|minute/i, 'Squats, deadlifts and lunges fit in 20 minutes. Nothing has changed yet. You choose on Workout.'], ['Move it', /move|tomorrow|later|day/i, 'Friday at 5:45 PM is open. You can move it on Plan.'],
+    ...(food ? [['What about dinner?', /dinner|eat|food|protein|hungry/i, 'Whatever you were planning is fine. Fish, chicken, tofu, beans or eggs in it would round the day out.'] as const] : []),
+  ];
+  const send = (q: string) => { if (q.trim()) { setAsked(q.trim()); setWords(''); } };
+  return (
+    <V s="g12">
+      {asked ? <Rise key={asked} s="g8"><V s="selfend bg:main r22 px16 py10 fit"><T c="onMain">{asked}</T></V><V s="self bg:quiet r22 px16 py10 fit"><T accessibilityLiveRegion="polite">{replies.find(([label, re]) => label === asked || re.test(asked))?.[2] ?? 'I can shorten today, or help you move it. This is a sample, so that’s all I know for now.'}</T></V></Rise> : null}
+      <V s="row wrap g8">{replies.filter(([label]) => label !== asked).map(([label], i) => <Chip key={label} id={`bfd-coach-${i}`} label={label} onPress={() => send(label)} />)}</V>
+      <Field id="bfd-coach-field" label="Ask about today" value={words} onChange={setWords} onSend={() => send(words)} />
+    </V>
+  );
+}
+
 const HOME_NAME: Record<Tab, string> = { today: 'Today', plan: 'Plan', workout: 'Workout', coach: 'Coach', progress: 'Progress' };
 /** The other tabs, kept short: enough to show where this take of food lives, and where it stays out of the way. */
-function Elsewhere({ tab, home, place, onHome }: { tab: Tab; home: Tab; place: string; onHome: () => void }) {
+function Elsewhere({ tab, home, place, food, onHome }: { tab: Tab; home: Tab; place: string; food: boolean; onHome: () => void }) {
   const words: Record<Tab, readonly [string, readonly string[]]> = {
     today: ['Hello.', [`${TRAINING.today}, ${TRAINING.minutes} minutes`, `Planned for ${TRAINING.at}. It starts when you say so.`]],
     plan: ['This week', ['Monday: Upper body, done', `Today: ${TRAINING.today}, ${TRAINING.at}`, 'Saturday: Full body, 9:00 AM']],
     workout: [TRAINING.today, ['Back squat, 3 sets of 8', 'Romanian deadlift, 3 sets of 8', 'Reverse lunge, 2 sets of 10', 'Calf raise, 2 sets of 12', 'Nothing starts by itself.']],
-    coach: ['Coach', ['Ask about today’s training, or make it shorter.']],
+    coach: ['Coach', [`${TRAINING.today} is planned for ${TRAINING.at}. Want to change anything?`]],
     progress: ['Look what adds up.', ['8 workouts in 4 weeks', '3 planned this week, 1 done']],
   };
   const [title, lines] = words[tab];
@@ -204,6 +225,7 @@ function Elsewhere({ tab, home, place, onHome }: { tab: Tab; home: Tab; place: s
     <V s="px22 pt18 g20">
       <T r="title">{title}</T>
       <V s="g10">{lines.map((l) => <T key={l}>{l}</T>)}</V>
+      {tab === 'coach' ? <Asked food={food} /> : null}
       <V s="pt8"><T c="soft">{place}</T><Link id="bfd-go-home" label={`Open ${HOME_NAME[home]}`} icon="chevron-right" onPress={onHome} /></V>
     </V>
   );
@@ -264,7 +286,7 @@ export function Frame<S extends Base>({ kept, home, place, extra, foot, bare, ch
   if (view !== 'choices') from.current = view;
   const setPrefs = (patch: Partial<Prefs>, text: string) => change({ prefs: { ...prefs, ...patch } } as Partial<S>, { at: 'aim' in patch ? 'aim' : 'on' in patch ? 'off' : 'lead', text });
   const away = tab !== home, choosing = !away && prefs.on && view === 'choices', mine = !away && prefs.on && !choosing;
-  const page = away ? <Elsewhere tab={tab} home={home} place={prefs.on ? place : 'Food is off.'} onHome={() => setTab(home)} />
+  const page = away ? <Elsewhere tab={tab} home={home} place={prefs.on ? place : 'Food is off.'} food={prefs.on} onHome={() => setTab(home)} />
     : !prefs.on ? <Off onTurnOn={() => change({ prefs: { ...prefs, on: true }, view: homeView } as unknown as Partial<S>)} />
       : choosing ? <FoodChoices prefs={prefs} set={setPrefs} onBack={() => go(from.current)} back="Food" extra={extra} /> : children;
   return (

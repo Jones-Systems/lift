@@ -79,7 +79,7 @@ function Camera({ kept }: { kept: Kept<State> }) {
   const keep = (shot: Omit<Shot, 'id' | 'at' | 'items'>) => change({ shots: [...now.shots, { ...shot, id: `n${now.next}`, at: '6:55', items: null }], next: now.next + 1, view: 'home', open: null }, { at: 'shots', text: shot.words ? 'Kept, as words' : 'Kept. Enjoy your meal' });
   return (
     <V s="grow px22 pt18 pb24 g16">
-      <Head back="Today" onBack={() => go('home')} />
+      <Head choices={() => go('choices')} back="Today" onBack={() => go('home')} />
       {now.open === 'words' ? <V s="g12"><T r="title">A few words will do</T><Field id="v9-field" label="Soup and bread at work" value={words} onChange={setWords} send="Keep these words" onSend={() => { if (words.trim()) keep({ of, words: words.trim() }); }} /><Link id="v9-tocamera" label="Use the camera" onPress={() => change({ open: null })} /></V> : (
         <>
           <Photo of={of} s="full r28 grow mh300" label={`The camera, pointed at ${MEALS[of].name.toLowerCase()}`} />
@@ -95,13 +95,13 @@ const OTHER: Readonly<Record<string, readonly string[]>> = { egg: ['tofu', 'cott
 function Sort({ kept }: { kept: Kept<State> }) {
   const { short } = useLook(), { now, change, go } = kept, lead = now.prefs.lead, pile = now.shots.filter((s) => s.items === null), shot = pile[0], sorted = now.shots.length - pile.length, [draft, setDraft] = useState<{ id: string; items: readonly Item[] } | null>(null), [words, setWords] = useState('');
   if (!shot) return (
-    <V s="grow px22 pt18 pb24 g18"><Head back="Today" onBack={() => go('home')} title="All sorted" /><Did at="sort" /><T>{`${cap(say(add(...now.shots.flatMap((s) => { const r = known(s); return r ? [r] : []; })), lead))} across the day so far, as a guess.`}</T><Button id="v9-back" label="Back to Today" onPress={() => go('home')} /></V>
+    <V s="grow px22 pt18 pb24 g18"><Head choices={() => go('choices')} back="Today" onBack={() => go('home')} title="All sorted" /><Did at="sort" /><T>{`${cap(say(add(...now.shots.flatMap((s) => { const r = known(s); return r ? [r] : []; })), lead))} across the day so far, as a guess.`}</T><Button id="v9-back" label="Back to Today" onPress={() => go('home')} /></V>
   );
   const clear = shot.of !== 'blurred' && !shot.words, items = draft?.id === shot.id ? draft.items : clear ? MEALS[shot.of as MealId].items : [], fixing = now.open === 'fix', file = (next: Shot['items'], text: string) => { setWords(''); change({ shots: now.shots.map((s) => (s.id === shot.id ? { ...s, items: next } : s)), open: null }, { at: 'sort', text }); };
   const main = items.find((i) => FOODS[i.food].main), size = (by: number) => setDraft({ id: shot.id, items: MEALS[shot.of as MealId].items.map((i) => ({ ...i, food: items[MEALS[shot.of as MealId].items.indexOf(i)]?.food ?? i.food, n: i.n * by })) }), scale = clear && items[0] ? items[0].n / MEALS[shot.of as MealId].items[0].n : 1;
   return (
     <V s="grow pb20 g14">
-      <V s="px22 pt18"><Head back="Today" onBack={() => go('home')}><V s="row center between"><T r="small" c="soft">{`${sorted + 1} of ${now.shots.length}, ${shot.at}`}</T><Did at="sort" /></V></Head></V>
+      <V s="px22 pt18"><Head choices={() => go('choices')} back="Today" onBack={() => go('home')}><V s="row center between"><T r="small" c="soft">{`${sorted + 1} of ${now.shots.length}, ${shot.at}`}</T><Did at="sort" /></V></Head></V>
       {shot.words ? <V s="mx22 bg:tint r28 px20 py24"><T r="lead">{`“${shot.words}”`}</T></V> : <Photo of={shot.of} s={`full ${short ? 'h210' : 'h330'}`} />}
       <Rise key={shot.id} s="px22 g12">
         {clear ? (
@@ -126,12 +126,12 @@ function Sort({ kept }: { kept: Kept<State> }) {
 
 /** Seven days as they looked. The one sentence says only what anyone could see in the pictures. */
 function Week({ kept }: { kept: Kept<State> }) {
-  const { now, go, change } = kept, days = [...WEEK].reverse().filter((d) => d.meals.length), open = now.open as MealId | null;
+  const { big } = useLook(), { now, go, change } = kept, days = [...WEEK].reverse().filter((d) => d.meals.length), open = now.open as MealId | null;
   return (
     <V s="pb20 g14">
-      <V s="px22 pt18"><Head back="Today" onBack={() => go('home')} title="Your week, as it looked" /><T c="soft">Fish twice, lentils twice, yogurt three times. Tap a picture for its guess.</T></V>
+      <V s="px22 pt18"><Head choices={() => go('choices')} back="Today" onBack={() => go('home')} title="Your week, as it looked" /><T c="soft">Fish twice, lentils twice, yogurt three times. Tap a picture for its guess.</T></V>
       <V s="g4">{days.map((d) => (
-        <V key={d.day} s="row g4 center"><V s="w58 pl22 mid"><T r="smallStrong">{d.day.slice(0, 3)}</T></V>
+        <V key={d.day} s="row g4 center"><V s={big ? 'w86 pl22 mid' : 'w58 pl22 mid'}><T r="smallStrong">{d.day.slice(0, 3)}</T></V>
           {d.meals.map((m) => <Tap key={m} id={`v9-w-${d.day.slice(0, 3).toLowerCase()}-${m}`} label={`${d.day}, ${MEALS[m].name}`} onPress={() => change({ open: open === m ? null : m })} s="f1"><Photo of={m} s={`full h92${open === m ? ' bd3:main' : ''}`} /></Tap>)}
           {d.meals.length < 3 ? <V s="f1" /> : null}
         </V>

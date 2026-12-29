@@ -2,7 +2,7 @@
 // menu and writes its guesses in the margin, on the menu itself. Learned from camera translation, which writes over the page
 // you are looking at instead of taking you to another one.
 import { useEffect, useState } from 'react';
-import { Button, Chip, Did, Field, Frame, Head, Link, Rise, Side, T, Tap, useKept, useLook, V, type Kept } from './kit';
+import { Button, Chip, Did, Field, Frame, Head, Ico, Link, Rise, Side, T, Tap, useKept, useLook, V, type Kept } from './kit';
 import { amountWord, cap, grams, palms, say, START_PREFS, type Base, type Lead, type Range } from './model';
 import { ms } from './tokens';
 import type { TakeProps } from '.';
@@ -61,7 +61,7 @@ function Home({ kept }: { kept: Kept<State> }) {
       <T>Show me the menu and I’ll pencil in roughly how much protein each dish has. You choose; I only read.</T>
       <V s="g10"><Button id="v7-photo" icon="search" label="Read a menu" onPress={() => go('photo')} /><Button id="v7-none" tone="quiet" label="No menu yet, it’s a diner" onPress={() => change({ view: 'menu', place: 'diner' })} /></V>
       <Talk chat={now.chat} />
-      <V s="g2"><T r="strong">Last time out</T><Tap id="v7-last" label="The Corner Table, trout. Open" onPress={() => change({ view: 'back', pick: now.pick ?? 'trout' })} s="row center between"><T c="soft">Corner Table: pan-fried trout</T></Tap></V>
+      <V s="g2"><T r="strong">Last time out</T><Tap id="v7-last" label="The Corner Table, trout. Open" onPress={() => change({ view: 'back', pick: now.pick ?? 'trout' })} s="row center between"><T c="soft">Corner Table: pan-fried trout</T><Ico n="chevron-right" px={18} /></Tap></V>
       <V s="g2"><T r="strong">Or something about training</T><T c="soft">{'Lower body at 5:45. Ask to move it, or make it shorter.'}</T></V>
     </V>
   );
@@ -76,7 +76,7 @@ function Taking({ kept }: { kept: Kept<State> }) {
   useEffect(() => { if (!taken) return undefined; const t = setTimeout(() => change({ view: 'menu', place: 'photo' }), reduce ? 0 : ms.move * 3); return () => clearTimeout(t); }, [taken, reduce, change]);
   return (
     <V s="px22 pt18 pb20 g16 grow">
-      <Head back="Coach" onBack={() => go('home')} />
+      <Head choices={() => go('choices')} back="Coach" onBack={() => go('home')} />
       <V up s="bg:card r8 px24 py26 g14 grow mid">{MENU.map((m) => <V key={m.part} s="g8 center"><T r="head">{m.part}</T>{m.dishes.map((d) => <T key={d.id} r="small" c={d.lost ? 'mark' : 'soft'} center>{`${d.name}, ${d.with}`}</T>)}</V>)}</V>
       <T center c="soft" accessibilityLiveRegion="polite">{taken ? 'Reading it…' : 'Fit the whole page in. The photo isn’t kept.'}</T>
       <Button id="v7-shutter" label="Read this page" disabled={taken} onPress={() => setTaken(true)} />
@@ -93,7 +93,7 @@ function Reading({ kept }: { kept: Kept<State> }) {
     <V s="px22 pt18 pb16 g14">
       <Head back="Coach" onBack={() => go('home')} choices={() => go('choices')} title={now.place === 'photo' ? 'Corner Table' : 'At a diner'} />
       <Side gap="g8">{MOODS.map(([id, words]) => <Chip key={id} id={`v7-mood-${id}`} role="radio" on={mood === id} label={words} onPress={() => change({ mood: mood === id ? 'all' : id })} />)}</Side>
-      <T c="soft" accessibilityLiveRegion="polite">{mood === 'all' ? now.place === 'photo' ? 'Guesses for a usual restaurant plate, in the margin.' : 'What diners usually have. The real menu may differ.' : `${n === 1 ? 'One of these fits' : `${cap(['none', 'one', 'two', 'three', 'four'][n] ?? String(n))} of these fit`}. The rest are still there.`}</T>
+      <T c="soft" accessibilityLiveRegion="polite">{mood === 'all' ? now.place === 'photo' ? 'Protein, guessed for a usual plate.' : 'What diners usually have. The real menu may differ.' : `${n === 1 ? 'One of these fits' : `${cap(['none', 'one', 'two', 'three', 'four'][n] ?? String(n))} of these fit`}. The rest are still there.`}</T>
       <V up s="bg:card r24 px18 py16 g12">
         {parts.map((p) => (
           <V key={p.part} s="g2">
@@ -125,7 +125,7 @@ function Later({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept, d = pickOf(now.pick), half = d.range ? ([d.range[0] / 2, d.range[1] / 2] as const) : null;
   return (
     <V s="px22 pt18 pb24 g22">
-      <Head back="Coach" onBack={() => go('home')} title={now.ate ? 'Thanks. That’s all.' : 'Enjoy it.'} />
+      <Head choices={() => go('choices')} back="Coach" onBack={() => go('home')} title={now.ate ? 'Thanks. That’s all.' : 'Enjoy it.'} />
       <Did at="later" />
       <V s="g4"><T r="head">{d.name}</T>{d.range && now.ate !== 'other' ? <T c="soft">{`${cap(say(now.ate === 'half' ? half! : d.range, now.prefs.lead))}, a guess`}</T> : null}</V>
       {now.ate ? <T>{now.ate === 'other' ? 'Then the guess is gone too. Nothing kept.' : 'It’s with your dinners, only for you.'}</T> : <V s="g10"><T>Afterwards, if you want the guess to be closer:</T><V s="row wrap g8"><Chip id="v7-all" label="Ate most of it" onPress={() => change({ ate: 'all' }, { at: 'later', text: 'Most of it' })} /><Chip id="v7-half" label="About half" onPress={() => change({ ate: 'half' }, { at: 'later', text: 'About half' })} /><Chip id="v7-other" label="Had something else" onPress={() => change({ ate: 'other' }, { at: 'later', text: 'Changed' })} /></V></V>}
@@ -138,7 +138,7 @@ function Places({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept, d = pickOf(now.pick);
   return (
     <V s="px22 pt18 pb24 g22">
-      <Head back="Coach" onBack={() => go('home')} title="Where you’ve eaten" />
+      <Head back="Coach" onBack={() => go('home')} choices={() => go('choices')} title="Where you’ve eaten" />
       <V s="bg:tint r28 px20 py18 g8"><T r="head">Corner Table</T><T>{`${d.name}, last Friday.`}</T><V s="row wrap g8"><Chip id="v7-same" icon="repeat" label="Same again" onPress={() => change({ pick: d.id, ate: null, view: 'later' }, { at: 'later', text: `${d.name}, noted` })} /><Chip id="v7-reopen" label="Open the menu" onPress={() => change({ view: 'menu', place: 'photo' })} /></V></V>
       <V s="g2"><T r="head">Lucky Noodle</T><T c="soft">Tofu noodles, twice in November</T></V>
       <V s="g2"><T r="head">Harbor Diner</T><T c="soft">Omelette and toast</T></V>

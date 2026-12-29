@@ -159,7 +159,7 @@ function Week({ kept }: { kept: Kept<State> }) {
   const { now, change, go } = kept, days = [...WEEK].reverse();
   return (
     <V s="px22 pt18 pb24 g20">
-      <Head title="Your last week, as you wrote it" back="Today" onBack={() => go('home')} />
+      <Head choices={() => go('choices')} title="Your last week, as you wrote it" back="Today" onBack={() => go('home')} />
       {days.map(({ day, meals }) => (
         <V key={day} s="g4">
           <T r="head">{day}</T>

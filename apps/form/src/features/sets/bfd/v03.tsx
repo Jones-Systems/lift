@@ -88,7 +88,7 @@ const Mini = ({ at }: { at: number }) => <V s="w44 h56 r14 hide bg:line foot"><V
 
 /** One portion, as tall as the screen allows. Pull the line down to how much you had; what is under it is kept. */
 function Portion({ kept, tall }: { kept: Kept<State>; tall: number }) {
-  const { c, reduce } = useLook(), { now, change } = kept, { line } = now, thing = of(now.pick), before = now.had[now.pick] ?? 0;
+  const { c, reduce, big } = useLook(), { now, change } = kept, { line } = now, thing = of(now.pick), before = now.had[now.pick] ?? 0;
   const at = useRef(new Animated.Value(line)).current, held = useRef(false), high = useRef(tall);
   useEffect(() => {
     if (held.current || reduce) { at.setValue(line); return undefined; }
@@ -112,7 +112,7 @@ function Portion({ kept, tall }: { kept: Kept<State>; tall: number }) {
       </Animated.View>
       <V s="fill px22 py24 between" style={{ pointerEvents: 'none' }}>
         <V s={line > 0.03 ? '' : 'pt12'}><T r="title">{thing.name}</T><T c="ink">{before ? `${share(before).toLowerCase() === 'about half' ? 'Half' : 'Some'} of it is left` : cap(thing.one)}</T></V>
-        <V s="row between base g12"><T r="head" accessibilityLiveRegion="polite">{line > 0.03 ? `Had ${share(line).toLowerCase()}` : share(line)}</T>{line > 0.03 && !low ? <T r="strong">The rest keeps</T> : null}</V>
+        <V s="row between base g12"><T r="head" accessibilityLiveRegion="polite">{line > 0.03 ? `Had ${share(line).toLowerCase()}` : share(line)}</T>{line > 0.03 && !low && !big ? <T r="strong">The rest keeps</T> : null}</V>
       </V>
     </View>
   );
@@ -125,7 +125,7 @@ function SmallDay({ kept }: { kept: Kept<State> }) {
   return (
     <V s={`px22 pt18 pb20 ${short ? 'g10' : 'g14'}`}>
       <Head back="Today" onBack={() => go('home')} choices={() => go('choices')} title={short || big ? undefined : before ? 'Where you left off' : 'Something small?'} />
-      <Portion kept={kept} tall={short ? 228 : 330} />
+      <Portion kept={kept} tall={short ? 228 : big ? 380 : 330} />
       <V s="row wrap g8">{([['A little', 0.15], ['Half', 0.5], ['All of it', 1]] as const).filter(([, x]) => x > before).map(([words, x]) => <Chip key={words} id={`v3-had-${words.split(' ')[0].toLowerCase()}`} role="radio" on={Math.abs(line - x) < 0.02} label={words} onPress={() => change({ line: x })} />)}</V>
       {moved ? <Button id="v3-keep" label={line >= 0.97 ? 'That’s it for now' : 'Keep the rest for later'} onPress={keep} /> : <T r="small" c="soft">{before ? 'Pull the line down if you had more, or leave it.' : 'Pull the line down to how much you had. Or pick something else.'}</T>}
       <Side gap="g10">{shown.filter((id) => id !== pick).map((id) => <Tap key={id} id={`v3-pick-${id}`} label={`${of(id).name}, ${id in had ? 'some left' : of(id).one}`} onPress={() => change({ pick: id, line: had[id] ?? 0 })} s="row center g10 pr16 pl8 py6 r22 bg:quiet"><Mini at={had[id] ?? 0} /><T r="smallStrong">{of(id).name}</T></Tap>)}</Side>

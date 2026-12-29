@@ -51,7 +51,7 @@ function Sentence({ kept }: { kept: Kept<State> }) {
   );
   return (
     <V s="g14">
-      <T r="title" style={line}>After {touch('after')}, I’ll have {touch('food')}{recipe.days === 'most days' ? ', ' : ' on '}{touch('days')}.</T>
+      <T r="title" style={line}>After {touch('after')} I’ll have {touch('food')} {recipe.days === 'most days' ? '' : 'on '}{touch('days')}</T>
       {open ? (
         <Rise key={open} s="bg:quiet r24 px8 py8">
           {PARTS[open].filter((x) => x !== recipe[open]).map((x, i) => <Tap key={x} id={`v5-pick-${i}`} label={x} onPress={() => change({ recipe: { ...recipe, [open]: x }, open: null }, { at: 'sentence', text: 'Changed' })} s="px12 py10 mid"><T>{cap(x)}</T></Tap>)}

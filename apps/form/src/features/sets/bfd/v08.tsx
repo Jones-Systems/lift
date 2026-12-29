@@ -80,7 +80,7 @@ function Day({ kept }: { kept: Kept<State> }) {
         ); })}</V>
       ) : <V s="row wrap g8"><Chip id="v8-copy" icon="repeat" label="Same breakfast and lunch as Friday" onPress={() => change({ meals: EARLY }, { at: 'ask', text: 'Copied from Friday' })} /></V>}
       {now.open && meals[now.open as Time] ? <Opened kept={kept} time={now.open as Time} /> : null}
-      {widest && !now.open ? (
+      {widest && !now.open && !trying.length ? (
         <V s="g8"><T><T r="strong">{ASK[widest.item.food].q}</T>{` It’s the widest guess today.`}</T><V s="row wrap g8">{ASK[widest.item.food].a.map(([words, n]) => <Chip key={words} id={`v8-ask-${n}`} label={words} onPress={() => answer(n)} />)}</V></V>
       ) : null}
       <Did at="ask" />
@@ -129,7 +129,7 @@ function Week({ kept }: { kept: Kept<State> }) {
   const high = Math.max(...days.map((d) => d.r?.[1] ?? 0), aim ?? 0) * 1.1, tall = 210, noted = days.filter((d) => d.r), mean: Span = [noted.reduce((n, d) => n + d.r![0], 0) / noted.length, noted.reduce((n, d) => n + d.r![1], 0) / noted.length], open = days.find((d) => d.day === now.open);
   return (
     <V s="px22 pt18 pb24 g16">
-      <Head back="Today" onBack={() => go('home')} />
+      <Head choices={() => go('choices')} back="Today" onBack={() => go('home')} />
       <V s="g2"><T r={lead === 'grams' ? 'big' : 'title'}>{lead === 'grams' ? grams(mean) : cap(say(mean, lead, false))}</T><T c="soft">on a day you noted, five days of the last six</T></V>
       <V style={{ height: tall }}>
         {aim ? <V s="abs left0 right0 h2 bg:mark" style={{ bottom: (aim / high) * tall }} /> : null}
@@ -142,7 +142,7 @@ function Week({ kept }: { kept: Kept<State> }) {
       <V s="row g6">{days.map((d) => <V key={d.day} s="f1 center"><T r="small" c="soft" center numberOfLines={1}>{d.day.slice(0, big ? 1 : 3)}</T></V>)}</V>
       {aim ? <V s="row center g8"><V s="w18 h2 bg:mark" /><T r="small" c="soft">{lead === 'grams' ? `Your own amount, ${aim} g` : 'Your own amount'}</T></V> : null}
       {open?.r ? <Rise key={open.day} s="bg:quiet r24 px16 py14 g2"><T r="strong">{`${open.day}: ${say(open.r, lead)}`}</T>{open.meals.map((m) => <T key={m} c="soft">{MEALS[m].name}</T>)}</Rise> : <T c="soft">Taller bars are wider guesses, not better days. Tap one for its meals.</T>}
-      <V s="row g8"><Ico n="info" c="soft" px={18} /><V s="f1"><T r="small" c="soft">{`Breakfast is the smallest of the three on most days. ${lead === 'grams' ? 'A glass of milk adds about 8 g.' : 'A glass of milk adds a little.'}`}</T></V></V>
+      <V s="row g8"><Ico n="info" c="soft" px={18} /><V s="f1"><T r="small" c="soft">{`Dinner brings the most on most days. ${lead === 'grams' ? 'A glass of milk at breakfast adds about 8 g.' : 'A glass of milk at breakfast adds a little.'}`}</T></V></V>
     </V>
   );
 }
