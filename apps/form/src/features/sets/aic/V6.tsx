@@ -68,7 +68,7 @@ export function V6({ start }: { start: string }) {
     <App home="progress">
       <Screen testID="v6-book" head={<Nav back={{ label: roomy ? 'Back' : 'Progress', onPress: () => setPage('recap') }} right={
         <View style={v.months}>
-          <IconBtn icon="chevron-left" label="Month before" onPress={() => { setMonth(Math.max(0, month - 1)); setOpen(null); }} disabled={month === 0} color={month === 0 ? skin.deep : skin.ink} testID="month-less" /><T r="strong">{now.name}</T>
+          <IconBtn icon="chevron-left" label="Month before" onPress={() => { setMonth(Math.max(0, month - 1)); setOpen(null); }} disabled={month === 0} color={month === 0 ? skin.deep : skin.ink} testID="month-less" /><T r="strong">{roomy ? now.name.slice(0, 3) : now.name}</T>
           <IconBtn icon="chevron-right" label="Month after" onPress={() => { setMonth(Math.min(last, month + 1)); setOpen(null); }} disabled={month === last} color={month === last ? skin.deep : skin.ink} testID="month-more" />
         </View>
       } />}

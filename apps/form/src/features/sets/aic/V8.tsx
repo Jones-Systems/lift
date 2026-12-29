@@ -130,6 +130,6 @@ function Blacked({ n }: { n: Held }) {
 }
 
 const v = StyleSheet.create({
-  list: { marginTop: sp.s20, gap: sp.s20 }, note: { gap: sp.s4 }, words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp.s8 }, word: { minHeight: k.target, minWidth: k.target, justifyContent: 'center' }, chunk: { borderRadius: rad.small, paddingHorizontal: sp.s8, paddingVertical: sp.s4 },
+  list: { marginTop: sp.s20, gap: sp.s20 }, note: { gap: sp.s4 }, words: { flexDirection: 'row', flexWrap: 'wrap', columnGap: sp.s8 }, word: { minHeight: k.target, minWidth: k.target, maxWidth: '100%', justifyContent: 'center' }, chunk: { borderRadius: rad.small, paddingHorizontal: sp.s8, paddingVertical: sp.s4 },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: sp.s12 }, mid: { alignSelf: 'center' }, cant: { gap: sp.s12, marginTop: sp.s16 }, answer: { gap: sp.s4 }, said: { flexDirection: 'row', alignItems: 'center' },
 });

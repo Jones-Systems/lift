@@ -158,9 +158,9 @@ export function Screen({ children, footer, head, tone, tabs = true, scroll = tru
 }) {
   const { skin, top, bottom, height, calm } = useEnv(), ref = useRef<ScrollView>(null), was = useRef(follow);
   useEffect(() => { if (was.current === follow) return undefined; was.current = follow; const h = setTimeout(() => ref.current?.scrollToEnd({ animated: !calm }), k.settle); return () => clearTimeout(h); }, [follow, calm]);
-  // Large text on a small phone: the answers come after the words they are about, so nothing covers what has to be read first.
-  const after = useRoomy() && height < k.tall && scroll && !pin && !!footer;
-  const body = <View style={[s.pad, !scroll && s.fill]}>{children}{after ? <View style={s.after}>{footer}</View> : null}</View>;
+  // At large text the answers come after the words they are about, so nothing covers what has to be read first.
+  const after = useRoomy() && scroll && !pin && !!footer;
+  const body = <View style={[s.pad, !scroll && s.fill]}>{children}{after ? <View style={[s.after, !tabs && { marginBottom: bottom }]}>{footer}</View> : null}</View>;
   return (
     <Ground color={tone ?? skin.paper}>
       <View testID={testID} style={[s.fill, { paddingTop: top }]}>
