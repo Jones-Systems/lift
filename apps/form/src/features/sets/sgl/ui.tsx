@@ -58,6 +58,12 @@ export function Tap({ children, onPress, label, hint, on, open, role = 'button',
 export const Hair = ({ my = 0 }: { my?: number }) => <View style={{ height: k.hair, backgroundColor: useLook().line, marginVertical: my }} />;
 export const Pic = ({ name, c, size = k.icon }: { name: IconName; c?: string; size?: number }) => <Icon name={name} size={size} color={c ?? useLook().ink} />;
 
+/** Chosen or not, for one line of a short list. */
+export function Dot({ on }: { on: boolean }) {
+  const look = useLook();
+  return <View style={{ width: k.icon, height: k.icon, borderRadius: k.icon, borderWidth: k.stroke, borderColor: on ? look.accent : look.mute, alignItems: 'center', justifyContent: 'center' }}>{on ? <View style={{ width: k.dot, height: k.dot, borderRadius: k.dot, backgroundColor: look.accent }} /> : null}</View>;
+}
+
 /* ---------------- things to press ---------------- */
 
 export function Btn({ label, onPress, kind = 'main', icon, disabled, why, testID, wide = true }: { label: string; onPress?: () => void; kind?: 'main' | 'quiet' | 'text'; icon?: IconName; disabled?: boolean; /** Said under a button that cannot be pressed yet. */ why?: string; testID?: string; wide?: boolean }) {
@@ -189,9 +195,10 @@ export function Sheet({ children, onClose, label }: { children: ReactNode; onClo
   );
 }
 /** Sideways, one beside the other, with the next one showing. */
-export function Sideways({ children, g = 12, bleed = true, label }: { children: ReactNode; g?: number; bleed?: boolean; label?: string }) {
-  const look = useLook(), out = bleed ? look.gutter : 0;
-  return <ScrollView horizontal accessibilityLabel={label} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -out, flexGrow: 0 }} contentContainerStyle={{ gap: g, paddingHorizontal: out }}>{children}</ScrollView>;
+export function Sideways({ children, g = 12, bleed = true, label, start = 0 }: { children: ReactNode; g?: number; bleed?: boolean; label?: string; /** How far along it opens. */ start?: number }) {
+  const look = useLook(), out = bleed ? look.gutter : 0, row = useRef<ScrollView | null>(null);
+  useEffect(() => { if (!start) return undefined; const id = requestAnimationFrame(() => row.current?.scrollTo({ x: start, animated: false })); return () => cancelAnimationFrame(id); }, [start]);
+  return <ScrollView ref={row} horizontal accessibilityLabel={label} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -out, flexGrow: 0 }} contentContainerStyle={{ gap: g, paddingHorizontal: out }}>{children}</ScrollView>;
 }
 
 /* ---------------- said the same way everywhere ---------------- */
