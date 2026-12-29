@@ -366,6 +366,26 @@ test('manual HTTP actual eight-field measurements normalize original units and c
   assert.ok(f.calls.some(call => call.path === endpoint + '?from=2026-10-11&to=2026-10-11' && call.method === 'GET'));
 }));
 
+test('manual HTTP weight correction replaces only the chosen entry and preserves its note', { timeout: 30000 }, t => fixture(t, async f => {
+  const controller = f.presentation(f.one).create(), fence = await grant(controller);
+  const payload = { kind: 'weight', value: 77, unit: 'kg', measuredOn: '2026-10-14', note: 'Synthetic entry' };
+  const original = await f.operation(controller.create(command('new-weight', payload), fence));
+  assert.equal(original.effect, 'confirmed');
+  const replacesWeight = f.writes(f.one).at(-1).response.id;
+  const update = { ...payload, value: 170, unit: 'lb', measuredOn: '2026-10-13', replacesWeight };
+  const correction = await f.operation(controller.create(command('correct-weight', update), fence));
+  assert.equal(correction.effect, 'confirmed');
+  assert.deepEqual(f.writes(f.one).at(-1).body, update);
+  await f.operation(controller.loadProgress());
+  const rows = controller.snapshot().progress.items;
+  assert.equal(rows.length, 1);
+  assert.notEqual(rows[0].id, replacesWeight);
+  assert.equal(rows[0].measuredOn, update.measuredOn);
+  assert.equal(rows[0].value, 170 * 0.45359237);
+  assert.equal(rows[0].note, payload.note);
+  assert.equal(f.rows(f.two).length, 0);
+}));
+
 test('manual HTTP committed but undelivered create recovers exact key and explicitly retries one UUID', { timeout: 30000 }, t => fixture(t, async f => {
   const firstSession = f.presentation(f.one), first = firstSession.create(), original = command('lost-delivery-original');
   f.heldCreate(f.one, true);

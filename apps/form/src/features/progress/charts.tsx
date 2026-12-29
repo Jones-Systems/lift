@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { tabular, useTextScale } from '../../variants/a/theme';
 import { L, t } from '../shared/tokens';
-import { Txt, useUiCustomization } from '../shared/ui';
+import { PlainAction, Txt, useUiCustomization } from '../shared/ui';
 import type { Bar, LiftPoint } from './model';
 
 const plotHeight = L.chart.maxBarHeight;
@@ -42,8 +42,10 @@ export function PeriodBars({ bars, summary, testID }: { bars: readonly Bar[]; su
   );
 }
 
-/** One lift over its last sessions, evenly spaced. Touch or drag to read a session; screen readers step through them. */
-export function LiftLine({ points, name, testID }: { points: readonly LiftPoint[]; name: string; testID?: string }) {
+/** Equally spaced observations. Touch or drag to read one, or step through them with a screen reader. */
+export function LiftLine({ points, name, testID, correction }: {
+  points: readonly LiftPoint[]; name: string; testID?: string; correction?: { enabled: boolean; select(key: string): void };
+}) {
   const [width, setWidth] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const found = points.findIndex(point => point.key === picked);
@@ -59,14 +61,14 @@ export function LiftLine({ points, name, testID }: { points: readonly LiftPoint[
     setPicked(points[Math.max(0, Math.min(points.length - 1, Math.round((at - inset) / inner * (points.length - 1))))]!.key);
   };
   const reading = `${point.date}: ${point.text}${point.record ? ', a best at the time' : ''}`;
-  return (
+  const chart = (
     <View testID={testID} style={s.line} accessible accessibilityRole="adjustable"
-      accessibilityLabel={`${name} for the last ${points.length === 1 ? 'session' : `${points.length} sessions`}. ${points.map(item => `${item.date}: ${item.text}`).join(', ')}.`}
+      accessibilityLabel={correction ? `${name}, entry ${index + 1} of ${points.length}` : `${name} for the last ${points.length === 1 ? 'session' : `${points.length} sessions`}. ${points.map(item => `${item.date}: ${item.text}`).join(', ')}.`}
       accessibilityValue={{ text: reading }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={event => step(event.nativeEvent.actionName === 'increment' ? 1 : -1)}>
       <View style={s.reading}>
-        <Txt role="value" testID="a-trends-lift-value">{point.text}</Txt>
+        <Txt role="value" testID={correction ? 'a-weight-value' : 'a-trends-lift-value'}>{point.text}</Txt>
         <Txt role="meta" tone="secondary">{point.record ? `${point.date} · Best at the time` : point.date}</Txt>
       </View>
       <View style={s.linePlot} onLayout={event => setWidth(event.nativeEvent.layout.width)}
@@ -77,7 +79,7 @@ export function LiftLine({ points, name, testID }: { points: readonly LiftPoint[
             <Line x1={x(index)} x2={x(index)} y1={0} y2={plotHeight} stroke={t.color.line} strokeWidth={t.stroke.selection} />
             {points.length > 1 ? <Polyline points={points.map((item, i) => `${x(i)},${y(item.value)}`).join(' ')} fill="none"
               stroke={t.color.chart} strokeWidth={t.stroke.selection} strokeLinejoin="round" strokeLinecap="round" /> : null}
-            {points.map((item, i) => (
+            {points.map((item, i) => points.length > 100 && i !== index ? null : (
               <Circle key={item.key} cx={x(i)} cy={y(item.value)} r={i === index ? t.space.s8 : t.space.s4}
                 fill={item.record || i === index ? t.color.chartSelected : t.color.canvas}
                 stroke={i === index ? t.color.canvas : item.record ? t.color.chartSelected : t.color.chart} strokeWidth={t.stroke.selection} />
@@ -93,6 +95,16 @@ export function LiftLine({ points, name, testID }: { points: readonly LiftPoint[
       ) : null}
     </View>
   );
+  if (!correction) return chart;
+  return <View style={s.line}>
+    {chart}
+    {points.length > 1 ? <View style={s.ends}>
+      <PlainAction label="Previous" chevron={null} disabled={index === 0} onPress={() => step(-1)} />
+      <PlainAction label="Next" chevron={null} disabled={index === points.length - 1} onPress={() => step(1)} />
+    </View> : null}
+    <PlainAction label="Correct this entry" captureId="a-weight-correct" disabled={!correction.enabled}
+      onPress={() => correction.select(point.key)} chevron={null} />
+  </View>;
 }
 
 /** Sets this week on a shared scale, with the typical range as a light band behind the bar. */

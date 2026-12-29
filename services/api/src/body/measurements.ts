@@ -14,8 +14,9 @@ const civilDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
 });
 export const measurementInput = z.object({ kind: z.enum(['waist', 'hips', 'chest', 'thigh', 'upper_arm', 'weight']),
   value: z.number().finite().positive().max(10000), unit: z.enum(['cm', 'in', 'kg', 'lb']), measuredOn: civilDate,
-  note: z.string().trim().max(200).optional(),
-}).strict().refine(input => input.kind === 'weight' ? ['kg', 'lb'].includes(input.unit) : ['cm', 'in'].includes(input.unit));
+  note: z.string().trim().max(200).optional(), replacesWeight: z.uuid().optional(),
+}).strict().refine(input => !input.replacesWeight || input.kind === 'weight')
+  .refine(input => input.kind === 'weight' ? ['kg', 'lb'].includes(input.unit) : ['cm', 'in'].includes(input.unit));
 export const measurementRange = z.object({ from: civilDate.optional(), to: civilDate.optional() }).strict()
   .refine(value => !value.from || !value.to || value.from <= value.to);
 export type ManualMeasurement = { id: string; kind: string; value: number; unit: 'cm' | 'kg'; originalUnit: string; measuredOn: string; note: string | null; provenance: 'manual_reported' };
@@ -46,12 +47,25 @@ export function createManualMeasurements(db: Sqlite, lifecycle: LifecycleBinding
     if (prior) { if (prior.intent_hash !== hash) throw new DomainError(409, 'idempotency_conflict'); return replay(prior.measurement_id); }
     const value = effect(); db.prepare('INSERT INTO body_manual_receipts VALUES(?,?,?,?,?)').run(actor.accountId, key, hash, value.id, operation); value.afterReceipt?.(); return value.result;
   });
+  function remove(actor: AccountContext, id: string, key: string): { deleted: true } {
+    return command(actor, key, 'delete', { id }, () => {
+      read(actor, id);
+      db.prepare('DELETE FROM body_manual_measurements WHERE account_id=? AND id=?').run(actor.accountId, id);
+      return { id, result: { deleted: true as const } };
+    }, () => ({ deleted: true as const }));
+  }
   const service = {
     create(actor: AccountContext, raw: unknown, key: string, attemptAuthority?: unknown): ManualMeasurement {
       const input = parse(measurementInput, raw);
       return command(actor, key, 'create', input, () => {
         if (!manualRetention) throw new DomainError(403, 'body_manual_retention_required');
         const authority = manualRetention.requireAuthorityWithinWrite(actor, attemptAuthority);
+        if (input.replacesWeight) {
+          // One transaction, including both receipts and the new retention attribution. The old ID can only win once.
+          const previous = read(actor, input.replacesWeight);
+          if (previous.kind !== 'weight' || previous.note !== (input.note ?? null)) throw new DomainError(422, 'body_invalid_input');
+          remove(actor, previous.id, randomUUID());
+        }
         const count = db.prepare('SELECT count(*) n FROM body_manual_measurements WHERE account_id=?').get(actor.accountId) as { n: number };
         if (count.n >= 10000) throw new DomainError(409, 'body_measurement_capacity');
         const id = randomUUID(), unit = input.kind === 'weight' ? 'kg' : 'cm';
@@ -66,7 +80,7 @@ export function createManualMeasurements(db: Sqlite, lifecycle: LifecycleBinding
     },
     delete(actor: AccountContext, id: string, raw: unknown, key: string): { deleted: true } {
       parse(z.uuid(), id); parse(z.object({}).strict(), raw);
-      return command(actor, key, 'delete', { id }, () => { read(actor, id); db.prepare('DELETE FROM body_manual_measurements WHERE account_id=? AND id=?').run(actor.accountId, id); return { id, result: { deleted: true as const } }; }, () => ({ deleted: true as const }));
+      return remove(actor, id, key);
     },
   };
   const serialized = () => { if (!db.inTransaction) throw new DomainError(503, 'body_lifecycle_serialization_required'); };

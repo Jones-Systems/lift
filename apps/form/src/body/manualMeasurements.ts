@@ -11,7 +11,7 @@ export type ManualMeasurementInput = Readonly<{
   value: number;
   measuredOn: string;
   note?: string;
-} & ({ kind: CircumferenceKind; unit: 'cm' | 'in' } | { kind: 'weight'; unit: 'kg' | 'lb' })>;
+} & ({ kind: CircumferenceKind; unit: 'cm' | 'in' } | { kind: 'weight'; unit: 'kg' | 'lb'; replacesWeight?: string })>;
 export type ManualMeasurement = Readonly<{
   id: string;
   kind: CircumferenceKind | 'weight';
