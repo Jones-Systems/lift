@@ -16,7 +16,7 @@ export const plan = {
   stage: { height: 224, heightCompact: 208, radius: 26, floor: [[0, voice.color.lift, 0.7], [1, voice.color.lift, 0]] as const, top: 10, bottom: 8, hint: t.space.s12 },
   cue: { dot: 5, top: 9, gap: t.space.s8 },
   set: { width: 72, widthLarge: 132, height: 58, radius: 22, gap: t.space.s8, fill: grounds.deep.raised, on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', bleed: t.space.s2 },
-  stepper: { height: 64, radius: 32, button: 48, pad: t.space.s8, unitTop: -t.space.s4, fill: grounds.deep.raised, press: grounds.deep.pressed },
+  stepper: { tightBelow: 390, swapBelow: 412, height: 64, radius: 32, button: 48, pad: t.space.s8, unitTop: -t.space.s4, fill: grounds.deep.raised, press: grounds.deep.pressed },
   swap: { art: 60, minHeight: 72 },
   note: { minHeight: 52, radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s4 },
   askSettle: 320,

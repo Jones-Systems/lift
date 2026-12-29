@@ -203,8 +203,8 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
       </View>
       {!large || focus ? (
         <Animated.View {...hidden} style={[s.rider, { bottom: foot }, riding]}>
-          {/* The true number from the first frame: it only rides up on its bar. */}
-          <Say role={compact ? 'caption' : 'meta'} tone={focus ? 'ink' : 'soft'} style={[lettering.strong, s.oneLine]}>{grouped(value)}</Say>
+          {/* The true number from the first frame: it only rides up on its bar. At large text it keeps clear of the bar beside it. */}
+          <Say role={compact || large ? 'caption' : 'meta'} tone={focus ? 'ink' : 'soft'} style={[lettering.strong, s.oneLine]}>{grouped(value)}</Say>
         </Animated.View>
       ) : null}
       {named ? (

@@ -233,7 +233,7 @@ function wordsFor(coach: Coach, compact: boolean, large: boolean): { label: stri
   if (coach.isOpen && coach.draft.trim()) return { label: 'Send to your coach', caption: 'Send' };
   switch (coach.phase) {
     case 'rest': return { label: 'Talk to your coach', caption: 'Coach' };
-    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: compact || large ? 'Done' : 'I’m done' };
+    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: 'Done' };
     case 'thinking': return { label: 'Your coach is thinking', caption: compact || large ? 'Wait' : 'Thinking' };
     case 'doing': return { label: 'Your coach is making the change', caption: 'On it' };
     case 'offline': return { label: 'You’re offline', caption: 'Offline' };

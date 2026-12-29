@@ -8,7 +8,7 @@ import { useReduceMotion } from '../../../shared/motionProvider';
 import { useFlowEnv } from '../../kit';
 import { useStage } from '../contract';
 import type { PlanDay, SetItem, TargetId } from '../model';
-import { hidden, Say, useCapped } from '../ui';
+import { hidden, Say, useCapped, type SayProps } from '../ui';
 import { today } from './today.tokens';
 
 /** The state of a day in words, for labels. */
@@ -104,10 +104,10 @@ export function useRevealOnce(id: TargetId, node: RefObject<View | null>) {
 export const guessEm = (name: string) => Math.max(...name.split(' ').map((word) => word.length)) * today.names.em;
 
 /**
- * An exercise's name. It wraps between words and never inside one: where the longest word is wider than the room there
+ * An exercise's name, or a short line about it. It wraps between words and never inside one: where the longest word is wider than the room there
  * is, the letters get just small enough to hold it. `onEm` tells a layout how wide that word is.
  */
-export function MoveName({ name, role, style, onEm }: { name: string; role: TypeRole; style?: StyleProp<TextStyle>; onEm?: (em: number) => void }) {
+export function MoveName({ name, role, tone, style, onEm }: { name: string; role: TypeRole; tone?: SayProps['tone']; style?: StyleProp<TextStyle>; onEm?: (em: number) => void }) {
   const { emulated } = useFlowEnv();
   const { fontSize, lineHeight } = useCapped(role, DISPLAY_ROLES.includes(role) ? undefined : Infinity);
   const [room, setRoom] = useState(0);
@@ -118,7 +118,7 @@ export function MoveName({ name, role, style, onEm }: { name: string; role: Type
   const size = emulated ? { fontSize: fontSize * fit, lineHeight: lineHeight * fit } : { fontSize: (base.fontSize ?? 0) * fit, lineHeight: (base.lineHeight ?? 0) * fit };
   return (
     <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
-      <Say role={role} style={[style, fit < 1 ? size : null]}>{name}</Say>
+      <Say role={role} tone={tone} style={[style, fit < 1 ? size : null]}>{name}</Say>
       <View style={s.ruler} pointerEvents="none" aria-hidden {...hidden}>
         <View style={s.rulerRoom}>
           <View style={s.rulerWords} onLayout={(event) => { const wide = Math.ceil(event.nativeEvent.layout.width); setNeed(wide); if (wide) onEm?.(wide / fontSize); }}>

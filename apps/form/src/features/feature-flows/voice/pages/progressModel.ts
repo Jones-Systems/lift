@@ -234,7 +234,12 @@ export const LIFTS: readonly { id: LiftId; label: string; name: string }[] = [
   { id: 'push', label: 'Pushes', name: 'Pushes' }, { id: 'hinge', label: 'Hinges', name: 'Hinges and rows' },
 ];
 
-const against = (now: number, before: number, lift: LiftId, than: string) => (now === before ? `The same as ${than}.` : `${amount(Math.abs(now - before), lift)} ${now > before ? 'more' : lift === 'push' ? 'fewer' : 'less'} than ${than}.`);
+const against = (now: number, before: number, lift: LiftId, than: string) => {
+  const apart = Math.abs(now - before);
+  if (!apart) return `The same as ${than}.`;
+  if (lift === 'push') return `${apart}${NB}${now > before ? 'more' : 'fewer'} push-up${apart === 1 ? '' : 's'} than ${than}.`;
+  return `${amount(apart, lift)} ${now > before ? 'more' : 'less'} than ${than}.`;
+};
 
 /**
  * The number over the chart and what it means. It speaks for the running period, or for the bar that was tapped.

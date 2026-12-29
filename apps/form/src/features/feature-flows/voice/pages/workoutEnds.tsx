@@ -33,12 +33,13 @@ export function ReadyWorkout({ app }: PageProps) {
   const short = compact || tall < w.shortBelow;
   return (
     <View testID="voice-ready-workout" style={s.gap}>
-      <View style={[s.hero, { minHeight: high, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
-        <View style={[s.heroPerson, { width: width * w.stage.person }]}>
+      <View style={[s.hero, large && s.heroStacked, { minHeight: high, marginHorizontal: -gutter, paddingHorizontal: gutter }]}>
+        {/* Large words take the whole width, and the person stands under them. */}
+        <View style={large ? [s.heroUnder, { height: w.stage.heightLarge }] : [s.heroPerson, { width: width * w.stage.person }]}>
           <StageLight breathing={false} />
           <Person move={move.id} mode="play" label={`A person doing ${move.plural}. Drag to turn them.`} />
         </View>
-        <View style={[s.heroWords, { width: `${r.heroWords * 100}%` }]}>
+        <View style={[s.heroWords, large ? null : { width: `${r.heroWords * 100}%` }]}>
           <Say role="bodyStrong" tone="soft">{`Today, ${minutes} minutes`}</Say>
           <Say role={short ? 'exerciseTitle' : 'pageTitle'} accessibilityRole="header">{title}</Say>
           {short || large ? null : <Turn face={move.id}><Say>{move.cue}</Say></Turn>}
@@ -188,10 +189,12 @@ export function FinishedWorkout({ app, update }: PageProps) {
 const s = StyleSheet.create({
   gap: { gap: w.gap.page },
   hero: { justifyContent: 'center' },
+  heroStacked: { flexDirection: 'column-reverse', gap: w.gap.tight },
+  heroUnder: { alignSelf: 'stretch' },
   heroPerson: { position: 'absolute', top: 0, bottom: 0, right: 0 },
   total: { fontVariant: ['proportional-nums'] },
   heroWords: { gap: w.gap.tight },
-  row: { flexDirection: 'row', alignItems: 'center', gap: w.ready.gap, minHeight: w.ready.row, borderRadius: w.ready.radius, borderCurve: 'continuous', paddingHorizontal: w.ready.padX, marginHorizontal: -w.ready.padX, paddingRight: w.gap.page },
+  row: { flexDirection: 'row', alignItems: 'center', gap: w.ready.gap, minHeight: w.ready.row, paddingVertical: w.gap.tight, borderRadius: w.ready.radius, borderCurve: 'continuous', paddingHorizontal: w.ready.padX, marginHorizontal: -w.ready.padX, paddingRight: w.gap.page },
   pressed: { opacity: flow.opacity.pressed },
   fill: { flex: 1 },
   linesAll: { gap: w.gap.page },

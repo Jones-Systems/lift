@@ -227,6 +227,9 @@ const dropBlock = (id: string) => (app: AppState): AppState => {
 /** "rows", "deadlifts or rows", "deadlifts, rows or push-ups". */
 const eitherOf = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
 
+/** The sample months, as the Progress page adds them up. */
+const MONTH = ['September was your highest month so far.', '8,640 kg over 11 workouts, 3,440 kg more than August. October has just begun.'] as const;
+
 const answer = (headline: string, why: string, lookingSay: string, extra?: Partial<Reply>): Reply =>
   ({ looking: [], lookingSay, steps: [], headline, why, ...extra });
 
@@ -563,7 +566,7 @@ export const INTENTS: readonly Intent[] = [
   },
   {
     id: 'open-history', page: 'progress', open: 'history', opener: 'Open my history', detail: 'Everything you’ve done', say: 'Can you open my last workout?', match: /\bhistory\b|(last|latest|previous|past|old) (workouts?|sessions?|time)|what i.?(ve)? (did|done)/i, ask: /\bhistory\b|(did|do).* (last (time|week)|yesterday|monday)/i,
-    reply: () => answer('Here’s everything you’ve done.', 'The newest is on top. Tap a workout to see its sets.', 'Opening your history'),
+    reply: () => answer('Here’s everything you’ve done.', 'The newest is on top. Tap a workout to see its sets.', 'Opening your history', { offers: ['whats-next', 'my-month'] }),
   },
   {
     id: 'whats-next', page: null, opener: 'What’s next?', detail: 'Your next workout', say: 'What’s next?', match: /next (workout|session)|coming up/i, ask: /next (workout|session|one)|what.?s next|coming up/i,
@@ -615,7 +618,7 @@ export const INTENTS: readonly Intent[] = [
     reply: () => ({
       looking: [targets.chart], lookingSay: 'Picking out your squats',
       steps: [{ target: targets.chart, say: 'Showing only squats', apply: (now) => ({ ...now, progress: { ...now.progress, lift: 'squat' } }) }],
-      headline: 'Here are just your squats.', why: 'They’ve climbed most weeks. Nice, steady work.',
+      headline: 'Here are just your squats.', why: 'Tap any bar to see it on its own.',
       undoneSay: 'Everything is back on the chart.', view: 'Show everything again', undo: (now, before) => ({ ...now, progress: before.progress }), mark: 'Coach is showing squats',
     }),
   },
@@ -633,10 +636,10 @@ export const INTENTS: readonly Intent[] = [
   },
   {
     id: 'my-month', page: 'progress', opener: 'How was my month?', say: 'How was my month?', match: /(show|open).*month/i, ask: /month|how am i doing|how did i do|my progress/i, near: /month|progress/i,
-    reply: () => ({
+    reply: (app) => (app.progress.range === 'month' && app.progress.lift === 'all' ? answer(...MONTH, 'Adding up your month') : {
       looking: [targets.chart], lookingSay: 'Adding up your month',
-      steps: [{ target: targets.chart, say: 'Opening your month', apply: (now) => ({ ...now, progress: { ...now.progress, range: 'month' } }) }],
-      headline: 'Your strongest month so far.', why: 'More weight than last month, and you moved on more days.',
+      steps: [{ target: targets.chart, say: 'Opening your month', apply: (now) => ({ ...now, progress: { range: 'month', lift: 'all' } }) }],
+      headline: MONTH[0], why: MONTH[1],
       undoneSay: 'Back to where you were.', view: 'Back to the chart before', undo: (now, before) => ({ ...now, progress: before.progress }), mark: 'Coach opened your month',
     }),
   },

@@ -109,7 +109,7 @@ function Exercise({ open, ...rest }: Shown & { open: boolean }) {
           {open ? null : <Turn face={item.move}><PersonStill move={item.move} size={art} /></Turn>}
           <View style={s.fill}>
             <Turn face={item.move}><MoveName role={open ? 'sectionTitle' : 'bodyStrong'} name={move.name} /></Turn>
-            <Turn face={amountOf(item)}><Say role="meta" tone="soft">{amountOf(item)}</Say></Turn>
+            <Turn face={amountOf(item)}><MoveName role="meta" tone="soft" name={amountOf(item)} /></Turn>
           </View>
           <View style={s.close}><Glyph name={open ? 'chevron-up' : 'chevron-down'} size="notice" tone="soft" /></View>
         </Pressable>
@@ -120,7 +120,9 @@ function Exercise({ open, ...rest }: Shown & { open: boolean }) {
 }
 
 function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
-  const { compact, large, fontScale } = useFlowEnv();
+  const { width, compact, large, fontScale } = useFlowEnv();
+  /* Room for two halves side by side, with short words. */
+  const snug = width < plan.stepper.swapBelow && !large;
   const move = MOVES[item.move];
   type Words = string | ((mine: Block) => string);
   const edit = (change: (now: readonly Block[]) => readonly Block[], words: Words, run?: string) => changeList(app, entry, update, change, {
@@ -128,7 +130,7 @@ function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
   });
   const step = (setId: string, number: number, by: { reps?: number; kg?: number }) => edit(changeSet(item.id, setId, by), (mine) => {
     const now = mine.sets.find((one) => one.id === setId);
-    return now ? `Set ${number} is now ${now.reps} ${now.reps === 1 ? 'rep' : 'reps'}${now.kg === null ? '' : `, ${now.kg} kg`}` : '';
+    return now ? `Set ${number}: ${now.reps} ${now.reps === 1 ? 'rep' : 'reps'}${now.kg === null ? '' : `, ${now.kg} kg`}` : '';
   }, `set:${setId}`);
   const count = (change: (now: readonly Block[]) => readonly Block[]) => edit(change, (mine) => `Now ${setsWord(mine.sets.length)}`, `sets:${item.id}`);
   const root = useRef<View | null>(null);
@@ -190,7 +192,7 @@ function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
 
       {editable && chosen ? (
         <View style={[s.steppers, large && s.stacked]}>
-          {choices.length ? <Pill icon="repeat" label={compact && !large ? 'Swap' : 'Swap exercise'} full="Swap exercise" testID="plan-swap" selected={swapping} onPress={() => setSwapping(!swapping)} style={[s.swap, compact && !large && s.even]} /> : null}
+          {choices.length ? <Pill icon="repeat" label={snug ? 'Swap' : 'Swap exercise'} full="Swap exercise" testID="plan-swap" selected={swapping} onPress={() => setSwapping(!swapping)} style={[s.swap, snug && s.even]} /> : null}
           <Stepper label={move.name} what="sets" value={item.sets.length} unit={item.sets.length === 1 ? 'set' : 'sets'} stopLess={item.sets.length < 2} stopMore={item.sets.length > 7} onStep={(by) => count(by > 0 ? addSet(item.id) : removeSet(item.id))} />
         </View>
       ) : null}
@@ -245,8 +247,8 @@ function EditRow({ item, first, last, locked, onUp, onRemove }: { item: Block; f
 function Stepper({ label, value, unit, what, stopLess, stopMore, onStep }: {
   label: string; value: number; unit: string; what: string; stopLess?: boolean; stopMore?: boolean; onStep: (by: 1 | -1) => void;
 }) {
-  const { compact, large } = useFlowEnv();
-  const tight = compact && !large;
+  const { width, large } = useFlowEnv();
+  const tight = width < plan.stepper.tightBelow && !large;
   const key = (icon: 'minus' | 'plus', by: 1 | -1, stop?: boolean) => (
     <Pressable testID={`plan-${by < 0 ? 'less' : 'more'}-${what}`} accessibilityRole="button" accessibilityLabel={`${label}, ${by < 0 ? 'less' : 'more'} ${what}`} disabled={stop} accessibilityState={{ disabled: stop }} onPress={() => { haptic('selection'); onStep(by); }}
       style={({ pressed }) => [s.step, tight && s.stepTight, pressed && s.stepPressed, stop && s.off]}>
@@ -273,14 +275,14 @@ function Stepper({ label, value, unit, what, stopLess, stopMore, onStep }: {
 function NoteLine({ words, seek, onBack }: { words: string; seek: boolean; onBack: () => void }) {
   const root = useRef<View | null>(null);
   const glyph = useGlyph('inline');
-  const { large } = useFlowEnv();
+  const { compact, large } = useFlowEnv();
   return (
     <Target id="plan:note" radius={plan.note.radius}>
       <View ref={root} collapsable={false} style={[s.note, large && s.noteLarge]} testID="plan-note">
         {seek ? <Seek id="plan:note" node={root} /> : null}
         <Say role="meta" style={large ? s.whole : s.fill}>{words}</Say>
         <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); onBack(); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
-          <Icon name="undo-2" size={glyph} color={voice.color.pine} />
+          {compact && !large ? null : <Icon name="undo-2" size={glyph} color={voice.color.pine} />}
           <Say role="bodyStrong" style={s.onInk}>Put back</Say>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keepNote} style={s.noteClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
