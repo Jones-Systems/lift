@@ -13,7 +13,8 @@ const isCue = (x: Turn | null) => x?.lineId === 'cue' || x?.lineId === 'lastSet'
 export function agreeTo(text: string): Line {
   const l = understand(text, 'reverse-lunge');
   if (/\d|kilo/i.test(text) && /last|kilo|kg/i.test(text) && l.id === 'twelve') return { id: 'lastSet', say: text.trim() };
-  return ['chest', 'dizzy', 'sharp', 'knee', 'where', 'see', 'setsLeft', 'scratch'].includes(l.id) && !/^(remind|tell|don.?t|say)/i.test(text.trim()) ? l : ['chest', 'dizzy', 'sharp', 'knee'].includes(l.id) ? l : cueLine(text);
+  const warns = ['chest', 'dizzy', 'sharp', 'knee', 'scratch'].includes(l.id), asks = l.id !== 'twelve' && /\?$|^(where|when|how|what|am|is|are|do|does|should|can)\b/i.test(text.trim());
+  return warns || asks ? l : cueLine(text);
 }
 
 export function V05({ at }: { at: string | null }) {

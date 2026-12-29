@@ -2,7 +2,7 @@
 // nothing listens while someone lifts. Shows the first microphone question and the first question that would leave the phone.
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, PhoneAsks, SaidList, SampleLines, ServiceQuestion, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
+import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, PhoneAsks, SaidList, SampleLines, ServiceKeys, ServiceQuestion, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
 import { MOVES, line, needsService, openAt, reduce, understand, type Line, type LineId } from './model';
 import { k, sp } from './tokens';
 
@@ -27,7 +27,7 @@ export function V02({ at }: { at: string | null }) {
   );
   if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">Said while you rested</T>} right={<Sound />} /><Body><SaidList talk={talk} /></Body><Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>;
   const open = () => { setAgreed('rests'); setAsks(true); };
-  const body = away ? <ServiceQuestion talk={talk} question={away.say} onDone={() => { const l = away; setAway(null); say(l); }} />
+  const body = away ? <ServiceQuestion question={away.say} />
     : agreed === 'ask' && resting ? (
       <Arrive style={z.ask}><T k="far">Shall I listen while you rest?</T><T k="lead">The microphone opens when a rest starts and closes with your next set. You always see which it is.</T>
         <View style={z.keys}><Btn label="Yes, in every rest" onPress={open} testID="tlc-agree" /><Btn kind="white" label="No, I’ll tap and type" onPress={() => setAgreed('never')} testID="tlc-decline" /></View></Arrive>
@@ -44,6 +44,7 @@ export function V02({ at }: { at: string | null }) {
         <Top left={<T strong>{resting ? 'Rest' : move.name}</T>} right={<><Sound />{resting ? <T k="num" accessibilityLabel={`${left} seconds of rest left`}>{clock(left)}</T> : null}</>} />
         <View style={z.sign}><MicSign talk={talk} off={agreed === 'never' || s.phase === 'done' ? 'Mic off' : resting ? 'Mic off' : 'Mic off until you rest'} onPress={agreed === 'ask' ? undefined : () => act({ type: 'mic', on: !live })} />{live ? <T tone="soft" style={b.shrink}>until your next set</T> : null}</View>
         <Body middle={!resting && !live}>{body}</Body>
+        {away ? <View style={z.service}><ServiceKeys talk={talk} fill="white" onDone={() => { const l = away; setAway(null); say(l); }} /></View> : null}
         {(resting || live) && agreed !== 'ask' && !away ? <View style={z.under}>{s.turn && !short ? <SampleLines talk={talk} ids={LINES} label={null} fill={skin.white} onSay={(id) => speak(line(id, s.move), live ? 'voice' : 'tapped')} /> : null}<TypeBox talk={{ ...talk, type: (text) => { if (text.trim()) speak(understand(text, s.move), 'typed'); } }} style={z.type} /></View> : null}
       </View>
       <Controls talk={talk} onLog={() => { if (agreed === 'rests' && s.set < s.sets.length - 1) act({ type: 'mic', on: true }); }} onStart={() => { setAway(null); act({ type: 'mic', on: false }); }} onFinish={() => setView('said')} />
@@ -64,5 +65,5 @@ function openedAt(at: string | null) {
 
 const z = StyleSheet.create({
   sign: { paddingHorizontal: k.gutter, flexDirection: 'row', alignItems: 'center', gap: sp.s12 }, ask: { gap: sp.s14 }, list: { gap: sp.s8, alignItems: 'flex-start' }, keys: { gap: sp.s8, marginTop: sp.s8 }, gap: { gap: sp.s12 },
-  under: { gap: sp.s8, paddingBottom: sp.s12 }, type: { marginHorizontal: k.gutter }, card: { padding: sp.s16, gap: sp.s10 }, kept: { gap: sp.s4, paddingHorizontal: sp.s4 },
+  service: { paddingHorizontal: k.gutter, paddingVertical: sp.s10 }, under: { gap: sp.s8, paddingBottom: sp.s12 }, type: { marginHorizontal: k.gutter }, card: { padding: sp.s16, gap: sp.s10 }, kept: { gap: sp.s4, paddingHorizontal: sp.s4 },
 });

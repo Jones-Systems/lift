@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, PhoneAsks, SampleLines, ServiceQuestion, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
+import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, PhoneAsks, SampleLines, ServiceKeys, ServiceQuestion, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
 import { MOVES, after, openAt, type LineId, type Turn } from './model';
 import { k, sp } from './tokens';
 
@@ -32,7 +32,7 @@ export function V10({ at }: { at: string | null }) {
       {asks ? <PhoneAsks why="For the line to Coach during this workout. You can mute it whenever you like." onAllow={() => { setAsks(false); act({ type: 'mic', on: true }); setView('work'); }} onDeny={() => { setAsks(false); act({ type: 'block' }); setView('work'); }} /> : null}
     </View>
   );
-  if (view === 'service') return <View style={b.fill}><Top left={<Btn small kind="plain" icon="arrow-left" label="Back" onPress={() => setView('home')} style={b.start} />} /><Body><ServiceQuestion talk={talk} onDone={() => { setView('home'); setAsks(true); }} /></Body></View>;
+  if (view === 'service') return <View style={b.fill}><Top left={<Btn small kind="plain" icon="arrow-left" label="Back" onPress={() => setView('home')} style={b.start} />} /><Body><ServiceQuestion /></Body><Foot><ServiceKeys talk={talk} onDone={() => { setView('home'); setAsks(true); }} /></Foot></View>;
   if (view === 'said') {
     const all = s.turns.filter((x) => (filter === 'all' ? true : filter === 'wrote' ? !!x.reply.change : filter === 'body' ? BODY.includes(x.lineId) : !x.reply.change && !BODY.includes(x.lineId)));
     return (
@@ -53,7 +53,7 @@ export function V10({ at }: { at: string | null }) {
             : !older.length ? <><T k={short ? 'title' : 'far'}>{live ? 'Say anything, any time.' : tab === s.set ? MOVES[s.move].cue : 'Nothing said here yet.'}</T><T k="lead" tone="soft">{live ? 'I write it down here and only speak when you ask.' : 'Open the line, or type below.'}</T></> : null}
         {older.length ? <View style={z.older}>{older.map((x) => <Row key={x.id} turn={x} talk={talk} full />)}</View> : null}
       </Body>
-      <View style={z.under}>{live ? <SampleLines talk={talk} ids={LINES} label={null} onSay={(id) => { if (s.stage === 'answering') talk.cut(); say(id); }} /> : null}<TypeBox talk={talk} style={z.type} /></View>
+      <View style={z.under}>{live && !(short && s.turn && s.stage !== 'hearing') ? <SampleLines talk={talk} ids={LINES} label={null} onSay={(id) => { if (s.stage === 'answering') talk.cut(); say(id); }} /> : null}<TypeBox talk={talk} style={z.type} /></View>
       <Controls slim talk={talk} onFinish={() => setView('said')} />
       <StopScreen talk={talk} onEnd={() => setView('said')} />
     </View>

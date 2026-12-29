@@ -54,7 +54,7 @@ export function V03({ at }: { at: string | null }) {
       <View style={[b.fill, { backgroundColor: live ? skin.field : skin.tint }, ease(calm, 'background-color', 300)]}>
         <View style={z.sign}><MicSign talk={talk} on={ask === 'open' ? `Mic on, ${Math.max(0, left)} s` : 'Mic on'} off="Mic off" />{ask === 'open' || live || choosing ? null : <Btn small kind="plain" icon="mic" label="Ask Coach" onPress={() => { act({ type: 'rest-turn' }); setAsk('mine'); if (s.mic !== 'blocked') act({ type: 'mic', on: true }); }} testID="tlc-ask" />}</View>
         <Body style={short && ask === 'open' && !s.turn ? z.tight : null}><Blocked talk={talk} />{words}</Body>
-        {!s.turn && (ask === 'open' || ask === 'mine') ? <View style={z.under}><SampleLines talk={talk} ids={ask === 'open' ? ['twelve', 'mumble', 'knee', 'sharp'] : ['where', 'see', 'setsLeft', 'knee', 'chest']} label={null} fill={skin.white} /><TypeBox talk={talk} style={z.type} /></View> : null}
+        {!s.turn && (ask === 'open' || ask === 'mine') ? <View style={z.under}>{short && ask === 'open' ? null : <SampleLines talk={talk} ids={ask === 'open' ? ['twelve', 'mumble', 'knee', 'sharp'] : ['where', 'see', 'setsLeft', 'knee', 'chest']} label={null} fill={skin.white} />}<TypeBox talk={talk} style={z.type} /></View> : null}
       </View>
       <StopScreen talk={talk} onEnd={() => setView('said')} />
     </View>

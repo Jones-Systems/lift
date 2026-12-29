@@ -298,18 +298,21 @@ export function Today({ day = 'Today', lead = '35 minutes, three movements', chi
   );
 }
 /** Before a question leaves the phone for the first time. A no is a real no: everything the phone can do itself still works. */
-export function ServiceQuestion({ talk, onDone, question }: { talk: Talk; onDone: (yes: boolean) => void; question?: string }) {
-  const { skin } = useEnv(), pick = (yes: boolean) => { talk.act({ type: 'service', yes }); onDone(yes); };
+export function ServiceQuestion({ question }: { question?: string }) {
+  const { skin, short } = useEnv();
   return (
     <Arrive style={b.service} testID="tlc-service">
-      {question ? <T quote tone="soft">{`“${question}”`}</T> : null}
+      {question && !short ? <T quote tone="soft">{`“${question}”`}</T> : null}
       <T k="title" accessibilityRole="header">May questions like this leave your phone?</T>
-      <T>The phone answers questions about this movement, counts and writes numbers by itself. Anything else goes to an outside AI service.</T>
+      <T>{short ? 'What the phone can’t answer by itself goes to an outside AI service.' : 'The phone answers questions about this movement, counts and writes numbers by itself. Anything else goes to an outside AI service.'}</T>
       <View style={[b.panel, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T><T strong>Sent: </T>the words of your question and the name of the movement.</T><T><T strong>Never sent: </T>your voice, name, weight, photos or health notes.</T></View>
-      <Btn label="Yes, send them" onPress={() => pick(true)} testID="tlc-service-yes" />
-      <Btn kind="quiet" label="No, keep everything on the phone" onPress={() => pick(false)} testID="tlc-service-no" />
     </Arrive>
   );
+}
+/** Its two answers, side by side and always in view, whatever the text above needs. */
+export function ServiceKeys({ talk, onDone, fill = 'quiet' }: { talk: Talk; onDone: (yes: boolean) => void; fill?: Kind }) {
+  const pick = (yes: boolean) => { talk.act({ type: 'service', yes }); onDone(yes); };
+  return <View style={b.rowTight}><Btn kind={fill} style={b.grow} label="No, keep it here" hint="Everything stays on this phone" onPress={() => pick(false)} testID="tlc-service-no" /><Btn style={b.grow} label="Yes, send them" onPress={() => pick(true)} testID="tlc-service-yes" /></View>;
 }
 /** The phone's own question, drawn plainly. Both answers lead somewhere. */
 export function PhoneAsks({ onAllow, onDeny, why }: { onAllow: () => void; onDeny: () => void; why: string }) {
