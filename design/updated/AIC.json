@@ -1,0 +1,62 @@
+{
+  "code": "AIC",
+  "new": true,
+  "title": "Saying yes or no to AI and to photos: ten takes",
+  "state": "draft",
+  "summary": "Ten working ways to see what would leave your phone, who would get it and how to stop it, before anything goes.",
+  "changes": [
+    "1. Standard: The whole message opens before anything leaves, and you can leave lines out",
+    "2. Standard: A To line, like email: Form’s guide on this phone, or AI",
+    "3. Standard: An answer from this phone comes first, and AI is a separate one-time offer beside it",
+    "4. Standard: Your photo stays put; you cover and crop a copy, and only that copy can go",
+    "5. Refined: What you agree to is one short paragraph, and a new purpose shows as a marked change",
+    "6. Refined: A monthly statement like a bank’s, with one question waiting for your answer",
+    "7. Refined: Turn the connection off and watch the lift check still work",
+    "8. Clinical: Spoken notes are held on the phone; black out words, then release them with ten seconds to stop",
+    "9. Clinical: Each yes covers one kind of thing and runs out by itself",
+    "10. Clinical: The same question answered with and without AI, and again a month later"
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. Standard: read it before it goes",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=1"
+    },
+    {
+      "title": "2. Standard: choose who you’re writing to",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=2"
+    },
+    {
+      "title": "3. Standard: the guide answers first",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=3"
+    },
+    {
+      "title": "4. Standard: Coach gets a copy",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=4"
+    },
+    {
+      "title": "5. Refined: a paragraph you can edit",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=5"
+    },
+    {
+      "title": "6. Refined: a statement of what left",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=6"
+    },
+    {
+      "title": "7. Refined: see for yourself",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=7"
+    },
+    {
+      "title": "8. Clinical: held until you release it",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=8"
+    },
+    {
+      "title": "9. Clinical: a yes that ends",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=9"
+    },
+    {
+      "title": "10. Clinical: see both before you choose",
+      "path": "?gallery=1&page=set-aic&chrome=0&v=10"
+    }
+  ]
+}
