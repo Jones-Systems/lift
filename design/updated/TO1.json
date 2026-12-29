@@ -1,0 +1,26 @@
+{
+  "code": "TO1",
+  "new": true,
+  "title": "Today, starting from how long you have",
+  "state": "draft",
+  "summary": "Say how long you have and today's workout reshapes in place, then check the list and start.",
+  "changes": [
+    "Tap 5, 15, 30 or Full 45, or drag the end of the bar, and watch what stays, what gets shorter and what waits.",
+    "Add a movement back and the bar shows how far over you are; Fit takes sets from the others and leaves yours alone.",
+    "Tap a movement to see it done, change its sets, swap it or leave it out.",
+    "Nothing starts until you have seen the full list, what to have ready and when you will be done.",
+    "In the workout, Less time asks the same question again and shortens only what is left."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "Today, full session", "path": "?gallery=1&page=flow-to1&chrome=0" },
+    { "title": "15 minutes", "path": "?gallery=1&page=flow-to1&chrome=0&state=fifteen" },
+    { "title": "One movement open", "path": "?gallery=1&page=flow-to1&chrome=0&state=detail" },
+    { "title": "Over your time", "path": "?gallery=1&page=flow-to1&chrome=0&state=added" },
+    { "title": "Check before starting", "path": "?gallery=1&page=flow-to1&chrome=0&state=check" },
+    { "title": "Workout", "path": "?gallery=1&page=flow-to1&chrome=0&state=workout" },
+    { "title": "Less time now", "path": "?gallery=1&page=flow-to1&chrome=0&state=less-time" },
+    { "title": "Paused", "path": "?gallery=1&page=flow-to1&chrome=0&state=paused" },
+    { "title": "Done", "path": "?gallery=1&page=flow-to1&chrome=0&state=done" }
+  ]
+}
