@@ -31,6 +31,7 @@ export function opened(state: string | null): Board {
     case 'search': return { ...blank, sheet: 'library', library: { query: 'dumbbell' } };
     case 'no-match': return { ...blank, sheet: 'library', library: { query: 'rowing machine' } };
     case 'time': return { ...blank, sheet: 'time' };
+    case 'fit': return { ...blank, now: add(add(edited, 'biceps-curl'), 'overhead-press'), sheet: 'time' };
     case 'keep': return { ...blank, now: several, sheet: 'keep' };
     case 'kept-today': return { ...blank, now: several, kept: several, done: 'today', before: { plan: PLAN, kept: PLAN } };
     case 'kept-plan': return { ...blank, now: several, kept: several, plan: several, done: 'plan', before: { plan: PLAN, kept: PLAN } };

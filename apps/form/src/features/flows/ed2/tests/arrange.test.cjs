@@ -8,7 +8,7 @@ const ts = require('typescript');
 
 const mod = { exports: {} };
 new Function('module', 'exports', ts.transpileModule(readFileSync(join(__dirname, '..', 'model.ts'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)(mod, mod.exports);
-const { add, addSet, balance, changes, describe, find, LIBRARY, minutes, move, PLAN, putBack, remove, removeSet, same, stepAmount, stepLoad, total, verdict } = mod.exports;
+const { add, addSet, balance, changes, describe, find, LIBRARY, minutes, move, PLAN, putBack, remove, removeSet, same, stepAmount, stepLoad, total, trim, trims, verdict } = mod.exports;
 const at = (w, id) => w.find((i) => i.id === id);
 
 test('a normal run: edits show in the words, the minutes and the balance, and each can be put back', () => {
@@ -29,6 +29,13 @@ test('the rows and the balance always add up to the total', () => {
     assert.equal(w.reduce((n, i) => n + minutes(i), 0), total(w));
     assert.equal(Object.values(balance(w)).reduce((a, b) => a + b, 0), total(w));
   }
+});
+
+test('every trim saves what it says, alone or together', () => {
+  const long = add(add(PLAN, 'overhead-press'), 'biceps-curl'), options = trims(long);
+  assert.ok(options.length >= 4);
+  for (const t of options) assert.equal(total(long) - total(trim(long, t)), t.saves);
+  assert.ok(options.reduce(trim, long).length >= 1);
 });
 
 test('edits stop at sensible ends and never touch another exercise or the plan', () => {

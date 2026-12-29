@@ -89,6 +89,15 @@ export function verdict(w: Workout): { text: string; add: Kind | null } {
   return { text: 'Push and pull are about even', add: null };
 }
 
+/** Single edits that make a long workout shorter: one fewer set where there are three or more, or the last exercises taken out. Longest saving first. */
+export type Trim = Readonly<{ kind: 'set' | 'out'; id: string; saves: number }>;
+export function trims(w: Workout): Trim[] {
+  const sets = w.filter((i) => i.sets.length > 2).map((i): Trim => ({ kind: 'set', id: i.id, saves: minutes(i) - minutes({ ...i, sets: i.sets.slice(0, -1) }) })).filter((t) => t.saves > 0).sort((a, b) => b.saves - a.saves).slice(0, 3);
+  return [...sets, ...w.slice(1).slice(-2).map((i): Trim => ({ kind: 'out', id: i.id, saves: minutes(i) }))];
+}
+/** One fewer set and taking the same exercise out can both be chosen; taking it out wins. */
+export const trim = (w: Workout, t: Trim): Workout => (t.kind === 'out' ? w.filter((i) => i.id !== t.id) : w.map((i) => (i.id === t.id && i.sets.length > 1 ? { ...i, sets: i.sets.slice(0, -1) } : i)));
+
 /* ---------------- words ---------------- */
 
 const span = (values: readonly number[]): string => { const lo = Math.min(...values), hi = Math.max(...values); return lo === hi ? `${lo}` : `${lo} to ${hi}`; };

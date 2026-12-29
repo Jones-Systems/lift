@@ -27,7 +27,7 @@ export const type = {
 } as const;
 export type TypeRole = keyof typeof type;
 
-export const size = { page: 440, gutter: 20, target: 44, step: 48, tile: 68, strip: 14, stripGap: 2, icon: 24, iconSmall: 20, person: 236, footLow: 14, headHigh: 14, edge: 72, scrollBy: 9, longText: 1.45, sheetMost: 0.9, press: 0.6 } as const;
+export const size = { page: 440, gutter: 20, target: 44, step: 48, tile: 68, strip: 14, stripGap: 2, icon: 24, iconSmall: 20, iconGrows: 0.5, person: 236, footLow: 14, headHigh: 14, edge: 72, scrollBy: 9, longText: 1.45, sheetMost: 0.9, press: 0.6 } as const;
 export const time = { shift: 170, strip: 260, sheet: 220, delta: 1600, mark: 1400, repeatAfter: 420, repeatEach: 110 } as const;
 export const shadow = '0 6px 20px #193d3829';
 

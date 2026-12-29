@@ -1,9 +1,8 @@
 // Choosing an exercise to add: search, narrow by kind, look at one where it stands in the list, add it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { Icon } from '../../shared/icons';
 import { count, describe, exercise, find, fresh, KIND_NAME, KINDS, minutes, total, verdict, type Exercise, type Kind, type Workout } from './model';
-import { Chip, IconButton, Link, Sheet, Txt, useSetting, WEB } from './parts';
+import { Chip, Glyph, IconButton, Link, Sheet, Txt, useSetting, WEB } from './parts';
 import { Person } from './Person';
 import { c, s, size, type } from './tokens';
 
@@ -25,7 +24,7 @@ export function Library({ workout, limit, start, onAdd, onClose }: { workout: Wo
       <View>
         <Txt as="small" tone={c.soft} style={s.groupNote}>{room === null ? `${sum} min so far` : room > 0 ? `${sum} min so far, room for ${room} more` : room === 0 ? `${sum} min so far, as long as you planned` : `${sum} min so far, ${-room} over your ${limit}`}</Txt>
         <View style={s.search}>
-          <Icon name="search" size={size.iconSmall} color={c.soft} />
+          <Glyph name="search" size={size.iconSmall} color={c.soft} />
           <TextInput ref={field} testID="ed2-search" value={query} onChangeText={(q) => { setQuery(q); setLook(null); }} placeholder="Name, muscle or equipment" placeholderTextColor={c.soft} accessibilityLabel="Search exercises" autoCorrect={false} returnKeyType="search" style={[s.input, { fontSize: type.body[0] * text }]} />
           {query ? <IconButton icon="x" label="Clear search" onPress={() => { setQuery(''); field.current?.focus(); }} /> : null}
         </View>

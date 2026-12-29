@@ -3,10 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon } from '../../shared/icons';
 import { Library } from './Library';
-import { add, addSet, changes, count, DATE, DAY, describe, exercise, move, NAME, place, putBack, remove, removeSet, same, stepAmount, stepLoad, total, verdict, type Change, type Kind, type Workout } from './model';
-import { Button, Chip, Legend, Link, SettingContext, Sheet, Strip, Txt, useCalm, useSetting, WEB } from './parts';
+import { add, addSet, changes, count, DATE, DAY, describe, exercise, move, NAME, place, putBack, remove, removeSet, same, stepAmount, stepLoad, total, trim, trims, verdict, type Change, type Kind, type Trim, type Workout } from './model';
+import { Button, Chip, Glyph, Legend, Link, SettingContext, Sheet, Strip, Txt, useCalm, useSetting, WEB } from './parts';
 import { Person } from './Person';
 import { Row, type Handlers } from './Row';
 import { opened, removedNote, saveUnkept, unkept, type Board } from './start';
@@ -90,7 +89,7 @@ function Flow({ state }: { state: string | null }) {
             <Animated.View ref={reorder.bind(END)} style={{ transform: [{ translateY: reorder.offset(END) }] }}>
             {!now.length ? <View style={s.none}><Txt as="name">Every exercise is out</Txt><Txt tone={c.soft}>Add one below, or go back to your {DAY} plan.</Txt></View> : null}
             <Pressable testID="ed2-add" accessibilityRole="button" onPress={() => patch({ sheet: 'library', library: {} })} style={({ pressed }) => [s.addRow, pressed && s.linkDown]}>
-              <Icon name="plus" size={size.icon} color={c.green} /><Txt as="name" tone={c.green}>Add an exercise</Txt>
+              <Glyph name="plus" size={size.icon} color={c.green} /><Txt as="name" tone={c.green}>Add an exercise</Txt>
             </Pressable>
             {same(now, plan) && !open && !b.note ? <Txt as="small" tone={c.soft} style={s.hint}>Tap an exercise to change its sets. Drag the dots to move it.</Txt> : null}
             {!unsaved && diff.length ? <Link testID="ed2-also-plan" style={s.later} label={`Use this every ${DAY}`} onPress={() => keep('plan')} /> : null}
@@ -105,7 +104,7 @@ function Flow({ state }: { state: string | null }) {
         </View>
       </View>
       {b.sheet === 'library' ? <Library workout={now} limit={b.limit} start={b.library} onAdd={addOne} onClose={() => patch({ sheet: null })} /> : null}
-      {b.sheet === 'time' ? <TimeSheet limit={b.limit} onPick={(limit) => patch({ limit, sheet: null })} onClose={() => patch({ sheet: null })} /> : null}
+      {b.sheet === 'time' ? <TimeSheet from={now} limit={b.limit} onLimit={(limit) => patch({ limit })} onEdit={(w) => patch({ now: w, open: null, note: null, done: null, back: false })} onClose={() => patch({ sheet: null })} /> : null}
       {b.sheet === 'keep' ? <KeepSheet from={now} diff={diff} plan={plan} onEdit={(w) => patch({ now: w, note: null })} onKeep={keep} onClose={() => patch({ sheet: null })} /> : null}
       {b.started && now.length ? <FirstSet workout={now} onBack={() => patch({ started: false })} top={inset.top} /> : null}
     </View></View>
@@ -125,14 +124,14 @@ function Summary({ b, shown, onTime, onBalance, top, large }: { b: Board; shown:
         <Pressable testID="ed2-time" accessibilityRole="button" accessibilityLabel={`About ${sum} minutes${b.limit === null ? '' : over > 0 ? `, ${over} over the ${b.limit} you have` : `, of the ${b.limit} you have`}`} accessibilityHint="Changes how long you have" onPress={onTime} style={s.timeButton}>
           {delta ? <View style={s.delta}><Txt as="smallStrong" tone={c.green}>{delta > 0 ? `+${delta}` : `−${-delta}`}</Txt></View> : null}
           <View style={s.baseline}><Txt testID="ed2-total" as="number" style={s.tabular}>{sum}</Txt><Txt as="unit">min</Txt></View>
-          <View style={s.row}><Txt as={over > 0 ? 'smallStrong' : 'small'} tone={limitTone}>{b.limit === null ? 'no time limit' : over > 0 ? `${over} over your ${b.limit}` : `of your ${b.limit}`}</Txt><Icon name="chevron-down" size={size.iconSmall} color={limitTone} /></View>
+          <View style={s.row}><Txt as={over > 0 ? 'smallStrong' : 'small'} tone={limitTone}>{b.limit === null ? 'no time limit' : over > 0 ? `${over} over your ${b.limit}` : `of your ${b.limit}`}</Txt><Glyph name="chevron-down" size={size.iconSmall} color={limitTone} /></View>
         </Pressable>
       </View>
       <Strip workout={shown} limit={b.limit} open={b.open} />
       <Legend workout={b.now} />
       <View style={s.verdict}>
-        <Txt as="small" testID="ed2-verdict" accessibilityLiveRegion="polite">{v.text}</Txt>
-        {v.add ? <Link testID="ed2-balance" style={s.linkFlush} label={`See ${v.add === 'legs' ? 'leg' : v.add} exercises`} onPress={() => onBalance(v.add!)} /> : null}
+        <Txt as="small" testID="ed2-verdict" accessibilityLiveRegion="polite">{over > 0 ? 'Longer than you have' : v.text}</Txt>
+        {over > 0 ? <Link testID="ed2-fit" style={s.linkFlush} label="Make it fit" onPress={onTime} /> : v.add ? <Link testID="ed2-balance" style={s.linkFlush} label={`See ${v.add === 'legs' ? 'leg' : v.add} exercises`} onPress={() => onBalance(v.add!)} /> : null}
       </View>
     </View>
   );
@@ -176,11 +175,25 @@ function KeepSheet({ from, diff, plan, onEdit, onKeep, onClose }: { from: Workou
   );
 }
 
-function TimeSheet({ limit, onPick, onClose }: { limit: number | null; onPick: (limit: number | null) => void; onClose: () => void }) {
+/** How long there is, and, when the workout runs over, a few single edits that would make it fit. */
+function TimeSheet({ from, limit, onLimit, onEdit, onClose }: { from: Workout; limit: number | null; onLimit: (limit: number | null) => void; onEdit: (w: Workout) => void; onClose: () => void }) {
+  const [first] = useState(from), [done, setDone] = useState<readonly Trim[]>([]), options = useMemo(() => trims(first), [first]), sum = total(from), over = limit === null ? 0 : sum - limit;
+  const flip = (t: Trim) => { const next = done.includes(t) ? done.filter((x) => x !== t) : [...done, t]; setDone(next); onEdit(next.reduce(trim, first)); };
   return (
-    <Sheet title="How long do you have?" onClose={onClose}>
-      <View style={s.chips}>{[30, 45, 60, 75].map((m) => <Chip key={m} testID={`ed2-limit-${m}`} label={`${m} min`} on={limit === m} onPress={() => onPick(m)} />)}<Chip label="No limit" on={limit === null} onPress={() => onPick(null)} /></View>
-      <View style={s.about}><Txt as="small" tone={c.soft}>The workout’s time is an estimate. It counts your sets, 45 to 90 seconds of rest after each one, and a minute or two to set up each exercise.</Txt></View>
+    <Sheet testID="ed2-time-sheet" title="How long do you have?" onClose={onClose} foot={<Button testID="ed2-time-done" label="Done" onPress={onClose} />}>
+      <View style={s.chips}>{[30, 45, 60].map((m) => <Chip key={m} testID={`ed2-limit-${m}`} label={`${m} min`} on={limit === m} onPress={() => onLimit(m)} />)}<Chip label="No limit" on={limit === null} onPress={() => onLimit(null)} /></View>
+      <View style={s.sheetBody}>
+        <Txt as="strong" tone={over > 0 ? c.attention : c.ink} accessibilityLiveRegion="polite">{over > 0 ? `${sum} min now, ${over} over` : limit === null ? `${sum} min now` : `${sum} min now. It fits.`}</Txt>
+        {over > 0 || done.length ? options.map((o) => {
+          const on = done.includes(o), { name } = exercise(o.id);
+          return (
+            <View key={`${o.kind}-${o.id}`} style={s.changeRow}>
+              <View style={s.grow}><Txt as="strong">{name}</Txt><Txt as="small" tone={c.soft}>{o.kind === 'set' ? (on ? 'One set taken off' : `One fewer set saves ${o.saves} min`) : on ? 'Taken out' : `Taking it out saves ${o.saves} min`}</Txt></View>
+              <Link testID={`ed2-trim-${o.kind}-${o.id}`} label={on ? 'Undo' : o.kind === 'set' ? 'Trim' : 'Take out'} spoken={on ? `Undo, ${name}` : o.kind === 'set' ? `One fewer set of ${name}` : `Take out ${name}`} onPress={() => flip(o)} style={s.linkFlush} />
+            </View>
+          );
+        }) : <Txt as="small" tone={c.soft} style={s.top10}>This is an estimate. It counts your sets, 45 to 90 seconds of rest after each one, and up to two minutes to set up each exercise.</Txt>}
+      </View>
     </Sheet>
   );
 }

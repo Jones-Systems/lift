@@ -2,9 +2,8 @@
 // under them. The controls keep their place whatever set is chosen and however many there are.
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, ScrollView, View } from 'react-native';
-import { Icon } from '../../shared/icons';
 import { describe, exercise, MAX_SETS, minutes, type Item } from './model';
-import { Link, Stepper, Txt } from './parts';
+import { Glyph, Link, Stepper, Txt } from './parts';
 import type { Note } from './start';
 import { c, kindTone, s, size } from './tokens';
 import type { Reorder } from './useReorder';
@@ -32,7 +31,7 @@ export function Row({ item, index, last, open, set, planned, note, on, reorder, 
           </View>
           {large ? null : <Txt as="small" style={s.tabular}>{minutes(item)} min</Txt>}
         </Pressable>
-        <View {...reorder.grip(item.id, () => on.toggle(item.id), (by) => on.shift(item.id, by))} testID={`ed2-grip-${item.id}`} style={[s.grip, GRIP]}><Icon name="grip-vertical" size={size.icon} color={c.soft} /></View>
+        <View {...reorder.grip(item.id, () => on.toggle(item.id), (by) => on.shift(item.id, by))} testID={`ed2-grip-${item.id}`} style={[s.grip, GRIP]}><Glyph name="grip-vertical" size={size.icon} color={c.soft} /></View>
       </View>
       {open ? <Panel item={item} set={set} planned={planned} changed={changed} on={on} first={index === 0} last={last} large={large} /> : null}
       {note ? <View style={s.note}><Txt as="small" style={s.grow} accessibilityLiveRegion="polite">{note.text}</Txt><Link testID="ed2-undo" label="Undo" onPress={on.undo} /></View> : null}

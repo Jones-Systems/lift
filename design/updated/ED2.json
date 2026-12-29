@@ -2,12 +2,12 @@
   "code": "ED2",
   "new": true,
   "title": "Arrange today’s workout by hand",
-  "state": "draft",
+  "state": "ready",
   "summary": "Today’s workout is the editor: drag an exercise to move it, tap it to change its sets where it stands, and watch the time and the balance follow.",
   "changes": [
     "Drag an exercise by its dots. The bar on top is the workout in order, and it rearranges with your finger.",
     "Tap an exercise to change all its sets at once, or pick one set and change only that one.",
-    "Add an exercise by name, muscle or equipment. The list starts with what would even out this workout.",
+    "Add an exercise by name, muscle or equipment. If the workout runs long, Make it fit offers small trims you can take or undo.",
     "The newest change has its own Undo beside it, and every change can be put back before you keep it.",
     "Keep the changes for today only, or make them the plan for every Tuesday."
   ],
@@ -19,6 +19,7 @@
     { "title": "Just moved", "path": "?gallery=1&page=flow-ed2&chrome=0&state=moved" },
     { "title": "Just removed", "path": "?gallery=1&page=flow-ed2&chrome=0&state=removed" },
     { "title": "Over the time", "path": "?gallery=1&page=flow-ed2&chrome=0&state=over" },
+    { "title": "Make it fit", "path": "?gallery=1&page=flow-ed2&chrome=0&state=fit" },
     { "title": "Add an exercise", "path": "?gallery=1&page=flow-ed2&chrome=0&state=library" },
     { "title": "See a movement", "path": "?gallery=1&page=flow-ed2&chrome=0&state=movement" },
     { "title": "Keep changes", "path": "?gallery=1&page=flow-ed2&chrome=0&state=keep" },

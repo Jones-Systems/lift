@@ -26,16 +26,18 @@ export function Txt({ as = 'body', tone = c.ink, style, ...rest }: TextProps & {
   return <Text {...rest} style={[{ fontSize: fontSize * k, lineHeight: lineHeight * k, fontFamily, color: tone }, style]} />;
 }
 
+/** An icon that grows with the text beside it, a little less than the text does. */
+export function Glyph({ name, size: points, color }: { name: IconName; size: number; color: string }) { return <Icon name={name} size={Math.round(points * (1 + (useSetting().text - 1) * size.iconGrows))} color={color} />; }
 export function Link({ label, icon, onPress, tone = c.green, down, style, hint, disabled, testID, spoken }: { label: string; icon?: IconName; onPress: () => void; tone?: string; down?: string; style?: StyleProp<ViewStyle>; hint?: string; disabled?: boolean; testID?: string; spoken?: string }) {
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled} onPress={onPress}
       style={({ pressed }) => [s.link, pressed && s.linkDown, pressed && down ? { backgroundColor: down } : null, disabled && s.off, style]}>
-      {icon ? <Icon name={icon} size={size.iconSmall} color={tone} /> : null}<Txt as="smallStrong" tone={tone}>{label}</Txt>
+      {icon ? <Glyph name={icon} size={size.iconSmall} color={tone} /> : null}<Txt as="smallStrong" tone={tone}>{label}</Txt>
     </Pressable>
   );
 }
 export function IconButton({ icon, label, onPress, tone = c.ink }: { icon: IconName; label: string; onPress: () => void; tone?: string }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.link, pressed && s.linkDown]}><Icon name={icon} size={size.icon} color={tone} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.link, pressed && s.linkDown]}><Glyph name={icon} size={size.icon} color={tone} /></Pressable>;
 }
 export function Button({ label, onPress, kind = 'main', testID }: { label: string; onPress: () => void; kind?: 'main' | 'plain' | 'deep'; testID?: string }) {
   return (
@@ -73,7 +75,7 @@ export function Step({ icon, label, onStep, off, testID }: { icon: 'minus' | 'pl
       onPressIn={() => { held.current = false; stop(); again.current = setTimeout(keepGoing, time.repeatAfter); }} onPressOut={stop}
       onPress={() => { if (!held.current) onStep(); held.current = false; }}
       style={({ pressed }) => [s.step, pressed && s.stepDown, off && s.off]}>
-      <Icon name={icon} size={size.icon} color={c.ink} />
+      <Glyph name={icon} size={size.icon} color={c.ink} />
     </Pressable>
   );
 }
