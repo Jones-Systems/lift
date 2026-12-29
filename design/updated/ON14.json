@@ -1,0 +1,74 @@
+{
+  "code": "ON14",
+  "new": true,
+  "title": "Onboarding: Written for you",
+  "state": "ready",
+  "summary": "The plan is a well-set document that is written while the person answers, with the reason and the source for each part.",
+  "changes": [
+    "Each answer becomes a sentence in the plan, and the words you tap travel into it.",
+    "Under each sentence stands what it changes and why, with the study one tap away.",
+    "Two reading pages show what to expect over the first year and how a study becomes a line in the plan.",
+    "Any green words can be changed later, with Undo and a line that says which movements moved.",
+    "The finished plan opens each movement to a lifelike figure you can turn, its points, every set, a swap and a way to leave it out.",
+    "The first workout starts only after you confirm it, begins with a warm-up, and offers easier movements when something hurts."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "Welcome",
+      "path": "?gallery=1&page=onboarding-written&chrome=0"
+    },
+    {
+      "title": "What it is for",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=want"
+    },
+    {
+      "title": "How it reads",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=look"
+    },
+    {
+      "title": "Where you start",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=start"
+    },
+    {
+      "title": "What to expect",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=months"
+    },
+    {
+      "title": "Your week",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=week"
+    },
+    {
+      "title": "How a study becomes a line",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=rules"
+    },
+    {
+      "title": "Where you train",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=place"
+    },
+    {
+      "title": "What needs care",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=careful"
+    },
+    {
+      "title": "Is it getting worse",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=change"
+    },
+    {
+      "title": "Your health",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=health"
+    },
+    {
+      "title": "About you",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=body"
+    },
+    {
+      "title": "The finished plan",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=plan"
+    },
+    {
+      "title": "First workout",
+      "path": "?gallery=1&page=onboarding-written&chrome=0&state=first"
+    }
+  ]
+}

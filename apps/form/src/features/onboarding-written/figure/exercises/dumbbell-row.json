@@ -1,0 +1,212 @@
+{
+  "id": "dumbbell-row",
+  "version": 2,
+  "name": "Dumbbell row",
+  "group": "Pull",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      [
+        0,
+        54.2
+      ],
+      [
+        0.12,
+        45.4
+      ],
+      [
+        0.25,
+        36.1
+      ],
+      [
+        0.4,
+        26.0
+      ],
+      [
+        0.55,
+        17.9
+      ],
+      [
+        0.7,
+        15.1
+      ],
+      [
+        0.85,
+        20.0
+      ],
+      [
+        1,
+        28.8
+      ]
+    ],
+    "plane": [
+      [
+        0,
+        82.6
+      ],
+      [
+        0.12,
+        79.3
+      ],
+      [
+        0.25,
+        74.1
+      ],
+      [
+        0.4,
+        63.7
+      ],
+      [
+        0.55,
+        42.1
+      ],
+      [
+        0.7,
+        3.0
+      ],
+      [
+        0.85,
+        -31.0
+      ],
+      [
+        1,
+        -47.4
+      ]
+    ],
+    "rotation": 0,
+    "bend": [
+      [
+        0,
+        9
+      ],
+      [
+        0.12,
+        17.3
+      ],
+      [
+        0.25,
+        26.2
+      ],
+      [
+        0.4,
+        36.6
+      ],
+      [
+        0.55,
+        47.0
+      ],
+      [
+        0.7,
+        57.3
+      ],
+      [
+        0.85,
+        67.6
+      ],
+      [
+        1,
+        78
+      ]
+    ],
+    "pronation": [
+      90,
+      85
+    ]
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.25
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.35,
+    "out": 1.2,
+    "end": 0.3,
+    "back": 1.6
+  },
+  "feet": {
+    "width": 1.1,
+    "toeOut": 8
+  },
+  "pose": {
+    "knee": 30,
+    "pelvis": 54,
+    "lumbar": 5,
+    "neck": -28,
+    "retract": [
+      -6,
+      24
+    ],
+    "elevate": [
+      0,
+      -3
+    ],
+    "wrist": 8
+  },
+  "muscles": {
+    "primary": [
+      "lats",
+      "trapMid",
+      "rhomboids"
+    ],
+    "secondary": [
+      "deltRear",
+      "biceps",
+      "trapLower"
+    ],
+    "stabilizer": [
+      "erectors",
+      "hams",
+      "gluteMax",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Torso angle does not change",
+    "Pull the weights toward the hips, elbows close to the ribs",
+    "Lower until the arms are long"
+  ],
+  "targets": {
+    "trunk": {
+      "range": [
+        48,
+        67
+      ],
+      "basis": "measured",
+      "source": 0
+    },
+    "elbow": {
+      "range": [
+        65,
+        115
+      ],
+      "basis": "estimate"
+    },
+    "hip": {
+      "range": [
+        55,
+        86
+      ],
+      "basis": "estimate"
+    },
+    "knee": {
+      "range": [
+        25,
+        45
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": [
+    {
+      "title": "Bent-over row trunk angle experiment",
+      "url": "https://doi.org/10.32171/jscicoachingtraining.8.1_23",
+      "kind": "measured"
+    }
+  ]
+}

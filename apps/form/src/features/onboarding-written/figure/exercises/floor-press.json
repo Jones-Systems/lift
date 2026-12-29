@@ -1,0 +1,86 @@
+{
+  "id": "floor-press",
+  "version": 2,
+  "name": "Dumbbell floor press",
+  "group": "Press",
+  "setting": {
+    "kind": "floor",
+    "heels": 0.42,
+    "arms": {
+      "do": "press",
+      "tuck": 46,
+      "from": 8
+    }
+  },
+  "root": {
+    "mode": "bench",
+    "height": 0.2
+  },
+  "hands": {
+    "mode": "sides"
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.3
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.4,
+    "out": 2.3,
+    "end": 0.4,
+    "back": 1.9
+  },
+  "feet": {
+    "width": 1.3,
+    "toeOut": 8
+  },
+  "pose": {
+    "lumbar": 14,
+    "chin": 8,
+    "retract": 10,
+    "wrist": 14
+  },
+  "muscles": {
+    "primary": [
+      "pecs",
+      "triceps"
+    ],
+    "secondary": [
+      "deltFront"
+    ],
+    "stabilizer": [
+      "serratus",
+      "forearm",
+      "abs"
+    ]
+  },
+  "cues": [
+    "Lie on the floor with your knees bent",
+    "Lower until your upper arms touch the floor",
+    "Press up, palms facing each other"
+  ],
+  "targets": {
+    "elbow": {
+      "range": [
+        80,
+        115
+      ],
+      "basis": "estimate"
+    },
+    "tuck": {
+      "range": [
+        30,
+        65
+      ],
+      "basis": "estimate"
+    },
+    "lean": {
+      "range": [
+        0,
+        10
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

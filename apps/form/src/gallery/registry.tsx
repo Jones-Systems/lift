@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
+import { WrittenOnboarding } from '../features/onboarding-written/WrittenOnboarding';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -26,6 +27,10 @@ function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
 }
 
+function WrittenOnboardingPage({ state }: GalleryPageProps) {
+  return <WrittenOnboarding initialScreen={state} />;
+}
+
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-written',
+    title: 'Onboarding: Written for you',
+    description: 'The plan is a document that is written while the person answers, with the reason and the source for each part.',
+    Component: WrittenOnboardingPage,
   },
   {
     id: 'workout-controls',

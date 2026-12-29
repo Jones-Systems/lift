@@ -1,0 +1,137 @@
+{
+  "id": "bodyweight-squat",
+  "version": 2,
+  "name": "Bodyweight squat",
+  "group": "Squat",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      [
+        0,
+        8
+      ],
+      [
+        0.55,
+        62
+      ],
+      [
+        1,
+        86
+      ]
+    ],
+    "plane": [
+      [
+        0,
+        80
+      ],
+      [
+        0.3,
+        88
+      ],
+      [
+        1,
+        90
+      ]
+    ],
+    "rotation": 0,
+    "bend": [
+      14,
+      8
+    ],
+    "pronation": 170
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2.1,
+    "end": 0.2,
+    "back": 1.9
+  },
+  "feet": {
+    "width": 1.55,
+    "toeOut": 14
+  },
+  "pose": {
+    "knee": [
+      6,
+      98
+    ],
+    "pelvis": [
+      4,
+      30
+    ],
+    "lumbar": [
+      0,
+      10
+    ],
+    "neck": [
+      -3,
+      -26
+    ],
+    "retract": [
+      2,
+      -6
+    ]
+  },
+  "muscles": {
+    "primary": [
+      "quads",
+      "gluteMax"
+    ],
+    "secondary": [
+      "adductors",
+      "hams"
+    ],
+    "stabilizer": [
+      "erectors",
+      "calves",
+      "gluteMed",
+      "abs",
+      "deltFront"
+    ]
+  },
+  "cues": [
+    "Reach forward as you sit down",
+    "Knees travel in line with the toes",
+    "Whole foot stays flat"
+  ],
+  "targets": {
+    "hip": {
+      "range": [
+        85,
+        118
+      ],
+      "basis": "estimate"
+    },
+    "knee": {
+      "range": [
+        90,
+        115
+      ],
+      "basis": "estimate"
+    },
+    "trunk": {
+      "range": [
+        20,
+        45
+      ],
+      "basis": "estimate"
+    },
+    "ankle": {
+      "range": [
+        10,
+        34
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}
