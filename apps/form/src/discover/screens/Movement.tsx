@@ -120,7 +120,8 @@ function Page({ item, swap }: { item: MovementItem; /** The place in a workout t
       const undo = swapMove(host, swap.workoutId, swap.key, item.id);
       nav.say(`Swapped in ${item.name.toLowerCase()}`, undo);
     }
-    nav.go({ screen: 'workout' });
+    // In the middle of that workout, go straight back to it.
+    nav.go(host.live?.workoutId === swap.workoutId ? { screen: 'session', id: swap.workoutId } : { screen: 'workout' });
   };
   // Three pictures for three steps: ready, at the far end, and on the way back.
   const pictures = [0, stillPhase[item.id] ?? 0.5, 0.75];

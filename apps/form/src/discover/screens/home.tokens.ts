@@ -45,7 +45,7 @@ export const h = StyleSheet.create({
   grow: { flexGrow: 1 },
   /* coach */
   bubble: { borderRadius: 20, paddingHorizontal: 18, paddingVertical: 13, alignSelf: 'flex-start', maxWidth: '94%' },
-  mine: { alignSelf: 'flex-end' },
+  mine: { alignSelf: 'flex-end', marginTop: 10 },
   field: { minHeight: 56, borderRadius: 28, flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 4 },
   input: { flex: 1, minHeight: 56, outlineStyle: 'none' as 'solid' },
   opener: { borderRadius: round.control, minHeight: 54, justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 10 },

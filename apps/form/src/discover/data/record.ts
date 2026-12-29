@@ -14,11 +14,11 @@ export function usePast(): Finished[] {
 export const liveFor = (plan: PlannedWorkout): Live => ({ workoutId: plan.id, at: 0, done: {}, startedAt: Date.now() });
 export const setsDone = (live: Live) => Object.values(live.done).reduce((sum, sets) => sum + sets.length, 0);
 export const setsPlanned = (plan: PlannedWorkout) => plan.moves.reduce((sum, move) => sum + move.sets.length, 0);
-/** About how long a plan takes: four seconds a repeat, the rests, and half a minute to set up, rounded up to five. */
+/** About how long a plan takes: four seconds a repeat, the rests, and half a minute to set up. */
 export function minutesFor(moves: PlannedMove[], rest: number) {
   const seconds = moves.reduce((sum, move) => sum + 30 + move.sets.reduce((all, set) =>
     all + (set.seconds ?? (set.reps ?? 0) * 4) * (movementById[move.id]?.perSide ? 2 : 1) + rest, 0), 0);
-  return Math.ceil(seconds / 300) * 5;
+  return Math.round(seconds / 60);
 }
 const lifted = (sets: PlannedSet[]) => sets.reduce((sum, set) => sum + (set.reps ?? 0) * (set.load ?? 0), 0);
 /** What the finished sets add up to. Minutes are never less than one. */
