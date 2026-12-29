@@ -26,12 +26,12 @@ export const VERSIONS: readonly Version[] = [
   { skin: 'standard', title: '1. Standard: the plan is a sentence you edit', View: V1 },
   { skin: 'standard', title: '2. Standard: drag the finish line', View: V2 },
   { skin: 'standard', title: '3. Standard: the rest asks before you get up', View: V3 },
-  { skin: 'standard', title: '4. Standard: pick one of three ways to finish', View: V4 },
+  { skin: 'standard', title: '4. Standard: two movements take turns', View: V4 },
   { skin: 'refined', title: '5. Refined: only ever the next thing', View: V5 },
   { skin: 'refined', title: '6. Refined: suggested edits on the page', View: V6 },
   { skin: 'refined', title: '7. Refined: set it aside for later', View: V7 },
   { skin: 'clinical', title: '8. Clinical: spend the minutes yourself', View: V8 },
-  { skin: 'clinical', title: '9. Clinical: tap what’s taken', View: V9 },
+  { skin: 'clinical', title: '9. Clinical: slide to another movement', View: V9 },
   { skin: 'clinical', title: '10. Clinical: changes you switch on and off', View: V10 },
 ];
 
@@ -48,7 +48,7 @@ export function SetMbgPage() {
 /** One version, running. Tests open it directly. */
 export function Shown({ v, state = 'start', motion = null, live3d = true }: { v: number; state?: StateName; motion?: string | null; live3d?: boolean }) {
   const { skin: id, title, View: Version } = VERSIONS[v - 1], skin = skins[id], prefs = useAccessibilityPrefs(), calm = motion === 'reduced' || (motion !== 'full' && prefs.reduceMotion);
-  const [flow, act] = useReducer(reducer, undefined, () => flowFor(state, Date.now(), v === 3)), [now, setNow] = useState(() => Date.now()), [born] = useState(() => Date.now()), [size, setSize] = useState({ width: px.phoneWide, height: px.phoneHigh }), [paused, setPaused] = useState(false);
+  const [flow, act] = useReducer(reducer, undefined, () => flowFor(state, Date.now(), v === 3)), [now, setNow] = useState(() => Date.now()), [born] = useState(() => Date.now()), [size, setSize] = useState<{ width: number; height: number }>({ width: px.phoneWide, height: px.phoneHigh }), [paused, setPaused] = useState(false);
   useEffect(() => {
     const tick = () => { const time = Date.now(); setNow(time); if (flow.restEnds !== null && time >= flow.restEnds) act({ type: 'rest-over' }); };
     tick(); const id = setInterval(tick, 500); return () => clearInterval(id);

@@ -12,19 +12,19 @@ const costOf = (l: Line, rest: number) => (l.todo ? (l.done.length ? 0 : SETUP) 
 
 export function V8() {
   const { flow, act, skin, state } = useKit(), roomy = useRoomy(), line = current(flow), [open, setOpen] = useState<Slot | null>(state === 'changed' ? 'bench-press' : null), [filling, setFilling] = useState(state === 'changed'), c = flow.choices, lines = plan(flow), planned = secondsOf(lines, c.rest);
-  const full = Math.ceil(secondsOf(linesOf({ ...c, limit: null }, flow.saved), c.rest) / 60), [mine, setMine] = useState<number | null>(state === 'changed' ? 12 : state === 'short' ? 3 : null), minutes = mine ?? minutesNow(c, flow.saved) ?? full, spare = minutes * 60 - planned;
+  const full = Math.ceil(secondsOf(linesOf({ ...c, limit: null }, flow.saved), c.rest) / 60), [mine, setMine] = useState<{ m: number; since: number } | null>(state === 'changed' || state === 'short' ? { m: state === 'short' ? 3 : 12, since: 2 } : null), minutes = minutesNow(mine ? { ...c, minutes: mine.m, since: mine.since } : c, flow.saved) ?? full, spare = minutes * 60 - planned;
   if (flow.phase === 'saved') return <SavedPage note={`Your split was for today. ${NEXT_DAY} has the usual one.`} />;
   if (flow.phase === 'next') return <NextTime title="Full-body strength" note="27 minutes, 11 sets. The usual split." list={false}><Budget lines={linesOf(USUAL_CHOICES, [])} rest={REST} total={27 * 60} /><Gap n={4} />{linesOf(USUAL_CHOICES, []).map((l) => <Row key={l.slot} style={v.row}><Pic move={l.move} width={px.button} height={px.lane} /><Fill><T strong>{INFO[l.move].name}</T></Fill><T soft>{`${l.todo} sets`}</T><T strong style={v.cost}>{clock(costOf(l, REST))}</T></Row>)}</NextTime>;
-  const setTime = (to: Choices, text = 'Your own split') => act({ type: 'change', kind: 'time', text, to: { ...to, minutes: mine ?? c.minutes ?? full }, more: true });
+  const setTime = (to: Choices, text = 'Your own split') => { act({ type: 'change', kind: 'time', text, to: { ...to, minutes, since: flow.saved.length }, more: true }); setMine(null); };
   const sets = (l: Line, by: 1 | -1) => { const now = Object.fromEntries(lines.map((x) => [x.slot, x.done.length + x.todo])) as Record<Slot, number>; now[l.slot] = Math.min(usualSets(l.slot), Math.max(l.done.length, now[l.slot] + by)); setTime({ ...c, limit: now }); };
-  const time = changeOf(flow, 'time'), rested = changeOf(flow, 'rest'), swap = changeOf(flow, 'swap'), auto = fit(c, flow.saved, minutes), autoLines = linesOf(auto, flow.saved), resting = flow.phase === 'rest' || flow.phase === 'ready', less = (by: number) => { setMine(Math.min(40, Math.max(2, minutes + by))); setFilling(false); };
+  const time = changeOf(flow, 'time'), rested = changeOf(flow, 'rest'), swap = changeOf(flow, 'swap'), auto = fit(c, flow.saved, minutes), autoLines = linesOf(auto, flow.saved), resting = flow.phase === 'rest' || flow.phase === 'ready', less = (by: number) => { setMine({ m: Math.min(40, Math.max(2, minutes + by)), since: flow.saved.length }); setFilling(false); };
   return (
     <Page testID="mbg-v8" foot={<Dock />} top={<Bar>{roomy ? null : <Row gap={1}><Round icon="minus" size={px.target} label="Fewer minutes" onPress={() => less(-1)} testID="mbg-minutes-minus" /><T strong live style={v.minutes} center>{`${minutes} min`}</T><Round icon="plus" size={px.target} label="More minutes" onPress={() => less(1)} testID="mbg-minutes-plus" /></Row>}</Bar>}>
-      {roomy ? <Row wrap>{[8, 12, 15].map((m) => <Chip key={m} label={`${m} min`} on={minutes === m} onPress={() => setMine(m)} />)}</Row> : null}
+      {roomy ? <Row wrap>{[8, 12, 15].map((m) => <Chip key={m} label={`${m} min`} on={minutes === m} onPress={() => setMine({ m, since: flow.saved.length })} />)}</Row> : null}
       {!line ? <><Gap n={8} /><T v="title" heading>All sets done</T></> : (
         <>
           <Gap n={3} />
-          <Row wrap gap={3} style={v.sum}><T v="number" label={`${clock(planned)} planned`}>{clock(planned)}</T><T soft>{`planned of ${minutes}:00`}</T><Fill /><T strong color={spare < 0 ? skin.ink : skin.go} live testID="mbg-spare">{spare < 0 ? `${clock(-spare)} over` : `${clock(spare)} spare`}</T></Row>
+          <Row wrap gap={3} style={v.sum}><T v="number" label={`${clock(planned)} planned`}>{clock(planned)}</T><T soft>{`of ${minutes}:00 planned`}</T><Fill /><T strong color={spare < 0 ? skin.ink : skin.go} live testID="mbg-spare">{spare < 0 ? `${clock(-spare)} over` : `${clock(spare)} spare`}</T></Row>
           <Gap n={2} /><Budget lines={lines} rest={c.rest} total={Math.max(planned, minutes * 60)} limit={minutes * 60} at={line.slot} /><Gap n={1} />
           {filling || spare < 0 ? (
             <Appear key="fill"><T v="small" testID="mbg-waits">{waits(autoLines)}</T><Row wrap gap={4}><Link label={`Fill ${minutes} minutes for me`} onPress={() => { setTime(auto, `${minutes} minutes, filled for you`); setFilling(false); }} testID="mbg-agree" /><T v="small" soft>or use − below</T></Row></Appear>

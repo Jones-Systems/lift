@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Appear, Bar, Btn, Changed, changeOf, Fill, Gap, Icon, Link, Needs, Page, Person, Pic, Round, Row, T, useKit, useRoom, useRoomy } from './kit';
-import { current, first, fit, INFO, linesOf, outIn, refit, SETUP, secondsOf, swapped, SWAPS, USUAL_CHOICES, WORK, type Choices, type Line, type Slot } from './model';
+import { current, first, fit, INFO, Many, linesOf, minutesNow, outIn, refit, SETUP, secondsOf, swapped, SWAPS, USUAL_CHOICES, WORK, type Choices, type Line, type Slot } from './model';
 import { Dock, KeepsChanges, newMove, NextTime, NextUp, SavedPage, waits } from './parts';
 import { px, sp } from './tokens';
 
@@ -16,7 +16,7 @@ export function V2() {
   const [pull, setPull] = useState<number | null>(state === 'changed' ? 12 : state === 'short' ? LEAST : null), [open, setOpen] = useState<Slot | null>(state === 'back' ? 'bench-press' : null);
   if (flow.phase === 'saved') return <SavedPage note="The line goes back to the far end. What waited is in the usual plan, not added on top." />;
   if (flow.phase === 'next') return <NextTime title="Full-body strength" note="Everything is back, in the usual order."><Lane c={USUAL_CHOICES} saved={[]} width={size.width} /><Gap n={4} /></NextTime>;
-  const resting = flow.phase === 'rest' || flow.phase === 'ready', minutes = pull ?? flow.choices.minutes ?? full, shown = pull === null ? flow.choices : fit(flow.choices, flow.saved, pull), lines = linesOf(shown, flow.saved), time = changeOf(flow, 'time');
+  const resting = flow.phase === 'rest' || flow.phase === 'ready', minutes = pull ?? minutesNow(flow.choices, flow.saved) ?? full, shown = pull === null ? flow.choices : fit(flow.choices, flow.saved, pull), lines = linesOf(shown, flow.saved), time = changeOf(flow, 'time');
   const agree = () => { if (pull !== null) act({ type: 'change', kind: 'time', text: `Finishing in ${pull} minutes`, to: fit(flow.choices, flow.saved, pull) }); setPull(null); };
   const picture = open ? <><Bar /><Swap slot={open} close={() => setOpen(null)} /></> : line ? (resting ? <><Bar /><View style={v.next}><Appear><NextUp line={line} title={newMove(line) ? 'Get ready for' : 'Next'} picture={px.art + sp(6)} /></Appear></View></> : <Person move={line.move} height={high} top={px.top + px.step} hill><Bar over /></Person>) : <Bar />;
   return (
@@ -78,11 +78,11 @@ function Swap({ slot, close }: { slot: Slot; close: () => void }) {
   );
   return (
     <Appear style={v.panel}>
-      <Row><Fill><T v="head">{now ? `${INFO[now].name} instead of bench press` : 'Is the bench busy?'}</T></Fill><Round icon="chevron-down" label="Close" tone="bare" onPress={close} testID="mbg-close" /></Row>
+      <Row><Fill><T v="head">{now ? `${Many(now)} instead of bench press` : 'Is the bench busy?'}</T></Fill><Round icon="chevron-down" label="Close" tone="bare" onPress={close} testID="mbg-close" /></Row>
       {now ? <><KeepsChanges move={now} keeps={SWAPS.find((x) => x.move === now)?.keeps ?? ''} changes={SWAPS.find((x) => x.move === now)?.changes ?? ''} />{change ? <Changed change={change} text="Bench press comes back for the sets still to do." /> : null}</> : (
         <View style={[v.options, (roomy || size.width < 340) && v.optionsTall]}>
           {SWAPS.slice(0, 2).map((x) => (
-            <Pressable key={x.move} accessibilityRole="button" accessibilityLabel={`${INFO[x.move].name} instead. ${x.keeps} ${x.changes}`} onPress={() => act({ type: 'change', kind: 'swap', text: `${INFO[x.move].name} instead of bench press`, to: swapped(flow.choices, slot, x.move) })} testID={`mbg-swap-${x.move}`} style={({ pressed }) => [v.option, pressed && v.pressed]}>
+            <Pressable key={x.move} accessibilityRole="button" accessibilityLabel={`${INFO[x.move].name} instead. ${x.keeps} ${x.changes}`} onPress={() => act({ type: 'change', kind: 'swap', text: `${Many(x.move)} instead of bench press`, to: swapped(flow.choices, slot, x.move) })} testID={`mbg-swap-${x.move}`} style={({ pressed }) => [v.option, pressed && v.pressed]}>
               <Pic move={x.move} width="100%" height={px.thumbWide} /><T strong>{INFO[x.move].name}</T><T v="small" soft>{x.move === 'push-up' ? 'On the floor, 2 m of it' : 'Standing, with the bar'}</T>
             </Pressable>
           ))}

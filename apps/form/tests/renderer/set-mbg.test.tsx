@@ -5,7 +5,7 @@ import React from 'react';
 import { afterEach, describe, expect, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { Shown, VERSIONS } from '../../src/features/sets/mbg';
-import { changedFlow, current, fit, linesOf, outText, plan, reducer, secondsOf, setsIn, START, STATES, swapped, understand, USUAL_CHOICES, type Action, type Flow } from '../../src/features/sets/mbg/model';
+import { changedFlow, current, fit, inOrder, linesOf, minutesNow, outText, plan, reducer, secondsFor, secondsOf, setsIn, START, STATES, swapped, understand, USUAL_CHOICES, type Action, type Flow } from '../../src/features/sets/mbg/model';
 
 afterEach(async () => { await cleanup(); });
 const run = (f: Flow, ...actions: Action[]) => actions.reduce(reducer, f), save: Action[] = [{ type: 'did' }, { type: 'save', now: 0 }, { type: 'begin' }];
@@ -35,6 +35,21 @@ describe('changing a workout halfway', () => {
       expect(lines.reduce((n, l) => n + l.todo + l.out, 0)).toBe(9);
     }
     expect(outText(linesOf(fit(swapped(USUAL_CHOICES, 'bench-press', 'push-up'), START.saved, 12), START.saved))).toBe('one row, two Romanian deadlifts and one calf raise');
+  });
+
+  test('taking turns fits more sets, and only shortens the wait between two different movements', () => {
+    const base = swapped(USUAL_CHOICES, 'bench-press', 'push-up'), pair = fit({ ...base, pair: ['bench-press', 'bent-over-row'] }, START.saved, 12), order = inOrder(pair, START.saved);
+    expect(order.map((x) => x.move)).toEqual(['push-up', 'bent-over-row', 'push-up', 'bent-over-row', 'push-up', 'bent-over-row']);
+    expect(secondsFor(pair, START.saved)).toBeLessThanOrEqual(12 * 60);
+    expect(order.length).toBeGreaterThan(setsIn(linesOf(fit(base, START.saved, 12), START.saved)));
+    // From the end of one push-up set to the start of the next is still at least the usual rest.
+    expect(order[1].rest + 40 + order[2].rest).toBeGreaterThanOrEqual(USUAL_CHOICES.rest);
+  });
+
+  test('the minutes run down as sets are saved', () => {
+    const f = run(changedFlow(), ...save);
+    expect(minutesNow(changedFlow().choices, START.saved)).toBe(12);
+    expect(minutesNow(f.choices, f.saved)).toBe(9);
   });
 
   test('reusing the last set fills the numbers and saves nothing', () => {

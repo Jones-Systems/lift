@@ -25,7 +25,7 @@ export const useRoomy = () => useTextScale().fontScale > px.roomy;
 export const useTight = () => useKit().size.height < px.tight;
 
 /** What is left of the phone's height for a picture, once the words and the log have theirs. */
-export const useRoom = (used: number, least: number, most: number) => Math.min(most, Math.max(least, useKit().size.height - used));
+export const useRoom = (used: number, least: number, most: number) => { const { size } = useKit(), roomy = useRoomy(); return roomy ? least : Math.min(most, Math.max(least, size.height - used)); };
 
 /* ---------------- text ---------------- */
 
@@ -38,7 +38,7 @@ export function T({ v = 'body', strong, soft, color, center, gone, lines, most, 
   const font: TextStyle = { fontFamily: display ? skin.title : strong || v === 'head' ? skin.strong : skin.text, fontSize: size * k, lineHeight: line * k, color: color ?? (soft ? skin.soft : skin.ink) };
   return (
     <Text allowFontScaling={false} numberOfLines={lines} testID={testID} accessibilityRole={heading ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined} accessibilityLabel={label} onPress={onPress}
-      style={[font, (v === 'huge' || v === 'number') && s.tabular, center && s.center, gone && s.struck, style]}>{children}</Text>
+      style={[font, (v === 'huge' || v === 'number') && skin.id !== 'clinical' && s.tabular, center && s.center, gone && s.struck, style]}>{children}</Text>
   );
 }
 
@@ -74,8 +74,9 @@ export function Link({ label, onPress, testID, icon, style, color, expanded }: {
   const { skin } = useKit();
   return (
     <Pressable testID={testID} accessibilityRole="button" accessibilityState={expanded === undefined ? undefined : { expanded }} onPress={onPress} style={({ pressed }) => [s.link, pressed && s.pressed, style]}>
-      {icon ? <Icon name={icon} size={px.iconSmall} color={color ?? skin.go} /> : null}
+      {icon && icon !== 'chevron-right' ? <Icon name={icon} size={px.iconSmall} color={color ?? skin.go} /> : null}
       <T strong v="small" color={color ?? skin.go} style={s.shrink}>{label}</T>
+      {icon === 'chevron-right' ? <Icon name={icon} size={px.iconSmall} color={color ?? skin.go} /> : null}
     </Pressable>
   );
 }
@@ -107,9 +108,9 @@ export function Switch({ on, onPress, label, testID, locked }: { on: boolean; on
   );
 }
 /** What changed, where it changed, with its Undo beside it. */
-export function Changed({ change, text, style }: { change: Change; text?: string; style?: StyleProp<ViewStyle> }) {
+export function Changed({ change, text, style, refill }: { change: Change; text?: string; style?: StyleProp<ViewStyle>; refill?: boolean }) {
   const { act } = useKit();
-  return <View style={[s.changed, style]} accessibilityLiveRegion="polite"><T v="small" soft style={s.shrink}>{text ?? change.text}</T><Link label="Undo" icon="undo-2" onPress={() => act({ type: 'undo', id: change.id })} testID={`mbg-undo-${change.kind}`} /></View>;
+  return <View style={[s.changed, style]} accessibilityLiveRegion="polite"><T v="small" soft style={s.shrink}>{text ?? change.text}</T><Link label="Undo" icon="undo-2" onPress={() => act({ type: 'undo', id: change.id, refill })} testID={`mbg-undo-${change.kind}`} /></View>;
 }
 export const changeOf = (f: Flow, kind: Change['kind']) => [...f.changes].reverse().find((c) => c.kind === kind);
 
@@ -154,13 +155,14 @@ export function Pic({ move, far = true, width, height, style, label }: { move: M
   return <View style={[{ width, height }, style]} accessible={!!label} accessibilityRole={label ? 'image' : undefined} accessibilityLabel={label}><Image source={ART[move][far ? 1 : 0]} resizeMode="contain" style={s.fill} accessible={false} /></View>;
 }
 /** The person doing the movement, on a quiet ground. Tap to stop and start. Pictures stand in until the live one is ready. */
-export function Person({ move, height, top = 0, hill, children, controls = true }: { move: Move; height: number; top?: number; /** The page rises into the picture in one soft curve, as elsewhere in Form. */ hill?: boolean; children?: ReactNode; controls?: boolean }) {
-  const { skin, calm, live3d } = useKit(), [live, setLive] = useState(false), [playing, setPlaying] = useState(!calm), name = INFO[move].name.toLowerCase(), foot = hill ? px.hill : sp(3);
+export function Person({ move, height, top: under = 0, hill, still, one, children, controls = true }: { move: Move; height: number; top?: number; /** The page rises into the picture in one soft curve, as elsewhere in Form. */ hill?: boolean; /** Only pictures, for a person who is not the one to look at. */ still?: boolean; /** One picture, not the start and the far point. */ one?: boolean; children?: ReactNode; controls?: boolean }) {
+  const { skin, calm, live3d } = useKit(), [live, setLive] = useState(false), [playing, setPlaying] = useState(!calm), name = INFO[move].name.toLowerCase(), foot = hill ? px.hill : sp(3), tight = useTight(), top = tight ? Math.min(under, px.top) : under, single = one || tight, high = height - top - foot - sp(1);
   useEffect(() => setPlaying(!calm), [calm, move]);
+  useEffect(() => { if (still) setLive(false); }, [still]);
   return (
     <View style={[s.stage, { height, backgroundColor: skin.quiet }]}>
-      {live3d ? <Live move={move} skin={skin} playing={playing} calm={calm} top={top} bottom={foot} onLive={setLive} /> : null}
-      {live ? null : <View style={[s.cover, { paddingTop: top + sp(1), paddingBottom: foot, backgroundColor: skin.quiet }]} accessible accessibilityRole="image" accessibilityLabel={`The start and the far point of a ${name}`}><Pic move={move} far={false} width={px.half} height={height - top - foot - sp(1)} /><Pic move={move} width={px.half} height={height - top - foot - sp(1)} /></View>}
+      {live3d && !still ? <Live move={move} skin={skin} playing={playing} calm={calm} top={top} bottom={foot} onLive={setLive} /> : null}
+      {live ? null : <View style={[s.cover, { paddingTop: top + sp(1), paddingBottom: foot, backgroundColor: skin.quiet }]} accessible accessibilityRole="image" accessibilityLabel={single ? `The far point of a ${name}` : `The start and the far point of a ${name}`}>{single ? null : <Pic move={move} far={false} width={px.half} height={high} />}<Pic move={move} width={single ? px.full : px.half} height={high} /></View>}
       {hill ? <View pointerEvents="none" style={s.hill}><Svg width="100%" height={px.hill + 1} viewBox="0 0 400 32" preserveAspectRatio="none"><Path d="M0 22C70 2 130 0 206 6C286 12 340 24 400 14V32H0Z" fill={skin.paper} /></Svg></View> : null}
       {live && controls ? <View style={[s.play, { bottom: foot + sp(1) }]}><Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Stop the movement' : 'Show the movement'} onPress={() => setPlaying(!playing)} style={[s.round, s.playButton, { backgroundColor: skin.raised }]} testID="mbg-play"><Play on={playing} color={skin.ink} /></Pressable></View> : null}
       <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{children}</View>
@@ -185,9 +187,9 @@ export function Page({ children, foot, ground, top, pad = true, testID, tabs }: 
 }
 /** The clock of the workout, which pauses it, and whatever this version keeps at the top. */
 export function Bar({ children, over, onQuiet, back, onBack }: { children?: ReactNode; /** Lies on the picture. */ over?: boolean; /** Stands on a quiet ground. */ onQuiet?: boolean; back?: string; onBack?: () => void }) {
-  const { skin, gone, pause } = useKit(), time = `${Math.floor(gone / 60)}:${String(gone % 60).padStart(2, '0')}`;
+  const { skin, gone, pause } = useKit(), roomy = useRoomy(), time = `${Math.floor(gone / 60)}:${String(gone % 60).padStart(2, '0')}`;
   return (
-    <View style={[s.bar, over && s.barOver]} pointerEvents="box-none">
+    <View style={[s.bar, over && s.barOver, roomy && s.wrap]} pointerEvents="box-none">
       {onBack ? <Link label={back ?? 'Back'} icon="chevron-left" onPress={onBack} testID="mbg-back" color={skin.ink} /> : (
         <Pressable accessibilityRole="button" accessibilityLabel={`Pause. Workout time ${time}`} onPress={pause} testID="mbg-pause" style={({ pressed }) => [s.time, { backgroundColor: over || onQuiet ? skin.raised : skin.quiet, borderRadius: skin.radius }, pressed && s.pressed]}>
           <Play on color={skin.ink} /><T strong v="small" most={px.roomy} style={s.tabular}>{time}</T>
@@ -239,7 +241,7 @@ export { Icon };
 export const s = StyleSheet.create({
   fill: { flex: 1, width: '100%', height: '100%' }, grow: { flexGrow: 1 }, center: { textAlign: 'center' }, struck: { textDecorationLine: 'line-through' }, tabular: { fontVariant: ['tabular-nums'] }, shrink: { flexShrink: 1 }, shrinkAll: { flex: 1 }, faded: { opacity: px.faded }, pressed: { opacity: px.pressed },
   face: { minHeight: px.button, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: sp(2), paddingHorizontal: sp(5), paddingVertical: sp(2) }, faceSmall: { minHeight: px.small, paddingHorizontal: sp(4) },
-  link: { minHeight: px.target, flexDirection: 'row', alignItems: 'center', gap: sp(1.5), alignSelf: 'flex-start' }, chip: { minHeight: px.small, paddingHorizontal: sp(4), paddingVertical: sp(2), flexDirection: 'row', alignItems: 'center', gap: sp(1.5) },
+  link: { minHeight: px.target, flexDirection: 'row', alignItems: 'center', gap: sp(1.5), alignSelf: 'flex-start', maxWidth: px.full }, chip: { minHeight: px.small, minWidth: px.target, justifyContent: 'center', paddingHorizontal: sp(4), paddingVertical: sp(2), flexDirection: 'row', alignItems: 'center', gap: sp(1.5) },
   round: { borderRadius: px.round, alignItems: 'center', justifyContent: 'center' }, playButton: { width: px.target, height: px.target }, play: { position: 'absolute', right: sp(4) },
   switchHost: { minHeight: px.target, minWidth: px.switch, justifyContent: 'center' }, switch: { width: px.switch, height: px.switchHigh, borderRadius: px.round, padding: sp(0.5), alignItems: 'flex-start' }, switchOn: { alignItems: 'flex-end' }, knob: { width: px.knob, height: px.knob, borderRadius: px.round },
   changed: { flexDirection: 'row', alignItems: 'center', gap: sp(3) }, stepper: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, value: { alignItems: 'center', flexShrink: 1 }, unit: { marginTop: -sp(1) },

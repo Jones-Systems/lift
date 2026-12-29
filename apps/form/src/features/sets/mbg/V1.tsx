@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Appear, Bar, Btn, Changed, Chip, Fill, Gap, Page, Person, Pic, Row, Say, T, useKit, useRoom, useRoomy } from './kit';
-import { current, fit, INFO, linesOf, minutesOf, REST, secondsOf, swapInfo, swapped, SWAPS, understand, USUAL_CHOICES, type Choices, type Move } from './model';
+import { current, fit, INFO, Many, linesOf, minutesOf, REST, secondsOf, swapInfo, swapped, SWAPS, understand, USUAL_CHOICES, type Choices, type Move } from './model';
 import { Dock, KeepsChanges, lineText, newMove, NextTime, NextUp, SavedLine, SavedPage, waits } from './parts';
 import { px, sp } from './tokens';
 
@@ -13,7 +13,7 @@ const timeWords = (m: number | null) => (m === null ? 'all the time I need' : `$
 
 export function V1() {
   const kit = useKit(), { flow, act, state } = kit, [draft, setDraft] = useState<Choices | null>(() => (state === 'changed' ? fit(swapped(flow.choices, 'bench-press', 'push-up'), flow.saved, 12) : state === 'short' ? fit(flow.choices, flow.saved, 3) : null)), [open, setOpen] = useState<Word | null>(state === 'short' ? 'time' : null);
-  const line = current(flow), height = useRoom(462 + flow.changes.length * 52, 200, 430);
+  const line = current(flow), height = useRoom((flow.changes.length ? 440 : 400) + flow.changes.length * 48, 170, 430);
   if (flow.phase === 'saved') return <SavedPage note="The sentence goes back to how it always starts. Today’s changes end here." />;
   if (flow.phase === 'next') return <Later />;
   if (draft) return <Edit draft={draft} setDraft={setDraft} open={open} setOpen={setOpen} close={() => { setDraft(null); setOpen(null); }} />;
@@ -21,8 +21,9 @@ export function V1() {
   return (
     <Page testID="mbg-v1" foot={<Dock />} top={line && !resting ? <Person move={line.move} height={height} top={px.top + px.step} hill><Bar over /></Person> : <Bar />}>
       <Gap n={resting ? 5 : 1} />
-      {resting && line ? <Appear key="rest"><NextUp line={line} title={newMove(line) ? 'Get ready for' : 'Next'} picture={px.art + sp(8)} /><Gap n={5} /></Appear> : line ? <><T v="title" heading>{INFO[line.move].name}</T><T soft>{INFO[line.move].cue}</T><Gap n={3} /></> : <><Gap n={8} /><T v="title" heading>That’s all of today’s sets</T><Gap /></>}
-      {line ? <Sentence c={flow.choices} onWord={start} /> : null}
+      {resting && line ? <Appear key="rest"><NextUp line={line} title={newMove(line) ? 'Get ready for' : 'Next'} picture={px.art + sp(8)} /><Gap n={5} /></Appear> : line ? <><T strong soft heading>{INFO[line.move].name}</T><Gap n={1} /></> : <><Gap n={8} /><T v="title" heading>That’s all of today’s sets</T><Gap /></>}
+      {line ? <Sentence c={flow.choices} onWord={start} big /> : null}
+      {line ? <Gap n={2} /> : null}
       {flow.changes.map((c) => <Changed key={c.id} change={c} />)}
     </Page>
   );
@@ -49,7 +50,7 @@ function Edit({ draft, setDraft, open, setOpen, close }: { draft: Choices; setDr
   };
   const agree = () => {
     let at = flow.choices; const step = (kind: 'swap' | 'time' | 'rest', text: string, to: Choices) => { act({ type: 'change', kind, text, to }); at = to; };
-    if (draft.swaps['bench-press'] !== at.swaps['bench-press']) step('swap', move ? `${INFO[move].name} instead of bench press` : 'Bench press is back', { ...at, swaps: draft.swaps });
+    if (draft.swaps['bench-press'] !== at.swaps['bench-press']) step('swap', move ? `${Many(move)} instead of bench press` : 'Bench press is back', { ...at, swaps: draft.swaps });
     if (draft.rest !== at.rest) step('rest', `Rest ${draft.rest} seconds`, { ...at, rest: draft.rest });
     if (draft.minutes !== at.minutes || draft.minutes !== null) step('time', timeWords(draft.minutes), { ...at, minutes: draft.minutes, way: draft.way, limit: draft.limit });
     close();
