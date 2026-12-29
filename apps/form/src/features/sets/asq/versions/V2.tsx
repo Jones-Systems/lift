@@ -65,7 +65,7 @@ export default function V2({ start }: VersionProps) {
         {lost ? <Enter><Box g={16}><T>I couldn’t match that to anything I ask about. That isn’t your fault. Say it another way, or tap the closest one.</T><Field value={draft} onChange={setDraft} placeholder="Say it another way" onSend={() => tell(draft)} testID="asq-again" /></Box></Enter> : null}
         {now.map((id) => (
           <Enter key={id}><Box g={12} p={16} r={24} bg="accentSoft">
-            <Box row wrap al="center" ju="space-between" g={8}><T k="strong">{topic(id).name}</T><Btn small kind="plain" label="Not right" onPress={() => act({ type: 'answer', id, value: null })} testID={`asq-wrong-${id}`} /></Box>
+            <Box row al="center" ju="space-between" g={8}><T k="strong" style={{ flex: 1 }}>{topic(id).name}</T><Btn small kind="plain" label="Not right" onPress={() => act({ type: 'answer', id, value: null })} testID={`asq-wrong-${id}`} /></Box>
             <Follow id={id} s={s} act={act} bg="panel" onNow={(w) => report(w)} />
           </Box></Enter>
         ))}

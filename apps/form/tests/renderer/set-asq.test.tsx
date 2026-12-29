@@ -60,6 +60,21 @@ describe('what an answer does', () => {
 });
 
 describe('the ten versions', () => {
+  test('having asked before opens the plan for most answers, never for chest pain', async () => {
+    for (const [line, closes] of [['heart', false], ['chest', true]] as const) {
+      await render(<SetAsqPage version={9} state="find" />);
+      for (const id of ['asq-lane-asked', `asq-line-${line}`, 'asq-send']) await fireEvent.press(screen.getByTestId(id));
+      expect([line, !!screen.queryByTestId('asq-say')]).toEqual([line, closes]);
+      await cleanup();
+    }
+  });
+
+  test('an ordinary day turns into words for the doctor', async () => {
+    await render(<SetAsqPage version={8} state="ask" />);
+    for (const id of ['asq-say-chest', 'asq-none', 'asq-send', 'asq-what']) await fireEvent.press(screen.getByTestId(id));
+    expect(screen.getByText(/On the stairs, or at other times, my chest hurts or feels tight\./)).toBeTruthy();
+  });
+
   test.each(VERSIONS.map((x, i) => [x.title, i + 1] as const))('%s opens at every main state', async (_, version) => {
     for (const state of STATES) {
       await render(<SetAsqPage version={version} state={state} />);

@@ -1,66 +1,115 @@
-// 8. Clinical. Answers and plan on one screen: change an answer and watch what it changes, before you accept it.
-// Pattern from reviewing a change before it goes in: before, after, and the reason beside every line.
+// 8. Clinical. No illnesses to tick: six moments from an ordinary day, and what happens in them. The words for the doctor use
+// the same moments, and half a year later each one is compared with last time. Pattern from how a good first visit starts.
 import { useState } from 'react';
-import { BACK, changed, LATER, limit, NOW, openFollowUp, planFor, preview, SAMPLE, SAY, told, topic, TOPICS, unanswered, verdict, whoFor, WORKOUTS_IN_PLAN, type State, type TopicId } from '../state';
-import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Picks, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, usePhone, useRoomy, YES_NO, type Starts, type VersionProps } from '../kit';
-import { Follow, SayThis, SeenForm, SignsPage, stoppedLine } from '../parts';
+import { BACK, changed, LATER, limit, openFollowUp, partsName, planFor, reduce, SAMPLE, SAY, topic, unanswered, verdict, whoFor, type State, type TopicId } from '../state';
+import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Pick, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, usePhone, useRoomy, type Starts, type VersionProps } from '../kit';
+import { Follow, Meanwhile, SayThis, SeenForm, SignsPage, stoppedLine, stoppedWho } from '../parts';
 
-type At = 'plan' | 'now' | 'seen' | 'changes' | 'workout' | 'signs' | 'stop';
+type At = 'home' | 'day' | 'now' | 'say' | 'seen' | 'record' | 'workout' | 'signs' | 'stop';
+const notYet: State = { ...reduce(SAMPLE.wait, { type: 'seen', said: 'not-yet' }), undo: null };
 const START: Starts<At> = {
-  find: { at: 'plan', s: SAMPLE.empty }, ask: { at: 'plan', s: SAMPLE.empty }, clear: { at: 'plan', s: SAMPLE.clear }, first: { at: 'plan', s: SAMPLE.wait }, wait: { at: 'plan', s: SAMPLE.wait }, back: { at: 'seen', s: SAMPLE.wait },
-  later: { at: 'changes', s: SAMPLE.open }, workout: { at: 'workout', s: SAMPLE.open }, stop: { at: 'stop', s: SAMPLE.stopped }, problem: { at: 'plan', s: { ...SAMPLE.wait, kept: ['heart'] } }, private: { at: 'changes', s: SAMPLE.wait },
+  find: { at: 'home', s: SAMPLE.empty }, ask: { at: 'day', s: SAMPLE.empty }, clear: { at: 'home', s: SAMPLE.clear }, first: { at: 'say', s: SAMPLE.wait }, wait: { at: 'home', s: SAMPLE.wait }, back: { at: 'seen', s: SAMPLE.wait },
+  later: { at: 'day', s: SAMPLE.knee }, workout: { at: 'workout', s: SAMPLE.knee }, stop: { at: 'stop', s: SAMPLE.stopped }, problem: { at: 'home', s: notYet }, private: { at: 'record', s: SAMPLE.wait },
 };
-const SHORT: Record<TopicId, string> = { chest: 'Chest pain', faint: 'Dizzy, fainting', heart: 'Heart, pressure', condition: 'Condition, medicine', operation: 'Operation', pregnancy: 'Pregnancy, birth', joint: 'Joint, bone, back', supervised: 'Not to train alone' };
+
+type Moment = { id: string; name: string; hint: string; fine: string; of: readonly { id: TopicId; say: string }[] };
+const DAY: readonly Moment[] = [
+  { id: 'stairs', name: 'Climbing stairs', hint: 'Or resting, or any time lately.', fine: 'Nothing much', of: [{ id: 'chest', say: 'My chest hurts or feels tight' }] },
+  { id: 'up', name: 'Getting up quickly', hint: 'Or any time lately.', fine: 'Nothing much', of: [{ id: 'faint', say: 'I get dizzy, or I’ve fainted' }] },
+  { id: 'carry', name: 'Carrying the shopping', hint: 'Knees, hips, shoulders, back, an old break.', fine: 'Nothing much', of: [{ id: 'joint', say: 'A joint or my back complains' }] },
+  { id: 'checkup', name: 'At a check-up', hint: 'What they’d ask you about.', fine: 'Nothing in particular', of: [{ id: 'heart', say: 'My heart or blood pressure' }, { id: 'condition', say: 'A condition or a medicine' }] },
+  { id: 'year', name: 'This past year', hint: 'Something you’re still getting over.', fine: 'Neither of these', of: [{ id: 'operation', say: 'An operation' }, { id: 'pregnancy', say: 'A pregnancy or a birth' }] },
+  { id: 'alone', name: 'Exercising on your own', hint: 'What a doctor, nurse or therapist has said.', fine: 'Nobody told me not to', of: [{ id: 'supervised', say: 'I was told to have someone there' }] },
+];
+/** How each moment sounds when it is said to a doctor. */
+const TELL: Record<TopicId, string> = {
+  chest: 'On the stairs, or at other times, my chest hurts or feels tight', faint: 'I get dizzy, or I’ve fainted', joint: 'Something hurts when I carry the shopping', heart: 'At check-ups they ask about my heart or blood pressure',
+  condition: 'At check-ups they ask about a condition or a medicine', operation: 'I’m still getting over an operation', pregnancy: 'I’m pregnant or gave birth this past year', supervised: 'I was told to have someone there when I exercise',
+};
+const yes = (s: State, id: TopicId) => s.answers[id] === 'yes' || s.answers[id] === 'unsure';
+/** What someone said about a moment, or null while it is still open. */
+const lineFor = (m: Moment, s: State): string | null => {
+  const some = m.of.filter((x) => yes(s, x.id)); if (some.length) return some.every((x) => s.answers[x.id] === 'unsure') ? 'Not sure' : m.id === 'carry' && s.parts.length ? `My ${partsName(s)} ${s.parts.length > 1 ? 'complain' : 'complains'}` : some.map((x) => x.say).join('. ');
+  return m.of.every((x) => s.answers[x.id] === 'no') ? m.fine : null;
+};
 
 export default function V8({ start }: VersionProps) {
-  const { at, s, act, go, back, reset } = useFlow<At>(START, start), { short } = usePhone(), roomy = useRoomy(), [edit, setEdit] = useState<TopicId | null>(start === 'problem' ? 'heart' : null), [why, setWhy] = useState<string | null>(null), [say, setSay] = useState(start === 'first');
-  const live = s.sent && !changed(s) ? verdict(s) : told(s).length || !unanswered(s).length ? preview(s) : 'ask', wait = live === 'wait', lines = planFor(s), out = lines.filter((m) => m.left).length, follow = openFollowUp(s), left = unanswered(s);
-  // Something new that has not been accepted yet.
-  const dirty = !s.sent || changed(s);
+  const { at, s, act, go, back, reset } = useFlow<At>(START, start), { short } = usePhone(), roomy = useRoomy(), [open, setOpen] = useState<string | null>(start === 'ask' ? 'stairs' : null);
+  const v = verdict(s), wait = v === 'wait', held = wait || v === 'area', left = unanswered(s), follow = openFollowUp(s), again = !!s.sent, out = planFor(s).filter((m) => m.left).map((m) => m.name.toLowerCase());
 
   if (at === 'now') return <NowPage onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w }); go('stop'); }} />;
-  if (at === 'signs') return <SignsPage title="Stopped at 4:12. What is it?" lead="Your sets so far are saved." onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w, at: '10:42' }); go('stop'); }} />;
-  if (at === 'stop') return <StopPage s={s} onClose={() => { setEdit(null); reset('plan'); }} />;
-  if (at === 'workout') return <SetScreen stat onEnd={() => reset('plan')} signal={<Box row g={8}><Box f ju="center"><T k="small" c="soft">{s.seen?.limits.length ? `${s.seen.limits.map((x) => limit(x).name).join('. ')}. You were told on ${s.seen.on.slice(4).replace('January', 'Jan')}.` : 'Stop any time. Your sets are saved.'}</T></Box><Btn small kind="quiet" label="Stop" icon="octagon-alert" onPress={() => go('signs')} testID="asq-wrong" /></Box>} />;
-  if (at === 'seen') return <Screen name="seen" top={<Bar onBack={back ?? (() => reset('plan'))} />}><Box g={6}><T k="title" header>What did they say?</T><T c="soft">Each limit becomes a line in your plan, with its source.</T></Box><SeenForm save="Apply to the plan" bg="panel" onSave={(said, limits) => { act({ type: 'seen', said, limits }); setSay(false); reset('plan'); }} /></Screen>;
-  if (at === 'changes') return (
-    <Screen name="changes" g={24} top={<Bar onBack={back ?? (() => reset('plan'))} />}>
-      <Box g={6}><T k="title" header>What changed, and why</T><T c="soft">Every change to your plan that came from your health.</T></Box>
+  if (at === 'signs') return <SignsPage title="What isn’t normal for you?" onBack={() => back?.()} backLabel="It’s normal for me, go back" onPick={(w) => { act({ type: 'report', warning: w, at: '10:42' }); go('stop'); }} />;
+  if (at === 'stop') return <StopPage s={s} onClose={() => reset('home')} />;
+  if (at === 'workout') return <SetScreen stat onEnd={() => reset('home')} signal={<Btn kind="quiet" label="This isn’t normal for me" icon="octagon-alert" onPress={() => go('signs')} testID="asq-wrong" />} />;
+  if (at === 'say') return (
+    <Screen name="say" top={<Bar onBack={back ?? (() => reset('home'))} />} foot={<Btn label="Tell Form what they said" onPress={() => go('seen')} testID="asq-seen-open" />}>
+      <Box g={8}><T k="title" header>{`Tell ${whoFor(s)} about your day.`}</T><T c="soft">Read it out, or show it.</T></Box>
+      <Box r={22} bg="panel" p={18}><SayThis s={s} title={null} about={(Object.keys(TELL) as TopicId[]).filter((id) => yes(s, id)).map((id) => (s.answers[id] === 'unsure' ? `I’m not sure about ${topic(id).about}` : TELL[id]))} /></Box>
+      <T c="soft">{SAY.notForm}</T>
+    </Screen>
+  );
+  if (at === 'seen') return <Screen name="seen" top={<Bar onBack={back ?? (() => reset('home'))} />}><Box g={8}><T k="title" header>What did they say?</T><T c="soft">Their answer goes on your plan. Yours stay with you.</T></Box><SeenForm bg="panel" onSave={(said, limits) => { act({ type: 'seen', said, limits }); reset('home'); }} /></Screen>;
+  if (at === 'record') return (
+    <Screen name="record" top={<Bar onBack={back ?? (() => reset('home'))} />}>
+      <Box g={8}><T k="title" header>What Form knows about your day</T>{s.sent ? <T c="soft">{`From ${s.sent.slice(4)}. Tap one if it’s different now.`}</T> : null}</Box>
       <UndoLine s={s} act={act} />
-      {s.unnamed ? <T>{SAY.forgotClosed}</T> : <Box g={20}>
-        {[...(s.seen ? [{ on: s.seen.on, from: 'What you were told', line: out ? `${out} of 7 movements left out` : 'All 7 movements open' }] : []), { on: s.sent ?? NOW, from: told(s).length ? told(s).map((id) => topic(id).name).join(', ') : 'Nothing applied', line: told(s).length ? `${WORKOUTS_IN_PLAN} workouts put on hold` : 'No change' }].map((x) => <Box key={x.on} row g={16}><Box w={64}><T k="smallStrong" c="soft">{x.on.slice(4).replace('January', 'Jan')}</T></Box><Box f g={2}><T k="strong">{x.line}</T><T c="soft">{x.from}</T></Box></Box>)}
-      </Box>}
-      <Box r={22} bg="panel" p={18} g={12}><T k="strong">{`Still right on ${LATER.slice(4)}?`}</T><T c="soft">If something is new, change the answer and look at the plan before you accept it.</T><Btn small label="Change an answer" onPress={() => { setEdit('condition'); reset('plan'); }} testID="asq-changed" /></Box>
-      <Private s={s} act={act} line="Only you can see where a change came from. In a shared plan it reads “left out”." onGone={() => { setEdit(null); reset('plan'); }} />
+      {s.unnamed ? <T>{SAY.forgotClosed}</T> : <Box g={4}>{DAY.map((m) => { const line = lineFor(m, s); return <Tap key={m.id} onPress={() => { setOpen(m.id); go('day'); }} testID={`asq-known-${m.id}`} py={6}><T k="strong">{m.name}</T><T c="soft">{line ?? 'Not answered'}</T></Tap>; })}</Box>}
+      <Private s={s} act={act} onGone={() => { setOpen(null); reset('home'); }} />
     </Screen>
   );
 
-  const set = (id: TopicId) => { setWhy(null); setEdit(edit === id ? null : id); };
-  const stats = [[wait || live === 'ask' ? '0' : String(7 - out), 'movements open'], [wait ? String(WORKOUTS_IN_PLAN) : '0', 'workouts on hold'], [String(8 - left.length), 'of 8 answered']] as const;
+  if (at === 'day') {
+    const fine = (m: Moment) => { for (const x of m.of) act({ type: 'answer', id: x.id, value: 'no' }); if (!m.of.some((x) => s.waiting.includes(x.id))) setOpen(again ? null : DAY.find((o) => o.id !== m.id && lineFor(o, s) === null)?.id ?? null); };
+    const say = (m: Moment, id: TopicId) => { act({ type: 'answer', id, value: yes(s, id) ? 'no' : 'yes' }); for (const x of m.of) if (x.id !== id && s.answers[x.id] === undefined) act({ type: 'answer', id: x.id, value: 'no' }); };
+    const unsure = (m: Moment) => { for (const x of m.of) if (s.answers[x.id] !== 'yes') act({ type: 'answer', id: x.id, value: 'unsure' }); };
+    const save = () => { act({ type: 'send', on: again ? LATER : undefined }); setOpen(null); reset('home'); };
+    return (
+      <Screen name="day" px={20} g={short ? 10 : 16} top={<Bar onBack={back ?? (() => reset('home'))} right={<NowLink onPress={() => go('now')} />} />} foot={
+        follow ? <Btn label="One more tap above" off onPress={() => undefined} /> : again ? <Btn label={changed(s) ? 'Save what’s different' : `Same as ${s.sent!.split(' ')[2]}`} onPress={() => { if (changed(s)) save(); else reset('home'); }} testID="asq-send" />
+          : left.length ? <Btn label={left.length === 8 ? 'All of that is fine' : 'The rest is fine'} onPress={() => { act({ type: 'none' }); setOpen(null); }} testID="asq-none" /> : <Btn label="That’s my day" onPress={save} testID="asq-send" />}>
+        <Box g={4} px={4}><T k="title" header>{again ? 'How is an ordinary day now?' : 'An ordinary day'}</T>{short ? null : <T c="soft">{again ? `What you said on ${s.sent!.slice(4)} is still here. Tap what’s different.` : 'What happens in each of these? Not sure counts too.'}</T>}</Box>
+        <UndoLine s={s} act={act} />
+        <Box g={6}>{DAY.map((m) => { const on = open === m.id, line = lineFor(m, s), some = m.of.some((x) => yes(s, x.id)); return (
+          <Box key={m.id} r={22} bg={on ? 'panel' : some ? 'accentSoft' : 'clear'} px={on || some ? 16 : 4}>
+            <Tap onPress={() => setOpen(on ? null : m.id)} open={on} testID={`asq-moment-${m.id}`} min={short && !line ? 44 : 52} py={6}>
+              <Box row={!roomy} al={roomy ? 'flex-start' : 'center'} g={roomy ? 2 : 12}><Box f={!roomy}><T k="strong">{m.name}</T>{on ? <T k="small" c="soft">{m.hint}</T> : line ? <T k="small" c={some ? 'ink' : 'soft'}>{line}</T> : null}</Box>{on ? <I n="chevron-up" c="soft" size={20} /> : line ? <I n="check" c="accent" size={20} /> : <I n="chevron-down" c="soft" size={20} />}</Box>
+            </Tap>
+            {on ? <Enter><Box g={12} pb={16}>
+              <Box row={!roomy} wrap g={8}>
+                <Pick label={m.fine} bg="tint" on={line === m.fine} onPress={() => fine(m)} testID={`asq-fine-${m.id}`} />
+                {m.of.map((x) => <Pick key={x.id} role="checkbox" label={x.say} bg="tint" on={s.answers[x.id] === 'yes'} onPress={() => say(m, x.id)} testID={`asq-say-${x.id}`} />)}
+                <Pick label="Not sure" bg="tint" on={m.of.some((x) => s.answers[x.id] === 'unsure')} onPress={() => unsure(m)} testID={`asq-unsure-${m.id}`} />
+              </Box>
+              {m.of.filter((x) => yes(s, x.id)).map((x) => <Enter key={x.id}>{s.kept.includes(x.id) ? <T k="small" c="care">{SAY.kept(x.id)}</T> : s.waiting.includes(x.id) ? <T k="small" c="soft">{`${topic(x.id).who.replace(/^./, (c) => c.toUpperCase())} can change this one, not a tap.`}</T> : <Follow id={x.id} s={s} act={act} onNow={(w) => { act({ type: 'report', warning: w }); go('stop'); }} />}</Enter>)}
+            </Box></Enter> : null}
+          </Box>); })}</Box>
+      </Screen>
+    );
+  }
+
+  const notNow = wait && s.seen && s.seen.said !== 'go' && s.seen.said !== 'limits', part = s.parts.length ? partsName(s) : 'joint';
+  const title = !again && !wait ? 'How is an ordinary day?' : s.reports.length ? stoppedWho(s) : notNow ? (s.seen!.said === 'not-yet' ? 'Not yet. Your plan keeps.' : 'Ask once more.') : wait ? 'One conversation first.' : 'Thursday, your first workout.';
+  const lead = !again && !wait ? 'Six moments, from the stairs to a check-up. Then your first plan is yours.' : s.reports.length ? `${stoppedLine(s)} Workouts open when you’ve been seen.` : s.unnamed ? SAY.forgotClosed : notNow ? (s.seen!.said === 'not-yet' ? `They told you on ${BACK.slice(4)}. Your days are kept too, and nothing runs out.` : 'You didn’t get a clear answer. Take the same words, and ask for a yes, a no, or limits.') : wait ? `Your plan is made. Workouts open when ${whoFor(s)} has said yes.` : v === 'area' ? `Without ${out.join(' or ')} until someone has looked at your ${part}.` : 'Thirty-five minutes, starting light.';
   return (
-    <Screen name="plan" tab="plan" onTab={() => reset('plan')} px={20} g={short ? 12 : 16} top={<Bar title="Plan" right={<Box row g={8} al="center">{s.sent ? null : <NowLink onPress={() => go('now')} />}<Me onPress={() => go('changes')} flag={!!s.sent && wait} /></Box>} />} foot={
-      !s.sent && left.length === 8 ? <Btn label="None of the eight apply" onPress={() => act({ type: 'none' })} testID="asq-none" />
-        : dirty ? <Btn label={follow ? `One more tap: ${SHORT[follow].toLowerCase()}` : left.length ? `No to the other ${left.length}` : s.sent ? 'Accept the change' : wait ? 'Accept, and put it on hold' : 'Use this plan'} onPress={() => { if (follow) { setEdit(follow); return; } if (left.length) { act({ type: 'none' }); return; } act({ type: 'send', on: s.sent ? LATER : undefined }); setEdit(null); }} testID="asq-send" />
-          : wait || live === 'area' ? <Btn label="Enter what they said" onPress={() => go('seen')} testID="asq-seen-open" /> : <Btn label="Start workout 1" onPress={() => go('workout')} testID="asq-start" />}>
-      <Box row g={8} live>{stats.map(([n, name], i) => <Box key={name} f g={0}><T k="num" c={i === 1 && wait ? 'care' : 'ink'}>{n}</T><T k="small" c="soft" most={1.3}>{name}</T></Box>)}</Box>
+    <Screen name="home" tab="today" onTab={() => reset('home')} g={24} top={<Bar title="form" right={<Me onPress={() => go('record')} flag={held} />} />}>
+      <Box g={12} pt={short ? 4 : 16}><T k="display" header>{title}</T><T k="lead" c="soft">{lead}</T></Box>
       <UndoLine s={s} act={act} />
-      {/* The inputs. */}
-      <Box row wrap g={6} testID="asq-grid">{TOPICS.map((x) => { const a = s.answers[x.id], yes = a === 'yes' || a === 'unsure', on = edit === x.id; return (
-        <Tap key={x.id} onPress={() => set(x.id)} label={`${x.name}: ${a === 'no' ? 'no' : a === 'yes' ? 'yes' : a === 'unsure' ? 'not sure' : 'not answered'}`} open={on} testID={`asq-cell-${x.id}`} px={14} min={44} r={22} bg={yes ? (s.waiting.includes(x.id) || (!s.sent && x.waits === 'always') ? 'careSoft' : 'accentSoft') : 'panel'} edge={on ? 'accent' : 'clear'} thick style={{ width: roomy ? '100%' : '48.9%' }}>
-          <Box row al="center" g={6} ju="space-between"><T k="small" c={a ? 'ink' : 'soft'} style={{ flexShrink: 1 }}>{SHORT[x.id]}</T>{a === 'no' ? <T k="small" c="soft">No</T> : a === 'yes' ? <T k="smallStrong">Yes</T> : a === 'unsure' ? <T k="smallStrong">?</T> : null}</Box>
-        </Tap>); })}</Box>
-      {edit ? <Enter key={edit}><Box r={22} bg="panel" p={16} g={12} testID="asq-editor">
-        <T k="strong">{topic(edit).ask}</T>
-        <Picks name={topic(edit).name} of={YES_NO} at={s.answers[edit]} even onPick={(a) => { act({ type: 'answer', id: edit, value: a }); if (a === 'no' && !s.sent) { const n = TOPICS.find((x) => x.id !== edit && !s.answers[x.id]); setEdit(n?.id ?? null); } }} testID="asq-set" />
-        {s.kept.includes(edit) ? <T k="small" c="care">{SAY.kept(edit)}</T> : s.waiting.includes(edit) ? <T k="small" c="soft">{`On hold since ${s.sent?.slice(4)}. ${topic(edit).who.replace(/^./, (c) => c.toUpperCase())} can change that, not this switch.`}</T> : s.answers[edit] && s.answers[edit] !== 'no' ? <Follow id={edit} s={s} act={act} onNow={(w) => { act({ type: 'report', warning: w }); go('stop'); }} /> : null}
-      </Box></Enter> : null}
-      {/* The output. */}
-      {wait ? <Enter><Box r={22} bg="careSoft" p={16} g={6}><T k="strong">{s.reports.length ? stoppedLine(s) : `${WORKOUTS_IN_PLAN} workouts on hold`}</T><T k="small">{s.unnamed ? SAY.forgotClosed : s.reports.length ? 'They open when someone has seen you and you’ve entered what they said.' : `They open with one thing: what ${s.sent ? whoFor(s) : 'someone who can examine you'} says.`}</T>{s.sent && !s.unnamed && !s.reports.length ? <Box self="flex-start"><Btn kind="plain" small label={say ? 'Fold the words' : 'What to say'} onPress={() => setSay(!say)} testID="asq-what" /></Box> : null}{say && s.sent ? <Enter><SayThis s={s} title={null} /></Enter> : null}</Box></Enter> : null}
-      <Box>{lines.map((m) => (
-        <Tap key={m.name} onPress={() => setWhy(why === m.name ? null : m.name)} open={why === m.name} testID={`asq-move-${m.name}`} px={10} r={16} min={44} bg={m.left || m.more ? 'accentSoft' : 'clear'} mb={2}>
-          <Box row al="center" ju="space-between" g={8}><T k="strong" c={m.left || wait ? 'soft' : 'ink'} strike={m.left} style={{ flexShrink: 1 }}>{m.name}</T><T k="small" c={m.left || m.more ? 'accent' : 'soft'}>{m.left ? m.because : m.more ? `${m.dose} + 1 set` : m.dose}</T></Box>
-          {why === m.name ? <Box pb={10}><T k="small" c="soft">{m.left ? `Left out because of ${m.because?.toLowerCase()}${s.seen?.limits.length ? `, which you were told on ${BACK.slice(4)}` : ''}.` : m.more ? `${m.because}, so your workout stays about as long.` : `No answer changes this one. ${m.cue}`}</T></Box> : null}
-        </Tap>))}</Box>
+      {!again && !wait ? <Btn label="Start with the stairs" onPress={() => { setOpen('stairs'); go('day'); }} testID="asq-open" />
+        : wait ? <Box g={4}>{s.unnamed || s.reports.length ? null : <Btn label={notNow && s.seen!.said === 'not-yet' ? 'They’ve said yes now' : 'What to say'} onPress={() => go(notNow && s.seen!.said === 'not-yet' ? 'seen' : 'say')} testID="asq-what" />}{s.unnamed || s.reports.length ? <Btn label="I’ve been seen" onPress={() => go('seen')} testID="asq-seen-open" /> : <Btn kind="plain" label={notNow && s.seen!.said === 'not-yet' ? 'Read what to say' : 'I’ve talked to them'} onPress={() => go(notNow && s.seen!.said === 'not-yet' ? 'say' : 'seen')} testID="asq-seen-open" />}</Box>
+          : <Box g={4}><Btn label="Start the workout" onPress={() => go('workout')} testID="asq-start" />{v === 'area' ? <Btn kind="plain" label={`Someone looked at my ${part}`} onPress={() => go('seen')} testID="asq-seen-open" /> : null}</Box>}
+      {wait ? <Meanwhile /> : (
+        <Box g={16}>
+          {again && (s.parts.length || s.seen?.limits.length) ? (
+            <Box r={22} bg="panel" p={18} g={12}>
+              <T k="smallStrong" c="soft">From your day</T>
+              {s.parts.length ? <Box g={2}><T k="strong">{`Your ${part}, when you carry the shopping`}</T><T c="soft">{`${out.join(' and ').replace(/^./, (c) => c.toUpperCase())} left out.`}</T></Box> : null}
+              {s.seen?.limits.map((id) => <Box key={id} g={2}><T k="strong">{limit(id).name}</T><T c="soft">{`${limit(id).effect} You were told on ${s.seen!.on.slice(4)}.`}</T></Box>)}
+            </Box>
+          ) : null}
+          <Box g={10}><T k="head">Full-body strength</T>{planFor(s).filter((m) => !m.left).slice(0, short ? 3 : 7).map((m) => <Box key={m.name} row ju="space-between" g={8}><T>{m.name}</T><T k="small" c="soft">{m.more ? `${m.dose} + 1 set` : m.dose}</T></Box>)}</Box>
+          {again ? <Box self="flex-start"><Btn kind="plain" small label="My days have changed" onPress={() => { setOpen(null); go('day'); }} testID="asq-changed" /></Box> : null}
+        </Box>
+      )}
     </Screen>
   );
 }

@@ -18,16 +18,17 @@ may do while they wait, before any of this is used.
 | 5 | Refined | A page of sentences about you: fill in the words, sign it, add to it later | A page of your own |
 | 6 | Refined | Who looks after you, not what is wrong; then ask, talk, tell Form | Today |
 | 7 | Refined | A line in time: now, this year, before; later only what is new | Today |
-| 8 | Clinical | Answers and plan on one screen, with the reason on every changed line | Plan |
-| 9 | Clinical | A check before training: eight lines the first time, one line after that | Workout |
+| 8 | Clinical | No illnesses to tick: six moments from an ordinary day, and the doctor's words use the same moments | Today |
+| 9 | Clinical | One question with four honest answers, asked again in one line before every workout | Workout |
 | 10 | Clinical | Head to toe on the 3D person, one tap for each place with nothing to say | Body |
 
 Patterns learned from elsewhere: the running total in a checkout (1), typed sentences in calendars (2), marked places in
 online contracts (3), pre-visit papers (4), signed statements with amendments (5), delivery tracking (6), policy renewal (7),
-reviewing a change before it goes in (8), pilots' and divers' checklists (9), a physical therapist's body chart (10).
+how a good first visit to a doctor starts (8), "nothing to declare" at customs (9), a physical therapist's body chart (10).
 
 Useful things nobody asked for: the phone can be handed over with only the note showing (4); a way on when there is no
-appointment soon (6); how often Form asks again is yours to choose (7); every left-out movement names the answer behind it (8);
+appointment soon (6); how often Form asks again is yours to choose (7); half
+a year later each moment is set beside what you said last time (8);
 a stopped workout keeps the time and the set for whoever sees you (4, 9).
 
 ## Rules every version shares (`state.ts`)

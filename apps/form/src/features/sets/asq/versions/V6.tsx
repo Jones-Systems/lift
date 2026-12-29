@@ -128,7 +128,7 @@ export default function V6({ start }: VersionProps) {
         <Box key={x.name} row g={16}>
           <Box al="center" w={32}><Box w={32} h={32} r={999} al="center" ju="center" bg={done ? 'accent' : on ? 'accentSoft' : 'tint'}>{done ? <I n="check" c="onAccent" size={18} /> : <T k="smallStrong" c={on ? 'accent' : 'soft'} most={1.2}>{i + 1}</T>}</Box>{i < 2 ? <Box f w={2} min={20} bg={done ? 'accent' : 'line'} /> : null}</Box>
           <Box f g={on ? 10 : 2} pb={20} pt={2}><T k={on ? 'head' : 'strong'} c={on || done ? 'ink' : 'soft'}>{x.name}</T>{done ? <T k="small" c="soft">{x.done}</T> : on ? <><T c="soft">{x.now}</T>
-            {i === 0 ? <Btn label="What to say" onPress={() => go('call')} testID="asq-what" /> : <Box g={4}><Btn label="It’s done. Here’s what they said" onPress={() => go('how')} testID="asq-seen-open" /><Btn kind="plain" label="Read the words again" onPress={() => go('call')} /></Box>}</> : null}</Box>
+            {i === 0 ? <Btn label="What to say" onPress={() => go('call')} testID="asq-what" /> : <Box g={4}><Btn label="Here’s what they said" onPress={() => go('how')} testID="asq-seen-open" /><Btn kind="plain" label="Read the words again" onPress={() => go('call')} /></Box>}</> : null}</Box>
         </Box>); })}</Box>
       <Meanwhile title="While you wait" only={3} />
     </Screen>

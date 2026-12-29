@@ -12,8 +12,8 @@ const START: Starts<At> = {
 };
 const YEAR: readonly TopicId[] = ['chest', 'faint', 'operation', 'pregnancy'], BEFORE: readonly TopicId[] = ['heart', 'condition', 'joint', 'supervised'];
 const EVENTS: readonly { id: TopicId; name: string }[] = [
-  { id: 'condition', name: 'A new condition or medicine' }, { id: 'operation', name: 'An operation' }, { id: 'heart', name: 'News about my heart or blood pressure' }, { id: 'chest', name: 'Chest pain or tightness' },
-  { id: 'faint', name: 'Dizzy spells or fainting' }, { id: 'joint', name: 'A joint or my back needs care' }, { id: 'pregnancy', name: 'A pregnancy or a birth' }, { id: 'supervised', name: 'Someone told me not to train alone' },
+  { id: 'condition', name: 'A new condition or medicine' }, { id: 'operation', name: 'An operation' }, { id: 'heart', name: 'Heart or blood pressure news' }, { id: 'chest', name: 'Chest pain or tightness' },
+  { id: 'faint', name: 'Dizzy spells or fainting' }, { id: 'joint', name: 'A joint or my back needs care' }, { id: 'pregnancy', name: 'A pregnancy or a birth' }, { id: 'supervised', name: 'Told not to train alone' },
 ];
 const EVERY = ['3 months', '6 months', 'A year'] as const;
 

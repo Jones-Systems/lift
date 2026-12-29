@@ -30,8 +30,8 @@ export function Follow({ id, s, act, onNow, bg }: { id: TopicId; s: State; act: 
 }
 
 /** Words for the phone or the appointment, built only from what they said. */
-export function SayThis({ s, k = 'body', title = 'Say something like this' }: { s: State; k?: 'body' | 'lead'; title?: string | null }) {
-  const n = noteFor(s);
+export function SayThis({ s, k = 'body', title = 'Say something like this', about }: { s: State; k?: 'body' | 'lead'; title?: string | null; /** The same facts in the version's own words. */ about?: readonly string[] }) {
+  const n = { ...noteFor(s), ...(about?.length ? { about } : {}) };
   return (
     <Box g={12} testID="asq-say">
       {title ? <T k="smallStrong" c="soft">{title}</T> : null}

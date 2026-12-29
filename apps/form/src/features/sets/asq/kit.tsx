@@ -138,14 +138,14 @@ export function Screen({ children, top, foot, tab, onTab, bg = 'paper', name, sc
 export function Bar({ onBack, title, right, close }: { onBack?: () => void; title?: string; right?: ReactNode; close?: boolean }) {
   return (
     <Box row al="center" g={4} px={16} min={48}>
-      {onBack ? <Tap onPress={onBack} label={close ? 'Close' : 'Back'} testID="asq-back" w={44} h={44} al="center" r={22}><I n={close ? 'x' : 'chevron-left'} /></Tap> : <Box w={8} />}
+      {onBack ? <Tap onPress={onBack} label={close ? 'Close' : 'Back'} testID="asq-back" w={44} h={44} al="center" r={22} style={{ marginLeft: place.backEdge }}><I n={close ? 'x' : 'chevron-left'} /></Tap> : <Box w={4} />}
       <Box f>{title ? <T k="strong" most={1.4}>{title}</T> : null}</Box>
       {right}
     </Box>
   );
 }
 /** Your own corner of the app: where answers about you are kept. */
-export const Me = ({ onPress, flag }: { onPress: () => void; flag?: boolean }) => <Tap onPress={onPress} label={flag ? 'You and your answers, something is waiting' : 'You and your answers'} testID="asq-me" w={44} h={44} al="center" r={22} bg="tint"><I n="user-round" size={20} />{flag ? <Box abs={{ top: place.flag, right: place.flag }} w={12} h={12} r={6} bg="care" /> : null}</Tap>;
+export const Me = ({ onPress, flag }: { onPress: () => void; flag?: boolean }) => <Tap onPress={onPress} label={flag ? 'You and your answers, something is waiting' : 'You and your answers'} testID="asq-me" w={44} h={44} al="center" r={22} bg="tint" style={{ marginRight: place.barEdge }}><I n="user-round" size={20} />{flag ? <Box abs={{ top: place.flag, right: place.flag }} w={12} h={12} r={6} bg="care" /> : null}</Tap>;
 
 /* ---------------- words on private things ---------------- */
 
@@ -189,7 +189,7 @@ export function StopPage({ s, onClose, extra }: { s: State; onClose: () => void;
 }
 /** Before any other question: is something wrong right now? */
 export function NowLink({ onPress, center }: { onPress: () => void; center?: boolean }) {
-  return <Tap onPress={onPress} testID="asq-now" row al="center" g={8} self={center ? 'center' : 'flex-start'}><I n="circle-alert" c="stop" size={20} /><T k="strong" c="stop" style={{ flexShrink: 1 }}>Feeling unwell right now?</T></Tap>;
+  return <Tap onPress={onPress} testID="asq-now" row al="center" g={8} self={center ? 'center' : 'flex-start'} style={{ marginRight: place.barEdge }}><I n="circle-alert" c="stop" size={20} /><T k="strong" c="stop" style={{ flexShrink: 1 }}>Feeling unwell right now?</T></Tap>;
 }
 export function NowPage({ onBack, onPick }: { onBack: () => void; onPick: (w: Warning) => void }) {
   return <Screen name="now" bg="stopWash" top={<Bar onBack={onBack} />} foot={<Btn kind="quiet" label="None of these, go back" onPress={onBack} testID="asq-now-none" />}><T k="title" header>What’s happening right now?</T><Signs onPick={onPick} /></Screen>;
@@ -202,7 +202,7 @@ export function NowPage({ onBack, onPick }: { onBack: () => void; onPick: (w: Wa
  * way of saying that something is wrong, and it stands still too.
  */
 export function SetScreen({ move = MOVES[0], signal, onEnd, note, stat }: { move?: Move; signal: ReactNode; onEnd: () => void; note?: ReactNode; stat?: boolean }) {
-  const [set, setSet] = useState(2), [reps, setReps] = useState(8), [lb, setLb] = useState(15), [said, setSaid] = useState<string | null>(null), roomy = useRoomy();
+  const [set, setSet] = useState(2), [reps, setReps] = useState(8), [lb, setLb] = useState(15), [log, setLog] = useState<readonly string[]>(['8 × 15']), roomy = useRoomy();
   const step = (name: string, value: number, unit: string, change: (d: number) => void) => (
     <Box row f={!roomy} al="center" ju="space-between" label={`${name}, ${value} ${unit}`}>
       <Tap onPress={() => change(-1)} label={`Less ${name}`} w={48} h={48} r={24} al="center" bg="tint"><I n="minus" /></Tap>
@@ -214,11 +214,11 @@ export function SetScreen({ move = MOVES[0], signal, onEnd, note, stat }: { move
     <Screen name="workout" g={16} top={<Bar title={stat ? 'Movement 1 of 7 · 4:12' : 'Movement 1 of 7'} right={<Btn kind="plain" small label="Finish" onPress={onEnd} />} />} foot={<Box g={16}>
       {signal}
       <Box row={!roomy} g={24}>{step('reps', reps, 'reps', (d) => setReps((x) => Math.max(1, x + d)))}{step('weight', lb, 'lb', (d) => setLb((x) => Math.max(0, x + d * 5)))}</Box>
-      <Btn label={`Log set ${set}`} onPress={() => { setSaid(`Set ${set}: ${reps} reps, ${lb} lb`); setSet((x) => Math.min(3, x + 1)); }} testID="asq-log" />
+      <Btn label={set > 3 ? 'Finish' : `Log set ${set}`} onPress={() => { if (set > 3) { onEnd(); return; } setLog((x) => [...x, `${reps} × ${lb}`]); setSet((x) => x + 1); }} testID="asq-log" />
     </Box>}>
-      <Box g={4}><T k="title" header>{move.name}</T><T c="soft">{`Set ${set} of 3`}</T></Box>
+      <T k="title" header>{move.name}</T>
+      <Box row g={8} label={`Set ${Math.min(set, 3)} of 3`}>{[1, 2, 3].map((n) => { const done = n < set, now = n === set; return <Box key={n} f min={52} r={22} al="center" ju="center" bg={done ? 'accentSoft' : now ? 'panel' : 'clear'} edge={now ? 'accent' : done ? 'clear' : 'line'} thick><T k="smallStrong" c={now || done ? 'ink' : 'soft'} most={1.3}>{done ? log[n - 1] ?? '8 × 15' : `Set ${n}`}</T></Box>; })}</Box>
       <Box g={14} pt={8}>{move.cues.map((x, i) => <T key={x} k={i ? 'body' : 'lead'} c={i ? 'soft' : 'ink'}>{x}</T>)}</Box>
-      {said ? <Box live><T k="small" c="accent">{said}</T></Box> : null}
       {note}
     </Screen>
   );

@@ -70,7 +70,7 @@ export const SERIF = 'Newsreader500', SERIF_ITALIC = 'Newsreader400Italic', SERI
 export const frame = { width: 402, height: 874, most: 440, tallest: 956, /** Below this height the phone has no notch. */ notch: 740 } as const;
 export const inset = { top: 58, bottom: 26, topShort: 22, bottomShort: 12 } as const;
 /** Fixed places inside a screen. */
-export const place = { screenBottom: 24, screenTop: 12, underBar: 4, flag: 2, stop: 10, bubble: '88%' } as const;
+export const place = { screenBottom: 24, screenTop: 12, underBar: 4, flag: 2, stop: 10, bubble: '88%', /** Lines a header's icons up with the text under them. */ backEdge: -10, barEdge: 8 } as const;
 export const motion = { enter: 260, rise: 12, calm: 90 } as const;
 export const press = { pressed: 0.72, off: 0.45 } as const;
 

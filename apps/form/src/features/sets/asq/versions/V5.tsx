@@ -17,7 +17,7 @@ const LINES: Record<TopicId, { before: string; after: string; say: Record<Answer
   heart: { before: 'My heart and blood pressure ', after: '.', say: { no: 'are fine, as far as I know', yes: 'need looking after', unsure: 'are something I’m not sure about' } },
   condition: { before: 'I ', after: ' a long-term condition or a regular medicine.', say: { no: 'don’t have', yes: 'have', unsure: 'may have' } },
   operation: { before: 'I’m ', after: ' an operation.', say: { no: 'not getting over', yes: 'still getting over', unsure: 'perhaps still getting over' } },
-  pregnancy: { before: 'I ', after: '.', say: { no: 'am not pregnant and haven’t just given birth', yes: 'am pregnant, or gave birth recently', unsure: 'am not sure whether I’m pregnant' } },
+  pregnancy: { before: 'I ', after: ' pregnant, or just after a birth.', say: { no: 'am not', yes: 'am', unsure: 'may be' } },
   joint: { before: 'My joints, bones and back ', after: '.', say: { no: 'are fine for this', yes: 'need some care', unsure: 'may need some care' } },
   supervised: { before: '', after: ' to exercise only with someone there.', say: { no: 'Nobody has told me', yes: 'I have been told', unsure: 'I’m not sure if I was told' } },
 };
@@ -37,7 +37,7 @@ export default function V5({ start }: VersionProps) {
   const page = (tap: boolean): ReactNode => (
     <T k="head" style={{ lineHeight: f.line * by * 1.32 }}>{TOPICS.map((x) => {
       const a = s.answers[x.id], l = LINES[x.id], on = tap && at0 === x.id;
-      return <T key={x.id} k="head" c={a || on ? 'ink' : 'soft'} style={{ lineHeight: f.line * by * 1.32 }}>{l.before}<T k="head" testID={`asq-word-${x.id}`} c={on || a ? 'accent' : 'soft'} under style={[{ lineHeight: f.line * by * 1.32 }, on ? { backgroundColor: look.color.accentSoft } : null]} onPress={tap ? () => setNow(x.id) : undefined}>{a ? l.say[a] : '\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0'}</T>{l.after} </T>;
+      return <T key={x.id} k="head" c={a || on ? 'ink' : 'soft'} style={{ lineHeight: f.line * by * 1.32 }}>{l.before}<T k="head" testID={`asq-word-${x.id}`} c={on || a ? 'accent' : 'soft'} under={!!a} style={[{ lineHeight: f.line * by * 1.32 }, on ? { backgroundColor: look.color.tintDeep } : a ? null : { backgroundColor: look.color.tint }]} onPress={tap ? () => setNow(x.id) : undefined}>{a ? l.say[a] : '\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0'}</T>{l.after} </T>;
     })}</T>
   );
 
