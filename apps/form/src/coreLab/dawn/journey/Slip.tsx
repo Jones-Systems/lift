@@ -1,23 +1,38 @@
+import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { haptic } from '../../../features/shared/motion';
-import { useSlipRise } from './plan/paper';
-import { Button, d, IconButton, light, Txt, useGutter } from './ui';
+import { useReduceMotion } from '../../../features/shared/motionProvider';
+import { hop } from './motion';
+import { Button, d, IconButton, On, Txt, useGround, useGutter } from './ui';
 
+type SlipProps = { text: string; undo(): void; close(): void };
 /** Says what just changed, with the way back beside it. It waits for the person and never covers anything. */
-export function Slip({ text, undo, close }: { text: string; undo(): void; close(): void }) {
+export function Slip(props: SlipProps) {
+  return <On ground="leaf"><Line {...props} /></On>;
+}
+
+function Line({ text, undo, close }: SlipProps) {
+  const ground = useGround();
   const gutter = useGutter();
-  const motion = useSlipRise();
+  const reduced = useReduceMotion();
+  const up = useSharedValue(reduced ? 1 : 0);
+  useEffect(() => {
+    up.value = reduced ? 1 : withSpring(1, hop);
+    return () => cancelAnimation(up);
+  }, [reduced, up]);
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * d.gap.xxl }] }));
   return (
-    <Animated.View accessibilityLiveRegion="polite" testID="dawn-slip" style={[s.slip, { marginHorizontal: gutter }, motion]}>
+    <Animated.View accessibilityLiveRegion="polite" testID="dawn-slip" style={[s.slip, { marginHorizontal: gutter, backgroundColor: ground.panelOn }, motion]}>
       <Txt style={s.words}>{text}</Txt>
-      <Button kind="sun" icon="undo-2" label="Undo" onPress={() => { haptic('light'); undo(); }} />
-      <IconButton label="Dismiss" icon="x" fillColor={light.butter} onPress={close} />
+      <Button icon="undo-2" label="Undo" onPress={() => { haptic('light'); undo(); }} style={s.undo} />
+      <IconButton label="Dismiss" icon="x" fillColor={ground.panelOn} onPress={close} />
     </Animated.View>
   );
 }
 
 const s = StyleSheet.create({
-  words: { flex: 1 },
-  slip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: d.gap.sm, padding: d.gap.sm, paddingLeft: d.gap.lg, marginVertical: d.gap.sm, backgroundColor: light.butter, ...d.cut.b },
+  words: { flex: 1, minWidth: d.touch * 3 },
+  undo: { minHeight: d.touch, paddingHorizontal: d.gap.lg },
+  slip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: d.gap.xs, padding: d.gap.sm, paddingLeft: d.gap.lg, marginVertical: d.gap.sm, borderRadius: d.round.lg },
 });

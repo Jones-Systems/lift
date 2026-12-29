@@ -146,7 +146,7 @@ export function answer(text: string, { profile, plan, active }: Facts): Answer {
     return week;
   }
   if (heard(text, /\b(thanks|thank you|great|lovely|good|better|cheers)\b/)) return { text: 'You’re welcome. I’m here whenever you need me.' };
-  if (heard(text, /^(hi|hello|hey|good morning|morning)\b/)) return { text: 'Hello! It’s good to see you. What would help today?' };
+  if (heard(text, /^(hi|hello|hey|good morning|morning)\b/)) return { text: 'Hello. It’s good to see you. What would help today?' };
   return { text: 'I’m not sure I followed that. I’m a sample coach, so I know a few things well.', more: 'Try one of these, or tell me in other words.', next: during ? openersDuring : openers };
 }
 

@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { tokens as v3 } from '../../../features/shared/editions.tokens';
 import { Icon, type IconName } from '../../../features/shared/icons';
 import { haptic } from '../../../features/shared/motion';
@@ -9,10 +9,11 @@ import { useReduceMotion } from '../../../features/shared/motionProvider';
 import { webChoice } from '../../../features/shared/webChoice';
 import { useStudioFontScale } from '../../typeScale';
 import { theme } from '../common';
+import { Deep, Field, Leaf, On, useGround } from './ground';
 import { hop, lift, settle, Tap } from './motion';
-import { d, light } from './tokens';
+import { d, face, leaf, light, shade } from './tokens';
 
-export { theme, light, d };
+export { theme, light, d, Deep, Field, Leaf, On, useGround };
 
 /** True when the person reads at a larger text setting. Rows stack and side-by-side pairs open out. */
 export const useLarge = () => useStudioFontScale() > 1.25;
@@ -21,49 +22,58 @@ export function useGutter() {
 }
 
 type Role = keyof typeof d.type;
-const display: readonly Role[] = ['title', 'big', 'huge'];
+const strong: readonly Role[] = ['strong', 'title', 'big'];
+const medium: readonly Role[] = ['huge', 'clock'];
 
-export function Txt({ children, role = 'body', tone = 'ink', color, center, header, style, lines }: {
+/** Words in this design's one typeface. The color follows the ground they stand on. */
+export function Txt({ children, role = 'body', tone = 'ink', color, center, header, style, lines, figures }: {
   children: ReactNode; role?: Role; tone?: 'ink' | 'muted' | 'action' | 'accent' | 'onAction'; color?: string;
-  center?: boolean; header?: boolean; style?: StyleProp<TextStyle>; lines?: number;
+  center?: boolean; header?: boolean; style?: StyleProp<TextStyle>; lines?: number; /** Digits of one width, for numbers that change in place. */ figures?: boolean;
 }) {
-  const fontFamily = display.includes(role) ? theme.display : role === 'strong' || role === 'clock' ? theme.bold : theme.body;
+  const ground = useGround();
+  const fontFamily = strong.includes(role) ? face.strong : medium.includes(role) ? face.medium : face.regular;
+  const even = figures || role === 'clock';
+  // Digits keep one width so a running time stands still, but the colon between them stays narrow.
+  const [before, after] = even && typeof children === 'string' ? children.split(':') : [];
   return (
     <Text accessibilityRole={header ? 'header' : undefined} numberOfLines={lines}
-      style={[d.type[role], { fontFamily, color: color ?? theme[tone], textAlign: center ? 'center' : undefined, flexShrink: 1 }, style]}>
-      {children}
+      style={[d.type[role], { fontFamily, color: color ?? ground[tone], textAlign: center ? 'center' : undefined, flexShrink: 1 }, even && s.figures, style]}>
+      {after === undefined ? children : <>{before}<Text style={s.colon}>:</Text>{after}</>}
     </Text>
   );
 }
 
 type ButtonKind = 'sun' | 'main' | 'soft' | 'plain';
-/** `main` is the one green action of a screen, `soft` a second choice beside it, `plain` a text link. `text` may shorten the visible wording. */
+/** `main` is the one filled action of a screen, `soft` a second choice beside it, `plain` a text link. `text` may shorten the visible wording. */
 export function Button({ label, text, icon, onPress, onPressIn, onPressOut, kind = 'main', disabled, hint, testID, style, wide }: {
   label: string; text?: string; icon?: IconName; onPress(): void; kind?: ButtonKind; disabled?: boolean;
   hint?: string; testID?: string; style?: StyleProp<ViewStyle>; wide?: boolean; onPressIn?(): void; onPressOut?(): void;
 }) {
-  const color = kind === 'main' ? theme.onAction : kind === 'sun' ? theme.ink : theme.action;
+  const ground = useGround();
+  const main = kind === 'main' || kind === 'sun';
+  const color = main ? ground.onAction : kind === 'soft' ? ground.onSoft : ground.action;
   return (
     <Tap accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled}
       onPress={onPress} onPressIn={onPressIn} onPressOut={onPressOut} testID={testID} style={[s.button, kind === 'plain' && s.plain, {
-        backgroundColor: kind === 'main' ? theme.action : kind === 'sun' ? light.sun : kind === 'soft' ? theme.soft : v3.color.transparent,
+        backgroundColor: main ? ground.action : kind === 'soft' ? ground.soft : v3.color.transparent,
       }, wide && s.grow, disabled && s.off, style]}>
-      {icon && <View style={s.mark}><Icon name={icon} size={20} color={color} /></View>}
+      {icon && <View style={s.mark}><Icon name={icon} size={d.icon.inline} color={color} /></View>}
       <Txt role="strong" center color={color}>{text ?? label}</Txt>
     </Tap>
   );
 }
 
-export function IconButton({ label, icon, onPress, testID, color = theme.ink, fillColor = theme.soft, disabled, hint, hold }: {
+export function IconButton({ label, icon, onPress, testID, color, fillColor, disabled, hint, hold }: {
   label: string; icon: IconName; onPress(): void; testID?: string; color?: string; fillColor?: string; disabled?: boolean; hint?: string;
   /** Repeats while the button is held down. */
   hold?: boolean;
 }) {
+  const ground = useGround();
   const holding = useHold(onPress, !!hold && !disabled);
   return (
     <Tap accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ disabled: !!disabled }} disabled={disabled}
-      onPress={onPress} {...holding} testID={testID} depth={0.9} style={[s.icon, { backgroundColor: fillColor }, disabled && s.off]}>
-      <Icon name={icon} size={23} color={color} />
+      onPress={onPress} {...holding} testID={testID} depth={0.94} style={[s.icon, { backgroundColor: fillColor ?? ground.soft }, disabled && s.off]}>
+      <Icon name={icon} size={d.icon.button} color={color ?? ground.onSoft} />
     </Tap>
   );
 }
@@ -78,11 +88,13 @@ function useHold(press: () => void, on: boolean) {
   return on ? { delayLongPress: 380, onLongPress: () => { stop(); timer.current = setInterval(() => latest.current(), 110); }, onPressOut: stop } : {};
 }
 
-/** A hand-cut paper card. Vary `cut` between neighbours. */
-export function Card({ children, cut = 'a', color = theme.card, flat, style, testID }: {
-  children: ReactNode; cut?: keyof typeof d.cut; color?: string; flat?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
+/** A calm panel that groups things that belong together. `on` marks the chosen or current one. */
+export function Card({ children, color, on, style, testID }: {
+  children: ReactNode; /** From older screens, no effect. */ cut?: keyof typeof d.cut; color?: string; /** From older screens, no effect. */ flat?: boolean;
+  on?: boolean; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
-  return <View testID={testID} style={[s.card, d.cut[cut], { backgroundColor: color }, !flat && s.lifted, style]}>{children}</View>;
+  const ground = useGround();
+  return <View testID={testID} style={[s.card, { backgroundColor: color ?? (on ? ground.panelOn : ground.panel) }, style]}>{children}</View>;
 }
 
 /** The top of an inner screen: back, a short title and at most one action. */
@@ -97,19 +109,65 @@ export function Head({ title, back, backLabel = 'Back', children }: { title: str
   );
 }
 
-/** One choice of a few. The chosen one is lit like a low sun. */
+/** A heading inside a page, with an optional quiet line or a control on its right. */
+export function Section({ title, detail, children }: { title: string; detail?: string; children?: ReactNode }) {
+  return (
+    <View style={s.section}>
+      <Txt role="title" header>{title}</Txt>
+      {!!detail && <Txt role="small" tone="muted">{detail}</Txt>}
+      {children}
+    </View>
+  );
+}
+
+/** One line of a list that opens something. `before` holds a picture, icon or mark, `after` replaces the arrow. */
+export function Row({ title, detail, label, before, after, onPress, testID, hint, selected }: {
+  title: string; detail?: string; /** Spoken instead of the title and detail. */ label?: string; before?: ReactNode; after?: ReactNode; onPress(): void; testID?: string; hint?: string; selected?: boolean;
+}) {
+  const ground = useGround();
+  return (
+    <Tap accessibilityLabel={label ?? (detail ? `${title}. ${detail}` : title)} accessibilityHint={hint} onPress={onPress} testID={testID}
+      style={[s.row, selected && { backgroundColor: ground.panelOn }]}>
+      {before}
+      <View style={s.rowText}>
+        <Txt role="strong">{title}</Txt>
+        {!!detail && <Txt role="small" tone="muted">{detail}</Txt>}
+      </View>
+      {after === undefined ? <Icon name="chevron-right" size={d.icon.row} color={ground.muted} /> : after}
+    </Tap>
+  );
+}
+
+/** One of several short choices that may wrap onto more lines. */
+export function Chip({ label, spoken, icon, on, onPress, testID, role = 'button' }: {
+  label: string; spoken?: string; icon?: IconName; on?: boolean; onPress(): void; testID?: string; role?: 'button' | 'radio' | 'checkbox';
+}) {
+  const ground = useGround();
+  const color = on ? ground.onAction : ground.ink;
+  const state = role === 'button' ? undefined : { checked: !!on };
+  return (
+    <Tap accessibilityRole={role} accessibilityLabel={spoken ?? label} accessibilityState={state} {...(role === 'button' ? undefined : webChoice(role, { checked: !!on }))}
+      onPress={onPress} testID={testID} style={[s.chip, { backgroundColor: on ? ground.action : ground.panel }]}>
+      {icon && <Icon name={icon} size={d.icon.inline} color={on ? ground.onAction : ground.action} />}
+      <Txt color={color}>{label}</Txt>
+    </Tap>
+  );
+}
+
+/** One choice of a few. */
 export function Segments<T extends string | number>({ label, options, value, onChange, style }: {
   label: string; options: readonly { value: T; label: string; spoken?: string }[]; value: T; onChange(value: T): void; style?: StyleProp<ViewStyle>;
 }) {
+  const ground = useGround();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segments, style]}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[s.segments, { backgroundColor: ground.soft }, style]}>
       {options.map(option => {
         const checked = option.value === value;
         return (
           <Tap key={option.value} accessibilityRole="radio" accessibilityLabel={option.spoken ?? option.label} accessibilityState={{ checked }}
             {...webChoice('radio', { checked })} onPress={() => { if (!checked) { haptic('selection'); onChange(option.value); } }}
-            style={[s.segment, checked && s.segmentOn]}>
-            <Txt role={checked ? 'strong' : 'body'} center tone={checked ? 'ink' : 'muted'}>{option.label}</Txt>
+            style={[s.segment, checked && { backgroundColor: ground.action }]}>
+            <Txt role={checked ? 'strong' : 'body'} center color={checked ? ground.onAction : ground.ink}>{option.label}</Txt>
           </Tap>
         );
       })}
@@ -176,7 +234,7 @@ export function Sheet({ title, detail, children, footer, close, testID }: {
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 180 }] }));
   const panel = useDialog(close);
   return (
-    <View ref={panel} style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={close}
+    <On ground="leaf"><View ref={panel} style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={close}
       {...(Platform.OS === 'web' ? { role: 'dialog', 'aria-modal': true, 'aria-label': title, tabIndex: -1 } as const : undefined)}>
       <Pressable accessible={false} importantForAccessibility="no" onPress={close} style={[StyleSheet.absoluteFill, s.scrim]} />
       <Animated.View style={[s.sheet, motion]}>
@@ -190,45 +248,33 @@ export function Sheet({ title, detail, children, footer, close, testID }: {
         <ScrollView style={s.sheetBody} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.sheetContent, { paddingHorizontal: gutter }]}>{children}</ScrollView>
         {footer && <View style={[s.sheetFoot, { paddingHorizontal: gutter }]}>{footer}</View>}
       </Animated.View>
-    </View>
+    </View></On>
   );
 }
 
-/** Soft morning light behind the top of a page. Decorative. */
-export function Glow({ height = 260, color = light.butter, x = 0.5 }: { height?: number; color?: string; x?: number }) {
-  const id = `glow${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
-  return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.glow, { height }]}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <RadialGradient id={id} cx={`${x * 100}%`} cy="0%" rx="85%" ry="100%">
-            <Stop offset="0" stopColor={color} stopOpacity={1} />
-            <Stop offset="1" stopColor={theme.paper} stopOpacity={0} />
-          </RadialGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
-}
+/** From older screens. The app's own color is the light behind a page now. */
+export function Glow(_: { height?: number; color?: string; x?: number }) { return null; }
 
-/** A tiny sun: `level` 0 is a ring still to come, 1 is fully up. Used for days, sets and check-ins. */
-export function Sun({ size, level, ring = light.unlitEdge, check }: { size: number; level: number; ring?: string; check?: boolean }) {
+/** Whether a day, set or check-in is done: a plain ring that fills, with a tick at the end. */
+export function Done({ size = d.icon.row, level, check = true }: { size?: number; level: number; check?: boolean }) {
+  const ground = useGround();
   const reduced = useReduceMotion();
   const up = useSharedValue(level);
   useEffect(() => { up.value = reduced ? level : withSpring(level, hop); }, [level, reduced, up]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * size }, { scale: 0.8 + up.value * 0.2 }] }));
+  const motion = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value * 2), transform: [{ scale: 0.6 + 0.4 * up.value }] }));
   return (
-    <View style={[s.sun, { width: size, height: size, borderRadius: size / 2, borderColor: level > 0 ? light.goldDeep : ring, borderStyle: level > 0 ? 'solid' : 'dashed' }]}>
-      <Animated.View style={[StyleSheet.absoluteFill, motion]}>
-        <Svg width="100%" height="100%" viewBox="0 0 24 24">
-          <Path d="M0 0H24V24H0Z" fill={light.sun} />
-          <Path d="M0 15Q12 18 24 11V24H0Z" fill={light.sunDeep} />
-          {check && <Path d="M7 12.5L10.6 16L17 8.8" fill="none" stroke={theme.ink} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />}
-        </Svg>
+    <View style={[s.done, { width: size, height: size, borderRadius: size / 2, borderColor: level > 0 ? ground.mark : ground.track }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: ground.mark, borderRadius: size / 2 }, motion]}>
+        {check && <Svg width="100%" height="100%" viewBox="0 0 24 24">
+          <Path d="M7 12.5L10.6 16L17 8.8" fill="none" stroke={ground.onMark} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>}
       </Animated.View>
     </View>
   );
+}
+/** From older screens. */
+export function Sun({ size, level, check }: { size: number; level: number; ring?: string; check?: boolean }) {
+  return <Done size={size} level={level} check={!!check} />;
 }
 
 export { lift };
@@ -237,29 +283,32 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   grow: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   off: { opacity: v3.alpha.a50 },
-  button: { minHeight: d.touch + d.gap.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.sm, paddingHorizontal: d.gap.lg, paddingVertical: d.gap.sm, borderRadius: d.round.xl },
+  figures: { fontVariant: ['tabular-nums'] },
+  colon: { fontVariant: ['proportional-nums'] },
+  button: { minHeight: d.touch + d.gap.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.sm, paddingHorizontal: d.gap.xl, paddingVertical: d.gap.sm, borderRadius: d.round.md },
   /** Long or large wording never squeezes the icon beside it. */
   mark: { flexShrink: 0 },
   plain: { minHeight: d.touch, paddingHorizontal: d.gap.sm },
-  icon: { width: d.touch, height: d.touch, borderRadius: d.round.lg, alignItems: 'center', justifyContent: 'center' },
-  card: { padding: d.gap.lg },
-  lifted: { shadowColor: light.shadow, shadowOpacity: d.solid, shadowRadius: d.gap.lg, shadowOffset: { width: 0, height: d.gap.xs } as const, elevation: d.gap.hair },
+  icon: { width: d.touch, height: d.touch, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
+  card: { padding: d.gap.lg, borderRadius: d.round.lg },
   head: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch + d.gap.md, paddingTop: d.gap.sm },
   headTitle: { flex: 1 },
-  segments: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: theme.soft, borderRadius: d.round.lg, padding: d.gap.xs, gap: d.gap.xs },
-  segment: { flexGrow: 1, flexShrink: 1, minHeight: d.touch - d.gap.xs, minWidth: d.touch, alignItems: 'center', justifyContent: 'center', paddingHorizontal: d.gap.sm, borderRadius: d.round.lg },
-  segmentOn: { backgroundColor: light.sun },
+  section: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md, rowGap: d.gap.hair },
+  row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg, minHeight: d.touch + d.gap.lg, paddingVertical: d.gap.sm, borderRadius: d.round.md },
+  rowText: { flex: 1, gap: d.gap.hair },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.touch, paddingHorizontal: d.gap.lg, paddingVertical: d.gap.sm, borderRadius: d.round.full },
+  segments: { flexDirection: 'row', flexWrap: 'wrap', borderRadius: d.round.md, padding: d.gap.xs, gap: d.gap.xs },
+  segment: { flexGrow: 1, flexShrink: 1, minHeight: d.touch, minWidth: d.touch, alignItems: 'center', justifyContent: 'center', paddingHorizontal: d.gap.sm, borderRadius: d.round.sm + d.gap.hair },
   stepper: { flexGrow: 1, flexShrink: 1, alignItems: 'center' },
   stepRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch' },
   stepValue: { flexGrow: 1, flexShrink: 1, minHeight: d.touch, minWidth: d.touch, alignItems: 'center', justifyContent: 'center' },
   layer: { justifyContent: 'flex-end', zIndex: v3.layer.sheet },
-  scrim: { backgroundColor: v3.color.scrim },
+  scrim: { backgroundColor: shade.scrim },
   // The panel reaches past the bottom edge, so the settle never shows a gap beneath it.
-  sheet: { maxHeight: d.sheet.tallest, backgroundColor: theme.paper, borderTopLeftRadius: d.round.xl, borderTopRightRadius: d.round.xl, paddingTop: d.gap.lg, paddingBottom: d.touch, marginBottom: -d.touch + d.gap.md },
+  sheet: { maxHeight: d.sheet.tallest, backgroundColor: leaf.back, borderTopLeftRadius: d.round.xl, borderTopRightRadius: d.round.xl, paddingTop: d.gap.lg, paddingBottom: d.touch, marginBottom: -d.touch + d.gap.md },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, paddingBottom: d.gap.sm },
   sheetBody: { flexGrow: 0, flexShrink: 1 },
   sheetContent: { gap: d.gap.md, paddingVertical: d.gap.sm },
   sheetFoot: { gap: d.gap.sm, paddingTop: d.gap.sm },
-  glow: { position: 'absolute', left: 0, right: 0, top: 0 },
-  sun: { overflow: 'hidden', borderWidth: v3.stroke.outline, backgroundColor: light.unlit },
+  done: { overflow: 'hidden', borderWidth: v3.stroke.outline },
 });

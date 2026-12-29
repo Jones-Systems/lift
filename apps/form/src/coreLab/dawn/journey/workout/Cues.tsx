@@ -1,79 +1,73 @@
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Path, Text as SvgText } from 'react-native-svg';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Move } from '../../../contract';
-import { lift } from '../motion';
-import { theme, Txt, useGutter } from '../ui';
-import { d, light, w } from './tokens';
+import { Fill } from '../motion';
+import { face } from '../tokens';
+import { Txt, useGround, useGutter } from '../ui';
+import { d } from './tokens';
 
-/** The short steps of a movement, with the person's own main cue first. */
+/** The short steps of an exercise, with the person's own main cue first. */
 export function stepsOf(move: Move, main?: string) {
   const cues = move.cues?.length ? move.cues : [move.cue];
   return main && cues.includes(main) ? [main, ...cues.filter(cue => cue !== main)] : [...cues];
 }
 
-/** A numbered sun for one step. The step the figure is showing swells once and lights up. */
-export function StepSun({ number, on, size = w.stage.cue }: { number: number; on: boolean; size?: number }) {
-  const reduced = useReduceMotion();
-  const up = useSharedValue(0);
-  const before = useRef(on);
-  useEffect(() => {
-    const lit = on && !before.current;
-    before.current = on;
-    if (!lit || reduced) return;
-    up.value = withSequence(withTiming(1, { duration: 200, easing: lift }), withTiming(0, { duration: 420, easing: lift }));
-    return () => { cancelAnimation(up); up.value = 0; };
-  }, [on, reduced, up]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ scale: 1 + 0.12 * up.value }] }));
+/** Every step at once, for a page with room to read them. */
+export function StepList({ steps, on }: { steps: readonly string[]; on?: number }) {
   return (
-    <Animated.View style={[{ width: size, height: size }, motion]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg width={size} height={size} viewBox="0 0 30 30">
-        <Path d="M15 1C23.4 .8 29.2 7 29 15C28.9 23.2 22.8 29.1 14.8 29C6.6 28.8 .9 22.9 1 14.9C1.1 6.8 7 1.2 15 1Z" fill={on ? light.sun : light.unlit}
-          stroke={on ? light.goldDeep : light.unlitEdge} strokeWidth={1.4} />
-        <SvgText x={15} y={20.6} textAnchor="middle" fontFamily={theme.bold} fontSize={16} fill={on ? theme.ink : theme.muted}>{number}</SvgText>
-      </Svg>
-    </Animated.View>
+    <View style={s.list}>
+      {steps.map((step, i) => (
+        <View key={step} style={s.step}>
+          <Txt tone="accent" style={s.number}>{i + 1}</Txt>
+          <Txt tone={on === undefined || on === i ? 'ink' : 'muted'} style={s.words}>{step}</Txt>
+        </View>
+      ))}
+    </View>
   );
 }
 
 /**
- * How to do it, one short step at a time, sideways. It turns to the next step with each repetition the
- * figure shows, until a finger takes over.
+ * How to do it, one step at a time, sideways. While the person is moving it goes on to the next step by itself,
+ * until a finger takes over.
  */
-export function Cues({ steps, at }: { steps: readonly string[]; at: number }) {
+export function Cues({ steps, moving }: { steps: readonly string[]; moving: boolean }) {
+  const ground = useGround();
   const reduced = useReduceMotion();
   const gutter = useGutter();
   const { width: page } = useWindowDimensions();
   const [width, setWidth] = useState(page);
-  const [held, hold] = useState<number>();
+  const [at, go] = useState(0);
+  const held = useRef(false);
   const list = useRef<ScrollView>(null);
-  // The next step always shows its edge, so it is clear there is more.
-  const card = steps.length > 1 ? width - gutter * 2 - d.gap.xxl : width - gutter * 2;
-  const pitch = card + d.gap.md;
-  const shown = held ?? at;
-  useEffect(() => { if (held === undefined) list.current?.scrollTo({ x: at * pitch, animated: !reduced }); }, [at, held, pitch, reduced]);
-  const byHand = () => { if (held === undefined) hold(at); };
+  useEffect(() => {
+    if (!moving || reduced || held.current || steps.length < 2) return;
+    const timer = setInterval(() => { if (!held.current) go(old => (old + 1) % steps.length); }, 4600);
+    return () => clearInterval(timer);
+  }, [moving, reduced, steps.length]);
+  useEffect(() => { if (!held.current) list.current?.scrollTo({ x: at * width, animated: !reduced }); }, [at, reduced, width]);
+  const byHand = () => { held.current = true; };
   return (
-    <View onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width); }}
-      accessibilityLabel="How to do it" role="group">
-      <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} snapToInterval={pitch} decelerationRate="fast"
-        scrollEventThrottle={32} contentContainerStyle={{ paddingHorizontal: gutter, gap: d.gap.md }}
+    <View onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width); }} accessibilityLabel="How to do it" role="group">
+      <ScrollView ref={list} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         onTouchStart={byHand} onScrollBeginDrag={byHand}
-        onScroll={({ nativeEvent }) => { if (held !== undefined) hold(Math.min(steps.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / pitch)))); }}>
-        {steps.map((cue, i) => (
-          <View key={cue} style={[s.step, { width: card }]}>
-            <StepSun number={i + 1} on={i === shown} />
-            <Txt tone={i === shown ? 'ink' : 'muted'} style={s.words}>{cue}</Txt>
-          </View>
-        ))}
+        onScroll={({ nativeEvent }) => { if (held.current) go(Math.min(steps.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width)))); }}>
+        {steps.map(cue => <View key={cue} style={{ width, paddingHorizontal: gutter }}><Txt role="lead">{cue}</Txt></View>)}
       </ScrollView>
+      {steps.length > 1 && (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.dots, { paddingHorizontal: gutter }]}>
+          {steps.map((cue, i) => <Fill key={cue} share={i === at ? 1 : 0} height={d.gap.xs - 1} color={ground.ink} back={ground.track} style={s.dot} />)}
+        </View>
+      )}
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.touch - d.gap.xs },
+  list: { gap: d.gap.sm },
+  step: { flexDirection: 'row', gap: d.gap.md },
+  number: { fontFamily: face.strong, minWidth: d.gap.lg },
   words: { flex: 1 },
+  dots: { flexDirection: 'row', gap: d.gap.xs, paddingTop: d.gap.sm },
+  dot: { width: d.gap.xl },
 });

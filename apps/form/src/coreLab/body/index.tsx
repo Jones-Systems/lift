@@ -57,7 +57,7 @@ function Consent({ theme, back, done, method, accept }: Navigation & { method: M
   );
 }
 
-function Session({ design: { theme }, back, done, cleared }: BodyProps & { cleared: boolean }) {
+function Session({ design: { theme, plain }, back, done, cleared }: BodyProps & { cleared: boolean }) {
   const [method, select] = useState<Method | null>(null);
   const [consented, setConsented] = useState(false);
   const choose = (next: Method | null) => {
@@ -67,7 +67,7 @@ function Session({ design: { theme }, back, done, cleared }: BodyProps & { clear
 
   if (!method) return (
     <Page theme={theme} id="choices" title="Body proportions" back={back} done={done}
-      context="Private preview" art={<Tape theme={theme} />}
+      context="Private preview" art={plain ? undefined : <Tape theme={theme} />}
       detail="This step is optional. Your workout stays the same either way."
       actions={null}>
       {cleared && <Type theme={theme} role="strong">Your previous session was cleared.</Type>}

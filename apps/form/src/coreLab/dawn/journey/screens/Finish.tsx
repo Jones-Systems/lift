@@ -7,18 +7,20 @@ import type { Profile, Session } from '../../../contract';
 import { insightFor, liftedKg } from '../../../demoStore';
 import { countOf } from '../model';
 import { DawnScroll, Rise, Tap, useCount, useReveal } from '../motion';
+import { BodyCredit, Turnable } from '../Turnable';
 import { useDawn } from '../state';
-import { Button, theme, Txt, useGutter, useLarge } from '../ui';
+import { Button, Txt, useGround, useGutter, useLarge } from '../ui';
 import { bestOf } from '../workout/best';
-import { Celebration } from '../workout/Celebration';
+import { SetBars } from '../workout/Celebration';
 import { waiting } from '../workout/change';
+import { PassingLight } from '../workout/Light';
 import { SetList } from '../workout/SetList';
-import { d, light, w } from '../workout/tokens';
+import { d, w } from '../workout/tokens';
 
 function Stat({ value, label, spoken }: { value: string; label: string; spoken: string }) {
   return (
     <View accessible accessibilityLabel={spoken} style={useLarge() && s.statLarge}>
-      <Txt role="big" style={[w.type.stat, s.figures]}>{value}</Txt>
+      <Txt role="big" figures style={w.type.stat}>{value}</Txt>
       <Txt role="small" tone="muted">{label}</Txt>
     </View>
   );
@@ -26,6 +28,7 @@ function Stat({ value, label, spoken }: { value: string; label: string; spoken: 
 
 /** Every set of the workout, folded away until it is asked for. */
 function EverySet({ session, unit }: { session: Session; unit: Profile['unit'] }) {
+  const ground = useGround();
   const [open, setOpen] = useState(false);
   const list = useRef<View>(null);
   const reveal = useReveal();
@@ -33,7 +36,7 @@ function EverySet({ session, unit }: { session: Session; unit: Profile['unit'] }
     <View style={s.every}>
       <Tap accessibilityLabel="See every set" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.unfold} testID="finish-sets">
         <Txt role="strong" tone="action">See every set</Txt>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={theme.action} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={ground.action} />
       </Tap>
       {open && <View ref={list} collapsable={false} onLayout={() => reveal(list.current)} style={s.list}><SetList session={session} unit={unit} /></View>}
     </View>
@@ -63,34 +66,30 @@ export function Finish() {
   const best = useMemo(() => bestOf(session, history, profile.unit), [history, profile.unit, session]);
   const [about, better] = insightFor(session, history, profile).split(' · ');
   const [headline, detail] = best ? [best.title, best.detail] : better ? [about, better] : [about, undefined];
-  const art = Math.round(Math.max(short && large ? w.finish.leastLarge : w.finish.least, Math.min(w.finish.tallest, height * (short && large ? 0.23 : short ? 0.33 : large ? 0.3 : 0.44))));
-  // Where the picture is low the badge would stand on it, so the line below the name says that it is saved.
-  const badge = !short && !large;
-  const saved = `${plan.name}${badge ? '' : ' saved'}`;
+  const person = Math.round(height * (short || large ? w.finish.personSmall : w.finish.person));
+  const [resting, rest] = useState(false);
   const tight = short && large;
   const home = <Button label="Done" kind="soft" onPress={go.today} testID="finish-done" />;
-  const share = <Button label="Share a win with a group" icon="share" kind="plain" onPress={() => go.groups(session.id)} testID="finish-share" />;
+  const share = <Button label="Share with a group" icon="share" kind="plain" onPress={() => go.groups(session.id)} testID="finish-share" />;
   return (
     <View style={s.page} testID="finish">
+      <PassingLight delay={300} />
       <DawnScroll contentContainerStyle={s.content}>
-        <Celebration session={session} height={art} lead={best?.sets} />
-        {badge && (
-          <View style={[s.saved, { paddingHorizontal: gutter }]}>
-            <View style={s.badge}><Icon name="check" size={18} color={theme.action} /><Txt role="small" style={{ fontFamily: theme.bold }}>Workout saved</Txt></View>
+        <View style={[s.top, { paddingHorizontal: gutter }]}>
+          <Txt role={large ? 'title' : short ? 'big' : 'huge'} header>{`${partial || left ? 'Good work' : 'Well done'}${name ? `, ${name}` : ''}.`}</Txt>
+          <Txt role={short ? 'body' : 'lead'} tone="muted">{`${plan.name} is saved${partial ? `, ${sets} of ${countOf(plan.total, 'set')}` : ''}.${left ? ` ${left}` : ''}`}</Txt>
+        </View>
+        {!(short && large) && (
+          <View style={{ height: person }}>
+            <Turnable move={{ movement: 'cheer', id: 'cheer', name: 'Standing tall' }} playing={!resting} rounds={2} onDone={() => rest(true)} hint={false} label="A person standing tall and breathing out" />
           </View>
         )}
         <View style={[s.body, short && s.bodyShort, { paddingHorizontal: gutter }]}>
-          <View>
-            <Txt role={large ? 'title' : short ? 'big' : 'huge'} header>{`${partial || left ? 'Nice work' : 'You did it'}${name ? `, ${name}` : ''}.`}</Txt>
-            <Txt role={short ? 'body' : 'lead'} tone="muted">{`${saved}${partial ? `, ${sets} of ${countOf(plan.total, 'set')}.` : left || !badge ? '.' : ''}${left ? ` ${left}` : ''}`}</Txt>
-          </View>
-          <Rise index={1}>
-            <View style={[s.best, d.cut.a, short && s.bestShort]}>
-              <Icon name="sparkles" size={24} color={theme.accent} />
-              <View style={s.words}>
-                <Txt role={best && !large ? 'title' : 'strong'}>{headline}</Txt>
-                {!!detail && <Txt>{detail}</Txt>}
-              </View>
+          <SetBars session={session} best={best?.sets} height={short ? w.finish.barsSmall : w.finish.bars} />
+          <Rise index={3}>
+            <View style={s.best}>
+              <Txt role={large ? 'strong' : 'title'}>{headline}</Txt>
+              {!!detail && <Txt tone="muted">{detail}</Txt>}
             </View>
           </Rise>
           <View style={s.stats}>
@@ -106,6 +105,7 @@ export function Finish() {
             {tight && home}
             {large && share}
           </View>
+          <BodyCredit />
         </View>
       </DawnScroll>
       <View style={[s.dock, { paddingHorizontal: gutter }]}>
@@ -120,19 +120,15 @@ export function Finish() {
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, backgroundColor: theme.paper },
+  page: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1 },
-  saved: { position: 'absolute', left: 0, top: d.gap.sm },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, backgroundColor: theme.card, borderRadius: d.round.md, paddingHorizontal: d.gap.md, paddingVertical: d.gap.xs },
-  body: { ...w.hill, flexGrow: 1, justifyContent: 'space-evenly', gap: d.gap.md, marginTop: -w.finish.overlap, backgroundColor: theme.paper, paddingTop: d.gap.md, paddingBottom: d.gap.sm },
-  bodyShort: { gap: d.gap.sm, paddingTop: d.gap.sm },
+  top: { gap: d.gap.xs, paddingTop: d.gap.xl },
+  body: { flexGrow: 1, justifyContent: 'space-evenly', gap: d.gap.lg, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
+  bodyShort: { gap: d.gap.md },
   stats: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: d.gap.md, rowGap: d.gap.xs },
   column: { flexDirection: 'column' },
   statLarge: { flexBasis: '45%' },
-  figures: { fontVariant: ['tabular-nums'] },
-  best: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, backgroundColor: light.butter, paddingHorizontal: d.gap.lg, paddingVertical: d.gap.md },
-  bestShort: { paddingVertical: d.gap.sm },
-  words: { flex: 1 },
+  best: { gap: d.gap.hair },
   more: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: d.gap.sm, rowGap: d.gap.xs },
   every: { flexGrow: 1, flexShrink: 1 },
   unfold: { minHeight: d.touch, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingRight: d.gap.md },

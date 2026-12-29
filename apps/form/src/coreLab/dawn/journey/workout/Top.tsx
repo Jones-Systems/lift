@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../../../features/shared/icons';
 import { formatRest } from '../../../../features/training/workoutView';
 import type { useSession } from '../../../training/useSession';
 import { Tap } from '../motion';
-import { IconButton, theme, Txt, useGutter, useLarge } from '../ui';
+import { face } from '../tokens';
+import { IconButton, Txt, useGround, useGutter, useLarge } from '../ui';
 import { d } from './tokens';
 
 type State = ReturnType<typeof useSession>;
@@ -17,6 +18,7 @@ function Elapsed({ state }: { state: State }) {
   const { elapsed, next, screen, pause } = state;
   const running = screen === 'workout' && !!next;
   const tight = useTight();
+  const ground = useGround();
   const [seconds, setSeconds] = useState(elapsed);
   useEffect(() => {
     setSeconds(elapsed());
@@ -25,11 +27,11 @@ function Elapsed({ state }: { state: State }) {
     return () => clearInterval(timer);
   }, [elapsed, running]);
   const time = formatRest(seconds * 1000);
-  const text = <Text style={[d.type[tight ? 'small' : 'lead'], s.time]}>{time}</Text>;
-  if (!running) return <View accessible accessibilityLabel={`${time} so far`} style={[s.pill, s.quiet]}>{text}</View>;
+  const text = <Txt role={tight ? 'small' : 'lead'} figures style={s.time}>{time}</Txt>;
+  if (!running) return <View accessible accessibilityLabel={`${time} so far`} style={s.pill}>{text}</View>;
   return (
-    <Tap accessibilityLabel="Pause workout" accessibilityValue={{ text: `${time} elapsed` }} onPress={pause} testID="workout-pause" style={[s.pill, tight && s.pillTight]}>
-      <Icon name="pause" color={theme.ink} size={19} />
+    <Tap accessibilityLabel="Pause workout" accessibilityValue={{ text: `${time} elapsed` }} onPress={pause} testID="workout-pause" style={[s.pill, { backgroundColor: ground.soft }, tight && s.pillTight]}>
+      <Icon name="pause" color={ground.ink} size={19} />
       {text}
     </Tap>
   );
@@ -48,7 +50,7 @@ export function Top({ state, back }: { state: State; back(): void }) {
       <View style={[s.side, s.end, large && s.whole]}>
         {!review && (
           <Tap accessibilityLabel="Finish" accessibilityHint="Review your confirmed sets" onPress={state.review} testID="workout-finish" style={s.finish}>
-            <Txt role={tight ? 'small' : 'strong'} tone="action" style={{ fontFamily: theme.bold }}>Finish</Txt>
+            <Txt role={tight ? 'small' : 'strong'} tone="action" style={s.strong}>Finish</Txt>
           </Tap>
         )}
       </View>
@@ -62,9 +64,9 @@ const s = StyleSheet.create({
   // Large words take the room they need instead of an equal share, so none is ever broken.
   whole: { flexShrink: 0, flexBasis: 'auto' },
   end: { alignItems: 'flex-end' },
-  pill: { minHeight: d.touch, minWidth: d.touch * 2, paddingHorizontal: d.gap.lg, borderRadius: d.round.lg, backgroundColor: theme.soft, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.sm },
+  pill: { minHeight: d.touch, minWidth: d.touch * 2, paddingHorizontal: d.gap.lg, borderRadius: d.round.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.sm },
   pillTight: { minWidth: 0, paddingHorizontal: d.gap.md, gap: d.gap.xs },
-  quiet: { backgroundColor: theme.paper },
-  time: { fontFamily: theme.bold, color: theme.ink, fontVariant: ['tabular-nums'] },
+  time: { fontFamily: face.strong },
+  strong: { fontFamily: face.strong },
   finish: { minHeight: d.touch, minWidth: d.touch + d.gap.md, alignItems: 'flex-end', justifyContent: 'center' },
 });

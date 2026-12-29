@@ -1,7 +1,6 @@
-// Dawn's way of moving: first light. Things come up from below a horizon and settle with a slight
-// paper tilt, marks grow upward from their base, and small suns hop instead of fading. Nothing is
-// ever invisible while it waits, no press waits for an animation, and reduced motion shows the
-// settled picture straight away.
+// How this design moves: things settle once and stop. A block comes up a short way and slows down, bars and rings fill
+// from their start, and the color behind the app warms as sets are logged. Nothing bounces, tilts or loops. Nothing is
+// ever invisible while it waits, no press waits for an animation, and reduced motion shows the settled picture at once.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Pressable, ScrollView, View, useWindowDimensions, type PressableProps, type ScrollViewProps, type StyleProp, type ViewStyle,
@@ -11,14 +10,15 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
 
-export const settle = { stiffness: 150, damping: 19, mass: 0.9 };
-export const hop = { stiffness: 260, damping: 22, mass: 0.8 };
+export const settle = { stiffness: 170, damping: 27, mass: 0.95 };
+/** A quick, firm answer to a finger. */
+export const hop = { stiffness: 320, damping: 34, mass: 0.8 };
 export const lift = Easing.bezier(0.16, 1, 0.3, 1);
 
 type Sky = { watch(look: () => void): () => void; bottom(): number; top(): number; reveal(view: View | null, jump?: boolean): void };
 const SkyContext = createContext<Sky | null>(null);
 
-/** A scroll view whose <Rise> children come up as they are reached. Use it for every Dawn page that scrolls. */
+/** A scroll view whose <Rise> and <Fill> children start as they are reached. Every page that scrolls uses it. */
 export function DawnScroll({ children, onScroll, onLayout, onContentSizeChange, ...rest }: ScrollViewProps & { children: ReactNode; ref?: Ref<ScrollView> }) {
   const { height } = useWindowDimensions();
   const looks = useRef(new Set<() => void>());
@@ -84,27 +84,44 @@ export function useFirstSight(begin: () => void, enabled = true) {
 }
 
 /**
- * Brings a block up over the horizon when it is first seen. `index` staggers neighbours.
- * `tilt` leans the paper the other way, so a list never moves as one slab.
+ * Brings a block into place when it is first seen. `index` staggers neighbours. `from="side"` slides it in along the row
+ * it belongs to, for things that sit next to each other. `tilt` is accepted from older screens and has no effect.
  */
-export function Rise({ children, index = 0, tilt = 1, distance = 30, style, testID }: {
-  children: ReactNode; index?: number; tilt?: number; distance?: number; style?: StyleProp<ViewStyle>; testID?: string;
+export function Rise({ children, index = 0, distance = 18, from = 'below', style, testID }: {
+  children: ReactNode; index?: number; tilt?: number; distance?: number; from?: 'below' | 'side'; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(reduced ? 1 : 0);
-  const ref = useFirstSight(() => { up.value = withDelay(Math.min(index, 7) * 55, withSpring(1, settle)); }, !reduced);
+  const ref = useFirstSight(() => { up.value = withDelay(Math.min(index, 7) * 45, withSpring(1, settle)); }, !reduced);
   useEffect(() => {
     if (reduced) up.value = 1;
     return () => cancelAnimation(up);
   }, [reduced, up]);
-  const motion = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: (1 - up.value) * distance },
-      { rotate: `${(1 - up.value) * tilt * 1.6}deg` },
-      { scale: 0.965 + up.value * 0.035 },
-    ],
-  }));
+  const motion = useAnimatedStyle(() => {
+    const left = (1 - up.value) * distance;
+    return { opacity: 0.35 + 0.65 * Math.min(1, up.value), transform: [from === 'side' ? { translateX: left * 1.6 } : { translateY: left }] };
+  });
   return <View ref={ref} testID={testID} collapsable={false} style={style}><Animated.View style={motion}>{children}</Animated.View></View>;
+}
+
+/** A bar that fills from its start to `share` (0 to 1) once it is seen, and moves on when the share changes. */
+export function Fill({ share, color, back, height, wait = 0, style }: {
+  share: number; color: string; back: string; height: number; wait?: number; style?: StyleProp<ViewStyle>;
+}) {
+  const reduced = useReduceMotion();
+  const [seen, see] = useState(reduced);
+  const ref = useFirstSight(() => see(true), !reduced);
+  const x = useSharedValue(reduced ? share : 0);
+  useEffect(() => {
+    x.value = reduced ? share : withDelay(wait, withTiming(seen ? share : 0, { duration: 620, easing: lift }));
+    return () => cancelAnimation(x);
+  }, [reduced, seen, share, wait, x]);
+  const filled = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, x.value)) * 100}%` }));
+  return (
+    <View ref={ref} collapsable={false} style={[{ height, borderRadius: height / 2, backgroundColor: back, overflow: 'hidden' }, style]}>
+      <Animated.View style={[{ height, borderRadius: height / 2, backgroundColor: color }, filled]} />
+    </View>
+  );
 }
 
 /** Counts up to a value once it is seen. The spoken label should always carry the final value. */
@@ -131,8 +148,8 @@ export function useCount(value: number, play = true, duration = 720) {
   return shown;
 }
 
-/** Any pressable surface. It sinks a little under the finger and springs back. The press itself fires at once. */
-export function Tap({ children, style, depth = 0.965, onPressIn, onPressOut, ...rest }: Omit<PressableProps, 'style' | 'children'> & {
+/** Any pressable surface. It gives a little under the finger. The press itself fires at once. */
+export function Tap({ children, style, depth = 0.98, onPressIn, onPressOut, ...rest }: Omit<PressableProps, 'style' | 'children'> & {
   children: ReactNode; style?: StyleProp<ViewStyle>; depth?: number;
 }) {
   const reduced = useReduceMotion();
@@ -148,7 +165,7 @@ export function Tap({ children, style, depth = 0.965, onPressIn, onPressOut, ...
 }
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-/** Turns the page: the new screen comes up a short way, settled within a third of a second, tappable from the first frame. */
+/** Turns the page: the new screen comes up a short way and is settled within a third of a second. It can be tapped from the first frame. */
 export function PageRise({ children }: { children: ReactNode }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(reduced ? 1 : 0);
@@ -156,7 +173,7 @@ export function PageRise({ children }: { children: ReactNode }) {
     up.value = reduced ? 1 : withTiming(1, { duration: 340, easing: lift });
     return () => cancelAnimation(up);
   }, [reduced, up]);
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 22 }] }));
+  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 14 }] }));
   return <Animated.View style={[fill, motion]}>{children}</Animated.View>;
 }
 

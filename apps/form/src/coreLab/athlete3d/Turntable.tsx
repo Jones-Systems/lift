@@ -1,4 +1,4 @@
-// iPhone and tests: the live athlete is WebGL2 and only runs on web (Turntable.web.tsx), so the flat athlete stays.
+// iPhone and tests: the live person is WebGL2 and only runs on web (Turntable.web.tsx), so the still picture stays.
 import { useEffect } from 'react';
 import type { MoveId } from './moves';
 import type { StageProps } from './stage';

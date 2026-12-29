@@ -1,25 +1,25 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { tokens as v3 } from '../../../../features/shared/editions.tokens';
+import { displayLoad, formatNumber } from '../../../../features/training/model';
 import { Icon, type IconName } from '../../../../features/shared/icons';
-import type { Move } from '../../../contract';
-import { weeklyTotal } from '../../../demoStore';
+import type { Move, Session } from '../../../contract';
+import { liftedKg, weeklyTotal } from '../../../demoStore';
+import { unbroken } from '../../../kit';
 import type { Schedule } from '../../../Reschedule';
-import { Mark } from '../../common';
-import { Scene } from '../../Scene';
 import { countOf, dayFrom, standing, type DayMark } from '../model';
-import { DawnScroll, Rise, Tap } from '../motion';
+import { DawnScroll, Rise, Tap, useCount } from '../motion';
 import { minutesOf, minutesText } from '../progress/data';
 import { SetPath } from '../SetPath';
 import { useDawn } from '../state';
 import { useDays, type Coming } from '../today/days';
-import { GroupSuns } from '../today/GroupSuns';
-import { LitMorning, Morning } from '../today/Morning';
+import { ComingUp, Exercises, GroupLine, SnackStrip } from '../today/lists';
+import { Person } from '../today/Person';
 import { DaySheet, MoveSheet, WorkoutSheet } from '../today/sheets';
 import { snackChoice } from '../today/snackChoice';
-import { ComingUp, PlanStrip, SnackWindows } from '../today/strips';
-import { WeekSuns } from '../today/WeekSuns';
-import { Button, d, light, theme, Txt, useGutter, useLarge } from '../ui';
+import { t } from '../today/tokens';
+import { Week } from '../today/Week';
+import { BodyCredit } from '../Turnable';
+import { Button, d, Done, Leaf, Txt, useGround, useGutter, useLarge } from '../ui';
 
 type Open = { move: Move } | { items: readonly Coming[] } | { day: DayMark };
 
@@ -30,168 +30,200 @@ function whenText({ day, period, time }: Schedule, now: number) {
 }
 
 export function Today() {
-  const { active, latest, plan, profile, history, now, upcoming, group, reduced, reschedule, schedule, scheduleText, resumable, resumeTraining, go } = useDawn();
-  const { week, sun, extra, holds } = useDays();
+  const { active, latest, plan, profile, now, upcoming, group, reschedule, schedule, scheduleText, go } = useDawn();
+  const { week, waiting, extra, holds } = useDays();
   const screen = useWindowDimensions();
-  const [page, measure] = useState({ width: screen.width, height: screen.height - d.tabs.height });
+  const [page, measure] = useState({ width: screen.width, height: screen.height - d.tabs.height - d.gap.sm });
   const [open, show] = useState<Open>();
   const large = useLarge();
   const gutter = useGutter();
-  const small = large || page.height < d.today.short;
-  const { hero } = d.today;
-  // The art takes the room that is left once everything meant for the first screen has its own.
-  const spare = page.height - (small ? hero.restSmall : hero.rest);
-  const heroHeight = large ? Math.min(hero.large, page.height * hero.largeShare)
-    : Math.round(Math.max(hero.least, Math.min(page.width * hero.wide, spare)));
-  const inset = { marginHorizontal: gutter };
+  const inset = { paddingHorizontal: gutter };
+  const close = () => show(undefined);
 
   const saved = active ? null : latest;
   const paused = !active && !saved && (profile.avoid === 'pause' || !plan.total);
-  const partial = !!saved && saved.entries.length < saved.plan.total;
-  const again = !!saved && resumable(saved);
-  const current = active ?? saved;
-  const art = { width: page.width, height: small && saved ? hero.least : heroHeight };
-  const standingNow = active ? standing(active) : undefined;
+  const at = active ? standing(active) : undefined;
+  const move = active ? at?.move : saved || paused ? undefined : plan.moves[0];
+  const short = page.height < t.short;
+  /** The words and buttons keep this much of the width, so the person has the rest to themselves. */
+  const column = Math.round((page.width - gutter * 2) * t.hero.words);
+  const height = large ? t.hero.large : short ? t.hero.short : t.hero.tall;
 
   const openDay = (day: DayMark) => {
     const items = holds(day);
     show(items.length ? { items } : { day });
   };
 
-  const title = paused ? 'Training is paused' : standingNow ? standingNow.move?.name ?? 'Every set is in' : (saved?.plan ?? plan).name;
-  const kicker = active ? 'In progress'
-    : saved ? partial ? 'Saved today' : 'Completed today'
-      : scheduleText ? `For ${whenText(schedule, now)}` : extra ? 'Extra, if you’d like' : 'Today’s workout';
-  const visits = weeklyTotal(history, now);
-  const name = profile.name.trim();
-
+  const kicker = active ? 'In progress' : scheduleText ? `Moved to ${whenText(schedule, now)}` : extra ? 'Optional today' : 'Today’s workout';
+  const title = active ? at?.move?.name ?? 'Every set is in' : plan.name;
   const words = (
-    <View style={[inset, s.words]}>
-      {!paused && (
-        <View style={[s.kicker, large && s.wrapped]}>
-          <Txt role="strong" tone="action">{kicker}</Txt>
-          {active && !small && <Txt role="small" tone="muted" style={s.which}>{active.plan.name}</Txt>}
-          {reschedule && !large && (
-            <Tap accessibilityLabel="Reschedule" onPress={reschedule} testID="dawn-reschedule" style={s.quiet}>
-              <Txt role="small" tone="action">Reschedule</Txt>
-            </Tap>
-          )}
+    <>
+      <Txt role="strong" tone="accent">{kicker}</Txt>
+      <Txt role={short || large ? 'big' : 'huge'} header style={[!large && s.name, !short && !large && t.hero.title]}>{unbroken(title)}</Txt>
+      {at ? (
+        <View>
+          {at.move && <Txt role="lead">{`Set ${at.number} of ${at.move.sets}`}</Txt>}
+          <Txt tone="muted">{`${at.done} of ${countOf(at.total, 'set')} logged`}</Txt>
+          {minutesOf(active!.seconds) > 0 && <Txt tone="muted">{`${minutesText(minutesOf(active!.seconds))} so far`}</Txt>}
+        </View>
+      ) : (
+        <View>
+          <Txt>{`${plan.minutes} minutes`}</Txt>
+          <Txt tone="muted">{`${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`}</Txt>
         </View>
       )}
-      <Txt role="big" header style={title.length < 19 && !small ? d.today.name : undefined}>{title}</Txt>
-      {paused ? <Txt role="lead" tone="muted">Take the time you need. Your plan will be here when you’re ready.</Txt> : (
-        <View style={s.facts}>
-          {standingNow ? (
-            <>
-              {standingNow.move && <View style={s.setNow}><Txt role="strong">{`Set ${standingNow.number} of ${standingNow.move.sets}`}</Txt></View>}
-              <Txt tone="muted">{`${standingNow.done} of ${countOf(standingNow.total, 'set')} logged`}</Txt>
-            </>
-          ) : saved ? (
-            <>
-              <Fact icon="clock" text={minutesText(minutesOf(saved.seconds))} />
-              <Fact icon="list-checks" text={partial ? `${saved.entries.length} of ${countOf(saved.plan.total, 'set')} logged` : countOf(saved.plan.total, 'set')} />
-            </>
-          ) : (
-            <>
-              <Fact icon="clock" text={`${plan.minutes} min`} />
-              <Fact icon="dumbbell" text={countOf(plan.moves.length, 'exercise')} />
-              {!large && <Fact icon="list-checks" text={countOf(plan.total, 'set')} />}
-            </>
-          )}
-        </View>
-      )}
-      {saved && !partial && <Txt role="lead">{visits > 1 ? `Well done. ${visits} workouts this week.` : 'A good start to your week.'}</Txt>}
-    </View>
+    </>
   );
   const actions = (
-    <View style={[inset, s.actions, large && s.stacked]}>
-      {active ? <Button wide label={standingNow?.move ? 'Resume workout' : 'Review workout'} onPress={() => go.start()} testID="dawn-workout" />
-        : paused ? (
-          <>
-            {profile.avoid === 'pause' && <Button style={s.full} label="Resume training" onPress={resumeTraining} testID="dawn-workout" />}
-            <Button style={s.full} kind="soft" label="Review my preferences" onPress={go.settings} />
-            <Button style={s.full} kind="plain" icon="message-circle" label="Ask the coach" onPress={() => go.coach('unwell')} />
-          </>
-        ) : saved ? (
-          <>
-            {again && <Button style={large ? undefined : s.start} label="Resume workout" onPress={() => go.start(saved)} testID="dawn-workout" />}
-            <Button style={!again ? s.full : large ? undefined : s.edit} kind={again ? 'soft' : 'main'} label={again ? 'View recap' : 'View workout recap'}
-              onPress={() => go.finish(saved.id)} testID={again ? undefined : 'dawn-workout'} />
-            {!!plan.total && <Button style={s.full} kind="plain" label={again ? 'Start another' : 'Start another workout'} onPress={() => go.start()} />}
-          </>
-        ) : (
-          <>
-            <Button style={large ? undefined : s.start} label="Start workout" onPress={() => go.start()} testID="dawn-workout" />
-            <Button style={large ? undefined : s.edit} kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" />
-          </>
-        )}
-      {large && reschedule && <Button kind="plain" label="Reschedule" onPress={reschedule} testID="dawn-reschedule" />}
+    <View style={s.actions}>
+      {active ? <Button label={at?.move ? 'Resume workout' : 'Review workout'} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
+        <>
+          <Button label="Start workout" onPress={() => go.start()} testID="dawn-workout" style={s.tight} />
+          <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" style={s.second} />
+        </>
+      )}
+      {reschedule && <Button kind="plain" icon="calendar-clock" label="Reschedule" onPress={reschedule} testID="dawn-reschedule" style={s.link} />}
     </View>
   );
-  const detail = active ? <View style={[inset, s.path]}><SetPath compact plan={active.plan} entries={active.entries} /></View>
-    : !saved && !paused ? <PlanStrip plan={plan} width={page.width} open={move => show({ move })} /> : null;
-
-  // At large text the words and Start come first, and the art waits below them.
-  const scene = current ? <LitMorning {...art} session={current} move={standingNow?.move} />
-    : paused ? <Scene kind="plan" height={heroHeight} reduced={reduced} />
-      : <Morning {...art} move={plan.moves[0]} />;
 
   return (
     <View style={s.page}>
       <DawnScroll contentContainerStyle={s.content} onLayout={({ nativeEvent: { layout } }) => measure(old =>
         old.width === layout.width && old.height === layout.height ? old : layout)}>
         <View style={[s.header, inset]}>
-          <Mark />
-          {large && page.width < d.today.greeting ? <View style={s.hello} /> : <Txt role="title" style={s.hello}>{name ? `Hi, ${name}` : 'Hi there'}</Txt>}
-          <View style={s.ways}>
-            <Way icon="calendar-days" label="Schedule" onPress={go.schedule} />
-            <Way icon="settings" label="Settings" onPress={go.settings} />
+          <View accessible accessibilityLabel={new Date(now).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} style={s.date}>
+            <Txt role="title">{new Date(now).toLocaleDateString('en-US', { weekday: 'long' })}</Txt>
+            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}</Txt>
           </View>
+          <Way icon="calendar-days" label="Schedule" onPress={go.schedule} />
+          <Way icon="settings" label="Settings" onPress={go.settings} />
         </View>
-        <View style={{ marginHorizontal: Math.min(gutter, (page.width - week.length * v3.size.touchMinimum) / 2) }}><WeekSuns week={week} sun={sun} open={openDay} /></View>
-        {!large && <View style={s.tucked}>{scene}</View>}
-        {words}
-        {small ? <>{actions}{detail}</> : <>{detail}{actions}</>}
-        {large && scene}
-        <View style={inset}><GroupSuns {...group} open={() => go.groups()} /></View>
+        <View style={large ? undefined : { paddingHorizontal: gutter - d.gap.xs }}><Week week={week} waiting={waiting} open={openDay} /></View>
 
-        {!!upcoming.length && (
-          <Section title="Coming up" gutter={gutter}><ComingUp open={item => show({ items: [item] })} /></Section>
+        {paused ? <Paused /> : saved ? <Finished session={saved} /> : large || !move ? (
+          <View style={[inset, s.stacked]}>{words}{actions}</View>
+        ) : (
+          <View style={[inset, s.hero, { minHeight: height }]}>
+            <Person move={move} open={() => show({ move })} paused={!!open}
+              style={[s.person, { left: gutter + column + t.hero.gap, right: -t.hero.aside, bottom: -t.hero.over }]} />
+            <View pointerEvents="box-none" style={s.beside}>{words}<View style={{ width: column }}>{actions}</View></View>
+          </View>
         )}
-        {!paused && (
-          <Section title="Got two minutes?" detail="Short breaks count toward your minutes." gutter={gutter}>
-            <SnackWindows open={id => { snackChoice.id = id; go.snack(); }} />
-          </Section>
-        )}
+        {large && move && <Person move={move} open={() => show({ move })} paused={!!open} style={{ height, marginBottom: -t.hero.over }} />}
+
+        <Leaf rise style={[inset, s.leaf]}>
+          {active ? <Block title="This workout" detail={active.plan.name}><SetPath compact plan={active.plan} entries={active.entries} onMove={id => { const next = active.plan.moves.find(item => item.id === id); if (next) show({ move: next }); }} /></Block>
+            : saved ? <Block title="What you did"><Did session={saved} /></Block>
+              : !paused && <Block title="Exercises"><Exercises plan={plan} width={page.width - gutter * 2} open={next => show({ move: next })} /></Block>}
+          <GroupLine {...group} open={() => go.groups()} />
+          {!!upcoming.length && <Block title="Coming up"><View><ComingUp items={upcoming} open={item => show({ items: [item] })} /></View></Block>}
+          {!paused && (
+            <Block title="Exercise snacks" detail="A minute or two on its own. It counts toward your minutes.">
+              <SnackStrip open={id => { snackChoice.id = id; go.snack(); }} />
+            </Block>
+          )}
+          {!paused && <BodyCredit />}
+        </Leaf>
       </DawnScroll>
-      {open && 'move' in open && <MoveSheet move={open.move} close={() => show(undefined)} edit={() => go.edit('a')} />}
-      {open && 'items' in open && <WorkoutSheet items={open.items} close={() => show(undefined)} edit={go.edit} />}
-      {open && 'day' in open && <DaySheet day={open.day} close={() => show(undefined)} />}
+      {open && 'move' in open && <MoveSheet move={open.move} close={close} edit={() => go.edit('a')} />}
+      {open && 'items' in open && <WorkoutSheet items={open.items} close={close} edit={go.edit} />}
+      {open && 'day' in open && <DaySheet day={open.day} close={close} />}
     </View>
   );
 }
 
-/** A named way to another page: a picture over its word. */
-function Way({ icon, label, onPress }: { icon: IconName; label: string; onPress(): void }) {
+function Paused() {
+  const { profile, resumeTraining, go } = useDawn();
+  const gutter = useGutter();
   return (
-    <Tap accessibilityLabel={label} onPress={onPress} depth={0.92} testID={`dawn-${label.toLowerCase()}`} style={s.way}>
-      <Icon name={icon} size={22} color={theme.action} />
-      <Txt role="small" tone="action" center>{label}</Txt>
+    <View style={[s.stacked, { paddingHorizontal: gutter }]}>
+      <Txt role="huge" header style={t.hero.title}>Training is paused</Txt>
+      <Txt role="lead" tone="muted">Take the time you need. Your plan will be here when you’re ready.</Txt>
+      <View style={s.actions}>
+        {profile.avoid === 'pause' && <Button label="Resume training" onPress={resumeTraining} testID="dawn-workout" />}
+        <Button kind="soft" label="Review my preferences" onPress={go.settings} />
+        <Button kind="plain" icon="message-circle" label="Ask the coach" onPress={() => go.coach('unwell')} />
+      </View>
+    </View>
+  );
+}
+
+/** After a workout: what it came to, and the way to its recap. */
+function Finished({ session }: { session: Session }) {
+  const { profile, history, now, plan, resumable, go } = useDawn();
+  const gutter = useGutter();
+  const large = useLarge();
+  const partial = session.entries.length < session.plan.total;
+  const again = resumable(session);
+  const visits = weeklyTotal(history, now);
+  const lifted = Math.round(displayLoad(liftedKg(session), profile.unit));
+  return (
+    <View style={[s.stacked, { paddingHorizontal: gutter }]}>
+      <Txt role="strong" tone="accent">{partial ? 'Saved today' : 'Completed today'}</Txt>
+      <Txt role="huge" header style={!large && t.hero.title}>{unbroken(session.plan.name)}</Txt>
+      <Txt role="lead" tone="muted">
+        {partial ? 'Your place is kept, if you’d like to go on.' : visits > 1 ? `That makes ${visits} workouts this week.` : 'A good start to your week.'}
+      </Txt>
+      <View style={s.figures}>
+        <Figure value={minutesOf(session.seconds)} unit="min" label="Time" />
+        <Figure value={session.entries.length} unit={partial ? `of ${session.plan.total}` : undefined} label="Sets" />
+        {!!lifted && <Figure value={lifted} unit={profile.unit} label="Weight lifted" />}
+      </View>
+      <View style={s.actions}>
+        {again && <Button label="Resume workout" onPress={() => go.start(session)} testID="dawn-workout" />}
+        <Button kind={again ? 'soft' : 'main'} label="View recap" onPress={() => go.finish(session.id)} testID={again ? undefined : 'dawn-workout'} />
+        {!!plan.total && <Button kind="plain" label={again ? 'Start another' : 'Start another workout'} onPress={() => go.start()} />}
+      </View>
+    </View>
+  );
+}
+
+function Figure({ value, unit, label }: { value: number; unit?: string; label: string }) {
+  const shown = useCount(value);
+  return (
+    <View accessible accessibilityLabel={`${label}, ${formatNumber(value)}${unit ? ` ${unit}` : ''}`}>
+      <Txt role="small" tone="muted">{label}</Txt>
+      <View style={s.figure}><Txt role="big" figures>{formatNumber(Math.round(shown))}</Txt>{!!unit && <Txt tone="muted">{unit}</Txt>}</View>
+    </View>
+  );
+}
+
+function Did({ session }: { session: Session }) {
+  const { go } = useDawn();
+  return (
+    <View>
+      {session.plan.moves.map((move, i) => {
+        const done = session.entries.filter(entry => entry.moveId === move.id).length;
+        return (
+          <Rise key={move.id} index={i}>
+            <View style={s.did}>
+              <Done level={done / move.sets} check={done >= move.sets} />
+              <Txt role="strong" style={s.grow}>{move.name}</Txt>
+              <Txt tone="muted">{done === move.sets ? countOf(done, 'set') : `${done} of ${countOf(move.sets, 'set')}`}</Txt>
+            </View>
+          </Rise>
+        );
+      })}
+      <Button kind="soft" label="Open in history" onPress={() => go.history(session.id)} style={s.open} />
+    </View>
+  );
+}
+
+/** A named way to another page: a sign over its word. */
+function Way({ icon, label, onPress }: { icon: IconName; label: string; onPress(): void }) {
+  const ground = useGround();
+  return (
+    <Tap accessibilityLabel={label} onPress={onPress} depth={0.95} testID={`dawn-${label.toLowerCase()}`} style={s.way}>
+      <Icon name={icon} size={d.icon.button} color={ground.ink} />
+      <Txt role="small" center>{label}</Txt>
     </Tap>
   );
 }
 
-function Fact({ icon, text }: { icon: IconName; text: string }) {
-  return <View style={s.fact}><View style={s.icon}><Icon name={icon} size={19} color={theme.muted} /></View><Txt tone="muted">{text}</Txt></View>;
-}
-
-function Section({ title, detail, gutter, children }: { title: string; detail?: string; gutter: number; children: ReactNode }) {
+function Block({ title, detail, children }: { title: string; detail?: string; children: ReactNode }) {
   return (
-    <View style={s.section}>
-      <Rise tilt={-0.6} style={{ marginHorizontal: gutter }}>
-        <Txt role="title" header>{title}</Txt>
-        {!!detail && <Txt tone="muted">{detail}</Txt>}
-      </Rise>
+    <View style={s.block}>
+      <View><Txt role="title" header>{title}</Txt>{!!detail && <Txt role="small" tone="muted">{detail}</Txt>}</View>
       {children}
     </View>
   );
@@ -199,28 +231,24 @@ function Section({ title, detail, gutter, children }: { title: string; detail?: 
 
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
-  content: { paddingTop: d.gap.xs, paddingBottom: d.gap.xxl },
-  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.sm, minHeight: d.touch + d.gap.xs },
-  hello: { flexGrow: 1 },
-  ways: { flexDirection: 'row', columnGap: d.gap.sm },
+  content: { flexGrow: 1 },
+  header: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
+  date: { flexGrow: 1 },
   way: { minWidth: d.touch, minHeight: d.touch, alignItems: 'center', justifyContent: 'center' },
-  // The ends of the week dip into the empty corners above the window.
-  tucked: { marginTop: -d.today.arc + d.gap.sm },
-  words: { marginTop: d.gap.xs },
-  kicker: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: d.gap.md },
-  which: { flexGrow: 1 },
-  wrapped: { flexWrap: 'wrap' },
-  // A full-size target around one quiet word, without making its row taller.
-  quiet: { minHeight: d.touch, justifyContent: 'center', marginVertical: -d.gap.md, paddingLeft: d.gap.md, flexShrink: 0 },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.lg, rowGap: d.gap.xs, marginTop: d.gap.xs },
-  fact: { flexDirection: 'row', alignItems: 'center', gap: d.gap.xs },
-  icon: { flexShrink: 0 },
-  setNow: { backgroundColor: light.butter, borderRadius: d.round.full, paddingHorizontal: d.gap.md, paddingVertical: d.gap.hair },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, marginTop: d.gap.sm, marginBottom: d.gap.md },
-  stacked: { flexDirection: 'column', flexWrap: 'nowrap' },
-  start: { flexGrow: 3, flexShrink: 1 },
-  edit: { flexGrow: 1, flexShrink: 1 },
-  full: { width: '100%' },
-  path: { marginTop: d.gap.sm },
-  section: { marginTop: d.gap.xxl, gap: d.gap.xs },
+  hero: { marginTop: d.gap.sm, zIndex: 1 },
+  person: { position: 'absolute', top: 0 },
+  beside: { gap: d.gap.xs },
+  name: { maxWidth: t.hero.name },
+  stacked: { gap: d.gap.xs, paddingTop: d.gap.lg, paddingBottom: d.gap.xl },
+  actions: { gap: d.gap.sm, marginTop: d.gap.md, alignItems: 'stretch' },
+  second: { paddingHorizontal: d.gap.md, minHeight: d.touch },
+  tight: { paddingHorizontal: d.gap.md },
+  link: { alignSelf: 'flex-start', paddingHorizontal: 0, marginTop: -d.gap.xs },
+  leaf: { gap: d.gap.lg, paddingTop: d.gap.lg },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xxl, rowGap: d.gap.sm, marginTop: d.gap.md },
+  figure: { flexDirection: 'row', alignItems: 'baseline', gap: d.gap.xs },
+  block: { gap: d.gap.md, marginBottom: d.gap.sm },
+  did: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, minHeight: d.touch },
+  grow: { flex: 1 },
+  open: { alignSelf: 'flex-start', marginTop: d.gap.sm },
 });

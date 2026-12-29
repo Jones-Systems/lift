@@ -1,99 +1,71 @@
-import { useEffect, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
-import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Session } from '../../../contract';
-import { Athlete } from '../../Athlete';
-import { Mat } from '../../Studio';
 import { lift } from '../motion';
-import { raysOf } from './change';
-import { Landscape, Sky } from './Stage';
-import { SunFan, type Span } from './SunFan';
-import { fan, light, sea, w } from './tokens';
+import { Txt, useGround } from '../ui';
+import type { Span } from './best';
+import { skippedOf } from './change';
+import { d, w } from './tokens';
 
-// The order of the moment, in milliseconds: the sun comes up, the rays open one by one, then a warm light
-// passes slowly over the whole sky while she takes one long breath.
-const raysFrom = 520;
-const lightFrom = 900;
-const lightFor = 3600;
+/** How long after the page opens the first set stands up, and how long each next one waits. */
+const first = 380, apart = 95;
 
-/** The finish: a full sunrise, one ray for each set, and the athlete with her arms open. */
-export function Celebration({ session, height, lead }: {
-  session: Session; height: number;
-  /** The sets of the person's best exercise today. Their rays open first. */
-  lead?: Span;
-}) {
-  const window = useWindowDimensions();
-  const [width, setWidth] = useState(window.width);
-  const reduced = useReduceMotion();
+/**
+ * The workout as its sets: one bar for each, as tall as its reps, grown one after another in the order they were done,
+ * with the reps above it. The person's best sets of the day are lit.
+ */
+export function SetBars({ session, best, height }: { session: Session; best?: Span; height: number }) {
   const { entries, plan } = session;
-  const unit = Math.min(width / 400, (height - w.finish.overlap) / 322);
-  const left = (width - fan.width * unit) / 2;
-  const top = height - w.finish.overlap - 312 * unit;
-
-  const up = useSharedValue(reduced ? 1 : 0);
-  const breath = useSharedValue(0);
-  const passing = useSharedValue(0);
-  useEffect(() => {
-    if (reduced) { up.value = 1; return; }
-    up.value = withTiming(1, { duration: 1150, easing: lift });
-    breath.value = withDelay(500, withSequence(
-      withTiming(1, { duration: 1700, easing: Easing.inOut(Easing.sin) }), withTiming(0, { duration: 2300, easing: Easing.inOut(Easing.sin) }),
-    ));
-    passing.value = withDelay(lightFrom, withTiming(1, { duration: lightFor, easing: Easing.inOut(Easing.sin) }));
-    return () => { [up, breath, passing].forEach(value => cancelAnimation(value)); };
-  }, [breath, passing, reduced, up]);
-
-  const rising = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * height * 0.62 }] }));
-  const breathing = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - up.value) * 14 * unit }, { scaleX: 1 + 0.008 * breath.value }, { scaleY: 1 + 0.022 * breath.value }],
-  }));
-  const glow = width * 1.1;
-  const crossing = useAnimatedStyle(() => ({
-    transform: [{ translateX: -glow + (width + glow) * passing.value }, { translateY: -Math.sin(Math.PI * passing.value) * height * 0.22 }],
-  }));
-  const band = 106 * unit + w.finish.overlap;
+  const most = Math.max(1, ...entries.map(entry => entry.reps));
+  let order = -1;
   return (
-    <View style={{ height }} onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width); }}
-      accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[StyleSheet.absoluteFill, s.clip]}>
-        <Sky width={width} height={height} />
-        {!reduced && (
-          <Animated.View style={[s.at, { top: height * 0.5 - glow / 2, width: glow, height: glow }, crossing]}>
-            <Svg width={glow} height={glow}>
-              <Defs>
-                <RadialGradient id="finish-light" cx="50%" cy="50%" r="50%">
-                  <Stop offset="0" stopColor={light.gold} stopOpacity={0.62} />
-                  <Stop offset="0.5" stopColor={light.sun} stopOpacity={0.26} />
-                  <Stop offset="1" stopColor={light.sun} stopOpacity={0} />
-                </RadialGradient>
-              </Defs>
-              <Rect width={glow} height={glow} fill="url(#finish-light)" />
-            </Svg>
-          </Animated.View>
-        )}
-        <Animated.View style={[s.at, { left, top }, rising]}>
-          <SunFan unit={unit} entries={entries} total={raysOf(plan)} inTurn lead={lead} still={reduced} delay={raysFrom} />
-        </Animated.View>
-        <View style={[s.low, { height: band }]}><Landscape width={width} height={band} /></View>
-        <Svg width={width} height={band * 0.62} style={s.low}>
-          <Path fill={sea.sand} d={`M0 ${band * 0.16}Q${width * 0.3} ${-band * 0.03} ${width * 0.6} ${band * 0.07}T${width} ${band * 0.05}V${band}H0Z`} />
-        </Svg>
-      </View>
-      <View pointerEvents="none" style={[s.at, { left, top, width: fan.width * unit, height: 312 * unit }]}>
-        <Svg width="100%" height="100%" viewBox="0 0 400 312" style={StyleSheet.absoluteFill}><Mat /></Svg>
-        {/* She breathes in from the ground up, so her feet stay where they are. */}
-        <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${fan.x * unit}px ${268 * unit}px` }, breathing]}>
-          <Athlete width={fan.width * unit} finish reduced={reduced} />
-        </Animated.View>
-      </View>
+    <View style={s.row} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {plan.moves.map(move => {
+        const sets = entries.filter(entry => entry.moveId === move.id);
+        const open = Math.max(0, move.sets + skippedOf(plan, move.id) - sets.length);
+        if (!sets.length && !open) return null;
+        return (
+          <View key={move.id} style={[s.group, { flexGrow: sets.length + open }]}>
+            <View style={s.bars}>
+              {sets.map((entry, i) => {
+                order += 1;
+                return <Bar key={i} reps={entry.reps} height={Math.max(w.finish.barLeast, height * entry.reps / most)} room={height} order={order} lit={!best || (order >= best[0] && order <= best[1])} />;
+              })}
+              {Array.from({ length: open }, (_, i) => <Bar key={`open-${i}`} height={w.finish.barLeast / 2} room={height} order={0} />)}
+            </View>
+            <Txt role="small" tone="muted" center lines={2}>{move.name}</Txt>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function Bar({ reps, height, room, order, lit }: { /** Without reps it is a set left for another day. */ reps?: number; height: number; room: number; order: number; lit?: boolean }) {
+  const ground = useGround();
+  const reduced = useReduceMotion();
+  const up = useSharedValue(reduced || reps === undefined ? 1 : 0);
+  useEffect(() => {
+    if (reduced || reps === undefined) { up.value = 1; return; }
+    up.value = withDelay(first + order * apart, withTiming(1, { duration: 620, easing: lift }));
+    return () => cancelAnimation(up);
+  }, [order, reduced, reps, up]);
+  const grown = useAnimatedStyle(() => ({ height: Math.max(3, height * up.value) }));
+  const ridden = useAnimatedStyle(() => ({ transform: [{ translateY: height * (1 - up.value) }], opacity: 0.2 + 0.8 * up.value }));
+  return (
+    <View style={[s.slot, { height: room + w.finish.number }]}>
+      {reps !== undefined && <Animated.View style={ridden}><Txt role="small" center figures>{reps}</Txt></Animated.View>}
+      <Animated.View style={[s.bar, { backgroundColor: reps === undefined ? ground.track : lit ? ground.mark : ground.muted }, grown]} />
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  clip: { overflow: 'hidden' },
-  at: { position: 'absolute', left: 0, top: 0 },
-  low: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  row: { flexDirection: 'row', gap: d.gap.lg },
+  group: { flexShrink: 1, flexBasis: 0, gap: d.gap.xs },
+  bars: { flexDirection: 'row', justifyContent: 'center', gap: d.gap.xs },
+  slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, maxWidth: w.finish.bar * 2, justifyContent: 'flex-end' },
+  bar: { borderRadius: d.gap.xs },
 });

@@ -1,7 +1,8 @@
 import type { Entry, Profile, Session } from '../../../contract';
 import { countOf, loadText } from '../model';
-import type { Span } from './SunFan';
 
+/** The first and last of some sets, by their order in the workout. */
+export type Span = readonly [number, number];
 export type Best = { title: string; detail: string; /** The sets of that exercise, by their order in the workout. */ sets: Span };
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.01;

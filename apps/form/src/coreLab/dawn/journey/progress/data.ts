@@ -2,7 +2,7 @@ import { displayLoad, formatNumber, weekStart } from '../../../../features/train
 import type { FigureMovement } from '../../../../features/shared/illustration';
 import type { Entry, Profile, Session } from '../../../contract';
 import { heaviestSet, savedWorkouts, type Saved } from '../../../progress/model';
-import { countOf, loadText, weekday, type Snack } from '../model';
+import { countOf, type Snack } from '../model';
 
 export type Unit = Profile['unit'];
 export type Period = 'week' | 'month' | 'life';
@@ -162,78 +162,44 @@ export function steps(mover: Mover, workouts: readonly Saved[]): Step[] {
   }).sort((a, b) => a.at - b.at).slice(-RECENT);
 }
 
-/** The movement to open on: the one whose line has climbed most often, then one with weight, then the most practised. */
-export function brightest(all: readonly Mover[], workouts: readonly Saved[]): Mover | undefined {
-  const climbs = (mover: Mover) => {
-    const line = steps(mover, workouts);
-    return line.filter((step, i) => i > 0 && line.slice(0, i).every(before => before.value < step.value)).length;
-  };
-  return all.map(mover => ({ mover, score: climbs(mover) + (mover.weighted ? 0.5 : 0) })).sort((a, b) => b.score - a.score)[0]?.mover;
+/** The best set of every exercise, in the order they are practised. */
+export type Best = { mover: Mover; set: Entry; at: number; line: Step[] };
+export function bestSets(all: readonly Mover[], workouts: readonly Saved[]): Best[] {
+  return all.flatMap((mover): Best[] => {
+    let best: { set: Entry; at: number } | undefined;
+    for (const workout of workouts) {
+      const own = entriesOf(workout, mover.id);
+      const set = heaviestSet(own) ?? own.reduce<Entry | undefined>((most, entry) => !most || entry.reps > most.reps ? entry : most, undefined);
+      if (set && (!best || set.kg > best.set.kg || (set.kg === best.set.kg && set.reps > best.set.reps))) best = { set, at: workout.savedAt };
+    }
+    return best ? [{ mover, ...best, line: steps(mover, workouts) }] : [];
+  });
 }
 
-export type DayTotal = { date: Date; minutes: number };
-export type WeekTotal = { start: number; days: DayTotal[]; workouts: number; snacks: number; minutes: number };
-export function weekTotal(monday: Date, workouts: readonly Saved[], snacks: readonly Snack[]): WeekTotal {
-  const end = day(monday, 7).getTime(), start = monday.getTime();
-  const own = within(workouts, item => item.savedAt, start, end), bites = within(snacks, item => item.at, start, end);
-  const days = Array.from({ length: 7 }, (_, i) => ({ date: day(monday, i), minutes: 0 }));
-  for (const item of own) days[weekday(new Date(item.savedAt))].minutes += minutesOf(item.seconds);
-  for (const item of bites) days[weekday(new Date(item.at))].minutes += minutesOf(item.seconds);
-  return { start, days, workouts: own.length, snacks: bites.length, minutes: sumOf(days, item => item.minutes) };
-}
 export const mondayOf = (now: number, back = 0) => day(weekStart(new Date(now)), -7 * back);
 
-/** How the week on show stands beside the one before it. Always kind, never a score. `left` is the days still to come. */
-export function kindWords(week: WeekTotal, last: WeekTotal, back: number, left: number, first: boolean): readonly [string, string] {
-  const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'];
-  const said = (n: number) => words[n] ?? `${n}`;
-  const workouts = `${said(week.workouts)} workout${week.workouts === 1 ? '' : 's'}`;
-  const past = back > 0, before = past ? 'the week before' : 'last week';
-  const held = last.minutes ? `${past ? 'The week before' : 'Last week'} held ${tally(last.workouts, last.snacks)}.` : '';
-  if (!week.minutes) return past ? ['A quiet week', held || 'Rest is part of getting stronger.'] : ['A new week', `${held} Begin anywhere you like.`.trim()];
-  if (!week.workouts) return [countOf(week.snacks, 'snack'), held || 'Every minute counts.'];
-  if (first) return [`${workouts}${past ? '' : ' so far'}`, past ? 'Your first week, and a good start.' : 'A good start.'];
-  if (!last.minutes) return [`${workouts} ${past ? 'that' : 'this'} week`, 'Good to be moving again.'];
-  if (week.workouts > last.workouts) return [`More than ${before}`, `${workouts}${past ? '' : ' so far'}, up from ${last.workouts ? said(last.workouts).toLowerCase() : 'none'}.`];
-  if (week.workouts === last.workouts) {
-    return week.minutes > last.minutes
-      ? [`A little more than ${before}`, `${workouts} again, and ${minutesText(week.minutes - last.minutes)} more movement.`]
-      : [`Level with ${before}`, `${workouts} again. Steady is what makes you stronger.`];
-  }
-  const gap = last.workouts - week.workouts;
-  if (past) return [`${workouts} that week`, held];
-  return left >= gap
-    ? [`${workouts} so far`, `${said(gap)} more would match last week. No hurry.`]
-    : [`${workouts} this week`, `${held} Rest is part of getting stronger.`];
+/** Everything one week or month holds, for standing it beside the one before. */
+export type Sum = { workouts: number; snacks: number; weight: number; active: number; extra: number };
+export function sumUp(buckets: readonly Bucket[], unit: Unit): Sum {
+  const workouts = buckets.flatMap(item => item.workouts), snacks = buckets.flatMap(item => item.snacks);
+  const time = amountOf('minutes', null, workouts, snacks, unit);
+  return { workouts: workouts.length, snacks: snacks.length, weight: sumOf(workouts, item => weightOf(item, unit)), active: time.main, extra: time.extra };
 }
 
-/** `weeks` holds the weight of the last six weeks, oldest first. */
-export type News = { kind: 'set' | 'week' | 'total' | 'snacks'; big: string; words: string; mover?: Mover; days?: DayTotal[]; weeks?: number[] };
-export function goodNews(workouts: readonly Saved[], snacks: readonly Snack[], all: readonly Mover[], unit: Unit, now: number): News[] {
-  const news: News[] = [];
-  const top = workouts.reduce<{ set: Entry; at: number } | undefined>((best, item) => {
-    const set = heaviestSet(item.entries);
-    return set && (!best || set.kg > best.set.kg || (set.kg === best.set.kg && set.reps > best.set.reps)) ? { set, at: item.savedAt } : best;
-  }, undefined);
-  const mover = top && all.find(item => item.id === top.set.moveId);
-  if (top && mover) news.push({ kind: 'set', big: `${loadText(top.set.kg, unit)} × ${top.set.reps}`, words: `Your best set yet: ${mover.name}, ${shortDay(top.at)}.`, mover });
-  const mondays = new Set([...workouts.map(item => item.savedAt), ...snacks.map(item => item.at)].map(at => mondayOf(at).getTime()));
-  if (mondays.size > 1) {
-    const full = [...mondays].map(start => weekTotal(new Date(start), workouts, snacks)).reduce((best, week) => week.minutes > best.minutes ? week : best);
-    news.push({
-      kind: 'week', big: minutesText(full.minutes), days: full.days,
-      words: `Your fullest week: ${rangeText(full.days[0].date, full.days[6].date, new Date(now))}, ${tally(full.workouts, full.snacks)}.`,
-    });
-  }
-  const weight = sumOf(workouts, item => weightOf(item, unit));
-  if (weight) {
-    const weeks = Array.from({ length: 6 }, (_, i) => mondayOf(now, 5 - i))
-      .map(monday => sumOf(within(workouts, item => item.savedAt, monday.getTime(), day(monday, 7).getTime()), item => weightOf(item, unit)));
-    news.push({ kind: 'total', big: weightText(weight, unit), words: `Lifted so far, over ${countOf(workouts.length, 'workout')}. The bars show your last six weeks.`, weeks });
-  }
-  const bites = sumOf(snacks, item => minutesOf(item.seconds));
-  if (bites) news.push({ kind: 'snacks', big: minutesText(bites), words: `Gained from ${countOf(snacks.length, 'snack')}, a little at a time.` });
-  return news;
+const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const said = (n: number) => words[n] ?? `${n}`;
+const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** How a week or month stands beside the one before it, in plain words. Never a score. */
+export function comparison(now: Sum, before: Sum, noun: 'week' | 'month', back: number): readonly [string, string] {
+  const past = back > 0, last = past ? `the ${noun} before` : `last ${noun}`, far = past ? '' : ' so far';
+  const count = (n: number) => `${said(n)} workout${n === 1 ? '' : 's'}`;
+  const any = now.workouts + now.snacks, had = before.workouts + before.snacks;
+  if (!any) return [past ? `A quiet ${noun}` : `This ${noun} is just beginning`, had ? `${upper(last)} held ${tally(before.workouts, before.snacks)}.` : 'Rest is part of getting stronger.'];
+  if (!had) return [upper(`${tally(now.workouts, now.snacks)}${far}`), `There is nothing saved from ${last} to compare with.`];
+  const more = now.workouts - before.workouts;
+  if (more > 0) return [`More than ${last}`, `${upper(count(now.workouts))}${far}, up from ${said(before.workouts)}.`];
+  if (!more) return [`Level with ${last}`, `${upper(count(now.workouts))}${far}, the same as ${last}.`];
+  return [upper(`${now.workouts ? count(now.workouts) : tally(0, now.snacks)}${far}`), past ? `${upper(last)} held ${said(before.workouts)}.` : `${upper(last)} held ${said(before.workouts)}. There is no hurry.`];
 }
 
 export { savedWorkouts };

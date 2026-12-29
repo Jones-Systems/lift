@@ -124,7 +124,7 @@ describe('Dawn Settings', () => {
     await fireEvent.changeText(screen.getByLabelText('Nickname, optional'), '  Rowan ');
     await press('Save');
     expect(screen.getByRole('button', { name: 'Nickname. Rowan' })).toBeTruthy();
-    expect(screen.getByText(/They’re under Edit workout/)).toBeTruthy();
+    expect(screen.getByText(/are under Edit workout/)).toBeTruthy();
     for (const label of ['Groups', 'Body proportions', 'Account', 'Revisit setup']) expect(screen.getByRole('button', { name: label })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Schedule\. 3 days a week/ })).toBeTruthy();
   });

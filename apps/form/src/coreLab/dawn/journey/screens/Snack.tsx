@@ -1,135 +1,191 @@
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import { useAppActive } from '../../../../features/training/useAppActive';
 import { unbroken } from '../../../kit';
 import { duration } from '../../common';
-import { countOf, dayFrom, snacksFor, weekday } from '../model';
+import { countOf, dayFrom, snacksFor, weekday, type Snack } from '../model';
+import { DawnScroll, Fill } from '../motion';
+import { minutesOf } from '../progress/data';
 import { useDawn } from '../state';
+import { useDays } from '../today/days';
+import { SnackList, SnackStrip } from '../today/lists';
 import { snackChoice } from '../today/snackChoice';
-import { SnackSky } from '../today/SnackSky';
-import { SnackWindows } from '../today/strips';
-import { Button, d, Head, IconButton, theme, Txt, useLarge } from '../ui';
+import { t } from '../today/tokens';
+import { Week } from '../today/Week';
+import { BodyCredit, Turnable } from '../Turnable';
+import { Button, d, Head, Leaf, Txt, useGround, useGutter, useLarge } from '../ui';
 
-/** Shorter than this is a false start, not a break. */
+/** Shorter than this is a false start, not a snack. */
 const least = 5;
-const encouragement = ['Nice and easy.', 'That’s it. Keep breathing.', 'Halfway there.', 'Nearly there.'];
-/** `1 minute added`, or the exact time for anything between whole minutes. */
-const added = (seconds: number) => `${seconds < 60 ? countOf(seconds, 'second') : seconds % 60 ? duration(seconds) : countOf(seconds / 60, 'minute')} added`;
+const amount = (seconds: number) => seconds < 60 ? countOf(seconds, 'second') : seconds % 60 ? duration(seconds) : countOf(seconds / 60, 'minute');
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function SnackBreak() {
   const { profile, snacks, addSnack, now, go } = useDawn();
   const active = useAppActive();
-  const [id, choose] = useState(snackChoice.id);
-  const [step, turn] = useState<'pick' | 'going' | 'done'>('pick');
+  const ideas = snacksFor(profile);
+  // Picking one on Today leads straight to it. Otherwise the page starts with the list.
+  const [id, choose] = useState(() => { const picked = snackChoice.id; snackChoice.id = undefined; return ideas.find(item => item.id === picked)?.id; });
+  const idea = ideas.find(item => item.id === id);
+  const [step, turn] = useState<'ready' | 'going' | 'done'>('ready');
   const [held, hold] = useState(false);
   const [moved, setMoved] = useState(0);
   const [early, setEarly] = useState(false);
-  const large = useLarge();
-  const roomy = useWindowDimensions().height > d.snack.tall && !large;
   const spent = useRef(0);
-  const ideas = snacksFor(profile);
-  const idea = ideas.find(item => item.id === id) ?? ideas[0];
-  const running = step === 'going' && !held && active;
+  const running = !!idea && step === 'going' && !held && active;
+  // A finished snack waits here while Undo is beside it, and is written as the page is left.
+  const kept = useRef<Snack | null>(null);
+  const write = useRef(addSnack);
+  write.current = addSnack;
+  const settle = () => { if (kept.current) write.current(kept.current); kept.current = null; };
+  useEffect(() => settle, []);
 
   const finish = (seconds: number) => {
-    if (seconds < least) { spent.current = 0; setMoved(0); setEarly(true); turn('pick'); return; }
-    addSnack({ id: `snack-${Date.now()}`, at: Date.now(), seconds, name: idea.name, movement: idea.movement });
+    if (!idea) return;
+    if (seconds < least) { spent.current = 0; setMoved(0); setEarly(true); turn('ready'); return; }
+    kept.current = { id: `snack-${Date.now()}`, at: Date.now(), seconds, name: idea.name, movement: idea.movement };
     setMoved(seconds);
     turn('done');
     haptic('success');
   };
   const end = useRef(finish);
   end.current = finish;
+  const length = idea?.seconds ?? 0;
   useEffect(() => {
     if (!running) return;
     const began = Date.now() - spent.current;
     const tick = setInterval(() => {
       spent.current = Date.now() - began;
       const seconds = Math.floor(spent.current / 1000);
-      if (seconds >= idea.seconds) end.current(idea.seconds);
+      if (seconds >= length) end.current(length);
       else setMoved(seconds);
     }, 200);
     return () => clearInterval(tick);
-  }, [running, idea.seconds]);
+  }, [running, length]);
 
-  const pick = (next: string) => {
-    setEarly(false);
-    if (next === idea.id) return;
-    snackChoice.id = next;
-    choose(next);
-    spent.current = 0;
-    setMoved(0);
-  };
+  const fresh = () => { spent.current = 0; setMoved(0); setEarly(false); hold(false); turn('ready'); };
+  const list = () => { settle(); fresh(); choose(undefined); };
   const begin = () => { setEarly(false); hold(false); turn('going'); haptic('light'); };
-  const again = () => { spent.current = 0; setMoved(0); turn('pick'); };
+  const undo = () => { kept.current = null; haptic('light'); fresh(); };
 
+  if (!idea) return <Choose open={next => { fresh(); choose(next); }} />;
+  if (step === 'done') {
+    const monday = dayFrom(now, -weekday(new Date(now))).setHours(0, 0, 0, 0);
+    const week = snacks.filter(item => item.at >= monday);
+    const minutes = week.reduce((sum, item) => sum + minutesOf(item.seconds), minutesOf(moved));
+    return <Finished name={unbroken(idea.name)} time={amount(moved)} count={week.length + 1} minutes={minutes} undo={undo}
+      again={next => { settle(); fresh(); choose(next); }} today={() => { settle(); go.today(); }} />;
+  }
+  return (
+    <Live idea={idea} moved={moved} going={step === 'going'} held={held} early={early} running={running}
+      back={list} begin={begin} hold={() => hold(!held)} finish={() => finish(moved)} />
+  );
+}
+
+function Choose({ open }: { open(id: string): void }) {
+  const { go } = useDawn();
+  const gutter = useGutter();
+  return (
+    <DawnScroll contentContainerStyle={s.page}>
+      <Head title="Exercise snacks" back={go.back} />
+      <View style={[s.intro, { paddingHorizontal: gutter }]}>
+        <Txt role="big">One or two minutes</Txt>
+        <Txt role="lead" tone="muted">A single exercise, whenever it suits you. It counts toward your minutes.</Txt>
+      </View>
+      <Leaf rise style={{ paddingHorizontal: gutter }}>
+        <SnackList open={open} />
+        <View style={s.credit}><BodyCredit /></View>
+      </Leaf>
+    </DawnScroll>
+  );
+}
+
+function Live({ idea, moved, going, held, early, running, back, begin, hold, finish }: {
+  idea: ReturnType<typeof snacksFor>[number]; moved: number; going: boolean; held: boolean; early: boolean; running: boolean;
+  back(): void; begin(): void; hold(): void; finish(): void;
+}) {
+  const ground = useGround();
+  const gutter = useGutter();
+  const large = useLarge();
+  const tall = useWindowDimensions().height > t.live.tall && !large;
   const left = Math.max(0, idea.seconds - moved);
-  const share = step === 'done' ? 1 : moved / idea.seconds;
-  const monday = dayFrom(now, -weekday(new Date(now))).setHours(0, 0, 0, 0);
-  const week = snacks.filter(item => item.at >= monday);
-  const top = step === 'pick' ? (
-    <>
-      <Head title="Exercise snack" back={go.back} />
-      <ScrollView style={s.pick} showsVerticalScrollIndicator={false}>
-        <View style={s.inset} accessibilityLiveRegion="polite">
-          <Txt tone="muted">{early ? 'No problem. It’s here whenever you’re ready.' : 'It all counts toward your minutes.'}</Txt>
+  return (
+    <View style={s.fill}>
+      <Head title={unbroken(idea.name)} back={back} backLabel="Back" />
+      <View style={[s.words, { paddingHorizontal: gutter }]}>
+        <View accessible accessibilityRole="timer" accessibilityLabel={`${duration(left)} left${held ? ', paused' : ''}`}>
+          <Txt role="clock" style={tall ? t.live.clock : t.live.clockShort}>{clock(left)}</Txt>
         </View>
-        <SnackWindows chosen={idea.id} open={pick} />
-        <View style={[s.inset, s.words]} accessibilityLiveRegion="polite">
-          <Txt role="big" center>{unbroken(idea.name)}</Txt>
-          <Txt role="lead" center>{idea.cue}</Txt>
-          <Txt tone="muted" center>{moved ? `${duration(left)} to go` : idea.rounds}</Txt>
+        <Fill share={moved / idea.seconds} height={t.live.bar} color={ground.mark} back={ground.track} />
+        {/* Read from a step away, with the phone set down. */}
+        <Txt role={tall ? 'title' : 'lead'} style={s.cue}>{idea.cue}</Txt>
+        <View accessibilityLiveRegion="polite">
+          <Txt tone="muted">{early ? 'That was too short to count. Start again when you like.' : held ? 'Paused. Take your time.' : going ? 'Go at your own pace.' : 'Set the phone down where you can see it.'}</Txt>
         </View>
-      </ScrollView>
-    </>
-  ) : step === 'going' ? (
-    <>
-      <View style={[s.inset, s.top]}>
-        <IconButton label="Back" icon="chevron-left" fillColor={theme.card} onPress={() => turn('pick')} />
-        <Txt role="title" header style={s.name}>{unbroken(idea.name)}</Txt>
       </View>
-      <View accessible accessibilityRole="timer" accessibilityLabel={`${duration(left)} left${held ? ', paused' : ''}`}>
-        <Txt role="clock" center style={roomy && d.snack.clock}>{clock(left)}</Txt>
+      <View style={s.stage}><Turnable move={idea} playing={running || !going} label={`${idea.name} demonstration`} style={s.fill} /></View>
+      <View style={[s.foot, { paddingHorizontal: gutter }]}>
+        {going ? (
+          <>
+            <Button wide kind="soft" icon={held ? 'play' : 'pause'} label={held ? 'Resume' : 'Pause'} onPress={hold} />
+            <Button wide label="Finish" onPress={finish} />
+          </>
+        ) : <Button wide label="Begin" onPress={begin} testID="dawn-snack-begin" />}
       </View>
-      {/* Read from a step away, with the phone set down. */}
-      <Txt role={roomy ? 'big' : 'title'} center style={s.inset}>{idea.cue}</Txt>
-      <View accessibilityLiveRegion="polite" style={s.beside}><Txt role="lead" tone="muted" center>{held ? 'Take your time.' : encouragement[Math.min(3, Math.floor(share * 4))]}</Txt></View>
-    </>
-  ) : (
-    <View style={[s.inset, s.well]} accessibilityLiveRegion="polite">
-      <Txt role={large ? 'big' : 'huge'} header center>{added(moved)}</Txt>
-      <Txt role="lead" center>{`${countOf(week.length, 'short break')} this week`}</Txt>
+      <View style={[s.under, { paddingHorizontal: gutter }]}><BodyCredit /></View>
     </View>
   );
-  const foot = (
-    <View style={[s.inset, s.foot]}>
-      {step === 'pick' ? <Button wide icon="play" label={moved ? 'Keep going' : 'Begin'} onPress={begin} testID="dawn-snack-begin" />
-        : step === 'going' ? (
-          <>
-            <Button wide kind="sun" icon={held ? 'play' : 'pause'} label={held ? 'Resume' : 'Pause'} onPress={() => hold(!held)} />
-            <Button wide label="I’m done" onPress={() => finish(moved)} />
-          </>
-        ) : (
-          <>
-            <Button style={s.grow} kind="sun" label="Another one" onPress={again} />
-            <Button style={s.grow} label="Back to Today" onPress={go.today} />
-          </>
-        )}
-    </View>
+}
+
+/** What was just added, where it shows in the week, and the way back beside it. */
+function Finished({ name, time, count, minutes, undo, again, today }: {
+  name: string; time: string; count: number; minutes: number; undo(): void; again(id: string): void; today(): void;
+}) {
+  const { week, waiting } = useDays();
+  const gutter = useGutter();
+  const large = useLarge();
+  const inset = { paddingHorizontal: gutter };
+  return (
+    <DawnScroll contentContainerStyle={s.page}>
+      <View style={[s.well, inset]}>
+        <View accessibilityLiveRegion="polite" style={s.said}>
+          <Txt role="strong" tone="accent">Added to your minutes</Txt>
+          <Txt role={large ? 'big' : 'huge'} header>{time}</Txt>
+          <Txt role="lead">{name}</Txt>
+        </View>
+        <View style={s.foot}>
+          <Button wide label="Back to Today" onPress={today} />
+          <Button kind="soft" icon="undo-2" label="Undo" onPress={undo} />
+        </View>
+      </View>
+      <Leaf rise style={[inset, s.leaf]}>
+        <View style={s.part}>
+          <View><Txt role="title" header>This week</Txt><Txt tone="muted">{`${countOf(count, 'exercise snack')}, ${countOf(minutes, 'minute')} in all`}</Txt></View>
+          <View pointerEvents="none"><Week week={week.map(day => day.today ? { ...day, snack: true } : day)} waiting={waiting} open={today} /></View>
+        </View>
+        <View style={s.part}>
+          <Txt role="title" header>Another one</Txt>
+          <SnackStrip open={again} />
+        </View>
+        <BodyCredit />
+      </Leaf>
+    </DawnScroll>
   );
-  return <SnackSky idea={idea} share={share} left={left} running={running} showing={step === 'pick' && active} done={step === 'done'} top={top} foot={foot} />;
 }
 
 const s = StyleSheet.create({
-  inset: { marginHorizontal: d.gap.page },
-  pick: { flexGrow: 0, flexShrink: 1 },
-  words: { marginTop: d.gap.xs },
-  beside: { marginHorizontal: d.gap.page, marginTop: d.gap.xs },
-  top: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, paddingTop: d.gap.sm },
-  name: { flex: 1 },
-  grow: { flexGrow: 1, flexShrink: 1 },
-  foot: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, paddingTop: d.gap.sm, paddingBottom: d.gap.lg },
-  well: { gap: d.gap.sm, paddingTop: d.gap.xxl },
+  fill: { flex: 1, minHeight: 0 },
+  page: { flexGrow: 1 },
+  intro: { gap: d.gap.sm, paddingTop: d.gap.md, paddingBottom: d.gap.xxl },
+  credit: { marginTop: d.gap.xl },
+  words: { gap: d.gap.xs, paddingTop: d.gap.sm },
+  cue: { marginTop: d.gap.md },
+  stage: { flex: 1, minHeight: t.live.least, marginVertical: d.gap.sm },
+  foot: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
+  under: { paddingTop: d.gap.xs, paddingBottom: d.gap.lg },
+  well: { gap: d.gap.md, paddingTop: d.gap.xxl, paddingBottom: d.gap.xl },
+  said: { gap: d.gap.xs },
+  leaf: { gap: d.gap.xxl },
+  part: { gap: d.gap.md },
 });

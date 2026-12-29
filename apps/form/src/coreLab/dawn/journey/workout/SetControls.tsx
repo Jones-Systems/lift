@@ -8,18 +8,20 @@ import { maxLoadDisplay, parseLoadEntry, parseRepsEntry } from '../../../../feat
 import type { Entry, Profile } from '../../../contract';
 import { countOf } from '../model';
 import { Tap } from '../motion';
-import { Button, Sheet, theme, Txt, useLarge } from '../ui';
-import { d, light, w } from './tokens';
+import { face } from '../tokens';
+import { Button, On, Sheet, Txt, useGround, useLarge } from '../ui';
+import { d, w } from './tokens';
 
 type Unit = Profile['unit'];
 type Side = { label: string; add: boolean; off: boolean; onPress(): void };
 
 function Side({ label, add, off, onPress }: Side) {
+  const ground = useGround();
   const size = useWindowDimensions().width < 360 ? w.stepper.sideSmall : w.stepper.side;
   return (
-    <Tap accessibilityLabel={label} accessibilityState={{ disabled: off }} disabled={off} onPress={onPress} depth={0.88}
-      style={[s.side, { width: size, height: size, borderRadius: size / 2 }, off && s.off]}>
-      <Icon name={add ? 'plus' : 'minus'} size={26} color={theme.ink} />
+    <Tap accessibilityLabel={label} accessibilityState={{ disabled: off }} disabled={off} onPress={onPress} depth={0.92}
+      style={[s.side, { backgroundColor: ground.soft, width: size, height: size, borderRadius: size / 2 }, off && s.off]}>
+      <Icon name={add ? 'plus' : 'minus'} size={26} color={ground.onSoft} />
     </Tap>
   );
 }
@@ -35,7 +37,7 @@ function Dial({ head, value, spoken, hint, less, more, open }: {
       <View style={s.row}>
         <Side {...less} />
         <Tap accessibilityLabel={spoken} accessibilityHint={hint} onPress={open} style={s.value}>
-          <Txt role="big" center style={tight && value.length > 2 ? w.type.valueSmall : w.type.value}>{value}</Txt>
+          <Txt role="big" center figures style={tight && value.length > 2 ? w.type.valueSmall : w.type.value}>{value}</Txt>
         </Tap>
         <Side {...more} />
       </View>
@@ -47,6 +49,7 @@ function Dial({ head, value, spoken, hint, less, more, open }: {
 export function SetControls({ draft, weighted, unit, update, setUnit, openReps, openWeight }: {
   draft: Entry; weighted: boolean; unit: Unit; update(entry: Entry): void; setUnit(unit: Unit): void; openReps(): void; openWeight(): void;
 }) {
+  const ground = useGround();
   const large = useLarge();
   const load = displayLoad(draft.kg, unit);
   const other = unit === 'lb' ? 'kg' : 'lb';
@@ -57,7 +60,7 @@ export function SetControls({ draft, weighted, unit, update, setUnit, openReps, 
   };
   return (
     <View style={[s.pair, large && s.stack]}>
-      <Dial head={<View style={s.head}><Txt role="strong">Reps</Txt></View>} value={String(draft.reps)}
+      <Dial head={<View style={s.head}><Txt tone="muted">Reps</Txt></View>} value={String(draft.reps)}
         spoken={countOf(draft.reps, 'rep')} hint="Type a number" open={openReps}
         less={{ label: 'Decrease reps', add: false, off: draft.reps <= 1, onPress: () => reps(-1) }}
         more={{ label: 'Increase reps', add: true, off: draft.reps >= 100, onPress: () => reps(1) }} />
@@ -65,17 +68,17 @@ export function SetControls({ draft, weighted, unit, update, setUnit, openReps, 
         <Dial value={formatNumber(load)} spoken={`Weight, ${formatNumber(load)} ${unit}`} hint="Opens the weight wheel" open={openWeight}
           head={(
             <Tap accessibilityLabel={`Weight in ${unit}. Switch to ${other}`} onPress={() => setUnit(other)} style={s.head}>
-              <Txt role="strong">Weight</Txt>
+              <Txt tone="muted">Weight</Txt>
               <Txt role="strong" tone="action">{unit}</Txt>
-              <Icon name="chevrons-left-right" size={17} color={theme.action} />
+              <Icon name="chevrons-left-right" size={17} color={ground.action} />
             </Tap>
           )}
           less={{ label: 'Decrease weight', add: false, off: draft.kg <= 0, onPress: () => weight(-1) }}
           more={{ label: 'Increase weight', add: true, off: draft.kg >= 500, onPress: () => weight(1) }} />
       ) : (
         <View style={[s.dial, large && s.line]}>
-          <View style={s.head}><Txt role="strong">Weight</Txt></View>
-          <View style={[s.row, !large && s.none]}><Txt role="lead" tone="muted" center>bodyweight</Txt></View>
+          <View style={s.head}><Txt tone="muted">Weight</Txt></View>
+          <View style={[s.row, !large && s.none]}><Txt role="lead" center>bodyweight</Txt></View>
         </View>
       )}
     </View>
@@ -83,9 +86,13 @@ export function SetControls({ draft, weighted, unit, update, setUnit, openReps, 
 }
 
 /** Typing one number. Done stays off until the number can be used, and says why. */
-export function TypeNumber({ field, draft, unit, close, update }: {
-  field: 'reps' | 'kg'; draft: Entry; unit: Unit; close(): void; update(entry: Entry): void;
-}) {
+export function TypeNumber(props: TypeNumberProps) {
+  return <On ground="leaf"><Typing {...props} /></On>;
+}
+type TypeNumberProps = { field: 'reps' | 'kg'; draft: Entry; unit: Unit; close(): void; update(entry: Entry): void };
+
+function Typing({ field, draft, unit, close, update }: TypeNumberProps) {
+  const ground = useGround();
   const reps = field === 'reps';
   const start = reps ? draft.reps : displayLoad(draft.kg, unit);
   const [text, setText] = useState(String(start));
@@ -107,7 +114,7 @@ export function TypeNumber({ field, draft, unit, close, update }: {
     <Sheet title={label} detail={help} close={close} testID="type-number" footer={<Button label="Done" onPress={apply} disabled={!valid} hint={valid ? undefined : help} />}>
       <TextInput ref={input} selectTextOnFocus value={text} onChangeText={setText} accessibilityLabel={label} accessibilityHint={valid ? undefined : help}
         keyboardType={reps ? 'number-pad' : 'decimal-pad'} returnKeyType="done" onSubmitEditing={apply}
-        style={[d.type.huge, s.input, { borderColor: valid ? light.goldDeep : theme.accent }]} />
+        style={[d.type.huge, s.input, { borderColor: valid ? ground.action : ground.accent, backgroundColor: ground.panel, color: ground.ink, outlineColor: ground.action }]} />
     </Sheet>
   );
 }
@@ -122,8 +129,8 @@ const s = StyleSheet.create({
   head: { minHeight: v3.size.touchMinimum, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: d.gap.xs, marginTop: -d.gap.xs, marginBottom: -d.gap.sm },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   none: { minHeight: w.stepper.side, justifyContent: 'center' },
-  side: { backgroundColor: theme.soft, alignItems: 'center', justifyContent: 'center' },
+  side: { alignItems: 'center', justifyContent: 'center' },
   off: { opacity: v3.alpha.a50 },
   value: { flexGrow: 1, flexShrink: 1, minHeight: w.stepper.side, minWidth: w.stepper.value, alignItems: 'center', justifyContent: 'center' },
-  input: { minHeight: w.stepper.side + d.gap.xxl, borderWidth: v3.stroke.focus, borderRadius: d.round.lg, backgroundColor: theme.card, color: theme.ink, fontFamily: theme.bold, textAlign: 'center', outlineColor: theme.action },
+  input: { minHeight: w.stepper.side + d.gap.xxl, borderWidth: v3.stroke.focus, borderRadius: d.round.lg, fontFamily: face.medium, textAlign: 'center' },
 });

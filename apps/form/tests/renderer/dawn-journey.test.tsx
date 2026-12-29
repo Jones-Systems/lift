@@ -245,7 +245,7 @@ describe('Dawn afterwards', () => {
 
   test('a win can go to the group from the finish and comes back to the same workout', async () => {
     await open('recap');
-    await press('Share a win with a group');
+    await press('Share with a group');
     await press('Choose Morning Crew. Post as Bluebird');
     await pick('I gave something new a try.');
     await press('Preview post');

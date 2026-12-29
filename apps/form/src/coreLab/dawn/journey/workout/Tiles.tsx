@@ -1,20 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
-import { tokens as v3 } from '../../../../features/shared/editions.tokens';
 import { Icon } from '../../../../features/shared/icons';
-import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Entry, Move, Profile } from '../../../contract';
 import { countOf, loadText, setLabel } from '../model';
-import { settle } from '../motion';
-import { theme, Txt, useLarge } from '../ui';
+import { Rise } from '../motion';
+import { Txt, useGround, useLarge } from '../ui';
 import { setsOf, type SetState } from './change';
-import { d, light, w } from './tokens';
+import { d, w } from './tokens';
 
-/** One movement's sets, side by side: what was lifted, the one waiting now, and what comes after. */
+/** One exercise's sets, side by side: what was lifted, the one waiting now, and what comes after. */
 export function SetTiles({ move, entries, unit, draft }: {
   move: Move; entries: readonly Entry[]; unit: Profile['unit'];
-  /** The numbers in hand. They mark one set as now when they are for this movement. */
+  /** The numbers in hand. They mark one set as now when they are for this exercise. */
   draft?: Entry;
 }) {
   const large = useLarge();
@@ -24,7 +21,9 @@ export function SetTiles({ move, entries, unit, draft }: {
   const at = sets.filter(set => set.state === 'done').length;
   useEffect(() => { if (sideways) list.current?.scrollTo({ x: Math.max(0, at - 1) * (w.tile.width + d.gap.sm), animated: false }); }, [at, sideways]);
   const tiles = sets.map((set, i) => (
-    <Tile key={i} index={i} state={set.state} label={setLabel(set, unit)} numbers={brief(set, unit)} fill={!sideways} />
+    <Rise key={i} index={i} from="side" style={sideways ? { minWidth: w.tile.width } : s.fill}>
+      <Tile index={i} state={set.state} label={setLabel(set, unit)} numbers={brief(set, unit)} />
+    </Rise>
   ));
   if (!sideways) return <View style={s.row}>{tiles}</View>;
   return <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} style={s.scroll} contentContainerStyle={s.row}>{tiles}</ScrollView>;
@@ -33,35 +32,26 @@ export function SetTiles({ move, entries, unit, draft }: {
 /** `8 × 15 lb`, or `8 reps` when there is no weight. The spoken label always says bodyweight. */
 export const brief = ({ reps, kg }: Pick<Entry, 'reps' | 'kg'>, unit: Profile['unit']) => kg ? `${reps} × ${loadText(kg, unit)}` : countOf(reps, 'rep');
 
-function Tile({ index, state, numbers, label, fill }: { index: number; state: SetState; numbers: string; label: string; fill: boolean }) {
-  const reduced = useReduceMotion();
-  const up = useSharedValue(reduced ? 1 : 0);
-  useEffect(() => {
-    up.value = reduced ? 1 : withDelay(index * 50, withSpring(1, settle));
-    return () => cancelAnimation(up);
-  }, [index, reduced, up]);
+function Tile({ index, state, numbers, label }: { index: number; state: SetState; numbers: string; label: string }) {
+  const ground = useGround();
   const now = state === 'now';
-  const lean = index % 2 ? 1 : -1;
-  const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 9 }, { rotate: `${(1 - up.value) * 3 * lean}deg` }] }));
+  const tone = state === 'next' ? 'muted' : 'ink';
   return (
-    <Animated.View accessible accessibilityLabel={`Set ${index + 1}, ${state === 'done' ? 'done' : now ? 'now' : 'to come'}, ${label}`}
-      style={[s.tile, fill ? s.fill : { minWidth: w.tile.width }, state === 'done' ? s.done : now ? s.now : s.next, motion]}>
+    <View accessible accessibilityLabel={`Set ${index + 1}, ${state === 'done' ? 'done' : now ? 'now' : 'to come'}, ${label}`}
+      style={[s.tile, { backgroundColor: now ? ground.panelOn : ground.panel }]}>
       <View style={s.head}>
-        <Txt role={now ? 'strong' : 'small'} tone={state === 'next' ? 'muted' : 'ink'}>{`Set ${index + 1}`}</Txt>
-        {state === 'done' && <Icon name="check" size={17} color={theme.action} />}
+        <Txt role="small" tone={tone}>{`Set ${index + 1}`}</Txt>
+        {state === 'done' && <Icon name="check" size={16} color={ground.accent} />}
       </View>
-      <Txt role="small" tone={state === 'next' ? 'muted' : 'ink'} center>{numbers}</Txt>
-    </Animated.View>
+      <Txt role={state === 'next' ? 'body' : 'strong'} tone={tone}>{numbers}</Txt>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   scroll: { flexGrow: 0 },
-  row: { flexDirection: 'row', alignItems: 'stretch', gap: d.gap.sm, paddingVertical: d.gap.xs },
-  tile: { ...w.round.tile, minHeight: w.tile.height, alignItems: 'center', justifyContent: 'center', paddingHorizontal: d.gap.sm, paddingVertical: d.gap.xs, borderWidth: v3.stroke.outline },
+  row: { flexDirection: 'row', alignItems: 'stretch', gap: d.gap.xs },
   fill: { flex: 1 },
+  tile: { borderRadius: d.round.md, minHeight: w.tile.height, justifyContent: 'center', paddingHorizontal: d.gap.md, paddingVertical: d.gap.sm },
   head: { flexDirection: 'row', alignItems: 'center', gap: d.gap.xs },
-  done: { backgroundColor: light.butter, borderColor: light.sun },
-  now: { backgroundColor: theme.card, borderColor: light.goldDeep, borderWidth: v3.stroke.focus },
-  next: { backgroundColor: v3.color.transparent, borderColor: light.unlitEdge, borderStyle: 'dashed' },
 });

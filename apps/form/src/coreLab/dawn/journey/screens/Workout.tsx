@@ -7,7 +7,6 @@ import { SetPath } from '../SetPath';
 import { useDawn, type CoachTopic } from '../state';
 import { DawnScroll } from '../motion';
 import { Button, d, Head, theme, Txt, useGutter } from '../ui';
-import type { Carry } from '../workout/carry';
 import { Log } from '../workout/Log';
 import { MoveSheet } from '../workout/MoveSheet';
 import { NotWorking, Pause, Unwell, type Help } from '../workout/Pause';
@@ -49,15 +48,6 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
   const [over, setOver] = useState<Over>();
   const [note, setNote] = useState<{ text: string; count: number; before: Session }>();
   const close = () => setOver(undefined);
-  const carry = useRef<Carry>({ boxes: {} }).current;
-  const [began] = useState(entries.length);
-
-  // The newest set arrives with a flourish once. Coming back to a rest or a review shows it already in place.
-  const [arrival, setArrival] = useState<{ count: number; landing?: number }>({ count: entries.length });
-  if (arrival.count !== entries.length) {
-    setArrival({ count: entries.length, landing: entries.length > arrival.count && !reduced ? entries.length - 1 : undefined });
-  }
-  const { landing } = arrival;
 
   const first = useRef(open);
   useEffect(() => {
@@ -74,10 +64,7 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
   useEffect(() => { if (complete && screen === 'workout') review(); }, [complete, screen, review]);
 
   const showing = screen === 'paused' ? 'pause' : screen === 'review' || complete ? 'review' : rest.status ? 'rest' : 'workout';
-  useEffect(() => {
-    report(showing);
-    if (showing === 'workout' || showing === 'pause') setArrival(old => ({ count: old.count }));
-  }, [report, showing]);
+  useEffect(() => { report(showing); }, [report, showing]);
 
   const ask = (about: CoachTopic) => { topic.current = about; close(); state.coach(); };
   const choose = (changed: Session, text: string) => {
@@ -112,13 +99,13 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
       {showing !== 'review' && (
         <View style={{ paddingHorizontal: gutter }}><SetPath plan={plan} entries={entries} onMove={move => setOver({ move })} /></View>
       )}
-      {showing === 'review' ? <Review state={state} session={session} landing={landing} note={changed} short={short} />
+      {showing === 'review' ? <Review state={state} session={session} note={changed} />
         : showing === 'pause' ? (
           <Pause session={session} seconds={state.elapsed()} short={short} resume={state.resume} leave={state.leave} help={setOver} coach={() => ask('open')} />
-        ) : showing === 'rest' ? <Rest state={state} session={session} landing={landing} note={changed} carry={carry} short={short} preview={move => setOver({ move })} />
+        ) : showing === 'rest' ? <Rest state={state} session={session} note={changed} short={short} preview={move => setOver({ move })} />
           : next && draft && (
             <Log key={`${next.move.id}-${entries.length}`} state={state} set={next} draft={draft} session={session} history={history} main={cues[next.move.id]} short={short} covered={!!over}
-              note={changed} teach={entries.length === began} carry={carry} type={setOver} wheel={() => setOver('wheel')} ask={() => ask('open')} />
+              note={changed} type={setOver} wheel={() => setOver('wheel')} ask={() => ask('open')} />
           )}
       {over === 'unwell' && <Unwell sets={entries.length} close={close} save={() => { close(); state.review(); }} coach={() => ask('unwell')} />}
       {over === 'not-working' && next && draft && (
@@ -134,6 +121,6 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, backgroundColor: theme.paper },
+  page: { flex: 1, minHeight: 0 },
   empty: { gap: d.gap.lg, padding: d.gap.page },
 });

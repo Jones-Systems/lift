@@ -2,17 +2,18 @@
   "code": "M3",
   "title": "Dawn",
   "state": "draft",
-  "summary": "Dawn keeps its sunrise home screen and soft light, and every other screen now does its own job with room to breathe.",
+  "summary": "One quiet, full-screen color carries the day and warms a little with every set. Everything drawn or decorative is gone, and a realistic person shows each movement.",
   "changes": [
-    "Edit workout now edits the workout itself: swap, reorder, add or remove movements, and set the weight and reps for each set.",
-    "Settings and the weekly schedule have their own clearly named screens, and the calendar sits high on Today.",
-    "The Workout tab shows what is in the workout and waits for you to start it.",
-    "During a workout the movement and its steps stay at the top while you log, and rest has something to do.",
-    "Finishing celebrates the workout, then offers to open it in History.",
-    "Progress has real charts for weight lifted and minutes, and Coach always has a text box."
+    "The drawn scenery, suns and cartoon people are gone from every screen. What is left is a deep color, clear type and one realistic person you can turn.",
+    "The background starts cool and warms slowly as sets are done, so progress is felt without a badge or a picture.",
+    "During a workout the timer, the exercise, how to do it and the log button share the first screen, and every change has Undo beside it.",
+    "Rest shows how long is left and what comes next. Pause offers a break, a swap, a shorter session, or help when something feels wrong.",
+    "Plan, Edit workout, Schedule and Settings each do one job, and changing a set shows the result where you made it.",
+    "Progress has plain charts for a week, a month or all time, and Coach always has a place to type."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
+    { "title": "Welcome", "path": "?studio=dawn&at=welcome" },
     { "title": "Today", "path": "?studio=dawn&at=today" },
     { "title": "Workout tab", "path": "?studio=dawn&at=ready" },
     { "title": "During a workout", "path": "?studio=dawn&at=workout" },

@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { haptic } from '../../../features/shared/motion';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
-import { dawn } from '..';
+import { dawn as studio } from '..';
 import { Body } from '../../body';
 import type { IntakeProps, Plan, Profile, Session } from '../../contract';
 import { canResume, example, newWorkout, sameDay, sampleHistory, saveRecord, starter } from '../../demoStore';
@@ -16,7 +16,6 @@ import { scheduleLabel, unmoved, type Schedule as Moved } from '../../Reschedule
 import type { Tab } from '../../Tabs';
 import { ahead, planFor, sampleSnacks, weekMarks, type Slot } from './model';
 import { PageRise } from './motion';
-import { Liftoff } from './plan/Liftoff';
 import { Coach } from './screens/Coach';
 import { Edit } from './screens/Edit';
 import { Finish } from './screens/Finish';
@@ -29,13 +28,17 @@ import { Settings } from './screens/Settings';
 import { SnackBreak } from './screens/Snack';
 import { Today } from './screens/Today';
 import { Workout } from './screens/Workout';
+import { QuietScene } from './QuietScene';
 import { DawnProvider, screens, type CoachTopic, type DawnState, type Screen } from './state';
 import { Slip } from './Slip';
 import { Tabs } from './Tabs';
+import { field, leaf } from './tokens';
 import { MoveDay } from './today/MoveDay';
-import { Button, d, theme, Txt } from './ui';
+import { Button, d, Field, Leaf, theme, Txt } from './ui';
 
-const { Welcome } = dawn;
+/** Screens this design shares with others show no drawn art. */
+const dawn = { ...studio, Scene: QuietScene, plain: true };
+const { Welcome } = studio;
 const tabs: Partial<Record<Screen, Tab>> = { today: 'today', plan: 'plan', ready: 'workout', coach: 'coach', progress: 'progress', history: 'progress' };
 
 /** What the address asks for. Older names keep working, and a few open a state inside a screen. */
@@ -189,6 +192,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     },
   };
   const shared = { design: dawn, reduced, back };
+  const warmth = active ? active.entries.length / Math.max(1, active.plan.total) : latest || route === 'finish' ? 1 : 0;
   const inWorkout = path.includes('workout');
   const tab = route === 'coach' && inWorkout ? undefined : tabs[route];
   const select = (to: Tab) => {
@@ -200,15 +204,15 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     welcome: <Welcome reduced={reduced} onSignIn={() => push('account')} onStart={() => setup('practice')} onQuick={() => setup('review')} />,
     today: <Today />, plan: <PlanPage />, ready: <Ready />, progress: <Progress />, history: <History key={focus} />, edit: <Edit />,
     finish: <Finish key={focus} />, settings: <Settings />, schedule: <Schedule />, snack: <SnackBreak />, coach: <Coach key={topic} />,
-    body: <Body {...shared} done={back} />,
-    account: <Account {...shared} signIn={leave} visit={path.includes('welcome') && !path.includes('intake') ? () => {
+    body: <Paper><Body {...shared} done={back} /></Paper>,
+    account: <Paper><Account {...shared} signIn={leave} visit={path.includes('welcome') && !path.includes('intake') ? () => {
       setProfile({ ...starter, name: 'Alex' });
       setHistory(sampleHistory(Date.now()));
       setSnacks(sampleSnacks(Date.now()));
       setFresh(false);
       setGroup({ title: 'Morning Crew', update: '4 of 5 group check-ins' });
       root('today');
-    } : undefined} />,
+    } : undefined} /></Paper>,
     conflict: (
       <View style={s.dialog}>
         <Txt role="big" header>A workout is already open.</Txt>
@@ -222,35 +226,40 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   return (
     <DawnProvider value={state}>
       <SafeAreaView style={s.page} testID="studio-dawn">
+        <Field level={warmth} />
         {notice?.route === route && (
           <View style={s.notice}><Notice theme={theme} testID="studio-notice" title={notice.title} detail={notice.detail} onClose={() => setNotice(undefined)} /></View>
         )}
-        {path.includes('intake') && <Layer visible={route === 'intake'}>
+        {path.includes('intake') && <Layer paper visible={route === 'intake'}>
           <Intake {...shared} profile={profile} update={setProfile} plan={plans.a} initialStep={intake}
             openBody={() => push('body')} openAccount={() => push('account')} finish={train => train ? start() : root('today')} />
         </Layer>}
         {active && inWorkout && <Layer visible={route === 'workout'}><Workout key={active.id} open={active.id === initial.active?.id ? initial.inside : undefined} /></Layer>}
-        {groupsOpened && <Layer visible={route === 'groups'}>
+        {groupsOpened && <Layer paper visible={route === 'groups'}>
           <Groups {...shared} fresh={fresh} reduced={reduced || route !== 'groups'} shareId={sharing}
             onSummary={(title, update) => setGroup({ title, update })} back={() => { share(undefined); back(); }} />
         </Layer>}
         {page[route] && <PageRise key={route}>{page[route]}</PageRise>}
         {said && <Slip key={said.id} text={said.text} undo={() => { said.undo(); hush(); }} close={hush} />}
         {tab && <Tabs current={tab} select={select} />}
-        <Liftoff />
         {moving && <MoveDay save={reschedule} close={() => setMoving(false)} />}
       </SafeAreaView>
     </DawnProvider>
   );
 }
 
-function Layer({ visible, children }: { visible: boolean; children: ReactNode }) {
-  return <View style={visible ? s.fill : s.hidden} accessibilityElementsHidden={!visible}
+/** Screens shared with other designs are written for a light page. */
+function Paper({ children }: { children: ReactNode }) { return <Leaf style={s.paper}>{children}</Leaf>; }
+
+function Layer({ visible, paper, children }: { visible: boolean; paper?: boolean; children: ReactNode }) {
+  return <View style={[visible ? s.fill : s.hidden, paper && s.sheet]} accessibilityElementsHidden={!visible}
     importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>{children}</View>;
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, minHeight: 0, width: '100%', backgroundColor: theme.paper },
+  page: { flex: 1, minHeight: 0, width: '100%', backgroundColor: field.cool.deep },
+  paper: { flex: 1, minHeight: 0, borderRadius: 0 },
+  sheet: { backgroundColor: leaf.back },
   fill: { flex: 1, minHeight: 0 },
   hidden: { display: 'none' },
   dialog: { flex: 1, justifyContent: 'center', padding: d.gap.xxl, gap: d.gap.lg },

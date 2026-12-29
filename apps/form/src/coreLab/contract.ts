@@ -61,6 +61,8 @@ export type Direction = {
   Welcome: ComponentType<WelcomeProps>;
   Today: ComponentType<TodayProps>;
   Recap: ComponentType<RecapProps>;
+  /** Shared screens leave their drawn art out. */
+  plain?: boolean;
 };
 export type ScreenProps = { design: Direction; reduced: boolean; back(): void };
 export type IntakeProps = ScreenProps & {

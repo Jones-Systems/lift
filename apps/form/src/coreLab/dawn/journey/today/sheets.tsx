@@ -1,44 +1,46 @@
+import type { ReactNode } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { PaperFigure } from '../../../../features/shared/illustration';
 import { useAppActive } from '../../../../features/training/useAppActive';
-import { PlannedGrip } from '../../../athlete/PlannedGrip';
 import type { Move, Plan } from '../../../contract';
 import { sameDay } from '../../../demoStore';
 import { areaOf, countOf, loadText, moveLabel, targetsOf, type DayMark, type Slot } from '../model';
 import { Rise } from '../motion';
 import { minutesOf, minutesText } from '../progress/data';
 import { useDawn } from '../state';
-import { Button, Card, d, light, Sheet, Sun, theme, Txt } from '../ui';
-import { KeyFigure } from './KeyFigure';
-import { Land } from './Land';
-import type { Coming } from './days';
-import { longDate } from './WeekSuns';
+import { BodyCredit, Still, Turnable } from '../Turnable';
+import { Button, Card, d, Done, Sheet, Txt, useGround } from '../ui';
+import { longDate, shortDate, type Coming } from './days';
+import { t } from './tokens';
 
-/** The movement itself, moving, with its cues and every set. */
+/** One exercise: the person doing it, the cue to keep in mind, and every set. */
 export function MoveSheet({ move, close, edit }: { move: Move; close(): void; edit(): void }) {
   const { profile, cues } = useDawn();
   const active = useAppActive();
-  const size = useWindowDimensions().height < d.today.short ? d.today.sheetArtSmall : d.today.sheetArt;
+  const short = useWindowDimensions().height < t.live.tall;
   const main = cues[move.id] ?? move.cue;
   const others = (move.cues ?? []).filter(cue => cue !== main);
   return (
     <Sheet title={move.name} detail={areaOf(move)} close={close} testID="dawn-move"
       footer={<Button kind="soft" label="Edit workout" icon="pencil" onPress={edit} />}>
-      <View style={s.art}>
-        <Land height={size} index={2} />
-        <PlannedGrip move={move}><PaperFigure movement={move.movement} size={size} state="demo" paused={!active} decorative /></PlannedGrip>
+      <View style={{ height: short ? t.sheet.personShort : t.sheet.person }}>
+        <Turnable move={move} playing={active} label={`${move.name} demonstration`} style={s.fill} />
       </View>
-      <Txt role="title" center>{main}</Txt>
-      <View style={s.cues}>{others.map(cue => <Txt key={cue} tone="muted" center>{cue}</Txt>)}</View>
+      <View style={s.cues}>
+        <Txt role="title">{main}</Txt>
+        {others.map(cue => <Txt key={cue} tone="muted">{cue}</Txt>)}
+      </View>
       <View style={s.sets}>
         {targetsOf(move).map((set, i) => (
-          <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${countOf(set.reps, 'rep')}, ${loadText(set.kg, profile.unit)}`} style={[s.set, d.cut[i % 2 ? 'b' : 'a']]}>
-            <Txt role="small" tone="action" center>{`Set ${i + 1}`}</Txt>
-            <Txt role="strong" center>{countOf(set.reps, 'rep')}</Txt>
-            <Txt role="small" tone="muted" center>{loadText(set.kg, profile.unit)}</Txt>
-          </View>
+          <Card key={i} style={s.set}>
+            <View accessible accessibilityLabel={`Set ${i + 1}, ${countOf(set.reps, 'rep')}, ${loadText(set.kg, profile.unit)}`}>
+              <Txt role="small" tone="muted">{`Set ${i + 1}`}</Txt>
+              <Txt role="strong">{countOf(set.reps, 'rep')}</Txt>
+              <Txt role="small" tone="muted">{loadText(set.kg, profile.unit)}</Txt>
+            </View>
+          </Card>
         ))}
       </View>
+      <BodyCredit />
     </Sheet>
   );
 }
@@ -49,32 +51,39 @@ export function WorkoutSheet({ items, close, edit }: { items: readonly Coming[];
   const facts = (each: Plan) => `${each.minutes} min · ${countOf(each.total, 'set')}`;
   const single = items.length === 1;
   return (
-    <Sheet title={single ? plan.name : longDate(date)} detail={single ? `${longDate(date)} · ${facts(plan)}` : `${items.length} workouts`} close={close} testID="dawn-ahead"
+    <Sheet title={single ? plan.name : longDate(date)} detail={single ? `${shortDate(date)} · ${facts(plan)}` : `${items.length} workouts`} close={close} testID="dawn-ahead"
       footer={single && <Button label="Edit workout" icon="pencil" onPress={() => edit(slot)} />}>
-      {single ? <Exercises plan={plan} /> : items.map(item => (
+      {single ? <Inside plan={plan} /> : items.map(item => (
         <View key={item.slot} style={s.part}>
           <View><Txt role="title" header>{item.plan.name}</Txt><Txt role="small" tone="muted">{`${facts(item.plan)}${item.moved ? ' · moved here' : ''}`}</Txt></View>
-          <Exercises plan={item.plan} />
+          <Inside plan={item.plan} />
           <Button kind="soft" label={`Edit ${item.plan.name}`} icon="pencil" onPress={() => edit(item.slot)} />
         </View>
       ))}
+      <BodyCredit />
     </Sheet>
   );
 }
 
-function Exercises({ plan }: { plan: Plan }) {
+function Inside({ plan }: { plan: Plan }) {
   const { profile } = useDawn();
   return plan.moves.map((move, i) => (
-    <Rise key={move.id} index={i} tilt={i % 2 ? 1 : -1}>
-      <View style={s.row}>
-        <View style={s.small}>
-          <Land height={d.today.figure + d.gap.sm} index={i} />
-          <KeyFigure move={move} size={d.today.figure} />
-        </View>
-        <View style={s.words}><Txt role="strong">{move.name}</Txt><Txt role="small" tone="muted">{moveLabel(move, profile.unit)}</Txt></View>
-      </View>
-    </Rise>
+    <Rise key={move.id} index={i}><Line picture={<Picture move={move} />} title={move.name} detail={moveLabel(move, profile.unit)} /></Rise>
   ));
+}
+
+function Picture({ move }: { move: Parameters<typeof Still>[0]['move'] }) {
+  const ground = useGround();
+  return <View style={[s.picture, { backgroundColor: ground.panel }]}><Still move={move} size={t.row.picture} /></View>;
+}
+
+function Line({ picture, title, detail }: { picture: ReactNode; title: string; detail: string }) {
+  return (
+    <View style={s.row}>
+      {picture}
+      <View style={s.words}><Txt role="strong">{title}</Txt><Txt role="small" tone="muted">{detail}</Txt></View>
+    </View>
+  );
 }
 
 /** A day that has passed, or a rest day. */
@@ -88,40 +97,27 @@ export function DaySheet({ day, close }: { day: DayMark; close(): void }) {
     <Sheet title={longDate(day.date)} close={close} testID="dawn-day"
       footer={first ? <Button label="See this workout" onPress={() => go.history(first.id)} /> : undefined}>
       {workouts.map(item => (
-        <View key={item.id} style={s.row}>
-          <Sun size={d.touch} level={1} check />
-          <View style={s.words}>
-            <Txt role="strong">{item.plan.name}</Txt>
-            <Txt role="small" tone="muted">{`${countOf(item.entries.length, 'set')} in ${minutesText(minutesOf(item.seconds))}`}</Txt>
-          </View>
-        </View>
+        <Line key={item.id} picture={<View style={s.tick}><Done size={d.gap.wide} level={1} /></View>} title={item.plan.name}
+          detail={`${countOf(item.entries.length, 'set')} in ${minutesText(minutesOf(item.seconds))}`} />
       ))}
-      {breaks.map((item, i) => (
-        <View key={item.id} style={s.row}>
-          <View style={s.small}>
-            <Land height={d.today.figure + d.gap.sm} index={i + 1} />
-            <KeyFigure movement={item.movement} size={d.today.figure} />
-          </View>
-          <View style={s.words}>
-            <Txt role="strong">{item.name}</Txt>
-            <Txt role="small" tone="muted">{`Exercise snack · ${minutesText(minutesOf(item.seconds))}`}</Txt>
-          </View>
-        </View>
+      {breaks.map(item => (
+        <Line key={item.id} picture={<Picture move={{ movement: item.movement, name: item.name }} />} title={item.name}
+          detail={`Exercise snack · ${minutesText(minutesOf(item.seconds))}`} />
       ))}
-      {!workouts.length && !breaks.length && (
-        <Card flat color={light.foam} cut="b"><Txt role="lead" color={theme.ink}>Nothing planned here. Rest is part of getting stronger.</Txt></Card>
-      )}
+      {!workouts.length && !breaks.length && <Txt role="lead">Nothing planned here. Rest is part of getting stronger.</Txt>}
+      {!!breaks.length && <BodyCredit />}
     </Sheet>
   );
 }
 
 const s = StyleSheet.create({
-  art: { alignSelf: 'center', width: d.today.sheetArt + d.gap.xxl, alignItems: 'center' },
+  fill: { flex: 1 },
   cues: { gap: d.gap.xs },
-  sets: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: d.gap.md, paddingVertical: d.gap.sm },
-  set: { alignItems: 'center', minWidth: d.today.chip, paddingHorizontal: d.gap.md, paddingVertical: d.gap.sm, backgroundColor: light.foam },
+  sets: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, paddingTop: d.gap.sm },
+  set: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: t.sheet.least, paddingVertical: d.gap.md, paddingHorizontal: d.gap.md },
   part: { gap: d.gap.md, marginBottom: d.gap.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg },
-  small: { width: d.today.figure + d.gap.lg, alignItems: 'center' },
+  picture: { width: t.row.picture, height: t.row.picture, borderRadius: d.round.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  tick: { width: t.row.picture, height: t.row.picture, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, gap: d.gap.hair },
 });

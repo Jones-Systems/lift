@@ -3,14 +3,15 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { haptic } from '../../../../features/shared/motion';
 import { countOf } from '../model';
 import { DawnScroll } from '../motion';
-import { dayTitle } from '../plan/DayCard';
+import { dayTitle } from '../plan/days';
 import { MoveList, useEdits } from '../plan/edits';
-import { Hop, Slab } from '../plan/paper';
+import { Mark, Slab } from '../plan/fold';
 import { PickSheet } from '../plan/PickSheet';
 import { Resting } from '../plan/Resting';
-import { SetSun, sunHeight, Hills } from '../plan/SetSun';
+import { p } from '../plan/tokens';
+import { WayBack } from '../plan/WayBack';
 import { useDawn } from '../state';
-import { Button, d, Glow, Head, light, theme, Txt, useGutter, useLarge } from '../ui';
+import { Button, d, Head, Leaf, Txt, useGutter, useLarge } from '../ui';
 
 export function Edit() {
   const { active, edited, editing: slot, editingDate, go, plans } = useDawn();
@@ -18,70 +19,59 @@ export function Edit() {
   const gutter = useGutter();
   const large = useLarge();
   const { width, height } = useWindowDimensions();
-  const narrow = width < 360;
   const plan = plans[slot];
-  // The live total follows into the header once the sun has scrolled away.
+  // The live total follows into the header once the top has scrolled away.
   const [away, setAway] = useState(false);
   const inset = { paddingHorizontal: gutter };
   if (!plan.total) return <Resting title="Edit workout" back={go.back} />;
-  const held = plan.moves.find(move => edits.open === `edit/${move.id}`)?.id;
   const reset = () => {
     haptic('light');
     edits.setOpen(undefined);
     edits.reset(slot);
   };
+  const whole = edits.last?.slot === slot && edits.last.where === 'all' ? edits.last : undefined;
+  const totals = `${plan.minutes} min, ${countOf(plan.total, 'set')}`;
   // Large words on a small phone need the whole height, so there the buttons come after the list.
-  const crowded = large && height < d.plan.short;
+  const crowded = large && height < p.short;
   const actions = (
-    <View style={[inset, s.dock, large && s.stack]}>
-      <Button kind="soft" icon={large || narrow ? undefined : 'plus'} label="Add exercise" onPress={() => edits.pick({ slot, place: 'edit' })} wide={!large} />
+    <Leaf style={[inset, s.dock, large && s.stack]}>
+      <Button kind="soft" label="Add exercise" onPress={() => edits.pick({ slot, place: 'edit' })} wide={!large} />
       <Button label="Done" onPress={go.back} wide={!large} />
-    </View>
+    </Leaf>
   );
   return (
     <View style={s.fill}>
-      <Glow height={d.plan.hero} x={0.76} />
       <Head title="Edit workout" back={go.back}>
-        {away && !large && (
-          <Hop on={`${plan.minutes}/${plan.total}`}>
-            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.chip}>
-              <Txt role="small" style={s.unit}>{narrow ? countOf(plan.total, 'set') : `${plan.minutes} min · ${countOf(plan.total, 'set')}`}</Txt>
-            </View>
-          </Hop>
+        {away && !large && width >= p.narrow && (
+          <Mark on={totals}><View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Txt role="small">{totals}</Txt></View></Mark>
         )}
       </Head>
-      <DawnScroll contentContainerStyle={s.page} testID="dawn-edit-workout" onScroll={event => setAway(event.nativeEvent.contentOffset.y > d.plan.gone)}>
-        <View style={[inset, s.total, large && s.totalLarge]} accessibilityLiveRegion="polite">
-          <View style={[s.fill, narrow && s.words]}>
-            {editingDate && <Txt role="strong" tone="accent">{dayTitle(editingDate)}</Txt>}
-            <Txt role={narrow ? 'title' : 'big'} header>{plan.name}</Txt>
-            <Hop on={`${plan.moves.length}/${plan.total}`}>
-              {large && <Txt role="strong">{`${plan.minutes} min`}</Txt>}
-              <Txt role={narrow && !large ? 'small' : 'body'}>{`${countOf(plan.moves.length, 'exercise')} · ${countOf(plan.total, 'set')}`}</Txt>
-            </Hop>
-          </View>
-          {!large && <View accessible accessibilityLabel={`About ${plan.minutes} min`} style={[s.sun, narrow && s.sunNarrow, { height: sunHeight(d.plan.sunNarrow) + d.plan.shore }]}>
-            <SetSun plan={plan} width={d.plan.sunNarrow} held={held}>
-              <Hop on={plan.minutes} style={s.minutes}><Txt role="big" center>{plan.minutes}</Txt><Txt role="small" center style={[s.unit, s.below]}>min</Txt></Hop>
-            </SetSun>
-          </View>}
-          <Hills height={d.plan.shore} color={theme.paper} />
-        </View>
-        <View style={[inset, s.note]}>
-          <Txt role="small" tone="muted" style={s.fill}>
-            {active && slot === 'a' ? 'Your open workout stays as it was. Changes here apply next time.' : edited(slot) ? 'Changes saved.' : 'Changes are saved as you go.'}
+      <DawnScroll contentContainerStyle={s.page} testID="dawn-edit-workout" onScroll={event => setAway(event.nativeEvent.contentOffset.y > p.gone)}>
+        <View style={[inset, s.top]}>
+          {editingDate && <Txt role="strong" tone="accent">{dayTitle(editingDate)}</Txt>}
+          <Txt role="big" header>{plan.name}</Txt>
+          <Mark on={`${plan.minutes}/${plan.total}/${plan.moves.length}`}>
+            <View accessibilityLiveRegion="polite">
+              <Txt role="lead">{`${plan.minutes} minutes, ${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`}</Txt>
+            </View>
+          </Mark>
+          <Txt role="small" tone="muted">
+            {active && slot === 'a' ? 'Your open workout stays as it was. Changes here apply next time.' : 'Tap an exercise to change its sets, swap it or take it out. Everything is saved as you go.'}
           </Txt>
-          {edited(slot) && <Button kind="plain" icon="rotate-ccw" label="Reset this workout" onPress={reset} />}
         </View>
-        <View style={inset}><MoveList edits={edits} slot={slot} place="edit" editing /></View>
-        <Slab still={edits.still} style={[inset, s.elsewhere]}>
-          <Txt role="small" tone="muted">Equipment and comfort live in Settings. Your training days live in Schedule.</Txt>
-          <View style={s.links}>
-            <Button kind="plain" icon="settings-2" label="Settings" onPress={go.settings} />
-            <Button kind="plain" icon="calendar-days" label="Schedule" onPress={go.schedule} />
-          </View>
-        </Slab>
-        {crowded && actions}
+        <Leaf rise style={inset}>
+          {whole && <WayBack text={whole.text} undo={edits.back} />}
+          <MoveList edits={edits} slot={slot} place="edit" editing />
+          <Slab still={edits.still} style={s.elsewhere}>
+            {edited(slot) && <Button kind="soft" icon="rotate-ccw" label="Reset this workout" onPress={reset} style={s.reset} />}
+            <Txt role="small" tone="muted">Equipment and comfort are in Settings. Your training days are in Schedule.</Txt>
+            <View style={s.links}>
+              <Button kind="plain" label="Settings" onPress={go.settings} style={s.link} />
+              <Button kind="plain" label="Schedule" onPress={go.schedule} style={s.link} />
+            </View>
+          </Slab>
+          {crowded && actions}
+        </Leaf>
       </DawnScroll>
       {!crowded && actions}
       <PickSheet edits={edits} />
@@ -91,19 +81,12 @@ export function Edit() {
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  page: { paddingBottom: d.gap.xl },
-  total: { flexDirection: 'row', alignItems: 'flex-start', gap: d.gap.sm, paddingBottom: d.gap.xs },
-  words: { paddingBottom: d.gap.xxl },
-  totalLarge: { paddingBottom: d.plan.shore },
+  page: { flexGrow: 1 },
+  top: { gap: d.gap.xs, paddingTop: d.gap.xs, paddingBottom: d.gap.xl },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
-  sun: { overflow: 'hidden' },
-  sunNarrow: { marginRight: -d.gap.md },
-  minutes: { marginTop: -d.gap.xxl },
-  unit: { fontFamily: theme.bold },
-  below: { marginTop: -d.gap.xs },
-  chip: { backgroundColor: light.sun, borderRadius: d.round.full, paddingHorizontal: d.gap.md, paddingVertical: d.gap.sm },
-  note: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: d.gap.sm, minHeight: d.touch },
-  elsewhere: { paddingTop: d.gap.xxl },
-  links: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.md },
-  dock: { flexDirection: 'row', gap: d.gap.sm, paddingVertical: d.gap.sm, backgroundColor: theme.paper },
+  elsewhere: { paddingTop: d.gap.xxl, gap: d.gap.xs },
+  reset: { marginBottom: d.gap.lg },
+  links: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xl },
+  link: { paddingHorizontal: 0 },
+  dock: { flexDirection: 'row', gap: d.gap.sm, paddingVertical: d.gap.sm, borderRadius: 0 },
 });
