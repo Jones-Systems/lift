@@ -6,7 +6,7 @@ import { Icon, type Glyph } from '../../../shared/Icon';
 import { useCalm } from '../../motion';
 import { cast, useLight } from '../../theme';
 import { fixed, round, size, space } from '../../tokens';
-import { Press, T } from '../../ui';
+import { Press, quiet, T } from '../../ui';
 
 const kept = new Map<string, unknown>();
 /** State that is still there after a look at another screen, so that Back returns to the same place. */
@@ -32,7 +32,7 @@ export function Segments<A extends string>({ label, options, value, onChange }: 
 }
 export function Chip({ name, on, onPress, icon, testID, role = 'radio', plain }: { name: string; on: boolean; /** Sits on a surface of its own colour. */ plain?: boolean; onPress: () => void; icon?: Glyph; testID?: string; role?: 'radio' | 'button' }) {
   const l = useLight(), ink = on ? l.onAction : l.onActionSoft;
-  return <Press role={role} selected={on} label={name} onPress={onPress} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.snug, paddingHorizontal: space.page, borderRadius: l.id === 'friendly' ? round.pill : round.medium, backgroundColor: on ? l.action : plain ? l.plate : l.actionSoft }}>
+  return <Press role={role} selected={on} label={name} onPress={onPress} testID={testID} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.snug, paddingHorizontal: space.page, borderRadius: l.id === 'friendly' ? round.pill : round.medium, ...(on ? { backgroundColor: l.action } : plain ? { backgroundColor: l.plate } : quiet(l)) }}>
     {icon && <Icon name={icon} color={ink} size={size.icon} />}<T kind="label" color={ink}>{name}</T></Press>;
 }
 /** One sideways row that runs to the edges of what it is in. The chosen one is brought into view when it is out of it. */

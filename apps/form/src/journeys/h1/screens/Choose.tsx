@@ -17,7 +17,7 @@ const Side = memo(function Side({ as, night, width, height, big }: { as: Experie
   return <LightContext.Provider value={l}><View style={[{ width, height }, wash(l.stage)]}>
     <View style={{ position: 'absolute', left: (width - 300) / 2, top: space.figureTop }}><Figure move="back-squat" width={300} height={height - 176} skin={warm ? 'person' : 'muscle'} air="none" /></View>
     <View style={[col, { top: space.broad }]}>{warm ? <><T kind="note" soft>Good morning</T><T kind={words}>{w.warm}</T></> : <><T kind="note" soft style={{ textAlign: 'right' }}>{dayShort(TODAY)}, {monthDay(TODAY)}</T><T kind={words} style={{ textAlign: 'right' }}>{w.name}</T></>}</View>
-    <View style={[col, { bottom: space.roomy }]}>{warm ? <T kind="label">Start light, and take your time.</T> : <><T kind={words} style={{ textAlign: 'right' }}>{first.reps} × {load(first)}</T><T kind="note" soft style={{ textAlign: 'right' }}>Set 1 of 3</T></>}</View>
+    <View style={[col, { bottom: space.roomy }]}>{warm ? <T kind="label" style={{ width: width * 0.33 }}>Start light, and take your time.</T> : <><T kind={words} style={{ textAlign: 'right' }}>{first.reps} × {load(first)}</T><T kind="note" soft style={{ textAlign: 'right' }}>Set 1 of 3</T></>}</View>
   </View></LightContext.Provider>;
 });
 

@@ -30,12 +30,12 @@ export function History() {
 }
 
 function Entry({ x, open, fresh, onPress }: { x: Session; open: boolean; fresh: boolean; onPress: () => void }) {
-  const l = useLight(), small = isSnack(x), name = WORKOUTS[x.workout].name, amount = x.lb ? `${commas(x.lb)} lb` : 'Bodyweight', day = `${dayShort(x.at)} ${dayNumber(x.at)}`;
+  const l = useLight(), say = useSay(), small = isSnack(x), name = WORKOUTS[x.workout].name, amount = x.lb ? `${commas(x.lb)} lb` : 'Bodyweight', day = `${dayShort(x.at)} ${dayNumber(x.at)}`;
   const chevron = <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}><Icon name="more" color={l.soft} size={size.icon} /></View>;
   return <View testID={`entry-${x.id}`} style={[{ alignSelf: small && !open ? 'flex-start' : 'stretch', borderRadius: l.round.plate, backgroundColor: small ? l.actionSoft : l.plate }, !small && cast(l.shadow)]}>
-    <Press label={`${name}, ${day}, ${x.minutes} minutes, ${amount}${fresh ? ', just finished' : ''}`} hint={open ? 'Closes the sets' : 'Shows every set'} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: space.medium, paddingHorizontal: small ? space.page : space.medium, paddingVertical: small ? space.small : space.medium }}>
+    <Press label={`${name}, ${day}, ${x.minutes} minutes, ${amount}${fresh ? ', just finished' : ''}`} expanded={open} hint={open ? 'Closes the sets' : 'Shows every set'} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: space.medium, paddingHorizontal: small ? space.page : space.medium, paddingVertical: small ? space.small : space.medium }}>
       {small ? <T kind="label">{day}</T> : <View style={{ minWidth: size.tile, paddingVertical: space.snug, borderRadius: l.round.inner, alignItems: 'center', backgroundColor: fresh ? l.action : l.tint }}><T kind="small" color={fresh ? l.onAction : l.soft}>{dayShort(x.at)}</T><T kind="head" color={fresh ? l.onAction : l.ink}>{dayNumber(x.at)}</T></View>}
-      <View style={[{ flexShrink: 1 }, (!small || open) && { flexGrow: 1 }]}>{fresh && <T kind="note" color={l.action} style={{ fontFamily: l.font.bold }}>Just finished</T>}{small ? <T>Snack, {x.minutes} min</T> : <><T kind="button">{name}</T><T soft>{amount} · {x.minutes} min</T></>}</View>{chevron}
+      <View style={[{ flexShrink: 1 }, (!small || open) && { flexGrow: 1 }]}>{fresh && <T kind="note" color={l.action} style={{ fontFamily: l.font.bold }}>Just finished</T>}{small ? <T>Snack, {x.minutes} min</T> : say(<><T kind="head">{WORKOUTS[x.workout].warm}</T><T soft>{name}, {x.minutes} min</T><T kind="note" soft>{amount}</T></>, <><T kind="head">{amount}</T><T soft>{name}</T><T kind="note" soft>{x.minutes} min · {plural(x.sets, 'set')}</T></>)}</View>{chevron}
     </Press>
     {open && <Sets x={x} />}
   </View>;

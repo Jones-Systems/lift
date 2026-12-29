@@ -10,9 +10,9 @@ import { Arrive, useCalm, useSeen } from '../../motion';
 import { cuesOf, setsFor, useForm } from '../../store';
 import { cast, useLight, wash } from '../../theme';
 import { round, size, space } from '../../tokens';
-import { Button, Press, Round, Screen, T, useSay } from '../../ui';
+import { Button, focusOn, Press, Round, Screen, T, useSay } from '../../ui';
 import { Chip, ChipRow, useKept, useTravel, useWide } from './bits';
-import { listed, loadLine, muscles, plural, repsLine } from './parts';
+import { kindLine, listed, loadLine, muscles, plural, repsLine } from './parts';
 import { plan as step } from './tokens';
 
 export function Plan() {
@@ -27,7 +27,7 @@ export function Plan() {
   const pickDay = (n: number) => { act({ do: 'go', screen: 'plan', day: n }); setOpen(null); setEditing(false); setAt([0, 0]); };
   const foot = <View style={{ gap: space.small }}>
     {undo && <Arrive key={undo.run ?? undo.said}><View accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'center', gap: space.small, paddingLeft: space.page, borderRadius: l.round.inner, backgroundColor: l.plate }, cast(l.shadow)]}><T style={{ flex: 1, paddingVertical: space.small }}>{undo.said}</T><Button tone="bare" icon="replay" label="Undo" testID="undo" onPress={() => { act({ do: 'edit', workout: undo.id, items: undo.items }); setUndo(null); }} /></View></Arrive>}
-    {editing ? <Button label={say('All done', 'Done')} icon="check" testID="done-editing" onPress={() => { setEditing(false); setUndo(null); }} />
+    {editing ? <Button label={say('All done', 'Done')} icon="check" testID="done-editing" onPress={() => { setEditing(false); setUndo(null); focusOn('plan-name'); }} />
       : s.live ? <Button label="Back to your workout" icon="arrow" onPress={() => act({ do: 'go', screen: s.live?.pausedAt ? 'confirm' : 'set' })} />
         : <>{!today && !undo && <T kind="note" soft center>{workout(days[0].workout).name} moves to {dayShort(coming.at)} {dayNumber(coming.at)}.</T>}<Button label={today ? done ? 'Do it again' : say('Get ready to start', 'Review and start') : 'Use this today'} icon={today ? done ? 'replay' : 'play' : 'day'} tone={done ? 'soft' : undefined} testID="use" onPress={() => { if (!today) act({ do: 'use', day }); act({ do: 'go', screen: 'confirm' }); }} /></>}
   </View>;
@@ -36,16 +36,16 @@ export function Plan() {
       <ChipRow label="Upcoming workouts" at={day}>{days.map((c, n) => { const on = n === day; return <Press key={c.at} role="radio" selected={on} testID={`day-${n}`} label={`${c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}, ${workout(c.workout).name}`} onPress={() => pickDay(n)}
         style={[{ width: step.day, minHeight: step.dayTall, padding: space.medium, borderRadius: l.round.inner, justifyContent: 'space-between', backgroundColor: on ? l.action : l.plate }, !on && cast(l.shadow)]}>
         <T kind="label" color={on ? l.onAction : l.ink}>{c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}</T><T kind="small" color={on ? l.onAction : l.soft}>{workout(c.workout).name}</T></Press>; })}</ChipRow>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><View style={{ flex: 1 }}><T kind="title">{w.name}</T>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><View nativeID="plan-name" tabIndex={-1} style={{ flex: 1 }}><T kind="title">{w.name}</T>
         <T soft>{editing ? `Changes stay for every ${w.name.toLowerCase()}.` : done ? 'Done today' : live ? `Under way now, ${Object.keys(live.log).length} of ${plural(setCount(w), 'set')} done` : [`About ${w.minutes} min`, plural(setCount(w), 'set'), advanced ? `${commas(workoutLb(w))} lb` : ''].filter(Boolean).join(' · ')}</T></View>
-        {!editing && !live && <Button tone="soft" icon="edit" label="Edit" testID="edit" onPress={() => { setOpen(null); setEditing(true); }} />}</View>
+        {!editing && !live && <Button tone="soft" icon="edit" label="Edit" testID="edit" onPress={() => { setOpen(null); setEditing(true); focusOn('plan-name'); }} />}</View>
       {editing && s.edits[id] && <View style={{ alignItems: 'flex-start' }}><Chip name="Go back to the plan" icon="replay" on={false} role="button" testID="reset" onPress={() => { change('Back to the plan', null); setAt([0, 0]); }} /></View>}
       {w.items.map((i, n) => <View key={`${day}-${i.move}-${n}`} ref={r => { rows.current[n] = r; }} collapsable={false}><Arrive order={n}>
         {editing ? <EditRow item={i} heavy={heavy} at={at[0] === n ? at[1] : null} first={n === 0} last={n === w.items.length - 1} pick={set => setAt([n, set])}
           onSets={(sets, said, run) => change(said, w.items.map((x, k) => k === n ? { ...x, sets } : x), run ? `${n}.${run}` : undefined)} onSwap={to => { swap(n, to); setAt([n, 0]); }}
           onMove={by => { const items = [...w.items]; [items[n], items[n + by]] = [items[n + by], items[n]]; change(`${MOVES[i.move].name} moved ${by < 0 ? 'up' : 'down'}`, items); setAt([n + by, 0]); }}
           onRemove={() => { change(`${MOVES[i.move].name} removed`, w.items.filter((_, k) => k !== n)); setAt([0, 0]); }} />
-          : <PlanRow item={i} heavy={heavy} open={open === n} logged={!!live && Object.keys(live.log).some(k => k.startsWith(`${n}.`))} onPress={() => setOpen(open === n ? null : n)} onSwap={to => swap(n, to)} show={show} />}
+          : <PlanRow item={i} lead={n === 0} heavy={heavy} open={open === n} logged={!!live && Object.keys(live.log).some(k => k.startsWith(`${n}.`))} onPress={() => setOpen(open === n ? null : n)} onSwap={to => swap(n, to)} show={show} />}
       </Arrive></View>)}
       {editing && <AddMove items={w.items} add={to => { change(`${MOVES[to].name} added`, [...w.items, { move: to, rest: step.newRest, sets: setsFor(to, step.newSets.map(reps => ({ reps, lb: null }))) }]); setAt([w.items.length, 0]); }} />}
     </View></ScrollView>
@@ -59,14 +59,15 @@ function SetMarks({ sets, heavy, on }: { sets: SetPlan[]; heavy: number; on?: nu
     {sets.map((x, n) => <Animated.View key={n} style={{ flex: 1, maxWidth: step.step, height: !seen ? step.step : x.lb === null ? step.stepLow : step.stepLow + (step.stepHigh - step.stepLow) * x.lb / heavy, borderRadius: round.track, backgroundColor: on === n ? l.action : x.lb === null ? l.markSoft : l.mark, transitionProperty: 'height', transitionDelay: n * 60, ...travel }} />)}</View>;
 }
 
-function PlanRow({ item, heavy, open, logged, onPress, onSwap, show }: { item: Item; heavy: number; open: boolean; logged: boolean; /** Brings something just opened into view above the button. */ show: (v: View | null) => void; onPress: () => void; onSwap: (to: string) => void }) {
+function PlanRow({ item, lead, heavy, open, logged, onPress, onSwap, show }: { item: Item; /** The one that starts the workout is shown, the rest are told. */ lead: boolean; heavy: number; open: boolean; logged: boolean; /** Brings something just opened into view above the button. */ show: (v: View | null) => void; onPress: () => void; onSwap: (to: string) => void }) {
   const { s, act, advanced } = useForm(), l = useLight(), say = useSay(), wide = useWide(), short = useWindowDimensions().height < 700, m = MOVES[item.move], [choosing, setChoosing] = useState(false), cues = cuesOf(s, say(m.kindCues, m.cues), m.id), order = say(m.kindCues, m.cues);
   const choices = useRef<View>(null);
   useEffect(() => { if (!open) setChoosing(false); }, [open]);
   useEffect(() => { if (!choosing) return; const t = requestAnimationFrame(() => show(choices.current)); return () => cancelAnimationFrame(t); }, [choosing, show]);
   return <View style={[{ borderRadius: l.round.plate, backgroundColor: l.plate, overflow: 'hidden' }, cast(l.shadow)]}>
-    <Press testID={`row-${m.id}`} label={`${m.name}, ${repsLine(item.sets)}, ${loadLine(item.sets)}`} hint={open ? 'Closes it' : 'Shows how it goes, its cues and its sets'} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: space.large, paddingHorizontal: space.page, paddingVertical: space.large }}>
-      <SetMarks sets={item.sets} heavy={heavy} /><View style={{ flex: 1 }}><T kind="button">{m.name}</T><T soft>{open ? `Works ${listed(m.muscles).toLowerCase()}` : `${repsLine(item.sets)}, ${loadLine(item.sets)}`}</T></View>
+    <Press testID={`row-${m.id}`} label={`${m.name}, ${repsLine(item.sets)}, ${loadLine(item.sets)}`} expanded={open} hint={open ? 'Closes it' : 'Shows how it goes, its cues and its sets'} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: space.large, paddingHorizontal: space.page, paddingVertical: space.large, minHeight: size.thumb }}>
+      <SetMarks sets={item.sets} heavy={heavy} /><View style={{ flex: 1 }}>{say(<><T kind="button">{m.name}</T><T soft>{open ? `Works ${listed(m.muscles).toLowerCase()}` : kindLine(item.sets)}</T></>, <><T kind="note" soft>{m.name}</T><View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.medium }}><T kind="head">{item.sets.map(x => x.reps).join(' · ')}</T><T kind="label" soft>{loadLine(item.sets)}</T></View></>)}</View>
+      {lead && !open && !s.large && wide >= 320 && <View pointerEvents="none" style={{ marginVertical: -space.small }}><Figure move={m.id} width={step.lead} height={step.leadTall} still /></View>}
       <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}><Icon name="more" color={l.soft} size={size.icon} /></View></Press>
     {open && <View style={{ gap: space.page, paddingBottom: space.roomy }}>
       {choosing ? <View ref={choices} style={{ paddingHorizontal: space.page, gap: space.small }}><T kind="label">Swap {m.name.toLowerCase()} for</T><ChipRow label="Other exercises">{m.swaps.map(to => <Press key={to} testID={`swap-${to}`} label={`Swap for ${MOVES[to].name}`} onPress={() => { setChoosing(false); onSwap(to); }} style={{ width: step.choice, padding: space.large, borderRadius: l.round.inner, backgroundColor: l.actionSoft, gap: space.hair }}><T kind="button" color={l.onActionSoft}>{MOVES[to].name}</T><T kind="note" color={l.onActionSoft}>{muscles(MOVES[to].muscles)}</T><T kind="note" color={l.onActionSoft}>{loadLine(setsFor(to, item.sets))}</T></Press>)}</ChipRow><Button tone="bare" label={`Keep ${m.name.toLowerCase()}`} onPress={() => setChoosing(false)} /></View>
@@ -85,8 +86,8 @@ function EditRow({ item, heavy, at, first, last, pick, onSets, onMove, onRemove,
   const set = (v: Partial<SetPlan>) => { const q = { ...item.sets[n!], ...v }; onSets(item.sets.map((was, k) => k === n ? q : was), `Set ${n! + 1} is now ${q.reps}${q.lb === null ? ' reps' : ` × ${q.lb} lb`}`, String(n)); };
   const by = (lb: number, d: 1 | -1) => { const size = lb + d < 50 ? 2.5 : 5; return Math.max(size, lb + d * size); };
   return <View testID={`edit-${m.id}`} style={[{ borderRadius: l.round.plate, backgroundColor: l.plate, padding: space.page, gap: space.medium }, cast(l.shadow)]}>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.snug }}><View style={{ flexGrow: 1, flexBasis: size.picture }}><T kind="button">{m.name}</T><T kind="note" soft>{loadLine(item.sets)}</T></View>
-      <Round icon="swap" label={`Swap ${m.name}`} onPress={() => setChoosing(!choosing)} />{!first && <Round icon="up" label={`Move ${m.name} up`} onPress={() => onMove(-1)} />}{!last && <Round icon="down" label={`Move ${m.name} down`} onPress={() => onMove(1)} />}{!(first && last) && <Round icon="remove" label={`Remove ${m.name}`} onPress={onRemove} />}</View>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: space.snug }}><View style={{ width: '100%', flexDirection: 'row', alignItems: 'baseline', gap: space.small }}><T kind="button" style={{ flexShrink: 1 }}>{m.name}</T><T kind="note" soft>{loadLine(item.sets)}</T></View>
+      <Round icon="swap" label={`Swap ${m.name}`} expanded={choosing} onPress={() => setChoosing(!choosing)} />{!first && <Round icon="up" label={`Move ${m.name} up`} onPress={() => onMove(-1)} />}{!last && <Round icon="down" label={`Move ${m.name} down`} onPress={() => onMove(1)} />}{!(first && last) && <Round icon="remove" label={`Remove ${m.name}`} onPress={onRemove} />}</View>
     {choosing && <Arrive><ChipRow label={`Swap ${m.name} for`}>{m.swaps.map(to => <Chip key={to} on={false} role="button" name={MOVES[to].name} testID={`edit-swap-${to}`} onPress={() => { setChoosing(false); onSwap(to); }} />)}</ChipRow></Arrive>}
     <View><ChipRow label={`Sets of ${m.name}`} at={n ?? 0}>{item.sets.map((q, k) => { const on = k === n; return <Press key={k} role="radio" selected={on} testID={`set-${m.id}-${k}`} label={`Set ${k + 1}, ${q.reps} reps, ${load(q)}`} onPress={() => pick(k)} style={{ paddingHorizontal: space.large, justifyContent: 'center', borderRadius: l.round.inner, backgroundColor: on ? l.action : l.tint }}><T kind="label" color={on ? l.onAction : l.ink}>{q.reps}{q.lb === null ? ' reps' : ` × ${q.lb} lb`}</T></Press>; })}
       <Press testID={`add-${m.id}`} label={`Add a set of ${m.name}`} onPress={() => { onSets([...item.sets, { ...item.sets[item.sets.length - 1] }], `Set added to ${m.name.toLowerCase()}`); pick(item.sets.length); }} style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug, paddingHorizontal: space.large, borderRadius: l.round.inner, backgroundColor: l.actionSoft }}><Icon name="plus" color={l.onActionSoft} size={size.icon} /><T kind="label" color={l.onActionSoft}>Set</T></Press></ChipRow></View>

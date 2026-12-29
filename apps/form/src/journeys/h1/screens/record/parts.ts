@@ -65,3 +65,5 @@ export const muscles = (words: string[]) => listed(words.map((w, i) => i ? w.toL
 /** 3 sets of 10, or 8, 8, 6 reps. */
 export const repsLine = (sets: SetPlan[]) => sets.every(x => x.reps === sets[0].reps) ? `${plural(sets.length, 'set')} of ${sets[0].reps}` : `${sets.map(x => x.reps).join(', ')} reps`;
 export const loadLine = (sets: SetPlan[]) => { const lb = sets.map(x => x.lb ?? 0), lo = Math.min(...lb), hi = Math.max(...lb); return hi === 0 ? 'bodyweight' : lo === hi ? `${hi} lb` : `${lo} to ${hi} lb`; };
+/** The same sets, told the friendly way. */
+export const kindLine = (sets: SetPlan[]) => { const lb = sets.map(x => x.lb ?? 0), hi = Math.max(...lb), n = plural(sets.length, 'set'); return hi === 0 ? `${n} with your own weight` : lb.every(x => x === hi) ? `${n} with ${hi} lb` : lb[0] < hi ? `${n}, up to ${hi} lb` : `${n}, starting at ${lb[0]} lb`; };

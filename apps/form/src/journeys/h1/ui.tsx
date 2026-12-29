@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type Glyph } from '../shared/Icon';
 import { useForm, type Screen as Name } from './store';
 import { border, fade, fixed, round, size, space, type, wordmark } from './tokens';
-import { cast, tabular, useLight, wash, type Experience } from './theme';
+import { cast, tabular, useLight, wash, type Experience, type Light } from './theme';
 
 export type Kind = keyof typeof type;
 const HEADS: Kind[] = ['hero', 'title', 'head'], NUMBERS: Kind[] = ['giant', 'big', 'clock', 'number'], STRONG: Kind[] = ['label', 'button', 'tab'];
@@ -18,31 +18,35 @@ export function T({ kind = 'body', color, soft, center, style, children, ...rest
 /** The same thing said in each light. */
 export const useSay = () => { const { id } = useLight(); return <A,>(warm: A, cool: A): A => id === 'friendly' ? warm : cool; };
 
-export function Press({ onPress, label, hint, selected, disabled, style, children, testID, role = 'button' }: { onPress: () => void; label?: string; hint?: string; selected?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode; testID?: string; role?: 'button' | 'tab' | 'radio' | 'link' | 'switch' }) {
+export function Press({ onPress, label, hint, selected, expanded, disabled, style, children, testID, role = 'button' }: { onPress: () => void; label?: string; hint?: string; selected?: boolean; /** Opens something where it stands. */ expanded?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>; children: React.ReactNode; testID?: string; role?: 'button' | 'tab' | 'radio' | 'link' | 'switch' }) {
   const warm = useLight().id === 'friendly';
-  return <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} aria-disabled={disabled} {...(role === 'radio' || role === 'switch' ? { 'aria-checked': !!selected } : role === 'tab' ? { 'aria-selected': !!selected } : selected === undefined ? {} : { 'aria-pressed': selected, accessibilityState: { selected } })} onPress={onPress}
+  return <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} aria-disabled={disabled} aria-expanded={expanded} {...(role === 'radio' || role === 'switch' ? { 'aria-checked': !!selected } : role === 'tab' ? { 'aria-selected': !!selected } : selected === undefined ? {} : { 'aria-pressed': selected, accessibilityState: { selected } })} onPress={onPress}
     style={({ pressed }) => [{ minHeight: size.touch, minWidth: size.touch }, Platform.OS === 'web' && { transition: `transform ${warm ? 260 : 90}ms ${warm ? 'cubic-bezier(.3,1.7,.5,1)' : 'ease-out'}`, cursor: 'pointer' } as never, style, pressed && { transform: [{ scale: warm ? 0.96 : 0.985 }] }, disabled && { opacity: fade.off }]}>{children}</Pressable>;
 }
 export function Button({ label, onPress, tone = 'main', icon, style, testID }: { label: string; onPress: () => void; tone?: 'main' | 'soft' | 'bare' | 'signal'; icon?: Glyph; style?: StyleProp<ViewStyle>; testID?: string }) {
   const l = useLight(), ink = tone === 'main' ? l.onAction : tone === 'signal' ? l.onSignal : tone === 'soft' ? l.onActionSoft : l.action;
-  return <Press testID={testID} label={label} onPress={onPress} style={[{ minHeight: size.control, borderRadius: l.round.button, paddingHorizontal: space.wide, paddingVertical: space.medium, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.cosy, backgroundColor: tone === 'main' ? l.action : tone === 'signal' ? l.signal : tone === 'soft' ? l.actionSoft : 'transparent' }, style]}>
+  return <Press testID={testID} label={label} onPress={onPress} style={[{ minHeight: size.control, borderRadius: l.round.button, paddingHorizontal: space.wide, paddingVertical: space.medium, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.cosy, backgroundColor: tone === 'main' ? l.action : tone === 'signal' ? l.signal : 'transparent' }, tone === 'soft' && quiet(l), style]}>
     {icon && <Icon name={icon} color={ink} size={20} />}<T kind="button" color={ink} center style={{ flexShrink: 1 }}>{label}</T>
   </Press>;
 }
+/** The ground of a quiet control. Steel on steel would disappear, so Clinical by day sets it in white with a fine edge. */
+export const quiet = (l: Light): ViewStyle => l.id === 'clinical' && !l.night ? { backgroundColor: l.plate, boxShadow: `inset 0 0 0 1px ${l.edge}` } : { backgroundColor: l.actionSoft };
+/** Puts the keyboard and the screen reader where something new begins. */
+export const focusOn = (id: string) => { if (Platform.OS === 'web') requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true })); };
 export function Plate({ children, style, tone = 'plate', pad = 18 }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; tone?: 'plate' | 'tint' | 'well' | 'stage'; pad?: number }) {
   const l = useLight();
   return <View style={[{ borderRadius: l.round.plate, padding: pad }, tone === 'stage' ? wash(l.stage) : { backgroundColor: l[tone] }, tone !== 'well' && cast(l.shadow), style]}>{children}</View>;
 }
-export function Round({ icon, label, onPress, tone = 'soft', size: side = size.touch }: { icon: Glyph; label: string; onPress: () => void; tone?: 'soft' | 'plate' | 'main'; size?: number }) {
+export function Round({ icon, label, onPress, expanded, tone = 'soft', size: side = size.touch }: { icon: Glyph; label: string; onPress: () => void; expanded?: boolean; tone?: 'soft' | 'plate' | 'main'; size?: number }) {
   const l = useLight();
-  return <Press label={label} onPress={onPress} style={{ width: side, height: side, borderRadius: l.id === 'friendly' ? side / 2 : round.medium, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'main' ? l.action : tone === 'plate' ? l.plate : l.actionSoft }}><Icon name={icon} color={tone === 'main' ? l.onAction : l.onActionSoft} size={22} /></Press>;
+  return <Press label={label} expanded={expanded} onPress={onPress} style={{ width: side, height: side, borderRadius: l.id === 'friendly' ? side / 2 : round.medium, alignItems: 'center', justifyContent: 'center', backgroundColor: tone === 'main' ? l.action : tone === 'plate' ? l.plate : l.actionSoft }}><Icon name={icon} color={tone === 'main' ? l.onAction : l.onActionSoft} size={22} /></Press>;
 }
 
 /** The one switch between the two lights. It sits in the same place on every screen. */
 export function LightSwitch() {
   const { s, act } = useForm(), l = useLight(), narrow = useWindowDimensions().width < 350;
   const side = (as: Experience, word: string) => { const on = s.as === as; return <Press key={as} role="radio" selected={on} label={`${word} experience`} onPress={() => act({ do: 'as', as })} testID={`light-${as}`}
-    style={{ minHeight: size.segment, minWidth: 0, paddingHorizontal: narrow ? space.small : space.medium, justifyContent: 'center', borderRadius: round.large, backgroundColor: on ? l.plate : 'transparent', ...(on ? cast(fixed.liftShadow) : {}) }}><T kind="note" color={on ? l.ink : l.soft}>{word}</T></Press>; };
+    style={{ minHeight: size.segment, minWidth: 0, paddingHorizontal: narrow ? space.small : space.medium, justifyContent: 'center', borderRadius: round.large, backgroundColor: on ? l.night ? l.actionSoft : l.plate : 'transparent', ...(on ? cast(fixed.liftShadow) : {}) }}><T kind="note" color={on ? l.ink : l.soft}>{word}</T></Press>; };
   return <View accessibilityRole="radiogroup" accessibilityLabel="Experience" style={{ flexDirection: 'row', borderRadius: round.touch, padding: space.hair, backgroundColor: l.id === 'friendly' ? 'rgba(255,214,130,0.42)' : l.well }}>{side('friendly', 'Friendly')}{side('clinical', 'Clinical')}</View>;
 }
 
@@ -57,11 +61,11 @@ export function Tabs() {
 }
 /** The frame every screen shares: title and switch on top, the screen, then what it asks for at the bottom. */
 export function Screen({ title, back, children, foot, tabs = true, scroll = true, right }: { title?: string; back?: () => void; children: React.ReactNode; foot?: React.ReactNode; tabs?: boolean; scroll?: boolean; right?: React.ReactNode }) {
-  const l = useLight(), inset = useSafeAreaInsets(), { s } = useForm();
+  const l = useLight(), inset = useSafeAreaInsets(), { s } = useForm(), narrow = useWindowDimensions().width < 350;
   return <View style={[{ flex: 1 }, wash(l.page, l.pageFlat)]}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.cosy, paddingHorizontal: space.page, paddingTop: Math.max(10, inset.top), paddingBottom: space.small }}>
       {back && <Round icon="back" label="Back" onPress={back} tone="plate" />}
-      <View style={{ flex: 1 }}>{title ? <T kind={s.large && title.length > 9 ? 'label' : 'head'} numberOfLines={2}>{title}</T> : <T kind="title" accessibilityLabel="Form" style={{ ...wordmark }}>form</T>}</View>
+      <View nativeID="h1-title" tabIndex={-1} style={{ flex: 1 }}>{title ? <T accessibilityRole="header" kind={s.large && (title.length > 9 || back && narrow) ? 'label' : 'head'} numberOfLines={2}>{title}</T> : <T kind="title" accessibilityLabel="Form" style={{ ...wordmark }}>form</T>}</View>
       {right}<LightSwitch />
     </View>
     {scroll ? <ScrollView key={s.screen} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: space.page, paddingTop: space.tight, paddingBottom: space.huge, gap: space.large }} showsVerticalScrollIndicator={false}>{children}</ScrollView> : <View style={{ flex: 1, paddingHorizontal: space.page }}>{children}</View>}
