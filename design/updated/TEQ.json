@@ -1,0 +1,32 @@
+{
+  "code": "TEQ",
+  "new": true,
+  "title": "The equipment you have, and training while away: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to fit the plan to what is really there, from asking one question on arrival to a trip shown as marked changes. First draft: an earlier build was looked at once at 402 by 874; the latest changes, small phones, large text and tapping through have not been seen on screen yet.",
+  "changes": [
+    "1. Standard: no equipment list. The app asks “Can you do this here?” about two or three movements and the workout fills in as you answer.",
+    "2. Standard: the calendar is the main thing. Tap the first and last day away, pick the place, and see what changes on those days.",
+    "3. Standard: the bag is the main thing. See what each thing you pack brings back into the workouts, tick it off, unpack at home.",
+    "4. Standard: start from the things. Tap what you can see and the workouts that fit come up, with the one thing that would help most.",
+    "5. Refined: one sentence says where, with what and until when. Touch a word and the workout under it rewrites itself.",
+    "6. Refined: one switch, away until a day. It counts on a floor and a wall, asks nothing, and turns itself off.",
+    "7. Refined: every workout already comes in arrangements for a full gym, two pairs or an empty room. Turn to the one that fits, even halfway.",
+    "8. Clinical: every load in the plan on one scale, next to the pairs a place has. Try a new pair before you own it.",
+    "9. Clinical: one picture of the room, read as guesses. Only what you confirm counts. The picture is a sample made for this preview.",
+    "10. Clinical: tell Coach about the trip and get it back as marked changes, each accepted, kept or skipped, and all taken back in one tap."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: can you do this here?", "path": "?gallery=1&page=set-teq&chrome=0&v=1" },
+    { "title": "2. Standard: places laid over the days", "path": "?gallery=1&page=set-teq&chrome=0&v=2" },
+    { "title": "3. Standard: what goes in the bag", "path": "?gallery=1&page=set-teq&chrome=0&v=3" },
+    { "title": "4. Standard: what you can make from what’s here", "path": "?gallery=1&page=set-teq&chrome=0&v=4" },
+    { "title": "5. Refined: one sentence you can change", "path": "?gallery=1&page=set-teq&chrome=0&v=5" },
+    { "title": "6. Refined: one switch, away until", "path": "?gallery=1&page=set-teq&chrome=0&v=6" },
+    { "title": "7. Refined: every workout in three arrangements", "path": "?gallery=1&page=set-teq&chrome=0&v=7" },
+    { "title": "8. Clinical: your weights against the plan", "path": "?gallery=1&page=set-teq&chrome=0&v=8" },
+    { "title": "9. Clinical: a picture, read as guesses", "path": "?gallery=1&page=set-teq&chrome=0&v=9" },
+    { "title": "10. Clinical: a trip as marked changes", "path": "?gallery=1&page=set-teq&chrome=0&v=10" }
+  ]
+}
