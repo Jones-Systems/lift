@@ -115,12 +115,14 @@ let shirt = garment((v, o) => armOf(v, o) > 0.5 ? CUT.sleeve + spread - along(v,
   relax(shirt, 0, 3, 14, 0.5); relax(shirt, BO, BO + B, 24, 0.5); }
 shirt = paint(normals(cut(shirt, (v, o) => armOf(v, o) > 0.5 ? CUT.sleeve - along(v, o) : Math.min(v[o + 1] - CUT.hem, CUT.neck(v, o)))), 2);
 let shorts = garment((v, o) => armOf(v, o) > 0.5 ? -1 : Math.min(CUT.waist + spread - v[o + 1], v[o + 1] - CUT.knee + spread), 60, () => 0.008);
-{ const v = shorts.v, id = Object.fromEntries(names.map((n, i) => [n, BO + i])), hips = hang((w, o) => armOf(w, o) < 0.3, trunkAxis, 0.7, 0.94, (y) => 0.007 - 0.004 * step(0.79, 0.83, y), 0.02), legs = [1, -1].map((S) => hang((w, o) => armOf(w, o) < 0.3 && w[o] * S > 0, legAxis(S), CUT.knee - spread, 0.78, (y) => 0.011 + 0.004 * step(0.72, 0.55, y), 0.1));
+{ const v = shorts.v, id = Object.fromEntries(names.map((n, i) => [n, BO + i])), hips = hang((w, o) => armOf(w, o) < 0.3, trunkAxis, 0.7, 0.94, (y) => 0.007 - 0.004 * step(0.79, 0.83, y), 0.3), legs = [1, -1].map((S) => hang((w, o) => armOf(w, o) < 0.3 && w[o] * S > 0, legAxis(S), CUT.knee - spread, 0.78, (y) => 0.011 + 0.004 * step(0.72, 0.55, y), 0.1));
   for (let i = 0; i < count(shorts); i += 1) { const o = i * W, [x, y, z] = [v[o], v[o + 1], v[o + 2]], S = x > 0 ? 1 : -1, k = step(0.755, 0.7, y), under = step(-0.75, -0.35, v[o + 4]), put = (c, f) => { const now = Math.hypot(x - c.cx, z - c.cz) || 1, to = (c.r + f) / now; return [c.cx + (x - c.cx) * to, c.cz + (z - c.cz) * to]; };
     const leg = legs[S > 0 ? 0 : 1](x, y, z), a = put(hips(x, y, z), 0), b = put(leg, 0.0028 * noise(leg.a * 13 + S, y * 4, 2) * step(0.74, 0.6, y)); b[0] = S * Math.max(0.003, b[0] * S); const w = Math.max(under, step(0.75, 0.72, y)); v[o] = mix(x, mix(a[0], b[0], k), w); v[o + 2] = mix(z, mix(a[1], b[1], k), w); const mid = step(0.075, 0.02, Math.abs(x)) * (1 - w); v[o + 1] -= 0.034 * (1 - w) + 0.036 * mid;
     // Between the legs the cloth hangs from both, so it stays flat when they part.
     for (let b = 0; b < B; b += 1) v[o + BO + b] *= 1 - 0.85 * mid; for (const S of 'LR') v[o + id['fem' + S]] += 0.425 * mid; }
-  relax(shorts, 0, 3, 30, 0.5); relax(shorts, BO, BO + B, 16, 0.5);
+  relax(shorts, 0, 3, 30, 0.5);
+  // The seat is one smooth piece of cloth: only its depth is evened out, so nothing is pulled up or in.
+  { const was = v.slice(); relax(shorts, 2, 3, 30, (i) => 0.6 * step(0.13, 0.07, Math.abs(was[i * W])) * step(0.7, 0.75, was[i * W + 1]) * step(0.86, 0.82, was[i * W + 1]) * step(-0.75, -0.4, was[i * W + 4])); } relax(shorts, BO, BO + B, 16, 0.5);
   // The legs of the shorts swing from the hip, so they do not fold in behind a bent knee.
   for (let i = 0; i < count(shorts); i += 1) for (const S of 'LR') for (const b of ['tib', 'pat', 'kneeH']) { v[i * W + id['fem' + S]] += v[i * W + id[b + S]]; v[i * W + id[b + S]] = 0; } }
 shorts = paint(normals(cut(shorts, (v, o) => Math.min(CUT.waist - v[o + 1], v[o + 1] - CUT.knee))), 3);

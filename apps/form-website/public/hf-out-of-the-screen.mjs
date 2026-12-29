@@ -50,7 +50,7 @@ const SCENES = {
     ]},
   },
   chart: {
-    screen: 'progress', fit: 'width', has: () => true,
+    screen: 'progress', fit: 'both', has: () => true,
     part: s => large(`${measures(s)}${headline(s)}${chart(s, {big: true})}`),
     from: g => g.querySelector('.a-progress .a-chart'), anchor: p => p.querySelector('.a-chart'),
     seq: {id: 'os-chart', start: () => initial({screen: 'progress', clock: '8:15'}), steps: [
@@ -108,8 +108,8 @@ function createScene(root) {
     const r = still((is.fit === 'text' ? words : from).getBoundingClientRect(), q('.hf-phone'), sinks() ? slot.offsetTop - q('.os-phone').offsetTop : 0), base = slot.getBoundingClientRect(), a = is.anchor(part); if (!a || !r.width) return 'translate(0px,0px) scale(.6)';
     let x = 0, y = 0; for (let n = a; n && n !== part; n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; }
     const w = a.offsetWidth, h = a.offsetHeight, feet = is.fit === 'feet', k = feet ? Math.min(r.width / w, r.height / h) : r.width / w;
-    const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - k * (y + h) : is.fit === 'text' ? r.top + r.height / 2 - k * (y + h / 2) : r.top - k * y;
-    return `translate(${(left - base.left).toFixed(1)}px,${(top - base.top).toFixed(1)}px) scale(${k.toFixed(4)})`;
+    const left = feet ? r.left + r.width / 2 - k * (x + w / 2) : r.left - k * x, top = feet ? r.top + r.height - k * (y + h) : is.fit === 'text' ? r.top + r.height / 2 - k * (y + h / 2) : r.top - (is.fit === 'both' ? r.height / h : k) * y;
+    return `translate(${(left - base.left).toFixed(1)}px,${(top - base.top).toFixed(1)}px) scale(${k.toFixed(4)}, ${(is.fit === 'both' ? r.height / h : k).toFixed(4)})`;
   }
   const at = to => { where = to; root.dataset.where = to; slot.inert = to === 'in'; };
   const atHome = () => { if (app.state.screen !== is.screen) app.dispatch({act: 'go', v: is.screen}); };
@@ -117,7 +117,7 @@ function createScene(root) {
     if (outside() || !is.has(app.state)) return; clearTimeout(landing);
     if (where === 'in') { atHome(); room(); part.style.transition = 'none'; part.style.transform = home(); part.getBoundingClientRect(); part.style.transition = ''; }
     at(now ? 'out' : 'leaving'); if (is.person) { app.live = false; figureOut(); }
-    part.style.transform = now ? '' : 'translate(0px,0px) scale(1)';
+    part.style.transform = now ? '' : 'translate(0px,0px) scale(1, 1)';
     if (!now) landing = setTimeout(() => { at('out'); part.style.transform = ''; }, FLIGHT + 40);
   }
   function land(now = calm.matches) {

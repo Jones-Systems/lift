@@ -29,7 +29,7 @@ const NAME = { abs: 'Abs', adductors: 'Inner thighs', biceps: 'Biceps', calves: 
 export const LOOKS = {
   stone: { build: [0.012, 0.001, 0.001], skin: '#c99f88', lip: '#a8645a', iris: '#3d2c22', hair: '#3a302a', silver: '#a7a29a', grey: 0.42, shirt: '#c9c0ae', shorts: '#2c3b43', sock: '#e4dfd3', shoe: '#3b4245', sole: '#e6e1d6' },
   ink: { build: [0.008, 0.004, 0.003], skin: '#7c5a48', lip: '#7a4440', iris: '#24180f', hair: '#4a4542', silver: '#c4c0b9', grey: 0.86, shirt: '#33445c', shorts: '#8f8b80', sock: '#d9d4c8', shoe: '#d8d2c5', sole: '#f0ece2' },
-  clay: { build: [0.022, 0, -0.001], skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#2b211c', silver: '#968e85', grey: 0.24, shirt: '#97705f', shorts: '#47433e', sock: '#4a4743', shoe: '#3b3936', sole: '#d9d3c6' },
+  clay: { build: [0.015, 0, -0.001], skin: '#b48769', lip: '#98584c', iris: '#2c1d13', hair: '#2b211c', silver: '#968e85', grey: 0.24, shirt: '#97705f', shorts: '#47433e', sock: '#4a4743', shoe: '#3b3936', sole: '#d9d3c6' },
 };
 const MUSCLE = { main: ['#96493a', '#a43a26'], help: ['#4a7288', '#28647f'] };
 const CONTEXT = { alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'high-performance' };
