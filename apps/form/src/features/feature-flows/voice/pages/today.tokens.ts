@@ -9,7 +9,7 @@ export const today = {
   week: {
     height: 76, heightCompact: 72, radius: 24, gap: t.space.s2, pull: -t.space.s4, capLabel: 1.2, capDate: 1.25,
     mark: { width: 18, height: 4, radius: 2, box: 16, icon: 16 },
-    on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', now: voice.color.brass, onNow: '#7a5012', planned: grounds.deep.soft, pressed: grounds.deep.raised,
+    on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', now: voice.color.brass, onNow: '#7a5012', planned: grounds.deep.soft, done: grounds.deep.good, pressed: grounds.deep.raised,
     row: { radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s12, paddingY: t.space.s12, minHeight: 64 },
   },
 
@@ -26,13 +26,13 @@ export const today = {
 
   group: {
     bar: { height: 12, radius: 6, track: grounds.deep.raisedStrong, fill: grounds.deep.good, tick: 2, tickColor: voice.color.page },
-    row: { minHeight: 64, gap: t.space.s12 }, tightTop: t.space.s16,
+    row: { minHeight: 64, gap: t.space.s12 }, mark: { width: 16, height: 6, radius: 3, gap: 3 },
     sentHeight: 48,
   },
 
   motion: {
     soft: voice.motion.soft, settle: voice.motion.settle,
     /** An exercise that is taken out sinks and lets go before the others close up. */
-    leave: 340, head: 120, drop: 26, shrink: 0.12, enter: 40, grow: 700, growDelay: 160,
+    leave: 340, head: 120, drop: 26, shrink: 0.12, enter: 40, grow: 700, growDelay: 160, faintOver: 70,
   },
 } as const;

@@ -3,8 +3,8 @@
 // so what was really done can be put right without asking anyone.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { haptic } from '../../../shared/motion';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { haptic, timingConfig } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { useFlowEnv } from '../../kit';
 import { PersonStill } from '../body/PersonStill';
@@ -54,20 +54,36 @@ function wasOf(set: SetItem, block: Block): Was {
   return was.kg === set.kg && was.reps === set.reps ? SAME : { swapped: null, kg: was.kg === set.kg ? null : loadWords(was.kg), reps: was.reps === set.reps ? null : was.reps };
 }
 
+/** The light a set gives off as it is logged: bright at once, then gone. */
+function useLogged(done: boolean) {
+  const reduce = useReduceMotion();
+  const lit = useSharedValue(0);
+  const was = useRef(done);
+  useEffect(() => {
+    if (done && !was.current && !reduce) { lit.value = c.loggedLight; lit.value = withTiming(0, timingConfig(c.loggedMs, false)); }
+    was.current = done;
+  }, [done, reduce, lit]);
+  return useAnimatedStyle(() => ({ opacity: lit.value }));
+}
+
 function Card({ set, number, now, was, open, height, onPress }: { set: SetItem; number: number; now: boolean; was: Was; open: boolean; height: number; onPress: () => void }) {
   const changed = was !== SAME;
   const move = MOVES[set.move];
   const tick = useLanding(set.done);
+  const glow = useLogged(set.done);
   const label = `Set ${number}, ${move.name}${was.swapped ? ', swapped by your coach' : ''}, ${set.reps} reps${was.reps !== null ? ` instead of ${was.reps}` : ''}, ${loadWords(set.kg)}${was.kg ? ` instead of ${was.kg}` : ''}, ${set.done ? 'done' : now ? 'next to do' : 'to do'}`;
   return (
     <Pressable testID={`voice-set-${number}`} accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Lets you change the reps and the weight" accessibilityState={{ expanded: open }}
       onPress={() => { haptic('selection'); onPress(); }}
       style={({ pressed }) => [s.card, { minHeight: height }, now ? s.now : null, changed && s.changed, open && !changed && s.open, pressed && s.pressed]}>
+      <Animated.View pointerEvents="none" style={[s.logged, glow]} />
       <On ground={now ? 'paper' : 'deep'}>
         <View style={s.head}>
           <Say role="meta" numberOfLines={1} tone={now ? 'ink' : 'soft'}>{`Set ${number}`}</Say>
           {set.done ? <Animated.View style={tick}><Glyph name="check" size="inline" tone="good" /></Animated.View> : null}
         </View>
+        {/* The card stays where it is; only what it says changes. */}
+        <Turn face={`${set.move}|${set.reps}|${set.kg}`}><View style={s.what}>
         {was.swapped ? (
           <>
             <PersonStill move={set.move} size={c.still} />
@@ -84,6 +100,7 @@ function Card({ set, number, now, was, open, height, onPress }: { set: SetItem; 
             {was.kg || was.reps !== null ? <Say role="meta" tone="accent" style={s.centre}>{`was ${was.kg ?? was.reps}`}</Say> : null}
           </>
         )}
+        </View></Turn>
       </On>
     </Pressable>
   );
@@ -153,9 +170,7 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
         <Arrive key={set.id} index={at}>
           <Place left={plan.lefts[at]} width={plan.widths[at]}>
             <Target id={targets.set(set.id)} radius={c.radius}>
-              <Turn face={`${set.move}|${set.reps}|${set.kg}`}>
-                <Card set={set} number={at + 1} now={set.id === currentId} was={wasOf(set, block)} open={editing === set.id} height={height} onPress={() => setEditing(editing === set.id ? null : set.id)} />
-              </Turn>
+              <Card set={set} number={at + 1} now={set.id === currentId} was={wasOf(set, block)} open={editing === set.id} height={height} onPress={() => setEditing(editing === set.id ? null : set.id)} />
             </Target>
           </Place>
         </Arrive>
@@ -180,11 +195,13 @@ const s = StyleSheet.create({
   all: { gap: w.gap.pageCompact },
   row: { flexDirection: 'row', alignItems: 'stretch', gap: c.gap },
   card: { alignItems: 'center', justifyContent: 'center', gap: w.gap.tiny, paddingHorizontal: c.padX, paddingVertical: c.padY, borderRadius: c.radius, borderCurve: 'continuous', borderWidth: c.edge, borderColor: w.color.clear, backgroundColor: w.color.card },
+  logged: { ...StyleSheet.absoluteFill, borderRadius: c.radius - c.edge, backgroundColor: w.color.done },
   now: { backgroundColor: w.color.cardNow, boxShadow: w.shadow.now },
   changed: { borderColor: w.color.changed },
   open: { borderColor: w.color.markSeen },
   pressed: { opacity: flow.opacity.pressed },
   head: { flexDirection: 'row', alignItems: 'center', gap: w.gap.hair },
+  what: { alignItems: 'center', gap: w.gap.tiny },
   centre: { textAlign: 'center' },
   reps: { flexDirection: 'row', alignItems: 'baseline', gap: w.gap.hair },
   editor: { borderRadius: w.editor.radius, padding: w.editor.padding, gap: w.editor.gap },

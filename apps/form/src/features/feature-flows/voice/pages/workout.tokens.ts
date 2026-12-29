@@ -34,8 +34,9 @@ export const workout = {
 
   sets: {
     gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, height: 118, heightTall: 132, heightShort: 104, radius: 24, padX: t.space.s4, padY: t.space.s12, edge: 2, still: 48, tick: 24,
-    growWithText: 0.7, minFit: 0.94, peek: 28, room: 6, linger: 1100,
+    growWithText: 0.7, minFit: 0.94, peek: 28, room: 6, linger: 1100, loggedLight: 0.9, loggedMs: 1100,
   },
+  after: { still: 60 },
   editor: { radius: 26, padding: t.space.s12, gap: t.space.s8, least: 1, most: 40, stepKg: 2, mostKg: 200 },
 
   rest: { step: 15, least: 30, most: 300, add: 30, tick: 250, guard: 300, breathIn: 3200, breathOut: 4200, line: 6, refill: 500 },

@@ -14,6 +14,7 @@ import { voice } from '../tokens';
 import { Arrive, Turn } from '../turn';
 import { Glyph, hidden, Pill, Round, Say } from '../ui';
 import { plan } from './plan.tokens';
+import { Stack } from './todayParts';
 import {
   addExercise, addSet, canAdd, changeList, changeSet, keepNote, moveUp, openEntry, openExercise, putBack, removeExercise, removeSet, setEditing, standIns, swapTo, usePlanView,
   type Entry, type Update,
@@ -56,15 +57,19 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
           </View>
           <View style={s.close}><Glyph name="chevron-up" tone="soft" /></View>
         </Pressable>
-        {list.map((item, index) => (
-          <Arrive key={item.id} index={index}>
-            {view.editing
-              ? <EditRow item={item} first={index === 0} last={list.length === 1} locked={started(item)}
-                onUp={() => changeList(app, entry, update, moveUp(item.id))}
-                onRemove={() => changeList(app, entry, update, removeExercise(item.id), { words: `${MOVES[item.move].name} is off` })} />
-              : <Exercise app={app} entry={entry} item={item} list={list} open={view.at === item.id} update={update} note={note(item.id)} />}
-          </Arrive>
-        ))}
+        <Stack items={list.map((item, index) => ({
+          id: item.id,
+          before: view.editing ? plan.tight : 0,
+          node: (
+            <Arrive index={index}>
+              {view.editing
+                ? <EditRow item={item} first={index === 0} last={list.length === 1} locked={started(item)}
+                  onUp={() => changeList(app, entry, update, moveUp(item.id))}
+                  onRemove={() => changeList(app, entry, update, removeExercise(item.id), { words: `${MOVES[item.move].name} is off` })} />
+                : <Exercise app={app} entry={entry} item={item} list={list} open={view.at === item.id} update={update} note={note(item.id)} />}
+            </Arrive>
+          ),
+        }))} />
         {note(null)}
         {view.editing ? (
           <>
@@ -96,7 +101,7 @@ function Exercise({ app, entry, item, list, open, update, note }: { app: AppStat
     <Target id={`plan:${item.id}`}>
       <View style={open ? s.opened : null}>
         <Pressable testID={`plan-exercise-${item.id}`} accessibilityRole="button" accessibilityLabel={`${move.name}, ${amountOf(item)}`} accessibilityState={{ expanded: open }} onPress={() => { haptic('selection'); openExercise(open ? null : item.id); }}
-          style={({ pressed }) => [s.row, pressed && s.pressed]}>
+          style={({ pressed }) => [s.row, open && s.rowOpen, pressed && s.pressed]}>
           {open ? null : <Turn face={item.move}><PersonStill move={item.move} size={art} /></Turn>}
           <View style={s.fill}>
             <Turn face={item.move}><Say role={open ? 'sectionTitle' : 'bodyStrong'}>{move.name}</Say></Turn>
@@ -111,7 +116,7 @@ function Exercise({ app, entry, item, list, open, update, note }: { app: AppStat
 }
 
 function Detail({ app, entry, item, list, update, note }: { app: AppState; entry: Entry; item: Block; list: readonly Block[]; update: Update; note: React.ReactNode }) {
-  const { compact, large } = useFlowEnv();
+  const { compact, large, fontScale } = useFlowEnv();
   const move = MOVES[item.move];
   const edit = (change: (now: readonly Block[]) => readonly Block[], words?: string) => changeList(app, entry, update, change, words ? { words, exercise: item.id } : undefined);
   const [picked, setPicked] = useState<string | null>(null);
@@ -138,7 +143,7 @@ function Detail({ app, entry, item, list, update, note }: { app: AppState; entry
       <Turn face={item.move}>
         <View style={s.cues}>
           <Say role="body">{move.cue}</Say>
-          {move.cues.map((cue) => <View key={cue} style={s.cue}><View style={s.dot} {...hidden} /><Say role="body" tone="soft" style={s.fill}>{cue}</Say></View>)}
+          {move.cues.map((cue) => <View key={cue} style={s.cue}><View style={[s.dot, { marginTop: plan.cue.top * fontScale }]} {...hidden} /><Say role="body" tone="soft" style={s.fill}>{cue}</Say></View>)}
         </View>
       </Turn>
 
@@ -160,15 +165,15 @@ function Detail({ app, entry, item, list, update, note }: { app: AppState; entry
       </ScrollView>
 
       {editable && chosen ? (
-        <View style={[s.steppers, (compact || large) && s.stacked]}>
+        <View style={[s.steppers, large && s.stacked]}>
           <Stepper label={`Set ${at + 1}`} what="reps" value={chosen.reps} unit={chosen.reps === 1 ? 'rep' : 'reps'} onStep={(by) => edit(changeSet(item.id, chosen.id, { reps: by }))} />
           {chosen.kg === null ? null : <Stepper label={`Set ${at + 1}`} what="weight" value={chosen.kg} unit="kg" onStep={(by) => edit(changeSet(item.id, chosen.id, { kg: by * 2 }))} />}
         </View>
       ) : null}
 
       {editable && chosen ? (
-        <View style={[s.steppers, (compact || large) && s.stacked]}>
-          {choices.length ? <Pill icon="repeat" label="Swap exercise" testID="plan-swap" selected={swapping} onPress={() => setSwapping(!swapping)} style={s.swap} /> : null}
+        <View style={[s.steppers, large && s.stacked]}>
+          {choices.length ? <Pill icon="repeat" label={compact && !large ? 'Swap' : 'Swap exercise'} full="Swap exercise" testID="plan-swap" selected={swapping} onPress={() => setSwapping(!swapping)} style={[s.swap, compact && !large && s.even]} /> : null}
           <Stepper label={move.name} what="sets" value={item.sets.length} unit={item.sets.length === 1 ? 'set' : 'sets'} stopLess={item.sets.length < 2} stopMore={item.sets.length > 7} onStep={(by) => (by > 0 ? edit(addSet(item.id)) : edit(removeSet(item.id)))} />
         </View>
       ) : null}
@@ -220,18 +225,24 @@ function EditRow({ item, first, last, locked, onUp, onRemove }: { item: Block; f
 function Stepper({ label, value, unit, what, stopLess, stopMore, onStep }: {
   label: string; value: number; unit: string; what: string; stopLess?: boolean; stopMore?: boolean; onStep: (by: 1 | -1) => void;
 }) {
+  const { compact, large } = useFlowEnv();
+  const tight = compact && !large;
   const key = (icon: 'minus' | 'plus', by: 1 | -1, stop?: boolean) => (
     <Pressable testID={`plan-${by < 0 ? 'less' : 'more'}-${what}`} accessibilityRole="button" accessibilityLabel={`${label}, ${by < 0 ? 'less' : 'more'} ${what}`} disabled={stop} accessibilityState={{ disabled: stop }} onPress={() => { haptic('selection'); onStep(by); }}
-      style={({ pressed }) => [s.step, pressed && s.stepPressed, stop && s.off]}>
+      style={({ pressed }) => [s.step, tight && s.stepTight, pressed && s.stepPressed, stop && s.off]}>
       <Glyph name={icon} />
     </Pressable>
   );
   return (
-    <View style={s.stepper}>
+    <View style={[s.stepper, tight && s.stepperTight]}>
       {key('minus', -1, stopLess)}
       <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${label}: ${value} ${unit}`} style={s.fill}>
-        <Turn face={value}><Say role="sectionTitle" style={s.centre}>{String(value)}</Say></Turn>
-        <Say role="meta" tone="soft" style={[s.centre, s.unit]}>{unit}</Say>
+        {large ? <Turn face={value}><Say role="bodyStrong" style={s.centre}>{`${value} ${unit}`}</Say></Turn> : (
+          <>
+            <Turn face={value}><Say role="sectionTitle" style={s.centre}>{String(value)}</Say></Turn>
+            <Say role="meta" tone="soft" style={[s.centre, s.unit]}>{unit}</Say>
+          </>
+        )}
       </View>
       {key('plus', 1, stopMore)}
     </View>
@@ -265,13 +276,14 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: plan.small },
   close: { width: o.closeSize, minHeight: o.closeSize, alignItems: 'center', justifyContent: 'center' },
   row: { minHeight: plan.exercise.minHeight, flexDirection: 'row', alignItems: 'center', gap: plan.exercise.gap, borderRadius: plan.exercise.radius, borderCurve: 'continuous' },
-  opened: { paddingVertical: plan.small },
+  rowOpen: { minHeight: plan.exercise.openHeight },
+  opened: { paddingBottom: plan.small },
   detail: { gap: plan.medium },
   stage: { height: plan.stage.height, borderRadius: plan.stage.radius, overflow: 'hidden' },
   stageCompact: { height: plan.stage.heightCompact },
   cues: { gap: plan.tight },
   cue: { flexDirection: 'row', gap: plan.cue.gap },
-  dot: { width: plan.cue.dot, height: plan.cue.dot, borderRadius: plan.cue.dot, marginTop: plan.cue.top, backgroundColor: plan.set.on },
+  dot: { width: plan.cue.dot, height: plan.cue.dot, borderRadius: plan.cue.dot, backgroundColor: plan.set.on },
   setsScroll: { flexGrow: 0 },
   sets: { gap: plan.set.gap, paddingVertical: plan.set.bleed },
   set: { minWidth: plan.set.width, minHeight: plan.set.height, borderRadius: plan.set.radius, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', backgroundColor: plan.set.fill, paddingHorizontal: plan.small },
@@ -281,6 +293,9 @@ const s = StyleSheet.create({
   stacked: { flexDirection: 'column' },
   stepper: { flexGrow: 1, flexBasis: 0, minHeight: plan.stepper.height, borderRadius: plan.stepper.radius, padding: plan.stepper.pad, flexDirection: 'row', alignItems: 'center', backgroundColor: plan.stepper.fill },
   step: { width: plan.stepper.button, height: plan.stepper.button, borderRadius: plan.stepper.button, alignItems: 'center', justifyContent: 'center', backgroundColor: plan.stepper.fill },
+  stepperTight: { paddingHorizontal: 0 },
+  stepTight: { backgroundColor: voice.color.clear },
+  even: { flexGrow: 1, flexBasis: 0, paddingHorizontal: 0 },
   unit: { marginTop: plan.stepper.unitTop },
   stepPressed: { backgroundColor: plan.stepper.press },
   swap: { minHeight: plan.stepper.height, borderRadius: plan.stepper.radius },

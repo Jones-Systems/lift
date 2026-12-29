@@ -2,6 +2,7 @@
 // starts from here; the action opens the workout, which lists itself first.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Icon } from '../../../shared/icons';
 import { useFlowEnv } from '../../kit';
 import { Target, type PageProps } from '../contract';
 import { currentSet, MOVES, setTotals, targets, type AppState, type DayId, type PlanDay } from '../model';
@@ -51,7 +52,7 @@ export function TodayPage({ app, go }: PageProps) {
           <Exercises blocks={app.workout.blocks} width={width} now={now ? { block: now.block.id, set: now.set.id } : null} finished={finished} />
         </Pressable>
       ) },
-      { id: 'group', before: today.groupGap, node: <Group you={trained} /> },
+      { id: 'group', before: today.groupGap, node: <Group you={trained} next={finished ? 'Trained today' : now ? 'Training now' : 'Next one is today'} /> },
     ]} />
   );
 }
@@ -75,8 +76,8 @@ function Week({ week, finished, picked, onPick }: { week: readonly PlanDay[]; fi
             <Say role="meta" fixed tone={day.today ? 'accent' : 'soft'} style={[label, day.today ? lettering.bold : null, on ? (day.today ? s.onNow : s.onSoft) : null]}>{large ? day.label.charAt(0) : day.label}</Say>
             <Say role="sectionTitle" fixed style={[date, ink]}>{String(day.date)}</Say>
             <View style={s.mark} {...hidden}>
-              {done ? <Glyph name="check" size={k.mark.icon} tone={on ? 'accent' : 'good'} />
-                : day.item?.kind === 'walk' ? <Glyph name="footprints" size={k.mark.icon} tone="soft" />
+              {done ? <Icon name="check" size={k.mark.icon} color={on ? k.onInk : k.done} />
+                : day.item?.kind === 'walk' ? <Icon name="footprints" size={k.mark.icon} color={on ? k.onInk : k.planned} />
                   : day.item ? <View style={[s.markBar, day.today ? s.markNow : null, on ? s.markOn : null]} /> : null}
             </View>
           </Pressable>
@@ -119,9 +120,14 @@ function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
       <View style={s.hero}>
         <View style={s.heroWords}>
           <Turn face={title}><Say role={compact || large ? 'exerciseTitle' : 'display'} accessibilityRole="header">{title}</Say></Turn>
-          {words ? <Turn face={words}><Say role={now ? 'sectionTitle' : 'body'} tone={now ? 'accent' : 'ink'}>{words}</Say></Turn> : null}
+          {words ? (
+            <View style={s.where}>
+              <Turn face={words}><Say role={now ? 'sectionTitle' : 'body'} tone={now ? 'accent' : 'ink'}>{words}</Say></Turn>
+              {now ? <Turn face={done}><Say role="body" tone="soft">{`${done} of ${total} sets done`}</Say></Turn> : null}
+            </View>
+          ) : null}
         </View>
-        {now ? <Turn face={done} style={s.shrink}><Say role="body" tone="soft" style={s.right}>{`${done} of ${total} sets done`}</Say></Turn> : finished ? null : (
+        {now || finished ? null : (
           <Target id={targets.minutes} style={s.aside}>
             <Turn face={workout.minutes}><Say role={large ? 'exerciseTitle' : 'stat'} style={s.right}>{String(workout.minutes)}</Say></Turn>
             <Say role="meta" tone="soft" style={[s.right, s.asideSmall]}>minutes</Say>
@@ -135,10 +141,11 @@ function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
 /* ---------------- the seat ---------------- */
 
 export function TodaySeat({ app, go }: PageProps) {
+  const { large } = useFlowEnv();
   const { status } = app.workout;
   const open = () => go('workout');
-  if (status === 'active') return <MainAction testID="today-seat" label="Back to workout" icon="arrow-right" onPress={open} />;
-  if (status === 'finished') return <MainAction testID="today-seat" label="See how it went" onPress={open} />;
+  if (status === 'active') return <MainAction testID="today-seat" label={large ? 'Continue' : 'Back to workout'} full="Back to workout" onPress={open} />;
+  if (status === 'finished') return <MainAction testID="today-seat" label={large ? 'How it went' : 'See how it went'} full="See how it went" onPress={open} />;
   return <MainAction testID="today-seat" label="See workout" full="See today’s workout" hint="Lists it first. You start it there." icon="dumbbell" onPress={open} />;
 }
 
@@ -165,6 +172,6 @@ const s = StyleSheet.create({
   aside: { alignItems: 'flex-end' },
   asideSmall: { marginTop: today.hero.number.drop },
   right: { textAlign: 'right' },
-  shrink: { flexShrink: 1 },
+  where: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.wide },
   change: { marginTop: today.hero.changeGap },
 });

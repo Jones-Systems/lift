@@ -143,11 +143,14 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     if (!node?.measureInWindow || !frame) return;
     frame.measureInWindow((_fx, fy, _fw, fh) => node.measureInWindow((_x, y, _w, h) => {
       const seat = voice.seat.height + voice.bar.height + insets.bottom;
-      const free = fh - seat - (isOpen ? sheet.current : 0) - voice.frame.gap;
+      const free = fh - seat - (isOpen ? sheet.current : 0) - voice.frame.top;
       const top = y - fy;
       // Moves only as far as it must, so the clock and the movement stay put whenever they can.
       const head = insets.top + voice.frame.gap;
-      const by = top < head ? top - head : Math.min(Math.max(0, top + h - free), top - head);
+      const over = top + h - free;
+      // When the sheet gets shorter the page comes back down with it, no further than where the person had it.
+      const back = isOpen && home.current !== null ? Math.min(0, Math.max(over, home.current - offset.current)) : 0;
+      const by = top < head ? top - head : over > 0 ? Math.min(over, top - head) : back;
       if (!(h > 0) || Math.abs(by) < 1 || (top < head && offset.current + by < 0 && offset.current <= 0)) return;
       if (isOpen && home.current === null) home.current = offset.current;
       scroller.current?.scrollTo({ y: Math.max(0, offset.current + by), animated: !reduce });
@@ -227,7 +230,7 @@ function wordsFor(coach: Coach, compact: boolean): { label: string; caption: str
   switch (coach.phase) {
     case 'rest': return { label: 'Talk to your coach', caption: 'Coach' };
     case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: compact ? 'Done' : 'I’m done' };
-    case 'thinking': return { label: 'Your coach is thinking', caption: 'Wait' };
+    case 'thinking': return { label: 'Your coach is thinking', caption: compact ? 'Wait' : 'Thinking' };
     case 'doing': return { label: 'Your coach is making the change', caption: 'On it' };
     case 'offline': return { label: 'You’re offline', caption: 'Offline' };
     default: return coach.mic === 'off' ? { label: 'The microphone is off. Type to your coach.', caption: 'Type' } : { label: 'Talk to your coach', caption: 'Talk' };

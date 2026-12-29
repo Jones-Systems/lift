@@ -196,6 +196,16 @@ function shoes(fig: Figure, pos: Float32Array, extra: Float32Array, facing: Map<
   }
 }
 
+/** The sculpted face is a blank one. The corners of the mouth lift by three millimetres and the cheeks follow, so it looks at ease. */
+function ease(fig: Figure, pos: Float32Array, extra: Float32Array): void {
+  const near = (v: number, y: number, x: number, r: number) => Math.exp(-(((Math.abs(fig.base[v * 3]) - x) / r) ** 2) - ((fig.base[v * 3 + 1] - y) / (r * 0.8)) ** 2);
+  for (let v = 0; v < fig.count; v += 1) {
+    if (extra[v * 4 + 3] < 0.5 || fig.base[v * 3 + 2] < 0.07) continue;
+    const corner = near(v, 1.5095, 0.026, 0.011), cheek = near(v, 1.538, 0.039, 0.017);
+    pos[v * 3 + 1] += 0.0032 * corner + 0.001 * cheek; pos[v * 3 + 2] += 0.0016 * cheek - 0.0008 * corner;
+  }
+}
+
 /** Lets taps and the page go first between two pieces of work. */
 const breather = () => new Promise<void>((done) => { setTimeout(done); });
 
@@ -219,6 +229,7 @@ export async function buildSurface(fig: Figure, bones: readonly string[]): Promi
   await breather(); await cloth(fig, pos, extra, facing);
   await breather();
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
+  ease(fig, pos, extra);
   const nor = normals(pos, fig.indices);
   facing.forEach(([x, y, z, k], v) => { const o = v * 3; [x, y, z].forEach((t, r) => { nor[o + r] += (t - nor[o + r]) * k; }); });
   return { pos, nor, extra };

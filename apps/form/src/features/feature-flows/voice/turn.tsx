@@ -33,7 +33,7 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
     // Runs only when the face itself changes; the old children are captured at that moment.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [face]);
-  const incoming = useAnimatedStyle(() => ({ opacity: Math.min(1, come.value * 1.6), transform: [{ translateY: reduce ? 0 : (1 - come.value) * m.travel }] }));
+  const incoming = useAnimatedStyle(() => ({ opacity: Math.min(1, m.inFrom + come.value * (reduce ? 1 : 1.6)), transform: [{ translateY: reduce ? 0 : (1 - come.value) * m.travel }] }));
   const outgoing = useAnimatedStyle(() => ({ opacity: 1 - go.value, transform: [{ translateY: reduce ? 0 : -go.value * m.travel }] }));
   return (
     <View style={style}>

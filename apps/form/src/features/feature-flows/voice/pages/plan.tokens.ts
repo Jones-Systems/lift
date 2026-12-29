@@ -7,17 +7,19 @@ export const plan = {
   today: { radius: 30, fill: grounds.deep.raised, padding: t.space.s20, paddingCompact: t.space.s16, art: 176, artCompact: 124, artRight: -t.space.s8, room: 118, roomCompact: 84, minHeight: 156, minHeightCompact: 124 },
   planned: { paddingY: t.space.s12, art: 104, artCompact: 84, minHeight: 96, room: 104, roomCompact: 84 },
   done: { minHeight: 56, radius: 26 },
-  free: { minHeight: 48 },
+  free: { minHeight: 48, past: 36 },
   pressed: grounds.deep.raised,
 
   open: { radius: 30, fill: grounds.deep.raised, padding: t.space.s16, paddingCompact: t.space.s12, gap: t.space.s8, settle: 420, closeSize: 48 },
-  exercise: { minHeight: 72, art: 64, artLarge: 84, gap: t.space.s12, radius: 26, fill: grounds.deep.raised, pad: t.space.s8 },
-  stage: { height: 244, heightCompact: 208, radius: 26, floor: [[0, voice.color.lift, 0.7], [1, voice.color.lift, 0]] as const, top: 10, bottom: 8 },
+  exercise: { minHeight: 72, openHeight: 60, art: 64, artLarge: 84, gap: t.space.s12, radius: 26, fill: grounds.deep.raised, pad: t.space.s8 },
+  stage: { height: 224, heightCompact: 208, radius: 26, floor: [[0, voice.color.lift, 0.7], [1, voice.color.lift, 0]] as const, top: 10, bottom: 8 },
   cue: { dot: 5, top: 9, gap: t.space.s8 },
-  set: { width: 72, widthLarge: 132, height: 64, radius: 22, gap: t.space.s8, fill: grounds.deep.raised, on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', bleed: t.space.s2 },
+  set: { width: 72, widthLarge: 132, height: 58, radius: 22, gap: t.space.s8, fill: grounds.deep.raised, on: voice.color.chalk, onInk: voice.color.pine, onSoft: '#3f5a50', bleed: t.space.s2 },
   stepper: { height: 64, radius: 32, button: 48, pad: t.space.s8, unitTop: -t.space.s4, fill: grounds.deep.raised, press: grounds.deep.pressed },
   swap: { art: 60, minHeight: 72 },
   note: { minHeight: 52, radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s4 },
   next: { gap: t.space.s4 },
+  /** How far a free day and a workout can be from their place before their words let go for a moment. */
+  faint: { free: 12, workout: 90 },
   off: voice.off,
 } as const;

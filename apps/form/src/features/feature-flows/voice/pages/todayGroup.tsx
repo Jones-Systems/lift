@@ -18,9 +18,14 @@ const PEOPLE = [
   { id: 'edvin', name: 'Edvin', done: 2, news: 'Trained yesterday' },
   { id: 'solveig', name: 'Solveig', done: 2, news: 'Trained on Monday and Tuesday' },
   { id: 'anselm', name: 'Anselm', done: 0, news: 'Starts on Thursday' },
-] as const;
+];
 
-export function Group({ you }: { you: number }) {
+/** One small mark for each workout of the week, filled when it is done. */
+const Marks = ({ done }: { done: number }) => (
+  <View style={s.marks} {...hidden}>{Array.from({ length: EACH }, (_unused, index) => <View key={index} style={[s.mark, index < done && s.markDone]} />)}</View>
+);
+
+export function Group({ you, next }: { you: number; next: string }) {
   const { large } = useFlowEnv();
   const [sent, setSent] = useState<readonly string[]>([]);
   const total = PEOPLE.reduce((sum, person) => sum + person.done, you);
@@ -35,15 +40,15 @@ export function Group({ you }: { you: number }) {
         <Bar share={total / goal} />
       </View>
       <View style={s.people}>
-        {PEOPLE.map((person) => {
+        {[...PEOPLE, { id: 'you', name: 'You', done: you, news: next }].map((person) => {
           const thanked = sent.includes(person.id);
           return (
             <View key={person.id} style={[s.person, large && s.personLarge]}>
               <View style={large ? null : s.words}>
-                <Say role="bodyStrong">{person.name}</Say>
+                <View style={s.name} accessible accessibilityLabel={`${person.name}, ${person.done} of ${EACH} workouts`}><Say role="bodyStrong">{person.name}</Say><Marks done={person.done} /></View>
                 <Turn face={`${thanked}`}><Say role="meta" tone="soft">{thanked ? 'You said “Well done”' : person.news}</Say></Turn>
               </View>
-              {person.done ? (
+              {person.done && person.id !== 'you' ? (
                 <Turn face={`${thanked}`}>
                   {thanked
                     ? <Pill icon="undo-2" label="Undo" full={`Take back your message to ${person.name}`} testID={`today-undo-${person.id}`} onPress={() => setSent((now) => now.filter((id) => id !== person.id))} style={s.pill} />
@@ -89,5 +94,9 @@ const s = StyleSheet.create({
   person: { minHeight: g.row.minHeight, flexDirection: 'row', alignItems: 'center', gap: g.row.gap },
   personLarge: { flexDirection: 'column', alignItems: 'flex-start', gap: today.small, paddingVertical: today.medium },
   words: { flex: 1, minWidth: 0 },
+  name: { flexDirection: 'row', alignItems: 'center', gap: g.row.gap },
+  marks: { flexDirection: 'row', gap: g.mark.gap },
+  mark: { width: g.mark.width, height: g.mark.height, borderRadius: g.mark.radius, backgroundColor: g.bar.track },
+  markDone: { backgroundColor: g.bar.fill },
   pill: { minHeight: g.sentHeight },
 });

@@ -141,6 +141,7 @@ const sumOf = (entries: readonly Entry[]): Sum => ({
   ...movesSum(entries.flatMap((entry) => entry.moves)), long: minutesOf(entries, false), snack: minutesOf(entries, true),
   days: new Set(entries.map((entry) => entry.at)).size, workouts: entries.filter((entry) => entry.kind === 'strength').length,
 });
+export const liftedIn = (entry: Entry) => { const sum = movesSum(entry.moves); return sum.squat + sum.hinge; };
 export const weekEntries = (entries: readonly Entry[], week: number) => entries.filter((entry) => weekOf(entry.at) === week);
 
 /** Work still planned this week: today's workout until it is finished, and any strength day after today. */
@@ -157,6 +158,8 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 const dateAt = (at: number) => new Date(Date.UTC(2026, 9, 5 + at));
 const monthName = (at: number) => MONTH_NAMES[dateAt(at).getUTCMonth()];
 export const dayWords = (at: number) => (at === TODAY ? 'Today' : at === TODAY - 1 ? 'Yesterday' : `${DAYS[dateAt(at).getUTCDay()]} ${dateAt(at).getUTCDate()}`);
+/** The same day in a few letters, for a line that has little room. */
+export const dayBrief = (at: number) => (at >= TODAY - 1 ? dayWords(at) : `${dayShort(at)} ${dateAt(at).getUTCDate()}`);
 const dayShort = (at: number) => DAYS[dateAt(at).getUTCDay()].slice(0, 3);
 const dateWords = (at: number) => `${dateAt(at).getUTCDate()} ${monthName(at)}`;
 const dateShort = (at: number) => `${dateAt(at).getUTCDate()} ${monthName(at).slice(0, 3)}`;
@@ -233,7 +236,7 @@ export function headlineOf(app: AppState, buckets: readonly Bucket[], range: Ran
   const done = `${plural(sum.workouts, 'workout')} over ${plural(sum.days, 'active day')}.`;
   if (range === 'lifetime') {
     const month = value - (earlier ?? 0);
-    return { title, value, unit, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${amount(month, lift)} of it in the ${picked === last ? 'last 4 weeks' : '4 weeks before'}.` };
+    return { title, value, unit, fact: `${plural(sum.workouts, 'workout')} ${picked === last ? 'so far' : 'by then'}.`, more: `${amount(month, lift)} of ${lift === 'push' ? 'them' : 'it'} in the ${picked === last ? 'last 4 weeks' : '4 weeks before'}.` };
   }
   if (range === 'week' && picked === last) {
     const through = app.workout.status === 'finished' ? TODAY : TODAY - 1;

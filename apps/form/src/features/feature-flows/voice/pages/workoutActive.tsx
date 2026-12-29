@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { haptic } from '../../../shared/motion';
 import { useFlowEnv, useGlyph } from '../../kit';
+import { PersonStill } from '../body/PersonStill';
 import { Target, useStage, type PageProps } from '../contract';
 import { clock, currentSet, editSet, MOVES, PAUSE_LINE, PAUSE_OPENERS, targets, type AppState, type SetItem } from '../model';
 import { Arrive, Turn } from '../turn';
@@ -66,7 +67,8 @@ function RestLength({ seconds, open, onOpen, onChange }: { seconds: number; open
 const voiceRadius = w.sets.radius;
 
 export function ActiveWorkout({ app, update, askCoach }: PageProps) {
-  const { width: column, gutter, compact, large } = useFlowEnv();
+  const { width: column, height: tall, gutter, compact, large } = useFlowEnv();
+  const roomy = tall >= w.tallFrom && !large;
   const run = useRun();
   const { looking } = useStage();
   const [choosing, setChoosing] = useState(false);
@@ -122,9 +124,12 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
         <RestLength seconds={restSeconds} open={choosing} onOpen={setChoosing} onChange={(seconds) => update((state) => ({ ...state, workout: { ...state.workout, restSeconds: seconds } }))} />
         {/* On a narrow screen the open choices take the whole row for a moment. */}
         {choosing && compact && !large ? null : (
-          <View style={large ? null : s.fill} accessible accessibilityLabel={next ? `After this, ${MOVES[next.move].name}, ${next.sets.length} sets of ${next.sets[0].reps}` : 'This is your last exercise'}>
-            <Say role="meta" tone="soft">{next ? 'After this' : 'Nearly there'}</Say>
-            <Say role="bodyStrong">{next ? MOVES[next.move].name : 'Your last exercise'}</Say>
+          <View style={large ? null : s.after} accessible accessibilityLabel={next ? `After this, ${MOVES[next.move].name}, ${next.sets.length} sets of ${next.sets[0].reps}` : 'This is your last exercise'}>
+            {next && roomy ? <PersonStill move={next.move} size={w.after.still} /> : null}
+            <View style={large ? null : s.fill}>
+              <Say role="meta" tone="soft">{next ? 'After this' : 'Nearly there'}</Say>
+              <Say role="bodyStrong">{next ? MOVES[next.move].name : 'Your last exercise'}</Say>
+            </View>
           </View>
         )}
       </View>
@@ -145,4 +150,5 @@ const s = StyleSheet.create({
   restLabel: { flexDirection: 'row', alignItems: 'center', gap: w.gap.tight, minHeight: w.top.minHeight, paddingHorizontal: w.gap.page, borderRadius: w.capsule },
   restLabelOpen: { paddingHorizontal: w.gap.tight },
   fill: { flex: 1 },
+  after: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: w.gap.tight },
 });

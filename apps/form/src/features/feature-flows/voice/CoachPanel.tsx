@@ -10,6 +10,7 @@ import { fadeTiming, haptic } from '../../shared/motion';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { useFlowEnv } from '../kit';
 import { intentById, type IntentId } from './model';
+import { canSpeak } from './speech';
 import { flow, grounds, t, voice } from './tokens';
 import { Arrive, Turn } from './turn';
 import { Glyph, On, Say, useCapped, type SayProps } from './ui';
@@ -58,7 +59,7 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
           <View style={s.head}>
             {STATUS_ICON[phase] ? <Glyph name={STATUS_ICON[phase]!} size="notice" tone="good" /> : null}
             <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[phase]}</Said>
-            <SoundButton coach={coach} />
+            {canSpeak() ? <SoundButton coach={coach} /> : null}
             <CloseButton coach={coach} />
           </View>
           <Body coach={coach} short={short} />
@@ -209,7 +210,8 @@ function Choices({ coach, short }: { coach: Coach; short: boolean }) {
   const single = large || compact;
   // With the microphone off, the way to turn it on comes first. On the web sample there are no Settings to open, so it simply comes back on.
   const settings = coach.mic === 'off' && phase === 'ready';
-  const most = short || phase === 'listening' || large ? voice.option.shownShort : voice.option.shown;
+  // After Put back, two are enough, so what came back stays in view.
+  const most = short || phase === 'listening' || phase === 'undone' || large ? voice.option.shownShort : voice.option.shown;
   const shown = more ? list : list.slice(0, settings ? 1 : most);
   const rest = list.length - shown.length;
   const label = phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';

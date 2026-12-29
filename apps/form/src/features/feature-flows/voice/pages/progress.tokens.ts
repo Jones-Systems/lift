@@ -39,7 +39,12 @@ export const progress = {
   },
 
   history: {
-    first: 3, group: t.space.s32, gap: t.space.s8, radius: 26, padding: t.space.s16, rowMin: 48, moves: t.space.s16,
+    /** Weeks shown before "Show earlier weeks". */
+    first: 3, group: t.space.s32, rowMin: 48, moves: t.space.s16,
+    /** An open or just finished workout stands on a raised area that reaches outside the words, so they never move. */
+    radius: 26, out: t.space.s12, paddingTop: t.space.s8, paddingBottom: t.space.s16,
+    /** Under each workout, a slim bar as long as the weight it added up to. The heaviest one reaches this share across. */
+    bar: 6, barTop: t.space.s8, barLeast: 0.03, barMost: 0.62,
     set: 48, setRadius: 24, setX: t.space.s14, setScaleMax: 1.7, value: { size: 22, line: 28 }, title: { size: 20, line: 26 },
   },
 
@@ -54,8 +59,8 @@ export const progress = {
   },
 
   motion: {
-    /** Bars rise one after another and their numbers ride up on them. */
-    start: 40, stagger: 55, morphStagger: 30, rise: { stiffness: 120, damping: 19, mass: 1 }, number: 760, line: 900,
+    /** The chart is there at once, part grown. Bars rise one after another and their numbers ride up on them. */
+    from: 0.3, start: 60, stagger: 55, morphStagger: 30, rise: { stiffness: 120, damping: 19, mass: 1 }, number: 760, line: 900,
     stemStagger: 45, snackAfter: 180, seenEvery: 160,
   },
 } as const;

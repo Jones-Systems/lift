@@ -7,7 +7,7 @@ export const bodyPalette = {
   shirt: '#E3D8C4', trousers: '#8494A0', shoe: '#A3988A', sole: '#EEE8DC',
   /** What light turns into where it does not reach: a soft tint, never grey. */ shadeTint: '#8E8A86', rim: '#DCEBDD',
   /** Colour and strength of the soft shadow under feet and hands. */ shadow: '#0B1F1A', shade: 0.72,
-  steel: '#929B98', handle: '#C6CBC8', plate: '#454D4B', plateInner: '#646E6B', bench: '#59625F',
+  steel: '#929B98', handle: '#C6CBC8', plate: '#505956', plateInner: '#6E7875', bench: '#59625F',
 } as const;
 
 export const stage = {

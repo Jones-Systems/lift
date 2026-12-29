@@ -40,6 +40,7 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
       id: item ? item.id : `free-${free++}`,
       before: plan.gap,
       lift: !!item,
+      faint: item ? plan.faint.workout : plan.faint.free,
       node: (
         <View>
           <Target id={targets.day(day.id)} style={entry?.today && !entry.done || view.open === entry?.id ? null : s.words}>{entry ? face(entry) : <FreeFace when={whenOf(day)} day={day.id} past={past} onAsk={ask} />}</Target>
@@ -59,8 +60,8 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
         </View>
       ) },
       ...days,
-      { id: 'next', before: plan.section, node: <Say role="sectionTitle" accessibilityRole="header">Next week</Say> },
-      ...NEXT_WEEK.map((entry, index): StackItem => ({ id: entry.id, before: plan.gap, lift: true, node: <Arrive index={index} style={view.open === entry.id ? null : s.words}>{face(entry)}</Arrive> })),
+      { id: 'next', before: plan.section, faint: plan.faint.free, node: <Say role="sectionTitle" accessibilityRole="header">Next week</Say> },
+      ...NEXT_WEEK.map((entry, index): StackItem => ({ id: entry.id, before: plan.gap, faint: plan.faint.workout, node: <Arrive index={index} style={view.open === entry.id ? null : s.words}>{face(entry)}</Arrive> })),
     ]} />
   );
 }
@@ -70,8 +71,10 @@ export function PlanSeat({ app, go }: PageProps) {
   const { compact, large } = useFlowEnv();
   const { status } = app.workout;
   const open = () => go('workout');
-  const label = status === 'active' ? 'Back to workout' : status === 'finished' ? 'See how it went' : compact || large ? 'See today' : 'See today’s workout';
-  return <MainAction testID="plan-seat" label={label} full={status === 'ready' ? 'Open today’s workout' : label} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={open} />;
+  const full = status === 'active' ? 'Back to workout' : status === 'finished' ? 'See how it went' : 'See today’s workout';
+  const short = status === 'active' ? 'Continue' : status === 'finished' ? 'How it went' : 'See today';
+  const label = large || (compact && status === 'ready') ? short : full;
+  return <MainAction testID="plan-seat" label={label} full={full} hint={status === 'ready' ? 'Lists it first. You start it there.' : undefined} onPress={open} />;
 }
 
 const s = StyleSheet.create({

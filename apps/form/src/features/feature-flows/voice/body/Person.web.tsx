@@ -25,7 +25,7 @@ export function Person({ move, mode, paused = false, label, testID, style, top =
     personEngine(FIGURE).then((body) => {
       if (gone || !box.current) return;
       engine.current = body;
-      host.current = { el: box.current as unknown as HTMLElement, options: latest.current, camera: null, goal: null, picture: null, onLive: () => { if (!gone) setState('live'); } };
+      host.current = { el: box.current as unknown as HTMLElement, options: latest.current, camera: null, goal: null, shown: false, left: null, onShow: (live) => { if (!gone) setState(live ? 'live' : 'loading'); } };
       body.attach(host.current);
     }).catch(() => { if (!gone) setState('none'); });
     return () => { gone = true; if (host.current) engine.current?.detach(host.current); host.current = null; };

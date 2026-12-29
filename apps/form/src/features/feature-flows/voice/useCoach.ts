@@ -8,6 +8,7 @@ import { haptic } from '../../shared/motion';
 import {
   GREETING, intentById, OPENERS, readRequest, type AppState, type Intent, type IntentId, type PageId, type Reply,
 } from './model';
+import { hush, speak } from './speech';
 import { voice } from './tokens';
 
 export type Phase = 'rest' | 'ready' | 'listening' | 'thinking' | 'doing' | 'done' | 'answer' | 'undone' | 'offline';
@@ -46,7 +47,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const latest = useRef(app);
   latest.current = app;
   const [mic, setMic] = useState<Mic>(opening.mic ?? 'on');
-  const [sound, setSound] = useState(true);
+  const [sound, setSound] = useState(false);
   const [draft, setDraft] = useState(opening.draft ?? '');
   /** Changes that can still be put back, newest last. */
   const [changes, setChanges] = useState<readonly Undoable[]>([]);
@@ -223,6 +224,13 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     listen();
   }, [draft, listen, send, setApp, talk, think, work]);
   const retry = useCallback(() => { if (talk.intent) think(talk.intent, talk.asked, talk.byVoice); }, [talk, think]);
+
+  /* With reading aloud on, each answer is spoken once as it arrives; closing the coach or listening stops it. */
+  const settled = talk.phase === 'done' || talk.phase === 'answer' ? talk.reply : null;
+  useEffect(() => {
+    if (sound && settled) speak(`${settled.headline} ${settled.why}`); else hush();
+    return hush;
+  }, [sound, settled]);
 
   const words = useMemo(() => (talk.intent ? talk.intent.say.split(' ').slice(0, talk.heard) : []), [talk.intent, talk.heard]);
   const openers = talk.reply?.offers ?? talk.openers ?? OPENERS[app.page];

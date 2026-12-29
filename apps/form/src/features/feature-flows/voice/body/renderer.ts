@@ -90,7 +90,7 @@ void main(){
       face=mix(face,uEyeWhite*(.8+.2*smoothstep(.004,-.002,q.y)),inEye); face=mix(face,uIris,inEye*into(length(g)-.0057)); face=mix(face,uLash,inEye*into(length(g)-.0024)); face=mix(face,uEyeWhite,inEye*into(length(g-vec2(-.0016,.0018))-.0008));
       face=mix(face,uLash,into(max(abs(q.y-open)-.0009,ax-EYEX-.0142))*step(-.0142,q.x)*.75);
       // Brows of hair: thick by the nose, thin outward.
-      float along=clamp((q.x+.017)/.039,0.,1.), brow=abs(q.y-.0215-.0045*sin(along*2.4)+.003*along)-.0036*(1.-.75*along)*smoothstep(-.25,.2,along); face=mix(face,uBrow,(1.-smoothstep(-.0016,.0014,brow))*step(0.,along)*step(along,1.)*step(-.0175,q.x)*step(q.x,.022)*.62);
+      float along=clamp((q.x+.017)/.039,0.,1.), brow=abs(q.y-.0226-.0034*sin(along*2.4)+.0034*along)-.0036*(1.-.75*along)*smoothstep(-.25,.2,along); face=mix(face,uBrow,(1.-smoothstep(-.0016,.0014,brow))*step(0.,along)*step(along,1.)*step(-.0175,q.x)*step(q.x,.022)*.62);
       // The lips have the colour of lips, softly. Lines that years leave: on the forehead, beside the eyes.
       vec2 m=vec2(ax/.0245,(p.y-1.5095)/(p.y>1.5095?.0068:.0088)); face=mix(face,uLip,(1.-smoothstep(.55,1.05,dot(m,m)))*.5);
       float years=smoothstep(.0011,.0,abs(p.y-1.6215-.05*ax))+smoothstep(.0011,.0,abs(p.y-1.632-.03*ax)); face*=1.-.05*years*smoothstep(.036,.02,ax)*fine(.002);
@@ -107,7 +107,7 @@ void main(){
   // Cloth that stands off the body shades what is just under it.
   float under=(1.-shirt)*(head?0.:1.)*(1.-smoothstep(.0,.016,vShirt))*(collar>.5?.12:.22); under=max(p.y<.5?0.:under,shoe*.34*smoothstep(.02,.0,vShirt-LOW));
   // Light and shade are two tints of the same colour, so nothing on the person ever turns flat grey.
-  float d=smoothstep(-.6,.8,dot(N,uL))*mix(.62,1.,sh), ao=smoothstep(-.25,.75,vAo), f=1.-max(dot(N,V),0.);
+  float d=smoothstep(-.6,.8,dot(N,uL))*mix(.72,1.,sh), ao=smoothstep(-.25,.75,vAo), f=1.-max(dot(N,V),0.);
   vec3 c=base*mix(uShade,vec3(1.05,1.035,1.01),d*mix(.6,1.,ao))*(1.-under);
   c+=uRim*pow(f,3.)*(.22+.2*N.y); c+=pow(max(dot(N,H),0.),14.)*sh*mix(.075,.012,worn);
   col=vec4(c,1.);

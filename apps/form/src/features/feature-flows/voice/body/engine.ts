@@ -20,7 +20,11 @@ export type StageOptions = {
   calm: boolean;
 };
 type Camera = { yaw: number; pitch: number; zoom: number; spin: number };
-export type Host = { el: HTMLElement; options: StageOptions; camera: Camera | null; goal: number | null; picture: HTMLCanvasElement | null; onLive?: () => void };
+export type Host = {
+  el: HTMLElement; options: StageOptions; camera: Camera | null; goal: number | null;
+  /** Whether the live body is in this stage now. The stage shows its still picture whenever it is not, so there is never a second person. */ shown: boolean; onShow: (live: boolean) => void;
+  /** The movement and moment it was at when another stage took the body. */ left: { id: string; t: number } | null;
+};
 
 /** Reps at an easy pace to follow. */
 const SPEED = 0.7;
@@ -57,12 +61,12 @@ export class PersonEngine {
   }
   private get host(): Host | undefined { return this.hosts[this.hosts.length - 1]; }
 
-  attach(host: Host): void { this.keepPicture(); this.hosts.push(host); this.settle(); }
+  attach(host: Host): void { this.release(); this.hosts.push(host); this.settle(); }
   detach(host: Host): void { const top = this.host === host; this.hosts = this.hosts.filter((h) => h !== host); if (top) { this.layer.remove(); this.settle(); } }
-  /** Leaves a picture where the live body was, since only one stage can have it. */
-  private keepPicture(): void {
-    const h = this.host; if (!h || !this.canvas.width) return; this.paint(h);
-    const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height; Object.assign(c.style, G.canvasCss); c.getContext('2d')?.drawImage(this.canvas, 0, 0); h.picture?.remove(); h.picture = c; h.el.append(c);
+  /** Takes the body out of the stage that has it. That stage goes back to its still picture. */
+  private release(): void {
+    const h = this.host; if (!h) return; const { track, t } = this.player.frame; h.left = track ? { id: track.id, t } : null;
+    if (h.shown) { this.ghost(h); h.shown = false; h.onShow(false); }
   }
   /** A held pose has no motion to hide a change behind, so the old picture fades out over the new one. */
   private ghost(h: Host): void {
@@ -70,7 +74,8 @@ export class PersonEngine {
     const c = document.createElement('canvas'); c.width = this.canvas.width; c.height = this.canvas.height; Object.assign(c.style, G.canvasCss, G.ghostCss); c.getContext('2d')?.drawImage(this.canvas, 0, 0); h.el.append(c);
     requestAnimationFrame(() => { c.style.opacity = '0'; }); window.setTimeout(() => c.remove(), G.changeMs);
   }
-  private settle(): void { const h = this.host; if (!h) return; h.el.append(this.layer); this.apply(h, true); }
+  /** Moves the body into the stage on top and draws it there at once, so the pose of the stage it came from never shows here. */
+  private settle(): void { const h = this.host; if (!h) return; h.el.append(this.layer); this.apply(h, true); if (this.renderer.ready) this.paint(h); }
   update(host: Host, options: StageOptions): void { host.options = options; if (host === this.host) this.apply(host, false); }
 
   private apply(h: Host, arrived: boolean): void {
@@ -78,9 +83,10 @@ export class PersonEngine {
     if (held && !arrived && was && was.id !== o.move) this.ghost(h);
     if (o.mode === 'rest') {
       // The rep that is under way is finished first; `tick` then changes to the standing body.
-      this.resting = !player.frame.track || player.frame.track.id !== o.move || player.chosen !== player.frame.track || !player.playing || o.calm;
+      this.resting = arrived || !player.frame.track || player.frame.track.id !== o.move || player.chosen !== player.frame.track || !player.playing || o.calm;
       if (this.resting) player.load(PERSON_FILES.standing);
     } else { this.resting = false; player.load(PERSON_FILES[o.move]); }
+    if (arrived) { const on = player.chosen?.id; if (h.left?.id !== on) h.camera = null; player.seek(h.left && h.left.id === on ? h.left.t : 0); }
     if (o.paused) player.pause(); else if (held) { player.pause(); player.seek(telling); if (!arrived && player.frame.track !== was) player.frame.opacity = 0; } else if (o.calm) player.pause(); else player.play();
     this.wake();
   }
@@ -109,8 +115,7 @@ export class PersonEngine {
       this.stats.frames += 1; this.stats.worst = Math.max(this.stats.worst, dt); if (dt > (still ? 60 : 24)) { this.slow += 1; this.stats.slow += 1; } else this.slow = Math.max(0, this.slow - 0.25);
       if (this.slow > 14 && this.renderer.scale > 1) { this.renderer.scale = Math.max(1, this.renderer.scale - 0.25); this.slow = 0; }
     }
-    if (h.picture) { h.picture.remove(); h.picture = null; }
-    if (h.onLive) { h.onLive(); h.onLive = undefined; }
+    if (!h.shown) { h.shown = true; h.onShow(true); }
     // A body that stands still costs nothing: the clock runs again when something changes.
     if (more || this.dirty || player.playing || player.frame.opacity < 1) this.raf = requestAnimationFrame(this.tick); else player.suspend();
   };

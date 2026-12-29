@@ -57,7 +57,7 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
 /** A day with nothing on it. From today on, a tap asks the coach what could go there. */
 export function FreeFace({ when, day, past, onAsk }: { when: string; day: string; past: boolean; onAsk: () => void }) {
   const words = <Turn face={when} style={s.fill}><Say role="body" tone="soft">{`${when}, free`}</Say></Turn>;
-  if (past) return <View accessible accessibilityLabel={`${when}: free day`} style={s.free}>{words}</View>;
+  if (past) return <View accessible accessibilityLabel={`${when}: free day`} style={[s.free, s.past]}>{words}</View>;
   return (
     <Pressable testID={`plan-day-${day}`} accessibilityRole="button" accessibilityLabel={`${when}: free day`} accessibilityHint="Asks your coach what could go here" onPress={onAsk} style={({ pressed }) => [s.free, pressed && s.pressed]}>
       {words}
@@ -71,6 +71,7 @@ const s = StyleSheet.create({
   pressed: { backgroundColor: plan.pressed },
   line: { paddingHorizontal: plan.outset, minHeight: plan.done.minHeight, borderRadius: plan.done.radius, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: plan.medium },
   free: { paddingHorizontal: plan.outset, minHeight: plan.free.minHeight, borderRadius: plan.done.radius, borderCurve: 'continuous', flexDirection: 'row', alignItems: 'center', gap: plan.medium },
+  past: { minHeight: plan.free.past },
   today: { minHeight: plan.today.minHeight, borderRadius: plan.today.radius, borderCurve: 'continuous', padding: plan.today.padding, justifyContent: 'center', backgroundColor: plan.today.fill },
   todayCompact: { minHeight: plan.today.minHeightCompact, padding: plan.today.paddingCompact },
   planned: { minHeight: plan.planned.minHeight, borderRadius: plan.today.radius, borderCurve: 'continuous', paddingVertical: plan.planned.paddingY, paddingHorizontal: plan.outset, justifyContent: 'center' },

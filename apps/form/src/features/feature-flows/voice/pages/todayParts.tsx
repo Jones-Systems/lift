@@ -16,7 +16,8 @@ export const dayWords = (day: PlanDay, done = day.done) =>
 
 /* ---------------- a page that glides ---------------- */
 
-export type StackItem = Readonly<{ id: string; before?: number; lift?: boolean; node: ReactNode }>;
+/** `lift` travels over the others. `faint` lets go of its words while it is further than this from its place, so two never cross in the same spot. */
+export type StackItem = Readonly<{ id: string; before?: number; lift?: boolean; faint?: number; node: ReactNode }>;
 
 /**
  * Lays its items one under another. When one of them grows, shrinks, joins, leaves or changes places, the others glide
@@ -36,24 +37,29 @@ export function Stack({ items }: { items: readonly StackItem[] }) {
   return (
     <View style={placed.current ? { height: y } : null}>
       {items.map((item, index) => (
-        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} placed={placed.current} lift={!!item.lift} onMeasure={measure}>{item.node}</Slot>
+        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} placed={placed.current} lift={!!item.lift} faint={item.faint} onMeasure={measure}>{item.node}</Slot>
       ))}
     </View>
   );
 }
 
-function Slot({ id, y, before, placed, lift, onMeasure, children }: {
-  id: string; y: number; before: number; placed: boolean; lift: boolean; onMeasure: (id: string, height: number) => void; children: ReactNode;
+function Slot({ id, y, before, placed, lift, faint, onMeasure, children }: {
+  id: string; y: number; before: number; placed: boolean; lift: boolean; faint?: number; onMeasure: (id: string, height: number) => void; children: ReactNode;
 }) {
   const reduce = useReduceMotion();
   const at = useSharedValue(placed ? y : 0);
+  const goal = useSharedValue(placed ? y : 0);
   const was = useRef(placed);
   useLayoutEffect(() => {
     if (!placed) return;
+    goal.value = y;
     at.value = was.current && !reduce ? withSpring(y, today.motion.soft) : y;
     was.current = true;
-  }, [y, placed, reduce, at]);
-  const moving = useAnimatedStyle(() => ({ transform: [{ translateY: at.value }] }));
+  }, [y, placed, reduce, at, goal]);
+  const moving = useAnimatedStyle(() => ({
+    opacity: faint === undefined ? 1 : 1 - Math.min(1, Math.max(0, Math.abs(goal.value - at.value) - faint) / today.motion.faintOver),
+    transform: [{ translateY: at.value }],
+  }));
   return (
     <Animated.View onLayout={(event) => onMeasure(id, event.nativeEvent.layout.height)} style={[placed ? s.slot : { marginTop: before }, lift ? s.lift : null, moving]}>
       {children}

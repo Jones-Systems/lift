@@ -45,7 +45,7 @@ export const voice = {
   centre: { rise: 0, slot: 132, slotCompact: 116, lift: 10 },
 
   coach: {
-    width: 128, widthCompact: 112, height: 56, radius: 28, gap: t.space.s8, paddingX: t.space.s12, icon: 24,
+    width: 128, widthCompact: 112, height: 56, radius: 28, gap: t.space.s8, paddingX: t.space.s8, icon: 24,
     /** The voice: five fine bars. Their heights in each mood, how far each sways, and how far a heard word lifts it. */
     bars: {
       width: 3, gap: 3, high: 28, least: 3,
@@ -107,7 +107,7 @@ export const voice = {
     step: 1350, land: 520, finish: 700,
   },
   motion: {
-    out: 150, inAfter: 70, swap: 180, travel: 16, arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
+    out: 150, inAfter: 30, inFrom: 0.25, swap: 180, travel: 16, arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
     /** Everything settles softly: at most one small overshoot, then still. */
     soft: { stiffness: 210, damping: 26, mass: 1 },
     settle: { stiffness: 260, damping: 24, mass: 1 },

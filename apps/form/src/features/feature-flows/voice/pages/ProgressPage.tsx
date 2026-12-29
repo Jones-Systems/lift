@@ -69,7 +69,7 @@ function Charts({ app, update }: PageProps) {
       {short ? headline : null}
       <Target id={targets.chart} style={s.frame}>
         {short ? null : headline}
-        <Turn face={range === 'lifetime' ? 'line' : 'bars'}>{chart}</Turn>
+        {chart}
       </Target>
       {large && more ? <Turn face={more}><Say role="body">{more}</Say></Turn> : null}
       <ChangeLine about={(id) => id === targets.chart} style={s.note} />
@@ -161,8 +161,11 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
   const reduce = useReduceMotion();
   const wide = Math.min(p.chart.barMax, width * p.chart.barShare);
   const value = valueOf(bucket.sum, lift);
-  const tall = useSharedValue(reduce ? share : 0);
+  const part = reduce ? 1 : p.motion.from;
+  const tall = useSharedValue(share * part);
   const ghost = useSharedValue(reduce ? share + plan : 0);
+  // The number sets off with its own bar, not before it.
+  const [told, setTold] = useState(value * part);
   const lit = useSharedValue(chosen ? 1 : 0);
   const started = useRef(false);
   useEffect(() => {
@@ -171,7 +174,9 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
     const go = (to: number, later = 0) => (reduce ? withTiming(to, timingConfig(0, true)) : withDelay(wait + later, withSpring(to, p.motion.rise)));
     tall.value = go(share);
     ghost.value = go(share + plan, p.motion.snackAfter);
-  }, [share, plan, reduce, index, tall, ghost]);
+    const id = setTimeout(() => setTold(value), reduce ? 0 : wait);
+    return () => clearTimeout(id);
+  }, [share, plan, value, reduce, index, tall, ghost]);
   useEffect(() => { lit.value = withTiming(chosen ? 1 : 0, fadeTiming(reduce)); }, [chosen, reduce, lit]);
   const rising = useAnimatedStyle(() => ({ transform: [{ translateY: plot * (1 - Math.min(1, tall.value)) }] }));
   const ahead = useAnimatedStyle(() => ({ transform: [{ translateY: plot * (1 - Math.min(1, ghost.value)) }] }));
@@ -193,7 +198,7 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
       </View>
       {!large || focus ? (
         <Animated.View {...hidden} style={[s.rider, { bottom: foot }, riding]}>
-          <Count value={value} from={reduce ? undefined : 0} role={compact ? 'caption' : 'meta'} strong soft={!focus} style={s.oneLine} />
+          <Count value={told} role={compact ? 'caption' : 'meta'} strong soft={!focus} style={s.oneLine} />
         </Animated.View>
       ) : null}
       {named ? (
@@ -210,7 +215,7 @@ function Bar({ bucket, index, last, left, width, plot, foot, lift, share, plan, 
 /** Values that move together to their new places. The line is one shape, so its points travel on one clock. */
 function useTogether(values: readonly number[]) {
   const reduce = useReduceMotion();
-  const [shown, setShown] = useState<readonly number[]>(() => (reduce ? values : values.map(() => 0)));
+  const [shown, setShown] = useState<readonly number[]>(() => values.map((value) => value * (reduce ? 1 : p.motion.from)));
   const now = useRef(shown);
   const key = values.join();
   useEffect(() => {
@@ -260,8 +265,8 @@ function ticksFor(most: number): number[] {
 }
 
 /** One wide target over a chart whose points stand close together: a tap or a slide picks the nearest. */
-function Slide({ count, from = 0, at, chosen, onPick, label, value }: {
-  count: number; from?: number; at: (x: number) => number; chosen: number | null; onPick: (index: number | null) => void; label: string; value: string;
+function Slide({ testID, count, from = 0, at, chosen, onPick, label, value }: {
+  testID: string; count: number; from?: number; at: (x: number) => number; chosen: number | null; onPick: (index: number | null) => void; label: string; value: string;
 }) {
   const current = useRef(-1);
   const pick = (index: number, again = false) => {
@@ -273,7 +278,7 @@ function Slide({ count, from = 0, at, chosen, onPick, label, value }: {
     onPick(again && next === chosen ? null : next);
   };
   return (
-    <View testID="progress-slide" accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value }}
+    <View testID={testID} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityValue={{ text: value }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(event) => pick((chosen ?? count - 1) + (event.nativeEvent.actionName === 'increment' ? 1 : -1))}
       onStartShouldSetResponder={() => true} onMoveShouldSetResponder={() => true} onResponderGrant={(event) => { current.current = -1; pick(at(event.nativeEvent.locationX), true); }}
       onResponderMove={(event) => pick(at(event.nativeEvent.locationX))} style={StyleSheet.absoluteFill} />
@@ -286,10 +291,11 @@ function LineChart({ buckets, lift, picked, onPick }: { buckets: readonly Bucket
   const values = buckets.map((bucket) => valueOf(bucket.sum, lift));
   const last = values.length - 1;
   const most = Math.max(1, values[last]);
-  const shown = useTogether(values);
+  // Shares of the height, not amounts: kilograms and repetitions are too far apart to travel between.
+  const shown = useTogether(values.map((value) => value / most));
   const gap = (across - p.chart.side) / last;
   const high = (value: number) => top + plot * (1 - value / most);
-  const points = shown.map((value, index) => ({ x: index * gap, y: high(value) }));
+  const points = shown.map((share, index) => ({ x: index * gap, y: high(share * most) }));
   const line = curve(points);
   const { x, y } = points[picked];
   const marks = ticksFor(most);
@@ -308,14 +314,14 @@ function LineChart({ buckets, lift, picked, onPick }: { buckets: readonly Bucket
           {picked === last ? null : <Circle cx={x} cy={y} r={p.chart.dot + p.chart.guide} fill={p.color.chosen} stroke={p.color.page} strokeWidth={p.chart.ring} />}
         </Svg>
         {marks.map((mark, index) => (large && index !== marks.length - 1 ? null : (
-          <View key={mark} {...hidden} style={[s.mark, { top: high(mark) }]}><Say role="caption" tone="soft">{amount(mark, lift)}</Say></View>
+          <View key={index} {...hidden} style={[s.mark, { top: high(mark) }]}><Turn face={amount(mark, lift)}><Say role="caption" tone="soft">{amount(mark, lift)}</Say></Turn></View>
         )))}
         {buckets.map((bucket, index) => ((large ? index === 0 || index === last || index === 5 : index === 0 || (index % 2 === 1 && index > 1)) ? (
           <View key={index} {...hidden} style={[s.tick, { top: top + plot, height: foot }, index === last ? s.tickLast : index ? { left: index * gap - p.chart.tagWidth / 2 } : s.tickFirst]}>
             <Say role="meta" tone={index === last ? 'accent' : 'soft'} style={index === last ? lettering.strong : null}>{bucket.label}</Say>
           </View>
         ) : null))}
-        <Slide count={buckets.length} from={1} at={(at) => Math.round(at / gap)} chosen={picked} onPick={onPick} label="Total since the start" value={`${buckets[picked].words}, ${amount(values[picked], lift)}`} />
+        <Slide testID="progress-slide" count={buckets.length} from={1} at={(at) => Math.round(at / gap)} chosen={picked} onPick={onPick} label="Total since the start" value={`${buckets[picked].words}, ${amount(values[picked], lift)}`} />
       </View>
       <Say role="meta" tone="soft" style={s.under}>Tap or slide along the line to see any date.</Say>
     </View>
@@ -377,7 +383,7 @@ function Minutes({ over, each, items }: { over: string; each: string; items: rea
               chosen={index === picked} quiet={picked !== null && index !== picked} onPress={() => choose(index)} />
           );
         })}
-        {crowded ? <Slide count={items.length} at={(at) => Math.floor(at / column)} chosen={picked} onPick={setPicked} label="Minutes, four weeks at a time" value={one ? `${one.words}, ${hoursWords(long + snack)}` : over} /> : null}
+        {crowded ? <Slide testID="progress-minutes-slide" count={items.length} at={(at) => Math.floor(at / column)} chosen={picked} onPick={setPicked} label="Minutes, four weeks at a time" value={one ? `${one.words}, ${hoursWords(long + snack)}` : over} /> : null}
       </View>
       <Turn face={list} style={[s.under, { minHeight: 2 * Number(line) }]}><Say role={list === each ? 'meta' : 'body'} tone={list === each ? 'soft' : 'ink'}>{list}</Say></Turn>
     </View>
@@ -478,7 +484,7 @@ const s = StyleSheet.create({
   footFirst: { right: 'auto', width: p.chart.tagWidth, alignItems: 'flex-start' },
   footLast: { left: 'auto', width: p.chart.tagWidth, alignItems: 'flex-end' },
 
-  mark: { position: 'absolute', left: 0 },
+  mark: { position: 'absolute', left: 0, width: p.chart.tagWidth },
   tick: { position: 'absolute', width: p.chart.tagWidth, alignItems: 'center', justifyContent: 'flex-end' },
   tickFirst: { left: 0, alignItems: 'flex-start' },
   tickLast: { right: 0, alignItems: 'flex-end' },

@@ -1,17 +1,20 @@
-// History, in place of the charts: everything done, newest first, week by week. Workouts carry the weight and open to
-// show every set; walks and short exercise snacks are quieter lines between them. The words at the top narrow it down.
+// History, in place of the charts: everything done, newest first, week by week. Workouts carry their weight, drawn as a
+// slim bar, and open to show every set; walks and short exercise snacks are quieter lines between them. The words at
+// the top narrow it down.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type LayoutRectangle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { haptic, timingConfig } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { useEffectiveScale, useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
 import { loadWords, MOVES } from '../model';
 import { Arrive, Turn } from '../turn';
-import { Glyph, hidden, Pill, Raised, Round, Say, useCapped, useGround } from '../ui';
+import { Glyph, hidden, Pill, Round, Say, useCapped, useGround } from '../ui';
 import { grounds, lettering, progress as p, voice } from './progress.tokens';
-import { dayWords, entriesOf, grouped, hideHistory, hoursWords, movesSum, NB, plural, WEEKS, weekEntries, weekWords, type Entry, type EntryKind, type LoggedMove } from './progressModel';
+import {
+  dayBrief, dayWords, entriesOf, grouped, hideHistory, hoursWords, liftedIn, NB, plural, WEEKS, weekEntries, weekWords, type Entry, type EntryKind, type LoggedMove,
+} from './progressModel';
 
 /** A size of this page's own that still follows the reader's text size, as far as headlines do. */
 export function useSized(spec: { size: number; line: number }) {
@@ -90,6 +93,7 @@ export function ProgressHistory({ app }: PageProps) {
   const cut = !all && (shown === 'all' || shown === 'strength');
   const weeks = Array.from({ length: WEEKS }, (_unused, index) => WEEKS - 1 - index).slice(0, cut ? p.history.first : WEEKS)
     .map((week) => ({ week, entries: weekEntries(kept, week) })).filter((week) => week.entries.length);
+  const most = Math.max(1, ...entries.map(liftedIn));
   return (
     <View ref={top} style={s.page} testID="progress-history">
       <View style={s.head}>
@@ -99,78 +103,99 @@ export function ProgressHistory({ app }: PageProps) {
         </View>
         <Choice items={SHOWN} value={shown} onChange={setShown} label="What to list" testID="progress-history-show" />
       </View>
-      {weeks.map((week, index) => <Week key={`${shown}${week.week}`} {...week} shown={shown} open={open} onOpen={setOpen} first={index} />)}
+      {weeks.map((week, index) => <Week key={`${shown}${week.week}`} {...week} shown={shown} most={most} open={open} onOpen={setOpen} first={index} />)}
       {cut ? <Pill label="Show earlier weeks" icon="chevron-down" onPress={() => setAll(true)} testID="progress-history-more" style={s.more} /> : null}
       {all || !cut ? <Say role="meta" tone="soft">That is everything from the last six weeks.</Say> : null}
     </View>
   );
 }
 
-function Week({ week, entries, shown, open, onOpen, first }: { week: number; entries: readonly Entry[]; shown: Shown; open: string | null; onOpen: (id: string | null) => void; first: number }) {
-  const sum = movesSum(entries.flatMap((entry) => entry.moves));
-  const kg = sum.squat + sum.hinge;
+const NOUN: Record<Shown, string> = { all: 'workout', strength: 'workout', walk: 'walk', snack: 'snack' };
+
+function Week({ week, entries, shown, most, open, onOpen, first }: {
+  week: number; entries: readonly Entry[]; shown: Shown; most: number; open: string | null; onOpen: (id: string | null) => void; first: number;
+}) {
+  const kg = entries.reduce((total, entry) => total + liftedIn(entry), 0);
   const minutes = hoursWords(entries.reduce((total, entry) => total + entry.minutes, 0));
+  const count = shown === 'all' ? entries.filter((entry) => entry.kind === 'strength').length : entries.length;
   return (
     <View style={s.week}>
       <Arrive index={first} style={s.weekHead}>
-        <Say role="sectionTitle" accessibilityRole="header" style={s.shrink}>{weekWords(week)}</Say>
-        <Say role="meta" tone="soft">{kg && shown !== 'walk' && shown !== 'snack' ? `${grouped(kg)}${NB}kg in ${minutes}` : minutes}</Say>
+        <Say role="sectionTitle" accessibilityRole="header">{weekWords(week)}</Say>
+        <Say role="meta" tone="soft">{`${plural(count, NOUN[shown])}, ${kg ? `${grouped(kg)}${NB}kg in ` : ''}${minutes}`}</Say>
       </Arrive>
       {entries.map((entry, index) => (
         <Arrive key={entry.id} index={first + index + 1}>
-          <Row entry={entry} open={open === entry.id} onPress={() => onOpen(open === entry.id ? null : entry.id)} />
+          <Row entry={entry} order={first + index + 1} most={most} open={open === entry.id} onPress={() => onOpen(open === entry.id ? null : entry.id)} />
         </Arrive>
       ))}
     </View>
   );
 }
 
-/** One thing done. A workout stands on a soft raised area with its weight; a walk or a snack is a single quiet line. */
-function Row({ entry, open, onPress }: { entry: Entry; open: boolean; onPress: () => void }) {
+/** One thing done. A workout is set large with its weight; a walk or a snack is a single quiet line. */
+function Row({ entry, order, most, open, onPress }: { entry: Entry; order: number; most: number; open: boolean; onPress: () => void }) {
   const { stacked } = useFlowEnv();
   const ground = useGround();
   const titled = useSized(p.history.title);
-  const strong = entry.kind === 'strength';
-  const sum = movesSum(entry.moves);
-  const kg = sum.squat + sum.hinge;
+  const kg = liftedIn(entry);
   const reps = plural(entry.moves.flatMap((item) => item.sets).reduce((total, set) => total + set.reps, 0), 'rep');
   const total = kg > 0 ? `${grouped(kg)}${NB}kg` : reps;
   const when = `${dayWords(entry.at)}, ${entry.minutes}${NB}min`;
   const turn = <Turn face={open ? 'open' : 'closed'}><Glyph name={open ? 'chevron-up' : 'chevron-down'} size="notice" tone="soft" /></Turn>;
   const sets = open ? <View style={s.moves}>{entry.moves.map((item, index) => <Arrive key={index} index={index}><Sets item={item} /></Arrive>)}</View> : null;
+  const raised = open || entry.fresh ? { backgroundColor: entry.fresh ? ground.raisedStrong : ground.raised } : null;
   const press = {
     testID: `progress-entry-${entry.id}`, accessibilityRole: 'button' as const, accessibilityState: { expanded: open }, accessibilityHint: open ? 'Hides the sets' : 'Shows every set',
     accessibilityLabel: `${entry.title}. ${when}. ${total}.${entry.fresh ? ' Just finished.' : ''}`, onPress: () => { haptic('selection'); onPress(); },
   };
-  if (!strong) {
+  if (entry.kind !== 'strength') {
     const line = (
       <View style={s.line}>
         <View style={s.lineTitle}><Say role="body" style={s.shrink}>{entry.title}</Say>{entry.moves.length ? turn : null}</View>
-        <Say role="body" tone="soft">{when}</Say>
+        <Say role="body" tone="soft">{`${dayBrief(entry.at)}, ${entry.minutes}${NB}min`}</Say>
       </View>
     );
-    if (!entry.moves.length) return <View accessible accessibilityLabel={`${entry.title}. ${dayWords(entry.at)}, ${entry.minutes} minutes`} style={s.plain}>{line}</View>;
+    if (!entry.moves.length) return <View accessible accessibilityLabel={`${entry.title}. ${dayWords(entry.at)}, ${entry.minutes} minutes`}>{line}</View>;
     return (
-      <View style={[s.plain, open && [s.plainOpen, { backgroundColor: ground.raised }]]}>
+      <View style={[s.place, open && s.placeOpen, raised]}>
         <Pressable {...press} style={({ pressed }) => pressed && s.pressed}>{line}</Pressable>
         {sets}
       </View>
     );
   }
   return (
-    <Raised strong={entry.fresh} style={s.card}>
-      <Pressable {...press} style={({ pressed }) => [s.row, pressed && s.pressed]}>
-        <View style={s.fill}>
-          {entry.fresh ? <Say role="bodyStrong" tone="accent">Just finished</Say> : null}
-          <Say role="bodyStrong" style={[s.display, titled]}>{entry.title}</Say>
-          <Say role="body" tone="soft">{when}</Say>
-          {stacked ? <Total words={total} /> : null}
+    <View style={[s.place, s.workout, entry.fresh && s.workoutFresh, raised]}>
+      <Pressable {...press} style={({ pressed }) => pressed && s.pressed}>
+        <View style={s.row}>
+          <View style={s.fill}>
+            {entry.fresh ? <Say role="bodyStrong" tone="accent">Just finished</Say> : null}
+            <Say role="bodyStrong" style={[s.display, titled]}>{entry.title}</Say>
+            <Say role="body" tone="soft">{when}</Say>
+            {stacked ? <Total words={total} /> : null}
+          </View>
+          {stacked ? null : <Total words={total} />}
+          {turn}
         </View>
-        {stacked ? null : <Total words={total} />}
-        {turn}
+        <Weight share={kg / most} now={!!entry.fresh} order={order} />
       </Pressable>
       {sets}
-    </Raised>
+    </View>
+  );
+}
+
+/** The weight of one workout as a length, against the heaviest one listed. It grows into place as the list arrives. */
+function Weight({ share, now, order }: { share: number; now: boolean; order: number }) {
+  const reduce = useReduceMotion();
+  const long = useSharedValue(reduce ? 1 : p.motion.from);
+  useEffect(() => {
+    long.value = reduce ? 1 : withDelay(Math.min(order, voice.motion.staggerMost) * p.motion.stagger, withSpring(1, p.motion.rise));
+  }, [reduce, order, long]);
+  const grown = useAnimatedStyle(() => ({ width: `${Math.min(1, long.value) * 100}%` }));
+  return (
+    <View {...hidden} style={[s.weight, { width: `${Math.max(p.history.barLeast, share * p.history.barMost) * 100}%` }]}>
+      <Animated.View style={[s.weightBar, { backgroundColor: now ? p.color.now : p.color.long }, grown]} />
+    </View>
   );
 }
 
@@ -209,17 +234,20 @@ const s = StyleSheet.create({
   head: { gap: p.small, alignItems: 'flex-start' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: p.gap },
   week: { gap: p.tight },
-  weekHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: p.gap, marginBottom: p.tight },
+  weekHead: { marginBottom: p.tight },
   shrink: { flexShrink: 1, minWidth: 0 },
   fill: { flex: 1, minWidth: 0 },
-  row: { minHeight: p.history.rowMin, flexDirection: 'row', alignItems: 'center', gap: p.gap },
-  pressed: { opacity: p.opacity.quiet },
   display: lettering.display,
-  card: { marginVertical: p.tight },
-  line: { minHeight: p.history.rowMin, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: p.gap },
+  pressed: { opacity: p.opacity.quiet },
+  place: { marginHorizontal: -p.history.out, paddingHorizontal: p.history.out, borderRadius: p.history.radius, borderCurve: 'continuous' },
+  placeOpen: { paddingBottom: p.wide },
+  workout: { paddingTop: p.history.paddingTop, paddingBottom: p.history.paddingBottom },
+  workoutFresh: { paddingTop: p.wide },
+  row: { minHeight: p.history.rowMin, flexDirection: 'row', alignItems: 'center', gap: p.gap },
+  weight: { marginTop: p.history.barTop },
+  weightBar: { height: p.history.bar, borderRadius: p.history.bar },
+  line: { minHeight: p.history.rowMin, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: p.gap },
   lineTitle: { flexDirection: 'row', alignItems: 'center', gap: p.small, flexShrink: 1, minWidth: 0 },
-  plain: { paddingHorizontal: p.history.padding },
-  plainOpen: { borderRadius: p.history.radius, borderCurve: 'continuous', paddingBottom: p.history.padding },
   moves: { gap: p.history.moves, marginTop: p.wide },
   move: { gap: p.small },
   moveHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: p.gap },

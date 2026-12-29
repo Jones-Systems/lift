@@ -264,7 +264,6 @@
         "apps/form/src/features/onboarding/__tests__/flow.test.cjs",
         "apps/form/src/features/onboarding/__tests__/lifecycle.test.cjs",
         "apps/form/src/features/plans/__tests__/plan-write.test.cjs",
-        "apps/form/src/features/shared/figure3d/tests/engine.test.cjs",
         "apps/form/src/features/training/__tests__/source-model.test.cjs",
         "apps/form/src/features/training/__tests__/source-rest.test.cjs",
         "apps/form/src/features/training/__tests__/source-training-mount.test.cjs",
@@ -464,6 +463,18 @@
         "docs/website-acquisition/resume-20261018/ecosystem/api/existing-routes.internal.json"
       ],
       "route": "Private Form local qualification with the real retained document: node --test apps/form-website/tests/member-ecosystem-inventory.test.mjs. Not executed by public breadth; direct execution without the input still fails."
+    },
+    {
+      "id": "figure3d-drawing",
+      "placement": "blocked",
+      "reason": "Three of the engine's rules check the drawing code of another design, which is not on this branch. The rest pass; run the file by hand.",
+      "files": [
+        "apps/form/src/features/shared/figure3d/tests/engine.test.cjs"
+      ],
+      "missing_inputs": [
+        "apps/form/src/variants/d/body/surface.ts"
+      ],
+      "route": "node --test apps/form/src/features/shared/figure3d/tests/engine.test.cjs from the repository root. 61 of 64 pass here; the other three need the missing drawing code."
     }
   ]
 }
