@@ -44,7 +44,7 @@ export default function V6({ start }: VersionProps) {
   }
   if (at === 'quiet') return (
     <Screen name="quiet" g={16} top={<Bar onBack={() => back?.()} />} foot={<Btn label={QUIET.some((x) => has(x.topic) && (x.topic === 'chest' || x.topic === 'faint')) || TOPIC_IDS.some(has) ? 'Go on' : 'No, there’s nothing'} onPress={() => { if (fresh(s).some((id) => id !== 'chest' && id !== 'faint')) go('asked'); else { const w = fresh(s).length > 0; finish(); if (w) go('call'); else reset('home'); } }} testID="asq-on" />}>
-      <Box g={8}><T k="title" header>Is there anything you haven’t mentioned to anyone?</T><T c="soft">Many things turn out to be simple. They’re still worth a question.</T></Box>
+      <Box g={8}><T k="title" header>Is there anything you haven’t mentioned to anyone?</T><T c="soft">Choose any that fit. Form adds them to what you’ll ask.</T></Box>
       <Box g={8}>{QUIET.map((x) => <Line key={x.topic} name={x.name} on={has(x.topic)} onPress={() => toggle(x.topic)} id={x.topic} />)}</Box>
       {has('chest') || has('faint') ? <Enter><NowLink onPress={() => go('now')} /></Enter> : null}
     </Screen>
