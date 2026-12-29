@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { care, isUrgent, mentionsPain } from '../data/care';
 import { quickReads } from '../data/quick';
 import { shelf, topics, type Shelved, type Topic } from '../data/shelf';
 import { useHost, useNav } from '../nav';
@@ -19,16 +20,19 @@ type Filter = Topic | 'all' | 'quick';
 const filters: { id: Filter; label: string }[] = [{ id: 'all', label: 'All' }, ...topics, { id: 'quick', label: 'Quick reads' }];
 
 const split = (query: string) => query.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+const atStart = (word: string) => `(?<![\\p{L}\\p{N}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${word.length < 4 ? 's?(?![\\p{L}\\p{N}])' : ''}`;
 type Hit = { item: Shelved; line: string };
 /** Finds words in titles, summaries and the articles themselves, and shows the sentence they are in. */
 function search(query: string): { hits: Hit[]; notes: number[] } {
   const words = split(query);
   if (!words.length) return { hits: [], notes: [] };
-  const all = (text: string) => words.every(w => text.toLowerCase().includes(w));
+  // Words match from their start, and a very short one only whole, so "set" does not find "setting".
+  const looks = words.map(w => new RegExp(atStart(w), 'iu'));
+  const all = (text: string) => looks.every(look => look.test(text));
   const hits = shelf.flatMap((item): Hit[] => {
     if (all(item.title + ' ' + item.label)) return [{ item, line: item.summary }];
     const sentences = [item.summary, ...item.sections.flatMap(s => [s.heading, ...s.paragraphs.flatMap(p => p.match(/[^.?!]+[.?!]*/g) ?? []), ...(s.checklist ?? [])])];
-    const line = sentences.find(all) ?? (all(sentences.join(' ')) ? sentences.find(text => words.some(w => text.toLowerCase().includes(w))) : undefined);
+    const line = sentences.find(all) ?? (all(sentences.join(' ')) ? sentences.find(text => looks.some(look => look.test(text))) : undefined);
     return line ? [{ item, line: line.trim() }] : [];
   });
   return { hits, notes: quickReads.flatMap((q, i) => all(q.title + ' ' + q.insight + ' ' + q.context) ? [i] : []) };
@@ -36,8 +40,8 @@ function search(query: string): { hits: Hit[]; notes: number[] } {
 /** The sentence a word was found in, with the word itself in bold. */
 function Found({ line, query }: { line: string; query: string }) {
   const skin = useSkin();
-  const words = split(query).map(w => w.replace(/[^\p{L}\p{N}]/gu, '\\$&'));
-  const parts = words.length ? line.split(new RegExp(`(${words.join('|')})`, 'gi')) : [line];
+  const words = split(query).map(atStart);
+  const parts = words.length ? line.split(new RegExp(`(${words.join('|')})`, 'giu')) : [line];
   return <Words soft lines={4}>{parts.map((part, i) => i % 2 ? <Text key={i} style={{ color: skin.ink, fontFamily: skin.bold }}>{part}</Text> : part)}</Words>;
 }
 const tries = ['calendar', 'questions', 'access', 'clinician'];
@@ -46,6 +50,11 @@ function Results({ query, change, notes: openNotes, site }: { query: string; cha
   const { reading } = useHost();
   const { hits, notes } = useMemo(() => search(query), [query]);
   const count = hits.length + notes.length;
+  if (mentionsPain(query)) return <View style={[k.results, site && k.siteResults]}>
+    <View style={k.none}><Title level={2} size="item">{isUrgent(query) ? 'If you feel unwell' : 'If something hurts'}</Title><Words live>{care(query)}</Words></View>
+    <TextLink icon="coach" label="Ask the coach" onPress={() => nav.open({ kind: 'coach', about: query.trim() })} />
+    {!isUrgent(query) && <TextLink icon="learn" label="Returning after an injury" onPress={openNotes} />}
+  </View>;
   if (!count) return <View style={[k.results, site && k.siteResults]}>
     <View style={k.none}><Title level={2} size="item">No article mentions “{query.trim()}”</Title>
       <Words soft live>Try one word on its own. These all lead somewhere.</Words></View>
@@ -83,7 +92,7 @@ export function Learn({ site }: { site: boolean }) {
   const { width } = useWindowDimensions();
   const [filter, setFilter] = useState<Filter>(nav.route.id === 'quick' ? 'quick' : 'all');
   // Sent here for one note, that one is open.
-  const [note] = useState(() => Math.max(0, quickReads.findIndex(q => q.title === nav.route.note)));
+  const [note, setNote] = useState(() => Math.max(0, quickReads.findIndex(q => q.title === nav.route.note)));
   const [side, setSide] = useState(0);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -108,7 +117,7 @@ export function Learn({ site }: { site: boolean }) {
   const rest = pool.filter(a => a !== lead).sort((a, b) => Number(!!reading[a.slug]?.done) - Number(!!reading[b.slug]?.done));
   const kicker = begun ? 'Continue reading' : reading[lead.slug]?.done ? 'Read again' : 'Start here';
   const topicChoice = <Choice label="Topics" options={filters} value={filter} onChange={choose} style={k.topicRow} />;
-  const found = query.trim() ? <Results site={site} query={query} change={setQuery} notes={() => { setQuery(''); setSearching(false); choose('quick'); }} /> : null;
+  const found = query.trim() ? <Results site={site} query={query} change={setQuery} notes={() => { if (mentionsPain(query)) setNote(quickReads.findIndex(q => q.title === 'Returning after an injury')); setQuery(''); setSearching(false); choose('quick'); }} /> : null;
 
   if (site) {
     const small = width < 1000;

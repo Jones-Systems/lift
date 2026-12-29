@@ -58,6 +58,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     timer.current = setTimeout(() => setMessage(null), undo ? 12000 : 4000);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const hush = useCallback(() => { clearTimeout(timer.current); setMessage(null); }, []);
   const now = useLatest(place);
   const go = useCallback((route: Route) => {
     // A menu or sheet is a step on the way, so the page it leads to takes its place.
@@ -71,6 +72,8 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
   }, []);
   const close = useCallback(() => { if (now.current.overlay) { trail.replace(); setPlace(p => ({ ...p, overlay: null })); } }, []);
   const open = useCallback((next: Overlay) => {
+    // Nothing may lie on top of help.
+    hush();
     if (now.current.overlay) trail.replace();
     setPlace(p => ({ ...p, overlay: next }));
   }, []);
@@ -81,7 +84,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
       : [{ screen: was[0].screen === 'session' ? 'workout' : was[0].screen === 'article' ? 'learn' : was[0].screen === 'movement' ? 'library' : 'today' }] }));
   }, [close]);
   const route = stack[stack.length - 1];
-  const nav: Nav = useMemo(() => ({ route, depth: stack.length, go, back, overlay, open, close, say }), [route, stack.length, go, back, overlay, open, close, say]);
+  const nav: Nav = useMemo(() => ({ route, depth: stack.length, go, back, overlay, open, close, say, said: message, hush }), [route, stack.length, go, back, overlay, open, close, say, message, hush]);
 
   const latest = useLatest(nav);
   useEffect(() => {
@@ -107,7 +110,7 @@ export function DiscoverRoot({ query }: { query: URLSearchParams }) {
     <SafeAreaProvider style={[x.phone, !site && x.narrow]}>
       <LookProvider value={look}>
         <DiscoverProvider value={{ host, nav }}>
-          {fonts ? <Shell stack={stack} message={message} dismiss={() => setMessage(null)} site={site} note={start.ask} reset={host.reset} />
+          {fonts ? <Shell stack={stack} message={message} dismiss={hush} site={site} note={start.ask} reset={host.reset} />
             : <View style={x.phone} />}
         </DiscoverProvider>
       </LookProvider>

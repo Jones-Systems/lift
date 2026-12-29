@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { TextInput, View } from 'react-native';
-import { answer, openers, stopFirst, type Reply } from '../data/coach';
+import { answer, openers, type Reply } from '../data/coach';
 import { movementById } from '../data/movements';
 import { swapMove } from '../data/swap';
 import { useHost, useNav } from '../nav';
-import { Round, TextLink } from '../paper/controls';
+import { Button, Round, TextLink } from '../paper/controls';
 import { Icon } from '../paper/Icon';
 import { Tap } from '../paper/motion';
 import { Person } from '../paper/Person';
@@ -31,32 +31,42 @@ export function CoachSheet({ about }: { about?: string }) {
   const move = plan?.moves[Math.min(host.live?.workoutId === plan.id ? host.live.at : 0, plan.moves.length - 1)];
   const trade = (id: string) => { if (plan && move) { const undo = swapMove(host, plan.id, move.key, id); nav.close(); nav.say(`${movementById[id].name} is in instead`, undo); } };
   const easier = move && movementById[move.id].easier;
-  const here = !move || !asked ? null : asked.words === openers[0][0] ? <>
-      <TextLink label={sets ? 'Finish here and save my sets' : 'Leave it for today'} icon="check" onPress={stop} />
+  const act = plan && move ? asked?.reply.act : undefined;
+  const ending = act === 'stop' || act === 'urgent';
+  const rest = () => { if (host.live) host.setLive({ ...host.live, rest: 5 * 60000 }); nav.close(); };
+  const skip = plan && host.live && host.live.at < plan.moves.length - 1 ? () => { host.setLive({ ...host.live!, at: host.live!.at + 1 }); nav.close(); } : undefined;
+  const here = act === 'stop' ? <>
+      <TextLink label="Rest for 5 minutes" icon="history" onPress={rest} />
       <TextLink label="Keep going" icon="play" onPress={nav.close} />
-    </> : asked.words === openers[1][0] ? <>
-      {easier && <TextLink label={`Easier: ${movementById[easier.id].name}`} icon="down" onPress={() => trade(easier.id)} />}
+    </> : act === 'change' ? <>
+      {easier && <TextLink label={`Easier: ${movementById[easier.id].name}`} icon="turn" onPress={() => trade(easier.id)} />}
       <TextLink label="Change the weight or the reps" icon="workout" onPress={nav.close} />
-      <TextLink label="Choose something else" icon="search" onPress={() => nav.go({ screen: 'library', swap: { workoutId: plan!.id, key: move.key } })} />
+      <TextLink label="Choose something else" icon="search" onPress={() => nav.go({ screen: 'library', swap: { workoutId: plan!.id, key: move!.key } })} />
+      {skip && <TextLink label="Go to the next movement" icon="next" onPress={skip} />}
     </> : null;
+  const said = !asked ? '' : act === 'change' ? `We can change ${movementById[move!.id].name.toLowerCase()} right now.`
+    : act === 'stop' ? `${asked.reply.during ?? asked.reply.text}${sets ? ' Your sets are kept.' : ''}` : asked.reply.text;
   const send = (words: string, reply = answer(words)) => { if (words.trim()) { ask({ words, reply }); setText(''); } };
-  return <Sheet title="Ask the coach" foot={<View style={[h.field, { backgroundColor: skin.quiet }]}>
+  const field = <View style={[h.field, { backgroundColor: skin.quiet }]}>
     <TextInput value={text} onChangeText={setText} onSubmitEditing={() => send(text)} accessibilityLabel="Your message" placeholder="Type your question" placeholderTextColor={skin.soft} returnKeyType="send"
       style={[h.input, { color: skin.ink, fontFamily: skin.book, fontSize: type.body.size * scale }]} />
     <Round label="Send" icon="up" color={skin.action} ink={skin.onAction} onPress={() => send(text)} />
-  </View>}>
+  </View>;
+  // When someone may need to stop, that button is always in reach, and the text box moves up into the page.
+  return <Sheet title="Ask the coach" foot={ending ? <Button label={sets ? 'Finish here and save my sets' : 'Leave it for today'} icon="check" onPress={stop} /> : field}>
     {asked ? <>
       <View style={[h.bubble, h.mine, { backgroundColor: skin.sunPale }]}><Words>{asked.words}</Words></View>
-      <View style={[h.bubble, { backgroundColor: skin.quiet }]}><Words live>{!here ? asked.reply.text : asked.words === openers[0][0] ? `${stopFirst}${sets ? ' Your sets are kept.' : ''}` : `We can change ${movementById[move!.id].name.toLowerCase()} right now.`}</Words></View>
+      <View style={[h.bubble, { backgroundColor: skin.quiet }]}><Words live>{said}</Words></View>
       {here && <View>{here}</View>}
-      {!here && !!asked.reply.ways?.length && <View>{asked.reply.ways.map(way => <TextLink key={way.label} label={way.label} icon={way.icon} onPress={() => nav.go(way.route)} />)}</View>}
-      {!here && asked.reply.found?.map(hit => <Tap key={hit.key} label={hit.title} onPress={() => nav.go(hit.route)}>
+      {!act && !!asked.reply.ways?.length && <View>{asked.reply.ways.map(way => <TextLink key={way.label} label={way.label} icon={way.icon} onPress={() => nav.go(way.route)} />)}</View>}
+      {!act && asked.reply.found?.map(hit => <Tap key={hit.key} label={hit.title} onPress={() => nav.go(hit.route)}>
         <View style={h.hit}>
           {hit.item ? <Person item={hit.item} playing={!calm} style={h.hitArt} /> : <View style={h.hitArt}><Icon name={hit.icon} color={skin.action} size={28} /></View>}
           <Words as="label" style={h.shrink}>{hit.title}</Words>
         </View>
       </Tap>)}
       <TextLink label="Ask something else" icon="back" onPress={() => ask(null)} />
+      {ending && field}
     </> : <>
       <Words soft>Ask in your own words, or start with one of these.</Words>
       {openers.map(([words, reply]) => <Tap key={words} label={words} onPress={() => send(words, reply)}>

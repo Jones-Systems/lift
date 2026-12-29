@@ -3,8 +3,8 @@ import { Animated, ScrollView, View } from 'react-native';
 import type { Host, PlannedMove, PlannedSet, PlannedWorkout } from '../contract';
 import { Ask } from '../ask/Ask';
 import { movementById } from '../data/movements';
-import { usePast } from '../data/record';
-import { setsLine } from '../data/sample';
+import { sessionOf, usePast } from '../data/record';
+import { held, setsLine } from '../data/sample';
 import { swapMove } from '../data/swap';
 import { weigh } from '../data/weight';
 import { Mover } from '../figure/Mover';
@@ -13,21 +13,20 @@ import { Credit } from '../paper/Credit';
 import { Changed, useChange } from '../paper/Changed';
 import { Button, Round, TextLink } from '../paper/controls';
 import { Ground } from '../paper/Ground';
-import { Icon, type Glyph } from '../paper/Icon';
+import { Icon } from '../paper/Icon';
 import { fold, Pinned, Tap, useUnfold } from '../paper/motion';
 import { Person } from '../paper/Person';
 import { useCalm, useSkin, useTextScale, Words } from '../theme';
-import { nextLoad } from './addWeight';
+import { nextLoad, weightName } from './addWeight';
 import { Page } from './Page';
 import { g } from './page.tokens';
 import { h } from './home.tokens';
 import { Tune } from './sessionParts';
 
-function Way({ label, name, icon, press }: { label: string; name: string; icon: Glyph; press(): void }) {
+function Way({ label, name, press }: { label: string; name: string; press(): void }) {
   const skin = useSkin();
   return <Tap label={`Swap for ${label.toLowerCase()}: ${name}`} onPress={press} lift={0.4}>
-    <View style={h.choice}><Icon name={icon} color={skin.action} size={22} />
-      <View style={h.shrink}><Words as="label">{name}</Words><Words as="small" soft>{label}</Words></View></View>
+    <View style={h.choice}><View style={h.shrink}><Words as="small" soft>{label}</Words><Words as="label">{name}</Words></View><Icon name="turn" color={skin.action} size={20} /></View>
   </Tap>;
 }
 
@@ -44,6 +43,7 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
   const host = useHost();
   const skin = useSkin();
   const calm = useCalm();
+  const big = useTextScale() > 1.2;
   const value = useUnfold(true);
   const sets = useChange();
   const [picked, pick] = useState<number | null>(null);
@@ -55,34 +55,36 @@ function Opened({ plan, move, say, index }: { plan: PlannedWorkout; move: Planne
   const change = (patch: Partial<PlannedSet>) => save(move.sets.map((s, i) => i === picked ? { ...s, ...patch } : s), `Set ${(picked ?? 0) + 1} changed`);
   const side = item.perSide ? ', each side' : '';
   const amount = (s: PlannedSet) => s.seconds ? `${s.seconds} sec` : `${s.reps} reps`;
-  const load = (s: PlannedSet) => s.load === null ? 'bodyweight' : weigh(s.load, unit);
+  const load = (s: PlannedSet) => held(move.id, s.load, unit);
   return <Animated.View style={[h.open, fold(value, 'top', 0, 1, 16)]}>
     <Tap label={`Open ${item.name}`} onPress={() => nav.go({ screen: 'movement', id: item.id })} lift={0.4}>
       <View style={h.stage}><Ground tone="deep">
         <View style={h.stagePerson}><Mover hero item={item} playing={!calm} label={item.name} /></View>
-        <View style={h.stageWords}><Words as="label" center>{item.cues[0]}</Words></View>
+        {!big && <View style={h.stageWords}><Words as="label" center>{item.cues[0]}</Words></View>}
       </Ground></View>
     </Tap>
+    {big && <Words as="label">{item.cues[0]}</Words>}
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={g.bleed} contentContainerStyle={h.sets}>
       {move.sets.map((s, i) => <Tap key={i} label={`Set ${i + 1}: ${amount(s)}, ${load(s)}. Change it`} state={{ selected: i === picked }} onPress={() => pick(i === picked ? null : i)}>
-        <View style={[h.set, { backgroundColor: i === picked ? skin.sun : skin.quiet }]}><Words as="label">{amount(s)}</Words><Words as="small" color={i === picked ? skin.ink : skin.soft}>{load(s)}</Words></View>
+        <View style={[h.set, { backgroundColor: i === picked ? skin.sun : skin.quiet }]}><Words as="small" color={i === picked ? skin.ink : skin.soft}>Set {i + 1}</Words><Words as="label">{amount(s)}</Words><Words as="small" color={i === picked ? skin.ink : skin.soft}>{load(s)}</Words></View>
       </Tap>)}
       <Tap label="Add a set" onPress={() => save([...move.sets, move.sets[move.sets.length - 1]], 'One more set added')}><View style={[h.set, h.setMore]}><Icon name="plus" color={skin.action} /></View></Tap>
     </ScrollView>
-    <Changed {...sets} />
     {set && <View style={[h.open, { paddingBottom: 0 }]}>
       <View style={h.tune}>
         {set.seconds ? <Tune label={'Seconds' + side} value={String(set.seconds)} count={set.seconds} less={set.seconds > 5 ? () => change({ seconds: set.seconds! - 5 }) : undefined} more={() => change({ seconds: set.seconds! + 5 })} />
           : <Tune label={'Reps' + side} value={String(set.reps)} count={set.reps ?? 0} less={(set.reps ?? 0) > 1 ? () => change({ reps: set.reps! - 1 }) : undefined} more={() => change({ reps: (set.reps ?? 0) + 1 })} />}
-        <Tune label="Weight" value={load(set)} count={set.load ?? 0} less={set.load !== null ? () => change({ load: nextLoad(set.load, -1, unit) }) : undefined} more={() => change({ load: nextLoad(set.load, 1, unit) })} />
+        <Tune label={weightName(item)} ask="weight" value={set.load === null ? 'bodyweight' : weigh(set.load, unit)} count={set.load ?? 0} less={set.load !== null ? () => change({ load: nextLoad(set.load, -1, unit) }) : undefined} more={() => change({ load: nextLoad(set.load, 1, unit) })} />
       </View>
       {move.sets.length > 1 && <TextLink icon="close" label={`Remove set ${picked! + 1}`} onPress={() => { save(move.sets.filter((_, i) => i !== picked), 'Set removed'); pick(null); }} />}
     </View>}
+    {/* Under the buttons, so they stay where the finger is. */}
+    <Changed {...sets} />
     <View>
       <Words as="label">Swap it for</Words>
-      {item.easier && <Way label="Easier" name={movementById[item.easier.id].name} icon="down" press={() => swap(item.easier!.id)} />}
-      {item.harder && <Way label="Harder" name={movementById[item.harder.id].name} icon="up" press={() => swap(item.harder!.id)} />}
-      <Way label="Something else" name="Choose from the library" icon="search" press={() => nav.go({ screen: 'library', swap: { workoutId: plan.id, key: move.key } })} />
+      {item.easier && <Way label="Easier" name={movementById[item.easier.id].name} press={() => swap(item.easier!.id)} />}
+      {item.harder && <Way label="Harder" name={movementById[item.harder.id].name} press={() => swap(item.harder!.id)} />}
+      <Way label="Something else" name="Choose from the library" press={() => nav.go({ screen: 'library', swap: { workoutId: plan.id, key: move.key } })} />
       <TextLink icon="close" label={`Take out ${item.name.toLowerCase()}`} onPress={() => takeOut(say, host, plan, move, index)} />
     </View>
   </Animated.View>;
@@ -111,7 +113,7 @@ function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; pla
   </View>;
   return <View>
     <Tap label={`${item.name}. ${setsLine(move, host.prefs.unit)}`} hint={open ? 'Closes the details' : 'Opens the details'} state={{ expanded: open }} onPress={toggle} lift={0.5}>
-      <View style={h.move}>{words}<Icon name={open ? 'up' : 'down'} color={skin.soft} size={22} /></View>
+      <View style={[h.move, big && h.moveRoom]}>{words}<Icon name={open ? 'up' : 'down'} color={skin.soft} size={22} /></View>
     </Tap>
     {open && <Opened key={move.id} plan={plan} move={move} index={index} say={say} />}
   </View>;
@@ -120,12 +122,12 @@ function Move({ plan, move, open, toggle, editing, index, say }: { say: Say; pla
 /** The Workout tab looks ahead. It never starts anything by itself. */
 export function WorkoutScreen() {
   const nav = useNav();
-  const { workouts, live } = useHost();
+  const { workouts, live, reopen } = useHost();
   const skin = useSkin();
   const past = usePast();
-  const doneOf = (plan: PlannedWorkout) => past.find(row => row.date === plan.date && row.name === plan.name);
+  const doneOf = (plan: PlannedWorkout) => sessionOf(past, plan);
   // What is still ahead opens first.
-  const [chosen, choose] = useState(() => (workouts.find(w => !doneOf(w) && w.moves.length) ?? workouts[0]).id);
+  const [chosen, choose] = useState(() => (workouts.find(w => w.moves.length && (!doneOf(w) || doneOf(w)?.left)) ?? workouts[0]).id);
   const [open, setOpen] = useState<string | null>(null);
   const [editing, edit] = useState(false);
   const { change, clear, say } = useChange();
@@ -137,7 +139,8 @@ export function WorkoutScreen() {
     {workouts.map((plan, i) => {
       const on = plan.id === chosen, count = plan.moves.length;
       const done = live?.workoutId === plan.id ? undefined : doneOf(plan);
-      const holds = done ? `Done, ${done.minutes} min` : count ? `${count} ${count === 1 ? 'movement' : 'movements'}, ${plan.minutes} min` : 'Nothing in it yet';
+      const early = done?.left ? done : undefined;
+      const holds = early ? `${early.sets} of ${early.of} sets done, ${early.minutes} min` : done ? `Done, ${done.minutes} min` : count ? `${count} ${count === 1 ? 'movement' : 'movements'}, ${plan.minutes} min` : 'Nothing in it yet';
       return <Pinned key={plan.id} delay={i * 60} style={on ? h.plan : h.closed}>
         <Tap label={`${plan.day}, ${plan.name}, ${plan.minutes} minutes, ${count} movements`} state={{ expanded: on }} onPress={() => { choose(on ? '' : plan.id); setOpen(null); edit(false); clear(); }} lift={0.4}>
           <View style={g.between}>
@@ -147,12 +150,13 @@ export function WorkoutScreen() {
         </Tap>
         {on && <>
           <View style={[h.actions, h.upNext, h.near]}>
-            {done ? <Button label="Open in History" icon="history" style={h.grow} onPress={() => nav.go({ screen: 'history', day: done.date })} />
+            {early ? <Button label="Do the rest" icon="play" style={h.grow} onPress={() => { reopen(early.id); nav.go({ screen: 'session', id: plan.id }); }} />
+              : done ? <Button label="Open in History" icon="history" style={h.grow} onPress={() => nav.go({ screen: 'history', day: done.date })} />
               : count ? <Button label={live?.workoutId === plan.id ? 'Carry on' : 'See it and start'} icon="play" style={h.grow} onPress={() => live?.workoutId === plan.id ? nav.go({ screen: 'session', id: plan.id }) : nav.open({ kind: 'start', workoutId: plan.id })} />
               : <Button label="Find a movement" icon="search" style={h.grow} onPress={() => nav.go({ screen: 'library' })} />}
             {count > 0 && <Button quiet label={editing ? 'Done' : 'Edit'} hint="Changes what is in this workout" onPress={() => { edit(!editing); setOpen(null); }} />}
           </View>
-          {done && count > 0 && <TextLink icon="play" label="Do it again" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />}
+          {early ? <TextLink icon="history" label="Open in History" onPress={() => nav.go({ screen: 'history', day: early.date })} /> : done && count > 0 && <TextLink icon="play" label="Do it again" onPress={() => nav.open({ kind: 'start', workoutId: plan.id })} />}
           {note(0)}
           {plan.moves.map((move, at) => <React.Fragment key={move.key}><Move plan={plan} move={move} index={at} say={tell} editing={editing} open={open === move.key} toggle={() => setOpen(open === move.key ? null : move.key)} />{note(at + 1)}</React.Fragment>)}
           {editing && <TextLink icon="plus" label="Add a movement" onPress={() => nav.go({ screen: 'library' })} />}

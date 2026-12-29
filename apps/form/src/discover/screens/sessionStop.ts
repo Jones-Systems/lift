@@ -14,7 +14,7 @@ export function useStop() {
     const sum = sumUp(plan, live);
     const undo = host.finish(sum);
     nav.go({ screen: 'history', day: sum.date });
-    nav.say(`Saved with ${sets} ${sets === 1 ? 'set' : 'sets'}`, undo);
+    nav.say(`Saved with ${sets} ${sets === 1 ? 'set' : 'sets'}`, () => { undo(); nav.go({ screen: 'session', id: plan.id }); });
   };
   return { stop, sets, saves: sets ? `Save the ${sets} ${sets === 1 ? 'set' : 'sets'} you did` : 'Nothing is logged yet' };
 }

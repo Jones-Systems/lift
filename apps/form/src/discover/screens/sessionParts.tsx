@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Easing, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Ask } from '../ask/Ask';
 import type { Live, PlannedWorkout } from '../contract';
 import { movementById } from '../data/movements';
+import type { Topic } from '../data/notes';
 import { Round } from '../paper/controls';
 import { glide, native, Roll, Tap } from '../paper/motion';
 import { useCalm, useSkin, Words } from '../theme';
@@ -10,11 +12,12 @@ import { h } from './home.tokens';
 import { n } from './session.tokens';
 
 /** One number of a set, with less and more. */
-export function Tune({ label, value, less, more, count }: { label: string; value: string; count: number; less?: () => void; more(): void }) {
+export function Tune({ label, value, less, more, count, ask }: { label: string; value: string; count: number; less?: () => void; more(): void; /** A "?" beside the number. */ ask?: Topic }) {
   const skin = useSkin();
   return <View style={[h.tuneOne, { backgroundColor: skin.surface }]}>
-    <Words as="small" soft>{label}</Words>
+    <Words as="small" soft center>{label}</Words>
     <Roll value={count}><Words as="label" bold live>{value}</Words></Roll>
+    {ask && <View style={h.tuneAsk}><Ask topic={ask} /></View>}
     <View style={h.tuneRow}><Round label={`Less, ${label.toLowerCase()}`} icon="minus" color={skin.quiet} onPress={less ?? (() => undefined)} disabled={!less} /><Round label={`More, ${label.toLowerCase()}`} icon="plus" color={skin.quiet} onPress={more} /></View>
   </View>;
 }
@@ -83,7 +86,7 @@ export function Rise() {
   }, [calm, up]);
   return <Animated.View pointerEvents="none" style={[n.rise, { opacity: up.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] }), transform: [{ scaleY: up.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }) }] }]}>
     <Svg width="100%" height="100%"><Defs><RadialGradient id="rise" cx="50%" cy="100%" r="100%">
-      <Stop offset="0" stopColor={skin.sun} stopOpacity={0.75} /><Stop offset="0.6" stopColor={skin.heat} stopOpacity={0.22} /><Stop offset="1" stopColor={skin.heat} stopOpacity={0} />
+      <Stop offset="0" stopColor={skin.sun} stopOpacity={0.8} /><Stop offset="0.3" stopColor={skin.bar} stopOpacity={0.5} /><Stop offset="1" stopColor={skin.bar} stopOpacity={0} />
     </RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#rise)" /></Svg>
   </Animated.View>;
 }

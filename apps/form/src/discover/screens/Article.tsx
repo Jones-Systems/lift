@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { credits } from '../data/articles.generated';
 import { movementById } from '../data/movements';
 import { nextAfter, onShelf, type Shelved } from '../data/shelf';
+import { needs } from './libraryLayout';
 import { Mover } from '../figure/Mover';
 import { useHost, useLatest, useNav } from '../nav';
 import type { MovementItem } from '../contract';
@@ -241,7 +242,7 @@ function People({ people, site }: { people: MovementItem[]; site: boolean }) {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={site && r.siteWidePeople} contentContainerStyle={r.peopleRow}>{people.map((item, i) => <Pinned key={item.id} delay={i * 80}>
       <PageLink to={{ screen: 'movement', id: item.id }} label={item.name} testID={'move-' + item.id} style={site ? r.sitePerson : r.person}>
         <View style={site ? r.sitePersonRoom : r.personRoom}><Mover item={item} playing={!calm} label="" /></View>
-        <View style={r.personWords}><Words as="label" center>{item.name}</Words><Words as="small" soft center>{item.loadLabel}</Words></View>
+        <View style={r.personWords}><Words as="label" center>{item.name}</Words><Words as="small" soft center>{needs(item)}</Words></View>
       </PageLink>
     </Pinned>)}</ScrollView>
   </View>;

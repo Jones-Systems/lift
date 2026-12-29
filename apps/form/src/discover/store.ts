@@ -82,10 +82,14 @@ export function useSampleHost(override: Partial<Prefs>, keep: boolean): Host & {
       },
       setLive: (live: Live | null) => setState(s => ({ ...s, live })),
       finish(session: Finished) {
-        const live = latest.current.live;
+        const was = latest.current.live, live = was && { ...was, pausedAt: was.pausedAt ?? Date.now() };
         setState(s => ({ ...s, live: null, finished: [session, ...s.finished] }));
         return () => setState(s => ({ ...s, live, finished: s.finished.filter(f => f.id !== session.id) }));
       },
+      reopen: (id: string) => setState(s => {
+        const left = s.finished.find(f => f.id === id)?.left;
+        return left ? { ...s, live: left, finished: s.finished.filter(f => f.id !== id) } : s;
+      }),
       favourite: (id: string) => setState(s => ({ ...s,
         favourites: s.favourites.includes(id) ? s.favourites.filter(x => x !== id) : [id, ...s.favourites] })),
       read: (slug: string, patch: Partial<Reading>) => setState(s => ({ ...s,

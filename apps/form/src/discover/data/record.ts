@@ -11,6 +11,8 @@ export function usePast(): Finished[] {
   const { finished } = useHost();
   return useMemo(() => [...finished, ...before], [finished]);
 }
+/** The finished session of a plan, on whichever day it was done. */
+export const sessionOf = (past: Finished[], plan?: PlannedWorkout) => plan && past.find(row => row.workoutId === plan.id);
 export const liveFor = (plan: PlannedWorkout): Live => ({ workoutId: plan.id, at: 0, done: {}, startedAt: Date.now() });
 export const setsDone = (live: Live) => Object.values(live.done).reduce((sum, sets) => sum + sets.length, 0);
 /** Time under way, without the pauses. */
@@ -33,5 +35,6 @@ const lifted = (id: string, sets: PlannedSet[]) => {
 export function sumUp(plan: PlannedWorkout, live: Live, now = Date.now()): Finished {
   const minutes = Math.max(1, Math.round(spent(live, now) / 60000));
   return { id: 'live-' + live.startedAt, date: civil(now), name: plan.name, minutes, weight: Math.round(plan.moves.reduce((sum, move) => sum + lifted(move.id, live.done[move.key] ?? []), 0)),
-    moves: plan.moves.filter(move => live.done[move.key]?.length).map(move => move.id), snack: minutes < 10 };
+    moves: plan.moves.filter(move => live.done[move.key]?.length).map(move => move.id), snack: minutes < 10,
+    workoutId: plan.id, sets: setsDone(live), of: setsPlanned(plan), left: allDone(plan, live) ? undefined : { ...live, pausedAt: live.pausedAt ?? now } };
 }

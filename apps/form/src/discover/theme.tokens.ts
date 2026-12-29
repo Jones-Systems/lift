@@ -69,4 +69,4 @@ export const type = {
 export const textScale = [1, 1.14, 1.3] as const;
 /** Corners: soft, and larger on larger things. */
 export const round = { control: 18, tile: 22, sheet: 28 } as const;
-export const space = { edge: 20, gap: 12, tight: 6, wide: 28, target: 48, bar: 66, /** Reps, weight and the button of a set. */ setControls: 206, coach: 52 } as const;
+export const space = { edge: 20, gap: 12, tight: 6, wide: 28, target: 48, bar: 66, coach: 52 } as const;

@@ -8,7 +8,7 @@ export const n = StyleSheet.create({
   steps: { flexDirection: 'row', gap: 10 }, share: { flexBasis: 0, flexShrink: 1 },
   group: { flexDirection: 'row', gap: 3, height: 8, alignItems: 'center' }, groupTall: { height: 44 },
   step: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' }, stepFill: { flex: 1, borderRadius: 4, transformOrigin: 'left' },
-  words: { gap: 2 }, cue: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, person: { flexGrow: 1, minHeight: 200 }, /* large letters: the controls keep their room */ personSmall: { minHeight: 96 }, tune: { flexDirection: 'row', gap: 10, marginBottom: 12 },
+  words: { gap: 2 }, cue: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 56 }, name: { flex: 1, gap: 1 }, person: { flexGrow: 1, minHeight: 200 }, /* large letters: the controls keep their room */ personSmall: { minHeight: 96 }, tune: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   foot: { gap: 8 }, pair: { flexDirection: 'row', gap: 10 }, half: { flex: 1 },
   /* rest */
   middle: { flexGrow: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center' },

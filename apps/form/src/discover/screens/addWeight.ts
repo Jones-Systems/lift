@@ -1,4 +1,4 @@
-import type { Prefs } from '../contract';
+import type { MovementItem, Prefs } from '../contract';
 import { inUnit } from '../data/weight';
 
 type Unit = Prefs['unit'];
@@ -14,3 +14,5 @@ export function nextLoad(load: number | null, way: 1 | -1, unit: Unit): number |
   const next = way > 0 ? ladder.find(w => w > now) ?? now : [...ladder].reverse().find(w => w < now) ?? 0;
   return next === 0 ? null : unit === 'lb' ? next : Math.round(next / 0.45359237 * 100) / 100;
 }
+/** What the number is the weight of. One in each hand is said, because the total counts both. */
+export const weightName = (item: MovementItem) => item.loadLabel.startsWith('Each') ? 'Each dumbbell' : 'Weight';

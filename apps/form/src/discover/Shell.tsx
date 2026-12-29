@@ -75,11 +75,11 @@ function Sheet({ route, top, shown, move, children }: { route: Route; top: boole
   </Animated.View>;
 }
 
-function Message({ message, dismiss, above }: { /** Points of controls at the foot of the page that it must not cover. */ above: number; message: { text: string; undo?: () => void; n: number }; dismiss(): void }) {
+function Message({ message, dismiss }: { message: { text: string; undo?: () => void; n: number }; dismiss(): void }) {
   const skin = useSkin();
   const { bottom } = useSafeAreaInsets();
   const open = useUnfold(true);
-  return <View pointerEvents="box-none" style={[x.message, { bottom: above + Math.max(bottom, 10) + 16 }]}>
+  return <View pointerEvents="box-none" style={[x.message, { bottom: space.bar + Math.max(bottom, 10) + 16 }]}>
     <Animated.View style={[x.messageCard, { backgroundColor: skin.ink }, fold(open, 'bottom', 0, 1, 40)]}>
       <Words as="label" color={skin.page} live style={x.messageText}>{message.text}</Words>
       {message.undo && <Tap label="Undo" onPress={() => { message.undo?.(); dismiss(); }}>
@@ -118,7 +118,7 @@ export function Shell({ stack, message, dismiss, site, note, reset }: {
     {overlay?.kind === 'coach' && <CoachSheet about={overlay.about} />}
     {overlay?.kind === 'start' && <StartSheet workoutId={overlay.workoutId} />}
     {overlay?.kind === 'pause' && <PauseSheet />}
-    {message && <Toned tone={toneOf(route)}><Message key={message.n} message={message} dismiss={dismiss} above={route.screen === 'session' ? space.setControls : space.bar} /></Toned>}
+    {message && route.screen !== 'session' && <Toned tone={toneOf(route)}><Message key={message.n} message={message} dismiss={dismiss} /></Toned>}
   </>;
   return <AskProvider enabled={prefs.notes} first={note}>
     <View style={x.fill}>

@@ -48,7 +48,7 @@ export function bars(past: Past[], span: Span, what: Measure, today = civil()): 
     sofar.push(...rows);
     sum += value;
     const name = dayText(month + '-01', { month: 'long' });
-    return { rows: span === 'all' ? [...sofar] : rows, brief: briefly(span === 'all' ? sofar : rows, what), key: month, label: name.slice(0, 3), value: span === 'all' ? sum : value, full: span === 'all' ? 'Up to the end of ' + name : name };
+    return { rows: span === 'all' ? [...sofar] : rows, brief: briefly(span === 'all' ? sofar : rows, what), key: month, label: name.slice(0, 3), value: span === 'all' ? sum : value, full: span !== 'all' ? name : month === months[months.length - 1] ? 'Up to today' : 'Up to the end of ' + name };
   });
 }
 export const short = (n: number) => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'k' : String(n);

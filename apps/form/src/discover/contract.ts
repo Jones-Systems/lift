@@ -56,9 +56,11 @@ export type Prefs = {
 };
 
 /** A workout under way: which movement, and the sets finished for each. */
-export type Live = { workoutId: string; at: number; /** Sets finished, by movement key. */ done: Record<string, PlannedSet[]>; startedAt: number; /** Set while someone has paused or stepped away, so the clock waits for them. */ pausedAt?: number };
+export type Live = { workoutId: string; at: number; /** Sets finished, by movement key. */ done: Record<string, PlannedSet[]>; startedAt: number; /** Set while someone has paused or stepped away, so the clock waits for them. */ pausedAt?: number; /** A longer rest someone asked for, in milliseconds. It begins when they come back. */ rest?: number };
 /** A finished session, as History and Progress read it. */
-export type Finished = { id: string; date: string; name: string; minutes: number; weight: number; moves: string[]; snack?: boolean };
+export type Finished = { id: string; date: string; name: string; minutes: number; weight: number; moves: string[]; snack?: boolean;
+  /** The plan it came from, how many of its sets were done, and what to carry on from if it stopped early. */
+  workoutId?: string; sets?: number; of?: number; left?: Live };
 
 export type Host = {
   workouts: PlannedWorkout[];
@@ -73,6 +75,8 @@ export type Host = {
   setLive(live: Live | null): void;
   finished: Finished[];
   finish(session: Finished): () => void;
+  /** Carry on with one that stopped early. */
+  reopen(id: string): void;
   favourites: string[];
   favourite(id: string): void;
   reading: Record<string, Reading>;
@@ -114,6 +118,8 @@ export type Nav = {
   overlay: Overlay | null;
   open(overlay: Overlay): void;
   close(): void;
-  /** A short message above the bar, optionally with Undo. */
+  /** A short message above the bar, optionally with Undo. A workout under way says it in its own place. */
   say(text: string, undo?: () => void): void;
+  said: { text: string; undo?: () => void; n: number } | null;
+  hush(): void;
 };

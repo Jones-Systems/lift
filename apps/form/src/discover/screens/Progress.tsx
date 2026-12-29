@@ -44,11 +44,11 @@ function Column({ bar, top, i, on, press, weight }: { weight: boolean; bar: Bar;
   </Tap>;
 }
 
-/** How often one body area was worked: the longer the ground behind its name, the more often. Opens its movements. */
-function Area({ family, count, most, open }: { family: Family; count: number; most: number; open(): void }) {
+/** In how many sessions one body area was worked, with a bar under the words. Opens its movements. */
+function Area({ family, count, sessions, open }: { family: Family; count: number; sessions: number; open(): void }) {
   const skin = useSkin();
   const calm = useCalm();
-  const share = count / most;
+  const share = count / sessions;
   const grow = useRef(new Animated.Value(share)).current;
   useEffect(() => {
     if (calm) { grow.setValue(share); return; }
@@ -56,9 +56,9 @@ function Area({ family, count, most, open }: { family: Family; count: number; mo
     move.start();
     return () => move.stop();
   }, [calm, grow, share]);
-  return <Tap label={`${familyName[family]}: ${count} ${count === 1 ? 'time' : 'times'}. See these movements`} onPress={open} style={h.area} lift={0.4}>
-    <Animated.View style={[h.areaBar, { backgroundColor: skin.barQuiet, width: grow.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />
-    <View style={h.areaInner}><Words as="label">{familyName[family]}</Words><Words>{count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`}</Words></View>
+  return <Tap label={`${familyName[family]}: in ${count} of ${sessions} sessions. See these movements`} onPress={open} style={h.area} lift={0.4}>
+    <View style={h.areaInner}><Words as="label">{familyName[family]}</Words><Words soft>{count} of {sessions} {sessions === 1 ? 'session' : 'sessions'}</Words></View>
+    <View style={[h.areaTrack, { backgroundColor: skin.quiet }]}><Animated.View style={[h.areaBar, { backgroundColor: skin.bar, width: grow.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} /></View>
   </Tap>;
 }
 
@@ -79,10 +79,9 @@ export function ProgressScreen() {
   const top = Math.max(...list.map(bar => bar.value), 1);
   const counts = useMemo(() => {
     const seen: Record<Family, number> = { legs: 0, hips: 0, chest: 0, back: 0, arms: 0, middle: 0 };
-    for (const row of chosen?.rows ?? []) for (const id of row.moves) seen[movementById[id].family]++;
+    for (const row of chosen?.rows ?? []) for (const family of new Set(row.moves.map(id => movementById[id].family))) seen[family]++;
     return seen;
   }, [chosen]);
-  const most = Math.max(1, ...Object.values(counts));
   if (!chosen) return null;
   const sessions = chosen.rows.length;
   const worked = families.filter(family => counts[family]).sort((a, b) => counts[b] - counts[a]);
@@ -103,7 +102,7 @@ export function ProgressScreen() {
       {([['full', 'Workouts only'], ['brief', 'Short sessions only']] as const).map(([id, label]) => <Chip key={id} label={label} selected={kind === id} onPress={() => { setKind(kind === id ? 'all' : id); if (id === 'brief') setWhat('minutes'); pick(null); }} />)}
     </View>
     <Pinned style={g.block}><Words as="heading">What you worked</Words>
-      <View style={h.areas}>{worked.map(family => <Area key={family} family={family} count={counts[family]} most={most} open={() => nav.go({ screen: 'library', family })} />)}{rested.length > 0 && <Words soft>{worked.length ? 'Not this time: ' : 'Nothing here yet for '}{rested.join(', ')}.</Words>}</View>
+      <View style={h.areas}>{worked.map(family => <Area key={family} family={family} count={counts[family]} sessions={sessions} open={() => nav.go({ screen: 'library', family })} />)}{rested.length > 0 && <Words soft>{worked.length ? 'Not this time: ' : 'Nothing here yet for '}{rested.join(', ')}.</Words>}</View>
       <TextLink icon="history" label="See every workout" onPress={() => nav.go({ screen: 'history' })} />
     </Pinned>
   </Page>;

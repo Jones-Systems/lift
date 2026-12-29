@@ -28,6 +28,9 @@ export function sampleWorkouts(): PlannedWorkout[] {
 export const samplePrefs: Prefs = { textSize: 0, calm: false, unit: 'lb', rest: 60, spoken: false, notes: true };
 export const sampleFavourites = ['goblet-squat', 'glute-bridge', 'supported-row'];
 
+/** "10 lb each" when there is one in each hand. */
+export const held = (id: string, load: number | null, unit: Prefs['unit']) =>
+  load === null ? 'bodyweight' : weigh(load, unit) + (movementById[id]?.loadLabel.startsWith('Each') ? '\u00a0each' : '');
 /** "3 sets · 8 to 10 reps · 15 to 20 lb", always saying bodyweight when there is no weight. */
 export function setsLine(planned: PlannedMove, unit: Prefs['unit'] = 'lb') {
   const span = (values: number[]) => {
@@ -38,5 +41,5 @@ export function setsLine(planned: PlannedMove, unit: Prefs['unit'] = 'lb') {
   const reps = planned.sets.flatMap(s => s.reps ?? []), seconds = planned.sets.flatMap(s => s.seconds ?? []), loads = planned.sets.flatMap(s => s.load ?? []);
   const side = movementById[planned.id]?.perSide ? ' each\u00a0side' : '';
   return [`${count} ${count === 1 ? 'set' : 'sets'}`, seconds.length ? span(seconds) + ' seconds' + side : span(reps) + ' reps' + side,
-    loads.length ? [...new Set([Math.min(...loads), Math.max(...loads)])].map((load, i, all) => i < all.length - 1 ? String(inUnit(load, unit)) : weigh(load, unit)).join(' to ') : 'bodyweight'].join(' · ');
+    loads.length ? [...new Set([Math.min(...loads), Math.max(...loads)])].map((load, i, all) => i < all.length - 1 ? String(inUnit(load, unit)) : held(planned.id, load, unit)).join(' to ') : 'bodyweight'].join(' · ');
 }
