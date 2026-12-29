@@ -1,0 +1,35 @@
+{
+  "code": "M2",
+  "title": "Tempo",
+  "state": "ready",
+  "summary": "Tempo is now calm and grown-up: deep green while you move, light and quiet while you plan or read, with a realistic 3D person showing each exercise.",
+  "changes": [
+    "The rubber bands, stickers, slanted chips and bright extra colors are gone. One deep green, one light stone and one honey accent run through the whole app.",
+    "A realistic 3D adult in everyday clothes shows each exercise, and you can drag sideways to turn them. One person leads the usual workout and another leads the snacks.",
+    "Today offers a five-minute snack that starts right away. You can follow the time or count reps, record sets and weights, and count it toward your planned workout.",
+    "Reminders ask \"Do you have 5 minutes?\" only if you turn them on, on the days and hours you choose, and are just as easy to turn off.",
+    "In a workout the person, the cue, the timer and your place stay in view while you log. When you swap an exercise, move a day or change a set, it shows right there with Undo beside it.",
+    "Plan, Progress, History and Coach are light and easy to read, with real charts by week, month and lifetime. Snacks count in the minutes and the weight lifted."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Today", "path": "?journey=tempo&sample=week&screen=today" },
+    { "title": "Five-minute snacks", "path": "?journey=tempo&sample=week&screen=snacks" },
+    { "title": "Snack in progress", "path": "?journey=tempo&sample=week&screen=snack" },
+    { "title": "Snack done", "path": "?journey=tempo&sample=week&screen=snackdone" },
+    { "title": "Reminder on the lock screen", "path": "?journey=tempo&sample=week&screen=notice" },
+    { "title": "Reminder settings", "path": "?journey=tempo&sample=week&screen=reminders" },
+    { "title": "Start, asks first", "path": "?journey=tempo&sample=week&screen=start" },
+    { "title": "Workout", "path": "?journey=tempo&sample=week&screen=workout" },
+    { "title": "Rest", "path": "?journey=tempo&sample=week&screen=rest" },
+    { "title": "Pause", "path": "?journey=tempo&sample=week&screen=pause" },
+    { "title": "Finish", "path": "?journey=tempo&sample=week&screen=finish" },
+    { "title": "Plan", "path": "?journey=tempo&sample=week&screen=plan" },
+    { "title": "Plan, exercise open", "path": "?journey=tempo&sample=week&screen=exercise" },
+    { "title": "Edit workout", "path": "?journey=tempo&sample=week&screen=edit" },
+    { "title": "Progress", "path": "?journey=tempo&sample=week&screen=progress" },
+    { "title": "History", "path": "?journey=tempo&sample=week&screen=history" },
+    { "title": "Coach", "path": "?journey=tempo&sample=week&screen=coach" },
+    { "title": "Settings", "path": "?journey=tempo&sample=week&screen=settings" }
+  ]
+}

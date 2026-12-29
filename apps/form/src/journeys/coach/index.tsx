@@ -8,9 +8,9 @@ import type { Move, Routine, Session } from '../port';
 import { Icon } from '../shared/Icon';
 import { d, s } from '../shared/tokens';
 import { Action, Appearance, CircleButton, Copy, Link, Row, useColors } from '../shared/ui';
-import { Bands } from '../tempo/Bands';
+import { Cover } from '../tempo/Cover';
 import { Research } from './Research';
-import { coach, decorativeBands } from './tokens';
+import { coach } from './tokens';
 
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
@@ -93,7 +93,7 @@ function Workout({ j, routine, session, roomy }: {
         </View>
         {roomy && (harbor
           ? <Image accessible={false} source={require('../../../assets/journeys/dawn.jpg')} style={t.sunrise} />
-          : <View style={t.art}><Bands days={decorativeBands} quiet={j.quiet || j.data.prefs.reducedMotion} /></View>)}
+          : <View style={t.art}><Cover /></View>)}
       </View>
       {!!cue && <Copy variant="title" style={t.cue} live>{harbor ? `“${cue}”` : cue}</Copy>}
       {move.constraints.map(line => <Copy key={line} muted>{line}</Copy>)}

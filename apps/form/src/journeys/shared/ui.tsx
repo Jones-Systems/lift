@@ -5,7 +5,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Direction, Problem } from '../port';
 import { Icon, type Glyph } from './Icon';
-import { palettes, d, type, s } from './tokens';
+import { faceFor, palettes, d, type, s } from './tokens';
 
 const Skin = createContext({ variant: 'tempo' as Direction, large: false });
 export const Appearance = Skin.Provider;
@@ -18,7 +18,8 @@ export function Copy({ variant = 'body', children, color, style, live, muted, ce
   live?: boolean; muted?: boolean; center?: boolean;
 }) {
   const p = useColors();
-  const scale = useContext(Skin).large ? d.large : 1;
+  const { large, variant: voice } = useContext(Skin);
+  const scale = large ? d.large : 1;
   const t = type[variant];
   const title = variant === 'hero' || variant === 'title';
   return <Text accessibilityRole={title || variant === 'heading' ? 'header' : undefined}
@@ -26,7 +27,7 @@ export function Copy({ variant = 'body', children, color, style, live, muted, ce
     style={[s.shrink, {
       color: color ?? (muted ? p.muted : p.ink), fontSize: t.size * scale, lineHeight: t.line * scale,
       letterSpacing: variant === 'hero' ? p.titleSpacing : variant === 'title' ? p.subtitleSpacing : t.space,
-      fontFamily: variant === 'hero' ? p.headline : variant === 'title' ? p.title : t.face,
+      fontFamily: variant === 'hero' ? p.headline : variant === 'title' ? p.title : faceFor(voice, t.face),
     }, center && s.centerText, style]}>{children}</Text>;
 }
 

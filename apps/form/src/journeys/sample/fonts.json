@@ -1,6 +1,7 @@
 {
   "schema": "form.sample-fonts/v1",
   "faces": [
+    "Bricolage700",
     "AtkinsonNext400",
     "AtkinsonNext600",
     "AtkinsonNext700",
@@ -9,6 +10,7 @@
     "SchibstedGrotesk_600SemiBold",
     "SchibstedGrotesk_700Bold",
     "SchibstedGrotesk_800ExtraBold",
-    "IBMPlexMono_500Medium"
+    "IBMPlexMono_500Medium",
+    "BarlowSemiCondensed600"
   ]
 }

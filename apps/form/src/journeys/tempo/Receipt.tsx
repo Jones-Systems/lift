@@ -1,145 +1,165 @@
-import React from 'react';
-import { View } from 'react-native';
-import { civil, dayText, makeWeek, monday, shift, weekday } from '../dates';
+import React, { useMemo, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
+import { civil, dayText } from '../dates';
 import type { Journey } from '../model';
 import type { JourneyPort } from '../port';
-import { completed, count, duration, recap, setText, weightText } from '../progress/records';
-import { Bands } from './Bands';
-import { Reveal } from './Reveal';
-import { measures, motion, receiptStyle as t, s } from './tokens';
-import { Action, Brand, CircleButton, Page, T, useLayout } from './ui';
+import { count, duration, recap, weightText, type Highlight, type Workout } from '../progress/records';
+import { Celebrate, CelebrateLine } from './Celebrate';
+import { CelebrateCrew } from './CelebrateCrew';
+import { CelebrateFeel } from './CelebrateFeel';
+import { CelebrateNext, CelebrateWeek } from './CelebrateWeek';
+import { Credit } from './Credit';
+import { OnDeep, OnLight } from './Ground';
+import { EverySet } from './HistoryEntry';
+import { Icon } from './Icon';
+import { Arrive, Pop, Squeeze, useCount } from './motion';
+import { main } from './Movement';
+import { bigNumber } from './progress.tokens';
+import { r, show } from './receipt.tokens';
+import { useStage } from './stage';
+import { bestsBySession, minutesOf, useRows } from './stats';
+import { color, s } from './tokens';
+import { needOf, shortLine } from './Track';
+import { Action, CircleButton, Page, T, useLayout } from './ui';
 
-function weeks(data: JourneyPort, day: string) {
-  const rows = completed(data, data.prefs.unit, data.schedule?.value?.zone);
-  const mondayOfReceipt = monday(day);
-  return Array.from({ length: 6 }, (_, i) => {
-    const start = shift(mondayOfReceipt, (i - 5) * 7);
-    const cutoff = shift(start, weekday(day) - 1);
-    const finished = rows.filter(row => row.day >= start && row.day <= cutoff);
-    const seconds = finished.length && finished.every(row => row.seconds !== null)
-      ? finished.reduce((total, row) => total + (row.seconds ?? 0), 0) : null;
-    return {
-      start, seconds, current: i === 5,
-      label: dayText(start, { day: 'numeric', month: 'numeric' }),
-    };
-  });
-}
+type Finished = NonNullable<JourneyPort['receipt']>;
 
-function caption(seconds: number | null) {
-  if (seconds === null) return '—';
-  if (seconds && seconds < 60) return '<1';
-  return String(Math.round(seconds / 60));
-}
-
-function comparison(current: number | null, prior: number | null) {
-  if (current === null) return 'Elapsed time is unavailable for this week.';
-  if (prior === null) return `You’ve logged ${duration(current)} this week. There’s no matching time from last week.`;
-  const diff = current - prior;
-  if (!diff) return 'The same elapsed time as this point last week.';
-  return `${duration(Math.abs(diff))} ${diff > 0 ? 'more' : 'less'} than this time last week.`;
-}
-
-function TrainingMinutes({ j, day }: { j: Journey; day: string }) {
-  const { large, width } = useLayout();
-  const series = weeks(j.data, day);
-  const max = Math.max(...series.map(value => value.seconds ?? 0));
-  const peak = Math.min(measures.chartHeight, Math.max(measures.minPeak, max * measures.perMinute / 60));
-  const scale = peak / Math.max(1, max);
-  const prior = series[4].seconds;
-  const now = series[5].seconds;
-  const partial = j.data.historyLoading || !!j.data.moreHistory || !!j.data.problem;
-  const message = j.data.historyLoading ? 'Updating your training history…'
-    : partial ? 'Showing available sessions. Weekly totals may be incomplete.' : comparison(now, prior);
-  const end = dayText(day, { weekday: 'long' });
-  const compact = large || width < 360;
-  return <View style={t.history}>
-    <T kind="value" accessibilityRole="header">Elapsed minutes</T>
-    <T kind="detail" style={s.muted}>Through {end} each week, including breaks</T>
-    <View testID="graph" style={compact ? t.split : t.chart}>
-      {series.map(({ label, start, current, seconds }, i) => {
-        const name = current ? 'Now' : label;
-        const text = seconds === null ? 'Time unavailable' : duration(seconds);
-        const description = 'Week of ' + dayText(start, { month: 'long', day: 'numeric' }) + ', ' + text;
-        const height = (seconds ?? 0) * scale;
-        return compact ? (
-          <View key={start} style={[s.line, t.split]} accessible accessibilityLabel={description}>
-            <View style={s.spread}>
-              <T kind="label" style={current && s.accent}>{name}</T>
-              <T kind="label" style={s.shrink}>{text}</T>
-            </View>
-            {height > 0 && <View style={[t.bar, current && t.currentBar, { width: height, height: measures.barThickness }]} />}
-          </View>
-        ) : (
-          <View key={start} style={t.column} accessible accessibilityLabel={description}>
-            <T kind="small" style={s.tabular}>{caption(seconds)}</T>
-            {height > 0 && <Reveal quiet={j.quiet} delay={i * motion.stagger}
-              style={[t.bar, current && t.currentBar, { height }]} />}
-            <T kind="caption" style={s.tabular}>{name}</T>
-          </View>
-        );
-      })}
-    </View>
-    <T accessibilityLiveRegion="polite">{message}</T>
-    {j.data.moreHistory && <Action label="Load earlier workouts" kind="link" onPress={j.data.moreHistory} />}
+function Lifted({ value, unit, low }: { value: number; unit: string; low: boolean }) {
+  const { width, scale } = useLayout();
+  const shown = useCount(value);
+  const text = weightText(value);
+  return <View testID="recap-lifted" accessible accessibilityLabel={`${text} ${unit}`} style={r.lifted}>
+    <T kind="giant" style={[s.tabular, bigNumber(text, (width - 64) * (low ? show.small : 1), low ? show.small * scale : scale)]}>{shown === value ? text : weightText(Math.round(shown))}</T>
+    <T kind="sub">{unit}</T>
   </View>;
 }
 
-/** The finish in numbers: total lifted, personal records and pace, all from saved sets. */
-function Kinetic({ j, receipt }: { j: Journey; receipt: NonNullable<JourneyPort['receipt']> }) {
-  const { row, unit, records, top, first, pace, lastPace } = recap(j.data, receipt);
+/** The heaviest set behind a mark. When several weigh the same, the one with the most reps is the best one. */
+function heaviest(receipt: Finished, mark: Highlight) {
+  const sets = receipt.sets.flatMap(entry => {
+    const move = receipt.routine.moves.find(item => item.key === entry.key);
+    return move?.kind === 'weighted' && move.name === mark.name && move.loadLabel.trim() === mark.basis && entry.kg !== null ? [{ entry, move, kg: entry.kg, reps: entry.reps ?? 0 }] : [];
+  });
+  return sets.sort((a, b) => b.kg - a.kg || b.reps - a.reps)[0];
+}
+
+/** What is worth knowing about this workout, most telling first, and how much of it the first screen holds. */
+function useStory(j: Journey, receipt: Finished) {
+  const { row, unit, marks, records, first } = recap(j.data, receipt);
+  const say = (mark: Highlight) => { const best = heaviest(receipt, mark); return best ? shortLine(best.entry, best.move, unit) : ''; };
+  const [top] = marks.map(mark => ({ mark, best: heaviest(receipt, mark) })).filter(({ best }) => best).sort((a, b) => b.best.kg - a.best.kg || b.best.reps - a.best.reps);
+  const { rows } = useRows(j);
+  const low = useLow(), { large } = useLayout();
+  const earlier = rows.filter(item => item.session.id !== receipt.id);
+  const biggest = earlier.length > 0 && row.lifted > Math.max(...earlier.map(item => item.lifted));
+  const full = receipt.routine.moves.every(move => receipt.sets.filter(set => set.key === move.key).length >= needOf(receipt, move));
+  const minutes = minutesOf(row), time = minutes === null ? null : count(minutes, 'minute');
+  const before = earlier.filter(item => item.session.routine.id === receipt.routine.id)
+    .reduce<(typeof rows)[number] | null>((last, item) => last && last.session.startedAt > item.session.startedAt ? last : item, null);
+  const more = before && row.lifted > before.lifted ? Math.round(row.lifted) - Math.round(before.lifted) : 0;
+  const facts = [row.lifted > 0 && count(receipt.sets.length, 'set'), time].filter(Boolean).join(' · ');
+  const lines: { key: string; text: string; better?: boolean; label?: string }[] = [
+    ...records.slice(0, 3).map(mark => ({ key: mark.name + mark.basis, label: `Personal record, ${mark.name}, ${say(mark)}`, better: true, text: `New best: ${mark.name}, ${say(mark)}` })),
+    ...(!records.length && biggest ? [{ key: 'biggest', better: true, text: 'Your most weight in one workout' }] : []),
+    ...(more > 0 ? [{ key: 'more', better: true, text: `${weightText(more)} ${unit} more than last time` }] : []),
+    ...(!records.length && top ? [{ key: 'top', text: first ? `First saved workout · ${top.mark.name} · ${say(top.mark)}` : `Best set: ${top.mark.name}, ${say(top.mark)}` }] : []),
+  ].slice(0, 3);
+  // A small phone keeps room for the question below, so what does not fit here is told with the details.
+  const fit = !low ? 3 : large ? Number(!!lines[0]?.better) : 2;
+  return { title: full ? `${receipt.routine.name} is done` : low && large ? 'Workout saved' : 'Your workout is saved', total: row.lifted > 0 ? row.lifted : receipt.sets.length,
+    unit: row.lifted > 0 ? unit + ' lifted' : receipt.sets.length === 1 ? 'set done' : 'sets done', facts, lines: lines.slice(0, fit), more: lines.slice(fit) };
+}
+const useLow = () => useWindowDimensions().height < show.short;
+
+/** The first screen after finishing: the light comes up once, the total arrives, and the week shows this one done. */
+function Celebration({ j, story }: { j: Journey; story: ReturnType<typeof useStory> }) {
+  const low = useLow();
+  const { title, total, unit, facts, lines } = story;
+  return <View style={[r.hero, low && r.heroLow]}>
+    <Celebrate />
+    {!low && <T kind="title" testID="heading" accessibilityRole="header" {...main}>{title}</T>}
+    <Lifted value={total} unit={unit} low={low} />
+    <T kind="label" style={s.soft}>{facts}</T>
+    {lines.length > 0 && <View style={[r.lines, low && r.linesShort]}>{lines.map(({ key, text, ...line }, i) => <CelebrateLine key={key} index={i} {...line}>{text}</CelebrateLine>)}</View>}
+    <CelebrateWeek j={j} />
+  </View>;
+}
+
+/** What was done, set by set, and its pace beside the last time. Quiet detail for people who want it. */
+function Details({ j, receipt, more }: { j: Journey; receipt: Finished; more: { key: string; text: string }[] }) {
+  const { row, unit, pace, lastPace } = recap(j.data, receipt);
+  const { rows } = useRows(j);
+  const bests = useMemo(() => bestsBySession(rows).get(receipt.id), [receipt.id, rows]);
   const per = (seconds: number) => duration(Math.max(1, Math.round(seconds))) + ' per set';
-  return <Reveal quiet={j.quiet} style={t.kinetic}>
-    <View testID="recap-lifted" accessible style={t.liftedRow}>
-      <T kind="display" style={s.accent}>{row.lifted > 0 ? weightText(row.lifted) : String(receipt.sets.length)}</T>
-      <T kind="label">{row.lifted > 0 ? unit + ' lifted' : receipt.sets.length === 1 ? 'set saved' : 'sets saved'}</T>
-    </View>
-    <View style={t.underline} />
-    {records.slice(0, 2).map(mark => <View key={mark.name + mark.basis} style={s.inline} accessible
-      accessibilityLabel={`Personal record, ${mark.name}, ${setText(mark)}`}>
-      <View style={t.pr}><T kind="caption">PR</T></View>
-      <T kind="label" style={s.shrink}>{mark.name} · {setText(mark)}</T>
-    </View>)}
-    {!records.length && top && <T kind="detail" style={s.muted}>{first ? 'First saved workout · ' : 'Heaviest set · '}{top.name} · {setText(top)}</T>}
-    {pace !== null && <T kind="detail" style={s.muted}>{'Pace · ' + per(pace) + ', rests included'}</T>}
-    {pace !== null && lastPace !== null && <T kind="detail" style={s.muted}>{'Last time · ' + per(lastPace)}</T>}
-  </Reveal>;
+  const total = row.lifted > 0;
+  if (pace === null && !j.data.sample && !more.length && !total) return null;
+  return <View style={r.block}>
+    <T kind="sub" accessibilityRole="header">More about this workout</T>
+    {more.map(({ key, text }) => <T key={key} style={s.top8}>{text}</T>)}
+    {j.data.sample && <Sets row={row} unit={unit} bests={bests} />}
+    {(pace !== null || total) && <View style={r.numbers}>
+      {total && <T kind="detail" style={s.muted}>{`${unit === 'kg' ? 'Kilograms' : 'Pounds'} lifted · Counts the weight you entered, once for each rep.`}</T>}
+      {pace !== null && <T kind="detail" style={s.muted}>{'Pace · ' + per(pace) + ', rests included'}</T>}
+      {pace !== null && lastPace !== null && <T kind="detail" style={s.muted}>{'Last time · ' + per(lastPace)}</T>}
+    </View>}
+  </View>;
+}
+function Sets({ row, unit, bests }: { row: Workout; unit: 'lb' | 'kg'; bests?: Set<string> }) {
+  const [open, setOpen] = useState(false);
+  return <>
+    <Squeeze accessibilityRole="button" accessibilityLabel="View workout" accessibilityHint="Shows every set here." accessibilityState={{ expanded: open }} aria-expanded={open}
+      onPress={() => setOpen(!open)} style={r.fold}>
+      <T kind="label" style={s.accent}>View workout</T>
+      <Pop mark={open}><Icon name={open ? 'up' : 'down'} size={20} tint={color.action} /></Pop>
+    </Squeeze>
+    {open && <View style={r.sets}><EverySet row={row} unit={unit} bests={bests} /></View>}
+  </>;
 }
 
 export function Receipt({ j }: { j: Journey }) {
-  const { width, large } = useLayout();
-  const { receipt, schedule } = j.data;
-  const calendar = schedule?.value;
+  const { receipt } = j.data;
   if (!receipt?.completedAt) return <Page id="tempo-receipt">
     <T kind="page" accessibilityRole="header" style={s.top24}>No workout to display</T>
     <Action style={s.top24} label="Return to Today" onPress={j.home} />
   </Page>;
-  const { row } = recap(j.data, receipt);
-  const today = calendar?.today ?? civil();
-  const week = makeWeek(j.data, row.day);
-  const next = calendar?.days.filter(d => d.status === 'planned' && d.date > today)
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
-  const full = receipt.routine.moves.every(move => receipt.sets.filter(set => set.key === move.key).length >= move.sets);
-  const stats = [row.seconds === null ? 'Time unavailable' : duration(row.seconds), count(receipt.sets.length, 'set'),
-    week.target && week.completed <= week.target ? `${week.completed} of ${count(week.target, 'day')} complete` : count(week.completed, 'training day')];
-  const stack = large || width < 375;
-  return <Page id="tempo-receipt">
-    <View style={s.header}>
-      <T kind="label" style={s.shrink}>{dayText(row.day)}</T>
-      <CircleButton label="Return to Today" icon="close" onPress={j.home} />
-    </View>
-    <View style={t.content}>
-      <T kind="page" testID="heading" accessibilityRole="header">{receipt.routine.name}, {full ? 'done.' : 'logged.'}</T>
-      <T style={s.muted}>{stats.join(' · ')}</T>
-    </View>
-    <Kinetic j={j} receipt={receipt} />
-    {week.target > 0 ? <View style={t.art} testID="bands"><Bands days={week.target} quiet={j.quiet} /></View> : <Brand />}
-    <TrainingMinutes j={j} day={row.day} />
-    {j.data.account && receipt.sets.length > 0 &&
-      <Action label="How did it feel?" kind="link" onPress={() => j.go('reflection', { session: receipt })} />}
-    {next && <T kind="label" style={s.top20}>Up next · {dayText(next.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {next.planName}</T>}
-    <View style={[t.footer, stack ? s.stack : s.pair]}>
-      <Action label="View workout" kind="secondary" style={!stack && s.expand} onPress={() => j.go('detail', { session: receipt })} />
-      <Action label="This week" testID="primary" style={!stack && s.expand} onPress={() => j.go('week')} />
-    </View>
-  </Page>;
+  return <Saved j={j} receipt={receipt} at={receipt.completedAt} />;
+}
+
+function Saved({ j, receipt, at }: { j: Journey; receipt: Finished; at: string }) {
+  const stage = useStage();
+  const { schedule } = j.data;
+  const { large } = useLayout();
+  const low = useLow();
+  const story = useStory(j, receipt);
+  const calendar = schedule?.value;
+  const day = civil(at, calendar?.zone);
+  // A second workout on the same day adds minutes, not another day for the crew.
+  const counted = (j.week.days.find(item => item.iso === day)?.sessions.length ?? 1) < 2;
+  const done = <Action kind="link" label="Done" onPress={j.home} />;
+  return <OnLight><Page id="tempo-receipt" flush footer={<View style={low ? r.footLow : r.foot}>
+    {low && done}
+    <View style={low && s.fill}>{j.data.sample ? <Action testID="primary" icon={low && large ? undefined : 'history'} label="See it in History" onPress={() => stage.history(receipt.id)} />
+      : <Action testID="primary" label="View workout" onPress={() => j.go('detail', { session: receipt })} />}</View>
+    {!low && done}
+  </View>}>
+    <OnDeep>
+      <View style={r.top}>
+        {low ? <View style={s.shrink}>
+          {!large && <T kind="caption" style={s.soft}>{dayText(day)}</T>}
+          <T kind="title" testID="heading" accessibilityRole="header" {...main}>{story.title}</T>
+        </View> : <T kind="label" style={[s.shrink, s.soft]}>{dayText(day)}</T>}
+        <CircleButton label="Return to Today" icon="close" onPress={j.home} />
+      </View>
+      <Celebration j={j} story={story} />
+    </OnDeep>
+    <Arrive from="below" style={[r.panel, low && r.panelLow]}>
+      {j.data.sample ? <CelebrateFeel session={receipt.id} />
+        : receipt.sets.length > 0 && <Action label="How did it feel?" kind="secondary" onPress={() => j.go('reflection', { session: receipt })} />}
+      <CelebrateCrew j={j} counted={counted} />
+      <CelebrateNext j={j} />
+      <Details j={j} receipt={receipt} more={story.more} />
+      {j.data.moreHistory && <Action label="Load earlier workouts" kind="link" style={r.earlier} onPress={j.data.moreHistory} />}
+      <Credit />
+    </Arrive>
+  </Page></OnLight>;
 }

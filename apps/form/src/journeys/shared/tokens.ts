@@ -17,11 +17,13 @@ export const palettes = {
     headline: fonts.serif, title: fonts.serif, titleSpacing: -1.15, subtitleSpacing: -0.65, buttonRadius: 19, inset: 24, radius: 22,
   },
   tempo: {
-    ...base, paper: '#FFFFFF', ink: '#10172F', muted: '#515E76', action: '#1F45F4', down: '#1131C2',
-    tint: '#EAF0FF', light: '#F4F6FA', rule: '#D8DFED', pop: '#D6FA58', pale: '#F0FAC6',
-    headline: fonts.heavy, title: fonts.bold, titleSpacing: -1.55, subtitleSpacing: -0.9, buttonRadius: 32, inset: 22, radius: 16,
+    ...base, paper: '#F1F0EA', ink: '#1C2B2A', muted: '#4D5E5A', action: '#1D5650', down: '#133E3B',
+    tint: '#DAE4DE', light: '#E6E7DF', rule: '#CFD6CE', pop: '#E3B062', pale: '#F3E7CF',
+    headline: fonts.bold, title: fonts.bold, titleSpacing: -0.6, subtitleSpacing: -0.3, buttonRadius: 32, inset: 22, radius: 26,
   },
 };
+/** Tempo keeps its headings a step lighter than the shared heavy face. */
+export const faceFor = (variant: Direction, face: string) => variant === 'tempo' && face === fonts.heavy ? fonts.bold : face;
 export type Palette = (typeof palettes)[Direction];
 
 export const type = {

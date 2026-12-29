@@ -6,6 +6,7 @@ import { makeWeek } from '../../src/journeys/dates';
 import type { Journey } from '../../src/journeys/model';
 import type { Entry, JourneyPort, Move, Session } from '../../src/journeys/port';
 import { Progress, SessionDetail } from '../../src/journeys/progress';
+import { loadOf, nextLoad, shownLoad } from '../../src/journeys/tempo/load';
 import { completed, highlights, ledger, summarize, workout } from '../../src/journeys/progress/records';
 
 const press: Move = {
@@ -235,4 +236,15 @@ describe('Journey progress', () => {
     await fireEvent.press(button('Back'));
     expect(j.back).toHaveBeenCalledTimes(1);
   });
+});
+
+test('Tempo reads a weight the way a dumbbell is marked, in either unit', () => {
+  const twenty = 20 * 0.45359237;
+  expect(shownLoad(twenty, 'lb')).toBe(20);
+  expect(shownLoad(twenty, 'kg')).toBe(9);
+  expect(shownLoad(9.3, 'kg')).toBe(9.3);
+  expect(shownLoad(10, 'lb')).toBe(22);
+  expect(loadOf(twenty, 'kg')).toBe('9');
+  expect(loadOf(102.5, 'lb')).toBe('102.5');
+  expect([nextLoad(9, 2.5, 1), nextLoad(10, 2.5, 1), nextLoad(12.5, 2.5, -1), nextLoad(8, 1, 1)]).toEqual([10, 12.5, 10, 9]);
 });

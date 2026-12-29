@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
+import type { PreviewScreen } from './tempo/preview';
 import type { Direction, Draft, Entry, Guide, JourneyPort, Move, Routine, Session, Setup } from './port';
 
 export type Tab = 'today' | 'plan' | 'library' | 'progress' | 'coach';
 export type Page = Tab | 'setup' | 'preview' | 'workout' | 'receipt' | 'shorten' | 'adjust' |
-  'settings' | 'evidence' | 'week' | 'reschedule' | 'guide' | 'detail' | 'sets' | 'finish' | 'cues' | 'reflection';
+  'settings' | 'evidence' | 'week' | 'reschedule' | 'guide' | 'detail' | 'sets' | 'finish' | 'cues' | 'reflection' |
+  /** Tempo's own list of past workouts. */ 'history';
 export type Route = { page: Page; guide?: Guide; session?: Session; date?: string; origin?: 'setup' };
 export type Day = {
   iso: string; /** Mon … Sun */
@@ -60,6 +62,8 @@ export type Journey = {
 };
 export type PresentationProps = {
   j: Journey;
+  /** Tempo: the screen a preview link asked for. */
+  opening?: PreviewScreen; temporary?: boolean;
   /** Populated for every screen other than setup, today, workout, receipt. Renders its own header and scroll area. */
   children?: ReactNode;
 };

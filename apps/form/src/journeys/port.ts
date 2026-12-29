@@ -70,7 +70,7 @@ export type AccountLinks = {
 /** One body-weight check-in per civil date, in kilograms. */
 export type Weighing = { date: string; kg: number };
 /** Optional body-weight log. Sample journeys keep it on this device; accounts do not offer one yet. */
-export type BodyLog = { entries: Weighing[]; log(kg: number): void };
+export type BodyLog = { entries: Weighing[]; log(kg: number): void; /** Takes today's check-in away again. */ remove?(): void };
 
 /** Presentation data only. Transport, authentication, revisions and pending command keys stay with the owner. */
 export type JourneyPort = {

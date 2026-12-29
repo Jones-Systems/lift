@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { Action, Copy, Link, Screen, useColors, Well } from './ui';
 import { s } from './tokens';
 
-const reading = [
+export const reading = [
   {
     title: 'Strength can grow with you',
     insight: 'You can build strength and muscle well into older adulthood.',
