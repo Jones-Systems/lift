@@ -29,7 +29,7 @@ const letter = `<aside class="letter" data-letter hidden aria-labelledby="letter
 
 /** What stands beside the words in each opening, and where its buttons lead when that differs. */
 const besides = {
-  takeover: '<div class="w-open-person" role="img" aria-label="A person rises from a bench."></div>',
+  takeover: '<div class="w-open-person" role="img" aria-label="A person walks upright with a dumbbell in each hand."></div>',
   coach: `<div class="w-open-talk"><div data-open-talk>${parts.talkLog(OPENING_TALK, {topic: 0, answer: null, applied: false})}</div><p class="w-js">In a moment I will ask you one question. You can skip it.</p></div>`
 };
 const starts = {

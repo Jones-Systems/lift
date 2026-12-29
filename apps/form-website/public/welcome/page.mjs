@@ -122,10 +122,11 @@ export function startPage({ask}) {
       setOrder(was.order, next.order);
       for (const item of touched) if (was.shown[item] !== next.shown[item]) draw(item);
       rest = order.reduce((sum, item) => sum + drawLine(item), 0);
+      label();
     });
     if (rest) window.scrollBy({top: rest, behavior: 'instant'});
     for (const item of ahead) nodes.get(item).classList.toggle('is-forming', touched.has(item));
-    label(); save(); tell('answer');
+    save(); tell('answer');
     // `none`: all of it was seen. `skipped`: only parts above the reader were still unseen.
     const none = next.order.every(item => next.seen.includes(item));
     return {start: ahead[0] ?? null, none, skipped: !none && !ahead.length};

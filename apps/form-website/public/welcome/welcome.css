@@ -70,9 +70,8 @@ html:not(.w-on) .s-question{display:none}
   .w-takeover .w-open-in{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:1fr auto;column-gap:2rem;align-items:end}
   .w-takeover .w-open h1{font-size:clamp(3.8rem,7.3vw,6.4rem)}
   .w-takeover .w-open-side{margin:clamp(1.6rem,3vw,2.6rem) 0 clamp(3rem,6vw,5rem)}
-  .w-takeover .w-open-person{grid-column:2;grid-row:1/span 2;height:min(40rem,calc(100svh - 8rem));margin-left:-3rem}
+  .w-takeover .w-open-person{grid-column:2;grid-row:1/span 2;height:min(43rem,calc(100svh - 8.4rem));margin-left:-2rem}
 }
-@media(max-width:60rem){.w-open-person{height:19rem;margin-top:1rem}}
 .w-open{padding:clamp(3.5rem,10vw,9rem) var(--gut) clamp(4rem,9vw,8rem)}
 .w-open-in{max-width:76rem;margin:auto}
 .w-open h1{font-size:clamp(2.9rem,8.6vw,7.4rem);line-height:.98;letter-spacing:-.038em;max-width:11.5ch}
@@ -539,6 +538,13 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .day-plan,.s-app .phone,.record,.asks{margin-top:2.4rem}
   .s-app .phone{width:min(24rem,100%);margin-inline:auto}
   .s-week .w-head p{margin-top:1.3rem}
+  /* The person stands beside the text, with the head next to the end of the headline. */
+  .w-takeover .w-open-in{display:grid;grid-template-columns:minmax(0,1fr) clamp(8.6rem,36vw,17rem);column-gap:.6rem}
+  .w-takeover .w-open h1,.w-takeover .w-open-act{grid-column:1/-1}.w-takeover .w-open-side{display:contents}
+  .w-takeover .w-open-side>p:first-child{grid-row:2;margin-top:1.6rem;font-size:clamp(1.125rem,2.6vw,1.5rem);line-height:1.45}
+  .w-takeover .w-open-person{grid-column:2;grid-row:2;height:auto;min-height:17rem;margin:-3.4rem -.6rem 0 0}
+  .w-takeover .w-open-act{grid-row:3;margin:1.5rem 0 2.8rem}
+  @media(min-width:40.01rem){.w-takeover .w-open h1,.w-takeover .w-open-act{grid-column:1}.w-takeover .w-open-person{grid-row:1/span 3;margin-top:0}}
   .w-section .w-open{padding-block:2.2rem 2.8rem}
   .w-section .w-open-side{margin:1.8rem 0 0;max-width:36rem}.w-section .w-open-act{margin-top:1.4rem}
   .w-section .w-open h1{font-size:clamp(min(3.4rem,17.2vw),17.2vw,9.5rem);line-height:.93;max-width:9ch}
@@ -549,6 +555,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .w-foot{grid-template-columns:1fr}.w-credit{grid-column:1}
 }
 @media(max-width:60rem) and (max-height:46rem){.take-in{gap:.6rem;padding-top:1.1rem}.take h2{font-size:clamp(1.6rem,7.6vw,2.2rem)}.take-words{padding-right:3.6rem}.take-words p{margin-right:-3.6rem;margin-top:.6rem}.take .q-pick{min-height:3.35rem}.take .q-label{font-size:1.25rem}.take .q-hint{margin:0;font-size:1rem}}
+@media(max-width:22rem){.w-takeover .w-open-in{display:block}.w-takeover .w-open-side{display:block}.w-takeover .w-open-person{margin:0}.w-header{gap:.4rem;padding-inline:.9rem}.w-chip{padding-inline:.7rem .6rem!important;gap:.3rem!important}.w-menu{padding-inline:.8rem!important}}
 @media(max-width:40rem){
   body{font-size:1.125rem}
   .w-chip i{position:relative;width:.55rem;height:.55rem;margin:-.25rem .15rem 0 0;font-size:0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}.w-chip{flex:0 1 auto;min-width:0;gap:.45rem;padding-inline:.8rem;font-size:1rem;white-space:normal}.w-chip em{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.w-chip b{display:inline-block}.w-chip b::first-letter{text-transform:uppercase}
