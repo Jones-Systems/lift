@@ -21,7 +21,7 @@ export const MOVES: Record<MoveId, Move> = {
   pushup: { id: 'pushup', name: 'Raised push-up', plain: 'push-ups', motion: 'floor', days: 'Tue, Fri', history: [5, 6, 6, 7, 8, 8, 9, 10, 10], unit: 'reps', sets: 2, reps: '10', like: 'Pushing yourself up with your arms.', not: 'Your hands are on a bench here. The floor is lower.', cue: 'Keep one long line' },
   calf: { id: 'calf', name: 'Calf raise', plain: 'calf raises', motion: 'toes', days: 'Fri', history: [10, 10, 12, 12, 14, 14, 15, 16, 16], unit: 'reps', sets: 2, reps: '16', like: 'Pushing off at every step, uphill most of all.', not: 'A long day of walking is hours, not sixteen reps.', cue: 'Rise, pause, lower' },
 };
-export const amount = (id: MoveId, at = -1): string => { const m = MOVES[id], n = m.history.at(at) ?? 0; return m.unit === 'reps' ? `${n} reps` : n === 0 ? 'no weight' : m.each ? `2 × ${n} kg` : `${n} kg`; };
+export const amount = (id: MoveId, at = -1): string => { const m = MOVES[id], n = m.history.at(at) ?? 0; return m.unit === 'reps' ? `${n} reps` : n === 0 ? 'no weight' : m.each ? `2\u00a0×\u00a0${n}\u00a0kg` : `${n}\u00a0kg`; };
 /** "from 8 kg to 14 kg". What was lifted, and nothing about what it means. */
 export const change = (id: MoveId): string => `${amount(id, 0)} in January, ${amount(id)} now`;
 

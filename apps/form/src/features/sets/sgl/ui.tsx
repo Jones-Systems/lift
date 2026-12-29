@@ -120,11 +120,11 @@ export function Grow({ to, h, bg, r = 6, tall, style }: { to: number; h: number;
   return <Reanimated.View style={[tall ? { width: h } : { height: h }, { backgroundColor: bg, borderRadius: r }, a, style]} />;
 }
 /** What just changed, where it changed, with Undo beside it. */
-export function Changed({ text, onUndo, testID = 'sgl-undo' }: { text: string | null; onUndo?: () => void; testID?: string }) {
+export function Changed({ text, onUndo, testID = 'sgl-undo', bg }: { text: string | null; onUndo?: () => void; testID?: string; /** For a change shown on a tinted surface. */ bg?: string }) {
   const look = useLook(); if (!text) return null;
   return (
     <Appear key={text}>
-      <Row g={12} px={16} py={6} r={look.radius} bg={look.tint} between>
+      <Row g={12} px={16} py={6} r={look.radius} bg={bg ?? look.tint} between>
         <View accessibilityLiveRegion="polite" style={{ flex: 1 }}><T v="small">{text}</T></View>
         {onUndo ? <Tap onPress={onUndo} testID={testID} px={6}><T v="strong" c="accent">Undo</T></Tap> : null}
       </Row>

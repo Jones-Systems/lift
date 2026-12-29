@@ -45,7 +45,7 @@ function Sizes({ of, at, label }: { of: number; at: number; label?: string }) {
 export default function V7({ start }: VersionProps) {
   const look = useLook(), { calm, height } = useFrame(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start)), p = s.piece;
   const [tab, setTab] = useState<TabId>('today'), [view, setView] = useState<'home' | 'choose' | 'do' | 'how'>('home'), [open, setOpen] = useState<number | null>(null), [words, setWords] = useState(''), [worry, setWorry] = useState(false), [how, setHow] = useState<string | null>(null), [plays, setPlays] = useState(0), [playKey, setPlayKey] = useState(0), [real, setReal] = useState(false), [menu, setMenu] = useState(false);
-  const last = s.runs.find((r) => !r.real), full = !!p && s.set.every((n, i) => n === p.dials[i].steps.length - 1), more = grew(s.set, last?.set), home = () => { setView('home'); setTab('today'); setWorry(false); setHow(null); setOpen(null); setMenu(false); };
+  const last = s.runs.find((r) => !r.real), full = !!p && s.set.every((n, i) => n === p.dials[i].steps.length - 1), more = grew(s.set, last?.set), backed = p && last?.how === 'Too much' ? p.dials.filter((_, i) => s.set[i] < last.set[i]).map((d) => d.name.toLowerCase()) : [], home = () => { setView('home'); setTab('today'); setWorry(false); setHow(null); setOpen(null); setMenu(false); };
   const at = (i: number, n: number) => s.set.map((q, j) => (j === i ? n : q));
   const begin = (x: Piece) => { set({ piece: x, set: x.dials.map(() => 0), runs: [], status: 'on', ran: false }, 'Set to its smallest size.'); setWords(''); home(); };
   const save = (nextSet: readonly number[], text: string) => { set({ runs: [{ when: 'Today', set: s.set, how: how ?? 'About right' }, ...s.runs.filter((r) => r.when !== 'Today' || r.real)], set: nextSet, ran: true }, text); home(); };
@@ -61,8 +61,9 @@ export default function V7({ start }: VersionProps) {
       <Col r={look.radius} bg={look.soft} clip><Person motion={p.motion} at={p.at} plays={plays} playKey={playKey} onDone={() => setPlays(0)} high={Math.round(height * 0.32)} look={look.id} behind={look.soft} label={`3D person: ${p.name}`} />
         <Tap onPress={() => { setPlays(2); setPlayKey(playKey + 1); }} label="Show the movement again" center w={k.target} h={k.target} r={k.target} bg={look.paper} style={{ position: 'absolute', right: k.dot, bottom: k.dot }}><Pic name="play" c={look.accent} size={k.iconSmall} /></Tap></Col>
       <T v="title" header>Once, in your own time</T>
+      {p.safe ? <T v="strong">{p.safe}</T> : null}
       <Row g={22} wrap>{p.dials.map((d, i) => <Col key={d.name}><T v="small" c="mute">{d.name}</T><T v="head">{d.steps[s.set[i]]}</T></Col>)}</Row>
-      <T>{p.how}</T>{p.safe ? <T v="strong">{p.safe}</T> : null}
+      <T>{p.how}</T>
       <Credit />
     </Page>
   );
@@ -103,11 +104,12 @@ export default function V7({ start }: VersionProps) {
           : s.status === 'done' ? <Col g={12}><T v="title" header>No more rehearsals for this one</T><T>{`${p.name}. You said you don’t need them now. The exercises stay in your plan.`}</T><Btn label="Rehearse something else" onPress={() => { quiet(); setView('choose'); }} testID="sgl-next-one" /><Btn kind="text" label="One more, to keep it" onPress={() => set({ status: 'on' }, 'Back after today’s sets.')} testID="sgl-again" /></Col>
             : <Col g={10}>
               <Col g={2}><T c="mute">{s.ran ? 'Friday, after your sets' : 'After today’s sets, a rehearsal'}</T><T v="title" header>{p.name}</T></Col>
-              {last?.how === 'Too much' && !said ? <T c="mute">Last time was too much, so the bags went back a size.</T> : null}
+              {backed.length && !said ? <T c="mute">{`Last time was too much. One size smaller now: ${backed.join(', ')}.`}</T> : null}
               <Col>{p.dials.map((d, i) => { const o = open === i; return (
                 <Col key={d.name}>{i ? <Hair /> : null}<Tap onPress={() => { quiet(); setOpen(o ? null : i); }} open={o} py={8} label={`${d.name}: ${d.steps[s.set[i]]}. Change it.`} testID={`sgl-dial-${i}`}><Row g={12}><T c="mute" style={{ minWidth: k.mini }}>{d.name}</T><T v="head" flex>{d.steps[s.set[i]]}</T><Sizes of={d.steps.length} at={s.set[i]} /></Row></Tap>
                   {o ? <Appear><Col pb={12}><Chips>{d.steps.map((x, n) => <Chip key={x} label={x} on={n === s.set[i]} onPress={() => set({ set: at(i, n) })} testID={`sgl-size-${n}`} />)}</Chips></Col></Appear> : null}</Col>); })}</Col>
               {more > 1 ? <Appear><T c="mute">{`${more === 2 ? 'Two' : 'Three'} things are bigger than last time. If it gets hard, you won’t know which one did it.`}</T></Appear> : full ? <T c="mute">{`This is full size. What it leaves out: ${low(p.leaves)}`}</T> : null}
+              {p.safe ? <T c="mute">{p.safe}</T> : null}
               <Btn label={s.ran ? 'Look at it' : 'Open the rehearsal'} onPress={() => { quiet(); setPlays(calm ? 0 : 2); setPlayKey(playKey + 1); setView('do'); }} testID="sgl-open" />
             </Col>}
       <TodaysWorkout onOpen={() => setTab('workout')} plain={!!p && s.status === 'on'} />

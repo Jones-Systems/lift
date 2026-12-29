@@ -34,12 +34,12 @@ export default function V1({ start }: VersionProps) {
   const look = useLook(), { height } = useFrame(), { s, change: set, undo, said, quiet } = useKept<Kept>(seed(start));
   const [tab, setTab] = useState<TabId>(start === 'none' ? 'today' : 'progress'), [view, setView] = useState<'home' | 'sort' | 'own' | 'pick'>('home'), [i, setI] = useState(0), [open, setOpen] = useState<string | null>(start === 'hard' ? 'garden' : null), [touched, setTouched] = useState<string | null>(null);
   const [slip, setSlip] = useState<{ id: string; to: Place } | null>(null), [worry, setWorry] = useState(false), [words, setWords] = useState(''), [place, setPlace] = useState<Place | null>(null), [won, setWon] = useState<string | null>(start === 'done' ? 'stairs' : null), [adding, setAdding] = useState(false);
-  const work = s.cards.find((c) => c.id === s.work), wonCard = s.cards.find((c) => c.id === won), extra = (c: Card) => MOVES[c.moves[0]].plain, home = () => { setView('home'); setTab('progress'); setWorry(false); setAdding(false); };
+  const work = s.cards.find((c) => c.id === s.work), wonCard = s.cards.find((c) => c.id === won), extra = (c: Card) => MOVES[c.moves[0]].plain, day = (c: Card) => (MOVES[c.moves[0]].days.includes('Fri') ? 'on Friday' : 'next Tuesday'), home = () => { setView('home'); setTab('progress'); setWorry(false); setAdding(false); };
   const move = (c: Sorted, to: Place, more = '') => {
     const over = to === 'easy' && s.work === c.id;
     set({ cards: s.cards.map((x) => (x.id === c.id ? { ...x, place: to, was: { place: c.place, until: 'today' } } : x)), ...(over ? { work: null } : null) }, `Moved to “${NAMED[to]}”.${more}`); setTouched(c.id); setOpen(null); setSlip(null); setWon(over ? c.id : null);
   };
-  const begin = (id: string | null) => { const c = s.cards.find((x) => x.id === id); set({ work: id, resting: false }, c ? `Form adds a set of ${extra(c)} on Friday for this.` : 'Nothing picked. Your plan stays as it is.'); setTouched(id); setWon(null); setOpen(null); home(); };
+  const begin = (id: string | null) => { const c = s.cards.find((x) => x.id === id); set({ work: id, resting: false }, c ? `Form adds a set of ${extra(c)} ${day(c)} for this.` : 'Nothing picked. Your plan stays as it is.'); setTouched(id); setWon(null); setOpen(null); home(); };
   const keepEasy = (c: Card) => { const on = s.keep.includes(c.id); set({ keep: on ? s.keep.filter((x) => x !== c.id) : [...s.keep, c.id] }, on ? 'Form may leave its exercise out of a week again.' : `Every week keeps at least one set of ${extra(c)}.`); setTouched(c.id); setOpen(null); setWon(null); };
   const figure = (c: Card, size: number, bg: string) => <Col w={size} h={size} r={size} bg={bg} clip><Person motion={c.motion} at={c.at} high={size} wide={size} look={look.id} behind={bg} label="" /></Col>;
   const picks = s.cards.filter((c) => c.place !== 'easy' && c.id !== s.work);
@@ -74,7 +74,7 @@ export default function V1({ start }: VersionProps) {
     </Page>
   );
 
-  if (tab === 'plan') return <PlanTab onTab={setTab} extra={work && !s.resting ? <T c="mute">{`One extra set of ${extra(work)} on Friday, for “${work.name}”.`}</T> : null} />;
+  if (tab === 'plan') return <PlanTab onTab={setTab} extra={work && !s.resting ? <T c="mute">{`One extra set of ${extra(work)} ${day(work)}, for “${work.name}”.`}</T> : null} />;
   if (tab === 'workout') return <WorkoutTab onTab={setTab} />;
   if (tab === 'coach') return <CoachTab onTab={setTab} />;
   if (tab === 'today') return (
@@ -109,7 +109,7 @@ export default function V1({ start }: VersionProps) {
           {mine.map((c) => { const o = open === c.id, on = s.work === c.id, note = on ? (s.resting ? 'Resting' : 'Your plan leans on this') : c.was ? `${NAMED[c.was.place]} until ${c.was.until}` : s.keep.includes(c.id) && id === 'easy' ? 'Kept easy, one set a week' : null; return (
             <Col key={c.id}>
               <Tap onPress={() => { quiet(); setTouched(null); setSlip(null); setWorry(false); setOpen(o ? null : c.id); }} open={o} label={`${c.name}, ${label}. ${note ?? ''}`} testID={`sgl-card-${c.id}`} py={5}><Row g={12}>{figure(c, k.tap, look.paper)}<Col flex><T v="strong">{c.name}</T>{note ? <T v="small" c={on ? 'accent' : 'mute'}>{note}</T> : null}</Col><Pic name={o ? 'chevron-up' : 'chevron-down'} c={look.mute} size={k.iconSmall} /></Row></Tap>
-              {touched === c.id && said ? <Col pb={8}><Changed text={said} onUndo={() => { undo(); setTouched(null); setWon(null); }} /></Col> : null}
+              {touched === c.id && said ? <Col pb={8}><Changed bg={look.paper} text={said} onUndo={() => { undo(); setTouched(null); setWon(null); }} /></Col> : null}
               {o ? detail(c) : null}
             </Col>); })}
           {mine.length ? null : <T v="small" c="mute">Nothing here</T>}
