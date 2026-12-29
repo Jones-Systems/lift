@@ -19,7 +19,7 @@ export function V1({ f }: { f: Flow }) {
       <View style={{ paddingHorizontal: 22, minHeight: short ? 104 : 122 }}>
         <Enter on={`${s.view}${s.snack}`}>
           <T kind="title" size={short ? 34 : 40} header>{later ? 'Next one, if you like' : done ? didText(s) : snack.name}</T>
-          <T color={C.soft}>{later ? 'Form asks only when your day has room.' : done ? (s.stoppedEarly ? 'A short one still counts.' : 'That’s your five minutes.') : doing ? cueNow(s) : `${planText(s)}, about 5 minutes. You’re free until 11:00.`}</T>
+          <T color={C.soft}>{later ? 'Form asks only when your day has room.' : done ? (s.stoppedEarly ? 'A short one still counts.' : 'That’s your five minutes.') : doing ? cueNow(s) : s.way === 'usual' ? `${planText(s)}, about 5 minutes. You’re free until 11:00.` : cueNow(s)}</T>
         </Enter>
       </View>
       <View style={{ flexGrow: 1, minHeight: 230 }}>
