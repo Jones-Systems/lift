@@ -50,6 +50,8 @@ export type Route = {
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
 const IS_WEB = Platform.OS === 'web' && typeof window !== 'undefined';
+/** `chrome=0` opens a page on its own, without the review bar. It holds until the address is opened again. */
+const CHROMELESS = IS_WEB && new URLSearchParams(window.location?.search ?? '').get('chrome') === '0';
 
 export function isDirectionId(value: unknown): value is DirectionId {
   return typeof value === 'string' && (DIRECTIONS as readonly string[]).includes(value);
@@ -236,7 +238,11 @@ function GalleryShellContent() {
   if (!route) return <View style={styles.fill} />;
   if (route.page === undefined && !route.direction) return <Hub onOpen={(next) => open({ ...next, preview: route.preview })} />;
 
-  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (
+  const frame = (content: ReactElement, options: { direction: DirectionId | null; pageTitle?: string; noteKey: string }) => (CHROMELESS && route.page !== undefined ? (
+    <PreviewEnvironmentProvider value={preview}>
+      <MotionProvider reduceMotion={motionOverride}>{content}</MotionProvider>
+    </PreviewEnvironmentProvider>
+  ) : (
     <ReviewFrame
       direction={options.direction}
       pageTitle={options.pageTitle}
@@ -253,7 +259,7 @@ function GalleryShellContent() {
         <MotionProvider reduceMotion={motionOverride}>{content}</MotionProvider>
       </PreviewEnvironmentProvider>
     </ReviewFrame>
-  );
+  ));
 
   if (route.page !== undefined) {
     const page = findGalleryPage(route.page);

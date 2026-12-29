@@ -1,0 +1,29 @@
+{
+  "code": "ON19",
+  "new": true,
+  "title": "Onboarding: Why this and not another",
+  "state": "draft",
+  "summary": "For people who have tried plans before: each answer shows, side by side, what an ordinary fixed plan would do and what Form does instead.",
+  "changes": [
+    "The ordinary fixed plan stands still on paper. Form's side opens in deep green, and it is the only side that moves.",
+    "You can tap a week to miss it, a length of time, a piece of equipment or a sore area, and both plans answer at once with Undo beside the change.",
+    "Findings name the kind of study, say what it cannot tell you and open the source.",
+    "One screen says plainly where a fixed plan or a trainer may suit you better, and what Form does not do.",
+    "The first plan gives a reason for each part, and a workout never starts by itself."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Welcome", "path": "?gallery=1&page=onboarding-why&chrome=0" },
+    { "title": "What got in the way", "path": "?gallery=1&page=onboarding-why&chrome=0&state=before" },
+    { "title": "What it should help with", "path": "?gallery=1&page=onboarding-why&chrome=0&state=want" },
+    { "title": "What to expect", "path": "?gallery=1&page=onboarding-why&chrome=0&state=expect" },
+    { "title": "Experience", "path": "?gallery=1&page=onboarding-why&chrome=0&state=start" },
+    { "title": "Days and time", "path": "?gallery=1&page=onboarding-why&chrome=0&state=week" },
+    { "title": "From study to plan", "path": "?gallery=1&page=onboarding-why&chrome=0&state=proof" },
+    { "title": "Place and equipment", "path": "?gallery=1&page=onboarding-why&chrome=0&state=place" },
+    { "title": "Being careful", "path": "?gallery=1&page=onboarding-why&chrome=0&state=care" },
+    { "title": "How it looks", "path": "?gallery=1&page=onboarding-why&chrome=0&state=look" },
+    { "title": "Where Form is not the answer", "path": "?gallery=1&page=onboarding-why&chrome=0&state=honest" },
+    { "title": "Your first plan", "path": "?gallery=1&page=onboarding-why&chrome=0&state=plan" }
+  ]
+}
