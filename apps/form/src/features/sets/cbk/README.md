@@ -26,6 +26,9 @@ always say which device changes. Nothing is lost because of another device: addi
 Useful things nobody asked for: an earlier page is always shown with today's numbers (3); taking one piece out of an old picture (6);
 the finder says when a piece is still on another page (2, 8); a total for each device before anything changes (10).
 
+`design/updated/CBK.json` opens each version on the moment that shows its own idea; the ordinary page is one press away (Today, or Done in 3 and
+4) and works from there.
+
 States (`&state=`), besides `start`, `normal`, `new-phone`, `empty` and `largest` in every version: 1. `devices` · 2. `asked` `devices` ·
 3. `picked` `devices` · 4. `comparing` `devices` · 5. `devices` `tidy` · 6. `album` `devices` · 7. `devices` `lent` · 8. `finding` `devices` ·
 9. `weeks` `devices` · 10. `devices` `settled`. They can also be opened from the foot of Settings.

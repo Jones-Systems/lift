@@ -22,7 +22,7 @@ export function V2({ state }: VersionProps) {
   const act = (pages: Partial<Pages>, words: string, id: PieceId | null = null) => { store.change(pages, words); setDone({ text: words, id, at: turns.length - 1 }); setNormal(false); };
   const show = (id: PieceId) => { app.go('today'); reveal(pieceKey('today', id), 200); };
   const undo = () => { store.undo(); setDone(null); };
-  const size = scale > 1.3 ? 0.5 : short ? 0.56 : 0.62, picture = (page: Arrangement, label: string, ring?: readonly PieceId[], h = short ? 168 : 250) => <Mini plain arr={page} scale={size} height={h} skip={ring?.length ? 150 : 0} label={label} ring={ring} />;
+  const size = scale > 1.3 ? 0.5 : short ? 0.56 : 0.62, picture = (page: Arrangement, label: string, ring?: readonly PieceId[], h = short ? 138 : scale > 1.3 ? 164 : 250) => <Mini plain arr={page} scale={size} height={h} skip={ring?.length ? (h < 200 ? 196 : 150) : 0} label={label} ring={ring} />;
 
   const answer = (ask: Ask | null, live: boolean): ReactNode => {
     if (empty) return <T s={18}>Your pages are as they came, so there is nothing to find yet. When you change something, ask me here and I’ll put it back.</T>;

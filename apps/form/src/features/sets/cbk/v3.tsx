@@ -42,7 +42,7 @@ export function V3({ state }: VersionProps) {
             </Pressable>
           ); })}
         </ScrollView>
-        <Row gap={8} wrap style={{ paddingHorizontal: gutter }}><Chip radio label={state === 'new-phone' && same(arr, NORMAL) ? 'Old phone' : 'This phone'} on={device === 'phone'} onPress={() => { setDevice('phone'); setNote(null); }} /><Chip radio label="Tablet" on={device === 'tablet'} onPress={() => { setDevice('tablet'); setNote(null); }} />{roomy ? null : <View style={s.key}><View style={[s.dot, { backgroundColor: skin.accent }]} /><T s={16} c="soft" most={1.2}>changed</T></View>}</Row>
+        <Row gap={8} wrap style={{ paddingHorizontal: gutter }}><Chip radio label={state === 'new-phone' && same(arr, NORMAL) ? 'Old phone' : 'This phone'} on={device === 'phone'} onPress={() => { setDevice('phone'); setNote(null); }} /><Chip radio label="Tablet" on={device === 'tablet'} onPress={() => { setDevice('tablet'); setNote(null); }} />{roomy || width < 390 ? null : <View style={s.key}><View style={[s.dot, { backgroundColor: skin.accent }]} /><T s={16} c="soft" most={1.2}>changed</T></View>}<Link label="Done" onPress={() => { setDay(NOW); setDevice('phone'); setOne(false); setOpen(false); }} style={s.done} testID="cbk-done" /></Row>
       </>}
     </View>
   ) : null;
@@ -67,5 +67,5 @@ export function V3({ state }: VersionProps) {
 }
 const s = StyleSheet.create({
   title: { minHeight: 48, justifyContent: 'center' }, head: { gap: 8, paddingBottom: 10 }, day: { minHeight: 70, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 1 }, dot: { width: 7, height: 7, borderRadius: 4 }, key: { flexDirection: 'row', alignItems: 'center', gap: 7, marginLeft: 6 },
-  under: { marginTop: 8 }, settings: { gap: 8 },
+  done: { marginLeft: 'auto' }, under: { marginTop: 8 }, settings: { gap: 8 },
 });

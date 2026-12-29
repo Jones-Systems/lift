@@ -19,14 +19,14 @@
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [
     { "title": "1. Standard: a quiet line where it was", "path": "?gallery=1&page=set-cbk&chrome=0&v=1" },
-    { "title": "2. Standard: ask Coach where it went", "path": "?gallery=1&page=set-cbk&chrome=0&v=2" },
-    { "title": "3. Standard: press the date, pick a day", "path": "?gallery=1&page=set-cbk&chrome=0&v=3" },
-    { "title": "4. Standard: flip between before and now", "path": "?gallery=1&page=set-cbk&chrome=0&v=4" },
+    { "title": "2. Standard: ask Coach where it went", "path": "?gallery=1&page=set-cbk&chrome=0&v=2&state=asked" },
+    { "title": "3. Standard: press the date, pick a day", "path": "?gallery=1&page=set-cbk&chrome=0&v=3&state=picked" },
+    { "title": "4. Standard: flip between before and now", "path": "?gallery=1&page=set-cbk&chrome=0&v=4&state=comparing" },
     { "title": "5. Refined: a few sentences at the top", "path": "?gallery=1&page=set-cbk&chrome=0&v=5" },
-    { "title": "6. Refined: an album of your pages", "path": "?gallery=1&page=set-cbk&chrome=0&v=6" },
-    { "title": "7. Refined: each device is itself", "path": "?gallery=1&page=set-cbk&chrome=0&v=7" },
-    { "title": "8. Clinical: find any piece, wherever it is", "path": "?gallery=1&page=set-cbk&chrome=0&v=8" },
-    { "title": "9. Clinical: three weeks, piece by piece", "path": "?gallery=1&page=set-cbk&chrome=0&v=9" },
-    { "title": "10. Clinical: what fits, and what needs you", "path": "?gallery=1&page=set-cbk&chrome=0&v=10" }
+    { "title": "6. Refined: an album of your pages", "path": "?gallery=1&page=set-cbk&chrome=0&v=6&state=album" },
+    { "title": "7. Refined: each device is itself", "path": "?gallery=1&page=set-cbk&chrome=0&v=7&state=devices" },
+    { "title": "8. Clinical: find any piece, wherever it is", "path": "?gallery=1&page=set-cbk&chrome=0&v=8&state=finding" },
+    { "title": "9. Clinical: three weeks, piece by piece", "path": "?gallery=1&page=set-cbk&chrome=0&v=9&state=weeks" },
+    { "title": "10. Clinical: what fits, and what needs you", "path": "?gallery=1&page=set-cbk&chrome=0&v=10&state=devices" }
   ]
 }

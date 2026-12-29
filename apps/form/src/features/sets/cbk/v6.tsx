@@ -27,7 +27,7 @@ export function V6({ state }: VersionProps) {
     { key: 'd12', caption: 'Until 13 December', line: 'With your last workout', arr: pageAt(12) },
     { key: 'normal', caption: 'How it came', line: 'Always here', arr: NORMAL },
   ].map((x) => ({ ...x, caption: named[x.key] ?? x.caption, line: named[x.key] ? x.caption : x.line })).sort((a, b) => first(a.key) - first(b.key));
-  const now = album[Math.min(at, album.length - 1)], scale = roomy ? 0.5 : short ? 0.5 : 0.6, w = 402 * scale, h = short ? 158 : roomy ? 230 : 314, step = w + 18, side = (width - w) / 2;
+  const now = album[Math.min(at, album.length - 1)], scale = roomy ? 0.5 : short ? 0.5 : 0.6, w = 402 * scale, h = short ? 158 : roomy ? 200 : 314, step = w + 18, side = (width - w) / 2;
   const go = (i: number) => { const to = Math.max(0, Math.min(album.length - 1, i)); setAt(to); setPiece(null); setNaming(false); scroller.current?.scrollTo({ x: to * step, animated: true }); };
   const use = (next: Arrangement, text: string, id: PieceId | null = null) => { store.change({ phone: next }, text); setNote({ text, id }); setPiece(null); app.go('today'); reveal(pieceKey('today', id ?? 'workout'), 160); };
   const name = (value: string) => { if (!value.trim()) return; setNamed({ ...named, [now.key]: value.trim() }); setNaming(false); setTyped(''); };
@@ -39,7 +39,7 @@ export function V6({ state }: VersionProps) {
     <Page onBack={() => app.open(null)} foot={both ? null : foot}>
       <View style={s.gap}>
         <T k="title" s={short ? 24 : 28} accessibilityRole="header">{state === 'new-phone' && same(arr, NORMAL) ? 'Which page to begin with?' : both ? 'Phone and tablet, now' : 'Your pages'}</T>
-        {both ? null : <T s={17}>{short ? 'Press one piece to take only that.' : 'Use a whole page, or press one piece in it to take only that.'}</T>}
+        {both ? null : <T s={17}>{short || roomy ? 'Press one piece to take only that.' : 'Use a whole page, or press one piece in it to take only that.'}</T>}
         <Row wrap gap={8}><Chip radio label="Earlier pages" on={!both} onPress={() => setBoth(false)} /><Chip radio label="Phone and tablet" on={both} onPress={() => { setBoth(true); setPiece(null); }} /></Row>
       </View>
       {both ? <Beside store={store} use={use} onUndo={store.undo} /> : <>

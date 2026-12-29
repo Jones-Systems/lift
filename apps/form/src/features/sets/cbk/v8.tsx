@@ -16,16 +16,17 @@ const other: Record<string, RegExp> = { squat: /chart|graph|weights?|strength/, 
 
 export function V8({ state }: VersionProps) {
   const store = useStore(storyFor(state === 'devices' ? 'start' : state)), app = useApp(store, { page: ['finding', 'devices', 'new-phone'].includes(state) ? 'find' : null }), { arr } = app, { phone, tablet } = store.now, { skin, gutter, empty, scale, style, roomy, short } = useKit();
-  const [text, setText] = useState(state === 'finding' ? 'chart' : ''), [filter, setFilter] = useState<Filter>(state === 'devices' ? 'differs' : state === 'new-phone' || state === 'start' || state === 'largest' ? 'missing' : 'all'), [note, setNote] = useState<{ id: PieceId; text: string; device: DeviceId } | null>(null), [home, setHome] = useState<{ text: string; id: PieceId | null } | null>(null);
+  const [text, setText] = useState(state === 'finding' ? 'chart' : ''), [filter, setFilter] = useState<Filter>(state === 'devices' ? 'differs' : state === 'new-phone' || state === 'start' || state === 'largest' ? 'missing' : 'all'), [note, setNote] = useState<{ id: PieceId; text: string; device: DeviceId; rows: readonly PieceId[] } | null>(null), [home, setHome] = useState<{ text: string; id: PieceId | null } | null>(null);
   const old = pageOn(STORY.log, 21), before = state === 'new-phone' ? STORY.now.phone : null, fresh = !!before && !same(phone, before), had = (id: PieceId) => !!before && has(before, 'today', id), was = (id: PieceId, device: DeviceId) => (device === 'phone' && before && had(id) ? before : undefined) ?? lostIn(store.log, store.now[device], id, 'today', device)?.before ?? (device === 'phone' && has(tablet, 'today', id) ? tablet : has(phone, 'today', id) ? phone : has(old, 'today', id) ? old : NORMAL);
   const known = pieceIds.filter((id) => id !== 'workout'), ever = known.filter((id) => has(phone, 'today', id) || has(tablet, 'today', id) || had(id) || lostIn(store.log, phone, id)), missing = ever.filter((id) => !has(phone, 'today', id)), differs = known.filter((id) => has(phone, 'today', id) !== has(tablet, 'today', id));
   const typed = text.trim().toLowerCase(), found = typed ? known.filter((id) => pieces[id].name.toLowerCase().includes(typed) || other[id]?.test(typed)) : filter === 'missing' ? missing : filter === 'differs' ? differs : known;
-  const seen = [...found].sort((a, b) => Number(ever.includes(b)) - Number(ever.includes(a)) || Number(has(phone, 'today', a)) - Number(has(phone, 'today', b)));
+  /** Rows stay exactly where they are until the last press is undone or the list is changed, so its Undo is never lost. */
+  const seen = note ? note.rows : [...found].sort((a, b) => Number(ever.includes(b)) - Number(ever.includes(a)) || Number(has(phone, 'today', a)) - Number(has(phone, 'today', b)));
 
   const flip = (id: PieceId, device: DeviceId) => {
     const page = store.now[device], here = has(page, 'today', id), place = device === 'phone' ? 'this phone' : 'the tablet';
     const back = was(id, device), next = here ? apply(page, { t: 'away', screen: 'today', id }) : has(back, 'today', id) ? restorePiece(page, back, 'today', id) : apply(page, { t: 'add', screen: 'today', id, size: 's', to: 99 });
-    const words = here ? `Off ${place}.` : `On ${place}, ${rank(at(next, 'today', id))} from the top.`; store.change({ [device]: next }, words); setNote({ id, text: words, device });
+    const words = here ? `Off ${place}.` : `On ${place}, ${rank(at(next, 'today', id))} from the top.`; store.change({ [device]: next }, words); setNote({ id, text: words, device, rows: seen });
   };
   const status = (id: PieceId) => {
     const e = lostIn(store.log, phone, id), i = at(phone, 'today', id), also = has(phone, 'progress', id) ? ' Also on Progress.' : '';
@@ -40,10 +41,10 @@ export function V8({ state }: VersionProps) {
   ); };
   const show = (id: PieceId) => { app.go('today'); setHome({ text: note?.text ?? 'Here it is.', id }); setNote(null); reveal(pieceKey('today', id), 200); };
   const find = (
-    <Page onBack={() => app.open(null)}>
-      <View style={[s.search, { backgroundColor: skin.panel, borderColor: skin.tint2 }]}><Icon name="search" size={21} color={skin.soft} /><TextInput value={text} onChangeText={(x) => { setText(x); setNote(null); }} placeholder="Find a piece, such as “chart”" placeholderTextColor={skin.soft} accessibilityLabel="Find a piece" style={[s.input, { color: skin.ink, fontFamily: faces[style].text, fontSize: 17 * Math.min(scale, 1.25) }]} />{text ? <Round icon="x" label="Clear" plain size={44} onPress={() => setText('')} /> : null}</View>
+    <Page onBack={() => { setNote(null); app.open(null); }}>
+      <View style={[s.search, { backgroundColor: skin.panel, borderColor: skin.tint2 }]}><Icon name="search" size={21} color={skin.soft} /><TextInput value={text} onChangeText={(x) => { setText(x); setNote(null); }} placeholder="Find a piece, such as “chart”" placeholderTextColor={skin.soft} accessibilityLabel="Find a piece" style={[s.input, { color: skin.ink, fontFamily: faces[style].text, fontSize: 17 * Math.min(scale, 1.25) }]} />{text ? <Round icon="x" label="Clear" plain size={44} onPress={() => { setText(''); setNote(null); }} /> : null}</View>
       {typed ? null : <View accessibilityRole="radiogroup" style={s.filters}>{([['missing', missing.length, 'not here'], ['differs', differs.length, 'differ'], ['all', known.length, 'in all']] as const).map(([key, n, words]) => { const on = filter === key; return <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${n} ${words}`} onPress={() => { setFilter(key); setNote(null); }} style={({ pressed }) => [s.filter, { backgroundColor: on ? skin.mark : 'transparent' }, pressed && st.pressed]}><T k="num" s={short ? 26 : 32} c={on ? 'accent' : 'ink'} most={1.3}>{String(n)}</T><T s={16} c={on ? 'ink' : 'soft'} most={1.2}>{words}</T></Pressable>; })}</View>}
-      {fresh ? <View style={[s.fresh, { backgroundColor: skin.sand }]}><T s={16}>This phone is new. Your old one’s page is ready to come over, just as it was.</T><Btn soft small label="Bring the whole page over" onPress={() => { store.change({ phone: STORY.now.phone }, 'Brought over from your old phone'); setHome({ text: 'This is the page from your old phone.', id: null }); app.go('today'); }} /></View> : null}
+      {fresh ? <View style={[s.fresh, { backgroundColor: skin.sand }]}><T s={16}>This phone is new. Your old one’s page is ready to come over, just as it was.</T><Btn soft small label="Bring the whole page over" onPress={() => { setNote(null); store.change({ phone: STORY.now.phone }, 'Brought over from your old phone'); setHome({ text: 'This is the page from your old phone.', id: null }); app.go('today'); }} /></View> : null}
       <View>
         <Row style={s.heads}><T s={16} c="soft" style={st.fill} most={1.2}>{typed ? `${seen.length} found` : filter === 'differs' ? 'Not the same on both' : filter === 'missing' ? 'You had these on Today' : 'Everything Today can show'}</T><T s={16} c="soft" center style={s.col} most={1.1}>Phone</T><T s={16} c="soft" center style={s.col} most={1.1}>Tablet</T></Row>
         {seen.map((id) => (
@@ -52,7 +53,7 @@ export function V8({ state }: VersionProps) {
             {note?.id === id ? <Rise style={roomy ? st.stack : undefined}><Changed text={note.text} onUndo={() => { store.undo(); setNote(null); }} />{note.device === 'phone' && has(phone, 'today', id) ? <Link label="Show me" after="chevron-right" onPress={() => show(id)} style={s.show} testID="cbk-show" /> : null}</Rise> : null}
           </View>
         ))}
-        {seen.length ? null : typed ? <View style={s.none}><T s={17}>{`Nothing here is called “${text.trim()}”.`}</T><Row wrap gap={8}>{(['chart', 'walking', 'sleep'] as const).map((x) => <Chip key={x} label={x} onPress={() => setText(x)} />)}</Row></View> : <T s={17} style={s.none}>{filter === 'differs' ? 'Phone and tablet show the same pieces.' : 'Nothing is missing. Everything you had on Today is still there.'}</T>}
+        {seen.length ? null : typed ? <View style={s.none}><T s={17}>{`Nothing here is called “${text.trim()}”.`}</T><Row wrap gap={8}>{(['chart', 'walking', 'sleep'] as const).map((x) => <Chip key={x} label={x} onPress={() => { setText(x); setNote(null); }} />)}</Row></View> : <T s={17} style={s.none}>{filter === 'differs' ? 'Phone and tablet show the same pieces.' : 'Nothing is missing. Everything you had on Today is still there.'}</T>}
       </View>
       <T s={16} c="soft">{`A press changes only the device above it. ${ONLY_PAGE.split('. ')[1]}`}</T>
     </Page>
