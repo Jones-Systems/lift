@@ -1,15 +1,15 @@
 {
   "code": "S3",
   "title": "Guided: Start Where You Are",
-  "state": "draft",
-  "summary": "Three short questions shape a real session in front of you, and the light on the page shifts with the day you choose.",
+  "state": "ready",
+  "summary": "Three short questions shape an example session in front of you, and the light on the page shifts with the day you choose.",
   "changes": [
     "The drawn hills, flags, rolling ball and illustrated person are gone. One deep, quiet color fills the screen instead.",
-    "Three plain questions sit beside the session they shape, all on the first screen. Each part is drawn as tall as the time it takes.",
+    "Three plain questions shape the session shown with them. Each part is drawn as tall as the time it takes, and the first screen shows both.",
     "Every change is explained where it happens, with Undo beside it.",
-    "You can go through the session one part at a time, mark each set, step back, undo, and breathe along with the light on the page.",
+    "You can go through the session one part at a time, mark each set, step back, undo, and take five slow breaths with the light on the page.",
     "An example week shows what a shorter or calmer day does to the days around it.",
-    "Type is larger and lighter in tone, and the inner pages share the same calm look."
+    "Words are plainer, each exercise says what it is, and the inner pages share the same calm look."
   ],
   "build": "cd apps/form-website && node build.mjs build/S3 (output folder: apps/form-website/build/S3)",
   "screens": [

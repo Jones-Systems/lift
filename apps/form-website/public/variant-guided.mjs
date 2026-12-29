@@ -1,7 +1,7 @@
 // Behaviour for the Guided home page. The shared example session (variation-interactions.mjs) owns the state and its
 // undo history; this file shows each change where it happens. The page is complete and readable without it.
 import {buildSession, normalize, sameState} from './session-model.mjs';
-import {breathing, changeLine, detailOf, equipmentAnswer, lightFor, modeAnswer, nameOf, partInner, partWeight, patternName, placeOf, rail, reasonLine, setButtons, setsOf, timeOptions, walkParts, week} from './variant-guided-view.mjs';
+import {breathing, changeLine, detailOf, doneLine, equipmentAnswer, lightFor, modeAnswer, nameOf, partInner, partWeight, patternName, placeOf, plainOf, rail, reasonLine, setButtons, setsOf, timeOptions, walkParts, week} from './variant-guided-view.mjs';
 
 const page = document.querySelector('.guided-page');
 const $ = (selector, from = page) => from.querySelector(selector);
@@ -116,18 +116,21 @@ function drawWalk({moved = false} = {}) {
   const undoable = Boolean(lastMark(list)), undoButton = part('walk-undo');
   if (!undoable && document.activeElement === undoButton) part('stage-name').focus({preventScroll: true});
   undoButton.setAttribute('aria-disabled', String(!undoable));
+  part('walk-week').hidden = !finished; next.className = finished ? 'g-quiet' : 'g-main';
   if (finished) {
+    setText(part('stage-plain'), '');
     const sum = list.reduce((all, item) => all + Math.min(setsOf(item).count, done[item.id] ?? 0), 0);
     setText(part('stage-role'), `${session.title}, ${session.minutes} minutes`);
     const minutes = minutesDone(list);
-    setText(part('stage-name'), minutes === session.minutes ? 'The whole session, done' : sum ? `${minutes} of ${session.minutes} minutes marked` : 'Every part, once through');
-    setText(part('stage-detail'), minutes === session.minutes ? 'In Form, this is where today joins the rest of your week. This example clears when the page reloads.' : sum ? 'That counts. Go back if you would like to mark more. This example clears when the page reloads.' : 'Go back whenever you like and mark what you would do.');
+    setText(part('stage-name'), minutes === session.minutes ? 'Session complete' : sum ? `${minutes} of ${session.minutes} minutes marked` : 'Nothing marked yet');
+    setText(part('stage-detail'), minutes === session.minutes ? 'In the app, this session would now show in your week. This example clears when the page reloads.' : sum ? 'That counts. Go back if you would like to mark more. This example clears when the page reloads.' : 'Go back and mark a part to see it fill in.');
     setNodes.replaceChildren(); part('breath-box').hidden = true; stopBreath();
     next.textContent = 'Start again'; back.setAttribute('aria-disabled', 'false');
     return;
   }
   setText(part('stage-role'), placeOf(block, at, list.length));
   if (!breath) { setText(part('stage-name'), nameOf(block)); setText(part('stage-detail'), detailOf(block)); }
+  setText(part('stage-plain'), plainOf(block));
   const key = `${block.id}-${total}-${block.detail}`;
   if (setNodes.dataset.key !== key) { setNodes.dataset.key = key; setNodes.innerHTML = setButtons(block, marked); }
   else {
@@ -146,7 +149,7 @@ function say(text) { setText(part('walk-say'), text); }
 const lastMark = list => marks.findLast(mark => mark.all || list.some(block => block.id === mark.id));
 function sayState() {
   const block = walkParts(buildSession(read()))[at], {count: total, each} = setsOf(block), marked = Math.min(total, done[block.id] ?? 0);
-  say(marked === 0 ? 'Tap when you have done it.' : marked === total ? `${nameOf(block)} is done.` : `${marked} of ${total} ${/length/.test(each) ? 'lengths' : 'sets'} done.`);
+  say(marked === 0 ? 'Tap when you have done it.' : marked === total ? doneLine(block) : `${marked} of ${total} ${/length/.test(each) ? 'lengths' : 'sets'} done.`);
 }
 const announce = () => setText(part('walk-place'), finished ? 'The end of the session' : `${part('stage-name').textContent}. ${part('stage-role').textContent}`);
 function go(index, focus = false) {
@@ -167,8 +170,8 @@ walk.addEventListener('click', event => {
     marks.push({id: block.id, before}); done[block.id] = after;
     drawWalk();
     const unit = /length/.test(each) ? 'length' : 'set';
-    if (after < before) say(timed ? `${nameOf(block)} is open again.` : `Set back to ${after} of ${total}.`);
-    else say(after === total ? `${nameOf(block)} is done.` : `${after} ${unit}${after === 1 ? '' : 's'} done, ${total - after} to go. Rest as long as you need.`);
+    if (after < before) say(timed ? 'That part is open again.' : `Set back to ${after} of ${total}.`);
+    else say(after === total ? doneLine(block) : `${after} ${unit}${after === 1 ? '' : 's'} done, ${total - after} to go. Rest as long as you need.`);
     return;
   }
   if (control.matches('[data-walk-undo]')) {
@@ -191,16 +194,16 @@ walk.addEventListener('click', event => {
 });
 
 /* Five slow breaths. The light over the section rises for four seconds and falls for six, and the words take the stage. */
-const breathHint = still.matches ? 'Five slow breaths. In for four, out for six.' : 'Five slow breaths. The light rises as you breathe in.';
-const breathLabel = still.matches ? 'Breathe slowly' : 'Breathe with the light';
+const breathHint = still.matches ? 'About a minute. In for four, out for six.' : 'About a minute. The screen brightens as you breathe in.';
+const breathLabel = 'Try five slow breaths';
 function breathWords(name, detail) {
   setText(part('stage-name'), name); setText(part('stage-detail'), detail);
-  if (!still.matches) part('stage-name').animate([{opacity: .2}, {opacity: 1}], {duration: 600, easing: 'ease-out'});
+  if (!still.matches) part('stage-name').animate([{opacity: .55}, {opacity: 1}], {duration: 600, easing: 'ease-out'});
 }
 function startBreath() {
   let round = 0;
   const button = part('breathe');
-  button.textContent = 'Stop'; button.setAttribute('aria-pressed', 'true'); setText(part('breath-say'), still.matches ? 'Keep your own pace if you prefer.' : 'Follow the light, or your own pace.');
+  button.textContent = 'Stop'; button.setAttribute('aria-pressed', 'true'); setText(part('breath-say'), 'Keep your own pace if you prefer.');
   const step = () => {
     round += 1;
     if (round > 5) return stopBreath('Five breaths. Notice how you feel.');
@@ -234,7 +237,7 @@ function drawWeek(state) {
     }
     node.style.setProperty('--m', String(day.minutes));
     const number = $('.g-day-num', node);
-    if (day.minutes) { count(number, day.minutes); node.setAttribute('aria-label', `${day.name}, ${day.minutes} minutes`); }
+    if (day.minutes) { if ('wait' in chart.dataset) number.textContent = '0'; else count(number, day.minutes); node.setAttribute('aria-label', `${day.name}, ${day.minutes} minutes`); }
     else { cancelAnimationFrame(counting.get(number)); number.textContent = ''; }
   }
   if (!list.find(day => day.id === chosenDay)?.minutes) chosenDay = 'wed';
@@ -310,7 +313,7 @@ function draw(state) {
     const calm = state.mode === 'calm', equipment = button.dataset.setEquipment;
     if (calm) button.dataset.preset = JSON.stringify({mode: 'strength', minutes: 35, equipment}); else delete button.dataset.preset;
     button.removeAttribute('aria-disabled'); button.setAttribute('aria-pressed', String(!calm && equipment === state.equipment));
-    setText($('.g-when-off', button), calm ? 'Back to strength with this' : 'Use this today');
+    setText($('.g-when-off', button), calm ? 'Switch to strength with this' : 'Use this today');
   }
   // An Undo that has nothing left to undo hands focus to the line it stood beside.
   if (document.activeElement?.matches('[data-undo][aria-disabled="true"]')) document.activeElement.parentElement.querySelector('[data-change-line]').focus({preventScroll: true});
@@ -346,7 +349,8 @@ if (!still.matches && 'IntersectionObserver' in window) {
     for (const node of nodes) if (node.getBoundingClientRect().top > innerHeight) { node.dataset.wait = ''; watcher.observe(node); }
   };
   arrive($$('.g-version, .g-article'), {rootMargin: '0px 0px -10% 0px'});
-  arrive([chart], {threshold: .5}, () => { for (const number of $$('button .g-day-num', chart)) { const to = Number(number.textContent); number.textContent = '0'; count(number, to); } });
+  arrive([chart], {threshold: .5}, () => { for (const number of $$('button .g-day-num', chart)) count(number, Number(number.parentElement.style.getPropertyValue('--m'))); });
+  if ('wait' in chart.dataset) for (const number of $$('button .g-day-num', chart)) number.textContent = '0';
 }
 
 document.documentElement.classList.add('g-live');
