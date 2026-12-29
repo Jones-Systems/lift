@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
 import { countLevels, dateOf, EVENTS, FOLLOW, NOT_A_CAUSE, sameDaysLine, TODAY, WORKOUTS, type EventId, type Level, type Spot } from './model';
-import { DaySheet, Elsewhere, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
-import { Btn, Choices, Gap, Go, IconBtn, Rise, Row, Screen, Scrub, Sheet, Txt, Undo, useEnv, useStore, type Tab } from './ui';
+import { Btn, Choices, Gap, Go, IconBtn, Rise, Row, Screen, Scrub, Sheet, Txt, useEnv, useStore, type Tab } from './ui';
 
 type Over = EventId | 'stairs' | 'none';
-const OVERS: readonly (readonly [Over, string])[] = [['lunges', 'Lunges'], ['drives', 'Long drives'], ['nights', 'Short nights'], ['stairs', 'Stairs']];
+const OVERS: readonly (readonly [Over, string])[] = [['lunges', 'Lunges'], ['drives', 'Drives'], ['nights', 'Nights'], ['stairs', 'Stairs']];
 const SAID: Record<Level, string> = { 0: 'Not noticed', 1: 'Noticed', 2: 'Got in the way' };
-const sharedDays = (spot: Spot, over: Over): Set<number> => new Set(over === 'none' ? [] : over === 'stairs' ? spot.days.flatMap((d, i) => (d.follow.stairs === 'avoided' ? [i] : [])) : EVENTS[over].days.map((d) => d + 1));
+const sharedDays = (spot: Spot, over: Over): Set<number> => new Set(over === 'none' ? [] : over === 'stairs' ? spot.days.flatMap((d, i) => (d.follow.stairs === 'avoided' ? [i] : [])) : EVENTS[over].days.map((d) => d + 1).filter((d) => spot.days[d]?.level !== null));
 function overLine(spot: Spot, over: Over): string {
   if (over === 'none') return 'Choose something to lay over the days.';
   if (over !== 'stairs') return sameDaysLine(spot.days, over);
@@ -38,7 +38,7 @@ export function V8({ start, show }: VersionProps) {
   if (signs.screen) return signs.screen;
   if (nav.at === 'page') return <OnePage store={store} back="Progress" onBack={() => nav.home('home')} />;
   if (tab !== 'progress') return <Elsewhere tab={tab} onTab={setTab} link="Left knee, day by day" onLink={() => setTab('progress')} />;
-  if (!knee || knee.kind !== 'now') return <Screen tab={tab} onTab={setTab}><Gap h={2} /><Txt kind="hero">Nothing to track</Txt><Gap h={3} /><Txt kind="lead">Your left knee is out of the picture. Its notes come back with Undo.</Txt><Undo store={store} at="strip" /><Private /></Screen>;
+  if (!knee || knee.kind !== 'now') return <Screen tab={tab} onTab={setTab}><Gap h={2} /><Txt kind="hero">Nothing to track</Txt><Gap h={3} /><Txt kind="lead">Your left knee is out of the picture. Its notes come back with Undo.</Txt><Kept store={store} at="strip" /><Private /></Screen>;
   const w3 = countLevels(knee.days, 14, 20), w2 = countLevels(knee.days, 7, 13), few = knee.days.filter((d) => d.level !== null).length < 7, d = knee.days[at], today = knee.days[TODAY].level;
   return (
     <Screen tab={tab} onTab={setTab} testID="v8-home" footer={<Btn label={today === null ? 'Log today' : `Today: ${SAID[today].toLowerCase()}. Change`} onPress={() => setLog(today === null ? 'signs' : 'level')} testID="v8-log" />}
@@ -47,7 +47,7 @@ export function V8({ start, show }: VersionProps) {
       <Row><Txt kind="strong" style={s.fill}>Left knee</Txt><IconBtn icon="list" label="Everything noted" onPress={() => setOthers(true)} testID="v8-others" /><IconBtn icon="pencil" label="Edit the left knee" onPress={() => setEdit('knee')} testID="v8-edit" style={s.edge} /></Row>
       {few ? <Txt kind="lead">Two days so far. A week of notes makes this worth reading.</Txt> : <Row gap={4}><Txt kind="number">{w3.noticed}</Txt><View style={s.fill}><Txt kind="lead">of the last {w3.of} days you noticed it.</Txt><Txt tone="soft">{w2.noticed} of {w2.of} the week before.</Txt></View></Row>}<Gap h={4} />
       <Strip spot={knee} over={over} at={at} high={scale > 1.3 ? 96 : 132} /><Scrub testID="v8-scrub" label="Choose a day" value={at} max={TODAY} name={(x) => dateOf(x).long} onChange={setAt} />
-      <Row><View style={s.fill}><Txt kind="strong">{at === TODAY ? 'Today' : dateOf(at).long}</Txt><Txt numberOfLines={2}>{d.level === null ? 'No note' : SAID[d.level]}{WORKOUTS[at - 1] ? `, after ${WORKOUTS[at - 1].toLowerCase()}` : ''}</Txt></View><Btn tone="quiet" label={d.level === null ? 'Add' : 'Change'} onPress={() => (at === TODAY ? setLog(d.level === null ? 'signs' : 'level') : setDay(at))} testID="v8-day" style={s.small} /></Row><Undo store={store} at="strip" /><Gap h={5} />
+      <Row><View style={s.fill}><Txt kind="strong">{at === TODAY ? 'Today' : dateOf(at).long}</Txt><Txt numberOfLines={2}>{d.level === null ? 'No note yet' : SAID[d.level]}.{WORKOUTS[at - 1] ? ` The day before: ${WORKOUTS[at - 1].toLowerCase()}.` : ''}</Txt></View><Btn tone="quiet" label={d.level === null ? 'Add' : 'Change'} onPress={() => (at === TODAY ? setLog(d.level === null ? 'signs' : 'level') : setDay(at))} testID="v8-day" style={s.small} /></Row><Kept store={store} at="strip" /><Gap h={5} />
       <Txt kind="strong">Lay over it</Txt><Gap h={2} /><Choices testID="v8-over" options={OVERS} value={over} onPick={(x) => setOver(over === x ? 'none' : (x as Over))} /><Gap h={3} />
       <Rise key={over}><Txt>{overLine(knee, over)}</Txt>{over === 'none' ? null : <Txt tone="soft">{NOT_A_CAUSE}</Txt>}</Rise><Gap h={2} />
       <Row wrap gap={5}><Go label="One page for an appointment" onPress={() => nav.go('page')} testID="v8-page" /></Row>{over === 'stairs' ? <Txt kind="small" tone="soft">{FOLLOW.stairs.title}: tinted days are the ones you avoided.</Txt> : null}

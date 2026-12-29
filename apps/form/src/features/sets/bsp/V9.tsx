@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { countFollow, MOVES, planCount, TODAY, type Change } from './model';
-import { DaySheet, Elsewhere, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Gap, Go, Pill, Rise, Row, Screen, Txt, Undo, useEnv, useStore, type Tab } from './ui';
 
@@ -49,11 +49,11 @@ export function V9({ start, show }: VersionProps) {
   const list = on.filter((c) => c.group === group);
   return (
     <Screen tab={tab} onTab={setTab} testID="v9-home" footer={<Btn label="Something hurt" onPress={() => nav.go('which')} testID="v9-hurt" />} over={edit ? <SpotSheet store={store} id={edit} at="plan" onClose={() => setEdit(null)} /> : null}>
-      <Row gap={4}><Txt kind="number">{n.usual}</Txt><View style={s.fill}><Txt kind="lead">of {n.all} movements are as usual.</Txt><Txt tone="soft">{n.eased} eased, {n.out} left out.</Txt></View></Row><Undo store={store} at="plan" /><Gap h={5} />
+      <Row gap={4}><Txt kind="number">{n.usual}</Txt><View style={s.fill}><Txt kind="lead">of {n.all} movements are as usual.</Txt><Txt tone="soft">{n.eased} eased, {n.out} left out.</Txt></View></Row><Kept store={store} at="plan" /><Gap h={5} />
       {idea ? <Rise><View style={[s.idea, { backgroundColor: skin.quiet }]}><Txt kind="small" tone="soft">Suggested for Thursday</Txt><Txt kind="head">{idea.was} becomes {idea.now.toLowerCase()}</Txt><Txt>{idea.why}</Txt><Gap h={3} /><Row wrap><Btn label="Use it" onPress={() => put('row', 'on', 'Bent-over row on Thursday')} testID="v9-use" style={s.small} /><Btn tone="plain" label="Keep the kneeling row" onPress={() => put('row', 'undone', 'The kneeling row stays')} testID="v9-keep" /></Row></View><Gap h={6} /></Rise> : null}
       <Row wrap>{([['usual', `As usual ${n.usual}`], ['eased', `Eased ${n.eased}`], ['out', `Left out ${n.out}`]] as const).map(([id, label]) => <Pill key={id} role="radio" selected={group === id} label={label} onPress={() => setGroup(id)} testID={`v9-group-${id}`} style={s.seg} />)}</Row><Gap h={4} />
       <Rise key={group}>{group === 'usual' ? <Txt>{usual.join(', ')}.</Txt> : list.length ? list.map((c) => { const spot = store.data.spots.find((x) => x.id === c.spot); return (
-        <View key={c.id} style={s.entry}><Row><Txt kind="strong" style={s.fill}>{c.move}</Txt>{spot ? <Pill label={spot.name} onPress={() => setEdit(spot.id)} style={s.tag} /> : null}</Row><Txt>{c.now}{c.spot === 'shoulder' ? '' : <Txt tone="soft">, was {c.was.toLowerCase()}</Txt>}</Txt><Txt tone="soft">{c.why}{c.date === 'Always' ? ' Always kept in mind.' : ` Since ${c.date}.`}</Txt>
+        <View key={c.id} style={s.entry}><Row><Txt kind="strong" style={s.fill}>{c.move}</Txt>{spot ? <Pill label={spot.name} onPress={() => setEdit(spot.id)} style={s.tag} /> : null}</Row><Txt>{c.now}{c.spot === 'shoulder' ? '' : <Txt tone="soft">, was {c.was.toLowerCase()}</Txt>}</Txt><Txt tone="soft">{c.why}{c.date === 'Always' ? ' Always kept in mind.' : c.date.startsWith('From') ? ` ${c.date}.` : ` Since ${c.date}.`}</Txt>
           <Row gap={5}><Go label="Put it back" icon="undo-2" onPress={() => put(c.id, 'undone', `${c.move} is back as it was`)} testID={`v9-back-${c.id}`} />{c.id === 'lunge' ? <Go label="Look again" onPress={() => nav.go('again')} testID="v9-look" /> : null}</Row></View>); }) : <Txt>Nothing here.</Txt>}</Rise>
       {on.length ? <Go label="Every change so far" onPress={() => nav.go('log')} testID="v9-all" /> : <Row><Icon name="check" size={size.icon} color={skin.action} /><Txt>Nothing changed for a sore spot.</Txt></Row>}{on.length ? null : <Private />}
     </Screen>

@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { COMMON_PLACES, NOT_A_CAUSE, placeOf, sameDaysLine, signsIn } from './model';
-import { Elsewhere, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
-import { Btn, Gap, Go, Pill, Rise, Row, Say, Screen, Sheet, Txt, Undo, useEnv, useStore, type Tab } from './ui';
+import { Btn, Gap, Go, Pill, Rise, Row, Say, Screen, Sheet, Txt, useEnv, useStore, type Tab } from './ui';
 
 type Slot = 'can' | 'where' | 'feel' | 'often' | 'when';
 const CHOICE: Record<Slot, { ask: string; options: readonly string[] }> = {
@@ -28,12 +28,12 @@ const NOW: Words = { can: 'walk, squat and sleep', where: 'left knee', feel: 'ac
 /** Words that can be tapped still break across lines like any other words. */
 const INLINE = { display: 'inline' } as unknown as TextStyle;
 /** The paragraph itself. Words that can change are underlined; words that did change since `was` sit on a quiet tint. */
-function Said({ words, was, at, onSlot, shoulder = true }: { words: Partial<Words>; was?: Words; at?: Slot | null; onSlot?: (s: Slot) => void; shoulder?: boolean }) {
+function Said({ words, was, at, onSlot, onOperation, shoulder = true }: { onOperation?: () => void; words: Partial<Words>; was?: Words; at?: Slot | null; onSlot?: (s: Slot) => void; shoulder?: boolean }) {
   const { skin } = useEnv();
   const W = ({ id, empty }: { id: Slot; empty: string }) => { const text = words[id], changed = was && was[id] !== text; return (
     <Text accessibilityRole={onSlot ? 'link' : undefined} accessibilityLabel={onSlot ? `${text ?? empty}. Change` : undefined} testID={onSlot ? `v3-word-${id}` : undefined} onPress={onSlot ? () => onSlot(id) : undefined} style={[INLINE, onSlot ? { color: skin.action, textDecorationLine: 'underline', textDecorationColor: skin.markSoft } : null, (changed || at === id) && { backgroundColor: skin.markFaint }, !text && { color: skin.soft }]}>{text ?? empty}</Text>); };
   const quiet = words.feel === 'is quiet';
-  return <Txt kind="title" accessibilityRole="text" style={s.said}>I can <W id="can" empty="…" /> as usual. My <W id="where" empty="where?" /> <W id="feel" empty="does what?" />{quiet ? '.' : <> <W id="often" empty="how often?" /> when I <W id="when" empty="when?" />.</>}{shoulder ? ' My right shoulder was operated on in 2014, so I keep overhead lifting light.' : ''}</Txt>;
+  return <Txt kind="title" accessibilityRole="text" style={s.said}>I can <W id="can" empty="…" /> as usual. My <W id="where" empty="where?" /> <W id="feel" empty="does what?" />{quiet ? '.' : <> <W id="often" empty="how often?" /> when I <W id="when" empty="when?" />.</>}{shoulder ? <> My right shoulder was <Text accessibilityRole="link" testID="v3-operation" onPress={onOperation} style={[INLINE, { color: skin.action, textDecorationLine: 'underline', textDecorationColor: skin.markSoft }]}>operated on in 2014</Text>, so I keep overhead lifting light.</> : null}</Txt>;
 }
 export function V3({ start, show }: VersionProps) {
   const { skin } = useEnv(), store = useStore((d) => { if (start === 'empty') d.spots = d.spots.filter((x) => x.kind === 'always'); }), nav = useNav(start === 'new' ? 'signs' : start === 'story' ? 'earlier' : start === 'summary' ? 'tell' : 'home', show), [tab, setTab] = useState<Tab>('coach');
@@ -73,12 +73,12 @@ export function V3({ start, show }: VersionProps) {
   return (
     <Screen tab={tab} onTab={setTab} bg={skin.paper} testID="v3-home" over={slot ? <Sheet title={CHOICE[slot].ask} onClose={() => setSlot(null)} testID="v3-pick"><Row wrap>{CHOICE[slot].options.map((o) => <Pill key={o} role="radio" selected={o === words[slot]} label={o} onPress={() => change(slot, o)} testID={`v3-opt-${o.replace(/\W+/g, '-')}`} />)}</Row><Gap h={4} /><Say placeholder="In your own words" testID="v3-own" onSend={(x) => { if (say(x)) change(slot, x); }} /></Sheet> : edit ? <SpotSheet store={store} id="shoulder" at="said" onClose={() => setEdit(false)} /> : null}>
       <Txt tone="soft">What Form knows about your body</Txt><Gap h={4} />
-      {empty ? <Txt kind="title" accessibilityRole="text" style={s.said}>I can do everything as usual. My right shoulder was operated on in 2014, so I keep overhead lifting light.</Txt> : <Said words={words} at={slot} onSlot={setSlot} />}{extra.map((x) => <Rise key={x}><Txt kind="title" accessibilityRole="text" style={s.said}>{x}</Txt></Rise>)}
-      {undoTo ? <Rise><View style={s.undo}><Txt kind="small">Changed. The old words are kept.</Txt><Pressable testID="v3-undo" accessibilityRole="button" onPress={() => { setWords(undoTo); setUndoTo(null); }} style={s.undoBtn}><Txt kind="smallStrong" tone="action">Undo</Txt></Pressable></View></Rise> : null}<Undo store={store} at="said" /><Gap h={5} />
+      {empty ? <Txt kind="title" accessibilityRole="text" style={s.said}>I can do everything as usual. My right shoulder was operated on in 2014, so I keep overhead lifting light.</Txt> : <Said words={words} at={slot} onSlot={setSlot} onOperation={() => setEdit(true)} />}{extra.map((x) => <Rise key={x}><Txt kind="title" accessibilityRole="text" style={s.said}>{x}</Txt></Rise>)}
+      {undoTo ? <Rise><View style={s.undo}><Txt kind="small">Changed. The old words are kept.</Txt><Pressable testID="v3-undo" accessibilityRole="button" onPress={() => { setWords(undoTo); setUndoTo(null); }} style={s.undoBtn}><Txt kind="smallStrong" tone="action">Undo</Txt></Pressable></View></Rise> : null}<Kept store={store} at="said" /><Gap h={5} />
       {empty ? <Btn tone="quiet" label="Something’s different" onPress={() => nav.go('signs')} testID="v3-new" /> : words.feel === 'is quiet' ? <Rise><Txt kind="lead">Quiet for two weeks. Shall this become a note about the past?</Txt><Gap h={3} /><Row wrap><Btn label="Yes, it’s settled" testID="v3-settle" onPress={() => { store.act('said', 'Settled. Form keeps it in your past', (d) => { d.spots = d.spots.filter((x) => x.id !== 'knee'); }); }} /><Btn tone="quiet" label="Not yet" onPress={() => change('feel', 'aches')} /></Row></Rise>
         : still ? <Rise><Row><Icon name="check" size={size.icon} color={skin.action} /><Txt kind="lead">Still true. Form will ask again next Tuesday.</Txt></Row></Rise> : <Row><Btn label="Still true" onPress={() => { setStill(true); setUndoTo(null); }} testID="v3-still" /><Txt tone="soft" style={s.fill}>or tap a word to change it</Txt></Row>}
       <View style={s.fill} /><Gap h={6} />
-      <Row wrap gap={5}><Go label="How it has changed" onPress={() => { setWeek(1); nav.go('earlier'); }} testID="v3-earlier" /><Go label="Tell a physio" onPress={() => nav.go('tell')} testID="v3-tell" /><Go label="Add a sentence" icon="plus" onPress={() => nav.go('signs')} testID="v3-new-2" /><Go label="Edit the operation" icon="pencil" onPress={() => setEdit(true)} /></Row>
+      <Row wrap gap={5}><Go label="How it has changed" onPress={() => { setWeek(1); nav.go('earlier'); }} testID="v3-earlier" /><Go label="Tell a physio" onPress={() => nav.go('tell')} testID="v3-tell" /><Go label="Add a sentence" icon="plus" onPress={() => nav.go('signs')} testID="v3-new-2" /></Row>
       <Say placeholder="Or just say what’s going on" testID="v3-say" onSend={(x) => { if (say(x)) { setUndoTo(null); setExtra([...extra, x.endsWith('.') ? x : `${x}.`]); } }} />
     </Screen>
   );

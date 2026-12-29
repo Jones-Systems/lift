@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { countFollow, countLevels, dateOf, NOT_A_CAUSE, sameDaysLine, signsIn, TODAY, type EventId, type Level } from './model';
-import { DaySheet, Elsewhere, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
-import { Btn, Choices, Gap, Go, IconBtn, Pill, Rise, Row, Say, Screen, Txt, Undo, useEnv, useStore, type Tab } from './ui';
+import { Btn, Choices, Gap, Go, IconBtn, Pill, Rise, Row, Say, Screen, Txt, useEnv, useStore, type Tab } from './ui';
 
 type Ask = 'better' | 'around' | 'tell';
 const QUESTIONS: readonly (readonly [Ask, string])[] = [['better', 'Is my knee getting better?'], ['around', 'What was going on around it?'], ['tell', 'What do I tell the physio?']];
@@ -63,7 +63,7 @@ export function V7({ start, show }: VersionProps) {
   return (
     <Screen tab={tab} onTab={setTab} testID="v7-home" footer={<Row><View style={s.fill}><Say placeholder={knee ? 'Ask, or tell Form about it' : 'Tell Form about it'} onSend={ask} testID="v7-say" /></View><IconBtn icon="mic" label="Talk instead" onPress={talk} testID="v7-mic" style={{ backgroundColor: skin.markFaint }} /></Row>}
       over={day !== null ? <DaySheet store={store} day={day} at="coach" onClose={() => setDay(null)} /> : edit ? <SpotSheet store={store} id="knee" at="coach" onClose={() => setEdit(false)} /> : null}>
-      <Txt tone="soft">{knee ? 'Left knee, 21 days of notes' : 'Coach'}</Txt><Undo store={store} at="coach" /><Gap h={4} />
+      <Txt tone="soft">{knee ? 'Left knee, 21 days of notes' : 'Coach'}</Txt><Kept store={store} at="coach" /><Gap h={4} />
       {!knee ? <Rise><Txt kind="hero">Nothing to ask about yet.</Txt><Gap h={3} /><Txt kind="lead">When something bothers you, say it in a sentence. Form keeps the note, and answers from it later.</Txt><Gap h={6} /><Btn label="Talk" icon="mic" onPress={talk} testID="v7-talk-first" /><Private /></Rise>
         : QUESTIONS.map(([id, text]) => <View key={id} style={s.question}>
           <Pressable testID={`v7-ask-${id}`} accessibilityRole="button" accessibilityState={{ expanded: open === id }} onPress={() => { setReply(null); setOpen(open === id ? null : id); }} style={({ pressed }) => [s.ask, pressed && s.pressed]}><Txt kind="title" accessibilityRole="text" tone={open && open !== id ? 'soft' : 'ink'} style={s.fill}>{text}</Txt><Icon name={open === id ? 'chevron-up' : 'chevron-down'} size={size.icon} color={skin.soft} /></Pressable>

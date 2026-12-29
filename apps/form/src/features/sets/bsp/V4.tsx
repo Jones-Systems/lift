@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { dateOf, gettingWorse, newSpot, NOT_A_CAUSE, placeOf, sameDaysLine, TODAY, WORKOUTS, type Level } from './model';
-import { DaySheet, Elsewhere, feelOptions, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, feelOptions, Kept, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Choices, Gap, Go, Pill, Rise, Row, Screen, Txt, Undo, useEnv, useStore, type Tab } from './ui';
 
@@ -84,7 +84,7 @@ export function V4({ start, show }: VersionProps) {
   const next = asks.find((a) => a.on), worse = knee ? gettingWorse(knee.days) : false;
   return (
     <Screen tab={tab} onTab={setTab} testID="v4-home">
-      <Txt tone="soft">Tuesday, the morning after legs</Txt><Gap h={1} />
+      <Txt tone="soft">Tuesday, the morning after legs</Txt><Gap h={1} />{hurt === null ? <Kept store={store} at="today" /> : null}
       {hurt === null ? <>
         <Txt kind="hero">How was yesterday?</Txt><Gap h={6} />
         <Txt kind="head">Was it hard?</Txt><Gap h={3} /><Choices testID="v4-hard" options={[['easy', 'Easy'], ['right', 'About right'], ['hard', 'Hard']]} value={hard} onPick={setHard} /><Gap h={7} />
@@ -95,7 +95,7 @@ export function V4({ start, show }: VersionProps) {
       </> : <Rise>
         <Txt kind="hero">{hurt === 'no' ? 'Good. That’s all.' : hurt === 'sore' ? `${area}, noted as soreness.` : hurt === 'knee' ? 'Left knee, noted.' : 'Form will keep watch.'}</Txt><Gap h={3} />
         <Txt kind="lead">{hurt === 'sore' ? 'It drops out of your notes on Friday evening. If it’s still there, say so and Form follows it properly.' : hurt === 'no' ? 'Nothing more to log today.' : hurt === 'knee' ? 'Thursday stays as planned: legs, without lunges.' : 'It asks each morning for three days, then only after training.'}</Txt>
-        <Undo store={store} at="today" /><Gap h={4} />
+        <Kept store={store} at="today" /><Gap h={4} />
         <Row wrap>{hurt === 'sore' ? <Btn tone="quiet" label="It’s still there" onPress={() => { setPlace(null); nav.go('signs'); }} testID="v4-still" /> : null}<Btn tone={hurt === 'sore' ? 'plain' : 'quiet'} label="Change my answer" onPress={() => { store.clear(); setHurt(null); }} testID="v4-change" /></Row>
       </Rise>}
       {worse ? <Rise><Gap h={4} /><Txt kind="strong">Your left knee has got in the way more this week.</Txt><Go label="When to get help" onPress={() => signs.ask('spreading')} testID="v4-worse" /></Rise> : null}

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { countFollow, countLevels, dateOf, newSpot, placeOf, SIGNS, TODAY, type Fn } from './model';
-import { DaySheet, Elsewhere, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, Kept, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Choices, Gap, Go, IconBtn, Pill, Rise, Row, Screen, Txt, Undo, useEnv, useGlide, useStore, type Tab } from './ui';
 
@@ -67,10 +67,10 @@ export function V10({ start, show }: VersionProps) {
       {live ? <>
         <Row gap={4}><Txt kind="number">{until - TODAY}</Txt><View style={s.fill}><Txt kind="lead">days until you decide about your left knee.</Txt></View></Row><Gap h={4} /><Way from={0} to={until} /><Gap h={4} />
         <Txt kind="lead">“If {LINES[line].if} by then, I’ll book {who}.”</Txt><Row wrap gap={5}><Go label="Change my line" icon={change ? 'chevron-up' : 'chevron-down'} onPress={() => setChange(!change)} testID="v10-change" /><Go label="Decide now" onPress={() => nav.go('decide')} testID="v10-now" /></Row>
-        {change ? <Rise><Choices options={(Object.keys(LINES) as LineId[]).map((k) => [k, LINES[k].pick] as const)} value={line} onPick={(x) => setLine(x as LineId)} /><Gap h={2} /><Choices options={[['24', '1 January'], ['28', '5 January'], ['35', '12 January']]} value={String(until)} onPick={(x) => setUntil(Number(x))} /><Gap h={2} /></Rise> : null}<Undo store={store} at="line" /><Gap h={3} />
+        {change ? <Rise><Choices options={(Object.keys(LINES) as LineId[]).map((k) => [k, LINES[k].pick] as const)} value={line} onPick={(x) => setLine(x as LineId)} /><Gap h={2} /><Choices options={[['24', '1 January'], ['28', '5 January'], ['35', '12 January']]} value={String(until)} onPick={(x) => setUntil(Number(x))} /><Gap h={2} /></Rise> : null}<Kept store={store} at="line" /><Gap h={3} />
         <Txt kind="strong">Stairs today?</Txt><Gap h={2} /><Choices testID="v10-stairs" options={[['usual', 'As usual'], ['careful', 'Carefully'], ['avoided', 'Avoided']]} value={answer} onPick={(x) => store.act('answer', 'Noted for today', (d) => { const t = d.spots.find((y) => y.id === 'knee')!.days[TODAY]; t.follow.stairs = x as Fn; })} /><Undo store={store} at="answer" /><Gap h={2} />
         <Go label="Then and now" onPress={() => nav.go('facts')} testID="v10-facts-link" />
-      </> : <Rise><Txt kind="hero">No dates to keep</Txt><Gap h={3} /><Txt kind="lead">When something starts to hurt, choose how long you’ll give it. Form holds you to it.</Txt><Undo store={store} at="line" /><Gap h={3} /></Rise>}
+      </> : <Rise><Txt kind="hero">No dates to keep</Txt><Gap h={3} /><Txt kind="lead">When something starts to hurt, choose how long you’ll give it. Form holds you to it.</Txt><Kept store={store} at="line" /><Gap h={3} /></Rise>}
       {extra ? <Rise><Row><Txt style={s.fill}><Txt kind="strong">{extra.name}</Txt>: you decide on {dateOf(extra.day).short}</Txt></Row><Gap h={2} /></Rise> : null}
       <Btn tone="quiet" label="Something new hurts" onPress={() => nav.go('signs')} testID="v10-new" /><Gap h={5} />
       <Txt kind="strong">These never wait for a date</Txt><Gap h={2} /><Row wrap>{SIGNS.map((x) => <Pill key={x.id} label={x.label} onPress={() => signs.ask(x.id)} testID={`v10-sign-${x.id}`} />)}</Row><Gap h={4} />

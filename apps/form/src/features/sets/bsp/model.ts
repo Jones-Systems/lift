@@ -12,7 +12,7 @@ export type Spot = {
 };
 export type Change = { id: string; move: string; now: string; was: string; date: string; why: string; spot: string; state: 'on' | 'proposed' | 'undone'; group: 'eased' | 'out' };
 export type Question = { id: string; text: string; asked: boolean };
-export type Data = { spots: Spot[]; changes: Change[]; questions: Question[]; leftOut: string[]; advice: string | null };
+export type Data = { spots: Spot[]; changes: Change[]; questions: Question[]; leftOut: string[]; advice: string | null; /** A warning sign that was kept and not yet looked at by anyone. */ waiting: SignId | null };
 
 const DAY = 86_400_000, FIRST = Date.UTC(2026, 11, 8);
 /** Day 0 is Tuesday 8 December 2026. Today is day 21, Tuesday 29 December. */
@@ -70,7 +70,7 @@ export function initialData(): Data {
       { id: 'q4', text: 'What would make you want to see me sooner?', asked: false },
       { id: 'q5', text: 'Is there anything I should stop worrying about?', asked: false },
     ],
-    leftOut: [], advice: null,
+    leftOut: [], advice: null, waiting: null,
   };
 }
 /** Movements in the plan. Counts on screen come from here and from the changes. */
@@ -104,6 +104,7 @@ export function sameDays(days: readonly Day[], event: EventId): Overlap {
 }
 export function sameDaysLine(days: readonly Day[], event: EventId): string {
   const o = sameDays(days, event), e = EVENTS[event];
+  if (!o.of) return `No notes yet for ${e.after.replace(/^the/, 'any')}.`;
   if (!o.enough) return `Only ${o.of} ${e.title.toLowerCase()} so far. Too few to say anything.`;
   return `It got in the way on ${o.hits} of ${o.of} days that came after ${e.one}, and on ${o.otherHits} of ${o.otherOf} other days.`;
 }

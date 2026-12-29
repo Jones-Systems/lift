@@ -5,9 +5,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { newSpot, placeOf, signsIn, summary, TODAY } from './model';
-import { DaySheet, Elsewhere, feelOptions, PlaceWords, Private, SignPick, SpotSheet, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, feelOptions, Kept, PlaceWords, Private, SignPick, SpotSheet, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
-import { Btn, Choices, Gap, Go, IconBtn, Pill, Rise, Row, Say, Screen, Sheet, Txt, Undo, useEnv, useStore, type Tab } from './ui';
+import { Btn, Choices, Gap, Go, IconBtn, Pill, Rise, Row, Say, Screen, Sheet, Txt, useEnv, useStore, type Tab } from './ui';
 
 const VISIT = 'Tuesday 5 January, 10:20', MOST = 3;
 const HOPES = ['Kneel in the garden', 'Take the stairs without thinking', 'Do lunges again', 'Walk all day on holiday'];
@@ -55,7 +55,7 @@ export function V5({ start, show }: VersionProps) {
           {store.data.questions.map((q) => <Pressable key={q.id} testID={`v5-${q.id}`} accessibilityRole="checkbox" accessibilityState={{ checked: q.asked }} onPress={() => flip(q.id, q.asked)} style={[s.check, !q.asked && asked.length >= MOST && s.off]}><Icon name={q.asked ? 'circle-check' : 'circle-plus'} size={size.icon} color={skin.action} /><Txt style={s.fill}>{q.text}</Txt></Pressable>)}
           <Gap h={2} /><Say placeholder="Your own question" onSend={own} button="plus" /></Sheet>
           : sheet === 'spot' ? <SpotSheet store={store} id="knee" at="page" onClose={() => setSheet(null)} /> : sheet === 'day' ? <DaySheet store={store} day={TODAY - 1} at="page" onClose={() => setSheet(null)} /> : null}>
-      <Gap h={1} /><Txt kind="title">For the physio</Txt><Txt tone="soft">{visit ? VISIT : 'No visit booked yet'}</Txt><Undo store={store} at="page" /><Gap h={4} />
+      <Gap h={1} /><Txt kind="title">For the physio</Txt><Txt tone="soft">{visit ? VISIT : 'No visit booked yet'}</Txt><Kept store={store} at="page" /><Gap h={4} />
       <Pressable testID="v5-gap" accessibilityRole="button" onPress={() => setSheet('hope')} style={({ pressed }) => [s.gap, hope ? s.filled : { backgroundColor: skin.markFaint }, pressed && s.pressed]}><Row><Txt kind="strong" tone="action" style={s.fill}>I’d like to be able to</Txt><Icon name="pencil" size={size.iconSmall} color={skin.action} /></Row><Txt kind={hope ? 'body' : 'lead'}>{hope ?? 'What would you like back? Only you know this.'}</Txt></Pressable><Gap h={3} />
       <Pressable testID="v5-ask" accessibilityRole="button" onPress={() => setSheet('ask')} style={({ pressed }) => [s.gap, asked.length ? s.filled : { backgroundColor: skin.markFaint }, pressed && s.pressed]}><Row><Txt kind="strong" tone="action" style={s.fill}>I’d like to ask</Txt><Icon name="pencil" size={size.iconSmall} color={skin.action} /></Row>{asked.length ? asked.map((q) => <Txt key={q.id}>{q.text}</Txt>) : <Txt kind="lead">Pick up to three questions.</Txt>}</Pressable><Gap h={3} />
       {parts.map((p) => <View key={p.id} style={s.part}><Row><Txt kind="strong" tone="action" style={s.fill}>{p.title}</Txt><IconBtn icon="eye-off" label={`Leave out: ${p.title}`} onPress={() => store.act('page', `“${p.title}” left out`, (d) => { d.leftOut.push(p.id); })} testID={`v5-out-${p.id}`} style={s.eye} /></Row><Txt>{p.text}</Txt></View>)}

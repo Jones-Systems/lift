@@ -3,7 +3,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
-import { COMMON_PLACES, dateOf, FEELS, FOLLOW, FOLLOWS, placeOf, signOf, SIGNS, STOPS, summary, WORKOUTS, type Fn, type Level, type SignId, type Spot } from './model';
+import { COMMON_PLACES, dateOf, FEELS, FOLLOW, FOLLOWS, placeOf, signOf, SIGNS, STOPS, summary, TODAY, WORKOUTS, type Fn, type Level, type SignId, type Spot } from './model';
 import { size, sp } from './tokens';
 import { Btn, Choices, Gap, Go, Pill, Rise, Row, Say, Screen, Sheet, TabBar, Txt, Undo, useEnv, type Store, type Tab } from './ui';
 
@@ -45,8 +45,14 @@ export function SeeSomeone({ sign, onBack, onKeep }: { sign: SignId; onBack: () 
 /** Holds the warning screen for a version: `ask` opens it, and the note it leaves can be undone. */
 export function useSigns(store: Store, at: string, after: () => void, first: SignId | null = null) {
   const [sign, setSign] = useState<SignId | null>(first);
-  const screen = sign ? <SeeSomeone sign={sign} onBack={() => setSign(null)} onKeep={() => { store.act(at, `Noted for your doctor: ${signOf(sign).label.toLowerCase()}`, (d) => { d.advice = `I noticed: ${signOf(sign).label.toLowerCase()} (${dateOf(21).long}).`; }); setSign(null); after(); }} /> : null;
+  const screen = sign ? <SeeSomeone sign={sign} onBack={() => setSign(null)} onKeep={() => { store.act(at, `Noted for your doctor: ${signOf(sign).label.toLowerCase()}`, (d) => { d.advice = `I noticed: ${signOf(sign).label.toLowerCase()} (${dateOf(TODAY).long}).`; d.waiting = sign; }); setSign(null); after(); }} /> : null;
   return { ask: setSign, screen };
+}
+
+/** Where changes show on a home screen: what just changed, and any warning nobody has looked at yet. */
+export function Kept({ store, at }: { store: Store; at: string }) {
+  const { skin } = useEnv(), w = store.data.waiting;
+  return <><Undo store={store} at={at} />{w ? <Rise><View testID="bsp-waiting" style={[s.note, { backgroundColor: skin.markFaint }]}><Txt kind="strong">{signOf(w).title}</Txt><Txt>You noted: {signOf(w).label.toLowerCase()}. Training for it is on hold.</Txt><Go label="I’ve been seen" icon="check" testID="bsp-seen" onPress={() => store.act(at, 'Good. Training can go on when you’re ready', (d) => { d.waiting = null; })} /></View></Rise> : null}</>;
 }
 
 /* ---------------- correcting and removing ---------------- */

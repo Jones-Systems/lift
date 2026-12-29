@@ -4,14 +4,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { countFollow, dateOf, FOLLOW, FOLLOWS, NOT_A_CAUSE, placeOf, sameDaysLine, TODAY, type Fn, type FollowId, type Spot } from './model';
-import { DaySheet, Elsewhere, OnePage, PlaceWords, Private, SignPick, SpotSheet, useNav, useSigns, spotOf, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, Kept, OnePage, PlaceWords, Private, SignPick, SpotSheet, useNav, useSigns, spotOf, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Gap, Go, Pill, Rise, Row, Say, Screen, Txt, Undo, useEnv, useStore, type Tab } from './ui';
 
 const LANE: Record<Fn, number> = { usual: 0, careful: 1, avoided: 2 }, ORDER: Fn[] = ['usual', 'careful', 'avoided'];
 /** Three weeks of answers: one dot a day, on the lane of what you could do. Any day opens to be changed. */
 function Lanes({ spot, id, high, onDay }: { spot: Spot; id: FollowId; high: number; onDay: (day: number) => void }) {
-  const { skin, scale } = useEnv(), [wide, setWide] = useState(0), names = Math.min(sp(26) * scale, wide * 0.42), room = Math.max(0, wide - names - sp(3)), x = (i: number) => names + (room * i) / TODAY, y = (f: Fn) => high * (0.17 + 0.33 * LANE[f]), r = Math.min(6, (room / TODAY) * 0.42);
+  const { skin, scale } = useEnv(), [wide, setWide] = useState(0), names = Math.min(sp(30) * scale, wide * 0.45), room = Math.max(0, wide - names - sp(3)), x = (i: number) => names + (room * i) / TODAY, y = (f: Fn) => high * (0.17 + 0.33 * LANE[f]), r = Math.min(6, (room / TODAY) * 0.42);
   return (
     <View onLayout={(e) => setWide(e.nativeEvent.layout.width)} style={{ height: high }}>
       {ORDER.map((f) => <Txt key={f} kind="small" tone="soft" numberOfLines={1} style={[s.lane, { top: y(f) - sp(2.75) * scale, width: names }]}>{FOLLOW[id].words[f]}</Txt>)}
@@ -39,13 +39,13 @@ export function V1({ start, show }: VersionProps) {
     <Screen footer={<><Btn label="Good" onPress={() => nav.home('home')} testID="v1-done" /><Btn tone="plain" label="Don’t follow this" onPress={() => { setExtra(null); nav.home('home'); }} /></>}><Gap h={10} /><Rise><Txt kind="hero">{extra.want}</Txt><Gap h={3} /><Txt kind="lead">Because of your {placeOf(extra.place).name.toLowerCase()}. Form asks once a day, in the evening, and stops when it’s back to usual.</Txt></Rise><Gap h={6} /><Private /></Screen>
   );
   if (tab !== 'today') return <Elsewhere tab={tab} onTab={setTab} link={`${f.title}: three weeks`} onLink={() => setTab('today')} />;
-  if (!knee) return <Screen tab={tab} onTab={setTab}><Gap h={2} /><Txt tone="soft">{dateOf(TODAY).long}</Txt><Txt kind="hero">Good morning.</Txt><Gap h={3} /><Txt kind="lead">A rest day. Legs on Thursday.</Txt><Undo store={store} at="today" /><Gap h={8} /><Txt kind="head">Nothing in the way right now</Txt><Gap h={2} /><Txt>If something starts to stop you doing an ordinary thing, tell Form which thing. That’s all it follows.</Txt><Gap h={4} /><Btn tone="quiet" label="Something’s in my way" onPress={() => nav.go('signs')} testID="v1-new" /></Screen>;
+  if (!knee) return <Screen tab={tab} onTab={setTab}><Gap h={2} /><Txt tone="soft">{dateOf(TODAY).long}</Txt><Txt kind="hero">Good morning.</Txt><Gap h={3} /><Txt kind="lead">A rest day. Legs on Thursday.</Txt><Kept store={store} at="today" /><Gap h={8} /><Txt kind="head">Nothing in the way right now</Txt><Gap h={2} /><Txt>If something starts to stop you doing an ordinary thing, tell Form which thing. That’s all it follows.</Txt><Gap h={4} /><Btn tone="quiet" label="Something’s in my way" onPress={() => nav.go('signs')} testID="v1-new" /></Screen>;
   const w1 = countFollow(knee.days, id, 0, 6), w3 = countFollow(knee.days, id, 15, TODAY), answer = knee.days[TODAY].follow[id], set = (x: Fn) => store.act('answer', `${f.words[x]} today`, (d) => { const t = d.spots.find((y) => y.id === 'knee')!.days[TODAY]; t.follow[id] = x; });
   const steady = start === 'later' && id === 'side' && !kept;
   if (nav.at === 'story') return (
     <Screen back="Today" onBack={() => nav.home('home')} right={<Btn tone="plain" label="Edit" onPress={() => setManage(true)} testID="v1-edit" style={s.edit} />}
       over={day !== null ? <DaySheet store={store} day={day} at="story" onClose={() => setDay(null)} /> : manage ? <SpotSheet store={store} id="knee" at="story" onClose={() => setManage(false)} /> : null}>
-      <Gap h={1} /><Txt kind="title">{f.title}</Txt><Gap h={1} /><Txt kind="lead">As usual on {w1.usual} of the first 7 days, and on {w3.usual} of the last {w3.of}.</Txt><Gap h={3} />
+      <Gap h={1} /><Txt kind="title">{f.title}</Txt><Gap h={1} /><Txt kind="lead">As usual on {w1.usual || 'none'} of the first 7 days, and on {w3.usual} of the last {w3.of}.</Txt><Gap h={3} />
       <Lanes spot={knee} id={id} high={190} onDay={setDay} /><Row style={s.ends}><Txt kind="small" tone="soft">{dateOf(0).short}</Txt><View style={s.fill} /><Txt kind="small" tone="soft">Today</Txt></Row><Undo store={store} at="story" /><Gap h={2} />
       <Row wrap>{FOLLOWS.map((x) => <Pill key={x} role="radio" selected={x === id} label={x === 'stairs' ? 'Stairs' : x === 'side' ? 'Left side' : 'Kneeling'} onPress={() => setId(x)} />)}</Row><Gap h={3} />
       <Go label="What was going on around it" icon={open === 'a' ? 'chevron-up' : 'chevron-down'} onPress={() => setOpen(open === 'a' ? null : 'a')} testID="v1-around" />{open === 'a' ? <Rise><Txt>{sameDaysLine(knee.days, 'lunges')}</Txt><Gap h={1} /><Txt tone="soft">{NOT_A_CAUSE}</Txt></Rise> : null}
@@ -55,13 +55,13 @@ export function V1({ start, show }: VersionProps) {
   );
   return (
     <Screen tab={tab} onTab={setTab} testID="v1-home">
-      <Txt tone="soft">{dateOf(TODAY).long}</Txt><Txt kind="hero">Good morning.</Txt><Gap h={1} /><Txt>A rest day. Legs on Thursday, without lunges.</Txt><Undo store={store} at="today" /><Gap h={6} />
+      <Txt tone="soft">{dateOf(TODAY).long}</Txt><Txt kind="hero">Good morning.</Txt><Gap h={1} /><Txt>A rest day. Legs on Thursday, without lunges.</Txt><Kept store={store} at="today" /><Gap h={6} />
       {steady ? <Rise><Txt kind="head">Sleeping on your left side has been as usual for {trail(knee, 'side')} days.</Txt><Gap h={2} /><Txt>Shall Form stop asking about it? It stays in your notes.</Txt><Gap h={4} /><Row wrap><Btn label="Stop asking" onPress={() => { store.act('answer', 'Form won’t ask about your left side', () => undefined); setKept(true); setId('stairs'); }} testID="v1-stop" /><Btn tone="quiet" label="Keep asking" onPress={() => setKept(true)} /></Row></Rise>
-        : <><Txt kind="head">{f.ask}</Txt><Gap h={3} />{ORDER.map((x) => (answer && answer !== x ? null : <Btn key={x} tone={answer === x ? 'main' : 'quiet'} label={f.words[x]} onPress={() => set(x)} testID={`v1-${x}`} style={s.answer} />))}<Undo store={store} at="answer" />{answer ? <Rise><Txt>As usual on {w3.usual} of the last {w3.of} days. The first week it was {w1.usual} of 7.</Txt></Rise> : null}</>}
-      <Gap h={3} /><Lanes spot={knee} id={id} high={156} onDay={() => nav.go('story')} /><Row><Go label="The three weeks" onPress={() => nav.go('story')} testID="v1-story" /><View style={s.fill} /><Go label="Follow something new" icon="plus" onPress={() => nav.go('signs')} testID="v1-new" /></Row>
+        : <><Txt kind="head">{f.ask}</Txt><Gap h={3} />{ORDER.map((x) => (answer && answer !== x ? null : <Btn key={x} tone={answer === x ? 'main' : 'quiet'} label={f.words[x]} onPress={() => set(x)} testID={`v1-${x}`} style={s.answer} />))}<Undo store={store} at="answer" />{answer ? <Rise><Txt>As usual on {w3.usual} of the last {w3.of} days. The first week it was {w1.usual || 'none'} of 7.</Txt></Rise> : null}</>}
+      <Gap h={3} /><Lanes spot={knee} id={id} high={156} onDay={() => nav.go('story')} /><Row><Go label="The three weeks" onPress={() => nav.go('story')} testID="v1-story" /><View style={s.fill} /><Go label="Follow another" icon="plus" onPress={() => nav.go('signs')} testID="v1-new" /></Row>
       {extra ? <Rise><Txt>Also following: {extra.want.toLowerCase()}, from tonight.</Txt></Rise> : null}
     </Screen>
   );
 }
 const trail = (spot: Spot, id: FollowId) => { let n = 0; for (let i = TODAY - 1; i >= 0 && spot.days[i].follow[id] === 'usual'; i -= 1) n += 1; return n; };
-const s = StyleSheet.create({ fill: { flex: 1 }, lane: { position: 'absolute', left: 0 }, ends: { paddingLeft: sp(26) }, answer: { marginBottom: sp(2) }, edit: { paddingHorizontal: sp(2), minHeight: size.target } });
+const s = StyleSheet.create({ fill: { flex: 1 }, lane: { position: 'absolute', left: 0 }, ends: { paddingLeft: sp(30) }, answer: { marginBottom: sp(2) }, edit: { paddingHorizontal: sp(2), minHeight: size.target } });

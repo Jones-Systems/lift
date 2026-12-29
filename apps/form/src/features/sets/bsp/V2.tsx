@@ -5,11 +5,12 @@ import { StyleSheet, View } from 'react-native';
 import { PointBody } from './body/PointBody';
 import type { Mark } from './body/types';
 import { countLevels, dateOf, newSpot, NOT_A_CAUSE, placeOf, sameDaysLine, TODAY } from './model';
-import { DaySheet, Elsewhere, feelOptions, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, stopOptions, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, feelOptions, Kept, OnePage, PlaceWords, Private, SignPick, SpotSheet, spotOf, stopOptions, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
-import { Btn, Choices, Gap, Go, IconBtn, Row, Screen, Scrub, Sheet, Txt, Undo, useEnv, useStore, type Tab } from './ui';
+import { Btn, Choices, Gap, Go, IconBtn, Row, Screen, Scrub, Sheet, Txt, useEnv, useStore, type Tab } from './ui';
 
 const BACK_QUIET = 4;
+const CREDIT = '3D body: Human Base Meshes, Blender Studio, CC0 1.0. Muscle map: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International, adapted.';
 export function V2({ start, show }: VersionProps) {
   const { calm, scale } = useEnv(), store = useStore((d) => { if (start === 'empty') d.spots = []; }), nav = useNav(start === 'summary' ? 'page' : 'home', show), [tab, setTab] = useState<Tab>('progress');
   const [day, setDay] = useState(TODAY), [view, setView] = useState<'front' | 'back'>(start === 'later' ? 'back' : 'front'), [sel, setSel] = useState<string | null>(start === 'story' ? 'knee' : start === 'later' ? 'back' : null), [draft, setDraft] = useState<{ place: string; step: 'signs' | 'feel' | 'stops'; feel?: string } | null>(start === 'new' ? { place: 'elbowR', step: 'signs' } : null);
@@ -32,7 +33,7 @@ export function V2({ start, show }: VersionProps) {
       draft ? <Sheet title={placeOf(draft.place).name} onClose={() => setDraft(null)} testID="v2-draft">
         {draft.step === 'signs' ? <SignPick compact title="First, any of these?" onSign={signs.ask} onNone={() => setDraft({ ...draft, step: 'feel' })} /> : draft.step === 'feel' ? <><Txt kind="lead">It…</Txt><Gap h={3} /><Choices options={feelOptions} onPick={(feel) => setDraft({ ...draft, step: 'stops', feel })} testID="v2-feel" /></>
           : <><Txt kind="lead">It {draft.feel} and gets in the way of…</Txt><Gap h={3} /><Choices options={stopOptions} testID="v2-stops" onPick={(stops) => { const id = `new-${draft.place}`; store.act('body', `${placeOf(draft.place).name} noted`, (d) => { d.spots = d.spots.filter((x) => x.id !== id); d.spots.push(newSpot(id, draft.place, draft.feel ?? 'aches', stops)); }); setDraft(null); setSel(id); }} /></>}
-      </Sheet> : list ? <Sheet title="Where is it?" onClose={() => setList(false)}><PlaceWords onPick={touch} /></Sheet>
+      </Sheet> : list ? <Sheet title="Where is it?" onClose={() => setList(false)}><PlaceWords onPick={touch} /><Gap h={5} /><Txt kind="small" tone="soft">{CREDIT}</Txt></Sheet>
         : edit && sel ? <SpotSheet store={store} id={sel} at="body" onClose={() => setEdit(false)} /> : oneDay !== null ? <DaySheet store={store} day={oneDay} at="body" onClose={() => setOneDay(null)} /> : null}>
       <View style={s.stage} onLayout={(e) => setHigh(e.nativeEvent.layout.height)}>
         {high ? <PointBody skin="standard" marks={marks} view={view} near={draft?.place ?? spot?.place ?? null} top={sp(17)} bottom={sp(2)} calm={calm} label="A 3D person, front and back. Tap a place to note it. Use Choose from a list for words instead." onPlace={touch} onMark={(id) => { if (id !== 'draft') setSel(sel === id ? null : id); }} onView={setView} /> : null}
@@ -40,7 +41,7 @@ export function V2({ start, show }: VersionProps) {
         <View style={s.tools} pointerEvents="box-none"><Btn tone="quiet" icon="rotate-cw" label={`${view === 'front' ? 'Back' : 'Front'}${others && !sel ? ` · ${others}` : ''}`} onPress={() => { setSel(null); setView(view === 'front' ? 'back' : 'front'); }} testID="v2-turn" style={s.tool} /><Btn tone="quiet" icon="list" label="List" onPress={() => setList(true)} testID="v2-list" style={s.tool} /></View>
       </View>
       <View style={s.panel}>
-        <Undo store={store} at="body" />
+        <Kept store={store} at="body" />
         {spot ? <>
           <Row><View style={s.fill}><Txt kind="head">{spot.name}</Txt></View><Btn tone="plain" label="Edit" onPress={() => setEdit(true)} style={s.small} testID="v2-edit" /></Row>
           <Txt>{spot.kind === 'always' ? spot.words : spot.kind === 'settled' ? `Quiet since ${spot.quietSince}. ${spot.words}` : `It ${spot.feel} ${spot.stops === 'nothing much' ? '' : spot.stops}. ${w && w.of > 1 ? `In the week to ${dateOf(day).short} you noticed it on ${w.noticed} of ${w.of} days.` : 'Form will ask again tomorrow morning.'}`}</Txt>
@@ -53,6 +54,6 @@ export function V2({ start, show }: VersionProps) {
   );
 }
 const s = StyleSheet.create({
-  fill: { flex: 1 }, stage: { flex: 1, minHeight: sp(50) }, head: { position: 'absolute', left: size.gutter, right: sp(3), top: 0, flexDirection: 'row' }, tools: { position: 'absolute', right: sp(4), bottom: sp(2), gap: sp(2), alignItems: 'flex-end' }, tool: { paddingHorizontal: sp(4), minHeight: size.target }, small: { paddingHorizontal: sp(2) },
+  fill: { flex: 1 }, stage: { flex: 1, minHeight: sp(50) }, head: { position: 'absolute', left: size.gutter, right: sp(3), top: 0, flexDirection: 'row' }, tools: { position: 'absolute', left: sp(4), right: sp(4), bottom: sp(1), flexDirection: 'row', justifyContent: 'space-between' }, tool: { paddingHorizontal: sp(4), minHeight: size.target }, small: { paddingHorizontal: sp(2) },
   panel: { paddingHorizontal: size.gutter, paddingTop: sp(2), paddingBottom: sp(1), gap: sp(1) },
 });

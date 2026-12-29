@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { countFollow, countLevels, dateOf, NOT_A_CAUSE, quietRun, sameDaysLine, signsIn, TODAY, type Level, type Spot } from './model';
-import { DaySheet, Elsewhere, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
+import { DaySheet, Elsewhere, Kept, OnePage, Private, SignPick, SpotSheet, spotOf, useNav, useSigns, type VersionProps } from './parts';
 import { size, sp } from './tokens';
 import { Btn, Gap, Go, IconBtn, Pill, Rise, Row, Say, Screen, Txt, Undo, useStore, type Tab } from './ui';
 
@@ -63,12 +63,12 @@ export function V6({ start, show }: VersionProps) {
   return (
     <Screen tab={tab} onTab={setTab} testID="v6-home">
       <Txt tone="soft">{dateOf(TODAY).long}</Txt><Gap h={9} />
-      {!knee || knee.kind !== 'now' ? <Rise><Txt kind="hero" style={s.big}>All quiet.</Txt><Gap h={3} /><Txt kind="lead">Nothing to follow. If something starts to bother you, write it down here.</Txt><Undo store={store} at="quiet" /><Gap h={6} /><Btn tone="quiet" label="Something is bothering me" onPress={() => nav.go('signs')} testID="v6-spoke" /></Rise> : <>
+      {!knee || knee.kind !== 'now' ? <Rise><Txt kind="hero" style={s.big}>All quiet.</Txt><Gap h={3} /><Txt kind="lead">Nothing to follow. If something starts to bother you, write it down here.</Txt><Kept store={store} at="quiet" /><Gap h={6} /><Btn tone="quiet" label="Something is bothering me" onPress={() => nav.go('signs')} testID="v6-spoke" /></Rise> : <>
         <Txt kind="hero" style={s.big}>{spoke ? 'Your left knee made itself known today.' : `Your left knee has been quiet for ${quiet} days.`}</Txt><Gap h={4} />
-        <Txt kind="lead">{spoke ? `Before that it was quiet for ${quietRun(knee.days.slice(0, TODAY))} days. Those days still count.` : close ? `The last note was on ${dateOf(TODAY - quiet - 1).long}.` : `The last note was on ${dateOf(17).long}, the day after a long drive.`}</Txt><Undo store={store} at="quiet" /><Gap h={7} />
+        <Txt kind="lead">{spoke ? `Before that it was quiet for ${quietRun(knee.days.slice(0, TODAY))} days. Those days still count.` : close ? `The last note was on ${dateOf(TODAY - quiet - 1).long}.` : `The last note was on ${dateOf(17).long}, the day after a long drive.`}</Txt><Kept store={store} at="quiet" /><Gap h={7} />
         {close ? <Rise><Btn label="Close this chapter" testID="v6-close" onPress={() => store.act('quiet', 'Closed. You can open it again any time', (d) => { d.spots[0].kind = 'settled'; d.spots[0].quietSince = `${dateOf(TODAY - quiet).day} December`; })} /><Gap h={2} /></Rise> : null}
         {spoke ? <Btn tone="quiet" label="Change what I wrote" onPress={() => { setLevel(null); nav.go('note'); }} testID="v6-change" /> : <><Btn tone="quiet" label="It bothered me today" onPress={() => nav.go('signs')} testID="v6-spoke" /><Gap h={3} /><Txt tone="soft">Nothing to say? Then do nothing. Form writes “quiet” at bedtime, and you can change any day later.</Txt></>}</>}
-      <View style={s.grow} /><Gap h={5} />{knee ? <Go label="Read the three weeks" onPress={() => nav.go('weeks')} testID="v6-read" /> : null}<Row wrap gap={6}><Go label="Past and always" onPress={() => nav.go('chapters')} testID="v6-shelf" />{knee ? <Go label="For an appointment" onPress={() => nav.go('page')} testID="v6-page" /> : null}</Row>
+      <View style={s.grow} /><Gap h={5} />{knee ? <Go label="Read the three weeks" onPress={() => nav.go('weeks')} testID="v6-read" /> : null}<Go label="Past and always" onPress={() => nav.go('chapters')} testID="v6-shelf" />{knee ? <Go label="For an appointment" onPress={() => nav.go('page')} testID="v6-page" /> : null}
     </Screen>
   );
 }
