@@ -2,6 +2,12 @@
 // Every session, number and exchange is an example. None of it is personal advice.
 
 export const SECTIONS = ['day', 'app', 'coach', 'week', 'record', 'care', 'end'];
+/** The parts of each page, in the usual order. One page asks right after its opening, and one already opens with a talk. */
+export const PAGES = {
+  takeover: SECTIONS,
+  section: ['app', 'day', 'week', 'record', 'care', 'end'],
+  coach: ['app', 'coach', 'week', 'record', 'care', 'end']
+};
 
 export const ANSWERS = [
   {id: 'move', label: 'Move more easily', short: 'Move more easily', about: 'moving more easily', pill: 'moving easily', hint: 'Stairs, reaching, getting up from the floor'},
@@ -31,7 +37,7 @@ export const PROMISE = {
   move: 'Next come slower movements through your hips, back and shoulders, and a week that spreads them out.',
   strong: 'Next come heavier lifts, a record of what you lifted, and a week that leaves days to recover.',
   back: 'Next comes a smaller first month, then a first session that stops while you still feel fresh.',
-  joint: 'Next comes how the coach asks about a sore spot, what it will not guess at, and a session with room for it.',
+  joint: 'Next comes how the coach asks about a sore spot, what it will and will not do, and a session with room for it.',
   years: 'Next come step-ups, carrying and standing up from a chair, and a week you can keep for a long time.',
   looking: 'This is the whole page as it was written, in its usual order.'
 };
@@ -106,7 +112,7 @@ export const CONTENT = {
       why: 'This trains your hips and the back of your legs, which you use to lift, climb and stand tall. It is first because it takes the most effort.'
     },
     move: {
-      title: 'Slow enough to notice.',
+      title: 'Go slowly, and stop where it is comfortable.',
       text: 'form tells you how slowly to go and how far is far enough. A smaller movement that feels steady counts just the same.',
       session: 'Hips, back and shoulders', step: '2 of 6', move: 'Squat to a chair', figure: 'chair', load: 0, unit: 'lb', inc: 5, reps: 8, sets: 2,
       cue: 'Take three counts down. Touch the chair lightly, then stand.',
@@ -131,7 +137,7 @@ export const CONTENT = {
       text: 'Each movement has a smaller version. If something does not feel right, say so on this screen. form asks one question before it goes on.',
       session: 'Room for a sore spot', step: '2 of 5', move: 'Squat to a high chair', figure: 'chair', load: 0, unit: 'lb', inc: 5, reps: 6, sets: 2,
       cue: 'Go only as low as is comfortable. A higher seat makes it easier.',
-      check: {ask: 'What do you notice?', known: 'Then keep it smaller. Use a higher seat, or stop after this set.', fresh: 'Then stop here for today. form cannot assess it. Please speak to a clinician before your next session.'},
+      check: {ask: 'What do you notice?', known: 'Use a higher seat, or stop after this set.', fresh: 'form cannot assess what you notice. Please speak to a clinician before your next session.'},
       why: 'A higher seat means less bend, so you can train your legs in a range that suits you today.'
     },
     years: {
@@ -181,8 +187,8 @@ export const CONTENT = {
       ]
     },
     joint: {
-      title: 'It asks before it guesses.',
-      text: 'When you mention pain, the coach asks one plain question first. It never names a condition. If your answer is something to have looked at, it stops and says so.',
+      title: 'It asks first, and never names a condition.',
+      text: 'When you mention pain, the coach asks one plain question before it changes anything. If your answer is something to have looked at, it stops and says so.',
       talk: [
         {say: 'My knee is sore today', reply: 'Is it a soreness you know that has not changed, or is it new or getting worse?', ask: [{say: 'The soreness I know', reply: 'Then I would use the higher chair and leave out the step-ups today.', change: ['Squat to a chair, step-up', 'Squat to a high chair, hip bridge']}, {say: 'New or getting worse', reply: 'Then we stop here for today. I cannot assess it. Please speak to a clinician before your next session.'}]},
         {say: 'Leave out lunges from now on', reply: 'I will keep them off your plan until you tell me otherwise. A hip bridge can take their place.', change: ['Split squat', 'Hip bridge. Split squats and lunges are on your leave-out list.']},
@@ -207,8 +213,8 @@ export const CONTENT = {
       count: 3, sessions: ['Full body', 'Upper body', 'Legs and carry', 'Easy movement']
     },
     move: {
-      title: 'A little, often.',
-      text: 'Four shorter days spread the movement through your week. Two or three work as well, if that suits you better.',
+      title: 'Four short days, or fewer.',
+      text: 'Shorter days spread the movement through your week. Two or three work as well, if that suits you better.',
       count: 4, sessions: ['Hips and back', 'Shoulders', 'Hips and legs', 'Slow, whole body']
     },
     strong: {
@@ -222,8 +228,8 @@ export const CONTENT = {
       count: 2, sessions: ['First session', 'Second session', 'Extra, if you want it', 'Easy walk']
     },
     joint: {
-      title: 'A day between, so you can tell.',
-      text: 'A free day after each session gives you time to notice how the sore spot feels. Move a session whenever you want longer.',
+      title: 'A free day after each session.',
+      text: 'It gives you time to notice how the sore spot feels. Move a session whenever you want longer.',
       count: 2, sessions: ['Legs, small range', 'Upper body', 'Hips and back', 'Easy movement']
     },
     years: {
@@ -235,8 +241,8 @@ export const CONTENT = {
 
   record: {
     normal: {
-      title: 'Only what you really did.',
-      text: 'A set enters your record when you confirm it. You can look back at the weights, or at how the sessions felt.',
+      title: 'Your record holds the sets you confirm.',
+      text: 'You can look back at the weights you used, or at how often you trained. Nothing is filled in for you.',
       views: [
         {tab: 'Deadlift', unit: 'lb', points: [15, 20, 20, 25, 25], note: 'Romanian deadlift, the top weight in each of the last five sessions.'},
         {tab: 'Sessions', unit: 'a week', points: [2, 3, 2, 3, 3], note: 'Sessions you finished in each of the last five weeks. Missed days are not marked.'}
@@ -367,3 +373,6 @@ export const OPENINGS = {
   section: {title: 'Be strong for the things you do.', text: 'form is a strength and movement app, still in development. It plans with you, explains itself, and changes when your day does.'},
   coach: {title: 'A strength plan you can talk to.', text: 'form is a strength and movement app, still in development. Tell it what changed, in your own words. It shows you what it would do, says why, and waits for your yes.'}
 };
+
+/** The exchange the coach's page opens with. It works like the ones further down. */
+export const OPENING_TALK = {talk: [{say: 'I am tired today. Can we do less?', reply: 'Yes. I would keep the deadlift and the row, and finish there.', change: ['Today: 35 minutes', 'Today: 24 minutes. The press and the carry move to Friday.']}]};

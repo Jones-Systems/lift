@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {ANSWERS, CONTENT, FIGURES, NOTES, ORDERS, PARTS, PROMISE, SECTIONS, answerIds, answerOf} from '../public/welcome/content.mjs';
-import {NORMAL, arrange, changed, fresh, moveDay, revive, see, sessionAt, shape, weekOf} from '../public/welcome/model.mjs';
+import {ANSWERS, CONTENT, FIGURES, NOTES, ORDERS, PAGES, PARTS, PROMISE, SECTIONS, answerIds, answerOf} from '../public/welcome/content.mjs';
+import {NORMAL, arrange, beside, changed, fresh, moveDay, revive, see, sessionAt, shape, weekOf} from '../public/welcome/model.mjs';
 import {fitLine, nextList, parts, sectionBody, startState} from '../public/welcome/views.mjs';
 import {welcomeAssets, welcomePages} from '../src/variations/welcome.mjs';
 import {root} from '../build.mjs';
@@ -104,7 +104,7 @@ test('the line about the answer stays true when the answer changes later, and al
 test('what comes next is listed by name, in the present order, with the present titles', () => {
   const titleOf = id => CONTENT[id].years.title, list = nextList(ORDERS.years, titleOf);
   assert.equal(list.length, 4);
-  list.forEach((item, at) => { const id = ORDERS.years[at + 1]; assert.ok(item.includes(`href="#${id}"`) && item.includes(PARTS[id]), id); });
+  list.forEach((item, at) => { const id = ORDERS.years[at]; assert.ok(item.includes(`href="#${id}"`) && item.includes(PARTS[id]), id); });
   for (const topic of SECTIONS) assert.ok(NOTES[topic], topic);
 });
 
@@ -118,15 +118,53 @@ test('every movement on the app screen has a picture, words for it and a credit'
   for (const {html, path} of welcomePages()) assert.ok(html.includes('BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International'), path);
 });
 
-test('moving a day takes the next free one, and a full week stays put', () => {
+test('a session moves only to the free day that was chosen, and a full neighbor is named', () => {
   const week = weekOf(CONTENT.week.normal, 3);
-  const moved = moveDay(week, 0);
-  assert.equal(moved.to, 1);
-  assert.deepEqual(moved.days.filter(Boolean).sort(), week.filter(Boolean).sort());
-  assert.equal(moveDay(week, 1), null);
-  assert.equal(moveDay(Array(7).fill('Session'), 2), null);
-  assert.equal(moveDay([null, null, null, null, null, null, 'Session'], 6).to, 5);
+  for (let from = 0; from < 7; from++) for (let to = 0; to < 7; to++) {
+    const moved = moveDay(week, from, to);
+    if (!week[from] || week[to]) { assert.equal(moved, null, `${from} ${to}`); continue; }
+    assert.equal(moved.days[to], week[from]);
+    assert.equal(moved.days[from], null);
+    week.forEach((session, day) => { if (day !== from && day !== to) assert.equal(moved.days[day], session); });
+  }
+  assert.equal(moveDay(week, 0, 9), null);
+  assert.equal(beside(moveDay(week, 0, 1).days, 1), 2);
+  assert.equal(beside(week, 0), null);
+  const picked = parts.weekRow(week, {picked: 0}), moved = parts.weekRow(moveDay(week, 0, 1).days, {moved: {from: 0, to: 1}});
+  assert.equal((picked.match(/data-do="to"/g) ?? []).length, 4, 'every free day is offered');
+  assert.equal((picked.match(/data-do="stay"/g) ?? []).length, 1);
+  assert.ok(moved.includes('from Monday') && moved.includes('data-do="undo"'), 'the new day says where it came from');
   for (const id of [NORMAL, ...shaping]) assert.equal(startState.week(id).days.filter(Boolean).length, CONTENT.week[id].count);
+});
+
+test('each page has its own parts, five or more and an ending, and an answer shapes all that are ahead', () => {
+  assert.equal(new Set(Object.values(PAGES).map(order => order.join())).size, 3);
+  for (const [page, order] of Object.entries(PAGES)) {
+    assert.ok(order.length >= 6 && order.at(-1) === 'end' && order.every(id => SECTIONS.includes(id)), page);
+    for (const id of answerIds) {
+      const read = see(fresh(order), order.slice(0, 1)), after = shape(read, id, ORDERS);
+      assert.equal(after.order[0], order[0]);
+      assert.equal(after.order.at(-1), 'end');
+      assert.deepEqual([...after.order].sort(), [...order].sort());
+      assert.equal(after.shown[order[0]], NORMAL);
+      assert.ok(order.slice(1).every(topic => after.shown[topic] === id), `${page} ${id}`);
+    }
+    assert.equal(new Set(shaping.map(id => shape(fresh(order), id, ORDERS).order.join())).size, shaping.length, `${page} orders`);
+  }
+});
+
+test('the app example keeps Undo away from Record, shares the chosen length, and says when it stops', () => {
+  const app = CONTENT.app.normal, state = startState.app(NORMAL), at = (html, text) => html.indexOf(text);
+  const none = parts.appBody(app, state), one = parts.appBody(app, {...state, sets: [{reps: 8, load: 25}]});
+  assert.ok(none.includes('Nothing recorded yet.') && !none.includes('data-do="undo"'));
+  assert.ok(at(one, 'data-do="record"') < at(one, 'data-do="undo"') && one.includes('8 × 25 lb'));
+  const all = parts.appBody(app, {...state, sets: Array(3).fill({reps: 1, load: 0})});
+  assert.ok(!all.includes('data-do="record"') && all.includes('All 3 sets recorded.') && all.includes('1 rep<'));
+  const today = parts.appBody(app, {...state, tab: 'today', minutes: 20});
+  assert.ok(today.includes('Today, 20 minutes') && !today.includes('Suitcase carry'));
+  const stopped = parts.appBody(CONTENT.app.joint, {...startState.app('joint'), check: 'fresh'});
+  assert.ok(stopped.includes('Stopped for today.') && stopped.includes('Left out today') && stopped.includes('Undo, back to the set'));
+  assert.match(parts.recorded(app, [{}, {}]), /2 sets of romanian deadlift/i);
 });
 
 test('the words never diagnose, push or ask for age or weight', () => {
@@ -141,7 +179,8 @@ test('the three pages are complete without a script, work from a subfolder and c
   const pages = welcomePages();
   assert.deepEqual(pages.map(page => page.path), ['takeover', 'section', 'coach'].map(id => `variations/welcome-${id}/index.html`));
   for (const {path, html} of pages) {
-    for (const topic of SECTIONS) assert.ok(html.includes(sectionBody(topic)), `${path} ${topic}`);
+    const order = PAGES[path.match(/welcome-(\w+)/)[1]];
+    for (const topic of SECTIONS) assert.equal(html.includes(sectionBody(topic)), order.includes(topic), `${path} ${topic}`);
     for (const [, target] of html.matchAll(/(?:href|src)="([^"]*)"/g)) assert.ok(/^(#[a-z]+|\.\.\/\.\.\/[\w./-]+)$/.test(target), `${path} ${target}`);
     for (const [, id] of html.matchAll(/href="#([a-z]+)"/g)) assert.ok(html.includes(`id="${id}"`), `${path} #${id}`);
     assert.ok(!/<(input|form|textarea|select|iframe|img)\b/i.test(html), path);

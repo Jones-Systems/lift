@@ -25,7 +25,7 @@ a{color:inherit}
 :focus-visible{outline:3px solid var(--ring,#0b6957);outline-offset:3px;border-radius:.6rem}
 html:not(.w-on) :is(.w-js,[data-do]){visibility:hidden}
 /* Without scripts, the controls that need them step aside and the words close the gap. */
-html:not(.w-try,.w-on) :is(.w-js:not(section),[data-do],.w-choice,.day-set,.week-set,.p-tabs,.p-act,.t-topics,.t-act,.talk>.w-label,.s-app .w-aside,.w-menu,.day-why){display:none}
+html:not(.w-try,.w-on) :is(.w-js:not(section),[data-do],.w-choice,.day-set,.week-set,.p-tabs,.t-topics,.t-act,.talk>.w-label,.s-app .w-aside,.w-menu,.day-why,.p-last,[data-part=recorded]){display:none}
 html:not(.w-try,.w-on) .w-nav{display:flex;position:static;flex-wrap:wrap;padding:0;box-shadow:none}
 html:not(.w-try,.w-on) .w-nav nav{flex-flow:row wrap;gap:0 1.4rem}
 html:not(.w-try,.w-on) .w-header{position:static;flex-wrap:wrap}
@@ -132,45 +132,50 @@ html:not(.w-on) .s-question{display:none}
 .s-app .w-aside{grid-column:2;grid-row:2;align-self:start}
 .s-app{z-index:1}
 .phone{color:var(--ink);--act:var(--green);--act-text:#fff;--ring:#0b6957;--soft:#47635d}
-.phone-screen{background:#fffdf8;border-radius:2.6rem;padding:1.2rem 1.4rem 1.5rem;min-height:41rem;display:flex;flex-direction:column;box-shadow:0 0 0 1px rgb(25 61 56/.08),0 2.5rem 4.5rem -2rem rgb(16 48 41/.42)}
-.p-tabs{display:flex;background:#f1ebdd;border-radius:1.8rem;padding:.25rem;margin-bottom:1.4rem}
+.phone{scroll-margin-top:1rem}.phone:focus{outline:none}
+.phone-screen{background:#fffdf8;border-radius:2.4rem;padding:1rem 1.25rem .8rem;min-height:38rem;display:flex;flex-direction:column;box-shadow:0 0 0 1px rgb(25 61 56/.08),0 2.5rem 4.5rem -2rem rgb(16 48 41/.42)}
+.p-tabs{display:flex;background:#f1ebdd;border-radius:1.8rem;padding:.25rem;margin-bottom:.8rem}
 .p-tabs button{flex:1;min-height:3rem;border-radius:1.5rem;font-weight:600}
 .p-tabs [aria-pressed=true]{background:var(--ink);color:#fff}
 [data-part=app]{flex:1;display:flex}
 .p-body{flex:1;display:flex;flex-direction:column}
 .p-kicker{color:var(--soft);font-size:1.0625rem}
-.p-title{font-size:1.85rem;line-height:1.08;margin-top:.25rem}
-.p-cue{margin-top:.8rem;line-height:1.45}
-.p-why{font-size:1.3125rem;line-height:1.45;margin:.5rem 0 1.8rem}
-.p-steps{display:grid;gap:.6rem;margin-top:1.3rem}
-.w-step{display:flex;flex-wrap:wrap;align-items:center}
-.w-step-name{flex:0 0 5rem}
-.w-step output{flex:1 1 4.5rem}
-.w-step-name{font-weight:600}
-.w-step output{text-align:center;font:700 1.3rem/1.1 var(--head);font-variant-numeric:tabular-nums}
-.w-step button{flex:none;width:max(48px,min(3.25rem,15vw));aspect-ratio:1;border-radius:50%;background:#e6f0ee;font-size:1.6rem;line-height:1}
+.p-title{font-size:1.625rem;line-height:1.1;margin-top:.1rem}
+.p-cue{margin-top:.6rem;line-height:1.4;font-size:1.0625rem}
+.p-why{font-size:1.1875rem;line-height:1.45;margin:.8rem 0 1.2rem}
+/* Each stepper names what it changes between its two buttons, so both fit side by side. */
+.p-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.9rem,1fr));gap:.4rem .5rem;margin-top:.8rem}
+.w-step{display:flex;align-items:center;justify-content:space-between}
+.w-step p{display:grid;text-align:center;line-height:1.2}
+.w-step span{color:var(--soft);font-size:1rem}
+.w-step output{font:700 1.1875rem/1.15 var(--head);white-space:nowrap;font-variant-numeric:tabular-nums}
+.w-step button{flex:none;width:46px;aspect-ratio:1;border-radius:50%;background:#e6f0ee;font-size:1.6rem;line-height:1}
 .w-step button:disabled{opacity:.4;cursor:default}
-.p-sets{margin-top:1.3rem;display:grid;gap:.15rem}
-.p-sets li,.p-list li{display:flex;justify-content:space-between;gap:1rem;padding:.55rem .9rem;margin-inline:-.9rem;border-radius:1rem;color:var(--soft)}
+.p-sets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:.4rem;margin:.8rem 0}
+.p-sets li{display:grid;padding:.45rem .8rem;border-radius:1rem;line-height:1.3;color:var(--soft);box-shadow:inset 0 0 0 1.5px rgb(25 61 56/.12)}
+.p-sets li span:last-child{white-space:nowrap}
+.p-list li{display:flex;justify-content:space-between;gap:1rem;padding:.55rem .9rem;margin-inline:-.9rem;border-radius:1rem;color:var(--soft)}
 .p-sets [aria-current],.p-list [aria-current]{background:#e6f0ee;color:var(--ink);font-weight:600}
-.p-sets [data-done]{color:var(--ink)}
+.p-sets [data-done]{color:var(--ink);background:#e6f0ee;box-shadow:none}.p-sets [aria-current]{box-shadow:inset 0 0 0 2px var(--green);background:none}
 .p-sets [data-done] span:last-child{font-weight:600}
-.p-list{margin:1rem 0 1.4rem}
-.p-list li{padding-block:.75rem;color:var(--ink)}
-.p-done{margin-top:1.5rem;font:700 1.35rem/1.2 var(--head)}
-.p-act{display:grid;gap:.6rem;margin-top:auto;padding-top:1.2rem}
-.p-body>.w-btn{margin-top:auto}
-.p-check{align-self:flex-start;min-height:3rem;margin-top:.2rem;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1.5px}
-.p-ask{margin-top:1.4rem;padding-top:0}.p-ask .w-btn{justify-content:flex-start;text-align:left}
-.p-title+.p-why{margin-top:1.2rem}
-.p-figure{position:relative;overflow:hidden;height:16.5rem;margin:.6rem 0 .2rem;border-radius:1.6rem;background:linear-gradient(180deg,#f3eee2,#e9e2d1)}
-.p-person{position:absolute;left:50%;bottom:.3rem;width:15.8rem;aspect-ratio:1;margin-left:-8.9rem;background:0 0/600% 400% no-repeat}
+.p-list{margin:.7rem 0 1.2rem}
+.p-list li{padding-block:.6rem;color:var(--ink)}
+.p-done{display:flex;align-items:center;min-height:3.375rem;font:700 1.35rem/1.2 var(--head)}
+/* Undo has a line of its own below the button, so the two never trade places under a finger. */
+.p-last{display:flex;align-items:center;justify-content:space-between;gap:1rem;min-height:3rem;color:var(--soft);font-size:1.0625rem}
+.p-left{margin-top:1.4rem}.p-left+.p-list{margin-top:.2rem}
+.p-body>.w-btn{min-height:3.375rem}
+.p-check{align-self:flex-start;min-height:2.875rem;font-weight:600;text-align:left;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1.5px}
+.p-check:disabled{opacity:.45}
+.p-ask{display:grid;gap:.6rem;margin:1.2rem 0 .8rem}.p-ask .w-btn{justify-content:flex-start;text-align:left}
+.p-figure{position:relative;overflow:hidden;height:10.75rem;margin:.6rem 0 0;border-radius:1.4rem;background:linear-gradient(180deg,#f3eee2,#e9e2d1)}
+.p-person{position:absolute;left:50%;bottom:.15rem;width:10.5rem;aspect-ratio:1;margin-left:-6.6rem;background:0 0/600% 400% no-repeat}
 .p-figure button{position:absolute;right:.6rem;top:.6rem;min-height:2.875rem;padding:0 1rem;border-radius:1.4rem;background:#fffdf8;font-size:1.0625rem;font-weight:600}
 .p-person[data-figure=chair]{background-image:url(figure-chair.webp);background-position:100% 66.667%}
 .p-person[data-figure=rise]{background-image:url(figure-rise.webp);background-position:100% 66.667%}
 .p-person[data-figure=hinge]{background-image:url(figure-hinge.webp);background-position:20% 100%}
 .p-person[data-figure=lunge]{background-image:url(figure-lunge.webp);background-position:0% 100%}
-.p-person[data-figure=row]{width:13.2rem;margin-left:-8.2rem;background-image:url(figure-row.webp);background-position:40% 100%}
+.p-person[data-figure=row]{width:9.6rem;margin-left:-6.6rem;background-image:url(figure-row.webp);background-position:40% 100%}
 
 /* The coach */
 .s-coach .w-body{display:grid;gap:clamp(2.2rem,5vw,4rem)}
@@ -192,14 +197,18 @@ html:not(.w-on) .s-question{display:none}
 .t-change span{display:block;color:var(--soft);font-size:1.0625rem}
 .t-now{color:var(--soft)}.t-next{font-weight:600}.t-next span{font-weight:400}
 .t-act{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.2rem}
-.t-said{font-weight:600}
+.t-said{font-weight:600;flex:0 1 auto}
 .t-change[data-state=applied] .t-now{text-decoration:line-through;text-decoration-thickness:1.5px}.t-change[data-state=applied] .t-now span{display:inline-block;width:100%}
 
 /* The week */
 .s-week .w-head{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:clamp(2rem,6vw,6rem);align-items:end}
 .s-week .w-head p{margin:0}
 .week{margin-top:clamp(2.5rem,5vw,4rem)}
-.week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem;margin-top:1.8rem}
+.week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:.5rem;margin-top:.9rem}
+.week-set .w-change{margin-top:.6rem;min-height:3.75rem}
+.d-what small{display:block;margin-top:.1rem;font:400 1rem/1.25 var(--text);letter-spacing:0;color:var(--soft)}
+.d-day[data-picked]{box-shadow:inset 0 0 0 2px var(--act,var(--green))}
+.d-day [data-do=to]{background:var(--act,var(--green));color:var(--act-text,#fff);box-shadow:none}
 .d-day{display:flex;flex-direction:column;min-height:13.5rem;padding:1.1rem 1rem;border-radius:1.6rem;color:var(--soft)}
 .d-day[data-on]{background:var(--panel);color:var(--fg)}
 .d-name{font-size:1.0625rem}
@@ -299,21 +308,18 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 /* WQ2: the question is a part of the page, and the answer sets the tone below it */
 .w-section{--page:#eaf2ef}
 .w-section .w-open h1{max-width:9.5ch}
-.w-section [data-slot="1"]{--panel:#fbfdfc}
-.w-section [data-slot="2"]{--bg:#fcfbf7;--panel:#f1ebdd}
-.w-section [data-slot="2"]{padding-bottom:3rem}
-.w-section [data-slot="3"]{--bg:#fcfbf7;--panel:#f1ebdd;padding-top:3rem}
-.w-section [data-slot="4"]{--bg:var(--tone,var(--deep));--panel:color-mix(in srgb,var(--tone,var(--deep)) 86%,#fff);--panel-2:var(--panel)}
-.w-section [data-slot="5"]{--bg:var(--tint,#e6f0ee);--panel:#fffdf8;padding-bottom:3rem}
-.w-section [data-slot="6"]{--bg:var(--tint,#e6f0ee);--panel:#fffdf8;padding-top:3rem}
-.w-section [data-slot="7"]{--bg:#fcfbf7;--panel:#f1ebdd;padding-block:clamp(5rem,9vw,9rem)}
-.w-section .s-end h2{font-size:clamp(min(3.2rem,12.6vw),9.4vw,8.4rem);line-height:.94;letter-spacing:-.042em;max-width:12ch;color:var(--tone,var(--ink))}
-.w-section [data-for=move],.s-question[data-tone=move]{--tone:#24486a;--tint:#e6eef4}
-.w-section [data-for=strong],.s-question[data-tone=strong]{--tone:#14463c;--tint:#e6efe4}
-.w-section [data-for=back],.s-question[data-tone=back]{--tone:#2f5540;--tint:#e9f1e4}
-.w-section [data-for=joint],.s-question[data-tone=joint]{--tone:#40406a;--tint:#ecebf4}
-.w-section [data-for=years],.s-question[data-tone=years]{--tone:#0d5059;--tint:#fbf1da}
-.s-question{--bg:var(--tone,#14463c);--fg:#fbf7ec;--soft:#dde5dd;--pick:color-mix(in srgb,var(--tone,#14463c) 86%,#fff);--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3;min-height:min(100svh,60rem);padding-block:clamp(4rem,7vw,6rem);transition:background-color .45s ease}
+.w-section [data-slot="1"]{--bg:#fcfbf7}
+.w-section [data-slot="2"]{--bg:var(--tint,#e6f0ee);--panel:#fffdf8}
+.w-section [data-slot="3"]{--bg:#fcfbf7;--panel:#f1ebdd}
+.w-section [data-slot="5"]{--bg:var(--tint,#e6f0ee);--panel:#fffdf8}
+.w-section [data-slot="6"]{--bg:#fcfbf7;--panel:#f1ebdd;padding-block:clamp(5rem,9vw,9rem)}
+.w-section .s-end h2{font-size:clamp(min(3.2rem,12.6vw),9.4vw,8.4rem);line-height:.94;letter-spacing:-.042em;max-width:12ch}
+.w-section [data-for=move]{--tint:#e6eef4}
+.w-section [data-for=strong]{--tint:#e6efe4}
+.w-section [data-for=back]{--tint:#edf1e0}
+.w-section [data-for=joint]{--tint:#ecebf4}
+.w-section [data-for=years]{--tint:#fbf1da}
+.s-question{--bg:var(--deep);--fg:#fbf7ec;--soft:#dde5dd;--pick:#1f574b;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3;min-height:min(100svh,60rem);padding-block:clamp(4rem,7vw,6rem)}
 .s-question .w-in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:clamp(2rem,7vw,7rem);align-items:start}
 .s-question .q-list{grid-column:2;grid-row:1/span 3}
 .s-question h2{font-size:clamp(2.6rem,5.3vw,4.7rem);line-height:.98;letter-spacing:-.035em}
@@ -376,8 +382,8 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .w-section .s-end{text-align:left}
 }
 .w-section .week-days,.w-coach .week-days{grid-template-columns:1fr;gap:.35rem}
-.w-section .d-day,.w-coach .d-day{display:grid;grid-template-columns:8rem minmax(0,1fr) auto;align-items:center;min-height:0;padding:.6rem .7rem .6rem 1.4rem;gap:1rem}
-.w-section .d-day:not([data-on]),.w-coach .d-day:not([data-on]){min-height:3rem;padding-block:.2rem}
+/* Every row has room for a button and a second line, so picking up a session moves none of them. */
+.w-section .d-day,.w-coach .d-day{display:grid;grid-template-columns:8rem minmax(0,1fr) auto;align-items:center;min-height:4.125rem;padding:.35rem .6rem .35rem 1.4rem;gap:1rem}
 .w-section .d-what,.w-section .d-free,.w-coach .d-what,.w-coach .d-free{margin:0}
 .w-section .d-day button,.w-coach .d-day button{margin:0;padding:0 1.3rem}
 
@@ -389,7 +395,8 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .w-coach .w-open{background:var(--deep);color:#fbf7ec;--fg:#fbf7ec;--soft:#cfddd4;--act:var(--glow);--act-text:var(--ink);--ring:#ffe7b3}
 .w-coach .w-open h1{max-width:10ch}
 /* While the coach asks over it, the example steps aside instead of showing through at the edges. */
-.w-open-talk{transition:opacity .2s}.is-under .w-open-talk{opacity:0}
+.w-open-talk{--panel:#1f574b;transition:opacity .2s,visibility .2s}.is-under .w-open-talk{opacity:0;visibility:hidden}
+.w-open-talk .t-change{margin-top:1.2rem;padding:1.2rem 1.4rem;gap:.8rem 1.6rem;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
 .w-open-talk .t-line dt{font-size:1rem}.w-open-talk .t-line dd{font-size:clamp(1.25rem,1.9vw,1.6rem)}
 .w-open-talk .t-coach dd{color:var(--glow)}
 .w-open-talk>p{margin-top:1.6rem;color:var(--soft);font-size:1.125rem}
@@ -409,11 +416,9 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 }
 .w-coach .w-sec{--panel:#fdf9f0}
 .w-coach [data-slot="2"]{--bg:#eae1cf;--panel:#f8f2e5}
-.w-coach [data-slot="3"]{padding-bottom:3rem}
-.w-coach [data-slot="4"]{padding-top:3rem}
-.w-coach [data-slot="5"]{--bg:#e3ebe5;--panel:#f7faf7}
-.w-coach [data-slot="6"]{--bg:#fcfbf7;--panel:#f3ecdf}
-.w-coach [data-slot="7"]{--bg:#f6e3bf;--soft:#3f5a50}
+.w-coach [data-slot="4"]{--bg:#e3ebe5;--panel:#f7faf7}
+.w-coach [data-slot="5"]{--bg:#fcfbf7;--panel:#f3ecdf}
+.w-coach [data-slot="6"]{--bg:#f6e3bf;--soft:#3f5a50}
 /* One reading column. On a wide screen the margin beside it belongs to the coach, so it never covers the words. */
 @media(min-width:60.01rem){
   .w-coach .s-day .w-body,.w-coach .s-app .w-body,.w-coach .s-record .w-body,.w-coach .s-care .w-body,.w-coach .talk,.w-coach .s-week .w-head{grid-template-columns:minmax(0,1fr)}
@@ -506,7 +511,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 .how-key span::before{content:"";display:inline-block;width:1.3rem;height:.8rem;margin-right:.45rem;border:3px solid #f2c75c;border-radius:.3rem;vertical-align:-.05em}
 .how-key .k-fit::before{border-color:#7fdcc2}.how-key .k-ahead::before{border-style:dashed}
 
-@media(max-width:70rem){.week-days{grid-template-columns:1fr;gap:.35rem}.d-day{display:grid;grid-template-columns:7.5rem minmax(0,1fr) auto;align-items:center;min-height:0;padding:.5rem .6rem .5rem 1.2rem;gap:.8rem}.d-day:not([data-on]){min-height:3rem}.d-what,.d-free{margin:0}.d-day button{margin:0;padding:0 1.2rem}@keyframes w-settle{from{transform:translateY(-1.8rem);opacity:.2}}}
+@media(max-width:70rem){.week-days{grid-template-columns:1fr;gap:.35rem}.d-day{display:grid;grid-template-columns:7.5rem minmax(0,1fr) auto;align-items:center;min-height:4.125rem;padding:.35rem .5rem .35rem 1.2rem;gap:.8rem}.d-what,.d-free{margin:0}.d-day button{margin:0;padding:0 1.2rem}@keyframes w-settle{from{transform:translateY(-1.8rem);opacity:.2}}}
 @media(max-width:74.99rem){
   .w-menu{display:block}
   .how-bar{flex-wrap:wrap;justify-content:space-between}.how-more{display:block}
@@ -534,9 +539,8 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .day-plan,.s-app .phone,.record,.asks{margin-top:2.4rem}
   .s-app .phone{width:min(24rem,100%);margin-inline:auto}
   .s-week .w-head p{margin-top:1.3rem}
-  .w-section .w-open{padding-block:2.2rem 1.6rem}
-  .w-section .w-open-in{display:flex;flex-direction:column-reverse;justify-content:space-between;gap:2.4rem;min-height:min(46rem,calc(100svh - var(--bar) - 8rem))}
-  .w-section .w-open-side{margin:0;max-width:36rem}.w-section .w-open-act{margin-top:1.4rem}
+  .w-section .w-open{padding-block:2.2rem 2.8rem}
+  .w-section .w-open-side{margin:1.8rem 0 0;max-width:36rem}.w-section .w-open-act{margin-top:1.4rem}
   .w-section .w-open h1{font-size:clamp(min(3.4rem,17.2vw),17.2vw,9.5rem);line-height:.93;max-width:9ch}
   .t-panel{margin-top:2rem}
   .s-question .w-in{display:block}
@@ -547,11 +551,12 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
 @media(max-width:60rem) and (max-height:46rem){.take-in{gap:.6rem;padding-top:1.1rem}.take h2{font-size:clamp(1.6rem,7.6vw,2.2rem)}.take-words{padding-right:3.6rem}.take-words p{margin-right:-3.6rem;margin-top:.6rem}.take .q-pick{min-height:3.35rem}.take .q-label{font-size:1.25rem}.take .q-hint{margin:0;font-size:1rem}}
 @media(max-width:40rem){
   body{font-size:1.125rem}
-  .w-chip i{display:none}.w-chip{flex:0 1 auto;min-width:0;padding-inline:.95rem;font-size:1rem;white-space:normal}.w-chip em{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.w-chip b{display:inline-block}.w-chip b::first-letter{text-transform:uppercase}
+  .w-chip i{position:relative;width:.55rem;height:.55rem;margin:-.25rem .15rem 0 0;font-size:0;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);flex:none}.w-chip{flex:0 1 auto;min-width:0;gap:.45rem;padding-inline:.8rem;font-size:1rem;white-space:normal}.w-chip em{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.w-chip b{display:inline-block}.w-chip b::first-letter{text-transform:uppercase}
   .c-more{display:none}
   .w-header{gap:.6rem}.w-menu{padding-inline:1rem;flex:none}
   .day-why{min-height:7.4em}
-  .t-change{grid-template-columns:1fr;padding:1.2rem}
+  .t-act{flex-wrap:nowrap;gap:.7rem}.t-again{flex-wrap:wrap}
+  .t-change,.w-open-talk .t-change{grid-template-columns:1fr;padding:1.1rem 1.2rem;gap:.6rem}
   .w-choice{display:flex}.w-choice button{flex:1;min-width:0;padding-inline:.6rem}
   .w-takeover .w-open{padding-top:4.2rem}
   .bar-long{display:none}.bar-short{display:inline}
@@ -565,7 +570,7 @@ html:has(.take[open]){overflow:hidden;background:#5d706a}
   .q-next a{grid-template-columns:1fr;gap:0;padding-block:.5rem}
   .s-question .q-pick{min-height:4.4rem;column-gap:1rem;padding-inline:1rem;margin-inline:-1rem;width:calc(100% + 2rem)}
   .r-words li{grid-template-columns:6.4rem minmax(0,1fr) 6.4rem;gap:.7rem}
-  .w-section .d-day,.w-coach .d-day{grid-template-columns:6.4rem minmax(0,1fr) auto;padding-left:1.1rem;gap:.6rem}
+  .d-rest{display:none}.d-day,.w-section .d-day,.w-coach .d-day{grid-template-columns:2.6rem minmax(0,1fr) auto;padding-left:1rem;gap:.7rem}
   .d-what{font-size:1.15rem}
   .take .q-pick{padding:.35rem 1.1rem .45rem 1rem}.take .q-hint{font-size:1rem;margin-top:.1rem;letter-spacing:-.005em}
   .w-btn{padding-inline:1.3rem}

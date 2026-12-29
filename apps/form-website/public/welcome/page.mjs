@@ -210,8 +210,8 @@ export function startPage({ask}) {
     focusHere() {
       const top = document.querySelector('.w-header').getBoundingClientRect().bottom, inView = item => { const box = item.getBoundingClientRect(); return box.height && box.top >= top - 1 && box.top < innerHeight - 24; };
       const controls = [...document.querySelectorAll('main a[href], main button:not([disabled]), main summary')].filter(item => item.offsetParent);
-      // A heading only serves if the control after it is not somewhere above the screen.
-      const leads = heading => { const next = controls.find(item => heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING); return !next || next.getBoundingClientRect().top >= top - 1; };
+      // A heading only serves if the control after it is on the screen too.
+      const leads = heading => { const next = controls.find(item => heading.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING); return !next || inView(next); };
       const spot = [...document.querySelectorAll('main h1, main h2, main h3')].find(item => inView(item) && leads(item)) ?? controls.find(inView) ?? holding();
       if (!spot) return;
       if (!spot.matches('a, button, summary, [tabindex]')) spot.tabIndex = -1;
@@ -239,7 +239,7 @@ export function startPage({ask}) {
   // A jump lands on the heading, so the keyboard and a screen reader continue from there.
   document.addEventListener('click', event => {
     const link = event.target.closest('a[href^="#"]'), target = link && document.getElementById(link.hash.slice(1));
-    if (target) requestAnimationFrame(() => target.querySelector('h1, h2')?.focus({preventScroll: true}));
+    if (target) requestAnimationFrame(() => (target.querySelector('h1, h2') ?? target).focus({preventScroll: true}));
   });
 
   const how = document.querySelector('[data-how-switch]'), bar = document.querySelector('[data-how-bar]');

@@ -1,14 +1,14 @@
 // WQ3. The coach keeps the reader company. On a wide screen it has a margin of its own, with one quiet line beside
 // each part. After some reading it asks its question there. On a small screen it opens at the foot of the screen.
 // It never takes the keyboard, and its button opens it again at any time.
-import {ANSWERS, NOTES, PROMISE, answerOf} from './content.mjs';
+import {ANSWERS, NOTES, OPENING_TALK, PROMISE, answerOf} from './content.mjs';
 import {startPage} from './page.mjs';
-import {esc} from './views.mjs';
+import {esc, parts} from './views.mjs';
 
 const corner = document.querySelector('[data-coach]'), toggles = document.querySelectorAll('[data-coach-toggle]'), panel = corner.querySelector('[data-coach-panel]'), log = corner.querySelector('[data-coach-log]'), acts = corner.querySelector('[data-coach-act]');
 const wide = matchMedia('(min-width: 75rem)'), small = matchMedia('(max-width: 40rem)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const OPENING = 'What would you like form to help with? I will show you the parts that matter for that.';
-let mode = 'note', start = null, beside = 'top', saidAt = 0;
+let mode = 'note', start = null, beside = 'top', saidFrom = 0;
 
 const isOpen = () => !panel.hidden;
 /** Lets the panel take its new size softly instead of jumping to it. */
@@ -23,7 +23,7 @@ function soften(change) {
 /** The button is pressed only while the coach is really talking, not for its quiet line. */
 const mark = () => toggles.forEach(item => item.setAttribute('aria-expanded', String(isOpen() && !(wide.matches && mode === 'note'))));
 function open(focus, brief = false) {
-  panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
+  saidFrom = window.scrollY; panel.hidden = false; corner.classList.toggle('is-brief', brief && !wide.matches); corner.classList.add('is-open');
   if (!wide.matches) page.foot(panel.offsetHeight);
   mark(); away();
   if (focus) panel.querySelector('[data-coach-title]').focus({preventScroll: true});
@@ -43,7 +43,7 @@ const page = startPage({ask: () => { soften(() => question()); open(true); }});
 
 const line = (who, text) => `<div class="t-line t-${who}"><dt>${who === 'you' ? 'You' : 'Coach'}</dt><dd>${text}</dd></div>`;
 const act = (id, label, kind = 'quiet') => `<button type="button" class="w-btn w-btn-${kind}" data-coach-do="${id}">${label}</button>`;
-const set = (next, words, buttons) => { mode = next; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; mark(); away(); };
+const set = (next, words, buttons) => { mode = next; saidFrom = window.scrollY; corner.dataset.mode = next; log.innerHTML = words; acts.innerHTML = buttons; mark(); away(); };
 function note() {
   set('note', line('coach', esc(NOTES[beside])), act('ask', page.state.answer ? 'Change my answer' : 'Fit this page to me'));
 }
@@ -53,7 +53,7 @@ function question() {
 }
 const undo = () => page.canUndo ? act('undo', 'Undo') : '';
 function answered(id, result, say = true) {
-  start = result.start; saidAt = page.activeMs;
+  start = result.start;
   const said = line('you', esc(answerOf(id).label));
   let words;
   if (result.none) { words = 'You have already seen every part of this page, so I left it alone. I can start it again from the top for you.'; set('done', said + line('coach', words), act('again', 'Start from the top', 'main') + act('change', 'Change')); }
@@ -62,7 +62,7 @@ function answered(id, result, say = true) {
   else { words = `The rest of this page is now about ${answerOf(id).about}.`; set('done', said + line('coach', `${esc(words)} <span class="c-more">${esc(PROMISE[id])}</span>`), act('on', 'Take me there', 'main') + undo() + act('change', 'Change')); }
   if (say) page.say(words);
 }
-const settle = text => { saidAt = page.activeMs; set('done', line('coach', text), act('close', 'Close', 'main') + act('change', 'Answer again')); page.say(text); };
+const settle = text => { set('done', line('coach', text), act('close', 'Close', 'main') + act('change', 'Answer again')); page.say(text); };
 /** After a change inside the panel, the keyboard goes to the first thing there is to do next. */
 const follow = () => (acts.querySelector('.w-btn-main') ?? acts.querySelector('button')).focus({preventScroll: true});
 
@@ -100,6 +100,25 @@ let drawing = 0;
 const redraw = () => { drawing ||= requestAnimationFrame(() => { drawing = 0; away(); }); };
 addEventListener('scroll', redraw, {passive: true}); addEventListener('resize', redraw);
 
+/** Once the reader has moved on by most of a screen, the coach folds away again and hides nothing. Its button stays. */
+function fold() {
+  if (mode === 'note' || !isOpen() || Math.abs(window.scrollY - saidFrom) < innerHeight * .8 || panel.querySelector(':focus-visible')) return;
+  if (page.state.asked === 'open') page.set({asked: 'no'});
+  if (wide.matches && !page.state.quiet) soften(note); else hide(false);
+}
+
+/** The first exchange on the page works like the ones further down. */
+const first = {topic: 0, answer: null, applied: false};
+talk.addEventListener('click', event => {
+  const what = event.target.closest('[data-do]')?.dataset.do;
+  if (what !== 'apply' && what !== 'undo') return;
+  first.applied = what === 'apply';
+  const box = talk.querySelector('[data-open-talk]');
+  box.innerHTML = parts.talkLog(OPENING_TALK, first);
+  box.querySelector('button').focus({preventScroll: true});
+  page.say(first.applied ? 'Changed in this example.' : 'Put back.');
+});
+
 /** The quiet line follows the part in the middle of the screen. It is not announced, so it never interrupts. */
 function follows() {
   if (page.idleMs < 200) return;
@@ -108,8 +127,6 @@ function follows() {
   if (!block || block.id === beside || !NOTES[block.id]) return;
   beside = block.id;
   if (mode === 'note' && isOpen()) { log.innerHTML = line('coach', esc(NOTES[beside])); if (!calm.matches) log.animate([{opacity: 0}, {opacity: 1}], {duration: 320, easing: 'ease-out'}); }
-  // An answer that was read goes back to the quiet line once the reader moves on.
-  else if (mode === 'done' && wide.matches && page.activeMs - saidAt > 9000 && !panel.contains(document.activeElement)) soften(note);
 }
 page.listen((what, result) => {
   // The line in the page already says what happened. The coach only stops talking about the old answer.
@@ -118,7 +135,7 @@ page.listen((what, result) => {
   if (what === 'again') { beside = 'top'; note(); if (wide.matches) open(false); }
   if (what === 'fresh') { page.set({asked: null, quiet: false}); beside = 'top'; note(); wide.matches ? open(false) : hide(false); }
   if (what !== 'tick') return;
-  follows();
+  fold(); follows();
   if (!page.direct && !page.tall && page.state.asked === null && page.state.seen.length >= 1 && page.activeMs > 7000 && page.idleMs > 1000 && page.sinceUse > 5000 && window.scrollY > 200 && !corner.classList.contains('is-away') && !document.querySelector('.w-nav.is-open')) speak();
 });
 function speak() { page.set({asked: 'open'}); soften(question); open(false, true); page.say('The coach has a question. You can answer it, or leave it.'); }

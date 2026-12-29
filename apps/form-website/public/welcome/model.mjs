@@ -59,12 +59,11 @@ export function sessionAt(session, minutes) {
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const places = {2: [1, 4], 3: [0, 2, 4], 4: [0, 1, 3, 5]};
 export const weekOf = (week, count) => { const days = Array(7).fill(null); places[count].forEach((day, index) => { days[day] = week.sessions[index]; }); return days; };
-/** Moves one session to the next free day, or to the nearest earlier one at the end of the week. */
-export function moveDay(days, from) {
-  if (!days[from]) return null;
-  let to = days.findIndex((session, day) => day > from && !session);
-  if (to < 0) for (let day = from - 1; day >= 0; day--) if (!days[day]) { to = day; break; }
-  if (to < 0) return null;
+/** Moves one session to the free day that was chosen. Every other day stays. */
+export function moveDay(days, from, to) {
+  if (!days[from] || !(to in days) || days[to]) return null;
   const next = [...days]; next[to] = days[from]; next[from] = null;
   return {days: next, from, to};
 }
+/** The day beside this one that also has a session, or null. */
+export const beside = (days, day) => [day - 1, day + 1].find(near => days[near]) ?? null;

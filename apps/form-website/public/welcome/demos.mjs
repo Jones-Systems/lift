@@ -1,6 +1,6 @@
 // The working examples inside the sections. Each one keeps its own state in memory and shows a change where it happens.
 import {CONTENT} from './content.mjs';
-import {DAYS, moveDay, sessionAt, weekOf} from './model.mjs';
+import {DAYS, beside, moveDay, sessionAt, weekOf} from './model.mjs';
 import {changeLine, parts, startState} from './views.mjs';
 
 export function mountDemos(root, variantOf, tell) {
@@ -55,12 +55,22 @@ export function mountDemos(root, variantOf, tell) {
   const show = (box, frame) => { box.style.backgroundPosition = `${(frame % 6) * 20}% ${Math.floor(frame / 6) * 100 / 3}%`; };
   const rest = (box, button) => { cancelAnimationFrame(playing); box.style.backgroundPosition = ''; button.setAttribute('aria-pressed', 'false'); button.textContent = 'See it move'; };
 
+  /** What is done in one part shows in the others: the length of the day on the app's list, and recorded sets in the record. */
+  function share() {
+    const section = root.querySelector('[data-w=app]'), state = states.get('app'), record = root.querySelector('[data-part=recorded]');
+    if (state && section) {
+      state.minutes = variantOf('day') === variantOf('app') ? states.get('day')?.minutes ?? 35 : 35;
+      if (state.tab === 'today') swap(section, 'app', parts.appBody(CONTENT.app[state.variant], state));
+    }
+    if (record) record.textContent = parts.recorded(CONTENT.app[variantOf('app')], state?.sets ?? []);
+  }
+
   function app(section, content, state, action, value) {
     let said = '';
     if (action === 'play') { const box = section.querySelector('.p-person'); return play(box, box.nextElementSibling); }
     if (action === 'tab') { state.tab = value; state.check = null; }
     else if (action === 'check') state.check = value === 'none' ? null : value;
-    else if (action === 'step') { const [what, by] = value.split(':'); if (what === 'load') state.load = Math.max(0, state.load + Number(by) * content.inc); else state.reps = Math.min(30, Math.max(1, state.reps + Number(by))); said = what === 'load' ? state.load ? `${state.load} pounds` : 'Body weight' : `${state.reps} reps`; }
+    else if (action === 'step') { const [what, by] = value.split(':'); if (what === 'load') state.load = Math.max(0, state.load + Number(by) * content.inc); else state.reps = Math.min(30, Math.max(1, state.reps + Number(by))); said = what === 'load' ? state.load ? `${state.load} pounds` : 'No added weight' : `${state.reps} reps`; }
     else if (action === 'record' && state.sets.length < content.sets) { state.sets.push({reps: state.reps, load: state.load}); said = `Set ${state.sets.length} recorded.`; }
     else if (action === 'undo') { const set = state.sets.pop(); if (set) { state.reps = set.reps; state.load = set.load; said = `Set ${state.sets.length + 1} is open again.`; } }
     else return;
@@ -94,20 +104,25 @@ export function mountDemos(root, variantOf, tell) {
 
   function week(section, content, state, action, value) {
     let said = '';
-    const keep = {count: state.count, days: state.days, moved: state.moved};
-    if (action === 'count') { if (Number(value) === state.count) return; state.past.push(keep); state.count = Number(value); state.days = weekOf(content, state.count); state.moved = null; said = `The week now has ${['', '', 'two', 'three', 'four'][state.count]} sessions.`; }
-    else if (action === 'move') {
-      const moved = moveDay(state.days, Number(value));
+    const keep = {count: state.count, days: state.days, moved: state.moved}, from = state.picked;
+    if (action === 'count') { if (Number(value) === state.count) return; state.past.push(keep); state.count = Number(value); state.days = weekOf(content, state.count); state.moved = null; state.picked = null; said = `The week now has ${['', '', 'two', 'three', 'four'][state.count]} sessions.`; }
+    else if (action === 'pick') state.picked = Number(value);
+    else if (action === 'stay') state.picked = null;
+    else if (action === 'to') {
+      const moved = moveDay(state.days, state.picked, Number(value));
       if (!moved) return;
-      state.past.push(keep); state.days = moved.days; state.moved = moved;
-      said = `${moved.days[moved.to]} moved from ${DAYS[moved.from]} to ${DAYS[moved.to]}. The other days stay.`;
+      state.past.push(keep); Object.assign(state, {days: moved.days, moved, picked: null});
+      const near = beside(moved.days, moved.to);
+      said = `${moved.days[moved.to]} is on ${DAYS[moved.to]} now. ${near === null ? 'The other days stay.' : `There is no free day between it and ${moved.days[near]}.`}`;
     } else if (action === 'undo' && state.past.length) { Object.assign(state, state.past.pop()); said = 'Put back as it was.'; }
     else return;
     press(section, 'count', state.count);
-    const days = swap(section, 'days', parts.weekRow(state.days, action === 'undo' ? null : state.moved));
-    swap(section, 'change', changeLine(said, state.past.length > 0)); tell(said);
-    if (action === 'move') days.querySelector(`[data-value="${state.moved.to}"]`)?.focus({preventScroll: true});
-    if (action === 'undo' && !section.contains(document.activeElement)) section.querySelector(`[data-do="count"][data-value="${state.count}"]`).focus({preventScroll: true});
+    if (action === 'undo') state.picked = null;
+    const days = swap(section, 'days', parts.weekRow(state.days, state));
+    // The day itself offers Undo after a move. The line here has it after a change of the number of days.
+    swap(section, 'change', changeLine(said, state.past.length > 0 && !state.moved)); if (said) tell(said);
+    const goal = {pick: `[data-do="to"]`, stay: `[data-do="pick"][data-value="${from}"]`, to: `[data-do="undo"]`, undo: '[data-do="pick"]'}[action];
+    if (goal && (action !== 'undo' || !section.contains(document.activeElement))) days.querySelector(goal)?.focus({preventScroll: true});
   }
 
   function record(section, content, state, action, value) {
@@ -122,8 +137,9 @@ export function mountDemos(root, variantOf, tell) {
     if (!section || control.disabled) return;
     const topic = section.dataset.w;
     run[topic]?.(section, CONTENT[topic][variantOf(topic)], stateOf(topic), control.dataset.do, control.dataset.value);
+    if (topic === 'day' || topic === 'app') share();
   });
   let across = innerWidth;
   addEventListener('resize', () => { if (innerWidth === across) return; across = innerWidth; root.querySelectorAll('.phone-screen').forEach(screen => { screen.style.minHeight = ''; }); });
-  return {forget: topic => states.delete(topic)};
+  return {forget: topic => { states.delete(topic); if (topic === 'app' || topic === 'record') share(); }};
 }
