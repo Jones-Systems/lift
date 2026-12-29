@@ -11,6 +11,7 @@ import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/Onboardin
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
+import { Lq3Page } from '../features/layouts/lq3/Lq3Page';
 
 export type GalleryPage = Readonly<{
   id: string;
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'layouts-lq3',
+    title: 'Straight into the workout',
+    description: 'Ten working layouts of one flow, from opening the app to the first set, with the cues leading. Choose one with v=1 to v=10.',
+    Component: Lq3Page,
   },
 ];
 

@@ -1,0 +1,35 @@
+{
+  "code": "LQ3",
+  "new": true,
+  "title": "Straight into the workout, cues first, standard: ten versions",
+  "state": "draft",
+  "summary": "Ten working ways to go from opening the app to the first set in one tap, with a new cue for every set.",
+  "changes": [
+    "1. Tall panels side by side: each set has its own cue, and logging folds one shut and opens the next.",
+    "2. What to think about now is above, what comes next is below, and the log sits on the line between them.",
+    "3. The body is the map: exercises, then cues, are written next to the part of the body they are about.",
+    "4. A line of real clock times, with a new choice of when to be finished.",
+    "5. A conversation: Coach says the cue, your answer is the log, and you can write your own.",
+    "6. One cue as large as a poster, and a new one-tap log: tap the number of reps you did.",
+    "7. New: the phone leans on its side, so the cue reads from the mat.",
+    "8. Version 1 in a dark room, where the light comes back as your rest runs out.",
+    "9. Version 6 in full-screen colour and lettering; the number you tap opens into the next colour.",
+    "10. Version 3 as a clay study in daylight that comes close to what the cue is about."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    { "title": "1. A panel for every set", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=1" },
+    { "title": "2. Now above, next below", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=2" },
+    { "title": "3. Cues on the body", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=3" },
+    { "title": "4. A line of times", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=4" },
+    { "title": "5. Coach says, you answer", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=5" },
+    { "title": "6. Tap how many you did", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=6" },
+    { "title": "7. Leaned on its side", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=7" },
+    { "title": "8. A panel for every set, by lamplight", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=8" },
+    { "title": "9. Tap how many you did, in colour", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=9" },
+    { "title": "10. Cues on the body, in clay", "path": "?gallery=1&page=layouts-lq3&chrome=0&v=10" }
+  ]
+}
