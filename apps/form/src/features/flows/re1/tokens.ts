@@ -8,7 +8,7 @@ export const type = { body: [17, 23], small: [16, 21], strong: [18, 24], cue: [2
 /** Titles and the fixed controls stop growing here. */
 export const cap = { title: 1.4, controls: 1.45, figure: 1.2 } as const;
 export const k = {
-  gutter: 20, width: 402, height: 874, target: 48, button: 60, buttonTight: 54, radius: 26, pill: 30, round: 24, tightBelow: 720, top: 10, barLine: 3, chip: 46, plates: 118, platesTight: 78, press: 0.7, hair: 1.5,
+  gutter: 20, width: 402, height: 874, target: 48, button: 60, buttonTight: 54, radius: 26, pill: 30, round: 24, tightBelow: 720, phoneWidest: 500, soonMs: 10_000, top: 10, barLine: 3, chip: 46, plates: 118, platesTight: 78, press: 0.7, hair: 1.5,
   s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s20: 20, s24: 24, shaft: 44, plateWide: 42, plateNarrow: 33, plateMany: 4, repRoom: 40, aside: 0.53, faded: 0.38, leastRoom: 90, wordsWide: '50%', figureWide: '46%', stageTight: 440, clockWide: 92, timeWord: 54,
 } as const;
 export const ms = { light: 480, swap: 240 } as const;

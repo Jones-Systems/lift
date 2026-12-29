@@ -23,7 +23,7 @@ type Inner = { program: (id: string, vs: string, fs: string) => unknown; matAt: 
 function plain(renderer: FormRenderer): FormRenderer {
   const inner = renderer as unknown as Inner, program = inner.program.bind(renderer);
   inner.matAt = () => undefined;
-  inner.program = (id, vs, fs) => program(id, vs.replace(')*1.120,aExtra.w', ')*1.000,aExtra.w'), fs.replace('a=(1.-smoothstep(0.,.16,past))*step(0.,past)*.5*uShade;', 'a=past*0.;').replace(/if\(vHead>\.5&&p\.z>\.06\)\{[\s\S]*?into\(smile\)\); \}/, () => PLAIN_FACE.replace('EYE_AT', '.0329,1.5780')));
+  inner.program = (id, vs, fs) => program(id, vs.replace(')*1.120,aExtra.w', ')*1.000,aExtra.w'), fs.replace('p.y>1.2;', 'p.y>1.28;').replace('a=(1.-smoothstep(0.,.16,past))*step(0.,past)*.5*uShade;', 'a=past*0.;').replace(/if\(vHead>\.5&&p\.z>\.06\)\{[\s\S]*?into\(smile\)\); \}/, () => PLAIN_FACE.replace('EYE_AT', '.0329,1.5780')));
   return renderer;
 }
 
@@ -50,10 +50,12 @@ export class Person {
   dispose(): void { cancelAnimationFrame(this.raf); this.watch.disconnect(); document.removeEventListener('visibilitychange', this.seen); this.canvas.remove(); this.renderer.canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); }
 
   update(p: FigureProps): void {
-    const was = this.props; this.props = p;
+    const was = this.props, before = this.to; this.props = p;
     const [yaw, pitch] = MOVES[p.move][p.mode], r = p.room, to: Pose = [yaw, pitch, r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, p.mode === 'front' ? 1 : 0];
     if (!was || was.move !== p.move) { this.player.load(EXERCISE_FILES[p.move]); this.preload(p.move); this.laps = 0; if (!was || p.calm) this.player.seek(p.at); }
     if (!this.to || this.to.some((x, i) => Math.abs(x - to[i]) > 0.01)) { this.from = this.now ?? to; this.to = to; this.began = performance.now(); if (p.calm || !was || was.move !== p.move) this.from = [...to.slice(0, 6), this.from[6]] as Pose; if (p.calm) this.from = to; }
+    // The clock redraws the words four times a second. The person is only drawn again when something about them changed.
+    if (was && this.to === before && (['move', 'at', 'mode', 'rep', 'visible', 'calm'] as const).every((key) => was[key] === p[key])) return;
     if (was && p.rep !== was.rep) this.laps = 1;
     if (p.calm && !this.laps && was && was.at !== p.at) this.player.seek(p.at);
     this.wake();

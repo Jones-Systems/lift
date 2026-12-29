@@ -1,13 +1,14 @@
 // RE1: rest gets you ready. Rest and the next set are one screen: the weight, the reps and the main button never move.
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '../../shared/motionProvider';
 import { Icon } from '../../shared/icons';
+import { selectionHaptic } from '../../shared/ui';
 import { Figure } from './Figure';
 import { base, least, MORE_SECONDS, openAt, paused, reducer, restLeft, setup, shown, STEP_SECONDS, WORKOUT, type Action, type State } from './model';
 import { MOVES, type MoveId } from './moves';
-import { c, cap, k, ms } from './tokens';
+import { c, cap, k, ms, type } from './tokens';
 import { BarEnd, Link, Main, Pill, Scale, Stepper, Swap, T } from './ui';
 import { amount, brief, clock, loadLine, nameOf, screenName, setName, setupWords, spoken } from './words';
 
@@ -22,13 +23,13 @@ type Box = { x: number; y: number; w: number; h: number };
 export function FlowRe1({ initialState }: { initialState?: string }) {
   const [s, send] = useReducer(reducer, null, () => openAt(initialState ?? asked('state'), Date.now()));
   const [now, setNow] = useState(() => Date.now()), [rep, setRep] = useState(0);
-  const window_ = useWindowDimensions(), [size, setSize] = useState({ w: Math.min(k.width, window_.width), h: Math.min(k.height, window_.height) });
-  const calm = useReduceMotion(), text = IS_WEB ? TEXT[asked('text') ?? ''] ?? 1 : window_.fontScale, tight = size.h < k.tightBelow;
+  const window_ = useWindowDimensions(), framed = window_.width > k.phoneWidest;
+  const calm = useReduceMotion(), text = IS_WEB ? TEXT[asked('text') ?? ''] ?? 1 : window_.fontScale, tight = window_.height < k.tightBelow;
   const running = s.phase === 'ready' && !!s.rest && s.rest.endAt !== null, left = restLeft(s, now);
 
   useEffect(() => { if (!running) return undefined; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, [running]);
   // Rest ends on its own: the set is already laid out, so only the light and the button's job change.
-  useEffect(() => { if (running && left <= 0) send({ type: 'open', now: Date.now() }); }, [running, left]);
+  useEffect(() => { if (running && left <= 0) { selectionHaptic(); send({ type: 'open', now: Date.now() }); } }, [running, left]);
   // The person shows one rep as a set begins, then stands still.
   const opened = s.phase === 'set' ? s.openedAt : 0; useEffect(() => { if (opened && !calm) setRep((n) => n + 1); }, [opened, calm]);
   const name = screenName(s);
@@ -43,7 +44,7 @@ export function FlowRe1({ initialState }: { initialState?: string }) {
   return (
     <Scale.Provider value={scale}>
       <View style={styles.page}>
-        <View testID="re1" style={styles.app} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <View testID="re1" style={[styles.app, framed && styles.framed]}>
           {flow ? <Between s={s} send={send} left={left} rep={rep} onRep={() => setRep((n) => n + 1)} /> : <Ends s={s} send={send} />}
           <T accessibilityLiveRegion="polite" style={styles.hidden}>{spoken(s)}</T>
         </View>
@@ -60,7 +61,7 @@ function Between({ s, send, left, rep, onRep }: { s: State; send: Send; left: nu
   const context = s.ending ? 'end' : s.edit ? `edit${s.edit.index}` : `${s.phase}${s.at}`;
   const asideWords = !!s.edit || s.ending;
   // The words say how much is free below them; the stage says where that is.
-  const room = free && stage.h ? { x: free.share < 1 ? stage.w - k.s4 - free.w : stage.w / 2 - free.w / 2, y: stage.h - free.h, w: free.w, h: free.h - free.below } : null;
+  const room = free && stage.h ? { x: free.share < 1 ? stage.w - k.s16 - free.w : stage.w / 2 - free.w / 2, y: stage.h - free.h, w: free.w, h: free.h - free.below } : null;
   return (
     <>
       <View style={[styles.stage, { backgroundColor: deep ? c.ink : c.quiet }, IS_WEB && !calm ? (fade as object) : null]} onLayout={(e) => setStage(boxOf(e))}>
@@ -82,7 +83,7 @@ function Between({ s, send, left, rep, onRep }: { s: State; send: Send; left: nu
 const boxOf = (e: LayoutChangeEvent): Box => { const { x, y, width: w, height: h } = e.nativeEvent.layout; return { x, y, w, h }; };
 
 function TimeRow({ s, send, left, deep }: { s: State; send: Send; left: number; deep: boolean }) {
-  const stopped = paused(s), ink = deep ? c.onDeep : c.ink, end = <Pill testID="re1-end" label="End" a11y="End the workout" filled={false} deep={deep} onPress={() => send({ type: 'end' })} style={styles.endPill} />;
+  const { text } = useContext(Scale), stopped = paused(s), soon = !stopped && left <= k.soonMs, ink = deep ? c.onDeep : c.ink, end = <Pill testID="re1-end" label="End" a11y="End the workout" filled={false} deep={deep} onPress={() => send({ type: 'end' })} style={styles.endPill} />;
   if (deep || !s.rest) {
     const more = deep && s.rest ? (s.rest.left > 0 ? 'Back to rest' : `${MORE_SECONDS} s more`) : null;
     return (
@@ -105,9 +106,9 @@ function TimeRow({ s, send, left, deep }: { s: State; send: Send; left: number; 
           </Pressable>
           <Pill testID="re1-more-time" label={`+${STEP_SECONDS} s`} a11y={`${STEP_SECONDS} seconds more rest`} onPress={() => send({ type: 'time', by: STEP_SECONDS, now: Date.now() })} />
         </View>
-        <T max={cap.figure} color={c.soft} style={styles.timeWord}>{stopped ? 'Paused' : 'Rest'}</T>
+        {text > cap.figure ? null : <T color={c.soft} style={styles.timeWord}>{stopped ? 'Paused' : soon ? 'Get set' : 'Rest'}</T>}
       </View>
-      <View style={styles.track}><View style={[styles.trackLeft, { width: `${Math.min(100, left / s.rest.total * 100)}%` }]} /></View>
+      <View style={styles.track}><View style={[styles.trackLeft, soon && styles.trackSoon, { width: `${Math.min(100, left / s.rest.total * 100)}%` }]} /></View>
     </View>
   );
 }
@@ -115,31 +116,32 @@ function TimeRow({ s, send, left, deep }: { s: State; send: Send; left: number; 
 type Words = { s: State; send: Send; onRep: () => void; onRoom: (free: Free | null) => void; top: Box };
 /** Large text needs the whole width, so there the words come first and the person leaves. */
 function useRoom(onRoom: Words['onRoom'], share: number, below: number) {
-  const { text } = useScale();
+  const { text } = useContext(Scale);
   return useCallback((e: LayoutChangeEvent) => {
     const { width: w, height: h } = e.nativeEvent.layout; onRoom(text > cap.figure || h < k.leastRoom ? null : { w: w * share, h, below, share });
   }, [onRoom, share, below, text]);
 }
-const useScale = () => { const w = useWindowDimensions(); return { text: IS_WEB ? TEXT[asked('text') ?? ''] ?? 1 : w.fontScale }; };
 
 function RestWords({ s, send, onRep, onRoom, top }: Words) {
   const next = s.sets[s.at], move = MOVES[next.move], job = setup(s), words = setupWords(s, job), change = job.kind === 'plates' ? job.change : null, tight = top.h < k.stageTight;
-  const { text } = useScale(), measure = useRoom(onRoom, k.aside, tight ? k.s8 : k.repRoom), bar = move.load === 'bar', open = job.kind !== 'same' && !s.before, big = text > cap.figure;
+  const { text } = useContext(Scale), measure = useRoom(onRoom, k.aside, tight ? k.s8 : k.repRoom), bar = move.load === 'bar', open = job.kind !== 'same' && !s.before, big = text > cap.figure;
   const tick = open ? <Pill testID="re1-done" icon="check" label="Done" a11y={`Done: ${words.title}`} onPress={() => send({ type: 'done' })} /> : s.before ? <Link testID="re1-not-done" label="Not yet" color={c.ink} onPress={() => send({ type: 'not-done' })} /> : null;
   return (
     <View style={styles.words}>
       <T testID="re1-next" weight="strong" color={c.soft}>{s.rest ? 'Next: ' : ''}{setName(next)}</T>
-      <T testID="re1-job" kind={tight ? 'titleSmall' : 'title'} max={cap.title} accessibilityRole="header">{words.title}</T>
+      <View style={bar && !tight && !big ? styles.jobWords : null}>
+        <T testID="re1-job" kind={tight ? 'titleSmall' : 'title'} max={cap.title} accessibilityRole="header">{words.title}</T>
+        <View style={[styles.jobRow, big && styles.wrap]}>
+          <T color={c.soft} style={styles.fill}>{words.detail}</T>
+          {bar ? null : tick}
+        </View>
+      </View>
       {bar ? (
-        <View style={[styles.jobRow, { marginTop: tight ? k.s6 : k.s12 }]}>
+        <View style={styles.jobRow}>
           <View style={styles.fill}><BarEnd on={job.kind === 'plates' && job.fresh ? [] : s.plates} change={change} high={tight ? k.platesTight : k.plates} /></View>
           {tick}
         </View>
       ) : null}
-      <View style={[styles.jobRow, big && styles.wrap]}>
-        <T color={c.soft} style={styles.fill}>{words.detail}</T>
-        {bar ? null : tick}
-      </View>
       <View style={[styles.cueBlock, tight && styles.cueTight]} onLayout={measure}>
         <View style={big ? null : styles.cueWords}>
           <T kind="small" color={c.soft}>Keep in mind</T>
@@ -171,12 +173,20 @@ function SetWords({ s, send, onRep, onRoom, top }: Words) {
 
 function Editing({ s, send, deep }: { s: State; send: Send; deep: boolean }) {
   const e = s.sets[s.edit!.index], ink = deep ? c.onDeep : c.ink, soft = deep ? c.softOnDeep : c.soft;
+  // What was really lifted decides what is on the bar, so the next job follows the numbers as they are corrected.
+  const saved = reducer(s, { type: 'save-edit' }), after = deep ? null : setupWords(saved, setup(saved)).title;
   return (
     <View style={styles.words}>
       <T weight="strong" color={soft}>{setName(e)}</T>
       <T kind="title" max={cap.title} color={ink} accessibilityRole="header">{e.done ? `Correct set ${e.n}` : `Change set ${e.n}`}</T>
       <T color={soft} style={styles.lead}>{e.done ? 'You logged' : 'Planned:'} {amount(e)}. Change the numbers below{deep || !s.rest ? '.' : ', your rest keeps running.'}</T>
       <Pill testID="re1-cancel-edit" deep={deep} label="Leave it as it was" onPress={() => send({ type: 'cancel-edit' })} style={styles.start} />
+      {after ? (
+        <View style={styles.after}>
+          <T color={soft}>Then, for {setName(s.sets[s.at]).toLowerCase()}</T>
+          <Swap id={after}><T testID="re1-after" kind="cue" max={cap.title} color={ink}>{after}</T></Swap>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -197,7 +207,7 @@ function Ending({ s, send, deep }: { s: State; send: Send; deep: boolean }) {
 /* ---------------- the part that never moves ---------------- */
 
 function Controls({ s, send, bottom }: { s: State; send: Send; bottom: number }) {
-  const index = s.edit?.index ?? s.at, e = s.sets[index], v = shown(s), was = base(s), move = MOVES[e.move], body = move.load === 'body', { tight } = { tight: useWindowDimensions().height < k.tightBelow };
+  const index = s.edit?.index ?? s.at, e = s.sets[index], v = shown(s), was = base(s), move = MOVES[e.move], body = move.load === 'body', { tight } = useContext(Scale);
   const main = s.edit ? { label: e.done ? `Save set ${e.n}` : `Save the change`, tone: 'strong' as const, go: () => send({ type: 'save-edit' }) }
     : s.phase === 'set' ? { label: `Log set ${e.n}`, tone: 'strong' as const, go: () => send({ type: 'log', now: Date.now() }) }
       : { label: s.rest ? `Start set ${e.n} now` : `Start set ${e.n}`, tone: 'soft' as const, go: () => send({ type: 'open', now: Date.now() }) };
@@ -206,7 +216,7 @@ function Controls({ s, send, bottom }: { s: State; send: Send; bottom: number })
       <Note s={s} send={send} />
       <Rail s={s} send={send} />
       <View style={[styles.steppers, { marginVertical: tight ? k.s6 : k.s14 }]}>
-        {body ? <View style={styles.bodyweight}><T kind="strong" max={cap.controls}>Bodyweight</T></View>
+        {body ? <View style={styles.fill}><T kind="small" max={cap.controls} center color={c.soft} style={styles.bodyLabel}>Weight</T><View style={styles.bodyweight}><T kind="strong" max={cap.controls}>Bodyweight</T></View></View>
           : <Stepper id="kg" label={move.load === 'bells' ? 'Kg, each hand' : 'Weight in kg'} value={String(v.kg)} was={v.kg !== was.kg ? String(was.kg) : null} atLeast={v.kg <= least(e.move, 'kg')} onStep={(dir) => send({ type: 'step', field: 'kg', dir })} onUndo={() => send({ type: 'reset', field: 'kg' })} />}
         <Stepper id="reps" label={move.repsLabel} value={String(v.reps)} was={v.reps !== was.reps ? String(was.reps) : null} atLeast={v.reps <= least(e.move, 'reps')} onStep={(dir) => send({ type: 'step', field: 'reps', dir })} onUndo={() => send({ type: 'reset', field: 'reps' })} />
       </View>
@@ -215,13 +225,13 @@ function Controls({ s, send, bottom }: { s: State; send: Send; bottom: number })
   );
 }
 
-/** What was just written down, with the way back beside it. */
+/** What was just written down, with the way back beside it. Always two lines high, so a longer sentence moves nothing. */
 function Note({ s, send }: { s: State; send: Send }) {
-  const last = s.at > 0 ? s.sets[s.at - 1] : null, fixed = s.fixed ? s.sets[s.fixed.index] : null;
-  const line = s.edit ? `Showing ${nameOf(s.sets[s.edit.index]).toLowerCase()}, set ${s.sets[s.edit.index].n}` : fixed ? `Set ${fixed.n} is now ${amount(fixed)}` : s.phase === 'set' ? loadLine(s) : last ? `Logged ${amount(last)}` : `${s.sets.length} sets, about 35 minutes`;
+  const { text } = useContext(Scale), last = s.at > 0 ? s.sets[s.at - 1] : null, fixed = s.fixed ? s.sets[s.fixed.index] : null;
+  const line = s.edit ? `${s.sets[s.edit.index].done ? 'Correcting' : 'Changing'} set ${s.sets[s.edit.index].n}` : fixed ? `Set ${fixed.n} is now ${amount(fixed)}` : s.phase === 'set' ? loadLine(s) : last ? `Logged ${amount(last)}` : `${s.sets.length} sets, about 35 minutes`;
   return (
-    <View style={styles.note}>
-      <Swap id={line} style={styles.fill}><T testID="re1-note" max={cap.controls} numberOfLines={2} color={c.soft}>{line}</T></Swap>
+    <View style={[styles.note, { minHeight: Math.max(k.target, type.body[1] * 2 * Math.min(text, cap.figure)) }]}>
+      <Swap id={line} style={styles.fill}><T testID="re1-note" max={cap.figure} numberOfLines={2} color={c.soft}>{line}</T></Swap>
       {s.edit ? null : fixed ? <Link testID="re1-undo-edit" label="Undo" a11y={`Undo the change to set ${fixed.n}`} onPress={() => send({ type: 'undo-edit' })} />
         : s.phase === 'ready' && last ? (
           <>
@@ -300,20 +310,21 @@ function planLine(sets: State['sets']): string {
 /** The change of light between rest and set. Plain CSS, so web only. */
 const fade = { transitionProperty: 'background-color', transitionDuration: `${ms.light}ms`, transitionTimingFunction: 'cubic-bezier(.22,1,.36,1)' };
 const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.paper }, app: { flex: 1, width: '100%', maxWidth: k.width, maxHeight: k.height, overflow: 'hidden', backgroundColor: c.paper },
+  page: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.paper }, app: { flex: 1, width: '100%', overflow: 'hidden', backgroundColor: c.paper }, framed: { maxWidth: k.width, maxHeight: k.height },
   hidden: { position: 'absolute', width: k.s2, height: k.s2, opacity: 0, overflow: 'hidden' },
   stage: { flex: 1, overflow: 'hidden' }, fill: { flex: 1, minWidth: 0 }, fillGrow: { flexGrow: 1 }, grow: { flexGrow: 1 }, start: { alignSelf: 'flex-start' }, wrap: { flexWrap: 'wrap' },
   timeRow: { minHeight: k.target, flexDirection: 'row', alignItems: 'center', gap: k.s4, paddingRight: k.gutter }, endPill: { marginLeft: k.s6 }, timeSet: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: k.s4 },
   clock: { minHeight: k.target, minWidth: k.clockWide, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: k.s6 }, timeWord: { minWidth: k.timeWord, textAlign: 'right' },
-  track: { height: k.barLine, backgroundColor: c.line, marginTop: k.s8 }, trackLeft: { height: k.barLine, backgroundColor: c.ink },
+  track: { height: k.barLine, backgroundColor: c.line, marginTop: k.s8 }, trackLeft: { height: k.barLine, backgroundColor: c.ink }, trackSoon: { height: k.barLine * 2, backgroundColor: c.green },
   words: { flexGrow: 1, paddingHorizontal: k.gutter, paddingTop: k.s14 }, lead: { marginTop: k.s8, marginBottom: k.s16 },
+  /** Room for two lines of title, so the bar and Done stay put while the weight is stepped. */ jobWords: { minHeight: type.title[1] * 2 + type.body[1] + k.s6 },
   jobRow: { flexDirection: 'row', alignItems: 'center', gap: k.s12, marginTop: k.s6 },
   cueBlock: { flexGrow: 1, marginTop: k.s12, justifyContent: 'center' }, cueTight: { marginTop: k.s2 }, cueWords: { width: k.wordsWide }, cueLinks: { flexDirection: 'row' }, setLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: k.s8, marginTop: k.s14 },
   figureTap: { position: 'absolute', right: 0, top: 0, bottom: 0, width: k.figureWide, alignItems: 'center', justifyContent: 'flex-end' }, repWord: { textDecorationLine: 'underline', paddingBottom: k.s8 },
   endRow: { flexDirection: 'row', flexWrap: 'wrap', gap: k.s10 },
-  panel: { backgroundColor: c.paper, paddingHorizontal: k.gutter, paddingTop: k.s4 }, note: { minHeight: k.target, flexDirection: 'row', alignItems: 'center', gap: k.s14 },
+  panel: { backgroundColor: c.paper, paddingHorizontal: k.gutter, paddingTop: k.s4 }, note: { flexDirection: 'row', alignItems: 'center', gap: k.s14 },
   rail: { flexGrow: 0, marginHorizontal: -k.gutter }, railIn: { paddingHorizontal: k.gutter, gap: k.s24, flexGrow: 1 }, railName: { paddingLeft: k.s2 }, railSets: { flexDirection: 'row', gap: k.s2, marginLeft: -k.s6 },
   chip: { minHeight: k.chip, minWidth: k.target, borderRadius: k.round, paddingHorizontal: k.s12, flexDirection: 'row', gap: k.s4, alignItems: 'center', justifyContent: 'center' },
-  steppers: { flexDirection: 'row', gap: k.s24 }, bodyweight: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  steppers: { flexDirection: 'row', gap: k.s24 }, bodyLabel: { marginBottom: k.s6 }, after: { marginTop: k.s24, gap: k.s4 }, bodyweight: { height: k.target, alignItems: 'center', justifyContent: 'center' },
   ends: { flex: 1, paddingHorizontal: k.gutter, backgroundColor: c.paper }, endsIn: { flexGrow: 1, justifyContent: 'center', paddingBottom: k.s16 }, doneRow: { paddingVertical: k.s10, gap: k.s2 }, endsButtons: { gap: k.s4 },
 });
