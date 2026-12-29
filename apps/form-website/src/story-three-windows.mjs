@@ -37,9 +37,9 @@ export const scenes = [
   'A woman of eighty presses two dumbbells overhead in a bright room.'],
   // Three supervised studies. None of them is a Form result.
   findings: [
-   {age: '40', text: 'It adds up from here. In pooled trials, adults 50 and over got 24 to 33% stronger with resistance training.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
-   {age: '60', text: 'And later. In a 12-week program, adults over 85 gained muscle and strength as well as those aged 65 to 75.', source: 'Marzuca-Nassr et al., 2023', href: 'https://doi.org/10.1123/ijsnem.2023-0087'},
-   {age: '80', text: 'And later still. Nursing-home residents averaging 87 more than doubled their muscle strength in 10 weeks.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'}],
+   {age: '40', text: 'In pooled trials, adults 50 and over got 24 to 33% stronger with resistance training.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
+   {age: '60', text: 'In a 12-week program, people of 65 to 75 gained muscle and strength. Those over 85 gained just as well.', source: 'Marzuca-Nassr et al., 2023', href: 'https://doi.org/10.1123/ijsnem.2023-0087'},
+   {age: '80', text: 'Nursing-home residents averaging 87 more than doubled their muscle strength in 10 weeks of training.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'}],
   // One short line may be added here, for example [{text: 'words'}, {text: 'linked words', href: 'https://…'}].
   note: [{text: 'Jo Pavey won a European 10,000 m title at 40.', href: 'https://www.skysports.com/more-sports/news/12993/9419150/european-championships-jo-pavey-strikes-gold-in-10-000-metres'},
    {text: 'Tommy Hughes ran a 2:30:02 marathon in the over-60 class.', href: 'https://www.athleticsireland.ie/tommy-hughes-sets-new-marathon-record/'},
