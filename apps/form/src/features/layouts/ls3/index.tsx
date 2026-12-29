@@ -24,9 +24,9 @@ export const VERSIONS: readonly { title: string; View: ComponentType<VersionProp
   { title: '5. All on the lock screen', View: V5 },
   { title: '6. One question, then one number', View: V6 },
   { title: '7. Propped up sideways, hands free', View: V7 },
-  { title: '8. Your workday as changing light', View: V8 },
-  { title: '9. Dark studio, one light', View: V9 },
-  { title: '10. Ink on paper, sets as numerals', View: V10 },
+  { title: '8. Your workday in full-width bands', View: V8 },
+  { title: '9. One big number beside the person', View: V9 },
+  { title: '10. Large lettering, sets as numerals', View: V10 },
 ];
 
 const query = (): URLSearchParams => { try { return new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''); } catch { return new URLSearchParams(); } };

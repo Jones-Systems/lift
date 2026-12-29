@@ -18,24 +18,24 @@ export function V6({ f }: { f: Flow }) {
     const tap = () => { if (timed) act(running ? { type: 'time-pause', now: Date.now() } : { type: 'time-start', now: Date.now() }); else setCount(Math.min(60, count + 1)); };
     const reached = !timed && count >= s.reps;
     return (
-      <View style={{ flex: 1, height, backgroundColor: C.green }}>
+      <View style={{ flex: 1, height, backgroundColor: C.sage }}>
         <Pressable testID="ls3-count" accessibilityRole="button" accessibilityLabel={timed ? (running ? 'Pause' : 'Start the time') : `Count one. ${count} so far`} onPress={tap} style={{ flex: 1, paddingTop: space.top + 6, paddingHorizontal: 24 }}>
-          <T kind="head" color={C.onDark}>{snack.name}, set {n + 1} of {s.sets}</T>
-          <T color={C.softOnDark}>{snack.cues[Math.min(n, 2)]}</T>
+          <T kind="head">{snack.name}, set {n + 1} of {s.sets}</T>
+          <T color={C.soft}>{snack.cues[Math.min(n, 2)]}</T>
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            {see ? <View style={{ position: 'absolute', left: -24, right: -24, top: 0, bottom: 0 }}><Figure move={move} bg={C.green} mat="#0a5f4f" light="night" cue={cue} label={`3D person doing ${snack.name.toLowerCase()}`} /></View>
-              : <><T kind="hero" size={height < 740 ? 190 : 250} color={C.onDark} max={1.2} live>{timed ? left : count}</T>
-                <T color={C.onDark} style={{ textAlign: 'center' }}>{timed ? (running ? 'Tap anywhere to pause' : 'Tap anywhere to start') : reached ? 'That’s your set. Keep going if you like.' : count ? `of ${s.reps}` : 'Tap anywhere, once for each rep'}</T></>}
+            {see ? <View style={{ position: 'absolute', left: -24, right: -24, top: 0, bottom: 0 }}><Figure move={move} bg={C.sage} mat={C.sageDeep} cue={cue} label={`3D person doing ${snack.name.toLowerCase()}`} /></View>
+              : <><T kind="hero" size={height < 740 ? 190 : 250} max={1.2} live>{timed ? left : count}</T>
+                <T style={{ textAlign: 'center' }}>{timed ? (running ? 'Tap anywhere to pause' : 'Tap anywhere to start') : reached ? 'That’s your set. Keep going if you like.' : count ? `of ${s.reps}` : 'Tap anywhere, once for each rep'}</T></>}
           </View>
         </Pressable>
         <View style={{ paddingHorizontal: 18, paddingBottom: space.bottom, gap: 6 }}>
           <Row gap={0} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <Btn label={see ? 'Back to the count' : 'See the movement'} look="plain" fg={C.onDark} tall={48} onPress={() => { setSee(!see); show(); }} />
-            <Btn label="Stop here" look="plain" fg={C.onDark} tall={48} onPress={() => act({ type: 'stop' })} />
+            <Btn label={see ? 'Back to the count' : 'See the movement'} look="plain" fg={C.ink} tall={48} onPress={() => { setSee(!see); show(); }} />
+            <Btn label="Stop here" look="plain" fg={C.ink} tall={48} onPress={() => act({ type: 'stop' })} />
           </Row>
           <Row gap={10}>
-            <Btn label={timed ? 'Reps instead' : 'One less'} look="glass" tall={64} style={{ flex: 2 }} onPress={() => (timed ? !running && act({ type: 'set', patch: { mode: 'reps' } }) : setCount(Math.max(0, count - 1)))} />
-            <Btn label={timed ? 'End set' : count ? `Save ${count}` : `I did ${s.reps}`} look="paper" tall={64} style={{ flex: 3 }} onPress={() => act(timed ? { type: 'time-end' } : { type: 'log', reps: count || s.reps })} />
+            <Btn label={timed ? 'Reps instead' : 'One less'} look="paper" tall={64} style={{ flex: 2 }} onPress={() => (timed ? !running && act({ type: 'set', patch: { mode: 'reps' } }) : setCount(Math.max(0, count - 1)))} />
+            <Btn label={timed ? 'End set' : count ? `Save ${count}` : `I did ${s.reps}`} tall={64} style={{ flex: 3 }} onPress={() => act(timed ? { type: 'time-end' } : { type: 'log', reps: count || s.reps })} />
           </Row>
         </View>
       </View>

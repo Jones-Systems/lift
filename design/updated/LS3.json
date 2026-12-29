@@ -12,9 +12,9 @@
     "5: Offered, logged and finished on the lock screen; adds reminder rules as one sentence you change by tapping.",
     "6: One question or one number per screen; adds tap-anywhere rep counting.",
     "7: Propped up sideways; adds hands-free work and rest that log themselves, readable from across the room.",
-    "8: Design version of the workday, as one continuous band of changing light.",
-    "9: Design version of the stage, in deep green with one light and very large numbers.",
-    "10: Design version of borrowing sets, in large lettering on paper with no filled boxes."
+    "8: Design version of the workday, as full-width bands: tinted when busy, paper when free.",
+    "9: Design version of the stage, with one very large number beside the person.",
+    "10: Design version of borrowing sets, in large lettering, each set a numeral."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -50,15 +50,15 @@
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=7"
     },
     {
-      "title": "8. Your workday as changing light",
+      "title": "8. Your workday in full-width bands",
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=8"
     },
     {
-      "title": "9. Dark studio, one light",
+      "title": "9. One big number beside the person",
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=9"
     },
     {
-      "title": "10. Ink on paper, sets as numerals",
+      "title": "10. Large lettering, sets as numerals",
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=10"
     }
   ]

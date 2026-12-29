@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
 import { clock, entryText, moments, SNACKS, weightText, type Flow } from './model';
 
-export const C = { paper: '#fcfbf7', ink: '#193d38', soft: '#48635e', green: '#0b6957', mist: '#e4ecee', mistDeep: '#d3dfe1', sage: '#dce8e0', sand: '#efe9dc', night: '#12332e', onDark: '#fcfbf7', softOnDark: '#bdd2cb', clear: 'transparent' } as const;
+export const C = { paper: '#fcfbf7', ink: '#193d38', soft: '#48635e', green: '#0b6957', mist: '#e4ecee', mistDeep: '#d3dfe1', sage: '#dce8e0', sageDeep: '#c3d6cc', greenLip: '#08503f', onDark: '#fcfbf7', clear: 'transparent' } as const;
 export const F = { display: 'Bricolage700', body: 'AtkinsonNext400', mid: 'AtkinsonNext600', bold: 'AtkinsonNext700' } as const;
 
 export type Settings = { scale: number; calm: boolean; height: number; width: number };
@@ -21,13 +21,13 @@ export function T({ kind = 'body', color = C.ink, size, line, style, children, h
   return <Text allowFontScaling={false} numberOfLines={lines} accessibilityRole={header ? 'header' : undefined} accessibilityLiveRegion={live ? 'polite' : undefined} style={[{ fontFamily, fontSize: big * grow, lineHeight: lineHeight * grow, color, letterSpacing: fontFamily === F.display ? -0.4 : 0 }, style]}>{children}</Text>;
 }
 
-type Look = 'solid' | 'soft' | 'plain' | 'paper' | 'glass';
-const LOOKS: Record<Look, [string, string]> = { solid: [C.green, C.onDark], soft: [C.mist, C.ink], plain: [C.clear, C.green], paper: [C.paper, C.ink], glass: ['rgba(252,251,247,0.14)', C.onDark] };
+type Look = 'solid' | 'soft' | 'plain' | 'paper';
+const LOOKS: Record<Look, [string, string]> = { solid: [C.green, C.onDark], soft: [C.mist, C.ink], plain: [C.clear, C.green], paper: [C.paper, C.ink] };
 export function Btn({ label, onPress, look = 'solid', icon, tall = 54, style, bg, fg, hint, id, start, disabled }: { label: string; onPress: () => void; look?: Look; icon?: IconName; tall?: number; style?: StyleProp<ViewStyle>; bg?: string; fg?: string; hint?: string; id?: string; /** Text from the left. */ start?: boolean; disabled?: boolean }) {
   const [back, front] = LOOKS[look], color = fg ?? front;
   return (
     <Pressable testID={id} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={hint} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [k.btn, { minHeight: tall, backgroundColor: bg ?? back, paddingHorizontal: look === 'plain' && !bg ? 8 : 20, borderRadius: Math.min(tall / 2, 27) }, start && { justifyContent: 'flex-start' }, pressed && k.pressed, disabled && { opacity: 0.45 }, style]}>
+      style={({ pressed }) => [k.btn, { minHeight: tall, backgroundColor: bg ?? back, paddingHorizontal: look === 'plain' && !bg ? 8 : 20, borderRadius: Math.min(tall / 2, 27) }, look === 'solid' && !bg && k.lip, start && { justifyContent: 'flex-start' }, pressed && k.pressed, disabled && { opacity: 0.45 }, style]}>
       {icon ? <Icon name={icon} size={20} color={color} /> : null}
       <T kind={tall >= 54 ? 'strong' : 'smallStrong'} color={color} style={{ textAlign: start ? 'left' : 'center', flexShrink: 1 }}>{label}</T>
     </Pressable>
@@ -152,6 +152,7 @@ export { Icon };
 
 const k = StyleSheet.create({
   btn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 8 },
+  /** The app's own main button: a darker lower edge. */ lip: { borderBottomWidth: 4, borderBottomColor: C.greenLip },
   pressed: { opacity: 0.72 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   modes: { flexDirection: 'row', borderRadius: 24, padding: 3 },

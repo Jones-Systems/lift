@@ -24,7 +24,7 @@ export function V2({ f }: { f: Flow }) {
           if (mine) return (
             <Row key={b.from} gap={6} style={{ alignItems: 'flex-start' }}>
               <View style={{ paddingTop: 16 }}>{time(b.from)}</View>
-              <View style={{ flex: 1, backgroundColor: done ? C.sage : doing ? C.paper : C.green, paddingHorizontal: 16, paddingVertical: doing ? 0 : 16, gap: short && doing ? 6 : 10, borderTopLeftRadius: here === AHEAD[0] && !doing ? 26 : 0, borderTopRightRadius: here === AHEAD[0] && !doing ? 26 : 0, overflow: 'hidden' }}>
+              <View style={{ flex: 1, backgroundColor: doing ? C.paper : C.sage, paddingHorizontal: 16, paddingVertical: doing ? 0 : 16, gap: short && doing ? 6 : 10, borderTopLeftRadius: here === AHEAD[0] && !doing ? 26 : 0, borderTopRightRadius: here === AHEAD[0] && !doing ? 26 : 0, overflow: 'hidden' }}>
                 {doing ? <>
                   <Row gap={0} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}><T kind="title" size={30} header>{snack.name}</T><Btn label="Stop here" look="plain" tall={44} style={{ paddingHorizontal: 0 }} onPress={() => act({ type: 'stop' })} /></Row>
                   <View style={{ height: short ? 128 : 260, marginHorizontal: -16 }}>
@@ -44,12 +44,12 @@ export function V2({ f }: { f: Flow }) {
                     <Btn label="Plan another" look="paper" tall={46} onPress={() => { act({ type: 'again' }); act({ type: 'slot', at: 870 }); }} />
                   </Row>
                 </Enter> : <Enter on={s.slot} style={{ gap: 12 }}>
-                  <View><T kind="head" color={C.onDark}>{snack.name}</T><T color={C.onDark}>{planText(s)}, about 5 minutes</T></View>
+                  <View><T kind="head">{snack.name}</T><T>{planText(s)}, about 5 minutes</T></View>
                   <Row style={{ flexWrap: 'wrap' }} gap={8}>
-                    {b.from === 640 ? <Btn label="Start now" look="paper" tall={48} onPress={begin} /> : <Btn label="Start early" look="paper" tall={48} onPress={begin} />}
-                    <Btn label="Swap" look="glass" tall={48} onPress={() => act({ type: 'choose', snack: s.snack === 'squat' ? 'calf' : s.snack === 'calf' ? 'pushup' : s.snack === 'pushup' ? 'lunge' : 'squat' })} />
+                    {b.from === 640 ? <Btn label="Start now" tall={48} onPress={begin} /> : <Btn label="Start early" tall={48} onPress={begin} />}
+                    <Btn label="Swap" look="paper" tall={48} onPress={() => act({ type: 'choose', snack: s.snack === 'squat' ? 'calf' : s.snack === 'calf' ? 'pushup' : s.snack === 'pushup' ? 'lunge' : 'squat' })} />
                   </Row>
-                  <Row gap={0}><ModeSwitch f={f} bg="rgba(252,251,247,0.16)" on="rgba(252,251,247,0.26)" color={C.onDark} /></Row>
+                  <Row gap={0}><ModeSwitch f={f} bg={C.sageDeep} /></Row>
                 </Enter>}
               </View>
             </Row>
@@ -73,10 +73,10 @@ export function V2({ f }: { f: Flow }) {
         })}
         <Row gap={6} style={{ alignItems: 'flex-start', marginTop: 0 }}>
           <View style={{ paddingTop: 12 }}>{time(1080)}</View>
-          <Animated.View style={{ flex: 1, minHeight: doing ? 58 : evening, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, backgroundColor: C.ink, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center' }}>
-            <T kind="strong" color={C.onDark}>{TONIGHT.name}</T>
-            <T kind="small" color={C.softOnDark} live>{left.off ? `${left.minutes} minutes, was 33` : `${left.minutes} minutes, ${left.sets} sets`}</T>
-            {done ? <Btn label={s.counts ? 'Keep it full length' : 'Take the sets off'} look="plain" fg={C.onDark} tall={44} start style={{ paddingHorizontal: 0 }} onPress={() => act({ type: 'set', patch: { counts: !s.counts }, says: s.counts ? 'Tonight is full length' : 'Tonight is shorter' })} /> : null}
+          <Animated.View style={{ flex: 1, minHeight: doing ? 58 : evening, borderBottomLeftRadius: 26, borderBottomRightRadius: 26, backgroundColor: C.sageDeep, paddingHorizontal: 16, paddingVertical: 10, justifyContent: 'center' }}>
+            <T kind="strong">{TONIGHT.name}</T>
+            <T kind="small" live>{left.off ? `${left.minutes} minutes, was 33` : `${left.minutes} minutes, ${left.sets} sets`}</T>
+            {done ? <Btn label={s.counts ? 'Keep it full length' : 'Take the sets off'} look="plain" fg={C.ink} tall={44} start style={{ paddingHorizontal: 0 }} onPress={() => act({ type: 'set', patch: { counts: !s.counts }, says: s.counts ? 'Tonight is full length' : 'Tonight is shorter' })} /> : null}
           </Animated.View>
         </Row>
       </View>

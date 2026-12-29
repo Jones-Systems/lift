@@ -9,17 +9,16 @@ import { SHOWS, type Look } from '../../../variants/d/body/looks';
 import { FormRenderer, type View } from '../../../variants/d/body/renderer';
 import { MOVE_FILES, VIEWS, type MoveId } from './moves';
 
-export type Options = { move: MoveId; bg: string; bgTo?: string; side?: number; mat: string; light: 'day' | 'night'; cue: number; hold: 'start' | 'far'; yaw?: number; zoom?: number; top: number; bottom: number };
+export type Options = { move: MoveId; bg: string; bgTo?: string; side?: number; mat: string; cue: number; hold: 'start' | 'far'; yaw?: number; zoom?: number; top: number; bottom: number };
 export type Host = { el: HTMLElement; options: Options; onLive?: () => void };
 
 const PLAYS = 2, PACE = 0.75;
 const look = (o: Options): Look => {
-  const night = o.light === 'night';
   return {
-    sky: [o.bg, o.bgTo ?? o.bg], disc: night ? '#9fc4ba' : '#ffffff', mat: o.mat, matEdge: o.mat,
+    sky: [o.bg, o.bgTo ?? o.bg], disc: '#ffffff', mat: o.mat, matEdge: o.mat,
     main: ['#0b6957', '#0b6957', '#0b6957'], help: ['#0b6957', '#0b6957', '#0b6957'], halo: ['#0b6957', '#0b6957'],
-    skin: '#c08c6e', blush: '#bb8468', hair: '#77716b', face: '#4a3830', top: night ? '#dfe6df' : '#2f6f63', trim: night ? '#dfe6df' : '#2f6f63', shorts: night ? '#7d9aa3' : '#33474d',
-    sock: '#e9e6dd', shoe: night ? '#c9d2cf' : '#56666a', sole: '#f1eee6', shadeTint: night ? '#5f7a78' : '#7f8890', shadow: night ? '#04201c' : '#28434a', shade: night ? 0.5 : 0.24,
+    skin: '#c08c6e', blush: '#bb8468', hair: '#77716b', face: '#4a3830', top: '#2f6f63', trim: '#2f6f63', shorts: '#33474d',
+    sock: '#e9e6dd', shoe: '#56666a', sole: '#f1eee6', shadeTint: '#7f8890', shadow: '#28434a', shade: 0.24,
     steel: '#cccccc', plate: '#555555', plateInner: '#555555', bench: '#555555',
   };
 };
@@ -32,7 +31,7 @@ class Engine {
   constructor(figure: ReturnType<typeof readFigure>) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y' });
-    this.renderer = new FormRenderer(this.canvas, figure, body, look({ move: 'squat', bg: '#ffffff', mat: '#ffffff', light: 'day', cue: 0, hold: 'far', top: 0, bottom: 0 }), { definition: 0.32, mass: -0.04 });
+    this.renderer = new FormRenderer(this.canvas, figure, body, look({ move: 'squat', bg: '#ffffff', mat: '#ffffff', cue: 0, hold: 'far', top: 0, bottom: 0 }), { definition: 0.32, mass: -0.04 });
     this.renderer.level.fill(-1); this.renderer.show = SHOWS[3]; this.renderer.disc = [0.5, 0.5, 0];
     this.renderer.scale = Math.min(2, window.devicePixelRatio || 1);
     this.renderer.onRestored = () => this.wake();

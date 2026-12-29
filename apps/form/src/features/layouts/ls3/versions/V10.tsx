@@ -1,20 +1,18 @@
-// 10. Design version of 4: ink on paper. Tonight is a short text and each set is a numeral in it; tapping one writes it into
-// the sentence below. No filled boxes, only lettering, and one solid ink bar at the foot of the page to act with.
+// 10. Design version of 4: large lettering. Tonight is a short text and each set is a numeral in it; tapping one writes it into
+// the sentence below. Only lettering, and the app's one green button at the foot.
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { Figure } from '../Figure';
 import { Btn, C, Enter, F, Icon, logButton, Page, Row, T, Tap, Undo, useCue, useSettings, useTop } from '../kit';
 import { covered, cueNow, didText, entryText, PLAN, SNACKS, snackMinutes, tonight, weightText, type Flow } from '../model';
 import type { MoveId } from '../moves';
 
-const PALE = '#a9bab6';
+const PALE = '#6f8883';
 export function V10({ f }: { f: Flow }) {
   const { s, act, left: secs } = f, { height, scale } = useSettings(), space = useTop(), short = height < 740, [picked, setPicked] = useState<MoveId[]>(['squat', 'pushup']), { cue, show, auto } = useCue(), t = tonight(s), main = logButton(f);
   const doing = s.view === 'doing', done = s.view === 'done' || s.view === 'later', move = s.snack as MoveId, list = s.queue ?? Array<MoveId>(s.sets).fill(move), size = (short ? 40 : 50) * (1 + (scale - 1) * 0.35), minutes = done ? t.minutes : 33 - picked.length * 3;
   const bar = (label: string, go: () => void, off = false) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={off} onPress={go} style={({ pressed }) => ({ backgroundColor: off ? PALE : pressed ? C.green : C.ink, minHeight: 74 + space.bottom, paddingBottom: space.bottom - 4, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' })}>
-      <T kind="head" color={C.onDark}>{label}</T><Icon name="arrow-right" size={26} color={C.onDark} />
-    </Pressable>
+    <View style={{ paddingHorizontal: 22, paddingBottom: space.bottom }}><Btn label={label} tall={58} disabled={off} onPress={go} /></View>
   );
   /** The snack as one sentence: done in green, now in ink, still to come in grey. */
   const sentence = <Text allowFontScaling={false} accessibilityRole="header" style={{ fontFamily: F.display, fontSize: size, lineHeight: size * 1.08, letterSpacing: -0.6, color: C.ink }}>
@@ -26,7 +24,7 @@ export function V10({ f }: { f: Flow }) {
     <Page pad={0} style={{ paddingBottom: 0 }}>
       <View style={{ paddingHorizontal: 24, gap: 6 }}><Enter on="doing">{sentence}</Enter><T size={21} line={28}>{cueNow(s)}</T></View>
       <View style={{ flexGrow: 1, minHeight: short ? 150 : 260 }}>
-        <Figure move={move} bg={C.paper} mat="#f1eee4" cue={cue} side={move === 'pushup' ? 1 : 0.72} label={`3D person doing ${SNACKS[move].name.toLowerCase()}`} />
+        <Figure move={move} bg={C.paper} mat={C.mist} cue={cue} side={move === 'pushup' ? 1 : 0.72} label={`3D person doing ${SNACKS[move].name.toLowerCase()}`} />
         <View style={{ position: 'absolute', left: 24, bottom: 0, alignItems: 'flex-start' }}>{link('Show me', show, 'play')}{link('Stop here', () => act({ type: 'stop' }))}</View>
       </View>
       <View style={{ paddingHorizontal: 24, paddingBottom: 10 }}>
@@ -50,7 +48,7 @@ export function V10({ f }: { f: Flow }) {
               <T style={{ flex: scale > 1.3 ? undefined : 1, width: scale > 1.3 ? '100%' : undefined }}>{SNACKS[p.move].name}</T>
               {Array.from({ length: p.sets }, (_, i) => { const from = p.sets - i, was = done && covered(s, p.move) >= from, moved = !done && picked.filter((m) => m === p.move).length >= from; return (
                 <Tap key={i} chosen={moved} label={`${p.reps} ${SNACKS[p.move].name.toLowerCase()}, set ${i + 1}${was ? ', done' : moved ? ', moved to now' : ''}`} onPress={() => { if (done) return; setPicked(moved ? picked.filter((_m, at) => at !== picked.lastIndexOf(p.move)) : picked.length < 4 ? [...picked, p.move] : picked); }} style={{ width: 58, minHeight: 48, alignItems: 'flex-end', justifyContent: 'center' }}>
-                  {was ? <Icon name="check" size={28} color={C.green} /> : <T kind="strong" size={32} line={38} max={1.4} color={moved ? '#c6d1ce' : C.ink}>{p.reps}</T>}
+                  {was ? <Icon name="check" size={28} color={C.green} /> : <T kind="strong" size={32} line={38} max={1.4} color={moved ? PALE : C.ink}>{p.reps}</T>}
                 </Tap>); })}
             </Row>
           ))}
