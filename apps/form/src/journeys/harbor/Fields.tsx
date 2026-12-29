@@ -5,7 +5,8 @@ import type { Move, Unit } from '../port';
 import { Quantity } from '../wheel';
 import { displayNumber } from '../wheel/model';
 import { Copy, useHarbor } from './controls';
-import { color, s, size } from './tokens';
+import { useTone } from './tone';
+import { s, size } from './tokens';
 
 export function target(move: Move, unit: Unit) {
   if (move.reps === null) return 'Controlled practice';
@@ -19,7 +20,7 @@ export function target(move: Move, unit: Unit) {
 export function Constraints({ move }: { move: Move }) {
   if (!move.constraints.length) return null;
   return <View style={s.hint}>
-    {move.constraints.map((value, index) => <Copy key={index} face="small" style={s.muted}>{value}</Copy>)}
+    {move.constraints.map((value, index) => <Copy key={index} face="small" quiet>{value}</Copy>)}
   </View>;
 }
 
@@ -29,18 +30,18 @@ type Values = {
 };
 export function Fields({ move, load, reps, unit, reason, changeLoad, changeReps }: Values) {
   const { large, contentWidth, fontScale } = useHarbor();
+  const tone = useTone();
   const weight = move.kind === 'weighted';
   const { weightLabel, repLabel } = setFieldLabels(move.loadLabel);
-  const stack = large || contentWidth < size.fieldWidth || fontScale > size.scaleUp ||
-    (weight && displayNumber(load).length > 3);
+  const stack = large || contentWidth < size.fieldWidth || fontScale > size.scaleUp;
   const alongside = large && contentWidth >= size.fieldWidth && fontScale < size.largeScale;
 
   function field(kind: 'load' | 'reps', label: string, value: number, onChange: (v: number) => void) {
-    return <View style={[s.stack, !stack && (kind === 'load' ? s.weight : s.reps), alongside && s.sideBySide]}>
-      <Copy face="detail" style={[s.muted, !stack && s.center]}>{label}</Copy>
-      <View style={[s.quantity, alongside && s.axQuantity]}>
+    return <View style={[s.compactStack, !stack && (kind === 'load' ? s.weight : s.reps), alongside && s.sideBySide]}>
+      <Copy face="detail" quiet style={!stack && s.center} numberOfLines={1}>{label}</Copy>
+      <View style={[s.quantity, { backgroundColor: tone.surface }, alongside && s.axQuantity]}>
         <Quantity variant="harbor" kind={kind} label={label} value={value} unit={unit} onChange={onChange}
-          disabled={!!reason} disabledReason={reason} accent={color.ink} ink={color.ink} surface={color.mist} />
+          disabled={!!reason} disabledReason={reason} accent={tone.ink} ink={tone.ink} surface="transparent" />
       </View>
     </View>;
   }

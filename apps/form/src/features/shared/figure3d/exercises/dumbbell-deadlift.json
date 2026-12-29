@@ -1,0 +1,60 @@
+{
+  "id": "dumbbell-deadlift",
+  "version": 2,
+  "name": "Dumbbell deadlift",
+  "group": "Hinge",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "soft",
+    "left": {
+      "on": "shoulders",
+      "at": [[0.215, 0.2], -0.9, [[0, 0.09], [0.35, -0.01], [1, -0.27]]],
+      "thumb": [[-0.8, -0.7], 0, [0.6, 0.7]],
+      "wrist": 6,
+      "elbow": [0.7, 0, -1]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2.2,
+    "end": 0.2,
+    "back": 1.8
+  },
+  "feet": {
+    "width": 1.35,
+    "toeOut": 6
+  },
+  "pose": {
+    "knee": [[0, 8], [0.4, 18], [1, 26]],
+    "pelvis": [3, 66],
+    "lumbar": [0, 4],
+    "neck": [-3, -14],
+    "retract": [4, 2]
+  },
+  "muscles": {
+    "primary": ["hams", "gluteMax"],
+    "secondary": ["erectors"],
+    "stabilizer": ["lats", "trapMid", "abs", "forearm"]
+  },
+  "cues": ["Reach back with your hips", "Keep the weights close", "Keep your neck in line with your back"],
+  "targets": {
+    "trunk": {
+      "range": [60, 80],
+      "basis": "estimate"
+    },
+    "knee": {
+      "range": [18, 34],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

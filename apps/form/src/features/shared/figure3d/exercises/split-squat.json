@@ -1,0 +1,60 @@
+{
+  "id": "split-squat",
+  "version": 2,
+  "name": "Split squat",
+  "group": "Lunge",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "sides",
+    "grasp": "relaxed"
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.3,
+    "back": 1.7
+  },
+  "feet": {
+    "width": 1.35,
+    "toeOut": 4,
+    "rear": {
+      "back": 0.86,
+      "lift": 0,
+      "heel": [38, 52],
+      "weight": 0.42
+    }
+  },
+  "pose": {
+    "knee": [31, 94],
+    "pelvis": [6, 10],
+    "lumbar": 0,
+    "neck": [-4, -8],
+    "retract": 4
+  },
+  "elbows": [[0.35, 0, -1], [0.35, 0, -1]],
+  "muscles": {
+    "primary": ["quads", "gluteMax"],
+    "secondary": ["gluteMed", "adductors", "hams"],
+    "stabilizer": ["calves", "abs", "obliques"]
+  },
+  "cues": ["Sink straight down", "Keep your front heel grounded", "Give your feet space for balance"],
+  "targets": {
+    "knee": {
+      "range": [82, 102],
+      "basis": "estimate"
+    },
+    "trunk": {
+      "range": [2, 18],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

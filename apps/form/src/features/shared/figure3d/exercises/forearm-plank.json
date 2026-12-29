@@ -1,0 +1,59 @@
+{
+  "id": "forearm-plank",
+  "version": 2,
+  "name": "Forearm plank",
+  "group": "Core",
+  "root": {
+    "mode": "forearms"
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "flat",
+    "left": {
+      "on": "floor",
+      "at": [0.185, 0.18, 0],
+      "thumb": [-1, 0.25, 0],
+      "fingers": [-0.18, -0.05, 1],
+      "elbow": [0.2, -1, 0]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.2,
+    "out": 1.9,
+    "end": 0.2,
+    "back": 2.1
+  },
+  "feet": {
+    "width": 0.95,
+    "toeOut": 2,
+    "heel": [58, 65]
+  },
+  "pose": {
+    "pelvis": [-2, -4],
+    "lumbar": [1, 4],
+    "neck": [-4, -5],
+    "retract": [-9, -3]
+  },
+  "muscles": {
+    "primary": ["abs"],
+    "secondary": ["obliques", "serratus"],
+    "stabilizer": ["quads", "gluteMax", "deltFront", "erectors"]
+  },
+  "cues": ["Press down through both forearms", "Keep breathing", "Keep your hips steady"],
+  "targets": {
+    "shoulder": {
+      "range": [70, 105],
+      "basis": "estimate"
+    },
+    "hip": {
+      "range": [-10, 10],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

@@ -7,12 +7,13 @@ import type { Direction, Draft, JourneyPort, Problem, Routine, Session } from '.
 import { calendar } from './calendar';
 import { createJournal, decode, encode, journalKey, validEntry, weightRange, type Journal, type Scenario } from './journal';
 import { routineFor } from './routine';
+import { seeded, type ScreenName } from '../preview';
 
 export type Recovery = {
   loading: boolean; retry(): void; reset(): void; temporary(): void;
 };
 type Props = {
-  variant: Direction; scenario: Scenario;
+  variant: Direction; scenario: Scenario; /** Opens a review link on a temporary copy. */ screen?: ScreenName;
   render(port: JourneyPort, temporary: boolean): ReactNode;
   recover(state: Recovery): ReactNode;
 };
@@ -44,7 +45,7 @@ export function SampleHome(props: Props) {
   return <Profile key={journalKey(props.variant, props.scenario)} {...props} />;
 }
 
-function Profile({ variant, scenario, render, recover }: Props) {
+function Profile({ variant, scenario, screen, render, recover }: Props) {
   const key = journalKey(variant, scenario);
   const today = useToday();
   const [journal, setJournal] = useState<Journal | null>(null);
@@ -52,7 +53,7 @@ function Profile({ variant, scenario, render, recover }: Props) {
   const [read, setRead] = useState(0);
   const [problem, setProblem] = useState<Problem>();
   const [busy, setBusy] = useState(false);
-  const [temporary, setTemporary] = useState(false);
+  const [temporary, setTemporary] = useState(!!screen);
   const [show, setShow] = useState(false);
   const [receipt, setReceipt] = useState<Session | null>(null);
   const [epoch, setEpoch] = useState(0);
@@ -62,6 +63,16 @@ function Profile({ variant, scenario, render, recover }: Props) {
   useEffect(() => {
     alive.current = true;
     let go = true;
+    if (screen) {
+      const base = createJournal('week');
+      const first = seeded(screen, base, routineFor(base.setup, base.prefs.restSeconds, base.history, civil()));
+      current.current = first.journal;
+      setJournal(first.journal);
+      setShow(!!first.journal.open);
+      setReceipt(first.receipt);
+      setLoading(false);
+      return () => { alive.current = false; };
+    }
     setLoading(true);
     void (async () => {
       try {
@@ -77,7 +88,7 @@ function Profile({ variant, scenario, render, recover }: Props) {
       }
     })();
     return () => { go = false; alive.current = false; };
-  }, [key, read, scenario]);
+  }, [key, read, scenario, screen]);
 
   const schedule = useMemo(() => journal && calendar(journal.setup, journal.history, journal.changes, today, journal.times),
     [journal?.setup, journal?.history, journal?.changes, journal?.times, today]);
@@ -141,7 +152,7 @@ function Profile({ variant, scenario, render, recover }: Props) {
   }
 
   const port: JourneyPort = {
-    variant, name: scenario === 'week' ? 'Sam' : '',
+    variant, name: scenario === 'week' || screen ? 'Sam' : '',
     sample: {
       setup: state.setup, firstVisit: state.firstVisit,
       configure(setup, startNow = false) {

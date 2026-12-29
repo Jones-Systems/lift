@@ -1,0 +1,86 @@
+{
+  "id": "calf-raise",
+  "version": 2,
+  "name": "Calf raise",
+  "group": "Legs",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "sides"
+  },
+  "load": {
+    "kind": "dumbbells",
+    "share": 0.3
+  },
+  "tempo": {
+    "first": "lift",
+    "start": 0.3,
+    "out": 0.7,
+    "end": 0.5,
+    "back": 1.2
+  },
+  "feet": {
+    "width": 1.5,
+    "toeOut": 8,
+    "heel": [
+      0,
+      34
+    ]
+  },
+  "pose": {
+    "knee": 7,
+    "pelvis": 3,
+    "lumbar": 0,
+    "neck": -5,
+    "retract": 8
+  },
+  "elbows": [
+    [
+      0,
+      0,
+      -1
+    ],
+    [
+      0,
+      0,
+      -1
+    ]
+  ],
+  "muscles": {
+    "primary": [
+      "calves"
+    ],
+    "secondary": [],
+    "stabilizer": [
+      "quads",
+      "gluteMax",
+      "abs",
+      "shin",
+      "forearm"
+    ]
+  },
+  "cues": [
+    "Rise over the big toe and second toe",
+    "Pause at the top",
+    "Lower until the heels touch"
+  ],
+  "targets": {
+    "knee": {
+      "range": [
+        0,
+        8
+      ],
+      "basis": "estimate"
+    },
+    "ankle": {
+      "range": [
+        -40,
+        -20
+      ],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

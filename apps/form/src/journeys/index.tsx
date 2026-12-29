@@ -83,9 +83,9 @@ export function Journeys({ launch, onExit, exitLabel = 'Back to sign in' }: {
   // frame here could mount two independent writers for the same sample.
   const back = launch.embedded ? undefined : () => choose(null);
   if (variant && !launch.local) return <AccountHome variant={variant} />;
-  if (variant) return <SampleHome variant={variant} scenario={scenario}
+  if (variant) return <SampleHome variant={variant} scenario={scenario} screen={launch.screen}
     recover={state => <ProfileRecovery state={state} back={back} variant={variant} />}
-    render={(data, temporary) => <JourneyView data={data} compare={back} temporary={temporary} />} />;
+    render={(data, temporary) => <JourneyView data={data} compare={back} temporary={temporary} screen={launch.screen} />} />;
   return <SafeAreaView style={[s.fill, s.chooser]}>
     <ScrollView contentContainerStyle={s.starter}>
       <View style={s.pair}>

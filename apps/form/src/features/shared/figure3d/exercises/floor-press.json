@@ -1,0 +1,58 @@
+{
+  "id": "floor-press",
+  "version": 2,
+  "name": "Dumbbell floor press",
+  "group": "Press",
+  "root": {
+    "mode": "lie",
+    "heels": 0.42
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "soft",
+    "left": {
+      "on": "floor",
+      "at": [[0.19, 0.39], [0.9, 0.35], [[0, -0.88], [1, -0.745]]],
+      "thumb": [-1, 0, -0.45],
+      "wrist": 6,
+      "elbow": [1, -0.8, -0.4]
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.35,
+    "back": 1.6
+  },
+  "feet": {
+    "width": 1.5,
+    "toeOut": 6
+  },
+  "pose": {
+    "lumbar": -6,
+    "neck": 0,
+    "retract": 12
+  },
+  "muscles": {
+    "primary": ["pecs", "triceps"],
+    "secondary": ["deltFront"],
+    "stabilizer": ["serratus", "abs", "forearm"]
+  },
+  "cues": ["Stack wrists over elbows", "Press straight up", "Touch down softly"],
+  "targets": {
+    "elbow": {
+      "range": [80, 110],
+      "basis": "estimate"
+    },
+    "lean": {
+      "range": [0, 10],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

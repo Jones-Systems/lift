@@ -1,0 +1,75 @@
+{
+  "id": "dead-bug",
+  "version": 2,
+  "name": "Dead bug",
+  "group": "Core",
+  "root": {
+    "mode": "lie",
+    "heels": 0.4,
+    "legs": {
+      "left": {
+        "hip": 90,
+        "knee": 90,
+        "ankle": 0
+      },
+      "right": {
+        "hip": [88, 14],
+        "knee": [90, 8],
+        "ankle": [0, -14]
+      }
+    }
+  },
+  "hands": {
+    "mode": "placed",
+    "grasp": "relaxed",
+    "left": {
+      "on": "shoulders",
+      "at": [0.18, [[0, 0.9], [0.5, 0.75], [1, 0.06]], [[0, 0.04], [0.5, -0.7], [1, -0.95]]],
+      "thumb": [-0.35, [[0, 0], [0.5, -0.7], [1, -1]], [[0, -1], [0.5, -0.7], [1, 0]]],
+      "wrist": 0,
+      "elbow": [0.7, [-1, 0.2], [0.1, 1]],
+      "retract": 4
+    },
+    "right": {
+      "on": "shoulders",
+      "at": [0.18, 0.9, 0.04],
+      "thumb": [-0.35, 0, -1],
+      "wrist": 0,
+      "elbow": [0.7, -1, 0.1],
+      "retract": 4
+    }
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.35,
+    "out": 1.9,
+    "end": 0.3,
+    "back": 1.6,
+    "alternate": true
+  },
+  "feet": {
+    "width": 1,
+    "toeOut": 2
+  },
+  "pose": {
+    "lumbar": 4,
+    "neck": 0
+  },
+  "muscles": {
+    "primary": ["abs"],
+    "secondary": ["obliques", "hipflex"],
+    "stabilizer": ["quads", "deltFront", "lats"]
+  },
+  "cues": ["Reach long and low", "Keep your ribs still", "Breathe out as you reach"],
+  "targets": {
+    "trunk": {
+      "range": [-100, -78],
+      "basis": "estimate"
+    }
+  },
+  "sources": []
+}

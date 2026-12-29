@@ -12,17 +12,28 @@ const base = {
 };
 export const palettes = {
   harbor: {
-    ...base, paper: '#FFFEFA', ink: '#123D35', muted: '#49665E', action: '#075A47', down: '#054335',
-    tint: '#E6F2ED', light: '#F2F6F0', rule: '#D9E3DD', pop: '#FFAB69', pale: '#FFE7C9',
+    // `page` is clear: Harbor's screens stand on one shared color that changes with the workout.
+    ...base, page: 'transparent', paper: '#F3F1E6', ink: '#16382F', muted: '#465C53', action: '#0B5747', down: '#073F33',
+    tint: '#0B574717', light: '#FFFDF6A8', rule: '#16382F29', pop: '#B8863C', pale: '#F3E3C2', shadow: '#16382F',
     headline: fonts.serif, title: fonts.serif, titleSpacing: -1.15, subtitleSpacing: -0.65, buttonRadius: 19, inset: 24, radius: 22,
   },
   tempo: {
-    ...base, paper: '#FFFFFF', ink: '#10172F', muted: '#515E76', action: '#1F45F4', down: '#1131C2',
+    ...base, page: '#FFFFFF', paper: '#FFFFFF', ink: '#10172F', muted: '#515E76', action: '#1F45F4', down: '#1131C2',
     tint: '#EAF0FF', light: '#F4F6FA', rule: '#D8DFED', pop: '#D6FA58', pale: '#F0FAC6',
     headline: fonts.heavy, title: fonts.bold, titleSpacing: -1.55, subtitleSpacing: -0.9, buttonRadius: 32, inset: 22, radius: 16,
   },
 };
 export type Palette = (typeof palettes)[Direction];
+/** Where a page stands in a workout. Only Harbor changes color with it. */
+export type Mood = 'day' | 'work' | 'rest' | 'done';
+const deep = { ...palettes.harbor, white: '#17352E', ink: '#F7F3E8', muted: '#C3D3CA', action: '#F4E3BF', down: '#DDC899',
+  tint: '#F4E3BF26', light: '#F7F3E81C', rule: '#F7F3E830', pop: '#E9B872', pale: '#F4E3BF2E', paper: '#1D4A42',
+  alert: '#FFC9BC', errorBg: '#5A2F2A', shadow: '#06201B' };
+/** Harbor's shared pages opened from a workout keep the color of the workout. */
+export const moods: Record<Mood, typeof deep> = {
+  day: palettes.harbor as typeof deep, work: deep, rest: { ...deep, paper: '#17394A', muted: '#BDCED4' },
+  done: { ...palettes.harbor, muted: '#52584A' } as typeof deep,
+};
 
 export const type = {
   hero: { size: 36, line: 42, space: -1.2, face: fonts.heavy },

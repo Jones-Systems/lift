@@ -5,13 +5,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Direction, Problem } from '../port';
 import { Icon, type Glyph } from './Icon';
-import { palettes, d, type, s } from './tokens';
+import { palettes, moods, d, type, s, type Mood } from './tokens';
 
-const Skin = createContext({ variant: 'tempo' as Direction, large: false });
+const Skin = createContext<{ variant: Direction; large: boolean; mood?: Mood }>({ variant: 'tempo', large: false });
 export const Appearance = Skin.Provider;
 export const useVariant = () => useContext(Skin).variant;
 export function useColors() {
-  return palettes[useContext(Skin).variant];
+  const { variant, mood = 'day' } = useContext(Skin);
+  return variant === 'harbor' ? moods[mood] : palettes[variant];
 }
 
 export function Copy({ variant = 'body', children, color, style, live, muted, center }: {
@@ -136,7 +137,7 @@ export function Screen({ title, kicker, onBack, children, right, footer, root, s
   const action = onBack && <CircleButton label="Back" icon="back" onPress={onBack} />;
   const heading = <Copy variant="hero" style={s.sectionTitle}>{title}</Copy>;
   const tail = footer && <View style={[s.bottom, { paddingHorizontal, paddingBottom: extra, borderTopColor: p.rule }]}>{footer}</View>;
-  return <View style={[s.fill, { backgroundColor: p.paper, paddingTop: Math.max(d.top, top) }]}>
+  return <View style={[s.fill, { backgroundColor: p.page, paddingTop: Math.max(d.top, top) }]}>
     {(action || right || kicker) && <View style={[s.bar, { paddingHorizontal }]}>
       {action}
       {kicker && <Copy variant="label" muted>{kicker}</Copy>}

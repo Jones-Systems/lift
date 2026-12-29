@@ -2,16 +2,24 @@ import React, { useState } from 'react';
 import { Image, TextInput, View } from 'react-native';
 import { Athlete } from '../athlete/Athlete';
 import { clips } from '../athlete/poses';
+import { stills } from '../harbor/figure/stills';
 import { portraits } from '../portraits';
 import type { Guide } from '../port';
 import type { Journey } from '../model';
 import { Icon } from './Icon';
-import { Action, Choice, CircleButton, Copy, Link, Row, Screen, useColors, Well } from './ui';
+import { hasPerson, Player as PersonPlayer } from './Player';
+import { Action, Choice, CircleButton, Copy, Link, Row, Screen, useColors, useVariant, Well } from './ui';
 import { useCuePlayer } from './speech';
 import { s } from './tokens';
 
 export function Thumbnail({ guide }: { guide: Guide }) {
   const p = useColors();
+  const harbor = useVariant() === 'harbor';
+  const still = harbor && guide.movement ? stills[guide.movement] : undefined;
+  if (harbor) return <View style={[s.thumb, { backgroundColor: p.light }]}>
+    {still ? <Image accessible={false} source={still} resizeMode="contain" style={s.thumb} />
+      : <Icon name="person" color={p.muted} />}
+  </View>;
   return <View style={[s.thumb, { backgroundColor: p.light }]}>
     {guide.movement ? <Image accessible={false} source={portraits[guide.movement]} resizeMode="contain" style={s.thumb} />
       : <Icon name="motion" color={p.action} />}
@@ -124,7 +132,9 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
     onBack={j.back} right={!cuePage && <Link label="Cues" icon="pin" onPress={() => j.go('cues', { guide: known })} />}
     footer={active && <Action label="Back to workout" icon="arrow" onPress={() => j.go('workout')} />}>
     {!cuePage && <>
-      <Player j={j} guide={guide} />
+      {j.variant !== 'harbor' ? <Player j={j} guide={guide} />
+        : hasPerson(guide) ? <PersonPlayer j={j} guide={guide} credits />
+        : <Copy muted>There is no demonstration for this movement yet. Follow the steps below.</Copy>}
       {!!guide.steps.length && <View style={s.section}>
         <Copy variant="heading">How to move</Copy>
         {guide.steps.map((step, i) => <View key={i} style={s.rowTop}>
