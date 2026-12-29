@@ -8,7 +8,7 @@ import {plainSample, summaryOf} from './second-wind/summaries.mjs';
 const base = '/variations/second-wind/';
 const first = LIFTS[0], today = buildSession(BASE);
 
-// Before dawn: the promise on one side, a plan that already works on the other.
+// First light: the promise on one side, a plan that already works on the other.
 const opening = `<section class="sw-dawn" aria-labelledby="sw-title"><div class="v-container sw-dawn-grid">
   <div class="sw-dawn-copy">
     <h1 id="sw-title">Strength has a&nbsp;second wind.</h1>
@@ -79,7 +79,7 @@ const reading = articles => `<section class="sw-reading" aria-labelledby="sw-rea
 
 const closing = `<section class="sw-dusk" aria-labelledby="sw-dusk-title"><div class="v-container"><h2 id="sw-dusk-title">Begin again, at your own pace.</h2><p>No account is needed to look around. Real memberships are not open yet.</p><a class="sw-main-button" href="#plan">Try the 20-minute day</a></div></section>`;
 
-/** One day of light: before dawn, morning, midday, late afternoon, dusk. Colour and type only. */
+/** One day of pale light: first light, morning, midday, late afternoon, dusk. */
 export function renderVariant({demo, articles = []}) {
   return `<div class="sw-page"><div ${kit.scope()} data-plan-scope>${opening}${reasons}</div>${log}${week}${starting}${tour(demo)}${reading(articles)}${closing}</div>`;
 }
