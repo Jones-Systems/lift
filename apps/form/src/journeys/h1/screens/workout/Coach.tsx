@@ -15,13 +15,13 @@ import { bubble } from './tokens';
 type About = 'unwell' | 'change' | 'heavy' | 'rest' | 'how' | 'other' | 'open';
 type Turn = { me?: string; about?: About; text?: string; settled?: boolean };
 /** Anything that sounds like feeling unwell always gets the answer that says stop. */
-const topic = (t: string): About => /pain|hurt|dizz|unwell|sick|faint|chest|breath|nause|ill\b|injur|not (feeling )?well/i.test(t) ? 'unwell' : /not working|swap|instead|change|hate|boring|light|too hard|heavy for/i.test(t) ? 'change' : /heavy|weight|much/i.test(t) ? 'heavy' : /rest|long|time/i.test(t) ? 'rest' : /how|form|right|knee|back/i.test(t) ? 'how' : 'other';
+const topic = (t: string): About => /pain|ache|hurt|dizz|light.?head|wooz|unwell|sick|vomit|faint|numb|chest|heart|breath|nause|\bill\b|weak|bleed|injur|(not|n.t) (feel(ing)? )?(well|good|right|ok)/i.test(t) ? 'unwell' : /not working|swap|instead|change|hate|boring|light|too hard|heavy for/i.test(t) ? 'change' : /heavy|weight|much/i.test(t) ? 'heavy' : /rest|long|time/i.test(t) ? 'rest' : /how|form|right|knee|back/i.test(t) ? 'how' : 'other';
 
 export function Coach() {
-  const { s, act, workout } = useForm(), l = useLight(), say = useSay(), live = s.live, [thread, setThread] = useState<Turn[]>([]), [text, setText] = useState(''), list = useRef<ScrollView>(null);
+  const { s, act, workout } = useForm(), l = useLight(), say = useSay(), live = s.live, [thread, setThread] = useState<Turn[]>([]), [text, setText] = useState(''), list = useRef<ScrollView>(null), box = useRef<TextInput>(null);
   const w = live && workout(live.workout), at = live?.at, it = w && at ? w.items[at.item] : null, m = MOVES[it?.move ?? s.move], sum = live ? tally(live) : null;
   const add = (...t: Turn[]) => setThread(o => [...o, ...t]);
-  const ask = (words: string, about = topic(words)) => { if (!words.trim()) return; add({ me: words.trim() }, { about }); setText(''); };
+  const ask = (words: string, about = topic(words)) => { if (!words.trim()) return; add({ me: words.trim() }, { about }); setText(''); if (about === 'open') box.current?.focus(); };
   const settle = (words: string) => setThread(o => [...o.map(x => ({ ...x, settled: true })), { text: words, settled: true }]);
   // Back to where the pause was pressed. A rest keeps the time it had left.
   const carryOn = () => { if (!live) { act({ do: 'back' }); return; } act({ do: 'resume' }); act({ do: 'go', screen: s.from[s.from.length - 1] === 'rest' ? 'rest' : 'set', replace: true }); };
@@ -39,8 +39,8 @@ export function Coach() {
   };
   const offers = (about: About) => about === 'unwell' ? live ? [chip('Finish here and keep my sets', () => act({ do: 'finish' }), true), chip('Stay paused', () => settle('Paused. Take as long as you need.'))] : []
     : about === 'change' && live && at && it ? [
-      ...m.swaps.map(id => chip(`Swap to ${MOVES[id].name.toLowerCase()}`, () => { act({ do: 'swap', workout: live.workout, item: at.item, move: id }); settle(`${MOVES[id].name} is in, with ${it.sets.length} sets. Carry on when you are ready.`); })),
-      ...(lighter && now && !live.log[key(at)] ? [chip(`Make it ${lighter} lb`, () => { act({ do: 'draft', set: { ...now, lb: lighter } }); settle(`This set is ${lighter} lb now.`); })] : []),
+      <T key="swap" kind="note" soft style={{ width: '100%' }}>Swap it for</T>, ...m.swaps.map(id => chip(MOVES[id].name, () => { act({ do: 'swap', workout: live.workout, item: at.item, move: id }); settle(`${MOVES[id].name} is in, with ${it.sets.length} sets. Carry on when you are ready.`); })),
+      <T key="or" kind="note" soft style={{ width: '100%' }}>{lighter ? 'Or keep it, or move on' : 'Or move on'}</T>, ...(lighter && now && !live.log[key(at)] ? [chip(`Make it ${lighter} lb`, () => { act({ do: 'draft', set: { ...now, lb: lighter } }); settle(`This set is ${lighter} lb now.`); })] : []),
       ...(ahead && w ? [chip(`Skip to ${MOVES[w.items[ahead.item].move].name.toLowerCase()}`, () => { act({ do: 'resume' }); act({ do: 'spot', at: ahead }); })] : [])]
     : about === 'change' ? [chip('Open the plan', () => act({ do: 'go', screen: 'plan' }))]
     : about === 'how' || about === 'other' ? [chip(`See ${m.name.toLowerCase()}`, () => act({ do: 'go', screen: 'movement', move: m.id })), ...(live ? [chip('Change this exercise', () => ask('Change this exercise', 'change'))] : [])] : [];
@@ -48,7 +48,7 @@ export function Coach() {
   const small: [string, About][] = live ? [['How heavy?', 'heavy'], ['How long to rest?', 'rest'], ['Am I doing this right?', 'how']] : [['Am I doing this right?', 'how']];
   return <Screen title={live ? 'Paused' : 'Coach'} back={live ? undefined : () => act({ do: 'back' })} tabs={!live} scroll={false} foot={<View style={{ gap: space.small }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, borderRadius: l.round.plate, backgroundColor: l.plate, borderWidth: border.thin, borderColor: l.edge, paddingLeft: space.page, paddingRight: space.tight, paddingVertical: space.tight }}>
-      <TextInput testID="coach-text" accessibilityLabel="Write to the coach" placeholder={say('Tell me what’s going on', 'Type a question')} placeholderTextColor={l.soft} value={text} onChangeText={setText} onSubmitEditing={() => ask(text)} returnKeyType="send" style={[{ flex: 1, minWidth: 0, minHeight: size.touch, color: l.ink, fontFamily: l.font.text, fontSize: lettering.body.fontSize * (s.large ? 1.22 : 1) }, Platform.OS === 'web' && { outlineStyle: 'none' } as never]} />
+      <TextInput ref={box} testID="coach-text" accessibilityLabel="Write to the coach" placeholder={say('Tell me what’s going on', 'Type a question')} placeholderTextColor={l.soft} value={text} onChangeText={setText} onSubmitEditing={() => ask(text)} returnKeyType="send" style={[{ flex: 1, minWidth: 0, minHeight: size.touch, color: l.ink, fontFamily: l.font.text, fontSize: lettering.body.fontSize * (s.large ? 1.22 : 1) }, Platform.OS === 'web' && { outlineStyle: 'none' } as never]} />
       <Round icon="up" label="Send" tone={text.trim() ? 'main' : 'soft'} onPress={() => ask(text)} />
     </View>
     {live && <View style={{ flexDirection: 'row', gap: space.small }}><Button testID="finish-here" tone="soft" label="Finish here" onPress={() => act({ do: 'finish' })} style={{ flex: 1, paddingHorizontal: space.small }} /><Button testID="carry-on" icon="play" label="Carry on" onPress={carryOn} style={{ flex: 1.2, paddingHorizontal: space.small }} /></View>}

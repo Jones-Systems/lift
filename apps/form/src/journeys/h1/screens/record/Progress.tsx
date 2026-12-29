@@ -6,7 +6,7 @@ import { commas, DAY, monthDay, monthShort, MOVES, TODAY, WORKOUTS, type Session
 import { Arrive, Num, useSeen } from '../../motion';
 import { useForm } from '../../store';
 import { useLight } from '../../theme';
-import { round, size, space } from '../../tokens';
+import { fade, round, size, space, type } from '../../tokens';
 import { Plate, Press, Round, Screen, T, useSay } from '../../ui';
 import { Chip, ChipRow, Segments, Share, useWide } from './bits';
 import { Bars, Rise, type Mark } from './Chart';
@@ -39,20 +39,20 @@ export function Progress() {
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.cosy }}>
       <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
         <T kind="label" soft numberOfLines={2}>{what ? `${what} · ${when}` : when}</T>
-        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.snug }}><Num text={commas(value)} kind={life && slim ? 'clock' : 'big'} style={life !== slim ? count : undefined} /><T kind="head" soft>{unit}</T></View>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.snug, minHeight: type.big.lineHeight }}><Num text={commas(value)} kind={!life || !slim ? 'big' : s.large ? 'number' : 'clock'} style={life !== slim ? count : undefined} /><T kind="head" soft>{unit}</T></View>
       </View>
-      <Press testID="metric" onPress={() => setMetric(other)} label={`Show ${other === 'lb' ? 'weight lifted' : 'time worked out'}, ${commas(otherValue)} ${other === 'lb' ? 'pounds' : 'minutes'}`} style={{ paddingHorizontal: space.large, paddingVertical: space.cosy, borderRadius: l.round.inner, backgroundColor: l.actionSoft }}>
+      <Press testID="metric" onPress={() => setMetric(other)} label={`Show ${other === 'lb' ? 'weight lifted' : 'time worked out'}, ${commas(otherValue)} ${other === 'lb' ? 'pounds' : 'minutes'}`} style={{ paddingHorizontal: slim ? space.cosy : space.large, paddingVertical: space.cosy, borderRadius: l.round.inner, backgroundColor: l.actionSoft }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug }}><Icon name={other === 'lb' ? 'weight' : 'clock'} color={l.onActionSoft} size={size.icon} /><T kind="note" color={l.onActionSoft}>{other === 'lb' ? 'Weight' : 'Time'}</T></View>
         <T kind="label" color={l.onActionSoft}>{commas(otherValue)} {other === 'lb' ? 'lb' : 'min'}</T></Press>
     </View>
-    <View style={{ gap: space.hair, minHeight: s.large || slim ? size.thumb : undefined }}><Compare list={list} at={at} value={value} metric={metric} f={f} scope={life ? scope : null} unit={unit} />
+    <View style={{ gap: space.hair, minHeight: s.large ? size.thumb : undefined }}><Compare list={list} at={at} value={value} metric={metric} f={f} scope={life ? scope : null} unit={unit} />
       <T soft>{say(warmWords(sessions, list, at, sum, life, f, period), factWords(scope, metric, f))}</T></View>
     <Segments label="Period" value={period} onChange={p => { setPeriod(p); setPicked(null); }} options={[{ id: 'week', name: 'Week' }, { id: 'month', name: 'Month' }, { id: 'life', name: 'Lifetime' }]} />
     <Plate pad={space.large} style={{ gap: space.tight }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, minHeight: period === 'week' ? size.touch : undefined }}>
         <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: space.large }}>{metric === 'lb' || f.by === 'workout' ? <T kind="note" soft>{metric === 'lb' ? 'Weight lifted' : 'Minutes worked out'}{life ? ', added up' : `, each ${period}`}</T>
           : <><Legend color={l.mark} name="Workouts" value={marks[at].main} /><Legend color={l.ink} name="Snacks" value={marks[at].extra} /></>}</View>
-        {period === 'week' && <>{from > 0 && <Round icon="back" label="Earlier weeks" onPress={() => setPicked(from - 1)} />}{from + PAGE <= end ? <Round icon="next" label="Later weeks" onPress={() => setPicked(Math.min(end, from + PAGE * 2 - 1))} /> : from > 0 && <View style={{ width: size.touch }} />}</>}
+        {period === 'week' && <><Pager icon="back" label="Earlier weeks" on={from > 0} onPress={() => setPicked(from - 1)} /><Pager icon="next" label="Later weeks" on={from + PAGE <= end} onPress={() => setPicked(Math.min(end, from + PAGE * 2 - 1))} /></>}
       </View>
       {life ? <Rise key={`${metric}-${f.by}-${f.is}`} label={metric === 'lb' ? 'Weight lifted so far, in pounds' : 'Minutes worked out so far'} marks={marks} chosen={at} onChoose={setPicked} width={inside} height={plot} fine={advanced} />
         : <Bars key={period} label={`${metric === 'lb' ? 'Weight lifted, in pounds' : 'Minutes worked out'}, by ${period}`} marks={marks.slice(from, from + weeks)} chosen={at - from} onChoose={n => setPicked(from + n)} width={inside} height={plot} fine={advanced} />}
@@ -66,6 +66,9 @@ export function Progress() {
   </Screen>;
 }
 
+function Pager({ on, ...rest }: { on: boolean; icon: 'back' | 'next'; label: string; onPress: () => void }) {
+  return <View style={{ opacity: on ? 1 : fade.off }} pointerEvents={on ? 'auto' : 'none'} aria-hidden={!on}><Round {...rest} /></View>;
+}
 function Legend({ color, name, value }: { color: string; name: string; value: number }) {
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.snug }}><View style={{ width: size.dot, height: size.dot, borderRadius: round.bar, backgroundColor: color }} /><T kind="note" soft>{name}</T><T kind="label">{commas(value)}</T></View>;
 }
@@ -79,8 +82,8 @@ function Compare({ list, at, value, metric, f, scope, unit }: { list: Bucket[]; 
 }
 /** One kind sentence, and only one that is true of these numbers. */
 function warmWords(sessions: Session[], list: Bucket[], at: number, sum: (n: number) => number, life: boolean, f: Slice, period: Period): string {
-  const days = new Set((life ? sessions : list[at].sessions).map(x => x.at)).size;
-  if (life) return `You have moved on ${days} days since you started.`;
+  const days = new Set((life ? list.slice(0, at + 1).flatMap(b => b.sessions) : list[at].sessions).map(x => x.at)).size;
+  if (life) return at === list.length - 1 ? `You have moved on ${plural(days, 'day')} in all.` : `You had moved on ${plural(days, 'day')} by then.`;
   if (list[at].now && f.by === 'all' && sessions[sessions.length - 1].id.startsWith('live-')) return 'Today’s workout is already in here.';
   if (at > 0 && list.every((_, n) => n === at || sum(n) < sum(at))) return `Your best ${period}${f.by === 'all' ? '' : ' for this'} so far.`;
   return days ? `You moved on ${plural(days, 'day')}.` : 'A quiet one. Rest counts too.';

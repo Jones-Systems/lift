@@ -3,7 +3,7 @@ import type { Light, Skin } from '../theme';
 import type { Look, Show } from '../muscle/looks';
 import type { Shape } from '../muscle/surface';
 import { LOOKS } from '../muscle/tokens';
-import { BODY, CLOTHES, EFFORT, FLOOR, SKIN, STAGE, STEEL } from './tokens';
+import { ANSWER, BODY, CLOTHES, EFFORT, FLOOR, SKIN, STAGE, STEEL } from './tokens';
 
 const [day, evening] = LOOKS;
 /** Under clothes the body is softer and less muscled, so it could be anyone. */
@@ -16,6 +16,6 @@ export function finish(light: Light, skin: Skin): Look {
   const at = light.night ? 'night' : light.id, base = light.night ? evening : day, warm = at === 'friendly';
   const e = EFFORT[at], lit = { main: [...e.main], help: [...e.help], halo: [...e.halo] } as Look['lit'], common = { ...base, id: `${at}-${skin}`, bg: [...STAGE[at]] as [string, string], shadow: warm ? FLOOR.friendly : base.shadow, shade: warm ? 0.3 : base.shade, lit };
   return skin === 'person'
-    ? { ...common, body: SKIN[at], shorts: SKIN.eye, seam: 0, contrast: 0.42, shine: 0.05, dress: CLOTHES[at], prop: { steel: STEEL.person[at], flat: 0.1 } }
+    ? { ...common, lit: { ...lit, halo: [ANSWER[at], ANSWER[at]] }, body: SKIN[at], shorts: SKIN.eye, seam: 0, contrast: 0.42, shine: 0.05, dress: CLOTHES[at], prop: { steel: STEEL.person[at], flat: 0.1 } }
     : { ...common, body: BODY[at], prop: { steel: STEEL.muscle, flat: 0.1 } };
 }

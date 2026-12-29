@@ -9,12 +9,14 @@ import { elapsed, key, useForm, type Live, type Spot } from '../../store';
 import { LightContext, tabular, useLight, wash, type Light } from '../../theme';
 import { border, fade, round, size, space, type as lettering } from '../../tokens';
 import { Button, Press, Round, Screen, T, useSay, type Kind } from '../../ui';
-import { edge, level, mark } from './tokens';
+import { edge, level, mark, room } from './tokens';
 
 /** A set as it was really done. How hard it was and which movement it was travel with it, so a later swap cannot rename it. */
 export type Done = SetPlan & { /** Reps that were still possible. */ left?: number; move?: string };
 /** What someone last said about a set: typed, else logged, else planned. */
 export const said = (live: Live, w: Workout, at: Spot = live.at): Done => live.draft[key(at)] ?? live.log[key(at)] ?? w.items[at.item].sets[at.set];
+/** The movement of a set: the one it was done with, or the one that is planned. */
+export const moveAt = (live: Live, w: Workout, at: Spot = live.at) => (live.log[key(at)] as Done | undefined)?.move ?? w.items[at.item].move;
 export const brief = (x: SetPlan) => x.lb === null ? `${x.reps}` : `${x.reps} × ${x.lb}`;
 export const full = (x: SetPlan) => x.lb === null ? `${x.reps} reps` : `${x.reps} × ${x.lb} lb`;
 export const EFFORT = ['None', '1', '2', '3', '4+'];
@@ -40,14 +42,16 @@ export function Turn({ of, way, style, children }: { of: string | number; way: k
   return <Animated.View key={of} style={[style, moved.current && !calm && { animationName: WAYS[way], animationDuration: warm ? 340 : 170, animationTimingFunction: 'cubic-bezier(0.2, 0.9, 0.25, 1)' as never }]}>{children}</Animated.View>;
 }
 
+/** The figure takes whatever height the rest of a screen leaves it, within reason. */
+export const roomFor = (tall: number, left: number | null) => { const least = tall < 700 ? room.short : room.least; return Math.max(least, Math.min(room.most, left ?? Math.min(room.guess, tall - 560))); };
 /** The page of a running workout. `filled` from 0 to 1 raises the screen's colour behind everything. */
 export function Frame({ live, filled, children, foot }: { live: Live; filled?: number; children: React.ReactNode; foot: React.ReactNode }) {
-  const { act } = useForm(), l = useLight(), now = useNow(500), tall = useWindowDimensions().height, on = filled !== undefined, at = l.night ? 'night' : l.id, soft = edge[l.id];
+  const { s, act } = useForm(), l = useLight(), now = useNow(500), { height: tall, width } = useWindowDimensions(), on = filled !== undefined, at = l.night ? 'night' : l.id, soft = edge[l.id], time = clock(elapsed(live, now)), tight = s.large && width < 380;
   const clear: Light = on ? { ...l, page: 'linear-gradient(transparent, transparent)', pageFlat: 'transparent', soft: l.id === 'clinical' && !l.night ? l.onActionSoft : l.soft } : l;
   return <View style={[{ flex: 1, overflow: 'hidden' }, wash(l.page, l.pageFlat)]}>
     {on && <Animated.View style={[{ position: 'absolute', left: 0, right: 0, top: 0, height: tall + soft, transform: [{ translateY: (1 - filled) * tall - filled * soft }], transitionProperty: 'transform', transitionDuration: 600, transitionTimingFunction: 'linear' }, wash(`linear-gradient(180deg, ${level[at][0]} 0px, ${level[at][1]} ${soft}px, ${level[at][1]} 100%)`)]} />}
     <LightContext.Provider value={clear}>
-      <Screen title={clock(elapsed(live, now))} tabs={false} scroll={false} right={<Round icon="pause" label="Pause the workout" tone="plate" onPress={() => { act({ do: 'pause' }); act({ do: 'go', screen: 'coach' }); }} />} foot={foot}>{children}</Screen>
+      <Screen title={tight ? ' ' : time} tabs={false} scroll={false} right={<Round icon="pause" label="Pause the workout" tone="plate" onPress={() => { act({ do: 'pause' }); act({ do: 'go', screen: 'coach' }); }} />} foot={foot}>{tight && <T kind="label">{time}</T>}{children}</Screen>
     </LightContext.Provider>
   </View>;
 }
@@ -76,10 +80,10 @@ export function Stepper({ label, value, planned, by, least, wide, onChange, styl
   const { s } = useForm(), l = useLight(), [typed, setTyped] = useState<string | null>(null), [turn, setTurn] = useState(0), across = useWindowDimensions().width, kind = wide ? across < 350 ? 'big' : 'giant' : across < 380 && across >= 350 && !s.large ? 'number' : 'clock', k = s.large ? 1.05 : 1, side = wide ? size.field : size.touch, name = label.split(',')[0].toLowerCase();
   useEffect(() => { setTyped(null); }, [value]);
   const step = (d: number) => { setTurn(t => d > 0 ? Math.abs(t) + 1 : -Math.abs(t) - 1); onChange(Math.max(least, d > 0 ? Math.floor(value / by) * by + by : Math.ceil(value / by) * by - by)); };
-  const nudge = (icon: 'minus' | 'plus') => <Press label={`${icon === 'plus' ? 'More' : 'Less'} ${name}`} testID={`${icon}-${name}`} onPress={() => step(icon === 'plus' ? by : -by)} style={{ width: side, minHeight: side, borderRadius: l.id === 'friendly' ? round.pill : l.round.inner, alignItems: 'center', justifyContent: 'center', backgroundColor: l.actionSoft }}><Icon name={icon} color={l.onActionSoft} size={wide ? 28 : 22} /></Press>;
+  const nudge = (icon: 'minus' | 'plus') => <Press label={`${icon === 'plus' ? 'More' : 'Less'} ${name}`} testID={`${icon}-${name}`} onPress={() => step(icon === 'plus' ? by : -by)} style={{ width: side, minHeight: side, alignSelf: wide ? 'stretch' : 'center', borderRadius: l.id === 'friendly' ? round.pill : l.round.inner, alignItems: 'center', justifyContent: 'center', backgroundColor: l.actionSoft }}><Icon name={icon} color={l.onActionSoft} size={wide ? 28 : 22} /></Press>;
   return <View style={[{ flex: 1, borderRadius: l.round.plate, backgroundColor: l.plate, padding: space.snug, justifyContent: 'center' }, style]}>
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.small }}><T kind="note" soft>{label}</T>{planned !== undefined && planned !== value && <T kind="note" soft>plan {planned}</T>}</View>
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexGrow: wide ? 1 : 0, paddingTop: wide ? space.tight : space.none }}>
       {nudge('minus')}
       <Turn of={turn} way={l.id === 'friendly' ? 'swell' : turn > 0 ? 'up' : 'down'} style={{ flex: 1, minWidth: 0 }}>
         <TextInput accessibilityLabel={label} testID={`type-${name}`} value={typed ?? String(value)} inputMode="numeric" selectTextOnFocus maxLength={3} returnKeyType="done"

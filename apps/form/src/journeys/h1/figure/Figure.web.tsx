@@ -1,6 +1,6 @@
 // The figure is a skin: one 3D person, two finishes, drawn with WebGL. It moves only while it is on screen and being watched.
-import React, { useEffect, useRef, useState } from 'react';
-import { Platform, View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View } from 'react-native';
 import { MOVES } from '../data';
 import { useForm } from '../store';
 import { useLight, type Light, type Skin } from '../theme';
@@ -39,7 +39,7 @@ export function Figure(p: FigureProps) {
   return !p.turn && (p.still || calm) ? <Still {...p} /> : <Live {...p} calm={calm} />;
 }
 function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', reel, only, calm }: FigureProps & { calm: boolean }) {
-  const { skin: chosen } = useForm(), light = useLight(), worn = skin ?? chosen, host = useRef<HTMLDivElement>(null), [on, setOn] = useState(false);
+  const { skin: chosen } = useForm(), light = useLight(), worn = skin ?? chosen, host = useRef<HTMLDivElement>(null), stand = useRef<HTMLDivElement>(null);
   const now = { move, worn, light, still: still || (calm && !reel), calm, beat, width, height, air, reel, only }, wish = useRef(now); wish.current = now;
   const cam = useRef({ yaw: 0, pitch: 0, spin: 0, held: null as { x: number; far: number } | null, tap: 0, home: 0, dirty: true });
   useEffect(() => { cam.current.dirty = true; }, [worn, light, width, height, calm, still, only, air]);
@@ -48,11 +48,11 @@ function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', 
     loadMesh().then(m => {
       if (gone) return;
       const got = borrow(m, wish.current.light, wish.current.worn); if (!got) return; r = got;
-      const { canvas } = got, over = document.createElement('canvas'); canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block'; over.style.cssText = `${canvas.style.cssText};pointer-events:none;opacity:0`; el.append(canvas, over);
+      const { canvas } = got; canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;visibility:hidden'; el.append(canvas);
       let shown = '', version = 0, row: Float32Array, levels: ReturnType<typeof levelsOf> | null = null, slots: [number, number][] = [], last = 0, slow = 0, hit = wish.current.beat, hitAt = -1e9, wore = wish.current.worn, was: Skin = wore, swapAt = -1e9, under = wish.current.light, lastT = -1;
-      got.onLost = () => setOn(false); got.onRestored = () => { cam.current.dirty = true; shown = ''; };
-      /** Keeps the last picture on top and lets it fade, so one movement gives way to the next without a gap. */
-      const keepLast = (ms: number) => { over.width = canvas.width; over.height = canvas.height; over.getContext('2d')?.drawImage(canvas, 0, 0); over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out' }); canvas.animate([{ opacity: 0 }, { opacity: 0, offset: 0.25 }, { opacity: 1 }], { duration: ms * 1.4, easing: 'ease-out' }); };
+      got.onLost = () => { canvas.style.visibility = 'hidden'; if (stand.current) stand.current.style.visibility = 'visible'; }; got.onRestored = () => { cam.current.dirty = true; shown = ''; };
+      /** One movement leaves before the next one comes, in the same place, so two bodies are never seen together. */
+      let leaving = 0;
       const paint = (w: typeof now, t: number, at: number) => {
         const c = cam.current, k = Math.min(1, (at - swapAt) / (w.light.id === 'friendly' ? 620 : 420)), shot: Shot = { x: 0, y: 0, w: w.width, h: w.height, yaw: c.yaw, pitch: c.pitch, zoom: 1 };
         got.stage = w.air === 'stage'; got.look = finish(w.light, w.worn); got.shape = shapeOf(w.worn); got.show = showOf(w.worn);
@@ -67,8 +67,11 @@ function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', 
         if (!c.held && Math.abs(c.spin) > 0.0006) { c.yaw += c.spin; c.spin *= Math.exp(-dt / 260); c.dirty = true; }
         const [yaw, pitch] = angleOf(w.move);
         if (c.home) { const turnTo = yaw + Math.round((c.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI, far = turnTo - c.yaw; c.yaw += far * (w.calm ? 1 : 1 - Math.exp(-dt / 90)); c.dirty = true; if (Math.abs(far) < 0.004) { c.yaw = yaw; c.home = 0; } }
+        const away = w.light.id === 'friendly' ? 150 : 90;
+        if (shown && shown !== w.move && !w.calm && !leaving) leaving = at;
+        if (leaving) { const out = (at - leaving) / away; if (shown === w.move) leaving = 0; else if (out < 1) { canvas.style.opacity = String(1 - out); return; } }
         if (shown !== w.move) {
-          if (shown && !w.calm) { paint({ ...w, worn: wore, light: under }, Math.max(0, lastT), 1e12); keepLast(w.light.id === 'friendly' ? 340 : 220); }
+          if (leaving) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: away * 1.6, easing: 'ease-out' }); leaving = 0;
           const track = trackOf(shown = w.move), timing = TIMINGS[w.move]; row = rowOf(track); levels = timing ? levelsOf(track.exercise, timing) : null; Object.assign(c, { yaw, pitch, spin: 0, home: 0, dirty: true });
           slots = levels ? m.labels.flatMap((l, i) => { const own = levels!.muscles.indexOf(l.group), k = own < 0 && l.over ? levels!.muscles.indexOf(l.over) : own; return k < 0 ? [] : [[i, k] as [number, number]]; }) : [];
         }
@@ -79,8 +82,9 @@ function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', 
         if (t === lastT && !c.dirty && !lit && !got.beat && at - swapAt > 900) return;
         c.dirty = false; lastT = t; got.level.fill(1);
         for (const [i, k] of slots) { const name = levels!.muscles[k], quiet = !!w.only?.length && !w.only.includes(name); got.level[i] = quiet ? -1 : w.only?.length ? 0.78 + 0.2 * readAt(levels!.level[k], t) : Math.max(readAt(levels!.level[k], t), lit); }
-        got.beat = lit; paint(w, t, at);
-        if (version > 0) setOn(true);
+        got.beat = lit; paint(w, t, at); canvas.style.opacity = '1';
+        // The picture goes in the very frame the body comes.
+        if (canvas.style.visibility === 'hidden') { canvas.style.visibility = 'visible'; stand.current!.style.visibility = 'hidden'; }
       };
       id = requestAnimationFrame(draw);
     }).catch(() => { /* No WebGL here: the picture underneath stays. */ });
@@ -95,9 +99,8 @@ function Live({ move, width, height, skin, turn, still, beat = 0, air = 'none', 
   };
   const name = `${MOVES[move]?.name ?? move}, ${worn === 'muscle' ? 'showing the muscles that work' : 'shown by a person in training clothes'}${turn ? '. Drag or use the arrow keys to turn, double tap to turn back' : ''}`;
   return <View style={{ width, height, overflow: 'hidden' }}>
-    <View aria-hidden style={[{ position: 'absolute' }, Platform.OS === 'web' && { transition: 'opacity 220ms' } as never, on && GONE]}><Still move={move} width={width} height={height} skin={worn} air={air} /></View>
+    <div ref={stand} aria-hidden style={{ position: 'absolute', display: 'flex' }}><Still move={move} width={width} height={height} skin={worn} air={air} /></div>
     <div ref={host} role="img" aria-label={name} tabIndex={turn ? 0 : -1} {...drag} style={{ position: 'relative', width, height, touchAction: turn ? 'pan-y' : 'auto', cursor: turn ? 'grab' : 'default', userSelect: 'none' }} />
   </View>;
 }
-const GONE = { opacity: 0 };
 export { CREDIT } from './credit';

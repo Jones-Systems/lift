@@ -17,7 +17,7 @@ export type Mark = { key: string; /** Workouts, or all of it when there is one p
 type Props = { label: string; marks: Mark[]; chosen: number; onChoose: (n: number) => void; width: number; height: number; /** A finer reading: lines to read against. */ fine?: boolean };
 export const short = (n: number, room = true) => n >= 1000 ? `${room && n < 10000 ? (n / 1000).toFixed(1).replace('.0', '') : Math.round(n / 1000)}k` : String(Math.round(n));
 /** Round steps to read against, three at most. */
-export function steps(top: number): number[] { const raw = top / 3.6, ten = 10 ** Math.floor(Math.log10(raw || 1)), by = [1, 2, 2.5, 5, 10].map(n => n * ten).find(n => n >= raw)!; return [1, 2, 3].map(n => n * by).filter(n => n <= top); }
+export function steps(top: number): number[] { const raw = top / 3.6, ten = 10 ** Math.floor(Math.log10(raw || 1)), by = [1, 1.5, 2, 2.5, 5, 10].map(n => n * ten).find(n => n >= raw)!; return [1, 2, 3].map(n => n * by).filter(n => n <= top); }
 
 /** Everything a finger, the arrow keys and a screen reader need to move along a chart. */
 function reachOf(count: number, chosen: number, choose: (n: number) => void, at: (x: number) => number, label: string, said: string): ViewProps {
@@ -47,7 +47,7 @@ export function Bars({ label, marks, chosen, onChoose, width, height, fine }: Pr
     <View pointerEvents="none" style={{ position: 'absolute', top: 0, left, height: chart.head + height, flexDirection: 'row', alignItems: 'flex-end' }}>
       {marks.map((m, i) => { const on = i === chosen, all = sum(m), wait = grown ? 0 : i * (warm ? 55 : 32), h = (v: number) => seen ? Math.max(v ? space.hair : 0, v / top * height) : 0;
         return <View key={m.key} style={{ width: slot, alignItems: 'center' }}>
-          {(wide || on || i === best) && all > 0 && <T kind={on ? 'label' : 'small'} color={on ? l.ink : l.soft} numberOfLines={1} style={{ width: slot + space.wide, maxWidth: slot + space.wide, textAlign: 'center', marginBottom: space.hair }}>{short(all, wide)}</T>}
+          {(wide || on || i === best) && all > 0 && <Animated.View style={{ width: slot + space.wide, marginBottom: space.hair, opacity: seen ? 1 : 0, transitionProperty: 'opacity', transitionDuration: 160, transitionDelay: wait }}><T kind={on ? 'label' : 'small'} color={on ? l.ink : l.soft} numberOfLines={1} center>{short(all, wide)}</T></Animated.View>}
           <View>
             {m.extra > 0 && <Animated.View style={{ width: bar, height: h(m.extra), marginBottom: chart.seam, backgroundColor: on ? l.ink : l.soft, borderTopLeftRadius: corner, borderTopRightRadius: corner, borderBottomLeftRadius: space.hair, borderBottomRightRadius: space.hair, transitionProperty: ['height', 'backgroundColor'], transitionDelay: wait + (grown ? 0 : 120), ...travel }} />}
             <Animated.View style={{ width: bar, height: all ? h(m.main) : space.tight, backgroundColor: !all ? l.track : on ? l.mark : l.markSoft, borderTopLeftRadius: m.extra ? space.hair : corner, borderTopRightRadius: m.extra ? space.hair : corner, borderBottomLeftRadius: space.tight, borderBottomRightRadius: space.tight, transitionProperty: ['height', 'backgroundColor'], transitionDelay: wait, ...travel }} />
@@ -67,7 +67,7 @@ export function Rise({ label, marks, chosen, onChoose, width, height, fine }: Pr
   const line = through(all, warm), under = through(main, warm), two = end.extra > 0, [px, py] = all[chosen] ?? all[n - 1], ms = warm ? 1300 : 900, go = seen && !still;
   useEffect(() => { if (!seen) return; const id = setTimeout(() => setDrawn(true), still ? 0 : ms); return () => clearTimeout(id); }, [seen, still, ms]);
   // The line is uncovered from the left at the pace of its leading point, so the point draws it.
-  const stops = Array.from({ length: 21 }, (_, i) => { const t = i / 20, f = (warm ? t * t * (3 - 2 * t) : 1 - (1 - t) ** 2.4) * (n - 1), a = Math.min(n - 1, Math.floor(f)), b = Math.min(n - 1, a + 1), k = f - a; return { at: `${i * 5}%`, x: x(f), y: all[a][1] + (all[b][1] - all[a][1]) * k }; });
+  const stops = Array.from({ length: 21 }, (_, i) => { const t = i / 20, f = (warm ? 1 - (1 - t) ** 1.7 : 1 - (1 - t) ** 2.4) * (n - 1), a = Math.min(n - 1, Math.floor(f)), b = Math.min(n - 1, a + 1), k = f - a; return { at: `${i * 5}%`, x: x(f), y: all[a][1] + (all[b][1] - all[a][1]) * k }; });
   const uncover = Object.fromEntries(stops.map((s, i) => [s.at, { width: i === 20 ? width : s.x }])) as CSSAnimationKeyframes, lead = Object.fromEntries(stops.map(s => [s.at, { transform: [{ translateX: s.x - chart.dot / 2 }, { translateY: s.y - chart.dot / 2 }] }])) as CSSAnimationKeyframes, pace = { animationDuration: ms, animationTimingFunction: 'linear' as const, animationFillMode: 'both' as const };
   const months = marks.flatMap((m, i) => i === 0 || m.tick !== marks[i - 1].tick ? [{ m, i }] : []), sparse = width / Math.max(1, months.length) < size.badge;
   return <View ref={ref}><View {...reachOf(n, chosen, onChoose, at => Math.round((at - chart.dot / 2) / wide * (n - 1)), label, marks[chosen]?.said ?? '')} style={[{ width, height: chart.head + height + chart.foot }, hand]}>
@@ -81,7 +81,7 @@ export function Rise({ label, marks, chosen, onChoose, width, height, fine }: Pr
       {drawn && <View style={{ position: 'absolute', top: py, left: px, width: chart.grid, height: height - py, backgroundColor: l.soft }} />}
       {seen && <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: chart.dot, height: chart.dot, borderRadius: round.pill, backgroundColor: two ? l.ink : l.mark, borderWidth: chart.ring, borderColor: l.plate, transform: [{ translateX: px - chart.dot / 2 }, { translateY: py - chart.dot / 2 }] }, go && !drawn && { animationName: lead, ...pace }]} />}
     </View>
-    {drawn && <View pointerEvents="none" style={{ position: 'absolute', top: Math.max(0, py - space.hair), width: size.field, left: Math.min(width - size.field, Math.max(0, px - size.field / 2)) }}><T kind="label" style={{ textAlign: px + size.field / 2 > width ? 'right' : px < size.field / 2 ? 'left' : 'center' }}>{commas(marks[chosen].main + marks[chosen].extra)}</T></View>}
+    {drawn && <View pointerEvents="none" style={{ position: 'absolute', top: Math.max(0, py - space.hair), width: size.picture, left: Math.min(width - size.picture, Math.max(0, px - size.picture / 2)) }}><T kind="label" numberOfLines={1} style={{ textAlign: px + size.picture / 2 > width ? 'right' : px < size.picture / 2 ? 'left' : 'center' }}>{commas(marks[chosen].main + marks[chosen].extra)}</T></View>}
     <View pointerEvents="none" style={{ position: 'absolute', left: 0, bottom: 0, width, height: chart.foot }}>{months.map(({ m, i }, k) => (!sparse || k % 2 === 0) && <T key={m.key} kind="tab" soft numberOfLines={1} style={{ position: 'absolute', bottom: space.tight, left: Math.min(width - size.mark, Math.max(0, x(i) - space.tight)) }}>{m.tick}</T>)}</View>
   </View></View>;
 }

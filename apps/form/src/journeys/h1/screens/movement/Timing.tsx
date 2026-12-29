@@ -37,7 +37,7 @@ export function Timing({ move, width, reel, step, scrub, only, light: chosen }: 
     });
   }, [l, track, timing]);
   const names = s.large ? strip.nameLarge : strip.name, wide = width - names, { first, start, out, end, back } = track.exercise.tempo, high = strip.height - strip.inset;
-  const down = first === 'lower' ? [start, out + end] : [start + out + end, back], from = down[0] / track.seconds, to = (down[0] + down[1]) / track.seconds, half = first === 'lower' ? [['Down', from, to], ['Up', to, 1]] as const : [['Up', 0, from], ['Down', from, 1]] as const;
+  const down = first === 'lower' ? [start, out + end] : [start + out + end, back], from = down[0] / track.seconds, to = (down[0] + down[1]) / track.seconds, half = first === 'lower' ? [['Down', 0, to], ['Up', to, 1]] as const : [['Up', 0, from], ['Down', from, 1]] as const;
   const move1 = (e: GestureResponderEvent) => scrub(Math.min(0.999, Math.max(0, (e.nativeEvent.pageX - left.current) / wide)));
   const guessed = rows.filter(r => r.guess);
   return <View style={{ gap: space.snug }}>

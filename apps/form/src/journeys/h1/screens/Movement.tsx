@@ -1,7 +1,7 @@
 // One movement, close up. The figure and its two finishes come first, then the one cue to hold on to, then what is working.
 // Friendly and clinical keep the same places. Clinical, and advanced detail in either, adds when in the rep each muscle works.
 import React, { useMemo, useRef, useState } from 'react';
-import { useWindowDimensions, View } from 'react-native';
+import { ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { type CSSAnimationKeyframes } from 'react-native-reanimated';
 import { Icon } from '../../shared/Icon';
 import { COMING, DAY, dayName, MOVES, monthDay, TODAY, type SetPlan } from '../data';
@@ -12,7 +12,7 @@ import { momentOf, TIMINGS } from '../muscle/timing';
 import { Arrive, useCalm } from '../motion';
 import { useForm } from '../store';
 import { cast, useLight, wash, type Skin } from '../theme';
-import { fixed, round, size, space } from '../tokens';
+import { fade, fixed, round, size, space } from '../tokens';
 import { Plate, Press, Round, Screen, T, useSay } from '../ui';
 import { Timing, usePlace } from './movement/Timing';
 import { bead, stage } from './movement/tokens';
@@ -22,22 +22,22 @@ import { PARTS, PLACE } from './movement/words';
 function Finish() {
   const { act, skin } = useForm(), l = useLight();
   const side = (to: Skin, word: string) => { const on = skin === to; return <Press key={to} role="radio" selected={on} label={to === 'person' ? 'Show the person in everyday clothes' : 'Show the muscles that work'} testID={`skin-${to}`} onPress={() => act({ do: 'skin', skin: to })}
-    style={{ flex: 1, paddingHorizontal: space.medium, alignItems: 'center', justifyContent: 'center', borderRadius: round.touch, backgroundColor: on ? l.action : 'transparent' }}><T kind="label" color={on ? l.onAction : l.ink} numberOfLines={1}>{word}</T></Press>; };
+    style={{ flex: 1, paddingHorizontal: space.tight, alignItems: 'center', justifyContent: 'center', borderRadius: round.touch, backgroundColor: on ? l.action : 'transparent' }}><T kind="label" color={on ? l.onAction : l.ink} numberOfLines={1}>{word}</T></Press>; };
   return <View accessibilityRole="radiogroup" accessibilityLabel="How the figure is shown" style={[{ flex: 1, flexDirection: 'row', borderRadius: round.control, padding: space.tight, backgroundColor: l.plate }, cast(fixed.liftShadow)]}>{side('person', 'Everyday')}{side('muscle', 'Muscles')}</View>;
 }
-/** Steps through the moments worth stopping at. It is there whenever the figure stands still. */
-function Steps({ move, reel, step, go }: { move: string; reel: { current: Reel }; step: number; go: (t: number) => void }) {
-  const l = useLight(), t = usePlace(move, reel, step), track = trackOf(move), e = track.exercise;
-  const stops = useMemo(() => TIMINGS[move].moments.map(([name, half, height]) => ({ name, t: momentOf(e, half, height) })).concat({ name: e.tempo.first === 'lower' ? 'The lowest point' : 'The top', t: (e.tempo.start + e.tempo.out + e.tempo.end / 2) / track.seconds }, { name: 'The start', t: 0 }).sort((a, b) => a.t - b.t), [move, e, track]);
+/** The name of the movement, and while the figure stands still, the moment it shows with a step to either side. */
+function Heading({ move, reel, step, paused, go }: { move: string; reel: { current: Reel }; step: number; paused: boolean; go: (t: number) => void }) {
+  const t = usePlace(move, reel, step), track = trackOf(move), e = track.exercise, m = MOVES[move];
+  const stops = useMemo(() => TIMINGS[move].moments.map(([name, half, height]) => ({ name, t: momentOf(e, half, height) })).concat({ name: e.tempo.first === 'lower' ? 'Lowest point' : 'Top', t: (e.tempo.start + e.tempo.out + e.tempo.end / 2) / track.seconds }, { name: 'Start', t: 0 }).sort((a, b) => a.t - b.t), [move, e, track]);
   const near = stops.reduce((best, x, i) => { const gap = (y: number) => Math.min(Math.abs(y - t), 1 - Math.abs(y - t)); return gap(x.t) < gap(stops[best].t) ? i : best; }, 0), hop = (by: number) => go(stops[(near + by + stops.length) % stops.length].t);
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}>
-    <Round icon="back" label="Previous moment" onPress={() => hop(-1)} tone="plate" />
-    <View accessibilityLiveRegion="polite" style={{ flex: 1 }}><T kind="label" center color={l.ink}>{stops[near].name}</T><T kind="small" center soft>{near + 1} of {stops.length}</T></View>
-    <Round icon="next" label="Next moment" onPress={() => hop(1)} tone="plate" />
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, minHeight: size.touch, paddingLeft: space.page, paddingRight: space.cosy, paddingTop: space.cosy }}>
+    <View style={{ flex: 1 }}><T kind="head" accessibilityRole="header">{m.name}</T><T kind="note" soft accessibilityLiveRegion={paused ? 'polite' : 'none'}>{paused ? `${stops[near].name}, ${near + 1} of ${stops.length}` : KIND[m.kind]}</T></View>
+    {paused && <><Round icon="back" label="Previous moment" onPress={() => hop(-1)} tone="plate" /><Round icon="next" label="Next moment" onPress={() => hop(1)} tone="plate" /></>}
   </View>;
 }
-const UP: CSSAnimationKeyframes = { from: { opacity: 0.4, transform: [{ translateY: 44 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } };
-const DOWN: CSSAnimationKeyframes = { from: { opacity: 0.4, transform: [{ translateY: -30 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } };
+const KIND = { barbell: 'With a barbell', dumbbells: 'With dumbbells', bodyweight: 'Bodyweight' } as const;
+const UP: CSSAnimationKeyframes = { from: { opacity: fade.arriving, transform: [{ translateY: 44 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } };
+const DOWN: CSSAnimationKeyframes = { from: { opacity: fade.arriving, transform: [{ translateY: -30 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } };
 /** One cue leads. Tapping another moves it to the front, and it stays there in the workout too. */
 function Cues({ move }: { move: string }) {
   const { s, act } = useForm(), l = useLight(), say = useSay(), calm = useCalm(), touched = useRef(false), m = MOVES[move], list = say(m.kindCues, m.cues), first = s.cues[move] ?? 0;
@@ -67,18 +67,21 @@ export function Movement() {
   const lightOnly = (groups: string[] | null) => { setOnly(groups); if (groups && skin !== 'muscle') act({ do: 'skin', skin: 'muscle' }); };
   const timed = l.id === 'clinical' || advanced, plan = COMING.map(c => ({ at: c.at, w: workout(c.workout) })).flatMap(({ at, w }) => w.items.filter(i => i.move === move).map(i => ({ at, name: w.name, sets: i.sets }))).slice(0, 2);
   const when = (at: number) => at === TODAY ? 'Today' : at - TODAY < 7 * DAY ? dayName(at) : monthDay(at);
-  return <Screen title={m.name} back={() => act({ do: 'back' })} tabs={false}>
-    <View style={[{ borderRadius: l.round.plate, overflow: 'hidden' }, wash(l.stage), cast(l.shadow)]}>
-      <Figure move={move} width={width} height={height} turn reel={reel} only={skin === 'muscle' ? only : null} />
-      <View style={{ padding: space.cosy, paddingTop: space.tight, gap: space.small }}>
-        {!playing && <Steps move={move} reel={reel} step={step} go={t => put(false, t)} />}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><Finish /><Round icon={playing ? 'pause' : 'play'} label={playing ? 'Pause the movement' : 'Play the movement'} onPress={() => put(!playing)} tone="plate" size={size.control} /></View>
-      </View>
-    </View>
+  const panel = <View style={[{ borderRadius: l.round.plate, overflow: 'hidden' }, wash(l.stage), cast(l.shadow)]}>
+    <Heading move={move} reel={reel} step={step} paused={!playing} go={t => put(false, t)} />
+    <Figure move={move} width={width} height={height} turn reel={reel} only={skin === 'muscle' ? only : null} />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small, padding: space.cosy, paddingTop: space.tight }}><Finish /><Round icon={playing ? 'pause' : 'play'} label={playing ? 'Pause the movement' : 'Play the movement'} onPress={() => put(!playing)} tone="plate" size={size.control} /></View>
+  </View>;
+  const rest = <>
     <Cues move={move} />
     {timed ? <Arrive order={1}><Plate pad={space.page} style={{ gap: space.small }}><T kind="head">{say('When each muscle works', 'Muscle timing')}</T><Timing move={move} width={width - 2 * space.page} reel={reel} step={step} scrub={t => put(false, t)} only={only} light={lightOnly} /></Plate></Arrive>
       : <Arrive order={1}><Working move={move} only={only} light={lightOnly} /></Arrive>}
     {plan.length > 0 && <Arrive order={2}><View style={{ gap: space.tight }}><T kind="label">{say('Coming up in your plan', 'In your plan')}</T>{plan.map(x => <T key={x.at} soft>{when(x.at)}: {sum(x.sets)}</T>)}</View></Arrive>}
     <T kind="small" soft>{CREDIT}</T>
+  </>;
+  // The figure stays in sight while the rest scrolls, so a cue or a strip can be tried on it at once. A short window scrolls as one.
+  const pinned = window.height >= (s.large ? stage.pinLarge : stage.pin);
+  return <Screen title={window.width < (s.large ? stage.wideLarge : stage.wide) ? ' ' : 'Movement'} back={() => act({ do: 'back' })} tabs={false} scroll={!pinned}>
+    {pinned ? <>{panel}<ScrollView style={{ flex: 1, marginHorizontal: -space.page }} contentContainerStyle={{ paddingHorizontal: space.page, paddingTop: space.large, paddingBottom: space.huge, gap: space.large }} showsVerticalScrollIndicator={false}>{rest}</ScrollView></> : <>{panel}{rest}</>}
   </Screen>;
 }

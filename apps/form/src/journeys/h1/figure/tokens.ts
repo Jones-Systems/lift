@@ -8,6 +8,8 @@ export const CLOTHES = {
 export const SKIN = { friendly: '#c98e6f', clinical: '#c3957c', night: '#c3957c', eye: '#4b3a33' } as const;
 export const BODY = { friendly: '#d9d2c6', clinical: '#c9d3db', night: '#8f9ba7' } as const;
 export const STEEL = { person: { friendly: '#5d6a66', clinical: '#5d7384', night: '#5d7384' }, muscle: '#5d7384' } as const;
+/** The light a clothed figure gives when a set is logged. */
+export const ANSWER = { friendly: '#35a58f', clinical: '#6fa9d0', night: '#9fd0ee' } as const;
 export const FLOOR = { friendly: '#5b4316' } as const;
 /** Working and helping muscles from their quiet moments to their hardest, and the light they give off. Lightness only falls, so the order survives without colour. */
 export const EFFORT = {

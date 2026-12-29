@@ -8,32 +8,31 @@ import { key, spots, tally, useForm, type Live } from '../../store';
 import { useLight } from '../../theme';
 import { size, space } from '../../tokens';
 import { Button, Press, T, useSay } from '../../ui';
-import { brief, EFFORT, Frame, leftWords, Nothing, Numbers, recent, said, Strip, Turn, type Done } from './parts';
+import { brief, EFFORT, Frame, full, leftWords, moveAt, Nothing, Numbers, recent, roomFor, said, Strip, Turn, type Done } from './parts';
 import { Cues, Stage } from './Stage';
-import { room } from './tokens';
 
 export function WorkSet() { const { s } = useForm(); return s.live ? <Working live={s.live} /> : <Nothing />; }
 
 function Working({ live }: { live: Live }) {
   const { s, act, workout, advanced } = useForm(), l = useLight(), say = useSay(), w = workout(live.workout), tall = useWindowDimensions().height;
-  const { item, set } = live.at, it = w.items[item], plan = it.sets[set], now = said(live, w), logged = live.log[key(live.at)], n = it.sets.length, all = spots(w), before = set ? said(live, w, { item, set: set - 1 }) : null, sum = tally(live);
+  const { item, set } = live.at, it = w.items[item], plan = it.sets[set], now = said(live, w), logged = live.log[key(live.at)], n = it.sets.length, all = spots(w), before = set ? said(live, w, { item, set: set - 1 }) : null, sum = tally(live), move = moveAt(live, w);
   // The figure takes whatever the rest of the screen leaves it, measured once with the figure open.
-  const [view, setView] = useState(0), [rest, setRest] = useState(0), high = view && rest ? Math.max(room.least, Math.min(room.most, view - rest - size.touch - space.small * 3)) : Math.max(room.least, Math.min(room.guess, tall - 560));
+  const [view, setView] = useState(0), [rest, setRest] = useState(0), high = roomFor(tall, view && rest ? view - rest - size.touch - space.small * 3 : null);
   const change = (x: Done) => act({ do: 'draft', set: x });
-  const log = () => { Object.assign(recent, { run: live.started, at: key(live.at), ran: 0 }); act({ do: 'log', set: { ...now, move: it.move } as Done }); };
+  const log = () => { Object.assign(recent, { run: live.started, at: key(live.at), ran: 0 }); act({ do: 'log', set: { ...now, move } as Done }); };
   const more = now.lb !== null && before?.lb != null ? now.lb - before.lb : 0, off = now.lb !== null && plan.lb !== null ? now.lb - plan.lb : 0;
   const kind = set === 0 ? 'Take the first one easy and find your rhythm.' : set === n - 1 ? 'Last one of these. You know how it goes.' : 'Same as before, nice and steady.';
-  const cool = `Planned ${plan.reps} × ${load(plan)}${off ? `, now ${Math.abs(off)} lb ${off > 0 ? 'more' : 'less'}` : more ? `, ${Math.abs(more)} lb ${more > 0 ? 'up' : 'down'} from set ${set}` : ''}`;
+  const cool = `Planned ${full(plan)}${off ? `, now ${Math.abs(off)} lb ${off > 0 ? 'more' : 'less'}` : more ? `, ${Math.abs(more)} lb ${more > 0 ? 'up' : 'down'} from set ${set}` : ''}`;
   return <Frame live={live} foot={<Button testID="log" label={logged ? `Save set ${set + 1}` : say(`I’ve done set ${set + 1}`, `Log set ${set + 1}`)} icon="check" onPress={log} />}>
     <ScrollView onLayout={e => setView(e.nativeEvent.layout.height)} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: space.small, paddingBottom: space.tight }} showsVerticalScrollIndicator={false}>
       <Strip w={w} live={live} />
-      <Stage move={it.move} height={high} folded={s.folded}>
+      <Stage move={move} height={high} folded={s.folded}>
         <Press label="Hide the figure" testID="hide-figure" onPress={() => act({ do: 'fold', on: true })} style={{ position: 'absolute', top: space.small, right: space.small, flexDirection: 'row', alignItems: 'center', gap: space.snug, paddingHorizontal: space.medium, borderRadius: l.round.button, backgroundColor: l.plate }}><Icon name="minus" color={l.ink} size={18} /><T kind="note" color={l.ink}>Hide</T></Press>
         {!sum.sets && <View pointerEvents="none" style={{ position: 'absolute', bottom: space.small, left: space.small, paddingHorizontal: space.medium, paddingVertical: space.tight, borderRadius: l.round.button, backgroundColor: l.plate }}><T kind="note" soft>Drag to turn</T></View>}
       </Stage>
       <View onLayout={e => { if (!s.folded) setRest(e.nativeEvent.layout.height); }} style={{ gap: s.folded ? space.large : space.cosy, flexGrow: s.folded ? 1 : 0 }}>
-        <Cues move={it.move} folded={s.folded} onShow={() => act({ do: 'fold', on: false })} />
-        <Turn of={key(live.at)} way="next"><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.small }}><T kind={say('title', 'head')} style={{ flex: 1 }}>{MOVES[it.move].name}</T><T kind="label">Set {set + 1} of {n}</T></View>
+        <Cues move={move} folded={s.folded} onShow={() => act({ do: 'fold', on: false })} />
+        <Turn of={key(live.at)} way="next"><View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.small }}><T kind={say('title', 'head')} style={{ flex: 1 }}>{MOVES[move].name}</T><T kind="label">Set {set + 1} of {n}</T></View>
           <T kind="note" soft>{say(kind, cool)}</T></Turn>
         <View style={{ flexDirection: 'row', gap: space.snug }}>{it.sets.map((_, k) => { const at = { item, set: k }, on = k === set, done = live.log[key(at)], x = said(live, w, at); return <Press key={k} testID={`set-${k}`} selected={on} label={`Set ${k + 1}, ${x.reps} reps, ${load(x)}${done ? ', done' : ''}`} onPress={() => act({ do: 'spot', at })} style={{ flex: on ? 1.25 : 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.tight, borderRadius: l.round.inner, backgroundColor: on ? l.actionSoft : done ? l.plate : 'transparent' }}>
           {done && <Icon name="check" color={on ? l.onActionSoft : l.mark} size={16} />}<T kind={on ? 'label' : 'note'} color={on ? l.onActionSoft : l.soft}>{brief(x)}</T></Press>; })}</View>

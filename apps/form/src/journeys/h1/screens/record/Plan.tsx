@@ -1,10 +1,10 @@
 // Plan: the coming days on top, then the chosen workout. An exercise opens where it stands to show how it goes, its cues and its
 // sets. Editing changes the workout itself, on this same screen, and every change can be taken back.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View, type ScrollView as Scroller } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { Icon } from '../../../shared/Icon';
-import { COMING, commas, dayNumber, dayShort, load, MOVES, setCount, TODAY, workoutLb, type Item, type SetPlan } from '../../data';
+import { clock, COMING, commas, dayNumber, dayShort, itemLb, load, MOVES, setCount, TODAY, workoutLb, type Item, type SetPlan } from '../../data';
 import { Figure } from '../../figure/Figure';
 import { Arrive, useCalm, useSeen } from '../../motion';
 import { cuesOf, setsFor, useForm } from '../../store';
@@ -12,17 +12,18 @@ import { cast, useLight, wash } from '../../theme';
 import { round, size, space } from '../../tokens';
 import { Button, Press, Round, Screen, T, useSay } from '../../ui';
 import { Chip, ChipRow, useTravel, useWide } from './bits';
-import { listed, loadLine, plural, repsLine } from './parts';
+import { listed, loadLine, muscles, plural, repsLine } from './parts';
 import { plan as step } from './tokens';
 
 export function Plan() {
   const { s, act, workout, advanced } = useForm(), say = useSay(), l = useLight(), still = useCalm();
   const [day, setDay] = useState(() => Math.max(0, COMING.findIndex(c => c.workout === s.pick))), [open, setOpen] = useState<number | null>(null), [editing, setEditing] = useState(false), [at, setAt] = useState<[number, number]>([0, 0]), [undo, setUndo] = useState<{ said: string; items: Item[] | null; id: string } | null>(null);
   const coming = COMING[day], id = coming.workout, w = workout(id), live = s.live?.workout === id ? s.live : null, today = coming.at === TODAY, heavy = Math.max(1, ...w.items.flatMap(i => i.sets.map(x => x.lb ?? 0)));
-  const scroll = useRef<Scroller>(null), inner = useRef<View>(null), rows = useRef<(View | null)[]>([]);
+  const scroll = useRef<Scroller>(null), inner = useRef<View>(null), rows = useRef<(View | null)[]>([]), port = useRef(0);
   const change = (said: string | null, items: Item[] | null) => { if (said) setUndo({ said, items: s.edits[id] ?? null, id }); act({ do: 'edit', workout: id, items }); };
   const swap = (item: number, to: string) => { setUndo({ said: `${MOVES[w.items[item].move].name} is now ${MOVES[to].name.toLowerCase()}`, items: s.edits[id] ?? null, id }); act({ do: 'swap', workout: id, item, move: to }); };
-  useEffect(() => { if (open === null || !inner.current) return; const t = requestAnimationFrame(() => rows.current[open]?.measureLayout(inner.current!, (_, y) => scroll.current?.scrollTo({ y: Math.max(0, y - space.small), animated: !still }))); return () => cancelAnimationFrame(t); }, [open, still]);
+  useEffect(() => { if (open === null || !inner.current) return; const t = requestAnimationFrame(() => rows.current[open]?.measureLayout(inner.current!, (_, y) => scroll.current?.scrollTo({ y: Math.max(0, y - space.small), animated: !still }))); return () => cancelAnimationFrame(t); }, [open, still, open === null ? '' : w.items[open]?.move]);
+  const show = useCallback((v: View | null) => { if (v && inner.current) v.measureLayout(inner.current, (_, y, __, h) => scroll.current?.scrollTo({ y: Math.max(0, y + h + space.page - port.current), animated: !still })); }, [still]);
   const pickDay = (n: number) => { setDay(n); setOpen(null); setEditing(false); setAt([0, 0]); };
   const foot = <View style={{ gap: space.small }}>
     {undo && <Arrive key={undo.said}><View accessibilityLiveRegion="polite" style={[{ flexDirection: 'row', alignItems: 'center', gap: space.small, paddingLeft: space.page, borderRadius: l.round.inner, backgroundColor: l.plate }, cast(l.shadow)]}><T style={{ flex: 1, paddingVertical: space.small }}>{undo.said}</T><Button tone="bare" icon="replay" label="Undo" testID="undo" onPress={() => { act({ do: 'edit', workout: undo.id, items: undo.items }); setUndo(null); }} /></View></Arrive>}
@@ -31,20 +32,20 @@ export function Plan() {
         : <Button label={today ? say('Get ready to start', 'Start workout') : 'Use this today'} icon={today ? 'play' : 'day'} testID="use" onPress={() => act({ do: 'go', screen: 'confirm', workout: id })} />}
   </View>;
   return <Screen title="Plan" scroll={false} foot={foot}>
-    <ScrollView ref={scroll} style={{ flex: 1, marginHorizontal: -space.page }} contentContainerStyle={{ paddingBottom: space.wide }} showsVerticalScrollIndicator={false}><View ref={inner} style={{ paddingHorizontal: space.page, paddingTop: space.tight, gap: space.large }}>
+    <ScrollView ref={scroll} onLayout={e => { port.current = e.nativeEvent.layout.height; }} style={{ flex: 1, marginHorizontal: -space.page }} contentContainerStyle={{ paddingBottom: space.wide }} showsVerticalScrollIndicator={false}><View ref={inner} style={{ paddingHorizontal: space.page, paddingTop: space.tight, gap: space.large }}>
       <ChipRow label="Upcoming workouts">{COMING.map((c, n) => { const on = n === day; return <Press key={c.at} role="radio" selected={on} testID={`day-${n}`} label={`${c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}, ${workout(c.workout).name}`} onPress={() => pickDay(n)}
         style={[{ width: step.day, minHeight: step.dayTall, padding: space.medium, borderRadius: l.round.inner, justifyContent: 'space-between', backgroundColor: on ? l.action : l.plate }, !on && cast(l.shadow)]}>
         <T kind="label" color={on ? l.onAction : l.ink}>{c.at === TODAY ? 'Today' : `${dayShort(c.at)} ${dayNumber(c.at)}`}</T><T kind="small" color={on ? l.onAction : l.soft}>{workout(c.workout).name}</T></Press>; })}</ChipRow>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><View style={{ flex: 1 }}><T kind="title">{w.name}</T>
         <T soft>{editing ? `Changes stay for every ${w.name.toLowerCase()}.` : [`About ${w.minutes} min`, plural(setCount(w), 'set'), advanced ? `${commas(workoutLb(w))} lb` : ''].filter(Boolean).join(' · ')}</T></View>
         {!editing && !live && <Button tone="soft" icon="edit" label="Edit" testID="edit" onPress={() => { setOpen(null); setEditing(true); }} />}</View>
-      {editing && s.edits[id] && <Chip name="Go back to the plan" icon="replay" on={false} role="button" testID="reset" onPress={() => { change('Back to the plan', null); setAt([0, 0]); }} />}
+      {editing && s.edits[id] && <View style={{ alignItems: 'flex-start' }}><Chip name="Go back to the plan" icon="replay" on={false} role="button" testID="reset" onPress={() => { change('Back to the plan', null); setAt([0, 0]); }} /></View>}
       {w.items.map((i, n) => <View key={`${day}-${i.move}-${n}`} ref={r => { rows.current[n] = r; }} collapsable={false}><Arrive order={n}>
         {editing ? <EditRow item={i} heavy={heavy} at={at[0] === n ? at[1] : null} first={n === 0} last={n === w.items.length - 1} pick={set => setAt([n, set])}
           onSets={(sets, said) => change(said ?? null, w.items.map((x, k) => k === n ? { ...x, sets } : x))}
           onMove={by => { const items = [...w.items]; [items[n], items[n + by]] = [items[n + by], items[n]]; change(`${MOVES[i.move].name} moved ${by < 0 ? 'up' : 'down'}`, items); setAt([n + by, 0]); }}
           onRemove={() => { change(`${MOVES[i.move].name} removed`, w.items.filter((_, k) => k !== n)); setAt([0, 0]); }} />
-          : <PlanRow item={i} heavy={heavy} open={open === n} logged={!!live && Object.keys(live.log).some(k => k.startsWith(`${n}.`))} onPress={() => setOpen(open === n ? null : n)} onSwap={to => swap(n, to)} />}
+          : <PlanRow item={i} heavy={heavy} open={open === n} logged={!!live && Object.keys(live.log).some(k => k.startsWith(`${n}.`))} onPress={() => setOpen(open === n ? null : n)} onSwap={to => swap(n, to)} show={show} />}
       </Arrive></View>)}
     </View></ScrollView>
   </Screen>;
@@ -57,20 +58,23 @@ function SetMarks({ sets, heavy, on }: { sets: SetPlan[]; heavy: number; on?: nu
     {sets.map((x, n) => <Animated.View key={n} style={{ flex: 1, maxWidth: step.step, height: !seen ? step.step : x.lb === null ? step.stepLow : step.stepLow + (step.stepHigh - step.stepLow) * x.lb / heavy, borderRadius: round.track, backgroundColor: on === n ? l.action : x.lb === null ? l.markSoft : l.mark, transitionProperty: 'height', transitionDelay: n * 60, ...travel }} />)}</View>;
 }
 
-function PlanRow({ item, heavy, open, logged, onPress, onSwap }: { item: Item; heavy: number; open: boolean; logged: boolean; onPress: () => void; onSwap: (to: string) => void }) {
-  const { s, act } = useForm(), l = useLight(), say = useSay(), wide = useWide(), m = MOVES[item.move], [choosing, setChoosing] = useState(false), cues = cuesOf(s, say(m.kindCues, m.cues), m.id), order = say(m.kindCues, m.cues);
+function PlanRow({ item, heavy, open, logged, onPress, onSwap, show }: { item: Item; heavy: number; open: boolean; logged: boolean; /** Brings something just opened into view above the button. */ show: (v: View | null) => void; onPress: () => void; onSwap: (to: string) => void }) {
+  const { s, act, advanced } = useForm(), l = useLight(), say = useSay(), wide = useWide(), m = MOVES[item.move], [choosing, setChoosing] = useState(false), cues = cuesOf(s, say(m.kindCues, m.cues), m.id), order = say(m.kindCues, m.cues);
+  const choices = useRef<View>(null);
   useEffect(() => { if (!open) setChoosing(false); }, [open]);
+  useEffect(() => { if (!choosing) return; const t = requestAnimationFrame(() => show(choices.current)); return () => cancelAnimationFrame(t); }, [choosing, show]);
   return <View style={[{ borderRadius: l.round.plate, backgroundColor: l.plate, overflow: 'hidden' }, cast(l.shadow)]}>
     <Press testID={`row-${m.id}`} label={`${m.name}, ${repsLine(item.sets)}, ${loadLine(item.sets)}`} hint={open ? 'Closes it' : 'Shows how it goes, its cues and its sets'} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', gap: space.large, paddingHorizontal: space.page, paddingVertical: space.large }}>
-      <SetMarks sets={item.sets} heavy={heavy} /><View style={{ flex: 1 }}><T kind="button">{m.name}</T><T soft>{repsLine(item.sets)}, {loadLine(item.sets)}</T></View>
+      <SetMarks sets={item.sets} heavy={heavy} /><View style={{ flex: 1 }}><T kind="button">{m.name}</T><T soft>{open ? `Works ${listed(m.muscles).toLowerCase()}` : `${repsLine(item.sets)}, ${loadLine(item.sets)}`}</T></View>
       <View style={{ transform: [{ rotate: open ? '180deg' : '0deg' }] }}><Icon name="more" color={l.soft} size={size.icon} /></View></Press>
     {open && <View style={{ gap: space.page, paddingBottom: space.roomy }}>
       <View style={wash(l.stage)}><Figure move={m.id} width={wide} height={step.figure} turn /></View>
       <View style={{ paddingHorizontal: space.roomy, gap: space.tight }}><T kind="head" accessibilityLiveRegion="polite">{cues[0]}</T>
-        {cues.slice(1).map(c => <Press key={c} label={`${c}. Put this cue first`} onPress={() => act({ do: 'cue', move: m.id, first: order.indexOf(c) })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><T soft style={{ flex: 1 }}>{c}</T><Icon name="up" color={l.action} size={size.icon} /><T kind="note" color={l.action}>First</T></Press>)}</View>
+        {cues.slice(1).map(c => <Press key={c} label={`${c}. Put this cue first`} onPress={() => act({ do: 'cue', move: m.id, first: order.indexOf(c) })} style={{ flexDirection: 'row', alignItems: 'center', gap: space.small }}><T soft style={{ flex: 1 }}>{c}</T><Icon name="up" color={l.action} size={size.icon} /><T kind="note" color={l.action}>Put first</T></Press>)}</View>
       <View style={{ paddingHorizontal: space.page }}><ChipRow label="Sets">{item.sets.map((x, n) => <View key={n} accessible accessibilityLabel={`Set ${n + 1}, ${x.reps} reps, ${load(x)}`} style={{ minWidth: step.set, paddingHorizontal: space.large, paddingVertical: space.cosy, borderRadius: l.round.inner, backgroundColor: l.tint }}><T kind="small" soft>Set {n + 1}</T><T kind="head">{x.reps} reps</T><T soft>{load(x)}</T></View>)}</ChipRow></View>
-      {choosing ? <View style={{ paddingHorizontal: space.page, gap: space.small }}><T kind="label">Swap {m.name.toLowerCase()} for</T><ChipRow label="Other exercises">{m.swaps.map(to => <Press key={to} testID={`swap-${to}`} label={`Swap for ${MOVES[to].name}`} onPress={() => { setChoosing(false); onSwap(to); }} style={{ width: step.choice, padding: space.large, borderRadius: l.round.inner, backgroundColor: l.actionSoft, gap: space.hair }}><T kind="button" color={l.onActionSoft}>{MOVES[to].name}</T><T kind="note" color={l.onActionSoft}>{listed(MOVES[to].muscles)}</T><T kind="note" color={l.onActionSoft}>{loadLine(setsFor(to, item.sets))}</T></Press>)}</ChipRow><Button tone="bare" label={`Keep ${m.name.toLowerCase()}`} onPress={() => setChoosing(false)} /></View>
-        : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.small, paddingHorizontal: space.page }}>{logged ? <T soft>Under way now, so it stays as it is.</T> : <Button tone="soft" icon="swap" label="Swap exercise" testID="swap" style={{ flexGrow: 1 }} onPress={() => setChoosing(true)} />}<Button tone="bare" icon="motion" label="Movement" testID="open-movement" style={{ flexGrow: 1 }} onPress={() => act({ do: 'go', screen: 'movement', move: m.id })} /></View>}
+      {advanced && <T soft style={{ paddingHorizontal: space.roomy }}>{[itemLb(item) ? `${commas(itemLb(item))} lb in all` : '', `${clock(item.rest)} rest between sets`, m.helpers.length ? `${listed(m.helpers).toLowerCase()} help` : ''].filter(Boolean).join(' · ')}</T>}
+      {choosing ? <View ref={choices} style={{ paddingHorizontal: space.page, gap: space.small }}><T kind="label">Swap {m.name.toLowerCase()} for</T><ChipRow label="Other exercises">{m.swaps.map(to => <Press key={to} testID={`swap-${to}`} label={`Swap for ${MOVES[to].name}`} onPress={() => { setChoosing(false); onSwap(to); }} style={{ width: step.choice, padding: space.large, borderRadius: l.round.inner, backgroundColor: l.actionSoft, gap: space.hair }}><T kind="button" color={l.onActionSoft}>{MOVES[to].name}</T><T kind="note" color={l.onActionSoft}>{muscles(MOVES[to].muscles)}</T><T kind="note" color={l.onActionSoft}>{loadLine(setsFor(to, item.sets))}</T></Press>)}</ChipRow><Button tone="bare" label={`Keep ${m.name.toLowerCase()}`} onPress={() => setChoosing(false)} /></View>
+        : <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.small, paddingHorizontal: space.page }}>{logged ? <T soft>Under way now, so it stays as it is.</T> : <Chip on={false} role="button" icon="swap" name="Swap exercise" testID="swap" onPress={() => setChoosing(true)} />}<Chip on={false} role="button" icon="motion" name="Movement" testID="open-movement" onPress={() => act({ do: 'go', screen: 'movement', move: m.id })} /></View>}
     </View>}
   </View>;
 }

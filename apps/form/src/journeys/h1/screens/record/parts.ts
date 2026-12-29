@@ -60,6 +60,8 @@ export const isSnack = (x: Session) => x.workout === 'snack';
 export const minutesOf = (list: Session[]) => list.reduce((n, x) => n + x.minutes, 0);
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
 export const listed = (words: string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+/** Quads and glutes. */
+export const muscles = (words: string[]) => listed(words.map((w, i) => i ? w.toLowerCase() : w));
 /** 3 sets of 10, or 8, 8 and 6 reps. */
 export const repsLine = (sets: SetPlan[]) => sets.every(x => x.reps === sets[0].reps) ? `${plural(sets.length, 'set')} of ${sets[0].reps}` : `${listed(sets.map(x => String(x.reps)))} reps`;
 export const loadLine = (sets: SetPlan[]) => { const lb = sets.map(x => x.lb ?? 0), lo = Math.min(...lb), hi = Math.max(...lb); return hi === 0 ? 'bodyweight' : lo === hi ? `${hi} lb` : `${lo} to ${hi} lb`; };

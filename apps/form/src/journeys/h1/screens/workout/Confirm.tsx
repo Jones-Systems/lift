@@ -39,7 +39,7 @@ export function Confirm() {
       <Press label={`See how to do ${m.name}`} testID={`see-${n}`} onPress={() => act({ do: 'go', screen: 'movement', move: i.move })} style={{ alignItems: 'center', justifyContent: 'center' }}><Icon name="next" color={l.soft} size={20} /></Press>
     </View></Arrive>; })}</Plate>
     <View style={{ flexDirection: 'row', gap: space.small }}>
-      <Button testID="edit" tone="soft" icon="edit" label="Edit workout" onPress={() => act({ do: 'go', screen: 'plan' })} style={{ flex: 1 }} />
+      <Button testID="edit" tone="soft" icon={live && did ? undefined : 'edit'} label="Edit workout" onPress={() => act({ do: 'go', screen: 'plan' })} style={{ flex: 1, paddingHorizontal: space.small }} />
       {live && did > 0 && <Button tone="soft" label="Finish here" onPress={() => act({ do: 'finish' })} style={{ flex: 1 }} />}
     </View>
   </Screen>;

@@ -1,6 +1,6 @@
 // History: what was done, newest first, a week at a time. Workouts are full cards, exercise snacks are small ones, and each
 // opens where it stands to show every set.
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Icon } from '../../../shared/Icon';
 import { commas, dayNumber, dayShort, load, MOVES, WORKOUTS, type Session } from '../../data';
@@ -9,14 +9,17 @@ import { useForm } from '../../store';
 import { cast, useLight } from '../../theme';
 import { round, size, space } from '../../tokens';
 import { Button, Press, Screen, T, useSay } from '../../ui';
-import { Segments } from './bits';
+import { Chip, Segments } from './bits';
 import { buckets, isSnack, minutesOf, partLb, partsOf, plural } from './parts';
 
 type Only = 'all' | 'workouts' | 'snacks';
 const FIRST = 5, MORE = 8;
+/** How many finished workouts have been shown here, so that a new one opens by itself once. */
+let met = 0;
 export function History() {
   const { sessions, s, act } = useForm(), say = useSay(), [only, setOnly] = useState<Only>('all'), [weeks, setWeeks] = useState(FIRST), fresh = s.done[s.done.length - 1]?.id;
-  const [open, setOpen] = useState<string | null>(s.from[s.from.length - 1] === 'finish' ? fresh ?? null : null);
+  const [open, setOpen] = useState<string | null>(s.done.length > met ? fresh ?? null : null);
+  useEffect(() => { met = s.done.length; }, [s.done.length]);
   const groups = useMemo(() => buckets(sessions, 'week').map(b => ({ ...b, sessions: b.sessions.filter(x => only === 'all' || isSnack(x) === (only === 'snacks')).reverse() })).filter(b => b.sessions.length).reverse(), [sessions, only]), rest = groups.length - weeks;
   return <Screen title="History" back={() => act(s.from.length ? { do: 'back' } : { do: 'go', screen: 'progress', replace: true })}>
     <Segments label="Show" value={only} onChange={o => { setOnly(o); setWeeks(FIRST); }} options={[{ id: 'all', name: 'All' }, { id: 'workouts', name: 'Workouts' }, { id: 'snacks', name: 'Snacks' }]} />
@@ -47,7 +50,7 @@ function Sets({ x }: { x: Session }) {
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.small }}><T kind="label" style={{ flex: 1 }}>{MOVES[p.move].name}</T>{advanced && partLb(p) > 0 && <T kind="note" soft>{commas(partLb(p))} lb</T>}</View>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.snug }}>{p.sets.map((q, n) => <View key={n} accessible accessibilityLabel={`Set ${n + 1}, ${q.reps} reps, ${load(q)}`} style={{ paddingHorizontal: space.medium, paddingVertical: space.snug, borderRadius: round.medium, backgroundColor: small ? l.plate : l.tint }}><T kind="label">{q.reps}{q.lb === null ? ' reps' : <T kind="note" soft> × {q.lb} lb</T>}</T></View>)}</View>
     </View></Arrive>)}
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.small }}>{advanced && <T soft style={{ flexGrow: 1 }}>{plural(x.sets, 'set')}, {plural(x.reps, 'rep')}</T>}
-      {small && <Button tone="bare" icon="motion" label="See the movement" onPress={() => act({ do: 'go', screen: 'movement', move: partsOf(x)[0].move })} />}</View>
+    {(advanced || small) && <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.small }}>{advanced && <T soft style={{ flexGrow: 1 }}>{plural(x.sets, 'set')}, {plural(x.reps, 'rep')}</T>}
+      {small && <Chip plain on={false} role="button" icon="motion" name="See the movement" onPress={() => act({ do: 'go', screen: 'movement', move: partsOf(x)[0].move })} />}</View>}
   </View>;
 }
