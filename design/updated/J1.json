@@ -5,11 +5,12 @@
   "state": "draft",
   "summary": "A life in ten wide pictures that travel sideways as you scroll, from a bright morning through a grey afternoon to a golden evening.",
   "changes": [
-    "Everything drawn in the earlier attempt is gone: the people are now real-looking adults, modelled, clothed and lit like a photograph.",
+    "Everything drawn in the earlier attempt is gone. The people are now real-looking adults, modelled, clothed and lit like a photograph.",
     "The same four people are followed from their twenties to about seventy: a couple who hike, a basketball player and a ballet dancer.",
-    "One open landscape runs through the whole story, and only the light changes.",
-    "Each picture carries a few plain words; the turn in the middle is the largest moment on the page.",
-    "This is still a draft: some pictures are rough renders and the moving versions come next."
+    "One open landscape runs through the whole story as you scroll. The light goes from green morning to grey afternoon to golden evening.",
+    "Each picture carries a few plain words. The turn in the middle, 'But it doesn’t have to be this way', is the largest moment on the page.",
+    "Three outside looks at every scene led to calmer poses, friendlier faces, and older people who look their age.",
+    "The page also works on a phone, inside a frame, without script and with reduced motion. One short research finding is shown with its source."
   ],
   "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
   "screens": [
@@ -19,6 +20,6 @@
     {"title": "What they put away", "path": "variations/the-long-road/#scene-6"},
     {"title": "The turn", "path": "variations/the-long-road/#scene-7"},
     {"title": "Back in what they love", "path": "variations/the-long-road/#scene-10"},
-    {"title": "What Form does", "path": "variations/the-long-road/#form"}
+    {"title": "What form does", "path": "variations/the-long-road/#form"}
   ]
 }
