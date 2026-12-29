@@ -32,7 +32,7 @@ export const PART_WORDS: Record<RepPart, string> = { down: 'lowering', pause: 'a
 
 /** What the lens draws, in one short line. */
 const LENS_NOTE: Record<Lens, string> = {
-  path: 'Dashed line: the middle of your foot', depth: 'Dashed line: the height of your knee', pace: 'Dots are further apart where you moved faster', angles: 'Angles as seen from the side',
+  path: 'Dashed line: mid-foot. Distances are estimates.', depth: 'Dashed line: knee height. An estimate.', pace: 'Dots are further apart where you moved faster', angles: 'Estimated from the side. Back means its lean.',
 };
 
 /** On the web the page keeps vertical drags for scrolling and hands sideways ones to the stage. */
@@ -44,7 +44,7 @@ function stageWords(reps: readonly RepReview[], state: PlayerState): string {
   if (state.playing) return start;
   const frame = state.frame, cm = (frame.bar[0] - REVIEW_LINE_X) * CM_PER_UNIT, hip = hipAgainstKnee(frame);
   return `${start} Knee ${frame.kneeAngle} degrees, hip ${frame.hipAngle} degrees, back leaning ${frame.backLean} degrees. `
-    + `Bar ${oneDecimal(Math.abs(cm))} centimetres ${cm >= 0 ? 'ahead of' : 'behind'} the mid-foot line. `
+    + `Bar about ${Math.round(Math.abs(cm))} centimetres ${cm >= 0 ? 'ahead of' : 'behind'} the mid-foot line. `
     + (hip.side === 'level' ? 'Hip level with the knee line.' : `Hip ${hip.cm} centimetres ${hip.side} the knee line.`);
 }
 

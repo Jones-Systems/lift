@@ -8,7 +8,8 @@ import {
 
 const S = review.stage;
 const NBSP = '\u00a0';
-const oneDecimal = (value: number) => value.toFixed(1);
+/** A video from one side can’t place a bar to the millimetre, so distances are given in whole centimetres. */
+const whole = (value: number) => String(Math.round(value));
 
 export type Box = { x: number; y: number; w: number; h: number };
 export type Place = Readonly<{ width: number; height: number; compact: boolean; /** Points per metre. */ perMetre: number; /** Points per stage unit. */ unit: number; lineX: number; floorY: number; gutter: number }>;
@@ -46,13 +47,13 @@ export function stageLabels(frame: ReviewFrame, lens: Lens, place: Place, fontSc
     const from = side === 'right' ? Math.min(x, place.width - place.gutter / 2 - w) : Math.max(x, place.gutter / 2 + w);
     return { key, text, spoken, side, x: from, box: { x: side === 'right' ? from : from - w, y: y - h / 2, w, h } };
   };
-  const cm = barOffset(frame), away = oneDecimal(Math.abs(cm)), [, barY] = at(frame.bar),  beyondPlate = pastBody(frame, place);
+  const cm = barOffset(frame), away = whole(Math.abs(cm)), [, barY] = at(frame.bar),  beyondPlate = pastBody(frame, place);
   const under = S.corner * Math.min(fontScale, S.label.cap) + h / 2;
   if (lens === 'path') {
     if (Math.abs(cm) < S.driftFrom) return [];
     const words = `${away}${NBSP}cm ${cm >= 0 ? 'ahead' : 'behind'}`, top = Math.max(barY, under), drift = make('drift', words, words, 'right', beyondPlate, top);
     if (!other) return [drift];
-    const beside = `${other.name}: ${oneDecimal(Math.abs(barOffset(other.frame)))}${NBSP}cm`.replaceAll(' ', NBSP);
+    const beside = `${other.name}: ${whole(Math.abs(barOffset(other.frame)))}${NBSP}cm`.replaceAll(' ', NBSP);
     return [drift, make('other', beside, beside, 'right', beyondPlate, top + h + 1)];
   }
   if (lens === 'depth') {
@@ -64,7 +65,7 @@ export function stageLabels(frame: ReviewFrame, lens: Lens, place: Place, fontSc
   if (lens !== 'angles') return [];
   const [kneeX, kneeY] = at(frame.knee), [hipX, hipY] = at(frame.hip), [shoulderX, shoulderY] = at(frame.shoulder), apart = h + S.label.gap, backX = (shoulderX + hipX) / 2 - C.back * m;
   const barTop = Math.max(barY, under), back = Math.max((shoulderY + hipY) / 2, under);
-  const bar = away === oneDecimal(0) ? { label: 'Bar', value: 'On line' } : { label: cm >= 0 ? 'Bar ahead' : 'Bar behind', value: `${away} cm` };
+  const bar = away === whole(0) ? { label: 'Bar', value: 'On line' } : { label: cm >= 0 ? 'Bar ahead' : 'Bar behind', value: `${away} cm` };
   return [
     make('bar', `Bar ${bar.value}`.replace(' On', ' on').replaceAll(' ', NBSP), `${bar.label} ${bar.value}`, 'right', beyondPlate, barTop),
     make('back', `${backX - `Back lean ${frame.backLean}°`.length * size * S.label.em < place.gutter / 2 ? 'Back' : 'Back lean'} ${frame.backLean}°`, `Back lean ${frame.backLean}°`, 'left', backX, back),

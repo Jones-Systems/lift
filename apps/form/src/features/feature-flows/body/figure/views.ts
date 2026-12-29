@@ -11,7 +11,7 @@ export const BODY_HEIGHT = 1.72;
 /** Where the tape lies for each measurement. */
 export const BANDS: Record<'waist' | 'hips' | 'chest' | 'thigh' | 'arm', Band> = {
   waist: { on: 'trunk', at: 1.03 },
-  hips: { on: 'trunk', at: 0.87 },
+  hips: { on: 'trunk', at: 0.835 },
   chest: { on: 'trunk', at: 1.245 },
   thigh: { on: 'thigh', at: 0.68 },
   arm: { on: 'arm', at: 0.135 },

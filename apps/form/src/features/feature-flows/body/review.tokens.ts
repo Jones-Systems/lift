@@ -5,7 +5,7 @@ import { tone } from './tone.tokens';
 const C = tone.color;
 export const review = {
   /** How the first screen is shared out: the picture takes what the rest leaves, within these limits. */
-  first: { rest: 534, restCompact: 456, leastCompact: 180, least: 206, most: 430, large: 300 },
+  first: { rest: 534, restCompact: 470, leastCompact: 170, least: 206, most: 430, large: 300 },
   /** Before a first film: the tabs above the body, and the least the body may shrink to. */ empty: { tabs: 60, least: 150 },
   stage: {
     /** The mid-foot line stands here, as a share of the width. */ line: 0.46,
@@ -21,7 +21,7 @@ export const review = {
     /** The soft shade the body stands in: metres wide, points high. */ shade: { wide: 1.15, high: 15, opacity: 0.62 },
   },
   color: {
-    guide: C.cream, path: '#efe4cf', trail: C.brass, other: C.sage, rep: C.soft, bone: C.cream, edge: C.low, ghostOpacity: 0.75, pathOpacity: 0.5, guideOpacity: 0.62,
+    guide: C.cream, path: '#efe4cf', trail: C.brass, other: C.sage, rep: C.soft, bone: C.cream, edge: C.low, ghostOpacity: 0.95, pathOpacity: 0.5, guideOpacity: 0.62,
   },
   track: { bar: 6, head: 20, headEdge: 4, height: 48, top: 9, name: 22, gap: 4, least: 46, empty: C.faint, fill: C.brass },
   /** The light that answers a finished rep: metres wide, how strong, and how long it takes to come and to go. */

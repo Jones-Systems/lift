@@ -9,9 +9,8 @@ export type Box = Readonly<{ x: number; y: number; width: number; height: number
 export type Place = readonly [number, number, number];
 export type Spot = readonly [number, number];
 
-/** Over a saved picture, which has no floor, `slant` says how far a metre towards the viewer goes left and down. */
-export type Look = FigureView & Readonly<{ slant?: Spot }>;
-const axes = ({ yaw, pitch, slant }: Pick<Look, 'yaw' | 'pitch' | 'slant'>) => (slant ? { right: [slant[0], 0, 1], up: [slant[1], 1, 0] } : {
+export type Look = FigureView;
+const axes = ({ yaw, pitch }: Pick<Look, 'yaw' | 'pitch'>) => ({
   right: [Math.cos(yaw), 0, -Math.sin(yaw)], up: [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)],
 });
 const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -23,12 +22,12 @@ export function onScreen(view: Look, place: Place): Spot {
 }
 
 /** The largest view from this angle that holds every place inside the box, never closer than `closest` points a metre. */
-export function fitView(box: Box, yaw: number, pitch: number, places: readonly Place[], focus: Place, closest = 330, slant?: Spot): Look {
-  const { right, up } = axes({ yaw, pitch, slant });
+export function fitView(box: Box, yaw: number, pitch: number, places: readonly Place[], focus: Place, closest = 330): Look {
+  const { right, up } = axes({ yaw, pitch });
   const across = places.map((p) => dot(right, p) - dot(right, focus)), high = places.map((p) => dot(up, p) - dot(up, focus));
   const [left, end, low, top] = [Math.min(...across), Math.max(...across), Math.min(...high), Math.max(...high)];
   const perMetre = Math.max(20, Math.min(closest, box.width / (end - left), box.height / (top - low)));
-  return { yaw, pitch, slant, perMetre, focus, x: box.x + box.width / 2 - ((left + end) / 2) * perMetre, y: box.y + box.height / 2 + ((low + top) / 2) * perMetre };
+  return { yaw, pitch, perMetre, focus, x: box.x + box.width / 2 - ((left + end) / 2) * perMetre, y: box.y + box.height / 2 + ((low + top) / 2) * perMetre };
 }
 
 /* ---------------- setting up the phone ---------------- */
@@ -56,12 +55,10 @@ export function phoneOnStand({ away, high }: PhoneAt): Solid[] {
 const BODY: readonly Place[] = [[-0.34, 0, 0.1], [0.34, 0, 0.1], [0, 1.78, 0], [-0.3, 1.45, 0], [0.3, 1.45, 0]];
 const standing = ({ away, high }: PhoneAt): readonly Place[] => [[-away - 0.1, 0, 0], [-away - 0.06, high + 0.2, 0]];
 
-const FROM_SIDE: readonly Place[] = [[0, 0, -0.22], [0, 0, 1.12], [0, 1.78, 0]], SLANT: Spot = [0.56, 0.26];
-
-/** The angle that explains each tip: from chest height in front, level, and from behind the phone. Without the live body each is the saved picture that agrees with the words. */
+/** The angle that explains each tip: from chest height in front, level, and from behind the phone. Without the live body it is the saved picture, turned a little from the front. */
 export function guideView(box: Box, tip: number, live: boolean): Look {
   const phone = standing(PHONE_AT[tip]), middle: Place = [0, 0.9, 0];
-  if (!live) return tip === 0 ? fitView(box, SIDE, 0, [...FROM_SIDE, ...phone], [0, 0.9, MID_FOOT], 330, SLANT) : fitView(box, FRONT_TURNED, 0.03, [...BODY, ...phone], middle);
+  if (!live) return fitView(box, FRONT_TURNED, 0.03, tip === 0 ? [...BODY, ...phone, [0, 0, 1.12]] : [...BODY, ...phone], middle);
   if (tip === 0) return fitView(box, -0.7, 0.2, [...BODY, ...phone, [0, 0, 1.12]], middle);
   if (tip === 1) return fitView(box, 0.34, 0, [...BODY, ...phone], middle);
   return fitView(box, -1.02, 0.24, [...BODY, ...phone, [-AWAY - 0.1, 0, 0.2]], middle);

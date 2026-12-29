@@ -13,6 +13,7 @@ import {
 } from '../../src/features/feature-flows/body/reviewModel';
 import { labelSize, overlaps, stageLabels, stagePlace, toPicture, type Box, type StageLabel } from '../../src/features/feature-flows/body/stageLayout';
 import { readFigure, type FigureHeader } from '../../src/features/feature-flows/body/figure/asset';
+import { FormReview } from '../../src/features/feature-flows/body/FormReview';
 import { moveRows, repPoses, standPose, theBody, type Row } from '../../src/features/feature-flows/body/figure/poses';
 import { buildSurface, EVERYDAY, readShape } from '../../src/features/feature-flows/body/figure/surface';
 import { CommunityFlow, COMMUNITY_STATES } from '../../src/features/feature-flows/community/Community';
@@ -389,9 +390,12 @@ describe('Body: form review and measurements', () => {
     await fireEvent.press(screen.getByTestId('review-part-up'));
     expect(screen.getByTestId('review-clock').props.children).toBe(`${((partStart(rep, 'up') + 0.0001) * total).toFixed(1)} s`);
     expect(screen.getByText(`of ${total.toFixed(1)} s`)).toBeTruthy();
-    // One set of readings shows at a time: the angles are one tap away and follow the moment on the stage.
-    await fireEvent.press(screen.getByTestId('review-lens-angles'));
-    for (const reading of [/^Knee \d+°$/, /^Hip \d+°$/, /^Back lean \d+°$/, /^(Bar (ahead|behind) \d+\.\d cm|Bar On line)$/]) {
+    // Large text, as here, shows one reading at a time, and each tap brings the next. The angles follow the moment on the stage.
+    for (const next of ['Depth', 'Pace', 'Angles']) {
+      await fireEvent.press(screen.getByTestId('review-readouts'));
+      expect(screen.getByTestId('review-readouts').props.accessibilityLabel).toMatch(new RegExp(`^${next}: `));
+    }
+    for (const reading of [/^Knee \d+°$/, /^Hip \d+°$/, /^Back lean \d+°$/, /^(Bar (ahead|behind) \d+ cm|Bar On line)$/]) {
       expect(screen.getByLabelText(reading)).toBeTruthy();
     }
     expect(screen.queryByTestId('review-slow')).toBeNull();
@@ -532,7 +536,7 @@ describe('Form review stage readings', () => {
     // A metre on the body and a metre on the picture are the same: nothing is exaggerated.
     const offsetCm = ((toPicture(place, frame.bar)[0] - place.lineX) / place.perMetre) * 100;
     expect(offsetCm).toBeGreaterThan(2);
-    expect(find(stageLabels(frame, 'path', place), 'drift')?.text.replace(/\u00a0/g, ' ')).toBe(`${offsetCm.toFixed(1)} cm ahead`);
+    expect(find(stageLabels(frame, 'path', place), 'drift')?.text.replace(/\u00a0/g, ' ')).toBe(`${Math.round(offsetCm)} cm ahead`);
     const furthest = Math.max(...barPath(rep, 48).map((point) => ((toPicture(place, point)[0] - place.lineX) / place.perMetre) * 100));
     expect(repReadout(rep).driftCm).toBeCloseTo(furthest, 1);
     for (const progress of [0, partStart(rep, 'pause') + 0.0001, 1]) expect(stageLabels(reviewFrame(rep, progress), 'path', place)).toEqual([]);
@@ -552,6 +556,15 @@ describe('Form review stage readings', () => {
 });
 
 describe('Form review films', () => {
+  test('stopping early leads to a quiet page, and the tip comes back only when asked for', async () => {
+    const review = (quiet: boolean) => <FormReview tabs={null} filmed={null} gone={false} onGone={() => undefined} onUnfilm={() => undefined} kept={null} onKeep={() => undefined} onFilm={() => undefined} quiet={quiet} />;
+    await render(inColumn(review(true)));
+    expect(screen.getByTestId('review-resting')).toBeTruthy();
+    expect(screen.queryByTestId('review-words')).toBeNull();
+    await fireEvent.press(screen.getByTestId('review-resting-look'));
+    expect(screen.getByTestId('review-words')).toBeTruthy();
+  });
+
   test('a deleted film says so and Undo brings it back', async () => {
     await render(inColumn(<BodyFlow state="review" />));
     await fireEvent.press(screen.getByTestId('review-delete'));

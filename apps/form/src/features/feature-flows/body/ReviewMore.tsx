@@ -45,8 +45,8 @@ export function Row({ title, icon, onPress, testID }: { title: string; icon: Ico
 }
 
 function driftWords(cm: number, side: 'ahead' | 'behind'): string {
-  if (cm < 2) return `The bar stayed within ${oneDecimal(Math.max(cm, 0.5))} cm of your mid-foot line.`;
-  return `The bar moved ${oneDecimal(cm)} cm ${side === 'ahead' ? 'ahead of' : 'behind'} your mid-foot line.`;
+  if (cm < 2) return `The bar stayed within ${Math.max(1, Math.ceil(cm))} cm of your mid-foot line.`;
+  return `The bar moved about ${Math.round(cm)} cm ${side === 'ahead' ? 'ahead of' : 'behind'} your mid-foot line.`;
 }
 
 export function RepDetail({ rep }: { rep: RepReview }) {

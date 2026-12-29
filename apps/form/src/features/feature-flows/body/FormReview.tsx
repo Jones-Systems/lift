@@ -20,7 +20,7 @@ import { ReviewStage } from './ReviewStage';
 import { ReviewTransport } from './ReviewTransport';
 import { CoachWords } from './ReviewWords';
 import { tone } from './tone.tokens';
-import { Changed, Sheet, W } from './ui';
+import { Button, Changed, Sheet, W } from './ui';
 
 const NBSP = '\u00a0', G = tone.space;
 /** The set on show until another one has been filmed. */
@@ -28,8 +28,8 @@ const LAST_SET: ReviewSet = SAMPLE_SET;
 
 const LIGHT = { x: 0.46, y: 0.33 }, LIGHT_EMPTY = { x: 0.5, y: 0.36 };
 
-export function FormReview({ empty, fresh, tabs, onFilm, filmed, load, gone, onGone, onUnfilm, kept, onKeep }: {
-  tabs: ReactNode; empty?: boolean; fresh?: boolean; onFilm: () => void;
+export function FormReview({ empty, fresh, quiet, tabs, onFilm, filmed, load, gone, onGone, onUnfilm, kept, onKeep }: {
+  tabs: ReactNode; empty?: boolean; fresh?: boolean; /** The person has just stopped a set early: nothing plays by itself and no tip is offered until they ask. */ quiet?: boolean; onFilm: () => void;
   /** Reps filmed in the next set, or null while the set on show is the one before it. */
   filmed: number | null; /** The weight it was done with, when that was changed. */ load?: string | null;
   /** The film of the set before it has been deleted. */ gone: boolean; onGone: (gone: boolean) => void; /** Deletes the film of the next set, or puts it back. */ onUnfilm: (filmed: number | null) => void;
@@ -51,13 +51,13 @@ export function FormReview({ empty, fresh, tabs, onFilm, filmed, load, gone, onG
   return (
     <BodyPage testID="body-review" top={tabs} scrollRef={scroll} flush light={none ? LIGHT_EMPTY : LIGHT}>
       {none ? <EmptyReview onFilm={onFilm} note={note} />
-        : <Review key={`${set.set}-${set.reps.length}`} set={set} fresh={!!fresh && !older && set === latest} note={note} other={other?.set ?? null} onOther={() => { setOlder(set === latest); setDeleted(null); top(false); }} onDelete={remove} kept={kept} onKeep={onKeep} onTop={top} />}
+        : <Review key={`${set.set}-${set.reps.length}`} set={set} fresh={!!fresh && !older && set === latest} quiet={!!quiet} note={note} other={other?.set ?? null} onOther={() => { setOlder(set === latest); setDeleted(null); top(false); }} onDelete={remove} kept={kept} onKeep={onKeep} onTop={top} />}
     </BodyPage>
   );
 }
 
-function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTop }: {
-  set: ReviewSet; fresh: boolean; note: ReactNode; /** The number of the other filmed set, if there is one. */ other: number | null; onOther: () => void; onDelete: () => void; kept: KeptCue | null; onKeep: (cue: KeptCue | null) => void; onTop: (animated: boolean) => void;
+function Review({ set, fresh, quiet, note, other, onOther, onDelete, kept, onKeep, onTop }: {
+  set: ReviewSet; fresh: boolean; quiet: boolean; note: ReactNode; /** The number of the other filmed set, if there is one. */ other: number | null; onOther: () => void; onDelete: () => void; kept: KeptCue | null; onKeep: (cue: KeptCue | null) => void; onTop: (animated: boolean) => void;
 }) {
   const { width, height, gutter, large, compact } = useFlowEnv(), { bottom } = useSafeAreaInsets();
   const reduce = useReduceMotion();
@@ -70,11 +70,11 @@ function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTo
   const comparing = usePlayer(player, (state) => state.comparing);
   const rep = reps[index];
   const steadiest = useMemo(() => steadiestRep(reps), [reps]);
-  const [lens, setLens] = useState<Lens>(rep.focus);
+  const [lens, setLens] = useState<Lens>(rep.focus), [resting, setResting] = useState(quiet);
   // The cue kept from this set for the next one. One at a time: one thing to try is plenty.
   const keptHere = kept?.set === set.set ? kept.rep : null;
   const F = review.first;
-  const tall = large ? Math.min(F.large, height * (compact ? 0.34 : 0.5)) : Math.max(compact ? F.leastCompact : F.least, Math.min(F.most, height - (compact ? F.restCompact : F.rest)));
+  const tall = large ? Math.min(F.large, height * (compact ? 0.32 : 0.33)) : Math.max(compact ? F.leastCompact : F.least, Math.min(F.most, height - (compact ? F.restCompact : F.rest)));
   useEffect(() => solveAhead([reps[player.get().index], ...reps]), [reps, player]);
 
   // The first replay plays by itself, once, when the body is there to be seen. The timer is dropped the moment anything on the replay is used.
@@ -87,14 +87,15 @@ function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTo
   }, []);
   const [seen, setSeen] = useState(false), ready = useCallback(() => setSeen(true), []);
   useEffect(() => {
-    if (reduce || !seen) return undefined;
+    if (reduce || !seen || quiet) return undefined;
     arrival.current = setTimeout(() => { arrival.current = null; player.replay(); }, fresh ? review.time.freshMs : review.time.arriveMs);
     return () => { touched(); };
-  }, [player, reduce, seen, fresh, touched]);
+  }, [player, reduce, seen, fresh, quiet, touched]);
   // Pressed before the first replay has begun, play means play it now.
   const play = useCallback(() => { if (touched()) player.replay(); else player.toggle(); }, [player, touched]);
 
   const pick = useCallback((next: number) => {
+    setResting(false);
     touched();
     player.pick(next);
     setLens(reps[next].focus);
@@ -114,7 +115,7 @@ function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTo
         {note}
         <View style={s.heading}>
           <W kind={compact || large ? 'heading' : 'title'} accessibilityRole="header">{set.exercise}</W>
-          <W kind="small" ink="soft">{`Set ${set.set} of ${set.sets}, ${set.load.replace(' ', NBSP)}`}</W>
+          <W kind="small" ink="soft" cap={1.25}>{`Set ${set.set} of ${set.sets}, ${set.load.replace(' ', NBSP)}`}</W>
         </View>
         {compact || large ? null : <SetLine set={set} fresh={fresh} carried={carried} />}
       </View>
@@ -126,9 +127,9 @@ function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTo
       </View>
       <Sheet style={[s.sheet, compact && s.sheetCompact, { paddingHorizontal: gutter, paddingBottom: G.s16 + bottom }]}>
         {(compact || large) && (carried || fresh) ? <SetLine set={set} fresh={fresh} carried={carried} onSheet /> : null}
-        <CoachWords rep={rep} steadiest={steadiest} comparing={comparing} onCompare={compare}
+        {resting ? <Resting onLook={() => setResting(false)} /> : <CoachWords rep={rep} steadiest={steadiest} comparing={comparing} onCompare={compare}
           kept={keptHere === rep.id} keptOther={keptHere !== null && keptHere !== rep.id}
-          onKeep={(keep) => onKeep(keep && rep.mark ? { set: set.set, rep: rep.id, words: rep.mark.words } : null)} nextSet={set.set < set.sets ? set.set + 1 : null} />
+          onKeep={(keep) => onKeep(keep && rep.mark ? { set: set.set, rep: rep.id, words: rep.mark.words } : null)} nextSet={set.set < set.sets && !(other && other > set.set) ? set.set + 1 : null} />}
         <View style={s.more}>
           <Opens title={`More about rep ${rep.id}`} testID="review-more"><RepDetail rep={rep} /></Opens>
           <Opens title="The whole set" testID="review-set">
@@ -141,6 +142,17 @@ function Review({ set, fresh, note, other, onOther, onDelete, kept, onKeep, onTo
         </View>
       </Sheet>
     </>
+  );
+}
+
+/** What the sheet says after a set was stopped early. */
+function Resting({ onLook }: { onLook: () => void }) {
+  return (
+    <View testID="review-resting" style={s.resting}>
+      <W kind="heading" ink="ink" accessibilityRole="header">That’s enough for now</W>
+      <W ink="inkSoft">Rest as long as you like. Your films stay here for whenever you want to look.</W>
+      <Button on="sheet" small kind="quiet" label="Look at this rep" onPress={onLook} testID="review-resting-look" style={s.look} />
+    </View>
   );
 }
 
@@ -163,6 +175,7 @@ function SetLine({ set, fresh, carried, onSheet }: { set: ReviewSet; fresh: bool
 }
 
 const s = StyleSheet.create({
+  resting: { gap: G.s6 }, look: { alignSelf: 'flex-start', marginTop: G.s10 },
   over: { paddingBottom: G.s6 }, heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: G.s12 },
   waiting: { opacity: 0 }, hello: { position: 'absolute', left: 0, right: 0, top: 0 },
   controls: { gap: G.s6, paddingTop: G.s6, paddingBottom: G.s12 },

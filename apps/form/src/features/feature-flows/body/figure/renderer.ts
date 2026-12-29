@@ -95,7 +95,7 @@ void main(){
 /** The body to compare with: one tone, a little lighter at its edge, and nothing seen through it but the page. */
 const FS_GHOST = `#version 300 es
 precision highp float; in vec3 vPos, vNor, vRest; in float vAo, vArm, vHead; in vec4 vShadow; uniform vec3 uView, uTone; uniform float uStrength; out vec4 col;
-void main(){ float f=1.-abs(dot(normalize(vNor),uView)); float a=uStrength*mix(.34,.95,smoothstep(.35,1.,f)); col=vec4(uTone*a,a); }`;
+void main(){ float f=1.-abs(dot(normalize(vNor),uView)); float a=uStrength*mix(.55,1.,smoothstep(.3,1.,f)); col=vec4(uTone*a,a); }`;
 const FS_FLAT = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 const VS_PROP = `#version 300 es

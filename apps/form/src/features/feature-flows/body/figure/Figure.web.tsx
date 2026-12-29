@@ -1,10 +1,10 @@
 // The live 3D body on web. It borrows the design's one body (`engine.ts`) while it is on top, and shows a picture of the same
 // pose instead while it loads, and where the browser cannot draw 3D.
 import { Asset } from 'expo-asset';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useReduceMotion } from '../../../shared/motionProvider';
-import { figureEngine, type FigureEngine, type Host, type Want } from './engine';
+import { figureEngine, figureNow, type FigureEngine, type Host, type Want } from './engine';
 import { Stills } from './Stills';
 import type { FigureProps } from './types';
 
@@ -18,19 +18,21 @@ export function Figure(props: FigureProps) {
   const calm = useReduceMotion();
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<FigureEngine | null>(null);
   const [none, setNone] = useState(without);
-  const [here, setHere] = useState(false);
+  const [here, setHere] = useState(() => !none && figureNow() !== null);
   const want = useMemo<Want>(() => ({ pose: pose ?? null, live: live ?? null, bar, view, band, solids: solids ?? [], breathe, glideMs, calm }), [pose, live, bar, view, band, solids, breathe, glideMs, calm]);
   const latest = useRef(want); latest.current = want;
   const ready = useRef(onReady); ready.current = onReady;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (none) return undefined;
     let gone = false;
-    figureEngine(FIGURE, SHAPE).then((body) => {
+    const borrow = (body: FigureEngine) => {
       if (gone || !box.current) return;
       engine.current = body;
       host.current = { el: box.current as unknown as HTMLElement, want: latest.current, onLive: () => { if (!gone) { setHere(true); ready.current?.(); } } };
       body.attach(host.current);
-    }).catch(() => { if (!gone) { setNone(true); } });
+    };
+    const now = figureNow();
+    if (now) borrow(now); else figureEngine(FIGURE, SHAPE).then(borrow).catch(() => { if (!gone) { setNone(true); } });
     return () => { gone = true; if (host.current) engine.current?.detach(host.current); host.current = null; };
     // The body is borrowed once per mounted figure; later changes go through `update`.
   }, [none]);

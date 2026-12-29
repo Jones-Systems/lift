@@ -19,7 +19,7 @@ import { Ground } from './ui';
 export type ScanStep = 'guide' | 'frame' | 'live' | 'done';
 
 export function ScanFlow({ step, onStep, onClose, onReview, onFilmed, kept }: {
-  step: ScanStep; onStep: (step: ScanStep) => void; onClose: () => void; onReview: () => void;
+  step: ScanStep; onStep: (step: ScanStep) => void; /** `stopped`: a set was ended early, for whatever reason. */ onClose: (stopped?: boolean) => void; onReview: () => void;
   /** The set just filmed, by its number of reps and what was lifted ("55 kg"); null when that film is deleted. */
   onFilmed: (reps: number | null, load?: string) => void;
   /** The cue kept from the last set, if any. */
@@ -65,7 +65,7 @@ export function ScanFlow({ step, onStep, onClose, onReview, onFilmed, kept }: {
   const unfilmed = (count: number) => { setReps(count); setBanked(0); setByHand(count); if (count > 0) onFilmed(count, liftText(ways, count)); };
   const counted = (count: number) => { setByHand(count); setGone(false); onStep('done'); };
   /** Leaves with what has been filmed so far, if anything, already where the review will find it. */
-  const leave = (count: number) => { if (count > 0) onFilmed(count, liftText(ways, count)); onClose(); };
+  const leave = (count: number, stopped = false) => { if (count > 0) onFilmed(count, liftText(ways, count)); onClose(stopped); };
   const leaveFinish = (go: () => void) => { if (!gone && reps > 0) onFilmed(reps, liftText(ways, reps)); go(); };
   /** Deleting takes effect at once, and Undo beside it brings the film back. */
   const setDeleted = (deleted: boolean) => { setGone(deleted); onFilmed(deleted ? null : reps, liftText(ways, reps)); };
@@ -79,9 +79,9 @@ export function ScanFlow({ step, onStep, onClose, onReview, onFilmed, kept }: {
         <View style={s.column}>
           {step === 'guide' ? <ScanGuide kept={kept} lift={now} onOpen={toFrame} onClose={() => leave(banked)} /> : null}
           {step === 'frame' ? <ScanFrame voice={voice} lift={now} changed={changed ? { text: changed.text, onUndo: undoChange } : null} banked={banked} goesOn={goesOn} onStart={toLive} onClose={() => leave(banked)} /> : null}
-          {step === 'live' && byHand !== null ? <ScanCount start={byHand} filmed={reps} lift={now} onDone={counted} onClose={onClose} /> : null}
+          {step === 'live' && byHand !== null ? <ScanCount start={byHand} filmed={reps} lift={now} onDone={counted} onClose={() => onClose(true)} /> : null}
           {step === 'live' && byHand === null ? (
-            <ScanLive voice={voice} banked={banked} cue={cue} lift={now} way={ways[ways.length - 1]} onDone={toDone} onCarryOn={carryOn} onChange={change} onUnfilmed={unfilmed} onLeave={leave} onGuide={(count) => { setBanked(count); onStep('guide'); }} />
+            <ScanLive voice={voice} banked={banked} cue={cue} lift={now} way={ways[ways.length - 1]} onDone={toDone} onCarryOn={carryOn} onChange={change} onUnfilmed={unfilmed} onLeave={(count) => leave(count, true)} onGuide={(count) => { setBanked(count); onStep('guide'); }} />
           ) : null}
           {step === 'done' ? <ScanDone reps={reps} total={byHand ?? reps} lift={liftText(ways, byHand ?? reps)} gone={gone} onRecount={() => onStep('live')} onDelete={setDeleted} onReview={() => leaveFinish(onReview)} onAnother={another} onClose={() => leaveFinish(onClose)} /> : null}
         </View>

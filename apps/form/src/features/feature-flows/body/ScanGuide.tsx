@@ -85,7 +85,7 @@ function Setup({ room, gutter, tip }: { room: Box; gutter: number; tip: number }
     const pose = standPose().row, from = at.current, to = PHONE_AT[tip];
     const put = (u: number) => {
       const k = easeInOut(u); at.current = { away: from.away + (to.away - from.away) * k, high: from.high + (to.high - from.high) * k };
-      stage.show({ pose, view, breathe: true, solids: phoneOnStand(at.current), glideMs: M.glideMs, still: tip === 0 && !live3d() ? 'side' : 'front' });
+      stage.show({ pose, view, breathe: true, solids: phoneOnStand(at.current), glideMs: M.glideMs, still: 'front' });
     };
     if (reduce || (from.away === to.away && from.high === to.high)) { put(1); return undefined; }
     let start: number | null = null, frame = requestAnimationFrame(function move(now: number) {
@@ -130,7 +130,6 @@ function Lines({ view, tip }: { view: Look; tip: number }) {
           ...steps.map((p, i) => line([[p[0], 0, p[2] - across], [p[0], 0, p[2] + across]], `step${i}`)),
         ] : null}
       </Svg>
-      {tip === 0 && !large ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.52), 'Beside you', view.slant ? 'after' : 'over')] : null}
       {tip === 1 ? level.map((place, i) => <Arrives key={i} drawn={drawn} at={i ? 1 : scan.curve.before} style={s.layer}><Svg width="100%" height="100%">{end(place, 'end')}</Svg></Arrives>) : null}
       {tip === 1 && on(level[1])[0] - on(level[0])[0] > scan.line.labelLeast ? label(middle(level[0], level[1], 0.5), 'Level with your hip', 'over') : null}
       {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], 0, live ? beyond : 0], String(n), live ? 'on' : 'under')) : null}
@@ -145,7 +144,6 @@ function PhoneDrawn({ view, at: { away, high } }: { view: Look; at: PhoneAt }) {
     <>
       <Path d={`${path([on(0, 0), on(high, 0)])}${path([on(0, -foot), on(0, foot)])}`} stroke={stand} strokeWidth={scan.line.tick / 2} strokeLinecap="round" />
       <Path d={`${path([on(high - tall, -wide), on(high + tall, -wide), on(high + tall, wide), on(high - tall, wide)])}Z`} fill={back} stroke={rim} strokeWidth={scan.line.main} strokeLinejoin="round" />
-      {view.slant ? <Circle cx={lensX} cy={lensY} r={scan.line.dot} fill={lens} /> : null}
     </>
   );
 }
