@@ -113,11 +113,11 @@ export type Reply = Readonly<{ text: string; source?: SourceId }>;
 export type Option<T extends string> = Readonly<{ id: T; title: string; detail: string }>;
 
 export const GOALS: readonly Option<Goal>[] = [
-  { id: 'everyday', title: 'Everyday life', detail: 'Stairs, shopping, getting up from the floor' },
-  { id: 'people', title: 'The people I love', detail: 'Lifting, carrying, lasting the whole day out' },
-  { id: 'comfort', title: 'Moving more comfortably', detail: 'With knees, hips or a back that complain' },
-  { id: 'muscle', title: 'Muscle and strength', detail: 'Feeling solid, and lifting more over time' },
-  { id: 'back', title: 'Getting back to it', detail: 'After a break, an illness or some busy years' },
+  { id: 'everyday', title: 'Everyday life', detail: 'Stairs, shopping, up from the floor' },
+  { id: 'people', title: 'The people I love', detail: 'Lifting, carrying, lasting the day' },
+  { id: 'comfort', title: 'Moving more comfortably', detail: 'Around sore knees, hips or a back' },
+  { id: 'muscle', title: 'Muscle and strength', detail: 'Feeling solid, and lifting more' },
+  { id: 'back', title: 'Getting back to it', detail: 'After a break or some busy years' },
 ];
 
 export const GOAL_REPLY: Record<Goal, Reply> = {
@@ -246,7 +246,7 @@ export const AGE_REPLY: Record<Age, Reply> = {
 
 export type LifePart = 'weeks' | 'months' | 'later';
 export const LIFE_PARTS: readonly { id: LifePart; title: string }[] = [
-  { id: 'weeks', title: 'First weeks' }, { id: 'months', title: 'About two months' }, { id: 'later', title: 'Beyond that' },
+  { id: 'weeks', title: 'First weeks' }, { id: 'months', title: 'Two months' }, { id: 'later', title: 'Later on' },
 ];
 export const LIFE_TITLE: Record<Goal, string> = {
   everyday: 'The stairs, without planning for them.',
@@ -329,12 +329,14 @@ const WHY: Record<Pattern, Record<Goal, string>> = {
   core: { everyday: 'For turning, reaching and carrying steadily.', people: 'For carrying someone who will not hold still.', comfort: 'Works your trunk while your back rests on the floor.', muscle: 'Works your trunk, slowly.', back: 'Trunk strength, lying down, at your pace.' },
   balance: { everyday: 'For getting dressed without holding on.', people: 'For uneven paths and crowded rooms.', comfort: 'Works your balance with a counter beside you.', muscle: 'Steadier feet for everything else.', back: 'A minute of balance to finish.' },
 };
+/** One plain word for each part of a session. */
+export const PART: Record<Pattern, string> = { legs: 'legs', hinge: 'hips', push: 'chest', pull: 'back', carry: 'grip', calf: 'ankles', core: 'trunk', balance: 'balance' };
 const COVERS: Record<Pattern, string> = {
   legs: 'Thighs and hips', hinge: 'Hips and hamstrings', push: 'Chest, shoulders, arms', pull: 'Upper back, arms', carry: 'Grip and trunk', calf: 'Lower legs', core: 'Trunk', balance: 'Balance',
 };
 
 export type PlanSet = Readonly<{ amount: string; load: string }>;
-export type PlanMove = Readonly<{ slot: Pattern; move: Move; covers: string; why: string; changed: string | null; sets: readonly PlanSet[]; swaps: readonly Move[] }>;
+export type PlanMove = Readonly<{ slot: Pattern; move: Move; covers: string; why: string; changed: string | null; note: string | null; sets: readonly PlanSet[]; swaps: readonly Move[] }>;
 export type Plan = Readonly<{ moves: readonly PlanMove[]; leftOut: readonly { slot: Pattern; covers: string }[]; minutes: Minutes; sets: number; rest: string; restSeconds: number }>;
 /** What the person changed on the plan itself. */
 export type Edits = Readonly<{ swap: Readonly<Partial<Record<Pattern, string>>>; removed: readonly Pattern[] }>;
@@ -388,7 +390,7 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS): Plan {
     const changed = swapped && swapped !== chosen ? 'Your choice.'
       : move !== usual && about ? `Instead of ${usual.name.toLowerCase()}, because of your ${about}.`
         : clash(move).length && !careful ? `Only as far as your ${areasPhrase(clash(move))} is comfortable.` : null;
-    moves.push({ slot, move, covers: COVERS[slot], why: WHY[slot][goal], changed, sets: setsOf(move, sets, a), swaps: safe.filter((m) => m !== move) });
+    moves.push({ slot, move, covers: COVERS[slot], why: WHY[slot][goal], changed, note: swapped && swapped !== chosen ? 'Your choice.' : move !== usual && about ? `Chosen with your ${about} in mind.` : changed, sets: setsOf(move, sets, a), swaps: safe.filter((m) => m !== move) });
   }
   return { moves, leftOut, minutes, sets, rest: longRest ? 'two minutes' : '90 seconds', restSeconds: longRest ? 120 : 90 };
 }

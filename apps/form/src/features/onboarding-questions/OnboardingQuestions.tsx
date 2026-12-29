@@ -17,7 +17,7 @@ import { Button, Cite, ReplyLine, Sheet, SourceBody, TextButton, Undo } from './
 import { PlanPage, type PlanDetail } from './Plan';
 import { QuestionBody } from './Questions';
 import { SOURCE_LIST, SOURCES, type SourceId } from './sources';
-import { g, tones, type ToneId } from './tokens';
+import { g, nameFace, tones, type ToneId } from './tokens';
 
 const fonts = {
   SourceSerifDisplay: require('./fonts/SourceSerifDisplay.ttf'),
@@ -390,7 +390,7 @@ const s = StyleSheet.create({
   scroll: { flexGrow: 1, width: g.full, maxWidth: g.maxWidth, alignSelf: 'center', paddingTop: g.s8, paddingBottom: g.s16 },
   content: { flexGrow: 1, gap: g.s20 },
   welcome: { flexGrow: 1, gap: g.s16, paddingTop: g.s16 },
-  name: { fontFamily: 'Bricolage700' },
+  name: { fontFamily: nameFace },
   grow: { flexGrow: 1 },
   lead: { maxWidth: g.s64 * 5 },
   trust: { gap: g.s0, paddingBottom: g.s8 },

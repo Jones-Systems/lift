@@ -8,7 +8,7 @@ import { usePreviewReducedMotion, usePreviewTextScale } from '../shared/previewE
 import { CLEAR_SCALE, color, DEFAULT_FACE, faces, g, motion, type, type Face, type TypeRole } from './tokens';
 
 export type LookValue = Readonly<{
-  face: Face; clear: boolean; deep: boolean; still: boolean; scale: number; narrow: boolean; gutter: number;
+  face: Face; clear: boolean; deep: boolean; still: boolean; scale: number; narrow: boolean; squeeze: number; gutter: number;
   ink: string; soft: string; accent: string; fill: string; fillPressed: string; onFill: string; wash: string; line: string;
 }>;
 const LookContext = createContext<LookValue | null>(null);
@@ -23,11 +23,11 @@ export function LookProvider({ clear, deep, children }: { clear: boolean; deep: 
   const reduce = useReduceMotion();
   const previewReduce = usePreviewReducedMotion();
   const previewScale = usePreviewTextScale() ?? 1;
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const face = useMemo(chosenFace, []);
   const value = useMemo<LookValue>(() => ({
     face, clear, deep, still: reduce || previewReduce, scale: Math.max(previewScale, clear ? CLEAR_SCALE : 1) * (previewScale > 1 && clear ? 1.05 : 1),
-    narrow: width < g.narrowBelow, gutter: width < g.narrowBelow ? g.gutterNarrow : g.gutter,
+    narrow: width < g.narrowBelow, squeeze: height < g.shortBelow || width < g.narrowBelow ? g.shortScale : 1, gutter: width < g.narrowBelow ? g.gutterNarrow : g.gutter,
     ink: deep ? color.onDeep : clear ? color.inkClear : color.ink,
     soft: deep ? (clear ? color.onDeep : color.onDeepSoft) : clear ? color.softClear : color.soft,
     accent: deep ? color.onDeepAccent : clear ? color.greenClear : color.green,
@@ -36,7 +36,7 @@ export function LookProvider({ clear, deep, children }: { clear: boolean; deep: 
     onFill: deep ? color.ink : color.paper,
     wash: deep ? 'rgba(252,251,247,0.16)' : 'rgba(255,255,255,0.86)',
     line: deep ? 'rgba(252,251,247,0.34)' : clear ? 'rgba(10,33,30,0.6)' : 'rgba(25,61,56,0.34)',
-  }), [face, clear, deep, reduce, previewReduce, previewScale, width]);
+  }), [face, clear, deep, reduce, previewReduce, previewScale, width, height]);
   return <LookContext.Provider value={value}>{children}</LookContext.Provider>;
 }
 export function useLook(): LookValue {
@@ -51,7 +51,7 @@ export function textStyle(look: LookValue, role: TypeRole): TextStyle {
   const face = faces[look.face];
   const spec = type[role];
   const display = DISPLAY.includes(role);
-  const size = Math.round(spec.size * Math.min(look.scale, spec.cap) * (display ? face.displayScale : 1) * (display && look.narrow ? 0.9 : 1) * 10) / 10;
+  const size = Math.round(spec.size * Math.min(look.scale, spec.cap) * (display ? face.displayScale : 1) * (display ? look.squeeze : 1) * 10) / 10;
   return {
     fontFamily: display ? face.display : role === 'answer' || role === 'heading' ? face.answer : role === 'strong' ? face.strong : look.clear ? face.clearText : face.text,
     fontSize: size, lineHeight: Math.round(size * spec.line), letterSpacing: display ? size * face.displayTracking : 0,

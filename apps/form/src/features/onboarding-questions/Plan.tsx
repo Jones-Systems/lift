@@ -40,7 +40,7 @@ export function PlanPage({ answers, edits, onEdits, onDetail, onSource, onSource
           {', with '}<Term detail="rest" spoken={`${plan.rest} of rest. Why`}>{`${plan.rest} of\u00a0rest`}</Term>{'.'}
         </Text>
       </Arrive>
-      <Arrive index={2}><Say role="small" tone="soft">Tap any underlined words to see why, or to change them.</Say></Arrive>
+      <Arrive index={2}><Say role="small" tone="soft">Tap any underlined words to ask why.</Say></Arrive>
       <View style={s.moves}>
         {plan.moves.map((m, i) => (
           <Arrive key={m.slot} index={3 + i}>
@@ -65,15 +65,15 @@ function Row({ item, open, onToggle, onSwap, onRemove, onSource, undo }: {
   item: PlanMove; open: boolean; onToggle: () => void; onSwap: (id: string) => void; onRemove?: () => void; onSource: OpenSource; undo: React.ReactNode;
 }) {
   const look = useLook();
-  const { move, why, changed, sets, swaps } = item;
+  const { move, why, note, sets, swaps } = item;
   return (
     <View testID={`q-move-${item.slot}`} style={[s.row, open && { backgroundColor: look.wash }]}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${why}${changed ? ` ${changed}` : ''}`} onPress={onToggle}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} aria-expanded={open} accessibilityLabel={`${move.name}. ${why}${note ? ` ${note}` : ''}`} onPress={onToggle}
         testID={`q-open-${item.slot}`} style={({ pressed }) => [s.rowHead, pressed && s.pressed]}>
         <View style={s.fill}>
           <Say role="answer">{move.name}</Say>
           <Say role="body" tone="soft">{why}</Say>
-          {changed ? <Say role="body" tone="accent">{changed}</Say> : null}
+          {note ? <Say role="body" tone="accent">{note}</Say> : null}
         </View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={look.ink} />
       </Pressable>

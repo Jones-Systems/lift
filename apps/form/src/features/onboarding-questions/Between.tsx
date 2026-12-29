@@ -54,7 +54,7 @@ export function Study({ answers, onSource, onLean }: BetweenProps) {
       </Arrive>
       <View style={s.trace} key={id}>
         <Arrive index={0} style={s.traceRow}>
-          <View style={s.traceHead}><Say role="small" tone="accent" style={s.fill}>What the study found</Say><Help label="Open this study" onPress={() => onSource(trace.source)} testID={`q-source-${trace.source}`} /></View>
+          <View style={s.traceHead}><Say role="small" tone="accent" style={s.fill}>What the study found</Say><View style={s.helpEdge}><Help label="Open this study" onPress={() => onSource(trace.source)} testID={`q-source-${trace.source}`} /></View></View>
           <Say role="body">{trace.study}</Say>
         </Arrive>
         <Arrive index={4} style={s.traceRow}>
@@ -79,7 +79,7 @@ export function Honest({ onSource, onLean }: BetweenProps) {
       <Set role="hero" text="Nobody can tell you how fast you will get stronger." testID="q-title" />
       <Arrive index={3} style={s.honest}>
         <Say role="body" style={s.fill}>When 585 adults followed the same 12-week program, strength gains ranged from 0 to 250 percent.</Say>
-        <Help label="Open this study" onPress={() => onSource('range')} testID="q-source-range" />
+        <View style={s.help}><Help label="Open this study" onPress={() => onSource('range')} testID="q-source-range" /></View>
       </Arrive>
       <View style={s.grow} />
       <Arrive index={6} style={s.block}>
@@ -100,10 +100,12 @@ const s = StyleSheet.create({
   page: { flexGrow: 1, gap: g.s20 },
   grow: { flexGrow: 1 },
   block: { gap: g.s14 },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s8 },
-  tab: { minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s16, paddingVertical: g.s10, justifyContent: 'center' },
+  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: g.s6 },
+  tab: { flexGrow: 1, minHeight: g.target, borderRadius: g.s24, paddingHorizontal: g.s10, paddingVertical: g.s10, justifyContent: 'center' },
   answerSpace: { minHeight: g.s64 + g.s56 },
   feltSpace: { minHeight: g.s56 },
+  help: { marginTop: -g.s10, marginRight: -g.s8 },
+  helpEdge: { marginRight: -g.s8 },
   trace: { gap: g.s20 },
   traceRow: { gap: g.s4 },
   traceHead: { flexDirection: 'row', alignItems: 'center', marginVertical: -g.s10 },

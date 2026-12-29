@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../shared/icons';
 import { Arrive, LookProvider, Say, Set, useLook } from './look';
 import type { Option, Reply } from './model';
 import { SOURCES, type SourceId } from './sources';
-import { color, g, motion } from './tokens';
+import { color, g, markFace, motion } from './tokens';
 
 export type OpenSource = (id: SourceId) => void;
 
@@ -80,7 +80,7 @@ function Fall({ on, id }: { on: boolean; id: string }) {
           <LinearGradient id={`fall-${id}`} x1="0" y1="0" x2="1" y2="0">
             <Stop offset="0" stopColor={glow} stopOpacity={look.deep ? 0.22 : 0.95} />
             <Stop offset="0.72" stopColor={glow} stopOpacity={look.deep ? 0.14 : 0.8} />
-            <Stop offset="1" stopColor={glow} stopOpacity={look.deep ? 0.03 : 0.25} />
+            <Stop offset="1" stopColor={glow} stopOpacity={look.deep ? 0.07 : 0.62} />
           </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100" height="10" fill={`url(#fall-${id})`} />
@@ -188,7 +188,7 @@ export function Undo({ text, onUndo, onClose }: { text: string; onUndo: () => vo
   const look = useLook();
   return (
     <Arrive>
-      <View style={[s.undo, { backgroundColor: look.wash }]} accessibilityLiveRegion="polite" testID="q-undo-line">
+      <View style={[s.undo, { backgroundColor: look.deep ? look.wash : color.undo }]} accessibilityLiveRegion="polite" testID="q-undo-line">
         <Say role="body" style={s.fill}>{text}</Say>
         <TextButton label="Undo" onPress={onUndo} testID="q-undo" />
         {onClose ? (
@@ -275,7 +275,7 @@ export function Cite({ text, url }: { text: string; url: string }) {
 
 export const s = StyleSheet.create({
   fill: { flex: 1 },
-  off: { opacity: 0.4 },
+  off: { opacity: g.off },
   pressed: { opacity: g.dim },
   underlined: { textDecorationLine: 'underline' },
   button: { minHeight: g.button, borderRadius: g.radius, paddingHorizontal: g.s24, paddingVertical: g.s12, flexDirection: 'row', gap: g.s8, alignItems: 'center', justifyContent: 'center' },
@@ -286,7 +286,7 @@ export const s = StyleSheet.create({
   textButton: { minHeight: g.target, flexDirection: 'row', gap: g.s6, alignItems: 'center' },
   help: { width: g.s40, height: g.target, alignItems: 'center', justifyContent: 'center' },
   helpMark: { width: g.helpMark, height: g.helpMark, borderRadius: g.s12, alignItems: 'center', justifyContent: 'center' },
-  helpText: { fontFamily: 'AtkinsonNext700', fontSize: g.s16, lineHeight: g.s20 },
+  helpText: { fontFamily: markFace, fontSize: g.s16, lineHeight: g.s20 },
   mark: { width: g.mark, height: g.mark, borderRadius: g.mark / 2, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center', marginTop: g.s2 },
   markSquare: { width: g.markSmall, height: g.markSmall, borderRadius: g.s6, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center' },
   fall: { borderRadius: g.washRadius, overflow: 'hidden', transformOrigin: 'left center', marginHorizontal: -g.s12 },

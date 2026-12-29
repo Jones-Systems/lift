@@ -23,7 +23,7 @@ export const SOURCES: Record<SourceId, Source> = {
     finding: 'Across 137 systematic reviews and more than 30,000 people, resistance training improved strength, muscle size, power, balance and walking speed.',
     kind: 'A position stand: experts summarising existing reviews.',
     limit: 'The people studied were healthy adults.',
-    choice: 'Strength work is the centre of your plan, and not an extra at the end.',
+    choice: 'Strength work is the center of your plan, and not an extra at the end.',
     cite: [{ text: 'Currier BS et al. 2026. Med Sci Sports Exerc.', url: doi('10.1249/MSS.0000000000003897') }],
   },
   over50: {

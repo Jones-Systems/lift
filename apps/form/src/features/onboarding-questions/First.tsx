@@ -2,12 +2,13 @@
 // the person says so. Each logged set answers where it was logged; resting is a slow change of light.
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { Arrive, Say, Set, useLook } from './look';
 import { COUNT_WORD, DAY_NAMES, daysPhrase, FELT, isBodyweight, placePhrase, type Answers, type Felt, type Plan } from './model';
 import { Button, Help, TextButton, Undo, type OpenSource } from './parts';
 import type { ToneId } from './tokens';
-import { g } from './tokens';
+import { g, motion } from './tokens';
 
 /* ---------------- keep the plan ---------------- */
 
@@ -51,7 +52,7 @@ export function FirstPage({ answers, plan, onSource }: { answers: Answers; plan:
       <Arrive index={8}><Say role="body">{weightsLine(plan)}</Say></Arrive>
       <Arrive index={8} style={s.withHelp}>
         <Say role="body" style={s.fill}>Go slower than you think you need to. Some soreness over the next day or two is ordinary. Sharp pain is not: stop if you feel it.</Say>
-        <Help label="How safe is this" onPress={() => onSource('harm')} />
+        <View style={s.help}><Help label="How safe is this" onPress={() => onSource('harm')} /></View>
       </Arrive>
     </>
   );
@@ -85,7 +86,7 @@ const firstNumber = (text: string) => Number(/\d+/.exec(text)?.[0] ?? 8);
 export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; onTone: (tone: ToneId, breathing: boolean) => void; onLeave: (finished: boolean) => void; onScreen: (name: string) => void }) {
   const look = useLook();
   const [at, setAt] = useState({ move: 0, set: 0 });
-  const [phase, setPhase] = useState<'set' | 'rest' | 'done'>('set');
+  const [phase, setPhase] = useState<'set' | 'rest' | 'done' | 'history'>('set');
   const [log, setLog] = useState<Logged[]>([]);
   const [weight, setWeight] = useState<Record<number, number>>({});
   const [amount, setAmount] = useState<number | null>(null);
@@ -95,7 +96,7 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
   const [ended, setEnded] = useState<number | null>(null);
   const [asked, setAsked] = useState(false);
   useEffect(() => { const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, []);
-  useEffect(() => { onTone(phase === 'rest' ? 'rest' : phase === 'done' ? 'done' : 'workout', phase === 'rest'); onScreen(phase === 'set' ? 'workout' : `workout-${phase}`); },
+  useEffect(() => { onTone(phase === 'rest' ? 'rest' : phase === 'done' ? 'done' : phase === 'history' ? 'plan' : 'workout', phase === 'rest'); onScreen(phase === 'set' ? 'workout' : `workout-${phase}`); },
     // Tone follows the phase only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [phase]);
@@ -120,27 +121,45 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
   const go = (to: { move: number; set: number }) => { setAt(to); setAmount(null); setPhase('set'); };
   const feel = (felt: Felt) => setLog((all) => all.map((l, i) => (i === all.length - 1 ? { ...l, felt } : l)));
 
+  const lifted = log.reduce((sum, l) => sum + (l.weight ?? 0) * l.amount * (plan.moves[l.move].move.unit === 'steps' ? 0 : 1), 0);
+  const minutes = Math.max(1, Math.round(((ended ?? now) - begun.current) / 60000));
   if (phase === 'done') {
-    const lifted = log.reduce((sum, l) => sum + (l.weight ?? 0) * l.amount, 0);
-    const minutes = Math.max(1, Math.round(((ended ?? now) - begun.current) / 60000));
     return (
       <View style={s.page}>
         <View style={s.grow} />
         <Set role="hero" text="That is your first one done." testID="q-title" />
-        <Arrive index={4}><Say role="passage">{`${log.length} sets in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}${lifted ? `, and ${lifted.toLocaleString('en-US')} pounds lifted in all` : ''}.`}</Say></Arrive>
-        <Arrive index={7}><Say role="body" tone="soft">You may feel it tomorrow. That is ordinary, and it usually passes in a day or two.</Say></Arrive>
+        <View style={s.figures}>
+          <Figure value={log.length} label={log.length === 1 ? 'set' : 'sets'} order={0} />
+          <Figure value={minutes} label={minutes === 1 ? 'minute' : 'minutes'} order={1} />
+          {lifted ? <Figure value={lifted} label="pounds lifted" order={2} /> : null}
+        </View>
+        <Arrive index={14}><Say role="body">You may feel it tomorrow. That is ordinary, and it usually passes in a day or two.</Say></Arrive>
         <View style={s.grow} />
-        <Arrive index={9} style={s.tight}>
-          <Say role="small" tone="accent">What you did</Say>
-          {plan.moves.map((m, i) => {
-            const mine = log.filter((l) => l.move === i);
-            return mine.length ? <Say key={m.slot} role="body">{`${m.move.name}: ${mine.map((l) => (l.weight ? `${l.amount} at ${l.weight} lb` : String(l.amount))).join(', ')}`}</Say> : null;
-          })}
-        </Arrive>
         <View style={s.actions}>
-          <Button label="Return to my plan" onPress={() => onLeave(true)} testID="q-done" />
+          <Button label="See it in your history" onPress={() => setPhase('history')} testID="q-history" />
+          <Button kind="quiet" label="Return to my plan" onPress={() => onLeave(true)} testID="q-done" />
           <Button kind="quiet" label="Undo the last set" onPress={undo} testID="q-undo-last" />
         </View>
+      </View>
+    );
+  }
+  if (phase === 'history') {
+    return (
+      <View style={[s.page, s.history]}>
+        <Set text="Your history." testID="q-title" />
+        <Arrive index={1}><Say role="body" tone="soft">{`Today. ${log.length} ${log.length === 1 ? 'set' : 'sets'} in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`}</Say></Arrive>
+        {plan.moves.map((m, i) => {
+          const mine = log.filter((l) => l.move === i);
+          return mine.length ? (
+            <Arrive key={m.slot} index={2 + i}>
+              <Say role="answer">{m.move.name}</Say>
+              <Say role="body" tone="soft">{mine.map((l) => `${l.amount}${l.weight ? ` at ${l.weight} lb` : isBodyweight(m.move.id) ? ' bodyweight' : ''}`).join(', ')}</Say>
+            </Arrive>
+          ) : null;
+        })}
+        <Arrive index={8}><Say role="body">Your next workout appears above this one. Nothing here is ever counted against you.</Say></Arrive>
+        <View style={s.grow} />
+        <View style={s.actions}><Button label="Return to my plan" onPress={() => onLeave(true)} testID="q-done" /></View>
       </View>
     );
   }
@@ -152,7 +171,7 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
           {m.sets.map((_, j) => {
             const isDone = log.some((l) => l.move === i && l.set === j);
             const here = i === at.move && j === at.set;
-            return <View key={j} style={[j === 0 ? s.markBig : s.markStep, { backgroundColor: isDone ? look.accent : here ? look.ink : look.line }]} />;
+            return <SetMark key={j} big={j === 0} done={isDone} here={here} />;
           })}
         </View>
       ))}
@@ -162,7 +181,7 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
     <View style={s.head}>
       <Pressable accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={() => setAsked(true)} testID="q-leave" style={({ pressed }) => [s.leave, pressed && s.pressed]}><Icon name="x" size="standard" color={look.ink} /></Pressable>
       <View style={s.fill}>{marks}</View>
-      <Say role="strong" label={`Time so far ${clock((now - begun.current) / 1000)}`} testID="q-clock">{clock((now - begun.current) / 1000)}</Say>
+      <Say role="answer" label={`Time so far ${clock((now - begun.current) / 1000)}`} testID="q-clock">{clock((now - begun.current) / 1000)}</Say>
     </View>
   );
   const leave = asked ? (
@@ -235,6 +254,41 @@ export function WorkoutPage({ plan, onTone, onLeave, onScreen }: { plan: Plan; o
   );
 }
 
+/** A mark that swells once when its set is logged. */
+function SetMark({ big, done, here }: { big: boolean; done: boolean; here: boolean }) {
+  const look = useLook();
+  const t = useSharedValue(1);
+  const was = useRef(done);
+  useEffect(() => {
+    if (done && !was.current && !look.still) t.value = withSequence(withTiming(1.9, { duration: motion.press * 2 }), withTiming(1, { duration: motion.word, easing: Easing.out(Easing.cubic) }));
+    was.current = done;
+  }, [done, look.still, t]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: t.value }] }));
+  return <Reanimated.View style={[big ? s.markBig : s.markStep, { backgroundColor: done ? look.accent : here ? look.ink : look.line }, style]} />;
+}
+
+/** A finishing number that counts up to its value, one after another. */
+function Figure({ value, label, order }: { value: number; label: string; order: number }) {
+  const { still } = useLook();
+  const [shown, setShown] = useState(still ? value : 0);
+  useEffect(() => {
+    if (still) { setShown(value); return undefined; }
+    const from = Date.now() + 500 + order * 350;
+    const id = setInterval(() => {
+      const t = Math.min(1, Math.max(0, (Date.now() - from) / 900));
+      setShown(Math.round(value * (1 - (1 - t) ** 3)));
+      if (t >= 1) clearInterval(id);
+    }, 40);
+    return () => clearInterval(id);
+  }, [value, order, still]);
+  return (
+    <View accessible accessibilityLabel={`${value.toLocaleString('en-US')} ${label}`}>
+      <Say role="numeralSmall">{shown.toLocaleString('en-US')}</Say>
+      <Say role="body" tone="soft">{label}</Say>
+    </View>
+  );
+}
+
 function Stepper({ label, value, onLess, onMore, testID }: { label: string; value: string; onLess: () => void; onMore: () => void; testID: string }) {
   const look = useLook();
   const round = (icon: 'minus' | 'plus', onPress: () => void, spoken: string) => (
@@ -258,7 +312,10 @@ const s = StyleSheet.create({
   box: { width: g.mark, height: g.mark, borderRadius: g.s8, borderWidth: g.stroke, alignItems: 'center', justifyContent: 'center' },
   list: { gap: g.s2 },
   withHelp: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },
+  history: { paddingTop: g.s40 },
+  help: { marginTop: -g.s10, marginRight: -g.s8 },
   tight: { gap: g.s6 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: g.s28, rowGap: g.s8 },
   actions: { gap: g.s4, paddingTop: g.s8 },
   head: { flexDirection: 'row', alignItems: 'center', gap: g.s8, minHeight: g.target },
   leave: { width: g.target, height: g.target, alignItems: 'center', justifyContent: 'center', marginLeft: -g.s14 },

@@ -6,7 +6,7 @@ import { Icon } from '../shared/icons';
 import { Arrive, Say, Set, useLook } from './look';
 import {
   AGE_REPLY, AGES, AREAS, areasPhrase, buildPlan, CHECK_REPLY, CHECKS, COUNT_WORD, DAY_LETTERS, DAY_NAMES, daysPhrase, daysReply, EXPERIENCE_REPLY, EXPERIENCES,
-  GOAL_REPLY, GOALS, hasNeighbours, HEART_REPLY, HEARTS, KIT, kitForPlace, MAX_DAYS, MINUTE_CHOICES, minutesReply, PLACES, SPREAD, toggleKit,
+  GOAL_REPLY, GOALS, hasNeighbours, HEART_REPLY, HEARTS, KIT, kitForPlace, MAX_DAYS, MINUTE_CHOICES, minutesReply, PART, PLACES, SPREAD, toggleKit,
   type Answers, type Area, type DayIndex, type Step,
 } from './model';
 import { Help, Lines, Question, ReplyLine, TextButton, Words, type OpenSource } from './parts';
@@ -27,7 +27,7 @@ export function QuestionBody(p: QuestionProps) {
         <>
           <Question text="Is this comfortable to read?" note="Before the questions, let us set the page for your eyes." />
           <Lines name="Reading size" {...lines} value={a.look} onChange={(look) => update({ look })}
-            options={[{ id: 'standard', title: 'Yes, leave it as it is', detail: 'The standard look' }, { id: 'clear', title: 'Larger and clearer, please', detail: 'Bigger words, darker ink, a calmer screen' }]}
+            options={[{ id: 'standard', title: 'Yes, leave it as it is', detail: 'The standard look' }, { id: 'clear', title: 'Larger and clearer, please', detail: 'Bigger words and darker ink' }]}
             replies={{ standard: { text: 'Good. You can change this at any time, under Answers.' }, clear: { text: 'Done, here and in every workout. You can change it back under Answers.' } }} />
         </>
       );
@@ -42,7 +42,7 @@ export function QuestionBody(p: QuestionProps) {
     case 'experience':
       return (
         <>
-          <Question text="How much strength training have you done?" />
+          <Question text="How much strength work have you done?" />
           <Lines name="Experience" {...lines} options={EXPERIENCES} value={a.experience} replies={EXPERIENCE_REPLY} onChange={(experience) => update({ experience })} />
         </>
       );
@@ -95,6 +95,8 @@ export function QuestionBody(p: QuestionProps) {
   }
 }
 
+const sentence = (words: readonly string[]) => { const all = words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : words.join(''); return `${all.charAt(0).toUpperCase()}${all.slice(1)}.`; };
+
 /** A number that rolls gently to its next value. */
 function Numeral({ value }: { value: string }) {
   const { still } = useLook();
@@ -118,10 +120,10 @@ function Days({ answers: a, update, onSource }: QuestionProps) {
   };
   return (
     <>
-      <Question text="How many days a week can you protect?" />
+      <Question text="How many days can you protect?" />
       <Arrive index={1} style={s.count}>
         <Round icon="minus" label="One day fewer" disabled={n <= 1} onPress={() => set(n - 1)} testID="q-days-less" />
-        <View style={s.numeral} accessible accessibilityLabel={`${COUNT_WORD[n]} ${n === 1 ? 'day' : 'days'} a week`} accessibilityLiveRegion="polite"><Numeral value={String(n)} /></View>
+        <View style={s.numeral} accessible accessibilityLabel={`${COUNT_WORD[n]} ${n === 1 ? 'day' : 'days'} a week`} accessibilityLiveRegion="polite"><Numeral value={String(n)} /><Say role="body" tone="soft" style={s.under}>{n === 1 ? 'day a week' : 'days a week'}</Say></View>
         <Round icon="plus" label="One day more" disabled={n >= MAX_DAYS} onPress={() => set(n + 1)} testID="q-days-more" />
       </Arrive>
       <Arrive index={2} style={s.week}>
@@ -178,8 +180,8 @@ function MinutesQuestion({ answers: a, update, onSource, onLean }: QuestionProps
         <View style={s.block}>
           <ReplyLine reply={minutesReply(a.minutes, a.days.length)} onSource={onSource} testID="q-reply" />
           <Arrive key={a.minutes} index={2} style={s.tight}>
-            <Say role="small" tone="soft">In each session</Say>
-            <Say role="heading">{`${plan.moves.map((m, i) => (i ? m.covers.toLowerCase() : m.covers)).join('; ')}.`}</Say>
+            <Say role="small" tone="soft">Every session works your</Say>
+            <Say role="heading">{sentence(plan.moves.map((m) => PART[m.slot]))}</Say>
           </Arrive>
         </View>
       ) : null}
@@ -219,7 +221,7 @@ function Careful({ answers: a, update, onSource, explain }: QuestionProps) {
   const changed = a.areas.length ? buildPlan({ ...a, worsening: 'no' }).moves.filter((m) => m.changed) : [];
   return (
     <>
-      <Question text="Is there anything we should be careful with?" note="Old injuries, sore spots or surgeries. This isn’t a diagnosis."
+      <Question text="What should we be careful with?" note="Old injuries, sore spots or surgeries. This isn’t a diagnosis."
         help={{ label: 'Why we ask, and what we do with it', onPress: () => explain('Why we ask', ['So the plan can choose movements that suit you, and leave out ones that do not.', 'You can skip this. Your answer stays on this phone unless you choose to save it with your plan.']) }} />
       <Words name="Areas to be careful with" options={[...AREAS, { id: 'none' as const, title: 'Nothing right now' }]} selected={a.areasNone ? ['none' as const] : a.areas} onToggle={toggle} />
       {a.areas.length ? (
@@ -254,12 +256,13 @@ function LeftOut({ answers }: { answers: Answers }) {
 export { Help };
 
 const s = StyleSheet.create({
-  off: { opacity: 0.35 },
+  off: { opacity: g.off },
   pressed: { opacity: g.dim },
   block: { gap: g.s12 },
   tight: { gap: g.s4 },
   count: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: g.s24 },
   numeral: { minWidth: g.s64 + g.s40, alignItems: 'center' },
+  under: { marginTop: -g.s8 },
   round: { width: g.s56, height: g.s56, borderRadius: g.s28, alignItems: 'center', justifyContent: 'center' },
   week: { flexDirection: 'row', justifyContent: 'space-between' },
   day: { flex: 1, minHeight: g.target, alignItems: 'center', justifyContent: 'center' },

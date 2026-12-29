@@ -3,6 +3,9 @@
 
 export type Face = 'serif' | 'house';
 export const DEFAULT_FACE: Face = 'serif';
+/** The name "form" and the question marks keep the same face whatever the page is set in. */
+export const nameFace = 'Bricolage700';
+export const markFace = 'AtkinsonNext700';
 
 export const faces: Record<Face, { display: string; answer: string; text: string; clearText: string; strong: string; displayTracking: number; displayScale: number }> = {
   serif: { display: 'SourceSerifDisplay', answer: 'SourceSerifText', text: 'SourceSerifBody', clearText: 'AtkinsonNext400', strong: 'AtkinsonNext600', displayTracking: -0.012, displayScale: 1 },
@@ -24,6 +27,7 @@ export const color = {
   onDeepSoft: '#cfe0da',
   onDeepAccent: '#f4e3b4',
   care: '#7a4a12',
+  undo: '#dcebe3',
   scrim: '#0a211e',
 } as const;
 
@@ -77,6 +81,8 @@ export const g = {
   gutter: 24,
   gutterNarrow: 20,
   narrowBelow: 360,
+  shortBelow: 720,
+  shortScale: 0.82,
   maxWidth: 560,
   target: 48,
   button: 56,
@@ -92,6 +98,7 @@ export const g = {
   stroke: 1.5,
   underline: 1.5,
   dim: 0.62,
+  off: 0.4,
   scrim: 0.44,
   hidden: 0,
   shown: 1,
