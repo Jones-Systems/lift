@@ -1,4 +1,4 @@
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../../../features/shared/icons';
 import { BodyCredit } from '../Turnable';
 import type { Entry, Session } from '../../../contract';
@@ -34,6 +34,9 @@ export function Log({ state, set, draft, session, history, main, note, short, co
   const ground = useGround();
   const gutter = useGutter();
   const large = useLarge();
+  // Larger words or a very small phone leave less room, so the numbers to log come straight after the name.
+  const { height } = useWindowDimensions();
+  const first = large || height < w.tiny;
   const { unit } = state;
   const { move, number } = set;
   const demo = useDemo(move, !covered);
@@ -42,10 +45,9 @@ export function Log({ state, set, draft, session, history, main, note, short, co
     <SetControls draft={draft} weighted={move.weighted} unit={unit} update={state.setEdit} setUnit={state.setUnit}
       openReps={() => type('reps')} openWeight={wheel} />
   );
-  // Larger words leave less room, so the numbers to log come straight after the name and the person follows.
   const panel = (
     <View style={[s.panel, short && s.panelShort, { paddingHorizontal: gutter }]}>
-      {large && controls}
+      {first && controls}
       <SetTiles move={move} entries={session.entries} unit={unit} draft={draft} />
       {note ? <Changed {...note} /> : (last || session.entries.length > 0) && (
         <View style={s.line}>
@@ -58,7 +60,7 @@ export function Log({ state, set, draft, session, history, main, note, short, co
           )}
         </View>
       )}
-      {!large && controls}
+      {!first && controls}
     </View>
   );
   return (
@@ -68,7 +70,7 @@ export function Log({ state, set, draft, session, history, main, note, short, co
           <Txt role="big" header style={short || large ? w.type.nameSmall : w.type.name}>{move.name}</Txt>
           <Txt role="lead" tone="accent">{`Set ${number} of ${move.sets}`}</Txt>
         </View>
-        {large && panel}
+        {first && panel}
         <Cues steps={stepsOf(move, main)} moving={demo.playing} />
         <Stage move={move} kg={draft.kg} demo={demo} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]}>
           <View pointerEvents="box-none" style={[s.corners, { paddingHorizontal: gutter }]}>
@@ -76,7 +78,7 @@ export function Log({ state, set, draft, session, history, main, note, short, co
             {demo.over && <Aside label="Show me again" text="Again" icon="play" onPress={demo.again} />}
           </View>
         </Stage>
-        {!large && panel}
+        {!first && panel}
         <BodyCredit />
       </ScrollView>
       <View style={[s.dock, short && s.dockShort, { paddingHorizontal: gutter }]}>

@@ -147,7 +147,7 @@ const s = StyleSheet.create({
   time: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: d.gap.md, paddingTop: d.gap.md },
   bar: { alignSelf: 'stretch', marginHorizontal: d.gap.wide },
   pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: d.gap.sm, paddingBottom: d.gap.sm },
-  pill: { minHeight: d.touch + d.gap.xs, minWidth: d.touch * 2, paddingHorizontal: d.gap.lg, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
+  pill: { minHeight: d.touch + d.gap.xs, minWidth: w.rest.pill, paddingHorizontal: d.gap.md, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
   next: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, borderRadius: d.round.lg, paddingVertical: d.gap.sm, paddingHorizontal: d.gap.lg },
   words: { flex: 1 },
   behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, paddingLeft: d.gap.lg },

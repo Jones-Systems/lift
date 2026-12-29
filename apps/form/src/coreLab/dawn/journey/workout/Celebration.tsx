@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Session } from '../../../contract';
@@ -18,7 +18,8 @@ const first = 380, apart = 95;
  */
 export function SetBars({ session, best, height }: { session: Session; best?: Span; height: number }) {
   const { entries, plan } = session;
-  const large = useLarge();
+  const { width } = useWindowDimensions();
+  const large = useLarge() || width < w.narrow;
   const most = Math.max(1, ...entries.map(entry => entry.reps));
   let order = -1;
   return (
