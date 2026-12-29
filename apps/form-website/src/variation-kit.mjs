@@ -4,7 +4,7 @@ import {BASE, EQUIPMENT, MINUTES, buildSession, quickReplies, views} from '../pu
 export const variations = [
   {id:'daily',name:'Daily Practice',number:'01',summary:'An open, editorial introduction to a more considered training routine.',mood:['Open','Sans editorial'],focus:'A day, chapter by chapter',specimen:'A little more in tune.',type:'Schibsted Grotesk',palette:['#f2f2ee','#15171a','#e3a03a','#8a5300']},
   {id:'session',name:'Your Session',number:'02',summary:'A clean product workspace, with the session at the center.',mood:['Focused','Product workspace'],focus:'Set and weight wheel',specimen:'Make room for your kind of strong.',type:'Schibsted Grotesk',palette:['#ffffff','#15171a','#545a61','#e3a03a']},
-  {id:'guided',name:'Start Where You Are',number:'03',summary:'A quieter, guided route into an example that fits your day.',mood:['Gentle','One question at a time'],focus:'Pick a starting point',specimen:'Start where you are.',type:'Schibsted Grotesk',palette:['#f2f2ee','#fff9ef','#e3a03a','#8a5300']},
+  {id:'guided',name:'Start Where You Are',number:'03',summary:'A quieter, guided route into an example that fits your day.',mood:['Gentle','One question at a time'],focus:'Pick a starting point',specimen:'Start where you are.',type:'Schibsted Grotesk',palette:['#e6f0ef','#fcfbf8','#1c5560','#bfd5d4']},
   {id:'guide',name:'The Field Guide',number:'04',summary:'A reading-first home for useful ideas and a hands-on preview.',mood:['Curious','Reading first'],focus:'An annotated plan figure',specimen:'A little more understanding.',type:'Schibsted Grotesk',palette:['#ffffff','#15171a','#e3a03a','#8a5300']},
   {id:'second-wind',name:'Second Wind',number:'05',summary:'Daylight warmth for coming back to strength, with a plan that shows its working.',mood:['Warm','Serif editorial'],focus:'35 to 20 minutes: kept, trimmed, why, undo',specimen:'Strength has a second wind.',isNew:true,type:'Young Serif',palette:['#fbf5ea','#4a1f3f','#e0a33b','#3f6256']},
   {id:'still',name:'Still',number:'06',summary:'Calm, luminous poise for mobility days, with a conversation that reshapes the session.',mood:['Calm','Luminous'],focus:'Conversation phone and calm swap',specimen:'Be still. Then move.',isNew:true,type:'Instrument Serif',palette:['#eef1ee','#22382f','#8fa596','#c2a273']}
@@ -65,7 +65,7 @@ export function demoPanel() {
  </section>`;
 }
 
-const themeColors = {daily:'#F2F2EE',session:'#F2F2EE',guided:'#F2F2EE',guide:'#F2F2EE','second-wind':'#FBF5EA',still:'#EEF1EE'};
+const themeColors = {daily:'#F2F2EE',session:'#F2F2EE',guided:'#E6F0EF',guide:'#F2F2EE','second-wind':'#FBF5EA',still:'#EEF1EE'};
 
 export function variationPage(variant,title,body,{active='home'}={}) {
  const base=`/variations/${variant.id}/`;
