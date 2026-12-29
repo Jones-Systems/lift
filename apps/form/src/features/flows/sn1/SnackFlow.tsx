@@ -1,12 +1,12 @@
 // SN1, "From a nudge to done": a message offers five minutes, one tap starts the first movement, one tap finishes.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, View } from 'react-native';
 import { Done } from './Done';
 import { Lock } from './Lock';
 import { MOVES, offered, openState, reducer, screenOf, type Action, type State } from './model';
 import { Moving } from './Moving';
 import { Person } from './Person';
-import { edges, phone, s, show } from './tokens';
+import { edges, motion, phone, s, show } from './tokens';
 import { ApiContext, type Api } from './ui';
 import { When } from './When';
 
@@ -23,7 +23,11 @@ function useCalm(): boolean {
 
 export function SnackFlow({ initial }: { initial?: string }) {
   const [state, setState] = useState<State>(() => openState(initial ?? asked('state'))), [size, setSize] = useState<{ width: number; height: number }>({ width: phone.width, height: phone.height });
-  const act = useCallback((a: Action) => setState((was) => reducer(was, a)), []), calm = useCalm(), scale = SCALES[asked('text') ?? ''] ?? 1;
+  // A shaky double tap on Done must not skip the next movement, or touch what takes its place on the finish.
+  const last = useRef(0), act = useCallback((a: Action) => {
+    if (a.type === 'done' || a.type === 'close' || a.type === 'again') { const now = Date.now(); if (now - last.current < motion.settle) return; last.current = a.type === 'done' ? now : 0; }
+    setState((was) => reducer(was, a));
+  }, []), calm = useCalm(), scale = SCALES[asked('text') ?? ''] ?? 1;
   const [room, setRoom] = useState({ head: 150, foot: 330 }), [live, setLive] = useState(false), [playing, setPlaying] = useState(!calm);
   const onRoom = useCallback((head: number, foot: number) => setRoom((was) => (was.head === head && was.foot === foot ? was : { head, foot })), []), crowded = size.height - room.head - room.foot < show.crowded;
   const { snack } = state, item = snack?.items[snack.at], move = item?.move ?? offered(state.day)[0], moving = state.place === 'move', name = screenOf(state);

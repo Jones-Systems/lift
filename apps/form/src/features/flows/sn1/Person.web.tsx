@@ -26,10 +26,22 @@ function fileOf(move: string, loaded: boolean): unknown {
 const mix = (a: string, b: string, k: number) => `#${[1, 3, 5].map((i) => { const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16); return Math.round(x + (y - x) * k).toString(16).padStart(2, '0'); }).join('')}`;
 const between = (a: Look, b: Look, k: number): Look => ({ ...b, sky: [mix(a.sky[0], b.sky[0], k), mix(a.sky[1], b.sky[1], k)], disc: mix(a.disc, b.disc, k), mat: mix(a.mat, b.mat, k), matEdge: mix(a.matEdge, b.matEdge, k) });
 
-/** The shared shader draws a stray thread across each upper arm where the top ends. This asks it to work out the edge of the top first. */
-function mendSleeves(renderer: FormRenderer): void {
-  const inner = renderer as unknown as { program: (name: string, vertex: string, fragment: string) => unknown }, make = inner.program.bind(renderer);
-  inner.program = (name, vertex, fragment) => make(name, vertex, name === 'body' ? fragment.replace('dTop=trunk?tankAt(p):1., top=into(dTop)', 'dTop=tankAt(p), top=into(dTop)*(trunk?1.:0.)') : fragment);
+/** Lines of the shared body shader and what this flow puts in their place. A line that is no longer there is simply left alone. */
+const MENDS: readonly (readonly [string, string])[] = [
+  // No stray thread across the upper arms where the top ends.
+  ['dTop=trunk?tankAt(p):1., top=into(dTop)', 'dTop=tankAt(p), top=into(dTop)*(trunk?1.:0.)'],
+  // Short hair at the temples instead of a shaved line, clear of the ears.
+  ['1.5+.126*smoothstep(-.045,.07,p.z)', '1.5+.126*(smoothstep(-.045,.07,p.z)-.34*smoothstep(.028,.046,p.z)*(1.-smoothstep(.056,.09,p.z)))'],
+  // The rounded toe of the shoe has small folds; it is lit as one even cap.
+  ['vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor)', 'vec3 p=vRest, V=normalize(uEye-vPos); float cap=smoothstep(.07,.12,p.z)*(1.-smoothstep(.06,.085,p.y)); vec3 N=normalize(mix(normalize(vNor),vec3(0.,1.,0.),cap*.9))'],
+  ['sh=mix(1.,shade(),smoothstep(0.,.3,dot(N,uL)));', 'sh=mix(mix(1.,shade(),smoothstep(0.,.3,dot(N,uL))),1.,cap);'],
+  ['ao=smoothstep(-.25,.75,vAo)', 'ao=max(cap,smoothstep(-.25,.75,vAo))'],
+];
+/** Small repairs to the shared picture for this flow only. The mat is also drawn beneath everything, so it never cuts into the shoes. */
+function mend(renderer: FormRenderer, gl: WebGL2RenderingContext): void {
+  const inner = renderer as unknown as { program: (name: string, vertex: string, fragment: string) => unknown; matAt: (...a: unknown[]) => void }, make = inner.program.bind(renderer), mat = inner.matAt.bind(renderer);
+  inner.program = (name, vertex, fragment) => make(name, vertex, name === 'body' ? MENDS.reduce((text, [from, to]) => text.replace(from, to), fragment) : fragment);
+  inner.matAt = (...a) => { gl.depthMask(false); mat(...a); gl.depthMask(true); };
 }
 
 class Scene {
@@ -38,7 +50,7 @@ class Scene {
   constructor(private readonly canvas: HTMLCanvasElement, data: ArrayBuffer, props: PersonProps) {
     const body = createBody(anatomy as unknown as AnatomyHeader), figure = readFigure(figureHeader as unknown as FigureHeader, data);
     this.props = props; this.look = lookOf(props.tone); this.inset = [props.top, props.bottom];
-    this.renderer = new FormRenderer(canvas, figure, body, this.look, FRIENDLY); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); mendSleeves(this.renderer); this.renderer.disc = show.gone; this.renderer.level.fill(-1);
+    this.renderer = new FormRenderer(canvas, figure, body, this.look, FRIENDLY); this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); mend(this.renderer, canvas.getContext('webgl2')!); this.renderer.disc = show.gone; this.renderer.level.fill(-1);
     this.renderer.show = { ...this.renderer.show, glow: false, tags: false, flat: true }; this.renderer.onRestored = () => this.wake();
     this.player = new MotionPlayer(body, { cache: 8 }); this.player.setSpeed(show.speed);
     this.watch = new ResizeObserver(() => this.wake()); this.watch.observe(canvas); document.addEventListener('visibilitychange', this.wake); this.drag(); this.update(props, true);

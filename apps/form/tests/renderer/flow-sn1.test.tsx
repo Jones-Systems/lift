@@ -2,25 +2,30 @@
 // WebGL and is not drawn here.
 import 'react-native-gesture-handler/jestSetup';
 import React from 'react';
-import { afterEach, describe, expect, test } from '@jest/globals';
+import { afterEach, describe, expect, jest, test } from '@jest/globals';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { FRESH, nextAsk, openState, reducer, resultText, screenOf, STATE_NAMES, whenText, type Action, type State } from '../../src/features/flows/sn1/model';
 import { SnackFlow } from '../../src/features/flows/sn1/SnackFlow';
 import { findGalleryPage } from '../../src/gallery/registry';
 
-afterEach(async () => { await cleanup(); });
+afterEach(async () => { jest.restoreAllMocks(); await cleanup(); });
 const run = (s: State, ...actions: Action[]) => actions.reduce(reducer, s), tap = (id: string) => fireEvent.press(screen.getByTestId(id));
 
 describe('exercise snack', () => {
   test('one tap on the nudge starts, one tap per movement finishes, and nothing has to be recorded', async () => {
     expect(findGalleryPage('flow-sn1')?.Component).toBe(SnackFlow);
+    let now = 10_000; jest.spyOn(Date, 'now').mockImplementation(() => now);
     await render(<SnackFlow initial="nudge" />);
     await tap('sn1-start');
     expect(screen.getByText('Calf raise')).toBeTruthy();
-    await tap('sn1-done'); await tap('sn1-done'); await tap('sn1-done');
+    await tap('sn1-done'); await tap('sn1-done');
+    expect(screen.getByText('Reverse lunge')).toBeTruthy();
+    now += 1000; await tap('sn1-done'); now += 1000; await tap('sn1-done');
     expect(screen.getByTestId('sn1-finished')).toBeTruthy();
     expect(screen.getByTestId('sn1-result-1').props.children).toBe('Done');
     await tap('sn1-close');
+    expect(screen.getByTestId('sn1-finished')).toBeTruthy();
+    now += 1000; await tap('sn1-close');
     expect(screen.getByTestId('sn1-lock')).toBeTruthy();
   });
 

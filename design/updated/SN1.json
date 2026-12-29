@@ -2,7 +2,7 @@
   "code": "SN1",
   "new": true,
   "title": "Exercise snack: from a nudge to done",
-  "state": "draft",
+  "state": "ready",
   "summary": "A message on the lock screen offers five minutes, one tap starts the first movement, and one tap per movement finishes it.",
   "changes": [
     "Tap the message. The first movement starts at once, with one cue and one button.",

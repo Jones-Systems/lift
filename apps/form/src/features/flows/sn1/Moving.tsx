@@ -17,7 +17,7 @@ export function Moving({ playing, onPlay, live, crowded, onRoom }: Props) {
   useEffect(() => { setPeek(false); }, [item.move, snack.tray, item.easier]);
   useEffect(() => { onRoom(head, foot); }, [head, foot, onRoom]);
   const next = snack.items.find((i, n) => n > snack.at && i.status === 'todo') ?? snack.items.find((i, n) => n !== snack.at && i.status === 'todo');
-  const sets = item.sets?.length ?? 0, amount = `${move.amount} · ${move.weight ? 'light weights' : 'bodyweight'}`, kept = sets && snack.tray !== 'record' ? `${sets} ${sets === 1 ? 'set' : 'sets'} recorded` : amount;
+  const sets = item.sets?.length ?? 0, amount = snack.tray === 'record' ? move.amount : `${move.amount} · ${move.weight ? 'light weights' : 'bodyweight'}`, kept = sets && snack.tray !== 'record' ? `${sets} ${sets === 1 ? 'set' : 'sets'} recorded` : amount;
   const watch = peek ? { text: 'Back to the cue', go: () => setPeek(false) } : crowded ? { text: 'Show me', go: () => { setPeek(true); onPlay(true); } } : playing ? { text: 'Hold still', go: () => onPlay(false) } : { text: 'Watch again', go: () => onPlay(true) };
   return (
     <View testID="sn1-moving" pointerEvents="box-none" style={s.cover}>

@@ -19,12 +19,12 @@ export const person = {
   main: ['#c48f6e', '#c48f6e', '#c48f6e'], help: ['#c48f6e', '#c48f6e', '#c48f6e'], halo: ['#ffffff', '#ffffff'],
 } as const;
 /** Where the camera stands for each movement: turn, height, closeness. */
-export const views: Record<string, readonly [number, number, number]> = { 'calf-raise': [0.95, 0.12, 1.04], 'reverse-lunge': [1.0, 0.14, 1.04], 'push-up': [0.86, 0.2, 1.08], 'lateral-raise': [0.45, 0.12, 1.04], 'biceps-curl': [0.6, 0.12, 1.04] };
+export const views: Record<string, readonly [number, number, number]> = { 'calf-raise': [0.95, 0.12, 1.04], 'reverse-lunge': [1.0, 0.14, 1.04], 'push-up': [0.86, 0.2, 1.08], 'lateral-raise': [0.62, 0.12, 1.04], 'biceps-curl': [0.6, 0.12, 1.04] };
 /** How the figure is shown: an easy pace, a few repetitions, then it stands still until you ask again. */
 export const show = { speed: 0.7, reps: 3, glideMs: 130, turnPerPixel: 0.011, tiltPerPixel: 0.006, gone: [0.5, 0.4, -1] as [number, number, number], least: 90, /** Less room than this is too little to see a movement in. */ crowded: 170 } as const;
 export const canvasCss = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'none', cursor: 'grab' } as const;
 export const phone = { width: 402, height: 874, short: 740 } as const;
-export const motion = { change: 200, tray: 160 } as const;
+export const motion = { tray: 160, /** A second tap on Done sooner than this is taken for a slip. */ settle: 450 } as const;
 /** Phone edges: the notch and the home bar, or neither on a short phone. */
 export const edges = (height: number) => (height < phone.short ? { top: 16, bottom: 14 } : { top: 54, bottom: 30 });
 
