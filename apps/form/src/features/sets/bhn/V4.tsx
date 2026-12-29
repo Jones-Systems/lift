@@ -3,7 +3,7 @@
 // Pattern: receipt scanning in expense apps: the source stays beside every number, and doubt is asked about.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { HOW, LAB_RANGE, NOW, addPoint, addSit, average, clockLong, emptyDb, forget, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualShort, type Reading } from './data';
+import { HOW, LAB_RANGE, NOW, addPoint, addSit, average, check, clockLong, emptyDb, forget, livedInDb, longDate, monthDay, say, show, shortDate, usual, usualShort, veryHigh, type Reading } from './data';
 import { CuffScreen, Handout, RestOfApp, TwoNumbers, VeryHigh, type VersionProps } from './shared';
 import { k, look } from './tokens';
 import { Box, Btn, Chip, Ease, Glyph, Link, Screen, Sideways, Switch, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
@@ -23,8 +23,8 @@ export function V4({ state, onScreen }: VersionProps) {
   if (tab !== 'progress') return <RestOfApp tab={tab} onTab={setTab} go={() => setTab('progress')} goLabel="Papers and screens, in Progress" />;
 
   const seen: Reading = readings.length ? { up: 126, low: 81 } : { up: 130, low: 83 }, u = usual(db.sits), sits = db.sits.slice().sort((a, b) => b.at - a.at);
-  const done = (r: Reading[], how: 'camera' | 'hand' = 'camera') => { setLabBefore(keptLab); store.change('shelf', r.length > 1 ? `Kept ${say(average(r))}, the average of two. The pictures are gone.` : `Kept ${say(r[0])}. The picture is gone.`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setReadings([]); setPage('none'); setStep('shelf'); };
-  const take = (r: Reading, how: 'camera' | 'hand' = 'camera') => { if (r.up > 180 || r.low > 120) { setTyped(r); setPage('high'); return; } if (readings.length) done([...readings, r], how); else { setReadings([r]); setStep('aim'); } };
+  const done = (r: Reading[], how: 'camera' | 'hand' = 'camera') => { setLabBefore(keptLab); store.change('shelf', r.length > 1 ? `Kept ${say(average(r))}, the average of two.${how === 'camera' ? ' The pictures are gone.' : ''}` : `Kept ${say(r[0])}.${how === 'camera' ? ' The picture is gone.' : ''}`, (d) => addSit(d, { at: NOW, arm: 'left', how, r })); setReadings([]); setPage('none'); setStep('shelf'); };
+  const take = (r: Reading, how: 'camera' | 'hand' = 'camera', next: 'aim' | 'type' = 'aim') => { if (veryHigh(r)) { setTyped(r); setPage('high'); return; } if (readings.length) done([...readings, r], how); else { setReadings([r]); setTyped({ up: 0, low: 0 }); setStep(next); } };
   const keepLab = () => { setLabBefore(keptLab); setKeptLab(ticked); store.change('shelf', `Kept ${ticked.length} of 4 from your lab paper. The picture is gone.`, (d) => (ticked.includes('ldl') && !d.points.lab.length ? addPoint(d, 'lab', { at: Date.UTC(2026, 11, 3), value: 112, how: 'paper' }) : d)); setStep('shelf'); };
   const sheet = (id: string, name: string, when: string, body: string[], big?: string) => (
     <Tap key={id} label={`${name}, ${when}`} testID={`bhn-4-sheet-${id}`} on={open === id} onPress={() => setOpen(open === id ? null : id)}>
@@ -99,7 +99,7 @@ export function V4({ state, onScreen }: VersionProps) {
         </Screen>
       ) : null}
 
-      {step === 'type' ? <TypeIt start={typed} onBack={() => setStep('what')} onKeep={(r) => take(r, 'hand')} second={!!readings.length} /> : null}
+      {step === 'type' ? <TypeIt key={readings.length} start={typed} onBack={() => setStep('what')} onKeep={(r) => take(r, 'hand', typed.up ? 'aim' : 'type')} onOne={readings.length ? () => done(readings, 'hand') : undefined} /> : null}
 
       {step === 'lab' ? (
         <Screen back={() => setStep('aim')} title="Lab paper, Dec 3" footer={<Btn label={ticked.length ? `Keep ${ticked.length} of 4` : 'Nothing is ticked'} disabled={!ticked.length} testID="bhn-4-keep-lab" onPress={keepLab} />}>
@@ -115,10 +115,11 @@ export function V4({ state, onScreen }: VersionProps) {
   );
 }
 
-function TypeIt({ start, onBack, onKeep, second }: { start: Reading; onBack: () => void; onKeep: (r: Reading) => void; second: boolean }) {
-  const [up, setUp] = useState(start.up), [low, setLow] = useState(start.low), [ask, setAsk] = useState(''), swapped = up > 0 && low > 0 && up <= low;
+function TypeIt({ start, onBack, onKeep, onOne }: { start: Reading; onBack: () => void; onKeep: (r: Reading) => void; onOne?: () => void }) {
+  const [up, setUp] = useState(start.up), [low, setLow] = useState(start.low), [ask, setAsk] = useState(''), swapped = up > 0 && low > up;
+  const keep = () => { const x = check(up, low, null); if (x.kind === 'missing') setAsk('Both numbers, please: the top one and the bottom one.'); else if (x.kind === 'swap' || x.kind === 'odd') setAsk(x.ask); else onKeep({ up, low }); };
   return (
-    <Screen back={onBack} title={second ? 'Second reading' : 'First reading'} footer={<Btn label="Keep it" testID="bhn-4-type-keep" onPress={() => { if (!up || !low) setAsk('Both numbers, please: the top one and the bottom one.'); else if (swapped) setAsk(`The top number is usually the larger one. Did you mean ${low} over ${up}?`); else if (up > 280 || up < 60 || low < 30 || low > 180) setAsk('One of these looks like a slip. What does the cuff show?'); else onKeep({ up, low }); }} />}>
+    <Screen back={onBack} title={onOne ? 'Second reading' : 'First reading'} footer={<><Btn label="Keep it" testID="bhn-4-type-keep" onPress={keep} />{onOne ? <Link center label="One reading is enough" testID="bhn-4-type-one" onPress={onOne} /> : null}</>}>
       <Box gap={14} pt={8}><T role="head" heading>What does the cuff show?</T><TwoNumbers id="bhn-4" from={{ up: 130, low: 83 }} up={up} low={low} onUp={(n) => { setUp(n); setAsk(''); }} onLow={(n) => { setLow(n); setAsk(''); }} />
         {ask ? <Ease on={ask}><T live>{ask}</T>{swapped ? <Link label={`Yes, ${low} over ${up}`} onPress={() => { setUp(low); setLow(up); setAsk(''); }} /> : null}</Ease> : null}</Box>
     </Screen>
