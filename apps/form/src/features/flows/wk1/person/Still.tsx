@@ -15,8 +15,8 @@ export function Still({ move, frames: { large, small }, share, pair }: Pick<Stag
       left: to(large.x, small.x), top: to(large.y, small.y), width: to(large.w, small.w), height: to(large.h, small.h), borderRadius: to(large.radius, small.radius), paddingTop: to(large.top, small.top), paddingBottom: to(large.bottom, small.bottom),
       backgroundColor: share.interpolate({ inputRange: [0, 1], outputRange: [looks.large.tone, looks.small.tone], extrapolate: 'clamp' }),
     }]}>
-      <View style={s.row}>{(pair ? stills[move] : stills[move].slice(0, 1)).map((art, i) => <Animated.View key={i} style={{ height: '100%', flex: i ? to(1, 0.001) : 1, opacity: i ? to(1, 0) : 1, marginHorizontal: pair ? to(-LEAN, 0) : 0 }}><Image source={art} resizeMode="contain" style={s.art} accessible={false} /></Animated.View>)}</View>
+      <View style={s.row}>{(pair ? stills[move] : stills[move].slice(0, 1)).map((art, i) => <Animated.View key={i} style={{ height: '100%', minWidth: 0, flex: i ? to(1, 0.001) : 1, opacity: i ? to(1, 0) : 1, marginHorizontal: pair ? to(-LEAN, 0) : 0 }}><Image source={art} resizeMode="contain" style={s.art} accessible={false} /></Animated.View>)}</View>
     </Animated.View>
   );
 }
-const s = StyleSheet.create({ box: { position: 'absolute', overflow: 'hidden' }, row: { flex: 1, flexDirection: 'row' }, art: { flex: 1 }, });
+const s = StyleSheet.create({ box: { position: 'absolute', overflow: 'hidden' }, row: { flex: 1, flexDirection: 'row' }, art: { width: '100%', height: '100%' }, });

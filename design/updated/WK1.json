@@ -2,7 +2,7 @@
   "code": "WK1",
   "new": true,
   "title": "Doing a set: cues take over",
-  "state": "draft",
+  "state": "ready",
   "summary": "The movement plays large for two reps, then shrinks into a small live view while its cues take the middle of the screen.",
   "changes": [
     "Let it play twice and watch it step aside, or tap the cue or Show cues to skip ahead.",

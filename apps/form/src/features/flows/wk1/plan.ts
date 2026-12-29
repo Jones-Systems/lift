@@ -21,7 +21,7 @@ export const PLAN: readonly Move[] = [
     { say: 'Forearms upright', more: 'Press up with the bar over your wrists, your wrists over your elbows and your feet flat.', at: 0.78, moment: 'On the way up' },
   ] },
   { id: 'push-up', name: 'Push-up', sets: 2, reps: 10, kg: null, rest: 60, view: [0.86, 0.18, 1.04], cues: [
-    { say: 'Head to heels in one line', more: 'Tighten your middle so your hips neither sag nor lift.', at: 0.03, moment: 'Arms straight' },
+    { say: 'Head to heels in line', more: 'Tighten your middle so your hips neither sag nor lift.', at: 0.03, moment: 'Arms straight' },
     { say: 'Elbows angle back', more: 'About halfway between your sides and straight out.', at: 0.595, moment: 'Lowest point' },
     { say: 'Push the floor away', more: 'Let your shoulder blades glide apart as you reach the top.', at: 0.96, moment: 'At the top' },
   ] },
