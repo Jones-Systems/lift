@@ -14,7 +14,7 @@ import { buildSession, FIRST_ANSWERS, isScreen, listOf, PARTS, ready, route, SAM
 import { NotesSheet } from './Notes';
 import { QUESTION } from './Questions';
 import { Keep, Plan, Summary } from './Record';
-import { Session } from './Session';
+import { forgetSession, Session } from './Session';
 import type { SourceId } from './sources';
 import { fontFiles, gutter, LookContext, useLook, useMakeLook } from './theme';
 import { TRAINER, UrgentCare } from './Trainer';
@@ -94,7 +94,7 @@ function Meeting({ first, variant, answers, setAnswers }: { first: ScreenId; var
       revisit: (id) => { setReturns([...returns, { to: screen, start: id, before: answers }]); go(id); },
       open: setOverlay,
       cite: (ids: readonly SourceId[], use) => setOverlay({ title: ids.length > 1 ? 'Where these come from' : 'Where this comes from', body: <SourceBody ids={ids} use={use} />, testID: 'consult-source' }),
-      restart: () => { setAnswers((a) => ({ ...FIRST_ANSWERS, easier: a.easier })); setReturns([]); setLeft(null); setKept(null); go('welcome'); },
+      restart: () => { setAnswers((a) => ({ ...FIRST_ANSWERS, easier: a.easier })); setReturns([]); setLeft(null); setKept(null); forgetSession(); go('welcome'); },
     };
   }, [answers, close, go, insets.bottom, insets.top, kept, last, left, returns, screen, setAnswers]);
 

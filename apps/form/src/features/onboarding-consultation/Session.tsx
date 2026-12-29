@@ -26,6 +26,8 @@ let parked: { who: string; run: Run; seconds: number; warm: number } | null = nu
 /** The answers a session is built from. With other answers it would be another session. */
 const whoOf = (a: Answers) => JSON.stringify([a.want, a.place, a.gear, a.lift, a.unit, a.minutes, a.areas, a.experience, a.swaps, a.sets]);
 /** Whether a session was left part way and can be taken up again with these answers. */
+/** Starting the consultation again leaves nothing behind. */
+export const forgetSession = () => { parked = null; };
 export const isWaiting = (a: Answers): boolean => parked?.who === whoOf(a);
 
 const STAGES: readonly Stage[] = ['warmup', 'set', 'rest', 'finish', 'history'];
