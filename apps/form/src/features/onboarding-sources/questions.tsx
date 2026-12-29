@@ -77,13 +77,15 @@ export function WeekStep({ a, set }: StepProps) {
         : <View style={s.days}>{DAY_NAMES.map((_, i) => <DayBar key={i} day={i as Day} on={a.days.includes(i as Day)} onPress={() => set({ days: toggle(a.days, i as Day) })} />)}</View>}
       <Tabs label="Minutes a session" testID="sources-minutes" value={String(a.minutes) as '20'} options={[{ id: '20', title: '20 min' }, { id: '30', title: '30 min' }, { id: '45', title: '45 min' }]} onChange={(m) => set({ minutes: Number(m) as Minutes })} />
       <View style={s.weekChart} accessibilityLiveRegion="polite">
-        <View style={s.total}><Txt role="figureSmall">{total}</Txt><Txt role="body" tone="soft" style={s.fill}>minutes a week, beside the 30 to 60 most studied</Txt></View>
+        <View style={s.total}><Txt role="figureSmall">{total}</Txt><Txt role="strong">minutes a week</Txt></View>
+        <Txt role="meta" tone="soft">The band marks the 30 to 60 minutes linked to a lower risk of early death.</Txt>
         <RangeBand from={30} to={60} max={Math.max(120, total + 20)} unit=" min" ticks={[0, 30, 60, 90, 120]} you={total} height={S.s28} run="week" />
       </View>
       {a.days.length ? <View><Txt>{note.text}</Txt><SourceLink id={note.source} /></View> : null}
       <View style={[s.snack, { backgroundColor: c.raised }]}>
-        <View style={s.fill}><Txt role="strong">Five-minute breaks on other days</Txt><Txt role="meta" tone="soft">Optional. A brisk walk or the stairs.</Txt><SourceLink id="snacks" /></View>
-        <Switch testID="sources-snacks" accessibilityLabel="Five-minute breaks on other days" value={a.snacks} onValueChange={(snacks) => set({ snacks })} trackColor={{ true: c.mark, false: c.ring }} thumbColor={c.page} />
+        <View style={s.snackRow}><View style={s.fill}><Txt role="strong">Add five-minute breaks</Txt><Txt role="meta" tone="soft">On other days. A brisk walk, or the stairs.</Txt></View>
+          <Switch testID="sources-snacks" accessibilityLabel="Five-minute breaks on other days" value={a.snacks} onValueChange={(snacks) => set({ snacks })} trackColor={{ true: c.mark, false: c.ring }} thumbColor={c.page} /></View>
+        <Open open={a.snacks}><Txt role="meta">In studies they improved fitness in inactive adults. They did not make legs stronger, so they add to your strength days.</Txt><SourceLink id="snacks" /></Open>
       </View>
     </>
   );
@@ -200,7 +202,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, list: { gap: S.s8 }, chips: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, gear: { gap: S.s10, paddingTop: S.s16 }, block: { gap: S.s6 },
   look: { borderRadius: R.block, padding: S.s12, gap: S.s12 }, lookHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s8, paddingTop: S.s4 }, specimen: { borderRadius: R.field, padding: S.s16 }, sample: { gap: S.s4 },
   days: { flexDirection: 'row', gap: S.s6 }, day: { flex: 1, alignItems: 'center', gap: S.s6 }, dayBar: { alignSelf: 'stretch', height: SIZE.dayBar, borderRadius: S.s14, overflow: 'hidden', justifyContent: 'flex-end' }, dayFill: { borderRadius: S.s14 }, dayCheck: { position: 'absolute', left: 0, right: 0, bottom: S.s12, alignItems: 'center' },
-  weekChart: { gap: S.s4 }, total: { flexDirection: 'row', alignItems: 'center', gap: S.s10 }, snack: { borderRadius: R.block, paddingHorizontal: S.s20, paddingTop: S.s16, paddingBottom: S.s4, flexDirection: 'row', alignItems: 'center', gap: S.s12 },
+  weekChart: { gap: S.s4 }, total: { flexDirection: 'row', alignItems: 'baseline', gap: S.s8 }, snack: { borderRadius: R.block, paddingHorizontal: S.s20, paddingVertical: S.s12 }, snackRow: { flexDirection: 'row', alignItems: 'center', gap: S.s12 },
   session: { minHeight: SIZE.sessionRow, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: S.s8, paddingVertical: S.s4 }, sessionLight: { position: 'absolute', top: 0, bottom: 0, left: -S.s12, borderRadius: S.s14 },
   change: { flexDirection: 'row', gap: S.s12, paddingVertical: S.s6 }, notice: { borderRadius: R.block, padding: S.s16, flexDirection: 'row', gap: S.s12 }, ask: { gap: S.s12 },
   disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' }, signs: { gap: S.s10, paddingBottom: S.s8 }, sign: { flexDirection: 'row', gap: S.s12 }, signDot: { width: S.s6, height: S.s6, borderRadius: R.full, marginTop: S.s10 },

@@ -41,7 +41,7 @@ export const EASY: { paper: Partial<Palette>; deep: Partial<Palette> } = {
 };
 export const EASY_SCALE = 1.2;
 
-export type TypeRole = 'hero' | 'title' | 'heading' | 'lead' | 'body' | 'strong' | 'meta' | 'metaStrong' | 'small' | 'figure' | 'figureSmall';
+export type TypeRole = 'hero' | 'title' | 'heading' | 'lead' | 'body' | 'strong' | 'meta' | 'metaStrong' | 'small' | 'tick' | 'figure' | 'figureSmall';
 export const TYPE: Record<TypeRole, { size: number; line: number; face: keyof FontSet; track: number; cap: number }> = {
   hero: { size: 40, line: 43, face: 'display', track: -0.7, cap: 1.45 },
   title: { size: 31, line: 35, face: 'display', track: -0.4, cap: 1.5 },
@@ -52,6 +52,7 @@ export const TYPE: Record<TypeRole, { size: number; line: number; face: keyof Fo
   meta: { size: 16, line: 22, face: 'text', track: 0, cap: 2 },
   metaStrong: { size: 16, line: 22, face: 'strong', track: 0, cap: 2 },
   small: { size: 15, line: 20, face: 'text', track: 0, cap: 2 },
+  tick: { size: 17, line: 20, face: 'displayText', track: 0, cap: 1.6 },
   figure: { size: 60, line: 62, face: 'display', track: -1.4, cap: 1.3 },
   figureSmall: { size: 34, line: 38, face: 'display', track: -0.6, cap: 1.4 },
 };
@@ -60,7 +61,7 @@ export const S = { hair: 1, s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 1
 export const R = { small: 10, field: 18, block: 24, sheet: 32, full: 999 } as const;
 export const SIZE = {
   target: 48, button: 58, gutter: 24, helpDot: 24, radio: 24, radioDot: 10, strip: 60, progress: 3, day: 60, chart: 180, chartShort: 92, bar: 16, bandBar: 44,
-  footerFade: 28, shadow: 28, shadowOpacity: 0.28, stroke: 2, setCard: 176, maxWidth: 560, mark: 12, dayNow: 44, art: 300, artSmall: 216, climb: 108, dayBar: 84, sessionRow: 44, level: 116, pause: 150, dimmed: 0.45,
+  footerFade: 28, shadow: 28, shadowOpacity: 0.28, stroke: 2, setCard: 176, maxWidth: 560, mark: 12, dayNow: 44, art: 300, artSmall: 216, climb: 108, dayBar: 76, sessionRow: 44, level: 116, pause: 150, dimmed: 0.45,
 } as const;
 /** Milliseconds. `lift` is the signature move: the page rises like a cover and shows the research under it. */
 export const TIME = { lift: 560, turn: 360, grow: 1100, open: 280, calm: 160, light: 2200 } as const;

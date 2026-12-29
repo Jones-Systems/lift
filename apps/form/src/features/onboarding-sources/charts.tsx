@@ -2,35 +2,48 @@
 // groups that ended level. Marks and their numbers arrive on one clock, and a calm version is simply there.
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import type { Chart } from './evidence';
 import { R, S, SIZE } from './tokens';
 import { PageMark, Txt, useGrow, useLook } from './ui';
 import { Icon } from '../shared/icons';
 
-const TAU = Math.PI * 2;
 const dot = (x: number, y: number, r: number) => `M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(r * 2).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-r * 2).toFixed(2)} 0`;
 /** A fixed, repeatable scatter: the same study always starts from the same place. */
 const noise = (n: number) => { const x = Math.sin(n * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
 
-/** One mark for every study or person counted. They start loose and settle into rows. */
-export function Field({ count, height, run, tiers = 3 }: { count: number; height: number; run?: unknown; tiers?: number }) {
-  const { palette: c, calm } = useLook(), [width, setWidth] = useState(0), t = useGrow(`${count}:${run}:${width > 0}`, 1500);
-  const marks = useMemo(() => {
-    if (!width) return [];
-    const columns = Math.max(6, Math.round(Math.sqrt((count * width) / height))), rows = Math.ceil(count / columns), gx = width / columns, gy = height / rows;
-    return Array.from({ length: count }, (_, i) => {
-      const col = i % columns, row = Math.floor(i / columns), a = noise(i) * TAU, far = 24 + noise(i + 900) * 70;
-      return { x: gx * (col + 0.5), y: gy * (row + 0.5), dx: Math.cos(a) * far, dy: Math.sin(a) * far, r: Math.min(gx, gy) * 0.27, late: noise(i + 333) * 0.35, tier: Math.floor(noise(i + 71) * tiers) };
-    });
-  }, [count, width, height, tiers]);
-  const paths = Array.from({ length: tiers }, (_, tier) => marks.filter((m) => m.tier === tier).map((m) => {
-    const p = calm ? 1 : Math.min(1, Math.max(0, (t - m.late) / (1 - m.late)));
-    return dot(m.x + m.dx * (1 - p), m.y + m.dy * (1 - p), m.r * (0.4 + 0.6 * p));
-  }).join(''));
+/** A small sheet of paper, and the lines of print on it. */
+const sheet = (x: number, y: number, w: number, h: number) => { const r = w * 0.12; return `M${(x + r).toFixed(1)} ${y.toFixed(1)}h${(w - 2 * r).toFixed(1)}q${r.toFixed(1)} 0 ${r.toFixed(1)} ${r.toFixed(1)}v${(h - 2 * r).toFixed(1)}q0 ${r.toFixed(1)} ${(-r).toFixed(1)} ${r.toFixed(1)}h${(2 * r - w).toFixed(1)}q${(-r).toFixed(1)} 0 ${(-r).toFixed(1)} ${(-r).toFixed(1)}v${(2 * r - h).toFixed(1)}q0 ${(-r).toFixed(1)} ${r.toFixed(1)} ${(-r).toFixed(1)}Z`; };
+const print = (x: number, y: number, w: number, h: number, seed: number) => {
+  const left = x + w * 0.17, wide = w * 0.66, lines = h > 26 ? 6 : 3;
+  return Array.from({ length: lines }, (_, i) => `M${left.toFixed(1)} ${(y + h * (0.2 + (0.64 * i) / (lines - 1))).toFixed(1)}h${(wide * (i === 0 ? 0.72 : i === lines - 1 ? 0.35 + noise(seed + i) * 0.4 : 0.86 + noise(seed + i * 7) * 0.14)).toFixed(1)}`).join('');
+};
+const LEVELS = 8;
+
+/** One page for every study counted, or one mark for every person. Light falls across them from one side, and they come up with it. */
+export function Field({ count, height, width: fixed, people = false, run, focus = [0.3, 0.2], reach = 1.5, floor = 0.42, edge = 0 }: { count: number; height: number; width?: number; people?: boolean; run?: unknown; focus?: readonly [number, number]; reach?: number; floor?: number; edge?: number }) {
+  const { palette: c } = useLook(), [measured, setWidth] = useState(0), width = fixed ?? measured, t = useGrow(`${count}:${run}:${width > 0}`, 1500);
+  const levels = useMemo(() => {
+    if (!width || !height) return [];
+    const ratio = people ? 1 : 0.8, columns = Math.max(5, Math.round(Math.sqrt((count * width) / (ratio * height)))), rows = Math.ceil(count / columns), gx = width / columns, gy = height / rows, w = Math.min(gx * 0.74, gy * 0.6), h = w * 1.3;
+    const out = Array.from({ length: LEVELS }, () => ({ marks: '', lines: '' }));
+    for (let i = 0; i < count; i += 1) {
+      const x = gx * ((i % columns) + 0.5), y = gy * (Math.floor(i / columns) + 0.5), dx = (x / width - focus[0]) * Math.min(1, width / height + 0.25), dy = y / height - focus[1], far = Math.min(0.999, Math.hypot(dx, dy) * reach), level = out[Math.floor(far * LEVELS)];
+      if (people) level.marks += dot(x, y, Math.min(gx, gy) * 0.27);
+      else { level.marks += sheet(x - w / 2, y - h / 2, w, h); if (w > 9) level.lines += print(x - w / 2, y - h / 2, w, h, i * 13); }
+    }
+    return out.map((level) => ({ ...level, stroke: Math.max(0.8, w * 0.055) }));
+  }, [count, width, height, people, focus, reach]);
   return (
-    <View style={{ height }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {width ? <Svg width={width} height={height}>{paths.map((d, tier) => <Path key={tier} d={d} fill={c.mark} opacity={1 - tier * 0.24} />)}</Svg> : null}
+    <View style={{ height }} onLayout={fixed ? undefined : (e) => setWidth(e.nativeEvent.layout.width)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {width ? (
+        <Svg width={width} height={height}>
+          {levels.map((level, i) => {
+            const far = i / (LEVELS - 1), lit = floor + (1 - floor) * (1 - far) ** (edge ? 1.7 : 1), arrive = Math.min(1, Math.max(0, t * 1.9 - far * 0.9));
+            return level.marks ? <G key={i} opacity={lit * arrive}><Path d={level.marks} fill={c.mark} />{level.lines ? <Path d={level.lines} stroke={c.page} strokeWidth={level.stroke} strokeLinecap="round" fill="none" /> : null}</G> : null;
+          })}
+        </Svg>
+      ) : null}
     </View>
   );
 }
@@ -54,7 +67,7 @@ export function RangeBand({ from, to, max, unit, ticks, you, youLabel, about, ru
             </Svg>
           </View>
           <View style={{ height: label }}>
-            {ticks.map((tick) => <View key={tick} style={[s.tick, { left: at(tick) }]}><Txt role="small" tone="soft" center>{tick}</Txt></View>)}
+            {ticks.map((tick) => <View key={tick} style={[s.tick, { left: at(tick) }]}><Txt role="tick" tone="soft" center>{tick}</Txt></View>)}
           </View>
           {about ? <View style={{ paddingLeft: Math.max(0, at(about.at) - S.s20) }}><Txt role="metaStrong">{about.label}</Txt></View> : null}
           {you !== undefined && youLabel ? <Txt role="metaStrong" style={s.you}>{youLabel}</Txt> : null}
@@ -137,7 +150,7 @@ function WeekMarks({ days, caption }: { days: readonly number[]; caption: string
 export function ChartView({ chart, run }: { chart: Chart; run?: unknown }) {
   const { palette: c } = useLook();
   switch (chart.type) {
-    case 'field': return <View accessible accessibilityLabel={`${chart.count} ${chart.noun}`}><Field count={chart.count} height={chart.count > 200 ? SIZE.artSmall : SIZE.chart} run={run} /><View style={s.count}><Txt role="figureSmall">{chart.count}</Txt><Txt role="body" tone="soft" style={s.countText}>{`${chart.noun}, one mark each`}</Txt></View></View>;
+    case 'field': return <View accessible accessibilityLabel={`${chart.count} ${chart.noun}`}><Field count={chart.count} people={chart.people} height={chart.count > 200 ? SIZE.artSmall : SIZE.chart} run={run} /><View style={s.count}><Txt role="figureSmall">{chart.count}</Txt><Txt role="body" tone="soft" style={s.countText}>{`${chart.noun}, one ${chart.people ? 'mark' : 'page'} each`}</Txt></View></View>;
     case 'range': return <View><Txt role="figure">{`${chart.from}–${chart.to}${chart.unit}`}</Txt><Txt role="body" tone="soft" style={s.rangeCaption}>{chart.caption}</Txt><RangeBand from={chart.from} to={chart.to} max={chart.max} unit={chart.unit} ticks={chart.ticks} about={chart.about} run={run} /></View>;
     case 'share': return <View><ShareBars items={chart.items} run={run} /><Txt role="small" tone="soft" style={s.of}>{`Shown as a share of ${chart.of}.`}</Txt></View>;
     case 'level': return <Level a={chart.a} b={chart.b} result={chart.result} weeks={chart.weeks} />;

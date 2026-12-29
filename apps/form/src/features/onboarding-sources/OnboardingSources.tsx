@@ -8,13 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { motionEasing } from '../shared/motion';
 import { isSourceId, SOURCES, type SourceId } from './evidence';
-import { AGES, CARE, GEAR, GOALS, holdFirst, INITIAL, OPTIONAL, PLACES, ready, SAMPLE, spokenDays, STARTS, STEP_IDS, STEPS, type Answers, type Edits, type StepId } from './model';
-import { BeginStep, ConfirmStart, PlanStep, Workout } from './PlanPages';
+import { AGES, CARE, GEAR, GOALS, holdFirst, INITIAL, OPTIONAL, PLACES, ready, SAMPLE, spokenDays, STARTS, STEP_IDS, STEPS, upcoming, type Answers, type Edits, type StepId } from './model';
+import { BeginStep, ConfirmStart, KeepSheet, PlanStep } from './PlanPages';
 import { AgeStep, CareStep, GoalStep, PlaceStep, PlanLine, Reading, SafetyStep, StartStep, WeekStep, type StepProps } from './questions';
-import { Ahead, Method, MissedStep, Welcome } from './research';
+import { Ahead, Method, MissedStep, PagesWall, Welcome } from './research';
 import { Library, StudyPage, type Under } from './StudyPages';
 import { R, S, SIZE, STUDY, TIME } from './tokens';
 import { Button, Ground, Label, Light, PageMark, SourceOpener, Txt, useLook, useSourceFonts } from './ui';
+import { Workout } from './Workout';
 
 type Turn = { from: StepId; to: StepId; forward: boolean; key: number };
 const stepOf = (id: StepId) => STEPS[STEP_IDS.indexOf(id)];
@@ -36,11 +37,12 @@ export function OnboardingSources({ initialState }: { initialState?: string }) {
 function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: Answers['look']) => void }) {
   const start = useMemo(() => parseState(initialState), [initialState]), { calm } = useLook(), insets = useSafeAreaInsets();
   const [a, setA] = useState<Answers>(STEP_IDS.indexOf(start.step) > 2 || start.under ? SAMPLE : INITIAL), [edits, setEdits] = useState<Edits>({}), [step, setStep] = useState<StepId>(start.step), [turn, setTurn] = useState<Turn | null>(null), [height, setHeight] = useState(0);
-  const [under, setUnder] = useState<Under | null>(start.under), [shown, setShown] = useState<Under | null>(start.under), [agreed, setAgreed] = useState(start.confirm || start.workout), [cleared, setCleared] = useState(false), [confirm, setConfirm] = useState(start.confirm), [workout, setWorkout] = useState(start.workout);
+  const [under, setUnder] = useState<Under | null>(start.under), [shown, setShown] = useState<Under | null>(start.under), [agreed, setAgreed] = useState(start.confirm || start.workout), [cleared, setCleared] = useState(false), [confirm, setConfirm] = useState(start.confirm), [workout, setWorkout] = useState(start.workout), [sheet, setSheet] = useState<'keep' | 'sign-in' | null>(null), [kept, setKept] = useState<string | null>(null);
+  const firstDay = upcoming(a, new Date(), 1)[0]?.label.split(',')[0] ?? 'later';
   const set = useCallback((patch: Partial<Answers>) => setA((x) => ({ ...x, ...patch })), []);
   useEffect(() => onLook(a.look), [a.look, onLook]);
 
-  const screen = workout ? 'First workout' : confirm ? 'Open the first workout' : under ? (under.kind === 'study' ? `Study: ${SOURCES.find((x) => x.id === under.id)?.name}` : under.kind === 'library' ? 'All sources' : 'Your answers') : stepOf(step).label;
+  const screen = workout ? 'First workout' : sheet ? (sheet === 'keep' ? 'Keep your plan' : 'Sign in') : confirm ? 'Open the first workout' : under ? (under.kind === 'study' ? `Study: ${SOURCES.find((x) => x.id === under.id)?.name}` : under.kind === 'library' ? 'All sources' : 'Your answers') : stepOf(step).label;
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.parent || typeof window.parent.postMessage !== 'function') return;
     window.parent.postMessage({ type: 'form-preview:screen', screen }, '*');
@@ -61,28 +63,30 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
   const lift = useSharedValue(start.under ? 1 : 0), strip = SIZE.strip + insets.top;
   const openUnder = useCallback((x: Under) => { setShown(x); setUnder(x); lift.value = withTiming(1, { duration: calm ? 0 : TIME.lift, easing: motionEasing.sheet }); }, [lift, calm]);
   const lower = useCallback(() => { setUnder(null); lift.value = withTiming(0, { duration: calm ? 0 : TIME.turn, easing: motionEasing.sheet }); }, [lift, calm]);
+  // Once the page is back down, the study and its strip leave the tree, so nothing hidden can be reached.
+  useEffect(() => { if (under || !shown) return undefined; const timer = setTimeout(() => setShown(null), calm ? 0 : TIME.turn + 40); return () => clearTimeout(timer); }, [under, shown, calm]);
   const openSource = useCallback((id: SourceId) => openUnder({ kind: 'study', id }), [openUnder]);
   const cover = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * Math.max(0, height - strip) }], borderBottomLeftRadius: lift.value * R.sheet, borderBottomRightRadius: lift.value * R.sheet }), [height, strip]);
   const stripStyle = useAnimatedStyle(() => ({ opacity: lift.value }));
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (workout) setWorkout(false); else if (confirm) setConfirm(false); else if (under) lower(); else if (step !== 'welcome') back(); else return false;
+      if (workout) setWorkout(false); else if (sheet) setSheet(null); else if (confirm) setConfirm(false); else if (under) lower(); else if (step !== 'welcome') back(); else return false;
       return true;
     });
     return () => sub.remove();
-  }, [workout, confirm, under, step, lower, back]);
+  }, [workout, sheet, confirm, under, step, lower, back]);
 
   const props: StepProps = { a, set, edits, setEdits };
   const page = (id: StepId) => (
     <Page id={id} a={a} set={set} onBack={back} onNext={next} onSkip={() => { set(id === 'care' ? { care: [], careNone: false, changing: null } : id === 'safety' ? { symptoms: null, condition: null } : { age: null }); next(); }}
-      onLibrary={() => openUnder({ kind: 'library' })} onAnswers={() => openUnder({ kind: 'answers' })} canStart={agreed && (!holdFirst(a) || cleared)} onStart={() => setConfirm(true)} height={height}>
-      {id === 'welcome' ? <Welcome height={height} /> : id === 'reading' ? <Reading {...props} /> : id === 'goal' ? <GoalStep {...props} /> : id === 'start' ? <StartStep {...props} /> : id === 'ahead' ? <Ahead />
+      onLibrary={() => openUnder({ kind: 'library' })} onAnswers={() => openUnder({ kind: 'answers' })} canStart={agreed && (!holdFirst(a) || cleared)} onStart={() => setConfirm(true)} onKeep={() => setSheet('keep')} keepLabel={kept ? null : `Keep it for ${firstDay}`} height={height}>
+      {id === 'welcome' ? <Welcome height={height} onAccount={() => setSheet('sign-in')} /> : id === 'reading' ? <Reading {...props} /> : id === 'goal' ? <GoalStep {...props} /> : id === 'start' ? <StartStep {...props} /> : id === 'ahead' ? <Ahead />
         : id === 'week' ? <WeekStep {...props} /> : id === 'place' ? <PlaceStep {...props} /> : id === 'method' ? <Method {...props} /> : id === 'care' ? <CareStep {...props} /> : id === 'safety' ? <SafetyStep {...props} />
-          : id === 'missed' ? <MissedStep /> : id === 'age' ? <AgeStep {...props} /> : id === 'plan' ? <PlanStep {...props} view={start.view} /> : <BeginStep {...props} agreed={agreed} setAgreed={setAgreed} cleared={cleared} setCleared={setCleared} />}
+          : id === 'missed' ? <MissedStep {...props} /> : id === 'age' ? <AgeStep {...props} /> : id === 'plan' ? <PlanStep {...props} view={start.view} /> : <BeginStep {...props} agreed={agreed} setAgreed={setAgreed} cleared={cleared} setCleared={setCleared} kept={kept} onUnkeep={() => setKept(null)} />}
     </Page>
   );
-  const visible = turn && turn.to === step ? [turn.from, step] : [step], hidden = Boolean(under || confirm || workout);
+  const visible = turn && turn.to === step ? [turn.from, step] : [step], hidden = Boolean(under || confirm || workout || sheet);
   return (
     <SourceOpener value={openSource}>
       <View testID="onboarding-sources" style={s.root} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
@@ -95,11 +99,12 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
           <View style={s.fill} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} aria-hidden={hidden}>
             {visible.map((id) => <Sheet key={id} role={!turn || turn.to !== step ? 'still' : id === step ? 'in' : 'out'} turn={turn} height={height}>{page(id)}</Sheet>)}
           </View>
-          <Ground ground={stepOf(step).side} look={a.look}>
+          {shown ? <Ground ground={stepOf(step).side} look={a.look}>
             <Reanimated.View style={[s.strip, { height: strip }, stripStyle]} pointerEvents={under ? 'auto' : 'none'}><Strip onPress={lower} label={stepOf(step).label} top={insets.top} on={Boolean(under)} /></Reanimated.View>
-          </Ground>
+          </Ground> : null}
         </Reanimated.View>
         {confirm ? <Ground ground="paper" look={a.look}><Rise onClose={() => setConfirm(false)} height={height}><ConfirmStart a={a} edits={edits} bottom={insets.bottom} onClose={() => setConfirm(false)} onStart={() => { setConfirm(false); setWorkout(true); }} /></Rise></Ground> : null}
+        {sheet ? <Ground ground="paper" look={a.look}><Rise onClose={() => setSheet(null)} height={height}><KeepSheet mode={sheet} day={firstDay} bottom={insets.bottom} onClose={() => setSheet(null)} onKeep={() => { setKept(firstDay); setSheet(null); }} /></Rise></Ground> : null}
         {workout ? <Ground ground="deep" look={a.look}><View style={StyleSheet.absoluteFill}><Light at={1} /><Workout a={a} edits={edits} onClose={() => setWorkout(false)} top={insets.top + S.s8} bottom={insets.bottom} /></View></Ground> : null}
       </View>
     </SourceOpener>
@@ -147,14 +152,14 @@ function Rise({ children, onClose, height }: { children: ReactNode; onClose: () 
   );
 }
 
-type PageProps = { id: StepId; a: Answers; set: (patch: Partial<Answers>) => void; onBack: () => void; onNext: () => void; onSkip: () => void; onLibrary: () => void; onAnswers: () => void; canStart: boolean; onStart: () => void; height: number; children: ReactNode };
+type PageProps = { id: StepId; a: Answers; set: (patch: Partial<Answers>) => void; onBack: () => void; onNext: () => void; onSkip: () => void; onLibrary: () => void; onAnswers: () => void; canStart: boolean; onStart: () => void; onKeep: () => void; keepLabel: string | null; height: number; children: ReactNode };
 function Page(props: PageProps) {
   return <Ground ground={stepOf(props.id).side} look={props.a.look}><PageBody {...props} /></Ground>;
 }
-function PageBody({ id, a, set, onBack, onNext, onSkip, onLibrary, onAnswers, canStart, onStart, children, height }: PageProps) {
+function PageBody({ id, a, set, onBack, onNext, onSkip, onLibrary, onAnswers, canStart, onStart, onKeep, keepLabel, children, height }: PageProps) {
   const { palette: c, large, easy } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), paper = stepOf(id).side === 'paper', inline = large || height < 620;
   const footer = (
-    <View style={[s.footer, { paddingBottom: insets.bottom + S.s12, backgroundColor: inline ? 'transparent' : c.page }]}>
+    <View style={[s.footer, { paddingBottom: insets.bottom + S.s12, backgroundColor: inline || id === 'welcome' ? 'transparent' : c.page }]}>
       {paper && index >= 5 && id !== 'plan' && id !== 'begin' ? <PlanLine a={a} onPress={onAnswers} /> : null}
       {missing ? <Txt role="meta" tone="soft" center accessibilityLiveRegion="polite">{missing}</Txt> : null}
       <View style={s.footerRow}>
@@ -162,16 +167,18 @@ function PageBody({ id, a, set, onBack, onNext, onSkip, onLibrary, onAnswers, ca
         <View style={s.fill}>{id === 'begin' ? <Button label="First workout" icon="arrow-right" disabled={!canStart} onPress={onStart} testID="sources-first-workout" />
           : <Button label={id === 'welcome' ? 'Begin' : id === 'plan' ? 'This looks right' : 'Continue'} icon="arrow-right" disabled={Boolean(missing)} onPress={onNext} testID="sources-continue" />}</View>
       </View>
+      {id === 'begin' && keepLabel ? <Button label={keepLabel} kind="plain" onPress={onKeep} testID="sources-keep" /> : null}
     </View>
   );
   return (
     <View style={s.fill} testID={`sources-step-${id}`}>
       <Light at={index} />
+      {id === 'welcome' ? <PagesWall height={height} /> : null}
       <View style={[s.header, { paddingTop: insets.top + S.s4 }]}>
         <View style={s.headerRow}>
           {index > 0 ? <Pressable testID="sources-back" accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={s.icon}><Icon name="arrow-left" size="standard" color={c.ink} /></Pressable> : <Label role="heading" color={c.ink} style={s.name}>form</Label>}
           <View style={s.fill} accessible={index > 0} accessibilityRole="progressbar" accessibilityLabel={`${stepOf(id).label}, ${index} of ${STEPS.length - 1}`} accessibilityValue={{ min: 0, max: STEPS.length - 1, now: index }}>
-            {index > 0 ? <View style={[s.progress, { backgroundColor: c.ghost }]}><View style={[s.progressFill, { backgroundColor: c.mark, width: `${(index / (STEPS.length - 1)) * 100}%` }]} /></View> : null}
+            {index > 0 ? <View style={s.progressRow}><View style={[s.progress, { backgroundColor: c.ghost }]}><View style={[s.progressFill, { backgroundColor: c.mark, width: `${(index / (STEPS.length - 1)) * 100}%` }]} /></View>{large ? null : <Txt role="tick" tone="soft">{`${index} of ${STEPS.length - 1}`}</Txt>}</View> : null}
           </View>
           <Pressable testID="sources-text-size" accessibilityRole="switch" accessibilityState={{ checked: easy }} accessibilityLabel="Easier to see" onPress={() => set({ look: easy ? 'standard' : 'easy' })} style={s.icon}><Label role="heading" color={c.ink} style={easy ? s.underline : undefined}>Aa</Label></Pressable>
           <Pressable testID="sources-library-open" accessibilityRole="button" accessibilityLabel={`All ${SOURCES.length} sources`} onPress={onLibrary} style={s.icon}><PageMark color={c.ink} size={S.s24} /></Pressable>
@@ -207,7 +214,7 @@ const s = StyleSheet.create({
   strip: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 5 }, stripButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8, paddingHorizontal: S.s24 }, stripText: { flexShrink: 1 },
   rise: { justifyContent: 'flex-end' }, veil: { backgroundColor: STUDY.page },
   header: { paddingHorizontal: S.s12 }, headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: SIZE.target }, icon: { width: SIZE.target, height: SIZE.target, alignItems: 'center', justifyContent: 'center' }, name: { paddingLeft: S.s12 },
-  progress: { height: SIZE.progress, borderRadius: R.full, marginHorizontal: S.s8 }, progressFill: { height: '100%', borderRadius: R.full },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: S.s10, paddingHorizontal: S.s6 }, progress: { flex: 1, height: SIZE.progress, borderRadius: R.full }, progressFill: { height: '100%', borderRadius: R.full },
   scroll: { flexGrow: 1, paddingBottom: S.s16 }, content: { flexGrow: 1, paddingHorizontal: SIZE.gutter, paddingTop: S.s12, gap: S.s20 },
   footer: { paddingHorizontal: SIZE.gutter, paddingTop: S.s8, gap: S.s6 }, footerRow: { flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   rows: { marginTop: S.s16, marginHorizontal: -S.s12 }, row: { minHeight: SIZE.day, borderRadius: R.field, paddingHorizontal: S.s12, paddingVertical: S.s8, flexDirection: 'row', alignItems: 'center', gap: S.s12 },

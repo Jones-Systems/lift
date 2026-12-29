@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../shared/icons';
 import { motionEasing } from '../shared/motion';
 import { useReduceMotion } from '../shared/motionProvider';
 import { usePreviewTextScale } from '../shared/previewEnvironment';
-import { sourceOf, type SourceId } from './evidence';
+import { linkText, sourceOf, type SourceId } from './evidence';
 import type { Look } from './model';
 import { DEEP, EASY, EASY_SCALE, FONT_SET, PAPER, R, S, SIZE, STUDY, TIME, TYPE, type Palette, type TypeRole } from './tokens';
 
@@ -144,10 +144,10 @@ export const useOpenSource = () => useContext(OpenSource);
 export function SourceLink({ id, color, testID }: { id: SourceId; color?: string; testID?: string }) {
   const { palette } = useLook(), open = useOpenSource(), source = sourceOf(id), ink = color ?? palette.mark;
   return (
-    <Pressable testID={testID ?? `sources-open-${id}`} accessibilityRole="button" accessibilityLabel={`Open the study: ${source.name}, ${source.tag}`} onPress={() => open(id)}
+    <Pressable testID={testID ?? `sources-open-${id}`} accessibilityRole="button" accessibilityLabel={`Open ${linkText(source)}: ${source.name}`} onPress={() => open(id)}
       style={({ pressed }) => [s.link, pressed && s.dimmed]}>
       <PageMark color={ink} />
-      <Label role="metaStrong" color={ink} style={s.underline}>{source.tag}</Label>
+      <Label role="metaStrong" color={ink} style={s.underline}>{linkText(source)}</Label>
       <Icon name="chevron-right" size="status" color={ink} />
     </Pressable>
   );
@@ -181,10 +181,10 @@ export function Heading({ title, why, lead }: { title: string; why?: string; lea
 export function Answer({ title, detail, because, source, on, onPress, testID }: { title: string; detail?: string; because?: string; source?: SourceId; on: boolean; onPress: () => void; testID: string }) {
   const { palette: c } = useLook();
   return (
-    <View style={[s.answer, { backgroundColor: on ? c.pick : c.raised }]}>
+    <View style={[s.answer, { backgroundColor: on ? c.pick : 'transparent' }]}>
       <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.answerRow, pressed && !on && { backgroundColor: c.pressed }]}>
         <View style={[s.radio, { borderColor: on ? c.onPick : c.ring }]}>{on ? <View style={[s.radioDot, { backgroundColor: c.onPick }]} /> : null}</View>
-        <View style={s.fill}><Label role="strong" color={on ? c.onPick : c.ink}>{title}</Label>{detail ? <Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label> : null}</View>
+        <View style={s.fill}><Label role="heading" color={on ? c.onPick : c.ink}>{title}</Label>{detail ? <Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label> : null}</View>
       </Pressable>
       {because ? (
         <Open open={on}>
@@ -250,9 +250,9 @@ const s = StyleSheet.create({
   helpDot: { width: SIZE.helpDot, height: SIZE.helpDot, borderRadius: R.full, alignItems: 'center', justifyContent: 'center' }, helpMark: { lineHeight: SIZE.helpDot },
   helpText: { borderRadius: R.field, padding: S.s16, marginBottom: S.s8 },
   heading: { gap: S.s8, marginBottom: S.s16 }, headingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: S.s4 },
-  answer: { borderRadius: R.block, overflow: 'hidden' }, answerRow: { minHeight: SIZE.day, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s20, paddingVertical: S.s14 },
+  answer: { borderRadius: R.block, overflow: 'hidden', marginHorizontal: -S.s16 }, answerRow: { minHeight: SIZE.day, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s16, paddingVertical: S.s14 },
   radio: { width: SIZE.radio, height: SIZE.radio, borderRadius: R.full, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: SIZE.radioDot, height: SIZE.radioDot, borderRadius: R.full },
-  because: { paddingHorizontal: S.s20, paddingBottom: S.s8, gap: S.s4 },
+  because: { paddingLeft: S.s16 + SIZE.radio + S.s14, paddingRight: S.s16, paddingBottom: S.s8, gap: S.s4 },
   chip: { minHeight: SIZE.target, borderRadius: R.full, paddingHorizontal: S.s20, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   tabs: { borderRadius: R.full, padding: S.s4 }, tabsTall: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, fillRow: { flexDirection: 'row' }, tab: { flex: 1, minHeight: SIZE.target, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.s4 },
   tabGround: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: R.full },

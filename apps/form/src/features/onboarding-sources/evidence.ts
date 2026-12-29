@@ -4,20 +4,20 @@
 
 export type Kind = 'reviews' | 'pooled' | 'trial' | 'cohort' | 'records' | 'survey' | 'guideline' | 'consensus' | 'group';
 /** What each kind of study is, in one sentence. */
-export const KINDS: Record<Kind, { name: string; plain: string }> = {
-  reviews: { name: 'Overview of reviews', plain: 'Researchers gathered published reviews, each of which had already drawn many studies together.' },
-  pooled: { name: 'Pooled studies', plain: 'Researchers combined the results of separate studies to find a typical result. It is called a meta-analysis.' },
-  trial: { name: 'Controlled trial', plain: 'Researchers set the training, then compared groups of people before and after.' },
-  cohort: { name: 'Follow-up study', plain: 'Researchers followed people over time without choosing what they did. It can show a link, not a cause.' },
-  records: { name: 'Training records', plain: 'Researchers looked back through gym records. Nobody was compared with people who did not train.' },
-  survey: { name: 'National survey', plain: 'People answered questions about their own activity, and the answers were scaled to the whole country.' },
-  guideline: { name: 'Guideline', plain: 'A panel read the research and wrote down what it recommends.' },
-  consensus: { name: 'Expert consensus', plain: 'A panel of sports-medicine specialists agreed on guidance after reviewing the research.' },
-  group: { name: 'Large training study', plain: 'Everyone followed the same program, and researchers measured how much each person changed.' },
+export const KINDS: Record<Kind, { name: string; /** On the small links that open it. */ link: string; plain: string }> = {
+  reviews: { name: 'Overview of reviews', link: 'Overview', plain: 'Researchers gathered published reviews, each of which had already drawn many studies together.' },
+  pooled: { name: 'Pooled studies', link: 'Pooled studies', plain: 'Researchers combined the results of separate studies to find a typical result. It is called a meta-analysis.' },
+  trial: { name: 'Controlled trial', link: 'Trial', plain: 'Researchers set the training, then compared groups of people before and after.' },
+  cohort: { name: 'Follow-up study', link: 'Follow-up study', plain: 'Researchers followed people over time without choosing what they did. It can show a link, not a cause.' },
+  records: { name: 'Training records', link: 'Gym records', plain: 'Researchers looked back through gym records. Nobody was compared with people who did not train.' },
+  survey: { name: 'National survey', link: 'Survey', plain: 'People answered questions about their own activity, and the answers were scaled to the whole country.' },
+  guideline: { name: 'Guideline', link: 'Guideline', plain: 'A panel read the research and wrote down what it recommends.' },
+  consensus: { name: 'Expert consensus', link: 'Guidance', plain: 'A panel of sports-medicine specialists agreed on guidance after reviewing the research.' },
+  group: { name: 'Large training study', link: 'Training study', plain: 'Everyone followed the same program, and researchers measured how much each person changed.' },
 };
 
 export type Chart =
-  | { type: 'field'; count: number; noun: string; group?: number }
+  | { type: 'field'; count: number; noun: string; people?: boolean }
   | { type: 'range'; from: number; to: number; max: number; unit: string; base?: string; caption: string; ticks: readonly number[]; about?: { at: number; label: string } }
   | { type: 'share'; items: readonly { label: string; value: number; display: string }[]; of: string }
   | { type: 'level'; a: string; b: string; result: string; weeks?: number }
@@ -32,7 +32,7 @@ export type SourceId = 'currier' | 'peterson' | 'marzuca' | 'who' | 'elgaddal' |
 export type Topic = 'Getting stronger' | 'How much, how often' | 'Moving well' | 'Starting safely' | 'Staying with it';
 export type Citation = Readonly<{ text: string; url: string; link: string }>;
 export type Source = Readonly<{
-  id: SourceId; topic: Topic; kind: Kind; /** Shown on the small links: author and year. */ tag: string; /** Short name in the list. */ name: string;
+  id: SourceId; topic: Topic; kind: Kind; /** Shown on the small links: author and year. */ tag: string; /** Short name in the list. */ name: string; /** Replaces the usual link text where it would run long. */ link?: string;
   finding: string; who: string; limit: string; choice: string; chart: Chart; cites: readonly Citation[];
 }>;
 
@@ -87,7 +87,7 @@ export const SOURCES: readonly Source[] = [
   {
     id: 'momma', topic: 'How much, how often', kind: 'cohort', tag: 'Momma 2022', name: 'Minutes that add up',
     finding: 'About 30 to 60 minutes of strengthening a week was linked to a 10 to 20% lower risk of early death.',
-    who: '16 long follow-up studies, combined.',
+    who: '16 follow-up studies, combined.',
     limit: 'This is a link. People who train may differ in other ways, so it cannot show that the training was the cause.',
     choice: 'We show your weekly minutes beside that range, so you can see that a modest week counts.',
     chart: { type: 'range', from: 30, to: 60, max: 120, unit: ' min', caption: 'Strengthening a week in the studied range', ticks: [0, 30, 60, 90, 120] },
@@ -148,7 +148,7 @@ export const SOURCES: readonly Source[] = [
     cites: [doi('Dunlop DD et al. 2019. American Journal of Preventive Medicine.', '10.1016/j.amepre.2018.12.017')],
   },
   {
-    id: 'arthritis', topic: 'Moving well', kind: 'guideline', tag: 'Three guidelines', name: 'Knees and hips with osteoarthritis',
+    id: 'arthritis', topic: 'Moving well', kind: 'guideline', tag: 'Three guidelines', link: 'Three guidelines', name: 'Knees and hips with osteoarthritis',
     finding: 'Major guidelines name exercise and education as core care for knee and hip osteoarthritis.',
     who: 'Written for people with knee or hip osteoarthritis.',
     limit: 'They recommend exercise in general. None of them endorses Form.',
@@ -192,7 +192,7 @@ export const SOURCES: readonly Source[] = [
     cites: [{ text: 'Hubal MJ et al. 2005. Medicine & Science in Sports & Exercise.', url: 'https://pubmed.ncbi.nlm.nih.gov/15947721/', link: 'PubMed 15947721' }],
   },
   {
-    id: 'habit', topic: 'Staying with it', kind: 'cohort', tag: 'Lally 2010, Singh 2024', name: 'How long a habit takes',
+    id: 'habit', topic: 'Staying with it', kind: 'cohort', tag: 'Lally 2010, Singh 2024', link: 'Two studies of habit', name: 'How long a habit takes',
     finding: 'New habits typically took about two months to settle, anywhere from 18 to 254 days.',
     who: 'One small follow-up study, and 20 studies combined.',
     limit: 'There is no fixed timeline. Missing one day did not set people back.',
@@ -215,7 +215,7 @@ export const SOURCES: readonly Source[] = [
     who: '250 people who had just joined a gym.',
     limit: 'It followed new gym members, so people training at home may differ.',
     choice: 'You can swap any movement you dislike, and the plan keeps the same muscles working.',
-    chart: { type: 'field', count: 250, noun: 'new gym members' },
+    chart: { type: 'field', count: 250, noun: 'new gym members', people: true },
     cites: [doi('Gjestvang C et al. 2021. Frontiers in Psychology.', '10.3389/fpsyg.2021.638928')],
   },
 ];
@@ -227,6 +227,8 @@ export function sourceOf(id: SourceId): Source {
   if (!source) throw new Error(`Unknown source ${id}`);
   return source;
 }
+/** "Trial, Halonen 2024": what it is, then who and when. */
+export const linkText = (source: Source): string => (source.link ?? `${KINDS[source.kind].link}, ${source.tag}`);
 export const isSourceId = (value: string): value is SourceId => BY_ID.has(value as SourceId);
 
 /** Said out loud in the flow, so nobody has to go looking for it. */

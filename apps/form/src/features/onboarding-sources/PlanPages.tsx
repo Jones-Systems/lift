@@ -1,11 +1,11 @@
-// The plan, the way into the first workout, and the workout itself once someone has opened it on purpose.
-import { useEffect, useRef, useState } from 'react';
+// The plan, and the only way into the first workout: a page that names it, lists it and waits to be confirmed.
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../shared/icons';
-import { countOf, DAY_NAMES, doseText, holdFirst, loadText, planMoves, planRules, spokenDays, upcoming, weekMinutes, type Edits, type Move, type Part, type SetPlan } from './model';
+import { countOf, doseText, holdFirst, loadText, planMoves, planRules, spokenDays, upcoming, type Edits, type Move, type Part, type SetPlan } from './model';
 import { Notice, StopSigns, type StepProps } from './questions';
 import { R, S, SIZE } from './tokens';
-import { Button, Chip, Heading, Label, Open, PageMark, Settle, SourceLink, Tabs, Txt, UndoLine, useLook } from './ui';
+import { Button, Chip, Heading, Open, Settle, SourceLink, Tabs, Txt, UndoLine, useLook } from './ui';
 
 type View3 = 'moves' | 'rules' | 'ahead';
 export type PlanProps = StepProps & { view?: View3 };
@@ -67,6 +67,22 @@ function MoveRow({ move, open, onToggle, change, onUndo, onEdit }: { move: Move;
     </View>
   );
 }
+/** Keeping the plan, or signing in. An account is offered once, last, and never needed for the first workout. */
+export function KeepSheet({ mode, day, onKeep, onClose, bottom }: { mode: 'keep' | 'sign-in'; day: string; onKeep: () => void; onClose: () => void; bottom: number }) {
+  const { palette: c } = useLook(), [tried, setTried] = useState<string | null>(null), keep = mode === 'keep';
+  return (
+    <View style={[s.confirm, { backgroundColor: c.page, paddingBottom: bottom + S.s20 }]} accessibilityViewIsModal testID="sources-keep-sheet">
+      <Txt role="title" accessibilityRole="header">{keep ? `Keep it for ${day}` : 'Welcome back'}</Txt>
+      <Txt tone="soft">{keep ? 'Your plan can stay on this phone. An account also keeps it on your other devices.' : 'Sign in, and your plan and history come with you.'}</Txt>
+      {tried ? <Notice text={`${tried} would open here. This is a preview, so no account is created.`} /> : null}
+      <Button label="Continue with Apple" onPress={() => setTried('Sign in with Apple')} testID="sources-apple" />
+      <Button label="Continue with email" kind="soft" onPress={() => setTried('Email sign-in')} testID="sources-email" />
+      <Button label={keep ? 'Keep it on this phone' : 'Not now'} kind="plain" onPress={keep ? onKeep : onClose} testID="sources-keep-local" />
+      <Txt role="small" tone="soft" center>By continuing you agree to the Terms and Privacy Policy.</Txt>
+    </View>
+  );
+}
+
 function Stepper({ label, value, unit, onLess, onMore, testID }: { label: string; value: string; unit?: string; onLess: () => void; onMore: () => void; testID: string }) {
   const { palette: c } = useLook();
   return (
@@ -78,12 +94,13 @@ function Stepper({ label, value, unit, onLess, onMore, testID }: { label: string
   );
 }
 
-export function BeginStep({ a, set, edits, agreed, setAgreed, cleared, setCleared }: StepProps & { agreed: boolean; setAgreed: (x: boolean) => void; cleared: boolean; setCleared: (x: boolean) => void }) {
+export function BeginStep({ a, set, edits, agreed, setAgreed, cleared, setCleared, kept, onUnkeep }: StepProps & { agreed: boolean; setAgreed: (x: boolean) => void; cleared: boolean; setCleared: (x: boolean) => void; kept: string | null; onUnkeep: () => void }) {
   const { palette: c } = useLook(), [signs, setSigns] = useState(false), hold = holdFirst(a), moves = planMoves(a, edits), first = upcoming(a, new Date(), 1)[0];
   return (
     <>
       <Heading title={hold ? 'Your plan is ready to wait' : 'Your first workout is ready'} lead={hold ? 'Check with a clinician first. Everything you chose is kept.' : `Planned for ${first?.label ?? 'your first day'}. Nothing starts until you say so.`} />
       <View style={[s.card, { backgroundColor: c.wash }]}><Txt role="heading">Full body, first session</Txt><Txt tone="soft">{`About ${a.minutes} minutes · ${countOf(moves.length, 'movement')}`}</Txt><Txt style={s.names}>{moves.map((m) => m.name).join(', ')}</Txt></View>
+      {kept ? <UndoLine text={`Kept on this phone for ${kept}.`} onUndo={onUnkeep} testID="sources-unkeep" /> : null}
       {hold ? <><Notice text="One of your answers suggests getting advice before you begin. Form cannot assess it." /><Check on={cleared} onPress={() => setCleared(!cleared)} text="A clinician has told me I can start" testID="sources-cleared" /></> : null}
       <Check on={agreed} onPress={() => setAgreed(!agreed)} text="I understand that Form gives general exercise guidance, not medical care" testID="sources-agree" />
       <Pressable testID="sources-begin-signs" accessibilityRole="button" accessibilityState={{ expanded: signs }} onPress={() => setSigns((x) => !x)} style={s.disclose}><Txt role="strong" style={s.fill}>When to stop and get help</Txt><Icon name={signs ? 'chevron-up' : 'chevron-down'} size="standard" color={c.ink} /></Pressable>
@@ -111,51 +128,6 @@ export function ConfirmStart({ a, edits, onStart, onClose, bottom }: Pick<StepPr
   );
 }
 
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-export function Workout({ a, edits, onClose, top, bottom }: Pick<StepProps, 'a' | 'edits'> & { onClose: () => void; top: number; bottom: number }) {
-  const { palette: c } = useLook(), moves = planMoves(a, edits), [index, setIndex] = useState(0), [done, setDone] = useState<Record<string, number>>({}), [running, setRunning] = useState(false), [seconds, setSeconds] = useState(0), [last, setLast] = useState<Part | null>(null);
-  const move = moves[index], logged = done[move.part] ?? 0, total = moves.reduce((n, m) => n + m.sets.length, 0), sum = moves.reduce((n, m) => n + (done[m.part] ?? 0), 0), finished = sum === total, timer = useRef<ReturnType<typeof setInterval> | null>(null);
-  useEffect(() => { if (!running || finished) return undefined; timer.current = setInterval(() => setSeconds((x) => x + 1), 1000); return () => { if (timer.current) clearInterval(timer.current); }; }, [running, finished]);
-  const log = () => { setDone((d) => ({ ...d, [move.part]: logged + 1 })); setLast(move.part); };
-  const undo = () => { if (last) setDone((d) => ({ ...d, [last]: Math.max(0, (d[last] ?? 0) - 1) })); setLast(null); };
-  return (
-    <View style={[s.workout, { paddingTop: top, paddingBottom: bottom + S.s16 }]} testID="sources-workout">
-      <View style={s.workoutBar}>
-        <Pressable testID="sources-workout-close" accessibilityRole="button" accessibilityLabel="Close workout" onPress={onClose} style={s.icon}><Icon name="x" size="standard" color={c.ink} /></Pressable>
-        <Txt role="heading" accessibilityLabel={`Time ${clock(seconds)}`}>{clock(seconds)}</Txt>
-        {running && !finished ? <Pressable testID="sources-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={() => setRunning(false)} style={s.icon}><Icon name="pause" size="standard" color={c.ink} /></Pressable> : <View style={s.icon} />}
-      </View>
-      <View style={s.track}>{moves.map((m, i) => (
-        <Pressable key={m.part} testID={`sources-track-${m.part}`} accessibilityRole="button" accessibilityLabel={`${m.name}, ${done[m.part] ?? 0} of ${m.sets.length} sets`} onPress={() => setIndex(i)} style={s.trackPart}>
-          <View style={[s.trackMark, { backgroundColor: i === index ? c.mark : (done[m.part] ?? 0) >= m.sets.length ? c.mark : c.ghost, height: i === index ? S.s12 : S.s6 }]} />
-          <View style={s.trackSets}>{m.sets.map((_, n) => <View key={n} style={[s.trackSet, { backgroundColor: n < (done[m.part] ?? 0) ? c.mark : c.ghost }]} />)}</View>
-        </Pressable>
-      ))}</View>
-      <ScrollView style={s.fill} contentContainerStyle={s.workoutBody} showsVerticalScrollIndicator={false}>
-        {finished ? (
-          <View style={s.gap8}><Txt role="hero" accessibilityRole="header">First workout done</Txt><Txt role="lead" tone="soft">{`${countOf(total, 'set')} across ${countOf(moves.length, 'movement')}, in ${clock(seconds)}. A day or two of mild soreness is common.`}</Txt><SourceLink id="niemeijer" /></View>
-        ) : (
-          <View key={move.part} style={s.gap8}>
-            <Settle><Txt role="title" accessibilityRole="header">{move.name}</Txt></Settle>
-            {move.cues.map((cue, i) => <Settle key={cue} order={i + 1} style={s.cue}><Txt role="strong" tone="mark" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></Settle>)}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.sets}>{move.sets.map((x, i) => (
-              <View key={i} style={[s.set, { backgroundColor: i < logged ? c.pick : c.raised, borderColor: i === logged ? c.mark : 'transparent', borderWidth: SIZE.stroke }]}>
-                <Label role="metaStrong" color={i < logged ? c.onPick : c.soft}>{i < logged ? 'Done' : `Set ${i + 1}`}</Label><Label role="figureSmall" color={i < logged ? c.onPick : c.ink}>{`${x.reps}`}</Label><Label role="meta" color={i < logged ? c.onPickSoft : c.soft}>{`${move.unit} · ${loadText(move, x)}`}</Label>
-              </View>
-            ))}</ScrollView>
-            {last ? <UndoLine text="Set logged." onUndo={undo} testID="sources-workout-undo" /> : <Txt role="meta" tone="soft">Finish each set feeling you could do one or two more.</Txt>}
-            <SourceLink id="refalo" />
-          </View>
-        )}
-      </ScrollView>
-      {finished ? <Button label="Back to my plan" onPress={onClose} testID="sources-workout-done" />
-        : !running ? <Button label={seconds ? 'Continue' : 'Start the clock'} icon="play" onPress={() => setRunning(true)} testID="sources-workout-start" />
-          : logged < move.sets.length ? <Button label={`Log set ${logged + 1}`} icon="check" onPress={log} testID="sources-workout-log" />
-            : <Button label={`Next: ${moves[moves.findIndex((m) => (done[m.part] ?? 0) < m.sets.length)]?.name ?? ''}`} icon="arrow-right" onPress={() => { setLast(null); setIndex(moves.findIndex((m) => (done[m.part] ?? 0) < m.sets.length)); }} testID="sources-workout-next" />}
-    </View>
-  );
-}
-export { DAY_NAMES, PageMark, weekMinutes };
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, gap4: { gap: S.s4 }, gap8: { gap: S.s8 },
@@ -166,6 +138,4 @@ const s = StyleSheet.create({
   swaps: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, card: { borderRadius: R.block, padding: S.s20, gap: S.s4 }, names: { marginTop: S.s8 }, check: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s14 }, box: { width: S.s28, height: S.s28, borderRadius: S.s8, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' },
   disclose: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center' },
   confirm: { borderTopLeftRadius: R.sheet, borderTopRightRadius: R.sheet, paddingHorizontal: S.s24, paddingTop: S.s28, gap: S.s10 }, confirmList: { flexGrow: 0, flexShrink: 1 }, confirmRow: { minHeight: S.s40, flexDirection: 'row', alignItems: 'center', gap: S.s12 },
-  workout: { flex: 1, paddingHorizontal: S.s24 }, workoutBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -S.s12 }, icon: { width: SIZE.target, height: SIZE.target, alignItems: 'center', justifyContent: 'center' },
-  track: { flexDirection: 'row', gap: S.s6, paddingBottom: S.s8 }, trackPart: { flex: 1, minHeight: SIZE.target, justifyContent: 'center', gap: S.s6 }, trackMark: { borderRadius: R.full }, trackSets: { flexDirection: 'row', gap: S.s4 }, trackSet: { flex: 1, height: S.s4, borderRadius: R.full }, workoutBody: { paddingVertical: S.s12 },
 });

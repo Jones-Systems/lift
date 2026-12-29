@@ -137,7 +137,7 @@ const PARTS: readonly PartSpec[] = [
     part: 'push', works: 'Chest, shoulders and arms', life: 'Pushing a heavy door, or yourself up from the floor.', why: 'Your last one or two reps stay in reserve. In a small trial, that grew muscle about as much as going to the limit.', source: 'refalo', from: 20, reps: [8, 8, 8], unit: 'reps',
     options: [
       { name: 'Chest press machine', load: 'machine', needs: ['gym'], avoid: ['shoulders'], cues: ['Set the handles level with your chest.', 'Press without lifting your shoulders.', 'Come back slowly.'] },
-      { name: 'Floor press, palms facing in', load: 'weight', needs: ['dumbbells'], cues: ['Lie down with your knees bent.', 'Keep your elbows close to your sides.', 'Press up, and let your arms touch down softly.'] },
+      { name: 'Floor press', load: 'weight', needs: ['dumbbells'], cues: ['Lie down, knees bent, palms facing each other.', 'Keep your elbows close to your sides.', 'Press up, and let your arms touch down softly.'] },
       { name: 'Counter push-up', load: 'body', avoid: ['wrists', 'shoulders'], cues: ['Hands on a counter, feet back.', 'Keep one long line from head to heels.', 'Lower your chest, then press away.'] },
       { name: 'Wall push-up', load: 'body', cues: ['Stand an arm’s length from a wall.', 'Bend your elbows until your nose is near it.', 'Press back to straight arms.'] },
     ],
@@ -154,7 +154,7 @@ const PARTS: readonly PartSpec[] = [
   {
     part: 'calves', works: 'Calves and balance', life: 'Stairs, curbs, and standing on one leg to put on a shoe.', why: 'Reviews of healthy adults found that resistance training improved balance and walking speed.', source: 'currier', from: 30, reps: [10, 12, 12], unit: 'reps',
     options: [
-      { name: 'Calf raise, hand on a wall', load: 'body', cues: ['Rest your fingertips on a wall.', 'Rise onto the balls of your feet.', 'Pause, then lower slowly.'] },
+      { name: 'Calf raise', load: 'body', cues: ['Rest your fingertips on a wall.', 'Rise onto the balls of your feet.', 'Pause, then lower slowly.'] },
       { name: 'Step-up', load: 'body', avoid: ['knees', 'balance'], cues: ['Use a low, solid step with a rail nearby.', 'Place your whole foot on it.', 'Stand up, then step down slowly.'] },
     ],
   },
@@ -208,7 +208,7 @@ export function doseText(move: Move): string {
   const reps = move.sets.map((s) => s.reps), same = reps.every((r) => r === reps[0]);
   const unit = move.unit === 'reps' ? ' reps' : move.unit === 'steps' ? ' steps' : ' each side';
   const loads = [...new Set(move.sets.map((s) => loadText(move, s)))];
-  return `${countOf(move.sets.length, 'set')} of ${same ? reps[0] : reps.join(' and ')}${unit} · ${loads.join(' then ').toLowerCase().replace(/ lb/g, ' lb')}`;
+  return `${countOf(move.sets.length, 'set')} · ${same ? reps[0] : reps.join(' then ')}${unit} · ${loads.join(' then ').toLowerCase().replace(/ lb/g, ' lb')}`;
 }
 
 /** The choices behind the whole plan. `source: null` marks Form's own judgment, and says so. */
@@ -217,7 +217,7 @@ export function planRules(a: Answers): Rule[] {
   const n = a.days.length, sets = setCount(a), total = weekMinutes(a);
   return [
     { id: 'days', value: countOf(n, 'day'), title: 'a week', why: weekNote(a).text, source: weekNote(a).source },
-    { id: 'minutes', value: `${total} min`, title: 'a week in all', why: total < 30 ? 'Below the 30 to 60 minutes most studied, and still worth doing.' : total <= 60 ? 'Inside the 30 to 60 minutes a week that was linked to a lower risk of early death.' : 'Above the 30 to 60 minutes most studied. That range is a reference, not a limit.', source: 'momma' },
+    { id: 'minutes', value: `${total} min`, title: 'a week in all', why: total < 30 ? 'A little under the 30 to 60 minutes linked to a lower risk of early death, and still worth doing.' : total <= 60 ? 'Inside the 30 to 60 minutes a week that was linked to a lower risk of early death.' : 'Above the 30 to 60 minutes linked to a lower risk of early death. You do not need more to begin.', source: 'momma' },
     { id: 'sets', value: countOf(sets, 'set'), title: 'of each movement', why: sets === 2 ? 'Gym records show strength building on single sets, so two is a sensible place to begin.' : 'You already train most weeks, so there is room for a third. Single sets built strength too, so drop one on a busy day.', source: 'steele' },
     { id: 'effort', value: '1 to 2 reps', title: 'left at the end of each set', why: 'In a small trial, stopping a little short grew muscle about as much.', source: 'refalo' },
     { id: 'reps', value: '8 to 12 reps', title: 'to begin with', why: 'This one is Form’s own starting judgment, not a study’s. After your first session, your log decides.', source: null },
