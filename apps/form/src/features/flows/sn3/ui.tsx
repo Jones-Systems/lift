@@ -26,7 +26,7 @@ export const glide = (calm: boolean, what: string, time: number = ms.settle): ob
 type PressProps = { onPress: () => void; label?: string; children: ReactNode; style?: StyleProp<ViewStyle>; pressed?: string; testID?: string; role?: AccessibilityRole; selected?: boolean; expanded?: boolean; hint?: string };
 export function Press({ onPress, label, children, style, pressed = c.quietPressed, testID, role = 'button', selected, expanded, hint }: PressProps) {
   return (
-    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ selected, expanded }} aria-pressed={undefined}
+    <Pressable testID={testID} accessibilityRole={role} accessibilityLabel={label} accessibilityHint={hint} accessibilityState={{ selected, expanded }}
       onPress={onPress} style={({ pressed: down }) => [u.press, style, down && { backgroundColor: pressed }]}>{children}</Pressable>
   );
 }

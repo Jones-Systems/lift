@@ -13,7 +13,7 @@ const ROOMY = 780;
 export function Today({ st, send }: Props) {
   const large = useLarge(), roomy = useWindowDimensions().height >= ROOMY && !large;
   const rest = remaining(st), done = doneSets(st).length, out = st.sets.length - done - rest.length, open = openParts(st), over = !rest.length || !!st.closed;
-  const title = st.closed ? `${sets(done)} done today` : !rest.length ? (out ? `${sets(done)} done today` : `All ${done} sets done`) : `${sets(rest.length)} to go`;
+  const title = st.closed ? `${sets(done)} done` : !rest.length ? (out ? `${sets(done)} done` : `All ${done} sets done`) : `${sets(rest.length)} to go`;
   const aside = st.closed ? 'Today is finished.' : !rest.length ? 'Saved as one workout.' : `About ${minutes(rest)} minutes`;
   return (
     <View style={t.fill} testID="sn3-today">
@@ -25,7 +25,7 @@ export function Today({ st, send }: Props) {
           <Txt role="small" color={c.soft}>{aside}</Txt>
           <Txt role="small" color={c.soft}>{`${done} of ${st.sets.length} done${out ? `, ${out} left out` : ''}`}</Txt>
         </View>
-        {over ? null : <Split st={st} send={send} />}
+        {over || (st.asking && !roomy) ? null : <Split st={st} send={send} />}
         <View style={t.list}>
           {st.closed ? <Closed st={st} send={send} /> : null}
           {st.parts.map((p) => <PartRow key={p.id} st={st} send={send} part={p} over={over} roomy={roomy} />)}
@@ -56,7 +56,7 @@ function Split({ st, send }: Props) {
 
 function PartRow({ st, send, part, over, roomy }: Props & { part: Part; over: boolean; roomy: boolean }) {
   const rows = inPart(st, part.id), rest = rows.filter((r) => !r.log && !r.out), moves = movesIn(rows), logged = rows.filter((r) => r.log), finished = !rest.length;
-  const mine = st.part === part.id, isOpen = !st.closed && (mine || (roomy && !finished)), single = moves.length === 1, m = moveOf(moves[0]);
+  const mine = st.part === part.id, isOpen = !st.closed && (mine || (roomy && !finished)), m = moveOf(moves[0]), single = moves.length === 1 && part.name === m.name;
   const last = logged[logged.length - 1]?.log?.at;
   const right = finished ? (logged.length ? last : 'Left out') : st.closed ? LATER[st.closed].short : `${minutes(rest)} min`;
   const under = finished ? `${sets(logged.length)} done` : logged.length ? `${logged.length} done, ${rest.length} left` : single ? `${plan(m.id, rest.length)}` : moves.map((id, i) => (i ? moveOf(id).name.toLowerCase() : moveOf(id).name)).join(', ');

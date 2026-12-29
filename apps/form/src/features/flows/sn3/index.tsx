@@ -4,7 +4,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { preparePerson } from './Person';
-import { reducer, screenName, stateFor } from './plan';
+import { current, reducer, screenName, stateFor } from './plan';
 import { c, z } from './tokens';
 import { Today } from './Today';
 import { Env } from './ui';
@@ -22,7 +22,8 @@ export function SnacksThatCount({ state }: { state?: string }) {
     const listen = AccessibilityInfo.addEventListener('reduceMotionChanged', setCalm); return () => { here = false; listen.remove(); };
   }, []);
   // The person loads while Today is being read, so starting a part answers at once.
-  useEffect(() => { const id = setTimeout(preparePerson, 300); return () => clearTimeout(id); }, []);
+  const next = st.screen === 'work' ? null : current(st)?.move ?? null;
+  useEffect(() => { if (!next) return undefined; const id = setTimeout(() => preparePerson(next), 300); return () => clearTimeout(id); }, [next]);
   const name = screenName(st);
   // After the gallery's own message, so a page that frames this flow ends on the screen that shows.
   useEffect(() => {

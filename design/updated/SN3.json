@@ -2,7 +2,7 @@
   "code": "SN3",
   "new": true,
   "title": "Do today’s workout in parts, and see what is left",
-  "state": "draft",
+  "state": "ready",
   "summary": "Today’s planned workout is one list of sets that you divide into parts, do one part at a time, and stop whenever you like; every finished set comes off one count.",
   "changes": [
     "Choose one go, 2, 3 or 6 parts and watch the same plan divide; the big number always says how many sets are left.",

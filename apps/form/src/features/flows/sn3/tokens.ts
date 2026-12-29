@@ -24,7 +24,7 @@ export type Role = keyof typeof type;
 export const s = { x2: 2, x4: 4, x6: 6, x8: 8, x12: 12, x16: 16, x20: 20, x24: 24, x32: 32 } as const;
 export const z = {
   gutter: 20, target: 48, row: 44, button: 58, radius: 18, pill: 29, bar: 12, barThin: 8, barTall: 20, seg: 3, segGap: 3, partGap: 14, partGapThin: 9, step: 52, icon: 22, stroke: 2.4, outline: 1,
-  widest: 480, chip: 56, valueWide: 92, least: 210, top: 12, faded: 0.45, rise: 6,
+  widest: 480, chip: 56, valueWide: 92, least: 210, leastLarge: 150, top: 12, faded: 0.45, rise: 6,
 } as const;
 export const ms = { quick: 180, settle: 420, tone: 420 } as const;
 
@@ -32,6 +32,9 @@ export const ms = { quick: 180, settle: 420, tone: 420 } as const;
 export const clothes = {
   main: ['#8fb7ae', '#5f9a8d', '#3c7c6e'], help: ['#8fb7ae', '#5f9a8d', '#3c7c6e'], halo: ['#5f9a8d', '#5f9a8d'],
   skin: '#c2906f', blush: '#bd8868', hair: '#39302c', face: '#2c2624',
-  top: '#d5dad5', trim: '#c2906f', shorts: '#6f858a', sock: '#d5dad5', shoe: '#a9b5b5', sole: '#d5dad5',
+  top: '#b3c1bc', trim: '#c2906f', shorts: '#5f757b', sock: '#b3c1bc', shoe: '#74868a', sole: '#8a9a9c',
   shadeTint: '#8f8f8c', shadow: '#06191a', shade: 0.36, steel: '#c4ced0', plate: '#54696d', plateInner: '#6d8286', bench: '#54696d',
 } as const;
+
+/** Where the person is drawn once ahead of time, as plain CSS (web only). */
+export const outOfSight = { position: 'fixed', left: '-100px', top: '0', width: '48px', height: '48px', visibility: 'hidden' } as const;

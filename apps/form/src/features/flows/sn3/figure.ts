@@ -10,7 +10,7 @@ import { createBody, type AnatomyHeader } from '../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../shared/figure3d/player';
 import { MOVES, type MoveKey } from './plan';
-import { clothes, ms } from './tokens';
+import { clothes, ms, outOfSight } from './tokens';
 
 export type Pose = { move: MoveKey; tone: string; /** Goes up by one for each time the movement should be shown. */ plays: number; calm: boolean; top: number; bottom: number };
 /** Camera turn, height and closeness. */
@@ -26,7 +26,7 @@ const lookOn = (tone: string): Look => ({ ...clothes, sky: [tone, tone], disc: t
 export class Person {
   private readonly canvas = document.createElement('canvas'); private readonly renderer: FormRenderer; private readonly player: MotionPlayer;
   private host: HTMLElement | null = null; private pose: Pose | null = null; private yaw = 0; private raf = 0; private last = 0; private repsLeft = 0; private shown = ''; private dirty = true;
-  private from: string = clothes.shadow; private to: string = clothes.shadow; private blend = 1; private drag: number | null = null; private live: (() => void) | null = null;
+  private from: string = clothes.shadow; private to: string = clothes.shadow; private blend = 1; private drag: number | null = null; private live: (() => void) | null = null; private warm = false;
 
   constructor(figure: ReturnType<typeof readFigure>) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
@@ -45,6 +45,15 @@ export class Person {
     for (const name of ['pointerup', 'pointercancel'] as const) el.addEventListener(name, () => { this.drag = null; });
   }
   attach(host: HTMLElement, live: () => void): void { this.host = host; this.live = live; this.pose = null; host.append(this.canvas); }
+  /** Works out a movement and draws it once out of sight, so the screen that shows it does not have to wait. */
+  prepare(move: MoveKey): void {
+    if (this.host) return;
+    if (this.warm) { this.player.preload(EXERCISE_FILES[move]); return; }
+    this.warm = true; const aside = document.createElement('div');
+    Object.assign(aside.style, outOfSight);
+    this.player.load(EXERCISE_FILES[move]);
+    window.setTimeout(() => { if (this.host) return; document.body.append(aside); aside.append(this.canvas); this.paint({ move, tone: this.to, plays: 0, calm: true, top: 0, bottom: 0 }); if (!this.host) this.canvas.remove(); aside.remove(); }, 60);
+  }
   detach(host: HTMLElement): void { if (this.host !== host) return; this.host = null; this.canvas.remove(); this.player.suspend(); }
   set(pose: Pose): void {
     const was = this.pose; this.pose = pose; this.player.load(EXERCISE_FILES[pose.move]);

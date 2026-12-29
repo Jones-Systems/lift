@@ -3,8 +3,9 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { PersonProps } from './personProps';
+import type { MoveKey } from './plan';
 
-export function preparePerson(): void { /* Nothing to load here. */ }
+export function preparePerson(_move: MoveKey): void { /* Nothing to load here. */ }
 export function PersonStage({ tone, onLive }: PersonProps) {
   useEffect(() => { onLive?.(false); }, [onLive]);
   return <View style={[StyleSheet.absoluteFill, { backgroundColor: tone }]} />;

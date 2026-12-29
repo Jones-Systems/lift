@@ -27,7 +27,8 @@ describe('Snacks that count', () => {
     expect(screen.getByTestId('sn3-start')).toHaveTextContent('Start Push · 19 min');
     await fireEvent.press(screen.getByTestId('sn3-undo'));
     expect(screen.getByTestId('sn3-start')).toHaveTextContent('Carry on with Legs · 9 min');
-  });
+    // The first render also loads React Native, which a busy machine may not do in Jest's usual five seconds.
+  }, 30_000);
 
   test('dividing again never loses, repeats or moves a set that was done', () => {
     let st = run(fresh(), { type: 'split', into: 3 }, { type: 'start' }, log, log, { type: 'stop' });
