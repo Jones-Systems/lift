@@ -58,12 +58,12 @@ export function Switch({ on, label, onChange, testID, disabled }: { on: boolean;
     </Tap>
   );
 }
-export function Seg<V extends string>({ value, options, onChange, label, testID }: { value: V; options: readonly { value: V; label: string; disabled?: boolean }[]; onChange: (v: V) => void; label: string; testID?: string }) {
-  const { x } = useLook();
+export function Seg<V extends string>({ value, options, onChange, label, testID }: { value: V; options: readonly { value: V; label: string; disabled?: boolean; /** The tone it takes when chosen. */ tone?: Tone }[]; onChange: (v: V) => void; label: string; testID?: string }) {
+  const { x } = useLook(), chosen = options.find((o) => o.value === value)?.tone ?? 'ink', ink: Tone = chosen === 'ink' || chosen === 'accent' ? 'on' : 'ink';
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={x('row bg-quiet r-22 p-3')}>
       {options.map((o) => <Tap key={o.value} role="radio" on={o.value === value} disabled={o.disabled} label={`${label}: ${o.label}`} testID={testID ? `${testID}-${o.value}` : undefined} onPress={() => onChange(o.value)}
-        style={x(`fill row mid minh-44 px-8 r-20 ${o.value === value ? 'bg-ink' : ''}`)}><T k="note" c={o.value === value ? 'on' : 'soft'} middle>{o.label}</T></Tap>)}
+        style={x(`fill row mid minh-44 px-8 r-20 ${o.value === value ? `bg-${chosen}` : ''}`)}><T k="note" c={o.value === value ? ink : 'soft'} middle>{o.label}</T></Tap>)}
     </View>
   );
 }

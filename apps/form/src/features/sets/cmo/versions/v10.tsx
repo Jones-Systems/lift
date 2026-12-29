@@ -25,7 +25,7 @@ function Today() {
   return (
     <Page back={false} tight foot={<StartButton />}>
       <View style={x('row between gap-8')}>
-        <Tap testID="cmo-setup" label={`Setup: ${now?.name ?? 'Your own'}. Change`} onPress={() => { act({ type: 'settle' }); go('change'); }} style={x('row gap-8 minh-46 px-16 r-23 bg-quiet shrink')}><T k="note">{now?.name ?? 'Your own setup'}</T><Icon name="chevrons-left-right" s={18} c="soft" /></Tap><Gear />
+        <Tap testID="cmo-setup" label={`Setup: ${now?.name ?? 'Your own'}. Change`} onPress={() => { act({ type: 'settle' }); go('change'); }} style={x('row gap-8 minh-46 px-16 r-23 bg-quiet shrink')}><T k="note" c="soft">Setup</T><T k="note" style={x('shrink')}>{now?.name ?? 'Your own'}</T><Icon name="chevrons-left-right" s={18} c="soft" /></Tap><Gear />
       </View>
       {s.last ? <Changed text={s.last.text} note={s.last.parts.some((id) => !isOn(s, id)) ? 'Everything saved is kept.' : undefined} onUndo={() => act({ type: 'undo' })} /> : null}
       <View style={x('gap-2 pt-4')}><T k="small" c="soft">{DAY}</T><T k="title" header>{LIFT_TITLE}</T></View>
@@ -54,9 +54,9 @@ function Setups() {
             return (
               <Tap key={v.id} role="radio" on={i === at} testID={`cmo-setup-${v.id}`} label={`${v.name}. ${v.line}`} onPress={() => to(i)} style={[x(`r-24 p-18 gap-10 ${i === at ? 'bg-deep' : 'bg-quiet'}`), { width: wide }]}>
                 <View style={x('row between gap-8')}><T k="title">{v.name}</T>{same(v.level, s.level) ? <T k="note" c="accent">Now</T> : null}</View>
-                <T c="soft" style={x('minh-44')}>{v.line}</T>
-                <View style={x('row base gap-6')}><T k="big">{String(tabsOf(v.level).length)}</T><T k="strong">tabs</T><T k="big" style={x('pl-14')}>{String(n)}</T><T k="strong">{n === 1 ? 'notice a week' : 'notices a week'}</T></View>
-                <T style={x('minh-44')}>{on.length ? listed(on.map((p) => p.name)) : 'Nothing else'}</T>
+                <T c="soft" style={x('minh-24')}>{v.line}</T>
+                <View style={x('row base gap-6')}><T k="big">{String(tabsOf(v.level).length)}</T><T k="strong">tabs</T>{n ? <T k="strong" style={x('pl-12')}>up to</T> : null}<T k="big" style={x(n ? '' : 'pl-14')}>{String(n)}</T><T k="strong">{n === 1 ? 'notice a week' : 'notices a week'}</T></View>
+                <T>{on.length ? listed(on.map((p) => p.name)) : 'Nothing else'}</T>
               </Tap>
             );
           })}
@@ -64,8 +64,8 @@ function Setups() {
         <View style={x('row mid gap-0')} accessibilityRole="radiogroup" accessibilityLabel="Setups">{all.map((v, i) => <Tap key={v.id} role="radio" on={i === at} label={v.name} onPress={() => to(i)} style={x('w-32 h-32 center mid')}><View style={x(`round h-8 ${i === at ? 'w-20 bg-ink' : 'w-8 bg-deep'}`)} /></Tap>)}</View>
         <Rise key={shown.id} style={x('gap-6')} testID="cmo-diff">
           <T k="note" c="soft">{here ? 'This is what you have now' : `Compared with ${now?.name ?? 'your own setup'}`}</T>
-          {diff.map((id) => <View key={id} style={x('row top gap-12')}><Icon name={shown.level[id] === 'off' ? 'minus' : 'plus'} s={18} c={shown.level[id] === 'off' ? 'soft' : 'accent'} /><View style={x('fill')}><T k="strong">{part(id).name}</T><T k="small" c="soft">{shown.level[id] === 'off' ? keptLine([id]) : part(id).shows}</T></View></View>)}
           {needsInvite ? <Invite /> : null}
+          {diff.map((id) => <View key={id} style={x('row top gap-12')}><Icon name={shown.level[id] === 'off' ? 'minus' : 'plus'} s={18} c={shown.level[id] === 'off' ? 'soft' : 'accent'} /><View style={x('fill')}><T k="strong">{part(id).name}</T><T k="small" c="soft">{shown.level[id] === 'off' ? keptLine([id]) : part(id).shows}</T></View></View>)}
           {diff.includes('reminders') && shown.level.reminders !== 'off' && s.access.notices !== 'yes' ? <Needs id="reminders" /> : null}
         </Rise>
         <View style={x('row wrap gap-20')}><Btn kind="word" label="Change one part" testID="cmo-tune" onPress={() => go('tune')} />{now ? null : <Btn kind="word" label="Save mine as “This winter”" testID="cmo-save" onPress={() => save('This winter')} />}</View>

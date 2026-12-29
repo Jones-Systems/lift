@@ -1,12 +1,12 @@
 // 7. Just me, until a date. You do not decide about parts at all: you rest some of them for a while, and nothing comes
 // back by itself. Learned from holding the post while you are away. New: choosing what comes back, one by one, on the day.
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { DAY, Gear, keptLine, LIFT_LINE, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
-import { blocked, EVERYTHING, isOn, listed, NORMAL, NOTHING, onParts, part, PARTS, start, type Levels, type PartId } from '../model';
+import { are, blocked, EVERYTHING, isOn, listed, many, NORMAL, NOTHING, onParts, part, PARTS, start, type Levels, type PartId } from '../model';
 import { About, OwnPage, pieceWords, todayPieces } from '../parts';
 import { Invite, Needs } from '../shared';
-import { Btn, Changed, Icon, Pill, Rise, Switch, T, Tap, useLook, useOpen } from '../ui';
+import { Btn, Changed, Icon, Person, Pill, Rise, Switch, T, Tap, useLook, useOpen } from '../ui';
 
 const DATES = [{ id: 'week', label: 'A week', until: '5 January' }, { id: 'month', label: 'A month', until: '29 January' }, { id: 'march', label: 'Until March', until: '1 March' }, { id: 'open', label: 'Until I say', until: '' }] as const;
 const KINDS = [{ id: 'people', label: 'People and messages', line: 'Community and Coach rest.' }, { id: 'all', label: 'All but the workout', line: 'Every part rests.' }, { id: 'notices', label: 'Only the notices', line: 'Everything stays where it is, and nothing is sent.' }] as const;
@@ -16,7 +16,7 @@ const rests = (level: Levels, kind: Kind): readonly PartId[] => PARTS.filter((p)
 const useRest = () => { const { extra } = useApp(); return (extra.rest ?? null) as Rest | null; };
 
 function Today() {
-  const { s, act, open, go, put } = useApp(), { x } = useLook(), rest = useRest(), pieces = todayPieces(s), just = s.last;
+  const { s, act, open, go, put, size } = useApp(), { x, roomy } = useLook(), rest = useRest(), pieces = todayPieces(s), just = s.last;
   return (
     <Page back={false} foot={<StartButton />}>
       <View style={x('row between minh-44')}>
@@ -26,7 +26,7 @@ function Today() {
       <View style={x('gap-6')}><T k="small" c="soft">{DAY}</T><T k="title" header>{LIFT_TITLE}</T><T c="soft">{LIFT_LINE}</T></View>
       {just ? <Changed text={just.text} note={rest ? 'Nobody is told. Everything saved is kept.' : undefined} onUndo={() => { act({ type: 'undo' }); put({ rest: null }); }} /> : null}
       {pieces.map((p) => <Tap key={p.id} testID={`cmo-piece-${p.id}`} label={`${pieceWords(p.id).title}. ${pieceWords(p.id).line}`} onPress={() => open(p.id)} style={x('row between gap-12 minh-56')}><View style={x('fill gap-2')}><T k="head">{pieceWords(p.id).title}</T><T c="soft">{pieceWords(p.id).line}</T></View><Icon name="chevron-right" c="soft" /></Tap>)}
-      {!pieces.length ? <T c="soft">There is nothing else here today.</T> : null}
+      {!pieces.length && !roomy && size.height > 740 ? <View style={x('center pt-8')}><Person still="squat" high={250} label="A person at the bottom of a back squat" /></View> : null}
     </Page>
   );
 }
@@ -36,15 +36,15 @@ function Plan() {
   const when = DATES.find((d) => d.id === date)!, what = KINDS.find((k) => k.id === kind)!, parts = rests(s.level, kind), names = listed(parts.map((id) => part(id).name));
   const begin = () => {
     const level = { ...s.level }; for (const id of parts) level[id] = kind === 'notices' ? 'quiet' : 'off';
-    act({ type: 'all', level, text: kind === 'notices' ? 'All notices rest.' : `${names} ${parts.length > 1 ? 'rest' : 'rests'}.` }); put({ rest: { until: when.until, kind, parts } }); go('today');
+    act({ type: 'all', level, text: kind === 'notices' ? 'All notices rest.' : `${names} ${many(parts) ? 'rest' : 'rests'}.` }); put({ rest: { until: when.until, kind, parts } }); go('today');
   };
   return (
-    <Page title="Just me, for a while" foot={<Btn label={when.until ? `Rest them until ${when.until}` : 'Rest them until I say'} disabled={!parts.length} testID="cmo-rest" onPress={begin} />}>
-      <View style={x('gap-10')}><T k="note" c="soft">How long</T>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={x('ml--g mr--g')} contentContainerStyle={x('gap-8 px-g')} accessibilityRole="radiogroup">{DATES.map((d) => <Pill key={d.id} label={d.label} on={d.id === date} testID={`cmo-date-${d.id}`} onPress={() => setDate(d.id)} />)}</ScrollView></View>
+    <Page foot={<Btn label={when.until ? `Rest them until ${when.until}` : 'Rest them until I say'} disabled={!parts.length} testID="cmo-rest" onPress={begin} />}>
+      <View style={x('gap-14')}><View><T k="head">{when.until ? 'Just me until' : 'Just me'}</T><T k="big" header live>{when.until || 'for now'}</T></View>
+        <View style={x('row wrap gap-8')} accessibilityRole="radiogroup">{DATES.map((d) => <Pill key={d.id} label={d.label} on={d.id === date} testID={`cmo-date-${d.id}`} onPress={() => setDate(d.id)} />)}</View></View>
       <View style={x('gap-4')} accessibilityRole="radiogroup" accessibilityLabel="What rests"><T k="note" c="soft">What rests</T>
         {KINDS.map((k) => <Tap key={k.id} role="radio" on={k.id === kind} testID={`cmo-kind-${k.id}`} label={`${k.label}. ${k.line}`} onPress={() => setKind(k.id)} style={x(`row between gap-12 minh-64 r-20 px-16 ml--16 mr--16 ${k.id === kind ? 'bg-quiet' : ''}`)}><View style={x('fill py-10')}><T k="strong">{k.label}</T><T k="small" c="soft">{k.line}</T></View>{k.id === kind ? <Icon name="check" c="accent" /> : null}</Tap>)}</View>
-      <T>{parts.length ? `${kind === 'notices' ? 'Form sends you nothing' : `${names} ${parts.length > 1 ? 'leave' : 'leaves'} your screen and ${parts.length > 1 ? 'send' : 'sends'} nothing`}${when.until ? ` until ${when.until}. That day Form asks what you want back` : ' until you say so'}.` : `${what.label} is already resting.`}</T>
+      <T>{parts.length ? `${kind === 'notices' ? 'Form sends you nothing' : `${names} ${many(parts) ? 'leave' : 'leaves'} your screen and ${many(parts) ? 'send' : 'sends'} nothing`}${when.until ? ` until ${when.until}. That day Form asks what you want back` : ' until you say so'}.` : `${what.label} is already resting.`}</T>
       {parts.includes('community') ? <T c="soft">Your place in the group is kept. The group sees no sign that you are away.</T> : null}
       <Btn kind="word" label="Choose part by part instead" testID="cmo-parts" onPress={() => go('parts')} />
     </Page>
@@ -55,7 +55,7 @@ function Plan() {
 function Return() {
   const { s, act, go, put, extra } = useApp(), { x } = useLook(), rest = useRest(), due = extra.due === true, [want, setWant] = useState<readonly PartId[]>([]);
   if (!rest) return <Page title="Nothing is resting."><Btn kind="quiet" style={x('start')} label="Rest some parts" onPress={() => go('change')} /></Page>;
-  const bring = () => { const level = { ...s.level }; for (const id of want) level[id] = 'on'; act({ type: 'all', level, text: `${listed(want.map((id) => part(id).name))} ${want.length > 1 ? 'are' : 'is'} back.` }); const left = rest.parts.filter((id) => !want.includes(id)); put({ rest: null, due: false, left }); go('today'); };
+  const bring = () => { const level = { ...s.level }; for (const id of want) level[id] = 'on'; act({ type: 'all', level, text: `${listed(want.map((id) => part(id).name))} ${are(want)} back.` }); const left = rest.parts.filter((id) => !want.includes(id)); put({ rest: null, due: false, left }); go('today'); };
   return (
     <Page title={due ? `It is ${rest.until}. What would you like back?` : 'What would you like back?'} line={due ? undefined : `Resting${rest.until ? ` until ${rest.until}` : ''}. You can end it now, or part of it.`}
       foot={<><Btn label={want.length ? `Bring back ${want.length === 1 ? part(want[0]).name : `these ${want.length}`}` : 'Choose above, or stay'} disabled={!want.length} testID="cmo-bring" onPress={bring} /><Btn kind="word" style={x('middle')} label={due ? 'Stay just me, another month' : 'Leave everything resting'} testID="cmo-stay" onPress={() => { put({ rest: due ? { ...rest, until: '1 April' } : rest, due: false }); go('today'); }} /></>}>
@@ -92,7 +92,7 @@ function Parts() {
 
 function WayOut({ id }: { id: PartId }) {
   const { act, put, s, go } = useApp(), { x } = useLook(), p = part(id);
-  return <OwnPage id={id} off={`Do without ${p.name}`} on="Bring it back"><Btn kind="line" style={x('start')} label="Rest it until 1 March" testID="cmo-rest-one" onPress={() => { act({ type: 'all', level: { ...s.level, [id]: 'off' }, text: `${p.name} rests.` }); put({ rest: { until: '1 March', kind: 'people', parts: [id] } }); go('today'); }} /></OwnPage>;
+  return <OwnPage id={id} off={`Do without ${p.name}`} on="Bring it back"><Btn kind="line" style={x('start')} label="Rest it until 1 March" testID="cmo-rest-one" onPress={() => { act({ type: 'all', level: { ...s.level, [id]: 'off' }, text: `${p.name} ${many([id]) ? 'rest' : 'rests'}.` }); put({ rest: { until: '1 March', kind: 'people', parts: [id] } }); go('today'); }} /></OwnPage>;
 }
 const joined: Levels = { ...NORMAL, community: 'on' }, march: Rest = { until: '1 March', kind: 'people', parts: ['coach', 'community'] };
 export const v7: Version = {

@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Page, useApp } from './app';
-import { blocked, isOn, part, PARTS, type PartId, type State } from './model';
+import { blocked, isOn, part, PARTS, saved, type PartId, type State } from './model';
 import { Invite, Needs } from './shared';
 import { Btn, Changed, T, useX } from './ui';
 
@@ -16,7 +16,7 @@ export function About({ id, small }: { id: PartId; small?: boolean }) {
     <View style={x('gap-6')}>
       <T k={small ? 'body' : 'head'}>{p.does}</T>
       <T k="small" c="soft">{`${p.shows}. ${noticeWords(id)}.`}</T>
-      {s.deleted.includes(id) ? null : <T k="small" c="soft">{`Kept from before: ${keptWords(id)}.`}</T>}
+      {saved(s, id) ? <T k="small" c="soft">{`Kept from before: ${keptWords(id)}.`}</T> : null}
     </View>
   );
 }
@@ -33,7 +33,7 @@ export function OwnPage({ id, off, on, offText, children }: { id: PartId; off: s
   );
   return (
     <View style={x('gap-16')}>
-      {just ? <Changed text={just.text} note={`Kept: ${keptWords(id)}.`} onUndo={() => act({ type: 'undo' })} /> : null}
+      {just ? <Changed text={just.text} note={saved(s, id) ? `Kept: ${keptWords(id)}.` : undefined} onUndo={() => act({ type: 'undo' })} /> : null}
       <About id={id} />
       {blocked(s, id) ? <Invite onJoined={() => act({ type: 'set', part: id, level: 'on' })} /> : <Btn kind="quiet" testID="cmo-own-on" label={on} style={x('start')} onPress={() => act({ type: 'set', part: id, level: 'on' })} />}
       <Btn kind="word" label="See what is saved" onPress={() => go('saved')} />

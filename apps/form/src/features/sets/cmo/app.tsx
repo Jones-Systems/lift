@@ -5,7 +5,7 @@ import { Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { StatusGlyph } from '../../../variants/a/art';
 import type { IconName } from '../../shared/icons';
 import { listed, part, PARTS, reduce, start, tabsOf, type Action, type Need, type PartId, type State, type Tab } from './model';
-import { SKINS, size, type SkinId } from './tokens';
+import { SKINS, size, type SkinId, type Tone } from './tokens';
 import { Btn, Icon, LookContext, lookFor, Rise, T, Tap, useLook, useX } from './ui';
 
 export type Lift = { begun: boolean; move: number; set: number; reps: number; kg: number; logged: readonly { move: number; set: number; reps: number; kg: number }[] };
@@ -24,6 +24,7 @@ export type Version = {
   n: number; title: string; skin: SkinId; Today: ComponentType;
   /** Screens of this version by name. `change` is the one Settings opens. */ screens: Record<string, ComponentType>;
   /** The row in Settings that leads there. */ setting: { title: string; line: string };
+  /** A quiet full-screen tone while something is being changed. */ tone?: (app: { screen: string; extra: Extra }) => Tone;
   /** How a part is turned off from its own page. */ WayOut: ComponentType<{ id: PartId }>;
   states: Record<string, () => Start>;
 };
@@ -58,11 +59,12 @@ export function FormApp({ version, state, scale, calm, shared }: { version: Vers
   }, [screen, version.title]);
 
   const app: App = { s, act, screen, go, back, open, extra, put, lift, setLift, ask: setAsking, version, size: { width: box.width, height: box.height }, pounds, setPounds };
+  const tone = version.tone?.({ screen, extra }) ?? 'paper';
   const Shown = screen === 'today' ? version.Today : version.screens[screen] ?? shared[screen] ?? shared.part;
   return (
     <LookContext.Provider value={look}>
       <AppContext.Provider value={app}>
-        <View style={look.x('fill bg-paper clip')} testID={`cmo-v${version.n}`}>
+        <View style={look.x(`fill bg-${tone} clip`)} testID={`cmo-v${version.n}`}>
           <Status />
           <View style={look.x('fill')} key={screen}><Shown /></View>
           <TabBar />
@@ -85,7 +87,7 @@ function Status() {
 function TabBar() {
   const { s, screen, go } = useApp(), { x } = useLook(), tabs = tabsOf(s.level);
   return (
-    <View style={x('bg-paper pb-18 pt-4')}>
+    <View style={x('pb-18 pt-4')}>
       <View accessibilityRole="tablist" style={[x('row px-6'), { height: size.tabs }]}>
         {tabs.map((id) => {
           const on = screen === id;
@@ -127,14 +129,14 @@ export function Page({ title, children, foot, back = true, right, tight, line, s
   useEffect(() => { ref.current?.scrollTo({ y: 0, animated: false }); }, [scrollKey]);
   return (
     <View style={x('fill')}>
-      {back || right ? <View style={x('row between px-g minh-44')}>
+      {back || right ? <View style={x('row between px-g minh-46')}>
         {back ? <Tap testID="cmo-back" label="Back" onPress={leave} style={x('row gap-4 minh-44 pr-14 ml--6')}><Icon name="chevron-left" /><T k="note">Back</T></Tap> : <View />}{right}
       </View> : null}
       <ScrollView ref={ref} style={x('fill')} contentContainerStyle={x(`px-g pb-24 ${tight ? 'gap-12' : 'gap-18'}`)} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {title ? <View style={x('gap-6 pt-4')}><T k="title" header>{title}</T>{line ? <T c="soft">{line}</T> : null}</View> : null}
         {children}
       </ScrollView>
-      {foot ? <View style={x('px-g pt-8 pb-8 bg-paper gap-8')}>{foot}</View> : null}
+      {foot ? <View style={x('px-g pt-8 pb-8 gap-8')}>{foot}</View> : null}
     </View>
   );
 }
@@ -155,7 +157,7 @@ export const LIFT_LINE = '35 min · 11 sets';
 export function effects(ids: readonly PartId[], away: boolean): string {
   const tabs = ids.filter((id) => part(id).place === 'tab').map((id) => part(id).name), lines = ids.filter((id) => part(id).place === 'today').map((id) => part(id).inline), notices = ids.reduce((n, id) => n + part(id).notices, 0);
   const bits = [tabs.length ? `the ${listed(tabs)} ${tabs.length > 1 ? 'tabs' : 'tab'}` : '', lines.length ? `${listed(lines)} on Today` : '', ids.includes('reports') ? 'your week in History' : ''].filter(Boolean);
-  const main = bits.length ? `${away ? 'Goes' : 'Comes'}: ${listed(bits)}.` : ''; return `${main}${notices ? ` ${away ? 'Their notices stop.' : `Up to ${notices} ${notices === 1 ? 'notice' : 'notices'} a week.`}` : ''}`.trim();
+  const main = bits.length ? `${away ? 'What goes' : 'What comes'}: ${listed(bits)}.` : ''; return `${main}${notices ? ` ${away ? `${ids.length > 1 ? 'Their' : 'Its'} notices stop.` : `Up to ${notices} ${notices === 1 ? 'notice' : 'notices'} a week.`}` : ''}`.trim();
 }
 /** What stays saved when parts are off. */
 export const keptLine = (ids: readonly PartId[]) => (ids.length === 1 ? `Kept on this phone: ${part(ids[0]).kept.replace(/^Your/, 'your')}.` : 'Everything saved in them is kept.');

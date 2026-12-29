@@ -1,11 +1,11 @@
 // 5. Borrow a part for seven days. On the last day there is one question, and no answer means it goes back by itself.
 // Learned from a public library: borrowing is free of commitment, has a date, and can be renewed.
 import { View } from 'react-native';
-import { DAY, Gear, keptLine, LIFT_LINE, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
-import { blocked, EVERYTHING, isOn, NORMAL, NOTHING, onParts, part, PART_IDS, PARTS, start, type PartId } from '../model';
+import { DAY, Gear, keptLine, LIFT_TITLE, Page, StartButton, useApp, type Version } from '../app';
+import { are, blocked, EVERYTHING, isOn, NORMAL, NOTHING, onParts, part, PART_IDS, PARTS, start, type PartId } from '../model';
 import { About, OwnPage, pieceWords } from '../parts';
 import { Invite, Needs } from '../shared';
-import { Btn, Changed, Icon, Rise, T, Tap, useLook } from '../ui';
+import { Btn, Changed, Icon, Person, Rise, T, Tap, useLook } from '../ui';
 
 const UNTIL = 'Tuesday 5 January', LATER = 'Tuesday 12 January';
 /** Borrowed parts and the day each goes back. A part that is on without a date is yours. */
@@ -13,16 +13,18 @@ type Loans = Partial<Record<PartId, string>>;
 const useLoans = () => { const { extra, put } = useApp(), loans = (extra.loans as Loans | undefined) ?? {}; return { loans, due: (extra.due ?? null) as PartId | null, set: (id: PartId, until: string | null) => { const next = { ...loans }; if (until) next[id] = until; else delete next[id]; put({ loans: next, due: null }); }, ask: (id: PartId | null) => put({ due: id }) }; };
 
 function Today() {
-  const { s, act, open, go } = useApp(), { x } = useLook(), { loans, due, ask } = useLoans(), here = onParts(s), borrowed = here.filter((p) => loans[p.id]), mine = here.filter((p) => !loans[p.id] && p.place === 'today'), just = s.last;
+  const { s, act, open, go, size } = useApp(), { x, roomy } = useLook(), { loans, due, ask } = useLoans(), here = onParts(s), borrowed = here.filter((p) => loans[p.id] && p.id !== due), mine = here.filter((p) => !loans[p.id] && p.place === 'today'), just = s.last;
   return (
     <Page back={false} right={<Gear />} foot={<StartButton />}>
       <View style={x('gap-6 pt-2')}><T k="small" c="soft">{DAY}</T><T k="title" header>{LIFT_TITLE}</T><T c="soft">Five movements, about 35 minutes.</T></View>
+      {!roomy && size.height > 740 && mine.length + borrowed.length < 2 && !due ? <View style={x('center')}><Person still="squat" high={borrowed.length || just ? 190 : 260} label="A person at the bottom of a back squat" /></View> : null}
       {due && isOn(s, due) ? <Question id={due} /> : null}
       {just && !due ? <Changed text={just.text} note={just.parts.every((id) => !isOn(s, id)) ? keptLine(just.parts) : undefined} onUndo={() => act({ type: 'undo' })} /> : null}
-      {borrowed.filter((p) => p.id !== due).map((p) => (
-        <Rise key={p.id} style={x('gap-2')}>
-          <Tap testID={`cmo-piece-${p.id}`} label={`${pieceWords(p.id).title}. ${pieceWords(p.id).line}`} onPress={() => open(p.id)} style={x('row between gap-12 minh-56')}><View style={x('fill gap-2')}><T k="head">{pieceWords(p.id).title}</T><T c="soft">{p.line}</T></View><Icon name="chevron-right" c="soft" /></Tap>
-          <View style={x('row between wrap')}><T k="small" c="soft">{`Borrowed until ${loans[p.id]}`}</T><Btn kind="word" label="Decide now" testID={`cmo-decide-${p.id}`} onPress={() => { act({ type: 'settle' }); ask(p.id); }} /></View>
+      {borrowed.map((p) => (
+        <Rise key={p.id} style={x('bg-quiet r-22 p-20 gap-12')} testID={`cmo-borrowed-${p.id}`}>
+          <View style={x('gap-2')}><T k="head">{pieceWords(p.id).title}</T><T>{p.line}</T></View>
+          <View style={x('row wrap gap-10')}><Btn kind="line" label={pieceWords(p.id).act} testID={`cmo-piece-${p.id}`} onPress={() => open(p.id)} /><Btn kind="line" label="Decide now" testID={`cmo-decide-${p.id}`} onPress={() => { act({ type: 'settle' }); ask(p.id); }} /></View>
+          <T k="small" c="soft">{`Borrowed until ${loans[p.id]}`}</T>
         </Rise>
       ))}
       {mine.map((p) => <Tap key={p.id} testID={`cmo-piece-${p.id}`} label={`${pieceWords(p.id).title}. ${pieceWords(p.id).line}`} onPress={() => open(p.id)} style={x('row between gap-12 minh-56')}><View style={x('fill gap-2')}><T k="head">{pieceWords(p.id).title}</T><T c="soft">{pieceWords(p.id).line}</T></View><Icon name="chevron-right" c="soft" /></Tap>)}
@@ -66,7 +68,7 @@ function Shelf() {
 
 function Borrow({ id }: { id: PartId }) {
   const { s, act, open } = useApp(), { x } = useLook(), { loans, set } = useLoans(), p = part(id), on = isOn(s, id), shut = blocked(s, id);
-  const take = (until: string | null) => { act({ type: 'set', part: id, level: 'on', text: until ? `${p.name} is with you until ${until}.` : `${p.name} is yours.` }); set(id, until); };
+  const take = (until: string | null) => { act({ type: 'set', part: id, level: 'on', text: until ? `${p.name} ${are([id])} with you until ${until}.` : `${p.name} ${are([id])} yours.` }); set(id, until); };
   return (
     <Page title={p.name} foot={on || shut ? undefined : <><Btn label="Borrow it for seven days" testID="cmo-borrow" onPress={() => take(UNTIL)} /><Btn kind="word" label="Just keep it" style={x('middle')} testID="cmo-own" onPress={() => take(null)} /></>}>
       <About id={id} />

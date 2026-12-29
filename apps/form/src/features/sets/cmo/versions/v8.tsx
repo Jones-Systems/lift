@@ -24,6 +24,7 @@ function Today() {
 const MIXES: readonly { id: string; label: string; level: Levels; text: string }[] = [
   { id: 'nothing', label: 'Only lifting', level: NOTHING, text: 'Only lifting.' }, { id: 'normal', label: 'As Form came', level: NORMAL, text: 'As Form came.' }, { id: 'everything', label: 'All on', level: EVERYTHING, text: 'All on.' },
 ];
+const LEVELS = [{ value: 'off', label: 'Off', tone: 'panel' }, { value: 'quiet', label: 'Quiet', tone: 'deep' }, { value: 'on', label: 'On', tone: 'accent' }] as const;
 const same = (a: Levels, b: Levels) => PARTS.every((p) => a[p.id] === b[p.id]);
 
 function Board() {
@@ -42,8 +43,8 @@ function Board() {
         return (
           <View key={p.id} style={x('gap-8')}>
             <View style={x(roomy ? 'gap-4 py-6' : 'row between gap-10 minh-52')}>
-              <Tap expanded={open === p.id} testID={`cmo-row-${p.id}`} label={`${p.name}. What it does`} onPress={() => toggle(p.id)} style={x('shrink grow minh-44 mid')}><T k="strong">{p.id === 'body' ? 'Body, alignment' : p.id === 'snacks' ? 'Snacks' : p.name}</T><T k="small" c="soft">{level === 'on' && from ? `up to ${from}` : p.id === 'community' && blocked(s, p.id) ? 'invited only' : p.kept.startsWith('Your') || p.id === 'reminders' ? level === 'off' ? 'off' : 'no notices' : p.kept.replace(' you have done', ' done')}</T></Tap>
-              <View style={roomy ? null : x('w-216')}><Seg label={p.name} testID={`cmo-level-${p.id}`} value={level} options={[{ value: 'off', label: 'Off' }, { value: 'quiet', label: 'Quiet' }, { value: 'on', label: 'On' }]} onChange={(v) => move(p.id, v)} /></View>
+              <Tap expanded={open === p.id} testID={`cmo-row-${p.id}`} label={`${p.name}. What it does`} onPress={() => toggle(p.id)} style={x('shrink grow minh-44 mid')}><T k="strong">{p.id === 'body' ? 'Body, alignment' : p.id === 'snacks' ? 'Snacks' : p.name}</T><T k="small" c="soft">{level === 'on' && from ? `${from} a week` : blocked(s, p.id) ? 'by invitation' : p.kept.startsWith('Your') || p.id === 'reminders' ? level === 'off' ? 'off' : 'no notices' : p.kept.replace(' you have done', ' done')}</T></Tap>
+              <View style={roomy ? null : x('w-216')}><Seg label={p.name} testID={`cmo-level-${p.id}`} value={level} options={LEVELS} onChange={(v) => move(p.id, v)} /></View>
             </View>
             {open === p.id ? <Rise style={x('gap-12 pb-10')}><About id={p.id} small />{blocked(s, p.id) ? <Invite onJoined={() => act({ type: 'set', part: p.id, level: 'on' })} /> : p.id === 'reminders' && level !== 'off' ? <Needs id="reminders" /> : null}</Rise> : null}
           </View>
@@ -59,7 +60,7 @@ function WayOut({ id }: { id: PartId }) {
   return (
     <View style={x('gap-12')}>
       {s.last?.parts.includes(id) ? <Changed text={s.last.text} onUndo={() => act({ type: 'undo' })} /> : null}
-      <Seg label={part(id).name} testID="cmo-own-level" value={s.level[id]} options={[{ value: 'off', label: 'Off' }, { value: 'quiet', label: 'Quiet' }, { value: 'on', label: 'On' }]} onChange={(level) => act({ type: 'set', part: id, level })} />
+      <Seg label={part(id).name} testID="cmo-own-level" value={s.level[id]} options={LEVELS} onChange={(level) => act({ type: 'set', part: id, level })} />
       <T k="small" c="soft">{s.level[id] === 'quiet' ? 'It stays here and sends nothing.' : noticesFrom(s, id) ? `It can send up to ${noticesFrom(s, id)} a week.` : 'It sends nothing.'}</T>
     </View>
   );

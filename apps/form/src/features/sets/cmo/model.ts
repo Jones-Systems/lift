@@ -9,7 +9,7 @@ export type Need = 'notices' | 'camera' | 'invite';
 export type Answer = 'unasked' | 'yes' | 'no';
 
 export type Part = Readonly<{
-  id: PartId; name: string; /** The name inside a sentence. */ inline: string;
+  id: PartId; name: string; /** The name inside a sentence. */ inline: string; /** The name reads as more than one: “Food notes are off”. */ many?: true;
   icon: 'message-circle' | 'users-round' | 'timer' | 'person-standing' | 'square-pen' | 'bell' | 'clipboard-list';
   /** What it does, in one plain line. */ does: string;
   /** Where it shows once it is on. */ place: 'tab' | 'today' | 'history' | 'unseen'; shows: string;
@@ -23,29 +23,32 @@ export type Part = Readonly<{
 export const PARTS: readonly Part[] = [
   { id: 'coach', name: 'Coach', inline: 'Coach', icon: 'message-circle', place: 'tab', shows: 'A Coach tab, and an Ask button while you lift',
     does: 'Answers questions about your workout and changes it when you ask.', title: 'Coach', line: 'Ask about today’s workout', act: 'Ask',
-    notices: 1, kept: '3 conversations', words: ['coach', 'ask', 'question', 'advice', 'answer', 'talk', 'help', 'explain'] },
+    notices: 1, kept: '3 conversations', words: ['coach', 'ask', 'question', 'advice', 'answer', 'talk', 'explain'] },
   { id: 'community', name: 'Community', inline: 'Community', icon: 'users-round', place: 'tab', shows: 'A Community tab',
     does: 'A small group you join by invitation. You see who lifted this week.', title: 'Community', line: 'Tuesday group, five people', act: 'Open',
-    notices: 3, kept: 'Your place in the Tuesday group', words: ['community', 'group', 'people', 'friend', 'friends', 'nobody', 'anyone', 'others', 'social', 'company', 'together', 'talk'], need: 'invite', private: true },
-  { id: 'snacks', name: 'Exercise snacks', inline: 'Exercise snacks', icon: 'timer', place: 'today', shows: 'One line on Today',
+    notices: 3, kept: 'Your place in the Tuesday group', words: ['community', 'group', 'people', 'friend', 'friends', 'nobody', 'anyone', 'social', 'company', 'together', 'talk'], need: 'invite', private: true },
+  { id: 'snacks', name: 'Exercise snacks', inline: 'Exercise snacks', many: true, icon: 'timer', place: 'today', shows: 'One line on Today',
     does: 'One small movement for a spare minute, on days between workouts.', title: 'A spare minute', line: 'Sit down and stand up slowly, eight times', act: 'Show me',
-    notices: 5, kept: '6 you have done', words: ['snack', 'snacks', 'minute', 'small', 'short', 'break', 'between', 'desk'] },
+    notices: 5, kept: '6 you have done', words: ['snack', 'snacks', 'spare minute', 'small thing', 'break', 'between workouts', 'desk'] },
   { id: 'body', name: 'Body and alignment', inline: 'Body and alignment', icon: 'person-standing', place: 'today', shows: 'One line on Today, twice a week',
     does: 'Small, slow work for how you stand and move, and for the smaller muscles.', title: 'Body and alignment', line: 'Shoulder blades, four minutes', act: 'Begin',
-    notices: 2, kept: '2 check-ins', words: ['body', 'alignment', 'posture', 'stand', 'straight', 'shoulder', 'stiff', 'balance', 'small muscles'], need: 'camera', private: true },
-  { id: 'food', name: 'Food notes', inline: 'Food notes', icon: 'square-pen', place: 'today', shows: 'One line on Today',
+    notices: 2, kept: '2 check-ins', words: ['body', 'alignment', 'posture', 'stand', 'shoulder', 'stiff', 'balance', 'small muscles'], need: 'camera', private: true },
+  { id: 'food', name: 'Food notes', inline: 'Food notes', many: true, icon: 'square-pen', place: 'today', shows: 'One line on Today',
     does: 'A place to write down what you ate, in your own words. No counting.', title: 'Food notes', line: 'Nothing written yet today', act: 'Write',
     notices: 0, kept: '14 notes', words: ['food', 'eat', 'ate', 'eating', 'meal', 'meals', 'lunch', 'dinner', 'breakfast', 'diet'] },
-  { id: 'reminders', name: 'Reminders', inline: 'Reminders', icon: 'bell', place: 'unseen', shows: 'Nothing on screen. A notice on your lifting days',
+  { id: 'reminders', name: 'Reminders', inline: 'Reminders', many: true, icon: 'bell', place: 'unseen', shows: 'Nothing on screen. A notice on your lifting days',
     does: 'Tells you on the morning of a lifting day.', title: 'Reminders', line: 'Tuesday and Friday, 7:30 am', act: 'Change',
     notices: 2, kept: 'Tuesday and Friday, 7:30 am', words: ['remind', 'reminder', 'reminders', 'forget', 'notice', 'notices', 'notification', 'alarm', 'nudge'], need: 'notices' },
-  { id: 'reports', name: 'Reports', inline: 'Reports', icon: 'clipboard-list', place: 'history', shows: 'A page at the top of History',
+  { id: 'reports', name: 'Reports', inline: 'Reports', many: true, icon: 'clipboard-list', place: 'history', shows: 'A page at the top of History',
     does: 'One page each Sunday: what you lifted and what changed.', title: 'Your week', line: 'Two workouts, 22 sets', act: 'Read',
-    notices: 1, kept: '9 weekly pages', words: ['report', 'reports', 'week', 'summary', 'numbers', 'progress', 'review', 'results'] },
+    notices: 1, kept: '9 weekly pages', words: ['report', 'reports', 'my week', 'summary', 'progress', 'review', 'results'] },
 ];
 export const PART_IDS: readonly PartId[] = PARTS.map((p) => p.id);
 const byId = Object.fromEntries(PARTS.map((p) => [p.id, p])) as Record<PartId, Part>;
 export const part = (id: PartId): Part => byId[id];
+/** “Coach is”, “Food notes are”, “Coach and Reports are”. */
+export const many = (ids: readonly PartId[]) => ids.length > 1 || !!(ids[0] && part(ids[0]).many);
+export const are = (ids: readonly PartId[]) => (many(ids) ? 'are' : 'is');
 
 const levels = (on: readonly PartId[]): Levels => Object.fromEntries(PART_IDS.map((id) => [id, on.includes(id) ? 'on' : 'off'])) as Record<PartId, Level>;
 /** How Form comes. The three that need something from you first (an invitation, the camera, notices) start off. */
@@ -72,6 +75,8 @@ export type Action =
 
 /** Community needs an invitation before it can open. The others work without what they would like to have. */
 export const blocked = (s: State, id: PartId) => part(id).need === 'invite' && s.access.invite !== 'yes';
+/** What is saved in a part, if anything is. Nobody has a place in a group they have not joined. */
+export const saved = (s: State, id: PartId): string | null => (s.deleted.includes(id) || blocked(s, id) ? null : part(id).kept);
 export const isOn = (s: State, id: PartId) => s.level[id] !== 'off';
 export const onParts = (s: State) => PARTS.filter((p) => isOn(s, p.id));
 export const offParts = (s: State) => PARTS.filter((p) => !isOn(s, p.id));
@@ -89,7 +94,7 @@ export function reduce(s: State, a: Action): State {
   switch (a.type) {
     case 'set': {
       if (s.level[a.part] === a.level || (a.level !== 'off' && blocked(s, a.part))) return s;
-      const p = part(a.part), word = a.level === 'off' ? 'is off' : a.level === 'quiet' ? 'is quiet' : 'is on';
+      const p = part(a.part), word = `${are([a.part])} ${a.level}`;
       return { ...s, level: { ...s.level, [a.part]: a.level }, last: { text: a.text ?? `${p.name} ${word}.`, parts: [a.part], level: s.level } };
     }
     case 'all': {
@@ -130,7 +135,7 @@ export function hear(sentence: string): readonly Heard[] {
 /** Parts whose words match what someone types when they look for something. */
 export function find(text: string): readonly Part[] {
   const words = text.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 1);
-  return words.length ? PARTS.filter((p) => words.some((w) => p.name.toLowerCase().includes(w) || p.words.some((x) => x.startsWith(w)))) : PARTS;
+  return words.length ? PARTS.filter((p) => words.some((w) => p.name.toLowerCase().includes(w) || p.words.some((x) => x.split(' ').some((y) => y.startsWith(w))))) : PARTS;
 }
 
 export const listed = (names: readonly string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

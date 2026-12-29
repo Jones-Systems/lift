@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { DAY, Gear, LIFT_LINE, LIFT_TITLE, MOVES, Page, useApp } from './app';
-import { blocked, isOn, part, PARTS, type PartId } from './model';
+import { blocked, isOn, part, PARTS, saved, type PartId } from './model';
 import { Btn, Changed, Field, Icon, Person, Pill, Rise, Seg, T, Tap, useLook, useOpen, useX } from './ui';
 
 const weight = (kg: number, pounds: boolean) => (pounds ? `${Math.round(kg * 2.205)} lb` : `${kg} kg`);
@@ -78,12 +78,12 @@ export function SavedScreen() {
   return (
     <Page title="What is saved" line="Turning a part off keeps all of this. Deleting is separate, and only happens here.">
       {PARTS.map((p) => {
-        const gone = s.deleted.includes(p.id);
+        const gone = s.deleted.includes(p.id), none = !gone && !saved(s, p.id);
         return (
           <View key={p.id} style={x('gap-8')}>
             <View style={x('row between gap-12 minh-44')}>
-              <View style={x('fill')}><T k="strong">{p.name}</T><T k="small" c="soft">{gone ? 'Nothing saved' : `${p.kept}${isOn(s, p.id) ? '' : ' · off'}`}</T></View>
-              {gone || open === p.id ? null : <Tap testID={`cmo-delete-${p.id}`} label={`Delete what ${p.name} saved`} onPress={() => set(p.id)} style={x('minh-44 mid px-8')}><T k="note" c="soft">Delete</T></Tap>}
+              <View style={x('fill')}><T k="strong">{p.name}</T><T k="small" c="soft">{gone || none ? 'Nothing saved' : `${p.kept}${isOn(s, p.id) ? '' : ' · off'}`}</T></View>
+              {gone || none || open === p.id ? null : <Tap testID={`cmo-delete-${p.id}`} label={`Delete what ${p.name} saved`} onPress={() => set(p.id)} style={x('minh-44 mid px-8')}><T k="note" c="soft">Delete</T></Tap>}
             </View>
             {open === p.id && !gone ? <Rise style={x('bg-quiet r-20 p-16 gap-10')}><T>{`Delete ${p.kept.replace(/^Your/, 'your')}? ${p.name} stays ${isOn(s, p.id) ? 'on' : 'off'}.`}</T><View style={x('row gap-10 wrap')}><Btn kind="line" label="Keep" onPress={() => set(null)} /><Btn kind="line" label="Delete" testID="cmo-delete-yes" onPress={() => { act({ type: 'delete', part: p.id }); set(p.id); }} /></View></Rise> : null}
             {gone && open === p.id ? <Changed text="Deleted" note="You can undo this until you leave." onUndo={() => { act({ type: 'put-back', part: p.id }); set(null); }} /> : null}
@@ -154,7 +154,7 @@ function SnackBody() {
   return (
     <View style={x('gap-14')}>
       <T k="head">Sit down and stand up slowly, eight times</T><T c="soft">Any firm chair. Feet flat, a slow count of three on the way down. Stop if something hurts.</T>
-      {n ? <Changed text="Done. That is seven." onUndo={() => setN(0)} /> : <Btn kind="quiet" label="Done" style={x('start')} onPress={() => setN(1)} />}
+      {n ? <Changed text="Written down. That is seven." onUndo={() => setN(0)} /> : <Btn kind="quiet" label="I did it" style={x('start')} onPress={() => setN(1)} />}
     </View>
   );
 }
@@ -164,8 +164,8 @@ function BodyBody() {
     <View style={x('gap-12')}>
       <Needs id="body" />
       <View style={x('center bg-quiet r-22 py-8')}><Person still="stand" high={200} label="A person standing tall" /></View>
-      <T k="note" c="soft">{`Shoulder blades, four minutes · step ${at + 1} of 3`}</T><T k="head" live>{steps[at]}</T>
-      <View style={x('row gap-10')}>{at ? <Btn kind="line" label="Back a step" onPress={() => setAt(at - 1)} /> : null}<Btn kind="quiet" label={at < 2 ? 'Next step' : 'Done'} onPress={() => setAt(at < 2 ? at + 1 : 0)} /></View>
+      <T k="note" c="soft">{at < 3 ? `Shoulder blades, four minutes · step ${at + 1} of 3` : 'Shoulder blades'}</T><T k="head" live>{steps[at] ?? 'That is all three.'}</T>
+      <View style={x('row gap-10')}>{at && at < 3 ? <Btn kind="line" label="Back a step" onPress={() => setAt(at - 1)} /> : null}<Btn kind="quiet" label={at < 3 ? (at < 2 ? 'Next step' : 'Finish') : 'Go through it again'} onPress={() => setAt(at < 3 ? at + 1 : 0)} /></View>
       <T k="small" c="soft">If it hurts, stop. Pain that stays is a reason to see someone.</T>
     </View>
   );
