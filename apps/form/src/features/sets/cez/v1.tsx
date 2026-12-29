@@ -19,7 +19,7 @@ export function V1({ state }: { state: string | null }) {
   const choose = (next: Look) => { setLines(false); if (next.size === kept.look.size && next.things === kept.look.things) { setTrying(null); setSaid(next.size ? 'Form stays at this size.' : 'Then Form stays as it is.'); } else setTrying(next); };
   const keep = () => { if (trying) kept.keep(trying); setTrying(null); setPeek(false); setSaid('Kept on every screen.'); };
   const notice = trying ? (
-    <Note say={peek ? 'A set at this size.' : 'Easy to read?'} testID="v1-try"><Btn label="Keep it" tone="main" onPress={keep} testID="v1-keep" /><Btn label="Other lines" tone="panel" onPress={open} testID="v1-other" /><Btn label={peek ? 'See Today' : 'See a set'} tone="plain" onPress={() => setPeek(!peek)} testID="v1-peek" /></Note>
+    <Note say={peek ? 'A set at this size.' : 'Easy to read?'} testID="v1-try"><Btn label="Keep it" tone="main" onPress={keep} testID="v1-keep" />{peek ? null : <Btn label="Other lines" tone="panel" onPress={open} testID="v1-other" />}<Btn label={peek ? 'See Today' : 'See a set'} tone="plain" onPress={() => setPeek(!peek)} testID="v1-peek" /></Note>
   ) : said ? <Note say={said} testID="v1-said">{kept.before ? <Btn label="Undo" glyph="undo" tone="plain" onPress={() => { kept.undo(); setSaid(null); }} testID="v1-undo" /> : <Btn label="Fine" tone="plain" onPress={() => setSaid(null)} testID="v1-fine" />}</Note> : null;
   const corner = <Round spoken="Easier to see" onPress={open} testID="cez-open"><Aa /></Round>;
   return (

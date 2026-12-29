@@ -34,7 +34,7 @@ export type Reader = (line: string) => void;
 /** A group of words that can be touched when a version listens for that. */
 export function Line({ say, onRead, lit, children, testID }: { say: string; onRead?: Reader; lit?: boolean; children: ReactNode; testID?: string }) {
   const { skin, look } = useSight(), grown = useContext(GrownContext);
-  if (!onRead) return <View>{children}</View>;
+  if (!onRead) return <View testID={testID}>{children}</View>;
   const large = grown?.includes(say);
   return <Pressable accessibilityRole="button" accessibilityLabel={say} accessibilityHint={grown ? 'Makes this larger here' : 'Shows this large and reads it aloud'} onPress={() => onRead(say)} testID={testID} style={({ pressed }) => [s.line, grown && s.lineGrow, { borderRadius: sp[12] }, (lit || pressed) && { backgroundColor: skin.picked }]}><View style={s.shrink}>{large ? <Sight skin={skin.id} look={{ ...look, size: Math.max(look.size, 3) as Look['size'], dark: true }}>{children}</Sight> : children}</View>{grown ? <Glyph name={large ? 'smaller' : 'spread'} size={sp[20]} color={skin.soft} /> : null}</Pressable>;
 }
