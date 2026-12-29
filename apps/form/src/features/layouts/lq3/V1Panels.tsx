@@ -49,7 +49,7 @@ function Panel({ e, set, open, width, wide, height, order, state, act, onOpen }:
         {open ? (
           <Arrive style={[k.fill, { width: wide }]} y={0} x={18} wait={90}>
             <View style={s.words}>
-              {set === null ? <><T size={22} weight="700" most={1.35}>{e.name}</T><T size={17} color={C.soft} most={1.35}>{planWords(e)}</T><T size={19} weight="600" style={s.gap}>{cue.say}</T></>
+              {set === null ? <><T size={22} weight="700" most={room.small ? 1.05 : 1.35}>{e.name}</T><T size={17} color={C.soft} most={1.35}>{planWords(e)}</T><T size={19} weight="600" style={s.gap}>{cue.say}</T></>
                 : <><T title size={size} most={1.1} accessibilityRole="header" testID="lq3-cue">{cue.say}</T><T size={17} color={C.soft} most={1.35} style={s.gap}>{cue.more}</T></>}
             </View>
             <Watch move={e.id} rest={set === null ? 0 : FAR[e.id]} greet={set !== null && !resting} style={k.fill} />

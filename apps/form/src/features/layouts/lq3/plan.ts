@@ -71,6 +71,8 @@ export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:$
 export const weightWords = (x: Move, weight = x.weight): string => (weight > 0 ? `${weight} lb${x.hold === 'hands' ? ' each hand' : ''}` : 'bodyweight');
 export const repWords = (x: Move, reps = x.reps): string => `${reps}${x.eachSide ? ' each side' : ''}`;
 export const planWords = (x: Ex): string => `${plural(x.sets, 'set')} of ${repWords(x)}, ${weightWords(x)}`;
+/** The same in as few words as possible. */
+export const shortWords = (x: Ex): string => `${x.sets} × ${x.reps}${x.weight ? `, ${x.weight} lb` : ''}`;
 export const doneWords = (x: Move, l: Logged): string => (l.weight > 0 ? `${l.reps} at ${l.weight} lb` : `${plural(l.reps, 'rep')}`);
 export const totalWords = (s: State): string => `${plural(s.exs.filter((x) => !x.out).length, 'exercise')}, about ${minutes(setsLeft(s))} minutes`;
 export const listWords = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);

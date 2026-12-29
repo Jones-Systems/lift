@@ -48,6 +48,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: ShellScheduleGallery,
   },
   {
+    id: 'layouts-lq3',
+    title: 'Straight into the workout',
+    description: 'Ten working layouts of one flow, from opening the app to the first set, with the cues leading. Choose one with v=1 to v=10.',
+    Component: Lq3Page,
+  },
+  {
     id: 'workout-delight',
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'layouts-lq3',
-    title: 'Straight into the workout',
-    description: 'Ten working layouts of one flow, from opening the app to the first set, with the cues leading. Choose one with v=1 to v=10.',
-    Component: Lq3Page,
   },
 ];
 

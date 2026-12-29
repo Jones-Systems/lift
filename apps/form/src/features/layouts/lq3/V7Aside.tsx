@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { Arrive, Big, C, Choices, fit, In, k, Press, QUIET, Stepper, T, UndoNote, useGlide, useRoom, Watch, Words, type VersionProps } from './kit';
 import { FAR, SIDE } from './person/look';
-import { agoWords, clock, cueOf, loadWords, NAME, nowOf, planWords, restLeft, setNow, setsDone, setsLeft, totalWords } from './plan';
+import { agoWords, clock, cueOf, loadWords, NAME, nowOf, planWords, restLeft, setNow, setsDone, setsLeft, shortWords, totalWords } from './plan';
 
 export function V7Aside({ state, act }: VersionProps) {
   const room = useRoom(), [upright, setUpright] = useState(false), on = state.phase === 'on', wide = room.w > room.h, lying = on && !upright && !wide, turn = useGlide(lying ? 1 : 0, 520);
@@ -60,7 +60,7 @@ function SetView({ state, act, w, h, lying, onTurn }: VersionProps & { w: number
 }
 
 function Before({ state, act }: VersionProps) {
-  const room = useRoom(), half = state.phase === 'half', x = nowOf(state), figure = !room.small && room.scale < 1.2;
+  const room = useRoom(), half = state.phase === 'half', x = nowOf(state), figure = !room.small && room.scale < 1.2, full = room.small && room.scale > 1.15;
   return (
     <View style={[k.fill, s.before, { paddingTop: room.top, paddingBottom: room.bottom }]}>
       <View style={[k.between, s.line]}>
@@ -73,13 +73,13 @@ function Before({ state, act }: VersionProps) {
       <View style={[k.fill, s.middle]}>
         {state.choosing || !figure ? null : <Watch move={x.id} rest={0} style={s.beside} hide />}
         {state.choosing ? <Choices state={state} act={act} /> : state.exs.map((e, i) => (
-          <View key={e.id} style={i ? s.item : null}>
-            <T size={i ? 19 : 25} weight="700" color={e.logged.length >= e.sets ? C.soft : C.ink}>{e.name}</T>
-            <T size={17} color={C.soft} style={figure ? s.narrow : null}>{e.logged.length ? `${e.logged.length} of ${e.sets} sets done` : !figure ? planWords(e) : `${e.sets} × ${e.reps}${e.weight ? `, ${e.weight} lb` : ''}`}</T>
+          <View key={e.id} style={full ? s.oneLine : i ? s.item : null}>
+            <T size={i || full ? 19 : 25} most={full ? 1.15 : 1.5} weight="700" color={e.logged.length >= e.sets ? C.soft : C.ink}>{e.name}</T>
+            <T size={17} color={C.soft} style={figure ? s.narrow : null}>{e.logged.length ? `${e.logged.length} of ${e.sets} sets done` : !figure && !full ? planWords(e) : shortWords(e)}</T>
           </View>
         ))}
       </View>
-      <View style={[k.row, s.lean]}><View style={s.phone} /><T size={17} color={C.soft} most={1.3} style={k.shrink}>Lean your phone on its side. The cue will be large enough to read from the mat.</T></View>
+      <View style={[k.row, s.lean]}><View style={s.phone} /><T size={17} color={C.soft} most={1.3} style={k.shrink}>{full ? 'Lean your phone on its side.' : 'Lean your phone on its side. The cue will be large enough to read from the mat.'}</T></View>
       <Big label={half ? 'Carry on' : 'Start workout'} onPress={() => act({ type: half ? 'carry-on' : 'start' })} testID={half ? 'lq3-carry' : 'lq3-start'} />
       {half ? <Words label="Save what I did" onPress={() => act({ type: 'save' })} testID="lq3-save" /> : null}
     </View>
@@ -89,5 +89,5 @@ function Before({ state, act }: VersionProps) {
 const s = StyleSheet.create({
   over: { position: 'absolute' }, lying: { flexDirection: 'row', gap: 14, backgroundColor: C.quiet }, stood: { backgroundColor: C.quiet }, line: { minHeight: 46, gap: 20 }, more: { marginTop: 10 }, person: { position: 'absolute', top: -20, bottom: -30, right: -10 }, personStood: { position: 'absolute', left: 0, right: 0, bottom: 0, top: '34%' },
   edge: { gap: 12 }, column: { gap: 6 }, foot: { gap: 10 }, pairRow: { flexDirection: 'row', gap: 22 }, log: { backgroundColor: C.green, borderRadius: 34, alignItems: 'center', justifyContent: 'center' }, logStood: { minHeight: 58, borderRadius: 29 },
-  beside: { position: 'absolute', top: 0, bottom: 0, right: -30, width: '66%' }, narrow: { maxWidth: 170 }, before: { paddingHorizontal: 22, backgroundColor: C.paper }, small: { marginTop: 8 }, middle: { justifyContent: 'center' }, item: { marginTop: 16 }, lean: { gap: 16, marginBottom: 16 }, phone: { width: 52, height: 27, borderRadius: 7, borderWidth: 2.5, borderColor: C.green, transform: [{ rotate: '-8deg' }] },
+  beside: { position: 'absolute', top: 0, bottom: 0, right: -30, width: '66%' }, narrow: { maxWidth: 170 }, before: { paddingHorizontal: 22, backgroundColor: C.paper }, small: { marginTop: 8 }, middle: { justifyContent: 'center' }, item: { marginTop: 16 }, oneLine: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginTop: 8 }, lean: { gap: 16, marginBottom: 16 }, phone: { width: 52, height: 27, borderRadius: 7, borderWidth: 2.5, borderColor: C.green, transform: [{ rotate: '-8deg' }] },
 });

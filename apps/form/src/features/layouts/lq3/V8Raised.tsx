@@ -54,9 +54,10 @@ function Panel({ e, set, open, wide, height, state, lift, onOpen }: { e: Ex; /**
       <View style={[k.fill, s.panel, open ? s.open : done ? s.done : s.shut]}>
         {open ? (
           <Arrive style={[k.fill, { width: wide }]} y={0} ms={560} wait={140}>
-            <Watch move={e.id} rest={set === null ? 0 : FAR[e.id]} greet={set !== null && !state.restEnds} style={[s.person, { top: Math.min(text.h - 16, height * 0.6) }]} words={s.show} />
+            {/* With very large words on a small phone the cue keeps the panel to itself. */}
+            {text.h && text.h < height * 0.62 ? <Watch move={e.id} rest={set === null ? 0 : FAR[e.id]} greet={set !== null && !state.restEnds} style={[s.person, { top: Math.min(text.h - 16, height * 0.6) }]} words={s.show} /> : null}
             <View style={s.words} pointerEvents="none" onLayout={onText}>
-              {set === null ? <><T size={24} weight="700" most={1.3}>{e.name}</T><T size={17} color={C.soft} most={1.35}>{planWords(e)}</T><T size={19} weight="600" style={s.gap}>{cue.say}</T></> : (
+              {set === null ? <><T size={24} weight="700" most={room.small ? 1 : 1.3}>{e.name}</T><T size={17} color={C.soft} most={1.35}>{planWords(e)}</T><T size={19} weight="600" style={s.gap}>{cue.say}</T></> : (
                 <>
                   <View style={s.count}><T title size={room.small ? 44 : 72} tight={0.95} most={1.05}>{`${set + 1}`}</T><T size={17} color={C.soft} most={1.3}>{`of ${e.sets}`}</T></View>
                   <T size={size} weight="700" tight={1.2} most={1.08} accessibilityRole="header" testID="lq3-cue">{cue.say}</T><T size={17} color={C.soft} most={1.3} style={s.small}>{cue.more}</T>
