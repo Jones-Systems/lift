@@ -8,6 +8,7 @@ import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
+import { SetBrcGallery } from '../features/sets/brc';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
 import { framedGalleryPage } from './FramedGalleryPage';
@@ -39,6 +40,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'set-brc',
+    title: 'Not feeling well today: ten takes',
+    description: 'Ten small flows for a bad night, being ill, a rest day and coming back. Pick one with v=1 to v=10. Invented data.',
+    Component: SetBrcGallery,
   },
   {
     id: 'shell-schedule',
