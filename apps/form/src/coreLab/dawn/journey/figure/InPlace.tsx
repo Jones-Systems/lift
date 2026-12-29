@@ -5,8 +5,8 @@ import type { MoveId } from '../../../athlete3d/moves';
 import { STILLS } from './stills';
 
 type Box = { width: number; height: number };
-/** The still of an exercise at the exact size and place the live person has in this box. Fills its parent. */
-export function StillInPlace({ id }: { id: MoveId }) {
+/** The still of an exercise at the exact size and place the live person has in this box. Fills its parent. Nobody moves here, so it always shows the pose that explains the exercise best. */
+export function StillInPlace({ id }: { id: MoveId; explains?: boolean }) {
   const [{ width, height }, setBox] = useState<Box>({ width: 0, height: 0 });
   const measure = (box: Box) => setBox(was => (was.width === box.width && was.height === box.height ? was : { width: box.width, height: box.height }));
   const own = useRef<View | null>(null);

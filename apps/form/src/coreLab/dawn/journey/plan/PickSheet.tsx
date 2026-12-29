@@ -10,7 +10,7 @@ import { p } from './tokens';
 
 /** Areas that share enough work to stand in for one another. */
 const nearby: Readonly<Record<string, readonly string[]>> = {
-  Legs: ['Legs', 'Hips', 'Calves'], Hips: ['Hips', 'Legs'], Calves: ['Calves', 'Legs'], Back: ['Back', 'Arms'], Middle: ['Middle', 'Hips'],
+  Legs: ['Legs', 'Hips', 'Calves'], Hips: ['Hips', 'Legs'], Calves: ['Calves', 'Legs'], Back: ['Back', 'Arms'], Core: ['Core', 'Hips'],
   'Chest and arms': ['Chest and arms', 'Shoulders', 'Arms'], Shoulders: ['Shoulders', 'Chest and arms', 'Arms'], Arms: ['Arms', 'Back', 'Chest and arms'],
 };
 

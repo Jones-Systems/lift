@@ -12,13 +12,14 @@ import { SetPath } from '../SetPath';
 import { useDawn } from '../state';
 import { dayText, movedText, useDays, type Coming } from '../today/days';
 import { ComingUp, Exercises, GroupLine, SnackStrip } from '../today/lists';
+import { Part } from '../today/Part';
 import { Person } from '../today/Person';
 import { DaySheet, MoveSheet, WorkoutSheet } from '../today/sheets';
 import { snackChoice } from '../today/snackChoice';
 import { t } from '../today/tokens';
 import { Week } from '../today/Week';
 import { BodyCredit } from '../Turnable';
-import { Button, d, Done, Leaf, Txt, useGround, useGutter, useLarge } from '../ui';
+import { Button, d, Leaf, Txt, useGround, useGutter, useLarge } from '../ui';
 
 type Open = { move: Move } | { items: readonly Coming[] } | { day: DayMark };
 
@@ -42,11 +43,16 @@ export function Today() {
   /** Today's workout waits on a later day. */
   const away = !active && !saved && !paused && schedule.day > 0;
   const move = active ? at?.move : saved || paused || away ? undefined : plan.moves[0];
+  // Someone who stopped feeling unwell is shown no exercise.
+  const person = stopping ? undefined : move;
   const [next] = upcoming;
   const short = page.height < t.short;
   const brief = large && page.width < t.narrow;
   /** The words and buttons keep this much of the width, so the person has the rest to themselves. */
   const column = Math.round((page.width - gutter * 2) * t.hero.words);
+  /** On a short screen the name takes one line, and the person stands below the words. */
+  const [told, setTold] = useState<number>(t.hero.told);
+  const flat = short && !active && !large;
   const height = large ? t.hero.large : short ? t.hero.short : t.hero.tall;
 
   const openDay = (day: DayMark) => {
@@ -54,12 +60,14 @@ export function Today() {
     show(items.length ? { items } : { day });
   };
 
-  const kicker = active ? 'In progress' : stopping ? 'When you’re ready' : scheduleText ? schedule.time ? `Today at ${schedule.time}` : `This ${schedule.period}` : extra ? 'Optional today' : 'Today’s workout';
+  const when = !scheduleText ? undefined : schedule.time ? `today at ${schedule.time}` : `this ${schedule.period}`;
+  const kicker = active ? 'In progress' : stopping ? 'When you’re ready' : extra ? `Extra workout ${when ?? 'today'}`
+    : when ? `${when.charAt(0).toUpperCase()}${when.slice(1)}` : 'Today’s workout';
   const title = active ? at?.move?.name ?? 'Every set is in' : plan.name;
   const words = (
     <>
       <Txt role="strong" tone="accent">{kicker}</Txt>
-      <Txt role={short || large ? 'big' : 'huge'} header style={[!large && s.name, !short && !large && t.hero.title]}>{unbroken(title)}</Txt>
+      <Txt role={short || large ? 'big' : 'huge'} header style={[!large && !flat && !!person && s.name, !short && !large && t.hero.title]}>{unbroken(title)}</Txt>
       {at ? (
         <View>
           {at.move && <Txt role="lead">{`Set ${at.number} of ${at.move.sets}`}</Txt>}
@@ -68,15 +76,15 @@ export function Today() {
         </View>
       ) : (
         <View>
-          <Txt>{`${plan.minutes} minutes`}</Txt>
-          <Txt tone="muted">{`${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`}</Txt>
+          {!flat && <Txt>{`${plan.minutes} minutes`}</Txt>}
+          <Txt tone="muted">{`${flat ? `${plan.minutes} min, ` : ''}${countOf(plan.moves.length, 'exercise')}, ${countOf(plan.total, 'set')}`}</Txt>
         </View>
       )}
     </>
   );
   const actions = (
     <View style={s.actions}>
-      {active ? <Button kind={stopping ? 'soft' : 'main'} label={at?.move ? 'Resume workout' : 'Review workout'} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
+      {active ? <Button kind={stopping ? 'soft' : 'main'} label={at?.move ? 'Resume workout' : 'Review workout'} text={column < t.hero.least ? at?.move ? 'Resume' : 'Review' : undefined} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
         <>
           <Button kind={stopping ? 'soft' : 'main'} label="Start workout" onPress={() => go.start()} testID="dawn-workout" style={s.tight} />
           <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" style={s.second} />
@@ -105,16 +113,19 @@ export function Today() {
           <Txt role="small" tone="muted" style={[inset, s.next]}>{`Next: ${next.plan.name}, ${dayText(next.date, now)}`}</Txt>
         )}
 
-        {paused ? <Paused /> : saved ? <Finished session={saved} /> : away ? <Away /> : large || !move ? (
+        {paused ? <Paused /> : saved ? <Finished session={saved} /> : away ? <Away /> : large || !person ? (
           <View style={[inset, s.stacked]} onLayout={({ nativeEvent: { layout } }) => setEnd(layout.y + layout.height)}>{words}{actions}</View>
         ) : (
           <View style={[inset, s.hero, { minHeight: height }]}>
-            <Person move={move} open={() => show({ move })} paused={!!open}
-              style={[s.person, { left: gutter + column + t.hero.gap, right: -t.hero.aside, bottom: -t.hero.over }]} />
-            <View pointerEvents="box-none" style={s.beside}>{words}<View style={{ width: column }}>{actions}</View></View>
+            <Person move={person} open={() => show({ move: person })} paused={!!open}
+              style={[s.person, { top: flat ? told : 0, left: gutter + column + t.hero.gap, right: -t.hero.aside, bottom: -t.hero.over }]} />
+            <View pointerEvents="box-none" style={s.beside}>
+              <View pointerEvents="none" style={s.beside} onLayout={event => setTold(event.nativeEvent.layout.height)}>{words}</View>
+              <View style={{ width: column }}>{actions}</View>
+            </View>
           </View>
         )}
-        {large && move && end > 0 && end + height * t.hero.seen <= page.height && <Person move={move} open={() => show({ move })} paused={!!open} style={{ height, marginBottom: -t.hero.over }} />}
+        {large && person && end > 0 && end + height * t.hero.seen <= page.height && <Person move={person} open={() => show({ move: person })} paused={!!open} style={{ height, marginBottom: -t.hero.over }} />}
 
         <Leaf rise style={[inset, s.leaf]}>
           {active ? <Block title="This workout" detail={active.plan.name}><SetPath compact plan={active.plan} entries={active.entries} onMove={id => { const next = active.plan.moves.find(item => item.id === id); if (next) show({ move: next }); }} /></Block>
@@ -235,7 +246,7 @@ function Did({ session }: { session: Session }) {
         return (
           <Rise key={move.id} index={i}>
             <View style={s.did}>
-              <Done level={done / move.sets} check={done >= move.sets} />
+              <Part share={done / move.sets} />
               <Txt role="strong" style={s.grow}>{move.name}</Txt>
               <Txt tone="muted">{done === move.sets ? countOf(done, 'set') : `${done} of ${countOf(move.sets, 'set')}`}</Txt>
             </View>
@@ -276,7 +287,7 @@ const s = StyleSheet.create({
   ways: { flexDirection: 'row', columnGap: d.gap.md },
   way: { minWidth: d.touch, minHeight: d.touch, alignItems: 'center', justifyContent: 'center' },
   hero: { marginTop: d.gap.sm, zIndex: 1 },
-  person: { position: 'absolute', top: 0 },
+  person: { position: 'absolute' },
   beside: { gap: d.gap.xs },
   name: { maxWidth: t.hero.name },
   next: { paddingTop: d.gap.sm, paddingBottom: d.gap.xs },

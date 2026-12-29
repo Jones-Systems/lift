@@ -8,6 +8,7 @@ import { sizeOf, trainingDays } from '../plan/days';
 import { MoveList, useEdits } from '../plan/edits';
 import { Mark, Slab } from '../plan/fold';
 import { PickSheet } from '../plan/PickSheet';
+import { Again } from '../plan/Rested';
 import { Resting } from '../plan/Resting';
 import { p } from '../plan/tokens';
 import { useDawn } from '../state';
@@ -17,7 +18,7 @@ type Length = Profile['minutes'] | 0;
 const lengths = ([10, 20, 35] as const).map((value): { value: Length; label: string; spoken: string } => ({ value, label: `${value} min`, spoken: `${value} minutes` }));
 
 export function Plan() {
-  const { active, go, latest, plan, profile, resumable, scheduleText, setProfile, upcoming } = useDawn();
+  const { active, go, latest, plan, profile, resumable, scheduleText, setProfile, stopping, upcoming } = useDawn();
   const edits = useEdits();
   const { width, height } = useWindowDimensions();
   const gutter = useGutter();
@@ -35,7 +36,9 @@ export function Plan() {
     if (minutes === profile.minutes) edits.reset('a'); else setProfile({ ...profile, minutes });
   };
   const partial = !active && latest && resumable(latest) ? latest : undefined, done = !active && !partial && !!latest;
-  const when = partial ? 'Not finished yet' : scheduleText ? `Moved to ${scheduleText}` : done ? 'Done today' : 'Today';
+  /** Someone who stopped to rest is not hurried back. */
+  const resting = stopping && !active;
+  const when = resting ? 'When you’re ready' : partial ? 'Not finished yet' : scheduleText ? `Moved to ${scheduleText}` : done ? 'Done today' : 'Today';
 
   return (
     <View style={s.fill}>
@@ -59,10 +62,13 @@ export function Plan() {
               {own && <Txt role="small" tone="muted">{`Your own version takes about ${plan.minutes} minutes. Pick a length for the original workout.`}</Txt>}
             </>
           )}
-          <View style={large ? s.stack : s.pair}>
+          {resting ? <>
+            <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" />
+            <Again saved={latest} partial={partial} />
+          </> : <View style={large ? s.stack : s.pair}>
             <Button label={active || partial ? 'Resume workout' : done ? 'Start another workout' : 'Start workout'} text={large ? undefined : active || partial ? 'Resume' : done ? 'Start again' : undefined} onPress={() => go.start(partial)} wide={!large} testID="dawn-start" />
             <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} wide={!large} testID="dawn-edit" />
-          </View>
+          </View>}
         </View>
 
         <Leaf rise style={inset}>

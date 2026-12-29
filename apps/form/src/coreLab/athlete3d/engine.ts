@@ -55,8 +55,9 @@ export class AthleteEngine {
     if (this.canvas.parentElement !== h.el) h.el.append(this.canvas);
     this.canvas.style.touchAction = o.turnable ? 'pan-y' : 'auto'; this.canvas.style.cursor = o.turnable ? 'grab' : ''; this.canvas.style.pointerEvents = o.turnable ? 'auto' : 'none';
     if (arrived || o.move !== this.now) {
-      // A still picture always stands in first, so the person begins in its pose, seen from the same side.
-      this.now = o.move; this.t = KEY[o.move]; this.round = 0; this.spin = 0; this.goal = null; this.yaw = FACING[o.move] * DEG;
+      // A still picture always stands in first, so the person begins in its pose, seen from the same side: the start of a
+      // repeat, or the pose that explains the exercise for someone who wants no movement.
+      this.now = o.move; this.t = o.calm ? KEY[o.move] : 0; this.round = 0; this.spin = 0; this.goal = null; this.yaw = FACING[o.move] * DEG;
     }
     this.wake();
   }

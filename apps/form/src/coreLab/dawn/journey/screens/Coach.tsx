@@ -4,7 +4,7 @@ import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay,
 import { Icon } from '../../../../features/shared/icons';
 import { haptic } from '../../../../features/shared/motion';
 import type { Move, Profile, Session } from '../../../contract';
-import { answer, lighter, openers, openersDuring, say, stopNow, type Answer, type Way } from '../coach/answers';
+import { answer, eased, leaveIt, lighter, openers, openersDuring, say, stopNow, type Answer, type Way } from '../coach/answers';
 import { k } from '../coach/tokens';
 import { loadText } from '../model';
 import { lift, Tap } from '../motion';
@@ -14,6 +14,9 @@ import { face } from '../tokens';
 import { BodyCredit, Turnable } from '../Turnable';
 import { swapMove } from '../workout/change';
 import { Button, Chip, d, Head, Leaf, On, Txt, useGround, useGutter, useLarge } from '../ui';
+
+/** The open workout in which a symptom came up, so closing this page does not lose it. */
+let hurtIn: string | undefined;
 
 type Line = { id: number; mine?: boolean; answer: Answer; settled?: string };
 
@@ -59,9 +62,12 @@ export function Coach() {
   const thread = useRef(0);
   const [lines, setLines] = useState<Line[]>(() => {
     if (topic === 'unwell') return [{ id: 0, answer: stopNow(!!active) }];
+    if (active && hurtIn === active.id) return [{ id: 0, answer: leaveIt }];
     if (topic === 'not-working') return [{ id: 0, answer: { text: 'What’s getting in the way?', next: [say.lighter, say.change, say.show, say.unwell] } }];
     return [];
   });
+  const hurt = lines.filter(line => line.answer.body).at(-1)?.answer.body === 'hurt';
+  useEffect(() => { if (active && lines.length) hurtIn = hurt ? active.id : undefined; }, [active, hurt, lines.length]);
   const last = lines.at(-1);
   /** While safety words are the newest thing said, nothing else on the page competes with them. */
   const alarm = !!last?.answer.alert;
@@ -72,7 +78,7 @@ export function Coach() {
     if (!words) return;
     haptic('selection');
     setDraft('');
-    add({ mine: true, answer: { text: words } }, { answer: answer(words, { profile, plan: today, active }) });
+    add({ mine: true, answer: { text: words } }, { answer: answer(words, { profile, plan: today, active, hurt }) });
   };
   const settleOffer = (id: number, words: string, reply: Answer) => {
     haptic('success');
@@ -98,14 +104,15 @@ export function Coach() {
     settleOffer(id, words, { ...reply, offer: { kind: 'undo', undo: () => dawn.setActive(active) } });
   };
   const makeLighter = (id: number) => {
+    const next = lighter(today, profile.unit, active?.entries), result = eased(today, next, profile.unit);
+    if (!result) { settleOffer(id, 'No change', { text: 'This is already as light as I can make it.', more: 'A shorter workout may help.', next: [say.shorter, say.change] }); return; }
     if (active) {
-      during(id, { ...active, plan: lighter(active.plan, profile.unit, active.entries), pending: undefined }, 'Lighter',
-        { text: 'Done. Every set you have left is lighter.', more: 'Sets you’ve logged stay as they are.' });
+      during(id, { ...active, plan: next, pending: undefined }, 'Lighter', { text: `Done. ${result}`, more: active.entries.length ? 'Sets you’ve logged stay as they are.' : undefined });
       return;
     }
     const kept = dawn.edited('a') ? plan : undefined;
-    dawn.setPlan('a', lighter(plan, profile.unit));
-    settleOffer(id, 'Lighter', { text: 'Done. Today’s workout is a step lighter.', offer: { kind: 'undo', undo: () => kept ? dawn.setPlan('a', kept) : dawn.resetPlan('a') } });
+    dawn.setPlan('a', next);
+    settleOffer(id, 'Lighter', { text: `Done. ${result}`, offer: { kind: 'undo', undo: () => kept ? dawn.setPlan('a', kept) : dawn.resetPlan('a') } });
   };
   const visit: Record<Way, () => void> = { edit: () => go.edit('a'), schedule: go.schedule, settings: go.settings, snack: go.snack, today: go.today };
   const pauseTraining = (id: number) => {
@@ -118,14 +125,18 @@ export function Coach() {
     // Only the newest demonstration is alive, so there is never more than one person on the page.
     if (offer.kind === 'move') return <Shown move={offer.move} playing={latest} />;
     if (settled) return <Settled words={settled} />;
+    // After a symptom, nothing said before it leads back into exercise.
+    if (hurt && !['rest', 'stop', 'undo', 'resume'].includes(offer.kind)) return null;
     if (offer.kind === 'ways') return <View style={s.offers}>{offer.ways.map(way => <Button key={way.to} label={way.label} onPress={visit[way.to]} />)}</View>;
-    if (offer.kind === 'rest') return (
+    if (offer.kind === 'rest' || offer.kind === 'stop') return (
       <View style={s.choices}>
-        {active ? <Button label={stop} onPress={go.stop} /> : <><Button label={say.pause} onPress={() => pauseTraining(id)} /><Button kind="soft" label="Back to Today" onPress={go.today} /></>}
+        {active ? <Button label={stop} onPress={go.stop} />
+          // A pause is a quiet choice beside the way out, never the answer to an emergency.
+          : <><Button kind="soft" label="Back to Today" onPress={go.today} /><Button kind="plain" label={say.pause} onPress={() => pauseTraining(id)} /></>}
       </View>
     );
-    if (offer.kind === 'resume') return <View style={s.offers}><Button label={say.resume} onPress={() => { dawn.resumeTraining(); settleOffer(id, 'Training is on again', { text: 'Training is on again. Take the first workout gently.', next: [say.show, say.time, say.unwell] }); }} /></View>;
-    if (offer.kind === 'lighter') return <View style={s.offers}><Button label={today.moves.some(move => move.weighted && move.kg > 0) ? 'Use lighter weights' : 'Use fewer reps'} onPress={() => makeLighter(id)} /></View>;
+    if (offer.kind === 'resume') return <View style={s.offers}><Button label={say.resume} onPress={() => { dawn.resumeTraining(); settleOffer(id, 'Training is on again', { text: 'Training is on again. Take the first workout gently.', body: 'well', next: [say.show, say.time, say.unwell] }); }} /></View>;
+    if (offer.kind === 'lighter') return <View style={s.offers}><Button label="Yes, make it lighter" onPress={() => makeLighter(id)} /></View>;
     // An older offer keeps only what can still be done.
     if (offer.kind === 'swap') return active?.plan.moves.some(move => move.id === offer.from.id) && (
       <View style={s.choices}>
@@ -164,7 +175,7 @@ export function Coach() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.page}>
       <Head title="Coach" back={active || topic !== 'open' ? go.back : undefined} backLabel={active ? 'Close Coach' : 'Back'}>
-        {lines.length > 0 && topic === 'open' && <Button kind="plain" label="Start over" text={large ? 'Clear' : undefined} onPress={() => setLines([])} style={s.edge} />}
+        {lines.length > 0 && topic === 'open' && <Button kind="plain" label="Start over" text={large ? 'Clear' : undefined} onPress={() => setLines(active && hurt ? [{ id: count.current++, answer: leaveIt }] : [])} style={s.edge} />}
       </Head>
       <ScrollView ref={scroll} style={s.page} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.thread, { paddingHorizontal: gutter }]} onContentSizeChange={showLatest}>
@@ -209,14 +220,16 @@ export function Coach() {
 }
 
 /** Safety words stand on the light surface, away from everything else that was said. */
-function Care({ answer: { text, more }, children }: { answer: Answer; children: ReactNode }) {
+function Care({ answer: { text, more, advice, kept }, children }: { answer: Answer; children: ReactNode }) {
   return (
     <Leaf style={s.care}>
       <View accessibilityRole="alert" style={s.words}>
-        <Txt role="title">{text}</Txt>
-        {!!more && <Txt>{more}</Txt>}
+        <Txt role="title">{more}</Txt>
+        <Txt role="strong">{text}</Txt>
+        {!!advice && <Txt>{advice}</Txt>}
       </View>
       {children}
+      {!!kept && <Txt role="small" tone="muted">{kept}</Txt>}
     </Leaf>
   );
 }

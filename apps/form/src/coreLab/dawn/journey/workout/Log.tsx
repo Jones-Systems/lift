@@ -3,7 +3,7 @@ import { Icon } from '../../../../features/shared/icons';
 import { BodyCredit } from '../Turnable';
 import type { Entry, Session } from '../../../contract';
 import type { useSession } from '../../../training/useSession';
-import { setLabel } from '../model';
+import { countOf, setLabel } from '../model';
 import { Tap } from '../motion';
 import { Button, Txt, useGround, useGutter, useLarge } from '../ui';
 import { Changed, type Note } from './Changed';
@@ -34,15 +34,20 @@ export function Log({ state, set, draft, session, history, main, note, short, co
   const ground = useGround();
   const gutter = useGutter();
   const large = useLarge();
-  // A very small phone leaves less room, so the numbers to log come straight after the name. With larger words the
-  // person comes first, then the numbers, and the steps follow.
+  // With larger words the person comes first, then the numbers, and the steps follow. On a very small phone as well,
+  // the numbers to log come straight after the name. A very small phone leaves the sets to the marks at the top.
   const { height } = useWindowDimensions();
-  const first = height < w.tiny;
+  const tiny = height < w.tiny;
+  const first = tiny && large;
   const personFirst = large && !first;
   const { unit } = state;
   const { move, number } = set;
   const demo = useDemo(!covered);
   const { beat, onPhase } = useBeat();
+  const previous = session.entries.at(-1);
+  // Names the set that Undo takes back.
+  const latest = previous && (previous.moveId === move.id ? `Set ${number - 1}`
+    : `${session.plan.moves.find(item => item.id === previous.moveId)?.name}, set ${session.entries.filter(item => item.moveId === previous.moveId).length}`);
   const last = before(history, session, move.id, number);
   const controls = (
     <SetControls draft={draft} weighted={move.weighted} unit={unit} update={state.setEdit} setUnit={state.setUnit}
@@ -56,10 +61,11 @@ export function Log({ state, set, draft, session, history, main, note, short, co
   const panel = (
     <View style={[s.panel, short && s.panelShort, { paddingHorizontal: gutter }]}>
       {first && controls}
-      <SetTiles move={move} entries={session.entries} unit={unit} draft={draft} />
+      {(!tiny || large) && <SetTiles move={move} entries={session.entries} unit={unit} draft={draft} />}
       {note ? <Changed {...note} /> : (last || session.entries.length > 0) && (
         <View style={s.line}>
-          <Txt role="small" tone="muted" style={s.quiet}>{last ? `Last time: ${setLabel(last, unit)}` : 'You can change any set.'}</Txt>
+          <Txt role="small" tone="muted" style={s.quiet}>{last ? `Last time: ${last.kg === draft.kg ? countOf(last.reps, 'rep') : setLabel(last, unit)}` : 'You can change any set.'}</Txt>
+          {latest && <Txt role="small">{latest}</Txt>}
           {session.entries.length > 0 && (
             <Tap accessibilityLabel="Undo" accessibilityHint="Goes back to the last set and keeps its numbers" onPress={state.undo} style={s.undo}>
               <Icon name="undo-2" size={d.icon.inline} color={ground.action} />
@@ -80,10 +86,10 @@ export function Log({ state, set, draft, session, history, main, note, short, co
         </View>
         {first && panel}
         {!personFirst && steps}
-        <Stage move={move} kg={draft.kg} playing={demo} onPhase={onPhase} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]} />
+        <Stage move={move} kg={draft.kg} playing={demo} onPhase={onPhase} style={[s.stage, { minHeight: large ? w.stage.leastLarge : tiny ? w.stage.leastTiny : short ? w.stage.leastSmall : w.stage.least }]} />
+        <BodyCredit />
         {!first && panel}
         {personFirst && steps}
-        <BodyCredit />
       </ScrollView>
       <View style={[s.dock, short && s.dockShort, { paddingHorizontal: gutter }]}>
         <Button label="Confirm set" onPress={state.confirm} testID="workout-confirm" hint={`Logs ${setLabel(draft, unit)} for ${move.name}`} />

@@ -48,6 +48,7 @@ export function Finish() {
   const { history, focus, profile, resumable, go, stopping } = useDawn();
   const { height } = useWindowDimensions();
   const gutter = useGutter();
+  const ground = useGround();
   const large = useLarge();
   const session = history.find(item => item.id === focus) ?? history[0];
   const { entries, plan, seconds } = session;
@@ -89,7 +90,7 @@ export function Finish() {
           </View>
         )}
         <View style={[s.body, short && s.bodyShort, { paddingHorizontal: gutter }]}>
-          <SetBars session={session} best={stopping ? undefined : best?.sets} height={short ? w.finish.barsSmall : w.finish.bars} />
+          <SetBars session={session} earlier={partial ? undefined : earlier} best={stopping ? undefined : best?.sets} height={short ? w.finish.barsSmall : w.finish.bars} />
           <Rise index={3}><View style={s.best}>
             <View style={s.stats}>
               <Stat value={String(sets)} label={sets === 1 ? 'set' : 'sets'} spoken={countOf(sets, 'set')} />
@@ -97,7 +98,9 @@ export function Finish() {
               {kg > 0 && <Stat value={`${formatNumber(lifted)} ${profile.unit}`} label="lifted" spoken={`${formatNumber(lifted)} ${profile.unit} lifted`} />}
               <Stat value={formatRest(seconds * 1000)} label="active time" spoken={`${countOf(minutes, 'minute')} active time`} />
             </View>
-            {!!lastTime && !partial && <Txt role="small" tone="muted">{lastTime}</Txt>}
+            {!!lastTime && !partial && (
+              <View style={s.before}><View style={[s.swatch, { backgroundColor: ground.ring }]} /><Txt role="small" tone="muted" style={s.flex}>{lastTime}</Txt></View>
+            )}
             <Txt role="small" tone="muted">{`${plan.name} is saved${partial ? `, ${sets} of ${countOf(plan.total, 'set')}` : ''}.${left ? ` ${left}` : ''}`}</Txt>
           </View></Rise>
           <View style={s.more}>
@@ -132,6 +135,9 @@ const s = StyleSheet.create({
   column: { flexDirection: 'column' },
   statLarge: { flexBasis: '45%' },
   best: { gap: d.gap.xs },
+  before: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm },
+  swatch: { width: w.finish.past, height: d.gap.lg, borderRadius: d.gap.hair },
+  flex: { flex: 1 },
   more: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: d.gap.sm, rowGap: d.gap.xs },
   every: { flexGrow: 1, flexShrink: 1 },
   unfold: { minHeight: d.touch, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingRight: d.gap.md },

@@ -16,17 +16,18 @@ const first = 380, apart = 95;
  * The workout as its sets: one bar for each, as tall as its reps, grown one after another in the order they were done,
  * with the reps above it. The person's best sets of the day are lit.
  */
-export function SetBars({ session, best, height }: { session: Session; best?: Span; height: number }) {
+export function SetBars({ session, earlier, best, height }: { session: Session; /** The same workout last time, for the quiet bars beside. */ earlier?: Session; best?: Span; height: number }) {
   const { entries, plan } = session;
   const { width } = useWindowDimensions();
   const big = useLarge();
   const large = big || width < w.narrow;
-  const most = Math.max(1, ...entries.map(entry => entry.reps));
+  const most = Math.max(1, ...entries.map(entry => entry.reps), ...(earlier?.entries.map(entry => entry.reps) ?? []));
   let order = -1;
   return (
     <View style={[s.row, large && s.rowLarge]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {plan.moves.map(move => {
         const sets = entries.filter(entry => entry.moveId === move.id);
+        const past = earlier?.entries.filter(entry => entry.moveId === move.id) ?? [];
         const open = Math.max(0, move.sets + skippedOf(plan, move.id) - sets.length);
         if (!sets.length && !open) return null;
         return (
@@ -34,7 +35,7 @@ export function SetBars({ session, best, height }: { session: Session; best?: Sp
             <View style={s.bars}>
               {sets.map((entry, i) => {
                 order += 1;
-                return <Bar key={i} reps={entry.reps} height={Math.max(w.finish.barLeast, height * entry.reps / most)} room={height} order={order} lit={!best || (order >= best[0] && order <= best[1])} />;
+                return <Bar key={i} reps={entry.reps} past={past[i] && Math.max(w.finish.barLeast, height * past[i].reps / most)} height={Math.max(w.finish.barLeast, height * entry.reps / most)} room={height} order={order} lit={!best || (order >= best[0] && order <= best[1])} />;
               })}
               {Array.from({ length: open }, (_, i) => <Bar key={`open-${i}`} height={w.finish.barLeast / 2} room={height} order={0} />)}
             </View>
@@ -46,7 +47,7 @@ export function SetBars({ session, best, height }: { session: Session; best?: Sp
   );
 }
 
-function Bar({ reps, height, room, order, lit }: { /** Without reps it is a set left for another day. */ reps?: number; height: number; room: number; order: number; lit?: boolean }) {
+function Bar({ reps, past, height, room, order, lit }: { /** How high last time’s bar stands. */ past?: number; /** Without reps it is a set left for another day. */ reps?: number; height: number; room: number; order: number; lit?: boolean }) {
   const ground = useGround();
   const reduced = useReduceMotion();
   const up = useSharedValue(reduced || reps === undefined ? 1 : 0);
@@ -59,9 +60,12 @@ function Bar({ reps, height, room, order, lit }: { /** Without reps it is a set 
   // The number stands on top of its bar, so it starts on the ground line and rides up with it.
   const ridden = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value * 3) }));
   return (
-    <View style={[s.slot, { height: room + w.finish.number }]}>
+    <View style={[s.slot, s.paired]}>
+      {!!past && <View style={[s.bar, s.past, { height: past, backgroundColor: ground.ring }]} />}
+      <View style={[s.slot, { height: room + w.finish.number }]}>
       {reps !== undefined && <Animated.View style={ridden}><Txt role="small" center figures>{reps}</Txt></Animated.View>}
       <Animated.View style={[s.bar, { backgroundColor: reps === undefined ? ground.track : lit ? ground.mark : ground.muted }, grown]} />
+      </View>
     </View>
   );
 }
@@ -72,5 +76,7 @@ const s = StyleSheet.create({
   group: { flexShrink: 1, flexBasis: 0, gap: d.gap.xs },
   bars: { flexDirection: 'row', justifyContent: 'center', gap: d.gap.xs },
   slot: { flexGrow: 1, flexShrink: 1, flexBasis: 0, maxWidth: w.finish.bar * 2, justifyContent: 'flex-end' },
+  paired: { flexDirection: 'row', alignItems: 'flex-end', gap: d.gap.hair, justifyContent: 'center' },
+  past: { width: w.finish.past },
   bar: { borderRadius: d.gap.xs },
 });

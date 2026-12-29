@@ -28,11 +28,11 @@ function closest(days: readonly number[]) {
 }
 
 export function Schedule() {
-  const { profile, setProfile, plan, now, edited, coming, reschedule, scheduleText, resumeTraining, go } = useDawn();
-  const { week, waiting, holds } = useDays();
+  const { profile, setProfile, active, plan, now, edited, coming, reschedule, scheduleText, resumeTraining, go } = useDawn();
+  const { week, waiting, extra, holds } = useDays();
   const [last, keepLast] = useState(false);
   const changed = useChanged<'days' | 'length'>();
-  const { bleed, fits } = useDayRow();
+  const { bleed, roomy, fits } = useDayRow();
   const [open, show] = useState<{ day: DayMark } | { items: readonly Coming[] }>();
   const large = useLarge();
   const gutter = useGutter();
@@ -58,11 +58,16 @@ export function Schedule() {
     const items = holds(day);
     show(items.length ? { items } : { day });
   };
+  const today = week[weekday(new Date(now))];
   const weeks = [week, next].map((days, i) => {
     const from = days[0].date.getTime(), to = dayFrom(days[6].date.getTime(), 1).getTime();
     return {
       days, title: i ? 'Next week' : 'This week', range: `${monthDay(days[0].date)} to ${monthDay(days[6].date)}`,
-      waiting: waiting === undefined ? undefined : waiting - i * 7, items: coming.filter(item => item.date.getTime() >= from && item.date.getTime() < to),
+      waiting: waiting === undefined ? undefined : waiting - i * 7, items: [
+        // Today's own workout comes first. An extra one is named beside the way to move it.
+        ...(i || extra ? [] : holds(today).map(item => ({ ...item, key: 'today' }))),
+        ...coming.filter(item => item.date.getTime() >= from && item.date.getTime() < to),
+      ],
     };
   });
 
@@ -74,7 +79,7 @@ export function Schedule() {
           <View style={s.count}>
             <IconButton label="One day fewer" icon="minus" disabled={count === 1} onPress={() => { haptic('selection'); drop(closest(profile.days)); }} />
             <View accessibilityLiveRegion="polite" style={s.grow}>
-              <Txt role="big" center>{`${countOf(count, 'day')} a week`}</Txt>
+              <Txt role={roomy ? 'big' : 'title'} center>{`${countOf(count, 'day')} a week`}</Txt>
               {last && count === 1 && <Txt role="small" center>One day is the fewest.</Txt>}
             </View>
             <IconButton label="One day more" icon="plus" disabled={count === 7} onPress={() => { haptic('selection'); add(roomiest(profile.days)); }} />
@@ -109,11 +114,11 @@ export function Schedule() {
             <View key={each.title} style={s.part}>
               <View style={s.heading}><Txt role="title" header>{each.title}</Txt><Txt role="small" tone="muted">{each.range}</Txt></View>
               <View><Week still week={each.days} waiting={each.waiting} open={openDay} /></View>
-              {!i && <WeekKey snack={week.some(day => day.snack && !day.done)} />}
+              {!i && <WeekKey week={week} />}
               {!i && reschedule && (
                 <View style={s.move}>
-                  {scheduleText && <Txt tone="muted">{`Today’s workout is moved to ${scheduleText}.`}</Txt>}
-                  <Button kind="soft" icon="calendar-clock" label="Move today’s workout" onPress={reschedule} />
+                  {(scheduleText || extra) && <Txt tone="muted">{scheduleText ? `${extra ? 'The extra' : 'Today’s'} workout is moved to ${scheduleText}.` : `Extra workout today: ${(active?.plan ?? plan).name}`}</Txt>}
+                  <Button kind="soft" icon="calendar-clock" label={extra ? 'Move the extra workout' : 'Move today’s workout'} onPress={reschedule} />
                 </View>
               )}
               <View><ComingUp items={each.items} open={item => show({ items: [item] })} /></View>

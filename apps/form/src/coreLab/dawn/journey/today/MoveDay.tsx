@@ -9,7 +9,7 @@ import { dayFrom } from '../model';
 import { Tap } from '../motion';
 import { useDawn } from '../state';
 import { Button, Card, d, On, Sheet, Txt, useGround, useLarge } from '../ui';
-import { longDate, shortDay } from './days';
+import { longDate, shortDay, useDays } from './days';
 import { t } from './tokens';
 import { useDayRow } from './Week';
 
@@ -35,6 +35,7 @@ function Move({ save, close }: MoveDayProps) {
   const [draft, setDraft] = useState(current);
   const [failed, setFailed] = useState(false);
   const { bleed, fits } = useDayRow();
+  const { extra } = useDays();
   const large = useLarge() || !fits;
   const logged = active?.entries.length ?? 0;
   const changed = draft.day !== current.day || draft.period !== current.period || draft.time !== current.time;
@@ -84,7 +85,7 @@ function Move({ save, close }: MoveDayProps) {
       <View accessibilityLiveRegion="polite">
         <Txt role="title">{draft.day ? longDate(chosen.date) : 'Today'}</Txt>
         <Txt tone="muted">
-          {draft.day === current.day ? 'It’s planned for this day now.' : chosen.other ? `${chosen.other} is planned that day too.` : 'Nothing else is planned that day.'}
+          {draft.day === current.day ? !draft.day && extra ? 'It’s an extra workout today.' : 'It’s planned for this day now.' : chosen.other ? `${chosen.other} is planned that day too.` : 'Nothing else is planned that day.'}
         </Txt>
       </View>
 

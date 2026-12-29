@@ -8,7 +8,7 @@ export type Target = { reps: number; kg: number };
 type Kind = 'a' | 'b' | 'c';
 /** One workout on one day. Today's is `a`, and a coming one is known by its date, so editing it changes that day only. */
 export type Slot = string;
-export type Ahead = { key: string; date: Date; slot: Slot; plan: Plan; /** Today's workout, moved to this day. */ moved?: boolean };
+export type Ahead = { key: string; date: Date; slot: Slot; plan: Plan; /** Today's workout, moved to this day. */ moved?: boolean; /** How much of that day’s fullest workout was done, 0 to 1. */ share?: number };
 /** A short burst of movement outside a workout. It counts toward minutes, never toward weight. */
 type SnackMovement = FigureMovement | 'chair';
 export type Snack = { id: string; at: number; seconds: number; name: string; movement: SnackMovement };
@@ -27,14 +27,14 @@ const extraCues: Record<keyof typeof extra, readonly string[]> = {
 const areas: Record<MoveId, string> = {
   squat: 'Legs', goblet: 'Legs', split: 'Legs', bridge: 'Hips', hinge: 'Hips', calf: 'Calves',
   push: 'Chest and arms', press: 'Chest and arms', floor: 'Chest and arms', overhead: 'Shoulders',
-  row: 'Back', curl: 'Arms', core: 'Middle',
+  row: 'Back', curl: 'Arms', core: 'Core',
 };
 const alike: Record<MoveId, readonly MoveId[]> = {
-  squat: ['goblet', 'split', 'bridge', 'calf'], goblet: ['squat', 'split', 'bridge', 'hinge'], split: ['squat', 'bridge', 'goblet', 'calf'],
-  bridge: ['hinge', 'squat', 'core', 'split'], hinge: ['bridge', 'squat', 'row', 'split'], calf: ['squat', 'split', 'bridge'],
-  push: ['press', 'floor', 'overhead', 'curl'], press: ['push', 'floor', 'overhead', 'curl'], floor: ['push', 'press', 'overhead'],
-  overhead: ['press', 'push', 'curl', 'row'], row: ['curl', 'push', 'hinge', 'press'], curl: ['row', 'press', 'overhead', 'push'],
-  core: ['bridge', 'calf'],
+  squat: ['goblet', 'split', 'bridge'], goblet: ['squat', 'split', 'bridge', 'hinge'], split: ['squat', 'goblet', 'bridge'],
+  bridge: ['hinge', 'squat', 'core'], hinge: ['bridge', 'squat', 'split'], calf: ['squat', 'split'],
+  push: ['press', 'floor', 'overhead'], press: ['push', 'floor', 'overhead'], floor: ['push', 'press', 'overhead'],
+  overhead: ['press', 'push', 'curl'], row: ['curl', 'hinge'], curl: ['row', 'overhead', 'press'],
+  core: ['bridge', 'hinge'],
 };
 const isMove = (id: string): id is MoveId => id in catalog;
 export const areaOf = (move: Pick<Move, 'id'>) => isMove(move.id) ? areas[move.id] : 'Whole body';
@@ -59,6 +59,13 @@ export function swapsFor(move: Move, plan: Plan, profile: Profile): Move[] {
   const rest = (Object.keys(catalog) as MoveId[]).filter(id => !near.includes(id));
   return [...near, ...rest].filter(id => id !== move.id && allowed(id, profile) && !plan.moves.some(item => item.id === id))
     .map(id => moveFor(id, profile, move.sets));
+}
+/** Only the exercises that do nearly the same job, for a choice in the middle of a workout. */
+export function closeSwaps(move: Move, plan: Plan, profile: Profile) {
+  const near: readonly string[] = isMove(move.id) ? alike[move.id] : [];
+  const all = swapsFor(move, plan, profile);
+  const close = all.filter(option => near.includes(option.id));
+  return close.length ? close : all.slice(0, 2);
 }
 
 export const targetsOf = (move: Move): Target[] =>
@@ -88,7 +95,7 @@ export function withMoves(plan: Plan, moves: Move[]): Plan {
 
 const themed: Record<Exclude<Kind, 'a'>, { name: string; reason: string; ids: readonly MoveId[] }> = {
   b: { name: 'Legs and balance', reason: 'Steady legs, easy hips.', ids: ['split', 'hinge', 'calf', 'bridge', 'squat', 'core'] },
-  c: { name: 'Back, arms and middle', reason: 'A tall back and a strong middle.', ids: ['row', 'press', 'core', 'curl', 'push', 'bridge'] },
+  c: { name: 'Back, arms and core', reason: 'A tall back and a strong core.', ids: ['row', 'press', 'core', 'curl', 'push', 'bridge'] },
 };
 
 export function planFor(slot: Kind, profile: Profile): Plan {
@@ -124,7 +131,7 @@ export function ahead(profile: Profile, edits: Readonly<Record<Slot, Plan>>, now
     .sort((a, b) => a.date.getTime() - b.date.getTime() || Number(!!b.moved) - Number(!!a.moved));
 }
 
-export type DayMark = { date: Date; today: boolean; done: boolean; planned: boolean; snack: boolean; /** Today’s workout has been moved to this day. */ moved?: boolean };
+export type DayMark = { date: Date; today: boolean; done: boolean; planned: boolean; snack: boolean; /** Today’s workout has been moved to this day. */ moved?: boolean; /** How much of that day’s fullest workout was done, 0 to 1. */ share?: number };
 /** This calendar week, Monday first. */
 export function weekMarks(profile: Profile, history: readonly Session[], snacks: readonly Snack[], now: number, moved = 0): DayMark[] {
   const today = new Date(now);
@@ -136,6 +143,7 @@ export function weekMarks(profile: Profile, history: readonly Session[], snacks:
     return {
       date, today: isToday, moved: movedHere,
       done: history.some(item => item.savedAt && sameDay(item.savedAt, at)),
+      share: Math.max(0, ...history.filter(item => item.savedAt && sameDay(item.savedAt, at)).map(item => item.entries.length / Math.max(1, item.plan.total))),
       snack: snacks.some(item => sameDay(item.at, at)),
       planned: profile.avoid !== 'pause' && (isToday ? !moved : at > now && (profile.days.includes(i) || movedHere)),
     };

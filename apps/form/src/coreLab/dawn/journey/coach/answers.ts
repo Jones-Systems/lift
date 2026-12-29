@@ -1,6 +1,6 @@
-import { displayLoad, kgFromDisplay, loadStep } from '../../../../features/training/model';
+import { displayLoad, kgFromDisplay } from '../../../../features/training/model';
 import type { Move, Plan, Profile, Session } from '../../../contract';
-import { countOf, planFor, swapsFor, targetsOf, withMoves, withTargets } from '../model';
+import { closeSwaps, countOf, dumbbellStep, loadText, nextLoad, planFor, targetsOf, withMoves, withTargets } from '../model';
 
 export type Choice = { label: string; detail: string; profile: Profile };
 export type Way = 'edit' | 'schedule' | 'settings' | 'snack' | 'today';
@@ -9,6 +9,8 @@ export type Offer =
   | { kind: 'move'; move: Move }
   /** What to do after a symptom. Never a way back into exercise. */
   | { kind: 'rest' }
+  /** The way out for someone who only wants to stop. */
+  | { kind: 'stop' }
   | { kind: 'ways'; ways: { label: string; to: Way }[] }
   | { kind: 'lighter' }
   /** Gentler ways to go on, or a pause, for someone who is going to ask their doctor first. */
@@ -17,13 +19,19 @@ export type Offer =
   | { kind: 'swap'; from: Move; options: Move[] }
   | { kind: 'resume' }
   | { kind: 'undo'; undo: () => void };
-export type Answer = { text: string; more?: string; alert?: boolean; offer?: Offer; next?: readonly string[] };
-export type Facts = { profile: Profile; plan: Plan; active: Session | null };
+export type Answer = {
+  text: string; more?: string; alert?: boolean; offer?: Offer; next?: readonly string[];
+  /** Under the emergency line: what to do about anything else, and what happens to the workout. */ advice?: string; kept?: string;
+  /** From `hurt` on, nothing here leads back into exercise until something says `well`. */ body?: 'hurt' | 'well';
+};
+/** `hurt` once a symptom has come up and nothing since has said it is over. */
+export type Facts = { profile: Profile; plan: Plan; active: Session | null; hurt?: boolean };
 
 export const say = {
   time: 'My time changed', gear: 'Other equipment', hard: 'It felt too hard', unwell: 'I have pain or feel unwell',
   show: 'Show me how', low: 'Low energy today', change: 'Swap something',
   sharp: 'It hurts', pause: 'Pause training for now', resume: 'Resume training', prefer: 'It’s just a preference', lighter: 'Make it lighter', shorter: 'Make it shorter',
+  fine: 'I feel fine now', rep: 'What is a rep?', set: 'What is a set?', easy: 'It’s too easy',
 } as const;
 export const openers = [say.time, say.hard, say.show, say.change, say.gear, say.low, say.unwell] as const;
 export const openersDuring = [say.hard, say.unwell, say.show, say.change] as const;
@@ -49,7 +57,7 @@ const symptoms = new RegExp([
 const unsure = /\b(but|unless|until|except|only|when|though|although|however|if|after|sometimes)\b/;
 /** "No pain today" is good news. Anything that adds a "but" is still read as a symptom. */
 const withoutDenials = (text: string) => heard(text, unsure) ? text
-  : text.toLowerCase().replace(/\b(no|zero|without( any)?|free of) (more )?pains?\b|\bpain[- ]free\b|\b(doesn|didn|isn)[’']t (hurt|painful)\b|\bnot (hurt|hurting|painful|in pain)\b/g, ' ');
+  : text.toLowerCase().replace(/\b(no|zero|without( any)?|free of) (more )?pains?\b|\bpain[- ]free\b|\b(doesn|didn|isn)[’']t (hurt|painful)\b|\bnot (hurt|hurting|painful|in pain)\b|\bpain (is|has|[’']s) (all )?(gone|stopped|passed|over)\b/g, ' ');
 /** A question about how to breathe, not trouble breathing. */
 const breathing = (text: string) => heard(text, /\b(how|when) (do|should|can|to)\b.*\bbreath(e|ing)\b|\bshould i (breathe|hold my breath)\b/)
   && !heard(text, /\b(hard|trouble|difficult\w*|can[’']t|cannot|short\w*|out of|tight\w*|struggl\w*|pain\w*|hurt\w*|stop|dizz\w*|faint\w*)\b/);
@@ -94,13 +102,28 @@ const easier = (during: boolean, joint: Joint | undefined, joined: boolean): Ans
 
 export function stopNow(active: boolean): Answer {
   return {
-    alert: true, text: active ? 'Stop exercising now.' : 'Please don’t exercise right now.',
-    more: 'Call your local emergency number if you have chest pain or pressure, severe trouble breathing, fainting, severe pain or a serious injury. Don’t drive yourself. '
-      + 'For other pain, dizziness or anything new or getting worse, please get medical advice before you exercise again. '
-      + (active ? 'I can’t assess symptoms. Your workout is still open, and nothing you logged is lost.' : 'I can’t assess symptoms. Your plan hasn’t changed.'),
+    alert: true, body: 'hurt', text: active ? 'Stop exercising now.' : 'Please don’t exercise right now.',
+    more: 'Chest pain, trouble breathing, fainting or severe pain: call your local emergency number\u00a0now.',
+    advice: 'For anything else, get medical advice before you exercise again.',
+    kept: active ? 'Your workout is still open, and nothing you logged is lost.' : undefined,
     offer: { kind: 'rest' }, next: [],
   };
 }
+/** Everything that is asked after a symptom gets this, until the person says it is over. */
+export const leaveIt: Answer = {
+  text: 'Let’s leave it there today.', more: 'Please get medical advice before you exercise again. If you’ve been cleared, or it has passed, tell me.',
+  body: 'hurt', offer: { kind: 'rest' }, next: [say.fine],
+};
+/** Says in so many words that they are fine again. */
+const recovered = (text: string) => text === say.fine
+  || heard(text, /\b(i feel|i[’']m feeling|feeling|i[’']m|i am|all) (much |a lot |completely |totally |quite |absolutely |all )?(fine|better|good|great|ok|okay|well|normal|alright|ready)\b|\b(it|that)([’']s| is| has) (all )?(gone|passed|stopped|over|better)\b/)
+    && !heard(text, /\b(not|no|never|until|unless|but|if|when|\w+n[’']t)\b/);
+/** Wants to end the workout. Someone who asks for that is never kept. */
+const stopping = (text: string) => heard(text, new RegExp([
+  /\b(want to|wanna|need to|like to|have to|going to|can i|could i|let me|let[’']s|i[’']ll|gonna) (just |please )?(stop|quit|finish|end|leave)\b(?! (my|the) (knee|back|shoulder|hip)|smoking)/,
+  /\b(stop|end|quit|finish|leave|cancel) (now|here|early|today|for today|for now|(the|my|this) (workout|session|training))\b/, /^(please )?(stop|quit|enough|no more|i give up|that[’']s enough|i[’']m done|i am done|done)[.! ]*$/,
+  /\b(had enough|done for (today|now)|can[’']t (go on|continue|carry on|do (any )?more))\b/,
+].map(({ source }) => source).join('|')));
 
 const spoken: Record<string, number> = { five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, 'thirty-five': 35, forty: 40, 'half an hour': 30, 'an hour': 60, 'one hour': 60 };
 /** The minutes a message names, if any. */
@@ -128,7 +151,7 @@ const variety = ({ profile, active }: Facts, move?: Move): Answer => {
   if (!active) return { text: move ? `No problem. You can swap the ${move.name.toLowerCase()} for something else in Edit workout.` : 'Variety is good. You can swap any exercise in today’s workout.', offer: { kind: 'ways', ways: [{ label: 'Edit workout', to: 'edit' }] } };
   const from = pending(active, move);
   if (!from) return { text: 'Every set in this workout is done, so there’s nothing left to swap.', next: [] };
-  const options = swapsFor(from, active.plan, profile).slice(0, 3);
+  const options = closeSwaps(from, active.plan, profile).slice(0, 3);
   if (!options.length) return { text: `I have nothing that fits in place of the ${from.name.toLowerCase()} right now. It can be lighter instead.`, offer: { kind: 'lighter' } };
   return { text: `What would you like instead of the ${from.name.toLowerCase()}?`, more: 'Sets you’ve logged stay as they are.', offer: { kind: 'swap', from, options } };
 };
@@ -138,20 +161,56 @@ const variety = ({ profile, active }: Facts, move?: Move): Answer => {
  * Anything that sounds like a symptom always comes first.
  */
 export function answer(text: string, facts: Facts): Answer {
-  const { profile, plan, active } = facts;
+  const { profile, plan, active, hurt } = facts;
   const during = !!active;
   const joint = joints.find(area => heard(text, new RegExp(`\\b${area.replace(/s$/, '')}s?\\b`)) && !heard(text, /\b(come|came|go|going|get|getting|be|i’m|i'm|am|right) back\b/));
   const swap = text === say.change || heard(text, /\b(swap\w*|replace\w*|instead|something else|(don[’']t|do not) (like|enjoy|want)|hate|(can[’']t|cannot|can not) do)\b/);
-  if (breathing(text)) return { text: 'Breathe out as you push, lift or stand up, and in on the way back.', more: 'Try not to hold your breath. If breathing ever feels hard, stop and tell me.' };
+  if (breathing(text) && !hurt) return { text: 'Breathe out as you push, lift or stand up, and in on the way back.', more: 'Try not to hold your breath. If breathing ever feels hard, stop and tell me.' };
   if (heard(withoutDenials(withoutHistory(text)), symptoms) && text !== say.prefer) return stopNow(during);
-  if (withoutDenials(text) !== text && withoutDenials(text) !== text.toLowerCase()) return { text: 'I’m glad to hear that.', more: 'If anything changes, stop and tell me.', next: during ? openersDuring : [say.time, say.show, say.change] };
-  if (cleared(text)) return { text: 'Good. Go by what they told you, above anything I suggest.', ...(profile.avoid === 'pause' ? { offer: { kind: 'resume' }, next: [] } : { next: during ? openersDuring : [say.lighter, say.shorter, say.show] }) };
+  if (withoutDenials(text) !== text && withoutDenials(text) !== text.toLowerCase()) return { text: 'I’m glad to hear that.', more: 'If anything changes, stop and tell me.', body: 'well', next: during ? openersDuring : [say.time, say.show, say.change] };
+  if (cleared(text)) return { text: 'Good. Go by what they told you, above anything I suggest.', body: 'well', ...(profile.avoid === 'pause' ? { offer: { kind: 'resume' }, next: [] } : { next: during ? openersDuring : [say.lighter, say.shorter, say.show] }) };
+  if (hurt && profile.avoid !== 'pause') return recovered(text)
+    ? { text: 'I’m glad to hear that.', more: 'Go gently, and stop if it comes back.', body: 'well', next: during ? [say.lighter, say.show] : [say.lighter, say.shorter, say.show] } : leaveIt;
   if (heard(text, medical) || withoutHistory(text) !== text.toLowerCase()) {
     return profile.avoid === 'pause' ? { text: 'Thank you for telling me. Please check with your doctor before you start again.', more: 'Training stays paused until you choose to resume it.', next: [] }
       : easier(during, joint, heard(text, new RegExp(`\\b(${body}|surger\\w*|operat\\w*|replace\\w*|arthrit\\w*|osteo\\w*)\\b`)));
   }
+  const rep = heard(text, /\b(reps?|repetitions?)\b/), set = heard(text, /\bsets?\b/);
+  if ((rep || set) && heard(text, /\b(what[’']?s|what (is|are|does|do)|mean\w*|explain|difference)\b/) && !heard(text, /\bshould\b/)) {
+    const one = 'A rep is one full movement, such as one squat, down and back up.', many = 'A set is a few reps done one after another, before you rest.';
+    return { text: rep && set ? `${one} ${many}` : rep ? one : many, more: 'So 3 sets of 8 reps is eight squats, a rest, eight more, a rest, and a last eight.', next: rep && set ? [say.show] : [rep ? say.set : say.rep, say.show] };
+  }
   if (profile.avoid === 'pause') {
     return { text: 'Training is paused, so there’s nothing planned.', more: 'If you’ve been checked and feel ready, you can pick it up again.', offer: { kind: 'resume' }, next: [say.unwell] };
+  }
+  if (stopping(text)) {
+    const logged = active?.entries.length ?? 0;
+    return during ? { text: 'Of course. You can stop here.', more: logged ? `${logged === 1 ? 'The set' : `The ${logged} sets`} you’ve done will be saved.` : 'No sets are logged yet, so nothing is lost.', offer: { kind: 'stop' } }
+      : { text: 'Of course. There’s no workout open.', more: 'You can also pause training, for as long as you like.', offer: { kind: 'stop' } };
+  }
+  if (heard(text, /\b(how (long|much)|when)\b.*\b(rest|break|pause)\b|\brest (time|long|between)\b|\bbetween sets\b/)) {
+    return { text: 'About a minute between sets suits most people.', more: 'Take longer if you’re still breathing hard. The rest timer lets you add time or go on early.', next: during ? [say.show, say.lighter] : [say.set, say.show] };
+  }
+  const missing = heard(text, /\b(no|without|need a|instead of a|(don[’']t|do not|haven[’']t|have not) (have|got|own)( any| an?| the)?)\b/);
+  if (missing && heard(text, /\b(chair|table|bench|counter|stool)\b/)) {
+    return { text: 'A kitchen counter, a heavy table or a wall is fine to hold on to.', more: 'To sit down on, use a firm sofa or the edge of a bed. Check that nothing slides or tips.', next: [say.change, say.show] };
+  }
+  if (missing && heard(text, /\b(mat|carpet)\b/)) return { text: 'A rug or a folded blanket on the floor is fine.', more: 'Check that it doesn’t slide.', next: [say.change, say.show] };
+  if (heard(text, /\bhow (heavy|much weight|much should i lift)\b|\b(what|which|right|best) weights?\b/)) {
+    const [load] = plan.moves.filter(move => move.weighted && move.kg > 0);
+    return { text: 'Heavy enough that the last two reps feel slow, but still steady.', more: `${load ? `Your ${load.name.toLowerCase()} is set to ${loadText(load.kg, profile.unit)}. ` : ''}If you hold your breath or lose the movement, go lighter.`, next: [say.lighter, say.easy] };
+  }
+  const daily = /\b(every ?day|daily|(two|2|three|3) days (running|in a row)|days in a row|(seven|7) days)\b/;
+  if (heard(text, daily) && heard(text, /\b(train\w*|work\w*|exercis\w*|lift\w*|do (this|it|these)|strength)\b/) || heard(text, /\bhow (often|many (days|times))\b/)) {
+    return { text: 'Two or three strength workouts a week is plenty, with a day between them.', more: 'Your muscles need that day to recover. A walk or an exercise snack is fine on the others.', offer: week.offer };
+  }
+  if (heard(text, /\b(new to|never (done|tried|lifted|exercised|trained|worked out)|beginner|just starting|first time)\b|\b(i[’']m|i am) (over )?[4-9]\d\b(?! ?(kg|lbs?|min\w*|pounds|kilos))/)) {
+    const gentle = option(profile, { experience: 'new' }, 'Beginner workouts');
+    return {
+      text: 'Welcome. We can start gently.', more: 'If you have a health condition, or it’s been a long while, check with your doctor first.',
+      ...(profile.experience === 'new' ? { next: [say.show, say.rep, say.shorter] }
+        : { offer: { kind: 'choices', about: 'Start gently', choices: [{ ...gentle, detail: `${gentle.detail}, 6 reps at a time` }] }, next: [say.show, say.rep] } as const),
+    };
   }
   if (heard(text, /\b(eat\w*|food|meals?|diet\w*|protein|calorie\w*|snacking|drink\w*|(lose|losing|gain|gaining) weight|weight loss|supplements?|vitamins?)\b/)) {
     return { text: 'That’s one for your doctor or a dietitian. I don’t want to guess.', more: 'What I can do is keep your workouts at a pace you’ll want to come back to.', next: during ? openersDuring : [say.time, say.low, say.show] };
@@ -196,10 +255,12 @@ export function answer(text: string, facts: Facts): Answer {
   if (text === say.hard) {
     return { text: 'Thanks for telling me. What would feel better?', more: 'If anything hurts, stop and tell me.', next: [say.lighter, say.shorter, say.change, say.unwell] };
   }
-  if (text === say.lighter || heard(text, /\b(heavy|light\w*|too much|hard\w*|difficult|tough|struggl\w*|weights?)\b/)) {
-    return plan.moves.some(move => move.weighted && move.kg > 0)
-      ? { text: 'I can take a little off each weight. The exercises stay the same.', offer: { kind: 'lighter' } }
-      : { text: 'There’s no weight to take off, but I can take two reps off each set.', offer: { kind: 'lighter' } };
+  if (text === say.lighter || heard(text, /\b(heavy|easier|easy|light\w*|too much|hard\w*|difficult|tough|struggl\w*|weights?)\b/)) {
+    const loaded = plan.moves.filter(move => move.weighted && move.kg > 0).length;
+    return {
+      text: loaded === plan.moves.length ? 'I can take a little off each weight.' : loaded ? 'I can take a little off the weights, and two reps off the sets without weight.' : 'I can take two reps off each set.',
+      more: 'The exercises stay the same.', offer: { kind: 'lighter' },
+    };
   }
   const move = named(text, plan);
   if (swap && !/\bhow\b/i.test(text)) return variety(facts, move);
@@ -232,10 +293,20 @@ export function lighter(plan: Plan, unit: Profile['unit'], logged?: Session['ent
     const done = logged?.filter(entry => entry.moveId === move.id).length ?? 0;
     return withTargets(move, targetsOf(move).map((target, i) => {
       if (i < done) return target;
-      if (!move.weighted || !target.kg) return { ...target, reps: Math.max(3, target.reps - 2) };
-      const shown = displayLoad(target.kg, unit);
-      const drop = Math.max(loadStep(unit), Math.round(shown * 0.2));
-      return { ...target, kg: kgFromDisplay(Math.max(loadStep(unit), shown - drop), unit) };
+      const size = dumbbellStep(unit), shown = displayLoad(target.kg, unit);
+      if (!move.weighted || shown <= size) return { ...target, reps: Math.min(target.reps, Math.max(3, target.reps - 2)) };
+      // The next dumbbell down, or about a fifth less when that is more.
+      return { ...target, kg: kgFromDisplay(Math.max(size, Math.min(nextLoad(shown, unit, -1), Math.ceil(shown * 0.8 / size) * size)), unit) };
     }));
   }));
 }
+
+/** What a lighter plan comes to: `Squat is now 6 reps. Supported row is now 10 lb.` Empty when nothing could go down. */
+export const eased = (before: Plan, after: Plan, unit: Profile['unit']) => before.moves.flatMap((move, at) => {
+  const was = targetsOf(move), next = targetsOf(after.moves[at]), lower = next.filter((target, i) => target.kg !== was[i].kg);
+  const load = lower.length > 0, now = load ? lower : next.filter((target, i) => target.reps !== was[i].reps);
+  if (!now.length) return [];
+  const values = [...new Set(now.map(target => load ? target.kg : target.reps))].sort((a, b) => a - b), least = values[0], most = values[values.length - 1];
+  const amount = load ? `${least === most ? '' : `${loadText(least, unit)} to `}${loadText(most, unit)}` : `${least === most ? '' : `${least} to `}${countOf(most, 'rep')}`;
+  return [`${move.name} is now ${amount}.`];
+}).join(' ');

@@ -3,6 +3,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { fadeTiming } from '../../../features/shared/motion';
 import { useReduceMotion } from '../../../features/shared/motionProvider';
+import { FRAMES } from '../../athlete3d/frames';
 import { BODY_CREDIT, type StageHandle } from '../../athlete3d/stage';
 import { Turntable, useAthleteLoaded } from '../../athlete3d/Turntable';
 import type { MoveId } from '../../athlete3d/moves';
@@ -12,6 +13,8 @@ import { figure } from './figure/tokens';
 import { d, IconButton, Txt } from './ui';
 
 export { Still, type Demo };
+/** Someone low on the floor has their feet where the Turn button would be, and free space above. */
+const lying = (id: MoveId) => FRAMES[id].up < 1;
 /** Whether this exercise has a person who shows it. */
 export const canTurn = (move: Demo) => turnsOf(move) !== null;
 
@@ -30,7 +33,7 @@ export function Turnable({ move, kg = move.kg, style, ...rest }: Showing & {
 
 type Showing = {
   playing: boolean; /** Stops after this many repeats. 0 goes on. */ rounds?: number; onDone?(): void; /** Hears where the repeat is, 0 to 1, about four times a second while it plays in 3D. A repeat begins with a short rest. */ onPhase?(share: number): void; label: string; testID?: string;
-  /** Shows the Turn button. */ hint?: boolean; /** Moves the Turn button in from the edge. */ corner?: StyleProp<ViewStyle>;
+  /** Shows the Turn button. */ hint?: boolean; /** Moves the Turn button; without this it is at the lower right, or at the upper right of someone lying down. */ corner?: StyleProp<ViewStyle>;
 };
 function Person({ id, playing, rounds = 0, onDone, onPhase, label, testID, corner, hint = true }: Showing & { id: MoveId }) {
   const reduced = useReduceMotion();
@@ -56,10 +59,10 @@ function Person({ id, playing, rounds = 0, onDone, onPhase, label, testID, corne
     <>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip, fade]}
         {...(shown ? { 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const } : { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label })}>
-        <StillInPlace id={id} />
+        <StillInPlace id={id} explains={live === false} />
       </Animated.View>
       <Turntable move={id} playing={playing && !reduced} rounds={rounds} calm={reduced} turnable onLive={setLive} onDone={onDone} onPhase={onPhase} handle={handle} label={`${label}. Drag sideways to turn.`} testID={testID} />
-      {shown && hint && <View style={[s.corner, corner]}><IconButton label="Turn the figure" icon="rotate-3d" onPress={() => handle.current?.turn()} /></View>}
+      {shown && hint && <View style={[s.corner, lying(id) && !corner && s.above, corner]}><IconButton label="Turn the figure" icon="rotate-3d" onPress={() => handle.current?.turn()} /></View>}
     </>
   );
 }
@@ -73,5 +76,6 @@ export function BodyCredit({ style }: { style?: StyleProp<ViewStyle> }) {
 const s = StyleSheet.create({
   clip: { overflow: 'hidden' },
   corner: { position: 'absolute', right: figure.corner, bottom: figure.corner },
+  above: { top: figure.corner, bottom: 'auto' },
   creditLine: { minHeight: d.type.credit.lineHeight, alignItems: 'center' },
 });

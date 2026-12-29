@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, jest, test } from '@jest/globa
 import { AccessibilityInfo } from 'react-native';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { CoreLab } from '../../src/coreLab';
-import { answer, lighter } from '../../src/coreLab/dawn/journey/coach/answers';
+import { answer, eased, lighter } from '../../src/coreLab/dawn/journey/coach/answers';
 import { planFor, targetsOf } from '../../src/coreLab/dawn/journey/model';
 import { newWorkout, starter } from '../../src/coreLab/demoStore';
 import * as motion from '../../src/features/shared/motion';
@@ -115,6 +115,75 @@ describe('Dawn Coach', () => {
     expect(screen.getByText(new RegExp(`^Done\\. ${options[0].name} takes the place of`))).toBeTruthy();
     await press('Undo changes');
     expect(screen.getByText('All back the way it was.')).toBeTruthy();
+  });
+
+  const hurt = { ...facts, hurt: true };
+  test.each([
+    'swap this for something else', 'how do I do a squat', 'make it lighter', 'can I go heavier?', 'I only have ten minutes', 'I’m bored', 'what is a rep', 'Swap something', 'thanks',
+  ])('after a symptom, “%s” gets no exercise until it is over', words => {
+    for (const active of [null, newWorkout(facts.plan, 0)]) {
+      expect(answer(words, { ...hurt, active })).toMatchObject({ text: 'Let’s leave it there today.', body: 'hurt', offer: { kind: 'rest' } });
+    }
+  });
+  test.each(['I feel fine now', 'I’m feeling much better', 'the pain is gone', 'my doctor says I’m fine to exercise', 'it has passed'])('takes “%s” as the end of it', words => {
+    expect(answer(words, hurt)).toMatchObject({ body: 'well' });
+  });
+  test.each(['I’m not fine', 'it still hurts', 'the chest pain is gone but I feel dizzy', 'I will feel better if I swap it'])('does not take “%s” as the end of it', words => {
+    expect(answer(words, hurt).body).toBe('hurt');
+  });
+
+  test.each(['I want to stop', 'can I stop now?', 'I need to finish early', 'stop', 'I’m done', 'end the workout'])('lets someone stop who says “%s”', words => {
+    expect(answer(words, { ...facts, active: newWorkout(facts.plan, 0) })).toMatchObject({ text: 'Of course. You can stop here.', offer: { kind: 'stop' } });
+    expect(answer(words, facts).offer).toEqual({ kind: 'stop' });
+  });
+
+  test.each([
+    ['make it easier', /two reps off/, 'lighter'], ['easier', /two reps off/, 'lighter'], ['I’m 72 and new to this', /start gently/, 'choices'], ['can I train every day', /day between/, 'ways'],
+    ['what is a rep', /^A rep is one full movement/, undefined], ['what is a set', /^A set is a few reps/, undefined], ['how long should I rest', /About a minute/, undefined],
+    ['I don’t have a chair', /counter/, undefined], ["I don't have a chair", /counter/, undefined], ['how heavy should I go', /last two reps/, undefined], ['I’m tired every day', /That’s fine/, 'ways'],
+  ])('has an answer to “%s”', (words, expected, kind) => {
+    const reply = answer(words, facts);
+    expect(reply.text).toMatch(expected);
+    expect(reply.offer?.kind).toBe(kind);
+  });
+
+  test('says what lighter came to for each exercise', () => {
+    const { plan } = facts, words = eased(plan, lighter(plan, 'lb'), 'lb');
+    expect(words).toMatch(/Squat is now 6 reps\./);
+    expect(words).toMatch(/Supported row is now 10 lb\./);
+    expect(eased(plan, plan, 'lb')).toBe('');
+  });
+
+  test('during a workout, a symptom is remembered in the conversation, and after closing it', async () => {
+    await open('workout');
+    await press('Coach');
+    await say('my back hurts');
+    expect(screen.getByText('Stop exercising now.')).toBeTruthy();
+    await say('swap this for something else');
+    expect(screen.getByText('Let’s leave it there today.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /squat|raise/i })).toBeNull();
+    await press('Close Coach');
+    await press('Resume workout');
+    await press('Coach');
+    expect(screen.getByText('Let’s leave it there today.')).toBeTruthy();
+    await press('I feel fine now');
+    await press('Make it lighter');
+    await press('Yes, make it lighter');
+    expect(screen.getByText(/^Done\. Squat is now 6 reps\./)).toBeTruthy();
+  });
+
+  test('stopping to rest leaves no hurry on the Workout page, and the way back asks first', async () => {
+    await open('workout');
+    await press('Coach');
+    await say('I want to stop');
+    await press('End workout');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Workout' }));
+    expect(screen.getByText('Rest well')).toBeTruthy();
+    await press('Start workout');
+    expect(screen.getByText('Feeling better?')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Workout' })).toBeTruthy();
+    await press('Yes, start workout');
+    expect(screen.queryByRole('tab', { name: 'Workout' })).toBeNull();
   });
 
   test('during a workout, a symptom says to stop first', () => {

@@ -14,14 +14,14 @@ export const w = {
   /** A page lower than this, or narrower, cannot hold the person and the numbers at once. */
   tiny: 600, narrow: 340,
   /** The least height the moving person keeps, whatever else is on the page. */
-  stage: { least: 200, leastSmall: 140, leastLarge: 176, sheet: 0.32 },
+  stage: { least: 200, leastSmall: 140, leastTiny: 100, leastLarge: 176, sheet: 0.32 },
   /** Milliseconds a step stays when no live person sets the pace. */
-  cue: { alone: 9000 },
+  cue: { alone: 9000, fade: 180 },
   tile: { width: 108, height: 58 },
   stepper: { side: 52, sideSmall: 48, value: 44 },
   rest: { pill: 84, bar: 8, least: 190, leastSmall: 120, person: 170, personSmall: 104 },
   help: { swap: 148, swapLarge: 212, still: 116 },
-  finish: { person: 0.22, personSmall: 0.17, bars: 74, barsSmall: 50, bar: 13, barLeast: 10, number: 22, sweep: 0.9 },
+  finish: { person: 0.22, personSmall: 0.17, bars: 74, barsSmall: 50, bar: 13, past: 7, barLeast: 10, number: 22, sweep: 0.9 },
   /** The least room the words of a note keep before its button drops to a line of its own. */
   noteWords: 148,
 } as const;

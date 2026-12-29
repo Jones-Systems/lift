@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Move } from '../../../contract';
 import { Icon } from '../../../../features/shared/icons';
@@ -52,7 +53,16 @@ export function Cues({ steps, moving, beat = 0, children }: {
     const timer = setInterval(() => { if (!held.current) go(old => (old + 1) % steps.length); }, w.cue.alone);
     return () => clearInterval(timer);
   }, [beat, moving, reduced, steps.length]);
-  useEffect(() => { if (!held.current) list.current?.scrollTo({ x: at * width, animated: !reduced }); }, [at, reduced, width]);
+  // By itself the step changes in place, with a short fade. Only a finger moves the words sideways.
+  const seen = useSharedValue(1);
+  const shown = useAnimatedStyle(() => ({ opacity: seen.value }));
+  useEffect(() => {
+    if (held.current) return;
+    if (reduced) { list.current?.scrollTo({ x: at * width, animated: false }); return; }
+    seen.value = withSequence(withTiming(0, { duration: w.cue.fade }), withTiming(1, { duration: w.cue.fade * 1.5 }));
+    const timer = setTimeout(() => { if (!held.current) list.current?.scrollTo({ x: at * width, animated: false }); }, w.cue.fade);
+    return () => { clearTimeout(timer); cancelAnimation(seen); seen.value = 1; };
+  }, [at, reduced, seen, width]);
   const byHand = () => { held.current = true; };
   const forward = (from: number) => {
     byHand();
@@ -62,7 +72,7 @@ export function Cues({ steps, moving, beat = 0, children }: {
   };
   return (
     <View onLayout={({ nativeEvent }) => { if (nativeEvent.layout.width) setWidth(nativeEvent.layout.width); }} accessibilityLabel="How to do it" role="group">
-      <ScrollView ref={list} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
+      <Animated.View style={shown}><ScrollView ref={list} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={32}
         onTouchStart={byHand} onScrollBeginDrag={byHand}
         onScroll={({ nativeEvent }) => { if (held.current) go(Math.min(steps.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width)))); }}>
         {steps.map((cue, i) => steps.length > 1 ? (
@@ -71,7 +81,7 @@ export function Cues({ steps, moving, beat = 0, children }: {
             <Txt role={role}>{cue}</Txt>
           </Tap>
         ) : <View key={cue} style={[s.cue, { width, paddingHorizontal: gutter }]}><Txt role={role}>{cue}</Txt></View>)}
-      </ScrollView>
+      </ScrollView></Animated.View>
       <View style={[s.under, { paddingHorizontal: gutter }]}>
       {steps.length > 1 && (
         <Pressable onPress={() => forward(at)} accessible={false} focusable={false} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"

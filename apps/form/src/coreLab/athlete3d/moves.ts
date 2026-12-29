@@ -31,12 +31,12 @@ export function moveFor(movement: FigureMovement | 'cheer' | 'breathe' | 'chair'
 
 /** The moment of each repeat that explains it best, as a share of the whole: the bottom of a squat, the top of a curl. */
 export const KEY: Record<MoveId, number> = {
-  squat: 0.66, goblet: 0.66, wallpush: 0.66, press: 0.66, row: 0.58, bridge: 0.62, calf: 0.6, deadbug: 0.33, hinge: 0.67, curl: 0.58, push: 0.66, split: 0.66, overhead: 0.6, plank: 0, breathe: 0, cheer: 0.5, stand: 0, chair: 0.36,
+  squat: 0.66, goblet: 0.66, wallpush: 0.66, press: 0.66, row: 0.58, bridge: 0.62, calf: 0.6, deadbug: 0.33, hinge: 0.67, curl: 0.58, push: 0.66, split: 0.66, overhead: 0.6, plank: 0, breathe: 0, cheer: 0.42, stand: 0, chair: 0.36,
 };
 
 /** The side each movement shows first, in degrees: 0 is from the front, -90 from the person's right. */
 export const FACING: Record<MoveId, number> = {
-  squat: -58, goblet: -48, wallpush: -124, press: -66, row: -62, bridge: -72, calf: -118, deadbug: -72, hinge: -62, curl: -38, push: -68, split: -66, overhead: -32, plank: -70, breathe: -34, cheer: -24, stand: -30, chair: -58,
+  squat: -58, goblet: -48, wallpush: -124, press: -66, row: -62, bridge: -72, calf: -118, deadbug: -72, hinge: -62, curl: -38, push: -68, split: -66, overhead: -32, plank: -70, breathe: -34, cheer: -6, stand: -30, chair: -58,
 };
 
 type Tempo = Exercise['tempo'];
@@ -322,17 +322,15 @@ export function createMovement(body: Body, id: MoveId): Movement {
       });
     }
     case 'cheer': {
-      // The end of a workout: at ease, one hand on the hip, the weight going from one foot to the other, and a small nod.
-      const feet = plant(body, 0.11, 10, { L: 0.02, R: 0 });
-      return { ...made(file(id, lift(0, 3.6, 0, 3.6)), (_, t) => {
-        const air = 0.5 - 0.5 * Math.cos(4 * Math.PI * t), sway = Math.cos(2 * Math.PI * t), nod = Math.exp(-(((t - 0.36) / 0.045) ** 2)) + 0.5 * Math.exp(-(((t - 0.47) / 0.04) ** 2));
-        const bones = solveTrunk(body, [sway * 0.017, 0.8645 + air * 0.0015, -0.016], { pelvisTilt: 1, roll: -sway * 1.2, lumbar: lerp(2, -2, air), neck: lerp(0, -3, air) + nod * 6, chin: 2 + nod * 5 });
+      // The end of a workout, facing whoever did it: one full breath with the arms opening wide and low, then they settle with a nod.
+      const feet = plant(body, 0.11, 10, { L: 0.01, R: 0 });
+      return { ...made(file(id, lift(0, 3.4, 0, 3.4)), (_, t) => {
+        const open = ease((t - 0.08) / 0.27) * (1 - ease((t - 0.47) / 0.27)), nod = Math.exp(-(((t - 0.8) / 0.045) ** 2)) + 0.45 * Math.exp(-(((t - 0.9) / 0.035) ** 2)), sway = Math.sin(2 * Math.PI * t);
+        const bones = solveTrunk(body, [sway * 0.008, 0.8645 + open * 0.0025, lerp(-0.016, -0.011, open)], { pelvisTilt: lerp(1, -1, open), roll: -sway * 0.6, lumbar: lerp(3, -5, open), neck: lerp(-3, -6, open) + nod * 8, chin: 1 + nod * 4 });
         legs(body, bones, feet, [0, 0, 0]);
-        swing(bones, 'R', { elevation: 8 + air * 1.2, plane: 22, rotation: -8, elbow: 15, pronation: 118 }, lerp(2, 6, air), air);
-        const toWrist = unit([0.62, 0.34, -0.72]), across = unit(cross(toWrist, unit([-1, 0, -0.86])));
-        reach(bones, 'L', { at: at(body, bones, 'L5', [0.158, 0.99, 0.062]), bar: [-across[0], -across[1], -across[2]], wristExtension: 0, hold: 'palm', flat: toWrist }, [1, -0.15, -0.55], lerp(2, 8, air));
+        SIDES.forEach(S => swing(bones, S, { elevation: lerp(7, 45, open), plane: lerp(24, 42, open), rotation: lerp(-8, 14, open), elbow: lerp(14, 34, open), pronation: lerp(116, 34, open) }, lerp(2, 10, open), lerp(0, 3, open)));
         return { bones };
-      }), smile: 0.65 };
+      }), smile: 1 };
     }
   }
 }

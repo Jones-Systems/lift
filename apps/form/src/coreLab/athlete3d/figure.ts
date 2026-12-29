@@ -76,7 +76,7 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
     pos[o + 1] -= fine * 0.013 * smooth(0.05, 0.19, ax) * smooth(1.2, 1.38, y) * (arm[v] > 0.02 ? 1 - smooth(0.1, 0.6, down(v)) : 1);
     if (y < 1.4 || arm[v] > 0.1) continue;
     const front = smooth(0.09, 0.125, z), mid = Math.exp(-((ax / 0.015) ** 2)), jaw = smooth(1.565, 1.5, y) * smooth(1.42, 1.46, y);
-    pos[o] *= 1 + jaw * (broad * 0.05 - fine * 0.085) - fine * (0.03 * bump(y, 1.6, 0.05) + 0.09 * bump(y, 1.507, 0.016) * smooth(0.1, 0.12, z) * smooth(0.05, 0.03, ax)) + (ax < 0.024 ? (broad * 0.12 - fine * 0.13) * bump(y, 1.537, 0.011) * smooth(0.13, 0.142, z) : 0);
+    pos[o] *= 1 + jaw * (broad * 0.05 - fine * 0.085) - fine * (0.03 * bump(y, 1.6, 0.05) + -0.05 * bump(y, 1.507, 0.012) * smooth(0.1, 0.12, z) * smooth(0.05, 0.03, ax)) + (ax < 0.024 ? (broad * 0.12 - fine * 0.13) * bump(y, 1.537, 0.011) * smooth(0.13, 0.142, z) : 0);
     pos[o + 1] += fine * (0.004 * smooth(1.49, 1.458, y) * smooth(0.06, 0.1, z) + 0.0026 * bump(y, 1.508, 0.015) * front * smooth(0.045, 0.02, ax) + 0.0022 * bump(ax, 0.021, 0.011) * bump(y, 1.591, 0.0075) * front);
     pos[o + 2] += fine * (-0.0035 * bump(y, 1.516, 0.018) * front * smooth(0.036, 0.01, ax) - 0.0055 * mid * bump(y, 1.542, 0.013) * front - 0.0036 * bump(y, 1.606, 0.011) * front * smooth(0.055, 0.04, ax) + 0.0015 * bump(y, 1.632, 0.014) * front - 0.0035 * bump(y, 1.47, 0.014) * front - 0.004 * bump(y, 1.432, 0.02) * mid * smooth(0.05, 0.07, z) + 0.0018 * bump(y, 1.545, 0.018) * bump(ax, 0.043, 0.014));
   }
@@ -85,7 +85,7 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   // A trace of ease: the corners of the mouth lie a little higher, the lower lip is not pulled in, and the brow does not press down.
   for (let v = 0; v < count; v += 1) {
     const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] < 0.08) continue;
-    pos[v * 3 + 1] += 0.0036 * bump(x, 0.0285, 0.0115) * bump(y, 1.506, 0.012) + 0.0044 * bump(x, 0.02, 0.022) * bump(y, 1.6, 0.013);
+    pos[v * 3 + 1] += 0.0044 * bump(x, 0.029, 0.013) * bump(y, 1.506, 0.012) + 0.0044 * bump(x, 0.02, 0.022) * bump(y, 1.6, 0.013);
     if (base[v * 3 + 2] > 0.12) pos[v * 3 + 2] += 0.0024 * bump(y, 1.4995, 0.0058) * smooth(0.025, 0.006, x) + 0.0008 * bump(y, 1.511, 0.004) * smooth(0.02, 0.004, x);
   }
   // And its eyes stare. The upper lids come down and the lower ones up a little, turning on the eyeball.
@@ -163,6 +163,8 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   yield;
   relax(top.pos, 3, top.indices, 3); relax(pants.pos, 3, pants.indices, 3); relax(pants.pos, 3, pants.indices, 9, free);
   for (let v = 0; v < top.hem.length; v += 1) { const o = v * 3, stay = 1 - smooth(0.012, 0.035, top.hem[v]); if (stay > 0) { const way = share(top, v, isArm) > 0.5 ? along(v) : [0, 1, 0]; seam(v, way.reduce((m, w, k) => m + w * (cutAt[o + k] - top.pos[o + k]), 0) * stay, way); } }
+  // The collar lies on the neck all the way round, so nobody looks hollow from above.
+  for (let v = 0; v < top.hem.length; v += 1) { const o = v * 3, k = (1 - smooth(0.012, 0.05, top.hem[v])) * smooth(1.3, 1.36, top.rest[o + 1]) * (1 - share(top, v, isArm)); if (k > 0) for (let i = 0; i < 3; i += 1) top.pos[o + i] += (cutAt[o + i] + teeUp[o + i] * 0.0035 - top.pos[o + i]) * k; }
   for (let o = 0; o < pants.pos.length; o += 3) reach(o);
   even(top, 70); even(pants, 40);
 
@@ -178,10 +180,10 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   const out: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), rest: new Float32Array(total * 3), extra: new Float32Array(total * 4), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), indices: new Uint32Array(skinIndex.length + top.indices.length + pants.indices.length + feet.reduce((m, f) => m + f.indices.length, 0) + (bob?.indices.length ?? 0)) };
   order.forEach((v, i) => {
     // Under cloth the skin lies a little deeper, so no bend pushes it through.
-    const under = (0.0075 + 0.009 * smooth(1.34, 1.38, base[v * 3 + 1]) * (1 - arm[v])) * Math.max(smooth(0.002, 0.016, tee[v]), smooth(0.002, 0.016, legs[v]));
+    const collar = smooth(1.34, 1.38, base[v * 3 + 1]) * (1 - arm[v]), under = 0.0075 * Math.max(smooth(0.002, 0.016, tee[v]) * (1 - collar), smooth(0.002, 0.016, legs[v])) + 0.012 * collar * smooth(0.012, 0.03, tee[v]);
     for (let k = 0; k < 3; k += 1) { out.pos[i * 3 + k] = pos[v * 3 + k] - nor[v * 3 + k] * under; out.nor[i * 3 + k] = nor[v * 3 + k]; out.rest[i * 3 + k] = base[v * 3 + k]; }
     // Skin turns darker where it goes in under a collar or a sleeve.
-    out.extra.set([fig.ao[v] * (0.55 + 0.45 * smooth(0.004, -0.02, tee[v])), arm[v], head[v], MADE.skin], i * 4);
+    out.extra.set([fig.ao[v] * (0.75 + 0.25 * smooth(0.004, -0.02, tee[v])), arm[v], head[v], MADE.skin], i * 4);
     out.bones.set(fig.bones.subarray(v * 4, v * 4 + 4), i * 4); out.weights.set(fig.weights.subarray(v * 4, v * 4 + 4), i * 4);
   });
   out.indices.set(skinIndex); let at = order.length, ix = skinIndex.length;

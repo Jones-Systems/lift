@@ -92,6 +92,8 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const [cues, setCues] = useState<Record<string, string>>({});
   const [moved, setMoved] = useState<Moved>(unmoved);
   const [moving, setMoving] = useState(false);
+  /** The person's own edits for each length and kind of workout, so they are there again on the way back. */
+  const shelf = useRef<Record<string, Record<Slot, Plan>>>({});
   /** What the person was going easy on before a pause. */
   const eased = useRef<Profile['avoid']>('none');
   const [said, say] = useState<{ id: number; text: string; detail?: string; undo(): void }>();
@@ -110,15 +112,17 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const hush = () => say(undefined);
   const setProfile = (next: Profile, quiet = false) => {
     // New time, equipment, comfort or goal means new workouts, so earlier edits no longer fit. Weights keep in either unit.
-    const same = (['minutes', 'equipment', 'avoid', 'goal', 'experience'] as const).every(key => next[key] === profile[key]);
+    const kind = (of: Profile) => [of.minutes, of.equipment, of.avoid, of.goal, of.experience].join();
+    const same = kind(next) === kind(profile);
     if (next.avoid === 'pause' && profile.avoid !== 'pause') eased.current = profile.avoid;
     const before = profile, kept = edits;
     const undo = () => { storeProfile(before); setEdits(kept); };
     hush();
     storeProfile(next);
     if (!same) {
-      setEdits({});
-      if (!quiet && Object.keys(kept).length) tell('New workouts for your new choice. Your own changes are set aside.', undo);
+      shelf.current[kind(profile)] = kept;
+      setEdits(shelf.current[kind(next)] ?? {});
+      if (!quiet && Object.keys(kept).length) tell('New workouts for your new choice. Your changes are kept with the old ones.', undo);
     }
     return undo;
   };
@@ -137,7 +141,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const latest = history.find(item => sameDay(item.savedAt!, now)) ?? null;
   const setup = (step: IntakeProps['initialStep']) => { begin(step); push('intake'); };
 
-  const save = (session: Session) => {
+  const save = (session: Session, calm = false) => {
     if (session.id !== active?.id || saved.current === session.id) return;
     if (failing.current) { failing.current = false; return false; }
     const records = saveRecord(history, session, Date.now());
@@ -146,6 +150,13 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     setHistory(records);
     setActive(null);
     setFocus(session.id);
+    if (calm) tell('Workout saved.', () => {
+      saved.current = null;
+      setHistory(history);
+      setStopping(false);
+      setActive(session);
+      navigate(['today', 'workout']);
+    });
     navigate(['today', 'finish']);
     haptic('success');
   };
@@ -163,7 +174,12 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const stop = () => {
     if (!active) { root('today'); return; }
     setStopping(true);
-    if (active.entries.length) { root('workout'); return; }
+    if (active.entries.length) {
+      const { pending: _draft, ...record } = active;
+      // When nothing could be written, the save page keeps every set and offers the same action again.
+      if (save(record, true) === false) root('workout');
+      return;
+    }
     const before = active;
     setActive(null);
     root('today');
@@ -188,7 +204,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     editing: slot, editingDate: coming.find(item => item.slot === slot)?.date, coming, upcoming: coming.slice(0, moved.day ? 5 : 4), week, active, setActive, stopping, carryOn: () => setStopping(false), history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]), removeSnack: id => setSnacks(old => old.filter(snack => snack.id !== id)),
     group, schedule: moved, scheduleText: moved.day !== 0 || moved.period !== 'any' ? scheduleLabel(moved, now) : undefined,
     reschedule: plans.a.total > 0 && !(latest && !active) ? () => setMoving(true) : undefined,
-    focus, topic, cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })), report, save,
+    focus, topic, cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })), report, save: session => save(session),
     resumable: session => canResume(session, profile),
     go: {
       back, today: () => root('today'), plan: () => root('plan'), progress: () => root('progress'), settings: () => push('settings'),

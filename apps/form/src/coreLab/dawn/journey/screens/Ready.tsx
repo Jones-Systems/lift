@@ -5,6 +5,7 @@ import type { Plan, Profile } from '../../../contract';
 import { countOf, moveLabel, targetsOf } from '../model';
 import { DawnScroll, Rise } from '../motion';
 import { listed, sizeOf } from '../plan/days';
+import { Rested } from '../plan/Rested';
 import { Resting } from '../plan/Resting';
 import { p } from '../plan/tokens';
 import { useDawn } from '../state';
@@ -21,7 +22,7 @@ function atHand(plan: Plan, unit: Profile['unit']) {
 
 /** Names today's workout and lists it. A workout begins only from the button that says so. */
 export function Ready() {
-  const { active, go, latest, plan, profile, resumable, scheduleText } = useDawn();
+  const { active, go, latest, plan, profile, resumable, scheduleText, stopping } = useDawn();
   const large = useLarge();
   const ground = useGround();
   const { width, height } = useWindowDimensions();
@@ -31,6 +32,7 @@ export function Ready() {
   const open = active ?? partial;
   const shown = open?.plan ?? plan;
   if (!shown.total) return <Resting title="Workout" />;
+  if (stopping && !active) return <Rested title="Workout" saved={saved} partial={partial} />;
 
   const inset = { paddingHorizontal: gutter };
   const short = height < p.short;

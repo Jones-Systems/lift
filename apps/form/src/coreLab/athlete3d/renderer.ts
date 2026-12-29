@@ -13,8 +13,10 @@ type M4 = Float32Array;
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number };
 
+/** The trace of a smile that everyone has while they move, 0 to 1. */
+const EASE = 0.5;
 /** The piece of wall that shows, in metres. */
-const WALL = { half: 0.7, up: 1.84 };
+const WALL = { half: 0.52, up: 1.84 };
 /** How far away the camera stands, in metres. It never comes closer, so the near arm does not loom and a still matches the live person in any box. */
 const DISTANCE = 7.2, SHADOW = 1024, FLOOR = 256, LIMBS = 15;
 
@@ -69,14 +71,16 @@ vec3 show(vec3 c){ c=mix(c,1.-exp(-(c-.62)/.38)*.38,step(.62,c)); return pow(max
 // The sculpt gives the lids, nose and mouth. Tone only finishes them: soft brows, a lash line, quiet eyes and lips.
 const FACE = `{
       vec3 eye=q-EYEAT; vec2 e=eye.xy; float front=smoothstep(.05,.09,p.z), far=length(eye), ball=1.-smoothstep(EYER+.0002,EYER+.0007,far), skinned=front*(1.-hair)*(1.-ball);
-      float along=(e.x-.0035)/.0225, thick=mix(.0062,.003,smoothstep(-.5,1.,along))*uBrows, brow=smoothstep(1.,.25,abs(e.y-.0252+.0046*along*along-.0012*along)/thick)*smoothstep(-1.,-.55,along)*smoothstep(1.,.6,along)*(.62+.38*n3(p*vec3(800.,240.,300.))); base=mix(base,uBrow,brow*.86*skinned);
+      float along=(e.x-.0035)/.0225, thick=mix(.0062,.003,smoothstep(-.5,1.,along))*uBrows, brow=smoothstep(1.,.25,abs(e.y-.0256+(along>0.?.0046:.0012)*along*along)/thick)*smoothstep(-1.,-.55,along)*smoothstep(1.,.6,along)*(.62+.38*n3(p*vec3(800.,240.,300.))); base=mix(base,uBrow,brow*.86*skinned);
       base=mix(base,uWarm*.85,.2*skinned*smoothstep(1.,.2,length(e/vec2(.021,.014))));
       float lash=(1.-smoothstep(.0006,.0032,far-EYER))*smoothstep(-.002,.004,e.y)*step(.0,eye.z); base=mix(base,uBrow*.3,lash*.75*skinned);
       // What years leave: a fold from nose to mouth, lines on the brow and beside the eyes, a softer hollow under them.
       vec2 m=vec2(q.x-.0185-.42*(1.531-p.y)-6.*(1.531-p.y)*(1.531-p.y),p.y); float fold=exp(-m.x*m.x/1.6e-5)*smoothstep(1.494,1.508,p.y)*smoothstep(1.541,1.53,p.y);
       float lines=(exp(-pow((p.y-1.6175-.9*q.x*q.x)/.0011,2.))+.8*exp(-pow((p.y-1.6265-1.2*q.x*q.x)/.0011,2.)))*smoothstep(.042,.02,q.x)*(.5+.5*n3(p*160.));
       float crow=exp(-pow((abs(e.y-.001)-.3*(e.x-.021))/.001,2.))*smoothstep(.02,.024,e.x)*smoothstep(.036,.029,e.x); float bag=exp(-pow((e.y+.0125-9.*e.x*e.x)/.0017,2.))*smoothstep(.02,.008,abs(e.x));
-      base*=1.-uAge*skinned*((.2+.22*uCheer)*fold+.13*lines+.14*crow+.16*bag);
+      // From further off than a line is wide, it would only flicker.
+      float close=1.-smoothstep(.0008,.002,length(vec2(dFdx(p.y),dFdy(p.y))));
+      base*=1.-uAge*skinned*((.07+.1*uCheer)*fold*close+close*(.08*lines+.08*crow+.05*bag));
       float lift=p.y-1.5055-3.2*p.x*p.x, lip=smoothstep(1.,.55,length(vec2(p.x/.0265,lift/(lift>0.?.0088:.0112)))); base=mix(base,uLips,lip*.8*skinned);
       if(ball>0.){ float r=length(e+vec2(.0004)), dark=1.-smoothstep(.0025,.0031,r), ring=smoothstep(.0048,.0063,r); vec3 iris=mix(mix(uIris*1.25,uIris*.5,ring),vec3(.008),dark);
         vec3 white=mix(uSkin,vec3(.5,.47,.43),.6)*(1.-.4*smoothstep(.006,.012,length(e))), seen=mix(white,iris,(1.-smoothstep(.0062,.0069,r))*step(0.,eye.z)); seen*=1.-.6*smoothstep(-.004,.005,e.y); base=mix(base,seen,ball); gloss=mix(gloss,.35,ball); flesh*=1.-ball; }
@@ -114,9 +118,11 @@ void main(){
       FACE
     }
   }
-  float ndl=dot(N,uL), sh=mix(1.,lamp(vShadow),smoothstep(0.,.3,ndl)), ao=mix(.42,1.,smoothstep(.0,.9,vExtra.x+.3*head*(1.-smoothstep(.02,.034,length(q-EYEAT))))), near=open(vPos+N*.004,N); if(inner) ao*=.66;
+  float ndl=dot(N,uL), sh=mix(1.,lamp(vShadow),smoothstep(0.,.3,ndl)), ao=mix(.42,1.,smoothstep(.0,.9,vExtra.x+.3*head*(1.-smoothstep(.02,.034,length(q-EYEAT))))), near=open(vPos+N*.004,N); if(inner) ao=mix(ao,1.,.5)*.86;
+  // A face takes light softly: no hard shade under the brow, the nose or the lip.
+  float face=head*flesh*smoothstep(.05,.1,p.z); sh=mix(sh,1.,.6*face); ao=mix(ao,1.,.6*face); near=mix(near,1.,.5*face);
   // Light wraps round soft things. In skin the red part of it goes furthest.
-  vec3 w=mix(vec3(.42),vec3(.62,.36,.28),flesh), key=pow(clamp((ndl+w)/(1.+w),0.,1.),vec3(1.25))*mix(.46,1.,sh); float v=max(dot(N,V),0.), rim=pow(1.-v,3.);
+  vec3 w=mix(vec3(.42),vec3(.62,.36,.28),flesh)+.34*face, key=pow(clamp((ndl+w)/(1.+w),0.,1.),vec3(1.25))*mix(.46,1.,sh); float v=max(dot(N,V),0.), rim=pow(1.-v,3.);
   vec3 room=mix(uGround,uSky,N.y*.5+.5)*ao*near;
   vec3 c=base*(uKey*key*mix(1.,ao*near,.45)+room);
   c+=base*uBack*rim*(.35+.65*smoothstep(-.2,.6,N.y))*mix(.75,1.1,cloth)*ao; c+=uKey*gloss*pow(max(dot(N,normalize(uL+V)),0.),22.)*sh*ao;
@@ -131,11 +137,10 @@ void main(){ mat3 m=mat3(uM); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2]
 const VS_PROP_LAID = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uM; ${FLAT} void main(){ gl_Position=laid((uM*vec4(aPos,1.)).xyz); }`;
 const FS_PROP = `#version 300 es
-precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vShadow; uniform vec3 uColor; uniform float uAlpha, uGloss, uSide; out vec4 col;
+precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vShadow; uniform vec3 uColor; uniform float uAlpha, uGloss; out vec4 col;
 ${LIGHT}
 void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); float ndl=dot(N,uL), sh=mix(1.,lamp(vShadow),smoothstep(0.,.3,ndl)), near=mix(1.,open(vPos,N),.8), rim=pow(1.-max(dot(N,V),0.),3.);
-  if(uSide>0.) near*=mix(.62,1.,smoothstep(0.,.3,vPos.y));
-  vec3 c=uColor*(uKey*clamp((ndl+.4)/1.4,0.,1.)*mix(.4,1.,sh)+mix(uGround,uSky,N.y*.5+.5)*near+uBack*rim*.8)+uKey*uGloss*pow(max(dot(N,normalize(uL+V)),0.),40.)*sh; col=vec4(show(c),1.)*uAlpha*(uSide>0.?smoothstep(uSide,uSide*.45,abs(vPos.x)):1.); }`;
+  vec3 c=uColor*(uKey*clamp((ndl+.4)/1.4,0.,1.)*mix(.4,1.,sh)+mix(uGround,uSky,N.y*.5+.5)*near+uBack*rim*.8)+uKey*uGloss*pow(max(dot(N,normalize(uL+V)),0.),40.)*sh; col=vec4(show(c),1.)*uAlpha; }`;
 const VS_FULL = `#version 300 es
 precision highp float; out vec2 vP; void main(){ vP=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(vP*2.-1.,0.,1.); }`;
 const FS_BLUR = `#version 300 es
@@ -282,11 +287,11 @@ export class AthleteRenderer {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
     const light = (p: Prog) => { gl.useProgram(p.p); gl.uniform1i(p.u('uSM'), 1); gl.uniform1f(p.u('uSoft'), 0.03 / (2 * size)); gl.uniform3fv(p.u('uEye'), eye); gl.uniform3fv(p.u('uL'), L); for (const [n, v] of [['uKey', studio.key], ['uSky', studio.sky], ['uGround', studio.ground], ['uBack', studio.back]] as const) gl.uniform3fv(p.u(n), v); gl.uniform4fv(p.u('uFrom'), this.from); gl.uniform4fv(p.u('uTo'), this.to); };
-    const surf = this.program('body', VS_BODY, FS_BODY); light(surf); gl.uniformMatrix4fv(surf.u('uSVP'), false, svp); gl.uniform1f(surf.u('uRecede'), person.build.recede); gl.uniform1f(surf.u('uAge'), person.build.age); gl.uniform1f(surf.u('uCheer'), movement.smile ?? 0); gl.uniform1f(surf.u('uBrows'), 1.1 - 0.25 * person.build.fine);
+    const surf = this.program('body', VS_BODY, FS_BODY), smile = movement.smile ?? EASE; light(surf); gl.uniformMatrix4fv(surf.u('uSVP'), false, svp); gl.uniform1f(surf.u('uRecede'), person.build.recede); gl.uniform1f(surf.u('uAge'), person.build.age); gl.uniform1f(surf.u('uCheer'), smile); gl.uniform1f(surf.u('uBrows'), 1.1 - 0.25 * person.build.fine);
     const o = person.wear; for (const [n, v] of [['uSkin', o.skin], ['uWarm', o.warm], ['uLips', o.lips], ['uHair', o.hair], ['uTemple', o.temple], ['uBrow', o.brow], ['uIris', o.iris], ['uTee', o.tee], ['uTrousers', o.trousers], ['uShoe', o.shoe], ['uSole', o.sole]] as const) gl.uniform3fv(surf.u(n), rgb(v));
-    this.draw(surf, form, vp, movement.smile ?? 0);
+    this.draw(surf, form, vp, smile);
     const prop = this.program('prop', VS_PROP, FS_PROP); light(prop); gl.uniformMatrix4fv(prop.u('uVP'), false, vp); gl.uniformMatrix4fv(prop.u('uSVP'), false, svp);
-    const paint = (p: Part) => { gl.uniform1f(prop.u('uAlpha'), p.alpha); gl.uniform1f(prop.u('uGloss'), p.gloss); gl.uniform1f(prop.u('uSide'), p.side); gl.uniform3fv(prop.u('uColor'), rgb(p.color)); this.put(prop, p); };
+    const paint = (p: Part) => { gl.uniform1f(prop.u('uAlpha'), p.alpha); gl.uniform1f(prop.u('uGloss'), p.gloss); gl.uniform3fv(prop.u('uColor'), rgb(p.color)); this.put(prop, p); };
     for (const p of parts) if (p.solid) paint(p);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     const floor = this.program('floor', VS_FLOOR, FS_FLOOR); light(floor); gl.uniformMatrix4fv(floor.u('uVP'), false, vp); gl.uniform3fv(floor.u('uSpot'), spot); gl.uniform1i(floor.u('uTex'), 2); gl.uniform3fv(floor.u('uInk'), rgb(studio.ink).map(x => x ** (1 / 2.2))); gl.uniform1f(floor.u('uShade'), studio.shade); gl.uniform2f(floor.u('uSize'), W, H); gl.bindVertexArray(this.plane.vao); gl.drawElements(gl.TRIANGLES, this.plane.count, gl.UNSIGNED_SHORT, 0);
@@ -301,7 +306,7 @@ export class AthleteRenderer {
 
   /** The weights, and whatever the person holds on to. */
   private parts(row: Float32Array, { track, prop }: Movement, eye: number[]): Part[] {
-    const out: Part[] = [], x = track.bones * STRIDE, add = (mesh: Mesh, at: M4, color: string, gloss = 0.05, alpha = 1, side = 0) => { out.push({ mesh, at, color, gloss, alpha, side, solid: alpha === 1 && !side }); };
+    const out: Part[] = [], x = track.bones * STRIDE, add = (mesh: Mesh, at: M4, color: string, gloss = 0.05, alpha = 1) => { out.push({ mesh, at, color, gloss, alpha, solid: alpha === 1 }); };
     const block = (at: number[], half: number[], color: string) => add(this.box, along(at, [1, 0, 0], [half[0], half[1], half[2]]), color, 0.02);
     for (let i = 0; i < track.bells; i += 1) {
       const at = [0, 1, 2].map(k => row[x + 3 + i * 3 + k]), d = unit([0, 1, 2].map(k => row[x + 9 + i * 3 + k])), big = track.id === 'goblet', r = big ? 0.062 : 0.05, off = big ? 0.1 : 0.094;
@@ -321,12 +326,15 @@ export class AthleteRenderer {
       for (const a of [-1, 1]) { block([a * 0.2, (y - 0.04) / 2, z + 0.19], [0.02, (y - 0.04) / 2, 0.02], kit.wood); block([a * 0.2, 0.44, z - 0.195], [0.02, 0.44, 0.02], kit.wood); }
       block([0, 0.8, z - 0.195], [0.2, 0.075, 0.012], kit.wood); block([0, 0.6, z - 0.195], [0.2, 0.03, 0.01], kit.wood);
     }
-    // A plain wall. It would hide the person from the front, so as the camera comes round behind it only its foot stays.
-    if (prop?.kind === 'wall') { add(this.box, along([0, 0.035, prop.z + 0.03], [1, 0, 0], [WALL.half, 0.035, 0.014]), kit.wallFoot, 0, 1, WALL.half); const t = Math.min(1, Math.max(0, (prop.z - eye[2]) / DISTANCE / 0.12)); add(this.box, along([0, WALL.up / 2, prop.z + 0.012], [1, 0, 0], [WALL.half, WALL.up / 2, 0.004]), kit.wall, 0, t * t * (3 - 2 * t), WALL.half); }
+    // A plain piece of wall. From behind it only a trace of it stays before the person. Its foot is solid all round, so the floor line never goes.
+    if (prop?.kind === 'wall') {
+      const t = Math.min(1, Math.max(0, (prop.z - eye[2]) / DISTANCE / 0.12)); block([0, 0.035, prop.z + 0.02], [WALL.half, 0.035, 0.032], kit.wallFoot);
+      add(this.box, along([0, WALL.up / 2, prop.z + 0.02], [1, 0, 0], [WALL.half, WALL.up / 2, 0.02]), kit.wall, 0, 0.12 + 0.879 * t * t * (3 - 2 * t));
+    }
     return out;
   }
 }
-type Part = { mesh: Mesh; at: M4; color: string; gloss: number; alpha: number; /** Fades out this far to the left and right of the middle, in metres. 0 does not. */ side: number; /** Casts a shadow and hides what is behind it. */ solid: boolean };
+type Part = { mesh: Mesh; at: M4; color: string; gloss: number; alpha: number; /** Casts a shadow and hides what is behind it. */ solid: boolean };
 const look = (x: number[], y: number[], z: number[], eye: number[]): M4 => new Float32Array([x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1]);
 
 /** Unit cylinder along x, from -1 to 1. */

@@ -8,7 +8,7 @@ import { countOf, snacksFor, targetsOf, type Ahead, type SnackIdea } from '../mo
 import { Fill, Rise, Tap } from '../motion';
 import { useDawn } from '../state';
 import { Still } from '../Turnable';
-import { d, Txt, useGround, useGutter, useLarge } from '../ui';
+import { d, Txt, useGround, useGutter } from '../ui';
 import { face } from '../tokens';
 import { shortDate, shortDay } from './days';
 import { t } from './tokens';
@@ -53,17 +53,20 @@ export function Exercises({ plan, width, open }: { plan: Plan; /** Room between 
   );
 }
 
-/** The next workouts, each under its own date. A row opens what is in it, and editing waits inside. */
+/** The next workouts under their dates. Two on the same day share one date. A row opens what is in it, and editing waits inside. */
 export function ComingUp({ items, open }: { items: readonly Ahead[]; open(item: Ahead): void }) {
   const ground = useGround();
-  const large = useLarge();
+  // Dates and the gaps under them stay one column at every text size.
+  const width = t.row.date * Math.max(1, useStudioFontScale());
+  const today = new Date(useDawn().now).toDateString();
+  const same = (item: Ahead, other?: Ahead) => item.date.toDateString() === other?.date.toDateString();
   return items.map((item, i) => (
     <Rise key={item.key} index={i}>
-      <Tap accessibilityLabel={`${shortDate(item.date)}${item.moved ? ', moved from today' : ''}, ${item.plan.name}, ${item.plan.minutes} min`}
+      <Tap accessibilityLabel={`${item.date.toDateString() === today ? 'Today' : shortDate(item.date)}${item.moved ? ', moved from today' : ''}, ${item.plan.name}, ${item.plan.minutes} min`}
         accessibilityHint="Shows what is in it" onPress={() => open(item)} style={s.row}>
-        <View style={[s.date, large && s.dateLarge]}>
-          <Txt role="small" tone="muted">{shortDay(item.date)}</Txt>
-          <Txt role="title" figures>{item.date.getDate()}</Txt>
+        <View style={{ width }}>
+          {!same(item, items[i - 1]) && <Txt role="small" tone="muted">{item.date.toDateString() === today ? 'Today' : shortDay(item.date)}</Txt>}
+          {!same(item, items[i - 1]) && <Txt role="title" figures>{item.date.getDate()}</Txt>}
         </View>
         <View style={s.words}>
           <Txt role="strong">{item.plan.name}</Txt>
@@ -146,8 +149,6 @@ const s = StyleSheet.create({
   listed: { width: t.snack.listed, height: t.snack.listed },
   name: { fontFamily: face.strong },
   row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg, minHeight: d.touch + d.gap.lg, paddingVertical: d.gap.sm },
-  date: { width: t.row.date },
-  dateLarge: { width: undefined, minWidth: t.row.date },
   words: { flex: 1, gap: d.gap.hair },
   beside: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: d.gap.md, justifyContent: 'space-between' },
   group: { gap: d.gap.sm, minHeight: d.touch, justifyContent: 'center', paddingVertical: d.gap.sm },

@@ -48,15 +48,22 @@ function Pick({ option, checked, onPress }: { option: Option<string>; checked: b
   );
 }
 
+/** What a new choice does. The row above already says what was chosen. */
+function saidOf(key: Key, value: string, rebuilt: boolean) {
+  if (value === 'pause') return 'Nothing is planned until you resume.';
+  if (key === 'unit') return 'Every weight follows this now.';
+  return rebuilt ? 'Your workouts are new. Your own changes are set aside.' : 'Your workouts follow this now.';
+}
+
 type Said = (text: string, undo: () => void) => void;
 function Chooser({ open, said, close }: { open: Key; /** Says what changed under the row that changed. */ said: Said; close(): void }) {
   const { profile, setProfile, edited } = useDawn();
   const [name, setName] = useState(profile.name);
-  const { ask, title } = asks[open];
+  const { ask } = asks[open];
   if (open === 'name') {
     const keep = () => {
       const next = name.trim();
-      if (next !== profile.name) said(next ? `We’ll call you ${next}.` : 'Your nickname is removed.', setProfile({ ...profile, name: next }, true));
+      if (next !== profile.name) said(next ? 'Your nickname is saved.' : 'Your nickname is removed.', setProfile({ ...profile, name: next }, true));
       close();
     };
     return (
@@ -74,7 +81,7 @@ function Chooser({ open, said, close }: { open: Key; /** Says what changed under
           <Pick key={option.value} option={option} checked={profile[open] === option.value} onPress={() => {
             haptic('selection');
             if (profile[open] !== option.value) {
-              said(option.value === 'pause' ? 'Training is paused.' : `${title}: ${option.title.charAt(0).toLowerCase()}${option.title.slice(1)}.`, setProfile({ ...profile, [open]: option.value }, true));
+              said(saidOf(open, option.value, rebuilt), setProfile({ ...profile, [open]: option.value }, true));
             }
             close();
           }} />

@@ -205,7 +205,7 @@ export function comparison(now: Sum, before: Sum, noun: 'week' | 'month', back: 
   const any = now.workouts + now.snacks, had = before.workouts + before.snacks;
   if (!any) return [own, `No workouts or snacks${past ? '' : ' yet'}${had ? `. ${then} you did ${bothOf(before.workouts, before.snacks)}` : `, and none ${last}`}.`];
   const title = !had || now.workouts < before.workouts || !now.workouts ? own : now.workouts > before.workouts ? `More workouts than ${last}` : `As many workouts as ${last}`;
-  return [title, `You did ${bothOf(now.workouts, now.snacks)}${past ? '' : ' so far'}. ${had ? `${then} you did ${bothOf(before.workouts, before.snacks)}` : `Nothing is saved from ${last}`}.`];
+  return [title, `You did ${bothOf(now.workouts, now.snacks)}${past || title === own ? '' : ' so far'}. ${had ? `${then} you did ${bothOf(before.workouts, before.snacks)}` : `Nothing is saved from ${last}`}.`];
 }
 
 export { savedWorkouts };

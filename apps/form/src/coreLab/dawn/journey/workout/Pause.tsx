@@ -3,7 +3,7 @@ import { Icon, type IconName } from '../../../../features/shared/icons';
 import { formatRest } from '../../../../features/training/workoutView';
 import { Still } from '../Turnable';
 import type { Entry, Move, Profile, Session } from '../../../contract';
-import { countOf, loadText, swapsFor } from '../model';
+import { areaOf, closeSwaps, countOf, loadText } from '../model';
 import { Rise, Tap } from '../motion';
 import { Button, Row, Section, Sheet, Txt, useGround, useGutter, useLarge } from '../ui';
 import { grounds } from '../tokens';
@@ -92,7 +92,7 @@ export function Swaps({ move, session, profile, choose }: { move: Move; session:
   const ground = useGround();
   const gutter = useGutter();
   const large = useLarge();
-  const options = swapsFor(move, session.plan, profile).slice(0, 6);
+  const options = closeSwaps(move, session.plan, profile);
   if (!options.length) return null;
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter }} contentContainerStyle={[s.swaps, { paddingHorizontal: gutter }]}>
@@ -103,6 +103,7 @@ export function Swaps({ move, session, profile, choose }: { move: Move; session:
           <View pointerEvents="none" style={s.swapArt}>
             <Still move={option} size={w.help.still} />
           </View>
+          <Txt role="small" tone="accent">{areaOf(option)}</Txt>
           <Txt role="strong">{option.name}</Txt>
           <Txt role="small" tone="muted">{option.weighted ? loadText(option.kg, profile.unit) : 'bodyweight'}</Txt>
         </Tap>

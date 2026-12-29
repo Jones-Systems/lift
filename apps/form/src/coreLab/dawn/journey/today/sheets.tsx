@@ -8,8 +8,10 @@ import { Rise } from '../motion';
 import { minutesOf, minutesText } from '../progress/data';
 import { useDawn } from '../state';
 import { BodyCredit, Still, Turnable } from '../Turnable';
-import { Button, Card, d, Done, Sheet, Txt, useGround } from '../ui';
+import { Button, Card, d, Sheet, Txt, useGround } from '../ui';
 import { longDate, shortDate, type Coming } from './days';
+import { Part } from './Part';
+import { spentText } from './spent';
 import { t } from './tokens';
 
 /** One exercise: the person doing it, the cue to keep in mind, and every set. */
@@ -95,12 +97,12 @@ export function DaySheet({ day, close }: { day: DayMark; close(): void }) {
     <Sheet title={longDate(day.date)} close={close} testID="dawn-day"
       footer={first ? <Button label="See this workout" onPress={() => go.history(first.id)} /> : undefined}>
       {workouts.map(item => (
-        <Line key={item.id} picture={<View style={s.tick}><Done size={d.gap.wide} level={1} /></View>} title={item.plan.name}
-          detail={`${countOf(item.entries.length, 'set')} in ${minutesText(minutesOf(item.seconds))}`} />
+        <Line key={item.id} picture={<View style={s.tick}><Part share={item.entries.length / Math.max(1, item.plan.total)} size={d.gap.wide} /></View>} title={item.plan.name}
+          detail={`${item.entries.length < item.plan.total ? `${item.entries.length} of ` : ''}${countOf(item.plan.total, 'set')} in ${minutesText(minutesOf(item.seconds))}`} />
       ))}
       {breaks.map(item => (
         <Line key={item.id} picture={<Picture move={{ movement: item.movement, name: item.name }} />} title={item.name}
-          detail={`Exercise snack · ${minutesText(minutesOf(item.seconds))}`} />
+          detail={`Exercise snack · ${spentText(item.seconds).toLowerCase()}`} />
       ))}
       {!workouts.length && !breaks.length && <Txt role="lead">Nothing planned here. Rest is part of getting stronger.</Txt>}
       {!!breaks.length && <BodyCredit />}

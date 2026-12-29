@@ -6,11 +6,11 @@ import { unbroken } from '../../../kit';
 import { duration } from '../../common';
 import { countOf, dayFrom, snacksFor, weekday } from '../model';
 import { DawnScroll, Fill } from '../motion';
-import { minutesOf } from '../progress/data';
 import { useDawn } from '../state';
 import { useDays } from '../today/days';
 import { SnackList, SnackStrip } from '../today/lists';
 import { snackChoice } from '../today/snackChoice';
+import { spentMinutes, spentText } from '../today/spent';
 import { t } from '../today/tokens';
 import { Week } from '../today/Week';
 import { BodyCredit, Turnable } from '../Turnable';
@@ -18,7 +18,6 @@ import { Button, d, Head, Leaf, Txt, useGround, useGutter, useLarge } from '../u
 
 /** Shorter than this is a false start, not a snack. */
 const least = 5;
-const amount = (seconds: number) => seconds < 60 ? countOf(seconds, 'second') : seconds % 60 ? duration(seconds) : countOf(seconds / 60, 'minute');
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export function SnackBreak() {
@@ -71,8 +70,8 @@ export function SnackBreak() {
   if (step === 'done') {
     const monday = dayFrom(now, -weekday(new Date(now))).setHours(0, 0, 0, 0);
     const week = snacks.filter(item => item.at >= monday);
-    const minutes = week.reduce((sum, item) => sum + minutesOf(item.seconds), 0);
-    return <Finished name={unbroken(idea.name)} time={amount(moved)} count={week.length} minutes={minutes} undo={undo}
+    const minutes = week.reduce((sum, item) => sum + spentMinutes(item.seconds), 0);
+    return <Finished name={unbroken(idea.name)} time={spentText(moved)} added={spentMinutes(moved) > 0} count={week.length} minutes={minutes} undo={undo}
       again={next => { fresh(); choose(next); }} today={go.today} />;
   }
   return (
@@ -144,8 +143,8 @@ function Live({ idea, moved, going, held, early, running, back, begin, hold, fin
 }
 
 /** What was just added, where it shows in the week, and the way back beside it. */
-function Finished({ name, time, count, minutes, undo, again, today }: {
-  name: string; time: string; count: number; minutes: number; undo(): void; again(id: string): void; today(): void;
+function Finished({ name, time, added, count, minutes, undo, again, today }: {
+  name: string; time: string; added: boolean; count: number; minutes: number; undo(): void; again(id: string): void; today(): void;
 }) {
   const { week, waiting } = useDays();
   const gutter = useGutter();
@@ -155,7 +154,7 @@ function Finished({ name, time, count, minutes, undo, again, today }: {
     <DawnScroll contentContainerStyle={s.page}>
       <View style={[s.well, inset]}>
         <View accessibilityLiveRegion="polite" style={s.said}>
-          <Txt role="strong" tone="accent">Added to your minutes</Txt>
+          <Txt role="strong" tone="accent">{`Added to your ${added ? 'minutes' : 'week'}`}</Txt>
           <Txt role={large ? 'big' : 'huge'} header>{time}</Txt>
           <Txt role="lead">{name}</Txt>
         </View>

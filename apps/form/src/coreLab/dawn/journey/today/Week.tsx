@@ -8,21 +8,23 @@ import type { DayMark } from '../model';
 import { hop, Rise, Tap } from '../motion';
 import { d, Done, Txt, useGround, useGutter, useLarge } from '../ui';
 import { dayWords, longDate, shortDay, useDays } from './days';
+import { Part } from './Part';
 import { t } from './tokens';
 
 /**
  * Seven full-size targets need a little more than the page's own margins on a small phone. `bleed` moves a row of days
- * out into them. `fits` is false where even the whole width is too narrow for seven.
+ * out into them. `roomy` is false where the days end up narrower than that, `fits` where they would be too narrow to use.
  */
 export function useDayRow() {
   const gutter = useGutter();
-  const spare = (useWindowDimensions().width - 7 * t.week.target) / 2;
-  return { bleed: { marginHorizontal: Math.max(0, Math.min(gutter, spare)) - gutter }, fits: spare >= 0 };
+  const { width } = useWindowDimensions();
+  const spare = (width - 7 * t.week.target) / 2;
+  return { bleed: { marginHorizontal: Math.max(0, Math.min(gutter, spare)) - gutter }, roomy: spare >= 0, fits: width >= 7 * t.week.least };
 }
 
 /**
- * Seven equal days, each with its weekday, its date and at most one mark: a tick when a workout is done, a ring when one
- * is planned (two when a day holds two), a dot for an exercise snack. Every day opens. `waiting` counts days from Monday
+ * Seven equal days, each with its weekday, its date and at most one mark: a tick when a workout is done, a part-filled
+ * ring when some of it is, an open ring when one is planned (two when a day holds two), a dot for an exercise snack. Every day opens. `waiting` counts days from Monday
  * to today's workout. It stands between the page's own margins.
  */
 export function Week({ week, waiting, open, still }: { week: readonly DayMark[]; waiting?: number; open(day: DayMark): void; /** Without the arrival, for a second week. */ still?: boolean }) {
@@ -66,8 +68,9 @@ function Day({ day, waiting, two, open, style }: { day: DayMark; waiting: boolea
 }
 
 /** The mark a day carries. */
-function DayState({ day, waiting, two }: { day: Pick<DayMark, 'done' | 'planned' | 'snack'>; waiting?: boolean; two?: boolean }) {
+function DayState({ day, waiting, two }: { day: Pick<DayMark, 'done' | 'planned' | 'snack' | 'share'>; waiting?: boolean; two?: boolean }) {
   const ground = useGround();
+  if (day.share && day.share < 1) return <Part share={day.share} size={t.week.mark} />;
   if (day.done) return <Done size={t.week.mark} level={1} />;
   const ring = day.planned || waiting;
   return (
@@ -94,9 +97,11 @@ function Settle({ style }: { style: StyleProp<ViewStyle> }) {
 }
 
 /** What the marks mean. */
-export function WeekKey({ snack }: { snack: boolean }) {
-  const entries = [['Done', { done: true, planned: false, snack: false }], ['Planned', { done: false, planned: true, snack: false }],
-    ...(snack ? [['Exercise snack', { done: false, planned: false, snack: true }]] as const : [])] as const;
+export function WeekKey({ week }: { week: readonly DayMark[] }) {
+  const none = { done: false, planned: false, snack: false };
+  const part = week.some(day => day.share && day.share < 1), snack = week.some(day => day.snack && !day.done && !day.share);
+  const entries = [['Done', { ...none, done: true }], ...(part ? [['Partly done', { ...none, share: 0.5 }]] as const : []), ['Planned', { ...none, planned: true }],
+    ...(snack ? [['Exercise snack', { ...none, snack: true }]] as const : [])] as const;
   return (
     <View style={s.keys}>
       {entries.map(([word, day]) => <View key={word} style={s.keyed}><DayState day={day} /><Txt role="small" tone="muted">{word}</Txt></View>)}

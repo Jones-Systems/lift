@@ -8,7 +8,7 @@ import { DawnScroll } from '../motion';
 import { Fold, useFold } from '../plan/fold';
 import { p } from '../plan/tokens';
 import { Calendar } from '../progress/Calendar';
-import { mondayOf, rangeText, savedWorkouts, tally, type Saved } from '../progress/data';
+import { bothOf, mondayOf, rangeText, savedWorkouts, type Saved } from '../progress/data';
 import { SnackEntry, WorkoutEntry } from '../progress/Entries';
 import { Waiting } from '../progress/Waiting';
 import { useDawn } from '../state';
@@ -41,7 +41,7 @@ function weeksOf(workouts: readonly Saved[], snacks: readonly Snack[], now: numb
 }
 
 export function History() {
-  const { history, snacks, profile: { unit }, now, go, focus, reduced, resumable } = useDawn();
+  const { history, snacks, profile: { unit }, now, go, focus, reduced, resumable, stopping } = useDawn();
   const gutter = useGutter();
   const large = useLarge();
   const wide = useWindowDimensions().width >= p.roomy;
@@ -105,7 +105,7 @@ export function History() {
             <Segments label="Show" options={kinds} value={kind} onChange={next => setKind(next)} />
           </View>
           <Leaf rise style={{ paddingHorizontal: gutter }}>
-            {unfinished && kind !== 'snacks' && (
+            {unfinished && kind !== 'snacks' && !stopping && (
               <Card on style={s.unfinished}>
                 <Txt role="strong">Today’s workout isn’t finished</Txt>
                 <Txt>{`${unfinished.entries.length} of ${countOf(unfinished.plan.total, 'set')} done. You can finish the rest today.`}</Txt>
@@ -121,7 +121,8 @@ export function History() {
             {weeks.slice(0, shown).map((week, i) => (
               <View key={week.start} style={i > 0 && s.week}>
                 <Txt role="title" header>{week.title}</Txt>
-                <Txt role="small" tone="muted">{[week.range, tally(week.workouts, week.snacks)].filter(Boolean).join('. ')}</Txt>
+                {!!week.range && <Txt role="small" tone="muted">{week.range}</Txt>}
+                <Txt role="small">{bothOf(week.workouts, week.snacks)}</Txt>
                 <View style={s.items}>
                   {week.items.map(({ key, workout, snack }) => (
                     <View key={key} ref={mark(key)} collapsable={false}

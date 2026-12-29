@@ -126,15 +126,15 @@ export function Rest({ state, session, short, note, covered, main, preview }: {
         <View style={[s.step, { paddingHorizontal: gutter }]}>
           <IconButton label="Set just done" icon="chevron-left" onPress={() => look(true)} disabled={behind} />
           <Tap accessibilityLabel={`${behind ? 'Just done' : 'Next up'}, ${move.name}, set ${seen.set} of ${seen.of}, ${setLabel(seen.value, unit)}`}
-            accessibilityHint="Shows how to do it" onPress={() => preview(move.id)} style={s.words}>
-            <Txt role="small" tone="muted" center>{lean ? `${seen.head}, ${seen.set} of ${seen.of}` : seen.head}</Txt>
+            accessibilityHint="Shows how to do it" onPress={() => preview(move.id)} style={s.name}>
+            <Txt role="small" tone="muted" center>{`${seen.head}, ${seen.set} of ${seen.of}`}</Txt>
             <Txt role="title" center>{move.name}</Txt>
-            {!lean && <Txt center>{`Set ${seen.set} of ${seen.of}, ${brief(seen.value, unit)}`}</Txt>}
           </Tap>
           <IconButton label="Next set" icon="chevron-right" onPress={() => look(false)} disabled={!behind} />
         </View>
         {!tiny && !(short && large) && <Stage move={move} kg={seen.value.kg} playing={demo} style={[s.stage, { minHeight: short ? w.rest.personSmall : w.rest.person }]} />}
-        {!short && !large && <Txt tone="muted" center style={{ paddingHorizontal: gutter }}>{stepsOf(move, behind ? undefined : main)[0]}</Txt>}
+        {!tiny && !(short && large) && <BodyCredit />}
+        {!lean && !note && <Txt tone="muted" center style={{ paddingHorizontal: gutter }}>{stepsOf(move, behind ? undefined : main)[0]}</Txt>}
         <View style={[s.panel, { paddingHorizontal: gutter }]}>
           <SetTiles key={move.id} move={move} entries={session.entries} unit={unit} draft={behind ? undefined : draft}
             just={!closing || behind ? number - 1 : undefined} on={behind ? number - 1 : undefined} />
@@ -150,7 +150,6 @@ export function Rest({ state, session, short, note, covered, main, preview }: {
             </View>
           )}
         </View>
-        <BodyCredit />
       </ScrollView>
       <View testID="workout-actions" style={[s.dock, short && s.dockShort, { paddingHorizontal: gutter }]}>
         <Button label={done ? 'Start next set' : 'Skip rest'} kind={done ? 'main' : 'soft'} onPress={state.skipRest} testID="workout-next" />
@@ -169,7 +168,8 @@ const s = StyleSheet.create({
   pill: { minHeight: d.touch, minWidth: w.rest.pill, paddingHorizontal: d.gap.md, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
   step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, paddingTop: d.gap.sm },
   stage: { flexGrow: 1 },
-  words: { flex: 1, minHeight: d.touch },
+  words: { flex: 1 },
+  name: { flex: 1, minHeight: d.touch },
   panel: { gap: d.gap.xs },
   behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.gap.xl },
   // As while logging, the link keeps a full touch height without making its line taller.
