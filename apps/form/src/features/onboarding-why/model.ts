@@ -146,14 +146,14 @@ export const VARIANTS = {
   'band-row': v('band-row', 'Band row', 'Upper back and arms', 'a band', 'band-row', null, ['Anchor the band at chest height', 'Pull your elbows back', 'Let it return slowly']),
   'towel-row': v('towel-row', 'Doorway row', 'Upper back and arms', 'a towel and a solid door', 'towel-row', 0, ['Loop the towel round both handles', 'Lean back a little, then pull', 'Step closer to make it easier']),
   'calf-raise': v('calf-raise', 'Calf raise', 'Calves and ankles', 'two dumbbells', 'calf-raise', 10, ['Rise, pause, lower', 'Press through the big toe', 'Heels touch down each time']),
-  'held-calf-raise': v('held-calf-raise', 'Calf raise, with support', 'Calves and ankles', 'bodyweight', 'held-calf-raise', 0, ['Fingertips on something solid', 'Rise, pause, lower', 'Heels touch down each time']),
+  'held-calf-raise': v('held-calf-raise', 'Calf raise, with support', 'Calves and ankles', 'a kitchen counter', 'held-calf-raise', 0, ['Fingertips on something solid', 'Rise, pause, lower', 'Heels touch down each time']),
   'overhead-press': v('overhead-press', 'Overhead press', 'Shoulders and arms', 'barbell', 'overhead-press', 45, ['Ribs down, legs still', 'Press straight up', 'Lower to your collarbone']),
   'lateral-raise': v('lateral-raise', 'Lateral raise', 'Shoulders', 'two dumbbells', 'lateral-raise', 5, ['Stop at shoulder height', 'Soft elbows', 'Lower slowly']),
   'band-press': v('band-press', 'Band press', 'Shoulders and arms', 'a band', 'band-press', null, ['Stand on the band', 'Press up without arching', 'Lower slowly']),
   'biceps-curl': v('biceps-curl', 'Biceps curl', 'Front of the arms and grip', 'two dumbbells', 'biceps-curl', 10, ['Elbows stay by your sides', 'Lower slower than you lift', 'Wrists straight']),
   'reverse-lunge': v('reverse-lunge', 'Reverse lunge', 'One leg at a time', 'two dumbbells', 'reverse-lunge', 5, ['Step back, then drop straight down', 'Front foot stays flat', 'Push the floor away to return']),
   'low-step': v('low-step', 'Low step-up', 'One leg at a time', 'the bottom stair', 'low-step', 0, ['A hand on a rail', 'Whole foot on the step', 'Come down slowly']),
-  'one-leg-stand': v('one-leg-stand', 'One-leg stand, with support', 'Balance and hips', 'bodyweight', 'one-leg-stand', 0, ['Fingertips on something solid', 'Stand tall on one leg', 'Lift a finger at a time as it gets easier']),
+  'one-leg-stand': v('one-leg-stand', 'One-leg stand, with support', 'Balance and hips', 'a kitchen counter', 'one-leg-stand', 0, ['Fingertips on something solid', 'Stand tall on one leg', 'Lift a finger at a time as it gets easier']),
 } as const satisfies Record<string, Variant>;
 export type VariantId = keyof typeof VARIANTS;
 export const variant = (id: VariantId): Variant => VARIANTS[id];
@@ -237,7 +237,7 @@ function choose(pattern: PatternId, a: Answers): Pick {
   }
 }
 /** What a movement needs, in the place where it happens. */
-const GYM_TOOL: Partial<Record<VariantId, string>> = { 'counter-push-up': 'a bar set high', 'low-step': 'a low step', 'chair-squat': 'a bench or box' };
+const GYM_TOOL: Partial<Record<VariantId, string>> = { 'counter-push-up': 'a bar set high', 'low-step': 'a low step', 'chair-squat': 'a bench or box', 'held-calf-raise': 'a rack or rail to hold', 'one-leg-stand': 'a rack or rail to hold' };
 export const toolOf = (id: VariantId, place: PlaceId | null): string => (place === 'gym' && GYM_TOOL[id]) || variant(id).tool;
 /** A band press needs a band. Without one, that part waits and the next takes its place. */
 export const usable = (pattern: PatternId, a: Answers): boolean => { const { id, out } = pickVariant(pattern, a); return !out && !(id === 'band-press' && !a.gear.includes('bands')); };
