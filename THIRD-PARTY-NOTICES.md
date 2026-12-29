@@ -3,7 +3,8 @@
 The copied native app retains its [upstream MIT notice](apps/form/UPSTREAM-LICENSE).
 Native font files retain adjacent OFL license files and their
 [manifest](apps/form/assets/fonts/manifest.json). Website font files retain their
-adjacent OFL notices in `apps/form-website/public/`.
+adjacent OFL notices in `apps/form-website/public/`. The Newsreader files in
+`apps/form/src/features/layouts/lg2/assets/` keep their OFL text beside them.
 
 The body in `apps/form/assets/figure/` is the realistic male base mesh by Dan
 Ulrich from Blender Studio's
