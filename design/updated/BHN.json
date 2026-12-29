@@ -1,0 +1,32 @@
+{
+  "code": "BHN",
+  "new": true,
+  "title": "Health numbers you choose to keep: ten takes",
+  "state": "draft",
+  "summary": "Ten ways to keep blood pressure and a few other numbers calmly and walk into an appointment prepared; nothing is on until the person chooses it.",
+  "changes": [
+    "1. Standard: one line under today's training that opens in place, and waits half an hour after a workout",
+    "2. Standard: the week before a visit, counted back from the date, which packs itself up afterwards",
+    "3. Standard: a notebook where you write or say a plain sentence and Form picks out the number",
+    "4. Standard: paper in, paper out: copy a cuff's screen or a lab paper, tick what stays, print one page",
+    "5. Refined: five quiet minutes, led step by step, with the result last as a sentence",
+    "6. Refined: the letter for your doctor is the only screen, and every sentence is its own control",
+    "7. Refined: each reading is put away unseen until there are enough to show a usual range",
+    "8. Clinical: a keypad straight from the reminder, where keys that can't come next go quiet",
+    "9. Clinical: readings already in Apple Health become a grouping, so an ordinary wobble is one mark among many",
+    "10. Clinical: a check-up day in the plan every eight weeks, resting numbers first, balance and grip last"
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: one line under training", "path": "?gallery=1&page=set-bhn&chrome=0&v=1" },
+    { "title": "2. Standard: the week before a visit", "path": "?gallery=1&page=set-bhn&chrome=0&v=2" },
+    { "title": "3. Standard: written like a note", "path": "?gallery=1&page=set-bhn&chrome=0&v=3" },
+    { "title": "4. Standard: paper in, paper out", "path": "?gallery=1&page=set-bhn&chrome=0&v=4" },
+    { "title": "5. Refined: five quiet minutes", "path": "?gallery=1&page=set-bhn&chrome=0&v=5" },
+    { "title": "6. Refined: the letter that fills itself", "path": "?gallery=1&page=set-bhn&chrome=0&v=6" },
+    { "title": "7. Refined: put away until there are enough", "path": "?gallery=1&page=set-bhn&chrome=0&v=7" },
+    { "title": "8. Clinical: keypad first", "path": "?gallery=1&page=set-bhn&chrome=0&v=8" },
+    { "title": "9. Clinical: the grouping", "path": "?gallery=1&page=set-bhn&chrome=0&v=9" },
+    { "title": "10. Clinical: check-up day", "path": "?gallery=1&page=set-bhn&chrome=0&v=10" }
+  ]
+}
