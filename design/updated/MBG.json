@@ -1,0 +1,32 @@
+{
+  "code": "MBG",
+  "new": true,
+  "title": "When the workout has to change halfway: ten takes",
+  "state": "ready",
+  "summary": "Two sets are saved, the bench is busy and twelve minutes are left: ten ways to change the workout without losing anything.",
+  "changes": [
+    "1. Standard: the plan is a sentence, and you tap the words that changed.",
+    "2. Standard: the workout lies sideways and you drag its finish line in.",
+    "3. Standard: the app asks one short question at a time, only while you rest.",
+    "4. Standard: two movements take turns, so one rests while you do the other and more sets fit.",
+    "5. Refined: you only ever see the next thing, and say “Not this” to get another.",
+    "6. Refined: today is a page with suggested edits to keep or put back one by one.",
+    "7. Refined: nothing is removed, only set aside for later today or for Friday.",
+    "8. Clinical: you spend the minutes yourself, set by set, and the app does the sums.",
+    "9. Clinical: you slide the person sideways to see what could stand in before you choose it.",
+    "10. Clinical: every change is a switch that shows its cost before you turn it on."
+  ],
+  "build": "cd apps/form && npx expo export --platform web --output-dir dist  (output: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: the plan is a sentence you edit", "path": "?gallery=1&page=set-mbg&chrome=0&v=1" },
+    { "title": "2. Standard: drag the finish line", "path": "?gallery=1&page=set-mbg&chrome=0&v=2" },
+    { "title": "3. Standard: the rest asks before you get up", "path": "?gallery=1&page=set-mbg&chrome=0&v=3" },
+    { "title": "4. Standard: two movements take turns", "path": "?gallery=1&page=set-mbg&chrome=0&v=4" },
+    { "title": "5. Refined: only ever the next thing", "path": "?gallery=1&page=set-mbg&chrome=0&v=5" },
+    { "title": "6. Refined: suggested edits on the page", "path": "?gallery=1&page=set-mbg&chrome=0&v=6" },
+    { "title": "7. Refined: set it aside for later", "path": "?gallery=1&page=set-mbg&chrome=0&v=7" },
+    { "title": "8. Clinical: spend the minutes yourself", "path": "?gallery=1&page=set-mbg&chrome=0&v=8" },
+    { "title": "9. Clinical: slide to another movement", "path": "?gallery=1&page=set-mbg&chrome=0&v=9" },
+    { "title": "10. Clinical: changes you switch on and off", "path": "?gallery=1&page=set-mbg&chrome=0&v=10" }
+  ]
+}
