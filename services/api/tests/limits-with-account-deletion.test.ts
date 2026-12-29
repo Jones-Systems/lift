@@ -121,19 +121,19 @@ async function coaching(t: TestContext) {
   /** What an earlier version of the server would find. */
   const unfinished = () => { const db = new Database(dbPath, { readonly: true }); try {
     return db.prepare("SELECT count(*) FROM usage_reservations WHERE state NOT IN ('settled','released')").pluck().get(); } finally { db.close(); } };
-  const api = client(base, send);
-  const join = async (email: string) => {
-    const person = await api.join(email), path = '/v1/me/ai-permissions';
-    const [choice] = (await api.request(path, person.token)).value.choices;
-    assert.equal((await api.request(path, person.token, { accountId: person.accountId,
-      feature: 'standard', revision: 0, version: choice.version, allowed: true })).status, 200);
-    return person;
-  };
-  return { ...api, join, ask, gate, start, stop, unfinished, get db() { return server!.db; } };
+  return { ...client(base, send), ask, gate, start, stop, unfinished, get db() { return server!.db; } };
+}
+
+async function joinCoaching(api: Awaited<ReturnType<typeof coaching>>, email: string) {
+  const person = await api.join(email), path = '/v1/me/ai-permissions';
+  const [choice] = (await api.request(path, person.token)).value.choices;
+  assert.equal((await api.request(path, person.token, { accountId: person.accountId,
+    feature: 'standard', revision: 0, version: choice.version, allowed: true })).status, 200);
+  return person;
 }
 
 test('a charged answer is deleted with its account, and a running turn holds a deletion only until it ends', async t => {
-  const f = await coaching(t), one = await f.join(emails[0]!), two = await f.join(emails[1]!);
+  const f = await coaching(t), one = await joinCoaching(f, emails[0]!), two = await joinCoaching(f, emails[1]!);
   for (const person of [one, two]) assert.equal(codec.decodeResult(await (await f.ask(person.token, 'key-first-001')).text()).accounting, 'delivered');
   assert.equal(await f.left(one.token), 1);
   let release!: () => void; f.gate.complete = new Promise(resolve => { release = resolve; });
@@ -150,7 +150,7 @@ test('a charged answer is deleted with its account, and a running turn holds a d
 });
 
 test('stopping the server finishes its own turns, so an earlier version finds none that would block a deletion', async t => {
-  const f = await coaching(t), one = await f.join(emails[0]!);
+  const f = await coaching(t), one = await joinCoaching(f, emails[0]!);
   // The answer is read, but its charge cannot be saved.
   f.db.exec("CREATE TEMP TRIGGER synthetic_failure BEFORE UPDATE OF state ON usage_reservations WHEN NEW.state='settled' BEGIN SELECT RAISE(ABORT,'synthetic_failure'); END");
   assert.equal(codec.decodeResult(await (await f.ask(one.token, 'key-unsaved-1')).text()).review?.reply, 'reply');
