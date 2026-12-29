@@ -20,7 +20,9 @@ export const startRun = (a: Answers): Run => ({ stage: 'warmup', items: buildSes
 
 /** Sensible progress for opening a later stage directly. */
 export function sampleRun(stage: Stage, a: Answers): Run {
-  const run = startRun(a), all = stage === 'finish' || stage === 'history';
+  const run = startRun(a);
+  if (stage === 'warmup') return run;
+  const all = stage === 'finish' || stage === 'history';
   const at = all ? run.items.length - 1 : Math.min(1, run.items.length - 1);
   return {
     stage, at,
@@ -66,7 +68,7 @@ export function nudge(set: SetPlan, move: Move, unit: Unit, by: 1 | -1): SetPlan
 export const amount = (set: SetPlan, move: Move) => (move.unit === 'seconds' ? `${set.reps} seconds` : `${set.reps} reps${move.unit === 'each side' ? ' each side' : ''}`);
 /** "10 at 8 lb", "10 reps", "20 seconds". */
 export function brief(set: SetPlan, move: Move, unit: Unit): string {
-  if (set.weight !== null) return `${set.reps} × ${set.weight} ${unit}`;
+  if (set.weight !== null) return `${set.reps}\u00a0×\u00a0${set.weight}\u00a0${unit}`;
   return move.unit === 'seconds' ? `${set.reps} sec` : `${set.reps} reps`;
 }
 export const inFull = (set: SetPlan, move: Move, unit: Unit) => `${amount(set, move)}, ${weightWords(set.weight, move, unit)}`;
@@ -119,6 +121,7 @@ export function totals(run: Run): Totals {
   }
   return out;
 }
+export const some = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const thousands = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',');
 export const clockWords = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 

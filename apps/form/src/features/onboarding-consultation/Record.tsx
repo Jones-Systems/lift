@@ -1,6 +1,6 @@
 // What the person takes away: the written summary of the meeting, the plan it becomes, and the choice to keep it.
 import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import Reanimated, { interpolateColor, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { FIGURE_CREDIT, MovementFigure, hasFigure } from './figure';
@@ -48,13 +48,16 @@ function Said({ to, children, changed }: { to: ScreenId; children: string; chang
 }
 
 export function Summary() {
-  const f = useFlow(), { a, last } = f, { c, text } = useLook(), today = useMemo(() => new Date(), []);
+  const f = useFlow(), { a, last } = f, { c, text, height, reduce } = useLook(), today = useMemo(() => new Date(), []);
+  const page = useRef<ScrollView | null>(null), letterTop = useRef(0);
   const was = last?.where === 'summary' ? last.before : null, now = (key: keyof Answers) => !!was && JSON.stringify(was[key]) !== JSON.stringify(a[key]);
   const changed = { want: now('want'), sign: now('sign') || now('want'), experience: now('experience'), week: now('days') || now('minutes'), place: now('place') || now('gear'), careful: now('areas') || now('areasDone'), missed: now('missed') };
   const undo = (on: boolean) => (on ? <TextLink testID="undo-summary" icon="undo-2" label="Changed just now. Undo" onPress={f.undo} /> : null);
+  /** Coming back from a change, the paragraph it touched is in view with its Undo. */
+  const place = (on: boolean) => (on ? (e: LayoutChangeEvent) => { const { y, height: tall } = e.nativeEvent.layout; setTimeout(() => { const foot = letterTop.current + y + tall + 24 - (height - 200); if (foot > 0) page.current?.scrollTo({ y: foot, animated: !reduce }); }, 80); } : undefined);
   const nouns = areaNouns(a), missed = MISSED.find((m) => m.id === a.missed) ?? MISSED[0];
   return (
-    <Page footer={<Button testID="consult-continue" label="See the plan this makes" onPress={() => f.go('plan')} />}>
+    <Page scroller={page} footer={<Button testID="consult-continue" label="See the plan this makes" onPress={() => f.go('plan')} />}>
       <View style={r.title}>
         <T role="question" accessibilityRole="header">Summary of our first meeting</T>
         <View style={r.prepared}>
@@ -63,19 +66,19 @@ export function Summary() {
             style={[r.name, text('strong'), { lineHeight: undefined, color: c.ink, borderBottomColor: c.green }]} />
         </View>
       </View>
-      <View style={r.letter}>
-        <Spoken>
+      <View style={r.letter} onLayout={(e) => { letterTop.current = e.nativeEvent.layout.y; }}>
+        <View onLayout={place(changed.want || changed.sign)}><Spoken>
           <T role="voice">You’d like to <Said to="want" changed={changed.want}>{wantOf(a).phrase}</Said>. You’ll know it’s working when <Said to="sign" changed={changed.sign}>{signOf(a).phrase}</Said>.</T>
           {undo(changed.want || changed.sign)}
-        </Spoken>
-        <Spoken order={1}>
+        </Spoken></View>
+        <View onLayout={place(changed.experience || changed.week || changed.place)}><Spoken order={1}>
           <T role="voice">You’re <Said to="experience" changed={changed.experience}>{experienceOf(a).phrase}</Said>. You’ll train on <Said to="week" changed={changed.week}>{`${daysPhrase(a.days) || 'days you choose'} for ${a.minutes} minutes`}</Said>, <Said to="place" changed={changed.place}>{gearPhrase(a)}</Said>.</T>
           {undo(changed.experience || changed.week || changed.place)}
-        </Spoken>
-        <Spoken order={2}>
+        </Spoken></View>
+        <View onLayout={place(changed.careful || changed.missed)}><Spoken order={2}>
           <T role="voice">{nouns ? 'We’ll look after your ' : 'There’s '}<Said to="careful" changed={changed.careful}>{nouns || (a.areasDone === 'skipped' ? 'nothing noted to be careful with' : 'nothing to be careful with')}</Said>{nouns ? '' : ' for now'}. If you miss a week, <Said to="missed" changed={changed.missed}>{missed.phrase}</Said>.</T>
           {undo(changed.careful || changed.missed)}
-        </Spoken>
+        </Spoken></View>
         {shouldCheckFirst(a) ? <View style={[r.warn, { backgroundColor: c.warn }]}><T role="body" tone="warn">Please speak with a clinician before the first session. We’ll ask you about it before it opens.</T></View> : null}
         <T role="detail" tone="soft">Tap anything underlined to change it.</T>
       </View>

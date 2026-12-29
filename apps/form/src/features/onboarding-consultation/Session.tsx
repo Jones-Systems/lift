@@ -199,11 +199,11 @@ const hidden = (on: boolean) => ({ accessibilityElementsHidden: on, importantFor
 
 /** Time spent, at the top. Pressing it pauses. */
 function Elapsed({ clock, running, started, paused, live, onPress }: { clock: Clock; running: boolean; started: boolean; paused: boolean; live: boolean; onPress: () => void }) {
-  const { c } = useLook(), deep = useDeep(), now = useSeconds(clock, running);
+  const { c, large } = useLook(), deep = useDeep(), now = useSeconds(clock, running);
   return (
     <Pressable testID={live ? 'session-time' : undefined} disabled={!started} accessibilityRole="button" accessibilityLabel={started ? `${Math.floor(now / 60)} minutes ${now % 60} seconds. ${paused ? 'Carry on' : 'Pause'}` : 'Not started yet'} onPress={onPress} style={({ pressed }) => [st.time, { opacity: pressed ? 0.7 : 1 }]}>
       {started ? <View style={[st.pause, { backgroundColor: deep ? (paused ? c.glow : c.deepLift) : c.wash, borderColor: deep ? c.deepLine : c.wash }]}><Icon name={paused ? 'play' : 'pause'} size="inline" color={deep ? (paused ? c.onGlow : c.glow) : c.green} /></View> : null}
-      <T role={started ? 'heading' : 'label'} tone={started ? 'ink' : 'soft'} style={st.tabular} maxFontSizeMultiplier={1.3}>{started ? clockWords(now) : 'Not started yet'}</T>
+      <T role={started ? 'heading' : 'label'} tone={started ? 'ink' : 'soft'} style={[st.tabular, large && { fontSize: started ? 28 : 20, lineHeight: started ? 34 : 26 }]} maxFontSizeMultiplier={1.3}>{started ? clockWords(now) : 'Not started yet'}</T>
     </Pressable>
   );
 }
@@ -226,11 +226,11 @@ function Panel({ children, away, onHeight, bottom }: { children: ReactNode; away
 
 /** One cue at a time. The others are a press away, and the current one stays in sight while the set is logged. */
 function Cue({ cues, first, tight }: { cues: readonly string[]; first: number; /** Little height: the words take one or two lines, and a press shows them all. */ tight: boolean }) {
-  const { c, large } = useLook(), [at, setAt] = useState(first), [whole, setWhole] = useState(false);
+  const { c, large, width } = useLook(), [at, setAt] = useState(first), [whole, setWhole] = useState(false);
   return (
     <View style={st.cue}>
       <View style={st.cueHead} accessibilityRole="tablist">
-        <T role="label" tone="glow" numberOfLines={1} style={st.fill}>How to do it</T>
+        <T role="label" tone="glow" numberOfLines={1} style={st.fill}>{large && width < 350 ? '' : 'How to do it'}</T>
         {cues.map((cue, i) => (
           <Pressable key={cue} testID={`session-cue-${i}`} accessibilityRole="tab" accessibilityState={{ selected: i === at }} accessibilityLabel={`Step ${i + 1} of ${cues.length}`} onPress={() => setAt(i)} style={st.cueTab}>
             <T role="heading" tone={i === at ? 'glow' : 'soft'} style={large && { fontSize: 28, lineHeight: 34 }} maxFontSizeMultiplier={1.3}>{i + 1}</T><View style={[st.cueLine, { backgroundColor: i === at ? c.glow : 'transparent' }]} />
@@ -271,11 +271,11 @@ function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; o
 function Working({ item, k, set, count, whole, editing, covered, room, onChange, onEdit, note, onHurts, onSwap }: {
   item: Item; k: number; set: SetPlan; count: number; whole: boolean; editing: boolean; covered: boolean; /** Height between the header and the deep side. */ room: number; onChange: (next: SetPlan) => void; onEdit: (k: number) => void; note: ReactNode; onHurts: () => void; onSwap: () => void;
 }) {
-  const f = useFlow(), { unit, age } = f.a, { reduce, large } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
+  const f = useFlow(), { unit, age } = f.a, { reduce, large, width, scale } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
   const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1, hand = move.tool === 'dumbbells' ? ' each hand' : '';
   // With little height the links stand beside the figure, so the numbers keep their place above the deep side.
   const beside = figure && !large && room < 420, tall = Math.max(beside ? 96 : 130, Math.min(420, room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 60 : LINKS + 14)));
-  const aim = `${seconds ? `${set.reps} seconds` : `${set.reps} reps${move.unit === 'each side' ? ' each side' : ''}`}${set.weight === null ? '' : ` at ${set.weight} ${unit}${hand}`}`;
+  const aim = seconds ? `${set.reps} seconds` : set.weight === null ? `${set.reps} reps` : `${set.reps}${move.unit === 'each side' ? ' each side' : ''} at ${set.weight} ${unit}${hand}`;
   const done = item.done.length && !editing ? item.done.map((s, j) => (
     <Pressable key={j} testID={`session-done-${j}`} accessibilityRole="button" accessibilityLabel={`Set ${j + 1}, ${brief(s, move, unit)}. Change`} onPress={() => onEdit(j)} hitSlop={4} style={[st.doneSet, beside && st.link]}><T role="detail" tone="soft">{`Set ${j + 1}: `}</T><T role="label" tone="green" style={st.under}>{brief(s, move, unit)}</T></Pressable>
   )) : null;
@@ -284,7 +284,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
   const steppers = whole ? null : (
     <View style={[st.steppers, large && st.steppersLarge]} onLayout={(e) => setNumbers(e.nativeEvent.layout.height)}>
       {set.weight === null ? <View style={st.body}><T role="heading" style={large && { fontSize: 28, lineHeight: 34 }}>{move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T></View>
-        : <BigStepper testID="session-weight" value={set.weight} unit={unit} spoken={`${unit}${hand}`} what="weight" onStep={(by) => onChange({ ...set, weight: stepWeight(set.weight as number, unit, by) })} />}
+        : <BigStepper testID="session-weight" value={set.weight} unit={large && hand && width >= 350 ? `${unit} each` : unit} spoken={`${unit}${hand}`} what="weight" onStep={(by) => onChange({ ...set, weight: stepWeight(set.weight as number, unit, by) })} />}
       <BigStepper testID="session-reps" value={set.reps} unit={seconds ? 'seconds' : 'reps'} what={seconds ? 'seconds' : 'repetitions'} onStep={(by) => onChange({ ...set, reps: Math.max(step, set.reps + by * step) })} />
     </View>
   );
@@ -295,7 +295,7 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
     <ScrollView testID="session-scroll" style={st.fill} contentContainerStyle={st.work} showsVerticalScrollIndicator={false}>
       <View onLayout={(e) => setHead(e.nativeEvent.layout.height)} style={st.head}>
         <T role="question" accessibilityRole="header" testID="session-exercise">{move.name}</T>
-        <T role="strong" tone="green" testID="session-target">{whole ? `${item.done.length} sets logged` : editing ? `Set ${k + 1}, as you logged it` : `Set ${k + 1} of ${count}. ${large ? aim : `Aim for ${aim}`}`}</T>
+        <T role="strong" tone="green" testID="session-target">{whole ? `${item.done.length} sets logged` : editing ? `Set ${k + 1}, as you logged it` : `Set ${k + 1} of ${count}${large ? '' : width < 350 || scale > 1.1 ? `. ${aim}` : `. Aim for ${aim}`}`}</T>
         {done && !beside && !large ? <View style={st.doneRow}>{done}</View> : null}
       </View>
       {large ? steppers : null}
@@ -316,7 +316,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   item: Item; then: Item; clock: Clock; total: number; runs: boolean; level: { value: number }; bottom: number; unit: 'kg' | 'lb'; note: Note; onUndo: () => void; onTotal: (total: number) => void; onDone: () => void; onBack: () => void;
   onFeel: (feel: Feel, base: Run) => { text: string; changed: boolean }; run: Run; setRun: (run: Run) => void;
 }) {
-  const { reduce, large, c, height } = useLook(), now = useSeconds(clock, runs), left = Math.max(0, total - now), done = useRef(onDone); done.current = onDone;
+  const { reduce, large, c, height, width } = useLook(), now = useSeconds(clock, runs), left = Math.max(0, total - now), done = useRef(onDone); done.current = onDone;
   const [base] = useState(run), [said, setSaid] = useState<{ text: string; changed: boolean } | null>(null), feel = item.feels[item.done.length - 1] ?? null, words = restWords(item, then, unit);
   useEffect(() => { if (runs && left <= 0) done.current(); }, [left, runs]);
   // The light goes down with the time that is left, and holds when the clock holds.
@@ -329,17 +329,18 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   const coarse = Math.ceil(left / 5);
   useEffect(() => { if (reduce) level.value = (coarse * 5) / span; }, [coarse, level, reduce, span]);
   const by = (s: number) => { if (total + s - clock.read() <= 1) onDone(); else onTotal(total + s); };
-  const tight = height < 620, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
+  const tight = height < 620, row = height < 700 && !large, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
+  const back = <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />;
   const told = <Spoken order={1} style={st.words}><T role="heading">{words.title}</T><T role={tight ? 'detail' : 'note'} tone="soft">{words.text}</T></Spoken>;
   const nudge = (s: number) => (
-    <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
-      <T role="strong" maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>
+    <Pressable testID={`rest-${s > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={s > 0 ? '15 seconds longer' : '15 seconds shorter'} onPress={() => by(s)} style={({ pressed }) => [st.nudge, width < 350 && { width: 48, height: 48 }, { borderColor: c.onDeepSoft, opacity: pressed ? 0.6 : 1 }]}>
+      <T role="strong" style={large && { fontSize: 21, lineHeight: 26 }} maxFontSizeMultiplier={1.3}>{s > 0 ? '+15' : '−15'}</T>
     </Pressable>
   );
   return (
     <>
       <ScrollView testID="rest-scroll" style={st.fill} contentContainerStyle={[st.rest, tight && st.restTight]} showsVerticalScrollIndicator={false}>
-        {note ? <Changed testID="rest-logged" text={note.text} onUndo={onUndo} /> : null}
+        {note ? <Changed testID="rest-logged" text={large ? note.text.replace(' logged.', ':') : note.text} onUndo={onUndo} /> : null}
         <View style={st.clock}>
           {nudge(-15)}
           <View accessible accessibilityRole="timer" accessibilityLabel={`${left} seconds of rest left`} style={st.fill}><T role="display" testID="rest-left" maxFontSizeMultiplier={1.15} style={[st.center, st.tabular, { fontSize: size, lineHeight: Math.round(size * 1.08), letterSpacing: -2 }]}>{clockWords(left)}</T></View>
@@ -347,18 +348,19 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
         </View>
         {large || tight ? null : told}
         <View style={st.feel}>
-          <T role="label" tone="glow" style={st.feelHead}>How was that?</T>
-          <View accessibilityRole="radiogroup" style={tight && !large ? st.feelRow : undefined}>
-            {FEELS.map((x) => <FeelRow key={x.id} brief={tight && !large ? x.brief : undefined} testID={`rest-feel-${x.id}`} title={x.title} selected={feel === x.id} onPress={() => setSaid(onFeel(x.id, base))} />)}
+          <T role="label" tone="glow" style={st.feelHead}>{row ? 'Could you have done more?' : 'How was that?'}</T>
+          <View accessibilityRole="radiogroup" style={row ? st.feelRow : undefined}>
+            {FEELS.map((x) => <FeelRow key={x.id} brief={row ? x.brief : undefined} testID={`rest-feel-${x.id}`} title={x.title} selected={feel === x.id} onPress={() => setSaid(onFeel(x.id, base))} />)}
           </View>
           {said && feel ? <View style={st.said}><Changed testID="rest-changed" text={said.text} onUndo={() => { setRun(base); setSaid(null); }} /></View> : null}
         </View>
         {large || tight ? told : null}
+        {large && tight ? back : null}
         <T role="detail" style={st.sr} accessibilityLiveRegion="polite">{left === 10 ? '10 seconds left' : ''}</T>
       </ScrollView>
       <View style={[st.foot, { paddingBottom: bottom + 14 }]}>
-        <Button testID="rest-skip" label={then.row.key === item.row.key ? `Start set ${item.done.length + 1} now` : `Start ${lowerName(then.row.move)} now`} onPress={onDone} />
-        <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />
+        <Button testID="rest-skip" label={then.row.key === item.row.key ? `Start set ${item.done.length + 1}${large ? '' : ' now'}` : large ? 'Start the next one' : `Start ${lowerName(then.row.move)} now`} onPress={onDone} />
+        {large && tight ? null : back}
       </View>
     </>
   );
