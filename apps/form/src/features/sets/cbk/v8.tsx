@@ -9,6 +9,7 @@ import { apply, at, cap, has, lostIn, NORMAL, pageOn, rank, restorePiece, same, 
 import { pieceKey, Pieces } from './pieces';
 import { faces } from './skin';
 import { useStore } from './store';
+import { gaps, radii, sizes, strokes } from './tokens';
 import type { VersionProps } from './versions';
 
 type Filter = 'missing' | 'differs' | 'all';
@@ -60,11 +61,11 @@ export function V8({ state }: VersionProps) {
   );
   const normal = store.log.length ? store.log[store.log.length - 1] : undefined;
   const today = <Pieces screen="today" arr={arr} ring={home?.id ? [home.id] : undefined} under={({ id }, i) => (home && (home.id === id || (!home.id && i === 0)) ? <Changed text={home.text} onUndo={store.canUndo ? () => { store.undo(); setHome(null); } : undefined} onClose={() => setHome(null)} style={s.under} /> : i === 0 && normal?.kind === 'normal' ? <Changed text="This phone is back to normal. The tablet didn’t change." undo="Put mine back" onUndo={() => { store.change({ phone: normal.before }, 'Your own page is back'); setHome({ text: 'Your own page is back.', id: null }); }} style={s.under} /> : null)} />;
-  const dock = home ? null : <View style={{ paddingHorizontal: gutter, paddingTop: 6 }}><Pressable accessibilityRole="button" accessibilityLabel="Find a piece" onPress={() => app.open('find')} style={({ pressed }) => [s.search, s.door, { backgroundColor: skin.panel, borderColor: skin.tint2 }, pressed && st.pressed]} testID="cbk-find"><Icon name="search" size={21} color={skin.accent} /><T s={17} c="soft" style={st.fill}>{empty ? 'Find or add a piece' : 'Find a piece'}</T>{empty || !missing.length || roomy ? null : <T k="strong" s={16} c="accent">{`${missing.length} not here`}</T>}</Pressable></View>;
+  const dock = home ? null : <View style={{ paddingHorizontal: gutter, paddingTop: gaps.s6 }}><Pressable accessibilityRole="button" accessibilityLabel="Find a piece" onPress={() => app.open('find')} style={({ pressed }) => [s.search, s.door, { backgroundColor: skin.panel, borderColor: skin.tint2 }, pressed && st.pressed]} testID="cbk-find"><Icon name="search" size={21} color={skin.accent} /><T s={17} c="soft" style={st.fill}>{empty ? 'Find or add a piece' : 'Find a piece'}</T>{empty || !missing.length || roomy ? null : <T k="strong" s={16} c="accent">{`${missing.length} not here`}</T>}</Pressable></View>;
   return <AppFrame app={app} today={today} dock={dock} pages={{ find }} settings={<View style={s.none}><T k="strong" s={19}>Where everything is</T><Link label="Find a piece" after="chevron-right" onPress={() => app.open('find')} /></View>} />;
 }
 const s = StyleSheet.create({
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5, borderRadius: 16, paddingLeft: 16, paddingRight: 6, minHeight: 54 }, door: { paddingRight: 16, minHeight: 50 }, input: { flex: 1, minWidth: 0, minHeight: 50, outlineWidth: 0 } as object,
-  filters: { flexDirection: 'row', gap: 6 }, filter: { flex: 1, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 }, fresh: { borderRadius: 20, padding: 14, gap: 12 },
-  heads: { minHeight: 26, gap: 8 }, col: { width: 54 }, item: { paddingVertical: 6, gap: 4 }, row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 56 }, toggle: { width: 54, height: 48, borderRadius: 14, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' }, show: { marginLeft: 14 }, none: { gap: 10, paddingVertical: 8 }, under: { marginTop: 8 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: gaps.s10, borderWidth: strokes.thin, borderRadius: radii.s16, paddingLeft: gaps.s16, paddingRight: gaps.s6, minHeight: sizes.s54 }, door: { paddingRight: gaps.s16, minHeight: sizes.s50 }, input: { flex: 1, minWidth: 0, minHeight: sizes.s50, outlineWidth: 0 } as object,
+  filters: { flexDirection: 'row', gap: gaps.s6 }, filter: { flex: 1, borderRadius: radii.s18, paddingHorizontal: gaps.s14, paddingVertical: gaps.s8 }, fresh: { borderRadius: radii.s20, padding: gaps.s14, gap: gaps.s12 },
+  heads: { minHeight: sizes.s26, gap: gaps.s8 }, col: { width: sizes.s54 }, item: { paddingVertical: gaps.s6, gap: gaps.s4 }, row: { flexDirection: 'row', alignItems: 'center', gap: gaps.s8, minHeight: sizes.s56 }, toggle: { width: sizes.s54, height: sizes.s48, borderRadius: radii.s14, borderWidth: strokes.thin, alignItems: 'center', justifyContent: 'center' }, show: { marginLeft: gaps.s14 }, none: { gap: gaps.s10, paddingVertical: gaps.s8 }, under: { marginTop: gaps.s8 },
 });

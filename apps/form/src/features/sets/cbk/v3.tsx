@@ -8,6 +8,7 @@ import { Btn, Changed, Chip, Link, Pair, Panel, reveal, Row, st, T, useKit } fro
 import { at, cap, changesIn, dayName, differences, has, list, NORMAL, NOW, pageOn, restorePiece, same, storyFor, weekday, when, type Arrangement, type DeviceId } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { useStore } from './store';
+import { gaps, radii, sizes } from './tokens';
 import type { VersionProps } from './versions';
 
 const FIRST = 7, CELL = 54;
@@ -33,8 +34,8 @@ export function V3({ state }: VersionProps) {
   );
   const head = open ? (
     <View style={[s.head, { backgroundColor: skin.bg }]}>
-      {empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingBottom: 6 }}>Your days collect here from today. Nothing has changed yet, so there is nothing to go back to.</T> : <>
-        <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={st.grow} contentContainerStyle={{ paddingHorizontal: gutter, gap: 4 }}>
+      {empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingBottom: gaps.s6 }}>Your days collect here from today. Nothing has changed yet, so there is nothing to go back to.</T> : <>
+        <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={st.grow} contentContainerStyle={{ paddingHorizontal: gutter, gap: gaps.s4 }}>
           {days.map((d) => { const on = d === day, marks = store.log.filter((e) => e.day === d && e.device === device).length, first = d === FIRST; return (
             <Pressable key={d} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={first ? 'How it came' : `${dayName(d)}${marks ? ', you changed this page' : ''}`} onPress={() => pick(d)} style={({ pressed }) => [s.day, { width: first ? cell * 1.5 : cell, backgroundColor: on ? skin.mark : 'transparent' }, pressed && st.pressed]}>
               <T s={16} c={on ? 'ink' : 'soft'} most={1.2} center>{first ? 'How it' : weekday(d).slice(0, 3)}</T><T k={on || first ? 'strong' : 'text'} s={first ? 16 : 19} c={first ? 'soft' : 'ink'} most={1.2} center>{first ? 'came' : String(d)}</T>
@@ -66,6 +67,6 @@ export function V3({ state }: VersionProps) {
   return <AppFrame app={app} title={title} head={head} dock={dock} today={today} shown={page} tint={!open} screenKey={`${device}${day}`} settings={<View style={s.settings}><T k="strong" s={19}>Earlier days</T><T s={16} c="soft">Press the date at the top of Today. Every day since 8 December is there, for this phone and for the tablet.</T><Link label="Show the days" after="chevron-right" onPress={() => { app.go('today'); setOpen(true); }} /></View>} />;
 }
 const s = StyleSheet.create({
-  title: { minHeight: 48, justifyContent: 'center' }, head: { gap: 8, paddingBottom: 10 }, day: { minHeight: 70, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 1 }, dot: { width: 7, height: 7, borderRadius: 4 }, key: { flexDirection: 'row', alignItems: 'center', gap: 7, marginLeft: 6 },
-  done: { marginLeft: 'auto' }, under: { marginTop: 8 }, settings: { gap: 8 },
+  title: { minHeight: sizes.s48, justifyContent: 'center' }, head: { gap: gaps.s8, paddingBottom: gaps.s10 }, day: { minHeight: sizes.s70, borderRadius: radii.s18, alignItems: 'center', justifyContent: 'center', gap: gaps.s1 }, dot: { width: sizes.s7, height: sizes.s7, borderRadius: radii.s4 }, key: { flexDirection: 'row', alignItems: 'center', gap: gaps.s7, marginLeft: gaps.s6 },
+  done: { marginLeft: 'auto' }, under: { marginTop: gaps.s8 }, settings: { gap: gaps.s8 },
 });

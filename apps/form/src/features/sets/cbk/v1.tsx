@@ -8,6 +8,7 @@ import { Changed, Chip, Link, reveal, Rise, Row, st, T, useKit } from './kit';
 import { apply, cap, missing, NORMAL, pageOn, placeFor, restorePiece, same, STORY, storyFor, takeBack, told, until, weekday, when, type Arrangement } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { useStore } from './store';
+import { gaps, radii, sizes } from './tokens';
 import type { VersionProps } from './versions';
 
 type Note = { id: PieceId | null; text: string };
@@ -68,6 +69,6 @@ export function V1({ state }: VersionProps) {
   return <AppFrame app={app} today={page} settings={last ? <View><T k="strong" s={19}>Your last change</T><T s={16} c="soft" style={s.last}>{`${cap(told(last))}, ${when(last.day)}, on this phone.`}</T><Link label="Take it back" icon="undo-2" onPress={() => { change(last.kind === 'change' ? takeBack(arr, last) : last.before, null, 'Your last change is taken back. The rest stayed.'); setFresh(false); app.go('today'); }} testID="cbk-last" /></View> : null} />;
 }
 const s = StyleSheet.create({
-  page: { gap: 14 }, line: { borderRadius: 18, paddingLeft: 16, paddingRight: 12, paddingVertical: 4 }, head: { columnGap: 12 }, left: { alignItems: 'flex-start' }, words: { minHeight: 48, justifyContent: 'center', paddingVertical: 4 }, more: { paddingBottom: 6, gap: 4 },
-  under: { marginTop: 8 }, from: { borderRadius: 18, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 2, marginTop: 6 }, foot: { paddingTop: 12, gap: 10 }, last: { marginTop: 8 }, days: { gap: 10 },
+  page: { gap: gaps.s14 }, line: { borderRadius: radii.s18, paddingLeft: gaps.s16, paddingRight: gaps.s12, paddingVertical: gaps.s4 }, head: { columnGap: gaps.s12 }, left: { alignItems: 'flex-start' }, words: { minHeight: sizes.s48, justifyContent: 'center', paddingVertical: gaps.s4 }, more: { paddingBottom: gaps.s6, gap: gaps.s4 },
+  under: { marginTop: gaps.s8 }, from: { borderRadius: radii.s18, paddingHorizontal: gaps.s14, paddingTop: gaps.s12, paddingBottom: gaps.s2, marginTop: gaps.s6 }, foot: { paddingTop: gaps.s12, gap: gaps.s10 }, last: { marginTop: gaps.s8 }, days: { gap: gaps.s10 },
 });

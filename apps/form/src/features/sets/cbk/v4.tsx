@@ -7,6 +7,7 @@ import { Aside, Btn, Changed, Chip, Link, Panel, reveal, Row, st, T, useKit } fr
 import { at, cap, changesIn, count, differences, has, NORMAL, pageOn, placeFor, restorePiece, same, STORY, storyFor, when, type Arrangement, type Difference } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { useStore } from './store';
+import { gaps, paints, radii, sizes } from './tokens';
 import type { VersionProps } from './versions';
 
 type Against = 'week' | 'month' | 'normal' | 'tablet' | 'mine';
@@ -52,16 +53,16 @@ export function V4({ state }: VersionProps) {
       <T s={16} c="soft">{roomy ? 'Only this phone’s page changes.' : `Only this phone changes. ${ONLY_PAGE.split('. ')[1]}`}</T>
     </Panel>
   ) : empty || note ? null : (
-    <View style={{ paddingHorizontal: gutter, paddingTop: 6 }}><View style={[s.offer, { backgroundColor: skin.mark }, roomy && s.offerRoomy]}>
+    <View style={{ paddingHorizontal: gutter, paddingTop: gaps.s6 }}><View style={[s.offer, { backgroundColor: skin.mark }, roomy && s.offerRoomy]}>
       <T s={16} style={roomy ? undefined : st.fill}>{state === 'normal' ? 'Back to normal since this morning. Your own page is kept.' : state === 'new-phone' ? 'New phone, page as it came. Yours is safe.' : `${cap(count(differences(bases.week, arr).length))} things differ from last Monday`}</T>
       <Link label="Compare" onPress={() => { setOn(true); setSide('now'); }} testID="cbk-compare" />
     </View></View>
   );
-  const foot = empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: 16 }}>Once you change this page, you can flip between before and now here.</T> : null;
+  const foot = empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: gaps.s16 }}>Once you change this page, you can flip between before and now here.</T> : null;
   return <AppFrame app={app} head={head} dock={dock} tint={!on} shown={on ? shown : arr} today={<>{page}{foot}</>} settings={empty ? null : <View style={s.settings}><T k="strong" s={19}>Before and now</T><Link label="Compare Today with an earlier page" after="chevron-right" onPress={() => { app.go('today'); setOn(true); }} /></View>} />;
 }
 const s = StyleSheet.create({
-  turn: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, borderRadius: 18, paddingLeft: 16, paddingRight: 12, paddingVertical: 6 }, track: { width: 52, height: 30, borderRadius: 15, justifyContent: 'center' }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#ffffff' },
-  head: { paddingBottom: 8 }, moments: { flexDirection: 'row', borderRadius: 26, padding: 4 }, moment: { flex: 1, minHeight: 46, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
-  offer: { flexDirection: 'row', alignItems: 'center', borderRadius: 18, paddingLeft: 16, paddingRight: 14, columnGap: 12, paddingVertical: 3 }, offerRoomy: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: 8 }, whole: { width: '100%' }, label: { marginTop: 8 }, under: { marginTop: 8 }, settings: { gap: 4 },
+  turn: { flexDirection: 'row', alignItems: 'center', gap: gaps.s12, minHeight: sizes.s52, borderRadius: radii.s18, paddingLeft: gaps.s16, paddingRight: gaps.s12, paddingVertical: gaps.s6 }, track: { width: sizes.s52, height: sizes.s30, borderRadius: radii.s15, justifyContent: 'center' }, knob: { width: sizes.s26, height: sizes.s26, borderRadius: radii.s13, backgroundColor: paints.knob },
+  head: { paddingBottom: gaps.s8 }, moments: { flexDirection: 'row', borderRadius: radii.s26, padding: gaps.s4 }, moment: { flex: 1, minHeight: sizes.s46, borderRadius: radii.s22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: gaps.s8 },
+  offer: { flexDirection: 'row', alignItems: 'center', borderRadius: radii.s18, paddingLeft: gaps.s16, paddingRight: gaps.s14, columnGap: gaps.s12, paddingVertical: gaps.s3 }, offerRoomy: { flexDirection: 'column', alignItems: 'flex-start', paddingVertical: gaps.s8 }, whole: { width: '100%' }, label: { marginTop: gaps.s8 }, under: { marginTop: gaps.s8 }, settings: { gap: gaps.s4 },
 });

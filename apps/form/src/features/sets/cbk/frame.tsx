@@ -8,6 +8,7 @@ import { leads, NORMAL, same, type Arrangement } from './model';
 import { Pieces } from './pieces';
 import { faces } from './skin';
 import type { Store } from './store';
+import { gaps, radii, sizes, strokes } from './tokens';
 
 export type App = { store: Store; /** This phone's own page. */ arr: Arrangement; tab: TabId; go: (tab: TabId) => void; page: string | null; open: (page: string | null) => void };
 export function useApp(store: Store, options: { tab?: TabId; page?: string | null } = {}): App {
@@ -82,7 +83,7 @@ export function Page({ title, onBack, children, foot, back = 'Today', small }: {
     <Rise from={14} style={[st.fill, { backgroundColor: skin.bg }]}>
       <View style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6 }}><Link label={back} icon="chevron-left" c="ink" onPress={onBack} testID="cbk-back" /></View>
       <ScrollView style={st.fill} contentContainerStyle={[s.page, { paddingHorizontal: gutter }]} keyboardShouldPersistTaps="handled">{title ? <T k="title" s={small ? 24 : 28} accessibilityRole="header">{title}</T> : null}{children}</ScrollView>
-      {foot ? <View style={{ paddingHorizontal: gutter, paddingTop: 8, gap: 8, backgroundColor: skin.bg }}>{foot}</View> : null}
+      {foot ? <View style={{ paddingHorizontal: gutter, paddingTop: gaps.s8, gap: gaps.s8, backgroundColor: skin.bg }}>{foot}</View> : null}
     </Rise>
   );
 }
@@ -119,7 +120,7 @@ function Full({ title, onBack, children, foot, calm }: { title: string; onBack: 
     <Rise from={14} style={[st.fill, { backgroundColor: bg }]}>
       <View style={{ paddingTop: safeTop(short), paddingHorizontal: gutter - 6 }}><Link label="Back" icon="chevron-left" c="ink" onPress={onBack} /></View>
       <ScrollView style={st.fill} contentContainerStyle={[s.page, { paddingHorizontal: gutter }]}><T k="title" s={28} accessibilityRole="header">{title}</T>{children}</ScrollView>
-      <View style={{ paddingHorizontal: gutter, paddingTop: 10, paddingBottom: safeBottom(short) + 6 }}>{foot}</View>
+      <View style={{ paddingHorizontal: gutter, paddingTop: gaps.s10, paddingBottom: safeBottom(short) + 6 }}>{foot}</View>
     </Rise>
   );
 }
@@ -169,9 +170,9 @@ function CoachTab() {
   );
 }
 export const s = StyleSheet.create({
-  phone: { flex: 1, alignSelf: 'center', overflow: 'hidden' }, scroll: { paddingBottom: 26, flexGrow: 1 }, clear: { paddingTop: 12 },
-  top: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 8, zIndex: 2 },
-  tabs: { flexDirection: 'row', paddingTop: 6 }, tab: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 2 }, blob: { width: 52, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  start: { flexDirection: 'row', gap: 10, paddingTop: 10, paddingBottom: 4 }, page: { paddingTop: 4, paddingBottom: 26, gap: 16 }, group: { gap: 12, marginTop: 6 }, count: { minWidth: 26 }, tabPage: { gap: 14 },
-  field: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, input: { flex: 1, minWidth: 0, minHeight: 50, outlineWidth: 0 }, mine: { alignSelf: 'flex-end', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10 },
+  phone: { flex: 1, alignSelf: 'center', overflow: 'hidden' }, scroll: { paddingBottom: gaps.s26, flexGrow: 1 }, clear: { paddingTop: gaps.s12 },
+  top: { flexDirection: 'row', alignItems: 'center', gap: gaps.s6, paddingBottom: gaps.s8, zIndex: 2 },
+  tabs: { flexDirection: 'row', paddingTop: gaps.s6 }, tab: { flex: 1, minHeight: sizes.s58, alignItems: 'center', justifyContent: 'center', gap: gaps.s2 }, blob: { width: sizes.s52, height: sizes.s32, borderRadius: radii.s16, alignItems: 'center', justifyContent: 'center' },
+  start: { flexDirection: 'row', gap: gaps.s10, paddingTop: gaps.s10, paddingBottom: gaps.s4 }, page: { paddingTop: gaps.s4, paddingBottom: gaps.s26, gap: gaps.s16 }, group: { gap: gaps.s12, marginTop: gaps.s6 }, count: { minWidth: sizes.s26 }, tabPage: { gap: gaps.s14 },
+  field: { flexDirection: 'row', alignItems: 'center', borderWidth: strokes.thin, borderRadius: radii.s28, paddingLeft: gaps.s18, paddingRight: gaps.s5, minHeight: sizes.s56 }, input: { flex: 1, minWidth: 0, minHeight: sizes.s50, outlineWidth: 0 }, mine: { alignSelf: 'flex-end', borderRadius: radii.s20, paddingHorizontal: gaps.s16, paddingVertical: gaps.s10 },
 });

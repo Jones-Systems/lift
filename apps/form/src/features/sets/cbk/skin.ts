@@ -1,5 +1,6 @@
-// Three small shifts of the same app: standard, refined, clinical. Every colour, face and size of the ten versions lives here.
+// Three small shifts of the same app: standard, refined, clinical. Every color and face of the ten versions lives here; spacing and sizes are in tokens.ts.
 import type { Look } from './model';
+import { gaps } from './tokens';
 
 export type StyleId = 'standard' | 'refined' | 'clinical';
 export type Skin = Readonly<{
@@ -32,7 +33,7 @@ export const faces: Record<StyleId, Record<FaceId, string>> = {
   clinical: { text, strong, title: 'SchibstedGrotesk_600SemiBold', num: 'SchibstedGrotesk_600SemiBold' },
 };
 export const shape: Record<StyleId, { gutter: number; radius: number; button: number; gap: number; tight: number }> = {
-  standard: { gutter: 20, radius: 26, button: 29, gap: 14, tight: 0 },
-  refined: { gutter: 24, radius: 22, button: 27, gap: 22, tight: -0.2 },
-  clinical: { gutter: 18, radius: 20, button: 16, gap: 10, tight: -0.4 },
+  standard: { gutter: 20, radius: 26, button: 29, gap: gaps.s14, tight: 0 },
+  refined: { gutter: 24, radius: 22, button: 27, gap: gaps.s22, tight: -0.2 },
+  clinical: { gutter: 18, radius: 20, button: 16, gap: gaps.s10, tight: -0.4 },
 };

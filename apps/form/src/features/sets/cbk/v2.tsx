@@ -8,6 +8,7 @@ import { apart, at, cap, count, dayName, differences, has, list, lostIn, MATCHED
 import { pieceKey, Pieces } from './pieces';
 import { Mini } from './preview';
 import { useStore } from './store';
+import { gaps, radii, shares } from './tokens';
 import type { VersionProps } from './versions';
 
 type Turn = { said: string; ask: Ask | null };
@@ -88,6 +89,6 @@ export function V2({ state }: VersionProps) {
   return <AppFrame app={app} today={home} coach={thread} dock={dock} settings={<View style={s.choices}><T k="strong" s={19}>Your pages</T><Link label="Ask Coach what changed" after="chevron-right" onPress={() => send('What changed?')} /></View>} />;
 }
 const s = StyleSheet.create({
-  thread: { gap: 22, paddingBottom: 8 }, turn: { gap: 14 }, answer: { gap: 12, alignItems: 'flex-start' }, mine: { alignSelf: 'flex-end', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, maxWidth: '88%' },
-  choices: { gap: 8, alignSelf: 'stretch' }, sides: { flexDirection: 'row', alignSelf: 'stretch', alignItems: 'flex-start', gap: 16 }, left: { alignSelf: 'flex-start' }, fact: { gap: 1 }, dock: { paddingTop: 6 }, under: { marginTop: 8 },
+  thread: { gap: gaps.s22, paddingBottom: gaps.s8 }, turn: { gap: gaps.s14 }, answer: { gap: gaps.s12, alignItems: 'flex-start' }, mine: { alignSelf: 'flex-end', borderRadius: radii.s20, paddingHorizontal: gaps.s16, paddingVertical: gaps.s10, maxWidth: shares.most },
+  choices: { gap: gaps.s8, alignSelf: 'stretch' }, sides: { flexDirection: 'row', alignSelf: 'stretch', alignItems: 'flex-start', gap: gaps.s16 }, left: { alignSelf: 'flex-start' }, fact: { gap: gaps.s1 }, dock: { paddingTop: gaps.s6 }, under: { marginTop: gaps.s8 },
 });

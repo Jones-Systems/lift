@@ -7,6 +7,7 @@ import { Btn, Changed, Link, reveal, Rise, Row, st, T, useKit } from './kit';
 import { apply, cap, changesIn, count, dayName, has, list, NORMAL, pageOn, restorePiece, same, STORY, storyFor, takeBack, weekday, when, type Arrangement, type Entry } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { useStore } from './store';
+import { gaps, sizes } from './tokens';
 import type { VersionProps } from './versions';
 
 type Line = { key: string; text: string; act?: string; onAct?: () => void; alt?: string; onAlt?: () => void; after?: string };
@@ -62,12 +63,12 @@ export function V5({ state }: VersionProps) {
     <View style={s.page}>
       {top}
       <Pieces screen="today" arr={arr} below={!!top} ring={note?.id ? [note.id] : undefined} under={({ id }, i) => (note && (note.id === id || (!note.id && i === 0)) ? <Changed text={note.text} onUndo={() => { store.undo(); setNote(null); }} onClose={() => { setNote(null); }} style={s.under} /> : null)} />
-      <View style={{ paddingHorizontal: gutter, paddingTop: 10 }}>{empty ? <T s={16} c="soft">If this page ever changes, you’ll read about it at the top, in a sentence or two.</T> : <Link label="What changed, and when" after="chevron-right" c="ink" onPress={() => { setOpen(null); app.open('diary'); }} testID="cbk-diary" />}</View>
+      <View style={{ paddingHorizontal: gutter, paddingTop: gaps.s10 }}>{empty ? <T s={16} c="soft">If this page ever changes, you’ll read about it at the top, in a sentence or two.</T> : <Link label="What changed, and when" after="chevron-right" c="ink" onPress={() => { setOpen(null); app.open('diary'); }} testID="cbk-diary" />}</View>
     </View>
   );
   const settings = empty ? null : <View style={s.week}><T k="strong" s={19}>A tidy each month</T><T s={16} c="soft">{monthly ? 'On the first of the month, pieces you haven’t opened for weeks are put away. You read about it first thing, and can take it back.' : 'Off. Nothing is put away unless you do it.'}</T><Btn quiet small label={monthly ? 'Turn the tidy off' : 'Tidy each month'} onPress={() => setMonthly(!monthly)} style={s.left} /></View>;
   return <AppFrame app={app} today={today} tint={!top} pages={{ diary }} settings={settings} />;
 }
 const s = StyleSheet.create({
-  page: { gap: 18 }, note: { gap: 8 }, sentence: { minHeight: 46, justifyContent: 'center', paddingVertical: 5 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid', textUnderlineOffset: 5 } as object, acts: { paddingBottom: 6 }, week: { gap: 6 }, under: { marginTop: 10 }, left: { alignSelf: 'flex-start' },
+  page: { gap: gaps.s18 }, note: { gap: gaps.s8 }, sentence: { minHeight: sizes.s46, justifyContent: 'center', paddingVertical: gaps.s5 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid', textUnderlineOffset: 5 } as object, acts: { paddingBottom: gaps.s6 }, week: { gap: gaps.s6 }, under: { marginTop: gaps.s10 }, left: { alignSelf: 'flex-start' },
 });

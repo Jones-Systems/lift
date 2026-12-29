@@ -8,6 +8,7 @@ import { Btn, Changed, Link, Pair, reveal, Rise, Row, st, T, useKit } from './ki
 import { apart, apply, cap, dayName, has, list, lostIn, MATCHED, NORMAL, pageOn, restorePiece, same, STORY, storyFor, when, type Apart, type Arrangement, type DeviceId, type Pages } from './model';
 import { pieceKey, Pieces, PieceView } from './pieces';
 import { useStore } from './store';
+import { gaps, radii, sizes, strokes } from './tokens';
 import type { VersionProps } from './versions';
 
 type Place = 'both' | 'phone' | 'tablet' | 'neither';
@@ -87,10 +88,10 @@ export function V10({ state }: VersionProps) {
       {roomy ? null : <Row gap={12}><View style={s.mini}><T k="num" s={24}>{String(easy.length)}</T><T s={16} c="soft">fit</T></View><View style={s.mini}><T k="num" s={24} c="accent">{String(ask.length)}</T><T s={16} c="soft">to choose</T></View></Row>}
     </Pressable>
   ) : null;
-  return <AppFrame app={app} today={<>{today}{empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: 14 }}>When a second device joins, Form tells you here if the two ever differ.</T> : null}</>} dock={dock} pages={{ meet: meetPage }} settings={<View style={s.gap}><T k="strong" s={19}>Phone and tablet</T><Link label={open ? 'Choose what goes where' : 'See how they stand'} after="chevron-right" onPress={() => app.open('meet')} /></View>} />;
+  return <AppFrame app={app} today={<>{today}{empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: gaps.s14 }}>When a second device joins, Form tells you here if the two ever differ.</T> : null}</>} dock={dock} pages={{ meet: meetPage }} settings={<View style={s.gap}><T k="strong" s={19}>Phone and tablet</T><Link label={open ? 'Choose what goes where' : 'See how they stand'} after="chevron-right" onPress={() => app.open('meet')} /></View>} />;
 }
 const s = StyleSheet.create({
-  gap: { gap: 12 }, sides: { flexDirection: 'row', gap: 10, alignItems: 'stretch' }, side: { gap: 6 }, sample: { flexGrow: 1, minHeight: 104, borderRadius: 20, borderWidth: 1.5, padding: 8, justifyContent: 'center' }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, option: { minHeight: 58, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center' },
-  count: { flex: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 12 }, total: { flex: 1, borderRadius: 20, padding: 14, gap: 2 }, line: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 }, under: { marginTop: 8 },
-  door: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 8, marginTop: 6 }, mini: { alignItems: 'center' },
+  gap: { gap: gaps.s12 }, sides: { flexDirection: 'row', gap: gaps.s10, alignItems: 'stretch' }, side: { gap: gaps.s6 }, sample: { flexGrow: 1, minHeight: sizes.s104, borderRadius: radii.s20, borderWidth: strokes.thin, padding: gaps.s8, justifyContent: 'center' }, grid: { flexDirection: 'row', flexWrap: 'wrap', gap: gaps.s10 }, option: { minHeight: sizes.s58, borderRadius: radii.s16, paddingHorizontal: gaps.s16, paddingVertical: gaps.s8, justifyContent: 'center' },
+  count: { flex: 1, borderRadius: radii.s20, paddingHorizontal: gaps.s14, paddingVertical: gaps.s8, flexDirection: 'row', alignItems: 'center', gap: gaps.s12 }, total: { flex: 1, borderRadius: radii.s20, padding: gaps.s14, gap: gaps.s2 }, line: { flexDirection: 'row', alignItems: 'center', gap: gaps.s8, minHeight: sizes.s48 }, under: { marginTop: gaps.s8 },
+  door: { flexDirection: 'row', alignItems: 'center', gap: gaps.s12, borderRadius: radii.s18, paddingHorizontal: gaps.s16, paddingVertical: gaps.s8, marginTop: gaps.s6 }, mini: { alignItems: 'center' },
 });

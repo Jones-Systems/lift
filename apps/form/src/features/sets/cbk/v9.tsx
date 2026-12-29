@@ -8,6 +8,7 @@ import { Aside, Btn, Changed, Chip, Link, reveal, Rise, Row, st, T, useKit } fro
 import { at, cap, changesIn, count, dayName, has, list, lostIn, NOW, pageOn, rank, restorePiece, same, STORY, storyFor, takeBack, weekday, when, type Arrangement, type DeviceId } from './model';
 import { pieceKey, Pieces } from './pieces';
 import { useStore } from './store';
+import { fades, gaps, radii, sizes, strokes } from './tokens';
 import type { VersionProps } from './versions';
 
 const FROM = 7, SPAN = NOW - FROM + 1;
@@ -78,10 +79,10 @@ export function V9({ state }: VersionProps) {
       <View style={st.fill}><T k="strong" s={17}>Last three weeks</T><T s={16} c="soft">{`${phoneLog.length} changes, ${awayNow} ${awayNow === 1 ? 'piece' : 'pieces'} away`}</T></View><Icon name="chevron-right" size={20} color={skin.soft} />
     </Pressable>
   );
-  return <AppFrame app={app} today={<>{today}{empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: 14 }}>When you change this page, the last three weeks collect here.</T> : null}</>} dock={dock} pages={{ weeks }} settings={<View style={s.more}><T k="strong" s={19}>Your pages</T><Link label="See the last three weeks" after="chevron-right" onPress={() => app.open('weeks')} /></View>} />;
+  return <AppFrame app={app} today={<>{today}{empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: gaps.s14 }}>When you change this page, the last three weeks collect here.</T> : null}</>} dock={dock} pages={{ weeks }} settings={<View style={s.more}><T k="strong" s={19}>Your pages</T><Link label="See the last three weeks" after="chevron-right" onPress={() => app.open('weeks')} /></View>} />;
 }
 const s = StyleSheet.create({
-  lane: { borderRadius: 16, marginHorizontal: -10, paddingHorizontal: 10 }, press: { minHeight: 56, justifyContent: 'center', gap: 6, paddingVertical: 8 }, track: { height: 14, borderRadius: 7, overflow: 'hidden' }, thin: { height: 9 }, run: { position: 'absolute', top: 0, bottom: 0, borderRadius: 7 }, dot: { position: 'absolute', top: 4, width: 6, height: 6, borderRadius: 3 }, dotThin: { top: 1.5 }, mark: { position: 'absolute', top: 0, bottom: 0, borderLeftWidth: 2, borderRightWidth: 2 },
-  more: { gap: 8, paddingBottom: 12 }, axis: { minHeight: 26 }, chip: { width: 18, height: 14, borderRadius: 7 }, chipThin: { height: 9, opacity: 0.42, marginLeft: 8 }, fresh: { borderRadius: 20, padding: 14, gap: 8 }, under: { marginTop: 8 },
-  door: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8, marginTop: 6 }, tiny: { width: 74, gap: 5 }, tinyTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  lane: { borderRadius: radii.s16, marginHorizontal: -gaps.s10, paddingHorizontal: gaps.s10 }, press: { minHeight: sizes.s56, justifyContent: 'center', gap: gaps.s6, paddingVertical: gaps.s8 }, track: { height: sizes.s14, borderRadius: radii.s7, overflow: 'hidden' }, thin: { height: sizes.s9 }, run: { position: 'absolute', top: 0, bottom: 0, borderRadius: radii.s7 }, dot: { position: 'absolute', top: sizes.s4, width: sizes.s6, height: sizes.s6, borderRadius: radii.s3 }, dotThin: { top: sizes.s1h5 }, mark: { position: 'absolute', top: 0, bottom: 0, borderLeftWidth: strokes.line, borderRightWidth: strokes.line },
+  more: { gap: gaps.s8, paddingBottom: gaps.s12 }, axis: { minHeight: sizes.s26 }, chip: { width: sizes.s18, height: sizes.s14, borderRadius: radii.s7 }, chipThin: { height: sizes.s9, opacity: fades.p42, marginLeft: gaps.s8 }, fresh: { borderRadius: radii.s20, padding: gaps.s14, gap: gaps.s8 }, under: { marginTop: gaps.s8 },
+  door: { flexDirection: 'row', alignItems: 'center', gap: gaps.s14, borderRadius: radii.s18, paddingHorizontal: gaps.s14, paddingVertical: gaps.s8, marginTop: gaps.s6 }, tiny: { width: sizes.s74, gap: gaps.s5 }, tinyTrack: { height: sizes.s6, borderRadius: radii.s3, overflow: 'hidden' },
 });

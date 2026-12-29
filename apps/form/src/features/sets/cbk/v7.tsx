@@ -9,6 +9,7 @@ import { changesIn, has, list, NORMAL, restorePiece, same, STORY, storyFor, take
 import { pieceKey, Pieces } from './pieces';
 import { Mini } from './preview';
 import { useStore } from './store';
+import { gaps, radii, sizes, strokes } from './tokens';
 import type { VersionProps } from './versions';
 
 export function V7({ state }: VersionProps) {
@@ -65,10 +66,10 @@ export function V7({ state }: VersionProps) {
     </Page>
   );
   const title = <Pressable accessibilityRole="button" accessibilityLabel="Phone and tablet" onPress={() => app.open('devices')} style={({ pressed }) => [s.title, pressed && st.pressed]} testID="cbk-devices"><T k="strong" s={17} most={1.3}>{TODAY}</T><Row gap={4}><T s={16} c="accent" most={1.2}>{lent ? 'This phone · tablet is lent' : differ ? 'This phone · tablet differs' : 'This phone · tablet is the same'}</T><Icon name="chevron-right" size={18} color={skin.accent} /></Row></Pressable>;
-  const today = <><Pieces screen="today" arr={arr} ring={note?.id && has(arr, 'today', note.id) ? [note.id] : undefined} under={({ id }, i) => (note && (note.id === id || (!note.id && i === 0)) ? <Changed text={note.text} onUndo={note.undo ? undo : undefined} onClose={() => setNote(null)} style={s.under} /> : state === 'normal' && i === 0 && last?.kind === 'normal' ? <Changed text="This phone is back to normal. The tablet didn’t change." undo="Put mine back" onUndo={() => act({ phone: last.before }, 'Your own page is back.')} style={s.under} /> : null)} />{empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: 16 }}>When you add another device, it starts like this one. After that each keeps its own page.</T> : null}</>;
+  const today = <><Pieces screen="today" arr={arr} ring={note?.id && has(arr, 'today', note.id) ? [note.id] : undefined} under={({ id }, i) => (note && (note.id === id || (!note.id && i === 0)) ? <Changed text={note.text} onUndo={note.undo ? undo : undefined} onClose={() => setNote(null)} style={s.under} /> : state === 'normal' && i === 0 && last?.kind === 'normal' ? <Changed text="This phone is back to normal. The tablet didn’t change." undo="Put mine back" onUndo={() => act({ phone: last.before }, 'Your own page is back.')} style={s.under} /> : null)} />{empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: gaps.s16 }}>When you add another device, it starts like this one. After that each keeps its own page.</T> : null}</>;
   return <AppFrame app={app} title={empty ? undefined : title} today={today} pages={{ devices }} settings={empty ? null : <View style={s.gap}><T k="strong" s={19}>Phone and tablet</T><T s={16} c="soft">Each keeps its own pages. Copy a piece or a page across, or lend the tablet.</T><Link label="See both" after="chevron-right" onPress={() => app.open('devices')} /></View>} />;
 }
 const s = StyleSheet.create({
-  title: { minHeight: 48, justifyContent: 'center' }, pair: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }, device: { gap: 6 }, edge: { borderWidth: 2, borderRadius: 30, padding: 3 }, name: { justifyContent: 'center', minHeight: 26 },
-  gap: { gap: 10 }, last: { gap: 0 }, under: { marginTop: 10 }, begin: { flexDirection: 'row', alignItems: 'center', gap: 16, borderRadius: 26, padding: 12 },
+  title: { minHeight: sizes.s48, justifyContent: 'center' }, pair: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: gaps.s10 }, device: { gap: gaps.s6 }, edge: { borderWidth: strokes.line, borderRadius: radii.s30, padding: gaps.s3 }, name: { justifyContent: 'center', minHeight: sizes.s26 },
+  gap: { gap: gaps.s10 }, last: { gap: 0 }, under: { marginTop: gaps.s10 }, begin: { flexDirection: 'row', alignItems: 'center', gap: gaps.s16, borderRadius: radii.s26, padding: gaps.s12 },
 });

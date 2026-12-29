@@ -8,6 +8,7 @@ import { cap, has, list, NORMAL, pageOn, restorePiece, same, STORY, storyFor, un
 import { pieceKey, Pieces } from './pieces';
 import { Mini } from './preview';
 import { useStore } from './store';
+import { gaps, radii, sizes } from './tokens';
 import type { VersionProps } from './versions';
 
 type Picture = { key: string; caption: string; line: string; arr: Arrangement };
@@ -43,7 +44,7 @@ export function V6({ state }: VersionProps) {
         <Row wrap gap={8}><Chip radio label="Earlier pages" on={!both} onPress={() => setBoth(false)} /><Chip radio label="Phone and tablet" on={both} onPress={() => { setBoth(true); setPiece(null); }} /></Row>
       </View>
       {both ? <Beside store={store} use={use} onUndo={store.undo} /> : <>
-        <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} {...({ dataSet: { side: '1' } } as object)} style={[st.grow, { marginHorizontal: -gutter }, { scrollSnapType: 'x mandatory' } as object]} contentContainerStyle={{ paddingHorizontal: side, gap: 18, paddingVertical: 4 }} scrollEventThrottle={48} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / step); if (i !== at && i >= 0 && i < album.length) { setAt(i); setPiece(null); setNaming(false); } }}>
+        <ScrollView ref={scroller} horizontal showsHorizontalScrollIndicator={false} {...({ dataSet: { side: '1' } } as object)} style={[st.grow, { marginHorizontal: -gutter }, { scrollSnapType: 'x mandatory' } as object]} contentContainerStyle={{ paddingHorizontal: side, gap: gaps.s18, paddingVertical: gaps.s4 }} scrollEventThrottle={48} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / step); if (i !== at && i >= 0 && i < album.length) { setAt(i); setPiece(null); setNaming(false); } }}>
           {album.map((x, i) => <View key={x.key} style={[{ scrollSnapAlign: 'center' } as object, { opacity: i === at ? 1 : 0.62 }]}>{i === at ? <Mini plain arr={x.arr} scale={scale} height={h} label={x.caption} ring={piece ? [piece] : undefined} onPiece={(id) => setPiece(id === 'workout' ? null : id)} /> : <Pressable accessibilityRole="button" accessibilityLabel={`Show ${x.caption}`} onPress={() => go(i)}><Mini plain arr={x.arr} scale={scale} height={h} label={x.caption} /></Pressable>}</View>)}
         </ScrollView>
         <Row gap={6}><Round icon="chevron-left" label="Newer page" plain disabled={at === 0} onPress={() => go(at - 1)} /><View style={[st.fill, s.caption]}><T k="num" s={22} center>{cap(now.caption)}</T><T s={16} c="soft" center>{now.line}</T></View><Round icon="chevron-right" label="Older page" plain disabled={at === album.length - 1} onPress={() => go(at + 1)} /></Row>
@@ -62,7 +63,7 @@ export function V6({ state }: VersionProps) {
       <View style={st.fill}><T k="strong" s={17}>Your earlier pages</T><T s={16} c="soft">{state === 'normal' ? 'Yours is kept here too' : 'Four pictures kept'}</T></View>
     </Pressable>
   );
-  const none = empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: 16 }}>Each time you change this page, a picture of how it was is kept for you. There are none yet.</T> : null;
+  const none = empty ? <T s={16} c="soft" style={{ paddingHorizontal: gutter, paddingTop: gaps.s16 }}>Each time you change this page, a picture of how it was is kept for you. There are none yet.</T> : null;
   return <AppFrame app={app} today={<>{home}{none}</>} dock={dock} pages={{ album: albumPage }} settings={empty ? null : <View style={s.gap}><T k="strong" s={19}>{Object.keys(named).length ? `Your pages: ${list(Object.values(named))}` : 'Your pages'}</T><T s={16} c="soft">{`Pictures of your own pages, seen only by you. ${ONLY_PAGE}`}</T><Link label="Open the album" after="chevron-right" onPress={() => app.open('album')} /></View>} />;
 }
 
@@ -86,6 +87,6 @@ function Beside({ store, use, onUndo }: { store: ReturnType<typeof useStore>; us
   );
 }
 const s = StyleSheet.create({
-  gap: { gap: 10 }, home: { gap: 16 }, under: { marginTop: 10 }, caption: { gap: 2, minHeight: 56, justifyContent: 'center' }, shelf: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 8, marginTop: 6, overflow: 'hidden' }, stack: { width: 102, height: 58 }, card: { position: 'absolute', top: 0 },
-  pair: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }, wide: { gap: 14 },
+  gap: { gap: gaps.s10 }, home: { gap: gaps.s16 }, under: { marginTop: gaps.s10 }, caption: { gap: gaps.s2, minHeight: sizes.s56, justifyContent: 'center' }, shelf: { flexDirection: 'row', alignItems: 'center', gap: gaps.s14, borderRadius: radii.s22, paddingHorizontal: gaps.s14, paddingVertical: gaps.s8, marginTop: gaps.s6, overflow: 'hidden' }, stack: { width: sizes.s102, height: sizes.s58 }, card: { position: 'absolute', top: 0 },
+  pair: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: gaps.s12 }, wide: { gap: gaps.s14 },
 });
