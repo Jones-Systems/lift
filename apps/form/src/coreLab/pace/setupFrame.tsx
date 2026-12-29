@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import type { PageContent } from '../intake/Page';
 import type { setupProgress, Step } from '../intake/model';
 import { Button, p, Round, Txt } from './kit';
-import { LapScroll, run, useStill } from './motion';
+import { PaceScroll, run, useStill } from './motion';
 import { u } from './setup.tokens';
 import { FigureCredit } from './TurnFigure';
 import { Fresh, RevealContext, type Words } from './setupParts';
@@ -56,7 +56,7 @@ export function SetupFrame({ step, content, words, progress, back, shortcut, scr
           {progress ? <Progress progress={progress} /> : <View style={s.fill} />}
           {shortcut ? <Button kind="plain" {...shortcut} style={s.shortcut} /> : <View style={s.balance} />}
         </View>
-        <View ref={box} collapsable={false} style={s.fill}><LapScroll onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollRef={scrollRef} key={step} style={s.fill} contentContainerStyle={s.content} keyboardDismissMode="on-drag">
+        <View ref={box} collapsable={false} style={s.fill}><PaceScroll onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollRef={scrollRef} key={step} style={s.fill} contentContainerStyle={s.content} keyboardDismissMode="on-drag">
           <Fresh on={title} style={s.words}>
             <Txt role="display">{title}</Txt>
             {!!lead && <Txt role="detail" color={p.theme.muted}>{lead}</Txt>}
@@ -64,7 +64,7 @@ export function SetupFrame({ step, content, words, progress, back, shortcut, scr
           <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
           <View accessibilityLiveRegion="polite" aria-live="polite">{!!note && <Fresh on={note}><Txt role="detail" color={p.theme.muted}>{note}</Txt></Fresh>}</View>
           {pictured && <View style={s.credit}><FigureCredit /></View>}
-        </LapScroll></View>
+        </PaceScroll></View>
         {(primary || soFar) && (
           <View style={s.foot}>
             {soFar}

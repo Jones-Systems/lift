@@ -173,6 +173,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
     record, justFinished, openRecap: id => { setRecap(id); setJustFinished(false); setUnwell(false); push('recap'); },
     resumeRecord: record && canResume(record, profile) && sameDay(record.savedAt, now) ? () => start(record) : undefined,
     share: id => { setSharing(id); setGroupsOpened(true); push('groups'); },
+    news: notice?.route === 'today' ? notice : undefined,
     cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })),
     stage: initial.stage, onStage: setStage,
     addSnack: (name, minutes) => {
@@ -199,7 +200,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
       <IllustrationProvider renderers={paceFigures}>
       <Light tone={route === 'workout' && active ? stage === 'rest' ? 'rest' : 'work' : 'day'} />
       <SafeAreaView style={s.page} testID="studio-pace">
-        {notice?.route === route && (
+        {notice?.route === route && route !== 'today' && (
           <View style={s.notice} testID="studio-notice" accessibilityLiveRegion="polite">
             <View style={s.told}>
               <Txt role="strong">{notice.title}</Txt>

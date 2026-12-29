@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { haptic } from '../../features/shared/motion';
 import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
-import { LapScroll, Stride, Tap, useStill } from './motion';
+import { PaceScroll, Stride, Tap, useStill } from './motion';
 import { previewText } from './textSize';
 import { Writing } from './coachFace';
 import { Answer, Opener, Suggestion, Theirs, Yours, type Message } from './coachTalk';
@@ -84,7 +84,7 @@ export function Coach() {
           </> : <Txt role="strong" style={s.titles}>Your workout is waiting for you</Txt>}
         </View>
       )}
-      <LapScroll testID="studio-coach" scrollRef={scroll} style={s.fill} contentContainerStyle={s.content}
+      <PaceScroll testID="studio-coach" scrollRef={scroll} style={s.fill} contentContainerStyle={s.content}
         onContentSizeChange={() => { follow(!still); }}
         onLayout={event => { room.current = event.nativeEvent.layout.height; follow(false); }}>
         {messages.length ? <Sample /> : <Hello around={around} send={send} />}
@@ -95,7 +95,7 @@ export function Coach() {
             onPlace={message === last ? (y, high) => { newest.current = { id: message.id, y, high }; follow(!still); } : undefined}
             use={offer => use(message.id, offer)} undo={() => undo(message)} go={to => { if (to === 'move') app.reschedule?.(); else app.go(to); }} />
         ))}
-      </LapScroll>
+      </PaceScroll>
       {!!next.length && !waiting && (
         <ScrollView key={last?.id} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.strip} contentContainerStyle={s.chips}>
           {next.map((text, i) => <Stride key={text} index={i} from="right" far={16}><Suggestion text={text} onPress={() => send(text)} /></Stride>)}

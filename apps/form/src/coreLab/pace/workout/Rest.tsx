@@ -6,7 +6,7 @@ import { FIGURE_FLOOR } from '../../athlete3d/stage';
 import { p } from '../deep';
 import { Button, laneFor, Round, Txt, useLarge } from '../kit';
 import { clock, plural, setWords } from '../model';
-import { Counter, Lane, run, useStill } from '../motion';
+import { Counter, Line, run, useStill } from '../motion';
 import { MovePicture } from '../readyMoves';
 import { FigureCredit } from '../TurnFigure';
 import { Clock } from './Clock';
@@ -46,8 +46,8 @@ function Tick({ fill, ink }: { fill: string; ink: string }) {
   const r = (size - ring) / 2;
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <Lane d={`M${size / 2} ${ring / 2}A${r} ${r} 0 1 1 ${size / 2} ${size - ring / 2}A${r} ${r} 0 1 1 ${size / 2} ${ring / 2}`} length={Math.PI * 2 * r} width={ring} color={fill} duration={700} delay={60} />
-      <Lane d={`M${size * 0.31} ${size * 0.52}l${size * 0.13} ${size * 0.13}l${size * 0.25} ${-size * 0.28}`} length={size * 0.56} width={ring + 0.6} color={ink} duration={360} delay={420} />
+      <Line d={`M${size / 2} ${ring / 2}A${r} ${r} 0 1 1 ${size / 2} ${size - ring / 2}A${r} ${r} 0 1 1 ${size / 2} ${ring / 2}`} length={Math.PI * 2 * r} width={ring} color={fill} duration={700} delay={60} />
+      <Line d={`M${size * 0.31} ${size * 0.52}l${size * 0.13} ${size * 0.13}l${size * 0.25} ${-size * 0.28}`} length={size * 0.56} width={ring + 0.6} color={ink} duration={360} delay={420} />
     </Svg>
   );
 }

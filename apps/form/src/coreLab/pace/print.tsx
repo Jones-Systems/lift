@@ -8,7 +8,7 @@ import { p } from './pace.tokens';
 export const theme: Theme = { id: 'pace', ...p.theme };
 
 // The signed-in edition reads its colours by these names.
-export const colors = { ...v3.paceArt, mustard: p.color.sun, tomato: p.color.coral, pool: p.color.sky, mint: p.color.mint, peach: p.color.lilac };
+export const colors = { ...v3.paceArt, mustard: p.color.ochre, tomato: p.color.clay, pool: p.color.teal, mint: p.color.moss, peach: p.color.slate };
 export const figures = p.font.figure;
 export const gutter = v3.space.s20;
 

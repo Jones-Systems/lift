@@ -4,7 +4,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { Icon } from '../../features/shared/icons';
 import { p, Txt, useLarge } from './kit';
 import { plural, shortDate, weightWord, type PaceSession } from './model';
-import { Counter, Lane, Tap, useSeen } from './motion';
+import { Counter, Line, Tap, useSeen } from './motion';
 import { monthName, type Best } from './progressData';
 import { g } from './progress.tokens';
 
@@ -21,7 +21,7 @@ function Trend({ line, color, play }: { line: number[]; color: string; play: boo
   const [x, y] = points[points.length - 1];
   return (
     <Svg width={b.wide} height={b.high}>
-      {points.length > 1 && <Lane d={'M' + points.map(point => point.join(' ')).join('L')} length={length} width={b.line} color={color} play={play} duration={900} />}
+      {points.length > 1 && <Line d={'M' + points.map(point => point.join(' ')).join('L')} length={length} width={b.line} color={color} play={play} duration={900} />}
       <Circle cx={x} cy={y} r={b.dot / 2} fill={color} />
     </Svg>
   );

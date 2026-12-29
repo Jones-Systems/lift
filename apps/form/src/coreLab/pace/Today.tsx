@@ -1,12 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, useWindowDimensions, View, type ScrollView } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { useAppActive } from '../../features/training/useAppActive';
 import { usePace } from './app';
 import { Button, p, Round, Txt, useLarge } from './kit';
 import { bars, clock, longMinutes, minutesOf, moveWords, plural, type PaceMove, type PacePlan } from './model';
-import { Counter, LapScroll, Stride, Tap, useStill } from './motion';
+import { Counter, PaceScroll, Stride, Tap, useStill } from './motion';
 import { CrewLane, WeekBars, WeekPath } from './TodayArt';
+import { movedAhead } from './planWeek';
 import { ExerciseRail } from './TodayRail';
 import { t } from './today.tokens';
 import { FigureCredit, TurnFigure, warm } from './TurnFigure';
@@ -123,7 +124,15 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
     <>
       <View style={s.title}>
         <Txt role={large ? 'title' : 'display'}>{plan.name}</Txt>
-        {(large ? active || app.moved : !short || active || saved || app.moved) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
+        {app.news ? (
+          <View testID="studio-notice" accessibilityLiveRegion="polite">
+            <View style={s.news}>
+              <Txt role="strong" style={s.told}>{app.news.title}</Txt>
+              {app.news.undo && <Button kind="plain" compact label="Undo" onPress={app.news.undo} testID="notice-undo" style={s.link} />}
+            </View>
+            {!!app.news.detail && <Txt role="detail" color={p.theme.muted}>{app.news.detail}</Txt>}
+          </View>
+        ) : (large ? active || app.moved : !short || active || saved || app.moved) && <Txt role="detail" color={p.theme.muted}>{status}</Txt>}
       </View>
       <View style={s.spread}>
         <View style={s.side}>
@@ -139,7 +148,7 @@ function Workout({ short, crew }: { short: boolean; crew: ReactNode }) {
       {!large && begin}
       {short && crew}
       <View style={s.quiet}>
-        {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={s.link} />)}
+        {quiet.map(([label, press, id]) => <Button key={id} kind="plain" compact label={label} onPress={press} testID={id} style={short ? s.linkShort : s.link} />)}
       </View>
       {!short && crew}
     </>
@@ -157,6 +166,10 @@ export function Today() {
   const next = (app.active?.plan as PacePlan | undefined)?.moves ?? app.plan.moves;
   // The turnable figure loads while nothing else happens, so the workout opens with it ready.
   useEffect(() => { warm(next); }, [next]);
+  // A moved workout says so at the top, so the page goes there.
+  const page = useRef<ScrollView>(null);
+  const still = useStill();
+  useEffect(() => { if (app.news) page.current?.scrollTo?.({ y: 0, animated: !still }); }, [app.news, still]);
   const week = app.history.filter(item => !item.snack);
   const minutes = bars(app.history, 'week', app.now).reduce((sum, day) => sum + day.minutes + day.snackMinutes, 0);
   const crew = (
@@ -171,7 +184,7 @@ export function Today() {
     </Stride>
   );
   return (
-    <LapScroll testID="today" style={s.page} contentContainerStyle={[s.content, short && s.contentShort]}>
+    <PaceScroll scrollRef={page} testID="today" style={s.page} contentContainerStyle={[s.content, short && s.contentShort]}>
       <View style={s.top}>
         <View style={s.brand}>
           <Txt role="title" header>form</Txt>
@@ -179,7 +192,7 @@ export function Today() {
         </View>
         <Round icon="user-round" label="Profile" onPress={() => app.go('profile')} testID="pace-profile" />
       </View>
-      <WeekPath now={app.now} days={app.profile.days} saved={week} onPress={() => app.go('plan')} />
+      <WeekPath now={app.now} days={app.profile.days} saved={week} moved={movedAhead(app.moved, app.now)} onPress={() => app.go('plan')} />
       {app.plan.total === 0 && !app.active && !app.latest ? <><Rested />{crew}</> : <Workout short={short} crew={crew} />}
       <Stride>
         <Tap label={`Progress. ${plural(app.week, 'workout')} this week`} hint={`${plural(minutes, 'minute')} so far. Opens your progress`} onPress={() => app.go('progress')} testID="pace-progress" give={0.98} style={[s.crew, large && s.stack]}>
@@ -191,7 +204,7 @@ export function Today() {
         </Tap>
       </Stride>
       <FigureCredit />
-    </LapScroll>
+    </PaceScroll>
   );
 }
 
@@ -203,15 +216,19 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: p.space.s, minHeight: p.size.touch },
   brand: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.m, flex: 1 },
   hello: { flexShrink: 1 },
-  title: { gap: p.space.xxs },
+  // Above the figure, which reaches up behind it.
+  title: { gap: p.space.xxs, zIndex: 1 },
   spread: { flexDirection: 'row', alignItems: 'center', marginRight: -p.space.l },
   // The figure keeps its size and reaches a little behind the words, which stay on top.
   figure: { position: 'absolute', right: -p.space.s, top: 0 },
   stack: { flexDirection: 'column', alignItems: 'stretch', marginRight: 0 },
   side: { width: `${t.percent.side}%` as const, gap: p.space.ml, zIndex: 1 },
   facts: { alignItems: 'flex-start', minHeight: p.size.touch, gap: p.space.xxs },
+  news: { flexDirection: 'row', alignItems: 'center', columnGap: p.space.xs, marginVertical: -p.space.m },
+  told: { flexShrink: 1 },
   quiet: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: p.space.xs },
   link: { paddingHorizontal: p.space.m },
+  linkShort: { paddingHorizontal: p.space.s },
   crew: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: p.size.touch + p.space.xs },
   words: { flex: 1, flexBasis: 'auto' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },

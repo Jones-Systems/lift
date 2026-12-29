@@ -9,7 +9,7 @@ import { weeksOf, type Show, type Week } from './historyData';
 import { SetsDone } from './historySets';
 import { Button, Choice, Head, p, Txt, useLarge } from './kit';
 import { dayName, dayStart, longMinutes, minutesOf, plural, shortDate, type PaceSession } from './model';
-import { LapScroll, run, Tap, useSeen, useStill } from './motion';
+import { PaceScroll, run, Tap, useSeen, useStill } from './motion';
 import { Changed } from './planMove';
 import { Unroll } from './planUnroll';
 import { liftedIn, minutesIn, spelled, totals } from './progressData';
@@ -50,7 +50,7 @@ export function History() {
   };
   const left = weeks.length - count;
   return (
-    <LapScroll scrollRef={scroll} testID="pace-history" style={s.page} contentContainerStyle={s.content}>
+    <PaceScroll scrollRef={scroll} testID="pace-history" style={s.page} contentContainerStyle={s.content}>
       <Head title="History" back={() => go('progress')} backLabel="Back to Progress" />
       {saved.length > 0 && <>
         <View style={s.filters} accessibilityRole="radiogroup" accessibilityLabel="Show">
@@ -85,7 +85,7 @@ export function History() {
         <Txt role="display">Your first workout will show up here</Txt>
         <Txt color={p.theme.muted}>So will the snacks in between.</Txt>
       </View>}
-    </LapScroll>
+    </PaceScroll>
   );
 }
 

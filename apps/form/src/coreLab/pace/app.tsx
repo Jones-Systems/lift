@@ -11,6 +11,7 @@ export type Member = { name: string; done: boolean; you?: boolean };
 export type Crew = { name: string; note: string; members: Member[] };
 
 /** Everything a Pace screen can read or do. The walkthrough keeps it all in memory. */
+export type News = { title: string; detail?: string; undo?: () => void };
 export type PaceApp = {
   now: number;
   profile: Profile; update(profile: Profile): void;
@@ -27,6 +28,7 @@ export type PaceApp = {
   crew: Crew | null; groupTitle: string; groupNote: string;
   /** Set when today's workout was moved, for example "Tomorrow · Morning". */
   moved?: string; reschedule?: () => void;
+  /** What just changed about the day, for the screen that shows it in place. */ news?: News;
   /** Starts today's workout, or returns to the open one. Only call it from a button that says so. */
   start(): void;
   /** Carries on with a partly finished workout saved today. */

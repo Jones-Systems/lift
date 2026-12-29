@@ -4,7 +4,7 @@ import { usePace } from './app';
 import { SetsDone } from './historySets';
 import { Button, p, Txt } from './kit';
 import { bodyParts, dayName, dayStart, edit, longMinutes, minutesOf, plural, shortDate, type PaceMove, type PacePlan, type PaceSession } from './model';
-import { LapScroll, Stride, useStill } from './motion';
+import { PaceScroll, Stride, useStill } from './motion';
 import { g } from './plan.tokens';
 import { Ahead, MoveList } from './planAhead';
 import { putBack } from './planChange';
@@ -59,7 +59,7 @@ export function Plan() {
   return (
     <View style={s.page}>
       <View ref={room.frame} collapsable={false} style={s.page}>
-        <LapScroll testID="studio-plan" scrollRef={room.scroll} onScroll={event => { room.offset.current = event.nativeEvent.contentOffset.y; }}
+        <PaceScroll testID="studio-plan" scrollRef={room.scroll} onScroll={event => { room.offset.current = event.nativeEvent.contentOffset.y; }}
           scrollEventThrottle={16} contentContainerStyle={s.content}>
           <View style={s.week}>
             <View style={s.top}><Txt role="title">This week</Txt><Txt role="detail" color={p.theme.muted}>{weekWords(days)}</Txt></View>
@@ -78,7 +78,7 @@ export function Plan() {
           </> : <Stride key={day.at} from="below" far={10}><Other day={day} /></Stride>}
           {!!upcoming.length && plan.total > 0 && <Ahead items={upcoming} now={now} unit={profile.unit} room={room} />}
           {plan.total > 0 && <FigureCredit />}
-        </LapScroll>
+        </PaceScroll>
       </View>
       {!!swapping && <SwapSheet plan={plan} id={swapping} profile={profile} pick={swap} onClose={() => setSwapping('')}
         note={app.active ? 'This changes your next workout. The one you have open stays the same.' : undefined} />}

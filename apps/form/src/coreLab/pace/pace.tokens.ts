@@ -24,11 +24,11 @@ export const p = {
   color: {
     actionPressed: '#16333f',
     /** Exercise colours, each with a pale bed for what is still to come and a deep tone for text or marks on it. */
-    sun: '#c7953f', sunBed: '#ecdcb9', sunDeep: '#6d4c10',
-    coral: '#b56a4b', coralBed: '#ebd0c2', coralDeep: '#7d3f24',
-    sky: '#4c848c', skyBed: '#c5dcdd', skyDeep: '#1f545c',
-    mint: '#74864c', mintBed: '#d7dec2', mintDeep: '#46562a',
-    lilac: '#6a7598', lilacBed: '#d2d7e4', lilacDeep: '#3d486b',
+    ochre: '#c7953f', ochreBed: '#ecdcb9', ochreDeep: '#6d4c10',
+    clay: '#b56a4b', clayBed: '#ebd0c2', clayDeep: '#7d3f24',
+    teal: '#4c848c', tealBed: '#c5dcdd', tealDeep: '#1f545c',
+    moss: '#74864c', mossBed: '#d7dec2', mossDeep: '#46562a',
+    slate: '#6a7598', slateBed: '#d2d7e4', slateDeep: '#3d486b',
     chalk: '#ffffff',
     denim: '#345e78',
     scrim: '#10202a80',

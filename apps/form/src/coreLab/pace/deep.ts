@@ -16,11 +16,11 @@ export const p = {
   color: {
     ...day.color,
     actionPressed: '#dcc3a3',
-    sun: '#e0b566', sunBed: '#e0b56640', sunDeep: '#f0d29a',
-    coral: '#d98f6e', coralBed: '#d98f6e40', coralDeep: '#f0bda4',
-    sky: '#7fb6bc', skyBed: '#7fb6bc40', skyDeep: '#b4dbdf',
-    mint: '#a9ba7c', mintBed: '#a9ba7c40', mintDeep: '#d0dcac',
-    lilac: '#9aa6cb', lilacBed: '#9aa6cb40', lilacDeep: '#ccd4ec',
+    ochre: '#e0b566', ochreBed: '#e0b56640', ochreDeep: '#f0d29a',
+    clay: '#d98f6e', clayBed: '#d98f6e40', clayDeep: '#f0bda4',
+    teal: '#7fb6bc', tealBed: '#7fb6bc40', tealDeep: '#b4dbdf',
+    moss: '#a9ba7c', mossBed: '#a9ba7c40', mossDeep: '#d0dcac',
+    slate: '#9aa6cb', slateBed: '#9aa6cb40', slateDeep: '#ccd4ec',
     scrim: '#08121999',
   },
 } as const;

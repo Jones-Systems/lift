@@ -39,7 +39,7 @@ type Watch = (check: () => void) => () => void;
 const Scrolled = createContext<Watch | null>(null);
 
 /** A scroll view that tells the marks inside it when they have come into view. */
-export function LapScroll({ children, onScroll, onLayout, scrollRef, ...rest }: ScrollViewProps & { scrollRef?: RefObject<ScrollView | null> }) {
+export function PaceScroll({ children, onScroll, onLayout, scrollRef, ...rest }: ScrollViewProps & { scrollRef?: RefObject<ScrollView | null> }) {
   const checks = useRef(new Set<() => void>());
   const pending = useRef(false);
   const look = () => {
@@ -65,7 +65,7 @@ export function LapScroll({ children, onScroll, onLayout, scrollRef, ...rest }: 
 }
 
 /**
- * True once the element has been on screen. Outside a LapScroll it is true from the start.
+ * True once the element has been on screen. Outside a PaceScroll it is true from the start.
  * Give `ref` to a plain View around the marks that should wake up.
  */
 export function useSeen() {
@@ -143,17 +143,17 @@ export function useBreath(running = true, halfMs = 4000) {
   return breath;
 }
 
-/* ---------- lanes ---------- */
+/* ---------- drawn lines ---------- */
 
 const Drawn = Animated.createAnimatedComponent(Path);
 
 /**
- * One lane of track inside an Svg. `share` (0 to 1) of it is filled, drawn from its start line. It grows from
+ * A line inside an Svg. `share` (0 to 1) of it is drawn, from its start. It grows from
  * where it was when `share` changes. `length` is the path's length in viewBox units.
  */
-export function Lane({ d, length, color, bed, width, share = 1, delay = 0, duration = 800, play = true, cap = 'round' }: {
+export function Line({ d, length, color, bed, width, share = 1, delay = 0, duration = 800, play = true, cap = 'round' }: {
   d: string; length: number; color: string; bed?: string; width: number; share?: number; delay?: number; duration?: number;
-  /** Hold at the start line until true, for lanes that wait to be seen. */
+  /** Hold at the start until true, for lines that wait to be seen. */
   play?: boolean; cap?: 'round' | 'butt';
 }) {
   const still = useStill();
@@ -164,7 +164,7 @@ export function Lane({ d, length, color, bed, width, share = 1, delay = 0, durat
   }, [delay, duration, filled, play, share, still]);
   const drawn = useAnimatedProps(() => ({
     strokeDashoffset: length * (1 - filled.value),
-    // A round cap would leave a dot at the start line of an empty lane.
+    // A round cap would leave a dot at the start of an empty line.
     strokeOpacity: filled.value <= 0.002 ? 0 : 1,
   }));
   return (
@@ -175,7 +175,7 @@ export function Lane({ d, length, color, bed, width, share = 1, delay = 0, durat
   );
 }
 
-/* ---------- lap counter ---------- */
+/* ---------- rolling numbers ---------- */
 
 function Cell({ mark, style, high, wide, index, fresh, limit }: {
   mark: string; limit: number; style: StyleProp<TextStyle>; high: number; wide?: number; index: number; fresh: boolean;
@@ -204,7 +204,7 @@ function Cell({ mark, style, high, wide, index, fresh, limit }: {
 }
 
 /**
- * A number that turns over like a lap counter: only the figures that changed roll. Figures sit in equal
+ * A number that turns over: only the figures that changed roll. Figures sit in equal
  * cells that widen for a wider typeface, so a running clock never jitters. Screen readers get `label`, or the plain text.
  */
 export function Counter({ value, size, color, label, fresh = false, align = 'left', maxScale = 1.4, testID }: {

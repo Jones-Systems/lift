@@ -6,7 +6,7 @@ import { e } from './edit.tokens';
 import { EditRow, Mover } from './editMove';
 import { Button, p, Round, Sheet, Txt, useLarge } from './kit';
 import { edit, plural, type PaceMove, type PacePlan, type Target } from './model';
-import { Counter, LapScroll, useStill } from './motion';
+import { Counter, PaceScroll, useStill } from './motion';
 import { dropSet, putBack, restore, setTargets } from './planChange';
 import { Changed } from './planMove';
 import { SwapSheet } from './Swap';
@@ -112,7 +112,7 @@ export function EditWorkout() {
           <Length minutes={draft.minutes} sets={draft.total} />
         </View>
       </View>
-      <LapScroll scrollRef={scroll} contentContainerStyle={s.content}>
+      <PaceScroll scrollRef={scroll} contentContainerStyle={s.content}>
         {active && <Txt role="detail" color={p.theme.muted}>You have a workout open, so these changes are for the next one.</Txt>}
         <View style={s.rows}>
           {draft.moves.map((move, i) => {
@@ -153,7 +153,7 @@ export function EditWorkout() {
             <FigureCredit />
           </View>
         </Mover>
-      </LapScroll>
+      </PaceScroll>
       <View style={s.foot}>
         {dirty && <Button kind="plain" compact label="Undo all" testID="edit-undo" style={s.undo}
           onPress={() => { setDraft(original); setChanges(nothing); show(original.moves[0]?.id ?? ''); }} />}

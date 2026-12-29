@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Icon, type IconName } from '../../features/shared/icons';
-import { LapScroll, run, settle, Tap, useStill } from './motion';
+import { PaceScroll, run, settle, Tap, useStill } from './motion';
 import { toneOf } from './model';
 import { p } from './pace.tokens';
 import { useSkin } from './skin';
@@ -11,8 +11,8 @@ import { previewText, useTextScale } from './textSize';
 export { p } from './pace.tokens';
 export { useDeep, useSkin } from './skin';
 export { useTextScale } from './textSize';
-export type LaneTone = 'sun' | 'coral' | 'sky' | 'mint' | 'lilac';
-const tones: LaneTone[] = ['sun', 'coral', 'sky', 'mint', 'lilac'];
+export type LaneTone = 'ochre' | 'clay' | 'teal' | 'moss' | 'slate';
+const tones: LaneTone[] = ['ochre', 'clay', 'teal', 'moss', 'slate'];
 
 /** Each exercise keeps one colour everywhere: the plan, the workout, the finish and the charts. */
 export function laneOf(index: number, color: Record<string, string> = p.color) {
@@ -43,14 +43,14 @@ export function Txt({ children, role = 'body', color, center, style, lines, head
   );
 }
 
-type ButtonKind = 'primary' | 'soft' | 'plain' | 'sun';
+type ButtonKind = 'primary' | 'soft' | 'plain';
 /** A rounded button. `label` is what is read aloud; `text` can be shorter. */
 export function Button({ label, text, onPress, kind = 'primary', icon, trail, disabled, grow, compact, testID, hint, style }: {
   label: string; text?: string; onPress(): void; kind?: ButtonKind; icon?: IconName; trail?: IconName; disabled?: boolean;
   grow?: boolean; compact?: boolean; testID?: string; hint?: string; style?: StyleProp<ViewStyle>;
 }) {
   const { theme, color } = useSkin();
-  const [fill, ink] = { primary: [theme.action, theme.onAction], soft: [theme.soft, theme.ink], plain: [color.clear, theme.accent], sun: [color.sunBed, theme.ink] }[kind];
+  const [fill, ink] = { primary: [theme.action, theme.onAction], soft: [theme.soft, theme.ink], plain: [color.clear, theme.accent] }[kind];
   return (
     <Tap label={label} hint={hint} onPress={onPress} disabled={disabled} testID={testID}
       style={[s.button, (compact || kind === 'plain') && s.compact, { backgroundColor: fill }, disabled && s.off, grow && s.grow, style]}>
@@ -104,7 +104,7 @@ export function Head({ title, back, backLabel = 'Back', children }: { title?: st
 export function Page({ children, testID, foot, style }: { children: ReactNode; testID?: string; foot?: ReactNode; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={s.page}>
-      <LapScroll testID={testID} style={s.page} contentContainerStyle={[s.content, style]}>{children}</LapScroll>
+      <PaceScroll testID={testID} style={s.page} contentContainerStyle={[s.content, style]}>{children}</PaceScroll>
       {foot && <View style={s.foot}>{foot}</View>}
     </View>
   );

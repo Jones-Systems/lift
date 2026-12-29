@@ -7,7 +7,9 @@ import { Rise, Tap, useSeen } from './motion';
 import { t } from './today.tokens';
 
 /** This week in one line: today filled, days with a workout ticked, and a mark under the days still planned. */
-export function WeekPath({ now, days, saved, onPress }: { now: number; days: readonly number[]; saved: readonly PaceSession[]; onPress(): void }) {
+export function WeekPath({ now, days, saved, moved = 0, onPress }: {
+  now: number; days: readonly number[]; saved: readonly PaceSession[]; /** How many days ahead today's workout now waits. */ moved?: number; onPress(): void;
+}) {
   const today = (new Date(now).getDay() + 6) % 7;
   const scale = useTextScale();
   const size = t.day * Math.max(1, Math.min(1.3, scale));
@@ -21,7 +23,7 @@ export function WeekPath({ now, days, saved, onPress }: { now: number; days: rea
       {Array.from({ length: 7 }, (_, i) => {
         const at = dayStart(now, i - today);
         const isToday = i === today;
-        const planned = days.includes(i) && i > today;
+        const planned = i > today && (days.includes(i) || i === today + moved);
         return (
           <View key={i} style={s.day}>
             <Txt role="small" color={isToday ? p.theme.ink : p.theme.muted}>{dayName(at).slice(0, scale > 1.2 ? 1 : 3)}</Txt>
@@ -63,7 +65,7 @@ export function WeekBars({ now, history }: { now: number; history: readonly Pace
         const minutes = day.minutes + day.snackMinutes;
         return (
           <View key={i} style={s.slot}>
-            {minutes > 0 ? <Rise play={seen} index={i} height={Math.max(4, minutes / most * t.barHigh)} style={[s.bar, { backgroundColor: day.current ? p.theme.action : p.color.sky }]} />
+            {minutes > 0 ? <Rise play={seen} index={i} height={Math.max(4, minutes / most * t.barHigh)} style={[s.bar, { backgroundColor: day.current ? p.theme.action : p.color.teal }]} />
               : <View style={[s.bar, s.none]} />}
           </View>
         );
@@ -78,11 +80,11 @@ const s = StyleSheet.create({
   date: { alignItems: 'center', justifyContent: 'center' },
   today: { backgroundColor: p.theme.action },
   plan: { width: t.mark, height: t.markHigh, borderRadius: t.markHigh },
-  planned: { backgroundColor: p.color.coral },
+  planned: { backgroundColor: p.color.clay },
   done: { backgroundColor: p.theme.action },
   crew: { flexDirection: 'row', gap: p.space.xs },
   member: { borderRadius: t.face, alignItems: 'center', justifyContent: 'center' },
-  here: { backgroundColor: p.color.sky },
+  here: { backgroundColor: p.color.teal },
   open: { borderWidth: p.size.ring - 0.5, borderColor: p.theme.ink },
   bars: { width: t.bars, height: t.barHigh, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
   slot: { justifyContent: 'flex-end' },

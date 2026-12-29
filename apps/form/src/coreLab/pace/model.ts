@@ -4,7 +4,7 @@ import { liftedKg, makePlan, sampleHistory } from '../demoStore';
 
 /** What one set asks for. Sets of the same exercise can differ. */
 export type Target = { reps: number; kg: number };
-export type PaceMove = Move & { targets: Target[]; area: Area; /** Its lane colour, kept through every edit. */ tone: number };
+export type PaceMove = Move & { targets: Target[]; area: Area; /** Its colour, kept through every edit. */ tone: number };
 export type PacePlan = Omit<Plan, 'moves'> & { moves: PaceMove[]; /** Minutes for each second of `workSeconds`, set by the length the person asked for. */ rate?: number };
 /** A saved workout, or a short exercise snack taken on its own. */
 export type PaceSession = Session & { savedAt: number; snack?: boolean };
@@ -31,7 +31,7 @@ export const library: Record<string, Drill> = {
   plank: { name: 'Forearm plank', movement: 'plank', area: 'middle', cues: ['Make one long line from head to heels.', 'Keep breathing, slow and easy.', 'Lower your knees whenever you like.'] },
 };
 export const areaNames: Record<Area, string> = { legs: 'Legs', push: 'Arms', pull: 'Back', middle: 'Core' };
-/** Each exercise has one lane colour on every screen. */
+/** Each exercise has one colour on every screen. */
 const tones: Readonly<Record<string, number>> = { squat: 0, goblet: 0, calf: 3, split: 4, push: 3, press: 4, floor: 3, overhead: 4, row: 1, curl: 1, hinge: 2, bridge: 2, core: 4, plank: 3 };
 export const toneOf = (move: { id: string; tone?: number }) => move.tone ?? tones[move.id] ?? 0;
 
