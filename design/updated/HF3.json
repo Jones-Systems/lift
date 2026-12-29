@@ -1,0 +1,35 @@
+{
+  "code": "HF3",
+  "new": true,
+  "device": "web",
+  "title": "Out of the screen",
+  "state": "ready",
+  "summary": "Fewer features, shown larger: the four parts of the app that are best understood by touching them.",
+  "changes": [
+    "The person, the rest clock, the coach’s answer and the chart leave the phone, grow large, and settle back into place.",
+    "The large part and the phone are one app. Change something in either and the other follows, Undo included.",
+    "Turn the person to any side. Tap a muscle and the person turns until you can see it.",
+    "Write to the coach beside the phone. Every answer comes out large, also the serious ones.",
+    "Put it back, Pause and Replay sit at the top of every scene on a phone, so they never cover what you want to touch.",
+    "Each scene fills the screen with one quiet or deep color, and the rest scene grows lighter as you recover."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/HF3 (output folder: apps/form-website/build/HF3)",
+  "screens": [
+    {
+      "title": "The person at full size",
+      "path": "/variations/hero-out-of-the-screen/"
+    },
+    {
+      "title": "The rest clock",
+      "path": "/variations/hero-out-of-the-screen/?show=rest"
+    },
+    {
+      "title": "The coach’s answer",
+      "path": "/variations/hero-out-of-the-screen/?show=coach"
+    },
+    {
+      "title": "The chart",
+      "path": "/variations/hero-out-of-the-screen/?show=chart"
+    }
+  ]
+}

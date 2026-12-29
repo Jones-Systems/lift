@@ -1,0 +1,106 @@
+/* One phone, many moments: the phone in the middle, short notes on both sides. On a phone the notes become a row you swipe. */
+.hf-one-phone{background:#f0eee2}
+.op-stage{position:relative;min-height:100svh;overflow:clip;background:linear-gradient(118deg,#d9eaea,#eaeee4 42%,#f6eedb 78%,#f7e8c8)}
+/* A soft change of light behind the phone. It settles somewhere new with every feature. */
+.op-light{position:absolute;left:50%;top:50%;width:min(120vw,1100px);aspect-ratio:1;translate:-50% -50%;background:radial-gradient(closest-side,rgba(255,247,228,1),rgba(255,243,214,.62) 45%,rgba(255,243,214,0));transform:translate(var(--lx,6vw),var(--ly,-4vh)) scale(var(--ls,1));transition:transform 5s cubic-bezier(.3,0,.2,1);pointer-events:none}
+.op-stage::after{content:"";position:absolute;inset:auto 0 0;height:22svh;background:linear-gradient(rgba(247,241,226,0),#f7f1e2);pointer-events:none}
+.op-intro,.op-phone,.op-notes{position:relative;z-index:1}
+.op-intro p{max-width:21em;margin:18px 0 0;font-size:clamp(18px,1.45vw,21px);line-height:1.42}
+.op-notes{list-style:none;margin:0;padding:0}
+.op-note button{position:relative;display:block;width:100%;padding:14px 18px 16px;border:0;border-radius:22px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background-color .3s}
+.op-note strong{display:block;font:700 23px/1.14 var(--head);letter-spacing:-.015em;text-wrap:balance}
+.op-note span{display:block;margin-top:5px;font-size:17px;line-height:1.36;color:var(--soft)}
+.op-note i{position:absolute;left:18px;bottom:7px;width:calc(100% - 36px);height:3px;border-radius:2px;background:var(--green);transform:scaleX(var(--done,0));transform-origin:left;opacity:0}
+.op-note [aria-pressed=true]{background:rgba(255,255,255,.62)}
+.op-note [aria-pressed=true] span{color:var(--ink)}
+.op-note [aria-pressed=true] i{opacity:1}
+.op-phone{justify-self:center;width:var(--pw)}
+.op-phone .hf-controls{margin-top:14px}
+
+@media(min-width:960px){
+  .op-stage{--pw:clamp(300px,min(27vw,(100svh - 190px)/2.02),410px);--ph:clamp(var(--pw)*1.72,100svh - 150px,var(--pw)*2.02);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);grid-template-rows:auto auto 1fr;column-gap:clamp(32px,4.4vw,84px);align-items:start;padding:clamp(80px,11svh,116px) var(--gut) 24px}
+  .op-intro{grid-column:1;grid-row:1}
+  .op-phone{grid-column:2;grid-row:1/4;margin-top:-34px}
+  .op-notes{display:contents}
+  .op-note{position:relative;max-width:350px}
+  .op-notes>li{grid-column:3}
+  .op-note:hover button{background:rgba(255,255,255,.4)}
+}
+@media(min-width:960px){
+  /* Two columns of notes, each note a little out of line with the next, around the phone. */
+  .op-stage{grid-template-areas:"intro phone right" "left phone right" "left phone right"}
+  .op-intro{grid-area:intro;max-width:27rem}.op-phone{grid-area:phone}
+  .op-notes{display:block;position:absolute;inset:0;pointer-events:none}
+  .op-notes button{pointer-events:auto}
+  .op-note{position:absolute;width:clamp(240px,23.5vw,350px)}
+  .op-note-1{left:calc(var(--gut) - 18px);bottom:25svh}
+  .op-note-2{left:calc(var(--gut) + 3.2vw);bottom:7svh}
+  .op-note-3{right:calc(var(--gut) + 2vw);top:11svh}
+  .op-note-4{right:calc(var(--gut) - 18px);top:33svh}
+  .op-note-5{right:calc(var(--gut) + 2.6vw);top:54svh}
+  .op-note-6{right:calc(var(--gut) - 4px);top:76svh}
+}
+@media(min-width:960px){.hf-one-phone h1{font-size:clamp(38px,4.1vw,62px)}}
+@media(min-width:960px) and (max-height:760px){.op-stage{--pw:min(27vw,318px);--ph:clamp(var(--pw)*1.64,100svh - 118px,var(--pw)*2.02);padding-top:74px;padding-bottom:8px}.op-phone .hf-controls{margin-top:4px}.op-phone .hf-controls p{display:none}.op-note-1{bottom:26svh}.op-note-2{bottom:3svh}.op-intro p{margin-top:10px}.hf-one-phone h1{font-size:clamp(33px,3.7vw,50px)}.op-note span{font-size:16px}.op-note strong{font-size:20px}}
+@media(max-width:959px){
+  .op-stage{--pw:min(100vw - 24px,400px);--ph:clamp(var(--pw)*1.5,100svh - 286px,var(--pw)*1.86);display:grid;justify-items:center;padding:56px 0 20px}
+  .op-intro{order:1;width:100%;padding:0 var(--gut) 12px}
+  .op-intro p{display:none}
+  .op-notes{order:3;display:flex;gap:4px;width:100%;margin-top:6px;padding:4px max(20px,calc(50vw - 170px));overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .op-notes::-webkit-scrollbar{display:none}
+  .op-note{flex:none;width:min(80vw,330px);scroll-snap-align:center}
+  .op-note button{min-height:112px;height:100%;padding:12px 16px 14px}
+  .op-note strong{font-size:21px}
+  .op-phone{display:contents}
+  .op-phone .hf-phone{order:2}
+  /* Pause and replay sit where the page link was, so they are on the first screen. */
+  .hf-one-phone .hf-top nav{display:none}
+  .op-phone .hf-controls{position:absolute;z-index:21;right:calc(var(--gut) - 12px);top:clamp(6px,1.6vw,22px);margin:0;flex-wrap:nowrap}
+  .op-phone .hf-controls button{padding:0 12px}
+  .op-phone .hf-controls p{display:none}
+  .op-stage .hf-strip{order:5}
+}
+@media(min-width:960px) and (max-width:1200px){.op-note{width:clamp(226px,24vw,280px)}.op-note strong{font-size:20px}.op-note span{font-size:16px}.op-note-1{bottom:29svh}.op-note-2{bottom:4svh}}
+.op-end[hidden]{display:none}
+/* The ending: three things to say, each of which goes straight to the phone. */
+.op-end{display:grid;gap:clamp(36px,5vw,72px)}
+.op-end .hf-lead{margin-bottom:26px}
+.op-says{list-style:none;margin:10px 0 0 -18px;padding:0;display:grid;justify-items:start;gap:2px}
+.op-says li:nth-child(2){margin-left:clamp(0px,2.4vw,40px)}
+.op-says li:nth-child(3){margin-left:clamp(0px,.9vw,14px)}
+.op-says button{min-height:54px;padding:8px 18px;border:0;border-radius:27px;background:none;color:var(--green);font:700 clamp(23px,2.3vw,34px)/1.15 var(--head);letter-spacing:-.02em;text-align:left;cursor:pointer}
+.op-says button:hover{background:#eaf3ee}
+.op-say-first{margin:0;color:var(--soft)}
+.hf-one-phone .hf-end{padding-bottom:36px;background:linear-gradient(#f7f1e2,var(--paper) 40%)}
+@media(min-width:900px){.op-end{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.op-say-first{margin-top:.6em}}
+/* Tablets: a larger phone, and all six notes at once in two loose columns. */
+@media(min-width:640px) and (max-width:959px){
+  .op-stage{--pw:clamp(320px,(100svh - 460px)/1.66,410px);--ph:calc(var(--pw)*1.66);align-content:start;padding-top:68px;padding-bottom:36px}
+  .op-notes{display:grid;grid-template-columns:repeat(2,minmax(0,340px));justify-content:center;gap:0 28px;margin-top:14px;padding:0 var(--gut);overflow:visible}
+  .op-note{width:auto}.op-note:nth-child(even){translate:0 16px}
+  .op-note button{min-height:0;padding:10px 16px 14px}
+}
+/* Short phones: a smaller headline and phone, so the name of the feature playing is on the first screen too. */
+@media(max-width:639px) and (max-height:720px){.op-stage{--ph:clamp(var(--pw)*1.3,100svh - 178px,var(--pw)*1.5);padding-top:52px}.hf-one-phone h1{font-size:clamp(20px,6vw,24px);white-space:nowrap}.op-intro{padding-bottom:8px}.op-notes{margin-top:2px;padding-top:0}.op-note button{padding-top:9px}.op-note strong{font-size:20px}}
+/* A phone turned sideways: the app on the right, its headline and the notes to swipe on the left. */
+@media(min-width:560px) and (max-width:959px) and (max-height:500px){
+  .op-stage{--pw:clamp(270px,42vw,350px);--ph:calc(100svh - 12px);box-sizing:border-box;height:100svh;min-height:0;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;column-gap:20px;align-content:stretch;padding:6px var(--gut) 6px 0}
+  .op-stage::after{height:0}
+  .op-intro{grid-area:1/1;align-self:end;padding:58px 0 8px var(--gut)}
+  .hf-one-phone h1{font-size:clamp(24px,3.6vw,32px);white-space:normal}
+  .op-notes{grid-area:2/1;display:flex;justify-content:flex-start;gap:4px;margin:0;padding:0 max(8px,calc(50% - 150px)) 10px calc(var(--gut) - 16px);overflow-x:auto}
+  .op-note{width:min(300px,78%)}.op-note:nth-child(even){translate:none}
+  .op-note button{min-height:108px;padding:9px 16px 14px}.op-note strong{font-size:20px}.op-note span{font-size:16px}
+  .op-phone .hf-phone{grid-area:1/2/3/3}
+  .op-phone .hf-controls{right:auto;left:calc(var(--gut) + 74px)}
+  .op-phone .hf-phone{padding:4px;border-radius:26px}.op-phone .hf-glass{border-radius:22px}
+  .op-phone .a{--u:calc(100cqw/400)}
+  .op-phone .a-tabs{padding-bottom:0}.op-phone .a-tabs span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .op-phone .a .a-clock{font-size:calc(var(--u)*50)}.op-phone .a-next{display:none}
+  .op-phone .a-rest .a-fig{min-height:calc(var(--u)*90)}.op-phone .a-work .a-fig{min-height:calc(var(--u)*110)}
+}
+@media(min-width:560px) and (max-width:959px) and (max-height:500px) and (prefers-reduced-motion:reduce){.op-stage{height:auto;grid-template-rows:calc(100svh - 152px) auto auto}.op-stage .hf-strip{grid-area:3/1/4/3;margin-top:28px}}
+/* Very wide windows: larger notes, closer to the phone. */
+@media(min-width:1600px){.op-note{width:400px;max-width:none}.op-note strong{font-size:28px}.op-note span{font-size:20px}.op-note-1{left:calc(var(--gut) + 5vw)}.op-note-2{left:calc(var(--gut) + 9vw)}.op-note-3{right:calc(var(--gut) + 8vw)}.op-note-4{right:calc(var(--gut) + 4.4vw)}.op-note-5{right:calc(var(--gut) + 8.8vw)}.op-note-6{right:calc(var(--gut) + 5.6vw)}}
+@media(prefers-reduced-motion:reduce){.op-light{transition:none}.op-stage .hf-strip{position:relative;z-index:2;width:100%}
+  @media(min-width:960px){.op-stage{min-height:0}.op-stage .hf-strip{grid-column:1/-1;grid-row:4;justify-content:center;margin-top:48px}.op-notes{bottom:auto;height:100svh}}}
