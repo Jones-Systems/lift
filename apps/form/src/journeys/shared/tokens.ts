@@ -56,8 +56,6 @@ export const edge = [{ at: 0, opacity: 0 }, { at: 0.45, opacity: 0.58 }, { at: 1
 /** Harbor on the web: room for the status bar in a tall preview, and lists that fade out before a pinned bar. */
 export const harborWeb = { tall: 760, top: 62,
   dissolve: { maskImage: 'linear-gradient(to bottom, #000 calc(100% - 24px), transparent)' } as object };
-/** Harbor chooser veil: keeps the name and description calm, then clears before the sun. */
-export const veil = [{ at: 0, opacity: 0.97 }, { at: 0.44, opacity: 0.86 }, { at: 0.8, opacity: 0 }];
 export const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 }, hidden: { display: 'none' },
   fade: { position: 'absolute', left: 0, right: 0 },
@@ -122,7 +120,6 @@ export const s = StyleSheet.create({
   optionContent: { minHeight: 205, padding: 22, justifyContent: 'space-between', gap: 28 },
   quietArt: { opacity: 0.18 },
   shade: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
-  horizon: { width: '100%', height: '100%', position: 'absolute', right: 0, bottom: 0 },
   loop: { position: 'absolute', height: 160, width: '45%', right: 4, top: 20 },
   brand: { fontFamily: fonts.heavy, fontSize: 31, lineHeight: 36, color: '#111C30', letterSpacing: -1.4 },
   chooser: { backgroundColor: '#FFFFFF' },

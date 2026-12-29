@@ -140,7 +140,7 @@ export function Screen({ title, kicker, onBack, children, right, footer, root, s
   const extra = root ? d.compact : Math.max(d.top, bottom);
   const action = onBack && <CircleButton label="Back" icon="back" onPress={onBack} />;
   const heading = <Copy variant="hero" style={s.sectionTitle}>{title}</Copy>;
-  const tail = footer && <View style={[s.bottom, { paddingHorizontal, paddingBottom: extra, borderTopColor: p.rule }]}>{footer}</View>;
+  const tail = footer && <View style={[s.bottom, { paddingHorizontal, paddingBottom: extra, borderTopColor: harbor && web ? p.transparent : p.rule }]}>{footer}</View>;
   return <View style={[s.fill, { backgroundColor: p.page, paddingTop: head }]}>
     {(action || right || kicker) && <View style={[s.bar, { paddingHorizontal }]}>
       {action}

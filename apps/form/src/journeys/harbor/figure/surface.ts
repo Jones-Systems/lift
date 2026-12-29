@@ -70,6 +70,27 @@ function lift(fig: Figure, raise: Float32Array): Float32Array {
   return pos;
 }
 
+/** The triangles whose corners all pass. */
+function among(f: Uint32Array, use: (v: number) => boolean): Uint32Array {
+  const out: number[] = []; for (let i = 0; i < f.length; i += 3) if (use(f[i]) && use(f[i + 1]) && use(f[i + 2])) out.push(f[i], f[i + 1], f[i + 2]); return Uint32Array.from(out);
+}
+/** Lays flat what still lies turned over among these triangles, by the light that will fall on them: its corners slide to the middle of the points around them. */
+function smooth(pos: Float32Array, f: Uint32Array): void {
+  for (let pass = 0; pass < 60; pass += 1) {
+    const n = normals(pos, f), over = new Map<number, number[]>();
+    for (let i = 0; i < f.length; i += 3) {
+      const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3; let d = 0;
+      for (let k = 0; k < 3; k += 1) { const m = (k + 1) % 3, l = (k + 2) % 3; d += ((pos[b + m] - pos[a + m]) * (pos[c + l] - pos[a + l]) - (pos[b + l] - pos[a + l]) * (pos[c + m] - pos[a + m])) * (n[a + k] + n[b + k] + n[c + k]); }
+      if (d <= 0) for (let k = 0; k < 3; k += 1) over.set(f[i + k], [0, 0, 0, 0]);
+    }
+    if (!over.size) return;
+    // One that stays gets room from the triangles around it.
+    if (pass >= 3) { const stuck = new Set(over.keys()); for (let i = 0; i < f.length; i += 3) if (stuck.has(f[i]) || stuck.has(f[i + 1]) || stuck.has(f[i + 2])) for (let k = 0; k < 3; k += 1) if (!over.has(f[i + k])) over.set(f[i + k], [0, 0, 0, 0]); }
+    for (let i = 0; i < f.length; i += 1) { const sum = over.get(f[i]); if (sum) for (const j of [i - (i % 3) + ((i + 1) % 3), i - (i % 3) + ((i + 2) % 3)]) { for (let k = 0; k < 3; k += 1) sum[k] += pos[f[j] * 3 + k]; sum[3] += 1; } }
+    for (const [v, sum] of over) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += (sum[k] / sum[3] - pos[v * 3 + k]) * 0.7;
+  }
+}
+
 /** Height of the sole of a shoe. */
 export const SOLE = 0.021;
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
@@ -208,6 +229,15 @@ function settle(c: Cloth, near: Uint32Array, skin: Float32Array, up: Float32Arra
     }
   }
 }
+/** Evens the cloth out where it is slack, so no crease stays there to open or fold over when it moves. */
+function relax(c: Cloth, near: Uint32Array, slack: Float32Array, passes: number): void {
+  const { n, pos } = c, sum = new Float32Array(n * 4), links = near.filter((_, i) => slack[near[i & ~1]] > 0 || slack[near[i | 1]] > 0);
+  for (let pass = 0; pass < passes; pass += 1) {
+    sum.fill(0);
+    for (let i = 0; i < links.length; i += 2) { const a = links[i], b = links[i + 1]; for (let k = 0; k < 3; k += 1) { sum[a * 4 + k] += pos[b * 3 + k]; sum[b * 4 + k] += pos[a * 3 + k]; } sum[a * 4 + 3] += 1; sum[b * 4 + 3] += 1; }
+    for (let v = 0; v < n; v += 1) if (slack[v] && sum[v * 4 + 3]) for (let k = 0; k < 3; k += 1) pos[v * 3 + k] += (sum[v * 4 + k] / sum[v * 4 + 3] - pos[v * 3 + k]) * slack[v] * 0.8;
+  }
+}
 /** Under the arm a sleeve turns with the body and the arm in equal parts, so the cloth spreads there instead of creasing. */
 function ease(c: Cloth, near: Uint32Array, use: (v: number) => number, bones: number, passes: number): void {
   const id = new Int32Array(c.n).fill(-1), own: number[] = [], links: number[] = [];
@@ -257,6 +287,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
     const x = pos[o], y = pos[o + 1], k = extra[v * 4 + 3] > 0.5 && pos[o + 2] > 0.128 ? clamp01(1 - (x / 0.036) ** 2) * Math.exp(-(((y - 1.5066) / 0.0085) ** 2)) : 0;
     if (k) pos[o + 1] += (y > 1.5066 ? -1 : 1) * 0.0021 * k;
   }
+  smooth(pos, among(fig.indices, (v) => base[v * 3 + 1] > 1.48 && base[v * 3 + 2] > 0.08));
 
   const under = 0.03, top = cut(fig, pos, extra, shirt, () => false), legs = cut(fig, pos, extra, trousers, (v) => shirt[v] < -under - 0.02);
   // The shirt hangs from the chest and the shoulder blades, its sleeves from the shoulders; the trousers hang from the thighs.
@@ -269,10 +300,13 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   hang(top, (y) => [0, y, 0.018], ySkin, (v) => (1 - step01(0.2, 0.6, arm(v))) * step01(1.33, 1.24, ySkin(v)), 1.32, SHIRT_HEM - 0.005, 0.009, 0.16, 0.03, false);
   hang(top, (t, side) => [(S[0] + upper[0] * t) * side, S[1] + upper[1] * t, S[2] + upper[2] * t], (v) => far[v], (v) => step01(0.5, 0.9, arm(v)) * step01(0.08, 0.3, far[v]), 0.05, SLEEVE + 0.01, 0.008, 0.02, 0.012, true);
   settle(top, nearTop, skinTop, upTop, clearTop, mostTop, 5);
+  const pitAt = (v: number) => Math.hypot(Math.abs(skinTop[v * 3]) - 0.187, ySkin(v) - 1.215);
   // Deep in the armpit the cloth stays with the skin. Drawn across the hollow, it would turn inside out when the arm goes up.
-  for (let v = 0; v < top.n; v += 1) { const o = v * 3, pit = step01(0.05, 0.022, Math.hypot(Math.abs(skinTop[o]) - 0.187, ySkin(v) - 1.215)) * step01(0.07, 0.03, Math.abs(skinTop[o + 2] + 0.01)) * (arm(v) > 0.5 ? step01(0.6, 0.45, far[v]) : 1); if (pit) for (let k = 0; k < 3; k += 1) top.pos[o + k] += (skinTop[o + k] + upTop[o + k] * 0.002 - top.pos[o + k]) * pit; }
+  for (let v = 0; v < top.n; v += 1) { const o = v * 3, pit = step01(0.05, 0.022, pitAt(v)) * step01(0.07, 0.03, Math.abs(skinTop[o + 2] + 0.01)) * (arm(v) > 0.5 ? step01(0.6, 0.45, far[v]) : 1); if (pit) for (let k = 0; k < 3; k += 1) top.pos[o + k] += (skinTop[o + k] + upTop[o + k] * 0.002 - top.pos[o + k]) * pit; }
+  relax(top, nearTop, Float32Array.from({ length: top.n }, (_, v) => step01(0.085, 0.045, pitAt(v)) * (arm(v) > 0.5 ? step01(0.56, 0.4, far[v]) : 1)), 12);
   ease(top, nearTop, (v) => 0.8 * step01(0.12, 0.15, Math.abs(skinTop[v * 3])) * step01(1.12, 1.18, ySkin(v)) * step01(1.36, 1.3, ySkin(v)) * step01(0.75, 0.45, far[v]), bones.length, 14);
   fold(top, (v, x, y, z) => { const a = arm(v), low = step01(1.12, 0.92, y) * (1 - a), flank = (1 - a) * step01(0.05, 0.12, Math.abs(x)) * step01(1.3, 1.2, y), turn = Math.atan2(x, z - 0.018); return low * (0.0026 * Math.sin(turn * 6 + 7 * y + 1.3) + 0.0012 * Math.sin(turn * 11 - 12 * y)) + flank * step01(0.1, 0.02, z) * 0.0013 * Math.sin(34 * y + 22 * Math.abs(x) + 2 * x) + a * step01(0.15, 0.5, far[v]) * 0.0014 * Math.sin(far[v] * 17 + turn * 2); });
+  smooth(top.pos, among(top.tris, (v) => pitAt(v) < 0.09));
   // Cloth spans the seat instead of following the cleft.
   const seat = new Float32Array(24), rung = (y: number) => Math.round((y - 0.75) / 0.01); for (let v = 0; v < legs.n; v += 1) { const x = Math.abs(legs.pos[v * 3]), k = rung(legs.pos[v * 3 + 1]); if (x > 0.035 && x < 0.075 && k >= 0 && k < 24) seat[k] = Math.min(seat[k], legs.pos[v * 3 + 2]); }
   for (let v = 0; v < legs.n; v += 1) { const o = v * 3, x = Math.abs(legs.pos[o]), y = legs.pos[o + 1], k = Math.min(23, Math.max(0, rung(y))), goal = seat[k] + 0.006; if (legs.pos[o + 2] < 0 && x < 0.06 && legs.pos[o + 2] > goal) legs.pos[o + 2] += (goal - legs.pos[o + 2]) * step01(0.06, 0.03, x) * step01(0.765, 0.81, y); }

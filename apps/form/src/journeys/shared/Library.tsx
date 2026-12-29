@@ -7,7 +7,7 @@ import { portraits } from '../portraits';
 import type { Guide } from '../port';
 import type { Journey } from '../model';
 import { Icon } from './Icon';
-import { hasPerson, Player as PersonPlayer } from './Player';
+import { credit, hasPerson, Player as PersonPlayer } from './Player';
 import { Action, Choice, CircleButton, Copy, Link, Row, Screen, useColors, useVariant, Well } from './ui';
 import { useCuePlayer } from './speech';
 import { s } from './tokens';
@@ -138,7 +138,7 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
     footer={active && <Action label="Back to workout" icon="arrow" onPress={() => j.go('workout')} />}>
     {!cuePage && <>
       {j.variant !== 'harbor' ? <Player j={j} guide={guide} />
-        : hasPerson(guide) ? <PersonPlayer quiet={j.quiet} large={j.large} guide={guide} credits />
+        : hasPerson(guide) ? <PersonPlayer quiet={j.quiet} large={j.large} guide={guide} />
         : <Copy muted>There is no demonstration for this movement yet. Follow the steps below.</Copy>}
       {!!guide.steps.length && <View style={s.section}>
         <Copy variant="heading">How to move</Copy>
@@ -179,5 +179,6 @@ function GuidePage({ j, guide }: { j: Journey; guide: Guide }) {
     </Well>}
     {data.account && <Row label="Manage saved cues" icon="options" onPress={() => data.account?.cues(guide.id)} />}
     {!active && <Link label="Explore the movement library" icon="book" onPress={() => j.go('library')} />}
+    {!cuePage && j.variant === 'harbor' && hasPerson(guide) && <Copy variant="micro" muted>{credit}</Copy>}
   </Screen>;
 }

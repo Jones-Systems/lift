@@ -11,7 +11,7 @@ import { fill, player } from './player.tokens';
 import { s } from './tokens';
 import { CircleButton, Copy, useColors } from './ui';
 
-const credit = `3D body: ${figure.body}. Muscle map: ${anatomy.attribution}, adapted.`;
+export const credit = `3D body: ${figure.body}. Muscle map: ${anatomy.attribution}, adapted.`;
 /** The held position is the clearest still, so reduced motion opens on it. */
 const held = 2;
 
@@ -24,10 +24,13 @@ function Key({ icon, label, name, onPress }: { icon: Glyph; label: string; name:
   </Pressable>;
 }
 
+/** The person moves without equipment, so the page says what is missing from the picture. */
+const shown = ({ movement, equipment }: Guide) => movement === 'supported-row' ? 'Shown without the dumbbell or bench, resting a hand on the thigh.'
+  : /bodyweight/i.test(equipment) ? '' : `Shown without the ${equipment.toLowerCase()}.`;
 export const hasPerson = (guide: Guide) => !!figureMove(guide.movement);
 
 /** Harbor's demonstration: the 3D person, play or pause, and the four key poses. Drag sideways to see another side. */
-export function Player({ quiet, large, guide, compact, credits }: { quiet: boolean; large?: boolean; guide: Guide; /** Shorter, with one row of controls, where the page has more to show. */ compact?: 'compact' | 'short'; credits?: boolean }) {
+export function Player({ quiet, large, guide, compact }: { quiet: boolean; large?: boolean; guide: Guide; /** Shorter, with one row of controls, where the page has more to show. */ compact?: 'compact' | 'short' }) {
   const p = useColors();
   const { movement } = guide;
   const [box, measure] = useState<{ w: number; h: number }>();
@@ -69,7 +72,6 @@ export function Player({ quiet, large, guide, compact, credits }: { quiet: boole
         })}
       </View>
     </View>
-    {!compact && live && <Copy variant="note" muted center>Drag sideways to see another side.</Copy>}
-    {credits && <Copy variant="micro" muted style={player.credit}>{credit}</Copy>}
+    {!compact && <Copy variant="note" muted center>{[live && 'Drag sideways to see another side.', shown(guide)].filter(Boolean).join(' ')}</Copy>}
   </View>;
 }
