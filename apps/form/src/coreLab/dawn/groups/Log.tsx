@@ -7,7 +7,7 @@ import type { Theme } from '../../contract';
 import { usePressGuard } from '../../usePressGuard';
 import { Audience, audienceName, type ShareChoice } from './Audience';
 import { exercises, type Exercise } from './catalog';
-import { Body3D, bodyStill } from './figure';
+import { Body3D, bodyCredit, bodyStill } from './figure';
 import { look, tones } from './look.tokens';
 import { type Room, type SharedMove, type SharedWorkout, type Unit } from './model';
 import { Beat, Settle } from './motion';
@@ -97,7 +97,7 @@ export function Log({ theme, rooms, from, unit, preset, back, save }: {
         </View>
       </View>
 
-      <Card>
+      <Card style={styles.work}>
         <View style={styles.sets} accessibilityRole="radiogroup" accessibilityLabel="Sets">
           {sets.map((set, i) => (
             <PressFeedback key={set.id} accessibilityRole="radio" accessibilityLabel={`Set ${i + 1}, ${set.reps} reps, ${load(set.kg)}`} accessibilityState={{ checked: i === at }} onPress={() => select(i)} style={[styles.set, { backgroundColor: i === at ? theme.ink : tone.wash }]}>
@@ -125,17 +125,19 @@ export function Log({ theme, rooms, from, unit, preset, back, save }: {
         )}
         <T theme={theme} role="note" soft>It is saved to your own history either way.</T>
       </Section>
+      <T theme={theme} role="small" soft>{bodyCredit}</T>
     </Page>
   );
 }
 
 const styles = StyleSheet.create({
+  work: { paddingBottom: s.x4, gap: s.x8 },
   strip: { gap: s.x8, paddingVertical: s.x4 },
   exercise: { flexDirection: 'row', alignItems: 'center', gap: s.x8, minHeight: size.stillSmall, borderRadius: r.full, paddingLeft: s.x6, paddingRight: s.x18, paddingVertical: s.x6 },
   plain: { paddingLeft: s.x18 },
   thumb: { width: size.touch, height: size.touch, borderRadius: r.full, overflow: 'hidden' },
   thumbArt: { width: size.touch, height: size.touch },
-  stage: { flexDirection: 'row', alignItems: 'center', gap: s.x12 },
+  stage: { marginVertical: -s.x8, flexDirection: 'row', alignItems: 'center', gap: s.x12 },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   figure: { flex: 6 },
   wholeFigure: { alignSelf: 'stretch' },

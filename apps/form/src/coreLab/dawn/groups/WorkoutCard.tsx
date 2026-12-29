@@ -8,6 +8,7 @@ import { loadText, setCount, type SharedMove, type SharedWorkout } from './model
 import { Grow, Settle } from './motion';
 import { styles as p, T, TextLink, useRoomy } from './parts';
 import type { Theme } from '../../contract';
+import { useStudioFontScale } from '../../typeScale';
 
 const { s, r, size, color: c } = look;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -28,11 +29,13 @@ function Sets({ theme, workout, color, live }: { theme: Theme; workout: SharedWo
   const { width } = useRoomy();
   const narrow = width < 365;
   const slim = narrow || setCount(workout) > 8;
+  // Names under the columns get room to stay whole when a person reads larger text.
+  const text = Math.max(1, useStudioFontScale());
   let order = 0;
   return (
     <View style={styles.chart}>
       {workout.moves.map(move => (
-        <View key={move.id} style={[styles.group, { maxWidth: Math.max(narrow ? size.groupSlim : size.groupMin, move.sets.length * ((slim ? size.columnSlim : size.column) + size.columnGap)) }]} accessible accessibilityLabel={`${move.name}: ${move.sets.map(set => set.reps).join(', ')} reps`}>
+        <View key={move.id} style={[styles.group, { maxWidth: Math.max((narrow ? size.groupSlim : size.groupMin) * text, move.sets.length * ((slim ? size.columnSlim : size.column) + size.columnGap)) }]} accessible accessibilityLabel={`${move.name}: ${move.sets.map(set => set.reps).join(', ')} reps`}>
           <View style={styles.columns}>
             {move.sets.map((set, i) => (
               <Grow key={i} index={live ? 0 : order++} share={0.32 + 0.68 * set.reps / most} height={size.chart} width={slim ? size.columnSlim : size.column} color={color}>

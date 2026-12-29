@@ -76,7 +76,7 @@ export function Backdrop({ theme, tone, deep = false }: { theme: Theme; tone: To
 /** A person as they chose to be known: their initial, in a tone of its own. Blue is only ever the reader. */
 export function Initial({ theme, name, me = false, size: width = size.face, edge }: { theme: Theme; name: string; me?: boolean; size?: number; edge?: string }) {
   const deep = useDeep();
-  const at = [...name].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % c.faces.length;
+  const at = [...name].reduce((sum, letter) => (sum * 40 + letter.charCodeAt(0)) % 9973, 0) % c.faces.length;
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={[styles.initial, { width, height: width, borderRadius: r.full, backgroundColor: me ? c.own : c.faces[at] }, edge ? { borderWidth: s.x2, borderColor: edge } : deep && { borderWidth: s.line, borderColor: c.veilLine }]}>

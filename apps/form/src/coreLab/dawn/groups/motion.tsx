@@ -41,7 +41,9 @@ export function Settle({ children, index = 0, from = 16, side = 0, play = true, 
     return () => cancelAnimation(at);
   }, [move, seen, index, at]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - at.value) * from }, { translateX: (1 - at.value) * side }] }));
-  return <View ref={ref} collapsable={false} style={style} testID={testID}><Animated.View style={moving}>{children}</Animated.View></View>;
+  // The children sit in the moving layer, so the space between them has to reach it.
+  const { gap, rowGap } = StyleSheet.flatten(style) ?? {};
+  return <View ref={ref} collapsable={false} style={style} testID={testID}><Animated.View style={[{ gap, rowGap }, moving]}>{children}</Animated.View></View>;
 }
 
 /** Grows a mark up from its own foot, once, when it comes into sight. `value` changes play again from where it stands. */

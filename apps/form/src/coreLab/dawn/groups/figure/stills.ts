@@ -27,16 +27,16 @@ export const bodyStill: Record<BodyMove, ImageSourcePropType> = {
 
 /** Where each picture was cut out of the live view: the reach of the whole rep (see body/frame.ts), then the picture's side and its middle, right and down from the middle of the view. In metres. */
 export const STILL_PLACE: Record<BodyMove, readonly [tall: number, wide: number, near: number, side: number, x: number, y: number]> = {
-  'back-squat': [0.9479, 0.8609, 0.9141, 1.4427, 0.0158, 0.2072],
+  'back-squat': [0.9479, 0.8609, 0.9141, 1.4427, 0.0158, 0.2137],
   'bench-press': [0.864, 1.1205, 1.1227, 1.5406, 0.089, 0.0998],
-  'bent-over-row': [0.7699, 0.9006, 1.0097, 1.4064, 0.1175, 0.0061],
-  'biceps-curl': [0.9309, 0.5558, 0.5414, 1.8448, 0.0101, -0.0173],
-  'calf-raise': [0.9563, 0.4254, 0.4718, 1.9228, -0.0291, -0.0092],
-  deadlift: [0.9607, 0.9268, 1.0023, 1.3689, 0.0248, 0.2301],
-  'lateral-raise': [0.9365, 0.8133, 0.5781, 1.8254, -0.0281, -0.0233],
-  'overhead-press': [1.1799, 0.8937, 0.7159, 2.3624, 0.0506, 0.0038],
+  'bent-over-row': [0.7699, 0.9006, 1.0097, 1.4091, 0.1175, 0.0073],
+  'biceps-curl': [0.9309, 0.5558, 0.5414, 1.8503, 0.0101, -0.0148],
+  'calf-raise': [0.9563, 0.4254, 0.4718, 1.9187, -0.0291, -0.0111],
+  deadlift: [0.9607, 0.9268, 1.0023, 1.3689, 0.0248, 0.2341],
+  'lateral-raise': [0.9365, 0.8133, 0.5781, 1.8336, -0.0281, -0.0194],
+  'overhead-press': [1.1799, 0.8937, 0.7159, 2.371, 0.0506, 0.0078],
   'pull-up': [1.2094, 0.7584, 0.7024, 2.5794, 0.0115, 0.0315],
-  'push-up': [0.5666, 1.0317, 0.9228, 1.6411, -0.0657, 0.2656],
-  'reverse-lunge': [0.9595, 0.7762, 0.7226, 1.5237, 0.0178, 0.1909],
-  'romanian-deadlift': [0.9532, 0.8652, 1.0105, 1.3496, 0.0866, 0.2211],
+  'push-up': [0.5666, 1.0317, 0.9228, 1.638, -0.0671, 0.2656],
+  'reverse-lunge': [0.9595, 0.7762, 0.7226, 1.5251, 0.0145, 0.1916],
+  'romanian-deadlift': [0.9532, 0.8652, 1.0105, 1.3524, 0.0866, 0.2225],
 };
