@@ -14,12 +14,14 @@ let open = 'breakfast', said = null, showAll = false, lastUndone = null;
 store.subscribe((state, info) => { if (info.kind === 'undo') lastUndone = info.note; });
 document.documentElement.classList.add('is-live');
 const put = (selector, text, root = document) => { for (const item of $$(selector, root)) if (item.textContent !== text) item.textContent = text; };
+const wideScreen = matchMedia('(min-width:74rem)');
 const hourHeight = () => band.offsetHeight / 16;
 const flash = (item, name, length = 700) => { item.classList.remove(name); void item.offsetWidth; item.classList.add(name); setTimeout(() => item.classList.remove(name), length); };
 
 /* ---------- The words of the day make room, and the labels follow the last bar ---------- */
-const SPAN = 900, ease = t => 1 - (1 - t) ** 3, part = (t, from, to) => ease(Math.min(1, Math.max(0, (t - from) / (to - from))));
-let now = null, frame = 0, wasTight = false;
+const SPAN = 900, roomy = matchMedia('(min-width:40rem)'), ease = t => 1 - (1 - t) ** 3, part = (t, from, to) => ease(Math.min(1, Math.max(0, (t - from) / (to - from))));
+let now = null, aim = null, frame = 0, wasTight = false;
+const fresh = new Set();
 const mix = (a, b, t) => Object.fromEntries(Object.keys(b).map(key => [key, a[key] + (b[key] - a[key]) * t]));
 function draw({push, middle, label}) {
   const hour = hourHeight(), wide = $('[data-day-lead]').clientWidth;
@@ -35,32 +37,42 @@ function draw({push, middle, label}) {
 }
 function travel(goal) {
   cancelAnimationFrame(frame);
+  aim = goal;
   if (!now || reducedMotion()) { now = goal; draw(now); return; }
-  const from = now, began = performance.now();
+  // A new name waits in its own place and fades in once the others have made room.
+  const own = key => ({...now[key], ...Object.fromEntries([...fresh].map(id => [id, goal[key][id]]))});
+  const from = {push: now.push, middle: own('middle'), label: own('label')}, began = performance.now();
   const run = time => {
-    const t = Math.min(1, Math.max(0, (time - began) / SPAN)), room = part(t, 0, .5), follow = part(t, .3, 1);
+    const t = Math.min(1, Math.max(0, (time - began) / SPAN)), room = part(t, 0, .36), follow = part(t, .3, 1);
     now = t === 1 ? goal : {push: mix(from.push, goal.push, room), middle: mix(from.middle, goal.middle, follow), label: mix(from.label, goal.label, follow)};
     draw(now);
     if (t < 1) frame = requestAnimationFrame(run);
   };
   frame = requestAnimationFrame(run);
 }
-/** The band never stretches. Words that would run into the next moment move that moment's words down a little. */
+/**
+ * The band never stretches. Words that would run into the next moment move that moment's words down a little.
+ * On a phone, words that have moved away from their place in the band say the time themselves.
+ */
 function pushes() {
   const hour = hourHeight(), rem = hour / 6.25, result = {};
   let floor = 0;
   for (const {id, at} of [...MOMENTS, {id: 'end', at: 16}]) {
     const top = at * hour;
     result[id] = Math.max(0, floor - top);
+    const away = !roomy.matches && id !== 'end' && result[id] > .9 * rem;
+    if (away) result[id] += 1.45 * rem;
+    rows[id]?.classList.toggle('is-away', away);
     floor = top + result[id] + (id === 'end' ? 0 : $('.mo-text', rows[id]).offsetHeight) + 1.3 * rem;
   }
   return result;
 }
 function target() {
   const plan = store.state, bands = bandsAtEnd(plan, scaleFor(yearMinutes(plan))), on = bands.filter(one => one.on);
-  const height = plot.clientHeight, rem = hourHeight() / 6.25, tight = on.length * 2.34 * rem > height;
+  const rem = hourHeight() / 6.25, tight = on.length * 2.3 * rem > plot.clientHeight;
+  plot.style.setProperty('--count', on.length);
   if (plot.classList.toggle('is-tight', tight) !== wasTight) { wasTight = tight; paintMarks(plan, scaleFor(yearMinutes(plan))); }
-  const tops = spread(on.map(one => one.middle), Math.min((tight ? 1.14 : 2.34) * rem / height, 1 / Math.max(1, on.length)));
+  const tops = spread(on.map(one => one.middle), Math.min((tight ? 1.14 : 2.3) * rem / plot.clientHeight, 1 / Math.max(1, on.length)));
   return {push: pushes(), middle: Object.fromEntries(bands.map(one => [one.id, one.middle])), label: Object.fromEntries(bands.map(one => [one.id, one.on ? tops[on.indexOf(one)] : one.middle]))};
 }
 
@@ -133,10 +145,13 @@ function paint() {
     paintStepper($(`[data-step="minutes:${id}"]`, row), SIZES, one.minutes, minutesText(one.minutes));
     paintStepper($(`[data-step="days:${id}"]`, row), DAYS, one.days, daysText(one.days));
     for (const button of $$('[data-move]', row)) button.disabled = !freeNear(id, Number(button.dataset.move));
+    if (set && labelOf[id].hidden && now) { fresh.add(id); for (const item of [labelOf[id], leads[id]]) flash(item, 'is-come', 1000); }
+    if (!set) fresh.delete(id);
     labelOf[id].hidden = !set;
     if (set) put('[data-label-hours]', hoursShort(momentYear(one, plan.missed)), labelOf[id]);
   }
   put('[data-total]', hoursText(year));
+  $('[data-fit]').style.setProperty('--len', hoursText(year).length);
   put('[data-year-sum]', yearSum(plan));
   put('[data-share]', shareText(plan));
   put('[data-end-title]', endTitle(plan));
@@ -184,11 +199,24 @@ function paintApp() {
 }
 
 /* ---------- Changes ---------- */
+/** The height that the pinned year covers. Nothing scrolls under it where the year stands beside the day or moves with the page. */
+const roof = () => !wideScreen.matches && getComputedStyle(pinned).position === 'sticky' ? pinned.offsetHeight + 24 : 20;
+/** Scrolls just enough to show a changed place, from its heading to its note with Undo. */
+function reveal(place) {
+  if (place.closest('[data-pinned]')) return;
+  const id = place.dataset.moment, words = $('.mo-text', place) ?? place, shift = id ? aim.push[id] - now.push[id] : 0, box = words.getBoundingClientRect();
+  const over = roof(), floor = innerHeight - 20, bottom = box.bottom + shift, above = id ? 30 : 8;
+  let top = Math.min(box.top + shift, place.getBoundingClientRect().top) - above;
+  if (bottom - top > floor - over) top = box.top + shift - above;
+  const way = top < over ? top - over : bottom > floor ? Math.min(bottom - floor, top - over) : 0;
+  if (Math.abs(way) > 2) scrollBy({top: way, behavior: reducedMotion() ? 'auto' : 'smooth'});
+}
 const inOrder = placed => ({placed: Object.fromEntries(MOMENTS.filter(({id}) => placed[id]).map(({id}) => [id, placed[id]]))});
 function refresh(speak = true) {
   body.classList.remove('is-drawing');
   paint();
   travel(target());
+  fresh.clear();
   if (speak && said) live.textContent = `${said.text} ${hoursText(yearMinutes(store.state))} in a year.`;
 }
 function change(patch, at, words, was = at) {
@@ -202,18 +230,21 @@ function add(id) {
   change(inOrder({...store.state.placed, [id]: {minutes: momentOf(id).suits, days: USUAL_DAYS}}), id, gap => `Added. ${gap}`);
   flash(rows[id], 'is-new');
   $(`[data-step="minutes:${id}"] [data-by="1"]`, rows[id]).focus({preventScroll: true});
+  reveal(rows[id]);
 }
 function takeOut(id) {
   const {[id]: gone, ...rest} = store.state.placed;
   open = null;
   change(inOrder(rest), id, gap => `Taken out. ${gap}`);
   $('[data-add]', rows[id]).focus({preventScroll: true});
+  reveal(rows[id]);
 }
 function move(id, to, slide = true) {
   const {[id]: set, ...rest} = store.state.placed;
   open = to;
-  change(inOrder({...rest, [to]: set}), to, () => `Moved to ${momentOf(to).clock}. The year comes to the same.`, id);
+  change(inOrder({...rest, [to]: set}), to, gap => `Moved to ${momentOf(to).time}. ${gap}`, id);
   if (slide) flash(rows[to], 'is-new');
+  reveal(rows[to]);
 }
 function undo() {
   if (!store.undo()) return;
@@ -223,6 +254,7 @@ function undo() {
   refresh();
   const place = spot === 'missed' ? $$('[data-missed]').find(item => item.offsetParent) : rows[spot];
   ['[data-undo]', '[data-add]', '[data-by]:not([aria-disabled=true])'].flatMap(kind => $$(kind, place)).find(button => button.offsetParent)?.focus({preventScroll: true});
+  reveal(place);
 }
 
 document.addEventListener('click', event => {
@@ -240,14 +272,13 @@ document.addEventListener('click', event => {
   else if (hit('[data-open]')) {
     open = open === id ? null : id; said = null;
     refresh(false);
-    if (!open) flash(rows[id], 'is-fresh');
+    if (open) reveal(rows[id]); else flash(rows[id], 'is-fresh');
   } else if (hit('[data-move]')) {
     const way = hit('[data-move]').dataset.move, to = freeNear(id, Number(way))?.id;
     if (!to) return;
     move(id, to);
     const same = $(`[data-move="${way}"]`, rows[to]);
     (same.disabled ? $('[data-open]', rows[to]) : same).focus({preventScroll: true});
-    rows[to].scrollIntoView({block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth'});
   } else if (hit('[data-tick]')) {
     const which = hit('[data-tick]').dataset.tick, {name} = momentOf(which);
     if (ticked.has(which)) ticked.delete(which); else ticked.add(which);
@@ -258,7 +289,6 @@ document.addEventListener('click', event => {
 
 /* ---------- Carrying a session to another moment. Move earlier and Move later do the same without dragging. ---------- */
 let carry = null, carried = false;
-const wideScreen = matchMedia('(min-width:74rem)');
 function carryOn() {
   if (!carry?.moving) return;
   // Near the top or bottom of what can be seen, the day moves along underneath.
@@ -321,7 +351,7 @@ function light() {
     body.classList.toggle('is-dusk', night);
     clearTimeout(flip);
     // Words and controls change over at the one moment when both light and dark lettering can be read on the ground behind them.
-    flip = setTimeout(() => body.classList.toggle('is-night', night), reducedMotion() ? 0 : 450);
+    flip = setTimeout(() => body.classList.toggle('is-night', night), reducedMotion() ? 0 : night ? 195 : 255);
   }
   if (!wideScreen.matches) {
     const all = where.getBoundingClientRect(), own = pinned.getBoundingClientRect();
@@ -329,13 +359,18 @@ function light() {
     pinned.style.setProperty('--lb', lightAt((own.bottom + 22 - all.top) / all.height));
   }
 }
-const settle = () => { cancelAnimationFrame(frame); paintYear(store.state, yearMinutes(store.state)); now = target(); draw(now); light(); };
+const settle = () => { cancelAnimationFrame(frame); paintYear(store.state, yearMinutes(store.state)); now = aim = target(); draw(now); light(); };
+// Anything reached by keyboard or by a link stops below the pinned year, never behind it.
+const clear = () => document.documentElement.style.setProperty('--roof', `${roof()}px`);
+if ('ResizeObserver' in window) new ResizeObserver(clear).observe(pinned);
 addEventListener('scroll', () => { if (!waiting) { waiting = true; requestAnimationFrame(() => { waiting = false; light(); }); } }, {passive: true});
-addEventListener('resize', settle);
+addEventListener('resize', () => { settle(); clear(); });
 
 paint();
 settle();
-document.fonts?.ready.then(settle);
+clear();
+const asked = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+document.fonts?.ready.then(() => { settle(); clear(); asked?.scrollIntoView?.(); });
 body.classList.add('is-drawing');
 setTimeout(() => body.classList.remove('is-drawing'), 1700);
 whenSeen($('[data-app-shape]'), () => body.classList.add('is-app-seen'));

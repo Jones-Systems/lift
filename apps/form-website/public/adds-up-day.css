@@ -6,46 +6,47 @@
   --d-kettle:#528c60;--d-breakfast:#457f58;--d-out:#397150;--d-lunch:#2e6448;--d-laundry:#245841;--d-dinner:#1b4c3a;--d-news:#144134;--d-bed:#0e362d;
   --t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed);
   --edge:#fbfaf5b3;--press:#ffffff9e;--press-on:#fff;--press-line:#0b695780;--sign:#0b6957;
-  --hour:6.25rem;--wide:4rem;--gap:1.35rem;--turn:.9s linear;--names:5.8rem;--plot:8.6rem;--snap:1px}
+  --hour:6.25rem;--wide:4rem;--gap:1.35rem;--turn:.45s linear;--names:5.8rem;--tie:.9rem;--base:8.6rem;--plot:var(--base);--snap:1px}
 .au-day.is-night{
   --au-text:var(--cream);--au-focus:#f8f4e6;--au-button:#e3edd3;--au-button-text:#12302b;
   --t-kettle:#eef3dc;--t-breakfast:#dfeccd;--t-out:#cfe3bf;--t-lunch:#bfd9b2;--t-laundry:#aecfa6;--t-dinner:#9dc49a;--t-news:#8cb88d;--t-bed:#7bab81;
   --edge:#12302bb3;--press:#ffffff17;--press-on:#ffffff2e;--press-line:#f8f4e680;--sign:#f8f4e6}
 @media (min-resolution:1.5dppx){.au-day{--snap:.5px}}
-/* The change of light moves quickly through the middle tones, so lettering is hard to read for less than a tenth of a second. */
-@supports (transition-timing-function:linear(0,1)){.au-day{--turn:.9s linear(0,.3 44.5%,.69 55.5%,1)}}
+html.is-live{scroll-padding:var(--roof,18rem) 0 1.75rem}
 .au-day .au-header{width:min(100% - 2.5rem,46rem);padding-block:.5rem 0}
 .au-day main{position:relative;isolation:isolate;overflow-x:clip}
-.light{position:fixed;inset:0;z-index:-1;background:var(--night);opacity:0;transition:opacity var(--turn);pointer-events:none}
-.is-dusk .light{opacity:1}
+/* The evening comes over the page, the pinned year and the band in step. Its color goes from daylight through the blue of dusk
+   to ink, never straight from gold to green, and every part is one layer, so no edge shows more of the old light than another. */
+@property --dusk{syntax:"<number>";inherits:false;initial-value:0}
+.light,.where-year::before,.band::before{--dusk:0;transition:--dusk var(--turn);
+  --over:calc(min(1,var(--dusk) * 2.1) * 100%);--deep:calc(max(0,(var(--dusk) - .38) / .62) * 100%);
+  --shade:color-mix(in srgb,color-mix(in srgb,var(--night) var(--deep),#7c86a0) var(--over),transparent)}
+.is-dusk :is(.light,.where-year,.band)::before,.is-dusk .light{--dusk:1}
+.light{position:fixed;inset:0;z-index:-1;background:var(--shade);pointer-events:none}
+@supports not (color:color-mix(in srgb,red,blue)){.is-dusk .light{background:var(--night)}}
 
 .where{position:relative;width:min(100% - 2.5rem,46rem);margin-inline:auto}
 .where::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:var(--light)}
 .where-open{padding-block:.6rem .75rem}
 .where-open h1{font-size:clamp(1.95rem,1.2rem + 2.4vw,3.15rem);line-height:1.04;max-width:13em}
 .where-drag{display:none}
-.where-lede{margin-top:.6rem;max-width:35rem;line-height:1.42}
+.where-lede{text-wrap:balance;margin-top:.6rem;max-width:35rem;line-height:1.42}
 
 /* The year stays in view while the day goes by. On a phone it takes the light of the page behind it. */
 .where-year{position:sticky;top:0;z-index:5;padding-block:.6rem .5rem}
-.where-year::before,.where-year::after{content:"";position:absolute;z-index:-1;inset:0 -1.25rem -1.4rem;background:linear-gradient(var(--lt,#e9f1ee),var(--lb,#eef4f0));-webkit-mask-image:linear-gradient(#000 calc(100% - 1.4rem),transparent);mask-image:linear-gradient(#000 calc(100% - 1.4rem),transparent);pointer-events:none}
-.where-year::after{background:var(--night);opacity:0;transition:opacity var(--turn)}
-.is-dusk .where-year::after{opacity:1}
-/* Once the evening covers the light, the light steps away, so none of it shows through the soft edges. */
-.where-year::before,.band::before{transition:opacity 0s}
-.is-dusk :is(.where-year,.band)::before{opacity:0;transition-delay:.9s}
+.where-year::before{content:"";position:absolute;z-index:-1;inset:0 -1.25rem -1.4rem;background:linear-gradient(var(--shade),var(--shade)),linear-gradient(var(--lt,#e9f1ee),var(--lb,#eef4f0));-webkit-mask-image:linear-gradient(#000 calc(100% - 1.4rem),transparent);mask-image:linear-gradient(#000 calc(100% - 1.4rem),transparent);pointer-events:none}
 .yr{container-type:inline-size}
-.yr-total{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.75rem;letter-spacing:-.02em;line-height:1.1}
+.yr-total{font-family:Bricolage,sans-serif;font-weight:500;font-size:min(var(--most,1.75rem),100cqw / (var(--len) * .43 + 3.9));letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
 .yr-total strong{font-weight:500}
 .yr-total span{font-size:.72em;letter-spacing:-.01em}
 .yr-sum{font-size:1rem;line-height:1.35;margin-top:.1rem}
-.yr-plot,.yr-when{--pitch:calc((100cqw - var(--names) - .9rem)/52)}
-.yr-plot{position:relative;display:grid;grid-template-columns:calc(var(--pitch) * 52) .9rem 1fr;grid-template-rows:100%;height:var(--plot);margin-top:.4rem}
+.yr-plot,.yr-when{--pitch:calc((100cqw - var(--names) - var(--tie))/52)}
+.yr-plot{position:relative;display:grid;grid-template-columns:calc(var(--pitch) * 52) var(--tie) 1fr;grid-template-rows:100%;height:var(--plot);margin-top:.4rem}
 .wks{--bar:calc(var(--pitch) * .68);--unit:calc(var(--plot) / var(--scale) / 60);display:flex;align-items:flex-end;gap:calc(var(--pitch) - var(--bar));height:var(--plot);contain:layout paint}
 .wk{flex:none;display:flex;flex-direction:column;justify-content:flex-end;width:var(--bar);min-height:calc(var(--on) * var(--some,1) * 2px);border-radius:calc(var(--bar) / 2);overflow:hidden;background:var(--t-lunch)}
-.wk b{flex:none;display:block;height:calc((var(--m) * var(--k) * var(--on) + var(--e,0)) * var(--unit));background:var(--tone);box-shadow:inset 0 min(1px,var(--k) * .06px) var(--line);transition:height .5s cubic-bezier(.35,0,.2,1) calc(var(--w) * 8ms),background-color .2s,opacity .25s}
+.wk b{flex:none;display:block;height:calc((var(--m) * var(--k) * var(--on) + var(--e,0)) * var(--unit));background:var(--tone);box-shadow:inset 0 min(1px,var(--k) * .06px) var(--line);transition:height .5s cubic-bezier(.35,0,.2,1) calc(var(--w) * 8ms),opacity .25s}
 .wks:has(~ .yr-empty:not([hidden])) .wk{min-height:calc(var(--on) * 3px);opacity:.35}
-.is-back .wk b{transition-delay:calc((52 - var(--w)) * 8ms),0s,0s}
+.is-back .wk b{transition-delay:calc((52 - var(--w)) * 8ms),0s}
 /* Pointing at a session in the day picks out its part of the year. */
 .yr-plot[data-look] .wk{background:none}
 .yr-plot[data-look] .wk b{opacity:.28}
@@ -65,7 +66,9 @@
 .yr-labels span{display:block}
 .yr-name{font-weight:600}
 .yr-labels .yr-long{display:none}
-.yr-plot.is-tight{--names:9.7rem}
+/* Many sessions: the picture grows just enough for every name to have its own line. */
+.yr-plot.is-tight{--plot:max(var(--base),var(--count) * 1.14rem)}
+.is-come{animation:settle .3s .5s ease backwards}
 .is-tight .yr-labels li:not([hidden]){display:flex;gap:.35em}
 .yr-empty{position:absolute;inset:auto 0 1.4rem;max-width:25rem;line-height:1.4}
 .yr:has(.yr-empty:not([hidden])) :is(.yr-sum,.yr-when){visibility:hidden}
@@ -77,21 +80,23 @@
 /* The day. The band carries the light a little deeper than the page, and the sessions in it are drawn to scale. */
 .where-day{position:relative;height:calc(16 * var(--hour) + 8.5rem + var(--more,0) * 1px);margin-top:1.8rem}
 .band{position:absolute;left:0;top:0;width:var(--wide);height:calc(16 * var(--hour))}
-.band::before,.band::after{content:"";position:absolute;inset:-.6rem 0;border-radius:.6rem;-webkit-mask-image:linear-gradient(transparent,#000 2.4rem,#000 calc(100% - 2.8rem),transparent);mask-image:linear-gradient(transparent,#000 2.4rem,#000 calc(100% - 2.8rem),transparent)}
-.band::before{background:linear-gradient(#b4d0dc,#c4dade 13%,#dce7da 30%,#ece7d0 44%,#f5dba0 60%,#efc682 74%,#c8c290 86%,#9bbda4)}
-.band::after{background:linear-gradient(#22454c,#244a4a 13%,#2a4d45 30%,#31503f 44%,#3d543b 60%,#41553b 74%,#31543f 86%,#265648);opacity:0;transition:opacity var(--turn)}
-.is-dusk .band::after{opacity:1}
+.band::before{content:"";position:absolute;inset:-.6rem 0;border-radius:.6rem;-webkit-mask-image:linear-gradient(transparent,#000 2.4rem,#000 calc(100% - 2.8rem),transparent);mask-image:linear-gradient(transparent,#000 2.4rem,#000 calc(100% - 2.8rem),transparent)}
+.band::before{--n1:color-mix(in srgb,color-mix(in srgb,#22474f var(--deep),#8d99b0) var(--over),transparent);--n2:color-mix(in srgb,color-mix(in srgb,#2c5148 var(--deep),#8d99b0) var(--over),transparent);--n3:color-mix(in srgb,color-mix(in srgb,#28505a var(--deep),#8d99b0) var(--over),transparent);
+  background:linear-gradient(var(--n1),var(--n2) 45%,var(--n3)),linear-gradient(#b4d0dc,#c4dade 13%,#dce7da 30%,#ece7d0 44%,#f5dba0 60%,#efc682 74%,#ead6b4 86%,#b9ccd0)}
 .mo,.day-end{position:absolute;left:0;right:0;top:calc(var(--at) * var(--hour));pointer-events:none}
 .mo-text>*{pointer-events:auto}
 .mo-clock{position:absolute;left:0;top:-1.65rem;width:var(--wide);text-align:center;font-size:1.0625rem;line-height:1.5rem}
 .mo-slice{position:absolute;left:0;top:0;width:var(--wide);height:calc(var(--size) / 60 * var(--hour));border-radius:.15rem;background:var(--tone);transition:background-color .2s,opacity .25s,width .25s var(--ease),height .45s var(--ease)}
 .mo[data-state=placed] .mo-slice{width:calc(var(--wide) + .6rem);border-radius:.15rem .3rem .3rem .15rem}
-.mo[data-state=empty] .mo-slice{opacity:.2}
-.mo[data-state=empty]:has(.mo-add:is(:hover,:focus-visible)) .mo-slice{opacity:.5}
+/* An open moment is a pale place in the band. Pointing at its button fills it in. */
+.mo[data-state=empty] .mo-slice{background:#fffdf6;opacity:.62}
+.is-night .mo[data-state=empty] .mo-slice{background:var(--cream);opacity:.3}
+.mo[data-state=empty]:is(.is-near,:has(.mo-add:is(:hover,:focus-visible))) .mo-slice{background:var(--tone);opacity:.5}
 .mo-text{display:block;margin-left:calc(var(--wide) + var(--gap));transform:translateY(calc(var(--push,0) * 1px))}
 .mo>.mo-text{margin-top:-.55rem}
 .mo-head{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem}
 .mo h3{font-size:1.45rem;line-height:1.12;letter-spacing:-.015em}
+.mo-time{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .mo-says{margin-top:.2rem;font-size:1.0625rem;line-height:1.38}
 .mo-says b{font-weight:600}
 .mo-add,.mo-more button,.mo-change{min-height:3rem;border:0;background:none;font-weight:600}
@@ -113,6 +118,7 @@
 .mo-more button[disabled]{opacity:.62;text-decoration:none;cursor:default}
 .mo-note{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .8rem;font-size:1.0625rem;line-height:1.35}
 .mo-note[hidden]{display:none}
+.mo.is-open .mo-note,.mo[data-state=empty] .mo-note{margin-top:.45rem}
 .mo-note .au-undo{padding:0 .95rem 0 .75rem;font-size:1.0625rem}
 .mo[data-state=placed] .mo-add,.mo[data-state=empty] :is(.mo-says,.mo-edit,.mo-more,.mo-change),.mo.is-open .mo-says,.mo:not(.is-open) :is(.mo-edit,.mo-more){display:none}
 .day-end .mo-text{font-size:1.0625rem;line-height:1.4}
@@ -127,10 +133,10 @@
 .mo[data-state=placed] .mo-slice:hover{width:calc(var(--wide) + 1rem)}
 .mo.is-held{z-index:4}
 .mo.is-held .mo-slice{cursor:grabbing;box-shadow:0 .5rem 1.1rem -.3rem #0b211d8c}
-.mo.is-near:not(.is-held) .mo-slice{opacity:.5}
 .mo.is-near:not(.is-held) h3{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.22em;text-decoration-color:var(--tone)}
 
 /* Weeks missed. */
+.off-spot{scroll-margin-top:.75rem}
 .off-after{padding-bottom:3rem}
 .off-row{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
 .off-name{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.35rem;letter-spacing:-.01em}
@@ -148,13 +154,13 @@
 .after .au-fact+.au-fact{margin-top:1.8rem}
 .after-app-says{margin-bottom:1.4rem;text-align:center}
 .au-day .au-footer{width:auto;margin:0;padding-inline:max(1.25rem,calc(50% - 23rem));background:#0f2a26;color:var(--cream)}
-html:not(.is-live) .after{padding-top:8rem;background:linear-gradient(#f3d3a4,var(--night) 11rem)}
+html:not(.is-live) .after{padding-top:8rem;background:linear-gradient(#f3d3a4,#b9b0aa 3rem,#5c6b80 7rem,var(--night) 11rem)}
 html:not(.is-live) .where-year::before{display:none}
-@media (max-width:73.99rem){html:not(.is-live) .where-year{position:static}}
+@media (max-width:73.99rem){html:not(.is-live) .where-year{position:relative}}
 html:not(.is-live) .au-day :is(.mo-add,.mo-change,.au-step button){display:none}
 
-/* The app page on the phone. */
-.after-app{--edge:#fbfaf5b3;--t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed)}
+/* The app page on the phone. The pinned year is gone by then, so a link here needs only a little air. */
+.after-app{scroll-margin-top:calc(1.5rem - var(--roof,0px));--edge:#fbfaf5b3;--t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed)}
 .au-day .au-phone-screen{--au-focus:#0b6957}
 .app h3{font-size:1.2rem}
 .app-block{margin-top:1.25rem}
@@ -187,31 +193,43 @@ html:not(.is-live) .au-day :is(.mo-add,.mo-change,.au-step button){display:none}
 
 /* A session arriving in the day. */
 .mo.is-new .mo-slice{animation:arrive .6s var(--ease)}
-.mo.is-open :is(.mo-edit,.mo-more),.mo.is-fresh .mo-says,.mo-note:not([hidden]){animation:settle .35s ease}
+.mo.is-fresh .mo-says,.mo-note:not([hidden]){animation:settle .35s ease}
+/* The words below move out of the way first. */
+.mo.is-open :is(.mo-edit,.mo-more),.mo.is-new .mo-note:not([hidden]){animation:settle .3s .12s ease backwards}
 
-@media (max-width:39.99rem) and (max-height:46rem){.au-day{--plot:7rem}}
+@media (max-width:39.99rem) and (max-height:46rem){.au-day{--base:7rem}}
 @media (max-width:23rem){
-  .au-day{--wide:3.1rem;--gap:1rem}
-  .yr-total{font-size:1.4rem}
-  .yr-plot+.yr-when{display:flex;justify-content:space-between}
-  .yr-plot+.yr-when div{position:static;padding:0;border:0}
+  .au-day{--wide:3.1rem;--gap:1rem;--names:5.2rem;--tie:.7rem}
+  .yr-total{--most:1.4rem}
+  .mo-more{column-gap:.8rem}
   .mo-steps .au-step{width:100%}
   .mo-steps .au-step button{width:3rem;height:3rem}
   .mo-steps output{flex:1;min-width:0!important;padding-inline:.1rem;font-size:1.0625rem}
 }
 @media (max-width:39.99rem){
-  .is-tight+.yr-when{display:flex;justify-content:space-between}
-  .is-tight+.yr-when div{position:static;padding:0;border:0}
+  .is-tight [data-label-hours]{display:none}
+  .yr-when div:first-child{left:0;padding-left:0;border:0}
+  /* The sum steps aside while the note with Undo is there. */
+  .mo-edit:has(+ .mo-note:not([hidden])) .mo-sum,.day-lead{display:none}
+  .is-away .mo-time{clip-path:none;width:auto;height:auto;left:0;bottom:calc(100% + .1rem);font:400 1.0625rem/1.4 Atkinson,sans-serif;letter-spacing:0;animation:settle .3s .25s ease backwards}
+}
+/* Narrow phones have room for two of the three, and the year is already said in full above. */
+@media (max-width:23.99rem){
+  .yr-when{display:flex}
+  .yr-when div{position:static}
+  .yr-when div:first-child{box-sizing:border-box;min-width:calc(25 * var(--pitch));padding-right:.35rem}
+  .yr-when div:nth-child(2){padding-left:.5rem;border:0;background:linear-gradient(currentColor,currentColor) 0 .15rem/1.5px 1rem no-repeat}
+  .yr-when div:last-child{display:none}
 }
 /* Whole pixels keep every bar and every gap the same width. */
 @supports (width:round(down,5px,2px)){
-  .yr-plot,.yr-when{--pitch:round(down,(100cqw - var(--names) - .9rem)/52,var(--snap))}
+  .yr-plot,.yr-when{--pitch:round(down,(100cqw - var(--names) - var(--tie))/52,var(--snap))}
   .wks{--bar:round(var(--pitch) * .68,var(--snap))}
   .app-shape .wks{--pitch:round(down,100cqw/52,var(--snap));width:calc(var(--pitch) * 52)}
   @media (min-width:40rem){.app-shape .wks{--pitch:round(100cqw/52,var(--snap))}}
 }
 @media (min-width:40rem){
-  .au-day{--wide:5.5rem;--gap:1.9rem;--plot:12rem;--names:9.2rem}
+  .au-day{--wide:5.5rem;--gap:1.9rem;--base:12rem;--names:9.2rem}
   .mo h3{font-size:1.7rem}
   .mo-long{display:inline}
   .mo-brief{display:none}
@@ -219,27 +237,29 @@ html:not(.is-live) .au-day :is(.mo-add,.mo-change,.au-step button){display:none}
   .yr-labels .yr-brief{display:none}
   .yr-plot.is-tight,.is-tight+.yr-when{--names:14.6rem}
 }
-@media (min-width:40rem) and (max-width:73.99rem) and (max-height:56rem){.au-day{--plot:8.6rem}}
+@media (min-width:40rem) and (max-width:73.99rem) and (max-height:56rem){.au-day{--base:8.6rem}}
 /* On a phone held sideways the year scrolls with the page, so the day has room. */
-@media (max-height:30rem) and (max-width:73.99rem){.where-year{position:static}}
+@media (max-height:30rem) and (max-width:73.99rem){.where-year{position:relative}}
 @media (min-width:74rem){
-  .au-day{--wide:6rem;--plot:clamp(12.5rem,100svh - 30.6rem,31rem)}
+  .au-day{--wide:6rem;--base:clamp(12.5rem,100svh - 30.6rem,31rem)}
   .mo-steps .au-step:first-child output{min-width:7rem}
   .yr-when div{padding-left:.45rem}
-  .where-drag{display:inline}
+  .where-drag{display:block}
   .where{width:min(100% - 4rem,82rem);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,37.4rem);grid-template-rows:auto 1fr;column-gap:4rem;align-items:start}
   .au-day .au-header{width:min(100% - 4rem,82rem)}
   .where-day{grid-column:2;grid-row:1/3;margin-top:.6rem}
   .where-open{grid-column:1;grid-row:1;padding-block:1.1rem 1.4rem}
   .where-year{grid-column:1;grid-row:2;top:clamp(1.6rem,11svh,6.5rem);padding:0}
-  .where-year::before,.where-year::after{display:none}
+  .where-year::before{display:none}
   .au-day .au-footer{padding-inline:max(2rem,calc(50% - 41rem))}
-  .yr-total{font-size:min(2.6rem,8.3cqw)}
+  .yr-total{--most:2.6rem}
   .yr-total span{font-size:.6em}
   .yr-sum{font-size:1.125rem}
   .yr-plot{margin-top:-1.3rem}
   .off-side{display:block;padding:1rem 0 0}
   .off-after{display:none}
+  /* A link to the weeks missed leads to the year, where they stand on a wide screen. */
+  .off-spot{grid-area:2/1;align-self:start;scroll-margin-top:clamp(1.6rem,11svh,6.5rem)}
   .off-says{max-width:none;font-size:1.0625rem}
   .mo h3{font-size:1.85rem}
   .after-in{width:min(100% - 4rem,82rem);grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4.5rem;padding-block:4.5rem 5.5rem;align-items:center}
