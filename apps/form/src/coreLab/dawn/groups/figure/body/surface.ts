@@ -17,8 +17,10 @@ export function swell(row: ArrayLike<number>, bind: readonly number[][], names: 
   const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * 7 + 4 + k] - row[c * 7 + 4 + k]), 0) - (bind[s][1] - bind[c][1]);
   return up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from));
 }
+/** How much of that swelling reaches a point on the skin. */
+export const swellAt = (x: number, y: number, z: number): number => Math.exp(-[Math.abs(x), y, z].reduce((n, p, k) => n + ((p - SWELL.at[k]) / SWELL.size[k]) ** 2, 0));
 
-function normals(p: Float32Array, f: Uint32Array): Float32Array {
+export function normals(p: Float32Array, f: Uint32Array): Float32Array {
   const n = new Float32Array(p.length);
   for (let i = 0; i < f.length; i += 3) {
     const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
@@ -29,8 +31,10 @@ function normals(p: Float32Array, f: Uint32Array): Float32Array {
   return n;
 }
 
+/** Everything lower than this is shoe. */
+export const SHOE_TOP = 0.088;
 // Where the clothes end, in metres on the body standing still.
-const SHIRT_HEM = 0.875, WAIST = 0.965, SHORTS_HEM = 0.575, SHOE_TOP = 0.088, SOCK_TOP = 0.15, SHOULDER = [0.176, 1.338, -0.0045], ELBOW = [0.2925, 1.0936, -0.0031], SLEEVE = 0.63;
+const SHIRT_HEM = 0.875, WAIST = 0.965, SHORTS_HEM = 0.575, SOCK_TOP = 0.15, SHOULDER = [0.176, 1.338, -0.0045], ELBOW = [0.2925, 1.0936, -0.0031], SLEEVE = 0.63;
 const UPPER = ELBOW.map((e, k) => e - SHOULDER[k]), UPPER_SQ = UPPER.reduce((n, u) => n + u * u, 0), UPPER_LONG = Math.sqrt(UPPER_SQ);
 const step01 = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** 0 at the shoulder, 1 at the elbow. */

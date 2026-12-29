@@ -29,7 +29,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
   /** Changes when the box should take the keyboard. */
   focus: number;
 }) {
-  const { inset } = useRoomy();
+  const { inset, large } = useRoomy();
   const input = useRef<TextInput>(null);
   const [tray, open] = useState(adding);
   const [typing, type] = useState(false);
@@ -44,7 +44,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
     if (Platform.OS !== 'web' || !(node instanceof HTMLElement)) return;
     node.style.setProperty('height', 'auto');
     node.style.setProperty('height', `${node.scrollHeight}px`);
-  }, [text]);
+  }, [text, large]);
   useEffect(() => { if (focus > 0) { open(false); input.current?.focus(); } }, [focus]);
   const ready = text.trim().length > 0;
   const post = () => { if (!ready) return; const words = text.trim(); setText(''); send(words); };
@@ -80,7 +80,7 @@ export function Composer({ theme, tone, group, writing, stop, send, log, share, 
         )}
         <View style={[styles.box, { borderColor: typing ? c.own : theme.line }]}>
           <TextInput ref={input} accessibilityLabel={label} aria-label={label} value={text} onChangeText={setText} multiline maxLength={600} numberOfLines={1}
-            placeholder={writing.kind === 'reply' ? 'Write your reply' : writing.kind === 'edit' ? '' : 'Write a message'} placeholderTextColor={theme.muted}
+            placeholder={writing.kind === 'reply' ? large ? 'Reply' : 'Write your reply' : writing.kind === 'edit' ? '' : large ? 'Message' : 'Write a message'} placeholderTextColor={theme.muted}
             onFocus={() => { open(false); type(true); }} onBlur={() => type(false)} style={[styles.input, look.type.body, { fontFamily: theme.body, color: theme.ink }]} {...key} />
         </View>
         <PressFeedback accessibilityLabel={writing.kind === 'reply' ? 'Send reply' : writing.kind === 'edit' ? 'Save your message' : `Send to ${group}`} disabled={!ready} onPress={post}

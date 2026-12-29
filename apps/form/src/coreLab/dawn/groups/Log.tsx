@@ -18,8 +18,9 @@ type LogSet = { id: string; reps: number; kg: number };
 const stepOf: Record<Unit, number> = { lb: 5, kg: 2.5 };
 
 function Stepper({ theme, name, value, less, more }: { theme: Theme; name: string; value: string; less?(): void; more(): void }) {
+  const { large } = useRoomy();
   return (
-    <View style={styles.stepper} accessibilityRole="adjustable" accessibilityLabel={name} accessibilityValue={{ text: value }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+    <View style={[styles.stepper, large && styles.wholeRow]} accessibilityRole="adjustable" accessibilityLabel={name} accessibilityValue={{ text: value }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={event => event.nativeEvent.actionName === 'increment' ? more() : less?.()}>
       <PressFeedback accessibilityLabel={`${name === 'reps' ? 'Fewer' : 'Less'} ${name}`} disabled={!less} onPress={less} style={[styles.step, { backgroundColor: theme.soft }, !less && p.faded]}><Icon name="minus" size={22} color={theme.ink} /></PressFeedback>
       <View style={[p.fill, styles.value]}><Beat beat={value}><T theme={theme} role="strong" style={p.center}>{value}</T></Beat></View>
@@ -146,6 +147,7 @@ const styles = StyleSheet.create({
   set: { minWidth: size.setMark, borderRadius: r.bubble, alignItems: 'center', paddingHorizontal: s.x10, paddingVertical: s.x6 },
   steppers: { flexDirection: 'row', flexWrap: 'wrap', gap: s.x10 },
   stepper: { flexGrow: 1, flexBasis: size.option, flexDirection: 'row', alignItems: 'center' },
+  wholeRow: { flexBasis: '100%' },
   step: { width: size.touch, height: size.touch, borderRadius: r.full, alignItems: 'center', justifyContent: 'center' },
   value: { alignItems: 'center' },
   removed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: s.x14 },
