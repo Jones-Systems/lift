@@ -203,7 +203,8 @@ export function Session({ initial: asked, onLeave }: { initial?: Stage; /** Told
               </>
             ) : (
               <>
-                <Cue key={`${item.row.key}-${k}`} cues={item.row.move.cues} first={k % 3} tight={large || box.h < 660} />
+                {hasFigure(item.row.move.id) ? <Cue key={`${item.row.key}-${k}`} cues={item.row.move.cues} first={k % 3} tight={large || box.h < 660} />
+                  : large || box.h < 660 ? null : <View style={[st.cue, st.forWhat]}><T role="label" tone="glow" style={st.purpose}>What it’s for</T><T role="note">{`${item.row.move.does}.`}</T></View>}
                 {editing !== null ? <Button testID="session-save" label={stage === 'rest' ? 'Save and go back to resting' : `Save set ${editing + 1}`} onPress={() => setEditing(null)} />
                   : !started ? <Button testID="session-start" label="Start the first set" onPress={begin} />
                     : item.row.move.unit === 'seconds' ? <Hold key={`hold-${item.row.key}-${k}`} seconds={set.reps} live={running} onY={setButtonY} onLog={(reps) => log({ ...set, reps })} />
@@ -277,7 +278,7 @@ function CueText({ children, lines, small }: { children: string; lines?: number;
 
 /** A timed hold: started by the person, stopped by the person or by reaching the time, and only then logged. */
 function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; onLog: (seconds: number) => void; onY: (y: number) => void }) {
-  const clock = useRef(createClock()).current, [on, setOn] = useState(false), now = Math.min(seconds, useSeconds(clock, on && live)), over = now >= seconds;
+  const { large } = useLook(), clock = useRef(createClock()).current, [on, setOn] = useState(false), now = Math.min(seconds, useSeconds(clock, on && live)), over = now >= seconds;
   useEffect(() => { if (on && live && !over) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, live, on, over]);
   return (
     <>
@@ -287,9 +288,9 @@ function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; o
         </View>
       ) : null}
       <View onLayout={(e) => onY(e.nativeEvent.layout.y)}>
-        {!on ? <Button testID="session-hold" label={`Start ${seconds} seconds`} onPress={() => setOn(true)} /> : <Button testID="session-log" label={over ? `Log ${seconds} seconds` : `Stop and log ${Math.max(1, now)} ${now > 1 ? 'seconds' : 'second'}`} onPress={() => onLog(Math.max(1, now))} />}
+        {!on ? <Button testID="session-hold" label={large ? 'Start' : `Start ${seconds} seconds`} hint={large ? `${seconds} seconds` : undefined} onPress={() => setOn(true)} /> : <Button testID="session-log" label={over ? `Log ${seconds} seconds` : `Stop and log ${Math.max(1, now)} ${now > 1 ? 'seconds' : 'second'}`} onPress={() => onLog(Math.max(1, now))} />}
       </View>
-      {on ? null : <Button testID="session-log-untimed" kind="quiet" label="Log it without timing" onPress={() => onLog(seconds)} />}
+      {on ? null : <Button testID="session-log-untimed" kind="quiet" hint="Logs the set without timing it" label={large ? 'No timer' : 'Log it without timing'} onPress={() => onLog(seconds)} />}
     </>
   );
 }
@@ -299,11 +300,11 @@ function Hold({ seconds, live, onLog, onY }: { seconds: number; live: boolean; o
 function Working({ item, k, set, count, whole, editing, covered, room, onChange, onEdit, note, onHurts, onSwap }: {
   item: Item; k: number; set: SetPlan; count: number; whole: boolean; editing: boolean; covered: boolean; /** Height between the header and the deep side. */ room: number; onChange: (next: SetPlan) => void; onEdit: (k: number) => void; note: ReactNode; onHurts: () => void; onSwap: () => void;
 }) {
-  const f = useFlow(), { unit } = f.a, { reduce, large, width, scale } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
+  const f = useFlow(), { unit } = f.a, { reduce, large, width, scale, height } = useLook(), { move } = item.row, [stopped, setStopped] = useState(false), [none, setNone] = useState(false), [head, setHead] = useState(80), [numbers, setNumbers] = useState(74);
   const figure = hasFigure(move.id) && !none, seconds = move.unit === 'seconds', step = seconds ? 5 : 1, hand = move.tool === 'dumbbells' ? ' each hand' : '';
   // With little height the links stand beside the figure, so the numbers keep their place above the deep side.
   // With large text it takes exactly the height that is left, and stands below the links when that is too little to see it.
-  const beside = figure && !large && room < 420, spare = room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 6 : LINKS + 14), after = large && spare < 90;
+  const early = large || (!figure && height < 660), beside = figure && !large && room < 420, spare = room - head - (whole ? 0 : numbers) - (beside ? 8 : large ? 6 : LINKS + 14), after = large && spare < 90;
   const tall = after ? 200 : large ? Math.min(420, spare > 260 ? spare - 54 : spare) : Math.max(beside ? 96 : 130, Math.min(420, spare));
   const aim = seconds ? `${set.reps} seconds${set.weight === null ? '' : ` at ${set.weight} ${unit}${hand}`}` : set.weight === null ? `${set.reps} reps` : `${set.reps}${move.unit === 'each side' ? ' each side' : ''} at ${set.weight} ${unit}${hand}`;
   const done = item.done.length && !editing ? item.done.map((s, j) => (
@@ -329,14 +330,14 @@ function Working({ item, k, set, count, whole, editing, covered, room, onChange,
         <T role="strong" tone="green" testID="session-target">{whole ? `${item.done.length} sets logged` : editing ? `Set ${k + 1}, as you logged it` : `Set ${k + 1} of ${count}${large ? '' : width < 350 || scale > 1.1 || (seconds && set.weight !== null) ? `. ${aim}` : `. Aim for ${aim}`}`}</T>
         {done && !beside && !large ? <View style={st.doneRow}>{done}</View> : null}
       </View>
-      {large ? steppers : null}
+      {early ? steppers : null}
       {after ? links : null}
       <View style={[st.picture, { minHeight: figure ? tall : undefined }]}>
         {beside ? <View style={st.beside}><View style={st.besideFigure}>{picture}</View><View style={st.besideWords}>{done}{swap}{hurts}</View></View> : picture}
         {note ? <View style={figure ? st.note : st.noteBelow}>{note}</View> : null}
       </View>
       {after ? null : links}
-      {large ? null : steppers}
+      {early ? null : steppers}
     </ScrollView>
   );
 }
@@ -365,6 +366,9 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   }, [clock, level, reduce, runs, span, total]);
   const coarse = Math.ceil(left / 5);
   useEffect(() => { if (reduce) level.value = (coarse * 5) / span; }, [coarse, level, reduce, span]);
+  // An answer may stand just below the edge with large text, so it is brought into view.
+  const scroll = useRef<ScrollView>(null), place = useRef({ view: 0, feel: 0 });
+  const showSaid = (y: number, h: number) => { const end = place.current.feel + y + h + 10; if (end > place.current.view) scroll.current?.scrollTo({ y: end - place.current.view, animated: !reduce }); };
   const by = (s: number) => { if (total + s - clock.read() <= 1) onDone(); else onTotal(total + s); };
   const tight = height < 620, row = height < 700 && !large, size = Math.round((tight ? 66 : 96) * (large ? 1.12 : 1));
   const back = <Button testID="rest-back" kind="quiet" label={`Back to set ${item.done.length}`} onPress={onBack} />;
@@ -376,7 +380,7 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
   );
   return (
     <>
-      <ScrollView testID="rest-scroll" style={st.fill} contentContainerStyle={[st.rest, tight && st.restTight]} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroll} testID="rest-scroll" onLayout={(e) => { place.current.view = e.nativeEvent.layout.height; }} style={st.fill} contentContainerStyle={[st.rest, tight && st.restTight]} showsVerticalScrollIndicator={false}>
         {note ? <Changed testID="rest-logged" text={large ? note.text.replace(' logged.', ':') : note.text} onUndo={onUndo} /> : null}
         <View style={st.clock}>
           {nudge(-15)}
@@ -384,12 +388,12 @@ function Rest({ item, then, clock, total, runs, level, bottom, unit, note, onUnd
           {nudge(15)}
         </View>
         {large || tight ? null : told}
-        <View style={st.feel}>
+        <View style={st.feel} onLayout={(e) => { place.current.feel = e.nativeEvent.layout.y; }}>
           <T role="label" tone="glow" style={st.feelHead}>{item.row.move.unit === 'seconds' ? 'Could you have gone longer?' : row ? 'Could you have done more?' : 'How was that?'}</T>
           <View accessibilityRole="radiogroup" style={row ? st.feelRow : undefined}>
             {feelsFor(item.row.move).map((x) => <FeelRow key={x.id} brief={row ? x.brief : undefined} testID={`rest-feel-${x.id}`} title={x.title} selected={feel === x.id} onPress={() => setSaid(onFeel(x.id, base))} />)}
           </View>
-          {said && feel ? <View style={st.said}><Changed testID="rest-changed" text={said.text} onUndo={() => { setRun(base); setSaid(null); }} /></View> : null}
+          {said && feel ? <View style={st.said} onLayout={(e) => showSaid(e.nativeEvent.layout.y, e.nativeEvent.layout.height)}><Changed testID="rest-changed" text={said.text} onUndo={() => { setRun(base); setSaid(null); }} /></View> : null}
         </View>
         {large || tight ? told : null}
         {large && tight ? back : null}
@@ -427,7 +431,7 @@ const st = StyleSheet.create({
   root: { ...StyleSheet.absoluteFill, overflow: 'hidden' }, fill: { flex: 1 }, center: { textAlign: 'center' }, tabular: { fontVariant: ['tabular-nums'] }, under: { textDecorationLine: 'underline' }, wrap: { flexWrap: 'wrap' },
   bar: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }, barButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, pause: { width: 32, height: 32, borderRadius: 16, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }, time: { flex: 1, minHeight: 48, flexDirection: 'row', gap: 10, paddingRight: 24, alignItems: 'center', justifyContent: 'center' },
   plate: { position: 'absolute', left: 0, right: 0, top: 0, borderTopLeftRadius: CORNER, borderTopRightRadius: CORNER, overflow: 'hidden' }, whole: { position: 'absolute', left: 0, right: 0, top: 0 },
-  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 }, hold: { flexDirection: 'row', alignItems: 'baseline', gap: 10 }, holdNumber: { fontSize: 56, lineHeight: 60 }, cueTight: { minHeight: 44, justifyContent: 'center' },
+  panel: { position: 'absolute', left: 0, right: 0, top: 0, paddingTop: 12, paddingHorizontal: gutter, gap: 8 }, cue: { gap: 2 }, cueHead: { flexDirection: 'row', alignItems: 'center' }, cueTab: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' }, cueLine: { width: 18, height: 2, borderRadius: 1 }, cueText: { minHeight: 56 }, purpose: { paddingTop: 10 }, forWhat: { paddingBottom: 10 }, hold: { flexDirection: 'row', alignItems: 'baseline', gap: 10 }, holdNumber: { fontSize: 56, lineHeight: 60 }, cueTight: { minHeight: 44, justifyContent: 'center' },
   work: { flexGrow: 1, paddingBottom: 14 }, head: { paddingHorizontal: gutter, paddingTop: 4, gap: 2 }, doneRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16 }, doneSet: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   steps: { paddingHorizontal: gutter, paddingVertical: 14, gap: 12 }, stepsClose: { gap: 6, paddingVertical: 6 }, stepLine: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, stepNumber: { width: 18 }, note: { position: 'absolute', left: gutter - 8, right: gutter - 8, bottom: 2 },
   noteBelow: { paddingHorizontal: gutter - 8 }, picture: { flexGrow: 1, justifyContent: 'center' }, beside: { flexDirection: 'row', alignItems: 'center', paddingRight: gutter }, besideFigure: { flex: 1 }, besideWords: { alignItems: 'flex-start' },

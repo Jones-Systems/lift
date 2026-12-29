@@ -119,7 +119,7 @@ const PLANS: Record<string, Plan> = {
   'dumbbell-row': { file: dumbbellRow, view: [0.95, 0.08], clip: toTheRibs },
   'overhead-press': { file: dumbbellPress, view: [0.5, 0.05], clip: overhead },
   'biceps-curl': { file: bicepsCurl, view: [0.62, 0.06] },
-  march: { file: march, view: [0.8, 0.06], still: 0.25, clip: marching },
+  march: { file: march, view: [0.8, 0.06], still: 0.75, clip: marching },
   'stand-one': { file: standOne, view: [-0.75, 0.08], furniture: counterBeside(0.34, 0.1), clip: onOneLeg },
   'bench-press': { file: benchPress, view: [1.05, 0.22], furniture: bench(0.42), clip: besideTheChest },
   'step-up': { file: stepUp, view: [1.05, 0.1], furniture: step(), still: 0.26, clip: ontoStep },

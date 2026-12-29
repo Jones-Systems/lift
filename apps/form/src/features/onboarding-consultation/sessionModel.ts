@@ -84,9 +84,9 @@ export function nudge(set: SetPlan, move: Move, unit: Unit, by: 1 | -1): SetPlan
 }
 
 export const amount = (set: SetPlan, move: Move) => (move.unit === 'seconds' ? `${set.reps} seconds` : `${set.reps} reps${move.unit === 'each side' ? ' each side' : ''}`);
-/** "10 at 8 lb", "10 reps", "20 seconds". */
+/** "10 at 8 lb", "10 reps", "30 sec at 10 lb". */
 export function brief(set: SetPlan, move: Move, unit: Unit): string {
-  if (move.unit === 'seconds') return `${set.reps}\u00a0sec${set.weight === null ? '' : `, ${set.weight}\u00a0${unit}`}`;
+  if (move.unit === 'seconds') return `${set.reps}\u00a0sec${set.weight === null ? '' : `\u00a0at\u00a0${set.weight}\u00a0${unit}`}`;
   return set.weight === null ? `${set.reps}\u00a0reps` : `${set.reps}\u00a0at\u00a0${set.weight}\u00a0${unit}`;
 }
 export const inFull = (set: SetPlan, move: Move, unit: Unit) => `${amount(set, move)}, ${weightWords(set.weight, move, unit)}`;

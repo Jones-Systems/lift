@@ -358,7 +358,7 @@ const startsAt = (steps: readonly WarmStep[], i: number) => steps.slice(0, i).re
 const whole = (steps: readonly WarmStep[]) => startsAt(steps, steps.length);
 const stepAt = (steps: readonly WarmStep[], now: number) => { let i = 0; while (i < steps.length - 1 && now >= startsAt(steps, i + 1)) i += 1; return i; };
 
-export function Warmup({ steps, clock, running, started, look, room }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean; look: 'a' | 'b' | 'c'; /** Height between the header and the deep side, 0 until it is known. */ room: number }) {
+export function Warmup({ steps, clock, running, started, look, room }: { steps: readonly WarmStep[]; clock: Clock; running: boolean; started: boolean; look: 'a' | 'b' | 'c' | 'd'; /** Height between the header and the deep side, 0 until it is known. */ room: number }) {
   const { c, reduce, height, large, width } = useLook(), [, redraw] = useState(0), now = useSeconds(clock, running), at = stepAt(steps, now), total = whole(steps), left = Math.max(0, total - now);
   useEffect(() => { if (running && left > 0) clock.start(); else clock.stop(); return () => clock.stop(); }, [clock, left, running]);
   // The figure takes the height that is left before the start, and keeps it when the deep side gets smaller.
