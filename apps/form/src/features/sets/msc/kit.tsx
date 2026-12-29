@@ -149,11 +149,11 @@ export function doing(session: Session): string {
 export const OUTPUT = { headphones: 'Through your headphones', phone: 'From the phone’s speaker', out: 'Headphones are out', screen: 'On the screen, without sound' } as const;
 /** The headphones came out, or there is no sound. Nothing starts from the speaker unless it is chosen. */
 export function SoundNote({ session, style }: { session: Session; style?: StyleProp<ViewStyle> }) {
-  const look = useLook(), { s: x, choose } = session, plain = { backgroundColor: look.surface };
+  const look = useLook(), { large } = useEnv(), { s: x, choose } = session, plain = { backgroundColor: look.surface };
   if (x.sound !== 'out') return null;
   return (
     <Arrive id="out" style={style}><View testID="msc-out" accessibilityLiveRegion="polite" style={[s.panel, { backgroundColor: look.alertWash }]}>
-      <T r="strong">Your headphones came out</T><T r="small" soft>Reading has stopped. Your cues are still on the screen.</T>
+      <T r="strong">Your headphones came out</T>{large ? null : <T r="small" soft>Reading has stopped. Your cues are still on the screen.</T>}
       <View style={s.wrap}><Chip style={plain} label="They’re back in" onPress={() => choose('headphones')} testID="msc-back-in" /><Chip style={plain} label="Use the speaker" onPress={() => choose('phone')} testID="msc-speaker" /><Chip style={plain} label="Screen only" onPress={() => choose('screen')} testID="msc-screen-only" /></View>
     </View></Arrive>
   );

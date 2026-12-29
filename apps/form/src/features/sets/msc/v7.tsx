@@ -3,7 +3,7 @@
 // for you to be ready.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { AddCue, Before, Btn, Changed, Chip, g, IconBtn, itemOf, Line, MusicRow, OutputRow, SetFrame, SetTop, SoundNote, Switch, T, useLook, VoiceButton, Words, type VersionProps } from './kit';
+import { AddCue, Before, Btn, Changed, Chip, g, IconBtn, itemOf, Line, MusicRow, OutputRow, SetFrame, SetTop, SoundNote, Switch, T, useEnv, useLook, VoiceButton, Words, type VersionProps } from './kit';
 import { lasts, moveOf, MOVES, REP, rounds, secondsWord, speedWord, spoken, timesWord, type Cue, type Item, type MoveId, type Note, type Pace, type State } from './model';
 import { from, useSession, type Session } from './session';
 import { sp, z } from './tokens';
@@ -73,7 +73,7 @@ export default function V7({ start }: VersionProps) {
 
 /** What is being said, and which moment of the set this is. */
 function Going({ x, step, place, plan, onSay, onLast }: { x: Session; step: number | null; place: readonly Cue[]; plan: Plan; onSay: (n: number) => void; onLast: () => void }) {
-  const { s, r, id } = x, begun = step !== null && s.on && s.sound !== 'out', at = step ?? 0, settling = at < place.length, now = r.now && !r.now.preview ? r.now : null, ending = !!now?.item.key.startsWith('last-'), heard = useRef('');
+  const { large } = useEnv(), { s, r, id } = x, begun = step !== null && s.on && s.sound !== 'out', at = step ?? 0, settling = at < place.length, now = r.now && !r.now.preview ? r.now : null, ending = !!now?.item.key.startsWith('last-'), heard = useRef('');
   useEffect(() => { heard.current = ''; }, [id, s.set, settling]);
   if (now?.item.text && !settling) heard.current = now.item.text;
   const during = cuesIn(s, id, plan, 'during'), last = cuesIn(s, id, plan, 'last'), text = settling ? place[at].text : heard.current || during[0]?.text || last[0]?.text || 'Quiet for this part', saying = now?.phase === 'say' && !!now.item.text;
@@ -81,7 +81,7 @@ function Going({ x, step, place, plan, onSay, onLast }: { x: Session; step: numb
   const doing = !s.on ? 'Not read aloud' : s.sound === 'out' ? 'Waiting. Nothing is being read' : !begun ? 'Ready when you are' : over ? 'Finished for this set' : settling ? `${at + 1} of ${place.length} · ${saying ? 'reading now' : 'waiting for you'}` : saying ? 'Reading now' : ending ? 'About two reps left' : 'Quiet while you lift';
   return (
     <>
-      <Steps now={begun && !over ? moment : null} />
+      {large && s.sound === 'out' ? null : <Steps now={begun && !over ? moment : null} />}
       <View style={g.middle}>
         <T r="small" soft testID="msc-doing">{doing}</T>
         <Words now={now?.item.text === text ? now : null} text={text} style={g.t2} testID="msc-cue" />
