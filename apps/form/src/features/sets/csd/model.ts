@@ -243,6 +243,6 @@ export const VERSIONS = [
   '6. Refined: the long page on your planning day',
   '7. Refined: the questions you want answered',
   '8. Clinical: one smooth scale for everything',
-  '9. Clinical: arrange it and save it by name',
+  '9. Clinical: more while you rest',
   '10. Clinical: borrow the full picture',
 ] as const;

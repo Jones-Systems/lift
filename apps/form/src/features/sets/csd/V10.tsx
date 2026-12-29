@@ -20,7 +20,7 @@ function Full({ app }: { app: App }) {
 }
 
 export default function V10({ state }: { state: StateName }) {
-  const app = useApp(state), { short } = useUI(), screen = app.screen, first = movesOf(app.account)[0];
+  const app = useApp(state), { short, scale } = useUI(), screen = app.screen, first = movesOf(app.account)[0], big = scale > 1.4;
   const [loan, setLoan] = useState<Loan | null>(state === 'back' ? 'stay' : null), [choosing, setChoosing] = useState(false), [ended, setEnded] = useState<Loan | null>(null), [used, setUsed] = useState(state !== 'start' && state !== 'new'), [asked, setAsked] = useState(false);
   const inSet = screen === 'set' && app.workout.status === 'on', options: readonly Loan[] = app.workout.status === 'on' ? (inSet ? ['look', 'set', 'workout', 'stay'] : ['look', 'workout', 'stay']) : ['look', 'stay'];
   const give = (event: Parameters<typeof loanEnds>[1]) => { setEnded(null); setChoosing(false); if (loan && loanEnds(loan, event)) { setEnded(loan); setLoan(null); } };
@@ -51,11 +51,11 @@ export default function V10({ state }: { state: StateName }) {
           {loan ? <>{back ?? bar}{Head(WORKOUT.name, `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`, 30)}<Rise key="full"><Full app={app} /></Rise></> : (
             <><Box row just="space-between" align="center"><T c="soft" flex={1}>{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`}</T>{button}</Box>{bar}{hint}
               <Box flex={1} just="center" gap={6}><T s={20} c="soft">{WORKOUT.name} starts with</T><T s={short ? 38 : 46} f="title" head>{first.name}</T>
-                <Box row align="center" gap={6}><Box gap={18} pt={8}><Box><T s={44} w={7} lh={1.05}>{`3 × ${first.reps}`}</T><T c="soft">sets and reps</T></Box><Box><T s={44} w={7} lh={1.05}>{kg(first.kg)}</T><T c="soft">to start with</T></Box></Box><Box flex={1} align="flex-end"><Person move={first} h={short ? 170 : 250} w={short ? 190 : 230} /></Box></Box></Box></>
+                <Box row={!big} align={big ? undefined : 'center'} gap={6}><Box gap={18} pt={8}><Box><T s={44} w={7} lh={1.05}>{`3 × ${first.reps}`}</T><T c="soft">sets and reps</T></Box><Box><T s={44} w={7} lh={1.05}>{kg(first.kg)}</T><T c="soft">to start with</T></Box></Box><Box flex={big ? undefined : 1} align={big ? 'center' : 'flex-end'}><Person move={first} h={short ? 170 : 250} w={short ? 190 : 230} /></Box></Box></Box></>
           )}
           <Care account={app.account} />{loan ? null : <Credit />}
         </Page>
-      ) : app.tab === 'workout' ? <SetScreen app={live} corner={button} under={bar}>{loan ? <Rise key="full"><Full app={app} /></Rise> : hint}</SetScreen> : (
+      ) : app.tab === 'workout' ? <SetScreen app={live} corner={button} under={bar}>{loan ? <Rise key="full"><Full app={app} /></Rise> : <>{hint}<Box align="center"><Person move={app.move} h={short ? 130 : 230} w={300} /></Box></>}</SetScreen> : (
         <Page id="progress" grow gap={18}>
           {loan ? <>{bar}{Head('Progress', app.account === 'new' ? 'Nothing logged yet' : `Last 8 full weeks, ${factsOf(app.account).range}`, 28)}<Rise key="full"><Full app={app} /></Rise></> : (
             <><Box row just="space-between" align="center"><T c="soft" flex={1}>Progress</T>{button}</Box>{bar}{hint}

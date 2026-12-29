@@ -48,7 +48,7 @@ function Fill({ app, value, latestId }: { app: App; value: number; latestId: str
 }
 
 export default function V8({ state }: { state: StateName }) {
-  const app = useApp(state), first = state === 'start' || state === 'new', [kept, setKept] = useState(state === 'back' ? 15 : COMES_AT), [value, setValue] = useState(state === 'back' ? 15 : first ? 3 : COMES_AT);
+  const app = useApp(state), first = state === 'start' || state === 'new', [kept, setKept] = useState(state === 'back' ? 15 : COMES_AT), [value, setValue] = useState(state === 'back' ? 15 : COMES_AT);
   const [open, setOpen] = useState(first), [was, setWas] = useState<{ v: number; text: string } | null>(null), [asked, setAsked] = useState(false), { short } = useUI();
   const step = Math.round(value), trying = step !== kept, up = step > kept, diff = up ? SCALE.slice(kept, step) : SCALE.slice(step, kept), here = diff.filter((id) => screenOf(id) === app.screen);
   const elsewhere = SCREENS.filter((s) => s !== app.screen).map((s) => ({ s, n: diff.filter((id) => screenOf(id) === s).length })).filter((x) => x.n);
@@ -61,7 +61,7 @@ export default function V8({ state }: { state: StateName }) {
       <Box row align="center" gap={8}><IconBtn n="minus" onPress={() => to(step - 1)} id="scale-less" label="Show one thing less" size={44} /><Ruler value={value} kept={kept} onSlide={(v) => { setWas(null); setValue(v); }} onEnd={to} /><IconBtn n="plus" onPress={() => to(step + 1)} id="scale-more" label="Show one thing more" size={44} /></Box>
       <Box px={6} minH={46} just="center" live><T s={16} lh={1.32}>{line}</T></Box>
       {trying ? <Box row gap={8} pt={4}><Btn small kind="quiet" flex={1} onPress={() => { setValue(kept); if (!first) setOpen(false); }} id="scale-back">{`Back to ${kept}`}</Btn><Btn small flex={1} onPress={keep} id="scale-keep">{`Keep ${step}`}</Btn></Box>
-        : <Box row just="space-between" px={6}>{kept !== COMES_AT ? <Link onPress={() => to(COMES_AT)} id="scale-usual" c="soft">{`As Form comes: ${COMES_AT}`}</Link> : <Box />}<Link onPress={() => setOpen(false)} id="scale-close" c="soft">Close</Link></Box>}
+        : <Box row just="space-between" px={6}>{kept !== COMES_AT ? <Link onPress={() => to(COMES_AT)} id="scale-usual" c="soft">{`Back to usual: ${COMES_AT}`}</Link> : <Box />}<Link onPress={() => setOpen(false)} id="scale-close" c="soft">Close</Link></Box>}
     </Box>
   );
   const pill = <Box onPress={() => setOpen(!open)} id="scale-open" label={`Showing ${step} of ${MOST}. Change how much shows`} expanded={open} row gap={8} align="center" px={14} minH={44} r={16} bg="quiet"><Glyph n="settings-2" s={18} /><T s={16} w={6} cap={1.3}>{`${step} of ${MOST}`}</T></Box>;

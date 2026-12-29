@@ -28,7 +28,7 @@ export const looks: Record<LookId, Look> = {
 /** Corners and strokes that are not part of a look. */
 export const corner = { bar: 5, tray: 28, controls: 26, ring: 2, scrim: 0.22 } as const;
 /** The phone the gallery draws, and the one the small pictures are drawn from. */
-export const phone = { width: 402, height: 874, widest: 430, tallest: 932, mini: 380, tile: 11, strip: 16 } as const;
+export const phone = { width: 402, height: 874, widest: 430, tallest: 932, mini: 380, strip: 16 } as const;
 export const clear = '#ffffff00';
 export const shadow = { soft: '0 1px 2px rgba(25,61,56,.05), 0 8px 24px rgba(25,61,56,.08)', up: '0 -10px 34px rgba(25,61,56,.12)', none: 'none' } as const;
 export const face = { body: 'AtkinsonNext400', strong: 'AtkinsonNext600', bold: 'AtkinsonNext700', serif: 'Newsreader400', serifTitle: 'Newsreader500', display: 'Bricolage700' } as const;

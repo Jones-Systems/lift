@@ -58,6 +58,18 @@ describe('the ten versions', () => {
     expect(readAddress(new URLSearchParams('v=99&state=nope'))).toMatchObject({ v: 1, state: 'start' });
     expect(VERSIONS).toHaveLength(10);
   });
+  test('version 9 shows more only after a set is logged, and goes short again when you say you are ready', async () => {
+    await render(<SetCsdPage v={9} state="today" />);
+    await act(async () => { await Promise.resolve(); });
+    await fireEvent.press(screen.getByTestId('start'));
+    expect(screen.queryByTestId('resting')).toBeNull();
+    await fireEvent.press(screen.getByTestId('log'));
+    expect(screen.getByTestId('resting')).toBeTruthy();
+    expect(screen.getByText('set 2 on Sunday 22 November, with 40 kg')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('ready'));
+    expect(screen.queryByTestId('resting')).toBeNull();
+    expect(screen.getByTestId('cue')).toBeTruthy();
+  });
   test.each(VERSIONS.map((title, i) => [i + 1, title] as const))('version %i keeps the care note, logged sets and controls in a set', async (v) => {
     await render(<SetCsdPage v={v} state="set" />);
     await act(async () => { await Promise.resolve(); });

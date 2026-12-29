@@ -10,8 +10,8 @@ const ART: Record<Move['id'], number> = { 'back-squat': require('./assets/back-s
 export function Person({ move, h, w }: { move: Move; h: number; w?: number }) {
   return <Image source={ART[move.id]} resizeMode="contain" accessible accessibilityLabel={`${move.name}, halfway through`} style={{ height: h, width: w ?? h }} />;
 }
-/** The 3D person's makers, on every screen that shows the person. */
-export const Credit = () => <T s={13} c="soft" lh={1.3} cap={1.3}>{`3D body: ${figure.body}. Muscle map: ${figure.attribution}, adapted.`}</T>;
+/** The makers of the 3D body the stills were rendered from. */
+export const Credit = () => <T s={13} c="soft" lh={1.3} cap={1.3}>{`3D body: ${figure.body}.`}</T>;
 
 /** Two small pieces sit side by side. One left over at the end of a run takes the whole width, so nothing hangs alone. */
 export function wideOnes(ids: readonly PieceId[], isWide: (id: PieceId) => boolean): readonly PieceId[] {

@@ -19,15 +19,15 @@ on to five weeks later or to a first day.
 | 6 | Short on training days, long on the day you plan | The calendar the person set | A day | Two |
 | 7 | Choose the questions you want answered; ask the rest once | Person, by question | One question | As many as asked |
 | 8 | One scale for everything, one piece at a time | Person | The whole app | Smooth, 0 to 19 |
-| 9 | Arrange each screen from pieces and save it by name | Person | A named setup | Free |
+| 9 | More while you rest, always short while you lift | Person, by moment | A moment: before, resting, looking back | Two |
 | 10 | Always short; the full picture is borrowed and goes back | Person says for how long | A stretch of time | Two |
 
 ## Patterns learned from elsewhere
 
 1 text editor folding. 2 map zoom. 3 the filter strip in a photo app. 4 a
 phone's "always allow?". 5 stretchtext. 6 weekday and weekend papers. 7 a
-library enquiry desk. 8 map labels that appear as you move closer. 9 watch
-faces. 10 "allow once" and "while using the app".
+library enquiry desk. 8 map labels that appear as you move closer. 9 the
+numbers a match broadcast shows between points, never during one. 10 "allow once" and "while using the app".
 
 ## Useful behavior beyond the request
 
@@ -35,7 +35,8 @@ faces. 10 "allow once" and "while using the app".
   you see and clear what was counted.
 - 6 notices a missed planning day and offers the page once.
 - 7 answers a typed question and says plainly when it has no answer.
-- 9 keeps several named arrangements, so changing one never loses another.
+- 9 puts the set you just did beside the same set last time, while you rest. The
+  rest clock only counts; when it runs out nothing moves until you tap Ready.
 - 10 says when it will go back before you borrow, and offers it again after.
 
 ## Held in every version
@@ -49,5 +50,5 @@ faces. 10 "allow once" and "while using the app".
   it is never drawn as zero.
 - No level has a name that ranks the person.
 - The app's 3D person appears as a still, in plain muted clothes, only beside a
-  movement you are about to do. Stills were rendered from the figure already in
-  this app, so its credit line is kept on every screen that shows one.
+  movement you are about to do. The stills were rendered from the figure already
+  in this app. They show the body and no muscle map, so the credit names the body.

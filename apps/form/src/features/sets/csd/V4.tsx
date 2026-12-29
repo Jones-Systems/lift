@@ -1,9 +1,9 @@
 // 4. Standard: Form asks after three looks. Everything starts folded behind its name. Form counts what you open, and when you
 // have opened the same thing before three workouts it asks, once, whether to leave it open. It never changes anything by
 // itself. It also offers the reverse: to fold away what you stopped reading. (Pattern: "always allow?" in a phone.)
-import { useState } from 'react';
-import { Switch } from 'react-native';
-import { Box, Btn, Care, Changed, Glyph, IconBtn, Link, Page, Phone, Reveal, Rise, SetScreen, StartBtn, T, useApp, useUI, type App } from './kit';
+import { useRef, useState, type ReactNode } from 'react';
+import { ScrollView } from 'react-native';
+import { Box, Btn, Care, Changed, Glyph, IconBtn, Link, Page, Phone, Reveal, Rise, SetScreen, StartBtn, T, Toggle, useApp, useUI, type App } from './kit';
 import { Credit, Deeper, Heading, PlanList } from './parts';
 import { ASK_AFTER, factsOf, nameOf, ORDER, SCREEN_NAME, SCREENS, screenOf, shouldAsk, WORKOUT, type Habit, type PieceId, type Screen, type StateName } from './model';
 
@@ -12,8 +12,21 @@ const LOOKED: Habits = { lastday: { opened: 2, answer: 'none' }, last: { opened:
 const LATER: Habits = { lastday: { opened: 5, answer: 'leave' }, effort: { opened: 4, answer: 'leave' }, workouts: { opened: 6, answer: 'leave' } };
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
+/** What is folded, on one line that goes sideways. The arrow moves it on, for anyone who cannot swipe. */
+function Folded({ children }: { children: ReactNode }) {
+  const { look } = useUI(), ref = useRef<ScrollView>(null), at = useRef({ x: 0, room: 0, full: 0 });
+  const on = () => { const a = at.current, end = a.full - a.room, next = a.x >= end - 4 ? 0 : Math.min(end, a.x + a.room * 0.7); a.x = next; ref.current?.scrollTo({ x: next, animated: true }); };
+  return (
+    <Box row align="center" gap={6}>
+      <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} style={{ marginLeft: -look.gutter }} contentContainerStyle={{ paddingLeft: look.gutter, gap: look.gutter / 3 }} scrollEventThrottle={32}
+        onScroll={(e) => { at.current.x = e.nativeEvent.contentOffset.x; }} onLayout={(e) => { at.current.room = e.nativeEvent.layout.width; }} onContentSizeChange={(width) => { at.current.full = width; }}>{children}</ScrollView>
+      <IconBtn n="chevron-right" onPress={on} id="more-names" label="See the other names" size={44} />
+    </Box>
+  );
+}
+
 export default function V4({ state }: { state: StateName }) {
-  const app = useApp(state), { look } = useUI(), screen = app.screen;
+  const app = useApp(state), screen = app.screen;
   const [habits, setHabits] = useState<Habits>(state === 'back' ? LATER : state === 'new' ? {} : state === 'today' ? { ...LOOKED, lastday: { opened: 3, answer: 'leave' } } : LOOKED);
   const [open, setOpen] = useState<PieceId | null>(null), [counted, setCounted] = useState<readonly PieceId[]>([]), [asking, setAsking] = useState(true), [page, setPage] = useState(false), [stale, setStale] = useState(true);
   const [said, setSaid] = useState<{ text: string; undo: Habits; at: PieceId | 'top' } | null>(null);
@@ -39,8 +52,8 @@ export default function V4({ state }: { state: StateName }) {
       {left(s).map((id) => <Box key={`${id}-${app.account}`} gap={6}>{kept(id)}{said?.at === id ? <Changed text={said.text} onUndo={undo} /> : null}</Box>)}
       <Box gap={10}>
         <T c="soft">{left(s).length > (s === 'today' ? 1 : 0) ? 'Also here' : 'Tap to look closer'}</T>
-        <Box row wrap gap={8}>{folded(s).map((id) => (
-          <Box key={id} onPress={() => tap(id)} id={`look-${id}`} label={nameOf(id)} expanded={open === id} row gap={7} align="center" minH={46} px={16} r={23} bg={open === id ? 'wash' : 'quiet'}><T s={17} w={6} cap={1.6}>{nameOf(id)}</T><Glyph n={open === id ? 'chevron-up' : 'chevron-down'} s={16} c="soft" /></Box>))}</Box>
+        <Folded key={`${s}-${folded(s).length}`}>{folded(s).map((id) => (
+          <Box key={id} onPress={() => tap(id)} id={`look-${id}`} label={nameOf(id)} expanded={open === id} row gap={7} align="center" minH={46} px={16} r={23} bg={open === id ? 'wash' : 'quiet'}><T s={17} w={6} cap={1.6}>{nameOf(id)}</T><Glyph n={open === id ? 'chevron-up' : 'chevron-down'} s={16} c="soft" /></Box>))}</Folded>
         {open && folded(s).includes(open) ? (
           <Reveal key={open}><Rise><Box gap={12} pt={4}>
             <Deeper key={open} piece={piece(open)} app={app} h={96} />
@@ -74,7 +87,7 @@ export default function V4({ state }: { state: StateName }) {
           {seen.map((id) => { const h = habits[id]!, on = h.answer === 'leave'; return (
             <Box key={id} row align="center" gap={12}><Box flex={1}><T s={18} w={6}>{nameOf(id)}</T><T s={16} c="soft">{`${SCREEN_NAME[screenOf(id)]}. Opened ${times(h.opened)}. ${on ? 'Left open.' : h.answer === 'never' ? 'Folded, and Form will not ask.' : h.opened < ASK_AFTER ? 'Folded.' : 'Folded. Form will ask.'}`}</T></Box>
               <Btn small kind="line" id={`habit-${id}`} label={`${on ? 'Fold' : 'Leave open'}: ${nameOf(id)}`} onPress={() => change({ ...habits, [id]: { ...h, answer: on ? 'none' : 'leave' } }, on ? `${nameOf(id)} is folded.` : `${nameOf(id)} stays open.`, 'top')}>{on ? 'Fold' : 'Leave open'}</Btn></Box>); })}
-          <Box row align="center" gap={12} minH={52}><Box flex={1}><T s={18} w={6}>Let Form ask</T><T s={16} c="soft">Off means it stops counting and never asks.</T></Box><Switch testID="let-ask" accessibilityLabel="Let Form ask" value={asking} onValueChange={(on) => setAsking(on)} trackColor={{ true: look.accent, false: look.mark }} thumbColor={look.panel} /></Box>
+          <Box row align="center" gap={12} minH={52}><Box flex={1}><T s={18} w={6}>Let Form ask</T><T s={16} c="soft">Off means it stops counting and never asks.</T></Box><Toggle id="let-ask" label="Let Form ask" on={asking} onFlip={setAsking} /></Box>
           {seen.length ? <Link onPress={() => change({}, 'Everything is folded and the counts are cleared. Your workouts are untouched.', 'top')} id="clear-habits" icon="rotate-cw" c="soft">Start again, everything folded</Link> : null}
         </Page>
       </Phone>

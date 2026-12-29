@@ -1,6 +1,6 @@
 // 3. Standard: your workout shown three ways. You tap the one you would use, and the whole app follows. The same three stay
 // one tap away on every screen, with the live screen changing behind them. (Pattern: the filter strip in a photo app.)
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Box, Btn, Care, Changed, Glyph, Page, Phone, SetScreen, StartBtn, T, Tray, useApp, useUI, Weeks, type App, type Tab } from './kit';
 import { Credit, Fact, Heading, Person, PlanList } from './parts';
@@ -76,7 +76,10 @@ function Changes({ from, to, screen }: { from: WayId; to: WayId; screen: Screen 
 }
 
 function Chooser({ app, way, onWay, onUse }: { app: App; way: WayId; onWay: (w: WayId) => void; onUse: () => void }) {
-  const [screen, setScreen] = useState<Screen>('today'), { width, height, short, look } = useUI(), w = Math.round(width * 0.66), h = height - (short ? 356 : 470);
+  const [screen, setScreen] = useState<Screen>('today'), { width, height, short, look, calm } = useUI(), w = Math.round(width * 0.66), h = height - (short ? 356 : 470);
+  const row = useRef<ScrollView>(null), at = WAYS.findIndex((x) => x.id === way), first = useRef(true);
+  // The chosen one sits in the middle, with the others showing at both edges.
+  useEffect(() => { row.current?.scrollTo({ x: Math.max(0, look.gutter + at * (w + phone.strip) - (width - w) / 2), animated: !first.current && !calm }); first.current = false; }, [at, w, width, look.gutter, calm]);
   return (
     <Box flex={1}>
       <Box px={look.gutter} gap={short ? 6 : 12} pt={4}>
@@ -84,7 +87,7 @@ function Chooser({ app, way, onWay, onUse }: { app: App; way: WayId; onWay: (w: 
         <T>Your own workout, three ways. You can change this on any screen.</T>
         <Box row bg="quiet" r={24} p={4}>{SCREENS.map((s) => <Box key={s} flex={s === 'set' ? 1.35 : 1} onPress={() => setScreen(s)} id={`see-${s}`} role="tab" on={s === screen} label={SCREEN_NAME[s]} minH={44} r={20} align="center" just="center" bg={s === screen ? 'panel' : undefined}><T s={16} w={s === screen ? 7 : 4} cap={1.2} center>{SCREEN_NAME[s]}</T></Box>)}</Box>
       </Box>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={w + 16} decelerationRate="fast" contentContainerStyle={{ paddingHorizontal: look.gutter, paddingVertical: look.gutter * 0.7, gap: phone.strip }}>
+      <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" contentContainerStyle={{ paddingHorizontal: look.gutter, paddingVertical: look.gutter * 0.7, gap: phone.strip }}>
         {WAYS.map((x) => (
           <Box key={x.id} onPress={() => onWay(x.id)} id={`way-${x.id}`} role="radio" on={x.id === way} label={`${x.name}. ${x.says}`} w={w} gap={8}>
             <Box r={22} p={3} line="all" lineW={x.id === way ? 3 : 1} lineInk={x.id === way ? 'accent' : 'mark'}><Mini app={app} way={x.id} screen={screen} w={w - 12} h={h} /></Box>
@@ -93,7 +96,7 @@ function Chooser({ app, way, onWay, onUse }: { app: App; way: WayId; onWay: (w: 
           </Box>
         ))}
       </ScrollView>
-      <Box flex={1} /><Box px={look.gutter} pb={10}><Btn onPress={onUse} id="use-way">Use this one</Btn></Box>
+      <Box flex={1} /><Box px={look.gutter} pb={10}><Btn onPress={onUse} id="use-way">{`Use “${WAYS[at].name}”`}</Btn></Box>
     </Box>
   );
 }

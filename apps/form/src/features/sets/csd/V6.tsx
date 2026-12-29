@@ -96,7 +96,7 @@ export default function V6({ state }: { state: StateName }) {
       ) : app.tab === 'workout' ? (
         <SetScreen app={live}>
           {isLong ? <Box gap={14}><T>{`${say('last')} ${say('effort')}`}</T><T>{`${say('plates')} ${say('pace')} ${say('rest')}`}</T><Box gap={6}><T>{say('trend')}</T>{trend.series ? <Weeks key={app.workout.move} piece={trend} account={app.account} h={84} /> : null}</Box>{early ? <Link onPress={() => setEarly(false)} id="shorter" c="soft">Back to short</Link> : null}</Box>
-            : <Link onPress={() => setEarly(true)} id="long-now">{`Long for the rest of ${name}`}</Link>}
+            : <Link onPress={() => setEarly(true)} id="long-now">{`Show more for the rest of ${name}`}</Link>}
         </SetScreen>
       ) : (
         <Page id="progress" grow gap={20}>

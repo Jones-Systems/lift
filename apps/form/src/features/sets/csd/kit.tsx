@@ -1,7 +1,7 @@
 // "Simple or detailed" (CSD): the small set of pieces every version is built from, in the app's own type and controls.
 // Sizes are passed as props, colours come from `tokens.ts`, and text grows with the reader's text size.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Platform, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, Switch, Text, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Icon, type IconName } from '../../shared/icons';
 import { SimulatedChrome } from '../../../variants/a/frame';
@@ -82,6 +82,11 @@ export function Link({ children, onPress, id, icon, after, c = 'accent', s = 16,
       {icon ? <Glyph n={icon} s={18} c={c} /> : null}<T s={s} w={6} c={c}>{children}</T>{after ? <Glyph n={after} s={18} c={c} /> : null}
     </Box>
   );
+}
+/** On or off, in the look's own colour (the browser would otherwise tint the knob). */
+export function Toggle({ on, onFlip, id, label }: { on: boolean; onFlip: (on: boolean) => void; id: string; label: string }) {
+  const { look } = useUI();
+  return <Switch testID={id} accessibilityLabel={label} value={on} onValueChange={onFlip} trackColor={{ true: look.accent, false: look.mark }} thumbColor={look.panel} {...(web ? ({ activeThumbColor: look.panel } as object) : null)} />;
 }
 export function IconBtn({ n, onPress, id, label, bg, c = 'ink', size = 46 }: { n: IconName; onPress: () => void; id?: string; label: string; bg?: Fill; c?: Ink; size?: number }) {
   return <Box onPress={onPress} id={id} label={label} w={size} h={size} r={size / 2} bg={bg} align="center" just="center"><Glyph n={n} s={22} c={c} /></Box>;
@@ -259,8 +264,8 @@ export function Sets({ app }: { app: App }) {
       {Array.from({ length: SETS }, (_, i) => {
         const done = w.logged.find((x) => x.move === w.move && x.set === i), now = i === w.set;
         return (
-          <Box key={i} flex={now ? 1.15 : 1} minH={50} r={18} px={8} align="center" just="center" bg={done ? 'wash' : now ? 'panel' : 'quiet'} line={now ? 'all' : undefined} lineInk="accent" lineW={2} label={done ? `Set ${i + 1}, logged: ${done.reps} reps with ${kg(done.kg)}` : now ? `Set ${i + 1}, now` : `Set ${i + 1}, to come`}>
-            <T s={16} w={now ? 7 : 6} center cap={1.25} lines={1}>{done ? `${done.reps} × ${kg(done.kg)}` : `Set ${i + 1}`}</T>
+          <Box key={i} flex={now ? 1.15 : 1} minH={50} r={18} px={5} py={4} align="center" just="center" bg={done ? 'wash' : now ? 'panel' : 'quiet'} line={now ? 'all' : undefined} lineInk="accent" lineW={2} label={done ? `Set ${i + 1}, logged: ${done.reps} reps with ${kg(done.kg)}` : now ? `Set ${i + 1}, now` : `Set ${i + 1}, to come`}>
+            <T s={16} w={now ? 7 : 6} center cap={1.25} lh={1.2}>{done ? `${done.reps} × ${kg(done.kg).replace(' ', '\u00a0')}` : `Set ${i + 1}`}</T>
           </Box>
         );
       })}
@@ -282,8 +287,8 @@ export function SetScreen({ app, corner, children, cue = true, under, title }: {
       </Box>
       <ScrollView testID="set-middle" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: look.gutter, paddingBottom: look.gutter, paddingTop: short ? 2 : 6, gap: short ? 12 : 16 }}>
         {cue ? <T s={look.id === 'refined' ? 21 : 20} w={look.id === 'refined' ? 4 : 6} f={look.id === 'refined' ? 'serif' : 'body'} id="cue">{`${m.cue} ${m.cue2}`}</T> : null}
-        {children}
         <Care account={app.account} />
+        {children}
         <Box row wrap just="space-between" gap={4}>{last ? <Link onPress={app.undoLog} id="undo-set" icon="undo-2" c="soft">{`Undo ${last.reps} × ${kg(last.kg)}`}</Link> : <Box />}<Link onPress={app.finish} id="finish" c="soft">Finish here</Link></Box>
       </ScrollView>
       <Controls app={app} />
