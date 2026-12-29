@@ -30,10 +30,11 @@ export default function V2() {
   const line = (l: Line) => {
     const st = statusOf(s, l.kind, l.kind === 'health' ? ['sleep'] : undefined), on = st === 'on' && (l.kind !== 'health' || slept), light = l.kind === 'health' && (on || rough) && !full, isOpen = open === l.kind, show = isOpen && tried && !on, turned = l.kind === 'health' ? light : on;
     const under = l.kind === 'health' && (on || rough) && full ? 'You kept 3 sets' : on ? l.made : l.kind === 'health' && rough ? 'Lighter, because you slept badly' : l.might;
+    const title = l.kind === 'notify' && day ? 'Next: Monday, 6:00 PM' : l.name;
     let body: ReactNode = null;
     if (isOpen) {
       if (on) body = <><T s={17}>{l.kind === 'health' ? 'Read from Apple Health this morning. It’s a suggestion, so you have the last word.' : ABOUT[l.kind].careful}</T><B row wrap g={10}>{l.kind === 'health' ? <Btn small kind="line" id="keep-three" label={full ? 'Take the lighter day' : 'Keep 3 sets'} onPress={() => setFull(!full)} /> : null}<Btn small kind="line" id={`stop-${l.kind}`} label={`Stop ${ABOUT[l.kind].doing}`} onPress={() => go({ type: 'use', kind: l.kind, on: false, say: `This line is yours again.` })} /></B></>;
-      else if (st === 'off' || st === 'nothing') body = <><T s={17}>{st === 'nothing' ? NOTHING_BACK : l.kind === 'camera' ? 'The line stays as it was. Tapping gives you the same count.' : l.kind === 'mic' ? 'The line stays as it was. Typing saves the same numbers.' : 'The line stays as it was. Friday is always on Today.'}</T>
+      else if (st === 'off' || st === 'nothing') body = <><T s={17}>{st === 'nothing' ? NOTHING_BACK : l.kind === 'camera' ? 'The line stays as it was. Tapping gives you the same count.' : l.kind === 'mic' ? 'The line stays as it was. Typing saves the same numbers.' : 'The line stays as it was. Your next workout is always on Today.'}</T>
         {l.kind === 'health' ? <B row g={10}><Pill id="rough" label="I slept badly" on={rough} onPress={() => setRough(!rough)} /></B> : null}
         <T s={16} c="soft">{`If you change your mind: ${WAY[l.kind][0].toLowerCase()}${WAY[l.kind].slice(1)}`}</T><Word id={`settings-${l.kind}`} label="Open iPhone Settings" onPress={() => go({ type: 'trip', kind: l.kind })} /></>;
       else body = <>
@@ -42,8 +43,8 @@ export default function V2() {
         {tried ? <Rise id={l.kind}><B g={10}><Btn id={`use-${l.kind}`} label={l.yes} onPress={() => (st === 'resting' ? go({ type: 'ask', kind: l.kind, types: ['sleep'] }) : setLead(l.kind))} /><Btn kind="quiet" id={`hand-${l.kind}`} label={l.hand} onPress={() => setOpen(null)} /></B></Rise> : null}</>;
     }
     return <B key={l.kind} bg={isOpen ? 'mist' : undefined} r={26} px={isOpen ? 16 : 0} py={isOpen ? 8 : 0} mb={isOpen ? 12 : 0} style={{ marginHorizontal: isOpen ? -10 : 0 }}>
-      <Tap id={`line-${l.kind}`} label={`${l.name}. ${under}`} open={isOpen} onPress={() => pick(l.kind)} row mid spread g={12} py={10} minH={76}>
-        <View style={{ flex: 1 }}><T s={19} f="strong">{l.name}</T><B row mid g={7}><I n={PIC[l.kind]} s={18} c={on ? 'main' : 'soft'} /><T s={16} c={on ? 'main' : 'soft'} style={{ flexShrink: 1 }}>{under}</T></B></View>
+      <Tap id={`line-${l.kind}`} label={`${title}. ${under}`} open={isOpen} onPress={() => pick(l.kind)} row mid spread g={12} py={10} minH={76}>
+        <View style={{ flex: 1 }}><T s={19} f="strong">{title}</T><B row mid g={7}><I n={PIC[l.kind]} s={18} c={on ? 'main' : 'soft'} /><T s={16} c={on ? 'main' : 'soft'} style={{ flexShrink: 1 }}>{under}</T></B></View>
         {DOSE[l.name] && !show ? <T s={16} c="soft">{DOSE[l.name]}</T> : l.kind === 'notify' && !show ? <I n={on ? 'bell' : 'chevron-right'} c="soft" s={20} /> : <Dose from={l.now} to={l.could} changed={show || turned} />}
       </Tap>
       {isOpen ? <Rise id={`${l.kind}-${st}`}><B g={12} pb={10}>{s.news?.kind === l.kind && s.news.from === 'trip' ? <T s={17} f="strong">{s.news.result === 'on' ? 'It’s on. You’re back at the same line.' : 'Nothing changed, and nothing is lost.'}</T> : null}{s.said ? <Said bg="card" /> : null}{body}</B></Rise> : null}

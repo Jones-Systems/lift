@@ -48,7 +48,7 @@ export function CameraView({ x, height, live = true, problem, r = 22, big = true
   return <B f={height ? undefined : 1} h={height} r={r} clip bg="deep" testID="camera-view">
     <B fill><Person moving={on && !calm} at={calm && n % 2 ? 0.5 : 0} onRep={x.rep} label="What the camera sees: you, doing a back squat" /></B>
     <B p={14} row pointerEvents="box-none" style={{ justifyContent: 'flex-end' }}><B bg="card" r={16} px={12} py={5}><T s={16} f="strong" lh={1.2}>{word ?? (on ? 'Counting' : n >= target ? 'Counted' : 'Ready')}</T></B></B>
-    {problem ? null : <B fill end px={16} pb={6} pointerEvents="none"><View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${repsWord(n)} counted`}><T s={big ? 64 : 48} f="number" lh={1.1}>{n}</T></View></B>}
+    {problem ? null : <B fill end px={16} pb={calm && on ? 66 : 6} pointerEvents="none"><View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${repsWord(n)} counted`}><T s={big ? 64 : 48} f="number" lh={1.1}>{n}</T></View></B>}
     {problem ? <B fill end p={12}>{problem}</B> : calm && on ? <B fill end p={12} pointerEvents="box-none" style={{ alignItems: 'flex-end' }}><Btn small kind="line" id="camera-step" label="Show the next rep" onPress={x.rep} /></B> : null}
   </B>;
 }
