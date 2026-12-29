@@ -5,13 +5,13 @@ import { useEffect, useState } from 'react';
 import { KINDS, MIN, NOW, OTHERS, addPoint, addSit, average, check, clockLong, daysBetween, emptyDb, forget, isMorning, livedInDb, longDate, readLine, say, show, startOfDay, usual, usualShort, type Kind, type Point, type Reading, type Sit } from './data';
 import { Handout, Manage, RestOfApp, VeryHigh, otherLine, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, RoundBtn, Screen, Sideways, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Pair, RoundBtn, Screen, Sideways, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Entry = { id: string; at: number; kind: Kind; sit?: Sit; point?: Point };
 const SPOKEN = '132 over 84, left arm, slept badly';
 
 export function V3({ state, onScreen }: VersionProps) {
-  const c = useSkin(), empty = state === 'empty', store = useStore(() => (empty ? emptyDb() : livedInDb(['bp', 'weight', 'waist', 'grip', 'balance', 'lab']))), { db } = store;
+  const c = useSkin(), roomy = useRoomy(), empty = state === 'empty', store = useStore(() => (empty ? emptyDb() : livedInDb(['bp', 'weight', 'waist', 'grip', 'balance', 'lab']))), { db } = store;
   const [tab, setTab] = useState<TabId>('progress'), [text, setText] = useState(state === 'slip' ? '84 over 132, left arm' : state === 'high' ? '188 over 124' : ''), [find, setFind] = useState<Kind | 'all'>('all'), [open, setOpen] = useState<string | null>(null);
   const [page, setPage] = useState<'none' | 'print' | 'high'>(state === 'high' ? 'high' : 'none'), [sure, setSure] = useState(false), [hearing, setHearing] = useState(false), [fixing, setFixing] = useState<string | null>(null), [nudge, setNudge] = useState('Never');
   useEffect(onScreen, [onScreen, tab, page, find, open]);
@@ -50,7 +50,7 @@ export function V3({ state, onScreen }: VersionProps) {
                 : x?.kind === 'far' && !sure ? <><T live>{x.ask}</T><Pair><Btn small label="Yes, that’s right" testID="bhn-3-sure" onPress={() => setSure(true)} /></Pair></>
                   : <><T role="small" tint="soft">{fixing ? 'This replaces the old one' : recent && r ? 'Second reading of this sitting' : 'Form understood'}</T><T role="strong" live>{heard}</T></>}
           </Box></Ease> : text && !got ? <T role="small" tint="soft">Add a number and what it is, like “weight 81.4”.</T> : null}
-          <Box row middle gap={8}><Box flex><Field label="Write a number in your own words" hint={hearing ? 'Listening' : recent ? 'And the second reading?' : '132 over 84, left arm'} value={text} onChange={(v) => { setText(v); setSure(false); }} onSend={write} testID="bhn-3-line" /></Box>
+          <Box row middle gap={8}><Box flex><Field label="Write a number in your own words" hint={hearing ? 'Listening' : recent ? (roomy ? 'The second?' : 'And the second reading?') : roomy ? '132 over 84' : '132 over 84, left arm'} value={text} onChange={(v) => { setText(v); setSure(false); }} onSend={write} testID="bhn-3-line" /></Box>
             {text ? <Tap label="Write it down" testID="bhn-3-write" onPress={write} style={[look.noteSend, { backgroundColor: got && !blocked ? c.accent : c.quiet }]}><Glyph name="check" tint={got && !blocked ? 'onAccent' : 'soft'} /></Tap>
               : <RoundBtn name="mic" label="Say it instead" testID="bhn-3-say" onPress={() => setHearing(true)} />}</Box>
         </Box>}>

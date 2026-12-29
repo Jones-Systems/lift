@@ -5,13 +5,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { DAY, HOW, KINDS, NOW, OTHERS, VISIT, addPoint, addSit, at, average, check, count, emptyDb, forget, livedInDb, longDate, monthDay, say, show, usual, usualWords, type Kind, type OtherKind, type Reading } from './data';
 import { CopyCuff, RestOfApp, TwoNumbers, VeryHigh, gapWords, otherLine, summary, type VersionProps } from './shared';
 import { k, look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, Over, Pair, Screen, Stepper, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 const VISITS = [at(1, 5, 9, 0, 2027), VISIT, at(1, 14, 10, 30, 2027)];
 const ASKS = ['Is my cuff the right size?', 'How often should I measure?', 'Which arm should I use?'];
 
 export function V6({ state, onScreen }: VersionProps) {
-  const c = useSkin(), full = state === 'full' || state === 'after' || state === 'high', store = useStore(() => (full ? livedInDb(['bp', 'lab', 'balance']) : emptyDb())), { db } = store;
+  const c = useSkin(), roomy = useRoomy(), full = state === 'full' || state === 'after' || state === 'high', store = useStore(() => (full ? livedInDb(['bp', 'lab', 'balance']) : emptyDb())), { db } = store;
   const [tab, setTab] = useState<TabId>('progress'), [inside, setInside] = useState(!!state && state !== 'start'), [open, setOpen] = useState<string | null>(null), [struck, setStruck] = useState<Kind[]>([]), [after, setAfter] = useState(state === 'after');
   const [page, setPage] = useState<'none' | 'copy' | 'high' | 'show'>(state === 'high' ? 'high' : 'none'), [sent, setSent] = useState(false), [since, setSince] = useState(NOW - 120 * DAY), [q, setQ] = useState(''), [adding, setAdding] = useState(false), [value, setValue] = useState(0);
   const [up, setUp] = useState(state === 'high' ? 188 : 0), [low, setLow] = useState(state === 'high' ? 124 : 0), [first, setFirst] = useState<Reading | null>(null), [ask, setAsk] = useState<{ words: string; fix?: Reading; sure?: boolean } | null>(null), [entering, setEntering] = useState(false);
@@ -91,7 +91,7 @@ export function V6({ state, onScreen }: VersionProps) {
   const ready = !!db.questions.length || x.sits.length > 0;
   return (
     <>
-      <Screen back={() => { setInside(false); store.settle(); }} title="Your letter" now={NOW} right={<Link label={after ? 'Before the visit' : 'After the visit'} testID="bhn-6-been" onPress={() => setAfter(!after)} style={look.barLink} />} footer={sent
+      <Screen back={() => { setInside(false); store.settle(); }} title="Your letter" now={NOW} right={<Link label={roomy ? (after ? 'Before' : 'After') : after ? 'Before the visit' : 'After the visit'} testID="bhn-6-been" onPress={() => setAfter(!after)} style={look.barLink} />} footer={sent
         ? <Box row middle between gap={12}><T role="small" flex live>One page, ready for your printer or Files. This sample stops here.</T><Link label="Close" onPress={() => setSent(false)} /></Box>
         : <Pair><Btn label="Print" disabled={!ready} testID="bhn-6-print" onPress={() => setSent(true)} style={{ flex: 1 }} /><Btn tone="line" label="Hand it over" disabled={!ready} testID="bhn-6-show" onPress={() => setPage('show')} style={{ flex: 1.3 }} /></Pair>}>
         <Box pt={8}>{letter(false)}</Box>

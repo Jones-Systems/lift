@@ -107,7 +107,7 @@ export function V1({ state, onScreen }: VersionProps) {
             <Box gap={4}><T role="small" tint="soft">Your blood pressure is usually</T><T role="title" heading>{u ? usualShort(u) : 'Not enough to say yet'}</T>
               <T role="small" tint="soft">{u ? `From your last ${u.from} sittings.` : 'Five sittings make a usual range.'} {last ? `The latest was ${HOW_IN[last.how]}, ${ago(last.at)}.` : ''}</T></Box>
             <Btn label="Enter a reading" testID="bhn-1-enter" onPress={() => setMode('first')} />
-            <Sideways start="end">{db.sits.slice().sort((a, b) => a.at - b.at).slice(-9).map((s) => <Box key={s.id} w={104} gap={2} py={6}><T role="small" tint="soft">{day3(s.at)} {dateNumber(s.at)}</T><T role="numS" tabular>{show(average(s.r))}</T><T role="small" tint="soft">{s.aside ? 'left out' : s.arm}</T></Box>)}</Sideways>
+            <Sideways start="end">{db.sits.slice().sort((a, b) => a.at - b.at).slice(-9).map((s) => <Box key={s.id} w={roomy ? undefined : 104} gap={2} py={6} style={roomy ? look.stripGap : null}><T role="small" tint="soft">{day3(s.at)} {dateNumber(s.at)}</T><T role="numS" tabular>{show(average(s.r))}</T><T role="small" tint="soft">{s.aside ? 'left out' : s.arm}</T></Box>)}</Sideways>
             {last ? <T>{beside(average(last.r), u)}{gapWords(db.sits) ? ` ${gapWords(db.sits)}` : ''}</T> : null}
             <Box><Link label="Make a page for my doctor" icon="clipboard-list" testID="bhn-1-page" onPress={() => setPage('print')} />
               <Link label="Fold the line away" icon="chevrons-down" tint="ink" testID="bhn-1-away" onPress={() => { setFolded(true); setMode('line'); }} />

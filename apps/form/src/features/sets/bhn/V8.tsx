@@ -74,7 +74,7 @@ export function V8({ state, onScreen }: VersionProps) {
         <Box flex centered gap={4} minH={120} testID="bhn-8-display">
           {bp ? <><T role="small" tint="soft">{kept1 ? `Kept, ${WHEN[when][0].toLowerCase()}` : first ? `First ${show(first)}. A minute later, the second:` : last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : digits && !low ? 'Top number' : digits ? 'Over the bottom number' : 'Top number first'}</T>
             <Box row middle label={digits ? `${up} over ${low || 'nothing yet'}` : 'Empty'}><T role="num" tabular style={big} tint={up || kept1 ? 'ink' : 'soft'}>{up || kept1?.[0] || '–'}</T><T role="num" tint="soft" style={big}>/</T><T role="num" tabular style={big} tint={low || kept1 ? 'ink' : 'soft'}>{low || kept1?.[1] || '–'}</T></Box>
-            {u ? <T role="small" tint="soft" center>Your usual: {usualShort(u)}</T> : null}</>
+            {u && !(roomy && done) ? <T role="small" tint="soft" center>Your usual: {usualShort(u)}</T> : null}</>
             : <><T role="small" tint="soft">{last && !digits ? `Last ${last.text}, ${monthDay(last.at)}` : KINDS[kind].name}</T><Box row middle gap={8}><T role="num" tabular style={big} tint={digits ? 'ink' : 'soft'}>{digits ? value : '–'}</T><T tint="soft">{KINDS[kind].unit}</T></Box></>}
           {ask ? <Ease on={ask}><Box gap={4}><T center live>{ask}</T><Link center label="Yes, that’s right" testID="bhn-8-sure" onPress={() => save(true)} /></Box></Ease> : null}
           {done ? <Undo store={store} at="keys" style={look.keyNote} /> : null}

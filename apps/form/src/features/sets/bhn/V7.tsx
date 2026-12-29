@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { ALL, DAY, KINDS, NOW, OTHERS, SIGNS, addSit, at, average, beside, capital, count, day3, emptyDb, gaps, keep, livedInDb, longDate, monthDay, readLine, say, show, usual, usualShort, usualWords, type Kind, type OtherKind, type Reading, type Sit } from './data';
 import { Categories, EnterSitting, Handout, Later, Manage, RestOfApp, lastOf, otherLine, type VersionProps } from './shared';
 import { look } from './tokens';
-import { Box, Btn, Chip, Ease, Field, Glyph, Link, RoundBtn, Screen, Sideways, T, Tap, Undo, useSkin, useStore, type TabId } from './ui';
+import { Box, Btn, Chip, Ease, Field, Glyph, Link, RoundBtn, Screen, Sideways, T, Tap, Undo, useRoomy, useSkin, useStore, type TabId } from './ui';
 
 type Ask = 'usual' | 'last' | 'break' | 'training' | 'good' | 'bring' | 'unknown' | 'signs' | OtherKind;
 type Answer = { q: string; a: string; why?: string; rows?: Sit[]; doctor?: boolean };
@@ -33,7 +33,7 @@ function hear(text: string): Ask {
 const isOther = (id: Ask | null): id is OtherKind => OTHERS.includes(id as OtherKind);
 
 export function V7({ state, onScreen }: VersionProps) {
-  const c = useSkin(), under = !!state, store = useStore(() => (under ? livedInDb(['bp', 'balance']) : emptyDb())), { db } = store;
+  const c = useSkin(), roomy = useRoomy(), under = !!state, store = useStore(() => (under ? livedInDb(['bp', 'balance']) : emptyDb())), { db } = store;
   const [tab, setTab] = useState<TabId>(state === 'pinned' || state === 'later' ? 'today' : 'coach'), [now, setNow] = useState(state === 'later' ? SPRING : NOW), [asked, setAsked] = useState<Ask | null>(state === 'answer' ? 'usual' : state === 'cannot' ? 'training' : null), [words, setWords] = useState(''), [text, setText] = useState('');
   const [pinned, setPinned] = useState<Ask[]>(state === 'pinned' || state === 'later' ? ['usual'] : []), [open, setOpen] = useState(false), [called, setCalled] = useState(false), [bring, setBring] = useState(false);
   const [page, setPage] = useState<'none' | 'enter' | 'print' | 'lock'>(state === 'high' ? 'enter' : 'none'), [start, setStart] = useState<Reading | undefined>(state === 'high' ? { up: 188, low: 124 } : undefined);
@@ -107,7 +107,7 @@ export function V7({ state, onScreen }: VersionProps) {
   const row = (id: Ask) => <Tap key={id} testID={`bhn-7-ask-${id}`} onPress={() => ask(id)} style={[look.question, { borderTopColor: c.line }]}><T role={asked ? 'body' : 'head'} flex>{answer(id).q}</T><Glyph name="chevron-right" size={18} tint="soft" /></Tap>;
   return (
     <>
-      <Screen tab="coach" onTab={setTab} now={now} scrollKey={asked ? `${asked}${words}` : 'all'} footer={db.kept.length ? <Box row middle gap={8}><Box flex><Field label="Ask, or type a reading" hint="Ask, or type 130/83" value={text} onChange={setText} onSend={send} testID="bhn-7-text" /></Box><RoundBtn name="send" label="Send" testID="bhn-7-send" onPress={send} /></Box> : undefined}>
+      <Screen tab="coach" onTab={setTab} now={now} scrollKey={asked ? `${asked}${words}` : 'all'} footer={db.kept.length ? <Box row middle gap={8}><Box flex><Field label="Ask, or type a reading" hint={roomy ? 'Ask' : 'Ask, or type 130/83'} value={text} onChange={setText} onSend={send} testID="bhn-7-text" /></Box><RoundBtn name="send" label="Send" testID="bhn-7-send" onPress={send} /></Box> : undefined}>
         <Box row middle between wrap gap={6} pt={8} minH={48}>
           {asked ? <Link label="All questions" icon="chevron-left" tint="ink" testID="bhn-7-all" onPress={() => { store.settle(); setAsked(null); }} /> : <T role="strong">Coach</T>}
           {bp ? <Link label="Enter one" testID="bhn-7-enter" onPress={() => { store.settle(); setStart(undefined); setPage('enter'); }} /> : null}

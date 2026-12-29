@@ -147,7 +147,7 @@ export function V2({ state, onScreen }: VersionProps) {
       ) : null}
 
       {step === 'visit' ? (
-        <Screen back={() => setStep('week')} title="The visit" now={now} footer={<><Btn label="Open the page" testID="bhn-2-page" onPress={() => setPage('print')} />{left <= 0 ? <Btn label="I’ve been" tone="line" testID="bhn-2-been" onPress={() => { setNow(visit + DAY / 4); setStep('after'); }} /> : null}</>}>
+        <Screen back={() => setStep('week')} title="The visit" now={now} footer={<><Btn label="Open the page" testID="bhn-2-page" onPress={() => setPage('print')} />{left <= 0 ? <Btn label="The visit is over" tone="line" testID="bhn-2-been" onPress={() => { setNow(visit + DAY / 4); setStep('after'); }} /> : null}</>}>
           <Box gap={18} pt={8}>
             <T role="title" heading>{left <= 0 ? 'Today' : dayName(visit)} at {clock(visit)}</T>
             {avg ? <Box gap={2}><T role="num" tabular>{show(avg)}</T><T>Your average at home, from {count(inWeek.length, 'sitting')} over {count(new Set(inWeek.map((s) => startOfDay(s.at))).size, 'day')}.</T></Box> : <T>Nothing entered yet. The page fills as the week goes on.</T>}
