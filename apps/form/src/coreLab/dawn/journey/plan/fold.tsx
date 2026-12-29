@@ -73,12 +73,12 @@ export function Fold({ fold, children }: { fold: ReturnType<typeof useFold>; chi
   );
 }
 
-/** Tints what it holds for a moment whenever `on` changes, so the eye finds what is new. */
-export function Mark({ on, children, style }: { on?: string | number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Tints what it holds for a moment whenever `on` changes, so the eye finds what is new. `arriving` tints it from the start. */
+export function Mark({ on, arriving, children, style }: { on?: string | number; arriving?: boolean; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const ground = useGround();
   const reduced = useReduceMotion();
   const tint = useSharedValue(0);
-  const last = useRef(on);
+  const last = useRef(arriving ? undefined : on);
   useEffect(() => {
     if (last.current === on) return;
     last.current = on;

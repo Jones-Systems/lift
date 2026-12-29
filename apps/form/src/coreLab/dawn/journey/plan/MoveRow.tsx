@@ -54,7 +54,7 @@ export function MoveRow({ move, unit, open, toggle, change, swap, editing, note,
   return (
     <>
       <Slab still={open || still} style={how === 'moved' && s.over}>
-        <Fold fold={place}><Mark on={at}>
+        <Fold fold={place}><Mark on={at} arriving={how === 'added'}>
           <View ref={box} collapsable={false}>
             <View style={s.top}>
               <Tap accessibilityLabel={`${move.name}. ${label}`} accessibilityHint={open ? 'Closes this exercise' : 'Shows every set and how to do it'}

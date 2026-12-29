@@ -22,7 +22,8 @@ export function useEdits() {
   const [picking, pick] = useState<Picking>();
   const [fresh, setFresh] = useState<Fresh>();
   const [leaving, leave] = useState<Leaving>();
-  const still = useOpening(open);
+  // A new exercise joins at the end, so the others have no reason to move.
+  const still = useOpening(open) || fresh?.how === 'added';
   useEffect(() => {
     if (!leaving) return;
     const timer = setTimeout(() => leave(undefined), p.time.close);
@@ -54,6 +55,7 @@ export function useEdits() {
     const { moves } = plans[slot], move = moves[index];
     haptic('light');
     setOpen(undefined);
+    setFresh(undefined);
     if (!reduced) leave({ place, index, move });
     change(slot, moves.filter(item => item !== move), `${move.name} removed.`, { gap: index });
   };

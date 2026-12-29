@@ -71,7 +71,7 @@ export function useFirstSight(begin: () => void, enabled = true) {
     let seen = false;
     let stop = () => {};
     const look = () => ref.current?.measureInWindow((_x, y, _w, h) => {
-      if (seen || !h || y > sky.bottom() - Math.min(36, h / 3)) return;
+      if (seen || !h || y > sky.bottom() - Math.min(8, h / 3)) return;
       seen = true;
       stop();
       run.current();
@@ -85,10 +85,10 @@ export function useFirstSight(begin: () => void, enabled = true) {
 
 /**
  * Brings a block into place when it is first seen. `index` staggers neighbours. `from="side"` slides it in along the row
- * it belongs to, for things that sit next to each other. `tilt` is accepted from older screens and has no effect.
+ * it belongs to, for things that sit next to each other. Words are readable from the start.
  */
 export function Rise({ children, index = 0, distance = 18, from = 'below', style, testID }: {
-  children: ReactNode; index?: number; tilt?: number; distance?: number; from?: 'below' | 'side'; style?: StyleProp<ViewStyle>; testID?: string;
+  children: ReactNode; index?: number; distance?: number; from?: 'below' | 'side'; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   const reduced = useReduceMotion();
   const up = useSharedValue(reduced ? 1 : 0);
@@ -99,7 +99,7 @@ export function Rise({ children, index = 0, distance = 18, from = 'below', style
   }, [reduced, up]);
   const motion = useAnimatedStyle(() => {
     const left = (1 - up.value) * distance;
-    return { opacity: 0.35 + 0.65 * Math.min(1, up.value), transform: [from === 'side' ? { translateX: left * 1.6 } : { translateY: left }] };
+    return { opacity: 0.7 + 0.3 * Math.min(1, up.value), transform: [from === 'side' ? { translateX: left * 1.6 } : { translateY: left }] };
   });
   return <View ref={ref} testID={testID} collapsable={false} style={style}><Animated.View style={motion}>{children}</Animated.View></View>;
 }
