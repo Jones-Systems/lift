@@ -10,7 +10,7 @@ import { Arrive, Box, Button, Chip, Offline, Page, Sample, Source, T, Tap, Title
 type ChoiceId = 'keep' | 'two' | 'short';
 type Choice = { say: string; title: string; pro: string; con: string; watch: string; plan: string; done: string; source?: Piece['source'] };
 /** The week just done: two workouts, and one that was moved twice and then left out. */
-const CASE = { date: 'Sunday, May 17', title: 'Two workouts this week', days: [['Monday', 'done, 36 minutes'], ['Wednesday', 'done, 34 minutes'], ['Friday', 'moved twice, then left out']] } as const;
+const CASE = { date: 'Sunday, May 17', title: 'Two workouts done', days: [['Monday', 'done, 36 minutes'], ['Wednesday', 'done, 34 minutes'], ['Friday', 'moved twice, then left out']] } as const;
 const ORDER: readonly ChoiceId[] = ['keep', 'two', 'short'];
 const CHOICES: Record<ChoiceId, Choice> = {
   keep: {
