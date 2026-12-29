@@ -8,7 +8,7 @@ import { AGAIN, COMMON, COUNT_IDS, COUNTS, countsDone, extraMinutes, findingOf, 
 import type { Shot } from './person/types';
 
 /** Each question comes with its own close view of the place it asks about. */
-const CLOSE: Record<LookId, Shot> = { head: { yaw: Math.PI / 2, at: 1.5, zoom: 3 }, shoulders: { yaw: 0, at: 1.4, zoom: 2.5 }, hips: { yaw: 0, at: 1.0, zoom: 2.4 }, knees: { yaw: 0, at: 0.48, zoom: 2.2 }, feet: { yaw: 0.25, at: 0.16, zoom: 2.9 } };
+const CLOSE: Record<LookId, Shot> = { head: { yaw: Math.PI / 2, at: 1.44, zoom: 2.4 }, shoulders: { yaw: 0, at: 1.34, zoom: 2.05 }, hips: { yaw: 0, at: 1.0, zoom: 2.2 }, knees: { yaw: 0, at: 0.48, zoom: 2.2 }, feet: { yaw: 0.25, at: 0.16, zoom: 2.9 } };
 const READY = 3;
 
 export function V3() {
@@ -36,11 +36,11 @@ export function V3() {
     return (
       <View style={[k_.fill, { paddingTop: f.top }]}>{top}
         <View style={k_.fill}>
-          <Body style={k_.fill} pose="stand" mirror lean={leanOf(s)} shots={[CLOSE[look]]} label={`A close view of the ${q.name.toLowerCase()}`}>{([b], box) => q.view === 'side' ? <Plumb p={b} box={box} /> : look === 'feet' ? null : <Levels p={b} box={box} at={[look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : 'knee']} />}</Body>
+          <Body style={k_.fill} pose="stand" mirror fade lean={leanOf(s)} shots={[CLOSE[look]]} label={`A close view of the ${q.name.toLowerCase()}`}>{([b], box) => q.view === 'side' ? <Plumb p={b} box={box} /> : look === 'feet' ? null : <Levels p={b} box={box} at={[look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : 'knee']} />}</Body>
         </View>
         <View style={[p.foot, { paddingBottom: f.bottom }]}>
           <Rise k={look} from={6}><T size={small ? 24 : 28} w={2}>{q.ask}</T><T color={c.soft}>{q.how}</T></Rise>
-          <View style={main.length > 2 ? p.across : k_.gap8}>{main.map(([a, label]) => <Btn key={a} kind="quiet" label={label} onPress={() => act({ type: 'look', id: look, answer: a })} testID={`ly1-answer-${a}`} style={[p.tall, main.length > 2 && p.third, { backgroundColor: c.panel }]} />)}</View>
+          <View style={main.length > 2 ? p.across : k_.gap8}>{main.map(([a, label]) => <Btn key={a} kind="quiet" small={small && main.length > 2} label={label} onPress={() => act({ type: 'look', id: look, answer: a })} testID={`ly1-answer-${a}`} style={[p.tall, main.length > 2 && p.third, { backgroundColor: c.panel }]} />)}</View>
           <View style={k_.between}><Btn kind="bare" label="Can’t tell" onPress={() => act({ type: 'look', id: look, answer: 'skip' })} testID="ly1-answer-skip" /><Undo at="look" /></View>
         </View>
       </View>

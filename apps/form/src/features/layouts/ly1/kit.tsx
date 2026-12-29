@@ -186,11 +186,11 @@ export const both = (f: (side: Side) => ReactNode) => SIDES.map(f);
 export { Icon, sideWord, useMemo };
 
 export const k_ = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, centre: { textAlign: 'center' }, figures: { fontVariant: ['tabular-nums'] }, down: { opacity: 0.62 }, over: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, centre: { textAlign: 'center' }, figures: { fontVariant: ['tabular-nums'] }, down: { opacity: 0.62 }, over: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center' }, row8: { flexDirection: 'row', alignItems: 'center', gap: 8 }, row12: { flexDirection: 'row', gap: 12 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, gap8: { gap: 8 }, gap12: { gap: 12 }, gap16: { gap: 16 }, base: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   btn: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, btnSmall: { minHeight: 46, borderRadius: 23, paddingHorizontal: 18 }, bare: { minHeight: 44, paddingHorizontal: 10 },
   icon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }, pick: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 }, value: { minWidth: 66, alignItems: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 }, value: { minWidth: 60, alignItems: 'center' },
   undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 }, undoBtn: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', zIndex: 50 }, sheet: { borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 24, paddingRight: 16, paddingTop: 18, paddingBottom: 8 }, sheetBody: { paddingHorizontal: 24, gap: 16 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 }, now: { borderRadius: 22, padding: 18 }, link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },

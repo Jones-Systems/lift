@@ -106,7 +106,7 @@ class Scene {
       // Several whole-body pictures in one row show the body at one size.
       const whole = cams.filter((c, i) => c.h === cams[0].h && this.props.shots[i].at === undefined);
       if (whole.length > 1) { this.renderer.follow(f); const far = Math.max(...whole.map((c) => this.renderer.fit(c))); whole.forEach((c) => { c.distance = far; }); }
-      this.canvas.style.transform = mirror ? 'scaleX(-1)' : 'none'; this.canvas.style.opacity = String(f.opacity);
+      this.canvas.style.transform = mirror ? 'scaleX(-1)' : 'none'; this.canvas.style.maskImage = this.props.fade ? 'linear-gradient(to bottom, #000 80%, transparent)' : 'none'; this.canvas.style.opacity = String(f.opacity);
       const all = cams.map((c, i) => {
         // A mirror shows your left on the left, and so does someone who stands behind you. The body is the same on both
         // sides, so a picture from behind in a mirrored box only has to swap which side is which. From the side, the side that matters is the near one.
@@ -146,7 +146,7 @@ export function Person(props: PersonProps) {
     figure().then((data) => { if (!gone && box.current) scene.current = new Scene(box.current as unknown as HTMLElement, data, latest.current); }).catch((e) => console.warn('The 3D person could not be shown', e));
     return () => { gone = true; scene.current?.end(); scene.current = null; };
   }, []);
-  const key = JSON.stringify([props.pose, props.shots, props.play, props.again, props.lean, props.lit, props.side, props.mirror, props.dress, props.tint, props.calm]);
+  const key = JSON.stringify([props.pose, props.shots, props.play, props.again, props.lean, props.lit, props.side, props.mirror, props.fade, props.dress, props.tint, props.calm]);
   useEffect(() => { scene.current?.update(latest.current); }, [key]);
-  return <View ref={box} accessible accessibilityRole="image" accessibilityLabel={props.label} style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]} />;
+  return <View ref={box} accessible accessibilityRole="image" accessibilityLabel={props.label} style={[StyleSheet.absoluteFill, { pointerEvents: 'none', overflow: 'hidden' }]} />;
 }

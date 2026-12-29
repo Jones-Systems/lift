@@ -12,9 +12,8 @@ const base = {
 } as const satisfies Look;
 const LOOKS: Record<Dress, Look> = {
   steel: base,
-  night: { ...base, disc: '#6f9cc0', top: '#5f7f99', trim: '#5f7f99', shorts: '#31495f', shoe: '#8fa6b8', sole: '#c9d6e0', sock: '#aebfcc', shadeTint: '#5b7390', shadow: '#050d16', shade: 0.5 },
   cast: { ...base, disc: '#ffffff', skin: '#c79d84', blush: '#bd8d73', hair: '#6a605c', top: '#e8edf1', trim: '#e8edf1', shorts: '#b9c6d1', sock: '#f3f6f8', shoe: '#9dafbd', sole: '#f6f8fa', shadeTint: '#a3adb8', shade: 0.2 },
-  field: { ...base, disc: '#a9c6de', top: '#d7e2eb', trim: '#d7e2eb', shorts: '#1d3247', shoe: '#e4ebf1', sock: '#e4ebf1', shadeTint: '#6d8194', shadow: '#0d2338', shade: 0.36 },
+  field: { ...base, disc: '#a9c6de', top: '#d7e2eb', trim: '#d7e2eb', shorts: '#1d3247', shoe: '#3f586d', sock: '#e4ebf1', shadeTint: '#6d8194', shadow: '#0d2338', shade: 0.36 },
 };
 export const lookFor = (dress: Dress, tint?: string): Look => (tint ? { ...LOOKS[dress], main: ramp(tint), help: ramp(tint) } : LOOKS[dress]);
 export const SHOW: Show = { id: 'plain', name: 'Plain', solid: 0.92, flat: true };
@@ -24,6 +23,8 @@ const SWAPS: readonly (readonly [string, string])[] = [
   ['*1.120,aExtra.w)', '*1.02,aExtra.w)'],
   ['base=mix(base,mix(uBlush,uFace,.45),into(smile));', 'base=mix(base,uBlush,into(smile)*.55);'],
   ['vec2(.0078,.0115)', 'vec2(.0062,.0066)'],
+  // The arm has no sleeve, so the cloth stops there without a seam.
+  ['dTop=trunk?tankAt(p):1., top=into(dTop)', 'dTop=tankAt(p), top=into(dTop)*(trunk?1.:0.)'],
   ['col=vec4(c,uCover); }', 'col=vec4(0.); }'],
 ];
 /** Hands the renderer a see-through canvas whose shaders draw this look. */

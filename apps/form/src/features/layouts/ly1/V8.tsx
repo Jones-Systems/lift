@@ -1,5 +1,5 @@
 // 8. The mirror of version 2 on plain white, measured. One thin line crosses the whole screen at the height being asked about:
-// it slides there, tilts to what you answer and becomes the scale the two sides are read from. Light, large numerals; no panels.
+// it slides there and tilts to what you answer. Large numerals beside the body; no panels at all.
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { compare, Dose, Hurt, HurtLink, PlaceRow, SwapRow } from './blocks';
@@ -14,7 +14,7 @@ const WORDS: Record<LookId, readonly (readonly [Answer, string])[]> = {
 const ASK: Record<LookId, string> = { head: 'Ear over shoulder?', shoulders: 'Which shoulder is higher?', hips: 'Which hip is higher?', knees: 'Which knee drifts in?', feet: 'Which side takes more weight?' };
 const joint = (b: Points, id: LookId) => b[id === 'head' ? 'ear' : id === 'shoulders' ? 'shoulder' : id === 'hips' ? 'hip' : id === 'knees' ? 'knee' : 'ankle'];
 
-/** Large light numerals, so a number reads as a reading and not as a shout. */
+/** Large numerals, set straight on the page. */
 function Reading({ n, size, color, unit, right }: { n: number | string; size: number; color: string; unit?: string; right?: boolean }) {
   const c = useLook();
   return <Text allowFontScaling={false} style={[p.reading, { fontSize: size, lineHeight: Math.round(size * 1.05), color }, right && p.right]}>{n}{unit ? <Text style={[p.unit, { color: c.soft }]}>{` ${unit}`}</Text> : null}</Text>;
@@ -27,10 +27,10 @@ function Line({ y, tilt, color }: { y: number; tilt: number; color: string }) {
 }
 /** Grows out from the body, to the left for the left side and to the right for the right. */
 function Wing({ side, value, most, y, room, onPress, id, was }: { side: Side; value: number; most: number; y: number; room: number; onPress: () => void; id: CountId; was: number | null }) {
-  const c = useLook(), v = useGlide(value / most, 620);
+  const c = useLook(), { small } = useFlow(), v = useGlide(value / most, 620);
   return (
     <Press onPress={onPress} label={`${COUNTS[id].name}, ${sideWord(side).toLowerCase()}: ${value} ${unitOf(id, value)}. Count again`} testID={`ly1-redo-${id}-${side}`} style={[p.wing, { top: y - 58, width: room }, side === 'L' ? p.wingL : p.wingR]}>
-      <Reading n={value} size={54} color={sideColor(c, side)} unit={unitOf(id, value)} right={side === 'R'} />
+      <Reading n={value} size={small ? 44 : 46} color={sideColor(c, side)} unit={unitOf(id, value)} right={side === 'R'} />
       <Animated.View style={{ height: 6, borderRadius: 3, backgroundColor: sideColor(c, side), width: v.interpolate({ inputRange: [0, 1], outputRange: [0, room - 10] }), alignSelf: side === 'L' ? 'flex-end' : 'flex-start' }} />
       <T size={16} color={c.soft}>{`was ${was}`}</T>
     </Press>
@@ -57,7 +57,7 @@ export function V8() {
         <Body style={k_.fill} pose={phase === 'count' && now ? (now.id === 'stand' ? 'hipstand' : 'heel') : 'stand'} mirror={phase === 'count' && now ? now.side === 'L' : true} lean={phase === 'count' ? {} : leanOf(s)} side={phase === 'count' ? 'L' : finding.side ?? 'both'} lit={phase === 'count' && now ? [now.id === 'stand' ? 'hip' : 'calf'] : phase === 'read' && finding.key !== 'close' ? [finding.key] : []}
           shots={[{ yaw: phase === 'look' && look === 'head' ? Math.PI / 2 : phase === 'read' && finding.key !== 'neck' ? Math.PI : 0, x: 0.1, w: 0.8 }]} label="You, as in a mirror: your left is on the left">
           {([b], box) => {
-            const at = look ? joint(b, look) : b.hip, y = phase === 'look' ? (at.L[1] + at.R[1]) / 2 + (look === 'feet' ? 14 : 0) : b.ankle.L[1] + 14, a = look ? s.looks[look] : null, tilt = phase === 'look' ? (a === 'L' ? 1 : a === 'R' ? -1 : 0) : 0, room = wide / 2 - (small ? 46 : 62) - 22;
+            const at = look ? joint(b, look) : b.hip, y = phase === 'look' ? (at.L[1] + at.R[1]) / 2 + (look === 'feet' ? 14 : 0) : b.ankle.L[1] + 14, a = look ? s.looks[look] : null, tilt = phase === 'look' ? (a === 'L' ? 1 : a === 'R' ? -1 : 0) : 0, room = wide / 2 - (small ? 62 : 78) - 22;
             return (
               <>
                 {phase === 'read' ? null : <Line y={y} tilt={tilt} color={a ? c.accent : c.main} />}
@@ -112,7 +112,7 @@ function Work() {
   );
 }
 const p = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }, faint: { opacity: 0.25 }, ask: { paddingHorizontal: 24, minHeight: 40, justifyContent: 'center' }, reading: { fontFamily: 'AtkinsonNext400', letterSpacing: -2, fontVariant: ['tabular-nums'] }, unit: { fontFamily: 'AtkinsonNext400', fontSize: 17, letterSpacing: 0 }, right: { textAlign: 'right' },
+  top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10 }, faint: { opacity: 0.25 }, ask: { paddingHorizontal: 24, minHeight: 40, justifyContent: 'center' }, reading: { fontFamily: 'Bricolage700', letterSpacing: -1, fontVariant: ['tabular-nums'] }, unit: { fontFamily: 'AtkinsonNext400', fontSize: 17, letterSpacing: 0 }, right: { textAlign: 'right' },
   line: { position: 'absolute', left: -20, right: -20, height: 2 }, wing: { position: 'absolute', gap: 4, minHeight: 60 }, wingL: { left: 22, alignItems: 'flex-start' }, wingR: { right: 22, alignItems: 'flex-end' }, half: { position: 'absolute' }, halfL: { left: 24, alignItems: 'flex-start' }, halfR: { right: 24, alignItems: 'flex-end' },
   foot: { flexGrow: 1, justifyContent: 'flex-end', paddingHorizontal: 22, paddingTop: 8, gap: 10 }, choice: { flexDirection: 'row', gap: 6 }, seg: { flex: 1, minHeight: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 }, tall: { minHeight: 60, borderRadius: 30 },
   work: { paddingHorizontal: 24, gap: 12, paddingBottom: 12 }, item: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 }, replay: { position: 'absolute', right: 0, bottom: 6 }, sum: { marginTop: 40 },

@@ -8,7 +8,7 @@ import { AGAIN, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, extraMinutes, fin
 import type { Shot } from './person/types';
 
 /** The one full-screen tone, for the moments someone is moving. Dark words stay readable on it. */
-const DOING = { bg: '#c3d5e2', ink: '#13283a', soft: '#33495c', lift: '#ffffff', number: '#a6c0d2' } as const;
+const DOING = { bg: '#c3d5e2', ink: '#13283a', soft: '#33495c', lift: '#ffffff', number: '#9dbacd' } as const;
 export const FIELD: Theme = { ...STEEL, bg: '#eef3f7', dress: 'field', tint: '#dbe6ee' };
 const VIEW: Record<LookId, Shot> = { head: { yaw: Math.PI / 2, at: 1.36, zoom: 2.05 }, shoulders: { yaw: 0, at: 1.24, zoom: 1.75 }, hips: { yaw: 0, at: 0.98, zoom: 1.75 }, knees: { yaw: 0, at: 0.56, zoom: 1.7 }, feet: { yaw: 0.2, at: 0.36, zoom: 1.75 } };
 const MOMENTS = ['Start', 'Halfway', 'Hold'] as const;
@@ -26,6 +26,8 @@ export function V9() {
     const last = [...COUNT_IDS].reverse().flatMap((id) => SIDES.map((side) => ({ id, side }))).find((x) => s.counts[x.id][x.side] !== null); if (last) return act({ type: 'count', ...last, n: null });
     const l = [...LOOKS].reverse().find((x) => s.looks[x.id] !== null); if (l) act({ type: 'look', id: l.id, answer: null });
   };
+  // Tens on one side of the person, ones on the other, so neither is hidden.
+  const count = counter.running ? counter.n : now ? s.before[now.id][now.side] ?? 0 : 0;
   const q = look ? lookOf(look) : null, did = looksDone(s) + countsDone(s);
   return (
     <Animated.View style={[k_.fill, { paddingTop: f.top, backgroundColor: tone.interpolate({ inputRange: [0, 1], outputRange: [c.bg, DOING.bg] }) }]}>
@@ -36,7 +38,7 @@ export function V9() {
       </View>
       {stage === 'look' && q && look ? (
         <>
-          <Body style={k_.fill} pose="stand" mirror lean={leanOf(s)} shots={[VIEW[look]]} label={`A close view of the ${q.name.toLowerCase()}`}>{([b], box) => q.view === 'side' ? <Plumb p={b} box={box} color={c.main} /> : look === 'feet' ? null : <Levels p={b} box={box} at={[look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : 'knee']} reach={90} color={c.main} />}</Body>
+          <Body style={k_.fill} pose="stand" mirror fade={look !== 'feet'} lean={leanOf(s)} shots={[VIEW[look]]} label={`A close view of the ${q.name.toLowerCase()}`}>{([b], box) => q.view === 'side' ? <Plumb p={b} box={box} color={c.main} /> : look === 'feet' ? null : <Levels p={b} box={box} at={[look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : 'knee']} reach={90} color={c.main} />}</Body>
           <View style={[p.foot, { paddingBottom: f.bottom + 4 }]}>
             <Rise k={look} from={14}><T size={small ? 28 : 36} w={2} centre>{q.ask}</T></Rise>
             <View style={p.stack}>{q.options.filter(([a]) => a !== 'skip').map(([a, label], i) => <Rise key={`${look}${a}`} from={14} delay={40 * i} style={small && q.options.length > 3 ? k_.fill : null}><Btn kind="quiet" label={label} onPress={() => act({ type: 'look', id: look, answer: a })} testID={`ly1-answer-${a}`} style={[small ? p.tight : p.wide, plain]} /></Rise>)}</View>
@@ -46,7 +48,7 @@ export function V9() {
       ) : stage === 'count' && now ? (
         <>
           <View style={k_.fill}>
-            <View style={p.behind}><T size={small ? 230 : 330} num most={1} color={DOING.number} accessibilityLiveRegion="polite" style={p.huge}>{counter.running ? counter.n : s.before[now.id][now.side] ?? 0}</T></View>
+            <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${count}`} style={p.behind}>{[count > 9 ? `${Math.floor(count / 10)}` : ' ', `${count % 10}`].map((digit, i) => <T key={i} size={small ? 210 : 280} num most={1} color={DOING.number}>{digit}</T>)}</View>
             <Body style={k_.fill} pose={now.id === 'stand' ? 'hipstand' : 'heel'} mirror={now.side === 'L'} side="L" lit={[now.id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: now.id === 'stand' ? 0.18 : 1.2, zoom: 1.04 }]} label={COUNTS[now.id].name} />
             {counter.running ? null : <T size={16} w={1} color={DOING.soft} style={p.lastly}>{`${LAST}, ${unitOf(now.id, 2) === 's' ? 'seconds' : 'reps'}`}</T>}
           </View>
@@ -67,7 +69,7 @@ export function V9() {
       ) : stage === 'moves' ? (
         <>
           <View style={k_.fill}>
-            <Body key={move.id} style={k_.fill} pose={move.id} play={live > 0} again={live} lit={[move.muscle]} mirror dress="field" shots={live ? [{ yaw: move.id === 'chin' ? 1.35 : Math.PI * 0.82 }] : [0, 0.5, 1].map((moment, i) => ({ moment, x: i * 0.31, w: 0.38, yaw: move.id === 'hipstand' ? 0.25 : move.id === 'yraise' ? Math.PI : 1.35, ...(move.id === 'chin' ? { at: 1.42, zoom: 1.7 } : { zoom: 1.12 }) }))} label={`${move.name}: start, halfway and held`} />
+            <Body key={move.id} style={k_.fill} pose={move.id} play={live > 0} again={live} lit={[move.muscle]} mirror dress="field" shots={live ? [{ yaw: move.id === 'chin' ? 1.35 : Math.PI * 0.82 }] : [0, 0.5, 1].map((moment, i) => ({ moment, x: i * 0.31, w: 0.38, yaw: move.id === 'hipstand' ? 0.25 : move.id === 'yraise' ? Math.PI : 1.35, ...(move.id === 'chin' ? { at: 1.42, zoom: 1.7 } : { zoom: move.id === 'hipstand' ? (small ? 1.15 : 1.5) : 1.05 }) }))} label={`${move.name}: start, halfway and held`} />
             {live ? null : <View style={p.marks}>{MOMENTS.map((m) => <T key={m} size={16} w={1} centre color={DOING.soft} style={k_.fill}>{m === 'Hold' && move.unit === 's' ? `Hold ${doseOf(s, move.id).n} s` : m === 'Hold' ? 'Top' : m}</T>)}</View>}
           </View>
           <View style={[p.foot, { paddingBottom: f.bottom + 4 }]}>
@@ -89,6 +91,6 @@ export function V9() {
 }
 const p = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, zIndex: 3 }, faint: { opacity: 0.25 }, foot: { paddingHorizontal: 22, paddingTop: 10, gap: 12 }, stack: { gap: 8 }, wide: { minHeight: 62, borderRadius: 31 }, tight: { minHeight: 52 }, slim: { paddingHorizontal: 20 }, middle: { alignSelf: 'stretch' },
-  behind: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }, huge: { letterSpacing: -14 }, lastly: { position: 'absolute', left: 24, bottom: 8 }, marks: { flexDirection: 'row', paddingHorizontal: 8, paddingTop: 2 }, page: { paddingHorizontal: 24, paddingTop: 24, gap: 16 }, note: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 28, padding: 20 },
+  behind: { position: 'absolute', left: 8, right: 8, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, lastly: { position: 'absolute', left: 24, bottom: 8 }, marks: { flexDirection: 'row', paddingHorizontal: 8, paddingTop: 2 }, page: { paddingHorizontal: 24, paddingTop: 24, gap: 16 }, note: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 28, padding: 20 },
   anywhere: { position: 'absolute', left: 0, right: 0, top: 70, height: '45%', zIndex: 2 },
 });

@@ -18,6 +18,7 @@ const seen = (s: State, m: MuscleId) => { const g = PAGE[m]; return s.looks[g.lo
 
 export function V5() {
   const f = useFlow(), { s, wide } = f, c = useLook(), strip = useRef<ScrollView | null>(null), [at, setAt] = useState(() => (s.step === 'place' || s.step === 'done' ? 4 : 0));
+  const [high, setHigh] = useState<number | undefined>(undefined);
   const go = (i: number) => { setAt(i); strip.current?.scrollTo({ x: i * wide, animated: !f.calm }); };
   // Someone who hasn't added anything yet starts from an empty plan here: each page adds its own exercise.
   const [mine, setMine] = useState<readonly MoveId[]>(() => (s.added || s.step === 'place' ? s.moves : [])), has = (id: MoveId) => mine.includes(id);
@@ -29,9 +30,9 @@ export function V5() {
         {MUSCLE_IDS.map((m, i) => <Press key={m} accessibilityRole="tab" onPress={() => go(i)} label={`${MUSCLES[m].name}${seen(s, m) ? ', checked' : ''}`} accessibilityState={{ selected: at === i }} testID={`ly1-tab-${m}`} style={p.tab}><View style={k_.row8}><T size={17} w={at === i ? 2 : 1} color={at === i ? c.ink : c.soft} most={1.25}>{TAB[m]}</T>{seen(s, m) ? <Icon name="check" size={14} color={c.main} /> : null}</View><View style={[p.under, { backgroundColor: at === i ? c.main : 'transparent' }]} /></Press>)}
         <Press accessibilityRole="tab" onPress={() => go(4)} label={`My set, ${mine.length} exercises`} accessibilityState={{ selected: at === 4 }} testID="ly1-tab-set" style={p.tab}><View style={[p.badge, { backgroundColor: at === 4 ? c.main : c.tint }]}><T size={16} w={1} num color={at === 4 ? c.onMain : c.ink} most={1.25}>{mine.length}</T></View></Press>
       </View>
-      <View style={k_.fill}>
+      <View style={k_.fill} onLayout={(e) => setHigh(e.nativeEvent.layout.height)}>
         {page ? <View style={[p.stage, { height: f.small ? 236 : 400 }]}><Closeup m={page} /></View> : null}
-        <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: at * wide, y: 0 }} scrollEventThrottle={32} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / wide); if (i !== at && i >= 0 && i < 5) setAt(i); }} style={k_.fill} testID="ly1-strip">
+        <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: at * wide, y: 0 }} contentContainerStyle={{ height: high }} scrollEventThrottle={32} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / wide); if (i !== at && i >= 0 && i < 5) setAt(i); }} style={k_.fill} testID="ly1-strip">
           {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide }}><View style={{ height: f.small ? 236 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
           <View style={{ width: wide }}><SetPage mine={mine} flip={flip} go={go} /></View>
         </ScrollView>
@@ -93,6 +94,6 @@ function SetPage({ mine, flip, go }: { mine: readonly MoveId[]; flip: (id: MoveI
 }
 const p = StyleSheet.create({
   tabs: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 }, tab: { minHeight: 48, minWidth: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 }, under: { height: 3, borderRadius: 2, alignSelf: 'stretch', marginTop: 4 }, badge: { minWidth: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  stage: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 2, pointerEvents: 'box-none' }, show: { position: 'absolute', right: 16, bottom: 14 }, shut: { position: 'absolute', right: 16, top: 8 }, panel: { borderTopLeftRadius: 32, borderTopRightRadius: 32 }, inner: { padding: 22, paddingTop: 18, gap: 14, flexGrow: 1 }, grow: { flexGrow: 1 },
+  stage: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 2, pointerEvents: 'box-none' }, show: { position: 'absolute', right: 16, bottom: 14 }, shut: { position: 'absolute', right: 16, top: 8 }, panel: { borderTopLeftRadius: 32, borderTopRightRadius: 32, flexGrow: 1 }, inner: { padding: 22, paddingTop: 18, gap: 14, flexGrow: 1 }, grow: { flexGrow: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46 }, side: { minWidth: 44 }, n: { minWidth: 32, textAlign: 'right' }, next: { width: 56, height: 56, borderRadius: 28 }, set: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 20, gap: 12 }, item: { borderRadius: 26, paddingLeft: 18, paddingRight: 8, paddingVertical: 8 }, itemName: { minHeight: 48, justifyContent: 'center' }, foot: { paddingHorizontal: 22, paddingTop: 10 },
 });

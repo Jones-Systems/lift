@@ -35,7 +35,7 @@ function Me({ label, onPress, id }: { label: string; onPress?: () => void; id?: 
 }
 
 export function V6() {
-  const f = useFlow(), { s, act, small, big } = f, c = useLook(), counter = useCounter(), list = useRef<ScrollView | null>(null);
+  const f = useFlow(), { s, act, big } = f, c = useLook(), counter = useCounter(), list = useRef<ScrollView | null>(null);
   const [words, setWords] = useState(''), [talk, setTalk] = useState<readonly Talk[]>([]), [again, setAgain] = useState(0), [showing, setShowing] = useState(s.moves[0]);
   const look = nextLook(s), next = nextCount(s), now = counter.running ?? next, all = checked(s), finding = findingOf(s), two = s.round === 2;
   const say = (me: string, coach: string) => setTalk((t) => [...t.slice(-3), { me, coach }]), to = (step: State['step']) => act({ type: 'step', to: step });
@@ -49,7 +49,7 @@ export function V6() {
         : stage === 'moves' ? [{ label: 'Looks good', id: 'ly1-next', onPress: () => to('place') }, ...(spares(s)[0] ? [{ label: `${MOVES[spares(s)[0]].name} instead`, id: 'ly1-swap', onPress: () => { const x = spares(s)[0]; act({ type: 'swap', from: showing, to: x }); setShowing(x); } }] : []), { label: 'This one hurts', id: 'ly1-hurt', onPress: () => { act({ type: 'hurt', id: showing }); f.see(); } }]
           : stage === 'place' ? [{ label: 'In my warm-ups', id: 'ly1-place-warmup', onPress: () => { act({ type: 'place', id: 'warmup' }); act({ type: 'commit' }); } }, { label: 'Between sets', id: 'ly1-place-rests', onPress: () => { act({ type: 'place', id: 'rests' }); act({ type: 'commit' }); } }, { label: 'As a snack', id: 'ly1-place-snack', onPress: () => { act({ type: 'place', id: 'snack' }); act({ type: 'commit' }); } }]
             : [{ label: 'Somewhere else', id: 'ly1-change', onPress: () => to('place') }, { label: 'Take them out', id: 'ly1-remove', onPress: () => act({ type: 'remove' }) }, { label: 'Check again now', id: 'ly1-recheck', onPress: () => { setTalk([]); act({ type: 'recheck' }); } }];
-  const high = small ? 178 : 262, after = stage !== 'look' && stage !== 'count', shown = s.moves.includes(showing) ? showing : s.moves[0];
+  const high = big ? 260 : Math.max(178, f.tall - (look ? 478 : 520)), after = stage !== 'look' && stage !== 'count', shown = s.moves.includes(showing) ? showing : s.moves[0];
   return (
     <View style={[k_.fill, { paddingTop: f.top }]}>
       <View style={[p.top, { borderColor: c.line }]}>
@@ -58,11 +58,11 @@ export function V6() {
         <Btn kind="bare" label="See someone?" a11y={SEE.title} onPress={f.see} testID="ly1-see" />
       </View>
       <ScrollView ref={list} contentContainerStyle={p.list} style={k_.fill}>
-        <Coach><T>{two ? 'Four weeks on. Same check, same order, so the numbers can be compared.' : 'Two minutes in front of a mirror: how you line up, then how long each side holds you. No grades.'}</T></Coach>
+        <Coach><T>{two ? 'Four weeks on. Same check, same order, so the numbers can be compared.' : 'Two minutes at a mirror. First how you line up, then how long each side holds you.'}</T></Coach>
         {LOOKS.map((l) => s.looks[l.id] === null && l.id !== look ? null : (
           <View key={l.id} style={k_.gap8}>
             <Coach><T w={l.id === look ? 1 : 0}>{l.ask}</T>{l.id === look ? <T size={16} color={c.soft}>{l.how}</T> : null}
-              {l.id === look ? <View style={{ height: high }}><Body style={k_.fill} pose="stand" mirror lean={leanOf(s)} shots={[l.view === 'side' ? { yaw: Math.PI / 2, at: 1.36, zoom: 1.9 } : { yaw: 0, at: l.id === 'shoulders' ? 1.35 : l.id === 'hips' ? 1.02 : l.id === 'knees' ? 0.52 : 0.28, zoom: 1.8 }]} label={l.name}>{([b], box) => l.view === 'side' ? <Plumb p={b} box={box} /> : l.id === 'feet' ? null : <Levels p={b} box={box} at={[l.id === 'shoulders' ? 'shoulder' : l.id === 'hips' ? 'hip' : 'knee']} />}</Body></View> : null}</Coach>
+              {l.id === look ? <View style={{ height: high }}><Body style={k_.fill} pose="stand" mirror fade lean={leanOf(s)} shots={[l.view === 'side' ? { yaw: Math.PI / 2, at: 1.36, zoom: 1.95 } : { yaw: 0, at: l.id === 'shoulders' ? 1.35 : l.id === 'hips' ? 1.02 : l.id === 'knees' ? 0.52 : 0.28, zoom: 1.8 }]} label={l.name}>{([b], box) => l.view === 'side' ? <Plumb p={b} box={box} /> : l.id === 'feet' ? null : <Levels p={b} box={box} at={[l.id === 'shoulders' ? 'shoulder' : l.id === 'hips' ? 'hip' : 'knee']} />}</Body></View> : null}</Coach>
             {s.looks[l.id] !== null ? <Me label={lineOf(s, l.id) ?? ''} id={`ly1-edit-${l.id}`} onPress={() => act({ type: 'look', id: l.id as LookId, answer: null })} /> : null}
           </View>
         ))}
@@ -70,7 +70,7 @@ export function V6() {
         {!look ? COUNT_IDS.map((id) => { const pair = s.counts[id], here = now?.id === id; return pair.L === null && pair.R === null && !here ? null : (
           <View key={id} style={k_.gap8}>
             <Coach k={id}><T w={here ? 1 : 0}>{`${COUNTS[id].name}. ${here ? `${sideWord(now!.side)} leg first.` : ''}`.replace('Left leg first', s.counts[id].R !== null ? 'Now the left leg' : 'Left leg first').replace('Right leg first', s.counts[id].L !== null ? 'Now the right leg' : 'Right leg first')}</T>
-              {here ? <><T size={16} color={c.soft}>{COUNTS[id].how}</T><View style={[big ? null : p.live, { minHeight: high }]}><View style={[k_.fill, { minHeight: high }]}><Body style={k_.fill} pose={id === 'stand' ? 'hipstand' : 'heel'} mirror={now!.side === 'L'} side="L" lit={[id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: id === 'stand' ? 0.2 : 1.3 }]} label={COUNTS[id].name} /></View><View style={p.clock}><T size={72} num color={counter.running ? c.ink : c.line}>{counter.running ? counter.n : 0}</T><T color={c.soft}>{COUNTS[id].units}</T></View></View></> : null}</Coach>
+              {here ? <><T size={16} color={c.soft}>{COUNTS[id].how}</T><View style={[big ? null : p.live, { minHeight: high }]}><View style={[k_.fill, { minHeight: high }]}><Body style={k_.fill} pose={id === 'stand' ? 'hipstand' : 'heel'} mirror={now!.side === 'L'} side="L" lit={[id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: id === 'stand' ? 0.2 : 1.3, zoom: id === 'stand' ? (f.small ? 1.1 : 1.3) : 1.05 }]} label={COUNTS[id].name} /></View><View style={p.clock}><T size={72} num color={counter.running ? c.ink : c.line}>{counter.running ? counter.n : 0}</T><T color={c.soft}>{COUNTS[id].units}</T></View></View></> : null}</Coach>
             {SIDES.some((x) => pair[x] !== null) ? <Me label={SIDES.filter((x) => pair[x] !== null).map((x) => `${sideWord(x)} ${pair[x]} ${unitOf(id, pair[x]!)}`).join(', ')} id={`ly1-edit-${id}`} onPress={() => SIDES.forEach((side) => act({ type: 'count', id, side, n: null }))} /> : null}
           </View>
         ); }) : null}

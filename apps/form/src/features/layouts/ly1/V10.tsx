@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, View, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-import { compare, Dose, Flags, HurtLink, PlaceRow, ShareSheet, SwapRow } from './blocks';
+import { compare, Dose, Flags, HurtLink, PlaceRow, ShareSheet } from './blocks';
 import { Bar, Body, Btn, both, IconBtn, k_, leanOf, Levels, Pick, Plumb, Press, Rise, SeeLink, sideColor, STEEL, T, Undo, unitOf, useCounter, useFlow, useLook, type Theme } from './kit';
-import { AGAIN, COMMON, COUNTS, countsDone, extraMinutes, findingOf, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, type LookId, type MoveId, type Side, type Step } from './model';
+import { AGAIN, COMMON, COUNTS, countsDone, extraMinutes, findingOf, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, spares, type LookId, type MoveId, type Side, type Step } from './model';
 import type { Points } from './person/types';
 
 export const GLASS: Theme = { ...STEEL, bg: '#e6eef4', panel: '#ffffff', tint: '#ffffffb8', press: '#ffffff', line: '#b3c5d3', dress: 'cast', main: '#28536f' };
@@ -24,7 +24,7 @@ export function V10() {
   // The body stands between the title and the sheet, whatever height the sheet has.
   const free = Math.max(small ? 250 : 330, tall - low - 60), pose = s.step === 'count' ? (now.id === 'stand' ? 'hipstand' : 'heel') : s.step === 'moves' ? open : 'stand';
   const answer = (a: Parameters<typeof act>[0]) => { act(a); const rest = LOOKS.find((l) => l.id !== spot && s.looks[l.id] === null); if (rest) setTimeout(() => setSpot(rest.id), f.calm ? 0 : 640); };
-  const title = looking ? 'How you line up' : s.step === 'count' ? 'How long each side holds' : s.step === 'moves' ? MOVES[open].name : s.step === 'place' ? 'Where they go' : s.step === 'done' ? 'In your plan' : two ? 'Then and now' : 'What stood out';
+  const title = looking ? 'How you line up' : s.step === 'count' ? 'One leg at a time' : s.step === 'moves' ? MOVES[open].name : s.step === 'place' ? 'Where they go' : s.step === 'done' ? 'In your plan' : two ? 'Then and now' : 'What stood out';
   return (
     <View style={k_.fill}>
       <Svg width={wide} height={tall} style={StyleSheet.absoluteFill}><Defs><LinearGradient id="day" x1="0" y1="0" x2="0.35" y2="1"><Stop offset="0" stopColor="#fbfdfe" /><Stop offset="0.55" stopColor="#e4edf4" /><Stop offset="1" stopColor="#cfdee9" /></LinearGradient></Defs><Rect width={wide} height={tall} fill="url(#day)" /></Svg>
@@ -73,9 +73,9 @@ export function V10() {
           ) : s.step === 'moves' ? (
             <>
               <View style={p.tabs}>{s.moves.map((id) => <Press key={id} onPress={() => { setOpen(id); setAgain(again + 1); }} label={MOVES[id].name} accessibilityState={{ selected: open === id }} testID={`ly1-move-${id}`} style={[p.tab, open === id && { backgroundColor: c.main }]}><T size={16} w={1} most={1.2} centre color={open === id ? c.onMain : c.ink}>{MOVES[id].short}</T></Press>)}</View>
-              <Rise k={open} from={6}><T w={1}>{`${MOVES[open].cues[0]}. ${MOVES[open].cues[1]}.`}</T><T size={16} color={c.soft}>{`${MUSCLES[MOVES[open].muscle].name}, ${MUSCLES[MOVES[open].muscle].latin}`}</T></Rise>
+              <Rise k={open} from={6}><T w={1}>{`${MOVES[open].cues[0]}. ${MOVES[open].cues[1]}.`}</T>{small ? null : <T size={16} color={c.soft}>{`${MUSCLES[MOVES[open].muscle].name}, ${MUSCLES[MOVES[open].muscle].latin}`}</T>}</Rise>
               <Dose id={open} /><Undo at="move" />
-              <View style={k_.wrap}><SwapRow id={open} onSwap={setOpen} /><HurtLink id={open} /></View>
+              <View style={k_.between}>{spares(s)[0] ? <Btn small kind="quiet" icon="repeat" label="Swap" a11y={`Swap for ${MOVES[spares(s)[0]].name.toLowerCase()}`} onPress={() => { const to = spares(s)[0]; act({ type: 'swap', from: open, to }); setOpen(to); }} testID="ly1-swap" /> : <View />}<HurtLink id={open} /></View>
               <Btn label="Choose when" onPress={() => act({ type: 'step', to: 'place' })} testID="ly1-next" />
             </>
           ) : s.step === 'place' ? <><PlaceRow /><Undo at="place" /><Undo at="added" /><Btn label="Add to my plan" onPress={() => act({ type: 'commit' })} testID="ly1-next" /></> : (
@@ -92,7 +92,7 @@ export function V10() {
   );
 }
 const p = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 }, push: { flex: 1 }, sheet: { marginHorizontal: 10, borderRadius: 34, overflow: 'hidden' }, inner: { padding: 20, gap: 12 }, answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, answer: { flexGrow: 1, minWidth: '46%' },
+  top: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20 }, push: { flex: 1 }, sheet: { marginHorizontal: 10, borderRadius: 34, overflow: 'hidden' }, inner: { padding: 18, gap: 12 }, answers: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, answer: { flexGrow: 1, minWidth: '46%' },
   pin: { position: 'absolute', minHeight: 48, width: 112, justifyContent: 'center' }, pinL: { left: 20 }, pinR: { right: 20, alignItems: 'flex-end' }, right: { textAlign: 'right' }, pair: { flexDirection: 'row' }, end: { alignItems: 'flex-end' }, bar: { flexDirection: 'row', alignItems: 'center', gap: 12 }, side: { minWidth: 44 }, gap: { marginTop: 8 },
   tabs: { flexDirection: 'row', borderRadius: 26, padding: 4, backgroundColor: '#ffffffa6' }, tab: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
 });

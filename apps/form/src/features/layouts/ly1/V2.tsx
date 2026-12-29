@@ -15,7 +15,7 @@ export function V2() {
   const f = useFlow(), { s, act, small, big, wide } = f, c = useLook(), counter = useCounter(), [extra, setExtra] = useState(true), [open, setOpen] = useState<MoveId>(s.moves[0]);
   const look = nextLook(s), next = nextCount(s), finding = findingOf(s), short = finding.side, now = counter.running ?? next;
   if (s.step === 'moves' || s.step === 'place' || s.step === 'done') return <Plan extra={extra} setExtra={setExtra} open={s.moves.includes(open) ? open : s.moves[0]} setOpen={setOpen} />;
-  const phase = look ? 'look' : next || counter.running ? 'count' : 'read', high = small ? 372 : 520, half = wide / 2;
+  const phase = look ? 'look' : next || counter.running ? 'count' : 'read', high = phase === 'look' ? (small ? 448 : 624) : small ? 372 : 520, half = wide / 2;
   const touch = (id: LookId, a: Side | 'even') => act({ type: 'look', id, answer: a });
   return (
     <View style={[k_.fill, { paddingTop: f.top }]}>
@@ -23,7 +23,7 @@ export function V2() {
       <ScrollView style={k_.fill} contentContainerStyle={p.grow} scrollEnabled={big || small}>
         <View style={{ height: high }}>
           <Body style={k_.fill} pose={phase === 'count' && now ? (now.id === 'stand' ? 'hipstand' : 'heel') : 'stand'} mirror={phase === 'count' && now?.id === 'stand' ? now.side === 'L' : true} lean={phase === 'count' ? {} : leanOf(s)} side={phase === 'count' && now?.id === 'stand' ? 'L' : phase === 'read' ? short ?? 'both' : 'both'}
-            lit={phase === 'count' && now ? [now.id === 'stand' ? 'hip' : 'calf'] : phase === 'read' && finding.key !== 'close' ? [finding.key] : []} shots={[{ yaw: phase === 'look' && look === 'head' ? Math.PI / 2 : phase === 'read' && finding.key !== 'neck' ? Math.PI : 0, x: 0.08, w: 0.84 }]} label="You, as in a mirror: your left is on the left">
+            lit={phase === 'count' && now ? [now.id === 'stand' ? 'hip' : 'calf'] : phase === 'read' && finding.key !== 'close' ? [finding.key] : []} shots={[{ yaw: phase === 'look' && look === 'head' ? Math.PI / 2 : phase === 'read' && finding.key !== 'neck' ? Math.PI : 0, x: 0.08, w: 0.84, zoom: phase === 'look' && !small ? 1.08 : 1 }]} label="You, as in a mirror: your left is on the left">
             {([b], box) => phase === 'look' && look !== 'head' ? (
               <>
                 <Levels p={b} box={box} at={['shoulder', 'hip', 'knee']} strong={look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : look === 'knees' ? 'knee' : null} />

@@ -24,7 +24,7 @@ export const VERSIONS: readonly Version[] = [
   { title: '1. Front and side, answers below', Component: V1, theme: STEEL },
   { title: '2. A mirror, left and right', Component: V2, theme: STEEL },
   { title: '3. One thing at a time, hands-free', Component: V3, theme: STEEL },
-  { title: '4. Time runs down the page', Component: V4, theme: STEEL },
+  { title: '4. One drawing across time', Component: V4, theme: STEEL },
   { title: '5. Muscle by muscle, sideways', Component: V5, theme: STEEL },
   { title: '6. A conversation with Coach', Component: V6, theme: STEEL },
   { title: '7. Inside today’s workout', Component: V7, theme: STEEL },

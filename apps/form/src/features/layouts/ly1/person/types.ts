@@ -12,9 +12,9 @@ export type Lean = Readonly<{ shoulders?: Side | null; hips?: Side | null; knees
 export type Joint = 'ear' | 'shoulder' | 'hip' | 'knee' | 'ankle';
 /** Where joints are on screen, for one picture: left and right of the person, in points inside the box. */
 export type Points = Readonly<Record<Joint, Readonly<Record<Side, readonly [number, number]>>>>;
-export type Dress = 'steel' | 'night' | 'cast' | 'field';
+export type Dress = 'steel' | 'cast' | 'field';
 export type PersonProps = {
   pose: PoseId; shots: readonly Shot[]; /** Repeats the movement twice, then stands. */ play?: boolean; /** Goes up each time someone asks to see it again. */ again?: number;
   lean?: Lean; /** Small muscles to colour, and on which side. */ lit?: readonly MuscleId[]; side?: Side | 'both'; tint?: string;
-  /** As in a mirror: your left is on the left. */ mirror?: boolean; dress?: Dress; calm: boolean; onPoints?: (all: readonly Points[]) => void; onPlaying?: (playing: boolean) => void; label: string;
+  /** As in a mirror: your left is on the left. */ mirror?: boolean; /** Lets a close view end softly instead of at a hard edge. */ fade?: boolean; dress?: Dress; calm: boolean; onPoints?: (all: readonly Points[]) => void; onPlaying?: (playing: boolean) => void; label: string;
 };
