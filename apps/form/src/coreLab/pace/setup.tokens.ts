@@ -2,7 +2,7 @@
 export const u = {
   progress: { high: 3, time: 700 },
   answer: { least: 60, mark: 24, art: 56, artTall: 72, slide: 8 },
-  segment: { least: 48, inset: 4 },
+  segment: { least: 48, inset: 4, arrive: 110 },
   /** The exercise shown beside an answer. */
   show: { tiny: 76, small: 116, large: 196, short: 720 },
   counter: { huge: 92, big: 56, fact: 17 },

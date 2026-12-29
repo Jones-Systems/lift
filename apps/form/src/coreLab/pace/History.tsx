@@ -67,7 +67,7 @@ export function History() {
               {week.items.map(item => (
                 <View key={item.id} ref={item.id === focus ? asked : undefined} collapsable={false} onLayout={item.id === focus ? arrive : undefined}>
                   {out.includes(item.id)
-                    ? <Changed inset={p.space.ml} testID={`removed-${item.id}`} text={`${item.plan.name} taken out`} undo={() => setOut(old => old.filter(id => id !== item.id))} />
+                    ? <Changed testID={`removed-${item.id}`} text={`${item.plan.name} taken out`} undo={() => setOut(old => old.filter(id => id !== item.id))} />
                     : <Entry item={item} open={open === item.id} welcome={item.id === focus} toggle={toggle} recap={recap} remove={remove} unit={unit} />}
                 </View>
               ))}
@@ -102,7 +102,7 @@ function WeekHead({ week, index, out, unit }: { week: Week; index: number; out: 
     <View ref={ref} collapsable={false} style={s.weekHead}>
       <View style={s.words}>
         <Txt role="title">{week.title}</Txt>
-        <Txt role="detail" color={p.theme.muted}>{[week.workouts ? plural(week.workouts, 'workout') : '', longMinutes(week.minutes), week.lifted ? spelled(week.lifted, false, unit) : ''].filter(Boolean).join(' · ')}</Txt>
+        <Txt role="detail" color={p.theme.muted}>{[week.workouts ? plural(week.workouts, 'workout') : '', week.minutes ? longMinutes(week.minutes) : 'Nothing saved', week.lifted ? spelled(week.lifted, false, unit) : ''].filter(Boolean).join(' · ')}</Txt>
       </View>
       {!large && <View style={s.rhythm} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {days.map((day, i) => <DayLine key={i} {...day} delay={index < 3 ? index * 80 + i * 35 : i * 35} play={seen} />)}

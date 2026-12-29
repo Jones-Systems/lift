@@ -97,13 +97,20 @@ export function Segments<T extends string | number>({ label, id, options, value,
   label: string; id: string; options: readonly { value: T; text: string; spoken?: string }[]; value: T; choose(value: T): void;
 }) {
   const { shown, place, measure } = usePatch(options.findIndex(option => option.value === value));
+  const still = useStill();
+  // The lettering turns light as the patch arrives beneath it, not before.
+  const [lit, setLit] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setLit(value), still ? 0 : u.segment.arrive);
+    return () => clearTimeout(timer);
+  }, [still, value]);
   return (
     <Group label={label} style={s.segments}>
       {shown && <Animated.View pointerEvents="none" style={[s.patch, s.thumb, place]} />}
       {options.map((option, i) => (
         <View key={option.value} style={s.fill} onLayout={measure(i)}>
           <Pick label={option.spoken ?? option.text} checked={option.value === value} choose={() => choose(option.value)} testID={`intake-${id}-${option.value}`} style={s.segment}>
-            <Txt role="strong" center color={option.value === value ? p.theme.onAction : p.theme.ink}>{option.text}</Txt>
+            <Txt role="strong" center color={option.value === lit ? p.theme.onAction : p.theme.ink}>{option.text}</Txt>
           </Pick>
         </View>
       ))}

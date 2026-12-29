@@ -127,7 +127,7 @@ describe('CoreLab groups', () => {
     const onSummary = jest.fn();
     const groups = (shareId: string) => <Groups design={pace} reduced shareId={shareId} onSummary={onSummary} back={jest.fn()} />;
     const view = await render(groups('private-one'));
-    await press('Choose Morning Crew. Post as Bluebird');
+    await press('Choose Morning Crew. Post as Jordan');
     await press('Preview post');
     const confirm = screen.getByRole('button', { name: 'Share with Morning Crew' }).props.onClick as () => void;
     await act(async () => { confirm(); confirm(); });
@@ -138,14 +138,14 @@ describe('CoreLab groups', () => {
     expect(onSummary).toHaveBeenCalledTimes(1);
     expect(onSummary).toHaveBeenCalledWith('Morning Crew', 'Your win is in Activity');
     await view.rerender(groups('private-two'));
-    await press('Choose Morning Crew. Post as Bluebird');
+    await press('Choose Morning Crew. Post as Jordan');
     await press('Preview post');
     await press('Share with Morning Crew');
     await settle();
     await press('Undo share');
     // The next post reuses the removed post's local number.
     await view.rerender(groups('private-three'));
-    await press('Choose Morning Crew. Post as Bluebird');
+    await press('Choose Morning Crew. Post as Jordan');
     await press(win, 'radio');
     await press('Preview post');
     await press('Share with Morning Crew');

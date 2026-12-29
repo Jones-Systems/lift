@@ -18,7 +18,7 @@ export const avoidOptions = (['none', 'knees', 'back', 'shoulders', 'pause'] as 
 const places: Partial<Record<Avoid, { side: Side; at: readonly (readonly [number, number])[] }>> = {
   knees: { side: 'quarter', at: [[0.19, 0.728], [0.425, 0.708]] },
   shoulders: { side: 'quarter', at: [[0.185, 0.235], [0.475, 0.23]] },
-  back: { side: 'back', at: [[0.6, 0.43]] },
+  back: { side: 'back', at: [[0.635, 0.42]] },
 };
 
 function Mark({ x, y, size }: { x: number; y: number; size: number }) {

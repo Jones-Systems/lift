@@ -9,7 +9,6 @@ import { Tap } from './motion';
 import { f } from './profile.tokens';
 import { bare, stretchOf, totals } from './progressData';
 import { Figures } from './progressMoments';
-import { FigureCredit } from './TurnFigure';
 
 /** The goal in the person's own kind of words. */
 const hopes: Record<Person['goal'], string> = {
@@ -74,7 +73,6 @@ export function Profile() {
         </View>
       </View>
       <Txt role="small" color={p.theme.muted}>This is a preview with sample data. Reloading the page clears anything you change.</Txt>
-      <FigureCredit />
     </Page>
   );
 }

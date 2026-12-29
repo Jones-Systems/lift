@@ -47,7 +47,7 @@ export function Plan() {
     app.setPlan(edit.swap(plan, swapping, next, profile.unit));
     // Swapping twice still goes back to the exercise that was there first.
     if (was) setSwapped(({ [was.id]: first, ...rest }) => ({ ...rest, [next]: first ?? was }));
-    if (open) { setOpen(next); room.make(next, false); }
+    if (open) { setOpen(next); room.make(next, true); }
     setSwapping('');
   };
   const undo = (id: string) => {

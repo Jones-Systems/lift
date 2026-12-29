@@ -54,6 +54,8 @@ export function EditWorkout() {
     setDraft(edit.move(draft, id, by));
     haptic('selection');
   };
+  /** Every row from `first` on, and the rest of the page, starts `by` away from its new place and settles into it. */
+  const glide = (first: number, by: number) => setJump(old => ({ beat: old.beat + 1, by: { rest: by, ...Object.fromEntries(draft.moves.slice(first).map(move => [move.id, by])) } }));
   const pick = (next: string) => {
     const was = draft.moves.find(move => move.id === choosing);
     if (choosing === adding) {
@@ -72,11 +74,14 @@ export function EditWorkout() {
   const remove = (id: string) => {
     const at = draft.moves.findIndex(move => move.id === id);
     const move = draft.moves[at];
+    // What is below glides up to the line that says what was removed.
+    glide(at + 1, (heights.current.get(id) ?? 0) + e.row.gap - p.size.touch);
     setDraft(edit.remove(draft, id));
     setChanges(old => ({ ...old, sets: undefined, gone: [...old.gone.filter(item => item.move.id !== id), { move, at }] }));
     setOpen('');
   };
   const back = (item: Changes['gone'][number]) => {
+    glide(item.at, p.size.touch - e.row.high - e.row.gap);
     setDraft(restore(draft, item.move, Math.min(item.at, draft.moves.length)));
     setChanges(old => ({ ...old, gone: old.gone.filter(other => other !== item) }));
   };
@@ -140,10 +145,14 @@ export function EditWorkout() {
           })}
           {removed(draft.moves.length)}
         </View>
-        {draft.moves.length < 6
-          ? <Button kind="soft" compact icon="plus" label="Add an exercise" onPress={() => setChoosing(adding)} testID="edit-add" />
-          : <Txt role="detail" color={p.theme.muted} center>Six exercises is the most for one workout.</Txt>}
-        <FigureCredit />
+        <Mover beat={jump.beat} by={jump.by.rest ?? 0}>
+          <View style={s.rest}>
+            {draft.moves.length < 6
+              ? <Button kind="soft" compact icon="plus" label="Add an exercise" onPress={() => setChoosing(adding)} testID="edit-add" />
+              : <Txt role="detail" color={p.theme.muted} center>Six exercises is the most for one workout.</Txt>}
+            <FigureCredit />
+          </View>
+        </Mover>
       </LapScroll>
       <View style={s.foot}>
         {dirty && <Button kind="plain" compact label="Undo all" testID="edit-undo" style={s.undo}
@@ -183,6 +192,7 @@ const s = StyleSheet.create({
   figure: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   content: { paddingHorizontal: p.space.l + p.space.s, paddingTop: p.space.s, paddingBottom: p.space.xl, gap: p.space.l },
   rows: { gap: e.row.gap },
+  rest: { gap: p.space.l },
   foot: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s, paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m },
   undo: { flexGrow: 1 },
   save: { flexGrow: 3, paddingHorizontal: p.space.m },
