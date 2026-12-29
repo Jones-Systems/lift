@@ -37,6 +37,7 @@ const copy = load('copy.ts', unexpected);
 const progression = load('progression.ts', unexpected);
 const { decodePlan } = load('../../api/trainingCodec.ts', name => name === './transport' ? { ApiError } : name === './replyFields' ? load('../../api/replyFields.ts', unexpected) : unexpected(name));
 const helpers = { ScreenRecovery: 'ScreenRecovery' };
+helpers.workoutForWeek = actualFunction('../schedule/useWorkoutWeek.ts', 'workoutForWeek', {});
 for (const name of ['isSourcePlan', 'isSourceSession', 'sourceUnavailable', 'legacyHistory', 'legacyStats', 'legacyDetail', 'freezePlan']) {
   helpers[name] = actualFunction('TrainingSlot.tsx', name, { ...helpers, decodePlan });
 }
@@ -100,7 +101,7 @@ function fixture(startWorkout, accountId = 'account-1') {
     useSafeAreaInsets: () => ({ bottom: 0 }), View: 'View', TabBar: 'TabBar', isCustomTab: id => id.startsWith('screen:'), TodayScreen: 'TodayScreen', WorkoutStartScreen,
     CoachUnavailable: 'CoachUnavailable', HistoryScreen: 'HistoryScreen', SessionDetailScreen: 'SessionDetailScreen', KeptSets: 'KeptSets',
     StatsScreen: 'StatsScreen', Notice: 'Notice', ActiveSourceWorkout: 'ActiveSourceWorkout', ActiveWorkout: 'ActiveWorkout', s: { fill: {}, hidden: {} },
-    useFinishedSet: () => ({}),
+    useFinishedSet: () => ({}), useWorkoutWeek: () => ({ answer: 'unavailable' }),
     useShortSession: () => ({ offer: null, short: null, choose() {}, clear() {}, stillToday: () => true }), ...copy, movementPortsFor: () => null, TrendsScreen: 'TrendsScreen', useTrends: () => ({ trends: { status: 'loading' }, refresh() {}, refreshShown: { current() {} } }) });
   const read = () => { cursor = 0; return TrainingHome(ctx); };
   const start = () => find(read(), node => node.type === WorkoutStartScreen);
