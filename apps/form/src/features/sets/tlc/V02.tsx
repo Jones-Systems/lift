@@ -20,7 +20,7 @@ export function V02({ at }: { at: string | null }) {
   useEffect(() => { if (!resting) { setLeft(REST); return undefined; } const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000); return () => clearInterval(id); }, [resting, s.set]);
   const speak = (l: Line, via: 'voice' | 'tapped' | 'typed') => { if (s.stage === 'answering') talk.cut(); if (needsService(l) && s.service === 'ask') setAway(l); else say(l, via); };
   if (view === 'later') return (
-    <Today day="Thursday" onStart={() => setView('work')}>
+    <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setView('work'); }}>
       <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T strong>While you rest, the line is open</T><T tone="soft">{agreed === 'rests' ? 'It closes with every set, as you chose on Tuesday.' : 'It stays closed. Turn it on when you like.'}</T><View style={b.answers}><Chip fill={skin.white} label="Open in rests" on={agreed === 'rests'} onPress={() => setAgreed('rests')} /><Chip fill={skin.white} label="Keep it closed" on={agreed === 'never'} onPress={() => setAgreed('never')} /></View></View>
       <View style={z.kept}><T tone="soft">You asked on Tuesday</T><T k="lead">“Should I do this again tomorrow?”</T><T>Your plan leaves a day between and puts it here, on Thursday.</T></View>
     </Today>

@@ -18,15 +18,18 @@ import { personLook } from './tokens';
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** Standing with empty hands. */
 const STANDING = { ...(EXERCISE_FILES['calf-raise'] as object), id: 'standing', load: { kind: 'none', share: 0 } } as unknown as (typeof EXERCISE_FILES)[string];
+/** The movement with nothing in the hands, so the body is all there is to look at. */
+const emptyHands = (file: string) => ({ ...(EXERCISE_FILES[file] as object), id: `${file}-guide`, load: { kind: 'none', share: 0 } }) as unknown as (typeof EXERCISE_FILES)[string];
+const lookOn = (sky?: string) => (sky ? { ...personLook, sky: [sky, sky], disc: sky } : personLook) as unknown as Look;
 const CANVAS = { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'pointer' } as const;
 const TURN = 0.011, TAP = 7, GLIDE = 150;
 const wanted = () => { try { return new URLSearchParams(window.location.search).get('3d') !== '0'; } catch { return true; } };
 let loading: Promise<Figure> | null = null;
 const figureOnce = () => { loading ??= fetch(FIGURE).then((r) => { if (!r.ok) throw new Error('The figure did not download'); return r.arrayBuffer(); }).then((bin) => readFigure(figureHeader as unknown as FigureHeader, bin)); loading.catch(() => { loading = null; }); return loading; };
 
-export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0 }: BodyPointProps) {
-  const box = useRef<View | null>(null), [state, setState] = useState<'loading' | 'live' | 'none'>(() => (wanted() ? 'loading' : 'none')), latest = useRef({ marks, onPoint, back, calm, top, bottom }), wake = useRef<() => void>(() => undefined);
-  latest.current = { marks, onPoint, back, calm, top, bottom };
+export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0, pose, sky }: BodyPointProps) {
+  const box = useRef<View | null>(null), [state, setState] = useState<'loading' | 'live' | 'none'>(() => (wanted() ? 'loading' : 'none')), latest = useRef({ marks, onPoint, back, calm, top, bottom, pose, sky }), wake = useRef<() => void>(() => undefined);
+  latest.current = { marks, onPoint, back, calm, top, bottom, pose, sky };
   useEffect(() => { wake.current(); });
   useEffect(() => {
     if (state === 'none' || !box.current) return undefined;
@@ -36,9 +39,9 @@ export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0 }: B
     figureOnce().then((figure) => {
       if (gone) return;
       el.append(canvas, dots);
-      const body = createBody(anatomy as unknown as AnatomyHeader), player = new MotionPlayer(body, { cache: 1, changeMs: 0 }), look = personLook as unknown as Look, draw = new FormRenderer(canvas, figure, body, look, FRIENDLY);
-      draw.scale = Math.min(2, window.devicePixelRatio || 1); draw.disc = [0.5, 0.5, 0]; draw.level.fill(-1); player.load(STANDING); player.pause();
-      let yaw = latest.current.back ? Math.PI - 0.45 : 0.4, goal: number | null = null, was = latest.current.back, last = 0, touch: { id: number; x: number; y: number; far: number } | null = null;
+      const body = createBody(anatomy as unknown as AnatomyHeader), player = new MotionPlayer(body, { cache: 1, changeMs: 0 }), look = lookOn(latest.current.sky), draw = new FormRenderer(canvas, figure, body, look, FRIENDLY);
+      draw.scale = Math.min(2, window.devicePixelRatio || 1); draw.disc = [0.5, 0.5, 0]; draw.level.fill(-1); player.load(latest.current.pose ? emptyHands(latest.current.pose.file) : STANDING); player.pause(); if (latest.current.pose) player.seek(latest.current.pose.t);
+      let yaw = latest.current.pose?.yaw ?? (latest.current.back ? Math.PI - 0.45 : 0.4), skyWas = latest.current.sky, goal: number | null = null, was = latest.current.back, last = 0, touch: { id: number; x: number; y: number; far: number } | null = null;
       const eye = (): Eye => { const W = canvas.clientWidth, H = canvas.clientHeight, { top: t, bottom: u } = latest.current, room = Math.max(120, H - t - u), base: Eye = { x: 0, y: 0, w: W, h: room, yaw, pitch: 0.05, zoom: 1.12 }; return { ...base, h: H, distance: draw.fit(base) * H / room, rise: 0.5 - (t + room / 2) / H }; };
       const place = () => {
         const v = eye(); dots.replaceChildren(...latest.current.marks.map((m) => {
@@ -47,7 +50,9 @@ export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0 }: B
         }));
       };
       const tick = (now: number) => {
-        raf = 0; if (gone || document.hidden) return; const dt = Math.min(64, last ? now - last : 16); last = now; let more = player.advance(now);
+        raf = 0; if (gone || document.hidden) return; const dt = Math.min(64, last ? now - last : 16); last = now; let more = player.advance(now); const to = latest.current.pose, seconds = player.frame.track?.seconds;
+        if (to && seconds) { const from = player.frame.t, d = to.t - from, step = latest.current.calm ? 1 : dt / 1000 / seconds; if (Math.abs(d) > 0.0005) { player.seek(from + Math.sign(d) * Math.min(Math.abs(d), step)); more = true; } }
+        if (latest.current.sky !== skyWas) { skyWas = latest.current.sky; draw.look = lookOn(skyWas); }
         if (goal !== null) { const k = latest.current.calm ? 1 : 1 - Math.exp(-dt / GLIDE), d = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw)); yaw += d * k; if (Math.abs(d) < 0.004) goal = null; more = true; }
         const f = player.frame; if (f.track) { draw.follow(f); draw.render(f, [eye()]); place(); if (!gone) setState('live'); } else more = true;
         if (more || f.opacity < 1) raf = requestAnimationFrame(tick);
@@ -57,9 +62,9 @@ export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0 }: B
       canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); touch = { id: e.pointerId, x: e.clientX, y: e.clientY, far: 0 }; });
       canvas.addEventListener('pointermove', (e) => { if (touch?.id !== e.pointerId) return; const dx = e.clientX - touch.x; touch.far += Math.abs(dx) + Math.abs(e.clientY - touch.y); touch.x = e.clientX; touch.y = e.clientY; if (touch.far > TAP) { goal = null; yaw -= dx * TURN; wake.current(); } });
       canvas.addEventListener('pointerup', (e) => {
-        const p = touch; touch = null; if (!p || p.far > TAP) return;
+        const p = touch; touch = null; if (!p || p.far > TAP || latest.current.pose) return;
         const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * canvas.clientWidth / r.width, y = (e.clientY - r.top) * canvas.clientHeight / r.height, v = draw.pick(x, y, eye(), 1); if (v < 0) return;
-        const label = figure.labels[figure.label[v]]; latest.current.onPoint({ vertex: v, group: label?.over && !label.group ? label.over : label?.group ?? '', side: label?.side ?? '', height: figure.base[v * 3 + 1], back: figure.base[v * 3 + 2] < 0.02 });
+        const label = figure.labels[figure.label[v]]; latest.current.onPoint({ vertex: v, group: label?.over && !label.group ? label.over : label?.group ?? '', side: label?.side ?? '', metres: figure.base[v * 3 + 1], back: figure.base[v * 3 + 2] < 0.02 });
       });
       draw.onRestored = () => wake.current(); wake.current(); stop = () => { seen.disconnect(); if (raf) cancelAnimationFrame(raf); canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); canvas.remove(); dots.remove(); };
     }).catch(() => { if (!gone) setState('none'); });
@@ -67,6 +72,6 @@ export function BodyPoint({ marks, onPoint, back, calm, top = 0, bottom = 0 }: B
     // The body is made once; later changes reach it through `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (state === 'none') return <PartList onPoint={onPoint} top={top} />;
-  return <View ref={box} testID="tlc-body" accessible accessibilityRole="image" accessibilityLabel={`A standing person seen from the ${back ? 'back' : 'front'}. Touch a place, or choose one from the list below.`} style={StyleSheet.absoluteFill} />;
+  if (state === 'none') return pose ? null : <PartList onPoint={onPoint} top={top} />;
+  return <View ref={box} testID="tlc-body" accessible accessibilityRole="image" accessibilityLabel={pose ? pose.label : `A standing person seen from the ${back ? 'back' : 'front'}. Touch a place, or choose one from the list below.`} style={StyleSheet.absoluteFill} />;
 }

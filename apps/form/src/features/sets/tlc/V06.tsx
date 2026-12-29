@@ -1,18 +1,22 @@
-// 6. Refined. Learned from museum audio guides: the movement has four short stops to hear in your headphones, and one press on
-// the headphones asks about the stop you are at. A question stays pinned to its stop and is part of the guide next time.
+// 6. Refined. Learned from museum audio guides: the movement has four short stops to hear in your headphones, and the person on
+// the page moves to each stop and waits there. One press on the headphones asks about the stop you are at. A question stays
+// with its stop and is part of the guide next time.
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Icon } from '../../shared/icons';
-import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, SaidRow, SampleLines, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BodyPoint } from './BodyPoint';
+import { Answers, Arrive, Blocked, Body, Btn, Controls, Foot, Heard, MicSign, SaidRow, SampleLines, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, sideways, useEnv, useScreen, useTalk } from './kit';
 import { MOVES, openAt, reduce, type LineId, type Turn } from './model';
 import { k, sp } from './tokens';
 
-const LINES: readonly LineId[] = ['where', 'see', 'twelve', 'mumble', 'knee', 'dizzy'];
+const LINES: readonly LineId[] = ['where', 'see', 'ten', 'mumble', 'knee', 'dizzy'];
+/** Where in the rep each stop is, from standing to standing. */
+const MOMENTS = [0, 0.33, 0.575, 0.8] as const;
+const SIDE = 1.02;
 type Ears = 'found' | 'on' | 'out' | 'room';
 
 export function V06({ at }: { at: string | null }) {
-  const { skin, calm, short } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk, move = MOVES[s.move];
-  const [view, setView] = useState<'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work'), [ears, setEars] = useState<Ears>(!at || at === 'start' ? 'found' : at === 'out' ? 'out' : 'on'), [stop, setStop] = useState(at && at !== 'start' ? 1 : 0), [pinned, setPinned] = useState<Readonly<Record<number, number>>>(at === 'said' || at === 'later' ? { 1: 1 } : at === 'answer' ? { 1: 1 } : {});
+  const { skin, calm, short, height } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk, move = MOVES[s.move];
+  const [view, setView] = useState<'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work'), [ears, setEars] = useState<Ears>(!at || at === 'start' ? 'found' : at === 'out' ? 'out' : 'on'), [stop, setStop] = useState(at === 'guide' ? 2 : at && at !== 'start' ? 1 : 0), [pinned, setPinned] = useState<Readonly<Record<number, number>>>(['said', 'later', 'answer'].includes(at ?? '') ? { 1: 1 } : {});
   const live = s.mic === 'on', asking = s.stage === 'hearing' && s.saying?.id !== 'stop', turn = s.turn, answering = !!turn && turn.lineId !== 'stop';
   useScreen(`${view}-${s.phase}-${ears}-${stop}-${s.stage}-${answering}`);
   useEffect(() => { if (live && s.stage === 'answering') act({ type: 'mic', on: false }); }, [live, s.stage, act]);
@@ -21,59 +25,52 @@ export function V06({ at }: { at: string | null }) {
   const hear = (n: number) => { if (s.stage === 'answering') talk.cut(); setStop(n); say({ id: 'stop', say: '', n }, 'tapped'); };
   const press = () => { if (s.stage === 'answering' || s.counting !== null) { talk.cut(); return; } if (s.mic === 'blocked') return; act({ type: 'mic', on: !live }); };
   if (view === 'later') return (
-    <Today day="Thursday" onStart={() => { act({ type: 'rest-turn' }); setEars('on'); setView('work'); }}>
-      <View style={z.gap}><T k="lead">Your guide to the Romanian deadlift has changed.</T><View style={[z.rule, { backgroundColor: skin.tint2 }]} /><T tone="soft">Stop two, Going down, now starts with your question from Tuesday:</T><T k="lead" quote>“Where should I feel this?”</T><T strong>{move.where[0]}</T><Btn small kind="plain" label="Take it out of the guide" onPress={() => { setPinned({}); setView('work'); }} style={b.start} testID="tlc-unpin" /></View>
+    <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setStop(0); setEars('on'); setView('work'); }}>
+      <View style={z.gap}><T k="lead">Your guide to the reverse lunge has changed.</T><T tone="soft">Stop two, Step back, now starts with your question from Tuesday:</T><T k="title" quote>“Where should I feel this?”</T><T strong>{move.where[0]}</T><Btn small kind="plain" label="Take it out of the guide" onPress={() => { setPinned({}); setEars('on'); setView('work'); }} style={b.start} testID="tlc-unpin" /></View>
     </Today>
   );
   if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">Asked along the way</T>} right={<Sound />} /><Body>{asked.length ? move.stops.map(([name], n) => { const mine = at_(n); return mine ? <View key={name} style={z.pin}><T tone="soft">{`At stop ${n + 1}, ${name.toLowerCase()}`}</T><SaidRow talk={talk} turn={mine} /></View> : null; }) : <T k="lead" tone="soft">You listened and asked nothing.</T>}</Body><Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>;
-  const guide = move.stops.map(([name, text], n) => {
-    const here = n === stop && ears !== 'found', mine = at_(n), speaking = here && turn?.lineId === 'stop' && turn.n === n;
-    return (
-      <View key={name}>
-        <Pressable testID={`tlc-stop-${n}`} accessibilityRole="button" accessibilityLabel={`Stop ${n + 1}. ${name}. ${text}`} onPress={() => hear(n)} style={({ pressed }) => [z.stop, pressed && b.pressed]}><T k="title" tone={here ? 'main' : 'ink'} style={b.grow}>{name}</T>{speaking && s.stage === 'answering' ? <Icon name="volume-2" size={22} color={skin.main} /> : <Icon name="play" size={18} color={skin.soft} />}</Pressable>
-        {here ? <Arrive><T k={short ? 'body' : 'lead'}>{text}</T></Arrive> : null}
-        {mine && !(here && answering) ? <T tone="soft" quote>{`You asked: “${mine.said}”`}</T> : null}
-      </View>
-    );
-  });
+  const busy = answering || asking || live, [name, text] = move.stops[stop], mine = at_(stop), guiding = (ears === 'on' || ears === 'room') && !busy;
+  // The person gives way to the words when there is an answer to read, and leaves the small screen altogether.
+  const stage = Math.round(height * (short ? (busy || s.mic === 'blocked' ? 0 : 0.3) : answering ? 0.24 : busy ? 0.3 : 0.385)), paper = live || asking ? skin.field : skin.paper;
   return (
     <View style={b.fill}>
-      <View style={[b.fill, { backgroundColor: live || asking ? skin.field : skin.paper }, ease(calm, 'background-color', 420)]}>
+      <View style={[b.fill, { backgroundColor: paper }, ease(calm, 'background-color', 420)]}>
         <Top left={<MicSign talk={talk} off={ears === 'on' ? 'Mic off, headphones on' : 'Mic off'} />} right={<Sound />} />
-        {ears === 'found' ? (
-          <Body middle><T k="far">Your headphones are on.</T><T k="lead">Hear the {move.name} in four short stops, and ask by pressing the button on your headphones. The phone can stay on the floor.</T><View style={z.keys}><Btn label="Start the guide" onPress={() => { setEars('on'); hear(0); }} testID="tlc-guide" /><Btn kind="quiet" label="Not today" onPress={() => setEars('room')} testID="tlc-no-guide" /></View></Body>
-        ) : ears === 'out' ? (
-          <Body middle><T k="far">I’ve gone quiet.</T><T k="lead">Your headphones came off, so nothing plays out loud in the room. The words stay here to read.</T><View style={z.keys}><Btn label="They’re back on" onPress={() => { setEars('on'); }} testID="tlc-back-on" /><Btn kind="quiet" label="Read along without sound" onPress={() => setEars('room')} testID="tlc-read-along" /></View></Body>
-        ) : (
-          <Body>
-            <Blocked talk={talk} />
-            {live || asking ? <View style={z.ask}><T tone="soft">{`At stop ${stop + 1}, ${move.stops[stop][0].toLowerCase()}`}</T>{asking ? <Heard talk={talk} k="far" plain /> : <T k="far">Ask me.</T>}</View>
-              : answering ? <Arrive key={turn.id} style={z.ask}><Heard talk={talk} /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Unsure talk={talk} /><Answers talk={talk} /><Btn small kind="plain" icon="arrow-left" label="Back to the guide" onPress={() => act({ type: 'rest-turn' })} testID="tlc-back" style={b.start} /></Arrive>
-                : <View style={z.stops}>{guide}</View>}
-          </Body>
-        )}
-        {ears === 'on' || ears === 'room' ? (
-          <View style={z.under}>
-            {live ? <SampleLines talk={talk} ids={LINES} label={null} fill={skin.white} /> : null}
-            {answering || live || s.mic === 'blocked' || ears === 'room' ? <TypeBox talk={talk} style={z.type} /> : null}
-            {ears === 'on' ? <View style={z.press}><Btn testID="tlc-press" kind={live ? 'white' : 'main'} style={b.grow} icon={s.stage === 'answering' ? 'circle-stop' : 'mic'} label={s.stage === 'answering' ? 'Press: stop' : live ? 'Press: never mind' : 'Press: ask'} onPress={press} /><Btn testID="tlc-press-twice" kind={live ? 'white' : 'quiet'} style={b.grow} icon="repeat" label="Twice: again" onPress={() => { if (turn) act({ type: 'resume' }); else hear(stop); }} /></View> : <Chip label="Use the guide with sound" onPress={() => setEars('on')} />}
-            {ears === 'on' && !live && !answering ? <Btn small kind="plain" label="Headphones came off" onPress={() => { talk.cut(); setEars('out'); }} testID="tlc-unplug" style={b.self} /> : null}
-          </View>
-        ) : null}
+        <View style={stage ? { height: stage } : z.away}><BodyPoint marks={[]} onPoint={() => undefined} back={false} calm={calm} sky={paper} pose={{ file: s.move, t: MOMENTS[ears === 'found' ? 0 : stop], yaw: SIDE, label: `The reverse lunge, held at stop ${stop + 1}: ${name.toLowerCase()}` }} /></View>
+        {guiding ? <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} style={z.tabRow} contentContainerStyle={z.tabs}>{move.stops.map(([label, words], n) => <Pressable key={label} testID={`tlc-stop-${n}`} accessibilityRole="button" accessibilityState={{ selected: n === stop }} accessibilityLabel={`Stop ${n + 1}. ${label}. ${words}`} onPress={() => hear(n)} style={({ pressed }) => [z.tab, { borderRadius: skin.key, backgroundColor: n === stop ? skin.tint : skin.clear }, pressed && b.pressed]}><T strong tone={n === stop ? 'ink' : 'soft'}>{label}</T></Pressable>)}</ScrollView> : null}
+        <Body style={z.words}>
+          <Blocked talk={talk} />
+          {ears === 'found' ? <><T k="far">Your headphones are on.</T><T k={short ? 'body' : 'lead'}>Hear the reverse lunge in four short stops. To ask something, press the button on your headphones. The phone can stay on the floor.</T></>
+            : ears === 'out' ? <><T k="far">I’ve gone quiet.</T><T k={short ? 'body' : 'lead'}>Your headphones came off, so nothing plays out loud in the room. The words stay here to read.</T></>
+              : asking ? <Heard talk={talk} k="far" plain />
+                : live ? <><T k="far">Ask me.</T><T k="lead" tone="soft">{`You’re at stop ${stop + 1}, ${name.toLowerCase()}.`}</T></>
+                  : answering ? <Arrive key={turn.id} style={z.ask}><Heard talk={talk} k="body" /><Spoken talk={talk} more={short ? 'body' : 'lead'} /><Unsure talk={talk} /><Answers talk={talk} /><Btn small kind="plain" icon="arrow-left" label="Back to the guide" onPress={() => act({ type: 'rest-turn' })} testID="tlc-back" style={b.start} /></Arrive>
+                    : <Arrive key={stop} from="side"><T k="far">{`${name}.`}</T><T k={short ? 'body' : 'lead'}>{text}</T>{mine ? <T tone="soft" quote style={z.asked}>{`You asked here: “${mine.said}”`}</T> : null}</Arrive>}
+        </Body>
+        <View style={z.under}>
+          {live && !asking ? <SampleLines talk={talk} ids={LINES} label={null} fill={skin.white} /> : null}
+          {(answering && !short) || live || s.mic === 'blocked' || (ears === 'room' && !answering) ? <TypeBox talk={talk} style={z.type} /> : null}
+          {ears === 'found' ? <View style={z.press}><Btn style={b.grow} kind="quiet" label="Not today" onPress={() => setEars('room')} testID="tlc-no-guide" /><Btn style={b.grow} label="Start the guide" onPress={() => { setEars('on'); hear(0); }} testID="tlc-guide" /></View>
+            : ears === 'out' ? <View style={z.press}><Btn style={b.grow} kind="quiet" label="Just read" onPress={() => setEars('room')} testID="tlc-read-along" /><Btn style={b.grow} label="They’re back on" onPress={() => setEars('on')} testID="tlc-back-on" /></View>
+              : ears === 'on' ? <View style={z.press}><Btn testID="tlc-press" disabled={s.mic === 'blocked'} kind={live ? 'white' : 'main'} style={b.grow} icon={s.stage === 'answering' ? 'circle-stop' : 'mic'} label={s.stage === 'answering' ? 'Press: stop' : live ? 'Press: cancel' : 'Press: ask'} onPress={press} /><Btn testID="tlc-press-twice" kind={live ? 'white' : 'quiet'} style={b.grow} label={answering ? 'Twice: again' : 'Twice: next'} onPress={() => { if (answering) act({ type: 'resume' }); else hear((stop + 1) % move.stops.length); }} /></View>
+                : null}
+        </View>
       </View>
-      <Controls slim talk={talk} onStart={() => setStop(0)} onFinish={() => setView('said')} />
+      <Controls slim talk={talk} onStart={() => setStop(0)} onFinish={() => setView('said')} right={ears === 'on' ? <Btn small kind="plain" label="Headphones off" onPress={() => { talk.cut(); act({ type: 'mic', on: false }); setEars('out'); }} testID="tlc-unplug" /> : ears === 'room' ? <Btn small kind="plain" label="Use headphones" onPress={() => setEars('on')} testID="tlc-use-ears" /> : null} />
       <StopScreen talk={talk} onEnd={() => setView('said')} />
     </View>
   );
 }
 
 function opened(at: string | null) {
-  const move = 'romanian-deadlift' as const;
-  if (at === 'guide' || at === 'out') { const s = openAt(move, null); return reduce(reduce(reduce(s, { type: 'say', line: { id: 'stop', say: '', n: 1 }, via: 'tapped' }), { type: 'heard' }), { type: 'spoken' }); }
+  const move = 'reverse-lunge' as const;
+  if (at === 'guide' || at === 'out') { const s = openAt(move, null); return reduce(reduce(reduce(s, { type: 'say', line: { id: 'stop', say: '', n: at === 'guide' ? 2 : 1 }, via: 'tapped' }), { type: 'heard' }), { type: 'spoken' }); }
   return openAt(move, at);
 }
 
 const z = StyleSheet.create({
-  gap: { gap: sp.s12 }, keys: { gap: sp.s8, marginTop: sp.s12 }, stops: { gap: sp.s10 }, stop: { flexDirection: 'row', alignItems: 'center', minHeight: k.target, gap: sp.s12 }, ask: { gap: sp.s12 }, pin: { gap: sp.s2, marginBottom: sp.s12 }, rule: { height: k.hair },
-  under: { gap: sp.s8, paddingBottom: sp.s8, paddingTop: sp.s8 }, type: { marginHorizontal: k.gutter }, press: { flexDirection: 'row', gap: sp.s8, paddingHorizontal: k.gutter },
+  gap: { gap: sp.s12 }, ask: { gap: sp.s10 }, pin: { gap: sp.s2, marginBottom: sp.s12 }, words: { paddingTop: sp.s8, paddingBottom: sp.s8, gap: sp.s8 }, asked: { marginTop: sp.s8 },
+  away: { position: 'absolute', top: 0, left: 0, right: 0, height: k.target, opacity: 0, pointerEvents: 'none' }, tabRow: { flexGrow: 0 }, tabs: { paddingHorizontal: k.gutter - sp.s14, gap: sp.s2 }, tab: { minHeight: k.target, justifyContent: 'center', paddingHorizontal: sp.s14 },
+  under: { gap: sp.s8, paddingBottom: sp.s4, paddingTop: sp.s4 }, type: { marginHorizontal: k.gutter }, press: { flexDirection: 'row', gap: sp.s8, paddingHorizontal: k.gutter },
 });

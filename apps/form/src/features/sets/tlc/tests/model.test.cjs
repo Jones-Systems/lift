@@ -7,7 +7,7 @@ const ts = require('typescript');
 // The rules behind the ten takes are plain TypeScript with no imports, compiled here in memory.
 const mod = { exports: {} };
 new Function('module', 'exports', ts.transpileModule(readFileSync(join(__dirname, '..', 'model.ts'), 'utf8'), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)(mod, mod.exports);
-const { after, line, numberIn, openAt, openState, reduce, shownChange, soundsLike, understand, MOVES } = mod.exports;
+const { after, agreed, cueLine, told, line, numberIn, openAt, openState, reduce, shownChange, soundsLike, understand, MOVES } = mod.exports;
 const say = (s, text) => reduce(reduce(s, { type: 'say', line: understand(text, s.move), via: 'typed' }), { type: 'heard' });
 
 test('a spoken number is written into the set, and Undo puts back exactly what was there', () => {
@@ -39,7 +39,18 @@ test('warning signs win over everything else in a sentence, and no answer to pai
   const knee = after(openState('reverse-lunge'), 'knee', 'kneeYes');
   assert.equal(knee.out, true);
   assert.match(knee.turn.reply.more, /See a doctor or physiotherapist/);
-  for (const id of ['knee', 'kneeYes', 'kneeNo', 'sharp', 'hurts']) assert.doesNotMatch(Object.values(after(openState('reverse-lunge'), id).turn.reply).join(' '), /lighter|shorter|slower|try /i);
+  for (const id of ['knee', 'kneeYes', 'kneeNo', 'sharp', 'hurts']) assert.doesNotMatch(Object.values(after(openState('reverse-lunge'), id).turn.reply).join(' '), /lighter|shorter|slower|smaller|instead|try (a|an|the|this|doing)/i);
+});
+
+test('what is agreed before the start waits for its moment, stands at three sets, and comes back next time', () => {
+  const start = reduce(openState('reverse-lunge'), { type: 'restart' }), three = told(start, cueLine(1), cueLine('Remind me to look up'), line('lastSet'));
+  assert.deepEqual(agreed(three).map((x) => x.reply.big), ['Left leg first.', 'Look up.', 'Twelve kilos, last set.']);
+  assert.deepEqual(three.sets.map((r) => r.kg), [10, 10, 12]);
+  const again = reduce(three, { type: 'restart', keep: true });
+  assert.deepEqual([agreed(again).length, again.sets[2].kg, agreed(reduce(three, { type: 'restart' })).length], [3, 12, 0]);
+  const loud = told(start, { id: 'lastSet', say: 'Tw… kilos for the last set' });
+  assert.deepEqual([loud.sets[2].kg, agreed(loud).length, reduce(loud, { type: 'choose', n: 12 }).sets[2].kg], [10, 0, 12]);
+  assert.equal(reduce(three, { type: 'forget', id: three.turns[2].id }).sets[2].kg, 10);
 });
 
 test('a question that needs the outside service stays on the phone after a no', () => {

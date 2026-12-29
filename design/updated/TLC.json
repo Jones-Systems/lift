@@ -3,14 +3,14 @@
   "new": true,
   "title": "Talk with the coach live during a workout: ten takes",
   "state": "draft",
-  "summary": "Ten ways to ask, tell or be told something with your hands full, always seeing whether the microphone is on. First draft: versions 4 to 10 have not been seen on screen yet.",
+  "summary": "Ten ways to ask, tell or be told something with your hands full, always seeing whether the microphone is on. Draft: 5 and 6 are newly rebuilt and not yet seen on screen; the latest layout fixes are not yet re-checked.",
   "changes": [
     "1. Standard: Hold the whole upper half of the screen, talk, let go. The microphone is on only while you hold it.",
     "2. Standard: The microphone opens when a rest starts and closes with your next set. Shows the first-time questions and a real no.",
     "3. Standard: Coach speaks first with one question after each set, listens for eight seconds, and asks less when ignored.",
     "4. Standard: No microphone at all: touch the place on the body you mean and read the answer.",
-    "5. Refined: Say things while you lift; Coach stays silent and answers them one by one in the rest.",
-    "6. Refined: Four short stops to hear in headphones; one press asks about the stop you are at, and the question stays there.",
+    "5. Refined: Tell Coach up to three things to say, each at its moment. Then the microphone is off all workout and Coach says nothing else.",
+    "6. Refined: The person on the page moves to four short stops you hear in headphones; one press asks about the stop you are at.",
     "7. Refined: Six words on the page are all Coach hears. Each is also a button, and you can change them.",
     "8. Clinical: Reps, weight and effort wait on the set itself, are read back, and are saved only when you say correct.",
     "9. Clinical: Coach counts at your pace and you call slower, two more or stop over it. You have the last word on the number.",
@@ -35,7 +35,7 @@
       "path": "?gallery=1&page=set-tlc&chrome=0&v=4"
     },
     {
-      "title": "5. Refined: say it now, answered when you rest",
+      "title": "5. Refined: agreed before you start",
       "path": "?gallery=1&page=set-tlc&chrome=0&v=5"
     },
     {

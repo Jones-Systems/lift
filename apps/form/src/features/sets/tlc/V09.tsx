@@ -1,8 +1,8 @@
 // 9. Clinical. Learned from a rowing cox: Coach does the talking and keeps the count; you only call out changes over it. The
 // number fills the screen, a light tone rises and falls with the beat, and the pace you asked for is there next time.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, MicSign, SaidList, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, aloudNow, b, ease, useEnv, useScreen, useTalk } from './kit';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, MicSign, SaidList, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, aloudNow, sideways, b, ease, useEnv, useScreen, useTalk } from './kit';
 import { MOVES, cap, line, openAt, reduce, understand, word, type LineId } from './model';
 import { k, sp } from './tokens';
 
@@ -31,7 +31,7 @@ export function V09({ at }: { at: string | null }) {
   useEffect(() => { if (aloud && run.on === 'count' && run.beat === 0) aloudNow(word(run.rep)); if (aloud && run.on === 'lead') aloudNow(word(run.beat)); }, [aloud, run.on, run.rep, run.beat]);
   useEffect(() => { if (!run.said) return undefined; const id = setTimeout(() => setRun((r) => ({ ...r, said: null })), 3200); return () => clearTimeout(id); }, [run.said]);
   if (view === 'later') return (
-    <Today day="Thursday" onStart={() => { setRun({ ...READY, pace: run.pace }); act({ type: 'rest-turn' }); setView('work'); }}>
+    <Today day="Thursday" onStart={() => { setRun({ ...READY, pace: run.pace }); act({ type: 'restart' }); setView('work'); }}>
       <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T tone="soft">Calf raise, your count from Tuesday</T><T k="title">{`${cap(word(run.pace))} seconds down`}</T><T>{run.pace > 3 ? 'You asked for slower. I’ll start there.' : 'I’ll start at the same pace. Say slower whenever you like.'}</T><View style={b.answers}><Chip fill={skin.white} on={run.pace === 3} label="Three seconds" onPress={() => setRun((r) => ({ ...r, pace: 3 }))} /><Chip fill={skin.white} on={run.pace === 4} label="Four seconds" onPress={() => setRun((r) => ({ ...r, pace: 4 }))} /></View></View>
     </Today>
   );
@@ -67,7 +67,7 @@ export function V09({ at }: { at: string | null }) {
                   {s.phase === 'set' ? <><View style={z.pace}><Chip label="Slower" onPress={() => setRun((r) => ({ ...r, pace: Math.min(5, r.pace + 1) }))} testID="tlc-slower" /><Chip label="Faster" onPress={() => setRun((r) => ({ ...r, pace: Math.max(2, r.pace - 1) }))} testID="tlc-faster" /></View><Btn label="Count me in" icon="play" onPress={begin} testID="tlc-begin" /><Btn kind="quiet" label={`Count a ${move.hold}-second hold`} onPress={() => say('count', 'tapped')} testID="tlc-hold" /></> : null}</>}
           </Body>
         )}
-        {going ? <View style={z.calls} testID="tlc-calls">{CALLS.map(([id, label]) => <Chip key={id} quote fill={skin.white} label={label} onPress={() => call(id)} testID={`tlc-call-${id}`} />)}<Chip quote fill={skin.white} label={line('sharp').say} onPress={() => urgent('sharp')} testID="tlc-say-sharp" />{live && !loud ? <Chip fill={skin.clear} label="It’s loud here" onPress={() => setLoud(true)} testID="tlc-loud" /> : null}</View> : null}
+        {going ? <ScrollView horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={z.calls} style={z.callRow} testID="tlc-calls">{CALLS.map(([id, label]) => <Chip key={id} quote fill={skin.white} label={label} onPress={() => call(id)} testID={`tlc-call-${id}`} />)}<Chip quote fill={skin.white} label={line('sharp').say} onPress={() => urgent('sharp')} testID="tlc-say-sharp" />{live && !loud ? <Chip fill={skin.clear} label="It’s loud here" onPress={() => setLoud(true)} testID="tlc-loud" /> : null}</ScrollView> : null}
       </View>
       <Controls slim talk={talk} onLog={() => { setRun((r) => ({ ...READY, pace: r.pace })); act({ type: 'mic', on: false }); }} onStart={() => setRun((r) => ({ ...READY, pace: r.pace }))} onFinish={() => setView('said')} />
       <StopScreen talk={talk} onEnd={() => setView('said')} />
@@ -82,5 +82,5 @@ function opened(at: string | null) {
 
 const z = StyleSheet.create({
   level: { position: 'absolute', left: 0, right: 0, bottom: 0 }, pad: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: k.gutter, gap: sp.s4 }, gap: { gap: sp.s14 }, numbers: { flexDirection: 'row', gap: sp.s8 }, pace: { flexDirection: 'row', gap: sp.s8 },
-  calls: { flexDirection: 'row', flexWrap: 'wrap', gap: sp.s8, paddingHorizontal: k.gutter, paddingBottom: sp.s12, justifyContent: 'center' }, card: { padding: sp.s16, gap: sp.s10 },
+  callRow: { flexGrow: 0 }, calls: { flexDirection: 'row', gap: sp.s8, paddingHorizontal: k.gutter, paddingBottom: sp.s12 }, card: { padding: sp.s16, gap: sp.s10 },
 });

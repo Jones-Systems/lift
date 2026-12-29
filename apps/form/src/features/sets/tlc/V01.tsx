@@ -17,7 +17,7 @@ export function V01({ at }: { at: string | null }) {
   // Coach's turn: the microphone closes by itself before the first word.
   useEffect(() => { if (live && s.stage === 'answering' && !held) act({ type: 'mic', on: false }); }, [live, s.stage, held, act]);
   useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
-  if (view === 'later') return <Later talk={talk} onStart={() => setView('work')} />;
+  if (view === 'later') return <Later talk={talk} onStart={(kg) => { act({ type: 'restart', kg }); setView('work'); }} />;
   if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">What you said</T>} right={<Sound />} /><Body><SaidList talk={talk} /></Body><Foot>{s.phase === 'done' ? <Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /> : <Btn label="Back to your set" onPress={() => setView('work')} testID="tlc-back" />}</Foot></>;
   const down = () => {
     if (s.mic === 'blocked') return;
@@ -51,10 +51,10 @@ export function V01({ at }: { at: string | null }) {
   );
 }
 
-function Later({ talk, onStart }: { talk: ReturnType<typeof useTalk>; onStart: () => void }) {
+function Later({ talk, onStart }: { talk: ReturnType<typeof useTalk>; onStart: (kg?: number) => void }) {
   const { skin } = useEnv(), [kg, setKg] = useState<number | null>(null), heavy = talk.s.turns.some((x) => x.lineId === 'twelve' && !x.undone);
   return (
-    <Today day="Thursday" onStart={onStart}>
+    <Today day="Thursday" onStart={() => onStart(kg ?? undefined)}>
       <View style={[z.last, { backgroundColor: skin.tint, borderRadius: skin.radius }]}>
         <T tone="soft">On Tuesday you said</T>
         <T k="lead">{heavy ? '“That was twelve, felt heavy.”' : 'Nothing worth keeping.'}</T>

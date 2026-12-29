@@ -23,7 +23,7 @@ export function V07({ at }: { at: string | null }) {
   const use = (w: Word) => { if (s.stage === 'answering') talk.cut(); setMissing(false); setSpoken(w.id); say({ ...line(w.id, s.move), say: w.say ?? w.word }, live ? 'voice' : 'tapped'); };
   const back = () => { act({ type: 'rest-turn' }); setSpoken(null); setMissing(false); };
   if (view === 'later') return (
-    <Today day="Thursday" onStart={() => { back(); setView('work'); }}>
+    <Today day="Thursday" onStart={() => { act({ type: 'restart' }); act({ type: 'mic', on: true }); setView('work'); }}>
       <View style={z.later}><T tone="soft">Your six words</T><T k="title">{mine.map((id) => wordOf(id).word).join(', ')}</T>
         {mine.includes('again') ? <><T>You didn’t use “Again” on Tuesday. Would “Lighter” be more useful?</T><View style={b.answers}><Chip label="Yes, swap it" onPress={() => setMine((all) => all.map((id) => (id === 'again' ? 'lighter' : id)))} testID="tlc-swap-yes" /><Chip label="Leave it" onPress={() => setView('work')} /></View></> : <T tone="soft">“Lighter” took the place of “Again”.</T>}</View>
     </Today>
@@ -47,7 +47,7 @@ export function V07({ at }: { at: string | null }) {
           ) : missing ? (
             <Arrive style={z.gap}><T k="far">That’s not on the page.</T><T k="lead">I only know these six words. I didn’t keep what you said.</T><Btn small kind="plain" icon="arrow-left" label="Back to the words" onPress={back} testID="tlc-back" style={b.start} /></Arrive>
           ) : answered ? (
-            <Arrive key={s.turn!.id} style={z.gap}><T k="lead" quote tone="soft">{s.turn!.said}</T><Spoken talk={talk} /><Unsure talk={talk} /><Answers talk={talk} fill={live ? skin.white : undefined} />
+            <Arrive key={s.turn!.id} style={z.gap}><T k="lead" quote tone="soft">{s.turn!.said}</T>{s.counting !== null ? <View testID="tlc-count" accessibilityLiveRegion="polite"><T k="count">{s.counting}</T><T k="lead">Say stop, or touch to stop.</T></View> : <Spoken talk={talk} />}<Unsure talk={talk} />{s.counting !== null ? null : <Answers talk={talk} fill={live ? skin.white : undefined} />}
               {s.counting !== null ? <Btn label="Stop" kind="white" icon="circle-stop" onPress={talk.cut} testID="tlc-stop-count" /> : <Btn small kind="plain" icon="arrow-left" label="Back to the words" onPress={back} testID="tlc-back" style={b.start} />}</Arrive>
           ) : <>{short ? null : <T k="lead" tone="soft">{live ? 'Say one of these, or tap it.' : 'Tap one.'}</T>}{words}</>}
         </Body>

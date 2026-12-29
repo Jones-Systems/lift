@@ -20,7 +20,7 @@ export const VERSIONS: readonly Version[] = [
   { title: '2. Standard: the line opens while you rest', style: 'standard', View: V02 },
   { title: '3. Standard: Coach asks one short thing', style: 'standard', View: V03 },
   { title: '4. Standard: point, don’t speak', style: 'standard', View: V04 },
-  { title: '5. Refined: say it now, answered when you rest', style: 'refined', View: V05 },
+  { title: '5. Refined: agreed before you start', style: 'refined', View: V05 },
   { title: '6. Refined: a guide in your headphones', style: 'refined', View: V06 },
   { title: '7. Refined: say a word you can see', style: 'refined', View: V07 },
   { title: '8. Clinical: said, read back, then written', style: 'clinical', View: V08 },

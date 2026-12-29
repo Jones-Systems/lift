@@ -33,12 +33,27 @@ export const MOVES: Readonly<Record<MoveId, Move>> = {
   },
 };
 
+/** Things to be reminded of, said once before the workout. `when` is the moment Coach says it; it cannot see, so it goes by the sets. */
+export type When = 'before' | 'rest' | 'last';
+export type Cue = Readonly<{ ask: string; big: string; when: When }>;
+export const CUES: readonly Cue[] = [
+  { ask: 'Remind me to breathe out as I push up', big: 'Breathe out as you push up.', when: 'before' }, { ask: 'Tell me to start on my left leg', big: 'Left leg first.', when: 'before' },
+  { ask: 'Don’t let me rush', big: 'Take your time.', when: 'before' }, { ask: 'Remind me to drink when I rest', big: 'Have some water.', when: 'rest' },
+];
+export const whenWord: Record<When, string> = { before: 'before every set', rest: 'when you rest', last: 'before the last set' };
+/** The line for something to be reminded of: one of the samples, or the person's own words. */
+export const cueLine = (what: number | string): Line => (typeof what === 'number' ? { id: 'cue', say: CUES[what].ask, n: what } : { id: 'cue', say: what });
+const bare = (text: string) => { const own = text.trim().replace(/^(please )?(remind me( to)?|tell me( to)?|say)\s+/i, '').replace(/[.\s]+$/, ''); return `${cap(own)}.`; };
+export const cueOf = (l: Pick<Line, 'say' | 'n'>): Cue => (l.n === undefined ? { ask: l.say, big: bare(l.say), when: 'before' } : CUES[l.n]);
+/** Everything agreed before the start that still stands. */
+export const agreed = (s: State): readonly Turn[] => s.turns.filter((x) => (x.lineId === 'cue' || x.lineId === 'lastSet') && !x.undone && !x.reply.unsure);
+
 const SAY = {
   where: 'Where should I feel this?', there: 'I feel it there', elsewhere: 'I feel it somewhere else', twelve: 'That was twelve, felt heavy', ten: 'That was ten, felt right', mumble: 'That was tw…, felt heavy',
   same: 'Keep the weight', lighter: 'Go lighter next set', heavier: 'Go heavier next set', easy: 'It felt easy', fine: 'It felt right', heavy: 'It felt heavy',
   count: 'Count me through the hold', knee: 'My knee doesn’t like this', kneeYes: 'Yes, one of those', kneeNo: 'No, none of those', see: 'Am I doing this right?', breathe: 'When do I breathe?',
   chest: 'My chest feels tight', dizzy: 'I feel dizzy', sharp: 'That was a sharp pain', scratch: 'Scratch that', setsLeft: 'How many sets are left?', quiet: 'Say less', again: 'Say that again', thanks: 'Got it', back: 'Put it back', end: 'End the workout', other: 'Should I do this again tomorrow?',
-  rightPlace: 'Is this the right place?', tired: 'It’s tired here', hurts: 'It hurts here', aside: 'Are you using this bench?', stop: '',
+  rightPlace: 'Is this the right place?', tired: 'It’s tired here', hurts: 'It hurts here', aside: 'Are you using this bench?', stop: '', cue: '', lastSet: 'Twelve kilos for the last set',
 } as const;
 export type LineId = keyof typeof SAY;
 /** `part` is a place on the body someone touched; `n` is a stop of the spoken guide. */
@@ -70,7 +85,8 @@ export type Action =
   | { type: 'say'; line: Line; via: Via } | { type: 'heard' } | { type: 'spoken' } | { type: 'cut'; words: number } | { type: 'resume' } | { type: 'show'; id: number } | { type: 'rest-turn' }
   | { type: 'tick' } | { type: 'stop-count' }
   | { type: 'undo'; id: number } | { type: 'redo'; id: number } | { type: 'forget'; id: number } | { type: 'choose'; n: number }
-  | { type: 'step'; field: 'reps' | 'kg'; by: 1 | -1 } | { type: 'feel'; feel: Feel } | { type: 'log' } | { type: 'start-set' } | { type: 'finish' } | { type: 'clear-alert' };
+  | { type: 'step'; field: 'reps' | 'kg'; by: 1 | -1 } | { type: 'feel'; feel: Feel } | { type: 'log' } | { type: 'start-set' } | { type: 'finish' } | { type: 'clear-alert' }
+  /** Another day: the same movement from its first set, with nothing said yet. */ | { type: 'restart'; kg?: number; /** What was agreed before the start still holds. */ keep?: boolean };
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty'];
@@ -118,6 +134,7 @@ const change = (s: State, set: number, patch: Partial<SetRow>, label: string, ou
   return { set: Math.min(set, s.sets.length - 1), patch, before, label, ...(out ? { out } : {}) };
 };
 const report = (s: State, reps: number, feel: Feel | undefined): Pick<Reply, 'big' | 'change'> => ({ big: `${cap(word(reps))}${feel ? `. ${cap(feelWord[feel])}` : ' reps'}.`, change: change(s, s.set, { reps, ...(feel ? { feel } : {}) }, `Set ${s.set + 1}: ${reps} reps${feel ? `, ${feelWord[feel]}` : ''}`) });
+const lastKg = (s: State, kg: number): Pick<Reply, 'big' | 'change'> => ({ big: `${cap(word(kg))} kilos, last set.`, change: change(s, s.sets.length - 1, { kg }, `Set ${s.sets.length}: ${kg} kg`) });
 const setsLeft = (s: State) => s.sets.filter((r) => !r.done).length;
 
 /** What Coach answers. Every number here comes from the workout itself. */
@@ -132,6 +149,8 @@ export function replyTo(s: State, said: Line): Reply {
     case 'mumble': return { big: 'Twelve or twenty?', more: 'It’s loud here, so nothing is written yet.', next: ['again', 'scratch'], unsure: [12, 20] };
     case 'twelve': { const n = numberIn(said.say) ?? 12; return { ...report(s, n, feelIn(said.say)), more: 'It’s in your workout. Same weight for the next set?', next: ['same', 'lighter'] } as Reply; }
     case 'ten': return { ...report(s, 10, 'fine'), more: 'It’s in your workout. Same weight for the next set?', next: ['same', 'heavier'] } as Reply;
+    case 'cue': { const c = cueOf(said); return { big: c.big, more: `I’ll say that ${whenWord[c.when]}, and nothing else.`, next: ['scratch', 'thanks'] }; }
+    case 'lastSet': return /tw…/i.test(said.say) ? { big: 'Twelve or twenty?', more: 'It’s loud here, so the last set is still as it was.', next: ['again', 'scratch'], unsure: [12, 20] } : { ...lastKg(s, numberIn(said.say) ?? kg), more: 'It’s in your workout, and I’ll say so when you get there.', next: ['scratch', 'thanks'] };
     case 'same': return { big: 'Same weight.', more: `${cap(word(kg))} kilos for the next set.`, next: ['setsLeft', 'thanks'] };
     case 'lighter': return next(-2);
     case 'heavier': return next(2);
@@ -208,7 +227,7 @@ export function reduce(s: State, a: Action): State {
     case 'forget': { const n = reduce(s, { type: 'undo', id: a.id }); return { ...n, turns: n.turns.filter((x) => x.id !== a.id), turn: n.turn?.id === a.id ? null : n.turn, stage: n.turn?.id === a.id ? 'idle' : n.stage }; }
     case 'choose': {
       if (!s.turn) return s;
-      const c = report(s, a.n, feelIn(s.turn.said)), turn: Turn = { ...s.turn, said: s.turn.said.replace(/tw…/, word(a.n)), reply: { ...s.turn.reply, ...c, more: 'Now it’s written. Same weight for the next set?', next: ['same', 'lighter'], unsure: undefined } };
+      const last = s.turn.lineId === 'lastSet', c = last ? lastKg(s, a.n) : report(s, a.n, feelIn(s.turn.said)), turn: Turn = { ...s.turn, said: s.turn.said.replace(/tw…/i, last ? cap(word(a.n)) : word(a.n)), reply: { ...s.turn.reply, ...c, more: last ? 'Now it’s in your workout, and I’ll say so when you get there.' : 'Now it’s written. Same weight for the next set?', next: last ? ['scratch', 'thanks'] : ['same', 'lighter'], unsure: undefined } };
       return { ...apply(s, c.change!), turn, turns: s.turns.map((x) => (x.id === turn.id ? turn : x)), stage: 'answering' };
     }
     case 'step': { const row = s.sets[s.set], value = Math.max(a.field === 'kg' ? 0 : 1, row[a.field] + a.by * (a.field === 'kg' ? 2 : 1)); return { ...s, sets: patchSet(s.sets, s.set, { [a.field]: value }) }; }
@@ -217,6 +236,7 @@ export function reduce(s: State, a: Action): State {
     case 'start-set': return s.phase !== 'rest' ? s : { ...s, phase: 'set', set: Math.min(s.set + 1, s.sets.length - 1), turn: null, stage: 'idle', saying: null, counting: null, stoppedAt: null };
     case 'finish': return { ...s, phase: 'done', mic: s.mic === 'on' ? 'off' : s.mic };
     case 'clear-alert': return { ...s, alert: null };
+    case 'restart': { const { reps, kg } = MOVES[s.move], fresh = { reps, kg: a.kg ?? kg, done: false }; const turns = a.keep ? agreed(s).map((x) => ({ ...x, set: 0 })) : [], n: State = { ...openState(s.move), set: 0, sets: [fresh, fresh, fresh], service: s.service, mic: s.mic === 'blocked' ? 'blocked' : 'off', turns }; return turns.reduce((all, x) => (x.reply.change ? apply(all, x.reply.change) : all), n); }
   }
 }
 
@@ -226,7 +246,8 @@ export function openState(move: MoveId, over: Partial<State> = {}): State {
   return { move, phase: 'set', set: 1, sets: [{ reps, kg, feel: 'fine', done: true }, { reps, kg, done: false }, { reps, kg, done: false }], out: false, mic: 'off', service: 'ask', stage: 'idle', saying: null, via: 'voice', turn: null, turns: [], counting: null, stoppedAt: null, alert: null, terse: false, ...over };
 }
 /** Says several lines at once, for opening a version part way through. */
-export const after = (s: State, ...ids: LineId[]): State => ids.reduce((n, id) => reduce(reduce(reduce(n, { type: 'say', line: line(id, n.move), via: 'voice' }), { type: 'heard' }), { type: 'spoken' }), s);
+export const told = (s: State, ...lines: Line[]): State => lines.reduce((n, l) => reduce(reduce(reduce(n, { type: 'say', line: l, via: 'voice' }), { type: 'heard' }), { type: 'spoken' }), s);
+export const after = (s: State, ...ids: LineId[]): State => told(s, ...ids.map((id) => line(id, s.move)));
 
 /** Opens a version at one of its main states, from an address. */
 export function openAt(move: MoveId, at: string | null, over: Partial<State> = {}): State {

@@ -32,7 +32,7 @@ export function V08({ at }: { at: string | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, calm]);
   if (view === 'later') return (
-    <Today day="Thursday" onStart={() => setView('work')}>
+    <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setLog([]); setView('work'); }}>
       <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T tone="soft">Romanian deadlift, as you confirmed it on Tuesday</T><View style={z.last}>{[['12', 'reps'], ['14', 'kg'], ['heavy', 'last set']].map(([n, unit]) => <View key={unit}><T k="title">{n}</T><T k="small" tone="soft">{unit}</T></View>)}</View><T>Same again today, unless you say otherwise.</T></View>
     </Today>
   );
@@ -57,8 +57,8 @@ export function V08({ at }: { at: string | null }) {
   const key = (label: string, onPress: () => void, plus: boolean, id: string) => <IconBtn icon={plus ? 'plus' : 'minus'} label={label} onPress={onPress} testID={id} fill={skin.white} />;
   const feelAt = FEELS.indexOf(shown?.feel ?? row.feel ?? 'fine');
   const number = (i: number, name: string, value: string, unit: string, less: () => void, more: () => void, id: string) => (
-    <View style={[z.row, short && z.rowShort, { backgroundColor: lit(i), borderRadius: skin.radius }, ease(calm)]}>
-      <View style={b.grow} accessible accessibilityLabel={`${name}: ${value} ${unit}${shown ? ', waiting for you to confirm' : ''}`} testID={id}><T k="small" tone="soft">{shown ? `${name}, not saved yet` : name}</T>
+    <View style={[z.row, short && z.rowShort, { backgroundColor: lit(i) }, ease(calm)]}>
+      <View style={b.grow} accessible accessibilityLabel={`${name}: ${value} ${unit}${shown ? ', waiting for you to confirm' : ''}`} testID={id}><T k="small" tone="soft">{name}</T>
         <T k={short ? 'title' : 'far'} maxFontSizeMultiplier={1.05}>{value}{unit ? <T k="lead" tone="soft">{` ${unit}`}</T> : null}</T></View>
       {i === 0 && shown?.or ? [shown.reps, shown.or].map((n) => <Btn key={n} kind="white" label={String(n)} onPress={() => change({ reps: n })} testID={`tlc-pick-${n}`} style={z.pick} />) : <View style={z.keys}>{key(`Less: ${name}`, less, false, `${id}-down`)}{key(`More: ${name}`, more, true, `${id}-up`)}</View>}
     </View>
@@ -67,10 +67,10 @@ export function V08({ at }: { at: string | null }) {
   return (
     <View style={b.fill}>
       <Top left={<T strong>{MOVES[s.move].name}</T>} right={<><Sound /><IconBtn icon="list" label="Your reports" onPress={() => setView('said')} testID="tlc-list" /></>} />
-      <View style={z.rows} testID="tlc-controls">
+      <View style={z.rows} testID="tlc-controls"><View style={[z.one, { backgroundColor: skin.tint, borderRadius: skin.radius }]}>
         {number(0, 'Reps', shown?.or ? `${shown.reps}?` : String(shown?.reps ?? row.reps), '', () => (shown ? change({ reps: Math.max(1, shown.reps - 1) }) : act({ type: 'step', field: 'reps', by: -1 })), () => (shown ? change({ reps: shown.reps + 1 }) : act({ type: 'step', field: 'reps', by: 1 })), 'tlc-reps')}
         {number(1, 'Weight', String(shown?.kg ?? row.kg), 'kg', () => (shown ? change({ kg: Math.max(0, shown.kg - 2) }) : act({ type: 'step', field: 'kg', by: -1 })), () => (shown ? change({ kg: shown.kg + 2 }) : act({ type: 'step', field: 'kg', by: 1 })), 'tlc-kg')}
-        {number(2, 'Effort', shown || row.feel ? cap(feelWord[shown?.feel ?? row.feel!]) : 'Not said', '', () => (shown ? change({ feel: FEELS[Math.max(0, feelAt - 1)] }) : act({ type: 'feel', feel: FEELS[Math.max(0, feelAt - 1)] })), () => (shown ? change({ feel: FEELS[Math.min(2, feelAt + 1)] }) : act({ type: 'feel', feel: FEELS[Math.min(2, feelAt + 1)] })), 'tlc-feel')}
+        {number(2, 'Effort', shown || row.feel ? cap(feelWord[shown?.feel ?? row.feel!]) : 'Not said', '', () => (shown ? change({ feel: FEELS[Math.max(0, feelAt - 1)] }) : act({ type: 'feel', feel: FEELS[Math.max(0, feelAt - 1)] })), () => (shown ? change({ feel: FEELS[Math.min(2, feelAt + 1)] }) : act({ type: 'feel', feel: FEELS[Math.min(2, feelAt + 1)] })), 'tlc-feel')}</View>
         <NoteLine talk={talk} plain={s.phase === 'rest' ? `Set ${s.set + 1} logged` : undefined} />
       </View>
       <View style={[b.fill, { backgroundColor: live ? skin.field : skin.paper }, ease(calm)]}>
@@ -97,6 +97,6 @@ function opened(at: string | null) {
 }
 
 const z = StyleSheet.create({
-  rows: { paddingHorizontal: k.gutter, gap: sp.s6 }, row: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: sp.s96 - sp.s12, paddingLeft: sp.s16, paddingRight: sp.s10, paddingVertical: sp.s6 }, rowShort: { minHeight: sp.s60, paddingVertical: sp.s2 }, keys: { flexDirection: 'row', gap: sp.s6 }, pick: { minWidth: sp.s72 },
+  rows: { paddingHorizontal: k.gutter, gap: sp.s6 }, one: { overflow: 'hidden' }, row: { flexDirection: 'row', alignItems: 'center', gap: sp.s8, minHeight: sp.s96 - sp.s12, paddingLeft: sp.s16, paddingRight: sp.s10, paddingVertical: sp.s6 }, rowShort: { minHeight: sp.s60, paddingVertical: sp.s2 }, keys: { flexDirection: 'row', gap: sp.s6 }, pick: { minWidth: sp.s72 },
   sign: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: k.gutter }, words: { paddingVertical: sp.s4 }, gap: { gap: sp.s10 }, type: { marginHorizontal: k.gutter, marginBottom: sp.s4 }, asks: { marginHorizontal: -k.gutter }, card: { padding: sp.s16, gap: sp.s12 }, last: { flexDirection: 'row', gap: sp.s32 }, report: { gap: sp.s4, marginBottom: sp.s8 },
 });

@@ -185,7 +185,11 @@ export function Chip({ label, onPress, testID, on, quote, fill }: { label: strin
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on }} onPress={onPress} style={({ pressed }) => [b.chip, { borderRadius: skin.key, backgroundColor: on ? skin.field2 : fill ?? skin.tint }, pressed && b.pressed]}><T strong={!quote}>{quote ? `“${label}”` : label}</T></Pressable>;
 }
 /** Marks a row that goes sideways on purpose. */
-const sideways = { dataSet: { side: '1' } } as object;
+export const sideways = { dataSet: { side: '1' } } as object;
+/** The same, for lines that are not in the shared list. */
+export function SampleRow({ lines, onSay, fill }: { lines: readonly Line[]; onSay: (l: Line) => void; fill?: string }) {
+  return <ScrollView testID="tlc-samples" horizontal showsHorizontalScrollIndicator={false} {...sideways} contentContainerStyle={[b.side, { paddingHorizontal: k.gutter }]}>{lines.map((l, i) => <Chip key={l.say} quote fill={fill} label={l.say} testID={`tlc-line-${i}`} onPress={() => onSay(l)} />)}</ScrollView>;
+}
 /** Sample lines stand in for a voice: touching one says it. */
 export function SampleLines({ talk, ids, onSay, label = 'Say, for example', fill, inset = k.gutter }: { talk: Talk; ids: readonly LineId[]; onSay?: (id: LineId) => void; label?: string | null; fill?: string; inset?: number }) {
   return (
