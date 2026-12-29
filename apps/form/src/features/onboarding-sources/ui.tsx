@@ -276,5 +276,5 @@ const s = StyleSheet.create({
   chip: { minHeight: SIZE.target, borderWidth: S.hair, borderRadius: R.full, paddingHorizontal: S.s16, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   tabs: { borderRadius: R.full, padding: S.s4 }, tabsTall: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, fillRow: { flexDirection: 'row' }, tab: { flex: 1, minHeight: SIZE.target, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.s4 },
   tabGround: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: R.full },
-  undo: { borderRadius: R.field, paddingLeft: S.s16, flexDirection: 'row', alignItems: 'center', gap: S.s8 }, undoButton: { minHeight: SIZE.target, paddingHorizontal: S.s16, flexDirection: 'row', alignItems: 'center', gap: S.s6 },
+  undo: { borderRadius: R.field, paddingLeft: S.s16, paddingVertical: S.s6, flexDirection: 'row', alignItems: 'center', gap: S.s8 }, undoButton: { minHeight: SIZE.target, paddingHorizontal: S.s16, flexDirection: 'row', alignItems: 'center', gap: S.s6 },
 });

@@ -110,13 +110,14 @@ export function Workout({ a, edits, onClose, onUnwell, top, bottom }: Pick<StepP
   // Said once, with its source, and then left alone. Later sets only say how to find a weight, where there is one to find.
   const opening = phase === 'ready' || sum === 0;
   const effort = !opening ? (weighted && focus === 0 ? <Txt role="meta" tone="soft">{lightText(move)}</Txt> : null) : <View><Txt role="meta" tone="soft">{phase === 'ready' ? 'Warm up first, for about five minutes. Walk around the room, then try this movement a few times with no weight.' : `Stop while you could still do one or two more.${weighted ? ` ${lightText(move)}` : ''}`}</Txt>{phase === 'ready' ? null : <SourceLink id="refalo" />}</View>;
-  const nextUp = upNext && target ? <View><Txt role="metaStrong" tone="mark">Next</Txt><Txt role="heading">{target.index === index ? `Set ${target.set + 1} of ${upNext.sets.length}` : upNext.name}</Txt>{height >= W.tall && !large ? upNext.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="mark" style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>) : <Txt>{upNext.cues[0]}</Txt>}</View> : null;
+  const nextUp = upNext && target ? <View><Txt role="metaStrong" tone="mark">Next</Txt><Txt role="heading">{target.index === index ? `Set ${target.set + 1} of ${upNext.sets.length}` : upNext.name}</Txt>{height >= W.tall && !large ? upNext.cues.map((cue, i) => <View key={cue} style={s.cue}><Txt role="strong" tone="mark" style={[s.cueNumber, { width: S.s16 * Math.min(scale, TYPE.strong.cap) }]}>{i + 1}</Txt><Txt style={s.fill}>{cue}</Txt></View>) : <Txt>{upNext.cues[0]}</Txt>}</View> : null;
   // Someone who feels unwell should never have to look for the way out, so that button always stays in view.
   const footerInside = inline && (done || (phase === 'paused' && help !== 'unwell') || (large && height < W.tall && phase !== 'paused'));
   const footer = done ? (
     <View style={s.footer}>
-      {rows.length ? <Button label="See it in your history" icon="arrow-right" onPress={() => open({ kind: 'history' })} testID="sources-workout-see-history" /> : null}
-      <Button label="Back to my plan" kind={rows.length ? 'plain' : 'solid'} onPress={onClose} testID="sources-workout-done" />
+      {reason === 'unwell' ? <Button label="Back to my plan" onPress={onClose} testID="sources-workout-done" /> : null}
+      {rows.length ? <Button label="See it in your history" icon="arrow-right" kind={reason === 'unwell' ? 'plain' : 'solid'} onPress={() => open({ kind: 'history' })} testID="sources-workout-see-history" /> : null}
+      {reason === 'unwell' ? null : <Button label="Back to my plan" kind={rows.length ? 'plain' : 'solid'} onPress={onClose} testID="sources-workout-done" />}
     </View>
   ) : phase === 'paused' ? (
     <View style={s.footer}>{help === 'unwell' ? <Button label="End the workout" onPress={() => { onUnwell(); finish('unwell'); }} testID="sources-workout-stop" /> : null}<Button label={out && change && target ? `Continue to ${midName(moves[target.index].name)}` : 'Resume'} icon={out && change && target ? 'arrow-right' : 'play'} kind={help === 'unwell' ? 'plain' : 'solid'} onPress={resume} testID="sources-workout-resume" />{help === 'unwell' ? null : <Button label="End the workout here" kind="plain" onPress={() => finish('stopped')} testID="sources-workout-end" />}</View>

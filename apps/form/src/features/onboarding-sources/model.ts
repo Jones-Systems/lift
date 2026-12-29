@@ -96,7 +96,7 @@ export function weekNote(a: Answers): { text: string; source: SourceId } {
   const n = a.days.length;
   if (n === 1) return { text: 'One day is below the guideline, and it still counts. Doing some activity was linked to a lower risk of death than doing none.', source: 'arem' };
   if (n >= 5) return { text: 'Two days already meets the least the World Health Organization recommends, so the rest is your choice. An easier day here and there is fine.', source: 'who' };
-  return { text: `${n === 2 ? 'Two days is the least the World Health Organization recommends for strength.' : `${n === 3 ? 'Three' : 'Four'} days is more than the two the World Health Organization asks for.`}${backToBack(a.days) ? ' Where you can, leave a day between workouts.' : ''}`, source: 'who' };
+  return { text: `${n === 2 ? 'Two days is the least the World Health Organization recommends for strength.' : `${n === 3 ? 'Three' : 'Four'} days is above the least the World Health Organization recommends, which is two.`}${backToBack(a.days) ? ' Where you can, leave a day between workouts.' : ''}`, source: 'who' };
 }
 
 export function ready(step: StepId, a: Answers): string | null {

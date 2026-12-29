@@ -54,7 +54,7 @@ export const SOURCES: readonly Source[] = [
     finding: 'In 47 pooled studies, most of them supervised, adults aged 50 and over got 24 to 33% stronger with resistance training.',
     who: 'Adults aged 50 and over.',
     limit: 'Training on your own may turn out differently. This is not a result from Form.',
-    choice: 'The plan asks for a little more over time instead of repeating the same easy session.',
+    choice: 'The plan asks for a little more over time instead of repeating the same easy workout.',
     glance: ['24–33%', 'stronger, at 50 and over'],
     chart: { type: 'range', from: 24, to: 33, max: 50, unit: '%', caption: 'Typical gain in strength', ticks: [0, 25, 50] },
     cites: [doi('Peterson MD et al. 2010. Ageing Research Reviews.', '10.1016/j.arr.2010.03.004')],

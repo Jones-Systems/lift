@@ -153,7 +153,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
             {visible.map((id) => <Sheet key={id} role={!turn || turn.to !== step ? 'still' : id === step ? 'in' : 'out'} turn={turn} height={height}>{page(id)}</Sheet>)}
           </View>
           {shown ? <Ground ground={stepOf(step).side} look={a.look}>
-            <Reanimated.View style={[s.strip, { height: strip, top: rise }, edge]}><Strip onPress={lower} label={step === 'plan' || step === 'begin' ? 'your plan' : stepOf(step).side === 'paper' && step !== 'reading' ? 'your question' : 'where you were'} top={insets.top} on={Boolean(under)} /></Reanimated.View>
+            <Reanimated.View style={[s.strip, { height: strip + S.s28, paddingTop: S.s28, top: rise - S.s28 }, edge]}><StripVeil /><Strip onPress={lower} label={step === 'plan' || step === 'begin' ? 'your plan' : stepOf(step).side === 'paper' && step !== 'reading' ? 'your question' : 'where you were'} top={insets.top} on={Boolean(under)} /></Reanimated.View>
           </Ground> : null}
         </Reanimated.View>
         {peek ? <Reanimated.View style={[s.peek, { height: peek, paddingBottom: insets.bottom }, teaser]} pointerEvents={hidden || turn ? 'none' : 'auto'} aria-hidden={hidden}>{(turn && !PEEKS[turn.from]) || (hidden && !under) ? null : <Peek key={peekId ?? 'none'} id={peekId} slim={slim} onPress={openSource} onAll={() => openUnder({ kind: 'library' })} off={hidden} />}</Reanimated.View> : null}
@@ -210,6 +210,8 @@ function Peek({ id, slim, onPress, onAll, off }: { id: SourceId | null; slim: bo
   );
 }
 
+/** Paper above the edge, tall enough to cover the button it takes the place of. */
+function StripVeil() { const { palette: c } = useLook(); return <View style={[StyleSheet.absoluteFill, { backgroundColor: c.page }]} />; }
 function Strip({ onPress, label, top, on }: { onPress: () => void; label: string; top: number; on: boolean }) {
   const { palette: c, large } = useLook();
   return (
@@ -250,7 +252,7 @@ function PageBody({ id, a, set, onBack, onNext, peek, returning, agreed, setAgre
   const footer = (
     <View style={[s.footer, { paddingBottom: (peek ? 0 : insets.bottom) + S.s12, backgroundColor: inline || id === 'welcome' ? 'transparent' : c.page }]}>
       {paper && index >= 5 && id !== 'plan' && id !== 'begin' && !(short && missing) ? <PlanLine a={a} onPress={onAnswers} /> : null}
-      {id === 'begin' && hold ? <Check on={cleared} onPress={() => setCleared(!cleared)} text="A doctor has told me I can start" testID="sources-cleared" /> : null}
+      {id === 'begin' && hold ? <Check on={cleared} onPress={() => setCleared(!cleared)} text={holdFirst(a) ? 'A doctor has told me I can start' : 'I feel well again, or a doctor has said I can start'} testID="sources-cleared" /> : null}
       {id === 'begin' ? <Check on={agreed} onPress={() => setAgreed(!agreed)} text="I understand this is general guidance, not medical care" testID="sources-agree" /> : null}
       {note ? <Txt role="meta" tone="soft" center accessibilityLiveRegion="polite">{note}</Txt> : null}
       <View style={s.footerRow}>

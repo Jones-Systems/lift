@@ -88,7 +88,7 @@ export function WeekStep({ a, set }: StepProps) {
       </View>
       {a.days.length ? <View><Txt>{note.text}</Txt><SourceLink id={note.source} /></View> : null}
       {before && a.days.length === 2 ? <UndoLine text="Two workouts, and five-minute walks or stairs on other days." onUndo={() => { set(before); setBefore(null); }} testID="sources-ease-undo" />
-        : a.days.length >= 5 && a.start !== 'regular' ? <Button label="Start with two, walk on the others" kind="soft" onPress={() => { setBefore({ days: a.days, snacks: a.snacks }); set({ days: [a.days[0], a.days[3]], snacks: true }); }} testID="sources-ease" /> : null}
+        : a.days.length >= 5 && a.start !== 'regular' ? <Button label="Start with two, walk on the others" kind="soft" onPress={() => { setBefore({ days: a.days, snacks: a.snacks }); const days = [...a.days].sort((x, y) => x - y); set({ days: [days[0], days[3]], snacks: true }); }} testID="sources-ease" /> : null}
       <View style={[s.snack, { backgroundColor: c.raised }]}>
         <View style={s.snackRow}><View style={s.fill}><Txt role="strong">Five minutes on other days</Txt><Txt role="meta" tone="soft">A brisk walk, or the stairs.</Txt></View>
           <Switch testID="sources-snacks" accessibilityLabel="Five minutes on other days" value={a.snacks} onValueChange={(snacks) => set({ snacks })} trackColor={{ true: c.mark, false: c.ring }} thumbColor={c.page} /></View>
