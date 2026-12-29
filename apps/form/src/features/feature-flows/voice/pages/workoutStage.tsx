@@ -130,7 +130,6 @@ export function Stage({ moveId, block, set, setIndex, peek, heldAt, rest, doneNu
       <View style={s.lines}>
         <Target id={about}><Turn face={face}>{words}</Turn></Target>
         <View style={{ height: high }}>{person}</View>
-        {rest || paused ? null : <Say>{move.cue}</Say>}
       </View>
     );
   }

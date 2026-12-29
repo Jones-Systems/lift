@@ -16,7 +16,7 @@ const EACH = 3;
 const PEOPLE = [
   { id: 'marta', name: 'Marta', done: 3, news: 'All three done this week' },
   { id: 'edvin', name: 'Edvin', done: 2, news: 'Trained yesterday' },
-  { id: 'solveig', name: 'Solveig', done: 2, news: 'Trained on Monday and Tuesday' },
+  { id: 'solveig', name: 'Solveig', done: 2, news: 'Trained on Tuesday' },
   { id: 'anselm', name: 'Anselm', done: 0, news: 'Starts on Thursday' },
 ];
 
@@ -52,7 +52,7 @@ export function Group({ you, next }: { you: number; next: string }) {
                 <Turn face={`${thanked}`}>
                   {thanked
                     ? <Pill icon="undo-2" label="Undo" full={`Take back your message to ${person.name}`} testID={`today-undo-${person.id}`} onPress={() => setSent((now) => now.filter((id) => id !== person.id))} style={s.pill} />
-                    : <Pill label="Well done" full={`Say well done to ${person.name}`} testID={`today-cheer-${person.id}`} onPress={() => setSent((now) => [...now, person.id])} style={s.pill} />}
+                    : <Pill label="Say well done" full={`Say well done to ${person.name}`} testID={`today-cheer-${person.id}`} onPress={() => setSent((now) => [...now, person.id])} style={s.pill} />}
                 </Turn>
               ) : null}
             </View>

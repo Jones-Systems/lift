@@ -8,6 +8,7 @@ import { Turn } from '../turn';
 import { Glyph, hidden, Say } from '../ui';
 import { plan } from './plan.tokens';
 import { pictureOf, type Entry } from './planData';
+import { MoveName } from './todayParts';
 
 const amount = (entry: Entry, list: readonly Block[]) => `${entry.minutes} min${list.length ? `, ${list.length} ${list.length === 1 ? 'exercise' : 'exercises'}` : ''}`;
 
@@ -21,7 +22,7 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
         <Glyph name="footprints" tone="soft" />
         <View style={s.fill}>
           <Turn face={entry.when}><Say role="meta" tone="soft">{entry.when}</Say></Turn>
-          <Say role="bodyStrong">{entry.title}</Say>
+          <MoveName role="bodyStrong" name={entry.title} />
         </View>
         <Say role="body" tone="soft">{`${entry.minutes} min`}</Say>
       </View>
@@ -34,20 +35,22 @@ export function EntryFace({ entry, list, onOpen }: { entry: Entry; list: readonl
         <Glyph name="check" tone="good" />
         <View style={s.fill}>
           <Say role="meta" tone="soft">{entry.today ? `Today, ${entry.when}` : entry.when}</Say>
-          <Say role="bodyStrong">{entry.title}</Say>
+          <MoveName role="bodyStrong" name={entry.title} />
         </View>
         <Say role="body" tone="soft">{large || compact ? 'Done' : `Done, ${entry.minutes} min`}</Say>
       </Pressable>
     );
   }
+  /* Very large words on a narrow screen need the picture's room. */
+  const bare = compact && large;
   const size = entry.today ? (compact || large ? plan.today.artCompact : plan.today.art) : compact || large ? plan.planned.artCompact : plan.planned.art;
   const room = entry.today ? (compact || large ? plan.today.roomCompact : plan.today.room) : compact || large ? plan.planned.roomCompact : plan.planned.room;
   return (
     <Pressable {...press} style={({ pressed }) => [entry.today ? s.today : s.planned, compact && (entry.today ? s.todayCompact : null), pressed && s.pressed]}>
-      {list.length ? <View style={[s.art, entry.today ? s.artToday : null]} {...hidden}><PersonStill move={pictureOf(entry, list)} size={size} /></View> : null}
-      <View style={{ paddingRight: room }}>
+      {list.length && !bare ? <View style={[s.art, entry.today ? s.artToday : null]} {...hidden}><PersonStill move={pictureOf(entry, list)} size={size} /></View> : null}
+      <View style={bare ? null : { paddingRight: room }}>
         <Turn face={entry.when}><Say role="meta" tone={entry.today ? 'accent' : 'soft'}>{entry.today ? `Today, ${entry.when}` : entry.when}</Say></Turn>
-        <Say role={entry.today && !large ? 'exerciseTitle' : 'sectionTitle'}>{entry.title}</Say>
+        <MoveName role={entry.today && !large ? 'exerciseTitle' : 'sectionTitle'} name={entry.title} />
         <Turn face={amount(entry, list)}><Say role="body" tone="soft">{amount(entry, list)}</Say></Turn>
       </View>
     </Pressable>

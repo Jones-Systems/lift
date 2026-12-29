@@ -1,12 +1,14 @@
 // Pieces Today and Plan share: a page laid out so that everything under a change glides to its new place, one day in
 // words, and the small bars that stand for sets.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type StyleProp, type TextStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { DISPLAY_ROLES, typeStyles, type TypeRole } from '../../../../variants/a/theme';
 import { useReduceMotion } from '../../../shared/motionProvider';
+import { useFlowEnv } from '../../kit';
 import { useStage } from '../contract';
 import type { PlanDay, SetItem, TargetId } from '../model';
-import { hidden } from '../ui';
+import { hidden, Say, useCapped } from '../ui';
 import { today } from './today.tokens';
 
 /** The state of a day in words, for labels. */
@@ -15,8 +17,8 @@ export const dayWords = (day: PlanDay, done = day.done) =>
 
 /* ---------------- a page that glides ---------------- */
 
-/** `lift` travels over the others. `faint` lets go of its words while it is further than this from its place, so two never cross in the same spot. */
-export type StackItem = Readonly<{ id: string; before?: number; lift?: boolean; faint?: number; node: ReactNode }>;
+/** A higher `level` travels over the others. A `faint` item that changes places with another lets go of its words while they cross. */
+export type StackItem = Readonly<{ id: string; before?: number; level?: 0 | 1 | 2; faint?: boolean; node: ReactNode }>;
 
 /**
  * Lays its items one under another. When one of them grows, shrinks, joins, leaves or changes places, the others glide
@@ -36,31 +38,37 @@ export function Stack({ items }: { items: readonly StackItem[] }) {
   return (
     <View style={placed.current ? { height: y } : null}>
       {items.map((item, index) => (
-        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} placed={placed.current} lift={!!item.lift} faint={item.faint} onMeasure={measure}>{item.node}</Slot>
+        <Slot key={item.id} id={item.id} y={slots[index]} before={index ? item.before ?? 0 : 0} order={index} placed={placed.current} level={item.level ?? 0} faint={!!item.faint} onMeasure={measure}>{item.node}</Slot>
       ))}
     </View>
   );
 }
 
-function Slot({ id, y, before, placed, lift, faint, onMeasure, children }: {
-  id: string; y: number; before: number; placed: boolean; lift: boolean; faint?: number; onMeasure: (id: string, height: number) => void; children: ReactNode;
+function Slot({ id, y, order, before, placed, level, faint, onMeasure, children }: {
+  id: string; y: number; order: number; before: number; placed: boolean; level: 0 | 1 | 2; faint: boolean; onMeasure: (id: string, height: number) => void; children: ReactNode;
 }) {
   const reduce = useReduceMotion();
   const at = useSharedValue(placed ? y : 0);
   const goal = useSharedValue(placed ? y : 0);
+  /** 1 while it changes places with another item. */
+  const crossing = useSharedValue(0);
   const was = useRef(placed);
+  const place = useRef(order);
   useLayoutEffect(() => {
     if (!placed) return;
+    if (place.current !== order) crossing.value = 1;
+    else if (Math.abs(at.value - goal.value) < 1) crossing.value = 0;
+    place.current = order;
     goal.value = y;
     at.value = was.current && !reduce ? withSpring(y, today.motion.soft) : y;
     was.current = true;
-  }, [y, placed, reduce, at, goal]);
+  }, [y, order, placed, reduce, at, goal, crossing]);
   const moving = useAnimatedStyle(() => ({
-    opacity: faint === undefined ? 1 : 1 - Math.min(1, Math.max(0, Math.abs(goal.value - at.value) - faint) / today.motion.faintOver),
+    opacity: faint ? 1 - crossing.value * Math.min(1, Math.max(0, Math.abs(goal.value - at.value) - today.motion.faintFrom) / today.motion.faintOver) : 1,
     transform: [{ translateY: at.value }],
   }));
   return (
-    <Animated.View onLayout={(event) => onMeasure(id, event.nativeEvent.layout.height)} style={[placed ? s.slot : { marginTop: before }, lift ? s.lift : null, moving]}>
+    <Animated.View onLayout={(event) => onMeasure(id, event.nativeEvent.layout.height)} style={[placed ? s.slot : { marginTop: before }, LEVELS[level], moving]}>
       {children}
     </Animated.View>
   );
@@ -90,6 +98,38 @@ export function useRevealOnce(id: TargetId, node: RefObject<View | null>) {
   }, [id, node]);
 }
 
+/* ---------------- names ---------------- */
+
+/** The widest word of a name, in ems, before it has been measured. */
+export const guessEm = (name: string) => Math.max(...name.split(' ').map((word) => word.length)) * today.names.em;
+
+/**
+ * An exercise's name. It wraps between words and never inside one: where the longest word is wider than the room there
+ * is, the letters get just small enough to hold it. `onEm` tells a layout how wide that word is.
+ */
+export function MoveName({ name, role, style, onEm }: { name: string; role: TypeRole; style?: StyleProp<TextStyle>; onEm?: (em: number) => void }) {
+  const { emulated } = useFlowEnv();
+  const { fontSize, lineHeight } = useCapped(role, DISPLAY_ROLES.includes(role) ? undefined : Infinity);
+  const [room, setRoom] = useState(0);
+  const [need, setNeed] = useState(0);
+  const fit = room && need > room ? room / need : 1;
+  const base = typeStyles[role];
+  // The system scales native text itself, so there the size is given before scaling.
+  const size = emulated ? { fontSize: fontSize * fit, lineHeight: lineHeight * fit } : { fontSize: (base.fontSize ?? 0) * fit, lineHeight: (base.lineHeight ?? 0) * fit };
+  return (
+    <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      <Say role={role} style={[style, fit < 1 ? size : null]}>{name}</Say>
+      <View style={s.ruler} pointerEvents="none" aria-hidden {...hidden}>
+        <View style={s.rulerRoom}>
+          <View style={s.rulerWords} onLayout={(event) => { const wide = Math.ceil(event.nativeEvent.layout.width); setNeed(wide); if (wide) onEm?.(wide / fontSize); }}>
+            {name.split(' ').map((word) => <Say key={word} role={role} numberOfLines={1} style={style}>{word}</Say>)}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
 /* ---------------- sets ---------------- */
 
 /** One bar a set: filled when it is done, warm for the one you are on. */
@@ -103,9 +143,14 @@ export function SetBars({ sets, now, all }: { sets: readonly SetItem[]; now?: st
 
 const s = StyleSheet.create({
   slot: { position: 'absolute', left: 0, right: 0, top: 0 },
-  lift: { zIndex: 1 },
+  over: { zIndex: 1 },
+  top: { zIndex: 2 },
+  ruler: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, overflow: 'hidden' },
+  rulerRoom: { width: today.names.ruler },
+  rulerWords: { alignSelf: 'flex-start' },
   bars: { flexDirection: 'row', gap: today.sets.gap },
   bar: { flex: 1, maxWidth: today.sets.most, height: today.sets.height, borderRadius: today.sets.radius, backgroundColor: today.sets.wait },
   barDone: { backgroundColor: today.sets.done },
   barNow: { backgroundColor: today.sets.now },
 });
+const LEVELS = [null, s.over, s.top] as const;

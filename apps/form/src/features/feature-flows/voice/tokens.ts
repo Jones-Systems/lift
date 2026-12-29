@@ -13,13 +13,14 @@ const brass = '#ecc78f';
 const paper = '#f6f7f2';
 const pine = '#17332b';
 
-/** Lettering: Schibsted Grotesk for headlines and numbers, Atkinson Hyperlegible for everything that is read. */
+/** Lettering: Schibsted Grotesk throughout, so numbers and words belong together and a zero is a plain zero. */
 export const lettering = {
   name: 'form',
   display: { fontFamily: 'SchibstedGrotesk_600SemiBold' },
   displayBold: { fontFamily: 'SchibstedGrotesk_700Bold' },
-  strong: { fontFamily: t.font.textSemibold },
-  bold: { fontFamily: t.font.textBold },
+  text: { fontFamily: 'SchibstedGrotesk_400Regular' },
+  strong: { fontFamily: 'SchibstedGrotesk_600SemiBold' },
+  bold: { fontFamily: 'SchibstedGrotesk_700Bold' },
 } as const;
 
 /** The two grounds words can stand on, and the colours that read on each. Contrast is at least 4.5 to 1 throughout. */
@@ -58,7 +59,7 @@ export const voice = {
 
   sheet: { radius: 30, paddingX: t.space.s20, paddingXCompact: t.space.s16, paddingTop: t.space.s4, gap: t.space.s8, bottom: t.space.s4, headHeight: 44 },
   field: { height: 56, radius: 28, lines: 3, paddingY: t.space.s12, paddingX: t.space.s20, paddingXCompact: t.space.s16, border: t.stroke.control },
-  option: { minHeight: 64, minHeightPlain: 52, radius: 20, paddingX: t.space.s14, paddingY: t.space.s8, gap: t.space.s8, shown: 4, shownShort: 2 },
+  option: { minHeight: 64, minHeightPlain: 52, radius: 20, paddingX: t.space.s14, paddingY: t.space.s8, gap: t.space.s8, shown: 4, shownShort: 2, brief: 12, border: 1.5, fill: '#dceae0', fillPressed: '#c6dccd', edge: '#4d8a72' },
   action: { height: 56, radius: 28, paddingX: t.space.s16, gap: t.space.s8 },
   round: { size: 48, radius: 24 },
   /** The "You said" line is a full-size target drawn as a single line of text. */
@@ -107,7 +108,7 @@ export const voice = {
     step: 1350, land: 520, finish: 700,
   },
   motion: {
-    out: 150, inAfter: 30, inFrom: 0.25, swap: 180, travel: 16, arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
+    out: 110, inAfter: 70, inFrom: 0, swap: 130, travel: 16, arrive: 22, wave: 1500, breathe: 3600, sweep: 900, look: 900, halo: 1400, stagger: 55, staggerMost: 6,
     /** Everything settles softly: at most one small overshoot, then still. */
     soft: { stiffness: 210, damping: 26, mass: 1 },
     settle: { stiffness: 260, damping: 24, mass: 1 },

@@ -1,6 +1,6 @@
 // Shared pieces every page of this design is made of: words that know what they stand on, the page's own light, the
 // main action beside the coach, round and quiet buttons, and the line that says what the coach changed.
-import { createContext, useContext, useEffect, useId, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -11,7 +11,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv, useGlyph, type TProps } from '../kit';
 import { useStage } from './contract';
 import type { TargetId } from './model';
-import { grounds, lettering, voice } from './tokens';
+import { grounds, lettering, t, voice } from './tokens';
 import { Arrive, Turn } from './turn';
 import type { Phase } from './useCoach';
 
@@ -30,11 +30,17 @@ export const On = ({ ground, children }: { ground: GroundId; children: ReactNode
 const credit = { body: 'Body: Human Base Meshes, Blender Studio, CC0 1.0.', attribution: 'Muscle data: BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.' };
 
 const DISPLAY = new Set<TypeRole>(DISPLAY_ROLES);
+/** This design's lettering for a role, for the few texts that are not a `Say`. */
+export const faceOf = (role: TypeRole) => {
+  if (DISPLAY.has(role) || role === 'value') return lettering.display;
+  const { fontFamily } = StyleSheet.flatten(typeOf[role]);
+  return fontFamily === t.font.textBold ? lettering.bold : fontFamily === t.font.textSemibold ? lettering.strong : lettering.text;
+};
 export type SayProps = Omit<TProps, 'tone'> & { tone?: Tone };
 /** Text. Headline roles are set in the design's own headline face; the colour follows the ground it stands on. */
 export function Say({ role = 'body', tone = 'ink', style, ...rest }: SayProps) {
   const ground = useGround();
-  return <T role={role} {...rest} style={[DISPLAY.has(role) || role === 'value' ? lettering.display : null, { color: ground[tone] }, style]} />;
+  return <T role={role} {...rest} style={[faceOf(role), { color: ground[tone] }, style]} />;
 }
 
 /** A running time. Its digits keep their places while they change; the colon sits as close as in plain text. */
@@ -43,8 +49,15 @@ export function Time({ value, style, ...rest }: Omit<SayProps, 'children'> & { v
   return <Say {...rest} style={[s.plain, style]}><Text style={s.digits}>{whole}</Text>:<Text style={s.digits}>{part}</Text></Say>;
 }
 
-/** Whose work the person is built on. Every page that shows them says so, at its very end. */
-export const Credit = () => <Say role="meta" tone="soft" style={s.credit}>{credit.body}{'\n'}{credit.attribution}</Say>;
+/** Whose work the person is built on. Every page that shows them says so at its very end, in full on a tap. */
+export function Credit() {
+  const [open, setOpen] = useState(false);
+  return (
+    <Pressable testID="voice-credit" accessibilityRole="button" accessibilityLabel="About the 3D person" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={s.credit}>
+      <Say role="meta" tone="soft">{open ? `${credit.body}\n${credit.attribution}` : '3D person: Blender Studio and BodyParts3D'}</Say>
+    </Pressable>
+  );
+}
 
 /** An icon in the colour of the words around it. */
 export function Glyph({ name, tone = 'ink', size = 'standard' }: { name: IconName; tone?: Tone; size?: IconSize | number }) {
@@ -110,7 +123,7 @@ export function MainAction({ label, full = label, hint, icon, quiet, onPress, te
       style={({ pressed }) => [s.main, quiet ? s.mainQuiet : s.mainStrong, pressed && (quiet ? s.mainQuietPressed : s.mainPressed)]}>
       {icon && !(large && compact) ? <Icon name={icon} size="notice" color={color} /> : null}
       {/* The button never leaves: only what it says changes. */}
-      <Turn face={label} style={s.shrink}><T role="button" fixed numberOfLines={1} style={[size, { color }]}>{label}</T></Turn>
+      <Turn face={label} style={s.shrink}><T role="button" fixed numberOfLines={1} style={[faceOf('button'), size, { color }]}>{label}</T></Turn>
     </Pressable>
   );
 }
@@ -178,7 +191,7 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
 const s = StyleSheet.create({
   digits: { fontVariant: ['tabular-nums'] },
   plain: { fontVariant: ['proportional-nums'] },
-  credit: { marginTop: voice.frame.gap },
+  credit: { marginTop: voice.frame.gap, minHeight: voice.round.size, justifyContent: 'center' },
   page: { backgroundColor: voice.color.page },
   shrink: { flexShrink: 1 },
   grow: { flex: 1 },

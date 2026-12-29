@@ -13,12 +13,12 @@ export const today = {
     row: { radius: 26, paddingLeft: t.space.s16, paddingRight: t.space.s12, paddingY: t.space.s12, minHeight: 64 },
   },
 
-  hero: { gap: t.space.s4, number: { minWidth: 92, drop: -t.space.s8 }, changeGap: t.space.s12, column: t.space.s16 },
+  hero: { underAt: 2, underBelow: 375, gap: t.space.s4, number: { minWidth: 92, drop: -t.space.s8 }, changeGap: t.space.s12, column: t.space.s16 },
 
   /** Today's exercises side by side. The first is the largest, because it is the one that comes next. */
   row: {
-    gap: t.space.s12, lead: 1.42, art: 1.26, artMost: 176, artPull: 0.1, textGap: t.space.s4, under: t.space.s8, height: 192,
-    pairGap: t.space.s8, pairArt: 60, pairHeight: 72, listArt: 84, listHeight: 96, listGap: t.space.s4,
+    gap: t.space.s12, leads: [1.42, 1.2, 1], art: 1.26, artMost: 176, artPull: 0.1, textGap: t.space.s4, under: t.space.s8, height: 192,
+    pairGap: t.space.s8, pairArt: 60, artLeast: 44, pairHeight: 72, listArt: 84, listHeight: 96, listGap: t.space.s4,
     dim: 0.62,
   },
   /** One small bar for each set. */
@@ -30,12 +30,15 @@ export const today = {
     sentHeight: 48,
   },
 
+  /** How wide a letter is before a name has been measured, and room enough to measure the longest word in. */
+  names: { em: 0.57, ruler: 900 },
+
   /** When to look whether something has stopped gliding, in milliseconds. */
   reveal: { first: 240, every: 80, tries: 14 },
 
   motion: {
     soft: voice.motion.soft, settle: voice.motion.settle,
     /** An exercise that is taken out sinks and lets go before the others close up. */
-    leave: 340, head: 120, drop: 26, shrink: 0.12, enter: 40, grow: 700, growDelay: 160, faintOver: 70,
+    leave: 340, head: 120, drop: 26, shrink: 0.12, enter: 40, grow: 700, growDelay: 160, faintFrom: 12, faintOver: 70,
   },
 } as const;

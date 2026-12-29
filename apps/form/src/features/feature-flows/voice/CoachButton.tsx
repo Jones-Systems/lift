@@ -13,7 +13,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv } from '../kit';
 import { voice } from './tokens';
 import { Turn } from './turn';
-import { hidden, useCapped } from './ui';
+import { faceOf, hidden, useCapped } from './ui';
 import type { Mic, Phase } from './useCoach';
 
 const c = voice.coach;
@@ -54,7 +54,7 @@ export function CoachButton({ phase, mic, beat, nudge, calm, sending, label, cap
             {sending ? <Icon name="send" size={c.icon} color={ink} />
                 : mic === 'off' && open ? <Icon name="mic-off" size={c.icon} color={ink} />
                   : <Voice mood={mood} beat={beat} color={ink} />}
-            <Turn face={caption}><T role="button" fixed numberOfLines={1} style={[size, { color: ink }]}>{caption}</T></Turn>
+            <Turn face={caption}><T role="button" fixed numberOfLines={1} style={[faceOf('button'), size, { color: ink }]}>{caption}</T></Turn>
           </Animated.View>
         </>
       )}

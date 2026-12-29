@@ -96,7 +96,7 @@ export function VoiceCoach({ state }: { state: VoiceState }) {
 /** The app with the coach on it. `still` draws it as a picture: no reports and no openings of its own. */
 export function CoachedApp({ scene: { page, active, opening, placement = 'corner', paused }, report }: { scene: Scene; report?: boolean }) {
   const [app, setApp] = useState<AppState>(() => sampleApp(page, active));
-  const { gutter, height, compact } = useFlowEnv();
+  const { gutter, height, compact, large } = useFlowEnv();
   const insets = useSafeAreaInsets();
   const reduce = useReduceMotion();
   const coach = useCoach(app, setApp, opening);
@@ -165,7 +165,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const { undoable } = coach;
   // The finish page has its own way back, so the note stays off it.
   const finished = app.page === 'workout' && app.workout.status === 'finished';
-  const changed = useMemo<Change | null>(() => (undoable?.reply.mark && !isOpen && !coach.noteHidden && !finished
+  const changed = useMemo<Change | null>(() => (undoable?.reply.mark && !undoable.reply.view && !isOpen && !coach.noteHidden && !finished
     ? { mark: undoable.reply.mark, page: undoable.page, targets: undoable.reply.steps.map((step) => step.target) } : null), [undoable, isOpen, coach.noteHidden, finished, app.page]);
   /* When the coach closes, the page goes back to where the person had it, unless they have moved it since. */
   useEffect(() => {
@@ -187,7 +187,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 
   const button = (
     <CoachButton phase={phase} mic={coach.mic} beat={beat} nudge={coach.nudge} calm={!!reply?.calm} sending={isOpen && !!coach.draft.trim()}
-      busy={phase === 'thinking' || phase === 'doing'} onPress={coach.tap} {...wordsFor(coach, compact)} />
+      busy={phase === 'thinking' || phase === 'doing'} onPress={coach.tap} {...wordsFor(coach, compact, large)} />
   );
 
   return (
@@ -225,12 +225,12 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
 }
 
 /** What the button is called, and the short word on it: always what a tap does next. */
-function wordsFor(coach: Coach, compact: boolean): { label: string; caption: string } {
+function wordsFor(coach: Coach, compact: boolean, large: boolean): { label: string; caption: string } {
   if (coach.isOpen && coach.draft.trim()) return { label: 'Send to your coach', caption: 'Send' };
   switch (coach.phase) {
     case 'rest': return { label: 'Talk to your coach', caption: 'Coach' };
-    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: compact ? 'Done' : 'I’m done' };
-    case 'thinking': return { label: 'Your coach is thinking', caption: compact ? 'Wait' : 'Thinking' };
+    case 'listening': return { label: 'Your coach is listening. Tap when you’ve finished.', caption: compact || large ? 'Done' : 'I’m done' };
+    case 'thinking': return { label: 'Your coach is thinking', caption: compact || large ? 'Wait' : 'Thinking' };
     case 'doing': return { label: 'Your coach is making the change', caption: 'On it' };
     case 'offline': return { label: 'You’re offline', caption: 'Offline' };
     default: return coach.mic === 'off' ? { label: 'The microphone is off. Type to your coach.', caption: 'Type' } : { label: 'Talk to your coach', caption: 'Talk' };

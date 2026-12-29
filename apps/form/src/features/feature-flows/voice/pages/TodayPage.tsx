@@ -14,6 +14,7 @@ import { today } from './today.tokens';
 import { Group } from './todayGroup';
 import { Exercises } from './todayHand';
 import { dayWords, Stack } from './todayParts';
+import { workedMinutes } from './workoutRest';
 
 const k = today.week;
 const number = (value: number) => String(Math.round(value)).replace(/\B(?=(\d{3})+$)/g, ',');
@@ -35,7 +36,7 @@ export function TodayPage({ app, go }: PageProps) {
         <View style={s.top}>
           <View style={s.name}>
             <Say role="sectionTitle" testID="today-name">{lettering.name}</Say>
-            <Say role="body" tone="soft">{day ? `${day.long}, October ${day.date}` : 'Today'}</Say>
+            <Say role="body" tone="soft">{day ? `${day.long} ${day.date} October` : 'Today'}</Say>
           </View>
           <Week week={app.week} finished={finished} picked={chosen?.id ?? day?.id ?? null} onPick={(id) => setPicked(id)} />
           {chosen ? <Arrive><Turn face={chosen.id}><OtherDay day={chosen} onOpen={() => { openEntry(chosen.item?.id ?? null); go('plan'); }} /></Turn></Arrive> : null}
@@ -105,21 +106,24 @@ function OtherDay({ day, onOpen }: { day: PlanDay; onOpen: () => void }) {
 /* ---------------- today's workout ---------------- */
 
 function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
-  const { compact, large } = useFlowEnv();
+  const { width, compact, large, fontScale } = useFlowEnv();
+  /* Very large words need the whole width, so the minutes go under the title. */
+  const under = large && (width < today.hero.underBelow || fontScale > today.hero.underAt);
   const { workout } = app;
   const now = workout.status === 'active' ? currentSet(app) : null;
   const finished = workout.status === 'finished';
   const { done, total } = setTotals(app);
   const lifted = workout.blocks.flatMap((block) => block.sets).reduce((sum, item) => sum + (item.done ? (item.kg ?? 0) * item.reps : 0), 0);
   const lead = now ? 'You’re doing well' : finished ? (done ? 'Finished for today' : 'Saved for another day') : 'Ready when you are';
+  const spent = workedMinutes();
   const title = now ? MOVES[now.set.move].name : workout.title;
   const words = now ? `Set ${now.setIndex + 1} of ${now.block.sets.length}`
-    : finished ? (done ? `${done} ${done === 1 ? 'set' : 'sets'}${lifted ? `, ${number(lifted)} kg lifted in all` : ' done'}` : 'It will be here when you want it') : '';
+    : finished ? (done ? `${done} ${done === 1 ? 'set' : 'sets'} in ${spent} ${spent === 1 ? 'minute' : 'minutes'}${lifted ? `, ${number(lifted)} kg lifted` : ''}` : 'It will be here when you want it') : '';
   return (
     <Pressable testID="today-workout" accessibilityRole="button" accessibilityLabel={`${lead}. ${title}. ${words || `${workout.minutes} minutes`}`} accessibilityHint="Shows everything in it before you start" onPress={onOpen} style={({ pressed }) => (pressed ? s.dimmed : null)}>
       <Turn face={lead}><Say role="body" tone="soft">{lead}</Say></Turn>
-      <View style={s.hero}>
-        <View style={s.heroWords}>
+      <View style={[s.hero, under && s.heroUnder]}>
+        <View style={under ? null : s.heroWords}>
           <Turn face={title}><Say role={compact || large ? 'exerciseTitle' : 'display'} accessibilityRole="header">{title}</Say></Turn>
           {words ? (
             <View style={s.where}>
@@ -129,9 +133,9 @@ function Hero({ app, onOpen }: { app: AppState; onOpen: () => void }) {
           ) : null}
         </View>
         {now || finished ? null : (
-          <Target id={targets.minutes} style={s.aside}>
+          <Target id={targets.minutes} style={under ? s.asideUnder : s.aside}>
             <Turn face={workout.minutes}><Say role={large ? 'exerciseTitle' : 'stat'} style={s.right}>{String(workout.minutes)}</Say></Turn>
-            <Say role="meta" tone="soft" style={[s.right, s.asideSmall]}>minutes</Say>
+            <Say role="meta" tone="soft" style={[s.right, under ? null : s.asideSmall]}>minutes</Say>
           </Target>
         )}
       </View>
@@ -170,7 +174,9 @@ const s = StyleSheet.create({
   otherWords: { flex: 1, minWidth: 0 },
   hero: { flexDirection: 'row', alignItems: 'flex-end', gap: today.hero.column },
   heroWords: { flex: 1, minWidth: 0, gap: today.hero.gap },
+  heroUnder: { flexDirection: 'column', alignItems: 'flex-start' },
   aside: { alignItems: 'flex-end' },
+  asideUnder: { flexDirection: 'row', alignItems: 'baseline', gap: today.small },
   asideSmall: { marginTop: today.hero.number.drop },
   right: { textAlign: 'right' },
   where: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: today.wide },

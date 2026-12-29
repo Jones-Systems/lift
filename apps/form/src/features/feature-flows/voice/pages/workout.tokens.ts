@@ -26,15 +26,15 @@ export const workout = {
 
   /** The movement. The words stand on the left, the person fills the right and runs off the edge of the page. */
   stage: {
-    height: 262, heightTall: 302, heightShort: 190, heightLarge: 220, words: 0.47, wordsShort: 0.5, person: 0.64, personShort: 0.6, reach: 8, gap: t.space.s8, cue: t.space.s4,
+    height: 262, heightTall: 302, heightShort: 190, heightLarge: 150, words: 0.47, wordsShort: 0.5, person: 0.64, personShort: 0.6, reach: 8, gap: t.space.s8, cue: t.space.s4,
     light: { cx: '50%', cy: '52%', rx: '50%', ry: '50%', stops: [[0, '#8fb7a2', 0.5], [0.6, '#8fb7a2', 0.16], [1, '#8fb7a2', 0]] as GradientStops },
     /** How strong the light behind the person is while they work, and at the ends of a breath. */
     lit: 0.55, breathLow: 0.35, breathHigh: 1, breathFrom: 0.92, breathTo: 1.08,
   },
 
   sets: {
-    gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, height: 118, heightTall: 132, heightShort: 104, radius: 24, padX: t.space.s4, padY: t.space.s12, edge: 2, still: 48, tick: 24,
-    growWithText: 0.7, minFit: 0.94, peek: 28, room: 6, linger: 1100, loggedLight: 0.9, loggedMs: 1100,
+    gap: t.space.s8, now: 112, next: 78, done: 78, words: 116, swapped: 98, slim: 66, height: 118, heightTall: 132, heightShort: 104, radius: 24, padX: t.space.s4, padY: t.space.s12, edge: 2, still: 48, tick: 24,
+    growWithText: 0.7, minFit: 0.94, room: 6, linger: 1100, loggedLight: 0.9, loggedMs: 1100,
   },
   after: { still: 60 },
   editor: { radius: 26, padding: t.space.s12, gap: t.space.s8, least: 1, most: 40, stepKg: 2, mostKg: 200 },

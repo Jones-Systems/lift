@@ -1,7 +1,7 @@
 // The way through the workout, on one level line: a large mark per exercise, and its sets as short steps on the way
 // to the next. A finished step fills; a finished exercise gets its tick. Tapping a mark looks at that exercise and
 // changes nothing.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../../../shared/icons';
@@ -9,9 +9,10 @@ import { haptic } from '../../../shared/motion';
 import { useReduceMotion } from '../../../shared/motionProvider';
 import { useFlowEnv } from '../../kit';
 import { PersonStill } from '../body/PersonStill';
-import { useLanding } from '../contract';
-import { MOVES, type Block } from '../model';
+import { Target, useLanding } from '../contract';
+import { MOVES, targets, type Block } from '../model';
 import { flow, voice } from '../tokens';
+import { useGlide } from '../turn';
 import { hidden } from '../ui';
 import { workout as w } from './workout.tokens';
 
@@ -68,6 +69,12 @@ function Mark({ block, number, now, seen, size, onPress }: { block: Block; numbe
   );
 }
 
+/** Where a mark stands. The coach can point at a later exercise here; the current one it points at on the stage. */
+function Spot({ left, about, children }: { left: number; about: string | null; children: ReactNode }) {
+  const glide = useGlide(left);
+  return <Animated.View style={[s.at, { left, top: j.room }, glide]}>{about ? <Target id={about} radius={w.capsule}>{children}</Target> : children}</Animated.View>;
+}
+
 export function Journey({ blocks, currentId, currentSetId, viewing, width, onLook }: {
   blocks: readonly Block[]; currentId: string; currentSetId: string; viewing: string | null; width: number; onLook: (id: string | null) => void;
 }) {
@@ -85,10 +92,10 @@ export function Journey({ blocks, currentId, currentSetId, viewing, width, onLoo
         {sets.map((set, index) => <StepMark key={set.id} middle={height / 2} step={trail.steps[index]} done={set.done} here={set.id === currentSetId} />)}
       </View>
       {blocks.map((block, index) => (
-        <View key={block.id} style={[s.at, { left: trail.marks[index], top: j.room }]}>
+        <Spot key={block.id} left={trail.marks[index]} about={block.id === currentId ? null : targets.block(block.id)}>
           <Mark block={block} number={index + 1} now={block.id === currentId} seen={(viewing ?? currentId) === block.id} size={mark}
             onPress={() => onLook(block.id === currentId || block.id === viewing ? null : block.id)} />
-        </View>
+        </Spot>
       ))}
     </View>
   );

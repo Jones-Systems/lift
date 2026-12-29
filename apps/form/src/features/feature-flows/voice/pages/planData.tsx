@@ -1,6 +1,6 @@
 // What is in each planned workout, which exercises can stand in for which, and what is open on the Plan page.
 // Changes to today's workout go into the app itself; every other workout keeps its own list here, so a change made on
-// Friday is still there after a look at another page. All workouts here are invented sample content.
+// Friday is still there after a look at another page, until the app itself starts afresh. All workouts here are invented sample content.
 import { useSyncExternalStore } from 'react';
 import { MOVES, type AppState, type Block, type DayId, type MoveId, type SetItem } from '../model';
 
@@ -11,32 +11,29 @@ export type Entry = Readonly<{ id: string; day: DayId | null; when: string; titl
 const block = (id: string, move: MoveId, ...rows: readonly (readonly [number, number | null])[]): Block =>
   ({ id, move, sets: rows.map(([reps, kg], index) => ({ id: `${id}-${index + 1}`, move, reps, kg, done: false })) });
 
+/** The same workout has the same exercises on every day it comes round, as in the app's own workout for today. */
+const fullBody = (id: string): readonly Block[] => [
+  block(`${id}-squat`, 'dumbbell-squat', [8, 16], [8, 16], [8, 16], [8, 16]),
+  block(`${id}-push`, 'push-up', [8, null], [8, null], [8, null]),
+  block(`${id}-hinge`, 'romanian-deadlift', [8, 20], [8, 20], [8, 20]),
+  block(`${id}-row`, 'bent-over-row', [10, 20], [10, 20]),
+];
+const legsAndBack = (id: string): readonly Block[] => [
+  block(`${id}-squat`, 'dumbbell-squat', [8, 14], [8, 16], [8, 18]),
+  block(`${id}-hinge`, 'romanian-deadlift', [8, 18], [8, 20], [8, 20], [8, 22]),
+  block(`${id}-hip`, 'hip-hinge', [12, null], [12, null]),
+];
+
 const SAMPLE: Readonly<Record<string, readonly Block[]>> = {
-  'w-mon': [
-    block('mon-hinge', 'romanian-deadlift', [10, 16], [8, 18], [8, 18]),
-    block('mon-push', 'push-up', [8, null], [7, null], [6, null]),
-    block('mon-squat', 'dumbbell-squat', [10, 14], [8, 14], [8, 16]),
-  ],
-  'w-fri': [
-    block('fri-squat', 'dumbbell-squat', [10, 14], [8, 16], [8, 16], [6, 18]),
-    block('fri-hinge', 'romanian-deadlift', [10, 18], [8, 20], [8, 22]),
-    block('fri-hip', 'hip-hinge', [12, null], [12, null]),
-  ],
-  'n-mon': [
-    block('n-mon-squat', 'dumbbell-squat', [10, 16], [8, 16], [8, 18], [8, 18]),
-    block('n-mon-push', 'push-up', [9, null], [8, null], [8, null]),
-    block('n-mon-hinge', 'romanian-deadlift', [8, 20], [8, 22], [8, 22]),
-  ],
+  'w-mon': fullBody('mon').map((item) => ({ ...item, sets: item.sets.map((one) => ({ ...one, done: true })) })),
+  'w-fri': legsAndBack('fri'),
+  'n-mon': fullBody('n-mon'),
   'n-wed': [
     block('n-wed-push', 'push-up', [8, null], [8, null], [6, null]),
     block('n-wed-row', 'bent-over-row', [10, 20], [10, 20], [8, 22]),
     block('n-wed-calf', 'calf-raise', [12, null], [12, null]),
   ],
-  'n-fri': [
-    block('n-fri-hinge', 'romanian-deadlift', [10, 20], [8, 22], [8, 24]),
-    block('n-fri-squat', 'dumbbell-squat', [10, 16], [8, 18], [8, 18]),
-    block('n-fri-hip', 'hip-hinge', [12, null], [12, null]),
-  ],
+  'n-fri': legsAndBack('n-fri'),
 };
 
 /** Next week, under this one. */
@@ -71,14 +68,20 @@ export const canAdd = (list: readonly Block[]) => (Object.keys(MOVES) as MoveId[
 /* ---------------- what is open, and what has been changed ---------------- */
 
 /** The last change made by hand, said where it happened, with the list as it was. */
-export type Note = Readonly<{ entry: string; exercise: string | null; words: string; before: readonly Block[] }>;
-type PlanView = Readonly<{ open: string | null; at: string | null; editing: boolean; note: Note | null; lists: Readonly<Record<string, readonly Block[]>> }>;
-let view: PlanView = { open: null, at: null, editing: false, note: null, lists: {} };
+export type Note = Readonly<{ entry: string; exercise: string | null; words: string; before: readonly Block[]; run?: string }>;
+/** What to say about a change. Several taps on the same thing are one `run`: putting it back undoes all of them. */
+type Said = Readonly<{ words: string | ((list: readonly Block[]) => string); exercise?: string; run?: string }>;
+type PlanView = Readonly<{ owner: Update | null; open: string | null; at: string | null; editing: boolean; note: Note | null; lists: Readonly<Record<string, readonly Block[]>> }>;
+let view: PlanView = { owner: null, open: null, at: null, editing: false, note: null, lists: {} };
 const listeners = new Set<() => void>();
 const set = (next: Partial<PlanView>) => { view = { ...view, ...next }; listeners.forEach((run) => run()); };
 const subscribe = (run: () => void) => { listeners.add(run); return () => { listeners.delete(run); }; };
 const read = () => view;
 
+/** Changes made by hand belong to the running app they were made in. A new one starts from the plan as it was. */
+export function useOwnPlan(update: Update) {
+  if (view.owner !== update) view = { ...view, owner: update, note: null, lists: {} };
+}
 export const usePlanView = () => useSyncExternalStore(subscribe, read, read);
 export const openEntry = (open: string | null) => set({ open, at: null, editing: false, note: null });
 export const openExercise = (at: string | null) => set({ at, note: view.note?.exercise && view.note.exercise !== at ? null : view.note });
@@ -90,11 +93,16 @@ export const keepNote = () => set({ note: null });
 export const listFor = (app: AppState, entry: Entry, now: PlanView): readonly Block[] => (entry.today ? app.workout.blocks : now.lists[entry.id] ?? SAMPLE[entry.id] ?? []);
 
 /** Changes one workout's list. `note` says what happened when it is something worth putting back. */
-export function changeList(app: AppState, entry: Entry, update: Update, edit: (list: readonly Block[]) => readonly Block[], note?: { words: string; exercise?: string }) {
+export function changeList(app: AppState, entry: Entry, update: Update, edit: (list: readonly Block[]) => readonly Block[], said?: Said) {
   const before = listFor(app, entry, view);
+  const next = edit(before);
   if (entry.today) update((now) => ({ ...now, workout: { ...now.workout, blocks: edit(now.workout.blocks) } }));
-  else set({ lists: { ...view.lists, [entry.id]: edit(before) } });
-  set({ note: note ? { entry: entry.id, exercise: note.exercise ?? null, words: note.words, before } : null });
+  else set({ lists: { ...view.lists, [entry.id]: next } });
+  if (!said) { set({ note: null }); return; }
+  const was = said.run && view.note?.run === said.run && view.note.entry === entry.id ? view.note.before : before;
+  // Back where it started by hand: nothing left to put back.
+  if (JSON.stringify(was) === JSON.stringify(next)) { set({ note: null }); return; }
+  set({ note: { entry: entry.id, exercise: said.exercise ?? null, words: typeof said.words === 'string' ? said.words : said.words(next), before: was, run: said.run } });
 }
 
 /** Puts the list back as it was. A set done since then stays done. */

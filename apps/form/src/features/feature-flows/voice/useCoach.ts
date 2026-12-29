@@ -6,8 +6,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { haptic } from '../../shared/motion';
 import {
-  GREETING, intentById, OPENERS, readRequest, type AppState, type Intent, type IntentId, type PageId, type Reply,
+  greetingFor, intentById, openersFor, PAUSE_OPENERS, readRequest, type AppState, type Intent, type IntentId, type PageId, type Reply,
 } from './model';
+import { showHistory } from './pages/progressModel';
 import { hush, speak } from './speech';
 import { voice } from './tokens';
 
@@ -105,11 +106,12 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     clear();
     finish();
     const { page: here, workout } = latest.current;
-    if (intent.page && intent.page !== here) {
+    if (intent.page && intent.page !== here && intent.also !== here) {
       const { page } = intent;
       if (here === 'workout' && workout.status === 'active') home.current = here;
       edit((now) => ({ ...now, page }));
     }
+    if (intent.open === 'history') showHistory();
     const reply = intent.reply(latest.current);
     setDraft('');
     setTalk({ ...REST, phase: 'thinking', intent, asked, byVoice, reply });
@@ -125,7 +127,7 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   const listen = useCallback((soon?: 'soon') => {
     clear();
     if (mic === 'off') { setTalk({ ...REST, phase: 'ready' }); setFocus((n) => n + 1); return; }
-    const intent = intentById(OPENERS[latest.current.page][0]);
+    const intent = intentById(openersFor(latest.current)[0]);
     setTalk({ ...REST, phase: 'listening', intent });
     after(hear(intent, soon ? voice.pace.heldWord : voice.pace.firstWord) + voice.pace.settle, () => think(intent, intent.say, true));
   }, [after, clear, hear, mic, think]);
@@ -198,7 +200,8 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
     setTalk((now) => ({ ...now, phase: 'doing', reply, step: 0, landed: 0 }));
     work(reply);
   }, [clear, putBack, work]);
-  const choose = useCallback((id: IntentId) => { const intent = intentById(id); think(intent, intent.say, false); }, [think]);
+  /** A tapped suggestion is not something they said, so nothing is quoted back. */
+  const choose = useCallback((id: IntentId) => think(intentById(id), '', false), [think]);
   const open = useCallback((line?: string, openers?: readonly IntentId[]) => {
     clear();
     finish();
@@ -233,10 +236,10 @@ export function useCoach(app: AppState, setApp: (edit: (app: AppState) => AppSta
   }, [sound, settled]);
 
   const words = useMemo(() => (talk.intent ? talk.intent.say.split(' ').slice(0, talk.heard) : []), [talk.intent, talk.heard]);
-  const openers = talk.reply?.offers ?? talk.openers ?? OPENERS[app.page];
+  const openers = talk.reply?.offers ?? talk.openers ?? openersFor(app);
   return {
     ...talk, mic, sound, draft, setDraft, words, openers, undoable, isOpen: talk.phase !== 'rest', isHeld: held.current, focus, nudge, noteHidden,
-    greeting: talk.line ?? GREETING[app.page], tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
+    greeting: talk.line ?? greetingFor(app), pausing: talk.phase === 'ready' && talk.openers === PAUSE_OPENERS, tap, close, dismiss, undo, correct, send, choose, instead, open, retry, allowMic,
     toggleSound: useCallback(() => setSound((on) => !on), []),
     hideNote: useCallback(() => setNoteHidden(true), []),
   };

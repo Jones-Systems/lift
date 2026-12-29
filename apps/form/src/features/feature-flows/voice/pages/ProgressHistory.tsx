@@ -142,6 +142,7 @@ function Row({ entry, order, most, open, onPress }: { entry: Entry; order: numbe
   const reps = plural(entry.moves.flatMap((item) => item.sets).reduce((total, set) => total + set.reps, 0), 'rep');
   const total = kg > 0 ? `${grouped(kg)}${NB}kg` : reps;
   const when = `${dayWords(entry.at)}, ${entry.minutes}${NB}min`;
+  const brief = `${dayBrief(entry.at)}, ${entry.minutes}${NB}min`;
   const turn = <Turn face={open ? 'open' : 'closed'}><Glyph name={open ? 'chevron-up' : 'chevron-down'} size="notice" tone="soft" /></Turn>;
   const sets = open ? <View style={s.moves}>{entry.moves.map((item, index) => <Arrive key={index} index={index}><Sets item={item} /></Arrive>)}</View> : null;
   const raised = open || entry.fresh ? { backgroundColor: entry.fresh ? ground.raisedStrong : ground.raised } : null;
@@ -153,7 +154,7 @@ function Row({ entry, order, most, open, onPress }: { entry: Entry; order: numbe
     const line = (
       <View style={s.line}>
         <View style={s.lineTitle}><Say role="body" style={s.shrink}>{entry.title}</Say>{entry.moves.length ? turn : null}</View>
-        <Say role="body" tone="soft">{`${dayBrief(entry.at)}, ${entry.minutes}${NB}min`}</Say>
+        <Say role="body" tone="soft">{brief}</Say>
       </View>
     );
     if (!entry.moves.length) return <View accessible accessibilityLabel={`${entry.title}. ${dayWords(entry.at)}, ${entry.minutes} minutes`}>{line}</View>;
@@ -171,7 +172,7 @@ function Row({ entry, order, most, open, onPress }: { entry: Entry; order: numbe
           <View style={s.fill}>
             {entry.fresh ? <Say role="bodyStrong" tone="accent">Just finished</Say> : null}
             <Say role="bodyStrong" style={[s.display, titled]}>{entry.title}</Say>
-            <Say role="body" tone="soft">{when}</Say>
+            <Say role="body" tone="soft">{brief}</Say>
             {stacked ? <Total words={total} /> : null}
           </View>
           {stacked ? null : <Total words={total} />}

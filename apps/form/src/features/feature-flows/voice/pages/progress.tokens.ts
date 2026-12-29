@@ -26,7 +26,7 @@ export const progress = {
     chrome: 676, plotMin: 116, plotMax: 220, plotLarge: 176, plotLargeShort: 136, short: 640,
     number: 26, numberLarge: 44, numberGap: 4, label: 28, labelLarge: 46,
     barShare: 0.64, barMax: 36, barRadius: 12, base: 1,
-    line: 3, dot: 6, ring: 3, guide: 1.5, slide: 8, side: 8, tagWidth: 120,
+    line: 3, dot: 6, ring: 3, guide: 1.5, slide: 8, side: 8, tagWidth: 120, markWidth: 220,
     /** A line that ends exactly on the edge of the page still shows its whole end dot. */
     grid: 1, ticks: 4,
   },

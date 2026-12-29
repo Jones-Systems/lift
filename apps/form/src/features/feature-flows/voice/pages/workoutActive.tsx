@@ -57,7 +57,7 @@ function RestLength({ seconds, open, onOpen, onChange }: { seconds: number; open
         <Pressable testID="voice-rest-length" accessibilityRole="button" accessibilityLabel={`Rest between sets, ${clock(seconds)}`} accessibilityHint={open ? 'Closes the choices' : 'Lets you make it shorter or longer'}
           accessibilityState={{ expanded: open }} onPress={() => { haptic('selection'); onOpen(!open); }} style={[s.restLabel, open && s.restLabelOpen]}>
           {open ? null : <Glyph name="timer" size={glyph} />}
-          <Turn face={seconds}><Say role="bodyStrong" style={s.clock}>{`Rest ${clock(seconds)}`}</Say></Turn>
+          <Turn face={seconds}><Say role="bodyStrong">{`Rest ${clock(seconds)}`}</Say></Turn>
         </Pressable>
         {open ? step(e.step, 'plus', `${e.step} seconds more rest`) : null}
       </Raised>
@@ -119,6 +119,8 @@ export function ActiveWorkout({ app, update, askCoach }: PageProps) {
       </View>
       <SetRow key={row.id} block={row} currentId={viewed ? null : now.set.id} width={width} onEdit={edit}
         onNotDone={(id) => { update((state) => unlogSet(state, id)); if (run.rest?.after === id) endRest(); }} />
+      {/* With large words the sets come first and the cue follows them. */}
+      {large && !resting ? <Say>{MOVES[shown.move].cue}</Say> : null}
       <ChangeLine about={(target) => !viewed && target !== targets.rest} />
       <View style={large ? s.extrasLarge : s.extras}>
         <RestLength seconds={restSeconds} open={choosing} onOpen={setChoosing} onChange={(seconds) => update((state) => ({ ...state, workout: { ...state.workout, restSeconds: seconds } }))} />
@@ -142,7 +144,6 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: w.gap.page, minHeight: w.top.minHeight },
   name: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: w.gap.pageCompact },
   nameLarge: { flex: 1 },
-  clock: { fontVariant: ['tabular-nums'] },
   title: { flexShrink: 1 },
   extras: { flexDirection: 'row', alignItems: 'center', gap: w.gap.page },
   extrasLarge: { alignItems: 'flex-start', gap: w.gap.tight },

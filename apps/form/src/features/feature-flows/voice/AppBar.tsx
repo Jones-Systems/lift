@@ -8,6 +8,7 @@ import { useReduceMotion } from '../../shared/motionProvider';
 import { T, useFlowEnv } from '../kit';
 import type { PageId } from './model';
 import { grounds, voice } from './tokens';
+import { faceOf } from './ui';
 
 const TABS: readonly { id: PageId; label: string; icon: IconName }[] = [
   { id: 'today', label: 'Today', icon: 'house' }, { id: 'plan', label: 'Plan', icon: 'calendar' }, { id: 'workout', label: 'Workout', icon: 'dumbbell' }, { id: 'progress', label: 'Progress', icon: 'trending-up' },
@@ -32,7 +33,7 @@ export function AppBar({ page, onGo, gap }: { page: PageId; onGo: (page: PageId)
         <Pressable key={tab.id} testID={`voice-tab-${tab.id}`} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: tab.id === page }}
           onPress={() => { haptic('selection'); onGo(tab.id); }} style={[s.tab, gap && place === 2 ? { marginLeft: slot } : null]}>
           <View style={s.icon}><Icon name={tab.icon} size={b.icon} color={tab.id === page ? grounds.deep.ink : grounds.deep.soft} /></View>
-          <T role="caption" fixed numberOfLines={1} style={{ color: tab.id === page ? grounds.deep.ink : grounds.deep.soft }}>{tab.label}</T>
+          <T role="caption" fixed numberOfLines={1} style={[faceOf('caption'), { color: tab.id === page ? grounds.deep.ink : grounds.deep.soft }]}>{tab.label}</T>
         </Pressable>
       ))}
     </View>

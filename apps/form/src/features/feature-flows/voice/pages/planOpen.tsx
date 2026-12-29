@@ -1,7 +1,7 @@
 // A workout opened where it stands in the plan: its exercises, and one of them opened to the moving figure, how to do
 // it and every set side by side. Tap a set to change its reps or weight. An exercise can be swapped, added, removed or
 // moved up, and each of those can be put back right where it happened. One figure moves at a time; the rest are pictures.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Icon } from '../../../shared/icons';
 import { haptic } from '../../../shared/motion';
@@ -14,7 +14,7 @@ import { voice } from '../tokens';
 import { Arrive, Turn } from '../turn';
 import { Glyph, hidden, Pill, Round, Say } from '../ui';
 import { plan } from './plan.tokens';
-import { Stack, useRevealOnce } from './todayParts';
+import { MoveName, Stack, useRevealOnce } from './todayParts';
 import {
   addExercise, addSet, canAdd, changeList, changeSet, keepNote, moveUp, openEntry, openExercise, putBack, removeExercise, removeSet, setEditing, standIns, swapTo, usePlanView,
   type Entry, type Update,
@@ -37,7 +37,7 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
   const root = useRef<View | null>(null);
   useRevealOnce(entry.day ? targets.day(entry.day) : `plan:${entry.id}`, root);
   const note = (exercise: string | null) => (view.note?.entry === entry.id && view.note.exercise === exercise
-    ? <Arrive key={view.note.words}><NoteLine words={view.note.words} onBack={() => putBack(app, entry, update)} /></Arrive> : null);
+    ? <Arrive key={view.note.run ?? view.note.words}><NoteLine words={view.note.words} seek={!view.note.run} onBack={() => putBack(app, entry, update)} /></Arrive> : null);
   const started = (item: Block) => item.sets.some((one) => one.done);
   return (
     <Target id={`plan:${entry.id}`} radius={o.radius}>
@@ -45,21 +45,28 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
         <Pressable accessibilityRole="button" accessibilityLabel={`Close ${entry.when}`} accessibilityState={{ expanded: true }} testID="plan-close" onPress={() => openEntry(null)} style={s.head}>
           <View style={s.fill}>
             <Say role="meta" tone={entry.today ? 'accent' : 'soft'}>{`${entry.today ? 'Today, ' : ''}${entry.when}`}</Say>
-            <Say role="sectionTitle">{entry.title}</Say>
-            <Say role="body" tone="soft">{entry.done ? 'Done' : `${entry.minutes} min`}</Say>
+            <MoveName role="sectionTitle" name={entry.title} />
+            <Say role="body" tone="soft">{`${entry.done ? 'Done, ' : ''}${entry.minutes} min`}</Say>
           </View>
           <View style={s.close}><Glyph name="chevron-up" tone="soft" /></View>
         </Pressable>
         <Stack items={list.map((item, index) => ({
           id: item.id,
           before: view.editing ? plan.tight : 0,
+          // While two change places, the one that was not moved lets go of its words.
+          faint: view.note?.exercise !== item.id,
           node: (
             <Arrive index={index}>
               {view.editing
-                ? <EditRow item={item} first={index === 0} last={list.length === 1} locked={started(item)}
-                  onUp={() => changeList(app, entry, update, moveUp(item.id))}
-                  onRemove={() => changeList(app, entry, update, removeExercise(item.id), { words: `${MOVES[item.move].name} is off` })} />
-                : <Exercise app={app} entry={entry} item={item} list={list} open={view.at === item.id} update={update} note={note(item.id)} />}
+                ? (
+                  <>
+                    <EditRow item={item} first={index === 0} last={list.length === 1} locked={started(item)}
+                      onUp={() => changeList(app, entry, update, moveUp(item.id), { words: `${MOVES[item.move].name} moved up`, exercise: item.id, run: `up:${item.id}` })}
+                      onRemove={() => changeList(app, entry, update, removeExercise(item.id), { words: `${MOVES[item.move].name} is off` })} />
+                    {note(item.id)}
+                  </>
+                )
+                : <Exercise app={app} entry={entry} item={item} list={list} open={view.at === item.id} update={update} note={note(item.id)} bySet={!!view.note?.run?.startsWith('set:')} />}
             </Arrive>
           ),
         }))} />
@@ -86,10 +93,14 @@ export function OpenEntry({ app, entry, list, update }: { app: AppState; entry: 
 
 /* ---------------- one exercise ---------------- */
 
-function Exercise({ app, entry, item, list, open, update, note }: { app: AppState; entry: Entry; item: Block; list: readonly Block[]; open: boolean; update: Update; note: React.ReactNode }) {
-  const { large } = useFlowEnv();
+/** `bySet`: what is in `note` was done to one set, so it stands right under that set's own buttons. */
+type Shown = Readonly<{ app: AppState; entry: Entry; item: Block; list: readonly Block[]; update: Update; note: React.ReactNode; bySet: boolean }>;
+
+function Exercise({ open, ...rest }: Shown & { open: boolean }) {
+  const { item, note } = rest;
+  const { compact, large } = useFlowEnv();
   const move = MOVES[item.move];
-  const art = large ? plan.exercise.artLarge : plan.exercise.art;
+  const art = large ? (compact ? plan.exercise.artTight : plan.exercise.artLarge) : plan.exercise.art;
   return (
     <Target id={`plan:${item.id}`}>
       <View style={open ? s.opened : null}>
@@ -97,21 +108,29 @@ function Exercise({ app, entry, item, list, open, update, note }: { app: AppStat
           style={({ pressed }) => [s.row, open && s.rowOpen, pressed && s.pressed]}>
           {open ? null : <Turn face={item.move}><PersonStill move={item.move} size={art} /></Turn>}
           <View style={s.fill}>
-            <Turn face={item.move}><Say role={open ? 'sectionTitle' : 'bodyStrong'}>{move.name}</Say></Turn>
+            <Turn face={item.move}><MoveName role={open ? 'sectionTitle' : 'bodyStrong'} name={move.name} /></Turn>
             <Turn face={amountOf(item)}><Say role="meta" tone="soft">{amountOf(item)}</Say></Turn>
           </View>
           <View style={s.close}><Glyph name={open ? 'chevron-up' : 'chevron-down'} size="notice" tone="soft" /></View>
         </Pressable>
-        {open ? <Detail app={app} entry={entry} item={item} list={list} update={update} note={note} /> : note}
+        {open ? <Detail {...rest} /> : note}
       </View>
     </Target>
   );
 }
 
-function Detail({ app, entry, item, list, update, note }: { app: AppState; entry: Entry; item: Block; list: readonly Block[]; update: Update; note: React.ReactNode }) {
+function Detail({ app, entry, item, list, update, note, bySet }: Shown) {
   const { compact, large, fontScale } = useFlowEnv();
   const move = MOVES[item.move];
-  const edit = (change: (now: readonly Block[]) => readonly Block[], words?: string) => changeList(app, entry, update, change, words ? { words, exercise: item.id } : undefined);
+  type Words = string | ((mine: Block) => string);
+  const edit = (change: (now: readonly Block[]) => readonly Block[], words: Words, run?: string) => changeList(app, entry, update, change, {
+    words: typeof words === 'string' ? words : (now) => words(now.find((one) => one.id === item.id) ?? item), exercise: item.id, run,
+  });
+  const step = (setId: string, number: number, by: { reps?: number; kg?: number }) => edit(changeSet(item.id, setId, by), (mine) => {
+    const now = mine.sets.find((one) => one.id === setId);
+    return now ? `Set ${number} is now ${now.reps} ${now.reps === 1 ? 'rep' : 'reps'}${now.kg === null ? '' : `, ${now.kg} kg`}` : '';
+  }, `set:${setId}`);
+  const count = (change: (now: readonly Block[]) => readonly Block[]) => edit(change, (mine) => `Now ${setsWord(mine.sets.length)}`, `sets:${item.id}`);
   const root = useRef<View | null>(null);
   useRevealOnce(`plan:${item.id}`, root);
   const [picked, setPicked] = useState<string | null>(null);
@@ -163,18 +182,19 @@ function Detail({ app, entry, item, list, update, note }: { app: AppState; entry
 
       {editable && chosen ? (
         <View style={[s.steppers, large && s.stacked]}>
-          <Stepper label={`Set ${at + 1}`} what="reps" value={chosen.reps} unit={chosen.reps === 1 ? 'rep' : 'reps'} onStep={(by) => edit(changeSet(item.id, chosen.id, { reps: by }))} />
-          {chosen.kg === null ? null : <Stepper label={`Set ${at + 1}`} what="weight" value={chosen.kg} unit="kg" onStep={(by) => edit(changeSet(item.id, chosen.id, { kg: by * 2 }))} />}
+          <Stepper label={`Set ${at + 1}`} what="reps" value={chosen.reps} unit={chosen.reps === 1 ? 'rep' : 'reps'} onStep={(by) => step(chosen.id, at + 1, { reps: by })} />
+          {chosen.kg === null ? null : <Stepper label={`Set ${at + 1}`} what="weight" value={chosen.kg} unit="kg" onStep={(by) => step(chosen.id, at + 1, { kg: by * 2 })} />}
         </View>
       ) : null}
+      {bySet ? note : null}
 
       {editable && chosen ? (
         <View style={[s.steppers, large && s.stacked]}>
           {choices.length ? <Pill icon="repeat" label={compact && !large ? 'Swap' : 'Swap exercise'} full="Swap exercise" testID="plan-swap" selected={swapping} onPress={() => setSwapping(!swapping)} style={[s.swap, compact && !large && s.even]} /> : null}
-          <Stepper label={move.name} what="sets" value={item.sets.length} unit={item.sets.length === 1 ? 'set' : 'sets'} stopLess={item.sets.length < 2} stopMore={item.sets.length > 7} onStep={(by) => (by > 0 ? edit(addSet(item.id)) : edit(removeSet(item.id)))} />
+          <Stepper label={move.name} what="sets" value={item.sets.length} unit={item.sets.length === 1 ? 'set' : 'sets'} stopLess={item.sets.length < 2} stopMore={item.sets.length > 7} onStep={(by) => count(by > 0 ? addSet(item.id) : removeSet(item.id))} />
         </View>
       ) : null}
-      {note}
+      {bySet ? null : note}
       {swapping && editable ? (
         <Target id="plan:swap">
           {choices.map((to, index) => (
@@ -195,7 +215,7 @@ function Choice({ move, from, verb, onPress, testID }: { move: MoveId; from?: Mo
     <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`${verb} ${lower(move)}. ${good}`} onPress={() => { haptic('selection'); onPress(); }} style={({ pressed }) => [s.choice, pressed && s.pressed]}>
       <PersonStill move={move} size={plan.swap.art} />
       <View style={s.fill}>
-        <Say role="bodyStrong">{MOVES[move].name}</Say>
+        <MoveName role="bodyStrong" name={MOVES[move].name} />
         <Say role="meta" tone="soft">{good}</Say>
       </View>
       <Glyph name="plus" size="notice" tone="soft" />
@@ -209,7 +229,7 @@ function EditRow({ item, first, last, locked, onUp, onRemove }: { item: Block; f
   return (
     <View style={s.row}>
       <View style={s.fill}>
-        <Say role="bodyStrong">{name}</Say>
+        <MoveName role="bodyStrong" name={name} />
         <Say role="meta" tone="soft">{locked ? 'Started, so it stays' : amountOf(item)}</Say>
       </View>
       <Round icon="arrow-left" style={s.up} label={`Move ${name} up`} testID={`plan-up-${item.id}`} disabled={first} onPress={onUp} />
@@ -246,20 +266,29 @@ function Stepper({ label, value, unit, what, stopLess, stopMore, onStep }: {
   );
 }
 
-/** What was changed by hand, with the way back beside it. */
-function NoteLine({ words, onBack }: { words: string; onBack: () => void }) {
+/** What was changed by hand, with the way back beside it. `seek` brings it into view; while someone is still tapping, nothing scrolls. */
+function NoteLine({ words, seek, onBack }: { words: string; seek: boolean; onBack: () => void }) {
+  const root = useRef<View | null>(null);
   const glyph = useGlyph('inline');
   const { large } = useFlowEnv();
   return (
-    <View style={[s.note, large && s.noteLarge]} testID="plan-note">
-      <Say role="meta" style={large ? s.whole : s.fill}>{words}</Say>
-      <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); onBack(); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
-        <Icon name="undo-2" size={glyph} color={voice.color.pine} />
-        <Say role="bodyStrong" style={s.onInk}>Put back</Say>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keepNote} style={s.noteClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
-    </View>
+    <Target id="plan:note" radius={plan.note.radius}>
+      <View ref={root} collapsable={false} style={[s.note, large && s.noteLarge]} testID="plan-note">
+        {seek ? <Seek id="plan:note" node={root} /> : null}
+        <Say role="meta" style={large ? s.whole : s.fill}>{words}</Say>
+        <Pressable testID="plan-put-back" accessibilityRole="button" accessibilityLabel={`Put back. ${words}`} onPress={() => { haptic('selection'); onBack(); }} style={({ pressed }) => [s.noteBack, pressed && s.pressed]}>
+          <Icon name="undo-2" size={glyph} color={voice.color.pine} />
+          <Say role="bodyStrong" style={s.onInk}>Put back</Say>
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keepNote} style={s.noteClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>
+      </View>
+    </Target>
   );
+}
+
+function Seek({ id, node }: { id: string; node: RefObject<View | null> }) {
+  useRevealOnce(id, node);
+  return null;
 }
 
 const s = StyleSheet.create({

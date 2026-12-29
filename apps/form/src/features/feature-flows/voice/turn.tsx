@@ -45,6 +45,19 @@ export function Turn({ face, children, delay = 0, style }: { face: string | numb
   );
 }
 
+/** Glides something to its new place when its neighbours come, go or change size. */
+export function useGlide(left: number) {
+  const reduce = useReduceMotion();
+  const was = useRef(left);
+  const shift = useSharedValue(0);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = left;
+    if (!reduce && before !== left) { shift.value = before - left; shift.value = withSpring(0, m.soft); }
+  }, [left, reduce, shift]);
+  return useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
+}
+
 /** Things arriving with their section: each comes up into its place a moment after the one before. Never hidden, only moving. */
 export function Arrive({ index = 0, children, style }: { index?: number; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const reduce = useReduceMotion();

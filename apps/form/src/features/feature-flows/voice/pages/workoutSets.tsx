@@ -1,7 +1,7 @@
 // This exercise's sets, side by side. The next one to do is the pale card; finished ones keep their numbers under a
 // tick; one the coach has changed carries a brass edge and says what it was. Tapping a set opens its reps and weight,
 // so what was really done can be put right without asking anyone.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { haptic, timingConfig } from '../../../shared/motion';
@@ -11,18 +11,21 @@ import { PersonStill } from '../body/PersonStill';
 import { Target, useLanding, useStage } from '../contract';
 import { loadWords, MOVES, targets, type Block, type SetItem } from '../model';
 import { flow, voice } from '../tokens';
-import { Arrive, Turn } from '../turn';
+import { Arrive, Turn, useGlide } from '../turn';
 import { Glyph, On, Pill, Raised, Round, Say } from '../ui';
 import { firstSeen } from './workoutRest';
 import { workout as w } from './workout.tokens';
 
 const c = w.sets;
+const EDITOR = 'set-editor';
 
 type Lay = Readonly<{ widths: readonly number[]; lefts: readonly number[]; total: number; scrolls: boolean }>;
 /** Cards fill the row while they fit, and run sideways when they do not. */
 function lay(sets: readonly SetItem[], block: Block, currentId: string | null, width: number, fontScale: number): Lay {
   const grow = 1 + Math.max(0, fontScale - 1) * c.growWithText;
-  const natural = sets.map((set) => (set.id === currentId ? c.now : set.move !== block.move || set.kg === null ? c.words : set.done ? c.done : c.next) * grow);
+  // A swapped set needs room for its name, so the finished ones draw in and the whole exercise stays in view.
+  const swapped = sets.some((set) => set.move !== block.move);
+  const natural = sets.map((set) => (set.move !== block.move ? c.swapped : swapped ? c.slim : set.id === currentId ? c.now : set.kg === null ? c.words : set.done ? c.done : c.next) * grow);
   const gaps = c.gap * (sets.length - 1);
   const fit = (width - gaps) / natural.reduce((sum, value) => sum + value, 0);
   const scrolls = fit < c.minFit;
@@ -33,15 +36,7 @@ function lay(sets: readonly SetItem[], block: Block, currentId: string | null, w
 
 /** Glides a card to its new place when its neighbours change size. */
 function Place({ left, children, width }: { left: number; width: number; children: ReactNode }) {
-  const reduce = useReduceMotion();
-  const was = useRef(left);
-  const shift = useSharedValue(0);
-  useLayoutEffect(() => {
-    const before = was.current;
-    was.current = left;
-    if (!reduce && before !== left) { shift.value = before - left; shift.value = withSpring(0, voice.motion.soft); }
-  }, [left, reduce, shift]);
-  const placed = useAnimatedStyle(() => ({ transform: [{ translateX: shift.value }] }));
+  const placed = useGlide(left);
   return <Animated.View style={[{ width }, placed]}>{children}</Animated.View>;
 }
 
@@ -109,7 +104,7 @@ function Card({ set, number, now, was, open, height, onPress }: { set: SetItem; 
 function Stepper({ name, value, unit, less, more, onLess, onMore }: { name: string; value: string; unit: string; less: boolean; more: boolean; onLess: () => void; onMore: () => void }) {
   return (
     <View style={s.stepper}>
-      <Round icon="minus" label={`Fewer ${name}`} testID={`voice-set-less-${name}`} disabled={!less} onPress={onLess} />
+      <Round icon="minus" label={name === 'weight' ? 'Less weight' : `Fewer ${name}`} testID={`voice-set-less-${name}`} disabled={!less} onPress={onLess} />
       <View style={s.amount} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${value} ${unit}`}>
         <Turn face={value}><Say role="sectionTitle" style={s.centre}>{value}</Say></Turn>
         <Say role="meta" tone="soft" style={s.centre}>{unit}</Say>
@@ -149,8 +144,14 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
   const { fontScale, gutter, height: tall } = useFlowEnv();
   const scroller = useRef<ScrollView>(null);
   const reduce = useReduceMotion();
-  const { working, looking, covered } = useStage();
+  const { working, looking, covered, reveal } = useStage();
   const [editing, setEditing] = useState<string | null>(null);
+  // The steps open under the sets, and the page moves up when they would land behind the bottom row.
+  useEffect(() => {
+    if (!editing) return undefined;
+    const id = setTimeout(() => reveal(EDITOR), 60);
+    return () => clearTimeout(id);
+  }, [editing, reveal]);
   const plan = lay(block.sets, block, currentId, width, fontScale);
   const height = tall < w.shortBelow ? c.heightShort : tall < w.tallFrom ? c.height : c.heightTall;
   const { scrolls } = plan;
@@ -160,7 +161,7 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
   const held = useRef(-1);
   if (seen >= 0) held.current = seen; else if (!covered) held.current = -1;
   const lead = held.current >= 0 ? held.current : Math.max(0, block.sets.findIndex((set) => set.id === currentId));
-  const start = Math.min(Math.max(0, plan.total - width), Math.max(0, plan.lefts[lead] - c.peek));
+  const start = Math.min(Math.max(0, plan.total - width), plan.lefts[lead]);
   useEffect(() => { if (scrolls) scroller.current?.scrollTo({ x: start, animated: !reduce }); }, [scrolls, start, reduce]);
   useEffect(() => { if (covered) setEditing(null); }, [covered]);
   const index = block.sets.findIndex((set) => set.id === editing);
@@ -184,8 +185,8 @@ export function SetRow({ block, currentId, width, onEdit, onNotDone }: {
           contentContainerStyle={{ paddingHorizontal: gutter, paddingVertical: c.room }}>{row}</ScrollView>
       ) : row}
       {index >= 0 ? (
-        <Editor key={editing} set={block.sets[index]} number={index + 1} onEdit={(next) => onEdit(block.sets[index].id, next)} onClose={() => setEditing(null)}
-          onNotDone={() => { onNotDone(block.sets[index].id); setEditing(null); }} />
+        <Target id={EDITOR}><Editor key={editing} set={block.sets[index]} number={index + 1} onEdit={(next) => onEdit(block.sets[index].id, next)} onClose={() => setEditing(null)}
+          onNotDone={() => { onNotDone(block.sets[index].id); setEditing(null); }} /></Target>
       ) : null}
     </View>
   );

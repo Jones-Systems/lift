@@ -386,6 +386,60 @@ describe('Voice coaching v3', () => {
     expect(readRequest('sing me a song', 'plan').id).toBe('unknown');
   });
 
+  test('what hurts decides what changes, and advice comes before any change', () => {
+    const app = sampleApp('workout', true);
+    const said = readRequest('My back hurts', 'workout', app).reply(app);
+    expect(said.calm).toBe(true);
+    expect(said.steps).toHaveLength(0);
+    expect(said.offers).toEqual(['ease:back', 'stop-here']);
+    const eased = intentById('ease:back').reply(app).steps.reduce((now, step) => step.apply(now), app);
+    const todo = eased.workout.blocks.flatMap((block) => block.sets).filter((set) => !set.done).map((set) => set.move);
+    expect(todo.some((move) => ['hip-hinge', 'romanian-deadlift', 'bent-over-row', 'dumbbell-squat'].includes(move))).toBe(false);
+    expect(readRequest('something hurts', 'workout', app).reply(app).offers).toEqual(['hurt:knee', 'hurt:back', 'hurt:shoulder', 'stop-here']);
+    for (const id of ['ease:knee', 'ease:back', 'ease:shoulder', 'skip', 'heavier', 'fewer:push-up', 'leave:bent-over-row'] as const) {
+      for (const active of [true, false]) {
+        const before = sampleApp('workout', active);
+        const reply = intentById(id).reply(before);
+        expect(reply.steps.length).toBeGreaterThan(0);
+        expect(reply.undo!(reply.steps.reduce((now, step) => step.apply(now), before), before)).toEqual(before);
+      }
+    }
+  });
+
+  test('common requests are understood, and nothing from another page is guessed mid-workout', () => {
+    const app = sampleApp('workout', true);
+    const read = (words: string) => readRequest(words, 'workout', app);
+    expect(read('Can I swap this for something easier on my knees').id).toBe('ease:knee');
+    expect(read('Skip this exercise').id).toBe('skip');
+    expect(read('Make it a bit harder').id).toBe('heavier');
+    expect(read('no rows today').id).toBe('leave:bent-over-row');
+    expect(read('Swap push-ups for something else').reply(app).offers).toEqual(['fewer:push-up', 'leave:push-up']);
+    expect(read('show me my last workout').id).toBe('open-history');
+    expect(readRequest('I’m away on Friday', 'plan').reply(app).offers).toContain('move:fri>sat');
+  });
+
+  test('a tapped suggestion is never quoted back as something the person said', async () => {
+    await render(inColumn(<VoiceCoach state="pause" />));
+    expect(screen.getByTestId('voice-carry-on')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-suggestion-2'));
+    await settle(voice.pace.think);
+    expect(screen.getByTestId('voice-answer-headline').props.children).toBe('Where does it hurt?');
+    expect(screen.queryByTestId('voice-question')).toBeNull();
+  });
+
+  test('another look at the charts offers the way back, not Put back', async () => {
+    await render(inColumn(<VoiceCoach state="progress" />));
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await fireEvent.changeText(screen.getByTestId('voice-input'), 'Just show my squats');
+    await fireEvent.press(screen.getByTestId('voice-disc'));
+    await settle(voice.pace.think);
+    await settle(voice.pace.step + voice.pace.land + voice.pace.finish);
+    expect(screen.queryByTestId('voice-keep')).toBeNull();
+    expect(screen.getByText('Show everything again')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('voice-close'));
+    expect(screen.queryByTestId('voice-note')).toBeNull();
+  });
+
   test('shows both places for the coach, and opens the one that is tapped', async () => {
     await render(inColumn(<VoiceCoach state="places" />));
     expect(screen.getByTestId('voice-place-corner')).toBeTruthy();

@@ -8,15 +8,17 @@ import { targets, type DayId, type IntentId, type PlanDay } from '../model';
 import { Arrive, Turn } from '../turn';
 import { ChangeLine, MainAction, Say } from '../ui';
 import { plan } from './plan.tokens';
-import { closePlan, listFor, NEXT_WEEK, openEntry, usePlanView, type Entry } from './planData';
+import { closePlan, listFor, NEXT_WEEK, openEntry, useOwnPlan, usePlanView, type Entry } from './planData';
 import { EntryFace, FreeFace } from './planFaces';
 import { OpenEntry } from './planOpen';
 import { Stack, type StackItem } from './todayParts';
+import { workedMinutes } from './workoutRest';
 
 const whenOf = (day: PlanDay) => `${day.long} ${day.date}`;
 
 export function PlanPage({ app, update, askCoach }: PageProps) {
   const { compact } = useFlowEnv();
+  useOwnPlan(update);
   const view = usePlanView();
   const finished = app.workout.status === 'finished';
   useEffect(() => closePlan, []);
@@ -46,12 +48,12 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
     const { item } = day;
     const past = index < today;
     const ask = () => { setAsked(day.id); askCoach(`${day.long} is free. What would you like to do?`, [`walk:${day.id}`, ...(busy ? [`move:${busy.id}>${day.id}` as IntentId] : [])]); };
-    const entry: Entry | null = item && { ...item, day: day.id, when: whenOf(day), today: day.today, done: day.done || (day.today && finished), minutes: day.today ? app.workout.minutes : item.minutes };
+    const entry: Entry | null = item && { ...item, day: day.id, when: whenOf(day), today: day.today, done: day.done || (day.today && finished), minutes: day.today ? (finished ? workedMinutes() : app.workout.minutes) : item.minutes };
     return {
       id: item ? item.id : `free-${free++}`,
       before: plan.gap,
-      lift: !!item,
-      faint: item ? plan.faint.workout : plan.faint.free,
+      level: item ? (view.open === item.id ? 2 : 1) : 0,
+      faint: !item,
       node: (
         <View>
           <Target id={targets.day(day.id)} style={entry?.today && !entry.done || view.open === entry?.id ? null : s.words}>{entry ? face(entry) : <FreeFace when={whenOf(day)} day={day.id} past={past} onAsk={ask} />}</Target>
@@ -71,8 +73,8 @@ export function PlanPage({ app, update, askCoach }: PageProps) {
         </View>
       ) },
       ...days,
-      { id: 'next', before: plan.section, faint: plan.faint.free, node: <Say role="sectionTitle" accessibilityRole="header">Next week</Say> },
-      ...NEXT_WEEK.map((entry, index): StackItem => ({ id: entry.id, before: plan.gap, faint: plan.faint.workout, node: <Arrive index={index} style={view.open === entry.id ? null : s.words}>{face(entry)}</Arrive> })),
+      { id: 'next', before: plan.section, node: <Say role="sectionTitle" accessibilityRole="header">Next week</Say> },
+      ...NEXT_WEEK.map((entry, index): StackItem => ({ id: entry.id, before: plan.gap, level: view.open === entry.id ? 2 : 0, node: <Arrive index={index} style={view.open === entry.id ? null : s.words}>{face(entry)}</Arrive> })),
     ]} />
   );
 }

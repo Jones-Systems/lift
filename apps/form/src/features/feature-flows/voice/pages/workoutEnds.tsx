@@ -107,19 +107,18 @@ function Part({ done, turn }: { done: boolean; turn: number }) {
 
 /** An exercise and its sets, filled one after another along the whole workout. */
 function DoneLine({ line }: { line: Line }) {
-  const points = useTextPoints('bodyStrong');
-  const ground = useGround();
   return (
     <View accessible accessibilityLabel={line.words ? `${line.name}, ${line.value} ${line.words}` : `${line.name}, not today`} style={s.line}>
       <View style={s.lineWords}>
         <Say role="bodyStrong" tone={line.words ? 'ink' : 'soft'} style={s.fill}>{line.name}</Say>
-        {!line.words ? <Say tone="soft">Not today</Say> : <AnimatedNumber value={line.value} from={0} durationMs={w.finish.count} role="bodyStrong" format={(n) => `${thousands(n)} ${line.words}`} style={[points, { color: ground.ink }]} />}
+        {!line.words ? <Say tone="soft">Not today</Say> : <Say role="bodyStrong">{`${thousands(line.value)} ${line.words}`}</Say>}
       </View>
       <View style={s.parts}>{line.sets.map((done, index) => <Part key={index} done={done} turn={line.before + index} />)}</View>
     </View>
   );
 }
 
+let counted: readonly Block[] | null = null;
 const words = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 export function FinishedWorkout({ app, update }: PageProps) {
@@ -133,6 +132,9 @@ export function FinishedWorkout({ app, update }: PageProps) {
   const { lines, kg, reps } = linesOf(app);
   const minutes = workedMinutes();
   const points = useTextPoints('stat');
+  // The total counts up once for each finished workout; coming back shows it as it is.
+  const [seenBefore] = useState(() => counted === app.workout.blocks);
+  useEffect(() => { counted = app.workout.blocks; }, [app.workout.blocks]);
   useEffect(() => {
     haptic(early ? 'light' : 'success');
     // Once, on arriving here.
@@ -159,7 +161,7 @@ export function FinishedWorkout({ app, update }: PageProps) {
             <Say>{line}</Say>
             {done ? (
               <View accessible accessibilityLabel={kg ? `${kg} kilos lifted` : `${reps} reps`}>
-                <AnimatedNumber value={kg || reps} from={0} durationMs={f.count} role="stat" format={thousands} style={[points, lettering.display, s.total, { color: ground.ink }]} />
+                <AnimatedNumber value={kg || reps} from={seenBefore ? undefined : 0} durationMs={f.count} role="stat" format={thousands} style={[points, lettering.display, s.total, { color: ground.ink }]} />
                 <Say tone="soft">{kg ? 'kg lifted' : 'reps'}</Say>
               </View>
             ) : null}
