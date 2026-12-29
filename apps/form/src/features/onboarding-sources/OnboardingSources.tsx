@@ -13,7 +13,7 @@ import { AgeStep, CareStep, GoalStep, PlaceStep, PlanLine, Reading, SafetyStep, 
 import { Ahead, Method, MissedStep, Welcome } from './research';
 import { Library, StudyPage, type Under } from './StudyPages';
 import { EDGE, R, S, SHADE, SIZE, STUDY, TIME } from './tokens';
-import { Button, Ground, Icon, Label, Light, PageMark, SourceOpener, Txt, useLook, useSourceFonts } from './ui';
+import { Button, Reveal, type Box, Ground, Icon, Label, Light, PageMark, SourceOpener, Txt, useLook, useSourceFonts } from './ui';
 import { Workout } from './Workout';
 
 /** Where the edge of the study shows under the question, and which study that is for the answer given. */
@@ -95,7 +95,7 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
   }, [isUnder]);
   const openSource = useCallback((id: SourceId) => openUnder({ kind: 'study', id }), [openUnder]);
   const cover = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.value * rise }], borderBottomLeftRadius: lift.value * R.sheet, borderBottomRightRadius: lift.value * R.sheet }), [rise]);
-  const edge = useAnimatedStyle(() => ({ opacity: Math.min(1, lift.value * 3) })), teaser = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, lift.value * 4), transform: [{ translateY: -lift.value * 120 }] }));
+  const edge = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, (lift.value - 0.12) * 5)) })), beneath = useAnimatedStyle(() => ({ flex: 1, opacity: Math.min(1, Math.max(0, (lift.value - 0.18) * 2.4)) })), teaser = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, lift.value * 7), transform: [{ translateY: -lift.value * 120 }] }));
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -124,8 +124,8 @@ function Flow({ initialState, onLook }: { initialState?: string; onLook: (look: 
       <View testID="onboarding-sources" style={s.root} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
         <View ref={under0} style={StyleSheet.absoluteFill} accessibilityElementsHidden={!under} importantForAccessibility={under ? 'auto' : 'no-hide-descendants'} aria-hidden={!under}>
           <Light at={2} />
-          {shown?.kind === 'study' ? <StudyPage id={shown.id} a={a} onOpen={openSource} onLibrary={() => openUnder({ kind: 'library' })} top={strip} bottom={insets.bottom} />
-            : shown?.kind === 'library' ? <Library onOpen={openSource} top={strip} bottom={insets.bottom} /> : shown ? <AnswerPage a={a} top={strip} bottom={insets.bottom} onGo={(id) => { lower(); visit(id); }} /> : null}
+          <Reanimated.View style={beneath}>{shown?.kind === 'study' ? <StudyPage id={shown.id} a={a} onOpen={openSource} onLibrary={() => openUnder({ kind: 'library' })} top={strip} bottom={insets.bottom} />
+            : shown?.kind === 'library' ? <Library onOpen={openSource} top={strip} bottom={insets.bottom} /> : shown ? <AnswerPage a={a} top={strip} bottom={insets.bottom} onGo={(id) => { lower(); visit(id); }} /> : null}</Reanimated.View>
         </View>
         <Reanimated.View style={[s.cover, { height: height ? height + strip : '100%' }, cover]}>
           <View ref={page0} style={height ? { height } : s.fill} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'} aria-hidden={hidden}>
@@ -213,7 +213,17 @@ function Page(props: PageProps) {
   return <Ground ground={stepOf(props.id).side} look={props.a.look}><PageBody {...props} /></Ground>;
 }
 function PageBody({ id, a, set, onBack, onNext, peek, returning, waiting, onLibrary, onAnswers, canStart, onStart, onKeep, keepLabel, children, height }: PageProps) {
-  const { palette: c, large, easy } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), note = missing ?? (id === 'begin' && !canStart ? waiting : null), paper = stepOf(id).side === 'paper', inline = large, short = height > 0 && height < 620;
+  const { palette: c, large, easy, calm } = useLook(), insets = useSafeAreaInsets(), index = STEP_IDS.indexOf(id), missing = ready(id, a), note = missing ?? (id === 'begin' && !canStart ? waiting : null), paper = stepOf(id).side === 'paper', inline = large, short = height > 0 && height < 620;
+  const scroll = useRef<ScrollView | null>(null), at = useRef(0);
+  // On a small phone an answer can open below the fold. The page then moves just far enough to show all of it.
+  const reveal = useCallback((box: Box | null) => {
+    const view = scroll.current as unknown as Box | null;
+    if (!box?.measureInWindow || !view?.measureInWindow) return;
+    view.measureInWindow((_x, top, _w, tall) => box.measureInWindow((_bx, y, _bw, h) => {
+      const by = Math.min(y + h + S.s8 - (top + tall), y - top - S.s8);
+      if (by > 0) scroll.current?.scrollTo({ y: at.current + by, animated: !calm });
+    }));
+  }, [calm]);
   const footer = (
     <View style={[s.footer, { paddingBottom: (peek ? 0 : insets.bottom) + S.s12, backgroundColor: inline || id === 'welcome' ? 'transparent' : c.page }]}>
       {paper && index >= 5 && id !== 'plan' && id !== 'begin' && !(short && missing) ? <PlanLine a={a} onPress={onAnswers} /> : null}
@@ -239,8 +249,8 @@ function PageBody({ id, a, set, onBack, onNext, peek, returning, waiting, onLibr
           <Pressable testID="sources-library-open" accessibilityRole="button" accessibilityLabel={`All ${SOURCES.length} sources`} onPress={onLibrary} style={s.icon}><PageMark color={c.ink} size={S.s24} /></Pressable>
         </View>
       </View>
-      <ScrollView testID={`sources-scroll-${id}`} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        <View style={s.content}>{children}</View>
+      <ScrollView ref={scroll} onScroll={(e) => { at.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID={`sources-scroll-${id}`} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <View style={s.content}><Reveal value={reveal}>{children}</Reveal></View>
         {inline ? footer : null}
       </ScrollView>
       {inline ? null : footer}
@@ -267,10 +277,10 @@ function AnswerPage({ a, top, bottom, onGo }: { a: Answers; top: number; bottom:
 const s = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden', backgroundColor: STUDY.page }, fill: { flex: 1 }, cover: { position: 'absolute', top: 0, left: 0, right: 0, overflow: 'hidden' }, underline: { textDecorationLine: 'underline' },
   stripButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s8, paddingHorizontal: S.s24 }, stripText: { flexShrink: 1 },
-  strip: { position: 'absolute', left: 0, right: 0 }, pageShort: { flex: 1, overflow: 'hidden', borderBottomLeftRadius: R.sheet, borderBottomRightRadius: R.sheet },
+  strip: { position: 'absolute', left: 0, right: 0, overflow: 'hidden', borderBottomLeftRadius: R.sheet, borderBottomRightRadius: R.sheet }, pageShort: { flex: 1, overflow: 'hidden', borderBottomLeftRadius: R.sheet, borderBottomRightRadius: R.sheet },
   peek: { position: 'absolute', left: 0, right: 0, bottom: 0, overflow: 'hidden' }, peekRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s24 }, peekBig: { maxWidth: SIZE.peekFigure },
   shade: { backgroundColor: STUDY.page }, moving: { overflow: 'hidden' },
-  rise: { justifyContent: 'flex-end' }, riseIn: { flexShrink: 1, outlineWidth: 0 }, veil: { backgroundColor: STUDY.page },
+  rise: { justifyContent: 'flex-end' }, riseIn: { flexShrink: 1, outlineWidth: 0, outlineColor: 'transparent' }, veil: { backgroundColor: STUDY.page },
   header: { paddingHorizontal: S.s12 }, headerRow: { flexDirection: 'row', alignItems: 'center', minHeight: SIZE.target }, icon: { width: SIZE.target, height: SIZE.target, alignItems: 'center', justifyContent: 'center' }, name: { paddingLeft: S.s12 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: S.s10, paddingHorizontal: S.s6 }, progress: { flex: 1, height: SIZE.progress, borderRadius: R.full }, progressFill: { height: '100%', borderRadius: R.full },
   scroll: { flexGrow: 1, paddingBottom: S.s16 }, content: { flexGrow: 1, paddingHorizontal: SIZE.gutter, paddingTop: S.s12, gap: S.s20 },

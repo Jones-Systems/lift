@@ -41,12 +41,14 @@ const jitter = (n: number) => { const x = Math.sin(n * 91.7 + 3.1) * 43758.5453;
 
 export function Welcome({ height, onAccount }: { height: number; onAccount: () => void }) {
   const { palette: c, large } = useLook(), open = useOpenSource(), room = Math.round(Math.min(330, Math.max(150, height * (height < 640 ? 0.29 : 0.37))));
+  const link = <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>Open the study of 137 reviews</Label></Pressable>;
   return (
     <View style={s.welcome}>
       <Pressable testID="sources-welcome-field" accessibilityRole="button" accessibilityLabel="The first study, on top of the 137 reviews it covers. Open it" onPress={() => open('currier')} style={({ pressed }) => [s.stackHold, pressed && s.pressed]}>{height && !large ? <Stack room={room} /> : null}</Pressable>
-      <Pressable testID="sources-welcome-link" accessibilityRole="button" onPress={() => open('currier')} style={s.fieldLink}><PageMark color={c.mark} /><Label role="metaStrong" color={c.mark} style={s.underline}>137 reviews, one edge each. Open the first</Label></Pressable>
+      {large ? null : link}
       <Settle order={1}><Txt role="hero" accessibilityRole="header">Strength training that shows its sources</Txt></Settle>
       <Settle order={2}><Txt role="lead" tone="soft">For adults 35 to 75. A few questions, then a plan for your week, with the study behind each choice one tap away.</Txt></Settle>
+      {large ? link : null}
       <Pressable testID="sources-have-account" accessibilityRole="button" onPress={onAccount} style={s.fieldLink}><Label role="metaStrong" color={c.ink} style={s.underline}>I already have an account</Label></Pressable>
     </View>
   );

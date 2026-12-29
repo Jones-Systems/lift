@@ -62,7 +62,7 @@ export const S = { hair: 1, s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 1
 export const R = { small: 10, field: 18, block: 24, sheet: 32, full: 999 } as const;
 export const SIZE = {
   target: 48, button: 58, gutter: 24, helpDot: 24, radio: 24, radioDot: 10, strip: 60, progress: 3, day: 60, chart: 180, chartShort: 92, bar: 16, bandBar: 44,
-  footerFade: 28, shadow: 28, shadowOpacity: 0.28, stroke: 2, setCard: 168, maxWidth: 560, mark: 12, dayNow: 44, art: 300, artSmall: 216, peek: 84, peekFrom: 740, stackGap: 0.9, stackGapSmall: 0.55, pageTilt: 46, perspective: 620, climb: 108, dayBar: 76, sessionRow: 44, level: 116, pause: 150, dimmed: 0.45, touched: 0.8, peekFigure: 168,
+  footerFade: 28, shadow: 28, shadowOpacity: 0.28, stroke: 2, setCard: 168, maxWidth: 560, mark: 12, dayNow: 44, art: 300, artSmall: 216, peek: 84, peekFrom: 740, stackGap: 0.9, stackGapSmall: 0.55, pageTilt: 46, perspective: 620, climb: 108, dayBar: 76, sessionRow: 44, level: 116, pause: 150, dimmed: 0.45, touched: 0.8, narrow: 360, peekFigure: 168,
 } as const;
 /** Milliseconds. `lift` is the signature move: the page rises like a cover and shows the research under it. */
 export const TIME = { lift: 480, turn: 360, grow: 1100, open: 280, calm: 160, light: 2200 } as const;

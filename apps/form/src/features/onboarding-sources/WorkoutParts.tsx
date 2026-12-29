@@ -70,7 +70,7 @@ export function Track({ moves, index, isLogged, skipped, onGo }: { moves: readon
       {width ? moves.map((m, i) => {
         const count = m.sets.filter((_, n) => isLogged(m.part, n)).length, done = count >= m.sets.length, out = skipped.includes(m.part), now = i === index, size = W.mark * k;
         return (
-          <Pressable key={m.part} testID={`sources-track-${m.part}`} accessibilityRole="button" accessibilityState={{ selected: now }} accessibilityLabel={`Movement ${i + 1} of ${moves.length}: ${m.name}. ${out ? 'Left out today' : `${count} of ${countOf(m.sets.length, 'set')} logged`}`} onPress={() => onGo(i)} style={[s.trackCell, { width: cell }]}>
+          <Pressable key={m.part} testID={`sources-track-${m.part}`} accessibilityRole="button" aria-selected={now} accessibilityLabel={`Movement ${i + 1} of ${moves.length}: ${m.name}. ${out ? 'Left out today' : `${count} of ${countOf(m.sets.length, 'set')} logged`}`} onPress={() => onGo(i)} style={[s.trackCell, { width: cell }]}>
             <View style={[s.trackMark, { width: size, height: size, borderColor: now ? c.mark : done ? c.markQuiet : c.ring, backgroundColor: now ? c.mark : done ? c.markQuiet : 'transparent' }]}>
               {done ? <Icon name="check" size="inline" color={c.page} /> : out ? <Icon name="minus" size="inline" color={now ? c.page : c.soft} /> : <Label role="metaStrong" color={now ? c.page : c.ink} style={{ fontSize: W.markText * k, lineHeight: size - SIZE.stroke * 2 }}>{i + 1}</Label>}
             </View>
@@ -154,7 +154,7 @@ function SetCard({ move, focus, set, valueOf, isLogged, onFocus, onChange, onUnd
   );
 }
 function Key({ icon, label, color, ground, disabled, onPress, testID }: { icon: 'minus' | 'plus'; label: string; color: string; ground: string; disabled?: boolean; onPress: () => void; testID: string }) {
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.key, { backgroundColor: ground }, (pressed || disabled) && s.dimmed]}><Icon name={icon} size="standard" color={color} /></Pressable>;
+  return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.key, { backgroundColor: ground }, (pressed || disabled) && s.dimmed]}><Icon name={icon} size="standard" color={color} /></Pressable>;
 }
 
 /* ---------------- pause ---------------- */
@@ -198,13 +198,13 @@ function Unfold({ open, children }: { open: boolean; children: ReactNode }) {
 }
 function Pill({ title, on = false, onPress, testID }: { title: string; on?: boolean; onPress: () => void; testID: string }) {
   const { palette: c } = useLook();
-  return <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.pill, { backgroundColor: on ? c.pick : pressed ? c.page : c.pressed }]}><Label role="strong" color={on ? c.onPick : c.ink} style={s.shrink}>{title}</Label></Pressable>;
+  return <Pressable testID={testID} accessibilityRole="button" aria-selected={on} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.pill, { backgroundColor: on ? c.pick : pressed ? c.page : c.pressed }]}><Label role="strong" color={on ? c.onPick : c.ink} style={s.shrink}>{title}</Label></Pressable>;
 }
 function Fold({ title, open, onPress, testID, children }: { title: string; open: boolean; onPress: () => void; testID: string; children: ReactNode }) {
   const { palette: c } = useLook();
   return (
     <View style={[s.fold, { backgroundColor: c.raised }]}>
-      <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.foldHead, pressed && { backgroundColor: c.pressed }]}><Txt role="heading" style={s.fill}>{title}</Txt><Icon name={open ? 'chevron-up' : 'chevron-down'} size="standard" color={c.soft} /></Pressable>
+      <Pressable testID={testID} accessibilityRole="button" aria-expanded={open} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.foldHead, pressed && { backgroundColor: c.pressed }]}><Txt role="heading" style={s.fill}>{title}</Txt><Icon name={open ? 'chevron-up' : 'chevron-down'} size="standard" color={c.soft} /></Pressable>
       <Unfold open={open}><View style={s.foldBody}>{children}</View></Unfold>
     </View>
   );

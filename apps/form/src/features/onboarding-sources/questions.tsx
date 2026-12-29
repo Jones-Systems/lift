@@ -1,6 +1,6 @@
 // The reader's side: every question, on paper. An answer turns to the research color and opens to its reason.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import { RangeBand } from './charts';
 import type { SourceId } from './evidence';
 import {
@@ -187,7 +187,7 @@ export function AgeStep({ a, set }: StepProps) {
 
 /** What the answers have built so far. Whatever changed last is underlined as it arrives. */
 export function PlanLine({ a, onPress }: { a: Answers; onPress: () => void }) {
-  const { palette: c } = useLook(), text = [`${a.days.length ? spokenDays(a.days) : 'No days yet'}`, `${a.minutes} min`, `${planMoves(a).length} movements`].join(' · '), t = useGrow(`${text}${a.place}${a.gear.join()}${a.care.join()}`, 700);
+  const { width } = useWindowDimensions(), { palette: c } = useLook(), text = [`${a.days.length ? spokenDays(a.days) : 'No days yet'}`, `${a.minutes} min`, ...(width < SIZE.narrow ? [] : [`${planMoves(a).length} movements`])].join(' · '), t = useGrow(`${text}${a.place}${a.gear.join()}${a.care.join()}`, 700);
   return (
     <Pressable testID="sources-so-far" accessibilityRole="button" accessibilityLabel={`Your plan so far: ${text}. Review your answers`} onPress={onPress} style={s.soFar}>
       <View style={s.soFarText}><Txt role="metaStrong" center>{text}</Txt><View style={[s.soFarLine, { backgroundColor: c.mark, width: `${t * 100}%` }]} /></View>

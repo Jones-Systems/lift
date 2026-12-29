@@ -48,7 +48,7 @@ export function Txt({ role = 'body', tone = 'ink', style, center, ...props }: Om
 /** An icon that grows with the words beside it. */
 export function Icon({ name, size = 'standard', color }: { name: IconName; size?: IconSize; color: string }) {
   const { scale } = useLook();
-  return <SharedIcon name={name} size={Math.round(iconSize[size] * Math.min(scale, 1.5))} color={color} />;
+  return <View style={s.fixed}><SharedIcon name={name} size={Math.round(iconSize[size] * Math.min(scale, 1.5))} color={color} /></View>;
 }
 
 /** A slow change of light across the whole page. No picture in it, only where the brightness falls. */
@@ -108,7 +108,7 @@ export function Open({ open, children }: { open: boolean; children: ReactNode })
     const timer = setTimeout(() => setKept(false), calm ? 0 : TIME.open);
     return () => clearTimeout(timer);
   }, [open, calm, p]);
-  const style = useAnimatedStyle(() => (height === 0 ? { height: p.value === 1 ? undefined : 0, opacity: p.value } : { height: p.value === 1 ? undefined : height * p.value, opacity: p.value }), [height]);
+  const style = useAnimatedStyle(() => (height === 0 ? { height: p.value === 1 ? undefined : 0, opacity: p.value } : { height: height * p.value, opacity: p.value }), [height]);
   // Under Reduce Motion a block is simply there or not, with nothing to wait for.
   if (calm) return open ? <View>{children}</View> : null;
   if (!open && !kept) return null;
@@ -137,8 +137,9 @@ export function Label({ role = 'strong', color, children, style, lines }: { role
 
 /** A page with lines on it: the one mark that always means "open the study". */
 export function PageMark({ color, size = 20 }: { color: string; size?: number }) {
+  const { scale } = useLook(), k = Math.round(size * Math.min(scale, 1.5));
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+    <Svg width={k} height={k} style={s.fixed} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
       <Path d="M6.5 3h8L19 7.5V19a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><Path d="M8.5 12h6.5M8.5 16h4M14 3.4V8h4.6" />
     </Svg>
   );
@@ -185,12 +186,18 @@ export function Heading({ title, why, lead }: { title: string; why?: string; lea
   );
 }
 
+/** Lets a part of the page ask to be brought fully into view, once it has opened. */
+export type Box = { measureInWindow: (then: (x: number, y: number, width: number, height: number) => void) => void };
+const RevealContext = createContext<(box: Box | null) => void>(() => {});
+export const Reveal = RevealContext.Provider;
+
 /** One answer. When chosen it turns to the research color and opens to the reason and the study behind it. */
 export function Answer({ title, detail, because, source, on, onPress, testID }: { title: string; detail?: string; because?: string; source?: SourceId; on: boolean; onPress: () => void; testID: string }) {
-  const { palette: c } = useLook();
+  const { palette: c, calm } = useLook(), reveal = useContext(RevealContext), box = useRef<View | null>(null);
+  const choose = () => { onPress(); if (because) setTimeout(() => reveal(box.current), calm ? 30 : TIME.open + 40); };
   return (
-    <View style={[s.answer, { backgroundColor: on ? c.pick : 'transparent' }]}>
-      <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.answerRow, pressed && !on && { backgroundColor: c.pressed }]}>
+    <View ref={box} style={[s.answer, { backgroundColor: on ? c.pick : 'transparent' }]}>
+      <Pressable testID={testID} accessibilityRole="radio" aria-checked={on} accessibilityLabel={title} onPress={choose} style={({ pressed }) => [s.answerRow, pressed && !on && { backgroundColor: c.pressed }]}>
         <View style={[s.radio, { borderColor: on ? c.onPick : c.ring }]}>{on ? <View style={[s.radioDot, { backgroundColor: c.onPick }]} /> : null}</View>
         <View style={s.fill}><Label role="heading" color={on ? c.onPick : c.ink}>{title}</Label>{detail ? <Label role="meta" color={on ? c.onPickSoft : c.soft}>{detail}</Label> : null}</View>
       </Pressable>
@@ -250,7 +257,7 @@ export function UndoLine({ text, onUndo, testID }: { text: string; onUndo: () =>
 }
 
 const s = StyleSheet.create({
-  center: { textAlign: 'center' }, fill: { flex: 1 }, clip: { overflow: 'hidden' }, over: { position: 'absolute', left: 0, right: 0 }, dimmed: { opacity: SIZE.dimmed },
+  center: { textAlign: 'center' }, fixed: { flexShrink: 0 }, fill: { flex: 1 }, clip: { overflow: 'hidden' }, over: { position: 'absolute', left: 0, right: 0 }, dimmed: { opacity: SIZE.dimmed },
   button: { minHeight: SIZE.button, paddingHorizontal: S.s28, paddingVertical: S.s12, borderRadius: R.full, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s10 },
   buttonLow: { minHeight: SIZE.target, paddingHorizontal: S.s20 },
   link: { minHeight: SIZE.target, flexDirection: 'row', alignItems: 'center', gap: S.s8, alignSelf: 'flex-start', paddingRight: S.s12 }, underline: { textDecorationLine: 'underline', flexShrink: 1 },
@@ -259,7 +266,7 @@ const s = StyleSheet.create({
   helpText: { borderRadius: R.field, padding: S.s16, marginBottom: S.s8 },
   heading: { gap: S.s8, marginBottom: S.s16 }, headingRow: { flexDirection: 'row', alignItems: 'flex-start', gap: S.s4 },
   answer: { borderRadius: R.block, overflow: 'hidden', marginHorizontal: -S.s16 }, answerRow: { minHeight: SIZE.day, flexDirection: 'row', alignItems: 'center', gap: S.s14, paddingHorizontal: S.s16, paddingVertical: S.s14 },
-  radio: { width: SIZE.radio, height: SIZE.radio, borderRadius: R.full, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: SIZE.radioDot, height: SIZE.radioDot, borderRadius: R.full },
+  radio: { flexShrink: 0, width: SIZE.radio, height: SIZE.radio, borderRadius: R.full, borderWidth: SIZE.stroke, alignItems: 'center', justifyContent: 'center' }, radioDot: { width: SIZE.radioDot, height: SIZE.radioDot, borderRadius: R.full },
   because: { paddingLeft: S.s16 + SIZE.radio + S.s14, paddingRight: S.s16, paddingBottom: S.s8, gap: S.s4 },
   chip: { minHeight: SIZE.target, borderWidth: S.hair, borderRadius: R.full, paddingHorizontal: S.s16, paddingVertical: S.s10, flexDirection: 'row', alignItems: 'center', gap: S.s8 },
   tabs: { borderRadius: R.full, padding: S.s4 }, tabsTall: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s8 }, fillRow: { flexDirection: 'row' }, tab: { flex: 1, minHeight: SIZE.target, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.s4 },
