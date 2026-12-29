@@ -6,10 +6,10 @@
   "changes": [
     "A calmer, grown-up look: one deep green page with soft light, clear type, and a realistic person who shows every movement and turns when you drag them.",
     "The coach’s suggestions are now large buttons right under its words, so you see them at once, and you can still type or say something else.",
-    "When several answers are good, the coach makes the best one and offers a couple of others you can switch to with one tap.",
-    "Sets change in place while you watch, and Put back stays right beside what changed.",
-    "Tap any set to correct its reps or weight, and rest with a person who stands and breathes beside the clock.",
-    "Today, Plan, Progress and History are rebuilt in the same style, with charts you can filter and tap."
+    "Changes happen in place while you watch, with Put back right beside them. Putting something back happens in full view too.",
+    "The coach understands far more: what hurts, being tired, skipping or moving today, and questions about your training. Chest pain goes straight to calling for help.",
+    "Pausing offers help first, and you can always carry on with one tap.",
+    "Today, Plan, Progress and History are rebuilt in the same style: tap any day, correct any set, move a workout, and filter the charts."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",

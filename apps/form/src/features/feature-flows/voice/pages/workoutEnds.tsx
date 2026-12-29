@@ -113,7 +113,8 @@ function Part({ done, turn }: { done: boolean; turn: number }) {
   const [wide, setWide] = useState(0);
   const p = useSharedValue(reduce ? 1 : 0);
   useEffect(() => { p.value = reduce ? 1 : withDelay(f.after + turn * f.spread, withTiming(1, timingConfig(f.grow, false))); }, [turn, reduce, p, f]);
-  const grown = useAnimatedStyle(() => ({ transform: [{ translateX: -wide * (1 - p.value) }] }));
+  // Not drawn before its length is known, or it would show full for a moment.
+  const grown = useAnimatedStyle(() => ({ opacity: wide ? 1 : 0, transform: [{ translateX: -wide * (1 - p.value) }] }));
   return <View style={s.part} onLayout={(event) => setWide(event.nativeEvent.layout.width)}>{done ? <Animated.View style={[s.partFill, grown]} /> : null}</View>;
 }
 

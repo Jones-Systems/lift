@@ -149,7 +149,7 @@ function Row({ entry, order, most, open, onPress }: { entry: Entry; order: numbe
   const raised = open || entry.fresh ? { backgroundColor: entry.fresh ? ground.raisedStrong : ground.raised } : null;
   const press = {
     testID: `progress-entry-${entry.id}`, accessibilityRole: 'button' as const, ...stateOf({ expanded: open }), accessibilityHint: open ? 'Hides the sets' : 'Shows every set',
-    accessibilityLabel: `${entry.title}. ${when}. ${total}.${entry.fresh ? ' Just finished.' : ''}`, onPress: () => { haptic('selection'); onPress(); },
+    accessibilityLabel: `${entry.title}. ${when}. ${total}.${entry.part ? ' Part done.' : entry.fresh ? ' Just finished.' : ''}`, onPress: () => { haptic('selection'); onPress(); },
   };
   if (entry.kind !== 'strength') {
     const line = (
@@ -171,7 +171,7 @@ function Row({ entry, order, most, open, onPress }: { entry: Entry; order: numbe
       <Pressable {...press} style={({ pressed }) => pressed && s.pressed}>
         <View style={s.row}>
           <View style={s.fill}>
-            {entry.fresh ? <Say role="bodyStrong" tone="accent">Just finished</Say> : null}
+            {entry.fresh ? <Say role="bodyStrong" tone="accent">{entry.part ? 'Part done' : 'Just finished'}</Say> : null}
             <Say role="bodyStrong" style={[s.display, titled]}>{entry.title}</Say>
             <Say role="body" tone="soft">{brief}</Say>
             {stacked ? <Total words={total} /> : null}

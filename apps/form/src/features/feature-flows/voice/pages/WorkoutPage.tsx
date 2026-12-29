@@ -1,7 +1,7 @@
 // Workout page. Opening it never starts anything: it names the workout and lists what is in it. Once started it
 // keeps the movement, the sets and the time on one screen, moves into a breathing rest between sets, and ends
 // with what was done. The seat holds the one thing to do next.
-import { useEffect, useLayoutEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { haptic } from '../../../shared/motion';
 import { useFlowEnv } from '../../kit';
 import type { PageProps } from '../contract';
@@ -20,12 +20,12 @@ export function WorkoutPage(props: PageProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => { openRun(app); }, []);
   useEffect(() => { rememberRun(app); }, [app]);
+  const over = useRef(false);
   useEffect(() => {
-    if (status !== 'finished') return undefined;
-    endRest();
-    hold();
-    // Undoing the finish picks the clock up where it stopped.
-    return () => carryOn();
+    if (status === 'finished') { endRest(); hold(); }
+    // Undoing the finish picks the clock up where it stopped. Leaving the page does not: a finished workout keeps its time.
+    else if (over.current) carryOn();
+    over.current = status === 'finished';
   }, [status]);
   if (status === 'ready') return <ReadyWorkout {...props} />;
   if (status === 'finished') return <FinishedWorkout {...props} />;

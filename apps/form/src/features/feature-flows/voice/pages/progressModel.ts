@@ -2,7 +2,7 @@
 // and the history always agree. Weights are in kilograms; push-ups have no weight, so they are counted in
 // repetitions. All of it is invented sample content.
 import { useSyncExternalStore } from 'react';
-import { MOVES, type AppState, type LiftId, type MoveId, type RangeId, type SetItem } from '../model';
+import { MOVES, setTotals, type AppState, type LiftId, type MoveId, type RangeId, type SetItem } from '../model';
 import { workedMinutes } from './workoutRest';
 
 /* ---------------- history open or closed ---------------- */
@@ -37,6 +37,8 @@ export type Entry = Readonly<{
   moves: readonly LoggedMove[];
   /** Today's workout, just finished. */
   fresh?: boolean;
+  /** Stopped before the last set: every set counts, but it is not a whole workout. */
+  part?: boolean;
 }>;
 
 const TODAY = 2;
@@ -131,22 +133,22 @@ export function entriesOf(app: AppState): readonly Entry[] {
   if (app.workout.status !== 'finished') return LOG;
   const moves = blockMoves(app, (set) => set.done);
   if (!moves.length) return LOG;
-  return [{ id: 'today', at: TODAY, title: app.workout.title, minutes: workedMinutes(), kind: 'strength', moves, fresh: true }, ...LOG];
+  return [{ id: 'today', at: TODAY, title: app.workout.title, minutes: workedMinutes(), kind: 'strength', moves, fresh: true, part: setTotals(app).done < setTotals(app).total }, ...LOG];
 }
 
 const minutesOf = (entries: readonly Entry[], snack: boolean) => entries.filter((entry) => (entry.kind === 'snack') === snack).reduce((sum, entry) => sum + entry.minutes, 0);
 const weekOf = (at: number) => WEEKS - 1 + Math.floor(at / 7);
 const sumOf = (entries: readonly Entry[]): Sum => ({
   ...movesSum(entries.flatMap((entry) => entry.moves)), long: minutesOf(entries, false), snack: minutesOf(entries, true),
-  days: new Set(entries.map((entry) => entry.at)).size, workouts: entries.filter((entry) => entry.kind === 'strength').length,
+  days: new Set(entries.map((entry) => entry.at)).size, workouts: entries.filter((entry) => entry.kind === 'strength' && !entry.part).length,
 });
 export const liftedIn = (entry: Entry) => { const sum = movesSum(entry.moves); return sum.squat + sum.hinge; };
 export const weekEntries = (entries: readonly Entry[], week: number) => entries.filter((entry) => weekOf(entry.at) === week);
 
-/** Work still planned this week: today's workout until it is finished, and any strength day after today. */
+/** Work still planned this week: the next workout until it is finished, on whatever day it stands now, and any other strength day to come. */
 function plannedSum(app: AppState): Sum {
   const today = app.workout.status === 'finished' ? NONE : { ...NONE, ...movesSum(blockMoves(app, () => true)), workouts: 1 };
-  const later = app.week.filter((day, index) => index > TODAY && !day.done && day.item?.kind === 'strength').length;
+  const later = app.week.filter((day, index) => index > TODAY && !day.done && day.item?.kind === 'strength' && day.item.id !== 'w-wed').length;
   return Array.from({ length: later }).reduce<Sum>((sum) => plus(sum, { ...NONE, ...movesSum(PLANNED_LEGS), workouts: 1 }), today);
 }
 

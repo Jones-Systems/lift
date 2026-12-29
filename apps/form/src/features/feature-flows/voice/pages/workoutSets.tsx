@@ -25,7 +25,9 @@ function lay(sets: readonly SetItem[], block: Block, currentId: string | null, w
   const grow = 1 + Math.max(0, fontScale - 1) * c.growWithText;
   // A swapped set needs room for its name, so the finished ones draw in and the whole exercise stays in view.
   const swapped = sets.some((set) => set.move !== block.move);
-  const natural = sets.map((set) => (set.move !== block.move ? c.swapped : swapped ? c.slim : set.id === currentId ? c.now : set.kg === null ? c.words : set.done ? c.done : c.next) * grow);
+  // A name is never cut or squeezed against the edge: its longest word decides how wide its card is.
+  const named = (set: SetItem) => Math.max(c.swapped * grow, Math.max(...MOVES[set.move].name.split(' ').map((word) => word.length)) * c.letter * fontScale + c.nameRoom);
+  const natural = sets.map((set) => (set.move !== block.move ? named(set) / grow : swapped ? c.slim : set.id === currentId ? c.now : set.kg === null ? c.words : set.done ? c.done : c.next) * grow);
   const gaps = c.gap * (sets.length - 1);
   const fit = (width - gaps) / natural.reduce((sum, value) => sum + value, 0);
   const scrolls = fit < c.minFit;
