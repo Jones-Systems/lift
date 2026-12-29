@@ -1,0 +1,223 @@
+// The trainer's side of the table: the deep screens, where something is explained and the person answers to it.
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { Icon } from '../shared/icons';
+import { useFlow } from './flow';
+import { AHEAD, areaNouns, ASKED, daysPhrase, ready, RED_FLAGS, signOf, wantOf, type Answers, type ScreenId } from './model';
+import type { SourceId } from './sources';
+import { gutter, useLook } from './theme';
+import { Answer, Button, Laid, settle, Spoken, T, TextLink } from './ui';
+
+function Page({ children, footer, low }: { children: ReactNode; footer: ReactNode; low?: boolean }) {
+  const f = useFlow();
+  return (
+    <>
+      <ScrollView testID="consult-scroll" style={p.fill} contentContainerStyle={[p.scroll, low && p.low]} showsVerticalScrollIndicator={false}>{children}</ScrollView>
+      <View style={[p.footer, { paddingBottom: f.bottom + 14 }]}>{footer}</View>
+    </>
+  );
+}
+
+function Welcome() {
+  const f = useFlow(), { height } = useLook();
+  return (
+    <Page low footer={(
+      <>
+        <Button testID="consult-begin" label="Begin the consultation" onPress={f.next} />
+        <Button testID="consult-sign-in" kind="quiet" label="I already have an account" onPress={() => f.open({ title: 'Sign in', testID: 'consult-sign-in-sheet', body: <SignIn /> })} />
+      </>
+    )}>
+      <T role="heading" style={[p.wordmark, { top: f.top + (height < 620 ? 16 : 30) }]}>form</T>
+      <View style={p.welcome}>
+        <Spoken><T role="display" accessibilityRole="header">Let’s start with a proper conversation.</T></Spoken>
+        <Spoken order={1}><T role="voice" tone="soft">Good training begins with someone asking the right questions. This takes about five minutes, and you’ll leave with a written summary that becomes your plan.</T></Spoken>
+        <Spoken order={2}><T role="body" tone="soft">Form is an app for strength and movement, made for ages 35 to 75. There’s no person at the other end, and it doesn’t replace your doctor.</T></Spoken>
+      </View>
+    </Page>
+  );
+}
+function SignIn() {
+  const f = useFlow();
+  return <><T role="body">Sign-in would open here. In this preview nothing is sent and no account is checked.</T><Button testID="consult-sign-in-back" label="Start the consultation instead" onPress={() => { f.close(); f.go('reading'); }} /></>;
+}
+
+function Sign() {
+  const f = useFlow(), want = wantOf(f.a), chosen = f.a.sign !== null ? want.signs[f.a.sign] : null, missing = ready('sign', f.a);
+  return (
+    <Page footer={<Button testID="consult-continue" label={missing ?? (f.returning ? 'Done' : 'Continue')} disabled={!!missing} onPress={f.next} />}>
+      <View style={p.gutter}>
+        <Spoken><T role="question" accessibilityRole="header">How would you know it was working?</T></Spoken>
+        <Spoken order={1}><T role="body" tone="soft">Not a number. Something you’d notice in an ordinary week.</T></Spoken>
+      </View>
+      <View style={p.list} accessibilityRole="radiogroup">
+        {want.signs.map((x, i) => <Answer key={x.short} order={i} voice testID={`sign-${i}`} title={x.short} selected={f.a.sign === i} onPress={() => f.set({ sign: i })} />)}
+      </View>
+      {chosen ? (
+        <View style={[p.gutter, p.scene]} key={chosen.short} accessibilityLiveRegion="polite">
+          <Spoken><T role="voice" testID="consult-scene">{chosen.scene}</T></Spoken>
+          <Spoken order={2}><T role="body" tone="soft">When? First the movements feel familiar and steadier. Days like this one take longer, and people differ widely, so we’ll watch for it and not promise a date.</T></Spoken>
+          <TextLink testID="consult-sign-source" label="How much people differ" onPress={() => f.cite(['spread'], 'We ask you about this every few weeks, so progress is judged by your week as well as by the weights.')} />
+        </View>
+      ) : null}
+    </Page>
+  );
+}
+
+/** A range drawn to scale, growing from its low end to its high end. */
+function RangeLine({ from, to, max, unit, mark }: { from: number; to: number; max: number; unit: string; mark?: { at: number; label: string } }) {
+  const { c, reduce } = useLook(), grow = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { grow.value = reduce ? 1 : withDelay(180, withTiming(1, { duration: 900, easing: settle })); }, [grow, reduce]);
+  const bar = useAnimatedStyle(() => ({ width: `${((to - from) / max) * 100 * grow.value}%` }));
+  return (
+    <View style={p.range} accessible accessibilityLabel={`From ${from} to ${to}${unit}${mark ? `, ${mark.label}` : ''}`}>
+      <View style={p.rangeEnds}><T role="heading">{`${from}${unit}`}</T>{mark ? <T role="label" tone="glow">{mark.label}</T> : null}<T role="heading">{`${to}${unit}`}</T></View>
+      <View style={[p.rangeTrack, { backgroundColor: c.deepLine }]}>
+        <Reanimated.View style={[p.rangeFill, { left: `${(from / max) * 100}%`, backgroundColor: c.glow }, bar]} />
+        {mark ? <View style={[p.rangeMark, { left: `${(mark.at / max) * 100}%`, backgroundColor: c.deep }]} /> : null}
+      </View>
+    </View>
+  );
+}
+
+function Ahead() {
+  const f = useFlow(), { c, reduce, width, large } = useLook(), [at, setAt] = useState(0), stop = AHEAD[at];
+  const cell = (width - gutter * 2) / AHEAD.length, x = useSharedValue(0);
+  useEffect(() => { x.value = withTiming(at, { duration: reduce ? 0 : 460, easing: settle }); }, [at, reduce, x]);
+  const lamp = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * cell }] }));
+  return (
+    <Page footer={(
+      <>
+        {at < AHEAD.length - 1 ? <Button testID="ahead-next" kind="second" label={`Then: ${AHEAD[at + 1].tab.toLowerCase()}`} onPress={() => setAt(at + 1)} /> : null}
+        <Button testID="consult-continue" label="Continue" onPress={f.next} />
+      </>
+    )}>
+      <View style={p.gutter}>
+        <Spoken><T role="question" accessibilityRole="header">Here’s what to expect, honestly.</T></Spoken>
+        <Spoken order={1}><T role="body" tone="soft">{`${f.a.days.length ? `Training on ${daysPhrase(f.a.days)}, ` : ''}this is how it usually goes.`.replace(/^this/, 'This')}</T></Spoken>
+      </View>
+      <View style={[p.stops, large && p.stopsWrap]} accessibilityRole="tablist">
+        {large ? null : <><View style={[p.stopLine, { backgroundColor: c.deepLine }]} /><Reanimated.View style={[p.stopLamp, { width: cell }, lamp]}><View style={[p.lamp, { backgroundColor: c.glow }]} /></Reanimated.View></>}
+        {AHEAD.map((s, i) => (
+          <Pressable key={s.id} testID={`ahead-${s.id}`} accessibilityRole="tab" accessibilityState={{ selected: at === i }} onPress={() => setAt(i)} style={[p.stop, large ? p.stopWide : p.fill]}>
+            {large ? null : <View style={p.dotSpace}><View style={[p.dot, { backgroundColor: c.onDeepSoft }]} /></View>}
+            <T role="label" tone={at === i ? 'glow' : 'soft'} style={large ? undefined : p.center}>{s.tab}</T>
+          </Pressable>
+        ))}
+      </View>
+      <View style={[p.gutter, p.scene]} key={stop.id} accessibilityLiveRegion="polite">
+        <Laid><T role="heading">{stop.title}</T></Laid>
+        {stop.id === 'months' ? <RangeLine from={18} to={254} max={254} unit=" days" mark={{ at: 60, label: 'often about two months' }} /> : null}
+        {stop.id === 'later' ? <RangeLine from={0} to={250} max={250} unit="%" /> : null}
+        <Spoken order={1}><T role="voice">{stop.text}</T></Spoken>
+        {stop.source ? <TextLink testID="consult-ahead-source" label="Where this comes from" onPress={() => f.cite([stop.source as SourceId])} /> : null}
+      </View>
+    </Page>
+  );
+}
+
+export function UrgentCare() {
+  return (
+    <>
+      <T role="body">Stop exercising and call 911 or go to an emergency department if you have any one of these:</T>
+      {RED_FLAGS.map((flag) => <View key={flag} style={p.flag}><T role="body" tone="green" accessibilityElementsHidden>•</T><T role="body" style={p.fill}>{flag}</T></View>)}
+      <T role="detail" tone="soft">Form can’t assess symptoms. If you’re unsure, contact a clinician.</T>
+    </>
+  );
+}
+function Pause() {
+  const f = useFlow();
+  return (
+    <Page footer={<Button testID="consult-continue" label="I’ll have it checked" onPress={f.next} />}>
+      <View style={[p.gutter, p.scene]}>
+        <Spoken><T role="question" accessibilityRole="header">Let’s get that checked first.</T></Spoken>
+        <Spoken order={1}><T role="voice">{`New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${areaNouns(f.a) || 'sore area'}.`}</T></Spoken>
+        <Spoken order={2}><T role="body" tone="soft">We’ll finish your plan now, so it’s ready when you are. Before the first session opens, we’ll ask whether you’ve been seen.</T></Spoken>
+        <TextLink testID="consult-urgent" icon="info" label="When to get urgent care" onPress={() => f.open({ title: 'Get help now', body: <UrgentCare />, testID: 'consult-urgent-sheet' })} />
+      </View>
+    </Page>
+  );
+}
+
+/** A study, what it found, and the line it became in this person's plan. */
+function Trace({ study, found, plan, source, order }: { study: string; found: string; plan: string; source: SourceId; order: number }) {
+  const f = useFlow(), { c, reduce } = useLook(), grow = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { grow.value = reduce ? 1 : withDelay(150 + order * 260, withTiming(1, { duration: 520, easing: settle })); }, [grow, order, reduce]);
+  const line = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.value }] }));
+  return (
+    <View style={p.trace}>
+      <View style={p.traceRail}><View style={[p.traceDot, { borderColor: c.glow }]} /><Reanimated.View style={[p.traceLine, { backgroundColor: c.glow }, line]} /><View style={[p.traceDot, { borderColor: c.glow, backgroundColor: c.glow }]} /></View>
+      <View style={p.traceText}>
+        <View><TextLink testID={`trace-${source}`} label={study} onPress={() => f.cite([source])} /><T role="body" tone="soft">{found}</T></View>
+        <View><T role="label" tone="glow">In your plan</T><T role="note">{plan}</T></View>
+      </View>
+    </View>
+  );
+}
+function Reply({ id, a }: { id: string; a: Answers }) {
+  const f = useFlow();
+  if (id === 'how') return (
+    <>
+      <T role="body" tone="soft">We start from published research, turn each finding into a simple rule, and fit the rule to what you told us.</T>
+      <Trace order={0} source="who" study="A World Health Organization guideline" found="Strengthen all major muscle groups, two days a week or more." plan={`Each session works legs, back, chest and arms${a.days.length ? `, on ${daysPhrase(a.days)}` : ''}.`} />
+      <Trace order={1} source="spread" study="A study of 585 adults" found="The same program gave very different results." plan="Your weights follow your own log, never an average." />
+      <T role="body" tone="soft">Where research doesn’t give an answer, we say “our own judgment” beside the exercise.</T>
+    </>
+  );
+  if (id === 'hard') return (
+    <>
+      <T role="body">Less than you might fear. Every set stops while you could still do one or two more. In a small eight-week trial, that built about as much thigh muscle as going to the limit.</T>
+      <TextLink testID="reply-hard-source" label="Where this comes from" onPress={() => f.cite(['effort'], 'Each set in your plan has a number of repetitions you should be able to pass by one or two. If you can’t, the next set gets lighter.')} />
+    </>
+  );
+  if (id === 'pain') return (
+    <>
+      <T role="body">Effort and some soreness are normal. Sharp pain isn’t: stop that movement, tell us where, and we’ll offer another that does the same job. Across 378 trials, exercise programs didn’t raise the risk of serious harm, though minor complaints were somewhat more common.</T>
+      <TextLink testID="reply-pain-source" label="Where this comes from" onPress={() => f.cite(['harm'])} />
+      <TextLink testID="reply-urgent" label="When to get urgent care" onPress={() => f.open({ title: 'Get help now', body: <UrgentCare />, testID: 'consult-urgent-sheet' })} />
+    </>
+  );
+  if (id === 'unknown') return <T role="body">Quite a lot. We can’t see you move, so we can’t correct your form. We can’t say how quickly you’ll improve. We don’t diagnose, treat or replace a clinician. And no guideline or study we cite has tested or endorsed Form itself.</T>;
+  return <T role="body">They shape your plan and stay on this phone until you choose to save them. Answers about your body and health are kept with the plan only if you say so, and you can delete them. In this preview, nothing is saved or sent at all.</T>;
+}
+function Questions() {
+  const f = useFlow(), { c } = useLook(), [openId, setOpen] = useState<string | null>(null);
+  return (
+    <Page footer={<Button testID="consult-continue" label={openId ? 'Write up my summary' : 'No questions, write it up'} onPress={f.next} />}>
+      <View style={p.gutter}>
+        <Spoken><T role="question" accessibilityRole="header">Before we write this up, what would you like to ask us?</T></Spoken>
+      </View>
+      <View style={p.asked}>
+        {ASKED.map((x, i) => {
+          const on = openId === x.id;
+          return (
+            <Laid key={x.id} order={i}>
+              <View style={[p.askedItem, on && { backgroundColor: c.deepLift }]}>
+                <Pressable testID={`asked-${x.id}`} accessibilityRole="button" accessibilityState={{ expanded: on }} onPress={() => setOpen(on ? null : x.id)} style={p.askedHead}>
+                  <T role="voice" style={p.fill}>{x.ask}</T><Icon name={on ? 'chevron-up' : 'chevron-down'} size="standard" color={c.glow} />
+                </Pressable>
+                {on ? <View style={p.reply} testID={`reply-${x.id}`}><Reply id={x.id} a={f.a} /></View> : null}
+              </View>
+            </Laid>
+          );
+        })}
+      </View>
+    </Page>
+  );
+}
+
+export const TRAINER: Partial<Record<ScreenId, ComponentType>> = { welcome: Welcome, sign: Sign, ahead: Ahead, 'careful-pause': Pause, questions: Questions };
+export { signOf };
+
+const p = StyleSheet.create({
+  fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 18, paddingBottom: 24, gap: 18 }, low: { flexGrow: 1, justifyContent: 'flex-end' }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 8 },
+  gutter: { paddingHorizontal: gutter, gap: 10 }, list: { paddingHorizontal: gutter - 14, gap: 4 }, scene: { gap: 14 },
+  wordmark: { position: 'absolute', left: gutter }, welcome: { paddingHorizontal: gutter, gap: 18, paddingTop: 90 },
+  stops: { flexDirection: 'row', marginHorizontal: gutter }, stopsWrap: { flexWrap: 'wrap', gap: 6 }, stop: { minHeight: 74, alignItems: 'center', gap: 4 }, stopWide: { width: '48%', minHeight: 48, alignItems: 'flex-start', justifyContent: 'center' },
+  stopLine: { position: 'absolute', left: '12.5%', right: '12.5%', top: 14, height: 2 }, stopLamp: { position: 'absolute', left: 0, top: 4, height: 22, alignItems: 'center' }, lamp: { width: 22, height: 22, borderRadius: 11 },
+  dotSpace: { height: 30, justifyContent: 'center' }, dot: { width: 10, height: 10, borderRadius: 5 },
+  range: { gap: 8 }, rangeEnds: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap' }, rangeTrack: { height: 10, borderRadius: 5 }, rangeFill: { position: 'absolute', top: 0, bottom: 0, borderRadius: 5 }, rangeMark: { position: 'absolute', top: -4, width: 4, height: 18, borderRadius: 2 },
+  flag: { flexDirection: 'row', gap: 10 },
+  asked: { paddingHorizontal: gutter - 14, gap: 4 }, askedItem: { borderRadius: 24, paddingHorizontal: 14 }, askedHead: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 }, reply: { gap: 14, paddingBottom: 18 },
+  trace: { flexDirection: 'row', gap: 12 }, traceRail: { width: 14, alignItems: 'center', paddingTop: 12, paddingBottom: 30 }, traceDot: { width: 12, height: 12, borderRadius: 6, borderWidth: 2 }, traceLine: { flex: 1, width: 2, transformOrigin: 'top' }, traceText: { flex: 1, gap: 12 },
+});

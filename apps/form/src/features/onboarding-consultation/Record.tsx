@@ -1,0 +1,290 @@
+// What the person takes away: the written summary of the meeting, the plan it becomes, and the choice to keep it.
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import Reanimated, { interpolateColor, LinearTransition, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { Icon } from '../shared/icons';
+import { MovementFigure, hasFigure } from './figure';
+import { useFlow } from './flow';
+import {
+  areaNouns, buildSession, count, DAY_LONG, daysPhrase, experienceOf, gearPhrase, MISSED, setsLine, shouldCheckFirst, signOf, stepWeight, upcoming, wantOf,
+  type Answers, type PlanRow, type ScreenId, type SetPlan, type Unit,
+} from './model';
+import { WeekPicker } from './Questions';
+import type { SourceId } from './sources';
+import { gutter, useLook } from './theme';
+import { Answer, Button, Help, Laid, OnDeep, Pick, settle, Spoken, T, TextLink } from './ui';
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const longDate = (d: Date) => `${DAY_LONG[(d.getDay() + 6) % 7]} ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+
+function Page({ children, footer }: { children: ReactNode; footer: ReactNode }) {
+  const f = useFlow(), { c } = useLook();
+  return (
+    <>
+      <ScrollView testID="consult-scroll" style={r.fill} contentContainerStyle={r.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+      <View style={[r.footer, { paddingBottom: f.bottom + 14, backgroundColor: c.paper }]}>{footer}</View>
+    </>
+  );
+}
+
+/** Says what just changed, where it changed, with Undo beside it. */
+export function Undo({ where }: { where: string }) {
+  const f = useFlow(), { c } = useLook();
+  if (f.last?.where !== where || !f.last.text) return null;
+  return (
+    <Laid style={[r.undo, { backgroundColor: c.wash }]}>
+      <T role="label" style={r.fill} accessibilityLiveRegion="polite">{f.last.text}</T>
+      <Pressable testID={`undo-${where}`} accessibilityRole="button" accessibilityLabel={`Undo: ${f.last.text}`} onPress={f.undo} style={r.undoButton}><Icon name="undo-2" size="inline" color={c.green} /><T role="strong" tone="green">Undo</T></Pressable>
+    </Laid>
+  );
+}
+
+/* ---------------- the summary ---------------- */
+
+/** Words in the summary that came from an answer. Pressing them reopens that question. */
+function Said({ to, children, changed }: { to: ScreenId; children: string; changed: boolean }) {
+  const f = useFlow(), { c } = useLook();
+  return <T role="voice" tone="green" testID={`said-${to}`} accessibilityRole="link" accessibilityLabel={`${children}. Change`} onPress={() => f.revisit(to)} style={[r.said, { textDecorationColor: c.green }, changed && { backgroundColor: c.light }]}>{children}</T>;
+}
+
+export function Summary() {
+  const f = useFlow(), { a, last } = f, { c } = useLook(), today = useMemo(() => new Date(), []);
+  const was = last?.where === 'summary' ? last.before : null, now = (key: keyof Answers) => !!was && JSON.stringify(was[key]) !== JSON.stringify(a[key]);
+  const changed = { want: now('want'), sign: now('sign') || now('want'), experience: now('experience'), week: now('days') || now('minutes'), place: now('place') || now('gear'), careful: now('areas') || now('areasDone'), missed: now('missed') };
+  const undo = (on: boolean) => (on ? <TextLink testID="undo-summary" icon="undo-2" label="Changed just now. Undo" onPress={f.undo} /> : null);
+  const nouns = areaNouns(a), missed = MISSED.find((m) => m.id === a.missed) ?? MISSED[0];
+  return (
+    <Page footer={<Button testID="consult-continue" label="See the plan this makes" onPress={() => f.go('plan')} />}>
+      <View style={r.title}>
+        <T role="question" accessibilityRole="header">Summary of our first meeting</T>
+        <View style={r.prepared}>
+          <T role="detail" tone="soft">{longDate(today)}. Prepared for</T>
+          <TextInput testID="summary-name" value={a.name} onChangeText={(name) => f.set({ name })} placeholder="your name" placeholderTextColor={c.soft} accessibilityLabel="Your name, optional" maxLength={40}
+            style={[r.name, { color: c.ink, borderBottomColor: c.green }]} />
+        </View>
+      </View>
+      <View style={r.letter}>
+        <Spoken>
+          <T role="voice">You’d like to <Said to="want" changed={changed.want}>{wantOf(a).phrase}</Said>. You’ll know it’s working when <Said to="sign" changed={changed.sign}>{signOf(a).phrase}</Said>.</T>
+          {undo(changed.want || changed.sign)}
+        </Spoken>
+        <Spoken order={1}>
+          <T role="voice">You’re <Said to="experience" changed={changed.experience}>{experienceOf(a).phrase}</Said>. You’ll train on <Said to="week" changed={changed.week}>{`${daysPhrase(a.days) || 'days you choose'} for ${a.minutes} minutes`}</Said>, <Said to="place" changed={changed.place}>{gearPhrase(a)}</Said>.</T>
+          {undo(changed.experience || changed.week || changed.place)}
+        </Spoken>
+        <Spoken order={2}>
+          <T role="voice">{nouns ? 'We’ll look after your ' : 'There’s '}<Said to="careful" changed={changed.careful}>{nouns || (a.areasDone === 'skipped' ? 'nothing noted to be careful with' : 'nothing to be careful with')}</Said>{nouns ? '' : ' for now'}. If you miss a week, <Said to="missed" changed={changed.missed}>{missed.phrase}</Said>.</T>
+          {undo(changed.careful || changed.missed)}
+        </Spoken>
+        {shouldCheckFirst(a) ? <View style={[r.warn, { backgroundColor: c.warn }]}><T role="body" tone="warn">Please speak with a clinician before the first session. We’ll ask you about it before it opens.</T></View> : null}
+        <T role="detail" tone="soft">Tap anything underlined to change it.</T>
+      </View>
+      <View style={r.section}>
+        <T role="heading" accessibilityRole="header">What we’ll do, and why</T>
+        <Rule source="who" title="Work the whole body each time" text={`${count(Math.max(1, a.days.length))} ${a.days.length === 1 ? 'day' : 'days'} a week, so no session leaves out legs, back or chest.`} />
+        <Rule source="effort" title="Stop with one or two left" text="Hard enough to count, and you finish each set in control." />
+        <Rule source="spread" title="Let your log set the pace" text="People respond very differently, so weights go up when your own sets say so." />
+      </View>
+      <View style={r.section}>
+        <T role="heading" accessibilityRole="header">What to expect</T>
+        <T role="body">The first session should feel almost too easy, with some soreness a day or two later. Movements become familiar first. Strength you can use takes longer, and we won’t promise you a date.</T>
+        <T role="body">One day, though: {signOf(a).scene.replace(/^./, (x) => x.toLowerCase())}</T>
+      </View>
+      <View style={r.section}>
+        <T role="heading" accessibilityRole="header">What we can’t do</T>
+        <T role="body">Form can’t see you move, and doesn’t diagnose, treat or replace a clinician. The studies above weren’t about Form.</T>
+      </View>
+    </Page>
+  );
+}
+function Rule({ source, title, text }: { source: SourceId; title: string; text: string }) {
+  const f = useFlow();
+  return (
+    <View style={r.rule}><View style={r.fill}><T role="strong">{title}</T><T role="body" tone="soft">{text}</T></View><Help about={title.toLowerCase()} testID={`rule-${source}`} onPress={() => f.cite([source], text)} /></View>
+  );
+}
+
+/* ---------------- the plan ---------------- */
+
+export function Plan() {
+  const f = useFlow(), { a } = f, { c } = useLook(), today = useMemo(() => new Date(), []);
+  const dates = upcoming(a, today), [at, setAt] = useState(0), [openRow, setOpen] = useState<string | null>(null), [editing, setEditing] = useState(false);
+  const day = dates[Math.min(at, dates.length - 1)], session = useMemo(() => buildSession(day.session, a), [a, day.session]);
+  return (
+    <Page footer={<Button testID="consult-continue" label="Keep this plan" onPress={f.next} />}>
+      <View style={r.title}>
+        <T role="question" accessibilityRole="header">{a.name.trim() ? `${a.name.trim()}’s plan` : 'Your plan'}</T>
+        <T role="body" tone="soft">{`Written from our meeting, so you can ${wantOf(a).phrase.replace('you love', 'you love')}.`}</T>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={r.dates} accessibilityRole="tablist" testID="plan-dates">
+        {dates.map((d, i) => <DateTab key={d.key} order={i} on={i === at} top={i === 0 ? 'First' : d.label.split(' ')[0]} date={d.date.getDate()} label={`${longDate(d.date)}, ${buildSession(d.session, a).name}`} onPress={() => { setAt(i); setOpen(null); }} testID={`plan-date-${i}`} />)}
+      </ScrollView>
+      <View style={r.sessionHead}>
+        <T role="heading" accessibilityRole="header">{session.name}</T>
+        <T role="body" tone="soft">{`${longDate(day.date)}. About ${a.minutes} minutes, starting with ${session.warmup} of warm-up.`}</T>
+        <View style={r.actions}><TextLink testID="plan-edit-week" icon="calendar-days" label={editing ? 'Close' : 'Change days or time'} onPress={() => setEditing(!editing)} /></View>
+        {editing ? (
+          <Laid style={r.edit}>
+            <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => days.length && f.change('week', `Now ${daysPhrase(days)}`, { days })} onMinutes={(minutes) => f.change('week', `Now ${minutes} minutes`, { minutes })} />
+          </Laid>
+        ) : null}
+        <Undo where="week" />
+      </View>
+      <View style={r.rows}>
+        {session.rows.map((row, i) => <Row key={row.key} row={row} order={i} open={openRow === row.key} onToggle={() => setOpen(openRow === row.key ? null : row.key)} />)}
+      </View>
+      <T role="detail" tone="soft" style={{ paddingHorizontal: gutter, color: c.soft }}>Sessions alternate, so each date above opens its own. Nothing starts until you start it.</T>
+    </Page>
+  );
+}
+function DateTab({ on, top, date, label, onPress, testID, order }: { on: boolean; top: string; date: number; label: string; onPress: () => void; testID: string; order: number }) {
+  const { c, reduce } = useLook(), v = useSharedValue(on ? 1 : 0);
+  useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, v]);
+  const back = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.wash, c.green]) }));
+  return (
+    <Laid order={order}>
+      <Pressable testID={testID} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress}>
+        <Reanimated.View style={[r.date, back]}><T role="label" style={{ color: on ? c.onGreen : c.soft }}>{top}</T><T role="heading" style={{ color: on ? c.onGreen : c.ink }}>{date}</T></Reanimated.View>
+      </Pressable>
+    </Laid>
+  );
+}
+
+function Row({ row, open, onToggle, order }: { row: PlanRow; open: boolean; onToggle: () => void; order: number }) {
+  const f = useFlow(), { a } = f, { c, reduce } = useLook(), [swapping, setSwapping] = useState(false);
+  useEffect(() => { if (!open) setSwapping(false); }, [open]);
+  const grow = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => { grow.value = reduce ? 1 : withDelay(order * 60, withTiming(1, { duration: 420, easing: settle })); }, [grow, order, reduce, row.move.id]);
+  const mark = useAnimatedStyle(() => ({ transform: [{ scaleY: grow.value }] }));
+  const { move } = row, setSets = (sets: SetPlan[], text: string) => f.change(row.key, text, { sets: { ...a.sets, [row.key]: sets } });
+  return (
+    <Reanimated.View layout={reduce ? undefined : LinearTransition.duration(260).easing(settle)} style={[r.row, open && { backgroundColor: c.raised }]}>
+      <Pressable testID={`plan-row-${row.slot}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${setsLine(row, a.unit)}. ${row.reason}`} onPress={onToggle} style={r.rowHead}>
+        <Reanimated.View style={[r.rowMark, { backgroundColor: open ? c.green : c.wash }, mark]} />
+        <View style={r.fill}>
+          <T role="voice">{move.name}</T>
+          <T role="strong" tone="green">{setsLine(row, a.unit)}</T>
+          <T role="detail" tone="soft">{row.reason}</T>
+        </View>
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size="standard" color={c.soft} />
+      </Pressable>
+      <Undo where={row.key} />
+      {open ? (
+        <View style={r.detail} testID={`plan-detail-${row.slot}`}>
+          {hasFigure(move.id) ? <View style={r.figure}><MovementFigure move={move.id} height={250} look={f.a.age === '75s' ? 'c' : f.a.age === '65s' ? 'b' : 'a'} tone="light" reduceMotion={reduce} accessibilityLabel={`${move.name}, shown by a person. Drag to turn.`} /><T role="detail" tone="soft" style={r.center}>Drag to turn</T></View>
+            : <T role="detail" tone="soft">There’s no moving figure for this one yet, so the steps are written out.</T>}
+          <View style={r.cues}>{move.cues.map((cue, i) => <View key={cue} style={r.cue}><T role="heading" tone="green" style={r.cueNumber}>{i + 1}</T><T role="body" style={r.fill}>{cue}</T></View>)}</View>
+          {row.source ? <TextLink testID={`plan-source-${row.slot}`} label="Why this is in your plan" onPress={() => f.cite([row.source as SourceId], row.reason)} /> : null}
+          <View style={r.sets}>
+            {row.sets.map((set, i) => (
+              <SetLine key={i} index={i} set={set} unit={a.unit} row={row} onChange={(next, text) => setSets(row.sets.map((x, j) => (j === i ? next : x)), text)} />
+            ))}
+          </View>
+          {row.options.length ? <TextLink testID={`plan-swap-${row.slot}`} icon="repeat" label={swapping ? 'Keep this one' : 'Swap this exercise'} onPress={() => setSwapping(!swapping)} /> : <T role="detail" tone="soft">Nothing else fits your equipment and what you asked us to be careful with.</T>}
+          {swapping ? (
+            <View style={r.swaps}>
+              {row.options.map((o, i) => <Laid key={o.id} order={i}><Pressable testID={`swap-to-${o.id}`} accessibilityRole="button" accessibilityLabel={`Swap to ${o.name}. ${o.does}`} onPress={() => { const { [row.key]: _dropped, ...sets } = a.sets; f.change(row.key, `${move.name} is now ${o.name.toLowerCase()}`, { swaps: { ...a.swaps, [row.key]: o.id }, sets }); setSwapping(false); }} style={[r.swap, { backgroundColor: c.wash }]}><T role="strong">{o.name}</T><T role="detail" tone="soft">{o.does}</T></Pressable></Laid>)}
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </Reanimated.View>
+  );
+}
+
+function SetLine({ index, set, unit, row, onChange }: { index: number; set: SetPlan; unit: Unit; row: PlanRow; onChange: (next: SetPlan, text: string) => void }) {
+  const { large } = useLook(), per = row.move.unit === 'seconds' ? 5 : 1, word = row.move.unit === 'seconds' ? 'sec' : 'reps';
+  return (
+    <View style={[r.setLine, large && r.setLineLarge]} accessibilityLabel={`Set ${index + 1}`}>
+      <T role="label" tone="soft" style={r.setName}>{`Set ${index + 1}`}</T>
+      {set.weight === null ? <T role="strong" style={r.stepText}>{row.move.tool === 'band' ? 'Light band' : 'Bodyweight'}</T> : (
+        <Stepper testID={`set-${index}-weight`} value={`${set.weight} ${unit}`} what={`weight for set ${index + 1}`} onStep={(by) => { const weight = stepWeight(set.weight as number, unit, by); onChange({ ...set, weight }, `Set ${index + 1} is now ${weight} ${unit}`); }} />
+      )}
+      <Stepper testID={`set-${index}-reps`} value={`${set.reps} ${word}`} what={`${word} for set ${index + 1}`} onStep={(by) => { const reps = Math.max(per, set.reps + by * per); onChange({ ...set, reps }, `Set ${index + 1} is now ${reps} ${word}`); }} />
+    </View>
+  );
+}
+export function Stepper({ value, what, onStep, testID }: { value: string; what: string; onStep: (by: 1 | -1) => void; testID: string }) {
+  const { c } = useLook();
+  const button = (by: 1 | -1) => (
+    <Pressable testID={`${testID}-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`${by > 0 ? 'More' : 'Less'} ${what}`} onPress={() => onStep(by)} hitSlop={4} style={({ pressed }) => [r.step, { backgroundColor: c.wash, opacity: pressed ? 0.6 : 1 }]}><Icon name={by > 0 ? 'plus' : 'minus'} size="inline" color={c.green} /></Pressable>
+  );
+  return <View style={r.stepper}>{button(-1)}<T role="strong" style={r.stepText} accessibilityLiveRegion="polite">{value}</T>{button(1)}</View>;
+}
+
+/* ---------------- keeping it, and the first session ---------------- */
+
+export function Keep() {
+  const f = useFlow(), { a } = f, { c } = useLook(), [kept, setKept] = useState<'account' | 'phone' | null>(null);
+  const first = useMemo(() => upcoming(a, new Date())[0], [a]), health = a.areas.length > 0 || a.health === 'yes' || a.health === 'no';
+  if (kept) return (
+    <Page footer={<><Button testID="open-first-session" label="Look at the first session" onPress={() => f.open({ title: 'Your first session', testID: 'consult-confirm', body: <ConfirmStart /> })} /><Button testID="consult-done" kind="quiet" label="That’s all for today" onPress={() => f.open({ title: 'Until then', testID: 'consult-until', body: <><T role="voice">{`Your first session is on ${longDate(first.date)}. You’ll find it on Today, and nothing will start before you do.`}</T><T role="body" tone="soft">In the full app this opens Today.</T></> })} /></>}>
+      <View style={[r.title, r.ready]}>
+        <Spoken><T role="display" accessibilityRole="header">{a.name.trim() ? `Thank you, ${a.name.trim()}. That was a good first meeting.` : 'Thank you. That was a good first meeting.'}</T></Spoken>
+        <Spoken order={1}><T role="voice">{`Your first session is on ${longDate(first.date)}: ${buildSession(first.session, a).name.toLowerCase()}, about ${a.minutes} minutes.`}</T></Spoken>
+        <Spoken order={2}><T role="body" tone="soft">{kept === 'account' ? 'Account creation would open here. This is a preview, so nothing was saved or sent.' : 'Your plan stays on this phone. You can save it to an account later.'} After a few weeks we’ll ask whether {signOf(a).phrase}, and adjust from there.</T></Spoken>
+      </View>
+    </Page>
+  );
+  return (
+    <Page footer={<><Button testID="keep-account" label="Save it to an account" onPress={() => setKept('account')} /><Button testID="keep-phone" kind="quiet" label="Keep it on this phone" onPress={() => setKept('phone')} /></>}>
+      <View style={r.title}>
+        <T role="question" accessibilityRole="header">Keep your plan</T>
+        <T role="body" tone="soft">An account lets your plan and history follow you to another phone. It isn’t needed to begin.</T>
+      </View>
+      {health ? (
+        <View style={r.section}>
+          <Pressable testID="keep-health" accessibilityRole="switch" accessibilityState={{ checked: a.keepHealth }} accessibilityLabel="Keep my answers about my body and health with my plan" onPress={() => f.set({ keepHealth: !a.keepHealth })} style={[r.consent, { backgroundColor: c.wash }]}>
+            <View style={r.fill}><T role="strong">Keep my health answers with the plan</T><T role="detail" tone="soft">{a.keepHealth ? 'They’ll be kept so future changes respect them. You can delete them at any time.' : 'Off. They shaped this plan and won’t be kept. We’d have to ask again before changing it.'}</T></View>
+            <Switch on={a.keepHealth} />
+          </Pressable>
+        </View>
+      ) : null}
+      <View style={r.section}>
+        <T role="heading" accessibilityRole="header">Would a reminder help?</T>
+        <View style={r.reminders} accessibilityRole="radiogroup">
+          <Answer testID="remind-morning" title="In the morning" detail="7:30 on training days" selected={a.remind === 'morning'} onPress={() => f.set({ remind: 'morning' })} />
+          <Answer testID="remind-evening" title="In the evening" detail="5:30 on training days" selected={a.remind === 'evening'} onPress={() => f.set({ remind: 'evening' })} />
+          <Answer testID="remind-none" title="No reminders" selected={a.remind === 'none'} onPress={() => f.set({ remind: 'none' })} />
+        </View>
+      </View>
+    </Page>
+  );
+}
+function Switch({ on }: { on: boolean }) {
+  const { c, reduce } = useLook(), v = useSharedValue(on ? 1 : 0);
+  useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 200, easing: settle }); }, [on, reduce, v]);
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.soft, c.green]) })), knob = useAnimatedStyle(() => ({ transform: [{ translateX: v.value * 22 }] }));
+  return <Reanimated.View style={[r.switch, track]}><Reanimated.View style={[r.knob, knob]} /></Reanimated.View>;
+}
+
+/** Names the session and everything in it before anything starts. */
+export function ConfirmStart() {
+  const f = useFlow(), { a } = f, [seen, setSeen] = useState(false), session = buildSession('A', a), wait = shouldCheckFirst(a);
+  return (
+    <>
+      <View><T role="voice">{session.name}</T><T role="body" tone="soft">{`About ${a.minutes} minutes, with ${session.warmup} of warm-up. ${count(session.rows.length)} exercises:`}</T></View>
+      <View style={r.confirmList}>{session.rows.map((row) => <View key={row.key}><T role="strong">{row.move.name}</T><T role="detail" tone="soft">{setsLine(row, a.unit)}</T></View>)}</View>
+      {wait ? <Answer many testID="confirm-seen" title="I’ve spoken with a clinician about starting" selected={seen} onPress={() => setSeen(!seen)} /> : null}
+      <Button testID="confirm-start" label="Start this session" disabled={wait && !seen} onPress={() => { f.close(); f.go('session'); }} />
+      <Button testID="confirm-later" kind="quiet" label="Not now" onPress={f.close} />
+    </>
+  );
+}
+export { OnDeep, Pick };
+
+const r = StyleSheet.create({
+  fill: { flex: 1 }, center: { textAlign: 'center' }, scroll: { paddingTop: 14, paddingBottom: 28, gap: 20 }, footer: { paddingHorizontal: gutter, paddingTop: 10, gap: 6 },
+  title: { paddingHorizontal: gutter, gap: 6 }, ready: { gap: 18, paddingTop: 40 }, prepared: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }, name: { flex: 1, minWidth: 110, minHeight: 40, fontFamily: 'AtkinsonNext600', fontSize: 17, borderBottomWidth: 1.5, paddingVertical: 4 },
+  letter: { paddingHorizontal: gutter, gap: 14 }, said: { textDecorationLine: 'underline', textDecorationStyle: 'solid' }, warn: { borderRadius: 20, padding: 16 },
+  section: { paddingHorizontal: gutter, gap: 12 }, rule: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },
+  dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row' }, edit: { gap: 12, paddingVertical: 10 },
+  rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
+  detail: { gap: 14, paddingBottom: 18 }, figure: { gap: 2 }, cues: { gap: 8 }, cue: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, cueNumber: { width: 18 },
+  sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { width: 42 },
+  stepper: { flexDirection: 'row', alignItems: 'center' }, step: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' }, stepText: { minWidth: 58, textAlign: 'center' },
+  swaps: { gap: 8 }, swap: { borderRadius: 20, padding: 14, minHeight: 56 }, consent: { flexDirection: 'row', alignItems: 'center', gap: 14, borderRadius: 24, padding: 16 }, switch: { width: 54, height: 32, borderRadius: 16, padding: 3 }, knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#fff' },
+  reminders: { marginHorizontal: -14 }, confirmList: { gap: 10 },
+});

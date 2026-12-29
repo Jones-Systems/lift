@@ -46,6 +46,8 @@ export type Route = {
   state?: string;
   page?: string;
   preview?: PreviewEnvironment;
+  /** `&chrome=0`: only the app, without the review bar, for private review pages and frames. */
+  bare?: boolean;
 };
 
 const HUB: Route = { direction: null, screen: 'today', showcase: false };
@@ -119,7 +121,8 @@ export function parseRoute(url: string | null | undefined): Route {
   const state = query.get('state') || undefined;
   const page = query.get('page');
   if (page !== undefined) {
-    return { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview };
+    const bare = query.get('chrome') === '0' ? { bare: true } : {};
+    return { ...HUB, page: page.trim().toLowerCase(), direction: isDirectionId(direction) ? direction : null, state, preview, ...bare };
   }
   // `&foundation=1` predates the page registry and stays as an alias for `&page=foundation`.
   if (flag(query.get('foundation')) || direction === 'foundation') return { ...HUB, page: 'foundation', preview };
@@ -139,7 +142,7 @@ export function routeQuery(route: Route): string {
   const state = route.state ? `&state=${encodeURIComponent(route.state)}` : '';
   if (route.page !== undefined) {
     const direction = route.direction ? `&direction=${route.direction}` : '';
-    return `?gallery=1&page=${encodeURIComponent(route.page)}${direction}${state}${preview}`;
+    return `?gallery=1&page=${encodeURIComponent(route.page)}${direction}${state}${preview}${route.bare ? '&chrome=0' : ''}`;
   }
   if (!route.direction) return `?gallery=1${preview}`;
   const showcase = route.showcase ? '&showcase=1' : '';
@@ -260,6 +263,15 @@ function GalleryShellContent() {
     const onOpen = (id: string) => open({ ...HUB, page: id, preview: route.preview });
     if (!page) return <GalleryPageView key={`${route.page}:${mount}`} id={route.page} onOpen={onOpen} />;
     const direction = page.skinnable ? route.direction ?? 'a' : null;
+    if (route.bare) return (
+      <View style={styles.fill}>
+        <PreviewEnvironmentProvider value={preview}>
+          <MotionProvider reduceMotion={motionOverride}>
+            <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} />
+          </MotionProvider>
+        </PreviewEnvironmentProvider>
+      </View>
+    );
     return frame(
       <GalleryPageView key={`${route.page}:${direction ?? ''}:${mount}`} id={route.page} onOpen={onOpen} direction={direction ?? 'a'} state={route.state} />,
       { direction, pageTitle: page.title, noteKey: page.id },

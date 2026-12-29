@@ -4,6 +4,7 @@
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentType } from 'react';
 import { OnboardingV4 } from '../features/onboarding-v4/OnboardingV4';
+import { Consultation } from '../features/onboarding-consultation/Consultation';
 import { WorkoutControlsGallery } from '../features/shared/controls/WorkoutControlsGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
@@ -26,6 +27,10 @@ function OnboardingV4Page({ state }: GalleryPageProps) {
   return <OnboardingV4 initialBeat={state} />;
 }
 
+function ConsultationPage({ state }: GalleryPageProps) {
+  return <Consultation initialScreen={state} />;
+}
+
 export const galleryPages: readonly GalleryPage[] = [
   {
     id: 'foundation',
@@ -44,6 +49,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Onboarding V4',
     description: 'Twelve beats for ages 30–75: live week builder, movement stage, adapted first workout, a practice set, account last.',
     Component: OnboardingV4Page,
+  },
+  {
+    id: 'onboarding-consultation',
+    title: 'Onboarding: The first consultation',
+    description: 'A first meeting with a trainer: one question at a time, a note of what was understood, and a written summary that becomes the plan.',
+    Component: ConsultationPage,
   },
   {
     id: 'workout-controls',

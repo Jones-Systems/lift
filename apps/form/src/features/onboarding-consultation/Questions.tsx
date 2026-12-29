@@ -1,0 +1,263 @@
+// The person's side of the table: one question at a time, each asked in the form that suits it.
+import { useEffect, type ComponentType, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useFlow } from './flow';
+import { AGES, areaNouns, AREAS, DAY_LONG, DAY_MID, EXPERIENCES, GEAR, LIFTS, MISSED, WANTS, type Gear, type Minutes, type ScreenId } from './model';
+import { gutter, useLook } from './theme';
+import { Answer, Button, Help, Laid, Pick, settle, T } from './ui';
+
+function Ask({ title, lead, help }: { title: string; lead?: string; help?: { about: string; text: string } }) {
+  const f = useFlow();
+  return (
+    <View style={q.ask}>
+      <T role="question" accessibilityRole="header">{title}</T>
+      {lead || help ? (
+        <View style={q.lead}>
+          {lead ? <T role="body" tone="soft" style={q.fill}>{lead}</T> : <View style={q.fill} />}
+          {help ? <Help about={help.about} testID="consult-help" onPress={() => f.open({ title: help.about.replace(/^./, (x) => x.toUpperCase()), testID: 'consult-help-sheet', body: <T role="body">{help.text}</T> })} /> : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+const List = ({ children }: { children: ReactNode }) => <View style={q.list} accessibilityRole="radiogroup">{children}</View>;
+
+function Reading() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="First, is this comfortable to read?" lead="Try both. The whole page changes as you choose." />
+      <List>
+        <Answer testID="reading-standard" title="Yes, this is fine" detail="Standard size and softer color" selected={!a.easier} onPress={() => set({ easier: false })} />
+        <Answer testID="reading-easier" order={1} title="Make it easier to see" detail="Larger, bolder, stronger contrast, less color" selected={a.easier} onPress={() => set({ easier: true })} />
+      </List>
+      <View style={q.specimen}>
+        <T role="label" tone="soft">How an instruction will look</T>
+        <T role="voice">Sit tall near the front of the chair. Press the floor away to stand, then lower slowly until you feel the seat.</T>
+      </View>
+    </>
+  );
+}
+
+function WantQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="What brings you here? I’d like to…" />
+      <List>
+        {WANTS.map((w, i) => <Answer key={w.id} order={i} voice testID={`want-${w.id}`} title={w.line} detail={w.detail} selected={a.want === w.id} onPress={() => set(a.want === w.id ? {} : { want: w.id, sign: null })} />)}
+      </List>
+    </>
+  );
+}
+
+/** Experience is a matter of degree, so it is a scale to place yourself on rather than a list. */
+function ExperienceQ() {
+  const { a, set } = useFlow(), { c, reduce, large, width } = useLook();
+  const at = EXPERIENCES.findIndex((e) => e.id === a.experience), chosen = EXPERIENCES[at];
+  const span = width - gutter * 2 - 44, x = useSharedValue(Math.max(0, at)), shown = useSharedValue(at < 0 ? 0 : 1);
+  useEffect(() => { if (at < 0) return; x.value = withTiming(at, { duration: reduce ? 0 : 420, easing: settle }); shown.value = withTiming(1, { duration: reduce ? 0 : 200 }); }, [at, reduce, shown, x]);
+  const thumb = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * (span / 2) }] }));
+  const line = useAnimatedStyle(() => ({ width: x.value * (span / 2), opacity: shown.value }));
+  return (
+    <>
+      <Ask title="How much strength training have you done?" lead={large ? undefined : 'Place yourself on the line. Close enough is enough.'} />
+      {large ? (
+        <List>{EXPERIENCES.map((e, i) => <Answer key={e.id} order={i} testID={`experience-${e.id}`} title={e.title} detail={e.detail} selected={a.experience === e.id} onPress={() => set({ experience: e.id })} />)}</List>
+      ) : (
+        <View style={q.block}>
+          <View accessibilityRole="radiogroup">
+            <View style={[q.rail, { backgroundColor: c.faint }]} /><Reanimated.View style={[q.rail, { backgroundColor: c.green }, line]} />
+            <View style={q.stops}>
+              {EXPERIENCES.map((e, i) => (
+                <Pressable key={e.id} testID={`experience-${e.id}`} accessibilityRole="radio" accessibilityState={{ checked: a.experience === e.id }} accessibilityLabel={`${e.title}. ${e.detail}`} onPress={() => set({ experience: e.id })}
+                  style={[q.stop, i === 0 ? { alignItems: 'flex-start' } : i === 2 ? { alignItems: 'flex-end' } : null]}>
+                  <View style={q.knobSpace}><View style={[q.knob, { borderColor: c.green, backgroundColor: c.wall }]} /></View>
+                  <T role="strong" tone={a.experience === e.id ? 'green' : 'ink'} style={i === 1 ? q.mid : i === 2 ? q.right : undefined}>{e.short}</T>
+                </Pressable>
+              ))}
+            </View>
+            <Reanimated.View pointerEvents="none" style={[q.thumb, { backgroundColor: c.green }, thumb]} />
+          </View>
+          <View style={q.reading}>
+            {chosen ? <Laid key={chosen.id}><T role="heading">{chosen.title}</T><T role="body" tone="soft">{chosen.detail}</T></Laid> : <T role="body" tone="soft">Most people who start with us are somewhere on the left. There’s no wrong place on it.</T>}
+          </View>
+        </View>
+      )}
+    </>
+  );
+}
+
+function PlaceQ() {
+  const { a, set } = useFlow();
+  const toggle = (id: Gear) => {
+    if (id === 'none') { set({ gear: a.gear.includes('none') ? [] : ['none'] }); return; }
+    const rest = a.gear.filter((g) => g !== 'none');
+    set({ gear: rest.includes(id) ? rest.filter((g) => g !== id) : [...rest, id] });
+  };
+  return (
+    <>
+      <Ask title="Where will you train, and what’s there?" help={{ about: 'equipment', text: 'You don’t need to buy anything. Without equipment we use a sturdy chair, a counter and the floor. The one thing that’s hard to train that way is pulling, so a band or a pair of dumbbells is the most useful first addition.' }} />
+      <View style={q.block}>
+        <View style={q.row} accessibilityRole="radiogroup">
+          <Pick testID="place-home" style={q.fill} label="At home" selected={a.place === 'home'} onPress={() => set(a.place === 'home' ? {} : { place: 'home', gear: a.gear.filter((g) => g !== 'machines') })} />
+          <Pick testID="place-gym" style={q.fill} label="At a gym" selected={a.place === 'gym'} onPress={() => set(a.place === 'gym' ? {} : { place: 'gym', gear: ['dumbbells', 'machines', 'bench'] })} />
+        </View>
+        {a.place ? (
+          <Laid key={a.place} style={q.under}>
+            <T role="strong">{a.place === 'gym' ? 'What you’d like to use' : 'What you have within reach'}</T>
+            <View style={q.wrap}>{GEAR[a.place].map((g) => <Pick key={g.id} many testID={`gear-${g.id}`} label={g.label} selected={a.gear.includes(g.id)} onPress={() => toggle(g.id)} />)}</View>
+          </Laid>
+        ) : null}
+      </View>
+    </>
+  );
+}
+
+function LiftQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="What could you pick up comfortably today?" lead="Not your best. Something you’d lift without thinking." />
+      <List>{LIFTS.map((l, i) => <Answer key={l.id} order={i} testID={`lift-${l.id}`} title={l.title} detail={l.detail} selected={a.lift === l.id} onPress={() => set({ lift: l.id })} />)}</List>
+      <View style={[q.block, q.units]} accessibilityRole="radiogroup" accessibilityLabel="Units">
+        <T role="label" tone="soft">Show weights in</T>
+        <Pick testID="unit-lb" label="lb" spoken="Pounds" selected={a.unit === 'lb'} onPress={() => set({ unit: 'lb', sets: {} })} />
+        <Pick testID="unit-kg" label="kg" spoken="Kilograms" selected={a.unit === 'kg'} onPress={() => set({ unit: 'kg', sets: {} })} />
+      </View>
+    </>
+  );
+}
+
+const MINUTES: readonly Minutes[] = [20, 30, 45];
+export function WeekPicker({ onDays, onMinutes, days, minutes }: { onDays: (days: number[]) => void; onMinutes: (m: Minutes) => void; days: readonly number[]; minutes: Minutes }) {
+  const { width, large, c } = useLook(), wrap = large || width < 350;
+  return (
+    <>
+      <View style={[q.days, wrap && q.daysWrap]}>
+        {DAY_MID.map((d, i) => {
+          const on = days.includes(i);
+          return (
+            <Pressable key={d} testID={`day-${i}`} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={DAY_LONG[i]} onPress={() => onDays(on ? days.filter((x) => x !== i) : [...days, i].sort((x, y) => x - y))}
+              style={({ pressed }) => [q.day, wrap ? { width: '22%' } : q.fill, { backgroundColor: on ? c.green : c.raised, borderColor: on ? c.green : c.faint, opacity: pressed ? 0.8 : 1 }]}>
+              <T role="label" style={{ color: on ? c.onGreen : c.ink }} maxFontSizeMultiplier={1.3}>{d}</T>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={q.row} accessibilityRole="radiogroup" accessibilityLabel="Minutes each time">
+        {MINUTES.map((m) => <Pick key={m} testID={`minutes-${m}`} style={[q.fill, q.slim]} label={`${m} min`} spoken={`${m} minutes`} selected={minutes === m} onPress={() => onMinutes(m)} />)}
+      </View>
+    </>
+  );
+}
+
+function WeekQ() {
+  const { a, set, cite } = useFlow(), { c, reduce } = useLook();
+  const total = a.days.length * a.minutes, top = 180, share = useSharedValue(0);
+  useEffect(() => { share.value = withTiming(Math.min(1, total / top), { duration: reduce ? 0 : 520, easing: settle }); }, [reduce, share, total]);
+  const fill = useAnimatedStyle(() => ({ width: `${share.value * 100}%` }));
+  return (
+    <>
+      <Ask title="Which days could be yours?" lead="Choose days, then how long each time." />
+      <View style={q.block}>
+        <WeekPicker days={a.days} minutes={a.minutes} onDays={(days) => set({ days })} onMinutes={(minutes) => set({ minutes })} />
+        <View style={q.scale} accessible accessibilityLabel={`${total} minutes a week. The range linked to lower risk in long-term studies is 30 to 60 minutes.`}>
+          <View style={q.scaleHead}><T role="heading">{total} minutes a week</T><Help about="minutes a week" testID="consult-minutes-help" onPress={() => cite(['minutes', 'some'], 'It’s a reason to take small amounts seriously. More than an hour is fine too: these studies simply found the clearest link there.')} /></View>
+          <View style={[q.scaleTrack, { backgroundColor: c.faint }]}>
+            <Reanimated.View style={[q.scaleFill, { backgroundColor: c.green }, fill]} />
+          </View>
+          <View style={q.scaleBandRow}><View style={[q.scaleBand, { backgroundColor: c.ink }]} /></View>
+          <T role="detail" tone="soft">30 to 60 minutes a week is linked to a 10 to 20% lower risk of early death.</T>
+        </View>
+      </View>
+    </>
+  );
+}
+
+function MissedQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="Some week, you’ll miss it. What should we do?" lead="A holiday, a cold, a bad week. It happens to everyone who trains." />
+      <List>{MISSED.map((m, i) => <Answer key={m.id} order={i} testID={`missed-${m.id}`} title={m.title} detail={m.detail} selected={a.missed === m.id} onPress={() => set({ missed: m.id })} />)}</List>
+    </>
+  );
+}
+
+function CarefulQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="Is there anything we should be careful with?" lead="Old injuries, sore spots, surgery. Choose any." help={{ about: 'this question', text: 'Your answer changes which movements go into the plan, and each change is named beside the exercise it affects. It isn’t a diagnosis. You can skip it now and answer later, and you decide at the end whether it’s kept with your plan.' }} />
+      <View style={[q.block, q.wrap]}>
+        {AREAS.map((x) => {
+          const on = a.areas.includes(x.id);
+          return <Pick key={x.id} many testID={`area-${x.id}`} label={x.label} selected={on} onPress={() => { const areas = on ? a.areas.filter((y) => y !== x.id) : [...a.areas, x.id]; set({ areas, areasDone: areas.length ? 'some' : null, worsening: null }); }} />;
+        })}
+      </View>
+      <View style={q.list}><Answer testID="area-none" title="Nothing at the moment" selected={a.areasDone === 'none'} onPress={() => set({ areas: [], areasDone: a.areasDone === 'none' ? null : 'none', worsening: null })} /></View>
+    </>
+  );
+}
+
+function CheckQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="Is any of it new, severe or getting worse?" lead={`About your ${areaNouns(a)}.`} />
+      <List>
+        <Answer testID="check-no" title="No, it’s been like this a while" selected={a.worsening === 'no'} onPress={() => set({ worsening: 'no' })} />
+        <Answer testID="check-yes" order={1} title="Yes" selected={a.worsening === 'yes'} onPress={() => set({ worsening: 'yes' })} />
+        <Answer testID="check-unsure" order={2} title="I’m not sure" selected={a.worsening === 'unsure'} onPress={() => set({ worsening: 'unsure' })} />
+      </List>
+    </>
+  );
+}
+
+function HealthQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="Does either of these apply to you?" help={{ about: 'this question', text: 'It decides one thing: whether we suggest seeing a doctor before the first session. Form doesn’t diagnose or treat anything and doesn’t replace a clinician. You can skip it, and you decide at the end whether it’s kept with your plan.' }} />
+      <View style={[q.block, q.conditions]}>
+        <T role="voice">Heart disease, kidney disease, or a metabolic condition such as diabetes.</T>
+        <T role="voice">Chest discomfort, dizziness or unusual breathlessness, at rest or when you’re active.</T>
+      </View>
+      <List>
+        <Answer testID="health-no" title="No, neither" selected={a.health === 'no'} onPress={() => set({ health: 'no' })} />
+        <Answer testID="health-yes" order={1} title="Yes, at least one" selected={a.health === 'yes'} onPress={() => set({ health: 'yes' })} />
+      </List>
+    </>
+  );
+}
+
+function AgeQ() {
+  const { a, set } = useFlow();
+  return (
+    <>
+      <Ask title="Which age group are you in?" lead="The last question, and only as exact as it needs to be." />
+      <List>{AGES.map((g, i) => <Answer key={g.id} order={i} testID={`age-${g.id}`} title={g.label} selected={a.age === g.id} onPress={() => set({ age: g.id })} />)}</List>
+    </>
+  );
+}
+
+export const QUESTION: Partial<Record<ScreenId, ComponentType>> = {
+  reading: Reading, want: WantQ, experience: ExperienceQ, place: PlaceQ, lift: LiftQ, week: WeekQ, missed: MissedQ, careful: CarefulQ, 'careful-check': CheckQ, health: HealthQ, age: AgeQ,
+};
+export { Button };
+
+const q = StyleSheet.create({
+  fill: { flex: 1 }, ask: { paddingHorizontal: gutter, gap: 8, marginBottom: 14 }, lead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  list: { paddingHorizontal: gutter - 14, gap: 2 }, block: { paddingHorizontal: gutter, gap: 14 }, row: { flexDirection: 'row', gap: 10 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, under: { gap: 12, marginTop: 6 },
+  specimen: { marginTop: 20, paddingHorizontal: gutter, gap: 6 },
+  rail: { position: 'absolute', left: 22, right: 22, top: 20, height: 4, borderRadius: 2 }, stops: { flexDirection: 'row', justifyContent: 'space-between' }, stop: { width: '33%', alignItems: 'center', minHeight: 84, gap: 6 },
+  knobSpace: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, knob: { width: 18, height: 18, borderRadius: 9, borderWidth: 3 }, thumb: { position: 'absolute', left: 8, top: 8, width: 28, height: 28, borderRadius: 14 },
+  mid: { textAlign: 'center' }, right: { textAlign: 'right' }, reading: { minHeight: 96, marginTop: 10, justifyContent: 'center' },
+  units: { flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 },
+  days: { flexDirection: 'row', gap: 5 }, daysWrap: { flexWrap: 'wrap', gap: 8 }, day: { minHeight: 54, borderRadius: 18, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' }, slim: { paddingHorizontal: 6 },
+  scale: { gap: 6, marginTop: 4 }, scaleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 }, scaleTrack: { height: 12, borderRadius: 6, overflow: 'hidden' }, scaleFill: { height: 12, borderRadius: 6 },
+  scaleBandRow: { height: 4 }, scaleBand: { position: 'absolute', left: `${(30 / 180) * 100}%`, width: `${(30 / 180) * 100}%`, height: 4, borderRadius: 2 },
+  conditions: { marginBottom: 12 },
+});
