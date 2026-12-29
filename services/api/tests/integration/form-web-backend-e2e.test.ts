@@ -1,3 +1,4 @@
+import { withSignupCode } from '../signup-fixture.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -26,9 +27,8 @@ async function authenticate(server: FormServer, email: string, action: 'sign-up'
       method, headers: { origin: baseURL, cookie, 'content-type': 'application/json', 'idempotency-key': randomUUID() },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }), '192.0.2.1');
-  const response = await send('/api/auth/' + action + '/email', 'POST', '', {
-    ...(action === 'sign-up' ? { name: 'Member' } : {}), email, password,
-  });
+  const body = action === 'sign-up' ? await withSignupCode(server, { name: 'Member', email, password }) : { email, password };
+  const response = await send('/api/auth/' + action + '/email', 'POST', '', body);
   assert.equal(response.status, 200);
   const cookie = response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   assert.ok(cookie);
