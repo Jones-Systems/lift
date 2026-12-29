@@ -43,7 +43,7 @@ export function Person(props: PersonProps) {
   const latest = useRef({ move, playing, at, yaw, zoom }); latest.current = { move, playing, at, yaw, zoom };
   useEffect(() => {
     if (!can) return undefined;
-    let raf = 0, gone = false, turned = latest.current.yaw, moment = latest.current.at, last = 0, drawn = '', shown = false;
+    let raf = 0, gone = false, turned = latest.current.yaw, moment = latest.current.at, last = 0, drawn = '', shown = false, loaded = '', sought = NaN;
     const look = lookFor(skin, room);
     stage(look).then(({ canvas, renderer, player }) => {
       const el = box.current as unknown as HTMLElement | null; if (gone || !el) return;
@@ -52,11 +52,12 @@ export function Person(props: PersonProps) {
         if (gone || canvas.parentElement !== el) { if (!gone) setLive(false); return; }
         raf = requestAnimationFrame(tick);
         const o = latest.current, dt = last ? Math.min(100, now - last) : 16, ease = 1 - Math.exp(-dt / camera.followMs); last = now;
-        player.load(EXERCISE_FILES[o.move]); player.setSpeed(camera.pace);
+        if (loaded !== o.move) { player.load(EXERCISE_FILES[o.move]); player.setSpeed(camera.pace); loaded = o.move; sought = NaN; }
         // Going to another moment travels there, so it is clear which part of the movement a note is about.
-        if (o.playing) { player.play(); moment = player.frame.t; } else { player.pause(); moment += (o.at - moment) * ease; player.seek(Math.abs(o.at - moment) < 0.002 ? o.at : moment); }
+        // Asking for a moment always makes a new pose, so a person who stands still is asked only once and is not drawn again.
+        if (o.playing) { player.play(); moment = player.frame.t; sought = NaN; } else { player.pause(); moment += (o.at - moment) * ease; if (Math.abs(o.at - moment) < 0.002) moment = o.at; if (sought !== moment) { player.seek(moment); sought = moment; } }
         player.advance(now); turned += (o.yaw - turned) * ease;
-        const w = canvas.clientWidth, h = canvas.clientHeight, key = `${player.frame.version}:${player.frame.t.toFixed(4)}:${turned.toFixed(3)}:${w}x${h}`;
+        const w = canvas.clientWidth, h = canvas.clientHeight, key = `${player.frame.version}:${player.frame.t.toFixed(4)}:${turned.toFixed(3)}:${o.zoom}:${w}x${h}`;
         if (w < 2 || h < 2 || key === drawn || !player.frame.track) return; drawn = key;
         renderer.look = look; renderer.follow(player.frame); renderer.render(player.frame, [{ x: 0, y: 0, w, h, yaw: turned, pitch: camera.pitch, zoom: o.zoom }]);
         if (!shown) { shown = true; setLive(true); }

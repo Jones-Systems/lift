@@ -41,7 +41,7 @@ export const px = {
   statusHigh: 54, statusLow: 22, homeHigh: 28, homeLow: 10, island: 114, islandHigh: 33, islandTop: 11, homeBar: 128, homeBarHigh: 5, statusPad: 34, statusGap: 6, statusTop: 18,
   tabs: 60, tabPill: 52, tabPillHigh: 32, disc: 40, discSmall: 28, discBig: 64, appRadius: 0.3, switchWide: 50, switchHigh: 30, knob: 24, knobPad: 3,
   dot: 9, dotBig: 14, thumb: 60, thumbArt: 74, thumbSmall: 48, step: 46, field: 52, fieldMost: 120, sheetMost: '88%', scrim: 0.3, half: '50%', full: '100%', most: '86%', nearly: '96%', eighth: '12%', fifth: '20%', phoneWide: 402, phoneHigh: 874,
-  tall: 780, roomy: 1.35, big: 1.6, enterBy: 14, enterMs: 260, repMs: 900, fadeMs: 160, sheetMs: 280, sheetFrom: 360, layerSheet: 10, layerChrome: 20, rail: 2, bar: 6,
+  tall: 780, hintLine: 22, roomy: 1.35, big: 1.6, enterBy: 14, enterMs: 260, repMs: 900, fadeMs: 160, sheetMs: 280, sheetFrom: 360, layerSheet: 10, layerChrome: 20, rail: 2, bar: 6,
   stageBig: 0.42, stageMid: 0.34, stageSmall: 0.24, stageLeast: 190, stageRoomy: 0.22, tabText: 1.2, day: 40, minute: 7.2, pager: 340, face: 96, corner: 26, cornerIn: 18, clip: 300, self: 104, playhead: 3, track: 4, column: 132, columnHead: 104, chart: 56,
 } as const;
 export const scrimColor = '#193d38';

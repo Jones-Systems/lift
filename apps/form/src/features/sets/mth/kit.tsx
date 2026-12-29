@@ -201,10 +201,10 @@ export function Stepper({ value, unit, onStep, id }: { value: number; unit: stri
 }
 /** A place to write, with Send beside it. Tappable answers always stand near it. */
 export function Field({ placeholder, onSend, id = 'field', start = '' }: { placeholder: string; onSend: (words: string) => void; id?: string; start?: string }) {
-  const skin = useSkin(), { fontScale } = useTextScale(), by = Math.min(fontScale, px.big), [words, setWords] = useState(start), send = () => { if (words.trim()) { onSend(words.trim()); setWords(''); } };
+  const skin = useSkin(), roomy = useRoomy(), { fontScale } = useTextScale(), by = Math.min(fontScale, px.big), [words, setWords] = useState(start), send = () => { if (words.trim()) { onSend(words.trim()); setWords(''); } };
   return (
     <View style={[s.field, { backgroundColor: skin.raised, borderColor: skin.line, borderRadius: skin.radius }]}>
-      <TextInput testID={id} accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={skin.soft} value={words} onChangeText={setWords} onSubmitEditing={send} maxLength={400} multiline numberOfLines={1} allowFontScaling={false}
+      <TextInput testID={id} accessibilityLabel={placeholder} placeholder={placeholder} placeholderTextColor={skin.soft} value={words} onChangeText={setWords} onSubmitEditing={send} maxLength={400} multiline numberOfLines={roomy && placeholder.length > px.hintLine ? 2 : 1} allowFontScaling={false}
         style={[s.input, { fontFamily: skin.text, fontSize: skin.type.body[0] * by, lineHeight: skin.type.body[1] * by, color: skin.ink }]} />
       <Pressable testID={`${id}-send`} accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !words.trim() }} onPress={send} style={({ pressed }) => [s.send, { backgroundColor: words.trim() ? skin.go : skin.quiet }, pressed && s.pressed]}><Icon name="send" size={px.iconSmall} color={words.trim() ? skin.onGo : skin.soft} /></Pressable>
     </View>
