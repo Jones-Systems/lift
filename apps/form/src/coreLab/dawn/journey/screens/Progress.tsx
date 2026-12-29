@@ -67,7 +67,7 @@ export function Progress() {
     const busy = held(bucket).length + bites(bucket).length > 0;
     const said = value ? `${formatNumber(value)} ${spokenUnit(count, value, unit)}` : bucket.ahead ? 'still to come' : busy ? 'no added weight' : still[period].toLowerCase();
     return {
-      value, main: amount.main, tick: bucket.tick, ahead: bucket.ahead, busy,
+      value, main: amount.main, tick: bucket.tick, ahead: bucket.ahead, trained: held(bucket).length > 0,
       name: `${bucket.name}, ${said}${busy ? `, ${tally(held(bucket).length, bites(bucket).length)}` : ''}`,
     };
   });

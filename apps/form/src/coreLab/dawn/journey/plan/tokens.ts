@@ -6,7 +6,8 @@ export const p = {
   still: { row: 64, small: 52, least: 52, most: 136, choice: 60 },
   /** The live person in an opened row. */
   stage: { height: 264, short: 212 },
-  /** `words` is the room the longest load takes at the usual text size. */ set: { words: 84, height: 104 },
+  /** `words` is the room the longest load takes at the usual text size. */
+  set: { words: 84, height: 104 },
   day: 56,
   cue: 18,
   /** Below this height a phone counts as short. */

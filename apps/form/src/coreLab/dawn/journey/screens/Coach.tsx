@@ -131,8 +131,9 @@ export function Coach() {
     );
   }
 
-  /** While a question waits for one of its own answers, only those are offered. */
-  const waiting = last?.answer.offer?.kind === 'choices' && !last.settled;
+  /** While an answer has its own button to press, only that and what belongs to it are offered. */
+  const offered = last?.answer.offer?.kind;
+  const waiting = !!offered && offered !== 'move' && offered !== 'undo' && !last?.settled && !last?.answer.next;
   const said = lines.filter(line => line.mine).at(-1)?.answer.text;
   const strip = alarm || waiting ? [] : suggestions.filter(words => words !== say.unwell && words !== said);
   const unwell = <Button kind="soft" label={say.unwell} onPress={() => ask(say.unwell)} style={s.unwell} />;
@@ -148,8 +149,8 @@ export function Coach() {
         {!lines.length && (
           <View style={[s.open, short && s.openShort]}>
             <View style={s.hello}>
-              <Txt role={short || large ? 'big' : 'huge'} header>{active ? 'What do you need?' : name ? `How can I help, ${name}?` : 'How can I help?'}</Txt>
-              <Txt role={short ? 'body' : 'lead'} tone="muted">{active ? 'Your workout is paused and every set is kept.' : short ? 'Pick one, or write it below.' : 'Tell me in your own words, or start with one of these.'}</Txt>
+              <Txt role={short || large ? 'big' : 'huge'} header>{active ? 'What do you need?' : name ? `How can I help,${name.length > 12 ? ' ' : '\u00a0'}${name}?` : 'How can I help?'}</Txt>
+              <Txt role={short ? 'body' : 'lead'} tone="muted">{active ? 'Your workout is paused for now.' : short ? 'Pick one, or write it below.' : 'Tell me in your own words, or start with one of these.'}</Txt>
             </View>
             <View style={s.starters}>{strip.map(words => <Chip key={words} label={words} onPress={() => ask(words)} />)}</View>
             {unwell}

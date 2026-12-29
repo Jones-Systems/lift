@@ -4,7 +4,7 @@ import { haptic } from '../../../../features/shared/motion';
 import { sameDay } from '../../../demoStore';
 import { weekday, type Snack } from '../model';
 import { Tap } from '../motion';
-import { d, IconButton, Txt, useGround, useGutter } from '../ui';
+import { d, IconButton, Txt, useGround, useGutter, useLarge } from '../ui';
 import { fullDate, tally, type Saved } from './data';
 import { g } from './tokens';
 
@@ -14,13 +14,14 @@ const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 export function Calendar({ workouts, snacks, now, go }: { workouts: readonly Saved[]; snacks: readonly Snack[]; now: number; go(day: Date): void }) {
   const ground = useGround();
   const gutter = useGutter();
-  const { width, height } = useWindowDimensions();
+  const large = useLarge();
+  const { width } = useWindowDimensions();
   const [back, setBack] = useState(0);
   const today = new Date(now);
   const first = new Date(today.getFullYear(), today.getMonth() - back, 1);
   const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
   const oldest = Math.min(...workouts.map(item => item.savedAt), ...snacks.map(item => item.at));
-  const cell = Math.min((width - gutter * 2) / 7, height < 700 ? g.calendar.least : g.cell);
+  const cell = Math.max(large ? (width - gutter * 2) / 7 : 0, g.cell), size = Math.min(cell, (width - gutter * 2) / 7) - d.gap.xs;
   return (
     <View>
       <View style={s.head}>
@@ -32,11 +33,11 @@ export function Calendar({ workouts, snacks, now, go }: { workouts: readonly Sav
       <View style={s.grid}>
         {Array.from({ length: weekday(first) }, (_, i) => <View key={`gap-${i}`} style={s.cell} />)}
         {Array.from({ length: days }, (_, i) => {
-          const date = new Date(first.getFullYear(), first.getMonth(), i + 1), time = date.getTime(), size = cell - d.gap.xs, isToday = sameDay(time, now);
+          const date = new Date(first.getFullYear(), first.getMonth(), i + 1), time = date.getTime(), isToday = sameDay(time, now);
           const own = workouts.filter(item => sameDay(item.savedAt, time)).length, bites = snacks.filter(item => sameDay(item.at, time)).length;
           const mark = (
             <View style={[s.day, { width: size, height: size }, isToday && { backgroundColor: ground.panelOn }, own > 0 && { backgroundColor: ground.mark }]}>
-              <Txt role={own ? 'strong' : 'small'} center color={own ? ground.onMark : bites || isToday ? ground.ink : ground.muted}>{i + 1}</Txt>
+              <Txt role={own ? 'strong' : 'small'} center lines={1} style={d.type.small} color={own ? ground.onMark : bites || isToday ? ground.ink : ground.muted}>{i + 1}</Txt>
               {bites > 0 && <View style={[s.dot, { backgroundColor: own ? ground.onMark : g.snack.deep }]} />}
             </View>
           );

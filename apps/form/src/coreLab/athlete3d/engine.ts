@@ -13,15 +13,15 @@ import type { StageProps } from './stage';
 
 export type Host = { el: HTMLElement; options: StageProps; onLive?: () => void };
 
-const TURN_PER_PIXEL = 0.0125, ARRIVE = 0.55, DEG = Math.PI / 180;
+const TURN_PER_PIXEL = 0.0125, DEG = Math.PI / 180;
 
 export class AthleteEngine {
   /** Frame times, for checks. */ readonly stats = { frames: 0, slow: 0, worst: 0 };
   private readonly canvas = document.createElement('canvas'); private readonly renderer: AthleteRenderer; private readonly body: Body;
   private readonly moves = new Map<MoveId, Movement>(); private hosts: Host[] = []; private row = new Float32Array(0);
   private raf = 0; private last = 0; private seen = true; private slow = 0; private dirty = true;
-  private t = 0; private round = 0; private now: MoveId | null = null; private yaw = 0; private spin = 0; private goal: number | null = null; private arrive = 0;
-  private finger: { id: number; x: number } | null = null;
+  private t = 0; private round = 0; private now: MoveId | null = null; private yaw = 0; private spin = 0; private goal: number | null = null; private preparing = false;
+  private finger: { id: number; x: number; at: number } | null = null;
 
   constructor(figure: Figure) {
     this.body = createBody(anatomy as unknown as AnatomyHeader); this.renderer = new AthleteRenderer(this.canvas, figure, this.body);
@@ -38,6 +38,12 @@ export class AthleteEngine {
   }
   /** Works a movement out and dresses its person ahead of time, so changing to it is instant. */
   prepare(id: MoveId): void { this.movement(id); this.renderer.prepare(personFor(id)); }
+  /** Whether this exercise can be drawn. If not, it does the next part of the work, so a tap or a fade never waits for all of it. */
+  private getReady(id: MoveId): boolean {
+    const person = personFor(id), solved = this.moves.has(id); if (solved && this.renderer.dressed(person)) return true;
+    if (!this.preparing) { this.preparing = true; window.setTimeout(() => { this.preparing = false; if (solved) this.renderer.dress(person); else this.movement(id); this.wake(); }, 0); }
+    return false;
+  }
 
   attach(host: Host): void { this.hosts.push(host); this.settle(true); }
   detach(host: Host): void { const top = this.host === host; this.hosts = this.hosts.filter(h => h !== host); if (top) { this.canvas.remove(); this.settle(true); } }
@@ -49,20 +55,19 @@ export class AthleteEngine {
     if (this.canvas.parentElement !== h.el) h.el.append(this.canvas);
     this.canvas.style.touchAction = o.turnable ? 'pan-y' : 'auto'; this.canvas.style.cursor = o.turnable ? 'grab' : ''; this.canvas.style.pointerEvents = o.turnable ? 'auto' : 'none';
     if (arrived || o.move !== this.now) {
-      // Someone new turns the last part of the way round, which also shows that they can be turned. After a still they do not.
-      this.now = o.move; this.t = o.playing && !o.fromStill ? 0 : KEY[o.move]; this.round = 0; this.spin = 0; this.goal = null; this.yaw = FACING[o.move] * DEG; this.arrive = o.calm || o.fromStill || !o.turnable ? 0 : ARRIVE;
+      // A still picture always stands in first, so the person begins in its pose, seen from the same side.
+      this.now = o.move; this.t = KEY[o.move]; this.round = 0; this.spin = 0; this.goal = null; this.yaw = FACING[o.move] * DEG;
     }
     this.wake();
   }
   private wake(): void { this.dirty = true; if (!this.raf && this.host) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
   private readonly tick = (now: number): void => {
-    this.raf = 0; const h = this.host; if (!h || !this.seen || document.hidden || !this.renderer.ready) return;
+    this.raf = 0; const h = this.host; if (!h || !this.seen || document.hidden || !this.renderer.ready || !this.getReady(h.options.move)) return;
     const o = h.options, dt = Math.min(100, this.last ? now - this.last : 16), m = this.movement(o.move); this.last = now; let more = false;
     if (o.playing) {
       const next = this.t + dt / 1000 / m.track.seconds; this.round += Math.floor(next); this.t = next % 1; more = true;
       if (o.rounds && this.round >= o.rounds) { this.t = 0; more = false; h.options = { ...o, playing: false }; o.onDone?.(); }
     }
-    if (this.arrive > 0.002) { this.arrive *= Math.exp(-dt / 210); more = true; } else this.arrive = 0;
     if (!this.finger && Math.abs(this.spin) > 0.0006 && !o.calm) { this.yaw += this.spin * dt / 16; this.spin *= Math.exp(-dt / 260); more = true; }
     if (this.goal !== null) { const d = this.goal - this.yaw; this.yaw += o.calm ? d : d * (1 - Math.exp(-dt / 110)); if (Math.abs(d) < 0.003) this.goal = null; more = true; }
     if (more || this.dirty) {
@@ -78,15 +83,19 @@ export class AthleteEngine {
     const o = h.options, H = this.canvas.clientHeight, W = this.canvas.clientWidth; if (W < 2 || H < 2) return;
     if (this.row.length !== m.track.row) this.row = new Float32Array(m.track.row);
     sampleTrack(m.track, this.t, this.row);
-    const frame = FRAMES[o.move]; this.renderer.render(this.row, m, personFor(o.move), { yaw: this.yaw - this.arrive, pitch: PITCH, ...fit(frame, W, H), middle: frame.middle, reach: Math.max(frame.half, frame.up / 2) + 0.06 });
+    const frame = FRAMES[o.move]; this.renderer.render(this.row, m, personFor(o.move), { yaw: this.yaw, pitch: PITCH, ...fit(frame, W, H), middle: frame.middle, reach: Math.max(frame.half, frame.up / 2) + 0.06 });
   }
 
   /** One finger turns the figure sideways; up and down still scrolls the page. */
   private gestures(): void {
-    const el = this.canvas, done = (e: PointerEvent) => { if (this.finger?.id === e.pointerId) { this.finger = null; this.wake(); } };
-    el.addEventListener('pointerdown', e => { if (!this.host?.options.turnable || this.finger) return; el.setPointerCapture(e.pointerId); this.finger = { id: e.pointerId, x: e.clientX }; this.spin = 0; this.goal = null; this.yaw -= this.arrive; this.arrive = 0; });
+    const el = this.canvas, done = (e: PointerEvent) => {
+      if (this.finger?.id !== e.pointerId) return;
+      // A finger that had come to rest leaves the person exactly there. Only a flick lets them glide on.
+      if (e.timeStamp - this.finger.at > 70) this.spin = 0; this.finger = null; this.wake();
+    };
+    el.addEventListener('pointerdown', e => { if (!this.host?.options.turnable || this.finger) return; el.setPointerCapture(e.pointerId); this.finger = { id: e.pointerId, x: e.clientX, at: e.timeStamp }; this.spin = 0; this.goal = null; });
     el.addEventListener('pointermove', e => {
-      const f = this.finger; if (!f || f.id !== e.pointerId) return; const dx = e.clientX - f.x; f.x = e.clientX; if (!dx) return;
+      const f = this.finger; if (!f || f.id !== e.pointerId) return; const dx = e.clientX - f.x; f.x = e.clientX; if (!dx) return; f.at = e.timeStamp;
       this.yaw -= dx * TURN_PER_PIXEL; this.spin = -dx * TURN_PER_PIXEL; this.host?.options.onTurn?.(); this.wake();
     });
     el.addEventListener('pointerup', done); el.addEventListener('pointercancel', done);
@@ -94,7 +103,7 @@ export class AthleteEngine {
 }
 
 let made: Promise<AthleteEngine> | null = null, loaded = false;
-/** True once the figure has loaded: the next stage draws it at once, so no flat athlete needs to stand in first. */
+/** True once the figure has loaded. */
 export const athleteLoaded = () => loaded;
 /** The shared athlete, made on first use. A failure is not kept, so the next stage may try again. */
 export function athleteEngine(url: string): Promise<AthleteEngine> {

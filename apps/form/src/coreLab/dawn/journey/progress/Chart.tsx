@@ -13,11 +13,13 @@ import { g } from './tokens';
 const c = g.chart;
 export type Bar = {
   /** The whole bar, and the part of it that is workouts. */
-  value: number; main: number; tick: readonly [string, string]; name: string; ahead: boolean; busy: boolean;
+  value: number; main: number; tick: readonly [string, string]; name: string; ahead: boolean;
+  /** Holds a workout, even one that counts for nothing in this measure. */
+  trained: boolean;
 };
 
 /** A round top for the scale, so both grid lines read as clean numbers. */
-export function scaleOf(most: number) {
+function scaleOf(most: number) {
   if (most <= 0) return 0;
   const half = most / 2, size = 10 ** Math.floor(Math.log10(half));
   const step = [1, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].map(n => n * size).find(n => n >= half && Number.isInteger(n)) ?? Math.ceil(half);
@@ -60,12 +62,12 @@ function Column({ bar, order, top, plot, wide, step, lit, quiet, begun, press }:
             : <View key={value} style={[s.rule, { bottom: above, backgroundColor: value ? ground.line : ground.muted }]} />;
         })}
         {number && <Txt role="strong" center lines={1} style={{ width: step * 1.7 }}>{compact(bar.value)}</Txt>}
-        <View style={[s.stack, { width: wide, opacity: quiet ? g.quiet : 1 }]}>
-          <Animated.View style={[s.tip, { backgroundColor: ground.name === 'deep' ? g.snack.deep : g.snack.leaf }, highStyle]} />
+        <View style={[s.stack, { width: wide }]}>
+          <Animated.View style={[s.tip, { backgroundColor: quiet ? g.quiet.snack : g.snack.deep }, highStyle]} />
           {both && <View style={{ height: c.gap }} />}
-          <Animated.View style={[!extra && s.tip, { backgroundColor: ground.mark }, lowStyle]} />
+          <Animated.View style={[!extra && s.tip, { backgroundColor: quiet ? g.quiet.main : ground.mark }, lowStyle]} />
         </View>
-        {!bar.value && !bar.ahead && <View style={{ width: wide, height: c.stub, backgroundColor: bar.busy ? ground.mark : ground.track }} />}
+        {!bar.value && !bar.ahead && <View style={{ width: wide, height: c.stub, backgroundColor: !bar.trained ? ground.track : quiet ? g.quiet.main : ground.mark }} />}
       </View>
       <View style={[s.ticks, { minHeight: bar.tick[1] ? c.ticks : c.ticksOne }]}>
         <Txt role={lit ? 'strong' : 'small'} center lines={1} tone={lit ? 'ink' : 'muted'} style={d.type.small}>{bar.tick[0]}</Txt>

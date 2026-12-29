@@ -11,8 +11,6 @@ const FIGURE = Asset.fromModule(require('../../../assets/figure/figure.bin')).ur
 /** `3d=0` shows the preview as a browser without WebGL sees it. */
 const refused = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return false; } };
 
-export { athleteLoaded };
-
 /** True from the moment the figure can show on this page. */
 export function useAthleteLoaded(): boolean {
   const [loaded, setLoaded] = useState(athleteLoaded);
@@ -29,7 +27,7 @@ export function Turntable(props: StageProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<AthleteEngine | null>(null);
   const [live, setLive] = useState(false);
   const latest = useRef(props); latest.current = props;
-  const { move, playing, rounds, calm, fromStill, turnable, label, testID, handle } = props;
+  const { move, playing, rounds, calm, turnable, label, testID, handle } = props;
   const options = (): StageProps => ({ ...latest.current, onDone: () => latest.current.onDone?.(), onTurn: () => latest.current.onTurn?.() });
   useEffect(() => {
     let gone = false;
@@ -44,7 +42,7 @@ export function Turntable(props: StageProps) {
   }, []);
   useEffect(() => {
     if (host.current) engine.current?.update(host.current, options());
-  }, [move, playing, rounds, calm, fromStill, turnable]);
+  }, [move, playing, rounds, calm, turnable]);
   useEffect(() => {
     if (!handle) return undefined;
     handle.current = { turn: () => { if (host.current) engine.current?.turn(host.current); } };

@@ -68,7 +68,7 @@ function named(text: string, plan: Plan) {
 
 const week: Answer = { text: 'Your week is yours to shape. Pick the days that suit you.', offer: { kind: 'ways', ways: [{ label: 'Open Schedule', to: 'schedule' }] } };
 const variety = (during: boolean, move?: Move): Answer => during
-  ? { text: 'Good idea. Go back to your workout, tap the timer to pause, then choose “This isn’t working for me.” You can swap the exercise there and keep what you’ve logged.' }
+  ? { text: 'Good idea. Go back to your workout, pause it, then choose “This isn’t working for me.” You can swap the exercise there and keep what you’ve logged.' }
   : { text: move ? `No problem. You can swap ${move.name.toLowerCase()} for something else in Edit workout.` : 'Variety is good. You can swap any exercise in today’s workout.', offer: { kind: 'ways', ways: [{ label: 'Edit workout', to: 'edit' }] } };
 
 /**

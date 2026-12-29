@@ -38,7 +38,7 @@ function borderOf(period: Period, at: number) {
   return Math.max(weekStart(date).getTime(), month(date).getTime());
 }
 
-export function firstMoment(workouts: readonly Saved[], snacks: readonly Snack[]) {
+function firstMoment(workouts: readonly Saved[], snacks: readonly Snack[]) {
   return Math.min(...workouts.map(item => item.savedAt), ...snacks.map(item => item.at));
 }
 
@@ -90,8 +90,8 @@ export function spanOf(period: Period, back: number, now: number, workouts: read
 }
 
 /** What the chart counts: weight, plain reps for movements that never use added weight, or minutes. */
-export type Count = 'weight' | 'reps' | 'minutes';
-export type Amount = { main: number; extra: number };
+type Count = 'weight' | 'reps' | 'minutes';
+type Amount = { main: number; extra: number };
 const entriesOf = (workout: Session, only: string | null) => only ? workout.entries.filter(entry => entry.moveId === only) : workout.entries;
 
 // Each workout and snack is rounded once, here. Everything else adds these whole numbers, so bars, totals and History always agree.

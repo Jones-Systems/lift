@@ -43,7 +43,7 @@ export function WorkoutEntry({ workout, unit, open, lit, toggle, recap, resume }
         <View style={s.details}>
           <SetsDone workout={workout} unit={unit} />
           <View style={s.actions}>
-            {resume && <Button label="Resume workout" onPress={resume} wide={!large} />}
+            {resume && <Button label="Resume workout" text={large ? undefined : 'Resume'} onPress={resume} wide={!large} />}
             <Button kind="soft" label="View recap" onPress={recap} wide={!large} />
           </View>
         </View>

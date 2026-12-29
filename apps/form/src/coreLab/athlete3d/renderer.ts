@@ -2,7 +2,7 @@
 // Skinning is adapted from design/form-figure-engine/view/renderer.ts; the light, the clothes and the floor are this figure's.
 import type { Body } from '../../features/shared/figure3d/body';
 import { STRIDE } from '../../features/shared/figure3d/track';
-import { buildSurface, EYE, EYE_R, hairGLSL, type Figure } from './figure';
+import { dressing, EYE, EYE_R, hairGLSL, type Figure, type Surface } from './figure';
 import type { Movement } from './moves';
 import type { Person } from './people';
 import { kit, studio } from './tokens';
@@ -67,7 +67,7 @@ const FACE = `{
       base*=1.-uAge*skinned*(.2*fold+.13*lines+.14*crow+.16*bag);
       float lip=smoothstep(1.,.5,length(vec2(p.x/.0255,(p.y-1.5055)/(p.y>1.5055?.0085:.0105)))); base=mix(base,uLips,lip*.55*skinned);
       if(ball>0.){ float r=length(e+vec2(.0004)), dark=1.-smoothstep(.0021,.0027,r), ring=smoothstep(.0044,.0058,r); vec3 iris=mix(mix(uIris*1.25,uIris*.5,ring),vec3(.008),dark);
-        vec3 white=mix(uSkin,vec3(.55,.52,.48),.72)*(1.-.4*smoothstep(.006,.012,length(e))), seen=mix(white,iris,(1.-smoothstep(.0056,.0064,r))*step(0.,eye.z)); seen*=1.-.6*smoothstep(-.004,.005,e.y); base=mix(base,seen,ball); gloss=mix(gloss,.35,ball); flesh*=1.-ball; }
+        vec3 white=mix(uSkin,vec3(.5,.47,.43),.66)*(1.-.4*smoothstep(.006,.012,length(e))), seen=mix(white,iris,(1.-smoothstep(.0056,.0064,r))*step(0.,eye.z)); seen*=1.-.6*smoothstep(-.004,.005,e.y); base=mix(base,seen,ball); gloss=mix(gloss,.35,ball); flesh*=1.-ball; }
     }`;
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vRest, vShadow; in vec4 vExtra;
@@ -151,7 +151,7 @@ export class AthleteRenderer {
   /** Canvas pixels per layout pixel. */ scale = 1;
   onRestored?: () => void;
   private gl!: WebGL2RenderingContext; private lost = false;
-  private programs = new Map<string, Prog>(); private forms = new Map<string, Mesh>();
+  private programs = new Map<string, Prog>(); private forms = new Map<string, Mesh>(); private making = new Map<string, Generator<void, Surface>>();
   private boneTex!: WebGLTexture; private shadowTex!: WebGLTexture; private shadowFbo!: WebGLFramebuffer; private laid!: { tex: WebGLTexture; fbo: WebGLFramebuffer }[];
   private rod!: Mesh; private box!: Mesh; private plane!: Mesh; private none!: WebGLVertexArrayObject;
   private readonly palette: Float32Array; private readonly fore = new Float32Array(12); private readonly from = new Float32Array(LIMBS * 4); private readonly to = new Float32Array(LIMBS * 4);
@@ -177,16 +177,24 @@ export class AthleteRenderer {
     this.laid = [0, 1].map(() => { const tex = texture(gl.RGBA8, FLOOR, FLOOR, gl.LINEAR); return { tex, fbo: target(gl.COLOR_ATTACHMENT0, tex) }; });
   }
   /** Dresses a person ahead of time. */
-  prepare(person: Person): void { if (!this.lost) this.form(person); }
-  private form(person: Person): Mesh {
-    const hit = this.forms.get(person.id); if (hit) return hit;
-    const gl = this.gl, f = buildSurface(this.figure, person.build), vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
+  prepare(person: Person): void { while (!this.dress(person)); }
+  /** Whether this person is dressed and ready to draw. */
+  dressed(person: Person): boolean { return this.lost || this.forms.has(person.id); }
+  /** Does the next part of dressing a person, and says whether they are ready. */
+  dress(person: Person): boolean {
+    if (this.dressed(person)) return true;
+    const work = this.making.get(person.id) ?? dressing(this.figure, person.build), step = work.next(); this.making.set(person.id, work);
+    if (step.done) { this.making.delete(person.id); this.form(person, step.value); }
+    return !!step.done;
+  }
+  private form(person: Person, f: Surface): void {
+    const gl = this.gl, vao = gl.createVertexArray()!; gl.bindVertexArray(vao);
     const fill = (data: ArrayBufferView) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data as ArrayBufferView<ArrayBuffer>, gl.STATIC_DRAW); };
     for (const [at, size, data] of [[0, 3, f.pos], [3, 3, f.nor], [4, 4, f.extra], [5, 3, f.rest]] as const) { fill(data); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, 0, 0); }
     fill(f.bones); gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 4, gl.UNSIGNED_BYTE, 0, 0);
     fill(f.weights); gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, f.indices as Uint32Array<ArrayBuffer>, gl.STATIC_DRAW); gl.bindVertexArray(null);
-    const made = { vao, count: f.indices.length }; this.forms.set(person.id, made); return made;
+    this.forms.set(person.id, { vao, count: f.indices.length });
   }
   private mesh(m: { v: number[]; i: number[] }): Mesh {
     const gl = this.gl, vao = gl.createVertexArray()!; gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(m.v), gl.STATIC_DRAW);
@@ -234,7 +242,7 @@ export class AthleteRenderer {
     const gl = this.gl; if (this.lost) return;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight, W = Math.round(w * this.scale), H = Math.round(h * this.scale); if (W < 2 || H < 2) return;
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const form = this.form(person); this.writePose(row);
+    this.prepare(person); const form = this.forms.get(person.id)!; this.writePose(row);
     // The lamp stands high to the left of the camera and goes round with it, as in a studio with the person on a turntable.
     const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), L = unit([-0.5 * cy + 0.62 * sy, 0.98, 0.5 * sy + 0.62 * cy]), steep = unit([L[0] * 0.42, L[1], L[2] * 0.42]), { vp, eye } = this.camera(view, w, h);
     const reach = view.reach, spot = [0, view.middle, reach + 0.55], parts = this.parts(row, movement, eye);

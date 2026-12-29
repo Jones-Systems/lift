@@ -34,15 +34,18 @@ export function readFigure(header: FigureHeader, bin: ArrayBuffer): Figure {
 const HEM = 0.872, WAIST = 0.93, SLEEVE = 0.74, CUFF = 0.1, KNEE = 0.2;
 /** How far below its neckline a point of the skin lies. */
 const neckline = (x: number, y: number, z: number) => 1.456 - 0.056 * smooth(-0.045, 0.075, z) + 1.6 * x * x - y;
-/** Below 0 inside the hair: how far a point lies under the hairline, which runs over the brow, down before the ear, over it and on to the nape. */
+/** Below 0 inside the hair: how far a point lies under the hairline, which runs over the brow, down before the ear, over it and on to the nape. The ear itself has none. */
 export function hairAt(x: number, y: number, z: number, recede: number): number {
   const a = Math.atan2(Math.abs(x), z - 0.02);
-  return 1.638 + 0.014 * recede + (0.008 + 0.014 * recede) * smooth(0.2, 0.7, a) - (0.084 + 0.028 * recede) * smooth(0.82, 1.2, a) + 0.046 * smooth(1.3, 1.42, a) - 0.054 * smooth(1.58, 1.76, a) - 0.046 * smooth(1.8, 2.3, a) - y;
+  return 1.638 + 0.014 * recede + (0.008 + 0.014 * recede) * smooth(0.2, 0.7, a) - (0.084 + 0.028 * recede) * smooth(0.82, 1.2, a) + 0.018 * smooth(1.24, 1.32, a) - 0.026 * smooth(1.6, 1.78, a) - 0.046 * smooth(1.8, 2.3, a) - y
+    + 0.06 * smooth(0.0785, 0.081, Math.abs(x)) * smooth(1.594, 1.588, y);
 }
 export const hairGLSL = `float hairAt(vec3 p, float r){ float a=atan(abs(p.x),p.z-.02);
-  return 1.638+.014*r+(.008+.014*r)*smoothstep(.2,.7,a)-(.084+.028*r)*smoothstep(.82,1.2,a)+.046*smoothstep(1.3,1.42,a)-.054*smoothstep(1.58,1.76,a)-.046*smoothstep(1.8,2.3,a)-p.y; }`;
+  return 1.638+.014*r+(.008+.014*r)*smoothstep(.2,.7,a)-(.084+.028*r)*smoothstep(.82,1.2,a)+.018*smoothstep(1.24,1.32,a)-.026*smoothstep(1.6,1.78,a)-.046*smoothstep(1.8,2.3,a)-p.y
+    +.06*smoothstep(.0785,.081,abs(p.x))*(1.-smoothstep(1.588,1.594,p.y)); }`;
 
-export function buildSurface(fig: Figure, build: Build): Surface {
+/** Dresses a person. It pauses between its parts, so whoever runs it can let the screen draw in between. */
+export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   const { count, base, joints, indices } = fig, pos = base.slice(), arm = new Float32Array(count), head = new Float32Array(count), hand = new Float32Array(count);
   const isArm = joints.map(n => /^(hum|ulna|rad|elbH|hand|th[ABC]|[imrl]\d)/.test(n)), isHand = joints.map(n => /^(hand|th[ABC]|[imrl]\d)/.test(n)), isHead = joints.map(n => n === 'head');
   for (let v = 0; v < count; v += 1) for (let j = 0; j < 4; j += 1) { const w = fig.weights[v * 4 + j] / 255, b = fig.bones[v * 4 + j]; if (isArm[b]) arm[v] += w; if (isHead[b]) head[v] += w; if (isHand[b]) hand[v] += w; }
@@ -75,6 +78,7 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     pos[v * 3 + 1] += ey * c - ez * n - ey; pos[v * 3 + 2] += ey * n + ez * c - ez;
   }
 
+  yield;
   // Where each garment lies, in metres to its nearest edge.
   const tee = new Float32Array(count), legs = new Float32Array(count);
   for (let v = 0; v < count; v += 1) {
@@ -90,16 +94,19 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   const hip = J('femL'), knee = J('tibL'), ankle = J('footL'), middle = (): [number, number] => [0, 0.015];
   const line = (side: number) => (y: number): [number, number] => { const [a, b] = y > knee[1] ? [hip, knee] : [knee, ankle], t = Math.min(1.2, Math.max(-0.2, (a[1] - y) / (a[1] - b[1]))); return [side * (a[0] + (b[0] - a[0]) * t), a[2] + (b[2] - a[2]) * t]; };
   const over = drape(trunkPoints, 0.8, 1.32, middle, y => 0.009 + 0.01 * smooth(1.05, 0.88, y), a => 0.3 + 0.2 * Math.cos(a) ** 2);
-  const hips = drape(trunkPoints, 0.74, 0.96, middle, y => 0.005 - 0.014 * smooth(0.885, 0.925, y), () => 0.4, 10), leg: Record<number, ReturnType<typeof drape>> = { 1: drape(legPoints[1], 0.02, 0.84, line(1), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11, 44), [-1]: drape(legPoints[-1], 0.02, 0.84, line(-1), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11, 44) };
+  const hips = drape(trunkPoints, 0.74, 0.96, middle, y => 0.005 - 0.014 * smooth(0.885, 0.925, y), () => 0.4, 10), leg: Record<number, ReturnType<typeof drape>> = {}; yield;
+  for (const side of [1, -1]) { leg[side] = drape(legPoints[side], 0.02, 0.84, line(side), y => 0.007 + 0.012 * smooth(0.42, 0.14, y), () => 0.11, 44); yield; }
   // A point almost on a line would leave a sliver there, so it counts as outside and its neighbours close the gap.
   for (const line of [tee, legs]) for (let v = 0; v < count; v += 1) if (line[v] > 0 && line[v] < 0.0035) line[v] = -1e-6;
   const source = { rest: base, indices, bones: fig.bones, weights: fig.weights, ao: fig.ao };
 
   const top = cutShell(source, pos, tee), pants = cutShell(source, pos, legs);
+  yield;
   // Every edge point goes exactly on its line first, so a hem is straight and a cuff level.
   const seam = (v: number, by: number, way: readonly number[]) => { for (let k = 0; k < 3; k += 1) top.pos[v * 3 + k] += way[k] * by; }, along = (v: number) => axis.map((a, k) => (k || top.rest[v * 3] > 0 ? a : -a) / long);
   for (let v = 0; v < top.hem.length; v += 1) if (top.hem[v] < 1e-5) { const x = top.rest[v * 3], y = top.rest[v * 3 + 1], z = top.rest[v * 3 + 2]; if (share(top, v, isArm) > 0.5) seam(v, (SLEEVE - ((Math.abs(x) - shoulder[0]) * axis[0] + (y - shoulder[1]) * axis[1] + (z - shoulder[2]) * axis[2]) / long / long) * long, along(v)); else if (y < 1.1) seam(v, HEM - y, [0, 1, 0]); else seam(v, neckline(x, y, z), [0, 1, 0]); }
-  const cutAt = top.pos.slice(); relax(top.pos, 3, top.indices, 46, loose(top)); relax(pants.pos, 3, pants.indices, 30, loose(pants).map((k, v) => k * smooth(0.62, 0.76, pants.rest[v * 3 + 1]))); relax(top.ao, 1, top.indices, 12); relax(pants.ao, 1, pants.indices, 12);
+  const cutAt = top.pos.slice(); relax(top.pos, 3, top.indices, 46, loose(top)); yield; relax(pants.pos, 3, pants.indices, 30, loose(pants).map((k, v) => k * smooth(0.62, 0.76, pants.rest[v * 3 + 1]))); relax(top.ao, 1, top.indices, 12); relax(pants.ao, 1, pants.indices, 12);
+  yield;
   // The tee: sleeves stand off the arm, the trunk hangs from chest and shoulder blades.
   // Near a hem, points may move out or in but not across it, or the edge would fray.
   for (let v = 0; v < top.hem.length; v += 1) { const o = v * 3, stay = 1 - smooth(0.008, 0.03, top.hem[v]); if (stay > 0) { const way = share(top, v, isArm) > 0.5 ? along(v) : [0, 1, 0], off = way.reduce((m, w, k) => m + w * (cutAt[o + k] - top.pos[o + k]), 0) * stay; for (let k = 0; k < 3; k += 1) top.pos[o + k] += way[k] * off; } }
@@ -113,6 +120,7 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     // The hem goes with the hips, not with the thighs.
     const w = new Map<number, number>(); for (let k = 0; k < 4; k += 1) { const b = top.bones[v * 4 + k], x = top.weights[v * 4 + k]; if (thigh[b]) { w.set(b, (w.get(b) ?? 0) + x * 0.45); w.set(n, (w.get(n) ?? 0) + x * 0.55); } else w.set(b, (w.get(b) ?? 0) + x); } setWeights(top, v, w);
   }
+  yield;
   const pantsUp = normals(pants.pos, pants.indices), shank: Record<number, number> = {}; joints.forEach((b, i) => { if (/^(foot|toe)/.test(b)) shank[i] = joints.indexOf('tib' + b.slice(-1)); });
   for (let o = 0; o < pants.pos.length; o += 1) pants.pos[o] += pantsUp[o] * 0.004;
   // The shin has edges that cloth does not follow, so its points gather there. Between fittings they spread out evenly again.
@@ -120,6 +128,7 @@ export function buildSurface(fig: Figure, build: Build): Surface {
   const reach = (o: number) => { const y = pants.rest[o + 1], cuff = 0.034 + 0.046 * smooth(-0.05, 0.02, pants.rest[o + 2]), t = pants.hem[o / 3] < 1e-5 ? 0 : (y - CUFF) / (KNEE - CUFF); if (y < KNEE) pants.pos[o + 1] = cuff + (KNEE - cuff) * Math.max(0, t); };
   const free = pants.hem.map((h, v) => smooth(0.001, 0.02, h) * smooth(CUFF, KNEE, pants.rest[v * 3 + 1]));
   for (let round = 0; round < 5; round += 1) {
+    yield;
     if (round) relax(pants.pos, 3, pants.indices, 8, free);
     for (let o = 0; o < pants.pos.length; o += 3) {
       const y = pants.rest[o + 1], side = pants.rest[o] > 0 ? 1 : -1, high = smooth(0.75, 0.84, y), was = [pants.pos[o], pants.pos[o + 2]]; reach(o); hang(pants.pos, o, leg[side], 1); const lower = [pants.pos[o], pants.pos[o + 2]]; pants.pos[o] = was[0]; pants.pos[o + 2] = was[1]; hang(pants.pos, o, hips, 1);
@@ -133,11 +142,13 @@ export function buildSurface(fig: Figure, build: Build): Surface {
     const [ax, az] = leg[side].axis(y), out = Math.hypot(pants.pos[o] - ax * (1 - high), pants.pos[o + 2] - az) || 1; pants.pos[o] += (pants.pos[o] - ax * (1 - high)) / out * fold; pants.pos[o + 2] += (pants.pos[o + 2] - az) / out * fold;
     const w = new Map<number, number>(); for (let k = 0; k < 4; k += 1) { const b = shank[pants.bones[v * 4 + k]] ?? pants.bones[v * 4 + k]; w.set(b, (w.get(b) ?? 0) + pants.weights[v * 4 + k]); } setWeights(pants, v, w);
   }
+  yield;
   relax(top.pos, 3, top.indices, 3); relax(pants.pos, 3, pants.indices, 3); relax(pants.pos, 3, pants.indices, 9, free);
   for (let v = 0; v < top.hem.length; v += 1) { const o = v * 3, stay = 1 - smooth(0.012, 0.035, top.hem[v]); if (stay > 0) { const way = share(top, v, isArm) > 0.5 ? along(v) : [0, 1, 0]; seam(v, way.reduce((m, w, k) => m + w * (cutAt[o + k] - top.pos[o + k]), 0) * stay, way); } }
   for (let o = 0; o < pants.pos.length; o += 3) reach(o);
   even(top, 70); even(pants, 40);
 
+  yield;
   // What clothes cover is left out, so nothing can poke through them.
   const hidden = (v: number) => tee[v] > 0.03 || (arm[v] < 0.5 && base[v * 3 + 1] < HEM + 0.03);
   const keep: number[] = []; for (let i = 0; i < indices.length; i += 3) if (!(hidden(indices[i]) && hidden(indices[i + 1]) && hidden(indices[i + 2]))) keep.push(indices[i], indices[i + 1], indices[i + 2]);
