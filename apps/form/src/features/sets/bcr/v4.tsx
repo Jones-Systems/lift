@@ -17,7 +17,7 @@ type Check = { at: number; talk: Talk };
 function Track({ checks, total, on, onPick }: { checks: readonly Check[]; total: number; on?: number | null; onPick?: (i: number) => void }) {
   const { look } = useEnv();
   return (
-    <View style={[st.row, { alignItems: 'flex-end', gap: sp.s4, height: 116 }]}>
+    <View style={[st.row, { alignItems: 'flex-end', gap: sp.s4, height: sp.track }]}>
       {checks.map((c, i) => {
         const long = (checks[i + 1]?.at ?? total) - c.at, bar = <View style={{ height: 32 + 32 * TALKS.indexOf(c.talk), borderRadius: sp.s12, backgroundColor: on === i ? look.accent : look.mid }} />;
         return onPick ? <Tap key={c.at} role="radio" on={on === i} label={`From minute ${Math.round(c.at / 60)}: ${TALK[c.talk].say}. Change it`} onPress={() => onPick(i)} style={{ flex: Math.max(60, long), minWidth: sp.s44, justifyContent: 'flex-end', height: '100%' }}>{bar}</Tap> : <View key={c.at} style={{ flex: Math.max(60, long) }}>{bar}</View>;
@@ -35,7 +35,7 @@ function Walk({ start, aim, onDone }: { start: string; aim: Talk; onDone: (check
   const answer = (talk: Talk) => { setChecks([...checks, { at, talk }]); setMeant(false); setAsking(false); setLine((line + 1) % LINES.length); setNext(at + (TALKS.indexOf(talk) > TALKS.indexOf(aim) ? 90 : EVERY)); };
   if (asking) return (
     <Stage bg={look.quiet} time="3:32" scroll={false} foot={<StopLine />}>
-      <Box flex={1} ju="center" g={10}><Box row g={8} al="center"><I name="volume-2" c={look.soft} size={20} /><T c={look.soft}>Say this out loud</T></Box><T s={short ? 27 : 32} f="display" head live>{LINES[line]}</T></Box>
+      <Box flex={1} ju="center" g={10}><Box row g={8} al="center"><I name="message-circle" c={look.soft} size={20} /><T c={look.soft}>Say this out loud</T></Box><T s={short ? 27 : 32} f="display" head live>{LINES[line]}</T></Box>
       <Box g={8}>
         {TALKS.map((t) => (
           <Tap key={t} label={`${ANSWERS[t].big}. ${ANSWERS[t].small}`} onPress={() => answer(t)} style={{ minHeight: short ? 82 : 112, borderRadius: look.radius, backgroundColor: look.paper, paddingHorizontal: sp.s20 }}>
@@ -59,8 +59,8 @@ function Walk({ start, aim, onDone }: { start: string; aim: Talk; onDone: (check
           <Box row g={14} al="center"><Level talk={now} size={34} /><Box flex={1}><T s={24} f="strong" live>{over ? 'Harder than you meant' : now === aim ? 'Right where you meant it' : 'Easier than you meant'}</T></Box></Box>
           <T s={20}>{over ? 'Slow down until a whole sentence comes out. Nothing is lost by it.' : now === aim ? 'Keep the pace where talking works and singing doesn’t.' : 'That’s fine. Lengthen your stride if you’d like more.'}</T>
         </Rise>
-        <View style={st.row}><Btn kind="text" icon="volume-2" label="Check me now" onPress={() => setAsking(true)} /></View>
-        <T s={16} c={look.soft}>Next line in about {Math.max(1, Math.ceil((next - at) / 60))} min. Your phone taps once, so it can stay in your pocket. Sample walk, sped up.</T>
+        <View style={st.row}><Btn kind="text" icon="message-circle" label="Check me now" onPress={() => setAsking(true)} /></View>
+        <T s={16} c={look.soft}>Next line in about {Math.max(1, Math.ceil((next - at) / 60))} min. Your phone taps you once, without a sound. Sample walk, sped up.</T>
       </Box>
     </Stage>
   );

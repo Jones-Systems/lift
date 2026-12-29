@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { TextInput, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Rect } from 'react-native-svg';
 import { clock, readPulse, samplePulse, TALK, TALKS, totals, WEEK, type Beat, type Talk } from './cardio';
-import { Bar, Box, Btn, Elsewhere, I, Level, Rise, Stage, st, StopLine, T, Tabs, Tap, useEnv, useWalk, type TabId, type VersionProps } from './kit';
+import { Bar, Box, Btn, Elsewhere, I, Level, Rise, Stage, st, StopLine, T, Tabs, Tap, Toggle, useEnv, useWalk, type TabId, type VersionProps } from './kit';
 import { sp } from './tokens';
 
 type Range = { low: number; high: number } | null;
@@ -59,7 +59,7 @@ function TalkBar({ value, onPick, tall }: { value: Talk | null; onPick: (t: Talk
 }
 
 function Moving({ from, watch, range, onHide, onDone }: { from: number; watch: boolean; range: Range; onHide: () => void; onDone: (at: number, pins: readonly Pin[]) => void }) {
-  const { look, short } = useEnv(), [run, setRun] = useState(true), [at] = useWalk(from, run, 10), [pins, setPins] = useState<readonly Pin[]>([{ at: 300, talk: 'talk' }]), last = pins[pins.length - 1].talk;
+  const { look, short } = useEnv(), [run, setRun] = useState(true), [at] = useWalk(from, run, 10), [pins, setPins] = useState<readonly Pin[]>(from > 300 ? [{ at: 300, talk: 'talk' }] : []), last = pins[pins.length - 1]?.talk ?? null;
   const now = Math.floor(at / 10) * 10, back = Array.from({ length: 14 }, (_, i) => ({ at: now - (13 - i) * 10, bpm: samplePulse(Math.max(0, now - (13 - i) * 10)) })), read = readPulse(back), here = read[read.length - 1], good = [...read].reverse().findIndex((r) => r.state === 'ok'), lastGood = good < 0 ? null : read[read.length - 1 - good].bpm;
   const note = here.state === 'lost' ? { title: 'No signal', text: lastGood ? `Last reading ${lastGood}, ${good * 10} seconds ago. Go by talking.` : 'Nothing for over two minutes. Go by talking.' } : here.state === 'odd' ? { title: 'Not right', text: `The strap says ${here.bpm}. A pulse doesn’t jump that far in ten seconds, so it’s left out.` } : null;
   return (
@@ -67,7 +67,7 @@ function Moving({ from, watch, range, onHide, onDone }: { from: number; watch: b
       <Box g={8}>
         <T f="strong">How is talking right now?</T>
         <TalkBar value={last} tall={!watch && !short} onPick={(talk) => setPins([...pins, { at, talk }])} />
-        <T s={16} live>{last === 'words' ? 'Harder than an easy day needs. Ease off until a sentence comes out.' : last === 'talk' ? 'Good. These minutes count.' : 'Easy. Pick it up a little if you want these minutes to count.'}</T>
+        <T s={16} live>{last === 'words' ? 'Harder than an easy day needs. Ease off until a sentence comes out.' : last === 'talk' ? 'Good. These minutes count.' : last ? 'Easy. Pick it up a little if you want these minutes to count.' : 'Tap one once you’ve warmed up.'}</T>
         <Box row g={8}><Btn grow kind="quiet" bg={look.raised} label={run ? 'Pause' : 'Carry on'} onPress={() => setRun(!run)} /><Btn grow label="Finish" onPress={() => onDone(at, pins)} /></Box>
         <StopLine />
       </Box>
@@ -78,7 +78,7 @@ function Moving({ from, watch, range, onHide, onDone }: { from: number; watch: b
           <>
             {note ? <Rise id={note.title}><T s={short ? 44 : 56} f="display" lh={1.1} live>{note.title}</T><T>{note.text}</T></Rise>
               : <Box row al="flex-end" g={8}><T s={short ? 84 : 112} f="display" num lh={1}>{here.bpm}</T><Box pb={14}><T f="strong">beats a minute</T></Box></Box>}
-            <T s={16} c={look.soft}>{SOURCE}, {here.state === 'ok' ? `${Math.floor(at % 10) % 4 + 1} seconds old` : here.state === 'lost' ? 'waiting for it' : 'reading left out'}</T>
+            <T s={16} c={look.soft}>{SOURCE}, {here.state === 'ok' ? `${2 + (Math.floor(at / 5) % 3)} seconds old` : here.state === 'lost' ? 'waiting for it' : 'reading left out'}</T>
             {short ? null : <Trace from={Math.max(0, now - 420)} until={now} range={range} pins={pins} high={96} />}
             {note ? <Btn kind="text" label="Hide pulse for today" onPress={onHide} /> : null}
           </>
@@ -92,18 +92,18 @@ export default function V8({ start }: VersionProps) {
   const { look, short } = useEnv(), [tab, setTab] = useState<TabId>('today'), [screen, setScreen] = useState(['moving', 'lost', 'odd', 'nowatch'].includes(start) ? 'moving' : start === 'range' ? 'today' : start);
   const [watch, setWatch] = useState(start !== 'nowatch'), [range, setRange] = useState<Range>(start === 'today' || start === 'range' ? null : { low: 104, high: 124 }), [editing, setEditing] = useState(start === 'range'), [result, setResult] = useState<{ at: number; pins: readonly Pin[] }>({ at: 1500, pins: [{ at: 300, talk: 'talk' }, { at: 660, talk: 'words' }, { at: 960, talk: 'talk' }] }), [felt, setFelt] = useState<Talk>('talk');
   if (tab !== 'today') return <Elsewhere tab={tab} onGo={setTab} />;
-  if (screen === 'moving') return <Moving from={start === 'lost' ? 790 : start === 'odd' ? 1082 : start === 'today' || start === 'range' ? 20 : 600} watch={watch} range={range} onHide={() => setWatch(false)} onDone={(at, pins) => { setResult({ at: Math.max(120, at), pins }); setFelt(pins[pins.length - 1].talk); setScreen('done'); }} />;
+  if (screen === 'moving') return <Moving from={start === 'lost' ? 790 : start === 'odd' ? 1082 : start === 'today' || start === 'range' ? 20 : 600} watch={watch} range={range} onHide={() => setWatch(false)} onDone={(at, pins) => { setResult({ at: Math.max(120, at), pins }); setFelt(pins[pins.length - 1]?.talk ?? 'talk'); setScreen('done'); }} />;
   const week = totals(WEEK), tabs = <Tabs at="today" onGo={(t) => { setTab(t); if (t === 'today') setScreen('today'); }} />;
   if (screen === 'done') {
     const minutes = Math.round(result.at / 60), beats = Array.from({ length: Math.floor(result.at / 10) }, (_, i) => ({ at: i * 10, bpm: samplePulse(i * 10) })), read = readPulse(beats), ok = read.filter((r) => r.state === 'ok').map((r) => r.bpm!), lost = read.filter((r) => r.state === 'lost').length * 10, odd = read.filter((r) => r.state === 'odd').length;
     return (
       <Stage time="8:41" id="done" foot={<Btn label="Keep this walk" onPress={() => setScreen('later')} />}>
         <Box g={short ? 12 : 18} pt={12}>
-          <Box row al="flex-end" ju="space-between" wrap g={8}><Box><T s={52} f="display" num head>{minutes} min</T><T>{TALK[felt].counts ? `Adds ${minutes * TALK[felt].counts} to your week` : 'Easy, beside the 150'}</T></Box>{watch ? <Box al="flex-end"><T s={26} f="display" num>{Math.min(...ok)}–{Math.max(...ok)}</T><T s={16} c={look.soft}>sample pulse, chest strap</T></Box> : null}</Box>
+          <Box row al="flex-end" ju="space-between" g={8}><Box flex={1}><T s={52} f="display" num head>{minutes} min</T><T>{TALK[felt].counts ? `Adds ${minutes * TALK[felt].counts} to your week` : 'Easy, beside the 150'}</T></Box>{watch ? <Box al="flex-end"><T s={26} f="display" num>{Math.min(...ok)}–{Math.max(...ok)}</T><T c={look.soft}>beats a minute</T></Box> : null}</Box>
           {watch ? <Trace from={0} until={result.at} range={range} pins={result.pins} high={short ? 120 : 170} /> : null}
-          {watch ? <T s={16} c={look.soft}>{lost ? `The gap is ${clock(lost)} without a signal. ` : ''}{odd ? `${odd} readings couldn’t be right; they’re the hollow dots. ` : ''}Neither changes your minutes.</T> : null}
+          {watch ? <T s={16} c={look.soft}>{SOURCE}. {lost ? `The gap is ${clock(lost)} without a signal. ` : ''}{odd ? `${odd} readings couldn’t be right; they’re the hollow dots. ` : ''}None of it changes your minutes.</T> : null}
           <Box g={8}>
-            <T s={20} f="strong">What you said on the way</T>
+            <T s={20} f="strong">{result.pins.length ? 'What you said on the way' : 'You didn’t say how talking went, so choose below.'}</T>
             {result.pins.map((p) => { const bpm = samplePulse(p.at); return <Box key={p.at} row al="center" g={12}><Level talk={p.talk} size={22} /><Box flex={1}><T lh={1.3}>{TALK[p.talk].say}</T></Box><T num c={look.soft}>{clock(p.at)}{watch && bpm && bpm < 180 ? `, pulse ${bpm}` : ''}</T></Box>; })}
           </Box>
           <Box g={8}><T s={20} f="strong">And as a whole?</T><TalkBar value={felt} onPick={setFelt} /></Box>
@@ -127,10 +127,7 @@ export default function V8({ start }: VersionProps) {
         <Box g={short ? 16 : 24} mt={short ? 8 : 16}>
           <Box g={8}><Box row al="flex-end" g={8}><T s={56} f="display" num>{week.counted}</T><Box pb={8}><T>of about 150 min</T></Box><Box flex={1} al="flex-end" pb={8}><T num>Lifted {week.lifted} of 2</T></Box></Box><Bar share={week.counted / 150} h={10} /></Box>
           <Box g={10}>
-            <Tap role="checkbox" on={watch} label="Show pulse while I move" onPress={() => setWatch(!watch)}>
-              <Box row al="center" g={12}><Box flex={1}><T s={20} f="strong">Show pulse while I move</T><T c={look.soft}>{watch ? `${SOURCE}, 6 seconds old` : 'Off. Works the same without a watch.'}</T></Box>
-                <View style={{ width: sp.s56, height: sp.s32, borderRadius: sp.s16, padding: sp.s4, backgroundColor: watch ? look.accent : look.quiet2, alignItems: watch ? 'flex-end' : 'flex-start' }}><View style={{ width: sp.s24, height: sp.s24, borderRadius: sp.s12, backgroundColor: look.raised }} /></View></Box>
-            </Tap>
+            <Toggle on={watch} label="Show pulse while I move" line={watch ? `${SOURCE}, 6 seconds old` : 'Off. Works the same without a watch.'} onPress={() => setWatch(!watch)} />
             {watch ? <Tap label="Your own range" onPress={() => setEditing(!editing)}><Box row al="center" g={12}><Box flex={1}><T s={20} f="strong">Your own range</T><T c={look.soft}>{range ? `${range.low} to ${range.high}, set by you` : 'Not set. You don’t need one.'}</T></Box><I name={editing ? 'chevron-up' : 'chevron-down'} c={look.soft} /></Box></Tap> : null}
             {watch && editing ? <RangeEditor range={range} onChange={setRange} /> : null}
           </Box>

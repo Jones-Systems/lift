@@ -10,7 +10,7 @@ Nothing reads a watch, a health store, a microphone or an account, and nothing i
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Standard | The phone notices outings; you say how each felt | Memory of talking | Notices | Minutes | Nothing |
 | 2 | Standard | Say how long you have, see what fits | Talking pace | Suggests on request | Days you moved | Minutes left, turn round |
-| 3 | Standard | One sentence is the entry | Your words | You tell it | A diary in your words | Time and a voice |
+| 3 | Standard | One sentence is the entry | Your words | You tell it | A diary in your words | Time and short written answers |
 | 4 | Standard | Say a line out loud now and then | The talk test itself | You start it | Minutes by answer | One line, three large answers |
 | 5 | Refined | Each place keeps its own history | Last time, same place | You choose a place | Outings | The place and “I’m back” |
 | 6 | Refined | One small walk after something you already do | Can you chat | Asks once an evening | Evenings | When to turn round |
@@ -56,6 +56,12 @@ Nothing reads a watch, a health store, a microphone or an account, and nothing i
 Every moving screen has “Chest pressure, faint, or unusually breathless? Stop and get help”. It pauses the walk and opens a
 screen that says to sit down, with a call button (inert here) and a card to show someone nearby. The exact wording needs a
 clinician’s review before release.
+
+## Voice and sound
+
+Nothing in the set makes a sound. Talking to the app starts off and is switched on by the person (3 while walking, 9 in the
+session setup; the microphone button in 3 is itself the switch). Every reply is written on the screen, and every spoken word
+has a button that does the same. In 4 the person speaks, not the phone, and the reminder is a silent tap.
 
 ## Look
 

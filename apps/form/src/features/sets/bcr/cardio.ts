@@ -64,7 +64,8 @@ export type Heard = Readonly<{ parts: readonly Part[]; kind: Kind | null; minute
 const NUMBER: Record<string, number> = { five: 5, ten: 10, fifteen: 15, twenty: 20, 'twenty-five': 25, thirty: 30, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60 };
 const FINDERS: readonly { is: NonNullable<Part['is']>; find: RegExp }[] = [
   { is: 'minutes', find: /an hour and a half|half an hour|quarter of an hour|three quarters of an hour|an hour|(?:\d+|twenty-five|forty-five|five|ten|fifteen|twenty|thirty|forty|fifty|sixty)[ -]?(?:minutes|minute|mins|min)\b/i },
-  { is: 'talk', find: /could(?: just about| still)? (?:talk|chat)|chatt(?:ed|ing)(?: all the way| the whole way)?|could(?:n’t|n't| not) (?:talk|speak)|out of breath|a few words|had to stop(?: to breathe| for breath)?|puffed|could have sung|(?:nice and |very )?(?:easy|gentle|slow)\b/i },
+  { is: 'talk', find: /could have sung|could(?: just about| still)? (?:talk|chat)(?:, not sing)?|could(?:n’t|n't| not) (?:talk|speak)|could only say a few words|only a few words(?: came)?(?: at a time)?|a few words|chatt(?:ed|ing)(?: all the way| the whole way)?|out of breath|had to stop(?: to breathe| for breath)?|puffed/i },
+  { is: 'talk', find: /(?:nice and |very )?(?:easy|gentle|slow)\b/i },
   { is: 'hills', find: /\b(?:very )?hilly\b|uphill|up (?:the|a) hill|steep|hills?\b/i },
   { is: 'kind', find: /walk(?:ed|ing)?|stroll(?:ed)?|sw[aiu]m(?:ming)?|lengths|rode|ride|bik(?:e|ed|ing)|cycl(?:e|ed|ing)|stairs|shops?|errands?/i },
 ];
@@ -78,7 +79,7 @@ function readMinutes(text: string): number | null {
   const digits = /\d+/.exec(t); if (digits) return Number(digits[0]);
   const word = t.split(/ |-(?=min)/)[0]; return NUMBER[word] ?? null;
 }
-const readTalk = (text: string): Talk => (/not|n’t|n't|breath|few words|puffed|had to stop/i.test(text) ? 'words' : /sung|easy|gentle|slow/i.test(text) ? 'sing' : 'talk');
+const readTalk = (text: string): Talk => (/not (?:talk|speak)|n’t|n't|breath|few words|puffed|had to stop/i.test(text) ? 'words' : /sung|easy|gentle|slow/i.test(text) ? 'sing' : 'talk');
 const readKind = (text: string): Kind => (/sw|length/i.test(text) ? 'swim' : /rode|ride|bik|cycl/i.test(text) ? 'ride' : /stair/i.test(text) ? 'stairs' : /shop|errand/i.test(text) ? 'errand' : 'walk');
 
 /** Reads one plain sentence. It marks the words it understood and never guesses what is missing. */
@@ -87,7 +88,7 @@ export function readSentence(sentence: string): Heard {
   for (const { is, find } of FINDERS) {
     const hit = find.exec(sentence); if (!hit) continue;
     const from = hit.index, to = from + hit[0].length;
-    if (!found.some((f) => from < f.to && to > f.from)) found.push({ is, from, to });
+    if (!found.some((f) => f.is === is || (from < f.to && to > f.from))) found.push({ is, from, to });
   }
   found.sort((a, b) => a.from - b.from);
   const parts: Part[] = []; let at = 0;
@@ -97,6 +98,16 @@ export function readSentence(sentence: string): Heard {
   const kind = get('kind'), minutes = get('minutes'), talk = get('talk');
   return { parts, kind: kind ? readKind(kind) : null, minutes: minutes ? readMinutes(minutes) : null, talk: talk ? readTalk(talk) : null, hills: !!get('hills'),
     now: /^\s*(?:i’m |i'm )?(?:going|off|about to|heading|starting)\b/i.test(sentence) };
+}
+
+/** Changes the sentence itself, so what is kept always reads the way it was understood. */
+export function fixSentence(sentence: string, fix: { minutes?: number; talk?: Talk }): string {
+  const { parts } = readSentence(sentence), swap = (is: Part['is'], text: string) => parts.map((p) => (p.is === is ? text : p.text)).join('');
+  if (fix.minutes !== undefined) return parts.some((p) => p.is === 'minutes') ? swap('minutes', `${fix.minutes} minutes`) : `${sentence}, ${fix.minutes} minutes`;
+  if (!fix.talk) return sentence;
+  const said = parts.find((p) => p.is === 'talk')?.text, plain = { sing: 'could have sung', talk: 'could talk, not sing', words: 'could only say a few words' } as const;
+  // "Slow" or "easy" describes the walk, so it stays and the answer is added.
+  return said && !/easy|gentle|slow/i.test(said) ? swap('talk', plain[fix.talk]) : `${sentence}, and I ${plain[fix.talk]}`;
 }
 
 /* ---------------- what fits the time you have (version 2) ---------------- */

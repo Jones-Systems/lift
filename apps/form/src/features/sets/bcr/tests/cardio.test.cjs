@@ -31,6 +31,14 @@ test('the sentence reader keeps every word and never guesses what is missing', (
   assert.equal(c.readSentence('Rode home for 15 minutes, could not talk').talk, 'words');
 });
 
+test('fixing a sentence rewrites its words, so reading it again gives the same answer', () => {
+  const start = 'Slow stroll in the evening, 20 minutes', longer = c.fixSentence(start, { minutes: 30 }), felt = c.fixSentence(longer, { talk: 'words' });
+  assert.equal(felt, 'Slow stroll in the evening, 30 minutes, and I could only say a few words');
+  assert.deepEqual([c.readSentence(felt).minutes, c.readSentence(felt).talk], [30, 'words']);
+  for (const talk of ['sing', 'talk', 'words']) assert.equal(c.readSentence(c.fixSentence('Swam twenty minutes, had to stop to breathe', { talk })).talk, talk);
+  assert.equal(c.readSentence(c.fixSentence('Went out with the dog, just walking', { minutes: 15 })).minutes, 15);
+});
+
 test('what fits always adds up to the time given, and heavy legs never get the hill', () => {
   for (let m = 10; m <= 60; m += 5) {
     assert.equal(c.split(m).reduce((a, b) => a + b, 0), m);

@@ -56,11 +56,11 @@ export default function V7({ start }: VersionProps) {
         {early || done || plan ? null : (
           <Box g={short ? 4 : 10}>
             <T f="strong" c={look.soft}>Either of these would do it</T>
-            {plansFor(left).map((p) => <Tap key={p.id} label={p.label} onPress={() => week.change((s) => ({ ...s, plan: p }), `Planned: ${p.label.toLowerCase()}.`, 'top')} style={{ minHeight: sp.s56 }}><Box row al="center" g={10}><Box flex={1}><T s={23} f="display" c={look.accent}>{p.label}</T></Box><I name="plus" c={look.accent} /></Box></Tap>)}
+            {plansFor(left).map((p) => <Tap key={p.id} label={p.label} onPress={() => week.change((s) => ({ ...s, plan: p }), `Planned: ${p.label.toLowerCase()}.`, 'top')} style={{ minHeight: sp.s56, paddingVertical: sp.s4 }}><Box row al="center" g={10}><Box flex={1}><T s={23} lh={1.2} f="display" c={look.accent}>{p.label}</T></Box><I name="plus" c={look.accent} /></Box></Tap>)}
             <Tap label="This is enough for me this week" onPress={() => week.change((s) => ({ ...s, aim: Math.max(30, Math.floor(t.counted / 10) * 10) }), 'Your own mark for this week.', 'top')} style={{ minHeight: sp.s56 }}><T s={23} f="display" c={look.accent}>This is enough for me this week</T></Tap>
           </Box>
         )}
-        {done ? <Box g={10}><T s={19} c={look.soft}>Legs are next, on Tuesday. A quiet Sunday is fine.</T><Btn kind="quiet" label={next ? 'Next week starts from this one' : 'Use this week as next week’s start'} disabled={next} onPress={() => setNext(true)} />{next ? <Btn kind="text" icon="undo-2" label="Undo" onPress={() => setNext(false)} /> : null}</Box> : null}
+        {done ? <Box g={10}><T s={19} c={look.soft}>Legs are next, on Tuesday. A quiet Sunday is fine.</T><Btn kind="quiet" label={next ? 'Next week starts from this one' : 'Start next week from this one'} disabled={next} onPress={() => setNext(true)} />{next ? <Btn kind="text" icon="undo-2" label="Undo" onPress={() => setNext(false)} /> : null}</Box> : null}
         {early ? <Box g={2}><T f="strong" c={look.soft}>Last week, for comparison</T><T s={22} lh={1.45}>Yes: 156 minutes and two days of lifting. The river path with a friend was the biggest part.</T><Box mt={12}><Btn kind="quiet" label="Plan a first walk with Coach" onPress={() => setTab('coach')} /></Box></Box> : (
           <Box>
             <Tap label={open ? 'Hide what’s in that' : 'What’s in that'} onPress={() => setOpen(!open)}><Box row g={8} al="center"><T f="strong" c={look.accent}>{open ? 'Hide what’s in that' : 'What’s in that?'}</T><I name={open ? 'chevron-up' : 'chevron-down'} size={20} c={look.accent} /></Box></Tap>

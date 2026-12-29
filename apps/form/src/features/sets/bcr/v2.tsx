@@ -41,7 +41,7 @@ const inWords = (f: Fit) => `${f.split[0]} easy, ${f.split[1]} ${f.aim === 'word
 
 function Condition({ label, icon, onPress }: { label: string; icon: 'refresh-cw'; onPress: () => void }) {
   const { look } = useEnv();
-  return <Tap label={`${label}. Tap to change`} onPress={onPress} style={{ backgroundColor: look.quiet, borderRadius: look.pill, paddingHorizontal: sp.s16, minHeight: sp.s48 }}><Box row g={8} al="center"><T f="strong" s={16}>{label}</T><I name={icon} size={16} c={look.soft} /></Box></Tap>;
+  return <Tap label={`${label}. Tap to change`} onPress={onPress} style={{ backgroundColor: look.quiet, borderRadius: look.pill, paddingHorizontal: sp.s16, minHeight: sp.s48 }}><Box row g={8} al="center"><T f="strong">{label}</T><I name={icon} size={16} c={look.soft} /></Box></Tap>;
 }
 
 function Moving({ fit, total, onTotal, onDone }: { fit: Fit; total: number; onTotal: (n: number) => void; onDone: (seconds: number) => void }) {
@@ -102,8 +102,9 @@ export default function V2({ start }: VersionProps) {
         </Box>
       ) : (
         <Box flex={1} g={short ? 10 : 16} pt={short ? 8 : 20}>
+          <T s={22} f="strong" head>{later ? 'Like yesterday, I have' : 'I have'}</T>
           <Box row al="flex-end" ju="space-between">
-            <Box flex={1}><T s={22} f="strong" head>{later ? 'You had 20 minutes yesterday. Today I have' : 'I have'}</T><Box row al="flex-end" g={8}><T s={short ? 64 : 84} f="display" num lh={1}>{minutes}</T><Box pb={12}><T s={22} f="strong">minutes</T></Box></Box></Box>
+            <Box flex={1}><Box row al="flex-end" g={8}><T s={short ? 64 : 84} f="display" num lh={1}>{minutes}</T><Box pb={12}><T s={22} f="strong">minutes</T></Box></Box></Box>
             <Box row g={8}><Tap label="Five minutes less" onPress={() => setMinutes(snap(minutes - 5))} style={[st.round, { width: sp.s48, height: sp.s48, backgroundColor: look.quiet }]}><I name="minus" /></Tap><Tap label="Five minutes more" onPress={() => setMinutes(snap(minutes + 5))} style={[st.round, { width: sp.s48, height: sp.s48, backgroundColor: look.quiet }]}><I name="plus" /></Tap></Box>
           </Box>
           <Ruler value={minutes} onChange={setMinutes} />
@@ -112,8 +113,8 @@ export default function V2({ start }: VersionProps) {
             <T s={26} f="display">{best.title}</T>
             <T>{best.why}. {inWords(best)}.</T>
           </Rise>
-          <Box row g={8} wrap><Condition icon="refresh-cw" label={place === 'outside' ? 'Going outside' : 'Icy, staying in'} onPress={() => { setPlace(place === 'outside' ? 'inside' : 'outside'); setPick(0); }} /><Condition icon="refresh-cw" label={legs === 'heavy' ? 'Legs feel heavy' : 'Legs feel fine'} onPress={() => { setLegs(legs === 'heavy' ? 'fresh' : 'heavy'); setPick(0); }} /></Box>
-          {other ? <Tap label={`Instead: ${other.title}`} onPress={() => setPick(list.indexOf(other))} style={{ paddingVertical: sp.s4 }}><Box row g={10} al="center"><Box flex={1}><T c={look.soft} s={16}>Or</T><T f="strong">{other.title}</T></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : null}
+          <Box row g={8} wrap><Condition icon="refresh-cw" label={place === 'outside' ? 'Outside' : 'Icy, inside'} onPress={() => { setPlace(place === 'outside' ? 'inside' : 'outside'); setPick(0); }} /><Condition icon="refresh-cw" label={legs === 'heavy' ? 'Heavy legs' : 'Fresh legs'} onPress={() => { setLegs(legs === 'heavy' ? 'fresh' : 'heavy'); setPick(0); }} /></Box>
+          {other ? <Tap label={`Instead: ${other.title}`} onPress={() => setPick(list.indexOf(other))} style={{ paddingVertical: sp.s4 }}><Box row g={10} al="center"><Box flex={1}><T c={look.soft}>Or <T f="strong" c={look.ink}>{other.title.charAt(0).toLowerCase() + other.title.slice(1)}</T></T></Box><I name="chevron-right" c={look.soft} /></Box></Tap> : null}
         </Box>
       )}
     </Stage>

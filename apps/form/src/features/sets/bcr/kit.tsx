@@ -189,6 +189,17 @@ export function Field({ value, onChange, label, onSend, big }: { value: string; 
   );
 }
 
+/** An on and off row. Anything with a voice starts off, and the words on the screen never depend on it. */
+export function Toggle({ on, label, line, onPress, bg }: { on: boolean; label: string; line: string; onPress: () => void; bg?: string }) {
+  const { look } = useEnv();
+  return (
+    <Tap role="checkbox" on={on} label={label} onPress={onPress}>
+      <Box row al="center" g={12}><Box flex={1}><T s={look.name === 'clinical' ? 20 : 19} f="strong">{label}</T><T s={16} c={look.soft}>{line}</T></Box>
+        <View style={{ width: sp.s56, height: sp.s32, borderRadius: sp.s16, padding: sp.s4, backgroundColor: on ? look.accent : bg ?? look.quiet2, alignItems: on ? 'flex-end' : 'flex-start' }}><View style={{ width: sp.s24, height: sp.s24, borderRadius: sp.s12, backgroundColor: look.raised }} /></View></Box>
+    </Tap>
+  );
+}
+
 /** Shows where a change happened, with Undo beside it. */
 export function Undone({ said, onUndo }: { said: string | null; onUndo: () => void }) {
   const { look } = useEnv(); if (!said) return null;

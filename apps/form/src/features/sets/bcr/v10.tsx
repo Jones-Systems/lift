@@ -7,15 +7,15 @@ import { BOARD, boardTotals, clashes, clock, DAYS, mins, TALK, TALKS, useUndo, w
 import { Box, Btn, Elsewhere, I, Level, Rise, Stage, st, StopLine, T, Tabs, Tap, Undone, useEnv, useWalk, type TabId, type VersionProps } from './kit';
 import { sp } from './tokens';
 
-const PX = 2;
+const PX = 2.6;
 type Moves = 'move' | null;
 
 function Board({ blocks, today, on, pair, onPick, onDay, live }: { blocks: readonly Block[]; today: number; on: string | null; pair: readonly string[]; onPick: (id: string) => void; onDay: ((day: number) => void) | null; live?: { id: string; share: number } }) {
-  const { look, short } = useEnv(), up = short ? 64 : 96, down = short ? 64 : 96, k = short ? 1.3 : PX;
+  const { look, short } = useEnv(), up = short ? 76 : 120, down = short ? 76 : 120, k = short ? 1.6 : PX;
   const bar = (b: Block) => {
     const lift = b.lane === 'lift', sel = on === b.id, hot = pair.includes(b.id), high = Math.max(sp.s44, b.minutes * k), share = live?.id === b.id ? live.share : b.done ? 1 : 0;
     return (
-      <Tap key={b.id} role="radio" on={sel} label={`${DAYS[b.day]}: ${b.title}, ${mins(b.minutes)}${b.done ? ', done' : ''}`} onPress={() => onPick(b.id)} style={{ height: high, borderRadius: sp.s12, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: lift ? look.quiet2 : look.quiet, borderWidth: sel || hot ? sp.s2 : 0, borderColor: sel ? look.ink : look.accent }}>
+      <Tap key={b.id} role="radio" on={sel} label={`${DAYS[b.day]}: ${b.title}, ${mins(b.minutes)}${b.done ? ', done' : ''}`} onPress={() => onPick(b.id)} style={{ height: high, borderRadius: sp.s12, overflow: 'hidden', justifyContent: 'flex-end', backgroundColor: lift ? look.quiet2 : look.quiet, borderWidth: sel ? sp.s2 : 0, borderColor: look.ink, outlineWidth: hot ? sp.s2 : 0, outlineOffset: sp.s2, outlineColor: look.accent }}>
         <View style={{ height: `${share * 100}%`, backgroundColor: lift ? look.ink : look.accent }} />
         <View style={[st.abs, { left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }]}>{lift ? <I name="dumbbell" size={20} c={share > 0.5 ? look.paper : look.ink} /> : live?.id === b.id ? null : <Level talk={b.talk} size={18} c={share > 0.5 ? look.paper : look.accent} />}</View>
       </Tap>
@@ -38,7 +38,7 @@ function Board({ blocks, today, on, pair, onPick, onDay, live }: { blocks: reado
 }
 
 export default function V10({ start }: VersionProps) {
-  const { look, short } = useEnv(), [tab, setTab] = useState<TabId>('plan'), today = start === 'missed' ? 4 : 2;
+  const { look, short } = useEnv(), [tab, setTab] = useState<TabId>('plan'), today = start === 'missed' ? 4 : start === 'later' ? 6 : 2;
   const book = useUndo<readonly Block[]>(() => (start === 'missed' ? BOARD.map((b) => (b.id === 'hills' ? { ...b, talk: 'talk', legs: false, title: 'Flat walk', done: true } : b)) : start === 'done' ? BOARD.map((b) => (b.id === 'hills' ? { ...b, talk: 'talk', legs: false, title: 'Flat walk', done: true } : b)) : start === 'later' ? BOARD.map((b) => ({ ...b, done: true, day: b.id === 'hills' ? 5 : b.id === 'ride' ? 2 : b.day })) : start === 'moving' ? BOARD.map((b) => (b.id === 'hills' ? { ...b, talk: 'talk', legs: false, title: 'Flat walk' } : b)) : BOARD));
   const [on, setOn] = useState<string | null>(start === 'missed' ? 'swim' : start === 'moving' || start === 'done' ? 'hills' : null), [mode, setMode] = useState<Moves>(null), [options, setOptions] = useState(start === 'clash'), [live, setLive] = useState(start === 'moving'), [run, setRun] = useState(true), [at, setAt] = useWalk(start === 'moving' ? 14 * 60 : 0, live && run, 40), [asked, setAsked] = useState(start === 'done'), [again, setAgain] = useState(start === 'later'), [copied, setCopied] = useState(false);
   const blocks = book.value, picked = blocks.find((b) => b.id === on) ?? null, clash = clashes(blocks)[0] ?? null, sum = boardTotals(blocks), missed = picked && picked.lane === 'move' && !picked.done && picked.day < today;
@@ -55,7 +55,7 @@ export default function V10({ start }: VersionProps) {
     <Rise id="again" style={{ gap: sp.s12, paddingTop: sp.s12 }}>
       <T s={26} f="display">{copied ? 'Next week is set.' : 'Use this week again?'}</T>
       <T>{copied ? 'Same lifting days. The hill is on Saturday, away from heavy legs. Nothing starts by itself.' : 'You moved the hill walk away from leg day. That change comes along.'}</T>
-      {copied ? <Btn kind="text" icon="undo-2" label="Undo" onPress={() => setCopied(false)} /> : <Box row g={8} wrap><Btn small label="Yes, copy it" onPress={() => setCopied(true)} /><Btn small kind="quiet" label="Ten minutes less a day" onPress={() => { book.change((all) => all.map((b) => (b.lane === 'move' ? { ...b, minutes: Math.max(10, b.minutes - 10) } : b)), 'Every cardio session is ten minutes shorter.', 'board'); setCopied(true); }} /></Box>}
+      {copied ? <View style={st.row}><Btn kind="text" icon="undo-2" label="Undo" onPress={() => { book.undo(); setCopied(false); }} /></View> : <Box row g={8} wrap><Btn small label="Yes, copy it" onPress={() => { book.change((all) => all.map((b) => ({ ...b, done: false })), 'Copied.', 'again'); setCopied(true); }} /><Btn small kind="quiet" label="Ten minutes less a day" onPress={() => { book.change((all) => all.map((b) => ({ ...b, done: false, minutes: b.lane === 'move' ? Math.max(10, b.minutes - 10) : b.minutes })), 'Copied, ten minutes shorter.', 'again'); setCopied(true); }} /></Box>}
     </Rise>
   ) : options && clash ? (
     <Rise id="options" style={{ gap: sp.s8, paddingTop: sp.s12 }}>
@@ -77,7 +77,7 @@ export default function V10({ start }: VersionProps) {
   );
 
   return (
-    <Stage time={start === 'missed' ? '9:05' : '12:20'} tabs={live ? undefined : <Tabs at="plan" onGo={setTab} />} foot={live && picked ? (
+    <Stage time={start === 'missed' ? '9:05' : start === 'later' ? '6:40' : '12:20'} tabs={live ? undefined : <Tabs at="plan" onGo={setTab} />} foot={live && picked ? (
       <Box g={8}><Box row g={8}><Btn grow kind="quiet" label={run ? 'Pause' : 'Carry on'} onPress={() => setRun(!run)} /><Btn grow label="Finish" onPress={() => { edit(picked.id, { done: true, minutes: Math.max(1, Math.round(at / 60)) }, `${picked.title} is done.`); setLive(false); setAsked(true); }} /></Box><StopLine /></Box>
     ) : undefined}>
       <Box g={short ? 8 : 14} pt={short ? 4 : 12}>
@@ -86,7 +86,7 @@ export default function V10({ start }: VersionProps) {
         </Box>}
         <Board blocks={blocks} today={today} on={on} pair={clash && !live ? [clash[0].id, clash[1].id] : []} onPick={(id) => { if (live) return; setAgain(false); setOptions(false); setMode(null); setAsked(false); setOn(on === id ? null : id); }} live={live && picked ? { id: picked.id, share: Math.min(1, at / 60 / picked.minutes) } : undefined}
           onDay={mode === 'move' && picked ? (day) => edit(picked.id, { day }, `${picked.title} moved to ${DAYS[day]}.`) : null} />
-        {book.said && !live ? <Undone said={book.said} onUndo={() => { book.undo(); setAsked(false); }} /> : null}
+        {book.said && !live && !again ? <Undone said={book.said} onUndo={() => { book.undo(); setAsked(false); }} /> : null}
         {panel}
         {again || live || picked || options ? null : <T s={16} c={look.soft}>Lifting above the line, cardio below. Taller is longer. Hard minutes count twice, easy strolls aren’t in the 150.</T>}
       </Box>

@@ -21,12 +21,17 @@ function DayLine({ at, left, outings }: { at: string | null; left: readonly stri
   const { look } = useEnv();
   return (
     <Box label="Your day from six in the morning to ten at night" mt={4}>
-      <View style={{ height: sp.s56 }}>
-        <View style={[st.abs, { left: 0, right: 0, bottom: sp.s18, height: sp.s2, backgroundColor: look.quiet2 }]} />
+      <View style={{ height: sp.track }}>
+        <View style={[st.abs, { left: 0, right: 0, bottom: sp.s10, height: sp.s2, backgroundColor: look.quiet2 }]} />
         {NOTICED.map((n) => {
           const done = outings.find((o) => o.id === n.id), waiting = left.includes(n.id); if (!done && !waiting) return null;
-          const x = ((n.from - DAWN) / (NIGHT - DAWN)) * 100, high = done ? sp.s16 + 12 * TALKS.indexOf(done.talk) : sp.s24, on = at === n.id;
-          return <View key={n.id} style={[st.abs, { left: `${x}%`, bottom: sp.s18 - high / 2 + sp.hair, width: sp.s28, height: high, borderRadius: sp.s10, backgroundColor: done ? look.accent : look.paper, borderWidth: done ? 0 : sp.s2 + (on ? sp.hair : 0), borderColor: on ? look.ink : look.mid }]} />;
+          const x = ((n.from - DAWN) / (NIGHT - DAWN)) * 100, high = done ? sp.s24 + sp.s20 * TALKS.indexOf(done.talk) : sp.s44, on = at === n.id;
+          return (
+            <View key={n.id} style={[st.abs, { left: `${x - 6}%`, bottom: sp.s10, width: sp.s56, alignItems: 'center', gap: sp.s4 }]}>
+              <T s={16} f={on ? 'strong' : 'body'} c={on || done ? look.ink : look.soft} lh={1.2} num>{n.minutes} min</T>
+              <View style={{ width: sp.s28, height: high, borderRadius: sp.s10, backgroundColor: done ? look.accent : on ? look.quiet2 : look.paper, borderWidth: done ? 0 : sp.s2, borderColor: on ? look.ink : look.mid }} />
+            </View>
+          );
         })}
       </View>
       <Box row ju="space-between"><T s={16} c={look.soft}>Morning</T><T s={16} c={look.soft}>Midday</T><T s={16} c={look.soft}>Night</T></Box>

@@ -1,6 +1,6 @@
 // 5. Refined: places you go. Cardio is kept by place, not by day. Each place remembers its visits, so the same hill shows what
 // has changed. Learned from field notebooks and wine journals, where the same subject is written up again and again.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { mins, TALKS, useUndo, type Talk } from './cardio';
 import { Box, Btn, Elsewhere, Field, I, Rise, Stage, st, StopLine, T, Tabs, Tap, Undone, useEnv, useWalk, type TabId, type VersionProps } from './kit';
@@ -19,16 +19,18 @@ const PLACES: readonly Place[] = [
 type Compared = 'easier' | 'same' | 'harder';
 const COMPARED: Record<Compared, { label: string; words: string }> = { easier: { label: 'Easier than last time', words: 'Easier than last time' }, same: { label: 'About the same', words: 'About the same as last time' }, harder: { label: 'Harder than last time', words: 'Harder than last time' } };
 
+const FIRST: Record<Compared, string> = { easier: 'Easy', same: 'Talked, didn’t sing', harder: 'A few words at a time' };
+
 /** Every visit to one place, as tall as it felt, with its minutes. Shorter bars mean the same place asked less. */
 function Visits({ place, on, onPick }: { place: Place; on: string; onPick: (id: string) => void }) {
-  const { look } = useEnv();
+  const { look } = useEnv(), row = useRef<ScrollView | null>(null);
   return (
-    <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: sp.s6, alignItems: 'flex-end', flexGrow: 1 }}>
-      {place.visits.map((v, i) => {
+    <ScrollView ref={row} onContentSizeChange={() => row.current?.scrollToEnd({ animated: false })} horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: sp.s6, alignItems: 'flex-end', flexGrow: 1 }}>
+      {place.visits.map((v) => {
         const high = sp.s40 + TALKS.indexOf(v.talk) * sp.s40, sel = v.id === on;
         return (
           <Tap key={v.id} role="radio" on={sel} label={`${v.when}, ${mins(v.minutes)}. ${v.words}`} onPress={() => onPick(v.id)} style={{ flexGrow: 1, minWidth: sp.s48, justifyContent: 'flex-end' }}>
-            <Box g={6} al="center"><View style={{ alignSelf: 'stretch', height: high, borderRadius: sp.s12, justifyContent: 'flex-end', paddingBottom: sp.s8, backgroundColor: sel ? look.accent : look.quiet2 }}><T s={16} f="strong" center num c={sel ? look.onAccent : look.ink} lh={1.2}>{v.minutes}</T></View><T s={16} f={sel ? 'strong' : 'body'} c={sel ? look.ink : look.soft} lines={1}>{i === place.visits.length - 1 && v.when === 'Today' ? 'Today' : v.when}</T></Box>
+            <Box g={6} al="center"><View style={{ alignSelf: 'stretch', height: high, borderRadius: sp.s12, justifyContent: 'flex-end', paddingBottom: sp.s8, backgroundColor: sel ? look.accent : look.quiet2 }}><T s={16} f="strong" center num c={sel ? look.onAccent : look.ink} lh={1.2}>{v.minutes}</T></View><T s={16} center lh={1.2} f={sel ? 'strong' : 'body'} c={sel ? look.ink : look.soft}>{v.when === 'Today' ? 'Today\n ' : v.when.replace(' ', '\n')}</T></Box>
           </Tap>
         );
       })}
@@ -57,7 +59,7 @@ export default function V5({ start }: VersionProps) {
   );
   if (screen === 'back') {
     const save = (c: Compared) => {
-      const was: Talk = newest?.talk ?? 'talk', talk = c === 'harder' ? 'words' : c === 'easier' && was === 'words' ? 'talk' : was, words = note.trim() || COMPARED[c].words;
+      const first = { easier: 'sing', same: 'talk', harder: 'words' } as const, talk: Talk = !newest ? first[c] : c === 'harder' ? 'words' : c === 'easier' && newest.talk === 'words' ? 'talk' : newest.talk, words = note.trim() || (newest ? COMPARED[c].words : FIRST[c]);
       book.change((all) => all.map((p) => (p.id === id ? { ...p, visits: [...p.visits, { id: 'new', when: 'Today', minutes: long, talk, words }] } : p)), 'Written down for today.', 'visit'); setNote(''); setSeen(null); setAt(0); setScreen('place');
     };
     return (
@@ -73,7 +75,7 @@ export default function V5({ start }: VersionProps) {
             <T s={20} c={look.soft}>{place.name}, {mins(long)}</T>
             <T s={40} f="display" head>{newest ? 'How was it, next to last time?' : 'How was the first visit?'}</T>
             {newest ? <T s={20}>On {newest.when} you wrote: “{newest.words}.”</T> : null}
-            <Box g={0} mt={4}>{(['easier', 'same', 'harder'] as const).map((c) => <Tap key={c} label={COMPARED[c].label} onPress={() => save(c)} style={{ minHeight: short ? sp.s56 : sp.s72 }}><Box row al="center" ju="space-between"><T s={27} f="display" c={look.accent}>{newest ? COMPARED[c].label : c === 'easier' ? 'Easy' : c === 'same' ? 'Talked, didn’t sing' : 'A few words at a time'}</T><I name="chevron-right" c={look.soft} /></Box></Tap>)}</Box>
+            <Box g={0} mt={4}>{(['easier', 'same', 'harder'] as const).map((c) => <Tap key={c} label={COMPARED[c].label} onPress={() => save(c)} style={{ minHeight: short ? sp.s56 : sp.s72 }}><Box row al="center" ju="space-between"><T s={27} f="display" c={look.accent}>{newest ? COMPARED[c].label : FIRST[c]}</T><I name="chevron-right" c={look.soft} /></Box></Tap>)}</Box>
           </Box>
         )}
       </Stage>
@@ -88,7 +90,7 @@ export default function V5({ start }: VersionProps) {
           <T s={short ? 34 : 40} f="display" head>{place.name}</T>
           {newest && first && visit ? (
             <>
-              <T s={short ? 21 : 24} lh={1.4}>{harder ? 'Harder today. Cold, sleep and yesterday’s lifting all change a hill. One visit doesn’t undo the others.' : place.visits.length > 2 ? `In October you stopped twice. ${newest.when === 'Today' ? 'Today' : `On ${newest.when}`} ${newest.id === 'e' ? 'you talked most of the way up' : `it was ${newest.words.toLowerCase()}`}.` : newest.words + '.'}</T>
+              <T s={short ? 21 : 24} lh={1.4}>{harder ? 'Harder today. Cold, sleep and yesterday’s lifting all change a hill. One visit doesn’t undo the others.' : place.id === 'hill' ? `In October you stopped twice. ${newest.when === 'Today' ? 'Today' : `On ${newest.when}`} ${newest.id === 'e' ? 'you talked most of the way up' : `it was ${newest.words.toLowerCase()}`}.` : newest.words + '.'}</T>
               <Undone said={book.said} onUndo={book.undo} />
               <Visits place={place} on={visit.id} onPick={setSeen} />
               <Rise id={visit.id}><T s={20} f="strong">{visit.words}</T><T c={look.soft}>{visit.when}, {mins(visit.minutes)}</T></Rise>

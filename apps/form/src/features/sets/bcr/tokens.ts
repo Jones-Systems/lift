@@ -2,7 +2,7 @@
 export type LookName = 'standard' | 'refined' | 'clinical';
 
 export const sp = {
-  s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s18: 18, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40, s44: 44, s48: 48, s56: 56, s64: 64, s72: 72,
+  s2: 2, s4: 4, s6: 6, s8: 8, s10: 10, s12: 12, s14: 14, s16: 16, s18: 18, s20: 20, s24: 24, s28: 28, s32: 32, s40: 40, s44: 44, s48: 48, s56: 56, s64: 64, s72: 72, track: 116,
   hair: 1, line: 1.5, pressed: 0.72, off: 0.4, ghost: 0.2, rise: 10,
 } as const;
 
