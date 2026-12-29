@@ -8,7 +8,7 @@ import { haptic } from '../../shared/motion';
 import { echoesUndo, notePress, useTakesOver, type useFreshPress } from '../calm/access';
 import { Dock, MainButton, QuietAction, RoundButton, TextAction, Undo, W } from '../calm/controls';
 import { TEAM_NAME } from '../calm/names';
-import { Arrive, useTone } from '../calm/Room';
+import { Arrive, Settle, useTone } from '../calm/Room';
 import { calm } from '../calm/tokens';
 import { useFlowEnv, useGlyph } from '../kit';
 import type { HeadingRef, OwnNote, Removed } from './MarginNote';
@@ -44,10 +44,10 @@ export function Reports({ own, removed, heading, fresh, onBack, onNew, onOwn, on
   const sent = [...own.filter((one) => one.at === 'sent').map(toRow), ...EARLIER];
   const remove = (one: OwnNote) => { onRemoved({ one }); setOpen(null); onOwn(own.filter((each) => each.id !== one.id)); };
   const row = (item: Row, index: number) => (
-    <Arrive key={item.id} order={index + 1}>
+    <Settle key={item.id}><Arrive order={index + 1}>
       <ReportRow row={item} open={open === item.id} onToggle={() => { haptic('selection'); setOpen(open === item.id ? null : item.id); }}
         onSend={fresh(onSend)} onEdit={fresh(onEdit)} onRemove={remove} onOpen={fresh(onOpen)} />
-    </Arrive>
+    </Arrive></Settle>
   );
   return (
     <>
@@ -62,10 +62,12 @@ export function Reports({ own, removed, heading, fresh, onBack, onNew, onOwn, on
             {waiting.map(row)}
           </View>
         ) : null}
-        <View style={s.group}>
-          <W role="bodyStrong" shade="soft" accessibilityRole="header" aria-level={2}>Sent</W>
-          {sent.map((item, index) => row(item, index + waiting.length))}
-        </View>
+        <Settle>
+          <View style={s.group}>
+            <W role="bodyStrong" shade="soft" accessibilityRole="header" aria-level={2}>Sent</W>
+            {sent.map((item, index) => row(item, index + waiting.length))}
+          </View>
+        </Settle>
       </ScrollView>
       <Dock testID="margin-dock"><QuietAction label="Report something else" testID="margin-notes-new" onPress={fresh(onNew)} /></Dock>
     </>
@@ -96,7 +98,7 @@ function ReportRow({ row, open, onToggle, onSend, onEdit, onRemove, onOpen }: {
         </View>
       </Pressable>
       {open ? (
-        <Arrive testID={`margin-notes-body-${row.id}`} style={s.rowBody}>
+        <Arrive follows testID={`margin-notes-body-${row.id}`} style={s.rowBody}>
           <W>{row.words || 'No extra words, just the short version above.'}</W>
           {kept ? null : <W role="meta" shade="soft">{STAGES[row.stage].text}</W>}
           {kept && kept.at !== 'draft' ? <TextAction label="Edit" icon="pencil" testID={`margin-notes-edit-${row.id}`} onPress={() => onEdit(kept)} style={s.start} /> : null}

@@ -1,6 +1,6 @@
 // The page both flows stand on: one full-screen tone with a single soft light. The light is this look's way of moving. It travels to
 // the part of the page that matters now, dims when something is uncertain and settles when it is done. It never holds anything up.
-import { createContext, useContext, useEffect, useId, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Reanimated, { cancelAnimation, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -106,6 +106,28 @@ export function Arrive({ order = 0, still, follows, children, style, testID }: {
   const from = follows ? calm.opacity.off : calm.arrive.from;
   const come = useAnimatedStyle(() => ({ opacity: from + at.value * (1 - from), transform: [{ translateY: reduce ? 0 : (1 - at.value) * calm.arrive.rise }] }));
   return <Reanimated.View testID={testID} style={[style, come]}>{children}</Reanimated.View>;
+}
+
+/**
+ * When something above it opens, closes or goes, this moves to its new place from where it was. The page itself is laid out at once,
+ * so a tap always lands on what is shown there. With Reduce Motion it is simply in its new place.
+ */
+export function Settle({ children, style }: { children: ReactNode; style?: object | null }) {
+  const reduce = useReduceMotion();
+  const place = useRef<View>(null);
+  const last = useRef<number | null>(null);
+  const off = useSharedValue(0);
+  useLayoutEffect(() => {
+    const top = (place.current as unknown as { offsetTop?: number } | null)?.offsetTop;
+    if (typeof top !== 'number') return;
+    const moved = last.current === null ? 0 : last.current - top;
+    last.current = top;
+    if (!moved || reduce) return;
+    off.value += moved;
+    off.value = withTiming(0, timingConfig(calm.settleMs, false, motionEasing.standard));
+  });
+  const move = useAnimatedStyle(() => ({ transform: [{ translateY: off.value }] }));
+  return <View ref={place} style={style}><Reanimated.View style={move}>{children}</Reanimated.View></View>;
 }
 
 const s = StyleSheet.create({
