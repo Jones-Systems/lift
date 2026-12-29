@@ -168,9 +168,9 @@ html:not(.w-on) .s-question{display:none}
 .p-figure button{position:absolute;right:.6rem;top:.6rem;min-height:2.875rem;padding:0 1rem;border-radius:1.4rem;background:#fffdf8;font-size:1.0625rem;font-weight:600}
 .p-person[data-figure=chair]{background-image:url(figure-chair.webp);background-position:100% 66.667%}
 .p-person[data-figure=rise]{background-image:url(figure-rise.webp);background-position:100% 66.667%}
-.p-person[data-figure=hinge]{background-image:url(figure-hinge.webp);background-position:20% 100.0%}
-.p-person[data-figure=lunge]{background-image:url(figure-lunge.webp);background-position:60% 100.0%}
-.p-person[data-figure=row]{width:13.2rem;margin-left:-8.2rem;background-image:url(figure-row.webp);background-position:60% 100.0%}
+.p-person[data-figure=hinge]{background-image:url(figure-hinge.webp);background-position:20% 100%}
+.p-person[data-figure=lunge]{background-image:url(figure-lunge.webp);background-position:0% 100%}
+.p-person[data-figure=row]{width:13.2rem;margin-left:-8.2rem;background-image:url(figure-row.webp);background-position:40% 100%}
 
 /* The coach */
 .s-coach .w-body{display:grid;gap:clamp(2.2rem,5vw,4rem)}
