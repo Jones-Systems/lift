@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
+import { FlowRe1 } from '../features/flows/re1';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
@@ -81,6 +82,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
+  },
+  {
+    id: 'flow-re1',
+    title: 'Between sets: rest gets you ready',
+    description: 'Rest shows what to change on the bar, one cue to keep, and the next set already laid out.',
+    Component: FlowRe1,
   },
 ];
 
