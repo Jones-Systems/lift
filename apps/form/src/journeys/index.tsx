@@ -62,7 +62,7 @@ function Option({ variant, choose }: { variant: Direction; choose(): void }) {
         {harbor ? <HarborCover /> : <View style={s.loop}><Bands days={3} quiet /></View>}
       </View>
       <View style={s.optionContent}>
-        <View style={[!fullText && s.chooserText, s.close]}>
+        <View style={[!fullText && !harbor && s.chooserText, s.close]}>
           <Copy variant="hero">{name}</Copy>
           {/* Non-breaking spaces keep the closing phrase together when the line wraps beside the art. */}
           <Copy variant="label">{description.replace(/ (\S+) (\S+)$/, '\u00a0$1\u00a0$2')}</Copy>

@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { Platform, Switch, View } from 'react-native';
 import type { Journey } from '../model';
 import { Action, Choice, Copy, Link, Row, Screen, useColors, Well } from './ui';
 import { s } from './tokens';
 
-function Toggle({ label, detail, value, onChange }: {
-  label: string; detail?: string; value: boolean; onChange(next: boolean): void;
+function Toggle({ harbor, label, detail, value, onChange }: {
+  harbor: boolean; label: string; detail?: string; value: boolean; onChange(next: boolean): void;
 }) {
   const p = useColors();
-  return <Row label={label} detail={detail} trailing={<Switch accessibilityLabel={label} value={value}
+  // Browsers color an active thumb teal unless told otherwise. Phones ignore this name.
+  const thumb = harbor && Platform.OS === 'web' ? { activeThumbColor: p.white } : null;
+  return <Row label={label} detail={detail} trailing={<Switch {...thumb} accessibilityLabel={label} value={value}
     trackColor={{ true: p.action, false: p.rule }} onValueChange={onChange} />} />;
 }
 
@@ -41,18 +43,18 @@ export function Settings({ j, temporary }: { j: Journey; temporary: boolean }) {
       <View style={s.wrap}>{[30, 45, 60, 90, 120].map(n => <Choice key={n} label={n + ' s'}
         selected={prefs.restSeconds === n} onPress={() => updatePrefs({ restSeconds: n })} />)}</View>
       <Copy muted variant="note">Applies to new workouts unless the plan includes its own rest time.</Copy>
-      <Toggle label="Spoken cues" detail="Hear your pinned reminder as a set begins." value={prefs.speak}
+      <Toggle harbor={j.variant === 'harbor'} label="Spoken cues" detail="Hear your pinned reminder as a set begins." value={prefs.speak}
         onChange={speak => updatePrefs({ speak })} />
       {prefs.speak && <View style={s.wrap}>{[0.75, 1, 1.25].map(rate => <Choice key={rate}
         label={rate + '×'} selected={prefs.rate === rate} onPress={() => updatePrefs({ rate })} />)}</View>}
-      {sample && <Toggle label="Advanced details" value={prefs.advanced} detail="More training context and cue playback options."
+      {sample && <Toggle harbor={j.variant === 'harbor'} label="Advanced details" value={prefs.advanced} detail="More training context and cue playback options."
         onChange={advanced => updatePrefs({ advanced })} />}
     </View>
     <View>
       <Copy variant="heading">Reading & motion</Copy>
-      <Toggle label="Larger text" detail="Give text and controls more room." value={prefs.largeText}
+      <Toggle harbor={j.variant === 'harbor'} label="Larger text" detail="Give text and controls more room." value={prefs.largeText}
         onChange={largeText => updatePrefs({ largeText })} />
-      <Toggle label="Reduce motion" detail="Step through poses manually. The system setting always takes priority."
+      <Toggle harbor={j.variant === 'harbor'} label="Reduce motion" detail="Step through poses manually. The system setting always takes priority."
         value={prefs.reducedMotion} onChange={reducedMotion => updatePrefs({ reducedMotion })} />
       <Row icon="book" label="Why movement matters" detail="Research and sources" onPress={() => j.go('evidence')} />
     </View>

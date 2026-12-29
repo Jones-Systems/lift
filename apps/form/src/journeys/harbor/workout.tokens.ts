@@ -7,7 +7,7 @@ export const stage = {
   /** Someone standing may lean a little over the words' empty side. */
   reach: 1.35, lean: 8,
   keys: 52, side: 12, least: 118,
-  min: 216, large: 620, headGuess: 96,
+  min: 216, large: 620,
   /** Times the movement plays through before the cues take over. */
   reps: 2,
   leave: 150, arrive: 260, settle: 130, bar: 900,
@@ -20,6 +20,7 @@ export const s = StyleSheet.create({
   leg: { height: 4, borderRadius: 2, overflow: 'hidden' },
   legFill: { height: 4, borderRadius: 2 },
   stage: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: stage.min },
+  unsettled: { opacity: 0 },
   title: { position: 'absolute', top: 0, left: stage.gutter },
   layer: { ...StyleSheet.absoluteFill },
   front: { zIndex: 2 },

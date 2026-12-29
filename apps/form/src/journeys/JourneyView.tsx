@@ -79,14 +79,19 @@ export function JourneyView({ data, compare, ctx, feedback, temporary = false, s
     if (j.quiet) { t.setValue(1); return; }
     t.setValue(0);
     const animation = Animated.timing(t, {
-      toValue: 1, duration: transition === 'tab' ? 178 : 255, easing: Easing.bezier(0.2, 0.76, 0.23, 1),
+      toValue: 1, duration: shade.current.crossing ? 420 : transition === 'tab' ? 178 : 255, easing: Easing.bezier(0.2, 0.76, 0.23, 1),
       useNativeDriver: Platform.OS !== 'web', isInteraction: false,
     });
     animation.start();
     return () => animation.stop();
   }, [page, j.route.date, j.quiet, transition, t]);
+  // Between a light and a dark page the color leads, and words arrive once they can be read on it.
+  const dark = mood === 'work' || mood === 'rest';
+  const shade = useRef({ page: '', dark, crossing: false });
+  if (shade.current.page !== page) shade.current = { page, dark, crossing: !!shade.current.page && shade.current.dark !== dark };
   const progress = t.interpolate({ inputRange: [0, 1], outputRange: [transition === 'back' ? -16 : 22, 0] });
-  const opacity = t.interpolate({ inputRange: [0, 1], outputRange: [harbor ? 0 : 0.72, 1] });
+  const opacity = shade.current.crossing ? t.interpolate({ inputRange: [0, 0.55, 1], outputRange: [0, 0, 1] })
+    : t.interpolate({ inputRange: [0, 1], outputRange: [harbor ? 0 : 0.72, 1] });
   const style = { opacity, transform: transition === 'tab' || page === 'workout' ? [{ translateY: progress }] : [{ translateX: progress }] };
   return <MotionProvider reduceMotion={j.quiet}>
     <Appearance value={{ variant: j.variant, large: data.prefs.largeText, mood }}>

@@ -26,7 +26,7 @@ export const field = {
   /** The color change reaches its final value here, so footers and lists sit on one even color. */
   settle: 0.7,
   /** Milliseconds for one page color to become the next. */
-  change: 420, calm: 180,
+  change: 360, calm: 180,
   /** The most a warm light can add at the top of the page as the workout fills up. */
   warm: '#E0A860', warmth: 0.13, warmReach: 0.55,
   /** How far a rest brightens toward the color of the next set. */

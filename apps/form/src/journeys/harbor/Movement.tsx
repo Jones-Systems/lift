@@ -58,7 +58,7 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
     editing || watched.has(id) || session.sets.some(set => set.key === move.key) ? 'cues' : 'large');
   const auto = useRef(true);
   const [box, measure] = useState<{ w: number; h: number; real?: boolean }>({ w: contentWidth, h: stage.min });
-  const [head, setHead] = useState(stage.headGuess);
+  const [head, setHead] = useState(0);
   const [lead, setLead] = useState(0);
   const [need, setNeed] = useState(0);
   const [before, setBefore] = useState<string>();
@@ -81,6 +81,8 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   };
   const undo = () => { if (before) j.data.pin(move.id, before); setBefore(undefined); };
 
+  // Words wait one moment for their real height, so nothing is seen moving into place.
+  const settled = !!box.real && head > 0;
   const bottom = stage.keys;
   const lying = !!move.movement && floor.has(move.movement);
   const free = Math.max(stage.least, box.h - head - bottom);
@@ -93,7 +95,7 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   const titleWidth = Math.max(120, box.w - stage.gutter * 2 - reserved);
   const guide = () => j.go('guide', { guide: move });
 
-  return <View testID="workout-stage" style={[s.stage, large && { flexGrow: 0, flexBasis: 'auto', height: Math.max(stage.large, need + head + bottom) }]}
+  return <View testID="workout-stage" style={[s.stage, large && { flexGrow: 0, flexBasis: 'auto', height: Math.max(stage.large, need + head + bottom) }, Platform.OS === 'web' && !settled && s.unsettled]}
     onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width !== box.w || layout.height !== box.h) measure({ w: layout.width, h: layout.height, real: true });
     }}>

@@ -22,7 +22,7 @@ function Wash({ colors, settle, fade }: { colors: readonly [string, string]; set
 function Strength({ value, ms, children }: { value: number; ms: number; children: React.ReactNode }) {
   const opacity = useRef(new Animated.Value(value)).current;
   useEffect(() => {
-    const change = Animated.timing(opacity, { toValue: value, duration: ms, easing: Easing.linear,
+    const change = Animated.timing(opacity, { toValue: value, duration: ms, easing: ms > field.change ? Easing.linear : Easing.out(Easing.quad),
       useNativeDriver: Platform.OS !== 'web', isInteraction: false });
     change.start();
     return () => change.stop();

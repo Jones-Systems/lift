@@ -13,8 +13,8 @@ export const player = StyleSheet.create({
   poses: { flex: 1, flexDirection: 'row', borderRadius: 16, borderCurve: 'continuous', padding: 3 },
   pose: { flexGrow: 1, flexBasis: 0, minHeight: 44, borderRadius: 13, borderCurve: 'continuous', alignItems: 'center',
     justifyContent: 'center', paddingHorizontal: 2 },
-  posesStack: { flexDirection: 'column' },
-  poseStack: { flexBasis: 'auto' },
+  posesStack: { flexWrap: 'wrap' },
+  poseStack: { flexBasis: '45%' },
 });
 /** How much of the stage the person may fill, so a raised arm or a long stance never touches the edge. */
 export const fill = { w: 0.96, h: 0.98 };
