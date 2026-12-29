@@ -133,20 +133,20 @@ export const scenes = [
   {
     id: 8, len: 2.1, rest: .1, tone: {top: '#fdfcf8', bottom: '#f5f0e2', sat: 1},
     title: 'We were told: older means stiffer, <em>and doing less.</em>', copy: {x: 0, y: .24, tall: 'top', show: [-.02, .03, .17, .21], big: true},
-    more: {title: 'That isn’t the <em>whole story.</em>', copy: {fix: 'top', tall: 'top', show: [.22, .26, .60, .64]}},
+    more: {title: 'That isn’t the <em>whole story.</em>', copy: {fix: 'top', tall: 'top', show: [.22, .26, .60, .64], tallShow: [.2, .235, .68, .72]}},
     alt: 'Three people of 40, 60 and 80, each strong and at ease: one running, one balanced on one leg with arms and leg stretched out, one lifting two small weights overhead.',
-    right: {wide: 11.85, tall: 7.1},
+    right: {wide: 11.85, tall: 6.4},
     wide: [[0, 0, .08, .45, .985], [.13, 0, .045, .445, .985], [.66, 8.3, .60, .43, .985], [.82, 9.7, .13, .43, .985], [1, 9.7, .08, .43, .985]],
-    tall: [[.04, 1.36, .5, .365, .97], [.16, 1.4, .5, .37, .97], [.32, 1.9, .5, .37, .97], [.49, 4.0, .5, .335, .955], [.65, 5.6, .5, .37, .985], [.83, 7.05, .5, .27, .965], [.95, 7.07, .5, .27, .965]],
+    tall: [[.04, 1.3, .5, .34, .95], [.16, 1.45, .5, .325, .92], [.31, 1.82, .5, .30, 'notes'], [.473, 3.45, .5, .30, 'notes', 1.74], [.633, 5.06, .5, .268, 'notes'], [.83, 6.35, .5, .27, .965], [.95, 6.37, .5, .27, .965]],
     items: [
       {id: 'person-40', x: 2.95, tx: 1.8},
-      {id: 'person-60', x: 5.3, tx: 3.75},
-      {id: 'person-80', x: 7.55, tx: 5.6},
+      {id: 'person-60', x: 5.3, tx: 3.25},
+      {id: 'person-80', x: 7.55, tx: 5.0},
     ],
     facts: [
-      {x: 3.45, y: .625, q: .32, age: 40},
-      {x: 5.78, y: .625, q: .49, age: 60, text: 'From 50 on, people who trained got 24 to 33% stronger.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
-      {x: 8.02, y: .625, q: .65, age: 80, text: 'Averaging 87, people more than doubled their strength in 10 weeks.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'},
+      {x: 3.45, y: .625, q: .31, age: 40},
+      {x: 5.78, y: .625, q: .473, age: 60, text: 'From 50 on, people who trained got 24 to 33% stronger.', source: 'Peterson et al., 2010', href: 'https://doi.org/10.1016/j.arr.2010.03.004'},
+      {x: 8.02, y: .625, q: .633, age: 80, text: 'Averaging 87, people more than doubled their strength in 10 weeks.', source: 'Fiatarone et al., 1994', href: 'https://doi.org/10.1056/NEJM199406233302501'},
     ],
     record: {
       x: 9.7, q: .88, title: 'And it has <em>been done</em>', note: 'Real athletes, no connection with form. The people pictured are fictional.',
@@ -175,12 +175,12 @@ export const scenes = [
     title: 'Back in it, <em>their own way.</em>', copy: {fix: 'top', side: 'left', show: [.62, .82, 2, 3], tallShow: [.16, .26, 2, 3], tall: 'bottom'},
     alt: 'The four, older now and lit from head to foot, back in what they love: the couple on the trail, the player taking a set shot, the dancer in an easier arabesque.',
     wide: [[0, .3, .42, .54, 1.06], [.5, 2.3, .54, .50, 1.05], [.92, 1.76, .5, .36, .965, 4.6]],
-    tall: [[.08, 0, .5, .50, .99], [.32, .82, .5, .48, .99], [.58, 1.85, .5, .42, 1.02], [.76, 2.9, .5, .40, 1.0], [.95, 3.02, .5, .25, .735]],
+    tall: [[.08, 0, .5, .50, .99], [.32, .82, .5, .48, .99], [.58, 1.85, .5, .42, 1.02], [.76, 3.16, .5, .39, .99], [.94, 3.29, .5, .31, .705, 1.92]],
     items: [
       {id: 'partner-old-walk', x: .88, tx: .8, near: .94, drift: .06},
       {id: 'hiker-old-walk', x: 0, drift: .08},
       {id: 'player-old-shot', x: 2.0, tx: 1.85, near: 1.03, play: [.98, .3]},
-      {id: 'dancer-old-arabesque', x: 3.15, tx: 3.05, near: .96},
+      {id: 'dancer-old-arabesque', x: 3.15, tx: 3.4, near: .96},
     ],
   },
 ];
@@ -209,14 +209,14 @@ function curve(keys) {
   };
 }
 
-/** Places the scenes along the floor and plots the camera for this shape of screen. */
-export function plan(aspect) {
+/** Places the scenes along the floor and plots the camera for this shape of screen. `notes` is the floor line of those who stand above their notes. */
+export function plan(aspect, notes = .765) {
   const tall = aspect < .8, xs = [], zooms = [], feet = [], placed = [];
   let cursor = 0;
   for (const scene of scenes) {
     const path = tall ? scene.tall : scene.wide, first = scene.id === 1, last = scene.id === scenes.length;
     const pad = q => tall ? q : mix(first ? 0 : .15 / scene.len, last ? 1 : 1 - .15 / scene.len, q);
-    const local = path.map(([q, x, u, near, foot, fit]) => { const zoom = fit ? Math.min(near, aspect / fit) : near; return {t: scene.start + pad(q) * scene.len, x: x - (u - .5) * aspect / zoom, zoom, foot}; });
+    const local = path.map(([q, x, u, near, floor, fit]) => { const above = floor === 'notes', foot = above ? notes : floor, zoom = (fit ? Math.min(near, aspect / fit) : near) * (above ? clamp((notes - .25) / .515, .7, 1) : 1); return {t: scene.start + pad(q) * scene.len, x: x - (u - .5) * aspect / zoom, zoom, foot}; });
     const spots = scene.items.flatMap(item => { const x = tall ? item.tx ?? item.x : item.x; return typeof x === 'function' ? [x(0)] : [x]; });
     const half = local.map(key => aspect / key.zoom / 2 * .9);
     // Tall screens keep neighbours within reach; wide ones give each scene the whole view.
@@ -269,7 +269,9 @@ void main(){
     // Between two frames both pictures are first carried to the joints as they are now, so limbs meet instead of doubling.
     vec2 da=vec2(0.),db=vec2(0.); float s=.02;
     for(int i=0;i<30;i++){ vec2 d=vP-uP[i]; bool arm=(i>4&&i<9)||(i>14&&i<19)||(i>23&&i<28); float w=exp(-dot(d,d)/(arm?.0045:.012)); da+=w*(uP[i]-uPA[i]); db+=w*(uP[i]-uPB[i]); s+=w; }
-    vec2 toUv=vec2(1./uFrame.z,-1./uFrame.w); c=mix(cell(uCellA,vUv-da/s*toUv),cell(uCellB,vUv-db/s*toUv),uCellMix);
+    vec2 toUv=vec2(1./uFrame.z,-1./uFrame.w); vec4 ca=cell(uCellA,vUv-da/s*toUv), cb=cell(uCellB,vUv-db/s*toUv); c=mix(ca,cb,uCellMix);
+    // One solid body at every moment: colors mix, the outline never turns see-through.
+    if(uCellMix>.001&&uCellMix<.999&&c.a>.001) c*=max(ca.a,cb.a)/c.a;
   } else c=cell(uCellMix<.5?uCellA:uCellB,vUv);
   if(c.a<.004) discard;
   float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,uGrade.x);
@@ -284,7 +286,7 @@ void main(){
   // In the dark the light also draws a soft line around whoever has risen.
   if(uRim>.01&&uBody>.5&&c.a>.1){ vec2 e=vec2(.011/uFrame.z,.011/uFrame.w), q=vUv; vec4 box=uCellMix<.5?uCellA:uCellB;
     float in_=(cell(box,q+vec2(e.x,0.)).a+cell(box,q-vec2(e.x,0.)).a+cell(box,q-vec2(0.,e.y)).a+cell(box,q+vec2(e.x,-e.y)*.7).a+cell(box,q-vec2(e.x,e.y)*.7).a)*.2;
-    c.rgb+=vec3(1.,.74,.40)*(1.-in_)*c.a*uRim; }
+    c.rgb+=vec3(1.,.74,.40)*(1.-in_)*smoothstep(.55,.95,c.a)*uRim; }
   c.rgb=mix(c.rgb,vec3(1.,.90,.66)*(.60*c.a+.62*l),uGrade.y*.94);
   c.rgb=mix(c.rgb,uHaze*c.a,uGrade.z);
   o=min(c,vec4(1.))*uGrade.w;
@@ -305,13 +307,13 @@ void main(){ float d=dot(vD,vD); if(d>1.||vW<.01) discard; float edge=(1.-d)*(1.
 const FULL_V = `${HEAD}
 layout(location=0) in vec2 aUv; out vec2 vUv; void main(){ vUv=aUv; gl_Position=vec4(aUv.x*2.-1.,1.-aUv.y*2.,0.,1.); }`;
 const FULL_F = `${HEAD}
-in vec2 vUv; out vec4 o; uniform vec3 uTop[6]; uniform vec3 uBottom[6]; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform vec3 uVeil; uniform vec2 uCorner; uniform float uAspect; uniform float uTime;
+in vec2 vUv; out vec4 o; uniform vec3 uTop[6]; uniform vec3 uBottom[6]; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform vec4 uVeil; uniform vec2 uCorner; uniform float uAspect; uniform float uTime;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 void main(){ vec3 a=vec3(0.),b=vec3(0.); float s=0.;
   for(int i=0;i<6;i++){ float d=(vUv.x-float(i)/5.)*5.; float w=exp(-d*d*.9); a+=uTop[i]*w; b+=uBottom[i]*w; s+=w; }
   vec3 c=mix(a/s,b/s,smoothstep(-.05,1.,vUv.y));
   vec2 g=vec2((vUv.x-uGlow.x)*uAspect,(vUv.y-uGlow.y)*1.15); c=mix(c,uGlowColor,uGlow.z*exp(-dot(g,g)/uGlow.w)*(1.-smoothstep(.72,1.,vUv.y)));
-  float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(.60,.785,vUv.y),uVeil.y*(1.-smoothstep(uVeil.z-.03,uVeil.z+.035,vUv.y)));
+  float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(uVeil.w-.115,uVeil.w-.012,vUv.y),uVeil.y*(1.-smoothstep(uVeil.z-.03,uVeil.z+.035,vUv.y)));
     float ends=max(1.-smoothstep(uCorner.x,uCorner.x*2.,vUv.x),smoothstep(1.-uCorner.y*1.6,1.-uCorner.y,vUv.x)); al=max(al,.8*ends*(1.-smoothstep(.03,.10,vUv.y))); }
   c+=(hash(gl_FragCoord.xy)-.5)/160.; o=vec4(c*al,al); }`;
 
@@ -440,7 +442,9 @@ function createStage(story, figures) {
     W = width; H = height; dpr = Math.min(devicePixelRatio || 1, W < 760 ? 1.5 : 2);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
     route = plan(W / H); story.classList.toggle('is-tall', route.tall);
-    for (const copy of copies) copy.end = (copy.node.offsetTop + copy.node.offsetHeight) / H;
+    for (const copy of copies) { copy.top = copy.node.offsetTop / H; copy.end = copy.top + copy.node.offsetHeight / H; }
+    // On a phone the three stand on a floor just above the tallest of their notes.
+    if (route.tall) route = plan(W / H, Math.min(.8, ...copies.filter(copy => copy.fact && !copy.last).map(copy => copy.top)) - .03);
     read(); if (Math.abs(target - t) > 0) t = target;
   }
   const header = document.querySelector('.itb-header');
@@ -455,7 +459,7 @@ function createStage(story, figures) {
     let opacity, dx = 0;
     if (fact) {
       const p = route.placed[copy.index];
-      if (route.tall) { opacity = copy.last ? smooth(q, .75, .79) * (1 - smooth(q, .95, .985)) : smooth(q, fact.q - .082, fact.q - .055) * (1 - smooth(q, fact.q + .055, fact.q + .082)); dx = (fact.q - q) * W * .4; }
+      if (route.tall) { opacity = copy.last ? smooth(q, .75, .79) * (1 - smooth(q, .95, .985)) : smooth(q, fact.q - .086, fact.q - .062) * (1 - smooth(q, fact.q + .056, fact.q + .078)); dx = (fact.q - q) * W * .4; }
       else { opacity = smooth(q, .1, .18) * (1 - smooth(q, 1, 1.07)); dx = (W / 2) + (p.origin + fact.x - x) * zoom * H; }
     } else {
       const edge = 1 / scene.len, first = scene.id === 1, final = scene.id === scenes.length;
@@ -486,11 +490,11 @@ function createStage(story, figures) {
     stock(now_);
     if (now_ !== current) { current = now_; stage.dataset.scene = scenes[current].id; }
 
-    let veilBottom = 0, veilTop = 0, veilEnd = .24;
+    let veilBottom = 0, veilTop = 0, veilEnd = .24, veilFrom = .8;
     for (const copy of copies) {
       if (Math.abs(copy.index - current) > 1) { if (copy.opacity !== 0) { copy.node.style.opacity = 0; copy.node.style.pointerEvents = 'none'; copy.opacity = 0; } continue; }
       const o = copyAt(copy, t, x, zoom);
-      if (route.tall) { if (copy.last) continue; if (copy.fact || copy.spec.tall === 'bottom') veilBottom = Math.max(veilBottom, o); else if (copy.spec.tall === 'top' && o * .85 > veilTop) { veilTop = o * .85; veilEnd = copy.end; } }
+      if (route.tall) { if (copy.last) continue; if (copy.fact || copy.spec.tall === 'bottom') { if (o > veilBottom) { veilBottom = o; veilFrom = copy.top; } } else if (copy.spec.tall === 'top' && o * .85 > veilTop) { veilTop = o * .85; veilEnd = copy.end; } }
     }
     if (cue) cue.style.opacity = (1 - smooth(t, .08, .3)).toFixed(2);
 
@@ -509,7 +513,7 @@ function createStage(story, figures) {
       const dawn = smooth(turn, .2, .78);
       if (deepNow > .5) { gl.uniform4f(full.at.uGlow, route.tall ? .5 : mix(.12, .82, clamp((turn - .15) / .62)), .62, .12 + .30 * dawn, mix(.35, .9, dawn)); gl.uniform3fv(full.at.uGlowColor, lerp3([.14, .44, .36], [.62, .60, .30], dawn)); }
       else { gl.uniform4f(full.at.uGlow, .30 + .16 * Math.sin(time * .09), .18 + .08 * Math.sin(time * .07 + 1), .42 * warm, 1.1); gl.uniform3fv(full.at.uGlowColor, [1, .985, .93]); }
-      gl.uniform3f(full.at.uVeil, veil ? veilBottom : -1, veil ? veilTop : 0, veilEnd);
+      gl.uniform4f(full.at.uVeil, veil ? veilBottom : -1, veil ? veilTop : 0, veilEnd, veilFrom);
       gl.uniform2f(full.at.uCorner, 92 / W, 150 / W);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     };
@@ -531,7 +535,7 @@ function createStage(story, figures) {
       const flare = item.flare?.(q) ?? 0;
       // Between two frames of a movement the lights travel with the body.
       const looped = Boolean(item.figure.frames?.loop), along = clamp(run) * (count - 1), at = looped ? (run % 1 + 1) % 1 * count : mix(along, Math.round(along), still);
-      const f0 = Math.min(count - 1, Math.floor(at)), f1 = looped ? (f0 + 1) % count : Math.min(count - 1, f0 + 1), fk = at - f0, mixed = smooth(fk, .36, .64);
+      const f0 = Math.min(count - 1, Math.floor(at)), f1 = looped ? (f0 + 1) % count : Math.min(count - 1, f0 + 1), fk = at - f0, mixed = smooth(fk, .38, .62);
       if (item.body) for (let i = 0; i < 15; i++) { item.j[i * 2] = mix(item.frames[f0][i][0], item.frames[f1][i][0], fk); item.j[i * 2 + 1] = mix(item.frames[f0][i][1], item.frames[f1][i][1], fk); }
       const levels = item.lit?.(q), pulse = time * 1.05 + item.phase;
       for (let i = 0; i < 15; i++) item.l[i] = (levels ? levels(JOINTS[i]) : 1) * weights[i] * (.92 + .08 * Math.sin(pulse - i * .22)) * (1 - (item.haze ?? 0));

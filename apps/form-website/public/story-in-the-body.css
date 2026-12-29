@@ -118,7 +118,7 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
   .is-live .itb-fact { width: 13.5rem; }
   .is-live .itb-fact strong { font-size: 2.2rem; }
   .is-live .itb-fact p { margin: .1rem 0 .2rem; font-size: .84rem; line-height: 1.25; }
-  .is-live .itb-record { top: 3.2rem; }
+  .is-live .itb-record { top: 3.7rem; }
   .is-live .itb-record h3 { font-size: 1.7rem; }
   .is-live .itb-record ul { margin-top: .5rem; }
   .is-live .itb-record li { margin-top: .45rem; }
