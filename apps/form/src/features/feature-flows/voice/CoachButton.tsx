@@ -111,7 +111,7 @@ function Bar({ index, mood, clock, word, beat, color }: { index: number; mood: M
 const s = StyleSheet.create({
   /** The keyboard's ring follows the shape of the button. */
   target: { borderRadius: c.radius, borderCurve: 'continuous' },
-  body: { height: c.height, borderRadius: c.radius, borderCurve: 'continuous', paddingHorizontal: c.paddingX, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: c.gap },
+  body: { height: c.height, borderRadius: c.radius, overflow: 'hidden', borderCurve: 'continuous', paddingHorizontal: c.paddingX, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: c.gap },
   raised: { boxShadow: voice.shadow.coach },
   pressed: { transform: [{ scale: c.press }] },
   halo: { position: 'absolute', borderRadius: c.radius + c.halo, backgroundColor: voice.color.liveHalo },

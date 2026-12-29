@@ -2,8 +2,9 @@
 // From the top: what is happening, the words, then the answers as large buttons, then the text box beside the coach.
 // Choices sit directly under the coach's words, where people are already looking.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { typeStyles, type TypeRole } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { fadeTiming, haptic } from '../../shared/motion';
@@ -40,13 +41,19 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
   foot: number; bottom: number; onHeight: (height: number) => void;
 }) {
   const reduce = useReduceMotion();
-  const { compact } = useFlowEnv();
+  const { compact, height: screen } = useFlowEnv();
+  const { top: notch } = useSafeAreaInsets();
+  /** Never taller than the screen: past this, what it says scrolls inside it. */
+  const most = screen - notch - bottom - foot - voice.frame.top;
+  const [over, setOver] = useState(false);
   const { phase, reply } = coach;
   const status = phase === 'done' && reply?.view ? 'answer' : phase === 'ready' && coach.pausing ? 'ready' : phase;
   const tall = useSharedValue(0);
   const first = useRef(true);
-  const settle = (height: number) => {
-    if (!(height > 0)) return;
+  const settle = (full: number) => {
+    if (!(full > 0)) return;
+    const height = most > 0 ? Math.min(full, most) : full;
+    setOver(height < full);
     onHeight(height);
     if (reduce) tall.value = first.current ? height : withTiming(height, fadeTiming(true));
     else tall.value = withSpring(height, voice.motion.sheet);
@@ -54,6 +61,8 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
   };
   /* On a keyboard the sheet starts at its top, and a button that has gone never leaves the person nowhere. */
   const top = useRef<View | null>(null);
+  const scroll = useRef<ScrollView | null>(null);
+  useEffect(() => { scroll.current?.scrollTo?.({ y: 0, animated: false }); }, [phase, reply]);
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     const at = document.activeElement;
@@ -63,16 +72,18 @@ export function CoachSheet({ coach, short, foot, bottom, onHeight }: {
   return (
     <On ground="paper">
       <Animated.View testID={SHEET_ID[phase]} accessibilityViewIsModal={false} style={[s.sheet, { bottom }, risen]}>
-        <View style={[s.content, { paddingHorizontal: compact ? voice.sheet.paddingXCompact : voice.sheet.paddingX }]} onLayout={(event) => settle(event.nativeEvent.layout.height)}>
-          <View ref={top} tabIndex={-1} style={[s.head, s.quiet]}>
-            {STATUS_ICON[status] ? <Glyph name={STATUS_ICON[status]!} size="notice" tone="good" /> : null}
-            <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[status]}</Said>
-            {canSpeak() ? <SoundButton coach={coach} /> : null}
-            <CloseButton coach={coach} />
+        <ScrollView ref={scroll} scrollEnabled={over} showsVerticalScrollIndicator={over} keyboardShouldPersistTaps="handled" style={[s.within, { bottom: foot }]}>
+          <View style={[s.content, { paddingHorizontal: compact ? voice.sheet.paddingXCompact : voice.sheet.paddingX }]} onLayout={(event) => settle(event.nativeEvent.layout.height)}>
+            <View ref={top} tabIndex={-1} style={[s.head, s.quiet]}>
+              {STATUS_ICON[status] ? <Glyph name={STATUS_ICON[status]!} size="notice" tone="good" /> : null}
+              <Said role="bodyStrong" tone="soft" accessibilityLiveRegion="polite" style={s.flex}>{STATUS[status]}</Said>
+              {canSpeak() ? <SoundButton coach={coach} /> : null}
+              <CloseButton coach={coach} />
+            </View>
+            <Body coach={coach} short={short} />
+            <Choices coach={coach} short={short} />
           </View>
-          <Body coach={coach} short={short} />
-          <Choices coach={coach} short={short} />
-        </View>
+        </ScrollView>
         {/* The text box stands on this strip, so nothing shows through behind it while the sheet grows. */}
         <View style={[s.foot, { height: foot }]} />
       </Animated.View>
@@ -247,7 +258,7 @@ function Choices({ coach, short }: { coach: Coach; short: boolean }) {
   const rest = list.length - shown.length;
   const label = shown.length === 1 && !rest && !settings ? 'Tap it, or say it your way' : large ? (phase === 'done' ? 'Or this' : 'Pick one') : phase === 'done' ? 'Or try this instead' : phase === 'answer' && reply?.offers ? 'Pick one, or say it your way' : phase === 'undone' ? 'Something else?' : 'Tap one, or say it your way';
   // On a short screen the actions matter more than the alternatives, which can still be asked for.
-  const offer = shown.length > 0 && !(phase === 'done' && short && large);
+  const offer = shown.length > 0 && !(short && large && (phase === 'done' || !!reply?.urgent));
   const does = actions.length ? <View style={s.actions}>{actions.map((action) => <ActionButton key={action.id} action={action} />)}</View> : null;
   // Carrying on is always there, but what they asked about comes first.
   const last = phase === 'answer' && coach.paused && !reply?.lead && !reply?.urgent;
@@ -349,7 +360,8 @@ const s = StyleSheet.create({
     position: 'absolute', left: 0, right: 0, overflow: 'hidden', borderTopLeftRadius: voice.sheet.radius, borderTopRightRadius: voice.sheet.radius, borderCurve: 'continuous',
     backgroundColor: voice.color.paper, boxShadow: voice.shadow.sheet,
   },
-  content: { position: 'absolute', top: 0, left: 0, right: 0, paddingTop: voice.sheet.paddingTop, paddingBottom: voice.sheet.bottom, gap: voice.sheet.gap },
+  within: { position: 'absolute', top: 0, left: 0, right: 0 },
+  content: { paddingTop: voice.sheet.paddingTop, paddingBottom: voice.sheet.bottom, gap: voice.sheet.gap },
   foot: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: voice.color.paper },
   head: { minHeight: voice.sheet.headHeight, flexDirection: 'row', alignItems: 'center', gap: voice.frame.tight, marginBottom: -voice.sheet.gap },
   /** The place the keyboard starts from, not something to press, so it shows no ring. */

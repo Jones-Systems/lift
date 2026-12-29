@@ -216,7 +216,7 @@ export function Raised({ children, style, strong }: { children: ReactNode; style
 export function ChangeLine({ about, style }: { about: (target: TargetId) => boolean; style?: StyleProp<ViewStyle> }) {
   const { changed, undo, keep } = useStage();
   const glyph = useGlyph('inline');
-  const { large } = useFlowEnv();
+  const { large, compact } = useFlowEnv();
   const reduce = useReduceMotion();
   const here = !!changed && changed.targets.some(about);
   const back = !!changed?.back;
@@ -236,7 +236,7 @@ export function ChangeLine({ about, style }: { about: (target: TargetId) => bool
         {back ? null : (
           <>
             <Pressable testID="voice-note-undo" accessibilityRole="button" accessibilityLabel={`Put back. ${changed.mark}`} onPress={() => { haptic('selection'); undo(); }} style={({ pressed }) => [s.changeBack, pressed && s.changeBackPressed]}>
-              <Drawn name="undo-2" size={glyph} color={voice.color.brassInk} />
+              {compact && !large ? null : <Drawn name="undo-2" size={glyph} color={voice.color.brassInk} />}
               <Say role="bodyStrong" style={s.onBrass}>Put back</Say>
             </Pressable>
             <Pressable testID="voice-note-close" accessibilityRole="button" accessibilityLabel="Keep the change and hide this" onPress={keep} style={s.changeClose}><Glyph name="x" size="notice" tone="soft" /></Pressable>

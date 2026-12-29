@@ -45,6 +45,9 @@ export function Stack({ items }: { items: readonly StackItem[] }) {
   );
 }
 
+/** How far something is past `from`, as a share of `over`. */
+const share = (value: number, from: number, over: number) => { 'worklet'; return Math.min(1, Math.max(0, value - from) / over); };
+
 function Slot({ id, y, order, before, placed, level, faint, yields, onMeasure, children }: {
   id: string; y: number; order: number; before: number; placed: boolean; level: 0 | 1 | 2; faint: boolean; yields: boolean; onMeasure: (id: string, height: number) => void; children: ReactNode;
 }) {
@@ -65,7 +68,7 @@ function Slot({ id, y, order, before, placed, level, faint, yields, onMeasure, c
     was.current = true;
   }, [y, order, placed, reduce, at, goal, crossing]);
   const moving = useAnimatedStyle(() => ({
-    opacity: faint || yields ? 1 - (faint ? crossing.value : 1) * Math.min(1, Math.max(0, (faint ? Math.abs(goal.value - at.value) : goal.value - at.value) - today.motion.faintFrom) / today.motion.faintOver) : 1,
+    opacity: faint ? 1 - crossing.value * share(Math.abs(goal.value - at.value), today.motion.faintFrom, today.motion.faintOver) : yields ? 1 - share(goal.value - at.value, today.motion.yieldFrom, today.motion.yieldOver) : 1,
     transform: [{ translateY: at.value }],
   }));
   return (

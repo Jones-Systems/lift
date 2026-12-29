@@ -122,7 +122,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   const register = useCallback((id: TargetId, node: View | null) => { if (node) nodes.current.set(id, node); else nodes.current.delete(id); }, []);
 
   /* On a keyboard, Escape does what the cross does. */
-  const { dismiss } = coach;
+  const { dismiss, back } = coach;
   useEffect(() => {
     if (!isOpen || Platform.OS !== 'web' || typeof window === 'undefined' || !window.addEventListener) return undefined;
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') dismiss(); };
@@ -133,9 +133,9 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
   /* A keyboard or a screen reader is never left nowhere: when the coach closes, it is back on the coach's button. */
   const opened = useRef(isOpen);
   useEffect(() => {
-    if (opened.current && !isOpen && Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="voice-disc"]')?.focus({ preventScroll: true });
+    if ((opened.current || back) && !isOpen && Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement === document.body) document.querySelector<HTMLElement>('[data-testid="voice-disc"]')?.focus({ preventScroll: true });
     opened.current = isOpen;
-  }, [isOpen]);
+  }, [isOpen, back]);
 
   /* History opens, and closes, at its top. */
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [history]);
@@ -186,7 +186,7 @@ export function CoachedApp({ scene: { page, active, opening, placement = 'corner
     return () => ids.forEach(clearTimeout);
   }, [watched, landed, coach.landed, sheetHeight, reveal]);
 
-  const { undoable, back } = coach;
+  const { undoable } = coach;
   // The finish page has its own way back, so the note stays off it.
   const finished = app.page === 'workout' && app.workout.status === 'finished';
   const changed = useMemo<Change | null>(() => {

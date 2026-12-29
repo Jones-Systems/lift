@@ -49,6 +49,6 @@ export const today = {
   motion: {
     soft: voice.motion.soft, settle: voice.motion.settle,
     /** An exercise that is taken out sinks and lets go before the others close up. */
-    leave: 340, head: 120, drop: 26, shrink: 0.12, enter: 40, grow: 700, growDelay: 160, faintFrom: 12, faintOver: 70,
+    leave: 340, head: 120, drop: 26, shrink: 0.12, enter: 40, grow: 700, growDelay: 160, faintFrom: 12, faintOver: 70, yieldFrom: 6, yieldOver: 22,
   },
 } as const;

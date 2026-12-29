@@ -22,7 +22,7 @@ const PEOPLE = [
 
 /** One small mark for each workout of the week, filled when it is done. `part` fills the next one as far as it got. */
 const Marks = ({ done, part = 0 }: { done: number; part?: number }) => (
-  <View style={s.marks} {...hidden}>{Array.from({ length: EACH }, (_unused, index) => <View key={index} style={[s.mark, index < done && s.markDone]}>{index === done && part ? <View style={[s.markPart, { width: `${part * 100}%` }]} /> : null}</View>)}</View>
+  <View style={s.marks} {...hidden}>{Array.from({ length: EACH }, (_unused, index) => <View key={index} style={[s.mark, index < done && s.markDone]}>{index === done && part ? <View style={[s.markPart, { width: `${Math.max(today.part.least, part) * 100}%` }]} /> : null}</View>)}</View>
 );
 
 /** `part`: how much of today's workout was done when it was stopped early. The group counts whole workouts, and says so. */

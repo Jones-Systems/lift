@@ -51,7 +51,7 @@ export function ReadyWorkout({ app }: PageProps) {
           <Person move={move.id} mode="play" label={`A person doing ${move.plural}. Drag to turn them.`} />
         </View>
         <View style={[s.heroWords, large ? null : { width: `${r.heroWords * 100}%` }]}>
-          <Say role="bodyStrong" tone="soft">{`${moved ? `On ${moved.long}` : 'Today'}, ${minutes} minutes`}</Say>
+          <Say role="bodyStrong" tone="soft">{`${moved ? `On ${moved.long}` : 'Today'}, ${minutes}\u00a0minutes`}</Say>
           <Say role={short ? 'exerciseTitle' : 'pageTitle'} {...heading(1)}>{title}</Say>
           {short || large ? null : <Turn face={move.id}><Say>{move.cue}</Say></Turn>}
         </View>
