@@ -72,6 +72,8 @@ html:has(.itb) { -webkit-text-size-adjust: 100%; }
 
 /* The stage: one screen that stays while the story travels sideways behind the words. */
 .itb-story.is-live { position: relative; height: calc(var(--itb-screens) * var(--itb-h)); }
+/* The last picture melts into the gold below it instead of ending in a cut. */
+@media (min-aspect-ratio: 4/5) { .itb-story.is-live::after { content: ''; position: absolute; z-index: 3; right: 0; bottom: 0; left: 0; height: 24svh; background: linear-gradient(rgba(246, 215, 154, 0), rgba(246, 215, 154, .8) 62%, #f6d79a); pointer-events: none; } }
 .is-live .itb-stage { position: sticky; top: 0; height: var(--itb-h); overflow: hidden; overflow: clip; background: #fdfaf1; }
 .itb:has(.is-live) .itb-header { position: fixed; }
 .itb-past .itb-header { visibility: hidden; }
