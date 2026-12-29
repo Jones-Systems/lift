@@ -1,0 +1,30 @@
+{
+  "code": "J3",
+  "new": true,
+  "title": "Go on without me",
+  "state": "ready",
+  "summary": "A life story told by what three people say to each other, from \"One more game.\" to \"Go on without me.\" and back.",
+  "changes": [
+    "A new page that follows a hiker, a basketball player and a dancer from their twenties to their late sixties.",
+    "Every person is a real-looking 3D adult lit like a studio photograph, with calm clothes and even light.",
+    "The story is told by what they say to each other, a few words at a time, beside whoever is talking.",
+    "You only scroll; the view slides sideways from one person to the next, and each line stays long enough to read.",
+    "At the turn, warm light crosses the whole screen while the hiker rises from a bench as you scroll.",
+    "At the end, tap a phrase about your day and the example session changes, with Undo beside it."
+  ],
+  "build": "cd apps/form-website && node build.mjs build/J3 (output folder: apps/form-website/build/J3; to build again, first delete build/J3 and build/J3.receipt.json)",
+  "screens": [
+    {"title": "You could do anything", "path": "variations/go-on-without-me/"},
+    {"title": "Full strength: the leap", "path": "variations/go-on-without-me/#full-3"},
+    {"title": "Then life happens", "path": "variations/go-on-without-me/#life"},
+    {"title": "Go on without me", "path": "variations/go-on-without-me/#slower"},
+    {"title": "Not today", "path": "variations/go-on-without-me/#notyet"},
+    {"title": "One day you stop saying it", "path": "variations/go-on-without-me/#putaway"},
+    {"title": "It doesn't have to be this way", "path": "variations/go-on-without-me/#turn"},
+    {"title": "Wait for me", "path": "variations/go-on-without-me/#turn-2"},
+    {"title": "What the studies found", "path": "variations/go-on-without-me/#told-3"},
+    {"title": "Nothing extreme", "path": "variations/go-on-without-me/#plan"},
+    {"title": "Back in it, your way", "path": "variations/go-on-without-me/#back-3"},
+    {"title": "Tell form what today is like", "path": "variations/go-on-without-me/#form"}
+  ]
+}
