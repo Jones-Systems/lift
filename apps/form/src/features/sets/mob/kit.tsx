@@ -1,6 +1,6 @@
 // The parts every version is made of. They hold no layout of their own: each version decides what stands where.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Pressable, ScrollView, Text, TextInput, View, type TextProps } from 'react-native';
+import { Animated, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
 import { useReduceMotion } from '../../shared/motionProvider';
@@ -16,6 +16,8 @@ export function Look({ name, scale, children }: { name: StyleName; scale: number
 }
 /** True once text is much larger than usual, so things side by side go below each other. */
 export const useRoomy = () => useTheme().scale > 1.3;
+/** True on a phone with little height, where a list shows less at once. */
+export const useShort = () => useWindowDimensions().height < layout.short;
 
 export function Box({ children, testID, label, live, ...box }: BoxProps & { children?: ReactNode; testID?: string; label?: string; live?: boolean }) {
   return <View testID={testID} accessible={label ? true : undefined} accessibilityLabel={label} accessibilityLiveRegion={live ? 'polite' : undefined} style={boxStyle(box, useTheme().c)}>{children}</View>;

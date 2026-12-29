@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions } from 'react-native';
 import { Closed, First, HaveAccount, HealthAsk, Home, kept, MemberLine, OfferDock, Resumed, SeeSomeone, StartButton, TermPick, TODAY } from './common';
 import { lower, dose, listed, others, planOf, PRICE, settle, useFlow, WEEK, type Answers, type Flow, type Move, type Slot } from './flow';
-import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap } from './kit';
+import { Bar, Box, Button, Changed, Chip, Chips, Figure, Foot, Glyph, Marked, Rise, Say, Screen, Scroll, T, Tap, useRoomy, useShort } from './kit';
 import type { VersionProps } from './SetMob';
 import { layout, pages } from './tokens';
 
@@ -47,19 +47,19 @@ export function V6({ state }: VersionProps) {
 }
 
 function Choose({ f }: { f: Flow<X> }) {
-  const { plan } = f.s.x, ref = useRef<ScrollView | null>(null), window = useWindowDimensions(), gap = pages.gap, page = Math.min(window.width, layout.widest) - pages.peek;
+  const { plan } = f.s.x, ref = useRef<ScrollView | null>(null), window = useWindowDimensions(), short = useShort(), roomy = useRoomy(), rows = (all: number) => (roomy ? 1 : short && all > 4 ? 3 : all), gap = pages.gap, page = Math.min(window.width, layout.widest) - pages.peek;
   const to = (i: number) => { f.put({ x: { plan: i } }); ref.current?.scrollTo({ x: i * (page + gap), animated: true }); };
   const p = PLANS[plan];
   return (
     <Screen>
-      <Box px={20} pt={16} g={4}><T kind="title" accessibilityRole="header">Three plans, ready to start.</T><T ink="soft">Choose the closest. Everything in it can be changed.</T></Box>
+      <Box px={20} pt={16} g={4}><T kind="title" accessibilityRole="header">Three plans, ready to start.</T><T ink="soft">Everything in them can be changed.</T></Box>
       <Box px={16} mt={10} row g={6}>{PLANS.map((x, i) => <Tap key={x.tab} id={`plan-${i}`} role="tab" on={i === plan} onPress={() => to(i)} mid fill={1} px={4} r={14} bg={i === plan ? 'tint' : undefined}><T strong={i === plan} ink={i === plan ? 'ink' : 'soft'} numberOfLines={1}>{x.tab}</T></Tap>)}</Box>
       <ScrollView ref={ref} horizontal showsHorizontalScrollIndicator={false} snapToInterval={page + gap} decelerationRate="fast" scrollEventThrottle={60} onScroll={(e) => { const i = Math.max(0, Math.min(2, Math.round(e.nativeEvent.contentOffset.x / (page + gap)))); if (i !== plan) f.put({ x: { plan: i } }); }} style={pages.box} contentContainerStyle={pages.row}>
         {PLANS.map((x) => (
           <Box key={x.name} wide={page} bg="card" r={18} p={20} clip>
             <T kind="head">{x.name}</T><T>{x.who}</T>
             <Box mt={12} g={2}><T kind="small" strong>{`${listed(WEEK[x.a.days!].map((d) => d.slice(0, 3)))}, about ${x.a.minutes} minutes`}</T><T kind="small" ink="soft">{`You need: ${x.needs.toLowerCase()}`}</T></Box>
-            <Box mt={12} fill={1} clip>{planOf(x.a).map((m) => <Box key={m.slot} row ends g={10} tall={34}><Box shrink><T numberOfLines={1}>{m.name}</T></Box><T kind="small" ink="soft" tab>{dose(m)}</T></Box>)}</Box>
+            <Box mt={12} fill={1} clip>{planOf(x.a).slice(0, rows(planOf(x.a).length)).map((m) => <Box key={m.slot} row ends g={10} tall={short ? 28 : 34}><Box shrink><T numberOfLines={1}>{m.name}</T></Box><T kind="small" ink="soft" tab>{dose(m)}</T></Box>)}{rows(planOf(x.a).length) < planOf(x.a).length ? <T kind="small" ink="soft">{`and ${planOf(x.a).length - rows(planOf(x.a).length)} more`}</T> : null}</Box>
             <Box pt={8}><T kind="small" ink="soft">{`First week free. Then ${PRICE.yearByMonth} a month, paid yearly, or ${PRICE.month} monthly.`}</T></Box>
           </Box>
         ))}
