@@ -187,7 +187,7 @@ function PlanBoard({ j, plan }: { j: Journey; plan: Routine }) {
         <View style={[p.list, p.more]}>
           <Go icon="edit" label="Edit weekly plan" onPress={() => j.go('setup')} reason={paused ? 'Finish this workout first' : undefined} />
           {day.today && !paused && plan.minutes > 5 && <Go icon="short" label="Shorten today to 5 min" onPress={() => j.go('shorten')} />}
-          <Go icon="play" label="Movement library" onPress={() => j.go('library')} />
+          <Go icon="play" label="All exercises" onPress={() => j.go('library')} />
           <Go icon="info" label="Why this plan?" open={why} onPress={() => setWhy(value => !value)} />
         </View>
         {why && <Unroll style={p.why}>

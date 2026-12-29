@@ -14,12 +14,12 @@ import { setFieldLabels, shownLoad } from '../weight';
 import { displayNumber } from '../wheel/model';
 import { Figure, hasFigure } from './Figure';
 import { Icon } from './Icon';
-import { Stepper, useGuard, useShort, useSoft } from './Movement';
+import { Stepper, useGuard, usePending, useShort, useSoft } from './Movement';
 import { Arrive, Squeeze } from './motion';
 import { pictures } from './pictures';
 import { color, deep, s, spring } from './tokens';
 import { setLine, setsOf } from './Track';
-import { Action, pending, T, useLayout } from './ui';
+import { Action, T, useLayout } from './ui';
 import { beat, glow, sizes, tallHeight, w, words } from './workout.tokens';
 
 /** Breathing in and out, a little longer on the way out. The words and the light share one beat. */
@@ -157,7 +157,7 @@ export function RestView({ j, run, rest, up, over, skip, back, ahead, ease, hold
 }) {
   const insets = useSafeAreaInsets();
   const { unit } = j.data.prefs;
-  const reason = pending(j.data);
+  const reason = usePending(j.data);
   const { move } = up;
   const place = setsOf(run.session, rest.move).findIndex(set => set.id === rest.entry.id) + 1;
   const line = over ? move.name : standing(j, run, rest, up);

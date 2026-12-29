@@ -103,6 +103,7 @@ export const todayKit = StyleSheet.create({
 
   empty: { gap: 10, paddingHorizontal: 22, paddingTop: 30 },
   emptyAction: { marginTop: 16 },
+  credit: { paddingHorizontal: 22, marginTop: 20 },
 });
 
 /** Changing the week, on the light tone. `wait` lets a day be seen where it was before it moves. */

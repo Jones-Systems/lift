@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import type { Journey } from '../model';
+import { Credit } from './Credit';
 import { CrewLanes } from './CrewLanes';
 import { Icon } from './Icon';
 import { Squeeze } from './motion';
@@ -42,5 +43,6 @@ export function Today({ j }: { j: Journey }) {
     {plan ? <Hero j={j} plan={plan} /> : <Empty j={j} />}
     {!!data.sample && <SnackOffer j={j} />}
     <CrewLanes j={j} />
+    {!!plan && <Credit style={t.credit} />}
   </Page>;
 }

@@ -3,7 +3,7 @@ import { Keyboard, Platform, Pressable, TextInput, useWindowDimensions, View, ty
 import { haptic } from '../../features/shared/motion';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Journey } from '../model';
-import type { Guide, Move, Unit } from '../port';
+import type { Guide, JourneyPort, Move, Unit } from '../port';
 import { useDemo } from '../shared/demo';
 import { setFieldLabels } from '../weight';
 import { displayNumber, parseEntry, quickStep, rangeFor, wheelRows, type WheelHandle } from '../wheel/model';
@@ -15,7 +15,7 @@ import { Icon } from './Icon';
 import { Arrive, Pop, Squeeze } from './motion';
 import { Sheet } from './Sheet';
 import { color, deep, s, type } from './tokens';
-import { Action, T, useLayout } from './ui';
+import { Action, pending, T, useLayout } from './ui';
 import { beat, shortHeight, sizes, w, words } from './workout.tokens';
 
 /** True on small phones, where every part gives up a little height. */
@@ -29,6 +29,19 @@ export function useGuard(mark: unknown, first = true) {
     counts.current = true;
   }, [mark]);
   return (act: () => void) => () => { if (Date.now() - since.current >= beat.guard) act(); };
+}
+
+/** Why the page has to wait, said only once the wait is long enough to notice. A quick save never makes a button jump. */
+export function usePending(data: JourneyPort) {
+  const reason = pending(data);
+  const [slow, setSlow] = useState(false);
+  const quick = !!reason && !data.problem;
+  useEffect(() => {
+    if (!quick) { setSlow(false); return; }
+    const wait = setTimeout(() => setSlow(true), beat.patience);
+    return () => clearTimeout(wait);
+  }, [quick]);
+  return quick && !slow ? undefined : reason;
 }
 
 /** Secondary words on whatever the part stands on. */
@@ -92,17 +105,18 @@ export function FigureStage({ j, move, howTo = false, still = false, foot, style
     <Action kind="chip" label={'Full guide for ' + move.name} style={s.start} onPress={() => j.go('guide', { guide: move })} />
   </View>;
   const ink = dark ? deep.ink : color.action;
+  const turnHint = <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={foot ? w.hint : s.inline}>
+    <Icon name="turn" size={18} tint={dark ? deep.soft : color.muted} /><T kind="caption" style={dark ? s.soft : s.muted}>Drag to turn</T>
+  </View>;
   return <View style={w.stageBox}>
     <View testID="stage" style={[w.stage, short && w.stageShort, large && (short ? w.stageLeast : w.stageLarge), style]} onMoveShouldSetResponderCapture={watch}>
       <View style={w.athlete} {...touch}>
         <Figure movement={movement} name={move.name} playing={demo.playing && !still} phase={demo.phase} />
       </View>
-      {hint && <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={w.hint}>
-        <Icon name="turn" size={18} tint={dark ? deep.soft : color.muted} /><T kind="caption" style={dark ? s.soft : s.muted}>Drag to turn</T>
-      </View>}
+      {hint && !!foot && turnHint}
     </View>
     <View style={w.foot}>
-      <View style={s.fill}>{foot}</View>
+      <View style={s.fill}>{foot || hint && turnHint}</View>
       <Pressable accessibilityRole="button" accessibilityLabel={quiet ? 'Next key pose' : demo.held ? 'Play movement' : 'Pause movement'}
         accessibilityValue={quiet ? { text: demo.poseText } : undefined} onPress={quiet ? demo.step : demo.toggle}
         style={({ pressed }) => [w.key, dark && w.keyDeep, pressed && s.pressed]}>

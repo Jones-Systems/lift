@@ -3,7 +3,8 @@ import { civil, dayText, monday, shift } from '../dates';
 import type { Journey } from '../model';
 import type { Move, Unit } from '../port';
 import { completed, count, startOf, summarize, weightText, type MovementHistory, type Period, type Workout } from '../progress/records';
-import type { Snack } from './store';
+import { shownLoad } from '../weight';
+import type { Credit, Snack } from './store';
 
 export const metrics = ['lifted', 'minutes', 'sessions'] as const;
 export type Metric = (typeof metrics)[number];
@@ -18,12 +19,19 @@ export type Act = { day: string; name: string; snack: boolean; lifted: number; m
 /** The one way a workout's time becomes minutes, everywhere: whole minutes, and never less than one. */
 export const minutesOf = (row: Pick<Workout, 'seconds'>) => row.seconds === null ? null : Math.max(1, Math.round(row.seconds / 60));
 
-/** Every finished workout and snack as one simple list, oldest first. A finished 5-minute block counts as a snack. */
-export function activity(rows: Workout[], snacks: Snack[], today: string): Act[] {
+/** What a snack's counted sets lifted, in the person's own unit. Sets done by the clock have no reps to count. */
+export const snackLifted = (snack: Snack, unit: Unit) =>
+  (snack.sets ?? []).reduce((sum, set) => sum + (set.kg && set.reps ? shownLoad(set.kg, unit) * set.reps : 0), 0);
+
+/**
+ * Every finished workout and snack as one simple list, oldest first. A finished 5-minute block counts as a snack. Sets a
+ * snack handed to a workout are lifted once, there.
+ */
+export function activity(rows: Workout[], snacks: Snack[], credits: Record<string, Credit>, unit: Unit, today: string): Act[] {
   return [
     ...rows.map(row => ({ day: row.day, name: row.session.routine.name, snack: row.session.routine.minutes === 5,
       lifted: row.lifted, minutes: minutesOf(row) ?? 0, sets: row.session.sets.length })),
-    ...snacks.map(row => ({ day: row.day, name: row.name, snack: true, lifted: 0, minutes: row.minutes, sets: 0 })),
+    ...snacks.map(row => ({ day: row.day, name: row.name, snack: true, lifted: credits[row.id]?.session ? 0 : snackLifted(row, unit), minutes: row.minutes, sets: row.sets?.length ?? 0 })),
   ].filter(act => act.day <= today).sort((a, b) => a.day.localeCompare(b.day));
 }
 /** Finished workouts, oldest first, worked out again only when something new is saved. */

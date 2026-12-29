@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { AccessibilityInfo } from 'react-native';
 import { civil, dayText, monday, shift } from '../dates';
 import type { Journey } from '../model';
 import type { Routine } from '../port';
@@ -52,7 +53,8 @@ export function SnackCredits({ j }: { j: Journey }) {
     const next = owed.rows.find(row => !active.sets.some(set => set.key === row.key && set.number === row.number));
     if (!next) {
       paid();
-      j.notify(`${count(owed.rows.length, 'set')} from your snack ${owed.rows.length === 1 ? 'is' : 'are'} already in.`);
+      // The filled marks already show it, and a message would cover the numbers.
+      AccessibilityInfo.announceForAccessibility?.(`${count(owed.rows.length, 'set')} from your snack ${owed.rows.length === 1 ? 'is' : 'are'} already in.`);
       return;
     }
     const wait = setTimeout(() => data.save(next), 30);

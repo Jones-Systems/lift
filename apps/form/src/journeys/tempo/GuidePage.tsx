@@ -70,7 +70,7 @@ function GuideView({ j, guide }: { j: Journey; guide: Guide }) {
       </View>}
       {cues}
     </>}
-    {!working && <Action kind="link" style={s.top16} label="Explore the movement library" onPress={() => j.go('library')} />}
+    {!working && <Action kind="link" style={s.top16} label="See all exercises" onPress={() => j.go('library')} />}
   </Page>;
 }
 

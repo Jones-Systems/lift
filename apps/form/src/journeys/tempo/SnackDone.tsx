@@ -16,16 +16,13 @@ import { k, snackShape } from './snack.tokens';
 import { coverLines, coverOf, moveName, repsOf, snackMove } from './SnackModel';
 import { Quiet, Switch } from './SnackParts';
 import { creditDay, planOf, todayOf, workoutName } from './SnackCredits';
+import { snackLifted } from './stats';
 import { loadText, useExtras, type Snack, type SnackSet } from './store';
 import { deep, s } from './tokens';
 import { Action, Page, T } from './ui';
 
 const groupsOf = (snack: Snack) => [...new Set((snack.sets ?? []).map(set => set.movement))]
   .map(movement => ({ movement, sets: (snack.sets ?? []).filter(set => set.movement === movement) }));
-
-/** Every recorded weight times its reps. Sets that only followed the time have no reps to count. */
-export const snackLifted = (snack: Snack, unit: 'lb' | 'kg') =>
-  (snack.sets ?? []).reduce((sum, set) => sum + (set.kg && set.reps ? shownLoad(set.kg, unit) * set.reps : 0), 0);
 
 function setsText(sets: SnackSet[], unit: 'lb' | 'kg') {
   const reps = sets.map(set => set.reps === null ? `${set.seconds} sec` : `${set.reps}`), all = new Set(reps).size === 1;
@@ -98,7 +95,7 @@ export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id
   const open = j.data.paused ?? j.data.active;
   const rows = plan && day ? coverOf(plan, [...others, snack], day === today ? open?.sets : undefined).filter(row => row.snack === snack.id) : [];
   const lines = coverLines(rows), on = !!given, sets = snack.sets ?? [], lifted = snackLifted(snack, unit);
-  const guessed = sets.some(set => set.reps === null);
+  const guessed = sets.some(set => set.reps === null), guess = [...new Set(rows.map(row => row.reps))];
 
   if (taken) return <Page id="tempo-snack-done" footer={<Action testID="primary" label="Done" onPress={close} />}>
     <View style={[s.header, s.top24]} />
@@ -141,7 +138,7 @@ export function SnackDone({ j, id, close, another, reminders }: { j: Journey; id
         <View style={k.creditMark}><Icon name={on ? 'check' : 'next'} size={18} tint={on ? deep.honey : deep.soft} /></View>
         <T kind="detail" style={[s.shrink, on ? null : s.soft]}>{`${line.from} ${on ? 'will' : 'can'} count as ${line.part}${line.to}.`}</T>
       </View>)}
-      {on && !given?.session && guessed && <T kind="detail" style={s.soft}>{`We’ll write down about ${[...new Set(rows.map(row => row.reps))].join(' or ')} reps a set. Tap an exercise above to change that.`}</T>}
+      {on && !given?.session && guessed && <T kind="detail" style={s.soft}>{`${guess.length === 1 ? `We’ll write down about ${guess[0]} reps a set.` : 'We’ll put in a likely number of reps.'} Tap an exercise above to change that.`}</T>}
     </Arrive>}
 
     <Arrive index={3} from="below"><Week today={today} day={snack.day} /></Arrive>

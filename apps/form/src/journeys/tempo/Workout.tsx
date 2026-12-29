@@ -14,7 +14,7 @@ import { nextDraft } from '../training/progress';
 import { shownLoad } from '../weight';
 import { OnLight } from './Ground';
 import { clockText } from '../dates';
-import { Constraints, Cue, Fields, FigureStage, HowTo, useGuard, useShort } from './Movement';
+import { Constraints, Cue, Fields, FigureStage, HowTo, useGuard, usePending, useShort } from './Movement';
 import { Arrive } from './motion';
 import { PauseSheet, type Help } from './Pause';
 import { useScreenName } from './report';
@@ -200,7 +200,7 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
   // Planning a later set ends as soon as the set in hand changes.
   const ahead = plan && at.current === slot ? plan : null;
   useEffect(() => { if (at.current !== slot) { at.current = slot; setPlan(null); } }, [slot]);
-  const reason = on ? pending(j.data) : undefined;
+  const waiting = usePending(j.data), reason = on ? waiting : undefined, idle = !pending(j.data);
   const source = move.kind.startsWith('source-');
   const invalid = move.kind === 'weighted' && draft.kg == null ? 'Choose a weight before logging this set.' : 'Check the set details before saving.';
   const guard = useGuard(!!editing + '/' + (on && swapped), swapped);
@@ -228,7 +228,7 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
   return <Inside footer={ahead ? <Choose side={<Action label={`Back to set ${place + 1}`} kind="link" onPress={() => setPlan(null)} />}>
     <Action testID="primary" icon="check" label={`Save set ${ahead.place + 1}`} onPress={keep} />
   </Choose> : <Choose side={editing && <Action label="Cancel edit" kind="link" onPress={run.cancelEdit} />}>
-    <Action testID="primary" icon="check" label={editing ? 'Save changes' : `Log set ${run.number}`} reason={reason ?? (on && !run.canSave ? invalid : undefined)}
+    <Action testID="primary" icon="check" label={editing ? 'Save changes' : `Log set ${run.number}`} reason={reason ?? (on && idle && !run.canSave ? invalid : undefined)}
       onPress={guard(save)} />
   </Choose>}>
     <BlockReminder j={j} />
@@ -252,9 +252,10 @@ function LogPanel({ j, run, up, on, shown, swapped, planned, ask, note, setNote 
 function AheadPanel({ j, run, rest, up, planned, change, skip, close }: {
   j: Journey; run: Training; rest: Rest; close(): void; up: Up; planned: ReturnType<typeof usePlanned>['planned']; change(next: Ease): void; skip(): void;
 }) {
+  const short = useShort();
   const { move, number, numbers } = up;
   const { unit } = j.data.prefs;
-  const reason = pending(j.data);
+  const reason = usePending(j.data);
   const load = numbers.kg === null ? null : shownLoad(numbers.kg, unit), reps = numbers.reps ?? 1;
   return <Inside footer={<Choose side={<Action kind="secondary" icon="back" label={'Rest ' + clockText(rest.seconds)} hint="Goes back to the rest screen." onPress={close} />}>
     <Action testID="primary" label={`Start set ${number}`} onPress={skip} reason={reason} />
@@ -263,7 +264,7 @@ function AheadPanel({ j, run, rest, up, planned, change, skip, close }: {
       onLogged={entry => { if (!reason) run.edit(entry); }} />
     {!move.kind.startsWith('source-') && <Fields move={move} unit={unit} weight={load} reps={reps} reason={reason}
       changeLoad={next => change({ load: next, reps })} changeReps={next => change({ reps: next, ...(move.kind === 'weighted' && load !== null && { load }) })} />}
-    <T kind="detail" style={[s.muted, w.panelNote]}>Your rest keeps counting.</T>
+    <View style={[w.last, short && w.lastShort]}><T kind="detail" style={s.muted}>Your rest keeps counting.</T></View>
   </Inside>;
 }
 
@@ -272,7 +273,7 @@ function BackPanel({ j, run, entry, move, close, look, setNote }: {
   j: Journey; run: Training; entry: Entry; move: Move; close(): void; look(entry: Entry): void; setNote(note?: Note): void;
 }) {
   const { unit } = j.data.prefs;
-  const reason = pending(j.data);
+  const reason = usePending(j.data);
   const start = entry.kg === null ? null : shownLoad(entry.kg, unit);
   const [load, setLoad] = useState(start), [reps, setReps] = useState(entry.reps ?? 0);
   const place = setsOf(run.session, move).findIndex(set => set.id === entry.id);
@@ -303,13 +304,14 @@ function Done({ j, run, last, undo }: { j: Journey; run: Training; last?: { entr
   const total = moves.reduce((n, move) => n + move.sets, 0);
   const left = moves.map((move, index) => ({ move, index })).filter(({ move }) => setsOf(session, move).length < move.sets);
   const all = !left.length;
+  const short = useShort();
   const guard = useGuard(session.id);
-  const reason = pending(j.data);
+  const reason = usePending(j.data);
   return <View style={w.rest}>
     <View pointerEvents="none" aria-hidden style={[w.glow, w.glowDone]}><Glow /></View>
     <ScrollView testID="tempo-workout" style={s.scroll} contentContainerStyle={w.restBody} showsVerticalScrollIndicator={false} contentInsetAdjustmentBehavior="never">
       <View style={w.allDone}>
-        <T kind="display" testID="heading" accessibilityRole="header" style={s.centered}>{all ? 'That was the last set' : 'That is enough for today'}</T>
+        <T kind={short ? 'title' : 'display'} testID="heading" accessibilityRole="header" style={s.centered}>{all ? 'That was the last set' : 'That is enough for today'}</T>
         <T style={[s.centered, s.soft]}>{all ? 'Every set is logged. Save the workout to see how it compares.'
           : `${session.sets.length} of ${count(total, 'set')} logged. Save it now, or do one of these first.`}</T>
         {!all && <View style={w.pickUp}>{left.map(({ move, index }) =>
@@ -317,7 +319,7 @@ function Done({ j, run, last, undo }: { j: Journey; run: Training; last?: { entr
       </View>
       {last && <View style={w.logged}>
         <View style={s.fill}>
-          <T kind="small" style={s.soft}>{last.move.name}, last set logged</T>
+          <T kind="small" style={s.soft}>{last.move.name}, just logged</T>
           <T kind="label" accessibilityLiveRegion="polite">{setLine(last.entry, last.move, j.data.prefs.unit)}</T>
         </View>
         <Action kind="chip" label="Undo" hint="Takes this set back out." onPress={undo} reason={reason} />

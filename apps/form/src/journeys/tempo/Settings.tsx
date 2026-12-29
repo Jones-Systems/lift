@@ -87,7 +87,7 @@ export function Settings({ j }: { j: Journey }) {
     <Arrive index={3} from="below" style={t.section}>
       <T kind="sub" accessibilityRole="header">More to know</T>
       <Switch label="Advanced details" detail="More training context and cue options." value={prefs.advanced} onChange={advanced => updatePrefs({ advanced })} style={t.toggle} />
-      <Row label="Movement library" detail="Every exercise, with a moving guide" onPress={() => j.go('library')} />
+      <Row label="All exercises" detail="Every exercise, with a moving guide" onPress={() => j.go('library')} />
       <Row label="Why movement matters" detail="Research and sources" onPress={() => j.go('evidence')} />
     </Arrive>
 

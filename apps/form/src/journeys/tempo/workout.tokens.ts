@@ -22,7 +22,7 @@ export const sizes = {
 /** Two sizes between the shared steps: a cue that usually fits one line, and the one large time of a rest. */
 export const words = { cue: { fontSize: 19, lineHeight: 25 }, clock: { fontSize: 124, lineHeight: 126 }, clockShort: { fontSize: 88, lineHeight: 92 },
   clockUnit: { fontSize: 60, lineHeight: 66 } };
-export const beat = { inhale: 4000, exhale: 5600, line: 15, last: 10, second: 1000,
+export const beat = { inhale: 4000, exhale: 5600, line: 15, last: 10, second: 1000, patience: 600,
   /** The panel goes down a little quicker than it comes up. The figure behind it changes only once it is down. */
   lower: 340, fade: 170, change: 460,
   /** How long a new main button ignores a leftover tap, and how long the end of a rest is shown. */
@@ -60,8 +60,6 @@ export const w = StyleSheet.create({
   nameShort: { marginTop: 0 },
   cue: { minHeight: 48, justifyContent: 'center', gap: 2 },
   cueShort: { marginTop: -8 },
-  cueRow: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  cueMark: { marginTop: 3 },
   dots: { ...row, gap: 4 },
   dot: { width: 6, height: 6, ...round, backgroundColor: color.rule },
   dotOn: { width: 16, backgroundColor: color.action },
@@ -135,7 +133,6 @@ export const w = StyleSheet.create({
   lastShort: { paddingTop: 0, paddingBottom: 0 },
   undo: { textDecorationLine: 'underline' },
   veiled: { opacity: 0 },
-  panelNote: { textAlign: 'center', paddingTop: 8 },
 
 
   rest: { ...all, zIndex: 2 },

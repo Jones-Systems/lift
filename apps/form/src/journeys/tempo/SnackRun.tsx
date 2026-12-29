@@ -4,7 +4,7 @@ import { kgFromDisplay } from '../../features/training/model';
 import type { Journey } from '../model';
 import { previous } from '../training/progress';
 import { shownLoad } from '../weight';
-import { needsWeight, pace, repsOf, type SnackPlan } from './SnackModel';
+import { moveName, needsWeight, pace, repsOf, type SnackPlan } from './SnackModel';
 import type { SnackSet } from './store';
 
 /** One set of one movement: `at` is the movement's place in the snack, `n` its set number. */
@@ -111,8 +111,12 @@ function step(run: Run, act: Act): Run {
       const next = { ...now, marks, draft: {}, loads: run.loads.map((load, i) => i === spot.at ? kg : load),
         note: { text: prior ? `Set ${spot.n} changed.` : `Set ${spot.n} logged.`, before: keep(run) } };
       const mine = Array.from({ length: run.targets[spot.at] }, (_, i) => ({ at: spot.at, n: i + 1 })).find(item => !markAt(next, item));
-      const open = mine ?? openAfter(next, true);
-      return open ? { ...next, spot: open, phase: 'work', left: work } : { ...next, phase: 'over', left: 0 };
+      const after = openAfter(next, true);
+      if (!mine && !after) return { ...next, phase: 'over', left: 0 };
+      if (mine) return { ...next, spot: mine, phase: 'work', left: work };
+      // On to the next exercise, from its first open set; the line says which exercise the set belonged to.
+      const { at } = after!, n = Array.from({ length: run.targets[at] }, (_, i) => i + 1).find(item => !markAt(next, { at, n: item }))!;
+      return { ...next, spot: { at, n }, phase: 'work', left: work, note: { ...next.note, text: `${moveName(run.plan.moves[spot.at])} done.` } };
     }
     case 'add': {
       const targets = run.targets.map((sets, i) => i === spot.at ? sets + 1 : sets);

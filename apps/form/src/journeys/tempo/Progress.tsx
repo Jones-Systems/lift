@@ -45,9 +45,9 @@ function Resting({ j, session }: { j: Journey; session: Session }) {
 
 export function Progress({ j }: { j: Journey }) {
   const stage = useStage();
-  const { snacks } = useExtras();
+  const { credits, snacks } = useExtras();
   const { rows, today } = useRows(j);
-  const acts = useMemo(() => activity(rows, snacks, today), [rows, snacks, today]);
+  const acts = useMemo(() => activity(rows, snacks, credits, j.data.prefs.unit, today), [credits, j.data.prefs.unit, rows, snacks, today]);
   const paused = j.data.paused ?? j.data.active;
   return <Page id="tempo-progress" tab flush>
     <View style={[s.header, p.pad]}>

@@ -5,6 +5,7 @@ import type { Page, PresentationProps } from '../model';
 import { CoachPage } from './Coach';
 import { GuidePage } from './GuidePage';
 import { History } from './History';
+import { Library, type Find } from './Library';
 import { Pull } from './motion';
 import { Plan } from './Plan';
 import type { PreviewScreen } from './preview';
@@ -29,6 +30,7 @@ import { WeekPage } from './WeekPage';
 import { Workout } from './Workout';
 
 const initial: SetupState = { step: 'schedule' };
+const everything: Find = { query: '', filter: 'All' };
 /** Snack screens a review link can open directly. */
 const direct: Partial<Record<PreviewScreen, SnackView>> = {
   snack: { at: 'play' }, snacks: { at: 'choose' }, snackdone: { at: 'done', snack: exampleSnack }, notice: { at: 'notice' }, reminders: { at: 'reminders' },
@@ -38,6 +40,7 @@ const order: Page[] = ['today', 'plan', 'progress', 'coach'];
 export function Tempo({ j, opening, temporary = false, children }: PresentationProps) {
   const [setup, setSetup] = useState(initial);
   const [width, measure] = useState(measures.phone);
+  const [find, setFind] = useState(everything);
   const [starting, setStarting] = useState(false);
   const [over, setOver] = useState<SnackView[]>(() => opening && direct[opening] ? [direct[opening]] : []);
   const path = useMemo<SnackPath>(() => ({
@@ -104,7 +107,8 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
                   : page === 'coach' ? <CoachPage j={j} />
                     : page === 'settings' ? <Settings j={j} />
                       : page === 'week' || page === 'reschedule' || page === 'shorten' ? <WeekPage j={j}>{children}</WeekPage>
-                        : page === 'guide' || page === 'cues' ? <GuidePage j={j}>{children}</GuidePage> : children;
+                        : page === 'guide' || page === 'cues' ? <GuidePage j={j}>{children}</GuidePage>
+                          : page === 'library' ? <Library j={j} find={find} set={setFind} /> : children;
   // Deep while you move, light while you plan or read.
   const tone: ToneName = page === 'today' || page === 'workout' || page === 'receipt' ? 'deep' : 'light';
   // A snack covers the page and its tabs, and gives them back as they were. A workout always comes first.
