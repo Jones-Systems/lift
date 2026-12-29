@@ -6,12 +6,12 @@ import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-
 import { useEffect } from 'react';
 import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
-import { shareOf } from './checks';
+import { Ahead } from './ahead';
 import { useFlow } from './flow';
 import { buildPlan, CHECKS, dateText, DAYS, isReading, list, moveText, nextDays, readingText, setText, weeksFrom, type Answers, type Move } from './model';
 import { Title } from './questions';
 import { gap, needle, size } from './settings';
-import { Button, Chips, Help, Opens, Reach, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+import { Button, Chips, Help, Opens, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
 
 /* ---------------- starting point ---------------- */
 
@@ -28,14 +28,14 @@ export function StartingPoint() {
   return (
     <>
       <Title lead={marks.length ? `${dateText(today)}. Only you see this.` : 'No marks yet, and that is fine. Your plan begins from careful defaults, and you can add a mark any day.'}
-        help={<Help title="What a mark means" testID="on16-help-mark">{['A line is as long as the check-in itself: 30 seconds, or the reach of your arms. Your mark shows where you were today.', 'There is no good or bad place for it. It exists so that, later, you have something true to compare with.']}</Help>}>Your starting point</Title>
+        help={<Help title="What a mark means" testID="on16-help-mark">{['The filled dot is you, today. The open ring is the day you chose to look again. The line between them is time, not a scale.', 'There is no good or bad number here. It exists so that, later, you have something true to compare with.']}</Help>}>Your starting point</Title>
       <View style={s.marks}>
         {CHECKS.map((c, i) => {
           const r = answers.checks[c.id], text = isReading(r) ? readingText(c.id, r) : null;
           return (
             <Pressable key={c.id} testID={`on16-mark-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}, ${text.detail}. Change` : 'Not done. Add it'}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })} style={({ pressed }) => [s.markRow, pressed && { opacity: 0.6 }]}>
               <View style={s.markHead}><Txt role="smallStrong" soft style={s.fill}>{c.name}</Txt><Txt role="smallStrong" color={tone.action}>{text ? 'Change' : 'Add'}</Txt></View>
-              {text && isReading(r) ? <><View style={s.value}><Txt role={text.unit ? 'reading' : 'heading'}>{text.value}</Txt><Txt role="small" soft style={s.fill}>{text.unit ? `${text.unit}\n${text.detail}` : text.detail}</Txt></View><Reach share={shareOf(c.id, r)} delay={200 + i * 220} /></> : <Txt role="small" soft>Left out for now</Txt>}
+              {text && isReading(r) ? <><View style={s.value}><Txt role={text.unit ? 'reading' : 'heading'}>{text.value}</Txt><Txt role="small" soft style={s.fill}>{text.unit ? `${text.unit}\n${text.detail}` : text.detail}</Txt></View><Ahead weeks={answers.compareWeeks} delay={120 + i * 130} {...(c.id === marks[marks.length - 1].id ? { from: 'Today', to: dateText(weeksFrom(today, answers.compareWeeks)) } : null)} /></> : <Txt role="small" soft>Left out for now</Txt>}
             </Pressable>
           );
         })}
@@ -43,7 +43,7 @@ export function StartingPoint() {
       <View style={s.group}>
         <Txt role="strong">When would you like to compare?</Txt>
         <Chips row single label="Compare again in" testID="on16-compare" options={WEEKS} selected={[String(answers.compareWeeks)]} onToggle={(w) => update({ compareWeeks: Number(w) as Answers['compareWeeks'] })} />
-        <Txt role="small" soft accessibilityLiveRegion="polite">{answers.compareWeeks ? `Around ${dateText(weeksFrom(today, answers.compareWeeks))}: the same three, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You’ll find the check-ins under Progress whenever you want them.'}</Txt>
+        <Txt role="small" soft accessibilityLiveRegion="polite">{answers.compareWeeks ? `Around ${dateText(weeksFrom(today, answers.compareWeeks))}, the same three, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You’ll find the check-ins under Progress whenever you want them.'}</Txt>
       </View>
       <View><Txt role="small" soft>On one 12-week program, strength gains ranged from 0% to 250%. That is why Form compares you only with yourself.</Txt><SourceButton id="range" /></View>
     </>
@@ -125,7 +125,7 @@ export function Ready() {
   const { answers } = useFlow(), { tone, calm, big } = useEnv(), { height } = useWindowDimensions(), moves = buildPlan(answers), first = nextDays(answers.days, new Date(), 1)[0];
   return (
     <View style={s.ready}>
-      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : Math.max(140, height * 0.36), marginHorizontal: -size.gutter }} />
+      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : Math.max(140, height * 0.31), marginHorizontal: -size.gutter }} />
       <Title lead={`${first ? `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}` : 'Any day you like'}. ${moves.length} movements, about ${answers.minutes} minutes.`}>Your first workout is ready</Title>
       <View style={s.names}>{moves.map((m) => <Txt key={m.id} role="small" color={tone.ink}>{`${m.name}, ${m.sets.length} sets`}</Txt>)}</View>
       <Txt role="small" soft>It will wait for you. Nothing starts until you say so.</Txt>

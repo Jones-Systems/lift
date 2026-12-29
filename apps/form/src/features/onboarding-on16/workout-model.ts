@@ -87,7 +87,7 @@ export function change(s: Session, c: Change): Session {
       const left = part.sets.filter((x) => !x.done).length, made = partOf({ ...slot, sets: slot.sets.slice(0, Math.max(1, left)) });
       // Sets already done stay under the movement they were done with; the new one takes over the rest.
       const kept = part.sets.filter((x) => x.done), parts = kept.length ? [...s.parts.slice(0, s.at.part), { ...part, sets: kept }, made, ...s.parts.slice(s.at.part + 1)] : s.parts.map((p, i) => (i === s.at.part ? made : p));
-      return noted(s, { ...s, parts, at: { part: s.at.part + (kept.length ? 1 : 0), set: 0 }, phase: 'set', from: null }, `Changed to ${slot.name.charAt(0).toLowerCase()}${slot.name.slice(1)}`);
+      return noted(s, { ...s, parts, at: { part: s.at.part + (kept.length ? 1 : 0), set: 0 }, phase: 'set', from: null }, 'Movement swapped');
     }
     case 'easier': {
       const next = { ...s, phase: 'set' as const, parts: s.parts.map((p, i) => (i !== s.at.part ? p : { ...p, sets: p.sets.map((x) => (x.done ? x : { ...x, ...easierSet(x) })) })) };

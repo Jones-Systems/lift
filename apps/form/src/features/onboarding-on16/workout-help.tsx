@@ -47,7 +47,7 @@ function Row({ title, text, onPress, testID }: { title: string; text: string; on
 }
 
 function Unwell({ onEnd }: { onEnd: () => void }) {
-  return <><UrgentBody /><Txt>If it is none of these and you still don’t feel right, sit down, and leave the rest for another day. What you did is kept.</Txt><Button label="End the workout" onPress={onEnd} testID="on16-unwell-end" /></>;
+  return <><Button kind="soft" label="End the workout" onPress={onEnd} testID="on16-unwell-end" style={s.endNow} /><UrgentBody /><Txt>If it is none of these and you still don’t feel right, sit down, and leave the rest for another day. What you did is kept.</Txt></>;
 }
 
 function Fit({ session, onSwap, onEasier, onSkip }: Acts & { session: Session }) {
@@ -102,7 +102,7 @@ export function LeaveBody({ session, onOpen, onClosed, onStay, onLeave, onEnd }:
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, room: { gap: gap.s16 }, rows: { gap: gap.s8 }, ends: { gap: gap.s4 }, backRow: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: size.target, alignSelf: 'flex-start', marginTop: -gap.s12, marginBottom: -gap.s8 },
+  fill: { flex: 1 }, room: { gap: gap.s16 }, rows: { gap: gap.s8 }, ends: { gap: gap.s4 }, endNow: { position: 'absolute', right: 0, top: -gap.s12, minHeight: size.target, paddingHorizontal: gap.s16 }, backRow: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: size.target, alignSelf: 'flex-start', marginTop: -gap.s12, marginBottom: -gap.s8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s12, minHeight: 72 },
   write: { flexDirection: 'row', alignItems: 'flex-end', gap: gap.s8, borderRadius: size.round, padding: gap.s8, paddingLeft: gap.s16 }, input: { flex: 1, minHeight: size.target, maxHeight: 130, paddingVertical: 11, outlineStyle: 'none' } as object, send: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
   openers: { gap: gap.s8 }, opener: { minHeight: 52, justifyContent: 'flex-start' }, answer: { gap: gap.s8 },

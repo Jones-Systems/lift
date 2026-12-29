@@ -23,7 +23,7 @@ export function RestView({ session, send, clock, inward, onSkip }: { session: Se
         </View>
       </View>
       <Arrive y={20} style={s.next}>
-        <Person move={next.move.figure} mode={calm ? 'still' : 'play'} at={1} easier={next.move.easier} tone="deep" person="one" reduceMotion={calm} label={`${next.move.name}, shown by a person`} style={{ width: small ? 82 : 116, height: small ? 92 : 136 }} />
+        <Person move={next.move.figure} mode={calm ? 'still' : 'play'} at={1} easier={next.move.easier} tone="deep" person="one" reduceMotion={calm} label={`${next.move.name}, shown by a person`} style={{ width: small ? 82 : 124, height: small ? 92 : 156 }} />
         <View style={s.fill} testID="on16-rest-next"><Txt role="small" soft>{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role="heading">{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
       </Arrive>
       <View style={s.actions}><Button kind="soft" icon="arrow-left" label="Back" onPress={() => send({ type: 'back' })} testID="on16-step-back" /><Button fill label="Skip rest" onPress={onSkip} testID="on16-rest-skip" /></View>

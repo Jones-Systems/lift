@@ -154,7 +154,7 @@ function Header() {
     <View style={s.header}>
       <View style={s.headerRow}>
         <IconButton icon="arrow-left" label="Back" onPress={back} testID="on16-back" />
-        <Txt role="smallStrong" soft align="center" numberOfLines={1} style={s.fill}>{SCREENS[index].part}</Txt>
+        <Txt role="smallStrong" cap soft align="center" numberOfLines={1} style={s.fill}>{SCREENS[index].part}</Txt>
         <LookButton />
       </View>
       <View style={[s.progress, { backgroundColor: tone.faint, height: look === 'easy' ? 4 : 3 }]} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${index} of ${SCREENS.length - 1}`} accessibilityValue={{ min: 0, max: SCREENS.length - 1, now: index }}>

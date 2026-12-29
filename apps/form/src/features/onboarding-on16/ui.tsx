@@ -25,9 +25,9 @@ export function EnvProvider({ tone, look, openSheet, children }: { tone: ToneId;
   return <EnvContext.Provider value={value}>{children}</EnvContext.Provider>;
 }
 
-export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; color?: string; soft?: boolean; align?: TextStyle['textAlign'] };
-export function Txt({ role = 'body', color, soft, align, style, ...rest }: TxtProps) {
-  const { tone, scale, forced, narrow } = useEnv(), spec = type[role], capped = cappedRoles.includes(role), k = (capped ? Math.min(scale, CAP) : scale) * (narrow && capped ? 0.87 : 1);
+export type TxtProps = Omit<TextProps, 'role'> & { role?: TypeRole; color?: string; soft?: boolean; /** Grows only a little: for labels in a bar of fixed height. */ cap?: boolean; align?: TextStyle['textAlign'] };
+export function Txt({ role = 'body', color, soft, align, cap, style, ...rest }: TxtProps) {
+  const { tone, scale, forced, narrow } = useEnv(), spec = type[role], capped = !!cap || cappedRoles.includes(role), k = (capped ? Math.min(scale, CAP) : scale) * (narrow && capped ? 0.87 : 1);
   const display = spec.face === 'display' || spec.face === 'strong' || spec.face === 'figure';
   return (
     <Text allowFontScaling={!forced} maxFontSizeMultiplier={capped ? CAP : undefined} {...rest}
@@ -221,20 +221,6 @@ export function Opens({ children, style, delay = 0 }: { children: ReactNode; sty
   return <Reanimated.View style={[move, style]}>{children}</Reanimated.View>;
 }
 
-/** A line drawn from the left to `share` of its width, with a mark that settles at the end. */
-export function Reach({ share, color, thickness = 4, mark = true, delay = 0 }: { share: number; color?: string; thickness?: number; mark?: boolean; delay?: number }) {
-  const { tone, calm } = useEnv(), k = useSharedValue(calm ? share : 0), [w, setW] = useState(0);
-  useEffect(() => { if (calm) { k.value = share; return undefined; } const id = setTimeout(() => { k.value = withSpring(share, { ...settle, stiffness: 60, damping: 13 }); }, delay); return () => clearTimeout(id); }, [share, calm, delay, k]);
-  const line = useAnimatedStyle(() => ({ width: Math.max(0, k.value * w) })), end = useAnimatedStyle(() => ({ transform: [{ translateX: Math.max(0, k.value * w) }] }));
-  return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width - 14)} style={s.reach}>
-      <View style={[s.reachBase, { height: Math.max(1.5, thickness / 2.4), backgroundColor: tone.faint }]} />
-      <Reanimated.View style={[{ height: thickness, borderRadius: thickness, backgroundColor: color ?? tone.mark, position: 'absolute', left: 0 }, line]} />
-      {mark ? <Reanimated.View style={[s.reachMark, { backgroundColor: color ?? tone.mark }, end]} /> : null}
-    </View>
-  );
-}
-
 /** A range from a study, drawn to scale: a fine line for the whole scale and a firm one for what was found. */
 export type SpanData = Readonly<{ scale: number; from: number; to: number; low: string; high: string; typical?: { at: number; text: string }; says: string }>;
 export function Span({ data }: { data: SpanData }) {
@@ -252,11 +238,11 @@ export function Span({ data }: { data: SpanData }) {
 
 /** Words side by side with one mark under the chosen one. The mark glides across and settles. */
 export function Tabs({ options, value, onChange, testID, label }: { options: readonly { id: string; title: string }[]; value: string; onChange: (id: string) => void; testID: string; label: string }) {
-  const { tone, calm, big } = useEnv(), [spots, setSpots] = useState<Record<string, [number, number, number]>>({}), x = useSharedValue(0), wide = useSharedValue(0), y = useSharedValue(0), at = spots[value];
+  const { tone, calm, scale, look } = useEnv(), wrap = scale > 1.02 || look === 'easy', [spots, setSpots] = useState<Record<string, [number, number, number]>>({}), x = useSharedValue(0), wide = useSharedValue(0), y = useSharedValue(0), at = spots[value];
   useEffect(() => { if (!at) return; if (calm || wide.value === 0) { x.value = at[0]; wide.value = at[1]; y.value = at[2]; } else { x.value = withSpring(at[0], needle); wide.value = withSpring(at[1], needle); y.value = withSpring(at[2], needle); } }, [at, calm, x, wide, y]);
   const mark = useAnimatedStyle(() => ({ width: Math.max(0, wide.value), transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={label} style={[s.tabs, big && { flexWrap: 'wrap', columnGap: gap.s20 }]}>
+    <View accessibilityRole="tablist" accessibilityLabel={label} style={[s.tabs, wrap && { flexWrap: 'wrap', columnGap: gap.s24, justifyContent: 'flex-start' }]}>
       {options.map((o) => <Pressable key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="tab" accessibilityState={{ selected: o.id === value }} accessibilityLabel={o.title} onPress={() => onChange(o.id)} style={s.tab}
         onLayout={(e) => { const l = e.nativeEvent.layout; setSpots((old) => ({ ...old, [o.id]: [l.x, l.width, l.y + l.height - 5] })); }}><Txt role={o.id === value ? 'smallStrong' : 'small'} soft={o.id !== value}>{o.title}</Txt></Pressable>)}
       <Reanimated.View pointerEvents="none" style={[s.tabMark, { backgroundColor: tone.mark }, mark]} />
@@ -303,7 +289,7 @@ const s = StyleSheet.create({
   source: { minHeight: size.target, justifyContent: 'center', alignSelf: 'flex-start', marginVertical: -gap.s8 },
   span: { gap: 2 }, typical: { marginBottom: 2, position: 'relative', alignSelf: 'flex-start' }, spanLine: { height: 20, justifyContent: 'center' }, spanRun: { position: 'absolute', height: 6, borderRadius: 3 }, spanEnds: { flexDirection: 'row', justifyContent: 'space-between' },
   tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: 4, borderRadius: 2 },
-  reach: { height: 14, justifyContent: 'center' }, reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: 2 }, reachMark: { position: 'absolute', left: 0, width: 14, height: 14, borderRadius: 7 },
+  reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: 2 }, reachMark: { position: 'absolute', left: 0, width: 14, height: 14, borderRadius: 7 },
   sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: size.gutter, paddingRight: gap.s12, paddingTop: gap.s16, gap: gap.s8 }, sheetScroll: { flexGrow: 0 }, sheetBody: { paddingHorizontal: size.gutter, paddingTop: gap.s8, paddingBottom: gap.s16 },
 });

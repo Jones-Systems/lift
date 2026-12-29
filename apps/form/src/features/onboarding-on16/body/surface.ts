@@ -17,7 +17,7 @@ const UP = one(less(ELBOW, SHOULDER)), FORE = one(less(WRIST, ELBOW));
 export const ARM = { upper: size(less(ELBOW, SHOULDER)), fore: size(less(WRIST, ELBOW)) };
 
 /** The upper trapezius between neck and shoulder swells when the shoulder rises: where, how wide, by what share of the rise, and from what rise on. In metres. */
-export const SWELL = { at: [0.138, 1.405, 0.0], size: [0.052, 0.06, 0.065], share: 0.2, from: 0.015 };
+export const SWELL = { at: [0.138, 1.405, 0.0], size: [0.052, 0.06, 0.065], share: 0.04, from: 0.015 };
 /** Which way and how far it swells now. `row` holds a turn and a place for every bone. */
 export function swell(row: ArrayLike<number>, bind: readonly number[][], names: readonly string[], side: string): number[] {
   const t = names.indexOf('thorax') * 7, c = names.indexOf('clav' + side), s = names.indexOf('scap' + side), [x, y, z, w] = [row[t], row[t + 1], row[t + 2], row[t + 3]];
@@ -34,6 +34,8 @@ export function normals(p: Float32Array, f: Uint32Array, off?: Float32Array): Fl
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
     for (const o of [a, b, c]) { n[o] += x; n[o + 1] += y; n[o + 2] += z; }
   }
+  let whole: Float32Array | null = null;
+  for (let o = 0; o < n.length; o += 3) if (off && !n[o] && !n[o + 1] && !n[o + 2]) { whole ??= normals(p, f); n.set(whole.subarray(o, o + 3), o); }
   for (let o = 0; o < n.length; o += 3) { const l = Math.hypot(n[o], n[o + 1], n[o + 2]) || 1; n[o] /= l; n[o + 1] /= l; n[o + 2] /= l; }
   return n;
 }
@@ -109,8 +111,8 @@ const line = (points: readonly (readonly [number, number])[], x: number): number
 
 /** The middle of the left leg by height, and how wide a straight trouser leg is there. */
 const LEG_X = [[0.05, 0.176], [0.46, 0.136], [0.62, 0.115], [0.86, 0.09]] as const, LEG_Z = [[0.05, -0.05], [0.28, -0.045], [0.46, -0.016], [0.62, 0.012], [0.86, 0.018]] as const;
-const LEG_R = [[0.05, 0.071], [0.3, 0.073], [0.46, 0.077], [0.62, 0.086], [0.86, 0.094]] as const;
-const SLEEVE_R = [[0, 0.066], [0.1, 0.062], [0.27, 0.056], [0.4, 0.05]] as const;
+const LEG_R = [[0.05, 0.066], [0.3, 0.069], [0.46, 0.075], [0.62, 0.085], [0.86, 0.093]] as const;
+const SLEEVE_R = [[0, 0.064], [0.1, 0.059], [0.27, 0.052], [0.4, 0.043]] as const;
 const TRUNK_Z = 0.018;
 
 /** Evens a garment out over neighbouring points, without mixing it with the garment or skin next to it. */
@@ -138,7 +140,7 @@ function alongHems(f: Uint32Array, base: Float32Array, off: Float32Array): Float
   // The first points past a hem close up behind it, so the cloth ends in an edge with a little dark under it.
   const sum = new Float32Array(off.length * 3), n = new Float32Array(off.length);
   for (let i = 0; i < f.length; i += 1) for (const step of [1, 2]) { const a = f[i], b = f[i - (i % 3) + (i + step) % 3]; if (off[a] > 0 && off[b] === 0) { for (let r = 0; r < 3; r += 1) sum[a * 3 + r] += out[b * 3 + r]; n[a] += 1; } }
-  for (let v = 0; v < off.length; v += 1) if (n[v]) { for (let r = 0; r < 3; r += 1) out[v * 3 + r] += (sum[v * 3 + r] / n[v] - out[v * 3 + r]) * 0.86; off[v] *= 0.14; }
+  for (let v = 0; v < off.length; v += 1) if (n[v]) { for (let r = 0; r < 3; r += 1) out[v * 3 + r] += (sum[v * 3 + r] / n[v] - out[v * 3 + r]) * 0.93; off[v] *= 0.07; }
   return out;
 }
 
@@ -174,7 +176,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
   trunk.each((y, a, r) => r + build.waist * Math.exp(-(((y - 1.0) / 0.1) ** 2)) * (0.75 + 0.35 * Math.sin(a)));
   const hips = new Tube(trunk.from, trunk.step, trunk.rows, trunk.round); hips.r.set(trunk.r); hips.blur(3); hips.each((_, __, r) => r + 0.007);
   trunk.each((_, __, r) => r + 0.009);
-  for (let i = trunk.rows - 2; i >= 0; i -= 1) for (let k = 0; k < trunk.round; k += 1) { const o = i * trunk.round + k, y = trunk.from + i * trunk.step; if (y < 1.31) trunk.r[o] = larger(trunk.r[o], trunk.r[o + trunk.round] - (y < 0.98 ? 0.1 : 0.3) * trunk.step, 0.003); }
+  for (let i = trunk.rows - 2; i >= 0; i -= 1) for (let k = 0; k < trunk.round; k += 1) { const o = i * trunk.round + k, y = trunk.from + i * trunk.step; if (y < 1.31) trunk.r[o] = larger(trunk.r[o], trunk.r[o + trunk.round] - (y < 0.96 ? 0.16 : 0.34) * trunk.step, 0.003); }
   trunk.blur(5);
   // A knitted top keeps a few long, shallow folds between the chest and the hem.
   trunk.each((y, a, r) => r + step01(1.16, 0.92, y) * (0.0026 * Math.sin(a * 7 + 1.3 + (y - 1) * 5) + 0.0016 * Math.sin(a * 12 + 4 - (y - 1) * 9)));
@@ -195,7 +197,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
         const a = Math.atan2(z - TRUNK_Z, x), r = Math.hypot(x, z - TRUNK_Z), k = step01(1.385, 1.3, y) * (1 - step01(0.1, 0.5, arms[v])), to = mix(r, trunk.at(y, a), k); push((1 - k) * 0.006);
         pos[o] += Math.cos(a) * (to - r); pos[o + 2] += Math.sin(a) * (to - r);
       }
-      how[v] = off[v] === 0 ? 0 : arms[v] > 0.05 && arms[v] < 0.95 ? 0.8 : 0.6; ao[v] = mix(ao[v], 1, 0.35);
+      how[v] = off[v] === 0 ? 0 : arms[v] > 0.05 && arms[v] < 0.95 ? 0.8 : arms[v] > 0.5 ? 0.3 : 0.6; ao[v] = mix(ao[v], 1, 0.35);
     } else if (w === 2) {
       const s = Math.sign(x) || 1, [cx, cz] = legAt(y), ax = Math.abs(x), a = Math.atan2(z - cz, ax - cx), r = Math.hypot(ax - cx, z - cz), b = Math.atan2(z - TRUNK_Z, x), k = step01(0.82, 0.68, y), h = Math.hypot(x, z - TRUNK_Z), hip = hips.at(y, b);
       const lx = Math.max(0.003, cx + Math.cos(a) * leg.at(y, a)) * s, lz = cz + Math.sin(a) * leg.at(y, a), open = step01(0.01, 0.05, h);
@@ -206,9 +208,10 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
   }
   const turned = new Map<number, number[]>(); shoes(pos, wear, turned);
   settle(indices, pos, wear, how, 22);
-  // The head was sculpted with its lips apart. They close on a thin line.
+  // The head was sculpted with its lips apart. They close on a thin line. Then the jaw and nose become this adult's own.
   for (let v = 0; v < count; v += 1) if (heads[v] > 0.5) {
     const x = base[v * 3], y = base[v * 3 + 1], mid = 1.5066 - 0.9 * x * x, far = Math.abs(y - mid); if (Math.abs(x) < 0.034 && far < 0.016 && base[v * 3 + 2] > 0.1) pos[v * 3 + 1] += Math.sign(mid - y) * 0.00195 * (1 - (x / 0.034) ** 4) * (1 - step01(0.002, 0.016, far));
+    const z = base[v * 3 + 2]; pos[v * 3 + 1] += 0.0015 * Math.exp(-(((Math.abs(x) - 0.031) / 0.008) ** 2) - ((y - 1.5055) / 0.012) ** 2) * step01(0.1, 0.12, z); pos[v * 3] *= 1 + (build.jaw - 1) * step01(1.575, 1.51, y) * step01(0.035, 0.085, z) + (build.nose - 1) * Math.exp(-((x / 0.02) ** 2) - ((y - 1.543) / 0.02) ** 2) * step01(0.125, 0.145, z);
   }
   hair(base, pos, up, wear, build);
   for (let v = 0; v < count; v += 1) { pos[v * 3] -= build.narrow * inward(base[v * 3], base[v * 3 + 1], arms[v]); pos[v * 3 + 1] = Math.max(0, pos[v * 3 + 1]); extra.set([ao[v], wear[v] === 1 ? 0.45 : 1, arms[v], heads[v]], v * 4); }
@@ -226,7 +229,7 @@ function shoes(pos: Float32Array, wear: Uint8Array, set: Map<number, number[]>):
     const w = line(SHOE_W, t), h = line(SHOE_H, t), end = t < 0.5 ? SHOE_END[0] : SHOE_END[1], u = (d[0] * across[0] + d[2] * across[2]) / l, y = d[1] / l, e = (d[0] * dir[0] + d[2] * dir[2]) / l;
     // A little squarer than an egg, as a shoe is, and flat where it meets the floor.
     const q = 2.5, r = ((Math.abs(u) / w) ** q + (Math.abs(y) / h) ** q + (Math.abs(e) / end) ** q) ** (-1 / q), flat = y < 0 ? c[1] / -y : 9, k = flat < r ? flat : r, up = clamp((p[1] - 0.05) / (LEG_HEM - 0.05));
-    const g = flat < r ? one([d[0], 0.0001, d[2]]) : one([across[0] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[0] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end, Math.sign(y) * (Math.abs(y) / h) ** (q - 1) / h, across[2] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[2] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end]);
+    const under = flat < r, g = one([across[0] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[0] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end, under ? 0.01 : Math.sign(y) * (Math.abs(y) / h) ** (q - 1) / h, across[2] * Math.sign(u) * (Math.abs(u) / w) ** (q - 1) / w + dir[2] * Math.sign(e) * (Math.abs(e) / end) ** (q - 1) / end]);
     const to = [c[0] + d[0] / l * k, c[1] + d[1] / l * k, c[2] + d[2] / l * k], m = 1 - up * 0.6; pos[v * 3] = mix(p[0], to[0], m) * s; pos[v * 3 + 1] = mix(p[1], to[1], m); pos[v * 3 + 2] = mix(p[2], to[2], m); set.set(v, [g[0] * s, g[1], g[2]]);
   }
 }

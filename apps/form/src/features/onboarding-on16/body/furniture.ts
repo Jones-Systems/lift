@@ -99,7 +99,7 @@ function counter(c: [number, number], h: [number, number]): Solid {
   const top = COUNTER - 0.026, line = (x: number, z: number, w: number, d: number): Solid => block([x, (top + 0.09) / 2, z], [w, (top - 0.13) / 2, d], 0.001, FRONT, undefined, () => 0.12, 1, 1), parts = [
     pillar(c, h, 0.055, top, COUNTER, 0.008, STONE),
     pillar(c, [h[0] - 0.036, h[1] - 0.036], 0.03, top - 0.018, top, 0.002, FRONT, () => 0.12),
-    pillar(c, [h[0] - 0.022, h[1] - 0.022], 0.045, 0.085, top - 0.016, 0.006, FRONT, (y) => 0.5 + 0.5 * Math.min(1, (y - 0.085) / 0.3)),
+    pillar(c, [h[0] - 0.022, h[1] - 0.022], 0.045, 0.085, top - 0.016, 0.006, FRONT, (y) => 0.72 + 0.28 * Math.min(1, (y - 0.085) / 0.5)),
     pillar(c, [h[0] - 0.07, h[1] - 0.07], 0.03, 0, 0.09, 0.004, FRONT, () => 0.1),
   ];
   // Where one door ends and the next begins.
@@ -107,14 +107,15 @@ function counter(c: [number, number], h: [number, number]): Solid {
   return join(parts);
 }
 
-/** Lies along x round its own middle: a handle in the hand and a soft round weight on each end. */
+/** A shape turned on a lathe along x: how far along, how far out, and which way the surface faces there. */
+function turned(shape: readonly (readonly [number, number, number, number])[], mat: number, round = 30): Solid {
+  const v: number[] = [], i: number[] = []; for (const [x, r, nx, nr] of shape) for (let k = 0; k <= round; k += 1) { const a = k / round * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); v.push(x, c * r, s * r, nx, c * nr, s * nr, mat, 1); }
+  const w = round + 1; for (let a = 0; a + 1 < shape.length; a += 1) for (let b = 0; b < round; b += 1) { const o = a * w + b; i.push(o, o + 1, o + w, o + 1, o + w + 1, o + w); } return { v, i };
+}
+/** A dumbbell. It lies along x round its own middle: a handle in the hand and a soft round weight on each end. */
 function bell(): Solid {
-  const parts: Solid[] = [rod([[-0.07, 0, 0], [0.07, 0, 0]], 0.0145, 0.0145, GRIP)];
-  for (const s of [-1, 1]) {
-    const R = 0.05, half = 0.034, r = 0.013, shape: [number, number][] = [[-half, 0], [-half, R - r]]; for (let k = 1; k <= 5; k += 1) shape.push([-half + r - r * Math.cos(k / 5 * Math.PI / 2), R - r + r * Math.sin(k / 5 * Math.PI / 2)]);
-    const whole = [...shape, ...shape.slice().reverse().map(([x, y]): [number, number] => [-x, y])], n = whole.length - 1;
-    parts.push(grid(n, 28, (i, j) => { const x = Math.min(n - 1e-6, Math.max(0, i)), a = Math.floor(x), f = x - a, p = whole[a], q = whole[a + 1], t = j / 28 * 2 * Math.PI, y = p[1] + (q[1] - p[1]) * f; return [s * 0.101 + p[0] + (q[0] - p[0]) * f, Math.cos(t) * y, Math.sin(t) * y]; }, IRON, undefined, true));
-  }
+  const parts: Solid[] = [turned([[-0.07, 0.0145, 0, 1], [0.07, 0.0145, 0, 1]], GRIP, 18)];
+  for (const s of [-1, 1]) { const R = 0.047, half = 0.032, r = 0.014, shape: [number, number, number, number][] = [[-half, 0, -1, 0]]; for (const e of [-1, 1]) for (let k = 0; k <= 6; k += 1) { const a = (e < 0 ? k : 6 - k) / 6 * Math.PI / 2; shape.push([e * (half - r + r * Math.cos(a)), R - r + r * Math.sin(a), e * Math.cos(a), Math.sin(a)]); } shape.push([half, 0, 1, 0]); parts.push(turned(shape.map(([x, y, a, b]) => [s * 0.1 + x, y, a, b]), IRON)); }
   return join(parts);
 }
 

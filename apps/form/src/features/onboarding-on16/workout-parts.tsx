@@ -120,6 +120,8 @@ export function Amount({ id, value, big, unit, less, more, small }: { id: string
 /* ---------------- light and arrival ---------------- */
 
 const BREATH = 5000;
+/** Lamp light at the floor that thins out into the green of the room, without an edge anywhere. */
+const GLOW = [[0, '#f6d595', 0.78], [0.14, '#eacb92', 0.62], [0.3, '#c6bb8e', 0.44], [0.46, '#9fb399', 0.3], [0.62, '#86b0a1', 0.18], [0.78, '#7fae9f', 0.08], [0.9, '#7fae9f', 0.025], [1, '#7fae9f', 0]] as const;
 /** While resting, the room's own light rises from the floor for five seconds and sinks for five. */
 export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boolean; onTurn: (inward: boolean) => void }) {
   const { calm, look } = useEnv(), k = useSharedValue(0.35), seen = useSharedValue(on ? 1 : 0), turn = useRef(onTurn); turn.current = onTurn;
@@ -129,13 +131,13 @@ export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boole
     let inward = true; const go = () => { turn.current(inward); k.value = withTiming(inward ? 1 : 0, { duration: BREATH, easing: Easing.inOut(Easing.sin) }); inward = !inward; };
     go(); const id = setInterval(go, BREATH); return () => clearInterval(id);
   }, [on, moving, calm, k]);
-  const light = useAnimatedStyle(() => ({ opacity: seen.value * (0.3 + k.value * 0.7), transform: [{ translateY: `${(1 - k.value) * 34}%` }, { scale: 1 + k.value * 0.12 }] }));
+  const light = useAnimatedStyle(() => ({ opacity: seen.value * (0.42 + k.value * 0.58), transform: [{ translateY: `${(1 - k.value) * 40}%` }] }));
   const strong = look === 'easy' ? 0.5 : 1;
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip]}>
       <Reanimated.View style={[s.breath, Platform.OS === 'web' && ({ willChange: 'transform, opacity' } as unknown as ViewStyle), light]}>
-        <Svg width="100%" height="100%"><Defs><RadialGradient id="on16-breath" cx="50%" cy="100%" rx="95%" ry="96%">
-          <Stop offset="0" stopColor="#f4cf8e" stopOpacity={0.62 * strong} /><Stop offset="0.3" stopColor="#c9b98a" stopOpacity={0.4 * strong} /><Stop offset="0.62" stopColor="#7fae9f" stopOpacity={0.2 * strong} /><Stop offset="1" stopColor="#7fae9f" stopOpacity={0} />
+        <Svg width="100%" height="100%"><Defs><RadialGradient id="on16-breath" cx="50%" cy="100%" rx="100%" ry="100%">
+          {GLOW.map(([at, color, seen_]) => <Stop key={at} offset={at} stopColor={color} stopOpacity={seen_ * strong} />)}
         </RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#on16-breath)" /></Svg>
       </Reanimated.View>
     </View>
@@ -160,7 +162,7 @@ export function useCount(to: number, delay = 0, length = 1300): number {
 }
 
 const s = StyleSheet.create({
-  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-25%', right: '-25%', top: '12%', bottom: '-4%' },
+  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-30%', right: '-30%', top: '-4%', bottom: '-6%' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: 52 }, time: { flex: 1 },
   pause: { minHeight: size.target, minWidth: 100, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
   railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 },

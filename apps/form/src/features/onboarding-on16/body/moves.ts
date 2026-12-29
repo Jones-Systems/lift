@@ -23,7 +23,7 @@ export type Move = {
 
 const smooth = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const sideOf = (S: Side) => S === 'L' ? 1 : -1;
-type Hand = 'rest' | 'palm' | 'grip';
+type Hand = 'rest' | 'palm' | 'edge' | 'grip';
 
 /** One adult's body with the helpers that place it. */
 export class Rig {
@@ -51,7 +51,12 @@ export class Rig {
   /** A flat hand on something: `p` is the middle of the palm, `flat` points from the knuckles to the wrist. */
   press(b: Bones, S: Side, p: Vec, flat: Vec, pole: Vec, across: Vec = [1, 0, 0], lift = 0): void { solveArm(this.body, b, S, { at: p, bar: unit(across), wristExtension: 0, hold: 'palm', flat: unit(flat) }, { retract: 3, elevate: lift, pole: rotate(b.thorax.r, [sideOf(S) * pole[0], pole[1], pole[2]]) }); }
   /** Only the fingertips on something. */
-  tips(b: Bones, S: Side, tip: Vec, pole: Vec): void { const f = unit([sideOf(S) * 0.12, 0.46, -0.88]); this.press(b, S, add(tip, add(scale(f, 0.128), [0, 0.004, 0])), f, pole, [1, 0, 0]); }
+  tips(b: Bones, S: Side, tip: Vec, pole: Vec): void {
+    const f = unit([sideOf(S) * 0.12, 0.42, -0.9]); let p = add(tip, scale(f, 0.128));
+    // The hand is placed, then moved by as much as its middle fingertip missed.
+    for (let i = 0; i < 3; i += 1) { this.press(b, S, p, f, pole); this.fingers(b, S, 'palm'); const last = b['m3' + S].p, end = add(last, scale(unit(sub(last, b['m2' + S].p)), 0.021)); p = add(p, sub(add(tip, [0, 0.0085, 0]), end)); }
+    this.press(b, S, p, f, pole);
+  }
   /** A dumbbell held at `p`. Its handle runs from front to back. */
   hold(b: Bones, S: Side, p: Vec, pole: Vec, bend = 5): number { return solveArm(this.body, b, S, { at: p, bar: [0, 0, -sideOf(S)], wristExtension: 12, bend }, { retract: 4, pole: rotate(b.thorax.r, [sideOf(S) * pole[0], pole[1], pole[2]]) }); }
   /** A dumbbell that hangs straight down beside the leg. */
@@ -73,11 +78,11 @@ export class Rig {
     solveHelpers(this.body, b);
   }
   /** Fingers of a hand that holds nothing: together, and softly bent unless they lie on something. */
-  private fingers(b: Bones, S: Side, how: 'rest' | 'palm'): void {
+  private fingers(b: Bones, S: Side, how: 'rest' | 'palm' | 'edge'): void {
     const k = sideOf(S), hand = b['hand' + S].r, { hand: q, fingers } = this.body.arm[S], X = rotate(q, [1, 0, 0]), Y = rotate(q, [0, 1, 0]), Z = rotate(q, [0, 0, 1]);
     for (const f of ['i', 'm', 'r', 'l'] as const) { let parent = 'hand' + S; const lean = { i: 3, m: 0.5, r: -2, l: -5 }[f], more = { i: 0, m: 4, r: 8, l: 11 }[f];
-      fingers[f].forEach(([aside, bent], i) => { const n = `${f}${i + 1}${S}`, bend = how === 'palm' ? [1, 5, 9][i] : [15, 36, 50][i] + more, t = mulQ(turn(X, bent - bend), turn(Z, k * lean * (how === 'palm' ? 1.4 : 0.6) - aside * (i ? 1 : 0.92))); b[n] = { r: mulQ(hand, t), p: at(this.body, b, parent, this.body.rest[n]) }; parent = n; }); }
-    let parent = 'hand' + S, r: Quat = [0, 0, 0, 1]; ['thA', 'thB', 'thC'].forEach((n, i) => { r = mulQ(r, mulQ(turn(Y, k * (how === 'palm' ? [10, 4, 0] : [4, 2, 2])[i]), turn(Z, -k * (how === 'palm' ? [2, 6, 4] : [12, 8, 6])[i]))); b[n + S] = { r: mulQ(hand, r), p: at(this.body, b, parent, this.body.rest[n + S]) }; parent = n + S; });
+      fingers[f].forEach(([aside, bent], i) => { const n = `${f}${i + 1}${S}`, bend = how === 'palm' ? [1, 5, 9][i] : how === 'edge' ? [22, 58, 78][i] : [15, 36, 50][i] + more, t = mulQ(turn(X, bent - bend), turn(Z, k * lean * (how === 'rest' ? 0.6 : 1.2) - aside * (i ? 1 : 0.92))); b[n] = { r: mulQ(hand, t), p: at(this.body, b, parent, this.body.rest[n]) }; parent = n; }); }
+    let parent = 'hand' + S, r: Quat = [0, 0, 0, 1]; ['thA', 'thB', 'thC'].forEach((n, i) => { r = mulQ(r, mulQ(turn(Y, k * (how === 'rest' ? [4, 2, 2] : [10, 4, 0])[i]), turn(Z, -k * (how === 'rest' ? [12, 8, 6] : how === 'edge' ? [14, 16, 12] : [2, 6, 4])[i]))); b[n + S] = { r: mulQ(hand, r), p: at(this.body, b, parent, this.body.rest[n + S]) }; parent = n + S; });
   }
   bells(b: Bones): Bell[] { return SIDES.map((S) => ({ at: at(this.body, b, 'hand' + S, this.body.arm[S].grip), dir: unit(rotate(b['hand' + S].r, rotate(this.body.arm[S].hand, [1, 0, 0]))) })); }
   /** How far forward the hips are when the body's weight stands over `over`, worked out once for a movement and read after. */
@@ -111,11 +116,11 @@ function rise(rig: Rig, d: number, sway: Sway, easier: boolean): Posed {
   for (const S of SIDES) {
     const k = sideOf(S);
     const ahead = (q: Bones) => rig.free(q, S, { elevation: read([[0, 40], [0.36, 72], [0.6, 66], [0.8, 40], [1, 24]], d), plane: 86, elbow: read([[0.36, 20], [0.8, 26], [1, 24]], d), pronation: 88, rotation: 0 }), sides = (q: Bones) => rig.free(q, S, {});
-    const arm = (q: Bones) => rig.press(q, S, [k * CHAIR.arm, ARMREST + 0.001, CHAIR.front - 0.105], [k * 0.05, 0.1, -1], [0.5, 0, -1]);
+    const arm = (q: Bones) => rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.5, 0, -1]);
     if (easier) { palm ||= d < 0.7; rig.between(b, S, arm, sides, smooth(0.6, 0.88, d)); }
     else { palm ||= d < 0.2; rig.between(b, S, (q) => rig.between(q, S, (l) => lap(rig, l, S), ahead, smooth(0.06, 0.36, d)), sides, smooth(0.7, 1, d)); }
   }
-  rig.finish(b, palm ? { L: 'palm', R: 'palm' } : REST); return { bones: b, bells: [] };
+  const how: Hand = palm ? easier ? 'edge' : 'palm' : 'rest'; rig.finish(b, { L: how, R: how }); return { bones: b, bells: [] };
 }
 
 function balance(rig: Rig, d: number, sway: Sway, easier: boolean): Posed {
@@ -139,7 +144,7 @@ function reach(rig: Rig, d: number, sway: Sway, seated: boolean): Posed {
 function hinge(rig: Rig, d: number, sway: Sway): Posed {
   const build = (e: number, z: number, s: Sway): Bones => {
     const b = standing(rig, s, { pelvisTilt: 2 + 58 * e, lumbar: -1 + 6 * e, neck: -1 - 20 * e }, 5 + 15 * e, z);
-    for (const S of SIDES) { const hip = b['fem' + S].p, knee = b['tib' + S].p, along = unit(sub(knee, hip)), out = unit(sub([0, 0, 1], scale(along, along[2]))), k = 0.2 + 0.72 * e; rig.press(b, S, add(add(mix(hip, knee, k), scale(out, 0.106 - 0.026 * k)), [sideOf(S) * 0.02, 0, 0]), scale(along, -1), [0.6, 0, -1]); }
+    for (const S of SIDES) { const hip = b['fem' + S].p, knee = b['tib' + S].p, along = unit(sub(knee, hip)), out = unit(sub([0, 0, 1], scale(along, along[2]))), k = 0.2 + 0.72 * e; rig.press(b, S, add(add(mix(hip, knee, k), scale(out, 0.094 - 0.03 * k)), [sideOf(S) * 0.02, 0, 0]), scale(along, -1), [0.6, 0, -1]); }
     return b;
   };
   const z = rig.balanced('hinge', d, 0.085, (e, q) => build(e, q, { x: 0, z: 0 })), b = build(d, z, sway); rig.finish(b, { L: 'palm', R: 'palm' }); return { bones: b, bells: [] };
@@ -157,7 +162,7 @@ function press(rig: Rig, d: number): Posed {
   const gap = (lean: number): number => { const b = build(lean), g = b.humL.p, w = b.handL.p; return Math.hypot(g[0] - w[0], g[1] - w[1], g[2] - w[2]); };
   // Straight arms at the start, elbows bent to about a right angle at the end.
   const lean = (want: number) => { let lo = 18, hi = 58; for (let i = 0; i < 18; i += 1) { const m = (lo + hi) / 2; if (gap(m) > want) lo = m; else hi = m; } return (lo + hi) / 2; };
-  const [a, z] = ends(rig, 'press', () => [lean(0.498), lean(0.355)]), b = build(a + (z - a) * d); rig.finish(b, { L: 'palm', R: 'palm' }); return { bones: b, bells: [] };
+  const [a, z] = ends(rig, 'press', () => [lean(0.498), lean(0.3)]), b = build(a + (z - a) * d); rig.finish(b, { L: 'palm', R: 'palm' }); return { bones: b, bells: [] };
 }
 const kept = new WeakMap<Rig, Map<string, number[]>>();
 function ends(rig: Rig, id: string, find: () => number[]): number[] { let m = kept.get(rig); if (!m) kept.set(rig, m = new Map()); let v = m.get(id); if (!v) m.set(id, v = find()); return v; }

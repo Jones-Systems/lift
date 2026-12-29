@@ -88,9 +88,11 @@ FACE
   base=mix(base,lin(uTop),top);
   base=mix(base,mix(lin(uShoe),lin(uSole),into(vLocal.y-.017)),shoe);
   // The inside of the cloth, just past its edge, and the shadow it throws on what comes out of it.
-  { float a=hem<=0.?9.:hem, b=leg<=0.?9.:leg, past=min(a,b); base=mix(base,(a<b?lin(uTop):lin(uTrousers))*.22,smoothstep(.0014,.0009,past)); ao*=mix(.4,1.,smoothstep(0.,.02,past)); }
+  { float a=hem<=0.?9.:hem, b=leg<=0.?9.:leg, past=min(a,b); base=mix(base,(a<b?lin(uTop):lin(uTrousers))*.22,smoothstep(.0009,.0006,past)); ao*=mix(.4,1.,smoothstep(0.,.02,past)); }
   if(cloth>.5){ float weave=noise(vLocal*vec3(900.,900.,900.))*.5+noise(vLocal*260.)*.5; base*=.965+.07*weave; bleed=base*.12; gloss=.0; }
   if(shoe>.5){ bleed=base*.1; gloss=.03; }
+  // Cloth that has folded over shows its other face.
+  if(cloth>.5&&!gl_FrontFacing) N=-N;
   float sh=shade(vShadow,.0014);
   vec3 c=lamp(base,N,V,sh,smoothstep(-.1,.95,ao),mix(.28,.4,cloth),bleed);
   vec3 H=normalize(uL+V); c+=gloss*pow(max(dot(N,H),0.),18.)*sh; c+=wet;

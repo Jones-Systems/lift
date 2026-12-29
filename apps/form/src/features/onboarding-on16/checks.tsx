@@ -14,32 +14,33 @@ import {
 import { Title } from './questions';
 import { gap, size } from './settings';
 import { Track } from './track';
-import { Button, Chips, Help, Opens, Reach, Ruler, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+import { Button, Chips, Help, Opens, Ruler, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
 
 const LEAD_IN = 5, LENGTH = 30;
 
 /* ---------------- the list ---------------- */
 
 export function CheckList() {
-  const { answers, go, update } = useFlow(), { tone } = useEnv();
+  const { answers, go, update } = useFlow(), { tone, big, look } = useEnv(), tall = big || look === 'easy';
   return (
     <>
       <Title lead="Each gives you a private mark to compare with later. It is never a score, an age or a pass."
-        help={<Help title="About the check-ins" testID="on16-help-checks">{['They answer one question: where are you today? Your plan uses that to choose how many, how long and how high.', 'They are not a medical test, and Form doesn’t compare you with anyone. You can do them now, answer from memory, add them later or leave them out.']}</Help>}>Three short check-ins, if you like</Title>
-      <View style={s.list}>
-        {CHECKS.map((c, i) => {
+        help={<Help title="About the check-ins" testID="on16-help-checks">{['They answer one question: where are you today? Your plan uses that to choose how many, how long and how high.', 'They are not a medical test, and Form doesn’t compare you with anyone. You can do them now, answer from memory, add them later or leave them out.', 'The person you see is a 3D figure. Body by Dan Ulrich, Blender Studio, CC0. BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International.']}</Help>}>Three check-ins, if you like</Title>
+      <View style={[s.list, { backgroundColor: tone.lift }]}>
+        {CHECKS.map((c) => {
           const r = answers.checks[c.id], done = isReading(r), text = done ? readingText(c.id, r) : null;
           return (
-            <View key={c.id} style={[s.item, { backgroundColor: tone.lift }]}>
-              <Pressable testID={`on16-open-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}. ${text.detail}` : r === 'skipped' ? 'Skipped' : c.takes}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })}
-                style={({ pressed }) => [s.itemPress, pressed && { opacity: 0.7 }]}>
+            <View key={c.id} style={[s.item, tall && s.itemTall]}>
+              <Pressable testID={`on16-open-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}. ${text.detail}. Change` : r === 'skipped' ? 'Skipped' : c.takes}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })}
+                style={({ pressed }) => [s.itemPress, tall && { flex: undefined, alignSelf: 'stretch' }, pressed && { opacity: 0.7 }]}>
+                <View style={[s.itemDot, { borderColor: done ? tone.mark : tone.soft, backgroundColor: done ? tone.mark : 'transparent' }]} />
                 <View style={s.fill}>
                   <Txt role="heading">{c.name}</Txt>
-                  <Txt role="small" soft>{text ? `${text.value}${text.unit ? ` ${text.unit}` : ''} · ${text.detail.toLowerCase()}` : r === 'skipped' ? 'Left out for now' : c.takes}</Txt>
+                  <Txt role="small" soft>{text ? `${text.value}${text.unit ? ` ${text.unit}` : ''}\n${text.detail}` : r === 'skipped' ? 'Left out for now' : c.takes}</Txt>
                 </View>
-                <Icon name="chevron-right" size={24} color={tone.soft} />
+                {done ? null : <Icon name="chevron-right" size={24} color={tone.soft} />}
               </Pressable>
-              {done ? <View style={s.itemLine}><View style={s.fill}><Reach share={shareOf(c.id, r)} delay={120 + i * 110} /></View><Undo label="Remove" testID={`on16-remove-${c.id}`} onPress={() => { const { [c.id]: _, ...rest } = answers.checks; update({ checks: rest }); }} /></View> : null}
+              {done ? <Undo label="Remove" testID={`on16-remove-${c.id}`} onPress={() => { const { [c.id]: _, ...rest } = answers.checks; update({ checks: rest }); }} /> : null}
             </View>
           );
         })}
@@ -50,8 +51,6 @@ export function CheckList() {
     </>
   );
 }
-/** Where a mark sits on its line. The line is the length of the check-in, not a grade. */
-export const shareOf = (id: CheckId, r: Reading): number => (id === 'reach' ? REACH_LEVELS[r.value].at : Math.min(1, r.value / 30));
 
 /* ---------------- one check-in ---------------- */
 
@@ -122,7 +121,7 @@ export function CheckDoing({ id }: { id: CheckId }) {
   return (
     <View style={s.doing}>
       <View style={s.clock} accessible accessibilityRole="timer" accessibilityLabel={ready ? `Starting in ${shown}` : rise ? `${shown} seconds left` : `${shown} seconds`}>
-        <Txt role="heading" soft align="center">{ready ? (rise ? 'Sit toward the front. Starting in' : 'Stand tall by the counter. Starting in') : rise ? 'Stand up and sit down, counting each rise' : 'Seconds on one leg'}</Txt>
+        <Txt role="heading" soft align="center">{ready ? (rise ? 'Sit toward the front.\nStarting in' : 'Stand tall by the counter.\nStarting in') : rise ? 'Stand up and sit down, counting each rise' : 'Seconds on one leg'}</Txt>
         <Txt role="clock" align="center" testID="on16-clock">{shown}</Txt>
         <Txt soft align="center">{ready ? ' ' : rise ? 'Go at a pace you could keep.' : 'The check-in ends by itself at 30.'}</Txt>
       </View>
@@ -168,7 +167,7 @@ export function CheckMemory({ id }: { id: CheckId }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, list: { gap: gap.s12 }, item: { borderRadius: size.round, overflow: 'hidden' }, itemPress: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingHorizontal: gap.s20, paddingVertical: gap.s16, minHeight: 80 }, itemLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingLeft: gap.s20, paddingRight: gap.s12, paddingBottom: gap.s8, marginTop: -gap.s8 },
+  fill: { flex: 1 }, list: { borderRadius: size.round, paddingVertical: gap.s8 }, item: { flexDirection: 'row', alignItems: 'center', paddingRight: gap.s4 }, itemTall: { flexDirection: 'column', alignItems: 'flex-end' }, itemPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingLeft: gap.s16, paddingRight: gap.s4, paddingVertical: gap.s12, minHeight: 84 }, itemDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
   note: { borderRadius: size.round, padding: gap.s20, gap: gap.s4 }, head: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, page: { paddingHorizontal: size.gutter, paddingTop: gap.s16, paddingBottom: gap.s20, gap: gap.s16, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, dock: { paddingHorizontal: size.gutter, paddingTop: gap.s8, gap: gap.s4, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, safe: { gap: gap.s8 }, safeRow: { flexDirection: 'row', gap: gap.s12, alignItems: 'flex-start' }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   doing: { flex: 1, gap: gap.s16 }, clock: { flex: 1, justifyContent: 'center', gap: gap.s4, minHeight: 200 }, time: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -9, top: -7, width: 19, height: 19, borderRadius: 10 },
   stop: { borderRadius: 36, minHeight: 190, alignItems: 'center', justifyContent: 'center', padding: gap.s24, gap: gap.s4, marginTop: gap.s12 },
