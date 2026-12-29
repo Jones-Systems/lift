@@ -210,12 +210,12 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
   // The head was sculpted with its lips apart. They close on a thin line. Then the jaw and nose become this adult's own.
   for (let v = 0; v < count; v += 1) if (heads[v] > 0.5) {
     const x = base[v * 3], y = base[v * 3 + 1], mid = 1.5066 - 0.9 * x * x, far = Math.abs(y - mid); if (Math.abs(x) < 0.034 && far < 0.016 && base[v * 3 + 2] > 0.1) pos[v * 3 + 1] += Math.sign(mid - y) * 0.00195 * (1 - (x / 0.034) ** 4) * (1 - step01(0.002, 0.016, far));
-    const z = base[v * 3 + 2]; pos[v * 3 + 1] += 0.0015 * Math.exp(-(((Math.abs(x) - 0.031) / 0.008) ** 2) - ((y - 1.5055) / 0.012) ** 2) * step01(0.1, 0.12, z); pos[v * 3] *= 1 + (build.jaw - 1) * step01(1.575, 1.51, y) * step01(0.035, 0.085, z) + (build.nose - 1) * Math.exp(-((x / 0.02) ** 2) - ((y - 1.543) / 0.02) ** 2) * step01(0.125, 0.145, z);
+    const z = base[v * 3 + 2]; pos[v * 3 + 1] += 0.0024 * Math.exp(-(((Math.abs(x) - 0.031) / 0.008) ** 2) - ((y - 1.5055) / 0.012) ** 2) * step01(0.1, 0.12, z); pos[v * 3] *= 1 + (build.jaw - 1) * step01(1.575, 1.51, y) * step01(0.035, 0.085, z) + (build.nose - 1) * Math.exp(-((x / 0.02) ** 2) - ((y - 1.543) / 0.02) ** 2) * step01(0.125, 0.145, z);
   }
   hair(base, pos, up, wear, build);
   for (let v = 0; v < count; v += 1) { pos[v * 3] -= build.narrow * inward(base[v * 3], base[v * 3 + 1], arms[v]); pos[v * 3 + 1] = Math.max(0, pos[v * 3 + 1]); extra.set([ao[v], wear[v] === 1 ? 0.45 : 1, arms[v], heads[v]], v * 4); }
   const nor = normals(pos, indices, off);
-  const cloth = hung(fig, bones, base, (v) => arms[v] < 0.5 && (wear[v] === 1 || wear[v] === 2 && off[v] > 0 && off[v] < 0.004));
+  const cloth = hung(fig, bones, (v) => arms[v] < 0.5 && (wear[v] === 1 || wear[v] === 2 && off[v] > 0 && off[v] < 0.004));
   // The bare feet go, and shoes take their place. The first ring under a trouser hem stays as the inside of the cloth.
   const bare = (v: number) => wear[v] === 3 && off[v] > 0.005, kept: number[] = []; for (let i = 0; i < indices.length; i += 3) if (!bare(indices[i]) && !bare(indices[i + 1]) && !bare(indices[i + 2])) kept.push(indices[i], indices[i + 1], indices[i + 2]);
   const pair = [shoe(1, bones, fig.bind), shoe(-1, bones, fig.bind)]; let from = count; for (const s of pair) { for (const i of s.indices) kept.push(i + from); from += s.pos.length / 3; }
@@ -224,16 +224,14 @@ export function buildSurface(fig: Figure, bones: readonly string[], build: Build
   return { pos: all(pos, (s) => s.pos), rest: all(base, (s) => s.rest), nor: all(nor, (s) => s.nor), extra: all(extra, (s) => s.extra), bones: bytes(cloth.bones, (s) => s.bones), weights: bytes(cloth.weights, (s) => s.weights), indices: Uint32Array.from(kept) };
 }
 
-/**
- * The top hangs from the trunk. In front it stays with the pelvis when a thigh comes up, so the lap covers it instead of
- * creasing it; toward the back it follows the hip half way. One runs softly into the other.
- */
-function hung(fig: Figure, bones: readonly string[], base: Float32Array, isTop: (v: number) => boolean): { bones: Uint8Array; weights: Uint8Array } {
-  const out = { bones: fig.bones.slice(), weights: fig.weights.slice() }, at = (n: string) => bones.indexOf(n), pelvis = at('pelvis'), half = { L: at('hipHL'), R: at('hipHR') }, low = new Map([[at('femL'), half.L], [half.L, half.L], [at('femR'), half.R], [half.R, half.R]]);
+/** The top hangs from the trunk: when a thigh comes up its hem stays level with the pelvis and follows the hip only a little, as cloth does. */
+function hung(fig: Figure, bones: readonly string[], isTop: (v: number) => boolean): { bones: Uint8Array; weights: Uint8Array } {
+  const out = { bones: fig.bones.slice(), weights: fig.weights.slice() }, at = (n: string) => bones.indexOf(n), pelvis = at('pelvis'), low = new Set(['femL', 'femR', 'hipHL', 'hipHR'].map(at));
   for (let v = 0; v < fig.count; v += 1) if (isTop(v)) {
-    const sum = new Map<number, number>(), ahead = step01(-0.08, 0.06, base[v * 3 + 2]); let any = false;
-    for (let k = 0; k < 4; k += 1) { const b = fig.bones[v * 4 + k], w = fig.weights[v * 4 + k], to = low.get(b); if (to === undefined || !w) { if (w) sum.set(b, (sum.get(b) ?? 0) + w); continue; } any = true; sum.set(pelvis, (sum.get(pelvis) ?? 0) + w * ahead); sum.set(to, (sum.get(to) ?? 0) + w * (1 - ahead)); }
-    if (!any) continue;
+    const sum = new Map<number, number>(); let moved = 0;
+    for (let k = 0; k < 4; k += 1) { const b = fig.bones[v * 4 + k], w = fig.weights[v * 4 + k], stays = low.has(b) ? w * 0.2 : w; moved += w - stays; if (stays) sum.set(b, (sum.get(b) ?? 0) + stays); }
+    if (!moved) continue;
+    sum.set(pelvis, (sum.get(pelvis) ?? 0) + moved);
     const top = [...sum].sort((p, q) => q[1] - p[1]).slice(0, 4), whole = top.reduce((n, [, w]) => n + w, 0); let left = 255;
     for (let k = 0; k < 4; k += 1) { const w = k < top.length ? Math.min(left, Math.round(top[k][1] / whole * 255)) : 0; out.bones[v * 4 + k] = k < top.length ? top[k][0] : pelvis; out.weights[v * 4 + k] = w; left -= w; }
     out.weights[v * 4] += left;
@@ -247,7 +245,7 @@ const HEEL = [0.1665, -0.106], AHEAD = one([0.0435, 0.136]), LENGTH = 0.274;
 /** Half its width toward the big toe and toward the little toe, from heel (0) to toe (1). */
 const INNER = [[0, 0.029], [0.18, 0.0325], [0.42, 0.031], [0.7, 0.0425], [0.86, 0.0415], [1, 0.034]] as const, OUTER = [[0, 0.029], [0.18, 0.0335], [0.42, 0.038], [0.66, 0.0475], [0.84, 0.0425], [1, 0.031]] as const;
 /** How far forward the upper reaches at a height, and how far in from the heel. */
-const FRONT = [[0.018, 0.9975], [0.026, 0.9935], [0.034, 0.98], [0.041, 0.953], [0.047, 0.905], [0.053, 0.835], [0.06, 0.755], [0.068, 0.675], [0.077, 0.607], [0.088, 0.55], [0.102, 0.51]] as const, BACK = [[0.018, 0.008], [0.04, 0.0], [0.07, 0.018], [0.102, 0.052]] as const;
+const FRONT = [[0.018, 0.9975], [0.026, 0.9935], [0.034, 0.98], [0.041, 0.95], [0.047, 0.89], [0.053, 0.79], [0.06, 0.68], [0.068, 0.57], [0.077, 0.475], [0.088, 0.41], [0.102, 0.37]] as const, BACK = [[0.018, 0.008], [0.04, 0.0], [0.07, 0.018], [0.102, 0.052]] as const;
 /** Smoother than straight lines between points. */
 const curve = (points: readonly (readonly [number, number])[], x: number): number => { let sum = 0, n = 0; const e = (points[points.length - 1][0] - points[0][0]) * 0.055; for (let k = -2; k <= 2; k += 1) { const w = 3 - Math.abs(k); sum += line(points, x + k * e) * w; n += w; } return sum / n; };
 /** A plain low shoe: a thin pale sole and a soft upper that rises to the ankle inside the trouser leg. */

@@ -1,17 +1,18 @@
 // The question screens. Each answer is met where it was given: the reply opens under it, and what it changed in the plan
 // is shown with Undo beside it.
-import { useMemo, useState, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
 import { useFlow } from './flow';
 import type { FactId } from './facts';
 import { fact } from './facts';
 import {
-  AIMS, AREAS, buildPlan, checkFirst, dateText, DAYS, EXPERIENCES, KITS, list, nextDays, NOT_KNOWN, PLACES, RULES, STAGES, toggle, toggleDay,
-  type Answers, type Asked, type Minutes, type Reply as ReplyText,
+  AIMS, AREAS, buildPlan, checkFirst, DAYS, experienceReply, EXPERIENCES, kitsAt, usualKit, sameDay, nextDays, NOT_KNOWN, PLACES, RULES, STAGES, toggle, toggleDay,
+  type Answers, type Asked, type Day, type Minutes, type Reply as ReplyText,
 } from './model';
-import { gap, size } from './settings';
-import { Button, Chip, Chips, Help, Opens, Ruler, SourceButton, Span, Stops, Tabs, Txt, Undo, useEnv } from './ui';
+import { gap, needle, size } from './settings';
+import { Button, Chips, Help, Opens, Ruler, SourceButton, Span, Stops, Tabs, Txt, Undo, useEnv } from './ui';
 import { Track } from './track';
 
 export function Title({ children, lead, help }: { children: string; lead?: string; help?: ReactNode }) {
@@ -38,8 +39,8 @@ export function Aim() {
   const { answers, update } = useFlow();
   return (
     <>
-      <Title lead="Choose the one closest to you. It shapes every session.">What should get easier?</Title>
-      <Stops testID="on16-aim" label="What should get easier" value={answers.aim} onChange={(aim) => update({ aim })}
+      <Title lead="Choose the one closest to you. It decides what your sessions lean toward.">What matters most to you now?</Title>
+      <Stops testID="on16-aim" label="What matters most to you now" value={answers.aim} onChange={(aim) => update({ aim })}
         options={AIMS.map((o) => ({ id: o.id, title: o.title, below: <Reply reply={o.reply} link="The research behind this" /> }))} />
     </>
   );
@@ -57,7 +58,7 @@ export function ExperienceScreen() {
       <Title lead="This decides how many sets you do and how light you begin.">How much strength training have you done?</Title>
       <Stops testID="on16-experience" label="Strength training so far" value={answers.experience} onChange={(experience) => update({ experience })}
         options={EXPERIENCES.map((o) => ({ id: o.id, title: o.title, below: (
-          <Opens style={s.reply}><Txt>{o.reply.why}</Txt><Txt soft>{KNOWN[o.id].text}</Txt><SourceButton id={KNOWN[o.id].fact} /></Opens>
+          <Opens style={s.reply}><Txt>{experienceReply(answers, o.id)}</Txt><Txt soft>{KNOWN[o.id].text}</Txt><SourceButton id={KNOWN[o.id].fact} /></Opens>
         ) }))} />
     </>
   );
@@ -82,55 +83,80 @@ export function Expect() {
 }
 
 /** The first session as it stands, with whatever the last answer changed marked, and Undo beside it. */
-function Session({ note }: { note?: string }) {
+function Session({ undoHere = true }: { undoHere?: boolean }) {
   const { answers, before, undo } = useFlow(), { tone } = useEnv();
   const now = useMemo(() => buildPlan(answers), [answers]), old = useMemo(() => (before ? buildPlan(before).map((m) => m.name) : null), [before]);
   const changed = old ? now.filter((m) => !old.includes(m.name)).length + old.filter((n) => !now.some((m) => m.name === n)).length : 0;
   return (
     <View style={[s.session, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite" testID="on16-peek">
-      <View style={s.sessionHead}><Txt role="heading" style={s.fill}>Your first session</Txt>{before ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
+      <View style={s.sessionHead}><Txt role="heading" style={s.fill}>Your first session</Txt>{before && undoHere ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
       <View style={s.names}>{now.map((m) => { const fresh = !!old && !old.includes(m.name); return (
         <View key={m.name} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: fresh ? tone.mark : tone.line, transform: [{ scale: fresh ? 1.4 : 1 }] }]} /><Txt role={fresh ? 'smallStrong' : 'small'} style={s.fill}>{m.name}</Txt></View>
       ); })}</View>
-      <Txt role="small" soft>{changed ? `${changed === 1 ? 'One movement' : `${changed} movements`} changed with your last answer.` : note ?? `${now.length} movements, about ${answers.minutes} minutes.`}</Txt>
+      <Txt role="small" soft>{changed ? `${changed === 1 ? 'One movement' : `${changed} movements`} changed with your last answer.` : `${now.length} movements, about ${answers.minutes} minutes.`}</Txt>
     </View>
   );
 }
 
+/** On a short phone the session is below the fold, so Undo comes up beside the group that was changed. */
+function GroupHead({ children, undo }: { children: string; undo: (() => void) | null }) {
+  return <View style={s.groupHead}><Txt role="strong" style={s.fill}>{children}</Txt>{undo ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>;
+}
 export function PlaceScreen() {
-  const { answers, update } = useFlow();
+  const { answers, update, before, undo } = useFlow(), { height } = useWindowDimensions(), short = height < 720;
   return (
     <>
       <Title lead="Choose what is there. The session below follows along.">Where will you train?</Title>
-      <Chips row single label="Place" testID="on16-place" options={PLACES} selected={answers.place ? [answers.place] : []} onToggle={(place) => update({ place }, true)} />
+      <Chips row single label="Place" testID="on16-place" options={PLACES} selected={answers.place ? [answers.place] : []} onToggle={(place) => { if (place !== answers.place) update({ place, kit: usualKit(place) }, true); }} />
       <View style={s.group}>
-        <Txt role="strong">What do you have there?</Txt>
-        <Chips label="Equipment" testID="on16-kit" options={KITS} selected={answers.kit} onToggle={(k) => update({ kit: toggle(answers.kit, k) }, true)} />
+        <GroupHead undo={short && before ? undo : null}>What do you have there?</GroupHead>
+        <Chips label="Equipment" testID="on16-kit" options={kitsAt(answers.place)} selected={answers.kit} onToggle={(k) => update({ kit: toggle(answers.kit, k) }, true)} />
       </View>
-      <Session />
+      <Session undoHere={!short} />
     </>
   );
 }
 
 const LENGTHS: readonly { id: Minutes; title: string }[] = [{ id: 15, title: '15 min' }, { id: 25, title: '25 min' }, { id: 40, title: '40 min' }];
 export function Week() {
-  const { answers, update, before, undo } = useFlow(), { tone } = useEnv(), first = nextDays(answers.days, new Date(), 1)[0], n = answers.days.length;
-  const advice = n === 1 ? 'One day counts. In gym records of 14,690 adults, one short weekly session went with clear gains in the first year.' : n === 0 ? 'Choose at least one day.' : n > 4 ? 'That is a full week. Many people do well with two or three and a day between.' : 'Two or more days also matches the World Health Organization’s advice for adults.';
+  const { answers, update, before, undo } = useFlow(), today = new Date(), first = nextDays(answers.days, today, 1)[0], n = answers.days.length, count = buildPlan(answers).length;
+  const advice = n === 1 ? 'One day counts. In gym records of 14,690 adults, one short weekly session went with clear gains in the first year.' : n === 0 ? 'Choose at least one day.' : n > 4 ? 'That is a full week. Leave a day between sessions when you can.' : 'Two days a week is also what the World Health Organization recommends for adults.';
   return (
     <>
       <Title lead="Two days is a good place to begin. You can change this any week.">What fits your week?</Title>
-      <View style={s.week}>{DAYS.map((d) => { const on = answers.days.includes(d.id); return <Chip key={d.id} grow title={d.short.slice(0, 1)} a11y={d.name} on={on} onPress={() => update({ days: toggleDay(answers.days, d.id) }, true)} testID={`on16-day-${d.id}`} />; })}</View>
-      <Opens key={n === 1 ? 'one' : n > 4 ? 'many' : 'few'}><Txt role="small" soft>{advice}</Txt>{n ? <SourceButton id={n === 1 ? 'weekly' : 'twice'} /> : null}</Opens>
+      <WeekLine days={answers.days} onDay={(d) => update({ days: toggleDay(answers.days, d) }, true)} />
+      <Opens key={n === 0 ? 'none' : n === 1 ? 'one' : n > 4 ? 'many' : 'few'}><Txt role="small" soft>{advice}</Txt>{n && n < 5 ? <SourceButton id={n === 1 ? 'weekly' : 'twice'} /> : null}</Opens>
       <View style={s.group}>
         <Txt role="strong">How long can a session be?</Txt>
         <Chips row single label="Session length" testID="on16-minutes" options={LENGTHS.map((l) => ({ id: String(l.id), title: l.title }))} selected={[String(answers.minutes)]} onToggle={(m) => update({ minutes: Number(m) as Minutes }, true)} />
       </View>
-      <View style={[s.session, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite">
-        <View style={s.sessionHead}><Txt role="heading" style={s.fill}>{first ? `First workout: ${DAYS.find((d) => d.id === first.day)!.name}` : 'No day chosen yet'}</Txt>{before ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
-        <Txt role="small" soft>{first ? `${dateText(first.date)}, ${buildPlan(answers).length} movements. If a week goes missing, the plan waits. Missing one day didn’t set people back in a study of new habits.` : 'Tap a day above.'}</Txt>
-        <SourceButton id="habit" />
+      <View style={s.after} accessibilityLiveRegion="polite">
+        <View style={s.sessionHead}><Txt role="heading" style={s.fill}>{first ? `${count} movements, ${sameDay(first.date, today) ? 'starting today if you like' : `starting ${DAYS.find((d) => d.id === first.day)!.name}`}` : 'No day chosen yet'}</Txt>{before ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
+        <Txt role="small" soft>{first ? 'Miss a week and the plan waits for you. In a study of new habits, missing one day didn’t set people back.' : 'Tap a day on the line above.'}</Txt>
+        {first ? <SourceButton id="habit" /> : null}
       </View>
     </>
+  );
+}
+/** The week as one line with seven places on it. A chosen day grows out of the line and settles. */
+function WeekLine({ days, onDay }: { days: readonly Day[]; onDay: (d: Day) => void }) {
+  const { tone } = useEnv();
+  return (
+    <View style={s.week} accessibilityLabel="Training days">
+      <View style={[s.weekThread, { backgroundColor: tone.line }]} />
+      {DAYS.map((d) => <DayStop key={d.id} name={d.name} short={d.short} on={days.includes(d.id)} onPress={() => onDay(d.id)} testID={`on16-day-${d.id}`} />)}
+    </View>
+  );
+}
+function DayStop({ name, short, on, onPress, testID }: { name: string; short: string; on: boolean; onPress: () => void; testID: string }) {
+  const { tone, calm, big, narrow } = useEnv(), k = useSharedValue(on ? 1 : 0);
+  useEffect(() => { k.value = calm ? (on ? 1 : 0) : withSpring(on ? 1 : 0, needle); }, [on, calm, k]);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: 0.42 + k.value * 0.58 }] })), pip = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, k.value)) }));
+  return (
+    <Pressable testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={name} onPress={onPress} style={s.dayStop}>
+      <Reanimated.View style={[s.dayMark, { backgroundColor: on ? tone.mark : tone.room, borderColor: on ? tone.mark : tone.soft }, grow]}><Reanimated.View style={pip}><Icon name="check" size={18} color={tone.dark ? tone.room : '#ffffff'} /></Reanimated.View></Reanimated.View>
+      <Txt role={on ? 'smallStrong' : 'small'} cap soft={!on} align="center">{big || narrow ? short.slice(0, 1) : short}</Txt>
+    </Pressable>
   );
 }
 
@@ -184,50 +210,52 @@ export function UrgentBody() {
 
 export function Care() {
   const { answers, update, before, undo } = useFlow(), { tone, openSheet } = useEnv(), chosen = AREAS.filter((a) => answers.areas.includes(a.id)), first = checkFirst(answers);
+  const pick = (id: string) => {
+    if (id === 'none') { update({ areasNone: !answers.areasNone, areas: [], worse: null }, answers.areas.length > 0); return; }
+    const areas = toggle(answers.areas, id as Answers['areas'][number]); update({ areasNone: false, areas, worse: areas.length ? answers.worse : null }, true);
+  };
+  const notice = (
+    <Opens style={[s.session, { backgroundColor: tone.notice }]}>
+      <Txt role="heading">Please talk with a clinician first</Txt>
+      <Txt role="small">You can finish setting up. Until you’ve had that conversation, your plan has no added weight, two sets of each movement and something to hold for balance.</Txt>
+      <SourceButton id="screening" label="Why Form asks" />
+    </Opens>
+  );
   return (
     <>
       <Title lead="Optional. Your answers change the movements and stay on this phone."
-        help={<Help title="Why Form asks" testID="on16-help-care">{['Sore or stiff areas change which version of a movement you get. A health condition decides whether Form suggests talking with a clinician first.', 'You can skip both. Form then starts with the gentler versions and keeps its safety notes where you need them.']}</Help>}>Anything to be careful about?</Title>
-      <Chips label="Areas to be careful with" testID="on16-area" options={[...AREAS.map(({ id, title }) => ({ id: id as string, title })), { id: 'none', title: 'Nothing right now' }]} selected={answers.areasNone ? ['none'] : answers.areas}
-        onToggle={(id) => update(id === 'none' ? { areasNone: !answers.areasNone, areas: [], worse: null } : { areasNone: false, areas: toggle(answers.areas, id as Answers['areas'][number]) }, true)} />
-      {chosen.length ? (
-        <Opens style={[s.session, { backgroundColor: tone.lift }]}>
-          <View style={s.sessionHead}><Txt role="heading" style={s.fill}>What changes</Txt>{before ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
-          {chosen.map((a) => <Txt key={a.id} role="small">{a.change}</Txt>)}
-          <Txt role="strong" style={{ marginTop: gap.s8 }}>{`Is anything with your ${list(chosen.map((a) => a.noun))} new, severe or getting worse?`}</Txt>
-          <Chips single label="New, severe or getting worse" testID="on16-worse" options={ASKED} selected={answers.worse ? [answers.worse] : []} onToggle={(worse) => update({ worse: answers.worse === worse ? null : worse })} />
-        </Opens>
-      ) : null}
+        help={<Help title="Why Form asks" testID="on16-help-care">{['A health condition, or something getting worse, decides whether Form suggests talking with a clinician first. Sore or stiff areas change which version of a movement you get.', 'You can skip both. Your plan then follows your other answers, and every movement can be swapped for another version.']}</Help>}>Anything to be careful about?</Title>
       <View style={s.group}>
         <Txt role="strong">Do you have a heart, metabolic or kidney condition, or advice to limit activity?</Txt>
-        <Chips single label="Health condition or advice to limit activity" testID="on16-condition" options={ASKED} selected={answers.condition ? [answers.condition] : []} onToggle={(condition) => update({ condition: answers.condition === condition ? null : condition })} />
+        <Chips row single label="Health condition or advice to limit activity" testID="on16-condition" options={ASKED} selected={answers.condition ? [answers.condition] : []} onToggle={(condition) => update({ condition: answers.condition === condition ? null : condition })} />
+        {first && answers.condition !== 'no' && answers.condition ? notice : null}
       </View>
-      {first ? (
-        <Opens style={[s.session, { backgroundColor: tone.notice }]}>
-          <Txt role="heading">Please talk with a clinician first</Txt>
-          <Txt role="small">You can finish setting up. Form leaves out the timed check-ins and keeps everything at its gentlest until you’ve had that conversation.</Txt>
-          <SourceButton id="screening" label="Why Form says this" />
-        </Opens>
-      ) : answers.condition === 'no' ? (
-        <Opens><Txt role="small" soft>Thank you. Guidance for people without symptoms or known conditions is to start gently, and that is what your plan does.</Txt><SourceButton id="screening" /></Opens>
+      <View style={s.group}>
+        <GroupHead undo={before ? undo : null}>Are any of these sore, stiff or unsure?</GroupHead>
+        <Chips label="Areas to be careful with" testID="on16-area" options={[...AREAS.map(({ id, title }) => ({ id: id as string, title })), { id: 'none', title: 'None of these' }]} selected={answers.areasNone ? ['none'] : answers.areas} onToggle={pick} />
+        {chosen.length ? <Opens key={chosen.map((a) => a.id).join()} style={s.changes}>{chosen.map((a) => <View key={a.id} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.mark }]} /><Txt role="small" style={s.fill}>{a.change}</Txt></View>)}</Opens> : null}
+      </View>
+      {chosen.length ? (
+        <View style={s.group}>
+          <Txt role="strong">Is any of this new, severe or getting worse?</Txt>
+          <Chips row single label="New, severe or getting worse" testID="on16-worse" options={ASKED} selected={answers.worse ? [answers.worse] : []} onToggle={(worse) => update({ worse: answers.worse === worse ? null : worse })} />
+          {first && (answers.condition === 'no' || !answers.condition) ? notice : null}
+        </View>
       ) : null}
       <Button kind="plain" label="When to stop and get help" icon="triangle-alert" style={s.left} testID="on16-urgent" onPress={() => openSheet({ title: 'When to stop and get help', body: <UrgentBody />, testID: 'urgent-sheet' })} />
     </>
   );
 }
 
+const PER_LB = 0.45359237;
 export function Weight() {
-  const { answers, update } = useFlow(), { tone } = useEnv(), kg = answers.unit === 'kg', value = answers.weight ?? (kg ? 75 : 165), rises = buildPlan(answers)[0], reps = rises.sets.reduce((n, x) => n + x.amount, 0);
+  const { answers, update } = useFlow(), { tone } = useEnv(), kg = answers.unit === 'kg', shown = answers.weight === null ? null : Math.round(kg ? answers.weight * PER_LB : answers.weight);
   return (
     <>
-      <Title lead="It has one use: rising from a chair then counts toward the total you lift.">Your weight, if you’d like</Title>
-      <Chips row single label="Unit" testID="on16-unit" options={[{ id: 'lb', title: 'Pounds' }, { id: 'kg', title: 'Kilograms' }]} selected={[answers.unit]} onToggle={(unit) => { if (unit !== answers.unit) update({ unit, weight: answers.weight === null ? null : Math.round(unit === 'kg' ? answers.weight * 0.4536 : answers.weight / 0.4536) }); }} />
-      <Ruler testID="on16-weight" label="Your weight" value={value} min={kg ? 35 : 80} max={kg ? 200 : 440} labelEvery={10} spacing={12} unit={kg ? 'kilograms' : 'pounds'} onChange={(weight) => update({ weight })} />
-      <View style={[s.session, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite">
-        <Txt role="heading">{answers.weight === null ? 'Left blank for now' : `${(reps * value).toLocaleString('en-US')} ${answers.unit}`}</Txt>
-        <Txt role="small" soft>{answers.weight === null ? `Your ${reps} rises are counted as repetitions.` : `is what ${reps} rises add to your first workout’s total.`}</Txt>
-        {answers.weight !== null ? <Undo label="Leave it blank" onPress={() => update({ weight: null })} testID="on16-weight-clear" /> : null}
-      </View>
+      <Title lead="It has one use. With it, rising from a chair counts toward the total you lift. Without it, your rises are simply counted.">Your weight, if you’d like</Title>
+      <Chips row single label="Unit" testID="on16-unit" options={[{ id: 'lb', title: 'Pounds' }, { id: 'kg', title: 'Kilograms' }]} selected={[answers.unit]} onToggle={(unit) => update({ unit })} />
+      <Ruler typed blank={shown === null} testID="on16-weight" label="Your weight" value={shown ?? (kg ? 75 : 165)} min={kg ? 35 : 80} max={kg ? 200 : 440} labelEvery={10} spacing={12} unit={kg ? 'kilograms' : 'pounds'} onChange={(n) => update({ weight: kg ? n / PER_LB : n })} />
+      <View style={s.blank}>{shown === null ? <Txt role="small" soft align="center">Slide the scale, or tap the line and type.</Txt> : <Undo label="Leave it blank" onPress={() => update({ weight: null })} testID="on16-weight-clear" />}</View>
       <View style={s.nameRow}><Icon name="lock-keyhole" size={20} color={tone.soft} /><Txt role="small" soft style={s.fill}>Form doesn’t ask your age, sex or height, because this plan doesn’t use them.</Txt></View>
     </>
   );
@@ -237,6 +265,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, title: { gap: gap.s8 }, titleRow: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, reply: { gap: gap.s8 }, group: { gap: gap.s12 }, left: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   stage: { gap: gap.s12 }, life: { gap: gap.s4 }, session: { borderRadius: size.round, padding: gap.s20, gap: gap.s8 }, sessionHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: 32 },
   names: { gap: gap.s8 }, nameRow: { flexDirection: 'row', alignItems: 'flex-start', gap: gap.s12 }, nameDot: { width: 7, height: 7, borderRadius: 4, marginTop: 8 },
-  week: { flexDirection: 'row', gap: 5, marginHorizontal: -4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginRight: -gap.s12 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, minHeight: 32 }, after: { gap: gap.s4 }, changes: { gap: gap.s4 }, blank: { alignItems: 'center', minHeight: size.target, justifyContent: 'center' },
+  week: { flexDirection: 'row', marginHorizontal: -gap.s8 }, weekThread: { position: 'absolute', left: '7.14%', right: '7.14%', top: 23, height: 2, borderRadius: 1 }, dayStop: { flex: 1, minHeight: 76, alignItems: 'center', paddingTop: 6 }, dayMark: { width: 36, height: 36, borderRadius: 18, borderWidth: 3, alignItems: 'center', justifyContent: 'center', marginBottom: 6 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginRight: -gap.s12 },
   chain: { marginTop: gap.s4 }, step: { flexDirection: 'row', gap: gap.s16 }, thread: { width: 16, alignItems: 'center', paddingTop: 7 }, threadDot: { width: 9, height: 9, borderRadius: 5 }, threadLine: { width: 2, flex: 1, borderRadius: 1, marginTop: 6, marginBottom: -2 }, stepBody: { flex: 1, gap: gap.s4, paddingBottom: gap.s24 }, stepLast: { paddingBottom: 0 },
 });

@@ -6,6 +6,7 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
+import { cue, readyCue } from './cue';
 import { useFlow } from './flow';
 import {
   BALANCE_MEMORY, canTry, checkFirst, checkOf, CHECKS, isReading, REACH_LEVELS, readingChange, readingText, RISE_MEMORY,
@@ -14,18 +15,18 @@ import {
 import { Title } from './questions';
 import { gap, size } from './settings';
 import { Track } from './track';
-import { Button, Chips, Help, Opens, Ruler, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+import { Button, Chips, Help, Opens, Ruler, Stops, Txt, Undo, useEnv } from './ui';
 
 const LEAD_IN = 5, LENGTH = 30;
 
 /* ---------------- the list ---------------- */
 
 export function CheckList() {
-  const { answers, go, update } = useFlow(), { tone, big, look } = useEnv(), tall = big || look === 'easy';
+  const { answers, go, update, before, undo } = useFlow(), [gone, setGone] = useState<CheckId | null>(null), { tone, big, look } = useEnv(), tall = big || look === 'easy';
   return (
     <>
       <Title lead="Each gives you a private mark to compare with later. It is never a score, an age or a pass."
-        help={<Help title="About the check-ins" testID="on16-help-checks">{['They answer one question: where are you today? Your plan uses that to choose how many, how long and how high.', 'They are not a medical test, and Form doesn’t compare you with anyone. You can do them now, answer from memory, add them later or leave them out.', 'The person you see is a 3D figure. Body by Dan Ulrich, Blender Studio, CC0. BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International.']}</Help>}>Three check-ins, if you like</Title>
+        help={<Help title="About the check-ins" testID="on16-help-checks">{['They answer one question: where are you today? Your plan uses that to choose how many, how long and how high. A low note and, on most phones, a short vibration mark the start and the end.', 'They are not a medical test, and Form doesn’t compare you with anyone. You can do them now, answer from memory, add them later or leave them out.', 'The person you see is a 3D figure. Body by Dan Ulrich, Blender Studio, CC0. BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International.']}</Help>}>Three check-ins, if you like</Title>
       <View style={[s.list, { backgroundColor: tone.lift }]}>
         {CHECKS.map((c) => {
           const r = answers.checks[c.id], done = isReading(r), text = done ? readingText(c.id, r) : null;
@@ -36,18 +37,16 @@ export function CheckList() {
                 <View style={[s.itemDot, { borderColor: done ? tone.mark : tone.soft, backgroundColor: done ? tone.mark : 'transparent' }]} />
                 <View style={s.fill}>
                   <Txt role="heading">{c.name}</Txt>
-                  <Txt role="small" soft>{text ? `${text.value}${text.unit ? ` ${text.unit}` : ''}\n${text.detail}` : r === 'skipped' ? 'Left out for now' : c.takes}</Txt>
+                  <Txt role="small" soft>{text ? `${text.value}${text.unit ? ` ${text.unit}` : ''}\n${text.detail}` : r === 'skipped' ? 'Left out for now' : before && gone === c.id ? 'Removed' : c.takes}</Txt>
                 </View>
-                {done ? null : <Icon name="chevron-right" size={24} color={tone.soft} />}
+                {done || (before && gone === c.id) ? null : <Icon name="chevron-right" size={24} color={tone.soft} />}
               </Pressable>
-              {done ? <Undo label="Remove" testID={`on16-remove-${c.id}`} onPress={() => { const { [c.id]: _, ...rest } = answers.checks; update({ checks: rest }); }} /> : null}
+              {done ? <Undo label="Remove" testID={`on16-remove-${c.id}`} onPress={() => { const { [c.id]: _, ...rest } = answers.checks; update({ checks: rest }, true); setGone(c.id); }} /> : before && gone === c.id ? <Undo testID="on16-undo" onPress={undo} /> : null}
             </View>
           );
         })}
       </View>
       {checkFirst(answers) ? <Opens style={[s.note, { backgroundColor: tone.notice }]}><Txt role="small">Because of what you told Form about your health, the timed versions are left out. You can answer from memory, or come back after talking with a clinician.</Txt></Opens> : null}
-      <Txt role="small" soft>Strength and balance change with training at very different speeds in different people, so your own mark says more than an average.</Txt>
-      <SourceButton id="range" />
     </>
   );
 }
@@ -68,7 +67,7 @@ export function CheckReady({ id }: { id: CheckId }) {
     <CheckPage actions={(
       <>
         {reach ? <Button label="Keep this mark" testID="on16-keep" onPress={() => { update({ checks: { ...answers.checks, reach: { how: 'now', value: level, easier, feel: null } } }); next(); }} />
-          : try_ ? <Button label={id === 'rise' ? 'Start 30 seconds' : 'Start the timer'} testID="on16-start-check" onPress={() => { begin(id, easier); go({ screen: 'checks', check: id, phase: 'doing' }); }} />
+          : try_ ? <Button label={id === 'rise' ? 'Start 30 seconds' : 'Start the timer'} testID="on16-start-check" onPress={() => { begin(id, easier); readyCue(); go({ screen: 'checks', check: id, phase: 'doing' }); }} />
             : <Button label="Answer from memory" testID="on16-memory" onPress={memory} />}
         <View style={s.pair}>{try_ ? <Button kind="plain" label="Answer from memory" testID="on16-memory" onPress={memory} /> : null}<Button kind="plain" label="Skip this one" testID="on16-skip-check" onPress={skip} /></View>
       </>
@@ -79,9 +78,9 @@ export function CheckReady({ id }: { id: CheckId }) {
       </View>
       <Person move={c.move} mode={reach || calm ? 'still' : 'play'} at={reach ? REACH_LEVELS[level].at : 1} tone="deep" easier={easier} person="one" turnable reduceMotion={calm} label={`${c.name}, shown by a person${easier ? `, ${c.easier.on.toLowerCase()}` : ''}`} style={{ height: tall, marginHorizontal: -size.gutter, marginVertical: -gap.s8 }} />
       {reach ? <Track labels={REACH_LEVELS.map((l) => l.short)} value={level} onChange={setLevel} testID="on16-reach-level" label="How high your arms go" /> : null}
-      {try_ ? <Chips row single label="Version" testID={`on16-${id}-version`} options={[{ id: 'off', title: c.easier.off }, { id: 'on', title: c.easier.on }]} selected={[easier ? 'on' : 'off']} onToggle={(v) => setEasier(v === 'on')} /> : <Txt role="small" soft>The timed version is left out because of your last answers.</Txt>}
+      {try_ || reach ? <Chips row single label="Version" testID={`on16-${id}-version`} options={[{ id: 'off', title: c.easier.off }, { id: 'on', title: c.easier.on }]} selected={[easier ? 'on' : 'off']} onToggle={(v) => setEasier(v === 'on')} /> : <Txt role="small" soft>The timed version is left out because of your last answers.</Txt>}
       {safety}
-      {reach ? <Txt role="small" soft accessibilityLiveRegion="polite">{readingChange('reach', { how: 'now', value: level, easier, feel: null })}</Txt> : null}
+      {reach ? <Txt role="small" soft accessibilityLiveRegion="polite">{readingChange('reach', { how: 'now', value: level, easier, feel: null }, answers)}</Txt> : null}
     </CheckPage>
   );
 }
@@ -98,26 +97,27 @@ function CheckPage({ children, actions }: { children: ReactNode; actions: ReactN
 }
 
 /** The version chosen on the first page travels with the check-in until its mark is kept. */
-const running = { id: 'rise' as CheckId, easier: false, value: 0 };
-const begin = (id: CheckId, easier: boolean) => { running.id = id; running.easier = easier; running.value = 0; };
+const running: { id: CheckId; easier: boolean; /** Null until a check-in has ended. Nought is a real reading. */ value: number | null; seconds: number } = { id: 'rise', easier: false, value: null, seconds: 30 };
+const begin = (id: CheckId, easier: boolean) => { running.id = id; running.easier = easier; running.value = null; running.seconds = 30; };
 
 export function CheckDoing({ id }: { id: CheckId }) {
-  const { go } = useFlow(), { height } = useWindowDimensions(), { tone, calm } = useEnv(), [clock, setClock] = useState(-LEAD_IN), [paused, setPaused] = useState(false), drawn = useSharedValue(0), last = useRef(0), time = useRef(-LEAD_IN), rise = id === 'rise', ready = clock < 0;
-  const finish = (value: number) => { running.id = id; running.value = value; go({ screen: 'checks', check: id, phase: 'note' }); };
+  const { go } = useFlow(), { height } = useWindowDimensions(), { tone, calm } = useEnv(), [clock, setClock] = useState(-LEAD_IN), [paused, setPaused] = useState(false), drawn = useSharedValue(0), last = useRef(0), time = useRef(-LEAD_IN), begun = useRef(false), rise = id === 'rise', ready = clock < 0;
+  const finish = (seconds: number) => { running.id = id; running.value = seconds; running.seconds = seconds; go({ screen: 'checks', check: id, phase: 'note' }); };
   const end = useRef(finish); end.current = finish;
   useEffect(() => {
     if (paused) { drawn.value = drawn.value; return undefined; }
     last.current = Date.now();
     const id_ = setInterval(() => {
       const now = Date.now(); time.current += (now - last.current) / 1000; last.current = now;
-      if (time.current >= LENGTH) { clearInterval(id_); end.current(rise ? 10 : LENGTH); return; }
+      if (time.current >= LENGTH) { clearInterval(id_); cue('end'); end.current(LENGTH); return; }
+      if (time.current >= 0 && !begun.current) { begun.current = true; cue('start'); }
       setClock(time.current); const share = Math.max(0, time.current / LENGTH); drawn.value = calm ? share : withTiming(share, { duration: 120, easing: Easing.linear });
     }, 100);
     return () => clearInterval(id_);
   }, [paused, calm, drawn, rise]);
   const line = useAnimatedStyle(() => ({ width: `${drawn.value * 100}%` }));
   const shown = ready ? Math.ceil(-clock) : rise ? Math.ceil(LENGTH - clock) : Math.floor(clock);
-  const stop = () => (ready ? go({ screen: 'checks', check: id, phase: 'ready' }) : finish(rise ? Math.max(0, Math.round(clock / 3)) : Math.floor(clock)));
+  const stop = () => (ready ? go({ screen: 'checks', check: id, phase: 'ready' }) : finish(Math.max(0, Math.floor(clock))));
   return (
     <View style={s.doing}>
       <View style={s.clock} accessible accessibilityRole="timer" accessibilityLabel={ready ? `Starting in ${shown}` : rise ? `${shown} seconds left` : `${shown} seconds`}>
@@ -137,19 +137,22 @@ export function CheckDoing({ id }: { id: CheckId }) {
 
 const FEELS: readonly { id: Feel; title: string }[] = [{ id: 'light', title: 'Comfortable' }, { id: 'some', title: 'Some effort' }, { id: 'hard', title: 'Hard work' }];
 export function CheckNote({ id }: { id: CheckId }) {
-  const { answers, update, go, next } = useFlow(), { tone } = useEnv(), old = answers.checks[id], own = running.id === id && running.value > 0;
-  const [value, setValue] = useState(own ? running.value : isReading(old) && old.how === 'now' ? old.value : id === 'rise' ? 10 : 15), [feel, setFeel] = useState<Feel | null>(isReading(old) ? old.feel : null), easier = running.id === id ? running.easier : false, reading: Reading = { how: 'now', value, easier, feel };
+  const { answers, update, go, next } = useFlow(), { tone } = useEnv(), rise = id === 'rise', old = answers.checks[id], own = running.id === id && running.value !== null, kept = isReading(old) && old.how === 'now' ? old : null;
+  // Form cannot see the person, so a count of rises starts blank. Seconds on one leg come from the clock.
+  const [value, setValue] = useState<number | null>(own ? (rise ? null : running.value) : kept?.value ?? null), [feel, setFeel] = useState<Feel | null>(own ? null : kept?.feel ?? null);
+  const easier = own ? running.easier : kept?.easier ?? false, seconds = own ? running.seconds : kept?.seconds ?? 30, reading: Reading | null = value === null ? null : { how: 'now', value, easier, feel, ...(rise && seconds !== 30 ? { seconds } : null) };
+  const leave = () => { running.value = null; next(); };
   return (
     <CheckPage actions={(
       <>
-        <Button label="Keep this mark" testID="on16-keep" onPress={() => { update({ checks: { ...answers.checks, [id]: reading } }); running.value = 0; next(); }} />
-        <View style={s.pair}><Button kind="plain" icon="undo-2" label="Do it again" testID="on16-again" onPress={() => go({ screen: 'checks', check: id, phase: 'ready' })} /><Button kind="plain" label="Don’t keep it" onPress={() => { running.value = 0; next(); }} testID="on16-drop" /></View>
+        <Button label="Keep this mark" disabled={!reading} note="Set your count first." testID="on16-keep" onPress={() => { if (reading) update({ checks: { ...answers.checks, [id]: reading } }); leave(); }} />
+        <View style={s.pair}><Button kind="plain" icon="undo-2" label="Do it again" testID="on16-again" onPress={() => go({ screen: 'checks', check: id, phase: 'ready' })} /><Button kind="plain" label="Don’t keep it" onPress={leave} testID="on16-drop" /></View>
       </>
     )}>
-      <Title lead={id === 'rise' ? 'Slide the scale, or use the buttons. A rough count is fine.' : 'Adjust it if you put your foot down earlier.'}>{id === 'rise' ? 'How many times did you stand up?' : 'You stood for this long'}</Title>
-      <Ruler testID="on16-count" label={id === 'rise' ? 'Number of rises' : 'Seconds'} value={value} min={0} max={id === 'rise' ? 40 : 30} spacing={20} onChange={setValue} unit={id === 'rise' ? (value === 1 ? 'rise' : 'rises') : value === 1 ? 'second' : 'seconds'} />
+      <Title lead={rise ? `In ${seconds} ${seconds === 1 ? 'second' : 'seconds'}. Slide the scale or use the buttons. A rough count is fine.` : 'Change it if you put your foot down earlier.'}>{rise ? 'How many times did you stand up?' : 'You stood for this long'}</Title>
+      <Ruler testID="on16-count" blank={value === null} label={rise ? 'Number of rises' : 'Seconds'} value={value ?? (rise ? 10 : 15)} min={0} max={rise ? 40 : 30} spacing={20} onChange={setValue} unit={rise ? (value === null ? 'Set your count' : value === 1 ? 'rise' : 'rises') : value === 1 ? 'second' : 'seconds'} />
       <View style={{ gap: gap.s12 }}><Txt role="strong">How did it feel? <Txt soft>Optional</Txt></Txt><Chips row single label="How it felt" testID="on16-feel" options={FEELS} selected={feel ? [feel] : []} onToggle={(f) => setFeel(feel === f ? null : f)} /></View>
-      <View style={[s.note, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite"><Txt role="smallStrong">What this changes</Txt><Txt>{readingChange(id, reading)}</Txt></View>
+      <View style={s.change} accessibilityLiveRegion="polite"><View style={[s.changeLine, { backgroundColor: tone.mark }]} /><View style={s.fill}><Txt role="smallStrong">What this changes</Txt><Txt>{reading ? readingChange(id, reading, answers) : 'Your count sets how many rises your first set asks for.'}</Txt></View></View>
     </CheckPage>
   );
 }
@@ -161,7 +164,7 @@ export function CheckMemory({ id }: { id: CheckId }) {
   return (
     <CheckPage actions={<Button label="Keep this answer" disabled={value === null} note="Choose the closest one first." testID="on16-keep" onPress={() => { if (value !== null) update({ checks: { ...answers.checks, [id]: reading(value) } }); next(); }} />}>
       <Title lead="Your best guess is enough. You can try the check-in another day.">{c.memory}</Title>
-      <Stops testID={`on16-memory-${id}`} label={c.memory} value={value === null ? null : String(value)} onChange={(v) => setValue(Number(v))} options={options.map((o) => ({ id: String(o.value), title: o.title, below: <Opens><Txt soft>{readingChange(id, reading(o.value))}</Txt></Opens> }))} />
+      <Stops testID={`on16-memory-${id}`} label={c.memory} value={value === null ? null : String(value)} onChange={(v) => setValue(Number(v))} options={options.map((o) => ({ id: String(o.value), title: o.title, below: <Opens><Txt soft>{readingChange(id, reading(o.value), answers)}</Txt></Opens> }))} />
     </CheckPage>
   );
 }
@@ -170,5 +173,6 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, list: { borderRadius: size.round, paddingVertical: gap.s8 }, item: { flexDirection: 'row', alignItems: 'center', paddingRight: gap.s4 }, itemTall: { flexDirection: 'column', alignItems: 'flex-end' }, itemPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingLeft: gap.s16, paddingRight: gap.s4, paddingVertical: gap.s12, minHeight: 84 }, itemDot: { width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
   note: { borderRadius: size.round, padding: gap.s20, gap: gap.s4 }, head: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, page: { paddingHorizontal: size.gutter, paddingTop: gap.s16, paddingBottom: gap.s20, gap: gap.s16, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, dock: { paddingHorizontal: size.gutter, paddingTop: gap.s8, gap: gap.s4, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, safe: { gap: gap.s8 }, safeRow: { flexDirection: 'row', gap: gap.s12, alignItems: 'flex-start' }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   doing: { flex: 1, gap: gap.s16 }, clock: { flex: 1, justifyContent: 'center', gap: gap.s4, minHeight: 200 }, time: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -9, top: -7, width: 19, height: 19, borderRadius: 10 },
+  change: { flexDirection: 'row', gap: gap.s16 }, changeLine: { width: 3, borderRadius: 2 },
   stop: { borderRadius: 36, minHeight: 190, alignItems: 'center', justifyContent: 'center', padding: gap.s24, gap: gap.s4, marginTop: gap.s12 },
 });

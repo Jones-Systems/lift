@@ -1,7 +1,7 @@
 // The small set of parts every screen is made of. Their shared idea is a measuring instrument: a mark that glides to
 // the place you choose and settles there, and lines that are drawn from left to right.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
+import { Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextProps, type TextStyle, type ViewStyle, TextInput } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -91,8 +91,8 @@ export function IconButton({ icon, label, onPress, testID }: { icon: IconName; l
 export function Help({ title, children, testID }: { title: string; children: string | readonly string[]; testID?: string }) {
   const { tone, openSheet } = useEnv(), lines = typeof children === 'string' ? [children] : children;
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`More about: ${title}`} hitSlop={12} onPress={() => openSheet({ title, body: <View style={{ gap: gap.s12 }}>{lines.map((line) => <Txt key={line}>{line}</Txt>)}</View> })}
-      style={({ pressed }) => [s.help, { backgroundColor: pressed ? tone.actionDown : tone.action }]}><Text style={{ fontFamily: face.bodyBold, fontSize: 16, lineHeight: 20, color: tone.onAction }} allowFontScaling={false}>?</Text></Pressable>
+    <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={`More about: ${title}`} onPress={() => openSheet({ title, body: <View style={{ gap: gap.s12 }}>{lines.map((line) => <Txt key={line}>{line}</Txt>)}</View> })}
+      style={s.helpRoom}>{({ pressed }) => <View style={[s.help, { backgroundColor: pressed ? tone.actionDown : tone.action }]}><Text style={{ fontFamily: face.bodyBold, fontSize: 16, lineHeight: 20, color: tone.onAction }} allowFontScaling={false}>?</Text></View>}</Pressable>
   );
 }
 /** Undo sits beside the thing that changed. */
@@ -137,7 +137,7 @@ export function Stops<T extends string>({ options, value, onChange, label, testI
 }
 
 export function Chips<T extends string>({ options, selected, onToggle, testID, single, label, row }: { options: readonly { id: T; title: string }[]; selected: readonly T[]; onToggle: (id: T) => void; testID: string; single?: boolean; label: string; /** Equal parts on one line, for a short scale of choices. */ row?: boolean }) {
-  const { big } = useEnv(), line = row && !big;
+  const { big, narrow } = useEnv(), line = row && !big && !(narrow && options.reduce((n, o) => n + o.title.length + 2, 0) > 34);
   return <View style={[s.chips, line && s.chipRow]} accessibilityLabel={label} accessibilityRole={single ? 'radiogroup' : undefined}>{options.map((o) => <Chip key={o.id} title={o.title} on={selected.includes(o.id)} onPress={() => onToggle(o.id)} testID={`${testID}-${o.id}`} single={single} grow={line} />)}</View>;
 }
 export function Chip({ title, on, onPress, testID, single, grow, a11y }: { title: string; on: boolean; onPress: () => void; testID?: string; single?: boolean; grow?: boolean; a11y?: string }) {
@@ -155,7 +155,7 @@ export function Chip({ title, on, onPress, testID, single, grow, a11y }: { title
 
 /* ---------------- the ruler: a number you set by sliding a scale under a fixed needle ---------------- */
 
-export function Ruler({ value, min, max, step = 1, spacing = 14, labelEvery = 5, onChange, unit, label, testID }: { value: number; min: number; max: number; step?: number; spacing?: number; labelEvery?: number; onChange: (n: number) => void; unit: string; label: string; testID: string }) {
+export function Ruler({ value, min, max, step = 1, spacing = 14, labelEvery = 5, onChange, unit, label, testID, blank, typed }: { /** No number has been given yet: the scale waits at `value` and the reading shows a dash. */ blank?: boolean; /** The number can also be typed. */ typed?: boolean; value: number; min: number; max: number; step?: number; spacing?: number; labelEvery?: number; onChange: (n: number) => void; unit: string; label: string; testID: string }) {
   const { tone, calm, scale } = useEnv(), [width, setWidth] = useState(300), offset = useSharedValue(-value * spacing), from = useRef(0), held = useRef(false), live = useRef({ value, min, max, spacing, step, onChange });
   live.current = { value, min, max, spacing, step, onChange };
   useEffect(() => { if (!held.current) offset.value = calm ? (-value / step) * spacing : withSpring((-value / step) * spacing, needle); }, [value, spacing, step, calm, offset]);
@@ -177,7 +177,7 @@ export function Ruler({ value, min, max, step = 1, spacing = 14, labelEvery = 5,
       onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === 'increment' ? step : -step))} testID={testID}>
       <View style={s.rulerTop}>
         <Pressable testID={`${testID}-less`} accessibilityRole="button" accessibilityLabel="One less" onPress={() => set(value - step)} disabled={value <= min} style={({ pressed }) => [s.stepper, { backgroundColor: pressed ? tone.liftOn : tone.lift, opacity: value <= min ? 0.4 : 1 }]}><Icon name="minus" size={24} color={tone.ink} /></Pressable>
-        <View style={s.rulerValue}><Txt role="reading" align="center" style={{ fontSize: 58 * Math.min(scale, CAP), lineHeight: 64 * Math.min(scale, CAP) }} testID={`${testID}-value`}>{value}</Txt><Txt role="small" soft align="center">{unit}</Txt></View>
+        <View style={s.rulerValue}>{typed ? <Typed value={blank ? null : value} min={min} max={max} onChange={onChange} label={label} testID={`${testID}-value`} /> : <Txt role="reading" align="center" style={{ fontSize: 58 * Math.min(scale, CAP), lineHeight: 64 * Math.min(scale, CAP) }} testID={`${testID}-value`}>{blank ? '–' : value}</Txt>}<Txt role="small" soft align="center">{unit}</Txt></View>
         <Pressable testID={`${testID}-more`} accessibilityRole="button" accessibilityLabel="One more" onPress={() => set(value + step)} disabled={value >= max} style={({ pressed }) => [s.stepper, { backgroundColor: pressed ? tone.liftOn : tone.lift, opacity: value >= max ? 0.4 : 1 }]}><Icon name="plus" size={24} color={tone.ink} /></Pressable>
       </View>
       <View {...pan.panHandlers} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={[s.rulerScale, Platform.OS === 'web' && ({ touchAction: 'pan-y', cursor: 'ew-resize', userSelect: 'none' } as unknown as ViewStyle)]}>
@@ -190,6 +190,14 @@ export function Ruler({ value, min, max, step = 1, spacing = 14, labelEvery = 5,
       </View>
     </View>
   );
+}
+
+/** The same large number, open for typing. It keeps what was typed only when it lies on the scale. */
+function Typed({ value, min, max, onChange, label, testID }: { value: number | null; min: number; max: number; onChange: (n: number) => void; label: string; testID: string }) {
+  const { tone, scale } = useEnv(), k = Math.min(scale, CAP), [draft, setDraft] = useState<string | null>(null);
+  const end = () => { const n = Number(draft); if (draft !== null && draft !== '' && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, Math.round(n)))); setDraft(null); };
+  return <TextInput testID={testID} accessibilityLabel={`${label}. Type a number`} value={draft ?? (value === null ? '' : String(value))} placeholder="–" placeholderTextColor={tone.soft} keyboardType="number-pad" inputMode="numeric" maxLength={3} selectTextOnFocus allowFontScaling={false} onFocus={() => setDraft(value === null ? '' : String(value))} onChangeText={(t) => setDraft(t.replace(/[^0-9]/g, ''))} onBlur={end} onSubmitEditing={end}
+    style={[{ width: 150, height: 68 * k, textAlign: 'center', fontFamily: face.figure, fontSize: 58 * k, color: tone.ink, borderBottomWidth: 2, borderBottomColor: draft === null ? tone.faint : tone.mark, padding: 0 }, Platform.OS === 'web' && ({ outlineStyle: 'none' } as unknown as TextStyle)]} />;
 }
 
 /* ---------------- information ---------------- */
@@ -222,16 +230,16 @@ export function Opens({ children, style, delay = 0 }: { children: ReactNode; sty
   return <Reanimated.View style={[move, style]}>{children}</Reanimated.View>;
 }
 
-/** A range from a study, drawn to scale: a fine line for the whole scale and a firm one for what was found. */
+/** A range from a study, drawn to scale: a mark at each end of what was found and a fine line between, never a filled bar. */
 export type SpanData = Readonly<{ scale: number; from: number; to: number; low: string; high: string; typical?: { at: number; text: string }; says: string }>;
 export function Span({ data }: { data: SpanData }) {
   const { tone, calm } = useEnv(), [w, setW] = useState(0), k = useSharedValue(calm ? 1 : 0), a = data.from / data.scale, b = data.to / data.scale;
   useEffect(() => { k.value = calm ? 1 : withSpring(1, { ...settle, stiffness: 70, damping: 14 }); }, [calm, k]);
-  const run = useAnimatedStyle(() => ({ left: a * w, width: Math.max(0, (b - a) * w * Math.min(1.02, k.value)) })), dot = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, k.value * 2 - 0.8)) }));
+  const run = useAnimatedStyle(() => ({ left: a * w, width: Math.max(0, (b - a) * w * Math.min(1.02, k.value)) })), dot = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, k.value * 2 - 0.8)) })), far = useAnimatedStyle(() => ({ transform: [{ translateX: Math.min(w - 4, a * w + (b - a) * w * k.value - 4) }] }));
   return (
     <View accessible accessibilityLabel={data.says} style={s.span} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {data.typical ? <View style={[s.typical, { left: Math.max(0, (data.typical.at / data.scale) * w - 20) }]}><Txt role="smallStrong">{data.typical.text}</Txt></View> : null}
-      <View style={s.spanLine}><View style={[s.reachBase, { height: 2, backgroundColor: tone.line }]} /><Reanimated.View style={[s.spanRun, { backgroundColor: tone.mark }, run]} />{data.typical ? <Reanimated.View style={[s.reachMark, { left: (data.typical.at / data.scale) * w - 9, width: 18, height: 18, borderRadius: 9, borderWidth: 4, borderColor: tone.mark, backgroundColor: tone.room }, dot]} /> : null}</View>
+      <View style={s.spanLine}><View style={[s.reachBase, { height: 1, backgroundColor: tone.line }]} /><Reanimated.View style={[s.spanRun, { backgroundColor: tone.mark }, run]} /><View style={[s.spanEnd, { left: Math.max(0, a * w - 2), backgroundColor: tone.mark }]} /><Reanimated.View style={[s.spanEnd, { left: 0, backgroundColor: tone.mark }, far]} />{data.typical ? <Reanimated.View style={[s.reachMark, { left: (data.typical.at / data.scale) * w - 9, width: 18, height: 18, borderRadius: 9, borderWidth: 4, borderColor: tone.mark, backgroundColor: tone.room }, dot]} /> : null}</View>
       <View style={s.spanEnds}><Txt role="smallStrong" style={{ marginLeft: Math.max(0, a * w - 10) }}>{data.low}</Txt><Txt role="smallStrong" style={{ marginRight: Math.max(0, (1 - b) * w - 30) }}>{data.high}</Txt></View>
     </View>
   );
@@ -239,7 +247,7 @@ export function Span({ data }: { data: SpanData }) {
 
 /** Words side by side with one mark under the chosen one. The mark glides across and settles. */
 export function Tabs({ options, value, onChange, testID, label }: { options: readonly { id: string; title: string }[]; value: string; onChange: (id: string) => void; testID: string; label: string }) {
-  const { tone, calm, scale, look } = useEnv(), wrap = scale > 1.02 || look === 'easy', [spots, setSpots] = useState<Record<string, [number, number, number]>>({}), x = useSharedValue(0), wide = useSharedValue(0), y = useSharedValue(0), at = spots[value];
+  const { tone, calm, scale, look, narrow } = useEnv(), wrap = scale > 1.02 || look === 'easy' || narrow, [spots, setSpots] = useState<Record<string, [number, number, number]>>({}), x = useSharedValue(0), wide = useSharedValue(0), y = useSharedValue(0), at = spots[value];
   useEffect(() => { if (!at) return; if (calm || wide.value === 0) { x.value = at[0]; wide.value = at[1]; y.value = at[2]; } else { x.value = withSpring(at[0], needle); wide.value = withSpring(at[1], needle); y.value = withSpring(at[2], needle); } }, [at, calm, x, wide, y]);
   const mark = useAnimatedStyle(() => ({ width: Math.max(0, wide.value), transform: [{ translateX: x.value }, { translateY: y.value }] }));
   return (
@@ -277,7 +285,7 @@ const s = StyleSheet.create({
   button: { minHeight: size.button, borderRadius: size.button / 2, paddingHorizontal: gap.s24, paddingVertical: gap.s12, flexDirection: 'row', gap: gap.s8, alignItems: 'center', justifyContent: 'center' },
   plain: { minHeight: size.target, paddingHorizontal: gap.s12, paddingVertical: gap.s8 },
   iconButton: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center' },
-  help: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  helpRoom: { width: size.target, height: size.target, margin: -10, alignItems: 'center', justifyContent: 'center' }, help: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   undo: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: gap.s8, borderRadius: size.round },
   stops: { position: 'relative' }, stem: { position: 'absolute', borderRadius: 2 },
   stop: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: gap.s16, borderRadius: size.round, paddingVertical: gap.s8 },
@@ -288,7 +296,7 @@ const s = StyleSheet.create({
   rulerScale: { height: 64, overflow: 'hidden' }, ticks: { position: 'absolute', top: 10 }, tick: { position: 'absolute', width: 48, alignItems: 'center', gap: 4 }, needle: { position: 'absolute', top: 0, width: 4, height: 42, borderRadius: 2 },
   paper: { minHeight: size.target, flexDirection: 'row', alignItems: 'center', gap: gap.s12, borderRadius: 18, paddingHorizontal: gap.s16, paddingVertical: gap.s12 },
   source: { minHeight: size.target, justifyContent: 'center', alignSelf: 'flex-start', marginVertical: -gap.s8 },
-  span: { gap: 2 }, typical: { marginBottom: 2, position: 'relative', alignSelf: 'flex-start' }, spanLine: { height: 20, justifyContent: 'center' }, spanRun: { position: 'absolute', height: 6, borderRadius: 3 }, spanEnds: { flexDirection: 'row', justifyContent: 'space-between' },
+  span: { gap: 2 }, typical: { marginBottom: 2, position: 'relative', alignSelf: 'flex-start' }, spanLine: { height: 20, justifyContent: 'center' }, spanRun: { position: 'absolute', height: 2 }, spanEnd: { position: 'absolute', width: 4, height: 20, borderRadius: 2 }, spanEnds: { flexDirection: 'row', justifyContent: 'space-between' },
   tabs: { flexDirection: 'row', justifyContent: 'space-between' }, tab: { minHeight: size.target, justifyContent: 'center' }, tabMark: { position: 'absolute', left: 0, top: 0, height: 4, borderRadius: 2 },
   reachBase: { position: 'absolute', left: 0, right: 0, borderRadius: 2 }, reachMark: { position: 'absolute', left: 0, width: 14, height: 14, borderRadius: 7 },
   sheetRoom: { justifyContent: 'flex-end', zIndex: 20 }, sheet: { borderTopLeftRadius: size.sheet, borderTopRightRadius: size.sheet, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },

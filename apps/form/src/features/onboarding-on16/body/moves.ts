@@ -116,7 +116,7 @@ function rise(rig: Rig, d: number, sway: Sway, easier: boolean): Posed {
   for (const S of SIDES) {
     const k = sideOf(S);
     const ahead = (q: Bones) => rig.free(q, S, { elevation: read([[0, 40], [0.36, 72], [0.6, 66], [0.8, 40], [1, 24]], d), plane: 86, elbow: read([[0.36, 20], [0.8, 26], [1, 24]], d), pronation: 88, rotation: 0 }), sides = (q: Bones) => rig.free(q, S, {});
-    const arm = (q: Bones) => rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.5, 0, -1]);
+    const arm = (q: Bones) => rig.press(q, S, [k * CHAIR.arm, ARMREST - 0.004, CHAIR.front - 0.085], [k * 0.05, 0.16, -1], [0.45, -0.75, -1]);
     if (easier) { palm ||= d < 0.7; rig.between(b, S, arm, sides, smooth(0.6, 0.88, d)); }
     else { palm ||= d < 0.2; rig.between(b, S, (q) => rig.between(q, S, (l) => lap(rig, l, S), ahead, smooth(0.06, 0.36, d)), sides, smooth(0.7, 1, d)); }
   }
@@ -170,7 +170,7 @@ function ends(rig: Rig, id: string, find: () => number[]): number[] { let m = ke
 function row(rig: Rig, d: number, sway: Sway): Posed {
   const build = (e: number, z: number, s: Sway): Bones => {
     const b = standing(rig, s, { pelvisTilt: 44, lumbar: 3, neck: -18 }, 24, z);
-    for (const S of SIDES) { const k = sideOf(S), g = at(rig.body, b, 'thorax', rig.body.rest['hum' + S]), low: Vec = [g[0] + k * 0.03, g[1] - 0.565, g[2] + 0.0], high = at(rig.body, b, 'thorax', [k * 0.232, 1.06, 0.075]); rig.hold(b, S, add(mix(low, high, e), [k * 0.02 * Math.sin(Math.PI * e), 0, 0]), [0.42, 0.1, -1], 8); }
+    for (const S of SIDES) { const k = sideOf(S), g = at(rig.body, b, 'thorax', rig.body.rest['hum' + S]), low: Vec = [g[0] + k * 0.03, g[1] - 0.565, g[2] + 0.0], high = at(rig.body, b, 'thorax', [k * 0.232, 1.05, 0.115]); rig.hold(b, S, add(mix(low, high, e), [k * 0.02 * Math.sin(Math.PI * e), 0, 0]), [0.42, 0.1, -1], 8); }
     return b;
   };
   const z = rig.balanced('row', d, 0.085, (e, q) => build(e, q, { x: 0, z: 0 })), b = build(d, z, sway); rig.finish(b, { L: 'grip', R: 'grip' }); return { bones: b, bells: rig.bells(b) };

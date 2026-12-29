@@ -24,7 +24,7 @@ export const faceGLSL = `
       { float mid=1.5066-.9*p.x*p.x, wide=1.-pow(ax/.0305,2.), up=.0085*sqrt(max(wide,0.))*(1.-.16*exp(-p.x*p.x/1.6e-5)), low=.0125*sqrt(max(wide,0.)), y=p.y-mid; float lip=smoothstep(-.0012,.0012,y>0.?up-y:low+y)*step(0.,wide)*step(.118,p.z);
         base=mix(base,mix(warm,base,.35)*(y>0.?.82:.95),lip*.72); gloss=mix(gloss,.09,lip); base*=1.-.78*exp(-pow(y/.0024,4.))*smoothstep(.0325,.027,ax)*step(.1,p.z); }
       // Brows: short hairs, thick near the nose and thin at the end.
-      { vec2 b=q-vec2(.004,.0235); float t=(b.x+.021)/.04, line=.0045*sin(clamp(t,0.,1.)*2.5)-.0022, thick=mix(.0036,.0012,smoothstep(.25,1.,t)); float hairs=.62+.38*noise(vec3(b.x*900.+b.y*600.,b.y*500.,3.));
+      { vec2 b=q-vec2(.004,.0235); float t=(b.x+.021)/.04, line=.0045*sin(clamp(t,0.,1.)*2.5)-.0022, thick=mix(.0043,.0014,smoothstep(.25,1.,t)); float hairs=.62+.38*noise(vec3(b.x*900.+b.y*600.,b.y*500.,3.));
         base=mix(base,lin(uBrow),smoothstep(thick,thick*.35,abs(b.y-line))*smoothstep(0.,.12,t)*smoothstep(1.,.82,t)*hairs*.82); }
       // The eye: a lid that covers the top of the ball, a soft white, an iris half under the lid, and one small light.
       { vec2 e=q-vec2(0.,-.0012); float x=e.x/.0148, open=max(0.,1.-x*x), top2=.0039*pow(open,.75)-.0002, bottom=-.0039*pow(open,.85); float ball=1.-smoothstep(1.,1.12,length(vec3(ax,p.yz)-vec3(${EYE.map(f).join()}))/.01445);

@@ -8,7 +8,7 @@ import { faceGLSL } from './face';
 import { CHAIR, CHAIR_FEET, FURNITURE, SEAT, type FurnitureId, type Solid } from './furniture';
 import { GRIP, IRON, WOOD, type Adult, type Room } from './looks';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
-import { ARM, buildSurface, dressGLSL, LEG_HEM, narrowed, SWELL, swell } from './surface';
+import { ARM, buildSurface, dressGLSL, LEG_HEM, narrowed, SWELL, swell, TOP_HEM } from './surface';
 
 export type Bounds = { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number };
 export type View = { w: number; h: number; yaw: number; pitch: number; zoom: number; focusY?: number; /** Moves the picture right by this share of its width. */ shift?: number };
@@ -24,7 +24,7 @@ const SHADOW = 2048;
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(5)).join()})`;
 /** Depths are compared here and not by the graphics chip: Safari on some iPhone chips answers "in shadow" for everything. */
 const LIT = `
-float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
+float open1(vec2 u, float z){ vec2 e=abs(u-.5); return max(step(z,texture(uSM,u).r),step(.499,max(e.x,e.y))); }
 float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }
 float shade(vec4 s, float lift){ vec3 q=s.xyz*.5+.5; q.z-=lift; float n=lit(q)*2.; for(int k=0;k<14;k++){ float a=float(k)*2.3999; n+=lit(q+vec3(cos(a),sin(a),0.)*.0021*sqrt(float(k)+1.)); } return n/16.; }`.replaceAll('SIDE', SHADOW.toFixed(1));
 /** One lamp from the upper left, soft light from the room and a little warmth from the floor. Shade is tinted, never grey. */
@@ -43,7 +43,7 @@ vec3 lamp(vec3 base, vec3 N, vec3 V, float sh, float ao, float wrap, vec3 bleed)
 const VS = `#version 300 es
 precision highp float; precision highp sampler2D;
 layout(location=0) in vec3 aPos; layout(location=1) in uvec4 aJi; layout(location=2) in vec4 aJw; layout(location=3) in vec3 aNor; layout(location=4) in vec3 aRest; layout(location=5) in vec4 aExtra;
-uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uBreath; uniform vec4 uSeat;
+uniform sampler2D uBones; uniform mat4 uVP, uSVP; uniform vec3 uElbow, uWrist, uFore[4], uSwell[2]; uniform float uBreath; uniform vec4 uSeat; uniform vec3 uEye;
 out vec3 vPos, vNor, vRest, vLocal; out vec4 vExtra, vShadow;
 mat3x4 bone(uint j){ int x=int(j)*4; return mat3x4(texelFetch(uBones,ivec2(x,0),0),texelFetch(uBones,ivec2(x+1,0),0),texelFetch(uBones,ivec2(x+2,0),0)); }
 vec4 turn(uint j){ return texelFetch(uBones,ivec2(int(j)*4+3,0),0); }
@@ -66,7 +66,9 @@ void main(){
   // Skin that lies against skin at rest is open to the light once the bones that hold it turn apart, as in a lifted arm's pit.
   float whole=(dot(m[0].xyz,m[0].xyz)+dot(m[1].xyz,m[1].xyz)+dot(m[2].xyz,m[2].xyz))/3.;
   vRest=aRest; vLocal=aPos; vExtra=vec4(mix(aExtra.x,1.,smoothstep(.0,.35,1.-whole)*aExtra.y),aExtra.yzw); vShadow=uSVP*vec4(vPos+vNor*.011,1.); gl_Position=uVP*vec4(vPos,1.);
-}`.replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
+  // Trousers are worn under the top. Where a lifted thigh presses into it they count as a little farther away, so the hem lies over the lap.
+  if(aExtra.z<.5&&aRest.y<HEM&&aRest.y>.6){ vec4 far=uVP*vec4(vPos+normalize(vPos-uEye)*.055*smoothstep(.68,.8,aRest.y),1.); gl_Position.z=far.z/far.w*gl_Position.w; }
+}`.replaceAll('HEM', TOP_HEM.toFixed(4)).replaceAll('SWELL_AT', vec3(SWELL.at)).replaceAll('SWELL_SIZE', vec3(SWELL.size));
 // vRest is the body standing still, so clothes and face stay put as it moves.
 const FS_BODY = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -88,7 +90,7 @@ FACE
   base=mix(base,lin(uTop),top);
   base=mix(base,mix(lin(uShoe),lin(uSole),into(vLocal.y-.017)),shoe);
   // The inside of the cloth, just past its edge, and the shadow it throws on what comes out of it.
-  { float a=hem<=0.?9.:hem, b=leg<=0.?9.:leg, past=min(a,b); base=mix(base,(a<b?lin(uTop):lin(uTrousers))*.22,smoothstep(.0009,.0006,past)); ao*=mix(.4,1.,smoothstep(0.,.02,past)); }
+  { float a=hem<=0.?9.:hem, b=leg<=0.?9.:leg, past=min(a,b); base=mix(base,(a<b?lin(uTop):lin(uTrousers))*(p.y>1.3&&arm<.5?.45:.24),smoothstep(.0009,.0006,past)); ao*=mix(.4,1.,smoothstep(0.,.02,past)); }
   if(cloth>.5){ float weave=noise(vLocal*vec3(900.,900.,900.))*.5+noise(vLocal*260.)*.5; base*=.965+.07*weave; bleed=base*.12; gloss=.0; }
   if(shoe>.5){ bleed=base*.1; gloss=.03; }
   // Cloth that has folded over shows its other face.
@@ -258,7 +260,7 @@ export class PersonRenderer {
     const svp = mulM(ortho(X * 1.03, Y * 1.03, 0.5, 8.5), view);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.boneTex);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, SHADOW, SHADOW); gl.scissor(0, 0, SHADOW, SHADOW); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
-    const cast = this.program('depth', VS, FS_FLAT); gl.useProgram(cast.p); gl.uniform1f(cast.u('uBreath'), 0); this.draw(cast, body, svp, svp);
+    const cast = this.program('depth', VS, FS_FLAT); gl.useProgram(cast.p); gl.uniform1f(cast.u('uBreath'), 0); gl.uniform3f(cast.u('uEye'), c[0] + L[0] * 40, c[1] + L[1] * 40, c[2] + L[2] * 40); this.draw(cast, body, svp, svp);
     if (s.furniture || s.bells.length) { const p = this.program('prop-depth', VS_PROP, FS_FLAT); gl.useProgram(p.p); this.props(p, s, svp, svp); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.shadowTex); gl.activeTexture(gl.TEXTURE0);
     return svp;

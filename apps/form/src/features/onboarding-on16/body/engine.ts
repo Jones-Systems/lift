@@ -19,7 +19,7 @@ export type Host = {
   el: HTMLElement; canvas: HTMLCanvasElement; pen: CanvasRenderingContext2D; want: Wanted; shown: Shown | null;
   /** How far along the movement, its speed, and seconds into the repetition while it plays. */ d: number; speed: number; clock: number;
   yaw: number; spin: number; frame: { zoom: number; focus: number; shift: number } | null; /** How alive the body is: 0 holds still, 1 breathes and sways. */ life: number;
-  /** Share of the picture that shows, for a change of movement. */ show: number; seen: boolean; dirty: boolean; drag: { id: number; x: number } | null; watch: IntersectionObserver; size: ResizeObserver; stop: () => void; onLive?: () => void;
+  /** Share of the picture that shows, for a change of movement. */ show: number; seen: boolean; dirty: boolean; drag: { id: number; x: number } | null; watch: IntersectionObserver; size: ResizeObserver; stop: () => void; /** Not shown to anyone yet. */ fresh: boolean;
 };
 const LEAVE_MS = 150, ARRIVE_MS = 260, TURN = 0.0105;
 /** A critically damped glide that is home in about half a second. */
@@ -41,9 +41,9 @@ export class Studio {
   }
   private rig(id: AdultId): Rig { let r = this.rigs.get(id); if (!r) { r = new Rig(createBody(narrowAnatomy(anatomy as unknown as AnatomyHeader, ADULTS[id].build.narrow))); this.rigs.set(id, r); } return r; }
 
-  attach(el: HTMLElement, want: Wanted, onLive: () => void): Host {
+  attach(el: HTMLElement, want: Wanted): Host {
     const canvas = document.createElement('canvas'), pen = canvas.getContext('2d')!; Object.assign(canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', opacity: '0' }); el.append(canvas);
-    const h: Host = { el, canvas, pen, want, shown: null, d: want.at ?? 0, speed: 0, clock: 0, yaw: 0, spin: 0, frame: null, life: want.mode === 'play' && !want.reduceMotion ? 1 : 0, show: 0, seen: true, dirty: true, drag: null, onLive, watch: new IntersectionObserver((e) => { h.seen = e[e.length - 1].isIntersecting; if (h.seen) this.wake(); }), size: new ResizeObserver(() => { h.dirty = true; this.wake(); }), stop: () => undefined };
+    const h: Host = { el, canvas, pen, want, shown: null, d: want.at ?? 0, speed: 0, clock: 0, yaw: 0, spin: 0, frame: null, life: want.mode === 'play' && !want.reduceMotion ? 1 : 0, show: 0, seen: true, dirty: true, drag: null, fresh: true, watch: new IntersectionObserver((e) => { h.seen = e[e.length - 1].isIntersecting; if (h.seen) this.wake(); }), size: new ResizeObserver(() => { h.dirty = true; this.wake(); }), stop: () => undefined };
     h.watch.observe(el); h.size.observe(el); h.stop = this.gestures(h); this.hosts.push(h); this.touchable(h); this.wake(); return h;
   }
   detach(h: Host): void { h.watch.disconnect(); h.size.disconnect(); h.stop(); h.canvas.remove(); this.hosts = this.hosts.filter((x) => x !== h); if (!this.hosts.length && this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; this.last = 0; } }
@@ -80,7 +80,7 @@ export class Studio {
       if (h.shown && !calm && h.show > 0) { h.show = Math.max(0, h.show - dt * 1000 / LEAVE_MS); if (h.show > 0) return true; }
       const was = h.shown?.key.split(/[+/]/)[0]; h.shown = this.choose(w); if (was !== w.move) { h.yaw = h.shown.move.view.yaw; h.spin = 0; h.d = w.mode === 'still' ? w.at ?? 0 : 0; h.speed = 0; h.clock = 0; } more = true;
     }
-    if (h.show < 1) { h.show = calm ? 1 : Math.min(1, h.show + dt * 1000 / (h.onLive ? 460 : ARRIVE_MS)); more = more || h.show < 1; h.dirty = true; }
+    if (h.show < 1) { h.show = calm ? 1 : Math.min(1, h.show + dt * 1000 / (h.fresh ? 460 : ARRIVE_MS)); if (h.show < 1) more = true; else h.fresh = false; h.dirty = true; }
     const { move } = h.shown!;
     if (w.mode === 'play' && !calm) { h.clock = (h.clock + dt) % secondsOf(move); h.d = placeAt(move, h.clock); h.speed = 0; more = true; }
     else { const to = w.at ?? (calm && w.mode === 'play' ? move.furniture?.startsWith('chair') ? 0 : 1 : h.d); if (Math.abs(to - h.d) > 5e-4 || Math.abs(h.speed) > 5e-3) { [h.d, h.speed] = calm ? [to, 0] : glide(h.d, h.speed, to, dt); more = true; } else if (h.d !== to) { h.d = to; h.speed = 0; h.dirty = true; } }
@@ -97,7 +97,6 @@ export class Studio {
     this.renderer.render({ row: this.row, bells, furniture: move.furniture, seated: !!move.seated, bounds, adult: ADULTS[adult], room: ROOMS[h.want.tone], breath: h.life * BREATH * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI / 4.4)) }, { w: W, h: H, yaw: h.yaw, pitch: move.view.pitch, zoom: h.frame.zoom, focusY: h.frame.focus, shift: h.frame.shift });
     if (h.canvas.width !== W || h.canvas.height !== H) { h.canvas.width = W; h.canvas.height = H; } else h.pen.clearRect(0, 0, W, H);
     h.pen.drawImage(this.canvas, 0, this.canvas.height - H, W, H, 0, 0, W, H); const x = h.show; h.canvas.style.opacity = String(x * x * (3 - 2 * x));
-    if (h.onLive) { const live = h.onLive; h.onLive = undefined; live(); }
   }
 
   /** A finger that moves sideways turns the person; one that moves up or down scrolls the page as usual. */

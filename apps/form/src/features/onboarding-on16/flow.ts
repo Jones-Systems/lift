@@ -10,6 +10,7 @@ export type FlowValue = Readonly<{
   /** Changes answers and remembers what they were, so the change can be undone where it shows. */
   update: (patch: Partial<Answers>, undoable?: boolean) => void;
   before: Answers | null; undo: () => void;
+  /** 1 when the page was reached by going on, -1 by going back. */ way: 1 | -1;
   go: (route: Route) => void; next: () => void; back: () => void; startOver: () => void;
 }>;
 export const FlowContext = createContext<FlowValue | null>(null);

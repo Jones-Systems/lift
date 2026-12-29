@@ -76,7 +76,7 @@ const FACTS = {
     links: [{ label: 'Niemeijer and others, 2020, British Journal of Sports Medicine', url: doi('10.1136/bjsports-2018-100461') }],
   },
   screening: {
-    says: 'Sports-medicine guidance no longer sends every adult to a doctor first. People without symptoms and without known heart, metabolic or kidney disease can start gently.',
+    says: 'Sports-medicine guidance asks about symptoms and about heart, metabolic or kidney disease, instead of sending every adult to a doctor first. People without them can start gently.',
     kind: 'Expert consensus, American College of Sports Medicine', limit: 'About half of adults 40 and over would still be advised to check first.',
     links: [{ label: 'Riebe and others, 2015, Medicine & Science in Sports & Exercise', url: doi('10.1249/MSS.0000000000000664') }, { label: 'Whitfield and others, 2017, Medicine & Science in Sports & Exercise', url: doi('10.1249/MSS.0000000000001331') }],
   },
@@ -95,4 +95,4 @@ const FACTS = {
 export type FactId = keyof typeof FACTS;
 export const FACT_IDS = Object.keys(FACTS) as FactId[];
 export const fact = (id: FactId): Fact => ({ id, ...FACTS[id] });
-export const STUDY_NOTE = 'These numbers come from studies, not from Form, and they are not a promise.';
+export const STUDY_NOTE = 'This comes from published research, not from Form, and it is not a promise.';

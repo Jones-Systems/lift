@@ -1,7 +1,7 @@
 // The first workout, opened only after the person has confirmed it. Sets, rests, a pause that offers help, and an end
 // that shows what was done. Leaving keeps the place; every change can be undone where it happened.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFlow } from './flow';
 import { gap } from './settings';
@@ -9,7 +9,7 @@ import { EnvProvider, Room, useEnv } from './ui';
 import { Finished } from './workout-end';
 import { LeaveBody, PauseBody } from './workout-help';
 import { change, newSession, nextOpen, rowAt, sampleSession, setsDone, type Change, type Session } from './workout-model';
-import { BreathLight, Rail, TopRow, WorkoutClock } from './workout-parts';
+import { BreathLight, Rail, Stage, TopRow, WorkoutClock, type Place } from './workout-parts';
 import { RestView } from './workout-rest';
 import { NoteLine, SetView } from './workout-set';
 import { haptic } from '../shared/motion';
@@ -21,7 +21,7 @@ const REST = 60, SHORT_REST = 30;
 let kept: { session: Session; seconds: number } | null = null;
 
 export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () => void }) {
-  const { answers } = useFlow(), { look, calm, openSheet } = useEnv(), insets = useSafeAreaInsets();
+  const { answers } = useFlow(), { look, calm, big, openSheet } = useEnv(), insets = useSafeAreaInsets();
   const [resumed, setResumed] = useState(() => start === 'session' && !!kept), [clock] = useState(() => { const c = new WorkoutClock(start === 'session' ? kept?.seconds ?? 0 : start === 'rest' ? 92 : start === 'finished' ? 24 * 60 + 10 : 0); c.left = start === 'rest' ? REST : 0; return c; });
   const [session, send] = useReducer(change, null, () => (start === 'rest' || start === 'finished' ? sampleSession(answers, start) : (start === 'session' && kept?.session) || newSession(answers)));
   const [paused, setPaused] = useState(false), [inward, setInward] = useState(true), { phase } = session, resting = phase === 'rest', finished = phase === 'finished';
@@ -35,7 +35,7 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
   useEffect(() => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.parent?.postMessage({ type: 'form-preview:screen', screen: phase === 'set' ? 'session' : phase }, '*'); }, [phase]);
   useEffect(() => {
     if (paused || finished) return undefined;
-    let last = Date.now(); const id = setInterval(() => { const now = Date.now(), dt = Math.min(2, (now - last) / 1000); last = now; if (clock.pass(dt, resting)) { haptic('light'); send({ type: 'rested' }); } }, 200);
+    let last = Date.now(); const id = setInterval(() => { const now = Date.now(), dt = Math.min(2, Math.max(0, now - last) / 1000); last = now; if (clock.pass(dt, resting)) { haptic('light'); send({ type: 'rested' }); } }, 200);
     return () => clearInterval(id);
   }, [paused, finished, resting, clock]);
   const logged = setsDone(session), before = useRef(logged); useEffect(() => { if (logged > before.current) haptic('light'); before.current = logged; }, [logged]);
@@ -48,6 +48,7 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
   const openLeave = () => openSheet({ title: 'Leave the workout?', testID: 'leave-sheet', body: <LeaveBody session={session} onOpen={hold} onClosed={carryOn} onStay={close} onLeave={leave} onEnd={then(() => send({ type: 'finish' }))} /> });
 
   const first = session.at.part === 0 && session.at.set === 0 && !session.from, stepBack = first ? null : () => act({ type: 'back' });
+  const { height } = useWindowDimensions(), glides = !big && height >= 640, [home, setHome] = useState<Place | null>(null), [away, setAway] = useState<Place | null>(null), [running, setRunning] = useState(false), { move } = session.parts[session.at.part];
   const along = useMemo(() => 0.2 + (session.at.part / Math.max(1, session.parts.length - 1)) * 0.6, [session.at.part, session.parts.length]);
   return (
     <EnvProvider tone={finished ? 'sand' : 'deep'} look={look} openSheet={openSheet}>
@@ -59,8 +60,11 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
             <TopRow clock={clock} onLeave={openLeave} onPause={openPause} />
             <Rail session={session} onGo={(to) => act({ type: 'go', to })} />
             {resumed ? <View style={s.resumed}><NoteLine text="You’re back where you left off" label="Start over" testID="on16-start-over" onUndo={() => { kept = null; clock.setSeconds(0); clock.setLeft(0); send({ type: 'reset', to: newSession(answers) }); setResumed(false); }} /></View> : null}
-            {resting ? <RestView session={session} send={act} clock={clock} inward={inward} onSkip={() => send({ type: 'rested' })} />
-              : <SetView session={session} send={act} paused={paused} onBack={stepBack} onNext={() => act({ type: 'on', resting: clock.left > 0 })} />}
+            <View style={s.fill} onLayout={(e) => { const { width, height: tall } = e.nativeEvent.layout; setHome((old) => old ?? { x: 0, y: 84, width, height: tall * 0.52 }); }}>
+              {glides && home ? <Stage home={home} away={away} small={resting} move={move.figure} mode={calm || (running && !resting) ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable={!resting} reduceMotion={calm} label={`${move.name}, shown by a person.${resting ? '' : ' Drag sideways to turn.'}`} testID="on16-workout-person" /> : null}
+              {resting ? <RestView glides={glides} onPlace={setAway} session={session} send={act} clock={clock} inward={inward} onSkip={() => send({ type: 'rested' })} />
+              : <SetView glides={glides} onPlace={setHome} onRunning={setRunning} session={session} send={act} paused={paused} onBack={stepBack} onNext={() => act({ type: 'on', resting: clock.left > 0 })} />}
+            </View>
           </View>
         )}
       </View>

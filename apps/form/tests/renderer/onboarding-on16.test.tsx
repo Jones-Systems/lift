@@ -3,21 +3,26 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { FACT_IDS, fact } from '../../src/features/onboarding-on16/facts';
 import { parseRoute, routeName } from '../../src/features/onboarding-on16/flow';
 import {
-  AIMS, buildPlan, canTry, checkFirst, CHECKS, EMPTY, missing, moveText, NOT_KNOWN, readingChange, readingText, RULES, SAMPLE, SCREENS, STAGES, toggleDay, type Answers,
+  AIMS, AREAS, buildPlan, canTry, checkFirst, CHECKS, EMPTY, missing, moveText, NOT_KNOWN, readingChange, readingText, RULES, SAMPLE, SCREENS, STAGES, toggleDay, usualKit, type Answers,
 } from '../../src/features/onboarding-on16/model';
 import { OnboardingOn16 } from '../../src/features/onboarding-on16/OnboardingOn16';
 
 const names = (patch: Partial<Answers>) => buildPlan({ ...EMPTY, ...patch }).map((m) => m.name);
 
 describe('Know your starting point: rules', () => {
+  const amount = (a: Answers, id: string) => buildPlan(a).find((m) => m.id === id)?.sets[0].amount;
+
   test('answers change the plan, and every part says why it is there', () => {
     expect(names({ minutes: 15 })).toHaveLength(4);
-    expect(names({ minutes: 25 })).toHaveLength(5);
-    expect(names({ minutes: 40 })).toHaveLength(7);
-    expect(names({ place: 'home', kit: ['dumbbells'] })).toContain('Dumbbell row');
-    expect(names({ place: 'home', kit: ['bands'] })).toContain('Band row');
+    expect(names({ minutes: 25 })).toHaveLength(6);
+    expect(names({ minutes: 40 })).toHaveLength(8);
+    expect(names({ place: 'home', kit: ['chair', 'counter', 'dumbbells'] })).toContain('Dumbbell row');
+    expect(names({ place: 'home', kit: ['bands'] })).toEqual(expect.arrayContaining(['Band row', 'Sit to stand from your bed', 'Wall press']));
+    expect(names({ place: 'gym', kit: usualKit('gym') })).toContain('Press at a rail');
     expect(names({ areas: ['knees'] })).toContain('Sit to stand, higher seat');
+    expect(names({ areas: ['wrists'] })).toContain('Wall press');
     expect(names({ swaps: { row: 1 } })).toContain('Curl, no weight');
+    expect(amount({ ...EMPTY, amounts: { rise: 9 } }, 'rise')).toBe(9);
     for (const move of buildPlan({ ...SAMPLE, minutes: 40 })) {
       expect(move.why.length).toBeGreaterThan(20);
       expect(move.from).toBeTruthy();
@@ -25,14 +30,48 @@ describe('Know your starting point: rules', () => {
     }
   });
 
+  test('each aim leads to a plan of its own, and each area changes something', () => {
+    const plans = AIMS.map((a) => JSON.stringify(buildPlan({ ...SAMPLE, areas: [], experience: 'regular', aim: a.id }).map((m) => [m.name, moveText(m, 'lb')])));
+    expect(new Set(plans).size).toBe(AIMS.length);
+    expect(names({ aim: 'steady' })[0]).toContain('One-leg stand');
+    const plain = { ...SAMPLE, areas: [], minutes: 40 } as Answers;
+    for (const { id } of AREAS) expect(JSON.stringify(buildPlan({ ...plain, areas: [id] }).map((m) => m.name))).not.toBe(JSON.stringify(buildPlan(plain).map((m) => m.name)));
+  });
+
+  test('no movement appears twice, whatever is swapped', () => {
+    for (const aim of [null, 'ease', 'steady', 'strong', 'active', 'return'] as const) for (const kit of [[], ['chair', 'counter'], ['chair', 'counter', 'dumbbells', 'bands']] as const) for (const areas of [[], ['knees'], ['dizzy', 'wrists'], ['shoulders', 'back']] as const) {
+      const base: Answers = { ...EMPTY, aim, kit, areas, minutes: 40 }, ids = buildPlan(base).map((m) => m.id);
+      for (let bits = 0; bits < 2 ** ids.length; bits += 7) { const all = names({ ...base, swaps: Object.fromEntries(ids.map((id, i) => [id, (bits >> i) & 1])) }); expect(new Set(all).size).toBe(all.length); }
+    }
+  });
+
+  test('until a clinician has been asked, the plan is at its gentlest', () => {
+    for (const patch of [{ condition: 'yes' }, { condition: 'unsure' }, { areas: ['knees'], worse: 'yes' }] as Partial<Answers>[]) for (const aim of ['strong', 'ease'] as const) {
+      const plan = buildPlan({ ...SAMPLE, experience: 'regular', minutes: 40, aim, ...patch });
+      for (const m of plan) { expect(m.sets).toHaveLength(2); for (const x of m.sets) expect(x.load).toBeNull(); expect(m.name).not.toMatch(/overhead/i); }
+      expect(plan.find((m) => m.id === 'balance')!.easier).toBe(true);
+    }
+  });
+
   test('a mark sets the first set well below what was counted, and never judges', () => {
     const rise = { how: 'now', value: 11, easier: false, feel: null } as const;
     expect(readingChange('rise', rise)).toContain('6 rises');
     expect(readingText('rise', rise)).toEqual({ value: '11', unit: 'rises in 30 seconds', detail: 'Arms free' });
-    expect(buildPlan({ ...EMPTY, checks: { rise } })[0].sets[0].amount).toBe(6);
-    expect(buildPlan({ ...EMPTY, checks: { rise: { ...rise, value: 0 } } })[0]).toMatchObject({ name: 'Sit to stand, with hands' });
+    expect(readingText('rise', { ...rise, seconds: 10 }).unit).toBe('rises in 10 seconds');
+    expect(amount({ ...EMPTY, checks: { rise } }, 'rise')).toBe(6);
+    const none = { ...rise, value: 0 };
+    expect(buildPlan({ ...EMPTY, checks: { rise: none } })[0]).toMatchObject({ name: 'Sit to stand, cushion and hands', easier: true });
+    expect(readingText('rise', none).value).not.toContain('0');
+    expect(readingChange('rise', none)).toContain('from a cushion, with your hands');
     const words = [...CHECKS.flatMap((c) => [c.name, c.ask, c.how, c.tells, ...c.safe]), readingChange('rise', rise), readingChange('balance', { ...rise, value: 18 }), readingChange('reach', { ...rise, value: 1 })].join(' ');
     expect(words).not.toMatch(/\b(poor|good|excellent|below average|above average|score of|pass|fail|years old)\b/i);
+  });
+
+  test('what a raised arm is said to change is what the plan holds', () => {
+    const high = { how: 'now', value: 3, easier: false, feel: null } as const;
+    expect(readingChange('reach', high, { ...EMPTY, minutes: 15 })).toContain('15-minute');
+    expect(readingChange('reach', high, EMPTY)).toContain('overhead');
+    expect(readingChange('reach', high, { ...EMPTY, areas: ['shoulders'] })).toContain('chest height');
   });
 
   test('health answers hold back the timed check-ins, and sensitive questions never block', () => {
@@ -87,5 +126,27 @@ describe('Know your starting point: flow', () => {
     expect(screen.getByTestId('on16-start-workout')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('on16-later'));
     expect(screen.queryByTestId('on16-start-workout')).toBeNull();
+  });
+
+  test('stopping before a check-in begins records nothing', async () => {
+    await render(<OnboardingOn16 initialScreen="check-rise-doing" />);
+    await fireEvent.press(screen.getByTestId('on16-stop'));
+    expect(screen.queryByText('How many times did you stand up?')).toBeNull();
+  });
+
+  test('removing a mark can be undone in the same row', async () => {
+    await render(<OnboardingOn16 initialScreen="checks" />);
+    await fireEvent.press(screen.getByTestId('on16-remove-rise'));
+    expect(screen.queryByText(/11 rises/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('on16-undo'));
+    expect(screen.getByText(/11 rises/)).toBeTruthy();
+  });
+
+  test('care: an old answer cannot stay behind when its question goes', async () => {
+    await render(<OnboardingOn16 initialScreen="care" />);
+    await fireEvent.press(screen.getByTestId('on16-worse-yes'));
+    expect(screen.getByText('Please talk with a clinician first')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('on16-area-knees'));
+    expect(screen.queryByText('Please talk with a clinician first')).toBeNull();
   });
 });

@@ -13,8 +13,8 @@ import { aimLine, amountText, doneIn, setsDone, setsPlanned, totalsOf, type Part
 import { Arrive, RAIL_Y, useCount } from './workout-parts';
 
 export function Finished({ session, seconds, onBack, onDone }: { session: Session; seconds: number; onBack: () => void; onDone: () => void }) {
-  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.length > 5, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
-  const next = nextDays(answers.days, new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), 1)[0], title = all ? 'Your first workout is done' : n ? 'That’s your workout for today' : 'Another day, then';
+  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.filter((p) => doneIn(p) > 0).length > 5, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
+  const next = nextDays(answers.days, new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), 1)[0], title = all ? 'Your first workout is done' : n ? 'Done for today' : 'Another day, then';
   const history = () => openSheet({ title: 'History', testID: 'history-sheet', body: <History session={session} totals={totals} today={today} /> });
   const actions = small && !big && n ? <View style={s.pair}><Button kind="soft" label="Done" onPress={onDone} testID="on16-workout-done" /><Button fill label="See history" a11y="Open it in your history" onPress={history} testID="on16-open-history" /></View> : (
     <View style={s.actions}>
@@ -27,7 +27,7 @@ export function Finished({ session, seconds, onBack, onDone }: { session: Sessio
     <View style={[s.fill, { paddingTop: insets.top }]}>
       <View style={s.top}><IconButton icon="arrow-left" label={all ? 'Back to the last set' : 'Back to the workout'} onPress={onBack} testID="on16-reopen" /><Txt role="smallStrong" soft align="center" style={s.fill}>{big ? dateText(today) : `${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><View style={s.helpRoom}><Help title="The days after" testID="on16-help-after">{['Some soreness over the next days is common. Lighter work is fine meanwhile.', 'A missed week is fine too. You pick up near where you were.', 'If something hurts in a way you don’t expect, or it gets worse, stop and contact a clinician. Form can’t assess symptoms.']}</Help></View></View>
       <ScrollView style={s.fill} contentContainerStyle={[s.column, !inline && s.spread, { paddingBottom: inline ? insets.bottom + gap.s16 : gap.s8 }]} showsVerticalScrollIndicator={false} testID="on16-finished">
-        <Lines parts={session.parts} tight={tight} top={52} />
+        {n ? <Lines parts={session.parts} tight={tight} top={52} /> : null}
         <Arrive y={14} delay={500} faint style={s.head}><Txt role="title" accessibilityRole="header" style={{ fontSize: 28 * k, lineHeight: 34 * k }}>{title}</Txt><Txt>{aimLine(session, answers)}</Txt></Arrive>
         {n ? <Numbers totals={totals} unit={answers.unit} delay={700 + session.parts.length * 90} /> : null}
         <Txt role="small" soft>{`${n ? 'Some soreness over the next days is common, and a missed week is fine.' : 'A missed week is fine.'}${next ? ` Your next day is ${DAYS.find((d) => d.id === next.day)!.name}, ${dateText(next.date)}.` : ''}`}</Txt>
@@ -41,7 +41,7 @@ export function Finished({ session, seconds, onBack, onDone }: { session: Sessio
 type Origin = Readonly<{ /** Where this line stood while you worked, seen from where it ends up. */ x: number; y: number; width: number }>;
 /** One movement as one line, as long as its plan. The line that ran along the top while you worked opens into these. */
 function SetLine({ part, order, tight, origin, onPlace }: { part: Part; order: number; tight: boolean; origin: Origin | null; onPlace: (y: number, width: number) => void }) {
-  const { tone, calm, big } = useEnv(), n = part.sets.length, done = doneIn(part), k = useSharedValue(calm ? 1 : 0), rows = part.sets.filter((x) => x.done), detail = rows.length ? `${rows.map((x) => x.amount).join(' + ')} ${part.sets[0].plan.unit === 'sec' ? 'sec' : 'reps'}` : 'Left out today', ready = !!origin, [full, setFull] = useState(0);
+  const { tone, calm, big } = useEnv(), n = part.sets.length, done = doneIn(part), k = useSharedValue(calm ? 1 : 0), rows = part.sets.filter((x) => x.done), detail = rows.length ? `${rows.map((x) => x.amount).join(' + ')} ${part.sets[0].plan.unit === 'sec' ? 'sec' : 'reps'}` : '', ready = !!origin, [full, setFull] = useState(0);
   useEffect(() => { if (!ready) return; k.value = calm ? 1 : withDelay(240 + order * 120, withSpring(1, { damping: 14, stiffness: 58, mass: 1 })); }, [calm, ready, order, k]);
   const x = origin?.x ?? 0, y = origin?.y ?? 0, w = origin?.width ?? full, to = tone.mark;
   const place = useAnimatedStyle(() => ({ opacity: ready || calm ? 1 : 0, width: full ? w + (full - w) * k.value : '100%', transform: [{ translateX: x * (1 - k.value) }, { translateY: y * (1 - k.value) }] }));
@@ -58,10 +58,11 @@ function SetLine({ part, order, tight, origin, onPlace }: { part: Part; order: n
 }
 /** The lowest line leaves first, so none of them crosses a name that can already be read. */
 function Lines({ parts, tight, top }: { parts: readonly Part[]; tight: boolean; top: number }) {
-  const { width: screen } = useWindowDimensions(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), room = Math.min(screen, size.maxWidth), each = Math.max(size.target, (room - gap.s16 * 2) / parts.length), all = own !== null && parts.every((_, i) => rows[i]);
+  const { width: screen } = useWindowDimensions(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), room = Math.min(screen, size.maxWidth), each = Math.max(size.target, (room - gap.s16 * 2) / parts.length), shown = parts.map((part, i) => ({ part, i })).filter((x) => doneIn(x.part) > 0), all = own !== null && shown.every((x) => rows[x.i]), later = parts.length - shown.length;
   return (
     <View style={{ gap: tight ? gap.s4 : gap.s12 }} testID="on16-lines" onLayout={(e) => { const { y } = e.nativeEvent.layout; setOwn((old) => old ?? y); }}>
-      {parts.map((p, i) => <SetLine key={p.key} part={p} order={parts.length - 1 - i} tight={tight} origin={all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
+      {shown.map(({ part: p, i }, n) => <SetLine key={p.key} part={p} order={shown.length - 1 - n} tight={tight} origin={all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
+      {later ? <Txt role="small" soft>{later === 1 ? 'One movement is there for next time.' : `${later} movements are there for next time.`}</Txt> : null}
     </View>
   );
 }
@@ -95,7 +96,7 @@ function History({ session, totals, today }: { session: Session; totals: Totals;
             {p.sets.map((x, i) => (x.done ? <View key={i} style={[s.entry, { borderBottomColor: tone.faint }]}><Txt role="small" soft style={s.entryName}>{`Set ${i + 1}`}</Txt><Txt role="small" style={s.fill}>{amountText(x, p.move)}</Txt><Txt role="small" align="right">{loadText(x.load, answers.unit)}</Txt></View> : null))}
           </View>
         ))}
-        {left.length ? <Txt role="small" soft>{`Left out: ${left.map((p) => p.move.name.toLowerCase()).join(', ')}.`}</Txt> : null}
+        {left.length ? <Txt role="small" soft>{`For next time: ${left.map((p) => p.move.name.toLowerCase()).join(', ')}.`}</Txt> : null}
       </View>
       <Txt role="small" soft>This is the only entry so far. Later ones go above it. Nothing is saved in this preview.</Txt>
     </View>

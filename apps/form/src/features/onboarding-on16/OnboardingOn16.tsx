@@ -17,15 +17,15 @@ import { useReduceMotion } from '../shared/motionProvider';
 
 export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
   const [first] = useState(() => parseRoute(initialScreen));
-  const [route, setRoute] = useState<Route>(first), [answers, setAnswers] = useState<Answers>(first.screen === 'welcome' ? EMPTY : SAMPLE), [before, setBefore] = useState<Answers | null>(null), [sheet, setSheet] = useState<SheetContent | null>(null);
+  const [route, setRoute] = useState<Route>(first), [answers, setAnswers] = useState<Answers>(first.screen === 'welcome' ? EMPTY : SAMPLE), [before, setBefore] = useState<Answers | null>(null), [sheet, setSheet] = useState<SheetContent | null>(null), [way, setWay] = useState<1 | -1>(1);
   const index = SCREEN_IDS.indexOf(route.screen), screen = SCREENS[index], name = sheet?.testID === 'confirm-sheet' ? 'confirm' : routeName(route), calm = useReduceMotion();
 
   // The owner's preview frame shows which screen is open.
   useEffect(() => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.parent?.postMessage({ type: 'form-preview:screen', screen: name }, '*'); }, [name]);
 
-  const go = useCallback((to: Route) => { setSheet(null); setBefore(null); setRoute(to); }, []);
+  const go = useCallback((to: Route) => { setSheet(null); setBefore(null); setWay(1); setRoute(to); }, []);
   const flow = useMemo<FlowValue>(() => ({
-    answers, route, before, go,
+    answers, route, before, go, way,
     update: (patch, undoable) => { setBefore(undoable ? answers : null); setAnswers({ ...answers, ...patch }); },
     undo: () => { if (before) { setAnswers(before); setBefore(null); } },
     next: () => {
@@ -36,9 +36,10 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
       if (route.phase && route.phase !== 'ready') go({ ...route, phase: 'ready' });
       else if (route.check || route.panel) go({ screen: route.screen });
       else go({ screen: SCREEN_IDS[Math.max(0, index - 1)] });
+      setWay(-1);
     },
     startOver: () => { setAnswers({ ...EMPTY, look: answers.look }); go({ screen: 'welcome' }); },
-  }), [answers, route, before, go, index]);
+  }), [answers, route, before, go, index, way]);
 
   return (
     <FlowContext.Provider value={flow}>
@@ -67,11 +68,11 @@ function OpenConfirm({ open }: { open: (s: SheetContent | null) => void }) {
 /* ---------------- one page: header, content, one main action ---------------- */
 
 function Page({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
-  const flow = useFlow(), { route, answers } = flow, { tone, calm, big } = useEnv(), insets = useSafeAreaInsets(), { height } = useWindowDimensions();
+  const flow = useFlow(), { route, answers, way } = flow, { tone, calm, big } = useEnv(), insets = useSafeAreaInsets(), { height } = useWindowDimensions();
   const slide = useSharedValue(calm ? 1 : 0);
   useEffect(() => { slide.value = calm ? 1 : withSpring(1, settle); }, [calm, slide]);
   // The page comes in from the right and settles; it is readable and tappable from its first frame.
-  const move = useAnimatedStyle(() => ({ opacity: 0.65 + Math.min(1, slide.value) * 0.35, transform: [{ translateX: (1 - slide.value) * 36 }] }));
+  const move = useAnimatedStyle(() => ({ opacity: 0.65 + Math.min(1, slide.value) * 0.35, transform: [{ translateX: (1 - slide.value) * 36 * way }] }));
   if (route.screen === 'welcome') return <Welcome />;
   if (route.panel && route.panel !== 'confirm') return <Workout start={route.panel} onLeave={() => flow.go({ screen: 'ready' })} />;
   const doing = route.phase === 'doing', footer = route.check ? null : <Footer sheetFor={sheetFor} />, inline = big || height < 560;

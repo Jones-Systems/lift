@@ -5,6 +5,8 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimen
 import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
+import type { PersonProps } from './body/contract';
+import { Person } from './body/Person';
 import { CAP, gap, needle, settle, size } from './settings';
 import { Txt, useEnv } from './ui';
 import { clockText, doneIn, type Part, type Session, type Spot } from './workout-model';
@@ -46,15 +48,15 @@ export const RAIL_Y = 80;
 /** One large mark for each movement, and a short step for each of its sets. A step fills when its set is logged. */
 export function Rail({ session, onGo }: { session: Session; onGo: (to: Spot) => void }) {
   const { calm } = useEnv(), { width } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null), here = session.phase === 'rest' ? session.from?.part ?? session.at.part : session.at.part;
-  const each = Math.max(size.target, (Math.min(width, size.maxWidth) - gap.s16 * 2) / session.parts.length);
+  const each = Math.max(size.target, (Math.min(width, size.maxWidth) - gap.s16 * 2) / session.parts.length), dense = each < 60;
   useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, (here - 1.5) * each), animated: !calm }); }, [here, each, calm]);
   return (
     <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.railScroll} contentContainerStyle={s.rail} testID="on16-rail">
       {session.parts.map((p, i) => (
         <Pressable key={p.key} testID={`on16-rail-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === here }} onPress={() => { const open = p.sets.findIndex((x) => !x.done); onGo({ part: i, set: open < 0 ? p.sets.length - 1 : open }); }}
-          accessibilityLabel={`${p.move.name}, ${p.skipped ? 'left out' : `${doneIn(p)} of ${p.sets.length} sets done`}${i === here ? ', open now' : ''}`} style={[s.railPart, { width: each }]}>
+          accessibilityLabel={`${p.move.name}, ${p.skipped ? 'left out' : `${doneIn(p)} of ${p.sets.length} sets done`}${i === here ? ', open now' : ''}`} style={[s.railPart, { width: each }, dense && s.railDense]}>
           <Knob part={p} here={i === here} />
-          {p.sets.map((x, j) => <Step key={j} done={x.done} next={session.at.part === i && session.at.set === j} out={p.skipped} />)}
+          {p.sets.map((x, j) => <Step key={j} done={x.done} next={session.at.part === i && session.at.set === j} out={p.skipped} dense={dense} />)}
         </Pressable>
       ))}
     </ScrollView>
@@ -66,7 +68,7 @@ function Knob({ part, here }: { part: Part; here: boolean }) {
   const grow = useAnimatedStyle(() => ({ transform: [{ scale: 0.64 + k.value * 0.36 }] })), pip = useAnimatedStyle(() => ({ transform: [{ scale: Math.max(0, k.value) }] }));
   return <View style={s.knobRoom}><Reanimated.View style={[s.knob, { borderWidth: here || all ? 0 : look === 'easy' ? 4 : 3, borderColor: part.skipped ? tone.faint : tone.line, backgroundColor: here || all ? tone.mark : 'transparent' }, grow]}><Reanimated.View style={[s.knobPip, { backgroundColor: tone.room }, pip]} /></Reanimated.View></View>;
 }
-function Step({ done, next, out }: { done: boolean; next: boolean; out: boolean }) {
+function Step({ done, next, out, dense }: { done: boolean; next: boolean; out: boolean; dense: boolean }) {
   const { tone, calm, look } = useEnv(), k = useSharedValue(done ? 1 : 0), ring = useSharedValue(done ? 1 : 0), first = useRef(true), thick = look === 'easy' ? 6 : 4;
   useEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -80,7 +82,7 @@ function Step({ done, next, out }: { done: boolean; next: boolean; out: boolean 
       <View style={[s.stepLine, { height: thick, backgroundColor: next && !done ? tone.soft : tone.line, opacity: out ? 0.25 : next && !done ? 1 : 0.62 }]} />
       <Reanimated.View style={[s.stepRun, { height: thick, marginTop: -thick / 2, backgroundColor: tone.mark }, run]} />
       <Reanimated.View pointerEvents="none" style={[s.stepWave, { borderColor: tone.mark }, wave]} />
-      <Reanimated.View style={[s.stepEnd, { backgroundColor: tone.mark }, end]} />
+      {dense ? null : <Reanimated.View style={[s.stepEnd, { backgroundColor: tone.mark }, end]} />}
     </View>
   );
 }
@@ -117,6 +119,17 @@ export function Amount({ id, value, big, unit, less, more, small }: { id: string
   );
 }
 
+/* ---------------- the person's place ---------------- */
+
+export type Place = Readonly<{ x: number; y: number; width: number; height: number }>;
+/** One person for the whole workout. They glide between the large place of a set and the small one beside what comes next. */
+export function Stage({ home, away, small, ...person }: PersonProps & { /** The large place, which also sets how sharply they are drawn. */ home: Place; away: Place | null; small: boolean }) {
+  const { calm } = useEnv(), to = small && away ? 1 : 0, k = useSharedValue(to), x = away ? away.x + away.width / 2 - home.x - home.width / 2 : 0, y = away ? away.y + away.height / 2 - home.y - home.height / 2 : 0, size_ = away ? away.height / Math.max(1, home.height) : 1;
+  useEffect(() => { k.value = calm ? to : withSpring(to, { damping: 25, stiffness: 140, mass: 1 }); }, [to, calm, k]);
+  const move = useAnimatedStyle(() => ({ transform: [{ translateX: x * k.value }, { translateY: y * k.value }, { scale: 1 + (size_ - 1) * k.value }] }));
+  return <Reanimated.View pointerEvents={small ? 'none' : 'auto'} style={[{ position: 'absolute', left: home.x, top: home.y, width: home.width, height: home.height }, move]}><Person {...person} style={StyleSheet.absoluteFill} /></Reanimated.View>;
+}
+
 /* ---------------- light and arrival ---------------- */
 
 const BREATH = 5000;
@@ -136,7 +149,7 @@ export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boole
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.clip]}>
       <Reanimated.View style={[s.breath, Platform.OS === 'web' && ({ willChange: 'transform, opacity' } as unknown as ViewStyle), light]}>
-        <Svg width="100%" height="100%"><Defs><RadialGradient id="on16-breath" cx="50%" cy="100%" rx="100%" ry="100%">
+        <Svg width="100%" height="100%"><Defs><RadialGradient id="on16-breath" cx="50%" cy="100%" r="100%">
           {GLOW.map(([at, color, seen_]) => <Stop key={at} offset={at} stopColor={color} stopOpacity={seen_ * strong} />)}
         </RadialGradient></Defs><Rect width="100%" height="100%" fill="url(#on16-breath)" /></Svg>
       </Reanimated.View>
@@ -162,10 +175,10 @@ export function useCount(to: number, delay = 0, length = 1300): number {
 }
 
 const s = StyleSheet.create({
-  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-75%', right: '-75%', top: '-34%', bottom: '-4%' },
+  clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-15%', right: '-15%', top: '-30%', bottom: '-4%' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: 52 }, time: { flex: 1 },
   pause: { minHeight: size.target, minWidth: 100, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
-  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 },
+  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 }, railDense: { gap: 3, paddingRight: 2 },
   knobRoom: { width: 20, height: 20 }, knob: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, knobPip: { width: 7, height: 7, borderRadius: 4 },
   step: { flex: 1, height: 20, justifyContent: 'center' }, stepLine: { borderRadius: 3 }, stepRun: { position: 'absolute', left: 0, top: '50%', borderRadius: 3 }, stepEnd: { position: 'absolute', width: 9, height: 9, borderRadius: 5, marginLeft: -8, top: 5.5 }, stepWave: { position: 'absolute', width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, marginLeft: -12.5, top: 1 },
   amount: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: 56 }, amountText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: gap.s8 }, amountUnit: { flexShrink: 1 }, amountButtons: { flexDirection: 'row', gap: gap.s12 }, stepButton: { alignItems: 'center', justifyContent: 'center' },

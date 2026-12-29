@@ -10,13 +10,16 @@ import { loadText, type Move } from './model';
 import { gap, needle, size } from './settings';
 import { Button, SourceButton, Txt, Undo, useEnv } from './ui';
 import { amountUnit, canLoad, rowAt, setsDone, stepLoad, type Change, type Part, type Session, type SetRow } from './workout-model';
-import { Amount, Arrive } from './workout-parts';
+import { Amount, Arrive, type Place } from './workout-parts';
 
-export function SetView({ session, send, paused, onBack, onNext }: { session: Session; send: (c: Change) => void; paused: boolean; onBack: (() => void) | null; onNext: () => void }) {
+export function SetView({ glides, session, send, onPlace, onRunning, paused, onBack, onNext }: { /** The person is drawn by the workout itself, behind this page. */ glides: boolean; onPlace: (p: Place) => void; onRunning: (on: boolean) => void; session: Session; send: (c: Change) => void; paused: boolean; onBack: (() => void) | null; onNext: () => void }) {
   const { calm, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), small = height < 640, spot = `${part.key}-${session.at.set}`, [timing, setTiming] = useState<string | null>(null), [timed, setTimed] = useState<string | null>(null), running = timing === spot, hint = !big && !small && !running && !session.note && setsDone(session) === 0 && session.at.part === 0;
+  const [left, setLeft] = useState(0), slot = useRef<Place | null>(null), report = (p: Place) => { slot.current = p; onPlace({ x: p.x - size.gutter + left, y: p.y, width: p.width + size.gutter * 2, height: p.height - (hint ? 24 : 0) }); };
+  useEffect(() => { if (slot.current) report(slot.current); }, [left, hint]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onRunning(running); }, [running, onRunning]);
   const person = (
-    <View style={big ? { height: Math.max(170, height * 0.21) } : s.fill}>
-      <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={[s.person, hint && s.personHint]} />
+    <View pointerEvents="box-none" style={big ? { height: Math.max(170, height * 0.21) } : s.fill} onLayout={(e) => report(e.nativeEvent.layout)}>
+      {glides ? null : <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={s.person} />}
       {session.note ? <Arrive key={session.note.text} y={10} style={s.note}><NoteLine text={session.note.text} onUndo={() => send({ type: 'undo' })} /></Arrive> : hint ? <Txt role="small" soft align="center" style={s.hint} pointerEvents="none">Drag to turn</Txt> : null}
     </View>
   );
@@ -25,7 +28,7 @@ export function SetView({ session, send, paused, onBack, onNext }: { session: Se
   const lower = <><SetTabs session={session} send={send} />{controls}</>;
   if (big) return <ScrollView style={s.fill} contentContainerStyle={[s.column, { gap: gap.s12, paddingBottom: insets.bottom + gap.s24 }]} showsVerticalScrollIndicator={false}><HowTo key={part.key} move={move} set={session.at.set} small={small} />{person}{lower}</ScrollView>;
   return (
-    <View style={[s.fill, s.column, { paddingBottom: insets.bottom + gap.s12 }]}>
+    <View pointerEvents="box-none" style={[s.fill, s.column, { paddingBottom: insets.bottom + gap.s12 }]} onLayout={(e) => setLeft(e.nativeEvent.layout.x)}>
       <HowTo key={part.key} move={move} set={session.at.set} small={small} />
       {person}
       <Arrive y={26}>{lower}</Arrive>
@@ -145,7 +148,7 @@ function Timer({ move, row, paused, small, onStop, onDone }: { move: Move; row: 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' },
   how: { gap: 2, paddingTop: gap.s4, minHeight: size.target }, howHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 }, howPerson: { height: 240, marginHorizontal: -size.gutter }, cue: { flexDirection: 'row', gap: gap.s16, alignItems: 'baseline' }, cueNumber: { minWidth: 16 },
-  note: { position: 'absolute', left: 0, right: 0, bottom: gap.s4, alignItems: 'center' }, noteLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, borderRadius: size.round, paddingLeft: gap.s16, paddingRight: gap.s4, maxWidth: '100%' }, hint: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', left: -size.gutter, right: -size.gutter, top: 0, bottom: 0 }, personHint: { bottom: 24 },
+  note: { position: 'absolute', left: 0, right: 0, bottom: gap.s4, alignItems: 'center' }, noteLine: { flexDirection: 'row', alignItems: 'center', gap: gap.s8, borderRadius: size.round, paddingLeft: gap.s16, paddingRight: gap.s4, maxWidth: '100%' }, hint: { position: 'absolute', left: 0, right: 0, bottom: 0 }, person: { position: 'absolute', left: -size.gutter, right: -size.gutter, top: 0, bottom: 0 },
   tabsRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }, tabs: { flexDirection: 'row', gap: gap.s24 }, tab: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: size.target, minWidth: size.target }, tabLine: { position: 'absolute', left: 0, bottom: 5, height: 3, borderRadius: 2 },
   actions: { flexDirection: 'row', gap: gap.s12 }, back: { width: size.button, minHeight: size.button, borderRadius: size.button / 2, alignItems: 'center', justifyContent: 'center' }, under: { marginTop: -gap.s4 },
   timer: { gap: 0 }, timeLine: { height: 3, borderRadius: 2, marginHorizontal: -size.gutter }, timeRun: { height: 5, borderRadius: 3, marginTop: -1 }, timeMark: { position: 'absolute', right: -8, top: -6, width: 17, height: 17, borderRadius: 9 },

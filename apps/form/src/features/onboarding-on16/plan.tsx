@@ -8,10 +8,10 @@ import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
 import { Ahead } from './ahead';
 import { useFlow } from './flow';
-import { buildPlan, CHECKS, dateText, DAYS, isReading, list, moveText, nextDays, readingText, setText, weeksFrom, type Answers, type Move } from './model';
+import { buildPlan, checkFirst, CHECKS, dateText, DAYS, isReading, list, moveText, nextDays, readingText, sameDay, setText, stepAmount, weeksFrom, type Answers, type Move } from './model';
 import { Title } from './questions';
 import { gap, needle, size } from './settings';
-import { Button, Chips, Help, Opens, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
+import { Button, Chips, Help, IconButton, Opens, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
 
 /* ---------------- starting point ---------------- */
 
@@ -23,29 +23,32 @@ const LATER: Record<NonNullable<Answers['aim']>, string> = {
   active: 'Between now and then, watch for small things: the last hill of a walk, or how your legs feel the day after.',
   return: 'Between now and then, watch for small things: the movements that come back before you expect them to.',
 };
+const NAMES: Record<string, string> = { rise: 'rising', balance: 'standing on one leg', reach: 'raising your arms' };
 export function StartingPoint() {
-  const { answers, go, update } = useFlow(), { tone } = useEnv(), today = new Date(), marks = CHECKS.filter((c) => isReading(answers.checks[c.id]));
+  const { answers, go, update } = useFlow(), { tone } = useEnv(), today = new Date(), marks = CHECKS.filter((c) => isReading(answers.checks[c.id])), then = answers.compareWeeks ? dateText(weeksFrom(today, answers.compareWeeks)) : undefined;
   return (
     <>
       <Title lead={marks.length ? `${dateText(today)}. Only you see this.` : 'No marks yet, and that is fine. Your plan begins from careful defaults, and you can add a mark any day.'}
         help={<Help title="What a mark means" testID="on16-help-mark">{['The filled dot is you, today. The open ring is the day you chose to look again. The line between them is time, not a scale.', 'There is no good or bad number here. It exists so that, later, you have something true to compare with.']}</Help>}>Your starting point</Title>
       <View style={s.marks}>
-        {CHECKS.map((c, i) => {
+        {CHECKS.map((c) => {
           const r = answers.checks[c.id], text = isReading(r) ? readingText(c.id, r) : null;
           return (
             <Pressable key={c.id} testID={`on16-mark-${c.id}`} accessibilityRole="button" accessibilityLabel={`${c.name}. ${text ? `${text.value} ${text.unit}, ${text.detail}. Change` : 'Not done. Add it'}`} onPress={() => go({ screen: 'checks', check: c.id, phase: 'ready' })} style={({ pressed }) => [s.markRow, pressed && { opacity: 0.6 }]}>
               <View style={s.markHead}><Txt role="smallStrong" soft style={s.fill}>{c.name}</Txt><Txt role="smallStrong" color={tone.action}>{text ? 'Change' : 'Add'}</Txt></View>
-              {text && isReading(r) ? <><View style={s.value}><Txt role={text.unit ? 'reading' : 'heading'}>{text.value}</Txt><Txt role="small" soft style={s.fill}>{text.unit ? `${text.unit}\n${text.detail}` : text.detail}</Txt></View><Ahead weeks={answers.compareWeeks} delay={120 + i * 130} {...(c.id === marks[marks.length - 1].id ? { from: 'Today', to: dateText(weeksFrom(today, answers.compareWeeks)) } : null)} /></> : <Txt role="small" soft>Left out for now</Txt>}
+              {text ? <View style={s.value}><Txt role={text.unit ? 'reading' : 'heading'} style={text.unit ? null : s.shrink}>{text.value}</Txt><Txt role="small" soft style={s.fill}>{text.unit ? `${text.unit}\n${text.detail}` : text.detail}</Txt></View> : <Txt role="small" soft>Left out for now</Txt>}
             </Pressable>
           );
         })}
       </View>
-      <View style={s.group}>
-        <Txt role="strong">When would you like to compare?</Txt>
-        <Chips row single label="Compare again in" testID="on16-compare" options={WEEKS} selected={[String(answers.compareWeeks)]} onToggle={(w) => update({ compareWeeks: Number(w) as Answers['compareWeeks'] })} />
-        <Txt role="small" soft accessibilityLiveRegion="polite">{answers.compareWeeks ? `Around ${dateText(weeksFrom(today, answers.compareWeeks))}, the same three, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You’ll find the check-ins under Progress whenever you want them.'}</Txt>
-      </View>
-      <View><Txt role="small" soft>On one 12-week program, strength gains ranged from 0% to 250%. That is why Form compares you only with yourself.</Txt><SourceButton id="range" /></View>
+      {marks.length ? (
+        <View style={s.group}>
+          <Txt role="strong">When would you like to compare?</Txt>
+          <Ahead weeks={answers.compareWeeks} delay={160} from="Today" to={then} />
+          <Chips row single label="Compare again in" testID="on16-compare" options={WEEKS} selected={[String(answers.compareWeeks)]} onToggle={(w) => update({ compareWeeks: Number(w) as Answers['compareWeeks'] })} />
+          <Txt role="small" soft accessibilityLiveRegion="polite">{then ? `Around ${then}: ${marks.length === CHECKS.length ? 'the same three' : list(marks.map((c) => NAMES[c.id]))}, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You’ll find the check-ins under Progress whenever you want them.'}</Txt>
+        </View>
+      ) : null}
     </>
   );
 }
@@ -54,20 +57,22 @@ export function StartingPoint() {
 
 const daysText = (a: Answers) => (a.days.length ? list(a.days.map((d) => DAYS.find((x) => x.id === d)!.name)) : 'No days yet');
 export function Plan() {
-  const { answers, update, before, undo } = useFlow(), { tone } = useEnv(), moves = buildPlan(answers), [open, setOpen] = useState<string | null>(null), [swapped, setSwapped] = useState<string | null>(null), coming = nextDays(answers.days, new Date(), 4);
+  const { answers, update, before, undo } = useFlow(), { tone } = useEnv(), moves = buildPlan(answers), [open, setOpen] = useState<string | null>(null), [swapped, setSwapped] = useState<string | null>(null), ask = checkFirst(answers), coming = nextDays(answers.days, new Date(), 4);
   return (
     <>
-      <Title lead={`${daysText(answers)}, about ${answers.minutes} minutes. Tap a movement to see it, and why it’s there.`}>Your first plan</Title>
+      <Title lead={`${daysText(answers)}, about ${answers.minutes} minutes. Tap a movement to see it or change it.`}>Your first plan</Title>
+      {ask ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s16 }]}><Txt role="small">This is the gentlest version: no added weight, two sets of each and something to hold. It stays this way until you’ve talked with a clinician and changed your answer.</Txt></View> : null}
       <View style={s.coming}>{coming.map((d, i) => <View key={d.date.toISOString()} style={s.day}><View style={[s.dayDot, { backgroundColor: i ? tone.line : tone.mark }]} /><Txt role={i ? 'small' : 'smallStrong'} soft={!!i} align="center">{DAYS.find((x) => x.id === d.day)!.short}</Txt><Txt role="small" soft align="center">{`${d.date.getMonth() + 1}/${d.date.getDate()}`}</Txt></View>)}</View>
       <View style={s.moves}>
         {moves.map((m) => <MoveRow key={m.id} move={m} open={open === m.id} onOpen={() => setOpen(open === m.id ? null : m.id)} undo={swapped === m.id && before ? () => { undo(); setSwapped(null); } : null}
+          onAmount={(dir) => { update({ amounts: { ...answers.amounts, [m.key ?? m.id]: stepAmount(m, dir) } }, true); setSwapped(m.id); }}
           onSwap={() => { update({ swaps: { ...answers.swaps, [m.id]: ((answers.swaps[m.id] ?? 0) + 1) % m.options } }, true); setSwapped(m.id); }} />)}
       </View>
-      <View><Txt role="small" soft>The rules behind this plan come from published research. How many repetitions you begin with is Form’s own careful choice, and you can change it.</Txt><SourceButton id="twice" label="See the main guideline" /></View>
+      <View><Txt role="small" soft>The rules behind this plan come from published research. How many repetitions you begin with is Form’s own careful choice, and you can change it in each movement.</Txt><SourceButton id="twice" label="See the main guideline" /></View>
     </>
   );
 }
-function MoveRow({ move, open, onOpen, onSwap, undo }: { move: Move; open: boolean; onOpen: () => void; onSwap: () => void; undo: (() => void) | null }) {
+function MoveRow({ move, open, onOpen, onSwap, onAmount, undo }: { move: Move; open: boolean; onOpen: () => void; onSwap: () => void; onAmount: (dir: 1 | -1) => void; undo: (() => void) | null }) {
   const { answers } = useFlow(), { tone, calm } = useEnv(), turn = useSharedValue(open ? 1 : 0);
   useEffect(() => { turn.value = calm ? (open ? 1 : 0) : withSpring(open ? 1 : 0, needle); }, [open, calm, turn]);
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
@@ -77,13 +82,14 @@ function MoveRow({ move, open, onOpen, onSwap, undo }: { move: Move; open: boole
         <View style={s.fill}><Txt role="heading">{move.name}</Txt><Txt role="small">{moveText(move, answers.unit)}</Txt><Txt role="small" soft>{move.why}</Txt></View>
         <Reanimated.View style={arrow}><Icon name="chevron-down" size={24} color={tone.soft} /></Reanimated.View>
       </Pressable>
-      {undo ? <View style={s.swapped}><Txt role="small" soft style={s.fill}>Swapped</Txt><Undo onPress={undo} testID="on16-undo-swap" /></View> : null}
+      {undo ? <View style={s.swapped}><Txt role="small" soft style={s.fill}>Changed</Txt><Undo onPress={undo} testID="on16-undo-swap" /></View> : null}
       {open ? (
         <Opens style={s.detail}>
           <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} tone="paper" easier={move.easier} person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.person} />
           <View style={s.sets}>{move.sets.map((x, i) => <View key={i} style={[s.set, { backgroundColor: tone.room }]}><Txt role="small" soft>{`Set ${i + 1}`}</Txt><Txt role="smallStrong">{setText(x, answers.unit)}</Txt></View>)}</View>
+          <View style={s.amount}><Txt role="small" soft style={s.fill}>{move.sets[0].unit === 'sec' ? 'Seconds in each set' : 'Repetitions in each set'}</Txt><IconButton icon="minus" label="Fewer" onPress={() => onAmount(-1)} testID={`on16-less-${move.id}`} /><Txt role="heading" align="center" style={s.amountNumber}>{move.sets[0].amount}</Txt><IconButton icon="plus" label="More" onPress={() => onAmount(1)} testID={`on16-more-${move.id}`} /></View>
           <View style={{ gap: gap.s4 }}>{move.cues.map((c, i) => <View key={c} style={s.cue}><Txt role="smallStrong" color={tone.action}>{i + 1}</Txt><Txt role="small" style={s.fill}>{c}</Txt></View>)}</View>
-          <Txt role="small" soft>{`Chosen from your answers: ${move.from.charAt(0).toLowerCase()}${move.from.slice(1)}.`}</Txt>
+          <View><Txt role="smallStrong">Why it looks this way</Txt><Txt role="small" soft>{`${move.from}.`}</Txt></View>
           <View style={s.pair}><Button kind="soft" icon="refresh-cw" label="Swap it" onPress={onSwap} testID={`on16-swap-${move.id}`} style={s.swap} />{move.fact ? <SourceButton id={move.fact} /> : null}</View>
         </Opens>
       ) : null}
@@ -125,10 +131,9 @@ export function Ready() {
   const { answers } = useFlow(), { tone, calm, big } = useEnv(), { height } = useWindowDimensions(), moves = buildPlan(answers), first = nextDays(answers.days, new Date(), 1)[0];
   return (
     <View style={s.ready}>
-      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : Math.max(140, height * 0.31), marginHorizontal: -size.gutter }} />
-      <Title lead={`${first ? `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}` : 'Any day you like'}. ${moves.length} movements, about ${answers.minutes} minutes.`}>Your first workout is ready</Title>
-      <View style={s.names}>{moves.map((m) => <Txt key={m.id} role="small" color={tone.ink}>{`${m.name}, ${m.sets.length} sets`}</Txt>)}</View>
-      <Txt role="small" soft>It will wait for you. Nothing starts until you say so.</Txt>
+      <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="one" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : height < 620 ? 150 : height * 0.38, marginHorizontal: -size.gutter }} />
+      <Title lead={`${!first ? 'Any day you like' : sameDay(first.date, new Date()) ? 'Today, if you like' : `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}`}. ${moves.length} movements, about ${answers.minutes} minutes. Nothing starts until you say so.`}>Your first workout is ready</Title>
+      <View style={s.names}>{moves.map((m) => <Txt key={m.id} role="small" style={big ? null : s.name}>{m.name}</Txt>)}</View>
     </View>
   );
 }
@@ -149,5 +154,5 @@ const s = StyleSheet.create({
   moves: { gap: gap.s4, marginHorizontal: -gap.s16 }, move: { borderRadius: size.round, paddingHorizontal: gap.s16 }, moveOpen: { paddingBottom: gap.s16 }, moveHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingVertical: gap.s12, minHeight: 72 },
   swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: 250 }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, set: { borderRadius: 16, paddingHorizontal: gap.s16, paddingVertical: gap.s8, flexGrow: 1 }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
   panel: { borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s8 }, check: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, minHeight: 56, paddingVertical: gap.s4 }, checkBox: { width: 30, height: 30, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  ready: { gap: gap.s16 }, names: { gap: gap.s4 },
+  ready: { gap: gap.s16 }, names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gap.s16, rowGap: gap.s4 }, name: { width: '46%' }, shrink: { flexShrink: 1 }, amount: { flexDirection: 'row', alignItems: 'center' }, amountNumber: { minWidth: 44 },
 });
