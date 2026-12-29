@@ -8,6 +8,7 @@ import { Celebrate, CelebrateLine } from './Celebrate';
 import { CelebrateCrew } from './CelebrateCrew';
 import { CelebrateFeel } from './CelebrateFeel';
 import { CelebrateNext, CelebrateWeek } from './CelebrateWeek';
+import { Credit } from './Credit';
 import { OnDeep, OnLight } from './Ground';
 import { EverySet } from './HistoryEntry';
 import { Icon } from './Icon';
@@ -118,6 +119,7 @@ export function Receipt({ j }: { j: Journey }) {
       <CelebrateNext j={j} />
       <Details j={j} receipt={receipt} />
       {j.data.moreHistory && <Action label="Load earlier workouts" kind="link" style={r.earlier} onPress={j.data.moreHistory} />}
+      <Credit />
     </Arrive>
   </Page></OnLight>;
 }

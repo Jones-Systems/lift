@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Journey } from '../model';
-import { Fill, Pop, useSeen } from './motion';
+import { Fill, useSeen } from './motion';
 import { crewRow, r, show } from './receipt.tokens';
 import { crewFor, type Member } from './store';
 import { s, spring } from './tokens';
@@ -21,7 +21,7 @@ function Runner({ member, count, place, seen, tall }: { member: Member; count: n
   return <Animated.View style={[r.member, member.you && { zIndex: 1 }, moving]} accessible accessibilityLabel={`${member.name}, ${count} of ${member.target} workouts`}>
     <View style={r.memberText}>
       <T kind={member.you ? 'label' : 'body'} numberOfLines={1} style={s.shrink}>{member.name}</T>
-      <Pop mark={member.done}><T kind="small" style={!member.you && s.muted}>{`${member.done} of ${member.target}`}</T></Pop>
+      <T kind="small" style={!member.you && s.muted}>{`${member.done} of ${member.target}`}</T>
     </View>
     <View style={r.lane}><Fill value={part(member)} seen={seen} style={[r.laneFill, member.you && r.laneYou]} /></View>
   </Animated.View>;

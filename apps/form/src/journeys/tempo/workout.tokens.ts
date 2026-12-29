@@ -149,7 +149,8 @@ export const w = StyleSheet.create({
   loggedText: { ...row, flex: 1, minWidth: 0, minHeight: 52, gap: 12 },
   tick: { ...round, ...center, width: 30, height: 30, backgroundColor: deep.honey },
   next: { ...soft, borderRadius: 26, backgroundColor: deep.card, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, gap: 6 },
-  nextHead: { ...row, gap: 12, minHeight: 60 },
+  nextTop: { ...row, gap: 12 },
+  nextHead: { ...row, flex: 1, minWidth: 0, gap: 12, minHeight: 60 },
   nextFields: { flexDirection: 'row', gap: 14 },
   picture: { width: 60, height: 60 },
 
@@ -166,6 +167,7 @@ export const w = StyleSheet.create({
   guideArt: { marginHorizontal: -22, flexGrow: 0, flexBasis: 330, minHeight: 330 },
   guideArtShort: { flexBasis: 240, minHeight: 240 },
   guideArtSmall: { flexBasis: 190, minHeight: 190 },
+  guideArtLow: { flexBasis: 200, minHeight: 200 },
   safety: { ...soft, borderRadius: 22, backgroundColor: color.alertSoft, paddingHorizontal: 16, paddingVertical: 12, marginTop: 10 },
   part: { paddingTop: 26, gap: 8 },
   cueChoice: { ...row, ...soft, gap: 14, borderRadius: 22, minHeight: 60, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: color.surface },

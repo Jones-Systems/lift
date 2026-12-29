@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Page, PresentationProps } from '../model';
+import { warmPerson } from './body/warm';
 import { CoachPage } from './Coach';
 import { GuidePage } from './GuidePage';
 import { History } from './History';
@@ -67,6 +68,15 @@ export function Tempo({ j, opening, temporary = false, children }: PresentationP
     if (page !== 'plan') setEditing(false);
     if (page !== 'history') setFocus(undefined);
   }, [page, tabs]);
+
+  // The exercises coming up are made ready while the first page is being read.
+  const soon = own ? j.data.plan?.moves : undefined;
+  useEffect(() => {
+    const ids = [...new Set(soon?.flatMap(move => move.movement ?? []) ?? [])];
+    if (!ids.length) return undefined;
+    const wait = setTimeout(() => warmPerson(ids), 700);
+    return () => clearTimeout(wait);
+  }, [soon]);
 
   const opened = useRef(false);
   useEffect(() => {

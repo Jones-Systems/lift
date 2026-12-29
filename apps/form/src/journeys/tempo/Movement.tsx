@@ -9,6 +9,7 @@ import { setFieldLabels } from '../weight';
 import { displayNumber, parseEntry, quickStep, rangeFor, wheelRows, type WheelHandle } from '../wheel/model';
 import { wheel } from '../wheel/tokens';
 import { Wheel } from '../wheel/Wheel';
+import { Credit } from './Credit';
 import { Figure, hasFigure } from './Figure';
 import { OnLight, useTone } from './Ground';
 import { Icon } from './Icon';
@@ -51,19 +52,23 @@ export function useSoft() { return useTone() === 'deep' ? s.soft : s.muted; }
 let turned = false;
 
 /** A note stays small: written steps and every caution open over the page, so nothing on it moves. */
-export function HowTo({ j, move, style }: { j: Journey; move: Guide; style?: StyleProp<ViewStyle> }) {
-  const [open, setOpen] = useState(false);
+export function HowTo({ j, move, small = false, onOpen, style }: {
+  j: Journey; move: Guide; /** Only the mark, where a card already names the exercise. */ small?: boolean; onOpen?(open: boolean): void; style?: StyleProp<ViewStyle>;
+}) {
+  const [open, set] = useState(false);
+  const setOpen = (next: boolean) => { set(next); onOpen?.(next); };
   const dark = useTone() === 'deep';
   const guide = () => { setOpen(false); j.go('guide', { guide: move }); };
   return <View style={style}>
-    <Squeeze accessibilityRole="button" accessibilityLabel="How to" accessibilityHint="Opens the written steps." accessibilityState={{ expanded: open }}
+    <Squeeze accessibilityRole="button" accessibilityLabel={small ? 'How to do ' + move.name : 'How to'} accessibilityHint="Opens the written steps." accessibilityState={{ expanded: open }}
       aria-expanded={open} onPress={() => setOpen(true)} style={[w.key, dark && w.keyDeep]}>
-      <Icon name="info" size={20} tint={dark ? deep.ink : color.action} /><T kind="small" style={!dark && s.accent}>How to</T>
+      <Icon name="info" size={20} tint={dark ? deep.ink : color.action} />{!small && <T kind="small" style={!dark && s.accent}>How to</T>}
     </Squeeze>
     <OnLight><Sheet open={open} onClose={() => setOpen(false)} name="" title={move.name}
       footer={<Action kind="secondary" label="Full guide" onPress={guide} />}>
       <Steps steps={move.steps} />
       {move.constraints.map(text => <T key={text} style={[s.muted, s.top8]}>{text}</T>)}
+      {hasFigure(move.movement) && <Credit />}
     </Sheet></OnLight>
   </View>;
 }

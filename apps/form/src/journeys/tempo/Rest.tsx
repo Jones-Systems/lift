@@ -14,7 +14,7 @@ import { setFieldLabels, shownLoad } from '../weight';
 import { displayNumber } from '../wheel/model';
 import { Figure, hasFigure } from './Figure';
 import { Icon } from './Icon';
-import { Stepper, useGuard, usePending, useShort, useSoft } from './Movement';
+import { HowTo, Stepper, useGuard, usePending, useShort, useSoft } from './Movement';
 import { Arrive, Squeeze } from './motion';
 import { pictures } from './pictures';
 import { color, deep, s, spring } from './tokens';
@@ -128,6 +128,7 @@ function Next({ j, up, bare, ease, ahead, hold, reason }: {
   const source = move.kind.startsWith('source-');
   const tail = `${move.name}, next set`;
   return <View style={w.next}>
+    <View style={w.nextTop}>
     <Squeeze accessibilityRole="button" onPress={ahead} style={w.nextHead}
       accessibilityLabel={`Preview ${move.name} set ${number} of ${move.sets}, ${setLine(numbers, move, unit)}`}
       accessibilityHint="See the exercise while the rest keeps going.">
@@ -138,6 +139,8 @@ function Next({ j, up, bare, ease, ahead, hold, reason }: {
       </View>
       <Icon name="next" size={18} tint={deep.soft} />
     </Squeeze>
+    {!!move.movement && <HowTo j={j} move={move} small onOpen={hold} />}
+    </View>
     {!source && <View style={[w.nextFields, large && w.fieldsStack]}>
       <View style={!large && w.half}>{move.kind === 'weighted'
         ? <Stepper compact stacked={large} testID="next-load" kind="load" unit={unit} title={weightLabel} label={`Weight, ${tail}`} value={load} reason={reason} onOpen={hold}

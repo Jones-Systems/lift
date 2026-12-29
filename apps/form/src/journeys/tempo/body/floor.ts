@@ -6,7 +6,8 @@ import { EXERCISE_FILES } from '../../../features/shared/figure3d/exercises';
 import { dot, inv, RAD, rotate, sub, unit, type Vec } from '../../../features/shared/figure3d/math';
 import { phaseAt, repSeconds, type Clip } from '../../../features/shared/figure3d/motion';
 import { at, centreOfMass, createGrasp, solveArmAngles, solveFoot, solveHelpers, solveLeg, solveLegAngles, solveTrunk, type Bones } from '../../../features/shared/figure3d/solve';
-import { compileTrack, type Track } from '../../../features/shared/figure3d/track';
+import type { Track } from '../../../features/shared/figure3d/track';
+import { compile } from './compile';
 
 type Floor = 'glute-bridge' | 'dead-bug' | 'forearm-plank';
 const sides = ['L', 'R'] as const;
@@ -89,7 +90,7 @@ const smooth = (x: number) => { const t = Math.max(0, Math.min(1, x)); return t 
 /** Out and back on one side, then the same on the other, with a pause at every turn. */
 const alternate = (t: number) => { const h = (t % 0.5) * 2, k = smooth((h - 0.1) / 0.32) * (1 - smooth((h - 0.6) / 0.34)); return t < 0.5 ? k : -k; };
 
-export function compileFloor(body: Body, id: Floor): Track {
+export function compileFloor(body: Body, id: Floor): Promise<Track> {
   const exercise = { ...EXERCISE_FILES['push-up'] as unknown as Exercise, id, load: { kind: 'none', share: 0 }, tempo: tempo[id] } as Exercise;
   const place = { 'glute-bridge': bridge, 'dead-bug': bug, 'forearm-plank': plank }[id](body), hold = createGrasp(body, 'palm');
   const base = place(0);
@@ -100,5 +101,5 @@ export function compileFloor(body: Body, id: Floor): Track {
     const nothing = { hip: 0, knee: 0, ankle: 0, hipAbduction: 0, shoulder: 0, shoulderPlane: 0, elbow: 0, wrist: 0, deviation: 0, pronation: 0, scapula: 0, rotation: 0 };
     return { bones, props: { bar: null, bells: [], bench: null, fixedBar: null }, angles: { L: nothing, R: nothing }, trunk: 90, com: centreOfMass(body, bones), midfoot: base.pelvis.p, depth, phase, effort: 0 };
   } };
-  return compileTrack(body, exercise, clip);
+  return compile(body, exercise, clip);
 }

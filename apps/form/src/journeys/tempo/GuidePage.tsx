@@ -3,12 +3,17 @@ import { View } from 'react-native';
 import type { Journey } from '../model';
 import type { Guide } from '../port';
 import { useCuePlayer } from '../shared/speech';
+import { Credit } from './Credit';
+import { hasFigure } from './Figure';
 import { Icon } from './Icon';
 import { FigureStage, Steps, useShort } from './Movement';
 import { Arrive, Pop, Squeeze } from './motion';
 import { color, s } from './tokens';
 import { Action, CircleButton, Page, T, useLayout } from './ui';
 import { w } from './workout.tokens';
+
+/** Someone on the floor fills the width, not the height, so these take less of the page. */
+const low: (string | undefined)[] = ['forearm-plank', 'glute-bridge', 'dead-bug', 'push-up', 'floor-press'];
 
 /** One cue leads. It greets every set of this exercise, so choosing it takes a single tap. */
 function Cues({ j, guide }: { j: Journey; guide: Guide }) {
@@ -54,7 +59,7 @@ function GuideView({ j, guide }: { j: Journey; guide: Guide }) {
   const facts = [guide.focus, guide.equipment || guide.loadLabel, /per side/i.test(guide.loadLabel) ? 'Reps per side' : ''].filter(Boolean);
   const cues = <Cues j={j} guide={guide} />;
   const figure = !!guide.movement && <FigureStage j={j} move={guide}
-    style={[w.guideArt, short && w.guideArtShort, (cueFirst || short && large) && w.guideArtSmall]} />;
+    style={[w.guideArt, short && w.guideArtShort, low.includes(guide.movement) && w.guideArtLow, (cueFirst || short && large) && w.guideArtSmall]} />;
   return <Page id="tempo-guide" footer={working && <Action label="Back to workout" testID="primary" onPress={() => j.go('workout')} />}>
     <View style={s.header}><CircleButton icon="back" label="Back" onPress={j.back} /></View>
     <Arrive>
@@ -71,6 +76,7 @@ function GuideView({ j, guide }: { j: Journey; guide: Guide }) {
       {cues}
     </>}
     {!working && <Action kind="link" style={s.top16} label="See all exercises" onPress={() => j.go('library')} />}
+    {hasFigure(guide.movement) && <Credit />}
   </Page>;
 }
 

@@ -1,14 +1,10 @@
 // The live 3D person in a browser. It borrows the app's one person (engine.ts) while it is on screen.
-import { Asset } from 'expo-asset';
 import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { kit } from '../tokens';
 import { personEngine, type Host, type PersonEngine } from './engine';
 import type { LiveProps } from './liveProps';
-
-const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
-/** `3d=0` opens the preview as a browser without 3D drawing sees it. */
-const off = () => { try { return new URLSearchParams(window.location.search).get('3d') === '0'; } catch { return true; } };
+import { FIGURE, off } from './source.web';
 
 export function Live({ name, still, movement, playing, phase, breathe, turnable, enter, calm }: LiveProps) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), engine = useRef<PersonEngine | null>(null);

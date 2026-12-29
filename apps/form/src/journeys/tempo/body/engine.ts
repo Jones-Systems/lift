@@ -25,13 +25,13 @@ const timeOf = (scene: Scene, phase: number) => { const f = far(scene); return p
 
 export class PersonEngine {
   /** Frame times, for checks. */ readonly stats = { frames: 0, worst: 0, slow: 0 };
-  private readonly canvas = document.createElement('canvas'); private readonly renderer: PersonRenderer; private readonly scene: (id: Movement) => Scene;
+  private readonly canvas = document.createElement('canvas'); private readonly renderer: PersonRenderer; private readonly scenes: ReturnType<typeof createScenes>;
   private hosts: Host[] = []; private raf = 0; private last = 0; private seen = true; private dirty = true; private slow = 0; private air = 0;
   private row = new Float32Array(0); private finger: { id: number; x: number } | null = null;
 
   constructor(figure: Figure) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
-    this.scene = createScenes(body); this.renderer = new PersonRenderer(this.canvas, figure, body);
+    this.scenes = createScenes(body); this.renderer = new PersonRenderer(this.canvas, figure, body);
     this.renderer.scale = Math.min(2, window.devicePixelRatio || 1); this.renderer.onRestored = () => this.wake();
     Object.assign(this.canvas.style, FILL); this.canvas.setAttribute('aria-hidden', 'true');
     new IntersectionObserver((e) => { this.seen = e[e.length - 1].isIntersecting; if (this.seen) this.wake(); }).observe(this.canvas);
@@ -65,10 +65,25 @@ export class PersonEngine {
     const gone = p.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-out' }); gone.onfinish = gone.oncancel = () => p.remove();
   }
 
+  /** Works out movements before anyone asks, and lets the browser build its drawing programs, one small step at a time. */
+  async warm(ids: Movement[]): Promise<void> {
+    for (const id of ids) {
+      const scene = await this.scenes.make(id);
+      if (this.host || !this.renderer.ready || this.warmed) continue;
+      this.warmed = true; const row = new Float32Array(scene.track.row); sampleTrack(scene.track, 0, row);
+      this.renderer.render(scene, row, { w: 32, h: 32, yaw: 0, pitch: 0 }, people[scene.person], 0);
+      this.canvas.width = 1; // Nothing of this drawing may show when the canvas is first placed.
+    }
+  }
+  private warmed = false;
+
   private wake(): void { this.dirty = true; if (!this.raf && this.host) { this.last = 0; this.raf = requestAnimationFrame(this.tick); } }
   private readonly tick = (now: number): void => {
     this.raf = 0; const h = this.host; if (!h || !this.seen || document.hidden || !this.renderer.ready) return;
-    const o = h.options, dt = Math.min(100, this.last ? now - this.last : 16), scene = this.scene(o.movement); this.last = now;
+    const o = h.options, dt = Math.min(100, this.last ? now - this.last : 16), scene = this.scenes.ready(o.movement);
+    // Still being worked out: the picture underneath stays until the person can move.
+    if (!scene) { void this.scenes.make(o.movement).then(() => this.wake()); return; }
+    this.last = now;
     if (!h.camera) { const [yaw, pitch] = scene.view, from = o.enter && !o.calm ? 0.85 : 0; h.camera = { yaw: yaw - from, pitch, spin: 0 }; if (from) h.goal = yaw; }
     const c = h.camera, plays = o.playing && !o.calm && o.phase === undefined && !o.breathe; let more = plays;
     if (plays) h.t = (h.t + dt / 1000 * PACE / scene.track.seconds) % 1;
@@ -89,7 +104,7 @@ export class PersonEngine {
     if (more || this.dirty) this.raf = requestAnimationFrame(this.tick);
   };
   private paint(h: Host): void {
-    const w = this.canvas.clientWidth, height = this.canvas.clientHeight, scene = this.scene(h.options.movement), c = h.camera; if (!c || w < 2 || height < 2) return;
+    const w = this.canvas.clientWidth, height = this.canvas.clientHeight, scene = this.scenes.ready(h.options.movement), c = h.camera; if (!scene || !c || w < 2 || height < 2) return;
     if (this.row.length !== scene.track.row) this.row = new Float32Array(scene.track.row);
     sampleTrack(scene.track, h.t, this.row);
     this.renderer.render(scene, this.row, { w, h: height, yaw: c.yaw, pitch: c.pitch }, people[scene.person], this.air > 0.002 ? this.air * BREATH : 0);
