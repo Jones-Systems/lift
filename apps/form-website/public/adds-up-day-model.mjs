@@ -48,7 +48,7 @@ export const minutesBy = (plan, week) => weekMinutes(plan) * keptByWeek(plan.mis
 export const dayMinutes = plan => sum(placedList(plan).map(one => one.minutes));
 
 export const momentSum = (one, missed) => `${one.minutes} minutes × ${one.days} ${one.days === 1 ? 'day' : 'days'} × ${WEEKS - missed} weeks = ${hoursText(momentYear(one, missed))}`;
-export const yearSum = plan => `${count(weekMinutes(plan))} minutes a week × ${WEEKS - plan.missed} weeks`;
+export const yearSum = plan => `${count(weekMinutes(plan))} minutes a week ×\u00a0${WEEKS - plan.missed}\u00a0weeks`;
 export const missedText = missed => missed === 0 ? 'none' : weeksText(missed);
 export const missedNote = missed => missed ? 'Missed weeks are normal. Each leaves a gap, and the year carries on.' : 'Missed weeks are normal. Add a few and the year still climbs.';
 

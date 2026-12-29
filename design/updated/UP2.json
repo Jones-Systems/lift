@@ -6,7 +6,7 @@
   "state": "draft",
   "summary": "A whole year is written out in twelve lines and fills in day by day as you scroll, while the light behind it changes with the season.",
   "changes": [
-    "Every session is a stroke on its own date, and a longer session stands taller.",
+    "Every session is a short line on its own date, and a longer session stands taller.",
     "The hours at the end of each line are what the year adds up to by then.",
     "The example has a week of being sick and a week away, and the total keeps growing after both.",
     "Tap any week to see its dates and take it off, with Undo in the same place.",

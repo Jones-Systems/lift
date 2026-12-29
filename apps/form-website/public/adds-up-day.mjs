@@ -104,7 +104,13 @@ function paintYear(plan, year) {
 /** One quiet mark on a phone, two where there is room, and never one that would run off the edge. */
 function paintMarks(plan, scale) {
   const places = $$('[data-mark]'), marks = hourMarks(plan, scale), pitch = $('.wks', plot).offsetWidth / 52, rem = hourHeight() / 6.25;
-  const room = marks.filter(one => (one.week - 1) * pitch > (markText(one.hours).length * .52 + 1.7) * rem).slice(0, plot.clientHeight < 11 * rem ? 1 : 2);
+  // The name of a mark stands to the left of its bar, clear of the page edge and of the sum above the first weeks.
+  const low = $('[data-year-sum]').getBoundingClientRect().bottom - plot.getBoundingClientRect().top;
+  const fits = one => {
+    const left = (one.week - 1) * pitch - (markText(one.hours).length * .5 + 1.6) * rem, high = (1 - one.share) * plot.clientHeight - 1.15 * rem;
+    return left > 0 && (high > low || left > (roomy.matches ? 15 : high > low - 1.3 * rem ? 5.4 : 10.4) * rem);
+  };
+  const room = marks.filter(fits).slice(0, plot.clientHeight < 11 * rem ? 1 : 2);
   places.forEach((mark, index) => {
     const one = room[index];
     const place = one ? `--mw:${one.week};--my:${one.share}` : '';
@@ -257,7 +263,17 @@ function undo() {
   reveal(place);
 }
 
+/*
+ * After a session is added, taken out, moved or opened, the words and the page shift. A second tap meant for the
+ * button that was just there would land on another one, so taps and clicks in the day rest for a moment.
+ * Keys, plus and minus, Undo and dragging never wait.
+ */
+const REST = 600;
+let restUntil = 0, pressedAt = 0;
+const rest = () => { restUntil = performance.now() + REST; };
+document.addEventListener('pointerdown', () => { pressedAt = performance.now(); }, true);
 document.addEventListener('click', event => {
+  if (event.detail && pressedAt < restUntil && event.target.closest?.('.where-day')) return;
   const hit = selector => event.target.closest?.(selector), id = hit('[data-moment]')?.dataset.moment, press = hit('[data-step] [data-by]');
   if (press) {
     if (press.getAttribute('aria-disabled') === 'true') return;
@@ -266,17 +282,19 @@ document.addEventListener('click', event => {
     const set = store.state.placed[which];
     change(inOrder({...store.state.placed, [which]: {...set, [field]: step(field === 'days' ? DAYS : SIZES, set[field], way)}}), which, gap => gap);
   } else if (hit('[data-undo]')) undo();
-  else if (hit('[data-slice]')) { if (!carried && store.state.placed[id] && open !== id) { open = id; said = null; refresh(false); } }
-  else if (hit('[data-add]')) add(id);
-  else if (hit('[data-out]')) takeOut(id);
+  else if (hit('[data-slice]')) { if (!carried && store.state.placed[id] && open !== id) { open = id; said = null; refresh(false); rest(); } }
+  else if (hit('[data-add]')) { add(id); rest(); }
+  else if (hit('[data-out]')) { takeOut(id); rest(); }
   else if (hit('[data-open]')) {
     open = open === id ? null : id; said = null;
     refresh(false);
+    rest();
     if (open) reveal(rows[id]); else flash(rows[id], 'is-fresh');
   } else if (hit('[data-move]')) {
     const way = hit('[data-move]').dataset.move, to = freeNear(id, Number(way))?.id;
     if (!to) return;
     move(id, to);
+    rest();
     const same = $(`[data-move="${way}"]`, rows[to]);
     (same.disabled ? $('[data-open]', rows[to]) : same).focus({preventScroll: true});
   } else if (hit('[data-tick]')) {
