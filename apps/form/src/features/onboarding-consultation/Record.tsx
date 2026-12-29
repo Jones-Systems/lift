@@ -109,7 +109,7 @@ function Rule({ source, title, text }: { source: SourceId; title: string; text: 
 export function Plan({ openFirst }: { openFirst?: boolean }) {
   const f = useFlow(), { a } = f, { c } = useLook(), today = useMemo(() => new Date(), []);
   const dates = upcoming(a, today), [at, setAt] = useState(0), [openRow, setOpen] = useState<string | null>(openFirst ? 'A-legs' : null), [editing, setEditing] = useState(false);
-  const page = useRef<ScrollView | null>(null), rowsTop = useRef(0), tops = useRef<Record<string, number>>({}), { reduce } = useLook();
+  const page = useRef<ScrollView | null>(null), rowsTop = useRef(0), tops = useRef<Record<string, number>>({}), { reduce, large } = useLook();
   /** Opening or swapping an exercise brings its name to the top, so the change and its Undo are what you see. */
   const show = (key: string) => setTimeout(() => page.current?.scrollTo({ y: Math.max(0, rowsTop.current + (tops.current[key] ?? 0) - 8), animated: !reduce }), 80);
   const toggle = (key: string) => { const next = openRow === key ? null : key; setOpen(next); if (next) show(next); };
@@ -123,7 +123,7 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
         {dates.map((d, i) => <DateTab key={d.key} order={i} on={i === at} top={i === 0 ? 'First' : d.label.split(' ')[0]} date={d.date.getDate()} label={`${longDate(d.date)}, ${buildSession(d.session, a).name}`} onPress={() => { setAt(i); setOpen(null); }} testID={`plan-date-${i}`} />)}
       </ScrollView>
       <View style={r.sessionHead}>
-        <View style={r.actions}><T role="heading" accessibilityRole="header" style={r.fill}>{session.name}</T><TextLink testID="plan-edit-week" label={editing ? 'Done' : 'Days and time'} onPress={() => setEditing(!editing)} /></View>
+        <View style={large ? r.stacked : r.actions}><T role="heading" accessibilityRole="header" style={large ? undefined : r.fill}>{session.name}</T><TextLink testID="plan-edit-week" label={editing ? 'Done' : 'Days and time'} onPress={() => setEditing(!editing)} /></View>
         <T role="body" tone="soft">{`${longDate(day.date)}. ${sessionLine(session, a)}.`}</T>
         {editing ? (
           <Laid style={r.edit}>
@@ -141,13 +141,13 @@ export function Plan({ openFirst }: { openFirst?: boolean }) {
   );
 }
 function DateTab({ on, top, date, label, onPress, testID, order }: { on: boolean; top: string; date: number; label: string; onPress: () => void; testID: string; order: number }) {
-  const { c, reduce } = useLook(), v = useSharedValue(on ? 1 : 0);
+  const { c, reduce, large } = useLook(), v = useSharedValue(on ? 1 : 0);
   useEffect(() => { v.value = withTiming(on ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, v]);
   const back = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(v.value, [0, 1], [c.wash, c.green]) }));
   return (
     <Laid order={order}>
       <Pressable testID={testID} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={onPress}>
-        <Reanimated.View style={[r.date, back]}><T role="label" style={{ color: on ? c.onGreen : c.soft }}>{top}</T><T role="heading" style={{ color: on ? c.onGreen : c.ink }}>{date}</T></Reanimated.View>
+        <Reanimated.View style={[r.date, large && r.dateLarge, back]}><T role="label" style={{ color: on ? c.onGreen : c.soft }}>{top}</T><T role="heading" style={{ color: on ? c.onGreen : c.ink }}>{date}</T></Reanimated.View>
       </Pressable>
     </Laid>
   );
@@ -282,7 +282,7 @@ const r = StyleSheet.create({
   section: { paddingHorizontal: gutter, gap: 12 }, rule: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   undo: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 18, paddingLeft: 16, paddingRight: 6, marginVertical: 6 }, undoButton: { flexDirection: 'row', gap: 6, alignItems: 'center', minHeight: 46, paddingHorizontal: 12 },
   dates: { paddingHorizontal: gutter, gap: 8 }, date: { width: 62, minHeight: 68, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
-  sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
+  dateLarge: { width: 84, paddingVertical: 8 }, stacked: { alignItems: 'flex-start', gap: 2 }, sessionHead: { paddingHorizontal: gutter, gap: 4 }, actions: { flexDirection: 'row', alignItems: 'center', gap: 12 }, edit: { gap: 12, paddingVertical: 10 },
   rows: { paddingHorizontal: gutter - 14, gap: 4 }, row: { borderRadius: 26, paddingHorizontal: 14 }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }, rowMark: { width: 5, alignSelf: 'stretch', borderRadius: 3 },
   detail: { gap: 14, paddingBottom: 18 }, figure: { gap: 2 }, cues: { gap: 8 }, cue: { flexDirection: 'row', gap: 12, alignItems: 'baseline' }, cueNumber: { width: 18 },
   sets: { gap: 8 }, setLine: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' }, setLineLarge: { flexWrap: 'wrap' }, setName: { width: 40 },

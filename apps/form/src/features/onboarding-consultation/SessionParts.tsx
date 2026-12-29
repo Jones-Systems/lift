@@ -14,6 +14,10 @@ import { gutter, useLook } from './theme';
 import { Button, Laid, Pick, settle, Spoken, T, TextLink, useDeep } from './ui';
 import { UrgentCare } from './Trainer';
 
+/** Comes to rest softly. It never answers for a moment before the start, which a late first frame can ask for. */
+export const rise = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return 1 - (1 - x) ** 4; };
+const carry = (t: number) => { 'worklet'; const x = Math.min(1, Math.max(0, t)); return x < 0.5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2; };
+
 /* ---------------- time ---------------- */
 
 export type Clock = { start: () => void; stop: () => void; read: () => number; set: (seconds: number) => void };
@@ -43,7 +47,7 @@ export const RAIL = 48, BAR = 48, HEAD = RAIL + BAR + 4;
 type Group = { x: number; w: number; d: number; steps: { x: number; w: number }[] };
 /** Where every mark and set sits. The exercise on the table gets more room, so its sets open up. */
 export function railPlan(run: Run, at: number, width: number): Group[] {
-  const n = run.items.length, more = n > 1 ? 1.75 : 1, unit = (width - PAD * 2) / (n - 1 + more), tight = unit < 52, d = tight ? 24 : 28;
+  const n = run.items.length, more = n > 1 ? 1.75 : 1, unit = (width - PAD * 2) / (at < 0 ? n : n - 1 + more), tight = unit < 52, d = tight ? 24 : 28;
   let x = PAD;
   return run.items.map((item, i) => {
     const w = unit * (i === at ? more : 1), pad = tight ? 3 : 6, room = w - d - pad * 2, count = item.sets.length, gap = tight && i !== at ? 2 : 4, one = Math.max(3, (room - gap * (count - 1)) / count);
@@ -54,9 +58,9 @@ export function railPlan(run: Run, at: number, width: number): Group[] {
 }
 
 function Step({ x, w, on, now, fresh }: { x: number; w: number; on: boolean; now: boolean; fresh: boolean }) {
-  const { c, reduce } = useLook(), deep = useDeep();
+  const { c, reduce, easier } = useLook(), deep = useDeep();
   const left = useSharedValue(x), wide = useSharedValue(w), fill = useSharedValue(on && !fresh ? 1 : 0), halo = useSharedValue(0);
-  useEffect(() => { const t = { duration: reduce ? 0 : 420, easing: settle }; left.value = withTiming(x, t); wide.value = withTiming(w, t); }, [left, reduce, w, wide, x]);
+  useEffect(() => { const t = { duration: reduce ? 0 : 420, easing: rise }; left.value = withTiming(x, t); wide.value = withTiming(w, t); }, [left, reduce, w, wide, x]);
   useEffect(() => {
     const wait = fresh && on && !reduce ? 560 : 0;
     fill.value = withDelay(wait, withTiming(on ? 1 : 0, { duration: reduce ? 0 : 160 }));
@@ -65,9 +69,9 @@ function Step({ x, w, on, now, fresh }: { x: number; w: number; on: boolean; now
   const place = useAnimatedStyle(() => ({ width: wide.value, transform: [{ translateX: left.value }] }));
   const filled = useAnimatedStyle(() => ({ opacity: fill.value }));
   const lit = useAnimatedStyle(() => ({ opacity: halo.value, transform: [{ scaleX: 1 + halo.value * 0.25 }] }));
-  const light = deep ? c.glow : c.green;
+  const light = deep ? c.glow : c.green, off = deep ? '#7fa79b' : easier ? c.faint : '#b9cabf';
   return (
-    <Reanimated.View style={[p.step, { backgroundColor: now ? 'transparent' : deep ? c.deepLine : c.faint }, now && { borderWidth: 1.5, borderColor: light }, place]}>
+    <Reanimated.View style={[p.step, { backgroundColor: now ? 'transparent' : off }, now && { borderWidth: 1.5, borderColor: light }, place]}>
       <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, margin: now ? -1.5 : 0 }, filled]} />
       <Reanimated.View style={[StyleSheet.absoluteFill, p.round, { backgroundColor: light, boxShadow: `0px 0px 18px 4px ${light}` }, lit]} />
     </Reanimated.View>
@@ -75,12 +79,12 @@ function Step({ x, w, on, now, fresh }: { x: number; w: number; on: boolean; now
 }
 function Mark({ x, d, item, index, now }: { x: number; d: number; item: Item; index: number; now: boolean }) {
   const { c, reduce, text } = useLook(), deep = useDeep(), left = useSharedValue(x), done = isDone(item) && !item.out;
-  useEffect(() => { left.value = withTiming(x, { duration: reduce ? 0 : 420, easing: settle }); }, [left, reduce, x]);
+  useEffect(() => { left.value = withTiming(x, { duration: reduce ? 0 : 420, easing: rise }); }, [left, reduce, x]);
   const place = useAnimatedStyle(() => ({ transform: [{ translateX: left.value }] }));
   const full = now || done, light = deep ? c.glow : c.green, back = now ? light : done ? (deep ? c.deepLine : c.wash) : 'transparent';
   const ink = now ? (deep ? c.onGlow : c.onGreen) : deep ? (done ? c.glow : c.onDeepSoft) : done ? c.green : c.soft;
   return (
-    <Reanimated.View style={[p.mark, { width: d, height: d, borderRadius: d / 2, top: (RAIL - d) / 2, backgroundColor: back, borderWidth: full ? 0 : 1.5, borderColor: deep ? c.deepLine : c.faint }, place]}>
+    <Reanimated.View style={[p.mark, { width: d, height: d, borderRadius: d / 2, top: (RAIL - d) / 2, backgroundColor: back, borderWidth: full ? 0 : 1.5, borderColor: deep ? c.onDeepSoft : c.soft }, place]}>
       {done || item.out ? <Icon name={item.out ? 'minus' : 'check'} size="status" color={ink} /> : <T style={{ fontFamily: text('voice').fontFamily, fontSize: 16, lineHeight: 20, color: ink }} maxFontSizeMultiplier={1}>{index + 1}</T>}
     </Reanimated.View>
   );
@@ -140,7 +144,7 @@ export type Rect4 = { x: number; y: number; w: number; h: number };
 export function Flight({ from, to, onDone }: { from: Rect4; to: Rect4; onDone: () => void }) {
   const { c } = useLook(), t = useSharedValue(0), end = useRef(onDone); end.current = onDone;
   useEffect(() => {
-    t.value = withTiming(1, { duration: 620, easing: Easing.bezier(0.5, 0.02, 0.2, 1) });
+    t.value = withTiming(1, { duration: 620, easing: carry });
     const id = setTimeout(() => end.current(), 760);
     return () => clearTimeout(id);
   }, [t]);
@@ -175,6 +179,20 @@ export function BigStepper({ value, unit, what, onStep, testID }: { value: numbe
       </View>
       {button(1)}
     </View>
+  );
+}
+
+/** One plain answer on the deep side. The chosen one darkens, so it reads whatever light stands behind it. */
+export function FeelRow({ title, selected, onPress, testID }: { title: string; selected: boolean; onPress: () => void; testID: string }) {
+  const { c, reduce } = useLook(), on = useSharedValue(selected ? 1 : 0);
+  useEffect(() => { on.value = withTiming(selected ? 1 : 0, { duration: reduce ? 0 : 240, easing: settle }); }, [on, reduce, selected]);
+  const back = useAnimatedStyle(() => ({ opacity: on.value })), dot = useAnimatedStyle(() => ({ transform: [{ scale: on.value }] }));
+  return (
+    <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [p.feelRow, { opacity: pressed ? 0.75 : 1 }]}>
+      <Reanimated.View style={[StyleSheet.absoluteFill, p.feelBack, { backgroundColor: c.deep, borderColor: c.deepLine }, back]} />
+      <View style={[p.feelRing, { borderColor: selected ? c.glow : c.onDeepSoft }]}><Reanimated.View style={[p.feelDot, { backgroundColor: c.glow }, dot]} /></View>
+      <T role="answer" style={p.fill}>{title}</T>
+    </Pressable>
   );
 }
 
@@ -393,7 +411,7 @@ function SetLight({ order, share, label }: { order: number; share: number; label
   }, [halo, order, reduce, v]);
   const drawn = useAnimatedStyle(() => ({ width: `${v.value * 100}%` })), lit = useAnimatedStyle(() => ({ opacity: halo.value }));
   return (
-    <View style={[p.lightCell, { flex: share }]} accessible accessibilityLabel={label}>
+    <View style={[p.lightCell, { flex: share, backgroundColor: c.deepLine }]} accessible accessibilityLabel={label}>
       <Reanimated.View style={[p.light, { backgroundColor: c.glow }, drawn]}><Reanimated.View style={[StyleSheet.absoluteFill, p.round, { boxShadow: `0px 0px 16px 3px ${c.glow}` }, lit]} /></Reanimated.View>
     </View>
   );
@@ -480,12 +498,13 @@ const p = StyleSheet.create({
   flight: { position: 'absolute', left: 0, top: 0 },
   bigStepper: { flexDirection: 'row', alignItems: 'center' }, stepButton: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center' }, bigValue: { minWidth: 66, alignItems: 'center' },
   changed: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 22, paddingLeft: 16, paddingRight: 4, paddingVertical: 2, minHeight: 48 }, undo: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  feelRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, paddingHorizontal: 14 }, feelBack: { borderRadius: 27, borderWidth: 1 }, feelRing: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, feelDot: { width: 12, height: 12, borderRadius: 6 },
   choice: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8, borderRadius: 22 }, here: { borderRadius: 22, marginHorizontal: -14, paddingHorizontal: 14 },
   areas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, hurts: { gap: 12 }, reply: { gap: 6 },
   ask: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, askText: { flex: 1, minHeight: 48, fontFamily: 'AtkinsonNext400', fontSize: 18 }, send: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   warm: { paddingHorizontal: gutter, paddingTop: 4, paddingBottom: 16, gap: 14 }, warmHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, warmRow: { gap: 8, paddingVertical: 10, minHeight: 60 }, warmLine: { flexDirection: 'row', alignItems: 'center', gap: 12 }, warmNote: { gap: 4, minHeight: 74, paddingTop: 6 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden' }, trackFill: { height: 4, borderRadius: 2 },
-  finish: { paddingHorizontal: gutter, paddingBottom: 18, gap: 18 }, lights: { gap: 6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 26 }, lightName: { width: '44%' }, lightSets: { flex: 1, flexDirection: 'row', gap: 6 }, lightCell: { height: 6, minWidth: 4 }, light: { height: 6, borderRadius: 3 },
+  finish: { paddingHorizontal: gutter, paddingBottom: 18, gap: 18 }, lights: { gap: 6 }, lightRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 26 }, lightName: { width: '44%' }, lightSets: { flex: 1, flexDirection: 'row', gap: 6 }, lightCell: { height: 6, minWidth: 4, borderRadius: 3 }, light: { height: 6, borderRadius: 3 },
   sum: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: 10 }, foot: { paddingHorizontal: gutter, paddingTop: 8, gap: 4 },
   historyBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 10 }, back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }, history: { paddingHorizontal: gutter, paddingBottom: 20, gap: 20 },
   figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 34, rowGap: 10 }, entry: { gap: 6 }, entrySets: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, entrySet: { minHeight: 36, borderRadius: 18, paddingHorizontal: 14, justifyContent: 'center' },

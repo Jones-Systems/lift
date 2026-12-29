@@ -136,7 +136,7 @@ function DeepLight() {
 }
 
 function Header() {
-  const { c, reduce } = useLook(), f = useFlow(), at = screenOf(f.screen), deep = at.side === 'deep';
+  const { c, reduce, large } = useLook(), f = useFlow(), at = screenOf(f.screen), deep = at.side === 'deep';
   const order = route(f.a).filter((id) => screenOf(id).part >= 0), done = (order.indexOf(f.screen) + 1) / order.length;
   const fill = useSharedValue(done), tone = useSharedValue(deep ? 1 : 0);
   useEffect(() => { fill.value = withTiming(done, { duration: reduce ? 0 : 520, easing: settle }); tone.value = withTiming(deep ? 1 : 0, { duration: reduce ? 0 : 300 }); }, [deep, done, fill, reduce, tone]);
@@ -149,7 +149,7 @@ function Header() {
       <View style={st.headerRow}>
         <Pressable testID="consult-back" accessibilityRole="button" accessibilityLabel={f.returning ? 'Back to where you were' : 'Back'} onPress={f.back} style={st.headerButton}><Icon name="arrow-left" size="standard" color={ink} /></Pressable>
         <View style={st.fill} accessible accessibilityRole="header">
-          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? 'Changing one answer' : `Part ${at.part + 1} of 5 · ${PARTS[at.part as 0]}`}</T>
+          <T role="label" tone={at.part < 0 ? 'soft' : 'ink'} numberOfLines={1} style={st.center} maxFontSizeMultiplier={1.4}>{at.part < 0 ? 'Before we begin' : f.returning ? (large ? 'One answer' : 'Changing one answer') : `Part ${at.part + 1} of 5${large ? '' : ` · ${PARTS[at.part as 0]}`}`}</T>
         </View>
         <Pressable testID="consult-notes" accessibilityRole="button" accessibilityLabel="Meeting notes" onPress={() => f.open({ title: 'Meeting notes', body: <NotesSheet />, testID: 'consult-notes-sheet' })} style={st.notesButton}><T role="label" tone="green" maxFontSizeMultiplier={1.3} style={st.under}>Notes</T></Pressable>
       </View>

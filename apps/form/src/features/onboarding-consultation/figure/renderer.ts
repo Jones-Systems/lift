@@ -138,7 +138,7 @@ void main(){
   // Loose ends, so the lower edge is not cut with scissors and a ruler.
   if(tip<mix(.002,.006,vExtra.w)*noise(vec3((across+wave)*900.,2.,3.))+.0012*fine) discard;
   vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(!gl_FrontFacing) N=-N; vec3 T=normalize(vec3(0.,-1.,0.)-N*dot(vec3(0.,-1.,0.),N)), B=cross(N,T); N=normalize(N+B*((fine-.5)*.55+(band-.5)*.7));
-  vec3 h=mix(lin(uHair),lin(uFleck),ramp(.3,.8,band*.45+wide*.35+uFlecks*.4-.1)); h*=.55+.5*fine+.28*band;
+  vec3 h=mix(lin(uHair),lin(uFleck),ramp(.2,1.,band*.35+wide*.4+uFlecks*.4-.05)); h*=.7+.36*fine+.2*band;
   float nl=dot(N,uL), sh=shade(vShadow), key=max((nl+.25)/1.25,0.)*mix(1.,sh,ramp(-.1,.25,nl)), ao=vExtra.x*mix(.55,1.,ramp(0.,.03,along+.012)); vec3 sky=mix(lin(uGround)*.6,lin(uSky),N.y*.5+.5), H=normalize(uL+V);
   float th=dot(T,H), gleam=pow(max(0.,sqrt(max(0.,1.-th*th))),46.)*max(nl,0.)*sh; vec3 c=h*(key*DAY+sky*ao*AIR)+lin(uSky)*gleam*.055*(.5+fine); if(!gl_FrontFacing) c*=.6;
   col=vec4(film(c),1.);
@@ -256,7 +256,10 @@ export class PersonRenderer {
   /** Distance at which the whole movement fits. It hardly depends on the way the person is turned, so turning never zooms. */
   private view(p: Picture): { vp: M4; eye: number[]; middle: number[] } {
     const b = p.move.bounds, aspect = p.w / p.h, { yaw, pitch } = p.camera, cy = Math.sin(yaw), cz = Math.cos(yaw), deep = (b.z1 - b.z0) / 2, wide = Math.abs(cz) * b.r + Math.abs(cy) * deep, tall = (b.y1 - b.y0) / 2 * Math.cos(pitch) + Math.abs(Math.sin(pitch)) * Math.max(deep, b.r) * 0.6;
-    const back = Math.abs(cz) * deep + Math.abs(cy) * b.r, dist = Math.max(tall, wide / aspect) / Math.tan(FOV / 2) * 1.045 + back * 0.5, c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], cp = Math.cos(pitch);
+    const back = Math.abs(cz) * deep + Math.abs(cy) * b.r, c = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], cp = Math.cos(pitch), sp = Math.sin(pitch), half = Math.tan(FOV / 2);
+    let dist = Math.max(tall, wide / aspect) / half * 1.045 + back * 0.5;
+    // A table leg may stand nearer to the camera than the person does, so every corner of the furniture has to fit as well.
+    for (const f of p.move.furniture) for (const [i, j, k] of CORNERS) { const x = f.at[0] + i * f.half[0], y = f.at[1] - c[1] + j * f.half[1], z = f.at[2] - c[2] + k * f.half[2], ahead = cy * x + cz * z; dist = Math.max(dist, ahead * cp + y * sp + 1.05 * Math.max(Math.abs(cz * x - cy * z) / aspect, Math.abs(y * cp - ahead * sp)) / half); }
     const eye = [c[0] + cy * cp * dist, c[1] + Math.sin(pitch) * dist, c[2] + cz * cp * dist];
     return { vp: mulM(perspective(FOV, aspect, Math.max(0.1, dist - 4), dist + 6), lookAt(eye, c)), eye, middle: c };
   }
@@ -308,4 +311,5 @@ export class PersonRenderer {
     for (const f of move.furniture) put(this.shapes.box, placeAlong(f.at, f.along, f.half), f.paint, f.paint === 'wood' ? 0.12 : 0.4);
   }
 }
+const CORNERS = [-1, 1].flatMap((i) => [-1, 1].flatMap((j) => [-1, 1].map((k) => [i, j, k])));
 const norm = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };

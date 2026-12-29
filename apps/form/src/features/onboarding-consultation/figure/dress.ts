@@ -81,7 +81,7 @@ function web(count: number, f: Uint32Array): { start: Uint32Array; next: Uint32A
 }
 type Web = ReturnType<typeof web>;
 function even(x: Float32Array, w: Web, wide: number, passes: number, pull: number): Float32Array {
-  const n = w.start.length - 1, sum = new Float64Array(wide), { start, next } = w; let a = x, b = new Float32Array(x.length);
+  const n = w.start.length - 1, sum = new Float64Array(wide), { start, next } = w; let a: Float32Array = x, b: Float32Array = new Float32Array(x.length);
   for (let pass = 0; pass < passes; pass += 1) {
     for (let v = 0; v < n; v += 1) {
       const s = start[v], e = start[v + 1], o = v * wide; sum.fill(0);
@@ -171,11 +171,11 @@ function locks(fig: Figure, at: Place[], cut: Cut): Skin | null {
   const ROWS = 44, pos: number[] = [], base: number[] = [], extra: number[] = [], f: number[] = [];
   for (let a = 0; a <= AZ; a += 1) {
     // Counted from the middle of the forehead. The parting lies a little to one side.
-    const az = (a % AZ / AZ - 0.5) * 2 * Math.PI, off = Math.abs(az), open = 1 - smooth(0.85, 1.5, off), brow = 1.66 + cut.hair.line - 0.036 * Math.min(1.6, Math.abs((az - 0.28) / 0.95) ** 1.7), end = falls + (brow - falls) * open - 0.012 * smooth(1.6, 3.1, off);
+    const az = (a % AZ / AZ - 0.5) * 2 * Math.PI, off = Math.abs(az), open = 1 - smooth(0.85, 1.5, off), brow = 1.682 + cut.hair.line - 0.085 * Math.min(1.3, Math.abs((az - 0.3) / 1.05) ** 1.35), end = falls + (brow - falls) * open - 0.012 * smooth(1.6, 3.1, off);
     const full = cut.hair.side * smooth(0.4, 1.2, off) + 0.007, elEnd = end > C[1] ? Math.asin(Math.min(0.99, (end - C[1]) / 0.118)) : 0, drop = Math.max(0, C[1] - end), arc = (Math.PI / 2 - elEnd) * 0.1, whole = arc + drop;
     for (let r = 0; r <= ROWS; r += 1) {
       const s = r / ROWS * whole, el = s < arc ? Math.PI / 2 - s / 0.1 : 0, hang = Math.max(0, s - arc), k = drop ? hang / drop : 0, edge = smooth(whole, whole - 0.02, s);
-      const lock = 0.0016 * Math.sin(a * 0.9 + 2 * Math.sin(a * 0.31)) * smooth(0.02, 0.09, s) + 0.0009 * Math.sin(a * 2.1), body = (cut.hair.top * smooth(0.2, 1.3, el) + full * (1 - smooth(0.5, 1.4, el)) + lock) * (0.35 + 0.65 * edge) + 0.0035 * open;
+      const lock = 0.0016 * Math.sin(17 * az + 2 * Math.sin(6 * az)) * smooth(0.02, 0.09, s) + 0.0009 * Math.sin(40 * az), body = (cut.hair.top * smooth(0.2, 1.3, el) + full * (1 - smooth(0.5, 1.4, el)) + lock) * (0.35 + 0.65 * edge) + 0.0035 * open;
       const part = 0.0035 * Math.exp(-(((Math.sin(az) * Math.cos(el) * 0.1 - 0.026) / 0.004) ** 2)) * smooth(0.5, 0.9, el) * (Math.cos(az) > -0.3 ? 1 : 0), R = radius(a, el) + body - part, flat = R * Math.cos(el) * (1 + 0.05 * Math.sin(Math.PI * Math.min(1, k * 1.1))) - 0.016 * k * k;
       pos.push(C[0] + Math.sin(az) * flat, C[1] + R * Math.sin(el) - hang, C[2] + Math.cos(az) * flat); base.push(az * 0.1, s, 0); extra.push(0.62 + 0.38 * smooth(1, 0.4, k), 0, whole - s, 1 - smooth(0, 0.25, open));
       if (a && r) { const p = a * (ROWS + 1) + r, q = p - ROWS - 1; f.push(p, q - 1, q, p, p - 1, q - 1); }

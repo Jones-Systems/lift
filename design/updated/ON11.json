@@ -90,8 +90,24 @@
       "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=keep"
     },
     {
-      "title": "First session",
-      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session"
+      "title": "First session: warm-up",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.warmup"
+    },
+    {
+      "title": "First session: a set",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.set"
+    },
+    {
+      "title": "First session: rest",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.rest"
+    },
+    {
+      "title": "First session: finished",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.finish"
+    },
+    {
+      "title": "First session: history",
+      "path": "?gallery=1&page=onboarding-consultation&chrome=0&state=session.history"
     }
   ]
 }
