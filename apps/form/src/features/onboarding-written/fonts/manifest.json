@@ -1,0 +1,42 @@
+[
+  {
+    "alias": "WrittenDisplay",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/Newsreader[opsz,wght].ttf",
+    "axes": {
+      "opsz": 44,
+      "wght": 420
+    },
+    "sha256": "2b6f795c0b8e3a217b98b06c194269dbbd01358410da3098730c5e6e8ef30ef7",
+    "license": "newsreader-OFL.txt"
+  },
+  {
+    "alias": "WrittenText",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/Newsreader[opsz,wght].ttf",
+    "axes": {
+      "opsz": 17,
+      "wght": 420
+    },
+    "sha256": "7e56b07f373b8a13f4cd40eaaeb374cb5af8d992697f4db955bb8f0be89e685a",
+    "license": "newsreader-OFL.txt"
+  },
+  {
+    "alias": "WrittenTextMedium",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/Newsreader[opsz,wght].ttf",
+    "axes": {
+      "opsz": 17,
+      "wght": 600
+    },
+    "sha256": "028bc924bf75f432bf93eb4969bc9c3d0146db8687d30399ff2d7689a3ff502a",
+    "license": "newsreader-OFL.txt"
+  },
+  {
+    "alias": "WrittenItalic",
+    "source": "https://raw.githubusercontent.com/google/fonts/main/ofl/newsreader/Newsreader-Italic[opsz,wght].ttf",
+    "axes": {
+      "opsz": 20,
+      "wght": 420
+    },
+    "sha256": "e01b27002fa7caf3957ea8341b8dd4e414b6748e83576c8591b3406882daafc1",
+    "license": "newsreader-OFL.txt"
+  }
+]

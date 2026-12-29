@@ -1,0 +1,221 @@
+// The words of the document. `sentence` writes the line an answer turns into; `reason` writes what stands beneath it.
+import {
+  DAYS, DAY_NAME, dateText, firstDumbbell, firstWorkout, PART, warmUpMinutes, weightText,
+  type Age, type Answers, type Area, type Goal, type Health, type Kit, type Minutes, type Place, type Question, type Start,
+} from './model';
+import type { SourceId } from './sources';
+
+/** A run of words. `answer` came from the person; `blank` is still to be written. */
+export type Seg = Readonly<{ t: string; kind?: 'answer' | 'blank'; to?: Question }>;
+export type Note = Readonly<{ label: string; text: string; source?: SourceId }>;
+
+export const list = (items: readonly string[]): string => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+const said = (t: string, to: Question): Seg => ({ t, kind: 'answer', to });
+const blank = (t: string): Seg => ({ t, kind: 'blank' });
+
+export const GOALS: readonly { id: Goal; label: string }[] = [
+  { id: 'everyday', label: 'Everyday strength' }, { id: 'joints', label: 'Joints and back' }, { id: 'independent', label: 'Staying independent' }, { id: 'muscle', label: 'More muscle' },
+  { id: 'family', label: 'Keeping up with family' }, { id: 'comeback', label: 'Coming back after a break' },
+];
+const GOAL_TEXT: Record<Goal, string> = {
+  everyday: 'everyday strength', joints: 'looking after your joints and back', independent: 'staying independent', muscle: 'building muscle', family: 'keeping up with family', comeback: 'coming back after a break',
+};
+const GOAL_WHY: Record<Goal, Note> = {
+  everyday: { label: 'Why form fits', text: 'Stairs, shopping, a heavy door, the floor and back up again. Your workouts are made of the movements behind those jobs.' },
+  joints: { label: 'Why form fits', text: 'Guidelines name exercise as core care for knee and hip osteoarthritis. So we adjust a movement around a sore joint before we take it away.', source: 'joints' },
+  independent: { label: 'Why form fits', text: 'Resistance training improved strength, power, balance and walking speed in healthy adults. Your plan trains all four.', source: 'review' },
+  muscle: { label: 'Why form fits', text: 'Muscle keeps responding. In a 12-week program, adults over 85 gained as well as people aged 65 to 75.', source: 'eighties' },
+  family: { label: 'Why form fits', text: 'Lifting, carrying and getting down to the floor are strength jobs, so your workouts train them directly.' },
+  comeback: { label: 'Why form fits', text: 'After ten weeks off, people regained their strength quickly. That was weeks, not years, so we start you light and move up as you log.', source: 'break' },
+};
+/** An ordinary day some way into the plan. A picture of the aim, never a promise. */
+export const GOAL_LIFE: Record<Goal, string> = {
+  everyday: 'The shopping comes in from the car in one trip. You only notice once it is on the counter.',
+  joints: 'You get out of a low chair and it takes no thought. You were in the middle of a sentence.',
+  independent: 'The heavy pan, the top shelf, the high step onto the bus. You do them, and nobody offers to help.',
+  muscle: 'A jacket sits better across your shoulders, and the suitcase goes into the locker on the first try.',
+  family: 'Someone small wants picking up. You pick them up, and carry on talking.',
+  comeback: 'It is a Tuesday evening and you train, because that is what you do on Tuesdays.',
+};
+
+export const STARTS: readonly { id: Start; label: string; detail: string }[] = [
+  { id: 'new', label: 'New to it', detail: 'I haven’t trained with weights before' },
+  { id: 'returning', label: 'On and off', detail: 'I’ve done some, but not lately' },
+  { id: 'regular', label: 'Most weeks', detail: 'I train regularly now' },
+];
+export const MINUTE_CHOICES: readonly Minutes[] = [20, 30, 45, 60];
+export const PLACES: readonly { id: Place; label: string }[] = [{ id: 'home', label: 'At home' }, { id: 'gym', label: 'At a gym' }, { id: 'both', label: 'Both' }];
+export const KITS: readonly { id: Kit; label: string; text: string }[] = [
+  { id: 'dumbbells', label: 'Dumbbells', text: 'dumbbells' }, { id: 'bands', label: 'Bands', text: 'bands' }, { id: 'chair', label: 'Sturdy chair', text: 'a sturdy chair' },
+  { id: 'machines', label: 'Machines', text: 'machines' }, { id: 'barbell', label: 'Barbell', text: 'a barbell' }, { id: 'none', label: 'Nothing yet', text: 'no equipment' },
+];
+export const AREAS: readonly { id: Area; label: string; text: string }[] = [
+  { id: 'knees', label: 'Knees', text: 'knees' }, { id: 'back', label: 'Lower back', text: 'lower back' }, { id: 'shoulders', label: 'Shoulders', text: 'shoulders' }, { id: 'hips', label: 'Hips', text: 'hips' },
+  { id: 'neck', label: 'Neck', text: 'neck' }, { id: 'wrists', label: 'Wrists', text: 'wrists' }, { id: 'ankles', label: 'Ankles', text: 'ankles' }, { id: 'balance', label: 'Balance', text: 'balance' },
+];
+export const HEALTHS: readonly { id: Health; label: string; detail?: string }[] = [
+  { id: 'none', label: 'Neither of these' },
+  { id: 'known', label: 'A known condition', detail: 'Heart, metabolic (such as diabetes) or kidney' },
+  { id: 'symptoms', label: 'Symptoms with effort', detail: 'Such as chest discomfort, dizziness or unusual breathlessness' },
+];
+export const AGES: readonly { id: Age; label: string }[] = [{ id: '35', label: '35–44' }, { id: '45', label: '45–54' }, { id: '55', label: '55–64' }, { id: '65', label: '65 or over' }];
+const AGE_TEXT: Record<Age, string> = { 35: '35 to 44', 45: '45 to 54', 55: '55 to 64', 65: '65 or over', private: '' };
+
+const areaText = (a: Answers) => list(AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.text));
+export const daysText = (a: Answers) => list(DAYS.filter((d) => a.days.includes(d)).map((d) => DAY_NAME[d]));
+
+/** What each tray asks. */
+export const ASK: Record<Question, { ask: string; hint?: string; need: string; why?: string }> = {
+  want: { ask: 'What is this plan for?', hint: 'Choose one or two.', need: 'Choose one to continue', why: 'Your first choice shapes the order of the movements and the words we use. A second one is welcome. You can change both later.' },
+  look: { ask: 'How should it read?', hint: 'It changes every screen from here on.', need: 'Choose one to continue' },
+  start: { ask: 'How much have you trained?', need: 'Choose one to continue', why: 'This sets how light the first weights are, how many sets you do and how much we explain.' },
+  week: { ask: 'Which days, and how long?', hint: 'Two or three days is a good beginning.', need: 'Choose your days and a length' },
+  place: { ask: 'Where will you train?', need: 'Choose a place to continue', why: 'We only choose movements you can do with what you have. You can change this any time, for example when you travel.' },
+  careful: { ask: 'Anything we should work around?', hint: 'Old injuries, sore spots or surgeries.', need: 'Choose an area, or none', why: 'We ask so the plan can change a movement before it bothers you. This isn’t a diagnosis. Your answer stays on this phone until you choose to save your plan, and you can skip it.' },
+  change: { ask: 'Is any of it new, severe or getting worse?', need: 'Choose one to continue', why: 'If it is, we’ll suggest getting it checked first. Form can’t assess symptoms.' },
+  health: { ask: 'Do you have either of these?', need: 'Choose one to continue', why: 'Sports-medicine guidance suggests that people with these speak with a clinician before starting. We don’t need to know which condition. It stays on this phone until you save, and you can skip it.' },
+  body: { ask: 'Two details, if you’d like', hint: 'Used for your warm-up and first dumbbells. Nothing else.', need: 'Add one, or skip', why: 'Your age sets the length of the warm-up. Your weight gives a cautious first guess for the dumbbells. We don’t ask for your height, because nothing in the plan uses it.' },
+};
+
+export function sentence(q: Question, a: Answers): Seg[] {
+  switch (q) {
+    case 'want':
+      if (!a.goals.length) return [{ t: 'This plan is for' }, blank('what matters to you')];
+      return [{ t: 'This plan is for' }, said(a.goals.length === 1 ? `${GOAL_TEXT[a.goals[0]]}.` : GOAL_TEXT[a.goals[0]], 'want'), ...(a.goals.length > 1 ? [{ t: 'and' }, said(`${GOAL_TEXT[a.goals[1]]}.`, 'want')] : [])];
+    case 'look':
+      return a.look === null ? [{ t: 'It is set in' }, blank('your choice of type')]
+        : a.look === 'standard' ? [{ t: 'It is set in' }, said('standard type,', 'look'), { t: 'and you can change that whenever you like.' }]
+          : [{ t: 'It is set in' }, said('larger type with stronger contrast,', 'look'), { t: 'and you can change that whenever you like.' }];
+    case 'start':
+      if (!a.start) return [{ t: 'With weights, you' }, blank('have trained this much')];
+      return a.start === 'new' ? [{ t: 'With weights, you' }, said('are starting fresh,', 'start'), { t: 'so each movement is taught before any weight is added.' }]
+        : a.start === 'returning' ? [{ t: 'With weights, you' }, said('have trained on and off,', 'start'), { t: 'so you begin lighter than you remember.' }]
+          : [{ t: 'With weights, you' }, said('train most weeks,', 'start'), { t: 'so the first workout finds your current level.' }];
+    case 'week':
+      return [{ t: 'You train on' }, a.days.length ? said(a.days.length === 7 ? 'every day,' : `${daysText(a)},`, 'week') : blank('these days,'), { t: 'for about' }, a.minutes ? said(`${a.minutes} minutes.`, 'week') : blank('this long')];
+    case 'place': {
+      if (!a.place) return [{ t: 'You train' }, blank('here,'), { t: 'with' }, blank('what you have')];
+      const where = a.place === 'home' ? 'at home' : a.place === 'gym' ? 'at a gym' : 'at home and at a gym', kit = KITS.filter((k) => a.kit.includes(k.id)).map((k) => k.text);
+      return [{ t: 'You train' }, said(`${where},`, 'place'), { t: 'with' }, kit.length ? said(`${list(kit)}.`, 'place') : blank('what you have')];
+    }
+    case 'careful':
+      if (a.areasPrivate) return [{ t: 'You’d' }, said('rather not say', 'careful'), { t: 'what needs care. You can add it whenever you like.' }];
+      if (!a.areasSaid) return [{ t: 'We take care with' }, blank('anything that bothers you')];
+      return a.areas.length ? [{ t: 'We take care with' }, said(`your ${areaText(a)}.`, 'careful')] : [{ t: 'There is' }, said('nothing to work around', 'careful'), { t: 'today. If that changes, so does the plan.' }];
+    case 'change':
+      if (!a.change) return [{ t: `Your ${areaText(a)}:` }, blank('new, or known for a while')];
+      return a.change === 'no' ? [{ t: `Your ${areaText(a)}:` }, said('it has been like this for a while,', 'change'), { t: 'so we adjust and carry on.' }]
+        : [{ t: `Your ${areaText(a)}:` }, said(a.change === 'yes' ? 'it is new, severe or getting worse,' : 'you aren’t sure if it is getting worse,', 'change'), { t: 'so get it checked before you train it.' }];
+    case 'health':
+      switch (a.health) {
+        case null: return [{ t: 'Before you begin,' }, blank('two questions about your health')];
+        case 'none': return [{ t: 'You know of' }, said('no heart, metabolic or kidney condition,', 'health'), { t: 'and have no symptoms with effort.' }];
+        case 'known': return [{ t: 'You have' }, said('a heart, metabolic or kidney condition,', 'health'), { t: 'so speak with your clinician before the first workout.' }];
+        case 'symptoms': return [{ t: 'You notice' }, said('symptoms with effort,', 'health'), { t: 'so see a clinician before the first workout.' }];
+        default: return [{ t: 'You’d' }, said('rather not say', 'health'), { t: 'whether you have a heart, metabolic or kidney condition. If you do, speak with a clinician first.' }];
+      }
+    case 'body': {
+      const age = a.age && a.age !== 'private' ? AGE_TEXT[a.age] : null, weight = a.weight !== null ? weightText(a.weight, a.unit) : null;
+      if (a.age === 'private' && !weight) return [{ t: 'You’d' }, said('rather not add', 'body'), { t: 'your age or weight. The plan works without them.' }];
+      if (!age && !weight) return [{ t: 'You are' }, blank('this age'), { t: 'and weigh' }, blank('this much')];
+      if (age && weight) return [{ t: 'You are' }, said(age, 'body'), { t: 'and weigh' }, said(`${weight}.`, 'body')];
+      return age ? [{ t: 'You are' }, said(`${age}.`, 'body')] : [{ t: 'You weigh' }, said(`${weight}.`, 'body')];
+    }
+  }
+}
+
+/** The part of the document under the sentence: what the answer changed, and why. */
+export function reasons(q: Question, a: Answers): Note[] {
+  const names = firstWorkout(a).map((r) => r.move.name.toLowerCase());
+  switch (q) {
+    case 'want': return a.goals.length ? [GOAL_WHY[a.goals[0]], { label: 'What life can look like', text: GOAL_LIFE[a.goals[0]] }] : [];
+    case 'look': return a.look ? [{ label: 'What this changes', text: a.look === 'clear' ? 'Larger letters, a white page and stronger edges on every screen, including your workouts.' : 'The plan stays as it is. Your phone’s own text size still applies.' }] : [];
+    case 'start':
+      return a.start ? [{
+        label: 'What the first workouts feel like',
+        text: `${a.start === 'regular' ? 'Probably easier than your usual, while we learn your weights.' : 'Slower and lighter than you may expect.'} Some soreness in the day or two after is normal. In studies, minor complaints were a little more common with exercise, and serious harm was not.`,
+        source: 'harm',
+      }] : [];
+    case 'week': {
+      const n = a.days.length;
+      if (!n) return [];
+      const missed: Note = { label: 'When a week goes wrong', text: 'It will, and that is fine. Missing one day didn’t set people back in a study of new habits. The plan waits where you left it.', source: 'habit' };
+      if (n === 1) return [{ label: 'Why this works', text: 'One day is a real start. Doing some activity, even below the guidelines, was linked to a lower risk of early death than doing none.', source: 'some' }, missed];
+      if (n === 2) return [{ label: 'Why this works', text: 'Two days is what the World Health Organization recommends as a minimum for strength.', source: 'who' }, missed];
+      if (n === 3) return [{ label: 'Why this works', text: 'The World Health Organization recommends at least two days. Three leaves you one to spare.', source: 'who' }, missed];
+      return [{ label: 'A thought', text: `${n === 7 ? 'Every day' : `${n} days`} is a lot to begin with. Two or three leaves more room to recover, and you can add days later.`, source: 'who' }, missed];
+    }
+    case 'place': return a.place && a.kit.length ? [{ label: 'What this changes', text: `Your first workout is now ${list(names)}.` }] : [];
+    case 'careful':
+      if (a.areas.length) return [{ label: 'What this changes', text: careText(a) }];
+      return a.areasSaid ? [{ label: 'What this changes', text: `Nothing is taken out. Your first workout stays ${list(names)}.` }] : [];
+    case 'change':
+      return a.change === null ? [] : a.change === 'no' ? [{ label: 'What happens next', text: 'You’ll be asked how it feels after each workout. If something hurts, you can swap it on the spot.' }]
+        : [{ label: 'Until then', text: `New, severe or worsening pain should be checked by a clinician before you train it. Until then, skip movements that load your ${areaText(a)}. We’ve put them on hold in your plan.` }];
+    case 'health':
+      return a.health === null ? [] : a.health === 'none' ? [{ label: 'Why we asked', text: 'Sports-medicine guidance no longer sends everyone to a doctor first. It would still advise a check for about half of adults over 40.', source: 'check' }]
+        : [{ label: 'What this changes', text: 'Your plan is written and waits for you. We’ll remind you of this before the first workout. Form doesn’t replace a clinician.', source: 'check' }];
+    case 'body': {
+      const bell = firstDumbbell(a), out: Note[] = [];
+      if (a.age && a.age !== 'private') out.push({ label: 'What your age changes', text: `Your warm-up takes ${warmUpMinutes(a)} minutes${a.age === '65' ? ' and includes standing balance' : ''}. That is our choice, not a finding. The weights still go up: adults 50 and over got 24 to 33% stronger in pooled trials.`, source: 'fifty' });
+      if (a.weight !== null) out.push({ label: 'What your weight changes', text: bell && a.kit.includes('dumbbells') ? `We suggest starting with dumbbells of about ${bell}. It is a careful guess, and your first set corrects it.` : 'It helps us suggest a first weight whenever you pick up dumbbells. Your first set corrects it.' });
+      return out;
+    }
+  }
+}
+
+function careText(a: Answers): string {
+  const by: Partial<Record<Area, string>> = {
+    knees: a.kit.includes('chair') ? 'Squats go down to a chair, so your knees meet the same bend every time.' : 'Squats go only as deep as your knees are happy with.',
+    back: 'Picking up from the floor starts as a bridge, with your lower back supported.', shoulders: 'Pressing happens on the floor, which stops the movement early.', hips: 'Squats and hinges stay in the range you find comfortable.',
+    neck: 'Nothing is lifted overhead or held on the shoulders.', wrists: 'You press with dumbbells, so your wrists stay straight.', ankles: 'Calf raises are done with a hand on the wall.', balance: 'Standing work is done next to a chair or a wall.',
+  };
+  return AREAS.filter((x) => a.areas.includes(x.id)).slice(0, 3).map((x) => by[x.id]).filter(Boolean).join(' ');
+}
+
+/* ---------------- what to expect ---------------- */
+export type Stop = Readonly<{ id: 'first' | 'habit' | 'twelve' | 'year'; tab: string; lead: readonly Seg[]; life: (a: Answers) => string; text: string; source: SourceId; extra?: SourceId; range?: { from: string; to: string; what: string; mark?: number; band: readonly [number, number] } }>;
+const n = (t: string): Seg => ({ t, kind: 'answer' });
+export const STOPS: readonly Stop[] = [
+  { id: 'first', tab: 'First weeks', lead: [{ t: 'In the first weeks, you are' }, n('learning the movements.')], text: 'The weights feel light on purpose. You may be sore for a day or two after, and minor complaints like that were somewhat more common in 378 trials.', source: 'harm',
+    life: () => 'You know what to do without reading it twice.' },
+  { id: 'habit', tab: 'Two months', lead: [{ t: 'Around two months, training may' }, n('feel like part of your week.')], text: 'It took people anywhere from 18 to 254 days, and missing one day didn’t set them back. Yours may come early or late.', source: 'habit',
+    life: (a) => (a.days.length ? `${DAY_NAME[a.days[0]]} arrives and the question is what to eat after, not whether to train.` : 'A training day arrives and you no longer debate it.'), range: { from: '18 days', to: '254 days', what: 'How long a habit took to settle', mark: 0.2, band: [0, 1] } },
+  { id: 'twelve', tab: 'Three months', lead: [{ t: 'By three months, studies could' }, n('measure the difference.')], text: 'On one 12-week program, 585 adults gained anywhere from nothing to 250%. People differ that much, so your plan follows your numbers and not an average.', source: 'spread', extra: 'eighties',
+    life: (a) => GOAL_LIFE[a.goals[0] ?? 'everyday'], range: { from: '0%', to: '250%', what: 'Strength gained on the same program', band: [0, 1] } },
+  { id: 'year', tab: 'A year', lead: [{ t: 'Over a year, small workouts' }, n('add up.')], text: 'Gym records of 14,690 adults, averaging 48, showed roughly 30 to 50% more strength after a year of one short workout a week. There was no comparison group.', source: 'year',
+    life: () => 'You lift something, and remember later that you used to plan for it.', range: { from: '30%', to: '50%', what: 'Strength added in the first year', band: [0, 1] } },
+];
+
+/* ---------------- how a study becomes a line ---------------- */
+export type Rule = Readonly<{ id: string; tab: string; lead: readonly Seg[]; source: SourceId }>;
+export function rulesFor(a: Answers): Rule[] {
+  const d = a.days.length || 2;
+  return [
+    { id: 'days', tab: d === 1 ? 'Your day' : `Your ${d} days`, lead: [{ t: 'A guideline became' }, n(d === 1 ? 'your day.' : `your ${d} days.`)], source: d === 1 ? 'some' : 'who' },
+    { id: 'reserve', tab: 'Stopping early', lead: [{ t: 'A trial became' }, n('two repetitions left over.')], source: 'reserve' },
+    { id: 'spread', tab: 'Your own pace', lead: [{ t: '585 people became' }, n('a plan that follows you.')], source: 'spread' },
+  ];
+}
+
+export const WELCOME: readonly (readonly Seg[])[] = [
+  [{ t: 'You want to carry' }, n('the shopping in one trip.')],
+  [{ t: 'You want to get up' }, n('from the floor with ease.')],
+  [{ t: 'You want to come back' }, n('after a few years away.')],
+  [{ t: 'You want a plan' }, n('that explains itself.')],
+];
+
+export const UNKNOWN: readonly string[] = [
+  'How much stronger you will get, or by when. People on the same program differ widely.',
+  'Whether a pain is serious. Form can’t examine you, diagnose or treat, and doesn’t replace a clinician.',
+  'How Form itself compares. The studies here tested training, not this app, and no guideline endorses Form.',
+];
+export const RED_FLAGS: readonly string[] = [
+  'Chest pain or pressure, severe or unusual shortness of breath, or fainting',
+  'Sudden weakness or numbness in your face, arm or leg, or trouble speaking',
+  'New numbness around your groin or buttocks, or new bladder or bowel problems',
+  'Severe or unexpected muscle pain, marked weakness, or dark tea- or cola-colored urine',
+  'A limb that looks deformed, or is cold, pale or numb',
+];
+export const partLabel = (q: Question): string => PART[q].name;
+export { dateText };
