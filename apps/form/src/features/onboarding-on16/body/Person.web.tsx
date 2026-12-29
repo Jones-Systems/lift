@@ -9,10 +9,10 @@ import { stillOf } from './still';
 
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 
-export function Person({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, label, testID, style }: PersonProps) {
+export function Person({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, label, load, testID, style }: PersonProps & { /** Whether dumbbells are held. Left out, `row`, `carry` and `curl` show them. */ load?: boolean }) {
   const box = useRef<View | null>(null), host = useRef<Host | null>(null), owner = useRef<Studio | null>(null);
   const [none, setNone] = useState(false);
-  const want = useMemo<Wanted>(() => ({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion }), [move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion]);
+  const want = useMemo<Wanted>(() => ({ move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, load }), [move, mode, at, tone, easier, person, turnable, zoom, focusY, shift, reduceMotion, load]);
   const latest = useRef(want); latest.current = want;
   useEffect(() => {
     let gone = false;

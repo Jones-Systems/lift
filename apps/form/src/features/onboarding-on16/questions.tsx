@@ -1,6 +1,6 @@
 // The question screens. Each answer is met where it was given: the reply opens under it, and what it changed in the plan
 // is shown with Undo beside it.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Icon } from '../shared/icons';
@@ -86,7 +86,7 @@ export function Expect() {
 function Session({ undoHere = true }: { undoHere?: boolean }) {
   const { answers, before, undo } = useFlow(), { tone } = useEnv();
   const now = useMemo(() => buildPlan(answers), [answers]), old = useMemo(() => (before ? buildPlan(before).map((m) => m.name) : null), [before]);
-  const changed = old ? now.filter((m) => !old.includes(m.name)).length + old.filter((n) => !now.some((m) => m.name === n)).length : 0;
+  const changed = old ? Math.max(now.filter((m) => !old.includes(m.name)).length, old.filter((n) => !now.some((m) => m.name === n)).length) : 0;
   return (
     <View style={[s.session, { backgroundColor: tone.lift }]} accessibilityLiveRegion="polite" testID="on16-peek">
       <View style={s.sessionHead}><Txt role="heading" style={s.fill}>Your first session</Txt>{before && undoHere ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
@@ -209,7 +209,7 @@ export function UrgentBody() {
 }
 
 export function Care() {
-  const { answers, update, before, undo } = useFlow(), { tone, openSheet } = useEnv(), chosen = AREAS.filter((a) => answers.areas.includes(a.id)), first = checkFirst(answers);
+  const { answers, update, before, undo, bringUp } = useFlow(), asked = useRef<View | null>(null), { tone, openSheet } = useEnv(), chosen = AREAS.filter((a) => answers.areas.includes(a.id)), first = checkFirst(answers);
   const pick = (id: string) => {
     if (id === 'none') { update({ areasNone: !answers.areasNone, areas: [], worse: null }, answers.areas.length > 0); return; }
     const areas = toggle(answers.areas, id as Answers['areas'][number]); update({ areasNone: false, areas, worse: areas.length ? answers.worse : null }, true);
@@ -236,9 +236,9 @@ export function Care() {
         {chosen.length ? <Opens key={chosen.map((a) => a.id).join()} style={s.changes}>{chosen.map((a) => <View key={a.id} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: tone.mark }]} /><Txt role="small" style={s.fill}>{a.change}</Txt></View>)}</Opens> : null}
       </View>
       {chosen.length ? (
-        <View style={s.group}>
+        <View ref={asked} style={s.group}>
           <Txt role="strong">Is any of this new, severe or getting worse?</Txt>
-          <Chips row single label="New, severe or getting worse" testID="on16-worse" options={ASKED} selected={answers.worse ? [answers.worse] : []} onToggle={(worse) => update({ worse: answers.worse === worse ? null : worse })} />
+          <Chips row single label="New, severe or getting worse" testID="on16-worse" options={ASKED} selected={answers.worse ? [answers.worse] : []} onToggle={(worse) => { update({ worse: answers.worse === worse ? null : worse }); if (worse !== 'no' && answers.worse !== worse) bringUp(asked.current); }} />
           {first && (answers.condition === 'no' || !answers.condition) ? notice : null}
         </View>
       ) : null}

@@ -1,9 +1,8 @@
 // What the answers add up to: the starting point, the first plan with a reason for each part, keeping it, and the way
 // into the first workout, which opens only after the person confirms it.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { useEffect } from 'react';
 import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
 import { Ahead } from './ahead';
@@ -73,12 +72,12 @@ export function Plan() {
   );
 }
 function MoveRow({ move, open, onOpen, onSwap, onAmount, undo }: { move: Move; open: boolean; onOpen: () => void; onSwap: () => void; onAmount: (dir: 1 | -1) => void; undo: (() => void) | null }) {
-  const { answers } = useFlow(), { tone, calm } = useEnv(), turn = useSharedValue(open ? 1 : 0);
+  const { answers, bringUp } = useFlow(), row = useRef<View | null>(null), { tone, calm } = useEnv(), turn = useSharedValue(open ? 1 : 0);
   useEffect(() => { turn.value = calm ? (open ? 1 : 0) : withSpring(open ? 1 : 0, needle); }, [open, calm, turn]);
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 180}deg` }] }));
   return (
-    <View style={[s.move, { backgroundColor: open ? tone.lift : 'transparent' }, open && s.moveOpen]}>
-      <Pressable testID={`on16-move-${move.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${moveText(move, answers.unit)}. ${move.why}`} onPress={onOpen} style={s.moveHead}>
+    <View ref={row} style={[s.move, { backgroundColor: open ? tone.lift : 'transparent' }, open && s.moveOpen]}>
+      <Pressable testID={`on16-move-${move.id}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${move.name}. ${moveText(move, answers.unit)}. ${move.why}`} onPress={() => { onOpen(); if (!open) bringUp(row.current); }} style={s.moveHead}>
         <View style={s.fill}><Txt role="heading">{move.name}</Txt><Txt role="small">{moveText(move, answers.unit)}</Txt><Txt role="small" soft>{move.why}</Txt></View>
         <Reanimated.View style={arrow}><Icon name="chevron-down" size={24} color={tone.soft} /></Reanimated.View>
       </Pressable>
@@ -90,7 +89,7 @@ function MoveRow({ move, open, onOpen, onSwap, onAmount, undo }: { move: Move; o
           <View style={s.amount}><Txt role="small" soft style={s.fill}>{move.sets[0].unit === 'sec' ? 'Seconds in each set' : 'Repetitions in each set'}</Txt><IconButton icon="minus" label="Fewer" onPress={() => onAmount(-1)} testID={`on16-less-${move.id}`} /><Txt role="heading" align="center" style={s.amountNumber}>{move.sets[0].amount}</Txt><IconButton icon="plus" label="More" onPress={() => onAmount(1)} testID={`on16-more-${move.id}`} /></View>
           <View style={{ gap: gap.s4 }}>{move.cues.map((c, i) => <View key={c} style={s.cue}><Txt role="smallStrong" color={tone.action}>{i + 1}</Txt><Txt role="small" style={s.fill}>{c}</Txt></View>)}</View>
           <View><Txt role="smallStrong">Why it looks this way</Txt><Txt role="small" soft>{`${move.from}.`}</Txt></View>
-          <View style={s.pair}><Button kind="soft" icon="refresh-cw" label="Swap it" onPress={onSwap} testID={`on16-swap-${move.id}`} style={s.swap} />{move.fact ? <SourceButton id={move.fact} /> : null}</View>
+          <View style={s.pair}><Button kind="soft" icon="refresh-cw" label="Swap it" onPress={onSwap} testID={`on16-swap-${move.id}`} style={[s.swap, { backgroundColor: tone.room }]} />{move.fact ? <SourceButton id={move.fact} /> : null}</View>
         </Opens>
       ) : null}
     </View>
@@ -152,7 +151,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 }, group: { gap: gap.s12 }, marks: { gap: gap.s16 }, markRow: { gap: gap.s4, minHeight: 64 }, markHead: { flexDirection: 'row', gap: gap.s12 }, value: { flexDirection: 'row', alignItems: 'center', gap: gap.s12 },
   coming: { flexDirection: 'row', gap: gap.s8 }, day: { flex: 1, alignItems: 'center', gap: 2 }, dayDot: { width: 10, height: 10, borderRadius: 5, marginBottom: gap.s4 },
   moves: { gap: gap.s4, marginHorizontal: -gap.s16 }, move: { borderRadius: size.round, paddingHorizontal: gap.s16 }, moveOpen: { paddingBottom: gap.s16 }, moveHead: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, paddingVertical: gap.s12, minHeight: 72 },
-  swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: 250 }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, set: { borderRadius: 16, paddingHorizontal: gap.s16, paddingVertical: gap.s8, flexGrow: 1 }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
+  swapped: { flexDirection: 'row', alignItems: 'center' }, detail: { gap: gap.s16 }, person: { height: 250 }, sets: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.s8 }, set: { borderRadius: 16, paddingHorizontal: gap.s16, paddingVertical: gap.s8, flexGrow: 1, flexBasis: '45%' }, cue: { flexDirection: 'row', gap: gap.s12 }, pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.s16 }, swap: { minHeight: size.target },
   panel: { borderRadius: size.round, paddingHorizontal: gap.s20, paddingVertical: gap.s8 }, check: { flexDirection: 'row', alignItems: 'center', gap: gap.s16, minHeight: 56, paddingVertical: gap.s4 }, checkBox: { width: 30, height: 30, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   ready: { gap: gap.s16 }, names: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gap.s16, rowGap: gap.s4 }, name: { width: '46%' }, shrink: { flexShrink: 1 }, amount: { flexDirection: 'row', alignItems: 'center' }, amountNumber: { minWidth: 44 },
 });

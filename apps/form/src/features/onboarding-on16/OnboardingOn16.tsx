@@ -1,6 +1,6 @@
 // Onboarding: Know your starting point. A calm first run for adults: a few questions, three optional check-ins that each
 // leave one private mark, and a first plan with a reason for every part. Fictional and local: nothing is saved or sent.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,7 +17,7 @@ import { useReduceMotion } from '../shared/motionProvider';
 
 export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
   const [first] = useState(() => parseRoute(initialScreen));
-  const [route, setRoute] = useState<Route>(first), [answers, setAnswers] = useState<Answers>(first.screen === 'welcome' ? EMPTY : SAMPLE), [before, setBefore] = useState<Answers | null>(null), [sheet, setSheet] = useState<SheetContent | null>(null), [way, setWay] = useState<1 | -1>(1);
+  const [route, setRoute] = useState<Route>(first), [answers, setAnswers] = useState<Answers>(first.screen === 'welcome' ? EMPTY : SAMPLE), [before, setBefore] = useState<Answers | null>(null), [sheet, setSheet] = useState<SheetContent | null>(null), [way, setWay] = useState<1 | -1>(1), scroll = useRef<ScrollView | null>(null), offset = useRef(0);
   const index = SCREEN_IDS.indexOf(route.screen), screen = SCREENS[index], name = sheet?.testID === 'confirm-sheet' ? 'confirm' : routeName(route), calm = useReduceMotion();
 
   // The owner's preview frame shows which screen is open.
@@ -26,6 +26,7 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
   const go = useCallback((to: Route) => { setSheet(null); setBefore(null); setWay(1); setRoute(to); }, []);
   const flow = useMemo<FlowValue>(() => ({
     answers, route, before, go, way,
+    bringUp: (part) => { setTimeout(() => part?.measureInWindow((_x, y) => { const list = scroll.current as unknown as View | null; list?.measureInWindow?.((_lx, top) => scroll.current?.scrollTo({ y: Math.max(0, offset.current + y - top - gap.s12), animated: !calm })); }), 60); },
     update: (patch, undoable) => { setBefore(undoable ? answers : null); setAnswers({ ...answers, ...patch }); },
     undo: () => { if (before) { setAnswers(before); setBefore(null); } },
     next: () => {
@@ -39,14 +40,14 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
       setWay(-1);
     },
     startOver: () => { setAnswers({ ...EMPTY, look: answers.look }); go({ screen: 'welcome' }); },
-  }), [answers, route, before, go, index, way]);
+  }), [answers, route, before, go, index, way, calm]);
 
   return (
     <FlowContext.Provider value={flow}>
       <EnvProvider tone={screen.tone} look={answers.look} openSheet={setSheet}>
         <View testID="onboarding-on16" style={s.root}>
           <Room tone={screen.tone} look={answers.look} along={index / (SCREENS.length - 1)} calm={calm} />
-          <Page key={routeName(route)} sheetFor={setSheet} />
+          <Page key={routeName(route)} sheetFor={setSheet} scroll={scroll} offset={offset} />
           <Sheet sheet={sheet} onClose={() => setSheet(null)} look={answers.look} />
           {route.panel === 'confirm' && !sheet ? <OpenConfirm open={setSheet} /> : null}
         </View>
@@ -67,7 +68,8 @@ function OpenConfirm({ open }: { open: (s: SheetContent | null) => void }) {
 
 /* ---------------- one page: header, content, one main action ---------------- */
 
-function Page({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
+function Page({ sheetFor, scroll, offset }: { sheetFor: (s: SheetContent | null) => void; scroll: RefObject<ScrollView | null>; offset: RefObject<number> }) {
+  useEffect(() => { offset.current = 0; }, [offset]);
   const flow = useFlow(), { route, answers, way } = flow, { tone, calm, big } = useEnv(), insets = useSafeAreaInsets(), { height } = useWindowDimensions();
   const slide = useSharedValue(calm ? 1 : 0);
   useEffect(() => { slide.value = calm ? 1 : withSpring(1, settle); }, [calm, slide]);
@@ -81,7 +83,7 @@ function Page({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
       <Header />
       <Reanimated.View style={[s.fill, move]}>
         {route.check && !doing ? <Body /> : (
-        <ScrollView testID="on16-scroll" style={s.fill} contentContainerStyle={[s.content, doing && s.contentFull, { paddingBottom: (footer && !inline ? gap.s24 : insets.bottom + gap.s24) }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroll} onScroll={(e) => { offset.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} testID="on16-scroll" style={s.fill} contentContainerStyle={[s.content, doing && s.contentFull, { paddingBottom: (footer && !inline ? gap.s24 : insets.bottom + gap.s24) }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <Body />
           {inline ? footer : null}
         </ScrollView>)}

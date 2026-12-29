@@ -3,9 +3,9 @@
 
 /** Eight numbers a point: place, normal, material, openness to the light. */
 export type Solid = { v: number[]; i: number[] };
-export type FurnitureId = 'chair' | 'chairArms' | 'counterSide' | 'counterFront';
+export type FurnitureId = 'chair' | 'chairArms' | 'counterSide' | 'counterFront' | 'wall';
 /** Materials, in the order the renderer lists their colours. */
-const WOOD = 0, LINEN = 1, STONE = 2, FRONT = 3, IRON = 4, GRIP = 5;
+const WOOD = 0, LINEN = 1, STONE = 2, FRONT = 3, IRON = 4, GRIP = 5, PLASTER = 6;
 type P = [number, number, number];
 const norm = (a: P): P => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a: P, b: P): P => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -82,6 +82,8 @@ function chair(arms: boolean): Solid {
 export const COUNTER = 0.9;
 /** Where its near edge runs: beside the person on their left, or in front of them. */
 export const COUNTER_SIDE = 0.4, COUNTER_FRONT = 0.4;
+/** The face of the wall in front of the person. */
+export const WALL = 0.4;
 /** An upright block with its corners rounded off by `R` as seen from above, and by `r` along its top and bottom. */
 function pillar(c: [number, number], h: [number, number], R: number, y0: number, y1: number, r: number, mat: number, open: (y: number) => number = () => 1): Solid {
   const ring: [number, number, number, number][] = [], v: number[] = [], i: number[] = [], N = 9;
@@ -123,5 +125,7 @@ export const FURNITURE: Record<FurnitureId | 'bell', () => Solid> = {
   chair: () => chair(false), chairArms: () => chair(true),
   counterSide: () => counter([COUNTER_SIDE + 0.3, 0.12], [0.3, 0.44]),
   counterFront: () => counter([0, COUNTER_FRONT + 0.3], [0.5, 0.3]),
+  // Only the part of a wall round the hands; the renderer lets it run out softly.
+  wall: () => block([0, 1.05, WALL + 0.05], [1.1, 1.05, 0.05], 0.004, PLASTER, undefined, (p) => 0.55 + 0.45 * Math.min(1, p[1] / 0.4), 2, 14),
   bell,
 };

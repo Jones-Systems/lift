@@ -35,27 +35,29 @@ export function TopRow({ clock, onLeave, onPause }: { clock: WorkoutClock; onLea
   return (
     <View style={s.top}>
       <Pressable testID="on16-workout-leave" accessibilityRole="button" accessibilityLabel="Leave the workout" onPress={onLeave} style={({ pressed }) => [s.round, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="x" size={24} color={tone.ink} /></Pressable>
-      <View style={s.time} accessible accessibilityRole="timer" accessibilityLabel={`Workout time ${clockText(time)}`}><Txt role="heading" align="center" style={{ fontVariant: ['tabular-nums'] }} testID="on16-workout-time">{minutes}<Text style={{ fontVariant: ['proportional-nums'] }}>:</Text>{rest}</Txt></View>
-      <Pressable testID="on16-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={onPause} style={({ pressed }) => [s.pause, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="pause" size={18} color={tone.ink} /><Txt role="smallStrong">Pause</Txt></Pressable>
+      <View style={s.time} accessible accessibilityRole="timer" accessibilityLabel={`Workout time ${clockText(time)}`}><Txt role="heading" cap align="center" style={{ fontVariant: ['tabular-nums'] }} testID="on16-workout-time">{minutes}<Text style={{ fontVariant: ['proportional-nums'] }}>:</Text>{rest}</Txt></View>
+      <Pressable testID="on16-workout-pause" accessibilityRole="button" accessibilityLabel="Pause" onPress={onPause} style={({ pressed }) => [s.pause, { backgroundColor: pressed ? tone.liftOn : tone.lift }]}><Icon name="pause" size={18} color={tone.ink} /><Txt role="smallStrong" cap>Pause</Txt></Pressable>
     </View>
   );
 }
 
 /* ---------------- the line of movements ---------------- */
 
+/** The width of one movement on the line: all of them together where the screen allows it, or a line that can be slid. */
+export const railEach = (screen: number, count: number): number => { const share = (Math.min(screen, size.maxWidth) - gap.s16 * 2) / count; return share >= 44 ? share : size.target; };
 /** How far down the line of movements runs, below the safe area. */
 export const RAIL_Y = 80;
 /** One large mark for each movement, and a short step for each of its sets. A step fills when its set is logged. */
 export function Rail({ session, onGo }: { session: Session; onGo: (to: Spot) => void }) {
   const { calm } = useEnv(), { width } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null), here = session.phase === 'rest' ? session.from?.part ?? session.at.part : session.at.part;
-  const each = Math.max(size.target, (Math.min(width, size.maxWidth) - gap.s16 * 2) / session.parts.length), dense = each < 60;
+  const each = railEach(width, session.parts.length), dense = each < 60;
   useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, (here - 1.5) * each), animated: !calm }); }, [here, each, calm]);
   return (
     <ScrollView ref={scroll} horizontal showsHorizontalScrollIndicator={false} style={s.railScroll} contentContainerStyle={s.rail} testID="on16-rail">
       {session.parts.map((p, i) => (
         <Pressable key={p.key} testID={`on16-rail-${i}`} accessibilityRole="button" accessibilityState={{ selected: i === here }} onPress={() => { const open = p.sets.findIndex((x) => !x.done); onGo({ part: i, set: open < 0 ? p.sets.length - 1 : open }); }}
           accessibilityLabel={`${p.move.name}, ${p.skipped ? 'left out' : `${doneIn(p)} of ${p.sets.length} sets done`}${i === here ? ', open now' : ''}`} style={[s.railPart, { width: each }, dense && s.railDense]}>
-          <Knob part={p} here={i === here} />
+          <View style={dense && s.knobDense}><Knob part={p} here={i === here} /></View>
           {p.sets.map((x, j) => <Step key={j} done={x.done} next={session.at.part === i && session.at.set === j} out={p.skipped} dense={dense} />)}
         </Pressable>
       ))}
@@ -134,7 +136,7 @@ export function Stage({ home, away, small, ...person }: PersonProps & { /** The 
 
 const BREATH = 5000;
 /** Lamp light at the floor that thins out into the green of the room, without an edge anywhere. */
-const GLOW = [[0, '#f3cf8f', 0.52], [0.12, '#eac98f', 0.42], [0.24, '#d3c08f', 0.33], [0.36, '#b4b897', 0.25], [0.48, '#9bb39e', 0.175], [0.6, '#8ab0a1', 0.11], [0.72, '#7fae9f', 0.06], [0.84, '#7fae9f', 0.025], [0.93, '#7fae9f', 0.008], [1, '#7fae9f', 0]] as const;
+const GLOW = [[0, '#f3cf8f', 0.5], [0.12, '#eac98f', 0.38], [0.24, '#d3c08f', 0.29], [0.36, '#b4b897', 0.225], [0.48, '#9bb39e', 0.175], [0.6, '#8ab0a1', 0.11], [0.72, '#7fae9f', 0.06], [0.84, '#7fae9f', 0.025], [0.93, '#7fae9f', 0.008], [1, '#7fae9f', 0]] as const;
 /** While resting, the room's own light rises from the floor for five seconds and sinks for five. */
 export function BreathLight({ on, moving, onTurn }: { on: boolean; moving: boolean; onTurn: (inward: boolean) => void }) {
   const { calm, look } = useEnv(), k = useSharedValue(0.35), seen = useSharedValue(on ? 1 : 0), turn = useRef(onTurn); turn.current = onTurn;
@@ -178,7 +180,7 @@ const s = StyleSheet.create({
   clip: { overflow: 'hidden' }, breath: { position: 'absolute', left: '-15%', right: '-15%', top: '-30%', bottom: '-4%' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, round: { width: size.target, height: size.target, borderRadius: size.target / 2, alignItems: 'center', justifyContent: 'center', marginRight: 52 }, time: { flex: 1 },
   pause: { minHeight: size.target, minWidth: 100, borderRadius: size.target / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: gap.s8, paddingHorizontal: gap.s16 },
-  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 }, railDense: { gap: 3, paddingRight: 2 },
+  railScroll: { flexGrow: 0, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, rail: { paddingHorizontal: gap.s16 }, railPart: { height: size.target, flexDirection: 'row', alignItems: 'center', gap: 5, paddingRight: 5 }, railDense: { gap: 2, paddingRight: 1 }, knobDense: { marginRight: -3 },
   knobRoom: { width: 20, height: 20 }, knob: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, knobPip: { width: 7, height: 7, borderRadius: 4 },
   step: { flex: 1, height: 20, justifyContent: 'center' }, stepLine: { borderRadius: 3 }, stepRun: { position: 'absolute', left: 0, top: '50%', borderRadius: 3 }, stepEnd: { position: 'absolute', width: 9, height: 9, borderRadius: 5, marginLeft: -8, top: 5.5 }, stepWave: { position: 'absolute', width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, marginLeft: -12.5, top: 1 },
   amount: { flexDirection: 'row', alignItems: 'center', gap: gap.s12, minHeight: 56 }, amountText: { flex: 1, flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', columnGap: gap.s8 }, amountUnit: { flexShrink: 1 }, amountButtons: { flexDirection: 'row', gap: gap.s12 }, stepButton: { alignItems: 'center', justifyContent: 'center' },

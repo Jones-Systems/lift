@@ -1,5 +1,6 @@
 // What the flow hands to every screen, and the names each screen can be opened by.
 import { createContext, useContext } from 'react';
+import type { View } from 'react-native';
 import { CHECKS, SCREEN_IDS, type Answers, type CheckId, type ScreenId } from './model';
 
 export type CheckPhase = 'ready' | 'doing' | 'note' | 'memory';
@@ -11,6 +12,7 @@ export type FlowValue = Readonly<{
   update: (patch: Partial<Answers>, undoable?: boolean) => void;
   before: Answers | null; undo: () => void;
   /** 1 when the page was reached by going on, -1 by going back. */ way: 1 | -1;
+  /** Scrolls the page until this part stands just under the header. */ bringUp: (part: View | null) => void;
   go: (route: Route) => void; next: () => void; back: () => void; startOver: () => void;
 }>;
 export const FlowContext = createContext<FlowValue | null>(null);

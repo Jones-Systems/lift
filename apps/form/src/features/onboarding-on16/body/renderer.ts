@@ -107,7 +107,7 @@ const VS_PROP = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec2 aMat; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos, vRest; out vec2 vMat; out vec4 vShadow, vClip;
 void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; vRest=aPos; vMat=aMat; mat3 m=mat3(uM); vNor=normalize(m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))); vShadow=uSVP*vec4(vPos+vNor*.005,1.); vClip=uVP*p; gl_Position=vClip; }`;
 const FS_PROP = `#version 300 es
-precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vRest; in vec2 vMat; in vec4 vShadow, vClip; uniform float uFade; uniform vec3 uColors[6]; uniform sampler2D uSM; out vec4 col;
+precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vRest; in vec2 vMat; in vec4 vShadow, vClip; uniform float uFade; uniform vec3 uColors[7]; uniform sampler2D uSM; out vec4 col;
 ${LIT}
 ${LIGHT}
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -116,8 +116,8 @@ void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); int k=int(vMat.x+.5
   if(k==0){ float g=noise(vec2(vRest.x*90.+vRest.z*90.,vRest.y*7.))*.6+noise(vec2(vRest.x*260.+vRest.z*260.,vRest.y*16.))*.4; base*=.9+.18*g; }
   if(k==1) base*=.95+.09*noise(vRest.xz*700.+vRest.y*500.);
   if(k==2) base*=.965+.05*noise(vRest.xz*60.)+.02*noise(vRest.zx*400.);
-  float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
-  c+=(k==2?.1:k==0?.05:k>=4?.12:.0)*pow(max(dot(N,H),0.),k>=4?30.:50.)*sh; float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; col=vec4(shown(c)*a,a); }`;
+  float sh=mix(1.,shade(vShadow,.0016),k==3||k==2?.42:k==6?.5:.75); vec3 c=lamp(base,N,V,sh,vMat.y,.3,base*.12); vec3 H=normalize(uL+V);
+  c+=(k==2?.1:k==0?.05:k>=4?.12:.0)*pow(max(dot(N,H),0.),k>=4?30.:50.)*sh; float a=uFade>0.?smoothstep(0.,.16,1.-abs(vClip.x/vClip.w)):1.; if(k==6) a*=smoothstep(1.09,.35,abs(vRest.x))*smoothstep(2.02,1.35,vRest.y)*step(vRest.z,.402); col=vec4(shown(c)*a,a); }`;
 const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow, vClip; void main(){ vec3 p=vec3(aPos.x*3.5+uC.x,0.,aPos.z*3.5+uC.z); vP=p.xz; vShadow=uSVP*vec4(p,1.); vClip=uVP*vec4(p,1.); gl_Position=vClip; }`;
 /** What is left on the floor of a person: a soft shadow, and a closer, darker one where something touches it. */
@@ -242,8 +242,8 @@ export class PersonRenderer {
     gl.uniform2f(surf.u('uCut'), ARM.upper + build.sleeve, build.low); gl.uniform1f(surf.u('uBreath'), s.breath);
     this.draw(surf, dressed, vp, svp);
     if (s.furniture || s.bells.length) {
-      const p = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(p.p); lit(p); gl.uniform1f(p.u('uFade'), s.furniture?.startsWith('counter') ? 1 : 0); gl.uniform3fv(p.u('uColors'), [WOOD, s.room.linen, s.room.stone, s.room.front, IRON, GRIP].flatMap(rgb));
-      this.props(p, s, vp, svp);
+      const p = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(p.p); lit(p); gl.uniform1f(p.u('uFade'), s.furniture && !s.furniture.startsWith('chair') ? 1 : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3fv(p.u('uColors'), [WOOD, s.room.linen, s.room.stone, s.room.front, IRON, GRIP, s.room.wall].flatMap(rgb));
+      this.props(p, s, vp, svp); gl.disable(gl.BLEND);
     }
     gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST);
   }

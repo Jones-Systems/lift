@@ -28,7 +28,7 @@ export function RestView({ session, send, clock, inward, onSkip, onPlace, glides
   const coming = (
     <Pressable testID="on16-rest-how" accessibilityRole="button" accessibilityLabel={`Next, ${next.move.name}, ${rowText(row, next.move, answers.unit)}. Open the how-to`} onPress={() => openSheet({ title: next.move.name, testID: 'how-sheet', body: <HowBody move={next.move} /> })} style={({ pressed }) => [s.next, { minHeight: body.height + gap.s16 }, big && s.nextBig, pressed && { opacity: 0.7 }]}>
       {!glides ? <Person move={next.move.figure} mode={calm ? 'still' : 'play'} at={1} easier={next.move.easier} tone="deep" person="one" reduceMotion={calm} label={`${next.move.name}, shown by a person`} style={body} /> : <View style={body} />}
-      <View style={big ? null : s.fill} testID="on16-rest-next"><Txt role="small" soft>{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role={small && scale > 1 ? 'strong' : 'heading'}>{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
+      <View style={big ? null : s.fill} testID="on16-rest-next"><Txt role="small">{same ? `Next, set ${session.at.set + 1} of ${next.sets.length}` : 'Next movement'}</Txt><Txt role={small && scale > 1 ? 'strong' : 'heading'}>{next.move.name}</Txt><Txt role="small">{rowText(row, next.move, answers.unit)}</Txt></View>
       {big ? null : <Icon name="info" size={24} color={tone.soft} />}
     </Pressable>
   );

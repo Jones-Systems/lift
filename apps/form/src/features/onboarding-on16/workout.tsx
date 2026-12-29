@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFlow } from './flow';
+import { buildPlan, type Answers } from './model';
 import { gap } from './settings';
 import { EnvProvider, Room, useEnv } from './ui';
 import { Finished } from './workout-end';
@@ -18,10 +19,12 @@ export type WorkoutStart = 'session' | 'rest' | 'finished' | 'confirm';
 
 const REST = 60, SHORT_REST = 30;
 /** Someone who leaves finds the same place again for as long as the app stays open. */
-let kept: { session: Session; seconds: number } | null = null;
+let kept: { session: Session; seconds: number; plan: string } | null = null;
+const planOf = (a: Answers): string => buildPlan(a).map((m) => `${m.name} ${m.sets.length}`).join('|');
 
 export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () => void }) {
   const { answers } = useFlow(), { look, calm, big, openSheet } = useEnv(), insets = useSafeAreaInsets();
+  const [plan] = useState(() => planOf(answers)); if (kept && kept.plan !== plan) kept = null;
   const [resumed, setResumed] = useState(() => start === 'session' && !!kept), [clock] = useState(() => { const c = new WorkoutClock(start === 'session' ? kept?.seconds ?? 0 : start === 'rest' ? 92 : start === 'finished' ? 24 * 60 + 10 : 0); c.left = start === 'rest' ? REST : 0; return c; });
   const [session, send] = useReducer(change, null, () => (start === 'rest' || start === 'finished' ? sampleSession(answers, start) : (start === 'session' && kept?.session) || newSession(answers)));
   const [paused, setPaused] = useState(false), [inward, setInward] = useState(true), { phase } = session, resting = phase === 'rest', finished = phase === 'finished';
@@ -39,12 +42,12 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
     return () => clearInterval(id);
   }, [paused, finished, resting, clock]);
   const logged = setsDone(session), before = useRef(logged); useEffect(() => { if (logged > before.current) haptic('light'); before.current = logged; }, [logged]);
-  useEffect(() => { kept = finished ? null : logged || clock.seconds > 20 ? { session, seconds: clock.seconds } : kept; }, [session, finished, logged, clock]);
+  useEffect(() => { kept = finished ? null : logged || clock.seconds > 20 ? { session, seconds: clock.seconds, plan } : kept; }, [session, finished, logged, clock, plan]);
 
   const hold = useCallback(() => setPaused(true), []), carryOn = useCallback(() => setPaused(false), []), close = useCallback(() => openSheet(null), [openSheet]);
   const then = (go: () => void) => () => { close(); go(); };
   const openPause = () => openSheet({ title: 'Paused', testID: 'pause-sheet', body: <PauseBody session={session} seconds={clock.seconds} onOpen={hold} onClosed={carryOn} close={close} onSwap={(a) => { close(); send({ type: 'swap', answers: a }); }} onEasier={then(() => send({ type: 'easier' }))} onSkip={then(() => send({ type: 'skip' }))} onEnd={then(() => send({ type: 'finish' }))} /> });
-  const leave = () => { kept = logged ? { session: { ...session, note: null, phase: 'set', from: null }, seconds: clock.seconds } : null; close(); onLeave(); };
+  const leave = () => { kept = logged ? { session: { ...session, note: null, phase: 'set', from: null }, seconds: clock.seconds, plan } : null; close(); onLeave(); };
   const openLeave = () => openSheet({ title: 'Leave the workout?', testID: 'leave-sheet', body: <LeaveBody session={session} onOpen={hold} onClosed={carryOn} onStay={close} onLeave={leave} onEnd={then(() => send({ type: 'finish' }))} /> });
 
   const first = session.at.part === 0 && session.at.set === 0 && !session.from, stepBack = first ? null : () => act({ type: 'back' });

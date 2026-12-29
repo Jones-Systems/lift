@@ -4,11 +4,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import { useFlow } from './flow';
-import { buildPlan, type Answers, type Move } from './model';
+import type { Answers, Move } from './model';
 import { UrgentBody } from './questions';
 import { face, gap, size } from './settings';
 import { Button, Chips, Opens, Txt, useEnv } from './ui';
-import { amountText, clockText, easierSet, rowAt, rowText, setsDone, setsPlanned, type Session } from './workout-model';
+import { amountText, clockText, easierSet, otherWay, rowAt, rowText, setsDone, setsPlanned, type Session } from './workout-model';
 
 type Acts = Readonly<{ close: () => void; onSwap: (a: Answers) => void; onEasier: () => void; onSkip: () => void; onEnd: () => void }>;
 type Room = 'menu' | 'unwell' | 'fit' | 'coach';
@@ -51,13 +51,13 @@ function Unwell({ onEnd }: { onEnd: () => void }) {
 }
 
 function Fit({ session, onSwap, onEasier, onSkip }: Acts & { session: Session }) {
-  const { answers } = useFlow(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), at = answers.swaps[move.id] ?? 0, to: Answers = { ...answers, swaps: { ...answers.swaps, [move.id]: (at + 1) % move.options } }, other = buildPlan(to).find((m) => m.id === move.id), easier = { ...row, ...easierSet(row) }, open = part.sets.some((x) => !x.done);
+  const { answers } = useFlow(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), other = otherWay(move, answers), easier = { ...row, ...easierSet(row) }, open = part.sets.some((x) => !x.done);
   return (
     <>
       <Txt role="heading">{move.name}</Txt>
       <Txt soft>If something hurts, leave this movement out today.</Txt>
       <View style={s.rows}>
-        {other && other.name !== move.name ? <Row title={`Swap it for ${lower(other.name)}`} text={other.why} onPress={() => onSwap(to)} testID="on16-fit-swap" /> : null}
+        {other && open ? <Row title={`Swap it for ${lower(other.move.name)}`} text={other.move.why} onPress={() => onSwap(other.answers)} testID="on16-fit-swap" /> : null}
         {open && easier.amount < row.amount ? <Row title="Make it easier" text={`${amountText(easier, move)} instead of ${row.amount}${easier.load !== null && easier.load !== row.load ? `, and ${rowText(easier, move, answers.unit).split(' · ')[1]}` : ''}`} onPress={onEasier} testID="on16-fit-easier" /> : null}
         <Row title="Leave it out today" text="The rest of the workout stays as it is" onPress={onSkip} testID="on16-fit-skip" />
       </View>
@@ -78,7 +78,7 @@ function Coach({ session, move }: { session: Session; move: Move }) {
   return (
     <>
       <View style={[s.write, { backgroundColor: tone.lift }]}>
-        <TextInput testID="on16-coach-text" accessibilityLabel="Your question for the coach" value={text} onChangeText={setText} placeholder="Write your question" placeholderTextColor={tone.soft} multiline onSubmitEditing={() => ask(text, null)} submitBehavior="submit" style={[s.input, { color: tone.ink, fontFamily: face.body, fontSize: 18 * scale, lineHeight: 25 * scale }]} />
+        <TextInput testID="on16-coach-text" accessibilityLabel="Your question for the coach" value={text} onChangeText={setText} placeholder="Write your question" placeholderTextColor={tone.soft} multiline blurOnSubmit onSubmitEditing={() => ask(text, null)} style={[s.input, { color: tone.ink, fontFamily: face.body, fontSize: 18 * scale, lineHeight: 25 * scale }]} />
         <Pressable testID="on16-coach-send" accessibilityRole="button" accessibilityLabel="Send" accessibilityState={{ disabled: !text.trim() }} disabled={!text.trim()} onPress={() => ask(text, null)} style={({ pressed }) => [s.send, { backgroundColor: text.trim() ? (pressed ? tone.actionDown : tone.action) : tone.liftOn }]}><Icon name="send" size={20} color={text.trim() ? tone.onAction : tone.soft} /></Pressable>
       </View>
       {asked ? <Answer key={asked.q} q={asked.q}>{asked.a ? <><Txt>{asked.a}</Txt><Txt role="small" soft>That is from your plan. This is a preview, so nothing is sent.</Txt></> : <Txt>This is a preview, so nothing is sent. In the finished app, the coach’s answer would appear here.</Txt>}</Answer> : null}

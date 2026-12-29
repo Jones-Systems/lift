@@ -8,11 +8,11 @@ import { STRIDE } from '../../shared/figure3d/track';
 import { readFigure, type Figure, type FigureHeader } from './asset';
 import type { PersonProps } from './contract';
 import { ADULTS, ROOMS, type AdultId } from './looks';
-import { boundsOf, moveOf, placeAt, Rig, secondsOf, timeOf, writeRow, type Move } from './moves';
+import { boundsOf, loaded, moveOf, placeAt, Rig, secondsOf, timeOf, writeRow, type Move } from './moves';
 import { PersonRenderer, type Bounds } from './renderer';
 import { narrowAnatomy } from './surface';
 
-export type Wanted = Pick<PersonProps, 'move' | 'mode' | 'at' | 'tone' | 'easier' | 'person' | 'turnable' | 'zoom' | 'focusY' | 'shift' | 'reduceMotion'>;
+export type Wanted = Pick<PersonProps, 'move' | 'mode' | 'at' | 'tone' | 'easier' | 'person' | 'turnable' | 'zoom' | 'focusY' | 'shift' | 'reduceMotion'> & { /** Whether dumbbells are held. */ load?: boolean };
 type Shown = { key: string; move: Move; adult: AdultId; bounds: Bounds };
 /** A person on a page. */
 export type Host = {
@@ -28,6 +28,9 @@ const BREATH = 0.0045;
 
 /** Moves `x` toward `to` without ever swinging past it. */
 function glide(x: number, v: number, to: number, dt: number, w = GLIDE): [number, number] { const o = x - to, k = (v + w * o) * dt, e = Math.exp(-w * dt); return [to + (o + k) * e, (v - w * k) * e]; }
+
+/** Everything that makes it another picture and not the same one further along. */
+const keyOf = (w: Wanted): string => `${w.move}${w.easier ? '+' : ''}${loaded(w.move, w.load) ? '*' : ''}/${w.person ?? 'one'}`;
 
 export class Studio {
   readonly renderer: PersonRenderer; /** Frame times, for checks. */ readonly stats = { frames: 0, worst: 0, slow: 0 };
@@ -69,16 +72,16 @@ export class Studio {
 
   /** What this person should be: the movement, its version and the adult. */
   private choose(w: Wanted): Shown {
-    const adult = w.person ?? 'one', key = `${w.move}${w.easier ? '+' : ''}/${adult}`, move = moveOf(w.move, !!w.easier); let bounds = this.bounds.get(key);
+    const adult = w.person ?? 'one', key = keyOf(w), move = moveOf(w.move, !!w.easier, loaded(w.move, w.load)); let bounds = this.bounds.get(key);
     if (!bounds) { bounds = boundsOf(this.rig(adult), move); this.bounds.set(key, bounds); } return { key, move, adult, bounds };
   }
   /** Moves one person on. Returns whether there is more to come. */
   private step(h: Host, dt: number, now: number): boolean {
-    const w = h.want, calm = !!w.reduceMotion, key = `${w.move}${w.easier ? '+' : ''}/${w.person ?? 'one'}`; let more = false;
+    const w = h.want, calm = !!w.reduceMotion, key = keyOf(w); let more = false;
     if (h.shown?.key !== key) {
       // Two movements are never blended: the first leaves, the next arrives already in place.
       if (h.shown && !calm && h.show > 0) { h.show = Math.max(0, h.show - dt * 1000 / LEAVE_MS); if (h.show > 0) return true; }
-      const was = h.shown?.key.split(/[+/]/)[0]; h.shown = this.choose(w); if (was !== w.move) { h.yaw = h.shown.move.view.yaw; h.spin = 0; h.d = w.mode === 'still' ? w.at ?? 0 : 0; h.speed = 0; h.clock = 0; } more = true;
+      const was = h.shown?.key.split(/[+*/]/)[0]; h.shown = this.choose(w); if (was !== w.move) { h.yaw = h.shown.move.view.yaw; h.spin = 0; h.d = w.mode === 'still' ? w.at ?? 0 : 0; h.speed = 0; h.clock = 0; } more = true;
     }
     if (h.show < 1) { h.show = calm ? 1 : Math.min(1, h.show + dt * 1000 / (h.fresh ? 460 : ARRIVE_MS)); if (h.show < 1) more = true; else h.fresh = false; h.dirty = true; }
     const { move } = h.shown!;

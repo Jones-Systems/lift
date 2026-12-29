@@ -2,18 +2,18 @@
 // that stays in the history.
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Reanimated, { interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Reanimated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFlow } from './flow';
 import { dateText, DAYS, loadText, nextDays } from './model';
 import { workoutName } from './plan';
-import { gap, size } from './settings';
+import { gap, size, toneOf } from './settings';
 import { Button, Help, IconButton, Txt, useEnv } from './ui';
 import { aimLine, amountText, doneIn, setsDone, setsPlanned, totalsOf, type Part, type Session, type Totals } from './workout-model';
-import { Arrive, RAIL_Y, useCount } from './workout-parts';
+import { Arrive, railEach, RAIL_Y, useCount } from './workout-parts';
 
 export function Finished({ session, seconds, onBack, onDone }: { session: Session; seconds: number; onBack: () => void; onDone: () => void }) {
-  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.filter((p) => doneIn(p) > 0).length > 5, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
+  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.filter((p) => doneIn(p) > 0).length > 6, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
   const next = nextDays(answers.days, new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), 1)[0], title = all ? 'Your first workout is done' : n ? 'Done for today' : 'Another day, then';
   const history = () => openSheet({ title: 'History', testID: 'history-sheet', body: <History session={session} totals={totals} today={today} /> });
   const actions = small && !big && n ? <View style={s.pair}><Button kind="soft" label="Done" onPress={onDone} testID="on16-workout-done" /><Button fill label="See history" a11y="Open it in your history" onPress={history} testID="on16-open-history" /></View> : (
@@ -25,17 +25,26 @@ export function Finished({ session, seconds, onBack, onDone }: { session: Sessio
   const inline = big;
   return (
     <View style={[s.fill, { paddingTop: insets.top }]}>
-      <View style={s.top}><IconButton icon="arrow-left" label={all ? 'Back to the last set' : 'Back to the workout'} onPress={onBack} testID="on16-reopen" /><Txt role="smallStrong" soft align="center" style={s.fill}>{big ? dateText(today) : `${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><View style={s.helpRoom}><Help title="The days after" testID="on16-help-after">{['Some soreness over the next days is common. Lighter work is fine meanwhile.', 'A missed week is fine too. You pick up near where you were.', 'If something hurts in a way you don’t expect, or it gets worse, stop and contact a clinician. Form can’t assess symptoms.']}</Help></View></View>
-      <ScrollView style={s.fill} contentContainerStyle={[s.column, !inline && s.spread, { paddingBottom: inline ? insets.bottom + gap.s16 : gap.s8 }]} showsVerticalScrollIndicator={false} testID="on16-finished">
+      <Dusk />
+      <Arrive faint delay={260} style={s.top}><IconButton icon="arrow-left" label={all ? 'Back to the last set' : 'Back to the workout'} onPress={onBack} testID="on16-reopen" /><Txt role="smallStrong" soft align="center" style={s.fill}>{big ? dateText(today) : `${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><View style={s.helpRoom}><Help title="The days after" testID="on16-help-after">{['Some soreness over the next days is common. Lighter work is fine meanwhile.', 'A missed week is fine too. You pick up near where you were.', 'If something hurts in a way you don’t expect, or it gets worse, stop and contact a clinician. Form can’t assess symptoms.']}</Help></View></Arrive>
+      <ScrollView style={s.fill} contentContainerStyle={[s.column, !inline && s.spread, !n && s.alone, { paddingBottom: inline ? insets.bottom + gap.s16 : gap.s8 }]} showsVerticalScrollIndicator={false} testID="on16-finished">
         {n ? <Lines parts={session.parts} tight={tight} top={52} /> : null}
         <Arrive y={14} delay={500} faint style={s.head}><Txt role="title" accessibilityRole="header" style={{ fontSize: 28 * k, lineHeight: 34 * k }}>{title}</Txt><Txt>{aimLine(session, answers)}</Txt></Arrive>
-        {n ? <Numbers totals={totals} unit={answers.unit} delay={700 + session.parts.length * 90} /> : null}
-        <Txt role="small" soft>{`${n ? 'Some soreness over the next days is common, and a missed week is fine.' : 'A missed week is fine.'}${next ? ` Your next day is ${DAYS.find((d) => d.id === next.day)!.name}, ${dateText(next.date)}.` : ''}`}</Txt>
+        {n ? <Arrive faint delay={560}><Numbers totals={totals} unit={answers.unit} delay={640} /></Arrive> : null}
+        <Arrive faint delay={620}><Txt role="small" soft>{`${n ? 'Some soreness over the next days is common, and a missed week is fine.' : 'A missed week is fine.'}${next ? ` Your next day is ${DAYS.find((d) => d.id === next.day)!.name}, ${dateText(next.date)}.` : ''}`}</Txt></Arrive>
         {inline ? actions : null}
       </ScrollView>
       {inline ? null : <View style={[s.column, { paddingBottom: insets.bottom + gap.s12, paddingTop: small ? gap.s4 : gap.s8 }]}>{actions}</View>}
     </View>
   );
+}
+
+/** The evening of the workout lifts off the page, so the light changes slowly. */
+function Dusk() {
+  const { look, calm } = useEnv(), k = useSharedValue(calm ? 0 : 1);
+  useEffect(() => { k.value = withTiming(0, { duration: calm ? 0 : 950, easing: Easing.inOut(Easing.quad) }); }, [calm, k]);
+  const lift = useAnimatedStyle(() => ({ opacity: k.value }));
+  return <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: toneOf('deep', look).room }, lift]} />;
 }
 
 type Origin = Readonly<{ /** Where this line stood while you worked, seen from where it ends up. */ x: number; y: number; width: number }>;
@@ -48,7 +57,7 @@ function SetLine({ part, order, tight, origin, onPlace }: { part: Part; order: n
   const color = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(Math.min(1, k.value * 1.6), [0, 1], ['#ffe3a0', to]) })), words = useAnimatedStyle(() => ({ opacity: calm ? 1 : interpolate(k.value, [0.45, 0.95], [0, 1], 'clamp') }));
   return (
     <View accessible accessibilityLabel={`${part.move.name}, ${done} of ${n} sets. ${detail}`} style={{ gap: tight ? 0 : 2 }} onLayout={(e) => { setFull(e.nativeEvent.layout.width - 6); onPlace(e.nativeEvent.layout.y + e.nativeEvent.layout.height - 8, e.nativeEvent.layout.width - 6); }}>
-      <Reanimated.View style={[s.lineHead, big && s.lineHeadBig, words]}><Txt role="smallStrong" soft={!done} numberOfLines={big ? undefined : 1} style={big ? null : s.fill}>{part.move.name}</Txt><Txt role="small" soft>{detail}</Txt></Reanimated.View>
+      <Reanimated.View style={[s.lineHead, big && s.lineHeadBig, words]}><Txt role={tight ? 'smallStrong' : 'strong'} soft={!done} numberOfLines={big ? undefined : 1} style={big ? null : s.fill}>{part.move.name}</Txt><Txt role="small" soft>{detail}</Txt></Reanimated.View>
       <Reanimated.View style={[s.line, place]}>
         <View style={[s.lineBase, { backgroundColor: tone.line }]} /><Reanimated.View style={[s.lineRun, { width: `${(done / n) * 100}%` }, color]} />
         {part.sets.map((r, i) => <View key={i} pointerEvents="none" style={[s.markRoom, { left: `${((i + 1) / n) * 100}%` }]}>{r.done ? <Reanimated.View style={[s.mark, color]} /> : <View style={[s.markBase, { backgroundColor: tone.line }]} />}</View>)}
@@ -58,26 +67,27 @@ function SetLine({ part, order, tight, origin, onPlace }: { part: Part; order: n
 }
 /** The lowest line leaves first, so none of them crosses a name that can already be read. */
 function Lines({ parts, tight, top }: { parts: readonly Part[]; tight: boolean; top: number }) {
-  const { width: screen } = useWindowDimensions(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), room = Math.min(screen, size.maxWidth), each = Math.max(size.target, (room - gap.s16 * 2) / parts.length), shown = parts.map((part, i) => ({ part, i })).filter((x) => doneIn(x.part) > 0), all = own !== null && shown.every((x) => rows[x.i]), later = parts.length - shown.length;
+  const { width: screen } = useWindowDimensions(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), each = railEach(screen, parts.length), shown = parts.map((part, i) => ({ part, i })).filter((x) => doneIn(x.part) > 0), all = own !== null && shown.every((x) => rows[x.i]), later = parts.length - shown.length;
   return (
-    <View style={{ gap: tight ? gap.s4 : gap.s12 }} testID="on16-lines" onLayout={(e) => { const { y } = e.nativeEvent.layout; setOwn((old) => old ?? y); }}>
+    <View style={{ gap: tight ? gap.s4 : gap.s20 }} testID="on16-lines" onLayout={(e) => { const { y } = e.nativeEvent.layout; setOwn((old) => old ?? y); }}>
       {shown.map(({ part: p, i }, n) => <SetLine key={p.key} part={p} order={shown.length - 1 - n} tight={tight} origin={all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
       {later ? <Txt role="small" soft>{later === 1 ? 'One movement is there for next time.' : `${later} movements are there for next time.`}</Txt> : null}
     </View>
   );
 }
 
+/** The sums, kept small: what was done matters more than what it adds up to. */
 function Numbers({ totals, unit, delay }: { totals: Totals; unit: string; delay: number }) {
   return (
-    <View style={s.numbers}>
-      <Figure to={totals.sets} words={totals.sets === 1 ? 'set' : 'sets'} delay={delay} /><Figure to={totals.minutes} words={totals.minutes === 1 ? 'minute' : 'minutes'} delay={delay + 120} /><Figure to={totals.reps} words={totals.reps === 1 ? 'rep' : 'reps'} delay={delay + 240} />
-      {totals.lifted ? <Figure to={totals.lifted} words={`${unit} lifted`} delay={delay + 360} wide /> : null}
+    <View style={s.numbers} testID="on16-totals">
+      <Figure to={totals.sets} words={totals.sets === 1 ? 'set' : 'sets'} delay={delay} /><Figure to={totals.minutes} words="min" delay={delay + 120} />{totals.reps ? <Figure to={totals.reps} words={totals.reps === 1 ? 'rep' : 'reps'} delay={delay + 240} /> : null}
+      {totals.lifted ? <Figure to={totals.lifted} words={`${unit} lifted`} delay={delay + 360} /> : null}
     </View>
   );
 }
-function Figure({ to, words, delay, wide }: { to: number; words: string; delay: number; wide?: boolean }) {
-  const n = useCount(to, delay), { scale } = useEnv(), { height } = useWindowDimensions(), k = Math.min(scale, 1.35) * (height < 640 ? 0.8 : 1);
-  return <View accessible accessibilityLabel={`${to} ${words}`} style={[s.figure, wide && s.figureWide]}><Txt role="reading" numberOfLines={1} style={{ fontSize: 40 * k, lineHeight: 46 * k }}>{n.toLocaleString('en-US')}</Txt><Txt role="small" soft>{words}</Txt></View>;
+function Figure({ to, words, delay }: { to: number; words: string; delay: number }) {
+  const n = useCount(to, delay);
+  return <Txt role="small" soft accessibilityLabel={`${to} ${words}`}><Txt role="smallStrong" style={{ fontVariant: ['tabular-nums'] }}>{n.toLocaleString('en-US')}</Txt>{` ${words}`}</Txt>;
 }
 
 /* ---------------- history ---------------- */
@@ -106,8 +116,8 @@ function History({ session, totals, today }: { session: Session; totals: Totals;
 const s = StyleSheet.create({
   fill: { flex: 1 }, column: { paddingHorizontal: size.gutter, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center', gap: gap.s20, paddingTop: gap.s4 }, spread: { flexGrow: 1, justifyContent: 'space-between' },
   top: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: gap.s12, minHeight: 52, width: '100%', maxWidth: size.maxWidth, alignSelf: 'center' }, helpRoom: { width: size.target, height: size.target, alignItems: 'center', justifyContent: 'center' }, head: { gap: gap.s8 }, actions: { gap: gap.s4 }, pair: { flexDirection: 'row', gap: gap.s12 }, lineHeadBig: { flexDirection: 'column', gap: 0 },
-  lineHead: { flexDirection: 'row', alignItems: 'baseline', gap: gap.s12 }, line: { height: 16, justifyContent: 'center', marginRight: 6 }, lineBase: { height: 2, borderRadius: 1 }, lineRun: { position: 'absolute', left: 0, height: 4, borderRadius: 2 },
+  lineHead: { flexDirection: 'row', alignItems: 'baseline', gap: gap.s12 }, alone: { flexGrow: 1, justifyContent: 'center' }, line: { height: 16, justifyContent: 'center', marginRight: 6 }, lineBase: { height: 2, borderRadius: 1 }, lineRun: { position: 'absolute', left: 0, height: 4, borderRadius: 2 },
   markRoom: { position: 'absolute', width: 12, height: 12, marginLeft: -6, alignItems: 'center', justifyContent: 'center' }, markBase: { width: 6, height: 6, borderRadius: 3 }, mark: { position: 'absolute', width: 12, height: 12, borderRadius: 6 },
-  numbers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: gap.s8, columnGap: gap.s12 }, figure: { minWidth: 58 }, figureWide: { minWidth: 84 },
+  numbers: { flexDirection: 'row', flexWrap: 'wrap', rowGap: gap.s4, columnGap: gap.s20 },
   entry: { flexDirection: 'row', gap: gap.s12, paddingVertical: 6, borderBottomWidth: 1 }, entryName: { minWidth: 48 },
 });
