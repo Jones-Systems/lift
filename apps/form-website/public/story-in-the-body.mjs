@@ -115,18 +115,18 @@ export const scenes = [
     deep: {top: '#0a3730', bottom: '#165a4d'}, gold: {top: '#ffefc9', bottom: '#f6d79a'},
     title: 'But it doesn’t have to be <em>this way.</em>', copy: {fix: 'top', show: [.10, .155, .835, .88], tall: 'top', light: true},
     alt: 'The four stand close and still in a deep green dark. One after another, from the ground up, the lights in their bodies come back on, and they rise and open their arms. Warm gold light floods the whole screen as they grow past its edges.',
-    right: {wide: 4.2},
-    wide: [[0, 1.48, .5, .345, .985, 4.95], [.87, 1.48, .5, .355, .985, 4.95], [.975, 1.48, .5, .76, 1.50]],
+    right: {wide: 4.5},
+    wide: [[0, 1.46, .5, .345, .985, 4.95], [.5, 1.48, .5, .345, .985, 4.95], [.8, 1.65, .5, .35, .985, 5.2], [.87, 1.65, .5, .355, .985, 5.2], [.975, 1.65, .5, .76, 1.50]],
     // On a phone the camera walks along them: each one rises as they cross the middle, and the last is shown whole.
-    tall: [[.07, 0, .5, .345, .965], [.22, .0, .5, .335, .965], [.29, .12, .5, .335, .965], [.375, .88, .5, .335, .965], [.43, 1.12, .5, .335, .965], [.51, 1.88, .5, .302, .965], [.565, 2.12, .5, .302, .965], [.645, 2.88, .5, .325, .965], [.80, 2.96, .5, .262, .955], [.885, 2.97, .5, .262, .955], [.98, 3.06, .5, .62, 1.34]],
+    tall: [[.07, 0, .5, .345, .965], [.22, .0, .5, .335, .965], [.29, .12, .5, .335, .965], [.375, .88, .5, .335, .965], [.43, 1.12, .5, .335, .965], [.51, 1.88, .5, .302, .965], [.565, 2.12, .5, .302, .965], [.645, 2.98, .5, .325, .965], [.80, 3.30, .5, .262, .955], [.885, 3.31, .5, .262, .955], [.98, 3.41, .5, .62, 1.34]],
     items: TURN.flatMap(([who, dark], index) => {
       const start = turnAt(index), swap = start + .115, flare = q => smooth(q, swap - .03, swap - .004) * (1 - smooth(q, swap + .006, swap + .05));
-      const lights = rises(start, .16, dark);
+      const lights = rises(start, .16, dark), x = who === 'dancer' ? q => 2.95 + .4 * smooth(q, start + .02, start + RISING * .8) : index;
       return [
         // With frames the body itself rises; two stills change over inside the light instead.
-        {id: `${who}-turn`, x: index * 1.0, near: who === 'player' ? .95 : 1, lit: lights, flare, alpha: q => 1 - smooth(q, swap - .004, swap + .006), still: false,
+        {id: `${who}-turn`, x, near: who === 'player' ? .95 : 1, lit: lights, flare, alpha: q => 1 - smooth(q, swap - .004, swap + .006), still: false,
           framed: {alpha: undefined, flare: q => .05 * smooth(q, start, start + .08) * (1 - smooth(q, start + .15, start + RISING)), scrub: q => { const k = clamp((q - start) / RISING); return mix(k, smooth(k, 0, 1), .5); }}},
-        {id: `${who}-open`, unless: `${who}-turn`, x: index * 1.0, near: who === 'player' ? .95 : 1, lit: lights, flare, alpha: q => smooth(q, swap - .004, swap + .006)},
+        {id: `${who}-open`, unless: `${who}-turn`, x, near: who === 'player' ? .95 : 1, lit: lights, flare, alpha: q => smooth(q, swap - .004, swap + .006)},
       ];
     }),
   },
@@ -256,35 +256,38 @@ vec2 warp(vec2 p){
 }
 vec4 place(vec2 p){ vec2 s=uPlace.xy+vec2(p.x,-p.y)*uPlace.z; return vec4(2.*s.x/uPlace.w-1.,1.-2.*s.y,0.,1.); }`;
 const BODY_V = `${HEAD}
-layout(location=0) in vec2 aUv; out vec2 vUv; out vec2 vP;${WARP}
-void main(){ vUv=aUv; vec2 p=vec2((aUv.x-uFrame.x)*uFrame.z,(uFrame.y-aUv.y)*uFrame.w); vP=p; gl_Position=place(warp(p)); }`;
-const BODY_F = `${HEAD}
-in vec2 vUv; in vec2 vP; out vec4 o; uniform sampler2D uTex; uniform vec4 uCellA; uniform vec4 uCellB; uniform float uCellMix;
-uniform vec2 uJ[15]; uniform float uL[15]; uniform float uBody; uniform vec4 uGrade; uniform vec3 uHaze; uniform float uSpread; uniform float uDark;
-uniform vec2 uP[30]; uniform vec2 uPA[30]; uniform vec2 uPB[30]; uniform float uRim; uniform float uFrames; uniform vec4 uFrame;
-vec4 cell(vec4 box,vec2 uv){ return texture(uTex,box.xy+clamp(uv,.002,.998)*box.zw); }
-void main(){
-  vec4 c;
+layout(location=0) in vec2 aUv; out vec2 vA; out vec2 vB; out float vG;${WARP}
+uniform float uL[15]; uniform float uSpread; uniform float uDark; uniform float uFrames;
+uniform vec2 uP[30]; uniform vec2 uPA[30]; uniform vec2 uPB[30];
+void main(){ vec2 p=vec2((aUv.x-uFrame.x)*uFrame.z,(uFrame.y-aUv.y)*uFrame.w); vA=vB=aUv; vG=0.;
   if(uFrames>.5){
     // Between two frames both pictures are first carried to the joints as they are now, so limbs meet instead of doubling.
     vec2 da=vec2(0.),db=vec2(0.); float s=.02;
-    for(int i=0;i<30;i++){ vec2 d=vP-uP[i]; bool arm=(i>4&&i<9)||(i>14&&i<19)||(i>23&&i<28); float w=exp(-dot(d,d)/(arm?.0045:.012)); da+=w*(uP[i]-uPA[i]); db+=w*(uP[i]-uPB[i]); s+=w; }
-    vec2 toUv=vec2(1./uFrame.z,-1./uFrame.w); vec4 ca=cell(uCellA,vUv-da/s*toUv), cb=cell(uCellB,vUv-db/s*toUv); c=mix(ca,cb,uCellMix);
+    for(int i=0;i<30;i++){ vec2 d=p-uP[i]; bool arm=(i>4&&i<9)||(i>14&&i<19)||(i>23&&i<28); float w=exp(-dot(d,d)/(arm?.0055:.012)); da+=w*(uP[i]-uPA[i]); db+=w*(uP[i]-uPB[i]); s+=w; }
+    vec2 toUv=vec2(1./uFrame.z,-1./uFrame.w); vA-=da/s*toUv; vB-=db/s*toUv; }
+  if(uBody>.5){ float g=0.;
+    for(int i=0;i<15;i++){ vec2 d=p-uJ[i]; float r=.0062*(1.+uSpread*9.+uDark*.7)*(.35+.65*uL[i]); g+=uL[i]*exp(-dot(d,d)/r); }
+    // Off the face: whatever is near the head stays as it was lit.
+    vec2 f=p-uJ[0]; g*=smoothstep(.011,.034,dot(f,f)); vG=1.-exp(-g*(.74+.45*uDark+uSpread)); }
+  gl_Position=place(warp(p)); }`;
+const BODY_F = `${HEAD}
+in vec2 vA; in vec2 vB; in float vG; out vec4 o; uniform sampler2D uTex; uniform vec4 uCellA; uniform vec4 uCellB; uniform float uCellMix;
+uniform vec4 uGrade; uniform vec3 uHaze; uniform float uRim; uniform vec4 uFrame;
+vec4 cell(vec4 box,vec2 uv){ return texture(uTex,box.xy+clamp(uv,.002,.998)*box.zw); }
+void main(){
+  vec4 c;
+  if(uCellMix>.001&&uCellMix<.999){ vec4 ca=cell(uCellA,vA), cb=cell(uCellB,vB); c=mix(ca,cb,uCellMix);
     // One solid body at every moment: colors mix, the outline never turns see-through.
-    if(uCellMix>.001&&uCellMix<.999&&c.a>.001) c*=max(ca.a,cb.a)/c.a;
-  } else c=cell(uCellMix<.5?uCellA:uCellB,vUv);
+    if(c.a>.001) c*=max(ca.a,cb.a)/c.a; }
+  else c=uCellMix<.5?cell(uCellA,vA):cell(uCellB,vB);
   if(c.a<.004) discard;
   float l=dot(c.rgb,vec3(.3,.59,.11)); c.rgb=mix(vec3(l),c.rgb,uGrade.x);
-  if(uBody>.5 && c.a>.02){ float g=0.;
-    for(int i=0;i<15;i++){ vec2 d=vP-uJ[i]; float r=.0062*(1.+uSpread*9.+uDark*.7)*(.35+.65*uL[i]); g+=uL[i]*exp(-dot(d,d)/r); }
-    // Off the face: whatever is near the head stays as it was lit.
-    vec2 f=vP-uJ[0]; g*=smoothstep(.011,.034,dot(f,f));
-    g=1.-exp(-g*(.74+.45*uDark+uSpread));
-    // Soft light: the body's own shading decides how much shows, so cloth keeps its color.
-    vec3 a=c.rgb/c.a, b=.5+.5*g*vec3(1.,.70,.34); a=(1.-2.*b)*a*a+2.*b*a; a*=1.-g*vec3(0.,.035,.15)*smoothstep(.35,.9,l/c.a);
+  if(vG>.002&&c.a>.02){
+    // Soft light: the body's own shading decides how much shows, so cloth keeps its color. Pale cloth takes less, or it washes out.
+    vec3 a=c.rgb/c.a; float g=vG*(1.-.38*smoothstep(.45,.75,l/c.a)); vec3 b=.5+.5*g*vec3(1.,.70,.34); a=(1.-2.*b)*a*a+2.*b*a; a*=1.-g*vec3(0.,.035,.15)*smoothstep(.35,.9,l/c.a);
     c.rgb=a*c.a; }
   // In the dark the light also draws a soft line around whoever has risen.
-  if(uRim>.01&&uBody>.5&&c.a>.1){ vec2 e=vec2(.011/uFrame.z,.011/uFrame.w), q=vUv; vec4 box=uCellMix<.5?uCellA:uCellB;
+  if(uRim>.01&&c.a>.1){ vec2 e=vec2(.011/uFrame.z,.011/uFrame.w), q=uCellMix<.5?vA:vB; vec4 box=uCellMix<.5?uCellA:uCellB;
     float in_=(cell(box,q+vec2(e.x,0.)).a+cell(box,q-vec2(e.x,0.)).a+cell(box,q-vec2(0.,e.y)).a+cell(box,q+vec2(e.x,-e.y)*.7).a+cell(box,q-vec2(e.x,e.y)*.7).a)*.2;
     c.rgb+=vec3(1.,.74,.40)*(1.-in_)*smoothstep(.55,.95,c.a)*uRim; }
   c.rgb=mix(c.rgb,vec3(1.,.90,.66)*(.60*c.a+.62*l),uGrade.y*.94);
@@ -293,25 +296,27 @@ void main(){
 }`;
 const DOT_V = `${HEAD}
 layout(location=0) in vec3 aDot; uniform float uL[15]; uniform float uW[15]; uniform float uSize; out vec2 vD; out float vL; out float vW;${WARP}
-void main(){ int i=int(aDot.z); vD=aDot.xy; vL=uL[i]; vW=uW[i]; vec2 c=warp(uJ[i]); gl_Position=place(c+aDot.xy*uSize*(vW<.01?0.:mix(.62,1.,vW))); }`;
+void main(){ int i=int(aDot.z); vD=aDot.xy; vL=uL[i]; vec2 off=uJ[i]-uJ[0]; vW=uW[i]*smoothstep(.0145,.028,dot(off,off)); /* never on a face */ vec2 c=warp(uJ[i]); gl_Position=place(c+aDot.xy*uSize*(vW<.01?0.:mix(.62,1.,vW))); }`;
 const DOT_F = `${HEAD}
-in vec2 vD; in float vL; in float vW; out vec4 o; uniform vec4 uGrade; uniform float uDark;
+in vec2 vD; in float vL; in float vW; out vec4 o; uniform vec4 uGrade; uniform float uDark; uniform float uPale;
 void main(){ float d=dot(vD,vD); if(d>1.||vW<.01) discard; float edge=(1.-d)*(1.-d);
   float core=exp(-d*230.), near=exp(-d*62.), far=(exp(-d*15.)*.5+exp(-d*5.)*.16)*edge;
   float live=smoothstep(.1,.7,vL), on=mix(.26,1.,vL)*mix(.55,1.,vW);
   vec3 warm=mix(vec3(.58,.68,.68),vec3(1.,.66,.22),live), hot=mix(vec3(.84,.89,.87),vec3(1.,.97,.89),live);
   // On pale tones the point is held by a little amber; in the dark it is free to bloom.
-  float halo=near*mix(.50,.42,uDark)+far*mix(.10,.42,uDark)*live;
+  float halo=near*mix(.50,.42,uDark)+far*mix(.10,.42,uDark)*live; halo*=1.-.45*uPale; core*=1.-.2*uPale;
   vec3 rgb=hot*core+warm*halo*(1.-core); float cover=core+(1.-core)*halo*mix(.92,.35,uDark);
-  o=vec4(rgb,cover)*on*uGrade.w; }`;
+  o=vec4(rgb,cover)*on*smoothstep(0.,.25,vW)*uGrade.w; }`;
 const FULL_V = `${HEAD}
-layout(location=0) in vec2 aUv; out vec2 vUv; void main(){ vUv=aUv; gl_Position=vec4(aUv.x*2.-1.,1.-aUv.y*2.,0.,1.); }`;
+layout(location=0) in vec2 aUv; out vec2 vUv; out vec3 vTop; out vec3 vBottom; uniform vec3 uTop[6]; uniform vec3 uBottom[6];
+void main(){ vUv=aUv; vec3 a=vec3(0.),b=vec3(0.); float s=0.;
+  for(int i=0;i<6;i++){ float d=(aUv.x-float(i)/5.)*5.; float w=exp(-d*d*.9); a+=uTop[i]*w; b+=uBottom[i]*w; s+=w; }
+  vTop=a/s; vBottom=b/s; gl_Position=vec4(aUv.x*2.-1.,1.-aUv.y*2.,0.,1.); }`;
 const FULL_F = `${HEAD}
-in vec2 vUv; out vec4 o; uniform vec3 uTop[6]; uniform vec3 uBottom[6]; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform vec4 uVeil; uniform vec2 uCorner; uniform float uAspect; uniform float uTime;
+in vec2 vUv; in vec3 vTop; in vec3 vBottom; out vec4 o; uniform vec4 uGlow; uniform vec3 uGlowColor; uniform vec4 uVeil; uniform vec2 uCorner; uniform float uAspect;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-void main(){ vec3 a=vec3(0.),b=vec3(0.); float s=0.;
-  for(int i=0;i<6;i++){ float d=(vUv.x-float(i)/5.)*5.; float w=exp(-d*d*.9); a+=uTop[i]*w; b+=uBottom[i]*w; s+=w; }
-  vec3 c=mix(a/s,b/s,smoothstep(-.05,1.,vUv.y));
+void main(){
+  vec3 c=mix(vTop,vBottom,smoothstep(-.05,1.,vUv.y));
   vec2 g=vec2((vUv.x-uGlow.x)*uAspect,(vUv.y-uGlow.y)*1.15); c=mix(c,uGlowColor,uGlow.z*exp(-dot(g,g)/uGlow.w)*(1.-smoothstep(.72,1.,vUv.y)));
   float al=1.; if(uVeil.x>=0.) { al=max(uVeil.x*smoothstep(uVeil.w-.115,uVeil.w-.012,vUv.y),uVeil.y*(1.-smoothstep(uVeil.z-.03,uVeil.z+.035,vUv.y)));
     float ends=max(1.-smoothstep(uCorner.x,uCorner.x*2.,vUv.x),smoothstep(1.-uCorner.y*1.6,1.-uCorner.y,vUv.x)); al=max(al,.8*ends*(1.-smoothstep(.03,.10,vUv.y))); }
@@ -340,18 +345,19 @@ function program(gl, vertex, fragment) {
 function createStage(story, figures) {
   const stage = story.querySelector('.itb-stage'), sections = [...story.querySelectorAll('.itb-scene')], page = document.documentElement;
   const canvas = document.createElement('canvas'); canvas.className = 'itb-canvas'; canvas.setAttribute('aria-hidden', 'true');
-  const gl = canvas.getContext('webgl2', {alpha: false, antialias: true, powerPreference: 'high-performance'});
+  const wish = {alpha: false, antialias: false, powerPreference: 'high-performance'}, able = canvas.getContext('webgl2', {...wish, failIfMajorPerformanceCaveat: true});
+  const gl = able ?? canvas.getContext('webgl2', wish);
   if (!gl) return null;
   const base = new URL('./', import.meta.url), narrow = matchMedia('(max-width: 760px)').matches;
   const body = program(gl, BODY_V, BODY_F), dot = program(gl, DOT_V, DOT_F), full = program(gl, FULL_V, FULL_F);
 
   const buffer = (data, size) => { const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, size, gl.FLOAT, false, 0, 0); return vao; };
-  const cols = 22, rows = 32, grid = [], faces = [];
+  const cols = 40, rows = 56, grid = [], faces = [];
   for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) grid.push(x / cols, y / rows);
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const a = y * (cols + 1) + x, b = a + cols + 1; faces.push(a, b, a + 1, a + 1, b, b + 1); }
   const mesh = buffer(grid, 2);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(faces), gl.STATIC_DRAW);
-  const quad = buffer([0, 0, 0, 1, 1, 0, 1, 0, 0, 1, 1, 1], 2);
+  const bands = Array.from({length: 40}, (_, i) => [i / 40, (i + 1) / 40]), quad = buffer(bands.flatMap(([a, b]) => [a, 0, a, 1, b, 0, b, 0, a, 1, b, 1]), 2);
   const dots = buffer(JOINTS.flatMap((_, i) => [-1, -1, i, -1, 1, i, 1, -1, i, 1, -1, i, -1, 1, i, 1, 1, i]), 3);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -371,7 +377,7 @@ function createStage(story, figures) {
     };
     const loose = new Float32Array(16);
     (figure.loose ?? []).slice(0, 4).forEach(([x, y, w, h], i) => loose.set([(x + w / 2 - anchor) * across, (figure.floor - y - h / 2) * down, w * across / 2, h * down / 2], i * 4));
-    return [{...item, figure, across, down, anchor, index, frames: frames.map(metres), flat: frames.map(set => withLimbs(set ? metres(set).flat() : new Float32Array(30))), points: new Float32Array(POINTS * 2), loose, body: Boolean(first), phase: (index * 3 + order) * 1.93, texture: null, ready: 0, state: 'idle', j: new Float32Array(30), l: new Float32Array(15)}];
+    return [{...item, pale: item.id.startsWith('dancer'), figure, across, down, anchor, index, frames: frames.map(metres), flat: frames.map(set => withLimbs(set ? metres(set).flat() : new Float32Array(30))), points: new Float32Array(POINTS * 2), loose, body: Boolean(first), phase: (index * 3 + order) * 1.93, texture: null, ready: 0, state: 'idle', j: new Float32Array(30), l: new Float32Array(15)}];
   }));
   for (const item of items) item.near ??= 1;
   const weights = new Float32Array(JOINTS.map(name => WEIGHT[name]));
@@ -381,28 +387,34 @@ function createStage(story, figures) {
     item.state = 'loading';
     try {
       const image = new Image(); image.decoding = 'async';
-      image.src = new URL(narrow && item.figure.small ? item.figure.small : item.figure.file, base).href;
+      image.src = new URL((narrow || slow) && item.figure.small ? item.figure.small : item.figure.file, base).href;
       await image.decode();
       if (item.state !== 'loading' || !running) { item.state = 'idle'; return; }
       const bitmap = await createImageBitmap(image, {premultiplyAlpha: 'premultiply'}).catch(() => image);
       if (item.state !== 'loading' || !running) { item.state = 'idle'; return; }
-      item.texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, item.texture);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, bitmap === image);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap); bitmap.close?.();
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      item.state = 'ready';
+      item.bitmap = bitmap; item.state = 'here';
+      if (slow) wake(); else hand(item); // a slow machine takes them one at a time, between two pictures
     } catch { item.state = 'missing'; }
   }
-  const drop = item => { if (item.texture) gl.deleteTexture(item.texture); item.texture = null; item.state = 'idle'; item.ready = 0; };
+  /** Hands one decoded picture to the graphics chip. */
+  function hand(item) {
+    const {bitmap} = item; item.bitmap = null;
+    item.texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, item.texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, !bitmap.close);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap); bitmap.close?.();
+    if (!slow) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, slow ? gl.LINEAR : gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    item.state = 'ready'; changed = true; if (!slow) skip = Math.max(skip, 1); wake();
+  }
+  const drop = item => { item.bitmap?.close?.(); item.bitmap = null; if (item.texture) gl.deleteTexture(item.texture); item.texture = null; item.state = 'idle'; item.ready = 0; };
   /** The scene in view first, then the next two; far scenes give their memory back. */
   function stock(current) {
     const waiting = items.some(item => item.index === current && item.state !== 'ready' && item.state !== 'missing');
     for (const item of items) {
       const ahead = item.index - current;
       if (item.state === 'idle' && (ahead === 0 || (!waiting && ahead >= -1 && ahead <= 2))) load(item);
-      else if (item.state === 'ready' && (ahead < -2 || ahead > 3)) drop(item);
+      else if ((item.state === 'ready' || item.state === 'here') && (ahead < -2 || ahead > 3)) drop(item);
     }
   }
 
@@ -417,6 +429,7 @@ function createStage(story, figures) {
   const cue = story.querySelector('.itb-cue');
   const tones = scenes.map(scene => ({top: hex(scene.tone.top), bottom: hex(scene.tone.bottom), deep: scene.deep && {top: hex(scene.deep.top), bottom: hex(scene.deep.bottom)}, gold: scene.gold && {top: hex(scene.gold.top), bottom: hex(scene.gold.bottom)}}));
   let route, H = 1, W = 1, dpr = 1, running = false, seen = true, raf = 0, t = 0, target = 0, last = 0, lean = 0, still = 0, lastX = 0, current = -1, marks = [];
+  let slow = false, over = false, changed = true, skip = 2; // the pace, see below
 
   const within = (scene, t) => (t - scene.start) / scene.len;
   const deepIndex = scenes.findIndex(scene => scene.deep), deepTone = tones[deepIndex];
@@ -439,14 +452,63 @@ function createStage(story, figures) {
   function measure() {
     const width = stage.clientWidth, height = stage.clientHeight;
     if (!width || !height) return;
-    W = width; H = height; dpr = Math.min(devicePixelRatio || 1, W < 760 ? 1.5 : 2);
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    W = width; H = height; resize();
     route = plan(W / H); story.classList.toggle('is-tall', route.tall);
     for (const copy of copies) { copy.top = copy.node.offsetTop / H; copy.end = copy.top + copy.node.offsetHeight / H; }
     // On a phone the three stand on a floor just above the tallest of their notes.
     if (route.tall) route = plan(W / H, Math.min(.8, ...copies.filter(copy => copy.fact && !copy.last).map(copy => copy.top)) - .03);
     read(); if (Math.abs(target - t) > 0) t = target;
   }
+
+  /*
+   * The pace. Scrolling always comes first: where drawing is slow, the picture gets coarser, then it is
+   * drawn only when the place in the story changes, with rests in between, and where even that is too
+   * much the finished still pictures take over at the same place.
+   */
+  const best = page.dataset.itbQuality === 'full'; // for making our own pictures
+  let levels = [1], level = -1, lowered = false, raised = false, eased = false, gaps = [], heavy = 0, fence = null, drawnAt = 0, drawnFor = -1, restUntil = 0, lastFrame = 0, drew = false, life = 0;
+  function resize() {
+    const cap = Math.min(devicePixelRatio || 1, W < 760 ? 1.5 : 2);
+    levels = [cap, ...[1.5, 1.25, 1, .75, .5].filter(step => step < cap)];
+    if (level < 0) { level = 0; if (!able && !best) { slow = true; while (level < levels.length - 1 && levels[level] > .75) level++; } }
+    level = Math.min(level, levels.length - 1); dpr = levels[level];
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); changed = true;
+  }
+  /** Takes in what one picture cost, in milliseconds, and settles how many we can afford. */
+  function note(cost) {
+    if (best) return;
+    if (skip > 0 && !slow) { skip--; return; }
+    gaps.push(cost); if (gaps.length > 12) gaps.shift();
+    const middle = [...gaps].sort((a, b) => a - b)[gaps.length >> 1], last = level === levels.length - 1;
+    if (gaps.length < (middle > 150 ? (slow ? 1 : 2) : middle > 60 ? 4 : 12)) return;
+    if (middle > 60) slow = true; else if (slow && middle < 40 && !eased) { slow = false; eased = true; gaps = []; return; }
+    if (middle > 34 && !last) {
+      const afford = levels[level] * Math.sqrt(30 / middle);
+      do level++; while (level < levels.length - 1 && levels[level] > afford);
+      lowered = true; gaps = []; skip = 1; heavy = 0; resize();
+    } else if (middle < 20 && lowered && !raised && !slow && gaps.length === 12) { level--; raised = true; gaps = []; skip = 1; resize(); }
+    else if (middle > 160 && last) { heavy ||= performance.now(); if (performance.now() - heavy > 1500) { over = true; stop(); story.classList.add('is-still'); } }
+    else heavy = 0;
+  }
+  function frame(now) {
+    raf = 0;
+    if (!running || !seen || document.hidden || !route) return;
+    if (fence) {
+      if (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) { raf = requestAnimationFrame(frame); return; }
+      gl.deleteSync(fence); fence = null; const done = performance.now(); restUntil = done + 3 * (done - drawnAt); if (drew) note(done - drawnAt);
+    } else if (drew && !slow) note(now - lastFrame);
+    if (!running) return;
+    drew = false; lastFrame = now; read();
+    const moved = Math.abs(target - drawnFor) > .0006, wanted = slow ? changed || moved || gaps.length < 3 : best || moved || changed || Math.abs(target - t) > .0015 || now - last > 29;
+    const next = slow && items.filter(item => item.state === 'here').sort((a, b) => Math.abs(a.index - current) - Math.abs(b.index - current))[0];
+    if ((wanted || next) && (!slow || performance.now() >= restUntil)) {
+      drawnAt = performance.now();
+      if (next) hand(next); else { changed = false; draw(now); drew = true; drawnFor = target; }
+      if (slow) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); }
+    }
+    if (wanted || next || !slow) raf ||= requestAnimationFrame(frame); // otherwise the next scroll wakes us
+  }
+
   const header = document.querySelector('.itb-header');
   function read() {
     const at = -story.getBoundingClientRect().top / H, left = 1 - smooth(at, LENGTH - .1, LENGTH + .01);
@@ -476,16 +538,14 @@ function createStage(story, figures) {
   }
 
   function draw(now) {
-    raf = 0;
-    if (!running || !seen || document.hidden || !route) return;
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now;
-    read();
-    t = Math.abs(target - t) > 2.2 || Math.abs(target - t) < .0004 ? target : t + (target - t) * (1 - Math.exp(-dt / .11));
+    t = slow || Math.abs(target - t) > 2.2 || Math.abs(target - t) < .0004 ? target : t + (target - t) * (1 - Math.exp(-dt / .11));
     // At rest a movement settles on a real picture, never between two.
-    const resting = Math.abs(target - t) < .0015; still += ((resting ? 1 : 0) - still) * (1 - Math.exp(-dt / (resting ? .22 : .07)));
-    const time = now / 1000, breathe = Math.sin(time * .33);
+    const resting = Math.abs(target - t) < .0015; still = slow ? 1 : still + ((resting ? 1 : 0) - still) * (1 - Math.exp(-dt / (resting ? .22 : .07)));
+    if (!slow) life += dt;
+    const time = life, breathe = Math.sin(time * .33);
     const zoom = route.zoom(t) * (1 + .004 * breathe), foot = route.foot(t), x = route.x(t) + .010 * Math.sin(time * .21), hy = foot - EYE * zoom, aspect = route.aspect;
-    lean += (clamp((x - lastX) / dt * .004, -.012, .012) - lean) * (1 - Math.exp(-dt / .25)); lastX = x;
+    lean = slow ? 0 : lean + (clamp((x - lastX) / dt * .004, -.012, .012) - lean) * (1 - Math.exp(-dt / .25)); lastX = x;
     let now_ = scenes.findIndex(scene => t < scene.start + scene.len); if (now_ < 0) now_ = scenes.length - 1;
     stock(now_);
     if (now_ !== current) { current = now_; stage.dataset.scene = scenes[current].id; }
@@ -515,9 +575,9 @@ function createStage(story, figures) {
       else { gl.uniform4f(full.at.uGlow, .30 + .16 * Math.sin(time * .09), .18 + .08 * Math.sin(time * .07 + 1), .42 * warm, 1.1); gl.uniform3fv(full.at.uGlowColor, [1, .985, .93]); }
       gl.uniform4f(full.at.uVeil, veil ? veilBottom : -1, veil ? veilTop : 0, veilEnd, veilFrom);
       gl.uniform2f(full.at.uCorner, 92 / W, 150 / W);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.drawArrays(gl.TRIANGLES, 0, bands.length * 6);
     };
-    ground(false);
+    gl.disable(gl.BLEND); ground(false); gl.enable(gl.BLEND);
 
     for (const item of drawOrder) {
       if (item.state !== 'ready' || Math.abs(item.index - current) > 1) continue;
@@ -525,11 +585,12 @@ function createStage(story, figures) {
       const spot = route.tall ? item.tx ?? item.x : item.x, count = item.frames.length;
       const home = route.placed[item.index].origin + (typeof spot === 'function' ? spot(clamp(q)) : spot);
       const span = item.play, passing = aspect / 2 + (home - x) * scale;
-      const run = count > 1 ? item.scrub ? item.scrub(clamp(q)) : span ? smooth(passing / aspect, span[0], span[1]) : item.figure.frames.loop ? time / (item.figure.frames.seconds ?? (item.id.includes('dribble') ? .75 : 1.15)) + item.phase : smooth(q, .1, .9) : 0;
+      const run = count > 1 ? item.scrub ? item.scrub(clamp(q)) : span ? smooth(passing / aspect, span[0], span[1]) : item.figure.frames.loop ? (slow ? t * 2.6 : time) / (item.figure.frames.seconds ?? (item.id.includes('dribble') ? .75 : 1.15)) + item.phase : smooth(q, .1, .9) : 0;
       const sx = passing + (item.travel && count > 1 ? item.travel * (run - .5) : item.travel ? item.travel * .5 * (.5 - passing / aspect) : 0) * scale + (item.drift ? item.drift * (clamp(q) + .25 * Math.sin(time * .22 + item.phase)) * scale : 0);
       const sy = hy + (EYE - ((route.tall ? item.ty : undefined) ?? item.y ?? 0)) * scale;
-      if (sx + item.across * scale < 0 || sx - item.across * scale > aspect) continue;
-      item.ready = Math.min(1, item.ready + dt / .5);
+      if (sx + (1 - item.anchor) * item.across * scale < -.02 || sx - item.anchor * item.across * scale > aspect + .02) continue;
+      if (sy - item.figure.floor * item.down * scale > 1.02 || sy + (1 - item.figure.floor) * item.down * scale < -.02) continue;
+      item.ready = slow ? 1 : Math.min(1, item.ready + dt / .5);
       const alpha = (item.alpha?.(q) ?? 1) * item.ready * item.ready * (3 - 2 * item.ready);
       if (alpha < .003) continue;
       const flare = item.flare?.(q) ?? 0;
@@ -557,27 +618,33 @@ function createStage(story, figures) {
       gl.uniform1f(body.at.uRim, deepNow * smooth(item.l[2] + item.l[9] + item.l[10] + item.l[3], .6, 3) * .55);
       gl.uniform3fv(body.at.uHaze, lerp3(samples[3].top, samples[3].bottom, .4)); gl.uniform1f(body.at.uSpread, flare); gl.uniform1i(body.at.uTex, 0);
       gl.bindTexture(gl.TEXTURE_2D, item.texture); gl.drawElements(gl.TRIANGLES, faces.length, gl.UNSIGNED_SHORT, 0);
-      if (item.body) { gl.useProgram(dot.p); gl.bindVertexArray(dots); shared(dot.at); gl.uniform1fv(dot.at.uW, weights); gl.uniform1f(dot.at.uDark, deepNow); gl.uniform1f(dot.at.uSize, mix(.125, .17, deepNow) * (1 + flare * .4)); gl.drawArrays(gl.TRIANGLES, 0, 90); }
+      if (item.body) { gl.useProgram(dot.p); gl.bindVertexArray(dots); shared(dot.at); gl.uniform1fv(dot.at.uW, weights); gl.uniform1f(dot.at.uDark, deepNow); gl.uniform1f(dot.at.uPale, item.pale ? 1 : 0); gl.uniform1f(dot.at.uSize, mix(.125, .17, deepNow) * (1 + flare * .4)); gl.drawArrays(gl.TRIANGLES, 0, 90); }
     }
-    ground(true);
-    raf = requestAnimationFrame(draw);
+    // The veils behind the words lie only along the top and the bottom, so only those strips are drawn.
+    const strip = (from, to) => { const a = Math.floor((1 - Math.min(1, to)) * canvas.height), b = Math.ceil((1 - from) * canvas.height); gl.scissor(0, a, canvas.width, b - a); ground(true); };
+    gl.enable(gl.SCISSOR_TEST); strip(0, veilTop > .003 ? Math.max(.11, veilEnd + .04) : .11); if (veilBottom > .003) strip(veilFrom - .12, 1); gl.disable(gl.SCISSOR_TEST);
   }
-  const wake = () => { if (!raf && running) { last = performance.now(); raf = requestAnimationFrame(draw); } };
+  function wake() { if (!raf && running) { last = performance.now(); drew = false; raf = requestAnimationFrame(frame); } }
 
   const watcher = new IntersectionObserver(entries => { seen = entries.at(-1).isIntersecting; page.classList.toggle('itb-past', !seen); if (seen) wake(); });
   const sizer = new ResizeObserver(() => { measure(); wake(); });
   const toScene = id => { const mark = marks.find(m => m.id === `scene-${id}`); if (mark) scrollTo({top: scrollY + mark.getBoundingClientRect().top, behavior: 'instant'}); };
   // The tall track has no sections to focus, so a focused link brings its own moment with it.
   const focus = event => {
-    const copy = copies.find(c => c.node.contains(event.target));
-    if (!copy || (copy.opacity ?? 0) > .6) return;
-    const q = copy.fact?.q ?? copy.scene.rest; scrollTo({top: scrollY + story.getBoundingClientRect().top + (copy.scene.start + (q ?? .5) * copy.scene.len) * H, behavior: 'instant'});
+    const copy = copies.find(c => c.node.contains(event.target)), box = event.target.getBoundingClientRect();
+    if (!copy || ((copy.opacity ?? 0) > .6 && box.left >= 0 && box.right <= W)) return;
+    let q = copy.fact?.q ?? copy.scene.rest ?? .5;
+    if (copy.fact && !route.tall) { // on a wide screen the notes stand in the world: go where this one stands in view
+      const near = k => Math.abs(route.placed[copy.index].origin + copy.fact.x + .3 - route.x(copy.scene.start + k * copy.scene.len));
+      for (let k = 0; k <= 1; k += .02) if (near(k) < near(q)) q = k;
+    }
+    scrollTo({top: scrollY + story.getBoundingClientRect().top + (copy.scene.start + q * copy.scene.len) * H, behavior: 'instant'});
   };
   const lost = event => { event.preventDefault(); stop(); story.classList.add('is-still'); };
 
   function start() {
-    if (running) return;
-    running = true;
+    if (running || over) return;
+    running = true; const below = story.getBoundingClientRect().bottom <= innerHeight * .4 ? story.getBoundingClientRect().bottom : null;
     const wanted = decodeURIComponent(location.hash.slice(1)), before = sections.findIndex(s => { const r = s.getBoundingClientRect(); return r.bottom > innerHeight * .4; });
     const inside = scrollY > 40 && story.getBoundingClientRect().bottom > innerHeight * .4;
     stage.prepend(canvas); story.style.setProperty('--itb-screens', LENGTH + 1); story.classList.add('is-live');
@@ -588,25 +655,32 @@ function createStage(story, figures) {
     measure(); sizer.observe(stage); watcher.observe(stage); stage.addEventListener('focusin', focus);
     document.addEventListener('visibilitychange', wake); canvas.addEventListener('webglcontextlost', lost);
     if (/^scene-\d+$/.test(wanted)) toScene(wanted.slice(6)); else if (wanted) document.getElementById(wanted)?.scrollIntoView(); else if (inside && before > 0) toScene(scenes[before].id);
+    if (!wanted && below !== null) scrollBy({top: story.getBoundingClientRect().bottom - below, behavior: 'instant'});
+    addEventListener('scroll', wake, {passive: true});
     read(); t = target; wake();
   }
   function stop() {
     if (!running) return;
-    const at = story.getBoundingClientRect().bottom > innerHeight * .4 ? current : -1;
-    running = false; cancelAnimationFrame(raf); raf = 0;
+    const end = story.getBoundingClientRect().bottom, at = end > innerHeight * .4 ? current : -1;
+    running = false; cancelAnimationFrame(raf); raf = 0; fence = null; removeEventListener('scroll', wake);
     sizer.disconnect(); watcher.disconnect(); stage.removeEventListener('focusin', focus); document.removeEventListener('visibilitychange', wake);
     marks.forEach((mark, i) => { mark.remove(); sections[i].id = mark.id; }); marks = [];
     items.forEach(drop); canvas.remove(); story.classList.remove('is-live', 'is-tall'); header?.removeAttribute('style'); if (header) delete header.dataset.left; page.classList.remove('itb-dark-left', 'itb-dark-right', 'itb-past');
     for (const copy of copies) { copy.node.removeAttribute('style'); copy.opacity = undefined; }
-    if (at > 0) sections[at].scrollIntoView({behavior: 'instant'});
+    if (at > 0) sections[at].scrollIntoView({behavior: 'instant'}); else if (at < 0 && end <= innerHeight * .4) scrollBy({top: story.getBoundingClientRect().bottom - end, behavior: 'instant'});
   }
-  return {start, stop, get t() { return t; }};
+  return {start, stop, get t() { return t; }, get over() { return over; }};
 }
 
 async function begin() {
   const story = document.querySelector('.itb-story');
   if (!story) return;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  // In the still version a body's lights wait for the body.
+  for (const image of document.querySelectorAll('.itb-person img')) if (!image.complete) {
+    const person = image.closest('.itb-person'), show = () => person.classList.remove('is-coming');
+    person.classList.add('is-coming'); image.addEventListener('load', show, {once: true}); image.addEventListener('error', show, {once: true});
+  }
   let stage;
   const settle = async () => {
     if (calm.matches) { stage?.stop(); return; }
@@ -616,7 +690,7 @@ async function begin() {
       try { stage = createStage(story, figures); } catch { stage = null; }
     }
     if (!calm.matches) stage?.start();
-    if (!stage) story.classList.add('is-still');
+    if (!stage || stage.over) story.classList.add('is-still');
   };
   calm.addEventListener('change', settle);
   await settle();

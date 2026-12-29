@@ -20,9 +20,13 @@ function reach(item, figures) {
 function picture(body, {wide = 0, tall = 0, rise = 0} = {}, {eager = false} = {}) {
   const {item, figure, frames, cell, joints, anchor, across, down, low} = body;
   const levels = item.lit?.(1);
+  // The nape instead of the throat, and nothing within reach of the face. Pale cloth takes softer lights.
+  const spot = name => { const at = joints[name]; if (name !== 'neck' || !at || !joints.shL || !joints.shR) return at ?? []; return at.map((v, i) => v * .55 + (joints.shL[i] + joints.shR[i]) / 2 * .45); };
+  const onFace = (x, y) => joints.head && Math.hypot((x - joints.head[0]) * across, (y - joints.head[1]) * down) < .145;
+  const pale = item.id.startsWith('dancer') ? .7 : 1;
   const lights = joints ? JOINTS.map(name => {
-    const level = levels ? levels(name) : 1, [x, y] = joints[name] ?? [];
-    return x === undefined || !WEIGHT[name] ? '' : `<i style="left:${n(x * 100, 1)}%;top:${n(y * 100, 1)}%;opacity:${n(.3 + .7 * level, 2)}"${level < .2 ? ' class="is-dim"' : WEIGHT[name] < .5 ? ' class="is-small"' : ''}></i>`;
+    const level = levels ? levels(name) : 1, [x, y] = spot(name);
+    return x === undefined || !WEIGHT[name] || onFace(x, y) ? '' : `<i style="left:${n(x * 100, 1)}%;top:${n(y * 100, 1)}%;opacity:${n((.3 + .7 * level) * pale, 2)}"${level < .2 ? ' class="is-dim"' : WEIGHT[name] < .5 ? ' class="is-small"' : ''}></i>`;
   }).join('') : '';
   const lazy = eager ? 'fetchpriority="high"' : 'loading="lazy"';
   const image = frames
