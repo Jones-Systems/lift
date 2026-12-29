@@ -9,11 +9,11 @@ import { Bar, Box, Button, Changed, Chip, Chips, Figure, Fill, Foot, Rise, Round
 import type { MoveFile } from './person/props';
 import type { VersionProps } from './SetMwu';
 
-type X = { i: number; left: number | null; paused: boolean; gone: number; rack: boolean; quiet: number | null; locked: boolean };
-const X0: X = { i: 0, left: null, paused: false, gone: 0, rack: false, quiet: null, locked: false };
+type X = { i: number; remain: number | null; paused: boolean; gone: number; rack: boolean; quiet: number | null; locked: boolean };
+const X0: X = { i: 0, remain: null, paused: false, gone: 0, rack: false, quiet: null, locked: false };
 
 export function V2({ state }: VersionProps) {
-  const f = useFlow<X>(state, 'today', X0, { prep: { stage: 'prep', x: { ...X0, i: 1, left: 28, gone: 132 } }, locked: { stage: 'prep', x: { ...X0, left: 70, paused: true, locked: true, gone: 50 } }, rack: { stage: 'prep', warmed: 200, x: { ...X0, rack: true, gone: 205 } }, quiet: { stage: 'end', x: { ...X0, quiet: 0, left: 41 } } });
+  const f = useFlow<X>(state, 'today', X0, { prep: { stage: 'prep', x: { ...X0, i: 1, remain: 28, gone: 132 } }, locked: { stage: 'prep', x: { ...X0, remain: 70, paused: true, locked: true, gone: 50 } }, rack: { stage: 'prep', warmed: 200, x: { ...X0, rack: true, gone: 205 } }, quiet: { stage: 'end', x: { ...X0, quiet: 0, remain: 41 } } });
   return <Stages f={f} home={<Home f={f} />} prep={<Lead f={f} />} end={f.s.x.quiet === null ? <Ending f={f} /> : <Quiet f={f} />} />;
 }
 const on = (f: Flow<X>) => f.s.items.filter((i) => i.state !== 'off');
@@ -34,8 +34,8 @@ function Home({ f }: { f: Flow<X> }) {
 }
 /** One second at a time while it is not paused. Leaving the app pauses it. */
 function useTicks(f: Flow<X>, from: number, onEnd: () => void) {
-  const { paused, left } = f.s.x, now = left ?? from;
-  useEffect(() => { if (paused) return undefined; const id = setTimeout(() => (now <= 1 ? onEnd() : f.tick({ left: now - 1, gone: f.s.x.gone + 1 })), 1000); return () => clearTimeout(id); }); // eslint-disable-line react-hooks/exhaustive-deps -- one tick per render
+  const { paused, remain } = f.s.x, now = remain ?? from;
+  useEffect(() => { if (paused) return undefined; const id = setTimeout(() => (now <= 1 ? onEnd() : f.tick({ remain: now - 1, gone: f.s.x.gone + 1 })), 1000); return () => clearTimeout(id); }); // eslint-disable-line react-hooks/exhaustive-deps -- one tick per render
   useEffect(() => { if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined; const hide = () => { if (document.hidden) f.own({ paused: true, locked: true }); }; document.addEventListener('visibilitychange', hide); return () => document.removeEventListener('visibilitychange', hide); }, [f]);
   return now;
 }
@@ -58,7 +58,7 @@ function Along({ f, parts, i, left, title, why, how, file, next, onStep, onStay,
 }
 function Lead({ f }: { f: Flow<X> }) {
   const all = on(f), { x } = f.s, at = Math.min(x.i, all.length - 1), item = all[at], full = item ? secondsOf(item) : 0, last = at >= all.length - 1;
-  const step = (by: 1 | -1) => { if (by > 0 && last) f.put({ x: { ...x, rack: true, left: null }, warmed: x.gone }); else f.own({ i: Math.max(0, at + by), left: null, locked: false }); };
+  const step = (by: 1 | -1) => { if (by > 0 && last) f.put({ x: { ...x, rack: true, remain: null }, warmed: x.gone }); else f.own({ i: Math.max(0, at + by), remain: null, locked: false }); };
   const left = useTicks({ ...f, s: { ...f.s, x: { ...x, paused: x.paused || x.rack } } }, full, () => step(1)), lights = f.steps.filter((s) => s.light).length;
   const ahead = (x.rack ? 0 : left + all.slice(at + 1).reduce((n, i) => n + secondsOf(i), 0)) + lights * 60, first = f.steps[0];
   if (x.rack || !item) return (
@@ -73,8 +73,8 @@ function Lead({ f }: { f: Flow<X> }) {
   return (
     <Screen bg="calm">
       <Bar close onBack={() => f.go('home')} middle={`First real set at ${clockAt(x.gone + ahead)}`} right="It hurts" onRight={f.hurts} rightId="hurts" />
-      <Along f={f} parts={all.map(secondsOf)} i={at} left={left} title={p.name} why={`${p.why}.`} how={item.secs ? p.how : `About ${amountSaid(item)}. ${p.how}`} file={p.file} next={follows ? PARTS[follows.id].name.toLowerCase() : 'the bar'} onStep={step} onStay={() => f.own({ left: left + 20 }, '20 seconds more.')}>
-        <Say id="swap" icon="repeat" ink="ink" label={`${PARTS[p.swap].name} instead`} onPress={() => f.put({ items: f.s.items.map((i) => (i.key === item.key ? { ...i, id: p.swap, reps: PARTS[p.swap].reps, secs: PARTS[p.swap].secs } : i)), x: { ...x, left: null } }, `Swapped for ${PARTS[p.swap].name.toLowerCase()}.`)} />
+      <Along f={f} parts={all.map(secondsOf)} i={at} left={left} title={p.name} why={`${p.why}.`} how={item.secs ? p.how : `About ${amountSaid(item)}. ${p.how}`} file={p.file} next={follows ? PARTS[follows.id].name.toLowerCase() : 'the bar'} onStep={step} onStay={() => f.own({ remain: left + 20 }, '20 seconds more.')}>
+        <Say id="swap" icon="repeat" ink="ink" label={`${PARTS[p.swap].name} instead`} onPress={() => f.put({ items: f.s.items.map((i) => (i.key === item.key ? { ...i, id: p.swap, reps: PARTS[p.swap].reps, secs: PARTS[p.swap].secs } : i)), x: { ...x, remain: null } }, `Swapped for ${PARTS[p.swap].name.toLowerCase()}.`)} />
       </Along>
     </Screen>
   );
@@ -86,17 +86,17 @@ function Ending({ f }: { f: Flow<X> }) {
     <End f={f}>
       <Figure move="arm-reach" name="Standing" high={250} button={false} />
       <Box mt={8} g={4}><T kind="head">Two quiet minutes</T><T>A slow walk, then easy breathing. Leave whenever you want.</T><T ink="soft">{WORDS.windOptional}</T></Box>
-      <Box mt={12}><Button id="wind" quiet icon="play" label="Follow along" onPress={() => f.own({ quiet: 0, left: null, paused: false })} /></Box>
+      <Box mt={12}><Button id="wind" quiet icon="play" label="Follow along" onPress={() => f.own({ quiet: 0, remain: null, paused: false })} /></Box>
     </End>
   );
 }
 function Quiet({ f }: { f: Flow<X> }) {
-  const at = f.s.x.quiet ?? 0, w = WIND[QUIET[at]], over = () => f.put({ wind: [...QUIET.slice(0, at + 1)], x: { ...f.s.x, quiet: null, left: null } });
-  const step = (by: 1 | -1) => { const to = at + by; if (to >= QUIET.length) over(); else f.own({ quiet: Math.max(0, to), left: null }); }, left = useTicks(f, w.secs, () => step(1));
+  const at = f.s.x.quiet ?? 0, w = WIND[QUIET[at]], over = () => f.put({ wind: [...QUIET.slice(0, at + 1)], x: { ...f.s.x, quiet: null, remain: null } });
+  const step = (by: 1 | -1) => { const to = at + by; if (to >= QUIET.length) over(); else f.own({ quiet: Math.max(0, to), remain: null }); }, left = useTicks(f, w.secs, () => step(1));
   return (
     <Screen bg="calm">
       <Bar close onBack={over} middle="Winding down" right="Save now" rightId="save-now" onRight={f.save} />
-      <Along f={f} parts={QUIET.map((id) => WIND[id].secs)} i={at} left={left} title={w.name} how={w.how} why={`${w.why}.`} next={QUIET[at + 1] ? WIND[QUIET[at + 1]].name.toLowerCase() : 'that’s all'} onStep={step} onStay={() => f.own({ left: left + 20 }, '20 seconds more.')} />
+      <Along f={f} parts={QUIET.map((id) => WIND[id].secs)} i={at} left={left} title={w.name} how={w.how} why={`${w.why}.`} next={QUIET[at + 1] ? WIND[QUIET[at + 1]].name.toLowerCase() : 'that’s all'} onStep={step} onStay={() => f.own({ remain: left + 20 }, '20 seconds more.')} />
     </Screen>
   );
 }

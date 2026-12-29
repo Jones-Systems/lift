@@ -156,7 +156,7 @@ export function Sheet({ children, onClose, title }: { children: ReactNode; onClo
   return (
     <View accessibilityViewIsModal style={[boxStyle({ cover: true }, c), { backgroundColor: layout.scrim, justifyContent: 'flex-end' }]}>
       <Pressable testID="sheet-away" accessibilityLabel="Close" onPress={onClose} style={boxStyle({ fill: 1 }, c)} />
-      <View style={[boxStyle({ bg: 'paper', clip: true }, c), { borderTopLeftRadius: layout.sheet, borderTopRightRadius: layout.sheet, maxHeight: '88%', paddingBottom: bottom }]}>
+      <View style={[boxStyle({ bg: 'paper', clip: true }, c), { borderTopLeftRadius: layout.sheet, borderTopRightRadius: layout.sheet, maxHeight: layout.sheetMost, paddingBottom: bottom }]}>
         <Box row ends pt={12} px={20} g={12}><Box shrink><T kind="head" accessibilityRole="header">{title}</T></Box><Tap id="sheet-close" label="Close" onPress={onClose} mid wide={48}><Glyph name="x" ink="soft" /></Tap></Box>
         <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={boxStyle({ px: 20, pb: 8, g: 12 }, c)} showsVerticalScrollIndicator={false}>{children}</ScrollView>
       </View>

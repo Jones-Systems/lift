@@ -5,7 +5,8 @@ import { PanResponder, View } from 'react-native';
 import { amount, clockAt, FEELS, LIFTS, lightsOf, mmss, partsFor, PARTS, REAL_SETS, secondsOf, WIND, WORDS, type Item, type PartId, type WindId } from './data';
 import { End, Shell, Stages } from './common';
 import { realSets, useFlow, type Flow, type State } from './flow';
-import { Bar, Box, Button, Changed, Chip, Figure, Foot, Glyph, Marked, RoundTap, Say, Screen, Scroll, Side, T, Tap, useRoomy, useShort } from './kit';
+import { Bar, Box, Button, Changed, Chip, Figure, Foot, Glyph, Marked, RoundTap, Say, Screen, Scroll, Side, T, Tap, useRoomy, useShort, useTheme } from './kit';
+import { boxStyle, layout } from './tokens';
 import type { VersionProps } from './SetMwu';
 
 type X = { front: number; back: number; out: PartId[]; swaps: PartId[]; rush: boolean; late: number };
@@ -34,7 +35,7 @@ export function V4({ state }: VersionProps) {
 const setX = (f: Flow<X>, x: Partial<X>, note?: string) => f.put(apply({ ...f.s.x, ...x }, f.s), note);
 
 function Day({ f }: { f: Flow<X> }) {
-  const { x } = f.s, first = x.front, last = first + LIFTING, home = last + x.back, lights = lightsOf(0, f.s.kg[0], 'usual').slice(f.s.dropped.length), short = useShort(), roomy = useRoomy(), px = short ? 13 : PX;
+  const { x } = f.s, { c } = useTheme(), first = x.front, last = first + LIFTING, home = last + x.back, lights = lightsOf(0, f.s.kg[0], 'usual').slice(f.s.dropped.length), short = useShort(), roomy = useRoomy(), px = short ? 13 : PX;
   const front = [...f.s.items.map((i) => ({ key: i.key as string, text: PARTS[i.id].name })), ...lights.map((l, i) => ({ key: `l${i}`, text: `${l.kg} kg × ${l.reps}` }))], [open, setOpen] = useState<string | null>(null), item = f.s.items.find((i) => i.key === open);
   const give = (by: number) => { const to = Math.max(0, Math.min(MOST, x.front + by)); if (to === x.front) return; const had = new Set(front.map((p) => p.text)), next = fit({ ...x, front: to }, f.s.kg[0]), names = [...next.items.map((i) => PARTS[i.id].name), ...lightsOf(0, f.s.kg[0], 'usual').slice(next.dropped.length).map((l) => `${l.kg} kg × ${l.reps}`)]; const more = names.filter((n) => !had.has(n)), gone = [...had].filter((n) => !names.includes(n)); setX(f, { front: to }, by > 0 ? (more.length ? `Room for: ${more.join(', ').toLowerCase()}.` : 'A minute of slack.') : gone.length ? `Took out: ${gone.join(', ').toLowerCase()}.` : 'A minute less.'); };
   const drag = useRef({ give, px, from: 0 }); drag.current = { ...drag.current, give, px };
@@ -53,7 +54,7 @@ function Day({ f }: { f: Flow<X> }) {
             {item ? <Box mt={10} g={6}><T>{`${PARTS[item.id].why}. ${PARTS[item.id].how}`}</T><Box row wrap g={8}><Chip act bare id="swap" label={`${PARTS[PARTS[item.id].swap].name} instead`} onPress={() => { setX(f, { swaps: x.swaps.includes(item.key) ? x.swaps.filter((k) => k !== item.key) : [...x.swaps, item.key] }, 'Swapped.'); }} /><Chip act bare id="skip" label="Leave it out" onPress={() => { setOpen(null); setX(f, { out: [...x.out, item.key] }, `${PARTS[item.id].name} left out.`); }} /></Box></Box> : null}
           </Box>
         </Box>
-        <Box row high={30}><Box wide={roomy ? 96 : 58} /><View {...pan.panHandlers} accessibilityLabel="Drag to change the time to get ready" style={{ flex: 1, height: 44, marginVertical: -7, alignItems: 'center', justifyContent: 'center', ...({ touchAction: 'none', cursor: 'ns-resize' } as object) }}><Box wide={44} high={5} r={3} bg="line" /></View></Box>
+        <Box row high={30}><Box wide={roomy ? 96 : 58} /><View {...pan.panHandlers} accessibilityLabel="Drag to change the time to get ready" style={[boxStyle({ fill: 1, high: 44, mid: true }, c), { marginVertical: -layout.reach }, { touchAction: 'none', cursor: 'ns-resize' } as object]}><Box wide={44} high={5} r={3} bg="line" /></View></Box>
         <Box row items="flex-start"><Time m={first} /><Box fill={1} bg="accent" r={22} px={16} py={14} tall={short ? 104 : 132} ends><Box><T kind="name" ink="onAccent">{`${REAL_SETS} sets, never shortened`}</T><T kind="small" ink="onAccent">{`${LIFTS.map((l) => l.short.toLowerCase()).join(', ').replace(/^./, (c) => c.toUpperCase())}`}</T></Box><T kind="small" ink="onAccent">{`First real set: ${f.s.kg[0]} kg × ${LIFTS[0].low}`}</T></Box></Box>
         <Box high={12} />
         <Box row items="flex-start"><Time m={last} />

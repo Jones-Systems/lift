@@ -8,6 +8,7 @@ import { DAY, kgText, LIFTS, list, mmss, partsFor, PARTS, platesBetween, REAL_SE
 import { progressOf, realSets, useCountdown, type Flow, type Stage as StageName, type Tab } from './flow';
 import type { MoveFile } from './person/props';
 import { Bar, Box, Button, Changed, Chip, Chips, Field, Figure, Foot, Glyph, Rise, RoundTap, Say, Screen, Scroll, Sheet, Side, Switch, T, Tap, Tick, Title, useRoomy, useSafeBottom, useShort, useTheme } from './kit';
+import { boxStyle, layout } from './tokens';
 
 export type Any = Flow<any>;
 
@@ -107,7 +108,7 @@ export function Stage({ children, over, figure, above, lower }: { children: Reac
 }
 export function Panel({ children }: { children: ReactNode }) {
   const { c } = useTheme(), bottom = useSafeBottom();
-  return <View style={{ backgroundColor: c.paper, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingTop: 16, paddingBottom: bottom }}>{children}</View>;
+  return <View style={[boxStyle({ bg: 'paper', px: 20, pt: 16 }, c), { borderTopLeftRadius: layout.panel, borderTopRightRadius: layout.panel, paddingBottom: bottom }]}>{children}</View>;
 }
 /** Name, one line of help, the steps, reps, weight, button: always in these places, for a set without a bar, a lighter one or a real one. */
 export function SetPanel({ title, state, counts, sub, strip, reps, repsUnit = 'reps', onReps, kg, unit = 'kg', onKg, button, onPress, tick }: { title: string; state: string; counts?: boolean; sub: ReactNode; strip?: ReactNode; reps: number; repsUnit?: string; onReps: (by: number) => void; kg: number; unit?: string; onKg?: (by: number) => void; button: string; onPress: () => void; tick?: boolean }) {

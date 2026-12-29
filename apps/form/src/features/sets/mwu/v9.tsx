@@ -36,7 +36,7 @@ function Plan({ f }: { f: Flow<X> }) {
         <Box pt={8}><T ink="soft">{`${f.s.day}, full-body strength`}</T><Box row base g={8}><T kind="figure" tab>{String(lead)}</T><T kind="head">{`min to the first real set`}</T></Box>
           <T>{gaps.length ? `The other ${saves} min of getting ready happen while you rest anyway.` : 'You’ll simply rest between sets. That’s fine too.'}</T></Box>
         {short || roomy ? null : <Figure key={p?.file ?? 'chair-stand'} move={p?.file ?? 'chair-stand'} name={p?.name ?? 'Easy squat'} high={230} />}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[boxStyle({ out: 20 }, c), { flexGrow: 0 }]} contentContainerStyle={{ paddingHorizontal: 20 }} accessibilityLabel="The workout, with what you do in each rest">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[boxStyle({ out: 20 }, c), { flexGrow: 0 }]} contentContainerStyle={boxStyle({ px: 20 }, c)} accessibilityLabel="The workout, with what you do in each rest">
           <Box g={8} mt={8}>
             <Box row g={6}>{f.s.order.map((i) => <Box key={i} wide={W} tall={62} r={20} bg={i === 0 ? 'accent' : 'tint'} px={14} py={8}><T strong ink={i === 0 ? 'onAccent' : 'ink'} numberOfLines={1}>{LIFTS[i].short}</T><T kind="small" tab ink={i === 0 ? 'onAccent' : 'soft'}>{`${LIFTS[i].sets} × ${LIFTS[i].low}`}</T></Box>)}</Box>
             <Box row g={6}>{f.s.order.slice(1).map((to, n) => { const g = x.gaps.find((y) => y.to === to)!, off = g.state === 'off', on = x.open === to; return (

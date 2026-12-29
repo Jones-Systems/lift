@@ -96,7 +96,7 @@ export const fieldStyle = (style: StyleName, scale: number): TextStyle => {
   const c = colors[style], role = type[style].body, by = Math.min(scale, role.most);
   return { minHeight: 52, borderRadius: round[style].chip, backgroundColor: c.card, borderWidth: 1.5, borderColor: c.line, paddingHorizontal: 16, paddingVertical: 10, color: c.ink, fontFamily: role.face, fontSize: role.size * by, lineHeight: role.line * by, flexShrink: 1, flexGrow: 1, minWidth: 0 };
 };
-export const layout = { widest: 480, safeTop: 14, safeBottom: 12, /** From this height a web preview draws the phone's own bar, as the app's pages do. */ tall: 780, islandTop: 58, homeBar: 26, target: 48, side: 22, scrim: '#14202a5c', /** Below this height the person gets less room. */ short: 720, sheet: 26 } as const;
+export const layout = { widest: 480, /** The set panel's top corners. */ panel: 28, sheetMost: '88%', /** Lets the last line of the text scroll up to the top. */ lyrics: 260, /** A handle easier to grab than it looks. */ reach: 7, safeTop: 14, safeBottom: 12, /** From this height a web preview draws the phone's own bar, as the app's pages do. */ tall: 780, islandTop: 58, homeBar: 26, target: 48, side: 22, scrim: '#14202a5c', /** Below this height the person gets less room. */ short: 720, sheet: 26 } as const;
 export const ms = { rise: 260, tone: 620, person: 420, mark: 1400, glide: 320 } as const;
 export const riseBy = 10;
 export const icons = { size: 22, small: 18 } as const;
