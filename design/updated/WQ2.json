@@ -1,0 +1,41 @@
+{
+  "code": "WQ2",
+  "new": true,
+  "device": "web",
+  "title": "Part of the page",
+  "state": "draft",
+  "summary": "The question is a section you scroll to, nothing covers the page, and everything below it forms from your answer.",
+  "changes": [
+    "The question sits in the page after the first section. You can answer it or keep reading.",
+    "Your answer is confirmed right there, with Undo and \"Show the usual page\" beside it.",
+    "Each answer gives the page below its own quiet color, its own words, app screen and example, and its own order.",
+    "If you go back up and choose something else, only the sections you have not seen yet change again.",
+    "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
+  ],
+  "build": {
+    "command": "cd apps/form-website && node build.mjs build/welcome",
+    "output": "apps/form-website/build/welcome"
+  },
+  "screens": [
+    {
+      "title": "The page",
+      "path": "variations/welcome-section/"
+    },
+    {
+      "title": "The question in the page",
+      "path": "variations/welcome-section/?show=question"
+    },
+    {
+      "title": "After choosing \"Move more easily\"",
+      "path": "variations/welcome-section/?for=move"
+    },
+    {
+      "title": "After choosing \"Stay strong for the years ahead\"",
+      "path": "variations/welcome-section/?for=years"
+    },
+    {
+      "title": "Show how this works",
+      "path": "variations/welcome-section/?show=how"
+    }
+  ]
+}

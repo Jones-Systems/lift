@@ -1,0 +1,46 @@
+{
+  "code": "WQ1",
+  "new": true,
+  "device": "web",
+  "title": "The gentle takeover",
+  "state": "draft",
+  "summary": "After some real reading, one large panel asks what brings you here, and the parts of the page you have not reached yet fit your answer.",
+  "changes": [
+    "The question appears once, after about fifteen seconds and two sections of reading, and only while you are not scrolling or tapping.",
+    "Escape, the Close button, a tap outside or \"No thanks\" all close it, and it does not come back by itself in that tab.",
+    "Sections you have already seen never change. The ones ahead get other words, another app screen, another example and another order.",
+    "A short line says what changed, with Undo beside it, and the header lets you change your answer at any time.",
+    "At the end of the page, a separate invitation to a monthly letter appears once. It is a picture of the idea and takes no address.",
+    "Turn on \"Show how this works\" to see which sections were already seen and which were shaped by the answer."
+  ],
+  "build": {
+    "command": "cd apps/form-website && node build.mjs build/welcome",
+    "output": "apps/form-website/build/welcome"
+  },
+  "screens": [
+    {
+      "title": "The page, before the question",
+      "path": "variations/welcome-takeover/"
+    },
+    {
+      "title": "The question panel",
+      "path": "variations/welcome-takeover/?show=question"
+    },
+    {
+      "title": "After choosing \"Get stronger\"",
+      "path": "variations/welcome-takeover/?for=strong"
+    },
+    {
+      "title": "After choosing \"Look after a knee, hip or back\"",
+      "path": "variations/welcome-takeover/?for=joint"
+    },
+    {
+      "title": "The letter invitation",
+      "path": "variations/welcome-takeover/?show=letter"
+    },
+    {
+      "title": "Show how this works",
+      "path": "variations/welcome-takeover/?show=how"
+    }
+  ]
+}
