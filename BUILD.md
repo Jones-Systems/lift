@@ -470,7 +470,7 @@ ignored label events cannot cancel an active qualifying run. Manual dispatch
 can test a pushed source SHA even when PR path filters exclude the change.
 
 It builds the exact source SHA once, installs it on one owned iPhone 17
-simulator, and runs five ordered Maestro journeys against the real local API.
+simulator, and runs six ordered Maestro journeys against the real local API.
 The fixture uses deliberately public synthetic credentials, real HTTP auth and
 SQLite, and the built-in starter to save a week from the answers given in the app.
 It installs API dependencies once in the archived scratch tree (in parallel with
