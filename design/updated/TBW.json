@@ -1,0 +1,32 @@
+{
+  "code": "TBW",
+  "new": true,
+  "title": "Build your own workout or program: ten takes",
+  "state": "draft",
+  "summary": "Ten different ways to save a workout you have in mind, put it on a day and turn it into weeks. Saving never starts it, and unclear lines are asked about, never guessed. Draft: nobody has seen the latest changes on screen in versions 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10; the biggest are in 4, 5, 7 and 9.",
+  "changes": [
+    "1. Standard: write it like a note. Each line you type becomes a movement, and a line it can't read asks you.",
+    "2. Standard: from your trainer's sheet. The photo stays the original, and unclear lines are shown and asked about.",
+    "3. Standard: starts from a sentence. Say what you want, then tap any word of the sentence to change the workout.",
+    "4. Standard: collect it from what you have done. Pick movements out of past days, with the numbers you really did.",
+    "5. Refined: point at the body. Choose parts on the person, then one question about effort fills in the numbers.",
+    "6. Refined: four places to fill. A short menu with one movement for each place, and one place that grows.",
+    "7. Refined: the week comes first. Write a title on a day now and fill it in when you like.",
+    "8. Clinical: fill the minutes. Every movement is as tall as the time it takes, and open time says what fits.",
+    "9. Clinical: set the first and last week. The weeks between are drawn for you, and you can make any of them lighter.",
+    "10. Clinical: build from your own pieces. Change a piece once and choose which workouts follow."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "1. Standard: write it like a note", "path": "?gallery=1&page=set-tbw&chrome=0&v=1" },
+    { "title": "2. Standard: from your trainer's sheet", "path": "?gallery=1&page=set-tbw&chrome=0&v=2" },
+    { "title": "3. Standard: starts from a sentence", "path": "?gallery=1&page=set-tbw&chrome=0&v=3" },
+    { "title": "4. Standard: collect it from what you have done", "path": "?gallery=1&page=set-tbw&chrome=0&v=4" },
+    { "title": "5. Refined: point at the body", "path": "?gallery=1&page=set-tbw&chrome=0&v=5" },
+    { "title": "6. Refined: four places to fill", "path": "?gallery=1&page=set-tbw&chrome=0&v=6" },
+    { "title": "7. Refined: the week comes first", "path": "?gallery=1&page=set-tbw&chrome=0&v=7" },
+    { "title": "8. Clinical: fill the minutes", "path": "?gallery=1&page=set-tbw&chrome=0&v=8" },
+    { "title": "9. Clinical: set the first and last week", "path": "?gallery=1&page=set-tbw&chrome=0&v=9" },
+    { "title": "10. Clinical: build from your own pieces", "path": "?gallery=1&page=set-tbw&chrome=0&v=10" }
+  ]
+}
