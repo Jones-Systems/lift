@@ -32,7 +32,11 @@ function twoMovements() {
     occurrences: [first!, { ...first!, id: 'occ-2', itemId: 'item-2', position: 1, target }], sets: [savedSet(1), savedSet(1, { id: 'other-1', occurrenceId: 'occ-2' })] });
   return backend;
 }
-const secondMovement = async () => { await tap('a-all-movements'); await fireEvent.press(screen.getAllByRole('button', { name: /of 3$/ })[1]!); await settle(); };
+const secondMovement = async () => {
+  await tap('a-all-movements');
+  await fireEvent.press(screen.getByRole('button', { name: 'Dumbbell row, 1 of 3 sets done', selected: false }));
+  await settle();
+};
 /** One rep fewer for set 1 of the movement on the screen. */
 const editFirst = async () => {
   await tap('a-setlog-1'); await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Decrease Reps' })[1]!); }); await tap('a-set-save');
