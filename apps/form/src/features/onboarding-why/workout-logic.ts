@@ -36,7 +36,7 @@ export function answerSet(work: readonly WorkItem[], at: Spot, feel: Feel): { wo
     return { work: told, change: { at: null, before: null, say } };
   }
   const reps = loaded ? (feel === 'hard' ? Math.min(set.reps, idea.reps) : set.reps) : Math.max(step, set.reps + (feel === 'easy' ? step : feel === 'hard' ? -step : 0));
-  const say = loaded || feel === 'right' ? idea.say : feel === 'easy' ? 'A little more, if you agree.' : 'Fewer this time. Nothing to make up.';
+  const say = loaded ? idea.say : feel === 'right' ? 'The same again. That suits you today.' : feel === 'easy' ? 'A little more, if you agree.' : 'Fewer this time. Nothing to make up.';
   const to = { i: at.i, s: at.s + 1 };
   return { work: setAt(told, to, { reps, load: loaded ? idea.load : next.load }), change: { at: to, before: { reps: next.reps, load: next.load }, say } };
 }

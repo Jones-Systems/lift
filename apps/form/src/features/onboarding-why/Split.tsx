@@ -122,6 +122,6 @@ const s = StyleSheet.create({
   side: { gap: S.m, paddingTop: S.l, paddingBottom: S.xl }, left: { paddingLeft: Z.gutter, paddingRight: S.m }, right: { paddingLeft: S.l + S.hair, paddingRight: Z.gutter }, stackedSide: { paddingHorizontal: Z.gutter },
   head: { flexDirection: 'row', alignItems: 'center', gap: S.s, minHeight: Z.mark + S.hair }, prompt: { paddingTop: S.xxl + S.xl },
   clip: { overflow: 'hidden' }, leftOpen: { borderBottomRightRadius: Z.turn }, stackedPaper: { borderBottomLeftRadius: Z.turn, borderBottomRightRadius: Z.turn }, turn: { position: 'absolute', left: 0, top: 0 }, turnFlip: { top: undefined, bottom: 0, transform: [{ scaleY: -1 }] },
-  undo: { minHeight: Z.target, minWidth: Z.target, marginVertical: (Z.mark - Z.target) / 2, alignItems: 'flex-end', justifyContent: 'center' }, underline: { textDecorationLine: 'underline' }, faded: { opacity: 0.6 },
+  undo: { minHeight: Z.target, minWidth: Z.target, marginVertical: (Z.mark - Z.target) / 2, alignItems: 'flex-end', justifyContent: 'center' }, underline: { textDecorationLine: 'underline' }, faded: { opacity: Z.faded },
   travel: { position: 'absolute', left: 0, right: 0, top: 0 }, track: { height: Z.bar, borderRadius: Z.bar / 2, overflow: 'hidden' }, bar: { height: Z.bar, borderRadius: Z.bar / 2 },
 });

@@ -64,7 +64,7 @@ void main(){
   vec3 p=vRest, V=normalize(uEye-vPos), N=normalize(vNor); float dS=shirtAt(p), dT=trousersAt(p); bool front=gl_FrontFacing;
   if(vPart>2.5){} else if(vPart>1.5){ if(dT>0.) discard; } else if(vPart>.5){ if(dS>0.) discard; } else if(dS<-.03&&vHead<.3||dT<-.03&&vArm<.5||p.y<.066) discard;
   if(!front) N=-N; N=normalize(N+V*max(0.,.02-dot(N,V)));
-  vec3 base; float rough, gloss, wrap, hair=0., cloth=0., inner=front?1.:.62, body=1.;
+  vec3 base; float rough, gloss, wrap, hair=0., cloth=0., inner=front?1.:.86, body=1.;
   if(vPart>2.5){
     // Plain shoes: a pale sole, a seam above it, and laces.
     body=0.; float y=vWorn.y, u=dot(vec2(abs(p.x)-.17646,p.z+.088),vec2(.33806,.94112)), s=dot(vec2(abs(p.x)-.17646,p.z+.088),vec2(.94112,-.33806)); base=mix(uShoe,uSole,into(y-.0215)); base*=1.-.3*smoothstep(.0016,.0004,abs(y-.0225));
@@ -108,14 +108,14 @@ void main(){ if(vPart>1.5&&vPart<2.5&&trousersAt(vRest)>0.||vPart>.5&&vPart<1.5&
 export const FS_NONE = `#version 300 es
 precision highp float; out vec4 col; void main(){ col=vec4(0.); }`;
 export const VS_PROP = `#version 300 es
-precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; out vec3 vNor, vPos, vAt; out vec4 vShadow;
-void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; vAt=aPos; mat3 m=mat3(uM); vNor=normalize(m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))); vShadow=uSVP*vec4(p.xyz+vNor*.004,1.); gl_Position=uVP*p; }`;
-/** Equipment and furniture: matt, with one broad soft shine. */
+precision highp float; layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; uniform mat4 uVP, uSVP, uM; centroid out vec3 vNor, vPos; centroid out vec4 vShadow;
+void main(){ vec4 p=uM*vec4(aPos,1.); vPos=p.xyz; mat3 m=mat3(uM); vNor=normalize(m*(aNor/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))); vShadow=uSVP*vec4(p.xyz+vNor*.004,1.); gl_Position=uVP*p; }`;
+/** Equipment and furniture: matt, with one broad soft shine. `centroid` keeps the light steady on edges thinner than a pixel. */
 export const FS_PROP = `#version 300 es
-precision highp float; precision highp sampler2D; in vec3 vNor, vPos, vAt; in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uAlpha, uShine; uniform sampler2D uSM; out vec4 col;
+precision highp float; precision highp sampler2D; centroid in vec3 vNor, vPos; centroid in vec4 vShadow; uniform vec3 uColor, uL, uEye; uniform float uAlpha, uShine; uniform sampler2D uSM; out vec4 col;
 ${LIT}
 ${LIGHT}
-void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(dot(N,V)<0.) N=-N; float nl=dot(N,uL); vec3 q=vShadow.xyz*.5+.5; q.z-=.0028; float s=mix(1.,soft(q,.007),smoothstep(-.02,.3,nl));
+void main(){ vec3 N=normalize(vNor), V=normalize(uEye-vPos); if(dot(N,V)<0.) N=-N; float nl=dot(N,uL); vec3 q=vShadow.xyz*.5+.5; q.z-=.0046; float s=mix(1.,soft(q,.007),smoothstep(-.02,.3,nl));
   float key=clamp((nl+.12)/1.12,0.,1.)*s; vec3 room=mix(vec3(.38,.35,.32),vec3(.60,.62,.63),N.y*.5+.5); vec3 c=lin(uColor)*(vec3(1.,.968,.92)*key*1.28+room); c+=vec3(1.,.97,.93)*pow(max(dot(N,normalize(uL+V)),0.),22.)*s*uShine; c=c/(1.+c*.12); col=vec4(dev(c)*uAlpha,uAlpha); }`;
 export const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP, uSVP; uniform vec3 uC; out vec2 vP; out vec4 vShadow; void main(){ vec3 p=vec3(aPos.x*6.,0.,aPos.z*6.)*2.+vec3(uC.x,0.,uC.z); vP=p.xz-uC.xz; vShadow=uSVP*vec4(p,1.); gl_Position=uVP*vec4(p,1.); }`;

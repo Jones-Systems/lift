@@ -1,0 +1,15 @@
+{
+  "id": "band-row", "version": 2, "name": "Band row", "group": "Pull",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 60, "plane": 88, "bend": 20, "pronation": 90 },
+  "band": { "from": [0.14, 1.22, 0.645], "to": [0.2, 1.1, 0.24], "palms": "in" },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.4, "out": 1.4, "end": 0.4, "back": 1.8 },
+  "feet": { "width": 1.35, "toeOut": 8 },
+  "pose": { "knee": 16, "pelvis": 7, "lumbar": 0, "neck": -5, "retract": [-8, 20], "elevate": [0, -3], "wrist": 8 },
+  "elbows": [[0.35, -1, -0.3], [0.3, -0.6, -1]],
+  "muscles": { "primary": ["lats", "trapMid", "rhomboids"], "secondary": ["deltRear", "biceps", "trapLower"], "stabilizer": ["abs", "gluteMax", "forearm", "erectors"] },
+  "cues": ["Band fixed at chest height", "Pull the elbows back", "Let it return slowly"],
+  "targets": { "elbow": { "range": [75, 115], "basis": "estimate" }, "trunk": { "range": [-2, 15], "basis": "estimate" } },
+  "sources": []
+}

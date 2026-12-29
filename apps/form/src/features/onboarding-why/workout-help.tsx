@@ -71,5 +71,5 @@ function Coach({ item }: { item: WorkItem }) {
 }
 const s = StyleSheet.create({
   fill: { flex: 1 }, line: { minHeight: Z.button, flexDirection: 'row', alignItems: 'center', gap: S.m, marginHorizontal: -S.m, paddingHorizontal: S.m, borderRadius: Z.radius }, part: { gap: S.m, paddingTop: S.xs, paddingBottom: S.l }, on: { paddingTop: S.m },
-  openers: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s }, opener: { minHeight: Z.target, justifyContent: 'center', paddingHorizontal: S.l, borderRadius: Z.radius }, answer: { gap: S.xs }, ask: { flexDirection: 'row', gap: S.s }, input: { flex: 1, minWidth: 0, minHeight: Z.button, borderRadius: Z.radius, paddingHorizontal: S.l }, send: { paddingHorizontal: S.l },
+  openers: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s }, opener: { maxWidth: '100%', minHeight: Z.target, justifyContent: 'center', paddingHorizontal: S.l, borderRadius: Z.radius }, answer: { gap: S.xs }, ask: { flexDirection: 'row', gap: S.s }, input: { flex: 1, minWidth: 0, minHeight: Z.button, borderRadius: Z.radius, paddingHorizontal: S.l }, send: { paddingHorizontal: S.l },
 });

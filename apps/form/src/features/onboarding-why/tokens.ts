@@ -52,7 +52,7 @@ export const STACK_FROM = 1.3;
 export const space = { hair: 2, xs: 4, s: 8, m: 12, l: 16, xl: 22, xxl: 32, huge: 48 } as const;
 export const size = {
   gutter: 22, target: 48, button: 56, radius: 16, turn: 30, round: 999, header: 56, bar: 6, mark: 24, stroke: 2, hairline: 1,
-  fixedShare: 0.44, evenShare: 0.5, sheetTop: 28, row: 40, week: 38, perMinute: 5.2, thumb: 28, maxText: 560,
+  fixedShare: 0.44, evenShare: 0.5, sheetTop: 28, row: 40, week: 38, perMinute: 5.2, thumb: 28, maxText: 560, tick: 28, tickRadius: 14, tickLine: 24, cut: 3, lookLeast: 300, lookMost: 460, lookFill: '60%', sheetMost: '86%', faded: 0.55,
 } as const;
 
 /** Only Form's side moves. `travel` is for things going to a new place, `open` for the field opening. */

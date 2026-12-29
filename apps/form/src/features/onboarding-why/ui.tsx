@@ -214,16 +214,16 @@ function Sheet({ sheet }: { sheet: SheetContent }) {
 /** The sheet takes focus so a reader lands in it. It isn't a control, so it shows no ring. */
 const NO_RING = { outlineStyle: 'none' } as unknown as ViewStyle;
 const s = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flex: 1 }, center: { textAlign: 'center' }, underline: { textDecorationLine: 'underline', textDecorationThickness: 1 } as TextStyle, faded: { opacity: 0.5 }, noWrap: { flexWrap: 'nowrap' },
+  fill: { flex: 1 }, shrink: { flex: 1 }, center: { textAlign: 'center' }, underline: { textDecorationLine: 'underline', textDecorationThickness: 1 } as TextStyle, faded: { opacity: Z.faded }, noWrap: { flexWrap: 'nowrap' },
   button: { minHeight: Z.button, borderRadius: Z.button / 2, paddingHorizontal: S.xl, paddingVertical: S.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s },
   plain: { minHeight: Z.target, minWidth: Z.target, paddingHorizontal: S.m, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.s },
   iconButton: { width: Z.target, height: Z.target, borderRadius: Z.target / 2, alignItems: 'center', justifyContent: 'center' },
   /** The mark is 24, the target 48. The margins give the space back. */ infoTarget: { width: Z.target, height: Z.target, margin: (Z.mark - Z.target) / 2, alignItems: 'center', justifyContent: 'center' },
-  info: { width: Z.mark, height: Z.mark, borderRadius: Z.mark / 2, alignItems: 'center', justifyContent: 'center' }, infoMark: { fontFamily: type.strong.fontFamily, fontSize: 15, lineHeight: 20 },
+  info: { width: Z.mark, height: Z.mark, borderRadius: Z.mark / 2, alignItems: 'center', justifyContent: 'center' }, infoMark: { fontFamily: type.strong.fontFamily, fontSize: type.smallStrong.fontSize, lineHeight: type.smallStrong.lineHeight },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: S.s }, choice: { minHeight: Z.target, maxWidth: '100%', borderRadius: Z.radius, paddingHorizontal: S.l, paddingVertical: S.s + S.hair, justifyContent: 'center' }, choiceFill: { flex: 1, paddingHorizontal: S.xs, alignItems: 'center' }, choiceWide: { flexGrow: 1, alignItems: 'center' },
-  changed: { flexDirection: 'row', alignItems: 'center', gap: S.m }, undo: { minHeight: Z.target, justifyContent: 'center' },
+  changed: { flexDirection: 'row', alignItems: 'center', gap: S.m }, undo: { minHeight: Z.target, minWidth: Z.target, justifyContent: 'center' },
   stack: { gap: S.l }, tight: { gap: S.xs }, link: { minHeight: Z.target, borderRadius: Z.radius, padding: S.m, flexDirection: 'row', alignItems: 'center', gap: S.m, marginTop: S.xs },
   source: { gap: S.hair, paddingVertical: S.xs },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: '86%', borderTopLeftRadius: Z.sheetTop, borderTopRightRadius: Z.sheetTop, paddingTop: S.m },
+  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, maxHeight: Z.sheetMost, borderTopLeftRadius: Z.sheetTop, borderTopRightRadius: Z.sheetTop, paddingTop: S.m },
   sheetHead: { flexDirection: 'row', alignItems: 'center', paddingLeft: Z.gutter, paddingRight: S.s }, sheetScroll: { flexGrow: 0 }, sheetBody: { paddingHorizontal: Z.gutter, paddingTop: S.s, paddingBottom: S.l, gap: S.l }, sheetFoot: { paddingHorizontal: Z.gutter, paddingTop: S.s, gap: S.xs },
 });

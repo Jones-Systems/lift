@@ -1,0 +1,15 @@
+{
+  "id": "towel-row", "version": 2, "name": "Doorway row", "group": "Pull",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 60, "plane": 88, "bend": 20, "pronation": 90 },
+  "towel": { "y": 1.0, "z": 0.52, "long": 0.36, "apart": 0.11 },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.5, "out": 1.6, "end": 0.4, "back": 2 },
+  "feet": { "width": 1.1, "toeOut": 6 },
+  "pose": { "knee": 4, "elbow": [10, 108], "pelvis": 2, "lumbar": 0, "neck": [6, 2], "retract": [-10, 20], "elevate": [0, -3], "wrist": 6 },
+  "elbows": [[0.4, -1, -0.3], [0.35, -0.7, -1]],
+  "muscles": { "primary": ["lats", "trapMid", "rhomboids"], "secondary": ["biceps", "deltRear", "trapLower"], "stabilizer": ["abs", "gluteMax", "forearm", "erectors"] },
+  "cues": ["Loop the towel round both handles", "Lean back a little, then pull", "Step closer to make it easier"],
+  "targets": { "elbow": { "range": [95, 120], "basis": "estimate" }, "hip": { "range": [-8, 8], "basis": "estimate" } },
+  "sources": []
+}

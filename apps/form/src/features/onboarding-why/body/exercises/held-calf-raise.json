@@ -1,0 +1,15 @@
+{
+  "id": "held-calf-raise", "version": 2, "name": "Calf raise, hand on the counter", "group": "Legs",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": 20, "plane": 80, "bend": 60, "pronation": 120 },
+  "touch": { "x": 0.17, "y": 0.9, "z": 0.5 },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.5, "out": 1.1, "end": 0.6, "back": 1.6 },
+  "feet": { "width": 1.1, "toeOut": 6, "heel": [0, 34] },
+  "pose": { "knee": 6, "pelvis": 3, "lumbar": 0, "neck": -5, "retract": 2 },
+  "elbows": [[0.35, -0.6, -1], [0.35, -0.6, -1]],
+  "muscles": { "primary": ["calves"], "secondary": [], "stabilizer": ["quads", "gluteMax", "gluteMed", "abs", "shin"] },
+  "cues": ["Fingertips on the counter", "Rise, pause, then lower slowly", "Heels touch down each time"],
+  "targets": { "knee": { "range": [0, 8], "basis": "estimate" }, "ankle": { "range": [-40, -20], "basis": "estimate" } },
+  "sources": []
+}

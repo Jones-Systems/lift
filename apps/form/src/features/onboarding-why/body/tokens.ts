@@ -4,7 +4,7 @@ export const look = {
   skin: '#c09279', skinWarm: '#ab6a56', lip: '#a06a5e', hair: '#544b44', hairGrey: '#aba59c', brow: '#544a42', eye: '#3a302b', eyeWhite: '#ddd5cb',
   shirt: '#beb29b', trousers: '#7f7567', shoe: '#aaa294', sole: '#d0cabc', lace: '#8f897d',
   /** The one tone `focus` lays over the main muscles. */ focus: '#2f8a6c',
-  iron: '#474d4a', handle: '#a39f96', bench: '#5a625f', wood: '#b0906b', seat: '#b9ad98', worktop: '#b0906b', cabinet: '#86917f', gap: '#5b665a',
+  iron: '#474d4a', handle: '#a39f96', bench: '#5a625f', wood: '#b0906b', seat: '#b9ad98', worktop: '#b0906b', cabinet: '#86917f', gap: '#5b665a', band: '#a8755c', towel: '#cfc8ba', door: '#93998a',
   shadow: '#16302c', shade: 0.4,
 } as const;
 export type Look = { readonly [K in keyof typeof look]: (typeof look)[K] extends number ? number : string };

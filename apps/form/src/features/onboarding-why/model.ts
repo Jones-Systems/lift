@@ -146,14 +146,14 @@ export const VARIANTS = {
   'band-row': v('band-row', 'Band row', 'Upper back and arms', 'a band', null, null, ['Anchor the band at chest height', 'Pull your elbows back', 'Let it return slowly']),
   'towel-row': v('towel-row', 'Doorway row', 'Upper back and arms', 'a towel and a solid door', null, 0, ['Loop the towel round both handles', 'Lean back a little, then pull', 'Step closer to make it easier']),
   'calf-raise': v('calf-raise', 'Calf raise', 'Calves and ankles', 'two dumbbells', 'calf-raise', 10, ['Rise, pause, lower', 'Press through the big toe', 'Heels touch down each time']),
-  'held-calf-raise': v('held-calf-raise', 'Calf raise, hand on the counter', 'Calves and ankles', 'bodyweight', null, 0, ['Fingertips on the counter', 'Rise, pause, lower', 'Heels touch down each time']),
+  'held-calf-raise': v('held-calf-raise', 'Calf raise, with support', 'Calves and ankles', 'bodyweight', null, 0, ['Fingertips on something solid', 'Rise, pause, lower', 'Heels touch down each time']),
   'overhead-press': v('overhead-press', 'Overhead press', 'Shoulders and arms', 'barbell', 'overhead-press', 45, ['Ribs down, legs still', 'Press straight up', 'Lower to your collarbone']),
   'lateral-raise': v('lateral-raise', 'Lateral raise', 'Shoulders', 'two dumbbells', 'lateral-raise', 5, ['Stop at shoulder height', 'Soft elbows', 'Lower slowly']),
   'band-press': v('band-press', 'Band press', 'Shoulders and arms', 'a band', null, null, ['Stand on the band', 'Press up without arching', 'Lower slowly']),
   'biceps-curl': v('biceps-curl', 'Biceps curl', 'Front of the arms and grip', 'two dumbbells', 'biceps-curl', 10, ['Elbows stay by your sides', 'Lower slower than you lift', 'Wrists straight']),
   'reverse-lunge': v('reverse-lunge', 'Reverse lunge', 'One leg at a time', 'two dumbbells', 'reverse-lunge', 5, ['Step back, then drop straight down', 'Front foot stays flat', 'Push the floor away to return']),
   'low-step': v('low-step', 'Low step-up', 'One leg at a time', 'the bottom stair', null, 0, ['A hand on a rail', 'Whole foot on the step', 'Come down slowly']),
-  'one-leg-stand': v('one-leg-stand', 'One-leg stand at the counter', 'Balance and hips', 'bodyweight', null, 0, ['Fingertips on the counter', 'Stand tall on one leg', 'Lift a finger at a time as it gets easier']),
+  'one-leg-stand': v('one-leg-stand', 'One-leg stand, with support', 'Balance and hips', 'bodyweight', null, 0, ['Fingertips on something solid', 'Stand tall on one leg', 'Lift a finger at a time as it gets easier']),
 } as const satisfies Record<string, Variant>;
 export type VariantId = keyof typeof VARIANTS;
 export const variant = (id: VariantId): Variant => VARIANTS[id];
@@ -243,7 +243,7 @@ const EASED: Record<CareId, string> = {
 };
 const NOTE: Partial<Record<VariantId, string>> = {
   'chair-squat': 'The seat sets the depth, and you choose the seat.', 'low-step': 'One low step, with a hand on a rail.', 'hip-hinge': 'No weight until the movement is easy.', 'counter-push-up': 'The raised edge takes part of your weight.',
-  'band-row': 'You stand tall, so your back isn’t bent under load.', 'towel-row': 'Your feet and the towel share your weight.', 'supported-row': 'A hand on the chair takes the load off your back.', 'biceps-curl': 'Your arms work while your shoulders rest.', 'held-calf-raise': 'Fingertips stay on the counter.', 'lateral-raise': 'Light weights at your sides, nothing pressed overhead.', 'dumbbell-row': 'A dumbbell lets your wrist stay straight.', 'band-press': 'A light band, stopping where it feels fine.', 'one-leg-stand': 'Practiced with the counter in reach.',
+  'band-row': 'You stand tall, so your back isn’t bent under load.', 'towel-row': 'Your feet and the towel share your weight.', 'supported-row': 'A hand on the chair takes the load off your back.', 'biceps-curl': 'Your arms work while your shoulders rest.', 'held-calf-raise': 'Fingertips stay on something solid.', 'lateral-raise': 'Light weights at your sides, nothing pressed overhead.', 'dumbbell-row': 'A dumbbell lets your wrist stay straight.', 'band-press': 'A light band, stopping where it feels fine.', 'one-leg-stand': 'Practiced with something solid in reach.',
 };
 /** What makes this version gentler, in one line. */
 export const gentler = (id: VariantId, care: CareId): string => (care === 'wrists' && id === 'counter-push-up' ? 'Hold the edge, so your wrists stay straighter.' : NOTE[id] ?? EASED[care]);

@@ -22,7 +22,8 @@ export const newHost = (el: HTMLElement, options: Options, onLive: (live: boolea
 
 /** This Figure no longer has the live body, so it shows its picture again. */
 const left = (h: Host): void => { if (h.live) { h.live = false; h.onLive(false); } };
-const rest: Rest = () => new Promise((done) => { setTimeout(done, 0); });
+/** Lets the page breathe between two pieces of work. A timer would add its own few milliseconds each time. */
+const rest: Rest = () => new Promise((done) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); done(); }; port2.postMessage(null); });
 
 async function download(url: string): Promise<Figure> {
   const res = await fetch(url); if (!res.ok) throw new Error('The figure did not download');
@@ -54,7 +55,10 @@ export class BodyEngine {
   attach(host: Host): void { if (this.host && this.host !== host) left(this.host); this.hosts = [...this.hosts.filter((h) => h !== host), host]; this.settle(); }
   detach(host: Host): void { const top = this.host === host; this.hosts = this.hosts.filter((h) => h !== host); if (!top) return; this.canvas.remove(); this.touch.clear(); if (this.host) this.settle(); else { cancelAnimationFrame(this.raf); this.raf = 0; } }
   private settle(): void { const h = this.host!; this.canvas.style.opacity = '0'; h.el.append(this.canvas); this.seen = true; this.arrived = true; this.apply(h); }
-  update(host: Host, options: Options): void { const moved = host.options.move !== options.move; host.options = options; if (moved) host.camera = home(options.move); if (host === this.host) this.apply(host); }
+  update(host: Host, options: Options): void { const moved = host.options.move !== options.move; host.options = options; if (moved) host.camera = home(options.move); if (host !== this.host) return;
+    // Until the next movement is worked out its picture stands there, never the last movement.
+    if (moved && !this.prepare(options.move)) { this.arrived = true; this.canvas.style.opacity = '0'; left(host); } else this.apply(host);
+  }
 
   private apply(h: Host): void {
     const o = h.options, { player: p } = this, track = this.prepare(o.move); if (!track) return; const { arrived } = this; this.arrived = false;

@@ -80,7 +80,7 @@ const LAST: [number, number, number, number][] = [
 ];
 const RING = 36;
 type Part = { pos: Float32Array; from: number[]; f: ArrayLike<number>; id: number };
-function shoe(fig: Figure, side: 1 | -1): Part & { toe: number[] } {
+function shoe(fig: Figure, side: 1 | -1): Part & { toe: number[]; /** How near the very tip a point is: there the surface looks straight ahead, so both sides meet without a crease. */ nose: number[] } {
   const bind = (n: string) => fig.bind[fig.joints.indexOf(n)], ball = bind('toeL'), H = [0.17646, -0.088], d = [0.33806, 0.94112], along = (x: number, z: number) => (x - H[0]) * d[0] + (z - H[1]) * d[1], hinge = along(ball[0], ball[2]);
   // Sections are placed closely and evenly, read off a smooth line through the ones above.
   const at = (u: number, k: number) => { let i = 1; while (i < LAST.length - 1 && LAST[i][0] < u) i += 1; const a = LAST[i - 1], b = LAST[i], p0 = LAST[Math.max(0, i - 2)], p3 = LAST[Math.min(LAST.length - 1, i + 1)], h = b[0] - a[0], t = Math.min(1, Math.max(0, (u - a[0]) / h)), m1 = (b[k] - p0[k]) / (b[0] - p0[0]) * h, m2 = (p3[k] - a[k]) / (p3[0] - a[0]) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[k] + (t3 - 2 * t2 + t) * m1 + (3 * t2 - 2 * t3) * b[k] + (t3 - t2) * m2; };
@@ -97,7 +97,7 @@ function shoe(fig: Figure, side: 1 | -1): Part & { toe: number[] } {
     const o = r * RING, mid = pos.length / 3, sum = [0, 0, 0]; for (let k = 0; k < RING; k += 1) for (let i = 0; i < 3; i += 1) sum[i] += pos[(o + k) * 3 + i] / RING; pos.push(...sum); toe.push(r ? 1 : 0);
     for (let k = 0; k < RING; k += 1) { const n = (k + 1) % RING; if ((r === 0) === (side > 0)) f.push(mid, o + n, o + k); else f.push(mid, o + k, o + n); }
   }
-  return { pos: Float32Array.from(pos), from: Array.from({ length: pos.length / 3 }, () => 0), f, id: 3, toe };
+  return { pos: Float32Array.from(pos), from: Array.from({ length: pos.length / 3 }, () => 0), f, id: 3, toe, nose: Array.from({ length: pos.length / 3 }, (_, i) => i >= (rows + 1) * RING ? (i === (rows + 1) * RING ? 0 : 1) : ramp(rows - 7, rows, Math.floor(i / RING))) };
 }
 
 /** One layer of cloth over the part of the body where `at` is below a margin. The shader trims it along the true line. */
@@ -138,7 +138,7 @@ export async function dress(fig: Figure, rest: Rest): Promise<Dressed> {
     // Below the chest the cloth hangs straight down instead of following the waist.
     const y = base[v * 3 + 1]; if (arm[v] > 0.4 && Math.abs(base[v * 3]) > 0.19) return;
     const k = ramp(1.3, 1.16, y), rx = 0.176, rz = 0.137 + 0.012 * Math.exp(-(((y - 1.02) / 0.1) ** 2)), cz = 0.02 + 0.01 * Math.exp(-(((y - 1.02) / 0.1) ** 2)), n = Math.hypot(p[0] / rx, (p[2] - cz) / rz); if (n < 1 && k) { const s = 1 + (1 / Math.max(n, 0.5) - 1) * k; p[0] *= s; p[2] = cz + (p[2] - cz) * s; }
-  }, (v) => { const y = base[v * 3 + 1], x = Math.abs(base[v * 3]); return arm[v] > 0.4 && x > 0.18 ? 0.008 + 0.009 * ramp(1.34, 1.18, y) : 0.0045 + 0.009 * ramp(1.32, 1.05, y); }, 10);
+  }, (v) => { const y = base[v * 3 + 1], x = Math.abs(base[v * 3]); return arm[v] > 0.4 && x > 0.18 ? 0.0075 + 0.0045 * ramp(1.34, 1.18, y) : 0.0045 + 0.009 * ramp(1.32, 1.05, y); }, 10);
   const bind = (n: string) => fig.bind[bones.indexOf(n)], knee = bind('tibL'), ankle = bind('footL'), hip = bind('femL');
   const trousers = await layer(fig, rest, body, trousersAt, (v) => arm[v] < 0.3, (p, v) => {
     // A straight leg: from the thigh down the cloth keeps one width round the middle of the leg.
@@ -147,14 +147,15 @@ export async function dress(fig: Figure, rest: Rest): Promise<Dressed> {
     p[0] = cx + dx * s; p[2] = cz + dz * s;
   }, (v) => 0.006 + 0.004 * ramp(0.8, 0.6, base[v * 3 + 1]), 8);
 
-  const parts: (Part & { toe?: number[] })[] = [{ pos: body, from: Array.from({ length: count }, (_, v) => v), f: fig.indices, id: 0 }, { ...shirt, id: 1 }, { ...trousers, id: 2 }, shoe(fig, 1), shoe(fig, -1)];
+  const parts: (Part & { toe?: number[]; nose?: number[] })[] = [{ pos: body, from: Array.from({ length: count }, (_, v) => v), f: fig.indices, id: 0 }, { ...shirt, id: 1 }, { ...trousers, id: 2 }, shoe(fig, 1), shoe(fig, -1)];
   const total = parts.reduce((n, p) => n + p.from.length, 0), faces = parts.reduce((n, p) => n + p.f.length, 0);
   const out: Dressed = { count: total, indices: new Uint32Array(faces), pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), rest: new Float32Array(total * 3), extra: new Float32Array(total * 4), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), from: new Uint32Array(total) };
   const at = (n: string) => bones.indexOf(n), pelvis = at('pelvis');
   let v0 = 0, i0 = 0;
   for (const part of parts) {
     await rest();
-    out.pos.set(part.pos, v0 * 3); out.nor.set(normals(part.pos, part.f), v0 * 3); for (let i = 0; i < part.f.length; i += 1) out.indices[i0 + i] = part.f[i] + v0;
+    const nor = normals(part.pos, part.f); if (part.nose) for (let i = 0; i < part.nose.length; i += 1) { const k = part.nose[i], o = i * 3, s = part.pos[0] > 0 ? 1 : -1, n = [nor[o] * (1 - k) + s * 0.338 * k, nor[o + 1] * (1 - k * 0.6), nor[o + 2] * (1 - k) + 0.941 * k], l = Math.hypot(...n) || 1; for (let r = 0; r < 3; r += 1) nor[o + r] = n[r] / l; }
+    out.pos.set(part.pos, v0 * 3); out.nor.set(nor, v0 * 3); for (let i = 0; i < part.f.length; i += 1) out.indices[i0 + i] = part.f[i] + v0;
     const { toe } = part; if (toe) {
       const S = part.pos[0] > 0 ? 'L' : 'R', foot = at('foot' + S), ball = at('toe' + S);
       toe.forEach((k, i) => { const o = v0 + i; out.rest.set(part.pos.subarray(i * 3, i * 3 + 3), o * 3); out.extra.set([1, 0, 0, 3], o * 4); out.bones.set([foot, ball, foot, foot], o * 4); out.weights.set([Math.round((1 - k) * 255), Math.round(k * 255), 0, 0], o * 4); });

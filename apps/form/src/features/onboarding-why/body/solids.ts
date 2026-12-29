@@ -26,4 +26,12 @@ export function rounded(half: readonly [number, number, number], r: number, n = 
   }
   return { v, i };
 }
+/** Gathered cloth along x, its width from one end to the other, with soft pleats round it. */
+export function folded(from: number, to: number, n = 48, rows = 12): Solid {
+  const v: number[] = [], i: number[] = [], at = (r: number, k: number): number[] => { const s = r / rows, a = k / n * Math.PI * 2, w = from + (to - from) * s, pleat = 1 + 0.15 * Math.cos(a * 5 + s * 1.8) + 0.05 * Math.cos(a * 9 - s * 2.4); return [s * 2 - 1, Math.cos(a) * w * pleat, Math.sin(a) * (1 + 0.25 * (1 - w)) * pleat]; };
+  for (let r = 0; r <= rows; r += 1) for (let k = 0; k <= n; k += 1) { const p = at(r, k), a = at(r, k - 0.5), b = at(r, k + 0.5), d = [0, b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[1], d[2]) || 1; v.push(...p, 0, d[2] / l, -d[1] / l); }
+  for (let r = 0; r < rows; r += 1) for (let k = 0; k < n; k += 1) { const o = r * (n + 1) + k; i.push(o, o + n + 1, o + 1, o + 1, o + n + 1, o + n + 2); }
+  for (const r of [0, rows]) { const o = v.length / 6, x = r ? 1 : -1; v.push(x, 0, 0, x, 0, 0); for (let k = 0; k <= n; k += 1) v.push(...at(r, k), x, 0, 0); for (let k = 0; k < n; k += 1) i.push(o, o + 1 + k, o + 2 + k); }
+  return { v, i };
+}
 export const plane = (): Solid => ({ v: [-1, 0, -1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0, 1, 0, 1, 0, -1, 0, 1, 0, 1, 0], i: [0, 1, 2, 0, 2, 3] });

@@ -8,7 +8,7 @@ export const P = {
 } as const;
 
 export const W = {
-  marks: 48, markBig: 16, markSmall: 7, stage: 0.38, stageLarge: 0.26, unitMax: 11, unitMin: 6, columnMax: 40, strokeThin: 3, strokeThick: 5, strokeMost: 8, /** The figure uses the air above its head and under its feet. */ stageUp: 44, stageDown: 14,
+  marks: 48, markBig: 16, markSmall: 7, stage: 0.38, stageLarge: 0.26, unitMax: 11, /** One row of exercises has the whole height to itself. */ unitAlone: 18, unitMin: 6, columnMax: 40, strokeThin: 3, strokeThick: 5, strokeMost: 8, /** The figure uses the air above its head and under its feet. */ stageUp: 44, stageDown: 14,
   tide: 0.62, tideRest: 0.34, hintIcon: 18,
 } as const;
 

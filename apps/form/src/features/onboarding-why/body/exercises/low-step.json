@@ -1,0 +1,15 @@
+{
+  "id": "low-step", "version": 2, "name": "Low step-up", "group": "One leg",
+  "root": { "mode": "stand", "over": "balance" },
+  "hands": { "mode": "free", "elevation": [[0, 7], [0.4, 14], [1, 3]], "plane": 80, "bend": [[0, 12], [0.4, 18], [1, 9]], "pronation": 70, "rotation": 0 },
+  "stair": { "rise": 0.16, "run": 0.3, "rail": { "above": 0.74, "x": 0.38, "hand": 0.29 }, "hips": [-0.18, 0.075], "heel": [[0, 0], [0.12, 6], [0.3, 32], [0.45, 52], [0.75, 24], [1, 0]], "shift": [[0, 0.01], [0.4, 0.045], [1, 0.045]] },
+  "load": { "kind": "none", "share": 0 },
+  "tempo": { "first": "lift", "start": 0.4, "out": 2.2, "end": 0.5, "back": 2.4 },
+  "feet": { "width": 0.95, "toeOut": 5, "rear": { "back": 0, "lift": 0.2, "heel": 0 } },
+  "pose": { "knee": [60, 6], "pelvis": [[0, 5], [0.35, 17], [1, 3]], "lumbar": [[0, 1], [0.35, 4], [1, 0]], "neck": [[0, -4], [0.35, -10], [1, -5]], "retract": 2, "wrist": 38 },
+  "elbows": [[0.35, -0.8, -1], [0.45, -0.6, -1]],
+  "muscles": { "primary": ["quads", "gluteMax"], "secondary": ["gluteMed", "hams"], "stabilizer": ["calves", "abs", "adductors"] },
+  "cues": ["Keep a hand on the rail", "Whole foot on the step", "Come down slowly"],
+  "targets": { "knee": { "range": [2, 12], "basis": "estimate" }, "hip": { "range": [-8, 10], "basis": "estimate" } },
+  "sources": []
+}

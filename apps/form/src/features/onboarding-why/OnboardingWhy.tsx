@@ -5,7 +5,7 @@ import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'rea
 import Reanimated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Figure } from './body';
-import { buildPlan, EMPTY, isScreen, ready, SAMPLE, SCREENS, type Answers, type ScreenId } from './model';
+import { buildPlan, EMPTY, isScreen, ready, SAMPLE, SCREENS, startOf, type Answers, type ScreenId } from './model';
 import { Field, Reveal } from './Split';
 import { applyEdits, fitsFor, PlanScreen, type Edits } from './Plan';
 import { Before, Care, Expect, Honest, Look, Place, Proof, Start, Want, Week, Welcome, type ScreenProps } from './screens';
@@ -67,7 +67,7 @@ function Flow({ start }: { start: ReturnType<typeof parse> }) {
 
   if (at === 'workout') {
     const plan = applyEdits(buildPlan(answers), edits);
-    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} fits={fitsFor(answers)} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
+    return <View ref={page} testID="onboarding-why" style={s.fill}><Field /><OnField><WorkoutScreen key={look} fits={fitsFor(answers)} start={startOf(answers)} items={plan.items} name={plan.name} initial={detail} onLeave={() => go('plan')} onFinished={() => undefined} /></OnField></View>;
   }
   if (at === 'plan' && !buildPlan(answers).items.length) {
     return (

@@ -80,7 +80,7 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
       </View>
       <Marks work={work} at={shown} onGo={(i) => goTo({ i, s: openIn(work[i]) })} />
       <ScrollView ref={scroll} style={s.fill} contentContainerStyle={s.scroll} showsVerticalScrollIndicator={false} testID="why-workout-scroll">
-      <View style={[s.words, short && s.wordsShort]}>
+      <View pointerEvents="box-none" style={[s.words, s.over, short && s.wordsShort]}>
         {resting ? (
           <View style={s.restLine}>
             <View style={s.timer}><Roll value={-left} text={clock(left)} role="figure" /></View>
@@ -88,8 +88,8 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
           </View>
         ) : (
           <>
-            <View style={s.nameLine}><Title style={s.shrink}>{v.name}</Title><Info title={v.name} testID="why-cues"><T>{`It trains ${v.trains.toLowerCase()}.`}</T>{v.cues.map((x) => <T key={x} role="strong">{`${x}.`}</T>)}{figure ? <T role="small" tone="soft">{`Drag the figure to see another side. ${FIGURE_CREDIT}`}</T> : null}</Info></View>
-            <T tone="light">{`${cue}.`}</T>
+            <View pointerEvents="box-none" style={s.nameLine}><Title style={s.shrink}>{v.name}</Title><Info title={v.name} testID="why-cues"><T>{`It trains ${v.trains.toLowerCase()}.`}</T>{v.cues.map((x) => <T key={x} role="strong">{`${x}.`}</T>)}{figure ? <T role="small" tone="soft">{`Drag the figure to see another side. ${FIGURE_CREDIT}`}</T> : null}</Info></View>
+            <View pointerEvents="none"><T tone="light">{`${cue}.`}</T></View>
           </>
         )}
       </View>
@@ -97,7 +97,7 @@ export function WorkoutScreen({ items, name, onLeave, onFinished, initial, fits,
         {figure ? <View style={[s.figure, short && s.figureShort, stacked && s.figureStacked]} pointerEvents="box-none"><LateFigure live={arrived} move={figure} mode={paused ? 'still' : 'play'} calm={calm} label={`A person doing the ${v.name.toLowerCase()}`} testID="why-workout-figure" /></View>
           : <View style={s.noFigure}>{v.cues.map((x) => <T key={x} role="title" tone={x === cue ? 'light' : 'soft'}>{x}</T>)}<T role="small" tone="soft">No moving figure for this one yet.</T></View>}
       </View>
-      <View style={[s.panel, { minHeight: P.panel }]}>
+      <View pointerEvents="box-none" style={[s.panel, s.over, { minHeight: P.panel }]}>
         {phase === 'feel' ? (
           <>
             <View><T role="heading">How did that feel?</T><T tone="soft">{`Set ${at.s + 1}: ${setWords(item.variant, set)}.`}</T></View>
@@ -137,7 +137,7 @@ const minutesSpoken = (n: number): string => `${Math.floor(n / 60)} minutes ${n 
 
 const s = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, head: { minHeight: Z.header, flexDirection: 'row', alignItems: 'center', paddingHorizontal: S.s }, pause: { minHeight: Z.target, flexDirection: 'row', alignItems: 'center', gap: S.s, paddingHorizontal: S.m }, pressed: { opacity: P.dim }, clock: { paddingRight: Z.gutter - S.s, fontVariant: ['tabular-nums'] },
-  scroll: { flexGrow: 1 }, words: { paddingHorizontal: Z.gutter, paddingTop: S.s, minHeight: P.words, gap: S.hair }, wordsShort: { paddingTop: 0 }, nameLine: { flexDirection: 'row', alignItems: 'center', gap: S.m }, restLine: { flexDirection: 'row', alignItems: 'center', gap: S.l }, timer: { minWidth: P.timer },
+  scroll: { flexGrow: 1 }, /** The figure uses the air around these, so they lie over it and stay reachable. */ over: { zIndex: 1 }, words: { paddingHorizontal: Z.gutter, paddingTop: S.s, minHeight: P.words, gap: S.hair }, wordsShort: { paddingTop: 0 }, nameLine: { flexDirection: 'row', alignItems: 'center', gap: S.m }, restLine: { flexDirection: 'row', alignItems: 'center', gap: S.l }, timer: { minWidth: P.timer },
   stage: { flex: 1 }, figure: { flex: 1, marginTop: -W.stageUp, marginBottom: -W.stageDown }, figureShort: { marginTop: -S.s, marginBottom: -W.stageUp }, figureStacked: { marginTop: 0, marginBottom: 0 }, noFigure: { flex: 1, justifyContent: 'center', gap: S.m, paddingHorizontal: Z.gutter },
   panel: { paddingHorizontal: Z.gutter, gap: S.s, justifyContent: 'flex-end' }, steppers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -S.m }, body: { flex: 1, alignItems: 'center' }, dose: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: S.s },
   foot: { flexDirection: 'row', alignItems: 'center', gap: S.xs, paddingHorizontal: S.s, paddingTop: S.m }, more: { paddingHorizontal: S.m }, lone: { paddingHorizontal: Z.gutter },

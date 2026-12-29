@@ -6,7 +6,7 @@ import type { Figure } from './asset';
 import { lookAt, mulM, ortho, perspective, placeAlong, type M4 } from './mat';
 import type { Surroundings } from './moves';
 import { FS_BODY, FS_FLAT, FS_FLOOR, FS_NONE, FS_PROP, SHADOW, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
-import { plane, rounded, turned, type Solid } from './solids';
+import { folded, plane, rounded, turned, type Solid } from './solids';
 import { swell, type Dressed } from './surface';
 import type { Look } from './tokens';
 
@@ -19,16 +19,20 @@ const MARGIN = 1.05;
 export const rgb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 type Prog = { p: WebGLProgram; u: (n: string) => WebGLUniformLocation | null };
 type Mesh = { vao: WebGLVertexArrayObject; count: number };
-type Paint = { color: keyof Look; shine?: number; alpha?: number };
+/** What a prop is made of (tokens.ts) and how it takes the light. */
+type Paint = { of: keyof Look; shine?: number; alpha?: number };
 
 const DUMBBELL_HEAD: [number, number][] = [[-0.034, 0], [-0.034, 0.042], [-0.028, 0.05], [0.028, 0.05], [0.034, 0.042], [0.034, 0]];
 const SOLIDS: Record<string, () => Solid> = {
   rod: () => turned([[-1, 0], [-1, 1], [1, 1], [1, 0]]), head: () => turned(DUMBBELL_HEAD), plate: () => turned([[-0.018, 0], [-0.018, 0.13], [-0.012, 0.135], [-0.012, 0.2], [-0.018, 0.205], [-0.018, PLATE - 0.008], [-0.01, PLATE], [0.01, PLATE], [0.018, PLATE - 0.008], [0.018, 0.205], [0.012, 0.2], [0.012, 0.135], [0.018, 0.13], [0.018, 0]]),
   seat: () => rounded([0.215, 0.021, 0.205], 0.016), rail: () => rounded([0.2, 0.05, 0.011], 0.01), leg: () => turned([[-1, 0], [-1, 0.013], [1, 0.0185], [1, 0]], 20), post: () => rounded([0.0155, 0.5, 0.0125], 0.009),
-  pad: () => rounded([0.14, 0.035, 0.57], 0.02), foot: () => rounded([0.03, 0.5, 0.03], 0.006), top: () => rounded([0.46, 0.017, 0.24], 0.009), front: () => rounded([0.44, 0.5, 0.21], 0.006), line: () => rounded([0.0015, 0.5, 0.002], 0.001), plane,
+  pad: () => rounded([0.14, 0.035, 0.57], 0.02), foot: () => rounded([0.03, 0.5, 0.03], 0.006), top: () => rounded([0.46, 0.017, 0.24], 0.009), front: () => rounded([0.44, 0.5, 0.21], 0.006), line: () => rounded([0.0015, 0.5, 0.002], 0.001),
+  riser: () => rounded([0.42, 0.5, 0.5], 0.0004), tread: () => rounded([0.43, 0.0165, 0.5], 0.008), door: () => rounded([0.41, 0.99, 0.022], 0.004), leaf: () => rounded([0.022, 0.99, 0.31], 0.004), gather: () => folded(1, 1), fall: () => folded(0.62, 1.12), plane,
 };
 /** A plain wooden chair: seat height, and how far the front edge of the seat stands from the middle of the seat. */
 export const CHAIR = { seat: 0.46, deep: 0.205 };
+/** Steps drawn of a staircase: the one that is used and the one after it. */
+const STEPS = 2;
 
 export class FormRenderer {
   private gl!: WebGL2RenderingContext; private programs = new Map<string, Prog>(); private meshes = new Map<string, Mesh>();
@@ -91,7 +95,10 @@ export class FormRenderer {
     // Joints sit inside the body: allow for the skull, hands and soft tissue around them.
     b.y1 += 0.19; b.z0 -= 0.12; b.z1 += 0.14; b.r += 0.12;
     if (track.hasBar) { let top = 0; for (let s = 0; s < track.samples; s += 6) { const o = s * track.row + track.bones * STRIDE; top = Math.max(top, track.data[o + 1]); b.z0 = Math.min(b.z0, track.data[o + 2] - 0.24); b.z1 = Math.max(b.z1, track.data[o + 2] + 0.24); } b.y1 = Math.max(b.y1, top + 0.24); b.r = Math.max(b.r, 0.84); }
-    if (around.chair) { b.z0 = Math.min(b.z0, around.chair.at - CHAIR.deep - 0.06); }
+    if (around.chair) { b.z0 = Math.min(b.z0, around.chair.at - CHAIR.deep - 0.06); b.z1 = Math.max(b.z1, around.chair.at + CHAIR.deep + 0.08); b.r = Math.max(b.r, Math.abs(around.chair.aside ?? 0) + 0.2); }
+    if (around.band && around.band !== 'feet') { b.z1 = Math.max(b.z1, around.band.door[0] + 0.06); b.y1 = Math.max(b.y1, 1.99); }
+    if (around.towel) { b.z1 = Math.max(b.z1, around.towel.edge + 0.65); b.y1 = Math.max(b.y1, 1.99); }
+    if (around.stair) { b.z1 = Math.max(b.z1, around.stair.edge + around.stair.run * STEPS + 0.03); b.r = Math.max(b.r, 0.44); }
     if (around.counter) { b.z1 = Math.max(b.z1, around.counter.edge + 0.5); b.r = Math.max(b.r, 0.46); }
     this.bounds = b;
   }
@@ -164,34 +171,73 @@ export class FormRenderer {
     ['L', 'R'].forEach((S, i) => { const t = at('toe' + S), f = at('foot' + S); spots.set([row[t], row[t + 2] + 0.01 - c, Math.max(0, 1 - Math.max(0, row[t + 1] - 0.02) * 9), 230], i * 8); spots.set([row[f], row[f + 2] - 0.02 - c, Math.max(0, 1 - Math.max(0, row[f + 1] - 0.08) * 9), 260], i * 8 + 4); });
     gl.uniform4fv(p.u('uFeet'), spots); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
+  /** A length of band between two places. */
+  private strap(put: (id: string, at: M4, paint: Paint) => void, a: number[], b: number[], thick: number): void {
+    const v = [0, 1, 2].map((c) => b[c] - a[c]), l = Math.hypot(v[0], v[1], v[2]); put('rod', placeAlong([0, 1, 2].map((c) => (a[c] + b[c]) / 2), norm3(v), [l / 2, thick, thick]), { of: 'band' });
+  }
+  /** A length of towel between two places, wide and thin. */
+  private cloth(put: (id: string, at: M4, paint: Paint) => void, id: string, a: number[], b: number[], wide: number, thin: number): void {
+    const v = [0, 1, 2].map((c) => b[c] - a[c]), l = Math.hypot(v[0], v[1], v[2]), u = v.map((c) => c / l), side = norm3([0, u[2], -u[1]]), flat = [u[1] * side[2] - u[2] * side[1], u[2] * side[0] - u[0] * side[2], u[0] * side[1] - u[1] * side[0]];
+    put(id, new Float32Array([...u.map((c) => c * l / 2), 0, ...side.map((c) => c * wide), 0, ...flat.map((c) => c * thin), 0, ...[0, 1, 2].map((c) => (a[c] + b[c]) / 2), 1]), { of: 'towel' });
+  }
+  /** A door handle: a short neck out of the door and a bar across it. */
+  private knob(put: (id: string, at: M4, paint: Paint) => void, at: number[], out: number[]): void {
+    const end = [0, 1, 2].map((c) => at[c] + out[c] * 0.05), side = out[0] ? [0, 0, 1] : [1, 0, 0]; put('rod', placeAlong([0, 1, 2].map((c) => (at[c] + end[c]) / 2), out, [0.026, 0.01, 0.01]), { of: 'iron' }); put('rod', placeAlong([0, 1, 2].map((c) => end[c] + side[c] * 0.045), side, [0.06, 0.009, 0.009]), { of: 'iron', shine: 0.08 });
+  }
   private props(track: Track, row: Float32Array, vp: M4, svp: M4, L: number[], eye: number[], lit: boolean): void {
     // The shadow pass must not touch the shader that reads the shadow map it is writing.
     const gl = this.gl, p = lit ? this.program('prop', VS_PROP, FS_PROP) : this.program('prop-depth', VS_PROP, FS_NONE), x = track.bones * STRIDE; gl.useProgram(p.p);
     gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); if (lit) { gl.uniform3fv(p.u('uL'), L); gl.uniform3fv(p.u('uEye'), eye); gl.uniform1i(p.u('uSM'), 1); }
-    const put = (id: string, at: M4, { color, shine = 0.03, alpha = 1 }: Paint) => { const m = this.mesh(id); if (lit) { gl.uniform3fv(p.u('uColor'), rgb(this.look[color] as string)); gl.uniform1f(p.u('uAlpha'), alpha); gl.uniform1f(p.u('uShine'), shine); } gl.uniformMatrix4fv(p.u('uM'), false, at); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
+    const put = (id: string, at: M4, { of, shine = 0.03, alpha = 1 }: Paint) => { const m = this.mesh(id); if (lit) { gl.uniform3fv(p.u('uColor'), rgb(this.look[of] as string)); gl.uniform1f(p.u('uAlpha'), alpha); gl.uniform1f(p.u('uShine'), shine); } gl.uniformMatrix4fv(p.u('uM'), false, at); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); };
     const move = (X: number, Y: number, Z: number, sx = 1, sy = 1, sz = 1): M4 => new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, X, Y, Z, 1]), late: (() => void)[] = [];
     if (track.hasBar) {
       const y = row[x + 1], z = row[x + 2], bend = row[x + 23], drop = (at: number) => { const k = Math.max(0, Math.abs(at) - 0.18) / 0.52; return bend * k * k * (1.5 - 0.5 * Math.min(k, 1)); };
       const cuts = [-0.66, -0.5, -0.34, -0.18, 0.18, 0.34, 0.5, 0.66];
-      for (let i = 0; i + 1 < cuts.length; i += 1) { const [a, b] = [cuts[i], cuts[i + 1]], ya = y - drop(a), yb = y - drop(b), l = Math.hypot(b - a, yb - ya); put('rod', placeAlong([(a + b) / 2, (ya + yb) / 2, z], [(b - a) / l, (yb - ya) / l, 0], [l / 2 + 0.001, 0.014, 0.014]), { color: 'handle', shine: 0.16 }); }
+      for (let i = 0; i + 1 < cuts.length; i += 1) { const [a, b] = [cuts[i], cuts[i + 1]], ya = y - drop(a), yb = y - drop(b), l = Math.hypot(b - a, yb - ya); put('rod', placeAlong([(a + b) / 2, (ya + yb) / 2, z], [(b - a) / l, (yb - ya) / l, 0], [l / 2 + 0.001, 0.014, 0.014]), { of: 'handle', shine: 0.16 }); }
       // From the side a plate would hide the movement, so it thins as the camera comes round.
       const side = Math.abs(eye[0]) / (Math.hypot(eye[0], eye[1] - y, eye[2] - z) || 1), a = lit ? 1 - 0.8 * smooth(0.88, 0.985, side) : 1;
       for (const s of [-1, 1]) {
         const tilt = (drop(0.7) - drop(0.64)) / 0.06, N = norm3([s, -tilt, 0]), on = (at: number) => [s * at, y - drop(0.7) - tilt * (at - 0.7), z];
-        late.push(() => { put('rod', placeAlong(on(0.75), N, [0.1, 0.025, 0.025]), { color: 'handle', shine: 0.16, alpha: a }); put('plate', placeAlong(on(0.705), N, [1, 1, 1]), { color: 'iron', alpha: a }); });
+        late.push(() => { put('rod', placeAlong(on(0.75), N, [0.1, 0.025, 0.025]), { of: 'handle', shine: 0.16, alpha: a }); put('plate', placeAlong(on(0.705), N, [1, 1, 1]), { of: 'iron', alpha: a }); });
       }
     }
-    for (let i = 0; i < track.bells; i += 1) {
-      const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put('rod', placeAlong(at, d, [0.075, 0.0145, 0.0145]), { color: 'handle', shine: 0.14 });
-      for (const s of [-1, 1]) put('head', placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [1, 1, 1]), { color: 'iron', shine: 0.05 });
+    const { band } = this.around;
+    for (let i = 0; i < (this.around.towel ? 0 : track.bells); i += 1) {
+      const at = [row[x + 3 + i * 3], row[x + 4 + i * 3], row[x + 5 + i * 3]], d = [row[x + 9 + i * 3], row[x + 10 + i * 3], row[x + 11 + i * 3]]; put('rod', placeAlong(at, d, [band ? 0.058 : 0.075, 0.0145, 0.0145]), { of: band ? 'iron' : 'handle', shine: band ? 0.03 : 0.14 });
+      if (band) {
+        // Two short straps leave the ends of the handle and meet, and the band runs on from there to where it is fixed.
+        const k = i ? -1 : 1, f = this.body.names.indexOf(i ? 'toeR' : 'toeL') * STRIDE + 4, end = band === 'feet' ? [row[f] + k * 0.035, 0.012, row[f + 2] - 0.05] : [k * 0.012, band.door[1], band.door[0]], way = norm3([end[0] - at[0], end[1] - at[1], end[2] - at[2]]), join = [0, 1, 2].map((c) => at[c] + way[c] * 0.12);
+        for (const s of [-1, 1]) this.strap(put, [0, 1, 2].map((c) => at[c] + d[c] * s * 0.056), join, 0.005); this.strap(put, join, end, 0.0075); continue;
+      }
+      for (const s of [-1, 1]) put('head', placeAlong([at[0] + d[0] * s * 0.1, at[1] + d[1] * s * 0.1, at[2] + d[2] * s * 0.1], d, [1, 1, 1]), { of: 'iron', shine: 0.05 });
     }
-    if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2; put('pad', move(0, h - 0.035, c), { color: 'bench' }); for (const z of [from + 0.12, to - 0.05]) put('foot', move(0, (h - 0.07) / 2, z, 1, h - 0.07, 1), { color: 'handle' }); }
+    if (track.bench) { const { height: h, from, to } = track.bench, c = (from + to) / 2; put('pad', move(0, h - 0.035, c), { of: 'bench' }); for (const z of [from + 0.12, to - 0.05]) put('foot', move(0, (h - 0.07) / 2, z, 1, h - 0.07, 1), { of: 'handle' }); }
+    if (band && band !== 'feet') { const [z, y] = band.door; put('door', move(0, 0.99, z + 0.022), { of: 'door' }); put('rod', placeAlong([0, y, z - 0.004], [1, 0, 0], [0.028, 0.012, 0.012]), { of: 'iron' }); this.knob(put, [-0.345, 0.98, z], [0, 0, -1]); }
+    if (this.around.towel) {
+      const { edge, level } = this.around.towel; put('leaf', move(0, 0.99, edge + 0.31), { of: 'door' });
+      for (let i = 0; i < 2; i += 1) {
+        const k = i ? -1 : 1, o = x + 3 + i * 3, hand = [row[o], row[o + 1], row[o + 2]], d = [row[o + 6], row[o + 7], row[o + 8]], from = [k * 0.062, level, edge + 0.075]; this.knob(put, [k * 0.022, level, edge + 0.07], [k, 0, 0]);
+        // Each half of the towel comes round its handle, is gathered in the hand and hangs open below it.
+        const down = d[1] < 0 ? 1 : -1, below = (l: number) => [hand[0] + d[0] * down * l, hand[1] + d[1] * down * l - 0.3 * l * l, hand[2] + d[2] * down * l];
+        this.cloth(put, 'gather', from, [0, 1, 2].map((c) => hand[c] - d[c] * down * 0.03), 0.021, 0.012); this.cloth(put, 'gather', [0, 1, 2].map((c) => hand[c] - d[c] * down * 0.05), below(0.05), 0.017, 0.015); this.cloth(put, 'fall', below(0.035), below(0.24), 0.036, 0.011);
+        this.cloth(put, 'gather', [k * 0.062, level, edge + 0.06], [k * 0.062, level - 0.002, edge + 0.098], 0.021, 0.018);
+      }
+    }
     if (this.around.chair) {
-      const { at: z, height: h = CHAIR.seat } = this.around.chair; put('seat', move(0, h - 0.021, z), { color: 'seat' });
-      for (const s of [-1, 1]) { put('leg', placeAlong([s * 0.186, (h - 0.04) / 2, z + 0.176], norm3([-s * 0.03, 1, -0.02]), [(h - 0.04) / 2, 1, 1]), { color: 'wood' }); put('leg', placeAlong([s * 0.186, (h - 0.04) / 2, z - 0.186], norm3([-s * 0.03, 1, 0.07]), [(h - 0.04) / 2, 1, 1]), { color: 'wood' }); put('post', tiltX(s * 0.182, h + 0.17, z - 0.205, 0.42, -0.13), { color: 'wood' }); }
-      put('rail', tiltX(0, h + 0.31, z - 0.223, 1, -0.13), { color: 'wood' });
+      // Built as it stands with its back away from the camera's left, then moved, and turned round when it faces the person.
+      const { at: z, level: h = CHAIR.seat, aside = 0, facing } = this.around.chair, f = facing ? -1 : 1;
+      const set = (id: string, m: M4) => { for (const c of [0, 4, 8, 12]) { m[c] *= f; m[c + 2] *= f; } m[12] += aside; m[14] += z; put(id, m, { of: id === 'seat' ? 'seat' : 'wood' }); };
+      set('seat', move(0, h - 0.021, 0));
+      for (const s of [-1, 1]) { set('leg', placeAlong([s * 0.186, (h - 0.04) / 2, 0.176], norm3([-s * 0.03, 1, -0.02]), [(h - 0.04) / 2, 1, 1])); set('leg', placeAlong([s * 0.186, (h - 0.04) / 2, -0.186], norm3([-s * 0.03, 1, 0.07]), [(h - 0.04) / 2, 1, 1])); set('post', tiltX(s * 0.182, h + 0.17, -0.205, 0.42, -0.13)); }
+      set('rail', tiltX(0, h + 0.31, -0.223, 1, -0.13));
     }
-    if (this.around.counter) { const { edge, height } = this.around.counter, tall = height - 0.034 - 0.09; put('top', move(0, height - 0.017, edge + 0.24), { color: 'worktop' }); put('front', move(0, 0.045, edge + 0.265, 0.96, 0.09, 0.95), { color: 'gap' }); put('front', move(0, 0.09 + tall / 2, edge + 0.24, 1, tall, 1), { color: 'cabinet' }); put('line', move(0, 0.09 + tall / 2, edge + 0.0295, 1, tall * 0.985, 1), { color: 'gap' }); }
+    if (this.around.stair) {
+      const { edge, rise, run, rail } = this.around.stair, along = norm3([0, rise, run]), over = (z: number) => rise + (z - edge) * rise / run + rail.above;
+      for (let i = 0; i < STEPS; i += 1) { const top = rise * (i + 1) - 0.033, low = i ? rise * i - 0.033 : 0, long = run * (STEPS - i) - 0.02; put('riser', move(0, (top + low) / 2, edge + run * i + 0.02 + long / 2, 1, top - low, long), { of: 'cabinet' }); put('tread', move(0, rise * (i + 1) - 0.0165, edge + run * (i + 0.5) + (i ? 0 : 0.01), 1, 1, run + (i ? 0 : 0.02)), { of: 'worktop' }); }
+      const from = edge + 0.02, to = edge + run * STEPS - 0.05; put('rod', placeAlong([-rail.x, over((from + to) / 2), (from + to) / 2], along, [Math.hypot(to - from, (to - from) * rise / run) / 2 + 0.05, 0.019, 0.019]), { of: 'wood', shine: 0.06 });
+      for (const [z, foot] of [[from + 0.03, rise], [to - 0.02, rise * STEPS]]) put('rod', placeAlong([-rail.x, (foot + over(z)) / 2, z], [0, 1, 0], [(over(z) - foot) / 2, 0.012, 0.012]), { of: 'iron' });
+    }
+    if (this.around.counter) { const { edge, level: height } = this.around.counter, tall = height - 0.034 - 0.09; put('top', move(0, height - 0.017, edge + 0.24), { of: 'worktop' }); put('front', move(0, 0.045, edge + 0.265, 0.96, 0.09, 0.95), { of: 'gap' }); put('front', move(0, 0.09 + tall / 2, edge + 0.24, 1, tall, 1), { of: 'cabinet' }); put('line', move(0, 0.09 + tall / 2, edge + 0.0295, 1, tall * 0.985, 1), { of: 'gap' }); }
     if (late.length) { if (lit) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); } for (const f of late) f(); gl.disable(gl.BLEND); }
   }
 }

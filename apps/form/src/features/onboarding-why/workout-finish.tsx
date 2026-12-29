@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { variant } from './model';
+import { FEELS, variant, type Feel } from './model';
 import { dateName, doseLine, unitOf } from './plan-logic';
 import { useCount } from './plan-parts';
 import { TIME, W } from './plan-tokens';
@@ -44,15 +44,15 @@ function Group({ item, start, pitch, width, markX, top }: { item: DoneItem; star
           return <SetLines key={i} reps={n} said={timed ? `${x.reps} s` : String(x.reps)} pitch={pitch} thick={thick} order={start + i} warm={!!x.load} from={{ x: markX - (at?.x ?? 0), y: top - (at?.y ?? 0) - pitch * n }} />;
         }) : null}
       </View>
-      <T role="strong" style={s.name}>{v.name}</T>
-      <T role="small" tone="soft">{loads.length === 1 ? loadWords(item.variant, loads[0]) : `${loads.map((x) => x ?? 0).join(', then ')} lb`}</T>
+      <T role="strong" style={s.name}>{/* A name breaks between its words, not inside “push-up”. */ v.name.replace(/-/g, '\u2011')}</T>
+      <T role="small" tone="soft">{loads.length === 1 && !loads[0] ? loadWords(item.variant, loads[0]) : `${loads.map((x) => x ?? 0).join(', then ')} lb`}</T>
     </View>
   );
 }
 
 export function Finish({ summary }: { summary: WorkoutSummary }) {
-  const { stacked, calm } = useUi(), { width, height } = useWindowDimensions(), inner = Math.min(width, Z.maxText) - Z.gutter * 2, perRow = stacked ? 2 : summary.items.length > 6 ? 4 : summary.items.length === 4 ? 2 : 3;
-  const most = Math.max(10, ...summary.items.flatMap((x) => (unitOf(x.variant) === 'seconds' ? [] : x.sets.map((y) => y.reps)))), pitch = Math.max(W.strokeThin + 2, Math.min(W.unitMax, Math.max(W.unitMin, (height - 470) / 30)) * 10 / most), [run, setRun] = useState(calm), pounds = useCount(summary.pounds || summary.reps, run), minutes = useCount(Math.max(1, Math.round(summary.seconds / 60)), run), sets = useCount(summary.sets, run);
+  const { stacked, calm } = useUi(), { width, height } = useWindowDimensions(), inner = Math.min(width, Z.maxText) - Z.gutter * 2, many = summary.items.length, perRow = stacked || many < 3 || many === 4 ? 2 : many > 6 ? 4 : 3;
+  const most = Math.max(10, ...summary.items.flatMap((x) => (unitOf(x.variant) === 'seconds' ? [] : x.sets.map((y) => y.reps)))), pitch = Math.max(W.strokeThin + 2, Math.min(many <= perRow ? W.unitAlone : W.unitMax, Math.max(W.unitMin, (height - 470) / 30)) * 10 / most), [run, setRun] = useState(calm), pounds = useCount(summary.pounds || summary.reps, run), minutes = useCount(Math.max(1, Math.round(summary.seconds / 60)), run), sets = useCount(summary.sets, run);
   useEffect(() => { const id = setTimeout(() => setRun(true), calm ? 0 : TIME.settle); return () => clearTimeout(id); }, [calm]);
   const hard = summary.items.some((x) => x.sets.some((y) => y.feel === 'hard')), short = summary.sets < summary.planned;
   // The light of the rests rises once more, over the finished work, and settles.
@@ -69,18 +69,19 @@ export function Finish({ summary }: { summary: WorkoutSummary }) {
       <View style={s.chart}>
         {summary.items.map((item, i) => { const start = n; n += item.sets.length; return <Group key={item.pattern} item={item} start={start} pitch={pitch} width={(inner - (perRow - 1) * S.l) / perRow} markX={(inner / summary.items.length) * i} top={-S.huge * 3} />; })}
       </View>
-      <T tone="soft" role="small">{`Each line is one rep.${summary.pounds ? ' The thicker ones carried weight.' : ''}`}</T>
+      <T tone="soft" role="small">{`Each line is one rep.${summary.pounds ? ' Thicker ones carried weight.' : ''}`}</T>
       <T>{hard ? 'You said when it was hard. That is what makes the next one fit.' : short ? 'Some of a workout is still a workout. The rest is there next time.' : 'The next one starts from how today felt.'}</T>
     </ScrollView></>
   );
 }
 
-const FELT = { easy: 'easy', right: 'about right', hard: 'hard' } as const;
+const felt = (id: Feel): string => FEELS.find((x) => x.id === id)!.label.toLowerCase();
 export function History({ summary }: { summary: WorkoutSummary }) {
   return (
     <ScrollView style={s.fill} contentContainerStyle={s.body} testID="why-history" showsVerticalScrollIndicator={false}>
       <View><Title>{dateName(summary.date)}</Title><T tone="soft">{summary.name}</T></View>
       <T role="strong" tone="light">{[minutesText(summary.seconds), `${summary.sets} ${summary.sets === 1 ? 'set' : 'sets'}`, summary.pounds ? `${comma(summary.pounds)} lb lifted` : `${summary.reps} reps, bodyweight`].join('   ')}</T>
+      {summary.items.some((x) => variant(x.variant).tool === 'two dumbbells' && x.sets.some((y) => y.load)) ? <T role="small" tone="soft">Weights are for each hand. The total counts both.</T> : null}
       <View style={s.entries}>
         {summary.items.map((x) => {
           const feels = [...new Set(x.sets.map((y) => y.feel).filter((f) => f !== null))], last = x.sets[x.sets.length - 1];
@@ -88,7 +89,7 @@ export function History({ summary }: { summary: WorkoutSummary }) {
           return (
             <View key={x.pattern}>
               <View style={s.line}><T role="heading">{variant(x.variant).name}</T><T tone="light">{doseLine(x)}</T></View>
-              <T role="small" tone="soft">{[feels.length ? `Felt ${feels.map((f) => FELT[f!]).join(', then ')}.` : 'No answer on how it felt.', next].filter(Boolean).join(' ')}</T>
+              <T role="small" tone="soft">{[feels.length ? `Felt ${feels.map((f) => felt(f!)).join(', then ')}.` : 'No answer on how it felt.', next].filter(Boolean).join(' ')}</T>
             </View>
           );
         })}

@@ -24,7 +24,7 @@ export function Roll({ value, text, role = 'heading', tone, style, center }: { v
   return (
     <View style={[s.clip, style]}>
       <Reanimated.View style={coming}><T role={role} tone={tone} numberOfLines={1} style={center && s.center}>{text}</T></Reanimated.View>
-      {old === null ? null : <Reanimated.View aria-hidden importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill, going]}><T role={role} tone={tone} numberOfLines={1} style={center && s.center}>{old}</T></Reanimated.View>}
+      {old === null ? null : <Reanimated.View aria-hidden style={[StyleSheet.absoluteFill, going]}><T role={role} tone={tone} numberOfLines={1} style={center && s.center}>{old}</T></Reanimated.View>}
     </View>
   );
 }
