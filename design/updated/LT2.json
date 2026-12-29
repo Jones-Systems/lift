@@ -1,0 +1,62 @@
+{
+  "code": "LT2",
+  "new": true,
+  "title": "Today, refined: ten versions",
+  "state": "ready",
+  "summary": "Ten working versions of Today in one calm, refined style: seven different layouts and three design treatments of the strongest.",
+  "changes": [
+    "1: the day is written in sentences; tap a phrase to change it where it stands.",
+    "2: seven days stand in a column on the left; the page on the right belongs to the chosen day.",
+    "3: the workout sits among the day's appointments and moves into open times (new feature: open times).",
+    "4: a column drawn to scale; pull its foot up to shorten the day (new feature: fit to your minutes).",
+    "5: wide pages lie sideways with the next one showing at the edge (new feature: what to set out first).",
+    "6: one question at a time, answers under the thumb (new feature: how you feel today).",
+    "7: the month is the home page; days open inside it and a workout moves by pointing at a day.",
+    "8: design version of 5: one quiet full-screen colour, large lettering, the figure full size.",
+    "9: design version of 1: italic lettering, daylight on warm paper, one raised sheet.",
+    "10: design version of 4: a translucent column in soft light, one very large number, the figure beside it."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    {
+      "title": "1. A letter you can edit",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=1"
+    },
+    {
+      "title": "2. The week down the side",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=2"
+    },
+    {
+      "title": "3. The hours of the day",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=3"
+    },
+    {
+      "title": "4. Drawn to length",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=4"
+    },
+    {
+      "title": "5. Turn the pages",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=5"
+    },
+    {
+      "title": "6. One question at a time",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=6"
+    },
+    {
+      "title": "7. The month is home",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=7"
+    },
+    {
+      "title": "8. Pages in one quiet colour",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=8"
+    },
+    {
+      "title": "9. The letter in daylight",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=9"
+    },
+    {
+      "title": "10. The column in glass",
+      "path": "?gallery=1&page=layouts-lt2&chrome=0&v=10"
+    }
+  ]
+}
