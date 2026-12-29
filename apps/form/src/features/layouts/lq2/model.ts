@@ -82,12 +82,13 @@ const fresh = (screen: Screen, plan: PlanId = 'full'): State => ({ screen, choos
 const log = (id: MoveId, set: number, reps: number, load: number | null): Log => ({ move: id, set, reps, load, cue: cueFor(MOVES[id], set).id });
 
 /** The addresses `&state=<name>` opens. */
-export const STATES = ['open', 'change', 'resume', 'first', 'after', 'next', 'pushup', 'nobar', 'done', 'later'] as const;
+export const STATES = ['open', 'change', 'resume', 'first', 'lifting', 'after', 'next', 'pushup', 'nobar', 'done', 'later'] as const;
 export function startIn(name: string | null | undefined, now = 0): State {
   const open = fresh('open'), squats = [log('back-squat', 0, 8, 95), log('back-squat', 1, 8, 95)];
   if (name === 'change') return { ...open, choosing: true };
   if (name === 'resume') return { ...fresh('resume'), logs: squats, at: { move: 0, set: 2 } };
   if (name === 'first') return { ...open, screen: 'work' };
+  if (name === 'lifting') return { ...open, screen: 'work', lifting: true };
   if (name === 'after') return reduce({ ...open, screen: 'work' }, { type: 'log', now });
   if (name === 'next') return reduce({ ...open, screen: 'work', logs: squats, at: { move: 0, set: 2 } }, { type: 'log', now });
   if (name === 'pushup') return go({ ...open, screen: 'work', logs: [...squats, log('back-squat', 2, 8, 95), ...[0, 1, 2].map((i) => log('bent-over-row', i, 10, 65))] }, 2, 0);

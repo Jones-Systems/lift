@@ -12,9 +12,9 @@
     "5. Two screens take turns: read the cue and see the movement, then four large words and the log while you lift.",
     "6. A conversation with Coach, answered with a tap or a few words. New: say how a set felt and the next one adjusts.",
     "7. The phone on its side. New: the cue is large enough to read from a few steps away, from either side.",
-    "8. Version 2 in one calm tone, with the person nearer and the numbers standing free.",
+    "8. Version 2 with the person nearer. One calm tone fills the screen while you exercise, and the numbers stand free.",
     "9. Version 1 on cool white, centered, with three still positions of the movement side by side.",
-    "10. Version 5 close up: the picture shows the part of the body the cue is about, with the words on a sheet over it."
+    "10. Version 5 close up: the words lie on a sheet, and the picture comes close to the part of the body the cue is about."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
   "screens": [

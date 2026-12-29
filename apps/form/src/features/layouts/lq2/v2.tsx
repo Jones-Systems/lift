@@ -24,7 +24,7 @@ export function OnTheBody({ close = false }: { /** The person stands nearer, and
     <View style={[st.fill, { backgroundColor: look.room, paddingTop: room.top + (room.low ? 4 : 14), paddingBottom: room.bottom }]}>
       <Upper>
       <View style={{ paddingHorizontal: room.side }}>
-        <View style={v.head}><Txt size={work || room.low ? 'title' : 'display'} header style={st.fill}>{work ? m.name : opening.title}</Txt>{work ? <Stop /> : null}</View>
+        <View style={v.head}><Txt size={work || room.low ? 'title' : close ? 'poster' : 'display'} header style={st.fill}>{work ? m.name : opening.title}</Txt>{work ? <Stop /> : null}</View>
         {work ? <Txt size="small" soft>{rest ? `Set ${s.at.set + 1} is next. You have rested ${rest}.` : 'Tap a place to choose what to think about.'}</Txt> : <Txt size="body" soft style={v.under}>{s.screen === 'resume' ? `${opening.line} ${opening.time}` : `${opening.time}. ${opening.line}`}</Txt>}
       </View>
       <View style={st.fill} onLayout={({ nativeEvent: { layout } }) => setBox({ w: layout.width, h: layout.height })}>

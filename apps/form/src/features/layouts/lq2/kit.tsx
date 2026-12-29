@@ -24,8 +24,8 @@ export const PAPER: Look = {
 const LookContext = createContext<Look>(PAPER);
 export const LookProvider = LookContext.Provider;
 export const useLook = () => useContext(LookContext);
-/** Everything inside stands on the calm tone, which fills the screen for this moment. */
-export function Calm({ children }: { children: ReactNode }) { const look = useLook(), value = useMemo(() => ({ ...look, room: look.calm, tint: look.calmTint, soft: look.calmSoft }), [look]); return <LookContext.Provider value={value}>{children}</LookContext.Provider>; }
+/** Everything inside stands on the calm tone, which fills the screen for this moment. With `on` false it is the usual ground. */
+export function Calm({ children, on = true }: { children: ReactNode; on?: boolean }) { const look = useLook(), value = useMemo(() => (on ? { ...look, room: look.calm, tint: look.calmTint, soft: look.calmSoft } : look), [look, on]); return <LookContext.Provider value={value}>{children}</LookContext.Provider>; }
 
 /** Size, line height, and how far a larger text setting may take it. */
 const SIZE = {
