@@ -1,0 +1,65 @@
+{
+  "code": "LS3",
+  "new": true,
+  "title": "Exercise snacks, standard: ten versions",
+  "state": "ready",
+  "summary": "Ten working ways to be offered, do and record a five-minute exercise snack during a workday, with its sets counted toward tonight's workout.",
+  "changes": [
+    "1: The 3D person fills the screen and one deck at your thumb never moves; adds an easier or harder way.",
+    "2: The workday runs down the page and the snack opens inside a free gap; adds quiet movements for meetings you only listen to.",
+    "3: Everything on one page, where tapping a set logs it at once; adds writing down one you already did.",
+    "4: Tonight above, now below; adds borrowing sets from tonight's workout.",
+    "5: Offered, logged and finished on the lock screen; adds reminder rules as one sentence you change by tapping.",
+    "6: One question or one number per screen; adds tap-anywhere rep counting.",
+    "7: Propped up sideways; adds hands-free work and rest that log themselves, readable from across the room.",
+    "8: Design version of the workday, as full-width bands: tinted when busy, paper when free.",
+    "9: Design version of the stage, with one very large number beside the person.",
+    "10: Design version of borrowing sets, in large lettering, each set a numeral."
+  ],
+  "build": {
+    "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
+    "output": "apps/form/dist"
+  },
+  "screens": [
+    {
+      "title": "1. Person on stage, controls at your thumb",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=1"
+    },
+    {
+      "title": "2. Your workday, with room in it",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=2"
+    },
+    {
+      "title": "3. Everything on one page, one tap logs",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=3"
+    },
+    {
+      "title": "4. Tonight above, now below",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=4"
+    },
+    {
+      "title": "5. All on the lock screen",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=5"
+    },
+    {
+      "title": "6. One question, then one number",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=6"
+    },
+    {
+      "title": "7. Propped up sideways, hands free",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=7"
+    },
+    {
+      "title": "8. Your workday in full-width bands",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=8"
+    },
+    {
+      "title": "9. One big number beside the person",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=9"
+    },
+    {
+      "title": "10. Large lettering, sets as numerals",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=10"
+    }
+  ]
+}
