@@ -1,6 +1,6 @@
 // The questions, and the screens between them that answer back.
 import { useRef, useState, type ReactNode } from 'react';
-import { PanResponder, ScrollView, StyleSheet, View } from 'react-native';
+import { PanResponder, StyleSheet, View } from 'react-native';
 import { Icon } from '../shared/icons';
 import type { FactId } from './facts';
 import { FORM_LIMITS } from './facts';
@@ -43,7 +43,7 @@ export function Welcome({ p, onAccount }: { p: StepProps; onAccount: () => void 
           </Thread>
         </Settle>
       </View>
-      <Button label="Begin with your life" onPress={p.next} testID="purpose-next" />
+      <Button label="Begin" onPress={p.next} testID="purpose-next" />
       <View style={l.centerRow}><TextButton center label="I already have an account" tone="ink" onPress={onAccount} testID="purpose-account" /></View>
     </View>
   );
@@ -61,10 +61,21 @@ export function Moments(p: StepProps) {
   return (
     <>
       <Head title="What should this be for?" sub={full ? 'Three is the most. Tap one of yours to let it go.' : 'Choose up to three. The first one leads.'} />
-      <View style={l.choices}>
-        {MOMENTS.map((m, i) => <Settle key={m.id} order={i}><Choice multi title={m.title} on={a.moments.includes(m.id)} order={ORDER[a.moments.indexOf(m.id)]} onPress={() => pick(m.id)} testID={`purpose-moment-${m.id}`} /></Settle>)}
+      <View style={l.moments}>
+        {MOMENTS.map((m, i) => <Settle key={m.id} order={i}><MomentLine title={m.title} rank={a.moments.indexOf(m.id)} onPress={() => pick(m.id)} testID={`purpose-moment-${m.id}`} /></Settle>)}
       </View>
     </>
+  );
+}
+
+/** A moment set as a line of type. A chosen one takes a band of colour that runs on to the edge of the page. */
+function MomentLine({ title, rank, onPress, testID }: { title: string; rank: number; onPress: () => void; testID: string }) {
+  const { g, easy } = useSkin(), on = rank >= 0;
+  return (
+    <Tap onPress={onPress} testID={testID} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={on ? `${title}, ${ORDER[rank].toLowerCase()}` : title} style={[l.moment, on && { backgroundColor: g.chosen }, easy && !on && { borderColor: g.line, borderWidth: S.x2 }]}>
+      <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? <Txt as="smallStrong" color={g.chosen}>{rank + 1}</Txt> : null}</View>
+      <Txt as="heading" color={on ? g.onChosen : g.ink} style={s.grow}>{title}</Txt>
+    </Tap>
   );
 }
 
@@ -102,7 +113,7 @@ export function Today(p: StepProps) {
 
 export function MomentTabs({ ids, value, onChange }: { ids: readonly MomentId[]; value: MomentId; onChange: (id: MomentId) => void }) {
   if (ids.length < 2) return null;
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={l.tabs} contentContainerStyle={l.tabsIn}>{ids.map((id) => <Chip key={id} label={cap(momentOf(id).short)} on={id === value} onPress={() => onChange(id)} testID={`purpose-tab-${id}`} />)}</ScrollView>;
+  return <Segments label="Moment" testID="purpose-tab" value={value} onChange={onChange} options={ids.map((id) => ({ id, label: momentOf(id).tab, a11y: momentOf(id).title }))} />;
 }
 export const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -111,15 +122,14 @@ export function Asks(p: StepProps) {
   const m = momentOf(id), pattern = patternOf(m.asks[at][0]), version = pattern.versions.find((x) => x.figure) ?? pattern.versions[0];
   return (
     <>
-      <Head title={`What ${m.short.startsWith('the') || m.short.startsWith('a ') ? m.short : m.short} takes`} help={<Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2]], facts: ['overview'] })} />} />
+      <Head title={`What ${m.short} takes`} help={<Help about="how moments become movements" testID="purpose-help-asks" onPress={() => p.open({ title: 'From a moment to a movement', body: ['Form looks at what a moment asks of your body and trains those same actions, a little at a time.', FORM_LIMITS[2]], facts: ['overview'] })} />} />
       <MomentTabs ids={a.moments} value={id} onChange={(x) => { setId(x); setAt(0); }} />
       <View style={l.stage}>
-        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figure} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={`A person doing: ${version.name}`} /> : null}
+        {version.figure ? <MoveFigure move={version.figure} height={low ? S.figureSmall : S.figureTall} tone="deep" playing={playing} calm={calm} onToggle={() => setPlaying(!playing)} label={`A person doing: ${version.name}`} /> : null}
         <View style={l.stageCap}><Txt as="smallStrong">{version.name}</Txt><Tap accessibilityLabel={playing ? 'Pause the figure' : 'Play the figure'} onPress={() => setPlaying(!playing)} style={s.round} testID="purpose-figure-toggle"><Icon name={playing && !calm ? 'pause' : 'play'} size="inline" color={g.ink} /></Tap></View>
       </View>
-      <View style={l.choices} accessibilityRole="radiogroup">
-        {m.asks.map(([x, ask], i) => <Settle key={`${id}${x}`} order={i}><Choice title={ask} detail={`Trained by: ${patternOf(x).name.toLowerCase()}`} on={i === at} onPress={() => setAt(i)} testID={`purpose-ask-${i}`} /></Settle>)}
-      </View>
+      <Segments label="What it asks" testID="purpose-ask" value={at} onChange={setAt} options={m.asks.map(([x, ask], i) => ({ id: i, label: patternOf(x).short, a11y: `${patternOf(x).name}: ${ask}` }))} />
+      <Thread id={`${id}${at}`}><Txt as="heading">{m.asks[at][1]}</Txt><Txt tone="soft">{patternOf(m.asks[at][0]).trains}, trained by movements like this one.</Txt></Thread>
       <Txt as="small" tone="soft">Drag the figure to turn it. {FIGURE_CREDIT}</Txt>
     </>
   );
@@ -128,8 +138,8 @@ export function Asks(p: StepProps) {
 /* ---------------- experience ---------------- */
 
 const REPLY: Record<'new' | 'returning' | 'regular', { plan: string; study: string; fact: FactId; title: string }> = {
-  new: { plan: 'You begin with gentler versions and one or two sets.', study: 'It does not take much to begin. In the records of 14,690 gym members, one short session a week built roughly 30 to 50% more strength in the first year. That is what they saw, not a promise.', fact: 'once', title: 'One session a week' },
-  returning: { plan: 'Start lighter than you remember. You begin with one or two sets.', study: 'Time away is not time lost. After ten weeks off, adults in one trial regained their strength quickly.', fact: 'break', title: 'After time away' },
+  new: { plan: 'You begin with two sets of most movements, and gentler versions of the harder ones.', study: 'It does not take much to begin. In the records of 14,690 gym members, one short session a week built roughly 30 to 50% more strength in the first year. That is what they saw, not a promise.', fact: 'once', title: 'One session a week' },
+  returning: { plan: 'Start lighter than you remember. You begin with two sets of most movements.', study: 'Time away is not time lost. After ten weeks off, adults in one trial regained their strength quickly.', fact: 'break', title: 'After time away' },
   regular: { plan: 'You get a third set in workouts of 30 minutes or more.', study: 'You do not need to empty the tank. Stopping a repetition or two early grew muscle about as much in a small eight-week trial.', fact: 'shortOfFailure', title: 'How hard is hard enough' },
 };
 export function Experience(p: StepProps) {
@@ -167,7 +177,7 @@ export function Week(p: StepProps) {
             {n === 1 ? 'Some is worth far more than none. The World Health Organization suggests two or more days, so a second is there when you want it.'
               : a.minutes === 10 ? 'Ten minutes is a real start. The World Health Organization suggests at least two days for all major muscle groups, and shorter workouts cover them over the week.'
               : hasNeighbors(days) ? 'Two days in a row is fine if that is your week. A day between them gives sore muscles more time.'
-              : 'That meets the World Health Organization’s two days or more. A missed day does not undo it.'}
+              : 'That fits the World Health Organization’s advice of two days or more. A missed day does not undo it.'}
           </Txt>
           <Study p={p} title="How often" facts={n === 1 ? ['who', 'some', 'once'] : a.minutes === 10 ? ['who', 'snacks'] : ['who', 'habit']} label="See the sources" />
         </Thread>
@@ -192,7 +202,7 @@ export function PlaceStep(p: StepProps) {
       {a.place ? (
         <Thread id={`${a.place}${a.kit.join()}`} testID="purpose-reply">
           <Txt as="strong">{a.place === 'home' && !a.kit.length ? 'A chair, a wall and a counter are enough.' : 'This is your workout so far.'}</Txt>
-          <View style={l.lines}>{plan.map((x, i) => <Settle key={x.version.id} order={i}><View style={s.between}><Txt style={s.shrink}>{x.version.name}</Txt><Txt as="small" tone="soft">{x.version.load}</Txt></View></Settle>)}</View>
+          <View style={l.lines}>{plan.map((x, i) => <Settle key={x.version.id} order={i}><View style={s.between}><Txt style={s.shrink}>{x.version.name}</Txt><Txt as="small" tone="soft">{x.version.needs === 'none' ? x.version.load : x.version.needs}</Txt></View></Settle>)}</View>
           <Txt as="small" tone="soft">{a.moments[0] ? `Chosen for ${momentOf(a.moments[0]).short} first. ` : ''}You can swap any of them later.</Txt>
         </Thread>
       ) : null}
@@ -222,7 +232,7 @@ export function Ahead(p: StepProps) {
         <Txt tone="soft" style={l.top8}>{stage.studies}</Txt>
         <Study p={p} title={stage.name} facts={stage.facts} label="See the studies" />
       </Thread>
-      <Txt as="small" tone="soft">These come from studies and everyday experience. They are not a promise from Form, and people differ a great deal.</Txt>
+      <Txt as="small" tone="soft">What may happen, not a promise from Form. People differ a great deal.</Txt>
     </>
   );
 }
@@ -323,10 +333,10 @@ export function Research(p: StepProps) {
   const { a } = p, { g } = useSkin(), [open, setOpen] = useState<number | null>(0), n = a.days.length || 2;
   const rules: readonly { title: string; study: string; facts: readonly FactId[]; plan: string }[] = [
     { title: 'Train the whole body', study: 'The World Health Organization recommends all major muscle groups on at least two days a week.', facts: ['who', 'overview'], plan: `Every workout has something for your legs, a push and a pull${n === 1 ? '. A second day is there when you want it' : `, on ${list(sortDays(a.days).map((d) => DAY_NAMES[d])) || 'the days you choose'}`}.` },
-    { title: 'Stop with a repetition or two left', study: 'Eighteen trained adults grew about as much muscle that way as by going until they could not.', facts: ['shortOfFailure'], plan: `You do ${setsFor(a) === 1 ? 'one set' : `${setsFor(a)} sets`} of each movement and stop each one before it becomes a struggle.` },
-    { title: 'Move through a full, comfortable range', study: 'Resistance training improved range of motion about as much as stretching did, across 55 studies.', facts: ['mobility'], plan: 'Every movement says how far to go, and a smaller range is always allowed.' },
+    { title: 'Stop a little early', study: 'Eighteen trained adults grew about as much muscle that way as by going until they could not.', facts: ['shortOfFailure'], plan: `You do ${setsFor(a) === 1 ? 'one set' : `${setsFor(a)} sets`} of each movement and stop each one before it becomes a struggle.` },
+    { title: 'Use a full, easy range', study: 'Resistance training improved range of motion about as much as stretching did, across 55 studies.', facts: ['mobility'], plan: 'Every movement says how far to go, and a smaller range is always allowed.' },
     { title: 'Keep what you enjoy', study: 'Enjoyment best predicted who was still training after a year.', facts: ['enjoy'], plan: 'You can swap or leave out any movement on the next pages.' },
-    { title: 'Let a missed week be a missed week', study: 'People regained strength quickly after ten weeks away, and one missed day did not break a habit.', facts: ['break', 'habit'], plan: 'Nothing resets. The next workout waits until you are back.' },
+    { title: 'A missed week is fine', study: 'People regained strength quickly after ten weeks away, and one missed day did not break a habit.', facts: ['break', 'habit'], plan: 'Nothing resets. The next workout waits until you are back.' },
   ];
   return (
     <>
@@ -362,9 +372,9 @@ export function LookStep(p: StepProps) {
 
 export const l = StyleSheet.create({
   head: { gap: S.x8 }, gap8: { gap: S.x8 }, gap16: { gap: S.x16 }, top8: { marginTop: S.x8 }, choices: { gap: S.x6 }, leads: { paddingVertical: S.x12 },
+  moments: { gap: S.x2, marginRight: -S.gutter }, moment: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
   welcome: { paddingHorizontal: S.gutter, paddingTop: S.x20, paddingBottom: S.x8 }, center: { justifyContent: 'center', gap: S.x20 }, ask: { marginTop: S.x8 }, centerRow: { alignItems: 'center' },
-  tabs: { marginHorizontal: -S.gutter, flexGrow: 0 }, tabsIn: { paddingHorizontal: S.gutter, gap: S.x8 },
-  stage: { marginHorizontal: -S.gutter }, stageCap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.x4, marginTop: -S.x8 },
+  stage: { marginHorizontal: -S.gutter, marginVertical: -S.x8 }, stageCap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: S.x4, marginTop: -S.x8 },
   days: { flexDirection: 'row', justifyContent: 'space-between', gap: S.x4 }, day: { flex: 1, minHeight: S.dayTall, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' },
   lines: { gap: S.x4, marginVertical: S.x8 }, aheadText: { minHeight: S.x64 + S.x40 },
   time: { height: S.target, justifyContent: 'center', marginHorizontal: S.x12 }, timeTrack: { position: 'absolute', left: 0, right: 0, height: S.track, borderRadius: R.pill }, timeFill: { left: 0 },

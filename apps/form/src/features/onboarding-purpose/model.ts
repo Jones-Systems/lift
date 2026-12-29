@@ -30,7 +30,7 @@ export type PatternId = 'legs' | 'step' | 'hinge' | 'push' | 'pull' | 'overhead'
 export type Ease = 'fine' | 'effort' | 'avoid';
 
 export type Moment = Readonly<{
-  id: MomentId; title: string; /** After "for": "form for the luggage upstairs". */ short: string;
+  id: MomentId; title: string; /** For a narrow control. */ tab: string; /** After "for": "form for the luggage upstairs". */ short: string;
   /** What the body has to do, one line per demand, each tied to the pattern that trains it. */ asks: readonly (readonly [PatternId, string])[];
   /** What the person might notice, by stage. Everyday words, never a promise. */ ahead: readonly [string, string, string, string];
   /** A check the person can repeat. */ check: string;
@@ -38,49 +38,49 @@ export type Moment = Readonly<{
 
 export const MOMENTS: readonly Moment[] = [
   {
-    id: 'luggage', title: 'Carrying luggage up the stairs', short: 'the luggage upstairs',
+    id: 'luggage', title: 'Carrying luggage up the stairs', tab: 'Luggage', short: 'the luggage upstairs',
     asks: [['step', 'One leg at a time, lifting you and the case'], ['carry', 'Hands that hold on to the top'], ['hinge', 'A back that stays long when you pick it up']],
     ahead: ['The stairs feel the same. Your thighs may be stiff on them for a day or two.', 'You may find you brace before you lift, without thinking about it.', 'The case may ask for fewer stops on the way up.', 'You pack for the trip you want, and see to the stairs when you get there.'],
     check: 'The same stairs, the same bag. Do you stop on the way?',
   },
   {
-    id: 'walk', title: 'A long walk on holiday', short: 'the long walk',
+    id: 'walk', title: 'A long walk on holiday', tab: 'The walk', short: 'the long walk',
     asks: [['calves', 'Calves that push you along for hours'], ['hinge', 'Hips that carry you uphill'], ['step', 'Knees that are steady on the way down']],
     ahead: ['The walk feels the same. Your calves may let you know they worked.', 'Hills and kerbs may start to feel a little more sure.', 'The last part of a walk may feel closer to the first.', 'You choose the route for the view, not for the benches.'],
     check: 'A route you know well. How do the last ten minutes feel?',
   },
   {
-    id: 'floor', title: 'Getting up from the floor', short: 'getting up from the floor',
+    id: 'floor', title: 'Getting up from the floor', tab: 'The floor', short: 'getting up from the floor',
     asks: [['legs', 'Thighs that push from a deep bend'], ['step', 'One foot forward, then up'], ['push', 'Arms that can help']],
     ahead: ['It takes the same effort. You begin by practicing the pieces.', 'You may notice you know which foot goes first.', 'One hand on the floor may be enough where it used to be two.', 'You sit down on the floor without first working out how to leave it.'],
     check: 'Down to the floor and up again. How many hands did you use?',
   },
   {
-    id: 'garden', title: 'A full day in the garden', short: 'a day in the garden',
+    id: 'garden', title: 'A full day in the garden', tab: 'The garden', short: 'a day in the garden',
     asks: [['hinge', 'Hips that bend, so your back does less'], ['pull', 'Arms that dig, pull and lift'], ['legs', 'Legs that go down and come up again']],
     ahead: ['The garden is as heavy as it was. Leave a day between it and a workout.', 'You may bend from the hips without being reminded.', 'The bags may move in fewer trips, with fewer pauses.', 'You stop because the light has gone, not because your back has.'],
     check: 'An afternoon outside. How is your back that evening?',
   },
   {
-    id: 'play', title: 'Playing without paying for it tomorrow', short: 'playing, and the day after',
+    id: 'play', title: 'Playing without paying for it tomorrow', tab: 'Playing', short: 'playing, and the day after',
     asks: [['legs', 'Legs that go down and up, many times'], ['overhead', 'Shoulders that lift someone small'], ['pull', 'Arms that hold them there']],
     ahead: ['You may be sore from training itself at first. It usually passes in a few days.', 'Getting down to their level may take less thought.', 'The day after may feel more like an ordinary day.', 'You are asked to play, and you say yes before you have done the sums.'],
     check: 'A real afternoon of play. How is the morning after?',
   },
   {
-    id: 'locker', title: 'Lifting a case into the overhead locker', short: 'the overhead locker',
+    id: 'locker', title: 'Lifting a case into the overhead locker', tab: 'The locker', short: 'the overhead locker',
     asks: [['overhead', 'Shoulders that press up and forward'], ['legs', 'Legs that start the lift'], ['pull', 'An upper back that keeps it steady']],
     ahead: ['The locker is as high as it was. You begin light and close to the body.', 'Reaching up may feel smoother.', 'The case may leave your chest with less of a heave.', 'You lift your own case, and perhaps the next person’s.'],
     check: 'A bag onto a high shelf. Was it one movement or two?',
   },
   {
-    id: 'sofa', title: 'Standing up from a low sofa', short: 'the low sofa',
+    id: 'sofa', title: 'Standing up from a low sofa', tab: 'The sofa', short: 'the low sofa',
     asks: [['legs', 'Thighs that push without a swing'], ['hinge', 'Hips that bring you forward'], ['calves', 'Feet and ankles that settle you']],
     ahead: ['The sofa is as low as it was. You practice from a higher seat first.', 'You may stop looking for the armrest.', 'Standing up may take one try, without a swing.', 'You choose the comfortable seat, not the one that is easy to leave.'],
     check: 'Your lowest seat, arms crossed. Can you stand up once?',
   },
   {
-    id: 'ground', title: 'Feeling steady on uneven ground', short: 'uneven ground',
+    id: 'ground', title: 'Feeling steady on uneven ground', tab: 'Uneven ground', short: 'uneven ground',
     asks: [['step', 'One leg that holds you while the other moves'], ['calves', 'Ankles that correct quickly'], ['carry', 'A trunk that stays quiet over your feet']],
     ahead: ['Nothing changes at first. Keep a hand near something solid when you practice.', 'Standing on one leg to put on a shoe may feel calmer.', 'You may look at the view a little more, and at your feet a little less.', 'You take the path, not the road beside it.'],
     check: 'One leg, near a wall. How long feels comfortable?',
@@ -152,7 +152,7 @@ export type Version = Readonly<{
   id: string; name: string; /** Undefined when there is no moving figure that shows exactly this. */ figure?: FigureMove; needs: Needs; gymOnly?: boolean; load: string;
   /** Areas this version is hard on. It is not offered while one of them is marked. */ hardOn: readonly Area[]; cues: readonly [string, string, string]; reps: string;
 }>;
-export type Pattern = Readonly<{ id: PatternId; name: string; trains: string; versions: readonly Version[] }>;
+export type Pattern = Readonly<{ id: PatternId; name: string; /** For a narrow control. */ short: string; trains: string; versions: readonly Version[] }>;
 
 const v = (id: string, name: string, figure: FigureMove | undefined, needs: Needs, load: string, hardOn: Area[], cues: [string, string, string], reps = '8–12'): Version =>
   ({ id, name, figure, needs, load, hardOn, cues, reps });
@@ -160,36 +160,36 @@ const LIGHT = 'light dumbbells';
 
 /** Versions run from the most loaded to the gentlest; the first one that fits the person is chosen. */
 export const PATTERNS: readonly Pattern[] = [
-  { id: 'legs', name: 'Sit and stand', trains: 'Thighs and hips', versions: [
+  { id: 'legs', name: 'Sit and stand', short: 'Sit, stand', trains: 'Thighs and hips', versions: [
     v('squat', 'Squat with dumbbells', 'squat', 'dumbbells', LIGHT, ['knee', 'hip', 'balance', 'back'], ['Sit down between your feet.', 'Keep your whole foot on the floor.', 'Push the floor away to stand.']),
     v('stand', 'Sit to stand', 'sit-to-stand', 'none', 'bodyweight', [], ['Use a firm seat, higher if your knees prefer it.', 'Lean forward, then press through your feet.', 'Sit back down slowly.']),
   ] },
-  { id: 'hinge', name: 'Bend and lift', trains: 'Hips and back of the thighs', versions: [
+  { id: 'hinge', name: 'Bend and lift', short: 'Bend', trains: 'Hips and back of the thighs', versions: [
     v('rdl', 'Hip hinge with dumbbells', 'hinge', 'dumbbells', LIGHT, ['back'], ['Send your hips back, knees soft.', 'Keep the weights close to your legs.', 'Stand tall by squeezing your hips forward.']),
     v('good-morning', 'Hip hinge, hands on hips', undefined, 'none', 'bodyweight', [], ['Hands on your hips, knees soft.', 'Send your hips back until you feel your thighs.', 'Keep your back long. A smaller bend is fine.']),
   ] },
-  { id: 'push', name: 'Push', trains: 'Chest, shoulders and arms', versions: [
+  { id: 'push', name: 'Push', short: 'Push', trains: 'Chest, shoulders and arms', versions: [
     v('push-up', 'Push-up', 'push-up', 'none', 'bodyweight', ['shoulder', 'wrist', 'neck'], ['Hands a little wider than your shoulders.', 'Lower in one long line.', 'Press the floor away.'], '5–10'),
     v('counter', 'Push-up at a counter', undefined, 'none', 'bodyweight', [], ['Hands on a solid counter, feet back.', 'Lower your chest toward the edge.', 'Step closer to make it easier.']),
   ] },
-  { id: 'pull', name: 'Pull', trains: 'Upper back and arms', versions: [
+  { id: 'pull', name: 'Pull', short: 'Pull', trains: 'Upper back and arms', versions: [
     v('row', 'Bent-over row', 'row', 'dumbbells', LIGHT, ['back', 'neck'], ['Bend from your hips, back long.', 'Pull your elbows toward your back pockets.', 'Lower with control.']),
     v('band-row', 'Seated band row', undefined, 'bands', 'a light band', [], ['Sit tall, band around your feet.', 'Draw your elbows back.', 'Let the band return slowly.']),
     v('towel', 'Seated towel pull', undefined, 'none', 'bodyweight', [], ['Sit tall, a towel around both feet.', 'Pull toward you while your feet resist.', 'Hold for five slow breaths, then let go.'], '5'),
   ] },
-  { id: 'overhead', name: 'Lift overhead', trains: 'Shoulders and arms', versions: [
+  { id: 'overhead', name: 'Lift overhead', short: 'Overhead', trains: 'Shoulders and arms', versions: [
     v('press', 'Overhead press', 'press', 'dumbbells', LIGHT, ['shoulder', 'neck', 'back', 'wrist'], ['Start with the weights at your shoulders.', 'Press up and slightly back.', 'Keep your ribs down.']),
     v('wall-reach', 'Wall slide', undefined, 'none', 'bodyweight', [], ['Forearms on a wall, elbows bent.', 'Slide your arms up as far as is comfortable.', 'Come down slowly.']),
   ] },
-  { id: 'step', name: 'One leg at a time', trains: 'Thighs, hips and balance', versions: [
+  { id: 'step', name: 'One leg at a time', short: 'One leg', trains: 'Thighs, hips and balance', versions: [
     v('lunge', 'Reverse lunge', 'lunge', 'none', 'bodyweight', ['knee', 'balance', 'hip', 'ankle'], ['Step back and lower straight down.', 'Keep most of your weight on the front foot.', 'Push through the front heel to return.'], '6–10 each side'),
     v('step-up', 'Low step-up, hand on a rail', undefined, 'none', 'bodyweight', [], ['Use the bottom stair and hold the rail.', 'Put your whole foot on the step.', 'Step down slowly.'], '6–10 each side'),
   ] },
-  { id: 'calves', name: 'Rise and lower', trains: 'Calves and ankles', versions: [
+  { id: 'calves', name: 'Rise and lower', short: 'Rise', trains: 'Calves and ankles', versions: [
     v('calf', 'Calf raise', 'calf-raise', 'none', 'bodyweight', ['balance', 'ankle'], ['Rise onto the balls of your feet.', 'Pause at the top.', 'Lower slowly.'], '10–15'),
     v('calf-held', 'Calf raise, hands on a counter', undefined, 'none', 'bodyweight', [], ['Rest your fingertips on a counter.', 'Rise as far as is comfortable.', 'Lower slowly.'], '10–15'),
   ] },
-  { id: 'carry', name: 'Hold and carry', trains: 'Grip, trunk and posture', versions: [
+  { id: 'carry', name: 'Hold and carry', short: 'Carry', trains: 'Grip, trunk and posture', versions: [
     v('carry', 'Carry two dumbbells', 'carry', 'dumbbells', LIGHT, ['wrist'], ['Stand tall, weights at your sides.', 'Walk slowly with quiet steps.', 'Put them down before your grip goes.'], '30 steps'),
     v('bag', 'Carry a shopping bag', undefined, 'none', 'a bag you choose', [], ['Hold a bag in one hand and stand tall.', 'Walk slowly without leaning.', 'Change hands halfway.'], '30 steps'),
   ] },
@@ -261,7 +261,7 @@ export function heldBack(a: Answers): PatternId[] { return paused(a) ? PATTERNS.
 export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
   const held = heldBack(a), sets = setsFor(a), lead = a.moments[0], ids = pickPatterns(a, workout).filter((id) => !held.includes(id));
   const extraFor = lead && a.today[lead] !== 'fine' && a.today[lead] ? ids.find((id) => momentOf(lead).asks.some(([p]) => p === id)) : undefined;
-  return ids.map((id) => {
+  const planned = ids.map((id): Planned => {
     const pattern = patternOf(id), version = chosenVersion(a, id);
     const serves = a.moments.filter((m) => momentOf(m).asks.some(([p]) => p === id));
     const ask = serves.length ? momentOf(serves[0]).asks.find(([p]) => p === id)?.[1] ?? '' : '';
@@ -275,6 +275,9 @@ export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
       reason: serves.length ? { kind: 'moment', moments: serves, text: `${ask}.` } : { kind: 'whole', moments: [], text: WHOLE[id] },
     };
   });
+  // Movements for the first moment come first, then the next one; what keeps the whole body in the week closes the workout.
+  const rank = (x: Planned) => (x.reason.kind === 'moment' ? a.moments.indexOf(x.reason.moments[0]) : a.moments.length);
+  return planned.map((x, i) => ({ x, i })).sort((m, n) => rank(m.x) - rank(n.x) || m.i - n.i).map((e) => e.x);
 }
 
 /* ---------------- the week ---------------- */

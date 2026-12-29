@@ -5,8 +5,8 @@ import type { PlayerFrame } from '../../shared/figure3d/player';
 import { STRIDE, type Track } from '../../shared/figure3d/track';
 import type { Figure } from './asset';
 import type { Look } from './looks';
-import { lookAt, mulM, norm, ortho, perspective, placeAlong, smooth, type M4 } from './matrix';
-import { FS_BODY, FS_DEPTH, FS_FLOOR, FS_PROP, SHADOW, SWELL, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
+import { lookAt, mulM, norm, ortho, perspective, placeAlong, type M4 } from './matrix';
+import { FS_BODY, FS_DEPTH, FS_FLOOR, FS_PROP, SHADOW, SWELL, TOUCHES, VS_BODY, VS_FLOOR, VS_PROP } from './shaders';
 import type { Dressed } from './wardrobe';
 
 export type View = { /** In CSS pixels. */ w: number; h: number; yaw: number; pitch: number; zoom: number; /** Device pixels for one CSS pixel. */ scale: number };
@@ -127,7 +127,7 @@ export class FigureRenderer {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     const svp = this.shadow(track, frame.row, b, L, seat), { vp, eye } = this.camera(b, v);
     gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.floor(b, frame.row, vp, svp, look);
+    this.floor(b, frame.row, vp, seat, look);
     const p = this.program('body', VS_BODY, FS_BODY); gl.useProgram(p.p); this.light(p, L, eye, look); gl.uniform1f(p.u('uPlain'), this.plain ? 1 : 0);
     for (const [n, c] of [['uSkin', look.skin], ['uFlush', look.flush], ['uHair', look.hair], ['uBrow', look.brow], ['uIris', look.iris], ['uShirt', look.shirt], ['uTrousers', look.trousers], ['uSock', look.sock], ['uShoe', look.shoe], ['uSole', look.sole]]) gl.uniform3fv(p.u(n), rgb(c));
     this.draw(p, vp, svp); this.props(track, frame.row, vp, svp, seat, L, eye, look);
@@ -152,12 +152,14 @@ export class FigureRenderer {
     gl.uniform1i(p.u('uBones'), 0); gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform3fv(p.u('uElbow'), joint('ulnaL')); gl.uniform3fv(p.u('uWrist'), joint('handL')); gl.uniform3fv(p.u('uFore'), this.fore); gl.uniform3fv(p.u('uSwell'), this.swell); gl.uniform1f(p.u('uBreath'), this.breath);
     gl.bindVertexArray(this.person); gl.drawElements(gl.TRIANGLES, this.dressed.indices.length, gl.UNSIGNED_INT, 0);
   }
-  private floor(b: Bounds, row: Float32Array, vp: M4, svp: M4, look: Look): void {
-    const { gl } = this, p = this.program('floor', VS_FLOOR, FS_FLOOR), c = (b.z0 + b.z1) / 2, touch = new Float32Array(16), at = (n: string) => this.body.names.indexOf(n) * STRIDE + 4; gl.useProgram(p.p);
-    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniformMatrix4fv(p.u('uSVP'), false, svp); gl.uniform1i(p.u('uSM'), 1); gl.uniform3f(p.u('uC'), 0, 0, c); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform1f(p.u('uShade'), look.shade);
-    // Feet, and hands when they are on the floor, darken the floor where they touch it.
-    ['L', 'R'].forEach((S, i) => { const f = at('foot' + S), t = at('toe' + S), m = at('m1' + S); touch.set([(row[f] + row[t]) / 2, (row[f + 2] + row[t + 2]) / 2 - c, Math.max(0, 1 - row[t + 1] * 6) * smooth(0.3, 0.08, row[f + 1]), 170], i * 4); touch.set([row[m], row[m + 2] - c, smooth(0.09, 0.03, row[m + 1]), 260], 8 + i * 4); });
-    gl.uniform4fv(p.u('uTouch'), touch); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
+  /** Every part of the body darkens the floor below it: sharply where it touches, faintly from higher up. */
+  private floor(b: Bounds, row: Float32Array, vp: M4, seat: Seat | null, look: Look): void {
+    const { gl } = this, p = this.program('floor', VS_FLOOR, FS_FLOOR), touch = new Float32Array(TOUCHES * 4), at = (n: string) => { const o = this.body.names.indexOf(n) * STRIDE + 4; return [row[o], row[o + 1], row[o + 2]]; }; gl.useProgram(p.p); let i = 0;
+    const put = ([x, y, z]: number[], size: number, dark: number, from = 0) => { const h = Math.max(0, y - from), wide = size + h * 0.42; touch.set([x, z, dark * (size / wide) ** 1.15, 1 / (2 * wide * wide)], i * 4); i += 1; }, between = (a: number[], c: number[], k: number) => a.map((v, r) => v + (c[r] - v) * k);
+    for (const S of ['L', 'R']) { const foot = at('foot' + S), toe = at('toe' + S), ahead = [toe[0] - foot[0], 0, toe[2] - foot[2]]; put(between(foot, [toe[0], foot[1], toe[2]], -0.05), 0.05, 0.62, 0.076); put(between(toe, [toe[0] + ahead[0], toe[1], toe[2] + ahead[2]], -0.05), 0.052, 0.7, 0.018); put(at('m1' + S), 0.045, 0.62, 0.03); put(at('tib' + S), 0.085, 0.5, 0.05); put(at('hum' + S), 0.12, 0.42, 0.06); }
+    put(at('pelvis'), 0.17, 0.55, 0.1); put(at('L1'), 0.17, 0.5, 0.1); put(at('thorax'), 0.17, 0.5, 0.1); put(at('head'), 0.1, 0.5, 0.08);
+    gl.uniformMatrix4fv(p.u('uVP'), false, vp); gl.uniform3f(p.u('uC'), 0, 0, (b.z0 + b.z1) / 2); gl.uniform3fv(p.u('uInk'), rgb(look.shadow)); gl.uniform1f(p.u('uShade'), look.shade); gl.uniform4fv(p.u('uTouch'), touch); gl.uniform4f(p.u('uSeat'), seat?.z ?? 0, seat ? seat.wide - 0.02 : 0, seat ? seat.deep - 0.02 : 0, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.bindVertexArray(this.quad.vao); gl.drawElements(gl.TRIANGLES, this.quad.count, gl.UNSIGNED_SHORT, 0); gl.depthMask(true); gl.disable(gl.BLEND);
   }
   /** Dumbbells and the seat. Without a look only their depth is drawn, for the shadow. */
   private props(track: Track, row: Float32Array, vp: M4, svp: M4, seat: Seat | null, L?: number[], eye?: number[], look?: Look): void {

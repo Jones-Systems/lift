@@ -49,7 +49,7 @@ export const LIGHT_PATH: readonly (readonly [number, number])[] = [
 
 export const S = {
   hair: 1, x2: 2, x4: 4, x6: 6, x8: 8, x10: 10, x12: 12, x16: 16, x20: 20, x24: 24, x28: 28, x32: 32, x40: 40, x48: 48, x56: 56, x64: 64,
-  gutter: 24, target: 48, row: 52, button: 58, help: 26, day: 46, dayTall: 76, mark: 24, grip: 34, track: 6, thread: 3, progress: 4, figure: 270, figureSmall: 230, sheetMax: '88%', narrow: 372, low: 720, pressed: 0.72,
+  gutter: 24, target: 48, row: 52, button: 58, help: 26, day: 46, dayTall: 76, mark: 24, grip: 34, track: 6, thread: 3, progress: 4, figure: 270, figureSmall: 210, figureTall: 300, sheetMax: '88%', narrow: 372, low: 720, pressed: 0.72,
 } as const;
 export const R = { row: 26, panel: 28, sheet: 32, pill: 999 } as const;
 export const MOTION = { enter: 420, step: 38, travel: 14, light: 1100, thread: 460, sheet: 300, press: 120 } as const;

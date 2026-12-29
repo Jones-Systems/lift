@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, jest, test } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { FACTS } from '../../src/features/onboarding-purpose/facts';
+import {
+  buildWorkout, checkFirst, EXAMPLE, heldBack, INITIAL, missing, MOMENTS, MOVES_FOR, PATTERNS, pickPatterns, upcoming, versionsFor, type Answers, type Area, type MomentId,
+} from '../../src/features/onboarding-purpose/model';
+import { MotionProvider } from '../../src/features/shared/motionProvider';
+import { OnboardingPurpose as Page } from '../../src/features/onboarding-purpose/OnboardingPurpose';
+
+const answers = (patch: Partial<Answers>): Answers => ({ ...EXAMPLE, areas: [], worse: null, ...patch });
+const names = (a: Answers, w: 'A' | 'B' = 'A') => buildWorkout(a, w).map((x) => x.version.name);
+
+describe('plan rules for "What it is for"', () => {
+  test('every moment asks for three patterns, and both workouts always train legs, a push and a pull', () => {
+    for (const m of MOMENTS) {
+      expect(m.asks).toHaveLength(3); expect(m.ahead).toHaveLength(4);
+      for (const minutes of [10, 20, 30, 45] as const) for (const w of ['A', 'B'] as const) {
+        const ids = pickPatterns(answers({ moments: [m.id], minutes }), w);
+        expect(ids).toHaveLength(MOVES_FOR[minutes]);
+        expect(ids.some((x) => ['legs', 'step', 'hinge'].includes(x))).toBe(true);
+        expect(ids.some((x) => ['push', 'overhead'].includes(x))).toBe(true);
+        expect(ids).toContain('pull');
+      }
+    }
+  });
+
+  test('the first moment leads the workout, and an effort there adds one set to one movement', () => {
+    const effort = buildWorkout(answers({ moments: ['walk', 'locker'], today: { walk: 'effort' } }));
+    expect(effort[0].reason.moments).toContain('walk');
+    expect(effort.filter((x) => x.extra)).toHaveLength(1);
+    expect(effort.find((x) => x.extra)?.reason.moments).toContain('walk');
+    expect(buildWorkout(answers({ moments: ['walk'], today: { walk: 'fine' } })).some((x) => x.extra)).toBe(false);
+  });
+
+  test('no version needs missing equipment or loads a marked area, and one is always left', () => {
+    const areas: Area[] = ['knee', 'hip', 'back', 'shoulder', 'wrist', 'ankle', 'neck', 'balance'];
+    for (const p of PATTERNS) {
+      const left = versionsFor(answers({ place: 'home', kit: [], areas }), p.id);
+      expect(left.length).toBeGreaterThan(0);
+      expect(left.every((x) => x.needs === 'none' && x.hardOn.length === 0)).toBe(true);
+    }
+  });
+
+  test('new, worsening or uncertain pain sets movements aside and asks for a check first', () => {
+    const a = answers({ areas: ['shoulder'], worse: 'unsure' });
+    expect(heldBack(a)).toEqual(expect.arrayContaining(['push', 'pull', 'overhead']));
+    expect(buildWorkout(a).some((x) => heldBack(a).includes(x.pattern.id))).toBe(false);
+    expect(checkFirst(a)).toBe(true);
+    expect(checkFirst(answers({ areas: ['knee'], worse: 'no', condition: 'no' }))).toBe(false);
+    expect(checkFirst(answers({ condition: 'yes' }))).toBe(true);
+  });
+
+  test('upcoming workouts fall on the chosen days and take turns', () => {
+    const next = upcoming(answers({ days: [0, 3] }), new Date(2027, 0, 5));
+    expect(next.map((x) => [x.date.getDate(), x.workout])).toEqual([[7, 'A'], [11, 'B'], [14, 'A'], [18, 'B']]);
+  });
+
+  test('every study carries its kind, its limit and a link', () => {
+    for (const f of Object.values(FACTS)) {
+      expect(f.kind.length).toBeGreaterThan(3); expect(f.limit.length).toBeGreaterThan(3);
+      expect(f.sources.every((x) => x.url.startsWith('https://'))).toBe(true);
+    }
+  });
+
+  test('Continue asks for what the plan needs, and nothing sensitive is required', () => {
+    expect(missing('moments', INITIAL)).toBeTruthy();
+    expect(missing('about', INITIAL)).toBeNull();
+    expect(missing('today', INITIAL)).toBeNull();
+    expect(names(answers({ removed: PATTERNS.map((p) => p.id) }))).toEqual([]);
+  });
+});
+
+// The calm version, so no animation is still running when a test reads the page.
+const OnboardingPurpose = (props: { initialStep?: string }) => <MotionProvider reduceMotion><Page {...props} /></MotionProvider>;
+const reactNative = require('react-native') as typeof import('react-native');
+
+describe('the flow', () => {
+  beforeEach(() => { jest.spyOn(reactNative, 'useWindowDimensions').mockReturnValue({ width: 390, height: 844, scale: 2, fontScale: 1 }); });
+  const press = async (id: string) => { await fireEvent.press(screen.getByTestId(id)); };
+
+  test('choices survive going back, and a fourth moment is refused in place', async () => {
+    await render(<OnboardingPurpose />);
+    await press('purpose-next');
+    await press('purpose-next');
+    expect(screen.getByTestId('purpose-missing')).toBeTruthy();
+    for (const id of ['walk', 'garden', 'floor', 'sofa'] as MomentId[]) await press(`purpose-moment-${id}`);
+    expect(screen.getByText('Three is the most. Tap one of yours to let it go.')).toBeTruthy();
+    await press('purpose-next');
+    await press('purpose-today-walk-effort');
+    await press('purpose-back');
+    expect(screen.getByTestId('purpose-moment-walk').props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId('purpose-moment-sofa').props.accessibilityState).toMatchObject({ checked: false });
+    await press('purpose-next');
+    expect(screen.getByTestId('purpose-today-walk-effort').props.accessibilityState).toMatchObject({ checked: true });
+  });
+
+  test('a movement left out comes back with Undo', async () => {
+    await render(<OnboardingPurpose initialStep="plan" />);
+    const row = buildWorkout(EXAMPLE)[0].pattern.id;
+    await press(`purpose-row-${row}`);
+    await press(`purpose-remove-${row}`);
+    expect(screen.queryByTestId(`purpose-row-${row}`)).toBeNull();
+    await press('purpose-undo');
+    expect(screen.getByTestId(`purpose-row-${row}`)).toBeTruthy();
+  });
+
+  test('opening the first workout asks before it starts', async () => {
+    await render(<OnboardingPurpose initialStep="start" />);
+    await press('purpose-open-first');
+    expect(screen.getByText('Start Whole body A?')).toBeTruthy();
+    for (const x of buildWorkout(EXAMPLE)) expect(screen.getByText(x.version.name)).toBeTruthy();
+    await press('purpose-not-now');
+    expect(screen.queryByText('Start Whole body A?')).toBeNull();
+    expect(screen.getByTestId('purpose-keep')).toBeTruthy();
+  });
+});

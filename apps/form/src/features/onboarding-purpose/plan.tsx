@@ -12,6 +12,9 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 export const dayName = (d: Date) => DAY_NAMES[(d.getDay() + 6) % 7];
 export const longDate = (d: Date) => `${dayName(d)}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
 const setsText = (x: Planned) => `${x.sets} ${x.sets === 1 ? 'set' : 'sets'} of ${x.version.reps}`;
+/** The heading a movement stands under: the first of the person's moments that it serves. */
+const purpose = (x: Planned) => (x.reason.kind === 'moment' ? `For ${momentOf(x.reason.moments[0]).short}` : 'For the rest of you');
+const also = (x: Planned) => (x.reason.moments.length > 1 ? `Also for ${list(x.reason.moments.slice(1).map((m) => momentOf(m).short))}` : null);
 const serves = (x: Planned) => (x.reason.kind === 'moment' ? `For ${list(x.reason.moments.map((m) => momentOf(m).short))}` : 'For the whole of you');
 
 export function Plan(p: StepProps) {
@@ -19,13 +22,14 @@ export function Plan(p: StepProps) {
   const days = sortDays(a.days), next = upcoming(a, new Date());
   return (
     <>
-      <Head title={lead ? `Your plan for ${lead.short}` : 'Your first plan'} sub={`${days.length ? list(days.map((d) => DAY_NAMES[d])) : 'Your days'}, ${a.minutes} minutes each.`}
+      <Head title="Your first plan" sub={`${days.length ? list(days.map((d) => DAY_NAMES[d])) : 'Your days'}, ${a.minutes} minutes each.`}
         help={<Help about="how this plan was made" testID="purpose-help-plan" onPress={() => p.open({ title: 'How this plan was made', body: ['Your moments choose the movements. Legs, a push and a pull are always there. Your equipment and anything you are careful with choose the version.', 'Begin with a weight you could lift about fifteen times, and stop each set with a repetition or two left.'], facts: ['who', 'shortOfFailure', 'overview'] })} />} />
       <Segments label="Workout" testID="purpose-workout" options={[{ id: 'A', label: 'Whole body A' }, { id: 'B', label: 'Whole body B' }]} value={which} onChange={(w) => { setWhich(w); setOpen(null); }} />
       <View style={p1.rows}>
         <View style={p1.warm}><Txt as="small" tone="soft">Begin with {warmUp(a)} minutes of easy walking and gentle versions of the first two movements.</Txt></View>
         {plan.map((x, i) => (
           <Settle key={`${which}${x.pattern.id}`} order={i}>
+            {i === 0 || purpose(plan[i - 1]) !== purpose(x) ? <Txt as="heading" header style={i ? p1.nextPurpose : p1.purpose}>{purpose(x)}</Txt> : null}
             <Row x={x} p={p} which={which} open={open === x.pattern.id} onOpen={() => setOpen(open === x.pattern.id ? null : x.pattern.id)} />
           </Settle>
         ))}
@@ -50,7 +54,7 @@ function Row({ x, p, which, open, onOpen }: { x: Planned; p: StepProps; which: '
   return (
     <View style={[p1.row, { backgroundColor: open ? g.sheet : g.rest }, easy && { borderWidth: S.x2, borderColor: g.line }]}>
       <Tap onPress={onOpen} accessibilityState={{ expanded: open }} aria-expanded={open} testID={`purpose-row-${id}`} style={p1.rowHead}>
-        <View style={s.grow}><Txt as="strong">{x.version.name}</Txt><Txt as="small" tone="soft">{setsText(x)}, {x.version.load}</Txt><Txt as="small" tone="accent">{serves(x)}</Txt></View>
+        <View style={s.grow}><Txt as="strong">{x.version.name}</Txt><Txt as="small" tone="soft">{setsText(x)}, {x.version.load}</Txt></View>
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size="inline" color={g.accent} />
       </Tap>
       {open ? (
@@ -60,7 +64,7 @@ function Row({ x, p, which, open, onOpen }: { x: Planned; p: StepProps; which: '
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={p1.sets}>{Array.from({ length: x.sets }, (_, i) => <View key={i} style={[p1.set, { backgroundColor: g.base }]}><Txt as="small" tone="soft">Set {i + 1}</Txt><Txt as="smallStrong">{x.version.reps}</Txt><Txt as="small" tone="soft">{i === 0 && x.version.needs !== 'none' ? 'lighter' : x.version.load}</Txt></View>)}</ScrollView>
           <Thread id={`${x.version.id}${open}`}>
             <Txt as="strong">{x.reason.text}</Txt>
-            <Txt as="small" tone="soft">{[`Trains ${x.pattern.trains.toLowerCase()}.`, x.changed, x.extra ? 'One extra set, because this moment leads.' : null].filter(Boolean).join(' ')}</Txt>
+            <Txt as="small" tone="soft">{[also(x) && `${also(x)}.`, `Trains ${x.pattern.trains.toLowerCase()}.`, x.changed, x.extra ? 'One extra set, because this moment leads.' : null].filter(Boolean).join(' ')}</Txt>
           </Thread>
           {x.version.figure ? null : <Txt as="small" tone="soft">There is no moving figure for this version yet.</Txt>}
           <View style={[s.row, s.wrap, p1.actions]}>
@@ -113,5 +117,5 @@ export function Confirm({ p, plan, onClose, onStart }: { p: StepProps; plan: rea
 const p1 = StyleSheet.create({
   rows: { gap: S.x6 }, warm: { paddingBottom: S.x4 }, row: { borderRadius: R.row }, rowHead: { flexDirection: 'row', alignItems: 'center', gap: S.x12, paddingHorizontal: S.x20, paddingVertical: S.x10 },
   detail: { paddingHorizontal: S.x20, paddingBottom: S.x12, gap: S.x16 }, sets: { gap: S.x8 }, set: { borderRadius: R.row, paddingHorizontal: S.x20, paddingVertical: S.x10, minWidth: S.x64 + S.x32 }, actions: { gap: S.x24 }, rowUndo: { paddingHorizontal: S.x20 },
-  next: { paddingVertical: S.x12 },
+  purpose: { marginBottom: S.x8 }, nextPurpose: { marginTop: S.x16, marginBottom: S.x8 }, next: { paddingVertical: S.x12 },
 });
