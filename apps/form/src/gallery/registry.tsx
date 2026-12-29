@@ -10,6 +10,7 @@ import { FoundationGallery } from '../features/shared/FoundationGallery';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
+import { LayoutsLT3Page } from '../features/layouts/lt3';
 import { framedGalleryPage } from './FramedGalleryPage';
 
 export type GalleryPage = Readonly<{
@@ -51,6 +52,12 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Workout delight',
     description: 'The workout screen, rest timer, paper figure demo, set chips and the finish recap.',
     Component: WorkoutDelightGallery,
+  },
+  {
+    id: 'layouts-lt3',
+    title: 'Today, standard: ten versions',
+    description: 'Ten working arrangements of Today over one sample week. Choose one with `&v=1` to `&v=10`, and a moment with `&state=`.',
+    Component: LayoutsLT3Page,
   },
   {
     id: 'onboarding-v3',
