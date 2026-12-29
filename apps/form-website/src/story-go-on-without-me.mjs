@@ -189,11 +189,11 @@ const scenes = [
         who('o-ball', {alt: 'The same man in his late sixties, grey now, dribbles a basketball.', at: 0.47, x: 44, mx: 60, size: 80, msize: 62, g: [18, 83]}),
         say('One more|game.', {side: 'r', x: 38, y: 10, mx: 52, my: 21.5})
       ]},
-      {cam: 190, mcam: 230, rest: 28, items: [
+      {cam: 190, mcam: 242, rest: 28, items: [
         who('o-hike', {at: 0.67, x: 60, mx: 75, size: 72, msize: 37, mfloor: 16, g: [88, 70], mlift: 20, mscale: 0.8, walk: 'arrive'}),
         say('Come on,|keep up.', {warm: true, side: 'l', mside: 'r', x: 66.5, y: 8, mx: 96, my: 27.5, big: true})
       ]},
-      {cam: 220, mcam: 260, rest: 35, wide: [0.74, 0.62], items: [
+      {cam: 220, mcam: 272, rest: 35, wide: [0.74, 0.62], items: [
         line('Back in it./ Your way.', {x: 50, y: 13, size: 9.6, mx: 5, my: 14.5, msize: 17, copy: true, wideOnly: true})
       ]}
     ]
