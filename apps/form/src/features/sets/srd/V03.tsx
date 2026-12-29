@@ -180,7 +180,7 @@ type NarrowProps = { id: KeyId; path: Path; done: boolean; unsure: boolean; onPa
 function Narrow({ id, path, done, unsure: first, onPath, onDone, onWait, onHide, onBack }: NarrowProps) {
   const key = KEYS[id], { passed, pair, end } = follow(id, path), [unsure, setUnsure] = useState(first), [asking, setAsking] = useState(false), { color } = useLook(), calm = useCalm(), page = useRef<ScrollView | null>(null), taps = useRef(0), trailAt = useRef(0), tops = useRef<Record<number, number>>({});
   // Only a tap moves the page: to the answer just given, with what it means and what comes next under it.
-  useEffect(() => { if (!taps.current || !path.length) return undefined; const id = setTimeout(() => page.current?.scrollTo({ y: Math.max(0, trailAt.current + (tops.current[path.length - 1] ?? 0) - sp[16]), animated: !calm }), 60); return () => clearTimeout(id); }, [path, calm]);
+  useEffect(() => { if (!taps.current || !path.length) return undefined; const id = setTimeout(() => { const y = tops.current[path.length - 1]; if (y !== undefined) page.current?.scrollTo({ y: Math.max(0, trailAt.current + y - sp[16]), animated: !calm }); }, 60); return () => clearTimeout(id); }, [path, calm]);
   const pick = (p: Path) => { taps.current += 1; setUnsure(false); setAsking(false); onPath(p); };
   return (
     <Page onBack={onBack} back="Questions" testID="srd-v3-key" scroll={page} right={<Words onPress={onHide} c="soft" testID="srd-hide">Not for me</Words>}>

@@ -100,10 +100,10 @@ type WhyProps = { pick: ChoiceId; planned: ChoiceId | null; onPick: (id: ChoiceI
 function Why({ pick, planned, onPick, onPlan, onLeave }: WhyProps) {
   const c = CHOICES[pick], room = useRoom(), others = ORDER.filter((x) => x !== pick);
   return (
-    <Page onBack={onLeave} back={planned ? 'Today' : 'Decide later'} testID="srd-v5-why" foot={planned ? <Button onPress={onLeave} testID="srd-done">Until next Sunday</Button> : <Button onPress={() => onPlan(pick)} testID="srd-plan">Plan next week that way</Button>}>
+    <Page onBack={onLeave} back={planned ? 'Today' : 'Decide later'} testID="srd-v5-why" foot={planned ? <><Undo onUndo={() => onPlan(null)}>{c.done}</Undo><Button onPress={onLeave} testID="srd-done">Until next Sunday</Button></> : <Button onPress={() => onPlan(pick)} testID="srd-plan">Plan next week that way</Button>}>
       <Arrive key={pick}>
         <Title>{c.title}</Title>
-        {planned ? <View style={s.after}><Undo onUndo={() => onPlan(null)}>{c.done}</Undo></View> : <T as="body" c="accent" style={s.after}>{c.plan}</T>}
+        <T as="body" c="accent" style={s.after}>{c.plan}</T>
         <View style={[s.sides, !room.small && s.airy]}>
           <View style={s.side}><T as="strong" c="soft">What speaks for it</T><T as="read">{c.pro}</T></View>
           <View style={s.side}><T as="strong" c="soft">What speaks against it</T><T as="read">{c.con}</T></View>

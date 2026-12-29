@@ -22,7 +22,7 @@ export function V01({ initial = '', onScreen }: VersionProps) {
   const screen = training ? 'workout' : open ? `note ${open}` : 'today';
   useEffect(() => onScreen?.(screen), [screen, onScreen]);
   const page = useRef<ScrollView | null>(null), tops = useRef<Partial<Record<MoveId, number>>>({}), listAt = useRef(0), calm = useCalm(), shown = NOTES.find((n) => n.id === open)?.move;
-  useEffect(() => { if (!shown) return undefined; const id = setTimeout(() => page.current?.scrollTo({ y: listAt.current + (tops.current[shown] ?? 0) - sp[8], animated: !calm }), 60); return () => clearTimeout(id); }, [shown, calm]);
+  useEffect(() => { if (!shown) return undefined; const id = setTimeout(() => { const y = tops.current[shown]; if (y !== undefined) page.current?.scrollTo({ y: listAt.current + y - sp[8], animated: !calm }); }, 60); return () => clearTimeout(id); }, [shown, calm]);
   const show = (id: PieceId | null) => { setOpen(id); setAsking(false); if (id && !state.place[id]) go({ type: 'place', id, at: 0 }); };
   if (training) return <InWorkout moves={TODAY.map((x) => { const m = changed(x, state.changes); return { move: m, line: m.note ? `${m.note}.` : undefined, from: m.note ? 'From the note you read today' : undefined }; })} at={Math.max(0, TODAY.findIndex((m) => state.changes.some((c) => c.move === m.id)))} onBack={() => setTraining(false)} back="Today" />;
   const left = NOTES.filter((n) => !state.finished.includes(n.id) && !state.hidden.includes(n.id)).length;
