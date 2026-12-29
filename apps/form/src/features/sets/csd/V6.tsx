@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Box, Btn, Care, Changed, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
 import { PlanList } from './parts';
 import { clear } from './tokens';
-import { factsOf, movesOf, WORKOUT, type PieceId, type StateName } from './model';
+import { factsOf, kg, movesOf, WORKOUT, type PieceId, type StateName } from './model';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 type Day = (typeof DAYS)[number];
@@ -61,14 +61,14 @@ export default function V6({ state }: { state: StateName }) {
           <Rise key={`${see}-${lens}`}><Box bg="panel" r={24} p={20} gap={10} id="day-preview">
             <T c="soft">{`${FULL[see]} will look like this`}</T>
             {lens ? <><T f="title" s={24}>{`${FULL[see]}, the long page`}</T><T>{TRAINS.includes(see) ? 'The three movements with weights, how hard, last time, why this workout, and your last eight weeks.' : 'No workout. Last time, your last eight weeks, and what is coming next.'}</T><T>During a set: last time, effort, rest, pace and what goes on the bar.</T></>
-              : <><T f="title" s={24}>{TRAINS.includes(see) ? `${first.name} first` : 'A day off'}</T><T>{TRAINS.includes(see) ? 'What to do next, and the button to start. During a set: the cue, the reps and the weight.' : 'One line about when you train next.'}</T></>}
+              : <><T f="title" s={24}>{TRAINS.includes(see) ? `${first.name} first` : 'A day off'}</T><T>{TRAINS.includes(see) ? 'What to do next, and the button to start. During a set: the cue, and the same set last time.' : 'One line about when you train next.'}</T></>}
           </Box></Rise>
           <T c="soft">Whatever you choose, care notes and logged sets show every day, and the long page is always one tap away.</T>
         </Page>
       </Phone>
     );
   }
-  const say = (id: PieceId) => app.piecesFor('set').find((x) => x.id === id)!.say, trend = app.piecesFor('set').find((x) => x.id === 'trend')!;
+  const say = (id: PieceId) => app.piecesFor('set').find((x) => x.id === id)!.say, trend = app.piecesFor('set').find((x) => x.id === 'trend')!, was = app.move.last[app.workout.set];
   const other = at !== today && app.tab === 'today', longHere = other ? long.includes(at) : isLong;
   const head = <Week long={long} at={at} today={today} onDay={setAt} id="day" />;
   const change = <Link onPress={() => setDraft(long.length ? long : ['Sun'])} id="change-days" c="soft">{long.length ? 'Change your days' : 'Choose a day for the long page'}</Link>;
@@ -96,7 +96,12 @@ export default function V6({ state }: { state: StateName }) {
       ) : app.tab === 'workout' ? (
         <SetScreen app={live}>
           {isLong ? <Box gap={14}><T>{`${say('last')} ${say('effort')}`}</T><T>{`${say('plates')} ${say('pace')} ${say('rest')}`}</T><Box gap={6}><T>{say('trend')}</T>{trend.series ? <Weeks key={app.workout.move} piece={trend} account={app.account} h={84} /> : null}</Box>{early ? <Link onPress={() => setEarly(false)} id="shorter" c="soft">Back to short</Link> : null}</Box>
-            : <Link onPress={() => setEarly(true)} id="long-now">{`Show more for the rest of ${name}`}</Link>}
+            : (
+              <Box gap={small ? 4 : 14} pt={small ? 0 : 14}>
+                <Box id="same-set"><T s={19} c="soft">{was ? `Set ${app.workout.set + 1} on ${factsOf(app.account).lastShort}` : 'This set'}</T><T f="title" s={small ? 62 : 92} lh={1.04}>{`${was ?? app.workout.reps} reps`}</T><T s={small ? 20 : 23}>{was ? `with ${kg(app.move.lastKg)}` : `with ${kg(app.workout.kg)}. There is no last time yet.`}</T></Box>
+                <Link onPress={() => setEarly(true)} id="long-now">{`Show more for the rest of ${name}`}</Link>
+              </Box>
+            )}
         </SetScreen>
       ) : (
         <Page id="progress" grow gap={20}>

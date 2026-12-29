@@ -1,81 +1,123 @@
-// 8. Clinical: one smooth scale for everything. A single ruler runs from the next set to every number Form has. Slide it and
-// the screen fills one piece at a time, most useful first, with the type making room. Nothing is kept until you say so.
-// (Pattern: a map that shows more names as you move closer.)
-import { useMemo, useRef, useState } from 'react';
-import { PanResponder, View } from 'react-native';
-import { Box, Btn, Care, Changed, Glyph, IconBtn, Link, noPan, Page, Phone, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
-import { Credit, Person, PlanList, wideOnes } from './parts';
-import { atScale, factsOf, names, SCALE, SCREEN_NAME, SCREENS, screenOf, WORKOUT, type Piece, type StateName } from './model';
+// 8. Clinical: detail follows how well you know it. Each movement gets the help it needs: a new one comes with the picture, the
+// steps and how hard; one you have done many times is one line. The count that decides it is always in view, you can set any
+// movement by hand and put it back with one press, and when you have done one often enough Form asks before it shortens it.
+// (Pattern: a navigation app that says little on the roads you drive every day.)
+import { useState } from 'react';
+import { Box, Btn, Care, Changed, Glyph, Link, Page, Phone, Rise, SetScreen, StartBtn, T, useApp, useUI, Weeks, type App } from './kit';
+import { Fact, Heading, Person } from './parts';
+import { factsOf, HELP, helpFor, kg, movesOf, piecesOf, SETS, stepsOf, timesOf, timesSaid, trendFor, WORKOUT, type Account, type Help, type PieceId, type StateName } from './model';
 
-const MOST = SCALE.length, COMES_AT = 6;
+type Levels = readonly Help[];
+/** What Form shows for each movement when nobody has said otherwise. Passing a count never changes this by itself. */
+const startsAt = (account: Account): Levels => movesOf(account).map((_, i) => helpFor(timesOf(account, i)));
+type Said = Readonly<{ at: number | 'top'; text: string; undo: Readonly<{ form: Levels; hand: Readonly<Record<number, Help>>; declined: readonly number[] }> }>;
 
-function Ruler({ value, kept, onSlide, onEnd }: { value: number; kept: number; onSlide: (v: number) => void; onEnd: (v: number) => void }) {
-  const { look } = useUI(), width = useRef(1), start = useRef(0), latest = useRef({ onSlide, onEnd }); latest.current = { onSlide, onEnd };
-  const [w, setW] = useState(1), clamp = (v: number) => Math.max(0, Math.min(MOST, v));
-  const pan = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => { start.current = clamp((e.nativeEvent.locationX / width.current) * MOST); latest.current.onSlide(start.current); },
-    onPanResponderMove: (_, g) => latest.current.onSlide(clamp(start.current + (g.dx / width.current) * MOST)),
-    onPanResponderRelease: (_, g) => latest.current.onEnd(clamp(start.current + (g.dx / width.current) * MOST)),
-  }), []);
-  const x = (v: number) => (v / MOST) * w;
-  return (
-    <View {...pan.panHandlers} testID="ruler" accessible accessibilityRole="adjustable" accessibilityLabel="How much Form shows" accessibilityValue={{ min: 0, max: MOST, now: Math.round(value), text: `${Math.round(value)} of ${MOST}` }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => onEnd(clamp(Math.round(value) + (e.nativeEvent.actionName === 'increment' ? 1 : -1)))}
-      onLayout={(e) => { width.current = e.nativeEvent.layout.width; setW(e.nativeEvent.layout.width); }} style={[{ flex: 1, height: look.button * 2.4, justifyContent: 'center' }, noPan]}>
-      <View style={{ pointerEvents: 'none', height: '100%', justifyContent: 'center' }}>
-        <Box h={5} r={3} bg="mark" /><Box abs left={0} w={x(value)} h={5} r={3} bg="accent" />
-        <Box abs left={x(kept) - 1.5} w={3} h={18} r={2} bg="ink" />
-        <Box abs left={x(value) - 14} w={28} h={28} r={14} bg="panel" up="soft" align="center" just="center"><Box w={12} h={12} r={6} bg="accent" /></Box>
-      </View>
-    </View>
-  );
-}
-
-/** Every piece this screen has at this point of the scale. The type shrinks smoothly as pieces arrive. */
-function Fill({ app, value, latestId }: { app: App; value: number; latestId: string | null }) {
-  const { short } = useUI(), screen = app.screen, ids = atScale(value)[screen], all = app.piecesFor(screen), spots = SCALE.map((id, i) => ({ id, i })).filter((x) => screenOf(x.id) === screen);
-  const before = spots.filter((x) => x.i < value).length, room = Math.max(0, Math.min(1, (before - 1) / (spots.length - 1))), big = (screen === 'set' ? 40 : short ? 50 : 62) - room * (screen === 'set' ? 18 : 36), h = 116 - room * 48;
-  const cell = (p: Piece, wide: boolean) => (
-    <Box key={`${p.id}-${app.account}`} w={wide ? '100%' : '47%'} gap={3} id={`piece-${p.id}`}>
-      <Box row gap={6} align="center">{p.id === latestId ? <Box w={8} h={8} r={4} bg="accent" /> : null}<T s={16} w={6} c={p.id === latestId ? 'accent' : 'soft'}>{p.name}</T></Box>
-      {p.empty ? <T s={16}>{p.say}</T> : p.id === 'plan' ? <PlanList account={app.account} s={19 - room * 2} gap={12 - room * 6} /> : <><T s={wide ? big : Math.min(30, big)} w={7} lh={1.06}>{p.value}</T><T s={16} c="soft" lh={1.3}>{p.span}</T></>}
-      {p.series && wide ? <Weeks key={app.workout.move} piece={p} account={app.account} h={h} /> : null}
-    </Box>
-  );
-  const wide = wideOnes(ids, (id) => id === 'plan' || !!all.find((x) => x.id === id)!.series);
-  return <Box row wrap just="space-between" style={{ rowGap: 22 - room * 6 }}>{ids.map((id) => { const p = all.find((x) => x.id === id)!; return cell(p, wide.includes(id)); })}</Box>;
+function Steps({ move, s = 17 }: { move: number; s?: number }) {
+  return <Box gap={7}>{stepsOf(move).map((x, i) => <Box key={x} row gap={9}><T s={s} w={7} c="accent">{`${i + 1}`}</T><T s={s} flex={1} lh={1.3}>{x}</T></Box>)}</Box>;
 }
 
 export default function V8({ state }: { state: StateName }) {
-  const app = useApp(state), first = state === 'start' || state === 'new', [kept, setKept] = useState(state === 'back' ? 15 : COMES_AT), [value, setValue] = useState(state === 'back' ? 15 : COMES_AT);
-  const [open, setOpen] = useState(first), [was, setWas] = useState<{ v: number; text: string } | null>(null), [asked, setAsked] = useState(false), { short } = useUI();
-  const step = Math.round(value), trying = step !== kept, up = step > kept, diff = up ? SCALE.slice(kept, step) : SCALE.slice(step, kept), here = diff.filter((id) => screenOf(id) === app.screen);
-  const elsewhere = SCREENS.filter((s) => s !== app.screen).map((s) => ({ s, n: diff.filter((id) => screenOf(id) === s).length })).filter((x) => x.n);
-  const to = (v: number) => { setWas(null); setValue(Math.max(0, Math.min(MOST, Math.round(v)))); };
-  const keep = () => { setWas({ v: kept, text: `Kept at ${step} of ${MOST} on every screen.` }); setKept(step); setOpen(false); };
-  const go = (t: App['tab']) => { setWas(null); app.go(t); };
-  const line = trying ? `${up ? 'Adds' : 'Folds away'} ${here.length ? `${here.length > 3 ? `${here.length} things here` : names(here)}` : 'nothing on this screen'}${elsewhere.length ? `, and ${elsewhere.map((x) => `${x.n} ${x.s === 'set' ? 'during a set' : `on ${SCREEN_NAME[x.s]}`}`).join(' and ')}` : ''}.${up ? '' : ' Nothing is deleted.'}` : step < MOST ? `Next along: ${names([SCALE[step]])}, ${screenOf(SCALE[step]) === 'set' ? 'during a set' : `on ${SCREEN_NAME[screenOf(SCALE[step])]}`}.` : 'Everything Form has is showing.';
-  const ruler = (
-    <Box id="scale" bg="panel" up="soft" r={26} px={14} pt={4} pb={10} gap={2}>
-      <Box row align="center" gap={8}><IconBtn n="minus" onPress={() => to(step - 1)} id="scale-less" label="Show one thing less" size={44} /><Ruler value={value} kept={kept} onSlide={(v) => { setWas(null); setValue(v); }} onEnd={to} /><IconBtn n="plus" onPress={() => to(step + 1)} id="scale-more" label="Show one thing more" size={44} /></Box>
-      <Box px={6} minH={46} just="center" live><T s={16} lh={1.32}>{line}</T></Box>
-      {trying ? <Box row gap={8} pt={4}><Btn small kind="quiet" flex={1} onPress={() => { setValue(kept); if (!first) setOpen(false); }} id="scale-back">{`Back to ${kept}`}</Btn><Btn small flex={1} onPress={keep} id="scale-keep">{`Keep ${step}`}</Btn></Box>
-        : <Box row just="space-between" px={6}>{kept !== COMES_AT ? <Link onPress={() => to(COMES_AT)} id="scale-usual" c="soft">{`Back to usual: ${COMES_AT}`}</Link> : <Box />}<Link onPress={() => setOpen(false)} id="scale-close" c="soft">Close</Link></Box>}
+  const app = useApp(state, 'mixed'), { short, scale } = useUI(), w = app.workout, moves = movesOf(app.account), big = scale > 1.4;
+  // Two of the sample's states open after the tenth Romanian deadlift, which is when Form asks.
+  const [extra, setExtra] = useState(state === 'today' || state === 'progress' ? 1 : 0);
+  const [form, setForm] = useState<Levels>(() => startsAt(app.account)), [hand, setHand] = useState<Readonly<Record<number, Help>>>({});
+  const [open, setOpen] = useState<number | null>(null), [said, setSaid] = useState<Said | null>(null), [welcomed, setWelcomed] = useState(false), [declined, setDeclined] = useState<readonly number[]>([]);
+  const times = (i: number) => timesOf(app.account, i) + (i === 1 ? extra : 0) + (w.logged.filter((x) => x.move === i).length === SETS ? 1 : 0);
+  const helpOf = (i: number): Help => hand[i] ?? form[i], name = (i: number) => moves[i].name.replace(/^(?!Romanian)./, (c) => c.toLowerCase());
+  const quiet = () => { setOpen(null); setSaid(null); };
+  const live: App = {
+    ...app, go: (t) => { quiet(); app.go(t); }, begin: () => { quiet(); app.begin(); }, log: () => { quiet(); app.log(); },
+    jump: (a) => { quiet(); setWelcomed(false); setExtra(0); setForm(startsAt(a === 'usual' ? 'mixed' : a)); app.jump(a); },
+  };
+  const change = (at: Said['at'], text: string, next: { form?: Levels; hand?: Readonly<Record<number, Help>>; declined?: readonly number[] }) => { setSaid({ at, text, undo: { form, hand, declined } }); if (next.declined) setDeclined(next.declined); if (next.form) setForm(next.form); if (next.hand) setHand(next.hand); setOpen(null); };
+  const undo = () => { if (said) { setForm(said.undo.form); setHand(said.undo.hand); setDeclined(said.undo.declined); } setSaid(null); };
+  const without = (i: number) => { const next = { ...hand }; delete next[i]; return next; };
+  const set = (i: number, to: Help) => {
+    if (to === helpOf(i)) { setOpen(null); return; }
+    change(i, `${HELP[to].name} for the ${name(i)}, on every screen. ${to > helpOf(i) ? `Adds ${HELP[to].adds}.` : 'Nothing is deleted.'}`, { hand: to === form[i] ? without(i) : { ...hand, [i]: to } });
+  };
+  const putBack = (i: number) => change(i, `The ${name(i)} is back to ${HELP[form[i]].name.toLowerCase()}.`, { hand: without(i) });
+
+  /** Why a movement shows as much as it does. Tapping it opens the choice. */
+  const why = (i: number) => (
+    <Box onPress={() => { setSaid(null); setOpen(open === i ? null : i); }} id={`know-${moves[i].id}`} label={`${moves[i].name}. ${timesSaid(times(i))}. Shows ${HELP[helpOf(i)].name.toLowerCase()}. Change how much shows`} expanded={open === i} row gap={6} align="center" px={14} minH={44} r={16} bg={times(i) ? 'quiet' : 'wash'}>
+      <T s={16} w={6} cap={1.3}>{timesSaid(times(i))}</T><Glyph n={open === i ? 'chevron-up' : 'chevron-down'} s={16} c="soft" />
     </Box>
   );
-  const pill = <Box onPress={() => setOpen(!open)} id="scale-open" label={`Showing ${step} of ${MOST}. Change how much shows`} expanded={open} row gap={8} align="center" px={14} minH={44} r={16} bg="quiet"><Glyph n="settings-2" s={18} /><T s={16} w={6} cap={1.3}>{`${step} of ${MOST}`}</T></Box>;
-  // The person stands in for words at the short end of the scale and makes room as numbers arrive.
-  const figure = short ? 0 : 180 * Math.max(0, Math.min(1, 4.4 - value));
-  const latestId = trying && up ? here[here.length - 1] ?? null : null, changed = was ? <Changed text={was.text} onUndo={() => { setKept(was.v); setValue(was.v); setWas(null); }} /> : null;
-  const back = app.account === 'back' && !asked && kept > COMES_AT ? <Box id="ask-back" bg="wash" r={22} p={16} gap={10}><T s={18} w={6}>{`Welcome back. The scale is still at ${kept} from November, and five weeks are empty. Start lower?`}</T><Box row wrap gap={8}><Btn small onPress={() => { setAsked(true); setWas({ v: kept, text: `Now at ${COMES_AT} of ${MOST}. Slide it any time.` }); setKept(COMES_AT); setValue(COMES_AT); }} id="lower">{`Yes, ${COMES_AT}`}</Btn><Btn small kind="line" onPress={() => setAsked(true)} id="stay">{`Stay at ${kept}`}</Btn></Box></Box> : null;
+  const choice = (i: number) => (open !== i ? null : (
+    <Rise key={`choice-${i}`}><Box id="choice" bg="wash" r={20} p={12} gap={8}>
+      <T s={16} lh={1.32}>{i in hand ? `You chose this. Form would show ${HELP[form[i]].name.toLowerCase()}.` : `${times(i) ? `${timesSaid(times(i))} since ${factsOf(app.account).since}` : timesSaid(0)}, so Form shows ${HELP[helpOf(i)].name.toLowerCase()}. Pick another if you like.`}</T>
+      <Box row={!big} bg="panel" r={18} p={3}>{([0, 1, 2] as const).map((n) => <Box key={n} flex={big ? undefined : 1} onPress={() => set(i, n)} id={`help-${n}`} role="radio" on={helpOf(i) === n} label={HELP[n].name} minH={46} r={15} align="center" just="center" bg={helpOf(i) === n ? 'accent' : undefined}><T s={16} w={6} c={helpOf(i) === n ? 'onAccent' : 'ink'} center>{HELP[n].name}</T></Box>)}</Box>
+    </Box></Rise>
+  ));
+  /** What just changed, a choice still standing, or Form asking. Never more than one of them. */
+  const news = (i: number) => {
+    if (said?.at === i) return <Changed text={said.text} onUndo={undo} />;
+    if (open === i) return null;
+    if (i in hand) return <Box row wrap align="center" just="space-between" gap={4}><T c="soft">{`You chose ${HELP[hand[i]].name.toLowerCase()}.`}</T><Link onPress={() => putBack(i)} id="put-back" icon="undo-2">Put it back</Link></Box>;
+    // Asked once, and never on the day someone comes back after a break.
+    if (helpFor(times(i)) >= form[i] || declined.includes(i) || app.account === 'back') return null;
+    const to = helpFor(times(i));
+    return (
+      <Box id="offer" bg="wash" r={20} p={14} gap={10}>
+        <T s={17} w={6} lh={1.32}>{`You have now done this ${times(i)} times. Show it as ${HELP[to].name.toLowerCase()} from now on?`}</T>
+        <Box row wrap gap={8}><Btn small onPress={() => change(i, `${HELP[to].name} for the ${name(i)}, on every screen. Nothing is deleted.`, { form: form.map((x, k) => (k === i ? to : x)) })} id="offer-yes">{HELP[to].name}</Btn><Btn small kind="line" onPress={() => change(i, 'Kept as it is. Form will not ask again.', { declined: [...declined, i] })} id="offer-no">Keep it as it is</Btn></Box>
+      </Box>
+    );
+  };
+  const piece = (id: PieceId, i: number) => piecesOf(app.account, 'set', i, w.logged).find((p) => p.id === id)!;
+  const lastLine = (i: number) => (moves[i].last.length ? `Last time: ${moves[i].last.join(', ')} with ${kg(moves[i].lastKg)}.` : 'No last time yet. Today becomes it.');
+
+  const onToday = (i: number) => {
+    const m = moves[i], help = helpOf(i), full = help === 2;
+    const head = <Box row align="center" just="space-between" gap={8}><Box flex={1}><T s={full ? 25 : 20} w={7} lh={1.2}>{m.name}</T><T s={18}>{`${SETS} × ${m.reps}, ${kg(m.kg)}`}</T></Box>{why(i)}</Box>;
+    const body = help === 0 ? null : help === 1 ? <Box gap={2}><T>{`${m.cue} ${m.cue2}`}</T><T>{lastLine(i)}</T></Box> : (
+      <Rise key="full"><Box gap={10}>
+        <Box row={!big} align="center" gap={12}><Person move={m} h={132} w={big ? 200 : 138} /><Box flex={big ? undefined : 1}><Steps move={i} /></Box></Box>
+        <T>{`${piece('effort', i).say} ${lastLine(i)}`}</T>
+      </Box></Rise>
+    );
+    return <Box key={`${m.id}-${app.account}`} id={`move-${m.id}`} gap={10} bg={full ? 'panel' : undefined} up={full ? 'soft' : undefined} r={26} p={full ? 16 : 0}>{head}{choice(i)}{news(i)}{body}</Box>;
+  };
+  const onProgress = (i: number) => {
+    const m = moves[i], help = helpOf(i), p = trendFor(app.account, i);
+    return (
+      <Box key={`${m.id}-${app.account}`} id={`move-${m.id}`} gap={8}>
+        <Box row align="center" just="space-between" gap={8}><Box flex={1}><T s={20} w={7} lh={1.2}>{m.name}</T></Box>{why(i)}</Box>{choice(i)}{news(i)}
+        {p.empty ? <T>{`Nothing to compare yet. After two workouts with it, your best set of ${m.reps} each week shows here.`}</T> : <Fact piece={p} s={help === 0 ? 24 : 32} />}
+        {help > 0 && p.series ? <Weeks key={app.account} piece={p} account={app.account} h={help === 2 ? 104 : 80} /> : null}
+        {help === 2 && !p.empty ? <T>{`Each dot is your heaviest set of ${m.reps} that week. A gap is a week with nothing logged. Tap a dot to read it.`}</T> : null}
+      </Box>
+    );
+  };
+  const at = w.move, now = helpOf(at), workouts = app.piecesFor('progress')[0], all = moves.map((_, i) => i);
+  const top = said?.at === 'top' ? <Changed text={said.text} onUndo={undo} /> : app.account === 'back' && !welcomed && form.some((x) => x < 2) ? (
+    <Box id="ask-back" bg="wash" r={22} p={16} gap={10}><T s={18} w={6}>Welcome back. It has been five weeks. Would you like a little more help with each movement?</T>
+      <Box row wrap gap={8}><Btn small onPress={() => { setWelcomed(true); change('top', 'Each movement shows one step more.', { form: form.map((x) => Math.min(2, x + 1) as Help) }); }} id="more-help">A little more</Btn><Btn small kind="line" onPress={() => setWelcomed(true)} id="keep">Leave it as it was</Btn></Box></Box>
+  ) : null;
+  const intro = app.account === 'new' ? 'All three are new to you, so each comes with full help. It gets shorter only when you say so.' : state === 'start' && !w.logged.length ? 'What you know well takes one line. What is new to you comes with full help.' : null;
   return (
-    <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
-      {app.tab === 'today' ? <Page id="today" gap={16} foot={<Box gap={10}>{open ? ruler : null}{open && trying ? null : <StartBtn app={app} />}</Box>}>
-        <Box row align="flex-start" just="space-between" gap={8}><Box flex={1}><T f="title" s={34 - Math.min(8, value / 2)} head>{WORKOUT.name}</T><T s={16} c="soft">{`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`}</T></Box>{pill}</Box>
-        {first && open && !trying && !was ? <T s={18}>Slide to see more or less. It works on every screen.</T> : null}{back}{changed}<Fill app={app} value={value} latestId={latestId} />{figure > 40 ? <Box align="center"><Person move={app.move} h={figure} w={280} /></Box> : null}<Care account={app.account} />{figure > 40 ? <Credit /> : null}</Page>
-        : app.tab === 'workout' ? <SetScreen app={app} corner={pill} under={open ? ruler : changed}><Fill app={app} value={value} latestId={latestId} /></SetScreen>
-          : <Page id="progress" gap={16} foot={open ? ruler : undefined}><Box row align="center" just="space-between"><T f="title" s={30} head>Progress</T>{pill}</Box>{changed}<Fill app={app} value={value} latestId={latestId} />{value < 2.5 ? <T c="soft">Slide further along for numbers here.</T> : null}</Page>}
+    <Phone app={live} tabs={app.tab !== 'workout' || w.status !== 'on'}>
+      {app.tab === 'today' ? (
+        <Page id="today" gap={short ? 14 : 18} foot={<StartBtn app={live} />}>
+          <Heading title={WORKOUT.name} sub={`${factsOf(app.account).weekday}, about ${WORKOUT.minutes} min`} s={31} />
+          {intro ? <T>{intro}</T> : null}<Care account={app.account} />{top}{all.map(onToday)}
+        </Page>
+      ) : app.tab === 'workout' ? (
+        <SetScreen app={live} corner={w.status === 'on' ? why(at) : undefined} under={choice(at)} cue={now === 0 ? app.move.cue : true}>
+          {news(at)}
+          {now === 0 ? <Box pt={short ? 0 : 22}><Fact piece={piece('last', at)} s={short || big ? 56 : piece('last', at).value.length > 8 ? 70 : 98} span={short ? 18 : 20} /></Box> : now === 1 ? (
+            <Box gap={short ? 10 : 20} pt={short ? 0 : 10}><Fact piece={piece('last', at)} s={short ? 38 : 60} span={18} /><Fact piece={piece('effort', at)} s={short ? 28 : 36} span={18} /></Box>
+          ) : (
+            <Rise key={`full-${at}`}><Box gap={14}><Box align="center"><Person move={app.move} h={short ? 130 : 190} w={280} /></Box><Steps move={at} s={18} /><T>{`${piece('effort', at).say} ${piece('pace', at).say}`}</T><T>{lastLine(at)}</T></Box></Rise>
+          )}
+        </SetScreen>
+      ) : (
+        <Page id="progress" gap={24}>
+          <Heading title={app.account === 'new' ? 'Your progress starts here' : 'Progress'} sub={app.account === 'new' ? undefined : `Last 8 full weeks, ${factsOf(app.account).range}`} s={31} />
+          {workouts.empty ? null : <Fact piece={workouts} s={52} span={18} />}{all.map(onProgress)}
+        </Page>
+      )}
     </Phone>
   );
 }

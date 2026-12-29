@@ -26,7 +26,7 @@ function Dial({ screen, level, from, onSet, onUndo }: { screen: Screen; level: n
     <Box id="dial" bg="quiet" r={28} p={6}>
       <Box row align="center" just="space-between">
         {end('Less')}
-        <Box row align="center">{[0, 1, 2, 3].map((i) => <Box key={i} onPress={() => onSet(i)} id={`dot-${i}`} label={`Step ${i + 1} of 4${i === USUAL_STEP ? ', how Form comes' : ''}`} on={i === level} w={30} h={44} align="center" just="center"><Box w={i === level ? 14 : 9} h={i === level ? 14 : 9} r={7} bg={i <= level ? 'accent' : 'mark'} /></Box>)}</Box>
+        <Box row align="center" gap={14} role="image" label={`Step ${level + 1} of 4`}>{[0, 1, 2, 3].map((i) => <Box key={i} w={i === level ? 14 : 9} h={i === level ? 14 : 9} r={7} bg={i <= level ? 'accent' : 'mark'} />)}</Box>
         {end('More')}
       </Box>
       <Box px={12} row align="center" just="space-between" gap={6} minH={44} live>
@@ -62,7 +62,7 @@ export default function V2({ state }: { state: StateName }) {
     <Phone app={{ ...app, go }} tabs={app.tab !== 'workout' || app.workout.status !== 'on'}>
       {app.tab === 'today' ? (
         <Page id="today" grow gap={16} foot={<Box gap={10}>{dial}<StartBtn app={app} /></Box>}>
-          <Box gap={6}><T f="title" s={level === 0 ? 52 : level === 1 ? 42 : 32} head>{WORKOUT.name}</T><T s={level === 0 ? 22 : 18}>{level === 0 ? `Three movements, about ${WORKOUT.minutes} minutes.` : `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`}</T></Box>
+          <Box gap={6}><T f="title" s={level === 0 ? (short ? 44 : 52) : level === 1 ? (short ? 38 : 42) : 32} head>{WORKOUT.name}</T><T s={level === 0 ? 22 : 18}>{level === 0 ? `Three movements, about ${WORKOUT.minutes} minutes.` : `${factsOf(app.account).weekday}, about ${WORKOUT.minutes} minutes`}</T></Box>
           {back}{ids.map((id) => <Piece key={`${id}-${app.account}`} id={id} app={app} fresh={fresh.includes(id)} />)}
           {level === 0 && !back ? <Box flex={1} align="center" just="center"><Person move={app.move} h={short ? 130 : 290} w={330} /></Box> : null}
           <Care account={app.account} />{level === 0 && !back ? <Credit /> : null}

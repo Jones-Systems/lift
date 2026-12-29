@@ -18,7 +18,7 @@ on to five weeks later or to a first day.
 | 5 | A short note; a phrase grows inside its sentence | Person, by reading | One phrase | Two |
 | 6 | Short on training days, long on the day you plan | The calendar the person set | A day | Two |
 | 7 | Choose the questions you want answered; ask the rest once | Person, by question | One question | As many as asked |
-| 8 | One scale for everything, one piece at a time | Person | The whole app | Smooth, 0 to 19 |
+| 8 | A new movement gets full help, a familiar one takes one line | How often you have done it; Form asks before it shortens | One movement, on every screen | Three |
 | 9 | More while you rest, always short while you lift | Person, by moment | A moment: before, resting, looking back | Two |
 | 10 | Always short; the full picture is borrowed and goes back | Person says for how long | A stretch of time | Two |
 
@@ -26,7 +26,7 @@ on to five weeks later or to a first day.
 
 1 text editor folding. 2 map zoom. 3 the filter strip in a photo app. 4 a
 phone's "always allow?". 5 stretchtext. 6 weekday and weekend papers. 7 a
-library enquiry desk. 8 map labels that appear as you move closer. 9 the
+library enquiry desk. 8 a navigation app that says little on roads you drive every day. 9 the
 numbers a match broadcast shows between points, never during one. 10 "allow once" and "while using the app".
 
 ## Useful behavior beyond the request
@@ -35,6 +35,8 @@ numbers a match broadcast shows between points, never during one. 10 "allow once
   you see and clear what was counted.
 - 6 notices a missed planning day and offers the page once.
 - 7 answers a typed question and says plainly when it has no answer.
+- 8 says why each movement shows as much as it does, and after five weeks away
+  offers one step more help.
 - 9 puts the set you just did beside the same set last time, while you rest. The
   rest clock only counts; when it runs out nothing moves until you tap Ready.
 - 10 says when it will go back before you borrow, and offers it again after.

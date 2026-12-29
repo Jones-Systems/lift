@@ -179,8 +179,9 @@ export type App = {
   account: Account; tab: Tab; go: (tab: Tab) => void; screen: Screen; workout: Workout; setWorkout: (w: Workout) => void; begin: () => void; log: () => void; undoLog: () => void; finish: () => void; move: Move;
   piecesFor: (screen: Screen) => Piece[]; jump: (account: Account) => void; state: StateName; /** Counts sets logged, so borrowed detail can go back. */ ticks: number;
 };
-export function useApp(state: StateName): App {
-  const from: Account = state === 'new' || state === 'back' ? state : 'usual';
+/** `usual` is the account the everyday states open with. */
+export function useApp(state: StateName, usual: Account = 'usual'): App {
+  const from: Account = state === 'new' || state === 'back' ? state : usual;
   const [account, setAccount] = useState<Account>(from), [tab, setTab] = useState<Tab>(state === 'set' ? 'workout' : state === 'progress' ? 'progress' : 'today');
   const [workout, setWorkout] = useState<Workout>(() => startWorkout(from, state === 'set' ? 'on' : 'waiting')), [ticks, setTicks] = useState(0), [now, setNow] = useState(state);
   return {
@@ -188,7 +189,7 @@ export function useApp(state: StateName): App {
     begin: () => { setWorkout(startWorkout(account, 'on')); setTab('workout'); },
     log: () => { setWorkout(logSet(account, workout)); setTicks(ticks + 1); }, undoLog: () => setWorkout(undoSet(workout)), finish: () => setWorkout({ ...workout, status: 'done' }),
     piecesFor: (screen) => piecesOf(account, screen, workout.move, workout.logged),
-    jump: (next) => { setAccount(next); setWorkout(startWorkout(next)); setTab('today'); setNow(next === 'usual' ? 'today' : next); },
+    jump: (next) => { const to = next === 'usual' ? usual : next; setAccount(to); setWorkout(startWorkout(to)); setTab('today'); setNow(next === 'new' || next === 'back' ? next : 'today'); },
   };
 }
 
@@ -273,7 +274,7 @@ export function Sets({ app }: { app: App }) {
   );
 }
 /** The set screen every version shares: name and sets on top, the version's own middle, the fixed controls below. */
-export function SetScreen({ app, corner, children, cue = true, under, title }: { app: App; corner?: ReactNode; children?: ReactNode; cue?: boolean; under?: ReactNode; title?: ReactNode }) {
+export function SetScreen({ app, corner, children, cue = true, under, title }: { app: App; corner?: ReactNode; children?: ReactNode; /** false for none, or a shorter one. */ cue?: boolean | string; under?: ReactNode; title?: ReactNode }) {
   const { look, short } = useUI(), m = app.move, w = app.workout, last = w.logged[w.logged.length - 1], clinical = look.id === 'clinical';
   if (w.status === 'waiting') return <Ready app={app} />;
   if (w.status === 'done') return <Finished app={app} />;
@@ -286,7 +287,7 @@ export function SetScreen({ app, corner, children, cue = true, under, title }: {
         <Sets app={app} />{under}
       </Box>
       <ScrollView testID="set-middle" showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: look.gutter, paddingBottom: look.gutter, paddingTop: short ? 2 : 6, gap: short ? 12 : 16 }}>
-        {cue ? <T s={look.id === 'refined' ? 21 : 20} w={look.id === 'refined' ? 4 : 6} f={look.id === 'refined' ? 'serif' : 'body'} id="cue">{`${m.cue} ${m.cue2}`}</T> : null}
+        {cue ? <T s={look.id === 'refined' ? 21 : 20} w={look.id === 'refined' ? 4 : 6} f={look.id === 'refined' ? 'serif' : 'body'} id="cue">{typeof cue === 'string' ? cue : `${m.cue} ${m.cue2}`}</T> : null}
         <Care account={app.account} />
         {children}
         <Box row wrap just="space-between" gap={4}>{last ? <Link onPress={app.undoLog} id="undo-set" icon="undo-2" c="soft">{`Undo ${last.reps} × ${kg(last.kg)}`}</Link> : <Box />}<Link onPress={app.finish} id="finish" c="soft">Finish here</Link></Box>

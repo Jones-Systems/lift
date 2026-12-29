@@ -3,8 +3,8 @@
 // logged and the log controls are not pieces, so no version can hide them.
 
 export type Screen = 'today' | 'set' | 'progress';
-/** usual: eight weeks of training. new: joined today. back: the same person five weeks after their last visit. */
-export type Account = 'usual' | 'new' | 'back';
+/** usual: eight weeks of training. mixed: the same, but one movement has never been done. new: joined today. back: five weeks after the last visit. */
+export type Account = 'usual' | 'mixed' | 'new' | 'back';
 export type PieceId = 'why' | 'plan' | 'feel' | 'lastday' | 'week' | 'time' | 'last' | 'effort' | 'rest' | 'pace' | 'plates' | 'trend' | 'total'
   | 'workouts' | 'lift' | 'sets' | 'hard' | 'hours' | 'days';
 export type Series = Readonly<{ kind: 'bars' | 'line'; points: readonly (number | null)[]; unit: string; one: string }>;
@@ -44,6 +44,11 @@ const MOVES: Record<Account, readonly Move[]> = {
     { ...base.rdl, kg: 30, last: [10, 10, 10], lastKg: 30, trend: [25, 25, 27.5, null, 27.5, 30, 30, 30] },
     { ...base.row, kg: 22.5, last: [10, 10, 9], lastKg: 20, trend: [15, 15, 17.5, null, 17.5, 20, 20, 20] },
   ],
+  mixed: [
+    { ...base.squat, kg: 40, last: [8, 8, 7], lastKg: 40, trend: [30, 32.5, 32.5, null, 35, 37.5, 37.5, 40] },
+    { ...base.rdl, kg: 30, last: [10, 10, 10], lastKg: 30, trend: [25, 25, 27.5, null, 27.5, 30, 30, 30] },
+    { ...base.row, kg: 20, last: [], lastKg: 0, trend: [] },
+  ],
   new: [
     { ...base.squat, kg: 20, last: [], lastKg: 0, trend: [] },
     { ...base.rdl, kg: 20, last: [], lastKg: 0, trend: [] },
@@ -59,26 +64,26 @@ export const movesOf = (account: Account): readonly Move[] => MOVES[account];
 export const SETS = 3;
 export const kg = (n: number): string => `${Number(n.toFixed(2))} kg`;
 
-type Facts = { day: string; weekday: string; lastDate: string; lastShort: string; sinceDays: string; minutes: readonly (number | null)[]; workouts: readonly (number | null)[]; hard: readonly (number | null)[]; weeks: readonly string[]; range: string; care: string; missed: string };
-const FACTS: Record<Account, Facts> = {
+type Facts = { day: string; weekday: string; lastDate: string; lastShort: string; sinceDays: string; minutes: readonly (number | null)[]; workouts: readonly (number | null)[]; hard: readonly (number | null)[]; weeks: readonly string[]; range: string; since: string; care: string; missed: string };
+const FACTS: Record<Exclude<Account, 'mixed'>, Facts> = {
   usual: {
     day: 'Tuesday 24 November', weekday: 'Tuesday', lastDate: 'Sunday 22 November', lastShort: 'Sunday', sinceDays: '2 days',
     workouts: [2, 3, 2, null, 3, 3, 2, 3], minutes: [70, 108, 71, null, 104, 110, 69, 107], hard: [null, null, null, null, 3, 2.5, 2, 2],
-    weeks: ['28 Sep', '5 Oct', '12 Oct', '19 Oct', '26 Oct', '2 Nov', '9 Nov', '16 Nov'], range: '28 September to 22 November',
+    weeks: ['28 Sep', '5 Oct', '12 Oct', '19 Oct', '26 Oct', '2 Nov', '9 Nov', '16 Nov'], range: '28 September to 22 November', since: '28 September',
     care: 'You noted a sore right knee on Sunday. If it hurts today, stop and see a doctor or physio.', missed: 'Nothing was logged in the week of 19 October.',
   },
   new: {
-    day: 'Tuesday 24 November', weekday: 'Tuesday', lastDate: '', lastShort: '', sinceDays: '', workouts: [], minutes: [], hard: [], weeks: [], range: '',
+    day: 'Tuesday 24 November', weekday: 'Tuesday', lastDate: '', lastShort: '', sinceDays: '', workouts: [], minutes: [], hard: [], weeks: [], range: '', since: '',
     care: 'If anything hurts, or you feel dizzy, stop and see a doctor.', missed: '',
   },
   back: {
     day: 'Sunday 10 January', weekday: 'Sunday', lastDate: 'Sunday 6 December', lastShort: '6 December', sinceDays: '5 weeks',
     workouts: [2, 3, 3, 2, null, null, null, null], minutes: [69, 107, 105, 70, null, null, null, null], hard: [2, 2, 2, 2.5, null, null, null, null],
-    weeks: ['9 Nov', '16 Nov', '23 Nov', '30 Nov', '7 Dec', '14 Dec', '21 Dec', '28 Dec'], range: '9 November to 3 January',
+    weeks: ['9 Nov', '16 Nov', '23 Nov', '30 Nov', '7 Dec', '14 Dec', '21 Dec', '28 Dec'], range: '9 November to 3 January', since: '28 September',
     care: 'You noted a sore right knee in November. If it hurts today, stop and see a doctor or physio.', missed: 'Nothing was logged in the four weeks from 7 December.',
   },
 };
-export const factsOf = (account: Account): Facts => FACTS[account];
+export const factsOf = (account: Account): Facts => FACTS[account === 'mixed' ? 'usual' : account];
 export const WORKOUT = { name: 'Legs and back', minutes: 35 } as const;
 
 const sum = (xs: readonly (number | null)[]): number => xs.reduce<number>((n, x) => n + (x ?? 0), 0);
@@ -87,7 +92,7 @@ export type Logged = Readonly<{ move: number; set: number; reps: number; kg: num
 
 /** Everything a screen could say for this account, most useful first. */
 export function piecesOf(account: Account, screen: Screen, move = 0, logged: readonly Logged[] = []): Piece[] {
-  const f = FACTS[account], m = MOVES[account][move], fresh = account === 'new', back = account === 'back';
+  const f = factsOf(account), m = MOVES[account][move], fresh = account === 'new', back = account === 'back';
   const nothing = (id: PieceId, name: string, ask: string, say: string): Piece => ({ id, screen, name, ask, value: '', span: '', say, more: say, empty: true });
   const make = (id: PieceId): Piece => {
     switch (id) {
@@ -155,7 +160,6 @@ export function piecesOf(account: Account, screen: Screen, move = 0, logged: rea
 export type Shown = Readonly<Record<Screen, readonly PieceId[]>>;
 /** How Form comes: the plan and how hard it should feel, last time during a set, and one line of progress. */
 export const USUAL: Shown = { today: ['plan', 'feel'], set: ['last', 'effort'], progress: ['workouts', 'lift'] };
-export const NOTHING_MORE: Shown = { today: [], set: [], progress: [] };
 export const EVERYTHING: Shown = ORDER;
 /** Three ways to have the same workout. */
 export type WayId = 'next' | 'plan' | 'whole';
@@ -183,11 +187,29 @@ export function names(ids: readonly PieceId[]): string {
   return xs.length < 2 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 }
 
-/** One scale for the whole app: step n of `SCALE.length` adds one piece somewhere, most useful first. */
-export const SCALE: readonly PieceId[] = ['plan', 'last', 'workouts', 'feel', 'effort', 'lift', 'rest', 'lastday', 'sets', 'week', 'trend', 'hard', 'pace', 'why', 'hours', 'plates', 'time', 'days', 'total'];
-export function atScale(step: number): Shown {
-  const on = SCALE.slice(0, Math.max(0, Math.min(SCALE.length, Math.round(step))));
-  return { today: inOrder('today', on), set: inOrder('set', on), progress: inOrder('progress', on) };
+/* ---------------- how well you know a movement ---------------- */
+
+/** How much a movement shows. A step is about help, never about the person. */
+export type Help = 0 | 1 | 2;
+export const HELP: Record<Help, { name: string; adds: string }> = {
+  0: { name: 'One line', adds: '' }, 1: { name: 'A few lines', adds: 'the cue and last time' }, 2: { name: 'Full help', adds: 'the picture, the steps and how hard' },
+};
+/** Full help the first three times, a few lines until the tenth, then one line. */
+export const helpFor = (times: number): Help => (times < 3 ? 2 : times < 10 ? 1 : 0);
+/** Workouts each movement has been finished in. */
+const TIMES: Record<Account, readonly number[]> = { usual: [14, 9, 9], mixed: [14, 9, 0], new: [0, 0, 0], back: [20, 15, 4] };
+export const timesOf = (account: Account, move: number): number => TIMES[account][move];
+export const timesSaid = (n: number): string => (n === 0 ? 'New to you' : n === 1 ? 'Done once' : n === 2 ? 'Done twice' : `Done ${n} times`);
+const STEPS: readonly (readonly string[])[] = [
+  ['Rest the bar across your upper back.', 'Sit down between your feet.', 'Stand up through your whole foot.'],
+  ['Stand tall, bar against your thighs.', 'Send your hips back, bar close to your legs.', 'Stand up once the backs of your legs feel tight.'],
+  ['Lean forward from the hips, back long.', 'Pull the bar toward your belly.', 'Lower it until your arms are straight.'],
+];
+export const stepsOf = (move: number): readonly string[] => STEPS[move];
+/** A movement's eight weeks. Someone back after a break first did the row in the week of 23 November, so earlier weeks are missing. */
+export function trendFor(account: Account, move: number): Piece {
+  const p = piecesOf(account, 'set', move).find((x) => x.id === 'trend')!;
+  return account === 'back' && move === 2 && p.series ? { ...p, series: { ...p.series, points: p.series.points.map((x, i) => (i < 2 ? null : x)) } } : p;
 }
 
 /* ---------------- Form noticing ---------------- */
@@ -213,7 +235,7 @@ export function loanEnds(loan: Loan, event: LoanEvent): boolean {
 
 export type Workout = Readonly<{ status: 'waiting' | 'on' | 'done'; move: number; set: number; reps: number; kg: number; logged: readonly Logged[] }>;
 export function startWorkout(account: Account, status: Workout['status'] = 'waiting'): Workout {
-  const m = MOVES[account][0], mid = account === 'usual' && status === 'on';
+  const m = MOVES[account][0], mid = (account === 'usual' || account === 'mixed') && status === 'on';
   return { status, move: 0, set: mid ? 1 : 0, reps: m.reps, kg: m.kg, logged: mid ? [{ move: 0, set: 0, reps: m.reps, kg: m.kg }] : [] };
 }
 export function logSet(account: Account, w: Workout): Workout {
@@ -242,7 +264,7 @@ export const VERSIONS = [
   '5. Refined: a short note that unfolds',
   '6. Refined: the long page on your planning day',
   '7. Refined: the questions you want answered',
-  '8. Clinical: one smooth scale for everything',
+  '8. Clinical: detail follows how well you know it',
   '9. Clinical: more while you rest',
   '10. Clinical: borrow the full picture',
 ] as const;

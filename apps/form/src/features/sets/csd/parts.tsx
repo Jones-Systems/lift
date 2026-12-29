@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Image } from 'react-native';
 import figure from '../../../../assets/figure/figure.json';
 import { Box, T, useUI, Weeks, type App } from './kit';
-import { kg, movesOf, SETS, type Account, type Move, type Piece, type PieceId } from './model';
+import { kg, movesOf, SETS, type Account, type Move, type Piece } from './model';
 
 /** The app's 3D person at the far end of each movement, in calm clothes. Shown only where seeing the movement helps. */
 const ART: Record<Move['id'], number> = { 'back-squat': require('./assets/back-squat.webp'), 'romanian-deadlift': require('./assets/romanian-deadlift.webp'), 'bent-over-row': require('./assets/bent-over-row.webp') };
@@ -12,16 +12,6 @@ export function Person({ move, h, w }: { move: Move; h: number; w?: number }) {
 }
 /** The makers of the 3D body the stills were rendered from. */
 export const Credit = () => <T s={13} c="soft" lh={1.3} cap={1.3}>{`3D body: ${figure.body}.`}</T>;
-
-/** Two small pieces sit side by side. One left over at the end of a run takes the whole width, so nothing hangs alone. */
-export function wideOnes(ids: readonly PieceId[], isWide: (id: PieceId) => boolean): readonly PieceId[] {
-  const wide: PieceId[] = [];
-  let run: PieceId[] = [];
-  const end = () => { if (run.length % 2) wide.push(run[run.length - 1]); run = []; };
-  for (const id of ids) { if (isWide(id)) { end(); wide.push(id); } else run.push(id); }
-  end();
-  return wide;
-}
 
 /** The three movements as they are said out loud: the name, then what to do. */
 export function PlanList({ account, s = 18, gap = 12, pics }: { account: Account; s?: number; gap?: number; pics?: boolean }) {

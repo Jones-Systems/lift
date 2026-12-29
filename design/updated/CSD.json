@@ -12,7 +12,7 @@
     "5. Refined: each screen is a short note, and an underlined phrase grows into its figures inside the sentence.",
     "6. Refined: detail belongs to a day; training days are one short page and your planning day gets the long one.",
     "7. Refined: you choose the questions you want answered every time, and can ask anything else once.",
-    "8. Clinical: one smooth scale for the whole app adds one piece at a time, live, before you keep it.",
+    "8. Clinical: a movement that is new to you gets the picture and steps, one you have done many times takes one line, and you can change any of them.",
     "9. Clinical: nearly half a workout is rest, so Form shows more then and stays short while you lift; you choose the moments.",
     "10. Clinical: every screen is short; borrow the full picture for a look, a set or a workout and it goes back."
   ],
@@ -28,7 +28,7 @@
     { "title": "5. Refined: a short note that unfolds", "path": "?gallery=1&page=set-csd&chrome=0&v=5" },
     { "title": "6. Refined: the long page on your planning day", "path": "?gallery=1&page=set-csd&chrome=0&v=6" },
     { "title": "7. Refined: the questions you want answered", "path": "?gallery=1&page=set-csd&chrome=0&v=7" },
-    { "title": "8. Clinical: one smooth scale for everything", "path": "?gallery=1&page=set-csd&chrome=0&v=8" },
+    { "title": "8. Clinical: detail follows how well you know it", "path": "?gallery=1&page=set-csd&chrome=0&v=8" },
     { "title": "9. Clinical: more while you rest", "path": "?gallery=1&page=set-csd&chrome=0&v=9" },
     { "title": "10. Clinical: borrow the full picture", "path": "?gallery=1&page=set-csd&chrome=0&v=10" }
   ]
