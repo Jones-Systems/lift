@@ -21,6 +21,6 @@ export function Person({ move, mode, at, tone, easier, person, turnable, zoom, f
     return () => { gone = true; if (host.current) owner.current?.detach(host.current); host.current = null; };
   }, []);
   useEffect(() => { if (host.current) owner.current?.update(host.current, want); }, [want]);
-  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.box, style]}><View ref={box} style={StyleSheet.absoluteFill} />{none ? <Image source={stillOf(move, easier, mode === 'still' ? at ?? 0 : 1, load, scene)} resizeMode="contain" style={styles.fill} /> : null}</View>;
+  return <View testID={testID} accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.box, style]}><View ref={box} style={StyleSheet.absoluteFill} />{none ? <Image source={stillOf({ move, easier, load, scene, person, at: mode === 'still' ? at ?? 0 : 1 })} resizeMode="contain" style={styles.fill} /> : null}</View>;
 }
 const styles = StyleSheet.create({ box: { overflow: 'hidden' }, fill: { width: '100%', height: '100%' } });

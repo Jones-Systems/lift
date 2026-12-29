@@ -6,8 +6,7 @@ import Reanimated, { Easing, interpolate, useAnimatedStyle, useSharedValue, with
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFlow } from './flow';
-import { dateText, DAYS, nextDays } from './model';
-import { workoutName } from './plan';
+import { dateText, DAYS, nextDays, workoutName } from './model';
 import { CAP, gap, size } from './settings';
 import { Button, Help, IconButton, Txt, useEnv } from './ui';
 import { aimLine, amountText, doneIn, heldText, setsDone, setsPlanned, totalsOf, type Part, type Session, type Totals } from './workout-model';

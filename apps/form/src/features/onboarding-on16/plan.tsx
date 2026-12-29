@@ -7,9 +7,9 @@ import { Icon } from '../shared/icons';
 import { Person } from './body/Person';
 import { Ahead } from './ahead';
 import { useFlow } from './flow';
-import { buildPlan, checkFirst, CHECKS, dateText, DAYS, isReading, list, moveText, nextDays, readingPays, readingText, sameDay, setText, stepAmount, thingsFor, weeksFrom, type Answers, type Move } from './model';
-import { Title } from './questions';
-import { keptWorkout } from './workout';
+import { buildPlan, checkFirst, CHECKS, dateText, DAYS, flagged, isReading, list, minutesFor, moveText, nextDays, readingPays, readingText, sameDay, setText, stepAmount, thingsFor, weeksFrom, type Answers, type Move } from './model';
+import { ClinicianSaid, Title } from './questions';
+import { finishedWorkout, keptWorkout } from './workout';
 import { gap, needle, size } from './settings';
 import { Button, Chips, Help, IconButton, Opens, SourceButton, Stops, Txt, Undo, useEnv } from './ui';
 import { dim } from './tokens';
@@ -48,7 +48,7 @@ export function StartingPoint() {
           <Txt role="strong">When would you like to compare?</Txt>
           <Ahead weeks={answers.compareWeeks} delay={160} from="Today" to={then} />
           <Chips row single label="Compare again in" testID="on16-compare" options={WEEKS} selected={[String(answers.compareWeeks)]} onToggle={(w) => update({ compareWeeks: Number(w) as Answers['compareWeeks'] })} />
-          <Txt role="small" soft accessibilityLiveRegion="polite">{then ? `Around ${then}: ${marks.length === CHECKS.length ? 'the same three' : list(marks.map((c) => NAMES[c.id]))}, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You’ll find the check-ins under Progress whenever you want them.'}</Txt>
+          <Txt role="small" soft accessibilityLiveRegion="polite">{then ? `Around ${then}: ${marks.length === CHECKS.length ? 'the same three' : list(marks.map((c) => NAMES[c.id]))}, the same way. ${LATER[answers.aim ?? 'ease']}` : 'You can add or repeat a check-in any day.'}</Txt>
         </View>
       ) : null}
     </>
@@ -62,8 +62,8 @@ export function Plan() {
   const { answers, update, before, undo } = useFlow(), { tone } = useEnv(), moves = buildPlan(answers), [open, setOpen] = useState<string | null>(null), [swapped, setSwapped] = useState<string | null>(null), ask = checkFirst(answers), coming = nextDays(answers.days, new Date(), 4);
   return (
     <>
-      <Title lead={`${daysText(answers)}, about ${answers.minutes} minutes. Tap a movement to see it or change it.`}>Your first plan</Title>
-      {ask ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s16 }]}><Txt role="small">This is the gentlest version: no added weight, two sets of each and something to hold. It stays this way until you’ve talked with a clinician and changed your answer.</Txt></View> : null}
+      <Title lead={`${daysText(answers)}, about ${minutesFor(answers, moves)} minutes. Tap a movement to see it or change it.`}>Your first plan</Title>
+      {flagged(answers) ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s16, gap: gap.s12 }]}>{ask ? <Txt role="small">Please talk with a clinician first. This is the gentlest version: no added weight, two sets of each and something to hold for balance.</Txt> : null}<ClinicianSaid /></View> : null}
       <View style={s.coming}>{coming.map((d, i) => <View key={d.date.toISOString()} style={s.day}><View style={[s.dayDot, { backgroundColor: i ? tone.line : tone.mark }]} /><Txt role={i ? 'small' : 'smallStrong'} soft={!!i} align="center">{DAYS.find((x) => x.id === d.day)!.short}</Txt><Txt role="small" soft align="center">{`${d.date.getMonth() + 1}/${d.date.getDate()}`}</Txt></View>)}</View>
       <View style={s.moves}>
         {moves.map((m) => <MoveRow key={m.id} move={m} open={open === m.id} onOpen={() => setOpen(open === m.id ? null : m.id)} undo={swapped === m.id && before ? () => { undo(); setSwapped(null); } : null}
@@ -128,15 +128,14 @@ function Check({ on, onPress, text, testID }: { on: boolean; onPress: () => void
 
 /* ---------------- the first workout ---------------- */
 
-export const workoutName = 'First session: whole body';
 export function Ready() {
   const { answers } = useFlow(), { tone, calm, big } = useEnv(), { height } = useWindowDimensions(), moves = buildPlan(answers), first = nextDays(answers.days, new Date(), 1)[0], kept = keptWorkout(answers), ask = checkFirst(answers), things = thingsFor(moves, answers);
-  const when = !first ? 'Any day you like' : sameDay(first.date, new Date()) ? 'Today, if you like' : `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}`, facts = `${moves.length} movements, about ${answers.minutes} minutes. Nothing starts until you say so.`;
+  const when = !first ? 'Any day you like' : sameDay(first.date, new Date()) ? 'Today, if you like' : `${DAYS.find((d) => d.id === first.day)!.name}, ${dateText(first.date)}`, facts = `${moves.length} movements, about ${minutesFor(answers, moves)} minutes. Nothing starts until you say so.`, today = new Date(), done = finishedWorkout(), then = nextDays(answers.days, new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), 1)[0];
   return (
     <View style={s.ready}>
       <Person move="stand" mode={calm ? 'still' : 'play'} at={0} tone="deep" person="two" turnable reduceMotion={calm} label="A person standing, at ease" style={{ height: big ? 160 : height < 620 ? 84 : height * 0.38, marginHorizontal: -size.gutter }} />
-      {kept ? <Title lead={`${kept.done} of ${kept.planned} sets done. Everything you logged is still there.`}>Your workout is waiting</Title> : <Title lead={ask ? `Talk with a clinician first. It will be here when you have. ${facts}` : `${when}. ${facts}`}>{ask ? 'Your gentle first workout is ready' : 'Your first workout is ready'}</Title>}
-      {kept ? null : <View><Txt role="smallStrong">Have ready</Txt><Txt role="small" soft>{`${things.charAt(0).toUpperCase()}${things.slice(1)}.`}</Txt></View>}
+      {done ? <Title lead={`${done === 1 ? 'One set is' : `${done} sets are`} in your history. ${then ? `The next one is ${DAYS.find((d) => d.id === then.day)!.name}, ${dateText(then.date)}.` : 'The next one can be any day you like.'}`}>Your first workout is done</Title> : kept ? <Title lead={`${kept.done} of ${kept.planned} sets done. Everything you logged is still there.`}>Your workout is waiting</Title> : <Title lead={ask ? `Talk with a clinician first. It will be here when you have. ${facts}` : `${when}. ${facts}`}>{ask ? 'Your gentle first workout is ready' : 'Your first workout is ready'}</Title>}
+      {kept || done ? null : <View><Txt role="smallStrong">Have ready</Txt><Txt role="small" soft>{`${things.charAt(0).toUpperCase()}${things.slice(1)}.`}</Txt></View>}
     </View>
   );
 }
@@ -144,16 +143,16 @@ export function ConfirmBody() {
   const { answers } = useFlow(), { tone } = useEnv(), moves = buildPlan(answers), ask = checkFirst(answers);
   return (
     <View style={{ gap: gap.s16 }}>
-      {ask ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s12 }]}><Txt role="small">Please talk with a clinician before you begin. The plan keeps until then.</Txt></View> : null}
-      <Txt soft>{`${moves.length} movements, about ${answers.minutes} minutes. Have ready: ${thingsFor(moves, answers)}.`}</Txt>
+      {ask ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s12 }]}><Txt role="small">Please talk with a clinician before you begin. This plan is kept until then.</Txt></View> : flagged(answers) ? <View style={[s.panel, { backgroundColor: tone.notice, paddingVertical: gap.s12 }]}><ClinicianSaid /></View> : null}
+      <Txt soft>{`${moves.length} movements, about ${minutesFor(answers, moves)} minutes. Have ready: ${thingsFor(moves, answers)}.`}</Txt>
       <View style={{ gap: gap.s12 }}>{moves.map((m) => <View key={m.id} style={s.cue}><View style={[s.dayDot, { backgroundColor: tone.mark, marginTop: gap.s8 }]} /><View style={s.fill}><Txt role="smallStrong">{m.name}</Txt><Txt role="small" soft>{moveText(m, answers.unit)}</Txt></View></View>)}</View>
     </View>
   );
 }
-/** Until a clinician has been asked, waiting is offered as plainly as starting. */
+/** Until the person says a clinician agrees, the workout can be read but not started, and waiting is offered as plainly. */
 export function ConfirmFoot({ onStart, onLater }: { onStart: () => void; onLater: () => void }) {
-  const { answers } = useFlow(), ask = checkFirst(answers);
-  return <><Button label={ask ? 'I’ve talked with one, start' : keptWorkout(answers) ? 'Carry on' : 'Start this workout'} onPress={onStart} testID="on16-start-workout" /><Button kind={ask ? 'soft' : 'plain'} label="Not now" onPress={onLater} testID="on16-later" /></>;
+  const { answers, update } = useFlow(), ask = checkFirst(answers);
+  return <>{ask ? <Button label="A clinician says I can go ahead" onPress={() => update({ cleared: true })} testID="on16-cleared" /> : <Button label={keptWorkout(answers) ? 'Carry on' : 'Start this workout'} onPress={onStart} testID="on16-start-workout" />}<Button kind={ask ? 'soft' : 'plain'} label="Not now" onPress={onLater} testID="on16-later" /></>;
 }
 
 const s = StyleSheet.create({

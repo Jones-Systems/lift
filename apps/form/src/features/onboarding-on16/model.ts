@@ -56,6 +56,7 @@ export type Answers = Readonly<{
   areas: readonly Area[]; areasNone: boolean;
   /** Is any of it new, severe or getting worse. */ worse: Asked | null;
   /** Heart, metabolic or kidney condition, or told to limit activity. */ condition: Asked | null;
+  /** The person says a clinician has told them they can go ahead. */ cleared: boolean;
   checks: Readonly<Partial<Record<CheckId, Reading | 'skipped'>>>;
   compareWeeks: 0 | 4 | 8 | 12;
   weight: number | null; unit: 'lb' | 'kg';
@@ -65,7 +66,7 @@ export type Answers = Readonly<{
 }>;
 
 export const EMPTY: Answers = {
-  look: 'standard', aim: null, experience: null, place: null, kit: ['chair', 'counter'], days: ['tue', 'fri'], minutes: 25, areas: [], areasNone: false, worse: null, condition: null,
+  look: 'standard', aim: null, experience: null, place: null, kit: ['chair', 'counter'], days: ['tue', 'fri'], minutes: 25, areas: [], areasNone: false, worse: null, condition: null, cleared: false,
   checks: {}, compareWeeks: 8, weight: null, unit: 'lb', swaps: {}, amounts: {}, keep: null, healthConsent: false, reminders: false,
 };
 /** What is usually there. Choosing a place fills this in, and every item can be taken away again. */
@@ -108,7 +109,7 @@ export const AREAS: readonly { id: Area; title: string; change: string }[] = [
   { id: 'back', title: 'Lower back', change: 'Rowing begins without weight, and so does any hinging or carrying.' },
   { id: 'shoulders', title: 'Shoulders', change: 'Nothing goes overhead. Your arms rise to chest height at most.' },
   { id: 'wrists', title: 'Hands or wrists', change: 'You press against a wall, with less weight on your hands.' },
-  { id: 'dizzy', title: 'Dizziness or falls', change: 'You hold on for balance, and the timed balance check-in is left out.' },
+  { id: 'dizzy', title: 'Dizziness or falls', change: 'You hold on for balance and marching, and the timed check-ins on your feet are left out.' },
 ];
 
 export const list = (words: readonly string[]): string => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
@@ -142,6 +143,8 @@ export const NOT_KNOWN: readonly string[] = [
   'It can’t say how quickly you’ll change.',
   'Where research gives no answer, such as how many repetitions to begin with, Form makes a careful choice and says so.',
 ];
+
+export const workoutName = 'First session: whole body';
 
 /* ---------------- check-ins ---------------- */
 
@@ -192,10 +195,12 @@ export const CHECKS: readonly Check[] = [
 export const checkOf = (id: CheckId): Check => CHECKS.find((c) => c.id === id)!;
 export const isReading = (r: Reading | 'skipped' | undefined): r is Reading => !!r && r !== 'skipped';
 
-/** Health answers that make Form hold back the timed check-ins and suggest a conversation first. */
-export const checkFirst = (a: Answers): boolean => a.condition === 'yes' || a.condition === 'unsure' || a.worse === 'yes' || a.worse === 'unsure';
+/** Health answers that make Form suggest a conversation with a clinician. */
+export const flagged = (a: Answers): boolean => a.condition === 'yes' || a.condition === 'unsure' || a.worse === 'yes' || a.worse === 'unsure';
+/** Until the person says a clinician agrees, Form holds back the timed check-ins and any added weight. */
+export const checkFirst = (a: Answers): boolean => flagged(a) && !a.cleared;
 /** Whether a timed version is offered. A check-in can always be answered from memory or skipped. */
-export const canTry = (id: CheckId, a: Answers): boolean => id === 'reach' || !checkFirst(a) && !(id === 'balance' && a.areas.includes('dizzy'));
+export const canTry = (id: CheckId, a: Answers): boolean => id === 'reach' || (!checkFirst(a) && !a.areas.includes('dizzy'));
 
 /** Up to four rises or five seconds, counted just now: the plan then begins with something to hold. */
 export const few = (id: CheckId, r: Reading): boolean => r.how === 'now' && r.value <= (id === 'rise' ? 4 : 5);
@@ -232,7 +237,7 @@ export function readingPays(id: CheckId, plan: readonly Move[]): string | null {
 /** A mark that felt like hard work sets a gentler beginning. */
 const gentle = (r: Reading): number => (r.feel === 'hard' ? r.value * 0.8 : r.value);
 /** What a remembered answer begins with. A person who holds on can hold for longer, so holding on never means less. */
-const RISE_FROM_MEMORY: Readonly<Record<number, number>> = { 4: 5, 8: 6, 12: 10 }, HOLD_FROM_MEMORY: Readonly<Record<number, number>> = { 3: 10, 8: 6, 20: 15 };
+const RISE_FROM_MEMORY: Readonly<Record<number, number>> = { 4: 5, 8: 6, 12: 8 }, HOLD_FROM_MEMORY: Readonly<Record<number, number>> = { 3: 10, 8: 6, 20: 15 };
 export const riseReps = (r: Reading): number => (r.how === 'memory' ? RISE_FROM_MEMORY[r.value] ?? 6 : few('rise', r) ? 3 : Math.min(12, Math.max(3, Math.round(gentle(r) / 2))));
 export const holdSeconds = (r: Reading): number => (r.how === 'memory' ? HOLD_FROM_MEMORY[r.value] ?? 8 : few('balance', r) ? 8 : Math.min(20, Math.max(4, Math.round((gentle(r) * 2) / 3))));
 
@@ -249,8 +254,8 @@ type Draft = Omit<Move, 'options' | 'sets' | 'scene' | 'pair'> & { scene?: Scene
 const RACK = [3, 5, 8, 10, 12, 15, 20] as const;
 const lighter = (load: number): number => [...RACK].reverse().find((x) => x < load) ?? load;
 const same = (count: number, d: Draft): WorkSet[] => Array.from({ length: count }, (_, i) => ({
-  // The first set of a loaded movement is lighter; the last bodyweight set asks for a little less.
-  amount: d.unit === 'sec' || d.load ? d.amount : Math.max(1, i === count - 1 && count > 2 ? d.amount - 1 : d.amount),
+  // The first set of a loaded movement is lighter. Every set asks for the same amount, which is the one the plan lets people change.
+  amount: d.amount,
   unit: d.unit ?? 'reps', load: d.load ? (i === 0 ? lighter(d.load) : d.load) : null,
 }));
 
@@ -287,10 +292,15 @@ export function buildPlan(a: Answers): Move[] {
     id: 'hinge', name: short ? 'Short hip hinge' : bells ? 'Hip hinge with dumbbells' : 'Hip hinge', figure: 'hinge', easier: false, amount: 8, load: bells && !short ? pounds : null, fact: 'overview', why: 'It is how you pick things up, with your hips doing the work.',
     from: ask ? care : has('back') ? 'No weight, because of your lower back' : has('hips') ? 'A shorter bend, because of your hips' : 'Bending and lifting belong in a whole-body session', cues: ['Soft knees, long back', short ? 'Send your hips back a little way' : 'Send your hips back', 'Stand up by pushing the floor away'],
   };
-  const carried = bells && free ? pounds : null, carry: Draft = {
+  const steady = ask || has('dizzy'), carried = bells && free && !steady ? pounds : null, carry: Draft = {
     id: 'carry', name: carried ? 'Carry two dumbbells' : 'Slow march', figure: 'carry', easier: false, amount: 30, unit: 'sec', load: carried, fact: 'overview', why: carried ? 'Like carrying shopping: grip, posture and steady steps.' : 'It trains steady steps and an upright back, without weight.',
     from: ask ? care : has('back') ? 'No weight, because of your lower back' : a.aim === 'ease' ? 'For everyday things with less effort' : 'Your session has room for eight movements', cues: carried ? ['Stand tall between the weights', 'Short, quiet steps', 'Set them down before your grip tires'] : ['Stand tall', 'Lift one knee, then the other', 'Short, quiet steps'],
   };
+  // Marching is standing on one leg again and again, so anyone who may be unsteady keeps a hand on something solid.
+  const march = (own: boolean): Draft => ({
+    id: own ? 'carry' : 'march', name: own ? 'Slow march, holding on' : 'Slow march, a few steps', figure: 'carry', easier: true, scene: beside, amount: own ? 20 : 10, unit: 'sec', fact: 'overview', why: own ? 'It trains steady steps, with something solid under your hand.' : 'The same steady steps, for half as long.',
+    from: !own ? YOURS : ask ? care : 'Holding on, because of dizziness or falls', cues: [`Fingertips on the ${support}`, 'Lift one knee, then the other', 'Stop whenever you like'],
+  });
   const arms = (over: boolean, own: boolean): Draft => ({
     id: own ? 'reach' : 'reach2', name: over ? (bells ? 'Light overhead press' : 'Overhead reach') : own ? 'Arm raise to chest height' : 'Arm raise to chest height, seated', figure: 'reach', easier: !over && !own, amount: 8, scene: { low: !over }, load: over && bells ? Math.max(3, pounds - 5) : null, fact: 'motion',
     why: over ? 'It trains the shoulders for shelves and overhead lockers.' : 'It keeps the shoulders moving in the range that is comfortable now.',
@@ -299,7 +309,7 @@ export function buildPlan(a: Answers): Move[] {
 
   const lean: Record<'hinge' | 'carry' | 'heel', Draft[]> = {
     hinge: [hinge, { ...hinge, id: 'hinge2', name: 'Hip hinge, hands on thighs', load: null, from: YOURS, cues: ['Hands slide down your thighs', 'Send your hips back a little way', 'Stand up by pushing the floor away'] }],
-    carry: [carry, { ...carry, id: 'march', name: 'Slow march, a few steps', easier: true, amount: 15, load: null, why: 'The same steady steps, without weight and for half as long.', from: YOURS, cues: [`Stay beside the ${support}`, 'Lift one knee, then the other', 'Stand tall'] }],
+    carry: steady ? [march(true), march(false)] : [carry, { ...carry, id: 'march', name: 'Slow march, a few steps', easier: true, amount: 15, load: null, why: 'The same steady steps, without weight and for half as long.', from: YOURS, cues: [`Stay beside the ${support}`, 'Lift one knee, then the other', 'Stand tall'] }],
     heel: [heel, { ...heel, id: 'heel2', name: 'Heel raise, half height', from: YOURS, cues: [`Both hands on the ${support}`, 'Rise halfway onto your toes', 'Lower slowly'] }],
   };
   const lead = a.aim === 'ease' ? 'carry' : a.aim === 'active' ? 'heel' : 'hinge', rest = (['hinge', 'carry', 'heel'] as const).filter((k) => k !== lead);
@@ -323,6 +333,16 @@ export function buildPlan(a: Answers): Move[] {
     const { amount: _amount, unit: _unit, load: _load, more: _more, ...rest2 } = pick;
     return { ...rest2, scene: pick.scene ?? {}, pair: !!pick.load, id: first.id, key: pick.id, from: amount === undefined ? pick.from : 'You set this amount', options: options.length, sets: same(count, amount === undefined ? pick : { ...pick, amount }) };
   });
+}
+/** What the session is likely to take, in steps of five minutes: the sets, the rests between them and getting into place. */
+export function minutesFor(a: Answers, plan: readonly Move[] = buildPlan(a)): number {
+  const seconds = plan.reduce((all, m) => all + 60 + m.sets.reduce((n, x) => n + (x.unit === 'sec' ? x.amount * (m.each ? 2 : 1) + 35 : x.amount * 4 + 60), 0), 0);
+  return Math.min(a.minutes, Math.max(10, Math.round(seconds / 300) * 5));
+}
+/** Keeping a new mark lets it decide again: what was changed by hand on that movement before goes. */
+export function withMark(a: Answers, id: CheckId, mark: Reading | 'skipped'): Partial<Answers> {
+  const { [id]: _a, [`${id}2`]: _b, ...amounts } = a.amounts, { [id]: _c, ...swaps } = a.swaps;
+  return { checks: { ...a.checks, [id]: mark }, amounts, swaps };
 }
 /** One step more or less on the plan: a repetition, or five seconds of a long hold. */
 export function stepAmount(m: Move, dir: 1 | -1): number {
@@ -349,7 +369,7 @@ export function thingsFor(plan: readonly Move[], a: Answers): string {
   return things.length ? list(things) : 'a clear wall';
 }
 /** The check-ins name what this person has beside them. */
-export const nearby = (text: string, a: Answers): string => text.replace(/\bcounter\b/g, a.kit.includes('counter') ? (a.place === 'gym' ? 'rail' : 'counter') : 'wall');
+export const nearby = (text: string, a: Answers): string => (a.kit.includes('chair') ? text : text.replace('30 seconds, one firm chair', 'Needs a firm chair, or answer from memory')).replace(/\bcounter\b/g, a.kit.includes('counter') ? (a.place === 'gym' ? 'rail' : 'counter') : 'wall');
 export const besideOf = (a: Answers): Scene => (a.kit.includes('counter') ? (a.place === 'gym' ? { support: 'rail' } : {}) : { support: 'wall' });
 /** A short line for a closed row: "2 sets · 6 reps · bodyweight". */
 export function moveText(move: Move, unit: Answers['unit']): string {

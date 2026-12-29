@@ -7,12 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Person } from './body/Person';
 import { CheckDoing, CheckList, CheckMemory, CheckNote, CheckReady } from './checks';
 import { FlowContext, openCheck, parseRoute, routeName, useFlow, type FlowValue, type Route } from './flow';
-import { canTry, CHECKS, EMPTY, isReading, missing, SAMPLE, SCREENS, SCREEN_IDS, type Answers } from './model';
-import { ConfirmBody, ConfirmFoot, Keep, Plan, Ready, StartingPoint, workoutName } from './plan';
+import { canTry, CHECKS, EMPTY, isReading, missing, SAMPLE, SCREENS, SCREEN_IDS, workoutName, type Answers } from './model';
+import { ConfirmBody, ConfirmFoot, Keep, Plan, Ready, StartingPoint, } from './plan';
 import { Aim, Care, Expect, ExperienceScreen, PlaceScreen, Rules, Week, Weight } from './questions';
-import { keptWorkout, Workout } from './workout';
+import { finishedWorkout, forgetWorkouts, keptWorkout, Workout } from './workout';
 import { face, gap, needle, settle, size, type LookId } from './settings';
-import { Button, Chips, EnvProvider, IconButton, Room, Sheet, Txt, useEnv, type SheetContent } from './ui';
+import { Ask, Button, Chips, EnvProvider, IconButton, Room, Sheet, Txt, useEnv, type SheetContent } from './ui';
 import { useReduceMotion } from '../shared/motionProvider';
 import { dim } from './tokens';
 
@@ -42,7 +42,7 @@ export function OnboardingOn16({ initialScreen }: { initialScreen?: string }) {
       else go({ screen: SCREEN_IDS[Math.max(0, index - (route.screen === 'weight' && !marked ? 2 : 1))] });
       setWay(-1);
     },
-    startOver: () => { setAnswers({ ...EMPTY, look: answers.look }); go({ screen: 'welcome' }); },
+    startOver: () => { forgetWorkouts(); setAnswers({ ...EMPTY, look: answers.look }); go({ screen: 'welcome' }); },
   }), [answers, route, before, go, index, way, calm, marked]);
 
   return (
@@ -134,7 +134,8 @@ function Footer({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
     );
   }
   if (route.screen === 'ready') {
-    const kept = keptWorkout(answers);
+    const kept = keptWorkout(answers), over = <Button kind="plain" label="Start the setup over" testID="on16-over" onPress={() => sheetFor({ title: 'Start the setup over?', testID: 'over-sheet', body: <Ask text="Your answers, your marks and anything you logged are erased." yes="Erase and start over" no="Keep everything" onNo={() => sheetFor(null)} onYes={flow.startOver} /> })} />;
+    if (finishedWorkout()) return <View style={s.actions}><Button label="See what you did" onPress={() => go({ screen: 'ready', panel: 'finished' })} testID="on16-continue" />{over}</View>;
     if (kept) return (
       <View style={s.actions}>
         <Button label="Carry on" onPress={() => go({ screen: 'ready', panel: 'session' })} testID="on16-continue" />
@@ -143,8 +144,8 @@ function Footer({ sheetFor }: { sheetFor: (s: SheetContent | null) => void }) {
     );
     return (
       <View style={s.actions}>
-        <Button label="Look at the first workout" onPress={() => sheetFor(confirmSheet(flow, () => sheetFor(null)))} testID="on16-continue" />
-        <Button kind="plain" label="Start the setup over" onPress={flow.startOver} testID="on16-over" />
+        <Button label="See the first workout" onPress={() => sheetFor(confirmSheet(flow, () => sheetFor(null)))} testID="on16-continue" />
+        {over}
       </View>
     );
   }

@@ -102,6 +102,11 @@ export function Undo({ onPress, label = 'Undo', testID }: { onPress: () => void;
   return <Pressable testID={testID} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4} style={({ pressed }) => [s.undo, { backgroundColor: pressed ? tone.liftOn : 'transparent' }]}><Icon name="undo-2" size={18} color={fg} /><Txt role="smallStrong" color={fg}>{label}</Txt></Pressable>;
 }
 
+/** One plain question before something is erased. Keeping it is the main choice. */
+export function Ask({ text, yes, no, onYes, onNo }: { text: string; yes: string; no: string; onYes: () => void; onNo: () => void }) {
+  return <View style={{ gap: gap.s16 }}><Txt soft>{text}</Txt><View style={{ gap: gap.s4 }}><Button label={no} onPress={onNo} testID="on16-ask-no" /><Button kind="plain" label={yes} onPress={onYes} testID="on16-ask-yes" /></View></View>;
+}
+
 /* ---------------- choosing ---------------- */
 
 export type StopOption<T extends string> = Readonly<{ id: T; title: string; below?: ReactNode }>;

@@ -9,7 +9,7 @@ import { Person } from './body/Person';
 import { cue, readyCue } from './cue';
 import { openCheck, useFlow } from './flow';
 import {
-  BALANCE_MEMORY, besideOf, canTry, nearby, checkFirst, checkOf, CHECKS, isReading, REACH_LEVELS, readingChange, readingText, RISE_MEMORY,
+  BALANCE_MEMORY, besideOf, canTry, nearby, checkFirst, checkOf, CHECKS, isReading, REACH_LEVELS, readingChange, readingText, RISE_MEMORY, withMark,
   type CheckId, type Feel, type Reading,
 } from './model';
 import { Title } from './questions';
@@ -56,18 +56,21 @@ export function CheckList() {
 
 export function CheckReady({ id }: { id: CheckId }) {
   const { answers, go, update, next } = useFlow(), { tone, calm, big } = useEnv(), { height, width } = useWindowDimensions(), small = height < 620, c = checkOf(id), old = answers.checks[id], try_ = canTry(id, answers), reach = id === 'reach';
-  const [easier, setEasier] = useState(isReading(old) && old.how === 'now' ? old.easier : false), [level, setLevel] = useState(isReading(old) && reach ? old.value : 2);
+  const [easier, setEasier] = useState(isReading(old) && old.how === 'now' ? old.easier : false), [level, setLevel] = useState(isReading(old) && reach ? old.value : -1);
   const tall = big ? 190 : Math.max(130, Math.min(reach ? 300 : 330, height - (reach ? 590 : 565)));
-  const memory = () => go({ screen: 'checks', check: id, phase: 'memory' }), skip = () => { update({ checks: { ...answers.checks, [id]: 'skipped' } }); next(); };
-  const safety = (
+  const memory = () => go({ screen: 'checks', check: id, phase: 'memory' }), skip = () => { update(withMark(answers, id, 'skipped')); next(); };
+  // On a short phone the picture gives way: when to stop and the easier way both stand above the start button.
+  const stop = c.safe[c.safe.length - 1], safety = (lines: readonly string[]) => (lines.length ? (
     <View style={s.safe} accessibilityLabel="Before you start">
-      {c.safe.map((line) => <View key={line} style={s.safeRow}><Icon name="check" size={20} color={tone.mark} /><Txt role="small" style={s.fill}>{nearby(line, answers)}</Txt></View>)}
+      {lines.map((line) => <View key={line} style={s.safeRow}><Icon name="check" size={20} color={tone.mark} /><Txt role="small" style={s.fill}>{nearby(line, answers)}</Txt></View>)}
     </View>
-  );
+  ) : null);
+  const version = try_ || reach ? <Chips row single label="Version" testID={`on16-${id}-version`} options={[{ id: 'off', title: c.easier.off }, { id: 'on', title: c.easier.on }]} selected={[easier ? 'on' : 'off']} onToggle={(v) => setEasier(v === 'on')} /> : <Txt role="small" soft>The timed version is left out because of your last answers.</Txt>;
+  const height_ = reach ? <Track labels={REACH_LEVELS.map((l) => l.short)} value={level} onChange={setLevel} testID="on16-reach-level" label="How high your arms go" /> : null;
   return (
     <CheckPage actions={(
       <>
-        {reach ? <Button label="Keep this mark" testID="on16-keep" onPress={() => { update({ checks: { ...answers.checks, reach: { how: 'now', value: level, easier, feel: null } } }); next(); }} />
+        {reach ? <Button label="Keep this mark" disabled={level < 0} note="Choose a height first." testID="on16-keep" onPress={() => { update(withMark(answers, 'reach', { how: 'now', value: level, easier, feel: null })); next(); }} />
           : try_ ? <Button label={id === 'rise' ? 'Start 30 seconds' : 'Start the timer'} testID="on16-start-check" onPress={() => { begin(id, easier); readyCue(); go({ screen: 'checks', check: id, phase: 'doing' }); }} />
             : <Button label="Answer from memory" testID="on16-memory" onPress={memory} />}
         <View style={s.pair}>{try_ ? <Button kind="plain" label={width < 360 ? 'From memory' : 'Answer from memory'} testID="on16-memory" onPress={memory} /> : null}<Button kind="plain" label={width < 360 ? 'Skip it' : 'Skip this one'} testID="on16-skip-check" onPress={skip} /></View>
@@ -77,19 +80,17 @@ export function CheckReady({ id }: { id: CheckId }) {
         <View style={s.head}><Txt role="title" accessibilityRole="header" style={s.fill}>{c.name}</Txt><Help title={c.name} testID={`on16-help-${id}`}>{[nearby(c.how, answers), c.tells, 'Form can’t see you or judge how you move. This isn’t a medical test.']}</Help></View>
         <Txt role="small" soft>{nearby(c.how, answers)}</Txt>
       </View>
-      {small ? safety : null}
-      <Person move={c.move} mode={reach || calm ? 'still' : 'play'} at={reach ? REACH_LEVELS[level].at : 1} tone="deep" easier={easier} person="one" scene={id === 'balance' ? besideOf(answers) : undefined} turnable reduceMotion={calm} label={`${c.name}, shown by a person${easier ? `, ${c.easier.on.toLowerCase()}` : ''}`} style={{ height: tall, marginHorizontal: -size.gutter, marginVertical: -gap.s8 }} />
-      {reach ? <Track labels={REACH_LEVELS.map((l) => l.short)} value={level} onChange={setLevel} testID="on16-reach-level" label="How high your arms go" /> : null}
-      {try_ || reach ? <Chips row single label="Version" testID={`on16-${id}-version`} options={[{ id: 'off', title: c.easier.off }, { id: 'on', title: c.easier.on }]} selected={[easier ? 'on' : 'off']} onToggle={(v) => setEasier(v === 'on')} /> : <Txt role="small" soft>The timed version is left out because of your last answers.</Txt>}
-      {small ? null : safety}
-      {reach ? <Txt role="small" soft accessibilityLiveRegion="polite">{readingChange('reach', { how: 'now', value: level, easier, feel: null }, answers)}</Txt> : null}
+      {small ? <>{safety([stop])}{height_}{version}{safety(c.safe.slice(0, -1))}</> : null}
+      {small && !reach ? null : <Person move={c.move} mode={reach || calm ? 'still' : 'play'} at={reach ? REACH_LEVELS[level]?.at ?? 0 : 1} tone="deep" easier={easier} person="one" scene={id === 'balance' ? besideOf(answers) : undefined} turnable reduceMotion={calm} label={`${c.name}, shown by a person${easier ? `, ${c.easier.on.toLowerCase()}` : ''}`} style={{ height: tall, marginHorizontal: -size.gutter, marginVertical: -gap.s8 }} />}
+      {small ? null : <>{height_}{version}{safety(c.safe)}</>}
+      {reach ? <Txt role="small" soft accessibilityLiveRegion="polite">{level < 0 ? 'Choose the height that matches. Lower counts as much as higher.' : readingChange('reach', { how: 'now', value: level, easier, feel: null }, answers)}</Txt> : null}
     </CheckPage>
   );
 }
 
 /** A check-in page keeps its actions in reach at the bottom, like every other page. */
 function CheckPage({ children, actions }: { children: ReactNode; actions: ReactNode }) {
-  const { big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), inline = big || height < 500;
+  const { big, look } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), inline = big || height < 500 || (height < 620 && look === 'easy');
   return (
     <View style={s.fill}>
       <ScrollView testID="on16-scroll" style={s.fill} contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>{children}{inline ? <View style={s.actions}>{actions}</View> : null}</ScrollView>
@@ -147,7 +148,7 @@ export function CheckNote({ id }: { id: CheckId }) {
   return (
     <CheckPage actions={(
       <>
-        <Button label="Keep this mark" disabled={!reading} note="Set your count first." testID="on16-keep" onPress={() => { if (reading) update({ checks: { ...answers.checks, [id]: reading } }); leave(); }} />
+        <Button label="Keep this mark" disabled={!reading} note="Set your count first." testID="on16-keep" onPress={() => { if (reading) update(withMark(answers, id, reading)); leave(); }} />
         <View style={s.pair}><Button kind="plain" icon="undo-2" label="Do it again" testID="on16-again" onPress={() => go({ screen: 'checks', check: id, phase: 'ready' })} /><Button kind="plain" label="Don’t keep it" onPress={leave} testID="on16-drop" /></View>
       </>
     )}>
@@ -165,8 +166,8 @@ export function CheckMemory({ id }: { id: CheckId }) {
   const reading = (v: number): Reading => ({ how: 'memory', value: v, easier: options.find((o) => o.value === v)?.easier ?? false, feel: null });
   return (
     <CheckPage actions={<>
-      <Button label="Keep this answer" disabled={value === null} note="Choose the closest one first." testID="on16-keep" onPress={() => { if (value !== null) update({ checks: { ...answers.checks, [id]: reading(value) } }); next(); }} />
-      {only ? <Button kind="plain" label="Skip this one" testID="on16-skip-check" onPress={() => { update({ checks: { ...answers.checks, [id]: 'skipped' } }); next(); }} /> : null}
+      <Button label="Keep this answer" disabled={value === null} note="Choose the closest one first." testID="on16-keep" onPress={() => { if (value !== null) update(withMark(answers, id, reading(value))); next(); }} />
+      {only ? <Button kind="plain" label="Skip this one" testID="on16-skip-check" onPress={() => { update(withMark(answers, id, 'skipped')); next(); }} /> : null}
     </>}>
       <Title lead={only ? `Your best guess is enough. ${checkFirst(answers) ? 'The timed version waits until you’ve talked with a clinician.' : 'The timed version is left out because of dizziness or falls.'}` : 'Your best guess is enough. You can try the check-in another day.'}>{c.memory}</Title>
       <Stops testID={`on16-memory-${id}`} label={c.memory} value={value === null ? null : String(value)} onChange={(v) => setValue(Number(v))} options={options.map((o) => ({ id: String(o.value), title: o.title, below: <Opens><Txt soft>{readingChange(id, reading(o.value), answers)}</Txt></Opens> }))} />

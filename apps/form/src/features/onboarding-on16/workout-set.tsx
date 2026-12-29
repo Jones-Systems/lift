@@ -48,7 +48,7 @@ export function SetView({ glides, session, send, onPlace, onRunning, paused, onB
 
 export function NoteLine({ text, onUndo, label, plain, testID = 'on16-workout-undo' }: { text: string; onUndo: () => void; label?: string; /** Without a surface of its own, where it stands between other lines. */ plain?: boolean; testID?: string }) {
   const { tone } = useEnv();
-  return <View style={[s.noteLine, plain ? s.notePlain : { backgroundColor: tone.id === 'deep' ? '#0c2723d9' : tone.lift }]} accessibilityLiveRegion="polite"><Txt role="small" style={s.shrink}>{text}</Txt><Undo onPress={onUndo} label={label} testID={testID} /></View>;
+  return <View style={[s.noteLine, plain ? s.notePlain : { backgroundColor: tone.id === 'deep' ? '#0c2723d9' : tone.lift }]} accessibilityLiveRegion="polite"><Txt role="small" style={s.shrink}>{text}</Txt>{label ? <Button kind="plain" label={label} onPress={onUndo} testID={testID} /> : <Undo onPress={onUndo} testID={testID} />}</View>;
 }
 
 /** The movement's name and what to think about in this set. It stays in view while the numbers change. */

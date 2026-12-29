@@ -7,10 +7,7 @@ import { Icon } from '../shared/icons';
 import { useFlow } from './flow';
 import type { FactId } from './facts';
 import { fact } from './facts';
-import {
-  AIMS, AREAS, buildPlan, checkFirst, DAYS, experienceReply, EXPERIENCES, kitsAt, usualKit, sameDay, nextDays, NOT_KNOWN, PLACES, RULES, STAGES, toggle, toggleDay,
-  type Answers, type Asked, type Day, type Minutes, type Reply as ReplyText,
-} from './model';
+import { minutesFor, flagged, AIMS, AREAS, buildPlan, DAYS, experienceReply, EXPERIENCES, kitsAt, usualKit, sameDay, nextDays, NOT_KNOWN, PLACES, RULES, STAGES, toggle, toggleDay, type Answers, type Asked, type Day, type Minutes, type Reply as ReplyText } from './model';
 import { gap, needle, size } from './settings';
 import { Button, Chips, Help, Opens, Ruler, SourceButton, Span, Stops, Tabs, Txt, Undo, useEnv } from './ui';
 import { Track } from './track';
@@ -94,7 +91,7 @@ function Session({ undoHere = true }: { undoHere?: boolean }) {
       <View style={s.names}>{now.map((m) => { const fresh = !!old && !old.includes(m.name); return (
         <View key={m.name} style={s.nameRow}><View style={[s.nameDot, { backgroundColor: fresh ? tone.mark : tone.line, transform: [{ scale: fresh ? 1.4 : 1 }] }]} /><Txt role={fresh ? 'smallStrong' : 'small'} style={s.fill}>{m.name}</Txt></View>
       ); })}</View>
-      <Txt role="small" soft>{changed ? `${changed === 1 ? 'One movement' : `${changed} movements`} changed with your last answer.` : `${now.length} movements, about ${answers.minutes} minutes.`}</Txt>
+      <Txt role="small" soft>{changed ? `${changed === 1 ? 'One movement' : `${changed} movements`} changed with your last answer.` : `${now.length} movements, about ${minutesFor(answers, now)} minutes.`}</Txt>
     </View>
   );
 }
@@ -133,7 +130,7 @@ export function Week() {
       </View>
       <View style={s.after} accessibilityLiveRegion="polite">
         <View style={s.sessionHead}><Txt role="heading" style={s.fill}>{first ? `${count} movements, ${sameDay(first.date, today) ? 'starting today if you like' : `starting ${DAYS.find((d) => d.id === first.day)!.name}`}` : 'No day chosen yet'}</Txt>{before ? <Undo onPress={undo} testID="on16-undo" /> : null}</View>
-        <Txt role="small" soft>{first ? 'Miss a week and the plan waits for you. In a study of new habits, missing one day didn’t set people back.' : 'Tap a day on the line above.'}</Txt>
+        <Txt role="small" soft>{first ? `${minutesFor(answers) < answers.minutes ? `With two sets of each it takes about ${minutesFor(answers)} minutes to begin with. ` : ''}Miss a week and the plan waits for you. In a study of new habits, missing one day didn’t set people back.` : 'Tap a day on the line above.'}</Txt>
         {first ? <SourceButton id="habit" /> : null}
       </View>
     </>
@@ -209,16 +206,24 @@ export function UrgentBody() {
   );
 }
 
+/** The only thing that lifts the gentlest plan: the person saying that a clinician agrees. It can be taken back in the same place. */
+export function ClinicianSaid() {
+  const { answers, update } = useFlow();
+  if (!answers.cleared) return <Button kind="soft" label="A clinician says I can go ahead" testID="on16-cleared" onPress={() => update({ cleared: true })} />;
+  return <View style={s.sessionHead} accessibilityLiveRegion="polite"><Txt role="small" style={s.fill}>You said a clinician agrees. Your plan now follows your other answers, and any weight begins light.</Txt><Undo testID="on16-uncleared" onPress={() => update({ cleared: false })} /></View>;
+}
+
 export function Care() {
-  const { answers, update, before, undo, bringUp } = useFlow(), asked = useRef<View | null>(null), { tone, openSheet } = useEnv(), chosen = AREAS.filter((a) => answers.areas.includes(a.id)), first = checkFirst(answers);
+  const { answers, update, before, undo, bringUp } = useFlow(), asked = useRef<View | null>(null), { tone, openSheet } = useEnv(), chosen = AREAS.filter((a) => answers.areas.includes(a.id)), first = flagged(answers);
   const pick = (id: string) => {
     if (id === 'none') { update({ areasNone: !answers.areasNone, areas: [], worse: null }, answers.areas.length > 0); return; }
     const areas = toggle(answers.areas, id as Answers['areas'][number]); update({ areasNone: false, areas, worse: areas.length ? answers.worse : null }, true);
   };
   const notice = (
     <Opens style={[s.session, { backgroundColor: tone.notice }]}>
-      <Txt role="heading">Please talk with a clinician first</Txt>
-      <Txt role="small">You can finish setting up. Until you’ve had that conversation, your plan has no added weight, two sets of each movement and something to hold for balance.</Txt>
+      {answers.cleared ? null : <><Txt role="heading">Please talk with a clinician first</Txt>
+      <Txt role="small">You can finish setting up. Until a clinician says you can go ahead, your plan has no added weight, two sets of each movement and something to hold for balance.</Txt></>}
+      <ClinicianSaid />
       <SourceButton id="screening" label="Why Form asks" />
     </Opens>
   );
@@ -228,7 +233,7 @@ export function Care() {
         help={<Help title="Why Form asks" testID="on16-help-care">{['A health condition, or something getting worse, decides whether Form suggests talking with a clinician first. Sore or stiff areas change which version of a movement you get.', 'You can skip both. Your plan then follows your other answers, and every movement can be swapped for another version.']}</Help>}>Anything to be careful about?</Title>
       <View style={s.group}>
         <Txt role="strong">Do you have a heart, metabolic or kidney condition, or advice to limit activity?</Txt>
-        <Chips row single label="Health condition or advice to limit activity" testID="on16-condition" options={ASKED} selected={answers.condition ? [answers.condition] : []} onToggle={(condition) => update({ condition: answers.condition === condition ? null : condition })} />
+        <Chips row single label="Health condition or advice to limit activity" testID="on16-condition" options={ASKED} selected={answers.condition ? [answers.condition] : []} onToggle={(condition) => update({ condition: answers.condition === condition ? null : condition, cleared: false })} />
         {first && answers.condition !== 'no' && answers.condition ? notice : null}
       </View>
       <View style={s.group}>
@@ -239,7 +244,7 @@ export function Care() {
       {chosen.length ? (
         <View ref={asked} style={s.group}>
           <Txt role="strong">Is any of this new, severe or getting worse?</Txt>
-          <Chips row single label="New, severe or getting worse" testID="on16-worse" options={ASKED} selected={answers.worse ? [answers.worse] : []} onToggle={(worse) => { update({ worse: answers.worse === worse ? null : worse }); if (worse !== 'no' && answers.worse !== worse) bringUp(asked.current); }} />
+          <Chips row single label="New, severe or getting worse" testID="on16-worse" options={ASKED} selected={answers.worse ? [answers.worse] : []} onToggle={(worse) => { update({ worse: answers.worse === worse ? null : worse, cleared: false }); if (worse !== 'no' && answers.worse !== worse) bringUp(asked.current); }} />
           {first && (answers.condition === 'no' || !answers.condition) ? notice : null}
         </View>
       ) : null}

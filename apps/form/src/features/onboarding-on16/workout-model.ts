@@ -16,6 +16,18 @@ const fresh = (plan: WorkSet): SetRow => ({ plan, amount: plan.amount, load: pla
 const partOf = (move: Move): Part => ({ key: `${move.id}:${move.name}`, move, sets: move.sets.map(fresh), skipped: false });
 export const newSession = (a: Answers): Session => ({ parts: buildPlan(a).map(partOf), at: { part: 0, set: 0 }, phase: 'set', from: null, note: null });
 
+/** Brings a workout left part-way up to the plan as it is now. Logged sets always stay; the sets still to come follow the plan. */
+export function updated(old: Session, a: Answers): Session {
+  const now = newSession(a), logged = old.parts.filter((p) => doneIn(p) > 0).map((p): Part => ({ ...p, skipped: false, sets: p.sets.filter((x) => x.done) }));
+  const parts = now.parts.flatMap((p) => {
+    const same = logged.find((x) => x.key === p.key), others = logged.filter((x) => x !== same && x.move.id === p.move.id), gone = (same ? doneIn(same) : 0) + others.reduce((n, x) => n + doneIn(x), 0);
+    const left = p.sets.slice(Math.min(gone, p.sets.length)), sets = [...(same?.sets ?? []), ...left];
+    return [...others, ...(sets.length ? [{ ...p, sets }] : [])];
+  });
+  const lost = logged.filter((x) => !now.parts.some((p) => p.move.id === x.move.id)), all: Session = { ...now, parts: [...lost, ...parts] }, at = nextOpen(all, { part: 0, set: 0 });
+  return { ...all, at: at ?? { part: all.parts.length - 1, set: 0 }, phase: at ? 'set' : 'finished' };
+}
+
 /** What a reviewer sees when a later moment is opened directly. */
 export function sampleSession(a: Answers, start: 'rest' | 'finished'): Session {
   const s = newSession(a); if (start === 'rest') return change(s, { type: 'log' });

@@ -219,14 +219,14 @@ function heel(rig: Rig, d: number, sway: Sway, on: Support): Posed {
 }
 
 /** Slow marching on the spot, with a weight at each side or with arms that swing a little. Here `d` goes once round: left knee, then right. */
-function carry(rig: Rig, d: number, sway: Sway, load: boolean): Posed {
+function carry(rig: Rig, d: number, sway: Sway, load: boolean, near: boolean): Posed {
   const w = Math.sin(2 * Math.PI * d), l = Math.max(0, w) ** 1.5, r = Math.max(0, -w) ** 1.5, over = clamp(Math.sin(2 * Math.PI * d) * 1.5, -1, 1), feet: Bones = {}, spare: Bones = {};
   const up: Record<Side, number> = { L: l, R: r }, a = {} as Record<Side, Vec>;
   for (const S of SIDES) { const p = rig.foot(up[S] > 0 ? spare : feet, S, sideOf(S) * FEET, 0, 6); a[S] = up[S] > 0 ? rig.lifted(feet, S, add(p, [0, 0.115 * up[S], 0.075 * up[S]]), 16 * up[S], 6) : p; }
   const x = -0.045 * over + sway.x, z = STAND_Z + sway.z, S: Side = over > 0 ? 'R' : 'L', b = rig.trunk([x, Math.min(rig.height(a[S], S, [x, z], 6), 0.858), z], { pelvisTilt: 2, lumbar: -1, neck: -1, roll: -0.8 * over }, feet); rig.legs(b, 6);
   if (load) { for (const T of SIDES) rig.hang(b, T, 0.085, 0.012 + 0.012 * w * sideOf(T)); rig.finish(b, { L: 'grip', R: 'grip' }); return { bones: b, bells: rig.bells(b) }; }
-  // An arm goes forward with the opposite knee.
-  for (const T of SIDES) { const ahead = up[T === 'L' ? 'R' : 'L']; rig.free(b, T, { elevation: 6 + 17 * ahead, plane: 14 + 62 * Math.min(1, ahead * 1.6), elbow: 14 + 20 * ahead }); } rig.finish(b, REST); return { bones: b, bells: [] };
+  // An arm goes forward with the opposite knee, and straight ahead where something stands beside it. The other stays clear of the thigh.
+  for (const T of SIDES) { const ahead = up[T === 'L' ? 'R' : 'L']; rig.free(b, T, { elevation: 6 + 17 * ahead + 5 * up[T], plane: 14 * (1 - up[T]) + (near ? 72 : 62) * Math.min(1, ahead * 1.6), elbow: 14 + (near ? 8 : 20) * ahead, rotation: near ? -6 - 9 * ahead : -6 }); } rig.finish(b, REST); return { bones: b, bells: [] };
 }
 
 function curl(rig: Rig, d: number, sway: Sway, load: boolean): Posed {
@@ -257,7 +257,7 @@ export function moveOf(id: PersonMove, easier: boolean, load: boolean, scene: Sc
     case 'row': return { furniture: null, tempo: [0.5, 1.4, 0.5, 1.9], sway: 0.3, view: { yaw: 54 * deg, pitch: 4 * deg }, pose: (r, d, s) => row(r, d, s, load) };
     case 'heel': return { furniture: ahead, tempo: [0.5, 1.4, 0.7, 1.8], sway: 0.4, view: { yaw: (on === 'wall' ? 108 : 104) * deg, pitch: 5 * deg }, pose: (r, d, s) => heel(r, d, s, on) };
     // The easier march stays beside something steady.
-    case 'carry': return { furniture: easier ? beside : null, tempo: [0, 3.4, 0, 0], round: true, sway: 0.3, view: { yaw: (easier ? -40 : 32) * deg, pitch: (easier ? 5 : 3) * deg }, pose: (r, d, s) => carry(r, d, s, load) };
+    case 'carry': return { furniture: easier ? beside : null, tempo: [0, 3.4, 0, 0], round: true, sway: 0.3, view: { yaw: (easier ? -40 : 32) * deg, pitch: (easier ? 5 : 3) * deg }, pose: (r, d, s) => carry(r, d, s, load, easier) };
     case 'curl': return { furniture: null, tempo: [0.4, 1.7, 0.3, 2], sway: 0.4, view: { yaw: 34 * deg, pitch: 3 * deg }, pose: (r, d, s) => curl(r, d, s, load) };
     default: return { furniture: easier ? beside : null, tempo: [0, 6, 0, 0], round: true, sway: 1, view: { yaw: (easier ? -48 : 26) * deg, pitch: (easier ? 6 : 3) * deg }, pose: (r, _, s) => stand(r, s, easier, on) };
   }
