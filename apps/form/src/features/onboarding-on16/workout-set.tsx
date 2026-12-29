@@ -1,6 +1,6 @@
 // One set: how the movement goes, the person doing it, and the numbers that belong to it.
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../shared/icons';
@@ -11,26 +11,26 @@ import { loadText, type Move } from './model';
 import { gap, needle, size } from './settings';
 import { Button, SourceButton, Txt, Undo, useEnv } from './ui';
 import { amountUnit, rowAt, setsDone, stepLoad, weightRule, type Change, type Part, type Session, type SetRow } from './workout-model';
-import { Amount, Arrive, type Place } from './workout-parts';
+import { Amount, Arrive, useFrame, type Place } from './workout-parts';
 
 export function SetView({ glides, session, send, onPlace, onRunning, paused, onBack, onNext }: { /** The person is drawn by the workout itself, behind this page. */ glides: boolean; onPlace: (p: Place) => void; onRunning: (on: boolean) => void; session: Session; send: (c: Change) => void; paused: boolean; onBack: (() => void) | null; onNext: () => void }) {
-  const { calm, big } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), small = height < 640, spot = `${part.key}-${session.at.set}`, [timing, setTiming] = useState<string | null>(null), [timed, setTimed] = useState<string | null>(null), running = timing === spot, hint = !big && !small && !running && !session.note && setsDone(session) === 0 && session.at.part === 0;
+  const { calm, big } = useEnv(), { height } = useFrame(), insets = useSafeAreaInsets(), part = session.parts[session.at.part], { move } = part, row = rowAt(session), small = height < 640, spot = `${part.key}-${session.at.set}`, [timing, setTiming] = useState<string | null>(null), [timed, setTimed] = useState<string | null>(null), running = timing === spot, hint = !big && !small && !running && !session.note && setsDone(session) === 0 && session.at.part === 0;
   const [left, setLeft] = useState(0), slot = useRef<Place | null>(null), report = (p: Place) => { slot.current = p; onPlace({ x: p.x - size.gutter + left, y: p.y, width: p.width + size.gutter * 2, height: p.height - (hint ? 24 : 0) }); };
   useEffect(() => { if (slot.current) report(slot.current); }, [left, hint]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { onRunning(running); }, [running, onRunning]);
   const person = (
     <View pointerEvents="box-none" style={big ? { height: Math.max(170, height * 0.21) } : s.fill} onLayout={(e) => report(e.nativeEvent.layout)}>
-      {glides ? null : <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={s.person} />}
+      {glides ? null : <Person move={move.figure} mode={calm || running ? 'still' : 'play'} at={1} easier={move.easier} load={row.load !== null} tone="deep" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person. Drag sideways to turn.`} testID="on16-workout-person" style={s.person} />}
       {session.note ? <Arrive key={session.note.text} y={10} style={s.note}><NoteLine text={session.note.text} onUndo={() => send({ type: 'undo' })} /></Arrive> : hint ? <Txt role="small" soft align="center" style={s.hint} pointerEvents="none">Drag to turn</Txt> : null}
     </View>
   );
   const controls = running ? <Timer key={spot} move={move} row={row} paused={paused} small={small} onStop={() => setTiming(null)} onDone={(seconds, oneSide) => { send({ type: 'time', seconds, oneSide }); setTiming(null); setTimed(spot); }} />
     : <Controls key={spot} part={part} index={session.at.set} row={row} send={send} small={small} onBack={onBack} onNext={onNext} held={timed === spot} onTime={() => { readyCue(); setTiming(spot); }} />;
   const lower = <><SetTabs session={session} send={send} />{controls}</>;
-  if (big) return <ScrollView style={s.fill} contentContainerStyle={[s.column, { gap: gap.s12, paddingBottom: insets.bottom + gap.s24 }]} showsVerticalScrollIndicator={false}><HowTo key={part.key} move={move} set={session.at.set} small={small} />{person}{lower}</ScrollView>;
+  if (big) return <ScrollView style={s.fill} contentContainerStyle={[s.column, { gap: gap.s12, paddingBottom: insets.bottom + gap.s24 }]} showsVerticalScrollIndicator={false}><HowTo key={part.key} move={move} set={session.at.set} small={small} loaded={row.load !== null} />{person}{lower}</ScrollView>;
   return (
     <View pointerEvents="box-none" style={[s.fill, s.column, { paddingBottom: insets.bottom + gap.s12 }]} onLayout={(e) => setLeft(e.nativeEvent.layout.x)}>
-      <HowTo key={part.key} move={move} set={session.at.set} small={small} />
+      <HowTo key={part.key} move={move} set={session.at.set} small={small} loaded={row.load !== null} />
       {person}
       <Arrive y={26}>{lower}</Arrive>
     </View>
@@ -43,22 +43,22 @@ export function NoteLine({ text, onUndo, label, testID = 'on16-workout-undo' }: 
 }
 
 /** The movement's name and what to think about in this set. It stays in view while the numbers change. */
-function HowTo({ move, set, small }: { move: Move; set: number; small: boolean }) {
+function HowTo({ move, set, small, loaded }: { move: Move; set: number; small: boolean; loaded: boolean }) {
   const { tone, openSheet, scale } = useEnv(), n = move.cues.length, cues = small ? [move.cues[set % n]] : [move.cues[set % n], move.cues[(set + 1) % n]], k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
   return (
     <Arrive x={22}>
-      <Pressable testID="on16-how" accessibilityRole="button" accessibilityLabel={`${move.name}. ${cues.join('. ')}. Open the whole how-to`} onPress={() => openSheet({ title: move.name, testID: 'how-sheet', body: <HowBody move={move} /> })} style={({ pressed }) => [s.how, pressed && { opacity: 0.7 }]}>
+      <Pressable testID="on16-how" accessibilityRole="button" accessibilityLabel={`${move.name}. ${cues.join('. ')}. Open the whole how-to`} onPress={() => openSheet({ title: move.name, testID: 'how-sheet', body: <HowBody move={move} loaded={loaded} /> })} style={({ pressed }) => [s.how, pressed && { opacity: 0.7 }]}>
         <View style={s.howHead}><Txt role="title" accessibilityRole="header" style={[s.fill, { fontSize: 27 * k, lineHeight: 32 * k }]}>{move.name}</Txt><Icon name="info" size={24} color={tone.soft} /></View>
         <Txt role="small" soft>{`${cues.join('. ')}.`}</Txt>
       </Pressable>
     </Arrive>
   );
 }
-export function HowBody({ move }: { move: Move }) {
+export function HowBody({ move, loaded }: { move: Move; /** Whether this set is done with a weight in hand. */ loaded: boolean }) {
   const { tone, calm } = useEnv();
   return (
     <View style={{ gap: gap.s16 }}>
-      <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} easier={move.easier} tone="paper" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.howPerson} />
+      <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} easier={move.easier} load={loaded} tone="paper" person="one" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.howPerson} />
       <View style={{ gap: gap.s12 }}>{move.cues.map((c, i) => <View key={c} style={s.cue}><Txt role="heading" color={tone.action} style={s.cueNumber}>{i + 1}</Txt><Txt style={s.fill}>{c}</Txt></View>)}</View>
       <View style={{ gap: gap.s4 }}><Txt role="smallStrong">Why it is here</Txt><Txt soft>{move.why}</Txt></View>
       <View style={{ gap: gap.s4 }}><Txt role="smallStrong">When to end the set</Txt><Txt soft>While you could still do one or two more. If something hurts, leave this movement out.</Txt></View>

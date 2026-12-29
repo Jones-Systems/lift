@@ -10,7 +10,7 @@ import { EnvProvider, Room, useEnv } from './ui';
 import { Finished } from './workout-end';
 import { LeaveBody, PauseBody } from './workout-help';
 import { change, newSession, nextOpen, rowAt, sampleSession, setsDone, type Change, type Session } from './workout-model';
-import { BreathLight, Rail, Stage, TopRow, WorkoutClock, type Place } from './workout-parts';
+import { BreathLight, FrameContext, Rail, Stage, TopRow, WorkoutClock, type Frame, type Place } from './workout-parts';
 import { RestView } from './workout-rest';
 import { NoteLine, SetView } from './workout-set';
 import { haptic } from '../shared/motion';
@@ -23,7 +23,7 @@ let kept: { session: Session; seconds: number; plan: string } | null = null;
 const planOf = (a: Answers): string => buildPlan(a).map((m) => `${m.name} ${m.sets.length}`).join('|');
 
 export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () => void }) {
-  const { answers } = useFlow(), { look, calm, big, openSheet } = useEnv(), insets = useSafeAreaInsets();
+  const { answers } = useFlow(), { look, calm, big, openSheet } = useEnv(), insets = useSafeAreaInsets(), seen = useWindowDimensions(), [frame, setFrame] = useState<Frame>({ width: seen.width, height: seen.height });
   const [plan] = useState(() => planOf(answers)); if (kept && kept.plan !== plan) kept = null;
   const [resumed, setResumed] = useState(() => start === 'session' && !!kept), [clock] = useState(() => { const c = new WorkoutClock(start === 'session' ? kept?.seconds ?? 0 : start === 'rest' ? 92 : start === 'finished' ? 24 * 60 + 10 : 0); c.left = start === 'rest' ? REST : 0; return c; });
   const [session, send] = useReducer(change, null, () => (start === 'rest' || start === 'finished' ? sampleSession(answers, start) : (start === 'session' && kept?.session) || newSession(answers)));
@@ -51,11 +51,11 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
   const openLeave = () => openSheet({ title: 'Leave the workout?', testID: 'leave-sheet', body: <LeaveBody session={session} onOpen={hold} onClosed={carryOn} onStay={close} onLeave={leave} onEnd={then(() => send({ type: 'finish' }))} /> });
 
   const first = session.at.part === 0 && session.at.set === 0 && !session.from, stepBack = first ? null : () => act({ type: 'back' });
-  const { height } = useWindowDimensions(), glides = !big && height >= 640, [home, setHome] = useState<Place | null>(null), [away, setAway] = useState<Place | null>(null), [running, setRunning] = useState(false), { move } = session.parts[session.at.part];
+  const glides = !big && frame.height >= 640, [home, setHome] = useState<Place | null>(null), [away, setAway] = useState<Place | null>(null), [running, setRunning] = useState(false), { move } = session.parts[session.at.part];
   const along = useMemo(() => 0.2 + (session.at.part / Math.max(1, session.parts.length - 1)) * 0.6, [session.at.part, session.parts.length]);
   return (
     <EnvProvider tone={finished ? 'sand' : 'deep'} look={look} openSheet={openSheet}>
-      <View style={s.fill} testID="on16-workout">
+      <FrameContext.Provider value={frame}><View style={s.fill} testID="on16-workout" onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setFrame((old) => (old.width === width && old.height === height ? old : { width, height })); }}>
         <Room tone={finished ? 'sand' : 'deep'} look={look} along={finished ? 0.5 : along} calm={calm} />
         <BreathLight on={resting} moving={!paused} onTurn={setInward} />
         {finished ? <Finished session={session} seconds={clock.seconds} onBack={() => send(session.note ? { type: 'undo' } : { type: 'reopen' })} onDone={() => { kept = null; onLeave(); }} /> : (
@@ -64,13 +64,13 @@ export function Workout({ start, onLeave }: { start: WorkoutStart; onLeave: () =
             <Rail session={session} onGo={(to) => act({ type: 'go', to })} />
             {resumed ? <View style={s.resumed}><NoteLine text="You’re back where you left off" label="Start over" testID="on16-start-over" onUndo={() => { kept = null; clock.setSeconds(0); clock.setLeft(0); send({ type: 'reset', to: newSession(answers) }); setResumed(false); }} /></View> : null}
             <View style={s.fill} onLayout={(e) => { const { width, height: tall } = e.nativeEvent.layout; setHome((old) => old ?? { x: 0, y: 84, width, height: tall * 0.52 }); }}>
-              {glides && home ? <Stage home={home} away={away} small={resting} move={move.figure} mode={calm || (running && !resting) ? 'still' : 'play'} at={1} easier={move.easier} tone="deep" person="one" turnable={!resting} reduceMotion={calm} label={`${move.name}, shown by a person.${resting ? '' : ' Drag sideways to turn.'}`} testID="on16-workout-person" /> : null}
+              {glides && home ? <Stage home={home} away={away} small={resting} move={move.figure} mode={calm || (running && !resting) ? 'still' : 'play'} at={1} easier={move.easier} load={rowAt(session).load !== null} tone="deep" person="one" turnable={!resting} reduceMotion={calm} label={`${move.name}, shown by a person.${resting ? '' : ' Drag sideways to turn.'}`} testID="on16-workout-person" /> : null}
               {resting ? <RestView glides={glides} onPlace={setAway} session={session} send={act} clock={clock} inward={inward} onSkip={() => send({ type: 'rested' })} />
               : <SetView glides={glides} onPlace={setHome} onRunning={setRunning} session={session} send={act} paused={paused} onBack={stepBack} onNext={() => act({ type: 'on', resting: clock.left > 0 })} />}
             </View>
           </View>
         )}
-      </View>
+      </View></FrameContext.Provider>
     </EnvProvider>
   );
 }

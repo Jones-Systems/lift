@@ -228,7 +228,7 @@ export function moveOf(id: PersonMove, easier: boolean, load: boolean): Move {
     case 'hinge': return { furniture: null, tempo: [0.5, 2, 0.4, 1.7], sway: 0.4, view: { yaw: 62 * deg, pitch: 4 * deg }, pose: (r, d, s) => hinge(r, d, s, load) };
     case 'press': return { furniture: easier ? 'wall' : 'counterFront', tempo: [0.4, 1.9, 0.3, 1.6], sway: 0, view: { yaw: (easier ? -112 : 76) * deg, pitch: (easier ? 4 : 5) * deg }, pose: (r, d) => press(r, d, easier) };
     case 'row': return { furniture: null, tempo: [0.5, 1.4, 0.5, 1.9], sway: 0.3, view: { yaw: 54 * deg, pitch: 4 * deg }, pose: (r, d, s) => row(r, d, s, load) };
-    case 'heel': return { furniture: 'counterFront', tempo: [0.5, 1.4, 0.7, 1.8], sway: 0.4, view: { yaw: 112 * deg, pitch: 5 * deg }, pose: heel };
+    case 'heel': return { furniture: 'counterFront', tempo: [0.5, 1.4, 0.7, 1.8], sway: 0.4, view: { yaw: 104 * deg, pitch: 5 * deg }, pose: heel };
     case 'carry': return { furniture: null, tempo: [0, 3.4, 0, 0], round: true, sway: 0.3, view: { yaw: 32 * deg, pitch: 3 * deg }, pose: (r, d, s) => carry(r, d, s, load) };
     case 'curl': return { furniture: null, tempo: [0.4, 1.7, 0.3, 2], sway: 0.4, view: { yaw: 34 * deg, pitch: 3 * deg }, pose: (r, d, s) => curl(r, d, s, load) };
     default: return { furniture: easier ? 'counterSide' : null, tempo: [0, 6, 0, 0], round: true, sway: 1, view: { yaw: (easier ? -48 : 26) * deg, pitch: (easier ? 6 : 3) * deg }, pose: (r, _, s) => stand(r, s, easier) };

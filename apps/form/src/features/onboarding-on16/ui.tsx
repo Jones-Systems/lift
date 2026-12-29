@@ -1,7 +1,7 @@
 // The small set of parts every screen is made of. Their shared idea is a measuring instrument: a mark that glides to
 // the place you choose and settles there, and lines that are drawn from left to right.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextProps, type TextStyle, type ViewStyle, TextInput } from 'react-native';
+import { KeyboardAvoidingView, Linking, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextProps, type TextStyle, type ViewStyle, TextInput } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -41,7 +41,7 @@ function Light({ tone, id, x }: { tone: Tone; id: string; x: number }) {
   return (
     <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
       <Defs>
-        <RadialGradient id={id} cx={`${x * 100}%`} cy="6%" rx="120%" ry="78%">
+        <RadialGradient id={id} cx={`${x * 100}%`} cy="6%" r="50%">
           <Stop offset="0" stopColor={tone.light} stopOpacity={tone.glow} /><Stop offset="0.45" stopColor={tone.light} stopOpacity={tone.glow * 0.42} /><Stop offset="1" stopColor={tone.light} stopOpacity={0} />
         </RadialGradient>
       </Defs>
@@ -269,13 +269,13 @@ export function Sheet({ sheet, onClose, look }: { sheet: SheetContent | null; on
   if (!sheet) return null;
   return (
     <EnvContext.Provider value={light}>
-      <View style={[StyleSheet.absoluteFill, s.sheetRoom]} accessibilityViewIsModal testID={sheet.testID ?? 'on16-sheet'}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[StyleSheet.absoluteFill, s.sheetRoom]} accessibilityViewIsModal testID={sheet.testID ?? 'on16-sheet'}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: '#0c241fb0' }]} />
         <Reanimated.View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: light.tone.sheet, paddingBottom: insets.bottom + gap.s16 }, rise]}>
           <View style={s.sheetHead}><Txt role="heading" accessibilityRole="header" style={s.fill}>{sheet.title}</Txt><IconButton icon="x" label="Close" onPress={onClose} testID="on16-sheet-close" /></View>
           <ScrollView style={s.sheetScroll} contentContainerStyle={s.sheetBody} showsVerticalScrollIndicator={false}>{sheet.body}</ScrollView>
         </Reanimated.View>
-      </View>
+      </KeyboardAvoidingView>
     </EnvContext.Provider>
   );
 }

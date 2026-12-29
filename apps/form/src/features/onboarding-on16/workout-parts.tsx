@@ -1,15 +1,21 @@
 // Shared parts of the workout: its clock, the line of movements across the top, numbers with a large minus and plus,
 // and the light that follows an easy breath while resting.
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type ComponentProps } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Reanimated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { Icon, type IconName } from '../shared/icons';
-import type { PersonProps } from './body/contract';
 import { Person } from './body/Person';
 import { CAP, gap, needle, settle, size } from './settings';
 import { Txt, useEnv } from './ui';
 import { clockText, doneIn, type Part, type Session, type Spot } from './workout-model';
+
+/* ---------------- the frame ---------------- */
+
+export type Frame = Readonly<{ width: number; height: number }>;
+/** The room the workout really has, which on a large screen is less than the window. */
+export const FrameContext = createContext<Frame>({ width: 390, height: 844 });
+export const useFrame = (): Frame => useContext(FrameContext);
 
 /* ---------------- the clock ---------------- */
 
@@ -19,8 +25,8 @@ export class WorkoutClock {
   constructor(seconds = 0) { this.seconds = seconds; }
   readonly listen = (f: () => void): (() => void) => { this.heard.add(f); return () => { this.heard.delete(f); }; };
   private tell(): void { this.heard.forEach((f) => f()); }
-  /** Returns true at the moment a rest runs out. */
-  pass(dt: number, resting: boolean): boolean { this.seconds += dt; const was = this.left; if (resting) this.left = Math.max(0, was - dt); this.tell(); return resting && was > 0 && this.left === 0; }
+  /** Returns true once a rest has run out. */
+  pass(dt: number, resting: boolean): boolean { this.seconds += dt; if (resting) this.left = Math.max(0, this.left - dt); this.tell(); return resting && this.left === 0; }
   setLeft(n: number): void { this.left = Math.max(0, Math.min(600, n)); this.tell(); }
   setSeconds(n: number): void { this.seconds = n; this.tell(); }
 }
@@ -49,7 +55,7 @@ export const railEach = (screen: number, count: number): number => { const share
 export const RAIL_Y = 80;
 /** One large mark for each movement, and a short step for each of its sets. A step fills when its set is logged. */
 export function Rail({ session, onGo }: { session: Session; onGo: (to: Spot) => void }) {
-  const { calm } = useEnv(), { width } = useWindowDimensions(), scroll = useRef<ScrollView | null>(null), here = session.phase === 'rest' ? session.from?.part ?? session.at.part : session.at.part;
+  const { calm } = useEnv(), { width } = useFrame(), scroll = useRef<ScrollView | null>(null), here = session.phase === 'rest' ? session.from?.part ?? session.at.part : session.at.part;
   const each = railEach(width, session.parts.length), dense = each < 60;
   useEffect(() => { scroll.current?.scrollTo({ x: Math.max(0, (here - 1.5) * each), animated: !calm }); }, [here, each, calm]);
   return (
@@ -125,7 +131,7 @@ export function Amount({ id, value, big, unit, less, more, small }: { id: string
 
 export type Place = Readonly<{ x: number; y: number; width: number; height: number }>;
 /** One person for the whole workout. They glide between the large place of a set and the small one beside what comes next. */
-export function Stage({ home, away, small, ...person }: PersonProps & { /** The large place, which also sets how sharply they are drawn. */ home: Place; away: Place | null; small: boolean }) {
+export function Stage({ home, away, small, ...person }: ComponentProps<typeof Person> & { /** The large place, which also sets how sharply they are drawn. */ home: Place; away: Place | null; small: boolean }) {
   const { calm } = useEnv(), to = small && away ? 1 : 0, k = useSharedValue(to), x = away ? away.x + away.width / 2 - home.x - home.width / 2 : 0, y = away ? away.y + away.height / 2 - home.y - home.height / 2 : 0, size_ = away ? away.height / Math.max(1, home.height) : 1;
   useEffect(() => { k.value = calm ? to : withSpring(to, { damping: 25, stiffness: 140, mass: 1 }); }, [to, calm, k]);
   const move = useAnimatedStyle(() => ({ transform: [{ translateX: x * k.value }, { translateY: y * k.value }, { scale: 1 + (size_ - 1) * k.value }] }));

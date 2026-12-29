@@ -15,8 +15,9 @@ function join(parts: Solid[]): Solid { const out: Solid = { v: [], i: [] }; for 
 function grid(rows: number, cols: number, at: (i: number, j: number) => P, mat: number, open: (p: P) => number = () => 1, wrap = false): Solid {
   const v: number[] = [], i: number[] = [];
   for (let a = 0; a <= rows; a += 1) for (let b = 0; b <= cols; b += 1) {
-    const p = at(a, b), e = 1e-3, da = at(a + e, b), db = at(a - e, b), dc = at(a, wrap ? b + e : Math.min(cols, b + e)), dd = at(a, wrap ? b - e : Math.max(0, b - e));
-    const n = norm(cross([dc[0] - dd[0], dc[1] - dd[1], dc[2] - dd[2]], [da[0] - db[0], da[1] - db[1], da[2] - db[2]])); v.push(...p, ...n, mat, open(p));
+    const p = at(a, b), e = 1e-3, slope = (r: number): P => { const da = at(r + e, b), db = at(r - e, b), dc = at(r, wrap ? b + e : Math.min(cols, b + e)), dd = at(r, wrap ? b - e : Math.max(0, b - e)); return cross([dc[0] - dd[0], dc[1] - dd[1], dc[2] - dd[2]], [da[0] - db[0], da[1] - db[1], da[2] - db[2]]); };
+    // At the tip of a round end every point of a ring is the same one, so the slope is taken a little way in.
+    let m = slope(a); if (Math.hypot(...m) < 1e-13) m = slope(a < rows / 2 ? a + 0.3 : a - 0.3); v.push(...p, ...norm(m), mat, open(p));
   }
   const w = cols + 1; for (let a = 0; a < rows; a += 1) for (let b = 0; b < cols; b += 1) { const o = a * w + b; i.push(o, o + 1, o + w, o + 1, o + w + 1, o + w); }
   return { v, i };

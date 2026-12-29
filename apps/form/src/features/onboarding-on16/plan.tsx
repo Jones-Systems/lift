@@ -84,7 +84,7 @@ function MoveRow({ move, open, onOpen, onSwap, onAmount, undo }: { move: Move; o
       {undo ? <View style={s.swapped}><Txt role="small" soft style={s.fill}>Changed</Txt><Undo onPress={undo} testID="on16-undo-swap" /></View> : null}
       {open ? (
         <Opens style={s.detail}>
-          <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} tone="paper" easier={move.easier} person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.person} />
+          <Person move={move.figure} mode={calm ? 'still' : 'play'} at={1} tone="paper" easier={move.easier} load={move.sets.some((x) => x.load !== null)} person="two" turnable reduceMotion={calm} label={`${move.name}, shown by a person`} style={s.person} />
           <View style={s.sets}>{move.sets.map((x, i) => <View key={i} style={[s.set, { backgroundColor: tone.room }]}><Txt role="small" soft>{`Set ${i + 1}`}</Txt><Txt role="smallStrong">{setText(x, answers.unit)}</Txt></View>)}</View>
           <View style={s.amount}><Txt role="small" soft style={s.fill}>{move.sets[0].unit === 'sec' ? 'Seconds in each set' : 'Repetitions in each set'}</Txt><IconButton icon="minus" label="Fewer" onPress={() => onAmount(-1)} testID={`on16-less-${move.id}`} /><Txt role="heading" align="center" style={s.amountNumber}>{move.sets[0].amount}</Txt><IconButton icon="plus" label="More" onPress={() => onAmount(1)} testID={`on16-more-${move.id}`} /></View>
           <View style={{ gap: gap.s4 }}>{move.cues.map((c, i) => <View key={c} style={s.cue}><Txt role="smallStrong" color={tone.action}>{i + 1}</Txt><Txt role="small" style={s.fill}>{c}</Txt></View>)}</View>

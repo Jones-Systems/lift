@@ -1,7 +1,7 @@
 // The end of a workout: every set drawn as a line, the totals, one sentence about why it was worth doing, and the entry
 // that stays in the history.
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, interpolate, interpolateColor, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFlow } from './flow';
@@ -10,10 +10,10 @@ import { workoutName } from './plan';
 import { gap, size, toneOf } from './settings';
 import { Button, Help, IconButton, Txt, useEnv } from './ui';
 import { aimLine, amountText, doneIn, setsDone, setsPlanned, totalsOf, type Part, type Session, type Totals } from './workout-model';
-import { Arrive, railEach, RAIL_Y, useCount } from './workout-parts';
+import { Arrive, RAIL_Y, railEach, useCount, useFrame } from './workout-parts';
 
 export function Finished({ session, seconds, onBack, onDone }: { session: Session; seconds: number; onBack: () => void; onDone: () => void }) {
-  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useWindowDimensions(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.filter((p) => doneIn(p) > 0).length > 6, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
+  const { answers } = useFlow(), { openSheet, big, scale } = useEnv(), { height } = useFrame(), insets = useSafeAreaInsets(), totals = totalsOf(session, seconds, answers), n = setsDone(session), all = n >= setsPlanned(session), today = new Date(), small = height < 640, tight = small || session.parts.filter((p) => doneIn(p) > 0).length > 6, k = Math.min(scale, 1.35) * (small ? 0.84 : 1);
   const next = nextDays(answers.days, new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1), 1)[0], title = all ? 'Your first workout is done' : n ? 'Done for today' : 'Another day, then';
   const history = () => openSheet({ title: 'History', testID: 'history-sheet', body: <History session={session} totals={totals} today={today} /> });
   const actions = small && !big && n ? <View style={s.pair}><Button kind="soft" label="Done" onPress={onDone} testID="on16-workout-done" /><Button fill label="See history" a11y="Open it in your history" onPress={history} testID="on16-open-history" /></View> : (
@@ -22,14 +22,15 @@ export function Finished({ session, seconds, onBack, onDone }: { session: Sessio
       <Button kind={n ? 'plain' : 'main'} label="Done" onPress={onDone} testID="on16-workout-done" />
     </View>
   );
-  const inline = big;
+  const inline = big, lines = n ? <Lines parts={session.parts} tight={tight} top={52} /> : null;
   return (
     <View style={[s.fill, { paddingTop: insets.top }]}>
       <Dusk />
       <Arrive faint delay={260} style={s.top}><IconButton icon="arrow-left" label={all ? 'Back to the last set' : 'Back to the workout'} onPress={onBack} testID="on16-reopen" /><Txt role="smallStrong" soft align="center" style={s.fill}>{big ? dateText(today) : `${DAYS[(today.getDay() + 6) % 7].name}, ${dateText(today)}`}</Txt><View style={s.helpRoom}><Help title="The days after" testID="on16-help-after">{['Some soreness over the next days is common. Lighter work is fine meanwhile.', 'A missed week is fine too. You pick up near where you were.', 'If something hurts in a way you don’t expect, or it gets worse, stop and contact a clinician. Form can’t assess symptoms.']}</Help></View></Arrive>
       <ScrollView style={s.fill} contentContainerStyle={[s.column, !inline && s.spread, !n && s.alone, { paddingBottom: inline ? insets.bottom + gap.s16 : gap.s8 }]} showsVerticalScrollIndicator={false} testID="on16-finished">
-        {n ? <Lines parts={session.parts} tight={tight} top={52} /> : null}
+        {big ? null : lines}
         <Arrive y={14} delay={500} faint style={s.head}><Txt role="title" accessibilityRole="header" style={{ fontSize: 28 * k, lineHeight: 34 * k }}>{title}</Txt><Txt>{aimLine(session, answers)}</Txt></Arrive>
+        {big ? lines : null}
         {n ? <Arrive faint delay={560}><Numbers totals={totals} unit={answers.unit} delay={640} /></Arrive> : null}
         <Arrive faint delay={620}><Txt role="small" soft>{`${n ? 'Some soreness over the next days is common, and a missed week is fine.' : 'A missed week is fine.'}${next ? ` Your next day is ${DAYS.find((d) => d.id === next.day)!.name}, ${dateText(next.date)}.` : ''}`}</Txt></Arrive>
         {inline ? actions : null}
@@ -67,10 +68,10 @@ function SetLine({ part, order, tight, origin, onPlace }: { part: Part; order: n
 }
 /** The lowest line leaves first, so none of them crosses a name that can already be read. */
 function Lines({ parts, tight, top }: { parts: readonly Part[]; tight: boolean; top: number }) {
-  const { width: screen } = useWindowDimensions(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), each = railEach(screen, parts.length), shown = parts.map((part, i) => ({ part, i })).filter((x) => doneIn(x.part) > 0), all = own !== null && shown.every((x) => rows[x.i]), later = parts.length - shown.length;
+  const { width: screen } = useFrame(), { big } = useEnv(), [own, setOwn] = useState<number | null>(null), [rows, setRows] = useState<Record<number, { y: number; width: number }>>({}), each = railEach(screen, parts.length), shown = parts.map((part, i) => ({ part, i })).filter((x) => doneIn(x.part) > 0), all = own !== null && shown.every((x) => rows[x.i]), later = parts.length - shown.length;
   return (
     <View style={{ gap: tight ? gap.s4 : gap.s20 }} testID="on16-lines" onLayout={(e) => { const { y } = e.nativeEvent.layout; setOwn((old) => old ?? y); }}>
-      {shown.map(({ part: p, i }, n) => <SetLine key={p.key} part={p} order={shown.length - 1 - n} tight={tight} origin={all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
+      {shown.map(({ part: p, i }, n) => <SetLine key={p.key} part={p} order={shown.length - 1 - n} tight={tight} origin={all && big ? { x: 0, y: 0, width: 24 } : all ? { x: gap.s16 + i * each - size.gutter + 22, y: RAIL_Y - top - (own ?? 0) - rows[i].y, width: each - 30 } : null} onPlace={(y, width) => setRows((old) => (old[i] ? old : { ...old, [i]: { y, width } }))} />)}
       {later ? <Txt role="small" soft>{later === 1 ? 'One movement is there for next time.' : `${later} movements are there for next time.`}</Txt> : null}
     </View>
   );

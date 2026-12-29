@@ -243,7 +243,8 @@ export class PersonRenderer {
     this.draw(surf, dressed, vp, svp);
     if (s.furniture || s.bells.length) {
       const p = this.program('prop', VS_PROP, FS_PROP); gl.useProgram(p.p); lit(p); gl.uniform1f(p.u('uFade'), s.furniture && !s.furniture.startsWith('chair') ? 1 : 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform3fv(p.u('uColors'), [WOOD, s.room.linen, s.room.stone, s.room.front, IRON, GRIP, s.room.wall].flatMap(rgb));
-      this.props(p, s, vp, svp); gl.disable(gl.BLEND);
+      // Where a counter runs out softly only its nearest side may show, so depth goes first.
+      gl.colorMask(false, false, false, false); this.props(p, s, vp, svp); gl.colorMask(true, true, true, true); this.props(p, s, vp, svp); gl.disable(gl.BLEND);
     }
     gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST);
   }

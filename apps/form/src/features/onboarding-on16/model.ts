@@ -240,7 +240,7 @@ type Draft = Omit<Move, 'options' | 'sets'> & { amount: number; unit?: 'sec'; lo
 const same = (count: number, d: Draft): WorkSet[] => Array.from({ length: count }, (_, i) => ({
   // The first set of a loaded movement is lighter; the last bodyweight set asks for a little less.
   amount: d.unit === 'sec' || d.load ? d.amount : Math.max(1, i === count - 1 && count > 2 ? d.amount - 1 : d.amount),
-  unit: d.unit ?? 'reps', load: d.load ? Math.max(1, d.load - (i === 0 ? 2 : 0)) : null,
+  unit: d.unit ?? 'reps', load: d.load ? (i === 0 ? Math.max(Math.min(d.load, 3), d.load - 2) : d.load) : null,
 }));
 
 const YOURS = 'You chose this one';
@@ -288,7 +288,7 @@ export function buildPlan(a: Answers): Move[] {
 
   const lean: Record<'hinge' | 'carry' | 'heel', Draft[]> = {
     hinge: [hinge, { ...hinge, id: 'hinge2', name: `Hip hinge, holding the ${support}`, easier: true, load: null, from: YOURS, cues: [`One hand on the ${support}`, 'Send your hips back a little way', 'Stand up by pushing the floor away'] }],
-    carry: [carry, { ...carry, id: 'march', name: 'March, holding on', easier: true, load: null, why: 'It trains steady steps, with something solid beside you.', from: YOURS, cues: [`Fingertips on the ${support}`, 'Lift one knee, then the other', 'Stand tall'] }],
+    carry: [carry, { ...carry, id: 'march', name: 'Slow march, a few steps', easier: true, amount: 15, load: null, why: 'The same steady steps, without weight and for half as long.', from: YOURS, cues: [`Stay beside the ${support}`, 'Lift one knee, then the other', 'Stand tall'] }],
     heel: [heel, { ...heel, id: 'heel2', name: 'Heel raise, half height', from: YOURS, cues: [`Both hands on the ${support}`, 'Rise halfway onto your toes', 'Lower slowly'] }],
   };
   const lead = a.aim === 'ease' ? 'carry' : a.aim === 'active' ? 'heel' : 'hinge', rest = (['hinge', 'carry', 'heel'] as const).filter((k) => k !== lead);
