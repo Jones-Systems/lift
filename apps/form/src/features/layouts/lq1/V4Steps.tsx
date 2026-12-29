@@ -42,7 +42,7 @@ function Climb() {
 
       {change && !work ? null : (
         <ScrollView ref={roll} horizontal showsHorizontalScrollIndicator={false} style={[{ flexGrow: 0 }, high(tall + 34)]} contentContainerStyle={[pad(0, Z.edge), row(6, { alignItems: 'flex-end' })]}>
-          {steps.map((x, i) => { const over = i < now && (work || half), on = i === now && work, next = i === now && !work && half, tap = work && warming && i > now && !x.warm; return (
+          {steps.map((x, i) => { const over = i < now, on = i === now && work, next = i === now && !work && now > 0, tap = work && warming && i > now && !x.warm; return (
             <Tap key={i} label={`${x.warm ? 'Warm-up' : `Set ${i - ramp.length + 1}`}, ${setText(x)}${over ? ', done' : ''}`} plain off={!(tap || (work && x.warm && i < now))} on={() => act({ type: 'warm', done: x.warm ? i : ramp.length, now: Date.now() })} style={[box(W, heightOf(x.load) + 26), { justifyContent: 'flex-end' }]}>
               <View style={[high(26), { alignItems: 'center' }]}>{over ? <Icon g="check" size={18} c="steel" /> : on || next ? <View style={[box(9), rad(5), bg(skin.live), up(7)]} /> : null}</View>
               <View style={[flex(), { alignItems: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderBottomLeftRadius: 10, borderBottomRightRadius: 10 }, bg(on ? skin.deep : over ? skin.line : skin.tint), pad(12, 4), glide('background-color', Z.calm)]}>
@@ -61,7 +61,7 @@ function Climb() {
               {warming ? <Quiet small say={`Skip to ${move.load} lb`} fill={false} tone="steel" on={() => act({ type: 'warm', done: ramp.length, now: Date.now() })} testID="skip-warm" /> : <><Nudge of="reps" /><Nudge of="load" /></>}
             </View>
           </>
-        ) : <Main say={half ? 'Continue' : 'Start'} sub={half ? undefined : move.ramp.length ? `with ${move.ramp[0].load} lb` : undefined} on={() => act({ type: 'start' })} style={up(12)} />}
+        ) : <Main say={half ? 'Continue' : 'Start'} sub={half ? undefined : ramp.length > warm ? `with ${ramp[warm].load} lb` : undefined} on={() => act({ type: 'start' })} style={up(12)} />}
       </View>
     </View>
   );
