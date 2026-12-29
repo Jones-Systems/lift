@@ -41,7 +41,7 @@ export function Exercises({ plan, width, open }: { plan: Plan; /** Room between 
       {plan.moves.map((move, i) => (
         <Rise key={move.id} index={i} from="side">
           <Tap accessibilityLabel={`${move.name}, ${inPlan(move)} reps`} accessibilityHint="Shows how it goes" onPress={() => open(move)} style={[s.tile, { width: cell }]}>
-            <View style={[s.picture, { backgroundColor: ground.panel, height: t.exercise.picture }]}><Still move={move} size={cell} height={t.exercise.picture} /></View>
+            <View style={[s.picture, { backgroundColor: ground.panel, height: t.exercise.picture }]}><Still move={move} size={cell} height={t.exercise.picture - d.gap.md} /></View>
             <View>
               <Txt role="small" style={s.name}>{move.name}</Txt>
               <Txt role="small" tone="muted">{inPlan(move)}</Txt>
@@ -87,7 +87,7 @@ export function SnackStrip({ open }: { open(id: string): void }) {
       {snacksFor(profile).map((idea, i) => (
         <Rise key={idea.id} index={i} from="side">
           <Tap accessibilityLabel={`${unbroken(idea.name)}, ${lengthOf(idea)}`} onPress={() => open(idea.id)} style={[s.tile, { width: t.snack.width * scale }]}>
-            <View style={[s.picture, { backgroundColor: ground.panel, height: t.snack.picture }]}><Still move={idea} size={t.snack.width * scale} height={t.snack.picture} /></View>
+            <View style={[s.picture, { backgroundColor: ground.panel, height: t.snack.picture }]}><Still move={idea} size={t.snack.width * scale} height={t.snack.picture - d.gap.md} /></View>
             <View>
               <Txt role="strong">{unbroken(idea.name)}</Txt>
               <Txt role="small" tone="muted">{lengthOf(idea)}</Txt>
