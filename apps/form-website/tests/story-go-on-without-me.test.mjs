@@ -41,7 +41,7 @@ test('every scene can be linked to, is described and is named once', () => {
   const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, 'ids must be unique');
   const scenes = ['young', 'full', 'life', 'slower', 'notyet', 'putaway', 'turn', 'told', 'plan', 'back'];
-  for (const id of [...scenes, 'form', 'life-2', 'life-3', 'turn-2', 'told-2', 'told-3', 'told-4', 'plan-2', 'plan-3', 'back-3']) assert.ok(ids.includes(id), id);
+  for (const id of [...scenes, 'form', 'full-3', 'life-2', 'turn-2', 'told-2', 'told-3', 'told-4', 'plan-2', 'plan-3', 'back-3', 'back-4']) assert.ok(ids.includes(id), id);
   assert.deepEqual([...html.matchAll(/data-scene="([^"]*)"/g)].map(match => match[1]), scenes);
   for (const id of scenes) assert.ok(html.includes(`aria-labelledby="${id}-title"`) && ids.includes(`${id}-title`), id);
   assert.equal((html.match(/<h1[ >]/g) ?? []).length, 1);
@@ -101,6 +101,12 @@ test('the example starts finished and each phrase changes the session in words',
   assert.equal(toSession(say(short, 'long')).minutes, 50);
   assert.equal(marks(say(START, 'none')).push, 'swapped');
   assert.equal(toSession(say(START, 'easy')).title, 'Mobility and breath');
+  // An easy day takes back what contradicts it, and the other way round. Undo returns to what was said before.
+  const before = say(say(START, 'long'), 'none');
+  assert.deepEqual(say(before, 'easy'), {time: null, kit: null, easy: true});
+  assert.deepEqual(before, {time: 50, kit: 'bodyweight', easy: false});
+  assert.deepEqual(say(say(START, 'short'), 'easy'), {time: 20, kit: null, easy: true});
+  for (const id of ['long', 'gym', 'none']) assert.equal(say(say(START, 'easy'), id).easy, false, id);
   for (const phrase of PHRASES) {
     assert.deepEqual(say(say(START, phrase.id), phrase.id), START, 'saying it again takes it back');
     assert.ok(whyLine(say(START, phrase.id), phrase.part).length > 20);

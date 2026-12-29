@@ -8,7 +8,7 @@
     "A new page that follows a hiker, a basketball player and a dancer from their twenties to their late sixties.",
     "Every person is a real-looking 3D adult lit like a studio photograph, with calm clothes and even light.",
     "The story is told by what they say to each other, a few words at a time, beside whoever is talking.",
-    "You only scroll; the view slides sideways from one person to the next.",
+    "You only scroll; the view slides sideways from one person to the next, and each line stays long enough to read.",
     "At the turn, warm light crosses the whole screen while the hiker rises from a bench as you scroll.",
     "At the end, tap a phrase about your day and the example session changes, with Undo beside it."
   ],
@@ -19,7 +19,7 @@
     {"title": "Then life happens", "path": "variations/go-on-without-me/#life"},
     {"title": "Go on without me", "path": "variations/go-on-without-me/#slower"},
     {"title": "Not today", "path": "variations/go-on-without-me/#notyet"},
-    {"title": "One day you stop saying it", "path": "variations/go-on-without-me/#putaway-3"},
+    {"title": "One day you stop saying it", "path": "variations/go-on-without-me/#putaway"},
     {"title": "It doesn't have to be this way", "path": "variations/go-on-without-me/#turn"},
     {"title": "Wait for me", "path": "variations/go-on-without-me/#turn-2"},
     {"title": "What the studies found", "path": "variations/go-on-without-me/#told-3"},

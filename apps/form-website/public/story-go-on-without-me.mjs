@@ -21,7 +21,11 @@ export const toSession = said => buildSession({mode: said.easy ? 'calm' : 'stren
 export function say(said, id) {
   const phrase = PHRASES.find(item => item.id === id);
   if (!phrase) throw new RangeError('Unknown phrase');
-  return {...said, [phrase.part]: said[phrase.part] === phrase.value ? START[phrase.part] : phrase.value};
+  if (said[phrase.part] === phrase.value) return {...said, [phrase.part]: START[phrase.part]};
+  // An easy day needs no equipment and lasts thirty minutes at most, so what contradicts it is taken back.
+  if (id === 'easy') return {...said, easy: true, kit: START.kit, time: said.time > 30 ? START.time : said.time};
+  const easy = said.easy && phrase.part !== 'kit' && !(phrase.value > 30);
+  return {...said, easy, [phrase.part]: phrase.value};
 }
 
 const usual = new Map(buildSession(BASE).blocks.map(block => [block.id, block]));
@@ -102,12 +106,13 @@ function startExample(root) {
 const clamp = (value, low = 0, high = 1) => Math.min(high, Math.max(low, value));
 const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 // Slower still at both ends, so a look seems to settle before its rest and linger after it.
-const glide = value => { const t = clamp(value); return t * t * t * (t * (t * 6 - 15) + 10); };
+const glide = value => { const t = clamp((value - 0.08) / 0.84); return t * t * t * (t * (t * 6 - 15) + 10); };
 const mix = (from, to, amount) => from + (to - from) * amount;
-export const HAND = 36; // hundredths of the screen height in which two scenes trade places
+export const HAND = 28; // hundredths of the screen height in which two scenes trade places
 const AWAY = 112;     // how far a scene slides out of view, in hundredths of the width
 const AHEAD = 300;    // pictures load this far before their turn, in hundredths of the height
 const PATIENCE = 2500; // milliseconds that words wait for their picture
+const LINGER = 5;     // how far words lag behind their picture, in hundredths of the width
 const SEEN = 130;     // nothing further out than this can show, even a wide picture on a phone
 
 /** Splits spoken lines into words that arrive one after another. Readers keep the whole line. */
@@ -118,8 +123,8 @@ function splitWords(node) {
   spoken.className = 'spoken';
   spoken.setAttribute('aria-hidden', 'true');
   // Longer lines speak a little faster, so any line has arrived within about half a second.
-  const beat = Math.min(quick ? 55 : 75, 440 / text.split(' ').length);
-  let time = quick ? 0 : 60;
+  const beat = Math.min(55, 300 / text.split(' ').length);
+  let time = quick ? 0 : 40;
   for (const child of [...node.childNodes]) {
     if (child.nodeType !== Node.TEXT_NODE) { spoken.append(child); continue; }
     for (const piece of child.data.split(/(\s+)/)) {
@@ -153,7 +158,7 @@ function startStory(root) {
     const items = [...node.querySelectorAll('.item')].map(item => ({
       node: item, look: looks[number(item, 'look') ?? Number(item.closest('.look')?.dataset.n)], rate: number(item, 'rate') ?? 1,
       xs: [number(item, 'x'), number(item, 'mx')], groups: [number(item, 'g'), number(item, 'mg')], lift: number(item, 'mlift') ?? 0, small: number(item, 'mscale'),
-      isPicture: item.classList.contains('who'), isFinding: item.classList.contains('finding'), stay: item.classList.contains('talk') ? 32 : 36, wideOnly: item.classList.contains('wide-only')
+      isPicture: item.classList.contains('who'), isFinding: item.classList.contains('finding'), stay: 50, pinned: item.dataset.pinned !== undefined, wideOnly: item.classList.contains('wide-only')
     }));
     const together = looks.find(look => look.wides[0]);
     for (const item of items) if (together && item.isPicture && item.groups[0] !== undefined) item.together = together;
@@ -161,7 +166,7 @@ function startStory(root) {
     const words = [...node.querySelectorAll('[data-speak]')].map(say => {
       const item = items.find(entry => entry.node.contains(say));
       const at = number(say, 'at');
-      return {node: say, look: item.look, from: at === undefined ? item.look.start - item.look.travel * 0.42 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false,
+      return {node: say, look: item.look, from: at === undefined ? item.look.start - item.look.travel * 0.6 : item.look.start + at, pause: number(say, 'pause') ?? 0, by: item.look.start + (number(say, 'by') ?? Infinity), since: null, on: false,
         span: say.dataset.to ? [item.look.start + number(say, 'from'), item.look.start + number(say, 'to')] : null, parts: null, said: -1};
     });
     const strips = [...node.querySelectorAll('.window[data-frames]')].map(strip => {
@@ -170,9 +175,9 @@ function startStory(root) {
       // A movement tied to the scroll plays just before and during the rest, unless it names its own stretch.
       const span = [start + (number(strip, 'from') ?? -travel / 2), start + (number(strip, 'to') ?? rest + travel / 2)];
       const {strip: file, first} = strip.dataset;
-      return item.strip = {node: strip, item, file, first, still: strip.querySelector('img').getAttribute('src'), pose: 0, image: null, frames: number(strip, 'frames'), best: number(strip, 'best'), fps, period, scrub: !fps && !period, settles: strip.dataset.settles !== undefined, span, clock: 0, frame: -1};
+      return item.strip = {node: strip, item, file, first, still: strip.querySelector('img').getAttribute('src'), pose: 0, image: null, frames: number(strip, 'frames'), best: number(strip, 'best'), fps, period, scrub: !fps && !period, last: number(strip, 'last') ?? number(strip, 'frames') - 1, walk: strip.dataset.walk, stride: 0, walked: 0, span, clock: 0, frame: -1};
     });
-    return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), apart: node.dataset.apart !== undefined, away: AWAY, looks, items, words, strips, top: 0, end: 0, live: null};
+    return {node, index, id: node.dataset.scene, deep: node.classList.contains('deep'), stage: node.querySelector('.stage'), note: node.querySelector('.note'), out: number(node, 'out'), apart: node.dataset.apart !== undefined, flow: node.dataset.flow !== undefined, away: AWAY, looks, items, words, strips, top: 0, end: 0, live: null};
   });
   for (const scene of scenes) for (const strip of scene.strips) strip.scene = scene;
   for (const scene of scenes) for (const word of scene.words) { splitWords(word.node); if (word.span) word.parts = [...word.node.querySelectorAll('.word')]; }
@@ -189,6 +194,8 @@ function startStory(root) {
       // Two scenes that show the same person stay a full screen apart.
       const edges = scene.items.filter(item => item.isPicture && item.look === scene.looks[0]).map(item => item.node.offsetLeft / wide);
       scene.away = scene.apart ? AWAY : clamp(102 - Math.min(...edges), 40, AWAY);
+      // Two steps of a walk cover a little more than half the walker's height.
+      for (const {item, walk} of scene.strips) if (walk) item.strip.stride = 0.58 * item.node.offsetHeight / Number(getComputedStyle(item.node).getPropertyValue('--r')) / wide;
     }
   }
 
@@ -203,6 +210,8 @@ function startStory(root) {
     const {looks} = scene, first = looks[0], final = looks.at(-1);
     if (scene.index && t < first.start) return {cam: first.cams[side] - scene.away * (1 - glide(t / first.start)), back: 0, scale: 1};
     if (scene.out && t > scene.end) return {cam: final.cams[side] + AWAY * glide((t - scene.end) / scene.out), back: final.wides[side] ? 1 : 0, scale: final.wides[side] ?? 1};
+    // One movement past everything, softly begun and ended.
+    if (scene.flow) return {cam: mix(first.cams[side], final.cams[side], smooth((t - first.start) / (final.start - first.start))), back: 0, scale: 1};
     let index = 0;
     while (index < looks.length - 1 && t >= looks[index + 1].start - looks[index + 1].travel) index++;
     const now = looks[index], before = looks[index - 1];
@@ -260,14 +269,14 @@ function startStory(root) {
     const done = () => { fetching = false; load(); wake(); };
     strip.asked = fetching = true;
     image.className = 'strip';
-    image.alt = '';
+    image.alt = strip.node.querySelector('img').alt;
     image.src = strip.file;
     fetchNow(image).then(() => {
       if (!active) { strip.asked = false; return; }
       strip.node.style.setProperty('--frames', strip.frames);
       strip.image = image;
       strip.item.moves = true;
-      setFrame(strip, strip.pose);
+      setFrame(strip, strip.walk ? strip.step ?? strip.pose : strip.pose);
       strip.clock = strip.fps ? strip.pose / strip.fps : strip.period ? Math.acos(1 - 2 * strip.pose / (strip.frames - 1)) * strip.period / (2 * Math.PI) : 0;
       strip.node.append(image);
       strip.node.classList.add('moving');
@@ -280,6 +289,24 @@ function startStory(root) {
     look.since ??= time;
     if (time - look.since > PATIENCE) return !(look.ready = true);
     return waiting = true;
+  }
+
+  // Walkers never step on the spot: the frame follows the ground they have covered, and they end on
+  // their best frame. Returns how far they still are from their place, in hundredths of the width.
+  function stepForward(strip, shift, t, step) {
+    const {look} = strip.item, {stride, frames} = strip;
+    let covered = 0, away = 0;
+    // The view slides exactly as fast as she walks.
+    if (strip.walk === 'slide') covered = -shift;
+    // One step, tied to the scroll, while the view arrives.
+    if (strip.walk === 'arrive') away = covered = -stride / 2 * (1 - smooth((t - look.start + look.travel * 0.7) / (look.travel * 0.7 + look.rest * 0.4)));
+    // The end of a step, as soon as the movement is there.
+    if (strip.walk === 'start') {
+      if (strip.image && !paused && strip.walked < 1) { strip.walked = Math.min(1, strip.walked + step / 650); playing = true; }
+      away = covered = -stride * 4 / frames * (1 - strip.walked) ** 1.6;
+    }
+    strip.step = ((Math.round(covered / stride * frames) + strip.best) % frames + frames) % frames;
+    return away;
   }
 
   function draw(position, time, step) {
@@ -305,15 +332,20 @@ function startStory(root) {
       for (const item of scene.items) {
         const home = item.look.cams[side];
         let shift = (home - at.cam) * item.rate, size = 1, lift = 0;
-        if (item.wideOnly) { shift = Math.min(0, final.cams[side] - at.cam) * item.rate; item.node.style.opacity = smooth(at.back * 2 - 1); }
+        const walk = item.strip?.walk;
+        if (walk) shift += stepForward(item.strip, shift, t, step);
+        if (item.pinned) shift = (t < scene.looks[0].start ? scene.looks[0].cams[side] - at.cam : t > scene.end ? final.cams[side] - at.cam : 0) * item.rate;
+        if (item.wideOnly) { shift = Math.min(0, final.cams[side] - at.cam) * item.rate; item.node.style.opacity = smooth(at.back * 1.7 - 0.4); }
         else if (at.back && item.isPicture && item.groups[side] !== undefined) {
           shift = mix(shift, item.groups[side] - item.xs[side] - Math.max(0, at.cam - final.cams[side]), at.back);
           size = mix(1, side ? item.small ?? at.scale : at.scale, at.back);
           lift = side ? -item.lift * at.back : 0;
         } else if (!item.isPicture) {
-          // Words that have been said fade as they pass, so each rest shows one clear picture.
-          const passed = 1 - smooth((-shift - item.stay) / 20);
-          item.node.style.opacity = item.isFinding && held(item.look, time) ? 0 : final.wides[side] ? passed * (1 - smooth(at.back * 2.4)) : passed;
+          // Words start a moment after their picture and settle a moment before it, which leaves longer to read.
+          if (!item.pinned) shift -= LINGER * Math.tanh(shift / LINGER) * (1 - smooth(Math.abs(shift) / 70));
+          // Words stay solid while they slide off with their speaker, until the next picture is halfway in.
+          const passed = 1 - smooth((-shift - item.stay) / 16);
+          item.node.style.opacity = item.isFinding && held(item.look, time) ? 0 : final.wides[side] ? passed * (1 - smooth(at.back * 3 - 0.6)) : passed;
         }
         item.seen = Math.abs(shift) < SEEN;
         const gone = !item.seen;
@@ -328,16 +360,15 @@ function startStory(root) {
         const {frames, span} = strip;
         if (!strip.image) continue;
         if (strip.scrub) {
-          const wanted = Math.round(clamp((t - span[0]) / (span[1] - span[0])) * (frames - 1)), gap = wanted - strip.frame;
+          const wanted = Math.round(clamp((t - span[0]) / (span[1] - span[0])) * strip.last), gap = wanted - strip.frame;
           // A strip that arrives late catches up with the scroll frame by frame.
           if (strip.level || !strip.item.seen || Math.abs(gap) < 2) { strip.level = true; setFrame(strip, wanted); }
           else { playing = true; strip.clock += step; if (strip.clock > 34) { strip.clock = 0; setFrame(strip, strip.frame + Math.sign(gap)); } }
           continue;
         }
+        if (strip.walk) { setFrame(strip, strip.step); continue; }
         // Each picture keeps its own clock, which stands still while it is paused or out of view.
         if (paused || !strip.item.seen) continue;
-        // Walkers come to a stand once everyone is in view together.
-        if (strip.settles && at.back === 1 && strip.frame === strip.best) continue;
         playing = true;
         strip.clock += step / 1000;
         setFrame(strip, strip.fps ? Math.floor(strip.clock * strip.fps) % frames : Math.round((1 - Math.cos(2 * Math.PI * strip.clock / strip.period)) / 2 * (frames - 1)));
