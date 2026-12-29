@@ -172,18 +172,19 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
    * Show `counts` slabs in the four stacks at `minutes` thickness, framed for `period`.
    * New slabs arrive one after another; slabs no longer there lift away from the top first.
    */
-  function show({counts: next, minutes, period, tallest}, {instant = false, pace = 1} = {}) {
+  function show({counts: next, minutes, period, tallest}, {instant = false, together = false, pace = 1} = {}) {
     const now = performance.now(), quick = instant || still();
     let arriving = 0, leaving = 0;
     for (let t = 0; t < 4; t++) for (let i = 0; i < slab[t].length; i++) { const goal = i < next[t] ? 1 : 0; if (goal && slab[t][i].goal === 0) arriving++; if (!goal && slab[t][i].goal === 1) leaving++; }
     const gapIn = Math.min(130, 1900 / Math.max(arriving, 1)) * pace, gapOut = Math.min(40, 500 / Math.max(leaving, 1));
+    // The opening fills one stack after another; a changed plan answers in all four at once.
     let inOrder = 0, outOrder = 0;
-    for (let t = 0; t < 4; t++) for (let i = 0; i < slab[t].length; i++) {
+    for (let t = 0; t < 4; t++) { if (together) { inOrder = t * 1.5; outOrder = leaving * .75 + t; } for (let i = 0; i < slab[t].length; i++) {
       const s = slab[t][i], goal = i < next[t] ? 1 : 0;
       if (quick) { Object.assign(s, {goal, p: goal, from: goal, start: 0}); continue; }
       if (goal === s.goal) continue;
-      Object.assign(s, {goal, from: s.p, time: goal ? 520 : 300, start: goal ? now + 120 + gapIn * inOrder++ : now + gapOut * (leaving - 1 - outOrder++)});
-    }
+      Object.assign(s, {goal, from: s.p, time: goal ? 520 : 300, start: goal ? now + (together ? 40 : 120) + gapIn * inOrder++ : now + gapOut * Math.max(0, leaving - 1 - outOrder++)});
+    } }
     counts = next;
     thick = quick ? {now: minutes, from: minutes, to: minutes, start: 0} : {...thick, from: thick.now, to: minutes, start: now};
     const last = {one: 0, week: 0, month: 0, half: 1, year: 3}[period], top = tallest * minutes * PER_MINUTE;

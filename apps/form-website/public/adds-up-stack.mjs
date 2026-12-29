@@ -16,8 +16,8 @@ const scene = createScene(canvas, {
     const near = {one: 0, week: 0, month: 0, half: 1, year: 3}[period];
     // Where the stacks stand close together only the ends are labelled, so no two labels meet.
     const totals = stacks.map((stack, i) => hoursTight(stacks.slice(0, i + 1).reduce((sum, item) => sum + item.amount, 0) * store.state.minutes));
-    const size = canvas.clientWidth < 560 ? 8.9 : 10.4, widest = Math.max(...totals.slice(0, near + 1).map(text => text.length), 10) * size;
-    const gap = Math.min(...stacks.slice(1, near + 1).map((stack, i) => stack.foot.x - stacks[i].foot.x)), roomy = near > 0 && gap > widest * 1.02;
+    const small = canvas.clientWidth < 560, widest = Math.max(Math.max(...totals.slice(0, near + 1).map(text => text.length)) * (small ? 8.9 : 10.4), small ? 78 : 88);
+    const gap = Math.min(...stacks.slice(1, near + 1).map((stack, i) => stack.foot.x - stacks[i].foot.x)), roomy = near > 0 && gap > widest;
     stacks.forEach((stack, i) => {
       const tag = tags[i], total = tag.firstElementChild, name = tag.lastElementChild;
       const on = i <= near && period !== 'one' && period !== 'week' && period !== 'month';
@@ -66,7 +66,7 @@ bindControls(store, {
 });
 store.subscribe((state, change) => {
   stop(); say();
-  show(state.missed !== change.before.missed || playing < 0 ? 'year' : period === 'one' ? 'year' : period);
+  show(state.missed !== change.before.missed || period === 'one' ? 'year' : period, {together: true});
   phone.done = Math.min(phone.done, goalOf(state)); phone.added = 0; paintPhone();
 });
 document.addEventListener('click', event => {

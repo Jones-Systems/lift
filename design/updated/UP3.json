@@ -6,7 +6,11 @@
   "state": "draft",
   "summary": "Start from an ordinary day, put short sessions into the moments where they fit, and watch the year grow beside it.",
   "changes": [
-    "The words and the sums are in place. The picture and the controls are still being built."
+    "Tap a moment in the day to put a short session there, then change its minutes and its days a week.",
+    "The day is drawn to its true length, so you can see how thin these sessions really are.",
+    "The year stays in view and grows as you add, change or take out a session.",
+    "Missed weeks are part of the example, and the total keeps climbing after them.",
+    "The phone shows today, this week and the year so far on the Progress page."
   ],
   "build": "cd apps/form-website && node build.mjs build/site (output folder: apps/form-website/build/site)",
   "screens": [

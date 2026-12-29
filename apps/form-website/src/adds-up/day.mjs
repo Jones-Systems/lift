@@ -24,7 +24,7 @@ ${note}
 };
 
 const picture = shape(weeklyOf(plan), kept, scale);
-const marks = [0, 1, 2].map(i => `<span class="yr-mark" style="top:${(i / 3 * 100).toFixed(2)}%"><i data-mark="${i}">${scale * (3 - i) / 3} hours</i></span>`).join('');
+const marks = [0, 1, 2, 3].map(i => `<span class="yr-mark" style="top:${i * 25}%"><i data-mark="${i}">${scale * (4 - i) / 4} hours</i></span>`).join('');
 const layer = ({id, area, edge}) => `<g data-layer="${id}" style="--tone:var(--t-${id})"><path class="yr-area" d="${area}"/><path class="yr-edge" d="${edge}"/></g>`;
 const off = new Set(missedWeeks(plan.missed));
 const mask = `<mask id="yr-off" maskUnits="userSpaceOnUse" x="0" y="0" width="1040" height="1000"><rect width="1040" height="1000" fill="#fff"/><g data-off>${missedWeeks(12).map(week => `<rect data-week="${week}" x="${(week - 1) * 20}" y="0" width="20" height="1000" fill="#000" opacity="${off.has(week) ? .62 : 0}"/>`).join('')}</g></mask>`;

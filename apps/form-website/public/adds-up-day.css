@@ -53,6 +53,8 @@
 .where-day{position:relative;height:calc(16 * var(--hour) + 8.5rem);margin-top:1.6rem}
 .band{position:absolute;left:0;top:0;width:var(--wide);height:calc(16 * var(--hour));border-radius:1.6rem;background:var(--band);transition:background-color var(--turn) ease}
 .mo,.day-end{position:absolute;left:0;right:0;top:calc(var(--at) * var(--hour))}
+.mo,.day-end{pointer-events:none}
+.mo-text>*{pointer-events:auto}
 .mo-clock{position:absolute;left:0;top:-1.6rem;width:var(--wide);text-align:center;font-size:1.0625rem;line-height:1.5rem}
 .mo-slice{position:absolute;left:0;top:0;width:var(--wide);height:calc(var(--size) / 60 * var(--hour));border-radius:.15rem;background:var(--tone);transition:background-color var(--turn) ease,opacity .25s,height .45s var(--ease)}
 .mo[data-state=placed] .mo-slice{width:calc(var(--wide) + .6rem);border-radius:.15rem .3rem .3rem .15rem}

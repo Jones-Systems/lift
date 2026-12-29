@@ -68,7 +68,7 @@ export function compareText(minutes) {
 }
 
 /** The height of the year picture in hours. It stays the same until the plan no longer fits. */
-export const SCALES = [120, 240, 480, 960, 1500];
+export const SCALES = [160, 320, 640, 1200, 1600];
 export const scaleFor = minutes => SCALES.find(hours => minutes / 60 <= hours) ?? SCALES.at(-1);
 
 const VIEW = {week: 20, high: 1000};

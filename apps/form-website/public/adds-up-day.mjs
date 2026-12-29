@@ -115,7 +115,7 @@ function paint() {
   put('[data-share]', shareText(plan));
   put('[data-compare]', compared ? `That is ${compared}.` : '');
   for (const cell of $$('[data-by-week]')) cell.textContent = hoursShort(minutesBy(plan, Number(cell.dataset.byWeek)));
-  for (const mark of $$('[data-mark]')) mark.textContent = `${(scale * (3 - Number(mark.dataset.mark)) / 3).toLocaleString('en-US')} hours`;
+  for (const mark of $$('[data-mark]')) mark.textContent = `${(scale * (4 - Number(mark.dataset.mark)) / 4).toLocaleString('en-US')} hours`;
   for (const week of $$('[data-off] rect')) week.setAttribute('opacity', off.has(Number(week.dataset.week)) ? .62 : 0);
   for (const group of $$('[data-step="missed"]')) paintStepper(group, MISSED, plan.missed, missedText(plan.missed));
   put('[data-off-says]', plan.missed ? 'Missed weeks are normal. The year waits at the paler lines, then goes on climbing.' : 'Missed weeks are normal. Add a few and the year still climbs.');
