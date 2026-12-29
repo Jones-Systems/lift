@@ -58,7 +58,7 @@ describe('the rest of the app', () => {
   it('opens the library from More', async () => {
     await open('screen=today');
     await fireEvent.press(screen.getByTestId('more'));
-    await fireEvent.press(screen.getByLabelText(/^Library/));
+    await fireEvent.press(screen.getByLabelText(/^Movement library/));
     expect(screen.getByTestId('screen-library')).toBeTruthy();
     expect(screen.queryByTestId('more-menu')).toBeNull();
   });

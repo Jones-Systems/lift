@@ -10,7 +10,7 @@ import { useHost, useNav } from '../nav';
 import { Chip, TextLink } from '../paper/controls';
 import { Choice } from '../paper/Choice';
 import { glide, native, Pinned, Roll, Tap } from '../paper/motion';
-import { families, familyName } from '../paper/shapes';
+import { families, familyName } from '../paper/areas';
 import { useCalm, useSkin, Words } from '../theme';
 import { Page } from './Page';
 import { g } from './page.tokens';

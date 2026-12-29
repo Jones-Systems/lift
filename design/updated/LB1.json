@@ -5,12 +5,12 @@
   "state": "draft",
   "summary": "A quiet gallery of movements and a comfortable reading room, both opened from a new More button.",
   "changes": [
-    "Thirty-six movements are each shown by a moving person on one deep, quiet colour, with cues, muscles, equipment, and easier and harder steps.",
-    "Search, filters, favourites and a tap-the-body picture find a movement quickly, and any of them can go into a workout or replace one already there.",
-    "The learning center shows the website's own articles with larger text, checklists to tick and a place saved for later. On a wide screen a movement opens beside the article.",
-    "Three dots in the bottom bar open the library, learning center, favourites, history, settings and coach. Today, Workout and Progress stay in the bar.",
-    "Small filled question marks explain a word in a sentence or two, and many lead to a matching article or movement.",
-    "One checked script feeds the same articles to the website and the app."
+    "It was redrawn for adults: one deep color where people move, quiet light pages where you read, and no drawings, badges or decoration.",
+    "Thirty-six movements are each shown by a realistic adult, with cues, muscles, equipment, and easier and harder versions. Search, filters and favourites find one quickly, and any can go into a workout.",
+    "The learning center holds the website's own articles in a comfortable reading face, with larger text, reading aloud, checklists and your place kept. On a wide window it becomes a web page.",
+    "Three dots in the bar open the library, learning center, favourites, history, settings and coach. Today, Workout and Progress stay in the bar.",
+    "Small question marks explain a word in a sentence or two, and many lead to an article or a movement.",
+    "A workout can be edited, started, rested through and finished, and every change says so where it happened, with Undo beside it."
   ],
   "build": "cd apps/form && npm ci && EXPO_NO_DOTENV=1 EXPO_NO_BUNDLE_SPLITTING=1 npm run web -- --max-workers 2 --output-dir dist/lb1 (output folder: apps/form/dist/lb1)",
   "screens": [

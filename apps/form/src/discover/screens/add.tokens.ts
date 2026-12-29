@@ -1,38 +1,34 @@
 import { StyleSheet } from 'react-native';
+import { round } from '../theme.tokens';
 
-export const size = { edge: 20, chip: 24, icon: 22, gap: 24, fly: 84 } as const;
+export const size = { edge: 20, icon: 22, gap: 24, wait: 760 } as const;
 export const a = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 },
   cover: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 20 },
   behind: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  fit: { top: 0, right: 0, bottom: 0, left: 0 },
   dock: { position: 'absolute', top: size.gap, right: 0, bottom: 0, left: 0, justifyContent: 'flex-end' },
-  sheet: { maxHeight: '100%', paddingTop: 20, outlineStyle: 'none' } as object,
-  crest: { position: 'absolute', left: 0, right: 0, top: 0, height: 26 },
-  under: { position: 'absolute', left: 0, right: 0, top: 22, bottom: -60 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: size.edge - 6, paddingRight: size.edge - 6 },
-  art: { width: 76, height: 78 }, artPaper: { top: 10, right: 4, bottom: 2, left: 4 },
-  body: { paddingBottom: 6 },
+  sheet: { maxHeight: '100%', paddingTop: 16, borderTopLeftRadius: round.sheet, borderTopRightRadius: round.sheet, outlineStyle: 'none' } as object,
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingLeft: size.edge, paddingRight: size.edge - 8 },
+  art: { width: 74, height: 84 },
+  body: { paddingBottom: 4 },
   /* which workout */
-  plans: { gap: 10, paddingHorizontal: size.edge - 4, paddingTop: 12, paddingBottom: 8 },
-  plan: { width: 158 },
-  planInner: { minHeight: 122, paddingHorizontal: 18, paddingVertical: 14, gap: 1 },
-  planIn: { flexDirection: 'row', flexWrap: 'wrap', gap: 3, marginTop: 'auto', paddingTop: 8 },
-  chip: { width: size.chip, height: size.chip },
-  tick: { position: 'absolute', top: -8, right: -4, width: 34, height: 34, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
-  already: { paddingHorizontal: size.edge, paddingTop: 2 },
-  /* sets go sideways */
-  setsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: size.edge, paddingTop: 12 },
-  words: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 },
-  counter: { flexDirection: 'row', gap: 6 },
-  sets: { gap: 8, paddingHorizontal: size.edge - 4, paddingVertical: 10 },
-  set: { minWidth: 98, minHeight: 66, paddingHorizontal: 16, paddingVertical: 9, alignItems: 'center', justifyContent: 'center' },
-  /* the two steppers */
-  steppers: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: size.edge - 4 },
-  stepper: { flexGrow: 1, flexBasis: 150, paddingHorizontal: 10, paddingTop: 17, paddingBottom: 17, alignItems: 'center', justifyContent: 'center' },
-  stepperRow: { flexDirection: 'row', justifyContent: 'center', gap: 26, marginTop: 5 },
-  different: { paddingHorizontal: size.edge, paddingTop: 6, minHeight: 50, justifyContent: 'center' },
+  plans: { paddingHorizontal: size.edge - 4, paddingTop: 14, paddingBottom: 6, gap: 8 },
+  planLight: { borderRadius: round.tile },
+  plan: { width: 186, minHeight: 92, paddingHorizontal: 17, paddingVertical: 13, borderRadius: round.tile, gap: 1 },
+  planCount: { marginTop: 'auto', paddingTop: 6, overflow: 'hidden' },
+  note: { paddingHorizontal: size.edge, paddingTop: 4 },
+  moves: { gap: 8, paddingHorizontal: size.edge, paddingTop: 2, paddingBottom: 6 },
+  /* how much */
+  rows: { paddingHorizontal: size.edge, paddingTop: 4 },
+  row: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowName: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  value: { minWidth: 58, alignItems: 'center', overflow: 'hidden' },
+  tune: { flexDirection: 'row', gap: 10, paddingBottom: 4 },
+  /* one set at a time */
+  sets: { gap: 6, paddingHorizontal: size.edge - 4, paddingTop: 2, paddingBottom: 10 },
+  setLight: { borderRadius: 16 },
+  set: { minWidth: 96, minHeight: 62, paddingHorizontal: 15, paddingVertical: 8, borderRadius: 16, justifyContent: 'center' },
+  ways: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 24 },
   foot: { paddingHorizontal: size.edge, paddingTop: 10 },
-  /* the piece on its way */
-  flying: { position: 'absolute', top: 0, left: 0, width: size.fly, height: size.fly, zIndex: 30 },
+  done: { minHeight: 56, borderRadius: round.control, paddingHorizontal: 24, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

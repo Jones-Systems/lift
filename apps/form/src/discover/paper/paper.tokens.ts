@@ -2,7 +2,6 @@ import { StyleSheet } from 'react-native';
 import { round, space } from '../theme.tokens';
 
 export const p = StyleSheet.create({
-  cutout: { position: 'absolute' },
   tapInner: { flexGrow: 1 },
   dim: { opacity: 0.45 },
   light: { position: 'absolute', top: 0, left: 0 },

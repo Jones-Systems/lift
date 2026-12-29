@@ -1,83 +1,65 @@
-import React, { useEffect, useRef } from 'react';
-import { Animated, ScrollView, View } from 'react-native';
-import type { MovementItem, PlannedSet, PlannedWorkout, Prefs } from '../contract';
-import { movementById } from '../data/movements';
+import React, { type ReactNode } from 'react';
+import { ScrollView, View } from 'react-native';
+import { haptic } from '../../features/shared/motion';
+import type { PlannedSet, PlannedWorkout, Prefs } from '../contract';
 import { weigh } from '../data/weight';
 import { Round } from '../paper/controls';
-import { Cutout } from '../paper/Cutout';
-import { Icon } from '../paper/Icon';
-import { native, Snip, Tap } from '../paper/motion';
-import { familyShape } from '../paper/shapes';
-import { useCalm, useSkin, Words } from '../theme';
+import { Roll, Tap } from '../paper/motion';
+import { useSkin, Words } from '../theme';
 import { a, size } from './add.tokens';
-import { Strip } from './libraryPaper';
+import { Light, useSpots } from './libraryLight';
 
-/** A wobble each time `count` rises: something just landed here. */
-function useWobble(count: number) {
-  const calm = useCalm();
-  const wobble = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!count || calm) return;
-    wobble.setValue(1);
-    Animated.spring(wobble, { toValue: 0, stiffness: 260, damping: 16, mass: 0.7, useNativeDriver: native, isInteraction: false }).start();
-  }, [count, calm, wobble]);
-  return wobble;
+const inside = (plan: PlannedWorkout) => `${plan.moves.length} ${plan.moves.length === 1 ? 'movement' : 'movements'}, ${plan.minutes}\u00a0min`;
+function PlanWords({ plan, ink, soft }: { plan: PlannedWorkout; ink: string; soft: string }) {
+  return <View style={a.plan}>
+    <Words as="small" color={soft}>{plan.day}</Words>
+    <Words as="label" color={ink}>{plan.name}</Words>
+    <View style={a.planCount}><Roll value={plan.moves.length}><Words as="small" color={soft}>{inside(plan)}</Words></Roll></View>
+  </View>;
 }
 
-/** One upcoming workout, with a small shape for everything already in it. */
-export function Plan({ plan, chosen, choose, landed, waiting, spot }: {
-  plan: PlannedWorkout; chosen: boolean; choose(): void; /** Rises when a new movement arrives. */ landed: number;
-  /** The new shape is still on its way here. */ waiting: boolean; spot(node: View | null): void;
-}) {
+/** The workouts coming up. The dark light glides to the one it will go into, and says how much is in it. */
+export function Plans({ plans, chosen, choose }: { plans: PlannedWorkout[]; chosen: string | undefined; choose(id: string): void }) {
   const skin = useSkin();
-  const wobble = useWobble(landed);
-  const count = plan.moves.length;
-  return <Animated.View style={[a.plan, { transform: [{ rotate: wobble.interpolate({ inputRange: [-1, 1], outputRange: ['1.5deg', '-1.5deg'] }) }, { scale: wobble.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.98, 1, 1.03] }) }] }]}>
-    <Tap role="radio" label={`${plan.name}, ${plan.day}, ${count} ${count === 1 ? 'movement' : 'movements'}`} state={{ checked: chosen }} onPress={choose} testID={'plan-' + plan.id}>
-      <View ref={spot} collapsable={false} style={a.planInner}>
-        <Strip color={chosen ? skin.action : skin.quiet} flip={plan.id.length % 2 === 0} />
-        <Words as="small" color={chosen ? skin.onAction : skin.soft}>{plan.day}</Words>
-        <Words as="label" color={chosen ? skin.onAction : skin.ink}>{plan.name}</Words>
-        <View style={a.planIn}>{plan.moves.map((move, i) => {
-          const item = movementById[move.id], last = i === count - 1;
-          return item && !(last && waiting) ? <View key={move.key} style={a.chip}><Cutout flat shape={familyShape[item.family]} color={skin.papers[item.family].sheet} style={a.fit} /></View> : null;
-        })}</View>
-      </View>
-    </Tap>
-    {chosen && <View pointerEvents="none" style={a.tick}><Cutout flat shape="tab" color={skin.sun} style={a.fit} /><Icon name="check" color={skin.ink} size={20} weight={3} /></View>}
-    <Snip count={landed} />
-  </Animated.View>;
+  const { spots, measure } = useSpots();
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={a.plans} accessibilityRole="radiogroup" accessibilityLabel="Which workout">
+    {plans.map(plan => <View key={plan.id} pointerEvents="none" style={[a.plan, a.behind, spots[plan.id] && { left: spots[plan.id]!.x, top: spots[plan.id]!.y, width: spots[plan.id]!.w, height: spots[plan.id]!.h, backgroundColor: skin.surface }]} />)}
+    {plans.map(plan => <View key={plan.id} onLayout={measure(plan.id)}>
+      <Tap role="radio" lift={0} label={`${plan.name}, ${plan.day}, ${inside(plan)}`} state={{ checked: plan.id === chosen }} testID={'plan-' + plan.id} onPress={() => { if (plan.id !== chosen) haptic('selection'); choose(plan.id); }}>
+        <PlanWords plan={plan} ink={skin.ink} soft={skin.soft} />
+      </Tap>
+    </View>)}
+    <Light spot={chosen ? spots[chosen] : undefined} spots={spots} color={skin.action} style={a.planLight} lit={id => {
+      const plan = plans.find(each => each.id === id);
+      return plan && <PlanWords plan={plan} ink={skin.onAction} soft={skin.onAction} />;
+    }} />
+  </ScrollView>;
 }
 
-export const amount = (set: PlannedSet) => set.seconds ? `${set.seconds} sec` : `${set.reps} reps`;
+export const amount = (set: PlannedSet) => set.seconds ? `${set.seconds} seconds` : `${set.reps} reps`;
 export const load = (set: PlannedSet, unit: Prefs['unit']) => set.load === null ? 'bodyweight' : weigh(set.load, unit);
 
-/** Sets side by side. When each one can differ, tap the one to change. */
-export function Sets({ sets, item, unit, different, at, choose }: {
-  sets: PlannedSet[]; item: MovementItem; unit: Prefs['unit']; different: boolean; at: number; choose(i: number): void;
-}) {
-  const skin = useSkin();
-  const paper = skin.papers[item.family];
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={a.sets}>{sets.map((set, i) => {
-    const on = different && i === at;
-    const face = <View style={a.set}><Strip shadow={on} flip={i % 2 === 1} color={on ? paper.sheet : paper.pale} />
-      <Words as="label" bold>{amount(set)}</Words><Words as="small">{load(set, unit)}</Words></View>;
-    return <Tap key={i} label={`Set ${i + 1}: ${amount(set)}, ${load(set, unit)}`} hint={different ? undefined : 'Change this set on its own'} state={{ selected: on }} onPress={() => choose(i)} testID={'set-' + i}>{face}</Tap>;
-  })}</ScrollView>;
+/** Sets side by side, when each one is its own. The light glides to the one being changed. */
+export function Sets({ sets, unit, at, choose }: { sets: PlannedSet[]; unit: Prefs['unit']; at: number; choose(i: number): void }) {
+  const { spots, measure } = useSpots();
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={a.sets} accessibilityRole="radiogroup" accessibilityLabel="Which set">
+    <Light spot={spots[at]} style={a.setLight} />
+    {sets.map((set, i) => <View key={i} onLayout={measure(String(i))}>
+      <Tap role="radio" lift={0} label={`Set ${i + 1}: ${amount(set)}, ${load(set, unit)}`} state={{ checked: i === at }} onPress={() => choose(i)} testID={'set-' + i}>
+        <View style={a.set}><Words as="label">Set {i + 1}</Words><Words as="small">{amount(set)}, {load(set, unit)}</Words></View>
+      </Tap>
+    </View>)}
+  </ScrollView>;
 }
 
-/** Less, how much, more. */
-export function Stepper({ label, value, less, more, atLeast, color, testID }: {
-  label: string; value: string; less(): void; more(): void; atLeast: boolean; color: string; testID: string;
+/** A name, then fewer, how many, more, all on one line. The number rolls the way it changed. */
+export function Counter({ label, amount: n, less, more, atLeast, atMost, children }: {
+  label: string; amount: number; less(): void; more(): void; atLeast: boolean; atMost: boolean; children?: ReactNode;
 }) {
-  const skin = useSkin();
-  return <View style={a.stepper}>
-    <Strip color={color} flip={testID === 'weight'} />
-    <Words as="small" soft center>{label}</Words>
-    <Words as="heading" center live>{value}</Words>
-    <View style={a.stepperRow}>
-      <Round label={`Less, ${label.toLowerCase()}`} icon="minus" color={skin.page} size={size.icon} disabled={atLeast} onPress={less} />
-      <Round label={`More, ${label.toLowerCase()}`} icon="plus" color={skin.page} size={size.icon} onPress={more} />
-    </View>
+  return <View style={a.row}>
+    <View style={a.rowName}><Words as="label" style={a.shrink}>{label}</Words>{children}</View>
+    <Round label="One set fewer" icon="minus" size={size.icon} disabled={atLeast} onPress={less} />
+    <View style={a.value}><Roll value={n}><Words as="heading" center live>{n}</Words></Roll></View>
+    <Round label="One more set" icon="plus" size={size.icon} disabled={atMost} onPress={more} />
   </View>;
 }

@@ -1,58 +1,41 @@
 import React, { useState } from 'react';
-import { Animated, ScrollView, View } from 'react-native';
-import type { Family } from '../contract';
+import { View } from 'react-native';
 import { quickCare, quickReads, type QuickRead } from '../data/quick';
 import { Icon } from '../paper/Icon';
-import { fold, Pinned, Tap, useUnfold } from '../paper/motion';
+import { Tap } from '../paper/motion';
 import { useSkin, Words } from '../theme';
 import { k } from './learn.tokens';
-import { Sheet, SourceLink, Title } from './learnParts';
+import { Reveal, SourceLink, Title } from './learnParts';
 
-const papers: Family[] = ['legs', 'back', 'middle', 'chest', 'arms'];
-
-/** The folded half of a note: what it says in one line. */
-function Folded({ note, index, open, press, even }: { note: QuickRead; index: number; open: boolean; press(): void; even: boolean }) {
+/** One statement. The study or guidance behind it opens underneath. */
+function Note({ note, index, open, press }: { note: QuickRead; index: number; open: boolean; press(): void }) {
   const skin = useSkin();
-  const paper = skin.papers[papers[index]];
-  return <Pinned delay={index * 60} style={even ? k.noteEven : k.noteSide}>
-    <Tap label={`${note.title}. ${note.insight}`} hint={open ? 'Folds the note away' : 'Unfolds the rest of the note'} state={{ expanded: open }} onPress={press} testID={'quick-' + index}
-      style={k.shrink}>
-      <View style={k.noteInner}>
-        <Sheet shape={index % 2 ? 'noteA' : 'noteB'} color={paper.sheet} />
-        <Words as="label" color={skin.ink}>{note.title}</Words>
-        <Words as="small" color={skin.ink}>{note.insight}</Words>
-        <View style={k.noteMore}><Icon name={open ? 'minus' : 'plus'} color={paper.deep} size={22} weight={3} /></View>
+  return <View>
+    <Tap label={`${note.title}. ${note.insight}`} hint={open ? 'Closes the rest of the note' : 'Opens the rest of the note'} state={{ expanded: open }} lift={0.3} onPress={press} testID={'quick-' + index}>
+      <View style={k.note}>
+        <View style={k.noteWords}><Title level={3} size="small">{note.title}</Title><Words soft>{note.insight}</Words></View>
+        <View style={k.noteMark}><Icon name={open ? 'minus' : 'plus'} color={skin.ink} size={22} /></View>
       </View>
     </Tap>
-  </Pinned>;
-}
-/** The other half, opening along the fold. */
-function Unfolded({ index, spread }: { index: number; spread: boolean }) {
-  const skin = useSkin();
-  const value = useUnfold(true);
-  const note = quickReads[index], paper = skin.papers[papers[index]];
-  return <Animated.View style={[k.noteOpen, spread && k.noteOpenSpread, fold(value, 'top')]}>
-    <Sheet shape="fold" color={paper.pale} />
-    <Words live>{note.context}</Words>
-    <View>{note.sources.map(s => <SourceLink key={s.url} {...s} ink={paper.deep} />)}</View>
-  </Animated.View>;
+    <Reveal open={open}><View style={k.noteOpen}>
+      <Words>{note.context}</Words>
+      {note.sources.map(s => <SourceLink key={s.url} {...s} />)}
+    </View></Reveal>
+  </View>;
 }
 
-/** Five short, sourced notes. They unfold where they lie: sideways on the shelf, or spread out when chosen. */
-export function QuickReads({ spread, across = 2, first = null }: { spread: boolean; across?: number; first?: number | null }) {
+/** "Why movement matters": five short, sourced notes that open where they are. */
+export function QuickReads({ only, site, first = null }: { /** Nothing else is on the page. */ only?: boolean; site?: boolean; first?: number | null }) {
+  const skin = useSkin();
   const [open, setOpen] = useState<number | null>(first);
-  const toggle = (i: number) => setOpen(now => now === i ? null : i);
-  const card = (i: number, even: boolean) => <Folded key={i} index={i} note={quickReads[i]} open={open === i} press={() => toggle(i)} even={even} />;
-  const rows = spread ? Array.from({ length: Math.ceil(quickReads.length / across) }, (_, r) => quickReads.map((_, i) => i).slice(r * across, (r + 1) * across)) : [];
-  return <View style={k.quick}>
-    <View style={k.quickHead}><Title level={2} size="section" style={k.shrink}>Why movement matters</Title><Words as="small" soft>A minute each</Words></View>
-    {spread ? <View style={k.quickSpread}>{rows.map(row => <View key={row[0]}>
-      <View style={k.noteRow}>{row.map(i => card(i, true))}</View>
-      {open !== null && row.includes(open) && <Unfolded key={open} index={open} spread />}
-    </View>)}</View> : <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={k.quickRow}>{quickReads.map((_, i) => card(i, false))}</ScrollView>
-      {open !== null && <Unfolded key={open} index={open} spread={false} />}
-    </>}
-    <Words as="small" soft style={k.care}>{quickCare}</Words>
+  const list = quickReads.map((note, i) => <Note key={note.title} note={note} index={i} open={open === i} press={() => setOpen(now => now === i ? null : i)} />);
+  const care = <Words as="small" soft style={k.care}>{quickCare}</Words>;
+  if (site) return <View style={[k.siteQuick, { backgroundColor: skin.sunPale }]}>
+    <View style={k.siteQuickHead}><Title level={2} size="page">Why movement matters</Title><Words soft>Five short notes and the research behind them.</Words>{care}</View>
+    <View style={k.siteQuickList}>{list}</View>
+  </View>;
+  return <View style={[k.quick, only && k.quickOnly, { backgroundColor: skin.sunPale }]}>
+    <View style={k.quickHead}><Title level={2} size="big">Why movement matters</Title><Words as="small" soft>Five short notes and the research behind them</Words></View>
+    {list}{care}
   </View>;
 }

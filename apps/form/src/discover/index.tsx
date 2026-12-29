@@ -8,7 +8,7 @@ import type { Family, Nav, Overlay, Route, ScreenName } from './contract';
 import type { Place } from './address';
 import { savedPlace, useHistory } from './history';
 import { DiscoverProvider, sameRoute, useLatest } from './nav';
-import { families } from './paper/shapes';
+import { families } from './paper/areas';
 import { isReading, Shell } from './Shell';
 import { useSampleHost } from './store';
 import { LookProvider } from './theme';

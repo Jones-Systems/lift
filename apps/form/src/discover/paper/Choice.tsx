@@ -15,6 +15,8 @@ export function Choice<Id extends string | number>({ label, options, value, onCh
 }) {
   const skin = useSkin();
   const calm = useCalm();
+  // One ink reads on both the light and the ground, so no word is lost while the light passes under it.
+  const light = skin.tone === 'deep' ? skin.line : skin.sun;
   const [spots, setSpots] = useState<Partial<Record<string, { x: number; y: number; w: number; h: number }>>>({});
   const spot = spots[String(value)];
   const at = useRef({ x: new Animated.Value(0), y: new Animated.Value(0), w: new Animated.Value(0) }).current;
@@ -28,13 +30,13 @@ export function Choice<Id extends string | number>({ label, options, value, onCh
     return () => all.stop();
   }, [spot?.x, spot?.y, spot?.w, calm, at]);
   return <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[p.choice, fill ? p.choiceFill : p.choiceWrap, { backgroundColor: skin.quiet }, style]}>
-    {spot && <Animated.View pointerEvents="none" style={[p.choiceLight, { backgroundColor: skin.action, height: spot.h, left: at.x, top: at.y, width: at.w }]} />}
+    {spot && <Animated.View pointerEvents="none" style={[p.choiceLight, { backgroundColor: light, height: spot.h, left: at.x, top: at.y, width: at.w }]} />}
     {options.map(option => {
       const on = option.id === value;
       return <View key={option.id} style={fill ? p.choiceShare : undefined} onLayout={({ nativeEvent: { layout: l } }) =>
         setSpots(was => ({ ...was, [String(option.id)]: { x: l.x, y: l.y, w: l.width, h: l.height } }))}>
         <Tap label={option.say ?? option.label} role="radio" state={{ checked: on }} lift={0} onPress={() => { if (!on) haptic('selection'); onChange(option.id); }}>
-          <View style={[p.choiceItem, fill && p.choiceItemFill, on && !spot && { backgroundColor: skin.action }]}><Words as="label" center color={on ? skin.onAction : skin.ink}>{option.label}</Words></View>
+          <View style={[p.choiceItem, fill && p.choiceItemFill, on && !spot && { backgroundColor: light }]}><Words as="label" bold={on} center color={skin.ink}>{option.label}</Words></View>
         </Tap>
       </View>;
     })}

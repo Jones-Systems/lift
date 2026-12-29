@@ -22,17 +22,19 @@ export function Mover(props: MoverProps) {
     const node = canvas.current;
     if (!node) return;
     const clip = clipFor(item.id);
-    const figure = figureFor(item, skin);
     if (!canDraw()) {
-      // No WebGL: one still picture, drawn on the processor.
+      // No WebGL 2: one still picture, drawn on the processor.
+      const figure = figureFor(item, skin);
       setPlain(pngUri(still({ ...figure.mesh, data: figure.data }, clip.pose(resting), camera(clip, 1), 360, 360), 360, 360));
       return;
     }
     const pen = node.getContext('2d');
     if (!pen) return;
     const next: Seat = {
-      effort: at => effortOf(item.id, at), canvas: node, pen, figure, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(skin.heat), turn, hero,
+      id: item.id, main: item.main, also: item.also, effort: at => effortOf(item.id, at), canvas: node, pen, clip, phase: resting, playing: false, warm, warmNow: warm, heat: rgb(skin.heat), turn, hero,
       visible: false, stale: true, last: 0,
+      // The person fades in once drawn, so nothing jumps while the body loads.
+      shown: () => { node.style.opacity = '1'; },
     };
     seat.current = next;
     if (turn) turn.limits = turnLimits[item.id];
@@ -70,6 +72,6 @@ export function Mover(props: MoverProps) {
 
   return <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={StyleSheet.absoluteFill}>
     {plain ? <Image accessible={false} source={{ uri: plain }} resizeMode="contain" style={StyleSheet.absoluteFill} />
-      : <canvas ref={canvas} aria-hidden style={{ display: 'block', width: '100%', height: '100%' }} />}
+      : <canvas ref={canvas} aria-hidden style={{ display: 'block', width: '100%', height: '100%', opacity: 0, transition: 'opacity 260ms ease-out' }} />}
   </View>;
 }

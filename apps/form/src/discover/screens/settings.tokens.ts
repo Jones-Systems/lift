@@ -1,14 +1,20 @@
 import { StyleSheet } from 'react-native';
+import { round } from '../theme.tokens';
 export const z = StyleSheet.create({
-  lead: { paddingHorizontal: 22, paddingVertical: 22, gap: 10, marginBottom: 6 },
-  leadPaper: { left: -30, right: -30, top: 0, bottom: 0 },
-  sizes: { flexDirection: 'row', gap: 12 },
-  size: { flex: 1 }, sizeInner: { height: 78, alignItems: 'center', justifyContent: 'center' },
-  toggle: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  group: { marginTop: 20, gap: 4 }, groupFirst: { marginTop: 14 },
+  groupHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  /* text size */
+  size: { borderRadius: round.sheet, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 4, gap: 11, marginTop: 6 },
+  /* one setting */
+  one: { gap: 5, marginTop: 2 },
+  toggle: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 14 },
   words: { flex: 1 },
-  track: { width: 64, height: 38 }, trackPaper: { top: 2, right: 0, bottom: 2, left: 0 },
-  knob: { position: 'absolute', top: 3, left: 3, width: 32, height: 32 },
-  art: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  /** Tall enough for a change and its Undo. */
+  under: { minHeight: 48 },
+  track: { width: 60, height: 36, borderRadius: 18 },
+  knob: { position: 'absolute', top: 4, left: 4, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  sure: { borderRadius: round.tile, padding: 20, gap: 12, marginTop: 6 },
+  sureKeys: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  figure: { marginTop: 30 },
 });
-export const travel = 26;
-export const sampleSizes = [20, 26, 33];
+export const travel = 24;
