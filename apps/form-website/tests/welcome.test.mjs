@@ -166,6 +166,8 @@ test('the app example keeps Undo away from Record, shares the chosen length, and
   const stopped = parts.appBody(CONTENT.app.joint, {...startState.app('joint'), check: 'fresh'});
   assert.ok(stopped.includes('Stopped for today.') && stopped.includes('Left out today') && stopped.includes('I tapped this by mistake'));
   assert.ok(!stopped.includes('w-btn-main'), 'after a report nothing urges the person on');
+  const list = parts.appBody(CONTENT.app.joint, {...startState.app('joint'), check: 'fresh', tab: 'today'});
+  assert.ok(list.includes('Stopped for today') && list.match(/left out/g).length === 4 && !list.includes('w-btn-main'), 'the stop is there on the list too');
   assert.match(parts.recorded(app, [{}, {}]), /2 sets of Romanian deadlift/);
 });
 

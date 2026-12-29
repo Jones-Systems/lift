@@ -30,7 +30,8 @@ export const parts = {
     const back = label => button('data-do="tab" data-value="set"', label, 'main');
     if (state.tab === 'why') return `<div class="p-body">${top('Why this is in your plan', app.move)}${figure(app.figure)}<p class="p-why">${esc(app.why)}</p>${back('Back to the set')}</div>`;
     if (state.tab === 'today') {
-      return `<div class="p-body">${top(`Today, ${app.total} minutes`, app.session)}<ol class="p-list">${app.rows.map(row => `<li${row.name === app.move ? ' aria-current="step"' : ''}><span>${esc(row.name)}</span><span>${row.minutes} min</span></li>`).join('')}</ol>${back(`Open ${esc(app.move)}`)}</div>`;
+      const stopped = state.check === 'fresh', from = app.rows.findIndex(row => row.name === app.move);
+      return `<div class="p-body">${top(stopped ? 'Stopped for today' : `Today, ${app.total} minutes`, app.session)}<ol class="p-list">${app.rows.map((row, at) => `<li${row.name === app.move && !stopped ? ' aria-current="step"' : ''}><span>${esc(row.name)}</span><span>${stopped && at >= from ? 'left out' : `${row.minutes} min`}</span></li>`).join('')}</ol>${stopped ? button('data-do="tab" data-value="set"', 'Why it stopped', 'quiet') : back(`Open ${esc(app.move)}`)}</div>`;
     }
     const again = label => button('data-do="check" data-value="none"', label, 'main');
     if (state.check === 'ask') return `<div class="p-body">${top(app.move, app.check.ask)}<div class="p-ask">${button('data-do="check" data-value="known"', 'A soreness I know', 'quiet')}${button('data-do="check" data-value="fresh"', 'It is new or getting worse', 'quiet')}${button('data-do="check" data-value="none"', 'Nothing, go back', 'quiet')}</div>${figure(app.figure)}</div>`;

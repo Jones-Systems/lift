@@ -124,7 +124,7 @@ export function mountDemos(root, variantOf, tell, still) {
     let said = '';
     const content = screenNow();
     if (action === 'play') { const box = section.querySelector('.p-person'); return play(box, box.nextElementSibling); }
-    if (action === 'tab') { state.tab = value; state.check = null; }
+    if (action === 'tab') { state.tab = value; if (state.check !== 'fresh') state.check = null; } // A stop stays until the person takes it back.
     else if (action === 'check') state.check = value === 'none' ? null : value;
     else if (action === 'step') { const [what, by] = value.split(':'); if (what === 'load') state.load = Math.max(0, state.load + Number(by) * content.inc); else state.reps = Math.min(30, Math.max(1, state.reps + Number(by))); said = what === 'load' ? state.load ? `${state.load} pounds` : 'No added weight' : `${state.reps} reps`; }
     else if (action === 'record' && state.sets.length < content.sets) { state.sets.push({reps: state.reps, load: state.load}); said = `Set ${state.sets.length} recorded.`; }

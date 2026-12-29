@@ -208,7 +208,7 @@ export const CONTENT = {
       title: 'Talk about what you want to keep doing.',
       text: 'Tell the coach what matters in your days. It uses that to choose movements and to explain them.',
       talk: [
-        {say: 'I want to keep taking the stairs', reply: 'Then step-ups should have a steady place in your week.', change: ['Step-ups once a week', 'Step-ups twice a week, with a rail or wall nearby'], also: 'week', effect: {week: {names: {'Balance and legs': 'Balance and step-ups'}}}},
+        {say: 'I want to keep taking the stairs', reply: 'Then step-ups should have a steady place in your week.', change: ['Step-ups once a week', 'Step-ups twice a week, with a rail or wall nearby'], also: 'week', effect: {week: {names: {'Balance and legs': 'Balance, step-ups'}}}},
         {say: 'I am away for two weeks', reply: 'Then I would leave you two short sessions that need no equipment. Your plan will wait for you.', change: ['While you are away: three sessions a week', 'While you are away: two short sessions a week, body weight only']},
         {say: 'Can we do more for balance?', reply: 'Yes. I would add a one-leg stand near a wall at the end of two sessions.', change: ['Cool-down', 'One-leg stand near a wall, then cool-down'], also: 'app', effect: {swap: {'Cool-down': ['Balance and cool-down', 'One-leg stand near a wall, then slow breathing']}}}
       ]
