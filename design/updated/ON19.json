@@ -9,7 +9,7 @@
     "You can tap a week to miss it, a length of time, a piece of equipment or a sore area, and both plans answer at once with Undo beside the change.",
     "Findings name the kind of study, say what it cannot tell you and open the source.",
     "One screen says plainly where a fixed plan or a trainer may suit you better, and what Form does not do.",
-    "The first plan gives a reason for each part and shows a real moving 3D person. Every set can be changed, and a workout never starts by itself.",
+    "The first plan gives a reason for each part and shows a real moving 3D person. Every set can be changed, a workout never starts by itself, and what you say after a set changes the next plan.",
     "Pain that is new, severe or getting worse keeps every movement that loads that area out of the plan until a clinician has looked at it."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",

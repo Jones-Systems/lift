@@ -155,7 +155,7 @@ function Session({ items, name, onLeave, onFinished, initial, fits, start = null
       <View style={[s.foot, foot]}>
         <IconButton icon="chevron-left" label="Back" disabled={phase === 'set' && !beside(work, at, -1)} onPress={back} testID="why-workout-back" />
         {phase === 'feel' ? <Button kind="second" label={stacked ? 'Skip' : 'Skip this question'} onPress={() => after(work)} testID="why-feel-skip" style={s.fill} />
-          : resting ? <><Button kind="second" label={`+${TIME.restStep} sec`} onPress={() => setLeft((n) => n + TIME.restStep)} testID="why-rest-more" style={s.more} /><Button label={over ? 'Start the set' : 'Skip rest'} onPress={forward} testID="why-rest-skip" style={s.fill} /></>
+          : resting ? <><Button kind="second" label={scale > 1.3 ? `+${TIME.restStep}` : `+${TIME.restStep} sec`} say={`${TIME.restStep} seconds more rest`} onPress={() => setLeft((n) => n + TIME.restStep)} testID="why-rest-more" style={s.more} /><Button label={over ? 'Start the set' : 'Skip rest'} onPress={forward} testID="why-rest-skip" style={s.fill} /></>
             : set.done ? <Button label={next ? 'Go on' : 'Finish'} onPress={() => (next ? goTo(next) : finish(work))} testID="why-go-on" style={s.fill} /> : <Button label="Log set" onPress={log} testID="why-log" style={s.fill} />}
         {resting && stacked ? null : <IconButton icon="chevron-right" label="Forward" disabled={phase === 'set' && !beside(work, at, 1)} onPress={forward} testID="why-workout-forward" />}
       </View>
