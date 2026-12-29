@@ -33,7 +33,7 @@ export function Workout() {
   const { s, act, look, top, short, big } = useLt2(), { m, plan, set } = useCurrent();
   return (
     <View style={{ flex: 1, flexDirection: 'row', backgroundColor: look.page }}>
-      <View style={{ width: big ? 124 : 104, backgroundColor: look.sunk, marginTop: top, paddingTop: 8, paddingBottom: 20 }} accessibilityRole="tablist" accessibilityLabel="Movements">
+      <View style={{ width: big ? 138 : 104, backgroundColor: look.sunk, marginTop: top, paddingTop: 8, paddingBottom: 20 }} accessibilityRole="tablist" accessibilityLabel="Movements">
         {plan.map((p, i) => { const on = i === s.move, n = s.log[i].length; return (
           <Tap key={p.id} role="tab" on={on} testID={`lt2-move-${i}`} label={`${p.name}, ${n} of ${p.sets} sets recorded`} onPress={() => act({ type: 'move', index: i })} style={{ flex: 1, paddingLeft: 12, paddingRight: 4, backgroundColor: on ? look.page : 'transparent', borderTopLeftRadius: 24, borderBottomLeftRadius: 24, marginLeft: 6 }}>
             <T r="label" soft={!on}>{p.name}</T>

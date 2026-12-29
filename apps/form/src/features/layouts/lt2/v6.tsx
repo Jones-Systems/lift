@@ -20,7 +20,7 @@ export function Today() {
       <View style={{ flex: 1, paddingHorizontal: 24 }}><View style={{ flex: 1 }}><Page tone={look.tint} pad={0} topPad={0}>
         {other ? <Ease on={s.selected} style={{ paddingTop: 24 }}><DayDetail day={s.selected} /><Quiet label="Back to today" onPress={() => act({ type: 'home' })} /></Ease> : <View style={{ flex: 1 }}>
           <Ease on={question} style={{ flex: 1, justifyContent: 'center', paddingVertical: 12 }}><T r="hero" size={short ? 30 : 38}>{question}</T>
-            {step === 'plan' && canStart(s) ? <><T r="lede" soft style={{ marginTop: 8 }}>{`${planFor(s.minutes).length} movements, ${setsIn(planFor(s.minutes))} sets.`}</T><Contents style={{ marginTop: 12 }} /><Changed place="length" /></> : null}<Changed place="day" /></Ease>
+            {step === 'plan' && canStart(s) ? <><T r="lede" soft style={{ marginTop: 8 }}>{`${planFor(s.minutes).length} movements, ${setsIn(planFor(s.minutes))} sets.`}</T><Contents style={{ marginTop: 12 }} /></> : null}<Changed place="length" /><Changed place="day" /></Ease>
           <Ease on={`a${step}${on}`} from={16}>
             {!canStart(s) ? <><Answer testID="lt2-snack" label="A three-minute snack" onPress={() => act({ type: 'snack' })} /><Answer label="See what was recorded" onPress={() => act({ type: 'panel', panel: 'recorded' })} /></>
               : step === 'moved' ? <Answer label="A three-minute snack instead" onPress={() => act({ type: 'snack' })} />

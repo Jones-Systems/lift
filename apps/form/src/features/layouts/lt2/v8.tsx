@@ -15,7 +15,7 @@ export function Today() {
       <Masthead /><Week style={{ paddingHorizontal: 14 }} />
       {!here ? <Ease on={s.selected} style={{ flex: 1, padding: 24 }}><DayDetail day={s.selected} /><Quiet label="Back to today" onPress={() => act({ type: 'home' })} /></Ease> : <View {...pan.panHandlers} style={{ flex: big ? undefined : 1 }}>
         <View style={{ flex: big ? undefined : 1 }}>
-          {out ? <Ease on="out" style={{ flex: 1, paddingHorizontal: 24, paddingTop: short ? 10 : 30 }}><T r="hero">Set out first</T><T r="lede" soft style={{ marginBottom: 14 }}>Then nothing interrupts you.</T><SetOut plan={plan} /><T r="label" soft style={{ marginTop: 20, marginBottom: 8 }}>Minutes today</T><Lengths /><Changed place="length" /></Ease> : <>
+          {out ? <Ease on="out" style={{ flex: 1, paddingHorizontal: 24, paddingTop: short ? 10 : 30 }}><T r="hero">Set out first</T><T r="lede" soft style={{ marginBottom: 14 }}>Then nothing interrupts you.</T><SetOut plan={plan} /><T r="label" soft style={{ marginTop: 20, marginBottom: 8 }}>Minutes today</T><Lengths tone="#eaf0ea" /><Changed place="length" /></Ease> : <>
             {big ? null : <Fig move={m?.id ?? (rest ? 'calf-raise' : plan[0].id)} body={rest} turn={rest && !m ? -1.9 : 0} mode={m ? 'show' : 'still'} ground={look.tint} again={!!m} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: tall }} />}
             <Ease on={page} sideways from={18} style={{ paddingHorizontal: 24, paddingTop: short ? 6 : 22 }}><View pointerEvents="none">
               <T r="hero" size={short ? 34 : 50}>{m ? m.name : words.title}</T>

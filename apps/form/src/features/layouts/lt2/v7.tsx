@@ -32,7 +32,7 @@ export function Workout() {
     <View style={{ flex: 1, backgroundColor: look.tint }}><Page tone={look.tint} pad={24} foot={undefined}>
       <WorkoutBar /><T r="title" size={short ? 26 : 31}>{m.name}</T><T soft>{`Set ${set} of ${m.sets}${next ? `. Then ${next.name.toLowerCase()}` : ''}`}</T>
       <View style={{ flexDirection: big ? 'column' : 'row', flex: 1, alignItems: 'center', marginTop: 4 }}>
-        <Fig ground={look.tint} style={{ width: big ? '100%' : W * 0.46, height: short ? 180 : H * 0.34, marginLeft: -24 }} zoom={0.74} />
+        {big ? null : <Fig ground={look.tint} style={{ width: W * 0.46, height: short ? 180 : H * 0.34, marginLeft: -24 }} zoom={0.74} />}
         <View style={{ flex: 1, paddingLeft: 10, gap: short ? 8 : 16 }}>{cues.map((c) => <T key={c} r="lede" size={short ? 18 : 20}>{`${c}.`}</T>)}</View>
       </View>
     </Page>

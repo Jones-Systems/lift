@@ -199,7 +199,7 @@ function Step({ label, value, onLess, onMore, id, fill }: { fill: boolean; label
       <T r="label" soft center>{label}</T>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 }}>
         <Tap testID={`lt2-${id}-less`} label={`Less ${label.toLowerCase()}`} onPress={onLess} style={round}><Icon name="minus" size={22} color={look.ink} /></Tap>
-        <T r="number" center size={narrow ? 29 : 33} accessibilityLiveRegion="polite">{value}</T>
+        <T r="number" center size={value.length > 3 && !big ? (narrow ? 22 : 26) : narrow ? 29 : 33} accessibilityLiveRegion="polite">{value}</T>
         <Tap testID={`lt2-${id}-more`} label={`More ${label.toLowerCase()}`} onPress={onMore} style={round}><Icon name="plus" size={22} color={look.ink} /></Tap>
       </View>
     </View>
@@ -254,9 +254,9 @@ export function Ask() {
     </Page>
   );
 }
-export function Lengths({ style }: { style?: StyleProp<ViewStyle> }) {
+export function Lengths({ style, tone }: { style?: StyleProp<ViewStyle>; /** For chips on a tinted page. */ tone?: string }) {
   const { s, act } = useLt2();
-  return <View accessibilityRole="radiogroup" accessibilityLabel="Minutes today" style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, style]}>{([10, 20, 28, 35] as const).map((m) => <Choice key={m} testID={`lt2-min-${m}`} label={String(m)} on={s.minutes === m} onPress={() => act({ type: 'minutes', minutes: m })} style={{ minWidth: 54, paddingHorizontal: 12 }} />)}</View>;
+  return <View accessibilityRole="radiogroup" accessibilityLabel="Minutes today" style={[{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, style]}>{([10, 20, 28, 35] as const).map((m) => <Choice key={m} testID={`lt2-min-${m}`} label={String(m)} on={s.minutes === m} onPress={() => act({ type: 'minutes', minutes: m })} style={[{ minWidth: 54, paddingHorizontal: 12 }, tone && s.minutes !== m ? { backgroundColor: tone } : null]} />)}</View>;
 }
 export function Finish() {
   const { act } = useLt2(), { count, all } = useCurrent(), left = all - count;
