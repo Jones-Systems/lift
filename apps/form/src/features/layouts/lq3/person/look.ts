@@ -20,10 +20,10 @@ export const VIEW: Readonly<Record<Pose, readonly [number, number, number]>> = {
 /** How close the camera comes to a part, and how far above it the middle of the picture is. */
 export const NEAR: Readonly<Record<Part, readonly [zoom: number, above: number]>> = { feet: [1.6, 0.3], knees: [1.5, 0.1], hips: [1.35, 0], back: [1.3, 0], chest: [1.35, 0], elbows: [1.25, 0], shoulders: [1.55, -0.1], head: [1.6, -0.1] };
 /** Lets the picture end softly where it is cut off. */
-export const FADE = { top: 'linear-gradient(to bottom, transparent, #000 16%)', right: 'linear-gradient(to left, transparent, #000 22%)' } as const;
+export const FADE = { ends: 'linear-gradient(to bottom, transparent, #000 14%, #000 93%, transparent)', right: 'linear-gradient(to left, transparent, #000 22%)' } as const;
 /** Seen from the side, where a plate thins out of the way and hips, knees and feet show best. */
 export const SIDE: Readonly<Record<MoveId, readonly [number, number, number]>> = {
-  'back-squat': [1.3, 0.08, 1], 'bent-over-row': [1.32, 0.08, 0.86], 'push-up': [1.2, 0.16, 1.02], 'reverse-lunge': [1.22, 0.08, 1], 'overhead-press': [1.2, 0.08, 1],
+  'back-squat': [1.3, 0.08, 1], 'bent-over-row': [1.32, 0.08, 0.86], 'push-up': [1.2, 0.16, 0.88], 'reverse-lunge': [1.22, 0.08, 0.88], 'overhead-press': [1.2, 0.08, 0.94],
 };
 /** The far end of each movement, which explains it best when nothing moves. */
 export const FAR: Readonly<Record<MoveId, number>> = { 'back-squat': 0.5, 'bent-over-row': 0.48, 'push-up': 0.5, 'reverse-lunge': 0.52, 'overhead-press': 0.5 };

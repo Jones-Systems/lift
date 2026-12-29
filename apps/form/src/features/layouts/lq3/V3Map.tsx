@@ -76,7 +76,7 @@ function Notes({ notes, points: seen, shift, box }: { notes: Note[]; points: Poi
       </Svg>
       {rows.map(({ n, y }) => (
         <Press key={n.id} onPress={n.on ?? (() => undefined)} disabled={!n.on} testID={`lq3-note-${n.id}`} accessibilityLabel={n.more ? `${n.title}, ${n.more}` : n.title} style={[s.note, n.right ? { right: EDGE } : { left: EDGE }, { top: y }]}>
-          <T size={17} weight="600" most={1.3} tight={1.18} color={n.out ? '#6f8580' : undefined} style={[n.right ? s.right : null, n.out ? s.out : null]}>{n.title}</T>{n.more ? <T size={16} weight={n.on ? '600' : '400'} color={n.on ? C.green : C.soft} most={1.3} style={n.right ? s.right : null}>{n.more}</T> : null}
+          <T size={17} weight="600" most={1.3} tight={1.18} color={n.out ? '#566d68' : undefined} style={[n.right ? s.right : null, n.out ? s.out : null]}>{n.title}</T>{n.more ? <T size={16} weight={n.on ? '600' : '400'} color={n.on ? C.green : C.soft} most={1.3} style={n.right ? s.right : null}>{n.more}</T> : null}
         </Press>
       ))}
     </View>

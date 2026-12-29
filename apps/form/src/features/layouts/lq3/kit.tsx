@@ -12,7 +12,6 @@ export const C = { paper: '#fcfbf7', ink: '#193d38', green: '#0b6957', quiet: '#
 export type Tone = Readonly<{ bg: string; ink: string; soft: string; link: string; /** Round buttons. */ step: string; stepInk: string; /** The one filled button. */ fill: string; onFill: string }>;
 export const PAPER: Tone = { bg: C.paper, ink: C.ink, soft: C.soft, link: C.green, step: C.quiet, stepInk: C.ink, fill: C.green, onFill: C.paper };
 export const QUIET: Tone = { bg: C.quiet, ink: C.ink, soft: C.soft, link: C.green, step: C.paper, stepInk: C.ink, fill: C.green, onFill: C.paper };
-export const DEEP: Tone = { bg: C.ink, ink: C.paper, soft: C.pale, link: '#d9efe7', step: '#2c544e', stepInk: C.paper, fill: C.paper, onFill: C.ink };
 
 export type RoomInfo = Readonly<{ w: number; h: number; small: boolean; scale: number; calm: boolean; now: number; top: number; bottom: number }>;
 export const Room = createContext<RoomInfo>({ w: 402, h: 874, small: false, scale: 1, calm: true, now: 0, top: 20, bottom: 14 });
@@ -69,12 +68,12 @@ export function Step({ by, name, onStep, testID, size = 48 }: { by: 1 | -1; name
 }
 export type StepperProps = { state: State; act: Act; field: 'reps' | 'weight'; /** Buttons under the number instead of either side. */ stacked?: boolean; size?: number; big?: number; style?: StyleProp<ViewStyle> };
 export function Stepper({ state, act, field, stacked, size = 48, big = 26, style }: StepperProps) {
-  const x = nowOf(state), d = x.draft, body = field === 'weight' && d.weight <= 0, value = field === 'reps' ? `${d.reps}` : body ? 'Bodyweight' : `${d.weight}`;
+  const x = nowOf(state), d = x.draft, body = field === 'weight' && d.weight <= 0, value = field === 'reps' ? `${d.reps}` : body ? (stacked ? 'Bodyweight' : 'Body\nweight') : `${d.weight}`;
   const unit = field === 'reps' ? (x.eachSide ? 'each side' : 'reps') : body ? '' : x.hold === 'hands' ? 'lb each' : 'lb', name = field === 'reps' ? 'reps' : 'weight', tone = useTone(), onStep = (by: 1 | -1) => act({ type: 'step', field, by });
   const middle = (
     <View style={k.value} accessible accessibilityLabel={`${name}: ${field === 'reps' ? `${value} ${unit}` : weightWords(x, d.weight)}`} accessibilityLiveRegion="polite" testID={`lq3-${field}`}>
-      <T size={body ? 17 : big} weight="700" most={1.2} tight={1.15} numberOfLines={1} style={[k.figures, k.centre]}>{value}</T>
-      {unit ? <T size={15} most={1.2} tight={1.1} color={tone.soft} numberOfLines={1} style={k.centre}>{unit}</T> : null}
+      <T size={body ? 17 : big} weight="700" most={1.2} tight={1.15} numberOfLines={body ? 2 : 1} style={[k.figures, k.centre]}>{value}</T>
+      {unit ? <T size={16} most={1.2} tight={1.1} color={tone.soft} numberOfLines={1} style={k.centre}>{unit}</T> : null}
     </View>
   );
   const less = <Step by={-1} name={name} onStep={onStep} testID={`lq3-${field}`} size={size} />, more = <Step by={1} name={name} onStep={onStep} testID={`lq3-${field}`} size={size} />;

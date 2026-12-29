@@ -11,7 +11,7 @@ const NUMBER = ['one', 'two', 'three', 'four'] as const;
 
 /** A word in the sentence that does something. It is as tall as its line, so it is easy to hit. */
 function Tap({ children, onPress, testID, a11y, on, out, number }: { children: string; onPress: () => void; testID: string; a11y: string; /** This is the number the stepper changes. */ on?: boolean; out?: boolean; number?: boolean }) {
-  const look: TextStyle = { color: out ? '#7c918c' : C.green, textDecorationLine: out ? 'line-through' : 'none', backgroundColor: on ? '#cfe3dc' : out ? 'transparent' : C.quiet, borderRadius: 10, ...(web ? ({ whiteSpace: 'nowrap' } as object) : null) };
+  const look: TextStyle = { color: out ? '#566d68' : C.green, textDecorationLine: out ? 'line-through' : 'none', backgroundColor: on ? '#cfe3dc' : out ? 'transparent' : C.quiet, borderRadius: 10, ...(web ? ({ whiteSpace: 'nowrap' } as object) : null) };
   return <Text accessibilityRole="button" accessibilityLabel={a11y} testID={testID} onPress={onPress} suppressHighlighting style={[look, s.tap, number && s.number, number && useRoom().small && s.taller]}>{children.replace(/ /g, '\u00a0')}</Text>;
 }
 
@@ -30,7 +30,7 @@ export function V2Sentence({ state, act }: VersionProps) {
 
 /** The plan as one sentence. */
 function PlanText({ state, act }: VersionProps) {
-  const room = useRoom(), size = room.small ? 28 : 41, last = state.exs.length - 1, upper = state.plan === 'upper';
+  const room = useRoom(), size = room.small ? 28 : Math.min(39, room.w / 10.4), last = state.exs.length - 1, upper = state.plan === 'upper';
   return (
     <View style={[k.fill, s.middle]}>
       <T title size={size} most={room.small ? 1.12 : 1} tight={room.small ? 1.5 : 1.42} accessibilityRole="header">
@@ -40,7 +40,7 @@ function PlanText({ state, act }: VersionProps) {
           <Text key={e.id}><Tap testID={`lq3-skip-${e.id}`} out={e.out} a11y={e.out ? `${e.name}, left out. Tap to put it back` : `${e.name}. Tap to leave it out`} onPress={() => act({ type: 'skip', id: e.id })}>{`${e.name.toLowerCase()}s`}</Tap>{i < last - 1 ? ', ' : i === last - 1 ? ' and ' : ''}</Text>
         ))}
         {', in about '}
-        <Tap testID={state.plan === 'full' ? 'lq3-pick-short' : 'lq3-pick-full-time'} a11y={`About ${minutes(setsLeft(state))} minutes. Tap to change`} onPress={() => act({ type: 'pick', pick: state.plan === 'full' ? 'short' : 'full' })}>{`${minutes(setsLeft(state))} minutes`}</Tap>.
+        <Tap testID={state.plan === 'full' ? 'lq3-pick-short' : 'lq3-pick-full-time'} a11y={`About ${minutes(setsLeft(state))} minutes. Tap to change`} onPress={() => act({ type: 'pick', pick: state.plan === 'full' ? 'short' : 'full' })}>{`${minutes(setsLeft(state))} minutes`}</Tap>{'\u2060.'}
       </T>
       <View style={[k.row, s.note]}>
         {state.undo ? <><T size={17} color={C.soft} style={k.shrink}>{`${state.undo.words}.`}</T><Words label="Undo" onPress={() => act({ type: 'undo' })} testID="lq3-undo" /></> : <T size={17} color={C.soft}>Tap a green word to change it.</T>}

@@ -54,7 +54,8 @@ class Studio {
     for (let i = 0; i < 3; i += 1) { const d = to[i] - c[i]; if (p.calm || Math.abs(d) < 0.002) c[i] = to[i]; else { c[i] += d * (1 - Math.exp(-dt / 140)); gliding = true; } }
     const w = this.canvas.clientWidth, high = this.canvas.clientHeight;
     if (f.track && w > 1 && high > 1) {
-      const { bounds: b } = this.renderer as unknown as { bounds: { y0: number; y1: number; z0: number; z1: number } }; this.renderer.follow(f);
+      // The renderer takes on the new movement first, so the middle below is this movement's and not the last one's.
+      this.renderer.follow(f); const { bounds: b } = this.renderer as unknown as { bounds: { y0: number; y1: number; z0: number; z1: number } };
       const middle: [number, number, number] = [0, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2], part = near ? this.world(this.spots[near][0]) : middle, goal = near ? [part[0] * 0.4, part[1] + NEAR[near][1], middle[2] + (part[2] - middle[2]) * 0.4] as const : part, a = (this.at ??= [...goal]);
       for (let i = 0; i < 3; i += 1) { const d = goal[i] - a[i]; if (p.calm || Math.abs(d) < 0.002) a[i] = goal[i]; else { a[i] += d * (1 - Math.exp(-dt / 170)); gliding = true; } }
       const view: Camera = { x: 0, y: 0, w, h: high, yaw: c[0], pitch: c[1], zoom: c[2], focus: a }; this.renderer.render(f, [view]);

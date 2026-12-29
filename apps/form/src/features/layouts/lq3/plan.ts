@@ -4,7 +4,7 @@ export type Part = 'feet' | 'knees' | 'hips' | 'back' | 'chest' | 'elbows' | 'sh
 export type Cue = Readonly<{ /** Short enough to remember with a weight in your hands. */ say: string; /** One line more, for whoever wants it. */ more: string; part: Part }>;
 export type Logged = Readonly<{ reps: number; /** Pounds. 0 is bodyweight. */ weight: number }>;
 export type Move = Readonly<{
-  id: MoveId; name: string; works: string; part: Part; reps: number; weight: number; eachSide?: boolean; hold: 'bar' | 'hands' | 'none'; cues: readonly [Cue, Cue, Cue]; last: string;
+  id: MoveId; name: string; part: Part; reps: number; weight: number; eachSide?: boolean; hold: 'bar' | 'hands' | 'none'; cues: readonly [Cue, Cue, Cue];
 }>;
 export type Ex = Move & Readonly<{ sets: number; /** Left out today, before the start. */ out?: boolean; logged: readonly Logged[]; draft: Logged }>;
 export type PlanId = 'full' | 'short' | 'upper';
@@ -24,15 +24,15 @@ export const REST_SECONDS = 90, MINUTES_PER_SET = 3.5, LB_STEP = 5, BAR = 45;
 
 const cue = (say: string, part: Part, more: string): Cue => ({ say, part, more });
 export const MOVES: Readonly<Record<MoveId, Move>> = {
-  'back-squat': { id: 'back-squat', name: 'Back squat', works: 'Legs', part: 'knees', reps: 8, weight: 95, hold: 'bar', last: '8, 8, 7 at 95 lb', cues: [
+  'back-squat': { id: 'back-squat', name: 'Back squat', part: 'knees', reps: 8, weight: 95, hold: 'bar', cues: [
     cue('Sit down between your feet', 'hips', 'Knees go the way your toes point.'), cue('Push the floor away', 'feet', 'Your whole foot stays flat.'), cue('Keep the bar over mid-foot', 'shoulders', 'It travels straight down and straight up.')] },
-  'bent-over-row': { id: 'bent-over-row', name: 'Bent-over row', works: 'Back', part: 'back', reps: 10, weight: 65, hold: 'bar', last: '10, 10, 9 at 65 lb', cues: [
+  'bent-over-row': { id: 'bent-over-row', name: 'Bent-over row', part: 'back', reps: 10, weight: 65, hold: 'bar', cues: [
     cue('Pull toward your belly', 'elbows', 'Elbows stay close to your ribs.'), cue('Keep your back at one angle', 'back', 'Only your arms move.'), cue('Lead with your elbows', 'elbows', 'Your hands just hold on.')] },
-  'push-up': { id: 'push-up', name: 'Push-up', works: 'Chest and arms', part: 'chest', reps: 8, weight: 0, hold: 'none', last: '8, 7', cues: [
+  'push-up': { id: 'push-up', name: 'Push-up', part: 'chest', reps: 8, weight: 0, hold: 'none', cues: [
     cue('Keep one long line', 'hips', 'Head, hips and heels move together.'), cue('Angle your elbows back', 'elbows', 'About halfway between your ribs and straight out.'), cue('Lower as slowly as you rise', 'chest', 'Stop just above the floor.')] },
-  'reverse-lunge': { id: 'reverse-lunge', name: 'Reverse lunge', works: 'Legs and hips', part: 'hips', reps: 8, weight: 15, eachSide: true, hold: 'hands', last: '8, 8 with 15 lb each hand', cues: [
+  'reverse-lunge': { id: 'reverse-lunge', name: 'Reverse lunge', part: 'hips', reps: 8, weight: 15, eachSide: true, hold: 'hands', cues: [
     cue('Drop straight down', 'hips', 'Between both feet, not forward.'), cue('Keep your front foot flat', 'feet', 'Push through the whole foot to stand.'), cue('Front knee follows your toes', 'knees', 'Slow down if it drifts in.')] },
-  'overhead-press': { id: 'overhead-press', name: 'Overhead press', works: 'Shoulders', part: 'shoulders', reps: 8, weight: 55, hold: 'bar', last: '8, 8, 8 at 50 lb', cues: [
+  'overhead-press': { id: 'overhead-press', name: 'Overhead press', part: 'shoulders', reps: 8, weight: 55, hold: 'bar', cues: [
     cue('Keep your ribs down', 'chest', 'Your legs stay still.'), cue('Move your head back, then through', 'head', 'The bar goes up in a straight line.'), cue('Finish over your shoulders', 'elbows', 'Arms straight, bar above mid-foot.')] },
 };
 
