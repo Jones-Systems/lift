@@ -26,6 +26,6 @@ export function heroPage(id, {title, description, tone = '#eef3ef', body, ending
 <body class="${demo.file}"><a class="hf-skip" href="#main">Skip to the demonstrations</a>
 <header class="hf-top"><a class="hf-word" href="./" aria-label="form, home">form</a><nav aria-label="Page">${ending ? '<a href="#more">About form</a>' : ''}</nav></header>
 <main id="main">${body}</main>
-<footer class="hf-end" id="more">${ending}<p class="hf-small">form is in development. The phone shows a made-up example: nobody’s real plan, weights or weeks. Nothing you tap or write is saved or sent. It is not medical advice.</p></footer>
+<footer class="hf-end" id="more">${ending}<p class="hf-small">form is in development. The phone shows a made-up example: nobody’s real plan, weights or weeks. Nothing you tap or write is saved or sent. It is not medical advice.</p><p class="hf-small hf-credit">The muscle areas are adapted from BodyParts3D, © The Database Center for Life Science, CC BY 4.0.</p></footer>
 <link rel="stylesheet" href="${assets}hf-figure-stills-${demo.look}.css"></body></html>`;
 }

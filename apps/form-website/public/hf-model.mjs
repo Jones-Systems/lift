@@ -73,6 +73,7 @@ const isFull = plan => plan.asked - plan.minutes > 1;
 /** Why today looks the way it does, worded from what really changed between two plans. */
 export function reasonFor(kind, plan, before) {
   const about = `about ${plan.minutes} minutes`;
+  if (kind.includes('+')) return kind.split('+').map(k => k === 'minutes' ? (isFull(plan) ? `The list is full at ${about}.` : '') : reasonFor(k, plan, before)).filter(Boolean).join(' ');
   if (kind === 'sore') return plan.sore === 'none' ? 'Nothing has to be worked around now.' : before && sameList(before, plan) ? `This list already suits a sore ${SORE[plan.sore].name.toLowerCase()}.` : plan.place === 'gym' ? REASON[plan.sore] : `Kept to movements that ask little of a sore ${SORE[plan.sore].name.toLowerCase()}.`;
   if (kind === 'place') return plan.place === 'gym' ? 'The bar is back in.' : plan.place === 'home' ? 'Everything here works with a pair of dumbbells.' : `Body weight only${isFull(plan) ? `, ${about}` : ''}.${before && has(before, 'bent-over-row') ? ' The row moves to Thursday.' : ''}`;
   if (!before || sameList(before, plan)) return `The list is full at ${about}.`;
@@ -167,29 +168,39 @@ function timeIn(t) {
 }
 const SERIOUS = /chest.*(pain|hurt|tight|pressure|heavy|ach|sore|burn)|(pain|pressure|tight|ach|burn)\w*.*chest|breathless|(short|out|trouble|difficult|hard|struggl|can't|cannot|can not).*breath|faint|dizz|light.?headed|\bnumb(ness)?\b|palpitation|heart.*(rac|pound|hurt|pain|attack|flutter)|collaps|pass(ed|ing) out|stroke|slurr|seizure|bleeding|blurr|double vision/;
 const CRISIS = /suicid|kill myself|end my life|want to die|(want|going) to hurt myself|harm myself/;
-const PART = {knee: /knee/, shoulder: /shoulder/, back: /\b(my|the|lower|upper|bad|sore|stiff) back\b|\bback (is|feels|pain|hurts|aches?|ache|went|problem|trouble)|backache|spine/};
+const PART = {knee: /knee/, shoulder: /shoulder/, back: /\b(my|the|lower|upper|bad|sore|stiff) back\b|\bback (is|are|feels|pain|hurts|aches?|ache|went|problem|trouble)|backache|spine/};
 const PAIN = /sore|ach(e|es|y|ing)\b|hurt|pain|sprain|strain|spasm|swollen|injur|twinge|cramp/, TROUBLE = /stiff|tight|tweak|\bbad\b|bother|weak|acting up|problem|trouble|worse|surgery|operat|replace|\bnot (any )?(better|good|great|fine|ok|right)|isn't|\bno better/;
 const WELL = /\b(better|healed|recovered)\b|\b(is|are|feels?|feeling|'s) (all )?(fine|good|great|ok|okay|gone)\b|no longer|not sore|n't (hurt|sore|ach)|\b(no|without|zero) (more )?(\w+ )?(pain|ache|soreness)|pain.?free|(nothing|none).*(sore|hurt)/;
+/** Where somebody says they are: a place, 'where' when it is not clear, or null when they did not say. */
+function placeIn(t) {
+  const places = [['hotel', /hotel|travell?ing|\btrip\b/], ['home', /\bhome\b|dumbbell/], ['gym', /\bgym\b/]].filter(([, r]) => r.test(t)).map(([id]) => id); if (!places.length) return null;
+  const from = /from (?:the |a |my )?(hotel|gym|trip|home)/.exec(t)?.[1]?.replace('trip', 'hotel'), left = /(back|home|return\w*) from|leaving|\bleft (the|my|home)\b|\bnot (at|in)\b|no longer|n't (at|in|get to|go)/.test(t), now = places.filter(id => id !== from);
+  return left ? (from && now.length === 1 ? now[0] : 'where') : places.length === 1 ? places[0] : 'where';
+}
 /** What a sentence asks for. Anything that sounds serious comes first, each part of a sentence is read by itself, and what is not clear is asked, not guessed. */
 export function understand(text) {
   const t = text.toLowerCase().replace(/’/g, "'").trim();
   if (CRISIS.test(t)) return 'crisis'; if (SERIOUS.test(t)) return 'stop';
   if (/undo|put it back|as it was|change it back|never ?mind/.test(t)) return 'undo';
-  let better = null, named = null, hurts = false;
-  for (const part of t.split(/[.,;!?]+|\b(?:but|and|though|although|however)\b/)) {
-    const where = Object.keys(PART).find(k => PART[k].test(part)), bad = /\bnot (any )?(better|good|great|fine|ok|right)|isn't (better|good|fine)|\bno better/.test(part);
-    if (WELL.test(part) && !bad) { better ??= where ? `better-${where}` : 'better'; continue; }
-    if (where && (PAIN.test(part) || TROUBLE.test(part) || part.trim().split(/\s+/).length < 4)) return where;
-    if (where) named ??= where; else if (PAIN.test(part)) hurts = true;
+  let better = null, named = null, hurts = false; const spots = [];
+  for (const said of t.split(/[.,;!?]+|\b(?:but|and|though|although|however)\b/)) {
+    const part = said.replace(/\bnot (my|the) (left |right |lower |upper )?(knees?|shoulders?|back)\b/g, ' '), bad = /\bnot (any )?(better|good|great|fine|ok|right)|isn't (better|good|fine)|\bno better/.test(part);
+    const where = Object.keys(PART).filter(k => PART[k].test(part));
+    if (WELL.test(part) && !bad) better ??= where.length ? `better-${where[0]}` : 'better';
+    else if (where.length && (PAIN.test(part) || TROUBLE.test(part) || part.trim().split(/\s+/).length < 4)) spots.push(...where);
+    else if (where.length) named ??= where[0]; else if (PAIN.test(part)) hurts = true;
   }
-  if (hurts) return 'elsewhere'; if (better) return better; if (named) return `ask-${named}`;
-  const minutes = timeIn(t); if (minutes !== null) return `time-${Math.min(60, Math.max(10, minutes))}`;
-  const places = [['hotel', /hotel|travell?ing|\btrip\b/], ['home', /\bhome\b|dumbbell/], ['gym', /\bgym\b/]].filter(([, r]) => r.test(t)).map(([id]) => id), left = /(back|home|return\w*) from|leaving|\bleft\b|\bnot (at|in)\b|no longer|n't (at|in|get to|go)/.test(t);
-  if (left && places.length) return places.length === 2 && /from (the |a )?(hotel|gym|trip)/.test(t) ? places.find(id => !new RegExp(`from (the |a )?${id === 'hotel' ? '(hotel|trip)' : id}`).test(t)) ?? 'where' : 'where';
-  if (places.length) return places.length === 1 ? places[0] : 'where';
-  if (/in a hurry|quick|short on time|shorter|less time|no time|not much time|busy|\brush/.test(t)) return 'short'; if (/more time|longer|extra time/.test(t)) return 'long';
+  const sore = [...new Set(spots)]; if (sore.length > 1) return `both-${sore[0]}-${sore[1]}`;
+  if (hurts && !sore.length) return 'elsewhere';
+  const place = placeIn(t), minutes = timeIn(t); if (place === 'where') return 'where';
+  const time = minutes !== null ? `time-${Math.min(60, Math.max(10, minutes))}` : /in a hurry|quick|short on time|shorter|less time|no time|not much time|busy|\brush/.test(t) ? 'short' : /more time|longer than|extra time/.test(t) ? 'long' : null;
+  const all = [sore[0] ?? better, time, place].filter(Boolean); if (all.length) return all.join('+');
+  if (named) return `ask-${named}`;
   if (/tired|exhausted|slept (bad|poor|little)|bad(ly)? (night|slept)|no energy|worn out/.test(t)) return 'tired';
   if (/\bwhy\b|\border\b|reason/.test(t)) return 'why';
+  if (/\bfell\b|\bfall(en)?\b/.test(t)) return 'fall';
+  if (/how long|how many minutes/.test(t)) return 'length';
+  if (/what.*(today|do i do|should i|plan)|show me/.test(t)) return 'today';
   return 'unknown';
 }
 const TURN = {knee: ['sore', 'knee'], shoulder: ['sore', 'shoulder'], back: ['sore', 'back'], better: ['sore', 'none'], hotel: ['place', 'hotel'], home: ['place', 'home'], gym: ['place', 'gym'], short: ['minutes', 15], long: ['minutes', 45]};
@@ -206,19 +217,25 @@ function reply(id, plan, before) {
   if (plan.sets < before.sets) return `${id === 'tired' ? 'Then a shorter day is enough.' : `${inWords(plan.asked)} minutes still counts.`} ${plan.items.length < before.items.length ? `I kept the ${COUNT[plan.items.length]} that matter most.` : 'Same movements, fewer sets.'}`;
   return plan.items.length > before.items.length ? 'Good, then the smaller movements fit in too.' : 'Good, then there is room for more sets.';
 }
-export function answer(s, id) {
-  if (id === `better-${s.ask.sore}`) id = 'better';
-  const turn = (id === 'better' && s.ask.sore === 'none' ? null : TURN[id]) ?? (id === 'tired' ? ['minutes', s.ask.minutes > 25 ? 25 : 15] : /^time-\d+$/.test(id) ? ['minutes', Number(id.slice(5))] : null);
+const PIECE = {minutes: p => isFull(p) ? `about ${p.minutes} minutes` : `${p.asked} minutes`, place: p => PLACES[p.place].at, sore: p => p.sore === 'none' ? 'with nothing to work around' : `easy on your ${p.sore}`};
+export function answer(s, said) {
   const say = (text, extra) => ({...s, ...extra, chat: [...s.chat, {who: 'coach', text}]});
-  if (turn) {
-    const [kind, v] = turn, next = replan(s, {...s.ask, [kind]: v}, kind);
+  const ids = said.split('+').map(id => id === `better-${s.ask.sore}` ? 'better' : id), id = ids[0];
+  const turns = ids.map(x => x === 'better' && s.ask.sore === 'none' ? null : TURN[x] ?? (x === 'tired' ? ['minutes', s.ask.minutes > 25 ? 25 : 15] : /^time-\d+$/.test(x) ? ['minutes', Number(x.slice(5))] : null)).filter(Boolean);
+  if (turns.length) {
+    const kinds = turns.map(([kind]) => kind), next = replan(s, {...s.ask, ...Object.fromEntries(turns)}, kinds.join('+'));
     if (next.ask === s.ask) return say('Today is already set up that way.');
-    if (sameList(s.plan, next.plan)) return {...next, chat: [...s.chat, {who: 'coach', text: kind === 'minutes' ? `${next.change.text} No need to add more.` : 'Nothing has to change for that. Today already suits it.'}]};
-    return {...next, chat: [...s.chat, {who: 'coach', text: reply(id, next.plan, s.plan), card: {after: next.plan, rows: next.change.rows, out: next.change.out, why: next.change.text, depth: next.past.length}}]};
+    if (sameList(s.plan, next.plan)) return {...next, chat: [...s.chat, {who: 'coach', text: kinds.includes('minutes') ? `${next.change.text} No need to add more.` : 'Nothing has to change for that. Today already suits it.'}]};
+    const text = kinds.length > 1 ? `Then today is ${['minutes', 'place', 'sore'].filter(k => kinds.includes(k)).map(k => PIECE[k](next.plan)).join(', ')}.` : reply(turns[0] === TURN[id] || id === 'tired' ? id : 'time', next.plan, s.plan);
+    return {...next, chat: [...s.chat, {who: 'coach', text, card: {after: next.plan, rows: next.change.rows, out: next.change.out, why: next.change.text, depth: next.past.length}}]};
   }
+  if (id.startsWith('both-')) { const [, a, b] = id.split('-'), other = [a, b].find(x => x !== s.ask.sore); return say([a, b].includes(s.ask.sore) ? `Today looks after your ${s.ask.sore}. This example can only work around one spot at a time, so your ${other} is not counted. Say “my ${other} is sore” to switch.` : `This example can only work around one spot at a time. Which matters more today, your ${a} or your ${b}? Nothing has changed yet.`); }
   if (id === 'undo') return s.past.length ? {...undo(s), chat: [...s.chat, {who: 'coach', text: 'Done. Today is back to how it was.'}]} : say('Nothing has been changed yet.');
   if (id === 'why') return say(`${s.plan.items[0].name} comes first because it asks the most of you. The rest follows when you are warm.`);
   if (id === 'stop') return say('Please stop for today. Chest pain, trouble breathing or feeling faint needs medical help now. Your plan can wait.');
+  if (id === 'length') return say(`About ${s.plan.minutes} minutes, with ${setWord(s.plan.sets)} and the rest between them. Tell me how long you have and I will fit it.`);
+  if (id === 'today') return say(`Today is ${s.plan.items.map(x => lower(x.name)).join(', ').replace(/, ([^,]*)$/, ' and $1')}. About ${s.plan.minutes} minutes.`);
+  if (id === 'fall') return say('After a fall, please have it checked before you train if anything hurts or feels different. Your plan can wait.');
   if (id === 'crisis') return say('This is more important than any workout. Please call your local emergency number now, or 988 in the United States, and talk to someone.');
   if (id.startsWith('ask-')) return say(`Is your ${id.slice(4)} sore today? If it is, say so and I will work around it. Nothing has changed yet.`);
   if (id === 'where') return say('Where will you train today? Say gym, home or hotel. Nothing has changed yet.');

@@ -37,7 +37,7 @@ function today(s) {
   return `<div class="a-hero${s.change ? ' is-brief' : ''}" data-key="hero">
     ${figure({move: at.id, mode: 'play', reps: 1, turnable: false, bare: s.ask.place === 'hotel'}, `A person doing a ${lower(at.name)}`)}
     <h2 data-key="title">${esc(s.plan.title)}</h2>
-    <div class="a-say" data-key="say">${Object.keys(SAY).map(k => btn('panel', k, `<span>${esc(SAY[k](s))}</span>${icon.down}`, `aria-expanded="${s.panel === k}" class="${s.change?.kind === k ? 'is-changed' : ''}"`)).join('')}</div>
+    <div class="a-say" data-key="say">${Object.keys(SAY).map(k => btn('panel', k, `<span>${esc(SAY[k](s))}</span>${icon.down}`, `aria-expanded="${s.panel === k}" class="${s.change?.kind.split('+').includes(k) ? 'is-changed' : ''}"`)).join('')}</div>
   </div>
   <div class="a-slot" data-key="slot" role="status">${s.panel ? panel(s) : s.change ? changed(s) : done ? finished(s) : ''}</div>
   ${s.order.filter(id => !s.hidden.includes(id)).map(id => `<section class="a-section" data-key="sec-${id}" aria-label="${SECTIONS[id]}">${SECTION[id](s)}</section>`).join('')}
@@ -62,7 +62,7 @@ function workout(s) {
     return `<div class="a-rest" data-key="rest" style="--light:${lightOf(n).toFixed(3)}"><div class="a-rest-top"><p>${ready ? 'Ready when you are' : 'Rest'}</p><p class="a-clock" role="timer" aria-label="${Math.ceil(n.left)} seconds of rest left">${clock(n.left)}</p></div>
       ${figure({move: item.id, mode: 'rest', tone: 'deep', turnable: false}, 'A person standing at ease, breathing')}
       <div class="a-next" data-key="next"><p><b>Next</b> ${esc(next.title)}</p><p>${esc(next.line)}</p></div>${saved(s)}
-      <div class="a-foot a-foot-two" data-key="foot">${btn('more-rest', 15, '15 seconds more', 'class="a-quiet"')}${btn('next', undefined, esc(next.button), 'class="a-main"')}</div></div>`;
+      <div class="a-foot a-foot-two" data-key="foot">${btn('more-rest', 15, '15 seconds more', `class="a-quiet"${n.left > 285 ? ' disabled' : ''}`)}${btn('next', undefined, esc(next.button), 'class="a-main"')}</div></div>`;
   }
   return `<div class="a-work" data-key="work"><div class="a-work-top"><p class="a-count">Set ${n.set} of ${item.sets}</p><h2>${esc(item.name)}</h2><p class="a-cue">${esc(item.cue)}</p></div>
     ${figure({move: item.id, mode: 'play', muscles: n.muscles, turnable: true, bare: s.ask.place === 'hotel'}, `A person doing a ${lower(item.name)}`)}

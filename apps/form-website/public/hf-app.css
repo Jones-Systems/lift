@@ -147,7 +147,8 @@ div.a-coach{animation:a-rise .3s ease-out}
 .a-card .is-out span{text-decoration:line-through;text-decoration-thickness:calc(var(--u)*1.5);font-weight:400;color:var(--soft)}
 .a-card .is-in em{color:#7a4a00;font-weight:600}
 .a-same{padding:calc(var(--u)*3) calc(var(--u)*10) calc(var(--u)*4) 0;font-size:calc(var(--u)*15*var(--t));line-height:1.3;color:var(--soft)}
-.a-card.is-undone li,.a-card.is-undone .a-same{opacity:.62}
+.a-card.is-undone{background:rgba(25,61,56,.05);box-shadow:none}
+.a-card.is-undone :is(li span,li em){color:var(--soft);font-weight:400}
 .a-why{padding:calc(var(--u)*6) calc(var(--u)*10) calc(var(--u)*4) 0;font-size:calc(var(--u)*16*var(--t));animation:a-rise .24s ease-out}
 .a-card-foot{display:flex;align-items:center;gap:calc(var(--u)*2);margin-left:calc(var(--u)*-12)}
 .a-card-foot p{flex:1;padding-left:calc(var(--u)*12);font-size:calc(var(--u)*15*var(--t));color:var(--soft)}

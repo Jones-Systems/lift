@@ -26,6 +26,7 @@ body h2{font-size:clamp(29px,3.5vw,50px);line-height:1.06}
 .hf-end h2{max-width:13em}
 .hf-lead{max-width:34em;margin:18px 0 28px;font-size:clamp(18px,1.6vw,21px)}
 .hf-small{max-width:46em;margin:clamp(56px,8vw,110px) 0 0;font-size:16px;color:var(--soft)}
+.hf-end .hf-credit{margin-top:10px;font-size:14.5px}
 /* Finished steps, for people who asked for less motion */
 .hf-strip{display:flex;gap:clamp(16px,2.2vw,32px);padding:8px var(--gut) 24px;overflow-x:auto}
 .hf-strip[hidden]{display:none}

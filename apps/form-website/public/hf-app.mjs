@@ -132,10 +132,11 @@ export const endOf = seq => { let s = seq.start(); for (const x of seq.steps) fo
 export function createPlayer(app, {onProgress, onState, onEnd, onCall} = {}) {
   const dot = document.createElement('div'); dot.className = 'hf-touch'; dot.setAttribute('aria-hidden', 'true'); app.glass.append(dot);
   let seq = null, line = [], end = 1, next = 0, spent = 0, last = 0, raf = 0, status = 'idle', shown = true;
+  let nearing = 0;
   const p = {
     app, onCall,
-    reach(a) { const b = app.find(a); if (!b) return; bring(b); const g = app.glass.getBoundingClientRect(), r = b.getBoundingClientRect(), k = g.width / app.glass.offsetWidth || 1, wide = r.width > 200 * k; dot.style.setProperty('--x', `${(r.left - g.left + r.width * (wide && a.act !== 'log' && a.act !== 'start' && a.act !== 'next' ? 0.3 : 0.5)) / k}px`); dot.style.setProperty('--y', `${(r.top - g.top + r.height / 2) / k}px`); app.glass.append(dot); requestAnimationFrame(() => dot.classList.add('is-near')); },
-    press() { dot.classList.add('is-down'); }, lift() { dot.classList.remove('is-down'); }, away() { dot.classList.remove('is-near', 'is-down'); },
+    reach(a) { const b = app.find(a); if (!b) return; bring(b); const g = app.glass.getBoundingClientRect(), r = b.getBoundingClientRect(), k = g.width / app.glass.offsetWidth || 1, wide = r.width > 200 * k; dot.style.setProperty('--x', `${(r.left - g.left + r.width * (wide && a.act !== 'log' && a.act !== 'start' && a.act !== 'next' ? 0.3 : 0.5)) / k}px`); dot.style.setProperty('--y', `${(r.top - g.top + r.height / 2) / k}px`); app.glass.append(dot); nearing = requestAnimationFrame(() => dot.classList.add('is-near')); },
+    press() { dot.classList.add('is-down'); }, lift() { dot.classList.remove('is-down'); }, away() { cancelAnimationFrame(nearing); dot.classList.remove('is-near', 'is-down'); },
   };
   /** Scrolls inside the app only. The page itself never moves by itself. */
   function bring(b) { for (const [box, axis] of [[b.closest('.a-ask .a-chips, .a-pick'), 'x'], [b.closest('[data-scroll]'), 'y']]) { if (!box) continue; const o = box.getBoundingClientRect(), r = b.getBoundingClientRect(), k = app.glass.getBoundingClientRect().width / app.glass.offsetWidth || 1; if (axis === 'x') { if (r.right > o.right - 8 || r.left < o.left) box.scrollLeft += (r.left - o.left) / k - 24; } else if (!b.closest('.a-foot')) { const foot = box.querySelector('.a-foot')?.getBoundingClientRect().height ?? 0; if (r.bottom > o.bottom - foot || r.top < o.top) box.scrollTop += (r.top - o.top) / k - 90; } } }

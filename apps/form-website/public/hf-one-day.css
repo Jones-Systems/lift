@@ -113,7 +113,8 @@
   .is-pinned .od-phone .a-hero{min-height:calc(var(--u)*226)}
   .is-pinned .od-phone .a .a-clock{font-size:calc(var(--u)*58)}
   .is-pinned .od-phone .a-rest .a-fig{min-height:calc(var(--u)*110)}
-  .is-pinned .od-phone .a-next{display:flex;gap:calc(var(--u)*10);padding:calc(var(--u)*2) 0 0}
+  .is-pinned .od-phone .a-next p:first-child::after{content:","}
+  .is-pinned .od-phone .a-next{display:flex;gap:calc(var(--u)*5);padding:calc(var(--u)*2) 0 0}
   .is-pinned .od-phone .a-work .a-fig{min-height:calc(var(--u)*130)}
   .is-pinned .od-phone .a-chart{min-height:calc(var(--u)*130)}
 }
