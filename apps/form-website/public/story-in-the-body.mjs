@@ -494,7 +494,7 @@ function createStage(story, figures) {
     for (const copy of copies) {
       if (Math.abs(copy.index - current) > 1) { if (copy.opacity !== 0) { copy.node.style.opacity = 0; copy.node.style.pointerEvents = 'none'; copy.opacity = 0; } continue; }
       const o = copyAt(copy, t, x, zoom);
-      if (route.tall) { if (copy.last) continue; if (copy.fact || copy.spec.tall === 'bottom') { if (o > veilBottom) { veilBottom = o; veilFrom = copy.top; } } else if (copy.spec.tall === 'top' && o * .85 > veilTop) { veilTop = o * .85; veilEnd = copy.end; } }
+      if (route.tall) { if (copy.last) continue; if (copy.fact) continue; if (copy.spec.tall === 'bottom') { if (o > veilBottom) { veilBottom = o; veilFrom = copy.top; } } else if (copy.spec.tall === 'top' && o * .85 > veilTop) { veilTop = o * .85; veilEnd = copy.end; } }
     }
     if (cue) cue.style.opacity = (1 - smooth(t, .08, .3)).toFixed(2);
 
