@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, jest, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
 import { FACTS } from '../../src/features/onboarding-purpose/facts';
 import {
-  buildWorkout, checkFirst, EXAMPLE, heldBack, INITIAL, missing, MOMENTS, MOVES_FOR, PATTERNS, pickPatterns, upcoming, versionsFor, type Answers, type Area, type MomentId,
+  buildWorkout, checkFirst, EXAMPLE, heldBack, INITIAL, missing, MOMENTS, MOVES_FOR, notYet, PATTERNS, pickPatterns, upcoming, versionsFor, type Answers, type Area, type MomentId,
 } from '../../src/features/onboarding-purpose/model';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
 import { OnboardingPurpose as Page } from '../../src/features/onboarding-purpose/OnboardingPurpose';
@@ -22,6 +22,20 @@ describe('plan rules for "What it is for"', () => {
         expect(ids).toContain('pull');
       }
     }
+  });
+
+  test('from 20 minutes on, the two workouts hold everything the first moment asks for', () => {
+    for (const m of MOMENTS) for (const other of MOMENTS) for (const minutes of [20, 30, 45] as const) {
+      const a = answers({ moments: m === other ? [m.id] : [m.id, other.id], minutes, today: {} }), asks = m.asks.map(([id]) => id);
+      expect(notYet(a)).toEqual([]);
+      if (minutes >= 30) expect(pickPatterns(a, 'A')).toEqual(expect.arrayContaining(asks));
+    }
+  });
+
+  test('a gym brings machines, and training most weeks brings heavier work', () => {
+    expect(buildWorkout(answers({ place: 'gym', experience: 'new' })).some((x) => x.version.needs === 'gym')).toBe(true);
+    expect(buildWorkout(answers({ place: 'gym', experience: 'regular' })).some((x) => x.version.load === 'dumbbells you know')).toBe(true);
+    expect(buildWorkout(answers({ place: 'both', kit: [], experience: 'new' })).every((x) => x.version.needs === 'none')).toBe(true);
   });
 
   test('the first moment leads the workout, and an effort there adds one set to one movement', () => {
@@ -45,6 +59,8 @@ describe('plan rules for "What it is for"', () => {
     const a = answers({ areas: ['shoulder'], worse: 'unsure' });
     expect(heldBack(a)).toEqual(expect.arrayContaining(['push', 'pull', 'overhead']));
     expect(buildWorkout(a).some((x) => heldBack(a).includes(x.pattern.id))).toBe(false);
+    expect(buildWorkout(a).every((x) => x.version.needs === 'none')).toBe(true);
+    expect(buildWorkout(a).some((x) => x.pattern.id === 'carry')).toBe(false);
     expect(checkFirst(a)).toBe(true);
     expect(checkFirst(answers({ areas: ['knee'], worse: 'no', condition: 'no' }))).toBe(false);
     expect(checkFirst(answers({ condition: 'yes' }))).toBe(true);
@@ -94,6 +110,25 @@ describe('the flow', () => {
     expect(screen.getByTestId('purpose-today-walk-effort').props.accessibilityState).toMatchObject({ checked: true });
   });
 
+  test('Skip keeps what was already said about pain, and the start still asks for a check', async () => {
+    await render(<OnboardingPurpose initialStep="careful" />);
+    await press('purpose-careful-change');
+    await press('purpose-area-shoulder');
+    await press('purpose-worse-yes');
+    await press('purpose-skip');
+    await press('purpose-back');
+    expect(screen.getByText('Knee and shoulder. New, severe or getting worse.')).toBeTruthy();
+    await press('purpose-progress');
+    await press('purpose-goto-careful');
+  });
+
+  test('with every movement left out the plan cannot be started, and says how to go on', async () => {
+    await render(<OnboardingPurpose initialStep="plan" />);
+    for (const x of PATTERNS) { const row = screen.queryByTestId(`purpose-row-${x.id}`); if (row) { await press(`purpose-row-${x.id}`); await press(`purpose-remove-${x.id}`); } }
+    expect(screen.getByText('Your plan is empty')).toBeTruthy();
+    expect(screen.queryByTestId('purpose-next')).toBeNull();
+  });
+
   test('a movement left out comes back with Undo', async () => {
     await render(<OnboardingPurpose initialStep="plan" />);
     const row = buildWorkout(EXAMPLE)[0].pattern.id;
@@ -108,7 +143,7 @@ describe('the flow', () => {
     await render(<OnboardingPurpose initialStep="start" />);
     await press('purpose-open-first');
     expect(screen.getByText('Start Whole body A?')).toBeTruthy();
-    for (const x of buildWorkout(EXAMPLE)) expect(screen.getByText(x.version.name)).toBeTruthy();
+    for (const x of buildWorkout(EXAMPLE)) expect(within(screen.getByTestId('purpose-confirm')).getByText(x.version.name)).toBeTruthy();
     await press('purpose-not-now');
     expect(screen.queryByText('Start Whole body A?')).toBeNull();
     expect(screen.getByTestId('purpose-keep')).toBeTruthy();

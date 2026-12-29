@@ -8,7 +8,7 @@ export type Look = {
   shadow: string; /** How dark the shadow on the floor is. */ shade: number;
 };
 const person = {
-  skin: '#c69275', flush: '#a4604f', hair: '#a5a29c', brow: '#7d756d', iris: '#4b4a40',
+  skin: '#c79a80', flush: '#a8695a', hair: '#aaa69f', brow: '#6f675f', iris: '#4b4a40',
   shirt: '#b9a48c', trousers: '#4a5255', sock: '#3c4244', shoe: '#e7e2d8', sole: '#cfc8bb', steel: '#9aa1a2', weight: '#3a4041', seat: '#a88f73',
 } as const;
 export const LOOKS: Record<'light' | 'deep', Look> = {

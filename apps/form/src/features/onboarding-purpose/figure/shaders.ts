@@ -1,9 +1,8 @@
 // The shaders. Light is worked out in linear light and shown in sRGB, so skin and cloth fall off evenly into shade.
+import { SWELL } from './skin';
 import { SOCK_TOP } from './wardrobe';
 
 export const SHADOW = 2048;
-/** The upper trapezius between neck and shoulder swells when the shoulder rises: where, how wide, by what share of the rise, and from what rise on. In metres. */
-export const SWELL = { at: [0.138, 1.405, 0.0], size: [0.052, 0.06, 0.065], share: 0.26, from: 0.015 };
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 
 /**
@@ -13,7 +12,7 @@ const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(4))})`;
 const LIT = `
 float open1(vec2 u, float z){ return step(z,texture(uSM,u).r); }
 float lit(vec3 q){ vec2 p=q.xy*SIDE-.5, f=fract(p), a=(floor(p)+.5)/SIDE; float e=1./SIDE; return mix(mix(open1(a,q.z),open1(a+vec2(e,0),q.z),f.x),mix(open1(a+vec2(0,e),q.z),open1(a+e,q.z),f.x),f.y); }
-float soft(vec3 q){ float s=lit(q); for(int k=0;k<8;k++){ float a=float(k)*2.399; s+=lit(q+vec3(vec2(cos(a),sin(a))*sqrt((float(k)+.5)/8.)*.0042,0.)); } return s/9.; }`.replaceAll('SIDE', SHADOW.toFixed(1));
+float soft(vec3 q){ float s=lit(q)*1.5; for(int k=0;k<5;k++){ float a=float(k)*2.399+.6; s+=lit(q+vec3(vec2(cos(a),sin(a))*sqrt((float(k)+.7)/5.)*.0036,0.)); } return s/6.5; }`.replaceAll('SIDE', SHADOW.toFixed(1));
 const TONE = `
 vec3 lin(vec3 c){ return pow(c,vec3(2.2)); }
 vec3 show(vec3 c){ c=c*(1.+c*.12)/(1.+c*.3); return pow(clamp(c,0.,1.),vec3(1./2.2)); }`;
@@ -60,17 +59,21 @@ float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mi
 float fine(vec2 p){ vec2 w=fwidth(p); return mix(noise(p),.5,smoothstep(.35,1.1,max(w.x,w.y))); }
 void face(vec3 p, inout vec3 base, inout float ao, inout float gloss){
   float ax=abs(p.x); vec3 flush=lin(uFlush);
-  // The eyeball: white, iris and pupil, shaded by the lid above it.
-  vec3 e=p-vec3(sign(p.x)*EYE_AT.x,EYE_AT.yz); float ball=length(e);
-  if(ball<EYE_R+.0007&&e.z>0.){ float r=length(e.xy-vec2(0.,-.0004)); vec3 white=vec3(.66,.61,.56), ir=lin(uIris)*(.75+.5*smoothstep(.0015,.0052,r)); base=mix(white,ir,1.-edge(.0058,r)); base*=mix(1.,.35,smoothstep(.0045,.0058,r)*(1.-edge(.0058,r))); base=mix(base,vec3(.012),1.-edge(.0024,r)); base*=mix(1.,.5,smoothstep(-.001,.0065,e.y)); ao=max(ao,.75); gloss=2.; }
-  else if(e.z>0.){ float rim=1.-smoothstep(.0006,.0026,ball-EYE_R); base=mix(base,lin(uBrow)*.32,rim*smoothstep(-.001,.0035,e.y)*.8); base=mix(base,flush*.8,rim*(1.-smoothstep(-.001,.002,e.y))*.3); }
+  // The eyeball. The sculpt's eyes are wide open, so relaxed lids are painted over its edges: the upper one rests on the iris.
+  vec3 e=p-vec3(sign(p.x)*EYE_AT.x,EYE_AT.yz); float ball=length(e), out1=e.x*sign(p.x), top=.0043-14.*(out1+.001)*(out1+.001), low=-.0052+16.*(out1-.001)*(out1-.001); vec3 lash=lin(uBrow)*.22;
+  if(ball<EYE_R+.0007&&e.z>0.){
+    float r=length(e.xy-vec2(0.,-.0003)), openT=1.-edge(top,e.y), openL=edge(low,e.y); vec3 lid=base*.86, white=vec3(.5,.44,.395), ir=lin(uIris)*(.7+.6*smoothstep(.0015,.005,r));
+    vec3 eye=mix(white,ir,1.-edge(.0057,r)); eye*=mix(1.,.45,smoothstep(.0046,.0057,r)*(1.-edge(.0057,r))); eye=mix(eye,vec3(.01),1.-edge(.0023,r)); eye*=mix(.42,1.,smoothstep(0.,.0036,top-e.y));
+    eye+=vec3(.5)*(1.-smoothstep(.0004,.0011,length(e.xy-vec2(-.0021,.0019))));
+    base=mix(lid,eye,openT*openL); base=mix(base,lash,(1.-smoothstep(.0002,.0015,abs(e.y-top-.0004)))*.85); base=mix(base,mix(uFlush*uFlush,lid,.5),(1.-smoothstep(.0002,.0012,abs(e.y-low+.0004)))*.35); ao=max(ao,.72); gloss=mix(1.,1.6,openT*openL); }
+  else if(e.z>0.){ float rim=1.-smoothstep(.0006,.003,ball-EYE_R); base*=1.-rim*.18; }
   // Brows: a soft band of short hairs, thinner at the outer end.
   { vec2 q=vec2(ax-.0335,p.y-(1.5995-6.5*(ax-.027)*(ax-.027))); float half1=mix(.0042,.0022,smoothstep(-.014,.02,q.x)), w=.0022; float b=(1.-smoothstep(half1-w,half1+w,abs(q.y)))*smoothstep(-.0235,-.0155,q.x)*(1.-smoothstep(.0145,.0245,q.x)); b*=.55+.6*fine(vec2(p.x*900.+p.y*500.,p.y*260.)); if(p.z>.09) base=mix(base,lin(uBrow),clamp(b,0.,1.)*.78); }
   // Lips, a little fuller below, and the quiet line between them.
-  { float line=1.5066+.0016*smoothstep(.008,.026,ax), up=p.y-line, tall=up>0.?.0078*(1.-pow(ax/.0275,2.)*.75)+.0012*exp(-pow((ax-.006)/.004,2.)):.0094*(1.-pow(ax/.0265,2.)*.85); float lip=(1.-smoothstep(.55,1.15,abs(up)/max(tall,.0005)))*(1.-smoothstep(.0225,.0285,ax))*step(.11,p.z); base=mix(base,flush,lip*.62); float seam=(1.-smoothstep(.0004,.0017,abs(up)))*(1.-smoothstep(.021,.0275,ax))*step(.11,p.z); base*=1.-seam*.62; gloss+=lip*.4; }
+  { float line=1.5066+.0016*smoothstep(.008,.026,ax), up=p.y-line, tall=up>0.?.0078*(1.-pow(ax/.0275,2.)*.75)+.0012*exp(-pow((ax-.006)/.004,2.)):.0094*(1.-pow(ax/.0265,2.)*.85); float lip=(1.-smoothstep(.55,1.15,abs(up)/max(tall,.0005)))*(1.-smoothstep(.0225,.0285,ax))*step(.11,p.z); base=mix(base,flush,lip*.5); float seam=(1.-smoothstep(.0002,.0014,abs(up)))*(1.-smoothstep(.021,.0275,ax))*step(.11,p.z); base*=1.-seam*.5; gloss+=lip*.4; }
   // Colour of a face that has seen some weather: warmth in cheeks and nose, soft lines beside the mouth and under the eyes.
   float cheek=exp(-pow(length((vec2(ax,p.y)-vec2(.046,1.552))/vec2(.024,.02)),2.))+.7*exp(-pow(length((vec2(ax,p.y)-vec2(0.,1.545))/vec2(.012,.012)),2.)); base=mix(base,mix(base,flush,.5),cheek*.42*step(.07,p.z));
-  { float t=clamp((1.543-p.y)/.036,0.,1.), at=.0185+.0165*t-.004*t*t; float fold=(1.-smoothstep(.0008,.0048,abs(ax-at)))*smoothstep(0.,.25,t)*(1.-smoothstep(.75,1.,t))*step(.09,p.z); base*=1.-fold*.2; }
+  { float t=clamp((1.543-p.y)/.036,0.,1.), at=.0185+.0165*t-.004*t*t; float fold=(1.-smoothstep(.0,.0062,abs(ax-at)))*smoothstep(0.,.25,t)*(1.-smoothstep(.75,1.,t))*step(.09,p.z); base*=1.-fold*.12; }
   { vec2 q=vec2(ax-.0335,p.y-1.5605); float bag=(1.-smoothstep(.0008,.0036,abs(q.y-26.*q.x*q.x+.0008)))*(1.-smoothstep(.009,.0175,abs(q.x)))*step(.09,p.z); base*=1.-bag*.13; }
   { float brow=0.; for(int i=0;i<3;i++){ float y=1.6215+float(i)*.0092; brow+=1.-smoothstep(.0003,.002,abs(p.y-y-.0012*sin(p.x*70.+float(i)*2.))); } base*=1.-brow*(1.-smoothstep(.02,.04,ax))*step(.09,p.z)*.055; }
 }
@@ -82,11 +85,11 @@ void main(){
     base*=.95+.1*fine(p.xy*vec2(260.,240.)+p.z*150.); base=mix(base,lin(uSock),sock); skin*=1.-sock; gloss*=1.-sock;
   } else if(kind==3){
     // Short grey hair: darker at the roots and towards the nape, strands running out from the crown.
-    vec3 q=p-vec3(0.,1.60,.02); vec2 s=vec2(atan(q.x,q.z+.055)*46.,length(q.xz)*70.+q.y*40.); float strand=fine(s*vec2(1.,.22)), clump=noise(s*vec2(.34,.12)+3.), old=noise(p.xz*42.+p.y*30.);
-    base=lin(uHair)*mix(.62,1.22,strand*.55+clump*.45); base=mix(base,lin(uBrow)*.9,.34*old+.3*smoothstep(1.6,1.52,p.y)); N=normalize(N+cross(N,vec3(0,1,0))*(strand-.5)*.5+vec3(0,1,0)*(clump-.5)*.22);
+    vec3 q=p-vec3(0.,1.60,.02); vec2 s=vec2(atan(q.x,q.z+.055)*95.,length(q.xz)*150.+q.y*110.); float strand=fine(s*vec2(1.,.3)), more=fine(s*vec2(.52,.2)+7.), clump=noise(s*vec2(.16,.1)+3.), old=noise(p.xz*36.+p.y*26.);
+    base=lin(uHair)*(.74+.34*strand+.22*more); base=mix(base,lin(uBrow)*.8,.38*old+.34*smoothstep(1.625,1.54,p.y)+.2*(1.-more)); N=normalize(N+cross(N,vec3(0,1,0))*((strand-.5)*.34+(more-.5)*.3)+vec3(0,1,0)*(clump-.5)*.2);
     // At the hairline the skin shows through the first few millimetres.
-    float thin=1.-smoothstep(.001,.011,vArm+(strand-.5)*.007+(clump-.5)*.005); base=mix(base,lin(uSkin)*.8,thin*.85); skin=thin*.7; gloss=.35;
-  } else if(kind==1) base=lin(uShirt); else if(kind==2) base=lin(uTrousers); else if(kind==4) { base=lin(uShoe); gloss=.25; sheen=.4; } else { base=lin(uSole); sheen=.3; }
+    float thin=1.-smoothstep(.0,.013,vArm+(strand-.5)*.009+(more-.5)*.009); base=mix(base,lin(uSkin)*.72,thin*.8); skin=thin*.7; gloss=.3;
+  } else if(kind==1) { base=lin(uShirt); if(p.y>1.3&&abs(p.x)<.14) { base*=1.-.1*(1.-edge(.017,vArm)); base*=1.-.16*(1.-smoothstep(.0,.0022,abs(vArm-.0175))); } else base*=1.-.1*(1.-smoothstep(.0,.0018,abs(vArm-.019))); } else if(kind==2) base=lin(uTrousers); else if(kind==4) { base=lin(uShoe); gloss=.25; sheen=.4; } else { base=lin(uSole); sheen=.3; }
   if(uPlain>.5) base=vec3(.5);
   float ndl=dot(N,uL), sh=mix(1.,soft(vec3(vShadow.xy*.5+.5,vShadow.z*.5+.5-.0016)),smoothstep(0.,.25,dot(normalize(vNor)*(inside?-1.:1.),uL)));
   float wrap=mix(.2,.34,skin), d=clamp((ndl+wrap)/(1.+wrap),0.,1.); d*=mix(1.,d,.35);
@@ -115,8 +118,8 @@ export const VS_FLOOR = `#version 300 es
 precision highp float; layout(location=0) in vec3 aPos; uniform mat4 uVP; uniform vec3 uC; out vec2 vP; void main(){ vec3 p=vec3(aPos.x*4.,0.,aPos.z*4.)+vec3(uC.x,0.,uC.z); vP=p.xz; gl_Position=uVP*vec4(p,1.); }`;
 /** The floor is never drawn, only the soft dark the body leaves on it: close and clear where it touches, wide and faint below what is higher up. */
 export const FS_FLOOR = `#version 300 es
-precision highp float; in vec2 vP; uniform vec3 uInk; uniform float uShade; uniform vec4 uTouch[TOUCHES], uSeat; out vec4 col;
+precision highp float; in vec2 vP; uniform vec3 uInk; uniform vec2 uSize; uniform float uShade; uniform vec4 uTouch[TOUCHES], uSeat; out vec4 col;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 void main(){ float open=1.; for(int i=0;i<TOUCHES;i++){ vec2 d=vP-uTouch[i].xy; open*=1.-exp(-dot(d,d)*uTouch[i].w)*uTouch[i].z; }
  if(uSeat.y>0.){ vec2 d=abs(vec2(vP.x,vP.y-uSeat.x))-uSeat.yz; float past=length(max(d,0.))+min(max(d.x,d.y),0.); open*=1.-.8*exp(-max(past,0.)*max(past,0.)*260.)-.0; }
- float a=(1.-open)*uShade+(hash(gl_FragCoord.xy)-.5)/255.; a=clamp(a,0.,1.); col=vec4(uInk*a,a); }`.replaceAll('TOUCHES', String(TOUCHES));
+ vec2 s=gl_FragCoord.xy/uSize; float a=max(0.,1.-open-.03)*1.03*uShade*smoothstep(.02,.24,min(s.x,1.-s.x))*smoothstep(.008,.085,s.y)+(hash(gl_FragCoord.xy)-.5)/255.*step(.001,1.-open); a=clamp(a,0.,1.); col=vec4(uInk*a,a); }`.replaceAll('TOUCHES', String(TOUCHES));

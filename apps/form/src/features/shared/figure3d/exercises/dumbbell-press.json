@@ -1,0 +1,63 @@
+{
+ "id": "dumbbell-press",
+ "version": 2,
+ "name": "Dumbbell overhead press",
+ "group": "Press",
+ "root": {
+  "mode": "stand",
+  "over": "balance"
+ },
+ "hands": {
+  "mode": "free",
+  "elevation": [[0, 42], [0.15, 60.3], [0.3, 78.6], [0.5, 103], [0.7, 127.4], [0.85, 145.7], [1, 164]],
+  "plane": [[0, 48], [0.15, 49.2], [0.3, 50.4], [0.5, 52], [0.7, 53.6], [0.85, 54.8], [1, 56]],
+  "rotation": [[0, 43.8], [0.15, 42.2], [0.3, 41.5], [0.5, 39.9], [0.7, 39.6], [0.85, 40.3], [1, 39.9]],
+  "bend": [[0, 131.6], [0.15, 113.5], [0.3, 94.9], [0.5, 70.5], [0.7, 46.1], [0.85, 27.8], [1, 9.8]],
+  "pronation": [[0, 76], [0.15, 77.4], [0.3, 79.3], [0.5, 81.4], [0.7, 84.8], [0.85, 88.2], [1, 90.8]]
+ },
+ "load": {
+  "kind": "dumbbells",
+  "share": 0.12
+ },
+ "tempo": {
+  "first": "lift",
+  "start": 0.5,
+  "out": 1.7,
+  "end": 0.5,
+  "back": 2
+ },
+ "feet": {
+  "width": 1.15,
+  "toeOut": 11
+ },
+ "pose": {
+  "knee": 4,
+  "pelvis": [1, 2],
+  "lumbar": [-4, -4],
+  "neck": [-2, 0],
+  "retract": 2,
+  "elevate": [2, 12],
+  "wrist": 10
+ },
+ "muscles": {
+  "primary": ["deltFront", "deltSide", "triceps"],
+  "secondary": ["trapUpper", "trapLower", "serratus"],
+  "stabilizer": ["abs", "obliques", "erectors", "gluteMax", "forearm"]
+ },
+ "cues": ["Press up, not forward", "Finish with the weights over the shoulders", "Ribs stay down, legs stay still"],
+ "targets": {
+  "shoulder": {
+   "range": [150, 178],
+   "basis": "estimate"
+  },
+  "elbow": {
+   "range": [0, 20],
+   "basis": "estimate"
+  },
+  "trunk": {
+   "range": [-7, 5],
+   "basis": "estimate"
+  }
+ },
+ "sources": []
+}

@@ -1,5 +1,5 @@
 // Shared pieces of this onboarding: lettering, light, choices, the thread that ties an answer to its reply, sheets, sources.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated, Easing, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type PressableProps, type StyleProp, type TextStyle, type ViewStyle,
 } from 'react-native';
@@ -33,10 +33,12 @@ export function Txt({ as = 'body', tone = 'ink', color, header, center, style, c
 export function LightField({ step, shift = 0 }: { step: StepId; shift?: number }) {
   const { g, calm, easy } = useSkin(), { width, height } = useWindowDimensions(), index = STEP_IDS.indexOf(step);
   const [layers, setLayers] = useState<{ from: Ground; to: Ground }>({ from: g, to: g });
-  const fade = useRef(new Animated.Value(1)).current, at = useRef(new Animated.ValueXY({ x: LIGHT_PATH[index][0] * width, y: LIGHT_PATH[index][1] * height })).current;
-  useEffect(() => {
-    setLayers((now) => (now.to === g ? now : { from: now.to, to: g })); fade.setValue(calm ? 1 : 0);
-    if (!calm) Animated.timing(fade, { toValue: 1, duration: MOTION.light, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+  const shown = useRef(g), fade = useRef(new Animated.Value(1)).current, at = useRef(new Animated.ValueXY({ x: LIGHT_PATH[index][0] * width, y: LIGHT_PATH[index][1] * height })).current;
+  useLayoutEffect(() => {
+    // Words change colour at once, so a page that goes from light to deep has to change its tone almost as fast to stay readable.
+    const flip = shown.current.deep !== g.deep; shown.current = g;
+    setLayers((now) => (now.to === g ? now : { from: now.to, to: g })); fade.setValue(calm ? 1 : flip ? 0.5 : 0);
+    if (!calm) Animated.timing(fade, { toValue: 1, duration: flip ? MOTION.flip : MOTION.light, easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
   }, [g, calm, fade]);
   useEffect(() => {
     const [x, y] = LIGHT_PATH[index], to = { x: Math.min(1, x + shift * 0.4) * width, y: Math.max(0, y - shift * 0.05) * height };
@@ -57,6 +59,13 @@ export function LightField({ step, shift = 0 }: { step: StepId; shift?: number }
       <Animated.View style={[StyleSheet.absoluteFill, { opacity: layers.to === g ? fade : 0 }]}>{layer(layers.to, 'ow-light-b')}</Animated.View>
     </View>
   );
+}
+
+/** A line that grows to a share of its width. */
+export function Fill({ share, color, style }: { share: number; color: string; style?: StyleProp<ViewStyle> }) {
+  const { calm } = useSkin(), t = useRef(new Animated.Value(share)).current;
+  useEffect(() => { if (calm) t.setValue(share); else Animated.timing(t, { toValue: share, duration: MOTION.thread, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start(); }, [share, calm, t]);
+  return <Animated.View style={[style, { backgroundColor: color, width: t.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]} />;
 }
 
 /* ---------------- movement ---------------- */
@@ -98,7 +107,7 @@ export function Button({ label, onPress, quiet, testID, icon, hint }: { label: s
 }
 export function TextButton({ label, onPress, testID, icon, a11y, center, tone = 'accent' }: { center?: boolean; label: string; onPress: () => void; testID?: string; icon?: IconName; a11y?: string; tone?: 'accent' | 'ink' }) {
   const { g } = useSkin();
-  return <Tap onPress={onPress} testID={testID} accessibilityLabel={a11y ?? label} style={[s.textButton, center && s.centered]}>{icon ? <Icon name={icon} size="inline" color={g[tone]} /> : null}<Txt as="smallStrong" tone={tone} style={s.underline}>{label}</Txt></Tap>;
+  return <Tap onPress={onPress} testID={testID} accessibilityLabel={a11y ?? label} style={[s.textButton, center && s.centered]}>{icon ? <Icon name={icon} size="inline" color={g[tone]} /> : null}<Txt as="smallStrong" tone={tone} style={[s.underline, s.shrink]}>{label}</Txt></Tap>;
 }
 
 /** A choice. It takes the full width, says its state in shape and colour, and may show what it leads to underneath. */
@@ -115,6 +124,30 @@ export function Choice({ title, detail, on, onPress, testID, multi, children, or
       {on && order ? <Txt as="smallStrong" color={g.onChosenSoft}>{order}</Txt> : null}
       <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? <Icon name="check" size="status" color={g.chosen} /> : null}</View>
     </Tap>
+  );
+}
+
+/** A choice set as a line of type. When chosen it takes a band of colour that runs on to the edge of the page. */
+export function TypeLine({ title, detail, on, mark, multi, onPress, testID, a11y }: { title: string; detail?: string; on: boolean; /** A number for an ordered choice. */ mark?: number; multi?: boolean; onPress: () => void; testID?: string; a11y?: string }) {
+  const { g, easy } = useSkin();
+  return (
+    <Tap onPress={onPress} testID={testID} accessibilityRole={multi ? 'checkbox' : 'radio'} accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={a11y ?? (detail ? `${title}. ${detail}` : title)} style={[s.typeLine, on && { backgroundColor: g.chosen }, easy && !on && { borderColor: g.line, borderWidth: S.x2 }]}>
+      <View style={[s.mark, { borderColor: on ? g.onChosen : g.soft }, on && { backgroundColor: g.onChosen }]}>{on ? mark ? <Txt as="smallStrong" color={g.chosen}>{mark}</Txt> : <Icon name="check" size="status" color={g.chosen} /> : null}</View>
+      <View style={s.grow}><Txt as="heading" color={on ? g.onChosen : g.ink}>{title}</Txt>{detail ? <Txt as="small" color={on ? g.onChosenSoft : g.soft}>{detail}</Txt> : null}</View>
+    </Tap>
+  );
+}
+
+/** An answer that finishes a sentence: the words sit in the line, and the chosen one is lit. */
+export function Words<T extends string>({ options, value, onChange, label, testID }: { options: readonly { id: T; label: string }[]; value: T | null | undefined; onChange: (id: T) => void; label: string; testID: string }) {
+  const { g, easy } = useSkin();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={s.words}>
+      {options.map((o) => { const on = o.id === value; return (
+        <Tap key={o.id} testID={`${testID}-${o.id}`} accessibilityRole="radio" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.id)} style={[s.word, on ? { backgroundColor: g.chosen } : easy ? { borderColor: g.line, borderWidth: S.x2 } : null]}>
+          {on ? <Icon name="check" size="status" color={g.onChosen} /> : null}<Txt as="heading" color={on ? g.onChosen : g.accent}>{o.label}</Txt>
+        </Tap>); })}
+    </View>
   );
 }
 
@@ -156,11 +189,25 @@ export function Sheet({ title, onClose, children, footer, testID }: { title: str
     if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.addEventListener) return undefined;
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
   }, [onClose]);
+  const box = useRef<View>(null);
+  useEffect(() => {
+    // A sheet takes the keyboard while it is open and gives it back afterwards.
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const el = box.current as unknown as HTMLElement | null, before = document.activeElement as HTMLElement | null;
+    if (!el?.querySelectorAll) return undefined;
+    const stops = () => [...el.querySelectorAll<HTMLElement>('[tabindex="0"], a[href], button')];
+    stops()[0]?.focus({ preventScroll: true });
+    const tab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return; const all = stops(); if (!all.length) return; const at = all.indexOf(document.activeElement as HTMLElement);
+      if (at < 0 || (e.shiftKey ? at === 0 : at === all.length - 1)) { e.preventDefault(); all[e.shiftKey ? all.length - 1 : 0].focus(); }
+    };
+    document.addEventListener('keydown', tab); return () => { document.removeEventListener('keydown', tab); before?.focus?.({ preventScroll: true }); };
+  }, []);
   const inner = (
     <View style={s.sheetRoot} testID={testID}>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: SCRIM }]} />
       <OnPaper>
-        <Animated.View accessibilityViewIsModal style={[s.sheet, { backgroundColor: PAPER.sheet, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [S.x64, 0] }) }] }]}>
+        <Animated.View ref={box} role="dialog" aria-modal aria-label={title} accessibilityViewIsModal style={[s.sheet, { backgroundColor: PAPER.sheet, transform: [{ translateY: t.interpolate({ inputRange: [0, 1], outputRange: [S.x64, 0] }) }] }]}>
           <View style={s.sheetHead}><Txt as="heading" header style={s.grow}>{title}</Txt><Tap onPress={onClose} accessibilityLabel="Close" testID="purpose-sheet-close" style={s.round}><Icon name="x" size="notice" color={PAPER.ink} /></Tap></View>
           <ScrollView style={s.shrink} contentContainerStyle={s.sheetBody}>{children}</ScrollView>
           {footer ? <View style={s.sheetFoot}>{footer}</View> : null}
@@ -207,6 +254,8 @@ export const s = StyleSheet.create({
   button: { minHeight: S.button, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: S.x8, paddingHorizontal: S.x24, paddingVertical: S.x12 },
   textButton: { minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x6, alignSelf: 'flex-start' },
   choice: { minHeight: S.row, borderRadius: R.row, paddingLeft: S.x20, paddingRight: S.x16, paddingVertical: S.x10, flexDirection: 'row', alignItems: 'center', gap: S.x12 },
+  typeLine: { minHeight: S.x56, flexDirection: 'row', alignItems: 'center', gap: S.x16, paddingVertical: S.x8, paddingLeft: S.x12, paddingRight: S.gutter, marginLeft: -S.x12, marginRight: -S.gutter, borderTopLeftRadius: R.row, borderBottomLeftRadius: R.row },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: S.x4, marginLeft: -S.x16 }, word: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x16, flexDirection: 'row', alignItems: 'center', gap: S.x6 },
   mark: { width: S.mark, height: S.mark, borderRadius: R.pill, borderWidth: S.x2, alignItems: 'center', justifyContent: 'center' },
   segments: { flexDirection: 'row', borderRadius: R.row, padding: S.x4 }, column: { flexDirection: 'column' }, segmentTall: { flexGrow: 0, flexBasis: 'auto', alignSelf: 'stretch' }, segment: { flexGrow: 1, flexBasis: 0, minWidth: S.x64, minHeight: S.target, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.x8, paddingVertical: S.x6 },
   chip: { minHeight: S.target, borderRadius: R.pill, paddingHorizontal: S.x20, paddingVertical: S.x8, justifyContent: 'center' },

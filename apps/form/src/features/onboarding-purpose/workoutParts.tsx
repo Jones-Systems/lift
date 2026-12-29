@@ -1,13 +1,13 @@
 // The working pieces of the first workout: the way through it, the row of sets, the numbers you change, and the rest.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Icon } from '../shared/icons';
 import { s, Tap, TextButton, Txt, useSkin } from './kit';
 import type { Planned, WeightUnit } from './model';
 import { R, S } from './tokens';
 import { clock, doneIn, setSpoken, setWords, sinceStart, type Progress, type SetLog } from './workoutModel';
-import { BEAT, HIDDEN, LIGHT, W } from './workout.tokens';
+import { BEAT, LIGHT, W } from './workout.tokens';
 
 const timing = (v: Animated.Value, toValue: number, duration: number, easing = Easing.out(Easing.cubic)) => Animated.timing(v, { toValue, duration, easing, useNativeDriver: false });
 
@@ -25,19 +25,21 @@ export function Elapsed({ began }: { began: number }) { const now = useNow(5000)
 /* ---------------- light ---------------- */
 
 /** One soft level of light across the whole screen. It is full when a rest begins and has sunk away when the rest is over. */
-export function LevelLight({ level, color, breathing }: { level: Animated.Value; color: string; breathing: boolean }) {
-  const { calm, easy } = useSkin(), { width, height } = useWindowDimensions(), breath = useRef(new Animated.Value(1)).current;
+export function LevelLight({ level, tone, on, breathing }: { level: Animated.Value; tone: keyof typeof LIGHT; /** While on, the room behind it is a little darker, so the level can be read. */ on: boolean; breathing: boolean }) {
+  const { g, calm, easy } = useSkin(), { width, height } = useWindowDimensions(), breath = useRef(new Animated.Value(1)).current, dim = useRef(new Animated.Value(0)).current, { from, to, dark } = LIGHT[tone], id = `workout-level-${tone}`;
   useEffect(() => {
     if (calm || !breathing) { breath.setValue(1); return undefined; }
     const loop = Animated.loop(Animated.sequence([timing(breath, BEAT.breathLow, BEAT.breathOut, Easing.inOut(Easing.sin)), timing(breath, 1, BEAT.breathIn, Easing.inOut(Easing.sin))]));
     loop.start(); return () => loop.stop();
   }, [breathing, calm, breath]);
+  useEffect(() => { if (calm) dim.setValue(on ? dark : 0); else timing(dim, on ? dark : 0, BEAT.rise).start(); }, [on, dark, calm, dim]);
   if (easy) return null;
   const tall = height * W.waves;
   return (
     <View style={[StyleSheet.absoluteFill, s.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[p2.level, { width, height: tall, opacity: breath, transform: [{ translateY: level.interpolate({ inputRange: [0, 1], outputRange: [height * (1 - LIGHT.residue), -height * LIGHT.residue] }) }] }]}>
-        <Svg width={width} height={tall} preserveAspectRatio="none"><Defs><LinearGradient id="workout-level" x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={color} stopOpacity={LIGHT.edge} /><Stop offset="0.3" stopColor={color} stopOpacity={LIGHT.middle} /><Stop offset="0.62" stopColor={color} stopOpacity={LIGHT.full} /><Stop offset="1" stopColor={color} stopOpacity={LIGHT.full} /></LinearGradient></Defs><Rect width={width} height={tall} fill="url(#workout-level)" /></Svg>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: g.base, opacity: dim }]} />
+      <Animated.View style={[p2.level, { width, height: tall, opacity: breath, transform: [{ translateY: level.interpolate({ inputRange: [0, 1], outputRange: [height, -height * BEAT.above] }) }] }]}>
+        <Svg width={width} height={tall} preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0" y1="0" x2="0" y2="1"><Stop offset="0" stopColor={from} stopOpacity={0} /><Stop offset="0.24" stopColor={from} stopOpacity={0.9} /><Stop offset="0.5" stopColor={from} stopOpacity={1} /><Stop offset="0.76" stopColor={to} stopOpacity={1} /><Stop offset="1" stopColor={to} stopOpacity={1} /></LinearGradient></Defs><Rect width={width} height={tall} fill={`url(#${id})`} /></Svg>
       </Animated.View>
     </View>
   );
@@ -93,19 +95,20 @@ function SetPill({ n, x, unit, log, open, editing, onPress }: { n: number; x: Pl
     timing(fill, on ? 1 : 0, on ? BEAT.fill : BEAT.settle, Easing.inOut(Easing.cubic)).start();
     if (on) Animated.sequence([timing(lift, 1, BEAT.lift), timing(lift, 0, BEAT.settle * 2, Easing.out(Easing.back(2)))]).start();
   }, [on, calm, fill, lift]);
-  const waiting = x.version.reps, words = last.current ? setWords(last.current, x, unit) : waiting;
+  const waiting = x.version.reps, words = last.current ? setWords(last.current, x, unit, true) : waiting;
   const face = (ink: string, soft: string, text: string, tick: boolean) => (
     <><View style={p2.pillTop}><Txt as="small" color={soft}>Set {n}</Txt>{tick ? <Icon name={editing ? 'pencil' : 'check'} size={W.tick} color={ink} /> : null}</View><Txt as="smallStrong" color={ink} numberOfLines={1}>{text}</Txt></>
   );
   return (
     <Animated.View style={[p2.pillBox, { transform: [{ translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, -S.x6] }) }, { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }] }]}>
-      <Tap onPress={onPress} onLayout={(e) => setW(e.nativeEvent.layout.width - S.x4)} testID={`workout-set-${n}`} accessibilityState={{ selected: open }}
+      <Tap onPress={onPress} onLayout={(e) => setW(e.nativeEvent.layout.width)} testID={`workout-set-${n}`} accessibilityState={{ selected: open }}
         accessibilityLabel={log ? `Set ${n}, ${setSpoken(log, x, unit)}. ${editing ? 'Changing it now' : 'Change it'}` : `Set ${n}, not done yet. ${waiting}`}
-        style={[p2.pill, { backgroundColor: g.rest, borderColor: open ? g.accent : easy ? g.line : on ? g.chosen : HIDDEN }]}>
+        style={[p2.pill, { backgroundColor: g.rest }]}>
         {face(g.ink, g.ink, on ? words : waiting, false)}
         <Animated.View aria-hidden style={[p2.pillFill, { backgroundColor: g.chosen, width: fill.interpolate({ inputRange: [0, 1], outputRange: [0, w] }) }]}>
           <View style={[p2.pillFace, { width: w }]}>{face(g.onChosen, g.onChosenSoft, words, true)}</View>
         </Animated.View>
+        {(open && !on) || editing || easy ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, p2.ring, { borderColor: editing ? g.onChosen : open && !on ? g.accent : g.line }]} /> : null}
       </Tap>
     </Animated.View>
   );
@@ -113,8 +116,8 @@ function SetPill({ n, x, unit, log, open, editing, onPress }: { n: number; x: Pl
 
 /* ---------------- numbers ---------------- */
 
-export function Stepper({ value, unit, onStep, less, more, testID, atLow }: { value: string; unit: string; onStep: (by: 1 | -1) => void; less: string; more: string; testID: string; atLow?: boolean }) {
-  const { g, easy, scale } = useSkin(), k = Math.min(scale, 1.4), hold = useRef<ReturnType<typeof setInterval> | null>(null), latest = useRef(onStep); latest.current = onStep;
+export function Stepper({ value, unit, onStep, less, more, testID, atLow, wide }: { wide?: boolean; value: string; unit: string; onStep: (by: 1 | -1) => void; less: string; more: string; testID: string; atLow?: boolean }) {
+  const { g, easy, scale, narrow } = useSkin(), k = Math.min(scale, narrow ? 1 : 1.4), hold = useRef<ReturnType<typeof setInterval> | null>(null), latest = useRef(onStep); latest.current = onStep;
   const stop = () => { if (hold.current) clearInterval(hold.current); hold.current = null; };
   useEffect(() => stop, []);
   const side = (by: 1 | -1) => (
@@ -122,7 +125,7 @@ export function Stepper({ value, unit, onStep, less, more, testID, atLow }: { va
       accessibilityLabel={by < 0 ? less : more} accessibilityState={{ disabled: by < 0 && atLow }} style={[p2.side, { backgroundColor: g.rest }, by < 0 && atLow && p2.faint]}><Icon name={by < 0 ? 'minus' : 'plus'} size="notice" color={g.ink} /></Tap>
   );
   return (
-    <View style={[p2.stepper, { backgroundColor: g.rest }, easy && { borderWidth: S.x2, borderColor: g.line }]}>
+    <View style={[p2.stepper, wide && { flexGrow: W.wide }, { backgroundColor: g.rest }, easy && { borderWidth: S.x2, borderColor: g.line }]}>
       {side(-1)}
       <View style={p2.value} accessibilityLiveRegion="polite" testID={testID}>
         <Bump id={value}><Txt as="heading" center numberOfLines={1} style={{ fontSize: W.value * k, lineHeight: W.valueLine * k }}>{value}</Txt></Bump>
@@ -148,10 +151,12 @@ export function RestTime({ rest }: { rest: Rest }) {
   const { g, low, scale, calm, easy } = useSkin(), left = useLeft(rest.endsAt), over = left === 0, k = Math.min(scale, 1.15), size = low ? W.timeLow : W.time, line = low ? W.timeLowLine : W.timeLine;
   return (
     <View style={p2.rest} testID="workout-rest">
-      <Txt as="strong" center live>{over ? (rest.kind === 'warm' ? 'Warm' : 'Ready when you are') : rest.kind === 'warm' ? 'Warm up' : 'Rest'}</Txt>
-      <Txt as="display" center testID="workout-rest-left" style={[p2.time, { fontSize: size * k, lineHeight: line * k }]}>{clock(left)}</Txt>
+      <Txt as={over ? 'display' : 'strong'} center live>{over ? 'Ready when you are' : rest.kind === 'warm' ? 'Warm up' : 'Rest'}</Txt>
+      {over ? null : <View style={p2.clock} accessible accessibilityRole="timer" accessibilityLabel={`${clock(left)} left`} testID="workout-rest-left">
+        {clock(left).split('').map((d, i, all) => <Txt key={all.length - i} as="display" center style={{ fontSize: size * k, lineHeight: line * k, letterSpacing: 0, width: size * k * (d === ':' ? W.colon : W.digit) }}>{d}</Txt>)}
+      </View>}
       {rest.kind === 'warm' ? <Txt center style={p2.restNote}>Walk about, or on the spot. Then try the first two movements slowly, without weight.</Txt> : null}
-      {calm || easy ? <View style={[p2.band, { backgroundColor: g.line }]}><View style={[p2.bandFill, { backgroundColor: g.accent, width: `${Math.min(100, (left / rest.total) * 100)}%` }]} /></View> : null}
+      {(calm || easy) && !over ? <View style={[p2.band, { backgroundColor: g.line }]}><View style={[p2.bandFill, { backgroundColor: g.accent, width: `${Math.min(100, (left / rest.total) * 100)}%` }]} /></View> : null}
     </View>
   );
 }
@@ -183,17 +188,16 @@ export function Swap({ rest, set, resting }: { rest: ReactNode; set: ReactNode; 
   );
 }
 
-const tabular = Platform.OS === 'web' ? { fontVariantNumeric: 'tabular-nums' } as object : { fontVariant: ['tabular-nums' as const] };
 export const p2 = StyleSheet.create({
   level: { position: 'absolute', left: 0, top: 0 },
   marks: { flexDirection: 'row' }, markTap: { flex: 1, minWidth: S.target, minHeight: S.target, flexDirection: 'row', alignItems: 'center', gap: S.x4, paddingRight: S.x4 },
   mark: { width: W.mark, height: W.mark, borderRadius: R.pill, borderWidth: S.x2, alignItems: 'center', justifyContent: 'center' }, dot: { width: W.dot, height: W.dot, borderRadius: R.pill },
   steps: { flex: 1, flexDirection: 'row', gap: W.stepGap }, step: { flex: 1, maxWidth: W.stepMax, height: W.step, borderRadius: R.pill, overflow: 'hidden' }, stepFill: { height: '100%', borderRadius: R.pill },
-  setsBox: { flexGrow: 0, marginHorizontal: -S.gutter }, sets: { flexGrow: 1, gap: S.x8, paddingHorizontal: S.gutter, paddingTop: S.x6 }, pillBox: { flexGrow: 1, flexBasis: 0, minWidth: W.pillMin },
-  pill: { minHeight: W.pill, borderRadius: R.row, borderWidth: S.x2, paddingHorizontal: S.x16, paddingVertical: S.x6, justifyContent: 'center', overflow: 'hidden' }, pillTop: { flexDirection: 'row', alignItems: 'center', gap: S.x6 },
-  pillFill: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' }, pillFace: { flex: 1, justifyContent: 'center', paddingHorizontal: S.x16 },
-  stepper: { flex: 1, minHeight: W.zone, borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', padding: S.x8 }, side: { width: W.round, height: W.round, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' }, value: { flex: 1, minWidth: 0 }, faint: { opacity: BEAT.breathLow / S.x2 },
-  rest: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: S.x4 }, time: { letterSpacing: 0, ...tabular }, restNote: { paddingHorizontal: S.x16 },
+  setsBox: { flexGrow: 0, flexShrink: 0, marginHorizontal: -S.gutter }, sets: { flexGrow: 1, gap: S.x8, paddingHorizontal: S.gutter, paddingTop: S.x6 }, pillBox: { flexGrow: 1, flexBasis: 0, minWidth: W.pillMin },
+  ring: { borderRadius: R.row, borderWidth: S.x2 }, pill: { minHeight: W.pill, borderRadius: R.row, paddingHorizontal: W.pillPad, paddingVertical: S.x6, justifyContent: 'center', overflow: 'hidden' }, pillTop: { flexDirection: 'row', alignItems: 'center', gap: S.x6 },
+  pillFill: { position: 'absolute', left: 0, top: 0, bottom: 0, overflow: 'hidden' }, pillFace: { flex: 1, justifyContent: 'center', paddingHorizontal: W.pillPad },
+  stepper: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: W.zone, borderRadius: R.pill, flexDirection: 'row', alignItems: 'center', padding: S.x4 }, side: { width: W.round, height: W.round, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center' }, value: { flex: 1, minWidth: 0, marginHorizontal: -S.x4 }, faint: { opacity: BEAT.faint },
+  rest: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: S.x4 }, clock: { flexDirection: 'row' }, restNote: { paddingHorizontal: S.x16 },
   band: { alignSelf: 'stretch', height: W.band, borderRadius: R.pill, overflow: 'hidden', marginTop: S.x12 }, bandFill: { height: '100%', borderRadius: R.pill },
-  pair: { flexDirection: 'row', gap: S.x8 }, stack: { flexDirection: 'column' }, half: { flexGrow: 1, minHeight: S.button, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.x16, paddingVertical: S.x12 },
+  pair: { flexDirection: 'row', gap: S.x8 }, stack: { flexDirection: 'column' }, half: { flexGrow: 1, flexShrink: 1, minHeight: S.button, borderRadius: R.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.x10, paddingVertical: S.x12 },
 });

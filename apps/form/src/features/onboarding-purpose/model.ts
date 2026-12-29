@@ -90,7 +90,7 @@ export const momentOf = (id: MomentId): Moment => MOMENTS.find((m) => m.id === i
 export const MAX_MOMENTS = 3;
 
 export const EASES: readonly { id: Ease; label: string }[] = [
-  { id: 'fine', label: 'Fine' }, { id: 'effort', label: 'An effort' }, { id: 'avoid', label: 'I avoid it' },
+  { id: 'fine', label: 'fine' }, { id: 'effort', label: 'an effort' }, { id: 'avoid', label: 'best avoided' },
 ];
 
 /* ---------------- answers ---------------- */
@@ -147,21 +147,22 @@ export const areaPhrase = (areas: readonly Area[]): string => list(AREAS.filter(
 
 /* ---------------- movements ---------------- */
 
-type Needs = 'none' | Kit;
+type Needs = 'none' | 'gym' | Kit;
 export type Version = Readonly<{
-  id: string; name: string; /** Undefined when there is no moving figure that shows exactly this. */ figure?: FigureMove; needs: Needs; gymOnly?: boolean; load: string;
+  id: string; name: string; /** Undefined when there is no moving figure that shows exactly this. */ figure?: FigureMove; needs: Needs; load: string;
   /** Areas this version is hard on. It is not offered while one of them is marked. */ hardOn: readonly Area[]; cues: readonly [string, string, string]; reps: string;
 }>;
 export type Pattern = Readonly<{ id: PatternId; name: string; /** For a narrow control. */ short: string; trains: string; versions: readonly Version[] }>;
 
 const v = (id: string, name: string, figure: FigureMove | undefined, needs: Needs, load: string, hardOn: Area[], cues: [string, string, string], reps = '8–12'): Version =>
   ({ id, name, figure, needs, load, hardOn, cues, reps });
-const LIGHT = 'light dumbbells';
+const LIGHT = 'light dumbbells', MACHINE = 'machine, light to begin';
 
 /** Versions run from the most loaded to the gentlest; the first one that fits the person is chosen. */
 export const PATTERNS: readonly Pattern[] = [
   { id: 'legs', name: 'Sit and stand', short: 'Sit, stand', trains: 'Thighs and hips', versions: [
     v('squat', 'Squat with dumbbells', 'squat', 'dumbbells', LIGHT, ['knee', 'hip', 'balance', 'back'], ['Sit down between your feet.', 'Keep your whole foot on the floor.', 'Push the floor away to stand.']),
+    v('leg-press', 'Leg press', undefined, 'gym', MACHINE, [], ['Feet flat, about hip width.', 'Lower as far as is comfortable, back against the pad.', 'Press through your whole foot.']),
     v('stand', 'Sit to stand', 'sit-to-stand', 'none', 'bodyweight', [], ['Use a firm seat, higher if your knees prefer it.', 'Lean forward, then press through your feet.', 'Sit back down slowly.']),
   ] },
   { id: 'hinge', name: 'Bend and lift', short: 'Bend', trains: 'Hips and back of the thighs', versions: [
@@ -170,10 +171,12 @@ export const PATTERNS: readonly Pattern[] = [
   ] },
   { id: 'push', name: 'Push', short: 'Push', trains: 'Chest, shoulders and arms', versions: [
     v('push-up', 'Push-up', 'push-up', 'none', 'bodyweight', ['shoulder', 'wrist', 'neck'], ['Hands a little wider than your shoulders.', 'Lower in one long line.', 'Press the floor away.'], '5–10'),
+    v('chest-press', 'Seated chest press', undefined, 'gym', MACHINE, ['shoulder'], ['Handles level with your chest.', 'Press forward without locking your elbows.', 'Return slowly.']),
     v('counter', 'Push-up at a counter', undefined, 'none', 'bodyweight', [], ['Hands on a solid counter, feet back.', 'Lower your chest toward the edge.', 'Step closer to make it easier.']),
   ] },
   { id: 'pull', name: 'Pull', short: 'Pull', trains: 'Upper back and arms', versions: [
     v('row', 'Bent-over row', 'row', 'dumbbells', LIGHT, ['back', 'neck'], ['Bend from your hips, back long.', 'Pull your elbows toward your back pockets.', 'Lower with control.']),
+    v('cable-row', 'Seated cable row', undefined, 'gym', MACHINE, [], ['Sit tall, knees soft.', 'Draw your elbows back past your ribs.', 'Let your arms lengthen slowly.']),
     v('band-row', 'Seated band row', undefined, 'bands', 'a light band', [], ['Sit tall, band around your feet.', 'Draw your elbows back.', 'Let the band return slowly.']),
     v('towel', 'Seated towel pull', undefined, 'none', 'bodyweight', [], ['Sit tall, a towel around both feet.', 'Pull toward you while your feet resist.', 'Hold for five slow breaths, then let go.'], '5'),
   ] },
@@ -196,15 +199,20 @@ export const PATTERNS: readonly Pattern[] = [
 ];
 export const patternOf = (id: PatternId): Pattern => PATTERNS.find((p) => p.id === id) as Pattern;
 
-const hasKit = (a: Answers, needs: Needs): boolean => needs === 'none' || a.place === 'gym' || a.place === 'both' || a.kit.includes(needs);
-/** Every version this person could do now: equipment at hand, and nothing that is hard on a marked area. */
+/** With both places the plan has to work at home, so it only counts on what is at home. Machines are there to swap to. */
+const hasKit = (a: Answers, needs: Needs): boolean => needs === 'none' || (needs === 'gym' ? a.place === 'gym' || a.place === 'both' : a.place === 'gym' || a.kit.includes(needs));
+/** Every version this person could do now: equipment at hand, nothing that is hard on a marked area, and no weights while pain is new or worsening. */
 export function versionsFor(a: Answers, id: PatternId): readonly Version[] {
-  return patternOf(id).versions.filter((x) => hasKit(a, x.needs) && !x.hardOn.some((area) => a.areas.includes(area)));
+  const all = patternOf(id).versions.filter((x) => (paused(a) ? x.needs === 'none' : hasKit(a, x.needs)) && !x.hardOn.some((area) => a.areas.includes(area)));
+  // With both places a machine is something to swap to, never the version that was chosen for them.
+  return a.place === 'both' ? [...all.filter((x) => x.needs !== 'gym'), ...all.filter((x) => x.needs === 'gym')] : all;
 }
 export function chosenVersion(a: Answers, id: PatternId): Version {
   const all = versionsFor(a, id);
   // Someone new starts one version gentler where the harder one is a floor push-up or a lunge.
-  const start = a.experience === 'new' && (id === 'push' || id === 'step') && all.length > 1 ? 1 : 0;
+  // Machines guide the movement, so at a gym they come first for anyone who does not train most weeks.
+  const machine = a.place === 'gym' && a.experience !== 'regular' ? all.findIndex((x) => x.needs === 'gym') : -1;
+  const gentle = a.experience === 'new' && (id === 'push' || id === 'step') ? Math.max(0, all.findLastIndex((x) => x.needs === 'none')) : 0, start = machine >= 0 ? machine : gentle;
   return all[((a.swaps[id] ?? 0) + start) % all.length];
 }
 
@@ -229,16 +237,28 @@ const FAMILY: Record<PatternId, 'legs' | 'push' | 'pull' | 'more'> = { legs: 'le
 export function pickPatterns(a: Answers, workout: 'A' | 'B' = 'A'): PatternId[] {
   const s = scores(a), size = MOVES_FOR[a.minutes], held = heldBack(a);
   const ranked = PATTERNS.filter((p) => !held.includes(p.id)).map((p, i) => ({ id: p.id, score: s[p.id], i })).sort((x, y) => y.score - x.score || x.i - y.i).map((x) => x.id);
-  const picked = (order: PatternId[]): PatternId[] => {
-    const must = (['legs', 'push', 'pull'] as const).map((f) => order.find((id) => FAMILY[id] === f)).filter((id): id is PatternId => !!id);
+  const asks = a.moments[0] ? momentOf(a.moments[0]).asks.map(([id]) => id).filter((id) => !held.includes(id)) : [];
+  // What the first moment asks for is placed first, as far as the time allows, and then whatever legs, push or pull is missing.
+  const picked = (order: PatternId[], wanted: PatternId[]): PatternId[] => {
+    const lead = wanted.slice(0, size >= 5 ? 3 : size === 4 ? 2 : 0), first = [...lead, ...order.filter((id) => !lead.includes(id))];
+    const families = (['legs', 'push', 'pull'] as const).map((f) => first.find((id) => FAMILY[id] === f)).filter((id): id is PatternId => !!id);
+    const must = [...new Set([...lead, ...families])];
     const rest = order.filter((id) => !must.includes(id));
     const chosen = new Set([...must, ...rest].slice(0, size));
     return order.filter((id) => chosen.has(id));
   };
-  const first = picked(ranked);
-  const out = workout === 'A' ? first : picked([...ranked.filter((id) => !first.includes(id)), ...first]);
-  return out.filter((id) => !a.removed.includes(id));
+  const first = picked(ranked, asks), later = ranked.filter((id) => !first.includes(id)), left = asks.filter((id) => !first.includes(id));
+  const out = workout === 'A' ? first : picked([...left, ...later.filter((id) => !left.includes(id)), ...first], [...left, ...asks.filter((id) => !left.includes(id))]);
+  return out;
 }
+/** What the first moment asks for that the two workouts have no room for yet. */
+export function notYet(a: Answers): PatternId[] {
+  const both = [...pickPatterns(a, 'A'), ...pickPatterns(a, 'B')];
+  return a.moments[0] ? momentOf(a.moments[0]).asks.map(([id]) => id).filter((id) => !both.includes(id) && !heldBack(a).includes(id)) : [];
+}
+export const sameWorkouts = (a: Answers): boolean => [...pickPatterns(a, 'A')].sort().join() === [...pickPatterns(a, 'B')].sort().join();
+/** "Whole body" is only said of a plan that is one. */
+export function workoutName(a: Answers, workout: 'A' | 'B'): string { const letter = sameWorkouts(a) ? '' : ` ${workout}`; return heldBack(a).length || a.removed.length ? `Workout${letter}` : `Whole body${letter}`; }
 
 const WHOLE: Record<PatternId, string> = {
   legs: 'Keeps your thighs and hips in the week.', step: 'Trains each leg on its own.', hinge: 'Keeps your hips and back in the week.', push: 'Keeps your chest and arms in the week.',
@@ -252,26 +272,26 @@ export const paused = (a: Answers): boolean => a.areas.length > 0 && (a.worse ==
 export const checkFirst = (a: Answers): boolean => paused(a) || a.condition === 'yes' || a.condition === 'unsure';
 
 const LOADS: Record<PatternId, readonly Area[]> = {
-  legs: ['knee', 'hip'], step: ['knee', 'hip', 'ankle', 'balance'], hinge: ['back', 'hip'], push: ['shoulder', 'wrist', 'neck'], pull: ['shoulder', 'neck', 'wrist'],
-  overhead: ['shoulder', 'neck'], calves: ['ankle', 'balance'], carry: ['wrist', 'back'],
+  legs: ['knee', 'hip'], step: ['knee', 'hip', 'ankle', 'balance'], hinge: ['back', 'hip', 'neck'], push: ['shoulder', 'wrist', 'neck'], pull: ['shoulder', 'neck', 'wrist'],
+  overhead: ['shoulder', 'neck'], calves: ['ankle', 'balance'], carry: ['wrist', 'back', 'shoulder', 'neck', 'knee', 'hip', 'ankle', 'balance'],
 };
 /** Movements set aside until someone has looked at pain that is new or getting worse. */
 export function heldBack(a: Answers): PatternId[] { return paused(a) ? PATTERNS.map((p) => p.id).filter((id) => LOADS[id].some((area) => a.areas.includes(area))) : []; }
 
 export function buildWorkout(a: Answers, workout: 'A' | 'B' = 'A'): Planned[] {
   const sets = setsFor(a), lead = a.moments[0], ids = pickPatterns(a, workout);
-  const extraFor = lead && a.today[lead] !== 'fine' && a.today[lead] ? ids.find((id) => momentOf(lead).asks.some(([p]) => p === id)) : undefined;
-  const planned = ids.map((id): Planned => {
-    const pattern = patternOf(id), version = chosenVersion(a, id);
+  const extraFor = lead && a.minutes > 10 && (a.today[lead] === 'effort' || a.today[lead] === 'avoid') ? ids.find((id) => momentOf(lead).asks.some(([p]) => p === id)) : undefined;
+  const planned = ids.filter((id) => !a.removed.includes(id)).map((id): Planned => {
+    const pattern = patternOf(id), picked = chosenVersion(a, id), version = picked.load === LIGHT && a.experience === 'regular' ? { ...picked, load: 'dumbbells you know' } : picked;
     const serves = a.moments.filter((m) => momentOf(m).asks.some(([p]) => p === id));
     const ask = serves.length ? momentOf(serves[0]).asks.find(([p]) => p === id)?.[1] ?? '' : '';
     const first = pattern.versions[0], hard = first.hardOn.filter((x) => a.areas.includes(x)), extra = id === extraFor;
     const changed = version.id === first.id ? null
       : a.swaps[id] ? 'You chose this version.'
       : hard.length ? `Chosen to be kinder to your ${areaPhrase(hard)}.`
-      : !hasKit(a, first.needs) ? 'Chosen because it needs no weights.' : 'A gentler version to begin with.';
+      : paused(a) ? 'No weights while your pain is new or getting worse.' : version.needs === 'gym' ? 'A machine guides the movement while you learn it.' : !hasKit(a, first.needs) ? 'Chosen for the equipment you have.' : 'A gentler version to begin with.';
     return {
-      pattern, version, extra, sets: sets + (extra && a.minutes > 10 ? 1 : 0), changed,
+      pattern, version, extra, sets: sets + (extra ? 1 : 0), changed,
       reason: serves.length ? { kind: 'moment', moments: serves, text: `${ask}.` } : { kind: 'whole', moments: [], text: WHOLE[id] },
     };
   });
@@ -295,7 +315,7 @@ export function upcoming(a: Answers, now: Date, count = 4): Upcoming[] {
   if (!a.days.length) return out;
   for (let i = 1; out.length < count && i < 60; i += 1) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
-    if (a.days.includes(mondayIndex(date))) { const workout = out.length % 2 ? 'B' : 'A'; out.push({ date, workout, name: `Whole body ${workout}` }); }
+    if (a.days.includes(mondayIndex(date))) { const workout = out.length % 2 ? 'B' : 'A'; out.push({ date, workout, name: workoutName(a, workout) }); }
   }
   return out;
 }
@@ -308,7 +328,7 @@ export function missing(step: StepId, a: Answers): string | null {
     case 'experience': return a.experience ? null : 'Choose the closest one.';
     case 'week': return a.days.length ? null : 'Choose at least one day.';
     case 'place': return a.place ? null : 'Choose where you will train.';
-    case 'careful': return a.areas.length && !a.worse ? 'Tell us if any of it is new or getting worse, or skip.' : a.areas.length || a.areasSaid ? (a.condition ? null : 'Answer the health question, or skip it.') : 'Choose an area, “None”, or skip.';
+    case 'careful': return a.areas.length && !a.worse ? 'Tell us if any of it is new or getting worse, or skip.' : a.areas.length || a.areasSaid ? (a.condition ? null : 'Answer the health question, or choose “Rather not say”.') : 'Choose an area, “None”, or skip.';
     default: return null;
   }
 }
@@ -319,14 +339,18 @@ export function toggle<T>(items: readonly T[], item: T): T[] { return items.incl
 export function summary(step: StepId, a: Answers): string | null {
   switch (step) {
     case 'moments': return a.moments.length ? a.moments.map((m) => momentOf(m).title).join(' · ') : null;
-    case 'today': { const said = a.moments.filter((m) => a.today[m]); return said.length ? said.map((m) => `${EASES.find((e) => e.id === a.today[m])?.label}: ${momentOf(m).short}`).join(' · ') : null; }
+    case 'today': { const said = a.moments.filter((m) => a.today[m]); return said.length ? said.map((m) => `${momentOf(m).tab}: ${EASES.find((e) => e.id === a.today[m])?.label}`).join(' · ') : null; }
     case 'experience': return EXPERIENCES.find((e) => e.id === a.experience)?.title ?? null;
     case 'week': return a.days.length ? `${list(sortDays(a.days).map((d) => DAY_NAMES[d]))}, ${a.minutes} minutes` : null;
-    case 'place': return a.place ? `${{ home: 'Home', gym: 'Gym', both: 'Home and gym' }[a.place]}${a.place === 'home' ? `, ${a.kit.length ? list(a.kit.map((k) => k)) : 'no equipment'}` : ''}` : null;
+    case 'place': return a.place ? `${{ home: 'Home', gym: 'Gym', both: 'Home and gym' }[a.place]}${a.place !== 'gym' ? `, ${a.kit.length ? list(a.kit.map((k) => k)) : 'no equipment'}` : ''}` : null;
     case 'careful': return a.areas.length ? AREAS.filter((x) => a.areas.includes(x.id)).map((x) => x.label).join(', ') : a.areasSaid === 'none' ? 'Nothing right now' : a.areasSaid === 'skipped' ? 'Skipped' : null;
     case 'about': return a.age || a.weight ? [a.age && `Age ${AGES.find((x) => x.id === a.age)?.label}`, a.weight && `${a.weight} ${a.unit}`].filter(Boolean).join(', ') : null;
     case 'look': return a.look === 'easier' ? 'Easier to see' : 'Standard';
     default: return null;
   }
 }
+/** The moment's tab word inside a sentence. */
+export const inWords = (id: MomentId): string => { const t = momentOf(id).tab; return t.charAt(0).toLowerCase() + t.slice(1); };
+/** The one sentence about effort, used everywhere it is needed. */
+export const EFFORT = 'Choose a weight where the last two repetitions feel slow but tidy, and stop with one or two left.';
 export const warmUp = (a: Answers): number => a.minutes === 10 ? 2 : a.age === '65' || a.age === '75' ? 7 : 5;

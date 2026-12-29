@@ -31,7 +31,7 @@ const light = (base: string, glow: string): Ground => ({
   chosen: '#17443d', onChosen: '#fcfbf7', onChosenSoft: '#cfe3dd', action: '#0b6957', onAction: '#ffffff', line: 'rgba(25,61,56,0.16)', sheet: '#fcfbf7',
 });
 const deep = (base: string, glow: string): Ground => ({
-  deep: true, base, glow, ink: '#fcfbf7', soft: '#c4d8d2', accent: '#f3dfae', rest: 'rgba(252,251,247,0.09)', press: 'rgba(252,251,247,0.2)',
+  deep: true, base, glow, ink: '#fcfbf7', soft: '#d6e6e1', accent: '#f3dfae', rest: 'rgba(252,251,247,0.09)', press: 'rgba(252,251,247,0.2)',
   chosen: '#f7f0df', onChosen: '#193d38', onChosenSoft: '#48635e', action: '#f7f0df', onAction: '#173a35', line: 'rgba(252,251,247,0.22)', sheet: '#fcfbf7',
 });
 export const PAPER = light('#fcfbf7', '#fff3d6');
@@ -52,7 +52,7 @@ export const S = {
   gutter: 24, target: 48, row: 52, button: 58, help: 26, day: 46, dayTall: 76, mark: 24, grip: 34, track: 6, thread: 3, progress: 4, figure: 270, figureSmall: 210, figureTall: 300, sheetMax: '88%', narrow: 372, low: 720, pressed: 0.72,
 } as const;
 export const R = { row: 26, panel: 28, sheet: 32, pill: 999 } as const;
-export const MOTION = { enter: 420, step: 38, travel: 14, light: 1100, thread: 460, sheet: 300, press: 120 } as const;
+export const MOTION = { enter: 420, step: 38, travel: 14, light: 1100, flip: 120, thread: 460, sheet: 300, press: 120 } as const;
 export const DANGER = { ink: '#7a2e1d', wash: '#fbe9e1' } as const;
 export const SCRIM = 'rgba(14,34,31,0.52)';
 export const EASIER_SCALE = 1.16;

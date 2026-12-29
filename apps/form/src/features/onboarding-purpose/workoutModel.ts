@@ -65,9 +65,13 @@ export const minutesOf = (ms: number): number => Math.max(1, Math.round(ms / 600
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 export const usesWeight = (x: Planned): boolean => x.version.needs === 'dumbbells';
-/** One set in the smallest clear words, for the row of sets. */
-export function setWords(log: SetLog, x: Planned, unit: WeightUnit): string {
-  if (usesWeight(x)) return log.weight === null ? `${log.reps}, light` : `${log.reps} × ${log.weight} ${unit}`;
+/** One set in the smallest clear words. `tight` leaves the unit out where a long weight would not fit the row of sets. */
+export function setWords(log: SetLog, x: Planned, unit: WeightUnit, tight = false): string {
+  const steps = counted(x.version.reps).unit === 'steps';
+  if (usesWeight(x)) {
+    const count = steps && !tight ? `${log.reps} steps` : String(log.reps), pair = steps ? `${count}, ${log.weight}` : `${count} × ${log.weight}`;
+    return log.weight === null ? `${count}, light` : tight && pair.length > 7 ? pair : `${pair} ${unit}`;
+  }
   const c = counted(x.version.reps); return `${log.reps} ${c.unit}`;
 }
 /** The same set for a screen reader. */

@@ -1,0 +1,55 @@
+{
+ "id": "dumbbell-hold",
+ "version": 2,
+ "name": "Standing carry",
+ "group": "Carry",
+ "root": {
+  "mode": "stand",
+  "over": "balance"
+ },
+ "hands": {
+  "mode": "sides"
+ },
+ "load": {
+  "kind": "dumbbells",
+  "share": 0.3
+ },
+ "tempo": {
+  "first": "lift",
+  "start": 0.4,
+  "out": 1.8,
+  "end": 1.6,
+  "back": 1.8
+ },
+ "feet": {
+  "width": 0.95,
+  "toeOut": 8
+ },
+ "pose": {
+  "knee": [6, 3],
+  "pelvis": [3, 1],
+  "lumbar": [2, -2],
+  "neck": [1, -3],
+  "chin": [0, 4],
+  "retract": [0, 13],
+  "elevate": [2, -4]
+ },
+ "elbows": [[0.3, 0, -1], [0.3, 0, -1]],
+ "muscles": {
+  "primary": ["forearm", "trapUpper"],
+  "secondary": ["abs", "obliques", "gluteMed"],
+  "stabilizer": ["erectors", "gluteMax", "quads", "calves", "trapMid"]
+ },
+ "cues": ["Stand tall, ribs over hips", "Shoulders back and down", "Weights hang still beside the legs"],
+ "targets": {
+  "knee": {
+   "range": [0, 9],
+   "basis": "estimate"
+  },
+  "trunk": {
+   "range": [-7, 7],
+   "basis": "estimate"
+  }
+ },
+ "sources": []
+}

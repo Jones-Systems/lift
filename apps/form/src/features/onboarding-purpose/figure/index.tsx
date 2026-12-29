@@ -9,3 +9,6 @@ export type { FigureMove, MoveFigureProps } from './contract';
 export function MoveFigure({ height, onToggle, label }: MoveFigureProps) {
   return <Standin height={height} onToggle={onToggle} label={label} />;
 }
+
+/** Gets the live figure ready ahead of time. There is none here, so there is nothing to do. */
+export function warmFigure(): void {}
