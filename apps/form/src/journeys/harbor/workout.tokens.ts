@@ -6,7 +6,9 @@ export const stage = {
   /** Room for the playback row under the large view. */
   /** Someone standing may lean a little over the words' empty side. */
   reach: 1.35, lean: 8,
-  keys: 52, side: 12, least: 118,
+  broadShort: { x: 0.745, w: 0.56, under: 0.3 }, lift: 12,
+  broad: { x: 0.64, w: 0.66, under: 0.7 },
+  keys: 52, side: 12, least: 84,
   min: 216, large: 620,
   /** Times the movement plays through before the cues take over. */
   reps: 2,

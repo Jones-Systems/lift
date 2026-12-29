@@ -49,6 +49,7 @@ export const text = {
   number: type(strong, 31, 38, -1, 'title2'),
   timer: type(serif, 72, 84, -2, 'largeTitle', true),
   move: type(serif, 28, 33, -0.8, 'title1'),
+  moveShort: type(serif, 24, 29, -0.7, 'title1'),
   cue: type(serif, 24, 30, -0.45, 'title2'),
   cueShort: type(serif, 22, 27, -0.4, 'title2'),
   credit: type(medium, 11, 14, 0, 'caption2'),

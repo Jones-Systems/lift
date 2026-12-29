@@ -14,6 +14,8 @@ import { s, stage } from './workout.tokens';
 
 type Mode = 'large' | 'cues';
 const floor = new Set(['push-up', 'floor-press', 'glute-bridge', 'dead-bug', 'forearm-plank']);
+/** Bent or stepping: they need more width than someone upright, and sit lower on the right. */
+const broad = new Set(['supported-row', 'dumbbell-hinge', 'bodyweight-squat', 'split-squat', 'wall-push-up']);
 /** Movements already watched in this workout. Their later sets open on the cues. */
 const watched = new Set<string>();
 
@@ -88,7 +90,10 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
   const free = Math.max(stage.least, box.h - head - bottom);
   // Someone standing fills the height beside the words. Someone on the floor needs the width below them.
   const beside = box.w - stage.gutter * 2 - reserved + stage.gutter + 4;
-  const big: Place = lying || large ? { x: box.w / 2, y: head + free / 2, w: Math.max(80, box.w - stage.side * 2), h: free }
+  const wide = short ? stage.broadShort : stage.broad;
+  const big: Place = lying || large ? { x: box.w / 2, y: head + free / 2 - (short ? stage.lift : 0), w: Math.max(80, box.w - stage.side * 2), h: free + (short ? stage.lift * 2 : 0) }
+    : move.movement && broad.has(move.movement) ? { x: box.w * wide.x, y: (head * wide.under + box.h - bottom) / 2,
+      w: box.w * wide.w, h: Math.max(stage.least, box.h - bottom - head * wide.under) }
     : { x: (beside + box.w - stage.side) / 2 - stage.lean, y: (box.h - bottom) / 2, w: (box.w - stage.side - beside) * stage.reach, h: Math.max(80, box.h - bottom - 4) };
   const place: Place = mode === 'large' || !drawn
     ? big : { x: box.w - stage.gutter - mini.w / 2, y: mini.h / 2, w: mini.w - 10, h: mini.h - 12 };
@@ -153,7 +158,7 @@ export function Movement({ j, run, demo }: { j: Journey; run: Training; demo: De
       <View style={[s.title, s.front, { width: titleWidth }]} pointerEvents="box-none" onLayout={({ nativeEvent: { layout } }) => {
         if (Math.abs(layout.height - head) > 0.5) setHead(layout.height);
       }}>
-        <Copy testID="workout-movement" accessibilityRole="header" face="move">{move.name}</Copy>
+        <Copy testID="workout-movement" accessibilityRole="header" face={short ? 'moveShort' : 'move'}>{move.name}</Copy>
         <View onLayout={({ nativeEvent: { layout } }) => { if (Math.abs(layout.height - lead) > 0.5) setLead(layout.height); }}>
           <Layer show={mode === 'large'} quiet={quiet} keep>{cue ? <Pressable testID="workout-cue" accessibilityRole="button" focusable={mode === 'large'} accessibilityLabel={cueLabel + '. ' + cue}
             accessibilityHint="Show the cues now." onPress={showCues} style={({ pressed }) => [s.leadSmall, pressed && page.press]}>
