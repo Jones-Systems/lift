@@ -11,6 +11,7 @@ import { putBack } from './planChange';
 import { Changed, Facts, Group, MoveRow } from './planMove';
 import { useDays, Week, weekWords, type Day } from './planWeek';
 import { SwapSheet } from './Swap';
+import { FigureCredit } from './TurnFigure';
 
 /** Joins body parts the way a person would say them: "Legs, back and core". */
 function spoken(parts: string[]) {
@@ -75,7 +76,8 @@ export function Plan() {
               ))}
             </Group>
           </> : <Stride key={day.at} from="below" far={10}><Other day={day} /></Stride>}
-          {!!upcoming.length && plan.total > 0 && <Ahead items={upcoming} now={now} unit={profile.unit} />}
+          {!!upcoming.length && plan.total > 0 && <Ahead items={upcoming} now={now} unit={profile.unit} room={room} />}
+          {plan.total > 0 && <FigureCredit />}
         </LapScroll>
       </View>
       {!!swapping && <SwapSheet plan={plan} id={swapping} profile={profile} pick={swap} onClose={() => setSwapping('')}

@@ -4,7 +4,7 @@ import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { PressFeedback } from '../../features/shared/motionPrimitives';
 import type { Direction, Theme } from '../contract';
-import { useStudioFontScale } from '../typeScale';
+import { useTypeScale } from '../pace/shared';
 import { Activity, CheckIn } from './Activity';
 import { Face, Print } from './art';
 import { GroupGoal, useTabLine } from '../pace/groupViews';
@@ -20,7 +20,7 @@ type Destination = 'room' | 'manage' | 'compose' | 'invite' | { post: PeerPost }
 
 function Tabs({ theme, tab, select, panel }: { theme: Theme; tab: Tab; select(tab: Tab): void; panel: string }) {
   const { width } = useWindowDimensions();
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   const large = fontScale > 1.2 || width < 320 * fontScale;
   const line = useTabLine(tabs.indexOf(tab));
   const sliding = theme.id === 'pace' && !large;
@@ -36,7 +36,7 @@ function Tabs({ theme, tab, select, panel }: { theme: Theme; tab: Tab; select(ta
             {...(Platform.OS === 'web' && { 'aria-controls': panel })}
             style={[styles.tab, !large && s.fill, { borderBottomColor: selected && !sliding ? theme.action : 'transparent' }]}>
             <Type theme={theme} role="strong" color={selected ? theme.action : theme.muted}
-              style={styles.tabLabel}>{label}</Type>
+              style={theme.id !== 'pace' && styles.tabLabel}>{label}</Type>
           </PressFeedback>
         );
       })}
@@ -58,7 +58,7 @@ function Together({ design, reduced, room, compose }: {
   return (
     <View style={s.section}>
       {theme.id !== 'pace' && <Scene kind="community" reduced={reduced} height={170} count={Math.min(count, goal)} total={goal} />}
-      <Type theme={theme} role="title">{done ? 'We did it together!' : 'Five hellos together'}</Type>
+      {theme.id !== 'pace' && <Type theme={theme} role="title">{done ? 'We did it together!' : 'Five hellos together'}</Type>}
       {theme.id === 'pace' ? <GroupGoal room={room} /> : <><View accessible accessibilityRole="progressbar" accessibilityLabel="Group check-ins"
         accessibilityValue={value} aria-valuemin={value.min} aria-valuemax={value.max}
         aria-valuenow={value.now} aria-valuetext={value.text}
@@ -78,9 +78,9 @@ function Together({ design, reduced, room, compose }: {
       <Type theme={theme} role="strong">{count} {count === 1 ? 'check-in' : 'check-ins'} · Goal of {goal}</Type></>}
       {helped && <Confirmation theme={theme} message={done
         ? 'Your hello helped the group reach five!' : 'Your hello counts. Thanks for checking in!'} />}
-      <Type theme={theme} color={theme.muted}>{done
+      {!(theme.id === 'pace' && helped) && <Type theme={theme} color={theme.muted}>{done
         ? 'Five hellos and counting. There’s always room for another.'
-        : 'Each check-in you can see brings the group closer. A simple hello is enough.'}</Type>
+        : 'Each check-in you can see brings the group closer. A simple hello is enough.'}</Type>}
       <Action theme={theme} label="Check in" onPress={compose} />
       <Caption theme={theme} icon="lock">Workouts and shared wins never count toward this goal.</Caption>
     </View>

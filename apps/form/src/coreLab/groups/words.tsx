@@ -1,7 +1,7 @@
 import { Children, type ComponentProps } from 'react';
 import type { Theme } from '../contract';
-import { Action as PlainAction, Type as PlainType } from '../kit';
 import { groupWords } from '../pace/groupWords';
+import { Action as PlainAction, Type as PlainType } from '../pace/shared';
 
 /** How a design says a line of group text. Pace has wording of its own. The other designs use it as written. */
 export const said = (theme: Theme, text: string) => theme.id === 'pace' ? groupWords(text) : text;

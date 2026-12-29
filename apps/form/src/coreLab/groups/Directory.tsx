@@ -4,7 +4,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import type { ScreenProps, Theme } from '../contract';
-import { useStudioFontScale } from '../typeScale';
+import { useTypeScale } from '../pace/shared';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import { aliases, availableGroups, invitation, join, listedAliases, visiblePosts, type Alias, type Listing, type Room } from './model';
@@ -16,7 +16,7 @@ export function AliasPicker({ theme, alias, listed, choose, toggle }: {
   theme: Theme; alias: Alias; listed: boolean; choose(alias: Alias): void; toggle(): void;
 }) {
   const { width } = useWindowDimensions();
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   const large = fontScale > 1.25 || width < 350;
   return (
     <View style={s.section}>
@@ -76,7 +76,7 @@ function Admission({ theme, group, creating, back, admit, cancel }: {
 
 function Featured({ theme, room, open }: { theme: Theme; room: Room; open(): void }) {
   const { width } = useWindowDimensions();
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   const compact = width < 385 * fontScale;
   const shown = listedAliases(room);
   const count = visiblePosts(room).length;
@@ -113,7 +113,7 @@ type DirectoryProps = ScreenProps & { rooms: Room[]; admit(room: Room, creating:
 export function Directory({ design, reduced, rooms, back, open, admit, cancel }: DirectoryProps) {
   const { theme, Scene } = design;
   const { height } = useWindowDimensions();
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   const [creating, setCreating] = useState(false);
   const [preview, setPreview] = useState<Listing>();
   const { open: remaining, templates: choices, invite } = availableGroups(rooms);

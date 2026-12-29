@@ -2,7 +2,7 @@ import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Type } from '../pace/shared';
 import { PoseArt, type Pose } from './Artwork';
 import { Comparison, Exercise } from './Comparison';
 import { Check, Finish, Page, type Navigation } from './Page';

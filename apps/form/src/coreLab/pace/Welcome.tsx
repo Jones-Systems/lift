@@ -58,6 +58,8 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
   const [room, setRoom] = useState(0);
   const small = screen.height < w.short || screen.width < w.narrow || large;
   const [fontSize, lineHeight] = (small ? w.type.small : w.type.headline).map(size => size * previewText);
+  // Very large text needs the room. A person cut off at the chest is worse than none.
+  const shown = room > 0 && previewText * screen.fontScale < w.person.leave;
   const size = Math.min(w.person.most, Math.max(w.person.least, room));
   return (
     <View style={s.fill}>
@@ -76,9 +78,9 @@ export function Welcome({ reduced, onStart, onQuick, onSignIn }: WelcomeProps) {
           <Txt role="hero" header style={{ fontSize, lineHeight }}>{'Get stronger\nat your own pace'}</Txt>
           <Txt role="detail" color={p.theme.muted}>Short, friendly workouts that fit your week.</Txt>
         </View>
-        <View style={s.room} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setRoom(Math.floor(layout.height)); }}>
-          {room > 0 && <Person key={still ? 'still' : 'live'} size={size} still={still} />}
-          <View style={s.credit} pointerEvents="none"><FigureCredit /></View>
+        <View style={[s.room, previewText * screen.fontScale < w.person.leave && s.stand]} onLayout={({ nativeEvent: { layout } }) => { if (layout.height) setRoom(Math.floor(layout.height)); }}>
+          {shown && <Person key={still ? 'still' : 'live'} size={size} still={still} />}
+          {shown && <View style={s.credit} pointerEvents="none"><FigureCredit /></View>}
         </View>
       </Page>
     </View>
@@ -94,7 +96,8 @@ const s = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: p.size.touch },
   sign: { marginRight: -p.space.ml },
   words: { gap: p.space.s, paddingTop: p.space.l },
-  room: { flexGrow: 1, flexShrink: 0, minHeight: w.person.least, alignItems: 'center', justifyContent: 'flex-end', marginHorizontal: -p.space.l, paddingLeft: w.person.right, overflow: 'hidden' },
+  room: { flexGrow: 1, flexShrink: 0, alignItems: 'center', justifyContent: 'flex-end', marginHorizontal: -p.space.l, paddingLeft: w.person.right, overflow: 'hidden' },
+  stand: { minHeight: w.person.least },
   credit: { position: 'absolute', right: p.space.l, bottom: 0 },
   foot: { gap: p.space.xxs },
 });

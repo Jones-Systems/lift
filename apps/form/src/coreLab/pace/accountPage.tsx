@@ -21,10 +21,10 @@ export function AccountPage({ back, visit, signIn }: { back(): void; visit?(): v
         </View>
         <View style={s.facts}>
           {facts.map(([icon, title, text], i) => (
-            <Stride key={title} index={i} from="below" far={12} style={s.fact}>
+            <Stride key={title} index={i} from="below" far={12}><View style={s.fact}>
               <View style={s.icon}><Icon name={icon} size={p.size.icon} color={p.theme.accent} /></View>
               <View style={s.fill}><Txt role="strong">{title}</Txt><Txt role="detail" color={p.theme.muted}>{text}</Txt></View>
-            </Stride>
+            </View></Stride>
           ))}
         </View>
       </ScrollView>

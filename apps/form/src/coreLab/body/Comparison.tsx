@@ -6,7 +6,8 @@ import { PaperFigure } from '../../features/shared/illustration';
 import { Entrance } from '../../features/shared/motionPrimitives';
 import { useReduceMotion } from '../../features/shared/motionProvider';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Type } from '../pace/shared';
+import { FigureCredit } from '../pace/TurnFigure';
 import { Page, type Navigation } from './Page';
 
 type Reading = { label: string; from?: number; to: number };
@@ -64,6 +65,7 @@ export function Exercise({ theme, back, done }: Navigation) {
       art={
         <View style={s.figure}>
           <PaperFigure movement={wall ? 'wallpush' : 'push'} size={240} label={name} />
+          {theme.id === 'pace' && <FigureCredit />}
         </View>
       }
       actions={

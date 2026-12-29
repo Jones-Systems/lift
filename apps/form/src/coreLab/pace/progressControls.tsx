@@ -51,7 +51,7 @@ export function ExerciseChips({ exercises, picked, onPick }: { exercises: readon
         return (
           <Tap key={one.id} role="radio" label={one.name} state={{ checked: on }} feel="selection" onPress={() => onPick(on ? undefined : one.id)}
             style={[s.chip, on && s.chipOn]} testID={`filter-${one.id}`}>
-            <View style={[s.bead, { backgroundColor: one.fill }]} />
+            <View style={[s.dot, { backgroundColor: one.fill }]} />
             <Txt role="detail" color={on ? p.theme.ink : p.theme.muted} style={on && s.bold}>{one.name}</Txt>
           </Tap>
         );
@@ -107,7 +107,7 @@ const s = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.size.touch, paddingHorizontal: p.space.ml, borderRadius: p.radius.pill },
   chipOn: { backgroundColor: p.theme.card },
   bold: { fontFamily: p.theme.bold },
-  bead: { width: p.size.dot, height: p.size.dot, borderRadius: p.size.dot / 2 },
+  dot: { width: p.size.dot, height: p.size.dot, borderRadius: p.size.dot / 2 },
   snacks: { gap: p.space.m },
   start: { alignSelf: 'flex-start' },
 });

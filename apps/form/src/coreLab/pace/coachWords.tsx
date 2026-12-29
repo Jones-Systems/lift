@@ -77,7 +77,7 @@ function kinder(part: 'knees' | 'back' | 'shoulders', { plan, profile }: Around)
     const other = swapsFor(next, move.id, careful)[0];
     return other ? edit.swap(next, move.id, other.id, profile.unit) : next;
   }, from);
-  return plan.moves.some(move => !fine.has(move.id)) ? { button: `Go easy on my ${part}`, done: `Done. Nothing here leans on your ${part}.`, make } : undefined;
+  return plan.moves.some(move => !fine.has(move.id)) ? { button: `Go easy on my ${part}`, done: `Nothing leans on your ${part} now.`, make } : undefined;
 }
 
 /* ---------- answers ---------- */

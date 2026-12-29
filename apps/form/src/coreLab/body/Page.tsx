@@ -2,11 +2,12 @@ import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView,
-  StyleSheet, View, useWindowDimensions,
+  StyleSheet, View,
 } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
 import type { Theme } from '../contract';
-import { Action, Back, Tick, Type } from '../kit';
+import { Back, Tick } from '../kit';
+import { Action, Type, useTypeScale } from '../pace/shared';
 
 export type Navigation = { theme: Theme; back(): void; done(): void };
 
@@ -24,7 +25,7 @@ type PageProps = Navigation & {
 export function Page({
   theme, id, back, done, title, detail, context, art, children, actions, exitLabel = 'Skip',
 }: PageProps) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTypeScale(theme);
   const [compact, setCompact] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const goBack = useRef(back);
@@ -73,8 +74,8 @@ export function Page({
         {theme.id === 'dawn' && art}
         <View style={s.copy}>
           <Type role="display" theme={theme}
-            style={[ center && s.center, (large || narrow) && s.narrow,
-              fontScale > 1.6 && s.accessibleTitle]}>{title}</Type>
+            style={[ center && s.center, !pace && (large || narrow) && s.narrow,
+              !pace && fontScale > 1.6 && s.accessibleTitle]}>{title}</Type>
           {grove && art}
           <Type theme={theme} color={theme.muted} style={center && s.center}>{detail}</Type>
         </View>
@@ -109,7 +110,7 @@ export function Check({ theme, checked, toggle, label, hint, id }: {
 export function LinkRow({ theme, id, icon, label, detail, onPress }: {
   theme: Theme; id: string; icon: IconName; label: string; detail?: string; onPress(): void;
 }) {
-  const large = useWindowDimensions().fontScale > 1.25;
+  const large = useTypeScale(theme) > 1.25;
   return (
     <Pressable testID={`body-${id}`} accessibilityRole="button" accessibilityLabel={label}
       accessibilityHint={detail} onPress={onPress}

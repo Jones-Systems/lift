@@ -18,8 +18,8 @@ function useRise(target: number, delay: number) {
 }
 
 /** One slim bar rising from the line, with its number riding on it. */
-function Bar({ target, behind, high, delay, color, chosen, text, wide }: {
-  target: number; /** The same day a week before, as a pale bar at its back. */ behind: number; high: number; delay: number; color: string; chosen: boolean; text?: string; wide: number;
+function Bar({ target, behind, high, delay, color, chosen, text, behindText, wide }: {
+  target: number; /** The same day a week before, as a pale bar at its back. */ behind: number; high: number; delay: number; color: string; chosen: boolean; text?: string; behindText?: string; wide: number;
 }) {
   const still = useStill();
   const top = useRise(target, delay);
@@ -33,6 +33,11 @@ function Bar({ target, behind, high, delay, color, chosen, text, wide }: {
     <View pointerEvents="none" style={[s.column, { height: high }]}>
       {behind > 0 && <View style={[s.behind, { height: behind }]} />}
       <View style={s.clip}><Animated.View style={[s.bar, { height: high, backgroundColor: color }, bar]} /></View>
+      {!text && !!behindText && (
+        <View style={[s.value, { width: wide, bottom: behind + p.space.xxs }]}>
+          <Text maxFontSizeMultiplier={c.grow} numberOfLines={1} style={[s.number, { fontSize: size, lineHeight: size * 1.35 }]}>{behindText}</Text>
+        </View>
+      )}
       {!!text && (
         <Animated.View style={[s.value, { width: wide }, number]}>
           <Text maxFontSizeMultiplier={c.grow} numberOfLines={1} style={[s.number, { fontSize: size, lineHeight: size * 1.35 }, chosen && s.numberOn]}>{text}</Text>
@@ -67,7 +72,7 @@ export function ChartWeight({ columns, behind, behindName, color, chosen, onChoo
         return (
           <Tap key={column.from} role="radio" label={spoken(column)} state={{ checked: on }} feel="selection" onPress={() => onChoose(i)} style={[s.slot, { width: slot }]} give={0.97} testID={`bar-${i}`}>
             <Bar target={height(column.amount)} behind={height(past?.[i] ?? 0)} high={high} delay={i * 40} color={color} chosen={on} wide={Math.max(slot, width(text) + p.space.s)}
-              text={column.amount && !crowded ? text : undefined} />
+              text={column.amount && !crowded ? text : undefined} behindText={past?.[i] && !column.amount ? say(past[i]) : undefined} />
             <Text maxFontSizeMultiplier={1.3} numberOfLines={1}
               style={[s.axis, { fontSize: c.value * Math.min(1.3, previewText) }, column.current && s.now, on && s.axisOn]}>{column.label}</Text>
             <View style={[s.under, on && s.underOn]} />

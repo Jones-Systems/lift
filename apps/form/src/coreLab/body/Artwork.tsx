@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { Theme } from '../contract';
-import { Type } from '../kit';
+import { Type } from '../pace/shared';
 import { Measured, SampleView } from '../pace/bodyArt';
 
 // Art inks stay separate from the colors for actions and selection.
@@ -42,7 +42,7 @@ export function Tape({ theme }: { theme: Theme }) {
   const { height } = useWindowDimensions();
   const { ink, paper } = theme;
   const { mat, sun, light, seam } = inksFor(theme);
-  if (theme.id === 'pace') return <Measured height={height * 0.34} />;
+  if (theme.id === 'pace') return <Measured height={height * 0.31} />;
   const strip = 'M37 118C89 170 169 63 238 98Q257 107 307 83';
   return (
     <View style={s.tape} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

@@ -64,6 +64,11 @@ export function Coach() {
     else scroll.current?.scrollToEnd({ animated });
   });
   const last = messages.at(-1);
+  // Making a change or taking it back alters the last card, and its new words stay in view.
+  const settled = last?.used && (last.used.undone ? 'undone' : 'done');
+  useEffect(() => {
+    if (settled) requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: !still }));
+  }, [settled, still]);
   const watching = messages.findLast(message => message.reply?.show)?.id;
   const next = last?.reply?.next ?? [];
 
@@ -116,9 +121,11 @@ function Hello({ around, send }: { around: Around; send(text: string): void }) {
         <Sample />
       </View>
       {groups.map(({ title, items }, g) => (
-        <Stride key={title} index={g} from="below" far={12} style={s.group}>
-          {!!title && <Txt role="detail" color={p.theme.muted}>{title}</Txt>}
-          <View style={s.list}>{items.map(text => <Opener key={text} text={text} onPress={() => send(text)} />)}</View>
+        <Stride key={title} index={g} from="below" far={12}>
+          <View style={s.group}>
+            {!!title && <Txt role="detail" color={p.theme.muted}>{title}</Txt>}
+            <View style={s.list}>{items.map(text => <Opener key={text} text={text} onPress={() => send(text)} />)}</View>
+          </View>
         </Stride>
       ))}
     </>

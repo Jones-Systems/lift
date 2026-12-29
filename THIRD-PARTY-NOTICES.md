@@ -21,6 +21,9 @@ borders to the body's own creases. The latissimus dorsi, rectus abdominis and
 some other borders are Form-authored and are not part of BodyParts3D. Any screen that shows the model must show the credit stored in
 `anatomy.json` and `figure.json`.
 
+The still pictures in `apps/form/src/coreLab/pace/people/` and `standing/` beside
+it are drawn from that same clothed body, so the same notices and credit apply.
+
 Generated icons retain the [Lucide and Feather notices](design/form-onboarding/v1/assets/icons/LUCIDE-LICENSE.txt).
 Dependency licenses remain with their respective packages. Existing licenses
 apply to their covered portions; this snapshot adds no project-wide license.

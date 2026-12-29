@@ -6,6 +6,7 @@ import { areaNames, buildMove, swapsFor, weightWord, type Area, type PacePlan } 
 import { Tap } from './motion';
 import { g } from './plan.tokens';
 import { Group, Pose } from './planMove';
+import { FigureCredit } from './TurnFigure';
 
 const works: Record<Area, string> = { legs: 'Works your legs', push: 'Works your arms and chest', pull: 'Works your back and arms', middle: 'Works your core' };
 
@@ -32,6 +33,7 @@ export function SwapSheet({ plan, id, profile, pick, onClose, note }: {
         </View>
       ))}
       {!all.length && <Txt>Everything that suits you is already in this workout.</Txt>}
+      {all.length > 0 && <FigureCredit />}
     </Sheet>
   );
 }

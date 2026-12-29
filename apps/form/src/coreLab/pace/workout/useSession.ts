@@ -12,7 +12,7 @@ import { draftFor, edit as planEdit, setWords, swapDuring, type PaceMove, type P
 
 export type Unit = Profile['unit'];
 type Value = Pick<Entry, 'reps' | 'kg'>;
-/** A set on the track: its exercise, its place in that exercise, and its place in the whole workout. */
+/** One set: its exercise, its place in that exercise, and its place in the whole workout. */
 export type Slot = { move: PaceMove; index: number; number: number; at: number };
 
 const say = (words: string) => AccessibilityInfo.announceForAccessibility(words);

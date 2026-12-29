@@ -160,7 +160,7 @@ export function Fold({ label, open, toggle, testID }: { label: string; open: boo
 export function Fact({ n, word, size = u.counter.fact }: { n: number; word: string; size?: number }) {
   return (
     <View style={s.fact}>
-      <Counter value={`${n}`} label={`${n} ${word}`} size={size} />
+      <Counter value={`${n}`} label={`${n} ${word}`} size={size} maxScale={2.4} />
       <Txt role="small" color={p.theme.muted}>{word}</Txt>
     </View>
   );
@@ -203,6 +203,6 @@ const s = StyleSheet.create({
   thumb: { backgroundColor: p.theme.action, borderRadius: p.radius.pill },
   fold: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs, minHeight: p.size.touch, alignSelf: 'flex-start' },
   fact: { flexDirection: 'row', alignItems: 'baseline', gap: p.space.xs },
-  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.m },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', columnGap: p.space.s },
   soFar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: p.space.m, paddingBottom: p.space.sm },
 });

@@ -2,10 +2,12 @@ import { useEffect, useId } from 'react';
 import { Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { FIGURE_FLOOR } from '../athlete3d/stage';
 import { p, Txt, useLarge, useTextScale } from './kit';
 import { run, useStill } from './motion';
 import { r } from './recap.tokens';
 import { previewText } from './textSize';
+import { Person } from './workout/Person';
 
 /** Warm light that comes up from below and fills the screen, once. `quiet` is a softer one for a workout that ended early. */
 export function Rise({ quiet = false }: { quiet?: boolean }) {
@@ -36,7 +38,7 @@ export function Rise({ quiet = false }: { quiet?: boolean }) {
 }
 
 // Digits come into view and leave it softly where the platform can do that.
-const soft = (Platform.OS === 'web' ? { maskImage: 'linear-gradient(transparent, #000 22%, #000 78%, transparent)' } : {}) as ViewStyle;
+const soft = (Platform.OS === 'web' ? { maskImage: 'linear-gradient(transparent, #000 13%, #000 87%, transparent)' } : {}) as ViewStyle;
 
 /** One place of a number. Its column of digits runs up to the right one, and places further right run further. */
 function Place({ digit, turns, high, wide, style, delay, limit }: { digit: number; turns: number; high: number; wide: number; style: object; delay: number; limit: number }) {
@@ -76,24 +78,27 @@ function Total({ value, size, play, delay }: { value: number; size: number; play
   );
 }
 
-/** What the workout came to: the minutes, large, and two more figures beside them. */
-export function Figures({ numbers, width, short, fresh }: { numbers: readonly [number, string][]; width: number; short: boolean; /** The workout was finished just now. */ fresh: boolean }) {
+/** What the workout came to, with someone standing easy beside it: the minutes, large, and two more figures. */
+export function Figures({ numbers, width, tall, fresh }: { numbers: readonly [number, string][]; width: number; /** Height of the screen. */ tall: number; /** The workout was finished just now. */ fresh: boolean }) {
   const still = useStill();
   const large = useLarge();
   const play = fresh && !still;
   const [[first, word], ...rest] = numbers;
-  const digits = String(first).length;
-  const size = large ? r.figure.short : Math.min(short ? r.figure.short : r.figure.size, width * 0.5 / (Math.max(2, digits) * r.figure.cell));
+  const high = Math.round(Math.max(r.scene.least, Math.min(r.scene.most, tall * r.scene.share)));
+  const person = high / r.scene.person;
+  const size = large || tall < 720 ? r.figure.short : Math.min(r.figure.size, width * 0.5 / (Math.max(2, String(first).length) * r.figure.cell));
   return (
-    <View style={[s.figures, large && s.stacked]}>
-      <View accessible accessibilityLabel={`${first} ${word}`} style={large && s.beside}>
-        <Total value={first} size={size} play={play} delay={r.roll.wait} />
-        <Txt role="lead" color={p.theme.muted} style={!large && s.under}>{word}</Txt>
-      </View>
-      <View style={s.others}>
+    <View style={!large && [s.scene, { minHeight: high }]}>
+      {/* Larger words need the room more than the person does. */}
+      {!large && <View style={[s.person, { left: width * r.scene.stand - person / 2, bottom: -person * FIGURE_FLOOR * 0.4 }]}><Person size={person} label="Someone standing easy after a workout" /></View>}
+      <View style={s.numbers} pointerEvents="none">
+        <View accessible accessibilityLabel={`${first} ${word}`} style={large && s.beside}>
+          <Total value={first} size={size} play={play} delay={r.roll.wait} />
+          <Txt role="lead" color={p.theme.muted} style={!large && s.under}>{word}</Txt>
+        </View>
         {rest.map(([value, label], i) => (
           <View key={label} accessible accessibilityLabel={`${value.toLocaleString('en-US')} ${label}`} style={s.beside}>
-            <Total value={value} size={r.figure.small} play={play} delay={r.roll.wait + (i + 1) * 180} />
+            <Total value={value} size={r.figure.small} play={play} delay={r.roll.wait + (i + 1) * r.roll.step} />
             <Txt role="lead" color={p.theme.muted}>{label}</Txt>
           </View>
         ))}
@@ -105,9 +110,9 @@ export function Figures({ numbers, width, short, fresh }: { numbers: readonly [n
 const s = StyleSheet.create({
   rise: { overflow: 'hidden' },
   total: { flexDirection: 'row' },
-  figures: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: p.space.xl, rowGap: p.space.s },
-  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
-  under: { marginTop: -p.space.xs },
-  others: { gap: p.space.xxs },
+  scene: { justifyContent: 'center' },
+  person: { position: 'absolute' },
+  numbers: { alignItems: 'flex-start' },
+  under: { marginTop: -p.space.xs, marginBottom: p.space.s },
   beside: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: p.space.s },
 });

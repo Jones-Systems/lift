@@ -4,7 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { goal, visibleCheckIns, visiblePosts, type Identity, type Room } from '../groups/model';
 import { Icon } from '../../features/shared/icons';
 import { groupWords } from './groupWords';
-import { p, Txt, useLarge } from './kit';
+import { Button, p, Txt, useLarge } from './kit';
 import { Counter, run, Tap, useStill } from './motion';
 
 const g = { face: 46, small: 40, bar: 6, number: 64, tick: 18 } as const;
@@ -48,6 +48,7 @@ export function CheckedIn({ room }: { room: Room }) {
 
 /** A joined group on the list of groups: who has checked in and the last thing someone wrote. */
 export function JoinedGroup({ room, label, open }: { room: Room; label: string; open(): void }) {
+  const large = useLarge();
   const latest = visiblePosts(room)[0];
   const count = visibleCheckIns(room).length;
   return (
@@ -63,10 +64,26 @@ export function JoinedGroup({ room, label, open }: { room: Room; label: string; 
       {latest && (
         <View style={s.quote}>
           <Txt role="strong">{latest.author === 'me' ? 'You' : groupWords(latest.author)}</Txt>
-          <Txt lines={3}>{groupWords(latest.text)}</Txt>
+          <Txt lines={large ? undefined : 3}>{groupWords(latest.text)}</Txt>
         </View>
       )}
     </Tap>
+  );
+}
+
+/** Who is here today, with a way to join in, at the top of what people wrote. */
+export function CheckInBar({ room, compose }: { room: Room; compose(): void }) {
+  const here = firstCheckIns(room);
+  const mine = here.some(post => post.author === 'me');
+  const others = here.filter(post => post.author !== 'me').map(post => groupWords(post.author));
+  return (
+    <View style={s.joinIn}>
+      <View style={s.words}>
+        <Txt role="strong">{here.length ? `${here.length} of ${goal} checked in` : 'No one has checked in yet'}</Txt>
+        {(mine || others.length > 0) && <Txt role="detail" color={p.theme.muted}>{[...mine ? ['You'] : [], ...others].join(', ')}</Txt>}
+      </View>
+      <Button compact kind={mine ? 'soft' : 'primary'} label="Check in" onPress={compose} testID="groups-compose" />
+    </View>
   );
 }
 
@@ -83,7 +100,7 @@ export function GroupGoal({ room }: { room: Room }) {
     <View style={s.goal}>
       <View style={s.count}>
         <Counter value={`${count}`} label={`${count} checked in`} size={g.number} fresh maxScale={1.2} />
-        <Txt role="lead" style={s.shrink}>{`of ${goal} have checked in`}</Txt>
+        <Txt role="lead" style={s.shrink}>{`of ${goal} checked in`}</Txt>
       </View>
       <View accessible accessibilityRole="progressbar" accessibilityLabel="Group check-ins" accessibilityValue={value}
         aria-valuemin={value.min} aria-valuemax={value.max} aria-valuenow={value.now} aria-valuetext={value.text} style={s.bed}>
@@ -110,7 +127,7 @@ export const Speaker = ({ who, size }: { who: Identity; size?: number }) => <Ini
 const s = StyleSheet.create({
   fill: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
-  face: { backgroundColor: p.theme.card, alignItems: 'center', justifyContent: 'center' },
+  face: { backgroundColor: p.theme.card, borderWidth: p.size.hair, borderColor: p.theme.line, alignItems: 'center', justifyContent: 'center' },
   letter: { fontFamily: p.theme.bold },
   waiting: { backgroundColor: p.color.clear, borderWidth: p.size.hair * 1.5, borderColor: p.theme.muted },
   open: { width: g.face, height: g.face, borderRadius: g.face, borderColor: p.theme.line },
@@ -120,6 +137,8 @@ const s = StyleSheet.create({
   joined: { backgroundColor: p.theme.soft, borderRadius: p.radius.l, padding: p.space.ml, gap: p.space.ml },
   head: { flexDirection: 'row', alignItems: 'center', gap: p.space.s },
   quote: { gap: p.space.xxs },
+  joinIn: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.m },
+  words: { flexGrow: 1, flexShrink: 1, flexBasis: '50%' },
   goal: { gap: p.space.ml },
   count: { flexDirection: 'row', alignItems: 'baseline', gap: p.space.s },
   bed: { height: g.bar, borderRadius: g.bar, backgroundColor: p.theme.line, overflow: 'hidden' },

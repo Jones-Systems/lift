@@ -6,6 +6,7 @@ import type { setupProgress, Step } from '../intake/model';
 import { Button, p, Round, Txt } from './kit';
 import { LapScroll, run, useStill } from './motion';
 import { u } from './setup.tokens';
+import { FigureCredit } from './TurnFigure';
 import { Fresh, RevealContext, type Words } from './setupParts';
 
 /** How far setup has come: a thin line that carries on from one question to the next. */
@@ -28,9 +29,10 @@ function Progress({ progress }: { progress: NonNullable<ReturnType<typeof setupP
 }
 
 /** One setup page: a way back, how far along it is, a question, its answers, the plan so far and the way on. */
-export function SetupFrame({ step, content, words, progress, back, shortcut, scrollRef, soFar, children }: {
+export function SetupFrame({ step, content, words, progress, back, shortcut, scrollRef, soFar, pictured, children }: {
   step: Step; content: Pick<PageContent, 'primary' | 'secondary'>; words: Words; progress: ReturnType<typeof setupProgress>; back(): void;
-  shortcut?: { label: string; testID?: string; onPress(): void }; scrollRef: RefObject<ScrollView | null>; soFar?: ReactNode; children: ReactNode;
+  shortcut?: { label: string; testID?: string; onPress(): void }; scrollRef: RefObject<ScrollView | null>; soFar?: ReactNode;
+  /** The page shows the person, so it ends with where the figure comes from. */ pictured?: boolean; children: ReactNode;
 }) {
   const { primary, secondary } = content;
   const { title, lead, note } = words;
@@ -61,6 +63,7 @@ export function SetupFrame({ step, content, words, progress, back, shortcut, scr
           </Fresh>
           <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
           <View accessibilityLiveRegion="polite" aria-live="polite">{!!note && <Fresh on={note}><Txt role="detail" color={p.theme.muted}>{note}</Txt></Fresh>}</View>
+          {pictured && <View style={s.credit}><FigureCredit /></View>}
         </LapScroll></View>
         {(primary || soFar) && (
           <View style={s.foot}>
@@ -83,6 +86,7 @@ const s = StyleSheet.create({
   shortcut: { marginRight: -p.space.ml },
   balance: { width: p.size.touch },
   content: { flexGrow: 1, paddingHorizontal: p.space.l, paddingTop: p.space.m, paddingBottom: p.space.m, gap: p.space.ml },
+  credit: { marginTop: 'auto', alignItems: 'flex-end' },
   words: { gap: p.space.xs },
   foot: { paddingHorizontal: p.space.l, paddingTop: p.space.s, paddingBottom: p.space.m, gap: p.space.xxs },
 });

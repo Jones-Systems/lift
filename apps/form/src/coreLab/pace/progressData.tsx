@@ -37,11 +37,11 @@ export function exercisesOf(history: readonly PaceSession[], plan: PacePlan): Ex
   return [...planned, ...others].flatMap(id => {
     const known = found.get(id);
     if (!known) return [];
-    const lane = laneFor(plan.moves.find(move => move.id === id) ?? { id });
+    const color = laneFor(plan.moves.find(move => move.id === id) ?? { id });
     const together = known.weighted || !mixed;
-    const turn = together ? taken.get(lane.tone) ?? 0 : 0;
-    if (together) taken.set(lane.tone, turn + 1);
-    return [{ id, ...known, fill: [lane.fill, lane.deep, p.theme.muted][turn] ?? p.theme.line, bed: lane.bed, deep: lane.deep }];
+    const turn = together ? taken.get(color.tone) ?? 0 : 0;
+    if (together) taken.set(color.tone, turn + 1);
+    return [{ id, ...known, fill: [color.fill, color.deep, p.theme.muted][turn] ?? p.theme.line, bed: color.bed, deep: color.deep }];
   });
 }
 

@@ -4,9 +4,10 @@ import { usePace } from './app';
 import { Button, Page, Txt, useLarge } from './kit';
 import { minutesOf, plural, type PacePlan } from './model';
 import { p } from './pace.tokens';
-import { ExerciseList } from './readyLanes';
+import { ExerciseList } from './readyMoves';
 import { Snacks } from './readySnacks';
 import { SetList } from './recapSets';
+import { FigureCredit } from './TurnFigure';
 
 /** The Workout tab: today's workout and what is in it. Opening it starts nothing. */
 export function Ready() {
@@ -36,6 +37,7 @@ export function Ready() {
         {!unwell && <SetList moves={(latest.plan as PacePlan).moves} entries={latest.entries} unit={profile.unit} />}
         {large && again}
         {!unwell && <Snacks />}
+        {!unwell && <FigureCredit />}
       </Page>
     );
   }
@@ -74,6 +76,7 @@ export function Ready() {
       <ExerciseList started={!!active} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
       {!active && large && change}
       {!active && <Snacks />}
+      <FigureCredit />
     </Page>
   );
 }

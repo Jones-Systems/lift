@@ -13,6 +13,7 @@ import { LapScroll, run, Tap, useSeen, useStill } from './motion';
 import { Changed } from './planMove';
 import { Unroll } from './planUnroll';
 import { liftedIn, minutesIn, spelled, totals } from './progressData';
+import { FigureCredit } from './TurnFigure';
 
 type Unit = 'lb' | 'kg';
 
@@ -170,6 +171,7 @@ const Entry = memo(function Entry({ item, open, welcome, toggle, recap, remove, 
           <SetsDone item={item} unit={unit} />
           <Txt role="small" color={p.theme.muted}>Saved at {time}</Txt>
           <Button compact kind="soft" label="Open the recap" trail="arrow-right" onPress={() => recap(item.id)} style={s.recap} testID={`open-recap-${item.id}`} />
+          <FigureCredit />
         </View>
       </Unroll>
     </View>

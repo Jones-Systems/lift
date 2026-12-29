@@ -10,12 +10,14 @@ import { Stride, Tap } from './motion';
 import { u } from './setup.tokens';
 import { Fold, Group, type Setup } from './setupParts';
 import { MoveThumb } from './Still';
-import { FigureCredit, TurnFigure } from './TurnFigure';
+import { TurnFigure } from './TurnFigure';
 
 const lying: readonly string[] = ['bridge', 'press', 'deadbug', 'push', 'plank'];
-/** The person doing one exercise, small. Someone lying down is raised to the middle of the square. */
+/** Someone lying on the floor is raised to the middle of their square. */
+export const raised = (move: PaceMove, size: number) => lying.includes(move.movement) && { transform: [{ translateY: -size * u.move.lift }] };
+/** The person doing one exercise, small. */
 export const MovePicture = ({ move, size }: { move: PaceMove; size: number }) => (
-  <View style={lying.includes(move.movement) && { transform: [{ translateY: -size * u.move.lift }] }}><MoveThumb movement={move.movement} goblet={move.id === 'goblet' && move.kg > 0} size={size} /></View>
+  <View style={raised(move, size)}><MoveThumb movement={move.movement} goblet={move.id === 'goblet' && move.kg > 0} size={size} /></View>
 );
 
 function MoveRow({ move, unit, open, toggle, id }: { move: PaceMove; unit: Setup['profile']['unit']; open: boolean; toggle(): void; id: string }) {
@@ -34,7 +36,7 @@ function MoveRow({ move, unit, open, toggle, id }: { move: PaceMove; unit: Setup
       {open && (
         <Stride from="below" far={12}>
           <View style={[s.shown, large && s.stack]}>
-            <TurnFigure move={move} size={u.move.open} playing label={`${move.name}, shown by a person. Drag to turn`} />
+            <View style={raised(move, u.move.open)}><TurnFigure move={move} size={u.move.open} playing label={`${move.name}, shown by a person. Drag to turn`} /></View>
             <View style={[!large && s.fill, s.cues]}>{(move.cues ?? [move.cue]).slice(0, 3).map(cue => <Txt key={cue} role="detail">{cue}</Txt>)}</View>
           </View>
         </Stride>
@@ -47,11 +49,8 @@ function MoveRow({ move, unit, open, toggle, id }: { move: PaceMove; unit: Setup
 export function MoveRows({ plan, profile, first = -1 }: Pick<Setup, 'plan' | 'profile'> & { first?: number }) {
   const [at, setAt] = useState(first);
   return (
-    <View>
-      <View style={s.moves} accessibilityLabel="Exercises">
-        {plan.moves.map((move, i) => <MoveRow key={move.id} move={move} unit={profile.unit} open={at === i} toggle={() => setAt(at === i ? -1 : i)} id={`intake-move-${i}`} />)}
-      </View>
-      {at >= 0 && <View style={s.credit}><FigureCredit /></View>}
+    <View style={s.moves} accessibilityLabel="Exercises">
+      {plan.moves.map((move, i) => <MoveRow key={move.id} move={move} unit={profile.unit} open={at === i} toggle={() => setAt(at === i ? -1 : i)} id={`intake-move-${i}`} />)}
     </View>
   );
 }
@@ -107,7 +106,6 @@ const s = StyleSheet.create({
   shown: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingRight: p.space.m, paddingBottom: p.space.s },
   stack: { flexDirection: 'column', alignItems: 'stretch', paddingLeft: p.space.m },
   cues: { gap: p.space.s },
-  credit: { alignItems: 'flex-end', paddingTop: p.space.xs },
   first: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.space.xxl },
   aims: { gap: p.space.s },
   options: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.s },

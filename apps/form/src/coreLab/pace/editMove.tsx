@@ -63,7 +63,9 @@ function Dial({ label, value, unit, down, up, atLeast, atMost, testID }: {
 }
 
 /** One set to choose. The chosen one is white, with a line in the exercise's colour, and the controls under it are its own. */
-function SetChoice({ set, index, line, unit, chosen, choose }: { set: Target; index: number; line: string; unit: Unit; chosen: boolean; choose(): void }) {
+function SetChoice({ set, index, line, unit, weighted, chosen, choose }: {
+  set: Target; index: number; line: string; unit: Unit; /** Whether any set of the exercise uses a weight. */ weighted: boolean; chosen: boolean; choose(): void;
+}) {
   const scale = Math.max(1, useTextScale());
   const still = useStill();
   const on = useSharedValue(chosen ? 1 : 0);
@@ -74,7 +76,7 @@ function SetChoice({ set, index, line, unit, chosen, choose }: { set: Target; in
       style={[s.set, { minWidth: e.set.wide * scale }, chosen && s.setOn]}>
       <Txt role="small" color={p.theme.muted}>{`Set ${index + 1}`}</Txt>
       <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
-      <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>
+      {weighted && <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>}
       <Animated.View style={[s.under, { backgroundColor: line }, under]} />
     </Tap>
   );
@@ -97,6 +99,7 @@ export function EditRow({ move, index, last, only, unit, open, toggle, chosen, c
   const step = loadStep(unit);
   const line = laneFor(move).fill;
   const alike = move.targets.every(target => target.reps === set.reps && target.kg === set.kg);
+  const weighted = move.targets.some(target => target.kg > 0);
   const seen = useRef(count);
   useEffect(() => {
     // A new set lands at the end of the row, which may be past the edge.
@@ -126,7 +129,7 @@ export function EditRow({ move, index, last, only, unit, open, toggle, chosen, c
             <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={s.strip} contentContainerStyle={s.stripRow}
               accessibilityRole="radiogroup" accessibilityLabel="Which set to change">
               {move.targets.map((target, i) => (
-                <SetChoice key={i} set={target} index={i} line={line} unit={unit} chosen={i === at} choose={() => choose(i)} />
+                <SetChoice key={i} set={target} index={i} line={line} unit={unit} weighted={weighted} chosen={i === at} choose={() => choose(i)} />
               ))}
             </ScrollView>
             <Round icon="plus" label="Add a set" fill={p.color.clear} ink={p.theme.accent} onPress={addSet} disabled={count >= 6} testID="edit-set-more" />
@@ -166,7 +169,7 @@ const s = StyleSheet.create({
   sets: { flexDirection: 'row', alignItems: 'center', gap: p.space.xs },
   strip: { flex: 1 },
   stripRow: { flexGrow: 1, alignItems: 'stretch' },
-  set: { flexGrow: 1, borderRadius: e.set.corner, paddingHorizontal: e.set.pad, paddingVertical: p.space.s, overflow: 'hidden' },
+  set: { maxWidth: e.set.most, flexGrow: 1, borderRadius: e.set.corner, paddingHorizontal: e.set.pad, paddingVertical: p.space.s, overflow: 'hidden' },
   setOn: { backgroundColor: p.color.chalk },
   under: { position: 'absolute', left: e.set.pad, right: e.set.pad, bottom: 0, height: e.set.under, borderTopLeftRadius: e.set.under, borderTopRightRadius: e.set.under, transformOrigin: 'left' },
   dials: { flexDirection: 'row', alignItems: 'center', gap: p.space.l },

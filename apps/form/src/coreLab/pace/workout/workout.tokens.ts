@@ -6,7 +6,7 @@ export const w = {
   step: { button: 56, buttonShort: 50, pair: 48, number: 46, half: 34, least: 19 },
   field: { size: 44, high: 72, wide: 150 },
   /** The space between sets: how tall it may be, how large the clock is, and where the person stands in it. */
-  rest: { least: 176, leastShort: 150, clock: 76, clockShort: 60, person: 0.9, wide: 1.16, stand: 0.75, words: 0.56, tuck: 0.05 },
+  rest: { least: 176, leastShort: 150, clock: 76, clockShort: 60, person: 0.9, wide: 1.16, stand: 0.73, words: 0.56, tuck: 0.05 },
   next: { mark: 60, markShort: 52 },
   tick: { size: 38, ring: 2 },
   pause: { row: 76, rowShort: 64, icon: 24, mark: 72, markShort: 56 },

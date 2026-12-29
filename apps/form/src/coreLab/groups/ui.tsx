@@ -7,7 +7,7 @@ import { useReduceMotion } from '../../features/shared/motionProvider';
 import { CheckMark } from '../../variants/a/art';
 import type { Theme } from '../contract';
 import { Back, Tick } from '../kit';
-import { useStudioFontScale } from '../typeScale';
+import { useTypeScale } from '../pace/shared';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import type { Identity, Listing, Room } from './model';
@@ -19,7 +19,7 @@ export function Page({ theme, back, backLabel, trailing, children, testID }: {
   theme: Theme; back(): void; backLabel?: string; trailing?: ReactNode; children: ReactNode; testID: string;
 }) {
   const { width } = useWindowDimensions();
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   const paddingHorizontal = width < 365 || fontScale > 1.3 ? 16 : theme.id === 'pace' ? 20 : 24;
   const scroll = useRef<ScrollView>(null);
   const content = useRef<View>(null);
@@ -75,10 +75,10 @@ export function ReplyChoices({ theme, prompt, children }: { theme: Theme; prompt
 }
 
 export function Heading({ theme, title, detail }: { theme: Theme; title: string; detail?: string }) {
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   return (
     <View style={s.close}>
-      <Type theme={theme} role="display" style={fontScale > 1.35 && s.largeDisplay}>{title}</Type>
+      <Type theme={theme} role="display" style={theme.id !== 'pace' && fontScale > 1.35 && s.largeDisplay}>{title}</Type>
       {detail && <Type theme={theme} color={theme.muted}>{detail}</Type>}
     </View>
   );
@@ -89,8 +89,8 @@ export function Link({ theme, label, icon, onPress }: {
 }) {
   return (
     <PressFeedback accessibilityLabel={said(theme, label)} onPress={onPress} style={s.link}>
-      {icon && <Icon name={icon} size={19} color={theme.action} />}
-      <Type theme={theme} role="strong" color={theme.action} style={s.linkLabel}>{label}</Type>
+      {icon && <Icon name={icon} size={19} color={theme.id === 'pace' ? theme.accent : theme.action} />}
+      <Type theme={theme} role="strong" color={theme.id === 'pace' ? theme.accent : theme.action} style={theme.id === 'pace' ? s.shrink : s.linkLabel}>{label}</Type>
     </PressFeedback>
   );
 }
@@ -119,7 +119,7 @@ export function Confirmation({ theme, message }: { theme: Theme; message: string
 export function Entry({ group, theme, onPress, detail, label }: {
   group: Listing; theme: Theme; onPress(): void; detail: string; label: string;
 }) {
-  const large = useStudioFontScale() > 1.3;
+  const large = useTypeScale(theme) > 1.3;
   return (
     <PressFeedback kind="row" accessibilityLabel={said(theme, `${label} ${group.title}. ${detail}`)} onPress={onPress}
       style={[s.section, s.entry, { borderColor: theme.line }, theme.id === 'pace' && s.listed]}>
@@ -177,7 +177,7 @@ export function audience(room: Room, kind: 'win' | 'check-in' | 'reply') {
 export function Note({ theme, who, text, own, extra }: {
   theme: Theme; who: Identity; text: string; own?: boolean; extra?: ReactNode;
 }) {
-  const fontScale = useStudioFontScale();
+  const fontScale = useTypeScale(theme);
   return (
     <View style={[s.note, fontScale > 1.3 && s.stacked]}>
       <Face theme={theme} who={who} />

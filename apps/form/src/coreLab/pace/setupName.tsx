@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 import { p, Txt } from './kit';
-import { u } from './setup.tokens';
 import { Fresh } from './setupParts';
 import { previewText } from './textSize';
 

@@ -8,7 +8,7 @@ import { pictureOf, shotFor } from './Still';
 
 export const kitNames: Record<Profile['equipment'], string> = { bodyweight: 'Just bodyweight', dumbbells: 'Dumbbells', gym: 'Full gym' };
 export const kitDetails: Record<Profile['equipment'], string> = {
-  bodyweight: 'A bit of floor and a wall are plenty.', dumbbells: 'A pair at home is all you need.', gym: 'Benches, racks and a range of weights.',
+  bodyweight: 'A bit of floor and a wall are plenty.', dumbbells: 'A pair at home is all you need.', gym: 'Benches, racks and more weight.',
 };
 const kits = ['bodyweight', 'dumbbells', 'gym'] as const;
 export const kitOptions = kits.map(value => ({ value, title: kitNames[value], detail: kitDetails[value] }));
@@ -22,7 +22,7 @@ export function KitAnswers({ profile, plan, update }: Setup) {
   const large = useLarge();
   const short = useShort();
   const shown = plan.moves.find(move => move.kg > 0) ?? plan.moves[0];
-  const size = short || large ? u.show.small : u.show.large;
+  const size = short ? u.show.tiny : large ? u.show.small : u.show.large;
   const picture = shown && shotFor(shown.movement, shown.id === 'goblet' && shown.kg > 0);
   return (
     <>

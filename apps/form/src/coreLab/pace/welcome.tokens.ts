@@ -5,7 +5,7 @@ export const w = {
   /** Milliseconds. */
   morning: 2600, wait: 900,
   /** The person stands a little right of the middle. */
-  person: { least: 260, most: 560, right: 48 },
+  person: { leave: 1.6, least: 260, most: 560, right: 48 },
   type: { headline: [42, 47], small: [34, 39] },
   short: 720, narrow: 350,
 } as const;

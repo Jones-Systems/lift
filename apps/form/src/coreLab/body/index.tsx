@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import type { BodyProps } from '../contract';
-import { Type } from '../kit';
+import { Type } from '../pace/shared';
 import { Tape } from './Artwork';
 import { Manual } from './Manual';
 import { Check, LinkRow, Page, type Navigation } from './Page';
@@ -30,7 +30,7 @@ function Consent({ theme, back, done, method, accept }: Navigation & { method: M
             accessibilityState={{ disabled: !ready }} accessibilityHint={ready ? undefined : reason}
             onPress={() => { if (ready) accept(); }}
             style={({ pressed }) => [s.continue, {
-              borderRadius: theme.id === 'pace' ? theme.radius : 36,
+              borderRadius: 36,
               backgroundColor: ready ? theme.action : theme.soft,
               opacity: ready && pressed ? 0.75 : 1,
             }]}>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, View, type ScrollView } from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type ScrollView } from 'react-native';
 import { haptic } from '../../features/shared/motion';
 import { usePace } from './app';
 import { e } from './edit.tokens';
@@ -10,6 +10,7 @@ import { Counter, LapScroll, useStill } from './motion';
 import { dropSet, putBack, restore, setTargets } from './planChange';
 import { Changed } from './planMove';
 import { SwapSheet } from './Swap';
+import { FigureCredit } from './TurnFigure';
 
 const adding = 'add';
 /** Everything taken out or traded since the page opened, so each can be undone where it happened. */
@@ -25,6 +26,7 @@ export function EditWorkout() {
   const { profile, active, focus } = app;
   const still = useStill();
   const large = useLarge();
+  const { width } = useWindowDimensions();
   const [original] = useState(app.plan);
   const [draft, setDraft] = useState<PacePlan>(app.plan);
   const [open, setOpen] = useState(focus && app.plan.moves.some(move => move.id === focus) ? focus : app.plan.moves[0]?.id ?? '');
@@ -91,7 +93,8 @@ export function EditWorkout() {
     setChanges(old => ({ ...old, sets: { id: move.id, text, before: move.targets, chosen } }));
     setChosen(to);
   };
-  const inset = e.row.thumb + p.space.m;
+  // Under the name where there is room, so the words and Undo stay on one line.
+  const inset = width < e.row.narrow ? p.space.xs : e.row.thumb + p.space.m;
   const removed = (at: number) => changes.gone.filter(item => Math.min(item.at, draft.moves.length) === at && !has(item.move.id))
     .map(item => <Changed key={item.move.id} inset={inset} testID={`edit-gone-${item.move.id}`} text={`${item.move.name} removed`} undo={() => back(item)} />);
 
@@ -140,6 +143,7 @@ export function EditWorkout() {
         {draft.moves.length < 6
           ? <Button kind="soft" compact icon="plus" label="Add an exercise" onPress={() => setChoosing(adding)} testID="edit-add" />
           : <Txt role="detail" color={p.theme.muted} center>Six exercises is the most for one workout.</Txt>}
+        <FigureCredit />
       </LapScroll>
       <View style={s.foot}>
         {dirty && <Button kind="plain" compact label="Undo all" testID="edit-undo" style={s.undo}

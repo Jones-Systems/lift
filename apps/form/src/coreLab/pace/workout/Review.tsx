@@ -4,7 +4,8 @@ import { p } from '../deep';
 import { Button, laneFor, Sheet, Txt, useLarge } from '../kit';
 import { plural, setWords, weightWord } from '../model';
 import { Stride, Tap } from '../motion';
-import { MovePicture } from '../readyLanes';
+import { MovePicture } from '../readyMoves';
+import { FigureCredit } from '../TurnFigure';
 import { Said } from './Rest';
 import { slotsOf, type Live } from './useSession';
 import { w } from './workout.tokens';
@@ -100,6 +101,7 @@ export function Review({ live, short, pick }: { live: Live; short: boolean; pick
         )}
         {shown.map(({ move, index }) => <Done key={move.id} live={live} index={index} />)}
         {count > 0 && later > 0 && <Txt role="detail" color={p.theme.muted}>{`Not started: ${plan.moves.slice(-later).map(move => move.name.toLowerCase()).join(', ')}.`}</Txt>}
+        {count > 0 && !large && <FigureCredit />}
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
         {saveFailed && (

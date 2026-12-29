@@ -55,7 +55,7 @@ function Person({ avoid, height }: { avoid: Avoid; height: number }) {
 export function BodyAnswers({ profile, update }: Setup) {
   const large = useLarge();
   const [room, setRoom] = useState({ width: 0, height: 0 });
-  const height = Math.min(u.body.most, room.height, room.width * u.body.share * 2);
+  const height = Math.min(u.body.most, room.height, room.width * (room.width < u.body.thin ? u.body.narrow : u.body.share) * 2);
   return (
     <View style={s.row} onLayout={({ nativeEvent: { layout } }) => setRoom({ width: layout.width, height: layout.height })}>
       <View style={s.answers}>
@@ -69,6 +69,6 @@ export function BodyAnswers({ profile, update }: Setup) {
 const s = StyleSheet.create({
   row: { flexGrow: 1, flexDirection: 'row', alignItems: 'flex-start', gap: p.space.s },
   answers: { flex: 1 },
-  mark: { position: 'absolute', borderWidth: u.body.spot, borderColor: p.theme.accent, alignItems: 'center', justifyContent: 'center' },
+  mark: { position: 'absolute', borderWidth: u.body.line, borderColor: p.theme.accent, alignItems: 'center', justifyContent: 'center' },
   dot: { width: u.body.dot, height: u.body.dot, borderRadius: u.body.dot, backgroundColor: p.theme.accent },
 });

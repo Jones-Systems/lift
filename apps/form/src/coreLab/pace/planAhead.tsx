@@ -1,7 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useEffect } from 'react';
 import { Icon } from '../../features/shared/icons';
 import type { Profile } from '../contract';
 import { p, Txt } from './kit';
@@ -28,7 +27,10 @@ export function MoveList({ plan, unit }: { plan: PacePlan; unit: Profile['unit']
   );
 }
 
-function Row({ item, now, unit, open, toggle }: { item: Upcoming; now: number; unit: Profile['unit']; open: boolean; toggle(): void }) {
+/** Lets the page bring an opened row into view. */
+export type Room = { row(id: string): RefObject<View | null>; tall(id: string, high: number): void; make(id: string, closing: boolean): void };
+
+function Row({ item, now, unit, open, toggle, room }: { item: Upcoming; now: number; unit: Profile['unit']; open: boolean; toggle(): void; room: Room }) {
   const still = useStill();
   const { plan } = item;
   const turned = useSharedValue(open ? 1 : 0);
@@ -36,7 +38,7 @@ function Row({ item, now, unit, open, toggle }: { item: Upcoming; now: number; u
   const turn = useAnimatedStyle(() => ({ transform: [{ rotate: `${turned.value * 180}deg` }] }));
   const when = whenWord(item.at, now);
   return (
-    <View>
+    <View ref={room.row(`ahead-${item.at}`)} collapsable={false}>
       <Tap label={`${when}, ${shortDate(item.at)}. ${plan.name}. ${plan.minutes} minutes. ${plan.moves.map(move => move.name).join(', ')}`}
         hint={open ? 'Closes it' : 'Shows what is in it'} state={{ expanded: open }} feel="selection" onPress={toggle} give={0.985} testID="plan-ahead" style={s.row}>
         <View style={s.fill}>
@@ -46,7 +48,7 @@ function Row({ item, now, unit, open, toggle }: { item: Upcoming; now: number; u
         </View>
         <Animated.View style={turn}><Icon name="chevron-down" size={p.size.iconS + 2} color={p.theme.muted} /></Animated.View>
       </Tap>
-      <Unroll open={open}>
+      <Unroll open={open} onTall={high => room.tall(`ahead-${item.at}`, g.ahead.closed + high)}>
         <View style={s.open}>
           <MoveList plan={plan} unit={unit} />
           <Txt role="small" color={p.theme.muted}>You can change it on the day.</Txt>
@@ -57,13 +59,17 @@ function Row({ item, now, unit, open, toggle }: { item: Upcoming; now: number; u
 }
 
 /** The next workouts, each opening in place. */
-export function Ahead({ items, now, unit }: { items: Upcoming[]; now: number; unit: Profile['unit'] }) {
+export function Ahead({ items, now, unit, room }: { items: Upcoming[]; now: number; unit: Profile['unit']; room: Room }) {
   const [open, setOpen] = useState<number>();
+  const toggle = (at: number) => {
+    if (open !== at) room.make(`ahead-${at}`, open !== undefined);
+    setOpen(open === at ? undefined : at);
+  };
   return (
     <View style={s.block}>
       <Txt role="title">Coming up</Txt>
       <Group>
-        {items.map(item => <Row key={item.at} item={item} now={now} unit={unit} open={open === item.at} toggle={() => setOpen(open === item.at ? undefined : item.at)} />)}
+        {items.map(item => <Row key={item.at} item={item} now={now} unit={unit} open={open === item.at} toggle={() => toggle(item.at)} room={room} />)}
       </Group>
     </View>
   );

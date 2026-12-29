@@ -5,7 +5,7 @@ import { PaperFigure } from '../../features/shared/illustration';
 import { PlannedGrip } from '../athlete/PlannedGrip';
 import { moveFor } from '../athlete3d/moves';
 import { BODY_CREDIT, FIGURE_FLOOR, FIGURE_METRE, type StageHandle } from '../athlete3d/stage';
-import { Turntable, useAthleteLoaded, warmAthlete } from '../athlete3d/Turntable';
+import { Turntable, warmAthlete } from '../athlete3d/Turntable';
 import { p, useSkin } from './kit';
 import type { PaceMove } from './model';
 import { run, useStill } from './motion';
@@ -49,10 +49,9 @@ export function TurnFigure({ move, size, playing, paused, label, testID, handle,
   );
 }
 
-/** The model's licence asks for this wherever the turnable athlete shows. It takes no room where there is none. */
+/** The model's licence asks for this wherever the person shows, turnable or as a picture. */
 export function FigureCredit() {
   const { theme } = useSkin();
-  if (!useAthleteLoaded()) return null;
   return <Text style={[s.credit, { color: theme.muted }]} maxFontSizeMultiplier={1.3}>{BODY_CREDIT}</Text>;
 }
 

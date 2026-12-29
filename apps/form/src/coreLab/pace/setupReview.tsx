@@ -16,7 +16,9 @@ import { DayRow } from './setupWeek';
 import { u } from './setup.tokens';
 import { MovePicture } from './setupMoves';
 
-const lower = (words: string) => words.charAt(0).toLowerCase() + words.slice(1);
+const lower = (words: string[]) => listWords(words.map(word => word.toLowerCase()));
+
+const sentence = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** What one changed answer did to the workout, in a sentence or two. */
 export function changeWords(was: { profile: Profile; plan: PacePlan }, now: { profile: Profile; plan: PacePlan }): string {
@@ -26,9 +28,9 @@ export function changeWords(was: { profile: Profile; plan: PacePlan }, now: { pr
   const added = plan.moves.filter(move => !was.plan.moves.some(old => old.id === move.id)).map(move => move.name);
   const gone = was.plan.moves.filter(move => !plan.moves.some(next => next.id === move.id)).map(move => move.name);
   const words: string[] = [];
-  if (added.length && gone.length) words.push(`${listWords(added)} ${added.length === 1 ? 'takes' : 'take'} the place of ${lower(listWords(gone))}.`);
-  else if (added.length) words.push(`Adds ${lower(listWords(added))}.`);
-  else if (gone.length) words.push(`Leaves out ${lower(listWords(gone))}.`);
+  if (added.length && gone.length) words.push(`${sentence(lower(added))} ${added.length === 1 ? 'takes' : 'take'} the place of ${lower(gone)}.`);
+  else if (added.length) words.push(`Adds ${lower(added)}.`);
+  else if (gone.length) words.push(`Leaves out ${lower(gone)}.`);
   if (was.plan.total !== plan.total) words.push(`${was.plan.total} sets become ${plan.total}.`);
   if (was.profile.unit !== now.profile.unit) words.push(`Weights are now in ${now.profile.unit === 'kg' ? 'kilograms' : 'pounds'}.`);
   if (words.length) return words.join(' ');
@@ -89,8 +91,8 @@ export function PlanReview(setup: Setup & { openBody(): void; openAccount(): voi
         </>}
       </View>
       <Tap label={`Edit, Schedule, ${days}`} hint="Changes your workout days" onPress={() => edit('week')} testID="intake-edit-week" give={0.985} style={s.week}>
-        <View style={s.weekHead}>
-          <Txt role="strong" style={s.fill}>{`${plural(profile.days.length, 'day')} a week`}</Txt>
+        <View style={[s.weekHead, large && s.wrap]}>
+          <Txt role="strong" style={large ? s.whole : s.fill}>{`${plural(profile.days.length, 'day')} a week`}</Txt>
           <Txt role="detail" color={p.theme.accent}>Change days</Txt>
           <Icon name="chevron-right" size={p.size.iconS} color={p.theme.accent} />
         </View>
@@ -105,7 +107,7 @@ export function PlanReview(setup: Setup & { openBody(): void; openAccount(): voi
                   style={[s.cell, open === part && s.on]}>
                   <View style={s.fill}>
                     <Txt role="small" color={p.theme.muted}>{label}</Txt>
-                    <Fresh on={text}><Txt role="strong">{text}</Txt></Fresh>
+                    <Fresh on={text}><Txt role="strong">{text.replace(' · ', ' ·\u00a0')}</Txt></Fresh>
                   </View>
                   <Icon name={open === part ? 'chevron-up' : 'chevron-down'} size={p.size.iconS} color={p.theme.accent} />
                 </Tap>
@@ -116,8 +118,8 @@ export function PlanReview(setup: Setup & { openBody(): void; openAccount(): voi
                 <Reveal style={s.panel}>
                   {choices[part]()}
                   {was && part !== 'name' && (
-                    <View style={s.changed}>
-                      <View style={s.fill}><Txt role="detail" live>{changeWords(was, { profile, plan })}</Txt></View>
+                    <View style={[s.changed, large && s.stack]}>
+                      <View style={!large && s.fill}><Txt role="detail" live>{changeWords(was, { profile, plan })}</Txt></View>
                       <Button compact kind="plain" icon="undo-2" label="Undo" onPress={() => { update(was.profile); setWas(undefined); }} testID="intake-undo" style={s.undo} />
                     </View>
                   )}
@@ -143,12 +145,15 @@ const s = StyleSheet.create({
   thumb: { flexShrink: 1 },
   week: { backgroundColor: p.theme.soft, borderRadius: p.radius.l, paddingHorizontal: p.space.xs, paddingVertical: p.space.s },
   weekHead: { flexDirection: 'row', alignItems: 'center', gap: p.space.xxs, paddingHorizontal: p.space.m, minHeight: p.space.xxl },
+  wrap: { flexWrap: 'wrap' },
+  whole: { width: '100%' },
   grid: { backgroundColor: p.theme.soft, borderRadius: p.radius.l, padding: p.space.xs },
   row: { flexDirection: 'row' },
   cell: { flex: 1, minHeight: u.plan.cell, flexDirection: 'row', alignItems: 'center', gap: p.space.xs, paddingHorizontal: p.space.m, paddingVertical: p.space.xs, borderRadius: p.radius.l - p.space.xs },
   on: { backgroundColor: p.theme.card },
   panel: { paddingVertical: p.space.s, paddingHorizontal: p.space.xs, gap: p.space.s },
   changed: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, paddingLeft: p.space.s, minHeight: p.size.touch },
+  stack: { flexDirection: 'column', alignItems: 'flex-start' },
   undo: { paddingHorizontal: p.space.s },
   extras: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   extra: { paddingHorizontal: 0 },

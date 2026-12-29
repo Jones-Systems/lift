@@ -6,6 +6,7 @@ import { Button, laneFor, p, Txt, useLarge } from './kit';
 import { plural, type PacePlan } from './model';
 import { Stride, Tap } from './motion';
 import { compare, pictureFor, type Offer, type Reply } from './coachWords';
+import { raised } from './setupMoves';
 import { Fact } from './setupParts';
 import { MoveThumb } from './Still';
 import { FigureCredit, TurnFigure } from './TurnFigure';
@@ -57,19 +58,20 @@ function Show({ move, playing }: { move: NonNullable<Reply['show']>; playing: bo
   return (
     <Stride from="below" index={1} far={14}>
       <View style={[s.show, large && s.stack]}>
-        {playing ? <TurnFigure move={move} size={c.show} playing label={`${move.name}, shown by a person. Drag to turn`} />
-          : <MoveThumb movement={move.movement} goblet={move.id === 'goblet' && move.kg > 0} size={c.show} />}
+        <View style={raised(move, c.show)}>{playing ? <TurnFigure move={move} size={c.show} playing label={`${move.name}, shown by a person. Drag to turn`} />
+          : <MoveThumb movement={move.movement} goblet={move.id === 'goblet' && move.kg > 0} size={c.show} />}</View>
         <View style={s.cues}>
           {(move.cues ?? [move.cue]).map(cue => <Txt key={cue} role="detail">{cue}</Txt>)}
         </View>
       </View>
-      {playing && <FigureCredit />}
+      {playing && <View style={s.credit}><FigureCredit /></View>}
     </Stride>
   );
 }
 
-/** Two numbers of the plan side by side: how it is, and how it would be. */
+/** Two numbers of the plan side by side: how it is, and how it would be. Left out when they stay the same. */
 function Totals({ before, after }: { before: PacePlan; after: PacePlan }) {
+  if (before.minutes === after.minutes && before.total === after.total) return null;
   return (
     <View style={s.totals} accessible accessibilityLabel={`From ${before.minutes} minutes and ${plural(before.total, 'set')} to ${after.minutes} minutes and ${plural(after.total, 'set')}`}>
       <Txt color={p.theme.muted}>{`${before.minutes} min, ${plural(before.total, 'set')}`}</Txt>
@@ -82,6 +84,7 @@ function Totals({ before, after }: { before: PacePlan; after: PacePlan }) {
 /** Shows exactly what would change, makes the change, and can take it back while nothing else has touched the plan. */
 function Change({ offer, used, use, undo }: { offer: Offer; used?: Message['used']; use(): void; undo(): void }) {
   const { plan, active, profile } = usePace();
+  const large = useLarge();
   const done = !!used && !used.undone;
   const before = used?.before ?? plan;
   const after = used?.after ?? offer.make(plan);
@@ -96,19 +99,19 @@ function Change({ offer, used, use, undo }: { offer: Offer; used?: Message['used
             <View key={row.id} style={s.row} accessible accessibilityLabel={`${row.name}, ${row.words}${row.was ? `, was ${row.was}` : ''}${row.fresh ? ', new' : ''}`}>
               <View style={[s.dot, { backgroundColor: row.out ? p.theme.line : laneFor(row.move).fill }]} />
               <Txt role="strong" color={row.out ? p.theme.muted : p.theme.ink} style={[s.fill, row.out && s.out]}>{row.name}</Txt>
-              <Stride from="right" index={i} far={10} style={s.words}>
+              <Stride from="right" index={i} far={10}><View style={s.words}>
                 {row.was && <Txt role="detail" color={p.theme.muted}>{row.was}</Txt>}
                 {row.was && <Icon name="arrow-right" size={p.space.m} color={p.theme.muted} />}
                 <Txt role="detail" color={row.was || row.fresh ? p.theme.accent : p.theme.muted} style={(row.was || row.fresh) && s.strong}>{row.fresh ? `New, ${row.words}` : row.words}</Txt>
-              </Stride>
+              </View></Stride>
             </View>
           ))}
         </View>
         {done ? (
-          <View style={s.done}>
+          <View style={[s.done, large && s.stacked]}>
             <View style={s.tick}><Icon name="check" size={p.size.iconS} color={p.theme.onAction} /></View>
-            <View style={s.fill}><Txt role="strong" live>{active ? 'Ready for your next workout.' : offer.done}</Txt></View>
-            {plan === used.after && <Button kind="plain" compact icon="undo-2" label="Undo" onPress={undo} testID="coach-undo" />}
+            <View style={!large && s.fill}><Txt role="strong" live>{active ? 'Ready for your next workout.' : offer.done}</Txt></View>
+            {plan === used.after && <Button kind="plain" compact icon="undo-2" label="Undo" onPress={undo} testID="coach-undo" style={s.undo} />}
           </View>
         ) : <>
           {used?.undone && <Txt role="detail" color={p.theme.muted} live>Back to how it was.</Txt>}
@@ -146,6 +149,7 @@ const s = StyleSheet.create({
   link: { alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: 0 },
   show: { flexDirection: 'row', alignItems: 'center', gap: p.space.m },
   stack: { flexDirection: 'column', alignItems: 'stretch' },
+  credit: { alignItems: 'flex-end', paddingTop: p.space.s },
   cues: { flex: 1, gap: p.space.s },
   fill: { flex: 1, minWidth: 0 },
   change: { gap: p.space.m, padding: p.space.ml, backgroundColor: p.theme.card, borderRadius: p.radius.l },
@@ -158,6 +162,8 @@ const s = StyleSheet.create({
   out: { textDecorationLine: 'line-through', fontFamily: p.theme.body },
   strong: { fontFamily: p.theme.bold },
   done: { flexDirection: 'row', alignItems: 'center', gap: p.space.s, minHeight: p.size.touch },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  undo: { paddingHorizontal: p.space.xs },
   tick: { width: p.space.xxl, height: p.space.xxl, borderRadius: p.space.xxl, backgroundColor: p.theme.action, alignItems: 'center', justifyContent: 'center' },
   chip: { backgroundColor: p.theme.card, minHeight: p.size.touch, borderRadius: p.radius.pill, paddingHorizontal: p.space.ml, paddingVertical: p.space.s, justifyContent: 'center' },
   opener: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, minHeight: c.row, paddingHorizontal: p.space.ml, paddingVertical: p.space.xs },

@@ -9,14 +9,9 @@ import { run, Tap, useStill } from './motion';
 import { g } from './plan.tokens';
 import { Unroll } from './planUnroll';
 import { MoveThumb } from './Still';
-import { FigureCredit, TurnFigure } from './TurnFigure';
+import { TurnFigure } from './TurnFigure';
 
 type Unit = Profile['unit'];
-
-/** The mark beside a line of help. */
-export function Steps({ color, size = g.show.cue }: { color: string; size?: number }) {
-  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color, marginTop: size }} />;
-}
 
 /** A small picture of one exercise. */
 export const Pose = ({ move, size }: { move: PaceMove; size: number }) => <MoveThumb movement={move.movement} goblet={move.id === 'goblet' && move.kg > 0} empty={move.kg <= 0} size={size} />;
@@ -48,7 +43,7 @@ export function SetList({ sets, unit, across }: { sets: readonly Target[]; unit:
   return (
     <View style={across ? s.across : s.sets}>
       {sets.map((set, i) => (
-        <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${setWords(set, unit)}`} style={across ? undefined : s.set}>
+        <View key={i} accessible accessibilityLabel={`Set ${i + 1}, ${setWords(set, unit)}`} >
           <Txt role="small" color={p.theme.muted}>{`Set ${i + 1}`}</Txt>
           <Txt role="strong">{plural(set.reps, 'rep')}</Txt>
           <Txt role="small" color={p.theme.muted}>{weightWord(set.kg, unit)}</Txt>
@@ -56,11 +51,6 @@ export function SetList({ sets, unit, across }: { sets: readonly Target[]; unit:
       ))}
     </View>
   );
-}
-
-/** The person doing one exercise, with nothing drawn around them. */
-export function Stage({ move, size, moving = true }: { move: PaceMove; tone?: unknown; size: number; moving?: boolean }) {
-  return <TurnFigure move={move} size={size} playing={moving} label={`${move.name}, shown by a moving figure`} />;
 }
 
 /** How to do one exercise: the moving figure, every set beside it, and what to keep in mind. */
@@ -88,7 +78,7 @@ function How({ move, unit }: { move: PaceMove; unit: Unit }) {
       </View>
       <View style={s.cues}>
         {(move.cues ?? [move.cue]).slice(0, 3).map(cue => (
-          <View key={cue} style={s.cue}><Steps color={laneFor(move).fill} size={g.show.cue * scale} /><Txt role="detail" style={s.fill}>{cue}</Txt></View>
+          <View key={cue} style={s.cue}><View style={[s.cueMark, { backgroundColor: laneFor(move).fill, marginTop: s.cueMark.marginTop * scale }]} /><Txt role="detail" style={s.fill}>{cue}</Txt></View>
         ))}
       </View>
     </View>
@@ -130,15 +120,12 @@ export function MoveRow({ move, unit, open, toggle, swap, rowRef, onTall, done, 
       <Unroll open={open} onTall={high => onTall?.(top.current + high)}>
         <View style={s.panel}>
           <How move={move} unit={unit} />
-          <View style={s.after}>
-            {swap && (
-              <Tap testID={`plan-swap-${move.id}`} label={`Swap ${move.name} for another exercise`} onPress={swap} style={s.swap}>
-                <Icon name="repeat" size={p.size.iconS} color={p.theme.ink} />
-                <Txt role="strong">Swap exercise</Txt>
-              </Tap>
-            )}
-            <View style={s.credit}><FigureCredit /></View>
-          </View>
+          {swap && (
+            <Tap testID={`plan-swap-${move.id}`} label={`Swap ${move.name} for another exercise`} onPress={swap} style={s.swap}>
+              <Icon name="repeat" size={p.size.iconS} color={p.theme.ink} />
+              <Txt role="strong">Swap exercise</Txt>
+            </Tap>
+          )}
         </View>
       </Unroll>
     </View>
@@ -179,14 +166,12 @@ const s = StyleSheet.create({
   figureFoot: { flexDirection: 'row', alignItems: 'center', minHeight: p.space.xl },
   sets: { gap: p.space.m },
   across: { flexDirection: 'row', flexWrap: 'wrap', gap: p.space.l },
-  set: {},
   cues: { gap: p.space.s, paddingHorizontal: p.space.xs },
-  cue: { flexDirection: 'row', gap: p.space.s },
+  cue: { flexDirection: 'row', gap: p.space.sm },
+  cueMark: { width: g.show.cue, height: g.show.cue, borderRadius: g.show.cue / 2, marginTop: g.show.cue },
   fill: { flex: 1 },
-  after: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: p.space.m, paddingHorizontal: p.space.xs },
-  credit: { flexShrink: 1 },
   swap: {
-    flexShrink: 1, minHeight: p.size.touch, borderRadius: p.radius.xl, backgroundColor: p.color.chalk, paddingHorizontal: p.space.ml, paddingVertical: p.space.s,
+    alignSelf: 'flex-start', marginHorizontal: p.space.xs, minHeight: p.size.touch, borderRadius: p.radius.xl, backgroundColor: p.color.chalk, paddingHorizontal: p.space.ml, paddingVertical: p.space.s,
     flexDirection: 'row', alignItems: 'center', gap: p.space.s,
   },
   changed: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: p.space.s },

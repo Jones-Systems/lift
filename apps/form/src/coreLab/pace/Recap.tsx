@@ -8,6 +8,7 @@ import { p } from './pace.tokens';
 import { Figures, Rise } from './recapFinish';
 import { goodNews } from './recapNews';
 import { SetList } from './recapSets';
+import { FigureCredit } from './TurnFigure';
 
 /** The end of a workout, and the same page at rest when it is opened again later. */
 export function Recap() {
@@ -71,23 +72,24 @@ export function Recap() {
           {justFinished && <Txt role={large ? 'display' : 'hero'} header>{`Well done${name ? `, ${name}` : ''}`}</Txt>}
           <Txt color={p.theme.muted}>{justFinished ? done : day}</Txt>
         </View>
-        <Figures numbers={numbers} width={width} short={tall < 720} fresh={justFinished && whole} />
+        <Figures numbers={numbers} width={width} tall={tall} fresh={justFinished && whole} />
         <View style={s.news}>
           <Txt role={whole ? 'title' : 'lead'} header={false}>{whole || !justFinished ? news : 'Every set counts, and these are yours to keep.'}</Txt>
           {resumeRecord && !whole && <Button compact kind="soft" icon="plus" label="Do a little more" onPress={resumeRecord} testID="recap-resume" />}
         </View>
         <SetList moves={plan.moves} entries={entries} unit={profile.unit} fresh={justFinished && whole} />
         {large && more}
+        <FigureCredit />
       </Page>
     </>
   );
 }
 
 const s = StyleSheet.create({
-  content: { gap: p.space.l, paddingTop: p.space.l },
+  content: { gap: p.space.ml, paddingTop: p.space.l, paddingBottom: p.space.s },
   quiet: { flexGrow: 1, justifyContent: 'center', gap: p.space.xl },
   words: { gap: p.space.xs },
-  later: { paddingLeft: p.size.touch + p.space.m, marginTop: -p.space.l },
+  later: { paddingLeft: p.size.touch + p.space.m, marginTop: -p.space.ml },
   news: { alignItems: 'flex-start', gap: p.space.m },
   foot: { gap: p.space.xs },
   pair: { flexDirection: 'row', gap: p.space.s, alignItems: 'center' },

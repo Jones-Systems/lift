@@ -5,8 +5,9 @@ import { p } from '../deep';
 import { Button, Sheet, Txt, useLarge } from '../kit';
 import { library, plural, setWords, swapsFor, type PacePlan } from '../model';
 import { Tap } from '../motion';
-import { MovePicture } from '../readyLanes';
+import { MovePicture } from '../readyMoves';
 import { MoveThumb } from '../Still';
+import { FigureCredit } from '../TurnFigure';
 import type { Live } from './useSession';
 import { w } from './workout.tokens';
 
@@ -72,6 +73,7 @@ export function NotWorking({ live, close }: { live: Live; close(): void }) {
         {left > 1 && <Button compact kind="soft" icon="minus" label="One set less" onPress={act(live.fewer)} testID="fewer-sets" />}
         {live.canSkip && <Button compact kind="soft" icon="skip-forward" label={`Skip ${move.name.toLowerCase()}`} onPress={act(live.skip)} testID="skip-move" />}
       </View>
+      {swaps.length > 0 && <FigureCredit />}
     </Sheet>
   );
 }
@@ -104,6 +106,7 @@ export function Paused({ live, short, open }: { live: Live; short: boolean; open
             {!!next && <Row short={short} icon="repeat" title="This isn’t working for me" detail="Swap it, ease it or skip it" onPress={() => open('swap')} testID="pause-swap" />}
             <Row short={short} icon="message-circle" title="Ask the coach" detail="Talk it over, then come back" onPress={live.coach} testID="pause-coach" />
           </View>
+          {!!next && !large && <View style={s.credit}><FigureCredit /></View>}
         </View>
       </ScrollView>
       <View style={[s.dock, short && s.dockShort]}>
@@ -120,6 +123,7 @@ const s = StyleSheet.create({
   bodyShort: { gap: p.space.m, paddingTop: p.space.s },
   keep: { flexShrink: 0 },
   head: { paddingHorizontal: p.space.l, gap: p.space.xs },
+  credit: { paddingHorizontal: p.space.l },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: p.space.m, paddingHorizontal: p.space.l },
   // The help stands low on the page, where a thumb already is.
   help: { marginTop: 'auto', gap: p.space.s },

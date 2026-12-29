@@ -1,11 +1,11 @@
 import { tokens as v3 } from '../../features/shared/editions.tokens';
 import { useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { DRAFT_ERROR_COPY } from '../../body/copy';
 import { CONSTRUCTS, parseLength, type DraftError } from '../../body/session';
 import { Icon } from '../../features/shared/icons';
 import type { Theme } from '../contract';
-import { Action, Type } from '../kit';
+import { Action, Type, useTypeScale } from '../pace/shared';
 import { Comparison, Exercise } from './Comparison';
 import { Finish, Page, type Navigation } from './Page';
 
@@ -66,7 +66,7 @@ function Editor({ theme, back, done, previous, editing, submit }: Navigation & {
     return initial;
   });
   const [attempted, setAttempted] = useState(false);
-  const large = useWindowDimensions().fontScale > 1.25;
+  const large = useTypeScale(theme) > 1.25;
   const draft = drafts[pair];
   const update = (patch: Partial<Draft>) => setDrafts(old => ({ ...old, [pair]: { ...old[pair], ...patch } }));
   const fields = pairs[pair];

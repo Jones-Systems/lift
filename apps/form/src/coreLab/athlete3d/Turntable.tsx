@@ -9,4 +9,3 @@ export function Turntable({ onLive }: StageProps): null {
 }
 export function warmAthlete(_moves: readonly MoveId[]): void {}
 export const athleteLoaded = () => false;
-export const useAthleteLoaded = () => false;

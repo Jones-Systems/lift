@@ -68,7 +68,7 @@ export function Progress() {
           <Txt role="strong" style={s.unit}>{reps ? total === 1 ? 'rep' : 'reps' : unit}{picked || reps ? '' : ' lifted'} {stretch}</Txt>
         </View>
         <Txt role="detail" color={p.theme.muted} live>
-          {picked && reps ? `${picked.name} uses your own bodyweight, so this counts reps. ` : ''}{comparison(span, columns, before(history, span, now, unit, reps, picked), now, reps, unit)}
+          {picked && reps ? 'Counted in reps, with no weight added. ' : ''}{comparison(span, columns, before(history, span, now, unit, reps, picked), now, reps, unit)}
         </Txt>
       </View>
       <ExerciseChips exercises={exercises} picked={picked?.id} onPick={setPicked} />

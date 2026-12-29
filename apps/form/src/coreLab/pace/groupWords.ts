@@ -21,7 +21,10 @@ const lines: [string, string][] = [
   ['Your hello made five! The group reached its goal.', 'That makes five. The group reached its goal.'],
   ['Five hellos and counting. There’s always room for another.', 'The group reached five. There’s always room for another.'],
   ['Pick a win', 'What would you like to say?'],
-  ['Your alias in this group', 'Your name in this group'],
+  ['List my alias in Members', 'Show my name in Members'],
+  ['Members who opted in', 'Members'],
+  ['an alias', 'a name'],
+  ['alias', 'name'],
 ];
 const changes = [...lines, ...names];
 

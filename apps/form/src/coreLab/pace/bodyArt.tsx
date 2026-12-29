@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { p, Txt, useLarge } from './kit';
@@ -9,11 +9,11 @@ import { FigureCredit } from './TurnFigure';
 
 /** The frame around a sample view, and where the marks go as shares of the picture. */
 const b = {
-  ratio: 1.12, most: 352, fill: 0.94, crop: 0.86, lower: 0.032, dot: 14, line: 1.5, label: 0.06, from: 0.3, drawn: 700,
+  ratio: 1.12, most: 352, share: 0.36, fill: 0.94, crop: 0.86, lower: 0.032, dot: 14, line: 1.5, label: 0.06, word: 72, from: 0.3, drawn: 700,
   rows: [0.16, 0.38, 0.6],
   front: [[0.32, 0.235], [0.31, 0.385], [0.33, 0.5]],
   right: [[0.19, 0.24], [0.2275, 0.39], [0.3275, 0.525]],
-  measure: { least: 220, most: 280 },
+  measure: { least: 170, most: 280 },
 } as const;
 const names = ['Shoulder', 'Elbow', 'Wrist'];
 const Drawn = Animated.createAnimatedComponent(Path);
@@ -40,13 +40,14 @@ function Dot({ x, y }: { x: number; y: number }) {
 export function SampleView({ pose, marks, cropped, lowerElbow }: { pose: 'front' | 'right'; marks: boolean; cropped: boolean; lowerElbow: boolean }) {
   const [width, setWidth] = useState(0);
   const large = useLarge();
+  const screen = useWindowDimensions();
   const height = width / b.ratio;
   const tall = height * b.fill;
   const left = (width - tall / 2) / 2 + (marks && !large ? width * 0.1 : 0);
   const top = (height - tall) / 2;
   const at = b[pose].map(([x, y], i) => [left + x * tall / 2, top + (y + (i === 1 && lowerElbow ? b.lower : 0)) * tall] as const);
   return (
-    <View style={s.outer}>
+    <View style={[s.outer, { maxWidth: Math.min(b.most, screen.height * b.share * b.ratio) }]}>
       <View style={s.frame} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
         {width > 0 && <>
           <View style={[s.view, { height: height * (cropped ? b.crop : 1) }]}>
@@ -56,7 +57,7 @@ export function SampleView({ pose, marks, cropped, lowerElbow }: { pose: 'front'
             <Path d={`M${width * 0.12} ${height * b.crop}H${width * 0.88}`} stroke={p.theme.accent} strokeWidth={b.line * 1.5} strokeDasharray={[8, 6]} />
           </Svg>}
           {marks && !large && <Svg style={StyleSheet.absoluteFill} width={width} height={height}>
-            {at.map(([x, y], i) => <Line key={names[i]} d={`M${width * b.from} ${height * b.rows[i]}L${x} ${y}`} length={width} wait={i * 120} />)}
+            {at.map(([x, y], i) => <Line key={names[i]} d={`M${Math.max(width * b.from, width * b.label + b.word)} ${height * b.rows[i]}L${x} ${y}`} length={width} wait={i * 120} />)}
           </Svg>}
           {marks && at.map(([x, y], i) => <Dot key={names[i]} x={x} y={y} />)}
           {marks && !large && names.map((name, i) => (
@@ -92,7 +93,7 @@ export function Measured({ height }: { height: number }) {
 }
 
 const s = StyleSheet.create({
-  outer: { width: '100%', maxWidth: b.most, alignSelf: 'center', gap: p.space.xs, alignItems: 'flex-end' },
+  outer: { width: '100%', alignSelf: 'center', gap: p.space.xs, alignItems: 'flex-end' },
   frame: { width: '100%', aspectRatio: b.ratio, borderRadius: p.radius.l, backgroundColor: p.theme.soft, overflow: 'hidden' },
   view: { overflow: 'hidden' },
   dot: { position: 'absolute', top: 0, width: b.dot, height: b.dot, borderRadius: b.dot, backgroundColor: p.theme.accent, borderWidth: p.size.ring, borderColor: p.theme.onAction },

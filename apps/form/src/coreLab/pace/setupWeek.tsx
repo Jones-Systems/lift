@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { longDate, shortDay, WEEKDAY_LONG, WEEKDAY_SHORT } from '../../features/onboarding/v3/weekPlacement';
 import { Icon } from '../../features/shared/icons';
@@ -11,21 +11,25 @@ import { plural } from './model';
 import { Counter, settle, Tap, useStill } from './motion';
 import { u } from './setup.tokens';
 import { Fresh, listWords, Segments, useShort, type Setup } from './setupParts';
+import { previewText } from './textSize';
 
 export const weekTotal = ({ days, minutes }: Profile) => `${days.length * minutes} min total`;
 
 function Day({ day, date, index, on, flip }: { day: number; date: Date; index: number; on: boolean; flip?(day: number): void }) {
   const still = useStill();
   const large = useLarge();
+  // Seven days share one row, so their letters stop growing where a circle is full.
+  const system = useWindowDimensions().fontScale;
+  const [size, line] = p.type.strong.map(at => at * Math.min(system * previewText, u.day.grow) / system);
   const lit = useSharedValue(on ? 1 : 0);
   useEffect(() => { lit.value = still ? Number(on) : withSpring(Number(on), settle); }, [lit, on, still]);
   const fill = useAnimatedStyle(() => ({ opacity: Math.min(1, lit.value), transform: [{ scale: 0.7 + 0.3 * lit.value }] }));
   const words = (
     <>
-      <Txt role="small" center color={index ? p.theme.muted : p.theme.ink} style={!index && s.bold}>{index ? WEEKDAY_SHORT[day].slice(0, large ? 2 : 3) : large ? 'To' : 'Today'}</Txt>
+      <Txt role="small" center color={index ? p.theme.muted : p.theme.ink} style={[!index && s.bold, large && { fontSize: size, lineHeight: line }]}>{index ? WEEKDAY_SHORT[day].slice(0, large ? 2 : 3) : large ? 'To' : 'Today'}</Txt>
       <View style={s.date}>
         <Animated.View style={[StyleSheet.absoluteFill, s.lit, fill]} />
-        <Txt role="strong" center color={on ? p.theme.onAction : p.theme.ink}>{date.getDate()}</Txt>
+        <Txt role="strong" center color={on ? p.theme.onAction : p.theme.ink} style={{ fontSize: size, lineHeight: line }}>{date.getDate()}</Txt>
       </View>
     </>
   );

@@ -4,6 +4,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../../features/shared/icons';
 import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import type { Theme } from '../contract';
+import { CheckInBar } from '../pace/groupViews';
 import { addPost, checkIns, goal, notes, replies, visiblePosts, type PeerPost, type Room } from './model';
 import { audience, Caption, Confirmation, Heading, Link, Note, Page, RadioList, ReplyChoices, s } from './ui';
 import { Action, said, Type } from './words';
@@ -108,7 +109,7 @@ export function Activity({ theme, room, sharedWinId, change, compose, invite, sa
           ? 'Your hello made five! The group reached its goal.'
           : count < goal ? `Thanks for checking in! Together you’re at ${count} of ${goal}.`
           : 'Thanks for keeping the conversation going!'} />}
-        <Action theme={theme} label="Check in" onPress={compose} testID="groups-compose" />
+        {theme.id === 'pace' ? <CheckInBar room={room} compose={compose} /> : <Action theme={theme} label="Check in" onPress={compose} testID="groups-compose" />}
       </View>
       {feed.map(post => (
         <View key={post.id} style={[styles.post, { borderBottomColor: theme.line, borderBottomWidth: v3.stroke.line }, theme.id === 'pace' && styles.open]}>

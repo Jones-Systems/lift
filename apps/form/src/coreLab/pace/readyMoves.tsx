@@ -15,7 +15,7 @@ import { MoveThumb } from './Still';
 export const lying = (move: Pick<Move, 'movement'>) => ['deadbug', 'bridge', 'press', 'push', 'plank'].includes(move.movement);
 
 /** A picture of one exercise, with a weight in the hands only when `kg` asks for one. `demo` shows both ends of the movement in turn. */
-export function MovePicture({ move, kg = Math.max(...move.targets.map(set => set.kg)), size, demo }: { move: PaceMove; kg?: number; size: number; on?: boolean; demo?: boolean }) {
+export function MovePicture({ move, kg = Math.max(...move.targets.map(set => set.kg)), size, demo }: { move: PaceMove; kg?: number; size: number; demo?: boolean }) {
   // Someone lying down is drawn at the foot of the square, and comes up to stand level with the words beside them.
   if (!demo) return <View style={lying(move) && { transform: [{ translateY: -size * 0.18 }] }}><MoveThumb movement={move.movement} goblet={move.id === 'goblet' && kg > 0} empty={kg <= 0} size={size} /></View>;
   return <PlannedGrip move={move}><PaperFigure decorative movement={move.movement} size={size} state="demo" /></PlannedGrip>;
@@ -96,8 +96,6 @@ export function ExerciseList({ moves, unit, started = false, done }: { moves: re
     </View>
   );
 }
-
-export { ExerciseList as ExerciseLane, MovePicture as MoveDisc };
 
 const s = StyleSheet.create({
   list: { marginHorizontal: -p.space.s },

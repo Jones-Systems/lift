@@ -1,17 +1,16 @@
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { Image, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { FIGURE_FLOOR, FIGURE_METRE } from '../../athlete3d/stage';
-import { athleteLoaded, Turntable } from '../../athlete3d/Turntable';
+import { FIGURE_FLOOR } from '../../athlete3d/stage';
 import { p } from '../deep';
 import { Button, laneFor, Round, Txt, useLarge } from '../kit';
 import { clock, plural, setWords } from '../model';
 import { Counter, Lane, run, useStill } from '../motion';
-import { MovePicture } from '../readyLanes';
-import { pictureOf } from '../Still';
+import { MovePicture } from '../readyMoves';
 import { FigureCredit } from '../TurnFigure';
 import { Clock } from './Clock';
+import { Person } from './Person';
 import { slotsOf, type Live } from './useSession';
 import { w } from './workout.tokens';
 
@@ -124,21 +123,6 @@ function Tally({ done, total }: { done: number; total: number }) {
   );
 }
 
-/** Someone getting their breath back in the open light. A finger turns them. */
-function Person({ size }: { size: number }) {
-  const still = useStill();
-  const [turns, setTurns] = useState(false);
-  const stand = useSharedValue(athleteLoaded() ? 0 : 1);
-  useEffect(() => { stand.value = withTiming(turns ? 0 : 1, run(still ? 0 : 220)); }, [stand, still, turns]);
-  const fade = useAnimatedStyle(() => ({ opacity: stand.value }));
-  return (
-    <>
-      <Animated.View style={[StyleSheet.absoluteFill, fade]} pointerEvents="none"><Image source={pictureOf('stand', 'start')} style={{ width: size, height: size }} accessible={false} /></Animated.View>
-      <Turntable move="breathe" playing={!still} calm={still} metre={size * FIGURE_METRE} lift={size * FIGURE_FLOOR} turnable onLive={setTurns} label="Someone resting between sets" />
-    </>
-  );
-}
-
 /** The rest itself: the time that is left beside someone breathing. */
 function Breather({ live, breath, width, short }: { live: Live; breath: SharedValue<number>; width: number; short: boolean }) {
   const { store } = live.rest;
@@ -153,7 +137,7 @@ function Breather({ live, breath, width, short }: { live: Live; breath: SharedVa
   return (
     <View style={[s.scene, { minHeight: large ? undefined : short ? t.leastShort : t.least }]} onLayout={event => setTall(event.nativeEvent.layout.height)} testID="rest-scene">
       {person > 0 && (
-        <View style={[s.person, { width: person, height: person, left: width * t.stand - person / 2, bottom: p.credit.lineHeight - person * FIGURE_FLOOR * 0.4 }]}><Person size={person} /></View>
+        <View style={[s.person, { width: person, height: person, left: width * t.stand - person / 2, bottom: p.credit.lineHeight - person * FIGURE_FLOOR * 0.4 }]}><Person size={person} label="Someone resting between sets" /></View>
       )}
       <View style={[s.words, !large && { maxWidth: width * t.words }]} pointerEvents="none">
         {over ? <View accessibilityLiveRegion="polite"><Txt role="display">Ready when you are</Txt></View> : (

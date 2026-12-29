@@ -5,7 +5,7 @@ import type { Plan, Profile } from '../contract';
 import type { PageContent } from '../intake/Page';
 import type { Aim, EditTarget } from '../intake/Preview';
 import { countLabel, isQuestion, type setupProgress, type Step } from '../intake/model';
-import { p, Txt } from './kit';
+import { p, Txt, useLarge } from './kit';
 import { plural, type PacePlan } from './model';
 import { BodyAnswers } from './setupBody';
 import { SetupFrame } from './setupFrame';
@@ -14,7 +14,7 @@ import { KitAnswers } from './setupKit';
 import { MinuteAnswers } from './setupMinutes';
 import { FirstWorkout, MoveRows } from './setupMoves';
 import { NameAnswer } from './setupName';
-import { listWords, SoFar, type Setup, type Words } from './setupParts';
+import { listWords, SoFar, useShort, type Setup, type Words } from './setupParts';
 import { PracticeSet, TwoSets } from './setupPractice';
 import { PlanReview } from './setupReview';
 import { DayAnswers, DayRow } from './setupWeek';
@@ -52,6 +52,8 @@ export function PaceSetup({
   // Pace always plans with its own sets, which can differ from one to the next.
   const plan = shared as PacePlan;
   const setup: Setup = { ...rest, plan, update: changes => update({ ...profile, ...changes }) };
+  const large = useLarge();
+  const short = useShort();
   const paused = profile.avoid === 'pause';
   const name = profile.name.trim();
   const page = (): [Words, ReactNode] => {
@@ -77,7 +79,7 @@ export function PaceSetup({
         title: 'Anything to go easy on?', lead: 'Your plan changes to suit it.', primary: editing && profile.avoid === 'none' ? undefined : 'Continue',
         note: profile.avoid === 'none' ? undefined : paused ? 'You can look around without starting a workout.' : 'Next, you’ll see the exercises before you decide.',
       }, <BodyAnswers {...setup} />];
-      case 'check': return [{ title: 'How do these look?', lead: `Chosen to go easy on your ${profile.avoid}. Tap one to see it.`, primary: 'Keep these exercises' }, <MoveRows plan={plan} profile={profile} first={0} />];
+      case 'check': return [{ title: 'How do these look?', lead: `Chosen to go easy on your ${profile.avoid}. Tap one to see it.`, primary: 'Keep these exercises' }, <MoveRows plan={plan} profile={profile} first={short ? -1 : 0} />];
       case 'pause': return [{ title: 'Take your time', lead: 'You can look around without starting a workout, and keep a week ready for later.', secondary: 'Change my answer', note: 'You can change this in your profile whenever you like.' }, <Resting {...setup} />];
       case 'week': return [{
         title: paused ? 'A week for later' : 'Your next seven days', primary: editing ? undefined : 'See my plan',
@@ -100,8 +102,10 @@ export function PaceSetup({
     }
   };
   const [words, body] = page();
+  // Larger text leaves the small pictures out of two of the questions.
+  const pictured = step === 'goal' || step === 'avoid' ? !large : step === 'experience' || step === 'equipment' || step === 'check' || step === 'review' || step === 'profile' ? plan.total > 0 : step === 'ready' && playable;
   return (
-    <SetupFrame step={step} content={content} words={words} progress={progress} back={back} shortcut={shortcut} scrollRef={scrollRef}
+    <SetupFrame step={step} content={content} words={words} progress={progress} back={back} shortcut={shortcut} scrollRef={scrollRef} pictured={pictured}
       soFar={isQuestion(step) ? <SoFar profile={profile} plan={plan} /> : undefined}>{body}</SetupFrame>
   );
 }

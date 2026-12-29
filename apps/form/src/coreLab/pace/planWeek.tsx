@@ -99,28 +99,6 @@ export function weekWords(days: readonly Day[]) {
   return [done ? `${done} done` : '', ahead ? `${ahead} ${done ? 'to come' : 'planned'}` : ''].filter(Boolean).join(', ');
 }
 
-type Point = { x: number; y: number };
-/** A smooth line through some points, and how long it is. */
-export function smooth(points: readonly Point[]) {
-  let d = `M${points[0].x} ${points[0].y}`;
-  let length = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const [a, b, c, e] = [points[i - 1] ?? points[i], points[i], points[i + 1], points[i + 2] ?? points[i + 1]];
-    const one = { x: b.x + (c.x - a.x) / 6, y: b.y + (c.y - a.y) / 6 };
-    const two = { x: c.x - (e.x - b.x) / 6, y: c.y - (e.y - b.y) / 6 };
-    d += `C${one.x} ${one.y} ${two.x} ${two.y} ${c.x} ${c.y}`;
-    let last = b;
-    for (let k = 1; k <= 12; k++) {
-      const t = k / 12; const u = 1 - t;
-      const at = (from: number, m: number, n: number, to: number) => u * u * u * from + 3 * u * u * t * m + 3 * u * t * t * n + t * t * t * to;
-      const next = { x: at(b.x, one.x, two.x, c.x), y: at(b.y, one.y, two.y, c.y) };
-      length += Math.hypot(next.x - last.x, next.y - last.y);
-      last = next;
-    }
-  }
-  return { d, length };
-}
-
 const s = StyleSheet.create({
   week: { flexDirection: 'row', marginHorizontal: -p.space.s },
   chosen: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRadius: p.radius.l, backgroundColor: p.theme.card },
