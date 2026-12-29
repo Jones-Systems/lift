@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AddCue, Before, Btn, Changed, Chip, doing, g, IconBtn, Line, MoveLine, MusicRow, OutputRow, Quiet, SetFrame, SetTop, SoundNote, Step, Switch, T, useLook, VoiceButton, Words, type VersionProps } from './kit';
-import { CUES, lasts, learn, moveOf, MOVES, paceOf, readable, rounds, samePace, SKIPS_TO_QUIET, type Cue, type Habit, type State } from './model';
+import { CUES, lasts, learn, moveOf, MOVES, paceOf, readable, rounds, samePace, SKIPS_TO_QUIET, type Cue, type Habit, type MoveId, type State } from './model';
 import { from, useSession, type Session } from './session';
 import { sp, z } from './tokens';
 
@@ -19,23 +19,25 @@ const OPEN = {
 } as const;
 const all = talk(from({}));
 
+/** What it changed by itself, and the cues as they were, so that alone can be taken back. */
+type Told = Readonly<{ text: string; move: MoveId; cues: readonly Cue[] }>;
 export default function V8({ start }: VersionProps) {
   const x = useSession(OPEN[start as keyof typeof OPEN] ?? OPEN.find), { s, act, r, id } = x, [page, setPage] = useState<'before' | 'set'>(['set', 'rest', 'out', 'silent', 'empty'].includes(start) ? 'set' : 'before'), [learns, setLearns] = useState(true), [habits, setHabits] = useState<Habits>({});
-  const [told, setTold] = useState<string | null>(start === 'rest' ? '“Sit between your feet” is quiet now. You skipped it twice.' : null), [seconds, setSeconds] = useState<readonly number[]>(start === 'rest' || start === 'empty' ? [all] : []);
+  const [told, setTold] = useState<Told | null>(start === 'rest' ? { text: '“Sit between your feet” is quiet now. You skipped it twice.', move: 'back-squat', cues: CUES['back-squat'] } : null), [seconds, setSeconds] = useState<readonly number[]>(start === 'rest' || start === 'empty' ? [all] : []);
   const mark = (cue: string, what: keyof Habit) => setHabits((h) => ({ ...h, [cue]: { ...(h[cue] ?? NONE), [what]: (h[cue] ?? NONE)[what] + 1 } })), pending = useRef(false), at = useRef(id);
   const log = () => { at.current = id; pending.current = true; const spoken = talk(s); setSeconds((was) => (s.set === 1 ? [spoken] : [...was, spoken])); setTold(null); x.log(); };
   // What was skipped or asked for in the set just logged decides the next one.
   useEffect(() => {
     if (!pending.current || s.stage === 'going') return; pending.current = false; if (!learns || !s.on) return;
     const { cues, quiet, first } = learn(s.cues[at.current], habits); if (!quiet.length && !first) return;
-    act({ type: 'cues', move: at.current, cues }); setHabits((h) => Object.fromEntries(Object.entries(h).filter(([key]) => !quiet.some((c) => c.id === key) && key !== first?.id)));
-    setTold([quiet.length ? `${quiet.map((c) => `“${c.text}”`).join(' and ')} ${quiet.length > 1 ? 'are' : 'is'} quiet now. You skipped ${quiet.length > 1 ? 'them' : 'it'} twice.` : '', first ? `“${first.text}” comes first now. You asked for it again.` : ''].filter(Boolean).join(' '));
+    act({ type: 'cues', move: at.current, cues, quietly: true }); setHabits((h) => Object.fromEntries(Object.entries(h).filter(([key]) => !quiet.some((c) => c.id === key) && key !== first?.id)));
+    setTold({ move: at.current, cues: s.cues[at.current], text: [quiet.length ? `${quiet.map((c) => `“${c.text}”`).join(' and ')} ${quiet.length > 1 ? 'are' : 'is'} quiet now. You skipped ${quiet.length > 1 ? 'them' : 'it'} twice.` : '', first ? `“${first.text}” comes first now. You asked for it again.` : ''].filter(Boolean).join(' ') });
   }, [s.stage, s.cues, s.on, habits, learns, act]);
   // More weight than last time is a new situation, so quiet cues come back.
   const last = s.log.at(-1), heavier = !!last && last.move === s.move && s.kg > last.kg, asleep = s.cues[id].filter((c) => !c.on), woke = useRef(false);
   useEffect(() => {
     if (!heavier) { woke.current = false; return; } if (woke.current || !learns || !asleep.length || !s.on) return; woke.current = true;
-    act({ type: 'cues', move: id, cues: s.cues[id].map((c) => ({ ...c, on: true })) }); setTold(`You added weight, so ${asleep.length > 1 ? 'your quiet cues are' : `“${asleep[0].text}” is`} read again.`);
+    act({ type: 'cues', move: id, cues: s.cues[id].map((c) => ({ ...c, on: true })), quietly: true }); setTold({ move: id, cues: s.cues[id], text: `You added weight, so ${asleep.length > 1 ? 'your quiet cues are' : `“${asleep[0].text}” is`} read again.` });
   }, [heavier, asleep, learns, s.on, s.cues, id, act]);
   if (page === 'before') {
     return (
@@ -46,7 +48,7 @@ export default function V8({ start }: VersionProps) {
       </Before>
     );
   }
-  const line = x.line, resting = s.stage !== 'going', list = s.cues[id], note = told ? <Changed note={{ at: 'learned', text: told }} onUndo={() => { act({ type: 'undo' }); setTold(null); }} /> : null;
+  const line = x.line, resting = s.stage !== 'going', list = s.cues[id], note = told ? <Changed note={{ at: 'learned', text: told.text }} onUndo={() => { act({ type: 'cues', move: told.move, cues: told.cues, quietly: true }); setTold(null); }} /> : null;
   return (
     <SetFrame session={{ ...x, log }} top={<SetTop session={x} onLeave={() => setPage('before')}><VoiceButton session={x} /></SetTop>}>
       {resting ? (

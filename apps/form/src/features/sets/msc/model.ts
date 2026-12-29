@@ -40,7 +40,7 @@ export type Action =
   | { type: 'same'; move: MoveId; note?: Note } | { type: 'spread'; move: MoveId; note?: Note }
   | { type: 'cue'; move: MoveId; id: string; patch: Partial<Cue>; note?: Note } | { type: 'shift'; move: MoveId; id: string; by: -1 | 1; note?: Note }
   | { type: 'order'; move: MoveId; ids: readonly string[]; note?: Note } | { type: 'add'; move: MoveId; text: string; note?: Note } | { type: 'drop'; move: MoveId; id: string; note?: Note }
-  | { type: 'cues'; move: MoveId; cues: readonly Cue[]; note?: Note } | { type: 'music'; music: Music } | { type: 'sound'; sound: Sound } | { type: 'step'; field: 'reps' | 'kg'; by: -1 | 1 }
+  | { type: 'cues'; move: MoveId; cues: readonly Cue[]; /** The app's own doing. Taking back a logged set still works, and takes this with it. */ quietly?: boolean; note?: Note } | { type: 'music'; music: Music } | { type: 'sound'; sound: Sound } | { type: 'step'; field: 'reps' | 'kg'; by: -1 | 1 }
   | { type: 'go' } | { type: 'log' } | { type: 'undo' } | { type: 'hush' } | { type: 'visit'; move: MoveId } | { type: 'reps'; reps: number; note?: Note };
 
 export const START: State = { on: false, all: USUAL, own: {}, cues: CUES, music: 'lower', sound: 'headphones', move: 0, set: 1, reps: MOVES[0].reps, kg: MOVES[0].kg, log: [], stage: 'ready', note: null, before: null };
@@ -72,7 +72,7 @@ export function reduce(s: State, a: Action): State {
     case 'order': { const all = s.cues[a.move], first = a.ids.flatMap((id) => all.find((c) => c.id === id) ?? []); return list(a.move, [...first, ...all.filter((c) => !a.ids.includes(c.id))], a.note); }
     case 'add': { const text = a.text.trim().slice(0, CUE_MOST); return text ? list(a.move, [...s.cues[a.move], { id: `m${s.cues[a.move].length}-${text.length}`, text, mine: true, on: true }], a.note) : s; }
     case 'drop': return list(a.move, s.cues[a.move].filter((c) => c.id !== a.id), a.note);
-    case 'cues': return list(a.move, a.cues, a.note);
+    case 'cues': return a.quietly ? { ...s, cues: { ...s.cues, [a.move]: a.cues } } : list(a.move, a.cues, a.note);
     case 'music': return { ...s, music: a.music };
     // Plugging in or choosing the speaker is the person's own act, so it needs no undo.
     case 'sound': return { ...s, sound: a.sound };

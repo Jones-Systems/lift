@@ -23,7 +23,8 @@ const OPEN = {
 export default function V2({ start }: VersionProps) {
   const x = useSession(OPEN[start as keyof typeof OPEN] ?? OPEN.today), { s, act, r, turn } = x, [page, setPage] = useState<'today' | 'set'>(['set', 'out', 'silent', 'rest'].includes(start) ? 'set' : 'today');
   const [open, setOpen] = useState(start === 'player'), [stop, setStop] = useState<Stop>('never'), id = x.id;
-  const play = () => { if (page === 'today') { if (r.running) r.stop(); else { if (!s.on) act({ type: 'on', on: true }); x.read(); } } else turn(!s.on || !r.running); };
+  // During a set, stop means off. Before one, or while resting, it only ends what was being listened to.
+  const play = () => { if (page === 'set' && s.stage === 'going') turn(!s.on || !r.running); else if (r.running) r.stop(); else { if (!s.on) act({ type: 'on', on: true }); x.read(); } };
   const log = () => { x.log(); if (stop === 'set' || (stop === 'exercise' && s.set === moveOf(s).sets)) { act({ type: 'on', on: false }); setStop('never'); } };
   const player = open ? <Player x={x} onClose={() => setOpen(false)} play={play} stop={stop} onStop={setStop} inSet={page === 'set'} /> : null;
   if (page === 'set') {

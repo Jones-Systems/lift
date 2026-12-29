@@ -1,6 +1,6 @@
 // 5. Refined: first or second? Like choosing lenses at the optician: you hear the same cue two ways and say which was
 // easier to follow. Three or four answers set the speed, the quiet and the repeats, without one control or number.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Arrive, Before, Btn, Changed, Chip, CueList, doing, g, Head, itemOf, Line, Link, MoveLine, MusicRow, OutputRow, Page, SetFrame, SetTop, SoundNote, Switch, T, useLook, VoiceButton, Words, type VersionProps } from './kit';
@@ -97,8 +97,8 @@ function Result({ x, move, onAgain, onDone }: { x: Session; move: MoveId | null;
 /** One cue in the middle of a quiet page. "Compare" reads that same cue two ways, there and then. */
 function InSet({ x, onLeave, onCompare }: { x: Session; onLeave: () => void; onCompare: () => void }) {
   const { s, act, r, id, pace, line } = x, resting = s.stage !== 'going', [asking, setAsking] = useState(false), slow = Math.max(0.6, pace.speed - 0.15), quick = Math.min(1.4, pace.speed + 0.15);
-  const ask = () => { if (!line) return; r.stop(); setAsking(true); r.sample([{ ...line, speed: slow, wait: 1200 }, { ...line, speed: quick, wait: 0 }]); };
-  const choose = (speed: number | null) => { setAsking(false); if (speed) act({ type: 'pace', move: id, patch: { speed }, note: { at: 'in', text: `${speed < pace.speed ? 'Slower' : 'Faster'} now, for ${moveOf(s).name.toLowerCase()}.` } }); x.read(r.now?.index ?? 0); };
+  const place = useRef(0), ask = () => { if (!line) return; place.current = r.now?.index ?? 0; r.stop(); setAsking(true); r.sample([{ ...line, speed: slow, wait: 1200 }, { ...line, speed: quick, wait: 0 }]); };
+  const choose = (speed: number | null) => { setAsking(false); if (speed) act({ type: 'pace', move: id, patch: { speed }, note: { at: 'in', text: `${speed < pace.speed ? 'Slower' : 'Faster'} now, for ${moveOf(s).name.toLowerCase()}.` } }); x.read(place.current); };
   return (
     <SetFrame session={x} top={<SetTop session={x} onLeave={onLeave}><VoiceButton session={x} onTurn={(on) => { setAsking(false); x.turn(on); }} /></SetTop>}>
       {resting ? <Resting x={x} onCompare={onCompare} /> : (
