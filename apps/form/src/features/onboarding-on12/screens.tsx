@@ -7,11 +7,11 @@ import { Still } from './body/Still';
 import { hasFigure, personFor } from './figures';
 import type { ScreenName } from './flow';
 import {
-  AGES, AREAS, areaWords, choicesOf, listOf, sessionLine, shortOf, stepKg, whatChanged, DAY_LETTER, DAY_NAME, EXPERIENCES, firstSession, GOAL_FOR, GOAL_LIFE, GOAL_WHY, GOALS, hasWeights, kgOf, KITS, MAX_DAYS, needsCheck,
+  AGES, AREAS, areaWords, choicesOf, listOf, sessionLine, shortOf, stepKg, totalSessions, whatChanged, DAY_LETTER, DAY_NAME, EXPERIENCES, firstSession, GOAL_FOR, GOAL_LIFE, GOAL_WHY, GOALS, hasWeights, kgOf, KITS, MAX_DAYS, needsCheck,
   optionsFor, PLACES, poundsOf, STRETCHES, studiesFor, toggle, weightText, type Answers, type Day, type Move, type Week,
 } from './model';
 import { Span } from './Path';
-import { allDone, anyLogged, adjust, answer, log, moveDone, onward, setsLogged, start, undo, type Left, type Workout } from './workout';
+import { allDone, anyLogged, adjust, answer, close, log, moveDone, onward, reopen, setsLogged, start, unchanged, undo, type Left, type Workout } from './workout';
 import type { Change, Note } from './Shell';
 import type { DrawerId } from './sheets';
 import { NOT_KNOWN, SOURCES, type SourceId } from './sources';
@@ -50,14 +50,14 @@ export function ScreenOf({ screen, ...p }: ScreenProps & { screen: ScreenName })
 }
 
 /** The button that leaves each screen. On a look ahead it first walks through what there is to see. */
-export function FootOf({ screen, ready, answers, local, setLocal, open, go, next, setSelected, reach, workout, setWorkout, finished }: ScreenProps & { screen: ScreenName; ready: boolean }) {
+export function FootOf({ screen, ready, answers, change, local, setLocal, open, go, next, setSelected, reach, workout, setWorkout, finished }: ScreenProps & { screen: ScreenName; ready: boolean }) {
   const button = (label: string, onPress: () => void, disabled = false) => <Button testID="on12-next" label={label} onPress={onPress} disabled={disabled} />;
   switch (screen) {
     case 'welcome': return button('Begin', next);
     case 'notice': return local.stretch < 2 ? button(`Next: ${STRETCHES[local.stretch + 1].title.toLowerCase()}`, () => { setSelected(null); setLocal((l) => ({ ...l, stretch: l.stretch + 1 })); }) : button('Continue', next);
     case 'session': return local.moment < MOMENTS.length - 1 ? button(`Next: ${MOMENTS[local.moment + 1].title.toLowerCase()}`, () => setLocal((l) => ({ ...l, moment: l.moment + 1 }))) : button('Continue', next);
     case 'care': return !ready && answers.areas.length ? button(answers.worse === null ? 'Two short questions first' : 'One more question', () => reach(answers.worse === null ? 'worse' : 'condition')) : button('Continue', next, !ready);
-    case 'weights': return button(answers.bodyKg === null && answers.experience !== 'regular' ? 'Start with the lightest' : 'Use these weights', next);
+    case 'weights': return button(answers.bodyKg === null && answers.experience !== 'regular' ? 'Start with the lightest' : 'Use these weights', () => { if (local.byBody && answers.experience === 'regular') change({ firsts: {} }); next(); });
     case 'plan': return finished ? button('Done', () => go('ready')) : button('Keep this plan', next);
     case 'save': return null;
     case 'ready': return finished ? button('See your plan', () => go('plan')) : button(anyLogged(workout) ? 'Go on with the first session' : 'See the first session', () => open('start'));
@@ -78,7 +78,7 @@ export function AsideOf({ screen, answers, change, local, setLocal, open, go, ne
     case 'weights': if (answers.experience === 'regular') return link('on12-by-body', local.byBody ? 'Set them myself' : 'Suggest them from my body weight', () => setLocal((l) => ({ ...l, byBody: !l.byBody })));
       return answers.bodyKg === null ? null : link('on12-skip', 'Clear it, start with the lightest', () => change({ bodyKg: null }));
     case 'ready': return finished ? null : link('on12-plan', 'Back to the whole plan', () => go('plan'));
-    case 'workout': return finished ? link('on12-reopen', 'Back to the last set', () => setWorkout({ ...workout, closed: false })) : link('on12-leave', 'Leave, and keep what is logged', () => go('ready'));
+    case 'workout': return finished ? (unchanged(answers, workout) ? link('on12-reopen', 'Back to the last set', () => setWorkout(reopen(workout))) : null) : link('on12-leave', 'Leave, and keep what is logged', () => go('ready'));
     default: return null;
   }
 }
@@ -143,8 +143,9 @@ const HONEST: readonly { text: string; source: SourceId | null }[] = [
   { text: 'Habits took people about two months to settle, anywhere from 18 to 254 days.', source: 'habit' },
   { text: 'After twelve weeks on one program, people had gained from 0% to 250% in strength. That is from a study, not a promise from form.', source: 'spread' },
 ];
+const HONEST_REGULAR = { text: 'It is too early to look for strength. This week only tells you where to begin.', source: null };
 function NoticeScreen({ answers, local, setLocal, setSelected, open }: ScreenProps) {
-  const life = GOAL_LIFE[answers.goal ?? 'floor'], at = local.stretch, honest = HONEST[at];
+  const life = GOAL_LIFE[answers.goal ?? 'floor'], at = local.stretch, honest = at === 0 && answers.experience === 'regular' ? HONEST_REGULAR : HONEST[at];
   return (
     <View style={st.stack16}>
       <Title>What to notice along the way</Title>
@@ -171,7 +172,7 @@ function ExperienceScreen({ answers, change, open, mark, reach }: ScreenProps) {
     <View style={st.stack12}>
       <Title help={<Help label="Why we ask this" onPress={() => open('why-experience')} />}>How familiar is strength training?</Title>
       <View accessibilityRole="radiogroup" style={st.stack8}>
-        {EXPERIENCES.map((e) => <View key={e.id} ref={mark(e.id)}><Choice testID={`on12-experience-${e.id}`} title={e.title} sub={e.sub} on={answers.experience === e.id} onPress={() => { if (answers.experience !== e.id) change({ experience: e.id, firsts: {} }, said[e.id]); reach(e.id, 'aside', true); }}><Why>{e.why}</Why></Choice></View>)}
+        {EXPERIENCES.map((e) => <View key={e.id} ref={mark(e.id)}><Choice testID={`on12-experience-${e.id}`} title={e.title} sub={e.sub} on={answers.experience === e.id} onPress={() => { if (answers.experience !== e.id) change({ experience: e.id }, said[e.id]); reach(e.id, 'aside', true); }}><Why>{e.why}</Why></Choice></View>)}
       </View>
       <View ref={mark('aside')}>{answers.experience === 'new' ? <Sourced text="One in four comes from a national survey, in which people reported their own activity." source="survey" open={open} /> : answers.experience === 'returning' ? <Sourced text="The people in that trial were around 32. In a separate study, older men were back at peak strength in under eight weeks." source="layoff" open={open} /> : null}</View>
     </View>
@@ -311,6 +312,7 @@ function CareScreen({ answers, change, open, mark, reach }: ScreenProps) {
 
 /* ---------------- the first session, ahead of time ---------------- */
 
+const BEFORE_REGULAR = { text: 'You check the movement and pick up a weight you know. Nothing starts until you say so.', honest: 'If a movement is new to you, treat it as new and start lighter.' };
 const EMPTY_HANDS = 'You watch the movement once, then try it with nothing in your hands. Nothing starts until you say so.';
 const MOMENTS: readonly { title: string; text: string; honest: string; source: SourceId | null }[] = [
   { title: 'Before', text: 'You watch the movement once and pick up something light. Nothing starts until you say so.', honest: 'Feeling clumsy is part of a first time. It is not a sign that this is not for you.', source: null },
@@ -319,13 +321,13 @@ const MOMENTS: readonly { title: string; text: string; honest: string; source: S
   { title: 'Next day', text: 'Getting out of a chair may remind you of yesterday. Some soreness for a day or two is common with new movements.', honest: 'Minor complaints are somewhat more common when people exercise. Sharp or worsening pain is a reason to stop.', source: 'safety' },
 ];
 function SessionScreen({ answers, local, setLocal, open }: ScreenProps) {
-  const { still, large, short } = useSetting(), m = MOMENTS[local.moment], moves = firstSession(answers).moves, first = moves.find((x) => hasFigure(x.figure)), bare = moves[0].loaded === 'none';
+  const { still, large, short } = useSetting(), known = local.moment === 0 && answers.experience === 'regular' && hasWeights(answers), m = known ? { ...MOMENTS[0], ...BEFORE_REGULAR } : MOMENTS[local.moment], moves = firstSession(answers).moves, first = moves.find((x) => hasFigure(x.figure)), bare = moves[0].loaded === 'none';
   return (
     <View style={st.stack12}>
       <Title>What the first session feels like</Title>
       <Segments testID="on12-moment" label="Moment" value={local.moment} onChange={(moment) => setLocal((l) => ({ ...l, moment }))} options={MOMENTS.map((x, i) => ({ id: i, title: x.title }))} />
       <Slide key={local.moment}>
-        <Txt role="lead">{local.moment === 0 && bare ? EMPTY_HANDS : m.text}</Txt>
+        <Txt role="lead">{local.moment === 0 && bare && !known ? EMPTY_HANDS : m.text}</Txt>
         {m.source ? <Sourced text={m.honest} source={m.source} open={open} /> : <Txt tone="soft">{m.honest}</Txt>}
       </Slide>
       {first && hasFigure(first.figure) && !large ? <Person named id={first.figure} name={first.name} playing={local.moment === 1 || local.moment === 2} low={short} still={still} open={open} slot={first.slot} /> : null}
@@ -379,12 +381,12 @@ function ChoicesScreen({ answers }: ScreenProps) {
 const LIGHTEST = 40, HEAVIEST = 160, USUAL = 75;
 function WeightsScreen({ answers, change, local, open }: ScreenProps) {
   const { tone: c } = useSetting(), kg = answers.bodyKg ?? USUAL, metric = answers.unit === 'kg', shown = metric ? Math.round(kg) : poundsOf(kg), [wide, setWide] = useState(1), [left, setLeft] = useState(0);
-  const box = useRef<View | null>(null), put = (n: number) => change({ firsts: {}, bodyKg: Math.min(HEAVIEST, Math.max(LIGHTEST, metric ? n : kgOf(n))) });
+  const box = useRef<View | null>(null), put = (n: number) => change({ bodyKg: Math.min(HEAVIEST, Math.max(LIGHTEST, metric ? n : kgOf(n))) });
   const slide = (e: GestureResponderEvent) => put(Math.round((LIGHTEST + (HEAVIEST - LIGHTEST) * Math.min(1, Math.max(0, (e.nativeEvent.pageX - left) / wide))) / (metric ? 1 : kgOf(1))));
-  const share = `${((kg - LIGHTEST) / (HEAVIEST - LIGHTEST)) * 100}%` as const, live = { ...answers, bodyKg: answers.bodyKg }, moves = firstSession(live).moves.filter((m) => m.loaded === 'pair' || m.loaded === 'bar');
+  const share = `${((kg - LIGHTEST) / (HEAVIEST - LIGHTEST)) * 100}%` as const, trains = answers.experience === 'regular', live = trains && local.byBody ? { ...answers, firsts: {} } : answers, moves = firstSession(live).moves.filter((m) => m.loaded === 'pair' || m.loaded === 'bar');
   const nudge = (by: number) => put(answers.bodyKg === null ? shown : shown + by), step = (by: number) => <Pressable testID={`on12-weight-${by > 0 ? 'more' : 'less'}`} accessibilityRole="button" accessibilityLabel={`One ${metric ? 'kilogram' : 'pound'} ${by > 0 ? 'more' : 'less'}`} onPress={() => nudge(by)} style={({ pressed }) => [st.stepBtn, st.edged, { backgroundColor: pressed ? c.press : c.rest, borderColor: c.line }]}><Icon name={by > 0 ? 'plus' : 'minus'} color={c.ink} /></Pressable>;
   useArrowKeys(box, nudge);
-  if (answers.experience === 'regular' && !local.byBody) return <OwnWeights answers={answers} change={change} moves={moves} open={open} />;
+  if (trains && !local.byBody) return <OwnWeights answers={answers} change={change} moves={moves} open={open} />;
   return (
     <View style={st.stack16}>
       <Title help={<Help label="Why we ask your body weight" onPress={() => open('why-weight')} />} sub="It only suggests first weights, and you can skip it.">About how much do you weigh?</Title>
@@ -402,7 +404,7 @@ function WeightsScreen({ answers, change, local, open }: ScreenProps) {
         </View>
       </View>
       <View style={st.stack8}>
-        <UnitRow title={answers.bodyKg === null ? 'The lightest first weights' : 'First weights'} answers={answers} change={change} />
+        <UnitRow title={trains ? 'Suggested first weights' : answers.bodyKg === null ? 'The lightest first weights' : 'First weights'} answers={answers} change={change} />
         {moves.map((m) => <View key={m.id} style={st.between}><Txt style={st.fill}>{m.name}</Txt><Txt strong>{`${weightText(live, m.sets[m.sets.length - 1].kg, m.loaded)}${m.loaded === 'pair' ? ' each' : ''}`}</Txt></View>)}
       </View>
     </View>
@@ -541,10 +543,10 @@ const COUNT = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eig
 const count = (n: number) => COUNT[n] ?? String(n);
 function ReadyScreen({ answers, finished, workout }: ScreenProps) {
   const first = answers.days[0], second = answers.days[1] ?? first, check = needsCheck(answers), aim = GOAL_FOR[answers.goal ?? 'floor'], sets = setsLogged(workout);
-  const [title, lead, more] = finished ? ['Week 1 has begun', `One session done.${second === undefined ? '' : ` ${DAY_NAME[second]} is next on your plan.`}`, aim.look]
+  const [title, lead, more] = finished ? ['Week 1 has begun', `One session done.${second === undefined ? '' : ` ${DAY_NAME[second]} is next on your plan.`}`, `Later on, ${shortOf(answers) ?? 'strength'} may show first in small things, ${aim.look}`]
     : check ? ['Your plan will wait', 'Speak with your clinician first. The path begins on the day you do, not before.', null]
       : sets ? [`You are ${count(sets)} ${sets === 1 ? 'set' : 'sets'} in`, 'Everything you logged is kept. Pick up where you left off, whenever you like.', aim.reason]
-        : ['Week 1 starts when you do', `Today, or ${first === undefined ? 'on a day you choose' : `on ${DAY_NAME[first]}`}. The first session is light, and it is mostly learning.`, aim.reason];
+        : ['Week 1 starts when you do', `Today, or ${first === undefined ? 'on a day you choose' : `on ${DAY_NAME[first]}`}. The first session ${answers.experience === 'regular' && hasWeights(answers) ? 'stays light, and it is mostly for finding your weights' : 'is light, and it is mostly learning'}.`, aim.reason];
   return (
     <View style={st.stack12}>
       <Txt role="display" header>{title ?? ''}</Txt>
@@ -561,7 +563,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 function WorkoutScreen({ answers, open, workout: w, setWorkout, finished, weeks, mark }: ScreenProps) {
   const { tone: c, still, short, large, narrow } = useSetting(), { height } = useWindowDimensions(), { moves } = firstSession(answers), [now, setNow] = useState(() => Date.now()), from = w.since ?? w.rest;
   useEffect(() => { if (from === null || finished) return undefined; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(id); }, [from, finished]);
-  if (finished) return <Finished answers={answers} open={open} workout={w} total={weeks.reduce((n, x) => n + x.sessions, 0)} />;
+  if (finished) return <Finished answers={answers} open={open} workout={w} total={totalSessions(weeks)} />;
   const m = moves[w.move], logs = w.logs[w.move], over = moveDone(m, logs), last = logs[logs.length - 1], resting = w.since === null && last !== undefined, time = from === null ? '' : clock(Math.max(0, Math.floor((now - from) / 1000)));
   return (
     <View style={st.stack12}>
@@ -594,7 +596,7 @@ function WorkoutScreen({ answers, open, workout: w, setWorkout, finished, weeks,
 function WorkoutFoot({ answers, workout: w, setWorkout, finished, go, reach }: Pick<ScreenProps, 'answers' | 'workout' | 'setWorkout' | 'finished' | 'go' | 'reach'>) {
   if (finished) return <Button testID="on12-next" label="See week 1 on your path" onPress={() => go('ready')} />;
   const { moves } = firstSession(answers), m = moves[w.move], done = w.logs[w.move].length;
-  if (allDone(moves, w)) return <Button testID="on12-set" label="Finish the session" onPress={() => setWorkout({ ...w, closed: true })} />;
+  if (allDone(moves, w)) return <Button testID="on12-set" label="Finish the session" onPress={() => setWorkout(close(moves, w))} />;
   if (moveDone(m, w.logs[w.move])) { const to = onward(moves, w); return <Button testID="on12-set" label={`Next: ${moves[to.move].name.toLowerCase()}`} onPress={() => setWorkout(to)} />; }
   return <Button testID="on12-set" label={w.since === null ? `Start set ${done + 1}` : `Log ${w.next.reps} reps, ${weightText(answers, w.next.kg, m.loaded)}`} onPress={() => { if (w.since === null) setWorkout(start(w, Date.now())); else { setWorkout(log(moves, w, Date.now())); reach('ask'); } }} />;
 }
@@ -602,11 +604,11 @@ const FELT = [{ id: 'fine', title: 'No different' }, { id: 'sore', title: 'A lit
 /** What was done, read as it would be said: 9, then 6. */
 const done = (a: Answers, m: Move, logs: Workout['logs'][number]) => { const kgs = logs.map((l) => l.kg ?? 0), most = Math.max(...kgs), least = Math.min(...kgs), reps = logs.map((l) => l.reps), end = reps.length > 1 ? `, then ${reps[reps.length - 1]}` : ''; return `${(end ? reps.slice(0, -1) : reps).join(', ')}${end}${m.loaded === 'none' ? '' : `, ${most !== least ? 'up to' : 'with'} ${weightText(a, most, m.loaded)}`}`; };
 function Finished({ answers, open, workout, total }: { answers: Answers; open: (id: DrawerId) => void; workout: Workout; total: number }) {
-  const [felt, setFelt] = useState<(typeof FELT)[number]['id'] | null>(null), words = areaWords(answers.areas), { moves } = firstSession(answers), sets = setsLogged(workout);
+  const [felt, setFelt] = useState<(typeof FELT)[number]['id'] | null>(null), words = areaWords(answers.areas), moves = workout.did, sets = setsLogged(workout), { large } = useSetting();
   return (
     <View style={st.stack16}>
       <Title>Your first session is done</Title>
-      <Txt role="lead">{`${sets} sets logged, and the first of ${total} sessions is behind you. The next one will already feel more familiar.`}</Txt>
+      <Txt role="lead">{`${sets} sets logged, and the first of ${total} sessions is behind you. The next one usually feels more familiar.`}</Txt>
       <Txt tone="soft">Some soreness for a day or two is common.</Txt>
       {words ? (
         <View style={st.stack8}>
@@ -617,7 +619,7 @@ function Finished({ answers, open, workout, total }: { answers: Answers; open: (
         </View>
       ) : null}
       <View style={st.stack12}>
-        {moves.map((m, i) => <View key={m.id} style={st.between}><Txt strong style={st.fill}>{m.name}</Txt><Txt tone="soft">{done(answers, m, workout.logs[i])}</Txt></View>)}
+        {moves.map((m, i) => <View key={m.id} style={large ? undefined : [st.between, st.stack12]}><Txt strong style={large ? undefined : st.fill}>{m.name}</Txt><Txt tone="soft" style={large ? undefined : [st.shrink, st.right]}>{done(answers, m, workout.logs[i])}</Txt></View>)}
       </View>
     </View>
   );

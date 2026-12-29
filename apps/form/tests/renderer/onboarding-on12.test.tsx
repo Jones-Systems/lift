@@ -1,7 +1,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { questionsFor, readyFor, routeFor, sampleFor, SCREENS } from '../../src/features/onboarding-on12/flow';
-import { answer, begin, current, log, start, undo } from '../../src/features/onboarding-on12/workout';
+import { answer, begin, close, current, log, start, undo } from '../../src/features/onboarding-on12/workout';
 import { buildWeeks, choicesOf, describeWeek, firstSession, GOALS, missNote, needsCheck, optionsFor, START, totalSessions, weightText, whatChanged, type Answers } from '../../src/features/onboarding-on12/model';
 import { Onboarding12 } from '../../src/features/onboarding-on12/Shell';
 import { NOT_KNOWN, SOURCES } from '../../src/features/onboarding-on12/sources';
@@ -82,10 +82,17 @@ describe('the next twelve weeks: rules', () => {
     expect(current({ ...a, place: 'gym', experience: 'regular' }, one).logs[0]).toHaveLength(0);
   });
 
+  test('a finished session stays finished, as it was done, when the plan changes after it', () => {
+    const a = answers({}), { moves } = firstSession(a), done = close(moves, begin(a)), later = current({ ...a, kit: [], experience: 'regular' }, done);
+    expect(later.closed).toBe(true);
+    expect(later.did.map((m) => m.name)).toEqual(names(a));
+  });
+
   test('someone who trains names their own first weights, and they reach the session', () => {
     const a = answers({ place: 'gym', experience: 'regular' }), m = firstSession(a).moves.find((x) => x.loaded === 'bar' || x.loaded === 'pair')!;
     const own = firstSession({ ...a, firsts: { [m.id]: 40 } }).moves.find((x) => x.id === m.id)!;
     expect(own.sets[own.sets.length - 1].kg).toBe(40);
+    expect(weightText({ ...a, unit: 'kg' }, 29.5359237, 'bar')).toBe('30 kg');
   });
 
   test('new or worsening pain, or a condition, puts a clinician before the first session', () => {

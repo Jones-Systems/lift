@@ -14,7 +14,7 @@ import { AsideOf, FootOf, ScreenOf, type Local } from './screens';
 import { current, type Workout } from './workout';
 import { Drawer, type DrawerId } from './sheets';
 import { CLEAR_SCALE, CLEAR_TONES, DEFAULT_FACE, FACES, K, sp, st, T, TONES, type FaceId, type GroundId } from './tokens';
-import { Help, SettingContext, Txt, useSetting, type Setting } from './ui';
+import { Help, SettingContext, Txt, useKeyboard, useSetting, type Setting } from './ui';
 
 export type Note = { text: string; /** The answers before the change, for Undo beside it. */ before: Answers | null };
 export type Change = (patch: Partial<Answers>, note?: string) => void;
@@ -38,6 +38,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
   useEffect(() => { const id = setTimeout(() => setLit(spec.ground), T.lights * 0.35); return () => clearTimeout(id); }, [spec.ground]);
   const setting = useMemo<Setting>(() => ({ narrow, tone: (clear ? CLEAR_TONES : TONES)[ground], ground, face: FACES[face], scale, large, still, clear, short }), [narrow, clear, ground, face, scale, large, still, short]);
 
+  const workout = current(answers, kept), finished = workout.closed, closing = finished && screen === 'workout';
   const route = routeFor(answers), index = route.indexOf(screen), questions = questionsFor(answers), asking = questions.indexOf(screen);
   const weeks = useMemo(() => buildWeeks(answers), [answers]);
   const scroll = useRef<ScrollView | null>(null);
@@ -47,6 +48,8 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const go = useCallback((to: ScreenName) => {
     setScreen(to); setNote(null); setSelected(to === 'session' ? 1 : null); setLocal((l) => ({ ...l, stretch: 0, moment: 0, missedTab: 'week' })); offset.current = 0; scroll.current?.scrollTo({ y: 0, animated: false });
   }, []);
+  useEffect(() => { if (closing) { offset.current = 0; scroll.current?.scrollTo({ y: 0, animated: false }); } }, [closing]);
+  useKeyboard(screen, note?.before === null ? note.text : null);
   // An answer that opens something further down brings it into view. Positions are measured when they are needed.
   const marks = useRef<Record<string, View | null>>({}), frame = useRef<View | null>(null), offset = useRef(0);
   const mark = (id: string) => (el: View | null) => { marks.current[id] = el; };
@@ -65,7 +68,7 @@ export function Onboarding12({ initial }: { initial?: string }) {
   const undo = () => { if (note?.before) { const { before } = note; setAnswers(before); setNote({ text: 'Put back as it was.', before: null }); } };
   const chooseWeek = (n: number) => { setNote(null); setSelected(n); if (screen === 'notice') setLocal((l) => ({ ...l, stretch: STRETCHES.findIndex((s) => n >= s.weeks[0] && n <= s.weeks[1]) })); };
 
-  const workout = current(answers, kept), finished = workout.closed, short_ = shortOf(answers), closing = finished && screen === 'workout';
+  const short_ = shortOf(answers);
   const size = closing ? 'mid' : screen === 'save' && tall < K.veryShort ? 'none' : spec.path;
   const pathHeight = size === 'none' ? 0 : size === 'slim' ? K.path.slim : large || (short && size === 'low') ? K.path.least
     : !short ? K.path[size] + (tall > 800 ? K.path.roomy[size] : 0) : K.path[size === 'low' || tall < K.veryShort || closing ? 'low' : 'mid'];

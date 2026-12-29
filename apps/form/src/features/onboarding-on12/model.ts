@@ -98,12 +98,12 @@ export const GOAL_LIFE: Record<Goal, readonly [string, string, string]> = {
 };
 /** What it is for, said on the way into the first session, and where to look for it later on. */
 export const GOAL_FOR: Record<Goal, { reason: string; look: string }> = {
-  floor: { reason: 'What it is for: the rug, the garden bed, the back of a low cupboard, and getting up again after.', look: 'Look for it in small things, like tying a shoe on one knee.' },
-  stairs: { reason: 'What it is for: the view at the top of the hill, without planning a stop on the way.', look: 'Look for it in small things, like taking the stairs without deciding to.' },
-  carry: { reason: 'What it is for: your own suitcase, up onto the rack.', look: 'Look for it in small things, like the heavy pan or a bag of soil.' },
-  steady: { reason: 'What it is for: stepping off a curb with your mind on where you are going.', look: 'Look for it in small things, like putting on trousers without leaning on the bed.' },
-  family: { reason: 'What it is for: a museum, a market or a long walk, and still being good company at dinner.', look: 'Look for it in small things, like saying yes to the long way home.' },
-  muscle: { reason: 'What it is for: opening the log and finding heavier weights than the week you began.', look: 'Look for it in small things, like your first weight becoming your warm-up.' },
+  floor: { reason: 'What it is for: the rug, the garden bed, the back of a low cupboard, and getting up again after.', look: 'like picking something up without planning it first.' },
+  stairs: { reason: 'What it is for: the view at the top of the hill, without planning a stop on the way.', look: 'like taking the stairs without deciding to.' },
+  carry: { reason: 'What it is for: your own suitcase, up onto the rack.', look: 'like the heavy pan or a bag of soil.' },
+  steady: { reason: 'What it is for: stepping off a curb with your mind on where you are going.', look: 'like turning around in the kitchen without reaching for the counter.' },
+  family: { reason: 'What it is for: a museum, a market or a long walk, and still being good company at dinner.', look: 'like saying yes to the long way home.' },
+  muscle: { reason: 'What it is for: opening the log and finding heavier weights than the week you began.', look: 'like your first weight becoming your warm-up.' },
 };
 
 export const STRETCHES = [
@@ -293,8 +293,8 @@ export const TYPICAL_KG = 75;
 /** Lightest sensible first weight, rounded down to something found on a rack. form's own rule: start low, adjust after one set. */
 export function firstKg(a: Answers, o: { id?: string; loaded: Move['loaded']; share: number }): number | null {
   if (o.loaded === 'none' || o.loaded === 'band' || !has(a, o.loaded === 'pair' ? 'dumbbells' : 'barbell')) return null;
-  if (o.id && a.firsts[o.id]) return a.firsts[o.id];
-  const trains = a.experience === 'regular', body = a.bodyKg ?? (trains ? TYPICAL_KG : null);
+  const trains = a.experience === 'regular'; if (trains && o.id && a.firsts[o.id]) return a.firsts[o.id];
+  const body = a.bodyKg ?? (trains ? TYPICAL_KG : null);
   if (o.loaded === 'bar') return Math.max(20, body ? Math.floor(body * o.share * (trains ? 1.4 : 1) / 2.5) * 2.5 : 20);
   if (body === null) return 2;
   const kg = body * o.share * (trains ? 1.8 : a.experience === 'returning' ? 1.15 : 0.9);
@@ -304,7 +304,7 @@ const RACK_LB = [2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50], RACK_KG = 
 const down = (rack: readonly number[], x: number): number => [...rack].reverse().find((v) => v <= x + 0.05) ?? rack[0];
 /** The next weight up or down that exists on a rack. */
 export function stepKg(a: Answers, kg: number, loaded: Move['loaded'], by: 1 | -1): number {
-  if (loaded === 'bar') return Math.max(20, kg + by * (a.unit === 'kg' ? 2.5 : 10 * KG));
+  if (loaded === 'bar') return Math.max(20, a.unit === 'kg' ? (Math.round(kg / 2.5) + by) * 2.5 : kg + by * 10 * KG);
   const rack = a.unit === 'kg' ? RACK_KG : RACK_LB, one = a.unit === 'kg' ? 1 : KG, i = rack.indexOf(down(rack, kg / one));
   return rack[Math.min(rack.length - 1, Math.max(0, i + by))] * one;
 }
@@ -312,7 +312,7 @@ export function weightText(a: Answers, kg: number | null, loaded: Move['loaded']
   if (loaded === 'band') return 'light band';
   if (kg === null) return 'bodyweight';
   // Racks carry their own steps in pounds and in kilograms, so a weight is always one that exists.
-  if (loaded === 'bar') return a.unit === 'kg' ? `${kg} kg` : `${Math.round(kg / KG / 5) * 5} lb`;
+  if (loaded === 'bar') return a.unit === 'kg' ? `${Math.round(kg / 2.5) * 2.5} kg` : `${Math.round(kg / KG / 5) * 5} lb`;
   return a.unit === 'kg' ? `${down(RACK_KG, kg)} kg` : `${down(RACK_LB, kg / KG)} lb`;
 }
 

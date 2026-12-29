@@ -8,20 +8,24 @@ export type SetLog = Readonly<{ reps: number; kg: number | null; left: Left | nu
 export type Workout = Readonly<{
   /** The session it belongs to, and its movements in order. */ of: string; ids: readonly string[];
   move: number; logs: readonly (readonly SetLog[])[]; next: SetPlan; since: number | null; /** When the last set was logged. */ rest: number | null; said: string | null; before: Workout | null;
-  /** Finished by hand, once every set is logged. */ closed: boolean;
+  /** Finished by hand, once every set is logged. */ closed: boolean; /** What was done, kept as it was even when the plan changes later. */ did: readonly Move[];
 }>;
 
 const nameOf = (moves: readonly Move[]): string => moves.map((m) => `${m.id}:${m.sets.map((x) => `${x.reps}/${x.kg}`).join()}`).join(' ');
 export function begin(a: Answers): Workout {
   const { moves } = firstSession(a);
-  return { of: nameOf(moves), ids: moves.map((m) => m.id), move: 0, logs: moves.map(() => []), next: moves[0].sets[0], since: null, rest: null, said: null, before: null, closed: false };
+  return { of: nameOf(moves), ids: moves.map((m) => m.id), move: 0, logs: moves.map(() => []), next: moves[0].sets[0], since: null, rest: null, said: null, before: null, closed: false, did: [] };
 }
 /** The session as it stands. When the plan has changed, every movement that is still in it keeps what was logged. */
 export function current(a: Answers, w: Workout | null): Workout {
-  const { moves } = firstSession(a); if (!w) return begin(a); if (w.of === nameOf(moves)) return w;
+  const { moves } = firstSession(a); if (!w) return begin(a); if (w.closed || w.of === nameOf(moves)) return w;
   const logs = moves.map((m) => { const i = w.ids.indexOf(m.id); return i < 0 ? [] : w.logs[i].slice(0, m.sets.length); }), fresh: Workout = { ...begin(a), logs };
-  return allDone(moves, fresh) ? { ...fresh, move: moves.length - 1, closed: w.closed } : onward(moves, fresh);
+  return allDone(moves, fresh) ? { ...fresh, move: moves.length - 1 } : onward(moves, fresh);
 }
+export const close = (moves: readonly Move[], w: Workout): Workout => ({ ...w, closed: true, did: moves });
+export const reopen = (w: Workout): Workout => ({ ...w, closed: false });
+/** Whether the plan still holds the session that was done. */
+export const unchanged = (a: Answers, w: Workout): boolean => w.of === nameOf(firstSession(a).moves);
 export const setsLogged = (w: Workout): number => w.logs.reduce((n, l) => n + l.length, 0);
 export const anyLogged = (w: Workout): boolean => w.logs.some((l) => l.length > 0);
 export const moveDone = (m: Move, logs: readonly SetLog[]): boolean => logs.length >= m.sets.length;

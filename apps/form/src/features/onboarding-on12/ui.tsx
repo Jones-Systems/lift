@@ -100,6 +100,30 @@ export function useArrowKeys(box: RefObject<View | null>, move: (by: 1 | -1) => 
   }, [box]);
 }
 
+/** In a browser: the space bar works every choice, a page reached by keyboard is read from its title, and Undo from what it says. */
+export function useKeyboard(screen: string, undone: string | null) {
+  const keys = useRef(false), seen = useRef(screen);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const down = (e: KeyboardEvent) => {
+      keys.current = true; const el = e.target as HTMLElement | null, role = el?.getAttribute?.('role') ?? '';
+      if (e.key === ' ' && el?.getAttribute('data-testid')?.startsWith('on12-') && ['radio', 'checkbox', 'switch'].includes(role)) { e.preventDefault(); el.click(); }
+    };
+    const point = () => { keys.current = false; };
+    document.addEventListener('keydown', down); document.addEventListener('pointerdown', point);
+    return () => { document.removeEventListener('keydown', down); document.removeEventListener('pointerdown', point); };
+  }, []);
+  useEffect(() => {
+    const moved = seen.current !== screen; seen.current = screen;
+    if (Platform.OS !== 'web' || typeof document === 'undefined' || !keys.current || (!moved && !undone)) return undefined;
+    const id = setTimeout(() => {
+      const el = document.querySelector<HTMLElement>(moved ? '[data-testid="onboarding-on12"] [role="heading"]' : '[data-testid="on12-caption"]'); if (!el) return;
+      el.tabIndex = -1; el.focus({ preventScroll: true });
+    }, T.settle);
+    return () => clearTimeout(id);
+  }, [screen, undone]);
+}
+
 /** Small filled question mark. Opens a short explanation. */
 export function Help({ onPress, label, testID }: { onPress: () => void; label: string; testID?: string }) {
   const { tone: c, large } = useSetting();

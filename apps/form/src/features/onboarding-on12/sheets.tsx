@@ -1,7 +1,7 @@
 // Explanations on demand: what the drawing shows, why a question is asked, the sources, urgent care, and starting a session.
 import { useState } from 'react';
 import { View } from 'react-native';
-import { areaWords, choicesOf, firstSession, needsCheck, sessionLine, studiesFor, weightText, type Answers } from './model';
+import { areaWords, choicesOf, firstSession, hasWeights, needsCheck, sessionLine, studiesFor, weightText, type Answers } from './model';
 import type { ScreenName } from './flow';
 import type { Change } from './Shell';
 import { NOT_KNOWN, SOURCES, type SourceId } from './sources';
@@ -70,7 +70,7 @@ export function Drawer({ id, onClose, answers, go }: { id: DrawerId | null; onCl
   if (shown === 'start') {
     const plan = firstSession(answers), check = needsCheck(answers);
     return (
-      <Sheet {...at} title="First session: learn the movements" footer={<>
+      <Sheet {...at} title={`First session: ${answers.experience === 'regular' && hasWeights(answers) ? 'find your weights' : 'learn the movements'}`} footer={<>
         <Button testID="on12-start-confirm" label="Open the session" disabled={check && !cleared} onPress={() => { onClose(); go('workout'); }} />
         <Button quiet label="Not now" onPress={onClose} />
       </>}>
