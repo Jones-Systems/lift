@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Tick, Top, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Tick, Top, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
 import { many, NEXT_TICKET, PHONE, readTicket, TICKET, ticketText } from './model';
 
 type At = 'today' | 'ticket' | 'check' | 'kept' | 'return' | 'found' | 'lost';
@@ -22,7 +22,7 @@ export function V7({ state }: { state: string }) {
   if (steps.at === 'ticket') return (
     <Page color={look.calm} top={<Top onBack={steps.canGoBack ? steps.back : () => steps.go('today')} />} foot={<Btn label="I’ve kept it" disabled={!places.length} onPress={() => { setLast(''); setSlip(false); steps.go('check'); }} testID="v7-kept" />}>
       <T kind="strong" color={look.calmSoft}>Your ticket</T>
-      <T kind="number" accessibilityLabel={`Your ticket is ${text}`} testID="v7-ticket">{word.slice(0, 1) + word.slice(1).toLowerCase()}{'\n'}{a}{'\n'}{b}</T>
+      <T kind="number" accessibilityLabel={`Your ticket is ${text}`} testID="v7-ticket">{word.slice(0, 1) + word.slice(1).toLowerCase()}{'\n'}{a} {b}</T>
       <T>Type it on any phone and your training comes back. Anyone who has it can do the same, so keep it like a door key.</T>
       <View>{PLACES.map((x) => <Tap key={x.id} label={x.name} role="checkbox" on={places.includes(x.id)} onPress={() => setPlaces((was) => (was.includes(x.id) ? was.filter((y) => y !== x.id) : [...was, x.id]))} testID={`v7-place-${x.id}`} style={s.line}><Tick on={places.includes(x.id)} /><T kind="strong" style={s.fill}>{x.name}</T></Tap>)}</View>
     </Page>
@@ -51,13 +51,13 @@ export function V7({ state }: { state: string }) {
         {second ? null : (
           <View style={[s.box, { backgroundColor: look.mist, borderRadius: look.round }]}>
             <T kind="strong">Tickets get lost</T><T>If you lose this phone and the ticket together, we can’t tell which training is yours. One more way in fixes that.</T>
-            <View style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></View>
+            <Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair>
           </View>
         )}
         {tearing ? (
           <Rise style={[s.box, { backgroundColor: look.warnMist, borderRadius: look.round }]}>
             <T>The ticket stops working and what it opens is deleted. This phone keeps its own copy.</T>
-            <View style={s.pair}><Btn grow as="warn" label="Tear it up" onPress={() => { setTearing(false); setHas(false); setPlaces([]); setSecond(false); setNote({ text: 'Torn up. Your training is on this phone only.' }); steps.go('today'); }} testID="v7-tear-yes" /><Btn grow as="outline" label="Keep it" onPress={() => setTearing(false)} /></View>
+            <Pair><Btn grow as="warn" label="Tear it up" onPress={() => { setTearing(false); setHas(false); setPlaces([]); setSecond(false); setNote({ text: 'Torn up. Your training is on this phone only.' }); steps.go('today'); }} testID="v7-tear-yes" /><Btn grow as="outline" label="Keep it" onPress={() => setTearing(false)} /></Pair>
           </Rise>
         ) : <Link label="Tear up the ticket" color={look.warn} onPress={() => setTearing(true)} testID="v7-tear" />}
       </Page>
@@ -91,7 +91,7 @@ export function V7({ state }: { state: string }) {
         <View style={s.line}><Icon name="user-round" size={22} color={look.act} /><T style={s.fill}>Ask the person you sent it to.</T></View>
         <View style={s.line}><Icon name="settings" size={22} color={look.act} /><T style={s.fill}>If you still have the old phone, it’s in Settings there.</T></View>
         <T>If you added Apple or Google, use that instead.</T>
-        <View style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></View>
+        <Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair>
         <T kind="small" color={look.soft}>With none of these we can’t tell which training is yours, because Form never asked who you are.</T>
       </Page>
       {system.sheet}
@@ -117,5 +117,5 @@ export function V7({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, pair: { flexDirection: 'row', gap: 10 }, line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, justifyContent: 'flex-start' }, box: { padding: 20, gap: 10 }, sample: { alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 16 },
+  fill: { flex: 1 }, line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, justifyContent: 'flex-start' }, box: { padding: 20, gap: 10 }, sample: { alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 16 },
 });

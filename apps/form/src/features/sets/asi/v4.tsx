@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Top, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
-import { EMAIL, many, PHONE, PHONE_WORKOUTS, readContact } from './model';
+import { Btn, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Top, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
+import { EMAIL, listed, many, PHONE, PHONE_WORKOUTS, readContact } from './model';
 
 type At = 'done' | 'sent' | 'mail' | 'newphone' | 'old' | 'in' | 'lost' | 'today';
 const OFTEN = ['Every workout', 'Once a week', 'Just this one'] as const, TODAY = PHONE_WORKOUTS[0], WORDS: Record<number, string> = { 2: 'two', 3: 'three' };
@@ -29,7 +29,7 @@ export function V4({ state }: { state: string }) {
   if (steps.at === 'done') return (
     <Page top={<Top />} foot={<><Btn label="Email me this workout" disabled={typed.kind !== 'email'} onPress={send} testID="v4-send" /><Link center label="No, thanks" onPress={() => { setNote({ text: 'Kept on this phone only.' }); steps.go('today'); }} testID="v4-no" /></>}>
       <T kind="hero">Legs and back, done.</T>
-      {did}
+      <T>{listed(TODAY.moves.map((m, i) => (i ? m.name.toLowerCase() : m.name)))}, in {TODAY.minutes} minutes.</T>
       <View style={[s.slip, { backgroundColor: look.mist, borderRadius: look.round }]}>
         <T kind="strong">Want this in your email?</T>
         <T>It’s a summary to keep, and it opens your training on any phone. No password.</T>
@@ -104,7 +104,7 @@ export function V4({ state }: { state: string }) {
         <T kind="title">You can’t open that inbox</T>
         <T>If you added a second way in, use it here.</T>
         {note ? <Slip key={note.text} text={note.text} tone={note.warn ? 'warn' : 'calm'} /> : null}
-        <View style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></View>
+        <Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair>
         <View><T kind="strong">Still have your old phone?</T><T>Form is open on it already. In Settings, under Emails, put in an address you can read. The next one goes there.</T></View>
         <View><T kind="strong">Neither?</T><T>Your email company can often give an old inbox back. Your training stays put while you ask.</T></View>
       </Page>
@@ -133,7 +133,7 @@ export function V4({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, stack: { gap: 12 }, pair: { flexDirection: 'row', gap: 10 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 8 }, did: { gap: 8 },
+  fill: { flex: 1 }, stack: { gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 8 }, did: { gap: 8 },
   slip: { padding: 20, gap: 10 }, offer: { alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 16 }, letter: { flexDirection: 'row', alignItems: 'center', gap: 14, borderWidth: 1.5, padding: 18, justifyContent: 'flex-start' },
   chip: { borderRadius: 24, paddingHorizontal: 18 }, search: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 24, paddingHorizontal: 18 }, found: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, justifyContent: 'flex-start' },
 });

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Code, Erase, Link, Page, Rise, SetNow, Slip, Switch, T, Tap, Top, useCode, useLook, useRoomy, useSession, useStage, useSteps, useSystem, WayBtn, You } from './kit';
+import { Btn, Code, Erase, Link, Page, Pair, Rise, SetNow, Slip, Switch, T, Tap, Top, useCode, useLook, useRoomy, useSession, useStage, useSteps, useSystem, WayBtn, You } from './kit';
 import { EMAIL, many, mask, PHONE } from './model';
 
 type At = 'today' | 'you' | 'place' | 'off' | 'newphone';
@@ -39,7 +39,7 @@ export function V2({ state }: { state: string }) {
   const code = useCode(EMAIL, undefined, () => start('your email'));
   const ways = (
     <Rise style={s.ways}>
-      <View style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></View>
+      <Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair>
       {mail ? <><T kind="small" color={look.soft}>We sent a code to {mask(EMAIL)}.</T><Code code={code} from="Mail" /></> : <WayBtn way="email" label="Email me a code" onPress={() => setMail(true)} />}
     </Rise>
   );
@@ -76,7 +76,7 @@ export function V2({ state }: { state: string }) {
         <View>
           {row('Weights in', units, () => setUnits((u) => (u === 'lb' ? 'kg' : 'lb')), 'v2-units')}
           <View style={s.row}><T style={s.fill}>Sound when rest ends</T><Switch label="Sound when rest ends" on={chime} onChange={setChime} /></View>
-          {row('If I get a new phone', moving ? `${many(goes.length, 'thing')} ${goes.length === 1 ? 'comes' : 'come'} along` : account === 'paused' ? 'Paused' : 'Nothing comes along', () => { setNote(null); steps.go('place'); }, 'v2-kept', true)}
+          {row('On a new phone', moving ? many(goes.length, 'thing') : account === 'paused' ? 'Paused' : 'Nothing yet', () => { setNote(null); steps.go('place'); }, 'v2-kept', true)}
         </View>
         {account === 'none' ? <Erase gone={gone} onGone={() => { setGone(true); setGoes([]); }} onBack={() => setGone(false)} /> : null}
       </Page>
@@ -96,7 +96,7 @@ export function V2({ state }: { state: string }) {
       {sure ? (
         <Rise style={s.ways}>
           <T>This can’t be undone. This phone will hold the only copy.</T>
-          <View style={s.pair}><Btn grow as="warn" label="Delete it" testID="v2-delete-yes" onPress={() => { setAccount('none'); setSure(false); setGoes([]); say('Account deleted. Your training is on this phone only.'); steps.go('place'); }} /><Btn grow as="outline" label="Keep it" onPress={() => setSure(false)} /></View>
+          <Pair><Btn grow as="warn" label="Delete it" testID="v2-delete-yes" onPress={() => { setAccount('none'); setSure(false); setGoes([]); say('Account deleted. Your training is on this phone only.'); steps.go('place'); }} /><Btn grow as="outline" label="Keep it" onPress={() => setSure(false)} /></Pair>
         </Rise>
       ) : null}
     </Page>
@@ -149,7 +149,7 @@ export function V2({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, pair: { flexDirection: 'row', gap: 10 }, ways: { gap: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 }, value: { flexShrink: 1, textAlign: 'right' }, option: { padding: 20, gap: 4 },
+  fill: { flex: 1 }, ways: { gap: 12 }, row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 58 }, value: { flexShrink: 1, textAlign: 'right' }, option: { padding: 20, gap: 4 },
   phones: { flexDirection: 'row', gap: 10 }, phonesTall: { gap: 12 }, phone: { flex: 1, borderWidth: 2, padding: 8, paddingBottom: 10, gap: 8 }, phoneName: { paddingVertical: 6 }, empty: { paddingHorizontal: 10, paddingVertical: 24 },
   piece: { minHeight: 52, paddingLeft: 14, paddingRight: 10, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 6 }, slot: { height: 52 },
 });

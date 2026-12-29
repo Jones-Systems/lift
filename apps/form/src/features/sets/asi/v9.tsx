@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Code, Erase, Link, Page, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Code, Erase, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
 import { ACCOUNT, CLASHES, EMAIL, many, NUMBER, PHONE, SAME_IN_BOTH, together, type Side } from './model';
 
 type At = 'today' | 'signin' | 'compare' | 'joined' | 'empty' | 'stopped' | 'home';
@@ -25,9 +25,9 @@ export function V9({ state }: { state: string }) {
         <T kind="title">Sign in, and nothing here is lost</T>
         <T>{gone ? 'This phone is empty, so your account simply opens.' : `The ${many(PHONE.workouts, 'workout')} on this phone wait until you’ve seen both sides.`}</T>
         {note ? <Slip key={note.text} text={note.text} tone={note.warn ? 'warn' : 'calm'} testID="v9-note" /> : null}
-        <View style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></View>
+        <Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair>
         {coding ? <Rise style={s.stack}><T>We sent a code to {code.sent.to}.</T><Code code={code} from={coding === 'email' ? 'Mail' : 'Messages'} shape="pair" /><Link label="Choose another way" onPress={() => setCoding(null)} /></Rise>
-          : <View style={s.pair}><WayBtn way="email" label="Email" shape="half" onPress={() => { code.again(EMAIL); setCoding('email'); }} /><WayBtn way="text" label="Text me" shape="half" onPress={() => { code.again(NUMBER); setCoding('text'); }} /></View>}
+          : <Pair><WayBtn way="email" label="Email" shape="half" onPress={() => { code.again(EMAIL); setCoding('email'); }} /><WayBtn way="text" label="Text me" shape="half" onPress={() => { code.again(NUMBER); setCoding('text'); }} /></Pair>}
       </Page>
       {system.sheet}
     </View>
@@ -43,11 +43,11 @@ export function V9({ state }: { state: string }) {
       {CLASHES.map((c) => (
         <View key={c.id} style={s.clash} accessibilityRole="radiogroup" accessibilityLabel={c.what}>
           <T kind="strong">{c.what}</T>
-          <View style={s.pair}>{(['phone', 'account'] as const).map((side) => { const on = picks[c.id] === side; return (
+          <Pair>{(['phone', 'account'] as const).map((side) => { const on = picks[c.id] === side; return (
             <Tap key={side} label={`${c[side]}, ${side === 'phone' ? c.phoneWhen : c.accountWhen}`} role="radio" on={on} onPress={() => { setPicks({ ...picks, [c.id]: side }); setChanged(c.id); }} testID={`v9-${c.id}-${side}`} style={[s.side, { borderRadius: look.round, backgroundColor: on ? look.mist : 'transparent', borderColor: on ? look.act : look.mistDeep }]}>
               <View style={s.sideTop}><T kind="strong" style={s.shrink}>{c[side]}</T>{on ? <Icon name="check" size={18} color={look.act} /> : null}</View><T kind="small" color={look.soft}>{side === 'phone' ? c.phoneWhen : c.accountWhen}</T>
             </Tap>
-          ); })}</View>
+          ); })}</Pair>
           <T kind="small" color={look.soft}>{changed === c.id && picks[c.id] !== c.pick ? 'Your choice.' : picks[c.id] === c.pick ? `Form’s pick. ${c.why}` : 'Your choice.'}</T>
         </View>
       ))}
@@ -100,7 +100,7 @@ export function V9({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, stack: { gap: 12 }, pair: { flexDirection: 'row', gap: 10 }, sums: { flexDirection: 'row', gap: 20 }, clash: { gap: 8 },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, stack: { gap: 12 }, sums: { flexDirection: 'row', gap: 20 }, clash: { gap: 8 },
   side: { flex: 1, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12 }, sideTop: { flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'space-between' },
   bar: { height: 10, borderRadius: 5, overflow: 'hidden' }, barOn: { height: 10, borderRadius: 5 }, count: { flexDirection: 'row', alignItems: 'center', gap: 14 },
 });

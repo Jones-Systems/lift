@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Erase, Link, Page, Rise, SetNow, Slip, T, Tap, Tick, Top, useLook, useSession, useStage, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Erase, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Tick, Top, useLook, useSession, useStage, useSteps, useSystem, WayBtn } from './kit';
 import { many, PHONE, wordsFor } from './model';
 
 type At = 'today' | 'words' | 'moving' | 'done' | 'noold' | 'after';
@@ -59,10 +59,10 @@ export function V6({ state }: { state: string }) {
             ) : (
               <Rise style={s.stack}>
                 <T>Does the new phone say <T kind="strong">{words.join(', ')}</T>? Only say yes if it’s in your hand.</T>
-                <View style={s.pair}>
+                <Pair>
                   <Btn grow label="Yes, it does" onPress={() => { setMoved(0); steps.go('moving'); }} testID="v6-match" />
                   <Btn grow as="raise" label="No" onPress={() => { setOld('open'); setRound((n) => n + 1); setNote({ text: 'Stopped. Nothing left your old phone. Here are new words.', warn: true }); }} testID="v6-nomatch" />
-                </View>
+                </Pair>
               </Rise>
             )}
           </View>
@@ -89,7 +89,7 @@ export function V6({ state }: { state: string }) {
         <View>{THEN.map((x) => (
           <Tap key={x.id} label={`${x.name}. ${x.detail}`} role="radio" on={then === x.id} onPress={() => { setNote(null); setJoining(x.id === 'both'); setThen(x.id === 'both' ? null : x.id); }} testID={`v6-then-${x.id}`} style={s.then}><Tick on={then === x.id} /><View style={s.fill}><T kind="name">{x.name}</T><T color={look.soft}>{x.detail}</T></View></Tap>
         ))}</View>
-        {joining ? <Rise style={s.pair}><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Rise> : null}
+        {joining ? <Rise><Pair><WayBtn way="apple" shape="half" onPress={() => system.ask('apple')} /><WayBtn way="google" shape="half" onPress={() => system.ask('google')} /></Pair></Rise> : null}
         {note ? <Slip key={note.text} text={note.text} tone="warn" testID="v6-note" /> : null}
         {then ? <Slip key={then} text={then === 'clear' ? 'Form will be cleared from it. You can undo this until you leave this page.' : then === 'both' ? 'Both phones are in your account now.' : 'It stays as it is.'} onUndo={() => setThen(null)} testID="v6-then" /> : null}
       </Page>
@@ -129,6 +129,6 @@ export function V6({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, stack: { gap: 12 }, pair: { flexDirection: 'row', gap: 10 }, old: { padding: 20, gap: 12 }, part: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52 },
+  fill: { flex: 1 }, stack: { gap: 12 }, old: { padding: 20, gap: 12 }, part: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52 },
   then: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, paddingVertical: 12, justifyContent: 'flex-start' },
 });

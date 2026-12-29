@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Code, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useRoomy, useSession, useSteps, useSystem, WayBtn, You } from './kit';
+import { Btn, Code, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Top, useCode, useLook, useRoomy, useSession, useSteps, useSystem, WayBtn, You } from './kit';
 import { bestToAdd, EMAIL, KEYS, LOSSES, many, NEW_NUMBER, NUMBER, PHONE, readContact, stillWork, type Key, type Loss } from './model';
 
 type At = 'today' | 'ways' | 'add';
@@ -71,14 +71,14 @@ export function V8({ state }: { state: string }) {
             ); })}</View>
             {best && (left.length < 2 || !lost.length) ? (
               <View style={s.stackTight}>
-                {lost.length ? <T kind="strong">{left.length ? 'Add one more while you’re in' : 'Add one now, and you wouldn’t be'}</T> : null}
-                {best === 'apple' ? <View style={s.pair}><WayBtn way="apple" shape="half" label="Add Apple" onPress={() => add('apple')} testID="v8-best" /><WayBtn way="google" shape="half" label="Add Google" onPress={() => add('google')} testID="v8-best-google" /></View> : <Btn as="soft" label={`Add ${KEYS[best].name}`} onPress={() => add(best)} testID="v8-best" />}
+                <T kind="strong">{!lost.length ? 'Add another way in' : left.length ? 'Add one more while you’re in' : 'Add one now, and you wouldn’t be'}</T>
+                {best === 'apple' ? <Pair><WayBtn way="apple" shape="half" onPress={() => add('apple')} testID="v8-best" /><WayBtn way="google" shape="half" onPress={() => add('google')} testID="v8-best-google" /></Pair> : <Btn as="soft" label={`Add ${KEYS[best].name}`} onPress={() => add(best)} testID="v8-best" />}
               </View>
             ) : null}
             {lost.length ? <Link center label="Put it all back" onPress={() => { setLost([]); setNote(null); }} testID="v8-reset" /> : checked === 'ask' ? (
               <View style={[s.ask, { backgroundColor: look.mist, borderRadius: look.round }]}>
                 <T style={s.askText}>Is {NUMBER} still your number?</T>
-                <View style={s.pair}><Btn grow as="raise" label="Yes" onPress={() => { setChecked('yes'); setNote({ text: 'Good. We’ll ask again in a few months.', undo: () => { setChecked('ask'); setNote(null); } }); }} testID="v8-same" /><Btn grow as="raise" label="It changed" onPress={() => { setChecked('changed'); setAdding('text'); setText(''); setSending(false); steps.go('add'); }} testID="v8-changed" /></View>
+                <Pair><Btn grow as="raise" label="Yes" onPress={() => { setChecked('yes'); setNote({ text: 'Good. We’ll ask again in a few months.', undo: () => { setChecked('ask'); setNote(null); } }); }} testID="v8-same" /><Btn grow as="raise" label="It changed" onPress={() => { setChecked('changed'); setAdding('text'); setText(''); setSending(false); steps.go('add'); }} testID="v8-changed" /></Pair>
               </View>
             ) : null}
           </>
@@ -90,7 +90,7 @@ export function V8({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, shrink: { flexShrink: 1 }, stack: { gap: 14 }, stackTight: { gap: 8 }, pair: { flexDirection: 'row', gap: 10 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, half: { flexBasis: '47%', flexGrow: 1 },
+  fill: { flex: 1 }, shrink: { flexShrink: 1 }, stack: { gap: 14 }, stackTight: { gap: 8 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, half: { flexBasis: '47%', flexGrow: 1 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 }, headTall: { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }, chip: { borderRadius: 24, paddingHorizontal: 18, flexBasis: '47%', flexGrow: 1, flexDirection: 'row', alignItems: 'center' },
   key: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60 }, dot: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   ask: { padding: 16, gap: 12 }, askText: { paddingHorizontal: 2 }, sample: { alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 16 },

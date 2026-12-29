@@ -1,14 +1,18 @@
 import { describe, expect, test } from '@jest/globals';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SignInSet } from '../../src/features/sets/asi';
 import { ACCOUNT, bestToAdd, check, codeOf, PHONE, readContact, readTicket, routes, send, stillWork, ticketText, TICKET, together, VERSIONS } from '../../src/features/sets/asi/model';
 import { MotionProvider } from '../../src/features/shared/motionProvider';
+import { findGalleryPage, galleryPages } from '../../src/gallery/registry';
 
 const METRICS = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 44, bottom: 34, left: 0, right: 0 } };
-const open = (version: number, state?: string) => render(
-  <SafeAreaProvider initialMetrics={METRICS}><MotionProvider reduceMotion><SignInSet version={version} state={state} /></MotionProvider></SafeAreaProvider>,
-);
+/** Opens a take and waits for its lettering, which loads first. */
+async function open(version: number, state?: string) {
+  const view = await render(<SafeAreaProvider initialMetrics={METRICS}><MotionProvider reduceMotion><SignInSet version={version} state={state} /></MotionProvider></SafeAreaProvider>);
+  await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThan(0));
+  return view;
+}
 
 describe('signing in, ten takes', () => {
   test('the rules for codes, addresses, tickets and ways back in', () => {
@@ -28,10 +32,15 @@ describe('signing in, ten takes', () => {
     expect(together(PHONE.workouts, ACCOUNT.workouts)).toBe(53);
   });
 
+  test('has a gallery page that leaves the order of the others alone', () => {
+    const ids = galleryPages.map((page) => page.id);
+    expect(findGalleryPage('set-asi')?.title).toBe('Signing in: ten takes');
+    expect(ids.indexOf('onboarding-v3')).toBe(ids.indexOf('workout-delight') + 1);
+  });
+
   test.each(VERSIONS.map((version, i) => [i + 1, version.states] as const))('version %i opens in every state', async (version, states) => {
     for (const state of states) {
       const view = await open(version, state);
-      expect(screen.getAllByRole('button').length).toBeGreaterThan(0);
       await view.unmount();
     }
   });

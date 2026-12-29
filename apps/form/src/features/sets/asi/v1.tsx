@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Home } from './home';
-import { Btn, Code, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Tick, Top, useCode, useLook, useSession, useStage, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Code, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Tick, Top, useCode, useLook, useSession, useStage, useSteps, useSystem, WayBtn } from './kit';
 import { ACCOUNT, EMAIL, many, PHONE, readContact, type Way } from './model';
 import { Person } from './Person';
 import type { FirstMove } from './personProps';
@@ -22,7 +22,7 @@ export function V1({ state }: { state: string }) {
   const many6 = steps.at === 'later' || state === 'later';
   const system = useSystem(() => { setNote(null); steps.go(steps.at === 'return' ? 'in' : 'moved'); }, (way) => setNote(`${way === 'apple' ? 'Apple' : 'Google'} didn’t finish. ${steps.at === 'return' ? 'Try again, or pick another way.' : 'Nothing changed on this phone.'}`));
   const pick = (way: Way) => { if (way === 'apple' || way === 'google') system.ask(way); else steps.go('return'); };
-  const waysIn = <Rise style={s.ways}><View style={s.pair}><WayBtn way="apple" shape="half" onPress={() => pick('apple')} /><WayBtn way="google" shape="half" onPress={() => pick('google')} /></View><WayBtn way="email" label="Email or mobile number" onPress={() => pick('email')} /></Rise>;
+  const waysIn = <Rise style={s.ways}><Pair><WayBtn way="apple" shape="half" onPress={() => pick('apple')} /><WayBtn way="google" shape="half" onPress={() => pick('google')} /></Pair><WayBtn way="email" label="Email or mobile number" onPress={() => pick('email')} /></Rise>;
 
   if (steps.at === 'open') return (
     <View style={s.fill}>
@@ -67,7 +67,7 @@ export function V1({ state }: { state: string }) {
     <Page top={<Top />} foot={<Btn label="Back to today" onPress={() => steps.swap('in')} />}>
       <T kind="hero">In your account now.</T>
       {(many6 ? [many(PHONE.workouts, 'workout'), many(PHONE.weights, 'weight') + ' you lift', 'Your plan'] : [`${m.name}, ${m.reps} reps`]).map((what, i) => <Rise key={what} delay={i * 90} style={s.line}><Tick on /><T kind="strong">{what}</T></Rise>)}
-      <T color={look.soft}>They’re on this phone too, so Form still works with no signal.</T>
+      <T color={look.soft}>{many6 ? 'They’re' : 'It’s'} on this phone too, so Form still works with no signal.</T>
       <Slip text="Changed your mind?" icon="undo-2" undo="Take it back out" onUndo={() => { setNote('Taken back out. It’s on this phone only again.'); steps.swap(many6 ? 'later' : 'today'); }} testID="v1-out" />
     </Page>
   );
@@ -94,7 +94,7 @@ export function V1({ state }: { state: string }) {
               <T kind="title">Six workouts, on this phone only.</T>
               <T>If the phone goes, they go. Keep them in an account too?</T>
               {ways ? waysIn : <Btn label="Keep them safer" onPress={() => setWays(true)} testID="v1-safer" />}
-              <View style={s.pair}><Link label="Ask in a month" onPress={() => setAsked('month')} testID="v1-month" /><Link label="Don’t ask again" onPress={() => setAsked('never')} testID="v1-never" /></View>
+              <Pair><Link label="Ask in a month" onPress={() => setAsked('month')} testID="v1-month" /><Link label="Don’t ask again" onPress={() => setAsked('never')} testID="v1-never" /></Pair>
             </View>
           ) : <Slip text={asked === 'month' ? 'We’ll ask once more in a month.' : 'We won’t ask again. It’s in Settings if you want it.'} onUndo={() => setAsked('ask')} testID="v1-asked" />
         ) : <><T kind="title">{empty ? 'Start whenever you like.' : 'One set down.'}</T>{empty ? null : <View style={s.line}><Tick on /><T kind="strong">{m.name}, {m.reps} reps</T></View>}</>}
@@ -114,7 +114,7 @@ function Return({ onBack, ask, note, onIn }: { onBack: () => void; ask: (way: 'a
     <Page top={<Top back="First set" onBack={onBack} />}>
       <T kind="title">Welcome back. How did you get in last time?</T>
       {note ? <Slip key={note} text={note} tone="warn" /> : null}
-      <View style={s.pair}><WayBtn way="apple" shape="half" last={false} onPress={() => ask('apple')} /><WayBtn way="google" shape="half" onPress={() => ask('google')} /></View>
+      <Pair><WayBtn way="apple" shape="half" last={false} onPress={() => ask('apple')} /><WayBtn way="google" shape="half" onPress={() => ask('google')} /></Pair>
       {told ? <Slip text="That message says you used Apple." icon="mail" /> : null}
       <Field label="Email or mobile number" value={text} onChange={(x) => { setText(x); setSent(false); setCoding(false); }} placeholder={EMAIL} autoCapitalize="none" autoComplete="email" keyboardType="email-address" testID="v1-contact" />
       {coding ? <><T kind="small" color={look.soft}>If that’s yours, the code is on its way.</T><Code code={code} from={contact.kind === 'number' ? 'Messages' : 'Mail'} /></> : (
@@ -131,7 +131,7 @@ function Return({ onBack, ask, note, onIn }: { onBack: () => void; ask: (way: 'a
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, panel: { gap: 8 }, pair: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' }, ways: { gap: 10 },
+  fill: { flex: 1 }, panel: { gap: 8 }, ways: { gap: 10 },
   set: { flexDirection: 'row', alignItems: 'center', gap: 14 }, line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 40 },
   choice: { paddingHorizontal: 20, paddingVertical: 16, gap: 2 }, later: { padding: 20, gap: 14 },
 });

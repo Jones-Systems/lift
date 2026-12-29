@@ -4,7 +4,7 @@ import { useFonts } from 'expo-font';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { SimulatedChrome, TabBar } from '../../../variants/a/frame';
+import { SimulatedChrome } from '../../../variants/a/frame';
 import { useTextScale } from '../../../variants/a/theme';
 import { Icon, type IconName } from '../../shared/icons';
 import { size, system, type Kind, type Look } from './look';
@@ -56,9 +56,11 @@ export function Tap({ label, onPress, style, children, testID, role = 'button', 
       style={({ pressed }) => [s.tap, style, pressed && s.pressed]}>{children}</Pressable>
   );
 }
+/** Two things beside each other, or one above the other once text is large. */
+export function Pair({ children }: { children: ReactNode }) { return <View style={useRoomy() ? s.pair : s.pairTall}>{children}</View>; }
 type ButtonLook = 'solid' | 'soft' | 'outline' | 'raise' | 'warn';
 export function Btn({ label, onPress, as = 'solid', icon, grow, disabled, testID, style }: { label: string; onPress: () => void; as?: ButtonLook; icon?: IconName; grow?: boolean; disabled?: boolean; testID?: string; style?: StyleProp<ViewStyle> }) {
-  const look = useLook();
+  const look = useLook(), roomy = useRoomy();
   const fill: Record<ButtonLook, ViewStyle> = {
     // Standard buttons keep the lip they have in the app today.
     solid: { backgroundColor: look.act, ...(look.actLip === look.act ? null : { borderBottomWidth: 4, borderBottomColor: look.actLip }) },
@@ -66,7 +68,7 @@ export function Btn({ label, onPress, as = 'solid', icon, grow, disabled, testID
   };
   const color = disabled ? look.soft : as === 'solid' ? look.onAct : as === 'warn' ? look.raise : look.ink;
   return (
-    <Tap label={label} onPress={onPress} disabled={disabled} testID={testID} style={[s.button, { borderRadius: look.buttonRound }, fill[as], disabled && { backgroundColor: look.mist, borderBottomColor: look.mist }, grow && s.grow, style]}>
+    <Tap label={label} onPress={onPress} disabled={disabled} testID={testID} style={[s.button, { borderRadius: look.buttonRound }, fill[as], disabled && { backgroundColor: look.mist, borderBottomColor: look.mist }, grow && roomy && s.grow, style]}>
       {icon ? <Icon name={icon} size={20} color={color} /> : null}
       <T kind="button" color={color} center style={s.shrink}>{label}</T>
     </Tap>
@@ -158,14 +160,14 @@ export function Field({ label, value, onChange, big, hideLabel, testID, onSubmit
     <View style={[s.field, style]}>
       {hideLabel ? null : <T kind="small" color={look.soft}>{label}</T>}
       <TextInput {...rest} testID={testID} accessibilityLabel={label} value={value} onChangeText={onChange} onSubmitEditing={onSubmit} placeholderTextColor={look.soft} allowFontScaling={false}
-        style={[s.input, { fontFamily: kind.fontFamily, fontSize: (big ? 21 : 18) * k, color: look.ink, backgroundColor: look.raise, borderColor: error ? look.warn : look.mistDeep, borderRadius: look.round * 0.7 }, big && s.inputBig]} />
+        style={[s.input, { fontFamily: kind.fontFamily, fontSize: (big ? 21 : 18) * k, color: look.ink, backgroundColor: look.raise, borderColor: error ? look.warn : look.mistDeep, outlineColor: error ? look.warn : look.act, borderRadius: look.round * 0.7 }, big && s.inputBig]} />
     </View>
   );
 }
 
 /** One code on its way: what was sent, what was typed, and what came of it. */
 export function useCode(to: string, start?: Partial<Sent>, onOk?: () => void, /** Opens with this already typed. */ given = '') {
-  const [sent, setSent] = useState<Sent>(() => ({ ...send(to), ...start })), [typed, setTyped] = useState(given), [result, setResult] = useState<Checked | null>(() => (given ? check(send(to), given) : null));
+  const [sent, setSent] = useState<Sent>(() => ({ ...send(to), ...start })), [typed, setTyped] = useState(given), [result, setResult] = useState<Checked | null>(() => (given ? check({ ...send(to), ...start }, given) : null));
   const enter = (raw: string) => {
     let code = raw.replace(/\D/g, '');
     // Typing over a code that was turned down starts a fresh one.
@@ -202,7 +204,7 @@ export function Code({ code, from, shape = 'cells' }: { code: CodeState; from: '
       {code.problem ? <T kind="small" color={look.warn} accessibilityLiveRegion="assertive" testID="asi-code-problem">{code.problem}</T> : null}
       {code.result === 'ok' ? null : (
         <View style={s.offers}>
-          {code.result === 'stop' ? null : offer(codeOf(code.sent))}
+          {code.result === 'stop' || (code.result === 'old' && code.sent.stale) ? null : offer(codeOf(code.sent))}
           {code.sent.round > 0 ? offer(codeOf(code.sent, 1), true) : null}
           <Link label="Send a new one" testID="asi-code-again" onPress={() => code.again()} />
         </View>
@@ -221,10 +223,10 @@ export function Mark({ way, box = 20, color }: { way: Way; box?: number; color: 
 }
 /** One way in. Apple and Google are always the same size and weight as each other. */
 export function WayBtn({ way, onPress, label, shape = 'wide', last, testID }: { way: Way; onPress: () => void; label?: string; shape?: 'wide' | 'half' | 'plain'; /** This phone remembers it. */ last?: boolean; testID?: string }) {
-  const look = useLook(), brand = way === 'apple' || way === 'google', text = label ?? (shape === 'half' ? WAY_NAME[way] : way === 'text' ? 'Text me a code' : way === 'email' ? 'Use my email' : `Continue with ${WAY_NAME[way]}`);
+  const look = useLook(), roomy = useRoomy(), brand = way === 'apple' || way === 'google', text = label ?? (shape === 'half' ? WAY_NAME[way] : way === 'text' ? 'Text me a code' : way === 'email' ? 'Use my email' : `Continue with ${WAY_NAME[way]}`);
   return (
     <Tap label={last ? `${text}, used last time` : text} onPress={onPress} testID={testID ?? `asi-way-${way}`}
-      style={[s.way, { borderRadius: look.buttonRound }, brand ? { backgroundColor: look.raise, borderWidth: 1.5, borderColor: look.ink } : { backgroundColor: look.mist }, shape === 'half' && s.grow, shape === 'plain' && s.wayPlain]}>
+      style={[s.way, { borderRadius: look.buttonRound }, brand ? { backgroundColor: look.raise, borderWidth: 1.5, borderColor: look.ink } : { backgroundColor: look.mist }, shape === 'half' && roomy && s.grow, shape === 'plain' && s.wayPlain]}>
       <Mark way={way} color={look.ink} /><T kind="button" style={s.shrink}>{text}</T>
       {last ? <T kind="small" color={look.soft}>Last time</T> : null}
     </Tap>
@@ -263,7 +265,7 @@ export function Erase({ gone, onGone, onBack, what = `${many(PHONE.workouts, 'wo
   return (
     <Rise style={[s.erase, { backgroundColor: look.warnMist, borderRadius: look.round }]}>
       <T>{what} would go for good. Nobody else has a copy.</T>
-      <View style={s.pair}><Btn grow as="warn" label="Remove it" testID="asi-erase-yes" onPress={onGone} /><Btn grow as="outline" label="Keep it" onPress={() => setAsking(false)} /></View>
+      <Pair><Btn grow as="warn" label="Remove it" testID="asi-erase-yes" onPress={onGone} /><Btn grow as="outline" label="Keep it" onPress={() => setAsking(false)} /></Pair>
     </Rise>
   );
 }
@@ -277,18 +279,20 @@ export function useSession(start = 0) {
   return { name: NEXT.name, minutes: NEXT.minutes, done, total: plan.length, now: plan[done] ?? null, moves: NEXT.moves, log: () => setDone((n) => Math.min(plan.length, n + 1)), undo: () => setDone((n) => Math.max(0, n - 1)), set: setDone };
 }
 export type Session = ReturnType<typeof useSession>;
-/** The set in hand. The numbers and the button keep their places; the sets go sideways. */
+/** The set in hand. The numbers and the button keep their places, with room for Undo already there; the sets go sideways. */
 export function SetNow({ session }: { session: Session }) {
   const look = useLook(), { now, done, total } = session;
   return (
     <View style={s.set}>
-      <T kind="name">{now ? now.name : `${session.name}, done`}</T>
-      <T kind="body" color={look.soft}>{now ? `Set ${now.set} of ${now.sets} · ${now.reps} reps${now.weight ? ` · ${now.weight}` : ''}` : `${many(total, 'set')} logged`}</T>
-      <View style={s.pips} importantForAccessibility="no-hide-descendants" aria-hidden>{Array.from({ length: total }, (_, i) => <View key={i} style={[s.pip, { backgroundColor: i < done ? look.act : look.mistDeep }]} />)}</View>
-      <View style={s.pair}>
-        <Btn grow label={now ? 'Log this set' : 'All logged'} disabled={!now} onPress={session.log} testID="asi-log" />
-        {done ? <Link label="Undo" onPress={session.undo} testID="asi-log-undo" /> : null}
+      <View style={s.setTop}>
+        <View style={s.fill}>
+          <T kind="name">{now ? now.name : `${session.name}, done`}</T>
+          <T kind="body" color={look.soft}>{now ? `Set ${now.set} of ${now.sets} · ${now.reps} reps${now.weight ? ` · ${now.weight}` : ''}` : `${many(total, 'set')} logged`}</T>
+        </View>
+        <View style={s.setUndo}>{done ? <Link label="Undo" onPress={session.undo} testID="asi-log-undo" /> : null}</View>
       </View>
+      <View style={s.pips} importantForAccessibility="no-hide-descendants" aria-hidden>{Array.from({ length: total }, (_, i) => <View key={i} style={[s.pip, { backgroundColor: i < done ? look.act : look.mistDeep }]} />)}</View>
+      <Btn label={now ? 'Log this set' : 'All logged'} disabled={!now} onPress={session.log} testID="asi-log" />
     </View>
   );
 }
@@ -318,6 +322,6 @@ const s = StyleSheet.create({
   way: { minHeight: size.button, paddingHorizontal: 18, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, wayPlain: { justifyContent: 'flex-start' },
   sheetBack: { justifyContent: 'flex-end' }, sheet: { backgroundColor: system.sheet, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 28, paddingHorizontal: 24, gap: 14, alignItems: 'center' },
   sheetButton: { alignSelf: 'stretch', borderRadius: 14, minHeight: 52, alignItems: 'center' },
-  erase: { padding: 18, gap: 14 }, pair: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  set: { gap: 8 }, pips: { flexDirection: 'row', gap: 5, marginVertical: 6 }, pip: { flex: 1, height: 8, borderRadius: 4 },
+  erase: { padding: 18, gap: 14 }, pair: { flexDirection: 'row', gap: 10 }, pairTall: { gap: 10 },
+  set: { gap: 8 }, setTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 }, setUndo: { minWidth: 52, alignItems: 'flex-end' }, pips: { flexDirection: 'row', gap: 5, marginVertical: 6 }, pip: { flex: 1, height: 8, borderRadius: 4 },
 });

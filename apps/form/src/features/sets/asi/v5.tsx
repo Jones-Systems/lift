@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Home } from './home';
-import { Btn, Code, Erase, Field, Link, Page, Rise, SetNow, Slip, T, Tap, Tick, Top, useCode, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
+import { Btn, Code, Erase, Field, Link, Page, Pair, Rise, SetNow, Slip, T, Tap, Tick, Top, useCode, useLook, useSession, useSteps, useSystem, WayBtn } from './kit';
 import { ACCOUNT, EMAIL, HAVE, listed, many, NUMBER, PHONE, readContact, routes, type Have } from './model';
 
 type At = 'open' | 'have' | 'route' | 'try' | 'found' | 'empty' | 'none' | 'next' | 'today';
@@ -61,7 +61,7 @@ export function V5({ state }: { state: string }) {
   if (steps.at === 'route') return (
     <View style={s.fill}>
       <Page top={<Top onBack={() => steps.go('have')} />} foot={now ? <Btn label={START[now].go} onPress={() => tryIt(now)} testID="v5-go" /> : <Btn label="Get help from a person" onPress={() => steps.go('none')} testID="v5-person" />}>
-        <Tap label={`You have ${listed(have.map((x) => HAVE[x].say))}. Change this`} onPress={() => steps.go('have')} testID="v5-change" style={s.said}><T color={look.soft}>You have {listed(have.map((x) => HAVE[x].say))}. <T kind="strong" color={look.act}>Change</T></T></Tap>
+        <Tap label={`You have ${listed(routes(have).map((x) => HAVE[x].say))}. Change this`} onPress={() => steps.go('have')} testID="v5-change" style={s.said}><T color={look.soft}>You have {listed(routes(have).map((x) => HAVE[x].say))}. <T kind="strong" color={look.act}>Change</T></T></Tap>
         <T kind="hero">{now ? START[now].title : 'That’s everything on your list.'}</T>
         <T>{now ? START[now].why : 'There’s still a way. A person can look with you.'}</T>
         {note ? <Slip key={note.text} text={note.text} tone={note.warn ? 'warn' : 'calm'} /> : null}
@@ -79,7 +79,7 @@ export function V5({ state }: { state: string }) {
           <T>Open Form on it. It will ask, “Let a new phone in?” Say yes there, and this one opens.</T>
           <View style={[s.other, { backgroundColor: look.mist, borderRadius: look.round }]}>
             <T kind="small" color={look.soft}>On your old phone</T><T kind="strong">Let a new phone in?</T>
-            <View style={s.pair}><Btn grow label="Yes, it’s me" onPress={() => land('phone')} testID="v5-old-yes" /><Btn grow as="outline" label="No" onPress={() => { setTried((was) => [...was, 'phone']); setNote({ text: 'Your old phone said no, so nothing was opened.', warn: true }); steps.go('route'); }} testID="v5-old-no" /></View>
+            <Pair><Btn grow label="Yes, it’s me" onPress={() => land('phone')} testID="v5-old-yes" /><Btn grow as="outline" label="No" onPress={() => { setTried((was) => [...was, 'phone']); setNote({ text: 'Your old phone said no, so nothing was opened.', warn: true }); steps.go('route'); }} testID="v5-old-no" /></Pair>
           </View>
         </>
       ) : (
@@ -153,6 +153,6 @@ export function V5({ state }: { state: string }) {
 }
 
 const s = StyleSheet.create({
-  fill: { flex: 1 }, stack: { gap: 12 }, pair: { flexDirection: 'row', gap: 10 }, wrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  fill: { flex: 1 }, stack: { gap: 12 }, wrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   have: { flexDirection: 'row', alignItems: 'center', minHeight: 62, gap: 14 }, said: { justifyContent: 'center' }, other: { padding: 20, gap: 12 }, sample: { alignSelf: 'flex-start', borderRadius: 24, paddingHorizontal: 16 },
 });
