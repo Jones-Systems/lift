@@ -1,7 +1,7 @@
 // 9. Layout 2, led by the figure. The upper half is the body in soft light, showing the movement you point at; the snack
 // is a white sheet that lies over it and rises when touched. Light and one soft shadow do the work of colour.
 import { useEffect, useState } from 'react';
-import { Animated, Pressable, ScrollView, View } from 'react-native';
+import { Animated, Pressable, ScrollView, View, type ViewStyle } from 'react-native';
 import { clock, dayName, SNACK, TODAY } from './data';
 import { Btn, Chip, Enter, Fill, IconBtn, k, Leave, LengthChips, LogBtn, LogSteps, Month, Note, Row, T, useEased, useEnv, useSnack, useWork, WeekRow } from './kit';
 import { SNACK_WORDS, useLead } from './lead';
@@ -10,6 +10,8 @@ import { Felt, Figure, Screen, setsLine, useFinish } from './parts';
 import { useToday } from './state';
 
 const LIGHT = c.paper, FLOOR = '#d5e2e1', MAT = '#eef3f1';
+/** The same soft light the figure stands in, for the moment the figure steps aside. */
+const FADE = { backgroundImage: `linear-gradient(${LIGHT} 45%, ${FLOOR})`, experimental_backgroundImage: `linear-gradient(${LIGHT} 45%, ${FLOOR})` } as ViewStyle;
 const sheet = { backgroundColor: c.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, shadowColor: c.ink, shadowOpacity: 0.12, shadowRadius: 24, shadowOffset: { width: 0, height: -6 }, elevation: 8 } as const;
 export function V9() { const { s } = useToday(); return s.view === 'workout' ? <Work /> : s.view === 'snack' ? <Snack /> : s.view === 'finish' ? <Finish /> : <Home />; }
 
@@ -20,7 +22,7 @@ function Home() {
   return (
     <Screen flush>
       <View style={{ flex: 1, backgroundColor: FLOOR }}>
-        {change && tight ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: head, backgroundColor: LIGHT }} /> : <Figure move={showing} ground={LIGHT} to={FLOOR} mat={MAT} above={head} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: risen ? high - 30 : workout ? (short ? 150 : 196) + low : 80 + low }} />}
+        {change && tight ? <View style={[{ position: 'absolute', top: 0, left: 0, right: 0, height: head + 90 }, FADE]} /> : <Figure move={showing} ground={LIGHT} to={FLOOR} mat={MAT} above={head} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: risen ? high - 30 : workout ? (short ? 150 : 196) + low : 80 + low }} />}
         <View pointerEvents="box-none" style={{ paddingTop: top }} onLayout={(e) => setHead(e.nativeEvent.layout.height)}>
           <Row gap={0} style={{ paddingHorizontal: 8 }}><WeekRow plain style={k.fill} /></Row>
           {month ? <Enter y={-10} style={{ paddingHorizontal: 12, backgroundColor: c.paper }}><Month high={44} onPick={(d) => { act({ type: 'select', date: d }); setMonth(false); }} /></Enter> : null}
