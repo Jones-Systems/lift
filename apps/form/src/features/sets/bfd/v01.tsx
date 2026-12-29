@@ -30,7 +30,7 @@ function launch(start: string | null): State {
 const applied = (pieces: readonly Piece[], fix: State['fix']): readonly Piece[] => pieces.map((p) => { const k = p.text.toLowerCase(); return k in fix ? { text: p.text, ...(fix[k] ? { item: fix[k]! } : null) } : p; });
 
 export function Note({ start }: TakeProps) {
-  const kept = useKept<State>(() => launch(start)), { now, change, go } = kept, lead = now.prefs.lead;
+  const kept = useKept<State>(() => launch(start)), { short, big } = useLook(), { now, change, go } = kept, lead = now.prefs.lead;
   const real = now.day.filter((e) => !e.maybe && !e.plain), sum = add(...real.map((e) => total(itemsOf(e.pieces)))), had = new Set(now.day.map((e) => e.at));
   const pieces = applied(read(now.text), now.fix), writing = now.text.trim() !== '';
   const keep = (plain: boolean) => {
@@ -44,15 +44,22 @@ export function Note({ start }: TakeProps) {
         <V s="px22 pt18 pb16 g18">
           <Head note={`${TRAINING.today} at ${TRAINING.at}`} title="Thursday, so far" choices={() => go('choices')} />
           {now.day.length || writing ? null : <T r="lead" c="soft">Nothing written yet. A few words is plenty, and an empty day is fine too.</T>}
-          {now.day.map((e) => <Line key={e.id} e={e} lead={lead} kept={kept} />)}
+          {/* On a small screen the earlier lines step aside while you write. */}
+          {writing && (short || big) ? null : now.day.map((e) => <Line key={e.id} e={e} lead={lead} kept={kept} />)}
           {writing ? <Draft kept={kept} pieces={pieces} onKeep={() => keep(false)} onPlain={() => keep(true)} /> : null}
           {!writing && real.length ? (
             <V s="g10 pt4">
-              <T r="head">{lead === 'words' ? cap(`${say(sum, lead)} so far`) : cap(`${say(sum, lead, false)} so far`)}</T>
-              {had.has('dinner') ? null : had.has('lunch') ? <RoundOut kept={kept} /> : <T c="soft">Protein, guessed from your words. Tap a line to put it right.</T>}
+              {real.length > 1 ? <T r="head">{lead === 'words' ? cap(`${say(sum, lead)} so far`) : cap(`${say(sum, lead, false)} so far`)}</T> : null}
+              {had.has('dinner') ? null : had.has('lunch') ? <RoundOut kept={kept} /> : <T c="soft">That’s protein, guessed from your words. Tap the line to put it right.</T>}
             </V>
           ) : null}
-          {writing ? null : <Link id="v1-week" label="Read the last week" icon="chevron-right" onPress={() => go('week')} />}
+          {writing ? null : (
+            <V s="g6 pt12">
+              <T r="head" c="soft">Wednesday</T>
+              <T c="soft">Oatmeal with milk and nuts. Chicken salad with cheese. Spaghetti with meat sauce.</T>
+              <V s="row wrap gx24"><Link id="v1-yesterday" label="Have the chicken salad again" icon="repeat" onPress={() => change({ text: mealWords('chicken'), at: had.has('lunch') ? 'dinner' : 'lunch', fix: {}, open: null })} /><Link id="v1-week" label="Read the last week" icon="chevron-right" onPress={() => go('week')} /></V>
+            </V>
+          )}
         </V>
       )}
     </Frame>
@@ -76,7 +83,7 @@ function Line({ e, lead, kept }: { e: Entry; lead: Lead; kept: Kept<State> }) {
 }
 
 const SWAPS = ['beans', 'chicken', 'tofu', 'egg', 'cod'];
-const ScrollChips = ({ words, children }: { words: string; children: ReactNode }) => <V s="g8"><T r="small" c="soft">{words}</T><V s="mx-16 hide"><Side flush gap="g8">{children}</Side></V></V>;
+const ScrollChips = ({ words, children }: { words: string; children: ReactNode }) => <V s="g8"><T r="small" c="soft">{words}</T><V s="mx-22"><Side flush gap="g8">{children}</Side></V></V>;
 /** The sentence while it is being written: every food in it can be tapped, before anything is kept. */
 function Draft({ kept, pieces, onKeep, onPlain }: { kept: Kept<State>; pieces: readonly Piece[]; onKeep: () => void; onPlain: () => void }) {
   const { now, change } = kept, { fix } = now, open = pieces.find((p) => p.item && p.text.toLowerCase() === now.open), stuck = pieces.find((p) => p.unknown), items = itemsOf(pieces), set = (key: string, item: Item | null) => change({ fix: { ...fix, [key]: item } });
@@ -93,7 +100,7 @@ function Draft({ kept, pieces, onKeep, onPlain }: { kept: Kept<State>; pieces: r
         ) : <T key={i} r="lead">{p.text.replace(/ /g, '\u00a0')}</T>))}
       </V>
       {open?.item ? (
-        <Rise key={key} s="bg:quiet r24 px16 py14 g10">
+        <Rise key={key} s="bg:quiet r24 px16 py14 g10 hide">
           <V s="row wrap center between g8"><T r="strong">{cap(FOODS[open.item.food].name)}</T><Guess range={guess(open.item)} lead={now.prefs.lead} tail={false} /></V>
           <Steps id="v1-much" what={FOODS[open.item.food].name} value={portion(open.item)} less={open.item.n > 0.5} more={open.item.n < 6} onLess={() => set(key, { ...open.item!, n: open.item!.n - 0.5, sure: true })} onMore={() => set(key, { ...open.item!, n: open.item!.n + 0.5, sure: true })} />
           <ScrollChips words={`Not ${FOODS[open.item.food].name}?`}>{SWAPS.filter((x) => x !== open.item!.food).slice(0, 4).map((x) => <Chip key={x} id={`v1-swap-${x}`} label={cap(FOODS[x].name)} onPress={() => set(key, { food: x, n: 1 })} />)}<Chip id="v1-leave" label="Leave it out" onPress={() => set(key, null)} /></ScrollChips>
@@ -118,7 +125,7 @@ function RoundOut({ kept }: { kept: Kept<State> }) {
   return (
     <V s="g8">
       <T c="soft">Any of these would round the day out. Or whatever you feel like.</T>
-      <V s="row wrap g8">{IDEAS.map(([label, words]) => <Chip key={label} id={`v1-idea-${label.split(' ')[0].toLowerCase()}`} icon="plus" label={label} onPress={() => change({ day: [...now.day, { id: 'dinner', at: 'dinner', pieces: read(words), maybe: true }] }, { at: 'dinner', text: 'Pencilled in' })} />)}</V>
+      <Side gap="g8">{IDEAS.map(([label, words]) => <Chip key={label} id={`v1-idea-${label.split(' ')[0].toLowerCase()}`} icon="plus" label={label} onPress={() => change({ day: [...now.day, { id: 'dinner', at: 'dinner', pieces: read(words), maybe: true }] }, { at: 'dinner', text: 'Pencilled in' })} />)}</Side>
     </V>
   );
 }

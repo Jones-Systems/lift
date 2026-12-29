@@ -1,6 +1,6 @@
 # Meal photos
 
-Every photo is public domain or CC0, cropped and scaled to 760 px wide. None shows a person.
+Every photo is public domain or CC0, cropped and scaled down. None shows a person.
 
 | File | Source | Terms |
 | --- | --- | --- |

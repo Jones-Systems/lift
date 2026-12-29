@@ -35,6 +35,9 @@ export function typeOf(skin: SkinId, role: Role, scale: number): TextStyle {
   return { fontFamily: family, fontSize: size * by, lineHeight: line * by, letterSpacing: spacing };
 }
 
+/** More room between lines, so words inside a sentence are easy to touch. */
+export const roomy = (t: TextStyle): TextStyle => ({ ...t, lineHeight: Math.max(48, (t.lineHeight ?? 0) * 1.22) });
+
 export const size = { gutter: 22, top: 18, tabBottom: 10, icon: 22, iconSmall: 18, target: 44, maxWidth: 440, short: 720, bigText: 1.35 } as const;
 export const ms = { fade: 200, move: 320, listen: 260 } as const;
 

@@ -1,148 +1,164 @@
-// 3. One question each evening. No log and no numbers at all: one question, one tap, one small idea for tomorrow. Leave it
-// unanswered and it asks less. Learned from once-a-day mood check-ins.
-import { useState } from 'react';
-import { Button, Chip, Did, Field, Frame, Head, Ico, Link, Rise, T, Tap, useKept, useLook, V, type Kept } from './kit';
-import { START_PREFS, TRAINING, type Base } from './model';
+// 3. Half now, the rest later. For the days when you don't feel like eating: one small thing at a time, a line you pull down to
+// how much you had, and whatever is left keeps its place. On every other day it stays out of sight. Learned from podcast and
+// audiobook apps, which hold your place so stopping halfway costs nothing.
+import { useEffect, useRef } from 'react';
+import { Animated, PanResponder, View, type LayoutChangeEvent } from 'react-native';
+import { Button, Chip, Did, Frame, Head, Ico, Link, Rise, Side, T, Tap, useKept, useLook, V, type Kept } from './kit';
+import { add, cap, guess, say, START_PREFS, TRAINING, type Base, type Item, type Range } from './model';
+import { box, ms } from './tokens';
 import type { TakeProps } from '.';
 
-type Answer = 'most' | 'some' | 'no' | 'appetite';
-type Often = 'every' | 'training' | 'sunday' | 'never';
-type State = Base & Readonly<{ answer: Answer | null; idea: string | null; had: boolean | null; often: Often; hour: number }>;
-const ANSWERS: readonly Readonly<{ id: Answer; words: string; back: string }>[] = [
-  { id: 'most', words: 'At most meals', back: 'Then tomorrow can look like today.' },
-  { id: 'some', words: 'At one or two', back: 'Breakfast is often the easy one to add to.' },
-  { id: 'no', words: 'Not really today', back: 'Fine. One thing tomorrow is plenty.' },
-  { id: 'appetite', words: 'I wasn’t hungry', back: 'It happens. Small and soft can be easier than a plate.' },
+type Small = Readonly<{ id: string; name: string; one: string; plain: string; item: Item }>;
+const SMALL: readonly Small[] = [
+  { id: 'yogurt', name: 'Yogurt', one: 'a small pot', plain: 'yogurt', item: { food: 'greek', n: 1 } }, { id: 'milk', name: 'Milk', one: 'a glass, warm or cold', plain: 'milk', item: { food: 'milk', n: 1 } },
+  { id: 'egg', name: 'A soft egg', one: 'one, any way you like', plain: 'egg', item: { food: 'egg', n: 1 } }, { id: 'soup', name: 'Lentil soup', one: 'a mug', plain: 'soup', item: { food: 'lentils', n: 0.5 } },
+  { id: 'cottage', name: 'Cottage cheese', one: 'half a cup', plain: 'cottage cheese', item: { food: 'cottage', n: 1 } }, { id: 'kefir', name: 'Kefir', one: 'a glass', plain: 'kefir', item: { food: 'kefir', n: 1 } },
 ];
-const IDEAS: Record<Answer, readonly string[]> = {
-  most: ['The same breakfast again', 'Beans or fish at lunch'], some: ['Eggs at breakfast', 'Yogurt with fruit', 'Milk in the oatmeal'], no: ['Yogurt with fruit', 'Tuna on toast at lunch', 'Lentil soup'], appetite: ['A glass of milk or kefir', 'Yogurt, a few spoons', 'Egg on half a slice of toast'],
-};
-const OFTEN: readonly Readonly<{ id: Often; words: string }>[] = [{ id: 'every', words: 'Every evening' }, { id: 'training', words: 'Training days only' }, { id: 'sunday', words: 'Sundays only' }, { id: 'never', words: 'Only when I open it' }];
+const of = (id: string) => SMALL.find((s) => s.id === id) ?? SMALL[0];
+type Train = 'plan' | 'short' | 'off';
+type State = Base & Readonly<{ /** How much of each has been had, 0 to 1, once noted. */ had: Readonly<Record<string, number>>; pick: string; /** Where the line is now. */ line: number; train: Train; easy: boolean; again: null | 'usual' | 'small' }>;
+const share = (x: number) => (x <= 0.03 ? 'Nothing yet' : x < 0.2 ? 'A few spoons' : x < 0.42 ? 'About a third' : x < 0.6 ? 'About half' : x < 0.97 ? 'Most of it' : 'All of it');
+const part = (id: string, x: number) => { const s = of(id); return x >= 0.97 ? (s.id === 'egg' ? 'an egg' : s.id === 'soup' ? 'a mug of soup' : s.id === 'yogurt' ? 'a pot of yogurt' : s.id === 'cottage' ? 'the cottage cheese' : `a glass of ${s.plain}`) : x < 0.2 ? `a little ${s.plain}` : x < 0.6 ? `half the ${s.plain}` : `most of the ${s.plain}`; };
 
 function launch(start: string | null): State {
-  const base: State = { prefs: { ...START_PREFS, lead: 'words', aim: null }, view: 'lock', open: null, answer: null, idea: null, had: null, often: 'every', hour: 7 };
+  const base: State = { prefs: { ...START_PREFS, lead: 'words', aim: null }, view: 'home', open: null, had: {}, pick: 'yogurt', line: 0, train: 'plan', easy: false, again: null };
   switch (start) {
-    case 'question': return { ...base, view: 'home' };
-    case 'answered': return { ...base, view: 'home', answer: 'some' };
-    case 'appetite': return { ...base, view: 'home', answer: 'appetite' };
-    case 'morning': return { ...base, view: 'morning', answer: 'some', idea: 'Eggs at breakfast' };
-    case 'quiet': return { ...base, view: 'quiet', often: 'sunday' };
-    case 'back': return { ...base, view: 'back', answer: 'some' };
+    case 'small': return { ...base, view: 'small' };
+    case 'half': return { ...base, view: 'small', line: 0.5 };
+    case 'rest': return { ...base, view: 'small', had: { yogurt: 0.5 }, line: 0.5 };
+    case 'later': return { ...base, had: { yogurt: 0.5, soup: 1 } };
+    case 'tomorrow': return { ...base, view: 'tomorrow', had: { yogurt: 1, soup: 1, milk: 0.5 } };
+    case 'back': return { ...base, view: 'back' };
     case 'choices': return { ...base, view: 'choices' };
     default: return base;
   }
 }
+const soFar = (had: State['had']): Range => add(...Object.entries(had).map(([id, x]): Range => { const [a, b] = guess(of(id).item); return [a * x, b * x]; }));
+const listed = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`);
 
-export function Evening({ start }: TakeProps) {
+export function Halves({ start }: TakeProps) {
   const kept = useKept<State>(() => launch(start)), { now } = kept;
   return (
-    <Frame kept={kept} home="today" place="Food is one question on Today, in the evening. The rest of the day it’s silent." noTabs={now.view === 'lock'} extra={<Asking kept={kept} />}>
-      {now.view === 'lock' ? <Lock kept={kept} /> : now.view === 'morning' ? <Morning kept={kept} /> : now.view === 'quiet' ? <Quiet kept={kept} /> : now.view === 'back' ? <Back kept={kept} /> : <Question kept={kept} />}
+    <Frame kept={kept} home="today" place="Food is one line on Today, for days when you don’t feel like much.">
+      {now.view === 'small' ? <SmallDay kept={kept} /> : now.view === 'tomorrow' ? <Tomorrow kept={kept} /> : now.view === 'back' ? <Back kept={kept} /> : <Home kept={kept} />}
     </Frame>
   );
 }
 
-/** Where it finds you: a notification that can be answered without opening the app. */
-function Lock({ kept }: { kept: Kept<State> }) {
-  const { change, go, now } = kept, tell = (answer: Answer) => change({ answer }, { at: 'lock', text: 'Answered. That’s it for today' });
+function Home({ kept }: { kept: Kept<State> }) {
+  const { now, change, go } = kept, { had } = now, ids = Object.keys(had), rest = ids.filter((id) => had[id] < 0.97);
   return (
-    <V s="grow bg:quiet px16 pt64 pb24 between g24">
-      <V s="center g2"><T c="soft">Thursday, December 17</T><T r="big">7:30</T></V>
-      <V s="g12">
-        <V up s="bg:card r24 p16 g10">
-          <V s="row center g8"><V s="w26 h26 r8 bg:main center mid"><Ico n="dumbbell" c="onMain" px={16} /></V><T r="smallStrong" style={{ flex: 1 }}>Form</T><T r="small" c="soft">now</T></V>
-          <Tap id="v3-open" label="Open the question" onPress={() => go('home')} s="mid"><T r="strong">Did today’s meals have some protein in them?</T></Tap>
-          {now.answer ? <Did at="lock" /> : (
-            <V s="row wrap g8">{ANSWERS.slice(0, 3).map((a) => <Chip key={a.id} id={`v3-lock-${a.id}`} label={a.words} onPress={() => tell(a.id)} />)}</V>
-          )}
+    <V s="px22 pt18 pb24 g24">
+      <Head note={ids.length ? 'Thursday, 3:30 PM' : 'Thursday morning'} title={ids.length ? 'Hello again.' : 'Good morning.'} choices={() => go('choices')} />
+      <Training kept={kept} />
+      {ids.length ? (
+        <V s="g14">
+          <T r="lead">{`${cap(listed(ids.map((id) => part(id, had[id]))))} so far. That counts.`}</T>
+          <Did at="small" />
+          {rest.map((id) => <Tap key={id} id={`v3-resume-${id}`} label={`The rest of the ${of(id).plain}, pick up where you stopped`} onPress={() => change({ view: 'small', pick: id, line: had[id] })} s="row center g16 bg:quiet r28 px16 py14"><Mini at={had[id]} /><V s="f1 g2"><T r="strong">{`The rest of the ${of(id).plain}`}</T><T r="small" c="soft">Here until tonight, if you want it</T></V><Ico n="chevron-right" /></Tap>)}
+          <Button id="v3-more" tone={rest.length ? 'quiet' : 'main'} label="Something else small" onPress={() => { const next = SMALL.find((s) => !(s.id in had)) ?? SMALL[0]; change({ view: 'small', pick: next.id, line: 0 }); }} />
+          <Link id="v3-tomorrow" label="Tomorrow morning" icon="chevron-right" onPress={() => go('tomorrow')} />
         </V>
-        <T r="small" c="soft" center>{now.answer ? 'You never had to open the app.' : 'Answer here, or open it. Ignoring it is fine too.'}</T>
-      </V>
-      <V s="center">{now.answer ? <Link id="v3-next-morning" label="See the next morning" icon="chevron-right" onPress={() => change({ view: 'morning', idea: now.idea ?? IDEAS[now.answer!][0] })} /> : <Link id="v3-ignore" label="Ignore it for three evenings" onPress={() => change({ view: 'quiet', often: 'sunday' })} />}</V>
+      ) : (
+        <Tap id="v3-open" label="Not feeling like much today? Open a smaller day" onPress={() => go('small')} s="bg:tint r28 px20 py18 g6">
+          <V s="row center between g12"><T r="head" style={{ flexShrink: 1 }}>Not feeling like much today?</T><Ico n="chevron-right" /></V>
+          <T>One small thing at a time. Half now, the rest later.</T>
+        </Tap>
+      )}
+      {ids.length ? null : <V s="g4"><T c="soft">Eating as usual? Then there’s nothing to do here.</T><Link id="v3-back" label="Your last few smaller days" icon="chevron-right" onPress={() => go('back')} /></V>}
     </V>
   );
 }
 
-/** The whole feature: one page, one question. Your answer stays, the others step aside, and something small comes back. */
-function Question({ kept }: { kept: Kept<State> }) {
-  const { short } = useLook(), { now, change, go } = kept, picked = ANSWERS.find((a) => a.id === now.answer), [own, setOwn] = useState('');
+/** A smaller day can have a smaller workout, or none. It's offered, never decided for you. */
+function Training({ kept }: { kept: Kept<State> }) {
+  const { now, change } = kept, { train } = now, small = Object.keys(now.had).length > 0 || now.view === 'small';
+  const set = (to: Train) => change({ train: to }, { at: 'train', text: to === 'short' ? '15 minutes today' : to === 'off' ? 'Not today. It moves to Friday' : 'As planned' });
   return (
-    <V s="px22 pt18 pb20 g18 grow">
-      <Head note={`${TRAINING.today}, done`} choices={() => go('choices')} />
-      <V s={short ? 'pt0' : 'pt20'}><T r="title">Did today’s meals have some protein in them?</T></V>
-      {picked ? (
-        <Rise key={picked.id} s="g18">
-          <V s="row wrap center gx14"><V s="row center g10"><Ico n="circle-check" /><T r="head">{picked.words}</T></V><Link id="v3-change" label="Change" onPress={() => change({ answer: null, idea: null })} /></V>
-          <V s="g12">
-            <T>{picked.back}</T>
-            {now.idea ? <V s="bg:tint r24 px18 py14 g2"><T r="strong">{now.idea}</T><T r="small" c="soft">On Today in the morning. No reminder after that.</T><Did at="idea" /></V> : (
-              <>
-                <T r="strong">Something for tomorrow?</T>
-                <V s="g8">{IDEAS[picked.id].map((x, i) => <Tap key={x} id={`v3-idea-${i}`} label={x} onPress={() => change({ idea: x }, { at: 'idea', text: 'Set for the morning' })} s="row center between g10 px18 py12 r26 bg:quiet"><T style={{ flexShrink: 1 }}>{x}</T><Ico n="plus" px={18} /></Tap>)}</V>
-                <Field id="v3-own" label="Or something of your own" value={own} onChange={setOwn} send="Use this" onSend={() => { if (own.trim()) change({ idea: own.trim() }, { at: 'idea', text: 'Set for the morning' }); }} />
-                <Link id="v3-none" label="Nothing, thanks" onPress={() => go('back')} />
-              </>
-            )}
-            {picked.id === 'appetite' ? <T r="small" c="soft">If you’ve had little appetite for a couple of weeks, or you’re losing weight without meaning to, tell your doctor.</T> : null}
-          </V>
-          {now.idea ? <V s="row wrap gx20"><Link id="v3-to-morning" label="Tomorrow morning" icon="chevron-right" onPress={() => go('morning')} /><Link id="v3-to-back" label="The last two weeks" icon="chevron-right" onPress={() => go('back')} /></V> : null}
-        </Rise>
+    <V s="g8">
+      <V s="g2"><T r="head">{train === 'off' ? 'Resting today' : `${TRAINING.today}, ${train === 'short' ? 15 : TRAINING.minutes} minutes`}</T><T c="soft">{train === 'off' ? 'Lower body is on Friday now.' : `At ${TRAINING.at}, when you say so.`}</T></V>
+      {small ? <V s="row wrap g8">{([['plan', 'As planned'], ['short', '15 minutes'], ['off', 'Rest']] as const).map(([id, words]) => <Chip key={id} id={`v3-train-${id}`} role="radio" on={train === id} label={words} onPress={() => set(id)} />)}</V> : null}
+      <Did at="train" />
+    </V>
+  );
+}
+
+/** The same picture as the big one, small: how much has gone and how much is left. */
+const Mini = ({ at }: { at: number }) => <V s="w44 h56 r14 hide bg:line foot"><V s="full bg:mark" style={{ height: `${Math.round((1 - at) * 100)}%` }} /></V>;
+
+/** One portion, as tall as the screen allows. Pull the line down to how much you had; what is under it is kept. */
+function Portion({ kept, tall }: { kept: Kept<State>; tall: number }) {
+  const { c, reduce } = useLook(), { now, change } = kept, { line } = now, thing = of(now.pick), before = now.had[now.pick] ?? 0;
+  const at = useRef(new Animated.Value(line)).current, held = useRef(false), high = useRef(tall);
+  useEffect(() => {
+    if (held.current || reduce) { at.setValue(line); return undefined; }
+    const run = Animated.timing(at, { toValue: line, duration: ms.move, useNativeDriver: false });
+    run.start();
+    return () => run.stop();
+  }, [at, line, reduce]);
+  const move = useRef((_: number) => undefined as void); move.current = (x) => { const to = Math.max(before, x < 0.05 ? 0 : x > 0.95 ? 1 : Math.round(x * 50) / 50); if (to !== line) change({ line: to }); };
+  const from = useRef(0), pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true, onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: (e) => { held.current = true; from.current = e.nativeEvent.locationY; move.current(from.current / high.current); },
+    onPanResponderMove: (_, g) => move.current((from.current + g.dy) / high.current), onPanResponderRelease: () => { held.current = false; }, onPanResponderTerminate: () => { held.current = false; },
+  })).current;
+  const low = line > 0.72, step = (by: number) => change({ line: Math.min(1, Math.max(before, Math.round((line + by) * 4) / 4)) });
+  return (
+    <View testID="v3-portion" {...pan.panHandlers} onLayout={(e: LayoutChangeEvent) => { high.current = e.nativeEvent.layout.height || 1; }}
+      accessible accessibilityRole="adjustable" accessibilityLabel={`${thing.name}, how much you had`} accessibilityValue={{ min: 0, max: 100, now: Math.round(line * 100), text: share(line) }} accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 0.25 : -0.25)}
+      style={[box(c, 'r36 hide bg:tint'), { height: tall, touchAction: 'none', cursor: 'ns-resize' } as object]}>
+      <Animated.View pointerEvents="none" style={[box(c, 'abs left0 right0 bottom0 bg:mark'), { top: at.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}>
+        <V s="center"><V s="w56 h6 r3 bg:main mt10" /></V>
+      </Animated.View>
+      <V s="fill px22 py24 between" style={{ pointerEvents: 'none' }}>
+        <V s={line > 0.03 ? '' : 'pt12'}><T r="title">{thing.name}</T><T c="ink">{before ? `${share(before).toLowerCase() === 'about half' ? 'Half' : 'Some'} of it is left` : cap(thing.one)}</T></V>
+        <V s="row between base g12"><T r="head" accessibilityLiveRegion="polite">{line > 0.03 ? `Had ${share(line).toLowerCase()}` : share(line)}</T>{line > 0.03 && !low ? <T r="strong">The rest keeps</T> : null}</V>
+      </V>
+    </View>
+  );
+}
+
+function SmallDay({ kept }: { kept: Kept<State> }) {
+  const { short, big } = useLook(), { now, change, go } = kept, { had, pick, line, easy } = now, ids = Object.keys(had), before = had[pick] ?? 0, moved = line > before + 0.02;
+  const order = easy ? ['yogurt', 'soup', 'milk', 'egg', 'cottage', 'kefir'] : SMALL.map((s) => s.id), shown = [...ids.filter((id) => had[id] < 0.97), ...order.filter((id) => !(id in had))];
+  const keep = () => { const next = { ...had, [pick]: line }; change({ had: next, pick: line >= 0.97 ? shown.find((id) => id !== pick) ?? pick : pick, line: line >= 0.97 ? 0 : line, view: 'home' }, { at: 'small', text: cap(part(pick, line)) }); };
+  return (
+    <V s={`px22 pt18 pb20 ${short ? 'g10' : 'g14'}`}>
+      <Head back="Today" onBack={() => go('home')} choices={() => go('choices')} title={short || big ? undefined : before ? 'Where you left off' : 'Something small?'} />
+      <Portion kept={kept} tall={short ? 228 : 330} />
+      <V s="row wrap g8">{([['A little', 0.15], ['Half', 0.5], ['All of it', 1]] as const).filter(([, x]) => x > before).map(([words, x]) => <Chip key={words} id={`v3-had-${words.split(' ')[0].toLowerCase()}`} role="radio" on={Math.abs(line - x) < 0.02} label={words} onPress={() => change({ line: x })} />)}</V>
+      {moved ? <Button id="v3-keep" label={line >= 0.97 ? 'That’s it for now' : 'Keep the rest for later'} onPress={keep} /> : <T r="small" c="soft">{before ? 'Pull the line down if you had more, or leave it.' : 'Pull the line down to how much you had. Or pick something else.'}</T>}
+      <Side gap="g10">{shown.filter((id) => id !== pick).map((id) => <Tap key={id} id={`v3-pick-${id}`} label={`${of(id).name}, ${id in had ? 'some left' : of(id).one}`} onPress={() => change({ pick: id, line: had[id] ?? 0 })} s="row center g10 pr16 pl8 py6 r22 bg:quiet"><Mini at={had[id] ?? 0} /><T r="smallStrong">{of(id).name}</T></Tap>)}</Side>
+      {ids.length ? <T c="soft">{`${cap(say(soFar(had), now.prefs.lead))} so far, a guess.`}</T> : null}
+      <T r="small" c="soft">Little appetite for a couple of weeks, or losing weight without meaning to? Tell your doctor.</T>
+    </V>
+  );
+}
+
+function Tomorrow({ kept }: { kept: Kept<State> }) {
+  const { now, change, go } = kept;
+  return (
+    <V s="px22 pt18 pb24 g22">
+      <Head note="Friday morning" title={now.again === 'usual' ? 'Good. Back to usual.' : now.again === 'small' ? 'Another small one, then.' : 'How is it today?'} choices={() => go('choices')} />
+      {now.again ? (
+        <Rise s="g14"><Did at="again" /><T>{now.again === 'usual' ? 'Food is out of the way again. Yesterday isn’t held against today, and nothing carries over.' : 'Same as yesterday: one thing at a time, and nothing starts by itself.'}</T>{now.again === 'small' ? <Button id="v3-again-open" label="Something small" onPress={() => change({ had: {}, line: 0, pick: 'yogurt', view: 'small' })} /> : null}<Link id="v3-to-back" label="Your last few smaller days" icon="chevron-right" onPress={() => go('back')} /></Rise>
       ) : (
-        <V s="g4">
-          {ANSWERS.map((a, i) => <Rise key={a.id} wait={i * 40}><Tap id={`v3-${a.id}`} label={a.words} role="radio" onPress={() => change({ answer: a.id })} s={`row center g14 ${short ? 'py8' : 'py14'}`}><V s="w26 h26 r13 bd2:edge" /><T r="head">{a.words}</T></Tap></Rise>)}
-          <V s="pt8"><Link id="v3-skip" label="Skip tonight" onPress={() => go('back')} /></V>
-        </V>
+        <V s="g10"><T c="soft">Yesterday was a smaller day. You had yogurt, a mug of soup and some milk.</T><Button id="v3-usual" label="Back to usual" onPress={() => change({ again: 'usual' }, { at: 'again', text: 'Back to usual' })} /><Button id="v3-small-again" tone="line" label="Still not hungry" onPress={() => change({ again: 'small' }, { at: 'again', text: 'A smaller day' })} /></V>
       )}
     </V>
   );
 }
 
-function Morning({ kept }: { kept: Kept<State> }) {
-  const { now, change, go } = kept;
-  return (
-    <V s="px22 pt18 pb20 g22">
-      <Head note="Friday" title="Good morning." choices={() => go('choices')} />
-      <V s="bg:tint r28 px20 py18 g12">
-        <T r="small" c="soft">You picked this last night</T><T r="head">{now.idea ?? 'Eggs at breakfast'}</T>
-        {now.had === null ? <V s="row wrap g10"><Button id="v3-had" label="Had it" onPress={() => change({ had: true }, { at: 'had', text: 'Good to know' })} /><Button id="v3-nothad" tone="line" label="Not today" onPress={() => change({ had: false }, { at: 'had', text: 'Gone. It won’t come back' })} /></V> : <Did at="had" />}
-        {now.had !== null ? <T r="small" c="soft">Nothing else about food until tonight.</T> : null}
-      </V>
-      <V s="g4"><T r="head">Rest day</T><T c="soft">Full body is tomorrow at 9:00 AM.</T></V>
-      <Link id="v3-week" label="What you’ve said lately" icon="chevron-right" onPress={() => go('back')} />
-    </V>
-  );
-}
-
-/** Three evenings without an answer, and it steps back by itself. */
-function Quiet({ kept }: { kept: Kept<State> }) {
-  const { now, change, go } = kept;
-  return (
-    <V s="px22 pt18 pb20 g18">
-      <Head note="Sunday" title="I’ve been asking too often." choices={() => go('choices')} />
-      <T>Three evenings went by without an answer, so I stopped. From now on it’s Sundays, unless you’d like something else.</T>
-      <V s="g8">{OFTEN.map((o) => <Choice key={o.id} words={o.words} on={now.often === o.id} id={`v3-often-${o.id}`} onPress={() => change({ often: o.id }, { at: 'often', text: o.words })} />)}</V>
-      <Did at="often" />
-      <Button id="v3-answer-now" tone="quiet" label="Answer for today" onPress={() => change({ view: 'home', answer: null, idea: null })} />
-    </V>
-  );
-}
-const Choice = ({ words, on, id, onPress }: { words: string; on: boolean; id: string; onPress: () => void }) => (
-  <Tap id={id} label={words} role="radio" on={on} onPress={onPress} s={`row center g12 px14 mx-14 py8 r20${on ? ' bg:tint' : ''}`}><V s={`w22 h22 r11 center mid ${on ? 'bg:main' : 'bd2:edge'}`}>{on ? <Ico n="check" c="onMain" px={14} /> : null}</V><T>{words}</T></Tap>
-);
-function Asking({ kept }: { kept: Kept<State> }) {
-  const { now, change } = kept;
-  return <V s="g4"><T r="head">When it asks</T>{OFTEN.map((o) => <Choice key={o.id} words={o.words} on={now.often === o.id} id={`v3-set-${o.id}`} onPress={() => change({ often: o.id }, { at: 'asks', text: o.words })} />)}<Did at="asks" /></V>;
-}
-
+/** Looking back finds what was easiest, so next time starts there. It doesn't count what was missing. */
 function Back({ kept }: { kept: Kept<State> }) {
-  const { go, change } = kept;
+  const { now, change, go } = kept;
   return (
-    <V s="px22 pt18 pb20 g18">
-      <Head title="Most evenings, most meals." back="Today" onBack={() => go('home')} />
-      <T r="lead">You answered on nine of the last fourteen evenings. Six times it was most meals, twice it was one or two, and once you weren’t hungry.</T>
-      <T>On the lighter days it was usually breakfast that had none.</T>
-      <V s="bg:quiet r24 px18 py14 g8"><T r="strong">Want help with just breakfast?</T><V s="row wrap g8"><Chip id="v3-bf" label="One idea each Sunday" onPress={() => change({}, { at: 'bf', text: 'First one this Sunday' })} /><Chip id="v3-bf-no" label="No, this is enough" onPress={() => go('home')} /></V><Did at="bf" /></V>
-      <T r="small" c="soft">The other five evenings are just evenings.</T>
+    <V s="px22 pt18 pb24 g22">
+      <Head back="Today" onBack={() => go('home')} choices={() => go('choices')} title="Yogurt and soup went down easiest." />
+      <T r="lead">You’ve had three smaller days since November. You finished the yogurt every time, the soup twice, and left most of the eggs.</T>
+      <V s="row g14 end">{([['yogurt', 1], ['soup', 0.8], ['milk', 0.55], ['egg', 0.2]] as const).map(([id, x]) => <V key={id} s="f1 g6 center"><V s="full h120 r22 hide bg:tint foot"><V s="full bg:mark r22" style={{ height: `${x * 100}%` }} /></V><T r="small" center>{of(id).name.replace('Lentil soup', 'Soup').replace('A soft egg', 'Egg')}</T></V>)}</V>
+      <T r="small" c="soft">Fuller means you finished more of it.</T>
+      <V s="bg:quiet r24 px18 py14 g8"><T>Put yogurt and soup first next time?</T><V s="row wrap g8"><Chip id="v3-easy" role="checkbox" on={now.easy} label={now.easy ? 'They’re first now' : 'Yes, put them first'} onPress={() => change({ easy: !now.easy }, { at: 'easy', text: now.easy ? 'Back to the usual order' : 'Yogurt and soup first' })} /></V><Did at="easy" /></V>
     </V>
   );
 }

@@ -68,12 +68,12 @@ export function Round({ icon, label, onPress, id, tone = 'bg:tint', disabled }: 
   return <Tap id={id} label={label} onPress={onPress} disabled={disabled} s={`w44 h44 r22 center mid still ${tone}`}><Ico n={icon} c={tone === 'bg:main' ? 'onMain' : 'ink'} px={20} /></Tap>;
 }
 /** Minus, what it is now, plus. */
-export function Steps({ value, onLess, onMore, id, what, less = true, more = true }: { value: string; onLess: () => void; onMore: () => void; id: string; what: string; less?: boolean; more?: boolean }) {
+export function Steps({ value, onLess, onMore, id, what, less = true, more = true, tone }: { value: string; onLess: () => void; onMore: () => void; id: string; what: string; less?: boolean; more?: boolean; tone?: string }) {
   return (
     <V s="row center g8">
-      <Round id={`${id}-less`} icon="minus" label={`Less ${what}`} onPress={onLess} disabled={!less} />
+      <Round id={`${id}-less`} icon="minus" label={`Less ${what}`} onPress={onLess} disabled={!less} tone={tone} />
       <V s="mw64 center px4 shrink"><T r="strong" center accessibilityLiveRegion="polite">{value}</T></V>
-      <Round id={`${id}-more`} icon="plus" label={`More ${what}`} onPress={onMore} disabled={!more} />
+      <Round id={`${id}-more`} icon="plus" label={`More ${what}`} onPress={onMore} disabled={!more} tone={tone} />
     </V>
   );
 }

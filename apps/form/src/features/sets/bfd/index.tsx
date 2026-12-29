@@ -11,7 +11,7 @@ import { LookContext, type Look } from './kit';
 import { box, face, paletteOf, size, type SkinId } from './tokens';
 import { Note } from './v01';
 import { Usuals } from './v02';
-import { Evening } from './v03';
+import { Halves } from './v03';
 import { Shop } from './v04';
 import { Breakfast } from './v05';
 import { Tomorrow } from './v06';
@@ -24,8 +24,8 @@ export type TakeProps = Readonly<{ start: string | null }>;
 export const TAKES: readonly Readonly<{ title: string; skin: SkinId; Take: ComponentType<TakeProps> }>[] = [
   { title: '1. Standard: a sentence you write', skin: 'standard', Take: Note },
   { title: '2. Standard: your usual meals, one tap', skin: 'standard', Take: Usuals },
-  { title: '3. Standard: one question each evening', skin: 'standard', Take: Evening },
-  { title: '4. Standard: sorted at the shop', skin: 'standard', Take: Shop },
+  { title: '3. Standard: half now, the rest later', skin: 'standard', Take: Halves },
+  { title: '4. Standard: the week, sorted at the shop', skin: 'standard', Take: Shop },
   { title: '5. Refined: breakfast, and nothing else', skin: 'refined', Take: Breakfast },
   { title: '6. Refined: tomorrow, around your training', skin: 'refined', Take: Tomorrow },
   { title: '7. Refined: before you order', skin: 'refined', Take: Menu },

@@ -7,9 +7,9 @@
   "changes": [
     "1, standard: write a meal in your own words; the foods in the sentence can be tapped to fix the guess.",
     "2, standard: the meal you’re probably having, as one photo and one tap, with last Tuesday ready to repeat.",
-    "3, standard: one question each evening, answered from the notification.",
-    "4, standard: sort the week’s protein at the shop, and never note a meal.",
-    "5, refined: one breakfast habit written as a sentence, and nothing about food after breakfast.",
+    "3, standard: for days with little appetite, pull a line down to how much you had and the rest keeps for later.",
+    "4, standard: fill the week at the store, where each thing you buy takes up the meals it covers, and never note a meal.",
+    "5, refined: one breakfast habit written as a sentence; it asks less when ignored and offers to stop.",
     "6, refined: tomorrow hour by hour; move the training and the meals move with it.",
     "7, refined: Coach reads a menu and writes its guesses in the margin before you order.",
     "8, clinical: the day as a range that tightens when you answer one question, with dinner tried on first.",
@@ -23,8 +23,8 @@
   "screens": [
     { "title": "1. Standard: a sentence you write", "path": "?gallery=1&page=set-bfd&chrome=0&v=1" },
     { "title": "2. Standard: your usual meals, one tap", "path": "?gallery=1&page=set-bfd&chrome=0&v=2" },
-    { "title": "3. Standard: one question each evening", "path": "?gallery=1&page=set-bfd&chrome=0&v=3" },
-    { "title": "4. Standard: sorted at the shop", "path": "?gallery=1&page=set-bfd&chrome=0&v=4" },
+    { "title": "3. Standard: half now, the rest later", "path": "?gallery=1&page=set-bfd&chrome=0&v=3" },
+    { "title": "4. Standard: the week, sorted at the shop", "path": "?gallery=1&page=set-bfd&chrome=0&v=4" },
     { "title": "5. Refined: breakfast, and nothing else", "path": "?gallery=1&page=set-bfd&chrome=0&v=5" },
     { "title": "6. Refined: tomorrow, around your training", "path": "?gallery=1&page=set-bfd&chrome=0&v=6" },
     { "title": "7. Refined: before you order", "path": "?gallery=1&page=set-bfd&chrome=0&v=7" },
