@@ -7,6 +7,7 @@ import { BodyGalleryPage } from '../body/BodyGalleryPage';
 import { ShellScheduleGallery } from '../features/shell/ShellScheduleGallery';
 import { FigureGallery } from '../features/shared/figure/FigureGallery';
 import { FoundationGallery } from '../features/shared/FoundationGallery';
+import { ArrangeWorkoutGallery } from '../features/flows/ed2';
 import { OnboardingV3Gallery } from '../features/onboarding/v3/gallery/OnboardingV3Gallery';
 import { WorkoutDelightGallery } from '../features/training/WorkoutDelightGallery';
 import { ActivityVoiceGallery, CommunityFeedbackGallery, MembershipHealthGallery } from './FeaturePreviewPages';
@@ -39,6 +40,12 @@ export const galleryPages: readonly GalleryPage[] = [
       captionLead: 'Paper figure', Page: FigureGallery,
       limits: 'Rig drawing only. Frame pacing and haptics need a device; this page doesn’t prove VoiceOver or native Dynamic Type.',
     }),
+  },
+  {
+    id: 'flow-ed2',
+    title: 'Arrange a workout',
+    description: 'Changing today’s workout by hand: reorder, edit each set, add or remove an exercise, then keep it for today or for good.',
+    Component: ArrangeWorkoutGallery,
   },
   {
     id: 'shell-schedule',

@@ -1,0 +1,29 @@
+{
+  "code": "ED2",
+  "new": true,
+  "title": "Arrange today’s workout by hand",
+  "state": "draft",
+  "summary": "Today’s workout is the editor: drag an exercise to move it, tap it to change its sets where it stands, and watch the time and the balance follow.",
+  "changes": [
+    "Drag an exercise by its dots. The bar on top is the workout in order, and it rearranges with your finger.",
+    "Tap an exercise to change all its sets at once, or pick one set and change only that one.",
+    "Add an exercise by name, muscle or equipment. The list starts with what would even out this workout.",
+    "The newest change has its own Undo beside it, and every change can be put back before you keep it.",
+    "Keep the changes for today only, or make them the plan for every Tuesday."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
+  "screens": [
+    { "title": "Today’s workout", "path": "?gallery=1&page=flow-ed2&chrome=0&state=plan" },
+    { "title": "One exercise, open", "path": "?gallery=1&page=flow-ed2&chrome=0&state=exercise" },
+    { "title": "One set changed", "path": "?gallery=1&page=flow-ed2&chrome=0&state=set" },
+    { "title": "Just moved", "path": "?gallery=1&page=flow-ed2&chrome=0&state=moved" },
+    { "title": "Just removed", "path": "?gallery=1&page=flow-ed2&chrome=0&state=removed" },
+    { "title": "Over the time", "path": "?gallery=1&page=flow-ed2&chrome=0&state=over" },
+    { "title": "Add an exercise", "path": "?gallery=1&page=flow-ed2&chrome=0&state=library" },
+    { "title": "See a movement", "path": "?gallery=1&page=flow-ed2&chrome=0&state=movement" },
+    { "title": "Keep changes", "path": "?gallery=1&page=flow-ed2&chrome=0&state=keep" },
+    { "title": "Kept for today", "path": "?gallery=1&page=flow-ed2&chrome=0&state=kept-today" },
+    { "title": "Back after leaving partway", "path": "?gallery=1&page=flow-ed2&chrome=0&state=back" },
+    { "title": "First set", "path": "?gallery=1&page=flow-ed2&chrome=0&state=started" }
+  ]
+}
