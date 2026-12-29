@@ -54,10 +54,11 @@ export function Ease({ children, on, style }: { children: ReactNode; on?: string
 }
 
 /** Something that opened in place: if it runs below the fold, the page moves just enough to show it. */
-const Reveal = createContext<(at: View | null) => void>(() => {});
-export function Shown({ children, on }: { children: ReactNode; on?: string | number | boolean }) {
+const Reveal = createContext<(at: View | null, up?: boolean) => void>(() => {});
+/** `up` also moves the page back when it sits above the top: only for words that must be seen. */
+export function Shown({ children, on, up }: { children: ReactNode; on?: string | number | boolean; up?: boolean }) {
   const reveal = useContext(Reveal), at = useRef<View>(null);
-  useEffect(() => { const id = setTimeout(() => reveal(at.current), k.settleMs); return () => clearTimeout(id); }, [on, reveal]);
+  useEffect(() => { const id = setTimeout(() => reveal(at.current, up), k.settleMs); return () => clearTimeout(id); }, [on, reveal, up]);
   return <View ref={at} collapsable={false}>{children}</View>;
 }
 
@@ -159,23 +160,24 @@ export function useStore(first: () => Db): Store {
 }
 /** Beside a reading that is severe in pregnancy or soon after a birth: one line, the same in every version. */
 export function CareLine({ r, center }: { r: readonly Reading[]; center?: boolean }) {
-  return needsLine(r) ? <T testID="bhn-care" center={center} live>{PREGNANT_LINE}</T> : null;
+  return needsLine(r) ? <Shown up><T testID="bhn-care" center={center} live>{PREGNANT_LINE}</T></Shown> : null;
 }
 /** What just changed, in words, with Undo beside it. Shows only where the change happened. */
 export function Undo({ store, at: where, onUndo, style }: { store: Store; at: string; onUndo?: () => void; style?: StyleProp<ViewStyle> }) {
   const c = useSkin(), roomy = useRoomy();
   if (store.note?.where !== where) return null;
-  return (
+  const care = needsLine(store.note.saved), note = (
     <Ease on={store.note.words}>
       <Box px={16} py={roomy ? 10 : 4} bg={c.quiet} r={c.radius - 8} style={style}>
         <Box row={!roomy} middle={!roomy} between gap={roomy ? 0 : 12}>
           <T role="small" flex={!roomy} live>{store.note.words}</T>
           <Link label="Undo" icon="undo-2" testID={`bhn-undo-${where}`} onPress={() => { store.undo(); onUndo?.(); }} />
         </Box>
-        {needsLine(store.note.saved) ? <Box pb={10}><CareLine r={store.note.saved} /></Box> : null}
+        {care ? <Box pb={10}><T testID="bhn-care" live>{PREGNANT_LINE}</T></Box> : null}
       </Box>
     </Ease>
   );
+  return care ? <Shown up on={store.note.words}>{note}</Shown> : note;
 }
 
 /* ---------------- the phone round it ---------------- */
@@ -202,11 +204,12 @@ export function Screen({ children, footer, tab, onTab, bg, now = NOW, back, titl
   children: ReactNode; footer?: ReactNode; tab?: TabId; onTab?: (t: TabId) => void; bg?: string; now?: number; back?: () => void; title?: string; right?: ReactNode; scrollKey?: string; fixed?: boolean; testID?: string;
 }) {
   const c = useSkin(), short = useShort(), calm = useReduceMotion(), scroll = useRef<ScrollView>(null), frame = useRef<View>(null), offset = useRef(0);
-  const reveal = useCallback((at: View | null) => {
+  const reveal = useCallback((at: View | null, up?: boolean) => {
     if (!at || !frame.current) return;
     frame.current.measureInWindow((_x, top0, _w, high) => at.measureInWindow((_a, y, _b, h) => {
       const below = y + h + k.dot - (top0 + high), room = y - top0 - k.revealTop;
       if (below > 0 && room > 0) scroll.current?.scrollTo({ y: offset.current + Math.min(below, room), animated: !calm });
+      else if (up && room < 0) scroll.current?.scrollTo({ y: Math.max(0, offset.current + room), animated: !calm });
     }));
   }, [calm]);
   const top = short ? k.shortTop : k.safeTop, bottom = short ? k.shortBottom : k.safeBottom;
