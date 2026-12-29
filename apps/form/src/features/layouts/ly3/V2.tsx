@@ -48,7 +48,7 @@ export function V2() {
           {care ? <><Care /><Link testID="v2-care-close" label="Close" onPress={() => setCare(false)} /></> : step === 'check' ? <>
             {big ? <View style={v.gap}>{SPOTS.map((spot) => <View key={spot.id} style={v.gap}><T as="strong">{spot.word}</T><View style={s.wrap}>{(['left', 'right'] as Side[]).map((sd) => <Choice key={sd} testID={`v2-${spot.id}-${sd}`} label={`${sd === 'left' ? 'Left' : 'Right'} ${spot.place}`} chosen={state.answers[spot.id] === sd} onPress={() => tap(spot.id, sd)} />)}</View></View>)}<Choice testID="v2-head" label="Head forward" chosen={!!head && head !== 'over'} onPress={() => act({ type: 'answer', id: 'head', value: head ? null : 'little' })} /></View> : null}
             {state.undo ? <Undo /> : <T>{seen.length ? seen.length === 1 ? 'One thing noticed. Tap it again to take it back.' : `${['', '', 'Two', 'Three', 'Four'][seen.length]} things noticed. Tap one again to take it back.` : 'Face a mirror, bend your knees a little, and tap what you see. Nothing is an answer too.'}</T>}
-          </> : step === 'why' ? <><T as="title" heading>{focus.title}</T><T>{focus.why}</T><T as="note" soft>{focus.because}</T><Undo at="focus" /><View style={s.wrap}>{(['hip', 'back', 'feet'] as FocusId[]).filter((f) => f !== focus.id).map((f) => <Choice key={f} testID={`v2-focus-${f}`} label={FOCUS_NAME[f]} onPress={() => act({ type: 'focus', id: f })} />)}</View></>
+          </> : step === 'why' ? <><T as="small" heading>{focus.title}</T><T>{focus.why}</T><T as="note" soft>{focus.because}</T><Undo at="focus" /><View style={[s.wrap, s.spread]}>{(['hip', 'back', 'feet'] as FocusId[]).filter((f) => f !== focus.id).map((f) => <Link key={f} testID={`v2-focus-${f}`} label={FOCUS_NAME[f]} onPress={() => act({ type: 'focus', id: f })} />)}</View></>
           : step === 'small' ? <><View style={s.between}><T as="small" heading style={s.shrink}>Three for this spot</T><T as="label" soft>{minutes(picks)} minutes</T></View>
             {picks.map((m) => <Pressable key={m} testID={`v2-move-${m}`} accessibilityRole="button" accessibilityState={{ expanded: pick === m }} onPress={() => { setPick(pick === m ? null : m); setPlays((n) => n + 1); }} style={[v.move, pick === m && { backgroundColor: TONES.mist.bg }]}>
               <View style={s.between}><T as="strong" style={s.shrink}>{MOVES[m].name}</T><T as="note" soft>{MOVES[m].short}</T></View>{pick === m ? <><T>{MOVES[m].cue}</T><Link testID="v2-swap" icon="repeat" label="Swap for another" onPress={() => { act({ type: 'swap', move: m }); setPick(null); }} /></> : null}</Pressable>)}
@@ -59,7 +59,7 @@ export function V2() {
         </Arrive>
         <View style={s.fill} />
         {care ? null : step === 'check' ? <Main testID="v2-next" label="What it can mean" onPress={() => { setSide(false); go(state.before ? 'again' : 'why'); }} /> : step === 'why' ? <Main testID="v2-next" label="Small exercises for this" onPress={() => go('small')} />
-          : step === 'small' ? <View style={v.gap}><Main testID="v2-start" label="Do them now" onPress={() => { act({ type: 'place', place: 'snack' }); go('doing'); }} /><View style={[s.wrap, s.mid]}>{(['warmup', 'kettle'] as PlaceId[]).map((p) => <Choice key={p} testID={`v2-place-${p}`} label={PLACES[p].name} onPress={() => { act({ type: 'place', place: p }); go('saved'); }} />)}</View></View>
+          : step === 'small' ? <View style={v.gap}><Main testID="v2-start" label="Do them now" onPress={() => { act({ type: 'place', place: 'snack' }); go('doing'); }} /><View style={[s.wrap, s.spread]}>{(['warmup', 'kettle'] as PlaceId[]).map((p) => <Link key={p} testID={`v2-place-${p}`} label={PLACES[p].name} onPress={() => { act({ type: 'place', place: p }); go('saved'); }} />)}</View></View>
           : step === 'doing' ? <View><Main testID="v2-done" label="Done" onPress={small.done} /><View style={s.between}><Link testID="v2-skip" label="Skip this one" onPress={small.skip} /><Link testID="v2-hurts" label="This hurts" onPress={small.sore} end /></View></View>
           : step === 'saved' ? <Main testID="v2-again" label="Check again now" onPress={() => { act({ type: 'again' }); go('check'); }} /> : <Main testID="v2-keep" label="Keep the same three" onPress={() => { act({ type: 'place', place: 'warmup' }); go('saved'); }} />}
         {care || step === 'doing' || step === 'small' ? null : <Link testID="v2-care" label={CARE.title} onPress={() => setCare(true)} style={v.middle} />}
@@ -73,7 +73,7 @@ export function V2() {
 }
 function HeadSpot({ value, onTap }: { value?: string; onTap: () => void }) {
   const tone = useTone(), on = !!value && value !== 'over';
-  return <Choice testID="v2-head" label={`Head: ${value === 'more' ? 'further forward' : on ? 'a little forward' : 'forward'}`} chosen={on} onPress={onTap}><T as="label" color={on ? tone.onMain : tone.ink} center>{value === 'more' ? 'Head further forward' : on ? 'Head a little forward' : 'Head forward'}</T></Choice>;
+  return <Choice testID="v2-head" label={`Head: ${value === 'more' ? 'further forward' : on ? 'a little forward' : 'forward'}`} chosen={on} onPress={onTap}><T as="label" color={on ? tone.onMain : tone.ink} center>{value === 'more' ? 'Head far forward' : 'Head forward'}</T></Choice>;
 }
 
 const v = StyleSheet.create({

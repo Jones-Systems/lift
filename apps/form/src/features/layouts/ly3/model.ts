@@ -50,7 +50,7 @@ export function focusOf(a: Answers, chosen: FocusId | null, hold: Hold = EMPTY):
   if (id === 'back') return { id, side: null, title: 'Between your shoulder blades', marks: ['trapMid', 'trapLower', 'rhomboids'], moves: ['blades', 'chin-back', 'heel-raise'],
     why: 'After a lot of sitting, the head drifts forward and the shoulders follow. Small muscles between the shoulder blades and in front of the neck can hold them back with less effort.', because: upper ? `Chosen because ${optionOf('head', a) && !optionOf('head', a)!.even ? 'your head sits forward' : 'one shoulder sits higher'}.` : 'Useful for anyone who sits for much of the day.' };
   return { id, side: null, title: 'Your feet and lower legs', marks: ['calves'], moves: ['heel-raise', 'one-leg', 'small-bend'],
-    why: 'Nothing stood out today. The small muscles of the feet and lower legs do quiet work with every step, so they are a good place to start.', because: 'Chosen because you stood evenly.' };
+    why: `${findings(a).length ? '' : 'Nothing stood out today. '}The small muscles of the feet and lower legs do quiet work with every step, so they are a good place to start.`, because: findings(a).length ? 'Useful for anyone who is on their feet a lot.' : 'Chosen because you stood evenly.' };
 }
 export const FOCUS_NAME: Record<FocusId, string> = { hip: 'Hips', back: 'Upper back and neck', feet: 'Feet and lower legs' };
 

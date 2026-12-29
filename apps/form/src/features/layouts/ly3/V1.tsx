@@ -31,7 +31,7 @@ export function V1() {
       <View style={[v.stage, short && v.stageShort, v.stageAll]} accessibilityRole="radiogroup" accessibilityLabel={check.ask}>
         {check.options.map((o) => { const chosen = state.answers[check.id] === o.id, p = postureOf({ [check.id]: o.id }, check.id), last = state.before && optionOf(check.id, state.before.answers)?.id === o.id; return (
           <Tint key={o.id} tone={chosen ? 'sage' : 'mist'}><Pressable testID={`v1-${check.id}-${o.id}`} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: chosen }} onPress={() => answer(o.id)} style={[v.one, { backgroundColor: chosen ? TONES.sage.bg : TONES.mist.bg }]}>
-            <View style={s.fill} pointerEvents="none"><Person scene={{ posture: check.view === 'front' ? mirrored(p) : p }} camera={CAMERA[check.id]} look={chosen ? 'sage' : 'mist'} guide={check.id === 'shoulders' ? 'level' : check.id === 'head' ? 'stack' : 'none'} line={chosen ? '#0b6957' : '#0b695799'} label={o.label} still={still} style={s.fill} /></View>
+            <View style={s.fill} pointerEvents="none"><Person scene={{ posture: check.view === 'front' ? mirrored(p) : p }} camera={{ ...CAMERA[check.id], tall: CAMERA[check.id].tall * (short ? 1.04 : 1.2) }} look={chosen ? 'sage' : 'mist'} guide={check.id === 'shoulders' ? 'level' : check.id === 'head' ? 'stack' : 'none'} line={chosen ? '#0b6957' : '#0b695799'} label={o.label} still={still} style={s.fill} /></View>
             <View style={v.name}><T as="label" center>{o.label}</T>{last ? <T as="note" soft center>Last time</T> : null}</View>
           </Pressable></Tint>); })}
       </View>
@@ -41,14 +41,14 @@ export function V1() {
   if (step === 'small') return (
     <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} testID="v1-small">
       {head('Three small ones', `About ${minutes(picks)} minutes, no equipment.`)}
-      <Tint tone="mist"><View style={[v.stage, short && v.stageShort]}>
+      <Tint tone="mist"><View style={[v.stage, short && v.stageShort, v.stageAll]}>
         {picks.map((m) => { const on = m === open; return (
           <Pressable key={m} testID={`v1-move-${m}`} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${MOVES[m].name}, ${MOVES[m].dose}`} onPress={() => { setLook(m); setPlays((n) => n + 1); }} style={[v.one, { backgroundColor: on ? TONES.paper.bg : TONES.mist.bg }]}>
             <View style={s.fill} pointerEvents="none"><Person scene={{ move: m, side: figureSide(focus), at: 1 }} camera={cameraFor(m)} look={on ? 'paper' : 'mist'} play={on ? plays : 0} label={describeMove(m)} still={still} style={s.fill} /></View>
             <View style={v.name}><T as="label" center>{MOVES[m].name}</T></View>
           </Pressable>); })}
       </View></Tint>
-      <Page style={[pad, v.panel, foot]}>
+      <Page fit style={[pad, v.panel, foot]}>
         <Arrive on={open}><View style={s.between}><T as="strong" style={s.shrink}>{MOVES[open].dose}</T><Link testID="v1-swap" icon="repeat" label="Swap" onPress={() => { act({ type: 'swap', move: open }); setLook(null); }} /></View><T>{MOVES[open].cue}</T></Arrive>
         <Undo at={[...picks]} /><View style={s.fill} />
         <Main testID="v1-start" label={`Do them now, ${minutes(picks)} minutes`} onPress={() => { act({ type: 'place', place: 'snack' }); go('doing'); }} />
@@ -60,7 +60,7 @@ export function V1() {
     <View style={[s.fill, { backgroundColor: TONES.mist.bg }]} testID="v1-doing"><Tint tone="mist">
       <View style={[pad, s.between, { paddingTop: top }]}><Link testID="v1-back" icon="chevron-left" label="Back" onPress={path.back} style={v.back} /><T as="label" soft>{Math.min(small.at + 1, picks.length)} of {picks.length}</T></View>
       <View style={v.solo}><Person scene={{ move: m, side: figureSide(focus) }} camera={{ ...cameraFor(m), tall: m === 'chin-back' || m === 'blades' ? 1.05 : 2.02 }} look="mist" play={small.play} label={describeMove(m)} still={still} style={s.fill} /></View>
-      <Tint tone="paper"><Page style={[pad, v.panel, foot, { backgroundColor: TONES.paper.bg }]}>
+      <Tint tone="paper"><Page fit style={[pad, v.panel, foot, { backgroundColor: TONES.paper.bg }]}>
         <Undo at="sore" /><Arrive on={m} from="right"><View style={s.between}><T as="small" heading style={s.shrink}>{MOVES[m].name}</T><Link testID="v1-show" icon="play" label="Show again" onPress={small.show} /></View><T as="strong">{MOVES[m].dose}</T><T>{MOVES[m].cue} {MOVES[m].feel}</T></Arrive>
         <View style={s.fill} /><Main testID="v1-done" label={small.left.length > 1 ? `Done, next is ${MOVES[small.left[1]].name.toLowerCase()}` : 'Done'} onPress={small.done} />
         <View style={s.between}><Link testID="v1-skip" label="Skip this one" onPress={small.skip} /><Link testID="v1-hurts" label="This hurts" onPress={small.sore} end /></View>
@@ -71,12 +71,12 @@ export function V1() {
   return (
     <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} testID={`v1-${step}`}>
       {head(title, step === 'you' ? COMMON : two ? changeLine(state) : undefined)}
-      <View style={[v.stage, v.stageOne, short && v.stageShort, two && v.pair]}>
+      <View style={[v.stage, short && v.stageShort, v.stageAll, v.stageOne, two && v.pair]}>
         {(two ? [state.before!.answers, state.answers] : [state.answers]).map((a, i) => (
           <View key={i} style={s.fill}><Person scene={step === 'why' ? { posture: { marks: focus.marks, markSide: focus.side ? figureSide(focus) : null } } : { posture: mirrored(postureOf(a)) }} camera={step === 'why' ? focus.id === 'hip' ? VIEW.hips : focus.id === 'back' ? VIEW.upperBack : { ...VIEW.legs, yaw: Math.PI - 0.5 } : VIEW.front} look="mist" guide={step === 'why' ? 'none' : 'level'} label={describe(a)} still={still} style={s.fill} />
             {two ? <View style={v.name}><T as="strong" center>{i ? 'Today' : TODAY_SHORT}</T></View> : null}</View>))}
       </View>
-      <Page style={[pad, v.panel, foot]}><Arrive on={`${step}${focus.id}${care}`} style={v.gap}>
+      <Page fit style={[pad, v.panel, foot]}><Arrive on={`${step}${focus.id}${care}`} style={v.gap}>
         {care ? <><Care /><Link testID="v1-care-close" label="Close" onPress={() => setCare(false)} /></> : step === 'you' ? <>
           {seen.length ? seen.map((f) => <View key={f.id} style={s.between}><T style={s.shrink}>{f.option.found}</T>{big ? null : <Link testID={`v1-change-${f.id}`} label="Change" onPress={() => go(f.id)} />}</View>) : <T>Nothing stood out. That is a good answer too.</T>}
         </> : step === 'why' ? <>
@@ -96,6 +96,6 @@ export function V1() {
 export const cameraFor = (m: MoveId): Camera => (m === 'chin-back' ? { yaw: -Math.PI / 2, y: 1.2, tall: 1.5 } : m === 'blades' ? { yaw: Math.PI, y: 1.15, tall: 1.6 } : m === 'heel-raise' ? { yaw: Math.PI - 0.7, y: 0.9, tall: 2.05 } : m === 'small-bend' ? { yaw: 0.35, y: 0.9, tall: 2.05 } : m === 'side-leg' ? { yaw: Math.PI, y: 0.92, tall: 2.3, x: 0.04 } : { yaw: 0.5, y: 0.92, tall: 2.1 });
 
 const v = StyleSheet.create({
-  back: { marginLeft: -6 }, line: { marginTop: 4, minHeight: 50 }, stage: { flexDirection: 'row', height: '56%', marginTop: 10 }, stageAll: { flex: 1, height: undefined }, stageShort: { height: '50%', marginTop: 4 }, stageOne: { height: '46%', backgroundColor: TONES.mist.bg }, pair: { gap: 2 },
+  back: { marginLeft: -6 }, line: { marginTop: 4, minHeight: 25 }, stage: { flexDirection: 'row', height: '56%', marginTop: 10 }, stageAll: { flex: 1, height: undefined, minHeight: 190 }, stageShort: { height: '50%', marginTop: 4 }, stageOne: { backgroundColor: TONES.mist.bg }, pair: { gap: 2 },
   one: { flex: 1 }, solo: { flex: 1, minHeight: 200 }, name: { minHeight: 56, paddingHorizontal: 6, paddingBottom: 10, justifyContent: 'center' }, below: { minHeight: 96, paddingTop: 14 }, middle: { alignSelf: 'center' }, panel: { paddingTop: 12, gap: 10 }, gap: { gap: 8 },
 });

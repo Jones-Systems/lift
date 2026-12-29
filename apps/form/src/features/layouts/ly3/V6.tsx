@@ -1,102 +1,109 @@
-// 6. Talk it through: Coach asks, you answer with a tap or in your own words, and every step stays above as a record. There
-// are always two or three replies and a text box. The person appears in the conversation only where seeing helps.
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { Icon } from '../../shared/icons';
-import { announce, VERSION_TITLE } from './flow';
-import { CARE, cap, changeLine, checkOf, CHECKS, COMMON, compare, describe, describeMove, figureSide, findings, focusIn, HURTS, minutes, mirrored, MOVES, optionOf, picksIn, PLACES, postureOf, reduce, UNSURE, weekOf, type Action, type CheckId, type State } from './model';
+// 6. Prop it up: you stand at a mirror with free hands and the phone leans on a shelf. New here: words and a count you can
+// read from across the room lead you through four looks and later through the small exercises. Nothing asks for a tap
+// while you stand; a tap anywhere pauses, and you answer once you are back.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { usePath } from './flow';
+import { CARE, changeLine, checkOf, compare, describe, describeMove, figureSide, focusIn, HURTS, minutes, mirrored, MOVES, optionOf, other, picksIn, PLACES, postureOf, UNSURE, weekOf, WEEKS, type CheckId, type Focus, type Side } from './model';
 import { Person } from './person/Person';
-import type { MoveId } from './person/poses';
-import { VIEW, type Camera } from './person/props';
-import { Arrive, Choice, Link, s, T, Tint, TONES, useRoom, useType } from './ui';
+import type { MoveId, Scene } from './person/poses';
+import { VIEW, type Camera, type Guide } from './person/props';
+import { Arrive, Care, Choice, Link, Main, Page, s, T, Tint, TONES, Undo, useRoom, useType } from './ui';
 import { cameraFor } from './V1';
 
-type Stage = CheckId | 'heard' | 'plan' | 'doing' | 'saved';
-type Line = { who: 'coach' | 'me'; text: string; /** What this line shows. */ show?: CheckId | 'heard' | 'plan' | MoveId; /** The answer it gave, so it can be changed. */ gave?: CheckId };
-type Reply = { id: string; label: string; words: readonly string[] };
-type Talk = { lines: readonly Line[]; stage: Stage };
+type Step = 'set' | 'look' | 'tell' | 'why' | 'follow' | 'saved' | 'again';
+const FIRST: Record<string, Step> = { check: 'set', noticed: 'tell', why: 'why', small: 'why', doing: 'follow', saved: 'saved', again: 'again' };
+/** One thing at a time: a few huge words, a line to go with them, and a count. */
+type Beat = { id: string; big: string; say: string; count: number; every: number; down?: boolean; unit: string; scene: Scene; camera: Camera; guide?: Guide; move?: MoveId };
 
-const question = (id: CheckId, first = false): Line => ({ who: 'coach', show: id, text: `${first ? '' : ''}${checkOf(id).how} ${checkOf(id).ask}` });
-const CAMERA: Record<CheckId, Camera> = { shoulders: { ...VIEW.chest, tall: 0.86 }, weight: { yaw: 0, y: 0.5, tall: 1.15 }, knees: { yaw: 0, y: 0.52, tall: 1.05 }, head: { ...VIEW.chestSide, yaw: Math.PI / 2, tall: 0.86 } };
-function heard(s: State): Line[] {
-  const f = findings(s.answers), focus = focusIn(s);
-  if (s.before) return [{ who: 'coach', show: 'heard', text: changeLine(s) }, { who: 'coach', text: compare(s).filter((x) => !x.same).map((x) => `${x.now}.`).join(' ') || 'Keep the same three, or change them.' }];
-  return [{ who: 'coach', text: f.length ? `So: ${f.map((x) => x.option.found.toLowerCase()).join(', ')}. ${COMMON}` : 'So nothing stood out today. That is good to know.' }, { who: 'coach', show: 'heard', text: `One place to start is ${focus.title[0].toLowerCase()}${focus.title.slice(1)}. ${focus.why}` }];
-}
-const plan = (s: State): Line => ({ who: 'coach', show: 'plan', text: `These three take about ${minutes(picksIn(s))} minutes. No equipment.` });
-const doing = (m: MoveId): Line => ({ who: 'coach', show: m, text: `${MOVES[m].name}, ${MOVES[m].dose}. ${MOVES[m].cue}` });
-const saved = (s: State): Line => ({ who: 'coach', text: `${s.place === 'snack' ? 'That is all three.' : `They are in ${PLACES[s.place ?? 'warmup'].name}.`} I’ll ask you again on ${weekOf(s.weeks).day}.` });
+const LOOKS: readonly Beat[] = [
+  { id: 'back', big: 'Step back', say: 'Two big steps. Face your mirror.', count: 6, every: 1000, down: true, unit: 'seconds', scene: { posture: {} }, camera: VIEW.front },
+  { id: 'shoulders', big: 'Shoulders', say: 'Is one higher?', count: 8, every: 1000, down: true, unit: 'seconds to look', scene: { posture: {} }, camera: { yaw: 0, y: 1.28, tall: 1.16 }, guide: 'level' },
+  { id: 'weight', big: 'Both feet', say: 'Which one carries more?', count: 8, every: 1000, down: true, unit: 'seconds to feel', scene: { posture: {} }, camera: VIEW.front },
+  { id: 'knees', big: 'Bend a little', say: 'Does a knee drift in?', count: 8, every: 1000, down: true, unit: 'seconds to look', scene: { posture: { bend: 0.8 } }, camera: VIEW.front, guide: 'level' },
+  { id: 'head', big: 'Lean on a wall', say: 'Does your head rest on it easily?', count: 10, every: 1000, down: true, unit: 'seconds to feel', scene: { posture: {} }, camera: { yaw: Math.PI / 2, y: 1.26, tall: 1.2 }, guide: 'stack' },
+];
+const WORDS: Record<CheckId, readonly [string, string, string]> = { shoulders: ['Left', 'Level', 'Right'], weight: ['Left', 'Even', 'Right'], knees: ['Left', 'Neither', 'Right'], head: ['Easily', 'Nearly', 'Not yet'] };
+const ASK: Record<CheckId, string> = { shoulders: 'Which shoulder was higher?', weight: 'Which foot carried more?', knees: 'Which knee drifted in?', head: 'Did your head rest on the wall?' };
 
-function begin(from: string, s: State): Talk {
-  const lines: Line[] = [{ who: 'coach', text: 'Let’s see how you line up today. It takes a minute, and it isn’t a test.' }];
-  if (from === 'check') return { lines: [...lines, question('shoulders', true)], stage: 'shoulders' };
-  for (const c of CHECKS) lines.push(question(c.id), { who: 'me', text: optionOf(c.id, s.answers)!.label, gave: c.id });
-  lines.push(...heard(s)); if (from === 'noticed' || from === 'why' || from === 'again') return { lines, stage: 'heard' };
-  lines.push({ who: 'me', text: 'What can I do?' }, plan(s)); if (from === 'small') return { lines, stage: 'plan' };
-  if (from === 'saved') return { lines: [...lines, { who: 'me', text: 'Add to Thursday' }, saved(s)], stage: 'saved' };
-  return { lines: [...lines, { who: 'me', text: 'Let’s do them now' }, doing(picksIn(s)[0])], stage: 'doing' };
+/** The small exercises as beats: your quieter side first, a pause to change, then the other side. */
+function followed(picks: readonly MoveId[], focus: Focus): Beat[] {
+  const weak: Side = focus.side ?? 'right';
+  return picks.flatMap((m, i) => {
+    const seen = (side: Side): Camera => m === 'one-leg' ? { yaw: Math.PI - 0.4, y: 0.92, tall: 2.1 } : { ...cameraFor(m), x: side === 'left' ? -0.03 : 0.03 };
+    const one = (side: Side): Beat => ({ id: `${m}-${side}`, move: m, big: m === 'side-leg' ? `Lift your ${other(side)} leg` : m === 'one-leg' ? `Stand on your ${side} leg` : MOVES[m].name, say: m === 'side-leg' ? 'Hips stay level' : m === 'one-leg' ? 'A counter is close by' : 'Slowly', count: m === 'one-leg' ? 20 : 8, every: m === 'one-leg' ? 1000 : 3000, unit: m === 'one-leg' ? 'of 20 seconds' : 'of 8', scene: { move: m, side: side === 'left' ? 'L' : 'R' }, camera: seen(side) });
+    const ready: Beat = { id: `${m}-ready`, move: m, big: i ? 'Next' : 'Get ready', say: MOVES[m].name, count: 5, every: 1000, down: true, unit: 'seconds', scene: { posture: {} }, camera: { ...seen(weak), tall: 2.1, y: 0.92 } };
+    return MOVES[m].sided ? [ready, one(weak), one(other(weak))] : [ready, one(weak)];
+  });
 }
+const voice = () => (Platform.OS === 'web' && typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null);
 
 export function V6() {
-  const { s: state, act, from, still, top, bottom, short } = useRoom(), [talk, setTalk] = useState<Talk>(() => begin(from, state)), [text, setText] = useState(''), [plays, setPlays] = useState(1), [passed, setPassed] = useState<readonly MoveId[]>([]);
-  const list = useRef<ScrollView | null>(null), focus = focusIn(state), picks = picksIn(state), { stage } = talk, left = picks.filter((m) => !state.done.includes(m) && !passed.includes(m) && !state.sore.includes(m)), field = useType('body');
-  useEffect(() => { const id = setTimeout(() => { list.current?.scrollToEnd({ animated: !still }); announce(VERSION_TITLE.now); }, 60); return () => clearTimeout(id); }, [talk, still]);
-  const say = (mine: Line | null, more: Line[], next: Stage) => { setTalk((t) => ({ lines: [...t.lines, ...(mine ? [mine] : []), ...more], stage: next })); setText(''); };
-  const then = (a: Action): State => { act(a); return reduce(state, a); };
+  const { s: state, act, from, still, top, bottom, short, big } = useRoom(), path = usePath<Step>(FIRST[from]), { step, go } = path, [aloud, setAloud] = useState(false), [care, setCare] = useState(false);
+  const focus = focusIn(state), picks = picksIn(state), week = weekOf(state.weeks), foot = { paddingBottom: bottom };
+  if (step === 'look') return <Beats key="look" beats={LOOKS} aloud={aloud} onEnd={() => go('tell')} onLeave={() => go('tell')} leave="I’m back, let me answer" />;
+  if (step === 'follow') return <Follow aloud={aloud} onEnd={() => go('saved')} />;
+  const page = step === 'set' ? <>
+      <T as="big" heading>Prop your phone up and step back</T><T as="read">Four short looks, hands free. You can read every word from across the room.</T>
+    </> : step === 'why' ? <><T as="title" heading>{focus.title}</T><T>{focus.why}</T>
+      <View>{picks.map((m) => <View key={m} style={s.between}><T as="strong" style={s.shrink}>{MOVES[m].name}</T><Link testID={`v6-swap-${m}`} label="Swap" hint={`Swap ${MOVES[m].name.toLowerCase()} for another`} onPress={() => act({ type: 'swap', move: m })} end /></View>)}</View><Undo at={[...picks]} /></>
+    : step === 'saved' ? <><T as="big" heading>{state.place === 'snack' ? 'That’s enough for today' : 'Ready for Thursday'}</T><T as="read">{state.sore.length ? HURTS : `${state.place === 'snack' ? '' : `${PLACES.warmup.line}. `}Prop your phone up again on ${week.day}.`}</T><View style={s.wrap}>{WEEKS.map((x) => <Choice key={x.weeks} testID={`v6-weeks-${x.weeks}`} label={x.short} chosen={x.weeks === state.weeks} onPress={() => act({ type: 'weeks', weeks: x.weeks })} />)}</View><Undo at={['weeks', 'place']} /></>
+    : <><T as="title" heading>Three weeks later</T><T as="read">{changeLine(state)}</T>{compare(state).filter((x) => !x.same).map((x) => <T key={x.id} as="strong">{x.now}</T>)}</>;
 
-  const check = CHECKS.find((c) => c.id === stage);
-  const replies: readonly Reply[] = check ? [...check.options.map((o) => ({ id: o.id, label: o.label, words: o.side ? [o.side] : o.id === 'more' ? ['further', 'far', 'lot'] : o.id === 'little' ? ['little', 'forward', 'bit'] : ['level', 'even', 'both', 'same', 'over', 'no'] })), { id: UNSURE, label: 'I can’t tell', words: ['tell', 'sure', 'know'] }]
-    : stage === 'heard' ? [{ id: 'what', label: state.before ? 'Keep the same three' : 'What can I do?', words: ['do', 'yes', 'ok', 'keep', 'exercise'] }, { id: 'care', label: 'Should I see someone?', words: ['doctor', 'someone', 'pain', 'hurt', 'numb'] }]
-    : stage === 'plan' ? [{ id: 'now', label: 'Let’s do them now', words: ['now', 'yes', 'ok', 'start'] }, { id: 'thursday', label: 'Add to Thursday', words: ['thursday', 'later', 'plan', 'add'] }, { id: 'swap', label: 'Swap one', words: ['swap', 'other', 'different', 'change'] }]
-    : stage === 'doing' ? [{ id: 'done', label: 'Done', words: ['done', 'yes', 'finished', 'next'] }, { id: 'skip', label: 'Skip it', words: ['skip', 'no'] }, { id: 'hurts', label: 'It hurts', words: ['hurt', 'pain', 'ow'] }]
-    : [{ id: 'again', label: 'Check again now', words: ['again', 'check', 'now'] }, { id: 'sooner', label: state.weeks === 2 ? 'Make it 4 weeks' : 'Make it 2 weeks', words: ['week', 'sooner', 'later'] }];
-
-  const reply = (id: string, words?: string) => {
-    const mine: Line = { who: 'me', text: words ?? replies.find((r) => r.id === id)?.label ?? id };
-    if (check) { const s2 = then({ type: 'answer', id: check.id, value: id }), next = CHECKS.find((c) => !s2.answers[c.id]); return say({ ...mine, gave: check.id }, next ? [question(next.id)] : heard(s2), next ? next.id : 'heard'); }
-    if (id === 'care') return say(mine, [{ who: 'coach', text: CARE.now }, { who: 'coach', text: `${CARE.soon} ${CARE.limit}` }], 'heard');
-    if (id === 'what') return say(mine, [plan(state)], 'plan');
-    if (id === 'swap') { const s2 = then({ type: 'swap', move: picks[0] }); return say(mine, [{ who: 'coach', text: `${MOVES[picksIn(s2)[0]].name} instead of ${MOVES[picks[0]].name.toLowerCase()}.` }, plan(s2)], 'plan'); }
-    if (id === 'now') { act({ type: 'place', place: 'snack' }); setPlays((n) => n + 1); return say(mine, [doing(left[0] ?? picks[0])], 'doing'); }
-    if (id === 'thursday') { const s2 = then({ type: 'place', place: 'warmup' }); return say(mine, [saved(s2)], 'saved'); }
-    if (id === 'done' || id === 'skip' || id === 'hurts') { const m = left[0] ?? picks[0]; if (id === 'done') act({ type: 'done', move: m }); else if (id === 'hurts') act({ type: 'sore', move: m }); else setPassed((p) => [...p, m]); setPlays((n) => n + 1); const rest = left.slice(1); return say(mine, [...(id === 'hurts' ? [{ who: 'coach' as const, text: HURTS }] : []), rest.length ? doing(rest[0]) : saved({ ...state, place: 'snack' })], rest.length ? 'doing' : 'saved'); }
-    if (id === 'sooner') { const s2 = then({ type: 'weeks', weeks: state.weeks === 2 ? 4 : 2 }); return say(mine, [{ who: 'coach', text: `Then it’s ${weekOf(s2.weeks).day}.` }], 'saved'); }
-    if (id === 'again') { act({ type: 'again' }); setPassed([]); return say(mine, [question('shoulders')], 'shoulders'); }
-    return undefined;
-  };
-  const send = () => {
-    const said = text.trim(); if (!said) return; const low = said.toLowerCase();
-    if (/hurt|pain|numb|dizz|weak/.test(low) && stage !== 'doing') return say({ who: 'me', text: said }, [{ who: 'coach', text: CARE.now }, { who: 'coach', text: CARE.soon }], stage);
-    const hit = replies.find((r) => r.words.some((w) => low.includes(w))); if (hit) return reply(hit.id, said);
-    say({ who: 'me', text: said }, [{ who: 'coach', text: 'I can help with how you stand and with these small exercises. Which of these is closest?' }], stage);
-  };
-  /** Goes back to one answer. Everything said stays, so nothing seems to vanish. */
-  const change = (id: CheckId) => { act({ type: 'answer', id, value: null }); say({ who: 'me', text: `Let me change ${checkOf(id).name.toLowerCase()}.` }, [question(id)], id); };
-  const newest = talk.lines.reduce((n, l, i) => (l.show && l.show !== 'plan' ? i : n), -1), lastGave = talk.lines.reduce((n, l, i) => (l.gave ? i : n), -1);
+  if (step === 'tell') return (
+    <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} testID="v6-tell"><Page style={[v.page, { paddingTop: top }, foot]}>
+      <View style={[v.answers, short && v.answersShort]}><T as={short ? 'title' : 'big'} heading style={s.fill}>What did you see?</T>{big ? null : <View style={[v.me, short && v.meShort]}><Person scene={{ posture: mirrored(postureOf(state.answers)) }} camera={VIEW.front} look="paper" label={describe(state.answers)} still={still} style={s.fill} /></View>}</View>
+      <View style={v.asks}>{(['shoulders', 'weight', 'knees', 'head'] as CheckId[]).map((id) => { const then = state.before && optionOf(id, state.before.answers); return <View key={id} style={v.row}><T as="strong">{ASK[id]}{then ? <T as="note" soft>  Last time: {WORDS[id][checkOf(id).options.findIndex((o) => o.id === then.id)].toLowerCase()}</T> : null}</T><View style={[v.three, big && v.stack]}>{checkOf(id).options.map((o, i) => <Choice key={o.id} testID={`v6-${id}-${o.id}`} label={WORDS[id][i]} chosen={state.answers[id] === o.id} onPress={() => act({ type: 'answer', id, value: o.id })} style={v.third} />)}</View></View>; })}</View>
+      {state.undo ? <Undo /> : <View style={v.kept} />}
+      <Main testID="v6-next" label="What it can mean" onPress={() => { for (const id of ['shoulders', 'weight', 'knees', 'head'] as CheckId[]) if (!state.answers[id]) act({ type: 'answer', id, value: UNSURE }); go(state.before ? 'again' : 'why'); }} />
+      <Link testID="v6-relook" label="Look once more" onPress={() => go('look')} style={v.middle} />
+    </Page></View>);
 
   return (
-    <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} testID={`v6-${stage}`}>
-      <View style={[v.head, { paddingTop: top }]}><T as="small" heading>Coach</T></View>
-      <ScrollView ref={list} style={s.fill} contentContainerStyle={v.list} showsVerticalScrollIndicator={false}>
-        {talk.lines.map((l, i) => l.who === 'me' ? (
-          <View key={i} style={v.mine}><View style={v.bubble}><T color={TONES.paper.onMain}>{l.text}</T></View>{l.gave && i === lastGave && (stage === 'heard' || !!check) ? <Link testID="v6-change" label="Change" onPress={() => change(l.gave!)} end /> : null}</View>
-        ) : (
-          <Arrive key={i} on={0} style={v.coach}>
-            {l.show && i === newest ? <View style={[v.picture, short && v.pictureShort]}>{l.show in MOVES ? <Person scene={{ move: l.show as MoveId, side: figureSide(focus) }} camera={{ ...cameraFor(l.show as MoveId), tall: 2.05 }} look="mist" play={plays} label={describeMove(l.show as MoveId)} still={still} style={s.fill} />
-              : l.show === 'heard' ? <Person scene={state.before ? { posture: mirrored(postureOf(state.answers)) } : { posture: { marks: focus.marks, markSide: focus.side ? figureSide(focus) : null } }} camera={state.before ? VIEW.front : focus.id === 'back' ? VIEW.upperBack : focus.id === 'hip' ? { ...VIEW.hips, tall: 0.92 } : { ...VIEW.legs, yaw: 2.6 }} look="mist" guide={state.before ? 'level' : 'none'} label={describe(state.answers)} still={still} style={s.fill} />
-              : <Person scene={{ posture: l.show === 'head' ? postureOf(state.answers, 'head') : { ...mirrored(postureOf(state.answers, l.show as CheckId)), bend: l.show === 'knees' ? 0.8 : 0 } }} camera={CAMERA[l.show as CheckId]} look="mist" guide={l.show === 'head' ? 'stack' : 'level'} label={checkOf(l.show as CheckId).ask} still={still} style={s.fill} />}</View> : null}
-            <T>{l.text}</T>
-            {l.show === 'plan' ? <View style={v.plan}>{(i === talk.lines.reduce((n, x, j) => (x.show === 'plan' ? j : n), -1) ? picks : []).map((m) => <View key={m} style={s.between}><T as="strong" style={s.shrink}>{MOVES[m].name}</T><T as="note" soft>{MOVES[m].short}</T></View>)}</View> : null}
-          </Arrive>))}
-      </ScrollView>
-      <Tint tone="mist"><View style={[v.foot, { paddingBottom: bottom }]}>
-        <View style={s.wrap}>{replies.map((r) => <Choice key={r.id} testID={`v6-reply-${r.id}`} label={cap(r.label)} onPress={() => reply(r.id)} style={v.reply} />)}</View>
-        <View style={v.write}><TextInput testID="v6-text" value={text} onChangeText={setText} onSubmitEditing={send} placeholder="Or say it your way" placeholderTextColor={TONES.mist.soft} accessibilityLabel="Your message to Coach" style={[field, v.field, { color: TONES.mist.ink }]} /><Pressable testID="v6-send" accessibilityRole="button" accessibilityLabel="Send" onPress={send} style={({ pressed }) => [v.send, (pressed || !text.trim()) && s.dim]}><Icon name="send" size={22} color={TONES.mist.onMain} /></Pressable></View>
-      </View></Tint>
-    </View>);
+    <View style={[s.fill, { backgroundColor: TONES.mist.bg }]} testID={`v6-${step}`}><Tint tone="mist">
+      {care ? <View style={{ height: top + 20 }} /> : <View style={[v.picture, { paddingTop: top }]}><Person scene={{ posture: step === 'why' ? { marks: focus.marks, markSide: focus.side ? figureSide(focus) : null } : step === 'again' ? mirrored(postureOf(state.answers)) : {} }} camera={step === 'why' ? focus.id === 'back' ? { ...VIEW.upperBack, tall: 1.1 } : focus.id === 'feet' ? { yaw: Math.PI - 0.5, y: 0.5, tall: 1.2 } : { yaw: Math.PI + 0.6, y: 0.92, tall: 2.06 } : VIEW.front} look="mist" guide={step === 'again' ? 'level' : 'none'} label={describe(state.answers)} still={still} style={s.fill} /></View>}
+      <Page fit style={[v.page, foot]}><Arrive on={`${step}${care}`} style={v.gap}>{care ? <><Care /><Link testID="v6-care-close" label="Close" onPress={() => setCare(false)} /></> : page}</Arrive>
+        {care ? null : step === 'set' ? <>
+          {voice() ? <Choice testID="v6-aloud" label={aloud ? 'It will read aloud' : 'Read it aloud too'} chosen={aloud} onPress={() => setAloud(!aloud)} style={v.aloud} /> : null}
+          <Main testID="v6-start" label="Start" hint="Six seconds to step back" onPress={() => go('look')} /><View style={s.between}><Link testID="v6-hold" label="I’ll hold my phone" onPress={() => go('tell')} /><Link testID="v6-care" label="See someone?" hint={CARE.title} onPress={() => setCare(true)} end /></View></>
+          : step === 'why' ? <><Main testID="v6-follow" label={`Follow along, ${minutes(picks)} minutes`} onPress={() => { act({ type: 'place', place: 'snack' }); go('follow'); }} /><View style={s.between}><Link testID="v6-plan" label="Add to Thursday" onPress={() => { act({ type: 'place', place: 'warmup' }); go('saved'); }} /><Link testID="v6-care" label="See someone?" hint={CARE.title} onPress={() => setCare(true)} end /></View></>
+          : step === 'saved' ? <Main testID="v6-again" label="Look again now" onPress={() => { act({ type: 'again' }); go('set'); }} /> : <Main testID="v6-keep" label="Keep the same three" onPress={() => { act({ type: 'place', place: 'warmup' }); go('saved'); }} />}
+      </Page>
+    </Tint></View>);
 }
+
+/** The exercises keep the order they started with, so leaving one out never changes what comes next. */
+function Follow({ aloud, onEnd }: { aloud: boolean; onEnd: () => void }) {
+  const { s: state, act } = useRoom(), [first] = useState(state), beats = useMemo(() => followed(picksIn(first), focusIn(first)), [first]);
+  return <Beats beats={beats} aloud={aloud} onEnd={onEnd} onLeave={onEnd} leave="Stop here" onMove={(m) => act({ type: 'done', move: m })} onSore={(m) => act({ type: 'sore', move: m })} />;
+}
+
+function Beats({ beats, aloud, onEnd, onLeave, leave, onMove, onSore }: { beats: readonly Beat[]; aloud: boolean; onEnd: () => void; onLeave: () => void; leave: string; onMove?: (m: MoveId) => void; onSore?: (m: MoveId) => void }) {
+  const { act, still, top, bottom, short, w } = useRoom(), [at, setAt] = useState(0), [n, setN] = useState(0), [paused, setPaused] = useState(false), [hurt, setHurt] = useState<{ back: number; move: MoveId } | null>(null), beat = beats[at], hero = useType('hero'), ends = useRef({ onEnd, onMove }); ends.current = { onEnd, onMove };
+  const jump = (to: number) => { setN(0); if (to >= beats.length) ends.current.onEnd(); else setAt(Math.max(0, to)); };
+  useEffect(() => {
+    if (paused) return undefined;
+    const id = setTimeout(() => { if (n + 1 < beat.count + (beat.down ? 0 : 1)) { setN(n + 1); return; } if (beat.move && beats[at + 1]?.move !== beat.move) ends.current.onMove?.(beat.move); jump(at + 1); }, beat.every);
+    return () => clearTimeout(id);
+  // `jump` only moves within these beats.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused, n, at, beat, beats]);
+  useEffect(() => { const v2 = voice(); if (!aloud || !v2 || paused) return undefined; v2.cancel(); v2.speak(new SpeechSynthesisUtterance(`${beat.big}. ${beat.say}`)); return () => v2.cancel(); }, [aloud, beat, paused]);
+  const pastMove = () => { let to = at + 1; while (beats[to] && beats[to].move === beat.move) to += 1; return to; }, longest = Math.max(...beat.big.split(' ').map((x) => x.length)), size = Math.min(short ? 54 : 68, (w - 44) / (0.58 * longest)), shown = beat.down ? beat.count - n : n;
+  return (
+    <Tint tone="mist"><Pressable testID="v6-beat" accessibilityRole="button" accessibilityLabel={paused ? 'Go on' : `${beat.big}. ${beat.say}. Tap to pause`} onPress={() => { setHurt(null); setPaused(!paused); }} style={[s.fill, { backgroundColor: TONES.mist.bg }]}>
+      <View style={[v.words, { paddingTop: top }]} pointerEvents="none"><Arrive on={beat.id} style={v.gapSmall}><T heading live as="hero" style={{ fontSize: size, lineHeight: size * 1.03, letterSpacing: -1.5 }}>{beat.big}</T><T as="read" style={v.say}>{beat.say}</T></Arrive></View>
+      <View style={v.fig} pointerEvents="none"><Person scene={beat.scene} camera={beat.camera} look="mist" guide={beat.guide ?? 'none'} play={beat.move ? at + 1 : 0} label={beat.move ? describeMove(beat.move) : `3D person: ${beat.big.toLowerCase()}`} still={still} style={s.over} /></View>
+      {paused ? <Tint tone="paper"><View style={[v.pause, { paddingBottom: bottom }]}>
+        {hurt ? <><T>{HURTS}</T><View style={s.between}><T as="note" soft style={s.shrink}>{MOVES[hurt.move].name} left out.</T><Link testID="v6-undo-hurt" label="Undo" onPress={() => { act({ type: 'undo' }); jump(hurt.back); setHurt(null); }} /></View></> : <T as="strong">Paused at {shown} {beat.unit.startsWith('of') ? beat.unit : 'seconds'}</T>}
+        <Main testID="v6-go-on" label="Go on" onPress={() => { setHurt(null); setPaused(false); }} />
+        <View style={s.between}>{beat.move ? <><Link testID="v6-skip" label="Skip" onPress={() => jump(pastMove())} />{hurt ? null : <Link testID="v6-hurts" label="This hurts" onPress={() => { const m = beat.move!, back = at, to = pastMove(); onSore?.(m); if (to >= beats.length) onEnd(); else { setHurt({ back, move: m }); jump(to); } }} />}</> : <Link testID="v6-back" label="Back one" onPress={() => jump(at - 1)} />}<Link testID="v6-leave" label={leave} onPress={onLeave} end /></View>
+      </View></Tint> : <Tint tone="paper"><View style={[v.count, { paddingBottom: bottom }]} pointerEvents="none"><T testID="v6-count" style={[hero, { fontSize: hero.fontSize! * (short ? 1 : 1.25), lineHeight: hero.fontSize! * (short ? 1 : 1.25) }]}>{shown}</T><View style={v.unit}><T as="strong">{beat.unit}</T><T soft>Tap anywhere to pause</T></View></View></Tint>}
+    </Pressable></Tint>);
+}
+
 const v = StyleSheet.create({
-  head: { paddingHorizontal: 22, paddingBottom: 6 }, list: { paddingHorizontal: 22, paddingBottom: 18, gap: 16, flexGrow: 1, justifyContent: 'flex-end' }, coach: { gap: 10, maxWidth: 340 }, mine: { alignItems: 'flex-end' }, bubble: { backgroundColor: TONES.paper.main, borderRadius: 22, borderBottomRightRadius: 6, paddingHorizontal: 18, paddingVertical: 11, maxWidth: '82%' },
-  picture: { height: 218, width: 340, maxWidth: '100%', borderRadius: 26, overflow: 'hidden', backgroundColor: TONES.mist.bg }, pictureShort: { height: 150 }, plan: { gap: 8, paddingLeft: 14, borderLeftWidth: 3, borderLeftColor: '#0b695733' },
-  foot: { backgroundColor: TONES.mist.bg, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 18, paddingTop: 16, gap: 12 }, reply: { minHeight: 48 }, write: { flexDirection: 'row', gap: 10, alignItems: 'center' }, field: { flex: 1, minWidth: 0, minHeight: 52, borderRadius: 26, paddingHorizontal: 20, backgroundColor: '#ffffff' }, send: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: TONES.mist.main },
+  picture: { flex: 1, minHeight: 150 }, page: { paddingHorizontal: 22, paddingTop: 8, gap: 10 }, gap: { gap: 10 }, gapSmall: { gap: 2 }, aloud: { alignSelf: 'flex-start' }, middle: { alignSelf: 'center' }, kept: { height: 0 },
+  answers: { flexDirection: 'row', flexGrow: 1, alignItems: 'flex-end', minHeight: 190 }, answersShort: { minHeight: 96 }, me: { width: 160, alignSelf: 'stretch', marginRight: -14 }, meShort: { width: 96 }, asks: { gap: 10 }, row: { gap: 4 }, three: { flexDirection: 'row', gap: 8 }, stack: { flexDirection: 'column' }, third: { flex: 1, minHeight: 48, paddingHorizontal: 6 },
+  words: { paddingHorizontal: 22 }, say: { fontSize: 28, lineHeight: 35 }, fig: { flex: 1, minHeight: 0 }, count: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 22, paddingTop: 12, gap: 16, backgroundColor: TONES.paper.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28 }, unit: { paddingBottom: 14, flexShrink: 1 }, pause: { backgroundColor: TONES.paper.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 20, gap: 8 },
 });
