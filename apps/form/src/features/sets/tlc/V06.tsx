@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { BodyPoint } from './BodyPoint';
 import { Answers, Arrive, Blocked, Body, Btn, Controls, Foot, Heard, MicSign, SaidRow, SampleLines, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, sideways, useEnv, useScreen, useTalk } from './kit';
-import { MOVES, openAt, reduce, type LineId, type Turn } from './model';
+import { MOVES, followUp, openAt, reduce, type LineId, type Turn } from './model';
 import { k, sp } from './tokens';
 
 const LINES: readonly LineId[] = ['where', 'see', 'ten', 'mumble', 'knee', 'dizzy'];
@@ -21,15 +21,18 @@ export function V06({ at }: { at: string | null }) {
   useScreen(`${view}-${s.phase}-${ears}-${stop}-${s.stage}-${answering}`);
   useEffect(() => { if (live && s.stage === 'answering') act({ type: 'mic', on: false }); }, [live, s.stage, act]);
   useEffect(() => { if (turn && turn.lineId !== 'stop') setPinned((all) => (all[stop] === turn.id ? all : { ...all, [stop]: turn.id })); /* a question belongs to the stop it was asked at */ /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [turn?.id]);
-  const asked = s.turns.filter((x) => x.lineId !== 'stop'), at_ = (n: number): Turn | undefined => asked.find((x) => x.id === pinned[n]);
+  const asked = followUp(s).notes, at_ = (n: number): Turn | undefined => asked.find((x) => x.id === pinned[n]);
   const hear = (n: number) => { if (s.stage === 'answering') talk.cut(); setStop(n); say({ id: 'stop', say: '', n }, 'tapped'); };
   const press = () => { if (s.stage === 'answering' || s.counting !== null) { talk.cut(); return; } if (s.mic === 'blocked') return; act({ type: 'mic', on: !live }); };
   if (view === 'later') return (
     <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setStop(0); setEars('on'); setView('work'); }}>
-      <View style={z.gap}><T k="lead">Your guide to the reverse lunge has changed.</T><T tone="soft">Stop two, Step back, now starts with your question from Tuesday:</T><T k="title" quote>“Where should I feel this?”</T><T strong>{move.where[0]}</T><Btn small kind="plain" label="Take it out of the guide" onPress={() => { setPinned({}); setEars('on'); setView('work'); }} style={b.start} testID="tlc-unpin" /></View>
+      {move.stops.map(([label], n) => {
+        const note = at_(n);
+        return note ? <View key={label} style={z.gap}><T k="lead">Your guide to the reverse lunge has changed.</T><T tone="soft">Stop {n + 1}, {label}, now starts with your note from Tuesday:</T><T k="title" quote>“{note.said}”</T><T strong>{note.reply.big}</T><Btn small kind="plain" label="Take it out of the guide" onPress={() => setPinned((all) => { const next = { ...all }; delete next[n]; return next; })} style={b.start} testID="tlc-unpin" /></View> : null;
+      })}
     </Today>
   );
-  if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">Asked along the way</T>} right={<Sound />} /><Body>{asked.length ? move.stops.map(([name], n) => { const mine = at_(n); return mine ? <View key={name} style={z.pin}><T tone="soft">{`At stop ${n + 1}, ${name.toLowerCase()}`}</T><SaidRow talk={talk} turn={mine} /></View> : null; }) : <T k="lead" tone="soft">You listened and asked nothing.</T>}</Body><Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>;
+  if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">Asked along the way</T>} right={<Sound />} /><Body>{move.stops.some((_, n) => at_(n)) ? move.stops.map(([name], n) => { const mine = at_(n); return mine ? <View key={name} style={z.pin}><T tone="soft">{`At stop ${n + 1}, ${name.toLowerCase()}`}</T><SaidRow talk={talk} turn={mine} /></View> : null; }) : <T k="lead" tone="soft">You listened and asked nothing.</T>}</Body><Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>;
   const busy = answering || asking || live, [name, text] = move.stops[stop], mine = at_(stop), guiding = (ears === 'on' || ears === 'room') && !busy;
   // The person gives way to the words when there is an answer to read, and leaves the small screen altogether.
   const stage = Math.round(height * (short ? (busy || s.mic === 'blocked' ? 0 : 0.3) : answering ? 0.24 : busy ? 0.3 : 0.385)), paper = live || asking ? skin.field : skin.paper;

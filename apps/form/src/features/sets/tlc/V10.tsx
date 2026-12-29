@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../shared/icons';
 import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, PhoneAsks, SampleLines, ServiceKeys, ServiceQuestion, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
-import { MOVES, after, openAt, type LineId, type Turn } from './model';
+import { MOVES, followUp, after, openAt, type LineId, type Turn } from './model';
 import { k, sp } from './tokens';
 
 const LINES: readonly LineId[] = ['where', 'ten', 'other', 'aside', 'mumble', 'knee', 'chest'];
@@ -18,15 +18,20 @@ export function V10({ at }: { at: string | null }) {
   const { skin, calm, short, tight, scale } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk;
   const [view, setView] = useState<'home' | 'service' | 'work' | 'said' | 'later'>(!at || at === 'start' ? 'home' : at === 'service' ? 'service' : at === 'said' || at === 'deleted' ? 'said' : at === 'later' ? 'later' : 'work'), [asks, setAsks] = useState(false), [seconds, setSeconds] = useState(at && at !== 'start' ? 754 : 0), [tab, setTab] = useState(s.set), [filter, setFilter] = useState<Filter>('all'), [kept, setKept] = useState<'words' | 'changes' | 'none'>(at === 'deleted' ? 'none' : 'words');
   const live = s.mic === 'on';
+  const { notes } = followUp(s, kept === 'none'), last = notes[notes.length - 1];
   useScreen(`${view}-${asks}-${s.phase}-${s.stage}-${tab}-${filter}-${kept}`);
   useEffect(() => { if (view !== 'work' || s.phase === 'done') return undefined; const id = setInterval(() => setSeconds((n) => n + 1), 1000); return () => clearInterval(id); }, [view, s.phase]);
   useEffect(() => setTab(s.set), [s.set]);
   const lines = useMemo(() => [...s.turns].filter((x) => x.set === tab).reverse(), [s.turns, tab]), newest = s.turn && s.turn.set === tab ? s.turn : null, older = lines.filter((x) => x.id !== newest?.id);
   if (view === 'home' || view === 'later') return (
     <View style={b.fill}>
-      <Today day={view === 'later' ? 'Thursday' : 'Today'} start={view === 'later' || s.service === 'ask' ? 'Start with the line open' : 'Start workout'} onStart={() => { if (view === 'later') { act({ type: 'restart' }); setSeconds(0); if (s.mic === 'blocked') setView('work'); else { setView('work'); act({ type: 'mic', on: true }); } } else if (s.service === 'ask') setView('service'); else if (s.mic === 'off' && view === 'home') setAsks(true); else setView('work'); }}
-        second={s.service === 'ask' ? <Btn kind="quiet" label="Start with the microphone off" onPress={() => setView('work')} testID="tlc-start-off" /> : undefined}>
-        {view === 'later' ? <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T strong>{kept === 'none' ? 'Nothing kept from Tuesday' : 'From Tuesday’s line'}</T><T k="lead">{kept === 'none' ? 'You deleted what was said. The sets are still in your log.' : 'You left the reverse lunge out because your knee didn’t like it. If it’s still there, see someone about it.'}</T>{kept === 'none' ? null : <Btn small kind="plain" label="Read the whole line" onPress={() => setView('said')} testID="tlc-read-line" style={b.start} />}</View>
+      <Today day={view === 'later' ? 'Thursday' : 'Today'} start={view === 'later' || s.service === 'ask' ? 'Start with the line open' : 'Start workout'} onStart={() => { if (view === 'later') { act({ type: 'restart' }); setSeconds(0); setKept('words'); setFilter('all'); if (s.mic === 'blocked') setView('work'); else { setView('work'); act({ type: 'mic', on: true }); } } else if (s.service === 'ask') setView('service'); else if (s.mic === 'off' && view === 'home') setAsks(true); else setView('work'); }}
+        second={s.service === 'ask' ? <Btn kind="quiet" label="Start with the microphone off" onPress={() => { if (view === 'later') { act({ type: 'restart' }); setSeconds(0); setKept('words'); setFilter('all'); } setView('work'); }} testID="tlc-start-off" /> : undefined}>
+        {view === 'later' ? <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}>
+          <T strong>{last ? 'From Tuesday’s line' : 'Nothing kept from Tuesday'}</T>
+          <T k="lead">{last ? `“${last.said}”` : kept === 'none' ? 'You deleted what was said. The sets are still in your log.' : 'Your sets are in your log.'}</T>
+          {last ? <Btn small kind="plain" label="Read the whole line" onPress={() => { setFilter('all'); setView('said'); }} testID="tlc-read-line" style={b.start} /> : null}
+        </View>
           : <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T strong>Talk to Coach all the way through</T><T>One line, open for the whole workout. It writes down what you say, set by set, and you can mute it with one touch.</T></View>}
       </Today>
       {asks ? <PhoneAsks why="For the line to Coach during this workout. You can mute it whenever you like." onAllow={() => { setAsks(false); act({ type: 'mic', on: true }); setView('work'); }} onDeny={() => { setAsks(false); act({ type: 'block' }); setView('work'); }} /> : null}

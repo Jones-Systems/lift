@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, IconBtn, MicSign, SaidList, SampleLines, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
-import { MOVES, feelWord, openAt, reduce, type LineId } from './model';
+import { MOVES, followUp, feelWord, openAt, reduce, type LineId } from './model';
 import { k, sp } from './tokens';
 
 type Often = 'every' | 'new' | 'never';
@@ -29,7 +29,7 @@ export function V03({ at }: { at: string | null }) {
   }, [ask, answered, blocked, s.set, act]);
   useEffect(() => { if (ask === 'open' && !answered && left <= 0) { act({ type: 'mic', on: false }); setAsk('blank'); setMissed((n) => n + 1); } }, [ask, answered, left, act]);
   useEffect(() => { if (s.stage === 'answering' && live) act({ type: 'mic', on: false }); }, [s.stage, live, act]);
-  if (view === 'later') return <Later onStart={(kg) => { act({ type: 'restart', kg }); setAsk('none'); setView('work'); }} />;
+  if (view === 'later') return <Later heavy={followUp(s).heavy} onStart={(kg) => { act({ type: 'restart', kg }); setAsk('none'); setView('work'); }} />;
   if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">Asked and answered</T>} right={<Sound />} /><Body><SaidList talk={talk} empty="You left every question blank. That’s fine." /></Body><Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>;
   const logged = () => { act({ type: 'rest-turn' }); if (often === 'never' || (often === 'new' && s.set !== s.sets.length - 1)) { setAsk('none'); return; } setAsk('open'); };
   const words = choosing ? (
@@ -61,11 +61,11 @@ export function V03({ at }: { at: string | null }) {
   );
 }
 
-function Later({ onStart }: { onStart: (kg?: number) => void }) {
+function Later({ heavy, onStart }: { heavy: boolean; onStart: (kg?: number) => void }) {
   const { skin } = useEnv(), [kg, setKg] = useState<number | null>(null);
   return (
     <Today day="Thursday" onStart={() => onStart(kg ?? undefined)}>
-      <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T tone="soft">One question before you start</T><T k="title">{kg === null ? 'The reverse lunge felt heavy on Tuesday. Go lighter?' : kg === 8 ? 'Eight kilos today.' : 'Ten kilos again.'}</T><View style={b.answers}><Chip fill={skin.white} label="Yes, 8 kg" on={kg === 8} onPress={() => setKg(8)} /><Chip fill={skin.white} label="No, keep 10 kg" on={kg === 10} onPress={() => setKg(10)} /></View></View>
+      {heavy ? <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T tone="soft">One question before you start</T><T k="title">{kg === null ? 'The reverse lunge felt heavy on Tuesday. Go lighter?' : kg === 8 ? 'Eight kilos today.' : 'Ten kilos again.'}</T><View style={b.answers}><Chip fill={skin.white} label="Yes, 8 kg" on={kg === 8} onPress={() => setKg(8)} /><Chip fill={skin.white} label="No, keep 10 kg" on={kg === 10} onPress={() => setKg(10)} /></View></View> : null}
     </Today>
   );
 }

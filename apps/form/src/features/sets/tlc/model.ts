@@ -58,7 +58,8 @@ const SAY = {
 export type LineId = keyof typeof SAY;
 /** `part` is a place on the body someone touched; `n` is a stop of the spoken guide. */
 export type Part = Readonly<{ name: string; group: string }>;
-export type Line = Readonly<{ id: LineId; say: string; part?: Part; n?: number }>;
+export type ConfirmedReport = Readonly<{ said: string; reps: number; kg: number; feel: Feel; fixed: boolean }>;
+export type Line = Readonly<{ id: LineId; report?: ConfirmedReport; say: string; part?: Part; n?: number }>;
 /** Shorter words for the same thing, on an answer to tap. */
 const TAP: Partial<Record<LineId, string>> = { there: 'Yes, there', elsewhere: 'Somewhere else', lighter: 'Go lighter', heavier: 'Go heavier', kneeYes: 'Yes', kneeNo: 'None of those', see: 'Is this right?', setsLeft: 'Sets left?', breathe: 'And my breath?', where: 'Where do I feel it?', end: 'End workout' };
 export const tapWord = (id: LineId): string => TAP[id] ?? SAY[id];
@@ -71,7 +72,7 @@ export type Reply = Readonly<{
   next: readonly [LineId, LineId]; change?: Change; alert?: Alert; /** Two numbers that sound alike. Nothing is written until one is chosen. */ unsure?: readonly [number, number];
   /** Seconds to count aloud. */ count?: number; /** Kept for after the workout. */ kept?: boolean; /** Answered from the phone, or by the outside service. */ away?: boolean;
 }>;
-export type Turn = Readonly<{ id: number; set: number; at: string; lineId: LineId; said: string; via: Via; reply: Reply; undone?: boolean; /** Words spoken before someone talked over Coach. */ cut?: number; part?: Part; n?: number }>;
+export type Turn = Readonly<{ id: number; set: number; at: string; lineId: LineId; report?: ConfirmedReport; said: string; via: Via; reply: Reply; undone?: boolean; /** Words spoken before someone talked over Coach. */ cut?: number; part?: Part; n?: number }>;
 export type Stage = 'idle' | 'hearing' | 'answering' | 'answered';
 
 export type State = Readonly<{
@@ -133,7 +134,7 @@ const change = (s: State, set: number, patch: Partial<SetRow>, label: string, ou
   const row = s.sets[Math.min(set, s.sets.length - 1)], before = Object.fromEntries(Object.keys(patch).map((key) => [key, row[key as keyof SetRow]])) as Partial<SetRow>;
   return { set: Math.min(set, s.sets.length - 1), patch, before, label, ...(out ? { out } : {}) };
 };
-const report = (s: State, reps: number, feel: Feel | undefined): Pick<Reply, 'big' | 'change'> => ({ big: `${cap(word(reps))}${feel ? `. ${cap(feelWord[feel])}` : ' reps'}.`, change: change(s, s.set, { reps, ...(feel ? { feel } : {}) }, `Set ${s.set + 1}: ${reps} reps${feel ? `, ${feelWord[feel]}` : ''}`) });
+const report = (s: State, reps: number, feel: Feel | undefined, kg?: number): Pick<Reply, 'big' | 'change'> => ({ big: `${cap(word(reps))}${feel ? `. ${cap(feelWord[feel])}` : reps === 1 ? ' rep' : ' reps'}.`, change: change(s, s.set, { reps, ...(feel ? { feel } : {}), ...(kg === undefined ? {} : { kg }) }, `Set ${s.set + 1}: ${reps} ${reps === 1 ? 'rep' : 'reps'}${kg === undefined ? '' : `, ${kg} kg`}${feel ? `, ${feelWord[feel]}` : ''}`) });
 const lastKg = (s: State, kg: number): Pick<Reply, 'big' | 'change'> => ({ big: `${cap(word(kg))} kilos, last set.`, change: change(s, s.sets.length - 1, { kg }, `Set ${s.sets.length}: ${kg} kg`) });
 const setsLeft = (s: State) => s.sets.filter((r) => !r.done).length;
 
@@ -147,7 +148,7 @@ export function replyTo(s: State, said: Line): Reply {
     case 'there': return { big: 'Good. Stay with it.', more: 'Look for that same feeling in every rep.', next: ['breathe', 'thanks'] };
     case 'elsewhere': return { big: 'Tell me where.', more: 'I can’t see you. If it’s work, that’s fine. If it hurts, stop the set.', next: ['knee', 'thanks'] };
     case 'mumble': return { big: 'Twelve or twenty?', more: 'It’s loud here, so nothing is written yet.', next: ['again', 'scratch'], unsure: [12, 20] };
-    case 'twelve': { const n = numberIn(said.say) ?? 12; return { ...report(s, n, feelIn(said.say)), more: 'It’s in your workout. Same weight for the next set?', next: ['same', 'lighter'] } as Reply; }
+    case 'twelve': { const n = said.report?.reps ?? numberIn(said.say) ?? 12; return { ...report(s, n, said.report?.feel ?? feelIn(said.say), said.report?.kg), more: 'It’s in your workout. Same weight for the next set?', next: ['same', 'lighter'] } as Reply; }
     case 'ten': return { ...report(s, 10, 'fine'), more: 'It’s in your workout. Same weight for the next set?', next: ['same', 'heavier'] } as Reply;
     case 'cue': { const c = cueOf(said); return { big: c.big, more: `I’ll say that ${whenWord[c.when]}, and nothing else.`, next: ['scratch', 'thanks'] }; }
     case 'lastSet': return /tw…/i.test(said.say) ? { big: 'Twelve or twenty?', more: 'It’s loud here, so the last set is still as it was.', next: ['again', 'scratch'], unsure: [12, 20] } : { ...lastKg(s, numberIn(said.say) ?? kg), more: 'It’s in your workout, and I’ll say so when you get there.', next: ['scratch', 'thanks'] };
@@ -189,6 +190,30 @@ export const needsService = (l: Line) => l.id === 'other';
 
 const patchSet = (sets: readonly SetRow[], at: number, patch: Partial<SetRow>) => sets.map((r, i) => (i === at ? { ...r, ...patch } : r));
 const apply = (s: State, c: Change, back = false): State => ({ ...s, sets: patchSet(s.sets, c.set, back ? c.before : c.patch), out: c.out ? !back : s.out });
+export function followUp(s: State, deleted = false) {
+  const notes = deleted ? [] : s.turns.filter((x) => !x.undone && !x.reply.unsure && x.lineId !== 'aside' && x.lineId !== 'stop');
+  const reports = notes.flatMap((x) => x.report ? [x.report] : []);
+  return {
+    notes, reports, report: reports[reports.length - 1],
+    question: notes.find((x) => x.reply.kept),
+    tired: [...notes].reverse().find((x) => x.lineId === 'tired' && x.part),
+    heavy: notes.some((x) => x.reply.change?.patch.feel === 'heavy' && s.sets[x.set].feel === 'heavy'),
+  };
+}
+
+// A new transcript can replace the touch target before the finger lifts.
+export function watchRelease(target: EventTarget, end: (cancelled: boolean) => void) {
+  const up = () => end(false), cancel = () => end(true);
+  target.addEventListener('pointerup', up, true);
+  target.addEventListener('pointercancel', cancel, true);
+  target.addEventListener('blur', cancel);
+  return () => {
+    target.removeEventListener('pointerup', up, true);
+    target.removeEventListener('pointercancel', cancel, true);
+    target.removeEventListener('blur', cancel);
+  };
+}
+
 export const lastChange = (s: State): Turn | null => [...s.turns].reverse().find((x) => x.reply.change && !x.undone) ?? null;
 /** The change shown beside the controls: the newest one of this set, taken back or not. */
 export const shownChange = (s: State): Turn | null => { const last = [...s.turns].reverse().find((x) => x.reply.change); return last && last.set === s.set ? last : null; };
@@ -203,7 +228,7 @@ export function reduce(s: State, a: Action): State {
     case 'say': return { ...s, stage: 'hearing', saying: a.line, via: a.via, counting: null, stoppedAt: null };
     case 'heard': {
       if (!s.saying) return s;
-      const said = s.saying, reply = replyTo(s, said), minute = 42 + s.turns.length * 2, turn: Turn = { ...(said.part ? { part: said.part } : {}), ...(said.n === undefined ? {} : { n: said.n }), id: (s.turns[s.turns.length - 1]?.id ?? 0) + 1, set: s.set, at: `10:${String(minute % 60).padStart(2, '0')}`, lineId: said.id, /* What someone else said is not kept. */ said: said.id === 'aside' ? 'Someone else’s words, left out' : said.say, via: s.via, reply };
+      const said = s.saying, reply = replyTo(s, said), minute = 42 + s.turns.length * 2, turn: Turn = { ...(said.part ? { part: said.part } : {}), ...(said.n === undefined ? {} : { n: said.n }), id: (s.turns[s.turns.length - 1]?.id ?? 0) + 1, set: s.set, at: `10:${String(minute % 60).padStart(2, '0')}`, lineId: said.id, report: said.report, /* What someone else said is not kept. */ said: said.id === 'aside' ? 'Someone else’s words, left out' : said.say, via: s.via, reply };
       let n: State = { ...s, saying: null, stage: 'answering', turn, turns: [...s.turns, turn], terse: s.terse || said.id === 'quiet' };
       const undoing = said.id === 'scratch' || said.id === 'back' ? lastChange(s) : null;
       if (undoing) n = reduce(n, { type: 'undo', id: undoing.id });

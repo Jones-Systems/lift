@@ -15,7 +15,7 @@ const FIRST: readonly LineId[] = ['where', 'count', 'twelve', 'heavy', 'knee', '
 const wordOf = (id: LineId) => ALL.find((w) => w.id === id)!;
 
 export function V07({ at }: { at: string | null }) {
-  const { skin, calm, short } = useEnv(), talk = useTalk({ ...openAt('calf-raise', at), ...(!at || at === 'start' || at === 'words' || at === 'missing' ? { mic: 'on' as const } : {}) }), { s, act, say } = talk;
+  const { skin, calm, short, scale } = useEnv(), talk = useTalk({ ...openAt('calf-raise', at), ...(!at || at === 'start' || at === 'words' || at === 'missing' ? { mic: 'on' as const } : {}) }), { s, act, say } = talk;
   const [view, setView] = useState<'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work'), [mine, setMine] = useState<readonly LineId[]>(FIRST), [swapping, setSwapping] = useState<number | null>(at === 'swap' ? 4 : null), [editing, setEditing] = useState(at === 'swap'), [missing, setMissing] = useState(at === 'missing'), [spoken, setSpoken] = useState<LineId | null>(null);
   const live = s.mic === 'on', answered = !!s.turn && s.stage !== 'hearing';
   useScreen(`${view}-${s.phase}-${s.stage}-${editing}-${missing}`);
@@ -52,7 +52,7 @@ export function V07({ at }: { at: string | null }) {
           ) : <>{short ? null : <T k="lead" tone="soft">{live ? 'Say one of these, or tap it.' : 'Tap one.'}</T>}{words}</>}
         </Body>
         {editing ? null : <View style={z.under}>
-          {answered || missing ? null : <View style={z.links}><Btn small kind="plain" label="Change the words" onPress={() => { setEditing(true); setSwapping(null); }} testID="tlc-edit" />{live ? <Btn small kind="plain" label="Say something else" onPress={() => { back(); setMissing(true); }} testID="tlc-else" /> : null}</View>}
+          {answered || missing ? null : <View style={scale > 1.3 ? b.start : z.links}><Btn small kind="plain" label="Change the words" onPress={() => { setEditing(true); setSwapping(null); }} testID="tlc-edit" />{live ? <Btn small kind="plain" label="Say something else" onPress={() => { back(); setMissing(true); }} testID="tlc-else" /> : null}</View>}
           <TypeBox talk={{ ...talk, type: (text) => { setMissing(false); talk.type(text); } }} placeholder="Something else? Type it" /></View>}
       </View>
       <Controls slim talk={talk} onStart={back} onFinish={() => setView('said')} />

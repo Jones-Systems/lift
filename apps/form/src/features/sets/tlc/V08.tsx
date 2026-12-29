@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Answers, Arrive, Blocked, Body, Btn, Chip, Foot, Heard, IconBtn, MicSign, NoteLine, SampleLines, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, b, ease, useEnv, useScreen, useTalk } from './kit';
-import { MOVES, cap, feelWord, numberIn, openAt, reduce, understand, word, type Feel, type LineId } from './model';
+import { MOVES, followUp, told, cap, feelWord, numberIn, openAt, reduce, understand, word, type Feel, type LineId } from './model';
 import { k, sp } from './tokens';
 
 type Pending = Readonly<{ said: string; reps: number; or?: number; kg: number; feel: Feel }>;
@@ -19,7 +19,8 @@ const ASKS: readonly LineId[] = ['where', 'see', 'knee', 'chest'];
 export function V08({ at }: { at: string | null }) {
   const { skin, calm, short } = useEnv(), talk = useTalk(opened(at)), { s, act, say } = talk, row = s.sets[s.set];
   const [view, setView] = useState<'work' | 'said' | 'later'>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work');
-  const [pending, setPending] = useState<Pending | null>(at === 'confirm' ? REPORTS[0][1] : at === 'loud' ? REPORTS[1][1] : null), [step, setStep] = useState<Step8>(at === 'confirm' || at === 'loud' ? 'confirm' : 'idle'), [reached, setReached] = useState(at === 'confirm' || at === 'loud' ? 9 : 0), [log, setLog] = useState<readonly (Pending & { fixed: boolean })[]>(at === 'said' ? [{ ...REPORTS[1][1], or: undefined, fixed: true }] : []), fixed = useRef(false);
+  const [pending, setPending] = useState<Pending | null>(at === 'confirm' ? REPORTS[0][1] : at === 'loud' ? REPORTS[1][1] : null), [step, setStep] = useState<Step8>(at === 'confirm' || at === 'loud' ? 'confirm' : 'idle'), [reached, setReached] = useState(at === 'confirm' || at === 'loud' ? 9 : 0), fixed = useRef(false);
+  const { reports: log, report: last } = followUp(s);
   const live = s.mic === 'on', words = pending?.said.split(' ') ?? [];
   useScreen(`${view}-${s.phase}-${step}-${s.stage}`);
   useEffect(() => { if (live && s.stage === 'answering') act({ type: 'mic', on: false }); }, [live, s.stage, act]);
@@ -32,13 +33,13 @@ export function V08({ at }: { at: string | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, calm]);
   if (view === 'later') return (
-    <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setLog([]); setView('work'); }}>
-      <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T tone="soft">Romanian deadlift, as you confirmed it on Tuesday</T><View style={z.last}>{[['12', 'reps'], ['14', 'kg'], ['heavy', 'last set']].map(([n, unit]) => <View key={unit}><T k="title">{n}</T><T k="small" tone="soft">{unit}</T></View>)}</View><T>Same again today, unless you say otherwise.</T></View>
+    <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setView('work'); }}>
+      {last ? <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T tone="soft">Your last confirmed Romanian deadlift on Tuesday</T><View style={z.last}>{[[String(last.reps), last.reps === 1 ? 'rep' : 'reps'], [String(last.kg), 'kg'], [feelWord[last.feel], 'effort']].map(([n, unit]) => <View key={unit}><T k="title">{n}</T><T k="small" tone="soft">{unit}</T></View>)}</View></View> : <T tone="soft">No reports kept from Tuesday.</T>}
     </Today>
   );
   if (view === 'said') return (
     <><Top left={<T k="title" accessibilityRole="header">Reports</T>} right={<Sound />} />
-      <Body>{log.length ? log.map((r, i) => <View key={i} style={z.report}><T quote tone="soft">{`Heard “${r.said}”`}</T><T strong>{`Read back ${r.reps} reps, ${r.kg} kg, ${feelWord[r.feel]}`}</T><T tone="soft">{r.fixed ? 'You corrected it, then confirmed' : 'You confirmed'}</T></View>) : <T k="lead" tone="soft">No reports in this workout. You logged by hand.</T>}
+      <Body>{log.length ? log.map((r, i) => <View key={i} style={z.report}><T quote tone="soft">{`Heard “${r.said}”`}</T><T strong>{`Read back ${r.reps} reps, ${r.kg} kg, ${feelWord[r.feel]}`}</T><T tone="soft">{r.fixed ? 'You corrected it, then confirmed' : 'You confirmed'}</T></View>) : <T k="lead" tone="soft">No reports kept in this workout.</T>}
         {s.turns.filter((x) => x.lineId !== 'twelve').map((x) => <View key={x.id} style={z.report}><T quote tone="soft">{`Asked “${x.said}”`}</T><T strong>{x.reply.big}</T></View>)}</Body>
       <Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>
   );
@@ -48,9 +49,8 @@ export function V08({ at }: { at: string | null }) {
   const change = (patch: Partial<Pending>) => { if (!pending) return; fixed.current = true; setPending({ ...pending, or: undefined, ...patch }); };
   const cancel = () => { setPending(null); setStep('idle'); act({ type: 'mic', on: false }); };
   const confirm = () => {
-    if (!pending || pending.or) return; setLog((all) => [...all, { ...pending, fixed: fixed.current }]);
-    if (pending.kg !== row.kg) act({ type: 'step', field: 'kg', by: pending.kg > row.kg ? 1 : -1 });
-    say({ id: 'twelve', say: `${word(pending.reps)} reps, ${pending.feel === 'fine' ? 'felt right' : `felt ${pending.feel}`}` }, 'tapped'); setPending(null); setStep('idle');
+    if (!pending || pending.or) return;
+    say({ id: 'twelve', report: { ...pending, fixed: fixed.current }, say: `${word(pending.reps)} reps, ${pending.feel === 'fine' ? 'felt right' : `felt ${pending.feel}`}` }, 'tapped'); setPending(null); setStep('idle');
   };
   const shown = pending && (step === 'reading' || step === 'confirm') ? pending : null;
   const lit = (i: number) => (shown ? (step === 'confirm' || reached > i ? skin.field : skin.tint) : skin.tint);
@@ -92,7 +92,9 @@ export function V08({ at }: { at: string | null }) {
 }
 
 function opened(at: string | null) {
-  const s = openAt('romanian-deadlift', at === 'confirm' || at === 'loud' ? null : at === 'said' || at === 'later' ? 'wrote' : at);
+  const s = at === 'said' || at === 'later'
+    ? told(openAt('romanian-deadlift', null), { id: 'twelve', say: REPORTS[0][1].said, report: { ...REPORTS[0][1], fixed: true } })
+    : openAt('romanian-deadlift', at === 'confirm' || at === 'loud' ? null : at);
   return at === 'said' || at === 'later' ? { ...reduce(s, { type: 'log' }), phase: 'done' as const, turn: null, stage: 'idle' as const, turns: [...s.turns] } : s;
 }
 

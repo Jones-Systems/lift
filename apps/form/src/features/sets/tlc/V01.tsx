@@ -1,9 +1,9 @@
 // 1. Standard. Learned from walkie-talkies: one thing to hold, one side talks at a time. The whole upper half is the button,
 // so the heel of a hand finds it on the floor. The microphone is on only while it is held.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Answers, Arrive, Blocked, Body, Btn, Controls, Foot, Heard, IconBtn, MicSign, SaidList, SampleLines, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk, Chip } from './kit';
-import { MOVES, openAt, type LineId } from './model';
+import { MOVES, openAt, watchRelease, type LineId } from './model';
 import { k, sp } from './tokens';
 
 const LINES: readonly LineId[] = ['where', 'twelve', 'count', 'mumble', 'knee', 'chest'];
@@ -11,25 +11,38 @@ type View_ = 'work' | 'said' | 'later';
 
 export function V01({ at }: { at: string | null }) {
   const { skin, calm, short, scale } = useEnv(), [held, setHeld] = useState(false), talk = useTalk(openAt('calf-raise', at), held), { s, act, say, cut } = talk;
-  const [view, setView] = useState<View_>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work'), [turnAt, setTurnAt] = useState(0), wait = useRef<ReturnType<typeof setTimeout> | null>(null), locked = useRef(false);
+  const [view, setView] = useState<View_>(at === 'said' ? 'said' : at === 'later' ? 'later' : 'work'), [turnAt, setTurnAt] = useState(0), wait = useRef<ReturnType<typeof setTimeout> | null>(null), holding = useRef(false);
   const live = s.mic === 'on', move = MOVES[s.move], busy = s.stage === 'answering' || s.counting !== null, line = LINES[turnAt % 3];
   useScreen(`${view}-${s.phase}-${s.stage}`);
   // Coach's turn: the microphone closes by itself before the first word.
   useEffect(() => { if (live && s.stage === 'answering' && !held) act({ type: 'mic', on: false }); }, [live, s.stage, held, act]);
-  useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
+  const release = useCallback((cancelled = false) => {
+    if (!wait.current) return;
+    clearTimeout(wait.current);
+    wait.current = null;
+    if (holding.current || cancelled) {
+      if (cancelled && holding.current) act({ type: 'rest-turn' });
+      holding.current = false;
+      setHeld(false);
+      act({ type: 'mic', on: false });
+    }
+  }, [act]);
+  useEffect(() => {
+    const dispose = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? watchRelease(window, release) : undefined;
+    return () => { dispose?.(); if (wait.current) clearTimeout(wait.current); };
+  }, [release]);
   if (view === 'later') return <Later talk={talk} onStart={(kg) => { act({ type: 'restart', kg }); setView('work'); }} />;
   if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">What you said</T>} right={<Sound />} /><Body><SaidList talk={talk} /></Body><Foot>{s.phase === 'done' ? <Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /> : <Btn label="Back to your set" onPress={() => setView('work')} testID="tlc-back" />}</Foot></>;
   const down = () => {
     if (s.mic === 'blocked') return;
     if (busy) cut();
-    if (live) { locked.current = false; act({ type: 'mic', on: false }); return; }
-    locked.current = true; act({ type: 'mic', on: true });
-    wait.current = setTimeout(() => { locked.current = false; setHeld(true); say(line); setTurnAt((n) => n + 1); }, k.holdMs);
+    if (live) { act({ type: 'mic', on: false }); return; }
+    act({ type: 'mic', on: true });
+    wait.current = setTimeout(() => { holding.current = true; setHeld(true); say(line); setTurnAt((n) => n + 1); }, k.holdMs);
   };
-  const up = () => { if (wait.current) clearTimeout(wait.current); if (held) { setHeld(false); act({ type: 'mic', on: false }); } };
   return (
     <View style={b.fill}>
-      <Pressable testID="tlc-pad" accessibilityRole="button" accessibilityLabel={live ? 'Microphone on. Let go, or touch again, to send' : 'Hold to talk to Coach, or touch once to keep the microphone on'} /* With no onPress a very quick touch is ignored on the web. */ onPress={() => undefined} onPressIn={down} onPressOut={up}
+      <Pressable testID="tlc-pad" accessibilityRole="button" accessibilityLabel={live ? 'Microphone on. Let go, or touch again, to send' : 'Hold to talk to Coach, or touch once to keep the microphone on'} /* With no onPress a very quick touch is ignored on the web. */ onPress={() => undefined} onPressIn={down} onPressOut={() => release()}
         style={[b.fill, { backgroundColor: live ? skin.field : skin.tint }, ease(calm, 'background-color', 160), z.pad]}>
         <Top left={<T strong>{move.name}</T>} right={<><Sound /><IconBtn icon="list" label="What you said so far" onPress={() => setView('said')} testID="tlc-list" /></>} />
         <Words>
@@ -55,12 +68,12 @@ export function V01({ at }: { at: string | null }) {
 function Words({ children }: { children: ReactNode }) { return useEnv().scale > 1.3 ? <ScrollView style={b.fill} contentContainerStyle={z.scrolls} showsVerticalScrollIndicator={false}>{children}</ScrollView> : <View style={z.words}>{children}</View>; }
 
 function Later({ talk, onStart }: { talk: ReturnType<typeof useTalk>; onStart: (kg?: number) => void }) {
-  const { skin } = useEnv(), [kg, setKg] = useState<number | null>(null), heavy = talk.s.turns.some((x) => x.lineId === 'twelve' && !x.undone);
+  const { skin } = useEnv(), [kg, setKg] = useState<number | null>(null), last = [...talk.s.turns].reverse().find((x) => x.lineId === 'twelve' && !x.undone), heavy = last?.reply.change?.patch.feel === 'heavy';
   return (
     <Today day="Thursday" onStart={() => onStart(kg ?? undefined)}>
       <View style={[z.last, { backgroundColor: skin.tint, borderRadius: skin.radius }]}>
         <T tone="soft">On Tuesday you said</T>
-        <T k="lead">{heavy ? '“That was twelve, felt heavy.”' : 'Nothing worth keeping.'}</T>
+        <T k="lead">{last ? `“${last.said}”` : 'Nothing worth keeping.'}</T>
         {heavy ? <><T>{kg === null ? 'Calf raise is at 12 kg today. Keep it?' : `Calf raise: ${kg} kg today.`}</T><View style={b.answers}><Chip fill={skin.white} on={kg === 12} label="Keep 12 kg" onPress={() => setKg(12)} /><Chip fill={skin.white} on={kg === 10} label="Start at 10 kg" onPress={() => setKg(10)} /></View></> : null}
       </View>
     </Today>

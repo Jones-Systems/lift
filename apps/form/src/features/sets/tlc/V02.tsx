@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Answers, Arrive, Blocked, Body, Btn, Chip, Controls, Foot, Heard, MicSign, PhoneAsks, SaidList, SampleLines, ServiceKeys, ServiceQuestion, Sound, Spoken, StopScreen, T, Today, Top, TypeBox, Unsure, b, ease, useEnv, useScreen, useTalk } from './kit';
-import { MOVES, line, needsService, openAt, reduce, understand, type Line, type LineId } from './model';
+import { MOVES, followUp, line, needsService, openAt, reduce, understand, type Line, type LineId } from './model';
 import { k, sp } from './tokens';
 
 const LINES: readonly LineId[] = ['where', 'twelve', 'other', 'mumble', 'knee', 'dizzy'];
@@ -19,10 +19,11 @@ export function V02({ at }: { at: string | null }) {
   useScreen(`${view}-${s.phase}-${agreed}-${asks}-${away ? 'away' : s.stage}`);
   useEffect(() => { if (!resting) { setLeft(REST); return undefined; } const id = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000); return () => clearInterval(id); }, [resting, s.set]);
   const speak = (l: Line, via: 'voice' | 'tapped' | 'typed') => { if (s.stage === 'answering') talk.cut(); if (needsService(l) && s.service === 'ask') setAway(l); else say(l, via); };
+  const { question } = followUp(s), listening = agreed === 'rests' && s.mic !== 'blocked';
   if (view === 'later') return (
     <Today day="Thursday" onStart={() => { act({ type: 'restart' }); setView('work'); }}>
-      <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T strong>While you rest, the line is open</T><T tone="soft">{agreed === 'rests' ? 'It closes with every set, as you chose on Tuesday.' : 'It stays closed. Turn it on when you like.'}</T><View style={b.answers}><Chip fill={skin.white} label="Open in rests" on={agreed === 'rests'} onPress={() => setAgreed('rests')} /><Chip fill={skin.white} label="Keep it closed" on={agreed === 'never'} onPress={() => setAgreed('never')} /></View></View>
-      <View style={z.kept}><T tone="soft">You asked on Tuesday</T><T k="lead">“Should I do this again tomorrow?”</T><T>Your plan leaves a day between and puts it here, on Thursday.</T></View>
+      <View style={[z.card, { backgroundColor: skin.tint, borderRadius: skin.radius }]}><T strong>{listening ? 'While you rest, the line is open' : 'The line stays closed during rests'}</T><T tone="soft">{listening ? 'It closes with every set.' : 'You can tap and type.'}</T><View style={b.answers}><Chip fill={skin.white} label="Open in rests" on={agreed === 'rests'} onPress={() => setAgreed('rests')} /><Chip fill={skin.white} label="Keep it closed" on={agreed === 'never'} onPress={() => setAgreed('never')} /></View></View>
+      {question ? <View style={z.kept}><T tone="soft">You asked on Tuesday</T><T k="lead">“{question.said}”</T>{question.said === line('other').say ? <T>Your plan leaves a day between and puts it here, on Thursday.</T> : null}</View> : null}
     </Today>
   );
   if (view === 'said') return <><Top left={<T k="title" accessibilityRole="header">Said while you rested</T>} right={<Sound />} /><Body><SaidList talk={talk} /></Body><Foot><Btn label="Done" onPress={() => setView('later')} testID="tlc-done" /></Foot></>;
@@ -49,7 +50,7 @@ export function V02({ at }: { at: string | null }) {
       </View>
       <Controls talk={talk} onLog={() => { if (agreed === 'rests' && s.set < s.sets.length - 1) act({ type: 'mic', on: true }); }} onStart={() => { setAway(null); act({ type: 'mic', on: false }); }} onFinish={() => setView('said')} />
       <StopScreen talk={talk} onEnd={() => setView('said')} />
-      {asks ? <PhoneAsks why="So you can talk to Coach while you rest." onAllow={() => { setAsks(false); act({ type: 'mic', on: true }); }} onDeny={() => { setAsks(false); act({ type: 'block' }); }} /> : null}
+      {asks ? <PhoneAsks why="So you can talk to Coach while you rest." onAllow={() => { setAsks(false); act({ type: 'mic', on: true }); }} onDeny={() => { setAsks(false); setAgreed('never'); act({ type: 'block' }); }} /> : null}
     </View>
   );
 }

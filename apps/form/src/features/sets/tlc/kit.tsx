@@ -234,7 +234,7 @@ export function Controls({ talk, slim: always, plain, right, onLog, onStart, onF
   const { s, act } = talk, { short } = useEnv(), slim = always || short, row = s.sets[s.set], wrote = shownChange(s), patch = wrote && !wrote.undone && wrote.reply.change!.set === s.set ? wrote.reply.change!.patch : {};
   const go = () => { if (s.phase === 'set') { act({ type: 'log' }); onLog?.(); } else if (s.phase === 'rest') { act({ type: 'start-set' }); onStart?.(); } else { act({ type: 'finish' }); onFinish?.(); } };
   const label = s.phase === 'set' ? 'Log set' : s.phase === 'rest' ? `Start set ${s.set + 2}` : finish;
-  const reps = <Stepper narrow={slim} testID="tlc-reps" value={row.reps} unit="reps" name="reps" lit={'reps' in patch} onStep={(by) => act({ type: 'step', field: 'reps', by })} />;
+  const reps = <Stepper narrow={slim} testID="tlc-reps" value={row.reps} unit={row.reps === 1 ? 'rep' : 'reps'} name="reps" lit={'reps' in patch} onStep={(by) => act({ type: 'step', field: 'reps', by })} />;
   const kg = <Stepper narrow={slim} testID="tlc-kg" value={row.kg} unit="kg" name="weight" lit={'kg' in patch} onStep={(by) => act({ type: 'step', field: 'kg', by })} />;
   return (
     <View testID="tlc-controls" style={[b.controls, { paddingBottom: short ? k.bottomShort : k.bottomTall }, style]}>

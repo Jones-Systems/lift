@@ -68,3 +68,48 @@ test('talking over Coach keeps the place, a refused microphone stays off, and ot
   const aside = after(openState('calf-raise'), 'aside');
   assert.doesNotMatch(JSON.stringify(aside.turns), new RegExp(line('aside').say.slice(0, 12)));
 });
+
+test('release reaches the hold pad even if the original word disappeared', () => {
+  const target = new EventTarget(), endings = [];
+  const dispose = mod.exports.watchRelease(target, (cancelled) => endings.push(cancelled));
+  target.dispatchEvent(new Event('pointerup'));
+  target.dispatchEvent(new Event('pointercancel'));
+  dispose();
+  target.dispatchEvent(new Event('pointerup'));
+  assert.deepEqual(endings, [false, true]);
+});
+
+test('Thursday uses only kept answers, even after undo, forget or deletion', () => {
+  const { followUp } = mod.exports;
+  const start = openState('reverse-lunge');
+  assert.equal(followUp(start).question, undefined);
+  const asked = after(start, 'other');
+  assert.equal(followUp(asked).question.said, line('other').say);
+  assert.equal(followUp(reduce(asked, { type: 'forget', id: asked.turn.id })).question, undefined);
+  const heavy = after(start, 'heavy');
+  assert.equal(followUp(heavy).heavy, true);
+  assert.equal(followUp(reduce(heavy, { type: 'undo', id: heavy.turn.id })).heavy, false);
+  assert.equal(followUp(after(start, 'breathe')).tired, undefined);
+  const part = { name: 'Lower back', group: 'erectors' };
+  assert.equal(followUp(told(start, { ...line('tired'), part })).tired.part, part);
+  assert.equal(followUp(after(start, 'stop')).notes.length, 0);
+  assert.equal(followUp(after(start, 'where')).notes[0].said, line('where').say);
+  assert.equal(followUp(reduce(start, { type: 'log' })).report, undefined);
+  assert.equal(followUp(start).notes.length, 0);
+  assert.equal(followUp(asked, true).notes.length, 0);
+});
+
+test('an edited read-back records the confirmed values together and undo removes it', () => {
+  const report = { said: 'Twelve', reps: 8, kg: 18, feel: 'easy', fixed: true };
+  const s = told(openState('romanian-deadlift'), { ...line('twelve'), report });
+  assert.deepEqual([s.sets[1].reps, s.sets[1].kg, s.sets[1].feel], [8, 18, 'easy']);
+  assert.deepEqual(mod.exports.followUp(s).report, report);
+  const undone = reduce(s, { type: 'undo', id: s.turn.id });
+  assert.equal(mod.exports.followUp(undone).report, undefined);
+  assert.equal(undone.sets[1].kg, 14);
+});
+
+test('one rep has a singular spoken answer and written label', () => {
+  const { reply } = told(openState('calf-raise'), { id: 'twelve', say: 'That was one' }).turn;
+  assert.deepEqual([reply.big, reply.change.label], ['One rep.', 'Set 2: 1 rep']);
+});
