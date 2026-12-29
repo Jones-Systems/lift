@@ -4,6 +4,7 @@ import { AppState, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import type { BodyProps } from '../contract';
 import { Type } from '../pace/shared';
+import { useBackStep } from '../pace/web';
 import { Tape } from './Artwork';
 import { Manual } from './Manual';
 import { Check, LinkRow, Page, type Navigation } from './Page';
@@ -64,6 +65,8 @@ function Session({ design: { theme }, back, done, cleared }: BodyProps & { clear
     setConsented(false);
     select(next);
   };
+
+  useBackStep(method ? consented ? 2 : 1 : 0, () => { if (consented) setConsented(false); else choose(null); });
 
   if (!method) return (
     <Page theme={theme} id="choices" title="Body proportions" back={back} done={done}

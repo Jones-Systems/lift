@@ -11,6 +11,7 @@ import { dropSet, keepEdit, putBack, restore, setTargets } from './planChange';
 import { Changed } from './planMove';
 import { SwapSheet } from './Swap';
 import { FigureCredit } from './TurnFigure';
+import { useBackStep } from './web';
 
 const adding = 'add';
 /** Everything removed or swapped since the page opened, so each can be undone where it happened. */
@@ -87,6 +88,7 @@ export function EditWorkout() {
   };
   const save = () => { if (dirty) { keepEdit(app.plan, draft); app.setPlan(draft); haptic('success'); } app.back(); };
   const leave = () => { if (dirty) setLeaving(true); else app.back(); };
+  useBackStep(dirty ? 1 : 0, leave);
   const undoSwap = (id: string) => {
     const old = changes.swapped[id];
     setDraft(putBack(draft, id, old));

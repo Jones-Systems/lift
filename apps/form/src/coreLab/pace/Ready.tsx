@@ -7,6 +7,7 @@ import { p } from './pace.tokens';
 import { ExerciseList } from './readyMoves';
 import { Snacks } from './readySnacks';
 import { SetList } from './recapSets';
+import { Settling } from './Settling';
 import { FigureCredit } from './TurnFigure';
 import { skippedIn } from './workout/useSession';
 
@@ -55,30 +56,33 @@ export function Ready() {
   const left = plan.total - entries.length;
   const change = <Button compact kind="soft" label="Edit workout" onPress={() => go('edit')} testID="ready-edit" />;
   return (
-    <Page testID="ready" foot={(
-      <View style={[s.pair, large && s.stacked]}>
-        {active ? <Button grow={!large} icon="play" label="Pick up where you left off" onPress={start} testID="ready-resume" /> : (
-          <>
-            <Button grow={!large} label="Start workout" text={large ? 'Start' : undefined} onPress={start} testID="ready-start" style={s.start} />
-            {!large && change}
-          </>
-        )}
-      </View>
-    )}>
-      <View>
-        <Txt role="detail" color={p.theme.accent} style={s.strong}>{active ? 'Your workout is waiting' : another ? 'Once more, if you like' : 'Today’s workout'}</Txt>
-        <Txt role="display">{plan.name}</Txt>
-        <Txt color={p.theme.muted}>
-          {active ? left > 0 ? `Set ${entries.length + 1} of ${plan.total}` : `All ${plan.total} sets done. Only the finish is left.`
-            : `About ${plural(plan.minutes, 'minute')} · ${plural(plan.moves.length, 'exercise')} · ${plural(plan.total, 'set')}`}
-        </Txt>
-        {!active && !!moved && <Txt role="detail" color={p.theme.muted}>{`Moved to ${moved}. You can still do it now.`}</Txt>}
-      </View>
-      <ExerciseList started={!!active} skipped={active ? skippedIn(active) : undefined} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
-      {!active && large && change}
-      {!active && <Snacks />}
-      <FigureCredit />
-    </Page>
+    <>
+      <Page testID="ready" foot={(
+        <View style={[s.pair, large && s.stacked]}>
+          {active ? <Button grow={!large} icon="play" label="Pick up where you left off" onPress={start} testID="ready-resume" /> : (
+            <>
+              <Button grow={!large} label="Start workout" text={large ? 'Start' : undefined} onPress={start} testID="ready-start" style={s.start} />
+              {!large && change}
+            </>
+          )}
+        </View>
+      )}>
+        <View>
+          <Txt role="detail" color={p.theme.accent} style={s.strong}>{active ? 'Your workout is waiting' : another ? 'Once more, if you like' : 'Today’s workout'}</Txt>
+          <Txt role="display">{plan.name}</Txt>
+          <Txt color={p.theme.muted}>
+            {active ? left > 0 ? `Set ${entries.length + 1} of ${plan.total}` : `All ${plan.total} sets done. Only the finish is left.`
+              : `About ${plural(plan.minutes, 'minute')} · ${plural(plan.moves.length, 'exercise')} · ${plural(plan.total, 'set')}`}
+          </Txt>
+          {!active && !!moved && <Txt role="detail" color={p.theme.muted}>{`Moved to ${moved}. You can still do it now.`}</Txt>}
+        </View>
+        <ExerciseList started={!!active} skipped={active ? skippedIn(active) : undefined} moves={plan.moves} unit={profile.unit} done={id => entries.filter(entry => entry.moveId === id).length} />
+        {!active && large && change}
+        {!active && <Snacks />}
+        <FigureCredit />
+      </Page>
+      {another && <Settling />}
+    </>
   );
 }
 

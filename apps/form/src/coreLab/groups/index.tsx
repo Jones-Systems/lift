@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MotionProvider } from '../../features/shared/motionProvider';
 import type { GroupsProps } from '../contract';
+import { useBackStep } from '../pace/web';
 import { Directory } from './Directory';
 import { GroupRoom } from './Room';
 import { Share } from './Share';
@@ -23,6 +24,8 @@ function LocalGroups({ design, reduced, fresh, shareId, back, onSummary }: Group
   }));
   const [openId, setOpenId] = useState<string>();
   const current = rooms.find(room => room.group.id === openId);
+
+  useBackStep(current && shareId === undefined ? 1 : 0, () => setOpenId(undefined));
 
   function save(next: Room[], added?: Receipt) {
     const featured = next.find(room => !room.muted);

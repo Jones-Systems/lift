@@ -29,7 +29,7 @@ import { Settling } from './Settling';
 import { Tabs, type Tab } from './Tabs';
 import { paceFigures } from './Still';
 import { Today } from './Today';
-import { useBrowserBack } from './web';
+import { Shown, useBrowserBack, useKeyboardFocus } from './web';
 import { Welcome } from './Welcome';
 import { Workout } from './workout';
 
@@ -116,7 +116,8 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
   const route = path[path.length - 1];
   const push = (to: Route, on?: string) => { setFocus(on); navigate(old => old.at(-1) === to ? old : [...old, to]); };
   const back = () => { setFocus(undefined); navigate(old => old.length > 1 ? old.slice(0, -1) : ['today']); };
-  useBrowserBack(path.length > 1, back);
+  useBrowserBack(path.length - 1, back);
+  useKeyboardFocus(`${route} ${stage} ${active?.entries.length ?? 0}`, route === 'workout' ? ['set-done', 'rest-next', 'workout-save'] : []);
   const update = (next: Profile) => {
     // A new length, kit or comfort choice rebuilds today's workout. A new unit rounds its weights again, unless
     // someone has edited them. Anything else leaves the workout alone.
@@ -278,7 +279,7 @@ export function PaceJourney({ design, launch, leave }: { design: Direction; laun
 
 function Layer({ visible, children }: { visible: boolean; children: ReactNode }) {
   return <View style={visible ? s.page : s.hidden} accessibilityElementsHidden={!visible}
-    importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}>{children}</View>;
+    importantForAccessibility={visible ? 'auto' : 'no-hide-descendants'}><Shown.Provider value={visible}>{children}</Shown.Provider></View>;
 }
 
 const s = StyleSheet.create({

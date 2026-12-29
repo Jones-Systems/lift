@@ -4,6 +4,7 @@ import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Icon } from '../../features/shared/icons';
 import { PressFeedback } from '../../features/shared/motionPrimitives';
 import type { Direction, Theme } from '../contract';
+import { useBackStep } from '../pace/web';
 import { roomy, useTypeScale } from '../pace/shared';
 import { Activity, CheckIn } from './Activity';
 import { Face, Print } from './art';
@@ -121,6 +122,7 @@ export function GroupRoom({ design, reduced, room, change, back, leave, backLabe
   const [tab, select] = useState<Tab>('Activity');
   const [page, show] = useState<Destination>('room');
   const close = () => show('room');
+  useBackStep(page === 'room' ? 0 : 1, close);
   const manage = () => show('manage');
   const compose = () => show('compose');
   const invite = () => show('invite');

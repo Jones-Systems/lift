@@ -6,6 +6,7 @@ import { haptic } from '../../features/shared/motion';
 import type { IntakeProps } from '../contract';
 import { Type } from '../kit';
 import { PaceSetup } from '../pace/setup';
+import { useBackStep } from '../pace/web';
 import { afterQuestion, countLabel, isQuestion, setupProgress, workoutSize, type Step } from './model';
 import { Page, type PageContent } from './Page';
 import { PRACTICE_REPS, Practice, SampleHistory } from './Practice';
@@ -45,6 +46,8 @@ export function Intake(props: IntakeProps) {
     if (practice === 'confirmed') setPractice('reviewed');
     setPath([...path, to]);
   }
+
+  useBackStep(path.length - 1, back);
 
   // Profile changes are live and survive Back and both overlays.
   function back() {

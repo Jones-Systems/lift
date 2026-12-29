@@ -8,6 +8,7 @@ import { Button, Page, Head, Round, Txt } from '../kit';
 import { clock } from '../model';
 import { Tap, useBreath } from '../motion';
 import { Settling } from '../Settling';
+import { useBackStep } from '../web';
 import { Clock } from './Clock';
 import { TypeNumber, type Field } from './Numbers';
 import { NotWorking, Paused, Unwell, type Help } from './Paused';
@@ -52,6 +53,7 @@ function Open({ session }: { session: Session }) {
   const panel = opened?.on === stage ? opened.panel : null;
   const open = (next: Panel) => setOpened({ panel: next, on: stage });
   const close = () => setOpened(null);
+  useBackStep(stage === 'review' && live.next ? 1 : 0, live.cancelReview);
   return (
     <View testID="workout" style={s.page} onLayout={({ nativeEvent: { layout } }) => {
       if (layout.width && layout.height && (layout.width !== view.width || layout.height !== view.height)) setView({ width: layout.width, height: layout.height });

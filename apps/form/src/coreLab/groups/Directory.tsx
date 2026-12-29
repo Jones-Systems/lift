@@ -5,6 +5,7 @@ import { Icon } from '../../features/shared/icons';
 import { Entrance, PressFeedback } from '../../features/shared/motionPrimitives';
 import type { ScreenProps, Theme } from '../contract';
 import { useTypeScale } from '../pace/shared';
+import { useBackStep } from '../pace/web';
 import { Face, Print } from './art';
 import { choiceProps } from './choices';
 import { aliases, availableGroups, invitation, join, listedAliases, visiblePosts, type Alias, type Listing, type Room } from './model';
@@ -119,6 +120,7 @@ export function Directory({ design, reduced, rooms, back, open, admit, cancel }:
   const fontScale = useTypeScale(theme);
   const [creating, setCreating] = useState(false);
   const [preview, setPreview] = useState<Listing>();
+  useBackStep((creating ? 1 : 0) + (preview ? 1 : 0), () => { if (preview) setPreview(undefined); else setCreating(false); });
   const { open: remaining, templates: choices, invite } = availableGroups(rooms);
   const empty = rooms.length === 0;
   const cancelLink = cancel && <Link theme={theme} label="Cancel" onPress={cancel} />;

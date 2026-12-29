@@ -349,3 +349,13 @@ test('a change to an earlier set is kept when someone finishes without confirmin
   await advance(1);
   expect(screen.queryByText(/^10 reps, bodyweight/)).toBeNull();
 });
+
+test('after finishing, Go again shows the workout first and starts nothing', async () => {
+  await open({ at: 'recap' });
+  await tap('recap-done');
+  await tab('Workout');
+  await tap('ready-another');
+  expect(screen.getByTestId('ready')).toBeTruthy();
+  expect(screen.queryByTestId('workout')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Start workout' })).toBeTruthy();
+});
