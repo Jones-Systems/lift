@@ -16,9 +16,9 @@ export const kindLabel = (kind: MeasureKind) => MEASURE_KINDS.find((item) => ite
 
 /** Where the tape goes for each part, in one plain line, and how to hold it there. */
 export const PART_GUIDE: Record<MeasureKind, { place: string; hold: string }> = {
-  waist: { place: 'At your belly button', hold: 'Level and snug, not tight.' },
-  hips: { place: 'Round the widest part', hold: 'Feet together, tape level.' },
-  chest: { place: 'High, under your arms', hold: 'Level, breathing easily.' },
+  waist: { place: 'At your belly button', hold: 'Level, not tight.' },
+  hips: { place: 'Round the widest part', hold: 'Feet together.' },
+  chest: { place: 'High, under your arms', hold: 'Breathing easily.' },
   thigh: { place: 'Midway from hip to knee', hold: 'Weight on both feet.' },
   upper_arm: { place: 'Halfway to your elbow', hold: 'Let your arm hang.' },
 };
@@ -82,7 +82,7 @@ export function describeTrend(entries: readonly SavedEntry[], unit: LengthUnit):
   if (entries.length === 1) return `One entry so far: ${from} on ${formatDay(first.day)}.`;
   const change = toStep(fromCm(last.cm, unit) - fromCm(first.cm, unit)), weeks = weeksOf(entries), span = `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
   if (change === 0) return `${from} at the start and at the end of ${span}.`;
-  return `From ${from} to ${to} in ${span}, which is ${formatValue(Math.abs(change))}\u00a0${unit} ${change < 0 ? 'lower' : 'higher'}.`;
+  return `From ${from} to ${to} over ${span}, which is ${formatValue(Math.abs(change))}\u00a0${unit} ${change < 0 ? 'lower' : 'higher'}.`;
 }
 /** Whole weeks from the first entry to the last, at least one. */
 export const weeksOf = (entries: readonly SavedEntry[]) => (entries.length < 2 ? 0 : Math.max(1, Math.round(daysBetween(entries[0].day, entries[entries.length - 1].day) / 7)));

@@ -7,7 +7,7 @@ import { ScanDone } from './ScanDone';
 import { ScanFrame } from './ScanFrame';
 import { ScanGuide } from './ScanGuide';
 import { ScanLive } from './ScanLive';
-import { REPS, SAY, solveSome } from './scanModel';
+import { quietFor, REPS, SAY, solveSome } from './scanModel';
 import { StageBody, StageProvider, useMemoStage } from './ScanParts';
 import { useScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
@@ -39,7 +39,7 @@ export function ScanFlow({ step, onStep, onClose, onReview, onFilmed, kept }: {
   const early = step === 'guide' || step === 'frame';
   useEffect(() => {
     if (!early) return undefined;
-    let timer = setTimeout(function more() { const rest = solveSome(); if (rest !== null) timer = setTimeout(more, rest); }, scan.motion.solveWaitMs);
+    let timer = setTimeout(function more() { const rest = quietFor() || solveSome(); if (rest !== null) timer = setTimeout(more, rest); }, scan.motion.solveWaitMs);
     return () => clearTimeout(timer);
   }, [early]);
 

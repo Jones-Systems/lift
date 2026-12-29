@@ -8,7 +8,7 @@ export const scan = {
   /** Words read from across the room: as large as the width allows between these two sizes. */
   loud: { most: { tall: 58, short: 44 }, least: 30, line: 1.1, perLetter: 0.545, lines: 2, track: -1 },
   /** The count, readable from three metres. `width` and `line` are shares of its size. */
-  count: { most: 236, least: 120, width: 0.64, line: 0.98, track: -8, drop: -0.02, swell: 0.09, noteCap: 1.4 },
+  count: { most: 236, least: 120, width: 0.64, height: 0.62, line: 0.98, track: -8, drop: -0.02, swell: 0.09, noteCap: 1.4 },
   /** The left part of the filming screens holds the checks, then the count; the body has the rest. */
   side: { least: 140, gap: 10 },
   mark: { corner: 30, bend: 12, line: 2.4, pad: 14, landFrom: 1.045, ring: 13 },
@@ -18,7 +18,7 @@ export const scan = {
   curve: { height: { tall: 66, short: 46 }, line: 2.4, top: 4, rest: 0.9, off: 6, number: 22, waiting: 0.35, before: 0.05 },
   track: { width: 50, height: 30, pad: 3, thumb: 24, edge: 1.5 },
   dot: 9,
-  sheet: { most: 0.86, row: 56, field: 52, bubbleMost: '88%' as const, tail: 6, icon: 22 },
+  sheet: { most: 0.86, row: 56, field: 52, bubbleMost: '88%' as const, openerMost: '100%' as const, tail: 6, icon: 22 },
   topRow: 56, bottom: { tall: 138, short: 116 }, foot: 16,
   opacity: { faint: 0.55 },
   color: { rim: '#c9c4b4', back: '#26302d', face: '#5f726b', lens: '#8d938a', stand: '#a9a797' },
@@ -30,6 +30,6 @@ export const scan = {
     introMs: 3400, betweenRepsMs: 900, wordMs: 1700, endMs: 1500, answerMs: 1100, fillMs: 420,
     penMs: 2600, penWaitMs: 450, replyMs: 900, backShareMs: 500,
     /** Working out the reps ahead of time: how long to wait first, between two long pieces, and between two short ones. */
-    solveWaitMs: 1300, solveRestMs: 420, solveStepMs: 24, solveMs: 5,
+    solveWaitMs: 1800, solveQuietMs: 200, solveRestMs: 420, solveStepMs: 24, solveMs: 5,
   },
 } as const;

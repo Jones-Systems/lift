@@ -64,13 +64,15 @@ type Spot = { index: number; x: number; y: number; wide: number };
 export const TrendChart = memo(function TrendChart({ entries, unit, selectedId, onSelect, width, height, testID }: {
   entries: readonly SavedEntry[]; unit: LengthUnit; selectedId: string | null; onSelect: (id: string) => void; width: number; height: number; testID: string;
 }) {
-  const reduce = useReduceMotion(), { fontScale } = useFlowEnv(), grown = Math.min(fontScale, G.labelCap), box = useRef<View>(null);
-  const left = G.left * (grown > 1.1 ? 1.2 : 1), floor = height - G.padBottom * grown;
-  const { xs, ys, scale, y } = useMemo(() => {
-    const values = entries.map((entry) => fromCm(entry.cm, unit)), range = chartScale(values, unit), top = G.padTop * grown;
+  const reduce = useReduceMotion(), { fontScale, gutter } = useFlowEnv(), grown = Math.min(fontScale, G.labelCap), box = useRef<View>(null);
+  const range = useMemo(() => chartScale(entries.map((entry) => fromCm(entry.cm, unit)), unit), [entries, unit]);
+  // Half steps have longer labels, and the line starts after them.
+  const left = gutter + (Number.isInteger(range.major) ? G.left : G.leftLong) * grown, floor = height - G.padBottom * grown;
+  const { xs, ys, y } = useMemo(() => {
+    const values = entries.map((entry) => fromCm(entry.cm, unit)), top = G.padTop * grown;
     const place = (value: number) => top + ((range.high - value) / (range.high - range.low)) * (floor - top);
-    return { xs: across(entries, left + G.reach, width - G.right - G.reach * 0.4), ys: values.map(place), scale: range, y: place };
-  }, [entries, unit, width, floor, left, grown]);
+    return { xs: across(entries, left + G.reach, width - gutter - G.reach * 0.5), ys: values.map(place), y: place };
+  }, [entries, unit, range, width, floor, gutter, left, grown]);
 
   // Where every point was, so that the line can move from its old shape to its new one. `turn` counts the shapes.
   const key = `${entries.map((entry) => entry.id).join(' ')}|${unit}|${width}|${height}`, ids = entries.map((entry) => entry.id);
@@ -117,11 +119,11 @@ export const TrendChart = memo(function TrendChart({ entries, unit, selectedId, 
   const spots = useMemo(() => labelSpots(entries, xs, ys, unit, selected, width, grown), [entries, xs, ys, unit, selected, width, grown]);
   const dates = useMemo(() => dateSpots(entries, xs, selected, left, width, grown), [entries, xs, selected, left, width, grown]);
   const summary = `Chart of ${entries.length} saved ${entries.length === 1 ? 'number' : 'numbers'} in ${unitName(unit)}, from ${formatValue(fromCm(entries[0].cm, unit))} on ${formatDay(entries[0].day)} `
-    + `to ${formatValue(fromCm(entries[entries.length - 1].cm, unit))} on ${formatDay(entries[entries.length - 1].day)}. The scale runs from ${scaleLabel(scale.low)} to ${scaleLabel(scale.high)}.`;
+    + `to ${formatValue(fromCm(entries[entries.length - 1].cm, unit))} on ${formatDay(entries[entries.length - 1].day)}. The scale runs from ${scaleLabel(range.low)} to ${scaleLabel(range.high)}.`;
   return (
     <View ref={box} testID={testID} style={[s.chart, touch, { width, height }]} {...responder.panHandlers}>
       <View accessible accessibilityRole="image" accessibilityLabel={summary} style={StyleSheet.absoluteFill}>
-        <Scale scale={scale} y={y} left={left} width={width} height={height} />
+        <Scale scale={range} y={y} left={left} right={width - gutter} width={width} height={height} />
         <Reanimated.View style={[s.reveal, { height }, reveal]}>
           <Svg width={width} height={height}><AnimatedPath animatedProps={line} fill="none" stroke={C.cream} strokeWidth={G.line} strokeLinecap="round" strokeLinejoin="round" /></Svg>
         </Reanimated.View>
@@ -172,12 +174,12 @@ function dateSpots(entries: readonly SavedEntry[], xs: readonly number[], select
   return kept;
 }
 
-function Scale({ scale, y, left, width, height }: { scale: ChartScale; y: (value: number) => number; left: number; width: number; height: number }) {
+function Scale({ scale, y, left, right, width, height }: { scale: ChartScale; y: (value: number) => number; left: number; right: number; width: number; height: number }) {
   const steps: number[] = [];
   for (let value = scale.low; value <= scale.high + 0.001; value += scale.major) steps.push(Math.round(value * 10) / 10);
   return (
     <>
-      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>{steps.map((value) => <Line key={value} x1={left} x2={width - G.right * 0.5} y1={y(value)} y2={y(value)} stroke={C.faint} strokeWidth={G.grid} strokeLinecap="round" />)}</Svg>
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill}>{steps.map((value) => <Line key={value} x1={left} x2={right} y1={y(value)} y2={y(value)} stroke={C.faint} strokeWidth={G.grid} strokeLinecap="round" />)}</Svg>
       {steps.map((value) => <View key={value} style={[s.scale, { width: left - measure.space.s8, top: y(value) - G.labelLine }]}><View style={s.scaleText}><Num kind="label" ink="soft" cap={G.labelCap} value={scaleLabel(value)} /></View></View>)}
     </>
   );
@@ -213,7 +215,7 @@ const Value = memo(function Value({ shape, index, dx, dy, on, text, front, at }:
     const u = Math.min(1, Math.max(0, (front.value - at + 0.02) / 0.1));
     return { opacity: u, transform: [{ translateX: (shape.value.xs[index] ?? 0) + dx - G.labelBox / 2 }, { translateY: (shape.value.ys[index] ?? 0) + dy + (1 - u) * 8 }] };
   });
-  return <Reanimated.View {...hidden} style={[s.value, rise]}><Num kind="label" ink={on ? 'brass' : 'cream'} cap={G.labelCap} center value={text} /></Reanimated.View>;
+  return <Reanimated.View {...hidden} style={[s.value, rise]}><Num kind="label" ink={on ? 'brass' : 'cream'} cap={G.labelCap} center value={text} style={s.lifted} /></Reanimated.View>;
 });
 
 const s = StyleSheet.create({
@@ -222,5 +224,6 @@ const s = StyleSheet.create({
   dot: { position: 'absolute', left: 0, top: 0, width: (G.dot + G.ring) * 2, height: (G.dot + G.ring) * 2, borderRadius: G.dot + G.ring, borderWidth: G.ring, borderColor: C.mid, backgroundColor: C.cream },
   bead: { position: 'absolute', left: 0, top: 0, width: (G.bead + G.beadRing) * 2, height: (G.bead + G.beadRing) * 2, borderRadius: G.bead + G.beadRing, borderWidth: G.beadRing, borderColor: C.mid, backgroundColor: C.brass },
   drop: { position: 'absolute', left: 0, top: 0, width: G.guide, backgroundColor: C.brass },
+  /** Keeps a number readable where a line of the scale runs behind it. */ lifted: { textShadowColor: C.mid, textShadowRadius: G.halo, textShadowOffset: { width: 0, height: 0 } },
   value: { position: 'absolute', left: 0, top: 0, width: G.labelBox }, date: { position: 'absolute', width: G.dateBox }, column: { position: 'absolute', top: 0 },
 });

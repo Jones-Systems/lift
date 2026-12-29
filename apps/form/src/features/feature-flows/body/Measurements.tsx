@@ -25,8 +25,8 @@ import { Num } from './MeasureNumber';
 import { Button, Changed, Ground, Over, W } from './ui';
 
 export type MeasureStart = 'measure' | 'first-entry' | 'trend' | 'delete';
-/** What just happened, and what Undo needs to take it back. */
-type Notice = { kind: 'saved'; entry: SavedEntry; before: readonly SavedEntry[]; text: string } | { kind: 'deleted'; entry: SavedEntry } | null;
+/** What was just saved, and what Undo needs to take it back. */
+type Saved = { entry: SavedEntry; before: readonly SavedEntry[]; text: string };
 
 const byDay = (entries: readonly SavedEntry[]) => [...entries].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 
@@ -41,18 +41,21 @@ export function MeasurementsScreen({ tabs, start, testID, onView, memory }: {
   const [kind, setKind] = useState<MeasureKind>(kept?.kind ?? 'waist');
   const [unit, setUnit] = useState<LengthUnit>(kept?.unit ?? 'cm');
   const [savingOn, setSavingOn] = useState(kept?.savingOn ?? !firstTime);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<Saved | null>(null);
+  // Entries deleted on this visit to the trend. Each can be put back until the person leaves it.
+  const [gone, setGone] = useState<readonly SavedEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmId, setConfirmId] = useState<string | null>(!kept && start === 'delete' ? SAMPLE_HISTORY[SAMPLE_HISTORY.length - 1].id : null);
 
   // One number per part, in centimetres, so that looking at another part never loses what was set on this one.
   const drafts = useRef<Record<MeasureKind, number>>({ ...(kept?.drafts ?? SAMPLE_START_CM) });
   const dial = useMemo(() => createDial(fromCm(drafts.current[kept?.kind ?? 'waist'], kept?.unit ?? 'cm')), [kept]);
+  /** The number as it was before the unit was changed. */ const turned = useRef<{ cm: number; unit: LengthUnit; value: number } | null>(null);
   const saves = useRef(SAMPLE_HISTORY.length + entries.length);
   useEffect(() => { if (memory) memory.current = { entries, unit, savingOn, kind, view, drafts: { ...drafts.current, [kind]: toCm(dial.value(), unit) } }; });
   useEffect(() => () => { if (memory?.current) memory.current.drafts = { ...memory.current.drafts, [memory.current.kind]: toCm(dial.value(), memory.current.unit) }; }, [dial, memory]);
 
-  const go = useCallback((next: 'entry' | 'trend') => { setNotice(null); setView(next); onView?.(next === 'trend' ? 'trend' : entries.length ? 'measure' : 'first-entry'); }, [entries.length, onView]);
+  const go = useCallback((next: 'entry' | 'trend') => { setNotice(null); setGone([]); setView(next); onView?.(next === 'trend' ? 'trend' : entries.length ? 'measure' : 'first-entry'); }, [entries.length, onView]);
   const place = useCallback((next: number) => { if (view === 'entry') dial.aim(next); else dial.set(next); }, [dial, view]);
   const changeKind = useCallback((next: MeasureKind) => {
     if (next === kind) return;
@@ -61,11 +64,11 @@ export function MeasurementsScreen({ tabs, start, testID, onView, memory }: {
   }, [dial, kind, place, unit]);
   const changeUnit = useCallback((next: LengthUnit) => {
     if (next === unit) return;
-    // A number that is already saved is shown as it was saved, never rounded twice.
-    const today = entries.find((entry) => entry.kind === kind && entry.day === SAMPLE_TODAY), now = dial.value();
-    const cm = today && fromCm(today.cm, unit) === now ? today.cm : toCm(now, unit);
+    // Going to the other unit and back gives the same number again: it is not rounded twice.
+    const now = dial.value(), was = turned.current, cm = was && was.unit === unit && was.value === now ? was.cm : toCm(now, unit);
+    turned.current = { cm, unit: next, value: fromCm(cm, next) };
     setUnit(next); place(fromCm(cm, next));
-  }, [dial, entries, kind, place, unit]);
+  }, [dial, place, unit]);
 
   const save = useCallback(() => {
     const keep = dial.value(), cm = toCm(keep, unit), earlier = entries.find((entry) => entry.kind === kind && entry.day === SAMPLE_TODAY);
@@ -74,30 +77,34 @@ export function MeasurementsScreen({ tabs, start, testID, onView, memory }: {
     haptic('success');
     drafts.current[kind] = cm; dial.set(keep);
     setEntries(byDay(withEntry(entries, entry))); setSelectedId(null); onView?.('measure');
-    setNotice({ kind: 'saved', entry, before: entries, text: `${kindLabel(kind)} ${formatValue(keep)}\u00a0${unit} saved${earlier ? `, in place of ${formatValue(fromCm(earlier.cm, unit))}` : ''}` });
+    setNotice({ entry, before: entries, text: `${kindLabel(kind)} ${formatValue(keep)}\u00a0${unit} saved${earlier ? `, in place of ${formatValue(fromCm(earlier.cm, unit))}` : ''}` });
   }, [dial, entries, kind, onView, unit]);
   const remove = useCallback((id: string) => {
     const entry = entries.find((other) => other.id === id); setConfirmId(null); if (!entry) return;
-    setEntries(entries.filter((other) => other.id !== id)); setNotice({ kind: 'deleted', entry });
+    setEntries(entries.filter((other) => other.id !== id)); setGone((all) => [...all, entry]);
     if (selectedId === id) setSelectedId(null);
   }, [entries, selectedId]);
   const undo = useCallback(() => {
     if (!notice) return;
-    if (notice.kind === 'saved') { setEntries(notice.before); if (!notice.before.length) onView?.('first-entry'); } else { setEntries(byDay([...entries, notice.entry])); setSelectedId(notice.entry.id); }
+    setEntries(notice.before); if (!notice.before.length) onView?.('first-entry');
     haptic('light'); setNotice(null);
-  }, [entries, notice, onView]);
+  }, [notice, onView]);
+  const putBack = useCallback((id: string) => {
+    const entry = gone.find((other) => other.id === id); if (!entry) return;
+    setEntries(byDay([...entries, entry])); setGone(gone.filter((other) => other.id !== id)); setSelectedId(id); haptic('light');
+  }, [entries, gone]);
 
-  const mine = useMemo(() => ofKind(entries, kind), [entries, kind]);
+  const mine = useMemo(() => ofKind(entries, kind), [entries, kind]), mineGone = useMemo(() => ofKind(gone, kind), [gone, kind]);
   const confirming = confirmId ? entries.find((entry) => entry.id === confirmId) ?? null : null;
   return (
     <View testID={testID} style={s.screen}>
       <Ground x={view === 'trend' ? 0.5 : 0.24} y={view === 'trend' ? 0.24 : 0.36} strength={view === 'trend' ? 0.5 : 0.9} />
       {view === 'trend' ? (
         <MeasureTrend testID={testID} tabs={tabs} kind={kind} onKind={changeKind} unit={unit} onUnit={changeUnit} entries={mine} selectedId={selectedId} onSelect={setSelectedId} onDelete={setConfirmId}
-          gone={notice?.kind === 'deleted' ? notice.entry : null} onUndo={undo} startAtList={start === 'delete' && !kept} onAdd={() => go('entry')} />
+          gone={mineGone} onUndo={putBack} startAtList={start === 'delete' && !kept} onAdd={() => go('entry')} />
       ) : (
         <Entry testID={testID} tabs={tabs} kind={kind} onKind={changeKind} unit={unit} onUnit={changeUnit} dial={dial} entries={mine} asking={entries.length === 0} savingOn={savingOn} onSavingOn={setSavingOn}
-          onSave={save} notice={notice?.kind === 'saved' ? notice : null} onUndo={undo} onTrend={() => go('trend')} />
+          onSave={save} notice={notice} onUndo={undo} onTrend={() => go('trend')} />
       )}
       {confirming ? <DeleteQuestion entry={confirming} unit={unit} onDelete={() => remove(confirming.id)} onKeep={() => setConfirmId(null)} /> : null}
     </View>
@@ -107,7 +114,7 @@ export function MeasurementsScreen({ tabs, start, testID, onView, memory }: {
 function Entry({ testID, tabs, kind, onKind, unit, onUnit, dial, entries, asking, savingOn, onSavingOn, onSave, notice, onUndo, onTrend }: {
   testID: string; tabs: ReactNode; kind: MeasureKind; onKind: (kind: MeasureKind) => void; unit: LengthUnit; onUnit: (unit: LengthUnit) => void; dial: Dial; entries: readonly SavedEntry[];
   /** Nothing is saved yet: the choice to save stands on the screen. */ asking: boolean; savingOn: boolean; onSavingOn: (on: boolean) => void;
-  onSave: () => void; notice: Extract<Notice, { kind: 'saved' }> | null; onUndo: () => void; onTrend: () => void;
+  onSave: () => void; notice: Saved | null; onUndo: () => void; onTrend: () => void;
 }) {
   const { height, large, gutter } = useFlowEnv(), { bottom } = useSafeAreaInsets(), name = kindLabel(kind), guide = PART_GUIDE[kind];
   const today = entries.find((entry) => entry.day === SAMPLE_TODAY) ?? null, prior = priorTo(entries, SAMPLE_TODAY);
@@ -118,14 +125,14 @@ function Entry({ testID, tabs, kind, onKind, unit, onUnit, dial, entries, asking
     <ScrollView testID={`${testID}-scroll`} style={s.fill} contentContainerStyle={[s.page, { minHeight: height }]} keyboardShouldPersistTaps="handled">
       <View style={{ paddingHorizontal: gutter }}>{tabs}</View>
       <PartChoices kind={kind} onKind={onKind} />
-      <MeasureStage kind={kind} dial={dial} unit={unit} onUnit={onUnit} settle={notice?.entry.id ?? null} least={large ? measure.stage.leastLarge : measure.stage.least} moves={moves}
+      <MeasureStage kind={kind} dial={dial} unit={unit} onUnit={onUnit} fresh={!entries.length} settle={notice?.entry.id ?? null} least={large ? measure.stage.leastLarge : measure.stage.least} moves={moves}
         link={entries.length ? <SavedLink count={entries.length} settle={notice?.entry.id ?? null} onPress={onTrend} testID="measure-open-trend" /> : null} />
       <Reanimated.View onLayout={(event) => setTop(event.nativeEvent.layout.y)} style={[s.controls, { paddingHorizontal: gutter }, follow]}>
         <MeasureRule testID="measure-tape" dial={dial} label={name} unit={unit} prior={priorMark} saved={today ? fromCm(today.cm, unit) : null} rollKey={`${kind}-${unit}`} />
         {asking ? null : (
           <>
             <View style={s.slot}>
-              {notice ? <Kept dial={dial} unit={unit} notice={notice} prior={prior} onUndo={onUndo} /> : <Compare dial={dial} prior={prior} unit={unit} name={name} />}
+              {notice ? <Kept dial={dial} unit={unit} notice={notice} prior={prior} onUndo={onUndo} /> : <Compare dial={dial} prior={prior} unit={unit} />}
             </View>
             <Next dial={dial} unit={unit} today={today} onSave={onSave} onTrend={onTrend} />
             <W kind="small" ink="soft" center cap={1.5} style={{ paddingBottom: measure.space.s12 + bottom }} testID="measure-saving-on">Only you can see your measurements.</W>
@@ -139,16 +146,16 @@ function Entry({ testID, tabs, kind, onKind, unit, onUnit, dial, entries, asking
 }
 
 /** What the number is against the last one, or, for a part with nothing saved, that it is the first. */
-function Compare({ dial, prior, unit, name }: { dial: Dial; prior: SavedEntry | null; unit: LengthUnit; name: string }) {
+function Compare({ dial, prior, unit }: { dial: Dial; prior: SavedEntry | null; unit: LengthUnit }) {
   const value = useDialValue(dial);
-  return <W kind="body" ink="cream" cap={1.3} center style={s.compare} testID={prior ? 'measure-compare' : 'measure-prior'}>{prior ? compareWithPrior(value, prior, unit) : `Nothing saved yet for your ${name.toLowerCase()}`}</W>;
+  return <W kind="body" ink="cream" cap={1.3} center style={s.compare} testID={prior ? 'measure-compare' : 'measure-prior'}>{prior ? compareWithPrior(value, prior, unit) : 'Nothing saved yet'}</W>;
 }
 
 /** That it was saved, for as long as the number on the rule is still the one that was saved. */
-function Kept({ dial, unit, notice, prior, onUndo }: { dial: Dial; unit: LengthUnit; notice: Extract<Notice, { kind: 'saved' }>; prior: SavedEntry | null; onUndo: () => void }) {
-  const value = useDialValue(dial);
-  if (toCm(value, unit) !== notice.entry.cm && value !== fromCm(notice.entry.cm, unit)) return <Compare dial={dial} prior={prior} unit={unit} name={kindLabel(notice.entry.kind)} />;
-  return <View testID="measure-saved"><Changed text={notice.text} onUndo={onUndo} testID="measure-undo" /></View>;
+function Kept({ dial, unit, notice, prior, onUndo }: { dial: Dial; unit: LengthUnit; notice: Saved; prior: SavedEntry | null; onUndo: () => void }) {
+  const value = useDialValue(dial), { large } = useFlowEnv();
+  if (toCm(value, unit) !== notice.entry.cm && value !== fromCm(notice.entry.cm, unit)) return <Compare dial={dial} prior={prior} unit={unit} />;
+  return <View testID="measure-saved"><Changed text={large ? notice.text.slice(notice.text.search(/\d/)) : notice.text} onUndo={onUndo} testID="measure-undo" /></View>;
 }
 
 /** Save, always with the number it keeps. Once today's number is saved and unchanged, the same place leads to the trend. */

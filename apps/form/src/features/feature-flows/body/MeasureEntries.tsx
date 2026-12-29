@@ -11,18 +11,17 @@ import { Changed, W } from './ui';
 
 export const MeasureEntries = memo(function MeasureEntries({ entries, unit, selectedId, gone, onShow, onDelete, onUndo, testID }: {
   entries: readonly SavedEntry[]; unit: LengthUnit; selectedId: string | null;
-  /** The entry that was just deleted. */ gone: SavedEntry | null; onShow: (id: string) => void; onDelete: (id: string) => void; onUndo: () => void; testID: string;
+  /** Entries just deleted here, which can still come back. */ gone: readonly SavedEntry[]; onShow: (id: string) => void; onDelete: (id: string) => void; onUndo: (id: string) => void; testID: string;
 }) {
   const rows = useMemo(() => {
-    const oldest = [...entries, ...(gone ? [gone] : [])].sort((a, b) => (a.day < b.day ? -1 : 1));
-    const kept = oldest.filter((entry) => entry.id !== gone?.id);
-    return oldest.map((entry) => ({ entry, before: kept[kept.indexOf(entry) - 1] ?? null })).reverse();
+    const kept = new Set(entries.map((entry) => entry.id)); let before: SavedEntry | null = null;
+    return [...entries, ...gone].sort((a, b) => (a.day < b.day ? -1 : 1)).map((entry) => { const row = { entry, before, left: !kept.has(entry.id) }; if (!row.left) before = entry; return row; }).reverse();
   }, [entries, gone]);
   return (
     <View testID={testID} style={s.list}>
-      {rows.map(({ entry, before }) => {
+      {rows.map(({ entry, before, left }) => {
         const value = `${formatValue(fromCm(entry.cm, unit))}\u00a0${unit}`, day = formatDay(entry.day);
-        if (entry.id === gone?.id) return <View key={entry.id} style={s.gone} testID="measure-deleted"><Changed on="sheet" testID="measure-undo" text={`${value} from ${day} deleted`} onUndo={onUndo} /></View>;
+        if (left) return <View key={entry.id} style={s.gone} testID="measure-deleted"><Changed on="sheet" testID={`measure-undo-${entry.id}`} text={`${value} from ${day} deleted`} onUndo={() => onUndo(entry.id)} /></View>;
         const change = before ? toStep(fromCm(entry.cm, unit) - fromCm(before.cm, unit)) : null, on = entry.id === selectedId;
         const difference = change === null ? 'the first one' : change === 0 ? 'no change' : `${formatValue(Math.abs(change))} ${change < 0 ? 'lower' : 'higher'}`;
         return (

@@ -34,15 +34,17 @@ export function fitView(box: Box, yaw: number, pitch: number, places: readonly P
 const HIP = 0.89, LOW = 0.6, NEAR = 1.35, STEP = 0.8, AWAY = STEP * 3;
 /** Where the phone stands: how far to the side, and how high its middle is. One for each tip. */
 export type PhoneAt = Readonly<{ away: number; high: number }>;
+/** Half the height and width of the phone, and of the stand's foot. */
+export const PHONE = { tall: 0.135, wide: 0.07, foot: 0.12 } as const;
 export const PHONE_AT: readonly PhoneAt[] = [{ away: NEAR, high: LOW }, { away: NEAR, high: HIP }, { away: AWAY, high: HIP }];
 
 /** A phone on a slim stand. Its screen faces the body; from behind it shows its back and the lens. */
 export function phoneOnStand({ away, high }: PhoneAt): Solid[] {
   const { rim, back, face, lens, stand } = scan.color, x = -away;
   return [
-    { kind: 'rod', at: [x, 0.008, 0], size: [0.008, 0.12, 0.12], dir: [0, 1, 0], color: stand },
+    { kind: 'rod', at: [x, 0.008, 0], size: [0.008, PHONE.foot, PHONE.foot], dir: [0, 1, 0], color: stand },
     { kind: 'rod', at: [x, high / 2 - 0.06, 0], size: [high / 2 - 0.06, 0.012, 0.012], dir: [0, 1, 0], color: stand },
-    { kind: 'box', at: [x, high, 0], size: [0.012, 0.135, 0.07], color: rim },
+    { kind: 'box', at: [x, high, 0], size: [0.012, PHONE.tall, PHONE.wide], color: rim },
     { kind: 'box', at: [x - 0.012, high, 0], size: [0.002, 0.126, 0.062], color: back },
     { kind: 'box', at: [x + 0.012, high, 0], size: [0.002, 0.126, 0.062], color: face, flat: 0.75 },
     { kind: 'rod', at: [x - 0.015, high + 0.092, -0.03], size: [0.004, 0.017, 0.017], color: lens },
@@ -53,8 +55,9 @@ const BODY: readonly Place[] = [[-0.34, 0, 0.1], [0.34, 0, 0.1], [0, 1.78, 0], [
 const standing = ({ away, high }: PhoneAt): readonly Place[] => [[-away - 0.1, 0, 0], [-away - 0.06, high + 0.2, 0]];
 
 /** The angle that explains each tip: from above and in front, level, and from behind the phone. */
-export function guideView(box: Box, tip: number): FigureView {
+export function guideView(box: Box, tip: number, live: boolean): FigureView {
   const phone = standing(PHONE_AT[tip]), middle: Place = [0, 0.9, 0];
+  if (!live) return fitView(box, FRONT_TURNED, 0.03, [...BODY, ...phone], middle);
   if (tip === 0) return fitView(box, -0.66, 0.52, [...BODY, ...phone, [0, 0, 1.12]], middle);
   if (tip === 1) return fitView(box, 0.34, 0, [...BODY, ...phone], middle);
   return fitView(box, -1.02, 0.36, [...BODY, ...phone, [-AWAY - 0.1, 0, 0.2]], middle);

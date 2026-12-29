@@ -15,6 +15,8 @@ export function swell(row: ArrayLike<number>, bind: readonly number[][], names: 
   const up = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)], rise = up.reduce((n, u, k) => n + u * (row[s * 7 + 4 + k] - row[c * 7 + 4 + k]), 0) - (bind[s][1] - bind[c][1]);
   return up.map((u) => u * SWELL.share * Math.max(0, rise - SWELL.from));
 }
+/** How much of the swell a point of the figure takes: 1 in the middle, fading to nothing. The shader works out the same. */
+export const swellAt = (x: number, y: number, z: number): number => Math.exp(-[Math.abs(x), y, z].reduce((n, p, k) => n + ((p - SWELL.at[k]) / SWELL.size[k]) ** 2, 0));
 
 export function normals(p: Float32Array, f: Uint32Array): Float32Array {
   const n = new Float32Array(p.length);
@@ -47,7 +49,10 @@ function growth(fig: Figure): Float32Array {
 
 /** Raises the skin. A sliver of a triangle that lies turned over would show as a black speck, so its corners slide to the middle of the points around them. */
 function lift(fig: Figure, raise: Float32Array): Float32Array {
-  const { base, indices: f } = fig, up = normals(base, f), pos = base.map((x, o) => x + up[o] * raise[(o / 3) | 0]);
+  const up = normals(fig.base, fig.indices); return untangle(fig, fig.base.map((x, o) => x + up[o] * raise[(o / 3) | 0]), up);
+}
+function untangle(fig: Figure, pos: Float32Array, up: Float32Array): Float32Array {
+  const { base, indices } = fig, f = indices.filter((_, i) => { const k = i - (i % 3); return Math.min(base[indices[k] * 3 + 1], base[indices[k + 1] * 3 + 1], base[indices[k + 2] * 3 + 1]) >= SHOE_TOP; });
   const turned = (i: number) => { const a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3; let d = 0; for (let k = 0; k < 3; k += 1) { const m = (k + 1) % 3, n = (k + 2) % 3; d += ((pos[b + m] - pos[a + m]) * (pos[c + n] - pos[a + n]) - (pos[b + n] - pos[a + n]) * (pos[c + m] - pos[a + m])) * (up[a + k] + up[b + k] + up[c + k]); } return d <= 0; };
   for (let pass = 0; pass < 40; pass += 1) {
     const over = new Map<number, number[]>();
@@ -130,6 +135,7 @@ export function buildSurface(fig: Figure, bones: readonly string[], shape: Shape
   if (saved) return { pos: saved, nor: normals(saved, fig.indices), extra };
   const pos = lift(fig, raise);
   drape(fig, pos, loose, cloth);
+  untangle(fig, pos, normals(fig.base, fig.indices));
   shoes(fig, pos);
   for (let v = 1; v < pos.length; v += 3) pos[v] = Math.max(0, pos[v]);
   return { pos, nor: normals(pos, fig.indices), extra };

@@ -2,7 +2,7 @@
 // three tips has the view that explains it best. The camera moves there, the phone goes where it should be, and then one
 // line is drawn that says why. The words are there at once. The camera only turns on from the button.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, ScrollView, StyleSheet, View } from 'react-native';
+import { PanResponder, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { Icon } from '../../shared/icons';
 import { haptic } from '../../shared/motion';
@@ -12,13 +12,15 @@ import { standPose } from './figure/poses';
 import type { FigureView } from './figure/types';
 import type { KeptCue } from './reviewModel';
 import { CAN_TELL, CANT_TELL, easeInOut, FILM, FILM_LINE, TIPS } from './scanModel';
-import { GUIDE, guideView, onScreen, PHONE_AT, phoneOnStand, type Box, type PhoneAt, type Place, type Spot } from './scanLayout';
+import { GUIDE, guideView, onScreen, PHONE, PHONE_AT, phoneOnStand, type Box, type PhoneAt, type Place, type Spot } from './scanLayout';
 import { Arrives, Drawn, Page, ScanSheet, TopRow, useDrawn, useRoom, useStage, useStepName, useTall } from './ScanParts';
 import { scan } from './scan.tokens';
 import { tone } from './tone.tokens';
 import { Button, Choices, useGrown, W } from './ui';
 
 const C = tone.color, G = tone.space, M = scan.motion;
+/** Where the body is a saved picture the phone is drawn here instead, and every tip keeps the angle of that picture. */
+const LIVE = Platform.OS === 'web';
 const STEPS = TIPS.map((tip) => ({ value: tip.id, label: tip.short, spoken: `${tip.short}. ${tip.title}` }));
 type TipId = (typeof TIPS)[number]['id'];
 
@@ -78,7 +80,7 @@ function Setup({ room, gutter, tip }: { room: Box; gutter: number; tip: number }
   const stage = useStage(), reduce = useReduceMotion(), at = useRef<PhoneAt>(PHONE_AT[tip]);
   const view = useMemo(() => {
     // Labels stand beside the lines, so the view keeps a little room for them at its edges.
-    const edge = G.s16; return guideView({ x: gutter, y: room.y + edge / 2, width: room.width, height: room.height - edge * 2 }, tip);
+    const edge = G.s16; return guideView({ x: gutter, y: room.y + edge / 2, width: room.width, height: room.height - edge * 2 }, tip, LIVE);
   }, [gutter, room, tip]);
   useEffect(() => {
     const pose = standPose().row, from = at.current, to = PHONE_AT[tip];
@@ -118,6 +120,7 @@ function Lines({ view, tip }: { view: FigureView; tip: number }) {
   return (
     <View style={s.layer} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Svg width="100%" height="100%">
+        {LIVE ? null : <PhoneDrawn view={view} at={PHONE_AT[tip]} />}
         {tip === 0 ? [
           line(beside, 'beside'), line(faces, 'faces', true),
           line([[faces[1][0] - 0.07, 0, faces[1][2] - 0.1], faces[1], [faces[1][0] + 0.07, 0, faces[1][2] - 0.1]], 'head', true),
@@ -131,8 +134,18 @@ function Lines({ view, tip }: { view: FigureView; tip: number }) {
       {tip === 0 && !large ? [label(faces[1], 'You face this way', 'under'), label(middle(beside[0], beside[1], 0.55), 'Beside you', 'start', 'brass')] : null}
       {tip === 1 ? <Arrives drawn={drawn} at={0.15} style={s.layer}><Svg width="100%" height="100%">{end(level[0], 'a')}{end(level[1], 'b')}</Svg></Arrives> : null}
       {tip === 1 ? label(middle(level[0], level[1], 0.5), 'Level with your hip', 'over', 'brass') : null}
-      {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], 0, beyond], String(n), 'on', 'brass')) : null}
+      {tip === 2 ? [1, 2, 3].map((n) => label([middle(steps[n - 1], steps[n])[0], LIVE ? beyond : 0], String(n), LIVE ? 'on' : 'under', 'brass')) : null}
     </View>
+  );
+}
+
+function PhoneDrawn({ view, at: { away, high } }: { view: FigureView; at: PhoneAt }) {
+  const { rim, back, stand } = scan.color, on = (y: number, z: number) => onScreen(view, [-away, y, z]), { tall, wide, foot } = PHONE;
+  return (
+    <>
+      <Path d={`${path([on(0, 0), on(high, 0)])}${path([on(0, -foot), on(0, foot)])}`} stroke={stand} strokeWidth={scan.line.tick / 2} strokeLinecap="round" />
+      <Path d={`${path([on(high - tall, -wide), on(high + tall, -wide), on(high + tall, wide), on(high - tall, wide)])}Z`} fill={back} stroke={rim} strokeWidth={scan.line.main} strokeLinejoin="round" />
+    </>
   );
 }
 
@@ -159,5 +172,5 @@ const s = StyleSheet.create({
   room: { flexGrow: 1, flexShrink: 0 }, words: { flexGrow: 0, flexShrink: 1, marginHorizontal: -G.s4 }, wordsIn: { gap: G.s8, paddingBottom: G.s8, paddingHorizontal: G.s4 }, wrap: { flexWrap: 'wrap' },
   tip: { gap: G.s2 }, promise: { flexDirection: 'row', gap: G.s10, marginTop: G.s4 }, tellOpen: { alignSelf: 'flex-start', marginLeft: -G.s14, marginVertical: -G.s6 },
   stack: { gap: G.s4 }, row: { flexDirection: 'row-reverse', gap: G.s8 }, half: { flexShrink: 1, paddingHorizontal: G.s8 }, next: { flexGrow: 1 },
-  list: { gap: G.s10 }, tellRow: { flexDirection: 'row', gap: G.s12 },
+  list: { gap: G.s10 }, tellRow: { flexDirection: 'row', alignItems: 'center', gap: G.s12 },
 });

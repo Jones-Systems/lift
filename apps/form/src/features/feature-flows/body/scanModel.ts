@@ -55,6 +55,11 @@ const SAMPLES = 60;
 const M = scan.motion;
 const rows: Row[][] = REPS.map(() => []);
 
+let quietUntil = 0;
+/** Nothing is worked out while the body is moving, so that a glide is never interrupted. */
+export const keepQuiet = (ms: number) => { quietUntil = Date.now() + ms + M.solveQuietMs; };
+export const quietFor = () => Math.max(0, quietUntil - Date.now());
+
 /**
  * Works out the next few poses and says how long to rest before the next call, or null when every rep is ready. The first
  * pose of a rep is a long piece of work (its whole movement is planned), so it is done alone and followed by a longer rest.

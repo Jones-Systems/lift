@@ -25,7 +25,7 @@ type Run = 'first' | 'again' | 'unchecked';
 type Shot = Readonly<{ near: number; turn: number; ms: number }>;
 type Moment = Readonly<{ at: number; phase?: Phase; left?: number; shot?: Shot }>;
 
-const TURN = 0.72;
+const TURN = 0.5;
 const THERE: Shot = { near: 1, turn: 0, ms: M.turnMs };
 /** What happens when, from the press. Every message stays long enough to be read from across the room. */
 function plan(run: Run): { moments: readonly Moment[]; end: number } {
@@ -105,7 +105,7 @@ export function ScanFrame({ voice, banked, goesOn, onStart, onClose }: {
           <Marks box={layout.marks} clear={checked ? passed === CHECKS.length : counting} />
           {passed === CHECKS.length && bar && !counting ? <BarRing at={bar} /> : null}
           <View style={[s.side, { left: layout.side.x, top: layout.side.y, width: layout.side.width, height: layout.side.height }]}>
-            {counting ? <Count key="count" value={left} width={layout.side.width} brass label={`Filming in ${left}`} testID="scan-count" />
+            {counting ? <Count key="count" value={left} width={layout.side.width} height={layout.side.height} brass label={`Filming in ${left}`} testID="scan-count" />
               : run === 'unchecked' ? null : (
                 <>
                   <Checks passed={passed} />

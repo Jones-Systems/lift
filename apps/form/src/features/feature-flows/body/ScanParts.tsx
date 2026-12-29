@@ -12,7 +12,7 @@ import { useFlowEnv } from '../kit';
 import { Figure } from './figure/Figure';
 import type { FigureProps } from './figure/types';
 import { cornerPath, type Box } from './scanLayout';
-import { CHECKS, spoken, type Lines } from './scanModel';
+import { CHECKS, keepQuiet, spoken, type Lines } from './scanModel';
 import type { ScanVoice } from './scanVoice';
 import { scan } from './scan.tokens';
 import { tone } from './tone.tokens';
@@ -29,7 +29,7 @@ export type Stage = Readonly<{ show: (scene: Scene) => void; get: () => Scene | 
 export function makeStage(): Stage {
   let scene: Scene | null = null;
   const listeners = new Set<() => void>();
-  return { show: (next) => { scene = next; listeners.forEach((listener) => listener()); }, get: () => scene, subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
+  return { show: (next) => { scene = next; keepQuiet(next.glideMs ?? 0); listeners.forEach((listener) => listener()); }, get: () => scene, subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; } };
 }
 const StageContext = createContext<Stage | null>(null);
 export const StageProvider = StageContext.Provider;
@@ -68,8 +68,8 @@ export function Loud({ lines, testID, kept = true }: { lines: Lines; testID?: st
 }
 
 /** One figure, as large as its place allows. When it changes it swells for a moment in brass: the answer to a finished rep. */
-export function Count({ value, width, label, testID, children, brass }: { value: number; width: number; label: string; testID: string; children?: ReactNode; /** Counting in, not counting reps. */ brass?: boolean }) {
-  const reduce = useReduceMotion(), T = scan.count, size = Math.max(T.least, Math.min(T.most, width / T.width)), answer = useSharedValue(0), was = useRef(value);
+export function Count({ value, width, height, label, testID, children, brass }: { value: number; width: number; height: number; label: string; testID: string; children?: ReactNode; /** Counting in, not counting reps. */ brass?: boolean }) {
+  const reduce = useReduceMotion(), T = scan.count, size = Math.max(T.least, Math.min(T.most, width / T.width, height * T.height)), answer = useSharedValue(0), was = useRef(value);
   useEffect(() => {
     if (was.current === value) return;
     was.current = value; cancelAnimation(answer);

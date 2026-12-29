@@ -71,8 +71,8 @@ export function ScanLive({ voice, banked, cue, onDone, onCarryOn, onLeave, onGui
         <>
           <Marks box={layout.marks} clear gone />
           <View style={[s.side, { left: layout.side.x, top: layout.side.y, width: layout.side.width, height: layout.side.height }]}>
-            <Count value={done} width={layout.side.width} label={`${done} of ${repsText(REPS.length)}`} testID="scan-rep-count">
-              <W kind="title" ink="soft" cap={scan.count.noteCap} testID="scan-stops">{`of ${REPS.length} reps`}</W>
+            <Count value={done} width={layout.side.width} height={layout.side.height} label={`${done} of ${repsText(REPS.length)}`} testID="scan-rep-count">
+              <W kind="title" ink="soft" cap={size === 'short' ? 1 : scan.count.noteCap} testID="scan-stops">{`of ${REPS.length} reps`}</W>
             </Count>
           </View>
         </>

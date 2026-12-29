@@ -188,7 +188,7 @@ const s = StyleSheet.create({
   bubble: { maxWidth: scan.sheet.bubbleMost, paddingHorizontal: G.s16, paddingVertical: G.s12, borderRadius: tone.radius.soft, borderCurve: 'continuous', gap: G.s4 },
   mine: { alignSelf: 'flex-end', backgroundColor: C.pine, borderBottomRightRadius: scan.sheet.tail }, theirs: { alignSelf: 'flex-start', backgroundColor: C.sheetLow, borderBottomLeftRadius: scan.sheet.tail },
   openers: { flexDirection: 'row', flexWrap: 'wrap', gap: G.s8 },
-  opener: { minHeight: tone.target, justifyContent: 'center', paddingHorizontal: G.s16, paddingVertical: G.s10, borderRadius: tone.radius.sheet, borderCurve: 'continuous', borderWidth: tone.edge, borderColor: C.inkLine }, openerPressed: { opacity: tone.opacityPressed },
+  opener: { maxWidth: scan.sheet.openerMost, minHeight: tone.target, justifyContent: 'center', paddingHorizontal: G.s16, paddingVertical: G.s10, borderRadius: tone.radius.sheet, borderCurve: 'continuous', borderWidth: tone.edge, borderColor: C.inkLine }, openerPressed: { opacity: tone.opacityPressed },
   field: { flexDirection: 'row', alignItems: 'center', gap: G.s8, minHeight: scan.sheet.field + G.s8, paddingLeft: G.s20, paddingRight: G.s4, borderRadius: tone.radius.sheet, borderWidth: tone.edge, borderColor: C.inkLine },
   fieldFocused: { borderColor: C.pine },
   input: { flex: 1, minWidth: 0, minHeight: scan.sheet.field, color: C.ink, fontFamily: tone.font.body, fontSize: tone.type.body.size, outlineWidth: 0 },
