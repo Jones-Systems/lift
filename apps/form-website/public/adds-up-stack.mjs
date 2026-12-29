@@ -1,34 +1,47 @@
-import {createStore, difference, planText, weeksText, hoursShort, hoursText} from './adds-up-model.mjs';
-import {EXAMPLE, MISSED, POUNDS, QUARTER_NAMES, slabs, stackSvg, stackTotal, words} from './adds-up-stack-model.mjs';
+import {createStore, hoursText, oftenText, weeksText} from './adds-up-model.mjs';
+import {EXAMPLE, MISSED, POUNDS, slabs, stackNames, stackSvg, stackTotal, stacksFor, keep, tight, words} from './adds-up-stack-model.mjs';
 import {bindControls, reducedMotion} from './adds-up-controls.mjs';
-import {createScene} from './adds-up-stack-scene.mjs';
-import {goalOf, phoneScreen} from './adds-up-stack-phone.mjs';
+import {goalOf, phoneScreen, startOf} from './adds-up-stack-phone.mjs';
 
 const $ = selector => document.querySelector(selector), all = selector => [...document.querySelectorAll(selector)];
-const stage = $('[data-stage]'), canvas = $('[data-scene]'), still = $('[data-still]'), tags = all('.st-tag'), picture = $('.st-picture');
+const stage = $('[data-stage]'), canvas = $('[data-scene]'), still = $('[data-still]'), tags = all('.st-tag'), picture = $('.st-picture'), mark = $('[data-mark]');
 const store = createStore({often: EXAMPLE.often, minutes: EXAMPLE.minutes, missed: 0, pounds: EXAMPLE.pounds});
-let period = 'year', playing = 0;
+const HIGH = .08 / 30;
+let period = 'year', playing = 0, before = null;
 
-const hoursTight = minutes => minutes % 60 ? hoursShort(minutes) : hoursText(minutes);
-const scene = createScene(canvas, {
-  tones: ['#23594d', '#2f6a5b', '#1c4b41', '#4a7c6c', '#386f61', '#19433a'], first: '#d6943a', still: reducedMotion,
-  onDraw({stacks}) {
-    const near = {one: 0, week: 0, month: 0, half: 1, year: 3}[period];
-    // Where the stacks stand close together only the ends are labelled, so no two labels meet.
-    const totals = stacks.map((stack, i) => hoursTight(stacks.slice(0, i + 1).reduce((sum, item) => sum + item.amount, 0) * store.state.minutes));
-    const small = canvas.clientWidth < 560, widest = Math.max(Math.max(...totals.slice(0, near + 1).map(text => text.length)) * (small ? 8.9 : 10.4), small ? 78 : 88);
-    const gap = Math.min(...stacks.slice(1, near + 1).map((stack, i) => stack.foot.x - stacks[i].foot.x)), roomy = near > 0 && gap > widest;
-    stacks.forEach((stack, i) => {
-      const tag = tags[i], total = tag.firstElementChild, name = tag.lastElementChild;
-      const on = i <= near && period !== 'one' && period !== 'week' && period !== 'month';
-      tag.classList.toggle('is-on', on);
-      name.textContent = roomy ? QUARTER_NAMES[i] : i === 0 ? 'Jan' : i === near ? QUARTER_NAMES[i].slice(-3) : '';
-      total.textContent = on && (roomy || i === near) ? totals[i] : '';
-      total.style.transform = `translate(-50%,-100%) translate(${stack.top.x.toFixed(1)}px,${(stack.top.y - 14).toFixed(1)}px)`;
-      name.style.transform = `translate(-50%,0) translate(${stack.foot.x.toFixed(1)}px,${(stack.foot.y + 10).toFixed(1)}px)`;
-    });
-  },
-});
+function label({stacks, level}) {
+  const names = stackNames(store.state), near = {half: Math.max(0, names.length / 2 - 1), year: names.length - 1}[period] ?? -1;
+  const small = canvas.clientWidth < 560, amounts = stacks.map(stack => tight(stack.amount * store.state.minutes));
+  // Where the stacks stand close together only the ends are named, so no two labels meet.
+  const widest = Math.max(Math.max(...amounts.slice(0, near + 1).map(text => text.length)) * (small ? 8.9 : 10.4), small ? 78 : 88);
+  const roomy = near < 1 || Math.min(...stacks.slice(1, near + 1).map((stack, i) => stack.foot.x - stacks[i].foot.x)) > widest;
+  // The line at the former height speaks for the whole picture, so amounts that would run into it step aside.
+  const marked = Boolean(before) && period === 'year', line = marked ? level(before.height) : null;
+  const height = x => line[0].y + (line[1].y - line[0].y) * (x - line[0].x) / (line[1].x - line[0].x);
+  const crowded = marked && (store.state.missed > 0 || stacks.slice(0, near + 1).some(stack => stack.top.y - height(stack.top.x) < 64));
+  stacks.forEach((stack, i) => {
+    const tag = tags[i], total = tag.firstElementChild, name = tag.lastElementChild, on = i <= near && stack.ready;
+    tag.classList.toggle('is-on', on);
+    if (i > near) return;
+    name.textContent = roomy ? names[i] : i === 0 ? names[0].slice(0, 3) : i === near ? names[i].slice(-3) : '';
+    total.textContent = roomy && !crowded ? amounts[i] : '';
+    total.style.transform = `translate(-50%,-100%) translate(${stack.top.x.toFixed(1)}px,${(stack.top.y - 8).toFixed(1)}px)`;
+    name.style.transform = `translate(-50%,0) translate(${stack.foot.x.toFixed(1)}px,${(stack.foot.y + 10).toFixed(1)}px)`;
+  });
+  mark.classList.toggle('is-on', marked);
+  if (marked) {
+    const [left, right] = line;
+    mark.style.width = `${Math.hypot(right.x - left.x, right.y - left.y).toFixed(1)}px`;
+    mark.style.transform = `translate(${left.x.toFixed(1)}px,${left.y.toFixed(1)}px) rotate(${Math.atan2(right.y - left.y, right.x - left.x).toFixed(4)}rad)`;
+    mark.firstElementChild.textContent = before.text;
+  }
+}
+/* The scene is a bonus: if its file or WebGL is missing, the still picture and every control go on working. */
+let scene = null;
+try {
+  const {createScene} = await import('./adds-up-stack-scene.mjs');
+  scene = createScene(canvas, {tones: ['#23594d', '#2f6a5b', '#1c4b41', '#4a7c6c', '#386f61', '#19433a'], first: '#d6943a', recent: '#a9cdb6', still: reducedMotion, onDraw: label});
+} catch { scene = null; }
 document.documentElement.classList.toggle('has-scene', Boolean(scene));
 if (!scene) still.style.animation = 'none';
 
@@ -42,36 +55,46 @@ function frame() {
 }
 function show(next, options) {
   period = next;
-  const counts = slabs(store.state, period), year = slabs(store.state, 'year');
-  const tallest = Math.max(...(period === 'year' || period === 'half' ? year : counts));
-  scene?.show({counts, minutes: store.state.minutes, period, tallest}, options);
-  if (!scene) still.innerHTML = stackSvg(store.state, period);
+  const state = store.state, counts = slabs(state, period), planned = slabs({...state, missed: 0}, period);
+  scene?.show({counts, minutes: state.minutes, period, stacks: stacksFor(state), tallest: Math.max(...planned), keep: before?.height ?? 0}, options);
+  if (!scene) still.innerHTML = stackSvg(state, period);
   for (const tab of all('[data-period]')) tab.setAttribute('aria-pressed', String(tab.dataset.period === period));
 }
 function say() {
-  const text = {...words(store.state), plan: `${planText(store.state)} comes to ${hoursText(stackTotal(store.state, 'year').minutes)} in a year.`};
-  for (const place of all('[data-say]')) if (place.textContent !== text[place.dataset.say]) place.textContent = text[place.dataset.say];
+  const text = words(store.state);
+  for (const place of all('[data-say]')) if (place.textContent !== text[place.dataset.say]) place.innerHTML = keep(text[place.dataset.say]);
+}
+/** When the year gets smaller, a line stays at the height it had. */
+function compare(was, now) {
+  const tall = state => Math.max(...slabs(state, 'year')) * state.minutes * HIGH;
+  if (now.missed) return {height: tall({...now, missed: 0}), text: `${hoursText(stackTotal({...now, missed: 0}, 'year').minutes)} without a gap`};
+  if (stacksFor(was) !== stacksFor(now) || tall(now) >= tall(was)) return null;
+  return {height: tall(was), text: `${hoursText(stackTotal(was, 'year').minutes)} before`};
 }
 
+const back = {often: state => oftenText(state.often), minutes: state => `${state.minutes} minutes`, missed: state => state.missed ? `${weeksText(state.missed)} missed` : 'no weeks missed', pounds: state => `${state.pounds} pounds`};
 bindControls(store, {
   fields: {
     missed: {list: MISSED, text: value => value ? `${weeksText(value)} missed` : 'no weeks missed'},
     pounds: {list: POUNDS, text: value => `${value} pounds`},
   },
-  describe(before, after, change) {
-    if (change.kind === 'undo') return 'Put back as it was.';
-    if (before.pounds !== after.pounds) return `${Math.abs(words(after).lifted.replace(/\D/g, '') - words(before).lifted.replace(/\D/g, '')).toLocaleString('en-US')} pounds ${after.pounds > before.pounds ? 'more' : 'less'} in the year.`;
-    return difference(stackTotal(before, 'year').minutes, stackTotal(after, 'year').minutes).replace(' in the year.', ' a year').replace(/^(\d+ hours?) (\d+) minutes/, (all, h, m) => `${h.replace(/ hours?/, ' h')} ${m} min`);
+  describe(was, now, change) {
+    const field = Object.keys(back).find(key => was[key] !== now[key]);
+    if (change.kind === 'undo') return `Back to ${back[field](now)}`;
+    if (field === 'pounds') { const pounds = state => Number(words(state).lifted.replace(/\D/g, '')); return `${Math.abs(pounds(now) - pounds(was)).toLocaleString('en-US')} pounds ${now.pounds > was.pounds ? 'more' : 'less'}`; }
+    const gap = stackTotal(now, 'year').minutes - stackTotal(was, 'year').minutes;
+    return gap ? `${tight(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} a year` : 'The year comes to the same';
   },
 });
 store.subscribe((state, change) => {
-  stop(); say();
-  show(state.missed !== change.before.missed || period === 'one' ? 'year' : period, {together: true});
-  phone.done = Math.min(phone.done, goalOf(state)); phone.added = 0; paintPhone();
+  stop(); say(); paintPhone();
+  if (state.pounds !== change.before.pounds) return;
+  before = compare(change.before, state);
+  show(before || period === 'one' || state.missed !== change.before.missed ? 'year' : period, {together: true});
 });
 document.addEventListener('click', event => {
   const tab = event.target.closest('[data-period]');
-  if (tab) { stop(); show(tab.dataset.period); }
+  if (tab) { stop(); if (!store.state.missed) before = null; show(tab.dataset.period); }
 });
 
 /* The opening: one session, then a week, a month, six months and the year. Any choice ends it. */
@@ -85,26 +108,18 @@ frame(); say();
 if (reducedMotion() || !scene) show('year', {instant: true});
 else { show('one', {instant: true}); playing = setTimeout(open, 1100); }
 
-/* Turn the stacks a little by dragging sideways. */
-if (scene) {
-  let from = null;
-  picture.addEventListener('pointerdown', event => { from = {x: event.clientX, turn: scene.turn}; picture.setPointerCapture(event.pointerId); });
-  picture.addEventListener('pointermove', event => { if (from) scene.turnTo(from.turn - (event.clientX - from.x) * .004); });
-  for (const end of ['pointerup', 'pointercancel']) picture.addEventListener(end, () => { from = null; });
-}
-
 /* The phone: this month's stack, one tap to add a session, one to take it back. */
-const holder = $('[data-phone] .au-phone-screen');
-const phone = {done: 5, view: 'month', added: 0};
+const holder = $('[data-phone-body]'), told = $('[data-phone-said]');
+const phone = {view: 'month', added: 0};
+const doneNow = () => Math.min(goalOf(store.state), startOf(store.state) + phone.added);
 function paintPhone(focus) {
-  const title = holder.firstElementChild;
   holder.innerHTML = phoneScreen({...store.state, ...phone});
-  holder.prepend(title);
   if (focus) holder.querySelector(focus)?.focus({preventScroll: true});
 }
 holder.addEventListener('click', event => {
-  const view = event.target.closest('[data-view]'), add = event.target.closest('[data-add]');
+  const view = event.target.closest('[data-view]'), add = event.target.closest('[data-add]'), take = event.target.closest('[data-take]');
   if (view) { phone.view = view.dataset.view; paintPhone(`[data-view=${phone.view}]`); }
-  else if (add && phone.done < goalOf(store.state)) { phone.done++; phone.added++; paintPhone('[data-add]'); holder.querySelectorAll('.ph-pile i')[phone.done - 1]?.classList.add('is-new'); }
-  else if (event.target.closest('[data-take]')) { phone.done--; phone.added--; paintPhone(phone.added ? '[data-take]' : '[data-add]'); }
+  else if (add && doneNow() < goalOf(store.state)) { phone.added++; paintPhone('[data-add]'); holder.querySelectorAll('.ph-pile i')[doneNow() - 1]?.classList.add('is-new'); }
+  else if (take) { phone.added--; paintPhone(phone.added ? '[data-take]' : '[data-add]'); }
+  if (add || take) told.textContent = `${add ? 'Added' : 'Taken back'}. ${doneNow()} of ${goalOf(store.state)} sessions, ${hoursText(doneNow() * store.state.minutes)} so far.`;
 });

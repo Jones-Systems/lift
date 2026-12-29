@@ -8,6 +8,11 @@ import {bindControls, reducedMotion} from './adds-up-controls.mjs';
  */
 export const EXAMPLE = {often: 2, minutes: 30, away: [10, 31]};
 const REASONS = {10: 'Unwell', 31: 'Away'};
+/** "August 6 to 12", or "Jul 30 to Aug 5" when a week crosses into the next month. */
+export function weekName(week, brief = false) {
+  const a = dateOf(week * 7), b = dateOf(week * 7 + 6), name = month => brief || a.month !== b.month ? MONTHS[month].slice(0, 3) : MONTHS[month];
+  return `${name(a.month)} ${a.date} to ${a.month === b.month ? '' : `${name(b.month)} `}${b.date}`;
+}
 /** The year is never shown empty: the first week is already done at the top of the page. */
 export const FIRST = 7;
 export const LAST = 365;
@@ -26,21 +31,24 @@ const PLACES = Array.from({length: LAST}, (_, day) => placeOf(day));
 const near = value => Math.round(value * 100) / 100;
 
 /** One line's paths. `tall(day, slot)` is the minutes to draw; `lit(day)` how much of it is done, 0 to 1. */
-export function linePaths(month, {tall, lit, open, half = 3, split = .25}) {
+export function linePaths(month, {tall, lit, open, heat = () => 1, half = 3, split = .25}) {
   const first = firstDayOf(month);
   let ahead = '', done = '', dots = '', passed = '';
+  const warm = ['', '', ''], least = Math.min(half, 2.4);
   for (let day = first; day < first + MONTH_DAYS[month]; day++) {
     const x = PLACES[day], part = lit(day);
-    if (!open(day) && tall(day, 0) < .2) { const dot = `M${near(x)} ${BASE - 1.5}h0`; if (part > .5) passed += dot; else dots += dot; }
+    if (!open(day) && tall(day, 0) < least) { const dot = `M${near(x)} ${BASE - 1.5}h.01`; if (part > .5) passed += dot; else dots += dot; }
     for (const slot of [0, 1]) {
       const height = tall(day, slot);
-      if (height < .2) continue;
+      if (height < least) continue;
       const at = near(x + (slot ? split : -split)), foot = BASE - Math.min(half, height / 2);
-      if (part < .995) ahead += `M${at} ${near(foot)}V${near(Math.min(foot, BASE - height + half))}`;
-      if (part > .02) done += `M${at} ${near(foot)}V${near(Math.min(foot, BASE - height * part + half))}`;
+      if (part < .995) ahead += `M${at} ${near(foot)}V${near(Math.min(foot - .01, BASE - height + half))}`;
+      if (part <= .02) continue;
+      const stroke = `M${at} ${near(foot)}V${near(Math.min(foot - .01, BASE - height * part + half))}`, glow = heat(day);
+      if (glow > .86) done += stroke; else warm[Math.max(0, Math.min(2, Math.floor(glow / .29)))] += stroke;
     }
   }
-  return {ahead, done, dots, passed};
+  return {ahead, done, dots, passed, warm};
 }
 
 /** Whole weeks with a session count; every place that draws a year starts from this. */
@@ -56,10 +64,10 @@ export function offLabels(month, away) {
   return away.flatMap(week => {
     const inside = [0, 1, 2, 3, 4, 5, 6].map(add => week * 7 + add).filter(day => dateOf(day).month === month);
     if (inside.length < 4) return [];
-    return [{week, text: REASONS[week] ?? 'Off', x: near((PLACES[inside[0]] + PLACES[inside.at(-1)]) / 2 / SPAN * 100)}];
+    return [{week, text: REASONS[week] ?? 'Off', tiny: week === 10 ? 'Sick' : '', x: near(((PLACES[inside[0]] + PLACES[inside.at(-1)]) / 2 - .4) / SPAN * 100)}];
   });
 }
-export const offHtml = (month, away) => offLabels(month, away).map(({text, x}) => `<span style="left:${x}%">${text}</span>`).join('');
+export const offHtml = (month, away) => offLabels(month, away).map(({text, tiny, x}) => `<span style="left:${x}%">${tiny ? `<b class="off-wide">${text}</b><b class="off-tiny">${tiny}</b>` : text}</span>`).join('');
 
 /** "4 h" or "4 h 20 m": short enough for the end of a line on a phone. */
 export function lineTotal(minutes) {
@@ -68,7 +76,7 @@ export function lineTotal(minutes) {
   return `${count(hours)} h${rest ? ` ${rest} m` : ''}`;
 }
 /** Whole hours in words; hours and minutes in short, so the line never wraps. */
-export const soFarText = minutes => `${minutes % 60 && minutes > 60 ? lineTotal(minutes) : hoursText(minutes)} so far`;
+export const soFarText = minutes => `${minutes % 60 && minutes > 60 ? lineTotal(minutes) : hoursText(minutes)}<span class="yr-wide"> so far</span>`;
 /** The same total with its last "m" marked, so the narrowest screens can leave it out. */
 export const totalHtml = minutes => minutes >= 60 ? lineTotal(minutes).replace(/ m$/, '<i> m</i>') : lineTotal(minutes);
 export const runningAt = (days, pos) => days[Math.max(0, pos - 1)].running;
@@ -85,13 +93,14 @@ export function wordsFor(state) {
   const year = total({often, minutes, missed}), full = total({often, minutes}), sum = sums({often, minutes, missed});
   const visits = Math.round(year.minutes / 60);
   return {
-    result: hoursText(year.minutes),
-    sum: `${often} a week × ${year.kept} weeks × ${minutes} minutes`,
+    result: hoursText(year.minutes - (year.minutes > 60 ? year.minutes % 60 : 0)),
+    resultRest: `${year.minutes > 60 && year.minutes % 60 ? `${hoursText(year.minutes % 60)} ` : ''}a year`,
+    sum: `${often}<span class="yr-wide"> a week</span> × ${year.kept} weeks × ${minutes} minutes`,
     rest: missed ? `${capital(weeksOff(missed))}. With none: ${hoursText(full.minutes)}.` : `${sessionsText(year.sessions)}, with no weeks off.`,
     end: `${capital(oftenText(often))} for ${minutes}\u00a0minutes comes to ${hoursText(year.minutes).replace(/ (?=hour|minute)/g, '\u00a0')} in a year.`,
     endSessions: sum.sessions, endHours: sum.year,
     endRest: missed
-      ? `${capital(weeksOff(missed))} ${missed === 1 ? 'is' : 'are'} already taken out. Missed weeks are normal, and the total keeps growing after them. All 52 weeks would be ${hoursText(full.minutes)}.`
+      ? `Missed weeks are normal, and the total keeps growing after them. This year already leaves out ${small[missed] ?? missed} ${missed === 1 ? 'week' : 'weeks'}. All 52 weeks would be ${hoursText(full.minutes)}.`
       : `Missed weeks are normal, and the total keeps growing after them. With two weeks off this year would still be ${hoursText(total({often, minutes, missed: 2}).minutes)}.`,
     visits: visits > 1 ? `Your year is about the same time as ${count(visits)} one-hour appointments. This compares time only, not care.` : '',
   };
@@ -130,18 +139,18 @@ function start(root) {
   const dateText = $('[data-date]'), soFar = $('[data-sofar]'), weekButton = $('[data-week-toggle]'), panel = $('.yr-week');
   const lights = $$('.yr-light i');
   const lines = $$('.yr-line').map(line => ({line, svg: line.querySelector('svg'), total: line.querySelector('.yr-total'), offs: line.querySelector('.yr-offs'), button: line.querySelector('button'),
-    ahead: line.querySelector('.p-ahead'), done: line.querySelector('.p-done'), dots: line.querySelector('.p-dots'), passed: line.querySelector('.p-passed'), mark: line.querySelector('.p-mark')}));
+    ahead: line.querySelector('.p-ahead'), done: line.querySelector('.p-done'), warm: [1, 2, 3].map(at => line.querySelector(`.p-warm-${at}`)), dots: line.querySelector('.p-dots'), passed: line.querySelector('.p-passed'), mark: line.querySelector('.p-mark')}));
   const store = createStore(EXAMPLE);
   let year = yearOf(store.state);
 
   /* What is on screen now, eased toward what should be there. */
-  const now = new Float32Array(LAST * 2), from = new Float32Array(LAST * 2), lit = new Float32Array(LAST);
-  let split = year.split, splitFrom = split, change = 0;
+  const now = new Float32Array(LAST * 2), from = new Float32Array(LAST * 2), lit = new Float32Array(LAST), heat = new Float32Array(LAST);
+  let split = year.split, splitFrom = split, change = 0, wave = .75;
   const goal = (day, slot) => year.tall(day, slot);
   for (let day = 0; day < LAST; day++) for (const slot of [0, 1]) now[day * 2 + slot] = goal(day, slot);
 
   let target = still ? LAST : FIRST, shown = target, position = 0, fill = 1, half = 3, frame = 0, before = 0;
-  let open = null, arrived = false, hovered = null;
+  let changed = false, open = null, arrived = false, hovered = null;
 
   const measure = () => {
     const box = lines[0].svg.getBoundingClientRect();
@@ -154,7 +163,8 @@ function start(root) {
     fill = Math.max(1, track.getBoundingClientRect().bottom + scrollY - innerHeight * 1.45);
   };
   const paintLine = month => {
-    const at = lines[month], d = linePaths(month, {tall: (day, slot) => now[day * 2 + slot], lit: day => lit[day], open: year.open, half, split});
+    const at = lines[month], d = linePaths(month, {tall: (day, slot) => now[day * 2 + slot], lit: day => lit[day], heat: day => heat[day], open: year.open, half, split});
+    at.warm.forEach((path, step) => path.setAttribute('d', d.warm[step]));
     for (const name of ['ahead', 'done', 'dots', 'passed']) at[name].setAttribute('d', d[name]);
   };
   const paintAll = () => { for (let month = 0; month < 12; month++) paintLine(month); };
@@ -165,22 +175,33 @@ function start(root) {
     if (pos === position) return;
     position = pos;
     dateText.textContent = dateOf(pos - 1).text;
-    soFar.textContent = soFarText(runningAt(year.days, pos));
+    soFar.innerHTML = soFarText(runningAt(year.days, pos)) + (pos === FIRST && !still ? '<span class="yr-long">. Scroll to go on.</span>' : '');
     lines.forEach(({line}, month) => { line.classList.toggle('is-done', pos >= monthEnd(month)); line.classList.toggle('is-now', pos > firstDayOf(month) && pos < monthEnd(month)); });
     whole.textContent = pos >= LAST ? 'Back to January' : 'Show the whole year';
     slider.setAttribute('aria-valuetext', `${dateText.textContent}, ${hoursText(runningAt(year.days, pos))} so far`);
     paintWeekButton();
   };
   const currentWeek = () => Math.min(WEEKS - 1, Math.floor((position - 1) / 7));
-  const paintWeekButton = () => { weekButton.textContent = store.state.away.includes(currentWeek()) ? 'Put this week back' : 'Take this week off'; };
+  const offText = (week, brief) => store.state.away.includes(week) ? `Put ${weekName(week, brief)} back` : `Take ${weekName(week, brief)} off`;
+  let pointing = false;
+  const paintWeekButton = () => {
+    const week = currentWeek();
+    weekButton.innerHTML = `<span class="yr-long">${offText(week)}</span><span class="yr-short">${offText(week, true)}</span>`;
+    if (pointing && open === null) markWeek(week);
+  };
   const paintLight = () => {
     if (still) return;
-    lights[0].style.opacity = smooth(shown, 40, 110);
-    lights[1].style.opacity = smooth(shown, 130, 195);
-    lights[2].style.opacity = smooth(shown, 230, 290);
-    lights[3].style.opacity = smooth(shown, 305, 352);
+    [[45, 100], [138, 186], [238, 284], [290, 322], [326, 356]].forEach(([from, to], season) => { lights[season].style.opacity = smooth(shown, from, to); });
   };
 
+  let moving = false;
+  const follow = (values, day, want, share) => {
+    const had = values[day], gap = want - had;
+    if (Math.abs(gap) < .004) return false;
+    values[day] = still || Math.abs(gap) < .02 ? want : had + gap * (1 - Math.exp(-share));
+    if (values[day] !== want) moving = true;
+    return true;
+  };
   const tick = time => {
     const passed = Math.min(50, time - (before || time - 16));
     before = time;
@@ -192,19 +213,18 @@ function start(root) {
       paintLight();
     }
     move.style.setProperty('--at', `${near((shown - FIRST) / (LAST - FIRST) * 100)}%`);
-    const edge = Math.floor(shown + .02), pace = 1 - Math.exp(-passed / 75);
+    /* A session rises over its own day of scrolling, then warms to full light over the next two. */
+    moving = false;
     for (let day = 0; day < LAST; day++) {
-      const want = day < edge ? 1 : 0;
-      if (lit[day] === want) continue;
-      lit[day] = still || Math.abs(want - lit[day]) < .01 ? want : lit[day] + (want - lit[day]) * pace;
-      if (lit[day] !== want) busy = true;
-      dirty.add(dateOf(day).month);
+      const age = shown + .02 - day;
+      if (follow(lit, day, clamp(age, 0, 1), passed / 80) | follow(heat, day, clamp(age / 2.2, 0, 1), passed / 240)) dirty.add(dateOf(day).month);
     }
+    if (moving) busy = true;
     if (change) {
       const since = time - change;
       let going = false;
       for (let day = 0; day < LAST; day++) for (const slot of [0, 1]) {
-        const index = day * 2 + slot, t = still ? 1 : clamp((since - day * .75) / 420, 0, 1);
+        const index = day * 2 + slot, t = still ? 1 : clamp((since - day * wave) / 420, 0, 1);
         now[index] = from[index] + (goal(day, slot) - from[index]) * ease(t);
         if (t < 1) going = true;
       }
@@ -226,11 +246,25 @@ function start(root) {
   const wake = () => { frame ||= requestAnimationFrame(tick); };
 
   /** The one way to move: scroll there, and let the scroll position draw the year. */
-  const goTo = (days, behavior = 'smooth') => {
+  let glide = 0;
+  const goTo = (days, calm = true) => {
     const pos = clamp(days, FIRST, LAST);
     if (still) { target = pos; wake(); return; }
-    scrollTo({top: pos === FIRST ? 0 : pos === LAST ? Math.ceil(fill) + 2 : Math.ceil((pos + .12 - FIRST) / (LAST - FIRST) * fill), behavior});
+    const top = pos === FIRST ? 0 : pos === LAST ? Math.ceil(fill) + 2 : Math.ceil((pos + .12 - FIRST) / (LAST - FIRST) * fill);
+    glide = 0;
+    if (!calm) { scrollTo(0, top); readScroll(); wake(); return; }
+    /* A whole year takes about three seconds to write, a few weeks well under one. */
+    const begin = scrollY, far = Math.abs(top - begin), time = 380 + 2500 * Math.min(1, far / fill), run = performance.now();
+    const step = at => {
+      if (glide !== run) return;
+      const part = clamp((at - run) / time, 0, 1);
+      scrollTo(0, begin + (top - begin) * (part < .5 ? 2 * part * part : 1 - 2 * (1 - part) ** 2));
+      if (part < 1) requestAnimationFrame(step); else glide = 0;
+    };
+    if (far > 1) { glide = run; requestAnimationFrame(step); }
   };
+  /* The visitor's own scrolling always wins. */
+  for (const name of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(name, () => { glide = 0; }, {passive: true, capture: true});
 
   /* A week: tap it to go there and to take it off or put it back. */
   const markWeek = week => {
@@ -241,22 +275,26 @@ function start(root) {
   };
   const fillPanel = () => {
     const off = store.state.away.includes(open), days = year.days.slice(open * 7, open * 7 + 7), sessions = days.reduce((sum, day) => sum + day.done, 0);
-    panel.querySelector('[data-week-name]').textContent = `Week of ${dateOf(open * 7).text}`;
+    panel.querySelector('[data-week-name]').textContent = weekName(open);
+    panel.classList.toggle('is-changed', changed);
+    const week = hoursText(sessions * store.state.minutes), all = hoursText(runningAt(year.days, LAST));
+    const lost = hoursText(store.state.often * store.state.minutes);
     panel.querySelector('[data-week-text]').textContent = off
-      ? `${REASONS[open] ?? 'A week off'}. The year still comes to ${hoursText(runningAt(year.days, LAST))}.`
-      : `${sessionsText(sessions)}, ${hoursText(sessions * store.state.minutes)}.`;
-    panel.querySelector('[data-week-change]').textContent = off ? 'Put this week back' : 'Take this week off';
+      ? `${changed ? `${lost} less` : REASONS[open] ?? 'A week off'}. The year is still ${all}.`
+      : changed ? `${week} more. The year is now ${all}.` : `${sessionsText(sessions)}, ${week}.`;
+    panel.querySelector('[data-week-label]').textContent = changed ? 'Undo' : off ? 'Put this week back' : 'Take this week off';
   };
   const openWeek = (week, month) => {
-    open = week; arrived = false;
+    open = week; arrived = false; changed = false;
     markWeek(week); fillPanel();
     panel.hidden = false;
     const home = page.getBoundingClientRect(), line = lines[month].svg.getBoundingClientRect(), box = panel.getBoundingClientRect();
     const middle = line.left - home.left + PLACES[Math.min(LAST - 1, week * 7 + 3)] / SPAN * line.width;
     panel.style.left = `${clamp(middle - box.width / 2, 0, home.width - box.width)}px`;
-    const below = line.bottom - home.top + 8, above = line.top - home.top - box.height - 4;
-    panel.style.top = `${month > 6 ? above : below}px`;
-    panel.classList.toggle('is-above', month > 6);
+    /* Later months open the panel above their line, held by its foot so the line itself stays in view. */
+    const above = month > 6;
+    panel.style.top = above ? 'auto' : `${line.bottom - home.top + 8}px`;
+    panel.style.bottom = above ? `${home.bottom - line.top + 6}px` : 'auto';
   };
   function closeWeek() { if (open === null) return; const inside = panel.contains(document.activeElement); open = null; panel.hidden = true; markWeek(null); if (inside) slider.focus({preventScroll: true}); }
   const toggleWeek = week => {
@@ -275,7 +313,8 @@ function start(root) {
     area.addEventListener('click', event => {
       const week = weekAt(event, month);
       if (week === open) { closeWeek(); return; }
-      openWeek(week, month); goTo(week * 7 + 7);
+      openWeek(week, month);
+      if (!still) goTo(week * 7 + 7);
     });
     area.addEventListener('pointermove', event => {
       if (event.pointerType !== 'mouse' || open !== null) return;
@@ -284,13 +323,18 @@ function start(root) {
     });
     area.addEventListener('pointerleave', () => { hovered = null; if (open === null) markWeek(null); });
   });
-  panel.querySelector('[data-week-change]').addEventListener('click', () => toggleWeek(open));
+  panel.querySelector('[data-week-change]').addEventListener('click', () => { if (changed) store.undo(); else toggleWeek(open); });
   panel.querySelector('[data-week-close]').addEventListener('click', closeWeek);
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeWeek(); });
   document.addEventListener('click', event => { if (open !== null && !event.target.closest('.yr-week, .yr-days, .yr-undo, .au-step')) closeWeek(); });
   weekButton.addEventListener('click', () => toggleWeek(currentWeek()));
+  for (const [name, on] of [['pointerenter', true], ['focus', true], ['pointerleave', false], ['blur', false]]) weekButton.addEventListener(name, event => {
+    if (event.pointerType === 'touch') return;
+    pointing = on;
+    if (open === null) markWeek(on ? currentWeek() : null);
+  });
   whole.addEventListener('click', () => { closeWeek(); goTo(position >= LAST ? FIRST : LAST); });
-  slider.addEventListener('input', () => goTo(Number(slider.value) >= 364 ? LAST : Number(slider.value), 'instant'));
+  slider.addEventListener('input', () => goTo(Number(slider.value) >= 364 ? LAST : Number(slider.value), false));
 
   /* The app's Progress page. */
   const app = $('.yr-app');
@@ -327,31 +371,42 @@ function start(root) {
   });
 
   const paintWords = () => {
+    root.classList.toggle('is-dense', store.state.often > 5);
     const words = wordsFor(store.state);
-    for (const place of $$('[data-out]')) place.textContent = words[place.dataset.out];
+    for (const place of $$('[data-out]')) place.innerHTML = words[place.dataset.out];
     lines.forEach((at, month) => {
       const sum = runningAt(year.days, monthEnd(month));
       at.total.innerHTML = totalHtml(sum);
       at.button.setAttribute('aria-label', `${MONTHS[month]}, ${hoursText(sum)} by the end of the month. Go there`);
-      at.offs.innerHTML = offHtml(month, store.state.away);
+      const offs = offHtml(month, store.state.away);
+      if (at.offText !== offs) at.offs.innerHTML = at.offText = offs;
     });
     const items = $$('.yr-words li'), text = monthWords(store.state, year.days);
     items.forEach((item, month) => { item.textContent = text[month]; });
-    soFar.textContent = soFarText(runningAt(year.days, position));
+    position = 0;
+    tellPosition();
   };
 
   bindControls(store, {root, describe: (was, is, {kind}) => {
     const sum = state => total({...state, missed: state.away.length}).minutes;
     return kind === 'undo' ? `Undone: ${hoursText(sum(is))} a year.` : `${hoursText(Math.abs(sum(is) - sum(was)))} ${sum(is) > sum(was) ? 'more' : 'less'} ${is.away.length === was.away.length ? 'a year' : 'in the year'}.`;
   }});
-  store.subscribe(state => {
+  store.subscribe((state, {kind, before: was}) => {
+    changed = kind === 'set' && open !== null && state.away.includes(open) !== was.away.includes(open);
     from.set(now); splitFrom = split;
     year = yearOf(state);
     change = performance.now();
+    /* A new plan runs down the page like a line being read; a single week simply changes. */
+    wave = state.away.length === was.away.length ? .75 : 0;
     root.classList.add('has-change');
     measure(); paintWords(); paintWeekButton(); paintApp();
     if (open !== null) fillPanel();
     wake();
+  });
+
+  /* The last Undo hides its own button, so focus goes back to the first choice that can change. */
+  root.addEventListener('click', event => {
+    if (event.target.closest('.yr-undo [data-undo]') && !store.canUndo) $('[data-by]:not([aria-disabled=true])').focus({preventScroll: true});
   });
 
   const settle = () => { measure(); readScroll(); paintAll(); paintApp(); wake(); };

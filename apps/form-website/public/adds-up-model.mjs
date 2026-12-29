@@ -113,6 +113,8 @@ export function createStore(initial) {
   return {
     get state() { return state; },
     get canUndo() { return past.length > 0; },
+    /** The choices that the next Undo would put back. */
+    get undoFields() { const last = past.at(-1)?.state; return last ? Object.keys(state).filter(key => !same(last[key], state[key])) : []; },
     set(patch, note = '') {
       const next = {...state, ...structuredClone(patch)};
       if (same(next, state)) return false;

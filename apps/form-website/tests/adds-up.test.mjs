@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {MINUTES, MONTH_WEEKS, OFTEN, WEEKS, createStore, dateOf, hoursText, planText, sums, total, yearDays} from '../public/adds-up-model.mjs';
-import {EXAMPLE, lifted, missedByQuarter, slabs, stackSvg, stackTotal, words} from '../public/adds-up-stack-model.mjs';
+import {EXAMPLE, lifted, missedWeeks, slabs, stackSvg, stackTotal, stacksFor, words} from '../public/adds-up-stack-model.mjs';
 import {addsUpPages} from '../src/adds-up/pages.mjs';
 import {root} from '../build.mjs';
 
@@ -28,23 +28,28 @@ test('the day-by-day year always ends on the same total as the simple sum', () =
   assert.equal(dateOf(364).text, 'December 31');
 });
 
-test('the four stacks hold exactly the sessions in the sum, with and without missed weeks', () => {
-  for (const often of OFTEN) for (let missed = 0; missed <= 16; missed++) {
-    const state = {...EXAMPLE, often, missed};
-    assert.equal(missedByQuarter(missed).reduce((sum, weeks) => sum + weeks, 0), missed);
-    assert.equal(stackTotal(state, 'year').sessions, total({often, minutes: 30, missed}).sessions);
-    assert.equal((stackSvg(state, 'year').match(/<rect /g) ?? []).length, stackTotal(state, 'year').sessions);
+test('the stacks hold exactly the sessions in the sum, for every plan and any missed weeks', () => {
+  for (const often of OFTEN) for (const minutes of MINUTES) for (const missed of [0, 1, 4, 5, 13, 16]) {
+    const state = {...EXAMPLE, often, minutes, missed}, expected = total({often, minutes, missed}), say = words(state);
+    assert.equal(new Set(missedWeeks(missed).filter(week => week >= 4 && week < 52)).size, missed);
+    assert.equal(stackTotal(state, 'year').sessions, expected.sessions);
+    assert.ok(slabs(state, 'year').slice(stacksFor(state)).every(amount => amount === 0));
+    assert.ok(Math.max(...slabs(state, 'year')) <= 182, 'more slabs than one stack can draw');
+    assert.equal((stackSvg(state, 'year').match(/<rect /g) ?? []).length, expected.sessions);
+    assert.ok(say.sum.endsWith(`${hoursText(expected.minutes)}.`) && say.plan.includes(hoursText(expected.minutes)));
   }
   assert.deepEqual(['one', 'week', 'month', 'half', 'year'].map(period => stackTotal(EXAMPLE, period).sessions), [1, 2, 8, 52, 104]);
   assert.deepEqual(slabs(EXAMPLE, 'half'), [26, 26, 0, 0]);
   assert.deepEqual(lifted(EXAMPLE), {sessions: 104, each: 10, sets: 1040, lifts: 10400, pounds: 104000});
   assert.equal(words({...EXAMPLE, missed: 4}).year, '48 hours');
+  assert.equal(words({...EXAMPLE, missed: 8}).plan, 'Two 30-minute sessions a week, with 8 weeks missed, come to 44 hours in a year.');
 });
 
 test('each change can be undone one step at a time', () => {
   const store = createStore({often: 2, minutes: 30, away: [31]});
   assert.equal(store.set({often: 2}), false);
   store.set({often: 3}); store.set({away: []});
+  assert.deepEqual(store.undoFields, ['away']);
   assert.equal(store.undo(), true);
   assert.deepEqual(store.state, {often: 3, minutes: 30, away: [31]});
   store.undo();

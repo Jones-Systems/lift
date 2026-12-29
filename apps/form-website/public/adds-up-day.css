@@ -1,121 +1,162 @@
 /* Where it fits: an ordinary day at true scale, with the year growing beside it.
    The color of the page is the light of the day. After about eight in the evening the whole page turns to ink. */
 .au-day{
-  --morning:#dbe9ee;--night:#12302b;--cream:#f8f4e6;
-  --au-ground:var(--morning);--au-text:#193d38;--au-focus:#0b6957;
-  --d-kettle:#5d9f8b;--d-breakfast:#4a9180;--d-out:#3a8574;--d-lunch:#2b7868;--d-laundry:#1d6b5b;--d-dinner:#135e4f;--d-news:#0c5144;--d-bed:#0a4439;
+  --night:#12302b;--cream:#f8f4e6;
+  --au-ground:#dbe9ee;--au-text:#193d38;--au-focus:#0b6957;
+  --d-kettle:#528c60;--d-breakfast:#457f58;--d-out:#397150;--d-lunch:#2e6448;--d-laundry:#245841;--d-dinner:#1b4c3a;--d-news:#144134;--d-bed:#0e362d;
   --t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed);
-  --band:#ffffffb8;--sheet:#fbfaf5;--edge:#fbfaf5cc;--press:#ffffffd9;--press-line:#0b695766;--sign:#0b6957;--ledge:#193d3840;
-  --hour:6.25rem;--wide:4rem;--gap:1.35rem;--turn:.9s;
-  transition:color var(--turn) ease}
+  --edge:#fbfaf5b3;--press:#ffffff9e;--press-on:#fff;--press-line:#0b695780;--sign:#0b6957;
+  --hour:6.25rem;--wide:4rem;--gap:1.35rem;--turn:.9s linear;--names:5.8rem;--plot:8.6rem;--snap:1px}
 .au-day.is-night{
-  --au-text:var(--cream);--au-focus:#f8f4e6;--au-button:#d9ecdf;--au-button-text:#12302b;
-  --t-kettle:#e2f1e5;--t-breakfast:#cfe9db;--t-out:#bbdfcf;--t-lunch:#a8d5c3;--t-laundry:#95cab7;--t-dinner:#83bfab;--t-news:#72b49f;--t-bed:#62a893;
-  --band:#ffffff14;--sheet:#17392f;--edge:#12302bcc;--press:#ffffff1a;--press-line:#f8f4e666;--sign:#f8f4e6;--ledge:#f8f4e64d}
-.au-day .au-header{width:min(100% - 2.5rem,78rem);padding-block:.5rem 0}
+  --au-text:var(--cream);--au-focus:#f8f4e6;--au-button:#e3edd3;--au-button-text:#12302b;
+  --t-kettle:#eef3dc;--t-breakfast:#dfeccd;--t-out:#cfe3bf;--t-lunch:#bfd9b2;--t-laundry:#aecfa6;--t-dinner:#9dc49a;--t-news:#8cb88d;--t-bed:#7bab81;
+  --edge:#12302bb3;--press:#ffffff17;--press-on:#ffffff2e;--press-line:#f8f4e680;--sign:#f8f4e6}
+@media (min-resolution:1.5dppx){.au-day{--snap:.5px}}
+/* The change of light moves quickly through the middle tones, so lettering is hard to read for less than a tenth of a second. */
+@supports (transition-timing-function:linear(0,1)){.au-day{--turn:.9s linear(0,.3 44.5%,.69 55.5%,1)}}
+.au-day .au-header{width:min(100% - 2.5rem,82rem);padding-block:.5rem 0}
 .au-day main{position:relative;isolation:isolate;overflow-x:clip}
-.light{position:fixed;inset:0;z-index:-1;background:var(--night);opacity:0;transition:opacity var(--turn) ease;pointer-events:none}
-.is-night .light{opacity:1}
+.light{position:fixed;inset:0;z-index:-1;background:var(--night);opacity:0;transition:opacity var(--turn);pointer-events:none}
+.is-dusk .light{opacity:1}
 
-.where{position:relative;width:min(100% - 2.5rem,78rem);margin-inline:auto}
-.where::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:linear-gradient(#dbe9ee,#e9f1ee 16%,#fbfaf4 38%,#fdf6e3 56%,#feeac4 74%,#fbdfb0 88%,#f3d3a4)}
-.where-open{padding-block:.35rem 1rem}
+.where{position:relative;width:min(100% - 2.5rem,82rem);margin-inline:auto}
+.where::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:var(--light)}
+.where-open{padding-block:.6rem .75rem}
 .where-open h1{font-size:clamp(1.95rem,1.2rem + 2.4vw,3.15rem);line-height:1.04;max-width:13em}
-.where-lede{margin-top:.55rem;max-width:33rem;line-height:1.42}
+.where-drag{display:none}
+.where-lede{margin-top:.6rem;max-width:35rem;line-height:1.42}
 
-/* The year. */
-.where-year{position:sticky;top:0;z-index:5;margin-inline:-1.25rem;padding:.75rem 1.25rem .6rem;background:var(--sheet);border-radius:0 0 1.5rem 1.5rem;box-shadow:0 .9rem 1.6rem -1.3rem #0b211d80;transition:background-color var(--turn) ease}
-.yr-total{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.7rem;letter-spacing:-.02em;line-height:1.1}
+/* The year stays in view while the day goes by. On a phone it takes the light of the page behind it. */
+.where-year{position:sticky;top:0;z-index:5;padding-block:.6rem .5rem}
+.where-year::before,.where-year::after{content:"";position:absolute;z-index:-1;inset:0 -1.25rem -1.4rem;background:linear-gradient(var(--lt,#e9f1ee),var(--lb,#eef4f0));-webkit-mask-image:linear-gradient(#000 calc(100% - 1.4rem),transparent);mask-image:linear-gradient(#000 calc(100% - 1.4rem),transparent);pointer-events:none}
+.where-year::after{background:var(--night);opacity:0;transition:opacity var(--turn)}
+.is-dusk .where-year::after{opacity:1}
+/* Once the evening covers the light, the light steps away, so none of it shows through the soft edges. */
+.where-year::before,.band::before{transition:opacity 0s}
+.is-dusk :is(.where-year,.band)::before{opacity:0;transition-delay:.9s}
+.yr{container-type:inline-size}
+.yr-total{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.75rem;letter-spacing:-.02em;line-height:1.1}
 .yr-total strong{font-weight:500}
 .yr-total span{font-size:.72em;letter-spacing:-.01em}
-.yr-sum{font-size:1rem;line-height:1.35;margin-top:.15rem}
-.yr-plot{display:grid;grid-template-columns:minmax(0,1fr) .9rem minmax(6.6rem,auto);grid-template-rows:100%;height:var(--plot,7.6rem);margin-top:.35rem}
-.yr-frame{position:relative;border-bottom:1.5px solid currentColor}
-.yr-shape{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.yr-area{fill:var(--tone);transition:fill var(--turn) ease}
-.yr-edge{fill:none;stroke:var(--edge);stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round;transition:stroke var(--turn) ease}
-.yr-shape [data-off] rect{transition:opacity .6s ease}
-.yr-mark{position:absolute;inset-inline:0;border-top:1px solid var(--ledge)}
-.yr-mark i{position:absolute;left:0;top:.1rem;font-style:normal;font-size:1rem;line-height:1.2;white-space:nowrap}
-.yr-mark:nth-child(n+2) i{display:none}
+.yr-sum{font-size:1rem;line-height:1.35;margin-top:.1rem}
+.yr-plot,.yr-when{--pitch:calc((100cqw - var(--names) - .9rem)/52)}
+.yr-plot{position:relative;display:grid;grid-template-columns:calc(var(--pitch) * 52) .9rem 1fr;grid-template-rows:100%;height:var(--plot);margin-top:.4rem}
+.wks{--bar:calc(var(--pitch) * .68);--unit:calc(var(--plot) / var(--scale) / 60);display:flex;align-items:flex-end;gap:calc(var(--pitch) - var(--bar));height:var(--plot);contain:layout paint}
+.wk{flex:none;display:flex;flex-direction:column;justify-content:flex-end;width:var(--bar);min-height:calc(var(--on) * var(--some,1) * 2px);border-radius:calc(var(--bar) / 2);overflow:hidden;background:var(--t-lunch)}
+.wk b{flex:none;display:block;height:calc((var(--m) * var(--k) * var(--on) + var(--e,0)) * var(--unit));background:var(--tone);box-shadow:inset 0 min(1px,var(--k) * .06px) var(--line);transition:height .5s cubic-bezier(.35,0,.2,1) calc(var(--w) * 8ms),background-color .2s,opacity .25s}
+.wks:has(~ .yr-empty:not([hidden])) .wk{min-height:calc(var(--on) * 3px);opacity:.35}
+.is-back .wk b{transition-delay:calc((52 - var(--w)) * 8ms),0s,0s}
+/* Pointing at a session in the day picks out its part of the year. */
+.yr-plot[data-look] .wk{background:none}
+.yr-plot[data-look] .wk b{opacity:.28}
+.yr-plot[data-look=kettle] .wk .s-kettle,.yr-plot[data-look=breakfast] .wk .s-breakfast,.yr-plot[data-look=out] .wk .s-out,.yr-plot[data-look=lunch] .wk .s-lunch,.yr-plot[data-look=laundry] .wk .s-laundry,.yr-plot[data-look=dinner] .wk .s-dinner,.yr-plot[data-look=news] .wk .s-news,.yr-plot[data-look=bed] .wk .s-bed{opacity:1}
+.s-kettle{--line:var(--l-kettle,var(--edge));--m:var(--m-kettle);--tone:var(--t-kettle)}.s-breakfast{--line:var(--l-breakfast,var(--edge));--m:var(--m-breakfast);--tone:var(--t-breakfast)}.s-out{--line:var(--l-out,var(--edge));--m:var(--m-out);--tone:var(--t-out)}.s-lunch{--line:var(--l-lunch,var(--edge));--m:var(--m-lunch);--tone:var(--t-lunch)}
+.s-laundry{--line:var(--l-laundry,var(--edge));--m:var(--m-laundry);--tone:var(--t-laundry)}.s-dinner{--line:var(--l-dinner,var(--edge));--m:var(--m-dinner);--tone:var(--t-dinner)}.s-news{--line:var(--l-news,var(--edge));--m:var(--m-news);--tone:var(--t-news)}.s-bed{--line:var(--l-bed,var(--edge));--m:var(--m-bed);--tone:var(--t-bed)}
+.yr-marks{position:absolute;left:0;bottom:0;width:calc(var(--pitch) * 52);height:100%;pointer-events:none}
+.yr-mark{position:absolute;right:calc(100% - (var(--mw) - 1) * var(--pitch) + .3rem);bottom:calc(var(--my) * 100%);transform:translateY(50%);display:flex;align-items:center;gap:.4rem;font-size:1rem;line-height:1.2;white-space:nowrap}
+.yr-mark.is-moved{animation:settle .4s .6s ease backwards}
+.yr-mark::after{content:"";width:.9rem;border-top:1.5px solid currentColor;opacity:.6}
+.yr-mark[hidden]{display:none}
 .yr-lead{width:100%;height:100%;overflow:visible}
 .yr-lead path{fill:none;stroke:currentColor;stroke-width:1.25px;opacity:.6;vector-effect:non-scaling-stroke}
-.yr-labels{position:relative;font-size:1rem;line-height:1.15}
+.yr-labels{position:relative;font-size:1rem;line-height:1.14}
 .yr-labels li{position:absolute;left:0;transform:translateY(-50%);white-space:nowrap}
 .yr-labels li[hidden]{display:none}
 .yr-labels span{display:block}
 .yr-name{font-weight:600}
 .yr-labels .yr-long{display:none}
-.yr-labels.is-tight li{display:flex;gap:.35em}
-.yr-when{display:none}
+.yr-plot.is-tight{--names:9.7rem}
+.is-tight .yr-labels li:not([hidden]){display:flex;gap:.35em}
+.yr-empty{position:absolute;inset:auto 0 1.4rem;max-width:25rem;line-height:1.4}
+.yr:has(.yr-empty:not([hidden])) :is(.yr-sum,.yr-when){visibility:hidden}
+.yr-empty[hidden]{display:none}
+.yr-when{position:relative;height:2.9rem;margin-top:.3rem;font-size:1rem;line-height:1.22}
+.yr-when div{position:absolute;left:calc((var(--w) - 1) * var(--pitch));padding-left:.32rem;border-left:1.5px solid currentColor;white-space:nowrap}
+.yr-when dd{font-weight:600}
 
-/* The day. */
-.where-day{position:relative;height:calc(16 * var(--hour) + 8.5rem);margin-top:1.6rem}
-.band{position:absolute;left:0;top:0;width:var(--wide);height:calc(16 * var(--hour));border-radius:1.6rem;background:var(--band);transition:background-color var(--turn) ease}
-.mo,.day-end{position:absolute;left:0;right:0;top:calc(var(--at) * var(--hour))}
-.mo,.day-end{pointer-events:none}
+/* The day. The band carries the light a little deeper than the page, and the sessions in it are drawn to scale. */
+.where-day{position:relative;height:calc(16 * var(--hour) + 8.5rem + var(--more,0) * 1px);margin-top:1.8rem}
+.band{position:absolute;left:0;top:0;width:var(--wide);height:calc(16 * var(--hour))}
+.band::before,.band::after{content:"";position:absolute;inset:-.6rem 0;border-radius:.6rem;-webkit-mask-image:linear-gradient(transparent,#000 2.4rem,#000 calc(100% - 2.8rem),transparent);mask-image:linear-gradient(transparent,#000 2.4rem,#000 calc(100% - 2.8rem),transparent)}
+.band::before{background:linear-gradient(#b4d0dc,#c4dade 13%,#dce7da 30%,#ece7d0 44%,#f5dba0 60%,#efc682 74%,#c8c290 86%,#9bbda4)}
+.band::after{background:linear-gradient(#22454c,#244a4a 13%,#2a4d45 30%,#31503f 44%,#3d543b 60%,#41553b 74%,#31543f 86%,#265648);opacity:0;transition:opacity var(--turn)}
+.is-dusk .band::after{opacity:1}
+.mo,.day-end{position:absolute;left:0;right:0;top:calc(var(--at) * var(--hour));pointer-events:none}
 .mo-text>*{pointer-events:auto}
-.mo-clock{position:absolute;left:0;top:-1.6rem;width:var(--wide);text-align:center;font-size:1.0625rem;line-height:1.5rem}
-.mo-slice{position:absolute;left:0;top:0;width:var(--wide);height:calc(var(--size) / 60 * var(--hour));border-radius:.15rem;background:var(--tone);transition:background-color var(--turn) ease,opacity .25s,height .45s var(--ease)}
+.mo-clock{position:absolute;left:0;top:-1.65rem;width:var(--wide);text-align:center;font-size:1.0625rem;line-height:1.5rem}
+.mo-slice{position:absolute;left:0;top:0;width:var(--wide);height:calc(var(--size) / 60 * var(--hour));border-radius:.15rem;background:var(--tone);transition:background-color .2s,opacity .25s,width .25s var(--ease),height .45s var(--ease)}
 .mo[data-state=placed] .mo-slice{width:calc(var(--wide) + .6rem);border-radius:.15rem .3rem .3rem .15rem}
-.mo[data-state=empty] .mo-slice{opacity:.17}
+.mo[data-state=empty] .mo-slice{opacity:.2}
 .mo[data-state=empty]:has(.mo-add:is(:hover,:focus-visible)) .mo-slice{opacity:.5}
 .mo-text{display:block;margin-left:calc(var(--wide) + var(--gap));transform:translateY(calc(var(--push,0) * 1px))}
 .mo>.mo-text{margin-top:-.55rem}
 .mo-head{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem}
 .mo h3{font-size:1.45rem;line-height:1.12;letter-spacing:-.015em}
 .mo-says{margin-top:.2rem;font-size:1.0625rem;line-height:1.38}
-.mo b{font-weight:600}
+.mo-says b{font-weight:600}
 .mo-add,.mo-more button,.mo-change{min-height:3rem;border:0;background:none;font-weight:600}
-.mo-add{display:inline-flex;align-items:center;gap:.4rem;min-height:3.25rem;margin-top:.5rem;padding:0 1.3rem 0 .85rem;border-radius:99px;background:var(--press);box-shadow:inset 0 0 0 1.5px var(--press-line);transition:background-color .25s,box-shadow .25s,transform .2s var(--ease)}
+.mo-add{display:inline-flex;align-items:center;gap:.4rem;min-height:3.25rem;margin-top:.5rem;padding:0 1.3rem 0 .85rem;border-radius:99px;background:var(--press);box-shadow:inset 0 0 0 1.5px var(--press-line);transition:background-color .2s,transform .2s var(--ease)}
 .mo-add svg{color:var(--sign)}
-.mo-add:hover{background:var(--sheet);box-shadow:inset 0 0 0 1.5px var(--sign)}
+.mo-add:hover{background:var(--press-on);box-shadow:inset 0 0 0 1.5px var(--sign)}
 .mo-add:active{transform:scale(.975)}
 .mo-change,.mo-more button{padding:0;text-decoration:underline;text-underline-offset:.28em;text-decoration-thickness:1.5px;text-decoration-color:var(--press-line)}
 .mo-change{flex:none;margin-block:-.8rem;padding-inline:.25rem}
-.mo-change:hover,.mo-more button:hover{text-decoration-color:currentColor}
+.mo-change:hover,.mo-more button:not([disabled]):hover{text-decoration-color:currentColor}
 .mo-edit{margin-top:.6rem}
-.mo-steps{display:flex;flex-wrap:wrap;gap:.35rem .9rem}
-.mo-steps .au-step{gap:.1rem}
-.mo-steps output,.off output{min-width:7.4rem;font-size:1.125rem}
+.mo-steps{display:flex;flex-wrap:wrap;gap:.35rem .8rem}
+.mo-steps .au-step{gap:0}
+.mo-steps output,.off output{min-width:8.4rem;padding-inline:.5rem;font-size:1.125rem}
 .mo-sum{margin-top:.45rem;font-size:1.0625rem;line-height:1.38}
 .mo-more{display:flex;flex-wrap:wrap;gap:0 1.35rem}
-.mo-more button[disabled]{opacity:.45;text-decoration:none;cursor:default}
+.mo-long{display:none}
+.mo-more button[disabled]{opacity:.62;text-decoration:none;cursor:default}
 .mo-note{display:flex;flex-wrap:wrap;align-items:center;gap:.15rem .8rem;font-size:1.0625rem;line-height:1.35}
 .mo-note[hidden]{display:none}
 .mo-note .au-undo{padding:0 .95rem 0 .75rem;font-size:1.0625rem}
 .mo[data-state=placed] .mo-add,.mo[data-state=empty] :is(.mo-says,.mo-edit,.mo-more,.mo-change),.mo.is-open .mo-says,.mo:not(.is-open) :is(.mo-edit,.mo-more){display:none}
 .day-end .mo-text{font-size:1.0625rem;line-height:1.4}
+.day-up .mo-text{margin-top:-.3rem}
 .day-down .mo-text{margin-top:-1.35rem}
 .day-lead{position:absolute;overflow:visible;left:calc(var(--wide) + .1rem);top:0;width:calc(var(--gap) - .4rem);height:calc(16 * var(--hour));pointer-events:none}
 .day-lead path{fill:none;stroke:currentColor;opacity:.55;stroke-width:1.5px}
+
+/* A placed session can be picked up and carried to another moment. */
+.mo[data-state=placed] .mo-slice{pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.mo[data-state=placed] .mo-slice::after{content:"";position:absolute;inset:min(0px,calc((var(--size) / 60 * var(--hour) - 3rem) / 2)) 0}
+.mo[data-state=placed] .mo-slice:hover{width:calc(var(--wide) + 1rem)}
+.mo.is-held{z-index:4}
+.mo.is-held .mo-slice{cursor:grabbing;box-shadow:0 .5rem 1.1rem -.3rem #0b211d8c}
+.mo.is-near:not(.is-held) .mo-slice{opacity:.5}
+.mo.is-near:not(.is-held) h3{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.22em;text-decoration-color:var(--tone)}
 
 /* Weeks missed. */
 .off-after{padding-bottom:3rem}
 .off-row{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem 1rem}
 .off-name{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.35rem;letter-spacing:-.01em}
-.off-says{margin-top:.35rem;max-width:32rem;line-height:1.42}
+.off-says{margin-top:.35rem;max-width:32rem;line-height:1.4}
 .off-side{display:none}
 
 /* The end of the page belongs to the evening. */
-.after,.au-day .au-footer{color:var(--cream)}
-.au-day .au-footer{width:auto;margin:0;padding-inline:max(1.25rem,calc(50% - 39rem));background:#0f2a26}
-.after{position:relative;background:var(--night)}
-.after-in{width:min(100% - 2.5rem,78rem);margin-inline:auto;padding-block:3rem 4rem;display:grid;gap:3rem}
+.after{position:relative;background:var(--night);color:var(--cream)}
+/* With the script running, the light above also covers this part, so it needs no ground of its own. */
+.is-live .after{background:none;color:inherit}
+.is-live .after::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:#f3d3a4}
+.after-in{width:min(100% - 2.5rem,82rem);margin-inline:auto;padding-block:3rem 4rem;display:grid;gap:3rem}
 .after h2{max-width:15em}
 .after-sum{margin:1rem 0 2.4rem;max-width:34rem}
 .after .au-fact+.au-fact{margin-top:1.8rem}
 .after-app-says{margin-bottom:1.4rem;text-align:center}
-/* With the script running, the light above also covers this part, so it needs no ground of its own. */
-.is-live .after{background:none;color:inherit;}
-.is-live .after::before{content:"";position:absolute;z-index:-2;inset:0 -50vmax;background:#f3d3a4}
-html:not(.is-live) .au-day :is(.mo-add,.mo-change,.off .au-step button){display:none}
+.au-day .au-footer{width:auto;margin:0;padding-inline:max(1.25rem,calc(50% - 41rem));background:#0f2a26;color:var(--cream)}
+html:not(.is-live) .after{padding-top:8rem;background:linear-gradient(#f3d3a4,var(--night) 11rem)}
+html:not(.is-live) .where-year::before{display:none}
+@media (max-width:63.99rem){html:not(.is-live) .where-year{position:static}}
+html:not(.is-live) .au-day :is(.mo-add,.mo-change,.au-step button){display:none}
 
 /* The app page on the phone. */
-.after-app{--edge:#fbfaf5cc;--t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed)}
+.after-app{--edge:#fbfaf5b3;--t-kettle:var(--d-kettle);--t-breakfast:var(--d-breakfast);--t-out:var(--d-out);--t-lunch:var(--d-lunch);--t-laundry:var(--d-laundry);--t-dinner:var(--d-dinner);--t-news:var(--d-news);--t-bed:var(--d-bed)}
 .au-day .au-phone-screen{--au-focus:#0b6957}
 .app h3{font-size:1.2rem}
-.app-block{margin-top:1.15rem}
+.app-block{margin-top:1.25rem}
 .app-today{margin-top:.15rem}
 .app-tick{display:flex;align-items:center;gap:.8rem;width:100%;min-height:3.4rem;padding:.2rem 0;border:0;background:none;text-align:left}
 .app-mark{flex:none;display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:50%;box-shadow:inset 0 0 0 2px #0b6957;color:transparent;transition:background-color .25s,color .2s}
@@ -123,44 +164,78 @@ html:not(.is-live) .au-day :is(.mo-add,.mo-change,.off .au-step button){display:
 .app-what{font-size:1.0625rem;font-weight:600;line-height:1.25}
 .app-what small{display:block;font-size:1rem;font-weight:400}
 .app-note{font-size:1rem;line-height:1.35}
-.app-line{font-size:1rem;line-height:1.35}
-.app-line b{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.45rem;letter-spacing:-.015em}
-.app-bar{height:.6rem;margin-top:.45rem;border-radius:9px;background:#dfe9e2;overflow:hidden}
-.app-bar i{display:block;height:100%;border-radius:9px;background:#0b6957;transition:width .5s var(--ease)}
-.app-shape{display:block;width:100%;height:7.5rem;margin-top:.4rem;border-bottom:1.5px solid #193d38}
-.app-ahead{fill:#dfe9e2}
-.app-ends{display:flex;justify-content:space-between;font-size:1rem}
+.app-line{font-family:Bricolage,sans-serif;font-weight:500;font-size:1.5rem;letter-spacing:-.015em;line-height:1.25}
+.app-bar{height:.6rem;margin-top:.45rem;border-radius:9px;background:#dfe6d8;overflow:hidden}
+.app-bar i{display:block;height:100%;border-radius:9px;background:#2e6448;transition:width .5s var(--ease)}
+.app-shape{container-type:inline-size;margin-top:.5rem;--plot:10rem}
+.app-shape .wks{--pitch:calc(100cqw/52)}
+.is-ahead{background:#dfe6d8}
+.is-ahead b{--tone:#dfe6d8;--line:transparent}
+.is-now .s-kettle{--e:var(--e-kettle,0)}.is-now .s-breakfast{--e:var(--e-breakfast,0)}.is-now .s-out{--e:var(--e-out,0)}.is-now .s-lunch{--e:var(--e-lunch,0)}
+.is-now .s-laundry{--e:var(--e-laundry,0)}.is-now .s-dinner{--e:var(--e-dinner,0)}.is-now .s-news{--e:var(--e-news,0)}.is-now .s-bed{--e:var(--e-bed,0)}
 .app-more{min-height:3rem;padding:0;border:0;background:none;font-weight:600;font-size:1rem;text-decoration:underline;text-underline-offset:.25em}
 
-/* A session arriving in the day. */
+/* The year grows from the first week to the last, once. */
+@keyframes rise{from{transform:scaleY(0)}}
 @keyframes arrive{from{transform:translateX(2.6rem);opacity:0}}
 @keyframes settle{from{opacity:0}}
+.wk{transform-origin:bottom}
+.is-drawing .yr-plot .wk,.is-app-seen .app-shape .wk{animation:rise .6s calc(var(--w) * 14ms) var(--ease) backwards}
+.is-drawing :is(.yr-lead,.yr-labels,.yr-marks){animation:settle .6s .8s ease backwards}
+.is-live body:not(.is-app-seen) .app-shape .wk{transform:scaleY(0)}
+
+/* A session arriving in the day. */
 .mo.is-new .mo-slice{animation:arrive .6s var(--ease)}
 .mo.is-open :is(.mo-edit,.mo-more),.mo.is-fresh .mo-says,.mo-note:not([hidden]){animation:settle .35s ease}
 
+@media (max-width:39.99rem) and (max-height:46rem){.au-day{--plot:7rem}}
+@media (max-width:23rem){
+  .au-day{--wide:3.1rem;--gap:1rem}
+  .yr-total{font-size:1.4rem}
+  .yr-plot+.yr-when{display:flex;justify-content:space-between}
+  .yr-plot+.yr-when div{position:static;padding:0;border:0}
+  .mo-steps .au-step{width:100%}
+  .mo-steps .au-step button{width:3rem;height:3rem}
+  .mo-steps output{flex:1;min-width:0!important;padding-inline:.1rem;font-size:1.0625rem}
+}
+@media (max-width:39.99rem){
+  .is-tight+.yr-when{display:flex;justify-content:space-between}
+  .is-tight+.yr-when div{position:static;padding:0;border:0}
+}
+/* Whole pixels keep every bar and every gap the same width. */
+@supports (width:round(down,5px,2px)){
+  .yr-plot,.yr-when{--pitch:round(down,(100cqw - var(--names) - .9rem)/52,var(--snap))}
+  .wks{--bar:round(var(--pitch) * .68,var(--snap))}
+  .app-shape .wks{--pitch:round(down,100cqw/52,var(--snap));width:calc(var(--pitch) * 52)}
+  @media (min-width:40rem){.app-shape .wks{--pitch:round(100cqw/52,var(--snap))}}
+}
 @media (min-width:40rem){
-  .au-day{--wide:5.5rem;--gap:1.9rem;--plot:9rem}
+  .au-day{--wide:5.5rem;--gap:1.9rem;--plot:12rem;--names:9.2rem}
   .mo h3{font-size:1.7rem}
-  .yr-plot{grid-template-columns:minmax(0,1fr) 1.3rem minmax(13.5rem,auto)}
+  .mo-long{display:inline}
+  .mo-brief{display:none}
   .yr-labels .yr-long{display:block}
   .yr-labels .yr-brief{display:none}
+  .yr-plot.is-tight,.is-tight+.yr-when{--names:14.6rem}
 }
 @media (min-width:64rem){
-  .au-day{--wide:6rem}
-  .where{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);grid-template-rows:auto 1fr;column-gap:4rem;align-items:start}
-  .where-day{grid-column:2;grid-row:1/3;margin-top:.4rem}
-  .where-open{grid-column:1;grid-row:1;padding-block:.2rem 1.5rem}
-  .where-year{grid-column:1;grid-row:2;top:1.5rem;margin:0;padding:0;background:none;box-shadow:none;border-radius:0;--plot:clamp(11.5rem,100svh - 37rem,24rem)}
-  .yr-total{font-size:2.5rem}
+  .au-day{--wide:6rem;--plot:clamp(12.5rem,100svh - 30.6rem,31rem)}
+  .mo-steps .au-step:first-child output{min-width:7rem}
+  .yr-when div{padding-left:.45rem}
+  .where-drag{display:inline}
+  .where{width:min(100% - 4rem,82rem);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,37.4rem);grid-template-rows:auto 1fr;column-gap:4rem;align-items:start}
+  .au-day .au-header{width:min(100% - 4rem,82rem)}
+  .where-day{grid-column:2;grid-row:1/3;margin-top:.6rem}
+  .where-open{grid-column:1;grid-row:1;padding-block:1.1rem 1.4rem}
+  .where-year{grid-column:1;grid-row:2;top:clamp(1.6rem,11svh,6.5rem);padding:0}
+  .where-year::before,.where-year::after{display:none}
+  .yr-total{font-size:2.6rem}
   .yr-total span{font-size:.6em}
   .yr-sum{font-size:1.125rem}
-  .yr-plot{margin-top:.9rem}
-  .yr-mark:nth-child(n+2) i{display:block}
-  .yr-when{position:relative;display:block;height:3.1rem;margin:.35rem 14.8rem 0 0;font-size:1rem;line-height:1.3}
-  .yr-when div{position:absolute;left:calc(var(--x) * 100%);transform:translateX(calc(var(--x) * -100%));white-space:nowrap}
-  .yr-when dd{font-weight:600}
-  .off-side{display:block;padding:1.2rem 0 0}
+  .yr-plot{margin-top:-1.3rem}
+  .off-side{display:block;padding:1rem 0 0}
   .off-after{display:none}
+  .off-says{max-width:none;font-size:1.0625rem}
   .mo h3{font-size:1.85rem}
   .after-in{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4.5rem;padding-block:4.5rem 5.5rem;align-items:center}
 }

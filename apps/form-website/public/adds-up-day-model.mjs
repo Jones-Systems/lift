@@ -8,14 +8,14 @@ import {WEEKS, total, hoursText, weeksText, count} from './adds-up-model.mjs';
 /** A waking day from 6:30 in the morning to 10:30 at night. `at` is hours after getting up. */
 export const DAY_HOURS = 16;
 export const MOMENTS = [
-  {id: 'kettle', at: 0.5, clock: '7:00', time: '7:00 AM', name: 'While the kettle boils', brief: 'Kettle', suits: 5},
-  {id: 'breakfast', at: 2, clock: '8:30', time: '8:30 AM', name: 'After breakfast', brief: 'Breakfast', suits: 10},
-  {id: 'out', at: 4, clock: '10:30', time: '10:30 AM', name: 'Before going out', brief: 'Going out', suits: 10},
-  {id: 'lunch', at: 6.5, clock: '1:00', time: '1:00 PM', name: 'After lunch', brief: 'Lunch', suits: 10},
-  {id: 'laundry', at: 8.5, clock: '3:00', time: '3:00 PM', name: 'While the laundry runs', brief: 'Laundry', suits: 20},
-  {id: 'dinner', at: 10.5, clock: '5:00', time: '5:00 PM', name: 'While dinner is in the oven', brief: 'Dinner', suits: 15},
-  {id: 'news', at: 12, clock: '6:30', time: '6:30 PM', name: 'Before the news', brief: 'News', suits: 10},
-  {id: 'bed', at: 15, clock: '9:30', time: '9:30 PM', name: 'Before bed', brief: 'Bed', suits: 5},
+  {id: 'kettle', at: 0.5, clock: '7:00', time: '7:00 AM', name: 'While the kettle boils', short: 'Kettle boiling', brief: 'Kettle', suits: 5},
+  {id: 'breakfast', at: 2, clock: '8:30', time: '8:30 AM', name: 'After breakfast', short: 'After breakfast', brief: 'Breakfast', suits: 10},
+  {id: 'out', at: 4, clock: '10:30', time: '10:30 AM', name: 'Before going out', short: 'Before going out', brief: 'Going out', suits: 10},
+  {id: 'lunch', at: 6.5, clock: '1:00', time: '1:00 PM', name: 'After lunch', short: 'After lunch', brief: 'Lunch', suits: 10},
+  {id: 'laundry', at: 8.5, clock: '3:00', time: '3:00 PM', name: 'While the laundry runs', short: 'Laundry running', brief: 'Laundry', suits: 20},
+  {id: 'dinner', at: 10.5, clock: '5:00', time: '5:00 PM', name: 'While dinner is in the oven', short: 'Dinner in the oven', brief: 'Dinner', suits: 15},
+  {id: 'news', at: 12, clock: '6:30', time: '6:30 PM', name: 'Before the news', short: 'Before the news', brief: 'News', suits: 10},
+  {id: 'bed', at: 15, clock: '9:30', time: '9:30 PM', name: 'Before bed', short: 'Before bed', brief: 'Bed', suits: 5},
 ];
 export const momentOf = id => MOMENTS.find(moment => moment.id === id);
 export const SIZES = [5, 10, 15, 20, 25, 30];
@@ -43,18 +43,19 @@ export const momentYear = (one, missed) => total({often: one.days, minutes: one.
 const sum = values => values.reduce((all, value) => all + value, 0);
 export const weekMinutes = plan => sum(placedList(plan).map(momentWeek));
 export const yearMinutes = plan => sum(placedList(plan).map(one => momentYear(one, plan.missed)));
-/** Hours by the end of a given week, missed weeks left out. */
+/** Minutes by the end of a given week, missed weeks left out. */
 export const minutesBy = (plan, week) => weekMinutes(plan) * keptByWeek(plan.missed)[week];
 export const dayMinutes = plan => sum(placedList(plan).map(one => one.minutes));
 
 export const momentSum = (one, missed) => `${one.minutes} minutes × ${one.days} ${one.days === 1 ? 'day' : 'days'} × ${WEEKS - missed} weeks = ${hoursText(momentYear(one, missed))}`;
 export const yearSum = plan => `${count(weekMinutes(plan))} minutes a week × ${WEEKS - plan.missed} weeks`;
 export const missedText = missed => missed === 0 ? 'none' : weeksText(missed);
+export const missedNote = missed => missed ? 'Missed weeks are normal. Each leaves a gap, and the year carries on.' : 'Missed weeks are normal. Add a few and the year still climbs.';
 
 /** "20 minutes is about 2 percent of a 16-hour waking day." */
 export function shareText(plan) {
   const minutes = dayMinutes(plan), share = minutes / (DAY_HOURS * 60) * 100;
-  if (!minutes) return `A waking day of ${DAY_HOURS} hours, with nothing added yet.`;
+  if (!minutes) return `A waking day here is ${DAY_HOURS} hours long.`;
   return `${hoursText(minutes)} is ${share < 0.95 ? 'less than 1' : `about ${Math.round(share)}`} percent of a ${DAY_HOURS}-hour waking day.`;
 }
 const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
@@ -64,34 +65,42 @@ export function compareText(minutes) {
   if (hours < 1.5) return '';
   if (hours < 38) return `about the same time as ${Math.round(hours)} one-hour appointments`;
   const number = whole > 10 ? count(Math.round(hours / 40)) : `${WORDS[whole]}${halves > whole ? ' and a half' : ''}`;
-  return `about as long as ${number} 40-hour working ${halves === 1 ? 'week' : 'weeks'}`;
+  return `about as long as ${number} working ${halves === 1 ? 'week' : 'weeks'} of 40 hours`;
+}
+export const endTitle = plan => yearMinutes(plan) ? `${hoursText(yearMinutes(plan))}, a few minutes at a time` : 'The day is still open';
+export function endText(plan) {
+  const year = yearMinutes(plan), compared = compareText(year);
+  if (!year) return 'Nothing is placed yet. Add one short session to the day and what it comes to in a year shows here.';
+  return `${yearSum(plan)} = ${hoursText(year)}.${compared ? ` That is ${compared}.` : ''}`;
 }
 
 /** The height of the year picture in hours. It stays the same until the plan no longer fits. */
-export const SCALES = [160, 320, 640, 1200, 1600];
+export const SCALES = [125, 200, 300, 450, 650, 1000, 1500];
 export const scaleFor = minutes => SCALES.find(hours => minutes / 60 <= hours) ?? SCALES.at(-1);
-
-const VIEW = {week: 20, high: 1000};
-export const VIEW_BOX = `0 0 ${WEEKS * VIEW.week} ${VIEW.high}`;
-const place = value => Math.round(value * 10) / 10;
-/**
- * The rising shape. `weekly` holds each moment's minutes a week, `kept` the weeks kept so far.
- * Moments are stacked in the order of the day, morning at the top, so the picture reads like the day beside it.
- */
-export function shape(weekly, kept, scale) {
-  const y = minutes => VIEW.high - minutes / 60 / scale * VIEW.high;
-  let below = 0;
-  const layers = [...MOMENTS].reverse().map(({id}) => {
-    const low = below, high = below += weekly[id] ?? 0;
-    const top = kept.map((weeks, week) => `${week * VIEW.week} ${place(y(high * weeks))}`);
-    const base = kept.map((weeks, week) => `${week * VIEW.week} ${place(y(low * weeks))}`).reverse();
-    const last = kept.at(-1);
-    return {id, on: high > low, area: high > low ? `M${top.join('L')}L${base.join('L')}Z` : '', edge: high > low ? `M${top.join('L')}` : '',
-      middle: y((low + high) / 2 * last) / VIEW.high, top: y(high * last) / VIEW.high};
-  }).reverse();
-  return {layers, outline: `M${kept.map((weeks, week) => `${week * VIEW.week} ${place(y(below * weeks))}`).join('L')}`};
-}
 export const weeklyOf = plan => Object.fromEntries(MOMENTS.map(({id}) => [id, plan.placed[id] ? momentWeek(plan.placed[id]) : 0]));
+
+/**
+ * Where each moment's band sits in the last bar, from the top, as a share of the picture's height.
+ * Moments are stacked in the order of the day, morning at the top, so the bars read like the day beside them.
+ */
+export function bandsAtEnd(plan, scale) {
+  let below = 0;
+  return [...MOMENTS].reverse().map(({id}) => {
+    const own = plan.placed[id] ? momentYear(plan.placed[id], plan.missed) : 0, middle = 1 - (below + own / 2) / 60 / scale;
+    below += own;
+    return {id, on: own > 0, middle};
+  }).reverse();
+}
+
+/** One or two round numbers of hours and the week each is reached: the only scale the picture needs. */
+const ROUND = [1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 150, 200, 250, 300, 400, 500, 600, 700];
+export function hourMarks(plan, scale) {
+  const year = yearMinutes(plan) / 60, kept = keptByWeek(plan.missed), weekly = weekMinutes(plan) / 60;
+  if (!year) return [];
+  const half = ROUND.filter(hours => hours <= year * .55).at(-1);
+  return [half, half * 2].filter(hours => hours && hours <= year && hours / scale > .07 && hours / scale < .9).map(hours => ({hours, share: hours / scale, week: kept.findIndex(weeks => weeks * weekly >= hours - 1e-9)}));
+}
+export const markText = hours => `${count(hours)} ${hours === 1 ? 'hour' : 'hours'}`;
 
 /** Keeps labels in order and apart. `middles` are 0 to 1 from the top; so is `gap`. */
 export function spread(middles, gap) {
@@ -104,20 +113,16 @@ export function spread(middles, gap) {
 
 /** The app page: a Thursday in week 30, with up to three sessions of each moment already done this week. */
 export const APP_WEEK = 30;
-export const doneEarlier = one => Math.min(one.days - 1, 3) * one.minutes;
-export const weekSoFar = (one, ticked) => doneEarlier(one) + (ticked.has(one.id) ? one.minutes : 0);
+export const weekSoFar = (one, ticked) => Math.min(one.days - 1, 3) * one.minutes + (ticked.has(one.id) ? one.minutes : 0);
 export function appSums(plan, ticked) {
-  const list = placedList(plan), before = keptByWeek(plan.missed)[APP_WEEK - 1];
-  const week = sum(list.map(one => weekSoFar(one, ticked)));
-  return {week, plannedWeek: weekMinutes(plan), before: weekMinutes(plan) * before, year: weekMinutes(plan) * before + week};
+  const week = sum(placedList(plan).map(one => weekSoFar(one, ticked)));
+  return {week, plannedWeek: weekMinutes(plan), year: weekMinutes(plan) * keptByWeek(plan.missed)[APP_WEEK - 1] + week};
 }
-/** The app's year so far: the finished weeks, then this week's sessions on top. */
-export function appShape(weekly, kept, scale, today) {
-  const far = shape(weekly, kept.slice(0, APP_WEEK), scale).layers, tip = shape(today, [0, 1], scale).layers, end = APP_WEEK * VIEW.week;
-  return far.map((layer, index) => {
-    if (!layer.on) return {id: layer.id, area: '', edge: ''};
-    const edge = `${layer.edge}L${end} ${place((layer.top + tip[index].top - 1) * VIEW.high)}`;
-    return {id: layer.id, edge, area: `${edge}L${end} ${VIEW.high}L0 ${VIEW.high}Z`};
-  });
+
+/** The light of the day down the page, as color stops. The builder draws it and the browser reads it. */
+export const LIGHT = [[0, 219, 233, 238], [.16, 233, 241, 238], [.38, 251, 250, 244], [.56, 253, 246, 227], [.74, 254, 234, 196], [.88, 251, 223, 176], [1, 243, 211, 164]];
+export const lightCss = `linear-gradient(${LIGHT.map(([at, ...rgb]) => `rgb(${rgb.join(' ')}) ${at * 100}%`).join(',')})`;
+export function lightAt(share) {
+  const at = Math.max(0, Math.min(1, share)), next = Math.max(1, LIGHT.findIndex(stop => stop[0] >= at)), [a, ...from] = LIGHT[next - 1], [b, ...to] = LIGHT[next], part = (at - a) / (b - a);
+  return `rgb(${from.map((value, i) => Math.round(value + (to[i] - value) * part)).join(' ')})`;
 }
-export const todayOf = (plan, ticked) => Object.fromEntries(MOMENTS.map(({id}) => [id, plan.placed[id] ? weekSoFar({id, ...plan.placed[id]}, ticked) : 0]));

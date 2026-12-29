@@ -21,7 +21,7 @@ export const oftenStepper = often => stepper({field: 'often', label: 'How often'
 export const minutesStepper = minutes => stepper({field: 'minutes', label: 'Minutes each time', value: `${minutes} minutes`, less: 'Shorter sessions', more: 'Longer sessions', atStart: minutes === MINUTES[0], atEnd: minutes === MINUTES.at(-1)});
 
 /** What the last change did, with Undo beside it. Place it next to the control it answers. */
-export const changeLine = (text = '') => `<p class="au-change"><span role="status" data-change>${esc(text)}</span><button type="button" class="au-undo" data-undo hidden>${undoIcon}<span>Undo</span></button></p>`;
+export const changeLine = (text = '', fields = '') => `<p class="au-change"${fields ? ` data-for="${esc(fields)}"` : ''}><span role="status" data-change>${esc(text)}</span><button type="button" class="au-undo" data-undo hidden>${undoIcon}<span>Undo</span></button></p>`;
 
 /** One phone, showing how the same idea could live on the app's Progress page. */
 export const phone = ({label = 'form on a phone, Progress page', screen}) => `<div class="au-phone" role="group" aria-label="${esc(label)}"><div class="au-phone-screen"><p class="au-phone-title">Progress</p>${screen}</div></div>`;

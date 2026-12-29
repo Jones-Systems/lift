@@ -1,11 +1,10 @@
 /**
  * The stack, drawn with WebGL2. Every slab is one session and its thickness is its minutes,
- * so nothing is drawn that is not in the sum. Four stacks hold a quarter of the year each
- * (13 weeks). The canvas is see-through: the page's own color is the floor.
+ * so nothing is drawn that is not in the sum. The canvas is see-through: the page's own color is the floor.
  */
-export const QUARTER = 13;
+const MOST = 182;
 const STACKS = [{at: 0, z: 0, turn: -0.04}, {at: 1.01, z: -0.07, turn: 0.05}, {at: 2, z: 0.05, turn: -0.03}, {at: 3.02, z: -0.05, turn: 0.04}];
-const APART = 1.35;
+const APART = 1.24;
 const WIDTH = 1, DEPTH = 0.66, CORNER = 0.05, PER_MINUTE = 0.08 / 30;
 const hash = value => { const x = Math.sin(value * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
@@ -117,7 +116,7 @@ const times = (a, b) => { const out = new Float32Array(16); for (let c = 0; c < 
 const lookFrom = (right, up, back, eye) => new Float32Array([right[0], up[0], back[0], 0, right[1], up[1], back[1], 0, right[2], up[2], back[2], 0, -dot(right, eye), -dot(up, eye), -dot(back, eye), 1]);
 const linear = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2);
 
-export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky = [.5, .53, .53], ground = [.3, .27, .23], floor = [.09, .14, .12, .62], onDraw = () => {}, still = () => false}) {
+export function createScene(canvas, {tones, first, recent, key = [2.05, 1.88, 1.62], sky = [.5, .53, .53], ground = [.3, .27, .23], floor = [.09, .14, .12, .62], onDraw = () => {}, still = () => false}) {
   const gl = canvas.getContext('webgl2', {alpha: true, premultipliedAlpha: true, antialias: true, powerPreference: 'low-power'});
   if (!gl) return null;
   const compile = (vertex, fragment) => {
@@ -138,7 +137,7 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
     cast = compile(VERTEX, '#version 300 es\nprecision mediump float; void main(){}');
   } catch (error) { console.warn(error); return null; }
 
-  const shape = slabShape(), LIMIT = 4 * QUARTER * 14, buffer = new Float32Array(LIMIT * 11);
+  const shape = slabShape(), LIMIT = 4 * MOST, buffer = new Float32Array(LIMIT * 11);
   const slabArray = gl.createVertexArray(); gl.bindVertexArray(slabArray);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, shape.data, gl.STATIC_DRAW);
   [[0, 4, 0], [1, 3, 16], [2, 3, 28]].forEach(([slot, size, from]) => { gl.enableVertexAttribArray(slot); gl.vertexAttribPointer(slot, size, gl.FLOAT, false, 40, from); });
@@ -158,45 +157,54 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadow, 0);
   gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
-  const colors = tones.map(linear), firstColor = linear(first);
+  const colors = tones.map(linear), firstColor = linear(first), newColor = linear(recent);
   const sun = unit([-.62, 1.15, .72]);
   // Each slab remembers how far it has arrived (0 away, 1 at rest) and when it may start moving.
-  const slab = STACKS.map(() => Array.from({length: QUARTER * 14}, () => ({p: 0, goal: 0, from: 0, start: 0, time: 1})));
+  const slab = STACKS.map(() => Array.from({length: MOST}, () => ({fresh: 0, p: 0, goal: 0, from: 0, start: 0, time: 1})));
   let counts = [0, 0, 0, 0], thick = {now: 30, from: 30, to: 30, start: 0};
   const frame = {x: 0, w: 1.6, h: .7, apart: APART}; let camera = {from: frame, to: frame, now: frame, start: 0, time: 1};
-  let turn = 0, area = {x: 0, y: 0, w: 1, h: 1}, wide = 1, high = 1, ticking = 0;
+  let area = {x: 0, y: 0, w: 1, h: 1}, wide = 1, high = 1, ticking = 0;
 
   const stackHeight = index => { let y = 0; for (const s of slab[index]) if (s.p > 0) y += settle(clamp(s.p * 2)) * thick.now * PER_MINUTE; return y; };
 
   /**
-   * Show `counts` slabs in the four stacks at `minutes` thickness, framed for `period`.
-   * New slabs arrive one after another; slabs no longer there lift away from the top first.
+   * Show `counts` slabs in `stacks` piles at `minutes` thickness, framed for `period`.
+   * `together` answers a changed plan: every pile moves at once, new slabs arrive in a paler
+   * tone, and `keep` (a height) stays inside the frame so the old size can still be compared.
    */
-  function show({counts: next, minutes, period, tallest}, {instant = false, together = false, pace = 1} = {}) {
+  function show({counts: next, minutes, period, stacks, tallest, keep = 0}, {instant = false, together = false} = {}) {
     const now = performance.now(), quick = instant || still();
     let arriving = 0, leaving = 0;
-    for (let t = 0; t < 4; t++) for (let i = 0; i < slab[t].length; i++) { const goal = i < next[t] ? 1 : 0; if (goal && slab[t][i].goal === 0) arriving++; if (!goal && slab[t][i].goal === 1) leaving++; }
-    const gapIn = Math.min(130, 1900 / Math.max(arriving, 1)) * pace, gapOut = Math.min(40, 500 / Math.max(leaving, 1));
-    // The opening fills one stack after another; a changed plan answers in all four at once.
+    each((s, t, i) => { const goal = i < next[t]; if (goal && !s.goal) arriving++; if (!goal && s.goal) leaving++; });
+    const gapIn = Math.min(130, (together ? 800 : 1900) / Math.max(arriving, 1)), gapOut = Math.min(40, 450 / Math.max(leaving, 1));
     let inOrder = 0, outOrder = 0;
-    for (let t = 0; t < 4; t++) { if (together) { inOrder = t * 1.5; outOrder = leaving * .75 + t; } for (let i = 0; i < slab[t].length; i++) {
-      const s = slab[t][i], goal = i < next[t] ? 1 : 0;
-      if (quick) { Object.assign(s, {goal, p: goal, from: goal, start: 0}); continue; }
-      if (goal === s.goal) continue;
-      Object.assign(s, {goal, from: s.p, time: goal ? 520 : 300, start: goal ? now + (together ? 40 : 120) + gapIn * inOrder++ : now + gapOut * Math.max(0, leaving - 1 - outOrder++)});
-    } }
+    for (let t = 0; t < 4; t++) {
+      if (together) { inOrder = t * 1.5; outOrder = leaving * .75 + t; }
+      for (let i = 0; i < MOST; i++) {
+        const s = slab[t][i], goal = i < next[t] ? 1 : 0;
+        s.freshGoal = together && goal && !s.goal ? 1 : 0;
+        if (quick) { Object.assign(s, {goal, p: goal, from: goal, start: 0, fresh: s.freshGoal}); continue; }
+        if (goal === s.goal) continue;
+        if (goal) s.fresh = s.freshGoal;
+        Object.assign(s, {goal, from: s.p, time: goal ? 520 : 300, start: goal ? now + (together ? 40 : 120) + gapIn * inOrder++ : now + gapOut * Math.max(0, leaving - 1 - outOrder++)});
+      }
+    }
     counts = next;
+    const pace = together ? 750 : 1500;
     thick = quick ? {now: minutes, from: minutes, to: minutes, start: 0} : {...thick, from: thick.now, to: minutes, start: now};
-    const last = {one: 0, week: 0, month: 0, half: 1, year: 3}[period], top = tallest * minutes * PER_MINUTE;
-    const floorHeight = {one: .5, week: .5, month: .95, half: 2.1, year: 2.1}[period];
+    const last = {one: 0, week: 0, month: 0, half: Math.max(0, stacks / 2 - 1), year: stacks - 1}[period], top = Math.max(tallest * minutes * PER_MINUTE, keep);
+    const room = {one: .5, week: .5, month: .95, half: 2.05, year: {1: 1.35, 2: 1.8, 4: 2.05}[stacks]}[period];
     // Tall stacks stand further apart, so each one stays easy to read as the camera moves back.
     const apart = Math.max(APART, Math.min(3.6, top * .3)), right = STACKS[last].at * apart + .5;
-    const to = {x: (right - .5) / 2, w: right + .5 + ({one: .35, week: .35, month: .5}[period] ?? .2), h: Math.max(floorHeight, top), apart};
-    camera = quick ? {from: to, to, now: to, start: 0, time: 1} : {from: camera.now, to, now: camera.now, start: now, time: 1500 * Math.max(.7, pace)};
+    const to = {x: (right - .5) / 2, w: right + .5 + (last ? .2 : {one: .35, week: .35}[period] ?? .55), h: Math.max(room, top), apart};
+    camera = quick ? {from: to, to, now: to, start: 0, time: 1} : {from: camera.now, to, now: camera.now, start: now, time: pace};
     wake();
   }
+  const each = visit => { for (let t = 0; t < 4; t++) for (let i = 0; i < MOST; i++) visit(slab[t][i], t, i); };
   function advance(now) {
     let busy = false;
+    const step = Math.min(.05, (now - (advance.last ?? now)) / 700); advance.last = now;
+    each(s => { if (!s.freshGoal && s.fresh > 0) { s.fresh = Math.max(0, s.fresh - step); busy = true; } });
     for (const stack of slab) for (const s of stack) if (s.p !== s.goal) { const t = clamp((now - s.start) / s.time); s.p = t >= 1 ? s.goal : mix(s.from, s.goal, t); busy = true; }
     if (thick.now !== thick.to) { const t = clamp((now - thick.start) / 650); thick.now = t >= 1 ? thick.to : mix(thick.from, thick.to, glide(t)); busy = true; }
     if (camera.now !== camera.to) {
@@ -215,7 +223,7 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
         const s = slab[t][i]; if (s.p <= 0) continue;
         const seed = t * 197 + i, grown = settle(clamp(s.p * 2.4)), h = thick.now * PER_MINUTE * grown, place = STACKS[t], firstOne = t === 0 && i === 0;
         const nx = (hash(seed) - .5) * .05, nz = (hash(seed + 41) - .5) * .045, c = Math.cos(place.turn), k = Math.sin(place.turn);
-        const next = slab[t][i + 1], tone = firstOne ? firstColor : colors[Math.floor(hash(seed + 7) * colors.length)], light = firstOne ? 1 : .94 + hash(seed + 3) * .12;
+        const next = slab[t][i + 1], own = firstOne ? firstColor : colors[Math.floor(hash(seed + 7) * colors.length)], tone = s.fresh > 0 && !firstOne ? own.map((c, k) => mix(c, newColor[k], s.fresh * .8)) : own, light = firstOne ? 1 : .94 + hash(seed + 3) * .12;
         buffer.set([xs[t] + c * nx + k * nz, y + (1 - settle(s.p)) * (.16 + camera.now.h * .16), place.z - k * nx + c * nz, place.turn + (hash(seed + 19) - .5) * .085, Math.max(h, .0004), next ? settle(next.p) : 0, mix(.97, 1, grown), 0, tone[0] * light, tone[1] * light, tone[2] * light], amount++ * 11);
         y += h;
       }
@@ -224,13 +232,13 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
     gl.bindBuffer(gl.ARRAY_BUFFER, instances); gl.bufferSubData(gl.ARRAY_BUFFER, 0, buffer, 0, amount * 11);
 
     // Light: straight rays from the upper left, just covering the stacks in view.
-    const f = camera.now, reach = Math.max(f.w * .5 + 1.1, f.h * .75 + .9), middle = [f.x, f.h * .4, 0];
+    const tallestNow = Math.max(...heights), f = {...camera.now, h: Math.max(camera.now.h, tallestNow)}, reach = Math.max(f.w * .5 + 1.1, f.h * .75 + .9), middle = [f.x, f.h * .4, 0];
     const lb = sun, lr = unit(cross([0, 1, 0], lb)), lu = cross(lb, lr), far = reach * 2.4, eyeL = middle.map((m, i) => m + lb[i] * far);
     const ortho = new Float32Array([1 / reach, 0, 0, 0, 0, 1 / reach, 0, 0, 0, 0, -1 / far, 0, 0, 0, -1, 1]);
     const light = times(ortho, lookFrom(lr, lu, lb, eyeL));
 
     // Camera: a long lens a little above the stacks, moved back until the frame fits its part of the page.
-    const around = -.24 + turn, above = .25, back = [Math.sin(around) * Math.cos(above), Math.sin(above), Math.cos(around) * Math.cos(above)];
+    const around = -.24, above = .25, back = [Math.sin(around) * Math.cos(above), Math.sin(above), Math.cos(around) * Math.cos(above)];
     const right = unit(cross([0, 1, 0], back)), up = cross(back, right), lens = Math.tan(.2);
     const tx = lens * area.w / high, ty = lens * area.h / high, aim = [f.x, f.h * .5, -.04];
     let distance = 1;
@@ -264,7 +272,8 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
 
     const project = (x, y, z) => { const p = [x, y, z, 1], o = [0, 0, 0, 0]; for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) o[r] += view[c * 4 + r] * p[c]; return {x: (o[0] / o[3] * .5 + .5) * wide, y: (.5 - o[1] / o[3] * .5) * high}; };
     onDraw({
-      stacks: STACKS.map((s, i) => ({top: project(xs[i], heights[i], s.z), foot: project(xs[i] + .02, 0, s.z + DEPTH / 2), height: heights[i], amount: counts[i]})),
+      stacks: STACKS.map((s, i) => ({top: project(xs[i], heights[i], s.z - DEPTH / 2), foot: project(xs[i] + .02, 0, s.z + DEPTH / 2), height: heights[i], amount: counts[i], ready: counts[i] > 0 && slab[i][counts[i] - 1].p === 1})),
+      level: h => [project(xs[0] - .62, h, STACKS[0].z + DEPTH / 2), project(xs[0] + .62 + (f.w - 1.2), h, STACKS[0].z + DEPTH / 2)],
     });
   }
   function tick(now) { const busy = advance(now); draw(); ticking = busy ? requestAnimationFrame(tick) : 0; }
@@ -279,7 +288,5 @@ export function createScene(canvas, {tones, first, key = [2.05, 1.88, 1.62], sky
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
       if (!ticking) draw();
     },
-    turnTo(value) { turn = clamp(value, -.5, .5); if (!ticking) wake(); },
-    get turn() { return turn; },
   };
 }

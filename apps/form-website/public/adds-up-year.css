@@ -7,17 +7,19 @@
 /* The light. Four whole-screen tones lie over winter, and only their opacity changes with the date. */
 .yr-light{position:fixed;inset:0;height:100lvh;z-index:-1;background:radial-gradient(130% 95% at 88% 0,#1a5360,#0e3540 72%)}
 .yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity}
-.yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#215f3d,#133f2b 76%)}
-.yr-light i:nth-child(2){background:radial-gradient(140% 110% at 46% 0,#6a5312,#4a390e 80%)}
-.yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#7a3b1f,#4b2115 76%)}
-.yr-light i:nth-child(4){background:radial-gradient(130% 95% at 10% 0,#1c4c60,#112e3d 72%)}
+.yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#1c6240,#0f432c 78%)}
+.yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#6d5300,#5a4200 82%)}
+.yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#81391a,#571f10 78%)}
+.yr-light i:nth-child(4){background:radial-gradient(130% 100% at 16% 0,#552b3c,#321d2b 78%)}
+.yr-light i:nth-child(5){background:radial-gradient(130% 95% at 10% 0,#1c4c60,#112e3d 72%)}
 
 /* The scene is one screen tall plus the heading. It holds still once the heading has gone by. */
-.yr{--head:6.4rem;--tall:max(100vh,38rem);--gone:calc(100vh - var(--tall) - var(--head))}
+.yr{--head:8.2rem;--tall:max(100vh,38rem);--gone:calc(100vh - var(--tall) - var(--head))}
 @supports (height:100svh){.yr{--tall:max(100svh,38rem);--gone:calc(100svh - var(--tall) - var(--head))}}
-.yr-scene{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:calc(var(--tall) + var(--head));padding-bottom:.6rem}
+.yr-scene{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;height:calc(var(--tall) + var(--head));padding-bottom:.6rem}
 .yr-open{height:var(--head);padding-top:.35rem;overflow:clip}
 .yr-open h1{font-size:2.25rem;line-height:1.05;max-width:10em}
+.yr-open p{margin-top:.55rem;font-size:1rem;line-height:1.3;text-wrap:balance}
 
 /* The plan, said as a sentence. */
 .yr-plan{padding-top:.5rem}
@@ -29,31 +31,36 @@
 .yr-sum{position:relative;padding-top:.45rem;font-size:1rem;line-height:1.4}
 .yr-result{font-size:1.125rem}
 .yr-result{white-space:nowrap}
-.yr-result strong{font:500 1.75rem/1.15 Bricolage,sans-serif;letter-spacing:-.02em;color:var(--glow)}
+.yr-result strong{font:500 2.15rem/1.1 Bricolage,sans-serif;letter-spacing:-.025em;color:var(--glow)}
 .yr-undo .au-change{min-height:0;font-size:1rem}
 .yr-undo .au-undo{position:absolute;right:0;bottom:-.1rem;border-color:#fcfbf7b3;padding:0 1rem 0 .75rem}
 .yr-undo .au-undo:not([hidden]){animation:yr-in .3s var(--ease)}
-@media (max-width:63.99rem){.has-change .yr-rest{display:none}}
+@media (max-width:71.99rem){.has-change .yr-rest{display:none}}
 
 /* The year. */
 .yr-page{position:relative;display:grid;min-height:0;margin-top:.35rem;--foot:4.8px;--w:clamp(3.4px,.95vw,7px)}
-.yr-lines{display:grid;grid-template-rows:repeat(12,minmax(0,1fr));min-height:0}
+.yr-lines{display:grid;grid-template-columns:2.4rem minmax(0,1fr) minmax(4.6rem,auto);grid-template-rows:repeat(12,minmax(0,1fr));min-height:0}
 .yr-line{display:grid;grid-template-columns:2.5rem minmax(0,1fr) 5.1rem;min-height:0}
+@supports (grid-template-columns:subgrid){.yr .yr-line{grid-column:1/-1;grid-template-columns:subgrid}}
 .yr-line>button,.yr-total{align-self:stretch;display:flex;align-items:flex-end;padding:0;line-height:1;font-size:1rem;margin-bottom:calc(var(--foot) - .17em);color:var(--soft);transition:color .5s}
 .yr-total i{font-style:normal;white-space:pre}
 .yr-line>button{border:0;background:none;text-align:left}
-.yr-total{justify-content:flex-end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.yr-total{justify-content:flex-end;padding-left:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .yr-line.is-done>*,.yr-line.is-now>button{color:var(--paper)}
 .yr-line.is-done .yr-total{font-weight:600}
 .yr-long{display:none}
 .yr-days{position:relative;cursor:pointer;min-height:0}
 .yr-days svg,.yr-app svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.yr path,.yr-app path{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-width:var(--w)}
-.yr-days .p-ahead{stroke:#fcfbf740}
+.yr-days path,.yr-app path{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-width:var(--w)}
+.yr-days .p-ahead{stroke:#fcfbf72e}
+.yr-days .p-warm-1{stroke:#b3904f}
+.yr-days .p-warm-2{stroke:#d3b077}
+.yr-days .p-warm-3{stroke:#eecf98}
 .yr-days .p-done{stroke:var(--glow)}
 .yr-days .p-dots{stroke:#fcfbf759;stroke-width:2px}
 .yr-days .p-passed{stroke:#fcfbf7c7;stroke-width:2.2px}
-.yr-days .p-mark{stroke:var(--paper);stroke-width:2px}
+.yr-days .p-mark{stroke:var(--glow);stroke-width:3px}
+.yr-offs b,.app-offs b{font-weight:400}
 .yr-offs span,.app-offs span{position:absolute;bottom:calc(var(--foot,.55rem) - .17em);transform:translateX(-50%);font-size:1rem;line-height:1;white-space:nowrap;animation:yr-in .35s var(--ease)}
 @keyframes yr-in{from{opacity:0}}
 
@@ -64,16 +71,21 @@
 .yr-week-name{font:500 1.3rem/1.2 Bricolage,sans-serif;letter-spacing:-.01em}
 .yr-week>div{display:flex;gap:.4rem;margin-top:.7rem}
 .yr-week button{min-height:3.25rem;border:0;border-radius:99px;font-weight:600;padding:0 1.15rem;white-space:nowrap}
-.yr-week .yr-main{background:var(--green);color:#fff}
+.yr-week .yr-main{display:inline-flex;align-items:center;gap:.45rem;background:var(--green);color:#fff}
+.yr-week .yr-main svg{display:none}
+.yr-week.is-changed .yr-main svg{display:block}
 .yr-week .yr-quiet{background:none;color:var(--ink);padding:0 .8rem}
 .yr-week{--au-focus:#0b6957}
 
 /* Moving through the year. */
-.yr-move{--at:0%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 1rem;padding-top:.7rem}
-.yr-when{display:flex;flex-direction:column;line-height:1.2;font-size:1.0625rem;font-variant-numeric:tabular-nums}
+.yr-move{--at:0%;display:grid;grid-template-columns:minmax(0,1fr) auto 9.7rem;align-items:center;gap:0 1rem;padding-top:.7rem}
+.yr-move [data-week-toggle]{grid-column:2/-1;justify-self:end}
+.yr-move [data-whole]{justify-self:end}
+.yr-when{display:flex;flex-direction:column;white-space:nowrap;line-height:1.2;font-size:1.0625rem;font-variant-numeric:tabular-nums}
 .yr-when [data-date]{font:500 1.4rem/1.1 Bricolage,sans-serif;letter-spacing:-.01em}
-.yr-move .yr-quiet{min-height:3rem;padding:0 .1rem;border:0;background:none;font-size:1.0625rem;text-decoration:underline;text-underline-offset:.28em;text-decoration-thickness:1.5px;text-decoration-color:#fcfbf780;text-align:right}
-.yr-slider{appearance:none;width:100%;height:3rem;margin:0;background:none;cursor:pointer;touch-action:pan-y}
+.yr-move .yr-quiet{min-height:3rem;padding:0 .1rem;border:0;background:none;font-size:1.0625rem;text-decoration:underline;text-underline-offset:.28em;text-decoration-thickness:1.5px;text-decoration-color:#fcfbf780;text-align:right;white-space:nowrap}
+@media (hover:hover){.yr-move .yr-quiet:hover{text-decoration-color:currentColor}.yr-week .yr-main:hover{background:#095646}}
+.yr-slider{grid-column:1/3;appearance:none;width:100%;height:3rem;margin:0;background:none;cursor:pointer;touch-action:pan-y}
 .yr-slider::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--glow) var(--at),#fcfbf759 0)}
 .yr-slider::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--glow) var(--at),#fcfbf759 0)}
 .yr-slider::-webkit-slider-thumb{appearance:none;width:1.75rem;height:1.75rem;margin-top:calc(2px - .875rem);border-radius:50%;background:var(--paper)}
@@ -81,23 +93,24 @@
 
 /* After the year. */
 .yr-end{display:grid;gap:4.5rem;padding-block:5.5rem 2rem}
-.yr-close{display:grid;gap:1.6rem;max-width:40rem}
+.yr-close{display:grid;gap:1rem}
+.yr-close>:not(h2){max-width:33rem}
 .yr-close h2{font-size:clamp(2rem,1.4rem + 2.2vw,3.1rem)}
-.yr-hand{display:grid;font-size:1.25rem;line-height:1.6;color:var(--glow);font-variant-numeric:tabular-nums}
+.yr-hand{display:grid;font-size:1.25rem;line-height:1.6;margin-top:.6rem;color:var(--glow);font-variant-numeric:tabular-nums}
 .yr-visits:empty{display:none}
-.yr-close .au-fact{padding-left:1.4rem}
+.yr-close h3{margin-top:1.9rem;font-size:1.5rem}
 .yr-close .au-fact>p:first-child{font-size:1.125rem}
 .yr-phone h2{font-size:clamp(1.6rem,1.3rem + 1vw,2.1rem)}
 .yr-phone>p{margin:.5rem 0 1.8rem}
 
 /* The app's Progress page: paper, ink and green. */
 .yr-phone .au-phone{margin-inline:0;--au-focus:#0b6957}
-.yr-app{--soft:#193d38b8;font-size:1rem;line-height:1.3}
+.yr-app{--w:1.6px;--soft:#193d38b8;font-size:1rem;line-height:1.3}
 .app-head{margin-top:1.3rem}
 .app-head h3{font-size:1.45rem}
 .app-head p{display:flex;flex-wrap:wrap;gap:0 .6rem;margin-top:.2rem}
 .app-head strong{font-weight:600}
-.app-big{position:relative;height:6.6rem;margin-top:.2rem}
+.app-big{--w:5px;position:relative;height:6.6rem;margin-top:.2rem}
 .yr-app .p-ahead{stroke:#193d3830}
 .yr-app .p-done{stroke:var(--green)}
 .yr-app .p-dots{stroke:#193d3859;stroke-width:2px}
@@ -114,64 +127,92 @@
 .app-lines .p-dots,.app-lines .p-passed{stroke-width:1.2px}
 
 /* Tall phones and tablets. */
-@media (min-width:40rem) and (max-width:63.99rem){
+@media (min-width:40rem) and (max-width:71.99rem){
   .au-year{--rail:3rem}
-  .yr{--head:4.6rem}
+  .yr{--head:6.6rem}
   .yr-open h1{max-width:none;font-size:2.9rem}
-  .yr-say{display:flex;flex-wrap:wrap;gap:.4rem .8rem;font-size:1.25rem}
-  .yr-undo .au-undo{right:auto;left:19.5rem}
+  .yr-open p{font-size:1.125rem}
+  .yr-say{grid-template-columns:auto auto;justify-content:start;column-gap:1.4rem;font-size:1.25rem}
+  .yr-result strong{font-size:3rem}
+  .yr-undo .au-undo{right:auto;left:20rem}
+  .yr-lines{grid-template-columns:6.4rem minmax(0,1fr) minmax(5.6rem,auto)}
   .yr-line{grid-template-columns:6.4rem minmax(0,1fr) 6.2rem}
+  .yr-total{padding-left:1rem}
   .yr-offs span{font-size:1.125rem}
   .yr-long{display:inline}.yr-short{display:none}
   .yr-line>button,.yr-total{font-size:1.125rem}
 }
+@media (min-width:47rem) and (max-width:71.99rem){
+  .yr-say{display:flex;gap:.5rem}
+  .yr-say>span:nth-of-type(3){margin-left:1rem}
+  .yr-say .au-step output{min-width:8.5rem}
+}
 /* Short screens keep the year first. */
-@media (max-height:43rem) and (max-width:63.99rem){
+@media (max-height:43rem) and (max-width:71.99rem){
   .yr-plan{padding-top:.25rem}
   .yr-say{row-gap:0}
-  .yr-result strong{font-size:1.55rem}
+  .yr-result strong{font-size:1.8rem}
   .yr-sum{line-height:1.3}
   .yr-move{padding-top:0}
 }
+@media (max-width:24.2rem){
+  .yr{--head:9.4rem}
+  .yr-say{font-size:1rem;column-gap:.1rem}
+  .yr-say .au-step output{min-width:7.95rem}
+  .off-wide{display:none}
+}
+@media (min-width:24.21rem){.off-tiny{display:none}}
+/* With six or more days a week in use, the gap on a phone only holds the shorter word. */
+.is-dense .yr-offs span{margin-left:.15rem}
+@media (max-width:26rem){.is-dense .yr-offs .off-wide{display:none}.is-dense .yr-offs .off-tiny{display:inline}}
+@media (min-width:22.41rem){.yr-tiny{display:none}}
 @media (max-width:22.4rem){
+  .yr-wide{display:none}
+
   .yr-say{font-size:1rem;column-gap:.1rem}
   .yr-say .au-step{gap:0}
   .yr-say .au-step output{min-width:7.1rem;font-size:1rem}
+  .yr-lines{grid-template-columns:2.1rem minmax(0,1fr) minmax(3.6rem,auto)}
   .yr-line{grid-template-columns:2.1rem minmax(0,1fr) 4.6rem}
+  .yr-total{padding-left:.5rem}
   .yr-offs span{letter-spacing:-.04em}
   .yr-total i{display:none}
-  .yr-result strong{font-size:1.5rem;letter-spacing:-.03em}
+  .yr-result strong{font-size:1.75rem}
+  .yr-undo .au-change{letter-spacing:-.02em}
   .yr-undo .au-undo{width:3rem;padding:0;justify-content:center}
   .yr-undo .au-undo span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .yr-when{font-size:1rem}
   .yr-when [data-date]{font-size:1.25rem}
   .yr-move .yr-quiet{font-size:1rem}
-  .yr-move{column-gap:.6rem}
+  .yr-move{grid-template-columns:minmax(0,1fr) auto 9.2rem;column-gap:.6rem}
 }
 /* Wide screens: the plan stands beside the year, and the whole year is there from the start. */
-@media (min-width:64rem){
+@media (min-width:72rem){
   .au-year{--rail:4rem}
   .au-year .au-header{position:absolute;z-index:2;height:5rem;padding-top:1.4rem}
   .yr{--head:0rem}
   .yr-scene{grid-template-columns:minmax(20rem,26.5rem) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;column-gap:clamp(3rem,6vw,6.5rem);padding-block:1.6rem 1.8rem}
-  .yr-open{height:auto;padding-top:clamp(3.6rem,9.5vh,6rem);overflow:visible}
-  .yr-open h1{font-size:clamp(2.9rem,1.2rem + 3vw,3.9rem)}
-  .yr-plan{padding-top:clamp(1rem,3.4vh,2.2rem)}
+  .yr-open{height:auto;padding-top:clamp(3.4rem,9vh,6rem);overflow:visible}
+  .yr-open p{font-size:1.0625rem}
+  .yr-open h1{font-size:clamp(2.5rem,1.2rem + 2.1vw,3.2rem)}
+  .yr-plan{padding-top:clamp(.7rem,2.9vh,2.2rem)}
   .yr-say{font-size:1.25rem;gap:.5rem .6rem}
   .yr-say .au-step output{min-width:9.9rem;font-size:1.25rem}
-  .yr-sum{padding-top:clamp(.8rem,2.8vh,1.8rem);font-size:1.125rem;line-height:1.5}
-  .yr-result{font-size:1.25rem}
-  .yr-result strong{font-size:clamp(2.1rem,5vh,2.5rem)}
+  .yr-sum{padding-top:clamp(.7rem,2.4vh,1.8rem);font-size:1.125rem;line-height:1.5}
+  .yr-result{font:500 1.6rem/1.2 Bricolage,sans-serif;letter-spacing:-.01em;margin-bottom:.5rem}
+  .yr-result strong{display:block;font-size:clamp(3.2rem,9.6vh,5.6rem);line-height:.98;letter-spacing:-.04em;margin-left:-.03em}
   .yr-undo .au-change{min-height:3rem;margin-top:.35rem;font-size:1.125rem}
   .yr-undo .au-undo{position:static}
-  .yr-page{grid-column:2;grid-row:1/-1;margin:0}
+  .yr-page{grid-column:2;grid-row:1/-1;margin:0;--foot:7.6px}
+  .yr-lines{grid-template-columns:7.2rem minmax(0,1fr) minmax(5.8rem,auto)}
   .yr-line{grid-template-columns:7.2rem minmax(0,1fr) 7rem}
+  .yr-total{padding-left:1rem}
   .yr-offs span{font-size:1.1875rem}
   .yr-long{display:inline}.yr-short{display:none}
   .yr-line>button,.yr-total{font-size:1.1875rem}
   .yr-move{grid-column:1;grid-row:3}
   .yr-when [data-date]{font-size:1.75rem}
-  .yr-end{grid-template-columns:minmax(0,40rem) 23rem;justify-content:space-between;align-items:start;padding-block:8rem 3rem}
+  .yr-end{column-gap:4rem;grid-template-columns:minmax(0,46rem) 23rem;justify-content:space-between;align-items:start;padding-block:8rem 3rem}
 }
 
 /* With the script, scrolling writes the year. */
@@ -184,8 +225,9 @@
   @keyframes yr-wait{from{opacity:0}}
 }
 @media (scripting:none){
-  .yr-say .au-step button,.yr-slider,.yr-move .yr-quiet{display:none}
-  .yr-say{display:flex;flex-wrap:wrap;gap:0 .35rem}
-  .yr-say .au-step output{min-width:0}
+  .yr-say .au-step button,.yr-slider,.yr-move .yr-quiet,.yr-phone>p{display:none}
+  .yr-phone h2{margin-bottom:1.8rem}
+  .yr-say{grid-template-columns:auto minmax(0,1fr)}
+  .yr-say .au-step output{min-width:0;text-align:left}
   .yr-days,.yr-line>button,.app-lines button{cursor:default}
 }
