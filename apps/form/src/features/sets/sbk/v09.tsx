@@ -107,13 +107,13 @@ function Climb({ year, w, h, upTo, today }: { year: readonly YearWeek[]; w: numb
   dots.forEach((d, i) => { if (d && dots[i - 1]) runs[runs.length - 1].push(d); else if (d) runs.push([d]); });
   runs.forEach((run, i) => { const end = run[run.length - 1], next = runs[i + 1]?.[0]; gaps.push(`M${end.x} ${end.y}H${next ? next.x : today ? x(n - 1) : w}`); });
   const path = (run: { x: number; y: number }[]) => run.map((d, i) => `${i ? 'L' : 'M'}${d.x} ${d.y}`).join(''), last = x(upTo);
-  const behind = runs.map((run) => run.filter((d) => d.x <= last + 1)).filter((run) => run.length), all = behind.flat();
+  const walked = runs.map((run) => run.filter((d) => d.x <= last + 1)).filter((run) => run.length), all = walked.flat();
   return (
     <Svg width={w} height={h}>
       {all.length > 1 ? <Path d={`${path(all)}L${all[all.length - 1].x} ${h}L${all[0].x} ${h}Z`} fill={skin.tint} /> : null}
       {gaps.map((d) => <Path key={d} d={d} stroke={skin.mat} strokeWidth={3} strokeDasharray="1 8" strokeLinecap="round" fill="none" />)}
       {runs.map((run, i) => <Path key={i} d={path(run)} stroke={skin.mat} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
-      {behind.map((run, i) => <Path key={`b${i}`} d={path(run)} stroke={skin.accent} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+      {walked.map((run, i) => <Path key={`b${i}`} d={path(run)} stroke={skin.accent} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
       {today ? <Circle cx={w - layout.dot} cy={rise(today, h)} r={layout.dot} fill={skin.accent} /> : null}
     </Svg>
   );
