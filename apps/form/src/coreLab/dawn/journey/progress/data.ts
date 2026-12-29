@@ -198,7 +198,7 @@ export function comparison(now: Sum, before: Sum, noun: 'week' | 'month', back: 
   const then = last.charAt(0).toUpperCase() + last.slice(1);
   if (exercise) {
     const times = (sum: Sum) => `in ${countOf(sum.workouts, 'workout')}`;
-    return [`${exercise}, ${past && noun === 'month' && back > 1 ? own : own.charAt(0).toLowerCase() + own.slice(1)}`, now.workouts
+    return [back > 1 ? `${exercise}, ${name}` : `${exercise} ${past ? 'last' : 'this'} ${noun}`, now.workouts
       ? `You did it ${times(now)}. ${then} ${before.workouts ? `you did it ${times(before)}` : 'you didn’t do it'}.`
       : before.workouts ? `You ${past ? 'didn’t do it' : 'haven’t done it yet'}. ${then} you did it ${times(before)}.` : `You ${past ? 'didn’t do it then' : 'haven’t done it yet'}, or ${last}.`];
   }

@@ -126,9 +126,10 @@ export function Coach() {
     );
     if (offer.kind === 'resume') return <View style={s.offers}><Button label={say.resume} onPress={() => { dawn.resumeTraining(); settleOffer(id, 'Training is on again', { text: 'Training is on again. Take the first workout gently.', next: [say.show, say.time, say.unwell] }); }} /></View>;
     if (offer.kind === 'lighter') return <View style={s.offers}><Button label={today.moves.some(move => move.weighted && move.kg > 0) ? 'Use lighter weights' : 'Use fewer reps'} onPress={() => makeLighter(id)} /></View>;
-    if (offer.kind === 'swap') return active && (
+    // An older offer keeps only what can still be done.
+    if (offer.kind === 'swap') return active?.plan.moves.some(move => move.id === offer.from.id) && (
       <View style={s.choices}>
-        {offer.options.map(option => (
+        {offer.options.filter(option => !active.plan.moves.some(move => move.id === option.id)).map(option => (
           <Pick key={option.id} label={option.name} detail={`${option.reps} reps, ${loadText(option.kg, profile.unit)}`}
             press={() => during(id, swapMove(active, offer.from.id, option), option.name, { text: `Done. ${option.name} takes the place of the ${offer.from.name.toLowerCase()}.`, more: 'Go back when you’re ready.' })} />
         ))}

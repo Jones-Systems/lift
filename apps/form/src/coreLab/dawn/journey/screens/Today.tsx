@@ -76,7 +76,7 @@ export function Today() {
   );
   const actions = (
     <View style={s.actions}>
-      {active ? <Button label={at?.move ? 'Resume workout' : 'Review workout'} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
+      {active ? <Button kind={stopping ? 'soft' : 'main'} label={at?.move ? 'Resume workout' : 'Review workout'} onPress={() => go.start()} testID="dawn-workout" style={s.tight} /> : (
         <>
           <Button kind={stopping ? 'soft' : 'main'} label="Start workout" onPress={() => go.start()} testID="dawn-workout" style={s.tight} />
           <Button kind="soft" label="Edit workout" onPress={() => go.edit('a')} testID="dawn-edit" style={s.second} />

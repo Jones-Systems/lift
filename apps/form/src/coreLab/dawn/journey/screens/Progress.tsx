@@ -122,7 +122,7 @@ export function Progress() {
       <Leaf rise style={inset}>
         <Renew key={`${turn}/${only}`} still={!turn && !only}>
           {period === 'life' ? <>
-            <Txt role="title" header>{mover ? `${mover.name}, everything so far` : 'Everything so far'}</Txt>
+            <Txt role="title" header>{mover ? `${mover.name} so far` : 'Everything so far'}</Txt>
             <Txt tone="muted">{`You’ve done ${mover ? `it in ${countOf(own.workouts, 'workout')}` : bothOf(own.workouts, own.snacks)}${lifted}.`}</Txt>
           </> : before && (
             <Compare now={own} before={sumUp(before.buckets, unit, only)} noun={nouns[period]} back={back} names={[span.title, before.title]} exercise={mover?.name} unit={unit} />
