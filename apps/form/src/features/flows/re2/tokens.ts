@@ -1,6 +1,16 @@
 // Every visual value of this flow, styles included.
 import { StyleSheet } from 'react-native';
-import { TONE } from './person/calm';
+import type { Look } from '../../../variants/d/body/looks';
+
+export const TONE = '#1f4a44';
+const none = ['#000000', '#000000', '#000000'] as const;
+/** The 3D person: plain clothes, even light and one flat tone behind. */
+export const LOOK: Look = {
+  sky: [TONE, TONE], disc: '#9fbab4', mat: TONE, matEdge: TONE, main: none, help: none, halo: ['#000000', '#000000'],
+  skin: '#c39275', blush: '#a8705c', hair: '#8f8a84', face: '#3a302c', top: '#dbe3e0', trim: '#c9d3d0', shorts: '#64808c',
+  sock: '#c39275', shoe: '#e6e7e2', sole: '#dfe0db', shadeTint: '#76797f', shadow: '#0b2521', shade: 0.42,
+  steel: '#c9d2d2', plate: '#8fa39f', plateInner: '#a9b9b5', bench: '#8fa39f',
+};
 
 export const c = {
   paper: '#fcfbf7', ink: '#193d38', soft: '#48655f', green: '#0b6957', greenDown: '#085244', quiet: '#e4ecee', quietDown: '#d3dfe2',
@@ -21,7 +31,7 @@ export const type = {
 export const most = { title: 1.5, number: 1.5, clock: 1.6, answer: 1.7, head: 2.35, body: 2.35, strong: 2.35, note: 2.35 } as const;
 
 /** Sizes the layout decides by, in points. */
-export const k = { side: 20, target: 48, step: 52, button: 58, radius: 18, round: 29, panel: 28, slot: 48, tall: 760, tiny: 700, picture: 76, pictureTall: 124, largePerson: 300, slide: 14 } as const;
+export const k = { side: 20, target: 48, step: 52, button: 58, radius: 18, round: 29, panel: 28, slot: 48, tall: 760, tiny: 700, picture: 76, pictureTall: 124, largePerson: 260, largeText: 1.4, slide: 14 } as const;
 export const ms = { tone: 380, number: 260 } as const;
 
 export const s = StyleSheet.create({
@@ -40,14 +50,14 @@ export const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: k.side, gap: 8, minHeight: 56 },
   headWords: { flex: 1 }, more: { paddingHorizontal: 14, borderRadius: 24 }, clock: { alignItems: 'flex-end' },
   stage: { flex: 1, minHeight: 150 }, stageLarge: { height: k.largePerson }, cue: { paddingHorizontal: k.side, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60 },
-  cueWords: { flex: 1 }, again: { paddingHorizontal: 16, borderRadius: 24 },
+  cueWords: { flex: 1 }, again: { paddingHorizontal: 16, borderRadius: 24 }, gone: { opacity: 0 },
   ask: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: k.side, gap: 14 }, askWords: { gap: 4 },
   answers: { gap: 8 }, answersAcross: { flexDirection: 'row', gap: 8 },
   answer: { minHeight: 70, paddingHorizontal: 20, paddingVertical: 10 }, answerAcross: { flex: 1, minHeight: 88, paddingHorizontal: 6, paddingVertical: 8, alignItems: 'center' },
   other: { minHeight: k.target, alignItems: 'flex-start' }, otherTap: { paddingHorizontal: 18, borderRadius: 24 },
-  ways: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8, paddingBottom: 6 }, way: { paddingHorizontal: 12, borderRadius: 24 },
+  ways: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8, paddingBottom: 6 }, waysLarge: { flexDirection: 'column' }, way: { paddingHorizontal: 12, borderRadius: 24 }, cueLarge: { flexDirection: 'column', alignItems: 'flex-start' }, cueWordsLarge: { alignSelf: 'stretch' },
   panel: { backgroundColor: c.paper, borderTopLeftRadius: k.panel, borderTopRightRadius: k.panel, paddingHorizontal: k.side, paddingTop: 10 },
-  sets: { flexGrow: 1, gap: 4 }, set: { flexGrow: 1, flexBasis: 0, minWidth: 74, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, minHeight: 50 },
+  sets: { flexGrow: 1, gap: 4 }, set: { flexGrow: 1, flexBasis: 0, minWidth: 74, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, minHeight: 50 }, setLarge: { flexBasis: 'auto', minWidth: 120 },
   slot: { minHeight: k.slot, flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 2 }, slotWords: { flex: 1 }, undo: { paddingHorizontal: 14, borderRadius: 24 },
   steppers: { flexDirection: 'row', gap: 10, marginBottom: 12 }, steppersLarge: { flexDirection: 'column' },
   // Choices, pause and finish

@@ -33,7 +33,7 @@ function Hurts({ s: st, go }: Props) {
   const room = useRoom(), { move } = blockOf(st), place = st.hurt?.place ?? null, swap = swapFor(move, place), row = rowOf(st), next = nextBlock(st), at = lastDone(st), pain = at ? st.blocks[at.block].rows[at.row].pain : undefined;
   // It was made lighter or swapped, and it still hurts: lifting less again is no longer offered.
   const again = st.checking && (pain === 'same' || pain === 'worse');
-  const swapIt = <Choice key="swap" first={!again} testID="re2-swap" title={`Swap to ${INFO[swap.move].plain}`} text={swap.why} onPress={() => go({ type: 'swap' })}><Still move={swap.move} style={[s.picture, room.tall && !room.large && s.pictureTall]} /></Choice>;
+  const swapIt = <Choice key="swap" first={!again} testID="re2-swap" title={`Swap to ${INFO[swap.move].plain}`} text={swap.why} onPress={() => go({ type: 'swap' })}><Still move={swap.move} style={[s.picture, room.tall && !room.large && !again && s.pictureTall]} /></Choice>;
   const lighten = <Choice key="lighten" testID="re2-lighten" title="Make it lighter" text={`${targetText(lighter(move, row), move)}. It was ${targetText(row, move).replace(' reps', '')}`} onPress={() => go({ type: 'lighten' })} />;
   const skip = next ? <Choice key="skip" first={again && pain === 'same'} testID="re2-skip" title={`Skip ${INFO[move].plain}`} text={`Go on to ${INFO[next.move].plain}`} onPress={() => go({ type: 'skip' })} /> : null;
   const finish = <Choice key="finish" first={again && (pain === 'worse' || !next)} testID="re2-finish" title="Finish here" text={kept(doneSets(st))} onPress={() => go({ type: 'finish' })} />;
@@ -105,10 +105,11 @@ export function Paused({ s: st, go }: Props) {
   );
 }
 
-/** One movement in words: what was lifted and how it felt. */
-function told(b: State['blocks'][number]): string {
+/** One movement in words: what was lifted, and how it felt if every set was answered. */
+function told(b: State['blocks'][number], hurt: State['hurt']): string {
   const rows = b.rows.filter((r) => r.done), felt = rows.flatMap((r) => (r.felt ? [r.felt] : [])), same = rows.every((r) => r.reps === rows[0].reps && r.weight === rows[0].weight);
-  const feel = !felt.length ? '' : felt.every((f) => f === felt[0]) ? ` Felt ${felt[0]}.` : ` Felt ${felt.slice(0, -1).join(', ')}, then ${felt[felt.length - 1]}.`;
+  const sore = hurt?.move === b.move && b.rows.some((r) => r.pain) ? (hurt.place && hurt.place !== 'other' ? ` ${yours(hurt.place).replace('y', 'Y')} hurt.` : ' Something hurt.') : '';
+  const feel = felt.length < rows.length ? sore : felt.every((f) => f === felt[0]) ? ` Felt ${felt[0]}.` : ` Felt ${felt.slice(0, -1).join(', ')}, then ${felt[felt.length - 1]}.`;
   return `${sets(rows.length)}${same ? ` of ${targetText(rows[0], b.move)}` : `: ${rows.map((r) => targetText(r, b.move)).join(', ')}`}.${feel}`;
 }
 
@@ -128,7 +129,7 @@ export function Ended({ s: st, go }: Props) {
     <Page>
       {canGoOn(st) ? <Back go={go} to={{ type: 'back' }}>Back to the workout</Back> : null}
       <View style={s.coverWords}><T as="title" accessibilityRole="header">{left.length ? 'Finished for today' : 'All done'}</T></View>
-      <View style={s.did}>{did.map((b, i) => <View key={i} style={s.line}><T as="head">{INFO[b.move].name}</T><T color={c.soft}>{told(b)}</T></View>)}</View>
+      <View style={s.did}>{did.map((b, i) => <View key={i} style={s.line}><T as="head">{INFO[b.move].name}</T><T color={c.soft}>{told(b, hurt)}</T></View>)}</View>
       {left.length ? (
         <View>
           <T as="head">Not done today</T><T color={c.soft}>{left.map((x) => `${sets(x.sets)} of ${INFO[x.move].plain}`).join(', ')}</T>

@@ -6,19 +6,19 @@ import { createBody, type AnatomyHeader } from '../../../shared/figure3d/body';
 import { EXERCISE_FILES } from '../../../shared/figure3d/exercises';
 import { MotionPlayer } from '../../../shared/figure3d/player';
 import { readFigure, type FigureHeader } from '../../../../variants/d/body/asset';
-import { FormRenderer, type View } from '../../../../variants/d/body/renderer';
+import { FormRenderer } from '../../../../variants/d/body/renderer';
 import { SHOWS } from '../../../../variants/d/body/looks';
 import { moveInfo } from '../../../../variants/d/moves';
 import type { Move } from '../model';
-import { calmShader, LOOK, SHAPE } from './calm';
+import { LOOK } from '../tokens';
+import { calmShader, SHAPE } from './calm';
 
 const REPS = 2, SPEED = 0.8;
-export type Job = { move: Move; top: number; bottom: number };
 
 export class PersonEngine {
   readonly canvas = document.createElement('canvas');
   private readonly player: MotionPlayer; private readonly renderer: FormRenderer;
-  private raf = 0; private job: Job | null = null; private left = 0; private rep = 0; private stopped?: () => void;
+  private raf = 0; private move: Move | null = null; private left = 0; private rep = 0; private stopped?: () => void;
 
   constructor(figure: ReturnType<typeof readFigure>) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
@@ -34,33 +34,31 @@ export class PersonEngine {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.player.suspend(); else this.wake(); });
   }
   /** Draws at once, so moving to another screen never shows an empty frame. */
-  attach(el: HTMLElement, job: Job): void { el.append(this.canvas); this.set(job); this.player.advance(performance.now()); this.paint(job); }
-  detach(el: HTMLElement): void { if (this.canvas.parentElement === el) { this.canvas.remove(); this.job = null; this.player.pause(); } }
-  set(job: Job): void {
-    if (this.job?.move !== job.move) { this.player.pause(); this.left = 0; this.player.load(EXERCISE_FILES[job.move]); }
-    this.job = job; this.wake();
+  attach(el: HTMLElement, move: Move): void { el.append(this.canvas); this.set(move); this.player.advance(performance.now()); this.paint(); }
+  detach(el: HTMLElement): void { if (this.canvas.parentElement === el) { this.canvas.remove(); this.move = null; this.player.pause(); } }
+  set(move: Move): void {
+    if (this.move !== move) { this.player.pause(); this.left = 0; this.player.load(EXERCISE_FILES[move]); }
+    this.move = move; this.wake();
   }
   show(done: () => void): void { this.left = REPS; this.rep = this.player.frame.rep; this.stopped = done; this.player.play(); this.wake(); }
   /** Holds one moment of the movement, for someone who has asked for less motion. */
   hold(t: number): void { this.left = 0; this.player.pause(); this.player.seek(t); this.wake(); }
-  preload(move: Move): void { this.player.preload(EXERCISE_FILES[move]); }
 
-  private wake(): void { if (!this.raf && this.job) this.raf = requestAnimationFrame(this.tick); }
+  private wake(): void { if (!this.raf && this.move) this.raf = requestAnimationFrame(this.tick); }
   private readonly tick = (now: number): void => {
-    this.raf = 0; const job = this.job, p = this.player; if (!job || document.hidden) return;
+    this.raf = 0; const { move } = this, p = this.player; if (!move || document.hidden) return;
     p.advance(now);
-    if (this.left && p.frame.track?.id === job.move && p.frame.rep !== this.rep) {
+    if (this.left && p.frame.track?.id === move && p.frame.rep !== this.rep) {
       this.rep = p.frame.rep; this.left -= 1;
       if (!this.left) { p.pause(); p.seek(0); this.stopped?.(); this.stopped = undefined; }
     }
-    this.paint(job);
-    if (this.left || p.frame.opacity < 1 || p.frame.track?.id !== job.move) this.raf = requestAnimationFrame(this.tick); else p.suspend();
+    this.paint();
+    if (this.left || p.frame.opacity < 1 || p.frame.track?.id !== move) this.raf = requestAnimationFrame(this.tick); else p.suspend();
   };
-  private paint(job: Job): void {
+  private paint(): void {
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight, f = this.player.frame; if (!f.track || W < 2 || H < 2) return;
-    const [yaw, pitch, zoom] = moveInfo(f.track.id as Move).view, room = Math.max(80, H - job.top - job.bottom), r = this.renderer; r.follow(f);
-    const base: View = { x: 0, y: 0, w: W, h: room, yaw, pitch, zoom };
-    r.render(f, [{ ...base, h: H, distance: r.fit(base) * H / room, rise: 0.5 - (job.top + room / 2) / H }]);
+    const [yaw, pitch, zoom] = moveInfo(f.track.id as Move).view, r = this.renderer; r.follow(f);
+    r.render(f, [{ x: 0, y: 0, w: W, h: H, yaw, pitch, zoom }]);
     this.canvas.style.visibility = 'visible';
   }
 }

@@ -2,7 +2,7 @@
   "code": "RE2",
   "new": true,
   "title": "Between sets: how did that feel?",
-  "state": "draft",
+  "state": "ready",
   "summary": "After a set, one tap says easy, right or hard, and the next set changes in the log in front of you, with the reason and Undo beside it.",
   "changes": [
     "Tap Done, then Easy or Hard: the next weight changes where you log it, shows what it was, says why and offers Undo or more reps instead.",

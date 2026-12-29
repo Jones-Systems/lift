@@ -33,14 +33,17 @@ export function Flow({ initial }: { initial?: string }) {
 function Workout({ s: st, go }: { s: State; go: Go }) {
   const room = useRoom(), still = useReduceMotion(), asking = st.phase === 'rest', light = useRef(new Animated.Value(asking ? 1 : 0)).current;
   useEffect(() => { Animated.timing(light, { toValue: asking ? 1 : 0, duration: still ? 0 : ms.tone, useNativeDriver: false }).start(); }, [asking, light, still]);
+  // With large text the log starts below the edge of the screen, so an answer brings the change it made into view.
+  const page = useRef<ScrollView | null>(null), said = asking ? st.change?.text : undefined;
+  useEffect(() => { if (said && room.large) page.current?.scrollToEnd({ animated: !still }); }, [said, room.large, still]);
   const [on, down] = asking ? [c.ink, c.quietDown] : [c.onDeep, c.onDeepDown];
   return (
     <Animated.View style={[s.fill, { backgroundColor: light.interpolate({ inputRange: [0, 1], outputRange: [c.deep, c.quiet] }) }]}>
-      <ScrollView contentContainerStyle={s.above} bounces={false}>
+      <ScrollView ref={page} contentContainerStyle={s.above} bounces={false}>
         <View style={[s.above, { paddingTop: room.top }]}>
           <Head s={st} go={go} on={on} />
           {asking ? <Question s={st} go={go} across={!room.tall && !room.large} /> : <Movement s={st} large={room.large} />}
-          <View style={s.ways}>
+          <View style={[s.ways, room.large && s.waysLarge]}>
             <Tap onPress={() => go({ type: 'open', cover: 'hurts' })} testID="re2-hurts-open" style={s.way} down={down}><T as="strong" color={on}>Something hurts</T></Tap>
             <Tap onPress={() => go({ type: 'open', cover: 'stop' })} testID="re2-stop-open" style={s.way} down={down}><T as="strong" color={on}>I need to stop</T></Tap>
           </View>
@@ -108,9 +111,10 @@ function Movement({ s: st, large }: { s: State; large: boolean }) {
   return (
     <>
       <Person move={move} label={`A person doing a ${INFO[move].plain}`} showing={show.times} still={still} style={large ? s.stageLarge : s.stage} onStopped={() => setShow((was) => ({ ...was, playing: false }))} />
-      <View style={s.cue}>
-        <T as="head" color={c.onDeep} style={s.cueWords}>{cueOf(move, st.row)}</T>
-        {show.playing ? null : <Tap onPress={() => setShow((was) => ({ move, times: was.times + 1, playing: true }))} testID="re2-show" style={s.again} fill={c.onDeepQuiet} down={c.onDeepDown}><T as="strong" color={c.onDeep}>Show me</T></Tap>}
+      <View style={[s.cue, large && s.cueLarge]}>
+        <T as="strong" color={c.onDeep} style={large ? s.cueWordsLarge : s.cueWords}>{cueOf(move, st.row)}</T>
+        {/* Its place is kept while the movement plays, so the cue never re-wraps. */}
+        <Tap disabled={show.playing} onPress={() => setShow((was) => ({ move, times: was.times + 1, playing: true }))} testID="re2-show" style={[s.again, show.playing && s.gone]} fill={c.onDeepQuiet} down={c.onDeepDown}><T as="strong" color={c.onDeep}>Show me</T></Tap>
       </View>
     </>
   );
@@ -126,7 +130,7 @@ function Log({ s: st, go, bottom, large }: { s: State; go: Go; bottom: number; l
         {block.rows.map((r, i) => {
           const on = i === at, state = r.done ? wordOf(r) : i === st.row ? (st.phase === 'set' ? 'Now' : 'Next') : r.weight === null ? `${r.reps} reps` : `${r.weight} lb`;
           return (
-            <Tap key={i} disabled={!r.done && !(fixing && i === st.row)} onPress={() => go({ type: 'fix', row: r.done && i !== st.fixing ? i : null })} testID={`re2-set-${i + 1}`} style={s.set} fill={on ? c.quiet : c.clear} on={on}
+            <Tap key={i} disabled={!r.done && !(fixing && i === st.row)} onPress={() => go({ type: 'fix', row: r.done && i !== st.fixing ? i : null })} testID={`re2-set-${i + 1}`} style={[s.set, large && s.setLarge]} fill={on ? c.quiet : c.clear} on={on}
               label={`Set ${i + 1}, ${r.done ? `${targetText(r, move)}, ${state}` : state}`} hint={r.done ? 'Correct this set' : undefined}>
               <T as="note" color={on || r.done ? c.ink : c.soft}>{`Set ${i + 1}`}</T><T as="note" color={c.soft} numberOfLines={1}>{state}</T>
             </Tap>

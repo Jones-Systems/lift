@@ -1,17 +1,7 @@
-// How the shared 3D person is dressed and lit in this flow: plain clothes, even light, one flat tone behind, and nothing
-// else in the picture but the equipment being lifted. The body, its poses and the drawing code are the app's own; only the
-// colours and the painted face are set here.
-import type { Look } from '../../../../variants/d/body/looks';
+// The shape and the painted face of the 3D person in this flow. The body, its poses and the drawing code are the app's own.
+// The clothes and the light are in tokens.ts.
 import type { Shape } from '../../../../variants/d/body/surface';
 
-export const TONE = '#1f4a44';
-const none = ['#000000', '#000000', '#000000'] as const;
-export const LOOK: Look = {
-  sky: [TONE, TONE], disc: '#9fbab4', mat: TONE, matEdge: TONE, main: none, help: none, halo: ['#000000', '#000000'],
-  skin: '#c39275', blush: '#a8705c', hair: '#8f8a84', face: '#3a302c', top: '#dbe3e0', trim: '#c9d3d0', shorts: '#64808c',
-  sock: '#c39275', shoe: '#e6e7e2', sole: '#dfe0db', shadeTint: '#76797f', shadow: '#0b2521', shade: 0.42,
-  steel: '#c9d2d2', plate: '#8fa39f', plateInner: '#a9b9b5', bench: '#8fa39f',
-};
 export const SHAPE: Shape = { definition: 0.42, mass: -0.05 };
 
 /** Natural head size, and a quiet face painted where the sculpt has its own eyes, brows and mouth. */

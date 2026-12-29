@@ -11,7 +11,7 @@ export type Pain = 'fine' | 'same' | 'worse';
 export type Place = 'knee' | 'hip' | 'back' | 'shoulder' | 'other';
 export type Target = { reps: number; weight: Weight };
 export type SetRow = Target & { done: boolean; /** What was asked for, once it is done. */ asked?: Target; felt?: Felt; pain?: Pain };
-export type Block = { move: Move; rows: SetRow[]; insteadOf?: Move };
+export type Block = { move: Move; rows: SetRow[]; insteadOf?: Move; /** Something hurt here, so nothing gets heavier today. */ careful?: boolean };
 export type Phase = 'set' | 'rest' | 'ready' | 'paused' | 'finish' | 'saved';
 /** What just changed, in words, and the state Undo goes back to. */
 export type Change = { text: string; undo: State | null; /** Numbers before the change, shown beside the new ones. */ was?: Target; /** The other way to act on the same answer. */ other?: 'reps' | 'weight' };
@@ -77,6 +77,7 @@ const PLAN: readonly (readonly [Move, number])[] = [['back-squat', 4], ['bench-p
 export function start(): State {
   const blocks = PLAN.map(([move, sets]) => ({ move, rows: rows(move, sets) }));
   blocks[0].rows[0] = { ...blocks[0].rows[0], done: true, felt: 'right', asked: { reps: 8, weight: 95 } };
+  blocks[0].rows[1] = { ...blocks[0].rows[1], asked: { reps: 8, weight: 95 } };
   return { blocks, block: 0, row: 1, phase: 'set', cover: null, fixing: null, change: null, base: null, rest: 0, rest0: REST, hurt: null, checking: false, lastSet: false, leftover: null, remember: true, pausedFrom: 'set', planned: PLAN.map(([move, sets]) => ({ move, sets })) };
 }
 
@@ -103,10 +104,11 @@ const aim = (s: State, t: Target): State => ({ ...s, blocks: s.blocks.map((b, i)
 const amount = (n: number, word: string) => `${n} ${word}`;
 
 /** How an answer changes the next set, and the reason in one sentence. */
-export function adjust(move: Move, base: Target, felt: Felt, set: number, did: SetRow, by: 'weight' | 'reps'): { target: Target; text: string; other?: 'reps' | 'weight' } {
+export function adjust(move: Move, base: Target, felt: Felt, set: number, did: SetRow, by: 'weight' | 'reps', careful = false): { target: Target; text: string; other?: 'reps' | 'weight' } {
   const { step } = INFO[move], short = did.asked ? did.reps < did.asked.reps : false, said = `Set ${set} felt ${felt}`;
   if (felt === 'right') return { target: base, text: `${said}, so the next set stays the same.` };
   if (felt === 'easy' && short) return { target: base, text: `You did ${did.reps} of ${did.asked!.reps} reps, so the weight stays.` };
+  if (felt === 'easy' && careful) return { target: base, text: `${said}. It hurt earlier, so the weight stays.` };
   const up = felt === 'easy', weight = base.weight === null ? null : stepped(move, base.weight, up ? 1 : -1), heavy = weight !== base.weight;
   if (by === 'weight' && heavy) return { target: { ...base, weight }, text: `${said}, so ${weight === null ? 'no weight' : amount(step, up ? 'lb more' : 'lb less')}.`, other: 'reps' };
   const change = Math.min(2, up ? 2 : base.reps - 1), target = { ...base, reps: base.reps + (up ? change : -change) };
@@ -147,16 +149,17 @@ export function reduce(s: State, a: Action): State {
     case 'start': {
       if (s.phase !== 'rest' && s.phase !== 'ready') return s;
       const { reps, weight } = rowOf(s);
-      return { ...setRow(s, s.block, s.row, { asked: { reps, weight } }), phase: 'set', change: null, base: null, fixing: null, rest: 0 };
+      return { ...setRow(s, s.block, s.row, { asked: { reps, weight } }), phase: 'set', change: null, base: null, fixing: null, rest: 0, checking: s.checking && !blockOf(s).rows.some((r) => r.pain === 'fine') };
     }
     case 'felt': {
       const at = lastDone(s); if (s.phase !== 'rest' || !at) return s;
       const did = s.blocks[at.block].rows[at.row], marked = setRow(s, at.block, at.row, { felt: a.felt }), from = at.block !== s.block;
       const said = s.blocks[at.block].move, base = s.base ?? (from ? { reps: did.asked?.reps ?? did.reps, weight: did.weight } : { reps: rowOf(s).reps, weight: rowOf(s).weight });
-      const { target, text, other } = adjust(said, base, a.felt, at.row + 1, did, a.by ?? 'weight');
+      const { target, text, other } = adjust(said, base, a.felt, at.row + 1, did, a.by ?? 'weight', s.blocks[at.block].careful);
       const changed = target.reps !== base.reps || target.weight !== base.weight;
       // The movement is finished: there is no next set to change today, so the answer is for next time.
-      if (from) return { ...marked, base, change: { text: changed ? `${text.replace(/\.$/, '')} next time you do ${INFO[said].plain}.` : `Noted. ${INFO[said].name} stays the same next time.`, undo: null } };
+      const stays = `${INFO[said].name} stays the same next time.`;
+      if (from) return { ...marked, base, change: changed ? { text: `${text.replace(/\.$/, '')} next time.`, undo: { ...before(marked), base, change: { text: stays, undo: null } } } : { text: a.felt === 'easy' ? text : stays, undo: null } };
       const aimed = aim(marked, target);
       return { ...aimed, base, fixing: null, change: { text, other, was: changed ? base : undefined, undo: changed ? { ...before(aim(marked, base)), base, change: { text: `Set ${s.row + 1} is back to ${targetText(base, move)}.`, undo: null } } : null } };
     }
@@ -174,7 +177,11 @@ export function reduce(s: State, a: Action): State {
       if (s.fixing !== null || s.phase === 'set') return setRow(s, s.block, at, { reps, weight });
       return { ...aim(s, { reps, weight }), base: null, change: s.phase === 'ready' && s.change ? { ...s.change, was: undefined } : null };
     }
-    case 'fix': return { ...s, fixing: a.row };
+    case 'fix': {
+      const at = lastDone(s), felt = at && s.blocks[at.block].rows[at.row].felt, open: State = { ...s, fixing: a.row };
+      // A corrected set is judged again, so the next one always follows what was really done.
+      return a.row === null && felt && s.phase === 'rest' && s.change?.undo ? reduce(open, { type: 'felt', felt }) : open;
+    }
     case 'more-rest': return { ...s, rest: s.rest + 30 };
     case 'tick': return s.rest > 0 && (s.phase === 'rest' || s.phase === 'ready') && s.cover !== 'help' ? { ...s, rest: s.rest - 1 } : s;
     case 'open': return { ...s, cover: a.cover, fixing: null };
@@ -182,14 +189,15 @@ export function reduce(s: State, a: Action): State {
     case 'place': return { ...s, hurt: { place: s.hurt?.place === a.place ? null : a.place, move } };
     case 'swap': {
       const to = swapFor(move, s.hurt?.place ?? null).move, left = setsLeft(s), kept = blockOf(s).rows.filter((r) => r.done);
-      const fresh: Block = { move: to, insteadOf: blockOf(s).insteadOf ?? move, rows: rows(to, left) }, old: Block = { ...blockOf(s), rows: kept };
+      const fresh: Block = { move: to, insteadOf: blockOf(s).insteadOf ?? move, careful: true, rows: rows(to, left) }, old: Block = { ...blockOf(s), rows: kept };
       const blocks = [...s.blocks.slice(0, s.block), ...(kept.length ? [old] : []), fresh, ...s.blocks.slice(s.block + 1)];
       const hurt = s.hurt ?? { place: null, move };
       return { ...s, hurt, blocks, block: s.block + (kept.length ? 1 : 0), row: 0, cover: null, fixing: null, phase: 'ready', rest: breath(s), base: null, checking: true, change: { text: `${INFO[to].name} instead${because({ ...s, hurt })}.`, undo: before(s) } };
     }
     case 'lighten': {
       const row = rowOf(s), was = { reps: row.reps, weight: row.weight }, hurt = s.hurt ?? { place: null, move };
-      return { ...aim(s, { ...lighter(move, was) }), hurt, cover: null, fixing: null, phase: 'ready', rest: breath(s), base: null, checking: true, change: { text: `Lighter${because({ ...s, hurt })}.`, was, undo: before(s) } };
+      const eased = aim(s, lighter(move, was));
+      return { ...eased, blocks: eased.blocks.map((b, i) => (i === s.block ? { ...b, careful: true } : b)), hurt, cover: null, fixing: null, phase: 'ready', rest: breath(s), base: null, checking: true, change: { text: `Lighter${because({ ...s, hurt })}.`, was, undo: before(s) } };
     }
     case 'skip': {
       const next = nextBlock(s); if (!next) return reduce(s, { type: 'finish' });
