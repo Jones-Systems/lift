@@ -1,0 +1,28 @@
+{
+  "code": "TO2",
+  "new": true,
+  "title": "Your week, then today",
+  "state": "ready",
+  "summary": "The week is the control: tap a day to see it below, slide a workout to another day, and the rest of the week makes room.",
+  "changes": [
+    "Slide today's Lower along the week. The other days make room while you hold it, and the line above says what would change.",
+    "Or tap Move. Each day says what it would do to the rest of the week before you choose it.",
+    "Undo sits beside what just changed, and takes you back one change at a time. Move something back, and what made room for it goes back too.",
+    "Tap Monday, which was missed. Leave it alone, add it back where it fits, or say you did it.",
+    "Tap Thursday to keep it free or add something. Start today's workout, stop half way, and the week keeps your place."
+  ],
+  "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output: apps/form/dist)",
+  "screens": [
+    { "title": "Today in the week", "path": "?gallery=1&page=flow-to2&chrome=0" },
+    { "title": "A movement opened in place", "path": "?gallery=1&page=flow-to2&chrome=0&state=detail" },
+    { "title": "Choosing another day", "path": "?gallery=1&page=flow-to2&chrome=0&state=moving" },
+    { "title": "After a move", "path": "?gallery=1&page=flow-to2&chrome=0&state=moved" },
+    { "title": "A missed day", "path": "?gallery=1&page=flow-to2&chrome=0&state=missed" },
+    { "title": "A free day", "path": "?gallery=1&page=flow-to2&chrome=0&state=free" },
+    { "title": "Two things on one day", "path": "?gallery=1&page=flow-to2&chrome=0&state=shared" },
+    { "title": "A day that is done", "path": "?gallery=1&page=flow-to2&chrome=0&state=done" },
+    { "title": "The workout", "path": "?gallery=1&page=flow-to2&chrome=0&state=workout" },
+    { "title": "Back in the week, half way", "path": "?gallery=1&page=flow-to2&chrome=0&state=paused" },
+    { "title": "Workout finished", "path": "?gallery=1&page=flow-to2&chrome=0&state=finished" }
+  ]
+}
