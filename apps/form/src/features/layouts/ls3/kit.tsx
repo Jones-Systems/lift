@@ -1,6 +1,6 @@
 // Small shared parts: text at any size, buttons, steppers, sideways sets and quiet motion. Each version arranges these its
 // own way and may restyle them.
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from '../../shared/icons';
@@ -48,7 +48,7 @@ export function Stepper({ name, value, onStep, color = C.ink, bg = C.mist, big, 
     <View style={k.stepper}>
       <IconBtn icon="minus" label={`Less: ${name}`} onPress={() => onStep(-1)} bg={bg} color={color} size={size} disabled={min} />
       <View accessible accessibilityLabel={`${name}: ${value}`} accessibilityLiveRegion="polite" style={{ flex: 1, alignItems: 'center' }}>
-        <T kind={big ? 'hero' : 'strong'} size={big} color={color} max={1.5} lines={1}>{value}</T>
+        <T kind={big ? 'hero' : 'strong'} size={big ?? 21} line={big ? undefined : 26} color={color} max={1.3} lines={1}>{value}</T>
         <T kind="small" color={color} max={1.5} lines={1}>{name}</T>
       </View>
       <IconBtn icon="plus" label={`More: ${name}`} onPress={() => onStep(1)} bg={bg} color={color} size={size} />
@@ -100,11 +100,11 @@ export function Sets({ f, color = C.ink, bg = C.mist, done = C.green, onDone = C
   );
 }
 /** What just changed, with Undo beside it. Keeps its height when empty, so nothing below moves. */
-export function Undo({ f, color = C.soft, link = C.green, height = 44, style, only }: { f: Flow; color?: string; link?: string; height?: number; style?: StyleProp<ViewStyle>; only?: (says: string) => boolean }) {
+export function Undo({ f, color = C.soft, link = C.green, height = 44, style, only, brief }: { f: Flow; color?: string; link?: string; height?: number; style?: StyleProp<ViewStyle>; only?: (says: string) => boolean; /** Just "Saved", where there is little room. */ brief?: boolean }) {
   const u = f.s.undo && (!only || only(f.s.undo.says)) ? f.s.undo : null;
   return (
     <View style={[{ minHeight: height, flexDirection: 'row', alignItems: 'center', gap: 4 }, style]}>
-      {u ? <><T kind="small" color={color} live style={{ flexShrink: 1 }}>{u.says}</T><Btn label="Undo" look="plain" fg={link} tall={44} onPress={() => f.act({ type: 'undo' })} /></> : null}
+      {u ? <><T kind="small" color={color} live style={{ flexShrink: 1 }}>{brief ? 'Saved' : u.says}</T><Btn label="Undo" look="plain" fg={link} tall={44} onPress={() => f.act({ type: 'undo' })} /></> : null}
     </View>
   );
 }
@@ -144,8 +144,10 @@ export function useGlide(to: number, ms = 420): Animated.Value {
   useEffect(() => { if (calm) v.setValue(to); else Animated.timing(v, { toValue: to, duration: ms, easing: Easing.inOut(Easing.cubic), useNativeDriver: false }).start(); }, [to, calm, ms, v]);
   return v;
 }
+/** Showing the movement: `show` when someone asks, `auto` when a set starts, which reduced motion turns off. */
+export function useCue(): { cue: number; show: () => void; auto: () => void } { const { calm } = useSettings(), [cue, setCue] = useState(0), show = () => setCue((c) => c + 1); return { cue, show, auto: () => { if (!calm) show(); } }; }
 export function Row({ children, gap = 12, style }: { children: ReactNode; gap?: number; style?: StyleProp<ViewStyle> }) { return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>; }
-export function usePhone(): { width: number; height: number } { const d = useWindowDimensions(); return { width: Math.min(d.width, 440), height: d.height }; }
+export function usePhone(): { width: number; height: number } { const d = useWindowDimensions(); return { width: d.height < 500 ? d.width : Math.min(d.width, 440), height: d.height }; }
 export { Icon };
 
 const k = StyleSheet.create({

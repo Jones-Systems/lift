@@ -60,6 +60,12 @@ export const galleryPages: readonly GalleryPage[] = [
     Component: OnboardingV3Gallery,
   },
   {
+    id: 'layouts-ls3',
+    title: 'Exercise snacks, standard',
+    description: 'Ten working versions of five-minute exercise snacks, opened with &v=1 to &v=10, from one invented workday.',
+    Component: LS3Page,
+  },
+  {
     id: 'body-assessment',
     title: 'Body assessment',
     description: 'The Body Measure page with rejected answers and the Results page with a ratio card and a gap card, from invented measurements, at any text size and motion setting.',
@@ -82,12 +88,6 @@ export const galleryPages: readonly GalleryPage[] = [
     title: 'Community and feedback',
     description: 'Community with an invented group, the feature request board and the bug report flow, answered from memory.',
     Component: CommunityFeedbackGallery,
-  },
-  {
-    id: 'layouts-ls3',
-    title: 'Exercise snacks, standard',
-    description: 'Ten working versions of five-minute exercise snacks, opened with &v=1 to &v=10, from one invented workday.',
-    Component: LS3Page,
   },
 ];
 

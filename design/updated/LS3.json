@@ -7,11 +7,14 @@
   "changes": [
     "1: The 3D person fills the screen and one deck at your thumb never moves; adds an easier or harder way.",
     "2: The workday runs down the page and the snack opens inside a free gap; adds quiet movements for meetings you only listen to.",
-    "3: A conversation with Coach; adds logging in your own words.",
+    "3: Everything on one page, where tapping a set logs it at once; adds writing down one you already did.",
     "4: Tonight above, now below; adds borrowing sets from tonight's workout.",
     "5: Offered, logged and finished on the lock screen; adds reminder rules as one sentence you change by tapping.",
     "6: One question or one number per screen; adds tap-anywhere rep counting.",
-    "7: A plan of your places, where the one you tap grows into the logger; adds snacks tied to a habit."
+    "7: Propped up sideways; adds hands-free work and rest that log themselves, readable from across the room.",
+    "8: Design version of the workday, as one continuous band of changing light.",
+    "9: Design version of the stage, in deep green with one light and very large numbers.",
+    "10: Design version of borrowing sets, in large lettering on paper with no filled boxes."
   ],
   "build": {
     "command": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist",
@@ -27,7 +30,7 @@
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=2"
     },
     {
-      "title": "3. A conversation with Coach",
+      "title": "3. Everything on one page, one tap logs",
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=3"
     },
     {
@@ -43,8 +46,20 @@
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=6"
     },
     {
-      "title": "7. A plan of where you are",
+      "title": "7. Propped up sideways, hands free",
       "path": "?gallery=1&page=layouts-ls3&chrome=0&v=7"
+    },
+    {
+      "title": "8. Your workday as changing light",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=8"
+    },
+    {
+      "title": "9. Dark studio, one light",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=9"
+    },
+    {
+      "title": "10. Ink on paper, sets as numerals",
+      "path": "?gallery=1&page=layouts-ls3&chrome=0&v=10"
     }
   ]
 }

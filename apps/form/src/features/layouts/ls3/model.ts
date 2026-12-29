@@ -119,10 +119,10 @@ export const planText = (s: State): string => (s.mode === 'time' ? (s.sets === 1
 /** How long a number of sets takes as a snack. */
 export const snackMinutes = (sets: number): number => Math.round(sets * 2.5);
 /** Free moments still ahead today that fit the reminders, first one first. */
-export function moments(s: State, after = 640): number[] {
+export function moments(s: State, after = 640, all = false): number[] {
   const { on, paused, free, most, to } = s.reminders; if (!on || paused !== 'no') return [];
   const end = to === '12:00 PM' ? 720 : to === '3:00 PM' ? 900 : 1020;
-  return DAY.filter((b) => b.name === null && b.from > after && b.from < end && b.to - b.from >= free).map((b) => b.from).slice(0, Math.max(0, most - 1));
+  return DAY.filter((b) => b.name === null && b.from > after && b.from < end && b.to - b.from >= free).map((b) => b.from).slice(0, Math.max(0, all ? most : most - 1));
 }
 export const cueNow = (s: State): string => (s.way === 'easier' ? SNACKS[s.snack].easier : s.way === 'harder' ? SNACKS[s.snack].harder : SNACKS[s.snack].cues[Math.min(s.done.length, 2)]);
 

@@ -11,16 +11,22 @@ import { V4 } from './versions/V4';
 import { V5 } from './versions/V5';
 import { V6 } from './versions/V6';
 import { V7 } from './versions/V7';
+import { V8 } from './versions/V8';
+import { V9 } from './versions/V9';
+import { V10 } from './versions/V10';
 
 export type VersionProps = { f: Flow };
 export const VERSIONS: readonly { title: string; View: ComponentType<VersionProps> }[] = [
   { title: '1. Person on stage, controls at your thumb', View: V1 },
   { title: '2. Your workday, with room in it', View: V2 },
-  { title: '3. A conversation with Coach', View: V3 },
+  { title: '3. Everything on one page, one tap logs', View: V3 },
   { title: '4. Tonight above, now below', View: V4 },
   { title: '5. All on the lock screen', View: V5 },
   { title: '6. One question, then one number', View: V6 },
-  { title: '7. A plan of where you are', View: V7 },
+  { title: '7. Propped up sideways, hands free', View: V7 },
+  { title: '8. Your workday as changing light', View: V8 },
+  { title: '9. Dark studio, one light', View: V9 },
+  { title: '10. Ink on paper, sets as numerals', View: V10 },
 ];
 
 const query = (): URLSearchParams => { try { return new URLSearchParams(Platform.OS === 'web' ? window.location.search : ''); } catch { return new URLSearchParams(); } };
@@ -43,7 +49,7 @@ export function LS3Version({ index, state = null, scale = 1, motion = null }: { 
   return (
     <SettingsContext.Provider value={settings}>
       <View testID={`ls3-v${index + 1}`} style={{ flex: 1, backgroundColor: C.paper, alignItems: 'center' }}>
-        <View style={{ flex: 1, width: '100%', maxWidth: 440, overflow: 'hidden' }}><Version f={f} /></View>
+        <View style={{ flex: 1, width: '100%', maxWidth: phone.height < 500 ? undefined : 440, overflow: 'hidden' }}><Version f={f} /></View>
       </View>
     </SettingsContext.Provider>
   );

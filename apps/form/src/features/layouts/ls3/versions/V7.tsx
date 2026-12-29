@@ -1,72 +1,77 @@
-// 7. A plan of where you are. Four places fill the screen; the one you tap grows to take all of it and becomes the logger,
-// and shrinks back when you leave. New here: tie a snack to something you already do, such as making coffee.
-import { useState } from 'react';
-import { Animated, View } from 'react-native';
+// 7. Propped up sideways. You set five minutes in portrait, stand the phone on its side and step back: work and rest follow
+// each other and log themselves, in type you can read from across the room. New here: hands-free snacks.
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { Figure } from '../Figure';
-import { Amount, Btn, C, Enter, IconBtn, logButton, ModeSwitch, Row, Sets, T, Tap, Undo, useGlide, useSettings, useTop, Weight } from '../kit';
-import { cueNow, didText, lengthText, movesBody, planText, SNACKS, tonight, type Flow, type SnackId } from '../model';
+import { Btn, C, Enter, Page, Row, T, Tap, Undo, useCue, useSettings, useTop } from '../kit';
+import { didText, ORDER, SNACKS, tonight, type Flow } from '../model';
+import type { MoveId } from '../moves';
 
-type Place = { id: string; name: string; snack: SnackId; habit: string; ask: string; bg: string; fg: string; soft: string; pale: string; mat: string };
-const PLACES: readonly Place[] = [
-  { id: 'kitchen', name: 'Kitchen', snack: 'calf', habit: 'while the kettle boils', ask: 'When I make coffee', bg: C.sand, fg: C.ink, soft: C.soft, pale: '#fbf7ee', mat: '#e0d8c6' },
-  { id: 'stairs', name: 'Stairs', snack: 'stairs', habit: 'on your way up', ask: 'After I’ve been out', bg: C.mist, fg: C.ink, soft: C.soft, pale: C.paper, mat: '#cddbdc' },
-  { id: 'desk', name: 'Desk', snack: 'squat', habit: 'before you sit back down', ask: 'When a call ends', bg: C.green, fg: C.onDark, soft: '#d5e6e0', pale: 'rgba(252,251,247,0.16)', mat: '#0a5f4f' },
-  { id: 'living', name: 'Living room', snack: 'pushup', habit: 'before you turn the TV on', ask: 'Before I sit down', bg: '#c9ddd3', fg: C.ink, soft: C.soft, pale: '#e4efe9', mat: '#b5cdc1' },
-];
+type Phase = 'ready' | 'work' | 'rest';
+const RESTS = [30, 60, 90], WORKS = [30, 40, 60], READY = 8;
 
 export function V7({ f }: { f: Flow }) {
-  const { s, act } = f, { height } = useSettings(), space = useTop(), [open, setOpen] = useState<string | null>(s.view === 'offer' ? null : 'desk');
-  const top = useGlide(open === null ? 0.5 : open === 'kitchen' || open === 'stairs' ? 1 : 0), leftTop = useGlide(open === 'stairs' ? 0 : open === 'kitchen' ? 1 : 0.6), leftLow = useGlide(open === 'living' ? 0 : open === 'desk' ? 1 : 0.52);
-  const share = (v: Animated.Value, second = false) => v.interpolate({ inputRange: [0, 1], outputRange: second ? ['100%', '0%'] : ['0%', '100%'] });
-  const body = height - (open ? 0 : 124 + space.top - 50), pick = (p: Place) => { act({ type: 'choose', snack: p.snack }); setOpen(p.id); };
-  const area = (p: Place) => open === p.id ? <Room key={p.id} f={f} p={p} close={() => { if (s.view === 'doing') act({ type: 'stop' }); if (s.view === 'done' || s.view === 'later') act({ type: 'again' }); setOpen(null); }} /> : open ? null : (
-    <Tap key={p.id} label={`${p.name}. ${SNACKS[p.snack].name} ${p.habit}`} onPress={() => pick(p)} style={{ flex: 1, padding: 18, justifyContent: 'space-between', minWidth: 130 }}>
-      <T kind="head" color={p.fg}>{p.name}</T>
-      <View style={{ gap: 2 }}><T kind="strong" color={p.fg}>{SNACKS[p.snack].name}</T><T kind="small" color={p.soft}>{p.habit}</T></View>
-    </Tap>
+  const { s, act } = f, { height } = useSettings(), short = height < 740, [rest, setRest] = useState(60), move = s.snack as MoveId, snack = SNACKS[move], { cue, show } = useCue(), total = READY + s.sets * s.seconds + (s.sets - 1) * rest;
+  if (s.view !== 'offer' && s.view !== 'later') return <Side f={f} rest={rest} />;
+  const pick = <V extends number>(label: string, list: readonly V[], value: number, set: (v: V) => void) => (
+    <Row style={{ justifyContent: 'space-between' }}><T kind="strong">{label}</T><Row gap={6}>{list.map((v) => <Tap key={v} role="radio" chosen={v === value} label={`${label} ${v} seconds`} onPress={() => set(v)} style={{ width: 62, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: v === value ? C.ink : C.mist }}><T kind="strong" color={v === value ? C.onDark : C.ink} max={1.4}>{v}</T></Tap>)}</Row></Row>
   );
+  const strip = [{ kind: 'rest', n: READY }, ...Array.from({ length: s.sets * 2 - 1 }, (_, i) => (i % 2 ? { kind: 'rest', n: rest } : { kind: 'work', n: s.seconds }))];
   return (
-    <View style={{ flex: 1, backgroundColor: C.paper }}>
-      {open ? null : <View style={{ paddingTop: space.top, paddingHorizontal: 20, height: 124 + space.top - 50 }}><T kind="title" size={34} header max={1.4}>Where are you?</T><Undo f={f} only={(t) => t.startsWith('Stopped')} /></View>}
-      <View style={{ flex: 1, minHeight: body }}>
-        <Animated.View style={{ flexDirection: 'row', height: share(top), overflow: 'hidden' }}>
-          {PLACES.slice(0, 2).map((p, i) => <Animated.View key={p.id} style={{ width: share(leftTop, i === 1), backgroundColor: p.bg, overflow: 'hidden' }}>{area(p)}</Animated.View>)}
-        </Animated.View>
-        <Animated.View style={{ flexDirection: 'row', height: share(top, true), overflow: 'hidden' }}>
-          {PLACES.slice(2).map((p, i) => <Animated.View key={p.id} style={{ width: share(leftLow, i === 1), backgroundColor: p.bg, overflow: 'hidden' }}>{area(p)}</Animated.View>)}
-        </Animated.View>
+    <Page pad={22}>
+      <Enter on={s.view} style={{ gap: 4 }}>
+        <T kind="title" size={short ? 32 : 36} header>{s.done.length ? didText(s) : 'Prop it up, step back'}</T>
+        <T color={C.soft}>{s.done.length ? (s.counts ? `Tonight is now ${tonight(s).minutes} minutes.` : 'Tonight stays at 33 minutes.') : 'Lean your phone on its side. It keeps time and saves each set for you.'}</T>
+      </Enter>
+      <View style={{ flexGrow: 1, minHeight: 170, marginHorizontal: -22 }}><Figure move={move} bg={C.paper} mat={C.mist} cue={cue} label={`3D person doing ${snack.name.toLowerCase()}`} /><Btn label="Show me" look="plain" icon="play" tall={44} style={{ position: 'absolute', right: 14, bottom: 0 }} onPress={show} /></View>
+      <View style={{ gap: short ? 10 : 16 }}>
+        <Row gap={6} style={{ flexWrap: 'wrap' }}>{ORDER.map((m) => <Tap key={m} role="radio" chosen={m === move} label={SNACKS[m].name} onPress={() => act({ type: 'choose', snack: m })} style={{ minHeight: 48, borderRadius: 24, paddingHorizontal: 15, justifyContent: 'center', backgroundColor: m === move ? C.ink : C.mist }}><T kind="smallStrong" color={m === move ? C.onDark : C.ink}>{SNACKS[m].name}</T></Tap>)}</Row>
+        {pick('Work, seconds', WORKS, s.seconds, (v) => act({ type: 'set', patch: { seconds: v } }))}
+        {pick('Rest, seconds', RESTS, rest, setRest)}
+        <View accessible accessibilityLabel={`${s.sets} sets, ${Math.round(total / 6) / 10} minutes in all`} style={{ gap: 6 }}>
+          <Row gap={3}>{strip.map((p, i) => <View key={i} style={{ flexGrow: p.n, height: 14, borderRadius: 7, backgroundColor: p.kind === 'work' ? C.green : C.mistDeep }} />)}</Row>
+          <T kind="small" color={C.soft}>{s.sets} sets, {Math.floor(total / 60)} min {total % 60} sec in all</T>
+        </View>
+        <Row gap={8}><Btn label={s.sets === 2 ? 'Add a set' : 'Back to 2 sets'} look="soft" tall={58} style={{ flex: 2, paddingHorizontal: 8 }} onPress={() => act({ type: 'set', patch: { sets: s.sets === 2 ? 3 : 2 } })} /><Btn label="Start" tall={58} style={{ flex: 3 }} onPress={() => { const sets = s.sets, seconds = s.seconds; act({ type: 'choose', snack: move }); act({ type: 'set', patch: { mode: 'time', sets, seconds } }); act({ type: 'start' }); }} /></Row>
+        <Undo f={f} height={0} only={(t) => t.startsWith('Stopped')} />
       </View>
-    </View>
+    </Page>
   );
 }
 
-function Room({ f, p, close }: { f: Flow; p: Place; close: () => void }) {
-  const { s, act, left } = f, { height } = useSettings(), space = useTop(), short = height < 740, [cue, setCue] = useState(0), [tied, setTied] = useState(false), main = logButton(f), snack = SNACKS[s.snack], t = tonight(s), dark = p.id === 'desk';
-  const doing = s.view === 'doing', done = s.view === 'done' || s.view === 'later', solid = dark ? { bg: C.paper, fg: C.ink } : { bg: C.green, fg: C.onDark };
+/** The sideways screen. On an upright phone it is drawn on its side; on a phone already turned it simply fills the screen. */
+function Side({ f, rest }: { f: Flow; rest: number }) {
+  const { s, act, left, running } = f, { width, height } = useSettings(), space = useTop(), upright = width < height, W = upright ? height : width, H = upright ? width : height, snack = SNACKS[s.snack], move = s.snack as MoveId, { cue, auto } = useCue();
+  const n = s.done.length, over = s.view === 'done', [phase, setPhase] = useState<Phase>(n ? 'rest' : 'ready'), [wait, setWait] = useState(n ? rest : READY), [held, setHeld] = useState(false), seen = useRef(n);
+  // A saved set leads to a rest; taking it back leads to that set again.
+  useEffect(() => { if (n === seen.current) return; const more = n > seen.current; seen.current = n; setPhase(more ? 'rest' : 'ready'); setWait(more ? rest : READY); }, [n, rest]);
+  useEffect(() => {
+    if (over || held || phase === 'work') return undefined;
+    if (wait <= 0) { setPhase('work'); act({ type: 'set', patch: { mode: 'time' } }); act({ type: 'time-start', now: Date.now() }); auto(); return undefined; }
+    const t = setTimeout(() => setWait(wait - 1), 1000); return () => clearTimeout(t);
+    // `auto` and `act` never change what this waits for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wait, phase, held, over]);
+  const working = phase === 'work' && !over, bg = over ? C.mist : working ? C.green : C.mist, fg = working ? C.onDark : C.ink, soft = working ? C.onDark : C.soft, pale = working ? 'rgba(252,251,247,0.16)' : C.paper;
+  const pause = () => { if (over) return; if (working) act(running ? { type: 'time-pause', now: Date.now() } : { type: 'time-start', now: Date.now() }); else setHeld(!held); };
+  const stopped = working ? !running : held, side = H < 390 ? 118 : 140;
   return (
-    <Enter style={{ height, paddingTop: space.top, paddingBottom: space.bottom, paddingHorizontal: 20, gap: short ? 6 : 10 }}>
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <View style={{ flex: 1 }}><T kind="title" size={34} color={p.fg} header>{done ? didText(s) : snack.name}</T><T color={p.soft}>{done ? (movesBody(s.snack) ? (s.counts ? `Tonight is now ${t.minutes} minutes.` : 'Tonight stays at 33 minutes.') : 'Extra to tonight’s workout.') : doing ? cueNow(s) : `${planText(s)}, ${p.habit}.`}</T></View>
-        <IconBtn icon="x" label="Back to all places" color={p.fg} bg={p.pale} onPress={close} />
-      </Row>
-      <View style={{ flex: 1, marginHorizontal: -20 }}>
-        {movesBody(s.snack) ? <Figure move={s.snack} bg={p.bg} mat={p.mat} light={dark ? 'night' : 'day'} cue={cue} hold={done ? 'start' : 'far'} label={`3D person doing ${snack.name.toLowerCase()}`} />
-          : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><T kind="hero" size={short ? 90 : 120} color={p.fg} max={1.2} live>{done ? lengthText(s.done.reduce((n, e) => n + (e.seconds ?? 0), 0)) : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</T></View>}
-        {movesBody(s.snack) && !done ? <Btn label="Show me" look="plain" icon="play" tall={44} fg={p.fg} style={{ position: 'absolute', right: 12, bottom: 0 }} onPress={() => setCue(cue + 1)} /> : null}
+    <View style={{ flex: 1, backgroundColor: bg }}>
+      <View style={{ position: 'absolute', width: W, height: H, left: (width - W) / 2, top: (height - H) / 2, transform: [{ rotate: upright ? '90deg' : '0deg' }], backgroundColor: bg, flexDirection: 'row' }}>
+        <View style={{ width: '40%' }}><Figure move={move} bg={bg} mat={working ? '#0a5f4f' : '#cddbdc'} light={working ? 'night' : 'day'} cue={cue} hold={working ? 'far' : 'start'} top={14} bottom={14} label={`3D person doing ${snack.name.toLowerCase()}`} /></View>
+        <View style={{ flex: 1, paddingVertical: 16, paddingRight: upright ? space.bottom + 14 : 20 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={over ? didText(s) : stopped ? 'Carry on' : 'Pause'} onPress={pause} style={{ flex: 1, justifyContent: 'center' }}>
+            {over ? <Enter on="over"><T kind="hero" size={56} line={60} max={1.2} color={fg} header>{didText(s)}</T><T size={24} line={32} max={1.4} color={soft}>{s.counts ? `Tonight is now ${tonight(s).minutes} minutes, not 33.` : 'Tonight stays at 33 minutes.'}</T></Enter>
+              : <><T kind="head" size={26} line={34} max={1.3} color={fg}>{working ? `${snack.name}, set ${n + 1} of ${s.sets}` : phase === 'rest' ? `Rest. Set ${n + 1} is next` : 'Step back and get set'}</T>
+                <T kind="hero" size={side * 1.3} line={side * 1.24} max={1.05} color={fg} live>{working ? left : wait}</T>
+                <T size={22} line={29} max={1.3} color={soft}>{stopped ? 'Paused. Tap to carry on.' : snack.cues[Math.min(n, 2)]}</T></>}
+          </Pressable>
+          <Row gap={8} style={{ minHeight: 56 }}>
+            {over ? <><Btn label="Done" tall={56} style={{ minWidth: 120 }} onPress={() => act({ type: 'view', view: 'later' })} />{s.stoppedEarly ? <Btn label="Carry on" look="paper" tall={56} onPress={() => { setPhase('ready'); setWait(READY); act({ type: 'resume' }); }} /> : null}<Btn label={s.counts ? 'Keep tonight full' : 'Shorten tonight'} look="paper" tall={56} onPress={() => act({ type: 'set', patch: { counts: !s.counts } })} /><Undo f={f} /></>
+              : <><Btn label={working ? 'End set now' : 'Skip ahead'} bg={pale} fg={fg} tall={56} onPress={() => { if (working) act({ type: 'time-end' }); else { setHeld(false); setWait(0); } }} /><Btn label="Stop" bg={pale} fg={fg} tall={56} onPress={() => act({ type: 'stop' })} />{phase === 'rest' ? <Undo f={f} /> : null}</>}
+          </Row>
+        </View>
       </View>
-      {done ? <Enter on="done" style={{ gap: 8 }}>
-        <Undo f={f} color={p.fg} link={p.fg} />
-        <T kind="strong" color={p.fg}>{tied ? 'I’ll ask then, and only then.' : 'Make it a regular thing here?'}</T>
-        <Btn label={p.ask} icon={tied ? 'check' : 'bell'} bg={tied ? solid.bg : p.pale} fg={tied ? solid.fg : p.fg} tall={56} hint="Turns a reminder on or off" onPress={() => setTied(!tied)} />
-        {movesBody(s.snack) ? <Btn label={s.counts ? 'Keep tonight full length' : 'Take these off tonight'} bg={p.pale} fg={p.fg} tall={56} onPress={() => act({ type: 'set', patch: { counts: !s.counts }, says: s.counts ? 'Tonight is full length' : 'Tonight is shorter' })} /> : null}
-        <Btn label={s.stoppedEarly ? 'Finish set 2' : 'Done'} bg={solid.bg} fg={solid.fg} tall={58} onPress={s.stoppedEarly ? () => act({ type: 'resume' }) : close} />
-      </Enter> : <View style={{ gap: short ? 6 : 10 }}>
-        <Row style={{ justifyContent: 'space-between' }}><Sets f={f} color={p.fg} bg={p.pale} done={dark ? C.paper : C.green} onDone={dark ? C.green : C.onDark} />{doing ? <Btn label="Stop here" look="plain" fg={p.fg} tall={50} onPress={() => act({ type: 'stop' })} /> : movesBody(s.snack) ? <ModeSwitch f={f} bg={p.pale} on={dark ? 'rgba(252,251,247,0.2)' : p.bg} color={p.fg} /> : <View style={{ height: 50 }} />}</Row>
-        <Amount f={f} color={p.fg} bg={p.pale} />
-        {snack.canLoad ? <Weight f={f} color={p.fg} bg={p.pale} /> : null}
-        <Undo f={f} color={p.fg} link={p.fg} style={{ justifyContent: 'center' }} />
-        <Btn label={doing ? main.label : 'Start now'} bg={solid.bg} fg={solid.fg} tall={58} onPress={() => { if (doing) main.go(); else { act({ type: 'start' }); setCue(cue + 1); } }} />
-      </View>}
-    </Enter>
+    </View>
   );
 }

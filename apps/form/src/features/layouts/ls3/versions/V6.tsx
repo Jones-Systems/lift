@@ -3,12 +3,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { Figure } from '../Figure';
-import { Asking, Btn, C, Enter, Page, Row, T, Undo, useSettings, useTop } from '../kit';
+import { Asking, Btn, C, Enter, Page, Row, T, Undo, useCue, useSettings, useTop } from '../kit';
 import { didText, ORDER, planText, SNACKS, tonight, weightText, type Flow } from '../model';
 import type { MoveId } from '../moves';
 
 export function V6({ f }: { f: Flow }) {
-  const { s, act, left, running } = f, { height } = useSettings(), space = useTop(), [count, setCount] = useState(0), [between, setBetween] = useState(s.view === 'doing' && s.done.length > 0), [more, setMore] = useState(false), [see, setSee] = useState(false), [cue, setCue] = useState(0), [load, setLoad] = useState(false);
+  const { s, act, left, running } = f, { height } = useSettings(), space = useTop(), [count, setCount] = useState(0), [between, setBetween] = useState(s.view === 'doing' && s.done.length > 0), [more, setMore] = useState(false), [see, setSee] = useState(false), { cue, show } = useCue(), [load, setLoad] = useState(false);
   const snack = SNACKS[s.snack], move = s.snack as MoveId, n = s.done.length, timed = s.mode === 'time';
   // A finished set, timed or counted, leads to one screen between sets; undoing it goes back to counting.
   useEffect(() => { setCount(0); setSee(false); setBetween(n > 0); setLoad(false); }, [n]);
@@ -29,8 +29,8 @@ export function V6({ f }: { f: Flow }) {
           </View>
         </Pressable>
         <View style={{ paddingHorizontal: 18, paddingBottom: space.bottom, gap: 6 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <Btn label={see ? 'Back to the count' : 'See the movement'} look="plain" fg={C.onDark} tall={48} onPress={() => { setSee(!see); setCue(cue + 1); }} />
+          <Row gap={0} style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <Btn label={see ? 'Back to the count' : 'See the movement'} look="plain" fg={C.onDark} tall={48} onPress={() => { setSee(!see); show(); }} />
             <Btn label="Stop here" look="plain" fg={C.onDark} tall={48} onPress={() => act({ type: 'stop' })} />
           </Row>
           <Row gap={10}>

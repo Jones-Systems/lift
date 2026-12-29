@@ -1,72 +1,60 @@
-// 3. A conversation. Coach offers, counts and closes the snack in a thread; the answers stay pinned at the thumb. New here:
-// log a set in your own words, such as "12 with 15 lb".
-import { useRef, useState } from 'react';
-import { ScrollView, TextInput, View } from 'react-native';
+// 3. Everything on one page. All four movements stay in view, one of them large; tapping a set logs it on the spot, with no
+// start and no second screen. New here: write down one you already did, in your own words.
+import { useState } from 'react';
+import { Image, TextInput, View } from 'react-native';
 import { Figure } from '../Figure';
-import { Btn, C, Enter, F, IconBtn, Row, T, useSettings, useTop } from '../kit';
-import { clock, cueNow, didText, moments, planText, SNACKS, tonight, weightText, type Flow } from '../model';
+import { Btn, C, F, Icon, IconBtn, Page, Row, T, Tap, useCue, useSettings } from '../kit';
+import { clock, moments, NOW, ORDER, SNACKS, tonight, weightText, type Entry, type Flow } from '../model';
 import type { MoveId } from '../moves';
+import { pictures } from '../pictures';
+import { readSet } from '../readSets';
 
-type Msg = { who: 'coach' | 'me'; text: string; show?: MoveId; undoable?: boolean };
-/** Reads "12", "12 with 15 lb" or "ten". */
-export function readSet(text: string): { reps: number; weight: number | null } | null {
-  const words: Record<string, number> = { six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 }, plain = text.toLowerCase().replace(/[a-z]+/g, (w) => (w in words ? `${words[w]}` : w));
-  const load = /(\d+)\s*(lb|lbs|pound|pounds)/.exec(plain), reps = /\d+/.exec(load ? plain.replace(load[0], '') : plain);
-  return reps && Number(reps[0]) > 0 && Number(reps[0]) <= 60 ? { reps: Number(reps[0]), weight: load ? Math.min(200, Number(load[1])) : null } : null;
-}
-const first = (f: Flow): Msg[] => {
-  const { s } = f, snack = SNACKS[s.snack], out: Msg[] = [{ who: 'coach', text: `You have 20 minutes before your project review. Room for ${snack.name.toLowerCase()}? ${planText(s)}, about 5 minutes.` }];
-  if (s.view === 'offer') return out;
-  out.push({ who: 'me', text: 'Start now' }, { who: 'coach', text: `${snack.cues[0]} How many did you do?`, show: 'squat' });
-  s.done.forEach((e, i) => out.push({ who: 'me', text: `${e.reps}` }, { who: 'coach', text: i === 0 ? `${e.reps} saved. Rest until you’re ready, then set 2.` : `That’s ${didText(s)}. Tonight is now ${tonight(s).minutes} minutes instead of 33. All right?`, undoable: true }));
-  return out;
-};
-
+type Saved = Entry & { at: string };
+type Page_ = { log: Saved[]; says: string; back: Page_ | null };
 export function V3({ f }: { f: Flow }) {
-  const { s, act } = f, { height } = useSettings(), space = useTop(), [msgs, setMsgs] = useState<Msg[]>(() => first(f)), [back, setBack] = useState<Msg[] | null>(null), [text, setText] = useState(''), [cue, setCue] = useState(0), [pick, setPick] = useState(false), [asked, setAsked] = useState(false), scroll = useRef<ScrollView | null>(null);
-  const add = (...m: Msg[]) => setMsgs((was) => [...was, ...m]), lastFigure = msgs.map((m) => !!m.show).lastIndexOf(true);
-  const begin = (move = s.snack as MoveId, said = 'Start now') => { act({ type: 'choose', snack: move }); act({ type: 'start' }); setCue(cue + 1); setPick(false); add({ who: 'me', text: said }, { who: 'coach', text: `${SNACKS[move].cues[0]} How many did you do?`, show: move }); };
-  const log = (reps: number, weight: number | null, said: string) => {
-    const w = weight ?? s.weight, last = s.done.length + 1 >= s.sets, after = { ...s, done: [...s.done, { move: s.snack, reps, seconds: null, weight: w }] };
-    setBack(msgs); act({ type: 'log', reps, weight: w });
-    add({ who: 'me', text: said }, { who: 'coach', undoable: true, text: last ? `That’s ${didText(after)}. Tonight is now ${tonight(after).minutes} minutes instead of 33. All right?` : `${reps} saved${w ? ` with ${weightText(w)}` : ''}. Rest until you’re ready, then set 2. ${cueNow(after)}` });
-  };
-  const send = () => {
-    const said = text.trim(); if (!said) return; setText(''); const set = readSet(said);
-    if (s.view === 'doing' && set) log(set.reps, set.weight, said);
-    else if (s.view === 'doing') add({ who: 'me', text: said }, { who: 'coach', text: 'I can save a number, like “10” or “12 with 15 lb”. Or stop here, and I’ll keep what you’ve done.' });
-    else if (s.view === 'offer' && /later|busy|not now|no\b/i.test(said)) later(said);
-    else if (s.view === 'offer' && /yes|start|ok|sure/i.test(said)) begin(undefined, said);
-    else add({ who: 'me', text: said }, { who: 'coach', text: 'I can help with this snack: start it, change the movement, or find a later time.' });
-  };
-  const later = (said: string) => { act({ type: 'view', view: 'later' }); add({ who: 'me', text: said }, { who: 'coach', text: `Fine. Your next free moments are ${moments(s).map(clock).join(' and ')}. Shall I ask then?` }); setAsked(false); };
-  const undo = () => { act({ type: 'undo' }); setMsgs(back ?? msgs.slice(0, -2)); setBack(null); };
-  const stop = () => { act({ type: 'stop' }); add({ who: 'me', text: 'Stop here' }, { who: 'coach', text: s.done.length ? `Good call. ${didText(s)} saved. Tonight is now ${tonight(s).minutes} minutes instead of 33. All right?` : 'No problem. Nothing was saved. It’s here if you change your mind.' }); };
-  const answers: { label: string; go: () => void; main?: boolean }[] =
-    pick ? (['calf', 'pushup', 'lunge'] as MoveId[]).map((m) => ({ label: SNACKS[m].name, go: () => begin(m, SNACKS[m].name) }))
-      : s.view === 'doing' ? [{ label: `${s.reps}`, main: true, go: () => log(s.reps, null, `${s.reps}`) }, { label: `${s.reps - 2}`, go: () => log(s.reps - 2, null, `${s.reps - 2}`) }, { label: `${s.reps + 2}`, go: () => log(s.reps + 2, null, `${s.reps + 2}`) }, { label: 'Stop here', go: stop }]
-        : s.view === 'done' ? [{ label: 'Yes, shorten tonight', main: true, go: () => { act({ type: 'view', view: 'later' }); setAsked(false); add({ who: 'me', text: 'Yes, shorten tonight' }, { who: 'coach', text: `Done. Your next free moments are ${moments(s).map(clock).join(' and ')}. Shall I ask then?` }); } }, { label: 'Keep tonight full', go: () => { act({ type: 'set', patch: { counts: false } }); act({ type: 'view', view: 'later' }); setAsked(false); add({ who: 'me', text: 'Keep tonight full' }, { who: 'coach', text: 'Tonight stays at 33 minutes, and these count as extra. Shall I ask again this afternoon?' }); } }]
-          : s.view === 'later' ? (asked ? [{ label: 'Start another now', main: true, go: () => begin('calf', 'Start another now') }] : [{ label: 'Ask me at 2:30', main: true, go: () => { setAsked(true); add({ who: 'me', text: 'Ask me at 2:30' }, { who: 'coach', text: 'One reminder at 2:30, and only if you’re still free.' }); } }, { label: 'Not today', go: () => { act({ type: 'remind', patch: { paused: 'today' } }); setAsked(true); add({ who: 'me', text: 'Not today' }, { who: 'coach', text: 'No more reminders today.' }); } }])
-            : [{ label: 'Start now', main: true, go: () => begin() }, { label: 'Another movement', go: () => setPick(true) }, { label: 'Later', go: () => later('Later') }];
+  const { s } = f, { height, scale } = useSettings(), short = height < 740, [big, setBig] = useState<MoveId>('squat'), [page, setPage] = useState<Page_>(() => ({ log: s.done.map((e) => ({ ...e, at: NOW })), says: '', back: null })), [text, setText] = useState(''), [note, setNote] = useState(''), { cue, show } = useCue();
+  const { log } = page, of = (m: MoveId) => log.filter((e) => e.move === m), left = tonight({ ...s, counts: true, done: log }), snack = SNACKS[big], last = of(big)[of(big).length - 1];
+  const put = (next: Saved[], says: string) => { setNote(''); setPage({ log: next, says, back: { ...page, back: null } }); };
+  const add = (m: MoveId, reps = SNACKS[m].reps, weight = 0, at = NOW) => { put([...log, { move: m, reps, seconds: null, weight, at }], `${reps} ${SNACKS[m].unit} saved`); setBig(m); };
+  const change = (patch: Partial<Saved>) => { const at = log.lastIndexOf(last); setPage({ ...page, log: log.map((e, i) => (i === at ? { ...e, ...patch } : e)) }); };
+  const send = () => { if (!text.trim()) return; const said = readSet(text); if (!said) { setNote('Add how many, like “12 squats at 9:30”.'); return; } add(said.move ?? big, said.reps, said.weight, said.at ?? NOW); setText(''); };
+  /** Two sets to tap, side by side; a third appears if someone does more. */
+  const sets = (m: MoveId, size: number) => { const own = of(m), n = Math.max(2, Math.min(4, own.length + (own.length >= 2 && m === big ? 1 : 0))); return Array.from({ length: n }, (_, i) => { const e = own[i]; return (
+    <Tap key={i} chosen={!!e} label={e ? `${SNACKS[m].name}, set ${i + 1}, ${e.reps} done` : `Log ${SNACKS[m].reps} ${SNACKS[m].unit}, set ${i + 1}`} onPress={() => (e ? setBig(m) : add(m))} style={{ minWidth: size * 1.35, minHeight: size, borderRadius: size / 2, paddingHorizontal: 12, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: e ? C.green : C.mist }}>
+      {e ? <Icon name="check" size={18} color={C.onDark} /> : null}<T kind="strong" color={e ? C.onDark : C.ink} max={1.4}>{e ? e.reps : SNACKS[m].reps}</T>
+    </Tap>); }); };
+  const nudge = (label: string, icon: 'minus' | 'plus', go: () => void) => <IconBtn icon={icon} label={label} size={46} bg={C.mist} disabled={!last} onPress={go} />;
   return (
-    <View style={{ flex: 1, backgroundColor: C.paper, height }}>
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', paddingTop: space.top, paddingHorizontal: 22, paddingBottom: 12, gap: 14 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })} showsVerticalScrollIndicator={false}>
-        <View style={{ flexGrow: 1 }}><T kind="title" header>Coach</T></View>
-        {msgs.map((m, i) => (
-          <Enter key={`${i}${m.text}`} style={m.who === 'me' ? { alignSelf: 'flex-end', maxWidth: '78%', backgroundColor: C.mist, borderRadius: 24, borderBottomRightRadius: 8, paddingHorizontal: 18, paddingVertical: 10 } : { maxWidth: '94%' }}>
-            <T kind={m.who === 'me' ? 'strong' : 'body'} size={m.who === 'coach' && i === msgs.length - 1 ? 21 : undefined} line={m.who === 'coach' && i === msgs.length - 1 ? 29 : undefined} color={m.who === 'coach' && i < msgs.length - 1 ? C.soft : C.ink} live={i === msgs.length - 1}>{m.text}</T>
-            {m.show && i === lastFigure ? <View style={{ height: height < 740 ? 170 : 250, marginTop: 8, width: '100%', alignSelf: 'stretch' }}><Figure move={m.show} bg={C.paper} mat={C.mist} cue={cue} label={`3D person doing ${SNACKS[m.show].name.toLowerCase()}`} /><Btn label="Show me" look="plain" icon="play" tall={44} style={{ position: 'absolute', right: 0, bottom: 0 }} onPress={() => setCue(cue + 1)} /></View> : null}
-            {m.undoable && i === msgs.length - 1 && s.undo ? <Btn label="Undo that set" look="plain" tall={44} start icon="undo-2" onPress={undo} /> : null}
-          </Enter>
+    <Page pad={0}>
+      <Row style={{ paddingHorizontal: 22, justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}><T kind="title" size={short ? 28 : 36} header>{log.length ? `${log.length} ${log.length === 1 ? 'set' : 'sets'} today` : 'Tap a set, done'}</T><T color={C.soft} live>{left.off ? `Tonight is ${left.minutes} minutes, was 33` : 'Each one comes off tonight’s 33 minutes'}</T></View>
+      </Row>
+      <View style={{ minHeight: short ? 216 : 330, flexGrow: 1 }}>
+        <Figure move={big} bg={C.paper} mat={C.mist} cue={cue} side={big === 'pushup' ? 0.78 : 0.62} bottom={8} label={`3D person doing ${snack.name.toLowerCase()}`} />
+        <View pointerEvents="box-none" style={{ marginLeft: 22, paddingTop: short ? 10 : 24, paddingBottom: 8, width: '44%', flexGrow: 1, gap: 8, justifyContent: 'space-between' }}>
+          <View style={{ gap: 4 }}><T kind="head" size={24} line={30}>{snack.name}</T><T style={{ width: short ? 150 : undefined }}>{snack.cues[Math.min(of(big).length, 2)]}</T><Btn label="Show me" look="plain" icon="play" tall={44} style={{ alignSelf: 'flex-start', paddingHorizontal: 0 }} onPress={show} /></View>
+          <View style={{ gap: 8, flexDirection: short ? 'row' : 'column', alignItems: 'flex-start' }}>{sets(big, short ? 50 : 58)}</View>
+        </View>
+      </View>
+      <View style={{ paddingHorizontal: 22 }}>
+        {last ? <Row gap={2} style={{ minHeight: 56, flexWrap: scale > 1.3 ? 'wrap' : 'nowrap' }}>
+          {nudge('One rep less', 'minus', () => change({ reps: Math.max(1, (last?.reps ?? 1) - 1) }))}<T kind="strong" style={{ minWidth: 58, textAlign: 'center' }}>{last?.reps ?? snack.reps} reps</T>{nudge('One rep more', 'plus', () => change({ reps: Math.min(60, (last?.reps ?? 1) + 1) }))}
+          <View style={{ flex: 1 }} />
+          {snack.canLoad ? <>{nudge('5 pounds less', 'minus', () => change({ weight: Math.max(0, (last?.weight ?? 0) - 5) }))}<T kind="smallStrong" style={{ width: 54, textAlign: 'center' }}>{last?.weight ? weightText(last.weight) : '0 lb'}</T>{nudge('5 pounds more', 'plus', () => change({ weight: (last?.weight ?? 0) + 5 }))}</> : <T>Bodyweight</T>}
+        </Row> : <View style={{ minHeight: 56, justifyContent: 'center' }}><T>Tap a number once that set is done. You can change it after.</T></View>}
+        <Row gap={4} style={{ minHeight: 44 }}>{note ? <T kind="small" live>{note}</T> : page.back ? <><T kind="small" color={C.soft} live>{page.says}</T><Btn label="Undo" look="plain" tall={44} onPress={() => { if (page.back) setPage(page.back); }} /></> : <T kind="small" color={C.soft}>{moments(s).length ? `Reminders at ${moments(s).map(clock).join(' and ')}` : 'No more reminders today'}</T>}
+          <View style={{ flex: 1 }} />{page.back || note ? null : <Btn label={moments(s).length ? 'Quiet today' : 'Ask me'} look="plain" tall={44} onPress={() => f.act({ type: 'remind', patch: { paused: moments(s).length ? 'today' : 'no' } })} />}</Row>
+        {ORDER.filter((m) => m !== big).map((m) => (
+          <Row key={m} gap={8} style={{ minHeight: short ? 54 : 66 }}>
+            <Tap label={`Make ${SNACKS[m].name.toLowerCase()} the large one`} onPress={() => setBig(m)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}><Image source={pictures[m].far} resizeMode="contain" accessible={false} style={{ width: 56, height: short ? 50 : 62 }} /><T kind="strong" style={{ flex: 1 }}>{SNACKS[m].name}</T></Tap>
+            {sets(m, 46)}
+          </Row>
         ))}
-      </ScrollView>
-      <View style={{ paddingHorizontal: 16, paddingBottom: space.bottom, paddingTop: 10, gap: 10, backgroundColor: C.paper }}>
-        <Row gap={8} style={{ flexWrap: 'wrap', minHeight: 52 }}>{answers.map((a) => <Btn key={a.label} label={a.label} look={a.main ? 'solid' : 'soft'} tall={52} style={{ paddingHorizontal: 18 }} onPress={a.go} />)}</Row>
-        <Row gap={8}>
-          <TextInput value={text} onChangeText={setText} onSubmitEditing={send} accessibilityLabel="Write to Coach" placeholder={s.view === 'doing' ? 'Or type: 12 with 15 lb' : 'Or write to Coach'} placeholderTextColor={C.soft} style={{ flex: 1, minHeight: 52, borderRadius: 26, borderWidth: 1.5, borderColor: '#9db8b4', paddingHorizontal: 18, fontFamily: F.body, fontSize: 18, color: C.ink, backgroundColor: C.paper }} />
-          <IconBtn icon="send" label="Send" onPress={send} bg={C.mist} size={52} />
+        <Row gap={8} style={{ paddingTop: short ? 4 : 10 }}>
+          <TextInput value={text} onChangeText={setText} onSubmitEditing={send} accessibilityLabel="Write down one you already did" placeholder="Did one? 12 squats at 9:30" placeholderTextColor={C.soft} style={{ flex: 1, minWidth: 0, minHeight: 52, borderRadius: 26, borderWidth: 1.5, borderColor: '#9db8b4', paddingHorizontal: 16, fontFamily: F.body, fontSize: 17, color: C.ink, backgroundColor: C.paper }} />
+          <IconBtn icon="check" label="Save what I wrote" onPress={send} bg={C.green} color={C.onDark} size={52} />
         </Row>
       </View>
-    </View>
+    </Page>
   );
 }

@@ -9,14 +9,14 @@ import { SHOWS, type Look } from '../../../variants/d/body/looks';
 import { FormRenderer, type View } from '../../../variants/d/body/renderer';
 import { MOVE_FILES, VIEWS, type MoveId } from './moves';
 
-export type Options = { move: MoveId; bg: string; mat: string; light: 'day' | 'night'; cue: number; hold: 'start' | 'far'; yaw?: number; zoom?: number; top: number; bottom: number };
+export type Options = { move: MoveId; bg: string; bgTo?: string; side?: number; mat: string; light: 'day' | 'night'; cue: number; hold: 'start' | 'far'; yaw?: number; zoom?: number; top: number; bottom: number };
 export type Host = { el: HTMLElement; options: Options; onLive?: () => void };
 
 const PLAYS = 2, PACE = 0.75;
 const look = (o: Options): Look => {
   const night = o.light === 'night';
   return {
-    sky: [o.bg, o.bg], disc: night ? '#9fc4ba' : '#ffffff', mat: o.mat, matEdge: o.mat,
+    sky: [o.bg, o.bgTo ?? o.bg], disc: night ? '#9fc4ba' : '#ffffff', mat: o.mat, matEdge: o.mat,
     main: ['#0b6957', '#0b6957', '#0b6957'], help: ['#0b6957', '#0b6957', '#0b6957'], halo: ['#0b6957', '#0b6957'],
     skin: '#c08c6e', blush: '#bb8468', hair: '#77716b', face: '#4a3830', top: night ? '#dfe6df' : '#2f6f63', trim: night ? '#dfe6df' : '#2f6f63', shorts: night ? '#7d9aa3' : '#33474d',
     sock: '#e9e6dd', shoe: night ? '#c9d2cf' : '#56666a', sole: '#f1eee6', shadeTint: night ? '#5f7a78' : '#7f8890', shadow: night ? '#04201c' : '#28434a', shade: night ? 0.5 : 0.24,
@@ -71,9 +71,9 @@ class Engine {
   };
   private paint(o: Options): void {
     const W = this.canvas.clientWidth, H = this.canvas.clientHeight; if (W < 2 || H < 2 || !this.player.frame.track) return;
-    const v = VIEWS[o.move], room = Math.max(60, H - o.top - o.bottom), base: View = { x: 0, y: 0, w: W, h: room, yaw: (o.yaw ?? v.yaw) + this.turn, pitch: v.pitch, zoom: o.zoom ?? v.zoom };
+    const v = VIEWS[o.move], room = Math.max(60, H - o.top - o.bottom), side = o.side ?? 1, base: View = { x: 0, y: 0, w: W * side, h: room, yaw: (o.yaw ?? v.yaw) + this.turn, pitch: v.pitch, zoom: o.zoom ?? v.zoom };
     this.renderer.look = look(o); this.renderer.follow(this.player.frame);
-    this.renderer.render(this.player.frame, [{ ...base, h: H, distance: this.renderer.fit(base) * H / room, rise: 0.5 - (o.top + room / 2) / H }]);
+    this.renderer.render(this.player.frame, [{ ...base, w: W, shift: (1 - side) / 2, h: H, distance: this.renderer.fit(base) * H / room, rise: 0.5 - (o.top + room / 2) / H }]);
   }
 }
 
@@ -82,7 +82,9 @@ export function figureEngine(url: string): Promise<Engine> {
   made ??= (async () => {
     if (!document.createElement('canvas').getContext('webgl2')) throw new Error('No 3D here');
     const res = await fetch(url); if (!res.ok) throw new Error('The figure did not download');
-    return new Engine(readFigure(figureHeader as unknown as FigureHeader, await res.arrayBuffer()));
+    const engine = new Engine(readFigure(figureHeader as unknown as FigureHeader, await res.arrayBuffer()));
+    // Reachable for the saved pictures, which this same engine draws.
+    (window as unknown as { ls3Body?: Engine }).ls3Body = engine; return engine;
   })();
   made.catch(() => { made = null; });
   return made;
