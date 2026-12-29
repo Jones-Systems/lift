@@ -36,6 +36,8 @@ export type DawnState = {
   /** The next few coming workouts, and the longer list for two weeks. A moved workout is in both. */
   upcoming: Ahead[]; coming: Ahead[]; week: DayMark[];
   active: Session | null; setActive(session: Session): void;
+  /** The person chose to stop and rest, so the save page asks for nothing more. */
+  stopping: boolean; carryOn(): void;
   history: Session[]; latest: Session | null; snacks: Snack[]; addSnack(snack: Snack): void; removeSnack(id: string): void;
   group: { title: string; update: string };
   schedule: Schedule; scheduleText?: string; reschedule?(): void;
@@ -50,6 +52,8 @@ export type DawnState = {
     ready(): void;
     /** Starts, or returns to, a workout. Call it only from a button that says so. */
     start(resume?: Session): void;
+    /** Ends the workout for someone who should rest: on to saving what is done, or home when nothing is logged. */
+    stop(): void;
     edit(slot?: Slot): void; coach(topic?: CoachTopic): void; history(focus?: string): void; finish(id: string): void;
   };
   /** Tells an enclosing review page which screen shows. Call it for states inside a screen, such as `rest`. */

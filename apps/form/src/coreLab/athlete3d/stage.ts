@@ -12,6 +12,7 @@ export type StageProps = {
   /** Let a finger turn the person. */ turnable?: boolean;
   label?: string; testID?: string;
   onLive?: (live: boolean) => void; onDone?: () => void; onTurn?: () => void;
+  /** Hears where the repeat is, 0 to 1, about four times a second while it plays. */ onPhase?: (share: number) => void;
   handle?: { current: StageHandle | null };
 };
 export type StageHandle = { /** Turns the person a quarter further round. */ turn: () => void };

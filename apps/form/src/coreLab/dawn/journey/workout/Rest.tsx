@@ -7,17 +7,19 @@ import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import { useAppActive } from '../../../../features/training/useAppActive';
 import { LEGACY_REST_SECONDS } from '../../../../features/training/useRestTimer';
 import { formatRest } from '../../../../features/training/workoutView';
-import { Still } from '../Turnable';
+import { BodyCredit } from '../Turnable';
 import type { Session } from '../../../contract';
 import type { useSession } from '../../../training/useSession';
 import { countOf, setLabel } from '../model';
 import { Fill, Rise, Tap } from '../motion';
-import { Button, Txt, useGround, useGutter, useLarge } from '../ui';
+import { Button, IconButton, Txt, useGround, useGutter, useLarge } from '../ui';
 import { Changed, type Note } from './Changed';
 import { skippedOf } from './change';
 import { breathingIn, lungs, useClock } from './clock';
+import { stepsOf } from './Cues';
 import { BreathLight } from './Light';
-import { brief } from './Tiles';
+import { Stage, useDemo } from './Stage';
+import { brief, SetTiles } from './Tiles';
 import { d, w } from './tokens';
 
 type State = ReturnType<typeof useSession>;
@@ -53,8 +55,8 @@ function RestTime({ rest, clock, short }: { rest: State['rest']; clock: SharedVa
   const title = done ? 'Rest complete' : status === 'paused' ? 'Rest paused' : 'Rest';
   return (
     <View testID="workout-rest-dial" accessible accessibilityRole="timer" accessibilityLabel={`${title}, ${Math.ceil(remainingMs / 1000)} seconds left`}
-      style={[s.time, { minHeight: short || large ? w.rest.least - d.touch : w.rest.least }]}>
-      <Txt role={done ? 'huge' : 'lead'} center>{title}</Txt>
+      style={[s.time, { minHeight: short || large ? w.rest.leastSmall : w.rest.least }]}>
+      {(!(short || large) || status !== 'running') && <Txt role={done ? 'huge' : 'lead'} center>{title}</Txt>}
       {!done && <Txt role="clock" center style={large || short ? undefined : w.type.rest}>{formatRest(remainingMs)}</Txt>}
       {!done && <Fill there share={Math.min(1, remainingMs / whole)} height={w.rest.bar} color={ground.mark} back={ground.track} style={s.bar} />}
       {done ? <Txt role="lead" tone="muted" center>Ready when you are.</Txt>
@@ -86,17 +88,24 @@ function Controls({ rest }: { rest: State['rest'] }) {
   );
 }
 
-/** Between two sets: the time in the middle, the set just logged behind you and the next one ahead. */
-export function Rest({ state, session, short, note, preview }: {
-  state: State; session: Session; short: boolean; note?: Note; preview(moveId: string): void;
+/**
+ * Between two sets. The time is at the top, the person shows what comes next, and the sets keep the place they had
+ * while logging. The arrows step back to the set just done and forward to the next one.
+ */
+export function Rest({ state, session, short, note, covered, main, preview }: {
+  state: State; session: Session; short: boolean; note?: Note; covered: boolean;
+  /** The person's own main cue for the next exercise. */
+  main?: string; preview(moveId: string): void;
 }) {
   const ground = useGround();
   const { rest, next, last, draft, unit } = state;
   const large = useLarge();
   const gutter = useGutter();
-  const { width } = useWindowDimensions();
+  const { height } = useWindowDimensions();
   const reduced = useReduceMotion();
   const active = useAppActive();
+  const demo = useDemo(!covered);
+  const [behind, look] = useState(false);
   const clock = useClock(rest.status === 'running' && active && !reduced);
   const past = session.plan.moves.find(move => move.id === last?.moveId);
   if (!next || !last || !past || !draft) return null;
@@ -104,37 +113,46 @@ export function Rest({ state, session, short, note, preview }: {
   const number = session.entries.filter(entry => entry.moveId === last.moveId).length;
   const planned = past.sets + skippedOf(session.plan, past.id);
   const closing = next.move.id !== last.moveId;
+  const move = behind ? past : next.move;
+  const tiny = height < w.tiny;
+  const lean = short || large;
+  const seen = behind ? { set: number, of: past.sets, value: last, head: 'Just done' } : { set: next.number, of: next.move.sets, value: draft, head: closing ? 'Next exercise' : 'Next set' };
   return (
     <View style={s.page}>
       {!reduced && <BreathLight clock={clock} />}
-      <ScrollView testID="workout-break" contentContainerStyle={[s.content, { paddingHorizontal: gutter }]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
-        <RestTime rest={rest} clock={clock} short={short} />
+      <ScrollView testID="workout-break" contentContainerStyle={[s.content, lean && s.contentShort]} alwaysBounceVertical={false} showsVerticalScrollIndicator={false}>
+        <Rise distance={24}><RestTime rest={rest} clock={clock} short={short} /></Rise>
         <Controls rest={rest} />
-        {note && <Changed {...note} />}
-        <Rise index={1}>
-          <Tap accessibilityLabel={`Next up, ${next.move.name}, set ${next.number} of ${next.move.sets}, ${setLabel(draft, unit)}`}
-            accessibilityHint="Shows how to do it" onPress={() => preview(next.move.id)} style={[s.next, { backgroundColor: ground.panel }]}>
-            {width >= 340 && !large && <Still move={{ ...next.move, kg: draft.kg }} size={short ? w.rest.stillSmall : w.rest.still} />}
-            <View style={s.words}>
-              <Txt role="small" tone="muted">{closing ? 'Next exercise' : 'Next set'}</Txt>
-              <Txt role="title">{next.move.name}</Txt>
-              <Txt>{`Set ${next.number} of ${next.move.sets}, ${brief(draft, unit)}`}</Txt>
-            </View>
-            <Icon name="chevron-right" size={d.icon.row} color={ground.muted} />
+        <View style={[s.step, { paddingHorizontal: gutter }]}>
+          <IconButton label="Set just done" icon="chevron-left" onPress={() => look(true)} disabled={behind} />
+          <Tap accessibilityLabel={`${behind ? 'Just done' : 'Next up'}, ${move.name}, set ${seen.set} of ${seen.of}, ${setLabel(seen.value, unit)}`}
+            accessibilityHint="Shows how to do it" onPress={() => preview(move.id)} style={s.words}>
+            <Txt role="small" tone="muted" center>{lean ? `${seen.head}, ${seen.set} of ${seen.of}` : seen.head}</Txt>
+            <Txt role="title" center>{move.name}</Txt>
+            {!lean && <Txt center>{`Set ${seen.set} of ${seen.of}, ${brief(seen.value, unit)}`}</Txt>}
           </Tap>
-        </Rise>
-        <View accessibilityLiveRegion="polite" style={s.behind}>
-          <Icon name="check" size={d.icon.inline} color={ground.accent} />
-          <Txt style={s.words}>
-            {closing && number === planned ? `${past.name}, ${countOf(number, 'set')} done` : `${closing ? `${past.name}, set` : 'Set'} ${number}, ${brief(last, unit)}`}
-          </Txt>
-          <Tap accessibilityLabel="Undo" accessibilityHint={`Goes back to set ${number} of ${past.name} and keeps its numbers`} onPress={state.undo} style={s.undo}>
-            <Icon name="undo-2" size={d.icon.inline} color={ground.action} />
-            <Txt role="strong" tone="action">Undo</Txt>
-          </Tap>
+          <IconButton label="Next set" icon="chevron-right" onPress={() => look(false)} disabled={!behind} />
         </View>
+        {!tiny && <Stage move={move} kg={seen.value.kg} playing={demo} style={[s.stage, { minHeight: short ? w.rest.personSmall : w.rest.person }]} />}
+        {!short && !large && <Txt tone="muted" center style={{ paddingHorizontal: gutter }}>{stepsOf(move, behind ? undefined : main)[0]}</Txt>}
+        <View style={[s.panel, { paddingHorizontal: gutter }]}>
+          <SetTiles key={move.id} move={move} entries={session.entries} unit={unit} draft={behind ? undefined : draft}
+            just={!closing || behind ? number - 1 : undefined} on={behind ? number - 1 : undefined} />
+          {note ? <Changed {...note} /> : (
+            <View accessibilityLiveRegion="polite" style={s.behind}>
+              <Txt role="small" style={s.words}>
+                {closing && number === planned ? `${past.name}, ${countOf(number, 'set')} done` : `${closing ? `${past.name}, set` : 'Set'} ${number} logged, ${brief(last, unit)}`}
+              </Txt>
+              <Tap accessibilityLabel="Undo" accessibilityHint={`Goes back to set ${number} of ${past.name} and keeps its numbers`} onPress={state.undo} style={s.undo}>
+                <Icon name="undo-2" size={d.icon.inline} color={ground.action} />
+                <Txt role="strong" tone="action">Undo</Txt>
+              </Tap>
+            </View>
+          )}
+        </View>
+        <BodyCredit />
       </ScrollView>
-      <View testID="workout-actions" style={[s.dock, { paddingHorizontal: gutter }]}>
+      <View testID="workout-actions" style={[s.dock, short && s.dockShort, { paddingHorizontal: gutter }]}>
         <Button label={done ? 'Start next set' : 'Skip rest'} kind={done ? 'main' : 'soft'} onPress={state.skipRest} testID="workout-next" />
       </View>
     </View>
@@ -143,14 +161,18 @@ export function Rest({ state, session, short, note, preview }: {
 
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
-  content: { flexGrow: 1, gap: d.gap.md, paddingBottom: d.gap.sm },
-  time: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', gap: d.gap.md, paddingTop: d.gap.md },
-  bar: { alignSelf: 'stretch', marginHorizontal: d.gap.wide },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: d.gap.sm, paddingBottom: d.gap.sm },
-  pill: { minHeight: d.touch + d.gap.xs, minWidth: w.rest.pill, paddingHorizontal: d.gap.md, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
-  next: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md, borderRadius: d.round.lg, paddingVertical: d.gap.sm, paddingHorizontal: d.gap.lg },
+  content: { flexGrow: 1, gap: d.gap.sm },
+  contentShort: { gap: d.gap.xs },
+  time: { alignItems: 'center', justifyContent: 'center', gap: d.gap.xs },
+  bar: { alignSelf: 'stretch', marginHorizontal: d.gap.wide + d.gap.page, marginBottom: d.gap.xs },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: d.gap.sm },
+  pill: { minHeight: d.touch, minWidth: w.rest.pill, paddingHorizontal: d.gap.md, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
+  step: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, paddingTop: d.gap.sm },
+  stage: { flexGrow: 1 },
   words: { flex: 1 },
-  behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, paddingLeft: d.gap.lg },
-  undo: { minHeight: d.touch, minWidth: d.touch, flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingHorizontal: d.gap.md },
+  panel: { gap: d.gap.xs },
+  behind: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, minHeight: d.touch },
+  undo: { minHeight: d.touch, minWidth: d.touch, flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingHorizontal: d.gap.xs },
   dock: { paddingVertical: d.gap.md },
+  dockShort: { paddingVertical: d.gap.sm },
 });

@@ -50,10 +50,10 @@ export function Edit() {
       <DawnScroll contentContainerStyle={s.page} testID="dawn-edit-workout" onScroll={event => setAway(event.nativeEvent.contentOffset.y > p.gone)}>
         <View style={[inset, s.top]}>
           {editingDate && <Txt role="strong" tone="accent">{dayTitle(editingDate)}</Txt>}
-          <Txt role="big" header>{plan.name}</Txt>
+          <Txt role="title" header>{plan.name}</Txt>
           <Mark on={`${plan.minutes}/${plan.total}/${plan.moves.length}`}>
             <View accessibilityLiveRegion="polite">
-              <Txt role="lead">{sizeOf(plan)}</Txt>
+              <Txt>{sizeOf(plan)}</Txt>
             </View>
           </Mark>
           <Txt role="small" tone="muted">

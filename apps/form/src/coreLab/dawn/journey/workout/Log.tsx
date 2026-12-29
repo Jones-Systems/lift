@@ -34,16 +34,23 @@ export function Log({ state, set, draft, session, history, main, note, short, co
   const ground = useGround();
   const gutter = useGutter();
   const large = useLarge();
-  // Larger words or a very small phone leave less room, so the numbers to log come straight after the name.
+  // A very small phone leaves less room, so the numbers to log come straight after the name. With larger words the
+  // person comes first, then the numbers, and the steps follow.
   const { height } = useWindowDimensions();
-  const first = large || height < w.tiny;
+  const first = height < w.tiny;
+  const personFirst = large && !first;
   const { unit } = state;
   const { move, number } = set;
-  const demo = useDemo(move, !covered);
+  const demo = useDemo(!covered);
   const last = before(history, session, move.id, number);
   const controls = (
     <SetControls draft={draft} weighted={move.weighted} unit={unit} update={state.setEdit} setUnit={state.setUnit}
       openReps={() => type('reps')} openWeight={wheel} />
+  );
+  const steps = (
+    <Cues steps={stepsOf(move, main)} moving={demo}>
+      <Aside label="Coach" icon="message-circle" hint="Pauses, and asks about this exercise or how you feel" onPress={ask} />
+    </Cues>
   );
   const panel = (
     <View style={[s.panel, short && s.panelShort, { paddingHorizontal: gutter }]}>
@@ -71,14 +78,10 @@ export function Log({ state, set, draft, session, history, main, note, short, co
           <Txt role="lead" tone="accent">{`Set ${number} of ${move.sets}`}</Txt>
         </View>
         {first && panel}
-        <Cues steps={stepsOf(move, main)} moving={demo.playing} />
-        <Stage move={move} kg={draft.kg} demo={demo} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]}>
-          <View pointerEvents="box-none" style={[s.corners, { paddingHorizontal: gutter }]}>
-            <Aside label="Coach" icon="message-circle" hint="Pauses, and asks about this exercise or how you feel" onPress={ask} />
-            {demo.over && <Aside label="Show me again" text="Again" icon="play" onPress={demo.again} />}
-          </View>
-        </Stage>
+        {!personFirst && steps}
+        <Stage move={move} kg={draft.kg} playing={demo} style={[s.stage, { minHeight: large ? w.stage.leastLarge : short ? w.stage.leastSmall : w.stage.least }]} />
         {!first && panel}
+        {personFirst && steps}
         <BodyCredit />
       </ScrollView>
       <View style={[s.dock, short && s.dockShort, { paddingHorizontal: gutter }]}>
@@ -93,7 +96,6 @@ const s = StyleSheet.create({
   content: { flexGrow: 1 },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md, paddingTop: d.gap.sm, paddingBottom: d.gap.xs },
   stage: { flexGrow: 1 },
-  corners: { position: 'absolute', left: 0, top: d.gap.sm, alignItems: 'flex-start', gap: d.gap.sm },
   panel: { gap: d.gap.md, paddingTop: d.gap.sm },
   panelShort: { gap: d.gap.xs, paddingTop: 0 },
   line: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: d.gap.sm, minHeight: d.gap.xl },

@@ -7,8 +7,8 @@ import type { FigureMovement } from '../../../../features/shared/illustration';
 import { STILLS } from './stills';
 import { figure } from './tokens';
 
-/** Anything that names an exercise: a whole `Move`, or just its movement. 'cheer' is the end of a workout, 'stand' is at ease. */
-export type Demo = { movement: FigureMovement | 'cheer' | 'breathe'; id?: string; name?: string; kg?: number };
+/** Anything that names an exercise: a whole `Move`, or just its movement. 'cheer' is the end of a workout, 'chair' is sitting down and standing up. */
+export type Demo = { movement: FigureMovement | 'cheer' | 'breathe' | 'chair'; id?: string; name?: string; kg?: number };
 
 /** Which movement shows this exercise, or null when it has none. */
 export const turnsOf = (move: Demo, kg = move.kg): MoveId | null =>

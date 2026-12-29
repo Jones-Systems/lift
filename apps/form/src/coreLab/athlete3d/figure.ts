@@ -82,13 +82,17 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   }
   // The sculpt's lips stand a little open. Here they rest closed.
   for (let v = 0; v < count; v += 1) { const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] > 0.1 && x < 0.034 && y > 1.48 && y < 1.53) pos[v * 3 + 1] += (y > 1.5066 ? -1 : 1) * 0.0023 * Math.exp(-(((y - 1.5066) / 0.008) ** 2)) * (1 - smooth(0.02, 0.031, x)); }
-  // A trace of ease: the corners of the mouth lie a little higher, and the brow does not press down.
-  for (let v = 0; v < count; v += 1) { const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] > 0.08) pos[v * 3 + 1] += 0.0022 * bump(x, 0.027, 0.011) * bump(y, 1.506, 0.012) + 0.0044 * bump(x, 0.02, 0.022) * bump(y, 1.6, 0.013); }
+  // A trace of ease: the corners of the mouth lie a little higher, the lower lip is not pulled in, and the brow does not press down.
+  for (let v = 0; v < count; v += 1) {
+    const x = Math.abs(base[v * 3]), y = base[v * 3 + 1]; if (base[v * 3 + 2] < 0.08) continue;
+    pos[v * 3 + 1] += 0.0036 * bump(x, 0.0285, 0.0115) * bump(y, 1.506, 0.012) + 0.0044 * bump(x, 0.02, 0.022) * bump(y, 1.6, 0.013);
+    if (base[v * 3 + 2] > 0.12) pos[v * 3 + 2] += 0.0024 * bump(y, 1.4995, 0.0058) * smooth(0.025, 0.006, x) + 0.0008 * bump(y, 1.511, 0.004) * smooth(0.02, 0.004, x);
+  }
   // And its eyes stare. The upper lids come down and the lower ones up a little, turning on the eyeball.
   for (let v = 0; v < count; v += 1) {
     const side = base[v * 3] > 0 ? 1 : -1, ex = base[v * 3] * side - EYE[0], ey = base[v * 3 + 1] - EYE[1], ez = base[v * 3 + 2] - EYE[2], far = Math.hypot(ex, ey, ez);
     if (far < EYE_R + 0.0003 || far > EYE_R + 0.013 || ez < -0.002) continue;
-    const near = 1 - smooth(EYE_R + 0.002, EYE_R + 0.0125, far), turn = near * (0.34 * smooth(-0.002, 0.003, ey) - 0.08 * smooth(0.001, -0.004, ey)), c = Math.cos(turn), n = Math.sin(turn);
+    const near = 1 - smooth(EYE_R + 0.002, EYE_R + 0.0125, far), turn = near * (0.38 * smooth(-0.002, 0.003, ey) - 0.12 * smooth(0.001, -0.004, ey)), c = Math.cos(turn), n = Math.sin(turn);
     pos[v * 3 + 1] += ey * c - ez * n - ey; pos[v * 3 + 2] += ey * n + ez * c - ez;
   }
 
@@ -173,7 +177,9 @@ export function* dressing(fig: Figure, build: Build): Generator<void, Surface> {
   const total = order.length + top.pos.length / 3 + pants.pos.length / 3 + feet.reduce((m, f) => m + f.toe.length, 0) + (bob ? bob.pos.length / 3 : 0);
   const out: Surface = { pos: new Float32Array(total * 3), nor: new Float32Array(total * 3), rest: new Float32Array(total * 3), extra: new Float32Array(total * 4), bones: new Uint8Array(total * 4), weights: new Uint8Array(total * 4), indices: new Uint32Array(skinIndex.length + top.indices.length + pants.indices.length + feet.reduce((m, f) => m + f.indices.length, 0) + (bob?.indices.length ?? 0)) };
   order.forEach((v, i) => {
-    for (let k = 0; k < 3; k += 1) { out.pos[i * 3 + k] = pos[v * 3 + k]; out.nor[i * 3 + k] = nor[v * 3 + k]; out.rest[i * 3 + k] = base[v * 3 + k]; }
+    // Under cloth the skin lies a little deeper, so no bend pushes it through.
+    const under = (0.0075 + 0.009 * smooth(1.34, 1.38, base[v * 3 + 1]) * (1 - arm[v])) * Math.max(smooth(0.002, 0.016, tee[v]), smooth(0.002, 0.016, legs[v]));
+    for (let k = 0; k < 3; k += 1) { out.pos[i * 3 + k] = pos[v * 3 + k] - nor[v * 3 + k] * under; out.nor[i * 3 + k] = nor[v * 3 + k]; out.rest[i * 3 + k] = base[v * 3 + k]; }
     // Skin turns darker where it goes in under a collar or a sleeve.
     out.extra.set([fig.ao[v] * (0.55 + 0.45 * smooth(0.004, -0.02, tee[v])), arm[v], head[v], MADE.skin], i * 4);
     out.bones.set(fig.bones.subarray(v * 4, v * 4 + 4), i * 4); out.weights.set(fig.weights.subarray(v * 4, v * 4 + 4), i * 4);

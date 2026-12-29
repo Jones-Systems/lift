@@ -8,6 +8,7 @@ import type { Profile } from '../../../contract';
 import { areas, equipment as gear, experience, goals, optionTitle, units, type Option } from '../../../intake/model';
 import { countOf } from '../model';
 import { DawnScroll, Tap } from '../motion';
+import { WayBack } from '../plan/WayBack';
 import { useDawn } from '../state';
 import { daysText } from '../today/days';
 import { t } from '../today/tokens';
@@ -47,14 +48,15 @@ function Pick({ option, checked, onPress }: { option: Option<string>; checked: b
   );
 }
 
-function Chooser({ open, close }: { open: Key; close(): void }) {
-  const { profile, setProfile, edited, tell } = useDawn();
+type Said = (text: string, undo: () => void) => void;
+function Chooser({ open, said, close }: { open: Key; /** Says what changed under the row that changed. */ said: Said; close(): void }) {
+  const { profile, setProfile, edited } = useDawn();
   const [name, setName] = useState(profile.name);
   const { ask, title } = asks[open];
   if (open === 'name') {
     const keep = () => {
       const next = name.trim();
-      if (next !== profile.name) tell(next ? `We’ll call you ${next}.` : 'Your nickname is removed.', setProfile({ ...profile, name: next }, true));
+      if (next !== profile.name) said(next ? `We’ll call you ${next}.` : 'Your nickname is removed.', setProfile({ ...profile, name: next }, true));
       close();
     };
     return (
@@ -72,7 +74,7 @@ function Chooser({ open, close }: { open: Key; close(): void }) {
           <Pick key={option.value} option={option} checked={profile[open] === option.value} onPress={() => {
             haptic('selection');
             if (profile[open] !== option.value) {
-              tell(option.value === 'pause' ? 'Training is paused.' : `${title}: ${option.title.charAt(0).toLowerCase()}${option.title.slice(1)}.`, setProfile({ ...profile, [open]: option.value }, true));
+              said(option.value === 'pause' ? 'Training is paused.' : `${title}: ${option.title.charAt(0).toLowerCase()}${option.title.slice(1)}.`, setProfile({ ...profile, [open]: option.value }, true));
             }
             close();
           }} />
@@ -93,10 +95,16 @@ function NameField({ value, onChange, done }: { value: string; onChange(value: s
 export function Settings() {
   const { profile, go, active, group } = useDawn();
   const [open, setOpen] = useState<Key>();
+  const [changed, setChanged] = useState<{ key: Key; id: number; text: string; undo(): void }>();
   const gutter = useGutter();
   const count = profile.days.length;
   const week = `${countOf(count, 'day')} a week, ${profile.minutes} minutes`;
-  const choice = (key: Key) => <Row title={asks[key].title} detail={valueOf(key, profile)} onPress={() => setOpen(key)} />;
+  const choice = (key: Key) => (
+    <View>
+      <Row title={asks[key].title} detail={valueOf(key, profile)} onPress={() => setOpen(key)} />
+      {changed?.key === key && <WayBack key={changed.id} text={changed.text} undo={() => { haptic('light'); changed.undo(); setChanged(undefined); }} />}
+    </View>
+  );
   return (
     <View style={s.fill}>
       <DawnScroll contentContainerStyle={s.page}>
@@ -121,7 +129,7 @@ export function Settings() {
           </View>
         </Leaf>
       </DawnScroll>
-      {open && <Chooser key={open} open={open} close={() => setOpen(undefined)} />}
+      {open && <Chooser key={open} open={open} said={(text, undo) => setChanged(old => ({ key: open, id: (old?.id ?? 0) + 1, text, undo }))} close={() => setOpen(undefined)} />}
     </View>
   );
 }

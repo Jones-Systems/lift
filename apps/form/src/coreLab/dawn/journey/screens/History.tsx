@@ -88,7 +88,7 @@ export function History() {
     return (
       <View style={s.fill}>
         <Head title="Workout history" back={go.back} />
-        <Waiting start={go.ready} title="Your history starts here" words="Every workout and exercise snack you save is kept on this page." />
+        <Waiting start={go.ready} title="No history yet" words="Every workout and exercise snack you save is kept here." />
       </View>
     );
   }
@@ -108,14 +108,14 @@ export function History() {
             {unfinished && kind !== 'snacks' && (
               <Card on style={s.unfinished}>
                 <Txt role="strong">Today’s workout isn’t finished</Txt>
-                <Txt>{`${unfinished.entries.length} of ${countOf(unfinished.plan.total, 'set')} done. The rest is still there if you want it.`}</Txt>
+                <Txt>{`${unfinished.entries.length} of ${countOf(unfinished.plan.total, 'set')} done. You can finish the rest today.`}</Txt>
                 <Button label="Continue this workout" onPress={() => go.start(unfinished)} style={s.go} />
               </Card>
             )}
             {!weeks.length && (
               <View style={s.none}>
                 <Txt role="title">{kind === 'snacks' ? 'No snacks yet' : 'No workouts yet'}</Txt>
-                <Txt tone="muted">{kind === 'snacks' ? 'One easy minute is enough to add the first.' : 'Your first one will appear here.'}</Txt>
+                <Txt tone="muted">{kind === 'snacks' ? 'A snack takes a minute or two.' : 'Your first one will appear here.'}</Txt>
               </View>
             )}
             {weeks.slice(0, shown).map((week, i) => (

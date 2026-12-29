@@ -14,17 +14,17 @@ export const w = {
   /** A page lower than this, or narrower, cannot hold the person and the numbers at once. */
   tiny: 600, narrow: 340,
   /** The least height the moving person keeps, whatever else is on the page. */
-  stage: { least: 200, leastSmall: 150, leastLarge: 240, sheet: 0.32 },
+  stage: { least: 200, leastSmall: 140, leastLarge: 176, sheet: 0.32 },
   tile: { width: 108, height: 58 },
   stepper: { side: 52, sideSmall: 48, value: 44 },
-  rest: { pill: 84, bar: 8, still: 92, stillSmall: 72, least: 200 },
+  rest: { pill: 84, bar: 8, least: 190, leastSmall: 120, person: 170, personSmall: 104 },
   help: { swap: 148, swapLarge: 212, still: 116 },
-  finish: { person: 0.36, personSmall: 0.27, bars: 74, barsSmall: 50, bar: 13, barLeast: 10, number: 22, sweep: 0.9 },
+  finish: { person: 0.22, personSmall: 0.17, bars: 74, barsSmall: 50, bar: 13, barLeast: 10, number: 22, sweep: 0.9 },
   /** The least room the words of a note keep before its button drops to a line of its own. */
   noteWords: 148,
 } as const;
 
 /** The swell of light behind a rest and across a finish: the app's own light color, see-through. */
-export const swell = { color: '#f3dcb3', rest: 0.16, finish: 0.26 } as const;
+export const swell = { color: '#f3dcb3', rest: 0.24, finish: 0.26 } as const;
 
 export { d };

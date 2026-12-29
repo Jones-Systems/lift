@@ -67,10 +67,15 @@ export function Pause({ session, seconds, short, resume, leave, help, coach }: {
 const gentle = ['Stop where you are. You don’t have to finish.', 'Sit down somewhere steady and loosen anything tight.', 'Sip some water and let your breath slow down.'];
 
 /** The warning signs come first at every size, in plain sight. Then calm steps, and what to do with the workout. */
-export function Unwell({ sets, close, save, coach }: { sets: number; close(): void; save(): void; coach(): void }) {
+export function Unwell({ sets, close, stop, coach }: { sets: number; close(): void; stop(): void; coach(): void }) {
   const ground = grounds.leaf;
   return (
-    <Sheet title="Let’s stop for now" close={close} testID="help-unwell" footer={<Button label="Ask the coach" icon="message-circle" onPress={coach} />}>
+    <Sheet title="Let’s stop for now" close={close} testID="help-unwell" footer={(
+      <View style={s.ends}>
+        <Button label={sets ? 'Save and stop' : 'End workout'} onPress={stop} />
+        <Button label="Ask the coach" icon="message-circle" kind="soft" onPress={coach} />
+      </View>
+    )}>
       <View style={[s.alert, { backgroundColor: ground.panel }]} accessibilityRole="alert">
         <View style={s.words}>
           <Txt role="strong" tone="accent">When to get medical help now</Txt>
@@ -78,7 +83,6 @@ export function Unwell({ sets, close, save, coach }: { sets: number; close(): vo
         </View>
       </View>
       <StepList steps={gentle} />
-      {sets > 0 && <Button label={sets === 1 ? 'Save the set I’ve done' : `Save the ${sets} sets I’ve done`} kind="soft" onPress={save} />}
     </Sheet>
   );
 }
@@ -94,7 +98,7 @@ export function Swaps({ move, session, profile, choose }: { move: Move; session:
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -gutter }} contentContainerStyle={[s.swaps, { paddingHorizontal: gutter }]}>
       {options.map(option => (
         <Tap key={option.id} accessibilityLabel={`Swap to ${option.name}`} accessibilityHint={option.cue}
-          onPress={() => choose(swapMove(session, move.id, option), `Swapped to ${option.name}.`)}
+          onPress={() => choose(swapMove(session, move.id, option), `${move.name} is now ${option.name}.`)}
           style={[s.swap, { backgroundColor: ground.panel }, large && s.swapLarge]}>
           <View pointerEvents="none" style={s.swapArt}>
             <Still move={option} size={w.help.still} />
@@ -150,6 +154,7 @@ const s = StyleSheet.create({
   help: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg, paddingHorizontal: d.gap.lg, paddingVertical: d.gap.md, minHeight: d.touch + d.gap.xl, borderRadius: d.round.lg },
   words: { flex: 1, gap: d.gap.hair },
   dock: { paddingTop: d.gap.sm, paddingBottom: d.gap.sm, gap: d.gap.xs },
+  ends: { gap: d.gap.sm },
   alert: { padding: d.gap.lg, borderRadius: d.round.lg },
   swaps: { gap: d.gap.sm, paddingVertical: d.gap.xs },
   swap: { width: w.help.swap, padding: d.gap.md, borderRadius: d.round.lg },

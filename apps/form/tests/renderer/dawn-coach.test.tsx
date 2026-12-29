@@ -54,6 +54,69 @@ describe('Dawn Coach', () => {
     expect(reply.text).toMatch(expected);
   });
 
+  test.each([
+    'I had a hip replacement last year', 'I had my knee replaced', 'I have a new hip', 'I had surgery on my shoulder', 'I’m having an operation next month', 'I have a heart valve replacement',
+    'I have arthritis and high blood pressure, is this safe?', 'I have a heart condition', 'I had a stroke two years ago', 'I had a heart attack last year', 'I’m diabetic',
+    'I have osteoporosis', 'I’m pregnant', 'I was ill last month', 'I’m getting over an illness', 'I just started new medication', 'I take pills for my heart condition',
+    'Is this safe?', 'Should I be doing this?', 'I’m not sure if I should be doing this', 'I tore my shoulder three years ago',
+  ])('sends “%s” to a doctor first, with a gentler way on and no verdict', words => {
+    const reply = answer(words, facts);
+    expect(reply.alert).toBeFalsy();
+    expect(reply.text).toBe('Thank you for telling me. Please check with your doctor before you go on.');
+    expect(reply.more).toMatch(/can’t judge what is safe for you/);
+    expect(reply.offer).toMatchObject({ kind: 'easier' });
+  });
+
+  test.each([
+    'I had a hip replacement and it hurts', 'arthritis pain in my knees', 'I think I’m having a stroke', 'am I having a heart attack?', 'I have a heart condition and I feel dizzy',
+    'I’m pregnant and feel faint', 'my heart is racing', 'I had surgery and now my chest feels tight', 'I feel ill', 'I was ill last week and I still feel sick', 'I had a stroke this morning',
+  ])('still puts a symptom first in “%s”', words => {
+    expect(answer(words, facts)).toMatchObject({ alert: true, offer: { kind: 'rest' } });
+  });
+
+  test.each([
+    ['I want to replace the squat', 'ways'], ['can I have a replacement for the row?', 'ways'], ['How should I be doing the squat?', 'move'], ['what should I be doing for my squat', 'move'],
+  ])('does not take “%s” for a health question', (words, kind) => {
+    expect(answer(words, facts)).toMatchObject({ offer: { kind } });
+  });
+
+  test('a health question can be answered with an easier plan, or a pause', async () => {
+    await open('coach');
+    await say('I had a knee replacement last year');
+    expect(screen.getByRole('button', { name: 'Make it lighter' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Pause training for now' })).toBeTruthy();
+    await press('Go easy on my knees');
+    expect(screen.getByText(/^Done\. Going easy on your knees/)).toBeTruthy();
+    await press('Undo changes');
+    expect(screen.getByText('All back the way it was.')).toBeTruthy();
+  });
+
+  test('shorter only ever offers less time, and a snack when there is no shorter workout', () => {
+    const at = (minutes: 10 | 20 | 35) => ({ ...facts, profile: { ...starter, minutes } });
+    const minutesOf = (reply: ReturnType<typeof answer>) => reply.offer?.kind === 'choices' ? reply.offer.choices.map(choice => choice.profile.minutes) : reply.offer?.kind;
+    expect(minutesOf(answer('Make it shorter', at(20)))).toEqual([10]);
+    expect(minutesOf(answer('Make it shorter', at(35)))).toEqual([10, 20]);
+    expect(answer('Make it shorter', at(10)).offer).toMatchObject({ kind: 'ways', ways: [{ to: 'snack' }] });
+    expect(minutesOf(answer('I have more time today', at(20)))).toEqual([35]);
+    expect(minutesOf(answer('I have 25 minutes', at(35)))).toEqual([20]);
+  });
+
+  test('during a workout, a swap is chosen in the conversation, keeps what is logged and can be undone', async () => {
+    const session = newWorkout(facts.plan, 0), [first] = facts.plan.moves;
+    const reply = answer('Swap something', { ...facts, active: session });
+    expect(reply.offer).toMatchObject({ kind: 'swap', from: { id: first.id } });
+    const options = reply.offer?.kind === 'swap' ? reply.offer.options : [];
+    expect(options.length).toBeGreaterThan(1);
+    for (const option of options) expect(facts.plan.moves.some(move => move.id === option.id)).toBe(false);
+    await open('workout');
+    await press('Coach');
+    await press('Swap something');
+    await press(new RegExp(`^${options[0].name}\\. `));
+    expect(screen.getByText(new RegExp(`^Done\\. ${options[0].name} takes the place of`))).toBeTruthy();
+    await press('Undo changes');
+    expect(screen.getByText('All back the way it was.')).toBeTruthy();
+  });
+
   test('during a workout, a symptom says to stop first', () => {
     expect(answer('my chest hurts', { ...facts, active: newWorkout(facts.plan, 0) }).text).toBe('Stop exercising now.');
   });

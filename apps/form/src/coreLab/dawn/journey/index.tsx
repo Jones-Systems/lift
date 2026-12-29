@@ -82,6 +82,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
   const [focus, setFocus] = useState(initial.focus);
   const [topic, setTopic] = useState<CoachTopic>('open');
   const [sharing, share] = useState<string>();
+  const [stopping, setStopping] = useState(false);
   const [fresh, setFresh] = useState(initial.fresh);
   const [group, setGroup] = useState(() => initial.fresh
     ? { title: 'Groups', update: 'Find a group or start your own' } : { title: 'Morning Crew', update: '4 of 5 group check-ins' });
@@ -153,8 +154,17 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     if (resume && !canResume(resume, profile)) return;
     if (!active && !resume && !plans.a.total) { push('settings'); return; }
     saved.current = null;
+    setStopping(false);
     setActive(active ?? resume ?? newWorkout(plans.a, Date.now()));
     root('workout');
+  };
+  const stop = () => {
+    if (!active) { root('today'); return; }
+    if (active.entries.length) { setStopping(true); root('workout'); return; }
+    const before = active;
+    setActive(null);
+    root('today');
+    tell('Workout ended. Take the rest you need.', () => setActive(before));
   };
   const reschedule = (next: Moved) => {
     if (failing.current) { failing.current = false; return false; }
@@ -172,7 +182,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     design: dawn, reduced, now, profile, setProfile, resumeTraining, tell, hush, plan: plans.a, plans,
     setPlan: (slot, plan) => setEdits(old => ({ ...old, [slot]: plan })),
     resetPlan: slot => setEdits(({ [slot]: _gone, ...rest }) => rest), edited: which => which ? !!edits[which] : Object.keys(edits).length > 0,
-    editing: slot, editingDate: coming.find(item => item.slot === slot)?.date, coming, upcoming: coming.slice(0, moved.day ? 5 : 4), week, active, setActive, history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]), removeSnack: id => setSnacks(old => old.filter(snack => snack.id !== id)),
+    editing: slot, editingDate: coming.find(item => item.slot === slot)?.date, coming, upcoming: coming.slice(0, moved.day ? 5 : 4), week, active, setActive, stopping, carryOn: () => setStopping(false), history, latest, snacks, addSnack: snack => setSnacks(old => [snack, ...old]), removeSnack: id => setSnacks(old => old.filter(snack => snack.id !== id)),
     group, schedule: moved, scheduleText: moved.day !== 0 || moved.period !== 'any' ? scheduleLabel(moved, now) : undefined,
     reschedule: plans.a.total > 0 && !(latest && !active) ? () => setMoving(true) : undefined,
     focus, topic, cues, pickCue: (id, cue) => setCues(old => ({ ...old, [id]: cue })), report, save,
@@ -180,7 +190,7 @@ export function DawnJourney({ at, screen: asked, fault, leave }: Launch & { leav
     go: {
       back, today: () => root('today'), plan: () => root('plan'), progress: () => root('progress'), settings: () => push('settings'),
       schedule: () => push('schedule'), snack: () => push('snack'), account: () => push('account'), body: () => push('body'),
-      setup: () => setup('profile'), ready: () => root('ready'), start,
+      setup: () => setup('profile'), ready: () => root('ready'), start, stop,
       groups: id => { setOpened(true); share(id); push('groups'); },
       edit: (which = 'a') => { setEditing(which); push('edit'); },
       coach: (next = 'open') => { setTopic(next); push('coach'); },

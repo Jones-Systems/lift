@@ -6,7 +6,7 @@ import { formatRest } from '../../../../features/training/workoutView';
 import type { Profile, Session } from '../../../contract';
 import { insightFor, liftedKg } from '../../../demoStore';
 import { countOf } from '../model';
-import { DawnScroll, Rise, Tap, useCount, useReveal } from '../motion';
+import { DawnScroll, Rise, Tap, useReveal } from '../motion';
 import { BodyCredit, Turnable } from '../Turnable';
 import { useDawn } from '../state';
 import { Button, Txt, useGround, useGutter, useLarge } from '../ui';
@@ -45,7 +45,7 @@ function EverySet({ session, unit }: { session: Session; unit: Profile['unit'] }
 
 /** The saved workout, celebrated. Then a clear way into the history, home, or on to the group. */
 export function Finish() {
-  const { history, focus, profile, reduced, resumable, go } = useDawn();
+  const { history, focus, profile, resumable, go } = useDawn();
   const { height } = useWindowDimensions();
   const gutter = useGutter();
   const large = useLarge();
@@ -57,8 +57,6 @@ export function Finish() {
   const lifted = displayLoad(kg, profile.unit);
   const partial = sets < plan.total;
   const left = waiting(plan);
-  // The numbers settle quickly, so nobody reads one that is still on its way.
-  const shown = { sets: useCount(sets, !reduced, 600), reps: useCount(reps, !reduced, 600), lifted: useCount(lifted, !reduced, 600), seconds: useCount(seconds, !reduced, 600) };
   const name = profile.name.trim();
   const short = height < 700;
   const minutes = Math.max(1, Math.round(seconds / 60));
@@ -66,6 +64,10 @@ export function Finish() {
   const best = useMemo(() => bestOf(session, history, profile.unit), [history, profile.unit, session]);
   const [about, better] = insightFor(session, history, profile).split(' · ');
   const [headline, detail] = best ? [best.title, best.detail] : better ? [about, better] : [about, undefined];
+  // The same workout the last time it was done, to stand beside today.
+  const earlier = history.find(item => item.id !== session.id && item.plan.name === plan.name && (item.savedAt ?? 0) < (session.savedAt ?? Infinity) && item.entries.length === item.plan.total);
+  const load = (of: Session) => { const all = liftedKg(of); return all ? `, ${formatNumber(displayLoad(all, profile.unit))} ${profile.unit}` : ''; };
+  const lastTime = earlier && `Last time: ${countOf(earlier.entries.reduce((sum, entry) => sum + entry.reps, 0), 'rep')}${load(earlier)}, ${Math.round(earlier.seconds / 60)} min.`;
   const person = Math.round(height * (short || large ? w.finish.personSmall : w.finish.person));
   const [resting, rest] = useState(false);
   const tight = short && large;
@@ -76,28 +78,27 @@ export function Finish() {
       <PassingLight delay={300} />
       <DawnScroll contentContainerStyle={s.content}>
         <View style={[s.top, { paddingHorizontal: gutter }]}>
-          <Txt role={large ? 'title' : short ? 'big' : 'huge'} header>{`${partial || left ? 'Good work' : 'Well done'}${name ? `, ${name}` : ''}.`}</Txt>
-          <Txt role={short ? 'body' : 'lead'} tone="muted">{`${plan.name} is saved${partial ? `, ${sets} of ${countOf(plan.total, 'set')}` : ''}.${left ? ` ${left}` : ''}`}</Txt>
+          <Txt role={short || large ? 'body' : 'lead'} tone="accent">{`${partial || left ? 'Good work' : 'Well done'}${name ? `, ${name}` : ''}.`}</Txt>
+          <Txt role={large ? 'title' : short ? 'big' : 'huge'} header>{`${headline}${headline.endsWith('.') ? '' : '.'}`}</Txt>
+          {!!detail && <Txt role={short || large ? 'body' : 'lead'}>{detail}</Txt>}
         </View>
         {!(short && large) && (
-          <View style={{ height: person }}>
+          <View style={[s.person, { minHeight: person }]}>
             <Turnable move={{ movement: 'cheer', id: 'cheer', name: 'Standing tall' }} playing={!resting} rounds={2} onDone={() => rest(true)} hint={false} label="A person standing tall and breathing out" />
           </View>
         )}
         <View style={[s.body, short && s.bodyShort, { paddingHorizontal: gutter }]}>
           <SetBars session={session} best={best?.sets} height={short ? w.finish.barsSmall : w.finish.bars} />
-          <Rise index={3}>
-            <View style={s.best}>
-              <Txt role={large ? 'strong' : 'title'}>{headline}</Txt>
-              {!!detail && <Txt tone="muted">{detail}</Txt>}
+          <Rise index={3}><View style={s.best}>
+            <View style={s.stats}>
+              <Stat value={String(sets)} label={sets === 1 ? 'set' : 'sets'} spoken={countOf(sets, 'set')} />
+              <Stat value={String(reps)} label={reps === 1 ? 'rep' : 'reps'} spoken={countOf(reps, 'rep')} />
+              {kg > 0 && <Stat value={`${formatNumber(lifted)} ${profile.unit}`} label="lifted" spoken={`${formatNumber(lifted)} ${profile.unit} lifted`} />}
+              <Stat value={formatRest(seconds * 1000)} label="active time" spoken={`${countOf(minutes, 'minute')} active time`} />
             </View>
-          </Rise>
-          <View style={s.stats}>
-            <Stat value={String(Math.round(shown.sets))} label={sets === 1 ? 'set' : 'sets'} spoken={countOf(sets, 'set')} />
-            <Stat value={String(Math.round(shown.reps))} label={reps === 1 ? 'rep' : 'reps'} spoken={countOf(reps, 'rep')} />
-            {kg > 0 && <Stat value={`${formatNumber(Math.round(shown.lifted))} ${profile.unit}`} label="lifted" spoken={`${formatNumber(lifted)} ${profile.unit} lifted`} />}
-            <Stat value={formatRest(Math.round(shown.seconds) * 1000)} label="active time" spoken={`${countOf(minutes, 'minute')} active time`} />
-          </View>
+            {!!lastTime && !partial && <Txt role="small" tone="muted">{lastTime}</Txt>}
+            <Txt role="small" tone="muted">{`${plan.name} is saved${partial ? `, ${sets} of ${countOf(plan.total, 'set')}` : ''}.${left ? ` ${left}` : ''}`}</Txt>
+          </View></Rise>
           <View style={s.more}>
             {partial && resumable(session) && <Button label="Resume workout" kind="soft" icon="play" onPress={() => go.start(session)} testID="finish-resume" />}
             <EverySet session={session} unit={profile.unit} />
@@ -122,13 +123,14 @@ export function Finish() {
 const s = StyleSheet.create({
   page: { flex: 1, minHeight: 0 },
   content: { flexGrow: 1 },
-  top: { gap: d.gap.xs, paddingTop: d.gap.xl },
-  body: { flexGrow: 1, justifyContent: 'space-evenly', gap: d.gap.lg, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
+  top: { gap: d.gap.xs, paddingTop: d.gap.lg },
+  person: { flexGrow: 1 },
+  body: { gap: d.gap.lg, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
   bodyShort: { gap: d.gap.md },
   stats: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: d.gap.md, rowGap: d.gap.xs },
   column: { flexDirection: 'column' },
   statLarge: { flexBasis: '45%' },
-  best: { gap: d.gap.hair },
+  best: { gap: d.gap.xs },
   more: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', columnGap: d.gap.sm, rowGap: d.gap.xs },
   every: { flexGrow: 1, flexShrink: 1 },
   unfold: { minHeight: d.touch, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingRight: d.gap.md },

@@ -4,10 +4,11 @@ export const t = {
   short: 640,
   /** Narrower than this, large words need the short name of the day beside the two ways in. */
   narrow: 380,
-  week: { column: 80, mark: 20, dot: 8, dotInside: 6, large: 64 },
+  /** Seven days side by side, each a full target. */
+  week: { target: 48, column: 80, mark: 20, dot: 8, dotInside: 6, large: 64 },
   /** The person stands beside the words and reaches a little onto the light surface below. */
-  hero: { name: '58%', words: 0.47, gap: 6, tall: 344, short: 296, large: 300, over: 30, aside: 6, title: { fontSize: 38, lineHeight: 41, letterSpacing: -1 } },
-  exercise: { width: 108, most: 150, picture: 86 },
+  hero: { name: '58%', words: 0.47, gap: 6, tall: 344, short: 296, large: 300, seen: 0.6, over: 30, aside: 6, title: { fontSize: 38, lineHeight: 41, letterSpacing: -1 } },
+  exercise: { width: 108, most: 150, picture: 80 },
   snack: { width: 152, picture: 118, listed: 96 },
   row: { picture: 72, date: 48, bar: 8 },
   sheet: { person: 254, personShort: 184, least: 96 },

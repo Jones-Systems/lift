@@ -5,13 +5,12 @@ import { Icon, type IconName } from '../../../../features/shared/icons';
 import type { Move, Session } from '../../../contract';
 import { liftedKg, weeklyTotal } from '../../../demoStore';
 import { unbroken } from '../../../kit';
-import type { Schedule } from '../../../Reschedule';
-import { countOf, dayFrom, standing, type DayMark } from '../model';
+import { countOf, standing, type DayMark } from '../model';
 import { DawnScroll, Rise, Tap, useCount } from '../motion';
 import { minutesOf, minutesText } from '../progress/data';
 import { SetPath } from '../SetPath';
 import { useDawn } from '../state';
-import { useDays, type Coming } from '../today/days';
+import { dayText, movedText, useDays, type Coming } from '../today/days';
 import { ComingUp, Exercises, GroupLine, SnackStrip } from '../today/lists';
 import { Person } from '../today/Person';
 import { DaySheet, MoveSheet, WorkoutSheet } from '../today/sheets';
@@ -23,18 +22,14 @@ import { Button, d, Done, Leaf, Txt, useGround, useGutter, useLarge } from '../u
 
 type Open = { move: Move } | { items: readonly Coming[] } | { day: DayMark };
 
-/** `tomorrow morning`, `Wednesday`, `Wed, 6:30 PM` or `this evening`. */
-function whenText({ day, period, time }: Schedule, now: number) {
-  const on = day === 0 ? 'today' : day === 1 ? 'tomorrow' : dayFrom(now, day).toLocaleDateString('en-US', { weekday: time ? 'short' : 'long' });
-  return time ? `${on}, ${time}` : period === 'any' ? on : day ? `${on} ${period}` : `this ${period}`;
-}
-
 export function Today() {
   const { active, latest, plan, profile, now, upcoming, group, reschedule, schedule, scheduleText, go } = useDawn();
   const { week, waiting, extra, holds } = useDays();
   const screen = useWindowDimensions();
   const [page, measure] = useState({ width: screen.width, height: screen.height - d.tabs.height - d.gap.sm });
   const [open, show] = useState<Open>();
+  /** Where the words and buttons end at large text. The person joins only if most of them fits below. */
+  const [end, setEnd] = useState(0);
   const large = useLarge();
   const gutter = useGutter();
   const inset = { paddingHorizontal: gutter };
@@ -44,7 +39,10 @@ export function Today() {
   const saved = active ? null : latest;
   const paused = !active && !saved && (profile.avoid === 'pause' || !plan.total);
   const at = active ? standing(active) : undefined;
-  const move = active ? at?.move : saved || paused ? undefined : plan.moves[0];
+  /** Today's workout waits on a later day. */
+  const away = !active && !saved && !paused && schedule.day > 0;
+  const move = active ? at?.move : saved || paused || away ? undefined : plan.moves[0];
+  const [next] = upcoming;
   const short = page.height < t.short;
   const brief = large && page.width < t.narrow;
   /** The words and buttons keep this much of the width, so the person has the rest to themselves. */
@@ -56,7 +54,7 @@ export function Today() {
     show(items.length ? { items } : { day });
   };
 
-  const kicker = active ? 'In progress' : scheduleText ? `Moved to ${whenText(schedule, now)}` : extra ? 'Optional today' : 'Today’s workout';
+  const kicker = active ? 'In progress' : scheduleText ? schedule.time ? `Today at ${schedule.time}` : `This ${schedule.period}` : extra ? 'Optional today' : 'Today’s workout';
   const title = active ? at?.move?.name ?? 'Every set is in' : plan.name;
   const words = (
     <>
@@ -95,17 +93,20 @@ export function Today() {
         <View style={[s.header, inset]}>
           <View style={s.date}>
             <Txt role="title" lines={1}>{brief ? new Date(now).toLocaleDateString('en-US', { weekday: 'short' }) : name ? `Hi, ${name}` : 'Hello'}</Txt>
-            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { weekday: brief ? undefined : 'long', month: 'short', day: 'numeric' })}</Txt>
+            <Txt role="small" tone="muted">{new Date(now).toLocaleDateString('en-US', { weekday: brief ? undefined : large ? 'short' : 'long', month: 'short', day: 'numeric' })}</Txt>
           </View>
           <View style={s.ways}>
             <Way icon="calendar-days" label="Schedule" onPress={go.schedule} />
             <Way icon="settings" label="Settings" onPress={go.settings} />
           </View>
         </View>
-        <View style={large ? undefined : { paddingHorizontal: gutter - d.gap.xs }}><Week week={week} waiting={waiting} open={openDay} /></View>
+        <View style={large ? undefined : inset}><Week week={week} waiting={waiting} open={openDay} /></View>
+        {extra && !active && !saved && !paused && !away && next && (
+          <Txt role="small" tone="muted" style={[inset, s.next]}>{`Next: ${next.plan.name}, ${dayText(next.date, now)}`}</Txt>
+        )}
 
-        {paused ? <Paused /> : saved ? <Finished session={saved} /> : large || !move ? (
-          <View style={[inset, s.stacked]}>{words}{actions}</View>
+        {paused ? <Paused /> : saved ? <Finished session={saved} /> : away ? <Away /> : large || !move ? (
+          <View style={[inset, s.stacked]} onLayout={({ nativeEvent: { layout } }) => setEnd(layout.y + layout.height)}>{words}{actions}</View>
         ) : (
           <View style={[inset, s.hero, { minHeight: height }]}>
             <Person move={move} open={() => show({ move })} paused={!!open}
@@ -113,12 +114,12 @@ export function Today() {
             <View pointerEvents="box-none" style={s.beside}>{words}<View style={{ width: column }}>{actions}</View></View>
           </View>
         )}
-        {large && move && <Person move={move} open={() => show({ move })} paused={!!open} style={{ height, marginBottom: -t.hero.over }} />}
+        {large && move && end > 0 && end + height * t.hero.seen <= page.height && <Person move={move} open={() => show({ move })} paused={!!open} style={{ height, marginBottom: -t.hero.over }} />}
 
         <Leaf rise style={[inset, s.leaf]}>
           {active ? <Block title="This workout" detail={active.plan.name}><SetPath compact plan={active.plan} entries={active.entries} onMove={id => { const next = active.plan.moves.find(item => item.id === id); if (next) show({ move: next }); }} /></Block>
             : saved ? <Block title="What you did"><Did session={saved} /></Block>
-              : !paused && <Block title="Exercises"><Exercises plan={plan} width={page.width - gutter * 2} open={next => show({ move: next })} /></Block>}
+              : !paused && !away && <Block title="Exercises"><Exercises plan={plan} width={page.width - gutter * 2} open={next => show({ move: next })} /></Block>}
           <GroupLine {...group} open={() => go.groups()} />
           {!!upcoming.length && <Block title="Coming up"><View><ComingUp items={upcoming} open={item => show({ items: [item] })} /></View></Block>}
           {!paused && (
@@ -132,6 +133,25 @@ export function Today() {
       {open && 'move' in open && <MoveSheet move={open.move} close={close} edit={() => go.edit('a')} />}
       {open && 'items' in open && <WorkoutSheet items={open.items} close={close} edit={go.edit} />}
       {open && 'day' in open && <DaySheet day={open.day} close={close} />}
+    </View>
+  );
+}
+
+/** Today's workout is on another day: what the day holds now, and the way back to it. */
+function Away() {
+  const { plan, schedule, now, reschedule, hush, go } = useDawn();
+  const gutter = useGutter();
+  const large = useLarge();
+  // The word about the move has been read by then, and would sit over the workout.
+  const start = () => { hush(); go.start(); };
+  return (
+    <View style={[s.stacked, { paddingHorizontal: gutter }]}>
+      <Txt role={large ? 'big' : 'huge'} header style={!large && t.hero.title}>Nothing planned today</Txt>
+      <View style={s.moved}>
+        <Txt role="lead" style={s.where}>{`${plan.name} is ${movedText(schedule, now)}.`}</Txt>
+        {reschedule && <Button kind="soft" icon="calendar-clock" label="Change" hint="Opens the days for this workout" onPress={reschedule} testID="dawn-reschedule" style={s.second} />}
+      </View>
+      <View style={s.actions}><Button kind="soft" label="Start it now anyway" onPress={start} testID="dawn-workout" /></View>
     </View>
   );
 }
@@ -245,12 +265,15 @@ const s = StyleSheet.create({
   person: { position: 'absolute', top: 0 },
   beside: { gap: d.gap.xs },
   name: { maxWidth: t.hero.name },
+  next: { paddingTop: d.gap.sm, paddingBottom: d.gap.xs },
+  moved: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: d.gap.md, rowGap: d.gap.sm, marginTop: d.gap.sm },
+  where: { flexGrow: 1, flexBasis: t.exercise.most },
   stacked: { gap: d.gap.xs, paddingTop: d.gap.lg, paddingBottom: d.gap.xl },
   actions: { gap: d.gap.sm, marginTop: d.gap.md, alignItems: 'stretch' },
   second: { paddingHorizontal: d.gap.md, minHeight: d.touch },
   tight: { paddingHorizontal: d.gap.sm },
   link: { alignSelf: 'flex-start', paddingHorizontal: 0, marginTop: -d.gap.xs },
-  leaf: { gap: d.gap.lg, paddingTop: d.gap.lg },
+  leaf: { gap: d.gap.md, paddingTop: d.gap.lg },
   figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: d.gap.xxl, rowGap: d.gap.sm, marginTop: d.gap.md },
   figure: { flexDirection: 'row', alignItems: 'baseline', gap: d.gap.xs },
   block: { gap: d.gap.md, marginBottom: d.gap.sm },

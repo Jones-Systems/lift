@@ -63,7 +63,7 @@ export function Sets({ move, unit, change }: { move: Move; unit: Profile['unit']
             <Rise key={i} index={i} from="side">
               <Tap depth={0.96} accessibilityLabel={`Set ${i + 1}, ${countOf(target.reps, 'rep')}, ${load}`} accessibilityHint="Opens the reps and weight of this set"
                 accessibilityState={{ expanded: on }} {...webChoice('button', { expanded: on })} onPress={() => { haptic('selection'); choose(on ? undefined : i); }}
-                style={[s.set, { width: third }, { backgroundColor: on ? ground.panelOn : ground.panel, borderColor: on ? ground.action : ground.panel }]}>
+                style={[s.set, { width: third }, { backgroundColor: on ? ground.panelOn : ground.soft, borderColor: on ? ground.action : ground.soft }]}>
                 <Txt role="small" tone="muted">{`Set ${i + 1}`}</Txt>
                 <Txt role="title">{countOf(target.reps, 'rep')}</Txt>
                 <Txt role="small">{load}</Txt>

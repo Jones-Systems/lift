@@ -19,7 +19,7 @@ export class AthleteEngine {
   /** Frame times, for checks. */ readonly stats = { frames: 0, slow: 0, worst: 0 };
   private readonly canvas = document.createElement('canvas'); private readonly renderer: AthleteRenderer; private readonly body: Body;
   private readonly moves = new Map<MoveId, Movement>(); private hosts: Host[] = []; private row = new Float32Array(0);
-  private raf = 0; private last = 0; private seen = true; private slow = 0; private dirty = true;
+  private raf = 0; private last = 0; private seen = true; private slow = 0; private dirty = true; private told = 0;
   private t = 0; private round = 0; private now: MoveId | null = null; private yaw = 0; private spin = 0; private goal: number | null = null; private preparing = false;
   private finger: { id: number; x: number; at: number } | null = null;
 
@@ -64,6 +64,7 @@ export class AthleteEngine {
     const o = h.options, dt = Math.min(100, this.last ? now - this.last : 16), m = this.movement(o.move); this.last = now; let more = false;
     if (o.playing) {
       const next = this.t + dt / 1000 / m.track.seconds; this.round += Math.floor(next); this.t = next % 1; more = true;
+      if (o.onPhase && now - this.told > 240) { this.told = now; o.onPhase(this.t); }
       if (o.rounds && this.round >= o.rounds) { this.t = 0; more = false; h.options = { ...o, playing: false }; o.onDone?.(); }
     }
     if (!this.finger && Math.abs(this.spin) > 0.0006 && !o.calm) { this.yaw += this.spin * dt / 16; this.spin *= Math.exp(-dt / 260); more = true; }

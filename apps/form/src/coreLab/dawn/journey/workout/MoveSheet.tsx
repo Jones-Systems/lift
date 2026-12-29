@@ -19,12 +19,12 @@ export function MoveSheet({ move, session, profile, unit, main, draft, close, ch
   choose(session: Session, text: string): void;
 }) {
   const { height } = useWindowDimensions();
-  const demo = useDemo(move, true);
+  const demo = useDemo(true);
   const sets = setsOf(move, session.entries, draft);
   const waiting = sets.find(set => set.state !== 'done');
   return (
     <Sheet title={move.name} detail={moveLabel(withTargets(move, sets), unit)} close={close} testID="move-sheet" footer={<Button label="Done" kind="soft" onPress={close} />}>
-      <Deep><Stage move={move} kg={(waiting ?? sets[0]).kg} demo={demo} style={[s.stage, { height: Math.round(height * w.stage.sheet) }]} /></Deep>
+      <Deep><Stage move={move} kg={(waiting ?? sets[0]).kg} playing={demo} style={[s.stage, { height: Math.round(height * w.stage.sheet) }]} /></Deep>
       <StepList steps={stepsOf(move, main)} />
       <SetTiles move={move} entries={session.entries} unit={unit} draft={draft} />
       {waiting && (

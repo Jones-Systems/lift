@@ -27,7 +27,7 @@ export function Turntable(props: StageProps) {
   const [live, setLive] = useState(false);
   const latest = useRef(props); latest.current = props;
   const { move, playing, rounds, calm, turnable, label, testID, handle } = props;
-  const options = (): StageProps => ({ ...latest.current, onDone: () => latest.current.onDone?.(), onTurn: () => latest.current.onTurn?.() });
+  const options = (): StageProps => ({ ...latest.current, onDone: () => latest.current.onDone?.(), onTurn: () => latest.current.onTurn?.(), onPhase: share => latest.current.onPhase?.(share) });
   useEffect(() => {
     let gone = false;
     if (refused()) { latest.current.onLive?.(false); return undefined; }

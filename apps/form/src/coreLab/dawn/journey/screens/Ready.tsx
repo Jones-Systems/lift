@@ -35,8 +35,8 @@ export function Ready() {
   const inset = { paddingHorizontal: gutter };
   const short = height < p.short;
   const lead = active ? 'Still open' : partial ? 'Not finished yet' : saved ? 'You’ve already trained today' : 'Today’s workout';
-  const detail = open ? `${open.entries.length} of ${countOf(shown.total, 'set')} done. Everything is where you left it.`
-    : saved ? 'It’s saved in your history. If you’d like to go again, here is what is in it.' : undefined;
+  const detail = open ? `${open.entries.length} of ${countOf(shown.total, 'set')} done.`
+    : saved ? 'It’s saved in your history.' : undefined;
   // The pictures take the height that is left, so a short workout fills the page and a long one still fits it.
   const taken = short ? p.ready.wordsShort + p.ready.dockShort : p.ready.words + p.ready.dock;
   const room = (height - d.tabs.height - taken - (detail ? d.touch : 0)) / shown.moves.length - d.gap.md;
@@ -80,7 +80,6 @@ export function Ready() {
       </DawnScroll>
       {docked && (
         <View style={[inset, s.dock, { borderColor: ground.line }]}>
-          {!open && !saved && !large && !short && <Txt role="small" tone="muted" center style={s.line}>Nothing has started. It begins when you say so.</Txt>}
           {start}
           {!large && others}
         </View>
@@ -100,6 +99,5 @@ const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: d.gap.lg },
   credit: { paddingTop: d.gap.sm },
   dock: { paddingTop: d.gap.md, borderTopWidth: StyleSheet.hairlineWidth },
-  line: { paddingBottom: d.gap.sm },
   pair: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly' },
 });

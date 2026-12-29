@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
-import { lift, useReveal } from '../motion';
+import { useReveal } from '../motion';
 import { d, useGround } from '../ui';
 import { p } from './tokens';
 
@@ -15,6 +15,12 @@ export function Slab({ children, style, still, testID }: { children: ReactNode; 
   const reduced = useReduceMotion();
   return <Animated.View testID={testID} layout={reduced || still ? undefined : slide} style={style}>{children}</Animated.View>;
 }
+
+/** The same view with a little room over it. A row taller than the screen then stops with its own title clear of the top edge. */
+const roomAbove = (view: View | null) => view && {
+  measureInWindow: (then: (x: number, y: number, width: number, height: number) => void) =>
+    view.measureInWindow((x, y, width, height) => then(x, y - p.above, width, height && height + p.above)),
+} as View;
 
 /**
  * Something that opens and closes in place. The page below follows its lower edge, so nothing overlaps and nothing
@@ -37,7 +43,7 @@ export function useFold(open: boolean, within?: RefObject<View | null>) {
       const timer = setTimeout(() => lay(false), flat ? 0 : p.time.close);
       return () => clearTimeout(timer);
     }
-    part.value = flat ? 1 : withTiming(1, { duration: p.time.open, easing: lift });
+    part.value = flat ? 1 : withTiming(1, { duration: p.time.open, easing: Easing.bezier(0.35, 0.05, 0.2, 1) });
     if (flat) { rest(true); return; }
     const timer = setTimeout(() => rest(true), p.time.open);
     return () => clearTimeout(timer);
@@ -50,7 +56,7 @@ export function useFold(open: boolean, within?: RefObject<View | null>) {
     opened.current = true;
     const until = Date.now() + (flat ? 0 : p.time.open);
     let frame = 0;
-    const look = () => { reveal((within ?? box).current, true); if (Date.now() < until) frame = requestAnimationFrame(look); };
+    const look = () => { reveal(roomAbove((within ?? box).current), true); if (Date.now() < until) frame = requestAnimationFrame(look); };
     frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);
   }, [flat, laid, open, reveal, within]);

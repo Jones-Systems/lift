@@ -5,12 +5,13 @@ import { webChoice } from '../../../../features/shared/webChoice';
 import type { Profile } from '../../../contract';
 import { countOf, dayFrom, weekday, type DayMark } from '../model';
 import { DawnScroll, Tap } from '../motion';
+import { WayBack } from '../plan/WayBack';
 import { useDawn } from '../state';
 import { dayNames, daysText, monthDay, useDays, type Coming } from '../today/days';
 import { ComingUp } from '../today/lists';
 import { DaySheet, WorkoutSheet } from '../today/sheets';
 import { t } from '../today/tokens';
-import { Week, WeekKey } from '../today/Week';
+import { useDayRow, Week, WeekKey } from '../today/Week';
 import { Button, d, Done, Head, IconButton, Leaf, Segments, Txt, useGround, useGutter, useLarge } from '../ui';
 
 const lengths = ([10, 20, 35] as const).map(value => ({ value, label: `${value} min`, spoken: `${value} minutes` }));
@@ -27,9 +28,12 @@ function closest(days: readonly number[]) {
 }
 
 export function Schedule() {
-  const { profile, setProfile, plan, now, edited, coming, reschedule, scheduleText, resumeTraining, tell, go } = useDawn();
+  const { profile, setProfile, plan, now, edited, coming, reschedule, scheduleText, resumeTraining, go } = useDawn();
   const { week, waiting, holds } = useDays();
   const [last, keepLast] = useState(false);
+  /** What was changed here last. It shows under its own control, with the way back. */
+  const [changed, setChanged] = useState<{ at: 'days' | 'length'; id: number; text: string; undo(): void }>();
+  const { bleed, fits } = useDayRow();
   const [open, show] = useState<{ day: DayMark } | { items: readonly Coming[] }>();
   const large = useLarge();
   const gutter = useGutter();
@@ -41,11 +45,15 @@ export function Schedule() {
     return { ...day, planned: holds(day).length > 0 };
   });
 
+  const said = (at: 'days' | 'length', text: string, undo: () => void) => setChanged(old => ({ at, id: (old?.id ?? 0) + 1, text, undo }));
+  const wayBack = (at: 'days' | 'length') => changed?.at === at && (
+    <WayBack key={changed.id} text={changed.text} undo={() => { haptic('light'); changed.undo(); setChanged(undefined); keepLast(false); }} />
+  );
   const change = (days: number[], text: string) => {
     keepLast(false);
     const sorted = [...days].sort((a, b) => a - b);
     const undo = setProfile({ ...profile, days: sorted }, true);
-    tell(text, undo);
+    said('days', text, undo);
   };
   const drop = (day: number) => {
     if (count === 1) { keepLast(true); return; }
@@ -74,13 +82,16 @@ export function Schedule() {
             <IconButton label="One day fewer" icon="minus" disabled={count === 1} onPress={() => { haptic('selection'); drop(closest(profile.days)); }} />
             <View accessibilityLiveRegion="polite" style={s.grow}>
               <Txt role="title" center>{`${countOf(count, 'day')} a week`}</Txt>
-              {last && <Txt role="small" center>One day is the least you can plan.</Txt>}
+              {last && <Txt role="small" center>One day is the fewest.</Txt>}
             </View>
             <IconButton label="One day more" icon="plus" disabled={count === 7} onPress={() => { haptic('selection'); add(roomiest(profile.days)); }} />
           </View>
-          <View style={[s.days, large && s.wrap]}>
-            {dayNames.map((name, day) => <DayChoice key={name} name={name} on={profile.days.includes(day)} large={large}
-              press={() => { haptic('selection'); (profile.days.includes(day) ? drop : add)(day); }} />)}
+          <View style={s.chosen}>
+            <View style={[s.days, large || !fits ? s.wrap : bleed]}>
+              {dayNames.map((name, day) => <DayChoice key={name} name={name} on={profile.days.includes(day)} large={large || !fits}
+                press={() => { haptic('selection'); (profile.days.includes(day) ? drop : add)(day); }} />)}
+            </View>
+            {wayBack('days')}
           </View>
         </View>
 
@@ -88,7 +99,8 @@ export function Schedule() {
           <View style={s.part}>
             <Txt role="title" header>Length of a workout</Txt>
             <Segments label="Length of a workout" options={lengths} value={profile.minutes} onChange={(minutes: Profile['minutes']) =>
-              tell(edited() ? `Workouts are ${minutes} minutes now. They are new, so your own changes are set aside.` : `Workouts are ${minutes} minutes now.`, setProfile({ ...profile, minutes }, true))} />
+              said('length', edited() ? `Workouts are ${minutes} minutes now. They are new, so your own changes are set aside.` : `Workouts are ${minutes} minutes now.`, setProfile({ ...profile, minutes }, true))} />
+            {wayBack('length')}
           </View>
 
           {paused ? (
@@ -101,8 +113,8 @@ export function Schedule() {
           ) : weeks.map((each, i) => (
             <View key={each.title} style={s.part}>
               <View style={s.heading}><Txt role="title" header>{each.title}</Txt><Txt role="small" tone="muted">{each.range}</Txt></View>
-              <View style={{ marginHorizontal: -d.gap.xs }}><Week still week={each.days} waiting={each.waiting} open={openDay} /></View>
-              {!i && <WeekKey snack={week.some(day => day.snack)} />}
+              <View><Week still week={each.days} waiting={each.waiting} open={openDay} /></View>
+              {!i && <WeekKey snack={week.some(day => day.snack && !day.done)} />}
               {!i && reschedule && (
                 <View style={s.move}>
                   {scheduleText && <Txt tone="muted">{`Today’s workout is moved to ${scheduleText}.`}</Txt>}
@@ -125,9 +137,11 @@ function DayChoice({ name, on, large, press }: { name: string; on: boolean; larg
   const ground = useGround();
   return (
     <Tap accessibilityRole="checkbox" accessibilityLabel={name} accessibilityState={{ checked: on }} {...webChoice('checkbox', { checked: on })} onPress={press} depth={0.95}
-      style={[s.day, large && s.dayLarge, { backgroundColor: on ? ground.panelOn : ground.panel }]}>
-      <Txt role={on ? 'strong' : 'body'} center tone={on ? 'ink' : 'muted'} lines={1} style={d.type.small}>{name.slice(0, 3)}</Txt>
-      <Done level={on ? 1 : 0} />
+      style={[s.cell, large && s.dayLarge]}>
+      <View style={[s.day, { backgroundColor: on ? ground.panelOn : ground.panel }]}>
+        <Txt role={on ? 'strong' : 'body'} center tone={on ? 'ink' : 'muted'} lines={1} style={d.type.small}>{name.slice(0, 3)}</Txt>
+        <Done level={on ? 1 : 0} />
+      </View>
     </Tap>
   );
 }
@@ -138,10 +152,13 @@ const s = StyleSheet.create({
   top: { gap: d.gap.lg, paddingTop: d.gap.sm, paddingBottom: d.gap.xxl },
   count: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md },
   grow: { flex: 1 },
-  days: { flexDirection: 'row', gap: d.gap.xs },
-  wrap: { flexWrap: 'wrap', gap: d.gap.sm },
-  day: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: t.day.height, alignItems: 'center', justifyContent: 'center', gap: d.gap.sm, borderRadius: d.round.md },
-  dayLarge: { flexBasis: t.day.quarter, paddingVertical: d.gap.sm },
+  chosen: { gap: d.gap.xs },
+  days: { flexDirection: 'row' },
+  wrap: { flexWrap: 'wrap', rowGap: d.gap.xs, marginHorizontal: -d.gap.hair },
+  // The whole column answers a finger. The panel inside it leaves a little air between days.
+  cell: { flexGrow: 1, flexShrink: 1, flexBasis: 0, paddingHorizontal: d.gap.hair },
+  day: { minHeight: t.day.height, alignItems: 'center', justifyContent: 'center', gap: d.gap.sm, borderRadius: d.round.md },
+  dayLarge: { flexBasis: t.day.quarter },
   leaf: { gap: d.gap.xxl },
   part: { gap: d.gap.md },
   heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: d.gap.md },

@@ -4,12 +4,17 @@ export const g = {
     /** Room for the number above a bar, and for the two lines of words under the baseline. */
     number: 28, ticks: 48, ticksOne: 26, least: 112, most: 224,
     /** What everything else on the first screen takes. */
-    others: 526, barMost: 28, barShare: 0.56, barLeast: 10, column: 40,
-    axis: 56, corner: 4, gap: 2, stub: 3, drag: 6,
+    others: 526, barMost: 28, barShare: 0.56, barLeast: 10, column: 36,
+    /** Words along the axes grow with the text size up to here. The line below the chart repeats them in full. */
+    words: 1.25,
+    /** The width of one digit beside the size it is written in. */
+    digit: 0.6, corner: 4, gap: 2, stub: 3, drag: 6,
   },
   /** Bars that are not the chosen one step back. Solid, so no grid line shows through them. */
   quiet: { main: '#b99a63', snack: '#50929e' },
-  time: { grow: 620, step: 34, move: 360 },
+  time: { grow: 620, step: 34, move: 360, renew: 320 },
+  /** How far, and from what strength, changed words come in. */
+  renew: { rise: 10, from: 0.35 },
   /** Workouts wear the ground's own mark. Snacks wear this one, told apart by color, order and a written legend. */
   snack: { deep: '#62b6c4', leaf: '#3d8794' },
   swatch: 14,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
 import type { Move } from '../../../contract';
@@ -32,11 +32,12 @@ export function StepList({ steps, on }: { steps: readonly string[]; on?: number 
  * How to do it, one step at a time, sideways. While the person is moving it goes on to the next step by itself,
  * until a finger takes over. A tap shows the next step.
  */
-export function Cues({ steps, moving }: { steps: readonly string[]; moving: boolean }) {
+export function Cues({ steps, moving, children }: { steps: readonly string[]; moving: boolean; /** Stands at the end of the line below the step. */ children?: ReactNode }) {
   const ground = useGround();
   const reduced = useReduceMotion();
   const gutter = useGutter();
-  const { width: page } = useWindowDimensions();
+  const { width: page, height } = useWindowDimensions();
+  const role = height < 700 ? 'body' : 'lead';
   const [width, setWidth] = useState(page);
   const [at, go] = useState(0);
   const held = useRef(false);
@@ -61,18 +62,21 @@ export function Cues({ steps, moving }: { steps: readonly string[]; moving: bool
         onScroll={({ nativeEvent }) => { if (held.current) go(Math.min(steps.length - 1, Math.max(0, Math.round(nativeEvent.contentOffset.x / width)))); }}>
         {steps.map((cue, i) => steps.length > 1 ? (
           <Tap key={cue} accessibilityLabel={`Step ${i + 1} of ${steps.length}. ${cue}`} accessibilityHint="Shows the next step" hitSlop={d.gap.sm} onPress={() => forward(i)}
-            style={{ width, paddingHorizontal: gutter }}>
-            <Txt role="lead">{cue}</Txt>
+            style={[s.cue, { width, paddingHorizontal: gutter }]}>
+            <Txt role={role}>{cue}</Txt>
           </Tap>
-        ) : <View key={cue} style={{ width, paddingHorizontal: gutter }}><Txt role="lead">{cue}</Txt></View>)}
+        ) : <View key={cue} style={[s.cue, { width, paddingHorizontal: gutter }]}><Txt role={role}>{cue}</Txt></View>)}
       </ScrollView>
+      <View style={[s.under, { paddingHorizontal: gutter }]}>
       {steps.length > 1 && (
         <Pressable onPress={() => forward(at)} accessible={false} focusable={false} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-          style={[s.dots, { paddingHorizontal: gutter }]}>
+          style={s.dots}>
           {steps.map((cue, i) => <Fill key={cue} share={i === at ? 1 : 0} height={d.gap.xs - 1} color={ground.ink} back={ground.track} style={s.dot} />)}
           <Icon name="chevron-right" size={d.icon.inline} color={ground.ink} />
         </Pressable>
       )}
+      {children}
+      </View>
     </View>
   );
 }
@@ -82,6 +86,8 @@ const s = StyleSheet.create({
   step: { flexDirection: 'row', gap: d.gap.md },
   number: { fontFamily: face.strong, minWidth: d.gap.lg },
   words: { flex: 1 },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, paddingTop: d.gap.xs },
+  cue: { paddingTop: d.gap.xs },
+  under: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: d.touch },
+  dots: { flexGrow: 1, flexDirection: 'row', alignItems: 'center', gap: d.gap.xs, minHeight: d.touch },
   dot: { width: d.gap.xl },
 });

@@ -11,6 +11,7 @@ import { useDawn } from '../state';
 import { Button, Card, d, On, Sheet, Txt, useGround, useLarge } from '../ui';
 import { longDate, shortDay } from './days';
 import { t } from './tokens';
+import { useDayRow } from './Week';
 
 const periods: readonly { id: Period; label: string }[] = [
   { id: 'any', label: 'Any time' }, { id: 'morning', label: 'Morning' }, { id: 'afternoon', label: 'Afternoon' }, { id: 'evening', label: 'Evening' },
@@ -33,7 +34,8 @@ function Move({ save, close }: MoveDayProps) {
   const { now, plan, active, schedule: current, coming } = useDawn();
   const [draft, setDraft] = useState(current);
   const [failed, setFailed] = useState(false);
-  const large = useLarge();
+  const { bleed, fits } = useDayRow();
+  const large = useLarge() || !fits;
   const logged = active?.entries.length ?? 0;
   const changed = draft.day !== current.day || draft.period !== current.period || draft.time !== current.time;
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -73,7 +75,7 @@ function Move({ save, close }: MoveDayProps) {
           <Txt>{`Your ${logged === 1 ? 'logged set stays' : `${logged} logged sets stay`} with this workout.`}</Txt>
         </View>
       )}
-      <View accessibilityRole="radiogroup" accessibilityLabel="Day" style={[s.days, large && s.options]}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Day" style={[s.days, large ? s.options : bleed]}>
         {days.map(({ date, other }, i) => (
           <Pick key={i} label={i ? shortDay(date) : 'Today'} spoken={i ? longDate(date) : `Today, ${longDate(date)}`} checked={i === draft.day}
             style={[s.day, large && s.dayLarge]} onPress={() => choose({ ...draft, day: i })} date={date.getDate()} other={!!other} />

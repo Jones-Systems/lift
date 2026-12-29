@@ -14,16 +14,21 @@ import { d } from './tokens';
 type State = ReturnType<typeof useSession>;
 
 /** A calm look before saving. The celebration waits until the workout is saved. */
-export function Review({ state, session, note }: { state: State; session: Session; note?: Note }) {
+export function Review({ state, session, note, calm, goBack }: {
+  state: State; session: Session; note?: Note;
+  /** The person stopped because they need to rest. Nothing here asks them to go on. */
+  calm?: boolean; goBack(): void;
+}) {
   const { plan, entries } = session;
   const gutter = useGutter();
   const count = entries.length;
   const complete = count === plan.total && count > 0;
   const left = waiting(plan);
   const large = useLarge();
-  const beside = !large && !complete && count > 0;
+  const beside = !large && !calm && !complete && count > 0;
   const time = formatRest(state.elapsed() * 1000);
-  const [title, words] = !count ? ['Finish workout?', 'No sets yet. Log one to save this workout, or leave and come back whenever you like.']
+  const [title, words] = calm ? ['Time to rest', `${count === 1 ? 'Your set is' : `Your ${count} sets are`} ready to save. The workout is here again when you feel well.`]
+    : !count ? ['Finish workout?', 'No sets yet. Log one to save this workout, or leave and come back whenever you like.']
     : !complete ? ['Finish early?', `${count} of ${countOf(plan.total, 'set')} in ${time}. What you’ve done counts, and you can pick up the rest later.`]
       : left ? ['Ready to save?', `${countOf(count, 'set')} done in ${time}. ${left}`]
         : ['All sets confirmed', `${countOf(count, 'set')} in ${time}. Have a look, then save your workout.`];
@@ -59,7 +64,7 @@ export function Review({ state, session, note }: { state: State; session: Sessio
         )}
         <View style={beside ? s.beside : s.rows}>
           {count > 0 && save}
-          {!complete && <Button label="Keep going" kind={count ? 'soft' : 'main'} onPress={state.cancelReview} wide={beside} />}
+          {calm ? <Button label="Go back" kind="plain" onPress={goBack} /> : !complete && <Button label="Keep going" kind={count ? 'soft' : 'main'} onPress={goBack} wide={beside} />}
           {!count && save}
         </View>
         {!count && <Button label="Leave for now" kind="plain" onPress={state.leave} />}

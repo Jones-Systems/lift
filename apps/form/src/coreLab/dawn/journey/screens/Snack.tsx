@@ -117,12 +117,19 @@ function Live({ idea, moved, going, held, early, running, back, begin, hold, fin
         </View>
         <Fill share={moved / idea.seconds} height={t.live.bar} color={ground.mark} back={ground.track} />
         {/* Read from a step away, with the phone set down. */}
-        <Txt role={tall ? 'title' : 'lead'} style={s.cue}>{idea.cue}</Txt>
-        <View accessibilityLiveRegion="polite">
-          <Txt tone="muted">{early ? 'That was too short to count. Start again when you like.' : held ? 'Paused. Take your time.' : going ? 'Go at your own pace.' : 'Set the phone down where you can see it.'}</Txt>
+        <View style={s.steps}>
+          {idea.steps.map((step, i) => (
+            <View key={step} style={s.step}>
+              <Txt role={tall ? 'lead' : 'body'} tone="accent" figures>{i + 1}</Txt>
+              <Txt role={tall ? 'lead' : 'body'} style={s.say}>{step}</Txt>
+            </View>
+          ))}
+        </View>
+        <View accessibilityLiveRegion="polite" style={s.note}>
+          <Txt tone="muted">{early ? 'That was too short to count. Start again when you like.' : held ? 'Paused. Take your time.' : going ? '' : 'Set the phone down where you can see it.'}</Txt>
         </View>
       </View>
-      <View style={s.stage}><Turnable move={idea} playing={running || !going} label={`${idea.name} demonstration`} style={s.fill} /></View>
+      <View style={s.stage}><Turnable move={idea} playing={running || !going} label={`${idea.name} demonstration`} style={s.fill} corner={{ right: gutter, top: 0, bottom: 'auto' }} /></View>
       <View style={[s.foot, { paddingHorizontal: gutter }]}>
         {going ? (
           <>
@@ -178,7 +185,11 @@ const s = StyleSheet.create({
   intro: { gap: d.gap.sm, paddingTop: d.gap.md, paddingBottom: d.gap.xxl },
   credit: { marginTop: d.gap.xl },
   words: { gap: d.gap.xs, paddingTop: d.gap.sm },
-  cue: { marginTop: d.gap.md },
+  steps: { gap: d.gap.xs, marginTop: d.gap.md },
+  step: { flexDirection: 'row', gap: d.gap.md },
+  say: { flex: 1 },
+  // Keeps its line while the time runs, so the person below never changes size.
+  note: { minHeight: d.type.body.lineHeight, marginTop: d.gap.xs },
   stage: { flex: 1, minHeight: t.live.least, marginVertical: d.gap.sm },
   foot: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm, paddingTop: d.gap.sm, paddingBottom: d.gap.sm },
   under: { paddingTop: d.gap.xs, paddingBottom: d.gap.lg },

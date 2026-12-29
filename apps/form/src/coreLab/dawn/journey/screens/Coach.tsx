@@ -3,15 +3,17 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { Icon } from '../../../../features/shared/icons';
 import { haptic } from '../../../../features/shared/motion';
-import type { Move, Profile } from '../../../contract';
+import type { Move, Profile, Session } from '../../../contract';
 import { answer, lighter, openers, openersDuring, say, stopNow, type Answer, type Way } from '../coach/answers';
 import { k } from '../coach/tokens';
+import { loadText } from '../model';
 import { lift, Tap } from '../motion';
 import { Steps } from '../plan/MoveRow';
 import { useDawn } from '../state';
 import { face } from '../tokens';
 import { BodyCredit, Turnable } from '../Turnable';
-import { Button, Chip, d, Head, IconButton, Leaf, On, Txt, useGround, useGutter, useLarge } from '../ui';
+import { swapMove } from '../workout/change';
+import { Button, Chip, d, Head, Leaf, On, Txt, useGround, useGutter, useLarge } from '../ui';
 
 type Line = { id: number; mine?: boolean; answer: Answer; settled?: string };
 
@@ -49,6 +51,7 @@ export function Coach() {
   const gutter = useGutter();
   const short = useWindowDimensions().height < k.short;
   const today = active?.plan ?? plan;
+  const stop = active?.entries.length ? 'Save and stop' : 'End workout';
   const [draft, setDraft] = useState('');
   const count = useRef(1);
   const scroll = useRef<ScrollView>(null);
@@ -56,7 +59,7 @@ export function Coach() {
   const thread = useRef(0);
   const [lines, setLines] = useState<Line[]>(() => {
     if (topic === 'unwell') return [{ id: 0, answer: stopNow(!!active) }];
-    if (topic === 'not-working') return [{ id: 0, answer: { text: 'No problem at all. What’s getting in the way?', next: [say.lighter, say.change, say.show, say.unwell] } }];
+    if (topic === 'not-working') return [{ id: 0, answer: { text: 'What’s getting in the way?', next: [say.lighter, say.change, say.show, say.unwell] } }];
     return [];
   });
   const last = lines.at(-1);
@@ -88,11 +91,16 @@ export function Coach() {
       offer: { kind: 'undo', undo },
     });
   };
+  /** A change to the workout under way, with the way back beside it. */
+  const during = (id: number, next: Session, words: string, reply: Answer) => {
+    if (!active) return;
+    dawn.setActive(next);
+    settleOffer(id, words, { ...reply, offer: { kind: 'undo', undo: () => dawn.setActive(active) } });
+  };
   const makeLighter = (id: number) => {
     if (active) {
-      const before = active.plan;
-      dawn.setActive({ ...active, plan: lighter(before, profile.unit, active.entries), pending: undefined });
-      settleOffer(id, 'Lighter', { text: 'Done. Every set you have left is lighter.', more: 'Your logged sets stay as you did them. If you’ve already typed numbers for this set, check them first.' });
+      during(id, { ...active, plan: lighter(active.plan, profile.unit, active.entries), pending: undefined }, 'Lighter',
+        { text: 'Done. Every set you have left is lighter.', more: 'Sets you’ve logged stay as they are.' });
       return;
     }
     const kept = dawn.edited('a') ? plan : undefined;
@@ -113,19 +121,32 @@ export function Coach() {
     if (offer.kind === 'ways') return <View style={s.offers}>{offer.ways.map(way => <Button key={way.to} label={way.label} onPress={visit[way.to]} />)}</View>;
     if (offer.kind === 'rest') return (
       <View style={s.choices}>
-        {active ? <Button label="Go back and save" onPress={go.back} /> : <><Button label={say.pause} onPress={() => pauseTraining(id)} /><Button kind="soft" label="Back to Today" onPress={go.today} /></>}
+        {active ? <Button label={stop} onPress={go.stop} /> : <><Button label={say.pause} onPress={() => pauseTraining(id)} /><Button kind="soft" label="Back to Today" onPress={go.today} /></>}
       </View>
     );
-    if (offer.kind === 'resume') return <View style={s.offers}><Button label={say.resume} onPress={() => { dawn.resumeTraining(); settleOffer(id, 'Training is on again', { text: 'Welcome back. Start gently.', next: [say.show, say.time, say.unwell] }); }} /></View>;
+    if (offer.kind === 'resume') return <View style={s.offers}><Button label={say.resume} onPress={() => { dawn.resumeTraining(); settleOffer(id, 'Training is on again', { text: 'Training is on again. Take the first workout gently.', next: [say.show, say.time, say.unwell] }); }} /></View>;
     if (offer.kind === 'lighter') return <View style={s.offers}><Button label="Make it lighter" onPress={() => makeLighter(id)} /></View>;
+    if (offer.kind === 'swap') return active && (
+      <View style={s.choices}>
+        {offer.options.map(option => (
+          <Pick key={option.id} label={option.name} detail={`${option.reps} reps, ${loadText(option.kg, profile.unit)}`}
+            press={() => during(id, swapMove(active, offer.from.id, option), option.name, { text: `Done. ${option.name} takes the place of ${offer.from.name.toLowerCase()}.`, more: 'Go back when you’re ready.' })} />
+        ))}
+      </View>
+    );
+    if (offer.kind === 'easier') return (
+      <View style={s.choices}>
+        {active ? <Button label={stop} onPress={go.stop} />
+          : <Button label={say.pause} onPress={() => pauseTraining(id)} />}
+        {!!offer.joint && !active && <Button kind="soft" label={`Go easy on my ${offer.joint}`} onPress={() => chooseProfile(id, `Going easy on your ${offer.joint}`, { ...profile, avoid: offer.joint! })} />}
+        <Button kind="soft" label={say.lighter} onPress={() => makeLighter(id)} />
+      </View>
+    );
     if (offer.kind === 'undo') return <View style={s.offers}><Button kind="soft" icon="undo-2" label="Undo changes" disabled={!latest} onPress={() => { offer.undo(); settleOffer(id, 'Undone', undone); }} /></View>;
     return (
       <View style={s.choices}>
         {offer.choices.map(choice => (
-          <Tap key={choice.label} accessibilityLabel={`${choice.label}. ${choice.detail}`} onPress={() => chooseProfile(id, choice.label, choice.profile)} style={[s.choice, { backgroundColor: ground.panelOn }]}>
-            <Txt role="strong">{choice.label}</Txt>
-            <Txt role="small" tone="muted">{choice.detail}</Txt>
-          </Tap>
+          <Pick key={choice.label} label={choice.label} detail={choice.detail} press={() => chooseProfile(id, choice.label, choice.profile)} />
         ))}
       </View>
     );
@@ -136,7 +157,6 @@ export function Coach() {
   const waiting = !!offered && offered !== 'move' && offered !== 'undo' && !last?.settled && !last?.answer.next;
   const said = lines.filter(line => line.mine).at(-1)?.answer.text;
   const strip = alarm || waiting ? [] : suggestions.filter(words => words !== say.unwell && words !== said);
-  const unwell = <Button kind="soft" label={say.unwell} onPress={() => ask(say.unwell)} style={s.unwell} />;
   const name = profile.name.trim();
 
   return (
@@ -150,10 +170,9 @@ export function Coach() {
           <View style={[s.open, short && s.openShort]}>
             <View style={s.hello}>
               <Txt role={short || large ? 'big' : 'huge'} header>{active ? 'What do you need?' : name ? `How can I help,${name.length > 12 ? ' ' : '\u00a0'}${name}?` : 'How can I help?'}</Txt>
-              <Txt role={short ? 'body' : 'lead'} tone="muted">{active ? 'Your workout is paused for now.' : short ? 'Pick one, or write it below.' : 'Tell me in your own words, or start with one of these.'}</Txt>
+              <Txt role={short ? 'body' : 'lead'} tone="muted">{active ? 'Your workout is paused. Sets you’ve logged are kept.' : 'Pick one, or write it below.'}</Txt>
             </View>
             <View style={s.starters}>{strip.map(words => <Chip key={words} label={words} onPress={() => ask(words)} />)}</View>
-            {unwell}
           </View>
         )}
         <View accessibilityLiveRegion="polite" style={s.lines} onLayout={event => { thread.current = event.nativeEvent.layout.y; showLatest(); }}>
@@ -176,7 +195,8 @@ export function Coach() {
         </View>
       </ScrollView>
       <View style={s.dock}>
-        {lines.length > 0 && !alarm && <Button kind="plain" label={say.unwell} onPress={() => ask(say.unwell)} style={[s.unwell, s.bare, { marginHorizontal: gutter }]} />}
+        {/* Always in reach, from the first view on, whatever the text size. */}
+        {!alarm && <Button kind="soft" label={say.unwell} onPress={() => ask(say.unwell)} style={[s.unwell, { marginHorizontal: gutter }]} />}
         <On ground="leaf"><Ask draft={draft} write={setDraft} send={() => ask(draft)} /></On>
         {!(large && lines.length > 0) && <Txt role="small" tone="muted" center style={{ paddingHorizontal: gutter }}>{`Sample coach, not medical advice.${plan.total ? '' : '\nTraining is paused.'}`}</Txt>}
       </View>
@@ -197,6 +217,17 @@ function Care({ answer: { text, more }, children }: { answer: Answer; children: 
   );
 }
 
+/** One thing to choose, with what it means below its name. */
+function Pick({ label, detail, press }: { label: string; detail: string; press(): void }) {
+  const ground = useGround();
+  return (
+    <Tap accessibilityLabel={`${label}. ${detail}`} onPress={press} style={[s.choice, { backgroundColor: ground.panelOn }]}>
+      <Txt role="strong">{label}</Txt>
+      <Txt role="small" tone="muted">{detail}</Txt>
+    </Tap>
+  );
+}
+
 /** What was chosen, left where the choice was. */
 function Settled({ words }: { words: string }) {
   const ground = useGround();
@@ -207,11 +238,16 @@ function Ask({ draft, write, send }: { draft: string; write(text: string): void;
   const ground = useGround();
   const gutter = useGutter();
   const large = useLarge();
+  const ready = !!draft.trim();
   return (
     <View style={[s.ask, { marginHorizontal: gutter, backgroundColor: ground.panel }]}>
       <TextInput value={draft} onChangeText={write} onSubmitEditing={send} returnKeyType="send" submitBehavior="submit"
         accessibilityLabel="Message to Coach" placeholder={large ? 'Ask Coach' : 'Ask, or say how it feels'} placeholderTextColor={ground.muted} style={[s.input, { color: ground.ink }]} testID="coach-input" />
-      <IconButton label="Send" icon="send" onPress={send} disabled={!draft.trim()} color={ground.onAction} fillColor={ground.action} />
+      {/* Quiet until there is something to send, never faded: a pale button would look broken. */}
+      <Tap accessibilityLabel="Send" accessibilityState={{ disabled: !ready }} disabled={!ready} onPress={send} depth={0.94}
+        style={[s.send, { backgroundColor: ready ? ground.action : ground.soft }]}>
+        <Icon name="send" size={d.icon.button} color={ready ? ground.onAction : ground.onSoft} />
+      </Tap>
     </View>
   );
 }
@@ -225,7 +261,6 @@ const s = StyleSheet.create({
   hello: { gap: d.gap.sm },
   starters: { flexDirection: 'row', flexWrap: 'wrap', gap: d.gap.sm },
   unwell: { alignSelf: 'flex-start' },
-  bare: { paddingHorizontal: 0 },
   lines: { gap: d.gap.xl },
   mine: { alignSelf: 'flex-end', maxWidth: k.mine },
   theirs: { gap: d.gap.md },
@@ -239,5 +274,6 @@ const s = StyleSheet.create({
   shown: { gap: d.gap.md },
   dock: { gap: d.gap.sm, paddingVertical: d.gap.sm },
   ask: { flexDirection: 'row', alignItems: 'center', gap: d.gap.sm, borderRadius: d.round.xl, padding: d.gap.xs },
+  send: { width: d.touch, height: d.touch, borderRadius: d.round.full, alignItems: 'center', justifyContent: 'center' },
   input: { flex: 1, minHeight: d.touch, minWidth: 0, paddingHorizontal: d.gap.lg, fontFamily: face.regular, ...d.type.body, lineHeight: undefined },
 });

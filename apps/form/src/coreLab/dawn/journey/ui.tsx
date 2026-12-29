@@ -232,11 +232,13 @@ export function Sheet({ title, detail, children, footer, close, testID }: {
     return () => cancelAnimation(up);
   }, [reduced, up]);
   const motion = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - up.value) * 180 }] }));
+  const dim = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value) }));
   const panel = useDialog(close);
   return (
     <On ground="leaf"><View ref={panel} style={[StyleSheet.absoluteFill, s.layer]} testID={testID} accessibilityViewIsModal onAccessibilityEscape={close}
       {...(Platform.OS === 'web' ? { role: 'dialog', 'aria-modal': true, 'aria-label': title, tabIndex: -1 } as const : undefined)}>
-      <Pressable accessible={false} importantForAccessibility="no" onPress={close} style={[StyleSheet.absoluteFill, s.scrim]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, dim]} />
+      <Pressable accessible={false} importantForAccessibility="no" onPress={close} style={StyleSheet.absoluteFill} />
       <Animated.View style={[s.sheet, motion]}>
         <View style={[s.sheetHead, { paddingHorizontal: gutter }]}>
           <View style={s.flex}>
@@ -260,7 +262,7 @@ export function Done({ size = d.icon.row, level, check = true }: { size?: number
   useEffect(() => { up.value = reduced ? level : withSpring(level, hop); }, [level, reduced, up]);
   const motion = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value * 2), transform: [{ scale: 0.6 + 0.4 * up.value }] }));
   return (
-    <View style={[s.done, { width: size, height: size, borderRadius: size / 2, borderColor: level > 0 ? ground.mark : ground.track }]}>
+    <View style={[s.done, { width: size, height: size, borderRadius: size / 2, borderColor: level > 0 ? ground.mark : ground.ring }]}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: ground.mark, borderRadius: size / 2 }, motion]}>
         {check && <Svg width="100%" height="100%" viewBox="0 0 24 24">
           <Path d="M7 12.5L10.6 16L17 8.8" fill="none" stroke={ground.onMark} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />

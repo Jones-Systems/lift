@@ -29,10 +29,10 @@ export function Turnable({ move, kg = move.kg, style, ...rest }: Showing & {
 }
 
 type Showing = {
-  playing: boolean; /** Stops after this many repeats. 0 goes on. */ rounds?: number; onDone?(): void; label: string; testID?: string;
+  playing: boolean; /** Stops after this many repeats. 0 goes on. */ rounds?: number; onDone?(): void; /** Hears where the repeat is, 0 to 1, about four times a second while it plays in 3D. A repeat begins with a short rest. */ onPhase?(share: number): void; label: string; testID?: string;
   /** Shows the Turn button. */ hint?: boolean; /** Moves the Turn button in from the edge. */ corner?: StyleProp<ViewStyle>;
 };
-function Person({ id, box, playing, rounds = 0, onDone, label, testID, corner, hint = true }: Showing & { id: MoveId; box: { width: number; height: number } }) {
+function Person({ id, box, playing, rounds = 0, onDone, onPhase, label, testID, corner, hint = true }: Showing & { id: MoveId; box: { width: number; height: number } }) {
   const reduced = useReduceMotion();
   const handle = useRef<StageHandle | null>(null);
   const [live, setLive] = useState<boolean | null>(null);
@@ -58,7 +58,7 @@ function Person({ id, box, playing, rounds = 0, onDone, label, testID, corner, h
         {...(shown ? { 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' as const } : { accessible: true, accessibilityRole: 'image' as const, accessibilityLabel: label })}>
         {box.width > 0 && <StillInPlace id={id} {...box} />}
       </Animated.View>
-      <Turntable move={id} playing={playing && !reduced} rounds={rounds} calm={reduced} turnable onLive={setLive} onDone={onDone} handle={handle} label={`${label}. Drag sideways to turn.`} testID={testID} />
+      <Turntable move={id} playing={playing && !reduced} rounds={rounds} calm={reduced} turnable onLive={setLive} onDone={onDone} onPhase={onPhase} handle={handle} label={`${label}. Drag sideways to turn.`} testID={testID} />
       {shown && hint && <View style={[s.corner, corner]}><IconButton label="Turn the figure" icon="rotate-3d" onPress={() => handle.current?.turn()} /></View>}
     </>
   );

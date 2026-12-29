@@ -45,14 +45,14 @@ export function Plan() {
             <Txt role="strong" tone="accent" style={s.fill}>{when}</Txt>
             <Button kind="plain" icon="calendar-days" label="Schedule" onPress={go.schedule} testID="dawn-schedule" style={s.edge} />
           </View>
-          <Txt role={small ? 'big' : 'huge'} header>{plan.name}</Txt>
+          <Txt role="big" header>{plan.name}</Txt>
           <Mark on={`${plan.minutes}/${plan.total}`} style={s.facts}>
             <Txt tone="muted">{sizeOf(plan)}</Txt>
           </Mark>
           {active ? (
             <Txt>Your open workout stays as it was when you started. Changes here are for next time.</Txt>
           ) : partial ? (
-            <Txt>{`${partial.entries.length} of ${countOf(partial.plan.total, 'set')} done. Everything is where you left it.`}</Txt>
+            <Txt>{`${partial.entries.length} of ${countOf(partial.plan.total, 'set')} done.`}</Txt>
           ) : (
             <>
               <Segments label="Workout length" options={lengths} value={own ? 0 : profile.minutes} onChange={setMinutes} />

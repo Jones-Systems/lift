@@ -18,9 +18,11 @@ export const p = {
   /** How far the page moves before the totals follow into the header. */
   gone: 104,
   /** What the pinned buttons and the words take from the first screen. */
-  ready: { dock: 150, dockShort: 124, words: 222, wordsShort: 176 },
+  ready: { dock: 124, dockShort: 124, words: 222, wordsShort: 176 },
   /** Milliseconds. */
   time: { open: 420, close: 260, slide: 420, room: 200, tint: 1700 },
+  /** Room kept over the title of an opened row. */
+  above: 12,
   off: 0.35,
   front: 1,
   lit: field.cool.mid,

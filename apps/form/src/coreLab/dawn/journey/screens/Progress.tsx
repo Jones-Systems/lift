@@ -7,9 +7,10 @@ import { BestSets } from '../progress/BestSets';
 import { Chart, type Bar } from '../progress/Chart';
 import { Compare } from '../progress/Compare';
 import {
-  amountOf, bestSets, compact, countFor, minutesText, movers, peakOf, savedWorkouts, spanOf, spokenUnit, sumUp, tally, unitOf, weightText, type Bucket, type Measure, type Period,
+  amountOf, bestSets, bothOf, compact, countFor, minutesText, movers, peakOf, savedWorkouts, spanOf, spokenUnit, sumUp, tally, unitOf, weightText, type Bucket, type Measure, type Period,
 } from '../progress/data';
 import { Legend, Measures, Movers } from '../progress/Measures';
+import { Renew } from '../progress/Renew';
 import { g } from '../progress/tokens';
 import { Waiting } from '../progress/Waiting';
 import { useDawn } from '../state';
@@ -18,7 +19,7 @@ import { Button, d, IconButton, Leaf, Segments, Txt, useGround, useGutter, useLa
 
 const periods = [{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'life', label: 'Lifetime' }] as const;
 const nouns = { week: 'week', month: 'month', life: 'month' } as const;
-const still = { week: 'Rest day', month: 'A quiet week', life: 'A quiet month' };
+const none = (bucket: Bucket, period: Period) => bucket.ahead ? 'still to come' : bucket.now ? 'nothing saved yet' : period === 'week' ? 'rest day' : 'nothing saved';
 
 export function Progress() {
   const { history, snacks, profile: { unit }, now, go } = useDawn();
@@ -37,6 +38,8 @@ export function Progress() {
   const [back, setBack] = useState(0);
   const [only, setOnly] = useState<string | null>(null);
   const [picked, choose] = useState<number | null>(null);
+  /** Counts the changes of period, so what they replace can settle in. */
+  const [turn, renew] = useState(0);
   const count = countFor(measure, only, workouts);
   const peak = useMemo(() => peakOf(period, count, only, workouts, snacks, unit), [period, count, only, workouts, snacks, unit]);
   const span = useMemo(() => workouts.length || snacks.length ? spanOf(period, back, now, workouts, snacks) : null, [period, back, today, workouts, snacks]);
@@ -53,19 +56,19 @@ export function Progress() {
     return (
       <DawnScroll contentContainerStyle={s.page}>
         {title}
-        <Waiting start={go.ready} title="Your progress starts here" words="Finish a workout or a short exercise snack and it shows up on this page." />
+        <Waiting start={go.ready} title="Your progress starts here" words="After a workout or an exercise snack, this page shows what you did and how it adds up." />
       </DawnScroll>
     );
   }
 
-  const step = (by: number) => { choose(null); setBack(back + by); };
+  const step = (by: number) => { choose(null); renew(turn + 1); setBack(back + by); };
   // With one exercise picked, only the workouts that held it are counted and named.
   const held = (bucket: Bucket) => only ? bucket.workouts.filter(item => item.entries.some(entry => entry.moveId === only)) : bucket.workouts;
   const bites = (bucket: Bucket) => only ? [] : bucket.snacks;
   const bars = span.buckets.map((bucket): Bar => {
     const amount = amountOf(count, only, bucket.workouts, bucket.snacks, unit), value = amount.main + amount.extra;
     const busy = held(bucket).length + bites(bucket).length > 0;
-    const said = value ? `${formatNumber(value)} ${spokenUnit(count, value, unit)}` : bucket.ahead ? 'still to come' : busy ? 'no added weight' : still[period].toLowerCase();
+    const said = value ? `${formatNumber(value)} ${spokenUnit(count, value, unit)}` : busy ? 'no added weight' : none(bucket, period);
     return {
       value, main: amount.main, tick: bucket.tick, ahead: bucket.ahead, trained: held(bucket).length > 0,
       name: `${bucket.name}, ${said}${busy ? `, ${tally(held(bucket).length, bites(bucket).length)}` : ''}`,
@@ -81,17 +84,19 @@ export function Progress() {
   const mover = all.find(item => item.id === only);
   const weightLabel = weightCount === 'reps' ? 'Reps, bodyweight' : 'Weight lifted';
   const nowAt = span.buckets.findIndex(bucket => bucket.now);
-  const caption = lit ? `${lit.short}: ${tally(held(lit).length, bites(lit).length) || (lit.ahead ? 'still to come' : still[period].toLowerCase())}${mover ? ` with ${mover.name}` : ''}` : `${inside.snacks.length && !only ? `${tally(0, inside.snacks.length)}, no weight lifted` : 'Nothing saved'} ${back ? 'here' : 'yet'}${mover ? ` with ${mover.name}` : ''}.`;
+  const caption = lit ? `${lit.short}: ${tally(held(lit).length, bites(lit).length) || none(lit, period)}${mover ? ` with ${mover.name}` : ''}` : `${inside.snacks.length && !only ? `${tally(0, inside.snacks.length)}, no weight lifted` : 'Nothing saved'} ${back ? 'here' : 'yet'}${mover ? ` with ${mover.name}` : ''}.`;
   const said = bars.map((bar, i) => `${period === 'week' ? bar.tick[0] : span.buckets[i].short} ${bar.value ? `${compact(bar.value)} ${unitOf(count, bar.value, unit)}` : '0'}`).join(', ');
   const plot = Math.round(Math.max(g.chart.least, Math.min(g.chart.most, height - g.chart.others)));
   const sum = sumUp(span.buckets, unit);
-  const covers = period === 'life' ? span.range : back ? `${span.title}, ${span.range}` : `${span.title} so far`;
+  const own = only ? sumUp(span.buckets, unit, only) : sum;
+  const covers = `${period === 'life' ? span.range : back ? `${span.title}, ${span.range}` : `${span.title} so far`}${only ? '. All exercises' : ''}`;
+  const lifted = own.weight ? `, and lifted ${weightText(own.weight, unit)}` : mover ? `, for ${countOf(own.reps, 'rep')}` : '';
 
   return (
     <DawnScroll contentContainerStyle={s.page} onLayout={event => setWidth(event.nativeEvent.layout.width)}>
       {title}
       <View style={[s.top, inset]}>
-        <Segments label="Time shown" options={periods} value={period} onChange={next => { choose(null); setBack(0); setPeriod(next); }} />
+        <Segments label="Time shown" options={periods} value={period} onChange={next => { choose(null); renew(turn + 1); setBack(0); setPeriod(next); }} />
         <View style={s.step}>
           <View style={s.fill} accessibilityLiveRegion="polite">
             <Txt role="strong">{span.title}</Txt>
@@ -106,7 +111,7 @@ export function Progress() {
           { measure: 'weight', label: weightLabel, value: weight, unit: unitOf(weightCount, weight, unit), spoken: `${weightLabel}, ${formatNumber(weight)} ${unitOf(weightCount, weight, unit)}${mover ? `, ${mover.name}` : ''}` },
           { measure: 'minutes', label: only ? 'All minutes' : 'Minutes', value: minutes, unit: 'min', spoken: `${only ? 'All minutes' : 'Minutes'}, ${formatNumber(minutes)} min` },
         ]} />
-        <Chart bars={bars} most={peak} chosen={chosen} focus={nowAt} choose={choose} plot={plot} width={width - gutter * 2}
+        <Chart id={`${period}/${back}`} bars={bars} most={peak} chosen={chosen} focus={nowAt} choose={choose} plot={plot} width={width - gutter * 2}
           label={`${count === 'minutes' ? 'Minutes' : weightLabel}${mover ? `, ${mover.name}` : ''}, ${span.spoken}. ${said}.`} />
         <Txt role="small" style={s.caption}>{caption}</Txt>
         {measure === 'weight'
@@ -115,19 +120,23 @@ export function Progress() {
       </View>
 
       <Leaf rise style={inset}>
-        {before && period !== 'life' && (
-          <Compare now={sum} before={sumUp(before.buckets, unit)} noun={nouns[period]} back={back} names={[span.title, before.title]} unit={unit} />
-        )}
-        <View style={!!before && s.section}>
+        <Renew key={`${turn}/${only}`} still={!turn && !only}>
+          {period === 'life' ? <>
+            <Txt role="title" header>{mover ? `${mover.name}, everything so far` : 'Everything so far'}</Txt>
+            <Txt tone="muted">{`You’ve done ${mover ? `it in ${countOf(own.workouts, 'workout')}` : bothOf(own.workouts, own.snacks)}${lifted}.`}</Txt>
+          </> : before && (
+            <Compare now={own} before={sumUp(before.buckets, unit, only)} noun={nouns[period]} back={back} names={[span.title, before.title]} exercise={mover?.name} unit={unit} />
+          )}
+        </Renew>
+        <Renew key={turn} still={!turn} style={(period === 'life' || !!before) && s.section}>
           <Txt role="title" header>{sum.active + sum.extra ? `Where your ${minutesText(sum.active + sum.extra).replace('min', 'minutes')} went` : 'No minutes here yet'}</Txt>
           <Txt tone="muted">{covers}</Txt>
           <TimeSplit active={sum.active} extra={sum.extra} workouts={sum.workouts} snacks={sum.snacks} />
-          {period === 'life' && !!sum.weight && <Txt style={s.total}>{`You have lifted ${weightText(sum.weight, unit)} altogether.`}</Txt>}
-        </View>
+        </Renew>
         {best.length > 0 && (
           <View style={s.section}>
             <Txt role="title" header>Your best sets</Txt>
-            <Txt role="small" tone="muted">Of everything you have saved. The line follows your last workouts.</Txt>
+            <Txt role="small" tone="muted">The heaviest, or the most reps without weight. The line shows recent workouts.</Txt>
             <BestSets best={best} unit={unit} />
           </View>
         )}
@@ -179,6 +188,5 @@ const s = StyleSheet.create({
   part: { flexBasis: 0, borderRadius: d.round.xs, minWidth: g.bar },
   key: { flexDirection: 'row', alignItems: 'center', gap: d.gap.md },
   swatch: { width: g.swatch, height: g.swatch, borderRadius: d.round.xs },
-  total: { paddingTop: d.gap.md },
   history: { marginTop: d.gap.wide, marginBottom: d.gap.md },
 });

@@ -18,25 +18,25 @@ import romanianDeadlift from '../../features/shared/figure3d/exercises/romanian-
 /** How wide the feet stand, in hip widths, and how far the toes turn out in degrees. */
 const stance = (width: number, toeOut: number) => ({ width, toeOut });
 
-export type MoveId = 'squat' | 'goblet' | 'wallpush' | 'press' | 'row' | 'bridge' | 'calf' | 'deadbug' | 'hinge' | 'curl' | 'push' | 'split' | 'overhead' | 'plank' | 'breathe' | 'cheer' | 'stand';
+export type MoveId = 'squat' | 'goblet' | 'wallpush' | 'press' | 'row' | 'bridge' | 'calf' | 'deadbug' | 'hinge' | 'curl' | 'push' | 'split' | 'overhead' | 'plank' | 'breathe' | 'cheer' | 'stand' | 'chair';
 /** Things that stand still beside the athlete. */
-export type Prop = { kind: 'wall'; z: number } | { kind: 'rail'; y: number; z: number };
-export type Movement = { track: Track; prop: Prop | null };
+export type Prop = { kind: 'wall'; z: number } | { kind: 'rail'; y: number; z: number } | { kind: 'bench'; x: number; y: number; z: number } | { kind: 'chair'; y: number; z: number };
+export type Movement = { track: Track; prop: Prop | null; /** How much the person smiles, 0 to 1. */ smile?: number };
 
 /** The movement a screen asks for, or null when there is none: 'side' and 'tpose' are measuring poses, not exercises. */
-export function moveFor(movement: FigureMovement | 'cheer' | 'breathe', goblet: boolean): MoveId | null {
+export function moveFor(movement: FigureMovement | 'cheer' | 'breathe' | 'chair', goblet: boolean): MoveId | null {
   if (movement === 'squat') return goblet ? 'goblet' : 'squat';
   return movement === 'side' || movement === 'tpose' ? null : movement;
 }
 
 /** The moment of each repeat that explains it best, as a share of the whole: the bottom of a squat, the top of a curl. */
 export const KEY: Record<MoveId, number> = {
-  squat: 0.6, goblet: 0.6, wallpush: 0.58, press: 0.6, row: 0.48, bridge: 0.5, calf: 0.5, deadbug: 0.3, hinge: 0.6, curl: 0.46, push: 0.58, split: 0.6, overhead: 0.5, plank: 0, breathe: 0, cheer: 0.5, stand: 0,
+  squat: 0.66, goblet: 0.66, wallpush: 0.66, press: 0.66, row: 0.58, bridge: 0.62, calf: 0.6, deadbug: 0.33, hinge: 0.67, curl: 0.58, push: 0.66, split: 0.66, overhead: 0.6, plank: 0, breathe: 0, cheer: 0.5, stand: 0, chair: 0.36,
 };
 
 /** The side each movement shows first, in degrees: 0 is from the front, -90 from the person's right. */
 export const FACING: Record<MoveId, number> = {
-  squat: -58, goblet: -48, wallpush: -100, press: -66, row: -62, bridge: -72, calf: -118, deadbug: -72, hinge: -62, curl: -38, push: -68, split: -66, overhead: -32, plank: -70, breathe: -34, cheer: -24, stand: -30,
+  squat: -58, goblet: -48, wallpush: -124, press: -66, row: -62, bridge: -72, calf: -118, deadbug: -72, hinge: -62, curl: -38, push: -68, split: -66, overhead: -32, plank: -70, breathe: -34, cheer: -24, stand: -30, chair: -58,
 };
 
 type Tempo = Exercise['tempo'];
@@ -46,10 +46,15 @@ const file = (id: string, tempo: Tempo, rest: Partial<Exercise> = {}): Exercise 
 });
 const lower = (start: number, out: number, end: number, back: number): Tempo => ({ first: 'lower', start, out, end, back });
 const lift = (start: number, out: number, end: number, back: number): Tempo => ({ first: 'lift', start, out, end, back });
+/** How long the person stays in the start pose between two repeats, in seconds. */
+const REST = 1.2;
 const bare: Props = { bar: null, bells: [], bench: null, fixedBar: null };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** An arm that hangs at ease beside the hip, in degrees. */
 const hanging: ArmAngles = (([elevation, plane, rotation, elbow, pronation]) => ({ elevation, plane, rotation, elbow, pronation }))([9, 20, 0, 14, 82]);
+/** The smallest value between two for which something holds. */
+const settle = (from: number, to: number, holds: (v: number) => boolean) => { let lo = from, hi = to; for (let i = 0; i < 14; i += 1) { const v = (lo + hi) / 2; if (holds(v)) hi = v; else lo = v; } return hi; };
+const ease = (t: number) => { const u = Math.min(1, Math.max(0, t)); return u * u * (3 - 2 * u); };
 const side = (S: Side) => (S === 'L' ? 1 : -1);
 
 function checked(raw: unknown): Exercise {
@@ -129,14 +134,14 @@ export function createMovement(body: Body, id: MoveId): Movement {
 
   switch (id) {
     case 'squat': {
-      const e = file(id, lower(0.5, 1.5, 0.2, 1.2), {
+      const e = file(id, lower(REST, 1.7, 0.3, 1.4), {
         hands: { mode: 'free', elevation: [[0, 5], [0.35, 56], [1, 124]], plane: 84, rotation: 0, bend: [12, 8], pronation: [70, 104] },
         feet: stance(1.65, 14), pose: { knee: [4, 114], pelvis: [2, 31], lumbar: [0, 10], neck: [-3, -30], chin: [2, 6], retract: [4, -8] },
       });
       return restaged(e, bones => { SIDES.forEach(S => loose(bones, S)); return bare; });
     }
     case 'goblet': {
-      const e = file(id, lower(0.5, 1.6, 0.25, 1.3), {
+      const e = file(id, lower(REST, 1.7, 0.3, 1.4), {
         hands: { mode: 'free', elevation: [22, 26], plane: 66, rotation: -34, bend: 137, pronation: 74 },
         feet: stance(1.75, 18), pose: { knee: [4, 116], pelvis: [0, 24], lumbar: [0, 8], neck: [-2, -22], chin: [2, 6], retract: 2, wrist: 24 },
       });
@@ -146,14 +151,14 @@ export function createMovement(body: Body, id: MoveId): Movement {
       });
     }
     case 'hinge': {
-      const e = checked({ ...romanianDeadlift, tempo: lower(0.4, 1.7, 0.25, 1.3) });
+      const e = checked({ ...romanianDeadlift, tempo: lower(REST, 1.8, 0.3, 1.4) });
       return restaged(e, bones => ({ ...bare, bells: SIDES.map(S => ({ at: handle(bones, S).at, dir: [1, 0, 0] as Vec })) }));
     }
-    case 'curl': return { track: compileTrack(body, checked({ ...bicepsCurl, tempo: lift(0.4, 0.95, 0.3, 1.25) })), prop: null };
-    case 'push': return { track: compileTrack(body, checked({ ...pushUp, tempo: lower(0.35, 1.2, 0.15, 1) })), prop: null };
+    case 'curl': return { track: compileTrack(body, checked({ ...bicepsCurl, tempo: lift(REST, 1.1, 0.35, 1.4) })), prop: null };
+    case 'push': return { track: compileTrack(body, checked({ ...pushUp, tempo: lower(REST, 1.5, 0.25, 1.2) })), prop: null };
     case 'calf': {
       const rail: Prop = { kind: 'rail', y: 1, z: 0.36 };
-      const e = file(id, lift(0.4, 0.9, 0.6, 1.2), { feet: { ...stance(1.2, 6), heel: [0, 33] }, pose: { knee: 4, pelvis: 2, lumbar: 0, neck: -4, retract: 4 } });
+      const e = file(id, lift(REST, 1, 0.7, 1.3), { feet: { ...stance(1.2, 6), heel: [0, 33] }, pose: { knee: 4, pelvis: 2, lumbar: 0, neck: -4, retract: 4 } });
       return restaged(e, bones => {
         for (const S of SIDES) reach(bones, S, { at: [side(S) * 0.2, rail.y, rail.z], bar: [1, 0, 0], wristExtension: 18, hold: 'grip' }, [side(S) * 0.5, -1, -0.35]);
         return bare;
@@ -169,7 +174,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
       };
       const shoulder = at(body, lean(11), 'thorax', body.rest.humL);
       const wall: Prop = { kind: 'wall', z: shoulder[2] + 0.53 };
-      return made(file(id, lower(0.35, 1.2, 0.15, 1)), depth => {
+      return made(file(id, lower(REST, 1.5, 0.25, 1.2)), depth => {
         const bones = lean(lerp(11, 25, depth));
         for (const S of SIDES) {
           const k = side(S);
@@ -179,35 +184,50 @@ export function createMovement(body: Body, id: MoveId): Movement {
       }, wall);
     }
     case 'row': {
-      // One foot ahead, that side's hand on the thigh, the other arm pulls the weight to the hip.
-      const feet = plant(body, 0.11, 7, { L: 0.27, R: -0.3 });
-      return made(file(id, lift(0.4, 0.8, 0.35, 1.15)), depth => {
-        const bones = solveTrunk(body, [0, 0.735, -0.05], { pelvisTilt: 47, lumbar: 6, neck: -26, chin: 10 });
+      // One hand on a bench, the other arm pulls the weight to the hip.
+      const feet = plant(body, 0.11, 7, { L: 0.12, R: -0.36 }), bench: Prop = { kind: 'bench', x: 0.27, y: 0.56, z: 0.6 };
+      return made(file(id, lift(REST, 1, 0.4, 1.4)), depth => {
+        const bones = solveTrunk(body, [0, 0.735, -0.08], { pelvisTilt: 50, lumbar: 5, neck: -22, chin: 8 });
         legs(body, bones, feet, [0, 0, 0]);
-        const hip = bones.femL.p, knee = bones.tibL.p, thigh = unit(sub(knee, hip)), out = unit([0.12, -thigh[2], thigh[1]].map(x => -x) as Vec);
-        const rest = add(mix(hip, knee, 0.74), [0, out[1] * 0.082, out[2] * 0.082]);
-        reach(bones, 'L', { at: rest, bar: unit([1, 0, -0.25]), wristExtension: 0, hold: 'palm', flat: unit(sub([0.1, 0, 0], thigh)) }, [1, 0.1, -0.35], 0);
+        reach(bones, 'L', { at: [0.2, bench.y, 0.535], bar: [1, 0, 0], wristExtension: 0, hold: 'palm', flat: unit([0.12, 0, -1]) }, [1, 0.1, -0.35], 0);
         const shoulder = at(body, bones, 'thorax', body.rest.humR), pocket = at(body, bones, 'L3', [-0.215, body.rest.L3[1], 0.055]);
         const hang: Vec = [shoulder[0] - 0.02, shoulder[1] - 0.585, shoulder[2] + 0.02];
         reach(bones, 'R', { at: mix(hang, pocket, depth), bar: [0, 0, 1], wristExtension: 6, hold: 'grip' }, [-0.22, 0.75, -1], lerp(-6, 20, depth));
         return { bones, props: { ...bare, bells: [handle(bones, 'R')] } };
-      });
+      }, bench);
+    }
+    case 'chair': {
+      // Down onto a chair and up again: lean forward first, hips back to the seat, then sit tall. Going up is the same way back.
+      const seat: Prop = { kind: 'chair', y: 0.45, z: -0.42 }, feet = plant(body, 0.13, 8, { L: 0, R: 0 });
+      return made(file(id, lower(REST, 1.9, 1.1, 1.8)), depth => {
+        const down = ease(depth / 0.8), bow = ease(depth / 0.45) * (1 - ease((depth - 0.74) / 0.26)), sat = ease((depth - 0.74) / 0.26);
+        const bones = solveTrunk(body, [0, lerp(0.866, 0.532, down), lerp(-0.014, -0.4, ease(depth / 0.72)) + bow * 0.02], { pelvisTilt: 1 + bow * 37 - sat * 3, lumbar: lerp(2, 5, bow), neck: 1 - bow * 26, chin: 2 + bow * 4 });
+        legs(body, bones, feet, [0, 0, 0]);
+        // The arms reach forward for balance and come to rest on the thighs.
+        const ahead = Math.min(1, Math.max(bow, sat) * 1.8);
+        SIDES.forEach(S => swing(bones, S, { elevation: 7 + bow * 62 + sat * 17, plane: lerp(24, 88, ahead) + sat * 8, rotation: lerp(-8, 0, ahead), elbow: 13 + sat * 36, pronation: lerp(118, 96, ahead) + sat * 66 }, lerp(2, -2, bow)));
+        return { bones };
+      }, seat);
     }
     case 'bridge': {
       const feet = plant(body, 0.13, 6, { L: hipsAt + 0.36, R: hipsAt + 0.36 });
-      return made(file(id, lift(0.4, 0.9, 0.5, 1.2)), depth => {
-        const raise = lerp(0, -27, depth), bones = lie(level + raise, { lumbar: lerp(-4, 0, depth), neck: 6 - raise * 0.82, chin: 8 });
+      return made(file(id, lift(REST, 1.1, 0.6, 1.4)), depth => {
+        const raise = lerp(0, -27, depth), lying = (neck: number) => lie(level + raise, { lumbar: lerp(-4, 0, depth), neck, chin: 8 });
+        // The head stays on the floor, however high the hips are.
+        const bones = lying(settle(0, 60, neck => at(body, lying(neck), 'head', [0, 1.59, -0.062])[1] > 0.012));
         legs(body, bones, feet, [0, 1.6, 0]);
         for (const S of SIDES) {
           const k = side(S);
-          reach(bones, S, { at: [k * 0.33, 0, 0.36], bar: unit([1, 0, k * 0.1]), wristExtension: 0, hold: 'palm', flat: unit([-k * 0.1, 0.05, -1]) }, [k, -0.5, 0], 2);
+          // So does the elbow: the arm rests on it, from shoulder to hand.
+          const arm = (lift: number) => reach(bones, S, { at: [k * 0.33, 0.006, 0.36], bar: unit([1, 0, k * 0.1]), wristExtension: 0, hold: 'palm', flat: unit([-k * 0.1, 0.05, -1]) }, [k, lift, 0], 2);
+          arm(settle(-0.6, 1.2, lift => { arm(lift); return bones['ulna' + S].p[1] > 0.05; }));
         }
         return { bones };
       });
     }
     case 'press': {
       const feet = plant(body, 0.14, 8, { L: hipsAt + 0.36, R: hipsAt + 0.36 });
-      return made(file(id, lower(0.35, 1.3, 0.35, 1)), depth => {
+      return made(file(id, lower(REST, 1.5, 0.4, 1.2)), depth => {
         const bones = lie(level, flatTrunk);
         legs(body, bones, feet, [0, 1.6, 0]);
         for (const S of SIDES) {
@@ -220,7 +240,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
     }
     case 'deadbug': {
       // Two halves: one arm and the opposite leg reach away, then the other two.
-      const e = file(id, lower(0.3, 0.95, 0.4, 0.85)), pair = { ...e, tempo: { ...e.tempo, start: 0.6, out: 1.9, end: 0.8, back: 1.7 } };
+      const e = file(id, lower(0.8, 1.15, 0.4, 1.05)), pair = { ...e, tempo: { ...e.tempo, start: 1.6, out: 2.3, end: 0.8, back: 2.1 } };
       return made(pair, (_, t) => {
         const half = (t * 2) % 1, { depth } = phaseAt(e, half), far: Side = t < 0.5 ? 'R' : 'L';
         const bones = lie(level, flatTrunk);
@@ -250,8 +270,8 @@ export function createMovement(body: Body, id: MoveId): Movement {
     case 'split': {
       // A long stance that stays put: the back knee goes straight down and the weight stays between the feet.
       const feet = plant(body, 0.085, 3, { L: 0.36, R: -0.44 });
-      return made(file(id, lower(0.4, 1.4, 0.3, 1.2)), depth => {
-        const bones = solveTrunk(body, [0, lerp(0.755, 0.452, depth), lerp(-0.045, -0.035, depth)], { pelvisTilt: lerp(2, 5, depth), lumbar: 0, neck: lerp(-1, -4, depth), chin: 2 });
+      return made(file(id, lower(REST, 1.6, 0.3, 1.4)), depth => {
+        const bones = solveTrunk(body, [0, lerp(0.755, 0.464, depth), lerp(-0.045, -0.035, depth)], { pelvisTilt: lerp(2, 5, depth), lumbar: 0, neck: lerp(-1, -4, depth), chin: 2 });
         for (const S of SIDES) {
           const ankle = solveFoot(body, bones, S, { ...feet[S], heelRaise: S === 'L' ? 0 : lerp(34, 52, depth) });
           solveLeg(body, bones, S, ankle, rotate(turn([0, 1, 0], feet[S].yaw), [0, 0, 1]));
@@ -261,7 +281,7 @@ export function createMovement(body: Body, id: MoveId): Movement {
       });
     }
     case 'overhead': {
-      const e = file(id, lift(0.4, 1.1, 0.4, 1.4), { feet: stance(1.35, 9), pose: { knee: 4, pelvis: 0, lumbar: [-2, -5], neck: [-2, -3], chin: 4 } });
+      const e = file(id, lift(REST, 1.2, 0.4, 1.5), { feet: stance(1.35, 9), pose: { knee: 4, pelvis: 0, lumbar: [-2, -5], neck: [-2, -3], chin: 4 } });
       return restaged(e, (bones, _, depth) => {
         for (const S of SIDES) {
           const k = side(S), g = at(body, bones, 'thorax', body.rest['hum' + S]), bent = Math.sin(depth * Math.PI);
@@ -302,14 +322,17 @@ export function createMovement(body: Body, id: MoveId): Movement {
       });
     }
     case 'cheer': {
-      // The end of a workout: standing tall, one full breath, the arms opening a little and coming back.
-      const feet = plant(body, 0.105, 9, { L: 0, R: 0 });
-      return made(file(id, lift(0.5, 2.1, 0.8, 2.3)), depth => {
-        const bones = solveTrunk(body, [0, 0.865 + depth * 0.003, lerp(-0.014, -0.01, depth)], { pelvisTilt: lerp(2, 0, depth), lumbar: lerp(4, -4, depth), neck: lerp(5, -7, depth), chin: lerp(0, 3, depth) });
+      // The end of a workout: at ease, one hand on the hip, the weight going from one foot to the other, and a small nod.
+      const feet = plant(body, 0.11, 10, { L: 0.02, R: 0 });
+      return { ...made(file(id, lift(0, 3.6, 0, 3.6)), (_, t) => {
+        const air = 0.5 - 0.5 * Math.cos(4 * Math.PI * t), sway = Math.cos(2 * Math.PI * t), nod = Math.exp(-(((t - 0.36) / 0.045) ** 2)) + 0.5 * Math.exp(-(((t - 0.47) / 0.04) ** 2));
+        const bones = solveTrunk(body, [sway * 0.017, 0.8645 + air * 0.0015, -0.016], { pelvisTilt: 1, roll: -sway * 1.2, lumbar: lerp(2, -2, air), neck: lerp(0, -3, air) + nod * 6, chin: 2 + nod * 5 });
         legs(body, bones, feet, [0, 0, 0]);
-        SIDES.forEach(S => swing(bones, S, { elevation: lerp(7, 31, depth), plane: lerp(24, 16, depth), rotation: lerp(-8, 10, depth), elbow: lerp(13, 17, depth), pronation: lerp(118, 62, depth) }, lerp(0, 13, depth), lerp(0, 2, depth)));
+        swing(bones, 'R', { elevation: 8 + air * 1.2, plane: 22, rotation: -8, elbow: 15, pronation: 118 }, lerp(2, 6, air), air);
+        const toWrist = unit([0.62, 0.34, -0.72]), across = unit(cross(toWrist, unit([-1, 0, -0.86])));
+        reach(bones, 'L', { at: at(body, bones, 'L5', [0.158, 0.99, 0.062]), bar: [-across[0], -across[1], -across[2]], wristExtension: 0, hold: 'palm', flat: toWrist }, [1, -0.15, -0.55], lerp(2, 8, air));
         return { bones };
-      });
+      }), smile: 0.65 };
     }
   }
 }

@@ -34,7 +34,7 @@ export function Workout({ open }: { open?: 'rest' | 'pause' }) {
 }
 
 function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) {
-  const { design, reduced, profile, setProfile, history, setActive, save, cues, go, report } = useDawn();
+  const { design, reduced, profile, setProfile, history, setActive, save, cues, go, report, stopping, carryOn } = useDawn();
   const topic = useRef<CoachTopic>('open');
   const state = useSession({
     design, reduced, profile, session, history, change: setActive, save, back: go.today,
@@ -62,6 +62,9 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
   const complete = !next && entries.length > 0;
   const { review } = state;
   useEffect(() => { if (complete && screen === 'workout') review(); }, [complete, screen, review]);
+
+  // Someone who stops because they feel unwell goes straight to saving, wherever they said so.
+  useEffect(() => { if (stopping && entries.length && screen !== 'review') review(); }, [entries.length, review, screen, stopping]);
 
   const showing = screen === 'paused' ? 'pause' : screen === 'review' || complete ? 'review' : rest.status ? 'rest' : 'workout';
   useEffect(() => { report(showing); }, [report, showing]);
@@ -95,19 +98,19 @@ function Live({ session, open }: { session: Session; open?: 'rest' | 'pause' }) 
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.page} testID="workout">
-      <Top state={state} back={screen === 'review' && !complete ? state.cancelReview : state.leave} />
+      <Top state={state} back={screen === 'review' && !complete && !stopping ? state.cancelReview : state.leave} />
       {showing !== 'review' && (
         <View style={{ paddingHorizontal: gutter }}><SetPath plan={plan} entries={entries} onMove={move => setOver({ move })} /></View>
       )}
-      {showing === 'review' ? <Review state={state} session={session} note={changed} />
+      {showing === 'review' ? <Review state={state} session={session} note={changed} calm={stopping} goBack={() => { carryOn(); state.cancelReview(); }} />
         : showing === 'pause' ? (
           <Pause session={session} seconds={state.elapsed()} short={short} resume={state.resume} leave={state.leave} help={setOver} coach={() => ask('open')} />
-        ) : showing === 'rest' ? <Rest state={state} session={session} note={changed} short={short} preview={move => setOver({ move })} />
+        ) : showing === 'rest' ? <Rest state={state} session={session} note={changed} short={short} covered={!!over} main={cues[next?.move.id ?? '']} preview={move => setOver({ move })} />
           : next && draft && (
             <Log key={`${next.move.id}-${entries.length}`} state={state} set={next} draft={draft} session={session} history={history} main={cues[next.move.id]} short={short} covered={!!over}
               note={changed} type={setOver} wheel={() => setOver('wheel')} ask={() => ask('open')} />
           )}
-      {over === 'unwell' && <Unwell sets={entries.length} close={close} save={() => { close(); state.review(); }} coach={() => ask('unwell')} />}
+      {over === 'unwell' && <Unwell sets={entries.length} close={close} stop={() => { close(); go.stop(); }} coach={() => ask('unwell')} />}
       {over === 'not-working' && next && draft && (
         <NotWorking move={next.move} number={next.number} draft={draft} session={session} profile={profile} unit={unit} close={close} coach={() => ask('not-working')} choose={choose} />
       )}

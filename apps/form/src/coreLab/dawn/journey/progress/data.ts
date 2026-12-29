@@ -62,8 +62,7 @@ export function spanOf(period: Period, back: number, now: number, workouts: read
     const near = back === 0 ? 'This month' : back === 1 ? 'Last month' : '';
     head = near ? { title: near, range: full, spoken: `${near.toLowerCase()}, ${full}` } : { title: full, range: '', spoken: full };
   } else {
-    // A brand new history still gets a few months of horizon ahead of it.
-    const start = month(first), months = Math.max(3, (today.getFullYear() - start.getFullYear()) * 12 + today.getMonth() - start.getMonth() + 1);
+    const start = month(first), months = (today.getFullYear() - start.getFullYear()) * 12 + today.getMonth() - start.getMonth() + 1;
     for (let i = 0; i <= months; i++) edges.push(month(start, i));
     const since = say(first, { month: 'long', day: 'numeric', year: 'numeric' });
     head = { title: 'All together', range: `Since ${since}`, spoken: `since ${since}` };
@@ -178,28 +177,35 @@ export function bestSets(all: readonly Mover[], workouts: readonly Saved[]): Bes
 
 export const mondayOf = (now: number, back = 0) => day(weekStart(new Date(now)), -7 * back);
 
-/** Everything one week or month holds, for standing it beside the one before. */
-export type Sum = { workouts: number; snacks: number; weight: number; active: number; extra: number };
-export function sumUp(buckets: readonly Bucket[], unit: Unit): Sum {
-  const workouts = buckets.flatMap(item => item.workouts), snacks = buckets.flatMap(item => item.snacks);
-  const time = amountOf('minutes', null, workouts, snacks, unit);
-  return { workouts: workouts.length, snacks: snacks.length, weight: sumOf(workouts, item => weightOf(item, unit)), active: time.main, extra: time.extra };
+/** What one week or month holds, for standing it beside the one before. With one exercise named, only what belongs to it. */
+export type Sum = { workouts: number; snacks: number; weight: number; reps: number; sets: number; active: number; extra: number };
+export function sumUp(buckets: readonly Bucket[], unit: Unit, only: string | null = null): Sum {
+  const workouts = buckets.flatMap(item => item.workouts).filter(item => !only || entriesOf(item, only).length > 0), snacks = only ? [] : buckets.flatMap(item => item.snacks);
+  const time = amountOf('minutes', null, workouts, snacks, unit), sets = workouts.flatMap(item => entriesOf(item, only));
+  return {
+    workouts: workouts.length, snacks: snacks.length, weight: sumOf(workouts, item => weightOf(item, unit, only)),
+    reps: sumOf(sets, entry => entry.reps), sets: sets.length, active: time.main, extra: time.extra,
+  };
 }
 
-const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const said = (n: number) => words[n] ?? `${n}`;
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-/** How a week or month stands beside the one before it, in plain words. Never a score. */
-export function comparison(now: Sum, before: Sum, noun: 'week' | 'month', back: number): readonly [string, string] {
-  const past = back > 0, last = past ? `the ${noun} before` : `last ${noun}`, far = past ? '' : ' so far';
-  const count = (n: number) => `${said(n)} workout${n === 1 ? '' : 's'}`;
+/** `3 workouts and 4 snacks` */
+export const bothOf = (workouts: number, snacks: number) =>
+  [workouts || !snacks ? countOf(workouts, 'workout') : '', snacks ? countOf(snacks, 'snack') : ''].filter(Boolean).join(' and ');
+
+/** A week or month beside the one before it, in plain words: a title, then what was done in both. Never a score. */
+export function comparison(now: Sum, before: Sum, noun: 'week' | 'month', back: number, name: string, exercise?: string): readonly [string, string] {
+  const past = back > 0, last = past ? `the ${noun} before` : `last ${noun}`, own = past ? name : `This ${noun} so far`;
+  const then = last.charAt(0).toUpperCase() + last.slice(1);
+  if (exercise) {
+    const times = (sum: Sum) => `in ${countOf(sum.workouts, 'workout')}`;
+    return [`${exercise}, ${past && noun === 'month' && back > 1 ? own : own.charAt(0).toLowerCase() + own.slice(1)}`, now.workouts
+      ? `You did it ${times(now)}. ${then} ${before.workouts ? `you did it ${times(before)}` : 'you didn’t do it'}.`
+      : before.workouts ? `You ${past ? 'didn’t do it' : 'haven’t done it yet'}. ${then} you did it ${times(before)}.` : `You ${past ? 'didn’t do it then' : 'haven’t done it yet'}, or ${last}.`];
+  }
   const any = now.workouts + now.snacks, had = before.workouts + before.snacks;
-  if (!any) return [past ? `A quiet ${noun}` : `This ${noun} is just beginning`, had ? `${upper(last)} held ${tally(before.workouts, before.snacks)}.` : 'Rest is part of getting stronger.'];
-  if (!had) return [upper(`${tally(now.workouts, now.snacks)}${far}`), `There is nothing saved from ${last} to compare with.`];
-  const more = now.workouts - before.workouts;
-  if (more > 0) return [`More than ${last}`, `${upper(count(now.workouts))}${far}, up from ${said(before.workouts)}.`];
-  if (!more) return [`Level with ${last}`, `${upper(count(now.workouts))}${far}, the same as ${last}.`];
-  return [upper(`${now.workouts ? count(now.workouts) : tally(0, now.snacks)}${far}`), past ? `${upper(last)} held ${said(before.workouts)}.` : `${upper(last)} held ${said(before.workouts)}. There is no hurry.`];
+  if (!any) return [own, `No workouts or snacks${past ? '' : ' yet'}${had ? `. ${then} you did ${bothOf(before.workouts, before.snacks)}` : `, and none ${last}`}.`];
+  const title = !had || now.workouts < before.workouts || !now.workouts ? own : now.workouts > before.workouts ? `More workouts than ${last}` : `As many workouts as ${last}`;
+  return [title, `You did ${bothOf(now.workouts, now.snacks)}${past ? '' : ' so far'}. ${had ? `${then} you did ${bothOf(before.workouts, before.snacks)}` : `Nothing is saved from ${last}`}.`];
 }
 
 export { savedWorkouts };

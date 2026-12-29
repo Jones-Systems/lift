@@ -15,7 +15,7 @@ export const PEOPLE: readonly Person[] = [
   { id: 'third', build: { lean: 1, belly: 0.4, chest: 0.48, hair: 0.002, recede: 0.3, age: 0.6, fine: 1, broad: 0, bob: true }, wear: wear.third },
 ];
 const WHO: Record<MoveId, 0 | 1 | 2> = {
-  squat: 0, goblet: 0, wallpush: 1, press: 2, row: 2, bridge: 1, calf: 0, deadbug: 2, hinge: 1, curl: 0, push: 2, split: 1, overhead: 0, plank: 2, breathe: 0, cheer: 1, stand: 0,
+  squat: 0, goblet: 0, wallpush: 1, press: 2, row: 2, bridge: 1, calf: 0, deadbug: 2, hinge: 1, curl: 0, push: 2, split: 1, overhead: 0, plank: 2, breathe: 0, cheer: 1, stand: 0, chair: 2,
 };
 /** The person who shows this exercise, always the same one. */
 export const personFor = (move: MoveId): Person => PEOPLE[WHO[move]];

@@ -9,6 +9,7 @@ export function Welcome({ reduced, onStart, onSignIn, onQuick }: WelcomeProps) {
   const gutter = useGutter();
   const large = useLarge();
   const { height } = useWindowDimensions();
+  const shown = !large || height >= 700;
   return (
     <View style={s.page}>
       <DawnScroll contentContainerStyle={[s.content, { paddingHorizontal: gutter }]}>
@@ -16,16 +17,16 @@ export function Welcome({ reduced, onStart, onSignIn, onQuick }: WelcomeProps) {
           <Txt role="title">Form</Txt>
           <Button label="Sign in" kind="plain" onPress={onSignIn} testID="dawn-sign-in" />
         </View>
-        {!large && (
-          <View style={[s.person, { minHeight: height * (height < 700 ? d.welcome.small : d.welcome.person) }]}>
+        {shown && (
+          <View style={[s.person, { minHeight: height * (large ? d.welcome.large : height < 700 ? d.welcome.small : d.welcome.person) }]}>
             <Turnable move={{ movement: 'squat', id: 'squat', name: 'Squat' }} playing={!reduced} rounds={6} hint={false} label="A person doing a slow squat" />
           </View>
         )}
         <Rise style={s.words}><View style={s.copy}>
-          <Txt role="huge" header>Strength that fits your week.</Txt>
-          <Txt role="lead" tone="muted">A plan built around your time, your equipment and how you feel, with clear guidance for every set.</Txt>
+          <Txt role={large ? 'big' : 'huge'} header>Strength that fits your week.</Txt>
+          <Txt role={large ? 'body' : 'lead'} tone="muted">A plan built around your time, your equipment and how you feel, with clear guidance for every set.</Txt>
         </View></Rise>
-        <BodyCredit />
+        {shown && <BodyCredit />}
       </DawnScroll>
       <View style={[s.dock, { paddingHorizontal: gutter }]}>
         <Button label="Get started" onPress={onStart} testID="dawn-start" />

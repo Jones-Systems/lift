@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, ScrollView, StyleSheet, View } from 'react-native';
+import { PanResponder, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { haptic } from '../../../../features/shared/motion';
 import { useReduceMotion } from '../../../../features/shared/motionProvider';
@@ -26,8 +26,8 @@ function scaleOf(most: number) {
   return step * 2;
 }
 
-function Column({ bar, order, top, plot, wide, step, lit, quiet, begun, press }: {
-  bar: Bar; order: number; top: number; plot: number; wide: number; step: number; lit: boolean; quiet: boolean; begun: boolean; press(): void;
+function Column({ bar, order, top, plot, wide, step, words, lit, quiet, begun, press }: {
+  bar: Bar; order: number; top: number; plot: number; wide: number; step: number; words: TextStyle; lit: boolean; quiet: boolean; begun: boolean; press(): void;
 }) {
   const ground = useGround();
   const reduced = useReduceMotion();
@@ -70,8 +70,8 @@ function Column({ bar, order, top, plot, wide, step, lit, quiet, begun, press }:
         {!bar.value && !bar.ahead && <View style={{ width: wide, height: c.stub, backgroundColor: !bar.trained ? ground.track : quiet ? g.quiet.main : ground.mark }} />}
       </View>
       <View style={[s.ticks, { minHeight: bar.tick[1] ? c.ticks : c.ticksOne }]}>
-        <Txt role={lit ? 'strong' : 'small'} center lines={1} tone={lit ? 'ink' : 'muted'} style={d.type.small}>{bar.tick[0]}</Txt>
-        {!!bar.tick[1] && <Txt role={lit ? 'strong' : 'small'} center lines={1} tone={lit ? 'ink' : 'muted'} style={d.type.small}>{bar.tick[1]}</Txt>}
+        <Txt role={lit ? 'strong' : 'small'} center lines={1} tone={lit ? 'ink' : 'muted'} style={words}>{bar.tick[0]}</Txt>
+        {!!bar.tick[1] && <Txt role={lit ? 'strong' : 'small'} center lines={1} tone={lit ? 'ink' : 'muted'} style={words}>{bar.tick[1]}</Txt>}
       </View>
     </Tap>
   );
@@ -80,9 +80,10 @@ function Column({ bar, order, top, plot, wide, step, lit, quiet, begun, press }:
 /**
  * Bars from one baseline, with two quiet grid lines and their values on the right. Tap a bar, or draw a finger along
  * the chart, and that bar's number stands above it. `most` keeps one scale while people step from period to period.
+ * Each period has bars of its own, named by `id`, so new bars grow from the baseline and never turn out of old ones.
  */
-export function Chart({ bars, most, chosen, choose, focus, label, plot, width }: {
-  bars: readonly Bar[]; most: number; chosen: number | null; choose(index: number): void; /** The bar for today. */ focus: number; label: string; plot: number; width: number;
+export function Chart({ id, bars, most, chosen, choose, focus, label, plot, width }: {
+  id: string; bars: readonly Bar[]; most: number; chosen: number | null; choose(index: number): void; /** The bar for today. */ focus: number; label: string; plot: number; width: number;
 }) {
   const ground = useGround();
   const reduced = useReduceMotion();
@@ -91,10 +92,13 @@ export function Chart({ bars, most, chosen, choose, focus, label, plot, width }:
   const scroll = useRef<ScrollView>(null);
   const scale = useStudioFontScale();
   const top = scaleOf(most);
-  const axis = c.axis * Math.min(1.5, scale), inner = Math.max(1, width - axis);
-  // Bars share the width while each keeps a comfortable target. Past that the row scrolls sideways.
-  const least = c.column * Math.max(1, scale), even = inner / bars.length;
-  const step = even >= least ? even : least + d.gap.xs, spill = even < least;
+  const size = d.type.small.fontSize * Math.min(c.words, scale), line = d.type.small.lineHeight * Math.min(c.words, scale);
+  const words = { fontSize: size / scale, lineHeight: line / scale };
+  const long = (text: string) => text.length * size * c.digit;
+  const axis = long(compact(top)) + d.gap.sm, inner = Math.max(1, width - axis);
+  // Bars share the width while each has room for its words. Past that the row scrolls sideways, and half a bar at its edge shows it.
+  const least = Math.max(c.column, ...bars.map(bar => Math.max(...bar.tick.map(long)))), even = inner / bars.length;
+  const spill = even < least, step = spill ? inner / (Math.max(1, Math.floor(inner / least - 0.5)) + 0.5) : even;
   const wide = Math.round(Math.max(c.barLeast, Math.min(c.barMost, step * c.barShare)));
   useEffect(() => {
     if (spill) scroll.current?.scrollTo({ x: Math.max(0, ((focus < 0 ? bars.length : focus) + 1) * step - inner), animated: false });
@@ -119,15 +123,15 @@ export function Chart({ bars, most, chosen, choose, focus, label, plot, width }:
   }, []);
 
   const columns = bars.map((bar, i) => (
-    <Column key={i} bar={bar} order={Math.max(0, i - Math.max(0, bars.length - 9))} top={top} plot={plot} wide={wide} step={step}
+    <Column key={`${id}/${i}`} bar={bar} order={Math.max(0, i - Math.max(0, bars.length - 9))} top={top} plot={plot} wide={wide} step={step} words={words}
       lit={chosen === i} quiet={chosen !== null && chosen !== i} begun={begun} press={() => { haptic('selection'); choose(i); }} />
   ));
   return (
     <View ref={ref} collapsable={false}>
       <View accessible accessibilityRole="image" accessibilityLabel={label} pointerEvents="none" style={[s.grid, { height: c.number + plot }]}>
         {(top ? [top, top / 2, 0] : [0]).map(value => (
-          <View key={value} style={[s.line, { top: c.number + (top ? plot * (1 - value / top) : plot) - d.type.small.lineHeight * scale / 2, height: d.type.small.lineHeight * scale }]}>
-            <Txt role="small" tone="muted" lines={1} style={[s.value, { width: axis - d.gap.sm }]}>{compact(value)}</Txt>
+          <View key={value} style={[s.line, { top: c.number + (top ? plot * (1 - value / top) : plot) - line / 2, height: line }]}>
+            <Txt role="small" tone="muted" lines={1} style={[s.value, words, { width: axis - d.gap.xs }]}>{compact(value)}</Txt>
           </View>
         ))}
       </View>

@@ -55,7 +55,8 @@ function Bar({ reps, height, room, order, lit }: { /** Without reps it is a set 
     return () => cancelAnimation(up);
   }, [order, reduced, reps, up]);
   const grown = useAnimatedStyle(() => ({ height: Math.max(3, height * up.value) }));
-  const ridden = useAnimatedStyle(() => ({ transform: [{ translateY: height * (1 - up.value) }], opacity: 0.2 + 0.8 * up.value }));
+  // The number stands on top of its bar, so it starts on the ground line and rides up with it.
+  const ridden = useAnimatedStyle(() => ({ opacity: Math.min(1, up.value * 3) }));
   return (
     <View style={[s.slot, { height: room + w.finish.number }]}>
       {reps !== undefined && <Animated.View style={ridden}><Txt role="small" center figures>{reps}</Txt></Animated.View>}

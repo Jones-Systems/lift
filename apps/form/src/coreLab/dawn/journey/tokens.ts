@@ -21,7 +21,7 @@ export const d = {
   /** Exercises as numbered marks, with their sets as short bars between them. */
   track: { mark: 32, markSmall: 28, bar: 6, barLeast: 9, barMost: 30, tall: 48, open: 5 },
   icon: { button: 23, inline: 20, row: 22 },
-  welcome: { person: 0.4, small: 0.28 },
+  welcome: { person: 0.4, small: 0.28, large: 0.2 },
   sheet: { tallest: '96%' },
 } as const;
 
@@ -32,7 +32,7 @@ export const d = {
 export const field = {
   cool: { light: '#2a5257', mid: '#1f4046', deep: '#17333a' },
   half: { light: '#4a5336', mid: '#3d462c', deep: '#313a26' },
-  warm: { light: '#6b4b2a', mid: '#583d24', deep: '#432e1c' },
+  warm: { light: '#784d20', mid: '#64411b', deep: '#4a3018' },
 } as const;
 
 export type Ground = {
@@ -43,19 +43,23 @@ export type Ground = {
   action: string; onAction: string; soft: string; onSoft: string;
   /** Words that need a second color, and the same color as a filled mark. */
   accent: string; mark: string; onMark: string;
-  /** The empty part of a bar or a ring. */
-  track: string;
+  /** The empty part of a bar, and the edge of an empty ring. */
+  track: string; ring: string;
+  /** Behind a set that is done. */
+  done: string;
 };
 export const grounds: Record<Ground['name'], Ground> = {
   /** On the full-screen color. */
   deep: {
     name: 'deep', ink: '#f7f3ea', muted: '#d3d8ce', line: 'rgba(247, 243, 234, 0.18)', panel: 'rgba(247, 243, 234, 0.09)', panelOn: 'rgba(247, 243, 234, 0.17)',
     action: '#f3dcb3', onAction: '#1c2c2d', soft: 'rgba(247, 243, 234, 0.15)', onSoft: '#f7f3ea', accent: '#f0c98a', mark: '#e6b468', onMark: '#1c2c2d', track: 'rgba(247, 243, 234, 0.24)',
+    ring: 'rgba(247, 243, 234, 0.55)', done: 'rgba(230, 180, 104, 0.24)',
   },
   /** On the light surface that holds lists, charts and forms. */
   leaf: {
     name: 'leaf', ink: '#1c2c2d', muted: '#515f5d', line: '#d8dcd4', panel: '#ffffff', panelOn: '#dfe8e4',
-    action: '#1f4a50', onAction: '#ffffff', soft: '#e1e7e1', onSoft: '#1f4a50', accent: '#84571b', mark: '#bd8434', onMark: '#ffffff', track: '#d9ded6',
+    action: '#1f4a50', onAction: '#ffffff', soft: '#e1e7e1', onSoft: '#1f4a50', accent: '#84571b', mark: '#b0772a', onMark: '#ffffff', track: '#d9ded6',
+    ring: '#7d8783', done: '#f0e2c8',
   },
 };
 export const leaf = { back: '#f1f2ee' } as const;
