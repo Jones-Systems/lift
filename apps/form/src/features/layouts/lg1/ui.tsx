@@ -38,12 +38,12 @@ export const WORD: Record<Phase, string> = { today: 'Today', ready: 'Get ready',
 /* ---------------- box and text ---------------- */
 
 type BoxProps = {
-  children?: ReactNode; row?: boolean; g?: number; p?: number; px?: number; py?: number; pt?: number; pb?: number; pl?: number; pr?: number; mt?: number; mb?: number; r?: number; /** Radius of the two top or two bottom corners alone. */ rt?: number; rb?: number; mw?: number; bg?: string; w?: number | `${number}%`; h?: number | `${number}%`; min?: number;
+  children?: ReactNode; row?: boolean; g?: number; p?: number; px?: number; py?: number; pt?: number; pb?: number; pl?: number; pr?: number; mx?: number; mt?: number; mb?: number; r?: number; /** Radius of the two top or two bottom corners alone. */ rt?: number; rb?: number; mw?: number; bg?: string; w?: number | `${number}%`; h?: number | `${number}%`; min?: number;
   f?: number; ai?: ViewStyle['alignItems']; jc?: ViewStyle['justifyContent']; wrap?: boolean; at?: { t?: number; r?: number; b?: number; l?: number }; clip?: boolean; touch?: 'none' | 'box-none'; style?: StyleProp<ViewStyle>; id?: string;
 };
-export function boxStyle({ row, g, p, px, py, pt, pb, pl, pr, mt, mb, r, rt, rb, mw, bg, w, h, min, f, ai, jc, wrap, at, clip }: BoxProps): ViewStyle {
+export function boxStyle({ row, g, p, px, py, pt, pb, pl, pr, mx, mt, mb, r, rt, rb, mw, bg, w, h, min, f, ai, jc, wrap, at, clip }: BoxProps): ViewStyle {
   return {
-    flexDirection: row ? 'row' : 'column', gap: g, padding: p, paddingHorizontal: px, paddingVertical: py, paddingTop: pt, paddingBottom: pb, paddingLeft: pl, paddingRight: pr, marginTop: mt, marginBottom: mb, borderRadius: r, borderTopLeftRadius: rt, borderTopRightRadius: rt, borderBottomLeftRadius: rb, borderBottomRightRadius: rb, borderCurve: 'continuous', backgroundColor: bg, maxWidth: mw, width: w, height: h, minHeight: min,
+    flexDirection: row ? 'row' : 'column', gap: g, padding: p, paddingHorizontal: px, paddingVertical: py, paddingTop: pt, paddingBottom: pb, paddingLeft: pl, paddingRight: pr, marginHorizontal: mx, marginTop: mt, marginBottom: mb, borderRadius: r, borderTopLeftRadius: rt, borderTopRightRadius: rt, borderBottomLeftRadius: rb, borderBottomRightRadius: rb, borderCurve: 'continuous', backgroundColor: bg, maxWidth: mw, width: w, height: h, minHeight: min,
     flex: f, alignItems: ai, justifyContent: jc, flexWrap: wrap ? 'wrap' : undefined, overflow: clip ? 'hidden' : undefined, ...(at ? { position: 'absolute', top: at.t, right: at.r, bottom: at.b, left: at.l } : null),
   };
 }
@@ -129,11 +129,13 @@ export function Round({ icon, label, onPress, id, tone, bg, c, d = size.target, 
 /** Less, the number, more. It keeps its place in every state. */
 export function Stepper({ x, field, tone, s = 34, grow = true, bg, stack }: { x: Session; field: 'reps' | 'weight'; tone: Tone; s?: number; grow?: boolean; bg?: string; stack?: boolean }) {
   const value = x.s[field], unit = field === 'reps' ? 'reps' : 'lb', what = field === 'reps' ? 'rep' : '5 pounds';
+  // Two of them share a phone's width, so there the buttons are 44 points and the number gives way a little.
+  const half = grow && !stack, d = half ? 44 : size.target, tall = half ? Math.min(s, x.w < 390 ? 25 : 28) : s;
   return (
-    <B row ai="center" jc="space-between" g={2} p={5} r={33} bg={bg ?? tone.panel} f={grow ? 1 : undefined} id={`step-${field}`}>
-      <Round icon="minus" label={`One ${what} less`} onPress={() => x.act({ type: 'step', field, by: -1 })} tone={tone} bg={clear} id={`${field}-less`} />
-      <B row={!stack} ai={stack ? 'center' : 'baseline'} g={stack ? 0 : 4}><Num value={String(value)} calm={x.calm} s={s} f="num" c={tone.ink} label={`${value} ${unit}`} /><T s={16} c={tone.soft} line={1.1}>{unit}</T></B>
-      <Round icon="plus" label={`One ${what} more`} onPress={() => x.act({ type: 'step', field, by: 1 })} tone={tone} bg={clear} id={`${field}-more`} />
+    <B row ai="center" jc="space-between" g={half ? 0 : 2} p={half ? (x.w < 390 ? 3 : 5) : 5} min={half ? 54 : undefined} r={33} bg={bg ?? tone.panel} f={grow ? 1 : undefined} id={`step-${field}`}>
+      <Round icon="minus" label={`One ${what} less`} onPress={() => x.act({ type: 'step', field, by: -1 })} tone={tone} bg={clear} d={d} id={`${field}-less`} />
+      <B row={!stack} ai={stack ? 'center' : 'baseline'} g={stack ? 0 : half ? 3 : 4}><Num value={String(value)} calm={x.calm} s={tall} f="num" c={tone.ink} label={`${value} ${unit}`} /><T s={16} c={tone.soft} line={1.1}>{unit}</T></B>
+      <Round icon="plus" label={`One ${what} more`} onPress={() => x.act({ type: 'step', field, by: 1 })} tone={tone} bg={clear} d={d} id={`${field}-more`} />
     </B>
   );
 }

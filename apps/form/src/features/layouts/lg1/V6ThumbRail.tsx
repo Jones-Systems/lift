@@ -14,7 +14,7 @@ const SHORT = { today: 'Start', ready: 'Start', work: 'Log set', rest: 'Next set
 export function ThumbRail({ x }: { x: Session }) {
   const { s, short, big } = x, [left, setLeft] = useState(false), [show, setShow] = useState(false), color = toneOf(x), page: Tone = { ...(x.daylight ? pale.done : steel.done), bg: '#FFFFFF', panel: '#EEF3F6' }, going = s.phase === 'ready' || s.phase === 'work' || s.phase === 'rest', rail = big ? 150 : 118;
   const m = moveAt(s), set = setAt(s), done = s.logged.filter((l) => l.move === s.plan[s.at].move), best = done.length ? Math.max(...done.map((l) => estimate(l.reps, l.weight))) : estimate(m.last[0][0], m.last[0][1]);
-  const later = s.plan.slice(s.at).find((p) => p.move !== s.plan[s.at].move), after = later ? `${MOVES[later.move].name.toLowerCase()}, ${planned(s, later.move)}` : 'you are done';
+  const later = s.plan.slice(s.at).find((p) => p.move !== s.plan[s.at].move);
   const inside = !x.daylight ? (going ? color.bg : steel.ready.bg) : s.phase === 'rest' ? pale.rest.mat : pale.today.mat;
   return (
     <B f={1} bg={page.bg} row style={left ? mirrored : undefined}>
@@ -40,16 +40,16 @@ export function ThumbRail({ x }: { x: Session }) {
                         {fresh ? <Press onPress={() => x.act({ type: 'undo' })} id="undo" label={`Undo. ${s.undo ?? ''}`} style={boxStyle({ min: 48, px: 14, r: 24, bg: page.panel, jc: 'center' })}><T s={17} f="strong" c={page.ink}>Undo</T></Press> : null}</B>
                     );
                   })}</B>
-                  {short ? null : <T s={18} f="strong" c={page.ink}>{s.phase === 'rest' ? `Then ${after}` : m.cue}</T>}
+                  {short ? null : <T s={18} f="strong" c={page.ink}>{s.phase === 'rest' ? `Then ${later ? MOVES[later.move].name.toLowerCase() : 'you are done'}` : m.cue}</T>}
                   {short || big || s.phase === 'rest' ? null : <Person x={x} tone={page} mode={s.phase === 'ready' ? 'show' : 'hold'} left={4} right={4} top={2} bottom={6} style={boxStyle({ f: 1, min: 170 })} />}
                 </>
               )}
             </ScrollView>
           </>
         ) : (
-          <ScrollView style={full} contentContainerStyle={boxStyle({ g: short ? 14 : 30, pt: 10, pb: 8 })} showsVerticalScrollIndicator={false}>
+          <ScrollView style={full} contentContainerStyle={[grow, boxStyle({ g: short ? 12 : 20, pt: 10, pb: 8, jc: s.phase === 'done' ? undefined : 'space-between' })]} showsVerticalScrollIndicator={false}>
             {s.phase === 'done' ? <B><T s={short ? 54 : 64} f="num" c={page.mark} tight={-0.05} id="number">{thousands(volume(s.logged))}</T><T s={17} f="strong" c={page.soft}>lb lifted</T></B> : null}
-            {MOVES.map((q, i) => <B key={q.id} g={4}><T s={20} f="strong" c={page.ink}>{q.name}</T><T s={18} c={page.soft}>{s.phase === 'done' ? did(s.logged.filter((l) => l.move === i)) : planned(s, i)}</T>{s.phase === 'done' ? null : <Plates weight={s.weights[i]} tone={page} h={short ? 34 : 46} />}</B>)}
+            {MOVES.map((q, i) => <B key={q.id} g={4}><T s={20} f="strong" c={page.ink}>{q.name}</T><T s={18} c={page.soft}>{s.phase === 'done' ? did(s.logged.filter((l) => l.move === i)) : planned(s, i)}</T>{s.phase === 'done' ? null : <><Plates weight={s.weights[i]} tone={page} h={short ? 36 : 72} /><T s={17} c={page.soft}>{`${platesText(s.weights[i])} each side`}{short ? '' : `\nLast time ${did(q.last.map(([reps, weight]) => ({ reps, weight })))}`}</T></>}</B>)}
             {s.phase === 'done' ? <T s={17} c={page.soft}>{`Next: ${SESSION.next}, ${SESSION.nextDay}`}</T> : null}
             {s.phase === 'done' && s.back ? <Press onPress={() => x.act({ type: 'undo' })} id="undo" label="Undo the last step" style={boxStyle({ min: 48, px: 16, r: 24, bg: page.panel, jc: 'center', ai: 'center' })}><T s={17} f="strong" c={page.ink}>Undo last step</T></Press> : null}
           </ScrollView>

@@ -22,7 +22,7 @@ export function OnItsSide({ x }: { x: Session }) {
         {done ? <T s={short ? 100 : 124} f="num" c={tone.mark} tight={-0.055} id="number">{thousands(volume(s.logged))}</T> : (
           <B f={1} jc="center" ai="center">
             <Press onPress={() => setSide(!side)} id="turn" label={side ? 'On its side. Change to upright' : 'Upright. Change to on its side'} style={boxStyle({ ai: 'center', g: short ? 12 : 22 })}>
-              <Phone side={side} tone={tone.ink} fill={steel.work.bg} calm={x.calm} k={short ? 0.8 : 1} />
+              <Phone side={side} tone={tone.ink} fill={steel.work.bg} calm={x.calm} k={short ? 0.9 : 1.35} />
               <T s={19} f="strong" c={tone.ink} center>{side ? 'Stand the phone on its side' : 'Keep the phone upright'}</T>
             </Press>
             <T s={17} c={tone.soft} center style={boxStyle({ mw: 300 })}>{side ? 'The numbers fill the long edge, so you can read them from across the room.' : 'Same numbers, held in the hand.'}</T>
@@ -41,16 +41,16 @@ function Far({ x, w, h, wide, onTurn }: { x: Session; w: number; h: number; wide
   const { s } = x, base = toneOf(x), m = moveAt(s), set = setAt(s), lit = Math.round(x.rested * 30) / 30, small = (wide ? h : w) < 390, rest = s.phase === 'rest';
   const tone = !rest ? base : { ...base, bg: x.daylight ? mix(pale.rest.bg, pale.ready.bg, lit) : mix(steel.rest.bg, steel.ready.bg, lit), panel: x.daylight ? base.panel : mix(steel.rest.panel, steel.ready.panel, lit) };
   const text = s.phase === 'ready' ? String(s.weight) : s.phase === 'work' ? (wide ? `${s.reps} × ${s.weight}` : String(s.reps)) : timer(x), aside = small ? 170 : 236, body = wide && !rest ? w * 0.33 : 0, room = wide ? w - 68 - (rest ? aside : body) : w - 44;
-  const px = Math.round(Math.min(room / (rest ? 2.3 : s.phase === 'ready' ? 1.95 : wide ? 3.5 : 1.1), h * (wide ? 0.56 : rest ? 0.3 : 0.22)));
-  const line = rest ? (set.n === 1 ? `Next: ${m.name.toLowerCase()}, ${s.weight} lb, ${platesText(s.weight)} each side` : `Next: set ${set.n} of ${set.of}, ${s.reps} × ${s.weight}`) : s.phase === 'ready' ? `lb. ${platesText(s.weight)} each side. ${m.setup}.` : wide ? `reps × lb. ${m.cue}` : `reps at ${s.weight} lb. ${m.cue}`;
+  const px = Math.round(Math.min(room / (rest ? 2.3 : s.phase === 'ready' ? 1.95 : wide ? 3.5 : 1.1), h * (wide ? 0.56 : rest ? 0.3 : 0.22)) * (x.big ? 0.8 : 1));
+  const line = rest ? (set.n === 1 ? `Next: ${m.name.toLowerCase()}, ${s.weight} lb, ${platesText(s.weight)} each side` : `Next: set ${set.n} of ${set.of}, ${s.reps} × ${s.weight}`) : s.phase === 'ready' ? `lb. ${platesText(s.weight)} each side.${small && wide ? '' : ` ${m.setup}.`}` : wide ? `reps × lb. ${m.cue}` : `reps at ${s.weight} lb. ${m.cue}`;
   const head = (
     <B row ai="center" g={8}>
       <B f={1} row={wide} wrap ai={wide ? 'baseline' : undefined} g={wide ? 12 : 0}><T s={wide ? 30 : 22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={18} c={tone.soft}>{`${m.name}, set ${set.n} of ${set.of}`}</T></B>
-      <Soft tone={tone} label={wide ? 'Upright' : 'On its side'} onPress={onTurn} id="turn" px={16} /><Daylight x={x} tone={tone} /><Round icon="flag" label="Finish now" onPress={() => x.act({ type: 'finish' })} tone={tone} id="finish" />
+      {x.big ? null : <Soft tone={tone} label={wide ? 'Upright' : 'On its side'} onPress={onTurn} id="turn" px={16} />}<Daylight x={x} tone={tone} /><Round icon="flag" label="Finish now" onPress={() => x.act({ type: 'finish' })} tone={tone} id="finish" />
     </B>
   );
   const number = <B f={1} jc="center"><Num key={s.phase} value={text} calm={x.calm} s={px} f="num" c={tone.mark} tight={-0.055} line={0.9} id="number" label={rest ? spokenClock(x.left) : text} /><T s={wide ? 22 : 19} f="strong" c={tone.soft}>{line}</T></B>;
-  const beside = rest && wide ? <B w={aside} jc="center" g={12}><RestStep x={x} tone={tone} /><Soft tone={tone} icon="undo-2" label={`Undo ${s.logged[s.logged.length - 1]?.reps ?? ''} × ${s.logged[s.logged.length - 1]?.weight ?? ''}`} onPress={() => x.act({ type: 'undo' })} id="undo" /></B> : null;
+  const beside = rest && wide ? <B w={aside} jc="center" g={12}><RestStep x={x} tone={tone} /><Soft tone={tone} icon="undo-2" label={small ? 'Undo set' : `Undo ${s.logged[s.logged.length - 1]?.reps ?? ''} × ${s.logged[s.logged.length - 1]?.weight ?? ''}`} onPress={() => x.act({ type: 'undo' })} id="undo" /></B> : null;
   const steppers = <><Stepper x={x} field="reps" tone={tone} s={28} grow={!x.big} /><Stepper x={x} field="weight" tone={tone} s={28} grow={!x.big} /></>;
   const person = rest || x.big ? null : <Person x={x} tone={tone} mode={s.phase === 'ready' ? 'show' : 'hold'} left={wide ? 6 : 20} right={wide ? 6 : 20} top={4} bottom={wide ? 12 : 14} style={wide ? boxStyle({ w: body }) : full} />;
   return (
@@ -58,8 +58,8 @@ function Far({ x, w, h, wide, onTurn }: { x: Session; w: number; h: number; wide
       {wide ? (
         <B f={1} px={small ? 24 : 34} pt={small ? 12 : 16} pb={small ? 14 : 18}>
           <Enter calm={x.calm} from={0} style={full}>{head}<B f={1} row g={10}>{person}{number}{beside}</B></Enter>
+          <B h={66} touch="none" />
           <B at={{ l: small ? 24 : 34, r: small ? 24 : 34, b: small ? 14 : 18 }} row g={10}>{steppers}<Main label={nextLabel(s)} onPress={goOn(x)} style={boxStyle({ w: small ? 210 : 250 })} /></B>
-          <B h={66} />
         </B>
       ) : (
         <B f={1} px={22} pt={x.top} pb={x.foot} g={10}>{head}{number}{person}{rest ? <><RestStep x={x} tone={tone} /><Undo x={x} tone={tone} /></> : null}<B row={!x.big} g={10}>{steppers}</B><Main label={nextLabel(s)} onPress={goOn(x)} /></B>

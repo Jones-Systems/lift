@@ -4,18 +4,21 @@
 import { useEffect, type ReactNode } from 'react';
 import { ScrollView } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { MOVES, SESSION, clock, minutes, moveAt, platesText, setAt, thousands, volume, type Phase } from './model';
+import { MOVES, SESSION, clock, minutes, moveAt, platesText, setAt, thousands, volume, type MoveId, type Phase } from './model';
 import { MoveLines, RestStep, SetPills, Top, Undo, against, goOn, nextLabel, spokenClock, timer } from './parts';
 import { ms, pale, steel } from './tokens';
 import { B, Main, Num, Person, Plates, Stepper, T, Wash, boxStyle, toneOf, type Session } from './ui';
+
+/** Turned far enough that the bar stays clear of the number beside it. */
+const TURNED: Record<MoveId, readonly [number, number, number]> = { 'back-squat': [0.98, 0.12, 1], 'overhead-press': [0.9, 0.1, 1], 'bent-over-row': [1.15, 0.12, 1] };
 
 export function NowNext({ x }: { x: Session }) {
   const { s, h, w, short, big } = x, tone = toneOf(x), m = moveAt(s), set = setAt(s), theme = x.daylight ? pale : steel, going = s.phase === 'ready' || s.phase === 'work' || s.phase === 'rest';
   const lastSet = s.at + 1 >= s.plan.length, after: Phase = s.phase === 'today' ? 'ready' : s.phase === 'ready' ? 'work' : s.phase === 'work' ? (lastSet ? 'done' : 'rest') : s.phase === 'rest' ? (set.n === 1 ? 'ready' : 'work') : 'today';
   const next = theme[after], low = big ? 250 : short ? 176 : 206, high = h - low;
   const coming = s.phase === 'today' ? ['Get ready', `Back squat, ${s.weights[0]} lb`] : s.phase === 'ready' ? ['Working', `${s.reps} reps at ${s.weight} lb`] : s.phase === 'work' ? (lastSet ? ['Done', 'This is the last set'] : ['Resting', `${clock(m.rest - s.cut)}, then ${set.n < set.of ? `set ${set.n + 1}` : MOVES[s.plan[s.at + 1].move].name.toLowerCase()}`])
-    : s.phase === 'rest' ? (set.n === 1 ? ['Get ready', `${m.name}, ${s.weight} lb`] : ['Working', `${s.reps} reps at ${s.weight} lb`]) : [SESSION.nextDay, SESSION.next];
-  const number = Math.round(w * (s.phase === 'rest' ? 0.4 : s.phase === 'done' ? 0.28 : s.phase === 'today' ? 0.46 : 0.36) * (short ? 0.82 : 1));
+    : s.phase === 'rest' ? (set.n === 1 ? ['Get ready', `${m.name}, ${s.weight} lb`] : ['Working', `${s.reps} reps at ${s.weight} lb`]) : ['', `${SESSION.next} on ${SESSION.nextDay}`];
+  const number = Math.round(w * (s.phase === 'rest' ? 0.4 : s.phase === 'done' ? 0.28 : s.phase === 'today' ? 0.46 : 0.36) * (short ? 0.82 : 1) * (big ? 0.78 : 1));
   return (
     <Wash to={next.bg} calm={x.calm} style={full}>
       <Slide key={`${s.phase}-${s.at}`} calm={x.calm} from={high} style={[boxStyle({ h: high, bg: tone.bg, px: 22, pt: x.top, pb: 16, rb: 38, clip: true })]}>
@@ -23,12 +26,12 @@ export function NowNext({ x }: { x: Session }) {
         <B f={1}>
           {s.phase === 'ready' || s.phase === 'work' ? (
             <>
-              {big ? null : <Person x={x} tone={tone} mode={s.phase === 'ready' ? 'show' : 'hold'} left={w * 0.36} right={6} top={10} bottom={10} style={boxStyle({ at: { l: -22, r: -22, t: 0, b: 0 } })} />}
+              {big ? null : <Person x={x} tone={tone} mode={s.phase === 'ready' ? 'show' : 'hold'} view={TURNED[m.id]} left={w * 0.4} right={18} top={10} bottom={10} style={boxStyle({ at: { l: -22, r: -22, t: 0, b: 0 } })} />}
               <B f={1} jc="center" g={short ? 4 : 10} touch="none">
                 {s.phase === 'ready' ? (
-                  <><Num value={String(s.weight)} calm={x.calm} s={Math.round(number * 0.62)} f="num" c={tone.mark} tight={-0.05} id="number" /><T s={18} f="strong" c={tone.soft}>lb</T><Plates weight={s.weight} tone={tone} h={short ? 56 : 76} /><T s={18} c={tone.ink}>{platesText(s.weight)}{'\n'}each side</T></>
+                  <><Num value={String(s.weight)} calm={x.calm} s={Math.round(number * 0.62)} f="num" c={tone.mark} tight={-0.05} id="number" /><T s={18} f="strong" c={tone.soft}>lb</T>{big ? null : <Plates weight={s.weight} tone={tone} h={short ? 56 : 76} />}<T s={18} c={tone.ink}>{big ? `${platesText(s.weight)} each side` : `${platesText(s.weight)}\neach side`}</T></>
                 ) : (
-                  <><Num value={String(s.reps)} calm={x.calm} s={Math.round(number * 1.25)} f="num" c={tone.mark} tight={-0.055} line={0.92} id="number" /><T s={18} f="strong" c={tone.soft}>reps</T><T s={18} c={tone.ink} style={narrow}>{m.cue}</T></>
+                  <><Num value={String(s.reps)} calm={x.calm} s={Math.round(number * 1.25)} f="num" c={tone.mark} tight={-0.055} line={0.92} id="number" /><T s={18} f="strong" c={tone.soft}>reps</T><T s={18} c={tone.ink} style={big ? undefined : narrow}>{m.cue}</T></>
                 )}
               </B>
             </>
@@ -51,7 +54,7 @@ export function NowNext({ x }: { x: Session }) {
       </Slide>
       <B f={1} px={22} pt={16} pb={x.foot} jc="space-between">
         <B row ai="center" jc="space-between" g={10}>
-          <B f={1}><T s={17} c={next.soft}>{`Next: ${coming[0].toLowerCase()}`}</T><T s={short ? 21 : 23} f="bold" c={next.ink}>{coming[1]}</T>{s.phase === 'rest' && set.n === 1 ? <T s={17} c={next.ink}>{`Change to ${platesText(s.weight)} each side`}</T> : null}</B>
+          <B f={1}><T s={17} c={next.soft}>{coming[0] ? `Next: ${coming[0].toLowerCase()}` : 'Next'}</T><T s={short ? 21 : 23} f="bold" c={next.ink}>{coming[1]}</T>{s.phase === 'rest' && set.n === 1 ? <T s={17} c={next.ink}>{`Change to ${platesText(s.weight)} each side`}</T> : null}</B>
           {(s.phase === 'rest' && set.n === 1) || s.phase === 'today' ? <Plates weight={s.weight} tone={next} h={short ? 50 : 62} /> : null}
         </B>
         <Main label={nextLabel(s)} onPress={goOn(x)} />

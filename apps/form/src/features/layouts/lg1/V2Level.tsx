@@ -17,12 +17,12 @@ function Going({ x }: { x: Session }) {
   const fillStyle = useAnimatedStyle(() => ({ height: glide.value }));
   const inside = { ...tone, panel: c.panel }, over = { ...tone, panel: x.daylight ? tone.panel : '#E1EBF1' };
   const text = s.phase === 'ready' ? String(s.weight) : s.phase === 'work' ? String(s.count) : timer(x), px = Math.round(w * (s.phase === 'work' ? 0.6 : s.phase === 'rest' ? 0.345 : 0.3)), low = dock + Math.max(0, (span - px) / 2);
-  const marks: (readonly [string, number])[] = s.phase === 'work' ? Array.from({ length: m.reps }, (_, i) => [String(i + 1), (i + 1) / m.reps] as const) : [30, 60, 90, 120, 150].filter((n) => n < s.restFor - 8).map((n) => [clock(n), n / s.restFor] as const);
+  const marks: (readonly [string, number])[] = s.phase === 'work' ? Array.from({ length: m.reps }, (_, i) => [String(i + 1), (i + 1) / m.reps] as const) : [30, 60, 90, 120, 150].filter((n) => !big && n < s.restFor - 8).map((n) => [clock(n), n / s.restFor] as const);
   const last = s.logged[s.logged.length - 1], pill = boxStyle({ min: 48, r: 24, px: 17, bg: c.panel, jc: 'center' });
   return (
     <Wash to={c.air} calm={x.calm} style={full}>
       <Reanimated.View style={[bottom, fillStyle]}><Wash to={c.fill} calm={x.calm} style={full} /></Reanimated.View>
-      {s.phase === 'ready' ? (big ? null : <Person x={x} tone={{ ...tone, mat: c.fill }} top={short ? 40 : 84} bottom={26} left={24} right={24} style={boxStyle({ at: { l: 0, r: 0, t: head, b: dock - 14 } })} />) : (
+      {s.phase === 'ready' ? (big ? null : <Person x={x} tone={{ ...tone, mat: c.fill }} top={head - 6} bottom={dock + (short ? 104 : 158)} left={24} right={24} style={boxStyle({ at: { l: 0, r: 0, t: 0, b: 0 } })} />) : (
         <B at={{ l: 0, r: 0, b: 0 }} h={h} touch="none">
           <B at={{ l: 22, b: low }}><T s={px} f="num" c={tone.mark} line={0.95} label={s.phase === 'rest' ? spokenClock(x.left) : `${s.count} of ${m.reps} reps`} id="number">{text}</T></B>
           {marks.map(([word, at]) => <B key={word} at={{ r: 20, b: dock + span * at - 12 }} row ai="center" g={8}><T s={16} f="strong" c={tone.ink}>{word}</T><B w={22} h={3} r={2} bg={tone.ink} /></B>)}
@@ -34,8 +34,8 @@ function Going({ x }: { x: Session }) {
           <B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{`${m.name}, set ${set.n} of ${set.of}`}</T></B>
           <Daylight x={x} tone={over} /><Round icon="flag" label="Finish now" onPress={() => x.act({ type: 'finish' })} tone={over} id="finish" />
         </B>
-        {s.phase === 'ready' ? <Enter calm={x.calm}><T s={short ? 76 : 104} f="num" c={tone.mark} line={1.02} id="number">{text}</T><T s={18} f="strong" c={tone.soft}>{`lb: ${platesText(s.weight)} each side`}</T></Enter> : null}
       </B>
+      {s.phase === 'ready' ? <B at={{ l: 22, r: 22, b: dock + (short ? 8 : 16) }} touch="none"><Enter calm={x.calm} from={-10}><T s={short ? 72 : 112} f="num" c={tone.mark} line={0.98} id="number">{text}</T><T s={18} f="strong" c={tone.soft}>{`lb: ${platesText(s.weight)} each side`}</T></Enter></B> : null}
       <B at={{ b: x.foot, l: 22, r: 22 }} g={10}>
         <B min={48} jc="center">
           {s.phase === 'work' ? (

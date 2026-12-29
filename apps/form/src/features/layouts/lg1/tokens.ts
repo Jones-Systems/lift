@@ -74,3 +74,5 @@ export const size = { edge: 22, target: 48, button: 60, phone: 430, tall: 780, t
 export const fade = { pressed: 0.88, off: 0.4 } as const;
 /** The text box: always dark on white, and large enough that a phone does not zoom in on it. */
 export const input = { fontSize: 17, color: '#17303F', minHeight: 48, paddingVertical: 0 } as const;
+/** The same box for people who read at a large text size. */
+export const inputLarge = { fontSize: 25 } as const;

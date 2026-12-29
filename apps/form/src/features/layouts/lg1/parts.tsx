@@ -21,7 +21,7 @@ export function Top({ x, tone, line, word, bg, children }: { x: Session; tone: T
   );
 }
 /** “6, 6, 5 at 155” or “3 × 6 at 155”. */
-export function did(logs: readonly Log[]): string {
+export function did(logs: readonly Pick<Log, 'reps' | 'weight'>[]): string {
   if (!logs.length) return 'Not today';
   const load = logs.every((l) => l.weight === logs[0].weight), same = load && logs.every((l) => l.reps === logs[0].reps);
   return same ? `${logs.length} × ${logs[0].reps} at ${logs[0].weight}` : load ? `${logs.map((l) => l.reps).join(', ')} at ${logs[0].weight}` : logs.map((l) => `${l.reps} × ${l.weight}`).join(', ');
@@ -48,7 +48,7 @@ export function SetPills({ x, tone, bg, onBg }: { x: Session; tone: Tone; bg?: s
     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={still} contentContainerStyle={boxStyle({ row: true, g: 8 })}>
       {Array.from({ length: of }, (_, i) => {
         const l = logs[i], now = i === here.set, ink = now ? (onBg ? tone.ink : tone.bg) : tone.ink;
-        return <B key={i} r={22} px={16} py={9} bg={now ? onBg ?? tone.ink : bg ?? tone.panel}><T s={17} f="strong" c={ink}>{l ? `${l.reps} × ${l.weight}` : now ? `Set ${i + 1}: ${s.reps} × ${s.weight}` : `${MOVES[here.move].reps} × ${s.weights[here.move]}`}</T></B>;
+        return <B key={i} r={22} px={16} py={9} bg={now ? onBg ?? tone.ink : bg ?? tone.panel}><T s={17} f="strong" c={ink}>{l ? `${l.reps} × ${l.weight}` : now ? x.w < 390 || x.big ? `${s.reps} × ${s.weight}` : `Set ${i + 1}: ${s.reps} × ${s.weight}` : `${MOVES[here.move].reps} × ${s.weights[here.move]}`}</T></B>;
       })}
     </ScrollView>
   );
