@@ -170,6 +170,8 @@ html:not(.slides) .ask{background:var(--blue)}
 .ask-what{max-width:34rem;margin-top:clamp(.9rem,2.4svh,1.5rem);font-size:clamp(1.15rem,1.55vw,1.5rem);line-height:1.4;text-wrap:pretty}
 .ask-try{margin-top:clamp(1rem,3svh,1.9rem);font-weight:600;font-size:clamp(1.125rem,1.35vw,1.3rem)}
 .phrases{display:flex;flex-wrap:wrap;gap:.75rem;margin:.7rem 0 1.25rem}
+/* Without script the phrases could not answer, so they are not offered. */
+html:not(.ready) :is(.ask-try,.phrases){display:none}
 .phrase{min-height:52px;padding:.55em .95em .62em;border:0;border-radius:1.15em;border-bottom-left-radius:.3em;background:var(--paper);font:700 clamp(1.15rem,calc(1.95*var(--u)),2.1rem)/1.1 Bricolage,sans-serif;letter-spacing:-.02em;text-align:left;cursor:pointer;transition:background .18s,color .18s,transform .18s}
 .phrase:hover{background:var(--sun)}
 .phrase:active{transform:scale(.985)}
