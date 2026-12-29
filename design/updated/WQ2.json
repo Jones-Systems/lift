@@ -3,7 +3,7 @@
   "new": true,
   "device": "web",
   "title": "Part of the page",
-  "state": "draft",
+  "state": "ready",
   "summary": "The question is a part of the page right after the opening. Nothing covers anything, and everything below it forms from your answer.",
   "changes": [
     "The first screen offers \"Choose what to work on\", which leads straight to the question. You can also just keep reading.",
