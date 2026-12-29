@@ -30,6 +30,16 @@ function writeDismissed() {
   }
 }
 
+/** `&chrome=0` opens a page with only the app showing: no bars, no notice and no button to bring them back. */
+function chromeOff(): boolean {
+  if (Platform.OS !== 'web') return false;
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? '').get('chrome') === '0';
+  } catch {
+    return false;
+  }
+}
+
 export type ReviewBarProps = {
   /** Selected direction, or null on pages that are not skinnable. */
   direction: DirectionId | null;
@@ -48,12 +58,14 @@ export function ReviewFrame({ direction, pageTitle, preview, note, inspector, on
   const [drawer, setDrawer] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(readDismissed);
+  const [bare] = useState(chromeOff);
   const { width } = useWindowDimensions();
   // Phone widths: unselected directions show their letter, toggles use short labels (spoken labels stay full).
   const narrow = width < L.compactBelow;
   const tiny = width < L.tinyBelow;
   const noticeText = tiny ? 'Preview only · nothing is sent.' : narrow ? 'Preview only · fictional data, nothing sent.' : 'Preview only · fictional data, nothing is saved or sent.';
 
+  if (bare) return <View style={s.fill}>{children}</View>;
   if (hidden) {
     return (
       <View style={s.fill}>

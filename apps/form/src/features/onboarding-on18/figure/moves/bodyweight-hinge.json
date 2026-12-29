@@ -1,0 +1,105 @@
+{
+  "id": "bodyweight-hinge",
+  "version": 2,
+  "name": "Bodyweight hinge",
+  "group": "Hinge",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": [
+      9,
+      54
+    ],
+    "plane": [
+      8,
+      88
+    ],
+    "rotation": 0,
+    "bend": [
+      14,
+      12
+    ],
+    "pronation": [
+      78,
+      92
+    ]
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 0.5,
+    "out": 2,
+    "end": 0.4,
+    "back": 1.8
+  },
+  "feet": {
+    "width": 1.1,
+    "toeOut": 7
+  },
+  "pose": {
+    "knee": [
+      [
+        0,
+        4
+      ],
+      [
+        0.35,
+        18
+      ],
+      [
+        1,
+        23
+      ]
+    ],
+    "pelvis": [
+      [
+        0,
+        2
+      ],
+      [
+        0.5,
+        27
+      ],
+      [
+        1,
+        58
+      ]
+    ],
+    "lumbar": [
+      0,
+      5
+    ],
+    "neck": [
+      -2,
+      -20
+    ],
+    "chin": 4,
+    "retract": [
+      4,
+      0
+    ]
+  },
+  "muscles": {
+    "primary": [
+      "hams",
+      "gluteMax"
+    ],
+    "secondary": [
+      "erectors"
+    ],
+    "stabilizer": []
+  },
+  "cues": [
+    "Push the hips back",
+    "Shins stay still",
+    "Back keeps one long shape"
+  ],
+  "targets": {},
+  "sources": []
+}

@@ -1,0 +1,53 @@
+{
+  "id": "stand",
+  "version": 2,
+  "name": "Standing",
+  "group": "Stand",
+  "root": {
+    "mode": "stand",
+    "over": "balance"
+  },
+  "hands": {
+    "mode": "free",
+    "elevation": 9,
+    "plane": 8,
+    "rotation": 0,
+    "bend": 14,
+    "pronation": 78
+  },
+  "load": {
+    "kind": "none",
+    "share": 0
+  },
+  "tempo": {
+    "first": "lower",
+    "start": 1,
+    "out": 1,
+    "end": 1,
+    "back": 1
+  },
+  "feet": {
+    "width": 1.25,
+    "toeOut": 9
+  },
+  "pose": {
+    "knee": 3,
+    "pelvis": 2,
+    "lumbar": 0,
+    "neck": -2,
+    "chin": 4,
+    "retract": 4
+  },
+  "muscles": {
+    "primary": [
+      "quads"
+    ],
+    "secondary": [],
+    "stabilizer": []
+  },
+  "cues": [
+    "Stand tall and easy"
+  ],
+  "targets": {},
+  "sources": []
+}
