@@ -13,7 +13,7 @@ export type ScreenName = (typeof screens)[number];
 export const screenOf = (value: string | null | undefined) => screens.find(name => name === value);
 
 const logged: Partial<Record<ScreenName, 'none' | 'one' | 'half' | 'all'>> =
-  { set: 'none', cues: 'one', rest: 'none', sets: 'half', guide: 'one', review: 'all', finish: 'all', receipt: 'all' };
+  { set: 'none', cues: 'one', rest: 'none', sets: 'half', guide: 'one', review: 'all', finish: 'half', receipt: 'all' };
 const minutes = { none: 0, one: 3, half: 9, all: 17 };
 
 /** The workout that screen needs, with sets already in it. */

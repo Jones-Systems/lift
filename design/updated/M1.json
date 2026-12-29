@@ -9,7 +9,7 @@
     "Later sets of the same exercise open on the cues. Choose a different cue in place, with Undo beside it.",
     "A 3D adult in everyday clothes replaces the drawn characters.",
     "Light green on Today turns deep green for a set, blue for a rest and warm sand when you finish. The drawn bay, boats and sun are gone.",
-    "Today names the workout and lists its movements above the Start button."
+    "The last set leads to one page with Undo and Finish workout, instead of being asked twice."
   ],
   "build": {
     "command": "cd apps/form && npm ci && EXPO_NO_BUNDLE_SPLITTING=1 EXPO_PUBLIC_FORM_API_URL=http://127.0.0.1:9 npx expo export --platform web --output-dir dist",
@@ -21,7 +21,7 @@
     { "title": "Later set: opens on the cues", "path": "?journey=harbor&sample=week&screen=cues" },
     { "title": "Rest", "path": "?journey=harbor&sample=week&screen=rest" },
     { "title": "All sets logged", "path": "?journey=harbor&sample=week&screen=review" },
-    { "title": "Ready to finish", "path": "?journey=harbor&sample=week&screen=finish" },
+    { "title": "Finishing early", "path": "?journey=harbor&sample=week&screen=finish" },
     { "title": "Finished", "path": "?journey=harbor&sample=week&screen=receipt" },
     { "title": "Your sets", "path": "?journey=harbor&sample=week&screen=sets" },
     { "title": "Movement guide", "path": "?journey=harbor&sample=week&screen=guide" },
