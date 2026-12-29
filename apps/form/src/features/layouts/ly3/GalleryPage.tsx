@@ -15,9 +15,12 @@ import { V4 } from './V4';
 import { V5 } from './V5';
 import { V6 } from './V6';
 import { V7 } from './V7';
+import { V8 } from './V8';
+import { V9 } from './V9';
+import { V10 } from './V10';
 import { TITLES, type VersionId } from './versions';
 
-const PAGES: Partial<Record<VersionId, ComponentType>> = { 1: V1, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7 };
+const PAGES: Record<VersionId, ComponentType> = { 1: V1, 2: V2, 3: V3, 4: V4, 5: V5, 6: V6, 7: V7, 8: V8, 9: V9, 10: V10 };
 const IDS = TITLES.map((_, i) => String(i + 1));
 
 /** One layout with its own state. */

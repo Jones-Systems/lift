@@ -2,15 +2,19 @@
 // background colour, because the person stands directly on the page.
 import type { Look } from '../../../../variants/d/body/looks';
 
-export type LookId = 'paper' | 'mist' | 'white' | 'sage' | 'studio';
+export type LookId = 'paper' | 'mist' | 'white' | 'sage' | 'split' | 'splitLeft' | 'splitRight';
 type Room = { sky: readonly [string, string]; shadow: string; shade: number; tint: string; mark: string; rim: string };
 const ROOMS: Record<LookId, Room> = {
   paper: { sky: ['#fcfbf7', '#fcfbf7'], shadow: '#6d7f7f', shade: 0.3, tint: '#96898a', mark: '#12a07f', rim: '#f4f3ee' },
   mist: { sky: ['#e4ecee', '#e4ecee'], shadow: '#5b7377', shade: 0.34, tint: '#8d8287', mark: '#0d9a79', rim: '#eef3f4' },
   white: { sky: ['#f1f5f5', '#f1f5f5'], shadow: '#5b7377', shade: 0.32, tint: '#8d8287', mark: '#0d9a79', rim: '#ffffff' },
   sage: { sky: ['#cfe1da', '#cfe1da'], shadow: '#466a60', shade: 0.36, tint: '#84807f', mark: '#0b8a6c', rim: '#eef5f1' },
-  studio: { sky: ['#cfdde0', '#eef3f3'], shadow: '#4c676c', shade: 0.45, tint: '#75747d', mark: '#0fae88', rim: '#ffffff' },
+  /** Two colours that meet under the middle of the person; `sky` is the left one, then the right one. */
+  split: { sky: ['#fcfbf7', '#e4ecee'], shadow: '#5b7377', shade: 0.32, tint: '#8d8287', mark: '#0d9a79', rim: '#f4f3ee' },
+  splitLeft: { sky: ['#cfe1da', '#e4ecee'], shadow: '#5b7377', shade: 0.32, tint: '#8d8287', mark: '#0d9a79', rim: '#f4f3ee' },
+  splitRight: { sky: ['#fcfbf7', '#cfe1da'], shadow: '#5b7377', shade: 0.32, tint: '#8d8287', mark: '#0d9a79', rim: '#f4f3ee' },
 };
+export const isSplit = (id: LookId): boolean => id.startsWith('split');
 const made = new Map<LookId, Look>();
 export function lookFor(id: LookId): Look {
   const hit = made.get(id); if (hit) return hit; const r = ROOMS[id];

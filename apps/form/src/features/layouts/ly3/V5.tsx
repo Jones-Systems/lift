@@ -40,20 +40,19 @@ export function V5() {
         </View>
         {walking ? <><Round testID="v5-prev" icon="chevron-left" label={at ? `Turn to the ${NAMES[at - 1].toLowerCase()}` : 'Already at the front'} disabled={at === 0} onPress={() => turnTo(at - 1)} style={[v.arrow, v.arrowLeft]} /><Round testID="v5-next" icon="chevron-right" label={at < 2 ? `Turn to the ${NAMES[at + 1].toLowerCase()}` : 'Already at the back'} disabled={at === 2} onPress={() => turnTo(at + 1)} style={[v.arrow, v.arrowRight]} /></> : null}
       </View>
-      <Page style={[v.panel, { paddingBottom: walking ? 6 : bottom }]}>
+      <Page fit style={[v.panel, { paddingBottom: walking ? 10 : bottom }]}>
         <Arrive on={`${step}${care}${focus.id}`} from={path.way === 'back' ? 'left' : 'right'} style={v.gap}>
           {care ? <><Care /><Link testID="v5-care-close" label="Close" onPress={() => setCare(false)} /></> : step === 'front' || step === 'side' ? <>
             {ROWS[step].map((row) => { const c = checkOf(row.id), then = state.before && optionOf(row.id, state.before.answers); return <View key={row.id} style={v.row}><T as="strong">{row.ask}</T><View style={[v.three, big && v.stack]}>{c.options.map((o, i) => <Choice key={o.id} testID={`v5-${row.id}-${o.id}`} label={row.words[i]} chosen={state.answers[row.id] === o.id} onPress={() => { setLast(row.id); act({ type: 'answer', id: row.id, value: o.id }); }} style={v.third} />)}</View>{state.undo?.at === row.id ? <Undo at={row.id} /> : then ? <T as="note" soft>Last time: {then.found.toLowerCase()}</T> : null}</View>; })}
           </> : later ? <><T as="title" heading>Then and now</T><T>{changeLine(state)}</T>{compare(state).map((x) => <T key={x.id} as={x.same ? 'note' : 'strong'} soft={x.same}>{x.now}{x.same ? ', as before' : ''}</T>)}</>
           : step === 'back' ? <>
-            <T as="title" heading>{focus.title}</T>{chosen ? <View><View style={s.between}><T as="strong" style={s.shrink}>{MOVES[chosen].dose}</T><Link testID="v5-swap" icon="repeat" label="Swap" onPress={() => { act({ type: 'swap', move: chosen }); setPick(null); }} /></View><T>{MOVES[chosen].cue}</T></View> : <T>{focus.why}</T>}
+            <T as="small" heading>{focus.title}</T>{chosen ? <View><View style={s.between}><T as="strong" style={s.shrink}>{MOVES[chosen].dose}</T><Link testID="v5-swap" icon="repeat" label="Swap" onPress={() => { act({ type: 'swap', move: chosen }); setPick(null); }} /></View><T>{MOVES[chosen].cue}</T></View> : <T>{focus.why}</T>}
             <View style={s.wrap}>{picks.map((m) => <Choice key={m} testID={`v5-move-${m}`} label={MOVES[m].name} chosen={chosen === m} onPress={() => { setPick(chosen === m ? null : m); setPlays((n) => n + 1); }} />)}</View>
             <Undo at={['focus', ...picks]} />
             {areas ? <View style={s.wrap}>{(['hip', 'back', 'feet'] as FocusId[]).filter((f) => f !== focus.id).map((f) => <Choice key={f} testID={`v5-focus-${f}`} label={FOCUS_NAME[f]} onPress={() => { setPick(null); setAreas(false); act({ type: 'focus', id: f }); }} />)}</View> : null}</>
           : step === 'doing' ? <><Undo at="sore" /><View style={s.between}><T as="title" heading style={s.shrink}>{MOVES[showing!].name}</T><Link testID="v5-show" icon="play" label="Show again" onPress={small.show} /></View><T as="strong">{MOVES[showing!].dose}</T><T>{MOVES[showing!].cue} {MOVES[showing!].feel}</T></>
           : <><T as="title" heading>{state.place === 'snack' ? 'That is all three' : 'Added to Thursday’s warm-up'}</T><T>{state.sore.length ? HURTS : state.place === 'snack' ? `Walk around once more on ${week.day}.` : `${PLACES.warmup.line}. Walk around once more on ${week.day}.`}</T><View style={s.wrap}>{WEEKS.map((x) => <Choice key={x.weeks} testID={`v5-weeks-${x.weeks}`} label={x.short} chosen={state.weeks === x.weeks} onPress={() => act({ type: 'weeks', weeks: x.weeks })} />)}</View><Undo at={['weeks', 'place']} /></>}
         </Arrive>
-        <View style={s.fill} />
         {care ? null : step === 'back' && !later ? <><Main testID="v5-start" label={`Do them now, ${minutes(picks)} minutes`} onPress={() => { act({ type: 'place', place: 'snack' }); go('doing'); }} /><View style={s.between}><Link testID="v5-plan" label="Add to Thursday" onPress={() => { act({ type: 'place', place: 'warmup' }); go('saved'); }} /><Link testID="v5-areas" label="Another area" onPress={() => setAreas(!areas)} /><Link testID="v5-care" label="See someone?" hint={CARE.title} onPress={() => setCare(true)} end /></View></>
           : later ? <><Main testID="v5-keep" label="Keep the same three" onPress={() => { act({ type: 'place', place: 'warmup' }); go('saved'); }} /><Link testID="v5-care" label={CARE.title} onPress={() => setCare(true)} style={v.middle} /></>
           : step === 'doing' ? <><Main testID="v5-done" label="Done" onPress={small.done} /><View style={s.between}><Link testID="v5-skip" label="Skip this one" onPress={small.skip} /><Link testID="v5-hurts" label="This hurts" onPress={small.sore} end /></View></>
@@ -64,6 +63,6 @@ export function V5() {
 }
 const v = StyleSheet.create({
   stage: { flex: 1, minHeight: 170 }, head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 22, minHeight: 44 }, backLink: { marginLeft: -6 }, arrow: { position: 'absolute', top: '46%', backgroundColor: '#fcfbf7' }, arrowLeft: { left: 14 }, arrowRight: { right: 14 },
-  panel: { paddingHorizontal: 22, paddingTop: 8, gap: 10 }, gap: { gap: 10 }, row: { gap: 6 }, three: { flexDirection: 'row', gap: 8 }, stack: { flexDirection: 'column' }, third: { flex: 1, paddingHorizontal: 8 }, middle: { alignSelf: 'center' },
+  panel: { paddingHorizontal: 22, paddingTop: 12, gap: 10 }, gap: { gap: 10 }, row: { gap: 6 }, three: { flexDirection: 'row', gap: 8 }, stack: { flexDirection: 'column' }, third: { flex: 1, paddingHorizontal: 8 }, middle: { alignSelf: 'center' },
   bar: { flexDirection: 'row', gap: 4, marginHorizontal: 22, marginTop: 6, padding: 4, borderRadius: 30, backgroundColor: '#fcfbf7' }, clear: { backgroundColor: 'transparent' },
 });

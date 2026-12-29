@@ -30,7 +30,7 @@ export const answered = (a: Answers): number => CHECKS.filter((c) => a[c.id]).le
 /** The 3D person standing the way someone says they stand. */
 export function postureOf(a: Answers, only?: CheckId): Posture {
   const at = (id: CheckId) => (!only || only === id ? optionOf(id, a) : null), side = (s?: Side) => (s ? (s === 'left' ? 'L' as const : 'R' as const) : null), head = at('head')?.id;
-  return { head: head === 'more' ? 1 : head === 'little' ? 0.55 : 0, higher: side(at('shoulders')?.side), lean: side(at('weight')?.side), drift: side(at('knees')?.side), bend: only === 'knees' ? 0.8 : at('knees')?.side ? 0.4 : 0 };
+  return { head: head === 'more' ? 0.8 : head === 'little' ? 0.38 : 0, higher: side(at('shoulders')?.side), lean: side(at('weight')?.side), drift: side(at('knees')?.side), bend: only === 'knees' ? 0.8 : at('knees')?.side ? 0.4 : 0 };
 }
 /** The same posture as a mirror shows it: your right is on the right of the picture. */
 export const mirrored = (p: Posture): Posture => { const flip = (s?: 'L' | 'R' | null) => (s ? (s === 'L' ? 'R' as const : 'L' as const) : null); return { ...p, higher: flip(p.higher), lean: flip(p.lean), drift: flip(p.drift), markSide: flip(p.markSide) }; };

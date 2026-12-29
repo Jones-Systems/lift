@@ -22,9 +22,9 @@ export function V2() {
   const [points, setPoints] = useState<Points | null>(null), [care, setCare] = useState(false), [pick, setPick] = useState<MoveId | null>(null), [plays, setPlays] = useState(0), [side, setSide] = useState(false);
   const small = useSmall(state, act, () => go('saved')), focus = focusIn(state), picks = picksIn(state), seen = findings(state.answers), week = weekOf(state.weeks);
   const posture = postureOf(state.answers), showing = step === 'doing' ? small.move : step === 'small' ? pick : null, marked = step === 'why' || step === 'small', head = state.answers.head;
-  const y = (joint: string) => (points ? (points[`${joint}L`].y + points[`${joint}R`].y) / 2 : null), headY = points?.crown.y ?? 0;
+  const y = (joint: string) => (points ? (points[`${joint}L`].y + points[`${joint}R`].y) / 2 : null);
   const tap = (id: CheckId, value: Side) => { setSide(false); act({ type: 'answer', id, value: state.answers[id] === value ? null : value }); };
-  const camera = showing ? cameraFor(showing) : step === 'why' ? (focus.id === 'hip' ? { ...VIEW.back, yaw: Math.PI + 0.5 } : focus.id === 'back' ? { ...VIEW.back, y: 1.05, tall: 1.5 } : { ...VIEW.back, y: 0.7, tall: 1.5 }) : side ? VIEW.side : VIEW.front;
+  const camera = showing ? cameraFor(showing) : marked ? (focus.id === 'hip' ? { ...VIEW.back, yaw: Math.PI + 0.5 } : focus.id === 'back' ? { ...VIEW.back, y: 1.05, tall: 1.5 } : { ...VIEW.back, y: 0.7, tall: 1.5 }) : side ? VIEW.side : VIEW.front;
   const map = step === 'check' && !big, tray = step === 'check' ? (short ? 176 : 204) : undefined;
 
   return (
@@ -32,14 +32,14 @@ export function V2() {
       <View style={v.stage}>
         {step === 'again' ? <View style={[s.over, s.row, { gap: 0 }]}>{[state.before!.answers, state.answers].map((a, i) => <View key={i} style={s.fill}><Person scene={{ posture: mirrored(postureOf(a)) }} camera={{ ...VIEW.front, tall: 2.3, y: 0.98 }} look="mist" guide="level" label={describe(a)} still={still} style={s.fill} /><T as="strong" center style={v.under}>{i ? 'Today' : TODAY_SHORT}</T></View>)}</View>
           : <Person scene={showing ? { move: showing, side: figureSide(focus), at: step === 'small' ? 1 : 0 } : { posture: marked ? { marks: focus.marks, markSide: focus.side ? figureSide(focus) : null } : side ? posture : mirrored(posture) }}
-            camera={{ ...camera, tall: camera.tall * (step === 'check' ? 1.1 : 1.05), y: camera.y + (step === 'check' ? 0.06 : 0) }} look="mist" guide={step === 'check' ? (side ? 'stack' : 'level') : 'none'} line="#0b6957aa" play={step === 'doing' ? small.play : plays} label={showing ? describeMove(showing) : describe(state.answers)} still={still} onPoints={side || step !== 'check' ? undefined : setPoints} style={s.over} />}
+            camera={{ ...camera, tall: camera.tall * (step === 'check' ? 1.21 : 1.12), y: camera.y + (step === 'check' ? 0.13 : 0.05) }} look="mist" guide={step === 'check' ? (side ? 'stack' : 'level') : 'none'} line="#0b6957aa" play={step === 'doing' ? small.play : plays} label={showing ? describeMove(showing) : describe(state.answers)} still={still} onPoints={side || step !== 'check' ? undefined : setPoints} style={s.over} />}
         <View style={[v.head, { paddingTop: top }]} pointerEvents="box-none">
-          {path.canBack ? <Link testID="v2-back" icon="chevron-left" label={step === 'why' || step === 'saved' ? 'Map' : 'Back'} onPress={() => { setPick(null); path.back(); }} style={v.back} /> : <T as="small" heading>What do you notice?</T>}
+          {step !== 'check' ? <Link testID="v2-back" icon="chevron-left" label={step === 'why' || step === 'saved' ? 'Map' : 'Back'} onPress={() => { setPick(null); if (path.canBack) path.back(); else go('check'); }} style={v.back} /> : <T as="small" heading>What do you notice?</T>}
         </View>
         {map ? <Arrive on={step} from="fade" style={s.over}><View style={s.fill} pointerEvents="box-none">
-          <View style={[v.sides, { top: top + 44 }]} pointerEvents="none"><T as="strong">Your left</T><T as="strong">Your right</T></View>
+          <View style={[v.sides, { top: top + 42 }]} pointerEvents="none"><T as="strong">Your left</T><T as="strong">Your right</T></View>
           {points ? SPOTS.map((spot) => (['left', 'right'] as Side[]).map((sd) => <Spot key={`${spot.id}${sd}`} id={`v2-${spot.id}-${sd}`} side={sd} word={spot.word} label={`${sd === 'left' ? 'Left' : 'Right'} ${spot.place}: ${spot.word.toLowerCase()}`} on={state.answers[spot.id] === sd} y={y(spot.joint)!} w={w} />)) : null}
-          {points ? <View style={[v.crown, { top: Math.max(top + 78, headY - 14) }]} pointerEvents="box-none"><HeadSpot value={head} onTap={() => { const next = !head || head === 'over' ? 'little' : head === 'little' ? 'more' : null; setSide(!!next); act({ type: 'answer', id: 'head', value: next }); }} /></View> : null}
+          {points ? <View style={[v.crown, { top: top + 38 }]} pointerEvents="box-none"><HeadSpot value={head} onTap={() => { const next = !head || head === 'over' ? 'little' : head === 'little' ? 'more' : null; setSide(!!next); act({ type: 'answer', id: 'head', value: next }); }} /></View> : null}
         </View></Arrive> : null}
       </View>
 
@@ -77,6 +77,6 @@ function HeadSpot({ value, onTap }: { value?: string; onTap: () => void }) {
 }
 
 const v = StyleSheet.create({
-  stage: { flex: 1, minHeight: 150 }, head: { paddingHorizontal: 20, minHeight: 44 }, back: { marginLeft: -6 }, sides: { position: 'absolute', left: 22, right: 22, flexDirection: 'row', justifyContent: 'space-between' }, spot: { position: 'absolute', minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
+  stage: { flex: 1, minHeight: 150 }, head: { paddingHorizontal: 20, minHeight: 44 }, back: { marginLeft: -6 }, sides: { position: 'absolute', left: 22, right: 22, minHeight: 40, alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }, spot: { position: 'absolute', minHeight: 48, paddingHorizontal: 14, paddingVertical: 8 },
   crown: { position: 'absolute', left: 0, right: 0, alignItems: 'center' }, under: { paddingBottom: 10 }, tray: { borderTopLeftRadius: 28, borderTopRightRadius: 28 }, trayOpen: { maxHeight: '64%' }, trayIn: { padding: 22, paddingTop: 20, gap: 10 }, gap: { gap: 8 }, move: { borderRadius: 20, paddingHorizontal: 14, paddingVertical: 12, marginHorizontal: -14, minHeight: 48 }, middle: { alignSelf: 'center' },
 });

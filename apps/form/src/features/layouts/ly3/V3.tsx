@@ -65,6 +65,6 @@ export function V3() {
     </Page></View>);
 }
 const v = StyleSheet.create({
-  page: { paddingHorizontal: 26, gap: 14 }, back: { marginLeft: -6 }, gap: { gap: 10 }, top: { flexDirection: 'row', justifyContent: 'space-between' }, topWords: { flex: 1, gap: 6, paddingTop: 10 }, me: { width: 118, height: 196, marginRight: -14, marginBottom: -8 }, meShort: { width: 92, height: 142 },
-  para: { gap: 6 }, word: { textDecorationLine: 'underline', textDecorationColor: '#0b695766' }, wordOpen: { backgroundColor: TONES.mist.bg, textDecorationLine: 'none' }, open: { gap: 10, paddingTop: 4, paddingBottom: 8 }, rest: { gap: 14, flexGrow: 1 }, picture: { height: 380 }, pictureShort: { height: 250 }, middle: { alignSelf: 'center' },
+  page: { paddingHorizontal: 26, gap: 12 }, back: { marginLeft: -6 }, gap: { gap: 10 }, top: { flexDirection: 'row', justifyContent: 'space-between' }, topWords: { flex: 1, gap: 6, justifyContent: 'flex-end', paddingBottom: 14 }, me: { width: 128, height: 176, marginRight: -16, marginBottom: -4 }, meShort: { width: 92, height: 142 },
+  para: { gap: 6 }, word: { textDecorationLine: 'underline', textDecorationColor: '#0b695766' }, wordOpen: { backgroundColor: TONES.mist.bg, textDecorationLine: 'none' }, open: { gap: 10, paddingTop: 4, paddingBottom: 8 }, rest: { gap: 12, flexGrow: 1 }, picture: { height: 380 }, pictureShort: { height: 250 }, middle: { alignSelf: 'center' },
 });

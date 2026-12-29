@@ -10,7 +10,7 @@ import { blendRows, phaseAt } from '../../../shared/figure3d/track';
 import { readFigure, type FigureHeader } from '../../../../variants/d/body/asset';
 import { SHOWS } from '../../../../variants/d/body/looks';
 import { FormRenderer, type View } from '../../../../variants/d/body/renderer';
-import { lookFor, type LookId } from './looks';
+import { isSplit, lookFor, type LookId } from './looks';
 import { calmShader, SHAPE } from './face';
 import { Poses, type Scene } from './poses';
 import type { Camera, Guide, Points } from './props';
@@ -34,7 +34,7 @@ export class Studio {
     Object.defineProperty(this.gl, 'clientWidth', { get: () => this.w }); Object.defineProperty(this.gl, 'clientHeight', { get: () => this.h });
     const r = this.renderer = new FormRenderer(this.gl, figure, body, lookFor('mist'), SHAPE);
     r.show = SHOWS.find((s) => s.flat)!; r.disc = [0, 0, -1]; r['matAt'] = () => undefined; r['matSize'] = () => [20, 20];
-    const program = r['program'].bind(r); r['program'] = (id, vs, fs) => program(id, calmShader(vs), calmShader(fs));
+    const program = r['program'].bind(r); r['program'] = (id, vs, fs) => program(id, calmShader(vs), calmShader(fs).replace('mix(uBot,uTop,smoothstep(0.,1.,vP.y))', '(uDisc.z<-1.5?(vP.x<.5?uTop:uBot):mix(uBot,uTop,smoothstep(0.,1.,vP.y)))'));
     r.onRestored = () => { for (const h of this.hosts) h.dirty = true; this.wake(); };
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { for (const h of this.hosts) h.last = 0; this.wake(); } });
   }
@@ -81,7 +81,7 @@ export class Studio {
     // The hidden canvas only ever grows, so pictures of different sizes do not make it start again.
     this.w = Math.max(this.w, W); this.h = Math.max(this.h, H); const r = this.renderer; r.scale = dpr;
     const depth = 'move' in h.scene ? phaseAt(track.exercise, h.t).depth : 0, frame: PlayerFrame = { version: this.version += 1, row: h.row, t: h.t, rep: 0, phase: 'start', depth, track, opacity: 1 };
-    r.look = lookFor(h.look); r.follow(frame);
+    r.look = lookFor(h.look); r.disc = [0, 0, isSplit(h.look) ? -2 : -1]; r.follow(frame);
     const posture = 'posture' in h.scene ? h.scene.posture : null, marked = h.marks && (posture ? !!posture.marks?.length : true), side = posture ? posture.markSide ?? null : 'side' in h.scene && (h.scene.move === 'side-leg' || h.scene.move === 'one-leg') ? h.scene.side ?? null : null;
     this.figure.labels.forEach((l, i) => { r.level[i] = marked && (!side || l.side === side) ? 1 : -1; });
     const view = this.viewOf(h, W, H); r.render(frame, [view]);

@@ -28,7 +28,7 @@ export function V1() {
   if (check) return (
     <View style={[s.fill, { backgroundColor: TONES.paper.bg }]} testID="v1-check">
       {head(state.before ? 'And today?' : 'Who stands like you?', check.how)}
-      <View style={[v.stage, short && v.stageShort]} accessibilityRole="radiogroup" accessibilityLabel={check.ask}>
+      <View style={[v.stage, short && v.stageShort, v.stageAll]} accessibilityRole="radiogroup" accessibilityLabel={check.ask}>
         {check.options.map((o) => { const chosen = state.answers[check.id] === o.id, p = postureOf({ [check.id]: o.id }, check.id), last = state.before && optionOf(check.id, state.before.answers)?.id === o.id; return (
           <Tint key={o.id} tone={chosen ? 'sage' : 'mist'}><Pressable testID={`v1-${check.id}-${o.id}`} accessibilityRole="radio" accessibilityLabel={o.label} accessibilityState={{ checked: chosen }} onPress={() => answer(o.id)} style={[v.one, { backgroundColor: chosen ? TONES.sage.bg : TONES.mist.bg }]}>
             <View style={s.fill} pointerEvents="none"><Person scene={{ posture: check.view === 'front' ? mirrored(p) : p }} camera={CAMERA[check.id]} look={chosen ? 'sage' : 'mist'} guide={check.id === 'shoulders' ? 'level' : check.id === 'head' ? 'stack' : 'none'} line={chosen ? '#0b6957' : '#0b695799'} label={o.label} still={still} style={s.fill} /></View>
@@ -93,9 +93,9 @@ export function V1() {
       </Page>
     </View>);
 }
-export const cameraFor = (m: MoveId): Camera => (m === 'chin-back' ? { yaw: -Math.PI / 2, y: 1.2, tall: 1.5 } : m === 'blades' ? { yaw: Math.PI, y: 1.15, tall: 1.6 } : m === 'heel-raise' ? { yaw: Math.PI - 0.7, y: 0.9, tall: 2.05 } : m === 'small-bend' ? { yaw: 0.35, y: 0.9, tall: 2.05 } : m === 'side-leg' ? { yaw: Math.PI, y: 0.92, tall: 2.3 } : { yaw: 0.5, y: 0.92, tall: 2.1 });
+export const cameraFor = (m: MoveId): Camera => (m === 'chin-back' ? { yaw: -Math.PI / 2, y: 1.2, tall: 1.5 } : m === 'blades' ? { yaw: Math.PI, y: 1.15, tall: 1.6 } : m === 'heel-raise' ? { yaw: Math.PI - 0.7, y: 0.9, tall: 2.05 } : m === 'small-bend' ? { yaw: 0.35, y: 0.9, tall: 2.05 } : m === 'side-leg' ? { yaw: Math.PI, y: 0.92, tall: 2.3, x: 0.04 } : { yaw: 0.5, y: 0.92, tall: 2.1 });
 
 const v = StyleSheet.create({
-  back: { marginLeft: -6 }, line: { marginTop: 4, minHeight: 50 }, stage: { flexDirection: 'row', height: '56%', marginTop: 10 }, stageShort: { height: '50%', marginTop: 4 }, stageOne: { height: '46%', backgroundColor: TONES.mist.bg }, pair: { gap: 2 },
-  one: { flex: 1 }, solo: { flex: 1, minHeight: 200 }, name: { minHeight: 56, paddingHorizontal: 6, paddingBottom: 10, justifyContent: 'center' }, below: { flex: 1, justifyContent: 'center' }, middle: { alignSelf: 'center' }, panel: { paddingTop: 12, gap: 10 }, gap: { gap: 8 },
+  back: { marginLeft: -6 }, line: { marginTop: 4, minHeight: 50 }, stage: { flexDirection: 'row', height: '56%', marginTop: 10 }, stageAll: { flex: 1, height: undefined }, stageShort: { height: '50%', marginTop: 4 }, stageOne: { height: '46%', backgroundColor: TONES.mist.bg }, pair: { gap: 2 },
+  one: { flex: 1 }, solo: { flex: 1, minHeight: 200 }, name: { minHeight: 56, paddingHorizontal: 6, paddingBottom: 10, justifyContent: 'center' }, below: { minHeight: 96, paddingTop: 14 }, middle: { alignSelf: 'center' }, panel: { paddingTop: 12, gap: 10 }, gap: { gap: 8 },
 });
