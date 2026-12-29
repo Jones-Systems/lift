@@ -15,7 +15,7 @@ const outNames = (s: State) => planFor(s).filter((m) => m.left).map((m) => m.nam
 /** What happens if the page is sent as it stands. */
 function outcome(s: State): { line: string; button: string; off?: boolean } {
   const open = openFollowUp(s), v = preview(s), some = told(s).length > 0;
-  if (!some) return { line: `Nothing ticked: workouts open ${FIRST_WORKOUT}.`, button: 'None of these apply' };
+  if (!some) return { line: `Nothing checked: workouts open ${FIRST_WORKOUT}.`, button: 'None of these apply' };
   if (open) return { line: `One more tap under “${topic(open).name}”.`, button: 'Continue', off: true };
   if (v === 'wait') return { line: `Workouts wait until you’ve talked to ${whoFor(s)}. The rest of Form is open.`, button: 'Send my answers' };
   if (v === 'area') return { line: `Movements that load it wait. Everything else opens ${FIRST_WORKOUT}.`, button: 'Send my answers' };
@@ -40,7 +40,7 @@ export default function V1({ start }: VersionProps) {
       ) : sent ? (fresh ? <Box g={8}><T k="small" c="soft">{o.line}</T><Btn label="Save the change" onPress={send} off={o.off} testID="asq-send" /></Box> : undefined) : <Box g={8}><Box live><T k="small" c="soft">{o.line}</T></Box><Btn label={o.button} off={o.off} onPress={send} testID="asq-send" /></Box>}>
         <Box g={4} mb={4}>
           <T k="title" header>{sent ? 'Your health answers' : short ? 'Anything to plan around?' : 'Anything we should plan around?'}</T>
-          <T c="soft">{sent ? `From ${s.sent!.slice(4)}. Tick anything that has changed.` : 'Tick what’s true for you. Not sure counts too.'}</T>
+          <T c="soft">{sent ? `From ${s.sent!.slice(4)}. Check anything that has changed.` : 'Check what’s true for you. Not sure counts too.'}</T>
         </Box>
         <Box g={2}>{TOPICS.map((x) => {
           const a = s.answers[x.id], on = a === 'yes' || a === 'unsure';
@@ -71,7 +71,7 @@ export default function V1({ start }: VersionProps) {
       <Screen name="result" bg="wash" foot={<><Btn label={wait ? 'Got it' : 'Go to Today'} onPress={() => reset('home')} testID="asq-done" />{wait ? <Btn kind="plain" label="I’ve already talked to them" onPress={() => go('seen')} testID="asq-already" /> : null}</>}>
         <Box pt={20} g={12}>
           <T k="display" header>{v === 'wait' ? `Talk to ${whoFor(s)} first.` : v === 'area' ? 'Most of it can start.' : `See you ${FIRST_WORKOUT}.`}</T>
-          <T k="lead">{v === 'wait' ? 'Your plan is made and it keeps. Workouts open when they’ve said yes and you’ve told Form.' : v === 'area' ? `Without ${outNames(s)}, until someone has looked at it.` : v === 'around' ? `Your plan leaves out ${outNames(s)}.` : 'Nothing you ticked changes the plan. Form can’t check your health, so ask someone if you have doubts.'}</T>
+          <T k="lead">{v === 'wait' ? 'Your plan is made and it keeps. Workouts open when they’ve said yes and you’ve told Form.' : v === 'area' ? `Without ${outNames(s)}, until someone has looked at it.` : v === 'around' ? `Your plan leaves out ${outNames(s)}.` : 'Nothing you checked changes the plan. Form can’t check your health, so ask someone if you have doubts.'}</T>
         </Box>
         {wait ? <Box p={20} r={24} bg="panel"><SayThis s={s} /></Box> : null}
       </Screen>

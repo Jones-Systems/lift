@@ -20,7 +20,7 @@ import { personCss, personLook } from './tokens';
 const FIGURE = Asset.fromModule(require('../../../../assets/figure/figure.bin')).uri;
 /** Where the camera looks, how far round it stands and how close it is. */
 const SHOTS: Record<Region, { y: number; yaw: number; zoom: number }> = {
-  head: { y: 1.55, yaw: 0.42, zoom: 3.1 }, chest: { y: 1.3, yaw: 0.3, zoom: 2.7 }, middle: { y: 1.02, yaw: -0.3, zoom: 2.5 }, joints: { y: 0.92, yaw: 0.55, zoom: 1.04 }, whole: { y: 0.9, yaw: 0.3, zoom: 1 },
+  head: { y: 1.55, yaw: 0.42, zoom: 3.1 }, chest: { y: 1.3, yaw: 0.3, zoom: 2 }, middle: { y: 1.05, yaw: -0.3, zoom: 1.8 }, joints: { y: 0.92, yaw: 0.55, zoom: 1.04 }, whole: { y: 0.9, yaw: 0.3, zoom: 1 },
 };
 let loading: Promise<Figure> | null = null;
 const figure = () => (loading ??= fetch(FIGURE).then((r) => { if (!r.ok) throw new Error('The figure did not download'); return r.arrayBuffer(); }).then((b) => readFigure(figureHeader as unknown as FigureHeader, b)).catch((e) => { loading = null; throw e; }));

@@ -37,9 +37,9 @@ export default function V10({ start }: VersionProps) {
   if (at === 'workout') return <SetScreen stat onEnd={() => reset('home')} signal={<Btn kind="quiet" small icon="person-standing" label="Something hurts or feels wrong" onPress={() => go('where')} testID="asq-wrong" />} />;
   if (at === 'where') return (
     <Screen name="where" bg="stopWash" g={16} top={<Bar />} foot={<Btn kind="quiet" label="Nothing’s wrong, go back" onPress={() => back?.()} testID="asq-signs-back" />}>
-      <Box g={6}><T k="title" header>{where ? 'What is it?' : 'Stopped. Where is it?'}</T><T c="soft">{where ? 'The clock is held.' : 'If you’re not sure, choose all of you.'}</T></Box>
+      <Box g={6}><T k="title" header>Stopped. What is it?</T><T c="soft">Tap what fits. Choose a place to bring its signs to the top.</T></Box>
       <Box row wrap g={8}>{STOPS.map((x) => <Tap key={x.id} role="radio" on={where === x.id} onPress={() => setWhere(x.id)} testID={`asq-where-${x.id}`} px={20} min={52} r={26} bg={where === x.id ? 'stop' : 'panel'}><T k="strong" c={where === x.id ? 'onStop' : 'ink'}>{x.name}</T></Tap>)}</Box>
-      {where ? <Enter key={where}><Box g={8}>{[...new Set([...STOPS.find((x) => x.id === where)!.signs, ...SIGNS.map((x) => x.warning)])].map((w) => <Tap key={w} onPress={() => { act({ type: 'report', warning: w, at: '10:42' }); go('stop'); }} testID={`asq-sign-${w}`} row al="center" g={12} px={20} min={52} r={26} bg="panel"><T k="strong" style={{ flex: 1 }}>{SIGNS.find((x) => x.warning === w)!.name}</T><I n="chevron-right" c="soft" size={20} /></Tap>)}</Box></Enter> : null}
+      <Enter key={where ?? 'all'}><Box g={8}>{[...new Set([...(STOPS.find((x) => x.id === where)?.signs ?? []), ...SIGNS.map((x) => x.warning)])].map((w) => <Tap key={w} onPress={() => { act({ type: 'report', warning: w, at: '10:42' }); go('stop'); }} testID={`asq-sign-${w}`} row al="center" g={12} px={20} min={52} r={26} bg="panel"><T k="strong" style={{ flex: 1 }}>{SIGNS.find((x) => x.warning === w)!.name}</T><I n="chevron-right" c="soft" size={20} /></Tap>)}</Box></Enter>
     </Screen>
   );
 

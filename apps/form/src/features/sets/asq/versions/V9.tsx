@@ -57,7 +57,7 @@ export default function V9({ start }: VersionProps) {
     act({ type: 'answer', id, value: lane === 'unsure' ? 'unsure' : 'yes' }); if (lane !== 'unsure') act({ type: 'talked', id, value: lane === 'asked' ? 'yes' : 'not-yet' });
   };
   const swap = () => { for (const id of mine) if (!s.waiting.includes(id)) act({ type: 'answer', id, value: null }); setLimits([]); setLane(null); };
-  const finish = () => { const said = lane === 'asked' && limits.length > 0 && opens; act({ type: 'none' }); act({ type: 'send', on: again ? LATER : undefined }); if (said) act({ type: 'seen', said: 'limits', limits, on: again ? LATER : 'Tue 12 January' }); setAgain(false); setLane(null); setLimits([]); reset('check'); };
+  const finish = () => { const said = lane === 'asked' && limits.length > 0 && opens; act({ type: 'none' }); act({ type: 'send', on: again ? LATER : undefined }); if (said) act({ type: 'seen', said: 'limits', limits, on: again ? LATER : 'Tue January 12' }); setAgain(false); setLane(null); setLimits([]); reset('check'); };
   return (
     <Screen name="check" tab={lane ? undefined : 'workout'} onTab={() => reset('check')} g={short ? 12 : 20} top={<Bar title={lane ? undefined : 'Workout'} onBack={lane ? swap : again ? () => setAgain(false) : undefined} right={<NowLink onPress={() => go('now')} />} />} foot={lane
       ? <Btn label={follow ? 'One more tap above' : !some ? 'Tap a line above' : opens ? 'Go on' : `See what to say to ${whoFor(s).replace('your', 'my')}`} off={!some || !!follow} onPress={() => { const say = !opens; finish(); if (say) go('say'); }} testID="asq-send" />

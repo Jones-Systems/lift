@@ -139,7 +139,7 @@ export function Bar({ onBack, title, right, close }: { onBack?: () => void; titl
   return (
     <Box row al="center" g={4} px={16} min={48}>
       {onBack ? <Tap onPress={onBack} label={close ? 'Close' : 'Back'} testID="asq-back" w={44} h={44} al="center" r={22} style={{ marginLeft: place.backEdge }}><I n={close ? 'x' : 'chevron-left'} /></Tap> : <Box w={4} />}
-      <Box f>{title ? <T k="strong" most={1.4}>{title}</T> : null}</Box>
+      <Box f>{title ? <T k="strong" most={1.4} lines={1}>{title}</T> : null}</Box>
       {right}
     </Box>
   );
@@ -189,7 +189,8 @@ export function StopPage({ s, onClose, extra }: { s: State; onClose: () => void;
 }
 /** Before any other question: is something wrong right now? */
 export function NowLink({ onPress, center }: { onPress: () => void; center?: boolean }) {
-  return <Tap onPress={onPress} testID="asq-now" row al="center" g={8} self={center ? 'center' : 'flex-start'} style={{ marginRight: place.barEdge }}><I n="circle-alert" c="stop" size={20} /><T k="strong" c="stop" style={{ flexShrink: 1 }}>Feeling unwell right now?</T></Tap>;
+  const roomy = useRoomy();
+  return <Tap onPress={onPress} testID="asq-now" row al="center" g={8} self={center ? 'center' : 'flex-start'} style={{ marginRight: place.barEdge }}><I n="circle-alert" c="stop" size={20} /><T k="strong" c="stop" most={1.6} style={{ flexShrink: 1 }}>{roomy ? 'Unwell now?' : 'Feeling unwell right now?'}</T></Tap>;
 }
 export function NowPage({ onBack, onPick }: { onBack: () => void; onPick: (w: Warning) => void }) {
   return <Screen name="now" bg="stopWash" top={<Bar onBack={onBack} />} foot={<Btn kind="quiet" label="None of these, go back" onPress={onBack} testID="asq-now-none" />}><T k="title" header>What’s happening right now?</T><Signs onPick={onPick} /></Screen>;

@@ -24,7 +24,7 @@ export default function V7({ start }: VersionProps) {
   if (at === 'signs-now') return <NowPage onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w }); go('stop'); }} />;
   if (at === 'signs') return <SignsPage onBack={() => back?.()} onPick={(w) => { act({ type: 'report', warning: w, at: '10:42' }); go('stop'); }} />;
   if (at === 'stop') return <StopPage s={s} onClose={() => { setOpen(null); reset('line'); }} />;
-  if (at === 'workout') return <SetScreen onEnd={() => reset('line')} signal={<Tap onPress={() => go('signs')} testID="asq-wrong" al="center" min={48}><T k="strong" c="care">Something’s wrong, stop here</T></Tap>} />;
+  if (at === 'workout') return <SetScreen onEnd={() => reset('line')} signal={<Tap onPress={() => go('signs')} testID="asq-wrong" al="center" min={48}><T k="strong" c="care" center>Something’s wrong, stop here</T></Tap>} />;
 
   if (at === 'now' || at === 'year' || at === 'before') {
     const ids = at === 'year' ? YEAR : BEFORE, some = ids.some((id) => s.answers[id] === 'yes' || s.answers[id] === 'unsure'), follow = openFollowUp(s), here = follow && ids.includes(follow);
@@ -67,7 +67,7 @@ export default function V7({ start }: VersionProps) {
         <Box>
           {before.map((id) => point(id, 'From before', topic(id).name, 'past', change(id)))}
           {year.map((id) => point(id, 'This past year', topic(id).name, 'past', change(id)))}
-          {s.unnamed ? null : point('told', s.sent?.slice(4) ?? '12 January', mine.length ? 'You told Form' : 'Nothing to add', 'past')}
+          {s.unnamed ? null : point('told', s.sent?.slice(4) ?? 'January 12', mine.length ? 'You told Form' : 'Nothing to add', 'past')}
           {s.reports.length ? point('stopped', 'Today, 10:42', 'You stopped a workout', 'past', <T>{stopWords(s).message}</T>) : null}
           {s.seen ? point('seen-past', s.seen.on.slice(4), s.seen.said === 'go' ? 'They said go ahead' : s.seen.said === 'limits' ? `Go ahead: ${s.seen.limits.map((x) => limit(x).name.toLowerCase()).join(', ')}` : s.seen.said === 'not-yet' ? 'They said not yet' : 'No clear answer', 'past') : null}
           {wait ? point('say', 'Next', sayIt, 'next', <><Box g={12}>{s.unnamed || s.reports.length ? <T>{s.unnamed ? SAY.forgotClosed : 'When someone has seen you, tell Form what they said.'}</T> : <SayThis s={s} title={null} />}</Box><Btn label="I’ve talked to them" onPress={() => setOpen('seen')} testID="asq-seen-open" /></>) : null}

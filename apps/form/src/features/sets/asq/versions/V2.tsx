@@ -13,7 +13,7 @@ const START: Starts<At> = {
   find: { at: 'chat', s: SAMPLE.empty }, ask: { at: 'read', s: SAMPLE.empty }, clear: { at: 'chat', s: SAMPLE.clear }, first: { at: 'chat', s: SAMPLE.wait }, wait: { at: 'chat', s: SAMPLE.wait }, back: { at: 'chat', s: SAMPLE.wait },
   later: { at: 'read', s: SAMPLE.open }, workout: { at: 'workout', s: SAMPLE.open }, stop: { at: 'stop', s: SAMPLE.stopped }, problem: { at: 'read', s: SAMPLE.empty }, private: { at: 'mine', s: SAMPLE.wait },
 };
-const STARTERS = ['I’m fit and well', 'I take pills for blood pressure', 'My knee plays up'];
+const STARTERS = ['I’m fit and well', 'I take pills for blood pressure', 'My knee acts up'];
 type Turn = { from: 'coach' | 'me'; text: string };
 const greeting = (s: State): Turn[] => {
   const v = verdict(s);
@@ -27,7 +27,7 @@ const greeting = (s: State): Turn[] => {
 const apply = (act: (a: Action) => void, text: string, found: readonly Heard[]) => { for (const h of found) act({ type: 'answer', id: h.id, value: h.value }); const p = partIn(text); if (p && found.some((h) => h.id === 'joint' && h.value !== 'no')) act({ type: 'part', value: p }); };
 
 export default function V2({ start }: VersionProps) {
-  const { at, s, act, go, back, reset } = useFlow<At>(START, start), first = start === 'later' ? LATER_WORDS : start === 'problem' ? LOST : start === 'ask' ? 'I take pills for blood pressure and my knee plays up a bit' : '';
+  const { at, s, act, go, back, reset } = useFlow<At>(START, start), first = start === 'later' ? LATER_WORDS : start === 'problem' ? LOST : start === 'ask' ? 'I take pills for blood pressure and my knee acts up a bit' : '';
   const [draft, setDraft] = useState(''), [words, setWords] = useState(first), [turns, setTurns] = useState<Turn[]>(() => greeting(START[start].s)), [show, setShow] = useState<'say' | 'open' | 'seen' | null>(start === 'back' ? 'seen' : null);
   const [found, setFound] = useState<Heard[]>(() => hear(first));
   // Screens opened straight at "read back" start from the sentence, as if it had just been sent.

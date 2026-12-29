@@ -26,7 +26,7 @@ export type Topic = {
 export const TOPICS: readonly Topic[] = [
   { id: 'chest', name: 'Chest pain or tightness', ask: 'Do you get pain, pressure or tightness in your chest?', hint: 'Resting, on the stairs, any time lately.', mine: 'I’ve had chest pain or tightness', about: 'chest pain', who: 'your doctor', waits: 'always' },
   { id: 'faint', name: 'Dizzy spells or fainting', ask: 'Have you had dizzy spells, or fainted?', hint: 'Lately, or more than once.', mine: 'I’ve had dizzy spells or fainted', about: 'dizziness or fainting', who: 'your doctor', waits: 'always' },
-  { id: 'heart', name: 'Heart or blood pressure', ask: 'Is there anything with your heart, or high blood pressure?', hint: 'Even if it’s well looked after.', mine: 'I have a heart condition or high blood pressure', about: 'your heart or blood pressure', who: 'your doctor', waits: 'unless-talked' },
+  { id: 'heart', name: 'Heart or blood pressure', ask: 'Is there anything with your heart, or high blood pressure?', hint: 'Even if it’s under control.', mine: 'I have a heart condition or high blood pressure', about: 'your heart or blood pressure', who: 'your doctor', waits: 'unless-talked' },
   { id: 'condition', name: 'Long-term condition or medicine', ask: 'Do you live with a long-term condition, or take a regular medicine?', hint: 'Diabetes, asthma, a blood thinner, anything regular.', mine: 'I have a long-term condition or take a regular medicine', about: 'your condition or medicine', who: 'your doctor or pharmacist', waits: 'unless-talked' },
   { id: 'operation', name: 'A recent operation', ask: 'Are you still getting over an operation?', hint: 'Or were you told to take it easy after one.', mine: 'I’m getting over an operation', about: 'your operation', who: 'your surgical team', waits: 'unless-talked' },
   { id: 'pregnancy', name: 'Pregnancy or a recent birth', ask: 'Are you pregnant, or did you give birth recently?', hint: 'Whichever stage you’re at.', mine: 'I’m pregnant or gave birth recently', about: 'pregnancy or a recent birth', who: 'your midwife or doctor', waits: 'unless-talked' },
@@ -84,7 +84,7 @@ export const SAID: readonly { id: Said; name: string; line: string }[] = [
 
 /* ---------------- the state ---------------- */
 
-export const NOW = 'Tue 12 January', BACK = 'Tue 26 January', LATER = 'Wed 14 July', FIRST_WORKOUT = 'Thursday';
+export const NOW = 'Tue January 12', BACK = 'Tue January 26', LATER = 'Wed July 14', FIRST_WORKOUT = 'Thursday';
 export type Talked = 'yes' | 'limits' | 'not-yet';
 export type State = {
   answers: Partial<Record<TopicId, Answer>>; talked: Partial<Record<TopicId, Talked>>; /** Parts that need care. */ parts: readonly PartId[]; partNew: Answer | null;

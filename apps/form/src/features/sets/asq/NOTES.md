@@ -11,14 +11,14 @@ may do while they wait, before any of this is used.
 
 | | Style | Idea | Where it lives |
 | --- | --- | --- | --- |
-| 1 | Standard | Tick what is true on one page; the button says what will happen before you press it | Last step before the plan |
+| 1 | Standard | Check off what is true on one page; the button says what will happen before you press it | Last step before the plan |
 | 2 | Standard | Say it in one sentence; Form reads back what it understood and asks only about the rest | Coach |
 | 3 | Standard | The plan comes first and asks, beside the movement each answer would change | Plan |
 | 4 | Standard | A note for the doctor writes itself; filling in its blanks opens the plan | Today, as a note |
 | 5 | Refined | A page of sentences about you: fill in the words, sign it, add to it later | A page of your own |
 | 6 | Refined | Who looks after you, not what is wrong; then ask, talk, tell Form | Today |
 | 7 | Refined | A line in time: now, this year, before; later only what is new | Today |
-| 8 | Clinical | No illnesses to tick: six moments from an ordinary day, and the doctor's words use the same moments | Today |
+| 8 | Clinical | No illnesses to check off: six moments from an ordinary day, and the doctor's words use the same moments | Today |
 | 9 | Clinical | One question with four honest answers, asked again in one line before every workout | Workout |
 | 10 | Clinical | Head to toe on the 3D person, one tap for each place with nothing to say | Body |
 

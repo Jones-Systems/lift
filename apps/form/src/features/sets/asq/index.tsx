@@ -26,7 +26,7 @@ export const VERSIONS: readonly { title: string; View: ComponentType<VersionProp
   { title: '5. Refined: one page about you, filled in and signed', View: V5 },
   { title: '6. Refined: who looks after you, then three steps', View: V6 },
   { title: '7. Refined: your health as a line in time', View: V7 },
-  { title: '8. Clinical: an ordinary day, from the stairs to a check-up', View: V8 },
+  { title: '8. Clinical: an ordinary day, from the stairs to a checkup', View: V8 },
   { title: '9. Clinical: one question, four honest answers', View: V9 },
   { title: '10. Clinical: head to toe on the 3D person', View: V10 },
 ];

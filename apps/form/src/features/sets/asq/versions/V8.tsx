@@ -16,15 +16,15 @@ type Moment = { id: string; name: string; hint: string; fine: string; of: readon
 const DAY: readonly Moment[] = [
   { id: 'stairs', name: 'Climbing stairs', hint: 'Or resting, or any time lately.', fine: 'Nothing much', of: [{ id: 'chest', say: 'My chest hurts or feels tight' }] },
   { id: 'up', name: 'Getting up quickly', hint: 'Or any time lately.', fine: 'Nothing much', of: [{ id: 'faint', say: 'I get dizzy, or I’ve fainted' }] },
-  { id: 'carry', name: 'Carrying the shopping', hint: 'Knees, hips, shoulders, back, an old break.', fine: 'Nothing much', of: [{ id: 'joint', say: 'A joint or my back complains' }] },
-  { id: 'checkup', name: 'At a check-up', hint: 'What they’d ask you about.', fine: 'Nothing in particular', of: [{ id: 'heart', say: 'My heart or blood pressure' }, { id: 'condition', say: 'A condition or a medicine' }] },
+  { id: 'carry', name: 'Carrying groceries', hint: 'Knees, hips, shoulders, back, an old break.', fine: 'Nothing much', of: [{ id: 'joint', say: 'A joint or my back complains' }] },
+  { id: 'checkup', name: 'At a checkup', hint: 'What they’d ask you about.', fine: 'Nothing in particular', of: [{ id: 'heart', say: 'My heart or blood pressure' }, { id: 'condition', say: 'A condition or a medicine' }] },
   { id: 'year', name: 'This past year', hint: 'Something you’re still getting over.', fine: 'Neither of these', of: [{ id: 'operation', say: 'An operation' }, { id: 'pregnancy', say: 'A pregnancy or a birth' }] },
   { id: 'alone', name: 'Exercising on your own', hint: 'What a doctor, nurse or therapist has said.', fine: 'Nobody told me not to', of: [{ id: 'supervised', say: 'I was told to have someone there' }] },
 ];
 /** How each moment sounds when it is said to a doctor. */
 const TELL: Record<TopicId, string> = {
-  chest: 'On the stairs, or at other times, my chest hurts or feels tight', faint: 'I get dizzy, or I’ve fainted', joint: 'Something hurts when I carry the shopping', heart: 'At check-ups they ask about my heart or blood pressure',
-  condition: 'At check-ups they ask about a condition or a medicine', operation: 'I’m still getting over an operation', pregnancy: 'I’m pregnant or gave birth this past year', supervised: 'I was told to have someone there when I exercise',
+  chest: 'On the stairs, or at other times, my chest hurts or feels tight', faint: 'I get dizzy, or I’ve fainted', joint: 'Something hurts when I carry groceries', heart: 'At checkups they ask about my heart or blood pressure',
+  condition: 'At checkups they ask about a condition or a medicine', operation: 'I’m still getting over an operation', pregnancy: 'I’m pregnant or gave birth this past year', supervised: 'I was told to have someone there when I exercise',
 };
 const yes = (s: State, id: TopicId) => s.answers[id] === 'yes' || s.answers[id] === 'unsure';
 /** What someone said about a moment, or null while it is still open. */
@@ -65,14 +65,14 @@ export default function V8({ start }: VersionProps) {
     const save = () => { act({ type: 'send', on: again ? LATER : undefined }); setOpen(null); reset('home'); };
     return (
       <Screen name="day" px={20} g={short ? 10 : 16} top={<Bar onBack={back ?? (() => reset('home'))} right={<NowLink onPress={() => go('now')} />} />} foot={
-        follow ? <Btn label="One more tap above" off onPress={() => undefined} /> : again ? <Btn label={changed(s) ? 'Save what’s different' : `Same as ${s.sent!.split(' ')[2]}`} onPress={() => { if (changed(s)) save(); else reset('home'); }} testID="asq-send" />
+        follow ? <Btn label="One more tap above" off onPress={() => undefined} /> : again ? <Btn label={changed(s) ? 'Save what’s different' : `Same as ${s.sent!.split(' ')[1]}`} onPress={() => { if (changed(s)) save(); else reset('home'); }} testID="asq-send" />
           : left.length ? <Btn label={left.length === 8 ? 'All of that is fine' : 'The rest is fine'} onPress={() => { act({ type: 'none' }); setOpen(null); }} testID="asq-none" /> : <Btn label="That’s my day" onPress={save} testID="asq-send" />}>
         <Box g={4} px={4}><T k="title" header>{again ? 'How is an ordinary day now?' : 'An ordinary day'}</T>{short ? null : <T c="soft">{again ? `What you said on ${s.sent!.slice(4)} is still here. Tap what’s different.` : 'What happens in each of these? Not sure counts too.'}</T>}</Box>
         <UndoLine s={s} act={act} />
         <Box g={6}>{DAY.map((m) => { const on = open === m.id, line = lineFor(m, s), some = m.of.some((x) => yes(s, x.id)); return (
           <Box key={m.id} r={22} bg={on ? 'panel' : some ? 'accentSoft' : 'clear'} px={on || some ? 16 : 4}>
             <Tap onPress={() => setOpen(on ? null : m.id)} open={on} testID={`asq-moment-${m.id}`} min={short && !line ? 44 : 52} py={6}>
-              <Box row={!roomy} al={roomy ? 'flex-start' : 'center'} g={roomy ? 2 : 12}><Box f={!roomy}><T k="strong">{m.name}</T>{on ? <T k="small" c="soft">{m.hint}</T> : line ? <T k="small" c={some ? 'ink' : 'soft'}>{line}</T> : null}</Box>{on ? <I n="chevron-up" c="soft" size={20} /> : line ? <I n="check" c="accent" size={20} /> : <I n="chevron-down" c="soft" size={20} />}</Box>
+              <Box row al="center" g={12}><Box f><T k="strong">{m.name}</T>{on ? <T k="small" c="soft">{m.hint}</T> : line ? <T k="small" c={some ? 'ink' : 'soft'}>{line}</T> : null}</Box>{on ? <I n="chevron-up" c="soft" size={20} /> : line ? <I n="check" c="accent" size={20} /> : <I n="chevron-down" c="soft" size={20} />}</Box>
             </Tap>
             {on ? <Enter><Box g={12} pb={16}>
               <Box row={!roomy} wrap g={8}>
@@ -89,7 +89,7 @@ export default function V8({ start }: VersionProps) {
 
   const notNow = wait && s.seen && s.seen.said !== 'go' && s.seen.said !== 'limits', part = s.parts.length ? partsName(s) : 'joint';
   const title = !again && !wait ? 'How is an ordinary day?' : s.reports.length ? stoppedWho(s) : notNow ? (s.seen!.said === 'not-yet' ? 'Not yet. Your plan keeps.' : 'Ask once more.') : wait ? 'One conversation first.' : 'Thursday, your first workout.';
-  const lead = !again && !wait ? 'Six moments, from the stairs to a check-up. Then your first plan is yours.' : s.reports.length ? `${stoppedLine(s)} Workouts open when you’ve been seen.` : s.unnamed ? SAY.forgotClosed : notNow ? (s.seen!.said === 'not-yet' ? `They told you on ${BACK.slice(4)}. Your days are kept too, and nothing runs out.` : 'You didn’t get a clear answer. Take the same words, and ask for a yes, a no, or limits.') : wait ? `Your plan is made. Workouts open when ${whoFor(s)} has said yes.` : v === 'area' ? `Without ${out.join(' or ')} until someone has looked at your ${part}.` : 'Thirty-five minutes, starting light.';
+  const lead = !again && !wait ? 'Six moments, from the stairs to a checkup. Then your first plan is yours.' : s.reports.length ? `${stoppedLine(s)} Workouts open when you’ve been seen.` : s.unnamed ? SAY.forgotClosed : notNow ? (s.seen!.said === 'not-yet' ? `They told you on ${BACK.slice(4)}. Your days are kept too, and nothing runs out.` : 'You didn’t get a clear answer. Take the same words, and ask for a yes, a no, or limits.') : wait ? `Your plan is made. Workouts open when ${whoFor(s)} has said yes.` : v === 'area' ? `Without ${out.join(' or ')} until someone has looked at your ${part}.` : 'Thirty-five minutes, starting light.';
   return (
     <Screen name="home" tab="today" onTab={() => reset('home')} g={24} top={<Bar title="form" right={<Me onPress={() => go('record')} flag={held} />} />}>
       <Box g={12} pt={short ? 4 : 16}><T k="display" header>{title}</T><T k="lead" c="soft">{lead}</T></Box>
@@ -102,7 +102,7 @@ export default function V8({ start }: VersionProps) {
           {again && (s.parts.length || s.seen?.limits.length) ? (
             <Box r={22} bg="panel" p={18} g={12}>
               <T k="smallStrong" c="soft">From your day</T>
-              {s.parts.length ? <Box g={2}><T k="strong">{`Your ${part}, when you carry the shopping`}</T><T c="soft">{`${out.join(' and ').replace(/^./, (c) => c.toUpperCase())} left out.`}</T></Box> : null}
+              {s.parts.length ? <Box g={2}><T k="strong">{`Your ${part}, when you carry groceries`}</T><T c="soft">{`${out.join(' and ').replace(/^./, (c) => c.toUpperCase())} left out.`}</T></Box> : null}
               {s.seen?.limits.map((id) => <Box key={id} g={2}><T k="strong">{limit(id).name}</T><T c="soft">{`${limit(id).effect} You were told on ${s.seen!.on.slice(4)}.`}</T></Box>)}
             </Box>
           ) : null}

@@ -2,7 +2,7 @@
 // Pattern from travel and pre-visit papers: one sheet you take along, complete there and bring back.
 import { useState } from 'react';
 import { LIMITS, noteFor, openFollowUp, planFor, SAMPLE, SAY, topic, TOPICS, verdict, whoFor, type LimitId, type Said, type State } from '../state';
-import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Pick, Picks, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, usePhone, YES_NO, type Starts, type VersionProps } from '../kit';
+import { Bar, Box, Btn, Enter, I, Me, NowLink, NowPage, Pick, Picks, Private, Screen, SetScreen, StopPage, T, Tap, UndoLine, useFlow, usePhone, useRoomy, YES_NO, type Starts, type VersionProps } from '../kit';
 import { Follow, LimitPicks, Meanwhile, SignsPage } from '../parts';
 
 type At = 'home' | 'write' | 'now' | 'note' | 'show' | 'empty' | 'mine' | 'workout' | 'signs' | 'stop';
@@ -13,7 +13,7 @@ const START: Starts<At> = {
 const SAID_SHORT: Record<Said, string> = { go: 'Go ahead', limits: 'Go ahead, with limits', 'not-yet': 'Not yet', unclear: 'No clear answer' };
 
 export default function V4({ start }: VersionProps) {
-  const { at, s, act, go, back, reset } = useFlow<At>(START, start), { short } = usePhone();
+  const { at, s, act, go, back, reset } = useFlow<At>(START, start), { short } = usePhone(), roomy = useRoomy();
   const [i, setI] = useState(start === 'ask' ? 2 : 0), [said, setSaid] = useState<Said | null>(start === 'problem' ? 'unclear' : null), [limits, setLimits] = useState<readonly LimitId[]>([]), [copy, setCopy] = useState(false), [own, setOwn] = useState<string[]>([]);
   const n = noteFor(s), wait = verdict(s) === 'wait' || verdict(s) === 'area', who = s.reports.length || s.unnamed ? 'your doctor' : whoFor(s), lines = [...n.about, ...own], left = planFor(s).filter((m) => m.left).map((m) => m.name.toLowerCase());
 
@@ -28,9 +28,9 @@ export default function V4({ start }: VersionProps) {
     return (
       <Screen name="write" px={0} g={0} top={<Bar onBack={i ? () => setI(i - 1) : back ?? (() => reset('home'))} title={`${i + 1} of ${TOPICS.length}`} right={i ? null : <NowLink onPress={() => go('now')} />} />} foot={a && more ? <Btn label={i + 1 < TOPICS.length ? 'Next' : 'Finish the note'} off={follow} onPress={next} testID="asq-next" /> : <Box g={8}>{YES_NO.map((o) => <Btn key={o.id} kind={o.id === 'no' ? 'main' : 'quiet'} label={o.name} testID={`asq-${o.id}`} onPress={() => { act({ type: 'answer', id: x.id, value: o.id }); if (o.id === 'no' || (o.id === 'unsure' && x.waits !== 'area') || (o.id === 'yes' && x.id === 'supervised')) next(); }} />)}</Box>}>
         {/* The note stands at the top the whole time, and only a yes adds to it. */}
-        <Box px={20} testID="asq-note-live"><Box bg="wash" r={24} p={20} g={8} min={short ? 120 : 200}>
+        <Box px={20} testID="asq-note-live"><Box bg="wash" r={24} p={20} g={8} min={roomy ? 0 : short ? 120 : 200}>
           <T k="smallStrong" c="soft">{lines.length ? `For ${who}` : 'Your note'}</T>
-          {lines.length ? lines.map((l) => <Enter key={l}><T k={short ? 'body' : 'lead'}>{l}.</T></Enter>) : <T c="soft">Still empty. Only a yes or a not sure writes something here. If it stays empty, you don’t need it.</T>}
+          {lines.length ? lines.map((l) => <Enter key={l}><T k={short ? 'body' : 'lead'}>{l}.</T></Enter>) : <T c="soft">{roomy ? 'Empty so far.' : 'Still empty. Only a yes or a not sure writes something here. If it stays empty, you don’t need it.'}</T>}
         </Box></Box>
         <Enter key={x.id} style={{ flex: 1 }}><Box f px={24} g={12} ju="center"><T k="title" header>{x.ask}</T>{a && more ? <Follow id={x.id} s={s} act={act} onNow={(w) => { act({ type: 'report', warning: w }); go('stop'); }} /> : <T k="lead" c="soft">{x.hint}</T>}</Box></Enter>
       </Screen>
@@ -68,7 +68,7 @@ export default function V4({ start }: VersionProps) {
     <Screen name="mine" top={<Bar onBack={back ?? (() => reset('home'))} />}>
       <Box g={6}><T k="title" header>Your notes</T><T c="soft">One for each time something needed asking.</T></Box>
       <UndoLine s={s} act={act} />
-      {s.unnamed ? <T>{SAY.forgotClosed}</T> : <Box bg="wash" r={24} p={20} g={8}><Box row wrap ju="space-between" g={8}><T k="strong">{s.sent?.slice(4) ?? '12 January'}</T><T k="small" c="soft">{s.seen ? SAID_SHORT[s.seen.said] : 'Blanks still open'}</T></Box>{lines.map((l) => <T key={l}>{l}.</T>)}{s.seen?.limits.map((l) => <T key={l} k="strong">{LIMITS.find((o) => o.id === l)!.name}.</T>)}{wait ? <Btn kind="plain" small label="Open the note" onPress={() => go('note')} /> : null}</Box>}
+      {s.unnamed ? <T>{SAY.forgotClosed}</T> : <Box bg="wash" r={24} p={20} g={8}><Box row wrap ju="space-between" g={8}><T k="strong">{s.sent?.slice(4) ?? 'January 12'}</T><T k="small" c="soft">{s.seen ? SAID_SHORT[s.seen.said] : 'Blanks still open'}</T></Box>{lines.map((l) => <T key={l}>{l}.</T>)}{s.seen?.limits.map((l) => <T key={l} k="strong">{LIMITS.find((o) => o.id === l)!.name}.</T>)}{wait ? <Btn kind="plain" small label="Open the note" onPress={() => go('note')} /> : null}</Box>}
       <Box g={12}><T k="head">Has something changed?</T><T c="soft">Tap it and a new note starts. The old one stays.</T><Box row wrap g={8}>{TOPICS.map((x) => <Pick key={x.id} role="button" label={x.name} onPress={() => { act({ type: 'answer', id: x.id, value: null }); setI(TOPICS.indexOf(x)); act({ type: 'answer', id: x.id, value: 'yes' }); go('write'); }} testID={`asq-new-note-${x.id}`} />)}</Box></Box>
       <Private s={s} act={act} line="Only you can see your notes. Form never sends one. You show it, or copy it, yourself." onGone={() => reset('home')} />
     </Screen>

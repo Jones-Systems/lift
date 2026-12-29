@@ -72,7 +72,7 @@ export default function V5({ start }: VersionProps) {
             {folded ? null : <Enter>{page(false)}</Enter>}
           </Box>
         )}
-        {s.kept.length ? <Box g={4}><T k="small" c="soft">Added 26 January</T><T k="lead">{`I wrote that ${topic(s.kept[0]).about.replace('your', 'my')} is fine now.`}</T><T c="care">{SAY.kept(s.kept[0])}</T></Box> : null}
+        {s.kept.length ? <Box g={4}><T k="small" c="soft">Added January 26</T><T k="lead">{`I wrote that ${topic(s.kept[0]).about.replace('your', 'my')} is fine now.`}</T><T c="care">{SAY.kept(s.kept[0])}</T></Box> : null}
         {s.seen ? <Box g={4}><T k="small" c="soft">{`Added ${s.seen.on.slice(4)}`}</T><T k="lead">{s.seen.said === 'go' ? 'I was told to go ahead.' : s.seen.said === 'limits' ? `I was told to go ahead, with this: ${s.seen.limits.map((x) => limit(x).name.toLowerCase()).join(', ')}.` : s.seen.said === 'not-yet' ? 'I was told not yet.' : 'I didn’t get a clear answer yet.'}</T></Box> : null}
         {wait && !s.unnamed ? <Box p={20} r={24} bg="wash"><SayThis s={s} /></Box> : null}
         {s.unnamed ? null : <Btn kind="plain" label="Something has changed" onPress={() => { setNow(null); setAmend(true); }} testID="asq-changed" />}
