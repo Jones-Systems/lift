@@ -10,7 +10,7 @@ import { at, bg, box, flex, glide, high, least, pad, rad, row, up, wide, Z } fro
 export function Steps() { return <Stages open={<Climb />} work={<Climb />} />; }
 
 function Climb() {
-  const { s, act, skin, top, bottom, short, w, h, calm, big } = useFlow(), { move, cue, say, sets, done } = useCue(), work = s.stage === 'work', half = halfDone(s), log = useLog(), [show, setShow] = useState(false), [run, setRun] = useState(0), roll = useRef<ScrollView | null>(null);
+  const { s, act, skin, top, bottom, short, w, h, calm, big, large } = useFlow(), { move, cue, say, sets, done } = useCue(), work = s.stage === 'work', half = halfDone(s), log = useLog(), [show, setShow] = useState(false), [run, setRun] = useState(0), roll = useRef<ScrollView | null>(null);
   const ramp = done ? [] : move.ramp, warm = Math.min(ramp.length, s.warm[s.at] ?? 0), warming = work && warm < ramp.length, change = s.panel === 'change', logs = logsOf(s, move.id);
   const steps = [...ramp.map((r) => ({ reps: r.reps, load: r.load as number | null, warm: true })), ...Array.from({ length: sets }, (_, i) => ({ ...(logs[i] ?? s.draft), warm: false }))];
   const now = warming || (!work && warm < ramp.length) ? warm : ramp.length + done, W = 82, tall = Math.round(h * (short ? 0.27 : 0.3)), least_ = short ? 74 : 88, heaviest = move.load ?? 1;
@@ -55,7 +55,7 @@ function Climb() {
       <View style={[pad(0, Z.edge), up(4)]}>
         {work ? (
           <>
-            <RestLine empty={<T s={16} c="soft" lines={1}>{warming ? `Warm-up ${warm + 1} of ${ramp.length}` : `Set ${done + 1} of ${sets}`}{move.id === 'reverse-lunge' || step?.load == null ? '' : ` · ${platesText(step.load)}`}</T>} />
+            <RestLine style={large ? least(72) : null} empty={<T s={16} c="soft" lines={large ? 2 : 1}>{warming ? `Warm-up ${warm + 1} of ${ramp.length}` : `Set ${done + 1} of ${sets}`}{move.id === 'reverse-lunge' || step?.load == null ? '' : ` · ${platesText(step.load)}`}</T>} />
             <Main say={warming ? 'Done' : 'Log'} sub={step ? setText(step) : undefined} on={go} style={up(6)} />
             <View style={[row(4, { justifyContent: warming ? 'center' : 'space-between' }), least(46), up(6)]}>
               {warming ? <Quiet small say={`Skip to ${move.load} lb`} fill={false} tone="steel" on={() => act({ type: 'warm', done: ramp.length, now: Date.now() })} testID="skip-warm" /> : <><Nudge of="reps" /><Nudge of="load" /></>}

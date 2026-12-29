@@ -48,7 +48,7 @@ function Open() {
 }
 
 function Work({ moments }: { moments?: boolean }) {
-  const { s, act, skin, top, bottom, short, w, calm } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), tempo = tempoOf(move.id), H = short ? 78 : 108, W = w - 2 * Z.edge - (moments ? 20 : 0);
+  const { s, act, skin, top, bottom, short, w, calm, large } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), tempo = tempoOf(move.id), H = short ? 78 : 108, W = w - 2 * Z.edge - (moments ? 20 : 0);
   const [held, setHeld] = useState<number | null>(null), [run, setRun] = useState(0), [playing, setPlaying] = useState(false), now = held ?? cue.at, all = tempo.start + tempo.out + tempo.end + tempo.back, down = tempo.first === 'lower';
   const y = (x: number) => { const d = depthAt(tempo, x); return 12 + (down ? d : 1 - d) * (H - 24); }, path = useMemo(() => Array.from({ length: 61 }, (_, i) => `${i ? 'L' : 'M'}${(i / 60 * W).toFixed(1)} ${y(i / 60).toFixed(1)}`).join(''), [move.id, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
   const nearest = (x: number) => move.cues.reduce((best, c, i) => (Math.abs(c.at - x) < Math.abs(move.cues[best].at - x) ? i : best), 0), here = useRef({ cue: s.cue, W, nearest }); here.current = { cue: s.cue, W, nearest };
@@ -90,7 +90,7 @@ function Work({ moments }: { moments?: boolean }) {
         </View>
         <View style={row(10)}>
           {s.draft.load === null ? null : <View style={[row(0), rad(30), bg(skin.tint), least(Z.button)]}><Round g="minus" label={`${move.step} lb less`} fill="none" size={46} on={() => act({ type: 'load', load: s.draft.load! - move.step })} testID="load-less" /><View style={{ minWidth: 44, alignItems: 'center' }}><T s={22} w="num" tight>{s.draft.load}</T></View><Round g="plus" label={`${move.step} lb more`} fill="none" size={46} on={() => act({ type: 'load', load: s.draft.load! + move.step })} testID="load-more" /></View>}
-          <Main say="Log" sub={s.draft.load === null ? loadText(null, '') : `${s.draft.reps} × ${s.draft.load}`} on={log} style={flex()} />
+          <Main say="Log" sub={large ? undefined : s.draft.load === null ? loadText(null, '') : `${s.draft.reps} × ${s.draft.load}`} on={log} style={flex()} />
         </View>
       </View>
     </View>

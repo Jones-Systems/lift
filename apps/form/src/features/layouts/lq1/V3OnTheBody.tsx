@@ -37,7 +37,7 @@ function Open() {
 }
 
 function Work({ close }: { close?: boolean }) {
-  const { s, act, skin, top, bottom, short, w, h } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), [places, setPlaces] = useState<Places>({}), was = useRef(''), [pick, setPick] = useState<'reps' | 'load'>('reps'), [words, setWords] = useState(0);
+  const { s, act, skin, top, bottom, short, w, h, large } = useFlow(), { move, cue, say, sets, done } = useCue(), log = useLog(), [places, setPlaces] = useState<Places>({}), was = useRef(''), [pick, setPick] = useState<'reps' | 'load'>('reps'), [words, setWords] = useState(0);
   const stageTop = top + (short ? 52 : 62), stageHigh = Math.round(h * (short ? 0.44 : 0.51)), told = (p: Places) => { const id = JSON.stringify(p); if (id !== was.current) { was.current = id; setPlaces(p); } };
   const num = pick === 'reps' || s.draft.load === null, by = num ? 1 : move.step, turn = (n: number) => act(num ? { type: 'reps', reps: s.draft.reps + n } : { type: 'load', load: (s.draft.load ?? 0) + n });
   // The line runs from the part of the body to the words about it.
@@ -71,7 +71,7 @@ function Work({ close }: { close?: boolean }) {
           {s.draft.load === null ? <T s={16} c="soft">bodyweight</T> : <><T s={20} c="soft">×</T><Tap role="radio" chosen={!num} label={`${s.draft.load} ${move.unit}`} on={() => setPick('load')} testID="pick-load" style={[least(52, 62), rad(18), { alignItems: 'center', justifyContent: 'center' }, num ? null : bg(skin.tint)]}><T s={28} w="num" tight>{s.draft.load}</T></Tap></>}
         </View>
         <Round g="plus" label={num ? 'One rep more' : `${by} lb more`} size={52} on={() => turn(by)} testID="more" />
-        <Main say="Log" icon="check" on={log} tall={52} s={18} style={{ marginLeft: 8 }} />
+        <Main say="Log" icon={large ? undefined : 'check'} on={log} tall={52} s={18} style={{ marginLeft: 8 }} />
       </View>
     </View>
   );

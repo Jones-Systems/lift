@@ -14,7 +14,7 @@ import { at, bg, box, CLINIC, col, edge, flex, glide, high, least, pad, rad, row
 
 /* ---------------- the shared state ---------------- */
 
-type Api = { s: State; act: (a: Action) => void; skin: Skin; now: number; calm: boolean; w: number; h: number; top: number; bottom: number; short: boolean; big: number };
+type Api = { s: State; act: (a: Action) => void; skin: Skin; now: number; calm: boolean; w: number; h: number; top: number; bottom: number; short: boolean; big: number; /** Text is set large enough that a row has to hold less. */ large: boolean };
 const Context = createContext<Api | null>(null);
 export function useFlow(): Api { const api = useContext(Context); if (!api) throw new Error('A version needs its flow'); return api; }
 
@@ -23,7 +23,7 @@ export function Flow({ skin = CLINIC, opening, onScreen, children }: { skin?: Sk
   const [s, act] = useReducer(reduce, opening, (name) => openAt(name, Date.now())), window = useWindowDimensions(), calm = useReduceMotion(), big = useTextScale().fontScale, [now, setNow] = useState(() => Date.now());
   const resting = !!s.rest; useEffect(() => { if (!resting) return undefined; setNow(Date.now()); const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, [resting, s.rest]);
   useEffect(() => { onScreen(); }, [s.stage, s.at, s.cue, s.panel, onScreen]);
-  const w = Math.min(window.width, Z.wide), h = Math.min(window.height, Z.tall), short = h < Z.short, api = useMemo<Api>(() => ({ s, act, skin, now, calm, w, h, top: short ? 18 : 44, bottom: short ? 12 : 24, short, big }), [s, skin, now, calm, w, h, short, big]);
+  const w = Math.min(window.width, Z.wide), h = Math.min(window.height, Z.tall), short = h < Z.short, api = useMemo<Api>(() => ({ s, act, skin, now, calm, w, h, top: short ? 18 : 44, bottom: short ? 12 : 24, short, big, large: big > 1.2 }), [s, skin, now, calm, w, h, short, big]);
   return (
     <Context.Provider value={api}>
       <View style={[flex(), bg(skin.paper), { alignItems: 'center', justifyContent: 'center' }]}>
@@ -164,12 +164,12 @@ export function Nudge({ of }: { of: 'reps' | 'load' }) {
 export const useLog = () => { const { s, act } = useFlow(), last = useRef(0); return () => { const now = Date.now(); if (now - last.current < 450) return; last.current = now; act({ type: 'log', now }); void s; }; };
 /** Sets of this exercise side by side: what was done, what is now, what comes. */
 export function Sets({ style, tall = 44 }: { style?: StyleProp<ViewStyle>; tall?: number }) {
-  const { s, skin } = useFlow(), { move, sets, done } = useCue(), logs = logsOf(s, move.id);
+  const { s, skin, large } = useFlow(), { move, sets, done } = useCue(), logs = logsOf(s, move.id);
   return (
     <View style={[row(8), style]} accessibilityLabel={`Set ${Math.min(done + 1, sets)} of ${sets}`}>
       {Array.from({ length: sets }, (_, i) => { const log = logs[i], now = i === done; return (
         <View key={i} style={[flex(now ? 1.5 : 1), least(tall), rad(tall / 2), row(7, { justifyContent: 'center' }), pad(4, 8), log ? bg(skin.tint) : now ? [bg(skin.panel), edge(skin.live, 2)] : edge(skin.line, 1.5), glide('flex-grow, background-color', Z.calm)]}>
-          {log ? <Icon g="check" size={16} c="steel" /> : null}<T s={16} w={now || log ? 'num' : 'text'} c={now || log ? 'ink' : 'soft'} lines={1}>{log ? setText(log) : now ? `Set ${i + 1} now` : `Set ${i + 1}`}</T>
+          {log ? <Icon g="check" size={16} c="steel" /> : null}<T s={16} w={now || log ? 'num' : 'text'} c={now || log ? 'ink' : 'soft'} lines={1}>{log ? (large ? log.reps : setText(log)) : now && !large ? `Set ${i + 1} now` : `Set ${i + 1}`}</T>
         </View>); })}
     </View>
   );

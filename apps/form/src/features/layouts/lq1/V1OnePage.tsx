@@ -11,7 +11,7 @@ const SIDE: Partial<Record<MoveId, readonly [number, number, number]>> = { 'back
 export function OnePage() { return <Stages open={<Page />} work={<Page />} />; }
 
 function Page() {
-  const { s, act, skin, top, bottom, short } = useFlow(), { move, cue, say, sets, done } = useCue(), work = s.stage === 'work', half = halfDone(s), log = useLog(), others = move.cues.map((c, i) => ({ c, i })).filter(({ i }) => i !== s.cue);
+  const { s, act, skin, top, bottom, short, large } = useFlow(), { move, cue, say, sets, done } = useCue(), work = s.stage === 'work', half = halfDone(s), log = useLog(), others = move.cues.map((c, i) => ({ c, i })).filter(({ i }) => i !== s.cue);
   return (
     <View style={[flex(), { paddingTop: top, paddingBottom: bottom }]} testID="one-page">
       <View style={[row(4), pad(0, Z.edge), least(48)]}>
@@ -35,7 +35,7 @@ function Page() {
             {work ? others.map(({ c, i }) => (
               <Tap key={c.when} label={`${c.when}: ${c.say}`} on={() => act({ type: 'cue', cue: i })} testID={`cue-${i}`} style={pad(4, 0)}><T s={16} c="soft">{c.when}</T><T s={18} w="strong">{c.say}</T></Tap>
             )) : s.slots.map((x) => { const m = moveOf(x.id), now = x.id === s.at, over = isDone(s, x.id); return (
-              <View key={x.id}><T s={17} w={now ? 'strong' : 'text'} c={over ? 'soft' : 'ink'} lines={1}>{m.name}</T><T s={16} c={now ? 'liveInk' : 'soft'} w={now ? 'strong' : 'text'} lines={1}>{over ? 'Done' : now && half ? `Next: set ${done + 1} of ${sets}` : planText(m, x.sets)}</T></View>); })}
+              <View key={x.id}><T s={17} w={now ? 'strong' : 'text'} c={over ? 'soft' : 'ink'} lines={1}>{m.name}</T><T s={16} c={now ? 'liveInk' : 'soft'} w={now ? 'strong' : 'text'} lines={large ? 2 : 1}>{over ? 'Done' : now && half ? `Next: set ${done + 1} of ${sets}` : planText(m, x.sets)}</T></View>); })}
           </View>
           <View style={flex()}><View style={at({ top: 0, bottom: 0, left: -20, right: -Z.edge })}><Person view={SIDE[move.id]} /></View></View>
         </View>

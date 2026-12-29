@@ -30,10 +30,11 @@ function Thread() {
     const t = text.trim(); if (!t) return; const low = t.toLowerCase(), set = work ? readSet(t, s.draft) : null;
     if (low.startsWith('say')) { const mineNow = t.replace(/^say:?\s*/i, ''); setOwn((o) => ({ ...o, [s.at]: mineNow })); said(t, { type: 'cue', cue: 0 }, 'Saved. I’ll put it that way for this exercise.'); }
     else if (set) logIt(set);
-    else if (/short|time|quick/.test(low)) said(t, { type: 'plan', plan: 'short' }); else if (/leg|upper|knee/.test(low)) said(t, { type: 'plan', plan: 'upper' }); else if (/tomorrow|not today|later/.test(low)) said(t, { type: 'later' });
+    else if (!work && !half && /short|time|quick/.test(low)) said(t, { type: 'plan', plan: 'short' }); else if (!work && !half && /leg|upper/.test(low)) said(t, { type: 'plan', plan: 'upper' }); else if (/tomorrow|not today|later/.test(low)) said(t, { type: 'later' });
+    else if (work && /skip|next exercise|move on/.test(low)) said(t, { type: 'skip' }); else if (work && /stop|break|leave/.test(low)) said(t, { type: 'leave' });
     else if (/undo|oops|wrong/.test(low)) said(t, { type: 'undo' }); else if (!work && /yes|ready|start|go|ok/.test(low)) said(t, { type: 'start' });
     else if (/why|how|show|see/.test(low)) { setSee(true); setRun((n) => n + 1); setPast((p) => [...p, { say: lead.say }, { me: true, say: t }, { say: cue.more }]); setText_(''); }
-    else said(t, [], work ? 'I can log it if you write reps and weight, like “5 at 130”.' : 'Tell me “shorter”, “upper body” or “tomorrow”, or just say ready.');
+    else said(t, [], work ? 'Write reps and weight, like “5 at 130”, and I log it. “Skip” moves to the next exercise.' : half ? 'Say ready to go on, or “tomorrow” to finish then.' : 'Tell me “shorter”, “upper body” or “tomorrow”, or just say ready.');
   };
 
   const answers: { say: string; on: () => void; id: string; main?: boolean }[] = change
