@@ -50,14 +50,14 @@ export function V6() {
       <View style={[{ backgroundColor: theirTone.bg }, solo ? { minHeight: 76 } : flex, paint]}>{top}</View>
       <View style={[flex, { backgroundColor: mine.bg }, paint]}>
         <View style={half}>
-          <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T></View>
+          <View style={p.name}><T size={20} face="strong" color={mine.ink}>You</T><T size={17} color={mine.soft}>{!live ? SESSION.name : s.held ? 'On hold' : s.phase === 'work' ? 'Working' : s.phase === 'rest' ? 'Resting' : 'Getting ready'}</T>{s.phase === 'work' && !s.held ? <Word id="hold" color={mine.ink} label="Pause" onPress={() => go({ type: 'hold' })} /> : null}</View>
           <T size={live && turn ? soft : loud} face="serif" color={mine.ink} testID="mine" header>{title}</T>
           {live && !s.held ? <T size={18} color={mine.soft}>{s.phase === 'work' ? m.cues[0] : `Set ${st.set} of ${m.sets}. ${load(s.weight)}.`}</T> : s.phase === 'today' && !s.saved ? <T size={18} color={mine.soft}>{`Three sets of lunges and two of calf raises. About ${SESSION.minutes + 6} minutes for two people.`}</T> : null}
           {live && !turn && !s.held && s.phase !== 'rest' ? body(s.phase === 'work') : null}
           <View style={wide}>
             {s.said ? <Said color={mine.ink} /> : null}
             {live && (turn || s.held) ? (
-              <View style={p.under}>{s.held ? <Btn id="main" tone={mine} label="Continue" onPress={main.act} style={p.flex} /> : <><Word id="face" color={mine.ink} label={facing ? 'Turn it back' : `Turn ${FRIEND}’s half around`} onPress={() => setFacing(!facing)} /><Word id="finish" color={mine.ink} label="Finish here" onPress={() => go({ type: 'finish' })} /></>}</View>
+              <View style={p.under}>{s.held ? <Btn id="main" tone={mine} label="Continue" onPress={main.act} style={p.flex} /> : null}{s.held ? <Word id="finish" color={mine.ink} label="Finish here" onPress={() => go({ type: 'finish' })} /> : <><Word id="face" color={mine.ink} label={facing ? 'Turn it back' : `Turn ${FRIEND}’s half around`} onPress={() => setFacing(!facing)} /><Word id="finish" color={mine.ink} label="Finish here" onPress={() => go({ type: 'finish' })} /></>}</View>
             ) : live ? (
               <View style={p.act}>
                 {s.phase === 'rest' ? <Word id="more" color={mine.ink} label="Rest longer" onPress={() => go({ type: 'more' })} style={p.step} /> : <Stepper id="reps" name="repetitions" value={String(s.reps)} tone={mine} size={30} less={() => go({ type: 'reps', by: -1 })} more={() => go({ type: 'reps', by: 1 })} style={p.step} />}
