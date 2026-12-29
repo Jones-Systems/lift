@@ -38,7 +38,7 @@ export function ThumbRail({ x }: { x: Session }) {
                     return <B key={i} f={big ? undefined : 1} min={58} r={20} bg={l ? (x.daylight ? pale.work.mat : steel.work.panel) : page.panel} ai="center" jc="center" py={6}><T s={18} f="strong" c={l || now ? page.ink : page.soft} lines={1}>{l ? String(l.reps) : `Set ${i + 1}`}</T><T s={16} c={l || now ? page.ink : page.soft} line={1.15} lines={1}>{l ? `${l.weight} lb` : now ? 'now' : 'later'}</T></B>;
                   })}</B>
                   {s.phase === 'rest' ? <Undo x={x} tone={page} short /> : null}
-                  {short ? null : <T s={18} f="strong" c={page.ink}>{s.phase === 'rest' ? `Then ${later ? MOVES[later.move].name.toLowerCase() : 'you are done'}` : m.cue}</T>}
+                  {short && s.phase === 'rest' ? null : <T s={18} f="strong" c={page.ink}>{s.phase === 'rest' ? `Then ${later ? MOVES[later.move].name.toLowerCase() : 'you are done'}` : m.cue}</T>}
                   {short || big ? null : <Person x={x} tone={page} quiet={s.phase === 'rest'} mode={s.phase === 'ready' ? 'show' : s.phase === 'rest' ? 'stand' : 'hold'} left={4} right={4} top={2} bottom={6} style={boxStyle({ f: 1, min: 170 })} />}
                 </>
               )}

@@ -1,8 +1,9 @@
 // 2. Level. The colour is a level that reports an amount: it climbs one step for every rep you tap, and falls while you rest.
 // The number stands still and the level passes behind it. Added idea: tap anywhere above the controls to count reps.
+import { ScrollView } from 'react-native';
 import Reanimated, { useAnimatedStyle } from 'react-native-reanimated';
 import { MOVES, SESSION, clock, minutes, moveAt, platesText, setAt, thousands, volume } from './model';
-import { RestStep, Undo, against, goOn, nextLabel, spokenClock, timer } from './parts';
+import { MoveLines, RestStep, Undo, against, goOn, nextLabel, spokenClock, timer } from './parts';
 import { layers, level } from './tokens';
 import { B, Daylight, Enter, Main, Person, Press, Round, Stepper, T, WORD, Wash, boxStyle, toneOf, useGlide, type Session } from './ui';
 
@@ -53,17 +54,30 @@ function Going({ x }: { x: Session }) {
 
 /** Before and after, the level is made of the three movements, each as thick as its share of the work. */
 function Layers({ x }: { x: Session }) {
-  const { s, h, short, big } = x, skin = x.daylight ? 'pale' : 'steel', c = level[skin][s.phase], tone = toneOf(x), done = s.phase === 'done', shades = layers[skin], room = Math.round(h * (big ? 0.62 : short ? 0.52 : 0.54));
+  const { s, h, short, big } = x, skin = x.daylight ? 'pale' : 'steel', c = level[skin][s.phase], tone = toneOf(x), done = s.phase === 'done', shades = layers[skin], room = Math.round(h * (short ? 0.52 : 0.54));
   const amounts = MOVES.map((m, i) => (done ? volume(s.logged.filter((l) => l.move === i)) : m.sets * (m.reps * 4 + m.rest + 20))), sum = amounts.reduce((a, b) => a + b, 0) || 1;
+  // At a large text size the layers would hide each other's words, so the movements become one list that scrolls.
+  if (big) return (
+    <Wash to={c.air} calm={x.calm} style={full}>
+      <B f={1} pt={x.top} px={22}>
+        <B row ai="flex-start" g={8}><B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{SESSION.name}</T></B><Daylight x={x} tone={tone} /></B>
+        <ScrollView style={full} contentContainerStyle={boxStyle({ g: 14, pb: 14 })} showsVerticalScrollIndicator={false}>
+          <B><T s={100} f="num" c={tone.mark} line={0.98} id="number">{done ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{done ? `lb lifted. ${against(s)}.` : 'minutes'}</T></B>
+          <MoveLines s={s} tone={tone} />
+        </ScrollView>
+      </B>
+      <B px={22} pt={16} pb={x.foot} g={8} rt={30} bg={shades[2]}>{done ? <Undo x={x} tone={{ ...tone, soft: tone.ink, panel: level[skin].work.panel }} /> : null}<Main label={nextLabel(s)} onPress={goOn(x)} /></B>
+    </Wash>
+  );
   return (
     <Wash to={c.air} calm={x.calm} style={full}>
       <B f={1} pt={x.top} px={22}>
-        <B row ai="flex-start" g={8}><B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{done && !big ? against(s) : SESSION.name}</T></B><Daylight x={x} tone={tone} /></B>
-        <B f={1} jc="center"><T s={done ? (short || big ? 88 : 112) : big ? 108 : short ? 120 : 176} f="num" c={tone.mark} line={0.95} id="number">{done ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{done ? 'lb lifted' : 'minutes'}</T></B>
+        <B row ai="flex-start" g={8}><B f={1}><T s={22} f="bold" c={tone.ink} heading live id="state">{WORD[s.phase]}</T><T s={17} c={tone.soft}>{done ? against(s) : SESSION.name}</T></B><Daylight x={x} tone={tone} /></B>
+        <B f={1} jc="center"><T s={done ? (short ? 88 : 112) : short ? 120 : 176} f="num" c={tone.mark} line={0.95} id="number">{done ? thousands(volume(s.logged)) : String(minutes(s))}</T><T s={20} f="strong" c={tone.soft}>{done ? 'lb lifted' : 'minutes'}</T></B>
       </B>
       <B h={room}>
         {MOVES.map((m, i) => (
-          <Enter key={m.id} calm={x.calm} from={50} wait={(2 - i) * 70} style={[{ flexGrow: amounts[i] / sum, flexBasis: i === 2 ? (done ? (big ? 290 : 170) : big ? 190 : 116) : 30 }, boxStyle({ min: big ? 118 : 56, mt: i ? -30 : 0, px: 22, pt: 15, pb: 30, r: 30, bg: shades[i] })]}>
+          <Enter key={m.id} calm={x.calm} from={50} wait={(2 - i) * 70} style={[{ flexGrow: amounts[i] / sum, flexBasis: i === 2 ? (done ? 170 : 116) : 30 }, boxStyle({ min: 56, mt: i ? -30 : 0, px: 22, pt: 15, pb: 30, r: 30, bg: shades[i] })]}>
             <B row wrap jc="space-between" g={6}><T s={19} f="strong" c={tone.ink}>{m.name}</T><T s={19} c={tone.ink}>{done ? `${thousands(amounts[i])} lb` : `${m.sets} × ${m.reps} at ${s.weights[i]}`}</T></B>
           </Enter>
         ))}
