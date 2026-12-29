@@ -74,7 +74,7 @@ describe('a few good questions: rules', () => {
 
   test('what changes next time fits the movement', () => {
     const plan = buildPlan({ ...SAMPLE, kit: ['none'], age: '65s', areas: [], areasNone: true });
-    for (const m of plan.moves) expect(feltText('easy', m.move)).not.toMatch(/heavier/);
+    for (const m of plan.moves) expect(feltText('easy', m)).not.toMatch(/heavier/);
   });
 
   test('how a set felt changes where the movement begins next time, and says the same thing', () => {
@@ -86,6 +86,12 @@ describe('a few good questions: rules', () => {
     expect(next('hard').sets).toHaveLength(1);
     expect(next('hard').learned).toMatch(/one set fewer/);
     expect(buildPlan(SAMPLE, NO_EDITS, learn(plan, log('right'))).moves[0]).toEqual(plan.moves[0]);
+    // A set corrected later is still the earlier set: the last set's answer and weight count.
+    const corrected = [{ move: 1, set: 1, amount: 10, weight: 30, felt: 'hard' as const }, { move: 1, set: 0, amount: 9, weight: 20, felt: 'easy' as const }];
+    expect(learn(plan, corrected)[plan.moves[1].move.id]).toMatchObject({ amounts: [9], weight: 30, line: 'After last time: one set fewer.' });
+    // A set taken away comes back once the movement feels easy.
+    const less = buildPlan(SAMPLE, NO_EDITS, learn(plan, log('hard')));
+    expect(buildPlan(SAMPLE, NO_EDITS, learn(less, [log('easy')[0]])).moves[1].sets).toHaveLength(2);
   });
 
   test('from 65 balance is added at the end and never takes another movement’s place', () => {
@@ -155,6 +161,14 @@ describe('a few good questions: the flow', () => {
     expect(screen.getByTestId('q-comfort').props.accessibilityState).toMatchObject({ checked: true });
   });
 
+  test('someone can tap from welcome to the plan, answering everything on the way', async () => {
+    await render(<OnboardingQuestions />);
+    for (const id of ['q-begin', 'q-standard', 'q-continue', 'q-again', 'q-continue', 'q-continue', 'q-regular', 'q-continue', 'q-days-more', 'q-continue', 'q-minutes-45', 'q-continue', 'q-continue',
+      'q-gym', 'q-machines', 'q-continue', 'q-knee', 'q-continue', 'q-no', 'q-continue', 'q-private', 'q-continue', 'q-65s', 'q-continue', 'q-tab-right', 'q-continue']) await tap(id);
+    expect(screen.getByTestId('q-screen-plan')).toBeTruthy();
+    expect(screen.getByText(/little balance/)).toBeTruthy();
+  });
+
   test('the first workout is confirmed before it starts', async () => {
     await render(<OnboardingQuestions initialStep="save" />);
     await tap('q-not-now');
@@ -199,7 +213,7 @@ describe('a few good questions: the flow', () => {
     expect(screen.getByText('Update set 1')).toBeTruthy();
     await tap('q-log'); await tap('q-leave'); await tap('q-finish-early');
     expect(screen.getByTestId('q-did')).toBeTruthy();
-    expect(screen.getByText(/^Next time/)).toBeTruthy();
+    expect(screen.getByText('One more repetition')).toBeTruthy();
     await tap('q-done');
     expect(screen.getByText('First workout done')).toBeTruthy();
     expect(screen.getByText(/^After last time/)).toBeTruthy();

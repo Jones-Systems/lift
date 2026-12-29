@@ -123,32 +123,46 @@ export function ReplyLine({ reply, onSource, testID }: { reply: Reply; onSource:
 
 /** Opens and closes smoothly, so what sits below moves aside instead of jumping. */
 function Grow({ open, onOpen, children }: { open: boolean; onOpen?: () => void; children: ReactNode }) {
-  const { still } = useLook();
   const [held, setHeld] = useState(open);
-  // -1 lets the content decide its own height once it is open.
-  const h = useSharedValue(open ? -1 : 0);
+  const begun = useRef(open);
+  useEffect(() => { if (open) setHeld(true); else begun.current = false; }, [open]);
+  return open || held ? <Fold open={open} begun={begun.current} onOpen={onOpen} onShut={() => setHeld(false)}>{children}</Fold> : null;
+}
+/** Mounted shut, so its first painted frame already has no height. */
+function Fold({ open, begun, onOpen, onShut, children }: { open: boolean; begun: boolean; onOpen?: () => void; onShut: () => void; children: ReactNode }) {
+  const { still } = useLook();
+  const h = useSharedValue(0);
+  /** Once open, the content decides its own height. Kept apart from the height, which can dip under zero on a first frame. */
+  const free = useSharedValue(begun);
   const full = useRef(0);
-  const settled = useRef(open);
+  const settled = useRef(begun);
+  const shut = useRef(onShut);
+  shut.current = onShut;
+  const rise = (height: number) => {
+    settled.current = true;
+    if (still) { free.value = true; return; }
+    h.value = withTiming(height, { duration: motion.grow, easing: Easing.out(Easing.cubic) }, (done) => { if (done) free.value = true; });
+  };
   useEffect(() => {
-    if (open) { setHeld(true); return undefined; }
+    if (open) { if (!settled.current && full.current) rise(full.current); return undefined; }
     settled.current = false;
-    if (still) { h.value = 0; setHeld(false); return undefined; }
-    if (h.value < 0) h.value = full.current;
+    if (still) { shut.current(); return undefined; }
+    if (free.value) h.value = full.current;
+    free.value = false;
     h.value = withTiming(0, { duration: motion.grow, easing: Easing.out(Easing.cubic) });
-    const id = setTimeout(() => setHeld(false), motion.grow);
+    const id = setTimeout(() => shut.current(), motion.grow);
     return () => clearTimeout(id);
-  }, [open, still, h]);
+    // Only opening and closing move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, still]);
   const measure = (height: number) => {
     full.current = height;
     if (!open || settled.current) return;
-    settled.current = true;
-    if (still) h.value = -1;
-    else h.value = withTiming(height, { duration: motion.grow, easing: Easing.out(Easing.cubic) }, (done) => { if (done) h.value = -1; });
+    rise(height);
     onOpen?.();
   };
-  const style = useAnimatedStyle(() => (h.value < 0 ? { height: 'auto' as const } : { height: h.value }));
-  if (!open && !held) return null;
-  return <Reanimated.View style={[s.grow, style]}><View style={s.natural} onLayout={(e) => measure(e.nativeEvent.layout.height)}>{children}</View></Reanimated.View>;
+  const style = useAnimatedStyle(() => (free.value ? { height: 'auto' as const } : { height: Math.max(0, h.value) }));
+  return <Reanimated.View style={[s.grow, begun ? undefined : s.shut, style]}><View style={s.natural} onLayout={(e) => measure(e.nativeEvent.layout.height)}>{children}</View></Reanimated.View>;
 }
 
 /** One choice from several, set as lines of type. The chosen line answers back underneath itself. */
@@ -236,7 +250,7 @@ export function Undo({ text, onUndo, onClose, quiet }: { text: string; onUndo: (
     <Arrive soon>
       <View style={[s.undo, { backgroundColor: look.deep ? look.wash : color.undo }]} accessibilityLiveRegion="polite" testID="q-undo-line">
         <Say role="body" style={look.reading > 1.5 ? s.undoWide : s.fill}>{text}</Say>
-        <TextButton label="Undo" onPress={onUndo} testID="q-undo" />
+        <TextButton label="Undo" tone={look.deep ? 'ink' : undefined} onPress={onUndo} testID="q-undo" />
         {onClose ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Keep this change" onPress={onClose} style={s.close}><Glyph name="x" size="standard" color={look.ink} /></Pressable>
         ) : null}
@@ -347,6 +361,7 @@ export const s = StyleSheet.create({
   lineReplyWide: { paddingLeft: g.s0 },
   /** A little wider than the words, so nothing at their edge is clipped while it opens. */
   grow: { overflow: 'hidden', marginRight: -g.s8 },
+  shut: { height: g.s0 },
   natural: { flexShrink: 0, paddingRight: g.s8 },
   lineReply: { paddingLeft: g.s40, paddingBottom: g.s12 },
   reply: { flexDirection: 'row', alignItems: 'flex-start', gap: g.s4 },

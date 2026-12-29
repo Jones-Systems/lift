@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming } from 'react-native-reanimated';
 import { Arrive, Say, Set, useLook } from './look';
 import {
-  DAY_NAMES, daysPhrase, FELT, feltFor, feltText, gearFor, isBodyweight, nextDay, placePhrase, shapeOf, usesBand, WATCH, type Answers, type Felt, type Goal, type Move, type Plan,
+  DAY_NAMES, daysPhrase, FELT, feltText, gearFor, isBodyweight, lastOf, mainCount, nextDay, nextStep, placePhrase, shapeOf, usesBand, WATCH, type Answers, type Felt, type Move, type Plan,
 } from './model';
 import { Button, Help, round, TextButton, Undo, type OpenSource, Glyph } from './parts';
 import { rescueFocus } from './keys';
@@ -48,8 +48,8 @@ export function SavePage({ answers, plan, keepHealth, onKeepHealth, notice }: { 
 
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
-export function FirstPage({ answers, plan, open, kept, finished, onSource }: {
-  answers: Answers; plan: Plan; /** A workout to go on with. */ open: Session | null; /** Sets kept from a workout that no longer suits the plan. */ kept: number; /** Workouts finished so far. */ finished: number; onSource: OpenSource;
+export function FirstPage({ answers, plan, open, waiting, kept, finished, onSource }: {
+  answers: Answers; plan: Plan; /** A workout to go on with. */ open: Session | null; /** Sets of a workout that goes on once a clinician has agreed. */ waiting: number; /** Sets kept from a workout that no longer suits the plan. */ kept: number; /** Workouts finished so far. */ finished: number; onSource: OpenSource;
 }) {
   const look = useLook();
   if (open) {
@@ -70,10 +70,12 @@ export function FirstPage({ answers, plan, open, kept, finished, onSource }: {
   const gear = gearFor(plan.moves.map((m) => m.move), answers.experience);
   const count = plan.moves.length;
   const shape = shapeOf(plan);
+  const whole = (['legs', 'push', 'pull'] as const).every((slot) => plan.moves.some((m) => m.slot === slot));
+  const title = whole ? 'Whole body, unhurried.' : mainCount(plan) < 4 ? (finished ? 'A short one.' : 'A short one, to begin.') : 'Your workout, unhurried.';
   return (
     <>
       <Arrive><Say role="body" tone="accent">{`Your ${finished ? 'next' : 'first'} workout, ${placePhrase(answers)}`}</Say></Arrive>
-      <Set role="hero" text={count === 0 ? 'This one can wait.' : plan.wait || answers.heart === 'yes' ? 'Ready, once you have asked.' : count < 4 ? 'A short one, to begin.' : 'Whole body, unhurried.'} testID="q-title" />
+      <Set role="hero" text={count === 0 ? 'This one can wait.' : plan.wait || answers.heart === 'yes' ? 'Ready, once you have asked.' : title} testID="q-title" />
       {count === 0 ? (
         <Arrive index={2}><Say role="passage">Too little is left for a workout until you have been seen. After that, change your answer and the plan fills in.</Say></Arrive>
       ) : (
@@ -82,6 +84,7 @@ export function FirstPage({ answers, plan, open, kept, finished, onSource }: {
           <View style={s.list}>
             {plan.moves.map((m, i) => <Arrive key={m.slot} index={3 + i}><Say role="passage">{m.move.name}</Say>{m.learned ? <Say role="body" tone="soft">{m.learned}</Say> : null}</Arrive>)}
           </View>
+          {waiting ? <Arrive index={8}><Say role="body" tone="accent">{`The ${many(waiting, 'set')} you logged ${waiting === 1 ? 'is' : 'are'} kept. You go on from there.`}</Say></Arrive> : null}
           {kept ? <Arrive index={8}><Say role="body" tone="accent">{`Your plan has changed, so this workout starts fresh. The ${many(kept, 'set')} you logged ${kept === 1 ? 'goes' : 'go'} to your history.`}</Say></Arrive> : null}
           <Arrive index={8}>
             <Say role="body">{`${gear.length ? `Have ready: ${gear.length > 1 ? `${gear.slice(0, -1).join(', ')} and ${gear[gear.length - 1]}` : gear[0]}.` : 'Everything you need is on the gym floor.'}${body === count ? ' All of it is bodyweight.' : ''}`}</Say>
@@ -102,7 +105,7 @@ export function LaterPage({ answers, wait, finished }: { answers: Answers; wait:
     <>
       <Set role="hero" text={finished ? 'Rest well.' : 'It will be here when you are.'} testID="q-title" />
       <Arrive index={2}><Say role="passage">{`${wait ? 'Speak with your clinician first. ' : ''}${next === null ? 'Choose your days whenever you like.' : `Your days are ${daysPhrase(answers.days)}. Next is ${DAY_NAMES[next]}.`}`}</Say></Arrive>
-      {answers.goal && !finished ? <Arrive index={3}><Say role="body">{WATCH[answers.goal]}</Say></Arrive> : null}
+      {answers.goal ? <Arrive index={3}><Say role="body">{WATCH[answers.goal]}</Say></Arrive> : null}
       <Arrive index={4}><Say role="body" tone="soft">Everything is kept on this phone. If that day goes by, nothing is lost.</Say></Arrive>
     </>
   );
@@ -112,7 +115,7 @@ export function LaterPage({ answers, wait, finished }: { answers: Answers; wait:
 
 type Logged = { move: number; set: number; amount: number; weight: number | null; felt: Felt | null };
 /** One workout, kept while someone steps away from it, and listed in the history once it is finished. */
-export type Session = Readonly<{ plan: Plan; log: readonly Logged[]; at: { move: number; set: number }; spent: number; ended: boolean }>;
+export type Session = Readonly<{ plan: Plan; log: readonly Logged[]; at: { move: number; set: number }; spent: number; ended: boolean; /** Left behind when the plan moved on. Kept in the history, but not a finished workout. */ partial?: boolean }>;
 type Phase = 'set' | 'rest' | 'done' | 'history';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -131,8 +134,8 @@ function stopCue(move: Move): string {
 }
 const minutesOf = (spent: number) => Math.max(1, Math.round(spent / 60000));
 
-export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone, onLeave, onBack, onTop, onScreen }: {
-  plan: Plan; session: Session | null; past: readonly Session[]; opens: 'set' | 'history'; goal: Goal | null;
+export function WorkoutPage({ plan: planned, session, past, opens, onTone, onLeave, onBack, onTop, onScreen }: {
+  plan: Plan; session: Session | null; past: readonly Session[]; opens: 'set' | 'history';
   onTone: (tone: ToneId, breathing: number) => void; onLeave: (session: Session) => void; /** Closes a history opened from the plan. */ onBack: () => void; /** A new screen starts at its top. */ onTop: () => void; onScreen: (name: string) => void;
 }) {
   const look = useLook();
@@ -218,24 +221,24 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
     return (
       <View style={s.page}>
         <View style={s.grow} />
-        <Set role="hero" text={past.length ? 'Another one, done.' : 'Your first workout, done.'} testID="q-title" />
+        <Set role="hero" text={past.some((x) => !x.partial) ? 'Another one, done.' : 'Your first workout, done.'} testID="q-title" />
         <Arrive index={3}><Say role="body" tone="soft">{`${many(log.length, 'set')}, ${many(minutes, 'minute')}.`}</Say></Arrive>
         <View style={s.didList} testID="q-did">
+          {did.some(({ i }) => lastOf(log, i).felt) ? <Arrive index={4}><Say role="small" tone="accent">What you did, and what comes next time</Say></Arrive> : null}
           {did.map(({ m, i }, n) => {
-            const felt = feltFor(log, i);
+            const { felt, weight: used } = lastOf(log, i);
             return (
               <Arrive key={m.slot} index={5 + n * 3} style={s.did}>
                 <View style={s.didHead}>
                   <Say role="passage" style={s.fill}>{m.move.name}</Say>
                   <View style={s.markGroup} aria-hidden>{m.sets.map((_, j) => <Lit key={j} order={n * 3 + j} on={log.some((l) => l.move === i && l.set === j)} />)}</View>
                 </View>
-                {felt ? <Say role="body" tone="soft">{feltText(felt, m.move, m.sets.length)}</Say> : null}
+                {felt ? <Say role="body" tone="soft">{nextStep(felt, m, used)}</Say> : null}
               </Arrive>
             );
           })}
         </View>
-        {goal ? <Arrive index={8 + did.length * 3}><Say role="body">{WATCH[goal]}</Say></Arrive> : null}
-        <View style={s.grow} />
+                <View style={s.grow} />
         <View style={s.actions}>
           <Button label="See it in your history" onPress={() => turn('history')} testID="q-history" />
           <View style={[s.pair, s.centered]}>
@@ -253,7 +256,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
         <Set text="Your history." testID="q-title" />
         {all.map((one, n) => (
           <View key={n} style={s.entry}>
-            <Arrive index={1}><Say role="heading">{n === 0 ? 'Today' : 'Before that'}</Say><Say role="body" tone="soft">{`${many(one.log.length, 'set')} in ${many(minutesOf(one.spent), 'minute')}.`}</Say></Arrive>
+            <Arrive index={1}><Say role="heading">{one.partial ? 'Not finished' : n === 0 ? 'Today' : 'Before that'}</Say><Say role="body" tone="soft">{`${many(one.log.length, 'set')} in ${many(minutesOf(one.spent), 'minute')}.`}</Say></Arrive>
             {one.plan.moves.map((m, i) => {
               const mine = one.log.filter((l) => l.move === i).sort((x, y) => x.set - y.set);
               return mine.length ? (
@@ -298,7 +301,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
         {lastLogged ? <Undo text={`Logged: ${spokenSet(plan.moves[lastLogged.move].move, lastLogged)}.`} onUndo={undo} quiet /> : null}
         <View style={s.grow} />
         <View style={s.center}>
-          <Say role="body" tone="soft" center>{left ? 'Rest. Let your breathing slow down.' : 'Whenever you are ready.'}</Say>
+          <Say role="body" center>{left ? 'Rest. Let your breathing slow down.' : 'Whenever you are ready.'}</Say>
           <Say role="numeral" center testID="q-rest" label={`${left} seconds of rest left`}>{clock(left)}</Say>
           <Say role="body" center testID="q-next-line">{`Next: ${next.move === at.move ? '' : `${upcoming.move.name.toLowerCase()}, `}set ${next.set + 1}, ${upcoming.sets[next.set].amount}`}</Say>
           <View style={s.pair}>
@@ -318,7 +321,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
               );
             })}
           </View>
-          <View style={s.nextTime}><Say role="body" tone="soft" center live>{lastLogged?.felt ? feltText(lastLogged.felt, plan.moves[lastLogged.move].move, plan.moves[lastLogged.move].sets.length) : ' '}</Say></View>
+          <View style={s.nextTime}><Say role="body" center live>{lastLogged?.felt ? feltText(lastLogged.felt, plan.moves[lastLogged.move], lastLogged.weight) : ' '}</Say></View>
         </View>
         <View style={s.actions}>
           <Button label={next.move === at.move ? `Begin set ${next.set + 1}` : `Begin ${upcoming.move.name.toLowerCase()}`} onPress={() => go(next)} testID="q-next" />
@@ -347,7 +350,7 @@ export function WorkoutPage({ plan: planned, session, past, opens, goal, onTone,
         <Button label={before ? `Update set ${at.set + 1}` : `Log set ${at.set + 1}`} onPress={save} testID="q-log" />
         <View style={[s.pair, s.centered]}>
           {at.move + at.set > 0 ? <TextButton label="Previous set" tone="ink" onPress={() => go(at.set > 0 ? { move: at.move, set: at.set - 1 } : { move: at.move - 1, set: plan.moves[at.move - 1].sets.length - 1 })} testID="q-previous" /> : null}
-          {next ? <TextButton label="Skip this set" tone="ink" onPress={() => go(next)} testID="q-skip-set" /> : log.length ? <TextButton label="Finish here" tone="ink" onPress={finish} testID="q-finish" /> : null}
+          {next ? <TextButton label={before ? 'Leave it as it is' : 'Skip this set'} tone="ink" onPress={() => go(next)} testID="q-skip-set" /> : log.length ? <TextButton label="Finish here" tone="ink" onPress={finish} testID="q-finish" /> : null}
         </View>
       </View>
     </View>

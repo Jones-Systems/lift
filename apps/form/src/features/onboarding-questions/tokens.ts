@@ -52,7 +52,7 @@ export const tones = {
   save: { base: '#e3eff0', glow: '#fdfcf8', strength: 0.95, deep: false, x: 0.2, y: 0.2 },
   first: { base: '#0f4a40', glow: '#8fb48f', strength: 0.3, deep: true, x: 0.95, y: 0.1 },
   workout: { base: '#f3f3ec', glow: '#ffffff', strength: 0.95, deep: false, x: 0.5, y: 0.1 },
-  rest: { base: '#173f4a', glow: '#8fb9bd', strength: 0.36, deep: true, x: 0.5, y: 0.6 },
+  rest: { base: '#173f4a', glow: '#8fb9bd', strength: 0.5, deep: true, x: 0.5, y: 0.6 },
   done: { base: '#174137', glow: '#d0b26c', strength: 0.36, deep: true, x: 0.5, y: 1 },
 } as const satisfies Record<string, Tone>;
 export type ToneId = keyof typeof tones;

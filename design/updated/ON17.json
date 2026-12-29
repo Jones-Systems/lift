@@ -2,7 +2,7 @@
   "code": "ON17",
   "new": true,
   "title": "Onboarding: A few good questions",
-  "state": "draft",
+  "state": "ready",
   "summary": "Eight well-set questions, one to a screen, with honest reasons between them, then a plan you can question and change.",
   "changes": [
     "No pictures or decoration: only words, one full-screen tone, and slow light that crosses the screen when the page changes.",
@@ -10,7 +10,7 @@
     "Three quiet screens between the questions show what life could look like, how a study becomes a rule, and what nobody can know.",
     "The first plan is a sentence. Tap its underlined words to see why, or to change them.",
     "Movements can be opened, swapped or left out, with Undo beside the change. Each has a version that needs no equipment.",
-    "The first workout is named and listed first, only starts when you say so, and keeps your sets if you step away."
+    "The first workout is named and listed before you start it. How each set felt sets where the next one begins."
   ],
   "build": "cd apps/form && npm ci && npx expo export --platform web --output-dir dist (output folder: apps/form/dist)",
   "screens": [

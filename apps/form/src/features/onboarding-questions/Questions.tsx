@@ -1,4 +1,5 @@
 // One question on a screen. The answer replies where it was tapped, and what it changes is said there in plain words.
+import { rescueFocus } from './keys';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useEffect } from 'react';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -135,7 +136,7 @@ function Numeral({ value }: { value: string }) {
 function Days({ answers: a, update, onSource }: QuestionProps) {
   const look = useLook();
   const n = a.days.length;
-  const step = (by: 1 | -1) => update({ days: stepDays(a.days, by) });
+  const step = (by: 1 | -1) => { update({ days: stepDays(a.days, by) }); rescueFocus(by === 1 ? 'q-days-less' : 'q-days-more'); };
   const flip = (day: DayIndex) => {
     if (a.days.includes(day)) update({ days: a.days.filter((d) => d !== day) });
     else if (n < MAX_DAYS) update({ days: [...a.days, day].sort((x, y) => x - y) as DayIndex[] });
@@ -204,7 +205,7 @@ function MinutesQuestion({ answers: a, update, onSource, onLean }: QuestionProps
         <View style={s.block}>
           <Arrive key={a.minutes} soon style={s.tight}>
             <Say role="small" tone="soft">Every session works</Say>
-            <Say role="heading">{sentence(plan.moves.map((m) => PART[m.slot]))}</Say>
+            <Say role="heading">{sentence(plan.moves.map((m) => PART[m.slot]).filter((x, i, all) => all.indexOf(x) === i))}</Say>
           </Arrive>
           <ReplyLine reply={minutesReply(a.minutes, a.days.length, mainCount(plan))} onSource={onSource} testID="q-reply" />
         </View>

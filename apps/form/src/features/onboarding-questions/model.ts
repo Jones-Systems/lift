@@ -133,7 +133,7 @@ export const GOAL_REPLY: Record<Goal, Reply> = {
   people: { text: 'We train for a full day with them: up from the floor, arms full, and energy left at the end.' },
   comfort: { text: 'We begin where it is comfortable. Major guidelines name exercise as core care for knee and hip osteoarthritis.', source: 'osteo' },
   muscle: { text: 'We add work steadily. Across 137 research reviews of healthy adults, strength training improved strength and muscle size.', source: 'position' },
-  again: { text: 'We begin gently. In one trial of younger adults, a 10-week break was made up quickly. After years away, we allow longer.', source: 'break' },
+  again: { text: 'In one trial of younger adults, a 10-week break was made up quickly. It did not study years away, so we begin lighter.', source: 'break' },
 };
 
 export const EXPERIENCES: readonly Option<Experience>[] = [
@@ -144,7 +144,7 @@ export const EXPERIENCES: readonly Option<Experience>[] = [
 
 export const EXPERIENCE_REPLY: Record<Experience, Reply> = {
   new: { text: 'You are not behind. Only about one in four US adults meets the guidelines for both activity and strength.', source: 'behind' },
-  returning: { text: 'The first week may feel too easy. That is on purpose. Muscles you have not used lately may still ache at first.' },
+  returning: { text: 'The first week may feel too easy. That is on purpose: the weights rise as soon as the sets feel comfortable.' },
   regular: { text: 'We start near your usual weights. In a small trial, stopping short grew thigh muscle about as much as going to the limit.', source: 'short' },
 };
 
@@ -253,7 +253,7 @@ export const HEARTS: readonly Option<Heart>[] = [
   { id: 'private', title: 'I would rather not say', detail: 'Your plan is written either way' },
 ];
 export const HEART_REPLY: Record<Heart, Reply> = {
-  no: { text: 'Current sports-medicine guidance says you can start gently. If that ever changes, check first.', source: 'screening' },
+  no: { text: 'Current sports-medicine guidance says you can start gently. If one of these ever applies, check first.', source: 'screening' },
   yes: { text: 'Thank you for saying so. Your plan will be written and kept. Please check with your clinician before you begin.', source: 'screening' },
   private: { text: 'That is fine. If any of these apply to you, please check with your clinician before you begin.', source: 'screening' },
 };
@@ -337,41 +337,57 @@ export const FELT: readonly { id: Felt; title: string; text: string }[] = [
   { id: 'hard', title: 'Too hard', text: 'Next time: one set fewer.' },
 ];
 
-/** What changes next time, in words that fit the movement. `learn` makes exactly these changes. */
-export function feltText(felt: Felt, move: Move, sets = 2): string {
-  if (felt === 'hard') return sets > 1 ? 'Next time: one set fewer.' : 'Next time: a little less.';
-  if (move.unit === 'seconds') return felt === 'easy' ? 'Next time: ten seconds longer.' : 'Next time: the same again.';
-  if (isBodyweight(move.id)) return move.unit === 'steps' ? `Next time: ${felt === 'easy' ? 'ten' : 'five'} more steps.` : `Next time: ${felt === 'easy' ? 'three more repetitions' : 'one more repetition'}.`;
-  if (usesBand(move)) return felt === 'easy' ? 'Next time: a stronger band.' : 'Next time: the same band, one more repetition.';
-  if (felt === 'easy') return 'Next time: a little heavier.';
-  return move.unit === 'steps' ? 'Next time: the same weight, five more steps.' : 'Next time: the same weight, one more repetition.';
+/** What changes next time, as a short phrase that fits the movement. `learn` makes exactly these changes. */
+export function nextStep(felt: Felt, m: PlanMove, weight: number | null = null): string {
+  const { move, sets, usual } = m;
+  if (felt === 'hard') return sets.length > 1 ? 'One set fewer' : move.unit === 'steps' ? 'Fewer steps' : move.unit === 'seconds' ? 'A shorter hold' : 'Fewer repetitions';
+  if (felt === 'easy' && sets.length < usual) return 'One set more';
+  if (move.unit === 'seconds') return felt === 'easy' ? 'Ten seconds longer' : 'The same again';
+  const adds = isBodyweight(move.id) || (usesBand(move) && (weight ?? 0) >= HEAVIEST_BAND);
+  if (felt === 'easy' && !adds) return usesBand(move) ? 'A stronger band' : 'A little heavier';
+  if (move.unit === 'steps') return felt === 'easy' ? 'Ten more steps' : 'Five more steps';
+  return felt === 'easy' ? 'Three more repetitions' : 'One more repetition';
 }
+const lower = (text: string) => text[0].toLowerCase() + text.slice(1);
+export const feltText = (felt: Felt, m: PlanMove, weight: number | null = null) => `Next time: ${lower(nextStep(felt, m, weight))}.`;
+const HEAVIEST_BAND = 2;
 
 /** Where a movement begins next time, from what was logged and how it felt. */
 export type Learned = Readonly<Record<string, Readonly<{ amounts: readonly number[]; weight: number; line: string }>>>;
 type LoggedSet = Readonly<{ move: number; set: number; amount: number; weight: number | null; felt: Felt | null }>;
-/** The answer that counts for a movement is the last one given while doing it. */
-export function feltFor(log: readonly LoggedSet[], move: number): Felt | null {
-  return [...log].reverse().find((l) => l.move === move && l.felt)?.felt ?? null;
+/** The sets of one movement in the order they are done, whatever order they were corrected in. */
+const setsLogged = (log: readonly LoggedSet[], move: number) => log.filter((l) => l.move === move).sort((x, y) => x.set - y.set);
+/** What counts for a movement: the answer after its latest set, and the weight of that latest set. */
+export function lastOf(log: readonly LoggedSet[], move: number): { felt: Felt | null; weight: number | null } {
+  const mine = setsLogged(log, move);
+  return { felt: [...mine].reverse().find((l) => l.felt)?.felt ?? null, weight: mine[mine.length - 1]?.weight ?? null };
 }
 export function learn(plan: Plan, log: readonly LoggedSet[], before: Learned = {}): Learned {
   const next: Record<string, Learned[string]> = { ...before };
   plan.moves.forEach((m, i) => {
-    const mine = log.filter((l) => l.move === i);
+    const mine = setsLogged(log, i);
     if (!mine.length) return;
-    const felt = feltFor(log, i);
-    const planned = m.sets.map((s, j) => mine.find((l) => l.set === j)?.amount ?? s.count);
-    const body = isBodyweight(m.move.id);
-    const unit = m.move.unit;
-    const more = !felt || felt === 'hard' ? 0
-      : unit === 'seconds' ? (felt === 'easy' ? 10 : 0)
-        : unit === 'steps' ? (felt === 'right' ? 5 : body ? 10 : 0)
-          : felt === 'right' ? 1 : body ? 3 : 0;
-    const last = mine[mine.length - 1].weight ?? 0;
-    const weight = felt === 'easy' && !body ? (usesBand(m.move) ? Math.min(2, last + 1) : last ? last + 5 : 0) : last;
-    const amounts = planned.map((n) => n + more);
-    const fewer = felt === 'hard' ? (amounts.length > 1 ? amounts.slice(0, -1) : [Math.max(1, Math.round(amounts[0] * 0.75))]) : amounts;
-    next[m.move.id] = { amounts: fewer, weight, line: felt ? feltText(felt, m.move, m.sets.length).replace('Next time: ', 'After last time: ') : 'The same as last time.' };
+    const { felt, weight: used } = lastOf(log, i);
+    const weight = used ?? 0;
+    const step = felt ? nextStep(felt, m, used) : null;
+    const amounts = m.sets.map((x, j) => mine.find((l) => l.set === j)?.amount ?? x.count);
+    const more = (n: number) => amounts.map((x) => x + n);
+    const start = { amounts, weight };
+    const then = ((): typeof start => {
+      switch (step) {
+        case 'One set fewer': return { amounts: amounts.slice(0, -1), weight };
+        case 'Fewer steps': case 'A shorter hold': case 'Fewer repetitions': return { amounts: [Math.max(1, Math.floor(amounts[0] * 0.75))], weight };
+        case 'One set more': return { amounts: [...amounts, amounts[amounts.length - 1]], weight };
+        case 'Ten seconds longer': case 'Ten more steps': return { amounts: more(10), weight };
+        case 'Five more steps': return { amounts: more(5), weight };
+        case 'Three more repetitions': return { amounts: more(3), weight };
+        case 'One more repetition': return { amounts: more(1), weight };
+        case 'A stronger band': return { amounts, weight: weight + 1 };
+        case 'A little heavier': return { amounts, weight: weight ? weight + 5 : 0 };
+        default: return start;
+      }
+    })();
+    next[m.move.id] = { ...then, line: step ? `After last time: ${lower(step)}.` : 'The same as last time.' };
   });
   return next;
 }
@@ -449,14 +465,27 @@ const WHY: Record<Pattern, Record<Goal, string>> = {
   core: { everyday: 'For turning, reaching and carrying steadily.', people: 'For carrying someone who will not hold still.', comfort: 'Works your trunk while your back rests on the floor.', muscle: 'Trunk, for holding steady under a weight.', again: 'For turning and reaching, lying down at your own pace.' },
   balance: { everyday: 'For getting dressed without holding on.', people: 'For uneven paths and crowded rooms.', comfort: 'Works your balance with a counter beside you.', muscle: 'Steadier feet under everything else.', again: 'For uneven paths, with a counter beside you.' },
 };
+const STEADY: Record<Goal, string> = {
+  everyday: 'For stairs, curbs and uneven ground.', people: 'For keeping pace on a long day out.', comfort: 'Works your hips and legs, one slow step at a time.',
+  muscle: 'Hips and trunk, one slow step at a time.', again: 'For stairs and curbs, at your own pace.',
+};
+/** Movements whose reason differs from the usual one for that part of the body. */
+const OWN_WHY: Partial<Record<string, Partial<Record<Goal, string>>>> = {
+  march: STEADY, 'line-walk': STEADY,
+  'bird-dog': { comfort: 'Works your trunk, on your hands and knees.', again: 'For turning and reaching, on your hands and knees.' },
+  'seated-calf': { comfort: 'Works your ankles, from a chair.' },
+  'counter-press': { again: 'For heavy doors, starting against a counter.' },
+  'wall-press': { again: 'For heavy doors, starting against a wall.' },
+  'band-press': { again: 'For heavy doors, starting with a light band.' },
+};
 /** One plain word for each part of a session. */
-export const PART: Record<Pattern, string> = { legs: 'legs', hinge: 'hips', push: 'chest', pull: 'back', carry: 'grip', calf: 'ankles', core: 'trunk', balance: 'balance' };
+export const PART: Record<Pattern, string> = { legs: 'legs', hinge: 'hips', push: 'chest', pull: 'back', carry: 'trunk', calf: 'ankles', core: 'trunk', balance: 'balance' };
 const COVERS: Record<Pattern, string> = {
   legs: 'Thighs and hips', hinge: 'Hips and hamstrings', push: 'Chest, shoulders, arms', pull: 'Upper back, arms', carry: 'Grip and trunk', calf: 'Lower legs', core: 'Trunk', balance: 'Balance',
 };
 
 export type PlanSet = Readonly<{ amount: string; count: number; load: string }>;
-export type PlanMove = Readonly<{ slot: Pattern; move: Move; covers: string; why: string; changed: string | null; note: string | null; sets: readonly PlanSet[]; /** What last time changed. */ learned: string | null; /** The weight, or band, to begin with. */ start: number; swaps: readonly Move[] }>;
+export type PlanMove = Readonly<{ slot: Pattern; move: Move; covers: string; why: string; changed: string | null; note: string | null; sets: readonly PlanSet[]; /** What last time changed. */ learned: string | null; /** How many sets it has before anything is learned. */ usual: number; /** The weight, or band, to begin with. */ start: number; swaps: readonly Move[] }>;
 export type Plan = Readonly<{ /** What someone left out, where the plan could honor it. */ removed: readonly Pattern[]; moves: readonly PlanMove[]; leftOut: readonly { slot: Pattern; covers: string }[]; minutes: Minutes; sets: number; rest: string; restSeconds: number; /** Minutes this many movements are likely to take. */ about: number; /** Do not start until someone has looked at it. */ wait: boolean }>;
 /** What the person changed on the plan itself. */
 export type Edits = Readonly<{ swap: Readonly<Partial<Record<Pattern, string>>>; removed: readonly Pattern[] }>;
@@ -514,7 +543,7 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS, learned: Learned 
     const changed = swapped && swapped !== chosen ? 'Your choice.'
       : move !== usual && about ? `Instead of ${usual.name.toLowerCase()}, because of your ${about}.`
         : clash(move).length && !careful ? `Only as far as your ${areasPhrase(clash(move))} ${clash(move).length > 1 ? 'are' : 'is'} comfortable.` : null;
-    all.push({ slot, move, covers: COVERS[slot], why: WHY[slot][goal], changed, note: swapped && swapped !== chosen ? 'Your choice.' : move !== usual && about ? `Chosen with your ${about} in mind.` : changed, sets: setsOf(move, sets, a, learned[move.id]), learned: learned[move.id]?.line ?? null, start: learned[move.id]?.weight ?? 0, swaps: safe.filter((m) => m !== move).slice(0, 4) });
+    all.push({ slot, move, covers: COVERS[slot], why: OWN_WHY[move.id]?.[goal] ?? WHY[slot][goal], changed, note: swapped && swapped !== chosen ? 'Your choice.' : move !== usual && about ? `Chosen with your ${about} in mind.` : changed, sets: setsOf(move, sets, a, learned[move.id]), learned: learned[move.id]?.line ?? null, usual: slot === 'balance' ? 1 : sets, start: learned[move.id]?.weight ?? 0, swaps: safe.filter((m) => m !== move).slice(0, 4) });
   }
   // A shorter session after removals never empties the plan: they come back when fewer than two movements would be left.
   const main = (list: readonly PlanMove[]) => list.filter((m) => m.slot !== 'balance').length;
@@ -525,7 +554,7 @@ export function buildPlan(a: Answers, edits: Edits = NO_EDITS, learned: Learned 
   const alone = careful && main(whole) < 2;
   if (alone) for (const m of whole) leftOut.push({ slot: m.slot, covers: m.covers });
   const moves = alone ? [] : whole;
-  const about = Math.max(5, Math.round((minutes * main(moves)) / slotsFor(a).filter((x) => x !== 'balance').length / 5) * 5);
+  const about = Math.max(5, Math.round((minutes * moves.filter((m) => m.slot !== 'balance').reduce((n, m) => n + m.sets.length, 0)) / (slotsFor(a).filter((x) => x !== 'balance').length * sets) / 5) * 5);
   const wait = moves.length === 0 || (careful && a.areas.includes('other'));
   return { moves, leftOut, removed: honoured ? edits.removed : [], about, wait, minutes, sets, rest: longRest ? 'two minutes' : '90 seconds', restSeconds: longRest ? 120 : 90 };
 }

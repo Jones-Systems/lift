@@ -6,7 +6,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Honest, Life, Study } from './Between';
 import { FirstPage, LaterPage, SavePage, WorkoutPage, type Session } from './First';
-import { focusTitle, useChoiceKeys } from './keys';
+import { focusTitle, rescueFocus, useChoiceKeys } from './keys';
 import { Light } from './light';
 import { Arrive, LookProvider, Say, Set, useLook } from './look';
 import {
@@ -92,7 +92,7 @@ function Flow({ initialStep }: { initialStep?: string }) {
           session={session} past={past} opens={opens} plan={plan}
           onWorkout={(how, resume) => {
             // A finished workout, or one the plan has moved on from, goes to the history before another begins.
-            if (how === 'set' && session && !resume) { if (session.log.length) setPast((all) => [{ ...session, ended: true }, ...all]); setSession(null); }
+            if (how === 'set' && session && !resume) { if (session.log.length) setPast((all) => [{ ...session, partial: !session.ended, ended: true }, ...all]); setSession(null); }
             setOpens(how); go('workout');
           }}
           onLeaveWorkout={(left) => {
@@ -160,7 +160,8 @@ function Page(p: PageProps) {
   const view = useRef({ height: 0, top: 0, offset: 0 });
   const [tried, setTried] = useState(false);
   const top = useCallback(() => scroll.current?.scrollTo({ y: 0, animated: false }), []);
-  const finished = session?.ended ? [session, ...past] : past;
+  const history = session?.ended ? [session, ...past] : past;
+  const finished = history.filter((x) => !x.partial);
   const need = missing(step, answers);
   const number = questionNumber(step);
   const onSource = (id: SourceId) => setSheet({ kind: 'source', id });
@@ -226,17 +227,20 @@ function Page(p: PageProps) {
       actions = <Button label="Show me my plan" onPress={next} waiting={!tried} testID="q-continue" />;
       break;
     case 'plan':
-      content = <PlanPage plan={plan} done={finished.length ? { title: finished.length === 1 ? 'First workout done' : `${COUNT_WORD[finished.length] ?? finished.length} workouts done`, text: `${finished[0].log.length} ${finished[0].log.length === 1 ? 'set' : 'sets'}, ${Math.max(1, Math.round(finished[0].spent / 60000))} min` } : null} onHistory={() => p.onWorkout('history')}
+      content = <PlanPage plan={plan} done={history.length ? {
+        title: !finished.length ? 'Kept in your history' : finished.length === 1 ? 'First workout done' : `${COUNT_WORD[finished.length] ?? finished.length} workouts done`,
+        text: `${history[0].log.length} ${history[0].log.length === 1 ? 'set' : 'sets'}, ${Math.max(1, Math.round(history[0].spent / 60000))} min`,
+      } : null} onHistory={() => p.onWorkout('history')}
         answers={answers} edits={edits} onEdits={setEdits} onDetail={(detail) => setSheet({ kind: 'detail', detail })} onSource={onSource} onSources={() => setSheet({ kind: 'sources' })} />;
       actions = session?.ended ? <Button label="Done for today" onPress={() => go('later')} testID="q-continue" /> : <Button label={plan.wait ? 'Continue' : 'This looks right'} onPress={() => go('save')} testID="q-continue" />;
       break;
     case 'save': {
-      const say = (what: string) => setNotice(`${what} would open here. This is a preview, so nothing was created or sent.`);
+      const say = (what: string) => { setNotice(`${what} would open here. This is a preview, so nothing was created or sent.`); rescueFocus('q-continue'); };
       content = <SavePage plan={plan} answers={answers} keepHealth={p.keepHealth} onKeepHealth={p.setKeepHealth} notice={notice} />;
       actions = notice ? (
         <>
           <Button label="Continue" onPress={() => go('first')} testID="q-continue" />
-          <Button kind="quiet" label="Choose another way" onPress={() => setNotice(null)} testID="q-save-other" />
+          <Button kind="quiet" label="Choose another way" onPress={() => { setNotice(null); rescueFocus('q-not-now'); }} testID="q-save-other" />
         </>
       ) : (
         <>
@@ -255,7 +259,7 @@ function Page(p: PageProps) {
       const fits = !!open && stillFits(open.plan, open.log, plan);
       const resume = fits && answers.heart !== 'yes';
       const later = (label: string) => <Button kind="quiet" label={label} onPress={() => go('later')} testID="q-later" />;
-      content = <FirstPage answers={answers} plan={plan} open={resume ? open : null} kept={open && !fits ? open.log.length : 0} finished={finished.length} onSource={onSource} />;
+      content = <FirstPage answers={answers} plan={plan} open={resume ? open : null} waiting={open && fits && !resume ? open.log.length : 0} kept={open && !fits ? open.log.length : 0} finished={finished.length} onSource={onSource} />;
       if (resume) actions = <><Button label="Continue this workout" onPress={() => p.onWorkout('set', true)} testID="q-start" />{later('Not today')}</>;
       else if (!plan.moves.length) {
         actions = (
@@ -268,7 +272,7 @@ function Page(p: PageProps) {
         actions = (
           <>
             <Button label="Keep it for after my check" onPress={() => go('later')} testID="q-later" />
-            <Button kind="quiet" label="I have been told I can start" onPress={() => p.onWorkout('set', fits)} testID="q-start" />
+            <Button kind="quiet" label={fits ? 'I have been told I can go on' : 'I have been told I can start'} onPress={() => p.onWorkout('set', fits)} testID="q-start" />
           </>
         );
       } else actions = <><Button label="Start this workout" onPress={() => p.onWorkout('set')} testID="q-start" />{later('Not today')}</>;
@@ -281,8 +285,8 @@ function Page(p: PageProps) {
     case 'workout':
       return (
         <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[s.scroll, { paddingHorizontal: look.gutter, paddingTop: insets.top + g.s8, paddingBottom: insets.bottom + g.s16 }]} showsVerticalScrollIndicator={false}>
-          {plan.moves.length || finished.length ? (
-            <WorkoutPage plan={plan} session={session} past={past} opens={p.opens} onBack={() => go('plan', false)} onTop={top} goal={answers.goal} onTone={p.onTone} onScreen={report} onLeave={p.onLeaveWorkout} />
+          {plan.moves.length || history.length ? (
+            <WorkoutPage plan={plan} session={session} past={past} opens={p.opens} onBack={() => go('plan', false)} onTop={top} onTone={p.onTone} onScreen={report} onLeave={p.onLeaveWorkout} />
           ) : null}
         </ScrollView>
       );
@@ -308,7 +312,7 @@ function Page(p: PageProps) {
         actions = (
           <>
             {actions}
-            {answers.age === 'private' ? null : <Button kind="quiet" label="I would rather not say" onPress={() => { setNudge(false); update({ age: 'private' }); }} testID="q-private" />}
+            {answers.age === 'private' ? null : <Button kind="quiet" label="I would rather not say" onPress={() => { setNudge(false); update({ age: 'private' }); rescueFocus('q-continue'); }} testID="q-private" />}
           </>
         );
       }
@@ -421,7 +425,7 @@ const DETAIL: Record<PlanDetail, { title: string; text: string; source?: SourceI
   limit: { title: 'Stopping early', text: 'End each set while one or two good repetitions are still in you. It is easier to do well, and easier to come back from.', source: 'short' },
   rest: { title: 'Your rests', text: 'Longer rests make the next set steadier. From 65, or if you would rather not give your age, we begin with two minutes. This is our own judgment, and not a finding from one study.' },
 };
-const setsText = (sets: number) => `${sets > 2 ? 'You train most weeks, so each movement gets three sets, and the first is lighter than usual.' : 'Two sets are enough to learn a movement well. A third comes when two feel easy.'} This is our own judgment for a first plan, not a finding from one study.`;
+const setsText = (sets: number, fewer: boolean) => `${sets > 2 ? 'You train most weeks, so each movement gets three sets, and the first is lighter than usual.' : 'Two sets are enough to learn a movement well.'}${fewer ? ' Where a movement felt too hard, it has one set fewer until it feels easy.' : ''} This is our own judgment for a first plan, not a finding from one study.`;
 
 function DetailSheet({ detail, clear, onClose, answers, update, plan, onGo }: {
   detail: PlanDetail; clear: boolean; onClose: () => void; answers: Answers; update: (patch: Partial<Answers>) => void; plan: Plan; onGo: (step: Step) => void;
@@ -445,7 +449,7 @@ function DetailSheet({ detail, clear, onClose, answers, update, plan, onGo }: {
           <Button kind="soft" label="Change my days" onPress={() => onGo('days')} testID="q-detail-days" />
         </>
       ) : null}
-      <Say role="body">{detail === 'sets' ? setsText(plan.sets) : d.text}</Say>
+      <Say role="body">{detail === 'sets' ? setsText(plan.sets, plan.moves.some((m) => m.sets.length < m.usual)) : d.text}</Say>
       {source ? (
         <View style={s.detailSource}>
           <Say role="small" tone="soft">The study behind it</Say>

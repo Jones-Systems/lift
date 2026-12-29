@@ -79,7 +79,7 @@ function Wash({ layer, first, still, flat, lean, breathing, onSettled }: {
     : { opacity: 1, transform: [{ translateY: (forward ? -1 : 1) * (1 - t.value) * (height + edge) }] }));
   const size = Math.max(width, height) * 1.5;
   const light = useAnimatedStyle(() => ({
-    opacity: (flat ? 0.4 : 1) * glow.value * (1 - breath.value * 0.4) * (breathing ? 0.55 + 0.45 * dawn.value : 1),
+    opacity: (flat ? 0.4 : 1) * glow.value * (1 - breath.value * 0.4) * (breathing ? 0.4 + 0.6 * dawn.value : 1),
     transform: [
       { translateX: (1 - glow.value) * width * (tone.x > 0.5 ? -0.55 : 0.55) },
       { translateY: (1 - glow.value) * height * (forward ? -0.3 : 0.3) + shift.value * height * 0.16 + (breathing ? 0.5 - dawn.value : 0) * height },
