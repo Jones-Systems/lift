@@ -48,7 +48,7 @@ export function V9({ state }: { state: string }) {
       </View>
 
       <View style={[st.control, { backgroundColor: look.quiet }]}>
-        <T r="strong">How much is there in you today?</T>
+        <T r="strong">How much feels right today?</T>
         <View style={[s.between, st.stepper]}>
           <Press label="Two sets fewer" onPress={() => to(today - 2)} disabled={today === 0} testID="fewer" style={[st.step, { backgroundColor: look.card }]}><Icon name="minus" size={26} color={look.ink} /></Press>
           <View style={st.count} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${today} sets today`}><T r="number" center>{String(today)}</T><T r="small" center>{today ? `sets, ${today * MINUTES_PER_SET} minutes` : 'a rest day'}</T></View>

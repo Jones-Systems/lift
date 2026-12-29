@@ -37,7 +37,7 @@ export function Going({ moves, onCare, onDone, onClose }: Session & { onClose: (
       <Enter key={at} from={0} style={st.big}><T r="number" size={short ? 72 : 96} most={1.1}>{turn.big}</T><T r="head" color={look.soft}>{turn.unit}</T></Enter>
       <View style={[st.weight, { backgroundColor: look.quiet }]}>
         {kg === null ? <T center style={s.fill}>No weight</T> : (
-          <Row style={s.fill}><Press label="Two kilos lighter" onPress={() => setLess(Math.min(less + 2, (turn.kg ?? 4) - 2))} testID="going-lighter" style={[st.round, { backgroundColor: look.card }]}><Icon name="minus" size={24} color={look.ink} /></Press><T r="head" center style={s.fill} live>{`${kg} kg`}</T><Press label="Two kilos heavier" disabled={less === 0} onPress={() => setLess(Math.max(0, less - 2))} testID="going-heavier" style={[st.round, { backgroundColor: look.card }]}><Icon name="plus" size={24} color={look.ink} /></Press></Row>
+          <Row style={s.fill}><Press label="Two kilos lighter" onPress={() => setLess(Math.min(less + 2, (turn.kg ?? 4) - 2))} testID="going-lighter" style={[st.round, { backgroundColor: look.card }]}><Icon name="minus" size={24} color={look.ink} /></Press><T r="head" center style={s.fill} live>{`${kg} kg`}</T><Press label="Two kilos heavier" onPress={() => setLess(Math.max(-20, less - 2))} testID="going-heavier" style={[st.round, { backgroundColor: look.card }]}><Icon name="plus" size={24} color={look.ink} /></Press></Row>
         )}
       </View>
     </Page>

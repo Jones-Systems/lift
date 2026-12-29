@@ -163,7 +163,7 @@ export function Page({ children, foot, tab, onTab, color, onBack, backLabel = 'B
       {onBack ? <View style={s.nav}><Press label={backLabel} onPress={onBack} testID="back" style={s.back}><Icon name="chevron-left" size={24} color={look.ink} /><T r="strong">{backLabel}</T></Press></View> : null}
       {head}
       {still ? <View style={s.fill}>{children}</View> : <ScrollView ref={scroll} style={s.fill} contentContainerStyle={[plain ? null : { paddingHorizontal: look.gutter, paddingTop: onBack ? 4 : short ? 6 : 10, paddingBottom: foot || tab ? 28 : bottom + 28 }, fill && s.grow]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{children}</ScrollView>}
-      {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: 10, paddingBottom: tab ? 10 : bottom + 8, gap: 4 }}>{foot}</View> : null}
+      {foot ? <View style={{ paddingHorizontal: look.gutter, paddingTop: 10, paddingBottom: tab ? 10 : bottom + 8, gap: 8 }}>{foot}</View> : null}
       {tab ? <Tabs tab={tab} onTab={onTab} /> : null}
       {top > 40 && chrome ? <SimulatedChrome /> : null}
     </View>

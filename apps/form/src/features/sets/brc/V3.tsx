@@ -73,7 +73,7 @@ function App({ answer, onAnswer, onAsking, onLock, onCare, watch }: { answer: An
       <T r="small" color={look.soft}>Thursday 14 January</T>
       <T r="title" header>Full-body strength</T>
       <T style={st.meta}>{light ? '24 minutes, 8 sets' : '42 minutes, 14 sets'}</T>
-      <Enter key={String(answer)} style={[st.from, { borderColor: look.accent }]}>
+      <Enter key={String(answer)} style={[st.from, { backgroundColor: look.wash }]}>
         <T>{light ? `Lighter, because you said yes at 7:10.${watch ? ` ${hm(lastNight)} asleep.` : ''}` : answer === 'fine' ? 'You said you’re fine, so nothing changed.' : watch ? `${hm(lastNight)} asleep. Nothing changes unless you say so.` : 'No watch needed. Nothing changes unless you say so.'}</T>
         <Row wrap gap={18}>{light ? <Go label="Put it back" icon="undo-2" onPress={() => onAnswer('fine')} testID="put-back" /> : <Go label="Make it lighter" onPress={() => onAnswer('lighter')} testID="make-lighter" />}<Go label="When Form asks" onPress={onAsking} testID="asking" /></Row>
       </Enter>
@@ -135,6 +135,6 @@ function Back({ onSerious, onAsk, onCare }: { onCare: (signs: Sign[]) => void; o
 const st = StyleSheet.create({
   lock: { flexGrow: 1, paddingHorizontal: 14, justifyContent: 'space-between' }, clock: { alignItems: 'center', gap: 2 }, notes: { gap: 10, paddingTop: 20 }, unlock: { alignItems: 'center', minHeight: 48 },
   note: { borderRadius: 28, padding: 18, gap: 12 }, noteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', gap: 10 }, app: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' }, push: { flexGrow: 1 }, half: { flex: 1, alignItems: 'center' },
-  meta: { marginTop: 6 }, from: { borderLeftWidth: 3, paddingLeft: 16, marginTop: 18, gap: 2 }, moves: { marginTop: 16, gap: 2 }, move: { minHeight: 44 }, silent: { paddingBottom: 40, gap: 8 },
+  meta: { marginTop: 6 }, from: { borderRadius: 24, paddingHorizontal: 18, paddingTop: 16, paddingBottom: 8, marginTop: 18, gap: 2 }, moves: { marginTop: 16, gap: 2 }, move: { minHeight: 44 }, silent: { paddingBottom: 40, gap: 8 },
   options: { marginTop: 18, gap: 6, marginHorizontal: -12 }, option: { borderRadius: 22, padding: 14 }, radio: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: 'center', justifyContent: 'center' }, dot: { width: 12, height: 12, borderRadius: 6 }, sub: { marginTop: 22, marginBottom: 4 },
 });

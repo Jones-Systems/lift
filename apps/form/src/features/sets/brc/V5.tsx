@@ -51,7 +51,7 @@ export function V5({ state }: { state: string }) {
       </View>
     </Page>
   );
-  if (scene === 'way') return <Way ill={w === 'ill'} onBack={() => setScene('return')} />;
+  if (scene === 'way') return <Way ill={w === 'ill'} onBack={() => setScene('return')} onCare={setCare} />;
   return (
     <Page name="Today" tab="today" foot={<Btn label="Start" onPress={() => begin({ moves: fullBody, onCare: setCare })} testID="start" />}>
       <T r="small" color={look.soft}>Thursday 14 January</T><T r="title" header>Full-body strength</T><T style={st.under}>42 minutes</T>
@@ -86,19 +86,19 @@ function Away({ u, r, done, onBack, onUndo, onPiece }: { u: Until; r: Rest; done
           <Press key={p.name} onPress={() => onPiece(i)} testID={`piece-${i}`} style={[st.piece, { backgroundColor: look.card }]}>
             <T r="head">{p.name}</T><T r="small" color={look.soft}>{done[i] === 0 ? '8 minutes' : done[i] >= 4 ? 'Done. Again whenever you like' : `${(4 - done[i]) * 2} minutes left, from ${p.steps[done[i]].toLowerCase()}`}</T>
           </Press>
-        ))}</View> : <><Month />{onUndo ? <Go label="Loosen up for eight minutes, if you like" onPress={() => onPiece(2)} testID="loosen" /> : null}</>}
+        ))}</View> : <><Month until={u === 'monday' ? 17 : 31} />{onUndo ? <Go label="Loosen up for eight minutes, if you like" onPress={() => onPiece(2)} testID="loosen" /> : null}</>}
       </Enter>
     </Page>
   );
 }
 /** January with the time away joined into one named band, as solid as the days around it. */
-function Month() {
+function Month({ until: last }: { until: number }) {
   const look = useLook(), roomy = useRoomy(), weeks = [[4, 5, 6, 7, 8, 9, 10], [11, 12, 13, 14, 15, 16, 17], [18, 19, 20, 21, 22, 23, 24]], trained = [4, 7, 9, 11];
   return (
-    <View style={st.month} accessible accessibilityLabel="January. Workouts on the 4th, 7th, 9th and 11th. Away from the 14th.">
+    <View style={st.month} accessible accessibilityLabel={`January. Workouts on the 4th, 7th, 9th and 11th. Away from the 14th${last === 17 ? ' to the 17th' : ''}.`}>
       <T r="smallStrong" style={st.monthName}>January</T>
       {weeks.map((week, w) => <View key={w} style={st.weekRow}>{week.map((d, i) => {
-        const away = d >= 14, open = d === 14, shut = i === 6;
+        const away = d >= 14 && d <= last, open = d === 14, shut = i === 6;
         return <View key={d} style={[st.dayCell, away && { backgroundColor: look.card }, (open || (away && i === 0)) && st.capLeft, shut && away && st.capRight]}><T r="small" most={1.2} color={away ? look.accent : trained.includes(d) ? look.ink : look.soft} style={trained.includes(d) ? st.trained : null}>{String(d)}</T></View>;
       })}</View>)}
       {roomy ? null : <T r="small" color={look.soft} style={st.monthName}>Underlined days had workouts. The light band is your time away.</T>}
@@ -113,12 +113,12 @@ function Piece({ index, at, onAt, onLeave }: { index: number; at: number; onAt: 
     </Page>
   );
 }
-function Way({ ill, onBack }: { ill: boolean; onBack: () => void }) {
-  const look = useLook(), [pace, setPace] = useState<Pace | 'original'>('usual'), [set, setSet] = useState(false), steps = pace === 'original' ? [] : wayBack(8, pace, ill), full = ['Monday', 'Thursday', 'Saturday', 'the Monday after', 'the Thursday after', 'the Saturday after'];
+function Way({ ill, onBack, onCare }: { ill: boolean; onBack: () => void; onCare: (signs: Sign[]) => void }) {
+  const look = useLook(), { begin } = useStage(), [pace, setPace] = useState<Pace | 'original'>('usual'), [set, setSet] = useState(false), steps = pace === 'original' ? [] : wayBack(8, pace, ill), full = ['Monday', 'Thursday', 'Saturday', 'the Monday after', 'the Thursday after', 'the Saturday after'];
   return (
-    <Page name={set ? 'Your way back is set' : 'The way back'} onBack={set ? undefined : onBack} foot={set ? <Go center label="Undo" icon="undo-2" onPress={() => setSet(false)} testID="undo-way" /> : <Btn label={pace === 'original' ? 'Use my original plan' : 'Begin like this'} onPress={() => setSet(true)} testID="set-way" />}>
+    <Page name={set ? 'Your way back is set' : 'The way back'} tab={set ? 'today' : undefined} onBack={set ? undefined : onBack} foot={set ? <><Btn label="Start the first one" onPress={() => begin({ moves: steps[0]?.moves ?? fullBody, onCare })} testID="start-back" /><Go center label="Undo" icon="undo-2" onPress={() => setSet(false)} testID="undo-way" /></> : <Btn label={pace === 'original' ? 'Use my original plan' : 'Begin like this'} onPress={() => setSet(true)} testID="set-way" />}>
       <T r="title" header>{set ? 'Your plan is open again' : pace === 'original' ? 'As you left it' : ill ? 'Easier at first' : 'An easy way in'}</T>
-      {set ? <T style={st.under}>Tabs, reminders and targets are back. The first workout waits until you start it.</T> : <Row wrap style={st.under}>{([['slower', 'Gentler'], ['usual', 'As suggested'], ['original', 'My original plan']] as const).map(([id, label]) => <Chip key={id} role="radio" label={label} on={pace === id} onPress={() => setPace(id)} testID={`pace-${id}`} />)}</Row>}
+      {set ? <T style={st.under}>Reminders and targets are back too. The first workout waits until you start it.</T> : <Row wrap style={st.under}>{([['slower', 'Gentler'], ['usual', 'As suggested'], ['original', 'My original plan']] as const).map(([id, label]) => <Chip key={id} role="radio" label={label} on={pace === id} onPress={() => setPace(id)} testID={`pace-${id}`} />)}</Row>}
       <Enter key={pace} style={st.prose}>
         {steps.length ? steps.map((x, i) => <View key={x.day} style={s.gap4}><T r="head">{i === steps.length - 1 ? `By ${full[i]}, your usual` : `${full[i].replace(/^./, (c) => c.toUpperCase())}, ${x.minutes} minutes`}</T><T color={look.soft}>{i === steps.length - 1 ? 'The weights and sets you left with.' : `${x.sets} sets. Squat with ${x.moves[0].kg} kg, not 16.`}</T></View>)
           : <T>{ill ? 'The full 42 minutes from Monday, with the weights you left with. After an illness the easier start is the better first try. It’s your choice.' : 'The full 42 minutes from Monday, with the weights you left with.'}</T>}
