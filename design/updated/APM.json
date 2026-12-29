@@ -2,7 +2,7 @@
   "code": "APM",
   "new": true,
   "title": "Asking for permissions: ten takes",
-  "state": "draft",
+  "state": "ready",
   "summary": "Ten different ways to ask for Apple Health, the camera, the microphone and notifications at a moment that helps, and to have a full app after a no.",
   "changes": [
     "1. Standard: every automatic way shares one control with your own way, which is already open. Opening the other half is the only thing that brings the iPhone's question.",
