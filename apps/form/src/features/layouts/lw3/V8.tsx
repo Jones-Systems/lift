@@ -27,7 +27,7 @@ export function V8() {
     <View style={[b.fill, { backgroundColor: tone }, resting ? null : light]}>
       <View style={[p.head, { paddingTop: top + 4 }]}><View style={b.fill}><T v="strong" header>{item.name}</T><T v="small">{`Set ${setNumber(s)} of ${item.sets}`}</T></View><Tools tone="#ffffff9e" /></View>
       <View style={b.fill}>
-        <View style={{ position: 'absolute', left: wide ? 0 : 40, right: wide ? 0 : -60, bottom: 0, top: wide ? 0 : small ? 92 : 128 }}><Movement tone={tone} control={false} style={b.fill} zoom={wide ? 1 : 1.08} /></View>
+        <View style={{ position: 'absolute', left: wide ? 0 : 24, right: wide ? 0 : -20, bottom: 0, top: wide ? 0 : small ? 92 : 128 }}><Movement tone={tone} control={false} style={b.fill} zoom={1} /></View>
         <View pointerEvents="box-none" style={{ paddingHorizontal: gutter, paddingTop: small ? 6 : 14 }}>
           {resting ? <Rise id="r" from="none"><View style={b.clock}><T v="title" size={left > 0 ? 88 : 42} cap={1} style={thin} testID="lw3-rest">{restWords(left)}</T><MoreRest tone="#ffffff9e" /></View><T v="strong">{setNumber(s) === 1 ? `Rest, then ${inText(item.name)}` : `Rest, then set ${setNumber(s)}`}</T></Rise>
             : <Pressable testID="lw3-next-cue" accessibilityRole="button" accessibilityHint="Shows the next cue" onPress={() => act({ type: 'cue', to: s.cue + 1 })}><Rise id={`${item.move}${s.cue}`} from="right"><T v="title" size={wide ? 24 : small ? 36 : 43} style={thin} live testID="lw3-cue">{cues[s.cue]}</T></Rise></Pressable>}

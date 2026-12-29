@@ -2,7 +2,7 @@
   "code": "LW3",
   "new": true,
   "title": "Workout, standard: ten versions",
-  "state": "draft",
+  "state": "ready",
   "summary": "The same full-body workout in ten working layouts, from the list you confirm to the last logged set.",
   "changes": [
     "1. One cue at a time: the cue is the largest thing, the movement waits small beside it and can grow.",

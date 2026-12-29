@@ -3,14 +3,14 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { moveOf, WORKOUT } from './data';
 import { c, gutter } from './look';
 import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MainBtn, MoreRest, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
-import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, inText } from './state';
+import { current, minutesLeft, planText, plural, restLeft, setNumber, setsLeft, useApi, inText, listText } from './state';
 import { Still } from './Still';
 
 export function V2() {
   const { s, act, now, top, bottom, width, height, large } = useApi(), item = current(s), done = useDone(), small = height < 780, left = restLeft(s, now), resting = s.phase === 'rest';
   if (s.phase === 'start') { const card = width - 92; return (
     <View style={[b.fill, { backgroundColor: c.mist, paddingTop: top + 10 }]}>
-      <View style={{ paddingHorizontal: gutter }}><T v="title" header>{WORKOUT.name}</T><T color={c.soft}>{s.away ? `${plural(setsLeft(s), 'set')} left, about ${minutesLeft(s)} minutes` : `${plural(s.items.length, 'movement')}, about ${minutesLeft(s)} minutes`}</T></View>
+      <View style={{ paddingHorizontal: gutter }}><T v="title" header>{WORKOUT.name}</T><T color={c.soft}>{s.away ? `${plural(setsLeft(s), 'set')} left, about ${minutesLeft(s)} minutes` : `${plural(s.items.length, 'movement')}, about ${minutesLeft(s)} minutes`}</T><T style={{ marginTop: 10 }}>{listText(s.items)}</T></View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={card} decelerationRate="fast" style={b.fill} contentContainerStyle={{ paddingHorizontal: gutter }} accessibilityLabel="Movements, in order">
         {s.items.map((i, k) => <View key={i.key} style={{ width: card, paddingRight: 20, paddingVertical: 12 }}><Still move={i.move} style={b.fill} label={i.name} /><T v="head" size={24} style={{ marginTop: 6 }}>{`${k + 1}. ${i.name}`}</T><T color={c.soft}>{planText(i)}</T></View>)}
       </ScrollView>

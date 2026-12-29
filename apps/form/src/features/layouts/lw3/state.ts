@@ -48,6 +48,8 @@ const kg = (w: number) => `${Number.isInteger(w) ? w : w.toFixed(1)} kg`;
 /** The weight in words. A movement without weight says so. */
 export const weightText = (item: Pick<Item, 'bodyweight' | 'each'>, w: number): string => (w <= 0 ? 'bodyweight' : item.bodyweight ? `bodyweight plus ${kg(w)}` : `${kg(w)}${item.each ? ' each' : ''}`);
 export const logText = (item: Item, log: Log): string => (log.weight <= 0 ? `${plural(log.reps, 'rep')}, bodyweight` : `${log.reps} at ${weightText(item, log.weight)}`);
+/** Every movement in one sentence. */
+export const listText = (items: readonly Item[]): string => `${items.map((i, k) => (k ? inText(i.name) : i.name)).join(', ')}.`;
 export const planText = (item: Item): string => `${plural(item.sets, 'set')} of ${item.reps}, ${weightText(item, item.weight)}`;
 
 const change = (before: State, next: State, where: Where, text: string): State => ({ ...next, change: { where, text, before: { ...before, change: null, panel: null } } });

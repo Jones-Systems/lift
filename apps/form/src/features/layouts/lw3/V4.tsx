@@ -6,7 +6,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { MINUTES_PER_SET, moveOf, WORKOUT } from './data';
 import { c, gutter } from './look';
 import { b, Btn, ChangeLine, DoneActions, DoneList, Link, MainBtn, MoreRest, Movement, restWords, Rise, Sheet, Stepper, T, Tools, useDone } from './parts';
-import { current, inText, isDone, logsOf, minutesLeft, plural, restLeft, setNumber, setsLeft, useApi } from './state';
+import { current, inText, isDone, listText, logsOf, minutesLeft, plural, restLeft, setNumber, setsLeft, useApi } from './state';
 import { Still } from './Still';
 
 // The preview's status bar says 9:41, so its clock starts there. A phone uses its own time.
@@ -19,7 +19,7 @@ export function V4() {
   if (s.phase === 'done') return <View style={b.fill}><ScrollView contentContainerStyle={{ paddingTop: top + 16, paddingHorizontal: gutter, paddingBottom: 20 }}><T v="title" header>{done.title}</T><T color={c.soft} style={{ marginBottom: 24 }}>{`${done.line} You finished at ${timeAt(now)}.`}</T><DoneList /></ScrollView><DoneActions style={[p.dock, { paddingBottom: bottom + 8 }]} /></View>;
   if (s.phase === 'start') return (
     <View style={b.fill}>
-      <View style={{ paddingHorizontal: gutter, paddingTop: top + 14 }}><T v="strong" color={c.soft}>{WORKOUT.name}</T><T v="title" size={small ? 32 : 38} header style={{ marginTop: 4 }}>{`${s.away ? 'Carry on now,' : 'Start now,'}\ndone by ${end}`}</T></View>
+      <View style={{ paddingHorizontal: gutter, paddingTop: top + 14 }}><T v="strong" color={c.soft}>{WORKOUT.name}</T><T v="title" size={small ? 32 : 38} header style={{ marginTop: 4 }}>{`${s.away ? 'Carry on now,' : 'Start now,'}\ndone by ${end}`}</T><T style={{ marginTop: 10 }}>{listText(s.items)}</T></View>
       <Line />
       <View style={[p.dock, { paddingBottom: bottom + 8 }]}>
         <T v="strong">Need to be done sooner?</T>
@@ -70,6 +70,6 @@ function Line() {
   );
 }
 const p = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: gutter, minHeight: 84 }, set: { flex: 1, height: 10, borderRadius: 5 }, cue: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingHorizontal: gutter },
+  head: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: gutter, minHeight: 84 }, set: { flex: 1, height: 10, borderRadius: 5 }, cue: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingTop: 6, paddingHorizontal: gutter },
   dock: { paddingHorizontal: gutter, gap: 8, paddingTop: 8 }, pair: { flexDirection: 'row', gap: 16 },
 });

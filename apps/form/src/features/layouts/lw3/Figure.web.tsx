@@ -23,7 +23,7 @@ type Host = { el: HTMLElement; props: FigureProps; yaw: number; live: () => void
 
 class Studio {
   readonly player: MotionPlayer; readonly renderer: FormRenderer; readonly canvas = document.createElement('canvas');
-  private host: Host | null = null; private raf = 0; private dirty = true; private rep = 0; private ending = false;
+  private host: Host | null = null; private raf = 0; private dirty = true; private rep = 0; private ending = false; private drawn: unknown = null;
   constructor(mesh: Mesh) {
     const body = createBody(anatomy as unknown as AnatomyHeader);
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', display: 'block', touchAction: 'pan-y', cursor: 'grab' });
@@ -49,8 +49,9 @@ class Studio {
   private wake(): void { this.dirty = true; if (!this.raf && this.host) this.raf = requestAnimationFrame(this.tick); }
   private readonly tick = (now: number): void => {
     this.raf = 0; const h = this.host; if (!h || document.hidden || !this.renderer.ready) return;
-    const f = this.player.frame, before = f.track, more = this.player.advance(now);
-    if (f.track !== before) { h.yaw = moveInfo(h.props.move).view[0]; this.rep = f.rep; }
+    const f = this.player.frame, more = this.player.advance(now);
+    // A seek can bring the next movement on by itself, so the last one drawn is remembered here.
+    if (f.track !== this.drawn) { this.drawn = f.track; h.yaw = moveInfo(h.props.move).view[0]; this.rep = f.rep; }
     if (h.props.playing && f.rep - this.rep >= REPS - 1 && f.t >= moveInfo(h.props.move).stills[1] && !this.ending) { this.ending = true; this.player.pause(); h.props.onDone?.(); }
     if (more || this.dirty) { this.dirty = false; this.paint(h); h.live(); }
     if (more || this.dirty || this.player.playing || f.opacity < 1) this.raf = requestAnimationFrame(this.tick); else this.player.suspend();
