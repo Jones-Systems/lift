@@ -5,7 +5,7 @@ import { Platform, ScrollView, StyleSheet, View, type ViewStyle } from 'react-na
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { compare, Dose, Flags, HurtLink, PlaceRow, ShareSheet } from './blocks';
 import { Bar, Body, Btn, both, IconBtn, k_, leanOf, Levels, Pick, Plumb, Press, Rise, SeeLink, sideColor, STEEL, T, Undo, unitOf, useCounter, useFlow, useLook, type Theme } from './kit';
-import { AGAIN, COMMON, COUNTS, countsDone, extraMinutes, findingOf, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, spares, type LookId, type MoveId, type Side, type Step } from './model';
+import { againOn, COMMON, COUNTS, countsDone, extraMinutes, findingOf, inline, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, spares, type LookId, type MoveId, type Side, type Step } from './model';
 import type { Points } from './person/types';
 
 export const GLASS: Theme = { ...STEEL, bg: '#e6eef4', panel: '#ffffff', tint: '#ffffffb8', press: '#ffffff', line: '#b3c5d3', dress: 'cast', main: '#28536f' };
@@ -42,7 +42,7 @@ export function V10() {
       </View>
       <View style={[p.top, { paddingTop: f.top }]}>
         {BACK[s.step] ? <IconBtn icon="chevron-left" label="Back" onPress={() => { counter.cancel(); act({ type: 'step', to: BACK[s.step]! }); }} testID="ly1-back" /> : null}
-        <T size={24} w={2} style={k_.fill} accessibilityRole="header">{title}</T>
+        <T size={24} most={1.1} w={2} style={k_.fill} accessibilityRole="header">{title}</T>
         <IconBtn icon="rotate-cw" label="Turn the body" onPress={() => setTurn(turn + 1)} testID="ly1-turn" />
       </View>
       <View style={p.push} pointerEvents="none" />
@@ -53,7 +53,7 @@ export function V10() {
               <Rise k={spot} from={6}><T size={22} w={2}>{look.ask}</T>{small ? null : <T size={16} color={c.soft}>{look.how}</T>}</Rise>
               <View style={p.answers}>{look.options.map(([a, label]) => <Pick key={a} label={label} on={s.looks[spot] === a} onPress={() => answer({ type: 'look', id: spot, answer: a })} testID={`ly1-answer-${a}`} style={p.answer} />)}</View>
               <Undo at="look" />
-              {looksDone(s) === LOOKS.length ? <Btn label="Count both sides" onPress={() => act({ type: 'step', to: 'count' })} testID="ly1-next" /> : s.undo ? null : <View style={k_.between}><SeeLink /><T size={16} num color={c.soft}>{`${looksDone(s)} of ${LOOKS.length}`}</T></View>}
+              {looksDone(s) === LOOKS.length ? <Btn label="Count both sides" onPress={() => act({ type: 'step', to: 'count' })} testID="ly1-next" /> : s.undo ? null : <View style={k_.between}><SeeLink />{big ? null : <T size={16} num color={c.soft}>{`${looksDone(s)} of ${LOOKS.length}`}</T>}</View>}
             </>
           ) : s.step === 'count' ? (
             <>
@@ -75,12 +75,12 @@ export function V10() {
               <View style={p.tabs}>{s.moves.map((id) => <Press key={id} onPress={() => { setOpen(id); setAgain(again + 1); }} label={MOVES[id].name} accessibilityState={{ selected: open === id }} testID={`ly1-move-${id}`} style={[p.tab, open === id && { backgroundColor: c.main }]}><T size={16} w={1} most={1.2} centre color={open === id ? c.onMain : c.ink}>{MOVES[id].short}</T></Press>)}</View>
               <Rise k={open} from={6}><T w={1}>{`${MOVES[open].cues[0]}. ${MOVES[open].cues[1]}.`}</T>{small ? null : <T size={16} color={c.soft}>{`${MUSCLES[MOVES[open].muscle].name}, ${MUSCLES[MOVES[open].muscle].latin}`}</T>}</Rise>
               <Dose id={open} /><Undo at="move" />
-              <View style={k_.between}>{spares(s)[0] ? <Btn small kind="quiet" icon="repeat" label="Swap" a11y={`Swap for ${MOVES[spares(s)[0]].name.toLowerCase()}`} onPress={() => { const to = spares(s)[0]; act({ type: 'swap', from: open, to }); setOpen(to); }} testID="ly1-swap" /> : <View />}<HurtLink id={open} /></View>
+              <View style={k_.between}>{spares(s)[0] ? <Btn small kind="quiet" icon="repeat" label="Swap" a11y={`Swap for ${inline(spares(s)[0])}`} onPress={() => { const to = spares(s)[0]; act({ type: 'swap', from: open, to }); setOpen(to); }} testID="ly1-swap" /> : <View />}<HurtLink id={open} /></View>
               <Btn label="Choose when" onPress={() => act({ type: 'step', to: 'place' })} testID="ly1-next" />
             </>
           ) : s.step === 'place' ? <><PlaceRow /><Undo at="place" /><Undo at="added" /><Btn label="Add to my plan" onPress={() => act({ type: 'commit' })} testID="ly1-next" /></> : (
             <>
-              <T size={24} w={2}>{`${s.moves.length} exercises, ${extraMinutes(s) ? `+${extraMinutes(s)} min` : 'no extra time'}`}</T><T color={c.soft}>{`${placeWords(s)}. Next check ${AGAIN[s.weeks]}.`}</T>
+              <T size={24} w={2}>{`${s.moves.length} exercises, ${extraMinutes(s) ? `+${extraMinutes(s)} min` : 'no extra time'}`}</T><T color={c.soft}>{`${placeWords(s)}. Next check ${againOn(s)}.`}</T>
               <View style={k_.row8}><Btn small kind="quiet" label="Change" onPress={() => act({ type: 'step', to: 'moves' })} style={k_.fill} testID="ly1-change" /><Btn small kind="quiet" label="Share a page" onPress={() => setShare(true)} style={k_.fill} testID="ly1-share" /></View>
               <Btn label="Check again now" onPress={() => { setWhy(false); setSpot('head'); act({ type: 'recheck' }); }} testID="ly1-recheck" />
             </>

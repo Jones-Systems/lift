@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Btn, k_, Pick, Press, Rise, Sheet, sideColor, Stepper, T, Undo, unitOf, useFlow, useLook } from './kit';
-import { COUNT_IDS, COUNTS, DAYS, doseOf, doseWords, findingOf, gapOf, LAST, lineOf, lower, LOOKS, MOVES, noticed, PLACE_IDS, PLACES, placeWords, SEE, SIDES, sideWord, spares, TODAY, minutesOf, WEEKS, AGAIN, type MoveId, type State } from './model';
+import { COUNT_IDS, COUNTS, doseOf, doseWords, findingOf, gapOf, LAST, lineOf, lower, inline, LOOKS, MOVES, noticed, PLACE_IDS, PLACES, placeWords, SEE, SIDES, sideWord, spares, TODAY, minutesOf, WEEKS, againOn, type MoveId, type State } from './model';
 
 /** What changed since the check before, in numbers. It never calls a change good or bad. */
 export function compare(s: State) {
@@ -13,7 +13,7 @@ export function compare(s: State) {
 export function Dose({ id, style }: { id: MoveId; style?: StyleProp<ViewStyle> }) {
   const { s, act, big } = useFlow(), d = doseOf(s, id), m = MOVES[id];
   return (
-    <View style={[big ? k_.gap8 : k_.between, style]}>
+    <View style={[big ? k_.gap8 : [k_.between, k_.steppers], style]}>
       <Stepper value={`${d.sets}`} unit={d.sets === 1 ? 'set' : 'sets'} name="Sets" onStep={(by) => act({ type: 'dose', id, by, what: 'sets' })} testID={`ly1-sets-${id}`} />
       <Stepper value={`${d.n}`} unit={m.unit} name={m.unit === 's' ? 'Seconds' : 'Reps'} onStep={(by) => act({ type: 'dose', id, by })} testID={`ly1-n-${id}`} />
     </View>
@@ -22,7 +22,7 @@ export function Dose({ id, style }: { id: MoveId; style?: StyleProp<ViewStyle> }
 export function SwapRow({ id, onSwap, style }: { id: MoveId; onSwap?: (to: MoveId) => void; style?: StyleProp<ViewStyle> }) {
   const { s, act } = useFlow(), to = spares(s)[0];
   if (!to) return null;
-  return <Btn small kind="quiet" icon="repeat" label={`Swap for ${MOVES[to].name.toLowerCase()}`} onPress={() => { act({ type: 'swap', from: id, to }); onSwap?.(to); }} testID={`ly1-swap-${id}`} style={style} />;
+  return <Btn small kind="quiet" icon="repeat" label={`Swap for ${inline(to)}`} onPress={() => { act({ type: 'swap', from: id, to }); onSwap?.(to); }} testID={`ly1-swap-${id}`} style={style} />;
 }
 /** Stops the exercise first, then says what to do next. */
 export function HurtLink({ id, style, color }: { id: MoveId; style?: StyleProp<ViewStyle>; color?: string }) {
@@ -61,13 +61,7 @@ export function PlaceRow({ weeks = true }: { weeks?: boolean }) {
 }
 export function Weeks() {
   const { s, act } = useFlow(), c = useLook();
-  return <View style={k_.gap8}><T size={16} color={c.soft}>{`Check again on ${AGAIN[s.weeks]}`}</T><View style={k_.row8}>{WEEKS.map((w) => <Pick key={w} label={`${w} weeks`} on={s.weeks === w} onPress={() => act({ type: 'weeks', weeks: w })} testID={`ly1-weeks-${w}`} style={b.third} />)}</View></View>;
-}
-export function DayRow({ onColor }: { onColor?: string }) {
-  const { s, act } = useFlow(), c = useLook();
-  return (
-    <View style={b.days}>{DAYS.map((d, i) => { const on = s.days.includes(i); return <Press key={d} onPress={() => act({ type: 'day', day: i })} label={`${d}, ${on ? 'on' : 'off'}`} accessibilityState={{ selected: on }} testID={`ly1-day-${i}`} style={[b.day, { backgroundColor: on ? onColor ?? c.main : c.tint }]}><T size={16} w={1} most={1.15} color={on ? c.onMain : c.soft}>{d.slice(0, 2)}</T></Press>; })}</View>
-  );
+  return <View style={k_.gap8}><T size={16} color={c.soft}>{`Check again on ${againOn(s)}`}</T><View style={k_.row8}>{WEEKS.map((w) => <Pick key={w} label={`${w} weeks`} on={s.weeks === w} onPress={() => act({ type: 'weeks', weeks: w })} testID={`ly1-weeks-${w}`} style={b.third} />)}</View></View>;
 }
 /** One page with the numbers and nothing else, for a trainer, doctor or physical therapist. Nothing leaves the phone by itself. */
 export function ShareSheet({ onClose }: { onClose: () => void }) {
@@ -79,7 +73,7 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
         <View key={id} style={k_.gap8}><T w={1}>{COUNTS[id].name}</T>{SIDES.map((x) => <View key={x} style={k_.between}><T color={sideColor(c, x)} w={1}>{sideWord(x)}</T><T num>{`${LAST}: ${s.before[id][x]}`}</T><T num>{`${s.round === 2 ? 'Jan 26' : TODAY}: ${s.counts[id][x] ?? '–'} ${unitOf(id, 2)}`}</T></View>)}</View>
       ))}
       <T>{LOOKS.map((l) => `${l.name}: ${(lineOf(s, l.id) ?? 'not checked').toLowerCase()}`).join('. ')}.</T>
-      <T>{`Exercises: ${s.moves.map((m) => `${MOVES[m].name.toLowerCase()} ${doseWords(s, m)}`).join('; ')}. ${placeWords(s)}.`}</T>
+      <T>{`Exercises: ${s.moves.map((m) => `${inline(m)} ${doseWords(s, m)}`).join('; ')}. ${placeWords(s)}.`}</T>
       <T size={16} color={c.soft}>{SEE.lead}</T>
       <Btn label={sent ? 'Copied' : 'Copy this page'} icon={sent ? 'check' : undefined} onPress={() => setSent(true)} testID="ly1-copy" />
     </Sheet>
@@ -87,5 +81,4 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
 }
 const b = StyleSheet.create({
   hurt: { borderRadius: 22, padding: 16, gap: 10 }, flags: { marginTop: 10 }, place: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 24, paddingHorizontal: 20, paddingVertical: 12, minHeight: 64 }, third: { flex: 1, paddingHorizontal: 6 },
-  days: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 }, day: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
 });

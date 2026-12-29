@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { compare, Flags, Hurt, HurtLink, PlaceRow, SwapRow } from './blocks';
 import { Bar, Body, Btn, both, Icon, IconBtn, k_, leanOf, Levels, Pick, Press, Rise, SeeLink, sideColor, T, Undo, unitOf, useCounter, useFlow, useLook } from './kit';
-import { checked, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, extraMinutes, findingOf, lineOf, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, AGAIN, type LookId, type MoveId, type Side } from './model';
+import { checked, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, extraMinutes, findingOf, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, againOn, type LookId, type MoveId, type Side } from './model';
 
 const ROWS: readonly LookId[] = ['shoulders', 'hips', 'knees', 'feet'];
 const HINT: Record<LookId, string> = { head: '', shoulders: 'Touch the higher shoulder', hips: 'Touch the higher hip', knees: 'Bend a little. Touch the knee that drifts in', feet: 'Touch the side with more weight' };
@@ -94,7 +94,7 @@ function Plan({ extra, setExtra, open, setOpen }: PlanProps) {
                 <Body style={k_.fill} pose={m.id} play again={again} lit={[m.muscle]} mirror={m.id === 'hipstand' ? short !== 'R' : true} side={m.id === 'hipstand' ? 'L' : 'both'} shots={[{ yaw: m.id === 'chin' ? 1.3 : m.id === 'hipstand' ? 0.2 : Math.PI * 0.85 }]} label={`${m.name}, shown twice`} />
                 <IconBtn icon="rotate-ccw" label="Show it again" onPress={() => setAgain(again + 1)} bg={c.panel} style={p.replay} />
               </View>
-            ) : <T color={c.soft}>{`${placeWords(s)}, ${extraMinutes(s) ? `+${extraMinutes(s)} min` : 'no extra time'}. Next check ${AGAIN[s.weeks]}.`}</T>}
+            ) : <T color={c.soft}>{`${placeWords(s)}, ${extraMinutes(s) ? `+${extraMinutes(s)} min` : 'no extra time'}. Next check ${againOn(s)}.`}</T>}
             {s.moves.map((id) => {
               const on = open === id && !done, x = MOVES[id], d = doseOf(s, id);
               return (

@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { compare, Dose, Hurt, HurtLink, PlaceRow, SwapRow } from './blocks';
-import { Body, Btn, both, Icon, IconBtn, k_, leanOf, Press, Rise, SeeLink, sideColor, STEEL, T, Undo, unitOf, useCounter, useFlow, useGlide, useLook, type Theme } from './kit';
-import { AGAIN, COMMON, COUNT_IDS, COUNTS, countsDone, doseWords, extraMinutes, findingOf, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, type Answer, type CountId, type LookId, type MoveId, type Side } from './model';
+import { Body, Btn, both, Icon, IconBtn, k_, leanOf, Plumb, Press, Rise, sideColor, STEEL, T, Undo, unitOf, useCounter, useFlow, useGlide, useLook, type Theme } from './kit';
+import { againOn, COMMON, COUNT_IDS, COUNTS, countsDone, doseWords, extraMinutes, findingOf, inline, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, type Answer, type CountId, type LookId, type MoveId, type Side } from './model';
 import type { Points } from './person/types';
 
 export const WHITE: Theme = { ...STEEL, bg: '#ffffff', panel: '#f1f5f8', tint: '#e8eff4', line: '#c9d6e0', main: '#1f4058' };
@@ -40,7 +40,7 @@ function Wing({ side, value, most, y, room, onPress, id, was }: { side: Side; va
 export function V8() {
   const f = useFlow(), { s, act, small, wide } = f, c = useLook(), counter = useCounter(), [held, setHeld] = useState<LookId | null>(null), [why, setWhy] = useState(false);
   const asked = nextLook(s), look = held ?? asked, next = nextCount(s), now = counter.running ?? next, finding = findingOf(s), phase = look ? 'look' : now ? 'count' : 'read';
-  const high = small ? 384 : 560, two = s.round === 2;
+  const high = f.big ? 390 : small ? 384 : 560, two = s.round === 2;
   if (s.step === 'moves' || s.step === 'place' || s.step === 'done') return <Work />;
   // The answer stays on screen for a moment, so the line can be seen to tilt before it moves on.
   const answer = (id: LookId, a: Answer) => { act({ type: 'look', id, answer: a }); setHeld(id); setTimeout(() => setHeld(null), f.calm ? 120 : 620); };
@@ -60,7 +60,7 @@ export function V8() {
             const at = look ? joint(b, look) : b.hip, y = phase === 'look' ? (at.L[1] + at.R[1]) / 2 + (look === 'feet' ? 14 : 0) : b.ankle.L[1] + 14, a = look ? s.looks[look] : null, tilt = phase === 'look' ? (a === 'L' ? 1 : a === 'R' ? -1 : 0) : 0, room = wide / 2 - (small ? 62 : 78) - 22;
             return (
               <>
-                {phase === 'read' ? null : <Line y={y} tilt={tilt} color={a ? c.accent : c.main} />}
+                {phase === 'look' && look === 'head' ? <Plumb p={b} box={box} color={a ? c.accent : c.main} /> : phase === 'read' ? null : <Line y={y} tilt={tilt} color={a ? c.accent : c.main} />}
                 {phase === 'count' && now ? both((side) => { const live = counter.running?.side === side, n = live ? counter.n : s.counts[now.id][side]; return <View key={side} style={[p.half, side === 'L' ? p.halfL : p.halfR, { top: box[1] * 0.2 }]}><T size={18} w={1} color={now.side === side ? c.ink : c.soft}>{sideWord(side)}</T><Reading n={n ?? '–'} size={live ? 92 : 64} color={live ? c.ink : n === null ? c.line : sideColor(c, side)} right={side === 'R'} /><T size={16} color={c.soft}>{`was ${s.before[now.id][side]}`}</T></View>; }) : null}
                 {phase === 'read' ? COUNT_IDS.map((id) => both((side) => <Wing key={id + side} id={id} side={side} value={s.counts[id][side] ?? 0} was={s.before[id][side]} most={id === 'stand' ? 36 : 26} y={id === 'stand' ? b.hip.L[1] - (small ? 16 : 40) : b.knee.L[1] + (small ? 60 : 78)} room={room} onPress={() => act({ type: 'count', id, side, n: null })} />)) : null}
               </>
@@ -98,12 +98,12 @@ function Work() {
       <ScrollView contentContainerStyle={p.work}>
         <Hurt />
         {s.step === 'place' ? <><T size={28} w={2}>When will you do them?</T><PlaceRow /><Undo at="place" /><Undo at="added" /></> : s.step === 'done' ? (
-          <><View style={p.sum}><Reading n={extraMinutes(s) ? `+${extraMinutes(s)}` : `${s.moves.length}`} size={small ? 96 : 128} color={c.ink} unit={extraMinutes(s) ? 'min' : 'exercises'} /></View><T size={18}>{placeWords(s)}</T><T size={18} color={c.soft}>{`Next check ${AGAIN[s.weeks]}`}</T>{s.moves.map((x) => <View key={x} style={p.item}><T w={1} style={k_.fill}>{MOVES[x].name}</T><T num color={c.soft} size={16}>{doseWords(s, x)}</T></View>)}</>
+          <><View style={p.sum}><Reading n={extraMinutes(s) ? `+${extraMinutes(s)}` : `${s.moves.length}`} size={small ? 96 : 128} color={c.ink} unit={extraMinutes(s) ? 'min' : 'exercises'} /></View><T size={18}>{placeWords(s)}</T><T size={18} color={c.soft}>{`Next check ${againOn(s)}`}</T>{s.moves.map((x) => <View key={x} style={p.item}><T w={1} style={k_.fill}>{MOVES[x].name}</T><T num color={c.soft} size={16}>{doseWords(s, x)}</T></View>)}</>
         ) : (
           <>
             <View style={{ height: small ? 230 : 350 }}><Body style={k_.fill} pose={id} play again={again} lit={[m.muscle]} mirror shots={[{ x: 0, w: 0.52, yaw: id === 'chin' ? 0.4 : Math.PI }, { x: 0.48, w: 0.52, yaw: Math.PI / 2 }]} label={`${m.name}, shown twice`} /><IconBtn icon="rotate-ccw" label="Show it again" onPress={() => setAgain(again + 1)} style={p.replay} testID="ly1-again" /></View>
             <Rise k={id} from={6} style={k_.gap8}><T size={28} w={2}>{m.name}</T><T>{`${m.cues[0]}. ${m.cues[1]}.`}</T><Dose id={id} /><View style={k_.wrap}><SwapRow id={id} onSwap={setOpen} /><HurtLink id={id} /></View></Rise><Undo at="move" />
-            {s.moves.filter((x) => x !== id).map((x) => <Press key={x} onPress={() => setOpen(x)} label={`Show ${MOVES[x].name.toLowerCase()}`} testID={`ly1-move-${x}`} style={p.item}><View style={k_.fill}><T w={1}>{MOVES[x].name}</T><T size={16} color={c.soft}>{MUSCLES[MOVES[x].muscle].name}</T></View><T num color={c.soft} size={16}>{doseWords(s, x)}</T><Icon name="chevron-right" size={20} color={c.soft} /></Press>)}
+            {s.moves.filter((x) => x !== id).map((x) => <Press key={x} onPress={() => setOpen(x)} label={`Show ${inline(x)}`} testID={`ly1-move-${x}`} style={p.item}><View style={k_.fill}><T w={1}>{MOVES[x].name}</T><T size={16} color={c.soft}>{MUSCLES[MOVES[x].muscle].name}</T></View><T num color={c.soft} size={16}>{doseWords(s, x)}</T><Icon name="chevron-right" size={20} color={c.soft} /></Press>)}
           </>
         )}
       </ScrollView>

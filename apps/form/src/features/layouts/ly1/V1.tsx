@@ -28,7 +28,7 @@ export function V1() {
               <Plumb p={side} box={box} color={spot === 'head' ? c.accent : c.ink} />
               {LOOKS.map((l) => {
                 const at = l.view === 'side' ? side.ear.L : ([(front[JOINT[l.id]].L[0] + front[JOINT[l.id]].R[0]) / 2, front[JOINT[l.id]].L[1] + (l.id === 'feet' ? 10 : 0)] as const), on = spot === l.id, done = s.looks[l.id] !== null;
-                const x = l.view === 'side' ? at[0] : at[0] - (small ? 62 : 92);
+                const x = at[0] - (l.view === 'side' ? (small ? 44 : 66) : small ? 62 : 92);
                 return (
                   <Press key={l.id} onPress={() => setSpot(l.id)} testID={`ly1-spot-${l.id}`} label={`${l.name}${done ? ', answered' : ''}`} accessibilityState={{ selected: on }} style={[p.spot, { left: x - 23, top: at[1] - 23 }]}>
                     <View style={[p.mark, { borderColor: on ? c.accent : c.main, backgroundColor: done ? c.main : c.panel }, on && [p.markOn, { backgroundColor: done ? c.accent : c.panel }]]}>{done ? <Icon name="check" size={14} color={c.onMain} /> : null}</View>

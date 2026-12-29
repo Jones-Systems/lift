@@ -61,13 +61,14 @@ export function Pick({ label, on, onPress, testID, style, sub }: { label: string
   );
 }
 export function Stepper({ value, unit, name, onStep, testID, color }: { value: string; unit?: string; name: string; onStep: (by: 1 | -1) => void; testID?: string; color?: string }) {
+  const near = useFlow().wide < 390 ? k_.near : null;
   return (
-    <View style={k_.stepper}>
-      <IconBtn icon="minus" label={`Less, ${name}`} onPress={() => onStep(-1)} testID={testID && `${testID}-down`} />
-      <View accessible accessibilityLabel={`${name}: ${value} ${unit ?? ''}`} accessibilityLiveRegion="polite" testID={testID} style={k_.value}>
+    <View style={[k_.stepper, near && k_.close]}>
+      <IconBtn icon="minus" style={near} label={`Less, ${name}`} onPress={() => onStep(-1)} testID={testID && `${testID}-down`} />
+      <View accessible accessibilityLabel={`${name}: ${value} ${unit ?? ''}`} accessibilityLiveRegion="polite" testID={testID} style={[k_.value, near && k_.valueNear]}>
         <T size={24} num color={color} most={1.3} numberOfLines={1}>{value}{unit ? <T size={16} most={1.3} color={color}> {unit}</T> : null}</T>
       </View>
-      <IconBtn icon="plus" label={`More, ${name}`} onPress={() => onStep(1)} testID={testID && `${testID}-up`} />
+      <IconBtn icon="plus" style={near} label={`More, ${name}`} onPress={() => onStep(1)} testID={testID && `${testID}-up`} />
     </View>
   );
 }
@@ -181,16 +182,15 @@ export function SeeLink({ style, color }: { style?: StyleProp<ViewStyle>; color?
   const { see } = useFlow(), c = useLook();
   return <Press onPress={see} label={SEE.title} testID="ly1-see" style={[k_.link, style]}><Icon name="info" size={18} color={color ?? c.soft} /><T size={16} w={1} color={color ?? c.soft} most={1.6} style={k_.shrink}>{SEE.title}</T></Press>;
 }
-export const useScrollEnd = (key: unknown) => { const ref = useRef<ScrollView | null>(null); useEffect(() => { const t = setTimeout(() => ref.current?.scrollToEnd({ animated: true }), 60); return () => clearTimeout(t); }, [key]); return ref; };
 export const both = (f: (side: Side) => ReactNode) => SIDES.map(f);
 export { Icon, sideWord, useMemo };
 
 export const k_ = StyleSheet.create({
   fill: { flex: 1 }, shrink: { flexShrink: 1 }, centre: { textAlign: 'center' }, figures: { fontVariant: ['tabular-nums'] }, down: { opacity: 0.62 }, over: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none', overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'center' }, row8: { flexDirection: 'row', alignItems: 'center', gap: 8 }, row12: { flexDirection: 'row', gap: 12 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, gap8: { gap: 8 }, gap12: { gap: 12 }, gap16: { gap: 16 }, base: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  row8: { flexDirection: 'row', alignItems: 'center', gap: 8 }, row12: { flexDirection: 'row', gap: 12 }, between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, gap8: { gap: 8 }, gap12: { gap: 12 }, gap16: { gap: 16 }, base: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   btn: { minHeight: 56, borderRadius: 28, paddingHorizontal: 24, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }, btnSmall: { minHeight: 46, borderRadius: 23, paddingHorizontal: 18 }, bare: { minHeight: 44, paddingHorizontal: 10 },
   icon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }, pick: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 }, value: { minWidth: 60, alignItems: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 }, value: { minWidth: 60, alignItems: 'center' }, near: { width: 44, height: 44 }, close: { gap: 0 }, valueNear: { minWidth: 54 }, steppers: { gap: 4, flexWrap: 'wrap' },
   undo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44 }, undoBtn: { minHeight: 44, borderRadius: 22, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   cover: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end', zIndex: 50 }, sheet: { borderTopLeftRadius: 32, borderTopRightRadius: 32, overflow: 'hidden' }, sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 24, paddingRight: 16, paddingTop: 18, paddingBottom: 8 }, sheetBody: { paddingHorizontal: 24, gap: 16 },
   dot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 }, now: { borderRadius: 22, padding: 18 }, link: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },

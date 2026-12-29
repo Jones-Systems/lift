@@ -1,7 +1,7 @@
 // The rules every version shares. Run from apps/form: node --test src/features/layouts/ly1/ly1.check.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checked, COUNT_IDS, findingOf, LOOKS, MOVES, nextCount, nextLook, reduce, SCENES, sceneOf, SEE, SIDES, START } from './model.ts';
+import { againOn, checked, COUNT_IDS, findingOf, LOOKS, MOVES, nextCount, nextLook, reduce, SCENES, sceneOf, SEE, SIDES, START } from './model.ts';
 const run = (s, ...actions) => actions.reduce(reduce, s);
 
 test('the whole path can be walked from the first look to the next check', () => {
@@ -31,3 +31,10 @@ test('nothing here scores, blames or promises', () => {
   for (const no of ['!', 'score', 'bad ', 'poor', 'wrong side', 'fix ', 'cure', 'ugly', 'guarantee', 'pain-free', 'weak side']) assert.ok(!words.includes(no), no);
 });
 test('every named scene opens', () => { for (const name of SCENES) { const s = sceneOf(name); assert.ok(s.moves.length === 3 && COUNT_IDS.every((c) => SIDES.every((x) => x in s.counts[c])), name); } });
+
+test('the next check is always after today, in both rounds', () => {
+  const first = sceneOf('done'), second = reduce(first, { type: 'recheck' });
+  assert.equal(againOn(first), 'Tue, Jan 26');
+  assert.equal(againOn(second), 'Tue, Feb 23');
+  assert.equal(againOn(second, 2), 'Tue, Feb 9');
+});

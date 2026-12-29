@@ -6,7 +6,7 @@ import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 import { compare, Dose, Flags, Hurt, HurtLink, SwapRow } from './blocks';
 import { Body, Btn, Icon, IconBtn, k_, leanOf, Levels, Pick, Plumb, Press, Rise, sideColor, T, Undo, useCounter, useFlow, useGlide, useLook } from './kit';
-import { AGAIN, checked, COMMON, COUNT_IDS, COUNTS, countsDone, doseWords, extraMinutes, findingOf, LAST, lineOf, LOOKS, looksDone, lookOf, MOVES, nextCount, nextLook, PLACE_IDS, PLACES, SEE, sideWord, SIDES, WEEKS, type CountId, type LookId, type MoveId, type Pair, type Side } from './model';
+import { againOn, checked, COMMON, COUNT_IDS, COUNTS, countsDone, doseWords, extraMinutes, findingOf, LAST, lineOf, LOOKS, looksDone, lookOf, MOVES, nextCount, nextLook, PLACE_IDS, PLACES, SEE, sideWord, SIDES, WEEKS, type CountId, type LookId, type MoveId, type Pair, type Side } from './model';
 
 const TOP = 52, FOOT = 54, FROM = 44, GAP = 4;
 /** The number at one end of a line. It rises from the ground to its value. */
@@ -54,12 +54,12 @@ export function V4() {
       {past.map(([at, day]) => <T key={day} size={16} color={c.soft} most={1.15} centre style={[p.date, { left: x(at) - 40, top: floor + 14 }]}>{day}</T>)}
       <T size={16} w={1} color={c.main} most={1.15} centre style={[p.date, { left: x(today) - 40, top: floor + 14 }]}>Today</T>
       {WEEKS.map((w) => { const on = s.weeks === w; return (
-        <Press key={w} disabled={!planning && !on} onPress={() => act({ type: 'weeks', weeks: w })} label={`Check again in ${w} weeks, ${AGAIN[w]}`} accessibilityState={{ selected: on }} testID={`ly1-weeks-${w}`} style={[p.when, { left: x(today + w) - 24, top: floor - 24 }]}>
+        <Press key={w} disabled={!planning && !on} onPress={() => act({ type: 'weeks', weeks: w })} label={`Check again in ${w} weeks, ${againOn(s, w)}`} accessibilityState={{ selected: on }} testID={`ly1-weeks-${w}`} style={[p.when, { left: x(today + w) - 24, top: floor - 24 }]}>
           {on || planning ? <View style={[p.ring, { borderColor: on ? c.main : c.line, backgroundColor: on && planning ? c.main : c.bg }]}>{on && planning ? <Icon name="check" size={13} color={c.onMain} /> : null}</View> : null}
           {on ? null : planning ? <T size={16} color={c.soft} most={1.15}>{`${w} wk`}</T> : null}
         </Press>
       ); })}
-      <T size={16} w={planning ? 1 : 0} color={planning ? c.ink : c.soft} most={1.15} centre style={[p.date, { left: Math.min(wide - 88, x(today + s.weeks) - 40), top: floor + 14 }]}>{AGAIN[s.weeks].slice(5)}</T>
+      <T size={16} w={planning ? 1 : 0} color={planning ? c.ink : c.soft} most={1.15} centre style={[p.date, { left: Math.min(wide - 88, x(today + s.weeks) - 40), top: floor + 14 }]}>{againOn(s).slice(5)}</T>
       {counting || !all ? null : <View style={p.switch}>{COUNT_IDS.map((k) => <Press key={k} onPress={() => setShown(k)} label={COUNTS[k].name} accessibilityState={{ selected: id === k }} testID={`ly1-line-${k}`} style={[p.half, { backgroundColor: id === k ? c.panel : 'transparent' }]}><T size={16} w={1} most={1.15} color={id === k ? c.ink : c.soft}>{k === 'stand' ? 'One leg' : 'Heel raises'}</T></Press>)}</View>}
     </View>
   );
@@ -67,7 +67,7 @@ export function V4() {
     <View style={[p.card, { backgroundColor: c.panel }]}>
       <View style={big ? k_.gap8 : p.beside}>
         <View style={[p.person, big && p.personBig]}>
-          <Body style={k_.fill} pose={q ? 'stand' : now?.id === 'heel' ? 'heel' : 'hipstand'} mirror={q || !now ? true : now.side === 'L'} side={q ? 'both' : 'L'} lean={q ? leanOf(s) : {}} lit={q || !now ? [] : [now.id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: q?.view === 'side' ? Math.PI / 2 : q ? 0 : 0.2, zoom: q ? (q.view === 'side' ? 1 : 1.2) : now?.id === 'stand' ? 1.45 : 1.15 }]} label="You, from the side being asked about">
+          <Body style={k_.fill} pose={q ? 'stand' : now?.id === 'heel' ? 'heel' : 'hipstand'} mirror={q || !now ? true : now.side === 'L'} side={q ? 'both' : 'L'} lean={q ? leanOf(s) : {}} lit={q || !now ? [] : [now.id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: q?.view === 'side' ? Math.PI / 2 : q ? 0 : 0.2, zoom: big ? 1 : q ? (q.view === 'side' ? 1 : 1.2) : now?.id === 'stand' ? 1.45 : 1.15 }]} label="You, from the side being asked about">
             {([b], box) => q ? q.view === 'side' ? <Plumb p={b} box={box} /> : <Levels p={b} box={box} at={['shoulder', 'hip', 'knee']} reach={12} strong={look === 'shoulders' ? 'shoulder' : look === 'hips' ? 'hip' : look === 'knees' ? 'knee' : null} /> : null}
           </Body>
         </View>
@@ -92,7 +92,7 @@ export function V4() {
   ) : null;
   const plan = (
     <Rise style={k_.gap12}>
-      <View><T size={24} w={2}>{`${days.length} sessions before ${AGAIN[s.weeks].slice(5)}`}</T><T color={c.soft}>{extraMinutes(s) ? `${extraMinutes(s)} minutes each` : 'No extra time: they fit between your sets'}</T></View>
+      <View style={p.inset}><T size={24} w={2}>{`${days.length} sessions before ${againOn(s).slice(5)}`}</T><T color={c.soft}>{extraMinutes(s) ? `${extraMinutes(s)} minutes each` : 'No extra time: they fit between your sets'}</T></View>
       <Undo at="weeks" />
       <View style={k_.wrap}>{PLACE_IDS.map((k) => <Pick key={k} label={PLACES[k].short} on={s.place === k} onPress={() => act({ type: 'place', id: k })} testID={`ly1-place-${k}`} style={p.grow} />)}</View>
       <Undo at="place" /><Undo at="added" /><Hurt />
@@ -110,7 +110,7 @@ export function V4() {
   return (
     <View style={[k_.fill, { paddingTop: f.top }]}>
       <View style={p.top}>
-        <T size={24} w={2} style={k_.fill} accessibilityRole="header">{planning ? (s.added ? 'In your plan' : 'Until the next check') : 'Left and right, over time'}</T>
+        <T size={24} most={1.1} w={2} style={k_.fill} accessibilityRole="header">{planning ? (s.added ? 'In your plan' : 'Until the next check') : 'Left and right, over time'}</T>
         <IconBtn icon="info" label={SEE.title} bg="transparent" onPress={f.see} testID="ly1-see" />
       </View>
       {big ? null : drawing}
@@ -118,11 +118,16 @@ export function V4() {
         {big ? <View style={p.wideOut}>{drawing}</View> : null}
         {check}
         {stage === 'noticed' ? (
-          <Rise style={[k_.gap12, k_.fill]}>
+          <Rise style={[k_.gap12, p.fills, p.inset]}>
             <T size={small ? 26 : 30} w={2}>{two ? compare(s).title : finding.title}</T>
-            <T size={18} color={c.soft}>{finding.gap ? (two ? compare(s).line : `${finding.gap} ${finding.count === 'stand' ? 'seconds' : 'reps'} between left and right. It was ${Math.abs((s.before[finding.count].L ?? 0) - (s.before[finding.count].R ?? 0))} on ${LAST}.`) : 'Left and right are close enough to train as they are.'}</T>
-            {why || big || small || finding.key === 'close' ? null : <View style={p.where}><Body style={k_.fill} pose="stand" mirror fade lean={leanOf(s)} lit={[finding.key]} side={finding.side ?? 'both'} shots={[{ yaw: finding.key === 'neck' ? 1.1 : Math.PI * 0.86, at: finding.key === 'calf' ? 0.42 : finding.key === 'hip' ? 1.24 : 1.36, zoom: finding.key === 'hip' ? 1.45 : 1.75 }]} label={`${finding.short}, shown on the body`} /></View>}
-            {why ? <Rise style={[p.card, p.why, { backgroundColor: c.panel }]}><T>{finding.why}</T><T size={16} color={c.soft}>{COMMON}</T><Flags /></Rise> : <Btn kind="quiet" small label="Why this happens" onPress={() => setWhy(true)} testID="ly1-why" style={p.start} />}
+            <View style={big ? k_.gap12 : [p.result, why ? null : p.fills]}>
+              <View style={[k_.gap12, big ? null : k_.fill]}>
+                <T size={18} color={c.soft}>{finding.gap ? (two ? compare(s).line : `${finding.gap} ${finding.count === 'stand' ? 'seconds' : 'reps'} between left and right. It was ${Math.abs((s.before[finding.count].L ?? 0) - (s.before[finding.count].R ?? 0))} on ${LAST}.`) : 'Left and right are close enough to train as they are.'}</T>
+                {why ? null : <Btn kind="quiet" small label="Why this happens" onPress={() => setWhy(true)} testID="ly1-why" style={p.start} />}
+              </View>
+              {why || big || finding.key === 'close' ? null : <View style={p.where}><Body style={k_.fill} pose="stand" mirror lean={leanOf(s)} lit={[finding.key]} side={finding.side ?? 'both'} shots={[{ yaw: finding.key === 'neck' ? 1.1 : Math.PI * 0.86, zoom: small ? 1.05 : 1.2 }]} label={`${finding.short}, shown on the body`} /></View>}
+            </View>
+            {why ? <Rise style={[p.card, p.why, { backgroundColor: c.panel }]}><T>{finding.why}</T><T size={16} color={c.soft}>{COMMON}</T><Flags /></Rise> : null}
           </Rise>
         ) : null}
         {planning ? plan : null}
@@ -142,6 +147,6 @@ const p = StyleSheet.create({
   today: { position: 'absolute', top: 4, borderRadius: 27 }, spot: { position: 'absolute', width: 0, height: 0 }, dot: { position: 'absolute', left: -9, top: -9, width: 18, height: 18, borderRadius: 9, borderWidth: 3 }, label: { position: 'absolute', left: -24, width: 48 }, words: { position: 'absolute', left: 34, flexDirection: 'row', alignItems: 'baseline', gap: 5 },
   date: { position: 'absolute', width: 80 }, tick: { position: 'absolute', width: 7, height: 7, borderRadius: 4 }, when: { position: 'absolute', width: 48, minHeight: 48, alignItems: 'center', paddingTop: 13, gap: 7 }, ring: { width: 22, height: 22, borderRadius: 11, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' }, cover: { position: 'absolute', left: 22, top: 60, minHeight: 48, gap: 2 },
   switch: { position: 'absolute', right: 14, top: 0, flexDirection: 'row' }, half: { minHeight: 44, borderRadius: 22, paddingHorizontal: 14, justifyContent: 'center' },
-  card: { borderRadius: 30, padding: 16, gap: 10, flexGrow: 1 }, list: { paddingVertical: 6, gap: 0, flexGrow: 0 }, why: { flexGrow: 0 }, where: { flex: 1, minHeight: 150 }, beside: { flexDirection: 'row', gap: 12, flexGrow: 1 }, person: { flex: 0.8, minHeight: 270 }, personBig: { flex: 0, height: 300 }, ask: { flex: 1, gap: 12, justifyContent: 'center' }, did: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }, last: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 1 },
-  grow: { flexGrow: 1, paddingHorizontal: 12 }, move: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', minHeight: 56, columnGap: 10 }, detail: { gap: 10, paddingBottom: 10 }, film: { height: 210 }, start: { alignSelf: 'flex-start' }, foot: { paddingHorizontal: 22, paddingTop: 8 },
+  card: { borderRadius: 30, padding: 16, gap: 10, flexGrow: 1 }, list: { paddingVertical: 6, gap: 0, flexGrow: 0 }, why: { flexGrow: 0 }, where: { flex: 0.8, minHeight: 170 }, result: { flexDirection: 'row', gap: 12 }, fills: { flexGrow: 1 }, beside: { flexDirection: 'row', gap: 12, flexGrow: 1 }, person: { flex: 0.8, minHeight: 270 }, personBig: { flex: 0, minHeight: 0, height: 210 }, ask: { flex: 1, gap: 12, justifyContent: 'center' }, did: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 44 }, last: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, flexShrink: 1 },
+  grow: { flexGrow: 1, paddingHorizontal: 12 }, move: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', minHeight: 56, columnGap: 10 }, detail: { gap: 10, paddingBottom: 10 }, film: { height: 210 }, start: { alignSelf: 'flex-start' }, inset: { paddingHorizontal: 6 }, foot: { paddingHorizontal: 22, paddingTop: 8 },
 });

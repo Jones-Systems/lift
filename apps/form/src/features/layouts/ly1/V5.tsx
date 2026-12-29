@@ -3,8 +3,8 @@
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { compare, Dose, HurtLink, PlaceRow } from './blocks';
-import { Bar, Body, Btn, Icon, IconBtn, k_, leanOf, Pick, Press, Rise, SeeLink, sideColor, T, Undo, unitOf, useCounter, useFlow, useLook } from './kit';
-import { AGAIN, COMMON, COUNTS, countsDone, extraMinutes, findingOf, gapOf, lineOf, lookOf, looksDone, lower, MOVES, MUSCLE_IDS, MUSCLES, other, placeWords, sideWord, SIDES, type CountId, type LookId, type MoveId, type MuscleId, type State } from './model';
+import { Bar, Body, Btn, Icon, IconBtn, k_, leanOf, Pick, Press, Rise, SeeLink, sideColor, T, Undo, useCounter, useFlow, useLook } from './kit';
+import { againOn, COMMON, COUNTS, countsDone, extraMinutes, findingOf, gapOf, lineOf, lookOf, looksDone, lower, inline, MOVES, MUSCLE_IDS, MUSCLES, other, placeWords, sideWord, SIDES, type CountId, type LookId, type MoveId, type MuscleId, type State } from './model';
 import type { Shot } from './person/types';
 
 const PAGE: Record<MuscleId, Readonly<{ look: LookId; count: CountId | null; move: MoveId; shot: Shot; big: Shot }>> = {
@@ -31,10 +31,10 @@ export function V5() {
         <Press accessibilityRole="tab" onPress={() => go(4)} label={`My set, ${mine.length} exercises`} accessibilityState={{ selected: at === 4 }} testID="ly1-tab-set" style={p.tab}><View style={[p.badge, { backgroundColor: at === 4 ? c.main : c.tint }]}><T size={16} w={1} num color={at === 4 ? c.onMain : c.ink} most={1.25}>{mine.length}</T></View></Press>
       </View>
       <View style={k_.fill} onLayout={(e) => setHigh(e.nativeEvent.layout.height)}>
-        {page ? <View style={[p.stage, { height: f.small ? 236 : 400 }]}><Closeup m={page} /></View> : null}
+        {page ? <View style={[p.stage, { height: f.small ? 200 : 400 }]}><Closeup m={page} /></View> : null}
         <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} contentOffset={{ x: at * wide, y: 0 }} contentContainerStyle={{ height: high }} scrollEventThrottle={32} onScroll={(e) => { const i = Math.round(e.nativeEvent.contentOffset.x / wide); if (i !== at && i >= 0 && i < 5) setAt(i); }} style={k_.fill} testID="ly1-strip">
-          {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide }}><View style={{ height: f.small ? 236 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
-          <View style={{ width: wide }}><SetPage mine={mine} flip={flip} go={go} /></View>
+          {MUSCLE_IDS.map((m) => <View key={m} style={{ width: wide, height: high }}><View style={{ height: f.small ? 200 : 400 }} pointerEvents="none" /><MusclePage m={m} on={has(PAGE[m].move)} flip={() => flip(PAGE[m].move)} next={() => go(MUSCLE_IDS.indexOf(m) + 1)} /></View>)}
+          <View style={{ width: wide, height: high }}><SetPage mine={mine} flip={flip} go={go} /></View>
         </ScrollView>
       </View>
     </View>
@@ -71,7 +71,7 @@ function MusclePage({ m, on, flip, next }: { m: MuscleId; on: boolean; flip: () 
         </View>
       ) : null}
       {why ? <Rise><T size={16} color={c.soft}>{COMMON}</T></Rise> : null}
-      {done ? <View style={k_.row8}><Btn kind={on ? 'quiet' : 'main'} icon={on ? 'check' : 'plus'} label={on ? 'In my set' : `Add ${MOVES[g.move].name.toLowerCase()}`} onPress={flip} style={k_.fill} testID={`ly1-add-${m}`} /><IconBtn icon="arrow-right" label="Next muscle" onPress={next} style={p.next} testID="ly1-next" /></View> : null}
+      {done ? <View style={k_.row8}><Btn kind={on ? 'quiet' : 'main'} icon={on ? 'check' : 'plus'} label={on ? 'In my set' : `Add ${inline(g.move)}`} onPress={flip} style={k_.fill} testID={`ly1-add-${m}`} /><IconBtn icon="arrow-right" label="Next muscle" onPress={next} style={p.next} testID="ly1-next" /></View> : null}
       <View style={k_.between}><SeeLink style={k_.shrink} />{!why && done ? <Btn kind="bare" label="Is that normal?" onPress={() => setWhy(true)} testID="ly1-why" /> : null}</View>
     </ScrollView>
   );
@@ -83,12 +83,12 @@ function SetPage({ mine, flip, go }: { mine: readonly MoveId[]; flip: (id: MoveI
     <View style={k_.fill}>
       <ScrollView contentContainerStyle={p.set}>
         <T size={28} w={2}>{two ? compare(s).title : done ? 'In your plan' : mine.length ? 'My set' : 'Nothing in your set yet'}</T>
-        {done ? <T color={c.soft}>{`${placeWords(s)}, ${extraMinutes(full) ? `+${extraMinutes(full)} min` : 'no extra time'}. Next check ${AGAIN[s.weeks]}.`}</T> : !mine.length ? <><T color={c.soft}>{count ? `${findingOf(s).title}. Its page has one exercise for it.` : 'Check a muscle, then add its exercise from the same page.'}</T><Btn label="Start with the hip" onPress={() => go(0)} testID="ly1-first" /></> : null}
-        {mine.map((id) => <View key={id} style={[p.item, { backgroundColor: c.panel }]}><View style={k_.between}><Press onPress={() => setOpen(open === id ? null : id)} label={`${MOVES[id].name}, change`} accessibilityState={{ expanded: open === id }} testID={`ly1-move-${id}`} style={[k_.fill, p.itemName]}><T size={18} w={1}>{MOVES[id].name}</T><T size={16} color={c.soft}>{MOVES[id].cues[0]}</T></Press><IconBtn icon="x" size={18} label={`Take out ${MOVES[id].name.toLowerCase()}`} bg="transparent" onPress={() => flip(id)} testID={`ly1-drop-${id}`} /></View>{open === id ? <Rise><Dose id={id} /><HurtLink id={id} /></Rise> : null}</View>)}
+        {done ? <T color={c.soft}>{`${placeWords(s)}, ${extraMinutes(full) ? `+${extraMinutes(full)} min` : 'no extra time'}. Next check ${againOn(s)}.`}</T> : !mine.length ? <><T color={c.soft}>{count ? `${findingOf(s).title}. Its page has one exercise for it.` : 'Check a muscle, then add its exercise from the same page.'}</T><Btn label="Start with the hip" onPress={() => go(0)} testID="ly1-first" /></> : null}
+        {mine.map((id) => <View key={id} style={[p.item, { backgroundColor: c.panel }]}><View style={k_.between}><Press onPress={() => setOpen(open === id ? null : id)} label={`${MOVES[id].name}, change`} accessibilityState={{ expanded: open === id }} testID={`ly1-move-${id}`} style={[k_.fill, p.itemName]}><T size={18} w={1}>{MOVES[id].name}</T><T size={16} color={c.soft}>{MOVES[id].cues[0]}</T></Press><IconBtn icon="x" size={18} label={`Take out ${inline(id)}`} bg="transparent" onPress={() => flip(id)} testID={`ly1-drop-${id}`} /></View>{open === id ? <Rise><Dose id={id} /><HurtLink id={id} /></Rise> : null}</View>)}
         {MUSCLE_IDS.some((m) => !mine.includes(PAGE[m].move)) && mine.length ? <View style={k_.wrap}>{MUSCLE_IDS.filter((m) => !mine.includes(PAGE[m].move)).map((m) => <Btn key={m} small kind="quiet" icon="plus" label={MOVES[PAGE[m].move].name} onPress={() => flip(PAGE[m].move)} testID={`ly1-put-${m}`} />)}</View> : null}
         {mine.length && !done ? <><PlaceRow /><Undo at="place" /><Undo at="added" /></> : null}
       </ScrollView>
-      {mine.length ? <View style={[p.foot, { paddingBottom: f.bottom }]}>{done ? <View style={k_.row8}><Btn kind="quiet" label="Change" onPress={() => act({ type: 'step', to: 'place' })} style={k_.fill} testID="ly1-change" /><Btn label="Check again now" onPress={() => { act({ type: 'recheck' }); go(0); }} style={k_.fill} testID="ly1-recheck" /></View> : <Btn label="Add to my plan" onPress={save} testID="ly1-commit" />}</View> : null}
+      {mine.length ? <View style={[p.foot, { paddingBottom: f.bottom }]}>{done ? <View style={k_.row8}><Btn kind="quiet" label="Change" onPress={() => act({ type: 'step', to: 'place' })} style={k_.fill} testID="ly1-change" /><Btn label="Check again" onPress={() => { act({ type: 'recheck' }); go(0); }} style={k_.fill} testID="ly1-recheck" /></View> : <Btn label="Add to my plan" onPress={save} testID="ly1-commit" />}</View> : null}
     </View>
   );
 }

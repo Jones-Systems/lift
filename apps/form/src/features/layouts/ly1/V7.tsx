@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { compare, Dose, Hurt, HurtLink, SwapRow } from './blocks';
 import { Body, Btn, both, Icon, k_, leanOf, Press, Rise, SeeLink, sideColor, T, Undo, unitOf, useCounter, useFlow, useLook } from './kit';
-import { AGAIN, checked, COMMON, COUNT_IDS, COUNTS, countsDone, doseWords, extraMinutes, findingOf, LOOKS, looksDone, MOVES, MUSCLES, PLACE_IDS, PLACES, sideWord, WEEK, type Answer, type LookId, type MoveId } from './model';
+import { againOn, checked, COMMON, COUNT_IDS, COUNTS, countsDone, doseWords, extraMinutes, findingOf, LOOKS, looksDone, MOVES, MUSCLES, PLACE_IDS, PLACES, sideWord, WEEK, type Answer, type LookId, type MoveId } from './model';
 
 const LIFTS: Record<string, string> = { 'Back squat': '3 × 8, 40 kg', 'Romanian deadlift': '3 × 10, 35 kg', 'Reverse lunge': '3 × 10, 12 kg', 'Calf raise': '2 × 12, 16 kg' };
 const TODAY_LIFTS = [...WEEK[0].lifts, 'Calf raise'], MINUTES = 48;
@@ -54,8 +54,8 @@ export function V7() {
         {planned && s.place === 'warmup' ? s.moves.map((id) => insert(id, 'Before the first lift')) : null}
         {TODAY_LIFTS.map((lift, i) => { const uses = planned && carry && MOVES[cueMove].lifts.includes(lift); return (
           <View key={lift} style={k_.gap8}>
-            <View style={p.lift}><T size={16} num color={c.soft} style={p.no}>{i + 1}</T><View style={k_.fill}><T size={18} w={1}>{lift}</T>{uses ? <Rise><T size={16} color={c.accent} w={1}>{cue}</T></Rise> : null}</View><T size={16} num color={c.soft}>{LIFTS[lift]}</T></View>
-            {attached(lift).map((id) => insert(id, `While you rest from the ${lift.toLowerCase()}`))}
+            <View style={p.lift}><T size={16} num color={c.soft} style={p.no}>{i + 1}</T><View style={k_.fill}><T size={18} w={1}>{lift}</T>{f.big ? <T size={16} num color={c.soft}>{LIFTS[lift]}</T> : null}{uses ? <Rise><T size={16} color={c.accent} w={1}>{cue}</T></Rise> : null}</View>{f.big ? null : <T size={16} num color={c.soft}>{LIFTS[lift]}</T>}</View>
+            {attached(lift).map((id) => insert(id, `While you rest from the ${lift.startsWith('Romanian') ? lift : lift.toLowerCase()}`))}
           </View>
         ); })}
         {planned && s.place === 'snack' ? <Rise style={k_.gap8}><T size={16} color={c.soft} style={p.apart}>Weekdays at 12:30</T>{s.moves.map((id) => insert(id, MUSCLES[MOVES[id].muscle].name))}</Rise> : null}
@@ -63,7 +63,7 @@ export function V7() {
       </ScrollView>
       <View style={[p.foot, { paddingBottom: f.bottom }]}>
         {!planned ? all ? <Btn label="Slot in three small exercises" onPress={() => { setSeen(true); setOpen(false); act({ type: 'step', to: 'moves' }); }} testID="ly1-next" /> : open ? <Btn kind="quiet" label="Lift without the check" onPress={() => setOpen(false)} testID="ly1-skip" /> : <Btn label="Check first, two minutes" onPress={() => setOpen(true)} testID="ly1-check" />
-          : s.added && !two ? <><T size={16} centre color={c.soft}>{`Kept for ${s.place === 'snack' ? 'weekdays' : 'Tue, Thu and Sat'}. Next check ${AGAIN[s.weeks]}.`}</T><View style={k_.row8}><Btn kind="quiet" label="Take out" onPress={() => act({ type: 'remove' })} style={k_.fill} testID="ly1-remove" /><Btn label="Check again" onPress={() => { setSeen(false); setWhy(false); setOpen(true); setMove(null); act({ type: 'recheck' }); }} style={k_.fill} testID="ly1-recheck" /></View></>
+          : s.added && (!two || s.step === 'done') ? <><T size={16} centre color={c.soft}>{`Kept for ${s.place === 'snack' ? 'weekdays' : 'Tue, Thu and Sat'}. Next check ${againOn(s)}.`}</T><View style={k_.row8}><Btn kind="quiet" label="Take out" onPress={() => act({ type: 'remove' })} style={k_.fill} testID="ly1-remove" /><Btn label="Check again" onPress={() => { setSeen(false); setWhy(false); setOpen(true); setMove(null); act({ type: 'recheck' }); }} style={k_.fill} testID="ly1-recheck" /></View></>
             : <Btn label={s.place === 'snack' ? 'Keep as a snack' : 'Keep in my workouts'} onPress={() => { setMove(null); act({ type: 'commit' }); }} testID="ly1-commit" />}
       </View>
     </View>

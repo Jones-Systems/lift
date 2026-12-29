@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, StyleSheet, View } from 'react-native';
 import { compare, Dose, PlaceRow } from './blocks';
 import { Body, Btn, Icon, IconBtn, k_, leanOf, Levels, Plumb, Press, Rise, SeeLink, STEEL, T, Undo, unitOf, useCounter, useFlow, useLook, type Theme } from './kit';
-import { AGAIN, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, extraMinutes, findingOf, LAST, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, SIDES, spares, type LookId } from './model';
+import { againOn, COMMON, COUNT_IDS, COUNTS, countsDone, doseOf, extraMinutes, findingOf, LAST, inline, LOOKS, lookOf, looksDone, MOVES, MUSCLES, nextCount, nextLook, placeWords, sideWord, SIDES, spares, type LookId } from './model';
 import type { Shot } from './person/types';
 
 /** The one full-screen tone, for the moments someone is moving. Dark words stay readable on it. */
@@ -50,7 +50,7 @@ export function V9() {
           <View style={k_.fill}>
             <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${count}`} style={p.behind}>{[count > 9 ? `${Math.floor(count / 10)}` : ' ', `${count % 10}`].map((digit, i) => <T key={i} size={small ? 210 : 280} num most={1} color={DOING.number}>{digit}</T>)}</View>
             <Body style={k_.fill} pose={now.id === 'stand' ? 'hipstand' : 'heel'} mirror={now.side === 'L'} side="L" lit={[now.id === 'stand' ? 'hip' : 'calf']} shots={[{ yaw: now.id === 'stand' ? 0.18 : 1.2, zoom: 1.04 }]} label={COUNTS[now.id].name} />
-            {counter.running ? null : <T size={16} w={1} color={DOING.soft} style={p.lastly}>{`${LAST}, ${unitOf(now.id, 2) === 's' ? 'seconds' : 'reps'}`}</T>}
+            {counter.running ? null : <T size={16} most={1.2} w={1} color={DOING.soft} style={p.lastly}>{`${LAST}, ${unitOf(now.id, 2) === 's' ? 'seconds' : 'reps'}`}</T>}
           </View>
           <View style={[p.foot, { paddingBottom: f.bottom + 4 }]}>
             <Rise k={now.id + now.side} from={14}><T size={small ? 28 : 36} w={2} centre color={ink}>{`${sideWord(now.side)} leg`}</T><T centre color={soft}>{COUNTS[now.id].how}</T></Rise>
@@ -76,12 +76,12 @@ export function V9() {
             <Rise k={move.id} from={14}><T size={small ? 28 : 36} w={2} centre color={ink}>{move.name}</T><T centre color={soft}>{`${MUSCLES[move.muscle].name}. ${move.cues[1]}.`}</T></Rise>
             <Dose id={move.id} style={p.middle} /><Undo at="move" />
             <View style={k_.row8}><Btn kind="quiet" icon={live ? 'x' : 'play'} label={live ? 'Stills' : 'Play'} a11y={live ? 'Show the three moments' : 'Play the movement'} onPress={() => setLive(live ? 0 : 1)} style={[p.wide, plain, p.slim]} testID="ly1-play" /><Btn label={at >= s.moves.length - 1 ? 'Choose when' : 'Next'} onPress={() => { setLive(0); if (at >= s.moves.length - 1) act({ type: 'step', to: 'place' }); else setAt(at + 1); }} style={[p.wide, k_.fill]} testID="ly1-next" /></View>
-            <View style={k_.between}>{spares(s)[0] ? <Btn kind="bare" label={`Swap for ${MOVES[spares(s)[0]].name.toLowerCase()}`} onPress={() => act({ type: 'swap', from: move.id, to: spares(s)[0] })} testID="ly1-swap" /> : <View />}<Btn kind="bare" label="This hurts" onPress={() => { act({ type: 'hurt', id: move.id }); setAt(0); f.see(); }} testID="ly1-hurt" /></View>
+            <View style={k_.between}>{spares(s)[0] ? <Btn kind="bare" label={`Swap for ${inline(spares(s)[0])}`} onPress={() => act({ type: 'swap', from: move.id, to: spares(s)[0] })} testID="ly1-swap" /> : <View />}<Btn kind="bare" label="This hurts" onPress={() => { act({ type: 'hurt', id: move.id }); setAt(0); f.see(); }} testID="ly1-hurt" /></View>
           </View>
         </>
       ) : (
         <>
-          <ScrollView contentContainerStyle={[p.page, { minWidth: wide }]}>{stage === 'place' ? <><T size={36} w={2}>When will you do them?</T><PlaceRow /><Undo at="place" /><Undo at="added" /></> : <><T size={36} w={2}>{`${s.moves.length} exercises are in your plan`}</T><T size={20} color={soft}>{`${placeWords(s)}, ${extraMinutes(s) ? `${extraMinutes(s)} more minutes` : 'no extra time'}.`}</T><View style={[p.note, { backgroundColor: DOING.bg }]}><Icon name="calendar" size={22} color={DOING.ink} /><T w={1} color={DOING.ink} style={k_.shrink}>{`Next check ${AGAIN[s.weeks]}`}</T></View><SeeLink /></>}</ScrollView>
+          <ScrollView contentContainerStyle={[p.page, { minWidth: wide }]}>{stage === 'place' ? <><T size={36} w={2}>When will you do them?</T><PlaceRow /><Undo at="place" /><Undo at="added" /></> : <><T size={36} w={2}>{`${s.moves.length} exercises are in your plan`}</T><T size={20} color={soft}>{`${placeWords(s)}, ${extraMinutes(s) ? `${extraMinutes(s)} more minutes` : 'no extra time'}.`}</T><View style={[p.note, { backgroundColor: DOING.bg }]}><Icon name="calendar" size={22} color={DOING.ink} /><T w={1} color={DOING.ink} style={k_.shrink}>{`Next check ${againOn(s)}`}</T></View><SeeLink /></>}</ScrollView>
           <View style={[p.foot, { paddingBottom: f.bottom + 4 }]}>{stage === 'place' ? <Btn label="Add to my plan" onPress={() => act({ type: 'commit' })} style={p.wide} testID="ly1-next" /> : <><Btn kind="quiet" label="Change something" onPress={() => { setAt(0); act({ type: 'step', to: 'moves' }); }} style={[p.wide, plain]} testID="ly1-change" /><Btn label="Check again now" onPress={() => { setWhy(false); act({ type: 'recheck' }); }} style={p.wide} testID="ly1-recheck" /></>}</View>
         </>
       )}

@@ -30,7 +30,7 @@ const SWAPS: readonly (readonly [string, string])[] = [
 /** Hands the renderer a see-through canvas whose shaders draw this look. */
 export function clearCanvas(): HTMLCanvasElement {
   const canvas = document.createElement('canvas'), real = canvas.getContext.bind(canvas) as (kind: string, options?: object) => unknown;
-  let ready: WebGL2RenderingContext | null = null;
+  let ready: WebGL2RenderingContext | null = null, sent = false;
   const missing = new Set(SWAPS.map(([from]) => from));
   canvas.getContext = ((kind: string, options?: object) => {
     if (ready) return ready;
@@ -38,12 +38,12 @@ export function clearCanvas(): HTMLCanvasElement {
     if (!gl) return null;
     const send = gl.shaderSource.bind(gl);
     gl.shaderSource = (shader, source) => {
-      let text = source;
+      let text = source; sent = true;
       for (const [from, to] of SWAPS) if (text.includes(from)) { text = text.replaceAll(from, to); missing.delete(from); }
       send(shader, text);
     };
     ready = gl; return gl;
   }) as typeof canvas.getContext;
-  window.setTimeout(() => { if (ready && missing.size) console.warn('The plain look no longer matches the shared renderer', [...missing]); }, 8000);
+  window.setTimeout(() => { if (sent && missing.size) console.warn('The plain look no longer matches the shared renderer', [...missing]); }, 8000);
   return canvas;
 }

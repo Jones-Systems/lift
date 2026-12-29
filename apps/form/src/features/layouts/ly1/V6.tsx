@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { compare } from './blocks';
 import { Bar, Body, Btn, Icon, IconBtn, k_, leanOf, Levels, Pick, Plumb, Press, Rise, sideColor, T, Undo, unitOf, useCounter, useFlow, useLook } from './kit';
-import { AGAIN, checked, COMMON, COUNT_IDS, COUNTS, doseWords, extraMinutes, findingOf, lineOf, LOOKS, looksDone, MOVES, nextCount, nextLook, placeWords, SEE, sideWord, SIDES, spares, type Action, type Answer, type LookId, type State } from './model';
+import { againOn, checked, COMMON, COUNT_IDS, COUNTS, doseWords, extraMinutes, findingOf, lineOf, inline, LOOKS, looksDone, MOVES, nextCount, nextLook, placeWords, SEE, sideWord, SIDES, spares, type Action, type Answer, type LookId, type State } from './model';
 
 type Talk = Readonly<{ me: string; coach: string }>;
 type Option = Readonly<{ label: string; id: string; onPress: () => void }>;
@@ -20,7 +20,7 @@ export function hear(text: string, s: State): Readonly<{ acts: readonly Action[]
   } else if (next) { const n = Number.parseInt(w.replace(/\D+/g, ' ').trim(), 10); if (Number.isFinite(n)) return { acts: [{ type: 'count', ...next, n }] }; }
   if (checked(s)) {
     if (has('why', 'how come', 'normal')) return { acts: [], say: `${findingOf(s).why} ${COMMON}` };
-    if (has('swap', 'different', 'instead', 'other')) { const to = spares(s)[0], from = s.moves[s.moves.length - 1]; if (to) return { acts: [{ type: 'step', to: 'moves' }, { type: 'swap', from, to }], say: `${MOVES[to].name} is in, ${MOVES[from].name.toLowerCase()} is out.` }; }
+    if (has('swap', 'different', 'instead', 'other')) { const to = spares(s)[0], from = s.moves[s.moves.length - 1]; if (to) return { acts: [{ type: 'step', to: 'moves' }, { type: 'swap', from, to }], say: `${MOVES[to].name} is in, ${inline(from)} is out.` }; }
     if (has('snack', 'lunch')) return { acts: [{ type: 'place', id: 'snack' }], say: 'As a snack, weekdays at 12:30.' };
     if (has('warm')) return { acts: [{ type: 'place', id: 'warmup' }], say: 'In your warm-ups.' };
     if (has('rest', 'between')) return { acts: [{ type: 'place', id: 'rests' }], say: 'Between your sets. No extra time.' };
@@ -81,9 +81,9 @@ export function V6() {
         {after && stage !== 'noticed' ? <><Me label={stage === 'why' ? 'Why is that?' : 'What can I do?'} />
           {stage === 'why' ? <Coach k="why"><T>{finding.why}</T><T size={16} color={c.soft}>{COMMON}</T></Coach> : <Coach k="moves"><T>{`${s.moves.length} small exercises. Tap one to see it.`}</T>
             {stage === 'moves' ? <View style={{ height: high }}><Body style={k_.fill} pose={shown} play again={again} lit={[MOVES[shown].muscle]} mirror shots={[{ w: 0.5, yaw: shown === 'chin' ? 0.4 : Math.PI * 0.85 }, { x: 0.5, w: 0.5, yaw: Math.PI / 2 }]} label={`${MOVES[shown].name}, shown twice`} /></View> : null}
-            {s.moves.map((id) => <Press key={id} onPress={() => { setShowing(id); setAgain(again + 1); if (stage !== 'moves') to('moves'); }} label={`${MOVES[id].name}, ${doseWords(s, id)}`} accessibilityState={{ selected: shown === id }} testID={`ly1-move-${id}`} style={[p.move, stage === 'moves' && shown === id && { backgroundColor: c.tint }]}><View style={k_.fill}><T w={1}>{MOVES[id].name}</T>{stage === 'moves' && shown === id ? <T size={16} color={c.soft}>{MOVES[id].cues[1]}</T> : null}</View><T size={16} num color={c.soft}>{doseWords(s, id)}</T></Press>)}<Undo at="move" /></Coach>}</> : null}
+            {s.moves.map((id) => <Press key={id} onPress={() => { setShowing(id); setAgain(again + 1); if (stage !== 'moves') to('moves'); }} label={`${MOVES[id].name}, ${doseWords(s, id)}`} accessibilityState={{ selected: shown === id }} testID={`ly1-move-${id}`} style={[p.move, big && p.stacked, stage === 'moves' && shown === id && { backgroundColor: c.tint }]}><View style={big ? null : k_.fill}><T w={1}>{MOVES[id].name}</T>{stage === 'moves' && shown === id ? <T size={16} color={c.soft}>{MOVES[id].cues[1]}</T> : null}</View><T size={16} num color={c.soft}>{doseWords(s, id)}</T></Press>)}<Undo at="move" /></Coach>}</> : null}
         {stage === 'place' || stage === 'done' ? <><Me label="Looks good" /><Coach k="place"><T>{`Where should they go? In a warm-up they take ${extraMinutes({ ...s, place: 'warmup' })} minutes. Between sets they take none.`}</T></Coach></> : null}
-        {stage === 'done' ? <><Me label={placeWords(s)} /><Coach k={`done-${s.place}`}><T>{`Done. I’ll ask about the check again on ${AGAIN[s.weeks]}. If something hurts, tell me and we stop that one.`}</T></Coach></> : null}
+        {stage === 'done' ? <><Me label={placeWords(s)} /><Coach k={`done-${s.place}`}><T>{`Done. I’ll ask about the check again on ${againOn(s)}. If something hurts, tell me and we stop that one.`}</T></Coach></> : null}
         {talk.map((x, i) => <View key={`${i}${x.me}`} style={k_.gap8}><Me label={x.me} /><Coach><T>{x.coach}</T></Coach></View>)}
         <Undo at="place" /><Undo at="added" />
       </ScrollView>
@@ -99,6 +99,6 @@ export function V6() {
 }
 const p = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', paddingLeft: 22, paddingRight: 12, paddingBottom: 8 }, list: { paddingHorizontal: 18, paddingVertical: 8, gap: 10 }, coach: { gap: 8, paddingRight: 24, paddingVertical: 4 }, me: { alignSelf: 'flex-end', maxWidth: '82%', minHeight: 44, borderRadius: 22, borderBottomRightRadius: 8, paddingHorizontal: 16, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  live: { flexDirection: 'row', alignItems: 'center' }, clock: { flex: 1, alignItems: 'flex-start' }, row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, side: { minWidth: 44 }, move: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 20, paddingHorizontal: 12, marginHorizontal: -12, paddingVertical: 6 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start', gap: 2 }, live: { flexDirection: 'row', alignItems: 'center' }, clock: { flex: 1, alignItems: 'flex-start' }, row: { flexDirection: 'row', alignItems: 'center', gap: 10 }, side: { minWidth: 44 }, move: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, borderRadius: 20, paddingHorizontal: 12, marginHorizontal: -12, paddingVertical: 6 },
   foot: { paddingHorizontal: 16, paddingTop: 14, gap: 12, borderTopLeftRadius: 30, borderTopRightRadius: 30 }, option: { minHeight: 48, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10, justifyContent: 'center', flexGrow: 1, alignItems: 'center' }, box: { flexDirection: 'row', alignItems: 'center', borderRadius: 28, paddingLeft: 18, paddingRight: 5, minHeight: 56 }, input: { flex: 1, minWidth: 0, minHeight: 46, fontFamily: 'AtkinsonNext400', ...({ outlineStyle: 'none' } as object) },
 });

@@ -42,6 +42,8 @@ export const MOVES: Record<MoveId, Move> = {
   yraise: { id: 'yraise', name: 'Y raise', short: 'Y raise', muscle: 'blade', sets: 2, n: 8, unit: 'reps', step: 1, each: false, min: 1, cues: ['Thumbs up, arms in a wide Y', 'Shoulder blades slide down as you reach'], lifts: ['Overhead press', 'Bent-over row'] },
   chin: { id: 'chin', name: 'Chin draw-back', short: 'Chin', muscle: 'neck', sets: 2, n: 6, unit: 'reps', step: 1, each: false, min: 1, cues: ['Slide your head straight back', 'Eyes stay level'], lifts: ['Romanian deadlift', 'Bent-over row'] },
 };
+/** The name inside a sentence. */
+export const inline = (id: MoveId) => (id === 'yraise' ? 'Y raise' : MOVES[id].name.toLowerCase());
 export const MOVE_IDS: readonly MoveId[] = ['hipstand', 'heel', 'yraise', 'chin'];
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -58,8 +60,9 @@ export const PLACES: Record<PlaceId, Readonly<{ id: PlaceId; name: string; short
   snack: { id: 'snack', name: 'As a snack', short: 'Snack', line: 'Weekdays at 12:30', days: [0, 1, 2, 3, 4] },
 };
 export const PLACE_IDS: readonly PlaceId[] = ['warmup', 'rests', 'snack'];
-export const AGAIN = { 2: 'Tue, Jan 12', 4: 'Tue, Jan 26', 6: 'Tue, Feb 9' } as const;
-export type Weeks = keyof typeof AGAIN;
+/** When the next check falls: counted from today, and from Jan 26 once that check is done. */
+const AGAIN = { 1: { 2: 'Tue, Jan 12', 4: 'Tue, Jan 26', 6: 'Tue, Feb 9' }, 2: { 2: 'Tue, Feb 9', 4: 'Tue, Feb 23', 6: 'Tue, Mar 9' } } as const;
+export type Weeks = 2 | 4 | 6;
 export const WEEKS: readonly Weeks[] = [2, 4, 6];
 export const LAST = 'Dec 1', TODAY = 'Dec 29';
 
@@ -131,6 +134,7 @@ export const lineOf = (s: Core, id: LookId) => { const a = s.looks[id]; return a
 /** What someone noticed that isn’t level or lined up. */
 export const noticed = (s: Core) => LOOKS.filter((l) => { const a = s.looks[l.id]; return a !== null && a !== 'even' && a !== 'skip'; });
 export const placeWords = (s: Core) => `${PLACES[s.place].name.replace('my', 'your')}, ${s.place === 'snack' && s.days.length === 5 ? 'weekdays' : s.days.map((d) => DAYS[d]).join(', ')}`;
+export const againOn = (s: Core, weeks: Weeks = s.weeks) => AGAIN[s.round][weeks];
 /** What it costs a day of training. */
 export const extraMinutes = (s: Core) => (s.place === 'rests' ? 0 : minutesOf(s));
 
@@ -140,13 +144,13 @@ export function reduce(s: State, a: Action): State {
     case 'step': return step(s, { step: a.to, moves: a.to === 'moves' || a.to === 'why' ? fitted(s) : s.moves });
     case 'look': { const was = s.looks[a.id], changed = was !== null && a.answer !== was; return step(s, { looks: { ...s.looks, [a.id]: a.answer } }, changed ? { at: `look-${a.id}`, label: `${lookOf(a.id).name} changed` } : undefined); }
     case 'count': { const was = s.counts[a.id][a.side], n = a.n === null ? null : clamp(Math.round(a.n), 0, 99); return { ...s, counts: { ...s.counts, [a.id]: { ...s.counts[a.id], [a.side]: n } }, undo: a.n === null && was !== null ? { at: `count-${a.id}-${a.side}`, label: `${sideWord(a.side)} cleared`, back: coreOf(s) } : null }; }
-    case 'swap': return s.moves.includes(a.from) && !s.moves.includes(a.to) ? step(s, { moves: s.moves.map((m) => (m === a.from ? a.to : m)) }, { at: `move-${a.to}`, label: `Swapped for ${MOVES[a.to].name.toLowerCase()}` }) : s;
+    case 'swap': return s.moves.includes(a.from) && !s.moves.includes(a.to) ? step(s, { moves: s.moves.map((m) => (m === a.from ? a.to : m)) }, { at: `move-${a.to}`, label: `Swapped for ${inline(a.to)}` }) : s;
     case 'drop': return s.moves.length > 1 ? step(s, { moves: s.moves.filter((m) => m !== a.id) }, { at: 'moves', label: `${MOVES[a.id].name} left out` }) : s;
     case 'add': return s.moves.includes(a.id) ? s : step(s, { moves: [...s.moves, a.id], hurt: s.hurt === a.id ? null : s.hurt }, { at: `move-${a.id}`, label: `${MOVES[a.id].name} added` });
     case 'dose': { const d = doseOf(s, a.id), m = MOVES[a.id]; return { ...s, dose: { ...s.dose, [a.id]: a.what === 'sets' ? { ...d, sets: clamp(d.sets + a.by, 1, 5) } : { ...d, n: clamp(d.n + a.by * m.step, m.step, m.unit === 's' ? 60 : 30) } } }; }
     case 'place': return a.id === s.place ? s : step(s, { place: a.id, days: PLACES[a.id].days }, { at: 'place', label: `Moved to ${a.id === 'warmup' ? 'your warm-ups' : a.id === 'rests' ? 'between sets' : 'a snack'}` });
     case 'day': { const days = s.days.includes(a.day) ? s.days.filter((d) => d !== a.day) : [...s.days, a.day].sort((x, y) => x - y); return days.length ? step(s, { days }, { at: 'days', label: `${DAYS[a.day]} ${s.days.includes(a.day) ? 'off' : 'on'}` }) : s; }
-    case 'weeks': return a.weeks === s.weeks ? s : step(s, { weeks: a.weeks }, s.added ? { at: 'weeks', label: `Next check ${AGAIN[a.weeks]}` } : undefined);
+    case 'weeks': return a.weeks === s.weeks ? s : step(s, { weeks: a.weeks }, s.added ? { at: 'weeks', label: `Next check ${againOn(s, a.weeks)}` } : undefined);
     case 'commit': return step(s, { added: true, step: 'done' });
     case 'remove': return step(s, { added: false, step: 'place' }, { at: 'added', label: 'Taken out of your plan' });
     // Something hurts: that exercise stops at once. Nothing takes its place unless someone asks for it.
