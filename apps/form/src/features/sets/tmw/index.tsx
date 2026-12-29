@@ -66,7 +66,7 @@ export function MovingYourWeek({ version, state, motion }: { version: number; st
 /** The gallery page. */
 export function SetTmwPage() {
   const [{ version, state, motion, text }] = useState(() => ({ version: Number(asked('v')) || 1, state: asked('state'), motion: asked('motion'), text: asked('text') }));
-  const [loaded, failed] = useFonts({ Newsreader500: require('./assets/Newsreader500.ttf'), Newsreader400: require('./assets/Newsreader400.ttf') });
+  const [loaded, failed] = useFonts({ Newsreader500: require('./assets/Newsreader500.ttf') });
   const scale = text && text in PREVIEW_TEXT_SCALE && text !== 'standard' ? PREVIEW_TEXT_SCALE[text as PreviewText] : null;
   return loaded || failed ? <TextScaleOverride fontScale={scale}><MovingYourWeek version={version} state={state} motion={motion} /></TextScaleOverride> : null;
 }
