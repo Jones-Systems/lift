@@ -32,4 +32,4 @@ const body = `<div class="yr"><div class="yr-light" aria-hidden="true"><i></i><i
 <section class="yr-end"><div class="yr-close"><h2>${out('end')}</h2><p class="yr-hand">${out('endSessions')}${out('endHours')}</p><div class="yr-missed" id="missed-weeks"><h3>When you miss a week</h3>${out('endRest', 'p')}${fact('pause')}</div><div class="yr-compare"><h3>What that time compares to</h3>${out('visits', 'p')}${fact('rehab')}</div></div>
 <div class="yr-phone" id="phone"><h2>The same year in the app</h2><p class="yr-live">Tap a month to see it up close.</p>${phone({screen: app})}</div></section></div>`;
 
-export const yearPage = () => addsUpPage({id: 'year', title: 'A year of short sessions', description: 'A whole year on one page. See what a few short sessions a week come to, with weeks off counted honestly.', themeColor: '#0e3540', body});
+export const yearPage = () => addsUpPage({id: 'year', title: 'A year of short sessions', description: 'A whole year on one page. See what a few short sessions a week come to, with weeks off counted honestly.', themeColor: '#eaf1f3', body});

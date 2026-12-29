@@ -1,16 +1,17 @@
-/* A year in the window: twelve written lines on one screen, with the light of the season behind them. */
-.au-year{--au-ground:#0e3540;--au-text:#fcfbf7;--au-button:#fcfbf7;--au-button-text:#0e3540;--au-focus:#ffe7b3;--soft:#fcfbf7c7;--rail:1.25rem;overflow-x:clip}
+/* A year in the window: twelve written lines on one screen, with the pale light of the season behind them.
+   Ink for words, one green for what is done and what can be pressed. */
+.au-year{--au-ground:#eaf1f3;--au-text:#193d38;--au-focus:#193d38;--soft:#193d38c7;--ahead:#193d3890;--rail:1.25rem;overflow-x:clip}
 .au-year .au-header,.yr-scene,.yr-end,.au-year .au-footer{width:auto;margin-inline:0;padding-inline:max(var(--rail),(100vw - 88rem)/2)}
 .au-year .au-header{height:3.75rem;padding-block:.5rem 0;box-sizing:border-box}
 .au-year button{-webkit-tap-highlight-color:transparent}
 
 /* The light. Spring, summer, autumn and a second winter lie over winter; only their opacity changes with the date. */
-.yr-light{position:fixed;inset:0;height:100lvh;z-index:-1;background:radial-gradient(130% 95% at 88% 0,#1a5360,#0e3540 72%)}
+.yr-light{position:fixed;inset:0;height:100lvh;z-index:-1;background:radial-gradient(130% 95% at 88% 0,#fff,#e3edf0 72%)}
 .yr-light i{position:absolute;inset:0;opacity:0;will-change:opacity;transition:opacity .65s cubic-bezier(.4,0,.4,1)}
-.yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#1c6240,#0f432c 78%)}
-.yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#74480f,#553409 82%)}
-.yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#81391a,#571f10 78%)}
-.yr-light i:nth-child(4){background:radial-gradient(130% 95% at 10% 0,#1c4c60,#112e3d 72%)}
+.yr-light i:nth-child(1){background:radial-gradient(130% 100% at 70% 0,#fefffc,#e5f0e0 78%)}
+.yr-light i:nth-child(2){background:radial-gradient(140% 130% at 46% 0,#fffefa,#f8f0db 82%)}
+.yr-light i:nth-child(3){background:radial-gradient(130% 100% at 24% 0,#fffdfa,#f3e8da 78%)}
+.yr-light i:nth-child(4){background:radial-gradient(130% 95% at 10% 0,#fff,#e2eaf2 72%)}
 
 /* The scene is one screen tall plus the heading. It holds still once the heading has gone by. */
 .yr{--head:9.6rem;--tall:max(100vh,38rem);--gone:calc(100vh - var(--tall) - var(--head))}
@@ -28,14 +29,14 @@
 .yr-say{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.25rem .6rem;font-size:1.0625rem;line-height:1.2}
 .yr-say .au-step{gap:.1rem}
 .yr-say .au-step output{min-width:8.8rem;font-size:1.125rem}
-.yr-say .au-step button{width:3.25rem;height:3.25rem;border:1.5px solid #fcfbf7b3;background:#fcfbf71a;color:var(--paper)}
-@media (hover:hover){.yr-say .au-step button:not([aria-disabled=true]):hover{background:#fcfbf73d}}
+.yr-say .au-step button{width:3.25rem;height:3.25rem;border:1.5px solid #193d3866;background:#ffffffb3;color:var(--ink)}
+@media (hover:hover){.yr-say .au-step button:not([aria-disabled=true]):hover{background:#fff;border-color:var(--green)}}
 .yr-sum{position:relative;padding-top:.45rem;font-size:1rem;line-height:1.4}
 .yr-result{font-size:1.125rem}
 .yr-result{white-space:nowrap}
-.yr-result strong{font:500 2.15rem/1.1 Bricolage,sans-serif;letter-spacing:-.025em;color:var(--glow)}
+.yr-result strong{font:500 2.15rem/1.1 Bricolage,sans-serif;letter-spacing:-.025em;color:var(--green)}
 .yr-undo .au-change{min-height:0;font-size:1rem}
-.yr-undo .au-undo{position:absolute;right:0;bottom:-.1rem;border-color:#fcfbf7b3;padding:0 1rem 0 .75rem}
+.yr-undo .au-undo{position:absolute;right:0;bottom:-.1rem;border-color:#193d3880;padding:0 1rem 0 .75rem}
 .yr-undo .au-undo:not([hidden]){animation:yr-in .3s var(--ease)}
 /* While a week's own panel offers Undo, this one steps back; with nothing left to undo its words are only spoken. */
 .has-panel-undo .yr-undo .au-undo{visibility:hidden}
@@ -55,25 +56,26 @@
 .yr-month:focus-visible span{outline:3px solid var(--au-focus);outline-offset:4px;border-radius:6px}
 .yr-line>button{border:0;background:none;text-align:left}
 .yr-total{justify-content:flex-end;padding-left:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
-.yr-line.is-done>*,.yr-line.is-now>button{color:var(--paper)}
+.yr-line.is-done>*,.yr-line.is-now>button{color:var(--ink)}
 .yr-line.is-done .yr-total{font-weight:600}
 .yr-long{display:none}
 .yr-days{position:relative;cursor:pointer;min-height:0;-webkit-tap-highlight-color:transparent}
 .yr-days svg,.yr-app svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .yr-days path,.yr-app path{fill:none;stroke-linecap:round;vector-effect:non-scaling-stroke;stroke-width:var(--w)}
-.yr-days .p-ahead{stroke:#fcfbf773}
-.yr-days .p-warm-1{stroke:#b3904f}
-.yr-days .p-warm-2{stroke:#d3b077}
-.yr-days .p-warm-3{stroke:#eecf98}
-.yr-days .p-done{stroke:var(--glow)}
-.yr-days .p-dots{stroke:#fcfbf740;stroke-width:1.5px}
-.yr-days .p-passed{stroke:#fcfbf766;stroke-width:1.6px}
-.yr-days .p-mark{stroke:var(--glow);stroke-width:3px}
+.yr-days .p-ahead{stroke:var(--ahead)}
+/* A new session deepens from the gray of the days ahead to full green. */
+.yr-days .p-warm-1{stroke:#648d86}
+.yr-days .p-warm-2{stroke:#438074}
+.yr-days .p-warm-3{stroke:#237365}
+.yr-days .p-done{stroke:var(--green)}
+.yr-days .p-dots{stroke:#193d3847;stroke-width:1.5px}
+.yr-days .p-passed{stroke:#193d3880;stroke-width:1.6px}
+.yr-days .p-mark{stroke:var(--green);stroke-width:3px}
 .yr-offs span,.app-offs span{position:absolute;bottom:calc(var(--foot,.55rem) - .17em);transform:translateX(-50%);font-size:1rem;line-height:1;white-space:nowrap;animation:yr-in .35s var(--ease)}
 @keyframes yr-in{from{opacity:0}}
 
 /* One week, beside the week itself. */
-.yr-week{position:absolute;z-index:3;width:min(100%,19rem);padding:1.05rem 1.2rem .9rem;border-radius:1.6rem;background:var(--paper);color:var(--ink);box-shadow:0 1.4rem 3rem -.8rem #06191f99;font-size:1.0625rem;line-height:1.4;animation:yr-rise .28s var(--ease)}
+.yr-week{position:absolute;z-index:3;width:min(100%,19rem);padding:1.05rem 1.2rem .9rem;border-radius:1.6rem;background:#fff;color:var(--ink);box-shadow:0 0 0 1px #193d381f,0 1.4rem 3rem -1rem #193d3866;font-size:1.0625rem;line-height:1.4;animation:yr-rise .28s var(--ease)}
 .yr-week[hidden]{display:none}
 @keyframes yr-rise{from{opacity:0;transform:translateY(.5rem)}}
 .yr-week-name{font:500 1.3rem/1.2 Bricolage,sans-serif;letter-spacing:-.01em}
@@ -91,20 +93,24 @@
 .yr-move [data-whole]{justify-self:end}
 .yr-when{display:flex;flex-direction:column;white-space:nowrap;line-height:1.2;font-size:1.0625rem;font-variant-numeric:tabular-nums}
 .yr-when [data-date]{font:500 1.4rem/1.1 Bricolage,sans-serif;letter-spacing:-.01em}
-.yr-move .yr-quiet{min-height:3rem;padding:0 .1rem;border:0;background:none;font-size:1.0625rem;text-decoration:underline;text-underline-offset:.28em;text-decoration-thickness:1.5px;text-decoration-color:#fcfbf780;text-align:right;white-space:nowrap}
+.yr-move .yr-quiet{min-height:3rem;padding:0 .1rem;border:0;background:none;font-size:1.0625rem;text-decoration:underline;text-underline-offset:.28em;text-decoration-thickness:1.5px;text-decoration-color:#193d3880;text-align:right;white-space:nowrap}
 @media (hover:hover){.yr-move .yr-quiet:hover{text-decoration-color:currentColor}.yr-week .yr-main:hover{background:#095646}}
 .yr-slider{grid-column:1/3;appearance:none;width:100%;height:3rem;margin:0;background:none;cursor:pointer;touch-action:pan-y}
-.yr-slider::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--glow) var(--at),#fcfbf759 0)}
-.yr-slider::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--glow) var(--at),#fcfbf759 0)}
-.yr-slider::-webkit-slider-thumb{appearance:none;width:1.75rem;height:1.75rem;margin-top:calc(2px - .875rem);border-radius:50%;background:var(--paper)}
-.yr-slider::-moz-range-thumb{width:1.75rem;height:1.75rem;border:0;border-radius:50%;background:var(--paper)}
+.yr-slider::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--green) var(--at),#193d3840 0)}
+.yr-slider::-moz-range-track{height:4px;border-radius:4px;background:linear-gradient(90deg,var(--green) var(--at),#193d3840 0)}
+.yr-slider::-webkit-slider-thumb{appearance:none;width:1.75rem;height:1.75rem;margin-top:calc(2px - .875rem);border-radius:50%;background:var(--green)}
+.yr-slider::-moz-range-thumb{width:1.75rem;height:1.75rem;border:0;border-radius:50%;background:var(--green)}
+/* The ring sits on the handle, clear of the date just above. */
+.yr-slider:focus-visible{outline:none}
+.yr-slider:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--au-focus)}
+.yr-slider:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px #fff,0 0 0 6px var(--au-focus)}
 
 /* After the year. */
 .yr-end{display:grid;gap:4.5rem;padding-block:5.5rem 2rem}
 .yr-close{display:grid;gap:1rem}
 .yr-close>:not(h2){max-width:33rem}
 .yr-close h2{font-size:clamp(2rem,1.4rem + 2.2vw,3.1rem)}
-.yr-hand{display:grid;font-size:1.25rem;line-height:1.6;margin-top:.6rem;color:var(--glow);font-variant-numeric:tabular-nums}
+.yr-hand{display:grid;font-size:1.25rem;line-height:1.6;margin-top:.6rem;color:var(--green);font-variant-numeric:tabular-nums}
 .yr-compare,.yr-missed{display:grid;gap:1rem}
 .yr-compare[hidden]{display:none}
 .yr-missed,.yr-phone{scroll-margin-top:1.5rem}
@@ -114,7 +120,7 @@
 .yr-phone>p{margin:.5rem 0 1.8rem}
 
 /* The app's Progress page: paper, ink and green. */
-.yr-phone .au-phone{margin-inline:0;--au-focus:#0b6957}
+.yr-phone .au-phone{margin-inline:0;--au-focus:#0b6957;background:#d3dedd;box-shadow:0 0 0 1px #193d3826,0 2.4rem 4.5rem -2.2rem #193d3873}
 .yr-app{--w:1.6px;--soft:#193d38b8;font-size:1rem;line-height:1.3}
 .app-head{margin-top:1.3rem}
 .app-head h3{font-size:1.45rem}

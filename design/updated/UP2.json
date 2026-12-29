@@ -6,6 +6,7 @@
   "state": "draft",
   "summary": "A whole year is written out in twelve lines and fills in day by day as you scroll, while the light behind it changes with the season.",
   "changes": [
+    "The page is now light in every season: pale tints behind the year, dark text and one green for finished sessions instead of a dark screen.",
     "Every session is a stroke on its own date, and a longer session stands taller.",
     "The hours at the end of each line are the total so far, so the year adds up down the page.",
     "The example has a week of being sick and a week away, and the total keeps growing after both.",
